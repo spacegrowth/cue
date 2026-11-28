@@ -455,15 +455,16 @@ impl Sessions {
         }
     }
 
-    /// The lead's Review setting for its crew: "always", "never", or "" (only code in a git repository).
+    /// The lead's Review setting for its crew: "always", "never", "commit" (none, committed as it finishes), or ""
+    /// (only code in a git repository).
     pub fn crew_review(&self, sid: &str) -> String {
         self.0.get(sid).map(|s| s.crew_review.clone()).unwrap_or_default()
     }
 
-    /// The lead's Review setting set ("always" or "never"; anything else is the default); false when it's gone.
+    /// The lead's Review setting set ("always", "never" or "commit"; anything else is the default); false when it's gone.
     pub fn set_crew_review(&mut self, sid: &str, mode: &str) -> bool {
         let Some(s) = self.0.get_mut(sid) else { return false };
-        s.crew_review = if matches!(mode, "always" | "never") { mode.to_string() } else { String::new() };
+        s.crew_review = if matches!(mode, "always" | "never" | "commit") { mode.to_string() } else { String::new() };
         true
     }
 

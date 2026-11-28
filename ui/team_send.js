@@ -28,12 +28,12 @@ function crewPicked(now, sid, was) {
 /** The commit setting: "wait", every review waits for you; anything else (the default): Cue handles it. */
 const crewCommitNow = new Map();
 const crewCommit = (sid) => crewPicked(crewCommitNow, sid, sessionOf(sid)?.crew_commit === "wait" ? "wait" : "auto");
-/** The review setting (hub/team/review.rs no_review): "always", "never", or "code" (the default: only a member whose
+/** The review setting (hub/team/review.rs no_review): "always", "never", "commit" (none: committed as it finishes), or "code" (the default: only a member whose
  *  files Cue sees changed in a git repo is reviewed by itself). */
 const crewReviewNow = new Map();
-const crewReview = (sid) => crewPicked(crewReviewNow, sid, ["always", "never"].includes(sessionOf(sid)?.crew_review) ? sessionOf(sid).crew_review : "code");
+const crewReview = (sid) => crewPicked(crewReviewNow, sid, ["always", "never", "commit"].includes(sessionOf(sid)?.crew_review) ? sessionOf(sid).crew_review : "code");
 const TEAM_MODES = [["auto", "Auto"], ["on", "Always"], ["off", "Never"]];
-const CREW_REVIEWS = [["always", "Always"], ["code", "Only code in a repo"], ["never", "Never"]];
+const CREW_REVIEWS = [["always", "Always"], ["code", "Only code in a repo"], ["never", "Never"], ["commit", "Never, just commit"]];
 const CREW_COMMITS = [["auto", "Handle it"], ["wait", "Ask me"]];
 /** Where the crew mode menu is open: the lead's id (on its tray's line), or "more:<lead>" (in its ⋯ menu). */
 let crewMenuFor = null;
@@ -43,7 +43,8 @@ function crewMenuHtml(sid) {
   const commit = crewCommit(sid), review = crewReview(sid);
   const seg = (list, cur, attrs) => `<span class="team-sw" role="group">${list.map(([v, label]) => `<button class="${cur === v ? "on" : ""}" ${attrs(v)} aria-pressed="${cur === v}">${label}</button>`).join("")}</span>`;
   // Kept short: the menu opens upward over the chat, and a long foot pushes its top out of the pane.
-  const reviewed = review === "never" ? "Review is in each member's menu." : "";
+  const reviewed = review === "never" ? "Nothing is committed by itself: Commit and Review are in each member's menu."
+    : review === "commit" ? "Each member's work is committed to its branch as it finishes, with no review." : "";
   const after = commit === "wait" ? "Each review waits for your Commit or Send fixes. Pushing stays yours."
     : "Fixes go back once; clean work is committed to its branch. Then you're asked. Pushing stays yours.";
   return `<div class="crew-menu"><div class="crew-q">Split work into the crew</div>${seg(TEAM_MODES, teamMode(sid), (v) => `data-team-sw="${esc(sid)}" data-team-mode="${v}"`)}`

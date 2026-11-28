@@ -262,6 +262,11 @@ impl Hub {
         if t.state != "done" || t.agent_id.is_empty() || !t.from.is_empty() {
             return;
         }
+        // "Never, just commit": no review; its work goes on a branch of its own as it finishes, as a clean review's does.
+        if self.read(|st| st.sessions.crew_review(lead)) == "commit" {
+            self.commit_unreviewed(lead, origin, &t);
+            return;
+        }
         if let Some(why) = self.why_no_review(lead, origin, &t) {
             self.set_teammate(lead, call, |m| {
                 m.step = why.into();
@@ -271,6 +276,18 @@ impl Hub {
         }
         if let Err(e) = self.review_teammate(lead, origin, &t) {
             eprintln!("cue: couldn't queue {}'s review: {e}", t.name);
+        }
+    }
+
+    /// A finished member committed with no review (Review "Never, just commit"): on a branch of its own (never main);
+    /// held or refused, it stays done with Commit for you, and why is on its row.
+    fn commit_unreviewed(&self, lead: &str, origin: &Origin, t: &Teammate) {
+        match self.commit_teammate(lead, origin, t, true) {
+            Ok(said) => self.crew_committed(lead, t, &said, false),
+            Err(e) => {
+                self.set_teammate(lead, &t.call, |m| m.step = format!("Not committed by itself: {e}"));
+                self.crew_held(lead, t, &e);
+            }
         }
     }
 

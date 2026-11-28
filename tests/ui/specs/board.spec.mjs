@@ -873,7 +873,13 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
     await page.locator('[data-crew-review="lead"][data-crew-mode="never"]').click();
     expect((await cue.called("crew_review", { sessionId: "lead" })).args.mode).toBe("never");
     await expect(page.locator(".team-sw").nth(1).locator("button.on")).toHaveText("Never");
-    await expect(page.locator(".crew-foot")).toContainText("Review is in each member's menu.");
+    await expect(page.locator(".crew-foot")).toContainText("Nothing is committed by itself: Commit and Review are in each member's menu.");
+    await page.locator('[data-crew-review="lead"][data-crew-mode="commit"]').click();
+    await cue.called("crew_review", { sessionId: "lead", mode: "commit" });
+    await expect(page.locator(".team-sw").nth(1).locator("button.on")).toHaveText("Never, just commit");
+    await expect(page.locator(".crew-foot")).toContainText("committed to its branch as it finishes, with no review");
+    const sw = await page.locator(".team-sw").nth(1).boundingBox(), box = await page.locator(".crew-menu").boundingBox();
+    expect(sw.x + sw.width, "four review choices fit in the menu").toBeLessThanOrEqual(box.x + box.width);
     await expect(page.locator(".team-sw").nth(2).locator("button.on")).toHaveText("Handle it");
     await page.locator('[data-crew-commit="lead"][data-crew-mode="wait"]').click();
     expect((await cue.called("crew_commit", { sessionId: "lead" })).args.mode).toBe("wait");

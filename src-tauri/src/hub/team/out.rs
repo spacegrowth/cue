@@ -164,9 +164,9 @@ impl Hub {
     }
 
     /// Which finished crew members Cue reviews by itself: "always", "code" (the default: only one whose files Cue
-    /// sees changed in a git repository), or "never" (Review by hand).
+    /// sees changed in a git repository), "never" (Review by hand), or "commit" (none: committed as it finishes).
     pub fn set_crew_review(&self, sid: &str, mode: &str) -> Result<(), String> {
-        if !matches!(mode, "always" | "code" | "never") {
+        if !matches!(mode, "always" | "code" | "never" | "commit") {
             return Err(format!("“{mode}” isn't a review setting"));
         }
         if !self.write(|st| st.sessions.set_crew_review(sid, mode)) {

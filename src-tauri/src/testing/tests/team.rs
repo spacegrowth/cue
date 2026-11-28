@@ -331,6 +331,14 @@ fn by_default_only_a_member_with_code_in_a_git_repo_is_reviewed_by_itself_and_ne
     w.hub().set_crew_review(&sid, "always").unwrap();
     says(&w, &sid, writes("toolu_D", "agentD", "more-mocks", &[outside.join("mock-2.html").to_string_lossy().to_string()]));
     assert_eq!(mate(&w, &sid, "more-mocks")["state"], "queued");
+    // Never, just commit: no review, its work committed as it finishes.
+    w.hub().set_crew_review(&sid, "commit").unwrap();
+    assert_eq!(w.snapshot().session(&sid)["crew_review"], "commit");
+    says(&w, &sid, writes("toolu_E", "agentE", "quick", &[dir.join("plan.md").to_string_lossy().to_string()]));
+    w.settle();
+    let t = mate(&w, &sid, "quick");
+    assert_eq!(t["state"], "committed", "committed with no review: {t}");
+    assert!(!w.hosted.sent().iter().any(|(_, m)| m.contains("Review your teammate quick")), "no review asked");
     w.hub().set_crew_review(&sid, "code").unwrap();
     assert!(w.snapshot().session(&sid)["crew_review"].is_null(), "only code in a repo is no setting");
     assert!(w.hub().set_crew_review(&sid, "sometimes").is_err());
