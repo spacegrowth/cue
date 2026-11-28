@@ -302,6 +302,106 @@ fn a_message_of_yours_sent_to_a_session_woken_for_another_ones_that_takes_nothin
 }
 
 #[test]
+fn two_sessions_messages_to_one_resting_session_both_say_they_didnt_go_when_it_exits_or_stalls_before_taking_them() {
+    for exits in [true, false] {
+        let w = World::new();
+        let b = resting(&w, "helper");
+        let a = running(&w, "ask the helper");
+        let c = running(&w, "ask the helper too");
+        let (starts, before) = (w.hosted.launched().len(), w.hosted.sent().iter().filter(|(s, _)| *s == b).count());
+        sends(&w, &a, "s1", "helper", "Are you there?");
+        sends(&w, &c, "s2", "helper", "And for me?");
+        comes_back(&w, &a, "s1", unreachable("helper"));
+        comes_back(&w, &c, "s2", unreachable("helper"));
+        w.settle();
+        let to_b: Vec<String> = w.hosted.sent().into_iter().filter(|(s, _)| *s == b).map(|(_, t)| t).skip(before).collect();
+        assert_eq!(to_b.len(), 2, "both handed over: {to_b:?}");
+        assert_eq!(w.hosted.launched().len(), starts + 1, "one wake");
+        assert_eq!((peers(&w, &a)[0]["sent"].as_str(), peers(&w, &c)[0]["sent"].as_str()), (Some("waiting"), Some("waiting")));
+        if exits {
+            w.hosted.exits(&b);
+            w.hosted_says(&b, HostedEvent::Exited { code: Some(1), during_turn: false, last_words: String::new() });
+            w.settle();
+        } else {
+            w.advance(crate::hub::hosted::WAKE_LIMIT_MS + 1000);
+        }
+        for (sid, text) in [(&a, "Are you there?"), (&c, "And for me?")] {
+            let p = peers(&w, sid);
+            assert_eq!(p[0]["sent"], "failed", "exits {exits}: {p:?}");
+            assert!(p[0]["why"].as_str().unwrap().starts_with("It was resting: Cue started it again, but "), "{p:?}");
+            assert!(peers(&w, &b).iter().all(|e| e["text"] != text), "exits {exits}: it never got {text}: {:?}", peers(&w, &b));
+        }
+    }
+}
+
+#[test]
+fn a_second_message_sent_while_the_session_is_still_waking_joins_that_wake_and_has_its_own_time_to_be_taken() {
+    let w = World::new();
+    let b = resting(&w, "helper");
+    let a = running(&w, "ask the helper");
+    let c = running(&w, "ask the helper too");
+    let starts = w.hosted.launched().len();
+    sends(&w, &a, "s1", "helper", "Are you there?");
+    comes_back(&w, &a, "s1", unreachable("helper"));
+    w.settle();
+    assert!(w.hub().session_origin(&b).unwrap().agent_pid.is_some(), "woken");
+    // Its process runs, but it hasn't taken the first yet: a message now still can't reach it, and joins the wake.
+    w.advance(30_000);
+    sends(&w, &c, "s2", "helper", "And for me?");
+    comes_back(&w, &c, "s2", unreachable("helper"));
+    w.settle();
+    assert_eq!(w.hosted.launched().len(), starts + 1, "one wake");
+    assert_eq!(peers(&w, &c)[0]["sent"], "waiting", "{:?}", peers(&w, &c));
+    assert!(w.hosted.sent().iter().any(|(s, t)| *s == b && t.contains("And for me?")), "handed over");
+    // The first's time is up; the second, handed over 30s later, still has its own.
+    w.advance(crate::hub::hosted::WAKE_LIMIT_MS - 30_000 + 1000);
+    assert_eq!(peers(&w, &a)[0]["sent"], "failed", "{:?}", peers(&w, &a));
+    assert_eq!(peers(&w, &c)[0]["sent"], "waiting", "{:?}", peers(&w, &c));
+    assert!(w.hub().session_origin(&b).unwrap().agent_pid.is_some(), "kept for the second");
+    w.advance(30_000);
+    let p = peers(&w, &c);
+    assert_eq!((p[0]["sent"].as_str(), p[0]["why"].as_str()), (Some("failed"), Some("It was resting: Cue started it again, but it took nothing in 50s.")), "{p:?}");
+    assert!(w.hub().session_origin(&b).unwrap().agent_pid.is_none(), "closed again");
+    assert!(peers(&w, &b).iter().all(|e| e["text"] != "Are you there?" && e["text"] != "And for me?"), "{:?}", peers(&w, &b));
+}
+
+#[test]
+fn one_hand_over_that_fails_leaves_the_other_messages_waiting_on_the_same_wake_settled_as_theirs() {
+    // The first one handed over goes, the second fails: the first still waits on the wake, and settles with it.
+    let w = World::new();
+    let b = resting(&w, "helper");
+    let a = running(&w, "ask the helper");
+    let c = running(&w, "ask the helper too");
+    sends(&w, &a, "s1", "helper", "Are you there?");
+    sends(&w, &c, "s2", "helper", "And for me?");
+    w.hosted.refuse_next_send("And for me?", "its pipe is closed");
+    comes_back(&w, &a, "s1", unreachable("helper"));
+    comes_back(&w, &c, "s2", unreachable("helper"));
+    w.settle();
+    assert_eq!(peers(&w, &c)[0]["why"], "It was resting and Cue couldn't hand it over: its pipe is closed");
+    assert_eq!(peers(&w, &a)[0]["sent"], "waiting");
+    w.advance(crate::hub::hosted::WAKE_LIMIT_MS + 1000);
+    let p = peers(&w, &a);
+    assert_eq!((p[0]["sent"].as_str(), p[0]["why"].as_str()), (Some("failed"), Some("It was resting: Cue started it again, but it took nothing in 50s.")), "{p:?}");
+    assert_eq!(w.hosted.closed(), vec![b.clone(), b.clone()], "closed when the wake it waited on stalled");
+    // One World at a time: the next takes the test lock this one holds.
+    drop(w);
+
+    // The only one waiting on the wake fails: nothing waits on it now, and the session isn't held awake for it.
+    let w = World::new();
+    let b = resting(&w, "helper");
+    let a = running(&w, "ask the helper");
+    w.hosted.refuse_next_send("Are you there?", "its pipe is closed");
+    sends(&w, &a, "s1", "helper", "Are you there?");
+    comes_back(&w, &a, "s1", unreachable("helper"));
+    w.settle();
+    assert_eq!(peers(&w, &a)[0]["why"], "It was resting and Cue couldn't hand it over: its pipe is closed");
+    w.advance(31 * 60_000);
+    w.tick(true);
+    assert_eq!(w.hosted.closed(), vec![b.clone(), b.clone()], "put to rest again once idle");
+}
+
+#[test]
 fn a_woken_session_that_takes_the_message_in_time_isnt_closed() {
     let w = World::new();
     let b = resting(&w, "helper");

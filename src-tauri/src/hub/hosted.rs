@@ -197,37 +197,47 @@ impl Hub {
     /// Another session's message to hosted session `sid`, which was resting when that session's SendMessage looked
     /// for it (peer_sends.rs): started again and handed `body` the way Claude Code hands one over, from `from_name`
     /// (the name the sender's Claude goes by, so a SendMessage back reaches it). Its chat shows it from `sender`, never
-    /// as yours. Under its typing gate, as any message to it: the process it was started again as, if it was. Err says
-    /// why it didn't go, and whether it was the wake.
+    /// as yours. Under its typing gate, as any message to it: the process it is waking as (started again for this, or
+    /// for an earlier one it hasn't taken yet), if it is. Err says why it didn't go, and whether it was the wake.
     pub(crate) fn hand_peer_to_hosted(&self, sid: &str, sender: &crate::sessions::peers::Sender, from_name: &str, send_id: &str, body: &str) -> Result<Option<i32>, (bool, String)> {
         let gate = self.typing_gate(sid);
         let _typing = super::send::wait_turn(&gate).map_err(|e| (false, e))?;
         let o = self.hosted_origin(sid).ok_or((false, "that session is gone".to_string()))?;
         let woke = self.wake_hosted(&o).map_err(|e| (true, e))?;
-        // Started again for this: until it takes it, it isn't put back to rest (rest.rs), and it ending first or not
-        // taking it by WAKE_LIMIT (peer_sends.rs peer_wake_check) means it didn't go. Noted before it's sent, so a
-        // quick take or exit finds it.
-        if let Some(pid) = woke {
-            let w = super::peer_sends::PeerWake { pid, from: sender.sid.clone(), id: send_id.to_string(), text: body.trim().to_string() };
-            self.write(|st| {
+        // Started again for this, or still waking from a start for another message: until it takes one, it isn't put
+        // back to rest (rest.rs), and it ending first or not taking it by WAKE_LIMIT (peer_sends.rs peer_wake_check)
+        // means this didn't go. Each message noted, before it's sent, so a quick take or exit finds it.
+        let w = super::peer_sends::PeerWake { pid: 0, from: sender.sid.clone(), id: send_id.to_string(), text: body.trim().to_string(), at_ms: now_ms() };
+        let waking = self.write(|st| {
+            if let Some(pid) = woke {
                 st.hosted_waking.insert(sid.to_string(), pid);
-                st.peer_waking.insert(sid.to_string(), w);
-            });
-        }
+            }
+            let pid = woke.or_else(|| st.hosted_waking.get(sid).copied())?;
+            st.peer_waking.entry(sid.to_string()).or_default().push(super::peer_sends::PeerWake { pid, ..w.clone() });
+            Some(pid)
+        });
         let message = peer_words(from_name, body);
         let handed = self.hosted().send(sid, &message);
         let keep = crate::config::context_keep();
         self.write(|st| match &handed {
             Ok(()) => st.sessions.note_peer_from(sid, sender, body, keep),
             Err(_) => {
-                if woke.is_some_and(|pid| st.hosted_waking.get(sid) == Some(&pid)) {
+                // Only this message's record goes; the wake's mark stays while another message still waits on it.
+                let left = st.peer_waking.get_mut(sid).map(|list| {
+                    list.retain(|p| !(p.from == w.from && p.id == w.id));
+                    list.len()
+                });
+                if left == Some(0) {
+                    st.peer_waking.remove(sid);
+                }
+                let others = waking.is_some_and(|pid| st.peer_waking.get(sid).is_some_and(|l| l.iter().any(|p| p.pid == pid)));
+                if !others && woke.is_some_and(|pid| st.hosted_waking.get(sid) == Some(&pid)) {
                     st.hosted_waking.remove(sid);
                 }
-                st.peer_waking.remove(sid);
             }
         });
         self.changed();
-        handed.map(|()| woke).map_err(|e| (false, e))
+        handed.map(|()| waking).map_err(|e| (false, e))
     }
 
     /// How the hand-over of `text` to session `sid` went, in its chat: handed (`woke`: started again for it, as that
@@ -617,8 +627,8 @@ impl Hub {
         // Started again for a message and gone before taking it: it didn't wake (#857).
         let waking = self.write(|st| {
             let waking = st.hosted_waking.remove(&sid).is_some() && st.sessions.first_pending(&sid).is_some();
-            // Started again for another session's message and gone before taking it: that message didn't go.
-            if let Some(w) = st.peer_waking.remove(&sid) {
+            // Started again for other sessions' messages and gone before taking them: none of them went.
+            for w in st.peer_waking.remove(&sid).unwrap_or_default() {
                 let code = code.map_or("a signal".to_string(), |c| format!("code {c}"));
                 super::peer_sends::peer_wake_failed(st, &sid, &w, &format!("It was resting: Cue started it again, but Claude Code exited ({code}) before taking it."));
             }

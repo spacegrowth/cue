@@ -47,6 +47,8 @@ pub struct FakeHosted {
     hang: Mutex<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
     /// Sends held up right now.
     hung: std::sync::atomic::AtomicUsize,
+    /// The next send (only that one) whose text has the first in it fails with the second.
+    send_refusal: Mutex<Option<(String, String)>>,
 }
 
 /// The process ids the stand-in hands out: none a real process has (they're past the system's largest).
@@ -56,6 +58,11 @@ impl FakeHosted {
     /// The next send (only that one) is held up (a message on its way, not yet handed over) until `release` is set.
     pub fn hang_next_send(&self, release: std::sync::Arc<std::sync::atomic::AtomicBool>) {
         *crate::locking::lock(&self.hang, "fake hosted hang") = Some(release);
+    }
+
+    /// The next send (only that one) whose text has `with` in it fails with `why`.
+    pub fn refuse_next_send(&self, with: &str, why: &str) {
+        *crate::locking::lock(&self.send_refusal, "fake hosted send refusal") = Some((with.to_string(), why.to_string()));
     }
 
     /// Wait (for real, a few seconds at most) until a send is held up.
@@ -173,6 +180,13 @@ impl Hosted for FakeHosted {
 
     fn send(&self, session_id: &str, text: &str) -> Result<(), String> {
         self.live(session_id)?;
+        let refused = {
+            let mut g = crate::locking::lock(&self.send_refusal, "fake hosted send refusal");
+            if g.as_ref().is_some_and(|(with, _)| text.contains(with.as_str())) { g.take() } else { None }
+        };
+        if let Some((_, why)) = refused {
+            return Err(why);
+        }
         let hang = {
             let mut g = crate::locking::lock(&self.hang, "fake hosted hang");
             g.take()

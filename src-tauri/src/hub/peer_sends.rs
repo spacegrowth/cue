@@ -14,6 +14,8 @@ pub(crate) struct PeerWake {
     pub id: String,
     /// What the message said.
     pub text: String,
+    /// When it was handed over: it has WAKE_LIMIT from then to be taken.
+    pub at_ms: u64,
 }
 
 /// Session `to`, woken for `w`, never took it: the message leaves its chat (it never got it), and the sender's
@@ -130,9 +132,11 @@ impl Hub {
             let s = st.sessions.get(&to_sid)?;
             let o = &s.origin;
             let resting = o.hosted && o.machine.is_empty() && o.harness == "claude" && s.state != "working";
-            resting.then_some((to_sid, text))
+            let waking = st.hosted_waking.contains_key(&to_sid);
+            resting.then_some((to_sid, text, waking))
         })?;
-        (!self.hosted().running(&found.0)).then_some(found)
+        let (to_sid, text, waking) = found;
+        (waking || !self.hosted().running(&to_sid)).then_some((to_sid, text))
     }
 
     /// Session `from`'s message `text` (its call `id`) to `to`, which rests: `to` started again and handed it, as from
@@ -162,31 +166,55 @@ impl Hub {
         }
     }
 
-    /// WAKE_LIMIT after Cue started `to` again (as process `pid`) for `from`'s message `text` (its call `id`): still
-    /// not taken, and no turn under way, it didn't wake. Its process is closed, the message leaves its chat (it never
-    /// got it), and the sender's says it didn't go. Taken meanwhile, ended, or started again since: nothing to do.
-    /// A message of yours sent it meanwhile (waiting behind this wake) didn't go either: marked so, as `wake_check`
-    /// marks one.
+    /// WAKE_LIMIT after a message was handed to `to`, started again (as process `pid`) for it: each message still
+    /// not taken by its own WAKE_LIMIT, with no turn under way, didn't go: it leaves the chat (it never got it), and
+    /// its sender's says so. When none is left waiting, its process is closed. Taken meanwhile, ended, or started
+    /// again since: nothing to do. A message of yours sent it meanwhile (waiting behind this wake) didn't go either:
+    /// marked so, as `wake_check` marks one.
     pub(super) fn peer_wake_check(&self, to: &str, pid: i32) {
+        let now = now_ms();
+        let limit = super::hosted::WAKE_LIMIT_MS;
         let stalled = self.write(|st| {
-            if st.peer_waking.get(to).is_none_or(|w| w.pid != pid) {
+            let list = st.peer_waking.get(to)?;
+            if !list.iter().any(|w| w.pid == pid && w.at_ms + limit <= now) {
                 return None;
             }
-            let w = st.peer_waking.remove(to);
-            if st.hosted_waking.get(to) == Some(&pid) {
-                st.hosted_waking.remove(to);
+            // At work: it took them (or something else woke it to work), and its turn goes on.
+            if st.sessions.state(to).as_deref() == Some("working") {
+                st.peer_waking.remove(to);
+                if st.hosted_waking.get(to) == Some(&pid) {
+                    st.hosted_waking.remove(to);
+                }
+                return None;
             }
-            // At work: it took it (or something else woke it to work), and its turn goes on.
-            if st.sessions.state(to).as_deref() == Some("working") { None } else { w }
+            let list = st.peer_waking.get_mut(to)?;
+            let (due, left): (Vec<PeerWake>, Vec<PeerWake>) = list.drain(..).partition(|w| w.pid != pid || w.at_ms + limit <= now);
+            *list = left;
+            let close = list.is_empty();
+            if close {
+                st.peer_waking.remove(to);
+                if st.hosted_waking.get(to) == Some(&pid) {
+                    st.hosted_waking.remove(to);
+                }
+            }
+            Some((due, close))
         });
-        let Some(w) = stalled else { return };
-        self.hosted().close(to);
-        let secs = super::hosted::WAKE_LIMIT_MS / 1000;
+        let Some((all, close)) = stalled else { return };
+        let secs = limit / 1000;
         let why = format!("It was resting: Cue started it again, but it took nothing in {secs}s.");
+        if !close {
+            // Another message, handed over later, still has time: only these didn't go.
+            self.write(|st| all.iter().for_each(|w| peer_wake_failed(st, to, w, &why)));
+            self.changed();
+            return;
+        }
+        self.hosted().close(to);
         let yours = self.write(|st| {
             st.sessions.set_pid(to, None);
             st.sessions.team_process_ended(to, now_ms());
-            peer_wake_failed(st, to, &w, &why);
+            for w in &all {
+                peer_wake_failed(st, to, w, &why);
+            }
             let yours = st.sessions.first_pending(to).is_some();
             if yours {
                 st.sessions.no_wake_pending(to, &format!("it didn't wake: started again, it took nothing in {secs}s"));
