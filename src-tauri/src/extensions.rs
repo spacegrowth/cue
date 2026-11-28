@@ -2,7 +2,7 @@
 //! with a manifest.json and its HTML, served at cueext://localhost/<name>/… and shown in a sandboxed
 //! frame. The page talks to Cue only through messages to the window, which checks the manifest's
 //! capabilities. The one thing an extension can have Cue do outside its page is read git (git.read).
-//! Cue's own Diff tab (ui/diff.js) reads git through the same read-only operations (diff_git).
+//! Cue's own Files tab (ui/diff.js) reads git through the same read-only operations (diff_git).
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -269,7 +269,7 @@ pub fn git_read(ext: &str, op: &str, folder: &str, machine: &str, against: Optio
 }
 
 /// Read-only git in the session folder `folder` (here, or on `machine`), for an extension (`ext`: its runs are logged
-/// in extensions.log) or for Cue's own Diff tab (None):
+/// in extensions.log) or for Cue's own Files tab (None):
 ///   toplevel             the repo's top folder
 ///   diff {against}       tracked changes against HEAD or a commit
 ///   untracked            files git doesn't track and isn't told to ignore
@@ -325,7 +325,7 @@ fn read_git(ext: Option<&str>, op: &str, folder: &str, machine: &str, against: O
     }
 }
 
-/// Cue's own Diff tab: the same read-only git, for the session it shows.
+/// Cue's own Files tab: the same read-only git, for the session it shows.
 #[tauri::command]
 pub async fn diff_git(op: String, folder: String, machine: Option<String>, against: Option<String>, path: Option<String>, transcript: Option<String>) -> Result<Value, String> {
     crate::ipc::blocking(move || read_git(None, &op, &folder, machine.as_deref().unwrap_or(""), against.as_deref(), path.as_deref(), transcript.as_deref())).await?
@@ -608,7 +608,7 @@ mod tests {
         let folder = repo.canonicalize().unwrap().display().to_string();
         let read = |op: &str, against: Option<&str>, path: Option<&str>, t: Option<&str>| git_read("r", op, &folder, "", against, path, t);
 
-        // Off: nothing. Cue's own Diff tab reads it with no extension, and logs nothing in extensions.log.
+        // Off: nothing. Cue's own Files tab reads it with no extension, and logs nothing in extensions.log.
         assert!(read("toplevel", None, None, None).unwrap_err().contains("isn't switched on"));
         assert_eq!(read_git(None, "toplevel", &folder, "", None, None, None).unwrap()["stdout"].as_str().unwrap().trim(), folder);
         assert!(read_git(None, "diff", &folder, "", Some("--output=/tmp/x"), None, None).is_err());

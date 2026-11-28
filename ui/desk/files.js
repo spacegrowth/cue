@@ -67,10 +67,18 @@ function deskCrewFiles(lead, t) {
 /** Crew member "lead|agent"'s file `n`, over the page, its other files beside it. */
 function deskShowMateFile(k, n) {
   const [lead, agent] = k.split("|"), t = deskMate(lead, agent), files = deskBySize(deskMateDiffs.get(k)?.files || []);
-  diffOverlay(t?.name || "Teammate", "Changed so far", files, n);
+  diffOverlay(t?.name || "Teammate", "Changed so far", files, n, [{ head: `Changed so far · ${files.length}`, n: files.length }]);
 }
-/** Session `sid`'s turn file `n`, over the page: the turn's files on the left, file `n` open. */
+/** Session id → { files, secs }: everything its Files tab lists (this turn's, then each item's), in order, with a
+ *  section per part (desk/c.js deskCSessTaskFiles). */
+const deskSessOv = new Map();
+/** Session `sid`'s file `n`, over the page: the turn's files on the left (and, from its Files tab, each item's under
+ *  a heading of its own), file `n` open. */
 function deskShowTurnFile(sid, n) {
-  const d = deskTurnDiffs.get(sid), name = nameOf(sid, sessionOf(sid)?.project || "");
-  diffOverlay(name ? `${name} · this turn` : "This turn", "Changed this turn", d?.shown || d?.files || [], n);
+  const d = deskTurnDiffs.get(sid), name = nameOf(sid, sessionOf(sid)?.project || ""), all = deskSessOv.get(sid);
+  // From its Files tab: all it lists (an item's files with nothing this turn, or no turn to read, too). Its turn's files
+  // come first there, so a turn file's number is the same in both.
+  if (all?.files.length && (all.secs.length > 1 || !d?.files?.length)) return diffOverlay(name || "Files", "Files", all.files, n, all.secs);
+  const files = d?.shown || d?.files || [];
+  diffOverlay(name ? `${name} · this turn` : "This turn", "Changed this turn", files, n, [{ head: `Changed this turn · ${files.length}`, n: files.length }]);
 }

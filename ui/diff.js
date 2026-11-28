@@ -21,7 +21,7 @@ const DIFF_LIST_FIRST = 3;
 const DIFF_BULK = 20;
 const diffTabs = new Map();   // sid → { badge: "17" (its file count), any: it has changes }
 /** What the page shows: the session, its scope, and a crew member's files when it's filtered to them. */
-const dv = { el: null, cur: null, scope: null, seq: 0, key: "", picked: false, noTools: false, files: [], top: 0, member: null };
+const dv = { el: null, cur: null, scope: null, seq: 0, key: "", picked: false, noTools: false, files: [], secs: [], top: 0, member: null };
 
 const diffOn = (sid) => !!sid && extTabOf.get(sid) === DIFF_TAB;
 const dvBase = (s, sc) => (sc === "turn" ? s.turn_from : sc === "session" ? s.session_from : null);
@@ -41,7 +41,7 @@ function diffParse(text) {
   const files = [], notes = [];
   let f = null;
   for (const line of String(text || "").split("\n")) {
-    if (line.startsWith("diff --git ")) { const m = line.match(/^diff --git a\/(.*) b\/(.*)$/); f = { path: m ? (m[1] === "dev/null" ? m[2] : m[1]) : line.slice(11), lines: [], add: 0, del: 0, isNew: false }; files.push(f); continue; }
+    if (line.startsWith("diff --git ")) { const m = line.match(/^diff --git a\/(.*) b\/(.*)$/); f = { path: m ? (m[1] === "dev/null" ? m[2] : m[1]) : line.slice(11), to: m ? m[2] : "", lines: [], add: 0, del: 0, isNew: false }; files.push(f); continue; }
     if (f && line.startsWith("new file")) f.isNew = true;
     if (/^(index |--- |\+\+\+ |new file|deleted file|similarity|rename |old mode|new mode|Binary)/.test(line)) { if (f) continue; }
     if (line.startsWith("@@") && f) f.lines.push(["h", line]);
@@ -129,8 +129,7 @@ async function dvLoad() {
       // those changed): unless you picked this view, show the folder since this turn began.
       if (!(r.files || []).length && !dv.picked) { dv.scope = dvUsable(s, "turn") ? "turn" : "uncommitted"; dv.noTools = true; return dvLoad(); }
       dv.noTools = false;
-      dvEdits(s, r.files || []);
-      return;
+      return await dvEdits(s, r.files || [], my);
     }
     const got = await diffSince(s, dvBase(s, dv.scope));
     if (my !== dv.seq) return;
@@ -158,20 +157,48 @@ async function diffSince(s, base) {
   return { files, bulk };
 }
 
-/** This session's edits: each file it edited, with its changes now; ones with nothing left uncommitted listed after.
- *  The session's own files come first; what each of its background agents edited follows, under a heading per agent
- *  (`by`: "" for the session, else the agent's description). */
-function dvEdits(s, results) {
-  const files = [], quiet = [];
+/** What session `s`'s folder's repo changed since the session began, tracked files only, as { top, files }: what an
+ *  edited file that's committed now changed. Two git reads (no untracked files: a committed file is tracked). Null
+ *  outside a git repository. */
+async function dvSessionDiff(s) {
+  const top = await dvGit(s, "toplevel");
+  if (top.code !== 0) return null;
+  const diff = await dvGit(s, "diff", { against: s.session_from.commit });
+  return { top: top.stdout.trim().replace(/\/$/, ""), files: diffParse(diff.stdout).files };
+}
+
+/** This session's edits: each file it edited, with its changes now. The session's own files come first; what each of
+ *  its background agents edited follows, under a heading per agent (`by`: "" for the session, else the agent's
+ *  description). Files with nothing left uncommitted are "Already committed", each with what the session changed in it
+ *  (Whole session's diff of that file), or, with no change left even since the session began, "Edited, then changed
+ *  back". `my`: the read this is for (dv.seq). */
+async function dvEdits(s, results, my) {
+  const files = [], quiet = [], done = [];
   const root = (s.folder || "").replace(/\/$/, "");
   const short = (p) => (root && p.startsWith(root + "/") ? p.slice(root.length + 1) : dvHome(p));
   for (const r of results) {
     const f = r.diff && diffParse(r.diff).files[0];
-    if (f) files.push({ ...f, path: short(r.path), isNew: !!r.new, by: r.by || "" }); else quiet.push({ path: short(r.path), note: r.note || "" });
+    if (f) files.push({ ...f, path: short(r.path), isNew: !!r.new, by: r.by || "" });
+    else if ((r.note || "no uncommitted changes") === "no uncommitted changes") done.push(r);
+    else quiet.push({ path: short(r.path), note: r.note || "" });
+  }
+  // Committed since: the folder's repo's diff since the session began has their changes (by the name a file has
+  // now, so a renamed one too). A file outside that repo isn't in it, and keeps the plain line.
+  const committed = [];
+  if (done.length) {
+    const whole = dvUsable(s, "session") ? await dvSessionDiff(s).catch(() => null) : null;
+    if (my !== dv.seq) return;
+    for (const r of done) {
+      const inside = whole && r.path.startsWith(whole.top + "/");
+      const f = inside && whole.files.find((x) => r.path === whole.top + "/" + (x.to || x.path));
+      if (f?.add || f?.del) committed.push({ ...f, path: short(r.path) });
+      else quiet.push({ path: short(r.path), note: "", head: inside ? "Edited, then changed back" : "Also edited, nothing uncommitted now" });
+    }
   }
   const byAgent = new Map();
   for (const f of files) if (f.by) (byAgent.get(f.by) || byAgent.set(f.by, []).get(f.by)).push(f);
-  const sections = [{ head: DIFF_SCOPES[0][1], files: files.filter((f) => !f.by) }, ...[...byAgent].map(([by, fs]) => ({ head: `Edited by the ${by} agent`, files: fs }))];
+  const sections = [{ head: DIFF_SCOPES[0][1], files: files.filter((f) => !f.by) }, ...[...byAgent].map(([by, fs]) => ({ head: `Edited by the ${by} agent`, files: fs })),
+    { head: "Already committed", files: committed }];
   dvShow(s, files, [], "", quiet, results.length, sections);
 }
 
@@ -193,14 +220,18 @@ function dvFilesHtml(sections, bulk = [], quiet = []) {
     return deskPsec(`${esc(x.head)} · ${files.length}`, list, `dk-pfiles${x.cls ? ` ${x.cls}` : ""}`);
   }).join("");
   dv.files = all;
-  return html + (quiet.length ? `<div class="dv-quiet"><div class="dv-quiet-h">${quiet.head || "Also edited, nothing uncommitted now"}</div>${quiet.map((q) => `<div class="dv-quiet-r"><code>${esc(q.path)}</code>${q.note && q.note !== "no uncommitted changes" ? `<span>${esc(q.note)}</span>` : ""}</div>`).join("")}</div>` : "");
+  dv.secs = sections.map((x) => ({ head: `${x.head} · ${x.files.length}`, n: x.files.length }));
+  // Files with nothing to list, under their heading (each its own, else the list's, else "Also edited…").
+  const groups = new Map();
+  for (const q of quiet) { const h = q.head || quiet.head || "Also edited, nothing uncommitted now"; (groups.get(h) || groups.set(h, []).get(h)).push(q); }
+  return html + [...groups].map(([h, qs]) => `<div class="dv-quiet"><div class="dv-quiet-h">${esc(h)}</div>${qs.map((q) => `<div class="dv-quiet-r"><code>${esc(q.path)}</code>${q.note && q.note !== "no uncommitted changes" ? `<span>${esc(q.note)}</span>` : ""}</div>`).join("")}</div>`).join("");
 }
 
 /** File `n` of the list, over the page, the tab's other files beside it (diff_overlay.js). */
 function dvOpenFile(n) {
   const s = dv.cur, m = dvMemberOn(), name = s ? nameOf(s.id, sessionOf(s.id)?.project || "") : "";
   const sub = m ? `${m.name}'s files` : (DIFF_SCOPES.find(([k]) => k === dv.scope) || [])[1] || "";
-  diffOverlay(name || "Files", sub, dv.files, n);
+  diffOverlay(name || "Files", sub, dv.files, n, dv.secs);
 }
 
 function dvShow(s, files, bulk, note = "", quiet = [], edited = 0, sections = null) {
@@ -213,7 +244,7 @@ function dvShow(s, files, bulk, note = "", quiet = [], edited = 0, sections = nu
   const auto = scope === "edits" || scope === "turn";
   dvTab(s.id, auto ? (count ? String(count) : "") : undefined, auto || !dv.picked ? count > 0 || bulk.length > 0 : undefined);
   if (note) return dvNote(why + note);
-  if (!count && !bulk.length && !quiet.length) return dvNote(why + `<div class="dv-note">${scope === "edits" ? "It hasn't edited any files yet." : `No changes ${since}.`}</div>`);
+  if (!count && !bulk.length && !quiet.length && !(sections || []).some((x) => x.files.length)) return dvNote(why + `<div class="dv-note">${scope === "edits" ? "It hasn't edited any files yet." : `No changes ${since}.`}</div>`);
   // A list only: a file's lines are drawn when it's opened over the page, so a change to hundreds of files stays quick.
   dvNote(why + dvFilesHtml(sections || [{ head: DIFF_SCOPES.find(([k]) => k === scope)[1], files }], bulk, quiet));
 }

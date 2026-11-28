@@ -3,14 +3,16 @@
 // right; ↑ ↓ step through the files, Esc (or a click outside, or ×) closes it and you're where you were.
 // Drawn on its own element over the window, apart from renderMain, so a redraw under it doesn't touch it.
 
-/** What's open: { title, sub, files (diffParse's), at, back (the element to give the cursor back to) }, or null. */
+/** What's open: { title, sub, files (diffParse's), at, secs, back (the element to give the cursor back to) }, or null. */
 let dov = null;
 let dovEl = null;
 
-/** Opens the overlay on `files` (diffParse's, with their lines), file `at` picked. */
-function diffOverlay(title, sub, files, at = 0) {
+/** Opens the overlay on `files` (diffParse's, with their lines), file `at` picked. `secs`: the list's sections, as
+ *  the Files tab that opened it has them ([{ head, n }], n files each, in `files`' order): a heading line over each in
+ *  the list on the left, so you can tell whose a file is; ↑ ↓ still go through every file. */
+function diffOverlay(title, sub, files, at = 0, secs = null) {
   if (!files?.length) return toast("No changes to show");
-  dov = { title, sub, files, at: Math.min(Math.max(0, at | 0), files.length - 1), back: document.activeElement };
+  dov = { title, sub, files, secs, at: Math.min(Math.max(0, at | 0), files.length - 1), back: document.activeElement };
   dovDraw();
   dovEl.querySelector(".dov-f.on")?.focus({ preventScroll: true });
 }
@@ -32,8 +34,12 @@ function dovDraw() {
     dovEl.className = "dov-scrim";
     dovEl.addEventListener("click", dovClick);
   }
-  const { title, sub, files, at } = dov, f = files[at];
-  const list = files.map((x, i) => `<button class="dov-f ${i === at ? "on" : ""}" data-dov-at="${i}" aria-current="${i === at}"><span class="dov-p">${esc(x.path)}</span>${x.isNew ? `<span class="dov-new">new</span>` : ""}${dovFileNums(x)}</button>`).join("");
+  const { title, sub, files, at, secs } = dov, f = files[at];
+  // Each section's heading goes before its first file.
+  const heads = new Map();
+  let from = 0;
+  for (const x of secs || []) { if (x.n > 0 && from < files.length) heads.set(from, x.head); from += x.n; }
+  const list = files.map((x, i) => `${heads.has(i) ? `<div class="dov-sh">${esc(heads.get(i))}</div>` : ""}<button class="dov-f ${i === at ? "on" : ""}" data-dov-at="${i}" aria-current="${i === at}"><span class="dov-p">${esc(x.path)}</span>${x.isNew ? `<span class="dov-new">new</span>` : ""}${dovFileNums(x)}</button>`).join("");
   dovEl.innerHTML = `<div class="dov" role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <header class="dov-head"><b class="dov-title">${esc(title)}</b>${sub ? `<span class="dov-sub">${esc(sub)}</span>` : ""}<span class="grow"></span>
       <span class="dov-keys"><kbd>↑</kbd><kbd>↓</kbd> file · <kbd>Esc</kbd> close</span><button class="dov-x" data-dov-close aria-label="Close">×</button></header>

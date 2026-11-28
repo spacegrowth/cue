@@ -50,6 +50,9 @@
 .dov-list { overflow: auto; padding: 12px 10px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 1px; }
 .dov-k { font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 0 6px 6px; }
 .dov-k .dv-n { letter-spacing: 0; }
+/* A section's heading in the list (whose files these are): the Files tab's section heads, smaller. */
+.dov-sh { font: 600 var(--type-label)/var(--type-label-lh) var(--sans); color: var(--muted); padding: 10px 6px 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dov-k + .dov-sh { padding-top: 2px; }
 .dov-f { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 3px 6px; border: 0; border-radius: var(--radius-qp); background: none; color: var(--ink); font: var(--type-small)/1.6 var(--mono); text-align: left; cursor: pointer; }
 .dov-f:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .dov-f.on { background: var(--sel); color: var(--on-sel); }

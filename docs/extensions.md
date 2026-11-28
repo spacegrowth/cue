@@ -2,7 +2,7 @@
 
 An extension brings a page of its own: as a tab in the open session, beside Chat, or in the Extensions
 panel (the button beside the terminal's in the top bar) for what isn't about one chat, or both. (What a session
-changed is Cue's own Diff tab, not an extension.)
+changed is Cue's own Files tab, not an extension.)
 
 ## Install one
 

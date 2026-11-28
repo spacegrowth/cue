@@ -677,17 +677,32 @@ function deskCCrewPage({ lead, key, t, it, leadName, back, word, dot, acts, main
 const deskCSessTasks = (d, sid) => (d.items || []).filter((i) => i.holder && i.holder.kind !== "crew" && i.holder.sid === sid).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0));
 /** The files item `i` says it's on, by path (its commit's while that waits). */
 const deskCFilesOn = (i) => (i.commit_wait?.files || i.files || []).map((f) => (Array.isArray(f) ? f[1] : f));
-/** Item `i`'s changed files as rows, each opening its diff over the Desk (desk.js deskShowFile); till they're read,
- *  the files it says it's on. "" when it has none. */
-function deskCItemFiles(i) {
+/** Item `i`'s changed files as rows, each opening its diff over the Desk (desk.js deskShowFile, or `at(n)`'s: a
+ *  session's Files tab opens it among all the tab's files); till they're read, the files it says it's on. "" when it
+ *  has none. */
+function deskCItemFiles(i, at = (n) => `data-desk-diff-file="${esc(i.id)}" data-n="${n}"`) {
   const on = deskCFilesOn(i);
   if (!on.length && i.state !== "working") return "";
   const files = deskDiffRead(i);
   if (!files?.length) return on.map((p) => `<span class="dk-fc"><span class="dk-fc-p">${esc(p)}</span></span>`).join("");
-  return files.map((f, n) => `<button class="dk-fc" data-desk-diff-file="${esc(i.id)}" data-n="${n}"><span class="dk-fc-p">${esc(f.path)}</span>${f.isNew ? `<span class="dk-fc-new">new</span>` : ""}<span class="dv-n dv-add">+${f.add}</span><span class="dv-n dv-del">−${f.del}</span></button>`).join("");
+  return files.map((f, n) => `<button class="dk-fc" ${at(n)}><span class="dk-fc-p">${esc(f.path)}</span>${f.isNew ? `<span class="dk-fc-new">new</span>` : ""}<span class="dv-n dv-add">+${f.add}</span><span class="dv-n dv-del">−${f.del}</span></button>`).join("");
 }
+/** Each item's files under this turn's in a session's Files tab, drawn after deskSessFiles (which keeps the turn's).
+ *  A click on any of the tab's files opens it over the Desk with all of them, a heading per section (deskShowTurnFile):
+ *  what they are and in what order is kept in deskSessOv. */
 function deskCSessTaskFiles(d, sid) {
-  return deskCSessTasks(d, sid).map((i) => { const f = deskCItemFiles(i); return f ? deskPsec(`${deskNum(i)} · ${esc(i.title)}`, `<div class="dk-fcs">${f}</div>`, "dk-pfiles") : ""; }).join("");
+  const turn = deskTurnDiff(sid), files = turn?.files ? [...(turn.shown || [])] : [];
+  const secs = files.length ? [{ head: `Changed this turn · ${files.length}`, n: files.length }] : [];
+  const html = deskCSessTasks(d, sid).map((i) => {
+    const got = deskDiffRead(i) || [], from = files.length;
+    const f = deskCItemFiles(i, (n) => `data-desk-turn-file="${esc(sid)}" data-n="${from + n}"`);
+    if (!f) return "";
+    files.push(...got);
+    if (got.length) secs.push({ head: `${deskNum(i)} · ${i.title || ""}`, n: got.length });
+    return deskPsec(`${deskNum(i)} · ${esc(i.title)}`, `<div class="dk-fcs">${f}</div>`, "dk-pfiles");
+  }).join("");
+  deskSessOv.set(sid, { files, secs });
+  return html;
 }
 /** What you sent from an opened item's box that its session's chat doesn't show yet (deskPend), as the chat's own
  *  outbox rows under the item's head: Sending till it's there, a send-back said so, red with Send again if it couldn't
