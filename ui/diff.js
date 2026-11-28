@@ -180,7 +180,7 @@ async function dvEdits(s, results, my) {
     const f = r.diff && diffParse(r.diff).files[0];
     if (f) files.push({ ...f, path: short(r.path), isNew: !!r.new, by: r.by || "" });
     else if ((r.note || "no uncommitted changes") === "no uncommitted changes") done.push(r);
-    else quiet.push({ path: short(r.path), note: r.note || "" });
+    else quiet.push({ path: short(r.path), full: r.path, note: r.note || "" });
   }
   // Committed since: the folder's repo's diff since the session began has their changes (by the name a file has
   // now, so a renamed one too). A file outside that repo isn't in it, and keeps the plain line.
@@ -192,7 +192,7 @@ async function dvEdits(s, results, my) {
       const inside = whole && r.path.startsWith(whole.top + "/");
       const f = inside && whole.files.find((x) => r.path === whole.top + "/" + (x.to || x.path));
       if (f?.add || f?.del) committed.push({ ...f, path: short(r.path) });
-      else quiet.push({ path: short(r.path), note: "", head: inside ? "Edited, then changed back" : "Also edited, nothing uncommitted now" });
+      else quiet.push({ path: short(r.path), full: r.path, note: "", head: inside ? "Edited, then changed back" : "Also edited, nothing uncommitted now" });
     }
   }
   const byAgent = new Map();
@@ -223,8 +223,11 @@ function dvFilesHtml(sections, bulk = [], quiet = []) {
   dv.secs = sections.map((x) => ({ head: `${x.head} · ${x.files.length}`, n: x.files.length }));
   // Files with nothing to list, under their heading (each its own, else the list's, else "Also edited…").
   const groups = new Map();
+  // A plain name opens the file as it is now, in the file viewer (file_view.js), for a session on this Mac only: one on
+  // another machine is never looked up here.
+  const local = !(dv.cur && typeof sessionOf === "function" && sessionOf(dv.cur.id)?.machine);
   for (const q of quiet) { const h = q.head || quiet.head || "Also edited, nothing uncommitted now"; (groups.get(h) || groups.set(h, []).get(h)).push(q); }
-  return html + [...groups].map(([h, qs]) => `<div class="dv-quiet"><div class="dv-quiet-h">${esc(h)}</div>${qs.map((q) => `<div class="dv-quiet-r"><code>${esc(q.path)}</code>${q.note && q.note !== "no uncommitted changes" ? `<span>${esc(q.note)}</span>` : ""}</div>`).join("")}</div>`).join("");
+  return html + [...groups].map(([h, qs]) => `<div class="dv-quiet"><div class="dv-quiet-h">${esc(h)}</div>${qs.map((q) => { const cells = `<code>${esc(q.path)}</code>${q.note && q.note !== "no uncommitted changes" ? `<span>${esc(q.note)}</span>` : ""}`; return local ? `<button class="dv-quiet-r" data-dv-view="${esc(q.full || q.path)}">${cells}</button>` : `<div class="dv-quiet-r">${cells}</div>`; }).join("")}</div>`).join("");
 }
 
 /** File `n` of the list, over the page, the tab's other files beside it (diff_overlay.js). */
@@ -334,9 +337,10 @@ function placeDiff() {
 if (typeof document !== "undefined") document.addEventListener("click", (e) => {
   // The tab itself (extensions.js opens it): the whole diff, not a crew member's.
   if (e.target.closest?.(`[data-stab="${DIFF_TAB}"]`) && dvMemberOn()) { dv.member = null; dv.top = 0; dvLoad(); return; }
-  const t = e.target.closest?.("[data-dv-scope], [data-dv-refresh], [data-dv-all], [data-dv-file]");
+  const t = e.target.closest?.("[data-dv-scope], [data-dv-refresh], [data-dv-all], [data-dv-file], [data-dv-view]");
   if (!t) return;
   e.stopPropagation();
+  if (t.dataset.dvView != null) return fileView(t.dataset.dvView, dv.cur?.id || null);
   if (t.dataset.dvFile != null) return dvOpenFile(+t.dataset.dvFile);
   if (t.dataset.dvAll != null) { dv.member = null; dv.top = 0; return dvLoad(); }
   if (t.dataset.dvRefresh != null) return dvLoad();

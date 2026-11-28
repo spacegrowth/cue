@@ -137,6 +137,10 @@ test("files it edited that are committed now are a section of their own, each op
   await expect(done.locator(".ib-file").first().locator(".ib-nums")).toHaveText("+6 −0");
   await expect(body.locator(".dv-quiet-h")).toHaveText(["Edited, then changed back"]);
   await expect(body.locator(".dv-quiet-r code")).toHaveText(["src/back.ts"]);
+  await body.locator(".dv-quiet-r", { hasText: "src/back.ts" }).click();
+  expect((await cue.called("peek_file")).args.path, "a plain name opens the file as it is now").toMatch(/\/src\/back\.ts$/);
+  await expect(page.locator(".fv .dov-title")).toHaveText("back.ts");
+  await page.keyboard.press("Escape");
   await expect(tab(page).locator(".stab-n"), "the tab counts what's not committed").toHaveText("1");
   await done.locator(".ib-file").first().click();
   const ov = page.locator(".dov");

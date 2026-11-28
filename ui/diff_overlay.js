@@ -39,7 +39,7 @@ function dovDraw() {
   const heads = new Map();
   let from = 0;
   for (const x of secs || []) { if (x.n > 0 && from < files.length) heads.set(from, x.head); from += x.n; }
-  const list = files.map((x, i) => `${heads.has(i) ? `<div class="dov-sh">${esc(heads.get(i))}</div>` : ""}<button class="dov-f ${i === at ? "on" : ""}" data-dov-at="${i}" aria-current="${i === at}"><span class="dov-p">${esc(x.path)}</span>${x.isNew ? `<span class="dov-new">new</span>` : ""}${dovFileNums(x)}</button>`).join("");
+  const list = files.map((x, i) => `${heads.has(i) ? `<div class="dov-sh">${esc(heads.get(i))}</div>` : ""}<button class="dov-f ${i === at ? "on" : ""}" data-dov-at="${i}" aria-current="${i === at}"><span class="dov-p"><bdi>${esc(x.path)}</bdi></span>${x.isNew ? `<span class="dov-new">new</span>` : ""}${dovFileNums(x)}</button>`).join("");
   dovEl.innerHTML = `<div class="dov" role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <header class="dov-head"><b class="dov-title">${esc(title)}</b>${sub ? `<span class="dov-sub">${esc(sub)}</span>` : ""}<span class="grow"></span>
       <span class="dov-keys"><kbd>↑</kbd><kbd>↓</kbd> file · <kbd>Esc</kbd> close</span><button class="dov-x" data-dov-close aria-label="Close">×</button></header>
