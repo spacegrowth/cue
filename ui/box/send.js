@@ -37,7 +37,7 @@ function boxEnter(e, key, sid, send) {
  *  Pi), and what happens to it while that session is at work, or `more` when the box says something of its own (a
  *  parked session's "sending resumes it first"). `sid`: the session the box writes to ("" when none is known). */
 function boxPlaceholder(sid, more = "") {
-  const s = sid ? sessionOf(sid) : null, h = s?.harness || (sid && parkedOf(sid)?.harness) || "";
+  const s = sid ? sessionOf(sid) : null, h = s?.harness || (sid && (parkedOf(sid) || closedOf(sid))?.harness) || "";
   const after = s?.state === "working" ? (h === "pi" ? "it reads this after its current step" : "Cue keeps it and sends it when this turn ends") : "";
   const add = more || after;
   return `Reply to ${h ? agentName(h) : "it"}…${add ? ` ${add}` : ""}`;

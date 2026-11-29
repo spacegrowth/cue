@@ -423,21 +423,12 @@ function lpvDay(list) {
 let lpvChatSid = null, lpvChatEnd = true;
 /** The box under the loop's chat: the Desk's own box to a session (desk/view.js, a session's chat box: two lines,
  *  pictures, the mic, its quick phrases and the suggested reply); Send (loops/clicks.js lpClickView, #1060) or Enter
- *  goes to the session through the Desk's own send (deskSendBox). Its empty box says when its lead reads it: now
- *  when it's idle; at work, Cue keeps it and it goes as the round's turn ends (hub/send.rs keep). */
-function lpvBox(sid, s, placeholder = lpvBoxSays(s, null), phrases = LP_PHRASES) {
+ *  goes to the session through the Desk's own send (deskSendBox). Its empty box says what every chat's does
+ *  (box/send.js boxPlaceholder, #1099): "Reply to Claude Code…", in any loop state. */
+function lpvBox(sid, s, placeholder = boxPlaceholder(sid), phrases = LP_PHRASES) {
   const key = deskBoxKey({ sid });
   const top = `<div class="quick">${phrases.map((p) => `<button class="qp" data-quick="${esc(key)}" data-phrase="${esc(p)}">${esc(p)}</button>`).join("")}</div>`;
   return `<div class="foot lpv-foot">${boxHtml({ key, look: "composer", rows: 2, drop: true, lpOwn: true, placeholder, top, extra: `<kbd class="lpv-kbd">⌘↵</kbd>`, send: { attrs: `data-desk-send="${esc(key)}"` } })}</div>`;
-}
-/** The loop chat's empty box (#1060): when what you send is read. A round under way (run `r`): now when its lead is
- *  idle (its check or review runs), at the next round while it works (Cue keeps it till its turn ends). The loop over
- *  or paused: its session is a chat like any other, and answers now. */
-function lpvBoxSays(s, r) {
-  const busy = s?.state === "working" || !!s?.compacting_ms;
-  if (!r || LP_ACTIVE.includes(r.status)) return busy ? "Tell its lead… it's at work: it reads this at the next round" : "Tell its lead… it reads this now";
-  const why = r.status === "paused" || r.status === "held" ? "The loop is paused" : "The loop is over";
-  return busy ? `Message its session… ${why.toLowerCase()}; it's at work: Cue sends this when its turn ends` : `Message its session… ${why.toLowerCase()}, so it answers now, as any chat`;
 }
 /** A loop over whose session was closed or parked (#1060): what you sent from its chat while it resumes, by session
  *  ({ text, at }), shown at once as yours. */
@@ -445,7 +436,7 @@ const lpvWaking = new Map();
 /** That loop's box: Resume & send, its session back with your words, the chat staying in Loops. */
 function lpvWakeBox(sid) {
   const w = lpvWaking.get(sid);
-  return `<div class="foot lpv-foot">${boxHtml({ key: `lpw:${sid}`, look: "composer", rows: 2, lpOwn: true, placeholder: "Message its session… it was closed, so sending resumes it first", send: { attrs: `data-lpv-wake="${esc(sid)}"`, label: w ? "Resuming…" : "Resume & send", disabled: !!w } })}</div>`;
+  return `<div class="foot lpv-foot">${boxHtml({ key: `lpw:${sid}`, look: "composer", rows: 2, lpOwn: true, placeholder: boxPlaceholder(sid, "sending resumes it first"), send: { attrs: `data-lpv-wake="${esc(sid)}"`, label: w ? "Resuming…" : "Resume & send", disabled: !!w } })}</div>`;
 }
 /** Resume & send from that box (Send or Enter): its session resumed (parked or closed, as Resume does) with what's
  *  typed as its first message; your words in its chat at once, back in the box if it couldn't. */
@@ -616,7 +607,7 @@ function lpvChat(e, r) {
   lpvStartAt = conversation(null, s).find((m) => m.role === "you" && lpvIsStart(r, deskSaid(String(m.text ?? "")).trim()))?.at_ms ?? null;
   // Cue's round messages stay in this chat as its bands (option B): not moved out to Activity as a Desk chat moves Cue's.
   const rows = deskChatRows(s, { dkOut: false, you: (m, n) => lpvCueSaid(r, m) || (typeof deskCueNote === "function" ? deskCueNote(m, n) : null) }), where = whereNow(null, s);
-  const foot = asking ? `<div class="dk-ask">${askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }))}</div>` : lpvBox(sid, s, lpvBoxSays(s, r));
+  const foot = asking ? `<div class="dk-ask">${askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }))}</div>` : lpvBox(sid, s);
   const end = lpvEndCard(r);
   return [`<div class="dk-chat lpv-chat" data-scroll-key="lpv-chat:${esc(sid)}">${rows || where || end ? `${rows}${where}${end}` : `<div class="dk-empty">Nothing said yet.</div>`}</div>${foot}`, ""];
 }

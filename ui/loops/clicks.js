@@ -421,12 +421,6 @@ if (typeof chatAgentHtml === "function") {
     return led ? html.replace(/<span class="mg-who">[^<]*<\/span>/, '<span class="mg-who">Its lead</span>') : html;
   };
 }
-// A loop's chat box: what's typed goes to its lead now.
-if (typeof box === "function") {
-  const boxOwn = box;
-  // Only the chat's own box (chat/pane.js: Send / Queue to the session), not a waiting card's or a parked chat's.
-  box = (key, placeholder, label, sendAttrs, ...rest) => boxOwn(key, typeof key === "string" && key.startsWith("s:") && /data-act="send-to"/.test(sendAttrs || "") && lpRunOf(key.slice(2)) ? "Tell the loop… goes to its lead now" : placeholder, label, sendAttrs, ...rest);
-}
 // ---------- a loop from any session's box (#952, option B on #951) ----------
 // A Loop chip by the quick phrases of a session's box (the Board's, a session's on the Desk) turns the box into a loop
 // prompt: you say what it should do in words; Done when, Up to, Spend and Runs sit under it as chips Cue fills and you

@@ -344,7 +344,10 @@ test("Cue's round messages are thin lines, never your bubbles; Output and What C
   // The same words in one plain line, where one line shows.
   expect(await page.evaluate((t) => cueMsgPlain(t, "names"), round)).toBe("Told names · Round 2 of 5 started · check failed, 10 of 12 pass");
   await expect(page.locator(".active-pane .cv-agent .mg-who").last()).toHaveText("Its lead");
-  await expect(page.locator(".active-pane textarea").last()).toHaveAttribute("placeholder", "Tell the loop… goes to its lead now");
+  // Its box says what every chat's does (#1099).
+  const says = await page.evaluate(() => boxPlaceholder("names"));
+  expect(says).toMatch(/^Reply to Claude Code…/);
+  await expect(page.locator(".active-pane textarea").last()).toHaveAttribute("placeholder", says);
 });
 
 test("Edit never picks a check itself: a draft with none keeps none, though its folder suggests one", async ({ cue, page }) => {
@@ -397,11 +400,11 @@ test("your own words quoting Cue's loop messages stay your bubbles; Cue's real o
   expect(got).toEqual(["Passed · commit on <code>loop/parser</code>", "Passed · commit on <code>main</code>", "Round 2 of 5 · check passes", "Round 3 of 5 · the reviewer says it's done", null]);
 });
 
-test("only the chat's own box goes to its lead: a waiting card's or a parked chat's box keeps its words", async ({ cue, page }) => {
+test("a loop's chat box keeps every chat's words: nothing rewrites it to talk of its lead (#1099)", async ({ cue, page }) => {
   await openLeading(cue, page);
-  const ph = await page.evaluate(() => [box("s:names", "Message cue…", "Send", 'data-act="send-to" data-sid="names"'), box("s:names", "Message cue… sending resumes it first", "Resume & send", 'data-wake-send="names"', false), box("s:names", "Reply…", "Send", 'data-reply="names"')]
+  const ph = await page.evaluate(() => [box("s:names", "Reply to Claude Code…", "Send", 'data-act="send-to" data-sid="names"'), box("s:names", "Reply to Claude Code… sending resumes it first", "Resume & send", 'data-wake-send="names"', false)]
     .map((h) => /placeholder="([^"]*)"/.exec(h)?.[1]));
-  expect(ph).toEqual(["Tell the loop… goes to its lead now", "Message cue… sending resumes it first", "Reply…"]);
+  expect(ph).toEqual(["Reply to Claude Code…", "Reply to Claude Code… sending resumes it first"]);
 });
 
 test("a block that doesn't parse leaves the text as it is, with no card", async ({ cue, page }) => {
