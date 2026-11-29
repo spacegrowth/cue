@@ -121,6 +121,7 @@ const hookInChat = (sid, since) => stepsMode() !== "hidden" && !!stepFeeds.get(s
 function withSteps(sid, s, ex, rows, extra = [], hides = null, say = null) {
   const f = sid && stepFeeds.get(sid);
   const first = ex[0]?.at_ms ?? 0;
+  const o = s?.session_id && typeof older !== "undefined" ? older.get(s.session_id) : null, atStart = !!(o?.done || o?.tdone);
   const turns = f?.turns || [];
   const lastTurn = turns.at(-1);
   // Its replies, already in the chat: a Stop hook that made it carry on leaves the answer mid-turn.
@@ -144,8 +145,9 @@ function withSteps(sid, s, ex, rows, extra = [], hides = null, say = null) {
     })
     .filter((b) => !hides?.(b.at, b.turn))
     // A crew-log row (a judgment call, `decided`) older than the first message drawn waits till Earlier messages
-    // reaches its time: drawn now, every older one would stack at the top, then move up as each page loads.
-    .concat(ex.length ? extra.filter((x) => !("decided" in x) || x.at >= first) : extra)
+    // reaches its time: drawn now, every older one would stack at the top, then move up as each page loads. Once the
+    // start of the conversation is loaded there's nothing more to wait for, and it's drawn there.
+    .concat(ex.length && !atStart ? extra.filter((x) => !("decided" in x) || x.at >= first) : extra)
     .filter((b) => b.html)
     .sort((a, b) => a.at - b.at);
   if (!blocks.length) return rows;
