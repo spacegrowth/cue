@@ -429,6 +429,24 @@ impl Hub {
         }).collect())
     }
 
+    /// Every item `project` has (#1024), done ones too, newest first, each as one short row for All items: what it is,
+    /// where it stands, the machine it ran on, the loop it came from and its steps' times. The ones Cue holds as it
+    /// holds them, the rest as saved.
+    pub(crate) fn desk_all(&self, project: &str) -> Vec<AllRow> {
+        let saved = crate::db::desk_all_items(project);
+        self.read(|st| {
+            let mut seen = std::collections::HashSet::new();
+            let mut out: Vec<AllRow> = st.desk.items.iter().filter(|i| i.project == project).map(|i| { seen.insert(i.id.clone()); all_row(&shown(st, i)) }).collect();
+            out.extend(saved.iter().filter(|i| !seen.contains(&i.id)).map(|i| {
+                let mut it = i.clone();
+                crate::desk::hub::landing::remote_item::shown_machine(st, &mut it);
+                all_row(&it)
+            }));
+            out.sort_by_key(|r| std::cmp::Reverse((r.created, r.id.parse::<u64>().unwrap_or(0))));
+            out
+        })
+    }
+
     /// `project`'s lead's own moves (#374) older than `before` (ms, id), newest first, `take` of them: the "What the
     /// lead moved" list loads them as you scroll (today's come with `decisions`).
     pub(crate) fn desk_moves_page(&self, project: &str, before: Option<(u64, &str)>, take: u32) -> Vec<DeskDecision> {
@@ -532,5 +550,56 @@ mod stint_tests {
         assert_eq!(shown(&st, &st.desk.items[0]).stints.len(), 2);
         st.desk.items.push(item("c", "new", None, vec![]));
         assert!(shown(&st, &st.desk.items[3]).stints.is_empty());
+    }
+}
+
+/// One item as All items shows it (#1024): short, so a Desk's thousand items come at once.
+#[derive(serde::Serialize, Clone, Debug, Default)]
+pub(crate) struct AllRow {
+    pub id: String,
+    pub title: String,
+    /// "bug" | "feature" | "task"
+    pub kind: String,
+    /// As saved ("new", "queued", "held", "working", "finishing", "to_check", "done").
+    pub state: String,
+    /// It asks you something now.
+    pub asks: bool,
+    /// The machine it ran on, "" on this Mac.
+    pub machine: String,
+    /// The loop it was filed from: run id and name ("" by hand).
+    pub from_loop: String,
+    pub from_loop_name: String,
+    /// The session that holds or held it.
+    pub holder: String,
+    pub see: String,
+    pub done_when: String,
+    /// Seconds.
+    pub created: u64,
+    pub updated: u64,
+    pub done_at: Option<u64>,
+    /// Ms each step was reached (0: not), as the Progress view has them.
+    pub steps: Vec<u64>,
+    /// Times it was sent back.
+    pub sent_back: usize,
+}
+
+fn all_row(i: &DeskItem) -> AllRow {
+    AllRow {
+        id: i.id.clone(),
+        title: i.title.clone(),
+        kind: i.kind.clone(),
+        state: i.state.clone(),
+        asks: i.ask.is_some(),
+        machine: i.machine.clone(),
+        from_loop: i.from_loop.clone(),
+        from_loop_name: i.from_loop_name.clone(),
+        holder: i.holder.as_ref().map(|h| h.name.clone()).unwrap_or_default(),
+        see: i.see.clone(),
+        done_when: i.done_when.clone(),
+        created: i.created,
+        updated: i.updated,
+        done_at: i.done_at,
+        steps: i.steps.clone(),
+        sent_back: i.backs.len(),
     }
 }

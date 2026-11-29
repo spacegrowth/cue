@@ -257,6 +257,12 @@ pub(crate) async fn desk_done(hub: State<'_, Arc<Hub>>, project: String, before_
     with_hub(&hub, move |h| shown(h.desk_done_page(&project, before_ms.zip(before_id.as_deref()), take))).await
 }
 
+/// Every item `project` has, done ones too, newest first, one short row each: All items (#1024) filters them.
+#[tauri::command]
+pub(crate) async fn desk_all(hub: State<'_, Arc<Hub>>, project: String) -> Result<serde_json::Value, String> {
+    with_hub(&hub, move |h| shown(h.desk_all(&project))).await
+}
+
 /// `list` as the screen shows it: "the owner" as your name (owner.rs).
 fn shown<T: serde::Serialize>(list: T) -> serde_json::Value {
     let mut v = serde_json::to_value(list).unwrap_or_default();

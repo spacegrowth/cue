@@ -8,7 +8,7 @@ use rusqlite::params;
 /// How long done items and decisions are loaded back for after a restart.
 const KEEP_DONE_MS: u64 = 2 * super::DAY_MS;
 /// How long done items and decisions are kept at all: deleted after that, at the next start.
-const DROP_DONE_MS: u64 = 30 * super::DAY_MS;
+const DROP_DONE_MS: u64 = 365 * super::DAY_MS;
 
 pub fn desk_put_space(desk: &crate::desk::model::DeskSpace) -> Result<(), String> {
     let data = serde_json::to_string(desk).map_err(|e| e.to_string())?;
@@ -451,6 +451,16 @@ pub fn desk_done_page(project: &str, before: Option<(u64, &str)>, take: u32) -> 
              ORDER BY updated_ms DESC, id DESC LIMIT ?4",
         )?;
         let rows = q.query_map(params![project, ms, id, take], |r| r.get::<_, String>(0))?;
+        Ok(rows.flatten().filter_map(|d| serde_json::from_str(&d).ok()).collect())
+    })
+    .unwrap_or_default()
+}
+
+/// Every item `project` has, done ones too, oldest first: All items (#1024) filters them in the window.
+pub fn desk_all_items(project: &str) -> Vec<DeskItem> {
+    with(|c| {
+        let mut q = c.prepare("SELECT data FROM desk_items WHERE project = ?1 ORDER BY rowid")?;
+        let rows = q.query_map(params![project], |r| r.get::<_, String>(0))?;
         Ok(rows.flatten().filter_map(|d| serde_json::from_str(&d).ok()).collect())
     })
     .unwrap_or_default()

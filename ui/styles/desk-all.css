@@ -1,0 +1,96 @@
+/* All items (desk/all.js, #1024, option C of the "All items" mock): the lines into it at the end of the Desk's lists,
+   and its layer over the Desk, the diff overlay's frame (diff.css .dov) with a rail of filters and the rows. */
+
+/* ---------- the way in ---------- */
+/* "All 10 in the queue ›" after a list's rows: on the green under Up next, Parked and Done today, on the card in its bands. */
+.dkn-allln { all: unset; box-sizing: border-box; flex: none; cursor: pointer; padding: 6px 6px 0; font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; color: var(--on-bg); }
+.dkn-allln:hover { text-decoration: underline; text-underline-offset: 2px; }
+.dkn-allln:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; border-radius: var(--radius-qp); }
+.dkn-lcol > .dkn-dr.fold > .dkn-allln { display: none; }
+.dkn-bb > .dkn-allln { display: block; padding: 6px 16px 2px; color: var(--accent); }
+.dkn-bb > .dkn-allln:focus-visible { outline-color: var(--ink); }
+/* Show all items · 1,042, at the foot of Done today's column. */
+.dkn-showall { all: unset; box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--on-bg) 28%, transparent); border-radius: var(--radius-tray); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; color: var(--on-bg); cursor: pointer; }
+.dkn-showall:hover { background: color-mix(in srgb, var(--on-bg) 10%, transparent); }
+.dkn-showall:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+.dkn-rcol { gap: 10px; }
+@container dknl (max-width: 460px) { .dkn-showall { margin-top: 0; } }
+
+/* ---------- the layer ---------- */
+.ai-scrim { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--scrim-ink) 45%, transparent); display: flex; padding: 56px 48px 24px; }
+.ai { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--panel); color: var(--ink); border-radius: var(--radius-sheet); box-shadow: 0 30px 80px -20px color-mix(in srgb, var(--shade) 60%, transparent); font: var(--type-body)/1.45 var(--sans); }
+.ai-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px 10px 18px; border-bottom: 1px solid var(--line); flex: none; }
+.ai-head .grow { flex: 1; }
+.ai-title { font-size: var(--type-title); line-height: var(--type-title-lh); white-space: nowrap; }
+.ai-search { flex: 1; max-width: 460px; min-width: 160px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius-tray); padding: 5px 10px; color: var(--muted); background: var(--panel); }
+.ai-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.ai-q { all: unset; flex: 1; min-width: 0; color: var(--ink); font-size: var(--type-body); line-height: var(--type-body-lh); }
+.ai-q::placeholder { color: var(--muted); }
+.ai-search kbd { font: 500 var(--type-label)/var(--type-label-lh) var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-tag); padding: 0 5px; }
+.ai-n { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; font-size: var(--type-small); }
+.ai-n b { color: var(--ink); font-weight: 600; }
+.ai-tags:empty { display: none; }
+.ai-chip { all: unset; display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px 10px; font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; white-space: nowrap; color: var(--ink); background: var(--panel); cursor: pointer; }
+.ai-chip:hover { background: var(--panel-2); }
+.ai-chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ai-chip:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.ai-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 232px minmax(0, 1fr); }
+/* The rail: each group's head, then its choices with their counts. */
+.ai-rail { border-right: 1px solid var(--line); background: var(--panel-2); padding: 6px 12px 12px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.ai-fh { display: flex; align-items: baseline; gap: 6px; font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding: 10px 6px 3px; }
+.ai-hr { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: 600; color: var(--ink); }
+.ai-fr { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: var(--radius-qp); font-size: var(--type-small); line-height: var(--type-small-lh); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.ai-fr:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.ai-fr.on { background: var(--sel); color: var(--on-sel); font-weight: 600; }
+.ai-fr:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.ai-fl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ai-fm { margin-left: auto; color: var(--muted); }
+.ai-fr.on .ai-fm { color: var(--on-sel); }
+/* Started · by week: a bar a week, its month under the first of each month. */
+.ai-hist { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; height: 40px; padding: 2px 6px; touch-action: none; user-select: none; }
+.ai-bar { all: unset; display: flex; align-items: flex-end; height: 100%; cursor: pointer; }
+.ai-bar i { display: block; width: 100%; background: var(--work); border-radius: 2px 2px 0 0; }
+.ai-bar.on i { background: var(--accent); }
+.ai-bar:hover i { filter: brightness(0.92); }
+.ai-bar:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; border-radius: 2px; }
+.ai-hax { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; padding: 2px 6px 0; color: var(--muted); font-size: var(--type-label); line-height: var(--type-label-lh); }
+.ai-hax span { white-space: nowrap; overflow: visible; }
+
+/* The rows, under week heads. */
+.ai-list { min-width: 0; min-height: 0; overflow-y: auto; }
+.ai-dh { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 6px; padding: 8px 16px 4px; background: var(--panel-2); font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
+.ai-dh span { letter-spacing: 0; text-transform: none; font-weight: 500; }
+.ai-lr { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 54px minmax(0, 1fr) minmax(0, 400px) 64px; gap: 12px; align-items: center; padding: 7px 16px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; cursor: pointer; }
+.ai-lr:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.ai-lr:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.ai-id { color: var(--muted); font-size: var(--type-small); font-weight: 500; white-space: nowrap; }
+.ai-when { text-align: right; }
+.ai-tt { min-width: 0; display: flex; flex-direction: column; }
+.ai-t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-sub { color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Its six steps: a mark each, done, at work (striped), asking you (red), or not reached; its time under it. */
+.ai-lane { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; min-width: 0; }
+.ai-lane span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ai-lane i { display: block; height: 6px; border-radius: 3px; background: var(--line); }
+.ai-lane i.f { background: var(--accent); }
+.ai-lane i.w { background: repeating-linear-gradient(135deg, var(--accent) 0 3px, var(--work) 3px 6px); }
+.ai-lane i.a { background: var(--deny); }
+.ai-lane em { font-style: normal; font-size: var(--type-label); line-height: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-lane .no em { opacity: 0.6; }
+/* A row opened in place: its line, then what it shows and its buttons under it. */
+.ai-open { background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.ai-open > .ai-lr { border-bottom: 0; }
+.ai-lr.on .ai-t { white-space: normal; }
+.ai-exp { display: flex; gap: 16px; padding: 2px 16px 12px 82px; align-items: flex-start; }
+.ai-kv { flex: 1; min-width: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 12px; font-size: var(--type-small); line-height: var(--type-small-lh); overflow-wrap: anywhere; }
+.ai-k { color: var(--muted); }
+.ai-btns { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.ai-none { padding: 16px; color: var(--muted); font-size: var(--type-small); }
+
+@media (max-width: 1000px) {
+  .ai-scrim { padding: 40px 16px 16px; }
+  .ai-main { grid-template-columns: 190px minmax(0, 1fr); }
+  .ai-lr { grid-template-columns: 48px minmax(0, 1fr) minmax(0, 280px) 56px; }
+  .ai-exp { padding-left: 76px; }
+}
