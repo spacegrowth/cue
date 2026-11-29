@@ -1,5 +1,5 @@
 // Earlier leads in the Desk's lead chat (#792, option B of #788): after a hand-off the chat starts at a moss band
-// ("desk-lead-13 → web-lead"), "Show earlier" over it naming the lead before, how many messages and from when to when.
+// ("Handed off from desk-lead-13 to web-lead", #962), "Show earlier" over it naming the lead before, how many messages and from when to when.
 // A click puts that lead's messages back above the band, and the same marker for the lead before it at their top.
 import { test, expect, openDesk } from "./cue.mjs";
 
@@ -25,8 +25,8 @@ test("the lead chat starts at the hand-off band; Show earlier brings back each e
   const chat = page.locator(".dk-chat");
   const band = chat.locator(".dk-hoff");
   await expect(band).toHaveCount(1);
-  await expect(band.locator(".dk-hoff-a")).toHaveText("desk-lead-13→web-lead");
-  await expect(band.locator(".dk-hoff-b")).toHaveText(/^Hand-off · \d\d:\d\d · the Desk passed to a fresh lead$/);
+  await expect(band.locator(".dk-hoff-a")).toHaveText("Handed off from desk-lead-13 to web-lead");
+  await expect(band.locator(".dk-hoff-b")).toHaveText(/^\d\d:\d\d · the Desk passed to a fresh lead$/);
   await expect(band.locator(".dk-hoff-note")).toHaveText("Hand-off note");
   // Slim, its names at the chat's text size, edge to edge of the chat and no wider, so nothing scrolls sideways (#826).
   const fit = await band.evaluate((b) => { const c = b.closest(".dk-chat"), r = b.getBoundingClientRect(), q = c.getBoundingClientRect();
@@ -49,7 +49,7 @@ test("the lead chat starts at the hand-off band; Show earlier brings back each e
   await expect(chat.locator(".dk-earlier")).toContainText("Why does the rail dot one wait?");
   await expect(chat.locator(".dk-earlier")).toContainText("It waits after Search stays centred");
   await expect(chat.locator(".dk-earl")).toHaveText(/^Show earlier ·desk-lead-12 · 1 message · /);
-  await expect(chat.locator(".dk-hoff .dk-hoff-a")).toHaveText(["desk-lead-12→desk-lead-13", "desk-lead-13→web-lead"]);
+  await expect(chat.locator(".dk-hoff .dk-hoff-a")).toHaveText(["Handed off from desk-lead-12 to desk-lead-13", "Handed off from desk-lead-13 to web-lead"]);
   expect(await order()).toEqual(["earl", "band", "msgs", "band", "row"]);
   if (process.env.SHOT_DIR) await page.locator(".dk2b-chat").screenshot({ path: `${process.env.SHOT_DIR}/earlier-shown.png` });
   // The first lead: its messages, and nothing to show before it.
@@ -57,6 +57,44 @@ test("the lead chat starts at the hand-off band; Show earlier brings back each e
   await expect(chat.locator(".dk-earlier").first()).toContainText("Took the Desk on this morning.");
   await expect(chat.locator(".dk-earl")).toHaveCount(0);
   expect(await order()).toEqual(["msgs", "band", "msgs", "band", "row"]);
+});
+
+test("the new lead's first reply, to the hand-off that started it, stays in its chat under the band at the switch point (#962)", async ({ page, cue }) => {
+  await cue.open("desk");
+  const t = Date.now() - 2 * 3600e3;
+  await cue.override("session_log_page", () => []);
+  await cue.override("transcript_page", () => []);
+  await cue.override("session_log", () => []);
+  await cue.override("desk_lead_before", ({ sid }) => (sid === "lead" ? { sid: "l23", name: "cue-desk-lead-23", at_ms: t - 2e3, handoff: true, count: 0, first_ms: 0, last_ms: 0, note: "HANDOFF-865e2bf4.md", cwd: "/tmp" } : null));
+  await cue.change((st) => {
+    st.sessions.find((s) => s.session_id === "lead").thread = [
+      { role: "you", text: "Carry on from the previous session's hand-off.\n\nRead its hand-off note at /tmp/HANDOFF-865e2bf4.md. Check it against git status, the branch and the files it names, and say briefly what still matches and what doesn't.", cue: true, kind: "handoff", at_ms: t },
+      { role: "agent", text: "The hand-off note still matches what's here: main is at the installed commit, and three items wait for your check.", at_ms: t + 15e3 },
+      { role: "you", text: "Why did the hand-off happen?", at_ms: t + 3600e3 },
+      { role: "agent", text: "Cue asked for it: the old lead had grown past the Desk's mark.", at_ms: t + 3600e3 + 20e3 },
+    ];
+  });
+  await openDesk(page);
+  const chat = page.locator(".dk-chat");
+  const band = chat.locator(".dk-hoff");
+  await expect(band).toHaveCount(1);
+  await expect(band.locator(".dk-hoff-a")).toHaveText("Handed off from cue-desk-lead-23 to web-lead");
+  await expect(band.locator(".dk-hoff-b")).toHaveText(/^\d\d:\d\d · the Desk passed to a fresh lead$/);
+  await expect(band.locator(".dk-hoff-note")).toHaveText("Hand-off note");
+  // Both replies show: the answer to the hand-off check as well as the later one.
+  await expect(chat.locator(".mg-agent .mg-text")).toHaveText([/^The hand-off note still matches what's here/, /^Cue asked for it/]);
+  // Cue's message is the band, not its words; the band sits before the new lead's first reply, then your question.
+  await expect(chat).not.toContainText("Carry on from the previous session's hand-off");
+  const order = await chat.evaluate((c) => [...c.querySelectorAll(".dk-hoff, .mg-agent, .mg-you")].map((el) => el.classList.contains("dk-hoff") ? "band" : el.classList.contains("mg-agent") ? "reply" : "you"));
+  expect(order).toEqual(["band", "reply", "you", "reply"]);
+  await expect(chat.locator("[title]")).toHaveCount(0);
+  if (process.env.SHOT_DIR) {
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await band.scrollIntoViewIfNeeded();
+      await page.locator(".dk2b-chat").screenshot({ path: `${process.env.SHOT_DIR}/switch-band-${scheme}.png` });
+    }
+  }
 });
 
 test("a lead that was the Desk's first has no band and keeps its Earlier messages", async ({ page, cue }) => {

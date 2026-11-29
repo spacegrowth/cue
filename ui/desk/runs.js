@@ -78,6 +78,8 @@ function dkNotice(s, e, n, page) {
 function dkNoticeReply(s, ex, n, page) {
   const e = ex[n];
   if (e?.role !== "agent") return null;
+  // A new lead's answer to the hand-off that started it (#962): the chat's, under the band, like any reply to you.
+  if (page?.band && chatTurnOf(ex, n).some((k) => page.band(ex[k]))) return null;
   // In a lead's chat, a turn with any message marked Cue's is decided by the tags (chat/who.js chatTurnOf, #837): one
   // Cue started is Activity's whole, every reply in it under its last notice, whatever the reply does (its Desk lines
   // are Activity's rows of their own; lines for you, pictures and buttons drawn there in full, dkNoticeAnswer). Cue's
@@ -178,6 +180,9 @@ function dkActivityRows(s) {
   const ex = conversation(null, s).map(deskSaidE), out = [];
   const { asks, answers, decided } = chatAsks(ex);
   const page = dkActivityPage(s.session_id);
+  // A new lead's answer to its hand-off stays in its chat (#962), so it isn't Activity's too.
+  const d = (state.desk?.projects || []).find((x) => deskLead(x)?.sid === s.session_id);
+  if (d && typeof deskHandoffBand === "function") page.band = deskHandoffBand(d, s);
   // A lead's answers that left its chat (#816), by the notice they go under: its turn's last; every reply of that turn,
   // in order (#837).
   const lead = page.you === deskLeadNote, answered = new Map();

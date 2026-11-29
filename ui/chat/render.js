@@ -206,6 +206,8 @@ function reviewFolds(ex, team) {
  *  `acts({ st, sid, held })`: a held or queued message's controls as the page has them (heldRow, queuedRow).
  *  `dkOut`: a Desk chat that doesn't draw the lead's lines (a session's, an item's): Cue's messages to it (hand-offs,
  *  sent back, landed…) leave it all the same, for Activity (#789).
+ *  `band(e)`: the lead chat's hand-off band for message `e`, drawn in its place ("" for any other; desk/earlier.js
+ *  deskHandoffBand, #962).
  *  `pending`: what you sent from the page's own box that the thread doesn't show yet (the Desk's, #688), each drawn
  *  as the chat's own outbox is (outboxRow): { text, images, at, key, m: its msgLine state, head, picsHtml }. */
 function chatHtml(it, s, harness, paged = false, page = null) {
@@ -272,6 +274,9 @@ function pickLast(rows) {
 function chatRowHtml(c, e, n) {
   const { it, s, harness, page, asks, answers, decided, hidden, chose, near, reviews, reviewAt, fold, sid } = c;
   if (fold?.skip.has(n) || hidden.has(n)) return "";
+  // The Desk lead's chat: where a new lead took over, the hand-off band in place of Cue's message that started it (#962).
+  const band = e.role === "you" && page?.band?.(e);
+  if (band) return band;
   // Another Desk's band in the lead's chat goes to Activity (chat/who.js chatPlace, #837): marked the Desk's, it leaves.
   const out = (h) => (chatPlace(e, c.chat) === "activity" && typeof dkMark === "function" ? dkMark(h, "peer") : h);
   // From another Desk's session, in a lead's chat: a band across the chat (desk/lead.js, #472); any other message

@@ -216,8 +216,10 @@ function deskChat(d) {
   // Ready to check and the lead's own moves aren't in its chat (#789): they're in Activity. A loop it drafted is yours to start.
   // After a hand-off (#792): the chat starts at its band, Show earlier over it (desk/earlier.js); its own start needs
   // no Earlier messages row then.
-  const top = deskEarlierTop(d, s);
-  const rows = top + (s ? deskChatRows(s, { extra: [...deskActRows(d), ...deskAwcRows(d)], you: deskLeadNote, pending: mine, noOlder: !!top })
+  // The band itself sits where the new lead took over, in place of Cue's message that started it, its reply under it (#962).
+  const band = s && deskHandoffBand(d, s);
+  const top = deskEarlierTop(d, s, !!band);
+  const rows = top + (s ? deskChatRows(s, { extra: [...deskActRows(d), ...deskAwcRows(d)], you: deskLeadNote, pending: mine, noOlder: !!top, band })
     : mine.map((o) => outboxRow(o, null, o.key)).join(""));
   // Where the lead is now (working on what, its latest step, stuck, compacting), as under any session's chat. Not while
   // a message of yours is on its way: "Waiting on you for your reply" under it would be wrong (#587).

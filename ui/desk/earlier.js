@@ -36,11 +36,32 @@ function deskEarlierStarts(d, s) {
 const deskEarlierHm = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 const deskEarlierName = (m) => m.name || "The earlier lead";
 
-/** The moss band where the Desk passed from lead `m` to `to`; its hand-off note a quiet link at its right. */
+/** The moss band where the Desk passed from lead `m` to `to` (#962: "Handed off from cue-desk-lead-23 to
+ *  cue-desk-lead-24"); its hand-off note a quiet link at its right. */
 function deskEarlierBand(m, to) {
-  const say = m.handoff ? `Hand-off · ${deskEarlierHm(m.at_ms)} · the Desk passed to a fresh lead` : `${deskEarlierHm(m.at_ms)} · the Desk passed to a new lead`;
+  const a = `${m.handoff ? "Handed off" : "Passed"} from ${deskEarlierName(m)} to ${to}`;
+  const say = `${deskEarlierHm(m.at_ms)} · the Desk passed to ${m.handoff ? "a fresh" : "a new"} lead`;
   const note = m.note ? `<button class="dk-hoff-note" data-desk-earlier-note="${esc(m.sid)}">Hand-off note</button>` : "";
-  return `<div class="dk-hoff" data-key="hoff:${esc(m.sid)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13"/><path d="m13 7 5 5-5 5"/><path d="M20 5v14"/></svg><div class="dk-hoff-w"><div class="dk-hoff-a">${esc(deskEarlierName(m))}<span aria-hidden="true">→</span>${esc(to)}</div><div class="dk-hoff-b">${esc(say)}</div></div>${note}</div>`;
+  return `<div class="dk-hoff" data-key="hoff:${esc(m.sid)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13"/><path d="m13 7 5 5-5 5"/><path d="M20 5v14"/></svg><div class="dk-hoff-w"><div class="dk-hoff-a">${esc(a)}</div><div class="dk-hoff-b">${esc(say)}</div></div>${note}</div>`;
+}
+
+/** How near the Desk passing to a lead Cue's hand-off message to it is (#962): the one that started it. */
+const DESK_HANDOFF_NEAR = 10 * 60000;
+/** Where lead `s` took Desk `d` over from the lead before it (#962): Cue's first hand-off message to it ("Carry on
+ *  from the previous session's hand-off…"), sent as the Desk passed to it: { at: that message's time, m: the lead
+ *  before }. Null for a lead that was the Desk's first, or while Cue is asked, or when that message isn't loaded. */
+function deskHandoffStart(d, s) {
+  if (!d || !s || deskLead(d)?.sid !== s.session_id) return null;
+  const m = deskEarlierBefore(d, deskEarlierOf(d), s.session_id);
+  const e = m && conversation(null, s).find((x) => chatFrom(x) === "cue" && x.kind === "handoff");
+  return e && Math.abs(e.at_ms - m.at_ms) < DESK_HANDOFF_NEAR ? { at: e.at_ms, m } : null;
+}
+/** The lead chat's hand-off band at the switch point (#962), as chat/render.js chatHtml's `page.band`: for the message
+ *  that started lead `s` (deskHandoffStart), the band in its place, its reply staying in the chat under it (it's the
+ *  new lead's word to you, never only Activity's: desk/runs.js dkNoticeReply). Null when it has none. */
+function deskHandoffBand(d, s) {
+  const h = deskHandoffStart(d, s);
+  return h ? (e) => (chatFrom(e) === "cue" && e.at_ms === h.at ? deskEarlierBand(h.m, deskLeadName(d)) : "") : null;
 }
 
 /** "Show earlier" for lead `m`: its name, how many messages and from when to when; "Loading…" once clicked. */
@@ -59,8 +80,9 @@ function deskEarlierRows(sid, msgs) {
 }
 
 /** What goes over the lead's own messages in its chat: the marker for the lead before the oldest one shown, then each
- *  earlier lead shown (its messages, the band to the next) down to the band into the lead now. "" with no lead before. */
-function deskEarlierTop(d, s) {
+ *  earlier lead shown (its messages, the band to the next) down to the band into the lead now (left to the chat's own
+ *  rows with `inline`: the message that started it is there, deskHandoffBand). "" with no lead before. */
+function deskEarlierTop(d, s, inline = false) {
   if (!deskEarlierStarts(d, s)) return "";
   const e = deskEarlierOf(d);
   const chain = [...e.shown, { sid: s.session_id }];
@@ -72,7 +94,8 @@ function deskEarlierTop(d, s) {
     if (n === 0 && m) out += deskEarlierMarker(m, e.busy);
     // Into the lead now, its lead before not shown in full: that lead's last exchanges over the band (#841).
     if (m && chain.length === 1) out += deskEarlierTail(e, m);
-    if (m) out += deskEarlierBand(m, name);
+    // Into the lead now: drawn at the message that started it instead, when that's in its chat (`inline`, #962).
+    if (m && !(inline && n === chain.length - 1)) out += deskEarlierBand(m, name);
     if (seg.msgs) out += deskEarlierRows(seg.sid, seg.msgs);
   });
   return out;
