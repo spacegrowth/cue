@@ -143,6 +143,8 @@ fn gone_words(old: &Lines, key: &str) -> Option<String> {
         "h" | "gap" => None,
         "it" => Some(format!("#{} (done, dropped or moved)", &key[3..])),
         "s" => Some(format!("session {}", text.trim_start_matches("- ").split(" (").next().unwrap_or(text))),
+        // A line that no longer fits the moment (#1032): named by its word.
+        "fits" => Some(format!("the {} line", text.trim_start_matches("- ").split(':').next().unwrap_or(text))),
         _ => Some(format!("\"{}\"", text.trim_start_matches("- "))),
     }
 }

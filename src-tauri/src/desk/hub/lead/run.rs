@@ -677,15 +677,29 @@ fn block_parts(st: &Store, project: &str, lead: &str, lands: &str, about: &[Stri
     block_head(st, project, lead, lands, now, &mut out);
     block_items(st, project, about, &mut out, &mut notes, &mut failed);
     block_routes(st, project, lead, &mut out, now);
-    if let Some(paused) = crate::desk::hub::away::pause::pause_block(project, now) {
+    let paused = crate::desk::hub::away::pause::pause_block(project, now);
+    if let Some(paused) = &paused {
         out.gap();
-        out.text("pause", &paused);
+        out.text("pause", paused);
     }
     if let Some(away) = crate::desk::hub::away::away::away_block(st, project) {
         out.gap();
         out.text("away", &away);
     }
+    block_fits(st, project, paused.is_some(), now, &mut out);
     Parts { lines: out.lines, notes, failed }
+}
+
+/// The lines that fit the Desk's moment (#1032): the basic ones, and the others only while they apply.
+fn block_fits(st: &Store, project: &str, desk_paused: bool, now: u64, out: &mut Out) {
+    use crate::desk::hub::lead::fits;
+    let items: Vec<DeskItem> = st.desk.items.iter().filter(|i| i.project == project && i.state != "done").map(|i| shown(st, i)).collect();
+    let m = fits::moment(st, project, &items, desk_paused, !crate::machines::list().is_empty(), now);
+    out.gap();
+    out.heading("fits", fits::HEADING);
+    for (key, line) in fits::forms(&m) {
+        out.line(format!("fits|{key}"), line);
+    }
 }
 
 /// The block's opening lines: the lead told (its name, its context, how its project lands), and holds on its code.

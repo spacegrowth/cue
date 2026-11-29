@@ -237,3 +237,38 @@ fn show_lines_are_read() {
     assert_eq!(lines("SHOW: desk"), vec![Line::Show { ids: vec![], desk: true }]);
     assert!(lines("SHOW: me everything").is_empty());
 }
+
+/// The block's last lines are those that fit the Desk's moment (#1032): the basic ones always; SPLIT, TITLE and
+/// MERGE while an item waits for a route; LOOKS RIGHT once one is to check; the rest as they apply.
+#[test]
+fn the_block_names_only_the_lines_that_fit_the_moment() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let d = new_lead(&w, &project);
+    let a = w.hub().desk_add_with(&project, "bug", "Header jumps", SEE, DONE_WHEN, None, &[]).unwrap().id;
+    let m = say(&w, &project, &d, "first");
+    let fits = fits_of(block(&m));
+    for form in ["- ROUTE: #<id>", "- NOTE: #<id>", "- ITEM: ", "- SEE: #<id>", "- DONE: #<id>", "- ASK: ", "- SPLIT: #<id>", "- TITLE: #<id>", "- MERGE: #<id>"] {
+        assert!(fits.contains(form), "{form}: {fits}");
+    }
+    for form in ["LOOKS RIGHT: #<id>", "TAKE COPY: #<id>", "HOLD: #<id>", "UNPARK: #<id>", "LAND FIRST: #<id>", "ANSWER: #<id>"] {
+        assert!(!fits.contains(form), "{form} doesn't fit yet: {fits}");
+    }
+
+    // It's to check: SPLIT and TITLE no longer fit, LOOKS RIGHT does; MERGE still does.
+    set_item(&w, &a, "to_check", Some(&h));
+    let m = say(&w, &project, &d, "and now?");
+    assert!(changes_only(&m), "{m}");
+    assert!(block(&m).contains("- LOOKS RIGHT: #<id>"), "{m}");
+    assert!(block(&m).contains("the SPLIT line") && block(&m).contains("the TITLE line") && !block(&m).contains("the MERGE line"), "{m}");
+    let whole = w.hub().desk_summary(&project, &d, false).0;
+    let fits = fits_of(&whole);
+    assert!(fits.contains("- LOOKS RIGHT: #<id>") && fits.contains("- MERGE: #<id>") && !fits.contains("- SPLIT: #<id>"), "{fits}");
+    assert!(fits.contains("- ROUTE: #<id>") && fits.contains("- ASK: "), "the basic ones stay: {fits}");
+}
+
+/// The lines under "Lines that fit now" in block `b`, up to the first blank line (the rules may follow).
+fn fits_of(b: &str) -> String {
+    let (_, rest) = b.split_once(crate::desk::hub::lead::fits::HEADING).unwrap_or_else(|| panic!("no lines that fit: {b}"));
+    rest.trim_start_matches('\n').lines().take_while(|l| l.starts_with("- ")).collect::<Vec<_>>().join("\n")
+}
