@@ -130,7 +130,7 @@ test("the calls line folds to one line and stays folded for that Desk; a call wi
 });
 
 for (const mode of ["light", "dark"]) {
-  test(`while away the window keeps its ${mode} theme; off the Desk's page the head says Away with the spend, no end time (#790), readable; on it the Items card's switch does, for room (#415, #459, #666); off, it's gone`, async ({ page, cue }) => {
+  test(`while away the window keeps its ${mode} theme; no Away pill floats in the head on any screen (#939); the Items card's switch says it, with the spend (#415, #459, #790)`, async ({ page, cue }) => {
     await cue.open("desk");
     await cue.change((st, mode) => { st.settings = { ...(st.settings || {}), appearance: { ...(st.settings?.appearance || {}), mode } }; }, mode);
     await openDesk(page);
@@ -152,29 +152,19 @@ for (const mode of ["light", "dark"]) {
     // On the Desk's own page the head leaves it to the Items card's switch.
     await expect(page.locator(".dk-items .dk-aw-sw")).toHaveAttribute("aria-pressed", "true");
     await expect(mark).toHaveCount(0);
+    await expect(page.locator(".dk-items .dk-aw-sw")).toContainText("$3.40 of $10");
+    // No pill on the Board either, nor anywhere in the window (#939).
     await page.locator('.switch-view [data-view="board"]').click();
-    await expect(mark).toHaveText(/^cue: Away· \$3\.40 of \$10$/);
-    await expect(mark.locator(".dk-aw-ic")).toHaveCount(1);
+    await expect(mark).toHaveCount(0);
+    await expect(page.getByText(/: Away/)).toHaveCount(0);
     // The window's own theme stays: same theme, same ground.
     await expect(root).toHaveAttribute("data-theme", mode);
     await expect(root).toHaveClass(/away-on/);
     expect(await bg()).toBe(beforeBoard);
-    // The mark stands out from the head's ground and its words from the mark: lime capsule, dark words.
-    // Read off the mark on the page at that moment: the head is drawn again as Cue's state comes in, and a handle taken
-    // before that is a detached element whose computed colours are empty.
-    const c = await page.evaluate(() => { const el = document.querySelector(".top .top-away"), s = getComputedStyle(el), lum = (v) => { const [r, g, b] = v.match(/[\d.]+/g).map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; }; return { mark: lum(s.backgroundColor), text: lum(s.color), head: lum(getComputedStyle(document.body).backgroundColor), radius: s.borderTopLeftRadius, left: s.borderLeftWidth }; });
-    expect(Math.abs(c.mark - c.head)).toBeGreaterThan(0.35);
-    expect(Math.abs(c.mark - c.text)).toBeGreaterThan(0.5);
-    expect(c.radius).toBe("999px");
-    expect(c.left).toBe("0px");
-    expect(await page.locator(".top-away [title], .top-away[title]").count()).toBe(0);
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/cue-away-${mode}.png` });
-    // The budget reached: it says it paused.
-    await cue.change((st) => { st.desk.projects.find((x) => x.project === "cue").away.ended = "budget"; });
-    await expect(mark).toHaveText("cue: Away· Paused: budget reached");
-    // Two Desks away: the Board says how many.
-    await cue.change((st) => { st.desk.projects.find((x) => x.project === "cue").away.ended = ""; st.desk.projects.find((x) => x.project !== "cue").away = { on: true, active: true, ended: "", rules: {} }; });
-    await expect(mark).toHaveText("Away on 2 Desks");
+    // Two Desks away: still nothing on the Board.
+    await cue.change((st) => { st.desk.projects.find((x) => x.project !== "cue").away = { on: true, active: true, ended: "", rules: {} }; });
+    await expect(page.getByText(/Away on 2 Desks/)).toHaveCount(0);
     await page.locator('.switch-view [data-view="desk"]').click();
     // Off: no mark, still the same theme.
     await cue.change((st) => { for (const d of st.desk.projects) if (d.away) d.away.on = false; });
@@ -350,16 +340,16 @@ for (const mode of ["light", "dark"]) {
     await expect(root).not.toHaveClass(/away-on/);
     await expect(page.locator(".top [title], .dk-items .dk-ch [title]")).toHaveCount(0);
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/cue-away-other-desk-${mode}.png` });
-    // Off the Desks, the head names the Desk that's away.
+    // Off the Desks, no pill either (#939).
     await page.locator('.switch-view [data-view="board"]').click();
-    await expect(mark).toHaveText(/^\S+: Away· \$\d+(\.\d\d)? of \$10$/);
+    await expect(mark).toHaveCount(0);
     // Turned on there too, by its own switch: now it shows there, and the first Desk's stays as it was.
     await page.locator('.switch-view [data-view="desk"]').click();
     await sw.click();
     await expect(sw).toHaveAttribute("aria-pressed", "true");
     await expect(mark).toHaveCount(0);
     await page.locator('.switch-view [data-view="board"]').click();
-    await expect(mark).toHaveText("Away on 2 Desks");
+    await expect(mark).toHaveCount(0);
     await page.locator('.switch-view [data-view="desk"]').click();
     expect((await cue.calls("desk_away_set")).map((c) => c.args.desk)).toEqual(["cue", "website"]);
     await openDesk(page, "cue");
