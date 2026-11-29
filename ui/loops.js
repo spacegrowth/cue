@@ -959,20 +959,19 @@ function lpRanWhen(r) {
   return LP_DAYS[t.getDay()];
 }
 
-// ---------- the Loops view: the Desk's three cards (#300, option G; laid out as the Desk, option E #465; option D) ----------
-// Built from the Desk's own parts, so it looks and works as the Desk does. Left, the Desk's sessions card: the moss
-// head (Loops, how many), Add a loop… under it, then the loops as its rows under their state (Needs you, Running,
-// Scheduled, Not run; a once loop that ended, Ran), the open one lime. Middle: the loop's name with Pause and Stop, a
-// quiet line, one grey status line, then its tabs (Chat, Rounds, Results, Decisions, Added, Rules, Crew; Runs past one)
-// over the lead's chat, live, Cue's rounds in it as quiet divider lines. Right, "This loop": Waiting on you (each ask as
-// its card), Finish line, Spend, Up next. With nothing open, how the night went on the right. A loop never takes the
-// whole window.
+// ---------- the Loops view: the Desk's three columns (#300, option G; #465 E; #951 option B, built in #952) ----------
+// Built from the Desk's own parts and at the Desk's sizes (desk-c.css), so it looks and works as the Desk does. Left,
+// the Desk's sessions column: the head (Loops, how many), the loops as its rows under their state (Needs you, Running,
+// Scheduled, Not run; a once loop that ended, Ran), Add a loop… under them. Middle, as wide as the Desk's chat: the
+// loop's session's chat as the Desk draws a session's, its own tabs (Chat · Files · Activity · Agents · Scripts), Cue's
+// rounds in it as quiet divider lines. Right, This loop with its own tabs (Now · Rounds · Rules · Runs): the only place
+// the loop's state is said. With nothing open, how the night went on the right. A loop never takes the whole window.
 
 /** The picked loop's tab, and a run of it picked in its Runs tab (null: the run that matters, lpEntries `r`). */
-let lpTab = "chat", lpRunPick = null;
+let lpTab = "now", lpRunPick = null;
 /** A loop picked: its first tab, its run that matters, nothing half typed carried over from another. */
 function lpPick(key) {
-  lpPicked = key; lpTab = "chat"; lpRunPick = null;
+  lpPicked = key; lpTab = "now"; lpRunPick = null;
   lpFix = null; lpDiscArm = null; lpChange = null; lpBranch = null; lpDelArm = null;
 }
 /** The row group a loop is under: needs you, running, scheduled, ran (once, done), not run. */
@@ -1199,23 +1198,6 @@ const lpvKv = (k, v, cls = "") => `<div class="lpv-kv"><span class="lpv-kk">${es
 const lpvLastRd = (r) => [...(r?.rounds || [])].reverse().find((x) => x.checked_ms || x.pass != null) || null;
 /** A check in a few words: "10 of 12 pass", "passed", "failed". */
 const lpvCheckShort = (rd) => (rd.passed != null && rd.failed != null ? `${rd.passed} of ${rd.passed + rd.failed} pass` : rd.pass === true ? "passed" : rd.pass === false ? "failed" : "");
-/** When it ends, in one sentence: where the result lands, and whose call it is. Over: where it landed. */
-function lpvEnds(l, r) {
-  const commit = (r?.on_green || l?.on_green || "wait") === "commit", branch = r?.branch && !lpOnMain(r) ? `<span class="lp-mono">${esc(r.branch)}</span>` : "";
-  if (r?.status === "committed") return `Committed${branch ? ` on ${branch}` : ""}. Pushing stays yours.`;
-  if (r?.status === "discarded") return "You dropped its changes. Nothing landed.";
-  if (r?.status === "aside") return "Set aside: its changes stay in the folder, nothing committed.";
-  const where = branch ? `on its branch, ${branch}` : r && lpOnMain(r) ? "in its folder (on main: it goes on a new branch)" : "on its own branch";
-  return commit ? `It commits ${where}. Pushing stays yours.` : `It waits ${where}. You commit it or drop it.`;
-}
-/** Finish line: what proves it's done, the last check (Output opens its rounds), and when it ends. */
-function lpvFinish(l, r) {
-  const x = r || l || {}, cmd = x.check_cmd;
-  const done = cmd ? `<span class="lp-mono">${esc(cmd)}</span> passes` : r?.stop === "check" ? "Not chosen yet" : `The reviewer says it's done${x.done_when ? `: ${esc(x.done_when)}` : ""}`;
-  const rd = lpvLastRd(r), last = rd && lpvCheckShort(rd);
-  const lastLine = last ? lpvKv("Last check", `<span class="grow">${esc(last)}</span><button class="mt-lk lpv-out" data-lpv-tab="rounds">Output</button>`, "lpv-last") : "";
-  return `<div class="lpv-sec">${lpvRh("Finish line")}${lpvKv("Done when", done)}${lastLine}${lpvKv("When it ends", lpvEnds(l, r))}</div>`;
-}
 /** Spend: rounds, time and money, each used of its budget (before a run: its budget, none used); amber from 80%. */
 function lpvSpend(l, r) {
   const x = r || l || {}, max = x.max_rounds || LP_ROUNDS, min = x.time_min || LP_TIME, usd = x.spend_usd || LP_SPEND;
@@ -1224,25 +1206,7 @@ function lpvSpend(l, r) {
   const strip = lpvStrip(r, max);
   const rounds = strip ? `<div class="lpv-lim lpv-rlim"><span class="lpv-kk">Rounds</span>${strip}<b>${esc(`${used[0]} of ${max}`)}</b></div>` : bar("Rounds", used[0] / max, `${used[0]} of ${max}`);
   return `<div class="lpv-sec">${lpvRh("Spend")}<div class="lpv-lims">${rounds}${bar("Time", used[1] / min, `${used[1]} of ${min} min`)}${bar("Money", used[2] / usd, `${lpUsd(used[2])} of ${lpUsd(usd)}`)}</div>`
-    + `<div class="lpv-meta">A bar turns amber at 80%. Time waiting on you doesn't count.</div></div>`;
-}
-/** Up next, one plain sentence: the round after this one, or its next run; Pause before it (it pauses at this round's
- *  end, src-tauri/src/hub/loops/loop_round.rs pause_next), and Go on to it once asked. */
-function lpvUpNext(l, r) {
-  const sec = (text, btns = "") => `<div class="lpv-sec">${lpvRh("Up next")}<div class="lpv-txt">${text}</div>${btns ? `<div class="lpv-rcb">${btns}</div>` : ""}</div>`;
-  // Ended (a stop that waits on your answer isn't: it goes on once you answer): its next run.
-  if (!r || (lpEnded(r) && !lpWaitsOnYou(r))) {
-    const at = l && lpNextAt(l), s = l?.schedule;
-    return sec(!l ? "The loop is gone: it won't run again." : s?.every && s.paused ? "Its schedule is paused." : s?.every === "head" ? "It runs again on the next commit." : at ? `It runs again ${esc(lpSoon(at))}.` : r ? "Not scheduled: it runs when you start it." : "It runs once you start it.");
-  }
-  const max = r.max_rounds || LP_ROUNDS, next = r.round + 1;
-  if (r.status === "paused" && r.held_round) return sec(`Paused before round ${r.round}. Resume starts it.`);
-  if (!r.round) return sec("Round 1 starts once the check is set.");
-  if (r.round >= max) return sec("This is its last round. If the check still fails, it stops and asks you.");
-  if (lpNeeds(r)) return sec(`It goes on once you answer. If the check still fails, round ${next} starts on its own.`);
-  const can = ["working", "checking", "reviewing", "limited"].includes(r.status);
-  const btns = !can ? "" : r.pause_next ? `<span class="lpv-meta">It pauses before round ${next}.</span><span class="grow"></span>${lpBtn(r, "pause_next", "Go on to it", "small")}` : lpBtn(r, "pause_next", "Pause before it", "small");
-  return sec(`If the check still fails, round ${next} starts on its own.`, btns);
+    + "</div>";
 }
 /** Run `r`'s rounds as the new Desk's strip (#739, desk/c.js deskCStrip; desk-c.css .dkn-ks): a piece per round of its
  *  `max`, each done one as long as its work took (all alike when no time was kept); the round it's at in the Board's
@@ -1260,17 +1224,71 @@ function lpvStrip(r, max) {
   }).join("");
   return `<span class="dkn-ks lpv-ks" role="img" aria-label="${esc(`Round ${at} of ${max}`)}">${ps}</span>`;
 }
-/** The right column for a picked loop (#739, as the new Desk's Items): one white card, This loop, with what waits on
- *  you (each ask as its card), the Finish line and Spend (its rounds as the Desk's strip); under it, on the green, Up
- *  next. */
+/** Now, at the top of This loop's Now tab (option B): a dot, where it stands in a word, the round as the Desk's strip
+ *  and in words; while it runs, the last check. Once it ends, what it came to ("Passed · after 2 rounds", "Stopped ·
+ *  out of rounds"). The one place its state is said. */
+function lpvNow(l, r) {
+  const n = lpvWaitN(r), ended = r && lpEnded(r) && !lpWaitsOnYou(r);
+  const word = !r ? "Not run yet" : r.status === "green" || r.status === "committed" ? "Passed" : lpLive(r) ? (r.status === "paused" ? "Paused" : n ? "Waiting on you" : "Working") : lpWaitsOnYou(r) ? "Waiting on you" : r.status === "stopped" ? "Stopped" : lpOutcome(r)[0].toUpperCase() + lpOutcome(r).slice(1);
+  const dot = n ? "ask" : r && lpLive(r) && r.status !== "paused" ? "work" : "stop";
+  const sub = !r ? (l ? lpWhen(l) || "once" : "") : ended ? (r.status === "stopped" ? (LP_STOP_WORDS[r.stop] || "").toLowerCase() : `after ${lpPlural(r.round || 0, "round")}`) : lpRoundWords(r);
+  const rd = !ended && lpvLastRd(r), last = rd && lpvCheckShort(rd);
+  const strip = r && !ended ? lpvStrip(r, r.max_rounds || LP_ROUNDS) : "";
+  return `<div class="lpv-sec lpv-now">${lpvRh("Now")}<div class="lpv-nowr"><i class="dk-pdot ${dot}" aria-hidden="true"></i><b>${esc(word)}</b>${strip}${sub ? `<span class="lpv-meta">${esc(sub)}</span>` : ""}</div>`
+    + `${last ? `<div class="lpv-meta">Last check: ${esc(last)}</div>` : ""}</div>`;
+}
+/** Up next, one quiet line (option B): the round after this one, or when it runs again. */
+function lpvNext(l, r) {
+  if (!r || (lpEnded(r) && !lpWaitsOnYou(r))) {
+    const at = l && lpNextAt(l), s = l?.schedule;
+    return !l ? "It won't run again." : s?.every && s.paused ? "Its schedule is paused." : s?.every === "head" ? "On the next commit." : at ? `Again ${lpSoon(at)}.` : "When you start it.";
+  }
+  const max = r.max_rounds || LP_ROUNDS;
+  if (r.status === "paused") return `Paused before round ${r.round || 1}: Resume starts it.`;
+  if (!r.round) return "Round 1, once the check is set.";
+  if (lpNeeds(r)) return "It goes on once you answer.";
+  return r.round >= max ? "Last round: if the check fails, it stops and asks you." : `Round ${r.round + 1} if the check fails.`;
+}
+/** The right column for a picked loop (#952, option B on #951): one white card, This loop, with its own tabs. Now:
+ *  where it stands, Spend, Done when, Up next, Pause and Stop; once it ends, what changed (passed) or what still fails
+ *  (stopped). A scheduled loop with nothing running: when it runs, its last run, Run now and Edit. Rounds: the run top
+ *  to bottom, then what it decided. Rules: its rules, your notes, its crew. Runs: each run. Its result and what it
+ *  asks you are at the end of its chat. */
 function lpvRight(e) {
-  const l = e.loop, r = lpvRunOf(e), n = lpvWaitN(r);
-  const into = r && lpLive(r) && r.round ? (r.rounds || []).find((x) => x.n === r.round) : null;
-  const sub = !r ? (l ? lpWhen(l) || "once" : "") : [lpRoundWords(r), into?.started_ms ? `${lpDur(Math.max(0, now() - into.started_ms))} into this round` : lpLive(r) ? "" : lpOutcome(r)].filter(Boolean).join(" · ");
-  const wait = n ? `<div class="lpv-wait">${lpvGate(r)}${l ? lpLetNext(l, r) : ""}</div>` : "";
-  const body = `${l ? lpNoFolderLine(l) : ""}<div class="lpv-sec">${lpvRh("Waiting on you", n)}${wait}</div>${lpvFinish(l, r)}${lpvSpend(l, r)}`;
-  return `<div class="lpv-right lpv-col" data-loop-side="${esc(e.key)}"><div class="dk-card dkn-card lpv-rcard"><div class="lpv-rhd"><b>This loop</b>${sub ? `<span class="lpv-meta">${esc(sub)}</span>` : ""}</div>`
-    + `<div class="dk-scroll lpv-rbody" data-scroll-key="lpv-right:${esc(e.key)}">${body}</div></div><div class="lpv-low">${lpvUpNext(l, r)}</div></div>`;
+  const l = e.loop, r = lpvRunOf(e);
+  const tabs = lpvTabs(e, r), tab = tabs.some(([t]) => t === lpTab) ? lpTab : "now";
+  const row = `<div class="dkn-stabs lpv-tabs" role="tablist">${tabs.map(([t, label, k]) => `<button class="dkn-stab${t === tab ? " on" : ""}" role="tab" aria-selected="${t === tab}" data-lpv-tab="${t}">${label}${k ? ` <span class="n">${k}</span>` : ""}</button>`).join("")}</div>`;
+  const sec = (head, body) => `<div class="lpv-sec">${lpvRh(head)}${body}</div>`;
+  let body;
+  if (tab === "rounds") body = r ? `${lpvRounds(r)}${(r.decisions || []).length ? sec("Decisions", lpvDecs(r) || "") : ""}` : `<div class="dk-empty">It hasn't run yet.</div>`;
+  else if (tab === "rules") body = `${lpvRules(l, r)}${sec("Added", lpvAdded(l, r))}${r?.mates?.length ? sec("Crew", lpvCrew(r)) : ""}`;
+  else if (tab === "runs") body = r ? lpvRuns(e, r) : `<div class="dk-empty">It hasn't run yet.</div>`;
+  else if (l?.schedule?.every && !(r && (lpLive(r) || lpWaitsOnYou(r)))) {
+    // A scheduled loop between runs: when it runs and how its last run went.
+    const lastRun = r ? `${lpRanWhen(r)} · ${lpOutcome(r)}${r.spent_usd ? ` · ${lpUsd(r.spent_usd)}` : ""}` : "Not yet.";
+    body = `${lpNoFolderLine(l)}${sec("Runs", `<div class="lpv-txt">${esc(lpWhen(l)[0].toUpperCase() + lpWhen(l).slice(1))}${l.cwd ? `, in <span class="lp-mono">${esc(homeless(l.cwd))}</span>` : ""}</div>`)}`
+      + `${sec("Last run", `<div class="lpv-txt">${esc(lastRun)}</div>`)}<div class="lpv-rcb">${lpvActs(l, null)}${lpEditable(l.id) ? `<button class="btn small" data-lp-edit="${esc(l.id)}">Edit</button>` : ""}</div>`;
+  } else {
+    const ended = r && lpEnded(r) && !lpWaitsOnYou(r);
+    const rd = r && lpvLastRd(r);
+    const after = !ended ? "" : r.status === "stopped" || r.status === "aside"
+      ? (rd?.failing?.length ? sec("Still failing", `<div class="lpv-txt">${rd.failing.slice(0, 6).map((x) => `<span class="lp-mono">${esc(x)}</span>`).join("<br>")}</div>`) : "")
+      : (r.changes?.files?.length ? sec("Changed", `<div class="lpv-txt"><span class="lp-mono">${r.changes.files.slice(0, 8).map((f) => esc(f.path)).join(" · ")}</span></div>`) : "");
+    const x = r || l || {};
+    const done = x.check_cmd ? `<span class="lp-mono">${esc(x.check_cmd)}</span> passes` : r?.stop === "check" ? "Not chosen yet" : `The reviewer says it's done${x.done_when ? `: ${esc(x.done_when)}` : ""}`;
+    const acts = lpvActs(l, r);
+    body = `${l ? lpNoFolderLine(l) : ""}${lpvNow(l, r)}${lpvSpend(l, r)}${after}`
+      + `${ended ? "" : `${sec("Done when", `<div class="lpv-txt">${done}</div>`)}${sec("Up next", `<div class="lpv-meta">${esc(lpvNext(l, r))}</div>`)}${acts ? `<div class="lpv-rcb">${acts}</div>` : ""}`}`;
+  }
+  return `<div class="lpv-right lpv-col" data-loop-side="${esc(e.key)}"><div class="dk-card dkn-card lpv-rcard"><div class="lpv-rhd"><b>This loop</b></div>${row}`
+    + `<div class="dk-scroll lpv-rbody" data-scroll-key="lpv-right:${esc(e.key)}:${tab}"><div class="lpv-body lpv-${tab}">${body}</div></div></div></div>`;
+}
+/** At the end of the loop's chat (option B): what it asks you, each ask as its card; once it ends, its result card
+ *  (Commit, Diff, Send fixes… or, stopped, what still fails and what you can do). */
+function lpvEndCard(r) {
+  if (!r) return "";
+  if (lpvWaitN(r)) return `<div class="lpv-endcard lpv-wait" data-key="lpv-end">${lpvGate(r)}${lpLoopOf(r) ? lpLetNext(lpLoopOf(r), r) : ""}</div>`;
+  return lpEnded(r) ? `<div class="lpv-endcard" data-key="lpv-end">${lpResult(r)}</div>` : "";
 }
 /** Nothing picked: how the night went, what ran since you looked, and the oldest thing that waits on you, its card. */
 function lpvDay(list) {
@@ -1293,14 +1311,13 @@ function lpvDay(list) {
 // ---------- Middle (option E): the lead's chat, with the loop's history as tabs over it ----------
 /** The chat card's sid, and whether its chat sat at its end before this draw (it then stays at the end). */
 let lpvChatSid = null, lpvChatEnd = true;
-/** The box under the lead's chat, as the Desk's (deskBox): pictures, the mic, its quick phrases and the suggested
- *  reply; Send (or Enter) goes to the session through the Desk's own send (deskSendBox). */
+/** The box under the loop's chat: the Desk's own box to a session (desk/view.js, a session's chat box: two lines,
+ *  pictures, the mic, its quick phrases and the suggested reply); Send (or Enter) goes to the session through the
+ *  Desk's own send (deskSendBox). */
 function lpvBox(sid, s) {
-  const key = deskBoxKey({ sid });
-  const mic = dictating?.key === key;
-  const sug = suggestionFor(sid);
-  const ph = s.state === "working" ? `Tell ${nameOf(sid, s.project)}… it gets it when this turn ends` : `Tell ${nameOf(sid, s.project)}…`;
-  return `<div class="dk-box" data-drop="${esc(key)}">${quickRow(`data-quick="${esc(key)}"`)}${draftChips(key)}<div class="dk-box-row"><div class="ta-wrap"><textarea rows="1" data-text="${esc(key)}"${sug ? ` class="sug" data-sug-sid="${esc(sid)}" aria-label="${esc(`Suggested: ${sug}. Tab types it in.`)}"` : ""} placeholder="${esc(sug ? " " : ph)}" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off">${esc(draft(key).text)}</textarea>${sugLineHtml(sug)}</div><button class="icon-btn mic ${mic ? "on" : ""}" data-mic="${esc(key)}" aria-label="${mic ? "Stop dictating" : "Dictate"}">${MIC_ICON}</button><button class="icon-btn" data-attach="${esc(key)}" aria-label="Add an image">${IMAGE_ICON}</button><button class="btn primary small" data-desk-send="${esc(key)}">Send</button></div></div>`;
+  const key = deskBoxKey({ sid }), sug = suggestionFor(sid);
+  const ph = "Tell its lead… it reads this at the next round";
+  return `<div class="foot">${boxHtml({ key, look: "composer", rows: 2, drop: true, placeholder: ph, sug, sugSid: sid, nowSid: sid, top: quickRow(`data-quick="${esc(key)}"`, "", "session"), send: { attrs: `data-desk-send="${esc(key)}"` } })}</div>`;
 }
 /** Added: what goes to its lead at each run's start: your notes and what it learned, each whole with who and when,
  *  Edit and ×; + Add a note. */
@@ -1310,12 +1327,10 @@ function lpvAdded(l, r) {
   const rows = notes.map((n) => lpPageNote(l, r || {}, n)).join("");
   return `<div class="lpv-hint">Your notes and what it learned go to its lead at the start of each run.</div>${rows || (adding ? "" : `<div class="dk-empty">Nothing yet.</div>`)}${adding ? lpNoteBox() : `<button class="mt-lk lb-add" data-lp-note-add="${esc(l.id)}">+ Add a note</button>`}`;
 }
-/** The tabs over the middle (option D): Chat, Steps (the run top to bottom), Results, Decisions, Added, Rules, Crew, (Runs past one). */
-function lpvTabs(e, r) {
-  const l = e.loop, decided = r ? (r.decisions || []).filter((d) => d.status !== "asking").length : 0;
-  return [["chat", "Chat", 0], ["rounds", "Steps", (r?.rounds || []).length], ["result", "Results", 0], ["decisions", "Decisions", decided],
-    ["added", "Added", (l?.notes || []).length], ["rules", "Rules", 0], ...(r ? [["crew", "Crew", (r.mates || []).length]] : []), ...(e.runs.length > 1 ? [["runs", "Runs", e.runs.length]] : [])];
-}
+/** This loop's own tabs, in the right column (#952, option B on #951): Now (where it stands, what waits on you, its
+ *  result, the finish line, spend, up next), Rounds (the run top to bottom, then what it decided), Rules (its rules,
+ *  your notes, its crew) and Runs. */
+const lpvTabs = (e, r) => [["now", "Now", 0], ["rounds", "Rounds", (r?.rounds || []).length], ["rules", "Rules", 0], ["runs", "Runs", e.runs.length > 1 ? e.runs.length : 0]];
 /** Cue's message for round `n` of run `r`, taken apart (null when `t` isn't one of Cue's exact sends: a message you
  *  typed that starts "Round 3 of 5: …" stays yours). The templates are src-tauri/src/hub/loops/runner.rs (round_message, the reviewer's
  *  round, the notes round) and src-tauri/src/hub/loops/loop_decisions.rs (the change round, "Also, the user changed a decision"). */
@@ -1372,7 +1387,7 @@ function lpvChat(e, r) {
   if (!s) {
     lpvChatSid = null;
     const said = lpSaid(r);
-    return [`<div class="dk-chat">${said ? `<div class="cv-agent"><div class="lpv-meta">Its lead, last round</div><div class="msg cv-text">${crewCode(said)}</div></div>` : `<div class="dk-empty">Its lead didn't say anything.</div>`}</div><div class="dk-ended">Its chat has closed.</div>`, ""];
+    return [`<div class="dk-chat">${said ? `<div class="cv-agent"><div class="lpv-meta">Its lead, last round</div><div class="msg cv-text">${crewCode(said)}</div></div>` : `<div class="dk-empty">Its lead didn't say anything.</div>`}${lpvEndCard(r)}</div><div class="dk-ended">Its chat has closed.</div>`, ""];
   }
   const asking = state.items.find((i) => i.session_id === sid && actionableRequest(i));
   const rd = deskReader(s, asking || null);
@@ -1380,65 +1395,46 @@ function lpvChat(e, r) {
   if (lpvChatSid !== sid) { lpvChatSid = sid; lpvChatEnd = true; }
   const rows = deskChatRows(s, { you: (m, n) => lpvCueSaid(r, m) || (typeof deskCueNote === "function" ? deskCueNote(m, n) : null) }), where = whereNow(null, s);
   const foot = asking ? `<div class="dk-ask">${askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }))}</div>` : lpvBox(sid, s);
-  return [`<div class="dk-chat lpv-chat" data-scroll-key="lpv-chat:${esc(sid)}">${rows || where ? `${rows}${where}` : `<div class="dk-empty">Nothing said yet.</div>`}</div>${foot}`, ""];
+  const end = lpvEndCard(r);
+  return [`<div class="dk-chat lpv-chat" data-scroll-key="lpv-chat:${esc(sid)}">${rows || where || end ? `${rows}${where}${end}` : `<div class="dk-empty">Nothing said yet.</div>`}</div>${foot}`, ""];
 }
-/** The panel's Activity: its last three rounds, newest first, as the Desk's panel rows (deskActPanelRow): the round
- *  and how its check went, then its work time and money and when; "N more in Steps ›" opens the Steps tab. */
-function lpvActivity(r) {
-  const rds = [...(r?.rounds || [])].reverse();
-  if (!rds.length) return "";
-  const row = (rd) => {
-    const live = lpLive(r) && rd.n === r.round && !rd.checked_ms, check = lpvCheckShort(rd);
-    const what = `Round ${rd.n}${live ? " · under way" : rd.pass === true ? " · check passed" : rd.pass === false ? ` · check failed${check && check !== "failed" ? `, ${check}` : ""}` : ""}`;
-    const cost = [rd.work_ms ? lpDur(rd.work_ms) : "", (rd.usd || 0) + (rd.review_usd || 0) ? lpUsd((rd.usd || 0) + (rd.review_usd || 0)) : ""];
-    const at = rd.checked_ms || rd.started_ms;
-    return `<div class="dk-prow dk-pdid"><span class="dk-pdt">${esc(what)}</span><span class="dk-prs">${esc([...cost, at ? `${ago(at)} ago` : ""].filter(Boolean).join(" · "))}</span></div>`;
-  };
-  const more = `<button class="dk-pall" data-lpv-goto="rounds">${rds.length > 3 ? `${rds.length - 3} more in Steps ›` : "Steps ›"}</button>`;
-  return deskPsec("Activity", `<div class="dk-prows">${rds.slice(0, 3).map(row).join("")}${more}</div>`, "dk-pact");
-}
-/** The middle card (#739: the new Desk's chat card, deskPage's frame): its head (the loop's icon and name, Open its
- *  session, Pause and Stop; under it its project, when it runs, its crew), then the tabs over the open tab (the lead's
- *  chat and its box, or one of the loop's lists), and at its right the Desk's short panel: Now (a dot, the state in a
- *  word and the round; time and money used of their limits) and Activity (its last rounds). On a narrow card the panel
- *  folds to Now's one line under the head, as the Desk's does. With nothing picked, the chat of the loop that runs (or
- *  needs you). */
+/** The session's own tabs over the loop's chat (#952): Chat · Files · Activity · Agents · Scripts, as a session's
+ *  chat on the Desk has them; by session, what each shows kept across draws. */
+const lpvSTab = new Map();
+const LP_STABS = [["chat", "Chat"], ["files", "Files"], ["activity", "Activity"], ["agents", "Agents"], ["scripts", "Scripts"]];
+/** The middle card (#952, option B on #951): the loop's session's chat as the Desk draws a session's, as wide as the
+ *  Desk's chat: the Desk's one header (the loop's icon, Loop and its name; its project and when it runs on the quiet
+ *  line; Open its session), the session's own five tabs, then the chat and its box. Where the loop stands is never
+ *  said here: only in This loop on the right. With nothing picked, the chat of the loop that runs (or needs you). */
 function lpvMid(e, picked) {
-  const frame = (attrs, hd, panel, main) => `<div class="dk-card dk-right lpv-mid"${attrs}><div class="dk-pg lpv-pg" data-desk-page="loop">${hd}<aside class="dk-panel lpv-panel">${panel}</aside><div class="dk-pgm">${main}</div></div></div>`;
-  if (!e) { lpvChatSid = null; return frame("", `<div class="dk-ph lpv-hd"><div class="lpv-h1"><div class="lpv-chw"><b>Its lead's chat</b></div></div></div>`, deskPnow({ dot: "stop", word: "Nothing runs" }), lpvChat(null, null)[0]); }
-  const l = e.loop, r = lpvRunOf(e), s = r?.session_id && sessionOf(r.session_id);
-  const sub = [e.project ? projLabel(e.project) : "", l ? lpWhen(l) || "once" : "", r?.mates?.length ? `lead + ${lpPlural(r.mates.length, "teammate")}` : "its lead"].filter(Boolean).join(" · ");
-  const open = s ? `<button class="btn small" data-lp-chat="${esc(r.session_id)}">Open its session</button>` : "";
-  const n = lpvWaitN(r);
-  const word = !r ? "Not run yet" : lpLive(r) ? (r.status === "paused" ? "Paused" : n ? "Waiting on you" : "Working") : lpWaitsOnYou(r) ? "Waiting on you" : lpOutcome(r)[0].toUpperCase() + lpOutcome(r).slice(1);
-  const x = r || l || {};
-  const used = r ? `${Math.round((r.clock_ms || 0) / 60000)} of ${x.time_min || LP_TIME} min · ${lpUsd(r.spent_usd || 0)} of ${lpUsd(x.spend_usd || LP_SPEND)}` : "";
-  const dot = n ? "ask" : r && lpLive(r) && r.status !== "paused" ? "work" : "stop";
-  // Now, as the Desk's (deskPnow), with the round in the same line as the word: one status line (.lpv-st).
-  const now_ = `<section class="dk-psec dk-pnow"><h4 class="dk-psh">Now</h4><div class="dk-pnr"><i class="dk-pdot ${dot}" aria-hidden="true"></i><span class="lpv-st"><b class="dk-pword">${esc(word)}</b> · ${esc(r ? lpRoundWords(r) : l ? lpWhen(l) || "once" : "once")}</span>${used ? `<span class="dk-pfc"> · ${esc(used)}</span>` : ""}</div>${used ? `<div class="dk-psay">${esc(used)}</div>` : ""}</section>`;
-  const hd = `<div class="dk-ph lpv-hd"><div class="lpv-h1"><span class="lpv-hk">${lpIcon(16, !!r && lpLive(r) && r.status !== "paused")}</span><div class="lpv-chw"><b>${esc(e.name)}</b></div><span class="grow"></span>${open}${lpvActs(l, r)}</div>`
-    + `<div class="lpv-chs">${esc(sub)}</div></div>`;
-  const panel = now_ + lpvActivity(r);
+  const head = (name, meta, acts = "") => `<div class="dkh lpv-dkh" data-desk-head="loop"><div class="dkh-r"><h1 class="dkh-t"><span class="lpv-hk">${lpIcon(16)}</span><span class="dkh-k">Loop</span><span class="dkh-sep">·</span><span class="dkh-n">${name}</span></h1><div class="dkh-acts">${acts}</div></div><div class="dkh-m">${meta || "&nbsp;"}</div></div>`;
+  const card = (attrs, inner) => `<div class="dk-card dk-right lpv-mid"${attrs}><div class="dkn-sp lpv-sp" data-desk-page="session">${inner}</div></div>`;
+  if (!e) { lpvChatSid = null; return card("", `${head("Its lead's chat", "")}<div class="dkn-spm">${lpvChat(null, null)[0]}</div>`); }
+  const l = e.loop, r = lpvRunOf(e), sid = r?.session_id || "", s = sid && sessionOf(sid);
+  const meta = esc([e.project ? projLabel(e.project) : "", "loop", l ? lpWhen(l) : ""].filter(Boolean).join(" · "));
+  const open = s ? `<button class="btn small" data-lp-chat="${esc(sid)}">Open its session</button>` : "";
   const attrs = picked ? ` data-loop-page="${esc(e.key)}"${r ? ` data-run="${esc(r.id)}"` : ""}` : "";
-  const tabs = picked ? lpvTabs(e, r) : [["chat", "Chat", 0]];
-  const tab = tabs.some(([t]) => t === lpTab) ? lpTab : "chat";
-  const tabsHtml = picked ? `<div class="dk-itabs lpv-tabs" role="tablist">${tabs.map(([t, label, n]) => `<button class="dk-itab${t === tab ? " on" : ""}" role="tab" aria-selected="${t === tab}" data-lpv-tab="${t}">${label}${n ? `<span class="n">${n}</span>` : ""}</button>`).join("")}</div>` : "";
+  const hd = head(esc(e.name), meta, open);
+  if (!s) { const [chat] = lpvChat(e, r); return card(attrs, `${hd}<div class="dkn-spm">${chat}</div>`); }
+  const tab = LP_STABS.some(([t]) => t === lpvSTab.get(sid)) ? lpvSTab.get(sid) : "chat";
+  const nFiles = (s.changes?.files || []).length;
+  const tabs = `<div class="dkn-stabs lpv-stabs"><span class="tabtrk" role="tablist">${LP_STABS.map(([t, label]) => `<button class="dkn-stab${t === tab ? " on" : ""}" role="tab" aria-selected="${t === tab}" data-lpv-stab="${t}" data-sid="${esc(sid)}">${label}${t === "files" && nFiles ? ` <span class="n">${nFiles}</span>` : ""}</button>`).join("")}</span></div>`;
   if (tab === "chat") {
     const [chat, rd] = lpvChat(e, r);
     if (rd) return `<div class="dk-card dk-right lpv-mid"${attrs}>${rd}</div>`;
-    return frame(attrs, hd, panel, `${tabsHtml}${chat}`);
+    return card(attrs, `${hd}${tabs}<div class="dkn-spm">${chat}</div>`);
   }
   lpvChatSid = null;
-  const body = tab === "result" ? (r && lpEnded(r) ? lpResult(r) : `<div class="dk-empty">${r ? "Its result shows here once the run ends." : "It hasn't run yet."}</div>`) : tab === "decisions" ? (r && lpvDecs(r)) || `<div class="dk-empty">Nothing decided yet.</div>` : tab === "added" ? lpvAdded(l, r)
-    : tab === "rules" ? lpvRules(l, r) : tab === "crew" ? lpvCrew(r) : tab === "runs" ? lpvRuns(e, r) : lpvRounds(r);
-  return frame(attrs, hd, panel, `${tabsHtml}<div class="dk-scroll lpv-pane" data-scroll-key="lpv:${esc(e.key)}:${tab}"><div class="dk-ibody lpv-body lpv-${tab}">${body}</div></div>`);
+  const body = tab === "files" ? `<div class="dk-pane dkn-sfiles" data-scroll-key="lpv-files:${esc(sid)}">${deskSessFiles(sid) || `<div class="dk-quiet">Nothing changed yet.</div>`}</div>`
+    : `<div class="dk-pane lpv-bg" data-scroll-key="lpv-${tab}:${esc(sid)}">${bgPage(sid, tab)}</div>`;
+  return card(attrs, `${hd}${tabs}<div class="dkn-spm">${body}</div>`);
 }
 /** After a draw: the lead's chat at its end when it's new or sat at its end. */
 function lpvSettle() {
   const c = document.querySelector(".lpv-chat");
   if (c && lpvChatEnd) c.scrollTop = c.scrollHeight;
   // A window too narrow for every tab scrolls their row: the picked one stays in view.
-  const row = document.querySelector(".lpv-mid .lpv-tabs"), on = row?.querySelector(".dk-itab.on");
+  const row = document.querySelector(".lpv-right .lpv-tabs"), on = row?.querySelector(".dkn-stab.on");
   if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = Math.max(0, row.scrollLeft + on.getBoundingClientRect().right - row.getBoundingClientRect().right + 12);
 }
 
@@ -2764,6 +2760,8 @@ document.addEventListener("click", (e) => {
   if (start) return lpStart(start.dataset.lpStart);
   const tab = on("[data-lpv-tab]");
   if (tab) { lpTab = tab.dataset.lpvTab; return renderMain(); }
+  const stab = on("[data-lpv-stab]");
+  if (stab) { lpvSTab.set(stab.dataset.sid, stab.dataset.lpvStab); return renderMain(); }
   const goto = on("[data-lpv-goto]");
   if (goto) { lpTab = goto.dataset.lpvGoto; return renderMain(); }
   const sent = on("[data-lpv-sent]");
@@ -2972,6 +2970,145 @@ if (typeof box === "function") {
   // Only the chat's own box (chat/pane.js: Send / Queue to the session), not a waiting card's or a parked chat's.
   box = (key, placeholder, label, sendAttrs, ...rest) => boxOwn(key, typeof key === "string" && key.startsWith("s:") && /data-act="send-to"/.test(sendAttrs || "") && lpRunOf(key.slice(2)) ? "Tell the loop… goes to its lead now" : placeholder, label, sendAttrs, ...rest);
 }
+// ---------- a loop from any session's box (#952, option B on #951) ----------
+// A Loop chip by the quick phrases of a session's box (the Board's, a session's on the Desk) turns the box into a loop
+// prompt: you say what it should do in words; Done when, Up to, Spend and Runs sit under it as chips Cue fills and you
+// can change; Send becomes Start loop, and Cancel puts the box back. Start loop saves the loop and starts it in that
+// session (a scheduled one is saved and runs at its time, each run in a new session). No draft card round trip.
+
+/** Boxes in loop mode, by box key: { check (the command, "" for none), judge (no command: the reviewer judges), picked
+ *  (you chose Done when), rounds, spend, runs ("" now, or a schedule's every), found (the checks its folder suggests),
+ *  starting }. */
+const lpBox = new Map();
+const LP_BOX_ROUNDS = [1, 2, 3, 5, 8, 10], LP_BOX_SPEND = [2, 5, 10, 20, 50];
+const LP_BOX_RUNS = [["", "once, now"], ["daily", "daily 02:00"], ["weekly", "weekly, Mon 02:00"], ["head", "on each commit"]];
+/** The session box `key` writes to ("" when it isn't a session's). */
+function lpBoxSid(key) {
+  try { return (typeof deskBoxSid === "function" && deskBoxSid(key)) || (typeof sidOfKey === "function" && sidOfKey(key)) || ""; } catch { return ""; }
+}
+/** Whether session `sid` can run a loop from its box: a Claude session Cue hosts on this Mac, with no loop running in
+ *  it, that doesn't run a Desk (Make this a loop…'s rule, lpMenuItem). */
+function lpBoxCan(sid) {
+  const s = sid && sessionOf(sid);
+  return !!s && s.harness === "claude" && !!s.hosted && !s.machine && !lpRunOf(sid) && !(state.desk?.projects || []).some((d) => d.lead?.sid === sid);
+}
+const lpBoxChip = (key, on) => `<button class="qp lpb-chip${on ? " on" : ""}" data-lpb="${esc(key)}" aria-pressed="${on}">${lpIcon(12)}<span>Loop</span></button>`;
+/** One chip: its name, then its value as a pick. */
+const lpBoxPick = (key, k, name, opts, val) => `<label class="lpb-c"><span class="lpb-k">${name}</span><select data-lpb-set="${k}" data-key="${esc(key)}">${opts.map(([v, w]) => `<option value="${esc(String(v))}"${String(v) === String(val) ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>`;
+/** The loop prompt's row under the text (option B): Done when, Up to, Spend and Runs as chips, then Cancel and Start
+ *  loop (Send's place: the box's own Send is hidden while it's a loop prompt). */
+function lpBoxRow(key, b, ready) {
+  const extra = b.check && !b.found.some((c) => c.cmd === b.check) ? [[b.check, `${b.check} passes`]] : [];
+  const checks = [...b.found.map((c) => [c.cmd, `${c.cmd} passes`]), ...extra, ["@judge", "the reviewer says so"], ["@lead", "its lead picks a check"]];
+  const done = b.check || (b.judge ? "@judge" : "@lead");
+  return `<div class="lpb-row">${lpBoxPick(key, "check", "Done when", checks, done)}`
+    + `${lpBoxPick(key, "rounds", "Up to", LP_BOX_ROUNDS.map((n) => [n, lpPlural(n, "round")]), b.rounds)}${lpBoxPick(key, "spend", "Spend", LP_BOX_SPEND.map((n) => [n, `$${n}`]), b.spend)}`
+    + `${lpBoxPick(key, "runs", "Runs", LP_BOX_RUNS, b.runs)}<span class="grow"></span><button class="btn small lpb-x" data-lpb-x="${esc(key)}">Cancel</button><button class="btn primary small" data-lpb-start="${esc(key)}"${ready ? "" : " disabled"}>${b.starting ? "Starting…" : "Start loop"}</button></div>`;
+}
+/** Loop mode on for box `key`: its folder's checks asked for, the first one taken for Done when. */
+function lpBoxOn(key) {
+  const s = sessionOf(lpBoxSid(key));
+  const b = { check: "", judge: false, picked: false, rounds: Math.min(3, LP_ROUNDS), spend: LP_SPEND, runs: "", found: [], starting: false };
+  lpBox.set(key, b);
+  if (s?.cwd) invoke("loop_checks", { cwd: s.cwd }).then((found) => {
+    if (lpBox.get(key) !== b) return;
+    b.found = found || [];
+    if (!b.picked && !b.check && b.found[0]) b.check = b.found[0].cmd;
+    renderMain();
+  }).catch(() => {});
+  renderMain();
+  document.querySelector(`textarea[data-text="${CSS.escape(key)}"]`)?.focus();
+}
+/** Loop mode off for box `key`: the box as it was, what's typed kept. */
+function lpBoxOff(key) {
+  lpBox.delete(key);
+  renderMain();
+}
+/** Start loop: the loop saved from the box (its words the goal) and started in its session; a scheduled one saved to
+ *  run at its time. The box empties once it has gone. */
+async function lpBoxStart(key) {
+  const b = lpBox.get(key), sid = lpBoxSid(key), s = sessionOf(sid), text = String(draft(key).text || "").trim();
+  if (!b || b.starting) return;
+  if (!s || !lpBoxCan(sid)) { lpBoxOff(key); return toast("This session can't run a loop now"); }
+  if (!text) return toast("Say what the loop should do first");
+  const f = lpFields({}, s.project);
+  Object.assign(f, {
+    goal: text, check: b.check, judge: !b.check && b.judge, done: b.check ? `\`${b.check}\` passes` : text,
+    rounds: String(b.rounds), spend: String(b.spend), every: b.runs, at: "02:00", day: "1", session: b.runs ? "" : sid, cwd: s.cwd || "",
+  });
+  const bad = Object.values(lpProblems(f));
+  if (bad.length) return toast(bad[0]);
+  b.starting = true;
+  renderMain();
+  let saved;
+  try { saved = await invoke("loop_save", { l: lpFormLoop(f) }); } catch (e) { b.starting = false; renderMain(); return toast(`Couldn't start it: ${e}`); }
+  lpBox.delete(key);
+  draft(key).text = "";
+  saveDrafts();
+  const ta = document.querySelector(`textarea[data-text="${CSS.escape(key)}"]`);
+  if (ta) ta.value = "";
+  loopsList = [saved, ...(loopsList || []).filter((x) => x.id !== saved.id)];
+  if (b.runs) { toast(`Saved the loop: it runs ${lpWhen(saved) || "on its schedule"}`); loopsRead(); return renderMain(); }
+  return lpStart(saved.id);
+}
+// Every session's box (box/markup.js boxHtml, the Board's and the Desk's alike): the Loop chip at the end of its quick
+// phrases; in loop mode, the loop's row over it and Start loop for Send. Not a box held for an answer, nor one that
+// can't take pictures (a parked chat's Resume & send).
+if (typeof boxHtml === "function") {
+  const boxHtmlOwn = boxHtml;
+  boxHtml = (o) => {
+    const top = o?.top || "", quick = top.includes('class="quick"');
+    if (o?.look !== "composer" || !o.key || o.held || !o.drop || !(quick || String(o.key).startsWith("s:"))) return boxHtmlOwn(o);
+    const sid = lpBoxSid(o.key);
+    if (!lpBoxCan(sid)) { lpBox.delete(o.key); return boxHtmlOwn(o); }
+    const b = lpBox.get(o.key);
+    if (!b) {
+      const chip = lpBoxChip(o.key, false);
+      const at = top.lastIndexOf("</div>");
+      return boxHtmlOwn({ ...o, top: quick && at >= 0 ? `${top.slice(0, at)}${chip}${top.slice(at)}` : `<div class="quick">${chip}</div>${top}` });
+    }
+    // The quick phrases stay, Loop picked among them; the loop's chips go under the text with Cancel and Start loop.
+    const ready = !!String(draft(o.key).text || "").trim() && !b.starting;
+    const at = top.lastIndexOf("</div>"), chip = lpBoxChip(o.key, true);
+    return boxHtmlOwn({ ...o, top: quick && at >= 0 ? `${top.slice(0, at)}${chip}${top.slice(at)}` : `<div class="quick">${chip}</div>${top}`, cmd: "", clock: "", bang: false, sug: "", nowSid: "", alt: "",
+      placeholder: "What should it keep doing? Say it in words.", below: lpBoxRow(o.key, b, ready),
+      send: { attrs: `data-lpb-start="${esc(o.key)}" data-lpb-send=""`, label: "Start loop", disabled: !ready } });
+  };
+}
+document.addEventListener("click", (e) => {
+  const el = e.target.closest?.("[data-lpb], [data-lpb-x], [data-lpb-start]");
+  if (!el) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (el.dataset.lpbStart != null) return lpBoxStart(el.dataset.lpbStart);
+  const key = el.dataset.lpb ?? el.dataset.lpbX;
+  if (el.dataset.lpbX != null || lpBox.has(key)) return lpBoxOff(key);
+  lpBoxOn(key);
+}, true);
+document.addEventListener("change", (e) => {
+  const k = e.target.dataset?.lpbSet, b = k && lpBox.get(e.target.dataset.key);
+  if (!b) return;
+  const v = e.target.value;
+  if (k === "check") { b.picked = true; b.judge = v === "@judge"; b.check = v.startsWith("@") ? "" : v; }
+  else if (k === "runs") b.runs = v;
+  else b[k] = Number(v);
+  renderMain();
+});
+// In loop mode, Enter (or ⌘↵) in the box starts the loop instead of sending; Esc puts the box back.
+document.addEventListener("keydown", (e) => {
+  const key = e.target?.dataset?.text;
+  if (!key || !lpBox.has(key) || e.isComposing || e.keyCode === 229) return;
+  if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); return lpBoxOff(key); }
+  if (e.key !== "Enter" || e.shiftKey) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  lpBoxStart(key);
+}, true);
+// Typing in a loop prompt: Start loop wakes once there are words (the box isn't redrawn on each key).
+document.addEventListener("input", (e) => {
+  const key = e.target?.dataset?.text;
+  if (!key || !lpBox.has(key)) return;
+  for (const go of e.target.closest(".composer")?.querySelectorAll("[data-lpb-start]") || []) go.disabled = !e.target.value.trim() || lpBox.get(key).starting;
+});
+
 // Esc closes the Edit popup (before anything else takes the key).
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !lp?.pop || e.isComposing) return;
