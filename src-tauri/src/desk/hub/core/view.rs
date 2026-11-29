@@ -439,14 +439,15 @@ impl Hub {
         }).collect())
     }
 
-    /// Every item `project` has (#1024), done ones too, newest first, each as one short row for All items: what it is,
+    /// Every item `project` has ("" for every Desk's: All items filters by Desk, #1024), done ones too, newest first,
+    /// each as one short row for All items: its Desk, what it is,
     /// where it stands, the machine it ran on, the loop it came from and its steps' times. The ones Cue holds as it
     /// holds them, the rest as saved.
     pub(crate) fn desk_all(&self, project: &str) -> Vec<AllRow> {
         let saved = crate::db::desk_all_items(project);
         self.read(|st| {
             let mut seen = std::collections::HashSet::new();
-            let mut out: Vec<AllRow> = st.desk.items.iter().filter(|i| i.project == project).map(|i| { seen.insert(i.id.clone()); all_row(&shown(st, i)) }).collect();
+            let mut out: Vec<AllRow> = st.desk.items.iter().filter(|i| project.is_empty() || i.project == project).map(|i| { seen.insert(i.id.clone()); all_row(&shown(st, i)) }).collect();
             out.extend(saved.iter().filter(|i| !seen.contains(&i.id)).map(|i| {
                 let mut it = i.clone();
                 crate::desk::hub::landing::remote_item::shown_machine(st, &mut it);
@@ -568,6 +569,8 @@ mod stint_tests {
 #[derive(serde::Serialize, Clone, Debug, Default)]
 pub(crate) struct AllRow {
     pub id: String,
+    /// Its Desk.
+    pub project: String,
     pub title: String,
     /// "bug" | "feature" | "task"
     pub kind: String,
@@ -582,8 +585,6 @@ pub(crate) struct AllRow {
     pub from_loop_name: String,
     /// The session that holds or held it.
     pub holder: String,
-    /// Who added it: "you", or the name of the lead or session whose ITEM: line did.
-    pub from: String,
     pub see: String,
     pub done_when: String,
     /// Seconds.
@@ -599,6 +600,7 @@ pub(crate) struct AllRow {
 fn all_row(i: &DeskItem) -> AllRow {
     AllRow {
         id: i.id.clone(),
+        project: i.project.clone(),
         title: i.title.clone(),
         kind: i.kind.clone(),
         state: i.state.clone(),
@@ -607,7 +609,6 @@ fn all_row(i: &DeskItem) -> AllRow {
         from_loop: i.from_loop.clone(),
         from_loop_name: i.from_loop_name.clone(),
         holder: i.holder.as_ref().map(|h| h.name.clone()).unwrap_or_default(),
-        from: i.from.clone(),
         see: i.see.clone(),
         done_when: i.done_when.clone(),
         created: i.created,

@@ -7,7 +7,7 @@
 // Drawn on its own element over the window, apart from renderMain, so a redraw under it doesn't touch it.
 // Loaded after desk/c.js (index.html, mini.html); its keys go first while it's open (app/keys.js KEY_FIRST).
 
-/** Each Desk's rows as Cue last gave them, by project, and when (ms). */
+/** Every Desk's rows as Cue last gave them (All items filters by Desk), under AI_ALL, and when (ms). */
 const allItemsRows = new Map(), allItemsAt = new Map();
 /** Fetches under way, by project, and the refetch waiting to go (one at a time, at least 2s apart). */
 const allItemsLoading = new Set();
@@ -18,14 +18,19 @@ let allItemsTimer = 0;
 const allItemsSigs = new Map();
 const ALL_ITEMS_GAP_MS = 2000, ALL_ITEMS_PAGE = 60, ALL_ITEMS_WEEKS = 12;
 
-/** What's open: { project, q, pick: { state (one at most), kind, mach, from (who added it), loop } (Sets), weeks ([from, to] bar indexes) or null,
+/** What's open: { project (the Desk it was opened from), q, pick: { state (one at most), kind, mach, desk (that Desk to
+ *  begin with), loop } (Sets), weeks ([from, to] bar indexes) or null,
  *  today (done today only), open (the row opened in place), shown (rows drawn), back (the element to give the cursor
  *  back to) }, or null. */
 let ai = null;
 let aiEl = null;
 
-async function allItemsFetch(project) {
-  if (!project || allItemsLoading.has(project)) return;
+const AI_ALL = "";
+/** Desk `project`'s rows, of every Desk's: its lines' counts. */
+const aiRowsOf = (project) => allItemsRows.get(AI_ALL)?.filter((r) => r.project === project);
+async function allItemsFetch(project = AI_ALL) {
+  project = AI_ALL;
+  if (allItemsLoading.has(project)) return;
   allItemsLoading.add(project);
   let changed = true;
   try {
@@ -40,21 +45,21 @@ async function allItemsFetch(project) {
   } finally {
     allItemsLoading.delete(project);
   }
-  if (ai?.project === project) aiDraw();
+  if (ai) aiDraw();
   // The Desk's lines say the totals once they're in, and again only when they change.
-  if (changed && view === "desk" && deskSelection() === project && !ai) renderMain();
+  if (changed && view === "desk" && !ai) renderMain();
 }
 /** What the Desk's lines count from the rows: how many in each state. */
 function allItemsTotals(rows) {
   if (!rows) return "";
   const m = {};
-  for (const r of rows) { const k = `${r.state}${r.asks ? "?" : ""}${r.done_at && deskToday(r.done_at) ? "t" : ""}`; m[k] = (m[k] || 0) + 1; }
+  for (const r of rows) { const k = `${r.project}|${r.state}${r.asks ? "?" : ""}${r.done_at && deskToday(r.done_at) ? "t" : ""}`; m[k] = (m[k] || 0) + 1; }
   return JSON.stringify(m);
 }
 /** Fetch again, no sooner than 2s after the last one. */
 function allItemsSoon(project) {
   if (allItemsTimer) return;
-  const wait = Math.max(300, (allItemsAt.get(project) || 0) + ALL_ITEMS_GAP_MS - Date.now());
+  const wait = Math.max(300, (allItemsAt.get(AI_ALL) || 0) + ALL_ITEMS_GAP_MS - Date.now());
   allItemsTimer = setTimeout(() => { allItemsTimer = 0; allItemsFetch(project); }, wait);
 }
 /** Called as the Desk draws (deskCLowCols below): its rows fetched the first time it's shown, and again when its
@@ -62,7 +67,7 @@ function allItemsSoon(project) {
 function allItemsWant(project, d) {
   if (!project) return;
   const sig = (d?.items || []).map((i) => `${i.id}:${i.state}:${i.updated}`).join(",");
-  if (!allItemsRows.has(project)) { if (Date.now() - (allItemsFailed.get(project) || 0) > 30000) { allItemsSigs.set(project, sig); allItemsFetch(project); } return; }
+  if (!allItemsRows.has(AI_ALL)) { if (Date.now() - (allItemsFailed.get(AI_ALL) || 0) > 30000) { allItemsSigs.set(project, sig); allItemsFetch(); } return; }
   if (sig !== allItemsSigs.get(project)) { allItemsSigs.set(project, sig); allItemsSoon(project); }
 }
 const allItemsFmt = (n) => Number(n || 0).toLocaleString("en-US");
@@ -104,7 +109,7 @@ const ALL_ITEMS_FROM = {
 /** "All 818 done →" at the end of list `key`, as the Board's Recently answered ends with All history →: only when
  *  Cue's full list has more of them than the list shows (`n`), so a list showing all it has ends on its rows. */
 function allItemsLine(project, key, n) {
-  const rows = allItemsRows.get(project);
+  const rows = aiRowsOf(project);
   const st = { next: "queue", parked: "parked", done: "done", you: "you", working: "work" }[key];
   if (!rows || !st) return "";
   const all = rows.filter((r) => aiStateOf(r) === st).length;
@@ -130,10 +135,10 @@ function aiVals(g, r) {
   if (g === "state") return [aiStateOf(r)];
   if (g === "kind") return [r.kind || "task"];
   if (g === "mach") return [r.machine || ""];
-  if (g === "from") return [r.from || "you"];
+  if (g === "desk") return [r.project || ""];
   return r.from_loop ? ["any", `n:${r.from_loop_name || "a loop"}`] : ["hand"];
 }
-const AI_GROUPS = ["state", "kind", "mach", "from", "loop"];
+const AI_GROUPS = ["state", "kind", "mach", "desk", "loop"];
 
 /** Monday 0:00 of the week `ms` is in (local time). */
 /** `ms` moved on `n` calendar days (the same clock time, across a clock change too). */
@@ -174,11 +179,10 @@ function aiFilter(rows, but = "") {
 function allItemsOpen(project, from = "all") {
   if (!project) return;
   const f = ALL_ITEMS_FROM[from] || {};
-  ai = { project, q: "", pick: { state: new Set(f.state || []), kind: new Set(), mach: new Set(), from: new Set(), loop: new Set() }, weeks: null, today: !!f.today, open: "", shown: ALL_ITEMS_PAGE, back: document.activeElement };
-  allItemsSig = (deskOf(project).items || []).map((i) => `${i.id}:${i.state}:${i.updated}`).join(",");
+  ai = { project, q: "", pick: { state: new Set(f.state || []), kind: new Set(), mach: new Set(), desk: new Set([project]), loop: new Set() }, weeks: null, today: !!f.today, open: "", shown: ALL_ITEMS_PAGE, back: document.activeElement };
   aiDraw(true);
   aiEl.querySelector(".ai-q")?.focus({ preventScroll: true });
-  allItemsFetch(project);
+  allItemsFetch();
 }
 function allItemsClose() {
   if (!ai) return;
@@ -211,11 +215,13 @@ function aiDraw(fresh = false) {
   aiDrawList();
 }
 
+/** Desk `p`'s name as the Desk shows it; one Cue no longer has, by what it was. */
+const aiDeskName = (p) => ((state.desk?.projects || []).some((x) => x.project === p) ? deskName(deskOf(p)) : projLabel(p || "")) || "No Desk";
 /** A filter's line: its name and count, lit when picked. */
 const aiFacet = (g, v, label, n, on) => `<button class="ai-fr${on ? " on" : ""}" data-ai-f="${g}" data-v="${esc(v)}" aria-pressed="${on}"><span class="ai-fl">${esc(label)}</span><span class="ai-fm">${allItemsFmt(n)}</span></button>`;
 
 function aiDrawRail() {
-  const rows = allItemsRows.get(ai.project) || [];
+  const rows = allItemsRows.get(AI_ALL) || [];
   // Each group counted with every other group's filter on, so its numbers say what picking one would show.
   const counts = (g) => { const m = new Map(); for (const r of aiFilter(rows, g)) for (const v of aiVals(g, r)) m.set(v, (m.get(v) || 0) + 1); return m; };
   const group = (g, head, opts) => {
@@ -227,12 +233,10 @@ function aiDrawRail() {
   const seen = (g) => [...new Set(rows.flatMap((r) => aiVals(g, r)))];
   const machs = seen("mach").sort((a, b) => (a !== "") - (b !== "") || a.localeCompare(b)).map((m) => [m, m || "This Mac"]);
   const loops = seen("loop").filter((v) => v.startsWith("n:")).sort().map((v) => [v, v.slice(2)]);
-  // Who added it: you first, then each lead and session by how many it added.
-  const fc = new Map();
-  for (const r of rows) { const v = r.from || "you"; fc.set(v, (fc.get(v) || 0) + 1); }
-  const froms = [...fc.keys()].sort((a, b) => (b === "you") - (a === "you") || fc.get(b) - fc.get(a) || a.localeCompare(b)).map((v) => [v, v === "you" ? "You" : v]);
+  // Each Desk by its name, the one it was opened from first.
+  const desks = seen("desk").map((p) => [p, aiDeskName(p)]).sort((a, b) => (b[0] === ai.project) - (a[0] === ai.project) || a[1].localeCompare(b[1]));
   const loopOpts = loops.length ? [["any", "Any loop"], ...loops, ["hand", "By hand"]] : [];
-  aiEl.querySelector(".ai-rail").innerHTML = group("state", "State", AI_STATES) + group("kind", "Kind", AI_KINDS) + group("mach", "Machine", machs) + group("from", "Added by", froms) + aiHist(rows) + group("loop", "From a loop", loopOpts);
+  aiEl.querySelector(".ai-rail").innerHTML = group("state", "State", AI_STATES) + group("kind", "Kind", AI_KINDS) + group("mach", "Machine", machs) + group("desk", "Desk", desks) + aiHist(rows) + group("loop", "From a loop", loopOpts);
 }
 
 /** Started · by week: a bar per week, its height the items started that week (with the other filters on); a click or a
@@ -302,24 +306,26 @@ function aiSid(project, r) {
 
 function aiRow(r) {
   const on = ai.open === r.id;
-  const sub = [r.from_loop ? r.from_loop_name || "a loop" : "", r.machine || "This Mac", r.kind || "task"].filter(Boolean).join(" · ");
+  // Its Desk too, unless only one Desk's items are shown.
+  const desk = ai.pick.desk.size === 1 ? "" : aiDeskName(r.project);
+  const sub = [desk, r.from_loop ? r.from_loop_name || "a loop" : "", r.machine || "This Mac", r.kind || "task"].filter(Boolean).join(" · ");
   const head = `<button class="ai-lr${on ? " on" : ""}" data-ai-row="${esc(r.id)}" aria-expanded="${on}"><span class="ai-id">#${esc(r.id)}</span><span class="ai-tt"><span class="ai-t">${esc(r.title)}</span><span class="ai-sub">${esc(sub)}</span></span>${aiLane(r)}<span class="ai-id ai-when">${aiWhen(deskMs(r.created))}</span></button>`;
   if (!on) return head;
   const back = r.sent_back ? ` · sent back ${r.sent_back === 1 ? "once" : `${r.sent_back} times`}` : "";
   const kv = [["You'll see", r.see], ["Done when", r.done_when], ["Session", r.holder ? r.holder + back : back.slice(3)]].filter(([, v]) => v).map(([k, v]) => `<span class="ai-k">${k}</span><span>${esc(v)}</span>`).join("");
-  const onDesk = deskItem(ai.project, r.id), sid = aiSid(ai.project, r);
-  const btns = (onDesk ? `<button class="btn primary" data-ai-desk="${esc(r.id)}">Open on the Desk</button>` : "") + (sid ? `<button class="btn" data-ai-chat="${esc(sid)}">Open its chat</button>` : "");
+  const onDesk = deskItem(r.project, r.id), sid = aiSid(r.project, r);
+  const btns = (onDesk ? `<button class="btn primary" data-ai-desk="${esc(r.id)}" data-p="${esc(r.project)}">Open on the Desk</button>` : "") + (sid ? `<button class="btn" data-ai-chat="${esc(sid)}">Open its chat</button>` : "");
   return `<div class="ai-open">${head}<div class="ai-exp"><div class="ai-kv">${kv || `<span class="ai-k">Nothing more</span><span></span>`}</div>${btns ? `<div class="ai-btns">${btns}</div>` : ""}</div></div>`;
 }
 
 function aiDrawList() {
-  const all = allItemsRows.get(ai.project);
+  const all = allItemsRows.get(AI_ALL);
   const rows = all ? aiFilter(all) : [];
   aiEl.querySelector(".ai-n").innerHTML = all ? `<b>${allItemsFmt(rows.length)}</b> of ${allItemsFmt(all.length)}` : "";
   aiEl.querySelector(".ai-tags").innerHTML = ai.today ? `<button class="ai-chip on" data-ai-today aria-label="Done today, take it off">Done today ×</button>` : "";
   const list = aiEl.querySelector(".ai-list");
   if (!all) {
-    const failed = allItemsFailed.has(ai.project) && !allItemsLoading.has(ai.project);
+    const failed = allItemsFailed.has(AI_ALL) && !allItemsLoading.has(AI_ALL);
     list.innerHTML = failed ? `<div class="ai-none">Couldn't load the items. <button class="ai-chip" data-ai-retry>Try again</button></div>` : `<div class="ai-none">Loading…</div>`;
     return;
   }
@@ -360,7 +366,7 @@ function aiReset() {
 function aiScrolled(e) {
   const list = e.target;
   if (!ai || !list.matches?.(".ai-list") || list.scrollTop + list.clientHeight <= list.scrollHeight - 400) return;
-  const total = aiFilter(allItemsRows.get(ai.project) || []).length;
+  const total = aiFilter(allItemsRows.get(AI_ALL) || []).length;
   if (ai.shown < total && list.scrollTop + list.clientHeight > list.scrollHeight - 400) { ai.shown += ALL_ITEMS_PAGE; aiDrawList(); }
 }
 
@@ -371,7 +377,7 @@ function aiClick(e) {
   if (e.target === aiEl || e.target.closest("[data-ai-close]")) return allItemsClose();
   const t = e.target.closest("[data-ai-f], [data-ai-clear], [data-ai-today], [data-ai-row], [data-ai-desk], [data-ai-chat], [data-ai-retry]");
   if (!t) return;
-  if ("aiRetry" in t.dataset) { allItemsFailed.delete(ai.project); allItemsFetch(ai.project); aiDrawList(); return; }
+  if ("aiRetry" in t.dataset) { allItemsFailed.delete(AI_ALL); allItemsFetch(); aiDrawList(); return; }
   if (t.dataset.aiF) {
     const g = t.dataset.aiF, v = t.dataset.v, set = ai.pick[g];
     // State is one at a time: picking one takes the other off; the one picked, clicked again, takes it off.
@@ -396,7 +402,7 @@ function aiClick(e) {
     aiEl.querySelector(`[data-ai-row="${CSS.escape(t.dataset.aiRow)}"]`)?.focus({ preventScroll: true });
   } else if (t.dataset.aiDesk) {
     // As a click on its row on the Desk does (desk/act.js deskItem).
-    const id = t.dataset.aiDesk, project = ai.project;
+    const id = t.dataset.aiDesk, project = t.dataset.p || ai.project;
     allItemsClose();
     if (deskSelection() !== project) deskSelect(project);
     deskShow({ kind: "item", id });

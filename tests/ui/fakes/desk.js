@@ -374,14 +374,15 @@ CueBridge.area("desk", (w) => {
       return [...d.items.filter((i) => i.state === "done"), ...(d.older || [])].filter(after)
         .sort((a, b) => b.updated - a.updated || (a.id < b.id ? 1 : -1)).slice(0, take);
     },
-    // Every item a project has (#1024, All items), open and done, newest first, as short rows (desk/hub/core/view.rs
+    // Every item a project has, or every Desk's with none (#1024, All items), open and done, newest first, as short rows (desk/hub/core/view.rs
     // AllRow): its items as the state has them and the older done ones (`older`); dropped ones left out.
     desk_all: ({ project }) => {
-      const d = deskOf(project);
+      // No project: every Desk's (All items filters by Desk).
+      const ds = project ? [deskOf(project)] : desk().projects;
       const saved = (s) => ({ needs_you: "working", paused: "working", needs_resume: "working", stopped: "working" })[s] || s;
-      return [...d.items, ...(d.older || [])].filter((i) => i.state !== "dropped").map((i) => ({
+      return ds.flatMap((d) => [...d.items, ...(d.older || [])].map((i) => ({ ...i, project: i.project || d.project }))).filter((i) => i.state !== "dropped").map((i) => ({
         id: String(i.id), title: i.title || "", kind: i.kind || "task", state: saved(i.state), asks: i.state === "needs_you" || !!i.ask,
-        machine: !i.machine || i.machine === "This Mac" ? "" : i.machine, from_loop: i.from_loop || "", from_loop_name: i.from_loop_name || "", from: i.from || "you",
+        machine: !i.machine || i.machine === "This Mac" ? "" : i.machine, from_loop: i.from_loop || "", from_loop_name: i.from_loop_name || "", project: i.project,
         holder: i.holder?.name || "", see: i.see || "", done_when: i.done_when || "", created: i.created || 0, updated: i.updated || 0,
         done_at: i.done_at ?? (i.state === "done" ? i.updated || null : null), steps: i.steps || [], sent_back: (i.backs || []).length,
       })).sort((a, b) => b.created - a.created || +b.id - +a.id);

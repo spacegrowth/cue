@@ -456,10 +456,11 @@ pub fn desk_done_page(project: &str, before: Option<(u64, &str)>, take: u32) -> 
     .unwrap_or_default()
 }
 
-/// Every item `project` has, done ones too, oldest first: All items (#1024) filters them in the window.
+/// Every item `project` has, done ones too, oldest first ("" for every Desk's): All items (#1024) filters them in the
+/// window.
 pub fn desk_all_items(project: &str) -> Vec<DeskItem> {
     with(|c| {
-        let mut q = c.prepare("SELECT data FROM desk_items WHERE project = ?1 ORDER BY rowid")?;
+        let mut q = c.prepare("SELECT data FROM desk_items WHERE ?1 = '' OR project = ?1 ORDER BY rowid")?;
         let rows = q.query_map(params![project], |r| r.get::<_, String>(0))?;
         Ok(rows.flatten().filter_map(|d| serde_json::from_str(&d).ok()).collect())
     })
