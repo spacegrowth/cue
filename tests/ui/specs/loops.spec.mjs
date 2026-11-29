@@ -249,6 +249,22 @@ test("Now's Changed: each file in plain type, a click opens its diff over the pa
   await expect(page.locator(".dov")).toHaveCount(0);
 });
 
+test("Now's Done when and values read in plain body type, not bold (#973)", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
+  await toLoops(page);
+  await rowOf(page, "r1").click();
+  const now = sideOf(page).locator(".lpv-body.lpv-now");
+  const done = now.locator(".lpv-sec").filter({ has: page.locator(".lpv-rh", { hasText: "Done when" }) }).locator(".lpv-txt");
+  const look = await done.evaluate((el) => { const s = getComputedStyle(el), b = getComputedStyle(document.body); return { size: s.fontSize === b.fontSize, weight: s.fontWeight }; });
+  expect(look).toEqual({ size: true, weight: "400" });
+  // Only the section heads and the state word ("Working") are bold; every other text on Now is normal weight.
+  const bold = await now.evaluate((root) => [...root.querySelectorAll("*")]
+    .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+    .filter((el) => !el.closest(".lpv-rh, .lpv-nowr > b, button") && +getComputedStyle(el).fontWeight >= 600)
+    .map((el) => el.textContent.trim()));
+  expect(bold).toEqual([]);
+});
+
 test("the result: green offers Commit; a stop offers Send fixes", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
   await toLoops(page);

@@ -384,7 +384,8 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-rb code { font: var(--type-pill) var(--mono); }
 /* Steps: the run top to bottom; each step's lines a quiet word, then what happened. */
 .lpv-step .lpv-rb { gap: 8px; flex: 1; }
-.lpv-now { display: block; font-style: normal; font-weight: 700; color: var(--ink); margin-top: 2px; }
+/* The "now" tag on a round in Rounds; scoped to its step, since the Now tab's body and section are .lpv-now too (#973). */
+.lpv-k > .lpv-now { display: block; font-style: normal; font-weight: 700; color: var(--ink); margin-top: 2px; }
 .lpv-sl { display: flex; gap: 10px; min-width: 0; }
 .lpv-sk { width: 72px; flex: none; font-size: var(--type-pill); color: var(--muted); padding-top: 1px; }
 .lpv-sv { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
