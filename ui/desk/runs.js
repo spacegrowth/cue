@@ -183,14 +183,15 @@ function dkActivityRows(s) {
   const { asks, answers, decided } = chatAsks(ex);
   const page = dkActivityPage(s.session_id);
   // A crew member's review folds into Cue's request for it, here as in the chat (#872 moved those requests here).
-  const { reviewAt } = reviewFolds(ex, s.team || []);
+  const { reviews, reviewAt } = reviewFolds(ex, s.team || []);
   // A new lead's answer to its hand-off stays in its chat (#962), so it isn't Activity's too.
   const d = (state.desk?.projects || []).find((x) => deskLead(x)?.sid === s.session_id);
   if (d && typeof deskHandoffBand === "function") page.band = deskHandoffBand(d, s);
   // A lead's answers that left its chat (#816), by the notice they go under: its turn's last; every reply of that turn,
   // in order (#837).
   const lead = page.you === deskLeadNote, answered = new Map();
-  if (lead) ex.forEach((e, n) => { const r = e.role === "agent" && !asks.has(n) && dkNoticeReply(s, ex, n, page); if (r && !r.stays) answered.set(r.turn.at(-1), [...(answered.get(r.turn.at(-1)) || []), e]); });
+  // A review folded into Cue's request isn't an answer under it too (the chat skips it the same way, reviews.has).
+  if (lead) ex.forEach((e, n) => { const r = e.role === "agent" && !asks.has(n) && !reviews.has(n) && dkNoticeReply(s, ex, n, page); if (r && !r.stays) answered.set(r.turn.at(-1), [...(answered.get(r.turn.at(-1)) || []), e]); });
   ex.forEach((e, n) => {
     if (answers.has(n) || decided.has(n) || asks.has(n)) return;
     const answer = answered.get(n) || null, review = reviewAt.get(n) || null;
@@ -210,7 +211,9 @@ function dkActivityOf(sid) {
   const s = typeof sessionOf === "function" && sessionOf(sid);
   if (!s) return [];
   const msgs = conversation(null, s), last = msgs.at(-1), page = dkActivityPage(sid);
-  const sig = `${msgs.length}:${last?.at_ms ?? 0}:${String(last?.text ?? "").length}:${page.you === deskLeadNote}`;
+  // A crew member's review folds into Cue's request (reviewFolds): its words arriving or changing redraw it too.
+  const reviewed = (s.team || []).map((m) => `${m.name}\u0001${m.review || ""}`).join("\u0002");
+  const sig = `${msgs.length}:${last?.at_ms ?? 0}:${String(last?.text ?? "").length}:${page.you === deskLeadNote}:${reviewed}`;
   let hit = dkActivity.get(sid);
   if (!hit || hit.sig !== sig) {
     const rows = dkActivityRows(s).map((x) => ({ ...x, sid, get html() {
