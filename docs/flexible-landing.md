@@ -36,6 +36,43 @@ the Desk and not the item, so letting each way change them would make ways hard 
 So "Quick" is a way with no check and nothing after. "Full" is today's setting, unchanged. "Medium" is a copy of
 Full with the slow step taken out. "Deploy" is Full plus a deploy step after landing.
 
+### What you type into one
+
+Mostly commands, not prose. A way has four boxes:
+
+- **Name**: "Quick".
+- **When to use it**: one plain sentence, "Notes and small text fixes." This is the only prose. It is there for you
+  and for the lead to read; Cue runs nothing from it.
+- **Before it goes in**: commands, one per line, exactly as the Desk's check takes them today. A line can start
+  with a name in square brackets.
+- **After it's in**: commands, one per line, the same.
+
+For example, on a web project:
+
+```
+Quick     When: notes and small text fixes
+          Before: (nothing)
+          After:  (nothing)
+
+Full      When: anything that changes how it works   (default)
+          Before: [Lint] npm run lint
+                  [Tests] npm test
+          After:  [Build] npm run build
+
+Deploy    When: it should go live now
+          Before: [Lint] npm run lint
+                  [Tests] npm test
+          After:  [Build] npm run build
+                  [Go live] ./scripts/deploy.sh
+```
+
+The steps stay commands on purpose. A command passes or fails the same way every time, so "checked" keeps meaning
+something. Steps written as prose ("make sure the tests pass, then deploy if it looks fine") would have to be
+carried out by a session using its own judgment, and two runs of the same way could do different things.
+
+You don't have to write the commands yourself. Tell the lead in plain words what a way should do, it proposes the
+commands, and you say yes.
+
 ## Why this and not the simpler options
 
 **One setup whose own script decides.** You can do this today: make the check a script that looks at what changed
