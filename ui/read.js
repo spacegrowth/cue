@@ -2,7 +2,7 @@
 // Open file… (any file: markdown drawn, other text as it is, a picture shown, anything else a line saying so), one
 // open at a time with Listen, beside the ones you opened before and the open one's headings.
 // ---------- Read: Recent | New docs · the file · Contents ----------
-// Recent and New docs are two tabs over the left list, each at most 15 files. Recent is your latest files opened
+// Recent, Starred (#1033: no limit) and New docs are the left list's tabs; Recent and New docs at most 15 files. Recent is your latest files opened
 // here (a longer list stored before is cut on load), newest first by when you first opened each (opening one again doesn't move
 // it), kept in this window's storage: a list of paths, nothing copied. The
 // file is read from disk each time it's opened, and again when Cue comes forward (an edit made meanwhile shows), by
