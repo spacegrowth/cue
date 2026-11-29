@@ -265,7 +265,10 @@ const lpUsd = (v) => `$${Number(v || 0) >= 100 || Number.isInteger(Number(v || 0
 const lpTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n || 0));
 /** What it has used of its limits: "12m of 45m work · $1.20 of $10". Its time limit is work time (the run's clock,
  *  which stops while it waits on you), never the time on the wall. */
-const lpUsed = (r) => `${lpDur(r.clock_ms || 0)} of ${r.time_min || LP_TIME}m work · ${lpUsd(r.spent_usd)} of ${lpUsd(r.spend_usd || LP_SPEND)}`;
+/** What run `r` has spent: its counted turns, and while it runs, what its lead's turn under way has used so far
+ *  (src-tauri/src/hub/loops/loop_spend.rs live_usd, priced each half minute), so Money moves during a round. */
+const lpSpent = (r) => (r?.spent_usd || 0) + (LP_ACTIVE.includes(r?.status) ? r?.live_usd || 0 : 0);
+const lpUsed = (r) => `${lpDur(r.clock_ms || 0)} of ${r.time_min || LP_TIME}m work · ${lpUsd(lpSpent(r))} of ${lpUsd(r.spend_usd || LP_SPEND)}`;
 /** How long it waited on you, to now for a wait still open (src-tauri/src/db/loops.rs Run.waited_ms, wait_from, ask_from). */
 const lpWaitedMs = (r) => (r.waited_ms || 0) + (r.wait_from ? Math.max(0, now() - r.wait_from) : 0) + (r.ask_from ? Math.max(0, now() - r.ask_from) : 0);
 /** Its time, each kind named: "32m working · waited 36h for you". A run from before its waits were kept (books 0) says
@@ -421,7 +424,7 @@ const lpOnMain = (r) => ["main", "master"].includes(r.branch) || /^It's on (main
 
 /** The result, once a run has ended (E13 green, E14 committed, E15 not green). */
 function lpResult(r) {
-  const rounds = [lpPlural(r.round, "round"), lpTimeWords(r), r.spent_usd ? lpUsd(r.spent_usd) : ""].filter(Boolean).join(" · ");
+  const rounds = [lpPlural(r.round, "round"), lpTimeWords(r), lpSpent(r) ? lpUsd(lpSpent(r)) : ""].filter(Boolean).join(" · ");
   if (r.status === "green") {
     const last = [...r.rounds].reverse().find((x) => x.pass);
     const main = lpOnMain(r);
@@ -594,9 +597,9 @@ function lpStopCard(r, rounds) {
   if (kind === "rounds" || kind === "time" || kind === "spend") {
     const more = kind === "time" ? "15 more minutes" : "One more round";
     const raise = kind === "spend" ? `<span class="lp-raise"><button class="btn" data-lp-act="more" data-lp-id="${esc(r.id)}" data-lp-raise="1">Raise spend to</button><input class="lp-f" data-lp-raise-to="1" value="${esc(lpRaise || lpUsd((r.spend_usd || LP_SPEND) * 1.6))}" aria-label="New spend budget" autocomplete="off"/></span>` : "";
-    const perRound = r.round ? r.spent_usd / r.round : 0;
+    const perRound = r.round ? lpSpent(r) / r.round : 0;
     return `<div class="lp-result stop">${head}
-      ${lpMeter("Spend", (r.spent_usd || 0) / (r.spend_usd || LP_SPEND), `${lpUsd(r.spent_usd)} of ${lpUsd(r.spend_usd || LP_SPEND)} · ${lpTokens(r.tokens)} tokens`)}
+      ${lpMeter("Spend", (lpSpent(r) || 0) / (r.spend_usd || LP_SPEND), `${lpUsd(lpSpent(r))} of ${lpUsd(r.spend_usd || LP_SPEND)} · ${lpTokens(r.tokens)} tokens`)}
       ${lpMeter("Rounds", r.round / r.max_rounds, `${r.round} of ${r.max_rounds}`)}
       ${lpMeter("Work time", (r.clock_ms || 0) / ((r.time_min || LP_TIME) * 60000), `${lpDur(r.clock_ms || 0)} of ${r.time_min || LP_TIME}m`)}
       ${lpGotTo(r)}${lpLastOut(r)}${lpChanged(r)}
@@ -703,7 +706,7 @@ function lpRunDetails(r, result) {
   const left = Math.max(0, r.max_rounds - r.rounds.length);
   // An ask of its lead's (a permission auto mode didn't cover, a question) waits on you as a card: said here too.
   const asks = (state.items || []).some((i) => i.origin?.session_id === r.session_id && i.kind !== "waiting");
-  const spent80 = r.spend_usd && r.spent_usd >= 0.8 * r.spend_usd ? ` It has spent ${Math.round((100 * r.spent_usd) / r.spend_usd)}% of its ${lpUsd(r.spend_usd)}.` : "";
+  const spent80 = r.spend_usd && lpSpent(r) >= 0.8 * r.spend_usd ? ` It has spent ${Math.round((100 * lpSpent(r)) / r.spend_usd)}% of its ${lpUsd(r.spend_usd)}.` : "";
   const quiet = live ? (r.status === "paused" ? esc(r.why || "Paused.") : r.status === "limited" ? `Paused on a usage limit; it carries on by itself${r.resume_ms ? ` at ${lpClock(r.resume_ms)}` : ""}.` : asks ? "Its lead is asking you something: Open chat to answer it. Its work clock is paused meanwhile." : `Nothing needs you.${spent80}`) : "";
   return `${r.done_when ? `<div class="lp-done"><span class="lp-lab">Done when</span>${esc(r.done_when)}</div>` : ""}
     <div class="lp-hint">${lpDoneLine(r)}${r.check_cmd ? ` · ${lpShowLink(`rcmd:${r.id}`, "show command")}` : ""} · up to ${lpPlural(r.max_rounds, "round")} · ${r.on_green === "commit" ? "commits on green" : "waits for you on green"} · <span class="lp-mono">${esc(r.cwd)}</span></div>
@@ -1278,7 +1281,7 @@ function lpvEnd(r) {
   const head = lpWaitsOnYou(r) ? `Waiting on you: ${lpAsks(r)}` : r.status === "stopped" ? lpStopHead(r) : lpOutcome(r);
   const why = r.status === "stopped" && r.why && r.stop !== "ask" ? `<div class="lpv-meta">${esc(r.why)}</div>` : "";
   const work = r.status === "committed" ? `committed${r.branch ? ` on ${lpvCmd(r.branch)}` : ""}${r.commit ? ` as ${lpvCmd(lpSha(r.commit))}` : ""}` : r.status === "discarded" ? "its changes were thrown away" : r.status === "aside" ? "its changes were kept as they are" : r.status === "green" ? "nothing is committed yet" : "";
-  const at = r.ended_ms ? `${lpClock(r.ended_ms)} · ${lpDur(r.clock_ms || 0)} working · ${lpUsd(r.spent_usd || 0)}` : "";
+  const at = r.ended_ms ? `${lpClock(r.ended_ms)} · ${lpDur(r.clock_ms || 0)} working · ${lpUsd(lpSpent(r) || 0)}` : "";
   return `<span>${esc(head[0].toUpperCase() + head.slice(1))}</span>${why}${work ? `<div>${work}</div>` : ""}${at ? `<div class="lpv-meta">${esc(at)}</div>` : ""}`;
 }
 /** Rules: its four rules in words, its limits, what it does once it passes, where it runs; Edit rules, its schedule,
@@ -1305,7 +1308,7 @@ function lpvCrew(r) {
 }
 /** Runs: each run of the loop, newest first; one picked shows on the page. */
 function lpvRuns(e, r) {
-  return e.runs.map((x) => `<button class="lpv-run${x.id === r.id ? " on" : ""}" data-lpv-run="${esc(x.id)}"><span class="lpv-k">${esc(lpRanWhen(x))}</span><span class="lpv-rb"><span>${esc(lpLive(x) ? lpDoing(x) : lpOutcome(x))}</span><span class="lpv-meta">${esc([lpPlural((x.rounds || []).length, "round"), lpTimeWords(x), x.spent_usd ? lpUsd(x.spent_usd) : ""].filter(Boolean).join(" · "))}</span></span></button>`).join("");
+  return e.runs.map((x) => `<button class="lpv-run${x.id === r.id ? " on" : ""}" data-lpv-run="${esc(x.id)}"><span class="lpv-k">${esc(lpRanWhen(x))}</span><span class="lpv-rb"><span>${esc(lpLive(x) ? lpDoing(x) : lpOutcome(x))}</span><span class="lpv-meta">${esc([lpPlural((x.rounds || []).length, "round"), lpTimeWords(x), lpSpent(x) ? lpUsd(lpSpent(x)) : ""].filter(Boolean).join(" · "))}</span></span></button>`).join("");
 }
 /** The day's frame on the right, as the Desk's page (deskPage), without its Hide panel: back, the icon and name, Now,
  *  the body and the foot. */
@@ -1329,7 +1332,7 @@ const lpvCheckShort = (rd) => (rd.passed != null && rd.failed != null ? `${rd.pa
 /** Spend: rounds, time and money, each used of its budget (before a run: its budget, none used); amber from 80%. */
 function lpvSpend(l, r) {
   const x = r || l || {}, max = x.max_rounds || LP_ROUNDS, min = x.time_min || LP_TIME, usd = x.spend_usd || LP_SPEND;
-  const used = r ? [r.round || 0, Math.round((r.clock_ms || 0) / 60000), r.spent_usd || 0] : [0, 0, 0];
+  const used = r ? [r.round || 0, Math.round((r.clock_ms || 0) / 60000), lpSpent(r) || 0] : [0, 0, 0];
   const bar = (name, part, words) => { const p = Math.min(1, Math.max(0, part)); return `<div class="lpv-lim"><span class="lpv-kk">${name}</span><span class="lpv-bar"><i class="${p >= 0.8 ? "amb" : ""}" style="width:${Math.round(p * 100)}%"></i></span><b>${esc(words)}</b></div>`; };
   const strip = lpvStrip(r, max);
   const rounds = strip ? `<div class="lpv-lim lpv-rlim"><span class="lpv-kk">Rounds</span>${strip}<b>${esc(`${used[0]} of ${max}`)}</b></div>` : bar("Rounds", used[0] / max, `${used[0]} of ${max}`);
@@ -1402,7 +1405,7 @@ function lpvResumeWords(r) {
   const of = `round ${k} of ${max}`;
   if (r.stop === "rounds") return `Resume gives it one more round, round ${k}.`;
   if (r.stop === "time") return `Resume gives it 15 more minutes and runs ${of}.`;
-  if (r.stop === "spend") { const per = (r.spent_usd || 0) / Math.max(1, r.round || 1); return `Resume raises spend to ${lpUsd(Math.round(((r.spent_usd || 0) + Math.max(per, 1)) * 100) / 100)} and runs ${of}.`; }
+  if (r.stop === "spend") { const per = (lpSpent(r) || 0) / Math.max(1, r.round || 1); return `Resume raises spend to ${lpUsd(Math.round(((lpSpent(r) || 0) + Math.max(per, 1)) * 100) / 100)} and runs ${of}.`; }
   return last?.pass === false ? `Resume runs ${of}: it fixes what the check still fails.` : `Resume runs ${of}: it carries on with the goal.`;
 }
 /** The right column for a picked loop (#952, option B on #951): one white card, This loop, with its own tabs. Now:
@@ -1421,7 +1424,7 @@ function lpvRight(e) {
   else if (tab === "runs") body = r ? lpvRuns(e, r) : `<div class="dk-empty">It hasn't run yet.</div>`;
   else if (l?.schedule?.every && !(r && (lpLive(r) || lpNeeds(r)))) {
     // A scheduled loop between runs: when it runs and how its last run went.
-    const lastRun = r ? `${lpRanWhen(r)} · ${lpOutcome(r)}${r.spent_usd ? ` · ${lpUsd(r.spent_usd)}` : ""}` : "Not yet.";
+    const lastRun = r ? `${lpRanWhen(r)} · ${lpOutcome(r)}${lpSpent(r) ? ` · ${lpUsd(lpSpent(r))}` : ""}` : "Not yet.";
     body = `${lpNoFolderLine(l)}${sec("Runs", `<div class="lpv-txt">${esc(lpWhen(l)[0].toUpperCase() + lpWhen(l).slice(1))}${l.cwd ? `, in <span class="lp-mono">${esc(homeless(l.cwd))}</span>` : ""}</div>`)}`
       + `${sec("Last run", `<div class="lpv-txt">${esc(lastRun)}</div>`)}<div class="lpv-rcb">${lpvActs(l, null)}${lpEditable(l.id) ? `<button class="btn small" data-lp-edit="${esc(l.id)}">Edit</button>` : ""}</div>`;
   } else {
@@ -1579,12 +1582,20 @@ function lpvBrief(goal, key) {
   const more = long ? `<button class="mg-lk lpv-brief-more" data-lpv-brief="${esc(key)}">${open ? "Show less" : "Show all"}</button>` : "";
   return `<div class="cv-you-text lpv-brief">${top}<div class="lpv-brief-b msg${long && !open ? " folded" : ""}">${md(body, { cue: false })}</div>${more}</div>`;
 }
+/** Whether `t` is one of Cue's messages that start the loop: its goal, then Cue's rules for it. Two can come: the
+ *  ask for a check before round 1 (src-tauri/src/hub/loops/runner.rs, "Before any work, Cue needs a shell command"),
+ *  then round 1 itself once you chose one. */
+const lpvIsStart = (r, t) => !!r.goal && t.startsWith(`${r.goal}\n\n`) && t.includes("This is a loop Cue runs");
+/** When the chat's first start message was sent (lpvChat reads it before each draw): only that one is drawn as the
+ *  brief, "You · started the loop"; a later one is round 1 starting (#985: the goal showed twice). */
+let lpvStartAt = null;
 function lpvCueSaid(r, e) {
   const t = deskSaid(String(e?.text ?? "")).trim();
   if (!t) return null;
   const div = (w) => `<div class="lpv-div">${esc(w)}</div>`;
   const you = (text, note = "") => `<div class="cv-you lpv-you"><div class="cv-you-text">${esc(text).replace(/\n/g, "<br>")}</div><div class="mg-f"><span class="mg-st">You${note}${e.at_ms ? ` · ${ago(e.at_ms)} ago` : ""}</span></div></div>`;
-  if (r.goal && t.startsWith(`${r.goal}\n\n`) && t.includes("This is a loop Cue runs")) {
+  if (lpvIsStart(r, t) && lpvStartAt != null && e.at_ms !== lpvStartAt) return `<div class="lpv-div"><span><b>Round 1</b> started</span></div>`;
+  if (lpvIsStart(r, t)) {
     const foot = `<div class="mg-f"><span class="mg-st">You · started the loop${e.at_ms ? ` · ${ago(e.at_ms)} ago` : ""}</span></div>`;
     return `<div class="cv-you lpv-you">${lpvBrief(r.goal, r.id || r.session_id || "")}${foot}</div>`;
   }
@@ -1611,6 +1622,7 @@ function lpvChat(e, r) {
   const rd = deskReader(s, asking || null);
   if (rd) return ["", rd];
   if (lpvChatSid !== sid) { lpvChatSid = sid; lpvChatEnd = true; }
+  lpvStartAt = conversation(null, s).find((m) => m.role === "you" && lpvIsStart(r, deskSaid(String(m.text ?? "")).trim()))?.at_ms ?? null;
   // Cue's round messages stay in this chat as its bands (option B): not moved out to Activity as a Desk chat moves Cue's.
   const rows = deskChatRows(s, { dkOut: false, you: (m, n) => lpvCueSaid(r, m) || (typeof deskCueNote === "function" ? deskCueNote(m, n) : null) }), where = whereNow(null, s);
   const foot = asking ? `<div class="dk-ask">${askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }))}</div>` : lpvBox(sid, s);
@@ -1885,7 +1897,7 @@ const lpRunOf = (sid) => (loopRuns || []).find((r) => r.session_id === sid && lp
 function lpChip(sid) {
   const r = lpRunOf(sid);
   if (!r) return "";
-  const said = [lpRoundWords(r), r.spent_usd ? lpUsd(r.spent_usd) : ""].filter(Boolean).join(" · ");
+  const said = [lpRoundWords(r), lpSpent(r) ? lpUsd(lpSpent(r)) : ""].filter(Boolean).join(" · ");
   return `<div class="lp-chip-line"><button class="lp-chip" data-lp-goto="${esc(r.id)}">${lpIcon(13, LP_ACTIVE.includes(r.status))}<span class="lp-chip-t">${esc(lpRunName(r))}</span><span>›</span></button></div>
     <div class="lp-arow">${lpDots(r)}<span>${esc(said)}</span></div>`;
 }
@@ -1903,7 +1915,7 @@ function lpWaitingRows() {
     const what = !stopped ? "All checks pass: ready to review." : r.stop === "decide" ? `It asks first: ${lpAsks(r)}.` : r.stop === "ask" ? `It asks you: ${lpQuestion(r)}` : r.why || "It stopped and waits for you.";
     const acts = stopped ? `<button class="btn small" data-lp-act="takeover" data-lp-id="${esc(r.id)}" data-lp-chat-after="${esc(r.session_id)}">Take over</button><button class="btn small primary" data-lp-goto="${esc(r.id)}">Open the run ›</button>`
       : `${lpDiffBtn(r).replace('class="btn"', 'class="btn small"')}<button class="btn small primary" data-lp-goto="${esc(r.id)}">Review ›</button>`;
-    const said = [r.project ? projLabel(r.project) : "", lpRoundWords(r), r.spent_usd ? lpUsd(r.spent_usd) : ""].filter(Boolean).join(" · ");
+    const said = [r.project ? projLabel(r.project) : "", lpRoundWords(r), lpSpent(r) ? lpUsd(lpSpent(r)) : ""].filter(Boolean).join(" · ");
     return `<div class="nrow lp-wait ${stopped ? "ask" : ""}" data-lp-wait="${esc(r.id)}"><div class="nrow-top"><span class="nrow-who">${pill}</span><span class="nrow-side"><span class="age">${ago(r.ended_ms || r.updated_ms)}</span></span></div>
       <div class="lp-wait-t">${lpMarkIc()}${esc(lpRunName(r))}</div><div class="lp-arow dim">${lpDots(r)}<span>${esc(said)}</span></div><div class="nrow-text">${esc(what)}</div><div class="lp-acts">${acts}</div></div>`;
   }).join("");
@@ -1983,7 +1995,7 @@ function lpRecLive(r) {
   const parts = [`Round <b>${r.round || 0}</b> of ${r.max_rounds}`];
   if (check) parts.push(`last check <b>${esc(check)}</b>`);
   if (r.time_min) parts.push(`<b>${mins}</b>/${r.time_min} min${lpRecBar(mins / r.time_min)}`);
-  if (r.spend_usd) parts.push(`<b>${esc(lpUsd(r.spent_usd || 0))}</b>/${esc(lpUsd(r.spend_usd))}${lpRecBar((r.spent_usd || 0) / r.spend_usd)}`);
+  if (r.spend_usd) parts.push(`<b>${esc(lpUsd(lpSpent(r) || 0))}</b>/${esc(lpUsd(r.spend_usd))}${lpRecBar((lpSpent(r) || 0) / r.spend_usd)}`);
   return `<div class="lp-rec-live">${parts.map((x) => `<span>${x}</span>`).join('<span class="lp-rec-dot">·</span>')}</div>`;
 }
 /** The record card of run `r` in chat `sid` (a draft's card once started: `draftId`): its state, name, when it started,
@@ -2618,7 +2630,7 @@ function lpSetupLines(r) {
 }
 /** This run in a few words: "round 2 of 3 · 14m working · $1.10" while it's on; once over "2 rounds · 31m working ·
  *  waited 36h for you · $1.40". */
-const lpThisWords = (r) => [lpBandOn(r) ? lpRoundWords(r) : lpPlural((r.rounds || []).length, "round"), lpTimeWords(r), r.spent_usd ? lpUsd(r.spent_usd) : ""].filter(Boolean).join(" · ");
+const lpThisWords = (r) => [lpBandOn(r) ? lpRoundWords(r) : lpPlural((r.rounds || []).length, "round"), lpTimeWords(r), lpSpent(r) ? lpUsd(lpSpent(r)) : ""].filter(Boolean).join(" · ");
 /** Before round 1, said in place of rounds. */
 const lpNoRounds = (r) => `<div class="lb-did">${r.stop === "check" ? "Before round 1: its lead proposed a check, in Needs you." : "Before round 1: its lead is choosing how Cue tells it's done."}</div>`;
 /** A run from before Cue kept each round's work time and spend: said, instead of per-round numbers. */
@@ -2636,7 +2648,7 @@ function lpStopsWords(r) {
 /** Its three limits: [name, how full, used of its budget], work time by the run's clock (waiting on you isn't work). */
 const lpLimits3 = (r) => [["Rounds", r.round / (r.max_rounds || 1), `${r.round} of ${r.max_rounds}`],
   ...(r.time_min ? [["Work", (r.clock_ms || 0) / (r.time_min * 60000), `${lpDur(r.clock_ms || 0).replace(/^\d+s$/, "0m")} of ${r.time_min}m`]] : []),
-  ...(r.spend_usd ? [["Spend", (r.spent_usd || 0) / r.spend_usd, `${lpUsd(r.spent_usd)} of ${lpUsd(r.spend_usd)}`]] : [])];
+  ...(r.spend_usd ? [["Spend", (lpSpent(r) || 0) / r.spend_usd, `${lpUsd(lpSpent(r))} of ${lpUsd(r.spend_usd)}`]] : [])];
 /** The limits as three small bars side by side, each named with its numbers over it. */
 const lpLimitBars = (r) => `<div class="lb-lims">${lpLimits3(r).map(([name, part, words]) => `<div class="lb-lim"><span class="lb-lt">${name} <b>${esc(words)}</b></span><span class="lb-bar"><i style="width:${Math.round(Math.min(1, Math.max(0, part)) * 100)}%"></i></span></div>`).join("")}</div>`;
 /** On green's two choices, the loop's (from the next run while one is under way); a deleted loop's dimmed. */
@@ -2760,7 +2772,7 @@ function lpPageRule(l, [key, label, text]) {
  *  one marked; a click opens it. */
 function lpPageRunLine(r, x) {
   const [look] = lpState(x);
-  const said = [lpPlural((x.rounds || []).length || x.round || 0, "round"), lpTimeWords(x), x.spent_usd ? lpUsd(x.spent_usd) : ""].filter(Boolean).join(" · ");
+  const said = [lpPlural((x.rounds || []).length || x.round || 0, "round"), lpTimeWords(x), lpSpent(x) ? lpUsd(lpSpent(x)) : ""].filter(Boolean).join(" · ");
   return `<button class="lpg-run ${x.id === r.id ? "this" : ""}" data-lp-band-run="${esc(x.id)}"><span class="lb-m ${lpMark(x)}"></span><span class="lpg-when">${esc(lpPast(x.created_ms))}</span><span class="lp-pill ${look === "off" ? "" : look}">${esc(lpWord(x)[1])}</span><span class="lpg-said">${esc(said)}${x.scheduled ? "" : " · by you"}</span>${x.id === r.id ? `<span class="lpg-this">this run</span>` : ""}</button>`;
 }
 /** A note on The loop page: whole, who and when, Edit and ×; edited, its box. */

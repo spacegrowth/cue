@@ -255,9 +255,13 @@ impl Hub {
     pub(crate) fn loops_tick(&self) {
         let now = now_ms();
         let mut any = false;
+        // A run's work time passed another minute: the window's Time is in minutes, told then (not every tick).
+        let mut moved = false;
         for mut run in db::runs().into_iter().filter(|r| matches!(r.status.as_str(), "working" | "checking" | "reviewing")) {
             let asked = self.read(|st| st.items.iter().any(|i| i.origin.session_id == run.session_id && i.kind != "waiting"));
+            let was = run.clock_ms / 60_000;
             tick_clock(&mut run, now, asked);
+            moved |= run.clock_ms / 60_000 != was;
             let limit = u64::from(run.time_min) * 60_000;
             self.loop_save(&run);
             if limit > 0 && run.clock_ms >= limit {
@@ -265,8 +269,9 @@ impl Hub {
                 let id = run.id.clone();
                 self.later(0, move |h| h.loop_time_up(&id));
                 any = true;
-            } else if run.status == "working" && run.spend_usd > 0.0 {
-                // What its turn under way has used so far (read from its transcript): off the tick's thread too.
+            } else if run.status == "working" {
+                // What its turn under way has used so far (read from its transcript), and its limit: off the tick's
+                // thread too.
                 let id = run.id.clone();
                 self.later(0, move |h| h.loop_spend_watch(&id));
             }
@@ -274,7 +279,7 @@ impl Hub {
         for run in db::runs().into_iter().filter(|r| r.status == "held") {
             any |= self.loop_held_over(run);
         }
-        if self.loops_schedule(now) || any {
+        if self.loops_schedule(now) || any || moved {
             self.loops_changed();
         }
     }
