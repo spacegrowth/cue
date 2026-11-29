@@ -38,6 +38,7 @@ mod desk_land;
 mod desk_main_left;
 mod desk_remote;
 mod desk_lands_on;
+mod desk_fit;
 mod desk_machine_slots;
 mod desk_named_copy;
 mod desk_other_repo;

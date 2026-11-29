@@ -95,6 +95,9 @@ pub struct DeskRun {
     pub start_machine: HashMap<String, String>,
     /// Machines an item is landing on now (#1020, desk/hub/landing/lands_on.rs): one at a time on each. Not saved.
     pub landing_there: std::collections::HashSet<String>,
+    /// What each machine has for a Desk, as Cue last asked it (#1021, desk/hub/landing/fit.rs): "desk\nmachine" →
+    /// its fit ("" for this Mac). Not saved.
+    pub machine_fit: HashMap<String, crate::desk::hub::landing::fit::Fit>,
     /// Each item's session Cue started for it, until that session's first turn ends (#656): item → (session, when).
     /// The lead routing it to new in its first minutes (it read as waiting in a Desk block made before the session
     /// was up) is told it's in one already, and it isn't moved off the session that just began on it. Not saved.

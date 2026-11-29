@@ -40,11 +40,19 @@ pub(crate) async fn machine_setup(name: String, tools: serde_json::Value) -> Res
     blocking(move || machines::hooks::setup(&m, &tools)).await?
 }
 
-/// Can Cue reach it, and what's installed there (it connects, so it takes a moment).
+/// Can Cue reach it, and what's installed there (it connects, so it takes a moment). Reached: each Desk that starts
+/// items there, or lands there, asks it again what it has for that Desk (#1021), and `desks` says what each lacks.
 #[tauri::command]
-pub(crate) async fn machine_check(name: String) -> Result<serde_json::Value, String> {
+pub(crate) async fn machine_check(hub: tauri::State<'_, std::sync::Arc<crate::hub::Hub>>, name: String) -> Result<serde_json::Value, String> {
     let m = machines::get(&name).ok_or("that machine isn't added")?;
-    blocking(move || machines::check(&m)).await
+    super::with_hub(&hub, move |h| {
+        let mut v = machines::check(&m);
+        if v["ok"] == true {
+            v["desks"] = serde_json::Value::Array(h.desk_fit_of_machine(&m.name));
+        }
+        v
+    })
+    .await
 }
 
 /// Log in yourself, in a terminal tab; Cue uses the connection you open.

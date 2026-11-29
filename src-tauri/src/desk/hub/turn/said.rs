@@ -430,6 +430,14 @@ fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (last_new, mod
         Err(no) => return answers.push(no),
         Ok(set) => set,
     };
+    // The lead's `on:` a machine that lacks what the item needs (#1021): it starts where the Desk's work lands.
+    let (set, moved) = match set {
+        Some(Some(o)) => match crate::desk::hub::landing::fit::on_instead(st, &canon, &o) {
+            Some((there, words)) => (Some(Some(there)), Some(words)),
+            None => (Some(Some(o)), None),
+        },
+        set => (set, None),
+    };
     // Another repository on this Mac (#635): looked up before the store was taken.
     let in_repo = match repo.as_deref() {
         None => None,
@@ -468,11 +476,19 @@ fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (last_new, mod
             fx.items.push(canon.clone());
         }
     }
+    // A route to new that won't start where its Desk sends items, for want of something there (#1021): said why.
+    let unplaced = set.is_none() && fresh && answers.len() == before;
     if let (Some(set), true) = (set, answers.len() == before) {
         if let Some(it) = st.desk.item_mut(&canon) {
             it.on_machine = set;
-            fx.items.push(canon);
+            fx.items.push(canon.clone());
         }
+    }
+    if let Some(w) = unplaced.then(|| crate::desk::hub::landing::fit::route_words(st, &canon)).flatten() {
+        answers.push(w);
+    }
+    if let Some(w) = moved.filter(|_| answers.len() == before) {
+        answers.push(w);
     }
 }
 

@@ -162,8 +162,14 @@ impl Hub {
         // On a machine (the lead's `on:`, your choice on the item, or the Desk's setting: desk/hub/landing/remote_item.rs
         // `start_place`, #597): it starts in the Desk's clone there, from the latest main (`desk_remote_starts`).
         // Picked and claimed in one step (#661): two items starting at once on a Desk that spreads over several
-        // machines count each other, so they go to different ones.
-        let (place, full) = self.write(|st| claim_place(st, s));
+        // machines count each other, so they go to different ones. Only to a place that can do it (#1021): each place
+        // is asked what it has first, when Cue hasn't asked it lately.
+        let named = self.read(|st| st.desk.item(&s.id).filter(|i| i.start_on.is_none()).and_then(|i| i.on_machine.as_ref()).map(|o| o.machine.clone()));
+        self.desk_learn_fit(&s.project, named.as_deref(), false);
+        let (place, full) = self.write(|st| {
+            crate::desk::hub::landing::fit::on_moved(st, &s.id, now_ms());
+            claim_place(st, s)
+        });
         if let Some(fx) = full {
             return self.desk_done(fx);
         }
@@ -195,6 +201,10 @@ impl Hub {
             st.desk.run.new_starts.remove(&s.id);
             st.desk.run.start_machine.remove(&s.id);
             if !ready(st) { return fx; }
+            // Kept off a place that can't do it (#1021): the lead hears why, unless its route said so.
+            if crate::desk::hub::landing::fit::start_note(st, &s.id, now) {
+                fx.items.push(s.id.clone());
+            }
             let handoff = st.desk.item(&s.id).map(|it| crate::desk::hub::core::desk::handoff_words(it, &note, &last)).unwrap_or_default();
             if let (Ok(_), Some(it)) = (&sid, st.desk.item_mut(&s.id)) {
                 it.model = if model.is_empty() { crate::desk::model_pick::DEFAULT.into() } else { model.clone() };

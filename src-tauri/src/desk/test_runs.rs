@@ -99,6 +99,21 @@ fn program(words: &[String]) -> &[String] {
     }
 }
 
+/// The programs shell `command` starts (#1021, desk/hub/landing/fit.rs): each part's first word past settings and
+/// wrappers (`X=1`, `time`, `sh`), the shell's own words left out. A script by its path, as written (`tests/run.sh`).
+pub fn programs(command: &str) -> Vec<String> {
+    const SHELL: &[&str] = &["cd", "export", "set", "unset", "true", "false", "echo", "printf", "test", "[", "[[", "exit", "source", ".", ":", "if", "then", "else", "elif", "fi", "for", "do", "done", "while", "until", "case", "esac", "read", "shift", "local", "return", "eval", "{", "}", "!", "pushd", "popd", "wait", "trap", "umask", "ulimit", "type", "alias"];
+    let mut out: Vec<String> = Vec::new();
+    for p in parts(command) {
+        if let Some(first) = program(&p).first().filter(|f| !SHELL.contains(&f.as_str()) && !f.is_empty()) {
+            if !out.contains(first) {
+                out.push(first.clone());
+            }
+        }
+    }
+    out
+}
+
 /// A path's last part.
 fn base(w: &str) -> &str {
     w.rsplit('/').next().unwrap_or(w)

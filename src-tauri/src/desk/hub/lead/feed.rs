@@ -173,7 +173,8 @@ fn applies(st: &Store, r: &Change) -> bool {
         ChangeKind::Clash => it.state == "working" && it.holder.as_ref().is_some_and(|h| r.key.rsplit_once(':').is_some_and(|(sid, _)| sid == h.sid)),
         // Still waiting for its copy (once it has one, its holder is at work with the words).
         ChangeKind::WordsWait => it.tree_wait,
-        // Still on its machine, not landed yet.
+        // Still on its machine, not landed yet. Kept off a machine that can't do it (#1021): till it's done.
+        ChangeKind::Machine if r.key.starts_with("fit:") => matches!(it.state.as_str(), "new" | "queued" | "working"),
         ChangeKind::Machine => it.remote.is_some() && matches!(it.state.as_str(), "working" | "finishing"),
         // Not sent back to work since.
         ChangeKind::Finished => matches!(it.state.as_str(), "finishing" | "to_check" | "done"),
