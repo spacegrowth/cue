@@ -223,6 +223,8 @@ fn loop_of(draft: &Value, project: String, folder: &str) -> Loop {
     };
     let plan = draft.get("plan").and_then(Value::as_array).map(|p| p.iter().filter_map(Value::as_str).map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect()).unwrap_or_default();
     let mut more = More { name: text(draft, "name"), summary: text(draft, "summary"), plan, done_when: text(draft, "done_when"), decide: decide.into(), cwd: folder.to_string(), schedule: schedule_of(draft), ..Default::default() };
+    // `"report": true`: it finds and reports to the Desk lead instead of fixing (loop_report.rs).
+    more.report = draft.get("report").and_then(Value::as_bool).unwrap_or(false);
     if let Some(t) = num("time_min") {
         more.time_min = t.round().max(0.0) as u32;
     }

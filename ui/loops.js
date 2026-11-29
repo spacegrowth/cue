@@ -139,7 +139,7 @@ function lpFields(l = {}, project = "") {
     project: l.project || project, session: l.session_id || "", goal: l.goal || "", done: l.done_when || "", judge: !!l.judge, check: l.check_cmd || "", rounds: String(l.max_rounds || LP_ROUNDS), green: l.on_green || "wait",
     reviewer: l.reviewer_model || "", time: String(l.time_min || LP_TIME), spend: String(l.spend_usd || LP_SPEND), scope: (l.scope || []).join(", "), signoff: (l.signoff || ["**/migrations/**", "migrations/**", "**/*.sql", "**/schema.prisma"]).join(", "),
     every: sch?.every || "", at: lpHhmm(sch?.at_min ?? 120), day: String(sch?.day ?? 1), mates: (l.mates || []).map((m) => ({ name: m.name || "", what: m.what || "", files: (m.files || []).join(", ") })),
-    template: l.template || "", sources: l.sources || {}, cwd: l.cwd || "", setup: l.setup || [], tried: false, found: [], pickedCheck: !!l.check_cmd, decide: l.decide || "oneway",
+    template: l.template || "", sources: l.sources || {}, cwd: l.cwd || "", setup: l.setup || [], tried: false, found: [], pickedCheck: !!l.check_cmd, decide: l.decide || "oneway", report: l.report ? "tell" : "fix",
   };
 }
 
@@ -193,7 +193,7 @@ function lpFormLoop(f) {
   return {
     ...(f.id ? { id: f.id } : {}), name: f.name.trim(), summary: f.summary.trim(), plan: f.plan, project: f.project, session_id: f.session || null, goal: f.goal.trim(), done_when: f.done.trim(), judge: f.judge && !f.check.trim(), check_cmd: f.check.trim(), max_rounds: Number(f.rounds), on_green: f.green,
     reviewer_model: f.reviewer || null, time_min: Number(f.time), spend_usd: Number(f.spend.replace(/^\$/, "")), scope: lpList(f.scope), signoff: lpList(f.signoff), schedule,
-    mates: f.mates.filter((m) => m.name.trim()).map((m) => ({ name: m.name.trim(), what: m.what.trim(), files: lpList(m.files) })), cwd: f.cwd || lpCwd(f.project), template: f.template, sources: f.sources, decide: f.decide,
+    mates: f.mates.filter((m) => m.name.trim()).map((m) => ({ name: m.name.trim(), what: m.what.trim(), files: lpList(m.files) })), cwd: f.cwd || lpCwd(f.project), template: f.template, sources: f.sources, decide: f.decide, report: f.report === "tell",
   };
 }
 
@@ -303,9 +303,12 @@ function lpState(r) {
     case "committed": return ["ok", "committed"];
     case "stopped": return ["bad", r.stop === "decide" ? "asks you first" : r.stop === "check" ? "choose its check" : r.stop === "ask" ? "asks you" : lpStopped(r)];
     case "aside": return ["off", "set aside"];
+    case "reported": return ["ok", lpReportWord(r)];
     default: return ["off", "discarded"];
   }
 }
+/** A run that only reports, ended: told the Desk lead, or nothing failed. */
+const lpReportWord = (r) => (/^Told/.test(r.why || "") ? "told the Desk lead" : "nothing failed");
 /** A state's pill (off is the plain grey one). */
 const lpStatePill = (r, words = lpState(r)[1]) => `<span class="lp-pill ${lpState(r)[0] === "off" ? "" : lpState(r)[0]}">${esc(words)}</span>`;
 /** The pill after a run's goal: its state, and while it runs its round and step. */
@@ -445,6 +448,11 @@ function lpResult(r) {
     return `<div class="lp-result"><div class="lp-res-t">${said}</div>${out.length ? `<div class="lp-hint">Not undone, outside its folder: ${out.map((p) => `<span class="lp-mono">${esc(p)}</span>`).join(", ")}</div>` : ""}${r.kept ? `<div class="lp-hint">What it changed, its new files too, is kept in git: <span class="lp-mono">git checkout ${esc(lpSha(r.kept))} -- .</span> brings it back.</div>` : ""}</div>`;
   }
   if (r.status === "stopped") return lpStopCard(r, rounds);
+  if (r.status === "reported") {
+    const found = (r.rounds || []).flatMap((x) => x.found || []);
+    return `<div class="lp-result"><div class="lp-res-t">${esc(r.why || "Finished.")}</div><div class="lp-hint">${esc(rounds)} · it finds and reports; nothing is changed or committed</div>
+      ${found.length ? `<div class="lp-box"><div class="lp-cap">What it found</div>${found.map((f) => `<div class="lp-li"><span>${esc(f)}</span></div>`).join("")}</div>` : ""}${lpLastOut(r)}</div>`;
+  }
   return `<div class="lp-result">
     <div class="lp-res-t">Set aside: its changes stay in the folder.</div>
     <div class="lp-hint">${esc(rounds)} · not green; nothing here is committed</div>
@@ -454,6 +462,8 @@ function lpResult(r) {
 }
 
 // ---------- Decisions it made ----------
+/** When something fails: its lead fixes it, or it tells the Desk lead (a loop that only finds and reports). */
+const LP_REPORT = [["fix", "Fix it"], ["tell", "Tell the Desk lead"]];
 /** The loop's decisions setting: which of its lead's calls wait for you before it acts. */
 const LP_DECIDE = [["oneway", "Ask me about one-way decisions"], ["every", "Ask me about every decision"], ["none", "Decide everything and log it"]];
 const LP_DECIDE_HINT = {
@@ -831,7 +841,7 @@ function lpNextWords(l) {
 /** A run as a mark, the one mark wherever runs show (the strip, the cards' squares, the band, a loop's page): ok
  *  (green first time), fix (green after a fix), stop (stopped, waiting on you), now (under way), off (set aside or
  *  discarded). Its colors are lpState's. */
-const lpMark = (r) => (lpLive(r) ? "now" : r.status === "stopped" ? "stop" : r.status === "green" || r.status === "committed" ? (r.round > 1 ? "fix" : "ok") : "off");
+const lpMark = (r) => (lpLive(r) ? "now" : r.status === "stopped" ? "stop" : r.status === "green" || r.status === "committed" ? (r.round > 1 ? "fix" : "ok") : r.status === "reported" ? "ok" : "off");
 /** "green, 1 round" / "green after 2 fixes". */
 const lpGreenWords = (r) => (r.round > 2 ? `green after ${r.round - 1} fixes` : r.round === 2 ? "green after 1 fix" : "green, 1 round");
 /** A run's few words on its mark. */
@@ -863,6 +873,7 @@ function lpBuilt(r) {
   if (r.status === "stopped" && r.stop === "ask") return `Its lead asks you: ${lpQuestion(r)}`;
   if (r.status === "stopped") return lpSentence(r.why) || `${LP_STOP_WORDS[r.stop] || "Stopped"}.`;
   if (r.status === "discarded") return "Discarded: the folder is back as it was.";
+  if (r.status === "reported") return r.why || "Finished.";
   return "Set aside: its changes stay in the folder.";
 }
 
@@ -1250,7 +1261,7 @@ function lpvNow(l, r) {
   const max = r ? Math.max(r.max_rounds || LP_ROUNDS, r.round || 0) : 0;
   const sub = !r ? (l ? lpWhen(l) || "once" : "") : !r.round ? "before round 1" : passed ? `after ${lpPlural(r.round, "round")}` : `round ${r.round} of ${max}`;
   const rd = r && lpvLastRd(r), last = rd && lpvCheckShort(rd);
-  const why = r && r.status === "stopped" && !lpWaitsOnYou(r) ? r.why || LP_STOP_WORDS[r.stop] || "" : r?.status === "paused" ? r.why || "" : "";
+  const why = r && r.status === "stopped" && !lpWaitsOnYou(r) ? r.why || LP_STOP_WORDS[r.stop] || "" : r?.status === "paused" || r?.status === "reported" ? r.why || "" : "";
   return `<div class="lpv-sec lpv-now">${lpvRh("Now")}<div class="lpv-nowr"><i class="dk-pdot ${dot}" aria-hidden="true"></i><b>${esc(word)}</b>${r ? lpvDots(r, max) : ""}${sub ? `<span class="lpv-meta">${esc(sub)}</span>` : ""}</div>`
     + `${last ? `<div class="lpv-meta">Last check: ${esc(last)}</div>` : ""}${why ? `<div class="lpv-meta">${esc(why)}</div>` : ""}</div>`;
 }
@@ -1554,6 +1565,7 @@ function lpForm() {
       </div><div class="lp-line"><label class="lp-hint" for="lp-cwd">Folder</label><input id="lp-cwd" class="lp-f lp-mono lp-cwd" data-lp="cwd" value="${esc(cwd)}" placeholder="Found when it starts (or choose it)" autocomplete="off" spellcheck="false"/><button class="btn small" data-lp-cwd-pick="1">Choose…</button></div>${lpSetupNote(f)}`)}
     ${lpSec("How it checks", "lp-check", `<div class="lp-hint">Optional: a command that proves it (exit 0 means done). Left empty, its lead proposes one when it starts and you choose.${found.length ? " Found in this project:" : ""}${found.map((c) => ` <button class="lp-pick" data-lp-pick="${esc(c.cmd)}">${esc(c.cmd)}</button><span class="lp-src">${esc(c.from)}</span>`).join("")}</div>
       <input id="lp-check" class="lp-f lp-mono ${lpBad(f, "check")}" data-lp="check" placeholder="e.g. npm test" value="${esc(f.check)}" autocomplete="off" spellcheck="false"/>${lpFrom(f, "check")}${lpErr(f, "check")}`)}
+    ${lpSec("When something fails", "", `${seg("report", LP_REPORT)}<div class="lp-hint">${f.report === "tell" ? "It tests and changes nothing; what fails goes to the Desk lead of its project, with no reviewer and no commit." : "Its lead fixes it, round after round, until the check passes."}</div>`)}
     ${lpSec("Reviewer", "", `${seg("reviewer", [["", "The lead's model"], ["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"], ["off", "None"]])}<div class="lp-hint">A fresh agent reads the whole diff once the check passes; a blocking finding is one more round.</div>`)}
     ${lpSec("Crew", "", `${mates}<div class="lp-line"><button class="btn small" data-lp-mate-add="1">+ Add to crew</button><span class="lp-hint">${f.mates.length ? "Each owns its files; no two share one. The round's check waits for all of them." : "None: the lead does the work itself."}</span>${lpFrom(f, "mates")}</div>${lpErr(f, "mates")}`)}
     ${lpSec("What it may touch", "lp-scope", `<div class="lp-fence"><label class="lp-hint" for="lp-scope">Scope: the files it may change. A change outside it stops the run.</label><input id="lp-scope" class="lp-f lp-mono" data-lp="scope" placeholder="Anywhere in its folder (or paths: src/**, docs/*.md)" value="${esc(f.scope)}" autocomplete="off" spellcheck="false"/>${lpFrom(f, "scope")}</div>
@@ -1769,7 +1781,7 @@ function lpRecRun(r, sid, draftId = "") {
     : r.status === "paused" ? `${named(lpBtn(r, "resume", "Resume", "small primary"), "Resume the loop")}${stop}`
     : live ? `${r.status === "working" || r.status === "limited" ? named(lpBtn(r, "pause", "Pause", "small"), "Pause the loop") : ""}${stop}` : "";
   const why = took ? "You took over: what you type here goes to the loop's lead. Resume runs the check on what's there and carries on."
-    : r.status === "stopped" ? r.why || "Stopped." : r.status === "green" ? "All checks pass: ready to review." : r.status === "paused" ? r.why || "Paused." : r.step || "";
+    : r.status === "stopped" || r.status === "reported" ? r.why || "Stopped." : r.status === "green" ? "All checks pass: ready to review." : r.status === "paused" ? r.why || "Paused." : r.step || "";
   const pill = took ? lpStatePill(r, "paused · you're driving") : lpStatePill(r);
   const quiet = needs ? "" : `<button class="lp-link lp-rec-open" data-lp-goto="${esc(r.id)}">Open the run ›</button>`;
   const edit = live && lpLoopOf(r) ? `<div class="lp-rec-edit"><button class="btn small" data-lp-pop="run|${esc(r.id)}|${esc(sid)}">Edit</button><span class="lp-hint">changes apply from the next round</span></div>` : "";
@@ -1996,7 +2008,7 @@ async function lpDraftStart(d) {
 }
 
 /** A draft as the form takes a loop. */
-const lpDraftLoop = (x) => ({ name: x.name || "", summary: x.summary || "", plan: Array.isArray(x.plan) ? x.plan : [], project: x.project || "", goal: x.goal || "", done_when: x.done_when || "", check_cmd: x.check || "", max_rounds: lpNum(x.rounds, LP_ROUNDS), time_min: lpNum(x.time_min, LP_TIME), spend_usd: lpNum(x.spend_usd, LP_SPEND), cwd: x.folder || "", decide: lpDraftDecide(x.decisions), sources: { goal: "drafted in the chat" }, schedule: lpDraftSchedule(x),
+const lpDraftLoop = (x) => ({ name: x.name || "", summary: x.summary || "", plan: Array.isArray(x.plan) ? x.plan : [], project: x.project || "", goal: x.goal || "", done_when: x.done_when || "", check_cmd: x.check || "", max_rounds: lpNum(x.rounds, LP_ROUNDS), time_min: lpNum(x.time_min, LP_TIME), spend_usd: lpNum(x.spend_usd, LP_SPEND), cwd: x.folder || "", decide: lpDraftDecide(x.decisions), report: x.report === true, sources: { goal: "drafted in the chat" }, schedule: lpDraftSchedule(x),
   scope: Array.isArray(x.scope) ? x.scope : String(x.scope || "").split(",").map((v) => v.trim()).filter(Boolean), on_green: x.on_green === "commit" ? "commit" : "wait",
   setup: (Array.isArray(x.setup) ? x.setup : []).map((st) => st?.run).filter(Boolean) });
 
@@ -2052,7 +2064,7 @@ function lpDraftSaveForm(f) {
   if (!d) return;
   const x = d.draft;
   d.draft = { ...x, name: f.name.trim(), summary: f.summary.trim(), goal: f.goal.trim(), done_when: f.done.trim(), check: f.check.trim(), rounds: Number(f.rounds), time_min: Number(f.time),
-    spend_usd: Number(f.spend.replace(/^\$/, "")), decisions: { oneway: "one-way", every: "every", none: "none" }[f.decide] || "one-way", folder: f.cwd || x.folder || "", project: f.project,
+    spend_usd: Number(f.spend.replace(/^\$/, "")), decisions: { oneway: "one-way", every: "every", none: "none" }[f.decide] || "one-way", folder: f.cwd || x.folder || "", project: f.project, report: f.report === "tell",
     scope: lpList(f.scope), on_green: f.green, schedule: ["once", "daily", "weekly", "head"].includes(f.every) ? { every: f.every, at: f.at, day: Number(f.day) } : null };
   // Changed, it's a new draft to Start: Start runs its setup and check again, so what stopped it before is cleared.
   d.error = ""; d.ready = "";
@@ -2337,7 +2349,7 @@ function lpRdPill(r, rd, last) {
     const names = (rd.failing || []).slice(0, 2).map((x) => x.split(/::|›|\s>\s/)[0].trim()).filter((x, i, a) => a.indexOf(x) === i).join(", ");
     return `<span class="lp-mark bad">${esc(`${rd.failed ? `${rd.failed} failing` : "failing"}${names ? ` in ${names}` : ""}`)}</span>${of ? `<span class="lp-hint">${of} pass</span>` : ""}`;
   }
-  if (rd.pass === true) return `<span class="lp-mark ok">${r.check_cmd ? "green" : "done"}</span>${of ? `<span class="lp-hint">${of}</span>` : ""}`;
+  if (rd.pass === true) return `<span class="lp-mark ok">${r.report ? "nothing failed" : r.check_cmd ? "green" : "done"}</span>${of ? `<span class="lp-hint">${of}</span>` : ""}`;
   if (!last) return `<span class="lp-mark wait">not run</span>`;
   if (lpWaitsOnYou(r)) return `<span class="lp-mark bad">needs you</span>`;
   if (r.status === "stopped") return `<span class="lp-mark bad">${esc(lpStopped(r))}</span>`;

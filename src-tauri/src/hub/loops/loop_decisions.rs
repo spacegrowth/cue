@@ -518,8 +518,8 @@ impl Hub {
         }
         self.loop_save(&run);
         let msg = format!(
-            "The user answered your decision{}:\n\n{answers}\n\nCarry on with round {} of {}: {}. End your turn when you think {}.",
-            if said.len() == 1 { "" } else { "s" }, run.round, run.max_rounds, run.goal, super::runner::passes(&run)
+            "The user answered your decision{}:\n\n{answers}\n\nCarry on with round {} of {}: {}. {}",
+            if said.len() == 1 { "" } else { "s" }, run.round, run.max_rounds, run.goal, super::runner::end_turn(&run)
         );
         if let Err(e) = self.loop_send(&run, &msg, crate::sessions::Kind::Note) {
             let why = format!("Couldn't send your answer to the lead: {e}");
@@ -540,6 +540,10 @@ impl Hub {
         }
         if run.status == "committing" {
             return Err("it's committing now: change it once that's done".into());
+        }
+        // A loop that only reports changed nothing to redo: the change goes in with its next run.
+        if run.status == "reported" {
+            return Ok("Not redone: this run only reported. Its next run starts with your change in mind; New loop from this starts one now".into());
         }
         if d.status == "changed" && d.change == want && (d.applied_round == 0 || d.applied_round == run.round) {
             return Ok("Already sent".into());
@@ -677,8 +681,10 @@ impl Hub {
         run.rounds.push(Round { n: run.round, started_ms: now_ms(), ..Default::default() });
         run.status = "working".into();
         run.step = "redoing a decision you changed".into();
-        let (msg, changes) = self.loop_with_changes(&run, format!("Round {} of {}: {}.", run.round, run.max_rounds, super::runner::passes(&run)));
-        let msg = msg + "\n\nEnd your turn when that's done; Cue runs the check again.";
+        // A run that only reports tests again with the change; it never fixes.
+        let head = if run.report { format!("Round {} of {}: test again with the decision you changed.", run.round, run.max_rounds) } else { format!("Round {} of {}: {}.", run.round, run.max_rounds, super::runner::passes(&run)) };
+        let (msg, changes) = self.loop_with_changes(&run, head);
+        let msg = if run.report { format!("{msg}\n\n{}", super::runner::end_turn(&run)) } else { msg + "\n\nEnd your turn when that's done; Cue runs the check again." };
         self.loop_save(&run);
         if let Err(e) = self.loop_send_round(&run, &msg, changes) {
             let why = format!("Couldn't send round {} to the lead: {e}", run.round);

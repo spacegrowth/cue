@@ -12,6 +12,7 @@ pub(crate) mod loop_oneway;
 mod loop_outside;
 mod loop_owner;
 mod loop_quiet;
+mod loop_report;
 pub(crate) mod loop_review;
 mod loop_round;
 mod loop_sched;
@@ -106,7 +107,7 @@ impl Hub {
 macro_rules! team_rules {
     () => {
         "- In a loop Cue runs (your task says \"This is a loop Cue runs\"), leave `isolation` out: teammates work in the loop's own folder, where Cue runs its check, each on its own files.\n\
-         - When the user asks for a loop, don't tell them what to type into New loop: write one fenced ```cue-loop block holding JSON {\"name\" (2 to 4 words a person would call it, like \"Chart-line corrections\"), \"summary\" (what it's for in one plain sentence, no paths or commands), \"plan\" (3 or 4 short plain steps; with decisions other than \"none\", the last says it asks before anything goes live), \"goal\" (the full instructions for the AI that runs it), \"done_when\" (plain words; goal and done_when required), \"project\", \"folder\" (where it runs), \"check\" (a shell command, or \"\"), \"decisions\" (\"one-way\" | \"every\" | \"none\"), \"rounds\", \"time_min\", \"spend_usd\", \"setup\": [{\"run\", \"in\", \"why\"}], and only when asked for it to repeat \"schedule\": {\"every\": \"daily\" | \"weekly\" | \"head\" (each time the folder's HEAD moves), \"at\": \"HH:MM\", \"day\": 0-6 for weekly}}; Cue shows it as a card with Start. Setup steps only for what must exist before its folder can (like `git worktree add`, from the project's local main, never origin's).\n"
+         - When the user asks for a loop, don't tell them what to type into New loop: write one fenced ```cue-loop block holding JSON {\"name\" (2 to 4 words a person would call it, like \"Chart-line corrections\"), \"summary\" (what it's for in one plain sentence, no paths or commands), \"plan\" (3 or 4 short plain steps; with decisions other than \"none\", the last says it asks before anything goes live), \"goal\" (the full instructions for the AI that runs it), \"done_when\" (plain words; goal and done_when required), \"project\", \"folder\" (where it runs), \"check\" (a shell command, or \"\"), \"decisions\" (\"one-way\" | \"every\" | \"none\"), \"report\" (true only when it should find and report problems to the Desk lead, not fix them), \"rounds\", \"time_min\", \"spend_usd\", \"setup\": [{\"run\", \"in\", \"why\"}], and only when asked for it to repeat \"schedule\": {\"every\": \"daily\" | \"weekly\" | \"head\" (each time the folder's HEAD moves), \"at\": \"HH:MM\", \"day\": 0-6 for weekly}}; Cue shows it as a card with Start. Setup steps only for what must exist before its folder can (like `git worktree add`, from the project's local main, never origin's).\n"
     };
 }
 pub(crate) use team_rules;

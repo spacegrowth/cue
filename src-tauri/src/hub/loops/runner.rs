@@ -54,7 +54,8 @@ impl Hub {
             db::save_loop(&l);
         }
         let check_cmd = if runs { l.check_cmd.trim().to_string() } else { String::new() };
-        let proposing = !runs && !(l.check_cmd.trim().is_empty() && l.more.judge);
+        // A loop that only reports never waits on one: with no command it just tests and writes what it found.
+        let proposing = !runs && !(l.check_cmd.trim().is_empty() && (l.more.judge || l.more.report));
         let (branch, head) = crate::changes::loops::branch_and_head(cwd);
         let base = crate::changes::base(cwd).and_then(|b| serde_json::to_value(b).ok());
         let now = now_ms();
@@ -72,6 +73,8 @@ impl Hub {
             scope: l.more.scope.clone(), signoff: l.more.signoff.clone(), mates: l.more.mates.clone(), decide: l.more.decide.clone(),
             // Its rules in your words and what it carries from earlier runs: round 1 gives them to its lead.
             alone: l.more.alone.clone(), asks: l.more.asks.clone(), notes: db::notes(&l.id),
+            // It finds and reports to the Desk lead, never fixes (loop_report.rs).
+            report: l.more.report,
             // It keeps per-round work time and spend, and its waits on you (db `Run.books`).
             books: 1,
             ..Default::default()
@@ -136,6 +139,9 @@ impl Hub {
     /// up, its teammates or background jobs still work, or the round goes to its check.
     pub(super) fn loop_round_said(&self, mut run: Run, sid: &str, said: &str, answer_turn: bool) {
         keep_said(&mut run, said, answer_turn);
+        if run.report {
+            super::loop_report::keep_found(&mut run, said);
+        }
         if self.loop_asks_or_answered(&run) {
             // A decision waits for you (the run stops), or your answers go to it (it carries on): handled.
         } else if let Some(q) = asks_you(said) {
@@ -215,6 +221,8 @@ impl Hub {
                 "working" if !self.hosted().running(&run.session_id) => {
                     let text = if run.round == 0 {
                         format!("Cue restarted before round 1.\n\n{}", propose_message(&run, &crate::ipc::checks_in(std::path::Path::new(&run.cwd))))
+                    } else if run.report {
+                        format!("Cue restarted during round {} of {}. Carry on: {}\n\n{} Cue looks then.", run.round, run.max_rounds, run.goal, end_turn(&run))
                     } else {
                         format!("Cue restarted during round {} of {}. Carry on: {}\n\nEnd your turn when you think {}; Cue looks then.", run.round, run.max_rounds, run.goal, passes(&run))
                     };
@@ -366,6 +374,9 @@ pub(super) fn propose_message(run: &Run, suggested: &[(String, String)]) -> Stri
 
 /// Round 1: the goal, and how the loop goes (with its teammates and their files, when it has them, and its scope).
 pub(super) fn first_message(run: &Run) -> String {
+    if run.report {
+        return super::loop_report::first_message(run);
+    }
     let check = if run.check_cmd.is_empty() {
         format!("When you end your turn, Cue's reviewer reads what you changed and judges whether it's done: {}. If it isn't, you get what's missing as the next round. Work until you think it's done, then end your turn.", run.done_when)
     } else {
@@ -446,7 +457,9 @@ pub(super) fn passes(run: &Run) -> String {
 
 /// The step while a round is looked at.
 pub(super) fn checking_step(run: &Run) -> String {
-    if run.check_cmd.is_empty() { "the reviewer is judging whether it's done".into() } else { format!("running {}", run.check_cmd) }
+    if run.report && run.check_cmd.is_empty() {
+        "wrapping up".into()
+    } else if run.check_cmd.is_empty() { "the reviewer is judging whether it's done".into() } else { format!("running {}", run.check_cmd) }
 }
 
 /// The check command the lead proposed before round 1: its last `CHECK:` line, backticks off. None for "none", or
@@ -464,7 +477,17 @@ pub(super) const ASK_RULE: &str = "If you can't go on without the user's answer,
 
 /// The lead told to carry on with the round it's in (after a pause, or your answer).
 pub(super) fn carry_on(run: &Run) -> String {
-    format!("Carry on with round {} of {}: {}\n\nEnd your turn when you think {}. {ASK_RULE}", run.round, run.max_rounds, run.goal, passes(run))
+    format!("Carry on with round {} of {}: {}\n\n{} {ASK_RULE}", run.round, run.max_rounds, run.goal, end_turn(run))
+}
+
+/// When its lead ends its turn, as a carry-on message says it: once it thinks it's done; for a run that only reports,
+/// once it has tested and written what it found, having changed nothing.
+pub(super) fn end_turn(run: &Run) -> String {
+    if run.report {
+        "Carry on testing; don't fix or change anything. Write a line of its own for each problem, FOUND: what failed, where, and how to see it, then end your turn.".into()
+    } else {
+        format!("End your turn when you think {}.", passes(run))
+    }
 }
 
 /// Whether `r` is a later run that worked in `run`'s folder: still at it, or it changed files there.

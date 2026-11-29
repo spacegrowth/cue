@@ -111,9 +111,19 @@ The smallest first version:
 2. **Nothing new on the Desk.** The lead gets the message as it gets any session's, checks it against the items it
    has, and adds, updates or drops.
 
-You can try it even before that's built: a daily loop today whose instructions say "run these tests; if any fail,
-send the Desk lead one TO LEAD line listing them". The one rough edge is that the loop may try to fix what it finds;
-its instructions have to say not to.
+## Built (2026-11-29)
 
-Later, only if the first version earns it: run the tests before starting a session (free green days), "these pass
-again" messages, and runs after each commit.
+The first version is built: a loop setting, **When something fails: Fix it / Tell the Desk lead**, on the New loop
+form (and `"report": true` on a loop drafted in a chat).
+
+- **Its lead's instructions:** do the testing the goal asks for, change nothing, and write one `FOUND:` line per
+  problem. Every later message (a restart, a resume, an answer, your notes) says the same, never "fix until it passes".
+- **When its turn ends:** Cue runs the loop's check, if it has one. Nothing found and the check passed: the run ends,
+  "Nothing failed", and nothing is sent. Otherwise Cue sends the project's Desk lead one message: the loop's name, the
+  FOUND lines, and, when the check failed, the failing tests, the last 40 lines and the commit. The run ends "Told the
+  Desk lead: N problems". No reviewer, no second round, no commit.
+- **Which Desk:** the project's only Desk. With no Desk, or several, the run stops and says so.
+- **A loop with no check command** starts testing straight away instead of first asking you to choose a check.
+
+Not in it yet: running the tests before a session starts (free green days), "these pass again" messages, picking one
+of several Desks.
