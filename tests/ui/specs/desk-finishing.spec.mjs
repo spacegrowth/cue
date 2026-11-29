@@ -46,7 +46,7 @@ test("a finishing item: in WORKING at Landing, then waiting to install with the 
   await page.clock.runFor(1000);
   await expect(st).toHaveText(/ · in 1s$/);
   await cue.change((st, t) => { st.desk.install_at = t; }, t0 - 1_000);
-  await expect(st).toHaveText("On main · installs once no session is mid-turn");
+  await expect(st).toHaveText(`On main · due ${await page.evaluate((t) => clockAt(t), t0 - 1_000)} · installs once no session is mid-turn`);
   await cue.change((st, t) => { st.desk.install_at = t; }, due);
   // Opened: its session's chat, the item's bar over it with Install now and Skip, no hover text.
   await row.locator(".dkn-tt").click();

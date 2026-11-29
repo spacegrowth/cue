@@ -155,10 +155,12 @@ function deskFinStep(i) {
   const f = i.finish || {};
   // Its Desk's own check or after-landing step under way on it (#783): which one, from the line over the Desk.
   const live = deskNowLineFor(i);
-  if (live) return live;
   const since = f.at ? ` · since ${clockAt(f.at)}` : "";
   // Its Desk is paused (#969): it lands once you press Resume.
   if (deskPauseHeld(i)) return `Held till you press Resume · the Desk is paused${since}`;
+  // Waiting for the next install: when it goes in, or what holds it, whatever else is under way on main (#999).
+  if (f.step === "queued" && !f.now && (!f.wait || f.wait === DESK_FULL_RUN_WAIT)) return deskQueuedLine(i, live);
+  if (live) return live;
   // In its own copy, waiting its turn to land (desk/hub/landing/trees.rs): one item lands at a time.
   // A wait for another Desk's hold (#540) already reads "Waits for cue #509's hold on …".
   if (f.step === "line") return `In the landing line${f.wait ? ` · ${deskHoldWait(f.wait) ? esc(f.wait) : `waits: ${esc(f.wait)}`}` : ""}${since}`;
@@ -168,20 +170,31 @@ function deskFinStep(i) {
   if (f.step === "landing") return `Committed, not on main yet${f.wait ? ` · ${esc(f.wait)}` : ""}${since}`;
   // Install now said while another install runs (#641): it starts the moment that one ends, and says so.
   if (f.step === "queued" && f.now) return `On main · Install now: ${esc(f.wait || "starting")}`;
-  // Landed after the last commit a full run passed: the install takes it once its run has (install_pick.rs).
-  // Waiting for Cue's run of every test (install_pick.rs FULL_RUN_WAIT): said in plain words.
-  if (f.step === "queued" && f.wait === "waiting for the full run") return "On main · waiting on tests";
   if (f.step === "queued" && f.wait) return `On main · ${esc(f.wait)}`;
-  if (f.step === "queued") {
-    // Cue installs half an hour after the first item waits (desk/hub/landing/finish.rs), once no session is mid-turn.
-    const due = state.desk?.install_at || 0;
-    if (!due) return "On main · waiting for the next install";
-    return due > now() ? `On main · installs at ${clockAt(due)} · <span data-until="${due}">${untilIn(due)}</span>` : "On main · installs once no session is mid-turn";
-  }
   // In its Desk's update after landing (desk/lands.rs APP_STEPS): the step under way, by the name the Desk gives it.
   const app = deskOf(i.project)?.lands?.set?.after_names?.[f.step] || { building: "Build", installing: "Install", starting: "Restart" }[f.step];
   const what = app ? `On main · ${esc(app)}` : { checking: "Checking before it lands", check_failed: "Check failed" }[f.step] || "Committing";
   return `${what}${since}`;
+}
+/** What a queued item waits on when its batch's turn came and the install took only what a full run passed
+ *  (install_pick.rs FULL_RUN_WAIT). */
+const DESK_FULL_RUN_WAIT = "waiting for the full run";
+/** When item `i`'s install is due (ms): its repository's batch (desk/hub/landing/install.rs install_due, half an hour
+ *  after its first item waited), else the soonest of any; 0 when none is. */
+const deskInstallDue = (i) => state.desk?.install_due?.[i?.finish?.repo] || state.desk?.install_at || 0;
+/** "installs at 9:05pm · in 12m", counting down (window.js ticks data-until); "" once it's due or when none is. */
+const deskInstallWhen = (due) => (due > now() ? `installs at ${clockAt(due)} · <span data-until="${due}">${untilIn(due)}</span>` : "");
+/** A queued item's line (#339, #999), `live` the full run's line on it ("On main · being tested · Rust tests") or "":
+ *  before its half hour is up, when it installs, counting down, and that main is being tested meanwhile; after, what
+ *  holds the install: tests (only what a full run passed goes in, install_pick.rs) or a session mid-turn (an install
+ *  restarts Cue, finish_install_due). */
+function deskQueuedLine(i, live) {
+  const f = i.finish || {}, due = deskInstallDue(i), when = deskInstallWhen(due);
+  const tests = /^On main · being tested\b/.test(live || "") ? live : "";
+  if (f.wait === DESK_FULL_RUN_WAIT) return tests ? `${tests} · installs once it passes` : "On main · waiting on tests · installs once a full run on main passes";
+  if (when) return `On main · ${when}${tests ? ` · ${tests.slice("On main · ".length)}` : ""}`;
+  if (!due) return "On main · waiting for the next install";
+  return `On main · due ${clockAt(due)} · installs once no session is mid-turn${tests ? ` · ${tests.slice("On main · ".length)}` : ""}`;
 }
 /** A dropped item's copy that had work in it (`k`: { id, title, path, branch, at, item }), kept on disk until you
  *  Remove it. A click on it opens its item's page (#608); what it changed, with Diff, sits by Pick up again (the item

@@ -288,18 +288,21 @@ const deskCBgWord = (r) => ({ "Running tests…": "Testing", "Building…": "Bui
 /** Its landing or install step in a few words (the full one is deskFinStep's, on the open row). */
 function deskCFinShort(i) {
   const f = i.finish || {}, live = deskNowLineFor(i);
-  if (live) return /^On main · being tested/.test(live) ? "Tests on main" : /^On main · after landing/.test(live) ? "Updating the app" : "Checking";
   if (deskPauseHeld(i)) return "Held till Resume";
+  // Waiting for the next install (#999): when, though main is being tested meanwhile; what holds it once it's due.
+  if (f.step === "queued" && !f.now && !f.wait) {
+    const due = deskInstallDue(i);
+    return due > now() ? `Installs ${clockAt(due)}` : due ? "Waits for a session's turn" : "Waits for install";
+  }
+  if (live) return /^On main · being tested/.test(live) ? "Tests on main" : /^On main · after landing/.test(live) ? "Updating the app" : "Checking";
   if (f.step === "line") return "Waits to land";
   if (f.step === "review") return "In review";
   if (f.step === "landing") return "Not on main yet";
   if (f.step === "queued") {
     // Install now with nothing ahead of it: the words its install's first step will have, so the line changes once.
     if (f.now) return f.wait ? "Installs next" : esc(deskCInstallStep(deskOf(i.project), "building"));
-    if (f.wait === "waiting for the full run") return "Tests on main";
-    if (f.wait) return "On main · waits";
-    const due = state.desk?.install_at || 0;
-    return due > now() ? `Installs ${clockAt(due)}` : "Waits for install";
+    if (f.wait === DESK_FULL_RUN_WAIT) return "Tests on main";
+    return "On main · waits";
   }
   // Its install's steps in the words the group's line over it has ("Building Cue", or the Desk's own names).
   if (["building", "installing", "starting"].includes(f.step)) return esc(deskCInstallStep(deskOf(i.project), f.step));

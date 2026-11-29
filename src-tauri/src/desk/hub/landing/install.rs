@@ -103,10 +103,25 @@ impl Hub {
     }
 }
 
-/// When the next install is due (ms), the first item waiting for it plus half an hour; 0 when none waits.
+/// When the next install is due (ms), the soonest of `install_due`'s; 0 when none waits.
 pub(crate) fn install_at(st: &Store) -> u64 {
-    let first = st.desk.items.iter().filter(|i| i.state == "finishing").filter_map(|i| i.finish.as_ref()).filter(|f| f.step == "queued").map(|f| f.at).min();
-    first.map_or(0, |at| at + INSTALL_EVERY_MS)
+    install_due(st).values().filter_map(|v| v.as_u64()).min().unwrap_or(0)
+}
+
+/// When each repository's next install is due (ms), as finish_install_due batches them (#999): the first item waiting
+/// in it that a paused Desk doesn't hold, plus half an hour. A repository with nothing waiting isn't in it.
+/// It's when the half hour is up: tests, a session mid-turn or another install can still hold it past then.
+pub(crate) fn install_due(st: &Store) -> serde_json::Map<String, serde_json::Value> {
+    let mut due = serde_json::Map::new();
+    let queued = st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued"));
+    for it in queued.filter(|i| !crate::desk::hub::away::pause::landing_held(i)) {
+        let Some(f) = it.finish.as_ref() else { continue };
+        let at = f.at + INSTALL_EVERY_MS;
+        if due.get(&f.repo).and_then(|v| v.as_u64()).is_none_or(|d| at < d) {
+            due.insert(f.repo.clone(), at.into());
+        }
+    }
+    due
 }
 
 #[cfg(test)]
