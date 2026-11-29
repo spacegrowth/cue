@@ -83,7 +83,6 @@ function keyCloseOpen(e) {
   else if (pjNewOpen) { pjNewOpen = false; pjNewNote = ""; }
   else if (pjOpen) pjOpen = false;
   else if (liveOpen) liveOpen = newOpen = false;
-  else if (waitOpen) waitOpen = false;
   else return false;
   renderMain();
   return true;

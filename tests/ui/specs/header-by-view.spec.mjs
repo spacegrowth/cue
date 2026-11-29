@@ -127,7 +127,7 @@ test("an add-on's view shows what its head() gives there, and nothing when it ha
   await expect(area(page).locator('[data-pj="toggle"]')).toHaveCount(0);
   await goView(page, "plain");
   await expect(area(page).locator(".hv-area, .hv-lbl, [data-pj]")).toHaveCount(0);
-  await expect(area(page).locator('[data-chip-list="waiting"]')).toHaveCount(1);
+  await expect(area(page)).not.toContainText("waiting");
 });
 
 test("Desk chips: the Desks menu first, then the pinned Desks in the order pinned; opening one never moves them", async ({ cue, page }) => {

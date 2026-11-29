@@ -1,7 +1,7 @@
 // What's asking you, opened from any list of it (#492), goes where that session lives, as a notification does
 // (notice-open.spec.mjs): a Desk's session on that Desk (the lead's chat for its lead; for another, the item it's on,
 // else its chat), any other session on the Board. The lists: the header's "asking you" chip (and ‹ › stepping on from
-// it), Waiting's list under its chip, and the mini window's ⤢ In Cue ("s:<session>"). Scenario: desk-inbox (cue-lead
+// it) and the mini window's ⤢ In Cue ("s:<session>"). Scenario: desk-inbox (cue-lead
 // runs the cue Desk, web holds item d7k2 on it, notes is on none; each asks a question, notes the oldest).
 import { test, expect } from "./cue.mjs";
 
@@ -35,18 +35,6 @@ test("a Desk session on no open item opens its chat on the Desk from the asking 
   await page.locator('.top [data-chip="asking"]').click();
   await page.locator('.top [data-chip-step="asking:1"]').click();
   await expect.poll(() => where(page)).toEqual({ view: "desk", desk: "cue", open: "chat:web" });
-});
-
-test("Waiting's list under its chip opens a Desk session on its Desk, a Board one on the Board", async ({ cue, page }) => {
-  await cue.open("desk-inbox");
-  await cue.change((st) => { for (const i of st.items) if (i.session_id !== "cue-lead") i.kind = "waiting"; });
-  await page.locator('.top [data-chip-list="waiting"]').click();
-  await page.locator(".wt-pop .wt-row", { hasText: "web" }).click();
-  await expect.poll(() => where(page)).toEqual({ view: "desk", desk: "cue", open: "item:d7k2" });
-  await page.locator('.top [data-chip-list="waiting"]').click();
-  await expect(page.locator(".wt-pop .wt-row.on")).toContainText("web");
-  await page.locator(".wt-pop .wt-row", { hasText: "notes" }).click();
-  await expect.poll(() => where(page)).toEqual({ view: "board", desk: null, open: "notes" });
 });
 
 test("the mini window's ⤢ In Cue opens a Desk session on its Desk and the lead in its chat; a Board session on the Board", async ({ cue, page }) => {

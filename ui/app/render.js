@@ -165,7 +165,7 @@ function beforeDraw() {
   return was;
 }
 
-/** The header: + New, the waiting count and the area that follows the view (app/head_view.js); usage, search, the terminal, Extensions, Insights and Settings; then the views (Board, Desk, the add-on's, Read) at the right edge. */
+/** The header: + New, the asking-you chip and the area that follows the view (app/head_view.js); usage, search, the terminal, Extensions, Insights and Settings; then the views (Board, Desk, the add-on's, Read) at the right edge. */
 function topBarHtml(counts) {
   return `<div class="top" data-tauri-drag-region><span class="wordmark" data-tauri-drag-region role="img" aria-label="Cue">${CUE_MARK}</span><span class="hchips">${newChip()}${counts}${headViewHtml()}</span><span class="grow" data-tauri-drag-region></span>${cueInstallChip()}
       ${updateCard()}${usageChip()}<button class="top-btn icon top-find" data-act="open-search" aria-label="Find (⌘K)">${SEARCH_ICON}</button>${shellsBtn()}${extPanelBtn()}<button class="top-btn icon insights-btn" data-view="insights" aria-pressed="${view === "insights"}" aria-label="Insights">${INSIGHTS_ICON}</button><button class="top-btn icon" data-act="open-settings" aria-label="Settings">${GEAR_ICON}</button>
