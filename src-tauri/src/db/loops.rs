@@ -142,6 +142,10 @@ pub struct More {
     /// do alone, and what it asks you before. Its lead gets them with round 1.
     pub alone: String,
     pub asks: String,
+    /// When something fails: false (the default) its lead fixes it, round after round; true it only finds and reports:
+    /// its lead tests and writes a FOUND line per problem, changes nothing, and Cue tells the Desk lead of the loop's
+    /// project what it found (hub/loops/loop_report.rs).
+    pub report: bool,
 }
 
 /// The limits every way of starting a loop begins with (New loop's form, "Make this a loop", a chat's loop card), in
@@ -153,7 +157,7 @@ pub const DEFAULT_SPEND_USD: f64 = 10.0;
 
 impl Default for More {
     fn default() -> Self {
-        More { name: String::new(), summary: String::new(), plan: vec![], done_when: String::new(), judge: false, time_min: DEFAULT_TIME_MIN, spend_usd: DEFAULT_SPEND_USD, scope: vec![], signoff: signoff_default(), schedule: None, mates: vec![], decide: "oneway".into(), cwd: String::new(), template: String::new(), sources: Default::default(), fired_ms: 0, seen_head: String::new(), alone: String::new(), asks: String::new() }
+        More { name: String::new(), summary: String::new(), plan: vec![], done_when: String::new(), judge: false, time_min: DEFAULT_TIME_MIN, spend_usd: DEFAULT_SPEND_USD, scope: vec![], signoff: signoff_default(), schedule: None, mates: vec![], decide: "oneway".into(), cwd: String::new(), template: String::new(), sources: Default::default(), fired_ms: 0, seen_head: String::new(), alone: String::new(), asks: String::new(), report: false }
     }
 }
 

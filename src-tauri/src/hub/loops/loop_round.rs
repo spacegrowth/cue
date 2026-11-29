@@ -50,6 +50,9 @@ impl Hub {
         }
         if let Some(g) = self.loop_gate(&run, &files) {
             self.loop_gate_stop(run, g);
+        } else if run.report {
+            // It only finds and reports: no reviewer, no next round; what it found goes to the Desk lead.
+            self.loop_report(run, &checked, judged);
         } else if checked.pass() {
             self.loop_after_green(run);
         } else if run.round >= run.max_rounds {
@@ -350,7 +353,7 @@ impl Hub {
         run.step = "working on it".into();
         run.tick_ms = now_ms();
         self.loop_save(&run);
-        let text = format!("The usage limit has reset. Carry on with round {} of {}: {}\n\nEnd your turn when you think {}. {ASK_RULE}", run.round, run.max_rounds, run.goal, passes(&run));
+        let text = format!("The usage limit has reset. Carry on with round {} of {}: {}\n\n{} {ASK_RULE}", run.round, run.max_rounds, run.goal, end_turn(&run));
         if let Err(e) = self.loop_send(&run, &text, crate::sessions::Kind::Nudge) {
             self.loop_stop_as(run, "error", &format!("Couldn't carry on after the usage limit: {e}"));
         }

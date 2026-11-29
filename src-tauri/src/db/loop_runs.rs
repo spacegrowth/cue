@@ -22,7 +22,8 @@ pub struct Run {
     pub session_id: String,
     /// "working" (the lead's turn), "checking" (Cue runs the check), "limited" (paused on a usage limit until
     /// `resume_ms`), "paused" (by you), "committing" (the lead was asked to commit), then where it ended: "green",
-    /// "stopped" (a stop: `why`), "committed", "aside" (kept as it is), "discarded".
+    /// "stopped" (a stop: `why`), "committed", "aside" (kept as it is), "discarded", "reported" (a run that only
+    /// reports: what it found went to the Desk lead, or nothing failed; `why` says which).
     pub status: String,
     pub project: String,
     pub cwd: String,
@@ -153,6 +154,9 @@ pub struct Run {
     /// read before that (the runner's) never takes them off (`save_run`).
     pub setup: Vec<SetupStep>,
     pub ready: String,
+    /// The loop's "when something fails" as it was when started (More `report`): true, it finds and reports to the
+    /// Desk lead, never fixes, reviews or commits.
+    pub report: bool,
 }
 
 /// A setup step of a drafted loop as Start ran it: the command, and why it was skipped ("" it ran).
@@ -361,6 +365,8 @@ pub struct Round {
     pub said_wip: bool,
     /// The questions its lead asked you in this round (an "ask" stop), each with your answer, oldest first.
     pub asked: Vec<Asked>,
+    /// A run that only reports: the problems its lead found this round, each a `FOUND:` line's words.
+    pub found: Vec<String>,
 }
 
 impl Run {

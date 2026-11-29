@@ -411,7 +411,8 @@ impl Hub {
         let changes = self.loop_take_changes(&run.id, run.round);
         let notes = [text.trim(), changes.as_deref().unwrap_or("")].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
         let edit = self.loop_take_edit(&run.id, run.round);
-        let mut msg = format!("Round {} of {}, with these notes from me:\n\n{notes}\n\nEnd your turn when they're done and you think {}; Cue looks then.", run.round, run.max_rounds, passes(&run));
+        let end = if run.report { super::runner::end_turn(&run) } else { format!("End your turn when they're done and you think {}; Cue looks then.", passes(&run)) };
+        let mut msg = format!("Round {} of {}, with these notes from me:\n\n{notes}\n\n{end}", run.round, run.max_rounds);
         let changes = match edit {
             Some(e) => {
                 msg = format!("{msg}\n\n{e}");
