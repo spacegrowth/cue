@@ -164,6 +164,12 @@ function lpClickForm(on) {
 /** Clicks in a loop's page: its tabs, the brief and sent folds, a run, Read, Open chat, Diff and its files. True when it
  *  was one of them. */
 function lpClickView(on) {
+  // Send under the lead's chat (lpvBox): the Desk's send, which the Desk's own clicks take only on the Desk (#1060).
+  const send = on(".lpv [data-desk-send]");
+  if (send) { deskSendBox(send.dataset.deskSend); return true; }
+  // Resume & send under a loop over whose session was closed (lpvWakeBox).
+  const wake = on(".lpv [data-lpv-wake]");
+  if (wake) { lpvWakeSend(wake.dataset.lpvWake); return true; }
   const tab = on("[data-lpv-tab]");
   if (tab) { lpTab = tab.dataset.lpvTab; renderMain(); return true; }
   const stab = on("[data-lpv-stab]");
@@ -231,6 +237,9 @@ document.addEventListener("click", (e) => {
   const decide = on("[data-lp-decide]");
   if (decide) return lpDecide(decide.dataset.lpId, decide.dataset.lpDid, decide.dataset.lpDecide);
 });
+
+// A loop over whose session was closed: Enter in its box resumes it with your words (view.js lpvWakeSend, #1060).
+BOX_OWNERS.push({ owns: (key) => key.startsWith("lpw:"), send: (key) => lpvWakeSend(key.slice(4)) });
 
 // ---------- into the window (core/addon.js addOn) ----------
 // The Loops tab after Board (just its name, no count: #950); a run's chip on its lead's card; runs that wait on you
