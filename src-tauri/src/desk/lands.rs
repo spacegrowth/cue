@@ -87,6 +87,7 @@ pub const PARTS: &[Part] = &[
             c("all", "All tests", "", true),
             c("changed", "Only what changed", "", true),
             c("changed_full", "Changed, all before done", "", true),
+            c("none", "None", "", true),
         ],
     },
     // When an item queued after another (after:) starts (#808; desk/hub/turn/route.rs `release`): once the one before
@@ -220,7 +221,7 @@ pub struct Lands {
     pub check: &'static str,
     pub after: &'static str,
     pub push: &'static str,
-    /// What its sessions test (#780): "all", "changed" or "changed_full".
+    /// What its sessions test (#780): "all", "changed", "changed_full" or "none" (#942: kept, desk/test_runs.rs).
     pub tests: &'static str,
     /// When an item waiting on one of its items starts (#808): "landed" or "checked".
     pub waits: &'static str,

@@ -37,7 +37,7 @@ CueBridge.area("settings", (w) => {
     ["check", "Check before landing", [["none", "None", "Nothing is run."], ["command", "Your own steps", "Your steps run in order in a clean copy of main plus the item, as in your terminal. The first that fails stops the rest, and nothing reaches main. Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background."]]],
     ["after", "After landing", [["nothing", "Nothing", "Landed is the last step."], ["command", "Your own steps", "Once the item is on main, your steps run in order in the project's main folder, as in your terminal. Start a line with [Name] to name its step. The first that fails stops the rest, and the item waits for you. Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background."]]],
     ["push", "Send finished work to GitHub", [["after", "Right away", "Each finished item goes to GitHub as soon as it lands, without asking, so GitHub and your other computers stay current. Nothing there is ever overwritten."], ["ask", "Ask me first", "You're asked first. Sending keeps GitHub and your other computers current."], ["never", "Never", "Nothing is sent. GitHub and your other computers get the work only when you push it yourself."]]],
-    ["tests", "Tests", [["all", "All tests", ""], ["changed", "Only what changed", ""], ["changed_full", "Changed, all before done", ""]]],
+    ["tests", "Tests", [["all", "All tests", ""], ["changed", "Only what changed", ""], ["changed_full", "Changed, all before done", ""], ["none", "None", ""]]],
     ["waits", "Items waiting on another start", [["landed", "When it lands", ""], ["checked", "When you've checked it", ""]]],
   ];
   const LANDS_DEFAULT = {

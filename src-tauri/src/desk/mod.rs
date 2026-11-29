@@ -18,6 +18,7 @@ mod look_tests;
 pub(crate) mod model_pick;
 pub(crate) mod machine_pref;
 pub(crate) mod one_way;
+pub(crate) mod test_runs;
 pub mod model;
 pub mod copies;
 pub mod installer;
@@ -396,6 +397,7 @@ pub fn not_done_words(id: &str) -> String {
 /// brief: as its Desk's Tests setting says (#780, desk/lands.rs: "all", "changed", "changed_full").
 pub fn tests_rule(tests: &str) -> &'static str {
     match tests {
+        "none" => "Tests: don't run any tests for this item; Cue stops a test command on this Desk.",
         "changed" => "Tests: run only the tests for the files you changed and for code that uses them, never the full suite.",
         "changed_full" => "Tests: while you work, run only the tests for the files you changed and for code that uses them. \
 Run the full suite once, just before your DONE: your work lands from there.",

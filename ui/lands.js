@@ -88,7 +88,7 @@ const LD_HELP = {
   check: { none: "Nothing is run. An item lands as not checked.", command: "Your steps run on main plus the item. One fails, nothing lands." },
   after: { nothing: "An item is done once it's on main.", command: "Your steps, in the main folder, once it's on main." },
   push: { after: "Each item, as soon as it lands. Nothing there is ever overwritten.", ask: "You're asked each time. Nothing there is ever overwritten.", never: "Nothing is sent. You push it yourself." },
-  tests: { all: "Sessions run every test before they say done.", changed: "Sessions run the tests for what they changed.", changed_full: "The tests for what changed as they work, all of them before done." },
+  tests: { all: "Sessions run every test before they say done.", changed: "Sessions run the tests for what they changed.", changed_full: "The tests for what changed as they work, all of them before done.", none: "Sessions run no tests. Cue stops a test command." },
   waits: { landed: "An item queued after another starts once that one is on main.", checked: "An item queued after another starts once you've said that one looks right." },
 };
 /** The tabs, as Settings has them; the last one looked at opens next time. */

@@ -141,4 +141,9 @@ without the lead repeating it.
 
     Each Desk picks this in its settings, under Tests (#780): All tests (a new Desk's), Only what
     changed (Cue's own Desk), or Changed, all before done (only what changed while it works,
-    then the full suite once just before its DONE). The brief says whichever is picked.
+    then the full suite once just before its DONE), or None (no tests). The brief says whichever is picked.
+
+    And Cue keeps it (#942): a session holding an item (its crew too) that runs a test command its
+    Desk rules out is stopped with a short reason and carries on. None stops every test run; Only
+    what changed stops a whole-suite run (one naming no test file and no filter); the other two stop
+    nothing. Cue's own check before landing and full run after it are never stopped.

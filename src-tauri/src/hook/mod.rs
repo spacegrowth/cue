@@ -9,7 +9,8 @@
 //!   end         SessionEnd         -> tell Cue the session is gone
 //!   compact     PreCompact         -> tell Cue it's compacting (Claude Code)
 //!   notice      Notification       -> a prompt is showing in its terminal that never reached Cue (Claude Code)
-//!   guard       PreToolUse         -> Ask me before: a push, a release or deleting files waits on your yes (this Mac)
+//!   guard       PreToolUse         -> Ask me before: a push, a release or deleting files waits on your yes (this Mac);
+//!                                     a Desk item's session stays in its copy and tests as its Desk's Tests setting says
 //!
 //! Never gets in the agent's way: if Cue isn't running or anything goes wrong, it exits 0 with no
 //! output and the agent carries on with its normal terminal prompt.
@@ -451,13 +452,15 @@ fn guard(p: &Value, harness: &str) -> Option<()> {
     let tool = s(p, "tool_name");
     let edit = matches!(tool.as_str(), "Edit" | "Write" | "MultiEdit" | "NotebookEdit");
     let git = input.get("command").and_then(Value::as_str).is_some_and(|c| c.contains("git"));
+    // A test run goes to Cue too: a Desk item's holder tests only as its Desk's Tests setting says (#942).
+    let tests = crate::desk::test_runs::command_of(&input).is_some_and(|c| crate::desk::test_runs::looks_like_tests(&c));
     // A shell command that only writes in the session's own scratch folder runs without a prompt (#720): nothing
     // you'd want to say yes to, and work left running while you're away mustn't wait on it.
     let scratch = harness == "claude"
         && hits.is_empty()
         && tool == "Bash"
         && input.get("command").and_then(Value::as_str).is_some_and(|c| scratch::only_writes_in_scratch(c, &cwd, &s(p, "session_id")));
-    if hits.is_empty() && !edit && !git {
+    if hits.is_empty() && !edit && !git && !tests {
         if scratch {
             print!("{}", scratch_allow());
             let _ = std::io::stdout().flush();
