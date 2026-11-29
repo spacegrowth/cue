@@ -9,6 +9,9 @@
 .rdv-tabs { padding: 10px 14px 6px; }
 .rdv-tabs .seg { display: flex; background: var(--line); }
 .rdv-tabs .seg button { flex: 1; }
+/* ☆ / ★ beside Open (#1033): starred, the star in the ink colour, filled. */
+.rdv-star { min-width: 30px; justify-content: center; padding: 0 8px; font-size: var(--type-title); line-height: 1; color: var(--muted); }
+.rdv-star.on { color: var(--ink); }
 .rdv-toc { border-left: 1px solid var(--line); }
 /* Open file… at the top of the left, over Recent. */
 .rdv-pick { padding: 12px 14px 0; }

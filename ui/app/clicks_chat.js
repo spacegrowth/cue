@@ -238,6 +238,10 @@ const READ_CLICKS = [
   rule("[data-read-open]", (el) => { const r = readRecent.find((x) => x.path === el.dataset.readOpen); readOpen(el.dataset.readOpen, r?.sid || null); }),
   rule("[data-read-new]", (el) => readOpen(el.dataset.readNew, null, null, "new")),
   rule("[data-read-forget]", (el) => readForget(el.dataset.readForget)),
+  // Starred (#1033): ☆ on the open doc, a starred doc opened, × unstars.
+  rule("[data-read-star]", (el) => readStar(el.dataset.readStar)),
+  rule("[data-read-star-open]", (el) => { const r = readStars.find((x) => x.path === el.dataset.readStarOpen); readOpen(el.dataset.readStarOpen, r?.sid || null, null, "star"); }),
+  rule("[data-read-unstar]", (el) => readStar(el.dataset.readUnstar)),
   rule("[data-read-pick]", () => readPick()),
   rule("[data-read-tab]", (el) => readSetTab(el.dataset.readTab)),
   rule("[data-read-back]", () => readBack()),

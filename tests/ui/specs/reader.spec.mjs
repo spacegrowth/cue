@@ -97,6 +97,46 @@ test("Read's Recent keeps your 15 latest files; what's stored is cut to 15 too",
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("cue.readRecent")).length)).toBe(15);
 });
 
+test("Starred in Read (#1033): ☆ on the open doc stars it, Starred beside Recent lists it newest first and opens it, ★ or × unstars it", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  await page.evaluate(() => { ["cue.readRecent", "cue.readTab", "cue.readStars"].forEach((k) => localStorage.removeItem(k)); readTab = "recent"; readRecent = []; readStars = []; readDoc = null; });
+  await cue.override("read_doc", ({ path }) => ({ path, text: `# ${path}\n\nIt.`, modified_ms: 0 }));
+  await page.evaluate(() => { readRemember("/x/a.md", null); readRemember("/x/b.md", null); });
+  await page.locator('[data-view="read"]').click();
+  // Starred sits between Recent and New docs; empty, it says how to star.
+  await expect(page.locator(".rdv-tabs .seg button")).toHaveText(["Recent", "Starred", "New docs"]);
+  await page.locator('[data-read-tab="starred"]').click();
+  await expect(page.locator(".rdv-starred .quiet-line")).toContainText("Docs you star show here");
+  await page.locator('[data-read-tab="recent"]').click();
+  // Star a.md, then b.md: newest starred first.
+  for (const name of ["a.md", "b.md"]) {
+    await page.locator(".rdv-list > .rdv-item [data-read-open]", { hasText: name }).click();
+    await expect(page.locator(".rdv-head .rd-file")).toHaveText(name);
+    const star = page.locator(".rdv-head [data-read-star]");
+    await expect(star).toHaveAttribute("aria-pressed", "false");
+    await expect(star).not.toHaveAttribute("title", /./);
+    await star.click();
+    await expect(star).toHaveAttribute("aria-pressed", "true");
+    await expect(star).toHaveText("★");
+  }
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("cue.readStars")).map((r) => r.path))).toEqual(["/x/b.md", "/x/a.md"]);
+  await page.locator('[data-read-tab="starred"]').click();
+  await expect(page.locator(".rdv-starred .rdv-name")).toHaveText(["b.md", "a.md"]);
+  // Opening one works as Recent's does, and it's marked in Starred.
+  await page.locator(".rdv-starred [data-read-star-open]", { hasText: "a.md" }).click();
+  await expect(page.locator(".rdv-head .rd-file")).toHaveText("a.md");
+  await expect(page.locator(".rdv-starred .rdv-item.on .rdv-name")).toHaveText("a.md");
+  // ★ on the open doc unstars it; × in the list unstars the other.
+  await page.locator(".rdv-head [data-read-star]").click();
+  await expect(page.locator(".rdv-head [data-read-star]")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(".rdv-starred .rdv-name")).toHaveText(["b.md"]);
+  await page.locator(".rdv-starred [data-read-unstar]").click();
+  await expect(page.locator(".rdv-starred .rdv-item")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("cue.readStars"))).toBe("[]");
+  // The tab you were on is kept.
+  expect(await page.evaluate(() => localStorage.getItem("cue.readTab"))).toBe("starred");
+});
+
 test("Listen in Read skips code, tables, paths and § references (Skip code & tables, on by default)", async ({ cue, page }) => {
   const DOC = "# Plan\n\nThe client lives in `src-tauri/src/hosted/` and talks to `claude` (§4.1).\n\n```\ncargo test\n```\n\n| Case | Today |\n| --- | --- |\n| Bash | card |\n\nRun it with `--resume` after a restart.";
   await cue.open("board-waiting");

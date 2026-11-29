@@ -14,8 +14,20 @@ let readRecent = [];      // [{ path, sid, project, at }], newest first
 try { readRecent = JSON.parse(localStorage.getItem("cue.readRecent") || "[]").filter((r) => r?.path).slice(0, READ_KEEP); } catch {}
 let readNew = [];         // [{ path, top, created_ms, modified_ms }]: the newest .md files in your sessions' repos
 let readNewAt = 0;        // when they were last asked for
-let readTab = "recent";   // the left list's tab: "recent" or "new", kept in this window's storage
-try { if (localStorage.getItem("cue.readTab") === "new") readTab = "new"; } catch {}
+let readTab = "recent";   // the left list's tab: "recent", "starred" or "new", kept in this window's storage
+try { const t = localStorage.getItem("cue.readTab"); if (t === "new" || t === "starred") readTab = t; } catch {}
+// Starred (#1033): docs you starred with ☆ in the open doc's head, newest starred first, no limit; kept in this
+// window's storage as Recent is (paths only, nothing copied).
+let readStars = [];       // [{ path, sid, at }], newest starred first
+try { readStars = JSON.parse(localStorage.getItem("cue.readStars") || "[]").filter((r) => r?.path); } catch {}
+const readStarred = (path) => readStars.some((r) => r.path === path);
+/** ☆ / ★ on the open doc: starred goes to the top of Starred; starred again, it comes off. */
+function readStar(path) {
+  if (readStarred(path)) readStars = readStars.filter((r) => r.path !== path);
+  else readStars = [{ path, sid: (readDoc?.path === path && readDoc.sid) || null, at: now() }, ...readStars];
+  try { localStorage.setItem("cue.readStars", JSON.stringify(readStars)); } catch {}
+  renderMain();
+}
 const readKeyOf = (path) => `file:${path}`;
 const readName = (path) => String(path).split("/").pop();
 /** A file's project, as Cue names it: the project of the session on this Mac whose folder holds it (the deepest), or
@@ -106,9 +118,9 @@ function readBack() {
   if (sid) setActive(null, sid);
   else { view = "board"; renderMain(); }
 }
-/** The left list's tab: Recent or New docs. */
+/** The left list's tab: Recent, Starred or New docs. */
 function readSetTab(tab) {
-  readTab = tab === "new" ? "new" : "recent";
+  readTab = tab === "new" || tab === "starred" ? tab : "recent";
   try { localStorage.setItem("cue.readTab", readTab); } catch {}
   renderMain();
 }
@@ -165,13 +177,15 @@ function readView() {
   if (!readDoc && !readTried && readRecent.length) { readTried = true; const r = readRecent[0]; queueMicrotask(() => readOpen(r.path, r.sid)); }
   const d = readDoc, key = d ? readKeyOf(d.path) : "";
   const list = readRecent.length
-    ? readRecent.map((r) => `<div class="rdv-item ${d?.path === r.path && d.from !== "new" ? "on" : ""}"><button class="rdv-open" data-read-open="${esc(r.path)}"><span class="rdv-name">${esc(readName(r.path))}</span><span class="rdv-sub">${esc(`${readProject(r.path)} · ${ago(r.at)} ago`)}</span></button><button class="rdv-x" data-read-forget="${esc(r.path)}" aria-label="Take it off the list">×</button></div>`).join("")
+    ? readRecent.map((r) => `<div class="rdv-item ${d?.path === r.path && !d.from ? "on" : ""}"><button class="rdv-open" data-read-open="${esc(r.path)}"><span class="rdv-name">${esc(readName(r.path))}</span><span class="rdv-sub">${esc(`${readProject(r.path)} · ${ago(r.at)} ago`)}</span></button><button class="rdv-x" data-read-forget="${esc(r.path)}" aria-label="Take it off the list">×</button></div>`).join("")
     : `<div class="quiet-line">Files you open show here. Click a .md path in any reply, or Open file….</div>`;
   const pick = `<div class="rdv-pick"><button class="btn" data-read-pick="1">Open file…</button></div>`;
   // New docs: the newest docs in your sessions' repos, whether or not you opened them.
   const fresh = `<div class="rdv-new">${readNew.length ? readNew.map((r) => `<div class="rdv-item ${readDoc?.path === r.path && readDoc.from === "new" ? "on" : ""}"><button class="rdv-open" data-read-new="${esc(r.path)}"><span class="rdv-name">${esc(readName(r.path))}</span><span class="rdv-sub">${esc(`${readProject(r.path, r.top)} · ${ago(r.created_ms)} ago`)}</span></button></div>`).join("") : `<div class="quiet-line">No new docs in your sessions' folders.</div>`}</div>`;
-  const tabs = `<div class="rdv-tabs"><div class="seg">${[["recent", "Recent"], ["new", "New docs"]].map(([t, l]) => `<button class="${readTab === t ? "on" : ""}" data-read-tab="${t}">${l}</button>`).join("")}</div></div>`;
-  const left = `<div class="rdv-list">${pick}${tabs}${readTab === "new" ? fresh : list}</div>`;
+  // Starred: opens as Recent does (with the session it was starred from); × takes it off.
+  const starred = `<div class="rdv-starred">${readStars.length ? readStars.map((r) => `<div class="rdv-item ${d?.path === r.path && d.from === "star" ? "on" : ""}"><button class="rdv-open" data-read-star-open="${esc(r.path)}"><span class="rdv-name">${esc(readName(r.path))}</span><span class="rdv-sub">${esc(`${readProject(r.path)} · starred ${ago(r.at)} ago`)}</span></button><button class="rdv-x" data-read-unstar="${esc(r.path)}" aria-label="Unstar">×</button></div>`).join("") : `<div class="quiet-line">Docs you star show here. Open a doc and click ☆ at its top.</div>`}</div>`;
+  const tabs = `<div class="rdv-tabs"><div class="seg">${[["recent", "Recent"], ["starred", "Starred"], ["new", "New docs"]].map(([t, l]) => `<button class="${readTab === t ? "on" : ""}" data-read-tab="${t}">${l}</button>`).join("")}</div></div>`;
+  const left = `<div class="rdv-list">${pick}${tabs}${readTab === "new" ? fresh : readTab === "starred" ? starred : list}</div>`;
   if (!d) return `<div class="rdv">${left}<div class="rdv-doc rdv-none"><div class="quiet-line">${readRecent.length ? "Opening…" : "Nothing open yet."}</div></div></div>`;
   // Markdown drawn; other text as it is; a picture; anything else, a line saying Open shows it in its app.
   const html = d.kind === "text" ? `<div class="rdv-text">${String(d.text || "").split(/\n\s*\n/).filter((t) => t.trim()).map((t) => `<p>${esc(t)}</p>`).join("")}</div>`
@@ -184,7 +198,7 @@ function readView() {
   const head = `<div class="bg-view-head rd-head rdv-head">${back ? `<button class="bg-back" data-read-back="1" title="Back (⌘[)"><span class="bg-back-ch">‹</span>${esc(back)}</button>` : ""}<span class="rdv-title"><span class="rd-file">${esc(readName(d.path))}</span><span class="rdv-where">${esc((({ name, dir }) => [name, dir].filter(Boolean).join(" · "))(readPlace(d.path)))}${d.modified_ms ? ` · changed ${ago(d.modified_ms)} ago` : ""}</span></span><span class="grow"></span>
     <span class="rd-seg"><button class="rd-a small" data-reader-size="-1" aria-label="Smaller text" ${readerSize ? "" : "disabled"}>A</button><button class="rd-a big" data-reader-size="1" aria-label="Larger text" ${readerSize < READER_SIZES.length - 1 ? "" : "disabled"}>A</button></span>
     ${listenPlainBox()}
-    ${listening?.key === key || !hearable ? "" : `<button class="btn ls-btn" data-listen="${esc(key)}" data-listen-reader="1">${SPEAKER_ICON}Listen</button>`}<button class="btn" data-reader-open="${esc(d.path)}">Open</button></div>`;
+    ${listening?.key === key || !hearable ? "" : `<button class="btn ls-btn" data-listen="${esc(key)}" data-listen-reader="1">${SPEAKER_ICON}Listen</button>`}${(({ on }) => `<button class="btn rdv-star ${on ? "on" : ""}" data-read-star="${esc(d.path)}" aria-pressed="${on}" aria-label="${on ? "Unstar" : "Star"}">${on ? "★" : "☆"}</button>`)({ on: readStarred(d.path) })}<button class="btn" data-reader-open="${esc(d.path)}">Open</button></div>`;
   const body = `<div class="rdv-scroll"><div class="rd" data-key="rd:${esc(key)}:${readerSize}" data-rdkey="${esc(key)}" style="--rd-size: ${READER_SIZES[readerSize]}px"><div class="msg">${html}</div></div></div>`;
   const contents = heads.map((h) => `<button class="rdv-h l${Math.min(h.lv, 4)} ${h.n === readAt ? "on" : ""}" data-read-h="${h.n}">${h.text}</button>`).join("");
   // A doc you can ask about (#1016): Contents | Ask on the right, whatever its headings; Ask is readAskSide.
