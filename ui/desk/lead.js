@@ -302,6 +302,22 @@ function deskQuickAdd() {
   const k = deskQaKeys();
   return `<div class="dk-qa" data-drop="${esc(k.line)}"><div class="dk-qa-row"><input class="dk-qa-in" data-qa="line" data-text="${esc(k.line)}" placeholder="Add an item…" spellcheck="false" value="${esc(draft(k.line).text)}"/><button class="icon-btn" data-attach="${esc(k.line)}" aria-label="Add an image">${IMAGE_ICON}</button></div>${draftChips(k.line)}</div>`;
 }
+/** What you added that isn't on the Desk yet (#940): a row each at the foot of Up next, where a new item lands,
+ *  "Adding…" till the item it made is in the list (then that row takes its place); one that failed says why for a
+ *  while, its words back in the line. */
+let deskQaPending = [], deskQaSeq = 0;
+const DESK_QA_FAILED_MS = 8000, DESK_QA_LATE_MS = 15000;
+/** Project `project`'s rows still pending, `items` its items now: one whose item came (by the id it was given, or a
+ *  new item with its words while the add was on its way) goes, as does one that failed a while ago. */
+function deskQaPendingOf(project, items = []) {
+  const now = Date.now();
+  deskQaPending = deskQaPending.filter((p) => p.project !== project
+    || (!(p.until && now > p.until) && !items.some((i) => (p.id ? i.id === p.id : !p.before.has(i.id) && i.title === p.title))));
+  return deskQaPending.filter((p) => p.project === project);
+}
+const deskQaPendingRow = (p) => `<div class="dk-it dkn-nx dkn-adding${p.failed ? " failed" : ""}" data-desk-qa-pending="${p.key}"><div class="dkn-a1"><span class="dkn-tx">${esc(p.title)}</span></div><div class="dkn-a2"><span>${p.failed ? esc(`Not added: ${p.why}`) : "Adding…"}</span></div></div>`;
+/** Pending row `p` goes after `ms` unless its item came first. */
+const deskQaExpire = (p, ms) => { p.until = Date.now() + ms; setTimeout(renderMain, ms + 20); };
 /** Add what's in the line (or `titles`, pasted lines): one item each, of no kind (the lead says); the pictures go
  *  with a single one. The line keeps the cursor for the next. */
 async function deskQaAdd(titles = null) {
@@ -310,22 +326,32 @@ async function deskQaAdd(titles = null) {
   if (!list.length) return deskQaFocusEl("line");
   const kind = "", images = titles ? [] : draft(k.line).images;
   if (!titles) { delete drafts[k.line]; saveDrafts(); }
+  // Its row shows at once, in Up next (opened if Parked had its place).
+  const before = new Set((deskOf(project)?.items || []).map((i) => i.id));
+  const rows = list.map((title) => ({ key: `qa${++deskQaSeq}`, project, title, before, id: "", failed: false, why: "", until: 0 }));
+  deskQaPending.push(...rows);
+  if (deskCLowOpen() !== "next") try { localStorage.setItem("cue.deskCLow", "next"); } catch { /* this window only */ }
   renderMain();
   deskQaFocusEl("line");
+  requestAnimationFrame(() => document.querySelector(`#app [data-desk-qa-pending="${rows[0].key}"]`)?.scrollIntoView({ block: "nearest" }));
   const failed = [];
-  let why = "";
-  for (const title of list) {
-    try { await invoke("desk_add", { project, kind, title, ...(images.length && { images }) }); }
-    catch (e) { failed.push(title); why = String(e); }
-  }
-  // What didn't go: the first back in the line (when it's empty), and how many.
-  if (failed.length) {
-    toast(failed.length === 1 ? `Not added: ${why}` : `${failed.length} not added: ${why}`);
-    if (!draft(k.line).text) {
-      draft(k.line).text = failed[0];
-      if (images.length && !draft(k.line).images.length) draft(k.line).images = images;
-      saveDrafts();
+  for (const p of rows) {
+    try {
+      const it = await invoke("desk_add", { project, kind, title: p.title, ...(images.length && { images }) });
+      p.id = it?.id || "";
+      // Its item should be in the list by now; if the Desk never shows it, the row doesn't stay for good.
+      deskQaExpire(p, DESK_QA_LATE_MS);
+    } catch (e) {
+      Object.assign(p, { failed: true, why: String(e) });
+      deskQaExpire(p, DESK_QA_FAILED_MS);
+      failed.push(p.title);
     }
+  }
+  // What didn't go: its row says why, and the first goes back in the line (when it's empty).
+  if (failed.length && !draft(k.line).text) {
+    draft(k.line).text = failed[0];
+    if (images.length && !draft(k.line).images.length) draft(k.line).images = images;
+    saveDrafts();
   }
   renderMain();
   deskQaFocusEl("line");

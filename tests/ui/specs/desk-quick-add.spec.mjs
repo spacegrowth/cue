@@ -121,24 +121,58 @@ test("a picture dropped on the quick-add line (or picked with its button) goes w
   await expect(page.locator(".dk-pane .thumbs .thumb")).toHaveCount(1);
 });
 
-test("pasted lines that don't go: the first back in the line, and how many failed", async ({ page, cue }) => {
+test("pasted lines that don't go: each row says why, the first back in the line", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await cue.override("desk_add", () => { throw "offline"; });
   await page.evaluate(() => deskQaAdd(["One", "Two", "Three"]));
-  await expect(page.locator(".toast")).toContainText("3 not added: offline");
+  const rows = page.locator('[data-dkn-drawer="next"] .dkn-adding.failed');
+  await expect(rows.locator(".dkn-tx")).toHaveText(["One", "Two", "Three"]);
+  await expect(rows.locator(".dkn-a2")).toHaveText(Array(3).fill("Not added: offline"));
   await expect(page.locator('.dk-qa [data-qa="line"]')).toHaveValue("One");
 });
 
-test("one item that doesn't go comes back in the line", async ({ page, cue }) => {
+test("one item that doesn't go: its row says why and its words come back in the line (#940)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await cue.override("desk_add", () => { throw "offline"; });
   const line = page.locator('.dk-qa [data-qa="line"]');
   await line.fill("Search keeps its place");
   await line.press("Enter");
-  await expect(page.locator(".toast")).toContainText("Not added: offline");
+  const row = page.locator('[data-dkn-drawer="next"] .dkn-adding.failed');
+  await expect(row.locator(".dkn-tx")).toHaveText("Search keeps its place");
+  await expect(row.locator(".dkn-a2")).toHaveText("Not added: offline");
   await expect(line).toHaveValue("Search keeps its place");
+  // It doesn't stay: a while later the row goes.
+  await page.evaluate(() => { for (const p of deskQaPending) p.until = Date.now() - 1; renderMain(); });
+  await expect(row).toHaveCount(0);
+});
+
+test("an item you add shows Adding… at once at Up next's foot, and its item takes that row's place (#940)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  // Parked had Up next's place: adding opens Up next.
+  await page.evaluate(() => localStorage.setItem("cue.deskCLow", "parked"));
+  await page.evaluate(() => { window.qaGo = null; });
+  await cue.override("desk_add", (args, _a, real) => new Promise((go) => { window.qaGo = () => go(real(args)); }));
+  const line = page.locator('.dk-qa [data-qa="line"]');
+  await line.fill("Dark mode for the Desk");
+  await line.press("Enter");
+  const next = page.locator('[data-dkn-drawer="next"]');
+  await expect(next).not.toHaveClass(/fold/);
+  const adding = next.locator(".dkn-adding");
+  await expect(adding.locator(".dkn-tx")).toHaveText("Dark mode for the Desk");
+  await expect(adding.locator(".dkn-a2")).toHaveText("Adding…");
+  await expect(next.locator(".dk-it").last()).toHaveClass(/dkn-adding/);
+  await expect(line).toHaveValue("");
+  await expect(line).toBeFocused();
+  const box = await adding.boundingBox();
+  await page.evaluate(() => window.qaGo());
+  const row = next.locator("[data-desk-item]", { hasText: "Dark mode for the Desk" });
+  await expect(row).toHaveCount(1);
+  await expect(adding).toHaveCount(0);
+  expect((await row.boundingBox()).y, "in the row's place, no jump").toBe(box.y);
+  await expect(next.locator(".dk-it").last()).toHaveAttribute("data-desk-item", /.+/);
 });
 
 test("⋯ in the head strip with an item open: the open pane closes and the picker shows", async ({ page, cue }) => {
