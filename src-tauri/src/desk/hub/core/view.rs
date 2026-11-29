@@ -383,6 +383,16 @@ impl Hub {
             // Several machines ticked (#661): its new items spread over them.
             let many = o.remove("machines");
             let folders = o.remove("machine_folders");
+            // The machine its work lands on (#1020): a name ("" for this Mac), or null for where its folder is.
+            if let Some(on) = o.remove("lands_on") {
+                let on = on.as_str().map(str::to_string);
+                let has = |m: &str| self.read(|st| crate::desk::hub::landing::lands_on::folder_on(st, desk, m).is_some());
+                crate::desk::machine_pref::save_lands_on(desk, on.as_deref(), has).map_err(|e| format!("where its work lands: {e}"))?;
+                if o.is_empty() {
+                    self.changed();
+                    return Ok(crate::desk::lands::desk_view(desk, &folder));
+                }
+            }
             // How many items at once on each machine (#711), saved with them.
             if let Some(ns) = o.remove("machine_at_once") {
                 let ns: std::collections::BTreeMap<String, u32> = ns.as_object().ok_or("items at once on each machine is machine: number")?.iter().map(|(k, v)| (k.clone(), v.as_u64().unwrap_or(0).min(u32::MAX as u64) as u32)).collect();
@@ -486,7 +496,7 @@ impl Hub {
                 // The sessions its lists show (#363); the rest fold into one "older" line. Its bands with other Desks
                 // (sent or got, the last day's) go too: its lead's chat says whether each was answered (#640).
                 let with_work = crate::desk::hub::core::members::with_work(st, p, now);
-                json!({ "with_work": with_work, "work_history": work_history, "worked": worked, "id": p, "project": p, "name": st.desk.spaces.get(p).map(|d| &d.name), "independent": st.desk.spaces.contains_key(p), "workspace_project": st.desk.project_of(p), "folder": st.desk.spaces.get(p).map(|d| &d.folder), "lead": Self::desk_lead_view(st, p), "items": items, "decisions": decisions, "older": older, "moves_cleared": st.desk.moves_cleared.get(p).copied().unwrap_or(0), "members": members, "checks": crate::desk::hub::lead::checks::checks_view(st, p), "kept": st.desk.kept.iter().filter(|k| &k.project == p).collect::<Vec<_>>(), "waits": crate::desk::hub::core::waits::waits_view(st, p), "circles": crate::desk::hub::core::waits::circles_view(st, p), "ask_before": crate::desk::one_way::desk_view(st.desk.project_of(p)), "away": crate::desk::hub::away::away::away_view(st, p), "held": crate::desk::hub::away::away_holds::held_view(st, p), "away_log": crate::desk::hub::away::away_log::log_view(st, p), "paused": crate::desk::hub::away::pause::pause_view(st, p), "lands": crate::desk::lands::desk_view(p, &desk_folder(st, p)), "landing_now": crate::desk::hub::landing::now_line::view(p), "machines": crate::desk::machine_pref::desk_view(p, &st.desk.spaces.get(p).map(|d| d.machine_folders.clone()).unwrap_or_default()), "model": crate::desk::model_pick::default_of(p), "holds": crate::desk::holds::holds_view(st, p), "bands": st.desk.bands.iter().filter(|b| &b.from == p || &b.to == p).collect::<Vec<_>>() })
+                json!({ "with_work": with_work, "work_history": work_history, "worked": worked, "id": p, "project": p, "name": st.desk.spaces.get(p).map(|d| &d.name), "independent": st.desk.spaces.contains_key(p), "workspace_project": st.desk.project_of(p), "folder": st.desk.spaces.get(p).map(|d| &d.folder), "lead": Self::desk_lead_view(st, p), "items": items, "decisions": decisions, "older": older, "moves_cleared": st.desk.moves_cleared.get(p).copied().unwrap_or(0), "members": members, "checks": crate::desk::hub::lead::checks::checks_view(st, p), "kept": st.desk.kept.iter().filter(|k| &k.project == p).collect::<Vec<_>>(), "waits": crate::desk::hub::core::waits::waits_view(st, p), "circles": crate::desk::hub::core::waits::circles_view(st, p), "ask_before": crate::desk::one_way::desk_view(st.desk.project_of(p)), "away": crate::desk::hub::away::away::away_view(st, p), "held": crate::desk::hub::away::away_holds::held_view(st, p), "away_log": crate::desk::hub::away::away_log::log_view(st, p), "paused": crate::desk::hub::away::pause::pause_view(st, p), "lands": crate::desk::lands::desk_view(p, &desk_folder(st, p)), "landing_now": crate::desk::hub::landing::now_line::view(p), "machines": crate::desk::machine_pref::desk_view_landing(p, &st.desk.spaces.get(p).map(|d| d.machine_folders.clone()).unwrap_or_default(), &crate::desk::hub::landing::lands_on::lands_on(st, p), &crate::desk::hub::landing::lands_on::default_lands_on(st, p)), "model": crate::desk::model_pick::default_of(p), "holds": crate::desk::holds::holds_view(st, p), "bands": st.desk.bands.iter().filter(|b| &b.from == p || &b.to == p).collect::<Vec<_>>() })
             })
             .collect();
         json!({ "projects": list, "installed_ms": crate::desk::hub::lead::checks::installed_ms(), "install_at": crate::desk::hub::landing::install::install_at(st), "install_due": crate::desk::hub::landing::install::install_due(st), "install": st.desk.run.install_shown })
@@ -497,7 +507,8 @@ impl Hub {
 /// machine: its folder is never looked at here.
 pub(crate) fn desk_folder(st: &Store, desk: &str) -> String {
     if let Some(d) = st.desk.spaces.get(desk) {
-        return d.folder.clone();
+        // Made for a folder on another machine (#1020): that folder is never looked at here.
+        return if d.machine.is_empty() { d.folder.clone() } else { String::new() };
     }
     st.desk.lead.get(desk).and_then(|l| st.sessions.get(&l.sid)).filter(|s| s.origin.machine.is_empty()).map(|s| s.origin.cwd.clone()).unwrap_or_default()
 }

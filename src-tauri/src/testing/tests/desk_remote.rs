@@ -30,7 +30,7 @@ pub(super) fn routed_there(w: &World) -> ((PathBuf, PathBuf, PathBuf, String, St
 
 /// `routed_there`, `before` run (with the project and the main checkout) once its remote is there, before the item is
 /// routed.
-fn routed_there_with(w: &World, before: impl Fn(&World, &str, &Path)) ->((PathBuf, PathBuf, PathBuf, String, String, String), crate::testing::FakeSsh) {
+pub(super) fn routed_there_with(w: &World, before: impl Fn(&World, &str, &Path)) ->((PathBuf, PathBuf, PathBuf, String, String, String), crate::testing::FakeSsh) {
     let ssh = crate::testing::FakeSsh::new();
     ssh.host("box", crate::testing::RUNS_IT);
     crate::machines::add("box", "").unwrap();
@@ -88,15 +88,16 @@ fn an_item_routed_to_a_session_on_another_machine_is_worked_on_a_branch_there_an
     assert_eq!((it["remote"]["branch"].as_str(), it["remote"]["onto"].as_str(), it["machine"].as_str()), (Some(format!("desk/{id}").as_str()), Some("main"), Some("box")), "{it}");
     let told: Vec<String> = w.hosted.sent().into_iter().filter(|(s, t)| *s == h && t.contains(&format!("Desk item #{id}"))).map(|(_, t)| t).collect();
     assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0].contains(&format!("git switch -c desk/{id} origin/main")) && told[0].contains("Don't push"), "{}", told[0]);
+    assert!(told[0].contains(&format!("git switch -c desk/{id} refs/cue/landed/main")) && told[0].contains("Don't push"), "{}", told[0]);
+    // Main here was sent there straight over Cue's link before it was told (#1020), nothing through the shared remote.
+    assert_eq!(git(&there, &["rev-parse", "refs/cue/landed/main"]).trim(), before, "main sent there");
     assert!(told[0].contains(&format!("DONE: #{id} | branch: desk/{id} | commit: ")), "told to name its branch and commit: {}", told[0]);
     assert!(!told[0].contains(".claude/worktrees"), "no copy here named: {}", told[0]);
     works_there(&there, &id, "a.txt", "a\n", "first go");
     works_there(&there, &id, "b.txt", "b\n", "second go");
     ends(&w, &h, &done_there(&there, &id));
-    // Pushed from there (its own branch only), landed here as one commit.
-    let pushed = git(&there, &["rev-parse", &format!("desk/{id}")]).trim().to_string();
-    assert_eq!(git(&bare, &["rev-parse", &format!("refs/heads/desk/{id}")]).trim(), pushed, "its branch on the remote");
+    // Fetched here straight from there (#1020: nothing pushed to the shared remote), landed here as one commit.
+    assert!(git(&bare, &["branch", "--list", &format!("desk/{id}")]).trim().is_empty(), "its branch isn't on the remote");
     assert_eq!(git(&bare, &["rev-parse", "main"]).trim(), before, "main on the remote untouched");
     assert_eq!(git(&dir, &["log", "-1", "--format=%s"]).trim(), format!("Header jumps (#{id})"));
     assert_eq!(git(&dir, &["rev-parse", "HEAD~1"]).trim(), before, "one commit on the main line, no merge");
@@ -339,68 +340,39 @@ fn same_main(dir: &Path, bare: &Path) -> bool {
     git(bare, &["rev-parse", "main"]).trim() == git(dir, &["rev-parse", "main"]).trim()
 }
 
-/// Main here ahead of the shared copy as an item starts on another machine (#599): you're asked to push first, its
-/// holder's start held; a yes pushes main (checked) and then it starts from current work.
+/// Main here ahead of the shared copy as an item starts on another machine (#1020, was #599's push first): Cue sends
+/// main straight to that machine over its own link, nothing asked and nothing pushed to the shared remote; the
+/// machine's own main moves up too (nothing changed there), and the holder is told to start from it.
 #[test]
-fn main_ahead_asks_to_push_before_an_item_starts_on_another_machine_and_a_yes_pushes_then_starts() {
+fn main_ahead_is_sent_straight_to_the_machine_before_an_item_starts_there_nothing_asked_or_pushed() {
     let w = World::new();
-    let ((dir, bare, _, project, id, h), _ssh) = routed_there_with(&w, two_ahead);
-    let card = push_card(&w, &project).expect("asked to push first");
-    assert!(card.to_string().contains("Update from the shared copy, then upload 2 landings before the other machine starts? Without them it starts from old work. Yes rebases main onto the newest on the shared copy, checks them for private words, then pushes."), "{card}");
-    assert!(starts(&w, &h, &id).is_empty(), "held till you answer");
-    assert!(!same_main(&dir, &bare));
-    answer(&w, card["id"].as_str().unwrap(), "Yes");
-    assert!(same_main(&dir, &bare), "main pushed");
+    let ((dir, bare, there, project, id, h), _ssh) = routed_there_with(&w, two_ahead);
+    assert!(push_card(&w, &project).is_none(), "nothing asked");
+    assert!(!same_main(&dir, &bare), "nothing pushed to the shared remote");
+    let main = git(&dir, &["rev-parse", "main"]).trim().to_string();
+    assert_eq!(git(&there, &["rev-parse", "refs/cue/landed/main"]).trim(), main, "main here, there");
+    assert_eq!(git(&there, &["rev-parse", "main"]).trim(), main, "its own main moved up: nothing was changed there");
     let told = starts(&w, &h, &id);
     assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0].contains(&format!("Desk item #{id}")) && !told[0].contains("older work"), "{}", told[0]);
-    assert!(push_card(&w, &project).is_none());
+    assert!(told[0].contains("refs/cue/landed/main") && !told[0].contains("older work"), "{}", told[0]);
 }
 
-/// Your own words typed on the push card (#651: "what does it mean? what do i do") are neither a yes nor a no: the card
-/// stays open, nothing is pushed, the start stays held, and the words go to the lead to answer. A Yes after still pushes.
+/// A clone there with work of its own on main keeps it: only the ref Cue sends moves, and the item still starts.
 #[test]
-fn words_typed_on_the_push_card_go_to_the_lead_and_the_card_stays_open() {
+fn a_machine_whose_main_has_changes_keeps_them_and_still_gets_the_latest_main_to_start_from() {
     let w = World::new();
-    let ((dir, bare, _, project, id, h), _ssh) = routed_there_with(&w, two_ahead);
-    let lead = w.hub().desk_lead_sid(&project).unwrap();
-    let card = push_card(&w, &project).expect("asked to push first");
-    let cid = card["id"].as_str().unwrap().to_string();
-    answer(&w, &cid, "what does it mean? what do i do");
-    let open = push_card(&w, &project).expect("the card stays open");
-    assert_eq!(open["id"], card["id"]);
-    assert_eq!(open["tool_input"]["desk_said"][0]["text"], "what does it mean? what do i do", "{open}");
-    assert!(!same_main(&dir, &bare), "nothing pushed");
-    assert!(starts(&w, &h, &id).is_empty(), "the start still waits on your Yes or No");
-    let told: Vec<String> = w.hosted.sent().into_iter().filter(|(s, t)| *s == lead && t.contains("what does it mean? what do i do")).map(|(_, t)| t).collect();
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0].starts_with("On Cue's question in your chat (\"Update from the shared copy, then upload 2 landings") && told[0].contains("Cue took neither"), "{}", told[0]);
-    // In the lead's chat: your words, never Cue's (#837).
-    let copy = w.hub().read(|st| st.sessions.thread(&lead)).into_iter().rev().find(|e| e.role == "you" && e.text.contains("what does it mean? what do i do")).expect("its copy in the chat");
-    assert!(!copy.cue && copy.kind.is_empty(), "{copy:?}");
-    // Typed in the card's reply box instead: the same.
-    w.hub().reply(&cid, "and if I say no?", &[]).unwrap();
-    w.settle();
-    w.advance(1000);
-    assert!(push_card(&w, &project).is_some(), "still open");
-    assert!(w.hosted.sent().iter().any(|(s, t)| *s == lead && t.contains("\"and if I say no?\"")));
-    assert!(starts(&w, &h, &id).is_empty());
-    answer(&w, &cid, "Yes");
-    assert!(same_main(&dir, &bare), "main pushed on the Yes");
+    let ((dir, _, there, _, id, h), _ssh) = routed_there(&w);
+    // Main here moves on, and the clone there has a change of its own on its main.
+    two_ahead(&w, "", &dir);
+    std::fs::write(there.join("mine.txt"), "x\n").unwrap();
+    git(&there, &["add", "-f", "mine.txt"]);
+    // Woken with it again (sent back, say): main is sent again; its own main is left as it is under that change.
+    let before = git(&there, &["rev-parse", "main"]).trim().to_string();
+    let it = w.hub().read(|st| st.desk.item(&id).cloned()).unwrap();
+    w.hub().desk_resync(&it);
+    assert_eq!(git(&there, &["rev-parse", "main"]).trim(), before, "its main isn't moved under its own changes");
+    assert_eq!(git(&there, &["rev-parse", "refs/cue/landed/main"]).trim(), git(&dir, &["rev-parse", "main"]).trim());
     assert_eq!(starts(&w, &h, &id).len(), 1);
-    assert!(push_card(&w, &project).is_none());
-}
-
-#[test]
-fn a_no_starts_the_item_anyway_saying_it_starts_from_older_work() {
-    let w = World::new();
-    let ((dir, bare, _, project, id, h), _ssh) = routed_there_with(&w, two_ahead);
-    let card = push_card(&w, &project).expect("asked");
-    answer(&w, card["id"].as_str().unwrap(), "No");
-    assert!(!same_main(&dir, &bare), "nothing pushed");
-    let told = starts(&w, &h, &id);
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0].contains("starts from older work") && told[0].contains("2 landings"), "{}", told[0]);
 }
 
 #[test]
@@ -414,124 +386,46 @@ fn even_with_the_shared_copy_nothing_is_asked_before_a_remote_start() {
 #[test]
 fn a_project_set_to_never_push_isnt_asked_before_a_remote_start() {
     let w = World::new();
-    let ((dir, bare, _, project, id, h), _ssh) = routed_there_with(&w, |w, project, dir| {
+    let ((dir, bare, there, project, id, h), _ssh) = routed_there_with(&w, |w, project, dir| {
         w.hub().set_setting("project.lands", serde_json::json!({ project: { "push": "never" } })).unwrap();
         two_ahead(w, project, dir);
     });
     assert!(push_card(&w, &project).is_none(), "never: nothing asked");
     assert!(!same_main(&dir, &bare), "nothing pushed");
+    assert_eq!(git(&there, &["rev-parse", "refs/cue/landed/main"]).trim(), git(&dir, &["rev-parse", "main"]).trim(), "main sent there all the same");
     assert_eq!(starts(&w, &h, &id).len(), 1, "started at once");
 }
 
-/// "After each landing": main ahead is pushed (checked) before the item starts there, nothing asked.
+/// "After each landing" pushes as items land, not before a start on another machine: that machine gets main from here.
 #[test]
-fn a_project_pushed_after_each_landing_pushes_main_before_a_remote_start_without_asking() {
+fn a_project_pushed_after_each_landing_doesnt_push_before_a_remote_start() {
     let w = World::new();
-    let ((dir, bare, _, project, id, h), _ssh) = routed_there_with(&w, |w, project, dir| {
+    let ((dir, bare, there, project, id, h), _ssh) = routed_there_with(&w, |w, project, dir| {
         w.hub().set_setting("project.lands", serde_json::json!({ project: { "push": "after" } })).unwrap();
         two_ahead(w, project, dir);
     });
     w.settle();
     assert!(push_card(&w, &project).is_none(), "after: nothing asked");
-    assert!(same_main(&dir, &bare), "main pushed before it started");
+    assert!(!same_main(&dir, &bare), "nothing pushed for the start");
+    assert_eq!(git(&there, &["rev-parse", "refs/cue/landed/main"]).trim(), git(&dir, &["rev-parse", "main"]).trim());
     let told = starts(&w, &h, &id);
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(!told[0].contains("older work"), "{}", told[0]);
 }
 
-/// A yes before a remote start still goes through the word check: refused with the find named, nothing pushed, and
-/// the item starts saying it starts from older work.
+/// A shared remote that can't be reached doesn't matter: main goes straight to the machine, nothing asked.
 #[test]
-fn a_yes_before_a_remote_start_is_refused_when_the_leak_check_finds_a_word() {
+fn a_shared_copy_that_cant_be_reached_doesnt_hold_a_remote_start() {
     let w = World::new();
-    let ((dir, bare, _, project, id, h), _ssh) = routed_there_with(&w, |w, project, dir| {
-        w.hub().set_setting("project.never", serde_json::json!({ project: ["zorblax"] })).unwrap();
-        std::fs::write(dir.join("shared.txt"), "the zorblax plan\n").unwrap();
-        git(dir, &["add", "-f", "shared.txt"]);
-        git(dir, &["commit", "-q", "-m", "a landing"]);
-    });
-    let card = push_card(&w, &project).expect("asked to push first");
-    answer(&w, card["id"].as_str().unwrap(), "Yes");
-    assert!(!same_main(&dir, &bare), "nothing pushed");
-    let told = starts(&w, &h, &id);
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0].contains("starts from older work"), "{}", told[0]);
-    let said: Vec<String> = w.hub().read(|st| st.desk.decisions.iter().map(|d| d.text.clone()).collect());
-    assert!(said.iter().any(|t| t.starts_with("Not pushed") && t.contains("zorblax")), "{said:?}");
-}
-
-/// The push card closed without an answer (the lead's session ended): the start it held still goes, saying it starts
-/// from older work, so the item isn't left working with a holder that was never told.
-#[test]
-fn a_push_card_that_closes_unanswered_still_sends_the_held_start_with_the_note() {
-    let w = World::new();
-    let ((dir, bare, _, project, id, h), _ssh) = routed_there_with(&w, two_ahead);
-    let card = push_card(&w, &project).expect("asked");
-    assert!(starts(&w, &h, &id).is_empty(), "held");
-    w.hub().finish(card["id"].as_str().unwrap(), "gone", "session ended");
-    w.settle();
-    w.advance(1000);
-    assert!(!same_main(&dir, &bare), "nothing pushed");
-    let told = starts(&w, &h, &id);
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0].contains("starts from older work"), "{}", told[0]);
-}
-
-/// Two items starting on another machine while main is ahead share one push card; a yes pushes once and starts both.
-#[test]
-fn two_items_starting_together_share_one_push_card_and_a_yes_starts_both() {
-    let w = World::new();
-    let ((dir, bare, there, project, id, h), _ssh) = routed_there_with(&w, two_ahead);
-    assert!(push_card(&w, &project).is_some(), "asked for the first");
-    // A second session of the Desk, on the same machine in a clone of its own (one folder per item, #679), given another
-    // item.
-    let there = dir.join("there-2");
-    git(&dir, &["clone", "-q", &bare.to_string_lossy(), &there.to_string_lossy()]);
-    let opts = crate::ipc::StartOpts { hosted: true, perm: "auto".into(), ..Default::default() };
-    let r = crate::ipc::start_session_with(w.hub(), "claude", &w.home().to_string_lossy(), "hi", "cue-footer", &opts).unwrap();
-    let h2 = r["session_id"].as_str().unwrap().to_string();
-    w.hosted_says(&h2, HostedEvent::Taken { text: "hi".into() });
-    ends(&w, &h2, "Hi.");
-    w.hub().desk_set_member(&project, &h2, true).unwrap();
-    let cwd = there.to_string_lossy().to_string();
-    w.hub().write(|st| {
-        if let Some(s) = st.sessions.get_mut(&h2) {
-            (s.origin.machine, s.origin.cwd) = ("box".into(), cwd);
-        }
-    });
-    let d = w.hub().desk_lead_sid(&project).unwrap();
-    ends(&w, &d, "ITEM: bug | Footer jumps | done when: it stays put\nROUTE: #new -> cue-footer | why: it made the footer");
-    w.advance(1000);
-    let id2 = item(&w, &project, "Footer jumps")["id"].as_str().unwrap().to_string();
-    let lead = w.hub().desk_lead_sid(&project).unwrap();
-    let cards: Vec<serde_json::Value> = w.snapshot().cards_of(&lead).into_iter().filter(|c| !c["tool_input"]["desk_push"].is_null() && c["status"] == "pending").cloned().collect();
-    assert_eq!(cards.len(), 1, "one card for the project: {cards:?}");
-    assert_eq!(cards[0]["tool_input"]["desk_push"]["starts"].as_array().map(Vec::len), Some(2), "{}", cards[0]);
-    assert!(starts(&w, &h2, &id2).is_empty(), "the second held too");
-    answer(&w, cards[0]["id"].as_str().unwrap(), "Yes");
-    assert!(same_main(&dir, &bare), "pushed");
-    for (s, i) in [(&h, &id), (&h2, &id2)] {
-        let told = starts(&w, s, i);
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert!(!told[0].contains("older work"), "{}", told[0]);
-    }
-}
-
-/// A shared copy that doesn't answer isn't taken as even: you're still asked, saying Cue couldn't compare.
-#[test]
-fn a_shared_copy_that_cant_be_reached_is_still_asked_about_before_a_remote_start() {
-    let w = World::new();
-    let ((_, _, _, project, id, h), _ssh) = routed_there_with(&w, |_, _, dir| {
+    let ((dir, _, there, project, id, h), _ssh) = routed_there_with(&w, |_, _, dir| {
         let gone = dir.join("no-such-remote.git");
         git(dir, &["remote", "set-url", "origin", gone.to_str().unwrap()]);
     });
-    let card = push_card(&w, &project).expect("asked although it couldn't compare");
-    assert!(card.to_string().contains("couldn't compare main with the shared copy"), "{card}");
-    assert!(starts(&w, &h, &id).is_empty(), "held till you answer");
-    answer(&w, card["id"].as_str().unwrap(), "No");
+    assert!(push_card(&w, &project).is_none());
+    assert_eq!(git(&there, &["rev-parse", "refs/cue/landed/main"]).trim(), git(&dir, &["rev-parse", "main"]).trim());
     let told = starts(&w, &h, &id);
     assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0].contains("starts from older work"), "{}", told[0]);
+    assert!(!told[0].contains("older work"), "{}", told[0]);
 }
 
 /// What the lead was told after it routed, the last message to it holding `words`.
@@ -614,30 +508,30 @@ fn box_quiet(w: &World, ssh: &crate::testing::FakeSsh) {
 }
 
 #[test]
-fn a_holder_on_another_machine_has_its_branch_pushed_at_each_stop() {
+fn a_holder_on_another_machine_has_its_branch_fetched_here_at_each_stop() {
     let w = World::new();
     let ((dir, bare, there, project, id, h), _ssh) = routed_there(&w);
     let branch = format!("desk/{id}");
     // A stop before any commit: nothing to push.
     ends(&w, &h, "Looking around.");
     w.advance(1000);
-    assert!(git(&bare, &["branch", "--list", &branch]).trim().is_empty(), "nothing pushed before a commit");
+    assert!(git(&dir, &["for-each-ref", &format!("refs/cue/remote/{id}")]).trim().is_empty(), "nothing fetched before a commit");
     works_there(&there, &id, "a.txt", "a\n", "first go");
     ends(&w, &h, "Half way.");
     w.advance(1000);
     let head = git(&there, &["rev-parse", &branch]).trim().to_string();
-    assert_eq!(git(&bare, &["rev-parse", &format!("refs/heads/{branch}")]).trim(), head, "pushed at its stop");
-    assert_eq!(git(&dir, &["rev-parse", &format!("refs/cue/remote/{id}")]).trim(), head, "and fetched here");
+    assert!(git(&bare, &["branch", "--list", &branch]).trim().is_empty(), "never pushed to the shared remote (#1020)");
+    assert_eq!(git(&dir, &["rev-parse", &format!("refs/cue/remote/{id}")]).trim(), head, "fetched here at its stop");
     let it = item(&w, &project, "Header jumps");
     assert_eq!(it["remote"]["sha"].as_str(), Some(head.as_str()), "{it}");
     assert!(it["remote"]["pushed_at"].as_u64().unwrap_or(0) > 0, "{it}");
     assert_eq!(it["state"].as_str(), Some("working"), "still at work: {it}");
-    // A never-commit word on it: that stop pushes nothing, and the remote keeps the last good push.
+    // A never-commit word on it: that stop fetches nothing, and the last good one stays.
     w.hub().set_setting("project.never", serde_json::json!({ project.clone(): ["sekrit"] })).unwrap();
     works_there(&there, &id, "b.txt", "the sekrit plan\n", "second go");
     ends(&w, &h, "More.");
     w.advance(1000);
-    assert_eq!(git(&bare, &["rev-parse", &format!("refs/heads/{branch}")]).trim(), head, "not pushed past the word");
+    assert_eq!(git(&dir, &["rev-parse", &format!("refs/cue/remote/{id}")]).trim(), head, "not fetched past the word");
 }
 
 #[test]

@@ -108,7 +108,8 @@ impl Hub {
             fx.items
                 .iter()
                 .filter_map(|id| {
-                    let it = st.desk.item(id).filter(|i| i.state == "working" && i.tree.is_none())?;
+                    // Work that lands on another machine (#1020) is set up there, as a machine's is.
+                    let it = st.desk.item(id).filter(|i| i.state == "working" && i.tree.is_none() && i.remote.is_none())?;
                     let h = it.holder.as_ref()?;
                     let s = st.sessions.get(h.to()).filter(|s| s.origin.machine.is_empty() && !s.origin.cwd.is_empty())?;
                     // No code at all (its "done when" says so: a plan, a doc, mocks): no copy, nor a wait for one; it

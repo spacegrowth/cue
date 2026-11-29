@@ -41,6 +41,51 @@ pub(crate) fn desk_start_named(h: &Arc<Hub>, folder: &str, trust: bool, name: Op
     desk_start_with_agent(h, folder, trust, name, crate::hosted::Agent::Claude)
 }
 
+/// A new Desk for `folder` on `machine` (#1020; "" for this Mac), its lead started there. A Desk made on another
+/// machine lands there unless you pick another machine in How work lands; its folder is never looked at here.
+pub(crate) fn desk_start_on(h: &Arc<Hub>, machine: &str, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent) -> Result<serde_json::Value, String> {
+    let machine = machine.trim();
+    if machine.is_empty() {
+        return desk_start_with_agent(h, folder, trust, name, agent);
+    }
+    let m = crate::machines::get(machine).ok_or_else(|| format!("Cue has no machine called {machine}"))?;
+    let shown = crate::machines::display_name(&m.name);
+    let folder = crate::desk::machine_pref::clean_folder(folder)?;
+    // The project's top folder there: a Desk is made for a repository.
+    let probe = format!("cd {} 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null", crate::machines::remote_dir(&folder));
+    let top = crate::safe_git::on_machine(&m.name, &probe).map_err(|e| format!("{shown} didn't answer ({e})"))?;
+    let dir = top.lines().next().map(str::trim).filter(|t| t.starts_with('/')).map(str::to_string).ok_or_else(|| format!("{folder} on {shown} isn't a copy of a project"))?;
+    let workspace = dir.rsplit('/').next().unwrap_or(&dir).to_string();
+    let name = name.unwrap_or(&workspace).split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err("a Desk needs a name of 1–80 characters".into());
+    }
+    let id = format!("desk-{}", crate::focus::new_session_id());
+    let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace, folder: dir.clone(), machine_folders: Default::default(), machine: m.name.clone() };
+    h.desk_put_space(space)?;
+    // Its sessions there start in that folder too.
+    crate::desk::machine_pref::remember(&id, &m.name, &dir);
+    let r = start_lead_on(h, &id, trust, &m.name, dir, agent)?;
+    Ok(serde_json::json!({ "id": id, "project": id, "sid": r }))
+}
+
+/// A new lead for Desk `project` started in `dir` on `machine`, as `set_lead` starts one here.
+fn start_lead_on(h: &Arc<Hub>, project: &str, trust: bool, machine: &str, dir: String, agent: crate::hosted::Agent) -> Result<String, String> {
+    h.desk_claim_start(project)?;
+    let claim = DeskStart::new(h, project);
+    let name = h.desk_lead_name(project);
+    let (summary, _) = h.desk_summary(project, "", agent != crate::hosted::Agent::Claude);
+    let message = desk_message(&summary, &hello(&h.desk_name(project)));
+    let opts = StartOpts { trust, desk_lead: project.to_string(), machine: machine.to_string(), ..Default::default() };
+    h.cue_says(&message, crate::sessions::Kind::HandOff);
+    let started = crate::hub::start_hosted(h, agent, &dir, &message, &name, &opts, &[]).and_then(|v| v["session_id"].as_str().filter(|s| !s.is_empty()).map(str::to_string).ok_or_else(|| "it started without a session id".into()));
+    match &started {
+        Ok(sid) => drop(claim.done(Ok(sid.clone()))),
+        Err(_) => claim.back(),
+    }
+    started
+}
+
 pub(crate) fn desk_start_with_agent(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent) -> Result<serde_json::Value, String> {
     let dir = expand_home(folder);
     if dir.is_empty() || !std::path::Path::new(&dir).is_dir() {
@@ -53,7 +98,7 @@ pub(crate) fn desk_start_with_agent(h: &Arc<Hub>, folder: &str, trust: bool, nam
         return Err("a Desk needs a name of 1–80 characters".into());
     }
     let id = format!("desk-{}", crate::focus::new_session_id());
-    let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace, folder: dir.clone(), machine_folders: Default::default() };
+    let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace, folder: dir.clone(), machine_folders: Default::default(), machine: String::new() };
     h.desk_put_space(space)?;
     let result = set_lead(h, &id, None, trust, Some(dir), agent);
     let r = result?;

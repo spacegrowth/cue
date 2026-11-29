@@ -49,21 +49,6 @@ pub(crate) fn offer_words(n: Option<u32>, at: &str) -> String {
     }
 }
 
-/// The ask before an item starts on another machine.
-pub(crate) fn start_words(n: Option<u32>, at: &str) -> String {
-    match n {
-        Some(n) => format!(
-            "Update from {at}, then upload {} before the other machine starts? Without them it starts from old work. {}",
-            landings(n),
-            what_yes_does(at, if n == 1 { "it" } else { "them" })
-        ),
-        None => format!(
-            "Cue couldn't compare main with {at} (it didn't answer), so the other machine may start from old work. Update from {at}, then upload main first? {}",
-            what_yes_does(at, "it")
-        ),
-    }
-}
-
 /// What a holder on another machine is told when its item starts without main pushed.
 pub(crate) fn older_words(n: Option<u32>) -> String {
     let why = match n {
@@ -71,21 +56,6 @@ pub(crate) fn older_words(n: Option<u32>) -> String {
         None => "Cue couldn't compare main here with the shared copy, and main wasn't pushed".to_string(),
     };
     format!("Note: this item starts from older work. {why}, so fetch it again before your DONE if the user pushes it.")
-}
-
-/// An item's start on another machine, held while main is compared with the shared copy (off the thread that
-/// changed the Desk) and, when it's behind, pushed or asked about first.
-pub(crate) struct HeldStart {
-    pub(crate) desk: String,
-    pub(crate) top: String,
-    pub(crate) id: String,
-    pub(crate) machine: String,
-    pub(crate) remote: String,
-    pub(crate) onto: String,
-    /// The project's push choice: "ask" or "after".
-    pub(crate) push: String,
-    pub(crate) to: String,
-    pub(crate) text: String,
 }
 
 /// The open push card about Desk `desk`'s project, if there is one: one at a time per project.
@@ -191,55 +161,6 @@ impl Hub {
             }
         });
         Some(id)
-    }
-
-    /// Start `s`, held: main compared with the shared copy after a capped fetch. Even: it starts. "after": pushed
-    /// (checked), then it starts, saying older work when the push didn't go. "ask", behind or not known: you're asked
-    /// to push first, its message held on the card (added to the project's open push card when there is one, so one
-    /// question covers every start); with no lead to ask in it starts and the lead's told. Run off the thread that
-    /// changed the Desk (`later`), so a remote that doesn't answer holds nothing for its minute.
-    pub(crate) fn desk_remote_start_checked(&self, s: HeldStart) {
-        let ahead = self.desk_main_ahead(&s.top);
-        let at = ahead.as_ref().map(|(r, _, _)| place_of(&s.top, r)).unwrap_or_else(|| "the shared copy".to_string());
-        let n = ahead.and_then(|(_, _, n)| n);
-        if n == Some(0) {
-            self.desk_held_start_send(&s.id, &s.to, s.text);
-            return;
-        }
-        if s.push == "after" {
-            let pushed = self.desk_push_main(&s.desk, &s.top);
-            let said = pushed.clone().unwrap_or_else(|e| e);
-            self.desk_push_note(&s.desk, Some(s.id.clone()), said);
-            let text = if pushed.is_ok() { s.text } else { format!("{}\n{}", s.text, older_words(n)) };
-            self.desk_held_start_send(&s.id, &s.to, text);
-            return;
-        }
-        let start = json!({ "item": s.id, "to": s.to, "text": s.text, "ahead": n });
-        let joined = self.write(|st| {
-            let Some(card) = open_push_card(st, &s.desk) else { return false };
-            let Some(it) = st.items.iter_mut().find(|i| i.id == card) else { return false };
-            let push = &mut it.tool_input["desk_push"];
-            if !push["starts"].is_array() {
-                push["starts"] = json!([]);
-            }
-            if let Some(all) = push["starts"].as_array_mut() {
-                all.push(start.clone());
-            }
-            true
-        });
-        if joined {
-            return;
-        }
-        if let Some(lead) = self.read(|st| st.desk.lead_sid(&s.desk).map(str::to_string)) {
-            let push = json!({ "desk": s.desk, "top": s.top, "ahead": n, "starts": [start] });
-            if self.desk_push_ask(&lead, &s.desk, &start_words(n, &at), push).is_some() {
-                return;
-            }
-        }
-        // No lead to ask in: it starts now, and the lead's told when there is one.
-        let now = now_ms();
-        self.write(|st| crate::desk::hub::landing::remote_item::remote_behind_note(st, &s.id, &s.machine, &s.remote, &s.onto, n, now));
-        self.desk_held_start_send(&s.id, &s.to, s.text);
     }
 
     /// Item `id`'s held start `text` sent to its holder `to`, unless it moved or was dropped meanwhile.
@@ -369,12 +290,8 @@ mod tests {
             "Update from GitHub, then upload 5 landings? Yes rebases main onto the newest on GitHub, checks them for private words, then pushes. If a private word turns up, nothing is uploaded."
         );
         assert!(offer_words(Some(1), "GitHub").starts_with("Update from GitHub, then upload 1 landing? Yes rebases"));
-        let start = start_words(Some(3), "the shared copy");
-        assert!(start.starts_with("Update from the shared copy, then upload 3 landings before the other machine starts?"), "{start}");
-        assert!(start.contains("rebases") && start.contains("private words"), "{start}");
         assert!(older_words(Some(2)).contains("starts from older work"));
         assert!(offer_words(None, "GitHub").contains("couldn't compare") && offer_words(None, "GitHub").contains("rebases"));
-        assert!(start_words(None, "GitHub").contains("upload main first?"));
     }
 
     #[test]

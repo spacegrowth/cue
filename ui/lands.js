@@ -21,7 +21,9 @@ function deskSettingsLine(d) {
   const asks = ab?.project ? askBeforeWords(ab, skip) : "";
   const sends = LANDS_PUSH_WORDS[push] || "";
   const askWords = asks ? (asks === "nothing" ? (sends ? "" : "Asks nothing first") : `Asks before ${asks}`) : "";
-  const words = [sends, askWords, l?.summary ? `lands in ${l.summary}` : ""].filter(Boolean).join(" · ");
+  // Landing on another machine (#1020) is said; This Mac, the usual, isn't.
+  const on = d.machines?.lands_on ? `lands on ${d.machines.lands_on_label || d.machines.lands_on}` : "";
+  const words = [sends, askWords, l?.summary ? `lands in ${l.summary}` : "", on].filter(Boolean).join(" · ");
   const open = l ? `data-lands-change="${esc(d.id || d.project)}"` : `data-ab-change="${esc(ab.project)}"`;
   const said = words ? `<span class="dk-ab-words">${esc(words[0].toUpperCase() + words.slice(1))}</span><span class="dk-ab-sep"> · </span>` : "";
   return `<span class="dk-ab">${said}<button class="dk-ab-change" ${open}>Change</button></span>`;
@@ -45,10 +47,12 @@ function landsChange(desk, tab) {
   const picked = (d.machines?.picked || [d.machines?.machine || ""]).filter((n) => !n || ms.some((m) => m.name === n));
   const mach = ms.length ? { list: picked.length ? picked : [""], folders: Object.fromEntries(ms.map((m) => [m.name, m.folder || ""])), at: Object.fromEntries(ms.map((m) => [m.name, m.at_once || 3])) } : null;
   const model = d.model || "default";
+  // The machine its work lands on (#1020): "" for This Mac.
+  const landsOn = d.machines?.lands_on ?? "";
   // Ask me first is on When it's done now (#943), opened in place.
-  lands = ldfInit({ desk, tab: tab === "ask" ? "done" : tab || landsTabLast, askOpen: tab === "ask", edit: {}, set: { ...l.set }, steps, ab, mach, model });
+  lands = ldfInit({ desk, tab: tab === "ask" ? "done" : tab || landsTabLast, askOpen: tab === "ask", edit: {}, set: { ...l.set }, steps, ab, mach, model, landsOn });
   lands.ways = ldwInit(l);
-  lands.was = { ways: ldwCopy(lands.ways), set: { ...lands.set }, steps: { ...steps }, ticks: ab ? [...ab.stored] : null, mach: mach ? { list: [...mach.list], folders: { ...mach.folders }, at: { ...mach.at } } : null, model };
+  lands.was = { ways: ldwCopy(lands.ways), set: { ...lands.set }, steps: { ...steps }, ticks: ab ? [...ab.stored] : null, mach: mach ? { list: [...mach.list], folders: { ...mach.folders }, at: { ...mach.at } } : null, model, landsOn };
   renderMain();
 }
 /** How work lands as it's saved: your own steps go with a part only when that part is "Your own steps". */
@@ -67,7 +71,8 @@ const landsSetChanged = (a) => !landsSame({ ...landsOut(a.set, a.steps), ...ldwO
 const landsAskChanged = (a) => !!a.ab && [...a.ab.ticks].sort().join() !== [...a.was.ticks].sort().join();
 const landsModelChanged = (a) => (a.model || "default") !== (a.was.model || "default");
 const landsMachChanged = (a) => !!a.mach && (a.mach.list.join("\n") !== a.was.mach.list.join("\n") || a.mach.list.some((n) => !!n && (a.mach.folders[n] || "").trim() !== (a.was.mach.folders[n] || "").trim()) || Object.keys(a.mach.at).some((n) => a.mach.at[n] !== a.was.mach.at[n]));
-const landsChanged = (a) => !!a && (landsSetChanged(a) || landsAskChanged(a) || landsMachChanged(a) || landsModelChanged(a));
+const landsOnChanged = (a) => !!a && a.landsOn !== a.was.landsOn;
+const landsChanged = (a) => !!a && (landsSetChanged(a) || landsAskChanged(a) || landsMachChanged(a) || landsModelChanged(a) || landsOnChanged(a));
 /** Where an item works changed while items are open: what happens to them, said before it's saved. An item already
  *  started keeps the folder it has (desk/hub/landing/trees.rs gives a copy only as an item starts working). */
 function landsWhereNote() {
@@ -189,6 +194,27 @@ function landsMach() {
   const help = "Tick where new items start. The number is how many work there at once; more wait their turn.";
   return `<div data-ld-sec="machine">${landsRow("Machines", help, "", `<div class="ld-mach-list" role="group" aria-label="Machines">${mac}${rows}</div>`)}</div>`;
 }
+/** Lands on (#1020): the machine each item goes onto main on, and its steps after landing run on; sessions on any
+ *  other machine start from its latest main, which Cue sends there itself. This Mac, or a machine the Desk has a
+ *  folder on. Only when Cue has a machine. */
+function landsOnRow() {
+  const d = deskOf(lands.desk), ms = d?.machines?.machines || [];
+  if (!ms.length && !lands.landsOn) return "";
+  const def = d?.machines?.lands_on_default ?? "";
+  const named = (n, label) => `${label}${n === def ? " (its folder's)" : ""}`;
+  const opts = [["", named("", "This Mac")], ...ms.filter((m) => m.folder || m.name === lands.landsOn).map((m) => [m.name, named(m.name, m.full || m.label)])];
+  const sel = cueSelect(`class="nf-in nf-sel ld-lands-on" data-ld-lands-on aria-label="Lands on"`, opts, lands.landsOn || "", { cls: "nf-csel" });
+  const help = "Where each item goes onto main and its steps after landing run. Sessions on other machines start from its latest main, sent there directly.";
+  return `<div data-ld-sec="lands-on">${landsRow("Lands on", help, sel)}</div>`;
+}
+document.addEventListener("change", (e) => {
+  const t = lands && e.target.closest?.(".ld-dialog [data-ld-lands-on]");
+  if (!t) return;
+  lands.landsOn = t.value;
+  lands.leaving = false;
+  const f = document.querySelector(".ld-dialog .ld-foot");
+  if (f) f.outerHTML = landsFoot();
+}, true);
 /** Option F of #943: each row a question, its choice, and one line of help for the choice picked. The same rows are
  *  New Desk's steps 2 to 4 (desk/home.js), so they draw from a model `m`: this screen's `lands`, or New Desk's `ndF`
  *  ({ set, steps, edit, ab, l, src }). Where it works and More keep their own words. */
@@ -448,7 +474,7 @@ function landsHtml() {
     done: `<div data-ld-sec="lands">${ldfDone(lands)}</div>`,
     ways: `<div data-ld-sec="ways">${ldwPane(lands)}</div>`,
     crew: `<div data-ld-sec="crew">${ldfCrew(lands)}</div>`,
-    where: `${why}<div data-ld-sec="lands">${part("where")}</div>${landsMach()}${landsAtOnce(l)}${landsModelRow()}`,
+    where: `${why}<div data-ld-sec="lands">${part("where")}</div>${landsMach()}${landsOnRow()}${landsAtOnce(l)}${landsModelRow()}`,
     more: `<div data-ld-sec="lands">${part("waits")}</div>${landsOld()}`,
   }[tab];
   // As Settings is (sheets.js settingsSheet): a sheet, its title and Esc on one line, its tabs under it; a click
@@ -525,6 +551,14 @@ function landsSave() {
     jobs.push(invoke("desk_lands_set", { desk: a.desk, lands: { machines: mach.list, machine_folders, machine_at_once } }).then(
       () => { a.was.mach = mach; },
       (e) => { throw `${e}`; },
+    ));
+  }
+  if (landsOnChanged(a)) {
+    const on = a.landsOn;
+    const after = jobs.slice();
+    jobs.push(Promise.allSettled(after).then(() => invoke("desk_lands_set", { desk: a.desk, lands: { lands_on: on } })).then(
+      () => { a.was.landsOn = on; },
+      (e) => { throw `where its work lands: ${e}`; },
     ));
   }
   if (landsAskChanged(a)) {

@@ -218,11 +218,20 @@ impl Hub {
         match (place, on, in_repo) {
             (Err(e), _, _) => Err(e.clone()),
             // Its folder there not made yet (#664): the project downloaded into it first, from its online home.
-            (_, Some(o), _) => self.desk_folder(&s.project).ok_or_else(|| format!("no folder known for {}", s.project)).and_then(|local| crate::desk::hub::landing::remote_setup::ensure(&o.machine, &o.folder, &local))
+            // A Desk made on another machine has no folder here (#1020): only a folder that isn't there needs one.
+            (_, Some(o), _) => crate::desk::hub::landing::remote_setup::ensure(&o.machine, &o.folder, &self.desk_folder(&s.project).unwrap_or_default())
                 // A copy of its own there (#679), so items on one machine never mix their work.
                 .and_then(|_| self.remote_start_dir(&s.project, &s.id, &o.machine, &o.folder)),
             (_, _, Some(repo)) => Ok(repo),
-            _ => self.desk_folder(&s.project).ok_or_else(|| format!("no folder known for {}", s.project)),
+            _ => {
+                let local = self.desk_folder(&s.project).ok_or_else(|| format!("no folder known for {}", s.project))?;
+                // Its Desk lands on another machine (#1020): a copy of its own here too, cut from that machine's main as
+                // Cue sent it here, and sent there at its DONE.
+                if self.read(|st| crate::desk::hub::landing::lands_on::lands_elsewhere(st, &s.project)) {
+                    return self.remote_start_dir(&s.project, &s.id, "", &local);
+                }
+                Ok(local)
+            }
         }
     }
 
@@ -230,8 +239,9 @@ impl Hub {
     /// then parked), the project's own repository first: a folder you put in the project is another repository,
     /// whose sessions go by its own name.
     pub(crate) fn desk_folder(&self, project: &str) -> Option<String> {
-        if let Some(folder) = self.read(|st| st.desk.spaces.get(project).map(|d| d.folder.clone())) {
-            return Some(folder);
+        if let Some((folder, machine)) = self.read(|st| st.desk.spaces.get(project).map(|d| (d.folder.clone(), d.machine.clone()))) {
+            // Made for a folder on another machine (#1020): none here, and that one is never looked at here.
+            return machine.is_empty().then_some(folder);
         }
         let cwds: Vec<String> = self.read(|st| {
             let live = st.sessions.iter().map(|s| &s.origin);

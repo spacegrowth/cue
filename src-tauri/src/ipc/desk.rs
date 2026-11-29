@@ -3,7 +3,9 @@
 
 use super::with_hub;
 use crate::hub::Hub;
-pub(crate) use crate::desk::hub::lead::{desk_send_images, desk_send_now, desk_send_with, desk_set_lead_with, desk_start_with_agent};
+pub(crate) use crate::desk::hub::lead::{desk_send_images, desk_send_now, desk_send_with, desk_set_lead_with, desk_start_on};
+#[allow(unused_imports)]
+pub(crate) use crate::desk::hub::lead::desk_start_with_agent;
 // Kept at this path for the tests.
 #[allow(unused_imports)]
 pub(crate) use crate::desk::hub::lead::{desk_start_named, DeskStart};
@@ -34,15 +36,17 @@ pub(crate) async fn desk_lead_before(hub: State<'_, Arc<Hub>>, project: String, 
     with_hub(&hub, move |h| h.desk_lead_before(&project, &sid)).await
 }
 
-/// A new Desk in `folder` (Desk home's + New Desk, + New's Start a Desk): the folder's project, its lead a new
+/// A new Desk in `folder` (Desk home's + New Desk, + New's Start a Desk), on `machine` when given (#1020): the folder's project, its lead a new
 /// session Cue starts there. Every call creates an independent Desk. Returns { id, project: id, sid }.
 #[tauri::command]
-pub(crate) async fn desk_start(hub: State<'_, Arc<Hub>>, folder: String, trust: Option<bool>, name: Option<String>, agent: Option<String>) -> Result<serde_json::Value, String> {
+pub(crate) async fn desk_start(hub: State<'_, Arc<Hub>>, folder: String, trust: Option<bool>, name: Option<String>, agent: Option<String>, machine: Option<String>) -> Result<serde_json::Value, String> {
     let agent = match agent.as_deref() {
         None => crate::hosted::Agent::Claude,
         Some(a) => crate::hosted::Agent::named(a).ok_or_else(|| format!("unknown agent: {a}"))?,
     };
-    with_hub(&hub, move |h| desk_start_with_agent(h, &folder, trust.unwrap_or(false), name.as_deref(), agent)).await?
+    // On another machine (#1020): the Desk is made for that folder there, and lands there.
+    let machine = machine.unwrap_or_default();
+    with_hub(&hub, move |h| desk_start_on(h, &machine, &folder, trust.unwrap_or(false), name.as_deref(), agent)).await?
 }
 
 /// Your answer to Ask me before for `project` (a workspace project): `kinds` ticked, or None for "Not now".
