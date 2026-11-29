@@ -162,44 +162,80 @@ async fn settle_prompt(hub: Arc<Hub>, p: Prompt) {
 /// Past it the connection just ends, so a client that never sends a newline can't grow Cue's memory.
 const MAX_CONNECTION_BYTES: u64 = 64 << 20;
 
-/// The agent session the connecting process belongs to, if any: it, or one of its ancestors, is a
-/// process Cue knows as an agent's. (Hooks and `cue-ctl` run as the agent's children; Pi's extension
-/// is the agent itself.) None when the peer is unknown or under none of them.
-fn agent_behind(hub: &Hub, peer: Option<i32>) -> Option<String> {
-    let peer = peer?;
-    let agents: std::collections::HashMap<i32, String> = hub.agent_pids().into_iter().map(|(sid, pid)| (pid, sid)).collect();
-    if agents.is_empty() {
-        return None;
-    }
-    let out = std::process::Command::new("/bin/ps").args(["-axo", "pid=,ppid="]).output().ok()?;
-    let parents: std::collections::HashMap<i32, i32> = String::from_utf8_lossy(&out.stdout).lines()
-        .filter_map(|l| { let mut it = l.split_whitespace(); Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?)) })
-        .collect();
+/// Who stands behind a process that sent a control message, from its parent walk.
+#[derive(Debug, PartialEq)]
+enum Behind {
+    /// It, or one of its ancestors, is the process of the agent session `0`.
+    Agent(String),
+    /// Its walk passed Cue or a login shell (a terminal you opened), and no agent: you.
+    You,
+    /// Its walk ends at launchd (pid 1) without either: a process cut loose from whatever started it
+    /// (`nohup … &`, `setsid`, a launchd job). An agent can start one and quit, so it isn't taken as you.
+    Detached,
+}
+
+/// A process table row: its parent, and its name as `ps -o comm` gives it (a login shell's starts with "-").
+type Procs = std::collections::HashMap<i32, (i32, String)>;
+
+fn procs() -> Option<Procs> {
+    let out = std::process::Command::new("/bin/ps").args(["-axo", "pid=,ppid=,comm="]).output().ok()?;
+    out.status.success().then_some(())?;
+    Some(String::from_utf8_lossy(&out.stdout).lines()
+        .filter_map(|l| {
+            let (pid, rest) = l.trim_start().split_once(char::is_whitespace)?;
+            let (ppid, comm) = rest.trim_start().split_once(char::is_whitespace).unwrap_or((rest.trim(), ""));
+            Some((pid.parse().ok()?, (ppid.parse().ok()?, comm.trim().to_string())))
+        })
+        .collect())
+}
+
+/// `peer`'s walk up `procs` to launchd: an agent anywhere on it wins (a login shell inside an agent's
+/// terminal is still the agent's); else Cue (`me`) or a login shell on it makes it yours; else detached.
+/// A peer not in the table (gone already) or a walk that breaks off counts as detached.
+fn judge(peer: i32, me: i32, agents: &std::collections::HashMap<i32, String>, procs: &Procs) -> Behind {
+    let mut yours = false;
     let mut pid = peer;
-    for _ in 0..64 {
+    for _ in 0..128 {
         if let Some(sid) = agents.get(&pid) {
-            return Some(sid.clone());
+            return Behind::Agent(sid.clone());
         }
-        pid = *parents.get(&pid)?;
         if pid <= 1 {
-            return None;
+            break;
         }
+        let Some((ppid, comm)) = procs.get(&pid) else { break };
+        yours |= pid == me || comm.starts_with('-');
+        pid = *ppid;
     }
-    None
+    if yours { Behind::You } else { Behind::Detached }
+}
+
+/// Who is behind the connecting process (see Behind). Hooks and `cue-ctl` run as the agent's children;
+/// Pi's extension is the agent itself. Unknown peer or no process table: detached, never yours.
+fn behind(hub: &Hub, peer: Option<i32>) -> Behind {
+    let Some(peer) = peer else { return Behind::Detached };
+    let agents: std::collections::HashMap<i32, String> = hub.agent_pids().into_iter().map(|(sid, pid)| (pid, sid)).collect();
+    match procs() {
+        Some(p) => judge(peer, std::process::id() as i32, &agents, &p),
+        None => Behind::Detached,
+    }
 }
 
 /// Deciding, replying, sending to a session, stopping one, going to one: yours, never an agent's.
 /// Any process of this user can reach the socket, and the agents Cue gates are such processes: one
 /// that was talked into it (a page it read, a repo it opened) could otherwise allow its own command
-/// or type into another session's terminal. The agent session such a message came from inside, if it
-/// did: it's refused, and told so. (Not by the private test Cue, CUE_QUIET: its tests answer their own
-/// asks, and run under an agent when an agent runs them.)
-async fn sent_by_an_agent(hub: &Arc<Hub>, msg: &ClientMsg, peer: Option<i32>) -> Option<String> {
+/// or type into another session's terminal, itself or through a process it left running detached.
+/// Why such a message is refused, if it is. (Not by the private test Cue, CUE_QUIET: its tests answer
+/// their own asks, and run under an agent when an agent runs them.)
+async fn refused_control(hub: &Arc<Hub>, msg: &ClientMsg, peer: Option<i32>) -> Option<String> {
     let control = matches!(msg, ClientMsg::Respond { .. } | ClientMsg::Reply { .. } | ClientMsg::SendTo { .. } | ClientMsg::Interrupt { .. } | ClientMsg::Focus { .. });
     if !control || std::env::var_os("CUE_QUIET").is_some() {
         return None;
     }
-    on_hub(hub, move |h| agent_behind(h, peer)).await.unwrap_or(None)
+    match on_hub(hub, move |h| behind(h, peer)).await.unwrap_or(Behind::Detached) {
+        Behind::You => None,
+        Behind::Agent(sid) => Some(format!("sent from inside agent session {sid}")),
+        Behind::Detached => Some("sent by a process detached from any terminal or Cue".to_string()),
+    }
 }
 
 type Lines = tokio::io::Lines<BufReader<tokio::io::Take<tokio::net::unix::OwnedReadHalf>>>;
@@ -215,9 +251,9 @@ async fn handle(hub: Arc<Hub>, stream: UnixStream) -> std::io::Result<()> {
         Ok(m) => m,
         Err(e) => return send(&mut w, json!({"type": "error", "error": e.to_string()})).await,
     };
-    if let Some(sid) = sent_by_an_agent(&hub, &msg, peer).await {
-        eprintln!("cue: refused a {} from inside agent session {sid} (pid {})", first.split('"').nth(3).unwrap_or("control message"), peer.unwrap_or(0));
-        return send(&mut w, json!({"ok": false, "error": format!("refused: sent from inside agent session {sid}; Cue takes this only from you")})).await;
+    if let Some(why) = refused_control(&hub, &msg, peer).await {
+        eprintln!("cue: refused a {}, {why} (pid {})", first.split('"').nth(3).unwrap_or("control message"), peer.unwrap_or(0));
+        return send(&mut w, json!({"ok": false, "error": format!("refused: {why}; Cue takes this only from you")})).await;
     }
     // The state as last built needs no store and no file: answered here, not behind the blocking pool.
     if let (ClientMsg::List, Some(state)) = (&msg, hub.kept_state()) {
@@ -372,6 +408,58 @@ fn settle_the_gone(hub: &Hub) {
 mod tests {
     use super::*;
     use tokio::io::AsyncReadExt;
+
+    fn table(rows: &[(i32, i32, &str)]) -> Procs {
+        rows.iter().map(|&(pid, ppid, comm)| (pid, (ppid, comm.to_string()))).collect()
+    }
+
+    /// A control message's sender, by its parent walk (#1041): an agent anywhere above it is refused, even
+    /// past a login shell; Cue or a login shell with no agent is you; a walk to launchd past neither is a
+    /// detached process and refused, as is one already gone.
+    #[test]
+    fn a_control_sender_is_you_only_through_cue_or_a_login_shell_outside_any_agent() {
+        let procs = table(&[
+            (1, 0, "/sbin/launchd"),
+            (100, 1, "/Applications/Cue.app/Contents/MacOS/cue"),
+            (110, 100, "/bin/sh"),
+            (200, 1, "/usr/bin/login"),
+            (210, 200, "-zsh"),
+            (220, 210, "/usr/local/bin/cue-ctl"),
+            (300, 210, "claude"),
+            (310, 300, "-zsh"),
+            (320, 310, "cue-ctl"),
+            (400, 1, "cue-ctl"),
+            (410, 1, "/bin/sh"),
+            (420, 410, "cue-ctl"),
+        ]);
+        let agents: std::collections::HashMap<i32, String> = [(300, "s1".to_string())].into();
+        assert_eq!(judge(110, 100, &agents, &procs), Behind::You, "Cue's own child");
+        assert_eq!(judge(220, 100, &agents, &procs), Behind::You, "a terminal you opened");
+        assert_eq!(judge(320, 100, &agents, &procs), Behind::Agent("s1".into()), "a login shell inside an agent is the agent's");
+        assert_eq!(judge(300, 100, &agents, &procs), Behind::Agent("s1".into()), "the agent itself");
+        assert_eq!(judge(400, 100, &agents, &procs), Behind::Detached, "re-parented to launchd");
+        assert_eq!(judge(420, 100, &agents, &procs), Behind::Detached, "a detached shell's child");
+        assert_eq!(judge(999, 100, &agents, &procs), Behind::Detached, "gone before the walk");
+    }
+
+    /// A real process cut loose from its parent (the shell that started it in the background quit, so
+    /// launchd took it over) is detached, with no agent known at all (#1041).
+    #[test]
+    fn a_re_parented_process_is_detached() {
+        let out = std::process::Command::new("/bin/sh").args(["-c", "sleep 30 >/dev/null 2>&1 & echo $!"]).output().unwrap();
+        let pid: i32 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap();
+        let mut seen = None;
+        for _ in 0..50 {
+            let p = procs().expect("the process table");
+            if p.get(&pid).map(|r| r.0) == Some(1) {
+                seen = Some(judge(pid, std::process::id() as i32, &Default::default(), &p));
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        unsafe { libc::kill(pid, libc::SIGTERM) };
+        assert_eq!(seen, Some(Behind::Detached), "launchd took it over and nothing above it is Cue or a login shell");
+    }
 
     /// A Cue listening on a folder's socket is seen there; the socket file it left once gone is not (#812).
     #[test]
