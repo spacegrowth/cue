@@ -565,16 +565,11 @@ function restartLine(sid, r, latest) {
   const later = latest && !known?.length ? `<div class="rs-sv">Whether each one connected shows after its next message</div>` : "";
   return `<div class="cv-result rs-line"><span class="sent-check">✓</span><span>${title}<span class="dim"> · ${r.secs}s</span></span>${when}${list ? `<div class="rs-sv">${list}</div>` : ""}${later}</div>`;
 }
-/** Under the chat: where the session is now, and while any of its background agents run, their tray, whatever
- *  state it's in (working on your message, your turn, waiting on them), so they never drop out of sight. */
-function statusLine(it, s, board = false) {
-  // The Board's chat: its helpers' list sits on the box, out of the chat's scroll (chat/pane.js paneFoot); the Desk's
-  // keeps its own rows here.
-  const tray = s?.session_id && !board ? agentTray(s.session_id) : "";
-  // Waiting on them: the tray says it all, unless it's compacting (or just did): that line shows above it.
-  if (tray && s.state === "agent" && s.helpers && !s.compacting_ms && !s.compacted_ms) return tray;
+/** Under the chat: where the session is now. Its background agents are on the box, out of the chat's scroll (agents.js
+ *  boardAgents: chat/pane.js paneFoot on the Board, desk/c.js deskCSessChat on the Desk). */
+function statusLine(it, s) {
   // A hand-off on its way, a note written ahead, a cache gone (insights.js): lines here, never a bar on the box.
-  return (s?.session_id ? handoffStatus(s.session_id, s) : "") + whereNow(it, s) + tray;
+  return (s?.session_id ? handoffStatus(s.session_id, s) : "") + whereNow(it, s);
 }
 /** "Tell me" on the turn that just ended: on its reply's meta line (no line of its own under the chat), the
  *  tada and how long it took, until the next turn starts. While it runs, the tada in place of the title's dot
@@ -689,8 +684,8 @@ function asksUp(sid) {
   }
   return up;
 }
-/** A decision as a line in the chat, in the result line's look: "✓ Chose 1. Yes", "✕ Denied". */
-const chatDecisionLine = ({ text, no }, at, cls = no ? "no" : "") => `<div class="cv-result ${cls}"><span class="sent-check">${no ? "✕" : "✓"}</span><span>${esc(text)}</span><span class="grow"></span><span class="dim nowrap">${ago(at)} ago</span></div>`;
+/** A decision as a line in the chat, in a settled ask's look (no fill, chatAskHtml): "✓ Chose 1. Yes", "✕ Denied". */
+const chatDecisionLine = ({ text, no }, at, cls = no ? "no" : "") => `<div class="cv-result ask-done ${cls}"><span class="sent-check">${no ? "✕" : "✓"}</span><span class="ask-said">${esc(text)}</span><span class="grow"></span><span class="dim nowrap">${ago(at)} ago</span></div>`;
 /** An ask the agent made, as the chat draws it. A tool's ask (#801) is one quiet line once it's settled: how you answered
  *  ("✓ Allowed", "✕ Denied", or "Not answered here" when it went unanswered in Cue), what it asked and the command's first
  *  line; while it waits, the card under the chat is that ask and the chat draws none (chatAsks). A question (#501,

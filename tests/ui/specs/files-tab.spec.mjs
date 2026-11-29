@@ -87,7 +87,7 @@ test("the overlay's list has the tab's sections: a heading over the session's ow
   await expect(ov.locator(".dov-fh .dov-p"), "↓ crosses into the agent's section").toHaveText("src/found.ts");
 });
 
-test("on the Desk, a session's Files overlay has a heading for this turn and for each item it worked on", async ({ cue, page }) => {
+test("on the Desk, a session's Files tab is the Board's page: its scopes, then a section per item it worked on; the overlay has the same sections", async ({ cue, page }) => {
   await page.setViewportSize({ width: 1800, height: 1095 });
   await cue.open("desk");
   await openDesk(page);
@@ -98,18 +98,21 @@ test("on the Desk, a session's Files overlay has a heading for this turn and for
     st.desk.projects.flatMap((p) => p.items).find((i) => i.id === "d5").files = ["ui/queue.js"];
   });
   await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
-  await page.locator('.dk-right .dkn-stab[data-desk-c-stab="files"]').click();
-  const pane = page.locator(".dk-right .dkn-sfiles");
-  await expect(pane.locator("button.dk-fc", { hasText: "ui/queue.js" })).toHaveCount(1);
-  await expect(pane.locator(".ib-file code")).toHaveText(["cache.ts"]);
-  const heads = await pane.locator(".dk-psh").allTextContents();
-  await pane.locator("button.dk-fc", { hasText: "ui/queue.js" }).click();
+  const tab = page.locator('.dk-right .dkn-stab[data-desk-c-stab="files"]');
+  // Its count as the Board's: what git has (this turn's, the session having edited nothing with its tools).
+  await expect(tab).toHaveText("Files 1");
+  await tab.click();
+  const pane = page.locator(".dk-right .dv-body.dkn-sfiles");
+  await expect(page.locator(".dk-right .dv-seg button.on")).toHaveText("This turn");
+  await expect(pane.locator(".dk-pfiles h4")).toHaveText(["This turn · 1", /#d5 · .+ · 1$/]);
+  await expect(pane.locator(".ib-file code")).toHaveText(["cache.ts", "ui/queue.js"]);
+  await expect(page.locator(".dk-right [title]")).toHaveCount(0);
+  const heads = await pane.locator(".dk-pfiles h4").allTextContents();
+  await pane.locator(".ib-file", { hasText: "ui/queue.js" }).click();
   const ov = page.locator(".dov");
   await expect(ov.locator(".dov-fh .dov-p")).toHaveText("ui/queue.js");
   // The same sections as the tab, by the same words.
   await expect(ov.locator(".dov-list .dov-sh")).toHaveText(heads);
-  expect(heads.length, "this turn and the item").toBe(2);
-  await expect(ov.locator(".dov-list .dov-sh").first()).toHaveText("Changed this turn · 1");
   await expect(ov.locator(".dov-f .dov-p")).toHaveText(["cache.ts", "ui/queue.js"]);
   await page.keyboard.press("ArrowUp");
   await expect(ov.locator(".dov-fh .dov-p")).toHaveText("cache.ts");
@@ -176,7 +179,7 @@ test("a committed file is matched by its full path in the session's repo, and by
   await expect(body.locator(".dv-quiet-r code")).toHaveText(["/elsewhere/other/README.md"]);
 });
 
-test("on the Desk, a session with no turn to read and one item's files: a click opens that item's file among them", async ({ cue, page }) => {
+test("on the Desk, a session with no turn to read and one item's files: its section lists them, a click opens one among them; one with nothing to show opens the file as it is", async ({ cue, page }) => {
   await page.setViewportSize({ width: 1800, height: 1095 });
   await cue.open("desk");
   await openDesk(page);
@@ -187,14 +190,42 @@ test("on the Desk, a session with no turn to read and one item's files: a click 
   });
   await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
   await page.locator('.dk-right .dkn-stab[data-desk-c-stab="files"]').click();
-  const pane = page.locator(".dk-right .dkn-sfiles");
-  await expect(pane.locator("button.dk-fc")).toHaveCount(2);
-  await pane.locator("button.dk-fc", { hasText: "ui/list.js" }).click();
+  const pane = page.locator(".dk-right .dv-body.dkn-sfiles");
+  await expect(pane.locator(".dk-pfiles h4")).toHaveText([/#d5 · .+ · 2$/]);
+  await expect(pane.locator(".ib-file code")).toHaveText(["ui/queue.js", "ui/list.js"]);
+  await pane.locator(".ib-file", { hasText: "ui/list.js" }).click();
   const ov = page.locator(".dov");
   await expect(ov.locator(".dov-fh .dov-p")).toHaveText("ui/list.js");
   await expect(ov.locator(".dov-f .dov-p")).toHaveText(["ui/queue.js", "ui/list.js"]);
   await expect(ov.locator(".dov-list .dov-sh")).toHaveCount(1);
   await page.keyboard.press("Escape");
-  await pane.locator("button.dk-fc", { hasText: "ui/queue.js" }).click();
+  await pane.locator(".ib-file", { hasText: "ui/queue.js" }).click();
   await expect(ov.locator(".dov-fh .dov-p")).toHaveText("ui/queue.js");
+  await page.keyboard.press("Escape");
+  // Its item has nothing to show now (it's done, uncommitted nothing): its files are plain names, each opening the file.
+  await cue.change((st) => { Object.assign(st.desk.projects.flatMap((p) => p.items).find((i) => i.id === "d5"), { unchanged: true, updated: Date.now() / 1000 }); });
+  await expect(pane.locator(".dv-quiet-h")).toHaveText([/#d5 · /]);
+  await pane.locator(".dv-quiet-r", { hasText: "ui/list.js" }).click();
+  expect((await cue.called("peek_file")).args.path).toBe("ui/list.js");
+});
+
+test("Files is always on a chat's tab row: with no changed files it has no count and says so, on the Board and on the Desk", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  await cue.override("diff_git", ({ op, folder }) => op === "edited" ? { files: [], ms: 1 } : op === "toplevel" ? { code: 0, stdout: `${folder}\n` } : { code: 0, stdout: "" });
+  await openCard(page, "n1");
+  await expect(tab(page)).toHaveText("Files");
+  await tab(page).click();
+  await expect(page.locator(".dv-body .dv-note")).toHaveText("No files changed in this session yet.");
+  // Back on Chat it stays.
+  await page.locator('.active-pane .stab[data-stab=""]').click();
+  await expect(tab(page)).toHaveText("Files");
+  // The Desk: a session that changed nothing, its Files tab the same line.
+  await cue.open("desk");
+  await openDesk(page);
+  await cue.change((st) => { for (const i of st.desk.projects.flatMap((p) => p.items)) i.files = []; });
+  await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
+  const files = page.locator('.dk-right .dkn-stab[data-desk-c-stab="files"]');
+  await expect(files).toHaveText("Files");
+  await files.click();
+  await expect(page.locator(".dk-right .dkn-sfiles")).toHaveText("No files changed in this session yet.");
 });

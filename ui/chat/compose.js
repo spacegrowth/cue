@@ -500,29 +500,50 @@ function draftChips(key) {
   const d = draft(key);
   return d.images.length ? `<div class="chips">${d.images.map((im, n) => `<span class="chip"><button class="chip-img" data-draft-lightbox="${esc(key)}:${n}" aria-label="Open ${esc(im.name)}"><img src="${im.data}" alt="${esc(im.name)}"/></button><button class="chip-x" data-unattach="${esc(key)}:${n}" aria-label="Remove image">×</button></span>`).join("")}${d.images.length > 1 ? `<span class="chip-count">${d.images.length} images</span>` : ""}</div>` : "";
 }
-/** A text box that grows as you type (Shift+Enter = new line, Enter = send), optionally with images.
- *  The boxes that message a session (the ones with images) also get the quick phrases, unless `quick` is false (the
- *  crew page with a teammate on its left: they belong to the chat); a chat kind there (quickRow) picks which. `alt` shows beside Send once something's typed;
- *  `extra` always does. */
-function box(key, placeholder, label, sendAttrs, images, alt = "", extra = "", quick = true, held = false) {
-  const d = draft(key), sid = sidOfKey(key);
+/** Every chat's box (docs/chat-surfaces-inventory.md, step 6): a text box that grows as you type (Shift+Enter = new line, Enter = send),
+ *  with pictures, the mic, the "/" menu, Send at (the clock) and Queue while the session it writes to works, wherever
+ *  the chat is drawn: the Board's, the mini window's, and the Desk's (the lead's, a session's, an item's, a crew
+ *  member's). Only where Send goes differs. `o`:
+ *  - key: its draft key. The session it writes to is chat/compose.js sidOfKey's: "s:<sid>", or a Desk box's
+ *    (desk/view.js BOX_OWNERS sid), so its "/" menu, Send at and Queue are that session's.
+ *  - send: where Send goes. "session" (the default): to the session, by `attrs` (the Board's). The Desk's Send
+ *    (desk/act.js deskSendBox) for the rest: "desk" to the session, "lead" to the lead with the Desk's summary
+ *    (desk_send), "item" as a note on the item, "crew" to a crew member's lead, "About <name>"; there "/" and "!" lines
+ *    go to the session as a session's box sends them.
+ *  - kind: its quick phrases' chat kind (QUICK_BY_CHAT; false: none). Left out: `send`'s ("desk": "session").
+ *  - placeholder, label (Send's word; left out: Queue while that session works, else Send), attrs (Send's attributes;
+ *    left out on the Desk: data-desk-send), images (pictures, the mic's row and the session's tools; true by default),
+ *    pre (who it goes to, at the left of the text), held ("Answer first", inert), alt (beside Send once something's
+ *    typed), extra (always beside it), sug and sugSid (the suggested reply and its session, when not the session's). */
+function chatSendBox(o) {
+  const key = o.key, d = draft(key), sid = sidOfKey(key), images = o.images !== false, held = !!o.held;
+  const desk = !!o.send && o.send !== "session";
   const ready = d.text.trim() || (images && d.images.length);
   const bang = bangTyped(d.text) && !d.images.length;
+  const kind = o.kind ?? (["item", "crew", "lead"].includes(o.send) ? o.send : "session");
+  const label = o.label ?? (sessionOf(sid)?.state === "working" ? "Queue" : "Send");
   // Claude's suggestion in the empty box: "Suggested", the text and a Tab keycap, laid over the box (a placeholder
   // can't style its parts) and hidden by CSS once anything's typed; Tab types it in. The wrapper and the line are
   // always drawn, so a redraw never swaps out the box you're typing in. Send sits inside the box, at the end of its
   // row, so the box spans the full width (as the terminal dock does).
   return boxHtml({
-    key, look: "composer", rows: 2, placeholder, drop: !!images, held, nowSid: images && !held ? sid : "",
-    sug: images ? suggestionFor(sid) : "", sugSid: key.startsWith("s:") ? "" : sid,
+    key, look: "composer", rows: 2, placeholder: o.placeholder, pre: o.pre, drop: images, held, nowSid: images && !held ? sid : "",
+    sug: "sug" in o ? o.sug : images ? suggestionFor(sid) : "", sugSid: "sugSid" in o ? o.sugSid : key.startsWith("s:") ? "" : sid,
     bang: bangTyped(d.text),
     cmd: sid ? `<div class="cmd-slot">${cmdMenu(key)}</div>` : "",
-    top: images && quick ? quickRow(`data-quick="${esc(key)}"`, sid, quick === true ? "session" : quick) : "",
+    // A Desk box to a session, an item or a crew member keeps its own chat kind's phrases (not the lead's).
+    top: images && kind !== false ? quickRow(`data-quick="${esc(key)}"`, desk && o.send !== "lead" ? "" : sid, kind) : "",
     clock: images && sid ? `<button class="icon-btn ${sendAtFor === key ? "on" : ""}" data-send-at-open="${esc(key)}" aria-label="Send at a time">${CLOCK_ICON}</button>` : "",
-    extra: `${extra}${ready ? alt : ""}`,
-    send: { attrs: sendAttrs, label: bang ? "Run" : label, disabled: !ready },
+    extra: `${o.extra || ""}${ready ? o.alt || "" : ""}`,
+    send: { attrs: o.attrs ?? (desk ? `data-desk-send="${esc(key)}"` : ""), label: bang ? "Run" : label, disabled: !ready },
     below: `${sendAtFor === key ? sendAtBar(key) : ""}${slashHint(key)}`,
   });
+}
+/** chatSendBox by place (the Board's callers): `images` false is a box without pictures or the session's tools (a parked
+ *  session's Resume & send); `quick` its quick phrases' kind (true: the session's, false: none). */
+// A function, not a const: loops.js wraps it for a loop's chat.
+function box(key, placeholder, label, attrs, images, alt = "", extra = "", quick = true, held = false) {
+  return chatSendBox({ key, placeholder, label, attrs, images: !!images, alt, extra, held, kind: quick === true ? "session" : quick });
 }
 /** The box whose "Send at…" bar is open (its clock button), and the time picked there ("HH:MM"). */
 let sendAtFor = null, sendAtTime = "08:01";
@@ -542,7 +563,9 @@ function sendAtKeep(key) {
   if (!d.text.trim()) return toast("Type what to send first");
   if (d.images.length) return toast("Pictures can't wait for a time yet: send them now");
   const when = sendAtWhen(sendAtTime);
-  invoke("send_at", { sessionId: sid, text: d.text, atMs: when.ms }).then(() => {
+  // A box of the window's own words it as its Send would (a Desk item's or crew member's: about whom, BOX_OWNERS sendAt).
+  const text = boxOwner(key)?.sendAt?.(key, d.text) ?? d.text;
+  invoke("send_at", { sessionId: sid, text, atMs: when.ms }).then(() => {
     d.text = ""; sendAtFor = null; saveDrafts(); renderMain(); toast(`Cue sends it ${when.words}`);
   }, (e) => toast(`Couldn't keep it: ${e}`));
 }

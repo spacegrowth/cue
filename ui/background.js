@@ -5,43 +5,38 @@
 // while any aren't. A click opens one in full (chat/helpers.js helperPane); ‹ Agents / ‹ Scripts comes back here. The
 // live feed keeps a session's newest few; "Show earlier" reads its whole transcript for the rest, only once asked, and
 // an earlier one is read in full only when it's opened.
-const bgTabOn = new Map();     // sid → "agents" | "scripts" | "activity": the tab it shows
+// Its open tab is kept with every chat's (chat/tabs.js chatTabOf, by chatTabBoardKey) and drawn in the one tab row
+// (extensions.js sessTabsOf); its registry (CHAT_TABS) has Agents and Scripts (their counts: bgUndone, bgScriptCounts).
+const BG_TABS = ["activity", "decisions", "agents", "scripts"];
 const bgEarlier = new Map();   // sid → { loading, list, err }: the session's whole history, once asked for
 const bgOpened = new Map();    // "sid|id" → an earlier one in full (null while it's read)
 
+/** The tab of this file session `sid` shows on the Board ("agents", "scripts", "activity"), or "". */
+const bgTabOf = (sid) => { const t = chatTabOnBoard(sid); return BG_TABS.includes(t) ? t : ""; };
 /** The open tab's name ("Agents"), for its full view's way back; "" when it isn't open. */
-const bgTabName = (sid) => ({ agents: "Agents", scripts: "Scripts" })[bgTabOn.get(sid)] || "";
+const bgTabName = (sid) => ({ agents: "Agents", scripts: "Scripts" })[bgTabOf(sid)] || "";
 
-/** The tabs' buttons: Activity, then Agents only for a session with background work (or the tab open): a live dot
- *  and how many aren't done (asking you, a review waiting, at work, its scripts running) while any aren't; none, and a
- *  script failed since its turn ended: red "1 failed" (#867). */
-function bgTabBtn(sid) {
-  const all = bgAll(sid), tab = bgTabOn.get(sid);
-  const ags = agentsOf(sid, all), g = agentGroups(ags), scripts = all.filter((h) => h.script);
-  // Agents: a live dot and how many aren't done (asking you, a review waiting, at work) while any aren't.
-  const n = g.needs.length + g.ready.length + g.working.length;
-  // Both tabs are always there, so they don't come and go: an empty one says so.
-  const agents = `<button class="stab ${tab === "agents" ? "on" : ""}" data-bg-tab="agents" data-sid="${esc(sid)}">Agents${n ? `<span class="stab-n"><span class="dot-live"></span>${n}</span>` : ""}</button>`;
-  // Scripts: a live dot and how many run; none running and one failed since its turn ended: red "1 failed" (#867).
-  const r = scripts.filter(helperRunning).length, f = r ? 0 : bgFailedScripts(sid).length;
-  const scr = `<button class="stab ${tab === "scripts" ? "on" : ""}" data-bg-tab="scripts" data-sid="${esc(sid)}">Scripts${r ? `<span class="stab-n"><span class="dot-live"></span>${r}</span>` : f ? `<span class="stab-n bad">${f} failed</span>` : ""}</button>`;
-  return bgActTabBtn(sid) + agents + scr;
+/** How many of the session's agents aren't done: asking you, a review waiting, at work (the Agents tab's count). */
+function bgUndone(sid) {
+  const g = agentGroups(agentsOf(sid, bgAll(sid)));
+  return g.needs.length + g.ready.length + g.working.length;
+}
+/** Its scripts running (`r`) and, none running, those failed since its turn ended (`f`, #867): the Scripts tab's count. */
+function bgScriptCounts(sid) {
+  const r = bgAll(sid).filter((h) => h.script && helperRunning(h)).length;
+  return { r, f: r ? 0 : bgFailedScripts(sid).length };
 }
 /** Activity (#872), next to Chat as on the Desk: Cue's messages to the session (hand-offs, Reopened, done…) and its
- *  Desk lines, which its chat leaves out (chat/pane.js activeChat). Always there, as on the Desk (#898). */
-function bgActTabBtn(sid) {
-  const on = bgTabOn.get(sid) === "activity";
-  return `<button class="stab ${on ? "on" : ""}" data-bg-tab="activity" data-sid="${esc(sid)}">Activity</button>`;
-}
-/** The Activity tab's page: its rows as the Desk's session page lists them (desk/page.js deskSessActivity,
- *  deskActRowHtml), newest first. */
+ *  Desk lines, which its chat leaves out (chat/pane.js activeChat). Its page: its rows as the Desk's session page lists
+ *  them (desk/page.js deskSessActivity, deskActRowHtml), newest first. */
 function bgActPage(sid) {
   const d = deskForSession(sid), rows = deskSessActivity(sid, d);
   return `<div class="dk-moves bg-acts">${rows.length ? rows.map((r) => deskActRowHtml(r, d)).join("") : `<div class="bg-empty">Nothing yet.</div>`}</div>`;
 }
-/** Where the open tab's page goes, in place of the chat (extensions.js placeExt hides the chat under it);
- *  not while one is open in full. */
-const bgSlot = (sid) => (sid && bgTabOn.has(sid) && !helperViewed(sid) ? `<div class="bg-slot" data-bg-slot>${bgPage(sid, bgTabOn.get(sid))}</div>` : "");
+/** Where open tab `tab`'s page (`html`: Activity, Agents or Scripts) goes, in place of the chat (extensions.js
+ *  placeExt hides the chat under it); not while one is open in full. Named by session and tab, so each keeps its own
+ *  scroll (app/render.js puts a box back by its data-*). */
+const bgSlot = (sid, tab, html) => (sid && !helperViewed(sid) ? `<div class="bg-slot" data-bg-slot="${esc(sid)}:${tab}">${html}</div>` : "");
 
 /** The session's background work: the live feed's, with the earlier ones its history adds (live wins). */
 function bgAll(sid) {
@@ -85,8 +80,7 @@ document.addEventListener("click", (e) => {
   if (tab) {
     e.stopPropagation();
     const sid = tab.dataset.sid;
-    extTabOf.delete(sid);
-    bgTabOn.set(sid, tab.dataset.bgTab);
+    chatTabSetBoard(sid, tab.dataset.bgTab);
     helperView = null;
     return renderMain();
   }

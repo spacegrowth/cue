@@ -4,12 +4,16 @@
 // the picked one raised (the panel's colour, ink words), one line under the row and none over it.
 import { test, expect, openDesk } from "./cue.mjs";
 
-/** How a tab row and its picked tab look: their lines, fill, text and height. */
+/** How a tab row and its picked tab look: their lines, fill, text and height. `equal`: the tabs are equal parts of the
+ *  row, but for one whose words need more than an equal part (a narrow chat with six tabs, #935's words never cut),
+ *  which takes its words' width and leaves the rest equal. */
 const look = (page, row, on) => page.evaluate(([row, on]) => {
   const r = getComputedStyle(document.querySelector(row)), t = document.querySelector(on), c = getComputedStyle(t);
   const trk = t.closest(".tabtrk"), tabs = [...trk.children], ws = tabs.map((b) => b.getBoundingClientRect().width);
+  const own = tabs.map((b) => { b.style.flex = "none"; const w = b.getBoundingClientRect().width; b.style.flex = ""; return w; });
+  const parts = ws.filter((w, i) => Math.abs(w - own[i]) >= 1 || w - Math.min(...ws) < 2);
   return { top: r.borderTopStyle, bottom: r.borderBottomStyle, track: getComputedStyle(trk).backgroundColor, fill: c.backgroundColor, ink: c.color, size: c.fontSize, weight: c.fontWeight, h: Math.round(t.getBoundingClientRect().height),
-    equal: Math.max(...ws) - Math.min(...ws) < 2 };
+    equal: parts.length > 0 && Math.max(...parts) - Math.min(...parts) < 2 && trk.scrollWidth <= Math.ceil(trk.getBoundingClientRect().width) };
 }, [row, on]);
 
 for (const scheme of ["light", "dark"]) for (const size of [{ width: 1440, height: 900 }, { width: 800, height: 560 }]) {
@@ -19,7 +23,7 @@ for (const scheme of ["light", "dark"]) for (const size of [{ width: 1440, heigh
     await cue.open("desk");
     await openDesk(page);
     const leadTabs = page.locator(".dk-right .dk-ptabs .dk-tab");
-    await expect(leadTabs).toHaveText(["Chat", "Decisions", "Activity", "Away"].map((t) => new RegExp(`^${t}`)));
+    await expect(leadTabs).toHaveText(["Chat", "Decisions", "Activity", "Agents", "Scripts", "Away"].map((t) => new RegExp(`^${t}`)));
     const desk = await look(page, ".dk-right .dk-ptabs", ".dk-right .dk-ptabs .dk-tab.on");
     const ink = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ink").trim());
     expect(desk).toMatchObject({ top: "none", bottom: "solid", weight: "600", equal: true });

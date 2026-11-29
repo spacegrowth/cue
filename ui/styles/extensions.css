@@ -5,6 +5,10 @@
 .stabs, .dkn-stabs, .dk-c .dk-ptabs { flex: none; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 0; overflow: visible; margin: 8px 0 0; padding: 0 12px 10px; border-top: 0; border-bottom: 1px solid var(--line); }
 .tabtrk { flex: 1 1 auto; min-width: 0; display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-btn); background: color-mix(in srgb, var(--ink) 7%, var(--panel)); }
 .stab, .dkn-stab, .dk-c .dk-ptabs .dk-tab { all: unset; box-sizing: border-box; flex: 1 1 0; min-width: max-content; cursor: pointer; display: inline-flex; justify-content: center; gap: 5px; align-items: baseline; white-space: nowrap; padding: 4px 8px; border-radius: 6px; font: 500 var(--type-small)/var(--type-small-lh) var(--sans); color: var(--muted); }
+/* A narrow chat (the Board's pane in a small window) with all six tabs (Files is always there): each tab's sides closer
+   in, so every word still fits whole in the row. */
+.stabs, .dkn-stabs, .dk-c .dk-ptabs { container-type: inline-size; }
+@container (max-width: 400px) { .stab, .dkn-stab, .dk-c .dk-ptabs .dk-tab { padding-inline: 4px; } }
 .stab:hover, .dkn-stab:hover, .dk-c .dk-ptabs .dk-tab:hover { color: var(--ink); }
 .stab.on, .dkn-stab.on, .dk-c .dk-ptabs .dk-tab.on { color: var(--ink); font-weight: 600; background: color-mix(in srgb, var(--ink) var(--tab-lift, 0%), var(--panel)); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.07); }
 /* In dark the raised tab is lighter than the track (in light it is the panel's white). */

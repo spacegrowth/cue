@@ -469,10 +469,10 @@ function svAbout(r) {
 let svCloseArm = null, svCloseTimer = null;
 /** Close: first click arms it ("Close?", red), a second within 4 s closes. In Sessions and the chat's header. */
 function closeBtn(sid) {
-  const what = "End it and close its tab (its conversation is kept: claude --resume brings it back)";
+  // It ends the session and closes its tab; its conversation is kept (claude --resume brings it back).
   return svCloseArm === sid
     ? `<button class="btn deny sx-close on" data-sv="close" data-sid="${esc(sid)}">Close?</button>`
-    : `<button class="btn sx-close" data-sv="close" data-sid="${esc(sid)}" title="Close: ${esc(what)}">Close</button>`;
+    : `<button class="btn sx-close" data-sv="close" data-sid="${esc(sid)}">Close</button>`;
 }
 function svClosable(r) {
   return r.st !== "working" && r.st !== "asks";

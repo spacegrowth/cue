@@ -31,7 +31,7 @@ let deskGoBackOpen = null;
 const DESK_TICK_ICON = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg>`;
 /** A checkbox at a call's row end, to go back on it with others: only on a call that can still be undone. */
 const deskTickBox = (c) => {
-  if (!c.call || c.undo !== "can") return "";
+  if (!c.call || c.undo !== "can" || c.crew) return "";
   const on = deskTicked.has(c.id);
   return `<button class="dk-tick${on ? " on" : ""}" role="checkbox" aria-checked="${on}" aria-label="Go back on this" data-desk-tick="${esc(c.id)}">${on ? DESK_TICK_ICON : ""}</button>`;
 };
@@ -67,8 +67,11 @@ async function deskGoBackSend() {
   if (sent) toast(sent === 1 ? "Sent back with your answer" : `${sent} sent back with your answer`);
   renderMain();
 }
-/** Undo at a row's end: a small quiet icon shown while the pointer is on the row; "asked" once it was. */
-const deskUndoLink = (c) => (c.undo === "can" ? `<button class="dk-undo-l" data-desk-undo="${esc(c.id)}" aria-label="Undo">${DESK_UNDO_ICON}</button>`
+/** Undo at a row's end: a small quiet icon shown while the pointer is on the row; "asked" once it was. A call from a
+ *  session's crew log (`c.crew`: { sid, id }, chat/tabs.js chatTabSessCalls) goes back as its chat's Undo this does
+ *  (app/clicks_chat.js crew-back); a Desk call by desk_undo. */
+const deskUndoLink = (c) => (c.undo === "can" && c.crew ? `<button class="dk-undo-l" data-act="crew-back" data-sid="${esc(c.crew.sid)}" data-id="${esc(c.crew.id)}" aria-label="Undo">${DESK_UNDO_ICON}</button>`
+  : c.undo === "can" ? `<button class="dk-undo-l" data-desk-undo="${esc(c.id)}" aria-label="Undo">${DESK_UNDO_ICON}</button>`
   : c.undo === "asked" ? `<span class="dk-u">Undo asked</span>` : "");
 /** Lines Cue adds after your words on their way to the session (the hub's desk/hub/landing: a wait for a free copy,
  *  where its copy is, another machine; desk/mod.rs: your pictures): the session reads them, you don't see them. */
@@ -168,6 +171,14 @@ function deskShownSid() {
   const d = deskOf(p);
   return deskLead(d) && !deskLeadEnded(d) ? deskLead(d).sid : null;
 }
+/** The Desk's open tab for session `sid`'s chat, by name, when it is Agents or Scripts (the way back from an agent
+ *  opened from it, chat/helpers.js helperBack): the lead's (deskTab) on its chat card, else the session's own
+ *  (chatTabOf by its id, desk/c.js deskCSessChat); "" for any other. */
+function deskBgTabName(sid) {
+  const d = deskOf(deskSelection());
+  const t = !deskOpen && deskLead(d)?.sid === sid ? deskTab : chatTabOf.get(sid);
+  return { agents: "Agents", scripts: "Scripts" }[t] || "";
+}
 /** What fills a Desk chat's place instead of it, as on the Board: a background agent or script opened from its tray
  *  (helperPane), or Read on a reply (chat/reader.js): the reader in the chat's place, its bar, the reply set larger at
  *  the size picked, and its foot (Listen's player; Back to chat while `ask` waits). Null when no reply of `s`'s is
@@ -176,7 +187,7 @@ function deskReader(s, ask = null) {
   const sid = s?.session_id;
   // A background agent or script clicked in its tray, in full in the chat's place, as on the Board (chat/pane.js
   // fullView): its bar (‹ Chat its way back), its view, its foot.
-  const hv = sid && helperViewed(sid), hp = hv && helperPane(sid, hv);
+  const hv = sid && helperViewed(sid), hp = hv && helperPane(sid, hv, deskBgTabName(sid));
   if (hp) return `${hp.bar}<div class="dk-rd dk-hv" data-scroll-key="${esc(`h|${sid}|${hv.id}`)}">${hp.body}</div>${hp.foot}`;
   const rv = sid && readerViewed(sid, ask, s);
   if (!rv) return null;
@@ -520,7 +531,7 @@ function deskPage({ page, kind, back, acts = "", mark, title, meta = "", state =
   panel += activity ?? deskPageActivity();
   const hid = deskPanelHidden(page);
   const tog = page === "dispatcher" ? "" : `<button class="btn small dk-ptog" data-desk-panel="${deskPanelKey(page)}" aria-pressed="${!hid}">${DESK_PANEL_ICON}<span>${hid ? "Show panel" : "Hide panel"}</span></button>`;
-  // Its header is the Desk's one header (desk/c.js deskHead, #865); a way back over it when there is one.
+  // Its header is the Desk's one header (chat/head.js deskHead, #865); a way back over it when there is one.
   return `<div class="dk-pg${hid ? " hid" : ""}" data-desk-page="${page}"><div class="dk-ph">${back ? `<div class="dk-ph1">${back}</div>` : ""}`
     + `${deskHead({ kind, mark: esc(mark.replace(/ · $/, "")), name: title, state, turn, meta, acts: acts + tog })}</div>`
     // The box runs under both the chat and the panel (the panel stops above it), so what you type has the whole width;
@@ -583,10 +594,13 @@ const deskCalls = (d) => d.decisions.filter((c) => c.call);
 /** The Desk's Decisions list (#420): a call on an item that's over (you checked it, or it was dropped) is settled, so it
  *  goes behind "Show all" with the housekeeping. */
 const deskOpenCalls = (d) => deskCalls(d).map((c) => (!c.minor && ["done", "dropped"].includes(deskItem(d.project, c.item_id || "")?.state) ? { ...c, minor: true } : c));
-function deskDecisions(d) {
-  const calls = deskOpenCalls(d), empty = `<div class="dk-empty">No judgment calls yet. Routes and hand-offs are on each item.</div>`;
+/** Desk `d`'s Decisions page (chat/tabs.js CHAT_TABS.decisions): `calls`, its open ones unless a surface gives its own.
+ *  `o`: a session's chat's own list (chat/tabs.js), `key` (its show-all and scroll) and `empty`, what it says with none. */
+function deskDecisions(d, calls = deskOpenCalls(d), o = {}) {
+  const key = o.key || `desk:${d.project}`;
+  const empty = o.empty ? `<div class="dk-pane" data-scroll-key="decisions:${esc(key)}"><div class="dk-empty">${esc(o.empty)}</div></div>` : `<div class="dk-empty">No judgment calls yet. Routes and hand-offs are on each item.</div>`;
   if (!calls.length) return empty;
-  return `<div class="dk-pane" data-scroll-key="decisions:${esc(d.project)}"><div class="dk-sec">${deskCallsBox(calls, `desk:${d.project}`, deskLog, "")}</div></div>`;
+  return `<div class="dk-pane" data-scroll-key="decisions:${esc(o.key || d.project)}"><div class="dk-sec">${deskCallsBox(calls, key, deskLog, "")}</div></div>`;
 }
 /** "Done when" as its points, one per line: its own lines (a "-", "*", "•" or "1." in front dropped), else its
  *  sentences and "; " parts. "e.g." / "i.e." / "etc." don't end one; a point's last "." goes. */

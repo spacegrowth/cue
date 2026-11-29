@@ -385,7 +385,7 @@
 .dk-c .dk-pg[data-desk-page="dispatcher"]:not(.hid) > .dk-ph, .dk-c .dk-pg[data-desk-page="dispatcher"] > .dk-panel { border-bottom: 0; }
 .dkn-spm { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .dkn-sfiles { padding: 14px 20px; }
-/* A session's Files tab: this turn's, then each item it worked on, newest first (desk/c.js deskCSessTaskFiles). */
+/* Every chat's Files page (diff.js), and a Desk panel's files: its section heads. */
 .dkn-sfiles .dk-psec { display: block; margin-bottom: 20px; }
 .dkn-sfiles .dk-psh { margin: 0 0 6px; font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 /* A crew member's page (desk/c.js deskCCrewPage): its name, state and buttons in one row, no panel. */
@@ -453,7 +453,7 @@
 /* An item's row naming the landing step it waits on (#783, desk/now_line.js deskNowLineFor): a command in mono. */
 .dkl-cmd { font-family: var(--mono); }
 
-/* ---------- the one header (desk/c.js deskHead, #865, the headers' option B) ----------
+/* ---------- the one header (chat/head.js deskHead, #865, the headers' option B) ----------
    The lead's chat, a session's, a crew member's and an item's: its kind's icon, kind and name at the Dispatcher's size
    (the kind muted, the name in ink), where it stands in small muted words, its buttons at the right; one quiet line
    under it. The same height, padding and type sizes on all four. */

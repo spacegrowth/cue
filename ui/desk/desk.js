@@ -37,8 +37,14 @@ const deskName = (d) => d.name || projLabel(d.project);
  *  picked closes it). Its row in the list lights in place. */
 let deskOpen = null;
 /** The project whose lead row you clicked on the left (its item lit), till something else is shown. */
-/** The chat card's tab while nothing is open: "lead" (its chat) or "decisions". */
-let deskTab = "lead";
+/** The chat card's tab while nothing is open: "lead" (its chat), "decisions", "moves" (Activity), "agents", "scripts" or
+ *  "away". Kept in the one tab store (chat/tabs.js chatTabOf, by CHAT_TAB_LEAD): read and set as `deskTab` everywhere,
+ *  as before. */
+Object.defineProperty(globalThis, "deskTab", {
+  configurable: true,
+  get: () => chatTabOf.get(CHAT_TAB_LEAD) || "lead",
+  set: (t) => { chatTabOf.set(CHAT_TAB_LEAD, t || "lead"); },
+});
 /** The item whose Drop was clicked once: it now reads "Drop it", and a second click drops it. */
 let deskDropArm = null;
 /** The item whose Send back is open: its own "Why send it back?" box in place of its buttons (deskBackHtml). */
@@ -259,7 +265,8 @@ function deskDiffRead(i) {
   if (got?.key !== key || got.page !== deskOpen) {
     deskDiffs.set(at, { key, page: deskOpen, files: got?.files || null });
     // The Desk's list draws a kept copy's files too (#608): it's drawn again once they're read, as its page is.
-    const keep = (files) => { if (deskDiffs.get(at)?.key !== key) return; deskDiffs.set(at, { ...deskDiffs.get(at), files }); if (deskOpen?.id === i.id || (i.kept && view === "desk")) renderMain(); };
+    // Its holder's page open too: its Files tab lists them (chat/tabs.js chatTabFilesFor).
+    const keep = (files) => { if (deskDiffs.get(at)?.key !== key) return; deskDiffs.set(at, { ...deskDiffs.get(at), files }); if (deskOpen?.id === i.id || (view === "desk" && (i.kept || (deskOpen?.kind === "chat" && deskOpen.sid === deskHolderSid(i))))) renderMain(); };
     invoke("desk_item_diff", { id: i.id }).then((r) => keep(diffParse(r?.diff || "").files), () => keep([]));
   }
   return deskDiffs.get(at).files;

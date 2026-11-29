@@ -323,7 +323,7 @@ test("a list that overflows ends on a whole row with \"↓ N more\" under it; a 
   await expect(page.locator('[data-dkn-drawer="done"] .dkn-more')).toBeHidden();
 });
 
-test("an item a session holds opens that session's chat: back, its top bar, the item, its steps, Chat, Files and Activity; no panel", async ({ page, cue }) => {
+test("an item a session holds opens that session's chat: back, its top bar, the item, its steps, its tabs; no panel", async ({ page, cue }) => {
   await open(page, cue);
   await page.locator('.dkn-card .dkn-row[data-desk-item="d5"]').click();
   const sp = page.locator('.dk-c > .dk-right .dkn-sp[data-desk-page="session"]');
@@ -337,7 +337,8 @@ test("an item a session holds opens that session's chat: back, its top bar, the 
   // Its parts in order, then the chat and the box.
   expect(await sp.evaluate((el) => [...el.children].map((c) => c.className.split(" ")[0]))).toEqual(["dkn-sback", "ap-head", "dkn-smeta", "dkn-ib", "dkn-stabs", "dkn-spm"]);
   // #789 (22a2d7c9) gave an item's page an Activity tab, for the Desk's moves its chat no longer shows.
-  await expect(sp.locator(".dkn-stab")).toHaveText(["Chat", /^Files \d+$/, "Activity"]);
+  // Step 4 of one chat surface: the Board's order and tabs, Agents and Scripts too.
+  await expect(sp.locator(".dkn-stab")).toHaveText(["Chat", "Activity", /^Decisions/, /^Agents/, /^Scripts/, /^Files \d+$/]);
   await expect(sp.locator('.dkn-stab[data-desk-c-stab="chat"]')).toHaveAttribute("aria-selected", "true");
   await expect(sp.locator('.dkn-spm [data-desk-chat="host"]')).toHaveCount(1);
   await expect(sp.locator(".dkn-spm textarea")).toHaveCount(1);

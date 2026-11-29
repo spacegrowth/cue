@@ -40,9 +40,17 @@ async function deskSendBox(key, sendNow = false) {
   // what you sent and follow the answer (#704).
   // From the open chat's own box (a session's, a crew member's, an item's page) too.
   if (deskLeadBoxTo(to) || document.querySelector(`.dk-right textarea[data-text="${CSS.escape(key)}"]`)) { deskChatEnd = true; deskChatSent = true; }
+  // A "/" command or a "!" line in any box but the lead's own (below): every Desk box is a session's chat box (chat/
+  // compose.js chatSendBox), its "/" menu that session's, so it goes as that session's box sends it, to the session it
+  // writes to (deskBoxSid: an item's holder, a crew member's lead, the lead for an item nobody holds). Never as an item
+  // note, "About <name>: …" or with the Desk's summary: it would reach the session as plain words.
+  if (/^[/!]/.test(text) && !deskLeadBoxTo(to)) {
+    const sid = deskBoxSid(key);
+    if (sid) return sendTo(sid, sendNow, key);
+  }
   // About an item, from its page or its row: where it goes is read now, from where the item stands, not from when the
   // box was drawn (#437).
-  if (to.item && !/^[/!]/.test(text)) return deskSendItem(to, key, text, sendNow);
+  if (to.item) return deskSendItem(to, key, text, sendNow);
   if (to.sid) {
     // To a crew member: through its lead, named (the guards, "It's restarting" and the rest, look at the lead).
     if (!to.mate) await sendTo(to.sid, sendNow, key);
@@ -414,7 +422,7 @@ deskClicks({
   // Opened from All sessions (B2), its ‹ goes back there, its row lit, as a session's chat does.
   deskCrew: (el) => deskShow({ kind: "crew", lead: el.dataset.lead, agent: el.dataset.deskCrew, ...(deskOpen?.kind === "sessions" ? { from: { kind: "sessions", crew: [el.dataset.lead, el.dataset.deskCrew] } } : {}) }),
   deskBack: (el) => deskShow(el.dataset.deskBack ? { kind: "holder", sid: el.dataset.deskBack } : null),
-  deskTab: (el) => { deskTab = el.dataset.deskTab; deskChatEnd = true; renderMain(); },
+  deskTab: (el) => { deskTab = el.dataset.deskTab; helperView = null; deskChatEnd = true; renderMain(); },
   // The lead chat's Show earlier and Hand-off note (#792, desk/earlier.js).
   deskEarlier: (el) => deskEarlierShow(el.closest("[data-desk-chat]")?.dataset.deskChat || deskSelection(), el.dataset.deskEarlier),
   deskEarlierNote: (el) => deskEarlierNote(el.closest("[data-desk-chat]")?.dataset.deskChat || deskSelection(), el.dataset.deskEarlierNote),
@@ -500,8 +508,7 @@ deskClicks({
   },
   deskDiffFile: (el) => deskShowFile(el.dataset.deskDiffFile, +el.dataset.n),
   deskTurnFile: (el) => deskShowTurnFile(el.dataset.deskTurnFile, +el.dataset.n),
-  deskMateFile: (el) => deskShowMateFile(el.dataset.deskMateFile, +el.dataset.n),
-  deskSessDiff: (el) => { extTabOf.set(el.dataset.deskSessDiff, DIFF_TAB); openSession(el.dataset.deskSessDiff); },
+  deskSessDiff: (el) => { chatTabSetBoard(el.dataset.deskSessDiff, "files"); openSession(el.dataset.deskSessDiff); },
   deskCrewOpen: (el) => { deskCrewMenu = ""; deskOpenCrew(el.dataset.lead, el.dataset.deskCrewOpen); },
   deskCrewMore: (el) => { deskCrewMenu = deskCrewMenu === el.dataset.deskCrewMore ? "" : el.dataset.deskCrewMore; renderMain(); },
 });
@@ -543,7 +550,10 @@ function deskTake(el) {
 }
 /** A click in the Desk: the innermost element with one of its attributes. */
 function deskClick(e) {
-  if (view !== "desk" || e.button > 0) return;
+  // Off the Desk, only a session's Decisions tab (chat/tabs.js): its list is the Desk's, its clicks too.
+  if ((view !== "desk" && !e.target.closest?.("[data-chat-decs]")) || e.button > 0) return;
+  // A logged call's Undo there is the chat's own (app/clicks_chat.js crew-back), not a click on its row.
+  if (e.target.closest?.("[data-chat-decs] [data-act]")) return;
   if (deskAddingSession && !e.target.closest?.(".dk-add-anchor")) {
     deskAddingSession = null;
     queueMicrotask(renderMain);
@@ -592,10 +602,21 @@ BOX_OWNERS.push({
     return boxEnter(e, key, deskBoxSid(key), (now) => deskSendBox(key, now));
   },
   recall: (key) => deskRecall(key),
+  // Send at (chat/compose.js sendAtKeep): kept for the session the box writes to, worded as its Send says who it's about.
+  sendAt: (key, text) => deskSendAtText(key, text),
   view: "desk",
   chatEnd: (atEnd) => { deskChatEnd = atEnd; },
   keptBox: (sid) => deskKeptBox(sid),
 });
+/** What Send at keeps for box `key` (`text`: what's typed): to a crew member's lead "About <name>: …", about an item
+ *  "About #<id> (<title>): …", as the lead hears what you write about one; "/" and "!" lines, and anything else, as typed. */
+function deskSendAtText(key, text) {
+  const to = deskBoxes.get(key);
+  if (!to || /^[/!]/.test(text.trim())) return text;
+  if (to.mate) return `About ${to.mate}: ${text}`;
+  const it = to.item && deskItem(to.project || deskSelection(), to.item);
+  return it ? `About #${it.id} (${it.title}): ${text}` : text;
+}
 // Go back on ticked decisions (desk/page.js): Enter sends it, as its Send button does (#522).
 BOX_OWNERS.push({ owns: (key) => key === "goback", send: () => deskGoBackSend() });
 /** Esc's session on the Desk (#494), as the Board's open session: the lead's in its chat, the session on a session's or

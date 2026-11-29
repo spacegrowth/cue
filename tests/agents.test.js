@@ -18,6 +18,8 @@ const ctx = {
   bgLatest: (h) => h.latest || "",
   bgIcon: (h) => (h.teammate ? `<i class="stx-ic k-team"></i>` : `<i class="stx-ic k-bgagent">A</i>`),
   bgRow: (sid, h) => `<script-row ${h.id}>`,
+  bgFailedScripts: () => [],
+  cueInstallRow: () => "",
   helperSpan: () => "1m 0s",
   helperTokens: (n) => (n ? `${n} tokens` : ""),
   helperQuiet: () => `<span class="bg-quiet">quiet · 4m</span>`,
@@ -69,13 +71,12 @@ let h = ctx.agentChips("L");
 assert.ok(h.includes("2 agents") && h.includes('data-bg-tab="agents"'), "N agents › opens the Agents tab");
 assert.ok(!h.includes("needs you"), "no chip for an agent that doesn't need you");
 
-// The row above the box: working ones only (an idle teammate is in the Agents tab), then scripts.
-h = ctx.agentTray("L");
+// The list on the box: working ones only (an idle teammate is in the Agents tab), then scripts.
+h = ctx.boardAgents("L");
 assert.ok(h.includes("Inventory agent UIs"), "working agents");
 assert.ok(!h.includes("reviewer"), "idle ones aren't in the row");
 assert.ok(h.includes('data-helper="L|a1"'), "a helper row opens its view");
 assert.ok(h.indexOf("Inventory agent UIs") < h.indexOf("<script-row s1>"), "running scripts after the agents");
-assert.ok(!h.includes("more · Agents"), "four or fewer: no more link");
 assert.ok(ctx.agentPill("L").includes("2 agents"), "a card says N agents, every kind: the title's count");
 
 // A background agent asks (Claude Code names it on the hook: the item's agent_id): it needs you, on its own row,
@@ -84,7 +85,7 @@ world.items = [{ id: "I2", session_id: "L", kind: "permission", cmd: "rm -rf tar
 list = ctx.agentsOf("L");
 assert.equal(list.find((a) => a.id === "a1").state, "needs", "a background agent's ask: needs you");
 assert.equal(list.find((a) => a.id === "t1").state, "idle", "the others are untouched");
-h = ctx.agentTray("L");
+h = ctx.boardAgents("L");
 assert.ok(h.includes('data-act="deny" data-id="I2"') && h.includes('data-act="allow" data-id="I2"'), "Deny / Allow inline");
 assert.ok(ctx.agentChips("L").includes('data-big="I2"'), "its chip on the title line");
 assert.deepEqual(ctx.agentCount("L"), { n: 2, needs: ["Inventory agent UIs"] }, "the card names it");
@@ -98,11 +99,10 @@ h = ctx.agentsPage("L", world.helpers.L);
 assert.ok(h.includes("Its own agents") && h.indexOf("Its own agents") < h.indexOf(">Scripts<"), "its own agents, then its scripts");
 assert.ok(h.includes('class="ag-counts"'), "the counts over the groups");
 
-// More than four at work: four rows, then "N more · Agents ›".
+// Five at work: all five on the box, no "N more" (the Agents tab has the finished ones).
 world.helpers.L = Array.from({ length: 5 }, (_, i) => ({ id: `x${i}`, desc: `job ${i}`, running: true, started_ms: 10 + i, items: [] }));
-h = ctx.agentTray("L");
-assert.equal((h.match(/class="stx-line bg-row ag-row/g) || []).length, 4, "at most four rows");
-assert.ok(h.includes("1 more · Agents ›"), "then how many more");
+h = ctx.boardAgents("L");
+assert.equal((h.match(/class="stx-line bg-row ag-row/g) || []).length, 5, "every one at work");
 
 // One agent's view: the same head for every kind.
 const a = ctx.agentsOf("L").find((x) => x.id === "x0");

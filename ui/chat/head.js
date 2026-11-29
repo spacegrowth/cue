@@ -1,0 +1,31 @@
+// Cue UI chat — the one header over every chat (step 4 of docs/chat-surfaces-inventory.md): the Board's session and
+// the Desk's session, item, lead and crew member pages draw it here, with no hover words anywhere in it.
+
+/** A session's buttons at its header's right, the Board's and the Desk's: ⋯ (its menu), btw for a Claude session, Stop
+ *  while it works (Esc twice does the same), Close when it can be closed. `harness`: its agent, when the open card
+ *  knows it before the session does. */
+function chatHeadActs(sid, s, closable, harness = s?.harness) {
+  return `${moreMenu(sid, s, closable)}${s && harness === "claude" ? `<button class="btn btw-btn ${btwFor === sid ? "on" : ""}" data-act="btw" data-sid="${esc(sid)}">btw</button>` : ""}`
+    + `${s?.state === "working" ? `<button class="btn deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : ""}${closable ? closeBtn(sid) : ""}`;
+}
+/** The Board's variant (chat/pane.js paneArgs' `a`): its state's dot (the working green while it works, else ink; #865,
+ *  the headers' option B), the tada while you wait to be told, the agent's letter, its name, the machine it runs on, the
+ *  pill, its chips (an agent that needs you, Crew settings ▾, Compact or Fresh session ▾), Commit for a finished turn
+ *  that changed files; at the right its buttons and the esc hint. The path and star line under it is subHead's. */
+function chatHeadBoard(a) {
+  const { it, s, sid, harness, project, pending, ch } = a;
+  const closable = sid && svClosable({ sid, st: pending && it.kind !== "waiting" ? "asks" : s?.state || "idle" });
+  return `<div class="ap-head">${s ? `<i class="ap-dot${s.state === "working" ? " w" : ""}" aria-hidden="true"></i>` : ""}${s?.watch_ms ? watchMark(project) : ""}${agentBadge(harness)}${nameHead(sid, project)}${a.onMachine}${a.pill}${sid ? agentChips(sid) + crewHead(sid) + titleChips(sid) : ""}${ch ? `<button class="btn small commit-btn" data-act="commit" data-id="${esc(it.id)}">Commit</button>` : ""}<span class="grow"></span>
+      ${sid ? chatHeadActs(sid, s, closable, harness) : ""}${focus && s?.state !== "working" ? `<span class="esc-hint">esc</span>` : ""}</div>`;
+}
+/** The one header (#865, the headers' option B). On the Board (`board`, paneArgs' `a`): chatHeadBoard. On the Desk, the
+ *  same for its four pages, a session's, an item's, the lead's (Dispatcher) and a crew member's: one line with its
+ *  kind's icon, its kind ("Dispatcher", "Session", "Crew", "Task #12") and its name, where it stands in a few words
+ *  (`state`, the turning mark with `turn`), its buttons at the right; then one quiet line (`meta`: what it's on, whose
+ *  crew, who has the item). A session's page passes `sid` and its session `s` for the session's own buttons (as the
+ *  Board has them); the others pass theirs as `acts`. */
+function deskHead({ board, kind, mark, name, state = "", turn = false, meta = "", acts = "", sid = null, s = null }) {
+  if (board) return chatHeadBoard(board);
+  if (sid) acts = chatHeadActs(sid, s, svClosable({ sid, st: s?.state || "idle" })) + acts;
+  return `<div class="dkh" data-desk-head="${esc(kind)}"><div class="dkh-r"><h1 class="dkh-t">${deskKindIcon(kind)}<span class="dkh-k">${mark}</span><span class="dkh-sep">·</span><span class="dkh-n">${name}</span>${state ? `<span class="dkh-st">${esc(state)}${turn ? DESK_TURN : ""}</span>` : ""}</h1><div class="dkh-acts">${acts}</div></div><div class="dkh-m">${meta || "&nbsp;"}</div></div>`;
+}

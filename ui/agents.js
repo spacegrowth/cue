@@ -66,12 +66,6 @@ function agentGroups(list) {
   const done = list.filter((a) => !["needs", "ready"].includes(a.state) && !agentLive(a)).sort((a, b) => b.ended_ms - a.ended_ms);
   return { needs, ready, working, done };
 }
-/** The row above the box: what needs you, then what's at work; at most AGENT_ROWS, and how many more. */
-const AGENT_ROWS = 4;
-function agentTrayRows(list) {
-  const g = agentGroups(list), all = [...g.needs, ...g.working];
-  return { rows: all.slice(0, AGENT_ROWS), more: Math.max(0, all.length - AGENT_ROWS) };
-}
 /** The title line's: a chip for each agent that needs you. */
 const agentChipsOf = (list) => ({ needs: agentGroups(list).needs });
 /** How many agents a session has, and which need you: the one count every place says (the title's "N agents ›", the
@@ -128,26 +122,14 @@ function agentWake(d) {
     : `Your background agent “${d.agName}” has gone quiet. Ask it where it is and to carry on, with SendMessage (to: "${d.agId}").`;
   return invoke("send_to_session", { sessionId: d.agSid, text, images: [], now: true, kind: "nudge" }).then(() => toast(d.agWake === "stop" ? `Asked its session to stop ${d.agName}` : `Asked its session to wake ${d.agName}`), (e) => toast(`Couldn't ask its session: ${e}`));
 }
-/** Above the message box: the session's agents that need you or are at work, any kind, at most AGENT_ROWS (then
- *  "N more · Agents ›"); then its scripts still running, and one that failed since its turn ended (red, till its next
- *  turn starts; one that finished well leaves); on a Desk lead, Cue's own update (#867). "" when nothing is. */
-function agentTray(sid) {
-  // A hosted lead's teammates have their rows in its team (team.js), not here too.
-  const mates = new Set(mateList(sid).map((t) => t.agent_id));
-  const { rows, more } = agentTrayRows(agentsOf(sid).filter((a) => a.kind !== "crew" && !mates.has(a.id)));
-  const run = helpersOf(sid).filter((h) => h.script && helperRunning(h)).sort((a, b) => a.started_ms - b.started_ms);
-  const scripts = [...run, ...bgFailedScripts(sid)].map((h) => bgRow(sid, h)).join("") + cueInstallRow(sid);
-  if (!rows.length && !scripts) return "";
-  const head = rows.length ? `<div class="ag-head" data-key="ag-head"><span>AGENTS</span><span class="grow"></span>${more ? `<button class="ag-more" data-bg-tab="agents" data-sid="${esc(sid)}">${more} more · Agents ›</button>` : ""}</div>` : "";
-  return `<div class="bg-rows" data-key="bg-rows">${head}${rows.map((a) => agentRow(a)).join("")}${scripts}</div>`;
-}
 /** One agent's row in a list on the box or in the Agents tab, one line each: a crew member's its own (team.js crewRow);
  *  an asking one with what it asks as a grey line under it; any other with only its live dot, not its latest step. */
 const agentOneLine = (html) => html.replace(/<span class="bg-tail">[^<]*<\/span>/, "");
 const agentListRow = (sid, a) => a.kind === "crew" ? crewRow(sid, a)
   : a.state === "needs" ? `<div class="ag-w" data-key="ag:${esc(a.key)}">${agentRow(a).replace('class="stx-line bg-row ag-row', 'class="stx-line bg-row ag-row ag-two')}</div>`
   : `<div class="ag-w" data-key="ag:${esc(a.key)}">${agentOneLine(agentRow(a))}</div>`;
-/** The Board chat's agents, every kind in one list (crew members, teammates, background agents, scripts): no head line
+/** A chat's agents on its box, the Board's and the Desk's session and item chats alike (chat/pane.js paneFoot, desk/c.js
+ *  deskCSessChat), every kind in one list (crew members, teammates, background agents, scripts): no head line
  *  (the Agents tab beside Chat has them all), then, with no headings, the asking ones, the reviewed ones, the ones at work
  *  (its running scripts at the end); finished ones are the Agents tab's. Each row is one line, its live dot showing it
  *  works; only what an asking row asks is a grey line under it. "" when nothing needs you, is ready or at work. */

@@ -76,27 +76,28 @@ function deskBox(d, o = deskOpen) {
     const h = deskHanding(d), held = !!h && !h.over;
     // Its empty text as every chat's (box/send.js boxPlaceholder, #881).
     const say = held ? "Handing off to a new lead…" : boxPlaceholder(s?.session_id);
-    return `${listenLine(s?.session_id)}<div class="foot">${box(key, say, busy ? "Queue" : "Send", `data-desk-send="${esc(key)}"`, true, "", "", true, held)}</div>`;
+    return `${listenLine(s?.session_id)}<div class="foot">${chatSendBox({ key, send: "lead", placeholder: say, label: busy ? "Queue" : "Send", held })}</div>`;
   }
   // Pictures pasted, dropped or added, and the mic, as in a session's chat box (app/inputs.js, chat/compose.js); its
   // quick phrases over the text, and Claude's suggested reply in the empty box (Tab types it in) from the session it
   // talks to: the lead, the open holder, or the holder of the open item (not a crew member: those words are Cue's).
   const sugSid = to.mate ? "" : to.item ? sugItem : to.sid || deskLead(d)?.sid || "";
-  // The new layout: the same box as the lead's (a session's chat box), who it goes to at its left (deskCBox).
   // Options to pick from on an item: the box says a pick is its Pick button (#445, #543).
   const pick = to.item && deskPickOptions(deskItem(d.project, to.item) || {}).length ? "(pick an option above to go ahead)" : "";
-  return deskCBox(key, pre, pick, suggestionFor(sugSid), sugSid, to.mate ? "crew" : to.item ? "item" : "session");
+  return deskChatBox(key, to, pre, pick, suggestionFor(sugSid), sugSid);
 }
-/** The new layout's box to anyone but the lead: the lead's own box (two lines, a session's chat box), with who it goes
- *  to ("To cue-744, its lead") in a tag at the left of where you type. */
-// Its quick phrases are those of chat kind `kind` (chat/compose.js QUICK_BY_CHAT): none to a crew member. Its empty
-// text is every chat's (box/send.js boxPlaceholder, #881), to the session it writes to, with `more` after it.
-const deskCBox = (key, pre, more, sug = "", sugSid = "", kind = "session") => `<div class="foot">${boxHtml({ key, look: "composer", rows: 2, drop: true, pre, placeholder: boxPlaceholder(deskBoxSid(key), more), sug, sugSid, nowSid: deskBoxSid(key), top: quickRow(`data-quick="${esc(key)}"`, "", kind), send: { attrs: `data-desk-send="${esc(key)}"` } })}</div>`;
+/** A Desk box to anyone but the lead: every chat's box (chat/compose.js chatSendBox: the "/" menu, Send at, Queue while the
+ *  session it writes to works), with who it goes to ("To cue-744", "Lead") in a tag at the left of where you type. Its
+ *  Send is the Desk's, by `to`: a note on the item, through a crew member's lead, or to the session. Its quick phrases
+ *  are its chat kind's (QUICK_BY_CHAT): none to a crew member. Its empty text is every chat's (box/send.js
+ *  boxPlaceholder, #881), to the session it writes to, with `more` after it. */
+const deskChatBox = (key, to, pre, more, sug = "", sugSid = "") => `<div class="foot">${chatSendBox({ key, send: to.mate ? "crew" : to.item ? "item" : "desk", pre, placeholder: boxPlaceholder(deskBoxSid(key), more), sug, sugSid })}</div>`;
 /** Box `to` is the lead's own: about no item, crew member, kept copy or other session. */
 const deskLeadBoxTo = (to) => !!to && !to.item && !to.sid && !to.mate && !to.kept;
-// The lead's box writes to its session (chat/compose.js sidOfKey): its "/" menu, Send at and suggestion are the lead's.
-// It claims no box (act.js's entry sends it).
-BOX_OWNERS.push({ owns: () => false, sid: (key) => { const to = deskBoxes.get(key); return deskLeadBoxTo(to) ? deskLead(deskOf(to.project))?.sid || null : null; } });
+// Every Desk box writes to a session (chat/compose.js sidOfKey, deskBoxSid): the lead's, an item's holder, a session's,
+// a crew member's lead; its "/" menu, Send at, Queue and suggestion are that session's. It claims no box (act.js's
+// entry sends it).
+BOX_OWNERS.push({ owns: () => false, sid: (key) => (deskBoxes.has(key) ? deskBoxSid(key) : null) });
 /** Permission cards you just answered on the Desk (#793), by ask id: { at, h: { place: its height then }, it, item,
  *  held, desk }. Each folds shut where it was (an item page's foot, a held step, an ask under Blocked on you) with the
  *  rows' fold (commit.js deskLeaveMs, desk-c.css dkn-leave), while your answer has already gone; at once with reduced
@@ -142,7 +143,7 @@ function deskItemFootNow(i, d) {
   const to = i.holder.kind === "crew" && !i.ask ? { project: d.project, sid, mate: i.holder.name, item: i.id } : { project: d.project, sid, item: i.id };
   const key = deskBoxKey(to), line = deskToLine(i.holder.name, i);
   // An item's chat, or a crew member's when one holds it (no quick phrases to a crew member).
-  return deskCBox(key, line.pre, "", "", "", to.mate ? "crew" : "item");
+  return deskChatBox(key, to, line.pre, "");
 }
 /** A closed item's foot (#955): "Closed" and how, and Reopen, which puts it back on the Desk with the session that
  *  held it (a fresh one when that's closed or busy), its box back once it's at work. Picked: what builds it, and
@@ -197,14 +198,18 @@ function deskOpenCard(project, taskApprovals) {
  *  saying it ended), or Decisions. */
 function deskRightChat(d, taskApprovals) {
   if (!deskLead(d) || deskPick === d.project) return deskPicker(d);
-  const tab = (t, label, n) => `<button class="dk-tab ${deskTab === t ? "on" : ""}" data-desk-tab="${t}" aria-pressed="${deskTab === t}">${label}${n ? `<span class="n">${n}</span>` : ""}</button>`;
   const ask = deskLeadEnded(d) ? null : deskLeadAsk(d);
-  const rd = deskTab === "lead" && !deskLeadEnded(d) ? deskReader(deskLeadSession(d), ask) : null;
+  // In its chat, a reply open in Read or an agent opened in full; in its Agents or Scripts tab, the agent opened from it.
+  const ls = deskLeadEnded(d) ? null : deskLeadSession(d);
+  const rd = ls && (deskTab === "lead" || (["agents", "scripts"].includes(deskTab) && helperViewed(ls.session_id))) ? deskReader(ls, ask) : null;
   // B2 (desk/b2.js): the chat card, its place taken by what's open (deskOpenCard).
   const card = "dk-card dk2b-chat dk-right";
   if (rd) return `<div class="${card}">${rd}</div>`;
   const ended = deskLeadEnded(d);
-  const main = deskTab === "decisions" ? deskDecisions(d) : deskTab === "moves" ? deskMoves(d) : deskTab === "away" ? deskAwayLog(d) : ended ? deskEndedLine(d) : deskChat(d);
+  // The one tab row (chat/tabs.js): Chat (its id "lead"), Decisions, Activity (its id "moves": the whole Desk's),
+  // Agents and Scripts (its own session's background work, as the Board's tabs list it), Away.
+  const tabs = chatTabs(CHAT_TAB_LEAD, [{ id: "lead", as: "chat", page: () => (ended ? deskEndedLine(d) : deskChat(d)) }, "decisions", { id: "moves", as: "activity", page: () => deskMoves(d) }, chatTabDeskPane("agents"), chatTabDeskPane("scripts"), "away"], { d, sid: deskLead(d)?.sid || "" }, { look: "lead" });
+  const main = tabs.page();
   // One page (#200): the Desk's name for back (it's where you are), "Dispatcher · " and its lead's name; its chat and
   // Decisions at the left, the box (or the lead's ask) under them; in the panel its state and Activity (the columns
   // either side show what waits and who works).
@@ -219,7 +224,7 @@ function deskRightChat(d, taskApprovals) {
   // Activity at the panel's foot (#688): its last 3 rows, the rest a click away.
   const activity = deskPanelActivity(deskActivity(d), d);
   return `<div class="${card}">${deskPage({ page: "dispatcher", kind: "desk", activity, back: "", mark: "Dispatcher · ", title: esc(deskLeadName(d)), meta: esc(meta), ...deskLeadHeadState(d),
-    now: strip ? deskB2Strip(d, waits, working, ask, taskApprovals) : deskLeadNow(d, waits, working, ask), panel: "", main: `<div class="dk-tabs dk-ptabs"><span class="tabtrk">${tab("lead", "Chat", 0)}${tab("decisions", "Decisions", deskOpenCalls(d).filter((c) => !c.minor).length)}${tab("moves", "Activity", 0)}${tab("away", "Away", 0)}</span></div>${main}`, foot })}</div>`;
+    now: strip ? deskB2Strip(d, waits, working, ask, taskApprovals) : deskLeadNow(d, waits, working, ask), panel: "", main: `${tabs.row}${main}`, foot })}</div>`;
 }
 /** The sessions at work for Desk `d` (not its lead): [{ sid, name, on }], `on` the item each is on. Not one whose turn
  *  is over with only its background work left: its row says "your turn" (#867). */

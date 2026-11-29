@@ -387,8 +387,8 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
  *  its answer). Read-only: there's no messaging a background agent, so no box; the foot says whose turn it runs in,
  *  and ‹ Back (or Esc) returns to the chat. Patched in place while it runs (chatBox keeps the element; each part has
  *  a key). */
-function helperPane(sid, h) {
-  if (h.script) return scriptPane(sid, h);
+function helperPane(sid, h, tab = bgTabName(sid)) {
+  if (h.script) return scriptPane(sid, h, tab);
   const running = helperRunning(h);
   const model = helperModel(h);
   const tok = helperTokens(h.tokens);
@@ -396,7 +396,7 @@ function helperPane(sid, h) {
   const t = crewMateById(sid, h.id);
   const tail = !running && h.items.slice(helperTail(h)).length;
   // The head every agent's view has (agents.js agentHead): ‹ Back, its mark, name, kind, state, whose it is.
-  const bar = agentHead(helperAgent(sid, h), helperBack(sid));
+  const bar = agentHead(helperAgent(sid, h), helperBack(sid, tab));
   const body = `<div class="bg-view-meta" data-key="meta">${h.teammate ? `<span>${esc(h.desc)}</span>` : ""}${model ? `<span>${esc(model)}</span>` : ""}${tok ? `<span>${tok}</span>` : ""}<span>${running ? `<span data-helper-span="${h.started_ms}">${helperSpan(h)}</span> so far` : h.teammate ? "idle" : `${AGENT_WORDS[agentState(h)]} · ${helperSpan(h)}`}</span>${helperStuck(h) ? `<span>${helperQuiet(h)}</span>` : ""}<span>${h.items.filter((x) => x.t === "step").length + (h.more || 0)} steps</span></div>
     ${h.more ? `<div class="stx-more dim" data-key="more">${h.more} earlier steps not shown</div>` : ""}
     ${agentChatHtml(sid, h, { ask: (t?.asked || "").trim(), by: nameOf(sid, sessionOf(sid)?.project), answer: t?.summary || "" })}`;
@@ -409,8 +409,10 @@ function helperPane(sid, h) {
   return { bar, body, foot };
 }
 /** The way back from a full view: ‹ Agents, to the Agents tab it was opened from, else ‹ Chat (opened from a row on
- *  the box). It's the view's only way back (Esc too): no Go to chat at its foot. */
-const helperBack = (sid) => `<button class="bg-back" data-helper-back="1"><span class="bg-back-ch">‹</span>${bgTabName(sid) || "Chat"}</button>`;
+ *  the box). `tab` is the open tab's name on the surface it's drawn on: the Board's (bgTabName) unless the surface
+ *  says its own (the Desk's, desk/page.js deskReader). It's the view's only way back (Esc too): no Go to chat at its
+ *  foot. */
+const helperBack = (sid, tab = bgTabName(sid)) => `<button class="bg-back" data-helper-back="1"><span class="bg-back-ch">‹</span>${tab || "Chat"}</button>`;
 /** A teammate's foot: its messages reach its lead by themselves (and show in the lead's chat), so there's
  *  nothing to send from here. */
 function teammateFoot(sid, h, extra = "") {
@@ -421,12 +423,12 @@ const helperViewFoot = (live, text, extra = "") => `<div class="foot bg-view-foo
 const helperStopBtn = (sid, h) => helperRunning(h) ? `<button class="btn deny" data-ag-wake="stop" data-ag-sid="${esc(sid)}" data-ag-id="${esc(h.id)}" data-ag-name="${esc(bgName(h))}"${h.script ? ` data-ag-script="1"` : ""}>Stop</button>` : "";
 /** A background script in full: the command it ran and its output at full height (the tail Cue has of
  *  it, following the newest line), and once it ended, how. */
-function scriptPane(sid, h) {
+function scriptPane(sid, h, tab = bgTabName(sid)) {
   const running = helperRunning(h);
   const shown = h.output.length, all = h.lines || shown;
   // The head every agent's view has (agents.js agentHead): ‹ Agents, its mark, what it ran, SCRIPT, how it is.
   const end = scriptEnd(h), st = running ? `<span class="pill soft ${helperStuck(h) ? "stuck" : "busy"}">${liveDot(h)}running</span>` : `<span class="${h.failed ? "bad" : "dim"}">${end}</span>`;
-  const bar = `<div class="bg-view-head ag-view-head" data-key="head">${helperBack(sid)}${bgIcon(h)}<b class="ag-view-name script">${esc(h.desc)}</b><span class="role ag-kind">SCRIPT</span>${st}</div>`;
+  const bar = `<div class="bg-view-head ag-view-head" data-key="head">${helperBack(sid, tab)}${bgIcon(h)}<b class="ag-view-name script">${esc(h.desc)}</b><span class="role ag-kind">SCRIPT</span>${st}</div>`;
   const body = `<div class="bg-view-meta" data-key="meta">${running ? `<span><span data-helper-span="${h.started_ms}">${helperSpan(h)}</span> so far</span>` : `<span class="${h.failed ? "bad" : ""}">${scriptEnd(h)} · ${helperSpan(h)}</span>`}${helperStuck(h) ? `<span>${helperQuiet(h)}</span>` : ""}<span>${all} line${all === 1 ? "" : "s"}${all > shown ? ` · last ${shown} shown` : ""}</span></div>
     ${h.command && h.command !== h.desc ? `<div class="bg-cmd" data-key="cmd">${esc(h.command)}</div>` : ""}
     ${shown ? `<div class="bg-out bg-view-out" data-key="out" data-bg-scroll="${esc(`${sid}|${h.id}|full`)}">${h.output.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : `<div class="dim" data-key="none">${running ? "No output yet." : "It wrote nothing."}</div>`}`;

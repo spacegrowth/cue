@@ -141,10 +141,7 @@ a[data-path]:hover, .msg a[data-path]:hover { text-decoration: underline; text-u
 .bg-row .bg-meta .bad, .bg-view-meta .bad { color: var(--deny); font-weight: 600; }
 .bg-row .bg-tail { flex: 1; min-width: 0; text-align: right; font: var(--type-small)/var(--type-small-lh) var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stx-steps .bg-row { margin-left: 25px; width: calc(100% - 25px); }
-/* Agents, any kind (agents.js): the row above the box's head, the Agents tab's groups, a row's buttons and ask. */
-.ag-head { display: flex; align-items: center; gap: 8px; padding: 2px 6px 3px; font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 700; letter-spacing: 0.06em; color: var(--muted); }
-.ag-more { border: 0; background: none; padding: 0; font: 600 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: 0; color: var(--muted); cursor: pointer; }
-.ag-more:hover { color: var(--ink); }
+/* Agents, any kind (agents.js): the Agents tab's groups, a row's buttons and ask. */
 /* The Agents tab (agents.js agentsPage): the counts over it, then a group per who started it, each its name in bold,
    how many are at work in grey, the crew's settings at its right; its done ones folded under one quiet line. */
 .ag-list { display: flex; flex-direction: column; }
@@ -457,7 +454,9 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .ask-ps { opacity: 0.55; user-select: none; }
 .ask-q { overflow-wrap: anywhere; }
 /* A tool's ask once settled (#801): one quiet line, how you answered, what it asked, the command's first line cut to fit. */
-.cv-result.ask-done { gap: 8px; padding: 6px 12px; background: none; font-weight: 400; color: var(--muted); min-width: 0; }
+/* A settled ask or a decision: one quiet line, no fill, lined up with the chat's text; lines in a row sit close. */
+.cv-result.ask-done { gap: 8px; margin: 0; padding: 2px 0; background: none; font-weight: 400; color: var(--muted); min-width: 0; }
+.cv-result.ask-done + .cv-result.ask-done { margin-top: -10px; }
 .cv-result.ask-done .sent-check { width: 18px; height: 18px; }
 .cv-result.ask-done.none .sent-check { background: var(--panel-2); color: var(--muted); }
 .ask-done .ask-said { color: var(--ink); font-weight: 600; flex: none; }
@@ -567,9 +566,9 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .bul-cmd .mono { font-size: 11.5px; }
 .bul-run > .dim { flex: none; }
 @media (prefers-reduced-motion: reduce) { .bul-row.reveal, .bul-row.now .bul-dot { animation: none; } }
-/* The Board chat's agents (agents.js boardAgents): every helper in one list, crew too, in groups; each row's step or
+/* A chat's agents (agents.js boardAgents): every helper in one list, crew too, in groups; each row's step or
    ask a grey line under it; a reviewed crew member's findings open in place under its row (team.js crewRow). */
-/* On the box (chat/pane.js paneFoot), not in the chat's scroll: it stays put. Not clipped, so a row's menu can open
+/* On the box (chat/pane.js paneFoot; the Desk's session and item chats, desk/c.js deskCSessChat), not in the chat's scroll: it stays put. Not clipped, so a row's menu can open
    up over the chat. */
 .bg-rows.ag-board { flex: none; max-height: none; overflow: visible; margin: 6px 0 0; padding: 4px 18px 6px; }
 .m-chat .bg-rows.ag-board { padding: 4px 16px 6px; }
@@ -588,10 +587,7 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 /* "Agents" in the head and each row's "Review" in one column: the same width, left-aligned, their ›s in a column at
    the right edge. */
 :is(.ag-board, .ag-list) .ag-lk, :is(.ag-board, .ag-list) .ag-fx-lk { display: inline-block; width: 4.4em; text-align: left; }
-:is(.ag-board, .ag-list) .ag-more .ag-lk { margin-right: 7px; }
-:is(.ag-board, .ag-list) .ag-head > span:first-child { text-transform: uppercase; }
 :is(.ag-board, .ag-list) .ag-nu { color: var(--deny); }
-:is(.ag-board, .ag-list) .ag-more { color: var(--accent); }
 /* No line between rows (only the list's own top line); every row, a script's too, the same height. */
 .ag-w { position: relative; padding: 2px 0; }
 :is(.ag-board, .ag-list) > .bg-row { margin: 2px 0; }

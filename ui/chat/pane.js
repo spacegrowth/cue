@@ -36,7 +36,7 @@ function emptyPane() {
 function activePill(it, s, pending, ch) {
   const turnWord = ch ? `${ch.files.length} file${ch.files.length === 1 ? "" : "s"} · +${ch.add} −${ch.del}` : it?.interrupted ? "interrupted" : "your turn";
   return pending
-    ? `<span class="pill ${it.interrupted ? "intr" : ""}">${it.kind === "waiting" ? turnWord : it.kind === "question" || it.kind === "input" ? "asks you" : inTerminal(it) ? "asks in its terminal" : "needs a decision"} · ${ago(it.created_ms)}${it.kind === "waiting" ? `<button class="pill-x" data-act="dismiss" data-id="${esc(it.id)}" title="Take it off Waiting" aria-label="Take it off Waiting">×</button>` : ""}</span>`
+    ? `<span class="pill ${it.interrupted ? "intr" : ""}">${it.kind === "waiting" ? turnWord : it.kind === "question" || it.kind === "input" ? "asks you" : inTerminal(it) ? "asks in its terminal" : "needs a decision"} · ${ago(it.created_ms)}${it.kind === "waiting" ? `<button class="pill-x" data-act="dismiss" data-id="${esc(it.id)}" aria-label="Take it off Waiting">×</button>` : ""}</span>`
     // Working says nothing the steps at the chat's foot don't: no pill for it.
     : s?.state === "working" ? ""
     : `<span class="pill soft">${s ? { working: "working", waiting: "your turn", deciding: "deciding", agent: s.helpers ? "on its agents" : "on its lead", stopped: "stopped", limited: s.limit && lifted(s.limit) ? "usage is back" : "out of usage" }[s.state] || s.state : "answered"}</span>`;
@@ -88,22 +88,10 @@ function fullView(sid, it, s, harness) {
   const full = hvp ? { ...hvp, forKey: `h|${sid}|${hv.id}` } : rvp ? { ...rvp, forKey: `r|${sid}|${rv.all[rv.at].key}` } : null;
   return { full, reading: !!rvp };
 }
-/** The pane's head: the project, the agent, the name, its chips, the pill, and its buttons. The badge
- *  already says which agent: no "Claude Code" beside it. */
-function activeHead(a) {
-  const { it, s, sid, harness, project, pending, ch } = a;
-  const closable = sid && svClosable({ sid, st: pending && it.kind !== "waiting" ? "asks" : s?.state || "idle" });
-  // Its state's dot first (#865, the headers' option B): the working green while it works, else ink.
-  return `<div class="ap-head">${s ? `<i class="ap-dot${s.state === "working" ? " w" : ""}" aria-hidden="true"></i>` : ""}${s?.watch_ms ? watchMark(project) : ""}${badge(harness)}${nameHead(sid, project)}${a.onMachine}${a.pill}${sid ? agentChips(sid) + crewHead(sid) + titleChips(sid) : ""}${ch ? `<button class="btn small commit-btn" data-act="commit" data-id="${esc(it.id)}">Commit</button>` : ""}<span class="grow"></span>
-      ${sid ? moreMenu(sid, s, closable) : ""}
-      ${s && harness === "claude" ? `<button class="btn btw-btn ${btwFor === sid ? "on" : ""}" data-act="btw" data-sid="${esc(sid)}">btw</button>` : ""}
-      ${s?.state === "working" ? `<button class="btn deny" data-act="interrupt" data-sid="${esc(sid)}" title="Stop it mid-turn (Esc twice)">Stop</button>` : ""}
-      ${closable ? closeBtn(sid) : ""}${focus && s?.state !== "working" ? `<span class="esc-hint">esc</span>` : ""}</div>`;
-}
 /** The chat's body: its messages (chatHtml, `page` as it takes it), the rename notice and its status line.
  *  The crew's page draws the same body on its left (team_page.js). */
 function chatBody(it, s, harness, sid, page = null) {
-  return chatHtml(it, s, harness, true, page) + keyed(renameNotice(s), "rename") + keyed(statusLine(it, s, true), "status");
+  return chatHtml(it, s, harness, true, page) + keyed(renameNotice(s), "rename") + keyed(statusLine(it, s), "status");
 }
 /** The chat area: the full view in its place, or the chat's body (with `crew.extra`, the crew's page's rows placed in
  *  it by time: chatHtml's `page`). Drawn as the Desk draws it (desk/page.js deskChatPage, #872): what you and the AI
@@ -122,14 +110,16 @@ function openPane(a, full, crew = null) {
   // The crew's page showing something else on its left (a teammate, Needs you): that in the pane's place, over its
   // Needs you and box.
   if (crew?.view) return `<div class="active-pane cp-alt">${crew.view}${paneFoot(a, null, crew)}</div>`;
+  // Its tab row and the open tab's page in the chat's place (extensions.js sessTabsOf).
+  const tabs = sid ? sessTabsOf(sid) : { row: "", page: () => "" };
   return `<div class="active-pane ${s?.state === "working" || s?.compacting_ms ? "busy" : ""}">${sweep(sid, s)}
-    ${activeHead(a)}
+    ${deskHead({ board: a })}
     ${btwPanel(sid)}
     ${subHead(s?.cwd || a.it?.cwd, sid)}
     ${sid ? addOn.chatTop(sid, { crew: !!crew }) : ""}
     ${sid ? `<div class="ap-bar">${barLabels(sid)}${bar(sid)}${barKey(sid)}</div>` : ""}
-    ${sessTabs(sid)}
-    ${activeChat(a, full, crew)}${extSlot(sid)}${diffSlot(sid)}${bgSlot(sid)}
+    ${tabs.row}
+    ${activeChat(a, full, crew)}${tabs.page()}
     ${paneFoot(a, full, crew)}${sid ? continueCover(sid) : ""}</div>`;
 }
 /** Under the chat: the full view's own foot, or the reply being read out, the crew's tray and the box (or the ask's
@@ -139,7 +129,7 @@ function paneFoot(a, full, crew = null) {
   const { sid, foot } = a;
   // Every helper, crew too (agents.js boardAgents), on the box: it stays put however far up you scroll the chat. Not
   // while the Agents or Scripts tab is open: they list them, so the same rows aren't there twice.
-  return full ? full.foot : listenLine(sid) + (crew ? crew.needs : sid && !["agents", "scripts"].includes(bgTabOn.get(sid)) ? boardAgents(sid) : "") + foot;
+  return full ? full.foot : listenLine(sid) + (crew ? crew.needs : sid && !["agents", "scripts"].includes(chatTabOnBoard(sid)) ? boardAgents(sid) : "") + foot;
 }
 /** What the pane draws for open card or session `cur` (current()): its item and session, its agent, project, whether
  *  it waits on you, the head's pill and the foot. The mini window draws the same chat from it (mini.js). */
@@ -173,7 +163,7 @@ function activePane(crew = null) {
   // Restarting (after an MCP change): covered until it's back, with nothing to press meanwhile.
   const rs = sid && state.restarting?.[sid];
   if (rs) return `<div class="active-pane restarting">
-    <div class="ap-head">${badge(harness)}${nameHead(sid, project)}${onMachine}<span class="pill soft">restarting</span><span class="grow"></span></div>
+    <div class="ap-head">${agentBadge(harness)}${nameHead(sid, project)}${onMachine}<span class="pill soft">restarting</span><span class="grow"></span></div>
     ${subHead(s?.cwd || it?.cwd, sid)}
     ${chatBox(`m|${sid}`, chatHtml(it, s, harness, true))}${foot}${restartCover(rs, nameOf(sid, project))}</div>`;
   // A reply in the reader: the pane is the reader's (its bar names the session), the box out of the way.

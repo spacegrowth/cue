@@ -9,10 +9,15 @@
 //   Uncommitted           everything not committed in the session's folder, whoever changed it
 // A crew member's Diff (team.js) opens it on that member's files only, its diff as the hub reads it (team_action
 // "diff"), a chip on top to go back to the whole diff.
-// The page is one element kept across redraws (so the list stays where you scrolled),
-// moved into its slot after each draw (placeDiff). It follows the open session whether it shows or not, so the tab
-// and its count show before it's opened.
-const DIFF_TAB = ":diff";   // its place in extTabOf (extensions.js): no extension's name has a colon
+// It is every chat's Files tab (step 9 of docs/chat-surfaces-inventory.md): the Board's session pane, a Desk session's
+// or item's page (the same sections, then one per item the session worked on: "#id · title" with that item's files)
+// and a Desk crew member's page (that member's files only, as its Diff). One page at a time shows, so it is one element
+// kept across redraws (so the list stays where you scrolled, per surface), moved into its slot after each draw
+// (placeDiff). It follows the open session (on the Desk, the page whose tab row asked for it, diffWant) whether it
+// shows or not, so the tab and its count show before it's opened.
+const DIFF_TAB = ":diff";   // its tab's data-stab (extensions.js): no extension's name has a colon
+/** What a chat's Files tab says while its session hasn't changed a file (the Board's and the Desk's, chat/tabs.js). */
+const DIFF_EMPTY = "No files changed in this session yet.";
 const DIFF_SCOPES = [["edits", "This session's edits"], ["turn", "This turn"], ["session", "Whole session"], ["uncommitted", "Uncommitted"]];
 const DIFF_SINCE = { edits: "not committed yet", turn: "since its latest turn began", session: "since its first turn here", uncommitted: "not committed" };
 /** How many files each list shows before "and N more files ›" (as the Desk's). */
@@ -21,9 +26,17 @@ const DIFF_LIST_FIRST = 3;
 const DIFF_BULK = 20;
 const diffTabs = new Map();   // sid → { badge: "17" (its file count), any: it has changes }
 /** What the page shows: the session, its scope, and a crew member's files when it's filtered to them. */
-const dv = { el: null, cur: null, scope: null, seq: 0, key: "", picked: false, noTools: false, files: [], secs: [], top: 0, member: null };
+const dv = { el: null, cur: null, scope: null, seq: 0, key: "", picked: false, noTools: false, files: [], secs: [], top: 0, member: null,
+  tgt: null, tops: new Map(), items: [], itemSig: "[]", last: null };
+/** What the page is for: `{ key, sid }`, the surface (its scroll kept by `key`) and the session it reads; on the Desk
+ *  `desk: true`, with `items()` (each item's section: { head, files: parsed or null while read, names, cwd }) or
+ *  `member` (a crew member's files only: { sid: its lead, agent, name, fixed: true }) and `sig` (read again when it
+ *  changes). The Board's is its open session's; the Desk's is the last asked for by a Desk tab row in this draw. */
+let dvDeskWant = null;
+/** A Desk chat's Files tab, drawn: the page is for target `t` (see dvDeskWant) after this draw. */
+const diffWant = (t) => { dvDeskWant = t; };
 
-const diffOn = (sid) => !!sid && extTabOf.get(sid) === DIFF_TAB;
+const diffOn = (sid) => !!sid && chatTabOnBoard(sid) === "files";
 const dvBase = (s, sc) => (sc === "turn" ? s.turn_from : sc === "session" ? s.session_from : null);
 const dvUsable = (s, sc) => sc === "edits" || sc === "uncommitted" || !!dvBase(s, sc);
 const dvHome = (p) => p.replace(/^\/(Users|home)\/[^/]+/, "~");
@@ -104,7 +117,7 @@ function dvDrawScope() {
   const s = dv.cur, member = dvMemberOn();
   dvPart(".dv-seg").hidden = !!member;
   dvPart(".dv-seg").innerHTML = DIFF_SCOPES.map(([k, label]) => `<button data-dv-scope="${k}" class="${k === dv.scope ? "on" : ""}" ${s && dvUsable(s, k) ? "" : "disabled"}>${label}</button>`).join("");
-  dvPart(".dv-chip-at").innerHTML = member ? `<span class="dv-chip">${esc(member.name)}'s ${dvPlural(member.n ?? 0, "file")}<button data-dv-all aria-label="The whole diff">✕</button></span>` : "";
+  dvPart(".dv-chip-at").innerHTML = member && !member.fixed ? `<span class="dv-chip">${esc(member.name)}'s ${dvPlural(member.n ?? 0, "file")}<button data-dv-all aria-label="The whole diff">✕</button></span>` : "";
 }
 
 /** The tab's count and whether it shows: `badge` "" leaves the count off. Redraws when either changes. */
@@ -227,12 +240,12 @@ function dvFilesHtml(sections, bulk = [], quiet = []) {
   // another machine is never looked up here.
   const local = !(dv.cur && typeof sessionOf === "function" && sessionOf(dv.cur.id)?.machine);
   for (const q of quiet) { const h = q.head || quiet.head || "Also edited, nothing uncommitted now"; (groups.get(h) || groups.set(h, []).get(h)).push(q); }
-  return html + [...groups].map(([h, qs]) => `<div class="dv-quiet"><div class="dv-quiet-h">${esc(h)}</div>${qs.map((q) => { const cells = `<code>${esc(q.path)}</code>${q.note && q.note !== "no uncommitted changes" ? `<span>${esc(q.note)}</span>` : ""}`; return local ? `<button class="dv-quiet-r" data-dv-view="${esc(q.full || q.path)}">${cells}</button>` : `<div class="dv-quiet-r">${cells}</div>`; }).join("")}</div>`).join("");
+  return html + [...groups].map(([h, qs]) => `<div class="dv-quiet"><div class="dv-quiet-h">${esc(h)}</div>${qs.map((q) => { const cells = `<code>${esc(q.path)}</code>${q.note && q.note !== "no uncommitted changes" ? `<span>${esc(q.note)}</span>` : ""}`; return local ? `<button class="dv-quiet-r" data-dv-view="${esc(q.full || q.path)}"${q.cwd ? ` data-dv-cwd="${esc(q.cwd)}"` : ""}>${cells}</button>` : `<div class="dv-quiet-r">${cells}</div>`; }).join("")}</div>`).join("");
 }
 
 /** File `n` of the list, over the page, the tab's other files beside it (diff_overlay.js). */
 function dvOpenFile(n) {
-  const s = dv.cur, m = dvMemberOn(), name = s ? nameOf(s.id, sessionOf(s.id)?.project || "") : "";
+  const s = dv.cur, m = dvMemberOn(), name = m?.fixed ? m.name : s ? nameOf(s.id, sessionOf(s.id)?.project || "") : "";
   const sub = m ? `${m.name}'s files` : (DIFF_SCOPES.find(([k]) => k === dv.scope) || [])[1] || "";
   diffOverlay(name || "Files", sub, dv.files, n, dv.secs);
 }
@@ -246,27 +259,54 @@ function dvShow(s, files, bulk, note = "", quiet = [], edited = 0, sections = nu
   dvPart(".dv-sum").innerHTML = (count ? `<b>${dvPlural(count, "file")}</b> <span class="dv-n"><span class="dv-add">+${add}</span> <span class="dv-del">−${del}</span></span> · ${what}${since}` : scope === "edits" && !edited ? "It hasn't edited any files" : `No changes ${since}`) + also;
   const auto = scope === "edits" || scope === "turn";
   dvTab(s.id, auto ? (count ? String(count) : "") : undefined, auto || !dv.picked ? count > 0 || bulk.length > 0 : undefined);
-  if (note) return dvNote(why + note);
-  if (!count && !bulk.length && !quiet.length && !(sections || []).some((x) => x.files.length)) return dvNote(why + `<div class="dv-note">${scope === "edits" ? "It hasn't edited any files yet." : `No changes ${since}.`}</div>`);
+  dv.last = [s, files, bulk, note, quiet, edited, sections];
+  // On the Desk, each item's files after git's (dvItemParts).
+  const it = dvItemParts();
+  if (note) return dvNote(why + note + (it.any ? dvFilesHtml(it.secs, [], it.quiet) : ""));
+  // Nothing at all and no view picked (the tab is always there): the one line every chat's Files says.
+  if (!count && !bulk.length && !quiet.length && !(sections || []).some((x) => x.files.length) && !it.any) return dvNote(!dv.picked ? `<div class="dv-note">${DIFF_EMPTY}</div>`
+    : why + `<div class="dv-note">${scope === "edits" ? "It hasn't edited any files yet." : `No changes ${since}.`}</div>`);
   // A list only: a file's lines are drawn when it's opened over the page, so a change to hundreds of files stays quick.
-  dvNote(why + dvFilesHtml(sections || [{ head: DIFF_SCOPES.find(([k]) => k === scope)[1], files }], bulk, quiet));
+  dvNote(why + dvFilesHtml([...(sections || [{ head: DIFF_SCOPES.find(([k]) => k === scope)[1], files }]), ...it.secs], bulk, [...quiet, ...it.quiet]));
+}
+
+/** The items' sections (a Desk session's, dv.items): each item's files read, as a section of the list; the files it
+ *  says it's on that have no change to show (not read yet, or nothing left), as plain names under its heading, each
+ *  opening the file as it is. `any`: there's something to list. */
+function dvItemParts() {
+  const secs = [], quiet = [];
+  for (const x of dv.items) {
+    const files = x.files || [];
+    if (files.length) secs.push({ head: x.head, files });
+    else for (const p of x.names) quiet.push({ path: p, full: p, note: "", head: x.head, cwd: x.cwd || "" });
+  }
+  return { secs, quiet, any: secs.length > 0 || quiet.length > 0 };
+}
+/** The Files page shown on the Desk: its items as they are now (each item's files are read as they're asked for);
+ *  changed since the list was drawn, it's drawn again from the git it last read. */
+function dvItemsNow() {
+  const list = dv.tgt?.items ? dv.tgt.items() : [];
+  const sig = JSON.stringify(list.map((x) => [x.head, x.files ? x.files.map((f) => [f.path, f.add, f.del]) : null, x.names]));
+  if (sig === dv.itemSig) return;
+  dv.itemSig = sig;
+  dv.items = list;
+  if (dv.last && !dvMemberOn()) dvShow(...dv.last);
 }
 
 // ---------- a crew member's files ----------
 /** The crew member the page is filtered to, when it's for the session showing. */
-const dvMemberOn = () => (dv.member && dv.cur && dv.member.sid === dv.cur.id ? dv.member : null);
+const dvMemberOn = () => dv.tgt?.member || (dv.member && dv.cur && !dv.tgt?.desk && dv.member.sid === dv.cur.id ? dv.member : null);
 
 /** A crew member's Diff (team.js): the session's Files tab, on that member's files. */
 function diffShowMember(sid, agent, name) {
-  bgTabOn.delete(sid);
-  extTabOf.set(sid, DIFF_TAB);
+  chatTabSetBoard(sid, "files");
   dv.member = { sid, agent, name, n: null };
-  if (dv.cur?.id === sid) dvLoad();
+  if (dv.cur?.id === sid && !dv.tgt?.desk) dvLoad();
   renderMain();
 }
 
 async function dvLoadMember(my) {
-  const m = dv.member, s = dv.cur;
+  const m = dvMemberOn(), s = dv.cur;
   dvDrawScope();
   dvPart(".dv-sum").textContent = "";
   dvNote(`<div class="dv-note">Reading its diff…</div>`);
@@ -274,7 +314,9 @@ async function dvLoadMember(my) {
   try { text = await invoke("team_action", { sessionId: m.sid, agent: m.agent, action: "diff" }); }
   catch (e) { if (my === dv.seq) dvNote(`<div class="dv-note">Couldn't read its diff: ${esc(e?.message || e)}</div>`); return; }
   if (my !== dv.seq) return;
-  const { files, notes } = diffParse(text);
+  const parsed = diffParse(text);
+  // On its own page (the Desk's), without its scratch files and installed packages, as its row lists them.
+  const files = m.fixed && typeof deskMateShown === "function" ? deskMateShown(parsed.files) : parsed.files, notes = parsed.notes;
   // Its files outside its own folder: each one's repo, so a file can say which repo it's in.
   const t = (sessionOf(m.sid)?.team || []).find((x) => x.agent_id === m.agent || x.call === m.agent) || {};
   const given = t.files || [], folder = t.worktree || s.folder || "";
@@ -291,6 +333,7 @@ async function dvLoadMember(my) {
   }
   const spans = diffRepos(files, given, home, tops);
   m.n = files.length;
+  if (m.fixed) dvTab(dv.tgt.key, files.length ? String(files.length) : "", files.length > 0);
   dvDrawScope();
   const { add, del, count } = dvCounts(files);
   dvPart(".dv-sum").innerHTML = count ? `<span class="dv-n"><span class="dv-add">+${add}</span> <span class="dv-del">−${del}</span></span> · not committed yet` : "";
@@ -304,32 +347,39 @@ async function dvLoadMember(my) {
 }
 
 // ---------- the tab, its slot, and following the open session ----------
-/** The tab's button, for a session with changes (or the tab open), with its count. */
-function diffTabBtn(sid) {
-  const t = diffTabs.get(sid), on = diffOn(sid);
-  if (!on && !t?.any) return "";
-  return `<button class="stab ${on ? "on" : ""}" data-stab="${DIFF_TAB}" data-sid="${esc(sid)}">Files${t?.badge ? `<span class="stab-n">${esc(t.badge)}</span>` : ""}</button>`;
-}
+/** The tab's count, after its word. */
+const diffBadge = (sid) => { const b = diffTabs.get(sid)?.badge; return b ? `<span class="stab-n">${esc(b)}</span>` : ""; };
 /** Where the page goes, in place of the chat (extensions.js placeExt hides the chat under it). */
 const diffSlot = (sid) => (diffOn(sid) ? `<div class="dv-slot" data-diff-slot></div>` : "");
 
-/** Cue's view of the open session changed (a different one, or a turn began or ended): read it again. */
-function dvFollow(sid) {
-  const s = sid ? extSessionInfo(sid) : null;
-  const key = s ? JSON.stringify([s.id, s.state, s.turn_from?.commit, s.session_from?.commit]) : "";
-  if (key === dv.key) { dv.cur = s || dv.cur; return; }
-  const other = !dv.cur || !s || dv.cur.id !== s.id;
+/** Cue's view of the page's session changed (a different one or surface, or a turn began or ended): read it again.
+ *  `t`: what the page is for (dvDeskWant), null for nothing. */
+function dvFollow(t) {
+  const s = t?.sid ? extSessionInfo(t.sid) : null;
+  const key = s ? JSON.stringify([t.key, s.id, s.state, s.turn_from?.commit, s.session_from?.commit, t.sig || ""]) : "";
+  if (key === dv.key) { dv.cur = s || dv.cur; if (t) dv.tgt = t; return; }
+  const other = !dv.cur || !s || dv.tgt?.key !== t.key;
+  // Each surface keeps where its list was scrolled.
+  if (other && dv.tgt) dv.tops.set(dv.tgt.key, dv.top);
   dv.key = key;
   dv.cur = s;
-  if (other) { dv.scope = null; dv.noTools = false; dv.top = 0; if (dv.member && dv.member.sid !== s?.id) dv.member = null; }
+  dv.tgt = s ? t : null;
+  if (other) {
+    dv.scope = null; dv.noTools = false; dv.top = (s && dv.tops.get(t.key)) || 0; dv.items = []; dv.itemSig = "[]"; dv.last = null;
+    if (dv.member && dv.member.sid !== s?.id) dv.member = null;
+  }
   if (s) dvLoad();
 }
 
-/** After each draw: follow the open session, and put the page in its slot (where it was scrolled). */
+/** After each draw: follow the open session (on the Desk, the page whose Files tab was drawn), and put the page in its
+ *  slot (where it was scrolled). */
 function placeDiff() {
-  dvFollow(openSid());
-  const slot = document.querySelector(".active-pane [data-diff-slot]");
+  const desk = view === "desk", sid = desk ? null : openSid();
+  dvFollow(desk ? dvDeskWant : sid ? { key: chatTabBoardKey(sid), sid } : null);
+  dvDeskWant = null;
+  const slot = document.querySelector(desk ? ".dk-right [data-diff-slot]" : ".active-pane [data-diff-slot]");
   if (!slot) return;
+  dvItemsNow();
   const el = dvElement(), top = dv.top;
   if (el.parentNode !== slot) { slot.append(el); el.querySelector(".dv-body").scrollTop = top; }
 }
@@ -340,7 +390,7 @@ if (typeof document !== "undefined") document.addEventListener("click", (e) => {
   const t = e.target.closest?.("[data-dv-scope], [data-dv-refresh], [data-dv-all], [data-dv-file], [data-dv-view]");
   if (!t) return;
   e.stopPropagation();
-  if (t.dataset.dvView != null) return fileView(t.dataset.dvView, dv.cur?.id || null);
+  if (t.dataset.dvView != null) return fileView(t.dataset.dvView, dv.cur?.id || null, t.dataset.dvCwd || null);
   if (t.dataset.dvFile != null) return dvOpenFile(+t.dataset.dvFile);
   if (t.dataset.dvAll != null) { dv.member = null; dv.top = 0; return dvLoad(); }
   if (t.dataset.dvRefresh != null) return dvLoad();

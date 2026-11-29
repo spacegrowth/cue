@@ -891,10 +891,14 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
     await page.locator('[data-team-sw="lead"][data-team-mode="off"]').click();
     expect((await cue.called("team_mode", { sessionId: "lead" })).args.mode).toBe("off");
     await expect(page.locator(".team-sw button.on").first()).toHaveText("Never");
-    await expect(page.locator(".team-sw").nth(1).locator("button.on"), "Review: only code in a repo, the default").toHaveText("Code in a repo");
+    await expect(page.locator(".team-sw").nth(1).locator("button.on"), "Review: only if it changed files, the default").toHaveText("Only if it changed files");
+    // Its four choices stay on one line, none cut off (the longest: "Only if it changed files").
+    const fit = await page.locator(".team-sw").nth(1).evaluate((el) => ({ rows: new Set([...el.children].map((b) => b.offsetTop)).size, cut: [...el.children].some((b) => b.scrollWidth > b.clientWidth + 1) }));
+    expect(fit, "one row, nothing cut").toEqual({ rows: 1, cut: false });
+    if (process.env.SHOT_DIR) await page.locator(".crew-menu").screenshot({ path: `${process.env.SHOT_DIR}/crew-menu.png` });
     await page.locator('[data-crew-review="lead"][data-crew-mode="commit"]').click();
     await cue.called("crew_review", { sessionId: "lead", mode: "commit" });
-    await expect(page.locator(".team-sw").nth(1).locator("button.on")).toHaveText("Just commit");
+    await expect(page.locator(".team-sw").nth(1).locator("button.on")).toHaveText("Never, just commit");
     await expect(page.locator(".crew-foot")).toContainText("committed to its branch as it finishes, with no review");
     await page.locator('[data-crew-commit="lead"][data-crew-mode="wait"]').click();
     expect((await cue.called("crew_commit", { sessionId: "lead" })).args.mode).toBe("wait");
@@ -1010,9 +1014,9 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
     await expect(page.locator(".dv-chip")).toHaveCount(0);
     await expect(page.locator(".dv-seg")).toBeVisible();
     await expect(page.locator(".dv-body .ib-file")).toHaveCount(0);
-    // Chat, and the Files tab goes: the lead has no changes of its own.
+    // Chat: the Files tab stays, as every tab does, with no count (the lead has no changes of its own).
     await page.locator('.stab[data-stab=""]').click();
-    await expect(page.locator('.stab[data-stab=":diff"]')).toHaveCount(0);
+    await expect(page.locator('.stab[data-stab=":diff"]')).toHaveText("Files");
   });
 
   test("what Cue will send the lead once it's free waits on the member's row, never in the chat; Skip takes a review off the queue", async ({ cue, page }) => {

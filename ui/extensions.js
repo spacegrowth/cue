@@ -7,7 +7,6 @@
 const EXT_ORIGIN = "cueext://localhost";
 let extList = [];
 const extFrames = new Map();   // name → its iframe, for as long as Cue runs
-const extTabOf = new Map();    // session id → the tab it's on (an extension's name); none: Chat
 const extBadges = new Map();   // `${name}|${sid}` → the short text on its tab ("4 +98 −9")
 const extRan = new Map();      // name → the last command line it ran
 const extSent = new Map();     // name → the session info it was last sent (as JSON)
@@ -29,7 +28,8 @@ const extOf = (name) => extList.find((e) => e.name === name);
 const extTabs = () => extList.filter((e) => e.tab && e.enabled);
 const extCan = (e, cap) => (e?.capabilities || []).includes(cap);
 const openSid = () => quietOpen || active?.sid || null;
-const extOn = (sid) => { const n = sid && extTabOf.get(sid); return n && extOf(n)?.enabled ? n : null; };
+/** The extension whose tab session `sid` shows (its tab is "ext:<name>" in chat/tabs.js chatTabOf), if it's on. */
+const extOn = (sid) => { const t = chatTabOnBoard(sid), n = t.startsWith("ext:") && t.slice(4); return n && extOf(n)?.enabled ? n : null; };
 
 function extFrame(e) {
   let f = extFrames.get(e.name);
@@ -46,17 +46,23 @@ function extFrame(e) {
   return f;
 }
 
-/** The row under the activity bar: Chat, Activity, Agents (background.js), Files (diff.js),
- *  then a tab per extension that has one. */
-function sessTabs(sid) {
-  const tabs = extTabs();
-  if (!sid) return "";
-  const on = extOn(sid);
-  const ran = on && extRan.get(on);
-  return `<div class="stabs"><span class="tabtrk" role="tablist"><button class="stab ${on || diffOn(sid) || bgTabOn.has(sid) ? "" : "on"}" data-stab="" data-sid="${esc(sid)}">Chat</button>${bgTabBtn(sid)}${diffTabBtn(sid)}${tabs.map((e) => {
-    const b = extBadges.get(`${e.name}|${sid}`);
-    return `<button class="stab ${on === e.name ? "on" : ""}" data-stab="${esc(e.name)}" data-sid="${esc(sid)}">${esc(e.tab)}${b ? `<span class="stab-n">${esc(b)}</span>` : ""}</button>`;
-  }).join("")}</span>${ran ? `<span class="stab-ran">ran <code>${esc(ran)}</code></span>` : ""}</div>`;
+/** The Board's tabs for session `sid` (the row under the activity bar), drawn as every chat's (chat/tabs.js chatTabs), its open one kept by
+ *  chatTabBoardKey: Chat (nothing set), Activity, Decisions, Agents, Scripts (background.js), Files (diff.js, its count once it
+ *  has changes), then a tab per extension that has one. Gives the row and `page()`, the open tab's slot in
+ *  the chat's place ("" for Chat). */
+function sessTabsOf(sid) {
+  // Decisions: its own judgment calls and its crew's (chat/tabs.js chatTabSessCalls), with its Desk's when it's on one.
+  const ctx = { sid, d: deskForSession(sid), item: null, calls: chatTabSessCalls };
+  const bg = (id) => ({ id, attr: `data-bg-tab="${id}"`, page: () => bgSlot(sid, id, id === "activity" ? bgActPage(sid) : CHAT_TABS[id].page(ctx)) });
+  // Files is always there, as every other tab is (tabs that came and went confused): its count once it has changes.
+  const files = { id: "files", attr: `data-stab="${DIFF_TAB}"`, badge: () => diffBadge(sid), page: () => diffSlot(sid) };
+  const exts = extTabs().map((e) => ({
+    id: `ext:${e.name}`, label: () => e.tab, attr: `data-stab="${esc(e.name)}"`, page: () => extSlot(sid),
+    badge: () => { const b = extBadges.get(`${e.name}|${sid}`); return b ? `<span class="stab-n">${esc(b)}</span>` : ""; },
+  }));
+  const on = extOn(sid), ran = on && extRan.get(on);
+  return chatTabs(chatTabBoardKey(sid), [{ id: "chat", attr: `data-stab=""`, page: () => "" }, bg("activity"), bg("decisions"), bg("agents"), bg("scripts"), files, ...exts],
+    ctx, { look: "board", after: ran ? `<span class="stab-ran">ran <code>${esc(ran)}</code></span>` : "" });
 }
 /** Where the tab's page goes, in place of the chat (the chat's element stays, hidden: see placeExt). */
 const extSlot = (sid) => (extOn(sid) ? `<div class="ext-slot" data-ext-slot></div>` : "");
@@ -82,8 +88,8 @@ document.addEventListener("click", (e) => {
   const t = e.target.closest?.("[data-stab]");
   if (!t) return;
   e.stopPropagation();
-  bgTabOn.delete(t.dataset.sid);
-  if (t.dataset.stab) extTabOf.set(t.dataset.sid, t.dataset.stab); else extTabOf.delete(t.dataset.sid);
+  const v = t.dataset.stab;
+  chatTabSetBoard(t.dataset.sid, !v ? "" : v === DIFF_TAB ? "files" : `ext:${v}`);
   renderMain();
 }, true);
 

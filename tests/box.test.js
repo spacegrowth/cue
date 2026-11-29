@@ -38,7 +38,7 @@ for (const f of ["box/markup.js", "box/send.js", "box/end.js", "chat/send.js", "
 // What the builders call that isn't theirs to draw.
 Object.assign(ctx, {
   cmdMenu: (k) => `<cmd ${k}>`, slashHint: (k) => `<hint ${k}>`, quickRow: (a, sid, kind = "session") => (ctx.QUICK_BY_CHAT[kind]?.length === 0 ? "" : `<quick ${a}>`), now: () => 1000,
-  // Today's Desk: the new layout's box (desk/view.js deskCBox) isn't one of the builders checked here.
+  // Today's Desk: the new layout's box (desk/view.js deskChatBox) isn't one of the builders checked here.
   deskCOn: () => false,
   deskBoxes: new Map(), deskSelection: () => "P", deskLeadName: () => "lead-1", deskLead: () => ({ sid: "L" }), deskLeadEnded: () => false, leadS: { session_id: "L", state: "waiting" }, deskLeadSession: () => ctx.leadS, deskOf: () => ({ project: "P" }), listenLine: (sid) => `<ls ${sid}>`,
   deskItem: (p, id) => ctx.items[id], items: {}, deskHolderSid: (it) => it?.holder?.sid || "", deskPickOptions: () => [],
@@ -88,7 +88,7 @@ const OLD_DESK = {
 };
 const deskD = { project: "P", items: [] };
 const same = (name, html) => assert.strictEqual(html, OLD_DESK[name], name);
-// The Desk has one layout since #748: a box to anyone but the lead is the lead's own composer (desk/view.js deskCBox),
+// The Desk has one layout since #748: a box to anyone but the lead is the lead's own composer (desk/view.js deskChatBox),
 // who it goes to in a tag at its left. Checked against what the old box said: the same "To …" words, text, suggestion
 // and quick phrases, in the composer, sent the same way.
 const unq = (h) => h.replace(/&quot;/g, '"');

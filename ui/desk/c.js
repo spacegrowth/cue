@@ -541,19 +541,6 @@ function deskCMore() {
 }
 window.addEventListener("resize", () => { if (view === "desk") deskCFitLists(); });
 document.addEventListener("scroll", (e) => { if (e.target?.dataset?.dknList) deskCMore(); }, true);
-/** The one header every page in the Desk's middle draws (#865, the headers' option B): the lead's chat, a session's,
- *  a crew member's and an item's. One line: its kind's icon, its kind ("Dispatcher", "Session", "Crew", "Task #12")
- *  and its name, where it stands in a few words, its buttons at the right; then one quiet line (what it's on, whose
- *  crew, who has the item). The same height, layout and type sizes on all four; anything more sits under it. */
-function deskHead({ kind, mark, name, state = "", turn = false, meta = "", acts = "" }) {
-  return `<div class="dkh" data-desk-head="${esc(kind)}"><div class="dkh-r"><h1 class="dkh-t">${deskKindIcon(kind)}<span class="dkh-k">${mark}</span><span class="dkh-sep">·</span><span class="dkh-n">${name}</span>${state ? `<span class="dkh-st">${esc(state)}${turn ? DESK_TURN : ""}</span>` : ""}</h1><div class="dkh-acts">${acts}</div></div><div class="dkh-m">${meta || "&nbsp;"}</div></div>`;
-}
-/** A session's buttons in its header: ⋯ (its menu), btw, Stop while it works, Close when it can be closed; as the
- *  Board's top bar has them (chat/pane.js activeHead), without hover words. */
-function deskCSessActs(sid, s) {
-  const closable = svClosable({ sid, st: s?.state || "idle" });
-  return `${moreMenu(sid, s, closable)}${s?.harness === "claude" ? `<button class="btn btw-btn ${btwFor === sid ? "on" : ""}" data-act="btw" data-sid="${esc(sid)}">btw</button>` : ""}${s?.state === "working" ? `<button class="btn deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : ""}${closable ? closeBtn(sid) : ""}`.replace(/ title="[^"]*"/g, "");
-}
 /** A session's state in a word or two for its header ("Working", "Asks you", "Idle"). */
 const deskHeadWord = (s) => { const w = s ? deskSessWithHelpers(s)[1] : "idle"; return w ? w[0].toUpperCase() + w.slice(1) : ""; };
 /** An opened item's state in a few words, for its head between its number and its title ("Ready to check", "Pick
@@ -691,60 +678,32 @@ function deskCItemActs(i, d) {
   const rows = deskItemActivity(d, i);
   return rows.length ? deskSec("Activity", `<div class="dk-moves dkn-iact">${rows.map((r) => deskActRowHtml(r, d)).join("")}</div>`) : "";
 }
-/** Each session's open tab on the new layout ("chat" | "files" | "activity"), by session: Chat unless you picked another. */
-const deskCSessTabs = new Map();
+/** Each session's open tab on the new layout ("chat" | "activity" | "agents" | "scripts" | "files"), by session: Chat unless you picked another.
+ *  The one row's store (chat/tabs.js chatTabOf), which the crew page reads by its own key too. */
+const deskCSessTabs = chatTabOf;
 /** A session's chat on the new layout (a session clicked on the left, or the item it's on): back, then the Board's own
- *  top bar for it (its name, state, chips, Commit, ⋯, btw, Stop: chat/pane.js activeHead), the item it's on, the item's
- *  bar when there is one, then Chat and Files (what it changed this turn, each opening its changes) as tabs, and the box.
+ *  top bar for it (its name, state, chips, Commit, ⋯, btw, Stop: chat/head.js deskHead), the item it's on, the item's
+ *  bar when there is one, then its tabs (Files: every chat's Files page, diff.js, with a section per item), and the box.
  *  No panel: Stop and the rest are in the bar, the files in their tab. */
 /** A crew member's page in the new layout (desk/thread.js deskCrewPane): back, its name with its state and Stop it, ⋯;
  *  the line saying whose crew and what it's on; then Chat (its steps), Files (what it changed) and Activity (its lead's
  *  Desk lines) as tabs; and the box to its lead. No panel. */
 function deskCCrewPage({ lead, key, t, it, leadName, back, word, dot, acts, main, files, d, foot }) {
-  const k = `crew:${lead}:${key}`, tab = ["files", "activity"].includes(deskCSessTabs.get(k)) ? deskCSessTabs.get(k) : "chat";
-  const rows = dkActivityOf(lead);
-  const b = (id, label) => `<button class="dkn-stab${tab === id ? " on" : ""}" role="tab" aria-selected="${tab === id}" data-desk-c-stab="${id}" data-sid="${esc(k)}">${label}</button>`;
-  const tabs = `<div class="dkn-stabs"><span class="tabtrk" role="tablist">${b("chat", "Chat")}${b("files", "Files")}${b("activity", "Activity")}</span></div>`;
-  const body = tab === "files" ? `<div class="dk-pane dkn-sfiles" data-scroll-key="cfiles:${esc(k)}">${files || `<div class="dk-quiet">Nothing changed yet.</div>`}</div>`
-    : tab === "activity" ? `<div class="dk-pane dkn-sfiles" data-scroll-key="cact:${esc(k)}">${rows.length ? `<div class="dk-prows">${rows.map((r) => deskActPanelRow({ at: r.at, line: r }, d)).join("")}</div>` : `<div class="dk-quiet">Nothing yet.</div>`}</div>`
-    : main;
+  const k = `crew:${lead}:${key}`;
+  // The one tab row (chat/tabs.js), its pages the member's own: its steps, what it changed, its lead's Desk lines.
+  const { row: tabs, page } = chatTabs(k, [{ id: "chat", page: () => main },
+    "files",
+    { id: "activity", page: () => { const rows = dkActivityOf(lead); return `<div class="dk-pane dkn-sfiles" data-scroll-key="cact:${esc(k)}">${rows.length ? `<div class="dk-prows">${rows.map((r) => deskActPanelRow({ at: r.at, line: r }, d)).join("")}</div>` : `<div class="dk-quiet">Nothing yet.</div>`}</div>`; } }], { files });
+  const body = page();
   // The Desk's one header (deskHead, #865).
   const head = deskHead({ kind: "crew", mark: "Crew", name: esc(t.name), state: word, acts,
     meta: `in <b>${esc(leadName)}</b>'s crew${it ? ` · on ${deskItemLink(it)} · ${esc(it.title)}` : t.what ? ` · on ${esc(t.what)}` : ""}` });
   return `<div class="dkn-sp dkn-crew" data-desk-page="crew"><div class="dkn-sback">${back}</div>${head}${tabs}<div class="dkn-spm">${body}${foot}</div></div>`;
 }
-/** Under this turn's files in a session's Files tab: each item it worked on, newest first, with the files that item
- *  changed (its commit's, or so far). */
+/** The items session `sid` worked on, newest first: a section each in its Files tab (chat/tabs.js chatTabFilesFor). */
 const deskCSessTasks = (d, sid) => (d.items || []).filter((i) => i.holder && i.holder.kind !== "crew" && i.holder.sid === sid).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0));
 /** The files item `i` says it's on, by path (its commit's while that waits). */
 const deskCFilesOn = (i) => (i.commit_wait?.files || i.files || []).map((f) => (Array.isArray(f) ? f[1] : f));
-/** Item `i`'s changed files as rows, each opening its diff over the Desk (desk.js deskShowFile, or `at(n)`'s: a
- *  session's Files tab opens it among all the tab's files); till they're read, the files it says it's on. "" when it
- *  has none. */
-function deskCItemFiles(i, at = (n) => `data-desk-diff-file="${esc(i.id)}" data-n="${n}"`) {
-  const on = deskCFilesOn(i);
-  if (!on.length && i.state !== "working") return "";
-  const files = deskDiffRead(i);
-  if (!files?.length) return on.map((p) => `<span class="dk-fc"><span class="dk-fc-p">${esc(p)}</span></span>`).join("");
-  return files.map((f, n) => `<button class="dk-fc" ${at(n)}><span class="dk-fc-p">${esc(f.path)}</span>${f.isNew ? `<span class="dk-fc-new">new</span>` : ""}<span class="dv-n dv-add">+${f.add}</span><span class="dv-n dv-del">−${f.del}</span></button>`).join("");
-}
-/** Each item's files under this turn's in a session's Files tab, drawn after deskSessFiles (which keeps the turn's).
- *  A click on any of the tab's files opens it over the Desk with all of them, a heading per section (deskShowTurnFile):
- *  what they are and in what order is kept in deskSessOv. */
-function deskCSessTaskFiles(d, sid) {
-  const turn = deskTurnDiff(sid), files = turn?.files ? [...(turn.shown || [])] : [];
-  const secs = files.length ? [{ head: `Changed this turn · ${files.length}`, n: files.length }] : [];
-  const html = deskCSessTasks(d, sid).map((i) => {
-    const got = deskDiffRead(i) || [], from = files.length;
-    const f = deskCItemFiles(i, (n) => `data-desk-turn-file="${esc(sid)}" data-n="${from + n}"`);
-    if (!f) return "";
-    files.push(...got);
-    if (got.length) secs.push({ head: `${deskNum(i)} · ${i.title || ""}`, n: got.length });
-    return deskPsec(`${deskNum(i)} · ${esc(i.title)}`, `<div class="dk-fcs">${f}</div>`, "dk-pfiles");
-  }).join("");
-  deskSessOv.set(sid, { files, secs });
-  return html;
-}
 /** What you sent from an opened item's box that its session's chat doesn't show yet (deskPend), as the chat's own
  *  outbox rows under the item's head: Sending till it's there, a send-back said so, red with Send again if it couldn't
  *  go. */
@@ -776,27 +735,19 @@ function deskCItemPending(i, s, d = deskOf(i.project)) {
 function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
   const s = sessionOf(sid);
   if (!s) return null;
-  // The Board's own top bar, without its hover words (none on the Desk), and under it, as on the Board, its folder
-  // (not on an item's page, whose head is the item's) and its last half hour as a bar (#865, the headers' option B).
-  // Its header is the Desk's one header (deskHead, #865): its kind and name, its state, its buttons; what it's on (else
-  // its folder) on the quiet line. On an item's page the item's header stands in for it.
+  // Its header is the one header (chat/head.js deskHead, #865): its kind and name, its state, the session's own buttons
+  // as the Board has them; what it's on (else its folder) on the quiet line. On an item's page the item's header stands
+  // in for it.
   const on = !item && deskSessItems(d, sid)[0], k = deskSessKind(sid, d);
-  const head = item ? "" : deskHead({ kind: k, mark: DESK_MARKS[k], name: esc(deskHolderName(sid)), state: deskHeadWord(s), acts: deskCSessActs(sid, s),
+  const head = item ? "" : deskHead({ kind: k, mark: DESK_MARKS[k], name: esc(deskHolderName(sid)), state: deskHeadWord(s), sid, s,
     meta: on ? `on ${deskItemLink(on)} · ${esc(on.title)}` : `<span class="dkh-path">${esc(homeless(s.cwd || ""))}</span>` });
   // No strip under it (#865): the header is all, as the lead's chat; where it stands is the header's state word.
   const track = "";
-  // This turn's files and each of its items' (its Files tab lists them all).
-  const n = (deskTurnDiff(sid)?.files || s.changes?.files || []).length + deskCSessTasks(d, sid).reduce((k, i) => k + (deskDiffs.get(deskDiffId(i))?.files || deskCFilesOn(i)).length, 0);
-  const tab = ["files", "activity"].includes(deskCSessTabs.get(sid)) ? deskCSessTabs.get(sid) : "chat";
-  const t = (k, label) => `<button class="dkn-stab${tab === k ? " on" : ""}" role="tab" aria-selected="${tab === k}" data-desk-c-stab="${k}" data-sid="${esc(sid)}">${label}</button>`;
-  // Activity (#789): the Desk's moves on the item open here (or, a session opened on its own, those in its chat and
-  // Cue's messages to it), which its chat no longer shows.
-  const acts = tab === "activity" ? (item ? deskItemActivity(d, item) : deskSessActivity(sid, d)) : null;
-  const tabs = `<div class="dkn-stabs"><span class="tabtrk" role="tablist">${t("chat", "Chat")}${t("files", `Files <span class="n">${n}</span>`)}${t("activity", "Activity")}</span></div>`;
-  let main;
-  if (tab === "activity") main = `<div class="dk-pane dk-moves dkn-sact" data-scroll-key="sact:${esc(sid)}:${esc(item?.id || "")}">${acts.length ? acts.map((r) => deskActRowHtml(r, d)).join("") : `<div class="dk-quiet">Nothing yet.</div>`}</div>`;
-  else if (tab === "files") main = `<div class="dk-pane dkn-sfiles" data-scroll-key="files:${esc(sid)}">${deskSessFiles(sid) || deskPsec("Changed this turn", `<div class="dk-quiet">Nothing yet.</div>`, "dk-pfiles")}${deskCSessTaskFiles(d, sid)}</div>`;
-  else {
+  // Chat · Activity · Decisions · Agents · Scripts · Files, the one tab row (chat/tabs.js) in the Board's order:
+  // Activity is the item's moves, or the session's (#789); Decisions its judgment calls (the item's, on an item's page); Agents and Scripts its background work, as the Board's tabs list it
+  // (background.js bgPage); Files counts this turn's files and each of its items' (its tab lists them all). Chat is its
+  // chat, built below.
+  const chat = () => {
     const lead = (state.desk?.projects || []).some((x) => deskLead(x)?.sid === sid);
     const pending = item ? deskCItemPending(item, s) : [];
     // Not started on the item yet (its card is in the bar, #626): its holder's own line only when it really asks you.
@@ -804,16 +755,22 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
     const rows = deskChatRows(s, { ...(lead ? { you: deskLeadNote } : { chat: item ? "item" : "session" }), ...(pending.length ? { pending } : {}) }), where = !notYet || asks ? statusLine(null, s) : "";
     const empty = !rows && !where ? `<div class="dk-empty" data-key="empty">Nothing said yet.</div>` : "";
     // By the way's panel over the chat, as on the Board (its button is in the head above, #832); the status line under
-    // it as on the Board too: a hand-off on its way and its background agents, not just where it is.
-    main = `${btwPanel(sid)}<div class="dk-chat" data-desk-chat="${esc(sid)}">${empty}${rows}${where ? keyed(where, "where") : ""}${cueInstallTray(sid)}</div>`;
-  }
+    // it as on the Board too: a hand-off on its way, not just where it is. Its agents are on the box (below).
+    return `${btwPanel(sid)}<div class="dk-chat" data-desk-chat="${esc(sid)}">${empty}${rows}${where ? keyed(where, "where") : ""}</div>`;
+  };
+  const { id: tab, row: tabs, page } = chatTabs(sid, [{ id: "chat", page: chat }, "activity", "decisions", chatTabDeskPane("agents"), chatTabDeskPane("scripts"), "files"], { sid, s, d, item, calls: chatTabSessCalls });
+  const main = page();
+  // Its agents on the box, as on the Board (chat/pane.js paneFoot, agents.js boardAgents, step 5 of
+  // docs/chat-surfaces-inventory.md): out of the chat's scroll, so they stay put however far up you read. Not while its
+  // Agents or Scripts tab is open: that lists them.
+  const strip = ["agents", "scripts"].includes(tab) ? "" : boardAgents(sid);
   // An item's page (its holder's chat under its bar) goes back to the list as an item without a holder does; a session
   // opened from the left has no back (deskChatBack).
   // An item's page: the item's head first, then its session's (#865); what to try at the chat's foot, over the box.
   return item
-    ? `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${deskBack("")}</div>${itemHead}${track}${tabs}<div class="dkn-spm">${main}${tab === "chat" ? deskCHowTo(item) : ""}${foot}</div></div>`
+    ? `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${deskBack("")}</div>${itemHead}${track}${tabs}<div class="dkn-spm">${main}${tab === "chat" ? deskCHowTo(item) : ""}${strip}${foot}</div></div>`
     // Opened from an item (#865): no ‹ back to it, the item list beside it is the way back.
-    : `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${from?.kind === "item" ? "" : deskChatBack(from, d)}</div>${head}${track}${tabs}<div class="dkn-spm">${main}${foot}</div></div>`;
+    : `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${from?.kind === "item" ? "" : deskChatBack(from, d)}</div>${head}${track}${tabs}<div class="dkn-spm">${main}${strip}${foot}</div></div>`;
 }
 /** Items you just sent back, by id: what was open on the Desk then (commit.js deskLooksPlace). Their rows stay where
  *  they were in Waiting on you till you open something else (#791), rather than jump up to Working under you. */
@@ -940,7 +897,9 @@ function deskCList(project, taskApprovals) {
   const qRow = deskQRow((i) => deskCLow(i, why(i))), lowRow = (i) => (queued.has(i) ? qRow(i) : deskCLow(i, why(i)));
   // Up next and Parked share the left column, one open at a time, as the Board's Starred and Recently answered do:
   // opening one folds the other (deskCLowFold slides it). Parked stays folded till you open it.
-  const nq = g.queued, up = deskCDrawer("next", "UP NEXT", nq.length, nq.length > 1 ? "drag to reorder" : "", nq.map(lowRow).join(""), "Nothing up next.", deskCLowOpen() === "next", true);
+  // What you just added and isn't here yet (#940): "Adding…" at Up next's foot, where its item lands.
+  const nq = g.queued, adding = deskQaPendingOf(project, d?.items), addN = adding.filter((p) => !p.failed).length;
+  const up = deskCDrawer("next", "UP NEXT", nq.length + addN, nq.length > 1 ? "drag to reorder" : "", nq.map(lowRow).join("") + adding.map(deskQaPendingRow).join(""), "Nothing up next.", deskCLowOpen() === "next", true);
   const parked = g.held.length ? deskCDrawer("parked", "PARKED", g.held.length, "press Start to begin one", g.held.map(lowRow).join(""), "", deskCLowOpen() === "parked", true) : "";
   const done = deskCDrawer("done", "DONE TODAY", doneToday.length, "", doneToday.map((i) => deskCLow(i, esc(deskCDoneLine(i)))).join(""), "Nothing done today.");
   requestAnimationFrame(deskCFitLists);
@@ -957,7 +916,7 @@ deskClicks({
   // All sessions too.
   deskCLead: () => { deskPick = null; deskTab = "lead"; readerView = null; deskShow(null); },
   deskCGear: (el) => deskSettingsOpen(el.dataset.deskCGear),
-  deskCStab: (el) => { deskCSessTabs.set(el.dataset.sid, el.dataset.deskCStab); renderMain(); },
+  deskCStab: (el) => { deskCSessTabs.set(el.dataset.sid, el.dataset.deskCStab); helperView = null; renderMain(); },
   // How to check at an item's chat's foot (#865): Fold to its line, Open to its steps; kept by item.
   deskCHow: (el) => { const id = el.dataset.deskCHow; deskCHowFold.set(id, !deskCHowFolded(id)); renderMain(); },
   deskCAll: (el) => {

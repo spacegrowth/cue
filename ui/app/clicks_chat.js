@@ -77,7 +77,7 @@ const THREAD_CLICKS = [
   rule("[data-copy-code]", (cc) => copyCode(cc)),
   rule("[data-run-code]", (rc) => runCode(rc)),
   // A card's "N agents" / "1 script" / "1 failed": open its session (its item, on a waiting card) on that tab.
-  rule("[data-bg-open]", (bo) => { const sid = bo.dataset.bgOpen, it = bo.closest("[data-big]")?.dataset.big; bgTabOn.set(sid, bo.dataset.bgOpenTab || "agents"); return it ? setActive(it) : openSession(sid); }),
+  rule("[data-bg-open]", (bo) => { const sid = bo.dataset.bgOpen, it = bo.closest("[data-big]")?.dataset.big; chatTabSetBoard(sid, bo.dataset.bgOpenTab || "agents"); return it ? setActive(it) : openSession(sid); }),
   // A stuck agent's Resume / Stop, before its row's own click (agents.js).
   rule("[data-ag-wake]", (b) => agentWake(b.dataset)),
   // A band from or to another session (thread.js peerMsgBand): Open its chat.
