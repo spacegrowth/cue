@@ -107,7 +107,7 @@ function deskTabOpen() {
 // ---------- + New: New session or New Desk ----------
 
 let newMenuOpen = false;
-/** + New in the header: a menu of New session (⌘N goes straight there), New Desk and New loop (Loops' ask, loops.js). */
+/** + New in the header: a menu of New session (⌘N goes straight there), New Desk and New loop (Loops' ask, ui/loops/list.js). */
 const newChip = () => `<span class="nw-wrap"><button class="hchip new-chip ${newMenuOpen ? "on" : ""}" data-new-menu aria-haspopup="menu" aria-expanded="${newMenuOpen}">+ New ▾</button>${newMenuOpen
   ? `<div class="nw-pop" role="menu"><button role="menuitem" data-lv="new" data-spot="1">New session<kbd>⌘N</kbd></button><button role="menuitem" data-desk-new-desk>New Desk</button><button role="menuitem" data-lp-ask-open>New loop</button></div>` : ""}</span>`;
 

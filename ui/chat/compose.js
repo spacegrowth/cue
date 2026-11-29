@@ -544,7 +544,7 @@ function chatSendBox(o) {
 }
 /** chatSendBox by place (the Board's callers): `images` false is a box without pictures or the session's tools (a parked
  *  session's Resume & send); `quick` its quick phrases' kind (true: the session's, false: none). */
-// A function, not a const: loops.js wraps it for a loop's chat.
+// A function, not a const: ui/loops/clicks.js wraps it for a loop's chat.
 function box(key, placeholder, label, attrs, images, alt = "", extra = "", quick = true, held = false) {
   return chatSendBox({ key, placeholder, label, attrs, images: !!images, alt, extra, held, kind: quick === true ? "session" : quick });
 }

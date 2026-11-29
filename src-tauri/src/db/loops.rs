@@ -154,7 +154,7 @@ pub struct More {
 
 /// The limits every way of starting a loop begins with (New loop's form, "Make this a loop", a chat's loop card), in
 /// one place: rounds, minutes of work, dollars. A template fills in its own (`templates`). The window's form has the
-/// same three (ui/loops.js LP_ROUNDS, LP_TIME, LP_SPEND); a test holds them equal.
+/// same three (ui/loops/core.js LP_ROUNDS, LP_TIME, LP_SPEND); a test holds them equal.
 pub const DEFAULT_ROUNDS: u32 = 5;
 pub const DEFAULT_TIME_MIN: u32 = 45;
 pub const DEFAULT_SPEND_USD: f64 = 10.0;
