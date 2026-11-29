@@ -47,7 +47,8 @@ function landsChange(desk, tab) {
   const model = d.model || "default";
   // Ask me first is on When it's done now (#943), opened in place.
   lands = ldfInit({ desk, tab: tab === "ask" ? "done" : tab || landsTabLast, askOpen: tab === "ask", edit: {}, set: { ...l.set }, steps, ab, mach, model });
-  lands.was = { set: { ...lands.set }, steps: { ...steps }, ticks: ab ? [...ab.stored] : null, mach: mach ? { list: [...mach.list], folders: { ...mach.folders }, at: { ...mach.at } } : null, model };
+  lands.ways = ldwInit(l);
+  lands.was = { ways: ldwCopy(lands.ways), set: { ...lands.set }, steps: { ...steps }, ticks: ab ? [...ab.stored] : null, mach: mach ? { list: [...mach.list], folders: { ...mach.folders }, at: { ...mach.at } } : null, model };
   renderMain();
 }
 /** How work lands as it's saved: your own steps go with a part only when that part is "Your own steps". */
@@ -62,7 +63,7 @@ function landsOut(set, steps) {
 }
 const landsSame = (x, y) => JSON.stringify(Object.keys({ ...x, ...y }).sort().map((k) => [k, x[k] ?? null])) === JSON.stringify(Object.keys({ ...x, ...y }).sort().map((k) => [k, y[k] ?? null]));
 /** What you changed on the screen and haven't saved: how work lands, Ask me before. */
-const landsSetChanged = (a) => !landsSame(landsOut(a.set, a.steps), landsOut(a.was.set, a.was.steps));
+const landsSetChanged = (a) => !landsSame({ ...landsOut(a.set, a.steps), ...ldwOut(a.ways) }, { ...landsOut(a.was.set, a.was.steps), ...ldwOut(a.was.ways) });
 const landsAskChanged = (a) => !!a.ab && [...a.ab.ticks].sort().join() !== [...a.was.ticks].sort().join();
 const landsModelChanged = (a) => (a.model || "default") !== (a.was.model || "default");
 const landsMachChanged = (a) => !!a.mach && (a.mach.list.join("\n") !== a.was.mach.list.join("\n") || a.mach.list.some((n) => !!n && (a.mach.folders[n] || "").trim() !== (a.was.mach.folders[n] || "").trim()) || Object.keys(a.mach.at).some((n) => a.mach.at[n] !== a.was.mach.at[n]));
@@ -83,7 +84,7 @@ function landsWhereNote() {
 /** The Desk whose settings show Ask me before for `project`, if any. */
 const landsDeskFor = (project) => (state.desk?.projects || []).find((d) => d.lead && d.lands && (d.ask_before?.project || d.workspace_project || d.lands.project) === project);
 /** The tabs, New Desk's steps after its first (#943 option F); the last one looked at opens next time. */
-const LD_TABS = [["tests", "Tests and checks"], ["done", "When it's done"], ["crew", "Crew"], ["where", "Where it works"], ["more", "More"]];
+const LD_TABS = [["tests", "Tests and checks"], ["done", "When it's done"], ["ways", "Ways to land"], ["crew", "Crew"], ["where", "Where it works"], ["more", "More"]];
 let landsTabLast = "tests";
 /** Where it works' and More's choices: those that can be picked, and those not built yet (shown, saying so). One the
  *  folder rules out isn't shown: the Desk's `why` says why. */
@@ -372,6 +373,66 @@ document.addEventListener("input", (e) => {
   // The foot says "Unsaved changes" and Save comes on; only it is drawn again, so the box keeps your caret.
   if (m === lands && was !== landsChanged(lands)) { const f = document.querySelector(".ld-dialog .ld-foot"); if (f) f.outerHTML = landsFoot(); }
 }, true);
+/** Ways to land (#954): a Desk can hold several named ways, and each item lands by one. The Desk's own way is first:
+ *  its steps are the ones Tests and checks and When it's done edit, so here it has only its name. Each way you add
+ *  has a name, a sentence saying when to use it, its steps before an item goes in and its steps after. One is the
+ *  default. On the screen: { base (the own way's name), def (-1 the own way, else which of `list`), list: [{ name,
+ *  when, check, after }] }, the steps one per line while you edit them. */
+const LDW_MOST = 5;
+function ldwInit(l) {
+  const all = l.ways || [], base = all.find((w) => w.base) || null;
+  const list = all.filter((w) => w !== base).map((w) => ({ name: w.name || "", when: w.when || "", check: (w.check_steps || []).join("\n"), after: (w.after_steps || []).join("\n") }));
+  return { base: base?.name || l.way_name || l.set?.way_name || "Standard", def: list.findIndex((w) => w.name === (l.way_default || "")), list };
+}
+const ldwCopy = (w) => (w ? { base: w.base, def: w.def, list: w.list.map((x) => ({ ...x })) } : null);
+const ldwLines = (text) => (text || "").split("\n").map((x) => x.trim()).filter(Boolean);
+/** The ways as they're saved: the ones you added, the own way's name, and the default's name ("" the own way). */
+const ldwOut = (w) => (w ? { ways: w.list.map((x) => ({ name: x.name.trim(), when: x.when.trim(), check_steps: ldwLines(x.check), after_steps: ldwLines(x.after) })), way_name: w.base.trim(), way_default: w.def < 0 ? "" : (w.list[w.def]?.name || "").trim() } : {});
+/** A new way's name: Quick, else Way 2, Way 3… past the names in use. */
+function ldwNewName(w) {
+  const used = new Set([w.base, ...w.list.map((x) => x.name)].map((x) => x.trim().toLowerCase()));
+  if (!used.has("quick")) return "Quick";
+  for (let n = 2; ; n++) if (!used.has(`way ${n}`)) return `Way ${n}`;
+}
+/** The tab: the Desk's own way, then each way you added, Add a way, and how to ask the lead for one. */
+function ldwPane(m) {
+  const w = m.ways;
+  const help = (k) => (ldfL(m)?.parts || []).find((p) => p.key === k)?.choices.find((c) => c.key === "command")?.hint || "";
+  const def = (n) => (w.def === n ? `<span class="dkw-tag ld-way-def">Default</span>` : `<button type="button" class="ld-lk" data-ld-way-act="default">Make default</button>`);
+  const name = (n, v) => `<input class="nf-in ld-way-name" type="text" maxlength="24" spellcheck="false" autocomplete="off" aria-label="Name of this way to land" placeholder="Name" data-ld-way-f="name" data-ld-way-n="${n}" value="${esc(v)}">`;
+  const steps = (n, x, k, label) => `<label class="ld-way-f"><span class="ld-label">${label}</span><textarea class="ld-cmd" rows="${landsRows(x[k])}" spellcheck="false" placeholder="One step per line, e.g. npm test" data-ld-way-f="${k}" data-ld-way-n="${n}">${esc(x[k])}</textarea>${help(k) ? `<span class="ld-hint ld-steps-help">${esc(help(k))}</span>` : ""}</label>`;
+  const own = `<div class="ld-q ld-way" data-ld-way="-1"><div class="ld-way-h">${name(-1, w.base)}<span class="grow"></span>${def(-1)}</div><div class="ld-hint">This Desk's own way. Its steps are the ones on Tests and checks and When it's done.</div></div>`;
+  const more = w.list.map((x, n) => `<div class="ld-q ld-way" data-ld-way="${n}"><div class="ld-way-h">${name(n, x.name)}<span class="grow"></span>${def(n)}<button type="button" class="ld-lk ld-way-rm" data-ld-way-act="remove">Remove</button></div>`
+    + `<label class="ld-way-f"><span class="ld-label">When to use it</span><input class="nf-in" type="text" maxlength="200" autocomplete="off" placeholder="One sentence, e.g. Notes and small text fixes." data-ld-way-f="when" data-ld-way-n="${n}" value="${esc(x.when)}"></label>`
+    + `${steps(n, x, "check", "Before it goes in")}${steps(n, x, "after", "After it's in")}<div class="ld-hint">One command per line. A box left empty runs nothing.</div></div>`).join("");
+  const add = w.list.length < LDW_MOST ? `<button type="button" class="btn" data-ld-way-act="add">Add a way</button>` : "";
+  return `${own}${more}<div class="ld-q ld-way-foot">${add}<div class="ld-hint">Or tell this Desk's lead what a way should do in plain words: it works out the steps and asks you before saving.</div></div>`;
+}
+// Make default, Remove and Add a way. A new way starts as a copy of the own way's steps, as the screen has them now.
+document.addEventListener("click", (e) => {
+  const b = lands?.ways && e.target.closest?.(".ld-dialog [data-ld-way-act]");
+  if (!b) return;
+  e.stopPropagation();
+  const w = lands.ways, act = b.dataset.ldWayAct, n = Number(b.closest("[data-ld-way]")?.dataset.ldWay ?? -1);
+  if (act === "default") w.def = n;
+  else if (act === "remove" && n >= 0) { w.list.splice(n, 1); w.def = w.def === n ? -1 : w.def > n ? w.def - 1 : w.def; }
+  else if (act === "add" && w.list.length < LDW_MOST) w.list.push({ name: ldwNewName(w), when: "", check: lands.set.check === "command" ? ldwLines(lands.steps.check).join("\n") : "", after: lands.set.after === "command" ? ldwLines(lands.steps.after).join("\n") : "" });
+  lands.leaving = false;
+  renderMain();
+  // A way just added: its name is ready to type over.
+  const f = act === "add" && document.querySelector(`.ld-dialog [data-ld-way-f="name"][data-ld-way-n="${w.list.length - 1}"]`);
+  if (f) { f.focus(); f.select(); }
+}, true);
+// A way's name, when to use it and its steps as you type: only the foot is drawn again, so the box keeps your caret.
+document.addEventListener("input", (e) => {
+  const t = lands?.ways && e.target.closest?.(".ld-dialog [data-ld-way-f]");
+  if (!t) return;
+  const was = landsChanged(lands), n = Number(t.dataset.ldWayN), k = t.dataset.ldWayF;
+  if (n < 0) lands.ways.base = t.value;
+  else if (lands.ways.list[n]) lands.ways.list[n][k] = t.value;
+  if (t.localName === "textarea") t.rows = Math.max(t.rows, landsRows(t.value));
+  if (was !== landsChanged(lands)) { const f = document.querySelector(".ld-dialog .ld-foot"); if (f) f.outerHTML = landsFoot(); }
+}, true);
 function landsHtml() {
   if (!lands) return "";
   const d = deskOf(lands.desk), l = d?.lands;
@@ -385,6 +446,7 @@ function landsHtml() {
   const pane = {
     tests: `${why}<div data-ld-sec="lands">${ldfTests(lands)}</div>`,
     done: `<div data-ld-sec="lands">${ldfDone(lands)}</div>`,
+    ways: `<div data-ld-sec="ways">${ldwPane(lands)}</div>`,
     crew: `<div data-ld-sec="crew">${ldfCrew(lands)}</div>`,
     where: `${why}<div data-ld-sec="lands">${part("where")}</div>${landsMach()}${landsAtOnce(l)}${landsModelRow()}`,
     more: `<div data-ld-sec="lands">${part("waits")}</div>${landsOld()}`,
@@ -429,7 +491,9 @@ function landsHeldApply(s) {
     const d = (s.desk?.projects || []).find((x) => x.project === desk);
     if (!d || Date.now() - h.at > LANDS_HELD_MS) { landsHeld.delete(desk); continue; }
     if ("model" in h) { if ((d.model || "") === h.model) delete h.model; else d.model = h.model; }
-    if ("lands" in h) { if (JSON.stringify(d.lands?.set) === JSON.stringify(h.lands.set)) delete h.lands; else d.lands = h.lands; }
+    // Its ways to land count too (#954): a save that changed only those has the same `set`.
+    const key = (l) => JSON.stringify([l?.set, l?.ways ?? null, l?.way_default ?? null]);
+    if ("lands" in h) { if (key(d.lands) === key(h.lands)) delete h.lands; else d.lands = h.lands; }
     if (!("model" in h) && !("lands" in h)) landsHeld.delete(desk);
   }
 }
@@ -440,9 +504,10 @@ function landsSave() {
   if (!a || a.busy || !landsChanged(a)) return;
   const jobs = [];
   if (landsSetChanged(a)) {
-    const set = landsOut(a.set, a.steps), steps = { ...a.steps };
+    // Its ways to land go with it: the ways you added, the Desk's own way's name, and which one items use.
+    const set = { ...landsOut(a.set, a.steps), ...ldwOut(a.ways) }, steps = { ...a.steps }, ways = ldwCopy(a.ways);
     jobs.push(invoke("desk_lands_set", { desk: a.desk, lands: set }).then(
-      (view) => { a.was.set = { ...a.set }; a.was.steps = steps; if (view?.set) landsKeep(a.desk, "lands", view); },
+      (view) => { a.was.set = { ...a.set }; a.was.steps = steps; a.was.ways = ways; if (view?.set) landsKeep(a.desk, "lands", view); },
       (e) => { throw `how work lands: ${e}`; },
     ));
   }

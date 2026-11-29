@@ -174,6 +174,16 @@ CueBridge.area("desk", (w) => {
       w.changed();
       return null;
     },
+    // The way an item lands by (#954): one of its Desk's ways, "" for the Desk's default; not once it has gone in.
+    desk_item_way: ({ id, way }) => {
+      const it = itemOf(id);
+      if (!it) throw "No such item";
+      if (it.landed_way || it.state === "done") throw "it has already gone in, by the way it had then";
+      if (way && !(deskOf(it.project).lands?.ways || []).some((x) => x.name === way)) throw `this Desk has no way to land called ${way}`;
+      Object.assign(it, { way: way || "", updated: secs() });
+      w.changed();
+      return null;
+    },
     desk_item_act: ({ id, act, text, images }) => {
       // A dropped item's kept copy (#608): Remove deletes it; Pick up again puts its item back, new, for the lead,
       // with the copy (desk/hub/turn/act.rs desk_kept_pickup).

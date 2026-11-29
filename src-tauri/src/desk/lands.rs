@@ -240,7 +240,7 @@ pub fn app_steps() -> Vec<String> {
 
 /// Why `steps` can't be after landing's steps in `place`: the app's built-in steps outside its own source, or not all
 /// three, in order, at the end.
-fn refused_app_steps(steps: &[String], place: Place) -> Result<(), String> {
+pub(crate) fn refused_app_steps(steps: &[String], place: Place) -> Result<(), String> {
     let at: Vec<usize> = (0..steps.len()).filter(|k| app_step(&steps[*k])).collect();
     if at.is_empty() {
         return Ok(());
@@ -307,6 +307,13 @@ pub struct Lands {
     pub check_steps: Vec<String>,
     /// After landing's steps, when it's your own ("command").
     pub after_steps: Vec<String>,
+    /// The Desk's other ways to land (desk/ways.rs), besides its own (the check and after landing above); none on a
+    /// Desk that never added one.
+    pub ways: Vec<crate::desk::ways::Way>,
+    /// What its own way is named ("Standard" unless renamed).
+    pub way_name: String,
+    /// The name of the way items land by unless one is picked: its own, or one of `ways`.
+    pub way_default: String,
 }
 
 impl Lands {
@@ -344,7 +351,7 @@ impl Lands {
         let names: Map<String, Value> = APP_STEPS.iter().filter_map(|(_, _, word)| self.app_step_name(word).map(|n| (word.to_string(), json!(n)))).collect();
         json!({ "where": self.at, "how": self.how, "check": self.check, "after": self.after, "push": self.push, "tests": self.tests, "waits": self.waits, "at_once": self.at_once,
             "crew_split": self.crew.split, "crew_at_once": self.crew.at_once, "crew_back": self.crew.back, "crew_review": self.crew.review, "crew_rounds": self.crew.rounds,
-            "check_steps": self.check_steps, "after_steps": self.after_steps, "after_names": names })
+            "check_steps": self.check_steps, "after_steps": self.after_steps, "after_names": names, "ways": self.ways_json(), "way_default": self.way_default })
     }
 
     /// Whether after landing updates the app you're running (its built-in steps are among the steps).
@@ -372,10 +379,11 @@ impl Lands {
 /// its check running the whole suite at landing (#780). An item waiting on another starts once that one has landed,
 /// on every Desk (#808).
 pub fn defaults(place: Place) -> Lands {
+    const BASE: &str = crate::desk::ways::BASE_NAME;
     match place {
-        Place::Cue => Lands { at: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps() },
-        Place::Repo => Lands { at: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![] },
-        Place::NoRepo => Lands { at: "shared", how: "owner", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![] },
+        Place::Cue => Lands { at: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
+        Place::Repo => Lands { at: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
+        Place::NoRepo => Lands { at: "shared", how: "owner", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
     }
 }
 
@@ -552,6 +560,8 @@ pub fn of_in(c: &Value, project: &str, place: Place) -> Lands {
         if refused_app_steps(&l.after_steps, place).is_err() {
             l.after_steps.retain(|s| !app_step(s));
         }
+        // Its other ways to land, and which is the default (desk/ways.rs).
+        (l.ways, l.way_name, l.way_default) = crate::desk::ways::read(s, place);
     }
     // Your own steps with none saved: as if not picked.
     if l.check == "command" && l.check_steps.is_empty() {
@@ -601,7 +611,7 @@ pub(crate) fn full_run_on(project: &str) -> String {
     stored(&crate::config::load(), project).and_then(|s| s.get(FULL_RUN_ON)).and_then(Value::as_str).unwrap_or("").trim().to_string()
 }
 
-fn stored<'c>(c: &'c Value, project: &str) -> Option<&'c Value> {
+pub(crate) fn stored<'c>(c: &'c Value, project: &str) -> Option<&'c Value> {
     c.pointer("/project/lands").and_then(|m| m.get(project))
 }
 
@@ -640,6 +650,30 @@ pub enum Check {
 pub fn check_of(project: &str, repo: &str) -> Check {
     crate::logs::repos::first_look(repo);
     check_in(&crate::config::load(), project, place_of(repo))
+}
+
+/// The check a landing of `project` in `repo` runs for an item on `way` (desk/ways.rs; "": the Desk's default way).
+pub fn check_of_way(project: &str, repo: &str, way: &str) -> Check {
+    crate::logs::repos::first_look(repo);
+    check_in_way(&crate::config::load(), project, place_of(repo), way)
+}
+
+/// `check_of_way`, read from config `c`. The Desk's own way checks as `check_in` says. Another way runs its steps
+/// before landing; with none it lands "not checked", never the repository's own check.
+pub(crate) fn check_in_way(c: &Value, project: &str, place: Place, way: &str) -> Check {
+    let l = of_in(c, project, place);
+    if l.way_named(way) == l.way_name {
+        return check_in(c, project, place);
+    }
+    match l.for_way(way) {
+        w if w.check == "command" => Check::Steps(w.check_steps),
+        _ => Check::Off,
+    }
+}
+
+/// `lands_of` as an item on `way` lands by it (desk/ways.rs `Lands::for_way`).
+pub fn lands_of_way(project: &str, folder: &str, way: &str) -> Lands {
+    lands_of(project, folder).for_way(way)
 }
 
 /// `check_of`, read from config `c`. None turns the check off only when you picked it: not picked, the repository's own
@@ -760,6 +794,10 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
     if out.get("how").and_then(Value::as_str) == Some("merge") && out.get("where").and_then(Value::as_str) == Some("shared") {
         return Err("Merge needs each item in its own copy or on a branch".into());
     }
+    // Its other ways to land (desk/ways.rs): as given, else kept as they're saved.
+    for (key, kept) in crate::desk::ways::to_save(value, stored(&crate::config::load(), project), place)? {
+        out.insert(key.into(), kept);
+    }
     crate::config::update("project.lands", |c| {
         let mut map = c.pointer("/project/lands").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
         // Where its full run goes isn't on the screen: kept as it is unless given.
@@ -776,8 +814,9 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
 pub fn lead_line(l: &Lands) -> String {
     let label = |part: &str, key: &str| PARTS.iter().find(|p| p.key == part).and_then(|p| p.choices.iter().find(|c| c.key == key)).map_or(key.to_string(), |c| c.label.to_lowercase());
     let steps = |key: &str, steps: &[String]| if key == "command" { format!(" ({})", steps.join(STEP_SEP)) } else { String::new() };
+    let ways = crate::desk::ways::lead_line(l);
     format!(
-        "How work lands now (LANDS: to propose a change): where: {} · how: {} · check: {}{} · after: {}{} · push: {} · tests: {} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n",
+        "How work lands now (LANDS: to propose a change): where: {} · how: {} · check: {}{} · after: {}{} · push: {} · tests: {} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n{ways}",
         label("where", l.at), label("how", l.how), label("check", l.check), steps(l.check, &l.check_steps), label("after", l.after), steps(l.after, &l.after_steps), label("push", l.push), label("tests", l.tests), label("waits", l.waits),
         label("crew_split", l.crew.split), l.crew.at_once, label("crew_back", l.crew.back), label("crew_review", l.crew.review), l.crew.rounds, l.at_once
     )
@@ -870,6 +909,15 @@ pub fn checked(value: &Value) -> Result<Value, String> {
                     refused_steps(&steps)?;
                     true
                 }
+                "ways" => {
+                    crate::desk::ways::checked(v)?;
+                    true
+                }
+                "way_name" => {
+                    crate::desk::ways::checked_name(v)?;
+                    true
+                }
+                "way_default" => v.is_string(),
                 "full_run_on" => v.is_string(),
                 OLD_WORKING => v.is_string(),
                 "at_once" => v.as_u64().is_some_and(|n| (AT_ONCE.0 as u64..=AT_ONCE.1 as u64).contains(&n)),

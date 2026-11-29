@@ -637,7 +637,10 @@ impl Hub {
             // Its project's check (desk/lands.rs), on the same tree: main plus the item (`squash`). Your own steps run
             // in a clean copy of it; set to none, it lands "not checked"; else the repository's own (Cue's).
             // The item's row says which step runs (now_line.rs).
-            let kind = crate::desk::lands::check_of(crate::desk::hub::landing::other_repo::lands_project(it), &t.repo);
+            // The check of the way it lands by (desk/ways.rs), kept on its finish so the item says which.
+            self.finish_way(id);
+            let way = self.read(|st| st.desk.item(id).map(|i| i.way.clone())).unwrap_or_default();
+            let kind = crate::desk::lands::check_of_way(crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &way);
             let first = match &kind {
                 crate::desk::lands::Check::Steps(steps) => steps.first().cloned().unwrap_or_default(),
                 _ => String::new(),

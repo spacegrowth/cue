@@ -315,8 +315,8 @@ impl Hub {
         let cue = cue.to_string();
         let Some((main, _)) = main_checkout(repo) else { return self.finish_checked(id) };
         let head = rev(&main, "HEAD").unwrap_or_default();
-        let project = self.read(|st| st.desk.item(id).map(|i| i.project.clone())).unwrap_or_default();
-        let installs = crate::desk::hub::lead::checks::builds_this_cue(&cue) && crate::desk::lands::app_source_lands(&project).updates_app();
+        let (project, way) = self.read(|st| st.desk.item(id).map(|i| (i.project.clone(), i.way.clone()))).unwrap_or_default();
+        let installs = crate::desk::hub::lead::checks::builds_this_cue(&cue) && crate::desk::lands::app_source_lands(&project).for_way(&way).updates_app();
         if !installs || head.is_empty() || !in_app(&cue, &main, before, &head) {
             self.finish_set(id, |i| {
                 if let Some(f) = i.finish.as_mut() {

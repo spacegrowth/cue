@@ -1,7 +1,8 @@
 //! The lead changing how work lands (#381), when you ask it in plain words: its `LANDS: <part> -> <choice>` line
 //! (desk/parse.rs) is asked of you with the change in plain words ("Change how work lands on cue: check → none?"). Only
 //! your yes saves it (desk/lands.rs save), as the settings screen would; a no leaves it. The lead never saves it itself,
-//! and can't set a push to main to stop asking (desk/lands.rs propose).
+//! and can't set a push to main to stop asking (desk/lands.rs propose). A way to land added, removed or made the
+//! default (`LANDS: way <name> -> …`, desk/ways.rs) is asked the same way.
 
 use crate::hub::Hub;
 use crate::desk::hub::core::view::desk_folder;
@@ -15,6 +16,8 @@ pub(crate) struct Proposal {
     pub(crate) to: String,
     pub(crate) steps: Vec<String>,
     pub(crate) why: String,
+    /// A change to the Desk's ways to land (`LANDS: way <name> -> …`, desk/ways.rs), when it's one: asked the same way.
+    pub(crate) way: Option<crate::desk::ways::Change>,
 }
 
 impl Hub {
@@ -22,7 +25,11 @@ impl Hub {
     pub(crate) fn desk_lands_ask(&self, p: Proposal) {
         // Kept per Desk, as its items land by it (#460); named as the Desk is.
         let (project, name, folder) = self.read(|st| (p.desk.clone(), st.desk.name_of(&p.desk).to_string(), desk_folder(st, &p.desk)));
-        let proposed = crate::desk::lands::propose(&crate::config::load(), &project, crate::desk::lands::place_of(&folder), &p.part, &p.to, &p.steps);
+        let place = crate::desk::lands::place_of(&folder);
+        let proposed = match &p.way {
+            Some(change) => crate::desk::ways::propose(&crate::config::load(), &project, place, change),
+            None => crate::desk::lands::propose(&crate::config::load(), &project, place, &p.part, &p.to, &p.steps),
+        };
         let (set, words) = match proposed {
             Ok(x) => x,
             Err(why) => return self.desk_lands_tell(&p.lsid, format!("Not asked: LANDS: {} -> {}: {why}. Nothing changed.", p.part, p.to)),

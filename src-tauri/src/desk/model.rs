@@ -63,6 +63,13 @@ pub struct DeskItem {
     /// page as "Your words". Empty while the title is still those words.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub words: String,
+    /// The way it lands by (desk/ways.rs): one of its Desk's ways by name. Empty: the Desk's default at the moment it
+    /// lands; so is a name the Desk no longer has.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub way: String,
+    /// The way it landed by (`finish.way`), for the window: worked out as it's shown (desk/hub/core/view.rs), never saved.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub landed_way: String,
     /// The item it was split from (SPLIT:), when it was.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub split_from: String,
@@ -599,6 +606,10 @@ pub struct Finish {
     /// Landed with no check to run (its repository has none): shown as "landed, not checked".
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unchecked: bool,
+    /// The way it landed by (desk/ways.rs), by name, when its Desk had more than its own: kept so the item says it
+    /// ("Landed · Quick, not checked") whatever the Desk's ways are later.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub way: String,
     /// Its pull request's link, once the Desk opened one (step "review", desk/hub/landing/pr.rs).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub pr: String,

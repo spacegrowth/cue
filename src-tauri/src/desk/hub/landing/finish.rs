@@ -443,9 +443,12 @@ impl Hub {
         let before = self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).map(|f| f.repo.clone())).unwrap_or_default();
         let tops: Vec<String> = if tops.is_empty() && !before.is_empty() { vec![before] } else { tops.to_vec() };
         // Its project (another repository's when routed there, #635) set to nothing after landing (desk/lands.rs): Cue's own work isn't installed or served.
-        let project = self.read(|st| st.desk.item(id).map(|i| crate::desk::hub::landing::other_repo::lands_project(i).to_string())).unwrap_or_default();
+        // The way it lands by (desk/ways.rs) says what runs after landing: on a way with none of the app's built-in
+        // steps it isn't queued for an install, and goes to check as an item with nothing to install does.
+        let (project, way) = self.read(|st| st.desk.item(id).map(|i| (crate::desk::hub::landing::other_repo::lands_project(i).to_string(), i.way.clone()))).unwrap_or_default();
+        self.finish_way(id);
         // After landing updates the running app (its built-in steps, desk/lands.rs APP_STEPS) from a main line that's its source.
-        let cue = tops.iter().find(|t| crate::desk::hub::lead::checks::builds_this_cue(t) && crate::desk::lands::app_source_lands(&project).updates_app());
+        let cue = tops.iter().find(|t| crate::desk::hub::lead::checks::builds_this_cue(t) && crate::desk::lands::app_source_lands(&project).for_way(&way).updates_app());
         let top = cue.or(tops.first()).cloned().unwrap_or_default();
         // The main line's tip: the folder's HEAD, or, while another item works on its own branch there, the main line it
         // came from (desk/hub/landing/in_place.rs).
@@ -463,7 +466,7 @@ impl Hub {
         }
         // Its steps after landing, and the window's files, run in the project's folder: never on another item's half-done
         // files while that item works on its own branch there. It waits, saying so, till the folder is back.
-        if !top.is_empty() && (cue.is_some() || crate::desk::lands::lands_of(&project, &top).after == "command") {
+        if !top.is_empty() && (cue.is_some() || crate::desk::lands::lands_of_way(&project, &top, &way).after == "command") {
             if let Some((b, line)) = crate::desk::hub::landing::in_place::on_item_branch(&top) {
                 let why = format!("it's on {line}; its steps after landing wait till the project's folder is back on {line} (it's on {b}, another item's own branch, now)");
                 return self.finish_wait_folder(id, &top, &head, why);
@@ -514,7 +517,9 @@ impl Hub {
     /// After landing, item `id`'s project's own steps in `top`: true when one failed (it waits for you, saying which).
     /// Never while an item's branch is put in that folder ("A branch", in_place.rs): placing one waits while they run.
     fn finish_after_steps(&self, id: &str, project: &str, top: &str, head: &str) -> bool {
-        let steps = crate::desk::lands::lands_of(project, top).plain_after();
+        // Those of the way it lands by (desk/ways.rs).
+        let way = self.read(|st| st.desk.item(id).map(|i| i.way.clone())).unwrap_or_default();
+        let steps = crate::desk::lands::lands_of_way(project, top, &way).plain_after();
         if !steps.is_empty() {
             // Beside no placement: checked holding the landing line's claim, and marked running before it's let go.
             let Ok(guard) = Claim::landing(self) else {

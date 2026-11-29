@@ -14,10 +14,10 @@ fn an_older_builds_working_at_once_is_read_as_items_at_once() {
 #[test]
 fn a_new_project_gets_the_defaults_and_a_folder_with_no_repository_works_in_place() {
     let none = json!({});
-    assert_eq!(of_in(&none, "p", Place::Repo), Lands { at: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![], after_steps: vec![] });
-    assert_eq!(of_in(&none, "cue", Place::Cue), Lands { at: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps() });
+    assert_eq!(of_in(&none, "p", Place::Repo), Lands { at: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into() });
+    assert_eq!(of_in(&none, "cue", Place::Cue), Lands { at: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: "Standard".into(), way_default: "Standard".into() });
     let c = json!({ "project": { "lands": { "p": { "where": "copy", "how": "squash" } } } });
-    assert_eq!(of_in(&c, "p", Place::NoRepo), Lands { at: "shared", how: "owner", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![], after_steps: vec![] }, "a copy needs a repository");
+    assert_eq!(of_in(&c, "p", Place::NoRepo), Lands { at: "shared", how: "owner", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into() }, "a copy needs a repository");
 }
 
 #[test]

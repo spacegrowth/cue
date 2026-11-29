@@ -203,6 +203,14 @@ pub(crate) async fn desk_item_act(hub: State<'_, Arc<Hub>>, id: String, act: Str
     .await?
 }
 
+/// The way item `id` lands by, picked on its page (desk/ways.rs): `way` one of its Desk's ways by name, "" for the
+/// Desk's default. Refused, in a sentence, when the name is none of them or the item is already on main, to check or
+/// done. Returns the item as it is now.
+#[tauri::command]
+pub(crate) async fn desk_item_way(hub: State<'_, Arc<Hub>>, id: String, way: String) -> Result<crate::desk::DeskItem, String> {
+    with_hub(&hub, move |h| h.desk_item_way(&id, &way)).await?
+}
+
 /// Install now on Desk `project`'s group waiting for its update after landing (#911): its after-landing steps run now,
 /// as the lead's INSTALL: main runs them. Ok with what started; Err with why nothing did.
 #[tauri::command]

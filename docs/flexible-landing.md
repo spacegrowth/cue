@@ -171,3 +171,16 @@ is not a new mechanism.
 
 Left for later, in this order: rules by files changed (and folding today's hidden "nothing the app runs changed"
 case into one); the count of unchecked landings; a grouped deploy.
+
+## What the first version has (built 2026-11-29)
+
+- Desk settings have a "Ways to land" tab. The Desk's own setup is its first way, named "Standard" until you rename
+  it; its steps are still the ones on "Tests and checks" and "When it's done". Up to five more can be added, each
+  with a name, when to use it, steps before and steps after. One is the default.
+- An item's page shows its way once the Desk has more than one, and you can change it there until it is in. A
+  finished item names the way it used.
+- The lead reads the ways, can pick one for an item, and can propose adding, changing, removing or defaulting a way
+  from your plain words. Only your yes saves it.
+
+Not in it: trying a new way's steps before saving (steps after could really deploy), rules by files changed, the
+count of unchecked ones, and the way shown on rows in the item list.
