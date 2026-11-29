@@ -24,8 +24,8 @@ test("a mocks-only item lists its options M1, M2 with a Pick each; a pick closes
   // Its mocks a click away in the bar.
   await expect(head.locator(".dkn-ibmocks")).toContainText("Open the mocks");
   await expect(page.locator(".dk-right [title]")).toHaveCount(0);
-  // Its chat is for comments on the mocks; the pick is the button.
-  await expect(page.locator(".dk-right .dkn-spm textarea")).toHaveAttribute("placeholder", /^Comments… \(Pick an option above/);
+  // Its chat's box says what every chat's does (#1099); the pick is the button.
+  await expect(page.locator(".dk-right .dkn-spm textarea")).toHaveAttribute("placeholder", "Reply…");
   for (const theme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: theme });   // as the Mac switches it: a redraw puts Settings → Appearance (system) back over a data-theme set by hand
     // The theme redraws the page: again once it's settled.
@@ -48,7 +48,7 @@ test("options listed one to a line make Picks only with IF PICKED: lines for the
   await expect(opts.locator(".dk-optw")).toHaveText(["rows", "cards", "a table"]);
   await patchItem(cue, "d5", { next: [plan("A")], said: [{ at: Date.now(), by: "host-lead", text: "A: the one way, on the canvas." }] });
   await expect(page.locator(".dk-right .dkn-ib .dkn-ibopts")).toHaveCount(0);
-  await expect(page.locator(".dk-right .dkn-spm textarea")).not.toHaveAttribute("placeholder", /^Comments… \(Pick an option above/);
+  await expect(page.locator(".dk-right .dkn-spm textarea")).toHaveAttribute("placeholder", "Reply…");
 });
 
 // #859: an ordinary answer whose bullets start like options ("D3 it stays just above…"), on a mocks item, with no
@@ -62,7 +62,7 @@ test("a reply with option-like bullets and no IF PICKED: lines makes no Picks (#
   await expect(page.locator(".dk-right .dkn-ib")).toBeVisible();
   await expect(page.locator(".dk-right .dkn-ibopts")).toHaveCount(0);
   await expect(page.locator('.dk-right [data-desk-act="pick"]')).toHaveCount(0);
-  await expect(page.locator(".dk-right .dkn-spm textarea")).not.toHaveAttribute("placeholder", /^Comments… \(Pick an option above/);
+  await expect(page.locator(".dk-right .dkn-spm textarea")).toHaveAttribute("placeholder", "Reply…");
   // The same reply with IF PICKED: lines for D3 and D4: those two, named from its lines, and not E1, 1 or 2.
   await patchItem(cue, "d5", { next: [plan("D4", "Keep the header"), plan("D3", "Box above the list")] });
   const opts = page.locator(".dk-right .dkn-ib .dkn-ibopts li");

@@ -40,8 +40,6 @@ function deskBoxItem(d, o, lead, ph) {
     ({ pre, ph } = deskToLine(it?.state === "to_check" && it.holder ? it.holder.name : lead, it));
     // Ready to check, it goes back to its holder: that session's suggested reply.
     if (it?.state === "to_check" && hs && sessionOf(hs)) sugItem = hs;
-    // Options to pick from: the chat is for what you think of them; a pick is its Pick button (#445, #543).
-    if (deskPickOptions(it || {}).length) ph = "Comments… (Pick an option above to go ahead)";
   }
   return { to, pre, ph, sugItem };
 }
@@ -74,24 +72,22 @@ function deskBox(d, o = deskOpen) {
     const s = deskLeadSession(d), busy = s?.state === "working";
     // Handing off to a new lead (#841, desk/earlier.js): the box held, saying so, till the new lead is ready.
     const h = deskHanding(d), held = !!h && !h.over;
-    // Its empty text as every chat's (box/send.js boxPlaceholder, #881).
-    const say = held ? "Handing off to a new lead…" : boxPlaceholder(s?.session_id);
+    // Its empty text as every chat's (box/send.js boxPlaceholder): "Reply…".
+    const say = held ? "Handing off to a new lead…" : boxPlaceholder();
     return `${listenLine(s?.session_id)}<div class="foot">${chatSendBox({ key, send: "lead", placeholder: say, label: busy ? "Queue" : "Send", held })}</div>`;
   }
   // Pictures pasted, dropped or added, and the mic, as in a session's chat box (app/inputs.js, chat/compose.js); its
   // quick phrases over the text, and Claude's suggested reply in the empty box (Tab types it in) from the session it
   // talks to: the lead, the open holder, or the holder of the open item (not a crew member: those words are Cue's).
   const sugSid = to.mate ? "" : to.item ? sugItem : to.sid || deskLead(d)?.sid || "";
-  // Options to pick from on an item: the box says a pick is its Pick button (#445, #543).
-  const pick = to.item && deskPickOptions(deskItem(d.project, to.item) || {}).length ? "(pick an option above to go ahead)" : "";
-  return deskChatBox(key, to, pre, pick, suggestionFor(sugSid), sugSid);
+  return deskChatBox(key, to, pre, suggestionFor(sugSid), sugSid);
 }
 /** A Desk box to anyone but the lead: every chat's box (chat/compose.js chatSendBox: the "/" menu, Send at, Queue while the
  *  session it writes to works), with who it goes to ("To cue-744", "Lead") in a tag at the left of where you type. Its
  *  Send is the Desk's, by `to`: a note on the item, through a crew member's lead, or to the session. Its quick phrases
  *  are its chat kind's (QUICK_BY_CHAT): none to a crew member. Its empty text is every chat's (box/send.js
- *  boxPlaceholder, #881), to the session it writes to, with `more` after it. */
-const deskChatBox = (key, to, pre, more, sug = "", sugSid = "") => `<div class="foot">${chatSendBox({ key, send: to.mate ? "crew" : to.item ? "item" : "desk", pre, placeholder: boxPlaceholder(deskBoxSid(key), more), sug, sugSid })}</div>`;
+ *  boxPlaceholder): "Reply…". */
+const deskChatBox = (key, to, pre, sug = "", sugSid = "") => `<div class="foot">${chatSendBox({ key, send: to.mate ? "crew" : to.item ? "item" : "desk", pre, placeholder: boxPlaceholder(), sug, sugSid })}</div>`;
 /** Box `to` is the lead's own: about no item, crew member, kept copy or other session. */
 const deskLeadBoxTo = (to) => !!to && !to.item && !to.sid && !to.mate && !to.kept;
 // Every Desk box writes to a session (chat/compose.js sidOfKey, deskBoxSid): the lead's, an item's holder, a session's,
@@ -143,7 +139,7 @@ function deskItemFootNow(i, d) {
   const to = i.holder.kind === "crew" && !i.ask ? { project: d.project, sid, mate: i.holder.name, item: i.id } : { project: d.project, sid, item: i.id };
   const key = deskBoxKey(to), line = deskToLine(i.holder.name, i);
   // An item's chat, or a crew member's when one holds it (no quick phrases to a crew member).
-  return deskChatBox(key, to, line.pre, "");
+  return deskChatBox(key, to, line.pre);
 }
 /** A closed item's foot (#955): "Closed" and how, and Reopen, which puts it back on the Desk with the session that
  *  held it (a fresh one when that's closed or busy), its box back once it's at work. Picked: what builds it, and the

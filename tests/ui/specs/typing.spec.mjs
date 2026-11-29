@@ -39,18 +39,18 @@ test("Claude's suggestion in the empty box: its line over the box, Tab types it 
   await expect(ta).toHaveValue("k");
 });
 
-test("A finished turn's box says where the reply goes: typed into its terminal, or straight to a hosted session", async ({ cue, page }) => {
+test("A finished turn's box says just Reply…, typed into its terminal or sent to a hosted session", async ({ cue, page }) => {
   await openCard(page, "n1");
-  await expect(box(page, "relay")).toHaveAttribute("placeholder", "Reply to Claude Code… (typed into its terminal)");
+  await expect(box(page, "relay")).toHaveAttribute("placeholder", "Reply…");
   await cue.change((st) => { st.sessions.find((s) => s.session_id === "relay").hosted = true; });
-  await expect(box(page, "relay")).toHaveAttribute("placeholder", "Reply to Claude Code…");
+  await expect(box(page, "relay")).toHaveAttribute("placeholder", "Reply…");
 });
 
 test("A hosted Claude lead's crew settings are in its head once it has a crew (Crew settings ▾), never on the reply box or the Agents tab's Crew line; no crew, only in ⋯", async ({ cue, page }) => {
   await openCard(page, "n1");
   await expect(page.locator(".active-pane [data-crew-menu]")).toHaveCount(0);
   await cue.change((st) => { Object.assign(st.sessions.find((s) => s.session_id === "relay"), { hosted: true, harness: "claude" }); });
-  await expect(box(page, "relay")).toHaveAttribute("placeholder", "Reply to Claude Code…");
+  await expect(box(page, "relay")).toHaveAttribute("placeholder", "Reply…");
   await expect(page.locator('[data-crew-menu="head:relay"]'), "no crew yet: not in the head").toHaveCount(0);
   await expect(page.locator(".crew-tray"), "no drawer").toHaveCount(0);
   // No crew yet: ⋯ → Cue Crew: Handle it opens the same settings.

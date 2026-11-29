@@ -345,9 +345,7 @@ test("Cue's round messages are thin lines, never your bubbles; Output and What C
   expect(await page.evaluate((t) => cueMsgPlain(t, "names"), round)).toBe("Told names · Round 2 of 5 started · check failed, 10 of 12 pass");
   await expect(page.locator(".active-pane .cv-agent .mg-who").last()).toHaveText("Its lead");
   // Its box says what every chat's does (#1099).
-  const says = await page.evaluate(() => boxPlaceholder("names"));
-  expect(says).toMatch(/^Reply to Claude Code…/);
-  await expect(page.locator(".active-pane textarea").last()).toHaveAttribute("placeholder", says);
+  await expect(page.locator(".active-pane textarea").last()).toHaveAttribute("placeholder", "Reply…");
 });
 
 test("Edit never picks a check itself: a draft with none keeps none, though its folder suggests one", async ({ cue, page }) => {
@@ -402,9 +400,9 @@ test("your own words quoting Cue's loop messages stay your bubbles; Cue's real o
 
 test("a loop's chat box keeps every chat's words: nothing rewrites it to talk of its lead (#1099)", async ({ cue, page }) => {
   await openLeading(cue, page);
-  const ph = await page.evaluate(() => [box("s:names", "Reply to Claude Code…", "Send", 'data-act="send-to" data-sid="names"'), box("s:names", "Reply to Claude Code… sending resumes it first", "Resume & send", 'data-wake-send="names"', false)]
+  const ph = await page.evaluate(() => [box("s:names", "Reply…", "Send", 'data-act="send-to" data-sid="names"'), box("s:names", "Reply…", "Resume & send", 'data-wake-send="names"', false)]
     .map((h) => /placeholder="([^"]*)"/.exec(h)?.[1]));
-  expect(ph).toEqual(["Reply to Claude Code…", "Reply to Claude Code… sending resumes it first"]);
+  expect(ph).toEqual(["Reply…", "Reply…"]);
 });
 
 test("a block that doesn't parse leaves the text as it is, with no card", async ({ cue, page }) => {

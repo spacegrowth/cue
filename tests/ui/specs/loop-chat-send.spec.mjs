@@ -1,6 +1,6 @@
 // #1060, what you tell a running loop's lead from its chat in Loops: Send under the box sends it (the Desk's own
 // clicks take only the Desk's), it shows in the chat at once as yours, and the lead's reply shows under it. Its empty
-// box says what every chat's does, "Reply to Claude Code…", in any loop state (#1099). A loop over (or paused): its
+// box says what every chat's does, just "Reply…", in any loop state (#1099). A loop over (or paused): its
 // session is a chat like any other, answering now; closed, Resume & send brings it back.
 import { test, expect } from "./cue.mjs";
 
@@ -24,7 +24,7 @@ async function openLoopChat(cue, page, st) {
 test("idle lead: Send shows your message at once, it goes now, and the lead's reply shows under it", async ({ cue, page }) => {
   await openLoopChat(cue, page, "waiting");
   const box = page.locator(".lpv-mid .lpv-foot textarea");
-  await expect(box).toHaveAttribute("placeholder", "Reply to Claude Code…");
+  await expect(box).toHaveAttribute("placeholder", "Reply…");
   await box.fill("Why is the second test still red?");
   await page.locator(".lpv-mid .lpv-foot [data-desk-send]").click();
   await cue.called("send_to_session", { sessionId: "lead", text: "Why is the second test still red?" });
@@ -44,10 +44,10 @@ test("idle lead: Send shows your message at once, it goes now, and the lead's re
   expect(order[1]).toBeGreaterThan(order[0]);
 });
 
-test("lead at work: the box says Cue keeps it till the turn ends, and Send shows it kept till then", async ({ cue, page }) => {
+test("lead at work: the box still says Reply…, and Send shows it kept till then", async ({ cue, page }) => {
   await openLoopChat(cue, page, "working");
   const box = page.locator(".lpv-mid .lpv-foot textarea");
-  await expect(box).toHaveAttribute("placeholder", "Reply to Claude Code… Cue keeps it and sends it when this turn ends");
+  await expect(box).toHaveAttribute("placeholder", "Reply…");
   await box.fill("Skip the flaky one for now");
   await page.locator(".lpv-mid .lpv-foot [data-desk-send]").click();
   await cue.called("send_to_session", { sessionId: "lead", text: "Skip the flaky one for now" });
@@ -63,7 +63,7 @@ test("a loop that's over: its box talks to its session as any chat, which answer
   await openLoopChat(cue, page, "waiting");
   await loopOver(cue, page);
   const box = page.locator(".lpv-mid .lpv-foot textarea");
-  await expect(box).toHaveAttribute("placeholder", "Reply to Claude Code…");
+  await expect(box).toHaveAttribute("placeholder", "Reply…");
   await box.fill("What did you leave unfinished?");
   await page.locator(".lpv-mid .lpv-foot [data-desk-send]").click();
   await cue.called("send_to_session", { sessionId: "lead", text: "What did you leave unfinished?" });
@@ -90,7 +90,7 @@ test("a loop that's over, its session closed: Resume & send brings it back with 
   });
   await loopOver(cue, page);
   const box = page.locator(".lpv-mid .lpv-foot textarea");
-  await expect(box).toHaveAttribute("placeholder", "Reply to Claude Code… sending resumes it first");
+  await expect(box).toHaveAttribute("placeholder", "Reply…");
   await box.fill("Pick up the narrow layout");
   await page.locator(".lpv-mid .lpv-foot [data-lpv-wake]").click();
   await cue.called("resume_closed", { sessionId: "lead", message: "Pick up the narrow layout" });

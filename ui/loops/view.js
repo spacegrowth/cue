@@ -424,8 +424,8 @@ let lpvChatSid = null, lpvChatEnd = true;
 /** The box under the loop's chat: the Desk's own box to a session (desk/view.js, a session's chat box: two lines,
  *  pictures, the mic, its quick phrases and the suggested reply); Send (loops/clicks.js lpClickView, #1060) or Enter
  *  goes to the session through the Desk's own send (deskSendBox). Its empty box says what every chat's does
- *  (box/send.js boxPlaceholder, #1099): "Reply to Claude Code…", in any loop state. */
-function lpvBox(sid, s, placeholder = boxPlaceholder(sid), phrases = LP_PHRASES) {
+ *  (box/send.js boxPlaceholder, #1099): "Reply…", in any loop state. */
+function lpvBox(sid, s, placeholder = boxPlaceholder(), phrases = LP_PHRASES) {
   const key = deskBoxKey({ sid });
   const top = `<div class="quick">${phrases.map((p) => `<button class="qp" data-quick="${esc(key)}" data-phrase="${esc(p)}">${esc(p)}</button>`).join("")}</div>`;
   return `<div class="foot lpv-foot">${boxHtml({ key, look: "composer", rows: 2, drop: true, lpOwn: true, placeholder, top, extra: `<kbd class="lpv-kbd">⌘↵</kbd>`, send: { attrs: `data-desk-send="${esc(key)}"` } })}</div>`;
@@ -436,7 +436,7 @@ const lpvWaking = new Map();
 /** That loop's box: Resume & send, its session back with your words, the chat staying in Loops. */
 function lpvWakeBox(sid) {
   const w = lpvWaking.get(sid);
-  return `<div class="foot lpv-foot">${boxHtml({ key: `lpw:${sid}`, look: "composer", rows: 2, lpOwn: true, placeholder: boxPlaceholder(sid, "sending resumes it first"), send: { attrs: `data-lpv-wake="${esc(sid)}"`, label: w ? "Resuming…" : "Resume & send", disabled: !!w } })}</div>`;
+  return `<div class="foot lpv-foot">${boxHtml({ key: `lpw:${sid}`, look: "composer", rows: 2, lpOwn: true, placeholder: boxPlaceholder(), send: { attrs: `data-lpv-wake="${esc(sid)}"`, label: w ? "Resuming…" : "Resume & send", disabled: !!w } })}</div>`;
 }
 /** Resume & send from that box (Send or Enter): its session resumed (parked or closed, as Resume does) with what's
  *  typed as its first message; your words in its chat at once, back in the box if it couldn't. */
