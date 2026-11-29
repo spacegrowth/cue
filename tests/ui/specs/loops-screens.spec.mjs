@@ -58,9 +58,9 @@ const SCREENS = {
   // in; the green run's.
   "loops-decisions": { scenario: "board-waiting", flags: "runs=all&dec=1", setup: async (p) => { await pick(p, "r1", "rounds"); await p.locator('.lpv-right [data-dec="d1"] [data-lp-change]').click(); await p.locator("#lp-change").fill("strip the quotes; callers can add them"); await p.locator(".lpv-right .lpv-rbody").evaluate((b) => { b.scrollTop = b.scrollHeight; }); }, done: (p) => p.locator(".lpv-right .lp-change").waitFor() },
   "loops-decisions-result": { scenario: "board-waiting", flags: "runs=all&dec=1", setup: async (p) => { await pick(p, "r2", "rounds"); await p.locator(".lpv-right .lpv-rh", { hasText: "Decisions" }).scrollIntoViewIfNeeded(); }, done: (p) => p.locator(".lpv-right .dk-dec").nth(1).waitFor() },
-  // The running loop's lead's chat, opened from its row in Loops (Open its session): a session running a loop has no
+  // The running loop's lead's chat on the Board, as its run's Open chat › opens it: a session running a loop has no
   // card on the Board since cbf06d50d7, so neither has it the Board's loop chip (board-loop-chip, gone with it).
-  "chat-loop-card": { scenario: "board-waiting", flags: "runs=all&chip=1", setup: async (p) => { await pick(p, "r1"); await p.locator('.lpv-mid [data-lp-chat="eng"]').click(); }, done: (p) => p.locator(".active-pane .lp-rec.run").waitFor() },
+  "chat-loop-card": { scenario: "board-waiting", flags: "runs=all&chip=1", setup: async (p) => { await pick(p, "r1"); await p.evaluate(() => { view = "board"; setActive(null, "eng"); renderMain(); }); }, done: (p) => p.locator(".active-pane .lp-rec.run").waitFor() },
   "loops-new": { scenario: "board-waiting", setup: openNewLoop, done: (p) => p.locator("#lp-goal").waitFor() },
   // A one-way decision that waits for you, on the ask card at the chat's end; Change on the other, its box typed in.
   "loops-decide": { scenario: "board-waiting", flags: "runs=decide", setup: (p) => pick(p, "r1"), done: (p) => p.locator(`${END} .dk-ask .qtext`).waitFor() },

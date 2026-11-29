@@ -508,7 +508,7 @@ const lpvSTab = new Map();
 const LP_STABS = [["chat", "Chat"], ["files", "Files"], ["activity", "Activity"], ["agents", "Agents"], ["scripts", "Scripts"]];
 /** The middle card (#952, option B on #951): the loop's session's chat as the Desk draws a session's, as wide as the
  *  Desk's chat: the Desk's one header (the loop's icon, Loop and its name; its project and when it runs on the quiet
- *  line; Open its session), the session's own five tabs, then the chat and its box. Where the loop stands is never
+ *  line; no Open its session: this is its chat, #1011), the session's own five tabs, then the chat and its box. Where the loop stands is never
  *  said here: only in This loop on the right. With nothing picked, loopsView draws the ask (lpvAsk) instead. */
 function lpvMid(e, picked) {
   const head = (name, meta, acts = "") => `<div class="dkh lpv-dkh" data-desk-head="loop"><div class="dkh-r"><h1 class="dkh-t"><span class="lpv-hk">${lpIcon(16)}</span><span class="dkh-k">Loop</span><span class="dkh-sep">·</span><span class="dkh-n">${name}</span></h1><div class="dkh-acts">${acts}</div></div><div class="dkh-m">${meta || "&nbsp;"}</div></div>`;
@@ -517,9 +517,8 @@ function lpvMid(e, picked) {
   const l = e.loop, r = lpvRunOf(e), sid = r?.session_id || "", s = sid && sessionOf(sid);
   // Its session's model · context · cache first, as the Desk chats have them (#1011, chatMetaLine): no cost.
   const meta = chatMetaLine(sid, esc([e.project ? projLabel(e.project) : "", "loop", l ? lpWhen(l) : ""].filter(Boolean).join(" · ")));
-  const open = s ? `<button class="btn small" data-lp-chat="${esc(sid)}">Open its session</button>` : "";
   const attrs = picked ? ` data-loop-page="${esc(e.key)}"${r ? ` data-run="${esc(r.id)}"` : ""}` : "";
-  const hd = head(esc(e.name), meta, open);
+  const hd = head(esc(e.name), meta);
   if (!s) { const [chat] = lpvChat(e, r); return card(attrs, `${hd}<div class="dkn-spm">${chat}</div>`); }
   const tab = LP_STABS.some(([t]) => t === lpvSTab.get(sid)) ? lpvSTab.get(sid) : "chat";
   const nFiles = r?.base ? (lpRunOwn(r).files || []).length : 0;

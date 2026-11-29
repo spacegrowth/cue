@@ -326,10 +326,8 @@ test("Loops: a run opens as its loop picked in the Loops tab, never a page of it
   await expect(page.locator(".switch-view button.on")).toHaveText(/^Loops/);
   await expect(loop).toHaveAttribute("data-run", "r1");
   await expect(row).toHaveClass(/\bon\b/);
-  // Open its chat: the lead's chat on the board.
-  await page.locator('.lpv-mid [data-lp-chat="lead"]').click();
-  await expect(page.locator(".switch-view button.on")).toHaveText("Board");
-  await expect(page.locator('.active-pane textarea[data-text="s:lead"]'), "the lead's chat").toBeVisible();
+  // Its chat is the middle of the page already: no Open its session over it (#1011).
+  await expect(page.locator(".lpv-mid [data-lp-chat]")).toHaveCount(0);
 });
 test("a run whose lead is gone opens in Loops: its loop picked, that run on its page and in Runs, no chat to open", async ({ cue, page }) => {
   await cue.open("world-team", { flags: "runs=crew" });

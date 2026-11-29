@@ -36,12 +36,13 @@ const tab = (page, t) => sideOf(page).locator(`[data-lpv-tab="${t}"]`).click();
  *  loop instead, and Edit on a draft's card opens the form filled in. The form itself stays, so these open it as that
  *  button did (data-lp-new, ui/loops.js lpOpen). */
 const openNewLoop = async (page) => { await toLoops(page); await page.evaluate(() => { lpOpen(); renderMain(); }); await page.locator(".lp-form").waitFor(); };
-/** A running loop's session's chat, from its row in Loops (Open its session): since cbf06d50d7 a session running a
- *  loop is the Loops view's, with no card on the Board (board/desk_cards.js loopsOwn). */
+/** A running loop's session's chat on the Board, as its run's "Open chat ›" opens it (the loop chat's header has no
+ *  Open its session since #1011): since cbf06d50d7 a session running a loop is the Loops view's, with no card on the
+ *  Board (board/desk_cards.js loopsOwn). */
 const openLoopChat = async (page, key, sid) => {
   await toLoops(page);
   await rowOf(page, key).click();
-  await page.locator(`.lpv-mid [data-lp-chat="${sid}"]`).click();
+  await page.evaluate((sid) => { view = "board"; setActive(null, sid); renderMain(); }, sid);
   await page.locator(`.active-pane .lp-rec.lp-rec-top`).waitFor();
 };
 
@@ -186,15 +187,15 @@ test("Start, then its session reaches the window: Loops stays, and the right pan
   const run = await page.evaluate(() => ({ id: loopRuns[0].id, sid: loopRuns[0].session_id }));
   // Its session isn't the window's yet.
   await expect(page.locator(".lpv-mid .dk-ended")).toHaveText("Its chat has closed.");
-  // The session arrives (a new state, no click): still Loops, still its page; Open its chat now.
+  // The session arrives (a new state, no click): still Loops, still its page, its chat in the middle; no Open its
+  // session over it (#1011: that's already its chat).
   await cue.change((st, sid) => { st.sessions.push({ ...st.sessions[0], session_id: sid, project: "api", name: "Parser tests green", state: "working", thread: [], team: [], since_ms: st.sessions[0].since_ms }); }, run.sid);
-  await expect(page.locator(`.lpv-mid [data-lp-chat="${run.sid}"]`)).toHaveText("Open its session");
+  await expect(page.locator(".lpv-mid .lpv-stabs")).toBeVisible();
   await expect(pageOf(page)).toHaveAttribute("data-run", run.id);
+  await expect(page.locator(".lpv-mid .lpv-dkh")).not.toContainText("Open its session");
+  await expect(page.locator(".lpv-mid [data-lp-chat]")).toHaveCount(0);
   await expect(page.locator(".crew-page")).toHaveCount(0);
   await expect(page.locator(".switch-view button.on")).toHaveText(/^Loops/);
-  // Open its chat: its lead's chat on the board.
-  await page.locator(".lpv-mid [data-lp-chat]").click();
-  expect(await page.evaluate(() => view)).toBe("board");
 });
 
 test("a running loop shows once, and Start never runs it twice", async ({ cue, page }) => {

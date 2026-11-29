@@ -403,7 +403,7 @@ if (typeof BOX_OWNERS !== "undefined") BOX_OWNERS.push({ owns: (key) => key === 
 /** A Draft row's chat, in the middle: its head, the chat (the draft's card comes after the reply that wrote it), its box. */
 function lpvAskMid(a) {
   const s = sessionOf(a.sid), sid = a.sid;
-  const head = `<div class="dkh lpv-dkh" data-desk-head="loop"><div class="dkh-r"><h1 class="dkh-t"><span class="lpv-hk">${lpIcon(16)}</span><span class="dkh-k">Loop</span><span class="dkh-sep">·</span><span class="dkh-n">${esc(lpAskName(a))}</span></h1><div class="dkh-acts"><button class="btn small" data-lp-chat="${esc(sid)}">Open its session</button></div></div><div class="dkh-m">${esc(lpDraftRowWords(a))}</div></div>`;
+  const head = `<div class="dkh lpv-dkh" data-desk-head="loop"><div class="dkh-r"><h1 class="dkh-t"><span class="lpv-hk">${lpIcon(16)}</span><span class="dkh-k">Loop</span><span class="dkh-sep">·</span><span class="dkh-n">${esc(lpAskName(a))}</span></h1><div class="dkh-acts"></div></div><div class="dkh-m">${esc(lpDraftRowWords(a))}</div></div>`;
   const asking = state.items.find((i) => i.session_id === sid && actionableRequest(i));
   const rd = deskReader(s, asking || null);
   if (rd) return `<div class="dk-card dk-right lpv-mid">${rd}</div>`;
