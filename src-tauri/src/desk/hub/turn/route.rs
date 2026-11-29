@@ -194,7 +194,13 @@ pub(crate) fn route(st: &mut Store, project: &str, by: &By, id: &str, to: &str, 
     }
     // With you to check, its session gone (#784): a send can't wake it, so a new session takes it with its work.
     if let Some(h) = left_holder(st, id, holder.as_ref(), to.eq_ignore_ascii_case("new")) {
-        return reopen_fresh(st, project, by, id, &h, why, now, fx);
+        let left = format!("{} has left the Desk", h.name);
+        return reopen_fresh(st, project, by, id, &h, &left, why, now, fx);
+    }
+    // With you to check, to new because you asked in the message this turn answers (#957): a new session takes it
+    // with its holder's work, as your Send back to a fresh session does.
+    if let Some(h) = asked_fresh(st, by.sid, id, to) {
+        return reopen_fresh(st, project, by, id, &h, "you asked for a new session", why, now, fx);
     }
     let finishing = st.desk.item(id).is_some_and(|i| i.state == "finishing");
     let unfinished = finishing && (to_new || holder.is_some());
@@ -270,15 +276,24 @@ fn left_holder(st: &Store, id: &str, to: Option<&Holder>, to_new: bool) -> Optio
     (to_new || to.is_some_and(|t| t.sid == h.sid && t.lead_sid == h.lead_sid)).then_some(h)
 }
 
-/// Item `id`, with you to check, sent back by the lead while its holder `h` has left (#784): reopened for a new
-/// session, as your Send back does, with a hand-off naming the work so far and the lead's why. Its work on another
-/// machine carries on there (#598: the new session starts from what was pushed). What the lead is told.
+/// Item `id`'s holder when it's with you to check, the route is to new, and the lead's turn answers a message of
+/// yours (#957): you asked for it to go to a new session.
+fn asked_fresh(st: &Store, lsid: &str, id: &str, to: &str) -> Option<Holder> {
+    let it = st.desk.item(id).filter(|i| to.eq_ignore_ascii_case("new") && reopens(i))?;
+    let h = it.holder.clone()?;
+    crate::desk::hub::stall::unstick::yours_answered(st, lsid).map(|_| h)
+}
+
+/// Item `id`, with you to check, sent back by the lead to a new session (#784: its holder `h` has left; #957: you
+/// asked), `left` saying which: reopened for a new session, as your Send back does, with a hand-off naming the work so
+/// far and the lead's why. Its work on another machine carries on there (#598: the new session starts from what was
+/// pushed). What the lead is told.
 #[allow(clippy::too_many_arguments)]
-fn reopen_fresh(st: &mut Store, project: &str, by: &By, id: &str, h: &Holder, why: &str, now: u64, fx: &mut Effects) -> Option<String> {
+fn reopen_fresh(st: &mut Store, project: &str, by: &By, id: &str, h: &Holder, left: &str, why: &str, now: u64, fx: &mut Effects) -> Option<String> {
     if why.trim().is_empty() {
-        return Some(format!("Refused: #{id} is with the user to check, and {0} has left the Desk. To send it back, give a why (what's left to do), and a new session takes it with {0}'s work: ROUTE: #{id} -> new | why: …", h.name));
+        return Some(format!("Refused: #{id} is with the user to check ({left}). To send it back, give a why (what's left to do), and a new session takes it with {0}'s work: ROUTE: #{id} -> new | why: …", h.name));
     }
-    let left = format!("{} has left the Desk", h.name);
+    let left = left.to_string();
     let it = st.desk.item_mut(id)?;
     let hand = crate::desk::hub::turn::act::reopen_handoff(it, h, &left, why, "the Desk lead's");
     it.remember_holder();
@@ -619,7 +634,7 @@ fn start_fresh(st: &mut Store, project: &str, by: &By, id: &str, after: Option<S
     let it = st.desk.item_mut(id)?;
     if !free(it) {
         return Some(match (&it.holder, it.state.as_str()) {
-            (Some(h), "to_check") => format!("Refused: #{id} is with the user to check. You can send it back to {0} with what's left (ROUTE: #{id} -> {0} | why: …), or ask the user (ASK: #{id} | …).", h.name),
+            (Some(h), "to_check") => format!("Refused: #{id} is with the user to check. You can send it back to {0} with what's left (ROUTE: #{id} -> {0} | why: …), send it to a new session when the user asks for one in the message you're answering, or ask the user (ASK: #{id} | …).", h.name),
             (Some(h), _) => format!("Refused: #{id} is held by {0}, and -> new only starts a session for an item nobody holds. You can route it to another session by name, or send it back to {0} with a why.", h.name),
             (None, state) => format!("Refused: #{id} is {}. You can ask the user (ASK: #{id} | …).", state.replace('_', " ")),
         });

@@ -27,7 +27,7 @@ pub(crate) struct OnMain {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn unstick(st: &mut Store, project: &str, by: &By, what: &str, id: &str, commit: &str, why: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
     let line = match what {
-        "close" => "not closed",
+        "close" | "looks_right" => "not closed",
         "take_copy" => "copy not taken back",
         "land_first" => "not moved up",
         "copy_first" => "not moved up",
@@ -50,7 +50,11 @@ pub(crate) fn unstick(st: &mut Store, project: &str, by: &By, what: &str, id: &s
         return Err(format!("#{id} {line}: it's done already"));
     }
     match what {
+        // With you to check, on your word (#957): closed as your Looks right closes it. A CLOSE not answering a
+        // message of yours goes on as before (its commit looked for on main); LOOKS RIGHT needs your word.
+        "close" | "looks_right" if it.state == "to_check" && (what == "looks_right" || yours_answered(st, by.sid).is_some()) => close_checked(st, project, by, id, why, now, fx),
         "close" => close(st, project, by, id, commit, why, fx),
+        "looks_right" => looks_right_early(st, id, fx),
         "take_copy" => take_copy(st, project, by, id, why, now, fx),
         "land_first" => land_first(st, project, by, id, why, now, fx),
         "copy_first" => copy_first(st, project, by, id, why, now, fx),
@@ -61,6 +65,20 @@ pub(crate) fn unstick(st: &mut Store, project: &str, by: &By, what: &str, id: &s
         "drop" => drop_said(st, project, by, id, why, now, fx),
         _ => start(st, project, by, id, why, now, fx),
     }
+}
+
+/// LOOKS RIGHT on an item still finishing (#957): closed once its finishing brings it to your check, as the lead's DONE
+/// on one does; any other is refused with where it is.
+fn looks_right_early(st: &mut Store, id: &str, fx: &mut Effects) -> Result<(), String> {
+    let was = shown_state(st, id);
+    let it = st.desk.item_mut(id).ok_or_else(|| format!("#{id} not closed: this Desk has no item #{id}"))?;
+    if it.state != "finishing" {
+        return Err(format!("#{id} not closed: LOOKS RIGHT is for an item with the user to check, and it's {was}"));
+    }
+    it.close_on_check = true;
+    fx.items.push(id.to_string());
+    fx.closes.push(id.to_string());
+    Ok(())
 }
 
 /// CLOSE: what git is asked is asked a moment later, off the store (`Hub::desk_close_on_main`).
@@ -359,13 +377,45 @@ fn drop_said(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u
     Ok(())
 }
 
+/// Your message from the Desk that lead `sid`'s turn answers, as you wrote it; None when it answers Cue's words, not
+/// yours (#957: closing an item with you to check, on your word).
+pub(crate) fn yours_answered(st: &Store, sid: &str) -> Option<String> {
+    let prompt = st.sessions.get(sid).map(|s| s.prompt.clone())?;
+    let words = prompt.split_once("</desk>").map_or(prompt.as_str(), |(_, w)| w).trim();
+    st.desk.run.yours.get(sid).and_then(|y| y.iter().rev().find(|m| !m.is_empty() && words.starts_with(m.as_str()))).cloned()
+}
+
+/// Your words `w` as an item's step quotes them: one line, cut short past 200 characters.
+pub(crate) fn quoted(w: &str) -> String {
+    let one = w.split_whitespace().collect::<Vec<_>>().join(" ");
+    let cut: String = one.chars().take(200).collect();
+    if cut.len() < one.len() { format!("“{cut}…”") } else { format!("“{cut}”") }
+}
+
+/// The lead closed item `id`, with you to check, on your word (#957: CLOSE or LOOKS RIGHT while its turn answers your
+/// message): closed as your Looks right closes it, a step on the item quoting what you said. Without a message of
+/// yours it's refused: closing an item you check is yours to say.
+fn close_checked(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
+    let Some(said) = yours_answered(st, by.sid) else {
+        return Err(format!("#{id} not closed: it's with the user to check, and only they close it. Close it when they tell you to, in the message you're answering (DONE: #{id}), or ask them (ASK: #{id} | …)"));
+    };
+    if let Some(it) = st.desk.item_mut(id) {
+        it.close_on_check = true;
+    }
+    fx.items.push(id.to_string());
+    fx.closes.push(id.to_string());
+    step(st, project, by, "close", id, &format!("Closed #{id} on your word: {}", quoted(&said)), why, now, fx);
+    Ok(())
+}
+
 /// Whether lead `sid`'s turn answers a message of yours from the Desk that names item `id` ("#12", or "12" alone).
 fn you_asked(st: &Store, sid: &str, id: &str) -> bool {
     let Some(prompt) = st.sessions.get(sid).map(|s| s.prompt.clone()) else { return false };
     let words = prompt.split_once("</desk>").map_or(prompt.as_str(), |(_, w)| w).trim();
-    let Some(mine) = st.desk.run.yours.get(sid).and_then(|y| y.iter().rev().find(|m| !m.is_empty() && words.starts_with(m.as_str()))) else {
+    let Some(mine) = yours_answered(st, sid) else {
         return false;
     };
+    let mine = &mine;
     // The lead's reply before your message, for "unpark it" (#853): the last of its replies ahead of your message.
     let thread = st.sessions.thread(sid);
     let at = thread.iter().rposition(|e| e.role == "you" && e.text.contains(mine.as_str()));

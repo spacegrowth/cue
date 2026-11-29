@@ -59,7 +59,8 @@ pub enum Line {
     /// clean point and keeps its place, #365), "resume" (`RESUME: #<id> | why: …`: a paused one carries on) or
     /// "hold" (`PARK: #<id> | why: …`, or the old `HOLD:`: parked, as the user asked, #385/#391; "#new": the reply's last ITEM)
     /// or "unpark" (`UNPARK: #<id> — why: …`: back to be routed, only when the user asked for it in the message the
-    /// turn answers, #499) or "drop" (`DROP: #<id> | why: …`: gone in any state, as its Drop does, #544).
+    /// turn answers, #499) or "drop" (`DROP: #<id> | why: …`: gone in any state, as its Drop does, #544) or
+    /// "looks_right" (`LOOKS RIGHT: #<id> | why: …`: one with the user to check closed on their word, #957).
     Unstick { what: String, id: String, commit: String, why: String },
     /// The lead's answer to the landing clean-up question item `id`'s holder asked it (#349): `ANSWER: #<id> | <words>`.
     Answer { id: String, text: String },
@@ -235,6 +236,8 @@ fn one(t: &str) -> Option<Line> {
         },
         "PASS" => pass(body),
         "CLOSE" => unstick("close", body),
+        // LOOKS RIGHT (#957): the lead closes an item with you to check, on your word, as your Looks right does.
+        "LOOKS RIGHT" => unstick("looks_right", &dashed(body)),
         "TAKE COPY" => unstick("take_copy", body),
         "LAND FIRST" => unstick("land_first", body),
         "COPY FIRST" => unstick("copy_first", body),

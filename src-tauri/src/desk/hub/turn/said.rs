@@ -100,7 +100,7 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, (repos, loop
             route @ Line::Route { .. } => route_line(st, project, &by, route, (last_new.as_deref(), model_names, routed), now, fx, &mut answers),
             Line::Ask { question, choices, item } => ask_said(st, project, lsid, (question, choices, item), away.then_some(&mut back), fx),
             Line::Context { who, what, why } if what == "keep" => keep(st, project, &by, &who, &why, now, fx),
-            Line::Done { ids } => lead_done(st, project, lsid, &ids, fx),
+            Line::Done { ids } => lead_done(st, project, &by, &ids, now, fx),
             Line::Title { id, title } => retitle(st, project, &by, &id, &title, now, fx),
             Line::See { id, see, done_when } => {
                 let id = st.desk.canon(&id);
@@ -657,7 +657,8 @@ fn split(st: &mut Store, project: &str, by: &By, id: &str, titles: &[String], no
 /// else once its finishing brings it there, its commit and install still made. For any other item Cue tells it, in
 /// one short message shown in its chat, why the item stays as it is ("#69 not closed: Ann has it"), so nothing it
 /// says is dropped without a word. Once while the item stays as it is.
-fn lead_done(st: &mut Store, project: &str, lsid: &str, ids: &[String], fx: &mut Effects) {
+fn lead_done(st: &mut Store, project: &str, by: &By, ids: &[String], now: u64, fx: &mut Effects) {
+    let lsid = by.sid;
     let mut notes = Vec::new();
     for id in ids {
         let id = st.desk.canon(id);
@@ -683,8 +684,18 @@ fn lead_done(st: &mut Store, project: &str, lsid: &str, ids: &[String], fx: &mut
             continue;
         }
         if matches!(it.state.as_str(), "to_check" | "finishing") {
+            let first = !it.close_on_check;
             if let Some(it) = st.desk.item_mut(&id) {
                 it.close_on_check = true;
+            }
+            // On your word (#957): its page quotes the message of yours this turn answers.
+            if let Some(said) = crate::desk::hub::stall::unstick::yours_answered(st, lsid).filter(|_| first) {
+                let text = format!("Closed #{id} on your word: {}", crate::desk::hub::stall::unstick::quoted(&said));
+                decide(st, project, Some(id.clone()), by.name, by.sid, &text, "", now, fx);
+                if let Some(d) = st.desk.decisions.last_mut() {
+                    d.undo = "none".into();
+                    d.act = "close".into();
+                }
             }
             fx.items.push(id.clone());
             fx.closes.push(id);

@@ -90,6 +90,7 @@ mod desk_working_slots;
 mod desk_crew_waits;
 mod desk_stuck;
 mod desk_asked;
+mod desk_close_on_word;
 mod desk_not_done;
 mod desk_back_at_work;
 mod desk_comments;

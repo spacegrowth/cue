@@ -306,7 +306,7 @@ fn parked(w: &World, title: &str) -> (String, String, String) {
 }
 
 /// You write `text` to the lead from the Desk, and its turn takes it.
-fn you_write(w: &World, project: &str, l: &str, text: &str) {
+pub(super) fn you_write(w: &World, project: &str, l: &str, text: &str) {
     crate::ipc::desk_send_with(w.hub(), project, text).unwrap();
     let message = sent_to(w, l).last().cloned().unwrap();
     w.hosted_says(l, crate::hosted::HostedEvent::Taken { text: message });

@@ -413,7 +413,7 @@ const deskCut = (key, cls, html, text) => reqCut(`dk:${key}`, `<div class="${cls
  *  block, so not here; ASK is left out of the text (#427): Cue files it as a question, which the chat shows once as a
  *  small card ("Asked: …", your answer beside it once you give it) and the pop-up answers. NOTE (#449) is a small card
  *  too: "Note to cue-387 · Feature #418", the message under it. */
-const DESK_SAY = /^[-*+ ]*(ITEM|ROUTE|DONE|CONTEXT|DESIGNS|TITLE|SEE|MERGE|ASK|NOTE|TELL DESKS|TELL DESK|START|CLOSE|PARK|HOLD|UNPARK|DROP|PAUSE|RESUME|TAKE COPY|LAND FIRST|COPY FIRST)\**\s*:(.*)$/;
+const DESK_SAY = /^[-*+ ]*(ITEM|ROUTE|DONE|CONTEXT|DESIGNS|TITLE|SEE|MERGE|ASK|NOTE|TELL DESKS|TELL DESK|START|CLOSE|LOOKS RIGHT|PARK|HOLD|UNPARK|DROP|PAUSE|RESUME|TAKE COPY|LAND FIRST|COPY FIRST)\**\s*:(.*)$/;
 const DESK_KINDS = ["bug", "feature", "task"];
 /** `line` of a Desk chat's reply as one short plain sentence at the left (md's `lines` hook; #157, #173): ROUTE "Gave
  *  Task #2 to who" (or "Task #2 waits on #1"); ITEM "Added Bug #2: title"; DONE "Bug #2 is done"; TITLE "Renamed Bug
@@ -480,11 +480,11 @@ const DESK_SIGNS = {
   designs: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   title: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4", see: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
   context: "M5 7h14M5 12h14M5 17h9", "user-verify": "M6 4l14 8-14 8z", "not-done": "M7 7l10 10M17 7L7 17",
-  start: "M7 5l11 7-11 7z", close: "M5 12.5l4.5 4.5L19 7", act: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
+  start: "M7 5l11 7-11 7z", close: "M5 12.5l4.5 4.5L19 7", "looks-right": "M5 12.5l4.5 4.5L19 7", act: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
 };
 /** Kind `kind`'s sign: its tile and drawing (the done ones filled in the accent, desk-lead.css .dk-sg). */
 function deskSign(kind) {
-  const d = DESK_SIGNS[kind] || DESK_SIGNS.act, w = kind === "done" || kind === "close" ? 2.6 : kind === "minor" ? 1.8 : 2;
+  const d = DESK_SIGNS[kind] || DESK_SIGNS.act, w = kind === "done" || kind === "close" || kind === "looks-right" ? 2.6 : kind === "minor" ? 1.8 : 2;
   return `<span class="dk-sg" data-sg="${esc(kind)}" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></span>`;
 }
 /** A CHECK line (a session's, deskLineHtml): "How to check Feature #685", its parts (Where, Do, Expect…) in a box under it. */
@@ -657,7 +657,7 @@ function deskLineDesigns(k) {
 }
 /** What the lead's lines that act on an item say (#622; desk/parse.rs unstick, hold, whole_desk): START "Started Bug
  *  #612", the why under it. PAUSE and RESUME without an item are the whole Desk's. */
-const DESK_ACTS = { START: "Started", CLOSE: "Closed", PARK: "Parked", HOLD: "Parked", UNPARK: "Unparked", DROP: "Dropped",
+const DESK_ACTS = { START: "Started", CLOSE: "Closed", "LOOKS RIGHT": "Closed", PARK: "Parked", HOLD: "Parked", UNPARK: "Unparked", DROP: "Dropped",
   PAUSE: "Paused", RESUME: "Resumed", "TAKE COPY": "Took back the copy of", "LAND FIRST": "Put first to land", "COPY FIRST": "Put first for a copy" };
 /** A START, CLOSE, PARK… line (deskLineHtml): "Started Bug #612", its why (and a CLOSE's commit) under it. */
 function deskLineAct(k) {
