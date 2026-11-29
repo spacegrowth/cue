@@ -1328,3 +1328,26 @@ test("a finished report's findings in its chat read at the chat's own size, no b
   await first.locator("summary").click();
   await expect(first.locator(".lpv-fm > div")).toHaveText(["Where: src/login.rs, POST /login returns 500", "Fix: check the form's empty fields before saving"]);
 });
+
+test("a report run's findings wrap inside a narrow This loop, long code and paths included (#1061)", async ({ cue, page }) => {
+  await page.setViewportSize({ width: 1240, height: 800 });
+  await cue.open("board-waiting", { frozen: true, flags: "runs=reported" });
+  await toLoops(page);
+  await rowOf(page, "r1").click();
+  // A line in the older free form, long, with code and a path that has no spaces; and a rated one with long details.
+  const long = "An agent can run any command with no permission prompt. Where: `src-tauri/src/hook/scratch.rs:340-365` (`command_ok`) and `:498-532`; How to see it: `cue-ctl list && cue-ctl allow <id>` approves asks. Path: /a/very/long/path/with/no/spaces/at/all/that/goes/on/and/on/and/on/and/on/and/on/and/on.rs";
+  const runs = await page.evaluate(() => loopRuns);
+  await cue.emit("loop-runs", runs.map((r) => ({ ...r, rounds: r.rounds.map((rd) => ({ ...rd, found: [...rd.found, long, `high | A long one | where: ${"x".repeat(200)} | fix: ${"y".repeat(200)}`] })) })));
+  for (const sel of ["[data-lpv-found]", "[data-lp-found]"]) {
+    const list = page.locator(sel);
+    await expect(list.locator("li")).toHaveCount(5);
+    for (const d of await list.locator("details").all()) await d.locator("summary").click();
+    const out = await list.evaluate((box) => {
+      const panel = box.closest(".lpv-right, .lpv-mid").getBoundingClientRect();
+      return [...box.querySelectorAll("li, li *")].filter((e) => e.getClientRects().length).map((e) => ({ e: e.className || e.tagName, r: e.getBoundingClientRect().right, sw: e.scrollWidth, cw: e.clientWidth }))
+        .filter((x) => x.r > panel.right + 0.5 || (x.cw && x.sw > x.cw + 1)).map((x) => x.e);
+    });
+    expect(out, `${sel}: nothing past its panel's edge`).toEqual([]);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

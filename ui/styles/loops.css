@@ -674,6 +674,11 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-fd > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 6px; }
 .lpv-fd > summary::-webkit-details-marker { display: none; }
 .lpv-fl li:not(:has(.lpv-fd)) { display: flex; align-items: baseline; gap: 6px; }
+/* Every line wraps inside its panel at any width, code and long paths included: the line takes the room left beside
+   how bad, never its own one-line width (a flex item's default), and breaks anywhere it must. */
+.lpv-found, .lp-found, .lpv-fl, .lpv-fl li, .lpv-fd, .lpv-fd > summary { min-width: 0; max-width: 100%; }
+.lpv-ft { flex: 1 1 0; min-width: 0; }
+.lpv-ft, .lpv-fm, .lpv-fm > div { overflow-wrap: anywhere; word-break: break-word; }
 .lpv-sev { flex: none; font-size: var(--type-label); font-weight: 600; color: var(--muted); }
 .lpv-sev.high { color: var(--deny); }
 .lpv-sev.medium { color: var(--caution-ink); }
