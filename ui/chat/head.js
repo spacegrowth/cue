@@ -23,9 +23,10 @@ function chatHeadBoard(a) {
  *  kind's icon, its kind ("Dispatcher", "Session", "Crew", "Task #12") and its name, where it stands in a few words
  *  (`state`, the turning mark with `turn`), its buttons at the right; then one quiet line (`meta`: what it's on, whose
  *  crew, who has the item). A session's page passes `sid` and its session `s` for the session's own buttons (as the
- *  Board has them); the others pass theirs as `acts`. */
-function deskHead({ board, kind, mark, name, state = "", turn = false, meta = "", acts = "", sid = null, s = null }) {
+ *  Board has them); the others pass theirs as `acts`. `side`: quiet words at that line's right end, as the Board's folder
+ *  sits under its buttons (the Desk lead's role and counts, #1030); on a narrow window they give way first. */
+function deskHead({ board, kind, mark, name, state = "", turn = false, meta = "", side = "", acts = "", sid = null, s = null }) {
   if (board) return chatHeadBoard(board);
   if (sid) acts = chatHeadActs(sid, s, svClosable({ sid, st: s?.state || "idle" })) + acts;
-  return `<div class="dkh" data-desk-head="${esc(kind)}"><div class="dkh-r"><h1 class="dkh-t">${deskKindIcon(kind)}<span class="dkh-k">${mark}</span><span class="dkh-sep">·</span><span class="dkh-n">${name}</span>${state ? `<span class="dkh-st">${esc(state)}${turn ? DESK_TURN : ""}</span>` : ""}</h1><div class="dkh-acts">${acts}</div></div><div class="dkh-m">${meta || "&nbsp;"}</div></div>`;
+  return `<div class="dkh" data-desk-head="${esc(kind)}"><div class="dkh-r"><h1 class="dkh-t">${deskKindIcon(kind)}<span class="dkh-k">${mark}</span><span class="dkh-sep">·</span><span class="dkh-n">${name}</span>${state ? `<span class="dkh-st">${esc(state)}${turn ? DESK_TURN : ""}</span>` : ""}</h1><div class="dkh-acts">${acts}</div></div>${side ? `<div class="dkh-m dkh-m2"><span class="dkh-ml">${meta}</span><span class="dkh-side">${side}</span></div>` : `<div class="dkh-m">${meta || "&nbsp;"}</div>`}</div>`;
 }

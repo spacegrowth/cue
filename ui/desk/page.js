@@ -535,8 +535,8 @@ const deskItemLink = (i) => `<button class="dk-sch-t" data-desk-chk-item="${esc(
 const deskChatLink = (sid, name, d) => (sessionOf(sid) ? `<button class="dk-pwa" ${deskChatAttrs(sid, d)}>${esc(name)}</button>` : `<b>${esc(name)}</b>`);
 /** One page: `page` the kind of page (what Hide panel remembers), `kind` its icon and mark (DESK_MARKS), `mark` the
  *  quiet words before its name ("Bug #197 · "), `title` its name's html, `meta` its quiet line, `now` and `panel` the
- *  panel's sections, `main` its own column and `foot` the box under it. */
-function deskPage({ page, kind, back, acts = "", mark, title, meta = "", state = "", turn = false, now = "", panel = "", main, foot = "", aside = "", activity = null }) {
+ *  panel's sections, `main` its own column and `foot` the box under it; `side` the quiet line's right end (deskHead). */
+function deskPage({ page, kind, back, acts = "", mark, title, meta = "", side = "", state = "", turn = false, now = "", panel = "", main, foot = "", aside = "", activity = null }) {
   // `aside`: more attributes on its panel. `activity`: the panel's Activity at
   // its foot (#688); left out, the open page's own chat's (deskPageActivity).
   panel += activity ?? deskPageActivity();
@@ -544,7 +544,7 @@ function deskPage({ page, kind, back, acts = "", mark, title, meta = "", state =
   const tog = page === "dispatcher" ? "" : `<button class="btn small dk-ptog" data-desk-panel="${deskPanelKey(page)}" aria-pressed="${!hid}">${DESK_PANEL_ICON}<span>${hid ? "Show panel" : "Hide panel"}</span></button>`;
   // Its header is the Desk's one header (chat/head.js deskHead, #865); a way back over it when there is one.
   return `<div class="dk-pg${hid ? " hid" : ""}" data-desk-page="${page}"><div class="dk-ph">${back ? `<div class="dk-ph1">${back}</div>` : ""}`
-    + `${deskHead({ kind, mark: esc(mark.replace(/ · $/, "")), name: title, state, turn, meta, acts: acts + tog })}</div>`
+    + `${deskHead({ kind, mark: esc(mark.replace(/ · $/, "")), name: title, state, turn, meta, side, acts: acts + tog })}</div>`
     // The box runs under both the chat and the panel (the panel stops above it), so what you type has the whole width;
     // an item's page keeps it in its column (its rows are laid out for that).
     + `<aside class="dk-panel"${aside}>${now}${panel}</aside>` + (page === "item" || !foot ? `<div class="dk-pgm">${main}${foot}</div></div>` : `<div class="dk-pgm">${main}</div><div class="dk-pgf">${foot}</div></div>`);

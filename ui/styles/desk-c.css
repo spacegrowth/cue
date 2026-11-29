@@ -515,6 +515,11 @@
 .dkh-m b, .dkh-m .dk-sch-t, .dkh-m .dk-pwa { color: var(--ink); font-weight: 600; }
 .dkh-m .dk-sch-t .dk-kic { vertical-align: -2px; margin-right: 2px; }
 .dkh-path { font-family: var(--mono); }
+/* A quiet line with words at its right end (#1030, the Board's folder under its buttons): the model and context at the
+   left, the side never more than half the line and the first to give way, cut at its right end. */
+.dkh-m2 { display: flex; align-items: baseline; gap: 12px; }
+.dkh-ml { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dkh-side { margin-left: auto; flex: 0 1000 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
 .dkh, .dkh-m { user-select: text; -webkit-user-select: text; }
 .dkh button, .dkh .btn { user-select: none; -webkit-user-select: none; }
 /* In the lead's page (desk/page.js deskPage) the header brings its own padding: the page's head adds none. */

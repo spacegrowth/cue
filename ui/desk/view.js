@@ -216,6 +216,7 @@ function deskRightChat(d, taskApprovals) {
   // either side show what waits and who works).
   const open = d.items.filter((i) => i.state !== "done" && i.state !== "dropped").length;
   const working = deskWorkingFor(d);
+  // At the quiet line's right end (#1030), leaving its start to the model, context and cache.
   const meta = ["The Desk lead", `${open} ${open === 1 ? "item" : "items"}`, working.length ? `${working.length} working` : ""].filter(Boolean).join(" · ");
   // What Items' WAITING ON YOU holds (questions, then what's ready to check), so the strip matches it.
   const waits = (({ asks, check }) => [...asks, ...check])(deskGroups(d.project, taskApprovals));
@@ -224,7 +225,7 @@ function deskRightChat(d, taskApprovals) {
   const strip = deskPanelHidden("dispatcher");
   // Activity at the panel's foot (#688): its last 3 rows, the rest a click away.
   const activity = deskPanelActivity(deskActivity(d), d);
-  return `<div class="${card}">${deskPage({ page: "dispatcher", kind: "desk", activity, back: "", mark: "Dispatcher · ", title: esc(deskLeadName(d)), meta: chatMetaLine(deskLead(d)?.sid, esc(meta)), ...deskLeadHeadState(d),
+  return `<div class="${card}">${deskPage({ page: "dispatcher", kind: "desk", activity, back: "", mark: "Dispatcher · ", title: esc(deskLeadName(d)), meta: chatMetaLine(deskLead(d)?.sid), side: esc(meta), ...deskLeadHeadState(d),
     now: strip ? deskB2Strip(d, waits, working, ask, taskApprovals) : deskLeadNow(d, waits, working, ask), panel: "", main: `${tabs.row}${main}`, foot })}</div>`;
 }
 /** The sessions at work for Desk `d` (not its lead): [{ sid, name, on }], `on` the item each is on. Not one whose turn
