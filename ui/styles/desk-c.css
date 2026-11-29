@@ -183,6 +183,11 @@
 /* Done · Undo takes the sentence's place, one line as tall as it, so the row keeps its size (#791). */
 .dkn-fl > .dk-soon { margin-left: 0; font-size: var(--type-small); line-height: var(--type-small-lh); }
 .dkn-row.on:not(.dkn-b-blocked *) .dkn-full { color: var(--on-sel); }
+/* While Cue's mark turns after it (#997): one line, the words cut short with … and the mark right after them, never
+   pushed onto a line of its own; the line as tall as one line of words whatever they say. */
+.dkn-full.turning { display: flex; align-items: center; height: var(--type-small-lh); white-space: nowrap; overflow: hidden; }
+.dkn-full.turning > .dkn-fw { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dkn-full.turning > .dk-turn { flex: none; margin-left: 6px; vertical-align: 0; }
 
 /* Strip (K): one 6px strip, each step's piece as long as it took (desk/c.js deskCStrip sets its share), done ones and
    the one it's at never under 18px, steps to come 8px stubs; the one it's at in the Board's waiting stripes; each time

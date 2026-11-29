@@ -368,9 +368,12 @@ function deskCLine(i) {
   if (check && deskLooksSoon.has(i.id)) return `<div class="dkn-fl"><span class="dk-soon">Done · <button class="dk-undo-c" data-desk-act="looks_undo" data-id="${esc(i.id)}">Undo</button></span></div>`;
   const [st, next] = deskCSays(i);
   const look = i.state === "needs_you" ? "ask" : check ? "ok" : deskCShort(i)[1];
-  // Cue landing it now (#948): its turning mark after the words, gone once the step is done.
-  const turn = deskLandMoves(i) && !/dk-turn/.test(st) ? DESK_TURN : "";
-  return `<div class="dkn-fl"><span class="dkn-full${look ? ` ${look}` : ""}">${st}${next ? `. Next: ${next}` : ""}${turn}</span></div>`;
+  // Cue landing it now or giving it out (#948): its turning mark after the words, gone once the step is done. With the
+  // mark the sentence is one line (#997): its words cut short with … and the mark right after them, never a line of
+  // its own, so the row keeps its height as the step's words change ("being tested · Rust tests…").
+  const has = st.includes(DESK_TURN), turn = has || deskLandMoves(i);
+  const words = `${has ? st.replace(DESK_TURN, "") : st}${next ? `. Next: ${next}` : ""}`;
+  return `<div class="dkn-fl"><span class="dkn-full${look ? ` ${look}` : ""}${turn ? " turning" : ""}">${turn ? `<span class="dkn-fw">${words}</span>${DESK_TURN}` : words}</span></div>`;
 }
 /** A row's ✓ cell (#915): its own column right of the strip, so every row's ✓ sits in one spot however
  *  long the sentence is; empty on rows not ready to check, and while Done · Undo shows. */
