@@ -143,6 +143,38 @@ test("Draft it starts a hosted Claude chat in the folder, told to write a cue-lo
   await expect(page.locator(".lpv-mid .lpv-ask")).toBeVisible();
 });
 
+// #1037: Start loop on a Draft row's card opens the new loop's own page, picked in the list (not back to the ask once the
+// saved loops are read and its row changes from the run's key to the loop's).
+test("Start loop on a Draft row's card opens the new loop's page, picked in the list", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true, flags: "loops=2" });
+  const sid = await page.evaluate(() => state.sessions[0].session_id);
+  await cue.override("new_session", (_args, sid) => ({ session_id: sid, detail: "Started Claude Code, hosted in Cue" }), sid);
+  await toLoops(page);
+  const box = page.locator('.lpv-ask textarea[data-text="lp-ask"]');
+  await box.fill("Keep the docs links working");
+  await box.press("Enter");
+  await expect(page.locator(`.lpv-mid[data-loop-ask="${sid}"]`)).toBeVisible();
+  const d = { name: "Docs links", project: "web", folder: "/Users/me/web", goal: "Keep the docs links working", done_when: "no link is broken", check: "npm test", decisions: "none", rounds: 3, time_min: 30, spend_usd: 5 };
+  await cue.change((st, a) => {
+    const s = st.sessions.find((x) => x.session_id === a.sid);
+    s.thread.push({ role: "agent", text: `Here it is.\n\n\`\`\`cue-loop\n${JSON.stringify(a.d)}\n\`\`\``, at_ms: Date.now() });
+  }, { sid, d });
+  const start = page.locator(`.lpv-mid[data-loop-ask="${sid}"] .lp-rec [data-lp-dstart]`);
+  await expect(start).toHaveText("Start loop");
+  await start.click();
+  await cue.called("loop_start_draft");
+  const ids = await page.evaluate(() => ({ run: loopRuns[0].id, loop: loopRuns[0].loop_id }));
+  await expect(pageOf(page)).toHaveAttribute("data-loop-page", ids.loop);
+  await expect(pageOf(page)).toHaveAttribute("data-run", ids.run);
+  await expect(nameOf(page)).toHaveText("Docs links");
+  await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", ids.loop);
+  await expect(rowOf(page, `ask:${sid}`)).toHaveCount(0);
+  // Drawn again once the saved loops are read: still its page.
+  await page.evaluate(() => renderMain());
+  await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", ids.loop);
+  await expect(page.locator(".lpv-mid .lpv-ask")).toHaveCount(0);
+});
+
 test("Start runs the loop and opens it in Loops, picked, on its run; Delete, on its Rules, takes a second press", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "loops=2" });
   await toLoops(page);

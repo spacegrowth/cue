@@ -579,7 +579,12 @@ function loopsView() {
   const asks = lpAskRows();
   const list = lpRanked();
   const ask = lpPicked?.startsWith(LP_ASK) ? asks.find((a) => LP_ASK + a.sid === lpPicked) : null;
-  if (lpPicked && !ask && !list.some((e) => e.key === lpPicked)) lpPick(null);
+  // A run picked before its loop was read (Start on a draft: the run comes back first) moves to its loop's row once
+  // the loop is in the list, keeping its tab, instead of dropping the pick.
+  if (lpPicked && !ask && !list.some((e) => e.key === lpPicked)) {
+    const home = list.find((e) => e.runs.some((r) => r.id === lpPicked));
+    if (home) lpPicked = home.key; else lpPick(null);
+  }
   const picked = lpPicked && list.find((e) => e.key === lpPicked);
   // Was the chat at its end before this draw? (Still the old page here.)
   const c = document.querySelector(".lpv-chat");

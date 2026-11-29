@@ -559,6 +559,8 @@ async function lpDraftStart(d) {
     loopsRead();
   } catch (e) { d.error = String(e).trim() || "it didn't say why"; d.ready = ""; }
   d.starting = false;
+  // Started (from a Draft row on Loops or a chat's card, the lead's too): the new loop's page opens, picked in the list.
+  if (d.run?.id) return lpGoto(d.run.id);
   renderMain();
 }
 

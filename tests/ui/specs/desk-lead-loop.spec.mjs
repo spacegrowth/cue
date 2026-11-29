@@ -102,3 +102,20 @@ test("Not now on a drafted loop puts every draft of it away, kept through a redr
   await expect(page.locator('.dk-chat .dk-act[data-key="act:l4"] .lp-rec')).toHaveCount(1);
   await expect(cards).toHaveCount(1);
 });
+
+// #1037: Start loop on the lead's draft card opens the new loop's page on Loops, picked in the list.
+test("Start loop on the lead's draft card opens the new loop's page, picked in Loops", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await cue.change((st, mv) => { st.desk.projects.find((p) => p.project === "cue").decisions.push(mv); }, move);
+  const start = page.locator('.dk-chat .dk-act[data-key="act:l1"] .lp-rec [data-lp-dstart]');
+  await expect(start).toHaveText("Start loop");
+  await start.click();
+  expect((await cue.called("loop_start_draft")).args).toMatchObject({ sessionId: "desk:cue", draft: { goal: draft.goal } });
+  const ids = await page.evaluate(() => ({ run: loopRuns[0].id, loop: loopRuns[0].loop_id }));
+  const mid = page.locator(".lpv-mid[data-loop-page]");
+  await expect(mid).toHaveAttribute("data-loop-page", ids.loop);
+  await expect(mid).toHaveAttribute("data-run", ids.run);
+  await expect(mid.locator(".dkh-n")).toHaveText("Forecast fixes");
+  await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", ids.loop);
+});

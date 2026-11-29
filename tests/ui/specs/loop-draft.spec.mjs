@@ -102,6 +102,12 @@ test("after Start it's the same card, following the run: state, name, started, O
   const id = await card(page).getAttribute("data-lp-draft-card");
   await page.locator(".lp-rec [data-lp-dstart]").click();
   expect((await cue.called("loop_start_draft")).args).toMatchObject({ sessionId: "names", approve: false, draft: { goal: DRAFT.goal } });
+  // Start opens the new loop's page on Loops, picked (#1037); back in the chat, its card follows the run.
+  const ids = await page.evaluate(() => ({ run: loopRuns[0].id, loop: loopRuns[0].loop_id }));
+  await expect(page.locator(".switch-view button.on")).toHaveText(/^Loops/);
+  await expect(page.locator(`[data-loop-page="${ids.loop}"][data-run="${ids.run}"] .dkh-n`)).toHaveText("Chart-line corrections");
+  await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", ids.loop);
+  await page.evaluate(() => setActive(null, "names"));
   const c = card(page);
   await expect(c).toHaveCount(1);
   await expect(c).toHaveClass(/run/);
@@ -137,6 +143,8 @@ test("after Start it's the same card, following the run: state, name, started, O
 test("a loop the chat leads itself: the card stays in the reply (none on top), and it says this chat", async ({ cue, page }) => {
   await openWithReply(cue, page, block(DRAFT));
   await page.locator(".lp-rec [data-lp-dstart]").click();
+  await expect(page.locator(".lpv-row.on")).toHaveCount(1);
+  await page.evaluate(() => setActive(null, "names"));
   await runBecomes(page, { session_id: "names" });
   await expect(card(page)).toHaveCount(1);
   await expect(page.locator(".active-pane .lp-rec.lp-rec-top")).toHaveCount(0);
@@ -454,6 +462,9 @@ test("screen: loop-draft-run", async ({ cue, page }) => {
   await page.setViewportSize({ width: 1280, height: 1040 });
   await openWithReply(cue, page, block(DRAFT));
   await page.locator(".lp-rec [data-lp-dstart]").click();
+  // Start opens the loop's page on Loops (#1037); the shot is the chat's card, so back to the chat.
+  await expect(page.locator(".lpv-row.on")).toHaveCount(1);
+  await page.evaluate(() => setActive(null, "names"));
   await runBecomes(page, { status: "working", round: 2, max_rounds: 5, time_min: 45, spend_usd: 10, clock_ms: 31 * 60000, spent_usd: 3.2, rounds: [{ n: 1, pass: false, passed: 10, failed: 2, checked_ms: 1 }] });
   await page.locator(".lp-rec.run .lp-rec-live").waitFor();
   await shot(page, "loop-draft-run");
