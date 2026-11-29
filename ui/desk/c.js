@@ -107,7 +107,8 @@ function deskCSessWord(d, s) {
   }
   if (dot === "") return ["work", esc(s.running ? `Running: ${s.running}` : s.doing || "working")];
   if (it) return ["idle", `${esc(pre)}${deskB2Status(it)[0]}`];
-  return ["idle", `free · idle${s.since_ms ? ` <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span>` : ""}`];
+  // No item: just how long it has sat (#1025), no "free" before it.
+  return ["idle", `idle${s.since_ms ? ` <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span>` : ""}`];
 }
 /** A crew member of `sid` as a line under it, while it's in play. */
 function deskCMate(project, sid, t, o) {

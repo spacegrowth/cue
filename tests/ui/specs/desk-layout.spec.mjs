@@ -59,6 +59,22 @@ test("the sessions column: the lead on top under a line, Working then Idle by ma
   await expect(page.locator(".dk-c > .dk2b-chat")).toHaveCount(1);
 });
 
+// #1025: an idle session holding no item says only how long it has sat; one holding an item leads with its number.
+test("an idle session with no item says just idle and how long; one holding an item still shows its number", async ({ page, cue }) => {
+  await open(page, cue);
+  await cue.change((st) => {
+    const site = st.sessions.find((x) => x.session_id === "site"), t = Date.now();
+    for (const sid of ["loose", "holds"]) st.sessions.push({ ...site, session_id: sid, project: "cue", name: sid, state: "waiting", agent_pid: 9000004, since_ms: t - 23 * 60000, thread: [] });
+    const d = st.desk.projects.find((x) => x.project === "cue");
+    d.members.push("loose", "holds");
+    d.items.push({ id: "d1025", project: "cue", kind: "task", title: "Held by holds", state: "queued", holder: { kind: "session", sid: "holds", name: "holds" }, updated: Math.floor(t / 1000) });
+  });
+  const side = page.locator(".dkn-side");
+  await expect(side.locator('[data-desk-chat-of="loose"] .dkn-s')).toHaveText(/^idle \d+m$/);
+  await expect(side.locator('[data-desk-chat-of="holds"] .dkn-s')).toHaveText(/^#d1025 · /);
+  await expect(side.locator(".dkn-ss .dkn-s", { hasText: "free" })).toHaveCount(0);
+});
+
 // 692dc421: the lead's chat has no panel (no Now in a panel, no Hide panel); the strip, always shown, carries the count.
 test("one count: the lead's strip says Blocked on you and Waiting on you together, with no count in the header; the lead's chat has no panel", async ({ page, cue }) => {
   await open(page, cue);
