@@ -105,8 +105,15 @@ impl Hub {
 
     /// Its lead's answer before round 1 (`said`): the check command it proposes, which waits for you (a "check" stop:
     /// Use this, Edit, or Let the reviewer judge).
+    /// A run that only reports and is told no command proves it (CHECK: none) goes on testing, as one started with no
+    /// check does: nothing to ask you (#971).
     pub(super) fn loop_proposed(&self, mut run: Run, said: &str) {
         let cmd = proposed_check(said);
+        if run.report && cmd.is_none() {
+            // A send that fails stops it there, with why.
+            let _ = self.loop_use_check(run, "");
+            return;
+        }
         run.proposed = cmd.clone().unwrap_or_default();
         let why = match &cmd {
             Some(_) => "Its lead proposes this command to tell when it's done. Use it, edit it, or let the reviewer judge.".to_string(),

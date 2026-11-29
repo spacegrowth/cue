@@ -29,6 +29,7 @@ fn loop_lines_are_read_with_their_limits_and_a_check_that_holds_a_pipe() {
             spend_usd: Some(8.5),
             decisions: "every".into(),
             folder: String::new(),
+            report: false,
         })]
     );
     // A check of none is no check (the loop's lead proposes one); limits and decisions left out stay unsaid.
@@ -36,6 +37,8 @@ fn loop_lines_are_read_with_their_limits_and_a_check_that_holds_a_pipe() {
     assert_eq!((d.check.as_str(), d.rounds, d.decisions.as_str()), ("", None, ""));
     let Line::Loop(d) = &lines("LOOP: web | goal: g | done when: d | folder: `~/development/web`")[0] else { panic!() };
     assert_eq!(d.folder, "~/development/web");
+    let Line::Loop(d) = &lines("LOOP: cue | goal: g | done when: d | check: none | report: yes")[0] else { panic!() };
+    assert!(d.report && d.check.is_empty());
     assert!(lines("`LOOP: <project> | goal: …`").is_empty() && lines("LOOP: | goal: x").is_empty());
 }
 
@@ -126,4 +129,36 @@ fn a_loop_finds_a_repository_filed_under_another_project_by_its_own_name_or_its_
     ends(&w, &lead, "LOOP: gone | goal: g | done when: d | folder: /no/such/folder");
     assert_eq!(drafted(&w, &project).len(), 2);
     assert!(sent_to(&w, &lead).join("\n").contains("Refused: LOOP: gone: /no/such/folder is no folder on this Mac."));
+}
+
+/// A loop the lead drafts to only test and tell it what fails, with no check (#971): its draft says report, and Start
+/// loop goes straight into testing (round 1), never stopping on "Which check proves it's done?".
+#[test]
+fn a_report_only_loop_with_no_check_starts_testing_at_once() {
+    let w = World::new();
+    let (_, project) = holder(&w);
+    let lead = new_lead(&w, &project);
+    let sweep = std::fs::canonicalize({
+        let o = w.home().join("sweep");
+        std::fs::create_dir_all(&o).unwrap();
+        o
+    })
+    .unwrap();
+    std::fs::write(sweep.join("a.txt"), "a\n").unwrap();
+    git(&sweep, &["init", "-q", "-b", "main"]);
+    git(&sweep, &["config", "user.email", "t@example.com"]);
+    git(&sweep, &["config", "user.name", "T"]);
+    git(&sweep, &["add", "."]);
+    git(&sweep, &["commit", "-q", "-m", "start"]);
+    let folder = sweep.to_string_lossy().to_string();
+    ends(&w, &lead, &format!("LOOP: sweep | name: Test sweep | goal: Run the tests and report what fails; change nothing | done when: what fails is told to the Desk lead | check: none | rounds: 1 | decisions: none | folder: {folder} | report: yes"));
+    let got = drafted(&w, &project);
+    assert_eq!(got.len(), 1, "{:?}", sent_to(&w, &lead));
+    let draft = &got[0]["draft"];
+    assert_eq!((draft["report"].as_bool(), draft["check"].as_str()), (Some(true), Some("")));
+    let run = w.hub().loop_start_draft("chat", draft, false).unwrap().run;
+    assert!(run.report);
+    assert_eq!((run.round, run.status.as_str(), run.stop.as_str(), run.check_cmd.as_str()), (1, "working", "", ""), "it tests at once, asking for no check");
+    let saved = crate::db::loops().into_iter().find(|l| l.id == run.loop_id).unwrap();
+    assert!(saved.more.report);
 }

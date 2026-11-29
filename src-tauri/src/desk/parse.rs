@@ -135,6 +135,9 @@ pub struct LoopDraft {
     pub decisions: String,
     /// The folder the line names (`folder: ~/development/web`), "" when none: Cue finds the project's own then.
     pub folder: String,
+    /// `report: yes`: it only tests and tells the Desk lead what fails, changing nothing (loop_report.rs); with no
+    /// check it starts testing at once, never asking for one.
+    pub report: bool,
 }
 
 /// The Desk lines in `text`, in order.
@@ -283,10 +286,10 @@ fn install(body: &str) -> Option<Line> {
     (head.is_empty() || head.eq_ignore_ascii_case("main")).then_some(Line::Install)
 }
 
-/// `LOOP: <project> | name: … | goal: … | done when: … | check: … | rounds: … | time: … | spend: … | decisions: …`
-/// (#583): None without a project.
+/// `LOOP: <project> | name: … | goal: … | done when: … | check: … | rounds: … | time: … | spend: … | decisions: …
+/// | report: yes` (#583): None without a project.
 fn loop_line(body: &str) -> Option<Line> {
-    const LABELS: [&str; 9] = ["name", "goal", "done when", "check", "rounds", "time", "spend", "decisions", "folder"];
+    const LABELS: [&str; 10] = ["name", "goal", "done when", "check", "rounds", "time", "spend", "decisions", "folder", "report"];
     let ps = parts(body);
     let project = ps.first()?.trim_matches(['`', '*', '"']).trim();
     if project.is_empty() || project.contains(':') {
@@ -316,6 +319,7 @@ fn loop_line(body: &str) -> Option<Line> {
         spend_usd: digits(said("spend")).parse().ok(),
         decisions: if ["one-way", "every", "none"].contains(&decisions.as_str()) { decisions } else { String::new() },
         folder: said("folder").trim_matches('`').to_string(),
+        report: ["yes", "true", "on", "tell", "report", "report only"].contains(&said("report").to_ascii_lowercase().trim_end_matches('.')),
     }))
 }
 

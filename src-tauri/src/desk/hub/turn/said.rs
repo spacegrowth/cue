@@ -298,6 +298,10 @@ fn loop_said(st: &mut Store, project: &str, by: &By, d: crate::desk::parse::Loop
             draft[k] = v;
         }
     }
+    // One that only tests and tells the Desk lead what fails (#971): as a chat's cue-loop block says it.
+    if d.report {
+        draft["report"] = Value::Bool(true);
+    }
     // Said again in a later reply: the card is there already.
     if st.desk.decisions.iter().any(|x| x.project == project && x.act == "loop" && x.draft.as_ref() == Some(&draft)) {
         return;
