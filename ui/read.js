@@ -2,15 +2,15 @@
 // Open file… (any file: markdown drawn, other text as it is, a picture shown, anything else a line saying so), one
 // open at a time with Listen, beside the ones you opened before and the open one's headings.
 // ---------- Read: Recent · the file · Contents ----------
-// Recent is the files you opened here, newest first by when you first opened each (opening one again doesn't move
+// Recent is your 10 latest files opened here (a longer list stored before is cut to 10 on load), newest first by when you first opened each (opening one again doesn't move
 // it), kept in this window's storage: a list of paths, nothing copied. The
 // file is read from disk each time it's opened, and again when Cue comes forward (an edit made meanwhile shows), by
 // read_doc (ipc/docs.rs). Opened from a session, its head has ‹ <session> chat back to it.
-const READ_KEEP = 40;
+const READ_KEEP = 10;
 let readDoc = null;       // { path, kind, text, img, size, modified_ms, sid, from }: the file open in Read; from "new" when picked in New docs
 let readTried = false;    // Read opened with nothing open: the newest of Recent asked for once
 let readRecent = [];      // [{ path, sid, project, at }], newest first
-try { readRecent = JSON.parse(localStorage.getItem("cue.readRecent") || "[]").filter((r) => r?.path); } catch {}
+try { readRecent = JSON.parse(localStorage.getItem("cue.readRecent") || "[]").filter((r) => r?.path).slice(0, READ_KEEP); } catch {}
 let readNew = [];         // [{ path, top, created_ms, modified_ms }]: the newest .md files in your sessions' repos
 let readNewAt = 0;        // when they were last asked for
 const readKeyOf = (path) => `file:${path}`;
