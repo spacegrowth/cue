@@ -10,7 +10,8 @@ use crate::desk::hub::turn::heard::new_item;
 // Picking an option lives in pick.rs; kept reachable here, where the rest of the Desk looks for it.
 pub(crate) use crate::desk::hub::turn::pick::{letter_of, pick, pick_letters};
 
-/// What you did to item `id` ("looks_right" | "reopen" | "send_back" | "start_now" | "put_before" | "hold" | "drop"), in the store.
+/// What you did to item `id` ("looks_right" | "reopen" | "send_back" | "start_now" | "put_before" | "hold" | "pause" |
+/// "resume" | "drop"), in the store.
 fn act_on(st: &mut Store, id: &str, act: &str, text: &str, now: u64) -> Result<Effects, String> {
     // ⌘↵ in an item's box (#861): a note as any other, but it goes now, mid-turn, as a session's ⌘↵ does.
     let at_once = act == "note_now";
@@ -108,6 +109,11 @@ fn apply(st: &mut Store, id: &str, act: &str, text: &str, now: u64, fx: &mut Eff
             false
         }
         "drop" => drop_item(st, id, &pr_open, now, fx),
+        // Pause and Resume in its ⋯ menu (#982): the lead's PAUSE: / RESUME: on it, as yours.
+        "pause" | "resume" => {
+            pause_or_resume(st, id, act, now, fx)?;
+            false
+        }
         _ => return Err(format!("unknown act: {act}")),
     };
     Ok(stamp)
@@ -117,6 +123,20 @@ fn apply(st: &mut Store, id: &str, act: &str, text: &str, now: u64, fx: &mut Eff
 fn item_of<'a>(st: &'a mut Store, id: &str) -> Result<&'a mut DeskItem, String> {
     st.desk.item_mut(id).ok_or_else(|| "no such item".to_string())
 }
+
+/// Pause on an item at work, or Resume on a paused one, from its ⋯ menu (#982): the same per-item pause as the lead's
+/// PAUSE: / RESUME: lines (desk/hub/stall/unstick.rs): its holder stops at a clean point and keeps it and its copy;
+/// Resume tells it to carry on. Paused this way, its why is `YOU_PAUSED_WHY`. What can't be done says why, without
+/// the lead's "#id not paused:" start.
+fn pause_or_resume(st: &mut Store, id: &str, act: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
+    let project = st.desk.item(id).ok_or("no such item")?.project.clone();
+    let by = crate::desk::hub::turn::route::By { name: "You", sid: "" };
+    let why = if act == "pause" { YOU_PAUSED_WHY } else { "" };
+    crate::desk::hub::stall::unstick::unstick(st, &project, &by, act, id, "", why, now, fx).map_err(|e| e.split_once(": ").map_or(e.clone(), |(_, w)| w.to_string()))
+}
+
+/// Why an item you paused from its ⋯ menu is paused (#982; ui/desk/away.js DESK_YOU_PAUSED_WHY).
+pub(crate) const YOU_PAUSED_WHY: &str = "you paused it";
 
 /// Park (`hold`) item `id`, or Start on a parked one: new again, for the lead to route.
 fn park(st: &mut Store, id: &str, act: &str, text: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
@@ -793,7 +813,8 @@ impl Hub {
     /// #490), "rerun" (its landing run again: a plain retry, offered only when Cue
     /// can name nothing in its way, desk/hub/landing/finish.rs), "clear_land" (its leftover edits in the main folder, already on its
     /// branch, set back to main and its landing run again: desk/hub/landing/clear_land.rs, #659), what clears a wait (desk/hub/core/waits.rs): "cut" (no longer waits on
-    /// item `text`), "drop", "start_on" (where its session starts: machine `text`, "" for this Mac, #597), and "remove_kept" (a dropped item's kept copy deleted, desk/hub/landing/trees.rs: `id` is that item's).
+    /// item `text`), "drop", "start_on" (where its session starts: machine `text`, "" for this Mac, #597), "pause" / "resume" (an item at
+    /// work stops at a clean point; a paused one carries on, as the lead's PAUSE: / RESUME:, #982), and "remove_kept" (a dropped item's kept copy deleted, desk/hub/landing/trees.rs: `id` is that item's).
     pub(crate) fn desk_item_act(&self, id: &str, act: &str, text: &str) -> Result<DeskItem, String> {
         match act {
             // Not done while changes on its own branch aren't on main (#448).

@@ -248,6 +248,15 @@ CueBridge.area("desk", (w) => {
         w.changed();
         return it;
       }
+      // Pause / Resume in its ⋯ (#982), as the lead's PAUSE: / RESUME: (desk/hub/stall/unstick.rs): an item at work stops
+      // with its holder keeping it; a paused one carries on.
+      if (act === "pause" || act === "resume") {
+        if (act === "pause" && (it.state !== "working" || !it.holder)) throw `only an item at work can be paused (it's ${it.state})`;
+        if (act === "resume" && it.state !== "paused") throw `it isn't paused (it's ${it.state})`;
+        Object.assign(it, act === "pause" ? { state: "paused", paused: [t, "you paused it"], stopped: false, waiting: "" } : { state: "working", paused: null, updated: t });
+        w.changed();
+        return it;
+      }
       if (act === "looks_right") Object.assign(it, { state: "done", done_at: t });
       // Undo on a done item: back to check, its commit kept, a waiting one not made (no code changes).
       else if (act === "reopen") { if (it.state !== "done") throw "It isn't done: nothing to undo"; Object.assign(it, { state: "to_check", done_at: null, commit_wait: null }); }

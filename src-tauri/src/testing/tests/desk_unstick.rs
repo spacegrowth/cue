@@ -220,6 +220,35 @@ fn the_lead_pauses_an_item_at_work_and_resumes_it_later() {
     assert!(sent_to(&w, &l).iter().any(|t| t.contains(&format!("#{id} not resumed: it isn't paused"))), "{:?}", sent_to(&w, &l));
 }
 
+/// Pause and Resume in an item's ⋯ menu (#982): the lead's PAUSE: / RESUME: on it, as yours: its holder told to stop
+/// at a clean point and keeping it, shown paused (why: you paused it), the lead told you paused it; Resume carries it
+/// on. Neither fits an item in another state: said why, nothing changed.
+#[test]
+fn you_pause_an_item_at_work_from_its_menu_and_resume_it() {
+    let w = World::new();
+    let (_, project, id, h) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
+    w.hosted_says(&h, crate::hosted::HostedEvent::Taken { text: format!("Desk item #{id}: Header jumps") });
+    w.hosted_says(&h, crate::hosted::HostedEvent::TurnStarted);
+    w.settle();
+    let shown = w.hub().desk_item_act(&id, "pause", "").unwrap();
+    assert_eq!(shown.state, "paused");
+    w.advance(1000);
+    w.settle();
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!((it["state"].as_str(), it["paused"][1].as_str(), it["holder"]["sid"].as_str()), (Some("paused"), Some("you paused it"), Some(h.as_str())), "{it}");
+    assert!(sent_to(&w, &h).iter().any(|t| t.starts_with(&format!("Desk item #{id} is paused from the Desk. Stop at the next clean point"))), "{:?}", sent_to(&w, &h));
+    assert!(steps(&w, &project, &id).iter().any(|d| d["text"] == format!("Paused #{id}") && d["act"] == "pause" && d["by"] == "You"));
+    assert!(w.hub().desk_item_act(&id, "pause", "").unwrap_err().starts_with("it's paused already"));
+    let shown = w.hub().desk_item_act(&id, "resume", "").unwrap();
+    assert_eq!(shown.state, "working");
+    w.advance(1000);
+    w.settle();
+    let it = item(&w, &project, "Header jumps");
+    assert!(it["paused"].is_null() && it["state"] == "working", "{it}");
+    assert!(sent_to(&w, &h).iter().any(|t| t.starts_with(&format!("Desk item #{id} is resumed: carry on from where you stopped"))), "{:?}", sent_to(&w, &h));
+    assert!(w.hub().desk_item_act(&id, "resume", "").unwrap_err().starts_with("it isn't paused"));
+}
+
 /// Only an item at work can be paused; the lead is told why not.
 #[test]
 fn the_lead_cant_pause_an_item_that_isnt_at_work() {

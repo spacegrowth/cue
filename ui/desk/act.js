@@ -329,6 +329,11 @@ async function deskAct(id, act, el = null) {
   try {
     const it = await invoke("desk_item_act", { id, act, text: el?.dataset.on || el?.dataset.path || "" });
     if (act === "drop") deskOpen = null;
+    // Pause / Resume (#982): its new state drawn now, so it moves to or from Paused without waiting for the Desk's next update.
+    if ((act === "pause" || act === "resume") && it?.state) {
+      const had = (state.desk?.projects || []).flatMap((p) => p.items || []).find((x) => x.id === id);
+      if (had) Object.assign(had, it);
+    }
     // A plain retry that stopped once more: what stopped it this time, in git's own words when it said any.
     if (act === "rerun" && it?.finish?.question) toast(`Stopped again. ${it.finish.question}`, 8000);
     if (act === "clear_land" && it?.finish?.question) toast(`Cleared, and it stopped again. ${it.finish.question}`, 8000);

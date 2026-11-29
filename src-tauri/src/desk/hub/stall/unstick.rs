@@ -262,7 +262,7 @@ fn pause(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u64, 
         if h.kind != "crew" {
             fx.now.push(h.to().to_string());
         }
-        fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), pause_words(id, &h, why)), crate::sessions::Kind::Route));
+        fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), pause_words(id, &h, why, by.sid.is_empty())), crate::sessions::Kind::Route));
     }
     st.desk.run.nudged.remove(id);
     fx.items.push(id.to_string());
@@ -270,12 +270,13 @@ fn pause(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u64, 
     Ok(())
 }
 
-/// What a holder at work on item `id` is told as the lead pauses it.
-pub(crate) fn pause_words(id: &str, h: &crate::desk::Holder, why: &str) -> String {
-    let why = if why.trim().is_empty() { String::new() } else { format!(" ({})", why.trim().trim_end_matches('.')) };
+/// What a holder at work on item `id` is told as the lead pauses it, or as you do from its ⋯ menu (`yours`, #982).
+pub(crate) fn pause_words(id: &str, h: &crate::desk::Holder, why: &str, yours: bool) -> String {
+    let why = if yours { String::new() } else if why.trim().is_empty() { String::new() } else { format!(" ({})", why.trim().trim_end_matches('.')) };
+    let by = if yours { "from the Desk" } else { "by the Desk lead" };
     let who = if h.kind == "crew" { format!("For your teammate {}: ", h.name) } else { String::new() };
     format!(
-        "{who}Desk item #{id} is paused by the Desk lead{why}. Stop at the next clean point: finish or undo the edit you're in so the files make sense, don't start anything new on it, write in a few lines where you are and what's next, and end your turn. Keep it: Cue tells you when to resume."
+        "{who}Desk item #{id} is paused {by}{why}. Stop at the next clean point: finish or undo the edit you're in so the files make sense, don't start anything new on it, write in a few lines where you are and what's next, and end your turn. Keep it: Cue tells you when to resume."
     )
 }
 

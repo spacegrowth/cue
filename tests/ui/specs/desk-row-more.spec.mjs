@@ -53,7 +53,7 @@ test("Waiting on you, Working, Up next and Parked: Start now and Park wherever n
   const cases = [
     ["d1", ["Start now", "Drop this item"]],   // asks you, its session stopped: Start now wakes it
     ["d3", ["Start now", "Drop this item"]],   // working, stopped
-    ["d5", ["Drop this item"]],                // at work: nothing to start or park
+    ["d5", ["Pause", "Drop this item"]],       // at work: nothing to start or park; Pause stops it (#982)
     ["d2", ["Drop this item"]],                // ready to check
     ["d6", ["Start now", "Park", "Drop this item"]],   // new, couldn't be given out
   ];

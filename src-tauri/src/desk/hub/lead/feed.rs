@@ -76,6 +76,8 @@ pub(crate) fn you_did(st: &Store, id: &str, act: &str, text: &str) -> Option<(St
         "ask" => format!("The owner asked {t}'s holder: \"{}\".", crate::desk::your_words(text).0.trim()),
         "start_now" => format!("The owner restarted {t}."),
         "drop" => format!("The owner dropped {t}."),
+        "pause" => format!("The owner paused {t}: leave it paused till they resume it."),
+        "resume" => format!("The owner resumed {t}."),
         "put_before" => format!("The owner put {t} before #{}, which now waits on it.", it.after.clone().unwrap_or_default()),
         _ => return None,
     };
