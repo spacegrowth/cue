@@ -48,6 +48,8 @@ impl Hub {
                 self.loop_said(&origin.session_id, text, agent.as_deref());
                 // A note its lead leaves for the loop's next run (loop_notes.rs).
                 self.loop_learned(&origin.session_id, text, agent.as_deref());
+                // A run that only reports keeps each FOUND line as it's said (loop_report.rs).
+                self.loop_found_said(&origin.session_id, text, agent.as_deref());
             }
             // A shell command that can't be undone from its loop's folder stops the loop for you (loop_oneway.rs).
             crate::hosted::HostedEvent::ToolCall { name, input, agent, .. } if name == "Bash" => {

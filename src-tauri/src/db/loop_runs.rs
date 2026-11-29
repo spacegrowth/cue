@@ -169,6 +169,11 @@ pub struct Run {
     /// The loop's "when something fails" as it was when started (More `report`): true, it finds and reports to the
     /// Desk lead, never fixes, reviews or commits.
     pub report: bool,
+    /// While its lead's turn is under way: the background command it has been waiting on longest, in its own words
+    /// ("cargo test"), and when that started; "" and 0 otherwise. Set as runs are read for the window
+    /// (hub/loops/runner.rs `loop_runs`), from what Claude Code says it runs (hub/loops/loop_jobs.rs).
+    pub waiting_on: String,
+    pub waiting_ms: u64,
 }
 
 /// A setup step of a drafted loop as Start ran it: the command, and why it was skipped ("" it ran).
@@ -189,6 +194,21 @@ pub struct Asked {
 }
 
 impl Run {
+    /// The FOUND lines kept on each round (written as its lead says them, hub/loops/loop_report.rs), with any this copy
+    /// adds: a copy read before one came in never drops it.
+    fn take_found(&mut self, kept: &Run) {
+        for k in &kept.rounds {
+            let Some(r) = self.rounds.iter_mut().find(|r| r.n == k.n) else { continue };
+            let mine = std::mem::take(&mut r.found);
+            r.found = k.found.clone();
+            for f in mine {
+                if !r.found.contains(&f) {
+                    r.found.push(f);
+                }
+            }
+        }
+    }
+
     /// The fields an edit of its loop while it runs sets (ipc/loops.rs save_live), taken from `kept` when `kept` has
     /// the newer edit; and what its lead is still to be told of it, always as kept. Its setup too, when this copy was
     /// read before it was set.
@@ -437,6 +457,7 @@ pub fn save_run(r: &Run) -> Option<Run> {
     let mut r = r.clone();
     if let Some(kept) = (!r.id.is_empty()).then(|| run(&r.id)).flatten() {
         r.take_edit(&kept);
+        r.take_found(&kept);
         r.decisions = kept.decisions;
     }
     write_run(r)
@@ -453,6 +474,7 @@ pub fn save_run_unless(r: &Run, stop: impl FnOnce(&Run) -> bool) -> Result<Optio
             return Err(kept);
         }
         r.take_edit(&kept);
+        r.take_found(&kept);
         r.decisions = kept.decisions;
     }
     Ok(write_run(r))
@@ -534,4 +556,19 @@ pub fn runs() -> Vec<Run> {
 pub fn run(id: &str) -> Option<Run> {
     let data = with(|c| c.query_row("SELECT data FROM loop_runs WHERE id = ?1", params![id], |r| r.get::<_, String>(0)).map(Some).or_else(|e| if e == rusqlite::Error::QueryReturnedNoRows { Ok(None) } else { Err(e) }))??;
     serde_json::from_str(&data).ok()
+}
+
+#[cfg(test)]
+mod found_tests {
+    use super::{Round, Run};
+
+    #[test]
+    fn a_copy_read_before_a_found_line_came_in_keeps_it() {
+        // Kept: round 1's two lines, written mid-turn. The runner's copy, read before the second, adds its own.
+        let round = |found: &[&str]| Round { n: 1, found: found.iter().map(|f| f.to_string()).collect(), ..Default::default() };
+        let kept = Run { rounds: vec![round(&["a", "b"])], ..Default::default() };
+        let mut older = Run { rounds: vec![round(&["a", "c"])], ..Default::default() };
+        older.take_found(&kept);
+        assert_eq!(older.rounds[0].found, ["a", "b", "c"]);
+    }
 }

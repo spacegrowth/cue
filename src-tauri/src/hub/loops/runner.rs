@@ -287,6 +287,8 @@ impl Hub {
                 self.later(0, move |h| h.loop_spend_watch(&id));
             }
         }
+        // A run waiting on a background command: its Now tab's minutes move on.
+        any |= db::runs().iter().any(|r| r.status == "working" && super::loop_jobs::waited_on(&r.session_id).is_some());
         for run in db::runs().into_iter().filter(|r| r.status == "held") {
             any |= self.loop_held_over(run);
         }
@@ -317,7 +319,11 @@ impl Hub {
 
     /// Every run, for the window: those finished over 7 days ago marked for History.
     pub(crate) fn loop_runs(&self) -> Vec<Run> {
-        db::with_history(db::runs(), now_ms())
+        let mut runs = db::with_history(db::runs(), now_ms());
+        for r in &mut runs {
+            (r.waiting_on, r.waiting_ms) = if r.status == "working" { super::loop_jobs::waited_on(&r.session_id).unwrap_or_default() } else { Default::default() };
+        }
+        runs
     }
 
     // ---------- underneath ----------

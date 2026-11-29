@@ -1230,3 +1230,26 @@ test("the smallest window: the loops go to the Desk's strip of dots, each still 
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test("a report run's Now counts its FOUND lines as they come in and says what it's waiting on, and for how long (#1015)", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true, flags: "runs=report" });
+  await toLoops(page);
+  await rowOf(page, "r1").click();
+  const now = sideOf(page).locator(".lpv-body.lpv-now .lpv-now");
+  // Its lead's background command, by its own words, with its minutes so far.
+  await expect(now.locator("[data-lpv-waiting]")).toHaveText("waiting on: cargo test (22 min)");
+  // What it found so far, counted and listed, before its turn ends.
+  const found = now.locator("[data-lpv-found]");
+  await expect(found.locator(".lpv-meta").first()).toHaveText("3 found so far");
+  await expect(found.locator("li")).toHaveText(["login page 500s on submit (src/login.rs, POST /login)", "the export button does nothing on an empty list", "Board's search drops the last letter typed"]);
+  // Another FOUND line written mid-turn shows at once, as Cue sends the runs again; its command ended: no waiting line.
+  const next = await page.evaluate(() => loopRuns.map((r) => ({ ...r, waiting_on: "", waiting_ms: 0, rounds: r.rounds.map((rd) => ({ ...rd, found: [...rd.found, "the Read tab's back arrow goes to Board"] })) })));
+  await cue.emit("loop-runs", next);
+  await expect(found.locator(".lpv-meta").first()).toHaveText("4 found so far");
+  await expect(found.locator("li")).toHaveCount(4);
+  await expect(now.locator("[data-lpv-waiting]")).toHaveCount(0);
+  // Under a minute in: it says so rather than "0 min".
+  const at = await page.evaluate(() => Date.now());
+  await cue.emit("loop-runs", next.map((r) => ({ ...r, waiting_on: "npm run e2e", waiting_ms: at - 20000 })));
+  await expect(now.locator("[data-lpv-waiting]")).toHaveText("waiting on: npm run e2e (under a minute)");
+});

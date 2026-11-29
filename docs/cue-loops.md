@@ -789,3 +789,14 @@ The picked layout (mock "Loops D"); same three columns, no new data:
   Output → Rounds · When it ends), **Spend** (Rounds / Time / Money bars, amber from 80%; "Time waiting on you doesn't
   count."), **Up next** (one sentence; Pause before it / Go on to it). E's Limits and When it ends cards are gone.
 - Left out on purpose: C's since-you-looked; the pinned round card over the chat; the Start card as a grey line.
+
+### 8.21 Found so far, and what it waits on (2026-11-29, #1015, from #1001 §8 items 2 and 8)
+
+- **FOUND lines as they're written.** A run that only reports keeps each `FOUND:` line its lead writes the moment it
+  says it (the hosted stream's words, `loop_report.rs` `loop_found_said`), not only at its turn's end, so a turn cut
+  short still has them. A copy of the run read before one came in never drops it on save (`Run::take_found`). Now
+  says "3 found so far" while it runs ("3 problems found" once it ends) and lists them, up to 8.
+- **Waiting on.** Cue keeps when each background job its lead runs was first listed (`loop_jobs.rs`). While a turn is
+  under way, Now says the longest-running shell command or Monitor by its own words and its minutes: "waiting on:
+  cargo test (22 min)" ("under a minute" at first). Agents aren't counted: they work, they aren't waited on. The tick
+  refreshes it every half minute.

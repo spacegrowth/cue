@@ -209,6 +209,27 @@ fn loop_tag(run: &Run) -> String {
     format!(" On each ITEM line you file for one of them, add `| loop: {}`, so its item links back to this loop.", run.id)
 }
 
+impl Hub {
+    /// Its lead's words as it says them (`agent` None; a teammate's are its own to report): a run that only reports
+    /// keeps each `FOUND:` line at once, not at its turn's end, so a turn cut short (a time or spend stop) still has
+    /// them, and its Now tab counts them as they come ("3 found so far").
+    pub(crate) fn loop_found_said(&self, sid: &str, text: &str, agent: Option<&str>) {
+        if agent.is_some() || !text.to_ascii_lowercase().contains("found:") || found_lines(text).is_empty() {
+            return;
+        }
+        let Some(run) = db::runs().into_iter().find(|r| r.session_id == sid && r.report && r.active()) else { return };
+        let count = |r: &Run| r.rounds.iter().map(|x| x.found.len()).sum::<usize>();
+        let kept = db::update_run_if(&run.id, |r| {
+            let before = count(r);
+            keep_found(r, text);
+            count(r) > before
+        });
+        if matches!(kept, Some(Ok(Some(_)))) {
+            self.loops_changed();
+        }
+    }
+}
+
 /// The `FOUND:` lines of a turn's words `said` kept on the run's round under way (each once).
 pub(super) fn keep_found(run: &mut Run, said: &str) {
     let n = run.round;
