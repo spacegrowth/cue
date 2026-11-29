@@ -1537,7 +1537,10 @@ function lpvMid(e, picked) {
 /** After a draw: the lead's chat at its end when it's new or sat at its end. */
 function lpvSettle() {
   const c = document.querySelector(".lpv-chat");
-  if (c && lpvChatEnd) c.scrollTop = c.scrollHeight;
+  // Earlier messages just went in above (chat/thread.js loadOlder, as Earlier messages loads them in every chat):
+  // what you were reading stays put, as on the Desk (desk/view.js deskSettle).
+  if (c && holdChat != null && holdChatSid === lpvChatSid) { c.scrollTop = c.scrollHeight - holdChat; holdChat = null; holdChatSid = null; lpvChatEnd = false; }
+  else if (c && lpvChatEnd) c.scrollTop = c.scrollHeight;
   // A window too narrow for every tab scrolls their row: the picked one stays in view.
   const row = document.querySelector(".lpv-right .lpv-tabs"), on = row?.querySelector(".dkn-stab.on");
   if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = Math.max(0, row.scrollLeft + on.getBoundingClientRect().right - row.getBoundingClientRect().right + 12);
@@ -2956,6 +2959,8 @@ document.addEventListener("click", (e) => {
 // in Waiting and in the waiting chip (G17); the loop card atop its lead's chat (C8); ⋯ → Make this a loop…; a chip's
 // click opens the loop, not the session; a loop drafted in a reply as a card after it; and the runs read at boot.
 addOn.views.push({ id: "loops", label: () => "Loops", html: () => loopsView() });
+// The lead's chat in Loops is the shared chat (lpvChat): its earlier messages load there as in any chat.
+addOn.shownChat = (sid) => (view === "loops" && sid && sid === lpvChatSid ? sessionOf(sid) : null);
 /** Whether session `sid` leads (or led) a loop's run. */
 const lpLeads = (sid) => !!sid && (loopRuns || []).some((r) => r.session_id === sid);
 /** A loop's lead: the loop icon before its name, and the old "loop: " its name was saved with left off. */
