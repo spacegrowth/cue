@@ -227,7 +227,7 @@ function cuePickedChat(e, sid) {
   if (c?.tag !== "Picked") return null;
   const a = (c.builds || []).map((x) => cueItemLink(x, sid));
   const next = !a.length ? "nothing follows it" : a.length === 1 ? `${a[0]} builds it` : `${a.join(", ")} follow it`;
-  return `<div class="dk-quiet dk-picked">${cueMark()}<b class="mg-who">Cue</b><span class="dk-quiet-w">You picked ${esc(c.opt)} — ${next}</span></div>`;
+  return `<div class="dk-quiet dk-picked dk-pick-told">${cueMark()}<b class="mg-who">Cue</b><span class="dk-quiet-w">You picked ${esc(c.opt)} — ${next}</span></div>`;
 }
 
 /** That line in plain words, for a one-line place (a session's card, "Working on: …"): "Asked cue-383 · #461
