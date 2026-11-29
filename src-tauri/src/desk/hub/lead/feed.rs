@@ -416,7 +416,17 @@ fn feed_go(st: &mut Store, desk: &str, now: u64) -> Option<Go> {
     }
     // What to do with the new items among them is said once, after them all.
     let news: Vec<&DeskItem> = live.iter().filter(|r| r.kind == ChangeKind::NewItem).filter_map(|r| st.desk.item(&r.item)).collect();
-    let tail = if news.is_empty() { String::new() } else { crate::desk::new_items_tail(&news) };
+    // A new lead hears the Desk's summary first; a parked one is resumed with it.
+    let summary = st.desk.feed.get(desk).is_some_and(|f| [&f.sent.lead, &f.heard.lead].iter().any(|l| !l.is_empty()) && f.sent.lead != lead && f.heard.lead != lead);
+    let mut tail = if news.is_empty() { String::new() } else { crate::desk::new_items_tail(&news) };
+    // New items to route, without the summary (#995): the Desk's routes with them, each idle one's size, cache and
+    // last finished items, so the lead routes by what each session knows, not only by the long message's list.
+    if !news.is_empty() && !summary && !parked {
+        let mut routes = String::new();
+        crate::desk::hub::lead::run::summary_routes(st, desk, &lead, &mut routes, now);
+        tail.push('\n');
+        tail.push_str(routes.trim_end());
+    }
     let text = feed::message(&live, &tail);
     let stops: Vec<(String, u64)> = live.iter().filter(|r| r.kind == ChangeKind::Stopped).filter_map(|r| Some((r.item.clone(), r.key.parse().ok()?))).collect();
     let mut told = Vec::new();
@@ -427,7 +437,6 @@ fn feed_go(st: &mut Store, desk: &str, now: u64) -> Option<Go> {
         }
     }
     let f = st.desk.feed.get_mut(desk)?;
-    let summary = [&f.sent.lead, &f.heard.lead].iter().any(|l| !l.is_empty()) && f.sent.lead != lead && f.heard.lead != lead;
     f.sent = Mark { n: last, lead: lead.clone() };
     (f.sent_turn, f.sent_kept, f.sending) = (st.sessions.turn_ends(&lead), false, true);
     Some(Go { lead, parked, summary, text, told, marks: (f.sent.clone(), f.heard.clone()) })

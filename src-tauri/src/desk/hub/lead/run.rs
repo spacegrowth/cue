@@ -404,14 +404,22 @@ pub(crate) const COLD_NEW_WORK_MAX: u64 = 60_000;
 
 /// Show the size when a pending hand-off could affect a routing decision, or (`route`: a session the lead routes
 /// to) when it is too big to wake cold for new work. No minutes counting down (#818): they changed every block.
-fn context_note(st: &Store, sid: &str, route: bool, now: u64) -> String {
+/// `idle`: a route at its prompt (#995): its size always, and when its cache has run out, so the lead weighs waking it
+/// against a new session by the numbers the Desk shows ("142k"; "30k, cache expired").
+fn context_note(st: &Store, sid: &str, route: bool, idle: bool, now: u64) -> String {
     let Some(v) = st.insight.get(sid) else { return String::new() };
-    let tokens = v["tokens"].as_u64().unwrap_or(0);
+    let (tokens, until) = (v["tokens"].as_u64().unwrap_or(0), v["until_ms"].as_u64().unwrap_or(0));
     if !crate::hub::cache_tick::desk_will_hand_off(st, sid, v, now) {
         if route && cold_no_new_work(st, sid, now) {
             return format!(", {}, cold: no new work", context_k(tokens));
         }
-        return String::new();
+        if !(route && idle && tokens > 0) {
+            return String::new();
+        }
+        return match until {
+            u if u > 0 && u <= now => format!(", {}, cache expired", context_k(tokens)),
+            _ => format!(", {}", context_k(tokens)),
+        };
     }
     format!(", {}, Cue will hand off when its cache runs out", context_k(tokens))
 }
@@ -422,6 +430,37 @@ fn cold_no_new_work(st: &Store, sid: &str, now: u64) -> bool {
     let Some(v) = st.insight.get(sid) else { return false };
     let (tokens, until) = (v["tokens"].as_u64().unwrap_or(0), v["until_ms"].as_u64().unwrap_or(0));
     until > 0 && until <= now && tokens >= COLD_NEW_WORK_MAX && !crate::hub::cache_tick::desk_will_hand_off(st, sid, v, now)
+}
+
+/// How many of a session's finished items its route names, and how many of each one's files.
+const FINISHED_SHOWN: usize = 2;
+const FINISHED_FILES: usize = 3;
+
+/// The last items session `sid` finished on Desk `project` (#995), newest first, with their files: what it already
+/// knows, for the lead to reuse it on work near those files rather than start a new session.
+/// `, did #12 "Fix the header" (ui/a.js, ui/b.css +1 more), #9 "Logo"`; "" when none.
+fn finished_note(st: &Store, project: &str, sid: &str) -> String {
+    let mut done: Vec<&DeskItem> = st.desk.items.iter()
+        .filter(|i| i.project == project && matches!(i.state.as_str(), "done" | "to_check" | "finishing"))
+        .filter(|i| i.holder.as_ref().is_some_and(|h| h.is(sid)))
+        .collect();
+    done.sort_by_key(|i| std::cmp::Reverse(i.done_at.unwrap_or(i.updated)));
+    let shown: Vec<String> = done.into_iter().take(FINISHED_SHOWN).map(|i| {
+        let title: String = i.title.split_whitespace().collect::<Vec<_>>().join(" ").replace('"', "'");
+        let mut chars = title.chars();
+        let mut short: String = chars.by_ref().take(60).collect();
+        if chars.next().is_some() {
+            short.push('…');
+        }
+        let mut one = format!("#{} \"{short}\"", i.id);
+        if !i.files.is_empty() {
+            let more = i.files.len().saturating_sub(FINISHED_FILES);
+            let more = if more > 0 { format!(" +{more} more") } else { String::new() };
+            one.push_str(&format!(" ({}{more})", i.files.iter().take(FINISHED_FILES).cloned().collect::<Vec<_>>().join(", ")));
+        }
+        one
+    }).collect();
+    if shown.is_empty() { String::new() } else { format!(", did {}", shown.join(", ")) }
 }
 
 /// Of the folders of a project's sessions (in order), the first in the repository named for `project`, else the first.
@@ -634,7 +673,7 @@ fn block_head(st: &Store, project: &str, lead: &str, lands: &str, now: u64, out:
         let name = st.sessions.get(lead).map(shown_name)
             .or_else(|| st.desk.lead.get(project).filter(|l| l.sid == lead).map(|l| l.name.clone()))
             .unwrap_or_else(|| lead.chars().take(8).collect());
-        out.line("head|lead".into(), format!("Desk lead: {name} (you){}", context_note(st, lead, false, now)));
+        out.line("head|lead".into(), format!("Desk lead: {name} (you){}", context_note(st, lead, false, false, now)));
         out.text("lands", lands);
         out.gap();
     }
@@ -743,12 +782,12 @@ fn block_routes(st: &Store, project: &str, lead: &str, out: &mut Out, now: u64) 
         out.heading("routes", "Desk routes (or use ROUTE: #<id> -> new):");
     }
     for (_, s) in on {
-        out.line(format!("s|{}", s.origin.session_id), format!("- {}", route_of(st, s, now)));
+        out.line(format!("s|{}", s.origin.session_id), format!("- {}", route_of(st, project, s, now)));
     }
     if !older.is_empty() {
         out.heading("older", "Older, idle with no recent item:");
         for s in older {
-            out.line(format!("s|{}", s.origin.session_id), format!("- {}", route_of(st, s, now)));
+            out.line(format!("s|{}", s.origin.session_id), format!("- {}", route_of(st, project, s, now)));
         }
     }
     if !cold.is_empty() {
@@ -756,15 +795,28 @@ fn block_routes(st: &Store, project: &str, lead: &str, out: &mut Out, now: u64) 
     }
 }
 
-/// One session as a route: its name, its sid's start, its state, and its size when that matters.
-fn route_of(st: &Store, s: &crate::sessions::Session, now: u64) -> String {
+/// The block's routes as plain lines (#995): the feed's new-item messages carry them, so a short message routes by
+/// the same list as the block.
+pub(crate) fn summary_routes(st: &Store, project: &str, lead: &str, out: &mut String, now: u64) {
+    let mut o = Out::default();
+    block_routes(st, project, lead, &mut o, now);
+    for (_, l) in o.lines.iter().filter(|(_, l)| !l.is_empty()) {
+        out.push_str(l);
+        out.push('\n');
+    }
+}
+
+/// One session as a route: its name, its sid's start, its state, and its size when that matters; an idle one, its
+/// size and the last items it finished on Desk `project` (#995).
+fn route_of(st: &Store, project: &str, s: &crate::sessions::Session, now: u64) -> String {
     let sid = &s.origin.session_id;
     let id: String = sid.chars().take(8).collect();
     let mut r = format!("{} (sid:{id}", shown_name(s));
     if !s.origin.machine.is_empty() {
         r.push_str(&format!(", on {}", crate::machines::display_name(&s.origin.machine)));
     }
-    if idle_route(st, s) {
+    let idle = idle_route(st, s);
+    if idle {
         r.push_str(", idle");
     } else if matches!(s.state.as_str(), "waiting" | "stopped") && !s.running.is_empty() {
         // Its tests or build run on (#556): at work, not idle or waiting.
@@ -774,7 +826,10 @@ fn route_of(st: &Store, s: &crate::sessions::Session, now: u64) -> String {
     } else {
         r.push_str(&format!(", {}", s.state));
     }
-    r.push_str(&context_note(st, sid, true, now));
+    r.push_str(&context_note(st, sid, true, idle, now));
+    if idle {
+        r.push_str(&finished_note(st, project, sid));
+    }
     r.push(')');
     r
 }
