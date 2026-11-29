@@ -38,7 +38,21 @@ Full with the slow step taken out. "Deploy" is Full plus a deploy step after lan
 
 ### What you type into one
 
-Mostly commands, not prose. A way has four boxes:
+You write prose. Cue keeps commands. Both are there, and the prose comes first.
+
+1. You describe the way in plain words: "Quick: for notes and small text fixes, skip the tests, don't build."
+2. Cue reads the project (its scripts, its test setup, what the other ways already run) and works out the steps.
+3. It shows you those steps and tries them once, so a wrong command is caught here and not on a real item.
+4. You say yes. The steps are saved next to your words, and the same steps run every time after.
+
+To change a way you change its words and Cue proposes the steps again. You can also open the steps and edit a line
+by hand, but you never have to.
+
+What gets worked out once is the steps. What is not done is working them out again on every item: then the same way
+could run different things on two days, and "checked" would stop meaning anything. Figured out once, shown to you,
+then fixed, gives you prose to write and the same result every time.
+
+A saved way then has four parts:
 
 - **Name**: "Quick".
 - **When to use it**: one plain sentence, "Notes and small text fixes." This is the only prose. It is there for you
@@ -66,12 +80,12 @@ Deploy    When: it should go live now
                   [Go live] ./scripts/deploy.sh
 ```
 
-The steps stay commands on purpose. A command passes or fails the same way every time, so "checked" keeps meaning
-something. Steps written as prose ("make sure the tests pass, then deploy if it looks fine") would have to be
-carried out by a session using its own judgment, and two runs of the same way could do different things.
+If a project changes so a saved step stops working (a script renamed, say), the step fails, and Cue can offer new
+steps from the same words instead of leaving you to fix the command.
 
-You don't have to write the commands yourself. Tell the lead in plain words what a way should do, it proposes the
-commands, and you say yes.
+Later, if a step truly needs judgment ("read the change and make sure no customer text is left in English"), a way
+could hold a step a session carries out. It should be marked as that kind on the item, so it never reads as a
+check that passed mechanically. Not in the first version.
 
 ## Why this and not the simpler options
 
@@ -149,7 +163,8 @@ is not a new mechanism.
 ## Smallest first version
 
 1. A Desk can hold several ways: name, when to use it, steps before, steps after. Today's setting becomes its one
-   way, so nothing changes for a Desk that never adds another.
+   way, so nothing changes for a Desk that never adds another. You add a way by describing it in plain words; Cue
+   works out the steps, tries them and saves them on your yes.
 2. One is the default.
 3. You pick a way on an item, any time before it lands, or by telling the lead. The lead can name one when filing.
 4. The item shows its way while it waits and after it lands.
