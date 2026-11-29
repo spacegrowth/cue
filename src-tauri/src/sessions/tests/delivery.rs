@@ -244,3 +244,19 @@ fn a_message_kept_while_the_kept_one_went_stays_kept() {
     s.kept_went("m", since, &h);
     assert_eq!(s.held("m").unwrap().text, "other");
 }
+
+#[test]
+fn messages_taken_in_as_one_while_it_worked_are_each_taken() {
+    // Claude Code joins the messages that reached it during a turn into one, each on a line of its own (#990).
+    let mut s = Sessions::default();
+    named(&mut s, "a", "claude", "");
+    for m in ["first note\nwith a second line", "the second one", "the second one", "third"] {
+        s.note_sent("a", m, &[], now_ms(), 50);
+        s.set_pending("a", m, true);
+    }
+    assert!(s.got_message("a", "first note\nwith a second line\nthe second one\nthird", "it took it mid-turn"));
+    assert!(!s.is_pending("a", "first note\nwith a second line"));
+    assert!(!s.is_pending("a", "third"), "a later one in it is taken too, not left Sending");
+    assert!(s.is_pending("a", "the second one"), "it got those words once: one of the two sent stays open");
+    assert!(!s.got_message("a", "a note that mentions the second one in passing", "its prompt hook"), "only at a line's start");
+}

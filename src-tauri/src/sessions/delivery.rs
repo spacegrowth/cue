@@ -145,7 +145,8 @@ pub fn unwrap_pasted(text: &str) -> String {
 /// The agent got `received`: the message of yours that is, among the last few, if Cue was still unsure
 /// about it, is settled as taken. Compared as the agent got it (spacing changed, image paths after it,
 /// a long paste's wrapper taken off by the caller), not character for character. A joined one holds
-/// only what you typed: the agent got the message above glued before it. True when one was settled.
+/// only what you typed: the agent got the message above glued before it. Several sent while it worked and taken in
+/// as one (`received` holds each, line after line) are each settled. True when one was settled.
 ///
 /// This is the one place a message becomes "taken". Whoever saw it (the prompt hook, the log, a dialog,
 /// an agent's own word) comes here, however late: a verdict that it didn't go is overturned by it.
@@ -157,16 +158,25 @@ pub(super) fn taken(s: &mut Session, received: &str, witness: &str) -> bool {
     // Just an image, no words: the agent got it if the image (its file, which goes in with the message) is in
     // what it got.
     let image_got = |e: &Exchange| e.text.trim().is_empty() && e.images.iter().filter_map(|p| p.rsplit('/').next()).any(|n| !n.is_empty() && received.contains(n));
-    let got = |e: &Exchange| crate::logs::transcript::is_message(received, &e.text) || (e.joined && glued_after(received, &e.text, &[])) || image_got(e);
-    match s.thread.iter_mut().rev().filter(|e| e.role == "you").find(|e| (e.unsent || e.pending) && got(e)) {
-        Some(e) => {
+    // Several messages that reached it while it worked are taken in as one (#990): Claude Code joins them, each
+    // starting on a line of its own, into a single message. Each of them is taken, not only the first: a later one
+    // left unsettled said Sending… until a turn after it started. So a message matches at the start of any line, and
+    // each line settles one message at most (the same words sent twice and taken once settle one of them).
+    let mut starts: Vec<usize> = std::iter::once(0).chain(received.match_indices('\n').map(|(i, _)| i + 1)).collect();
+    let mut any = false;
+    for e in s.thread.iter_mut().rev().filter(|e| e.role == "you" && (e.unsent || e.pending)) {
+        let at = starts.iter().position(|&i| crate::logs::transcript::is_message(&received[i..], &e.text));
+        if let Some(k) = at {
+            starts.remove(k);
+        }
+        if at.is_some() || (e.joined && glued_after(received, &e.text, &[])) || image_got(e) {
             e.unsent = false;
             e.pending = false;
             record(e, format!("taken: {witness}"));
-            true
+            any = true;
         }
-        None => false,
     }
+    any
 }
 
 /// Is `e` your message `text`, as Cue sent it? The same words; a long one may have been cut short in

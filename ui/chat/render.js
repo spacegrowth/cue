@@ -383,7 +383,8 @@ function chatYouHtml(c, e, n) {
   const m = e.unsent && e.no_wake ? { st: "failed", head: `${esc(msgTo(s) || "It")} didn't wake`, why: [noWakeWhy(e), "your message is kept here"].filter(Boolean).map(esc).join(" · "), acts: noWakeActs(sid, original[n].text) }
     : e.unsent ? { st: "failed", why: "it may have run as a command, or still be in its box", acts: resend }
     : e.pending ? typedQueued(s) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }
-    : { st: queued ? "queued" : "delivered", at: msgTaken(e) };
+    // Queued by how it went out, until Cue has seen it taken (mid-turn too, #990): then sent, while the turn goes on.
+    : { st: queued && !(e.delivery || []).some((d) => /^taken: /.test(d.what || "")) && typedQueued(s) ? "queued" : "delivered", at: msgTaken(e) };
   // Sent now right after the one above, before it answered: the agent got both as one (sessions.rs note_with).
   const joined = e.joined ? " · went to the agent with your message above, as one" : "";
   // A page's own head on your words (the Desk: what item they're about), and the words without it.
