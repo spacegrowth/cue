@@ -26,14 +26,17 @@ async function check(page, chat) {
   await expect(long.locator("[data-fwd]")).toHaveCount(0);
   await short.locator(".cv-text").click({ button: "right" });
   const menu = page.locator(".msg-menu");
-  await expect(menu.locator("[data-fwd]")).toHaveText("Send to another session…");
+  await expect(menu.locator("[data-msg-fwd]")).toHaveText("Send to another session…");
+  // It stays through the window's own redraws and the scrolls they make (#988: it used to shut, or its button did nothing).
+  await page.evaluate(() => { renderMain(); document.querySelector(".cv-agent")?.closest("[data-chat], .dk-chat, .lpv-chat")?.dispatchEvent(new Event("scroll")); });
+  await expect(menu).toBeVisible();
   await expect(menu.locator("[data-msg-copy]"), "Copy only with words selected").toHaveCount(0);
   await expect(page.locator(".msg-menu [title], .cv-agent [title]")).toHaveCount(0);
   // Esc shuts it; again, and Send to another session… opens the list.
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await short.locator(".cv-text").click({ button: "right" });
-  await menu.locator("[data-fwd]").click();
+  await menu.locator("[data-msg-fwd]").click();
   await expect(menu).toHaveCount(0);
   await expect(page.locator(".fwd-pop")).toBeVisible();
   await page.locator('.fwd-pop [data-act="cancel-forward"]').first().click();

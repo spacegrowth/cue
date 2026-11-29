@@ -289,8 +289,9 @@ function placeForward() {
   pop.style.top = `${y - h - 6 >= 8 ? y - h - 6 : Math.min(y + 6, innerHeight - h - 8)}px`;
 }
 /** A reply's right-click menu (#988): Send to another session…, and Copy when you've selected some of its words. Not
- *  in the mini window, which doesn't send replies on. One at a time; a click elsewhere, Esc, a scroll or the window
- *  losing focus shuts it. */
+ *  in the mini window, which doesn't send replies on. One at a time; a click elsewhere, Esc, the wheel or the window
+ *  losing focus shuts it. It sits on the page's body, outside #app, so its buttons are its own (the window's click
+ *  rules only see #app), and a redraw's own scrolls don't shut it. */
 let msgMenuText = "";
 function msgMenuOpen(e, msg) {
   msgMenuClose();
@@ -300,7 +301,18 @@ function msgMenuOpen(e, msg) {
   const m = document.createElement("div");
   m.className = "msg-menu";
   m.setAttribute("role", "menu");
-  m.innerHTML = `${msgMenuText ? `<button role="menuitem" data-msg-copy>Copy</button>` : ""}<button role="menuitem" data-fwd="${esc(key)}" data-fwd-dy="${dy}">Send to another session…</button>`;
+  m.innerHTML = `${msgMenuText ? `<button role="menuitem" data-msg-copy>Copy</button>` : ""}<button role="menuitem" data-msg-fwd>Send to another session…</button>`;
+  m.addEventListener("click", (ev) => {
+    const b = ev.target.closest?.("button");
+    if (!b) return;
+    ev.stopPropagation();
+    msgMenuClose();
+    if (b.hasAttribute("data-msg-copy")) return void invoke("copy_text", { text: msgMenuText }).then(() => toast("Copied"), () => toast("Couldn't copy"));
+    forward = { ...fwdMsgs.get(key), key, to: null, dy };
+    sheet = "forward";
+    renderMain();
+    document.querySelector(".fwd-q")?.focus();
+  });
   document.body.appendChild(m);
   m.style.left = `${Math.max(8, Math.min(e.clientX, innerWidth - m.offsetWidth - 8))}px`;
   m.style.top = `${Math.max(8, Math.min(e.clientY, innerHeight - m.offsetHeight - 8))}px`;
@@ -316,7 +328,7 @@ if (typeof document !== "undefined") {
   });
   document.addEventListener("pointerdown", (e) => { if (!e.target?.closest?.(".msg-menu")) msgMenuClose(); }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.querySelector(".msg-menu")) { e.stopPropagation(); msgMenuClose(); } }, true);
-  document.addEventListener("scroll", (e) => { if (!e.target?.closest?.(".msg-menu")) msgMenuClose(); }, true);
+  document.addEventListener("wheel", msgMenuClose, { capture: true, passive: true });
   addEventListener("blur", msgMenuClose);
 }
 async function sendForward() {

@@ -57,7 +57,7 @@ test("the forward note: composing Enter never sends, ⇧↵ a new line, ↵ send
   await cue.open("board-waiting");
   await page.locator('.nrow[data-big="n1"]').click();
   await page.locator(".active-pane [data-fwd-msg] .cv-text").first().click({ button: "right" });
-  await page.locator(".msg-menu [data-fwd]").click();
+  await page.locator(".msg-menu [data-msg-fwd]").click();
   await page.locator('.fwd-pop [data-fwd-to="alerts"]').click();
   const box = page.locator('textarea[data-text="fwd"]');
   // Picking who it goes to: the note takes the cursor.

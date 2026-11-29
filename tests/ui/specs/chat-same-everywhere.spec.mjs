@@ -11,7 +11,7 @@ const LONG = ["Fixed the rail dot so it only blinks for a session you wrote to, 
   "I checked it with two sessions side by side: the one I wrote to blinked once its reply came in, and the other one, which ran a loop on its own, never did.",
   "Nothing else in the rail moved: the working count, the order of the sessions and the colours are all as they were before this change."].join(" ");
 /** Send to… on a reply (#988): its right-click menu, then Send to another session…. */
-const sendTo = async (page, msg) => { await msg.locator(".cv-text, .msg").first().click({ button: "right" }); await page.locator(".msg-menu [data-fwd]").click(); };
+const sendTo = async (page, msg) => { await msg.locator(".cv-text, .msg").first().click({ button: "right" }); await page.locator(".msg-menu [data-msg-fwd]").click(); };
 
 const reply = (cue, sid, text) => cue.change((st, [sid, text]) => {
   const s = st.sessions.find((x) => x.session_id === sid), at = Date.now();
