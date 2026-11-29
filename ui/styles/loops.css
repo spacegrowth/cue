@@ -692,4 +692,9 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-fl.lpv-fl-chat { font-size: var(--type-body); line-height: var(--type-body-lh); gap: 6px; margin: 0; }
 .lpv-fl-chat .lpv-sev { font-size: var(--type-small); }
 .lpv-fl-chat .lpv-fm { font-size: var(--type-small); }
+/* One text size in Now (#1061): the findings, their details and how bad at the body size, as Changed and Done when. */
+.lpv-c .lpv-fl, .lpv-c .lpv-fl .lpv-sev, .lpv-c .lpv-fl .lpv-fm { font-size: var(--type-body); line-height: 1.45; }
+.lpv-sev.unrated { font-weight: 500; }
+/* "N more" stays folded until you click it, whatever the list inside says its display is. */
+.lpv-fd:not([open]) > :not(summary) { display: none !important; }
 .lpv-fm { margin: 2px 0; padding-left: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 1px; }

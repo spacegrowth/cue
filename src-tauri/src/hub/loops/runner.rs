@@ -506,7 +506,7 @@ pub(super) fn carry_on(run: &Run) -> String {
 /// once it has tested and written what it found, having changed nothing.
 pub(super) fn end_turn(run: &Run) -> String {
     if run.report {
-        format!("Carry on testing; don't fix or change anything. Write a line of its own for each problem, {}, then end your turn.", super::loop_report::FOUND_FORMAT)
+        format!("Carry on testing; don't fix or change anything. Write a line of its own for each problem:\n{}\nThen end your turn.", super::loop_report::FOUND_FORMAT)
     } else {
         format!("End your turn when you think {}.", passes(run))
     }

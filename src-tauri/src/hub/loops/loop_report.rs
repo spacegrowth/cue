@@ -121,7 +121,7 @@ impl Hub {
 
 /// How a report run's lead writes each problem (#1061): how bad, then one short plain line anyone can read, then
 /// where and the fix, which Cue folds under that line. Read back by `finding`.
-pub(super) const FOUND_FORMAT: &str = "FOUND: <high, medium or low> | <what's wrong, in plain words anyone can read, under 12 words, no file names or code> | where: <file, page, test or command> | fix: <what would fix it>";
+pub(super) const FOUND_FORMAT: &str = "FOUND: <high, medium or low> | <what's wrong, in plain words anyone can read, under 12 words, no file names or code> | where: <file, page, test or command> | fix: <what would fix it>\n(A FOUND line is one problem only: never a heading, a list's title or a summary.)";
 
 /// Round 1 of a run that only reports: the goal, and that it tests, changes nothing and writes a FOUND line per problem.
 pub(super) fn first_message(run: &Run) -> String {
@@ -246,12 +246,13 @@ pub(super) fn keep_found(run: &mut Run, said: &str) {
 }
 
 /// The words of each `FOUND:` line in `said` (any case, list marks and bold around the mark allowed: `**FOUND:**`;
-/// bold that closes the text's own stays), empty ones left out.
+/// bold that closes the text's own stays), empty ones and headings (ending in ":") left out.
 pub(super) fn found_lines(said: &str) -> Vec<String> {
     said.lines()
         .map(|l| l.trim().trim_start_matches(['-', '*', '>', ' ']).trim())
         .filter_map(|l| l.get(..6).filter(|p| p.eq_ignore_ascii_case("found:")).map(|_| l[6..].trim_start_matches('*').trim().to_string()))
-        .filter(|f| !f.is_empty())
+        // A FOUND line that only heads a list ("Low-risk notes, one item:") is no problem of its own (#1061).
+        .filter(|f| !f.is_empty() && !f.ends_with(':'))
         .collect()
 }
 
@@ -342,7 +343,7 @@ mod tests {
 
     #[test]
     fn found_lines_are_read_from_a_turns_words() {
-        let said = "Ran the suite.\nFOUND: login page 500s on submit (src/login.rs, POST /login)\n- **FOUND:** the export button does nothing\nFOUND: x **bold**\nfound:\nNo more.";
+        let said = "Ran the suite.\nFOUND: login page 500s on submit (src/login.rs, POST /login)\n- **FOUND:** the export button does nothing\nFOUND: x **bold**\nfound:\nFOUND: Low-risk notes, one item:\nNo more.";
         assert_eq!(found_lines(said), ["login page 500s on submit (src/login.rs, POST /login)", "the export button does nothing", "x **bold**"]);
     }
 

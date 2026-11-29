@@ -252,7 +252,7 @@ function lpvWaitingOn(r) {
  *  far" while it runs) and listed, worst first (#1061): one short plain line each with how bad it is, and where and
  *  the fix folded under it. */
 function lpvFoundSoFar(r) {
-  const found = r?.report ? (r.rounds || []).flatMap((rd) => rd.found || []).map(lpvFinding) : [];
+  const found = r?.report ? lpvFindings((r.rounds || []).flatMap((rd) => rd.found || [])) : [];
   if (!found.length) return "";
   const head = lpLive(r) ? `${found.length} found so far` : lpPlural(found.length, "problem") + " found";
   return `<div class="lpv-found" data-lpv-found><div class="lpv-meta">${esc(head)}</div>${lpvFoundList(found, LPV_FEW)}</div>`;
@@ -262,7 +262,7 @@ function lpvFoundSoFar(r) {
 function lpvFoundList(found, max, cls = "") {
   const rank = (f) => { const i = LPV_SEVS.indexOf(f.sev); return i < 0 ? 3 : i; };
   const li = (f) => {
-    const sev = f.sev ? `<span class="lpv-sev ${f.sev}">${f.sev}</span>` : "";
+    const sev = `<span class="lpv-sev ${f.sev || "unrated"}">${f.sev || "unrated"}</span>`;
     const title = `${sev}<span class="lpv-ft">${lpvCode(f.title)}</span>`;
     const k = `${cls}\u0001${f.title}`;
     return f.more.length ? `<li><details class="lpv-fd" data-lpv-fk="${esc(k)}"${lpvFoundOpen.has(k) ? " open" : ""}><summary>${title}</summary><div class="lpv-fm">${f.more.map((m) => `<div>${lpvCode(m[0].toUpperCase() + m.slice(1))}</div>`).join("")}</div></details></li>` : `<li>${title}</li>`;
@@ -286,6 +286,16 @@ document.addEventListener("toggle", (ev) => {
   const k = d.getAttribute("data-lpv-fk") || "";
   if (d.open) lpvFoundOpen.add(k); else lpvFoundOpen.delete(k);
 }, true);
+/** FOUND lines `lines` as findings, leaving out the ones that only head or close a list: a line ending in ":" ("Low-risk
+ *  hardening notes, one item:") and, in the older free form, a summary's title ("Security sweep summary for the Desk
+ *  lead."), which say no where, how bad or fix. */
+function lpvFindings(lines) {
+  return lines.filter((l) => {
+    const t = String(l).trim();
+    if (!t || /:$/.test(t)) return false;
+    return t.includes("|") || /\b(Where|Exploit|How to see it|Severity|Fix):/.test(t) || !/\bsummary\b/i.test(t);
+  }).map(lpvFinding);
+}
 /** One FOUND line as its parts (loop_report.rs `finding`): "high | what's wrong | where: … | fix: …". A line in the
  *  older free form (#1061) reads the same way: its first sentence is the line, how bad from its "Severity:" (the worse
  *  of "low to medium"), and its "Where:", "Exploit:", "How to see it:", "Fix:"… parts, with the rest of its opening, go
@@ -312,7 +322,9 @@ function lpvFinding(f) {
   const end = [...head.matchAll(/[.!?]["')]?(?=\s+[A-Z"(`])/g)].map((m) => m.index + m[0].length).find((i) => !codeAt.some(([a, b]) => i > a && i < b));
   const title = end ? head.slice(0, end).trim() : head;
   const restOf = end ? head.slice(end).trim() : "";
-  return { sev: sevPart ? sevOf(sevPart.slice(9)) : "", title, more: [restOf, ...tagged.filter((t) => t !== sevPart)].filter(Boolean) };
+  // No "Severity:": how bad as its own words say it ("high risk", "low-risk", "critical"), else unrated.
+  const said = sevPart ? sevOf(sevPart.slice(9)) : (/\b(critical|severe|high)(?:[- ](?:risk|severity|impact))\b|\bcritical\b/i.test(text) ? "high" : /\b(medium|moderate)(?:[- ](?:risk|severity|impact))\b/i.test(text) ? "medium" : /\b(low|minor)(?:[- ](?:risk|severity|impact))\b/i.test(text) ? "low" : "");
+  return { sev: said, title, more: [restOf, ...tagged.filter((t) => t !== sevPart)].filter(Boolean) };
 }
 /** Up next, one quiet line (option B): the round after this one, or when it runs again. */
 function lpvNext(l, r) {

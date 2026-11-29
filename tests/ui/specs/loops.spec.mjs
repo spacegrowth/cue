@@ -1298,7 +1298,8 @@ test("a report run's Now counts its FOUND lines as they come in, one short line 
   await expect(found.locator(".lpv-meta").first()).toHaveText("4 found so far");
   await expect(found.locator("li")).toHaveCount(4);
   // A line in the older free form: all of it the line, nothing to fold, after the rated ones; the opened one stays open.
-  await expect(found.locator("li").last()).toHaveText("the Read tab's back arrow goes to Board");
+  await expect(found.locator("li").last().locator(".lpv-ft")).toHaveText("the Read tab's back arrow goes to Board");
+  await expect(found.locator("li").last().locator(".lpv-sev")).toHaveText("unrated");
   await expect(found.locator("li").last().locator("details")).toHaveCount(0);
   await expect(first.locator(".lpv-fm")).toBeVisible();
   await expect(now.locator("[data-lpv-waiting]")).toHaveCount(0);
@@ -1358,6 +1359,40 @@ test("an older run's findings, written as paragraphs, read the new way: first se
     await expect(box.locator(".lpv-fmore > ul > li")).toHaveCount(2);
     await expect(box.locator(".lpv-fmore > ul > li").first()).toBeVisible();
   }
+});
+
+test("Now's findings are one text size with Changed and Done when; N more stays folded; every finding is rated; a list's heading and a summary's title aren't findings (#1061)", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true, flags: "runs=reported" });
+  await toLoops(page);
+  await rowOf(page, "r1").click();
+  const para = (n) => `Problem ${n} lets an agent run a command. Where: \`src/x${n}.rs\`. Severity: low.`;
+  const lines = ["Low-risk hardening notes, one item:", "Security sweep summary for the Desk lead.", "A git hook planted by an agent runs when Cue lands work. Where: `src/safe_git.rs:11`.", "A high-risk hole in the socket. Where: `src/server/mod.rs`.", ...[1, 2, 3, 4, 5].map(para)];
+  const runs = await page.evaluate(() => loopRuns);
+  await cue.emit("loop-runs", runs.map((r) => ({ ...r, changes: { files: [{ path: "src/a.rs", add: 1, del: 0 }], add: 1, del: 0 }, rounds: r.rounds.map((rd) => ({ ...rd, found: lines })) })));
+  const now = sideOf(page).locator("[data-lpv-found]");
+  // The heading and the summary's title left out: 7 problems, the 5 worst shown.
+  await expect(now.locator(".lpv-meta").first()).toHaveText("7 problems found");
+  const shown = now.locator(":scope > ul > li");
+  await expect(shown).toHaveCount(5);
+  await expect(now).not.toContainText("Low-risk hardening notes");
+  await expect(now).not.toContainText("Security sweep summary");
+  // No "Severity:": read from its words ("high-risk"), else unrated; never a bare line.
+  await expect(shown.locator(".lpv-sev")).toHaveText(["high", "low", "low", "low", "low"]);
+  await expect(now.locator("li .lpv-sev")).toHaveCount(5);
+  // "2 more" is folded until clicked.
+  await expect(now.locator(".lpv-fmore")).not.toHaveAttribute("open", "");
+  await expect(now.locator(".lpv-fmore > ul")).toBeHidden();
+  await now.locator(".lpv-fmore > summary").click();
+  await expect(now.locator(".lpv-fmore > ul > li")).toHaveCount(2);
+  await expect(now.locator(".lpv-fmore > ul > li .lpv-sev")).toHaveText(["low", "unrated"]);
+  // One text size: a finding, how bad, a file under Changed and Done when.
+  const size = (loc) => loc.evaluate((e) => getComputedStyle(e).fontSize);
+  const body = await size(sideOf(page).locator(".lpv-sec > .lpv-txt").last());
+  expect(await size(sideOf(page).locator(".lpv-file").first())).toBe(body);
+  expect(await size(shown.first().locator(".lpv-ft"))).toBe(body);
+  expect(await size(shown.first().locator(".lpv-sev"))).toBe(body);
+  await shown.first().locator("summary").click();
+  expect(await size(shown.first().locator(".lpv-fm > div").first())).toBe(body);
 });
 
 test("a report run's findings wrap inside a narrow This loop, long code and paths included (#1061)", async ({ cue, page }) => {
