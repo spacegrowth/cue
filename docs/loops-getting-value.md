@@ -19,6 +19,11 @@ For the sweep itself: **don't re-run the tests. Read the full run's result.** Cu
 after each landing, in a clean copy, and writes down what failed, which commit broke it and what is flaky. A sweep
 that runs the suite again pays an hour and a session to learn less than that file already says.
 
+**None of this is a limit on what you may loop.** What a loop does, where it runs and how long it takes are your
+choice. Everything below is a default and a price tag: what works cheaply today, what costs more, and what Cue
+should change so the costly kinds work too (section 10). Cue and the Desk lead should say the cost and then do
+what you asked, never refuse or swap in something else.
+
 ## 2. What went wrong with today's sweep
 
 Run r1795962687353-0, "Pre-release test sweep". Started 06:31, stopped 07:35 with "Ran 60 minutes, its time
@@ -101,17 +106,20 @@ nothing.
 - **Short scheduled look-and-tell jobs** that read something that already exists (a result file, a log, a
   diff) and tell the Desk lead. Minutes, not an hour.
 
-**Poor fits**
+**Costly today (still yours to choose; section 10 says what would make each work)**
 
-- **Running the whole suite.** That is the full run's job, and it does it better: clean copy, one at a time,
-  names the commit that broke it, run again to spot flaky ones.
-- **Anything in the main folder while the Desk is busy.** It slows every item and muddles what changed.
-- **Work where "done" is a judgment** (a design, a doc like this one, a review). There's no check to loop on;
-  it's a Desk item.
-- **One long step.** If the plan is "start X, wait, read the result", there's nothing to go round again on.
+- **Running the whole suite.** The full run already does it, in a clean copy, and names the commit that broke
+  it. A loop that runs it again works when the suite is the loop's check, in a folder of its own, with a time
+  limit sized for it.
+- **Anything in the main folder while the Desk is busy.** It slows every item, and the folder changes under the
+  loop. Sometimes that is what you want tested; then the loop should say which commit each result is from.
+- **Work where "done" is a judgment** (a design, a doc like this one, a review). There's no command to loop on,
+  so the check has to be a reviewer, and each round costs a second session.
+- **One long step.** If the plan is "start X, wait, read the result", there's one round, and its value depends
+  on the result being kept even when the run is cut short.
 
-A quick test before starting one: *can I write the check command now, and will a round take under ten minutes?*
-Two yeses: loop. Otherwise it's an item, or a plain script.
+A quick way to see the price before starting: *can I write the check command now, and will a round take under
+ten minutes?* Two yeses: cheap. Otherwise it still runs, with the costs above.
 
 ## 4. How to write one
 
@@ -289,12 +297,13 @@ What the records say about it:
 
 Add to the lead's LOOP rule, in this spirit:
 
-- **Before drafting, ask: is this a loop?** If no quick check command exists, or a round would take over ten
-  minutes, offer an item instead and say why.
-- **Never draft "run the full suite".** For Cue's own tests, the goal reads the full run's result. A loop runs
-  only the narrow tests of its own job.
-- **Always give a folder that is the loop's own** for anything that edits or tests, with the setup step. The
-  project's main folder only for read-only loops.
+- **Draft what was asked, and say its price in one line.** If no quick check command exists, or a round would
+  take over ten minutes, say so beside the draft ("one round of about 40 minutes"); don't turn it into an item
+  or a smaller loop unasked.
+- **By default, read the full run's result instead of running the suite.** When you ask for a fresh run, draft
+  it so it works: the suite as the loop's `check:`, a folder of its own, limits sized for one full run.
+- **By default, give the loop a folder of its own** for anything that edits or tests, with the setup step. When
+  you name the main folder, draft that, and have the goal note the commit each result is from.
 - **Report loops: one round, a short time limit, and the "FOUND as you go, end within N minutes" sentence in
   the goal.** Put the expensive part in `check:`, so Cue runs it.
 - **Size the limits from the check's length** and say the sum in the draft ("check ≈ 4 min × 4 rounds").
@@ -314,3 +323,19 @@ spend: $2 | decisions: none | folder: <a copy of its own> | report: yes
 
 (The check line assumes the time limit doesn't count a full run still in progress against the loop; until
 change 8 or a longer limit, set time to cover one full run.)
+
+## 10. Not limiting ourselves: what would make any loop you choose work
+
+The advice above describes what is cheap with Cue as it is. The kinds that are costly today are costly because of
+gaps in Cue, not because they are bad ideas. Closing these gaps removes the limits:
+
+| You choose | What goes wrong today | What Cue needs |
+|---|---|---|
+| A loop whose check takes an hour | The session sits waiting, and the wait counts against its time limit | Cue runs the check itself with no session open; time waiting on a check isn't charged to the loop (changes 4 and 8) |
+| A loop in the folder everyone uses | Results mix commits; "its changes" are everybody's | Each result says which commit it is from; changes are the run's own (#983, #986) |
+| A loop where "done" is a judgment | No command to loop on | The reviewer is the check: it reads the round against "done when" and says pass or what's missing |
+| One long look-and-tell run | Cut short, it says nothing | Findings kept as they're written, and sent when it stops for any reason (changes 1 and 2) |
+| A loop with no check at all | Runs as one open-ended turn | The Start card says so in words, with the time and money it may use, and lets you start it anyway |
+
+The rule for Cue and for the lead: **show the cost on the Start card, then run what you chose.** A warning is
+fine; a refusal, or a quiet rewrite into something smaller, is not.
