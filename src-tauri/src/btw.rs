@@ -8,10 +8,9 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
-// The optional add-on's part (built in with the `ext` feature).
-#[cfg(feature = "ext")]
-#[path = "../ext/btw.rs"]
-pub(crate) mod ext;
+// A loop's reviewer (btw_loops.rs).
+#[path = "btw_loops.rs"]
+pub(crate) mod loops;
 
 /// The longest a side question may take before Cue gives up on it.
 const TIMEOUT_SECS: u64 = 180;

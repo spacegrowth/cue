@@ -45,11 +45,8 @@ try {
 }
 const { babelParse, traverse } = babel;
 
-// The optional add-on gives the window its own script in addon.js's place, as a build with it does.
-const addonDir = join(copy, "src-tauri/ext/ui");
-const addon = existsSync(join(addonDir, "addon.js"));
-const fileOf = (src) => (addon && src === "addon.js" ? join(addonDir, "addon.js") : join(ui, src));
-const shown = (src) => (addon && src === "addon.js" ? "src-tauri/ext/ui/addon.js" : `ui/${src}`);
+const fileOf = (src) => join(ui, src);
+const shown = (src) => `ui/${src}`;
 
 /** The scripts a page loads, in its order. */
 function scriptsOf(page) {
@@ -171,7 +168,7 @@ async function checkLoad(browser, base, harness, root) {
   page.on("requestfailed", (r) => errors.push(`couldn't load ${r.url().replace(base, "")}`));
   page.on("response", (r) => { if (r.status() >= 400) errors.push(`couldn't load ${r.url().replace(base, "")} (${r.status()})`); });
   try {
-    await page.goto(`${base}tests/ui/${harness}${addon ? "&addon=1" : ""}`, { waitUntil: "load", timeout: 30000 });
+    await page.goto(`${base}tests/ui/${harness}`, { waitUntil: "load", timeout: 30000 });
     await page.waitForFunction(() => !!window.CueUI, null, { timeout: 30000 });
     await page.evaluate(() => window.CueUI.ready);
     await page.waitForTimeout(500);

@@ -7,10 +7,9 @@
 use serde::{Deserialize, Serialize};
 use crate::safe_git;
 
-// The optional add-on's part (built in with the `ext` feature).
-#[cfg(feature = "ext")]
-#[path = "../ext/changes.rs"]
-pub(crate) mod ext;
+// Loops' git helpers for a loop's folder (changes_loops.rs).
+#[path = "changes_loops.rs"]
+pub(crate) mod loops;
 
 /// Where a turn started from: the folder's root, a snapshot of it, and its untracked files (extensions see it too).
 /// A folder git doesn't track at all is one entry ending in "/" (as `git status` shows it), never its every file:

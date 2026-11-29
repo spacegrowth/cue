@@ -372,8 +372,8 @@ impl Hub {
         }
         // Its team (team.rs): a teammate started, at work, finished.
         self.team_sees(&origin, &e);
-        #[cfg(feature = "ext")]
-        self.ext_sees(&origin, &e);
+        // A loop it leads (loops/).
+        self.loops_on_hosted(&origin, &e);
         // Its own messages to other sessions (peer_sends.rs): in its chat as they go out, and how each did.
         match &e {
             HostedEvent::ToolCall { id, name, input, agent: None } if name == "SendMessage" => self.peer_send_out(&origin, id, input),
@@ -407,12 +407,10 @@ impl Hub {
             }
             HostedEvent::TurnEnded { text, failed, cost_usd, unprompted } => self.hosted_turn_ended(origin, base + cost_usd, text, failed, unprompted),
             HostedEvent::Exited { code, during_turn, last_words } => {
-                #[cfg(feature = "ext")]
                 let sid = origin.session_id.clone();
                 self.hosted_exited(origin, code, during_turn, &last_words);
-                #[cfg(feature = "ext")]
                 if during_turn {
-                    self.ext_turn_ended(&sid, super::ext::TurnEnd::Exited(last_words));
+                    self.loops_turn_ended(&sid, super::loops::TurnEnd::Exited(last_words));
                 }
             }
             HostedEvent::Refused { subtype, .. } => eprintln!("cue: hosted session {} asked for a “{subtype}”, which Cue can't answer: refused", o.session_id),
@@ -430,11 +428,9 @@ impl Hub {
         if let Some((error, said)) = api_error {
             // Its turn ended on an API error (a usage limit, say): handled as a terminal session's StopFailure.
             let said = if said.trim().is_empty() { text } else { said };
-            #[cfg(feature = "ext")]
             let sid = origin.session_id.clone();
             self.failed(origin, &error, &said);
-            #[cfg(feature = "ext")]
-            self.ext_turn_ended(&sid, super::ext::TurnEnd::Failed(said));
+            self.loops_turn_ended(&sid, super::loops::TurnEnd::Failed(said));
             return;
         }
         if failed && stopped.is_some() {
@@ -443,13 +439,11 @@ impl Hub {
             if stopped == Some(true) {
                 self.write(|st| st.sessions.mark(&origin, "stopped", None));
                 self.changed();
-                #[cfg(feature = "ext")]
-                self.ext_turn_ended(&origin.session_id, super::ext::TurnEnd::Stopped);
+                self.loops_turn_ended(&origin.session_id, super::loops::TurnEnd::Stopped);
             }
             return;
         }
-        #[cfg(feature = "ext")]
-        let (sid, ended) = (origin.session_id.clone(), if failed { super::ext::TurnEnd::Failed(text.clone()) } else { super::ext::TurnEnd::Done(text.clone()) });
+        let (sid, ended) = (origin.session_id.clone(), if failed { super::loops::TurnEnd::Failed(text.clone()) } else { super::loops::TurnEnd::Done(text.clone()) });
         if failed {
             // A lead's Away sweep that failed won't be read: the window stops waiting on it.
             if self.desk_away_turn_over(&origin.session_id, true) {
@@ -467,8 +461,7 @@ impl Hub {
             // Its Desk lines (desk.rs): a lead's, any session's ITEM lines, a holder's.
             self.desk_turn_ended(&lead, &all, &parts);
         }
-        #[cfg(feature = "ext")]
-        self.ext_turn_ended(&sid, ended);
+        self.loops_turn_ended(&sid, ended);
     }
 
     /// It started compacting, or finished, or couldn't (CompactFailed: the Desk then hands it off, cache_tick.rs).

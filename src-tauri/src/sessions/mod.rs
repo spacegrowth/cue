@@ -19,8 +19,7 @@ pub mod quiet;
 pub mod team;
 mod thread;
 pub(crate) mod turn;
-// Moved to logs/ (refactor step 1b); the optional add-on still names it here.
-#[cfg(feature = "ext")]
+// Moved to logs/ (refactor step 1b); Loops (hub/loops/loop_outside.rs) still names it here.
 pub(crate) use crate::logs::shell_writes;
 
 pub use self::delivery::unwrap_pasted;

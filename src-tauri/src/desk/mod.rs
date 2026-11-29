@@ -134,8 +134,7 @@ pub(crate) const ROUTING_GUIDANCE: &str = concat!(
     "For several overlapping items, chain each one after the previous item in that sequence; a session holds one item at a time, so items routed to a busy session wait in the queue for it.",
 );
 
-/// The LOOP: line in the lead's skill (#583): only in a build with the add-on, which draws its card and runs loops.
-#[cfg(feature = "ext")]
+/// The LOOP: line in the lead's skill (#583): Cue draws its card and runs the loop.
 macro_rules! lead_loop_line {
     () => {
         "LOOP: <project> | name: <2 to 4 words> | goal: <the full instructions for the AI that runs it> | done when: <plain words> | \
@@ -143,12 +142,6 @@ check: <a shell command that passes when the work is right, or none> | rounds: <
 decisions: one-way, every or none | folder: <its full path, when you know it>      (only when the user asks for a loop, for this project or another of theirs: \
 Cue finds that project's folder, by its name or its repository's, and shows the draft in your chat with a Start loop button; it starts only when the \
 user presses it, never by you. Give goal and done when always, a check and limits whenever you can)\n"
-    };
-}
-#[cfg(not(feature = "ext"))]
-macro_rules! lead_loop_line {
-    () => {
-        ""
     };
 }
 

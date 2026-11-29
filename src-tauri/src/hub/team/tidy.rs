@@ -119,8 +119,7 @@ impl Hub {
             st.sessions.all().into_iter().filter(|s| s.team.iter().any(|t| matches!(t.state.as_str(), "done" | "reviewing" | "reviewed" | "stopped"))).map(|s| (s.origin.clone(), s.team.clone())).collect()
         });
         for (origin, team) in leads {
-            #[cfg(feature = "ext")]
-            if self.ext_leads_loop(&origin.session_id) {
+            if self.leads_loop(&origin.session_id) {
                 continue;
             }
             // One whose lead was asked to commit it waits for the lead's reply (`commit_reply`).

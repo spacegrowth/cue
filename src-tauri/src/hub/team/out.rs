@@ -6,7 +6,7 @@
 use crate::hub::*;
 use crate::sessions::team::carried_note;
 
-/// The team skill's text, with `$more` (rules the optional add-on adds; "" without it) after its first rule.
+/// The team skill's text, with `$more` (Loops' rules, hub/loops/mod.rs `team_rules!`) after its first rule.
 macro_rules! team_skill {
     ($($more:tt)*) => {
         concat!("# Working as a crew lead (Cue)
@@ -23,14 +23,7 @@ You run inside Cue, which shows each teammate you start under you as your crew; 
 - When you make a judgment call the user didn't settle (one approach over another, skipping a should-fix, cutting scope, committing despite a note, not testing something), write it in your reply on a line of its own: `DECIDED: what you chose — why`. Cue shows the user each one, and they can ask you to undo it. Not for routine steps: starting a teammate, sending fixes back, a commit you were asked for. If your task asks you to write judgment calls another way (as `DECISION:` lines), write them only that way, never as DECIDED: too.")
     };
 }
-#[cfg(feature = "ext")]
-use crate::hub::ext::team_rules as more_rules;
-#[cfg(not(feature = "ext"))]
-macro_rules! more_rules {
-    () => {
-        ""
-    };
-}
+use crate::hub::loops::team_rules as more_rules;
 
 /// The team skill, appended to a hosted Claude lead's system prompt at every start (`--append-system-prompt`): when
 /// a task splits, the lead forms a team on its own. Kept short: it's in every turn's context.
@@ -235,15 +228,13 @@ impl Hub {
     }
 
     /// Before a dragged task goes to lead `sid` as a new teammate: the files it names, each with who touches it now
-    /// (a teammate still in the lead's team, or the optional add-on's work in its folder; "" when it's free), and
-    /// whether any is taken.
-    #[cfg_attr(not(feature = "ext"), allow(unused_mut, unused_variables))]
+    /// (a teammate still in the lead's team, or a running loop in its folder; "" when it's free), and whether any is
+    /// taken.
     pub fn hand_out_preview(&self, sid: &str, task: &str) -> Result<Value, String> {
         let (origin, team) = self.read(|st| (st.sessions.origin(sid), st.sessions.team(sid)));
         let origin = origin.filter(|o| o.hosted && o.harness == "claude").ok_or("only a hosted Claude Code lead takes a teammate")?;
         let mut touched: Vec<(String, String)> = team.iter().filter(|t| t.in_team()).flat_map(|t| t.files.iter().map(move |f| (f.clone(), format!("{} is changing it", t.name)))).collect();
-        #[cfg(feature = "ext")]
-        touched.extend(self.ext_touching(&origin.cwd));
+        touched.extend(self.loops_touching(&origin.cwd));
         let files: Vec<Value> = paths_named(task)
             .into_iter()
             .map(|p| {
@@ -280,7 +271,6 @@ impl Hub {
 }
 
 /// Two folders are one when equal, trailing slashes aside.
-#[cfg_attr(not(feature = "ext"), allow(dead_code))]
 pub(in crate::hub) fn same_folder(a: &str, b: &str) -> bool {
     !a.is_empty() && a.trim_end_matches('/') == b.trim_end_matches('/')
 }
@@ -337,7 +327,7 @@ mod tests {
     fn the_lead_says_its_judgment_calls_and_asks_first_before_what_its_project_counts_one_way() {
         // When to write DECIDED:, and when not; in the form Cue reads (sessions/crew_log.rs calls_in).
         assert!(TEAM_SKILL.contains("`DECIDED: what you chose — why`") && TEAM_SKILL.contains("Not for routine steps"), "{TEAM_SKILL}");
-        // A task that gives its own form for calls (the add-on's asks for `DECISION:` lines): that form only, never both.
+        // A task that gives its own form for calls (a loop's asks for `DECISION:` lines): that form only, never both.
         assert!(TEAM_SKILL.contains("(as `DECISION:` lines), write them only that way, never as DECIDED: too."), "{TEAM_SKILL}");
         let example = TEAM_SKILL.split('`').find(|s| s.starts_with("DECIDED:")).unwrap();
         assert!(crate::sessions::crew_log::calls_in(example).is_empty(), "the instructions' own example, said back, isn't a call");

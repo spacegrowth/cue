@@ -87,8 +87,7 @@ impl Hub {
         if ended.is_empty() {
             return;
         }
-        #[cfg(feature = "ext")]
-        self.ext_mates_done(sid);
+        self.loops_mates_done(sid);
         let (sid, cwd, machine) = (sid.to_string(), origin.cwd.clone(), origin.machine.clone());
         let origin = origin.clone();
         self.later(0, move |h| {
@@ -138,8 +137,7 @@ impl Hub {
     }
 
     /// Every teammate of `sid` in a worktree of its own (still in the team) with what git says it changed there, at
-    /// once: for work that runs off the hub's threads (the optional add-on's).
-    #[cfg_attr(not(feature = "ext"), allow(dead_code))]
+    /// once: for work that runs off the hub's threads (a loop's, hub/loops/runner.rs).
     pub(super) fn team_rescan(&self, sid: &str) {
         let calls: Vec<String> = self.read(|st| st.sessions.team(sid)).into_iter().filter(|t| t.in_team() && has_worktree(t)).map(|t| t.call).collect();
         let mut grew = false;
@@ -283,8 +281,8 @@ impl Hub {
 
     /// The watcher's tick: each teammate at work that has gone quiet (sessions/quiet.rs), seen to once a quiet stretch.
     /// Finished but lingering: done. A long tool call open: left to it, its row says so. Stuck: its row says so, and
-    /// its lead is nudged once (a hosted lead's: Cue never types into a terminal unasked). The optional add-on sees a
-    /// stuck one first (one the add-on manages is the add-on's to see to). At most every QUIET_CHECK_MS.
+    /// its lead is nudged once (a hosted lead's: Cue never types into a terminal unasked). Loops see a
+    /// stuck one first (a loop's teammate is the loop's to see to, hub/loops/loop_quiet.rs). At most every QUIET_CHECK_MS.
     pub(crate) fn team_quiet_tick(&self) {
         static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let now = now_ms();
@@ -341,11 +339,10 @@ impl Hub {
         }
     }
 
-    /// Stuck teammate `t` of lead `origin`, once for its quiet stretch: the add-on's to see to when it takes it, else
+    /// Stuck teammate `t` of lead `origin`, once for its quiet stretch: a loop's to see to when it takes it, else
     /// a short line to its lead asking it to check on it (a hosted lead's only).
     fn team_quiet_nudge(&self, origin: &Origin, t: &Teammate, now: u64) {
-        #[cfg(feature = "ext")]
-        if self.ext_mate_quiet(&origin.session_id, t) {
+        if self.loops_mate_quiet(&origin.session_id, t) {
             return;
         }
         if !origin.hosted || origin.harness != "claude" || !t.from.is_empty() {
