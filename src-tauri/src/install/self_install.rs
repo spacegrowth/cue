@@ -125,7 +125,19 @@ fn start_in(dir: &Path, home: &Path, repo: &str, commit: &str, tag: &str, env: &
             Ok(())
         });
     }
-    let mut child = cmd.spawn().map_err(|e| format!("couldn't start the install: {e}"))?;
+    // Its first step said here, before the helper starts (#966): till the helper writes its own, status.json still
+    // said the last install's end under that install's tag, and the Desk, finding no word of this one, put its items
+    // back to waiting (desk/hub/landing/install.rs finish_follow) and on again once the helper spoke: the item's
+    // line went Building, Starting, Building. The helper writes the same step again as it begins.
+    let _ = write_status(dir, &Status { tag: tag.into(), commit: commit.into(), step: "building".into(), log: String::new(), at: crate::clock::now_ms() });
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            let why = format!("couldn't start the install: {e}");
+            let _ = write_status(dir, &Status { tag: tag.into(), commit: commit.into(), step: "failed".into(), log: why.clone(), at: crate::clock::now_ms() });
+            return Err(why);
+        }
+    };
     // The helper writes its own PID there too as it starts; written here first, so the next `start` sees it at once.
     // Written whole, then moved into place, so a look at it never finds it half-written.
     let tmp = dir.join(format!("lock.{}", std::process::id()));
@@ -185,6 +197,13 @@ pub fn log_end() -> String {
     let mut buf = Vec::new();
     let _ = f.read_to_end(&mut buf);
     String::from_utf8_lossy(&buf).into_owned()
+}
+
+/// status.json written whole, then moved into place (as the helper writes it), so a look never finds it half-written.
+fn write_status(dir: &Path, s: &Status) -> std::io::Result<()> {
+    let tmp = dir.join(format!("status.json.{}", std::process::id()));
+    std::fs::write(&tmp, serde_json::to_string(s).unwrap_or_default())?;
+    std::fs::rename(tmp, dir.join("status.json"))
 }
 
 fn status_in(dir: &Path) -> Option<Status> {

@@ -173,6 +173,13 @@ const deskFeatBar = (f, cls = "") => `<span class="dk-fp${cls}"><span>${deskFeat
 
 /** The list's groups by state, with optional reviews in their own group. An
  *  item is in one group only. Who holds an item is the small word under its title; the sessions are on the left. */
+/** When item `i` was first seen on its way to the install (ms): its finish's time then (when it was queued), kept
+ *  while it's in that lane, so the lane's order holds through the install's steps (#966). */
+const deskInstallAt = new Map();
+function deskInstallSeen(i) {
+  if (!deskInstallAt.has(i.id)) deskInstallAt.set(i.id, i.finish?.at || deskMs(i.updated));
+  return deskInstallAt.get(i.id);
+}
 function deskGroups(project, taskApprovals) {
   const d = deskOf(project);
   const items = deskItemsWithRequests(d, taskApprovals).sort((a, b) => deskMs(a.created) - deskMs(b.created));
@@ -194,7 +201,10 @@ function deskGroups(project, taskApprovals) {
   // on main and waits for the install, in the order it got there. A stop the Desk lead is settling, and a finish
   // that stopped on a question, stay with the active work.
   const landing = rest.filter((i) => deskLane(i) === "landing").sort(deskLandOrder);
-  const install = rest.filter((i) => deskLane(i) === "install").sort((a, b) => (a.finish?.at || deskMs(a.updated)) - (b.finish?.at || deskMs(b.updated)));
+  // The order it got there is when it was first seen waiting (deskInstallSeen): each step of the install stamps
+  // its finish anew, and sorting by that moved rows under you at every step (#966).
+  const install = rest.filter((i) => deskLane(i) === "install").sort((a, b) => deskInstallSeen(a) - deskInstallSeen(b));
+  for (const i of items) if (deskLane(i) !== "install") deskInstallAt.delete(i.id);
   const going = (i) => !deskLane(i) && (i.state === "working" || deskFinishing(i) || (deskFeat(i) && deskFeatState(i) === "work"));
   const resume = rest.filter((i) => i.state === "needs_resume");
   // Paused by the lead (#365): kept apart, so it doesn't read as stuck or next up.
