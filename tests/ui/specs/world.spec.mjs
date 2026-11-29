@@ -105,9 +105,12 @@ for (const [size, viewport] of [["", null], [" at the narrowest window", NARROWE
   test(`a long name and folder stay inside their row${size}`, async ({ cue, page }) => {
     if (viewport) await page.setViewportSize(viewport);
     await cue.open("world-long-names", { frozen: true });
-    await expect(page.locator('.nrow[data-session="long"]')).toBeVisible();
-    expect(await layoutProblems(page, ".sec-waiting .nrow-top", LINE(".nrow"))).toEqual([]);
-    const overflow = await page.evaluate(() => [...document.querySelectorAll(".nrow")].filter((r) => r.scrollWidth > r.clientWidth + 0.5).length);
+    // At work on your message: its card under Working (no In conversation row in Waiting any more).
+    await expect(page.locator('.working[data-session="long"]')).toBeVisible();
+    await expect(page.locator('.sec-waiting [data-session="long"]'), "shown once: not also in Waiting").toHaveCount(0);
+    await expect(page.locator(".sec-waiting")).not.toContainText("IN CONVERSATION");
+    expect(await layoutProblems(page, '.working[data-session="long"] .card-head', LINE(".working"))).toEqual([]);
+    const overflow = await page.evaluate(() => [...document.querySelectorAll(".nrow, .working")].filter((r) => r.scrollWidth > r.clientWidth + 0.5).length);
     expect(overflow, "rows that scroll sideways").toBe(0);
   });
 }

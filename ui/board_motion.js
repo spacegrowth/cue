@@ -3,7 +3,7 @@
 /** Cards that move between redraws (back into Waiting, into Need to decide, or up to
  *  close a gap) glide from where they were instead of jumping, so you can follow where they went.
  *  Keyed by what they show: an ask or turn by its id, a session card by its session. */
-const FLIP_SEL = ".board .col:not(.main) .nrow[data-big], .board .col:not(.main) .nrow[data-session]:not(.talk-work), .board .col:not(.main) .working[data-session]";
+const FLIP_SEL = ".board .col:not(.main) .nrow[data-big], .board .col:not(.main) .nrow[data-session], .board .col:not(.main) .working[data-session]";
 const flipKey = (el) => (el.dataset.big ? `i:${el.dataset.big}` : `s:${el.dataset.session}`);
 const COL_SEL = ".board > .col";
 const colKey = (el) => "col:" + (el.classList.contains("main") ? "main" : el.classList.contains("rail-col") ? "rail" : el.classList.contains("col-waiting") ? "waiting" : "sessions");

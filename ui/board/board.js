@@ -4,9 +4,12 @@ function projectsKnown() {
   const m = new Map();
   const add = (p, need = false) => { if (!p) return; const r = m.get(p) || m.set(p, { n: 0, need: 0 }).get(p); r.n++; if (need) r.need++; };
   const asking = new Set(state.items.map((i) => i.session_id));
-  for (const s of state.sessions) add(s.project, asking.has(s.session_id));
-  for (const q of state.live || []) add(q.project || projOf(q.cwd));
-  for (const p of state.parked || []) if (!state.sessions.some((s) => s.session_id === p.session_id)) add(p.project);
+  // A Desk's sessions (its lead's too) are the Desk's, never the Board's (board/desk_cards.js): they don't make a
+  // project here, or a Desk's own folder would be listed as if it were one.
+  const mine = (sid) => !sid || !offBoard(sid);
+  for (const s of state.sessions) if (mine(s.session_id)) add(s.project, asking.has(s.session_id));
+  for (const q of state.live || []) if (mine(q.session_id)) add(q.project || projOf(q.cwd));
+  for (const p of state.parked || []) if (mine(p.session_id) && !state.sessions.some((s) => s.session_id === p.session_id)) add(p.project);
   // Projects with nothing live now, but answers in History: listed too (with no count) in History, so it can be
   // narrowed to one. Not on the Board or Sessions: picked there, they'd show nothing.
   if (view === "history") for (const h of state.history || []) if (h.project && !m.has(h.project)) m.set(h.project, { n: 0, need: 0 });
@@ -117,10 +120,10 @@ const starBtn = (sid) => {
   const on = isStarred(sid);
   return `<button class="star-btn ${on ? "on" : ""}" data-star="${esc(sid)}" aria-label="${on ? "Unstar" : "Star"}" aria-pressed="${on}">${STAR_ICON}</button>`;
 };
-/** Under Sessions, two drawers: Starred, then Recently answered. At most one is open (opening one folds
- *  the other); with both folded, Sessions takes the column. Starred is open to begin with, Recently
+/** Under Sessions, drawers: Desks (each Desk a line that opens it), Starred, Recently answered, Parked. At most one is
+ *  open (opening one folds the others); with all folded, Sessions takes the column. Starred is open to begin with, Recently
  *  answered folded. Remembered per window. */
-const DRAWERS = ["starred", "recent", "parked"];
+const DRAWERS = ["desks", "starred", "recent", "parked"];
 function openDrawer() {
   try {
     const d = localStorage.getItem("cue.drawer");
@@ -326,12 +329,11 @@ function talkGap(it) {
 const leftTalk = new Set();
 const talkStale = (it) => { if (leftTalk.has(it.id)) return true; const out = now() - it.created_ms > TALK_MS && active?.sid !== it.session_id; if (out) leftTalk.add(it.id); return out; };
 const talking = (it) => talkGap(it) !== null && !talkStale(it);
-/** Everything waiting on you, finished turns and decisions together: conversations first (in the order
- *  they came back), then newest first. */
-// Below In conversation, newest first: a stack. The oldest isn't forgotten: the Waiting chip names it and warms
+/** Everything waiting on you, finished turns and decisions together, newest first. */
+// Newest first: a stack. The oldest isn't forgotten: the Waiting chip names it and warms
 // as it waits. A card you moved to the bottom (↓) stays below the rest, in the order you moved them.
 const newestFirst = (a, b) => (!!a.back_ms - !!b.back_ms) || (a.back_ms ? a.back_ms - b.back_ms : b.created_ms - a.created_ms);
-const needsYou = () => { const all = [...groups().decide, ...groups().yours]; return [...all.filter(talking).sort((a, b) => a.created_ms - b.created_ms), ...all.filter((i) => !talking(i)).sort(newestFirst)]; };
+const needsYou = () => [...groups().decide, ...groups().yours].sort(newestFirst);
 /** "3 agents": a session's agents, any kind (agents.js agentPill), beside its state, on any of its cards; an agent
  *  that needs you names itself instead. A click opens the session on its Agents tab (app/clicks_chat.js). */
 const bgPill = (s) => agentPill(s?.session_id);
@@ -339,14 +341,12 @@ const bgPill = (s) => agentPill(s?.session_id);
  *  buttons. When both don't fit (a narrow Waiting column) the time and buttons take a line of their own, right-aligned
  *  under it, before the name would shorten to a few letters or a button be cut off. */
 const cardTop = (who, side) => `<div class="nrow-top"><span class="nrow-who">${who}</span><span class="nrow-side">${side}</span></div>`;
-const talkWorkRow = (s, open) => `<div class="nrow talk-work ${open ? "on" : ""}" data-session="${esc(s.session_id)}">${cardTop(`${badge(s.harness)}${nameSpan(s.session_id, s.project)}${machTag(s.machine)}<span class="dim">working</span>${bgPill(s)}`, `<span class="age">${ago(s.since_ms)}</span>`)}<div class="nrow-text">${esc(s.compacting_ms ? "Compacting…" : s.doing || "Thinking")}</div>${s.prompt ? `<div class="nrow-text talk-said mg-plain">› ${cueMsgPlainHtml(s.prompt, nameOf(s.session_id, s.project)) ?? esc(s.prompt)}</div>` : ""}</div>`;
 /** The grey line under a card's name: why it's in conversation (a finished turn answered you, anything else asks
  *  you), or that it just left it. */
 function talkNote(it) {
   const gap = talkGap(it);
   if (gap === null) return "";
-  if (!talkStale(it)) return `<div class="talk-why">${it.kind === "waiting" ? "answered" : "asked"} ${ago(now() - gap)} after you</div>`;
-  return now() - it.created_ms < 2 * TALK_MS ? `<div class="talk-why">no reply for ${TALK_MS / 60000}m · back to its place</div>` : "";
+  return talkStale(it) ? "" : `<div class="talk-why">${it.kind === "waiting" ? "answered" : "asked"} ${ago(now() - gap)} after you</div>`;
 }
 const isPending = (it) => !!it && state.items.some((i) => i.id === it.id);
 function shelfDrawer(isOpen) {
@@ -437,47 +437,29 @@ const idleNote = (s) => cutOff(s) ? `can't reach ${machShort(s.machine)}` : s.st
 
 // The right column: Sessions takes what it needs (up to half), Recently answered scrolls in the rest.
 const RECENT = 10;
-/** Waiting's rows. Conversations first (when there are any, under their own heading): the cards that came back,
- *  then the sessions still working on your message (5 minutes on, under Sessions only). Then newest first. A card
- *  you just answered fades out in the group it was in, unless its session is back at work there. `count` is
- *  everything under WAITING, as drawn: In conversation, Newest first, and Need to decide (a parked one asking you
- *  is in Waiting already: once). */
+/** Waiting's rows, newest first (a reply you're waiting on comes back at the top). A card you just answered fades out
+ *  where it was, unless its session is back at work. `count` is everything under WAITING, as drawn: Newest first and
+ *  Need to decide (a parked one asking you is in Waiting already: once). */
 function waitingRows(b) {
-  const { needs, later, working, isOpen } = b;
+  const { needs, later, isOpen } = b;
   const live = new Set(needs.map((i) => i.id));
   // A ghost fades in once: every later render (they come often while sessions work) draws it still.
   const ghostRows = [...ghosts.values()].filter((g) => !live.has(g.it.id)).map((g) => { const fresh = !g.shown; g.shown = true; return { ...g.it, _ghost: fresh ? "fresh" : "shown" }; });
-  const talkWork = working.filter((s) => s.state === "working" && !idleNote(s) && workingOnYours(s) && !onDeskCard(s.session_id));
-  const talkSids = new Set(talkWork.map((x) => x.session_id));
-  const rows = [...needs, ...ghostRows.filter((g) => !talkSids.has(g.session_id) && !onDeskCard(g.session_id))].sort(newestFirst);
-  const inTalk = (i) => talking(i);
+  const rows = [...needs, ...ghostRows.filter((g) => !offBoard(g.session_id))].sort(newestFirst);
   const draw = (list) => list.map((i) => needRow(i, i._ghost, isOpen(i.session_id))).join("");
-  // A Desk's sessions have no cards here (#825): their asks are in their Desk's card, their finished turns the lead's.
-  const offDesk = (i) => !onDeskCard(i.session_id);
-  const talks = rows.filter((i) => inTalk(i) && offDesk(i)).sort((a, c) => a.created_ms - c.created_ms), count = (list) => list.filter((i) => !i._ghost).length;
-  const rest = rows.filter((i) => !inTalk(i) && offDesk(i));
-  // Each Desk with something waiting on you is one card, among the rest by when the newest of it came.
-  const desks = b.desks.cards;
+  // A Desk's work, its lead's too, is never on the Board: it's the Desk's (the header's Desk tab counts what waits there).
+  const offDesk = (i) => !offBoard(i.session_id);
+  const count = (list) => list.filter((i) => !i._ghost).length;
+  // No In conversation group (it showed a session at work on your message here and under Working too): a reply
+  // you're waiting on comes back at the top of Newest first.
+  const rest = rows.filter(offDesk);
   // The add-on's rows that wait on you sit in Waiting with the rest.
   const more = addOn.waiting();
-  const restRows = rest.length || desks.length || more.count ? `<button class="col-sub fold-head sub-fold" data-fold-newest aria-expanded="${!newestShut()}"><span class="fold-arrow">${newestShut() ? "▸" : "▾"}</span> NEWEST FIRST · ${count(rest) + desks.length + more.count}</button>${newestShut() ? "" : more.html + drawWithDesks(rest, desks, draw, isOpen)}` : "";
-  const html = (talks.length || talkWork.length
-    ? `<div class="col-sub">IN CONVERSATION · LAST ${TALK_MS / 60000} MIN${count(talks) + talkWork.length ? ` · ${count(talks) + talkWork.length}` : ""}</div>${draw(talks)}${talkWork.map((x) => talkWorkRow(x, isOpen(x.session_id))).join("")}`
-    : "") + restRows;
-  return { html, count: count(talks) + talkWork.length + count(rest) + desks.reduce((n, w) => n + w.n, 0) + more.count + later.filter((l) => !needs.some((i) => i.session_id === l.sid)).length };
+  const restRows = rest.length || more.count ? `<button class="col-sub fold-head sub-fold" data-fold-newest aria-expanded="${!newestShut()}"><span class="fold-arrow">${newestShut() ? "▸" : "▾"}</span> NEWEST FIRST · ${count(rest) + more.count}</button>${newestShut() ? "" : more.html + draw(rest)}` : "";
+  const html = restRows;
+  return { html, count: count(rest) + more.count + later.filter((l) => !needs.some((i) => i.session_id === l.sid)).length };
 }
 
-/** Newest first's rows with the Desks' cards among them: a Desk's card goes above the first row older than the
- *  newest of what waits on it (rows you sent to the bottom stay below every card). */
-function drawWithDesks(rows, desks, draw, isOpen) {
-  const cards = [...desks].sort((a, c) => c.at - a.at);
-  let out = "";
-  for (const r of rows) {
-    while (cards.length && (r.back_ms || cards[0].at >= r.created_ms)) out += deskLeadCard(cards.shift(), isOpen);
-    out += draw([r]);
-  }
-  return out + cards.map((w) => deskLeadCard(w, isOpen)).join("");
-}
 /** What a Sessions card says under its name: its card's ask, a start that needs its terminal, or why it's idle. */
 function sessionNote(s) {
   const i = state.items.find((x) => x.session_id === s.session_id);
@@ -501,16 +483,14 @@ function sessionCard(s, open) {
       ${bar(s.session_id)}${doing ? `<div class="doing">${esc(doing)}</div>` : ""}${preview ? `<div class="prompt mg-plain on-bg">› ${preview}</div>` : ""}${deskSessCache(s.session_id)}${handOutHtml(s)}</div>`;
 }
 /** Sessions' cards: working, then out of usage, then idle, each under its heading. */
-function workColumn(all, isOpen, desks = []) {
+function workColumn(all, isOpen) {
   const card = (s) => sessionCard(s, isOpen(s.session_id));
-  // A Desk's sessions have no cards here (#825): a line per Desk at the foot stands for them, while nothing on it
-  // waits on you (then it's a card in Waiting). Out of usage stays up top: that one needs you.
-  const shown = all.filter((s) => s.state === "limited" || !onDeskCard(s.session_id));
+  // A Desk's sessions, its lead's too, are never here: they're the Desk's.
+  const shown = all.filter((s) => !offBoard(s.session_id));
   const busy = shown.filter((s) => !idleNote(s)), idle = shown.filter((s) => idleNote(s) && s.state !== "limited"), outs = shown.filter((s) => s.state === "limited");
   return (busy.length ? `<div class="col-sub">WORKING · ${busy.length}</div>${busy.map(card).join("")}` : "")
     + (outs.length ? `<div class="col-sub lim">${outs.every((s) => lifted(s.limit)) ? "READY TO RESEND" : "OUT OF USAGE"} · ${outs.length}</div>${outs.map(card).join("")}` : "")
     + (idle.length ? `<div class="col-sub">IDLE · ${idle.length}</div>${idle.map(card).join("")}` : "")
-    + (desks.length ? `<div class="col-sub dkw-sub">${deskKindIcon("tray")}DESKS · ${desks.length}</div>${desks.map(deskLine).join("")}` : "")
     || `<div class="col-sub">NO OTHER SESSIONS</div>`;
 }
 
@@ -558,6 +538,7 @@ function starredDrawer(isOpen) {
 function sessionsColumn(b, workCol, count) {
   return `<div class="col split col-sessions ${DRAWERS.some(drawerOpen) ? "" : "drawers-shut"}">
       <div class="sec sec-sessions"><div class="col-head col-tools"><span class="grow"></span>${colReset("sessions")}<button class="collapse-x" data-collapse="sessions" aria-label="Fold Sessions">»</button></div><div class="sec-body">${workCol}</div></div>
+      ${desksDrawer()}
       ${starredDrawer(b.isOpen)}
       ${recentDrawer()}
       ${shelfDrawer(b.isOpen)}
@@ -572,11 +553,11 @@ function boardView() {
   // something never moves a row, so the lists don't shift under your pointer.
   const openSid = quietOpen || active?.sid || null;
   const isOpen = (sid) => !!openSid && sid === openSid;
-  const b = { needs, later, working, isOpen, desks: boardDeskSplit(needs) };
+  const b = { needs, later, working, isOpen };
   const wait = waitingRows(b);
-  const shown = working.filter((s) => s.state === "limited" || !onDeskCard(s.session_id)), sessCount = shown.length + b.desks.lines.length;
+  const shown = working.filter((s) => !offBoard(s.session_id)), sessCount = shown.length;
   // Drawn in this order: Waiting's cards, Sessions' cards, Need to decide, then Sessions' drawers.
-  const workCol = workColumn(shown, isOpen, b.desks.lines);
+  const workCol = workColumn(shown, isOpen);
   const waitingCol = waitingColumn(b, wait), sessionsCol = sessionsColumn(b, workCol, sessCount);
   // Fixed layout: every column stays where it is (nothing jumps as the queue changes).
   const coll = (name) => (focus ? !focusShown.has(name) : collapsed.has(name));
@@ -607,7 +588,7 @@ function nameHead(sid, project) {
   if (sid && renaming === sid) return `<input class="rename-in" data-text="rename:${esc(sid)}" maxlength="60" placeholder="Name this session" spellcheck="false" value="${esc(draft(`rename:${sid}`).text)}"/>`;
   const name = sid ? nameOf(sid, project) : project;
   // Just the name: its folder's full path is on the line under it (subHead).
-  return `${sid ? deskSessMark(sid) : ""}<span class="proj">${esc(name)}</span>${sid ? `<button class="rename-btn" data-rename="${esc(sid)}" title="Rename this session" aria-label="Rename">✎</button>` : ""}`;
+  return `${sid ? deskSessMark(sid) : ""}<span class="proj">${esc(name)}</span>${sid ? `<button class="rename-btn" data-rename="${esc(sid)}" aria-label="Rename">✎</button>` : ""}`;
 }
 /** Renames shown before Cue's next update has them: sid → { name, at }. */
 const renamedNow = new Map();

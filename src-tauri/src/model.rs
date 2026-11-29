@@ -422,6 +422,13 @@ pub fn folder_of(cwd: &str) -> String {
 /// checkout's name, so every worktree of `cue` is `cue`; outside a repository, and on another machine
 /// (its repository isn't read from here), the folder's own name.
 pub fn own_project(cwd: &str, machine: &str) -> String {
+    // A copy made for one piece of work (a Desk item's or an agent's, under <checkout>/.claude/worktrees/<name>) is
+    // its checkout's project, never one named after the copy ("desk-671"), also once the copy is gone.
+    if let Some((checkout, _)) = cwd.split_once("/.claude/worktrees/") {
+        if !checkout.is_empty() {
+            return own_project(checkout, machine);
+        }
+    }
     let repo = if machine.is_empty() { crate::logs::repos::repo_root(cwd) } else { None };
     repo.map(|r| crate::logs::repos::repo_name(&r)).unwrap_or_else(|| folder_of(cwd))
 }
@@ -504,6 +511,14 @@ pub fn project_of_origin(o: &Origin) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_made_for_one_piece_of_work_is_its_checkouts_project_even_once_gone() {
+        assert_eq!(own_project("/nowhere/cue/.claude/worktrees/desk-671", ""), "cue");
+        assert_eq!(own_project("/nowhere/cue/.claude/worktrees/agent-ab12/src", ""), "cue");
+        assert_eq!(own_project("/nowhere/cue/.claude/worktrees/desk-9", "box"), "cue");
+        assert_eq!(own_project("/nowhere/cue", ""), "cue");
+    }
 
     #[test]
     fn a_window_from_a_machine_says_which_and_this_macs_says_none() {

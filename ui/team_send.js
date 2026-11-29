@@ -33,7 +33,7 @@ const crewCommit = (sid) => crewPicked(crewCommitNow, sid, sessionOf(sid)?.crew_
 const crewReviewNow = new Map();
 const crewReview = (sid) => crewPicked(crewReviewNow, sid, ["always", "never", "commit"].includes(sessionOf(sid)?.crew_review) ? sessionOf(sid).crew_review : "code");
 const TEAM_MODES = [["auto", "Auto"], ["on", "Always"], ["off", "Never"]];
-const CREW_REVIEWS = [["always", "Always"], ["code", "Code in a repo"], ["never", "Never"], ["commit", "Just commit"]];
+const CREW_REVIEWS = [["code", "Only if it changed files"], ["always", "Always"], ["never", "Never"], ["commit", "Never, just commit"]];
 const CREW_COMMITS = [["auto", "Handle it"], ["wait", "Ask me"]];
 /** Where the crew mode menu is open: the lead's id (on its tray's line), or "more:<lead>" (in its ⋯ menu). */
 let crewMenuFor = null;
@@ -48,7 +48,7 @@ function crewMenuHtml(sid) {
   const after = commit === "wait" ? "Each review waits for your Commit or Send fixes. Pushing stays yours."
     : "Fixes go back once; clean work is committed to its branch. Then you're asked. Pushing stays yours.";
   return `<div class="crew-menu"><div class="crew-q">Split work into the crew</div>${seg(TEAM_MODES, teamMode(sid), (v) => `data-team-sw="${esc(sid)}" data-team-mode="${v}"`)}`
-    + `<div class="crew-q">Review finished work</div>${seg(CREW_REVIEWS, review, (v) => `data-crew-review="${esc(sid)}" data-crew-mode="${v}"`)}`
+    + `<div class="crew-q">Review crew members' work</div>${seg(CREW_REVIEWS, review, (v) => `data-crew-review="${esc(sid)}" data-crew-mode="${v}"`)}`
     + `<div class="crew-q">When a review comes back</div>${seg(CREW_COMMITS, commit, (v) => `data-crew-commit="${esc(sid)}" data-crew-mode="${v}"`)}`
     + `<div class="crew-foot">${[reviewed, after].filter(Boolean).join(" ")}</div></div>`;
 }
@@ -60,7 +60,7 @@ function crewMode(sid) {
   const open = crewMenuFor === sid;
   return `<span class="crew-pick"><button class="crew-mode ${open ? "on" : ""}" data-crew-menu="${esc(sid)}" aria-expanded="${open}">${crewModeWord(sid)} <span class="tm-sub">▾</span></button>${open ? crewMenuHtml(sid) : ""}</span>`;
 }
-/** In the session's head (chat/pane.js activeHead): "Crew settings ▾", opening (downward) the same settings. Only for a hosted lead that has a crew; one with none sets them from ⋯. */
+/** In the session's head (chat/head.js, the one header): "Crew settings ▾", opening (downward) the same settings. Only for a hosted lead that has a crew; one with none sets them from ⋯. */
 function crewHead(sid) {
   if (!isTeamLead(sid) || !(sessionOf(sid)?.team || []).length) return "";
   const open = crewMenuFor === `head:${sid}`;
