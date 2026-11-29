@@ -79,7 +79,8 @@ document.addEventListener("input", (e) => {
   if (e.target.dataset?.lpAnswer) { lpAnswer = { id: e.target.dataset.lpAnswer, text: e.target.value }; return; }
   if (e.target.dataset?.lpCheckUse) { lpCheckEdit = { id: e.target.dataset.lpCheckUse, text: e.target.value }; return; }
   // A text box that grows with what's typed (the goal, done when).
-  if (e.target.classList?.contains("lp-grow")) { e.target.style.height = "auto"; e.target.style.height = `${e.target.scrollHeight}px`; }
+  // Its borders counted (scrollHeight leaves them out), so it's as tall as when the form is drawn again.
+  if (e.target.classList?.contains("lp-grow")) { const t = e.target; t.style.height = "auto"; t.style.height = `${t.scrollHeight + t.offsetHeight - t.clientHeight}px`; }
   const mate = e.target.dataset?.lpMate;
   if (mate && lp) { const [i, k] = mate.split(":"); lp.mates[Number(i)][k] = e.target.value; return; }
   const k = e.target.dataset?.lp;
@@ -88,6 +89,8 @@ document.addEventListener("input", (e) => {
   lp[k] = e.target.value;
   if (k === "check") lp.pickedCheck = true;
   if (k === "cwd") lp.cwdTyped = true;
+  // No name given: the name box's grey words follow the goal as it's typed, as the form draws them (lpForm).
+  if (k === "goal") { const nm = document.getElementById("lp-name"); if (nm) nm.placeholder = lp.goal.trim() ? lpName({ goal: lp.goal }) : "A few words: Chart-line corrections"; }
   // Once Save was pressed the problems follow what's typed: drawn again only when they change.
   if (lp.tried && Object.keys(lpProblems(lp)).join() !== before) renderMain();
 });
@@ -386,12 +389,14 @@ function lpRline(c, key, e, m = null) {
   return `<div class="lp-rline${st ? ` ${m.st}` : ""}" data-at="${e.at_ms || ""}"><div class="lp-rl"><span class="lp-rl-t">${words}</span></div>${c.out && openAsks.has(out) ? `<pre class="lp-rl-full lp-out">${esc(c.out)}</pre>` : ""}${openAsks.has(sent) ? `<div class="lp-rl-full">${esc(deskSaid(String(e.text ?? "")).trim())}</div>` : ""}${st}</div>`;
 }
 // Cue's own messages (desk/cue_said.js): a loop's take the thin line in the chat, and a plain line wherever one line
-// shows (the Inbox, a card's "Working on").
+// shows (the Inbox, a card's "Working on"). The line stays in the chat where a session's chat sends Cue's messages to
+// Activity (#872, chat/render.js chatCueRow): marked the loop's (desk/runs.js DK_FOR_YOU), as its rounds stay in the
+// Loops view's chat (#952).
 if (typeof cueMsgHtml === "function") {
   const cueMsgOwn = cueMsgHtml;
   cueMsgHtml = (e, s, key, m = null) => {
     const c = lpCueOf(e?.text);
-    return c ? lpRline(c, key, e, m) : cueMsgOwn(e, s, key, m);
+    return c ? lpRline(c, key, e, m).replace(/^<div /, '<div data-dk="loop" ') : cueMsgOwn(e, s, key, m);
   };
 }
 if (typeof CUE_MSGS !== "undefined") {

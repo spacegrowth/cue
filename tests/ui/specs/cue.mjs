@@ -133,9 +133,10 @@ export const openDesk = async (page, p = "cue") => {
 // Cue draws its window afresh at many moments (a load coming back, a state change, a click), and a locator finds its
 // element in one call and reads it in the next: a redraw between the two leaves the read on the old element, gone (no
 // style, no box). So every locator's evaluate, evaluateAll and boundingBox read what's on the screen: found again until
-// the element read is still there.
-const ONE = (el, [src, a]) => (el.isConnected ? { v: (0, eval)(`(${src})`)(el, a) } : null);
-const ALL = (els, [src, a]) => (els.every((el) => el.isConnected) ? { v: (0, eval)(`(${src})`)(els, a) } : null);
+// the element read is still there. A read that returns a promise (one that waits in the page) is waited for, as
+// Playwright's own evaluate does: wrapped as it is, it came back as {}.
+const ONE = (el, [src, a]) => (el.isConnected ? Promise.resolve((0, eval)(`(${src})`)(el, a)).then((v) => ({ v })) : null);
+const ALL = (els, [src, a]) => (els.every((el) => el.isConnected) ? Promise.resolve((0, eval)(`(${src})`)(els, a)).then((v) => ({ v })) : null);
 const REDRAWN = (loc) => new Error(`${loc} was redrawn under every read`);
 function readOnScreen(L) {
   if (L.__onScreen) return;

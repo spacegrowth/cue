@@ -372,6 +372,9 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-under { margin-top: 10px; }
 .lpv .dk-ph2 .dk-hk .lp-ic { margin-right: 7px; color: var(--muted); vertical-align: -2px; }
 .lpv .dk-ph3 .lp-nofolder { margin-top: 8px; }
+/* The day's card keeps the page head's own padding: Desk C's header (.dkh) brings its own and zeroes it (desk-c.css). */
+.lpv .dk-pg[data-desk-page="loop"] > .dk-ph { padding: 14px 20px 10px; gap: 8px; }
+.lpv .dk-pg[data-desk-page="loop"] > .dk-ph > .dk-ph1 { padding: 0; }
 
 /* Its tabs' bodies: rounds and rules as a quiet word, then the sentence; Decisions as the Desk's (dk-decs). */
 .lpv-pane { padding-bottom: 12px; }
@@ -545,6 +548,13 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-c .lpv-plus:hover { filter: brightness(1.06); }
 .lpv-c .lpv-plus:focus-visible { outline: 2px solid var(--on-bg); outline-offset: 2px; }
 @media (max-width: 1499px) { .lpv-c .dkn-ss .dk-s1 { justify-content: center; } }
+/* The strip of dots hides the Desk's head (desk-c.css), the + with it: here the + alone stays, centred over the dots, so
+   a laptop's window can still open the ask (#987). */
+@media (max-width: 1499px) {
+  .lpv-c .lpv-left .dkn-head { display: flex; align-items: center; padding: 4px 0 8px; }
+  .lpv-c .lpv-left .dkn-head :is(.lpv-ric, b, .dkn-cnt) { display: none; }
+  .lpv-c .lpv-plus { margin: 0 auto; }
+}
 
 /* The middle card (#952): the loop's session's chat as the Desk's session page (desk-c.css .dkn-sp): the one header,
    the session's own tabs, the chat and its box. No panel: the loop's state is in This loop. */
@@ -557,12 +567,17 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 /* The right column: This loop, one white card as the Desk's Items, with its own small tabs. */
 .lpv-c .lpv-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; min-height: 0; }
 .lpv-c .lpv-rcard { flex: 1; display: flex; flex-direction: column; min-height: 0; font-size: var(--type-small); line-height: var(--type-small-lh); }
+/* Its foot level with the chat card's: both keep a card's 4px under it (desk-list.css .dk-card; dkn-card drops it). */
+.lpv-c .lpv-right > .lpv-rcard.dkn-card { margin-bottom: 4px; }
 .lpv-c .lpv-rcard > .lpv-rhd { border-bottom: 0; padding-bottom: 0; }
 .lpv-c .lpv-rcard > .lpv-tabs { margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
 .lpv-c .lpv-rcard > .lpv-tabs::-webkit-scrollbar { display: none; }
 .lpv-c .lpv-rcard > .lpv-rbody { flex: 1; min-height: 0; overflow-y: auto; }
 .lpv-c .lpv-rcard .lpv-body { display: flex; flex-direction: column; gap: 18px; }
 .lpv-c .lpv-rcard .lpv-body > * { flex: none; }
+/* Runs: one list of rows, each its own padding all round (the picked one's ground even on every side), no section gap. */
+.lpv-c .lpv-rcard .lpv-body.lpv-runs { gap: 0; }
+.lpv-c .lpv-rcard .lpv-body.lpv-runs > .lpv-run { width: calc(100% + 16px); margin: 0 -8px; padding: 12px 8px; }
 .lpv-c .lpv-rcard .lpv-rh { font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: .06em; color: var(--ink); }
 .lpv-c .lpv-rcard .lpv-rh .n { color: var(--muted); font: inherit; font-weight: 500; }
 /* Now: a dot, the word, the rounds as the Desk's strip, the round in words; the last check; Pause and Stop. */

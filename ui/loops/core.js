@@ -88,6 +88,7 @@ function loopsRead() {
     lpGotoAfterRead = null;
     if (go && view === "loops") return lpGoto(go);
     renderMain();
+    if (lpAskFocusAfterRead) { lpAskFocusAfterRead = false; lpAskFocus(); }
   });
 }
 /** A run lpGoto was asked for before the saved loops were read: opened once they are. */
@@ -448,7 +449,7 @@ function lpResult(r) {
   }
   if (r.status === "committed") {
     return `<div class="lp-result">
-      <div class="lp-res-t">Committed on green: <span class="lp-mono">${esc(lpSha(r.commit))}</span>${r.branch ? ` on <span class="lp-mono">${esc(r.branch)}</span>` : ""}, not pushed.</div>${r.committed_ms && r.ended_ms && r.committed_ms - r.ended_ms >= 60000 ? `<div class="lp-hint">Green ${esc(lpPast(r.ended_ms))}; committed ${esc(lpPast(r.committed_ms))}.</div>` : ""}
+      <div class="lp-res-t">Committed on green${r.commit ? `: <span class="lp-mono">${esc(lpSha(r.commit))}</span>` : ""}${r.branch ? ` on <span class="lp-mono">${esc(r.branch)}</span>` : ""}, not pushed.</div>${r.committed_ms && r.ended_ms && r.committed_ms - r.ended_ms >= 60000 ? `<div class="lp-hint">Green ${esc(lpPast(r.ended_ms))}; committed ${esc(lpPast(r.committed_ms))}.</div>` : ""}
       <div class="lp-hint">${esc(rounds)} · ${r.check_cmd ? `<span class="lp-mono">${esc(r.check_cmd)}</span> passes` : "the reviewer judged it done"}</div>
       ${lpReview(r)}${lpChanged(r)}
       <div class="lp-res-acts">${lpDiffBtn(r)}${lpFixBtn(r)}</div>${lpFixBox(r)}

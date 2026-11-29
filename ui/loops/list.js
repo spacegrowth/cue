@@ -366,10 +366,15 @@ function lpAskOpen() {
   if (typeof newMenuOpen !== "undefined") newMenuOpen = false;
   addOn.closeCrewPage?.();
   lp = null; view = "loops"; lpPick(null);
-  if (loopsList === null) loopsRead();
+  // Loops not read yet (opened from + New ▾ before Loops was ever shown): the ask draws once they are, so its box is
+  // focused then.
+  if (loopsList === null) { lpAskFocusAfterRead = true; loopsRead(); }
   renderMain();
-  document.querySelector('textarea[data-text="lp-ask"]')?.focus();
+  lpAskFocus();
 }
+const lpAskFocus = () => document.querySelector('textarea[data-text="lp-ask"]')?.focus();
+/** The ask was opened before the saved loops were read: its box is focused once they are (loopsRead). */
+let lpAskFocusAfterRead = false;
 /** What the drafting chat is told: your words, and to write the loop as a cue-loop block (the team skill's rule,
  *  hub/loops/mod.rs team_rules!), asking one short question first only when it must. */
 const LP_ASK_HEAD = "I need a loop: ", LP_ASK_TAIL = "\n\nDraft it for me as a cue-loop block";

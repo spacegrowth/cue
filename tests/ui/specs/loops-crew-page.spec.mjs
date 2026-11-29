@@ -228,6 +228,9 @@ test("a finished run: committed after 2 rounds; Run now and Pause the loop in th
   await expect(page.locator(".lpg .lp-res-t")).toContainText("Committed on green: 4f2a9c1");
   await expect(page.locator(".lpg [data-lp-fix-open]")).toHaveCount(1);
   await pageBack(page).click();
+  // What it learned sits in the chat at its time: older than the chat's first message, it waits for Earlier messages.
+  const older = page.locator('.crew-page [data-chat] [data-act="load-older"]');
+  while (await older.count()) await older.click();
   const row = page.locator('.crew-page [data-chat] .cp-dec .cd-row[data-key="lp-learned:n4"]');
   await expect(row).toContainText("Noted for next time: hub's tests need the crew's folder made first");
   await expect(row.locator(".cd-tag")).toHaveText("learned");
@@ -242,6 +245,13 @@ test("its decisions sit in the lead's chat at their time; Undo this is the run's
   // The page's left is the lead's chat; each decision (the crew's own and the run's two) one row in it.
   const log = page.locator(".crew-page .cp-left .active-pane > [data-chat]");
   const own = await page.evaluate(() => sessionOf("lead").crew_log?.length || 0);
+  // All of them are older than the chat's first message: each waits for Earlier messages to reach its time, the run's
+  // as the crew's own, none stacked at the top first.
+  const first = await page.evaluate(() => Math.min(...sessionOf("lead").thread.map((e) => e.at_ms)));
+  expect(await page.evaluate((f) => [...sessionOf("lead").crew_log.map((d) => d.at_ms), ...loopRuns.find((r) => r.id === "r1").decisions.map((d) => d.at_ms)].every((a) => a < f), first)).toBe(true);
+  await expect(log.locator(".cp-dec")).toHaveCount(0);
+  const older = log.locator('[data-act="load-older"]');
+  while (await older.count()) await older.click();
   await expect(log.locator(".cp-dec")).toHaveCount(own + 2);
   const row = log.locator('.cd-row[data-key="lp-dec:r1:d1"]');
   await expect(row).toContainText("Rows keep their place when a teammate is set aside");
@@ -300,7 +310,7 @@ test("Loops: a run opens as its loop picked in the Loops tab, never a page of it
   await expect(row).toHaveClass(/\bon\b/);
   const loop = page.locator('.lpv-mid[data-loop-page="lcrew"]');
   await expect(loop).toHaveAttribute("data-run", "r1");
-  await expect(loop.locator(".lpv-chw b")).toHaveText("Team view");
+  await expect(loop.locator(".dkh-n")).toHaveText("Team view");
   await expect(page.locator(".crew-page"), "no full-window page from Loops").toHaveCount(0);
   await expect(page.locator(".switch-view button.on")).toHaveText(/^Loops/);
   // No ‹ back at the top of the right column.
@@ -328,19 +338,18 @@ test("a run whose lead is gone opens in Loops: its loop picked, that run on its 
   await expect(page.locator(".crew-page")).toHaveCount(0);
   const loop = page.locator('.lpv-mid[data-loop-page="lcrew"]');
   await expect(loop).toHaveAttribute("data-run", "rn5");
-  await expect(loop.locator(".lpv-chw b")).toHaveText("Team view");
+  await expect(loop.locator(".dkh-n")).toHaveText("Team view");
   await expect(page.locator('.lpv-left .lpv-row.on[data-lp-sel="lcrew"]')).toHaveCount(1);
-  // Its runs: this one picked.
-  await loop.locator('[data-lpv-tab="runs"]').click();
-  await expect(loop.locator('.lpv-run.on')).toHaveAttribute("data-lpv-run", "rn5");
-  // Its lead's session is gone: no Open its chat, no box.
-  await loop.locator('[data-lpv-tab="chat"]').click();
+  // Its runs (This loop's Runs tab, #952): this one picked.
+  const side = page.locator('.lpv-right[data-loop-side="lcrew"]');
+  await side.locator('[data-lpv-tab="runs"]').click();
+  await expect(side.locator('.lpv-run.on')).toHaveAttribute("data-lpv-run", "rn5");
+  // Its lead's session is gone: the middle says its chat closed; no Open its chat, no box.
   await expect(page.locator(".lpv-mid")).toContainText("Its chat has closed.");
   await expect(page.locator(".lpv-mid [data-lp-chat]")).toHaveCount(0);
   await expect(page.locator(".lpv-mid textarea")).toHaveCount(0);
   // The live run, picked in Runs, has its chat again.
-  await loop.locator('[data-lpv-tab="runs"]').click();
-  await loop.locator('[data-lpv-run="r1"]').click();
+  await side.locator('[data-lpv-run="r1"]').click();
   await expect(loop).toHaveAttribute("data-run", "r1");
   await expect(page.locator('.lpv-mid [data-lp-chat="lead"]')).toBeVisible();
 });
@@ -407,7 +416,10 @@ test("what a run says of itself is what it recorded: asked and waited, work time
   await expect(page.locator(".crew-page .lp-when .lp-cp-said")).toHaveText(/this run started by you, /);
   await expect(band.locator(".lb-next")).toHaveText("Not scheduled");
   await expect(head.locator("[data-lp-start]")).toHaveText("Run now");
-  // Its decisions are yours, answered: never "on its own".
+  // Its decisions are yours, answered: never "on its own". Older than the chat's first message, they wait for Earlier
+  // messages to reach their time.
+  const older = page.locator('.crew-page [data-chat] [data-act="load-older"]');
+  while (await older.count()) await older.click();
   await expect(page.locator('.crew-page [data-chat] .cp-dec .cd-row[data-key="lp-dec:r1:d1"] .cd-tag')).toHaveText("it asked you · round 1");
   await expect(page.locator('.crew-page [data-chat] .cp-dec .cd-row[data-key="lp-dec:r1:d1"] [data-lp-change]')).toHaveCount(0);
   // A run from before Cue kept these: no per-round numbers that don't add up, said so; nothing said about needing you.
@@ -434,13 +446,14 @@ test("on the Loops page the owner's run reads true: its outcome, what it asked u
   await page.locator('[data-view="loops"]').click();
   await page.locator('.lpv-row[data-lp-sel="lcrew"]').click();
   const loop = page.locator('.lpv-mid[data-loop-page="lcrew"]');
-  // A committed run: its outcome on its status line; its Result says where it committed, in its own work time.
-  await expect(page.locator(".lpv-mid .lpv-st")).toContainText("Committed");
-  await loop.locator('[data-lpv-tab="result"]').click();
-  await expect(loop.locator(".lp-result .lp-res-t")).toHaveText("Committed on green: 4f2a9c1 on crew/team-view, not pushed.");
-  await expect(loop.locator(".lp-result")).toContainText("1 round · 31m working · waited 36h 0m for you");
-  // What it asked you is under It asked you, nothing decided on its own.
-  await loop.locator('[data-lpv-tab="decisions"]').click();
-  await expect(loop.locator(".lpv-body .dk-dec")).toHaveCount(1);
-  await expect(loop.locator(".lpv-body .dk-dec .dk-lby")).toContainText("by you");
+  // A committed run (#952: where it stands is said once, in This loop's Now; a scheduled loop between runs, as its Last
+  // run): committed; its result card at the chat's end says where it committed, in its own work time.
+  const side = page.locator('.lpv-right[data-loop-side="lcrew"]');
+  await expect(side.locator(".lpv-sec").filter({ hasText: "Last run" }).locator(".lpv-txt")).toContainText(" · committed");
+  await expect(loop.locator(".lpv-endcard .lp-result .lp-res-t")).toHaveText("Committed on green: 4f2a9c1 on crew/team-view, not pushed.");
+  await expect(loop.locator(".lpv-endcard .lp-result")).toContainText("1 round · 31m working · waited 36h 0m for you");
+  // What it asked you, on its Rounds tab's Decisions: the one, by you, nothing decided on its own.
+  await side.locator('[data-lpv-tab="rounds"]').click();
+  await expect(side.locator(".lpv-body .dk-dec")).toHaveCount(1);
+  await expect(side.locator(".lpv-body .dk-dec .dk-lby")).toContainText("by you");
 });

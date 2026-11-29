@@ -1,29 +1,53 @@
-// The Loops tab (#300, laid out like the Desk since #465, option D): a loop is written in the New loop form, saved, and
-// shown in the Loops view's three columns. Left, every loop once as a plain row under its state (Needs you, Running,
-// Scheduled, Not run, Ran), the picked one lit in place, a + beside Loops (#987). With nothing picked, the middle asks what a loop should do. Middle, the picked loop's name with
-// Pause and Stop, its status line, and its lead's chat with tabs over it (Chat, Rounds, Results, Decisions, Added, Rules,
-// Crew, Runs). Right, "This loop": Waiting on you (each ask as a card with its buttons), Finish line, Spend, Up next
-// (Pause before it); with nothing picked, how the day went.
+// The Loops tab (#300, laid out like the Desk since #465, option B since #952): a loop is written in the New loop form,
+// saved, and shown in the Loops view's three columns. Left, every loop once as a plain row under its state (Needs you,
+// Running, Scheduled, Not run, Ran), the picked one lit in place, a + beside Loops (#987; under 1500px the strip of
+// dots). With nothing picked, the middle asks what a loop should do. Middle, the loop's session's chat under the Desk's
+// header (its name, Open its session) and the session's tabs, Cue's rounds as bands in it, and at its end the asks
+// waiting on you as cards, or its result once it ends. Right, "This loop" with Now (where it stands, Spend, Done when,
+// Up next, Pause and Stop), Rounds (its steps, then what it decided), Rules (its rules, notes and crew) and Runs; with
+// nothing picked, how the day went.
 // Every way into a run (Start, the chat's loop card, the Board's chip, the waiting chip, a notification) opens Loops with
 // that loop picked (ui/loops/form.js lpGoto): a loop never takes the whole window.
 import { test, expect } from "./cue.mjs";
 
 const toLoops = (page) => page.locator('[data-view="loops"]').click();
 const rowOf = (page, key) => page.locator(`.lpv-row[data-lp-sel="${key}"]`);
-/** The middle card, the picked loop's lead's chat with its tabs; its ask card (on the right); a tab on it. */
+/** The middle card (option B, #952): the picked loop's session's chat, its name in the Desk's header; its asks and its
+ *  result as cards at the chat's end. */
 const pageOf = (page) => page.locator(".lpv-mid[data-loop-page]");
-const askOf = (page) => page.locator(".lpv-right .dk-ask");
-/** The right card (option D): Waiting on you, Finish line, Spend, Up next. */
+const nameOf = (page) => pageOf(page).locator(".dkh-n");
+const endOf = (page) => page.locator(".lpv-mid .lpv-endcard");
+const askOf = (page) => endOf(page).locator(".dk-ask");
+/** With nothing picked: the day's card on the right, the oldest ask at its foot. */
+const dayAskOf = (page) => page.locator(".lpv-right .dk-ask");
+/** The right card, This loop: Now · Rounds · Rules · Runs. */
 const sideOf = (page) => page.locator(".lpv-right[data-loop-side]");
-/** The middle head's status line (where the run stands), and its own buttons (Pause, Stop; Start or Run now). */
-const stOf = (page) => pageOf(page).locator(".lpv-st");
-const actsOf = (page) => pageOf(page).locator(".lpv-h1 .btn:not([data-lp-chat])");
-const tab = (page, t) => page.locator(`.lpv-mid [data-lpv-tab="${t}"]`).click();
+/** Now, at its top: where the run stands in a word, then its round ("round 2 of 3", "once"). */
+const nowOf = (page) => sideOf(page).locator(".lpv-now .lpv-nowr");
+const expectNow = async (page, word, sub) => {
+  await tab(page, "now");
+  await expect(nowOf(page).locator("b")).toHaveText(word);
+  if (sub !== undefined) await expect(nowOf(page).locator(":scope > .lpv-meta")).toHaveText(sub);
+};
+/** Its own buttons, under Now (Pause, Stop; Start or Run now). */
+const actsOf = (page) => sideOf(page).locator(".lpv-rcb .btn");
+const tab = (page, t) => sideOf(page).locator(`[data-lpv-tab="${t}"]`).click();
+/** Loops, then a fresh New loop form. #987 took away its own button (the empty page's + New loop): the ask drafts a
+ *  loop instead, and Edit on a draft's card opens the form filled in. The form itself stays, so these open it as that
+ *  button did (data-lp-new, ui/loops.js lpOpen). */
+const openNewLoop = async (page) => { await toLoops(page); await page.evaluate(() => { lpOpen(); renderMain(); }); await page.locator(".lp-form").waitFor(); };
+/** A running loop's session's chat, from its row in Loops (Open its session): since cbf06d50d7 a session running a
+ *  loop is the Loops view's, with no card on the Board (board/desk_cards.js loopsOwn). */
+const openLoopChat = async (page, key, sid) => {
+  await toLoops(page);
+  await rowOf(page, key).click();
+  await page.locator(`.lpv-mid [data-lp-chat="${sid}"]`).click();
+  await page.locator(`.active-pane .lp-rec.lp-rec-top`).waitFor();
+};
 
 test("a loop written in the form is saved with its check and shown as a row under Not run; its page has Start and its rules", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true });
-  await toLoops(page);
-  await page.locator(".lp-card [data-lp-new]").click();
+  await openNewLoop(page);
   await page.locator("#lp-goal").fill("Make the suite pass");
   await page.locator("#lp-done").fill("The whole suite passes");
   await page.locator("#lp-rounds").fill("3");
@@ -42,18 +66,17 @@ test("a loop written in the form is saved with its check and shown as a row unde
   expect(saved).toMatchObject({ name: "", summary: "", plan: [], goal: "Make the suite pass", done_when: "The whole suite passes", check_cmd: "cargo test", max_rounds: 3, on_green: "commit" });
   // Its page: Start, not run yet; its Rules say how it stops and what happens once it passes.
   await page.locator(".lpv-row").click();
-  await expect(pageOf(page).locator(".lpv-chw b")).toHaveText("Make the suite pass");
+  await expect(nameOf(page)).toHaveText("Make the suite pass");
   await expect(actsOf(page)).toHaveText(["Start"]);
-  await expect(stOf(page)).toHaveText("Not run yet · once");
+  await expectNow(page, "Not run yet", "once");
   await tab(page, "rules");
-  await expect(pageOf(page).locator(".lpv-body")).toContainText("3 rounds · 45 min · $10.");
-  await expect(pageOf(page).locator(".lpv-body")).toContainText("It commits on its branch");
+  await expect(sideOf(page).locator(".lpv-body")).toContainText("3 rounds · 45 min · $10.");
+  await expect(sideOf(page).locator(".lpv-body")).toContainText("It commits on its branch");
 });
 
 test("an empty goal and done-when keep the form open and name what's missing; words in the command box are refused", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true });
-  await toLoops(page);
-  await page.locator(".lp-card [data-lp-new]").click();
+  await openNewLoop(page);
   await page.locator("[data-lp-save]").click();
   await expect(page.locator(".lp-foot .lp-err")).toHaveText("2 things to fix before it can be saved.");
   await expect(page.locator(".lp-form")).toContainText("Say what the loop is for.");
@@ -90,7 +113,7 @@ test("With no loop open, the middle asks what a loop should do; the + beside Loo
 test("Draft it starts a hosted Claude chat in the folder, told to write a cue-loop block; its Draft row opens with its chat", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "loops=2" });
   const sid = await page.evaluate(() => state.sessions[0].session_id);
-  await cue.override("new_session", () => ({ session_id: sid, detail: "Started Claude Code, hosted in Cue" }));
+  await cue.override("new_session", (_args, sid) => ({ session_id: sid, detail: "Started Claude Code, hosted in Cue" }), sid);
   await toLoops(page);
   const box = page.locator('.lpv-ask textarea[data-text="lp-ask"]');
   await box.fill("Keep the docs links working");
@@ -116,14 +139,14 @@ test("Start runs the loop and opens it in Loops, picked, on its run; Delete, on 
   await expect(page.locator(".lpv-row")).toHaveCount(2);
   await expect(page.locator(".lpv-row").first()).toHaveAttribute("data-lp-sel", "l2");
   await rowOf(page, "l2").click();
-  await pageOf(page).locator(".lpv-h1 [data-lp-start]").click();
+  await sideOf(page).locator(".lpv-rcb [data-lp-start]").click();
   expect((await cue.called("loop_start")).args).toMatchObject({ id: "l2" });
   const run = await page.evaluate(() => loopRuns[0].id);
   await expect(pageOf(page)).toHaveAttribute("data-loop-page", "l2");
   await expect(pageOf(page)).toHaveAttribute("data-run", run);
-  await expect(pageOf(page).locator(".lpv-chw b")).toHaveText("Parser tests green");
-  await expect(stOf(page)).toContainText("Working · round 1 of 3");
-  await expect(page.locator(".lpv-right .dk-ask")).toHaveCount(0);
+  await expect(nameOf(page)).toHaveText("Parser tests green");
+  await expectNow(page, "Working", "round 1 of 3");
+  await expect(askOf(page)).toHaveCount(0);
   // Pause and Stop top right; no Start while it runs. Its row is under Running, still lit; the list says one runs.
   await expect(actsOf(page)).toHaveText(["Pause", "Stop"]);
   await expect(page.locator(".lpv-left .dk-gh")).toHaveText(["Running 1", "Not run 1"]);
@@ -147,7 +170,7 @@ test("Start, then its session reaches the window: Loops stays, and the right pan
   await cue.open("board-waiting", { frozen: true, flags: "loops=2" });
   await toLoops(page);
   await rowOf(page, "l2").click();
-  await pageOf(page).locator(".lpv-h1 [data-lp-start]").click();
+  await sideOf(page).locator(".lpv-rcb [data-lp-start]").click();
   await cue.called("loop_start", { id: "l2" });
   const run = await page.evaluate(() => ({ id: loopRuns[0].id, sid: loopRuns[0].session_id }));
   // Its session isn't the window's yet.
@@ -172,14 +195,14 @@ test("a running loop shows once, and Start never runs it twice", async ({ cue, p
   await expect(rowOf(page, "l1")).toHaveCount(1);
   await rowOf(page, "l1").click();
   await expect(pageOf(page)).toHaveAttribute("data-run", "r3");
-  await expect(pageOf(page).locator(".lpv-h1 [data-lp-start]")).toHaveCount(0);
+  await expect(sideOf(page).locator(".lpv-rcb [data-lp-start]")).toHaveCount(0);
   await rowOf(page, "l2").click();
-  await expect(pageOf(page).locator(".lpv-h1 [data-lp-start]")).toHaveCount(1);
+  await expect(sideOf(page).locator(".lpv-rcb [data-lp-start]")).toHaveCount(1);
   // A Start left over for it (a second click on a page drawn before it ran) opens its run instead of a second one.
   await page.evaluate(() => lpStart("l1"));
   await expect(pageOf(page)).toHaveAttribute("data-run", "r3");
   // The run goes by its loop's name; l1 was saved before names, so its goal's start.
-  await expect(pageOf(page).locator(".lpv-chw b")).toHaveText("Make npm test pass on this…");
+  await expect(nameOf(page)).toHaveText("Make npm test pass on this…");
   expect(await cue.calls("loop_start")).toEqual([]);
   // Cue refuses it too, when the window hasn't heard of the run yet: said, and nothing starts.
   await page.evaluate(() => { loopRuns = loopRuns.filter((r) => r.loop_id !== "l1"); });
@@ -205,8 +228,8 @@ test("rows go under Needs you, Running and Not run, counted on the tab; a row pi
   await expect(page.locator(".lpv-right .dk-pnr")).toHaveText("2 need you · 1 running");
   await expect(page.locator(".lpv-right .lpv-drow")).toHaveCount(3);
   await expect(page.locator(".lpv-right .lpv-for")).toHaveText("Fix the failing export tests ›");
-  await expect(askOf(page).locator(".act-head")).toHaveText("Ready to review");
-  await expect(askOf(page).locator(".row-btns .btn")).toHaveText(["Discard", "Diff", "Send fixes", "Commit"]);
+  await expect(dayAskOf(page).locator(".act-head")).toHaveText("Ready to review");
+  await expect(dayAskOf(page).locator(".row-btns .btn")).toHaveText(["Discard", "Diff", "Send fixes", "Commit"]);
   const where = () => page.locator(".lpv-row").evaluateAll((cs) => cs.map((c) => `${c.dataset.lpSel}@${Math.round(c.getBoundingClientRect().top)},${Math.round(c.getBoundingClientRect().left)}`));
   const before = await where();
   await rowOf(page, "r4").click();
@@ -240,17 +263,19 @@ test("a run's page: its steps top to bottom with each check, Pause and Stop", as
   await rowOf(page, "r1").click();
   await tab(page, "rounds");
   // Setup first, then each round as it went, the one under way marked now, the round still to come last.
-  await expect(pageOf(page).locator(".lpv-step > .lpv-k")).toHaveText(["setup", "round 1", "round 2now", "round 3"]);
-  await expect(pageOf(page).locator(".lpv-step").nth(1)).toContainText("2 failing");
-  await expect(pageOf(page).locator(".lpv-step").nth(1).locator(".lpv-out")).toContainText("parser::keeps_quotes");
-  await expect(pageOf(page).locator(".lpv-step").nth(2).locator(".lpv-now")).toHaveCount(1);
-  await pageOf(page).locator('.lpv-h1 [data-lp-act="pause"]').click();
+  await expect(sideOf(page).locator(".lpv-step > .lpv-k")).toHaveText(["setup", "round 1", "round 2now", "round 3"]);
+  await expect(sideOf(page).locator(".lpv-step").nth(1)).toContainText("2 failing");
+  await expect(sideOf(page).locator(".lpv-step").nth(1).locator(".lpv-out")).toContainText("parser::keeps_quotes");
+  await expect(sideOf(page).locator(".lpv-step").nth(2).locator(".lpv-now")).toHaveCount(1);
+  // Pause and Stop are under Now.
+  await tab(page, "now");
+  await sideOf(page).locator('.lpv-rcb [data-lp-act="pause"]').click();
   await cue.called("loop_act", { id: "r1", act: "pause" });
-  await expect(pageOf(page).locator('.lpv-h1 [data-lp-act="resume"]')).toBeVisible();
-  await expect(stOf(page)).toContainText("Paused");
-  await pageOf(page).locator('.lpv-h1 [data-lp-act="stop"]').click();
+  await expect(sideOf(page).locator('.lpv-rcb [data-lp-act="resume"]')).toBeVisible();
+  await expectNow(page, "Paused");
+  await sideOf(page).locator('.lpv-rcb [data-lp-act="stop"]').click();
   await cue.called("loop_act", { id: "r1", act: "stop" });
-  await expect(stOf(page)).toContainText("Stopped");
+  await expectNow(page, "Stopped");
 });
 
 test("Now's Changed: each file in plain type, a click opens its diff over the page (#959)", async ({ cue, page }) => {
@@ -273,13 +298,15 @@ test("Now's Changed: each file in plain type, a click opens its diff over the pa
 });
 
 test("every Diff of a loop opens the run's own changes over the page, never its session's Files tab (#976)", async ({ cue, page }) => {
-  // r2 (Export to CSV, green) and r1 (stopped): each with its two changed files since it began (tests/ui/fakes/loops.js).
+  // r2 (Fix the failing export tests, green) and r3 (stopped): each with its two changed files since it began
+  // (tests/ui/fakes/loops.js, ?runs=all).
   const expectLayer = async (id) => {
     await cue.called("loop_run_diff", { id });
     const dov = page.locator(".dov");
     await expect(dov.locator(".dov-sub")).toHaveText("Changed since it began");
     await expect(dov.locator(".dov-f .dov-p")).toHaveText(["src/parser.rs", "tests/parser.rs"]);
-    await expect(dov.locator(".dov-lines .add").first()).toBeVisible();
+    // An added line ("a", as the overlay draws it: diff.js dvLines; ".add" matched nothing).
+    await expect(dov.locator(".dov-lines .a").first()).toBeVisible();
     await expect(page.locator(".stab.on", { hasText: "Files" }), "not the session's Files tab").toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.locator(".dov")).toHaveCount(0);
@@ -293,9 +320,10 @@ test("every Diff of a loop opens the run's own changes over the page, never its 
   await rowOf(page, "r2").click();
   await askOf(page).getByRole("button", { name: "Diff", exact: true }).click();
   await expectLayer("r2");
-  await rowOf(page, "r1").click();
+  // The stopped run of ?runs=all is r3 (Make the date tests pass; r1 is the one still working, no card at its end).
+  await rowOf(page, "r3").click();
   await askOf(page).getByRole("button", { name: "Diff", exact: true }).click();
-  await expectLayer("r1");
+  await expectLayer("r3");
 });
 
 test("Now's Done when and values read in plain body type, not bold (#973)", async ({ cue, page }) => {
@@ -330,7 +358,7 @@ test("the result: green offers Commit; a stop offers Send fixes", async ({ cue, 
   await page.locator("#lp-fix").fill("trim before quoting");
   await page.locator('[data-lp-act="fixes"]').click();
   await cue.called("loop_act", { id: "r3", act: "fixes", text: "trim before quoting" });
-  await expect(stOf(page)).toContainText("Working · round 3 of 3");
+  await expectNow(page, "Working", "round 3 of 3");
 });
 
 test("Discard on a stopped run, and on a green one, asks once more before it puts the folder back", async ({ cue, page }) => {
@@ -343,7 +371,7 @@ test("Discard on a stopped run, and on a green one, asks once more before it put
   await askOf(page).locator('[data-lp-act="discard"]').click();
   await cue.called("loop_act", { id: "r3", act: "discard" });
   await expect(page.locator(".toast")).toContainText("Discarded: its folder is back as it was");
-  await expect(stOf(page)).toContainText("Discarded");
+  await expectNow(page, "Discarded");
   await rowOf(page, "r2").click();
   await askOf(page).locator("[data-lp-disc]").click();
   await askOf(page).locator('[data-lp-act="discard"]').click();
@@ -385,15 +413,14 @@ test("a green run on main commits on a new branch", async ({ cue, page }) => {
   expect((await cue.called("loop_act")).args).toMatchObject({ id: "r6", act: "commit", text: "loop/csv" });
 });
 
-test("stops and green runs wait in the Board's Waiting, and a running loop's chip opens it in Loops", async ({ cue, page }) => {
+// A running loop's session has no card on the Board since cbf06d50d7 (board/desk_cards.js loopsOwn: it's the Loops
+// view's until its run ends), so no chip under its name there either; its stops and green runs still wait in Waiting.
+test("stops and green runs wait in the Board's Waiting; a running loop's session has no card there; Review › opens Loops", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all&chip=1" });
   await expect(page.locator(".lp-wait")).toHaveCount(2);
   await expect(page.locator(".lp-wait").first()).toContainText("All checks pass: ready to review.");
-  // The running card (Working) leads with the loop icon, turning; its rounds as dots: done, under way, to go.
-  await expect(page.locator(".lp-chip[data-lp-goto]")).toHaveText("Make the parser tests pass›");
-  await expect(page.locator(".lp-chip[data-lp-goto] svg.lp-ic.run")).toHaveCount(1);
-  await expect(page.locator(".working .lp-arow")).toContainText("round 2 of 3");
-  expect(await page.locator(".working .lp-dots i").evaluateAll((d) => d.map((i) => i.className))).toEqual(["d", "c", ""]);
+  await expect(page.locator('.board [data-session="eng"]')).toHaveCount(0);
+  await expect(page.locator(".lp-chip")).toHaveCount(0);
   // Waiting's cards: the loop icon before the run's name, not the word (still: nothing is running there), named for a
   // screen reader; and their rounds as dots.
   await expect(page.locator(".lp-wait .lp-wait-t .lp-name-ic svg.lp-ic:not(.run)")).toHaveCount(2);
@@ -405,16 +432,12 @@ test("stops and green runs wait in the Board's Waiting, and a running loop's chi
   // The Loops tab is a plain word like Board, Read and the rest: no icon, its count kept.
   await expect(page.locator('[data-view="loops"] svg')).toHaveCount(0);
   await expect(page.locator('[data-view="loops"]')).toHaveText(/^Loops\d*$/);
-  // Its chip opens Loops with the run's row picked and the run on its page; never a crew page.
-  await page.locator(".lp-chip[data-lp-goto]").click();
-  await expect(page.locator('[data-view="loops"]')).toHaveClass(/\bon\b/);
-  await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", "r1");
-  await expect(pageOf(page)).toHaveAttribute("data-run", "r1");
-  await expect(page.locator(".crew-page")).toHaveCount(0);
-  // A Waiting card's Review › does the same.
-  await page.locator('[data-view="board"]').click();
+  // A Waiting card's Review › opens Loops with the run's row picked and the run on its page; never a crew page.
   await page.locator('.lp-wait [data-lp-goto="r2"]').click();
+  await expect(page.locator('[data-view="loops"]')).toHaveClass(/\bon\b/);
   await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", "r2");
+  await expect(pageOf(page)).toHaveAttribute("data-run", "r2");
+  await expect(page.locator(".crew-page")).toHaveCount(0);
 });
 
 test("round dots: filled done, ringed under way, open to go; past 8 rounds only the words; the icon still with reduced motion", async ({ cue, page }) => {
@@ -433,9 +456,12 @@ test("round dots: filled done, ringed under way, open to go; past 8 rounds only 
   // The page opens still (tests/ui/load.js ?still=1); without that, the dot travels round the ring unless motion is
   // reduced. The ring turns round its own center, so the dot stays on it.
   await page.evaluate(() => [...document.querySelectorAll("style")].filter((s) => s.textContent.includes("animation:none!important")).forEach((s) => s.remove()));
-  const turning = () => page.locator(".lp-chip svg.lp-ic.run g").evaluate((g) => getComputedStyle(g).animationName);
+  // The running loop's icon on its card in its lead's chat (no Board chip since cbf06d50d7).
+  await openLoopChat(page, "r1", "eng");
+  const ic = page.locator(".active-pane .lp-rec-top .lp-rec-name svg.lp-ic.run g");
+  const turning = () => ic.evaluate((g) => getComputedStyle(g).animationName);
   expect(await turning()).toBe("lp-turn");
-  expect(await page.locator(".lp-chip svg.lp-ic.run g").evaluate((g) => getComputedStyle(g).transformOrigin)).toBe("8px 8px");
+  expect(await ic.evaluate((g) => getComputedStyle(g).transformOrigin)).toBe("8px 8px");
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await turning()).toBe("none");
 });
@@ -458,8 +484,7 @@ test("Make this a loop starts from the same limits as New loop: 5 rounds, 45 min
   await expect(page.locator("#lp-time")).toHaveValue("45");
   await expect(page.locator("#lp-spend")).toHaveValue("10");
   await page.locator("[data-lp-close]").first().click();
-  await toLoops(page);
-  await page.locator(".lp-card [data-lp-new]").click();
+  await openNewLoop(page);
   await expect(page.locator("#lp-rounds")).toHaveValue("5");
   await expect(page.locator("#lp-time")).toHaveValue("45");
   await expect(page.locator("#lp-spend")).toHaveValue("10");
@@ -467,8 +492,9 @@ test("Make this a loop starts from the same limits as New loop: 5 rounds, 45 min
 
 test("templates fill New loop; a chat's draft opens it with where each line came from", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true });
-  await toLoops(page);
-  await expect(page.locator(".lp-tpl b")).toHaveText(["Fix until green", "Build from a spec", "Bug bash over a list", "Keep a branch green"]);
+  // The empty page's template cards went with it (#987): a fresh New loop form's first line offers the same four.
+  await openNewLoop(page);
+  await expect(page.locator(".lp-tpl-line [data-lp-tpl]")).toHaveText(["Fix until green", "Build from a spec", "Bug bash over a list", "Keep a branch green"]);
   await page.locator('[data-lp-tpl="3"]').click();
   await expect(page.locator(".lp-form-top")).toContainText("from the template Keep a branch green");
   await expect(page.locator('[data-lp-set="every:daily"]')).toHaveAttribute("aria-pressed", "true");
@@ -498,19 +524,19 @@ test("a recurring loop: under Needs you while a run waits, Let tonight's run go,
   const row = rowOf(page, "lsched");
   await expect(row.locator(".dk-s2")).toHaveText("api · result waiting");
   await row.click();
-  await expect(pageOf(page).locator(".lpv-chs")).toContainText("api · every day 02:00");
-  await expect(sideOf(page).locator('[data-lp-act="let_next"]')).toHaveCount(0);
+  await expect(pageOf(page).locator(".dkh-m")).toHaveText("api · loop · every day 02:00");
+  await expect(endOf(page).locator('[data-lp-act="let_next"]')).toHaveCount(0);
   // A run that asks you something holds the next (Cue skips a due time while it waits), and says so.
   await page.evaluate(() => { Object.assign(loopRuns[0], { status: "stopped", stop: "ask", why: "It asks you: Which config should I use?" }); renderMain(); });
   await expect(row.locator(".dk-s2")).toHaveText("api · asks you");
   await expect(askOf(page).locator(".act-head")).toHaveText("Its lead asks you");
   await expect(askOf(page).locator(".qtext")).toHaveText("Which config should I use?");
-  await expect(sideOf(page)).toContainText("Its next run waits for your answer.");
+  await expect(endOf(page)).toContainText("Its next run waits for your answer.");
   // Let tonight's run go: it starts at 02:00 anyway (src-tauri/src/hub/loops/loop_sched.rs loop_let_next); the question stays.
-  await expect(sideOf(page).locator('[data-lp-act="let_next"]')).toHaveText("Let tonight's run go");
-  await sideOf(page).locator('[data-lp-act="let_next"]').click();
+  await expect(endOf(page).locator('[data-lp-act="let_next"]')).toHaveText("Let tonight's run go");
+  await endOf(page).locator('[data-lp-act="let_next"]').click();
   expect((await cue.called("loop_act", { act: "let_next" })).args.id).toBe(await page.evaluate(() => loopRuns[0].id));
-  await expect(sideOf(page).locator('[data-lp-act="let_next"]')).toHaveCount(0);
+  await expect(endOf(page).locator('[data-lp-act="let_next"]')).toHaveCount(0);
   await askOf(page).locator("[data-lp-answer]").fill("The first one");
   await askOf(page).locator('[data-lp-act="answer"]').click();
   expect((await cue.called("loop_act", { act: "answer" })).args).toMatchObject({ act: "answer", text: "The first one" });
@@ -521,10 +547,10 @@ test("a recurring loop: under Needs you while a run waits, Let tonight's run go,
   await expect(askOf(page)).toHaveCount(0);
   // All 13 runs on its Runs tab, newest first; one picked shows on the page.
   await tab(page, "runs");
-  await expect(pageOf(page).locator(".lpv-run")).toHaveCount(13);
-  await expect(pageOf(page).locator(".lpv-run.on")).toHaveCount(1);
-  const second = await pageOf(page).locator(".lpv-run").nth(1).getAttribute("data-lpv-run");
-  await pageOf(page).locator(".lpv-run").nth(1).click();
+  await expect(sideOf(page).locator(".lpv-run")).toHaveCount(13);
+  await expect(sideOf(page).locator(".lpv-run.on")).toHaveCount(1);
+  const second = await sideOf(page).locator(".lpv-run").nth(1).getAttribute("data-lpv-run");
+  await sideOf(page).locator(".lpv-run").nth(1).click();
   await expect(pageOf(page)).toHaveAttribute("data-run", second);
   // Pause schedule, on its Rules.
   await tab(page, "rules");
@@ -543,31 +569,33 @@ test("a deleted loop's runs each keep a row of their own, each opening its run",
   const last = ids.at(-1);
   await rowOf(page, last).click();
   await expect(pageOf(page)).toHaveAttribute("data-run", last);
-  await expect(pageOf(page).locator(".lpv-chw b")).toHaveText("Keep main green");
-  // No loop to edit or delete: its Rules have no buttons, and it has no Runs tab.
+  await expect(nameOf(page)).toHaveText("Keep main green");
+  // No loop to edit or delete: its Rules have no buttons; its Runs tab (always there since #952) has only this run.
   await tab(page, "rules");
-  await expect(pageOf(page).locator("[data-lp-edit], [data-lp-del]")).toHaveCount(0);
-  await expect(pageOf(page).locator('[data-lpv-tab="runs"]')).toHaveCount(0);
+  await expect(sideOf(page).locator("[data-lp-edit], [data-lp-del]")).toHaveCount(0);
+  await expect(sideOf(page).locator('[data-lpv-tab="runs"] .n')).toHaveCount(0);
+  await tab(page, "runs");
+  await expect(sideOf(page).locator(".lpv-run")).toHaveCount(1);
+  await expect(sideOf(page).locator(".lpv-run.on")).toHaveAttribute("data-lpv-run", last);
 });
 
 test("a loop whose folder Cue can't find asks for it on its page, and Choose folder… starts it there", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "loops=2&nofolder=1" });
   await toLoops(page);
   await rowOf(page, "l1").click();
-  await pageOf(page).locator(".lpv-h1 [data-lp-start]").click();
+  await sideOf(page).locator(".lpv-rcb [data-lp-start]").click();
   await expect(sideOf(page).locator(".lp-nofolder")).toContainText("Cue couldn't find web's folder on this Mac.");
   await expect(page.locator(".toast")).toHaveCount(0);
   await sideOf(page).locator('[data-lp-choose="l1"]').click();
   await cue.called("loop_start", { id: "l1", cwd: "/Users/me/code/web" });
-  await expect(pageOf(page).locator(".lpv-chw b")).toHaveText("Make npm test pass on this…");
+  await expect(nameOf(page)).toHaveText("Make npm test pass on this…");
   await expect(pageOf(page)).toHaveAttribute("data-run", await page.evaluate(() => loopRuns[0].id));
   await expect(sideOf(page).locator(".lp-nofolder")).toHaveCount(0);
 });
 
 test("New loop has the folder as a field: prefilled when known, Choose… fills it", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true });
-  await toLoops(page);
-  await page.locator(".lp-card [data-lp-new]").click();
+  await openNewLoop(page);
   await expect(page.locator("#lp-cwd")).toHaveValue("/Users/me/code/agent-relay");
   await page.locator("[data-lp-cwd-pick]").click();
   await expect(page.locator("#lp-cwd")).toHaveValue("/Users/me/code/web");
@@ -583,7 +611,7 @@ test("Edit rules opens the loop's form filled in; Save changes updates the same 
   await toLoops(page);
   await rowOf(page, "l1").click();
   await tab(page, "rules");
-  await pageOf(page).locator("[data-lp-edit]").click();
+  await sideOf(page).locator("[data-lp-edit]").click();
   await expect(page.locator(".lp-form-t")).toHaveText("Edit loop");
   await expect(page.locator("#lp-name")).toHaveValue("");
   await expect(page.locator("#lp-goal")).toHaveValue("Make npm test pass on this branch; don't change what the tests assert");
@@ -597,9 +625,9 @@ test("Edit rules opens the loop's form filled in; Save changes updates the same 
   // Still its page, its Rules saying the new check.
   await expect(pageOf(page)).toHaveAttribute("data-loop-page", "l1");
   await tab(page, "rules");
-  await expect(pageOf(page).locator(".lpv-body")).toContainText("npm test -- web");
+  await expect(sideOf(page).locator(".lpv-body")).toContainText("npm test -- web");
   // Cancel changes nothing.
-  await pageOf(page).locator("[data-lp-edit]").click();
+  await sideOf(page).locator("[data-lp-edit]").click();
   await page.locator("#lp-goal").fill("something else");
   await page.locator(".lp-foot [data-lp-close]").click();
   await expect(rowOf(page, "l1").locator(".dk-nm")).toHaveText("Make the web tests pass");
@@ -611,7 +639,7 @@ test("Edit and save keep a loop's name, summary and plan; a new name is saved", 
   await toLoops(page);
   await rowOf(page, "l2").click();
   await tab(page, "rules");
-  await pageOf(page).locator("[data-lp-edit]").click();
+  await sideOf(page).locator("[data-lp-edit]").click();
   await expect(page.locator("#lp-name")).toHaveValue("Parser tests green");
   await expect(page.locator("#lp-summary")).toHaveValue("Get the parser's tests passing again, without changing what they check.");
   await page.locator("#lp-rounds").fill("4");
@@ -619,7 +647,7 @@ test("Edit and save keep a loop's name, summary and plan; a new name is saved", 
   expect((await cue.called("loop_save")).args.l).toMatchObject({ id: "l2", name: "Parser tests green", summary: "Get the parser's tests passing again, without changing what they check.", plan: ["Run the tests; list what fails", "Fix the parser, not the tests", "Run them again until they pass"], max_rounds: 4 });
   await rowOf(page, "l2").click();
   await tab(page, "rules");
-  await pageOf(page).locator("[data-lp-edit]").click();
+  await sideOf(page).locator("[data-lp-edit]").click();
   await page.locator("#lp-name").fill("Parser green again");
   await page.locator("[data-lp-save]").click();
   expect((await cue.calls("loop_save"))[1].args.l).toMatchObject({ id: "l2", name: "Parser green again", plan: ["Run the tests; list what fails", "Fix the parser, not the tests", "Run them again until they pass"] });
@@ -635,9 +663,9 @@ test("each loop once, a quiet line on where it is, its name never its goal; the 
   expect(keys.sort()).toEqual(["l1", "l2", "r4", "r5"]);
   // Running says so on its page, with its round and what it used of its limits; the loop that never ran has Start.
   await rowOf(page, "l1").click();
-  await expect(stOf(page)).toHaveText("Working · round 2 of 3");
+  await expectNow(page, "Working", "round 2 of 3");
   await rowOf(page, "l2").click();
-  await expect(stOf(page)).toHaveText("Not run yet · once");
+  await expectNow(page, "Not run yet", "once");
   // The words for where a run stands, each piece as it is drawn (the chat's run line puts them together:
   // loop-draft.spec.mjs), and its time by its own clock.
   const run = (r) => ({ created_ms: 0, ended_ms: null, max_rounds: 5, ...r });
@@ -668,7 +696,7 @@ test("each loop once, a quiet line on where it is, its name never its goal; the 
   await expect(rowOf(page, "l2").locator(".dk-nm")).toHaveText("Parser tests green");
   await expect(page.locator(".lpv-left")).not.toContainText("Fix the failing parser tests");
   await expect(page.locator(".lpv-left")).not.toContainText("pytest");
-  await expect(pageOf(page).locator(".lpv-hd")).not.toContainText("Fix the failing parser tests");
+  await expect(pageOf(page).locator(".dkh")).not.toContainText("Fix the failing parser tests");
   // Ended runs: a thrown-away one says so; a run whose loop is gone goes by its own goal's start.
   await cue.open("board-waiting", { frozen: true, flags: "runs=more" });
   await toLoops(page);
@@ -678,7 +706,7 @@ test("each loop once, a quiet line on where it is, its name never its goal; the 
   await expect(rowOf(page, "r1").locator(".dk-s2")).toHaveText("menubar · which check?");
   // The ask card's buttons are the stop's own first choices.
   await rowOf(page, "r2").click();
-  await expect(pageOf(page).locator(".lpv-chw b")).toHaveText("Make the sync plugin show its…");
+  await expect(nameOf(page)).toHaveText("Make the sync plugin show its…");
   await expect(askOf(page).locator(".act-head")).toHaveText("Went out of bounds: changed files outside its folder");
   await expect(askOf(page).locator(".row-btns .btn")).toHaveText(["Discard", "Diff", "Ask it to put them back", "They're fine: carry on"]);
   // Every stop goes under one of five headings.
@@ -691,19 +719,23 @@ test("a loop's page: its name and summary, Start, its rules with the goal and th
   await cue.open("board-waiting", { frozen: true, flags: "loops=2" });
   await toLoops(page);
   await rowOf(page, "l2").click();
-  await expect(pageOf(page).locator(".lpv-chw b")).toHaveText("Parser tests green");
+  await expect(nameOf(page)).toHaveText("Parser tests green");
   await expect(actsOf(page)).toHaveText(["Start"]);
-  await expect(pageOf(page).locator(".dk-itab")).toHaveText(["Chat", "Steps", "Results", "Decisions", "Added", "Rules"]);
+  // This loop's own tabs (#952: what it decided is on Rounds, its notes and crew on Rules, its result at the chat's end).
+  await expect(sideOf(page).locator("[data-lpv-tab]")).toHaveText(["Now", "Rounds", "Rules", "Runs"]);
   await tab(page, "rules");
-  await expect(pageOf(page).locator(".lpv-body")).toContainText("pytest");
-  await expect(pageOf(page).locator(".lpv-acts .btn")).toHaveText(["Edit rules", "Delete"]);
-  await pageOf(page).locator(".lpv-h1 [data-lp-start]").click();
+  await expect(sideOf(page).locator(".lpv-body")).toContainText("pytest");
+  await expect(sideOf(page).locator(".lpv-acts .btn")).toHaveText(["Edit rules", "Delete"]);
+  await tab(page, "now");
+  await sideOf(page).locator(".lpv-rcb [data-lp-start]").click();
   await cue.called("loop_start", { id: "l2" });
-  // The run's page: the same name, its chat first; on the Steps tab, the round under way.
-  await expect(pageOf(page).locator(".lpv-chw b")).toHaveText("Parser tests green");
-  await expect(pageOf(page).locator('[data-lpv-tab="chat"]')).toHaveAttribute("aria-selected", "true");
+  // The run's page: the same name, its chat in the middle (its session isn't the window's yet here, as in "Start, then
+  // its session reaches the window"), This loop on Now; on the Rounds tab, the round under way.
+  await expect(nameOf(page)).toHaveText("Parser tests green");
+  await expect(page.locator(".lpv-mid .dk-ended")).toHaveText("Its chat has closed.");
+  await expect(sideOf(page).locator('[data-lpv-tab="now"]')).toHaveAttribute("aria-selected", "true");
   await tab(page, "rounds");
-  await expect(pageOf(page).locator(".lpv-step", { hasText: /^round 1now/ })).toHaveCount(1);
+  await expect(sideOf(page).locator(".lpv-step", { hasText: /^round 1now/ })).toHaveCount(1);
 });
 
 test("Edit is on an ended loop's Rules, never on a running one's", async ({ cue, page }) => {
@@ -713,7 +745,7 @@ test("Edit is on an ended loop's Rules, never on a running one's", async ({ cue,
   await rowOf(page, "l1").click();
   await tab(page, "rules");
   await expect(page.locator("[data-lp-edit]")).toHaveCount(0);
-  await expect(pageOf(page).locator(".lpv-acts")).toContainText("Edit once this run ends.");
+  await expect(sideOf(page).locator(".lpv-acts")).toContainText("Edit once this run ends.");
   await rowOf(page, "l2").click();
   await tab(page, "rules");
   await expect(page.locator("[data-lp-edit]")).toHaveCount(1);
@@ -724,9 +756,9 @@ test("an ended run's loop opens its form from Rules", async ({ cue, page }) => {
   await toLoops(page);
   await rowOf(page, "lsched").click();
   await tab(page, "runs");
-  await pageOf(page).locator(".lpv-run").nth(1).click();
+  await sideOf(page).locator(".lpv-run").nth(1).click();
   await tab(page, "rules");
-  await pageOf(page).locator("[data-lp-edit]").click();
+  await sideOf(page).locator("[data-lp-edit]").click();
   await expect(page.locator(".lp-form-t")).toHaveText("Edit loop");
   await expect(page.locator("#lp-goal")).toHaveValue("Keep main green");
   await expect(page.locator('[data-lp-set="every:daily"]')).toHaveAttribute("aria-pressed", "true");
@@ -750,7 +782,7 @@ test("loops waiting on you are among what ← → step through, and open from th
   await page.evaluate(() => chipList("waiting").find((x) => x.loop === "r2").open());
   await expect(page.locator('[data-view="loops"]')).toHaveClass(/\bon\b/);
   await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", "r2");
-  await expect(pageOf(page).locator(".lpv-chw b")).toHaveText("Fix the failing export tests");
+  await expect(nameOf(page)).toHaveText("Fix the failing export tests");
 });
 
 /** Every loop icon in `root`: [circles, paths, whether it's stroked and filled in its own text color]. The one Loops
@@ -765,8 +797,8 @@ const allRingAndDot = async (root, min) => { const got = await icons(root); expe
 for (const scheme of ["light", "dark"]) test(`one Loops icon, a ring with a dot at its upper right, in the Loops list, its page and a loop card (${scheme}) (#697)`, async ({ cue, page }) => {
   await page.emulateMedia({ colorScheme: scheme });
   await cue.open("board-waiting", { frozen: true, flags: "loops=2&runs=all&chip=1" });
-  // A loop card in a lead's chat: the icon before the loop's name.
-  await page.locator('.working[data-session="eng"]').click();
+  // A loop card in a lead's chat: the icon before the loop's name (its runs are loop l1's, saved here).
+  await openLoopChat(page, "l1", "eng");
   await allRingAndDot(page.locator(".active-pane .lp-rec.lp-rec-top .lp-rec-name"), 1);
   // Loops: the list's head, each loop's row, the picked loop's head.
   await toLoops(page);
@@ -780,7 +812,7 @@ for (const scheme of ["light", "dark"]) test(`one Loops icon, a ring with a dot 
 
 test("the lead's chat shows its loop's record card, with the same actions; Open the run › opens it in Loops", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all&chip=1" });
-  await page.locator('.working[data-session="eng"]').click();
+  await openLoopChat(page, "r1", "eng");
   const c = page.locator(".active-pane .lp-rec.lp-rec-top");
   await expect(c.locator(".lp-rec-name")).toHaveText("Make the parser tests pass");
   // The loop icon (turning: the run is under way) before its name, where "loop ·" was on its pill.
@@ -799,43 +831,44 @@ test("the lead's chat shows its loop's record card, with the same actions; Open 
   await expect(page.locator('[data-view="loops"]')).toHaveClass(/\bon\b/);
   await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", "r1");
   await expect(pageOf(page)).toHaveAttribute("data-run", "r1");
-  await expect(pageOf(page).locator(".lpv-chw b")).toHaveText("Make the parser tests pass");
+  await expect(nameOf(page)).toHaveText("Make the parser tests pass");
   await expect(page.locator(".crew-page")).toHaveCount(0);
 });
 
-test("a running loop's decisions are on its Decisions tab, and Undo this waits for the next round", async ({ cue, page }) => {
+test("a running loop's decisions are on its Rounds tab, and Undo this waits for the next round", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all&dec=1" });
   await toLoops(page);
   await rowOf(page, "r1").click();
-  await expect(pageOf(page).locator('[data-lpv-tab="decisions"]')).toHaveText("Decisions2");
-  await tab(page, "decisions");
-  await expect(pageOf(page).locator(".dk-dec .dk-d")).toHaveText(["Trim only ASCII whitespace", "Quotes are kept in the token, not stripped"]);
-  await pageOf(page).locator('[data-dec="d1"] [data-lp-change]').click();
+  // Since #952 they're the Decisions part of its Rounds tab.
+  await tab(page, "rounds");
+  await expect(sideOf(page).locator(".lpv-rh", { hasText: "Decisions" })).toHaveCount(1);
+  await expect(sideOf(page).locator(".dk-dec .dk-d")).toHaveText(["Trim only ASCII whitespace", "Quotes are kept in the token, not stripped"]);
+  await sideOf(page).locator('[data-dec="d1"] [data-lp-change]').click();
   await page.locator("#lp-change").fill("strip the quotes");
   await page.locator('[data-lp-decide="change"]').click();
   await cue.called("loop_decide", { id: "r1", decision: "d1", act: "change", text: "strip the quotes" });
-  await expect(pageOf(page).locator('[data-dec="d1"]')).toContainText("will apply next round");
-  await expect(stOf(page)).toContainText("Working · round 2 of 3");
+  await expect(sideOf(page).locator('[data-dec="d1"]')).toContainText("will apply next round");
+  await expectNow(page, "Working", "round 2 of 3");
 });
 
-test("a green run's decisions are on its Decisions tab, and Undo this there starts a round", async ({ cue, page }) => {
+test("a green run's decisions are on its Rounds tab, and Undo this there starts a round", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all&dec=1" });
   await toLoops(page);
   await rowOf(page, "r2").click();
-  await tab(page, "decisions");
-  await expect(pageOf(page).locator('[data-dec="d1"]')).toContainText("Export dates as ISO 8601 in UTC");
-  await pageOf(page).locator('[data-dec="d1"] [data-lp-change]').click();
+  await tab(page, "rounds");
+  await expect(sideOf(page).locator('[data-dec="d1"]')).toContainText("Export dates as ISO 8601 in UTC");
+  await sideOf(page).locator('[data-dec="d1"] [data-lp-change]').click();
   await page.locator("#lp-change").fill("local dates, as the example shows");
   await page.locator('[data-lp-decide="change"]').click();
   await cue.called("loop_decide", { id: "r2", decision: "d1", act: "change", text: "local dates, as the example shows" });
-  await expect(stOf(page)).toContainText("Working · round 3 of 3");
-  await expect(pageOf(page).locator('[data-dec="d1"]')).toContainText("sent with round 3");
+  await expectNow(page, "Working", "round 3 of 3");
+  await tab(page, "rounds");
+  await expect(sideOf(page).locator('[data-dec="d1"]')).toContainText("sent with round 3");
 });
 
 test("a dictated goal shows whole: the goal box grows with it; its row goes by its start, the whole goal on its Rules", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true });
-  await toLoops(page);
-  await page.locator(".lp-card [data-lp-new]").click();
+  await openNewLoop(page);
   const goal = "There's a sync plugin that copies my Mac's notes folder to the build box one way. Make sure they're all working: the menu bar item turns green when a sync ran in the last ten minutes, and the log says why when it doesn't. Don't touch the build box's own settings.";
   await page.locator("#lp-goal").fill(goal);
   const box = await page.locator("#lp-goal").evaluate((el) => ({ tag: el.tagName, hidden: el.scrollHeight - el.clientHeight, lines: Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)) }));
@@ -848,25 +881,24 @@ test("a dictated goal shows whole: the goal box grows with it; its row goes by i
   await expect(page.locator(".lpv-left")).not.toContainText("Make sure they're all working");
   await page.locator(".lpv-row").click();
   await tab(page, "rules");
-  await expect(pageOf(page).locator(".lpv-body")).toContainText(goal);
-  const wraps = await pageOf(page).locator(".lpv-body").evaluate((el) => el.scrollWidth <= el.clientWidth);
+  await expect(sideOf(page).locator(".lpv-body")).toContainText(goal);
+  const wraps = await sideOf(page).locator(".lpv-body").evaluate((el) => el.scrollWidth <= el.clientWidth);
   expect(wraps).toBe(true);
 });
 
 test("with no check command Start has its lead propose one first, and the card offers Use this, Edit and Let the reviewer judge", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true });
-  await toLoops(page);
-  await page.locator(".lp-card [data-lp-new]").click();
+  await openNewLoop(page);
   await page.locator("#lp-goal").fill("Make the sync plugins work");
   await page.locator("#lp-done").fill("The sync shows green in the menu bar");
   await page.locator("#lp-check").fill("");
   await page.locator("[data-lp-save]").click();
   await page.locator(".lpv-row").click();
-  await pageOf(page).locator(".lpv-h1 [data-lp-start]").click();
-  await expect(stOf(page)).toContainText("Working · before round 1");
+  await sideOf(page).locator(".lpv-rcb [data-lp-start]").click();
+  await expectNow(page, "Working", "before round 1");
   await tab(page, "rounds");
-  await expect(pageOf(page).locator(".lpv-step > .lpv-k")).toHaveText(["setupnow", "1 to 5"]);
-  await expect(pageOf(page).locator(".lpv-step").first()).toContainText("proposing a check command");
+  await expect(sideOf(page).locator(".lpv-step > .lpv-k")).toHaveText(["setupnow", "1 to 5"]);
+  await expect(sideOf(page).locator(".lpv-step").first()).toContainText("proposing a check command");
   // A proposal waiting for you (?runs=more): Edit opens it as a box; Use this sends what's in it.
   await cue.open("board-waiting", { frozen: true, flags: "runs=more" });
   await toLoops(page);
@@ -880,7 +912,7 @@ test("with no check command Start has its lead propose one first, and the card o
   await askOf(page).locator('[data-lp-act="usecheck"]').click();
   expect((await cue.called("loop_act", { act: "usecheck" })).args).toMatchObject({ id: "r1", text: "./scripts/sync-status.sh" });
   await expect(page.locator(".toast")).toContainText("Started: Cue runs ./scripts/sync-status.sh after each round");
-  await expect(stOf(page)).toContainText("Working · round 1 of 3");
+  await expectNow(page, "Working", "round 1 of 3");
   await expect(askOf(page)).toHaveCount(0);
 });
 
@@ -890,9 +922,9 @@ test("Let the reviewer judge starts round one with no command", async ({ cue, pa
   await rowOf(page, "r1").click();
   await askOf(page).locator('[data-lp-act="judge"]').click();
   expect((await cue.called("loop_act", { act: "judge" })).args).toMatchObject({ id: "r1" });
-  await expect(stOf(page)).toContainText("Working · round 1 of 3");
+  await expectNow(page, "Working", "round 1 of 3");
   await tab(page, "rules");
-  await expect(pageOf(page).locator(".lpv-body")).toContainText("reviewer");
+  await expect(sideOf(page).locator(".lpv-body")).toContainText("reviewer");
 });
 
 test("files changed outside the folder: Discard says it leaves them, and the run ends", async ({ cue, page }) => {
@@ -912,9 +944,9 @@ test("a discarded run's decisions are read only", async ({ cue, page }) => {
   await toLoops(page);
   await rowOf(page, "r3").click();
   await expect(askOf(page)).toHaveCount(0);
-  await tab(page, "decisions");
-  await expect(pageOf(page).locator(".dk-dec .dk-d")).toHaveText(["Times in UTC"]);
-  await expect(pageOf(page).locator("[data-lp-decide], [data-lp-change]")).toHaveCount(0);
+  await tab(page, "rounds");
+  await expect(sideOf(page).locator(".dk-dec .dk-d")).toHaveText(["Times in UTC"]);
+  await expect(sideOf(page).locator("[data-lp-decide], [data-lp-change]")).toHaveCount(0);
 });
 
 test("a one-way decision waits as the ask card: what it would do, Change / Stop / Approve; Approve carries on in the same round", async ({ cue, page }) => {
@@ -925,19 +957,22 @@ test("a one-way decision waits as the ask card: what it would do, Change / Stop 
   await expect(askOf(page).locator(".qtext")).toHaveText("Push the branch so CI runs on it?");
   await expect(askOf(page).locator(".row-btns .btn")).toHaveText(["Stop", "Change", "Approve"]);
   await expect(askOf(page).locator(".why")).toContainText("git push origin release/2.4");
-  // Its reversible call is on the Decisions tab with Undo this; the one that asks isn't (it's above).
-  await tab(page, "decisions");
-  await expect(pageOf(page).locator('.lpv-body [data-dec="d1"] [data-lp-change]')).toHaveCount(1);
-  await expect(pageOf(page).locator('.lpv-body [data-dec="d2"]')).toHaveCount(0);
+  // Its reversible call is in the Rounds tab's Decisions with Undo this; the one that asks isn't: it's the card at the chat's end.
+  await tab(page, "rounds");
+  await expect(sideOf(page).locator('.lpv-body [data-dec="d1"] [data-lp-change]')).toHaveCount(1);
+  await expect(sideOf(page).locator('.lpv-body [data-dec="d2"]')).toHaveCount(0);
   await askOf(page).locator('[data-lp-decide="approve"]').click();
   await cue.called("loop_decide", { id: "r1", decision: "d2", act: "approve" });
-  await expect(stOf(page)).toContainText("Working · round 2 of 3");
+  await expectNow(page, "Working", "round 2 of 3");
   await expect(askOf(page)).toHaveCount(0);
-  // Answered: under It asked you, as You approved.
-  await expect(pageOf(page).locator('.lpv-body [data-dec="d2"]')).toContainText("you approved");
+  // Answered: on its Rounds tab's Decisions, as You approved.
+  await tab(page, "rounds");
+  await expect(sideOf(page).locator('.lpv-body [data-dec="d2"]')).toContainText("you approved");
 });
 
 test("a loop with a long name keeps its mark, name (ending in …) and red dot on one line (#758)", async ({ cue, page }) => {
+  // Names show in the full list, a wide window's (#952: under 1500px it's the strip of dots).
+  await page.setViewportSize({ width: 1600, height: 900 });
   await cue.open("board-waiting", { frozen: true, flags: "runs=decide" });
   await toLoops(page);
   for (const on of [false, true]) {
@@ -964,18 +999,17 @@ test("Change on a decision that waits says what to do instead; Stop ends the run
   await page.locator("#lp-change").fill("leave the migrations as they are; add a new one");
   await askOf(page).locator('[data-lp-decide="change"]').click();
   await cue.called("loop_decide", { id: "r2", decision: "d1", act: "change", text: "leave the migrations as they are; add a new one" });
-  await tab(page, "decisions");
-  await expect(pageOf(page).locator('[data-dec="d1"]')).toContainText("you changed it");
+  await tab(page, "rounds");
+  await expect(sideOf(page).locator('[data-dec="d1"]')).toContainText("you changed it");
   await rowOf(page, "r1").click();
   await askOf(page).locator('[data-lp-decide="stop"]').click();
   await cue.called("loop_decide", { id: "r1", decision: "d2", act: "stop" });
-  await expect(stOf(page)).toContainText("Set aside");
+  await expectNow(page, "Set aside");
 });
 
 test("New loop and Edit carry the decisions setting; one-way decisions ask by default", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true });
-  await toLoops(page);
-  await page.locator(".lp-card [data-lp-new]").click();
+  await openNewLoop(page);
   await expect(page.locator('[data-lp-set="decide:oneway"]')).toHaveAttribute("aria-pressed", "true");
   await page.locator('[data-lp-set="decide:none"]').click();
   await expect(page.locator(".lp-form")).toContainText("Cue still stops it before a push, a deploy, deleting data or a file outside its folder.");
@@ -1014,16 +1048,18 @@ test("a loop's notification opens its run in Loops, not the Board (#317); one of
   expect(await page.evaluate(() => addOn.openNotice("loop:gone", null))).toBe(false);
 });
 
-test("the right column shows only Waiting on you, Finish line, Spend and Up next; Pause before it asks the loop to stop after this round", async ({ cue, page }) => {
+test("the right column shows only Now, Spend, Done when and Up next while it runs; Pause and Stop under them", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
   await toLoops(page);
   await rowOf(page, "r1").click();
   const side = page.locator(".lpv-right[data-loop-side]");
-  await expect(side.locator(".lpv-rh")).toHaveText([/Waiting on you/, "Finish line", "Spend", "Up next"]);
+  await expect(side.locator(".lpv-body .lpv-rh")).toHaveText(["Now", "Spend", "Done when", "Up next"]);
   await expect(side.locator(".lpv-lim")).toHaveCount(3);
   await expect(side.locator("[title]")).toHaveCount(0);
-  await side.locator('[data-lp-act="pause_next"]').click();
-  await cue.called("loop_act", { id: "r1", act: "pause_next" });
+  // "Pause before it" (pause_next) is missing from Up next since 6fe906954c; whether it comes back is still to be decided.
+  await expect(actsOf(page)).toHaveText(["Pause", "Stop"]);
+  await side.locator('.lpv-rcb [data-lp-act="pause"]').click();
+  await cue.called("loop_act", { id: "r1", act: "pause" });
 });
 
 test("Cue's own messages in the lead's chat: the first shows only your goal, as yours; each later round is quiet divider lines; one you type stays yours", async ({ cue, page }) => {
@@ -1108,7 +1144,7 @@ test("The Rounds tab: each round's 'Cue sent' opens what Cue sent its lead in pl
   expect(sent.three).toBe("The reviewer found 1 blocking: a.js · drops the header You changed a decision: not single quotes; keep double quotes instead.");
 });
 
-test("The Steps tab reads a run top to bottom: setup, each round's change, question, decision, check output and reviewer, then its end", async ({ cue, page }) => {
+test("The Rounds tab reads a run top to bottom: setup, each round's change, question, decision, check output and reviewer, then its end", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
   await toLoops(page);
   const got = await page.evaluate(() => {
@@ -1148,8 +1184,9 @@ test("The Steps tab reads a run top to bottom: setup, each round's change, quest
   expect(got.text).toContain("Used its 2 rounds before the check passed.");
 });
 
-test("Loops looks like the new Desk: loops right on the green, the chat's short panel, This loop one white card with Up next on the green, the round it's at striped (#739)", async ({ cue, page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
+test("Loops looks like the new Desk: loops right on the green, Now in This loop's one white card with Up next in it, the round it's at striped (#739)", async ({ cue, page }) => {
+  // Names stay at 1500px and up (#952 moved the strip of dots up to under 1500px).
+  await page.setViewportSize({ width: 1600, height: 900 });
   await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
   await toLoops(page);
   await rowOf(page, "r1").click();
@@ -1158,17 +1195,13 @@ test("Loops looks like the new Desk: loops right on the green, the chat's short 
   await expect(left).toHaveClass(/\bdkn-side\b/);
   expect(await left.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
   await expect(rowOf(page, "r1").locator(".dk-s2")).toBeVisible();
-  // The chat card has the Desk's panel: Now (the status line) and Activity (its rounds, Steps › opens that tab).
-  const panel = pageOf(page).locator(".dk-panel");
-  await expect(panel.locator(".dk-psh")).toHaveText(["Now", "Activity"]);
-  await expect(panel.locator(".lpv-st")).toHaveText("Working · round 2 of 3");
-  await panel.locator("[data-lpv-goto]").click();
-  await expect(pageOf(page).locator('.dk-itab.on[data-lpv-tab="rounds"]')).toHaveCount(1);
-  // This loop: one white card; Up next under it, on the green, outside the card.
+  // Where it stands is said once, at the top of This loop (#952: the chat card has no panel of its own).
+  await expect(pageOf(page).locator(".dk-panel")).toHaveCount(0);
+  await expectNow(page, "Working", "round 2 of 3");
+  // This loop: one white card, Up next in it (#952, option B).
   const side = page.locator(".lpv-right[data-loop-side]");
   await expect(side.locator(".dk-card")).toHaveCount(1);
-  await expect(side.locator(".lpv-low .lpv-rh")).toHaveText("Up next");
-  await expect(side.locator(".dk-card .lpv-low")).toHaveCount(0);
+  await expect(side.locator(".dk-card .lpv-rh", { hasText: "Up next" })).toHaveCount(1);
   // Its rounds as the Desk's strip: done, the one it's at in the waiting stripes (moving: its lead works), one to come.
   const ks = side.locator(".lpv-ks .dkn-kp");
   await expect(ks).toHaveCount(3);
@@ -1179,7 +1212,7 @@ test("Loops looks like the new Desk: loops right on the green, the chat's short 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test("the smallest window: the loops go to the Desk's strip of dots, each still picks its loop; the chat's panel folds to its Now line (#739)", async ({ cue, page }) => {
+test("the smallest window: the loops go to the Desk's strip of dots, each still picks its loop; This loop's Now stays in view and every column fits the window (#739)", async ({ cue, page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
   await toLoops(page);
@@ -1188,9 +1221,9 @@ test("the smallest window: the loops go to the Desk's strip of dots, each still 
   await expect(rowOf(page, "r1").locator(".dk-s2")).toBeHidden();
   await rowOf(page, "r1").click();
   await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", "r1");
-  // Folded: Now is one line under the head (its Now heading and Activity hidden), the status still there.
-  await expect(pageOf(page).locator(".dk-panel .lpv-st")).toBeVisible();
-  await expect(pageOf(page).locator(".dk-panel .dk-pact")).toBeHidden();
+  // Where it stands, in This loop's Now (#952: the chat card has no panel to fold), still in view.
+  await expect(nowOf(page)).toBeVisible();
+  await expect(nowOf(page).locator("b")).toHaveText("Working");
   for (const sel of [".lpv-left", ".lpv-mid", ".lpv-right"]) {
     const b = await page.locator(sel).boundingBox();
     expect(b.x + b.width, `${sel} inside the window`).toBeLessThanOrEqual(900);

@@ -131,7 +131,7 @@ test("after Start it's the same card, following the run: state, name, started, O
   // Open the run › is the Loops tab with its loop picked and this run on its page (no page of its own, #300).
   const rid = await page.evaluate(() => loopRuns[0].id);
   await expect(page.locator(".switch-view button.on")).toHaveText(/^Loops/);
-  await expect(page.locator(`[data-loop-page][data-run="${rid}"] .lpv-chw b`)).toHaveText("Chart-line corrections");
+  await expect(page.locator(`[data-loop-page][data-run="${rid}"] .dkh-n`)).toHaveText("Chart-line corrections");
 });
 
 test("a loop the chat leads itself: the card stays in the reply (none on top), and it says this chat", async ({ cue, page }) => {
@@ -465,7 +465,9 @@ test("screen: loop-chat-lines", async ({ cue, page }) => {
   await page.setViewportSize({ width: 1280, height: 1100 });
   await openLeading(cue, page, [{ role: "you", text: first }, { role: "agent", text: "On it." }, { role: "you", text: round }]);
   await page.locator(".active-pane .lp-rline").nth(1).waitFor();
-  await shot(page, "loop-chat-lines");
+  // The board's right column ends at one of two scrolls (Cue's redraw keeps the picked card in view, as under the
+  // Edit popup below): masked, so the shot is the chat's.
+  await shot(page, "loop-chat-lines", [".board .col-sessions"]);
 });
 
 test("screen: loop-edit-popup", async ({ cue, page }) => {
