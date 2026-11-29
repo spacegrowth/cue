@@ -171,7 +171,7 @@ function landsModelPick() {
   const opts = [...(list || [{ value: "default", label: "Default" }])];
   if (!opts.some((m) => m.value === "default")) opts.unshift({ value: "default", label: "Default" });
   if (!opts.some((m) => m.value === lands.model)) opts.push({ value: lands.model, label: lands.model });
-  return `<select class="nf-in nf-sel ld-model" data-ld-model aria-label="Model new sessions start on">${opts.map((m) => `<option value="${esc(m.value)}" ${m.value === lands.model ? "selected" : ""}>${esc(m.label || m.value)}</option>`).join("")}</select>`;
+  return cueSelect(`class="nf-in nf-sel ld-model" data-ld-model aria-label="Model new sessions start on"`, opts.map((m) => [m.value, m.label || m.value]), lands.model, { cls: "nf-csel" });
 }
 /** The Desk's machines (#597, #661, #711, #938): one list, a row per machine: a tick where new items start (several
  *  share them out, the one with fewest at work first), its whole name, how many of the Desk's items may work there at
