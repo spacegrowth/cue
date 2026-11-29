@@ -90,8 +90,15 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, (repos, loop
     let (away, mut back) = (crate::desk::hub::away::away::away_in_force(st, project), Vec::new());
     for line in parse::lines(text) {
         match line {
-            Line::Item { kind, title, see, done_when, follows, picked, .. } => {
+            Line::Item { kind, title, see, done_when, follows, picked, way, .. } => {
                 let (id, _) = item_said(st, project, &kind, &title, &see, &done_when, &name, now, fx);
+                // The way it lands by, when the lead named one (desk/ways.rs).
+                if !way.is_empty() {
+                    match crate::desk::hub::turn::way::set_way(st, Some(project), &id, &way, now) {
+                        Ok(_) => fx.items.push(id.clone()),
+                        Err(no) => answers.push(format!("ITEM: {} | way: {way} wasn't set: {no}. It lands by the Desk's default.", title.trim())),
+                    }
+                }
                 if !follows.is_empty() {
                     answers.extend(follow_on(st, project, &id, &follows, &picked, now, fx).err());
                 }
@@ -124,7 +131,15 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, (repos, loop
             Line::Tell { to, item, text } => answers.push(crate::desk::tell::tell_said(st, project, &name, lsid, to, item, &text, now, fx)),
             Line::Disagree { to, item, text } => answers.push(crate::desk::escalate::disagree_said(st, project, &name, lsid, &to, item, &text, now, fx)),
             Line::Answer { id, text } => cleanup_said(st, project, &by, &id, Some(text), now, fx, &mut answers),
-            Line::Lands { part, to, steps, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part, to, steps, why }),
+            Line::Lands { part, to, steps, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part, to, steps, why, way: None }),
+            Line::LandsWay { change, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part: format!("way {}", change.name), to: change.what.clone(), steps: vec![], why, way: Some(change) }),
+            Line::Way { id, way } => {
+                let id = new_or_canon(st, &id, last_new.as_deref());
+                match crate::desk::hub::turn::way::set_way(st, Some(project), &id, &way, now) {
+                    Ok(_) => fx.items.push(id),
+                    Err(no) => answers.push(format!("WAY: #{id} -> {way} wasn't done: {no}.")),
+                }
+            }
             Line::Install => fx.install.push((project.to_string(), lsid.to_string())),
             Line::Pause { on, why } => fx.pause.push((project.to_string(), on, name.clone(), lsid.to_string(), why)),
             Line::Pass { id, .. } => cleanup_said(st, project, &by, &id, None, now, fx, &mut answers),

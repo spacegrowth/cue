@@ -7,7 +7,8 @@
 pub enum Line {
     /// A new item. `follows`: the item it carries on from (`| from: #<id>`, #606), with `picked` the option you picked
     /// there (`| picked: <option>`), when the lead files a build item for your pick itself; both empty otherwise.
-    Item { kind: String, title: String, see: String, done_when: String, why: String, follows: String, picked: String },
+    /// `way`: the way it lands by, when the lead names one (`| way: <name>`, desk/ways.rs); empty: the Desk's default.
+    Item { kind: String, title: String, see: String, done_when: String, why: String, follows: String, picked: String, way: String },
     /// Item `id` ("new": the reply's last ITEM) to the session named `to`, now or `after` another item; `kind`, when
     /// said: the lead's call on what it is ("bug" | "feature" | "task"; an item you add has none till then); `crew`,
     /// when said: the lead's teammate doing it (with `to` "me").
@@ -71,6 +72,13 @@ pub enum Line {
     /// The lead proposing a change to how work lands (#381): `LANDS: <part> -> <choice> | steps: <one> ;; <two> | why: …`.
     /// Cue asks you; only your yes saves it (desk/hub/lead/lands.rs).
     Lands { part: String, to: String, steps: Vec<String>, why: String },
+    /// The lead proposing a change to the Desk's ways to land (desk/ways.rs): `LANDS: way <Name> -> add | when: … |
+    /// before: <a> ;; <b> | after: <c> | why: …`, `LANDS: way <Name> -> remove`, `LANDS: way <Name> -> default`. Asked of
+    /// you as the other LANDS: is.
+    LandsWay { change: crate::desk::ways::Change, why: String },
+    /// The lead picking the way item `id` lands by (desk/ways.rs): `WAY: #<id> -> <name>` ("new": the reply's last
+    /// ITEM; `way` "default" or empty: back on the Desk's default).
+    Way { id: String, way: String },
     /// A session's message for its Desk's lead (#474): `TO LEAD: [#<id>[ |]] <words>`. `id`: the item it's about, when
     /// named; without one, Cue takes the item the session is on.
     ToLead { id: Option<String>, text: String },
@@ -256,7 +264,8 @@ fn one(t: &str) -> Option<Line> {
         // With an item (#365) it pauses that item; with none (#366), the whole Desk.
         "PAUSE" => unstick("pause", body).or_else(|| whole_desk(true, body)),
         "RESUME" => unstick("resume", body).or_else(|| whole_desk(false, body)),
-        "LANDS" => lands(body),
+        "LANDS" => crate::desk::ways::parse_lands(body).or_else(|| lands(body)),
+        "WAY" => crate::desk::ways::parse_pick(body),
         "TO LEAD" => to_lead(body),
         "COPY" => copy(body),
         "LOOP" => loop_line(body),
@@ -423,7 +432,7 @@ fn parts(body: &str) -> Vec<&str> {
 }
 
 /// `part` without its label ("done when:", any case), if it has it.
-fn labelled<'a>(part: &'a str, label: &str) -> Option<&'a str> {
+pub(crate) fn labelled<'a>(part: &'a str, label: &str) -> Option<&'a str> {
     let head = part.get(..label.len())?;
     head.eq_ignore_ascii_case(label).then(|| part[label.len()..].trim_start().trim_start_matches(':').trim())
 }
@@ -439,7 +448,7 @@ fn item_ref(s: &str) -> Option<String> {
 }
 
 /// An item id as written ("#d7k2", "d7k2."), lower case.
-fn id_of(s: &str) -> Option<String> {
+pub(crate) fn id_of(s: &str) -> Option<String> {
     let id: String = s.trim().trim_start_matches('#').chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
     (!id.is_empty()).then(|| id.to_ascii_lowercase())
 }
@@ -462,13 +471,18 @@ fn item(body: &str) -> Option<Line> {
     fn picked_of(s: &str) -> Option<&str> {
         labelled(s, "picked").filter(|_| s[6..].trim_start().starts_with(':'))
     }
-    let title = rest.iter().find(|s| labelled(s, "done when").is_none() && why_of(s).is_none() && see_of(s).is_none() && from_of(s).is_none() && picked_of(s).is_none()).map(|s| s.to_string()).unwrap_or_default();
+    // "way: Quick" with its colon, so a title "Way …" stays the title.
+    fn way_of(s: &str) -> Option<&str> {
+        labelled(s, "way").filter(|_| s[3..].trim_start().starts_with(':'))
+    }
+    let title = rest.iter().find(|s| labelled(s, "done when").is_none() && why_of(s).is_none() && see_of(s).is_none() && from_of(s).is_none() && picked_of(s).is_none() && way_of(s).is_none()).map(|s| s.to_string()).unwrap_or_default();
     let see = rest.iter().find_map(|s| see_of(s)).unwrap_or("").to_string();
     let done_when = rest.iter().find_map(|s| labelled(s, "done when")).unwrap_or("").to_string();
     let why = rest.iter().find_map(|s| why_of(s)).unwrap_or("").to_string();
     let follows = rest.iter().find_map(|s| from_of(s)).unwrap_or_default();
     let picked = rest.iter().find_map(|s| picked_of(s)).map(|p| p.trim_start_matches("option ").trim_start_matches("Option ").trim().to_string()).unwrap_or_default();
-    (!title.is_empty()).then_some(Line::Item { kind, title, see, done_when, why, follows, picked })
+    let way = rest.iter().find_map(|s| way_of(s)).map(|w| w.trim().trim_matches('"').trim().to_string()).unwrap_or_default();
+    (!title.is_empty()).then_some(Line::Item { kind, title, see, done_when, why, follows, picked, way })
 }
 
 /// "#12 | B | feature | <title> | you'll see: … | done when: … | by: me" (#543): what follows option B of item 12. Its

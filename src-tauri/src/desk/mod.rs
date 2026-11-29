@@ -11,6 +11,7 @@ pub(crate) mod hold_check;
 pub mod holds;
 pub(crate) mod hub;
 pub(crate) mod lands;
+pub(crate) mod ways;
 pub(crate) mod look;
 pub(crate) mod look_sessions;
 #[cfg(test)]
@@ -173,7 +174,8 @@ An item marked needs resume is still assigned and its holder is idle. A queued i
 The user's own words come after the block.
 
 Act by writing lines of their own, outside code blocks, exactly like this:
-ITEM: bug | <title> | you'll see: <what the user sees when it's done> | done when: <the check>      (kind is bug, feature or task)
+ITEM: bug | <title> | you'll see: <what the user sees when it's done> | done when: <the check>      (kind is bug, feature or task; \
+on a Desk with more than one way to land, | way: <name> at its end files it on that way)
 ITEM: feature | <title> | you'll see: … | done when: … | from: #<id> | picked: <option>      (an item that carries \
 on from #<id>, as when the user picks an option in your chat and you close #<id> and file what builds it: #<id> then \
 says which item builds their pick, and the new one links back. Leave picked out for a follow-on that isn't a pick)
@@ -280,6 +282,16 @@ steps: npm test ;; npm run lint (put \" ;; \" between steps; a step may hold | o
 push. Cue asks the user the change in plain words and saves it only on their yes: say it back to them \
 and wait. You never save it yourself, and you can't set push to after: a push to main keeps asking unless the user picks that \
 on the settings screen)
+LANDS: way <Name> -> add | when: <when to use it> | before: <step> ;; <step> | after: <step> ;; <step> | why: <reason>      \
+(a Desk can hold several named ways to land, each with its own steps before landing and after it; your <desk> block lists \
+them once there's more than the Desk's own. The user describes a way in plain words (\"a quick one for docs, no checks\"): \
+read the project (its package scripts, Makefile, CI) to work out the steps, and propose it. Leave before or after out for \
+none: no steps before lands it not checked, none after means it's done once it's on main. A name that's there already \
+replaces that way. LANDS: way <Name> -> remove takes one out, LANDS: way <Name> -> default makes it the one items use \
+unless another is picked. Asked of the user and saved only on their yes, as any LANDS:)
+WAY: #<id> -> <name>      (that item lands by that way; #new is the ITEM you added in this reply; default puts it back on \
+the Desk's default. Any time before it's on main. Never pick a way lighter than the default for an item unless the user \
+said so or the way's \"when\" plainly fits the item, and say which way in your reply)
 
 In a ROUTE, #new means the ITEM you added in the same reply. In your own words, say #new for an item you file in \
 this reply (\"filed it as Bug #new\"), after its ITEM line when you file more than one: the user sees its number there. Route to a session on the Desk (the <desk> block lists them), or to new; \
