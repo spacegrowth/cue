@@ -217,8 +217,12 @@ waiting for your check, stays.
 4. **Put the session list on every routing message.** Short ones carry none today.
 5. **Check the lead's reason.** When a route to new says a session holds an item and it doesn't,
    Cue says so and asks for the route again, as it does after a route it couldn't make.
-6. **Replace the 60k cold limit with "cold takes no new work", at any size.** Every session is
-   past 60k after one item, so the number sorts nothing.
+6. **Keep the cold limit, and drop its number.** Today a cold session over 60k takes no new
+   work, and a new session starts instead. That is right and it keeps things moving: nothing
+   waits for a cold session to wake. The 60k itself does nothing, because every session is past
+   it after one item: of 126 cold sessions that knew the files, 4 were under it. "A cold session
+   takes no new work", at any size, says the same thing more simply. This is tidying. It changes
+   almost nothing you would see, and it can be left as it is.
 7. **Leave one item per session and the 20-minute move as they are.**
 8. **Close a session by itself once it is cold and holds nothing.** Its items and their chat stay
    on the Desk. 338 cold sessions help no one.
