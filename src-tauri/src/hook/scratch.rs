@@ -6,15 +6,17 @@
 //! a call itself; anything this can't read for sure is left to the agent's own flow (its prompt), as before.
 //!
 //! What counts, each part of the command read alone (parts joined by `&&`, `;`, a new line or `|`):
-//! - `mkdir` of folders in it; `cp` into it; `mv` within it; `cd` into it;
-//! - `tar` unpacking into it (`-C` or a `cd` there) or packing to a file in it; `git archive` (to a file in it or
-//!   piped on);
+//! - `mkdir` of folders in it; `cp` into it; `mv` within it; `cd` into it (each with only its plain options);
+//! - `tar` unpacking into it (`-C` or a `cd` there) or packing to a file in it; `git archive` of the session's own
+//!   project (to a file in it or piped on);
 //! - commands that only read (ls, cat, grep, find without its writing options, …).
 //!
 //! Every place is read as the folder it names (a relative one from where the command is), and a place reached through
 //! a link (a symlink in its path, or as the place itself) is out, as is writing after a part that may have made links
-//! (a copy, an unpack) in the same command. `sed` that writes a file or runs a command, `rsync` given another shell
-//! or a remote end, and `git -c` are out too.
+//! (a copy, an unpack) in the same command. So is a file with a second name (a hard link: writing it writes the
+//! other), and a wildcard anywhere in a word (it's filled in after this has looked). What's read, copied from or
+//! packed is in the project or the scratch folder: anywhere else asks. `git` pointed at another repository (its
+//! settings can name a program to run) and `git -c` are out too, and so is a command sent to the background (hook.rs).
 //!
 //! So is anything that runs code someone could have written (#1040): a build or `make` (the agent writes the scratch
 //! folder itself, so a Makefile, script or build.rs there is whatever it put there), a setting before a command
@@ -26,6 +28,8 @@
 //! `$` (a variable or `$(…)`), backquotes, `~`, `..`, `||`, `&` (run in the background), a here-document. Deleting
 //! is never in the list, so deletes, pushes and releases still go to Ask me before and their own prompt.
 
+use std::os::unix::fs::MetadataExt;
+
 /// Whether `command`, run in folder `cwd` by session `sid`, only writes inside that session's scratch folder.
 pub(crate) fn only_writes_in_scratch(command: &str, cwd: &str, sid: &str) -> bool {
     let roots = tmp_roots();
@@ -34,16 +38,7 @@ pub(crate) fn only_writes_in_scratch(command: &str, cwd: &str, sid: &str) -> boo
         return false;
     }
     let Some(tokens) = tokens(command) else { return false };
-    // The command's parts, each with the operator after it ("" at the end).
-    let mut parts: Vec<(Vec<Tok>, String)> = vec![];
-    let mut seg: Vec<Tok> = vec![];
-    for t in tokens {
-        match t {
-            Tok::Op(o) => parts.push((std::mem::take(&mut seg), o)),
-            w => seg.push(w),
-        }
-    }
-    parts.push((seg, String::new()));
+    let parts = parts_of(tokens);
     // Which pipeline each part is in (the index of its first part): its parts run at once.
     let mut group = vec![0usize; parts.len()];
     for i in 1..parts.len() {
@@ -52,9 +47,8 @@ pub(crate) fn only_writes_in_scratch(command: &str, cwd: &str, sid: &str) -> boo
     // The cwd, while it's the scratch folder (or a folder in it).
     let start_in = resolve(cwd, None).filter(|c| ours(c));
     let mut here = start_in.clone();
-    // The cwd as the statement (an `&&` chain) began: after `;` the cwd is only sure to be the scratch folder if
-    // it was then too (a `cd` that failed leaves it where it was).
-    let mut chain_start = start_in;
+    // The project: the folder the session is in, when that isn't its scratch folder ("" then).
+    let project = if start_in.is_none() && cwd.starts_with('/') && !has_parent_step(cwd) { clean(cwd) } else { String::new() };
     // A part before this one may have made links (a copy, an unpack): what it made isn't there to check yet.
     let mut links = false;
     let mut checked_any = false;
@@ -62,7 +56,7 @@ pub(crate) fn only_writes_in_scratch(command: &str, cwd: &str, sid: &str) -> boo
         let piped = (i > 0 && parts[i - 1].1 == "|") || op == "|";
         if !seg.is_empty() {
             let beside = (group[i]..parts.len()).take_while(|&j| group[j] == group[i]).any(|j| j != i && makes_links(&parts[j].0));
-            let Some(cd) = segment(seg, here.as_deref(), piped, links || beside, &ours) else { return false };
+            let Some(cd) = segment(seg, here.as_deref(), piped, links || beside, &project, &ours) else { return false };
             if let Some(to) = cd {
                 here = to;
             }
@@ -72,17 +66,31 @@ pub(crate) fn only_writes_in_scratch(command: &str, cwd: &str, sid: &str) -> boo
             return false; // `&& x` with nothing before it
         }
         match op.as_str() {
-            "&&" | "|" => {}
-            ";" | "\n" | "" => {
-                if here != chain_start {
-                    here = None;
+            "&&" | "|" | "" => {}
+            // After a `cd`, more past a `;` asks: a `cd` that failed leaves the cwd where it was, so it isn't sure.
+            ";" | "\n" => {
+                if here != start_in && parts[i + 1..].iter().any(|(s, _)| !s.is_empty()) {
+                    return false;
                 }
-                chain_start = here.clone();
             }
             _ => return false,
         }
     }
     checked_any
+}
+
+/// The command's parts, each with the operator after it ("" at the end).
+fn parts_of(tokens: Vec<Tok>) -> Vec<(Vec<Tok>, String)> {
+    let mut parts = vec![];
+    let mut seg = vec![];
+    for t in tokens {
+        match t {
+            Tok::Op(o) => parts.push((std::mem::take(&mut seg), o)),
+            w => seg.push(w),
+        }
+    }
+    parts.push((seg, String::new()));
+    parts
 }
 
 /// Where Claude Code's per-user temp folders can be: CLAUDE_CODE_TMPDIR's, else /tmp's (and /private/tmp, the same
@@ -139,13 +147,19 @@ fn place_ok(p: &str, here: Option<&str>, ours: &dyn Fn(&str) -> bool) -> bool {
     resolve(p, here).is_some_and(|x| ours(&x))
 }
 
-/// Whether absolute `path`, from its temp root on, has no symlink in it: none of its steps that exist yet (the place
+/// Whether what's at a place is a link that takes a write somewhere else: a symlink, or a file with a second name
+/// (a hard link, which can be to a file anywhere).
+fn is_link(m: &std::fs::Metadata) -> bool {
+    m.file_type().is_symlink() || (m.is_file() && m.nlink() > 1)
+}
+
+/// Whether absolute `path`, from its temp root on, has no link in it: none of its steps that exist yet (the place
 /// itself too) is a link that would take a write somewhere else.
 fn no_links(path: &str, roots: &[String]) -> bool {
     let Some((root, rest)) = roots.iter().find_map(|r| Some((r, path.strip_prefix(r.as_str())?.strip_prefix('/')?))) else { return false };
     let mut at = std::path::PathBuf::from(root);
     let step = |at: &std::path::Path| match std::fs::symlink_metadata(at) {
-        Ok(m) => Some(!m.file_type().is_symlink()),
+        Ok(m) => Some(!is_link(&m)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => Some(false),
     };
@@ -176,7 +190,7 @@ fn tree_clean(path: &str) -> bool {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(_) => return false,
         };
-        if m.file_type().is_symlink() {
+        if is_link(&m) {
             return false;
         }
         if m.is_dir() {
@@ -212,7 +226,7 @@ fn lands_ok(srcs: &[&str], dest: &str, here: Option<&str>, ours: &dyn Fn(&str) -
 }
 
 /// Commands that can make links where they write (a copy of a link is a link; an archive can hold them).
-const LINK_MAKERS: &[&str] = &["cp", "ditto", "rsync", "mv", "tar", "bsdtar", "gtar", "unzip"];
+const LINK_MAKERS: &[&str] = &["cp", "mv", "tar", "bsdtar", "gtar", "unzip"];
 
 /// Whether a part's command is one that may make links.
 fn makes_links(seg: &[Tok]) -> bool {
@@ -304,10 +318,10 @@ impl Lexer {
                     self.i += 1;
                 }
             }
-            // Subshells, groups, brace lists (`{.,.}.` makes `..`), and a glob or history at a word's start: not
-            // read here.
-            '(' | ')' | '{' | '}' => return None,
-            '*' | '?' | '[' | '!' if !self.in_word => return None,
+            // Subshells, groups, brace lists (`{.,.}.` makes `..`), a wildcard anywhere in a word (the shell fills it
+            // in after this has looked, and it can match a link), and history at a word's start: not read here.
+            '(' | ')' | '{' | '}' | '*' | '?' | '[' => return None,
+            '!' if !self.in_word => return None,
             '&' | '|' => self.operator(ch),
             '<' | '>' => self.redirect(ch)?,
             _ => {
@@ -399,14 +413,15 @@ impl Lexer {
 }
 
 /// Commands that only read (their output, when redirected, is checked like any other).
-const READERS: &[&str] = &["ls", "pwd", "echo", "printf", "true", "cat", "head", "tail", "wc", "grep", "test", "du", "df", "stat", "which", "diff", "cmp", "shasum", "md5", "realpath", "basename", "dirname", "sleep"];
+const READERS: &[&str] = &["ls", "pwd", "echo", "printf", "true", "cat", "head", "tail", "wc", "grep", "test", "du", "df", "stat", "which", "diff", "cmp", "shasum", "md5", "realpath", "basename", "dirname"];
 
 /// One part of the command (no operators in it): its words checked, with `here` saying whether the cwd is the
-/// scratch folder. None: it may write elsewhere. Some(Some(b)): it's a `cd`, after which the cwd is (b) or isn't
-/// there; Some(None): anything else allowed.
+/// scratch folder, and `project` the session's project ("" when it's in its scratch folder). None: it may write
+/// elsewhere, or read outside both. Some(Some(b)): it's a `cd`, after which the cwd is (b); Some(None): anything
+/// else allowed.
 /// `after_links`: a part before it (or beside it in a pipeline) may have made links, so it may only read:
 /// anything it writes could go through one.
-fn segment(seg: &[Tok], here: Option<&str>, piped: bool, after_links: bool, ours: &dyn Fn(&str) -> bool) -> Option<Option<Option<String>>> {
+fn segment(seg: &[Tok], here: Option<&str>, piped: bool, after_links: bool, project: &str, ours: &dyn Fn(&str) -> bool) -> Option<Option<Option<String>>> {
     let words = words_of(seg, here, after_links, ours)?;
     // Settings before the command: only locale ones (others, like DYLD_INSERT_LIBRARIES, PATH or GIT_CONFIG_*, can
     // run code).
@@ -421,9 +436,13 @@ fn segment(seg: &[Tok], here: Option<&str>, piped: bool, after_links: bool, ours
         if piped {
             return None;
         }
-        // After links were made: only into a folder that's there already (so checked), without one inside it.
-        let to = resolve(dir, here).filter(|d| ours(d) && (!after_links || (std::path::Path::new(d).is_dir() && tree_clean(d))));
-        return Some(Some(to));
+        // Only into the scratch folder (so the cwd is always it or the project). After links were made: only into a
+        // folder that's there already (so checked), without one inside it.
+        let to = resolve(dir, here).filter(|d| ours(d) && (!after_links || (std::path::Path::new(d).is_dir() && tree_clean(d))))?;
+        return Some(Some(Some(to)));
+    }
+    if !args.iter().all(|a| readable(a, here, project, ours)) {
+        return None;
     }
     if after_links {
         let git_reads = cmd == "git" && !args.iter().any(|a| a.starts_with("-o") || a.starts_with("--output"));
@@ -431,7 +450,7 @@ fn segment(seg: &[Tok], here: Option<&str>, piped: bool, after_links: bool, ours
             return None;
         }
     }
-    command_ok(cmd, args, here, ours).then_some(None)
+    command_ok(cmd, args, here, project, ours).then_some(None)
 }
 
 /// The words of a part, each redirection's file checked and left out.
@@ -443,7 +462,8 @@ fn words_of<'a>(seg: &'a [Tok], here: Option<&str>, after_links: bool, ours: &dy
             Tok::Word(w) => words.push(w.as_str()),
             Tok::Redir(kind) => {
                 let Some(Tok::Word(file)) = it.next() else { return None };
-                if *kind != "<" && file != "/dev/null" && (after_links || !place_ok(file, here, ours)) {
+                // A file read in (`<`) is in the scratch folder too.
+                if file != "/dev/null" && ((*kind != "<" && after_links) || !place_ok(file, here, ours)) {
                     return None;
                 }
             }
@@ -453,37 +473,62 @@ fn words_of<'a>(seg: &'a [Tok], here: Option<&str>, after_links: bool, ours: &dy
     Some(words)
 }
 
+/// Whether word `w`, if it names a place, names one in the project or the scratch folder, so what's read, copied
+/// from or packed is there: not `~`, not `..`, an absolute one under either, a relative one not through a link. An
+/// option's value (`--x=/a`, `-o/a`) too.
+fn readable(w: &str, here: Option<&str>, project: &str, ours: &dyn Fn(&str) -> bool) -> bool {
+    let v = match w.strip_prefix('-') {
+        Some(o) => match o.split_once('=') {
+            Some((_, v)) => v,
+            None => o.find('/').map_or("", |k| &o[k..]),
+        },
+        None => w,
+    };
+    if v.is_empty() || v == "-" || v == "/dev/null" {
+        return true;
+    }
+    if v.starts_with('~') || has_parent_step(v) {
+        return false;
+    }
+    if !v.starts_with('/') {
+        return here.is_none() || place_ok(v, here, ours);
+    }
+    let c = clean(v);
+    (!project.is_empty() && (c == project || c.starts_with(&format!("{project}/")))) || ours(&c)
+}
+
+/// Whether every option in `args` is a cluster of letters from `allowed` (`-Rp`): a long option, or a letter not
+/// listed, isn't (some send the write elsewhere, or link instead of copying).
+fn only_flags(args: &[&str], allowed: &str) -> bool {
+    args.iter().filter(|a| a.starts_with('-')).all(|a| a.len() > 1 && a[1..].chars().all(|c| allowed.contains(c)))
+}
+
 /// Whether command `cmd` with `args` only writes in the scratch folder.
-fn command_ok(cmd: &str, args: &[&str], here: Option<&str>, ours: &dyn Fn(&str) -> bool) -> bool {
+fn command_ok(cmd: &str, args: &[&str], here: Option<&str>, project: &str, ours: &dyn Fn(&str) -> bool) -> bool {
     let places_ok = |list: &[&str]| list.iter().all(|p| place_ok(p, here, ours));
     let paths = not_opts(args);
-    // `-t <dir>` / `-t<dir>` / `--target-directory`: where it goes, not the last word.
-    let targeted = args.iter().any(|a| (a.starts_with("-t") && !a.starts_with("--")) || a.starts_with("--target"));
     match cmd {
         "mkdir" => {
             // `-m <mode>` takes a word that isn't a folder.
             let mode = args.iter().position(|a| *a == "-m").and_then(|i| args.get(i + 1)).copied();
             let dirs: Vec<&str> = paths.iter().copied().filter(|p| Some(*p) != mode).collect();
-            !dirs.is_empty() && places_ok(&dirs)
+            only_flags(args, "pvm") && !dirs.is_empty() && places_ok(&dirs)
         }
-        "cp" | "ditto" | "rsync" => {
-            let odd = targeted || args.iter().any(|a| a.starts_with("--remove-source") || a.starts_with("--delete"));
+        "cp" => {
             let Some((dest, srcs)) = paths.split_last() else { return false };
-            !odd && (cmd != "rsync" || rsync_ok(args, &paths)) && !srcs.is_empty() && lands_ok(srcs, dest, here, ours)
+            only_flags(args, "Rrpafnv") && !srcs.is_empty() && lands_ok(srcs, dest, here, ours)
         }
         "mv" => {
             let Some((dest, srcs)) = paths.split_last() else { return false };
-            !targeted && !srcs.is_empty() && places_ok(&paths) && lands_ok(srcs, dest, here, ours)
+            only_flags(args, "fnv") && !srcs.is_empty() && places_ok(&paths) && lands_ok(srcs, dest, here, ours)
         }
-        "touch" => !paths.is_empty() && places_ok(&paths),
+        "touch" => only_flags(args, "acm") && !paths.is_empty() && places_ok(&paths),
         "tar" | "bsdtar" | "gtar" => tar_ok(args, here, ours),
         "unzip" => unzip_ok(args, here, ours),
-        "git" => git_ok(args, here, ours),
+        "git" => git_ok(args, here, project, ours),
         "find" => !args.iter().any(|a| matches!(*a, "-delete" | "-exec" | "-execdir" | "-ok" | "-okdir") || a.starts_with("-fprint") || a.starts_with("-fls")),
-        "sed" => sed_ok(args),
-        // `file -C` writes a compiled magic file into the cwd.
-        "file" => !args.iter().any(|a| a.starts_with("--compile") || (a.starts_with('-') && !a.starts_with("--") && a.contains('C'))),
-        // Builds (cargo, npm, make, …) aren't here: they run whatever recipe is in the folder (#1040).
+        // Builds (cargo, npm, make, …) aren't here: they run whatever recipe is in the folder (#1040). Nor are
+        // `sed`, `rsync` and `ditto`: too many ways to write or run something for what they add.
         c => READERS.contains(&c),
     }
 }
@@ -510,265 +555,6 @@ fn unzip_ok(args: &[&str], here: Option<&str>, ours: &dyn Fn(&str) -> bool) -> b
         i += 1;
     }
     any_d || here.is_some()
-}
-
-/// `rsync` copying here, on this Mac: no other shell or program to run (`-e`, `--rsh`, `--rsync-path`), no remote
-/// end (`host:path`), and only long options known to change nothing but what's copied and how it's shown.
-fn rsync_ok(args: &[&str], paths: &[&str]) -> bool {
-    const LONG: &[&str] = &[
-        "archive", "recursive", "verbose", "quiet", "progress", "human-readable", "stats", "dry-run", "checksum", "update", "compress", "times",
-        "perms", "links", "copy-links", "safe-links", "hard-links", "exclude", "include", "exclude-from", "include-from", "itemize-changes",
-        "size-only", "ignore-existing", "existing", "relative", "omit-dir-times", "no-perms", "no-owner", "no-group", "no-times", "executability",
-        "mkpath", "whole-file", "sparse", "prune-empty-dirs", "cvs-exclude", "one-file-system",
-    ];
-    for a in args {
-        if let Some(long) = a.strip_prefix("--") {
-            let name = long.split_once('=').map_or(long, |(n, _)| n);
-            if !LONG.contains(&name) {
-                return false;
-            }
-        } else if let Some(cluster) = a.strip_prefix('-') {
-            // `e` (the shell to use) and `T` (a temp folder anywhere) take a value; anything not a letter is odd.
-            if cluster.chars().any(|c| c == 'e' || c == 'T' || !c.is_ascii_alphanumeric()) {
-                return false;
-            }
-        }
-    }
-    !paths.iter().any(|p| p.contains(':'))
-}
-
-/// `sed` that only reads and prints: not in place (`-i`), not a script from a file (`-f`), and no script that writes a
-/// file or runs a command (`w`, `W`, `e`, or an `s` with its `w` or `e` flag).
-fn sed_ok(args: &[&str]) -> bool {
-    let mut scripts: Vec<&str> = vec![];
-    let mut plain: Vec<&str> = vec![];
-    let mut i = 0;
-    while i < args.len() {
-        let a = args[i];
-        i += 1;
-        if a == "--" {
-            plain.extend(&args[i..]);
-            break;
-        }
-        if let Some(long) = a.strip_prefix("--") {
-            let (name, val) = long.split_once('=').map_or((long, None), |(n, v)| (n, Some(v)));
-            match name {
-                "expression" => {
-                    let v = match val {
-                        Some(v) => v,
-                        None => {
-                            let Some(v) = args.get(i) else { return false };
-                            i += 1;
-                            v
-                        }
-                    };
-                    scripts.push(v);
-                }
-                "quiet" | "silent" | "regexp-extended" | "null-data" | "zero-terminated" | "posix" | "separate" | "unbuffered" | "sandbox" | "debug" => {}
-                _ => return false,
-            }
-            continue;
-        }
-        if let Some(cluster) = a.strip_prefix('-').filter(|c| !c.is_empty()) {
-            for (k, ch) in cluster.char_indices() {
-                match ch {
-                    'n' | 'E' | 'r' | 's' | 'u' | 'z' => {}
-                    'e' => {
-                        let rest = &cluster[k + 1..];
-                        if rest.is_empty() {
-                            let Some(v) = args.get(i) else { return false };
-                            i += 1;
-                            scripts.push(v);
-                        } else {
-                            scripts.push(rest);
-                        }
-                        break;
-                    }
-                    _ => return false, // -i (in place), -f (a script from a file), anything else
-                }
-            }
-            continue;
-        }
-        plain.push(a);
-    }
-    if scripts.is_empty() {
-        let Some(first) = plain.first() else { return false };
-        scripts.push(first);
-    }
-    // Read both ways sed reads a bracket in a pattern (GNU's, and the Mac's, where `[/]` doesn't end it): fine only
-    // if fine either way.
-    scripts.iter().all(|s| sed_script_ok(s, false) && sed_script_ok(s, true))
-}
-
-/// Whether sed script `s` only reads and prints. `brackets`: a `[…]` in a pattern is read as one (the Mac's sed).
-fn sed_script_ok(s: &str, brackets: bool) -> bool {
-    let c: Vec<char> = s.chars().collect();
-    let blank = |c: &[char], mut i: usize| {
-        while c.get(i).is_some_and(|x| *x == ' ' || *x == '\t') {
-            i += 1;
-        }
-        i
-    };
-    let mut i = 0;
-    loop {
-        while c.get(i).is_some_and(|x| x.is_whitespace() || *x == ';') {
-            i += 1;
-        }
-        if i >= c.len() {
-            return true;
-        }
-        // Up to two addresses, `1,5` or `/a/,/b/`, then any `!`.
-        for _ in 0..2 {
-            let Some(j) = sed_addr(&c, i, brackets) else { return false };
-            i = blank(&c, j);
-            if c.get(i) != Some(&',') {
-                break;
-            }
-            i = blank(&c, i + 1);
-        }
-        while c.get(i) == Some(&'!') {
-            i = blank(&c, i + 1);
-        }
-        let Some(&cmd) = c.get(i) else { return false };
-        i += 1;
-        match cmd {
-            '{' => continue,
-            '}' | '=' | 'd' | 'D' | 'g' | 'G' | 'h' | 'H' | 'n' | 'N' | 'p' | 'P' | 'x' | 'z' | 'F' => {}
-            'q' | 'Q' | 'l' => {
-                i = blank(&c, i);
-                while c.get(i).is_some_and(|x| x.is_ascii_digit()) {
-                    i += 1;
-                }
-            }
-            // A label: to `;` or the line's end (GNU's reading; the Mac's takes the whole line, which is no wider).
-            ':' | 'b' | 't' | 'T' => {
-                while c.get(i).is_some_and(|x| *x != ';' && *x != '\n') {
-                    i += 1;
-                }
-            }
-            // Text, or a file to read: the rest of the line. One with a `;` in it is read differently by the two seds.
-            'a' | 'i' | 'c' | 'r' | 'R' => {
-                while let Some(&x) = c.get(i) {
-                    if x == '\\' {
-                        i += 2;
-                        continue;
-                    }
-                    if x == '\n' {
-                        break;
-                    }
-                    if x == ';' || x == '}' {
-                        return false;
-                    }
-                    i += 1;
-                }
-                continue;
-            }
-            's' => {
-                let Some(&d) = c.get(i) else { return false };
-                if d == '\\' || d == '\n' {
-                    return false;
-                }
-                let Some(j) = sed_delimited(&c, i + 1, d, brackets) else { return false };
-                let Some(j) = sed_delimited(&c, j, d, false) else { return false };
-                i = j;
-                // Its flags: none that writes a file (`w`) or runs the result (`e`).
-                while let Some(&f) = c.get(i) {
-                    match f {
-                        'g' | 'p' | 'i' | 'I' | 'm' | 'M' => i += 1,
-                        x if x.is_ascii_digit() => i += 1,
-                        _ => break,
-                    }
-                }
-            }
-            'y' => {
-                let Some(&d) = c.get(i) else { return false };
-                if d == '\\' || d == '\n' {
-                    return false;
-                }
-                let Some(j) = sed_delimited(&c, i + 1, d, false) else { return false };
-                let Some(j) = sed_delimited(&c, j, d, false) else { return false };
-                i = j;
-            }
-            _ => return false, // w, W, e, and anything not known
-        }
-        // A command ends at `;`, a new line, a `}` or the script's end.
-        i = blank(&c, i);
-        match c.get(i) {
-            None | Some(';' | '\n' | '}') => {}
-            _ => return false,
-        }
-    }
-}
-
-/// A sed address at `i` (a line, `$`, `/re/`, `\cREc`, `first~step`, `+n`), or none: where reading goes on.
-fn sed_addr(c: &[char], mut i: usize, brackets: bool) -> Option<usize> {
-    match c.get(i) {
-        Some(x) if x.is_ascii_digit() || *x == '+' || *x == '~' => {
-            i += 1;
-            while c.get(i).is_some_and(|x| x.is_ascii_digit() || *x == '~') {
-                i += 1;
-            }
-        }
-        Some('$') => i += 1,
-        Some('/') => i = sed_delimited(c, i + 1, '/', brackets)?,
-        Some('\\') => {
-            let d = *c.get(i + 1)?;
-            if d == '\n' || d == '\\' {
-                return None;
-            }
-            i = sed_delimited(c, i + 2, d, brackets)?;
-        }
-        _ => return Some(i),
-    }
-    while matches!(c.get(i), Some('I' | 'M')) {
-        i += 1;
-    }
-    Some(i)
-}
-
-/// Past text from `i` that ends at an unescaped `d`: where after `d` is. `brackets`: a `[…]` is passed over whole.
-/// None: no end on this line.
-fn sed_delimited(c: &[char], mut i: usize, d: char, brackets: bool) -> Option<usize> {
-    while let Some(&x) = c.get(i) {
-        if x == '\\' {
-            i += 2; // an escaped character (an escaped new line too, in a replacement)
-            continue;
-        }
-        if x == '\n' {
-            return None;
-        }
-        if brackets && x == '[' {
-            let mut j = i + 1;
-            if c.get(j) == Some(&'^') {
-                j += 1;
-            }
-            if c.get(j) == Some(&']') {
-                j += 1;
-            }
-            loop {
-                match c.get(j)? {
-                    '[' if matches!(c.get(j + 1), Some(':' | '.' | '=')) => {
-                        let k = c[j + 1];
-                        j += 2;
-                        while !(c.get(j)? == &k && c.get(j + 1) == Some(&']')) {
-                            j += 1;
-                        }
-                        j += 2;
-                    }
-                    ']' => break,
-                    '\n' => return None,
-                    _ => j += 1,
-                }
-            }
-            i = j + 1;
-            continue;
-        }
-        if x == d {
-            return Some(i + 1);
-        }
-        i += 1;
-    }
-    None
 }
 
 /// The words that aren't options.
@@ -870,22 +656,23 @@ fn tar_cluster<'a>(cluster: &str, args: &[&'a str], mut i: usize, t: &mut TarCal
     Some(i)
 }
 
-/// `git`: only `archive`, written to a file in the scratch folder or to its output (piped on). `-C <dir>` (where
-/// it reads from) may be anywhere; settings given on the line (`-c`, `--config-env`) or another place for git's own
-/// programs (`--exec-path`) are out: a setting can name a program to run.
-fn git_ok(args: &[&str], here: Option<&str>, ours: &dyn Fn(&str) -> bool) -> bool {
+/// `git`: only `archive` of the session's own project (run in it, or `-C <the project>`), written to a file in the
+/// scratch folder or to its output (piped on). Any other option before `archive` is out: one points git at another
+/// repository, whose settings can name a program to run (a repository in the scratch folder is the agent's own),
+/// one gives it settings (`-c`, `--config-env`, `--exec-path`), one pages its output.
+fn git_ok(args: &[&str], here: Option<&str>, project: &str, ours: &dyn Fn(&str) -> bool) -> bool {
+    if project.is_empty() {
+        return false;
+    }
     let mut i = 0;
     while i < args.len() && args[i].starts_with('-') {
-        let a = args[i];
-        if a == "-c" || (a.starts_with("-c") && !a.starts_with("--")) || a.starts_with("--config-env") || a.starts_with("--exec-path") || a == "-p" || a == "--paginate" {
+        if args[i] != "-C" || !args.get(i + 1).is_some_and(|d| d.starts_with('/') && !has_parent_step(d) && clean(d) == project) {
             return false;
         }
-        if matches!(a, "-C" | "--git-dir" | "--work-tree") {
-            i += 1;
-        }
-        i += 1;
+        i += 2;
     }
-    if args.get(i) != Some(&"archive") {
+    // Without `-C`, it runs where the command is: the project, unless a `cd` went into the scratch folder.
+    if args.get(i) != Some(&"archive") || (i == 0 && here.is_some()) {
         return false;
     }
     let rest = &args[i + 1..];

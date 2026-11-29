@@ -27,6 +27,7 @@ fn making_copying_unpacking_and_reading_in_its_own_scratch_folder_is_allowed() {
         format!("cp -R /Users/me/app/ui {p}/ui"),
         format!("ls {p}; cat {p}/build.log | grep error"),
         format!("cd {p} && tar czf out.tgz src"),
+        format!("ls {p}\n"),
         format!("mkdir -p /tmp/claude-{}/-Users-me-app/s1/scratchpad/x", unsafe { libc::getuid() }),
     ] {
         assert!(ok(&c), "should run without a prompt: {c}");
@@ -77,52 +78,102 @@ fn a_session_started_in_its_scratch_folder_works_there() {
 }
 
 #[test]
-fn sed_that_writes_a_file_or_runs_a_command_prompts() {
+fn sed_rsync_ditto_and_waiting_always_prompt() {
     let p = pad("s1");
     for c in [
         format!("sed -n '/error/p' {p}/build.log"),
-        format!("sed 's/a/b/g' {p}/f > {p}/g"),
-        format!("sed -e 's/a/b/' -e '/x/d' {p}/f"),
-        format!("sed -E '1,5{{s/[0-9]+/n/2;p}}' {p}/f"),
-        format!("sed 's|/a|/b|' {p}/f"),
-        format!("sed -n '$p' {p}/f"),
-    ] {
-        assert!(ok(&c), "should run without a prompt: {c}");
-    }
-    for c in [
-        format!("sed 'w /Users/me/app/x' {p}/f"),
-        format!("sed -n '1W /Users/me/app/x' {p}/f"),
         format!("sed 's/a/b/w /Users/me/app/x' {p}/f"),
-        format!("sed 's/a/b/gw /Users/me/app/x' {p}/f"),
-        format!("sed 's/.*/date/e' {p}/f"),
-        format!("sed '1e date' {p}/f"),
-        format!("sed -e p -e 'w /Users/me/app/x' {p}/f"),
-        format!("sed --expression='w /Users/me/app/x' {p}/f"),
-        format!("sed -f {p}/script.sed {p}/f"),
-        format!("sed 's/[/]/x/w /Users/me/app/x' {p}/f"),
-        format!("sed 'b x;w /Users/me/app/x' {p}/f"),
-        format!("sed -i '' s/a/b/ {p}/f"),
-        format!("sed --in-place s/a/b/ {p}/f"),
+        format!("rsync -a /Users/me/app/ui/ {p}/ui"),
+        format!("rsync -e 'sh -c date' /Users/me/app/a {p}/a"),
+        format!("ditto /Users/me/app/ui {p}/ui"),
+        format!("sleep 5; mkdir {p}/x"),
+        format!("file {p}/f"),
     ] {
         assert!(!ok(&c), "should still prompt: {c}");
     }
 }
 
 #[test]
-fn rsync_with_another_shell_or_a_remote_end_prompts() {
+fn a_wildcard_anywhere_in_a_word_prompts() {
     let p = pad("s1");
-    assert!(ok(&format!("rsync -a /Users/me/app/ui/ {p}/ui")));
-    assert!(ok(&format!("rsync -av --exclude=target /Users/me/app/ {p}/app")));
     for c in [
-        format!("rsync -e 'sh -c date' /Users/me/app/a {p}/a"),
-        format!("rsync -avze sh /Users/me/app/a {p}/a"),
-        format!("rsync --rsh=sh /Users/me/app/a {p}/a"),
-        format!("rsync --rsync-path=/bin/sh /Users/me/app/a {p}/a"),
-        format!("rsync --rsync-path /bin/sh /Users/me/app/a {p}/a"),
-        format!("rsync -a host:/etc {p}/a"),
-        format!("rsync -a --log-file=/Users/me/app/log /Users/me/app/a {p}/a"),
-        format!("rsync -a -T /Users/me /Users/me/app/a {p}/a"),
+        format!("echo hi > {p}/x/li*"),
+        format!("touch {p}/x/l?nk"),
+        format!("cp /Users/me/app/a {p}/x/[l]ink"),
+        format!("mkdir {p}/a*/b"),
+        format!("ls {p}/*"),
     ] {
+        assert!(!ok(&c), "should still prompt: {c}");
+    }
+    // Quoted, it's only a character.
+    assert!(ok(&format!("grep 'a.*b' {p}/f")));
+}
+
+#[test]
+fn copy_move_folder_and_touch_options_outside_the_plain_ones_prompt() {
+    let p = pad("s1");
+    for c in [format!("cp -Rp /Users/me/app/ui {p}/ui"), format!("cp -a /Users/me/app/ui {p}/ui"), format!("mkdir -p -m 700 {p}/x"), format!("mv -f {p}/a {p}/b"), format!("touch -c {p}/a")] {
+        assert!(ok(&c), "should run without a prompt: {c}");
+    }
+    for c in [
+        format!("cp -l /Users/me/app/a {p}/a"),
+        format!("cp -Rl /Users/me/app/ui {p}/ui"),
+        format!("cp -s /Users/me/app/a {p}/a"),
+        format!("cp --link /Users/me/app/a {p}/a"),
+        format!("cp -c /Users/me/app/a {p}/a"),
+        format!("mv -h {p}/a {p}/b"),
+        format!("touch -r /Users/me/app/a {p}/a"),
+        format!("touch -h {p}/a"),
+        format!("mkdir --parents {p}/x"),
+    ] {
+        assert!(!ok(&c), "should still prompt: {c}");
+    }
+}
+
+#[test]
+fn reading_or_copying_from_outside_the_project_and_the_scratch_folder_prompts() {
+    let p = pad("s1");
+    let other = pad("s2");
+    for c in [
+        "cat /Users/me/app/src/main.rs".to_string(),
+        "grep -rn word src".to_string(),
+        format!("cp -R /Users/me/app/ui {p}/ui"),
+        format!("diff /Users/me/app/a {p}/a"),
+        format!("cd {p} && tar czf out.tar.gz src"),
+        format!("cat < {p}/f"),
+    ] {
+        assert!(ok(&c), "should run without a prompt: {c}");
+    }
+    for c in [
+        "cat /Users/me/.ssh/id_ed25519".to_string(),
+        "cat ~/.ssh/id_ed25519".to_string(),
+        "cat ../other/secret".to_string(),
+        "cat /Users/me/application/x".to_string(),
+        "grep -r token /Users/me/other".to_string(),
+        "grep --file=/Users/me/other/words x".to_string(),
+        "grep -f/Users/me/other/words x".to_string(),
+        "cat < /Users/me/.ssh/id_ed25519".to_string(),
+        format!("cat {other}/f"),
+        format!("cp -R /Users/me/.ssh {p}/k"),
+        format!("cp ~/.zshrc {p}/z"),
+        format!("tar cf {p}/k.tar /Users/me/.ssh"),
+        format!("tar xf /Users/me/Downloads/a.tar -C {p}/b"),
+        format!("unzip /Users/me/Downloads/a.zip -d {p}/z"),
+        format!("find /Users/me -name id_ed25519"),
+        "cd /Users/me/other && ls".to_string(),
+        "cd /Users/me/other && cat secret".to_string(),
+    ] {
+        assert!(!ok(&c), "should still prompt: {c}");
+    }
+}
+
+#[test]
+fn more_after_a_cd_and_a_semicolon_prompts() {
+    let p = pad("s1");
+    assert!(ok(&format!("cd {p} && ls")));
+    assert!(ok(&format!("cd {p} && ls;")));
+    assert!(ok(&format!("ls {p}; ls {p}/a")));
+    for c in [format!("cd {p}; ls"), format!("cd {p} && ls; cat f"), format!("cd {p}/a\ncat f")] {
         assert!(!ok(&c), "should still prompt: {c}");
     }
 }
@@ -140,6 +191,30 @@ fn git_with_settings_on_its_line_prompts() {
     ] {
         assert!(!ok(&c), "should still prompt: {c}");
     }
+}
+
+#[test]
+fn git_archive_of_anything_but_the_sessions_own_project_prompts() {
+    let p = pad("s1");
+    for c in [format!("git archive -o {p}/a.tar HEAD ui"), format!("git -C /Users/me/app/ archive HEAD | tar -x -C {p}/src")] {
+        assert!(ok(&c), "should run without a prompt: {c}");
+    }
+    for c in [
+        // A repository in the scratch folder is the agent's own, settings and all.
+        format!("git -C {p}/repo archive -o {p}/a.tar HEAD"),
+        format!("cd {p}/repo && git archive -o {p}/a.tar HEAD"),
+        format!("git --git-dir {p}/repo/.git archive -o {p}/a.tar HEAD"),
+        format!("git --git-dir=/Users/me/app/.git archive -o {p}/a.tar HEAD"),
+        format!("git --work-tree {p}/repo archive -o {p}/a.tar HEAD"),
+        format!("git -C /Users/me/other archive -o {p}/a.tar HEAD"),
+        format!("git -C /Users/me/app -C {p}/repo archive -o {p}/a.tar HEAD"),
+        format!("git -C /Users/me/app/../other archive -o {p}/a.tar HEAD"),
+        format!("git -C repo archive -o {p}/a.tar HEAD"),
+    ] {
+        assert!(!ok(&c), "should still prompt: {c}");
+    }
+    // A session started in its scratch folder has no project to pack.
+    assert!(!only_writes_in_scratch("git archive -o a.tar HEAD", &format!("{p}/repo"), "s1"));
 }
 
 #[test]
@@ -206,6 +281,8 @@ impl RealPad {
         std::os::unix::fs::symlink(top.join("elsewhere"), format!("{pad}/out")).unwrap();
         std::os::unix::fs::symlink(top.join("elsewhere"), format!("{pad}/dir/name")).unwrap();
         std::fs::write(format!("{pad}/f"), "x").unwrap();
+        std::fs::write(top.join("elsewhere/real"), "x").unwrap();
+        std::fs::hard_link(top.join("elsewhere/real"), format!("{pad}/dir/inner/twin")).unwrap();
         RealPad { top, pad, sid }
     }
 
@@ -249,6 +326,20 @@ fn a_place_reached_through_a_link_prompts() {
     ] {
         assert!(!r.ok(&c), "should still prompt: {c}");
     }
+    // A file with a second name outside: writing it writes the other.
+    for c in [
+        format!("echo hi >> {p}/dir/inner/twin"),
+        format!("echo hi > {p}/dir/inner/twin"),
+        format!("touch {p}/dir/inner/twin"),
+        format!("cp /Users/me/app/a {p}/dir/inner/twin"),
+        format!("cp /Users/me/app/twin {p}/dir/inner"),
+        format!("cp -R /Users/me/app/inner {p}/dir"),
+        format!("mv {p}/f {p}/dir/inner/twin"),
+        format!("cat {p}/dir/inner/twin"),
+    ] {
+        assert!(!r.ok(&c), "should still prompt: {c}");
+    }
+    assert!(r.ok(&format!("echo hi >> {p}/dir/inner/log")));
     // The session's cwd through a link isn't its scratch folder.
     assert!(!only_writes_in_scratch("mkdir x", &format!("{p}/out"), &r.sid));
 }

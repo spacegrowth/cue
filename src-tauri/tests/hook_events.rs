@@ -141,6 +141,11 @@ fn a_command_only_writing_in_its_scratch_folder_runs_without_a_prompt_and_a_dele
     let cue = FakeCue::absent();
     let made = cue.run(&["guard"], &call(format!("mkdir -p {pad}/src && tar xf {pad}/app.tar -C {pad}/src")));
     assert_eq!(printed(&made)["hookSpecificOutput"]["permissionDecision"], "allow", "{made:?}");
+    // Sent to the background, it runs on while later calls are checked: left to its own prompt.
+    let mut later = call(format!("mkdir -p {pad}/src"));
+    later["tool_input"]["run_in_background"] = json!(true);
+    let behind = cue.run(&["guard"], &later);
+    assert_eq!(printed(&behind), Value::Null, "a background command is left to its own prompt: {behind:?}");
     // A build there runs whatever recipe is in the folder, which the agent writes itself (#1040).
     let built = cue.run(&["guard"], &call(format!("cd {pad}/src && cargo build -q")));
     assert_eq!(printed(&built), Value::Null, "a build is left to its own prompt: {built:?}");

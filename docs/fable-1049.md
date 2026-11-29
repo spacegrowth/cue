@@ -1,7 +1,7 @@
 # Fable's view on the scratch-folder permission fix (#1049, with #1040 on top)
 
-Written 2026-11-29. Not committed on purpose: it describes gaps that are still open, and this repo is public.
-Delete it or keep it local once the gaps are closed.
+Written 2026-11-29. The small changes under "Now" below were made the same day (#1066), so the four gaps listed
+are closed; what's left is under "Not tried" and "the lasting answer".
 
 ## Short answer
 
@@ -26,7 +26,7 @@ overnight work to Claude Code's own sandbox as the lasting answer.
 - **Anything not read word for word asks** (`$`, backquotes, `~`, `..`, `||`, `&`, here-documents).
 - **Deletes, pushes and releases are never in the list.**
 
-## Still open (tried in my own scratch folder, on this Mac)
+## What was still open after #1049 and #1040 (closed in #1066)
 
 1. **A copy can make a second name for a file outside the scratch folder.** `cp` has an option that, instead
    of copying, gives an existing file another name inside the scratch folder (a hard link). It is not a
@@ -47,11 +47,9 @@ overnight work to Claude Code's own sandbox as the lasting answer.
 
 Not tried, worth a look:
 
-- **Timing.** The check looks at the folder before the command runs. A command sent to run in the background
-  (the tool's own option, which the check doesn't look at) can make a shortcut after a second command was
-  checked. `sleep` being on the list makes this easy.
-- **`rsync` is still allowed** on main, though #1040's report says it was dropped. It has too many options for
-  what it adds over `cp`.
+- **Timing.** The check looks at the folder before the command runs. A command sent to the background now
+  asks and `sleep` is off the list, but two commands sent at the same moment are still each checked before
+  either runs.
 - **Whether Claude Code lets a hook's yes override your own "deny" and "ask" rules.** If it does, Cue's yes
   also skips rules you set yourself.
 - `tar` did not write through an existing shortcut in my try (it replaced it). `unzip` failed for another
@@ -59,7 +57,7 @@ Not tried, worth a look:
 
 ## What I would change
 
-**Now, small (an hour or two, same file):**
+**Now, small (done in #1066):**
 
 - Refuse `*`, `?` and `[` anywhere in a word, not just at its start.
 - `cp`, `mv`, `mkdir`, `touch`: allow only a short list of options (`-R -r -p -a -f -n -v`). Everything else asks.
