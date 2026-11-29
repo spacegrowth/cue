@@ -236,8 +236,6 @@
 .dk-earl:hover:not(:disabled) { background: var(--panel-2); }
 .dk-earl:disabled { cursor: default; }
 .dk-earlier { display: flex; flex-direction: column; gap: 14px; }
-/* The earlier lead's last exchanges over the band (#841): muted, nothing in them to click. */
-.dk-tail { opacity: .55; }
 /* The lead's box held while the Desk hands off to a new lead (#841): the same box, quieter; it opens in place. */
 .composer.held .field { opacity: .6; }
 .composer.held textarea::placeholder { color: var(--ink); }

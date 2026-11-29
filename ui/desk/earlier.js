@@ -113,7 +113,7 @@ function deskEarlierLast(msgs, n = DESK_TAIL_EXCHANGES) {
   return at.length > n ? kept.slice(at[at.length - n]) : at.length ? kept.slice(at[0]) : kept.slice(-n);
 }
 
-/** Lead `m`'s last exchanges, muted and read-only, over the band into the lead after it: asked of Cue's log once. */
+/** Lead `m`'s last exchanges, read-only, over the band into the lead after it: asked of Cue's log once. */
 function deskEarlierTail(e, m) {
   if (!e.tail.has(m.sid)) {
     e.tail.set(m.sid, null);

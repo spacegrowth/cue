@@ -33,7 +33,7 @@ test("the lead chat starts at the hand-off band; Show earlier brings back each e
     return { l: r.left - q.left, r: q.right - r.right, h: r.height, wide: c.scrollWidth - c.clientWidth, font: getComputedStyle(b.querySelector(".dk-hoff-a")).fontSize, body: getComputedStyle(document.documentElement).getPropertyValue("--type-body").trim() }; });
   expect(fit).toEqual({ l: 0, r: 0, h: expect.any(Number), wide: 0, font: fit.body, body: expect.any(String) });
   expect(fit.h).toBeLessThan(56);
-  // Show earlier sits over the band; the earlier lead's last exchanges muted between them (#841), and no Earlier
+  // Show earlier sits over the band; the earlier lead's last exchanges between them (#841), and no Earlier
   // messages row.
   const earl = chat.locator(".dk-earl");
   await expect(earl).toHaveText(/^Show earlier ·desk-lead-13 · 2 messages · \d\d:\d\d to \d\d:\d\d$/);
@@ -105,7 +105,7 @@ test("a lead that was the Desk's first has no band and keeps its Earlier message
   await expect(chat.locator(".dk-hoff, .dk-earl")).toHaveCount(0);
 });
 
-test("after a hand-off the earlier lead's last 5 exchanges sit muted over the band: yours and its replies only", async ({ page, cue }) => {
+test("after a hand-off the earlier lead's last 5 exchanges sit over the band at full ink: yours and its replies only", async ({ page, cue }) => {
   await cue.open("desk");
   await cue.override("session_log_page", () => []);
   await cue.override("transcript_page", () => []);
@@ -129,9 +129,17 @@ test("after a hand-off the earlier lead's last 5 exchanges sit muted over the ba
   await expect(tail).not.toContainText("Question 2 from you");
   await expect(tail).not.toContainText("Hand off:");
   await expect(tail).not.toContainText("#12 working");
-  // Read-only and muted, above the band.
-  expect(await tail.evaluate((el) => ({ inert: el.inert, op: Number(getComputedStyle(el).opacity), next: el.nextElementSibling?.classList.contains("dk-hoff") }))).toEqual({ inert: true, op: expect.any(Number), next: true });
-  expect(Number(await tail.evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(1);
+  // Read-only, above the band, and at full ink (#1034): a reply over the band has the same text color and opacity as
+  // one under it (opacity taken all the way up to the chat, so a fade on the block around it counts too).
+  expect(await tail.evaluate((el) => ({ inert: el.inert, next: el.nextElementSibling?.classList.contains("dk-hoff") }))).toEqual({ inert: true, next: true });
+  const ink = await page.locator(".dk-chat").evaluate((c) => {
+    const look = (el) => { let op = 1; for (let n = el; n && n !== c.parentElement; n = n.parentElement) op *= Number(getComputedStyle(n).opacity); return { color: getComputedStyle(el).color, op }; };
+    const above = c.querySelector(".dk-tail .cv-agent"), below = [...c.querySelectorAll(".cv-agent")].find((el) => !el.closest(".dk-earlier"));
+    return { above: look(above), below: look(below), after: !!(c.querySelector(".dk-hoff").compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING) };
+  });
+  expect(ink.after).toBe(true);
+  expect(ink.above).toEqual(ink.below);
+  expect(ink.above.op).toBe(1);
   await expect(page.locator(".dk-chat [title]")).toHaveCount(0);
   if (process.env.SHOT_DIR) {
     for (const [scheme, w, h] of [["light", 1280, 800], ["dark", 1280, 800], ["light", 900, 600], ["dark", 900, 600]]) {
