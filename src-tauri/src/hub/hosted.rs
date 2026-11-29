@@ -68,7 +68,13 @@ impl Hub {
         let kinds = crate::desk::one_way::kinds(&super::crew_log::project_shown_for(origin));
         let skill = match self.desk_skill(&origin.session_id) {
             Some(desk) => [desk.to_string(), crate::desk::one_way::ask_first(&kinds)].join("\n").trim_end().to_string(),
-            None => super::team::out::skill_for(&kinds),
+            // With its Desk's crew rule (#943): off, or the most teammates at once.
+            None => {
+                let crew = self.read(|st| super::team::crew_set::crew_now(st, &origin.session_id));
+                let rule = super::team::out::crew_rule(&crew);
+                let skill = super::team::out::skill_for(&kinds);
+                if rule.is_empty() { skill } else { format!("{skill}\n{rule}") }
+            }
         };
         // Your name (owner.rs), so what it writes about you uses it.
         let told = crate::owner::told_line();

@@ -41,6 +41,28 @@ pub(crate) const TEAM_SKILL: &str = team_skill!(more_rules!());
 const TEAM_ON: &str = "(Crew: on. Split this into its independent parts and hand each to its own named background teammate, as your team instructions say.)";
 const TEAM_OFF: &str = "(Crew: off. Do this yourself: start no teammates.)";
 
+/// The Team switch's "on" words, with the most teammates at once when its Desk sets it (#943).
+fn team_on(at_once: Option<u32>) -> String {
+    match at_once {
+        Some(n) => format!("{} At most {n} {} at once.)", TEAM_ON.trim_end_matches(')'), mates(n)),
+        None => TEAM_ON.to_string(),
+    }
+}
+
+fn mates(n: u32) -> &'static str {
+    if n == 1 { "teammate" } else { "teammates" }
+}
+
+/// The skill's crew rule from a session's Desk (#943), after the skill: off, no teammates unless a message turns
+/// Crew on; else the most at once. "" with no Desk.
+pub(crate) fn crew_rule(now: &super::crew_set::CrewNow) -> String {
+    match now.at_once {
+        None => String::new(),
+        Some(_) if now.mode == "off" => "- Crew is off for this session: start no teammates unless a message ends with \"(Crew: on …)\".".into(),
+        Some(n) => format!("- Run at most {n} {} at once; start the next when one finishes.", mates(n)),
+    }
+}
+
 /// The team skill for a lead in a project whose Ask me before is `kinds` (desk/one_way.rs): the skill, then what the lead
 /// asks the user first before there (nothing more when nothing's one-way there).
 pub(crate) fn skill_for(kinds: &[&str]) -> String {
@@ -79,7 +101,9 @@ pub(in crate::hub) fn with_skill(agent: crate::hosted::Agent, args: &[String], s
 
 /// `typed` as it goes to a lead whose Crew switch is `mode`: "/crew …" is on for that one message (the command taken
 /// off); a command or a shell line goes as typed.
-pub(crate) fn with_team(typed: &str, mode: &str) -> String {
+/// `at_once`: the most teammates at once its Desk sets (None: no Desk, none said); on auto it goes with each message
+/// too, so a Desk's change reaches a session already running (#943).
+pub(crate) fn with_team(typed: &str, mode: &str, at_once: Option<u32>) -> String {
     let t = typed.trim();
     let (rest, mode) = match t.strip_prefix("/crew") {
         Some(r) if r.is_empty() || r.starts_with(char::is_whitespace) => (r.trim(), "on"),
@@ -88,9 +112,12 @@ pub(crate) fn with_team(typed: &str, mode: &str) -> String {
     };
     match mode {
         _ if rest.is_empty() => String::new(),
-        "on" => format!("{rest}\n\n{TEAM_ON}"),
+        "on" => format!("{rest}\n\n{}", team_on(at_once)),
         "off" => format!("{rest}\n\n{TEAM_OFF}"),
-        _ => typed.to_string(),
+        _ => match at_once {
+            Some(n) => format!("{rest}\n\n(Crew: at most {n} {} at once.)", mates(n)),
+            None => typed.to_string(),
+        },
     }
 }
 
@@ -142,7 +169,10 @@ impl Hub {
         if !matches!(mode, "on" | "off" | "auto") {
             return Err(format!("“{mode}” isn't a Crew setting"));
         }
-        if !self.write(|st| st.sessions.set_team_mode(sid, mode)) {
+        if !self.write(|st| {
+            let desk = super::crew_set::desk_of(st, sid).map(|d| crate::desk::lands::crew_of(&d).split);
+            st.sessions.set_team_mode(sid, &super::crew_set::own_pick(mode, "auto", desk))
+        }) {
             return Err("that session is gone".into());
         }
         self.changed();
@@ -156,7 +186,10 @@ impl Hub {
         if !matches!(mode, "auto" | "clean" | "wait") {
             return Err(format!("“{mode}” isn't a teammates setting"));
         }
-        if !self.write(|st| st.sessions.set_crew_commit(sid, mode)) {
+        if !self.write(|st| {
+            let desk = super::crew_set::desk_of(st, sid).map(|d| crate::desk::lands::crew_of(&d).back);
+            st.sessions.set_crew_commit(sid, &super::crew_set::own_pick(mode, "auto", desk))
+        }) {
             return Err("that session is gone".into());
         }
         self.changed();
@@ -169,7 +202,10 @@ impl Hub {
         if !matches!(mode, "always" | "code" | "never" | "commit") {
             return Err(format!("“{mode}” isn't a review setting"));
         }
-        if !self.write(|st| st.sessions.set_crew_review(sid, mode)) {
+        if !self.write(|st| {
+            let desk = super::crew_set::desk_of(st, sid).map(|d| crate::desk::lands::crew_of(&d).review);
+            st.sessions.set_crew_review(sid, &super::crew_set::own_pick(mode, "code", desk))
+        }) {
             return Err("that session is gone".into());
         }
         self.changed();
@@ -189,7 +225,11 @@ impl Hub {
     pub(crate) fn team_words(&self, sid: &str, text: &str) -> String {
         let lead = self.read(|st| st.sessions.origin(sid).filter(|o| o.hosted && o.harness == "claude" && st.desk.lead_of(sid).is_none()));
         match lead {
-            Some(_) => with_team(text, &self.read(|st| st.sessions.team_mode(sid))),
+            Some(_) => {
+                // Its own Crew switch, else its Desk's (hub/team/crew_set.rs).
+                let now = self.read(|st| super::crew_set::crew_now(st, sid));
+                with_team(text, &now.mode, now.at_once)
+            }
             None => text.to_string(),
         }
     }
@@ -251,15 +291,32 @@ mod tests {
 
     #[test]
     fn the_team_switch_adds_its_words_and_slash_team_is_on_for_one_message() {
-        assert_eq!(with_team("fix it", ""), "fix it", "auto: as typed");
-        assert_eq!(with_team("fix it", "on"), format!("fix it\n\n{TEAM_ON}"));
-        assert_eq!(with_team("fix it", "off"), format!("fix it\n\n{TEAM_OFF}"));
-        assert_eq!(with_team("/crew fix a and b", ""), format!("fix a and b\n\n{TEAM_ON}"));
-        assert_eq!(with_team("/crew fix a and b", "off"), format!("fix a and b\n\n{TEAM_ON}"), "/crew wins over the switch");
-        assert_eq!(with_team("/compact", "on"), "/compact", "a command goes as typed");
-        assert_eq!(with_team("! ls", "on"), "! ls");
-        assert_eq!(with_team("/crews", "on"), "/crews", "another command");
-        assert_eq!(with_team("/team fix it", "off"), "/team fix it", "not ours any more: as typed");
+        assert_eq!(with_team("fix it", "", None), "fix it", "auto: as typed");
+        assert_eq!(with_team("fix it", "on", None), format!("fix it\n\n{TEAM_ON}"));
+        assert_eq!(with_team("fix it", "off", None), format!("fix it\n\n{TEAM_OFF}"));
+        assert_eq!(with_team("/crew fix a and b", "", None), format!("fix a and b\n\n{TEAM_ON}"));
+        assert_eq!(with_team("/crew fix a and b", "off", None), format!("fix a and b\n\n{TEAM_ON}"), "/crew wins over the switch");
+        assert_eq!(with_team("/compact", "on", None), "/compact", "a command goes as typed");
+        assert_eq!(with_team("! ls", "on", None), "! ls");
+        assert_eq!(with_team("/crews", "on", None), "/crews", "another command");
+        assert_eq!(with_team("/team fix it", "off", None), "/team fix it", "not ours any more: as typed");
+    }
+
+    #[test]
+    fn a_desks_crew_at_once_is_in_the_on_words_and_the_skill() {
+        use super::super::crew_set::CrewNow;
+        let on = with_team("fix a and b", "on", Some(2));
+        assert_eq!(on, "fix a and b\n\n(Crew: on. Split this into its independent parts and hand each to its own named background teammate, as your team instructions say. At most 2 teammates at once.)");
+        assert_eq!(with_team("fix it", "off", Some(2)), format!("fix it\n\n{TEAM_OFF}"), "off: no crew, nothing of how many");
+        assert_eq!(with_team("fix it", "", Some(2)), "fix it\n\n(Crew: at most 2 teammates at once.)", "auto with a Desk: its number with each message");
+        assert_eq!(with_team("fix it", "auto", Some(1)), "fix it\n\n(Crew: at most 1 teammate at once.)");
+        assert_eq!(with_team("/compact", "", Some(2)), "/compact", "a command goes as typed");
+        let now = |mode: &str, at_once| CrewNow { mode: mode.into(), commit: String::new(), review: String::new(), rounds: 1, at_once };
+        assert_eq!(crew_rule(&now("", Some(4))), "- Run at most 4 teammates at once; start the next when one finishes.");
+        assert_eq!(crew_rule(&now("on", Some(1))), "- Run at most 1 teammate at once; start the next when one finishes.");
+        assert!(crew_rule(&now("off", Some(4))).starts_with("- Crew is off for this session"), "off: no teammates");
+        assert_eq!(crew_rule(&now("", None)), "", "no Desk: the skill as it was");
+        assert_eq!(crew_rule(&now("off", None)), "", "no Desk, Off picked: no new line either");
     }
 
     #[test]

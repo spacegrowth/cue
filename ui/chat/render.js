@@ -241,7 +241,7 @@ function chatHtml(it, s, harness, paged = false, page = null) {
   const dkChat = (page?.lines || page?.dkOut) && typeof dkFoldRows === "function";
   const hides = !dkChat ? fold?.hides : (at, t) => !!fold?.hides?.(at) || (!!t && dkTurnLeft(sid, ex, msgRows, t, !!page?.lines));
   const drawn = withSteps(stepsOf, s, ex, msgRows, chose.concat(ran, restarts, page?.extra || [], fold?.rows || [], chatWaitRows(s, page, K)), hides, page?.say);
-  const rows = dkChat ? dkFoldRows(drawn) : drawn;
+  const rows = pickLast(dkChat ? dkFoldRows(drawn) : drawn);
   // …so a page of Cue's log can be all the Desk's (a run of its updates and the lead's answers to them, as after an
   // install, #869) and draw nothing: the chat loads the next page by itself until enough of the conversation shows,
   // and says Loading earlier messages… meanwhile, never "No messages yet" over messages still in the log.
@@ -250,6 +250,22 @@ function chatHtml(it, s, harness, paged = false, page = null) {
   for (const o of page?.pending || []) rows.push(outboxRow(o, s, K(o.key || `p:${o.at}`), page));
   if (s?.send_at) rows.push(sendAtRow(s, page));
   return rows.length || filling ? (paged && sid && !page?.noOlder ? keyed(olderRow(sid, harness), "older") : "") + rows.join("") : ran.length ? ran.map((r) => r.html).join("") : `<div class="dim cv-empty" data-key="empty">No messages yet in this session.</div>`;
+}
+/** A chat's rows with your pick's line (#917, desk/cue_said.js cuePickedChat: "You picked F — #943 builds it") moved
+ *  below the holder's answer to it (#944): after every row that follows it, up to your next message. Cue tells the
+ *  holder at pick time, so its reply would otherwise sit under the line. */
+function pickLast(rows) {
+  const told = (h) => /^\s*<[a-z0-9]+\b[^>]*\bclass="[^"]*\bdk-pick-told\b/i.test(h || "");
+  const yours = (h) => /^\s*<[a-z0-9]+\b[^>]*\bclass="[^"]*\bmg-you\b/i.test(h || "");
+  if (!rows.some(told)) return rows;
+  const out = rows.slice();
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (!told(out[i])) continue;
+    let j = i + 1;
+    while (j < out.length && !yours(out[j]) && !told(out[j])) j++;
+    if (j > i + 1) out.splice(j - 1, 0, ...out.splice(i, 1));
+  }
+  return out;
 }
 /** Message `e`, the `n`th of chatHtml's thread, as drawn there: an ask, a decision, a card of a page's or Cue's own, a
  *  bubble of yours or the agent's reply; "" for one not drawn. `c`: what chatHtml worked out for the whole thread. */

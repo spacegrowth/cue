@@ -253,10 +253,11 @@ function ndPrefill() {
 /** Ready: what this Desk will do, a line per choice, each Change going back to its step. */
 function ndReady() {
   const m = ndF, s = m.set, name = ndEl.querySelector("#nd-name")?.value.trim() || "", folder = ndEl.querySelector("#nd-folder")?.value.trim() || "";
-  const run = (k) => { const ns = landsStepNames(m.steps[k]); return ns.length ? `Run ${ns.join(" · ")}` : "Run my steps"; };
+  // Steps with nothing typed are saved as Nothing (landsOut), so Ready says so.
+  const run = (k) => { const ns = landsStepNames(m.steps[k]); return ns.length ? `Run ${ns.join(" · ")}` : k === "after" ? "Nothing" : "Run my steps"; };
   const line = (k, t, step) => `<div class="nd-kv" data-nd-kv="${esc(k)}"><b>${esc(k)}</b><span class="nd-kv-t">${esc(t)}</span>${step ? `<button type="button" class="nd-lk" data-nd-goto="${step}">Change</button>` : ""}</div>`;
   const tests = { none: "Write none; Cue stops test runs", changed: "What they change; Cue stops whole-suite runs", changed_full: "What they change, then all before done", all: "All of them before done" }[s.tests] || ldfLabel(m, "tests");
-  const after = ldfNow(m, "after"), then = s.after === "install" ? "Build, install and restart Cue" : after === "deploy" ? `Deploy: ${ldfOneDeploy(m.steps.after) || "no command yet"}` : after === "command" ? run("after") : "Nothing";
+  const after = ldfNow(m, "after"), then = s.after === "install" ? "Build, install and restart Cue" : after === "deploy" ? (ldfOneDeploy(m.steps.after) ? `Deploy: ${ldfOneDeploy(m.steps.after)}` : "Nothing") : after === "command" ? run("after") : "Nothing";
   const where = `${{ copy: "Its own copy", shared: "The project's own folder", branch: "Its own branch" }[s.where] || s.where}, ${s.at_once} at once`;
   const crew = s.crew_split === "off" ? line("Crew members", "Never", 4) : [
     line("Crew members", `${ldfLabel(m, "crew_split")}, up to ${s.crew_at_once}`, 4),

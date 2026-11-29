@@ -562,6 +562,8 @@ impl Hub {
             "today": today::today(&st.answers, now),
             // Each project's Desk (desk.rs), "the owner" in it as your name (owner.rs).
             "desk": desk,
+            // Each Desk session's crew settings as they hold (#943; hub/team/crew_set.rs), in its Crew menu's words.
+            "crew_now": team::crew_set::crew_view(st),
         });
         // Not a question its Desk lead has first (desk/hub/lead/cleanup.rs).
         let items = st.items.iter().filter(|i| i.lead_has.is_none()).cloned().collect();
