@@ -374,6 +374,18 @@ CueBridge.area("desk", (w) => {
       return [...d.items.filter((i) => i.state === "done"), ...(d.older || [])].filter(after)
         .sort((a, b) => b.updated - a.updated || (a.id < b.id ? 1 : -1)).slice(0, take);
     },
+    // Every item a project has (#1024, All items), open and done, newest first, as short rows (desk/hub/core/view.rs
+    // AllRow): its items as the state has them and the older done ones (`older`); dropped ones left out.
+    desk_all: ({ project }) => {
+      const d = deskOf(project);
+      const saved = (s) => ({ needs_you: "working", paused: "working", needs_resume: "working", stopped: "working" })[s] || s;
+      return [...d.items, ...(d.older || [])].filter((i) => i.state !== "dropped").map((i) => ({
+        id: String(i.id), title: i.title || "", kind: i.kind || "task", state: saved(i.state), asks: i.state === "needs_you" || !!i.ask,
+        machine: !i.machine || i.machine === "This Mac" ? "" : i.machine, from_loop: i.from_loop || "", from_loop_name: i.from_loop_name || "",
+        holder: i.holder?.name || "", see: i.see || "", done_when: i.done_when || "", created: i.created || 0, updated: i.updated || 0,
+        done_at: i.done_at ?? (i.state === "done" ? i.updated || null : null), steps: i.steps || [], sent_back: (i.backs || []).length,
+      })).sort((a, b) => b.created - a.created || +b.id - +a.id);
+    },
     // The lead's own moves (#374), newest first, `take` after (beforeMs, beforeId): today's as the state has them and
     // the older ones kept only in Cue's database (`moves`, a project each); none from before the list was cleared.
     desk_moves: ({ project, beforeMs, beforeId, take }) => {

@@ -255,7 +255,7 @@ const keyTook = (step) => (e) => (step(e) ? (e.preventDefault(), true) : false);
  *  alone (e.stopPropagation()) and let the rest of these run, as Settings → Insights' chooser does. The main window
  *  adds its dialogs' (app/bind.js keyDeleteAsk); the mini window runs these too, before its own (mini.js keyHere). */
 const KEY_FIRST = [
-  keyTook(headViewKey), deskHomeKey, diffOverlayKey, fileViewKey,
+  keyTook(headViewKey), deskHomeKey, diffOverlayKey, allItemsKey, fileViewKey,
   keyTook(crewEsc), keyTook((e) => crewPageEsc(e) || crewListKey(e)), keyTook(crewBarKey),
   insChooserKey, deskAwayKey, extKey, deskKeyNote, keyTook(deskKey),
 ];

@@ -455,10 +455,11 @@ function deskCDoneLine(i) {
 /** A list on the green with the Board's drawer head: the arrow at the left, its name and count; the whole line folds it
  *  to that line. */
 /** `keep`: its rows stay in the page while it's folded, hidden, so it can slide open with them (deskCLowFold). */
-function deskCDrawer(key, label, n, hint, rows, none, open = !deskCFolds.has(key), keep = false) {
+/** `foot`: after its rows and their "↓ N more", the line into All items (desk/all.js). */
+function deskCDrawer(key, label, n, hint, rows, none, open = !deskCFolds.has(key), keep = false, foot = "") {
   // Just opened: its rows slide in, already as far in as the time since (a redraw meanwhile doesn't start it again).
   const since = Date.now() - (deskCOpened.get(key) || 0), anim = open && since < DESK_C_OPEN_MS ? ` dkn-opening" style="animation-delay:-${since}ms` : "";
-  return `<section class="dkn-dr${open ? "" : " fold"}" data-dkn-drawer="${key}"><button class="dkn-dh" data-desk-c-fold="${key}" aria-expanded="${open}">${DESK_C_ARROW(open)}${label} <span class="dkn-dn">${n}</span>${hint && (open || keep) ? `<span class="dkn-hint">· ${hint}</span>` : ""}</button>${open || keep ? `<div class="dkn-dl${anim}" data-dkn-list="${key}"${deskCFitStyle(key)}>${rows || `<div class="dkn-dnone">${none}</div>`}</div><button class="dkn-more" data-desk-c-all="${key}"${deskCFitBy.get(key) ? "" : " hidden"}>${deskCMoreBy.get(key) || ""}</button>` : ""}</section>`;
+  return `<section class="dkn-dr${open ? "" : " fold"}" data-dkn-drawer="${key}"><button class="dkn-dh" data-desk-c-fold="${key}" aria-expanded="${open}">${DESK_C_ARROW(open)}${label} <span class="dkn-dn">${n}</span>${hint && (open || keep) ? `<span class="dkn-hint">· ${hint}</span>` : ""}</button>${open || keep ? `<div class="dkn-dl${anim}" data-dkn-list="${key}"${deskCFitStyle(key)}>${rows || `<div class="dkn-dnone">${none}</div>`}</div><button class="dkn-more" data-desk-c-all="${key}"${deskCFitBy.get(key) ? "" : " hidden"}>${deskCMoreBy.get(key) || ""}</button>${foot}` : ""}</section>`;
 }
 /** Items' card, Up next and Done today each scroll. Up next and Done today, on the green, at rest end on a whole row:
  *  a list's height is cut to the last row that fits (what's left goes below it). Items' card keeps its size, so its
@@ -500,7 +501,7 @@ function deskCFitLists() {
       // Row by row, into each group's band (option A wraps a group in one): a cut never falls mid-row. Working's capped
       // list counts by its rows in sight, then as a whole: taller than the room, counted as one, it cut the card to
       // Working's heading alone, the rows under it out of reach behind the stacked headings.
-      const rows = [...el.querySelectorAll(":scope > :not(.dkn-band), :scope > .dkn-band > .dkn-gh, :scope > .dkn-band > .dkn-bb > *")].flatMap((r) => {
+      const rows = [...el.querySelectorAll(":scope > :not(.dkn-band), :scope > .dkn-band > .dkn-gh, :scope > .dkn-band > .dkn-bb > :not(.dkn-allln)")].flatMap((r) => {
         if (!r.matches(".dkn-wl")) return [r];
         const edge = r.getBoundingClientRect().bottom;
         return [...[...r.children].filter((c) => c.getBoundingClientRect().bottom <= edge + 1), r];
@@ -927,7 +928,9 @@ function deskCBand(key, label, list, extra = "", n = list.length, first = "") {
   // Working holds at most DESK_C_WORK_ROWS rows and scrolls within, with its own "↓ N more", so Waiting on you stays in sight.
   const body = key === "working" && list.length > DESK_C_WORK_ROWS ? `<div class="dkn-wl" data-dkn-list="working" data-dkn-cap${deskCWorkCap ? ` style="max-height:${deskCWorkCap}px"` : ""}>${rows}</div><button class="dkn-more dkn-wmore" data-desk-c-all="working"></button>` : rows;
   const say = DESK_C_GRP_SAY[key] ? `<em class="dkn-gsay">${DESK_C_GRP_SAY[key]}</em>` : "";
-  return `<section class="dkn-band dkn-b-${key}" data-dkn-band="${key}"><button class="dkn-gh" data-desk2b-group="${key}" data-desk-c-fold="${key}" aria-expanded="${open}"><i class="dkn-gdot" aria-hidden="true"></i>${label} <span>${n}</span>${say}</button>${open ? `<div class="dkn-bb">${body}</div>` : ""}</section>`;
+  // Waiting on you and Working end with the line into All items, filtered to them (desk/all.js).
+  const all = key === "you" || key === "working" ? allItemsLine(deskSelection(), key, n) : "";
+  return `<section class="dkn-band dkn-b-${key}" data-dkn-band="${key}"><button class="dkn-gh" data-desk2b-group="${key}" data-desk-c-fold="${key}" aria-expanded="${open}"><i class="dkn-gdot" aria-hidden="true"></i>${label} <span>${n}</span>${say}</button>${open ? `<div class="dkn-bb">${body}${all}</div>` : ""}</section>`;
 }
 
 // Blocked on you, which goes first of all, and Waiting on you, which shows after Working and Paused.
@@ -970,10 +973,13 @@ function deskCLowCols(project, d, g, heldIds) {
   // opening one folds the other (deskCLowFold slides it). Parked stays folded till you open it.
   // What you just added and isn't here yet (#940): "Adding…" at Up next's foot, where its item lands.
   const nq = g.queued, adding = deskQaPendingOf(project, d?.items), addN = adding.filter((p) => !p.failed).length;
-  const up = deskCDrawer("next", "UP NEXT", nq.length + addN, nq.length > 1 ? "drag to reorder" : "", nq.map(lowRow).join("") + adding.map(deskQaPendingRow).join(""), "Nothing up next.", deskCLowOpen() === "next", true);
-  const parked = g.held.length ? deskCDrawer("parked", "PARKED", g.held.length, "press Start to begin one", g.held.map(lowRow).join(""), "", deskCLowOpen() === "parked", true) : "";
-  const done = deskCDrawer("done", "DONE TODAY", doneToday.length, "", doneToday.map((i) => deskCLow(i, esc(deskCDoneLine(i)))).join(""), "Nothing done today.");
-  return `<div class="dkn-low"><div class="dkn-lcol">${up}${parked}</div>${done}</div>`;
+  // Each ends with the line into All items, filtered to it, and Show all items goes under Done today (desk/all.js,
+  // #1024): the full list is fetched the first time the Desk shows, for their counts.
+  allItemsWant(project, d);
+  const up = deskCDrawer("next", "UP NEXT", nq.length + addN, nq.length > 1 ? "drag to reorder" : "", nq.map(lowRow).join("") + adding.map(deskQaPendingRow).join(""), "Nothing up next.", deskCLowOpen() === "next", true, allItemsLine(project, "next", nq.length));
+  const parked = g.held.length ? deskCDrawer("parked", "PARKED", g.held.length, "press Start to begin one", g.held.map(lowRow).join(""), "", deskCLowOpen() === "parked", true, allItemsLine(project, "parked", g.held.length)) : "";
+  const done = deskCDrawer("done", "DONE TODAY", doneToday.length, "", doneToday.map((i) => deskCLow(i, esc(deskCDoneLine(i)))).join(""), "Nothing done today.", undefined, false, allItemsLine(project, "done", doneToday.length));
+  return `<div class="dkn-low"><div class="dkn-lcol">${up}${parked}</div><div class="dkn-lcol dkn-rcol">${done}${allItemsButton(project)}</div></div>`;
 }
 
 // ---------- clicks ----------
