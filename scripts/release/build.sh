@@ -58,8 +58,10 @@ restore_version() {
 # Both chip types, signed with the hardened runtime. Sets APP.
 build_app() {
   rustup target add x86_64-apple-darwin aarch64-apple-darwin >/dev/null
-  export TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/cue.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$KEY_PASSWORD"
-  local config='{"bundle":{"macOS":{"signingIdentity":"'"$IDENTITY"'","hardenedRuntime":true,"entitlements":"entitlements.plist"}}}'
+  # The update key and its password stay out of the build (and everything it runs): only make_update signs, so
+  # the build doesn't make its own update file, which would need them.
+  unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  local config='{"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"'"$IDENTITY"'","hardenedRuntime":true,"entitlements":"entitlements.plist"}}}'
   # Build paths (this Mac's home folder) are written into the app for error messages: rewrite them.
   export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$ROOT=/cue --remap-path-prefix=$HOME=/home"
   say "building (both chip types; a few minutes)…"
@@ -119,8 +121,8 @@ notarize_app() {
 make_update() {
   local sig
   tar -czf "$DIST/Cue.app.tar.gz" -C "$(dirname "$APP")" Cue.app
-  # (Without the build's key variables: the signer refuses a key given twice.)
-  # (The password through its variable, never as an argument: those show in `ps` while it runs.)
+  # (The key as a file only: the signer refuses a key given twice.)
+  # (The password through its variable, set for the signer alone, never as an argument: those show in `ps`.)
   env -u TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$KEY_PASSWORD" npx tauri signer sign -f "$HOME/.tauri/cue.key" "$DIST/Cue.app.tar.gz" >/dev/null
   sig="$(cat "$DIST/Cue.app.tar.gz.sig")"; rm "$DIST/Cue.app.tar.gz.sig"
   channel_py entry "$VERSION" "$NOTES" "$sig" "https://github.com/$REPO/releases/download/v$VERSION/Cue.app.tar.gz" "$DIST/update.json"
