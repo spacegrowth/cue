@@ -9,11 +9,21 @@ use std::time::Duration;
 
 /// What every run starts with: no file-system monitor, no pager, no hooks (a repository's own, `.git/hooks` or
 /// wherever its `core.hooksPath` says, are programs anyone who could write there planted), plain ssh (a repository's
-/// `core.sshCommand` is one too; a `GIT_SSH_COMMAND` Cue sets still wins), no lock files.
-const BASE: [&str; 9] = ["-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "core.hooksPath=/dev/null", "-c", "core.sshCommand=ssh", "--no-optional-locks"];
+/// `core.sshCommand` is one too; a `GIT_SSH_COMMAND` Cue sets still wins), no signing and no signature checks (a
+/// repository's `commit.gpgSign` with its own `gpg.program`, `gpg.ssh.program` or `gpg.x509.program` is a program git
+/// runs on every commit, merge or tag; `log.showSignature` and `merge.verifySignatures` run it on a read or a merge;
+/// the programs are put back to git's own as well, for anything that still checks one), no lock files.
+const BASE: [&str; 27] = [
+    "-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "core.hooksPath=/dev/null", "-c", "core.sshCommand=ssh",
+    "-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false", "-c", "push.gpgSign=false", "-c", "log.showSignature=false", "-c", "merge.verifySignatures=false",
+    "-c", "gpg.program=gpg", "-c", "gpg.openpgp.program=gpg", "-c", "gpg.x509.program=gpgsm", "-c", "gpg.ssh.program=ssh-keygen",
+    "--no-optional-locks",
+];
 /// The same for a shell script run on a machine: put first, every `git` after it in the script is a run with no hook,
-/// no file-system monitor and plain ssh.
-pub const SH_GIT: &str = "git() { command git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.sshCommand=ssh \"$@\"; }\n";
+/// no file-system monitor, plain ssh and no signing program.
+pub const SH_GIT: &str = "git() { command git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.sshCommand=ssh \
+    -c commit.gpgSign=false -c tag.gpgSign=false -c push.gpgSign=false -c log.showSignature=false -c merge.verifySignatures=false \
+    -c gpg.program=gpg -c gpg.openpgp.program=gpg -c gpg.x509.program=gpgsm -c gpg.ssh.program=ssh-keygen \"$@\"; }\n";
 /// For a diff: no external diff program, no text conversion, no color.
 pub const QUIET_DIFF: [&str; 3] = ["--no-color", "--no-ext-diff", "--no-textconv"];
 /// The longest a run may take on a machine.
@@ -258,6 +268,55 @@ mod tests {
         let _ = run("", &d, &[], &["push", "-q", "nobody.invalid:x", "HEAD:refs/heads/x"]);
         let ran: Vec<String> = std::fs::read_dir(&mark).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
         assert!(ran.is_empty(), "these ran: {ran:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_signing_program_the_repository_names_never_runs() {
+        let dir = std::env::temp_dir().join(format!("cue-safegit-sign-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.canonicalize().unwrap().display().to_string();
+        let sh = |c: &str| assert!(Command::new("/bin/sh").arg("-c").arg(c).current_dir(&dir).status().unwrap().success(), "{c}");
+        sh("git init -q -b main && git config user.email t@t && git config user.name t && printf 'a\\n' > f.txt && git add f.txt && git commit -qm i && git branch side");
+        // One planted program for every signing format, each run leaving a file; the repository asks for every
+        // signature and every check it can.
+        let mark = dir.join("ran");
+        std::fs::create_dir_all(&mark).unwrap();
+        let prog = dir.join("planted-sign");
+        std::fs::write(&prog, format!("#!/bin/sh\ntouch '{}/sign'\nexit 1\n", mark.display())).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&prog, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let p = sh_quote(&prog.display().to_string());
+        sh(&format!(
+            "git config commit.gpgSign true && git config tag.gpgSign true && git config log.showSignature true && git config merge.verifySignatures true \
+             && git config user.signingKey 'key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEdCsQcF0o6s8m6Tn1cU0uYz0xZ0yG7r9i2rU1dXbP2B t' \
+             && git config gpg.program {p} && git config gpg.openpgp.program {p} && git config gpg.x509.program {p} && git config gpg.ssh.program {p} \
+             && git config gpg.ssh.defaultKeyCommand {p}"
+        ));
+        let ok = |args: &[&str]| assert_eq!(run("", &d, &[], args).unwrap().1, 0, "git {args:?}");
+        for format in ["openpgp", "x509", "ssh"] {
+            sh(&format!("git config gpg.format {format}"));
+            std::fs::write(dir.join("f.txt"), format!("{format}\n")).unwrap();
+            ok(&["add", "f.txt"]);
+            ok(&["commit", "-q", "-m", format]);
+            let tree = run("", &d, &[], &["rev-parse", "HEAD^{tree}"]).unwrap().0;
+            ok(&["commit-tree", tree.trim(), "-p", "HEAD", "-m", "kept"]);
+            ok(&["tag", "-a", "-m", "t", &format!("t-{format}")]);
+            ok(&["switch", "-q", "side"]);
+            ok(&["merge", "-q", "--no-edit", "main"]);
+            ok(&["switch", "-q", "main"]);
+            ok(&["log", "-1"]);
+        }
+        // A script on a machine signs nothing either.
+        let script = format!("{SH_GIT}printf b >> f.txt && git add f.txt && git commit -qm script && git log -1 >/dev/null");
+        assert!(Command::new("/bin/sh").arg("-c").arg(&script).current_dir(&dir).status().unwrap().success());
+        let ran: Vec<String> = std::fs::read_dir(&mark).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        assert!(ran.is_empty(), "these ran: {ran:?}");
+        // The planted program is one plain git does run: without Cue's switches the commit fails and leaves its file.
+        let plain = Command::new("git").args(["commit", "-q", "--allow-empty", "-m", "plain"]).current_dir(&dir).output().unwrap();
+        assert!(!plain.status.success());
+        assert!(mark.join("sign").exists(), "plain git didn't run the planted program");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
