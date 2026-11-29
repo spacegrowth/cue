@@ -1,5 +1,5 @@
 // Loops as you use them: each scenario a private debug Cue (its own CUE_HOME and HOME, quiet), fresh git repos under
-// $TMPDIR, the real `claude` CLI, and only the window's own commands (invoke, as ui/loops.js calls them:
+// $TMPDIR, the real `claude` CLI, and only the window's own commands (invoke, as ui/loops/*.js call them:
 // loop_save, loop_start, loop_act, loop_decide, loop_runs, loops_list). Opt in: it spends real tokens. Run ./run.sh.
 //   node loops.mjs [scenario numbers or names…]     CUE_REAL_JOBS (default 3) at once, CUE_REAL_CAP ($ a scenario, default 3)
 // Nothing here reaches your Cue, its data, or your projects: Claude Code's login is your keychain, linked in; nothing

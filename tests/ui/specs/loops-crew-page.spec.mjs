@@ -1,4 +1,4 @@
-// A lead's crew page with Loops in it (ui/loops.js lpCrew*, through core/addon.js addOn.crewPage*): a plain crew has
+// A lead's crew page with Loops in it (ui/loops/crew.js lpCrew*, through core/addon.js addOn.crewPage*): a plain crew has
 // no When row; on a loop's lead, the run on the same page (its head, its band: rules, runs, this run's rounds, its notes,
 // its limits; its gates in Needs you, its decisions in the lead's stream with Undo this as the run's Change);
 // a run's mark on its band, like every way into a run, opens the Loops tab with its loop picked and that run on its

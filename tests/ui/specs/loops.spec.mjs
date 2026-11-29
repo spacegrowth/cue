@@ -5,7 +5,7 @@
 // Crew, Runs). Right, "This loop": Waiting on you (each ask as a card with its buttons), Finish line, Spend, Up next
 // (Pause before it); with nothing picked, how the day went.
 // Every way into a run (Start, the chat's loop card, the Board's chip, the waiting chip, a notification) opens Loops with
-// that loop picked (ui/loops.js lpGoto): a loop never takes the whole window.
+// that loop picked (ui/loops/form.js lpGoto): a loop never takes the whole window.
 import { test, expect } from "./cue.mjs";
 
 const toLoops = (page) => page.locator('[data-view="loops"]').click();

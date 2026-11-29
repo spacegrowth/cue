@@ -481,7 +481,7 @@ fn start_with(h: &Arc<Hub>, id: &str, cwd: &str, fresh: bool) -> Result<Run, Str
     }
     let dir = dir.as_str();
     let opts = StartOpts { hosted: true, perm: "auto".into(), ..Default::default() };
-    // Its lead is named as the loop is (the window marks it with the loop icon: loops.js lpNameMark).
+    // Its lead is named as the loop is (the window marks it with the loop icon: ui/loops/clicks.js addOn.nameMark).
     let called = if l.more.name.trim().is_empty() { l.goal.trim() } else { l.more.name.trim() };
     let name: String = called.chars().take(60).collect();
     let started = crate::ipc::start_hosted(h, crate::hosted::Agent::Claude, dir, "", &name, &opts, &[]).map_err(|e| match e.strip_prefix(crate::ipc::UNTRUSTED) {
