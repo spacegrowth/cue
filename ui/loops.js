@@ -1669,10 +1669,9 @@ async function lpShowFile(id, n) {
   diffOverlay(lpRunName(r), "Changed since it began", files, n);
 }
 
-/** Diff: the run's session on its Diff tab (the Diff extension), else what to turn on. */
+/** Diff: the run's session on the Board, on its Files tab (chat/tabs.js). */
 function lpShowDiff(sid) {
-  if (!extOf("diff")?.enabled) return toast("Turn on Diff in Settings → Extensions to see the changes");
-  extTabOf.set(sid, "diff");
+  chatTabSetBoard(sid, "files");
   setActive(null, sid);
 }
 

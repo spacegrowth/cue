@@ -78,6 +78,12 @@ function namesIn(src) {
       const l = p.node.left;
       if (l.type === "MemberExpression" && !l.computed && l.object.type === "Identifier" && ["window", "globalThis", "self"].includes(l.object.name)) onWindow.add(l.property.name);
     },
+    // Object.defineProperty(globalThis, "foo", …) (desk/desk.js deskTab, a getter and setter): a global too.
+    CallExpression(p) {
+      const { callee, arguments: a } = p.node;
+      if (callee.type === "MemberExpression" && !callee.computed && callee.object.type === "Identifier" && callee.object.name === "Object" && callee.property.name === "defineProperty"
+        && a[0]?.type === "Identifier" && ["window", "globalThis", "self"].includes(a[0].name) && a[1]?.type === "StringLiteral") onWindow.add(a[1].value);
+    },
     ReferencedIdentifier(p) {
       const name = p.node.name;
       if (p.scope.getBinding(name) || free.has(name)) return;
