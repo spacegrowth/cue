@@ -26,7 +26,7 @@ test.describe("the lead's Reviewing line follows the member's review", () => {
   test.beforeEach(async ({ cue, page }) => {
     await cue.open("world-team");
     await page.locator(`.nrow[data-big="${TEAM_ASK}"]`).click();
-    await page.locator('.mt-row.need [data-act="allow"]').click();
+    await page.locator('.ag-board .ag-row.need [data-act="allow"]').click();
     await page.waitForFunction((id) => !state.items.some((i) => i.id === id), TEAM_ASK);
   });
   const line = (page) => page.locator(".active-pane .cv-rv");
@@ -42,9 +42,11 @@ test.describe("the lead's Reviewing line follows the member's review", () => {
     await setUp(cue, { state: "reviewed", review: FIXES, recommendation: "send fixes", findings: FIXES.split("\n").slice(1, 3) }, thread([FIXES]));
     await expect(line(page)).toHaveText("Review of skill: 2 fixes to send·Send fixes·See review");
     await expect(page.locator(".active-pane .cv-agent", { hasText: "Recommendation" }), "the review stays folded").toHaveCount(0);
-    // See review: the crew's tray opens on its full review, under the member's row (as Full review there does).
+    // See review: the member's row in the agents list opens on its findings and its full review (as Full review does).
     await line(page).locator("[data-mt-see]").click();
-    await expect(page.locator(".crew-tray .mt-review")).toContainText("the steps skip the review");
+    const row = page.locator('.ag-board .ag-w[data-key="ag:lead|id-skill"]');
+    await expect(row.locator(".mt-fx li")).toHaveCount(2);
+    await expect(row.locator(".mt-review")).toContainText("the steps skip the review");
     await line(page).locator('[data-mt-act="fixes"]').click();
     expect((await cue.called("team_action", { action: "fixes" })).args).toMatchObject({ sessionId: "lead", agent: "id-skill" });
   });

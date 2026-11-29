@@ -34,7 +34,7 @@ test("a tool approval on an item's session waits on you as that item, and leaves
   });
   await openDesk(page);
   await expect.poll(() => waitingIds(page)).toEqual(["d1", "d2", "d5"]);
-  await expect(statusOf(page, "d5")).toHaveText("Asks you");
+  await expect(statusOf(page, "d5")).toHaveText("Needs your OK");
   // B2: rows carry no answer buttons (asserted gone); Allow is on the item's page.
   await expect(page.locator('.dkn-card [data-desk-item="d5"] [data-desk-decision]')).toHaveCount(0);
   await page.locator('.dkn-card [data-desk-item="d5"] .dkn-tt').click();

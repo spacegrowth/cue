@@ -14,6 +14,26 @@ impl Sessions {
             .collect()
     }
 
+    /// Working Claude Code sessions in a tmux pane on this Mac, whose spinner word Cue reads off the pane: (id, pane).
+    /// Never a machine's (a capture over SSH every couple of seconds costs too much) nor a hosted one's.
+    pub fn spinner_panes(&self) -> Vec<(String, String)> {
+        self.0.values()
+            .filter(|s| s.state == "working" && s.origin.harness == "claude" && !s.origin.hosted && s.origin.machine.is_empty() && !s.origin.tmux_pane.is_empty())
+            .map(|s| (s.origin.session_id.clone(), s.origin.tmux_pane.clone()))
+            .collect()
+    }
+
+    /// The spinner word its terminal shows now ("": none). Only while it works. True when it changed.
+    pub fn set_spinner(&mut self, session_id: &str, word: &str) -> bool {
+        match self.0.get_mut(session_id) {
+            Some(s) if s.spinner != word && (word.is_empty() || s.state == "working") => {
+                s.spinner = word.to_string();
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub fn set_turn_base(&mut self, session_id: &str, base: Option<crate::changes::Base>) {
         if let Some(s) = self.0.get_mut(session_id) {
             if let Some(b) = &base {

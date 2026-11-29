@@ -181,7 +181,7 @@ button.mt-name:hover, .mt-name.on { text-decoration: underline; text-underline-o
 .cp-dec .cd-row.big .cd-at, .cp-dec .cd-row.big .cd-back { align-self: center; }
 .cp-dec .cd-sub { display: contents; }
 .cp-dec .cd-tag { order: -1; }
-.cp-dec .cd-row.big .cd-what { flex: 1 1 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: var(--type-body); line-height: 1.4; }
+.cp-dec .cd-row.big .cd-what { flex: 1 1 0; min-width: 0; font-weight: 400; white-space: normal; overflow-wrap: anywhere; font-size: var(--type-body); line-height: 1.4; }
 .cp-dec .cd-row.big .cd-what code { font: var(--type-small)/var(--type-small-lh) var(--mono); }
 .cp-dec .cd-sub .cd-why { flex: 0 1 auto; max-width: 40%; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
 .cp-dec .cd-back { height: 24px; font-size: var(--type-small); line-height: var(--type-small-lh); background: var(--panel); }
@@ -338,7 +338,7 @@ button.cpb-who:hover { text-decoration: underline; text-underline-offset: 2px; }
 .crew-menu .team-sw { align-self: flex-start; }
 .crew-foot { margin-top: 2px; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
 .team-sw { flex: none; display: inline-flex; align-items: center; gap: 1px; height: 30px; padding: 2px; box-sizing: border-box; border-radius: var(--radius-btn); background: var(--panel-2); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; }
-.team-sw button { height: 26px; padding: 0 8px; border-radius: var(--radius-qp); color: var(--muted); }
+.team-sw button { white-space: nowrap; height: 26px; padding: 0 8px; border-radius: var(--radius-qp); color: var(--muted); }
 .team-sw button:hover { color: var(--ink); }
 .team-sw button.on { color: var(--ink); background: var(--panel); box-shadow: 0 0 0 1px var(--line); }
 

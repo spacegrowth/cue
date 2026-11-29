@@ -1,8 +1,8 @@
 // The mini window (ui/mini.html), its chat drawn by Cue's own chat code: a crew lead's chat (world-team) at the notch
 // and on the rail, each a screenshot compared with its baseline (shots.mjs), as screens.spec.mjs does the main window's.
-// mini-notch: the lead's chat under the notch's head, its crew's tray closed to its line: Cue's bubble (its member's
-// review folded in), the lead's steps under it, the box with its quick phrases. mini-rail: the rail's panel, the tray
-// open on hub's ask (Deny and Allow on its row). The fixture checks every script ran (no page or console error).
+// mini-notch: the lead's chat under the notch's head: Cue's bubble (its member's review folded in), the lead's steps
+// under it, its agents list (its crew among them), the box with its quick phrases. mini-rail: the rail's panel, hub's
+// ask on its row in the agents list (Deny and Allow on it). The fixture checks every script ran (no page or console error).
 import { test, expect } from "./cue.mjs";
 import { NOW } from "./clock.mjs";
 import { compareShot } from "./shots.mjs";
@@ -36,23 +36,17 @@ async function openLead(cue, page, shape) {
   await page.locator('.m-tab.on[data-mopen="lead"]').waitFor();
   await page.locator(".m-chat .ap-chat .stx-fold").waitFor();
 }
-/** The crew's tray open or closed, as `open` says (it opens by itself while one of the crew waits on you). */
-async function showCrew(page, open) {
-  const b = page.locator(".m-chat [data-mt-open]").first();
-  if ((await b.getAttribute("aria-expanded")) !== String(open)) await b.click();
-  await expect(b).toHaveAttribute("aria-expanded", String(open));
-}
-
 for (const shape of ["notch", "rail"]) {
   test(`mini: ${shape}, a crew lead's chat`, async ({ cue, page }) => {
     await openLead(cue, page, shape);
     // Cue's own bubbles (not yours), each with its member's review folded in, and no copy of the chat of its own.
     await expect(page.locator(".m-chat .cue-you")).toHaveCount(2);
     await expect(page.locator(".m-chat .cue-you [data-ask-open$=':review']")).toHaveCount(2);
-    await expect(page.locator(".m-chat .crew-tray")).toHaveCount(1);
+    // Its crew is in its agents list, no drawer on the box.
+    await expect(page.locator(".m-chat .crew-tray")).toHaveCount(0);
+    await expect(page.locator(".m-chat .ag-board .ag-w", { hasText: "hub" })).toHaveCount(1);
     await expect(page.locator(".m-chat .quick .qp")).toHaveCount(3);
-    await showCrew(page, shape === "rail");
-    if (shape === "rail") await page.locator('.m-chat .mt-row.need [data-act="allow"]').waitFor();
+    if (shape === "rail") await page.locator('.m-chat .ag-board .ag-row.need [data-act="allow"]').scrollIntoViewIfNeeded();
     else {
       // The notch's chat is short: scrolled up to Cue's last bubble, the lead's steps under it (once it's done going
       // to its end as it opened, mini.js toLatest).
@@ -73,10 +67,8 @@ for (const shape of ["notch", "rail"]) {
 // its ask, a quick phrase sends to the lead, and the review folded into Cue's bubble unfolds.
 test("mini: the chat's buttons work as in Cue's window", async ({ cue, page }) => {
   await openLead(cue, page, "rail");
-  await showCrew(page, true);
-  await page.locator('.m-chat .mt-row.need [data-act="allow"]').click();
+  await page.locator('.m-chat .ag-board .ag-row.need [data-act="allow"]').click();
   await cue.called("respond", { id: "n1793984390004" });
-  await showCrew(page, false);
   await page.locator(".m-chat .cue-you", { hasText: "Asked for handoff's review" }).locator('[data-ask-open$=":review"]').click();
   await page.locator(".m-chat .cue-you .mg-full", { hasText: "Recommendation" }).waitFor();
   await page.locator('.m-chat .quick .qp[data-phrase="Go ahead"]').click();

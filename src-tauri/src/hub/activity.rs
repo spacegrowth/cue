@@ -55,8 +55,20 @@ impl Hub {
         self.watch_scripts();
         self.note_task_failures();
         self.watch_compacting(now);
+        self.read_spinners(now);
         self.put_reads(reads, now);
         self.read_about();
+    }
+
+    /// Claude Code's spinner word for each working terminal session on this Mac, read off its pane on a thread of its
+    /// own (terminal/spinner.rs): what the last read saw goes on the sessions; one whose pane showed none is cleared.
+    fn read_spinners(&self, now: u64) {
+        let panes = self.read(|st| st.sessions.spinner_panes());
+        let Some(seen) = crate::terminal::spinner::look(panes, now) else { return };
+        let changed = self.write(|st| seen.iter().fold(false, |ch, (sid, word)| st.sessions.set_spinner(sid, word.as_deref().unwrap_or("")) | ch));
+        if changed {
+            self.changed();
+        }
     }
 
     /// Your latest request to each Claude session the window lists, read again off the tick (`about`: each

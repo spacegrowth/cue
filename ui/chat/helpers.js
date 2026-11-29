@@ -4,7 +4,7 @@
 // terminal and no way to message it: not a session, so no card of its own. A teammate is an agent started
 // with a name that stays after its task. A script is a shell command run in the background. Each is one row
 // (bgRow): in the list above the message box while it runs, so chatting on doesn't scroll it away; under
-// the step that started it once it's over; and all of it in the session's Agents and Scripts tabs (background.js).
+// the step that started it once it's over; and all of it in the session's Agents tab (background.js).
 let helperView = null;          // { sid, id }: the agent whose full view fills the chat area (helperPane); id null: the newest still running, once its feed is in
 const helpersOf = (sid) => stepFeeds.get(sid)?.helpers || [];
 const helperRunning = (h) => !!h.running;
@@ -67,7 +67,7 @@ function helperViewed(sid) {
     else if (stepFeeds.has(sid)) helperView = null;   // nothing running any more: the chat
     if (!newest) return null;
   }
-  // Not in the live feed: an earlier one opened from the Agents or Scripts tab, once it's read.
+  // Not in the live feed: an earlier one opened from the Agents tab, once it's read.
   return helpersOf(sid).find((h) => h.id === helperView.id) || bgFull(sid, helperView.id);
 }
 /** The line Claude Code ends a background command's output file on: "[exited with code N]", or
@@ -99,8 +99,8 @@ function bgClock(ms) {
 }
 /** One piece of background work as one row, drawn like a step line. An agent or a teammate is an agent's row
  *  (agents.js agentRow); a script: its mark, what it ran, how long (or how it ended) in grey, the live dot (amber,
- *  with how long it's been quiet), and its newest line in grey at the right. A click opens it in full. `times`
- *  (the Agents and Scripts tabs): when it started, when it ended, and how long it took. */
+ *  with how long it's been quiet), and its newest line in grey at the right. A click opens it in full. `times`:
+ *  when it started, when it ended, and how long it took. */
 function bgRow(sid, h, times = false) {
   if (!h.script) return agentRow(helperAgent(sid, h), times);
   const running = helperRunning(h), end = scriptEnd(h);
@@ -126,7 +126,7 @@ function bgCounts(s) {
   return { scripts, agents, failed };
 }
 /** Session `sid`'s scripts that failed since its turn ended (its chat's full rows): they stay in its tray, red, and
- *  the Scripts tab counts them, till its next turn starts. */
+ *  the Agents tab counts them, till its next turn starts. */
 function bgFailedScripts(sid) {
   const s = sessionOf(sid);
   if (!s || s.state === "working") return [];
@@ -400,32 +400,37 @@ function helperPane(sid, h) {
   const body = `<div class="bg-view-meta" data-key="meta">${h.teammate ? `<span>${esc(h.desc)}</span>` : ""}${model ? `<span>${esc(model)}</span>` : ""}${tok ? `<span>${tok}</span>` : ""}<span>${running ? `<span data-helper-span="${h.started_ms}">${helperSpan(h)}</span> so far` : h.teammate ? "idle" : `${AGENT_WORDS[agentState(h)]} · ${helperSpan(h)}`}</span>${helperStuck(h) ? `<span>${helperQuiet(h)}</span>` : ""}<span>${h.items.filter((x) => x.t === "step").length + (h.more || 0)} steps</span></div>
     ${h.more ? `<div class="stx-more dim" data-key="more">${h.more} earlier steps not shown</div>` : ""}
     ${agentChatHtml(sid, h, { ask: (t?.asked || "").trim(), by: nameOf(sid, sessionOf(sid)?.project), answer: t?.summary || "" })}`;
+  // A crew member: what its row's menu had, Diff and Stop, at its foot.
+  const crewBtns = t ? `${(t.files || []).length || t.worktree ? `<button class="btn" data-mt-act="diff" data-mt-sid="${esc(sid)}" data-mt-agent="${esc(t.agent_id || t.call)}">Diff</button>` : ""}${["working", "queued", "reviewing"].includes(t.state) ? `<button class="btn deny" data-mt-act="stop" data-mt-sid="${esc(sid)}" data-mt-agent="${esc(t.agent_id || t.call)}">Stop</button>` : ""}` : "";
   // Finished with a reply: a button puts it in the session's message box (only there; you send it).
-  if (h.teammate && h.name) return { bar, body, foot: teammateFoot(sid, h) };
+  if (h.teammate && h.name) return { bar, body, foot: teammateFoot(sid, h, crewBtns) };
   const toBox = !running && tail ? `<button class="btn" data-helper-reply="${esc(`${sid}|${h.id}`)}">Put reply in the box</button>` : "";
-  const foot = helperViewFoot(running, running ? `Running inside this session's turn. It reports to the session, not to you.` : `What it reported went into the session's next reply.`, toBox);
+  const foot = helperViewFoot(running, running ? `Running inside this session's turn. It reports to the session, not to you.` : `What it reported went into the session's next reply.`, (t ? crewBtns : helperStopBtn(sid, h)) + toBox);
   return { bar, body, foot };
 }
-/** The top of a full view: ‹ Back, to the Agents or Scripts tab it was opened from, else the chat (the tab
- *  lists the session's other background work). */
-const helperBack = (sid) => `<button class="bg-back" data-helper-back="1"><span class="bg-back-ch">‹</span>Back to ${bgTabName(sid) || "chat"}</button>`;
-const helperViewBar = (sid) => `<div class="bg-view-head" data-key="head">${helperBack(sid)}</div>`;
+/** The way back from a full view: ‹ Agents, to the Agents tab it was opened from, else ‹ Chat (opened from a row on
+ *  the box). It's the view's only way back (Esc too): no Go to chat at its foot. */
+const helperBack = (sid) => `<button class="bg-back" data-helper-back="1"><span class="bg-back-ch">‹</span>${bgTabName(sid) || "Chat"}</button>`;
 /** A teammate's foot: its messages reach its lead by themselves (and show in the lead's chat), so there's
  *  nothing to send from here. */
-function teammateFoot(sid, h) {
-  return helperViewFoot(helperRunning(h), `Its messages go to ${esc(nameOf(sid, sessionOf(sid)?.project))} by themselves.`);
+function teammateFoot(sid, h, extra = "") {
+  return helperViewFoot(helperRunning(h), `Its messages go to ${esc(nameOf(sid, sessionOf(sid)?.project))} by themselves.`, extra);
 }
-const helperViewFoot = (live, text, extra = "") => `<div class="foot bg-view-foot">${live ? `<span class="dot-live"></span>` : ""}<span class="dim">${text}</span><span class="grow"></span>${extra}<button class="btn primary send" data-helper-back="1">Go to chat</button></div>`;
+const helperViewFoot = (live, text, extra = "") => `<div class="foot bg-view-foot">${live ? `<span class="dot-live"></span>` : ""}<span class="dim">${text}</span><span class="grow"></span>${extra}</div>`;
+/** Stop on a running background agent's or script's view: its session is asked to stop it (agents.js agentWake). */
+const helperStopBtn = (sid, h) => helperRunning(h) ? `<button class="btn deny" data-ag-wake="stop" data-ag-sid="${esc(sid)}" data-ag-id="${esc(h.id)}" data-ag-name="${esc(bgName(h))}"${h.script ? ` data-ag-script="1"` : ""}>Stop</button>` : "";
 /** A background script in full: the command it ran and its output at full height (the tail Cue has of
  *  it, following the newest line), and once it ended, how. */
 function scriptPane(sid, h) {
   const running = helperRunning(h);
   const shown = h.output.length, all = h.lines || shown;
-  const bar = helperViewBar(sid);
-  const body = `<div class="bg-view-title script" data-key="title">${bgIcon(h)}<span>${esc(h.desc)}</span><span class="bg-view-kind">script</span>${running ? liveDot(h) : ""}</div>
-    <div class="bg-view-meta" data-key="meta">${running ? `<span><span data-helper-span="${h.started_ms}">${helperSpan(h)}</span> so far</span>` : `<span class="${h.failed ? "bad" : ""}">${scriptEnd(h)} · ${helperSpan(h)}</span>`}${helperStuck(h) ? `<span>${helperQuiet(h)}</span>` : ""}<span>${all} line${all === 1 ? "" : "s"}${all > shown ? ` · last ${shown} shown` : ""}</span></div>
+  // The head every agent's view has (agents.js agentHead): ‹ Agents, its mark, what it ran, SCRIPT, how it is.
+  const end = scriptEnd(h), st = running ? `<span class="pill soft ${helperStuck(h) ? "stuck" : "busy"}">${liveDot(h)}running</span>` : `<span class="${h.failed ? "bad" : "dim"}">${end}</span>`;
+  const bar = `<div class="bg-view-head ag-view-head" data-key="head">${helperBack(sid)}${bgIcon(h)}<b class="ag-view-name script">${esc(h.desc)}</b><span class="role ag-kind">SCRIPT</span>${st}</div>`;
+  const body = `<div class="bg-view-meta" data-key="meta">${running ? `<span><span data-helper-span="${h.started_ms}">${helperSpan(h)}</span> so far</span>` : `<span class="${h.failed ? "bad" : ""}">${scriptEnd(h)} · ${helperSpan(h)}</span>`}${helperStuck(h) ? `<span>${helperQuiet(h)}</span>` : ""}<span>${all} line${all === 1 ? "" : "s"}${all > shown ? ` · last ${shown} shown` : ""}</span></div>
     ${h.command && h.command !== h.desc ? `<div class="bg-cmd" data-key="cmd">${esc(h.command)}</div>` : ""}
     ${shown ? `<div class="bg-out bg-view-out" data-key="out" data-bg-scroll="${esc(`${sid}|${h.id}|full`)}">${h.output.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : `<div class="dim" data-key="none">${running ? "No output yet." : "It wrote nothing."}</div>`}`;
-  const foot = helperViewFoot(running, running ? `Running in the background. Its output goes to the session when it ends.` : h.stopped ? `It was stopped before it ended. Its output up to then is here.` : h.failed ? `It ended with an error. The session was told, and its output is here.` : `It finished. The session was told, and its output is here.`);
+  const whose = esc(nameOf(sid, sessionOf(sid)?.project));
+  const foot = helperViewFoot(running, running ? `Running in the background. Its output goes to ${whose} when it ends.` : h.stopped ? `It was stopped before it ended. Its output up to then is here.` : h.failed ? `It ended with an error. The session was told, and its output is here.` : `It finished. The session was told, and its output is here.`, helperStopBtn(sid, h));
   return { bar, body, foot };
 }

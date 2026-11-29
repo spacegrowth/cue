@@ -143,7 +143,9 @@ function withSteps(sid, s, ex, rows, extra = [], hides = null, say = null) {
       }));
     })
     .filter((b) => !hides?.(b.at, b.turn))
-    .concat(extra)
+    // A crew-log row (a judgment call, `decided`) older than the first message drawn waits till Earlier messages
+    // reaches its time: drawn now, every older one would stack at the top, then move up as each page loads.
+    .concat(ex.length ? extra.filter((x) => !("decided" in x) || x.at >= first) : extra)
     .filter((b) => b.html)
     .sort((a, b) => a.at - b.at);
   if (!blocks.length) return rows;
@@ -377,7 +379,7 @@ function chatAgentHtml(c, e, n) {
   // Listen and Read go together: a reply worth hearing is worth reading set larger (Read shows wherever Listen does).
   // A page's own split of a reply (the Desk's item chat: its own lines out, a stop hook's checklist folded under it).
   const split = page?.reply?.(e, key);
-  const said = addOn.reply(sid, split ? split.text : e.text), listen = sid && proseWords(said.text, page?.lines) >= LISTEN_WORDS;
+  const said = withoutLogged(addOn.reply(sid, split ? split.text : e.text), page), listen = sid && proseWords(said.text, page?.lines) >= LISTEN_WORDS;
   // A Desk chat (#688): its Desk lines taken out for the count line around it; a reply of nothing but those leaves whole.
   const draw = (run) => md(said.text, { runIn: s?.session_id, lines: page?.lines, refs: page?.refs, run });
   const talk = page?.lines && typeof dkReplyTake === "function" ? dkReplyTake(draw) : null;
@@ -390,6 +392,15 @@ function chatAgentHtml(c, e, n) {
   return `<div class="cv-agent mg-agent ${folded ? "folded" : ""} ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""} data-at="${e.at_ms}">${quiet}<div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms)}${n === lastAgent ? toldMeta(s) : ""}</div>
       <div class="msg mg-text cv-text">${body}</div>${split?.after || ""}${said.after}${thumbs(e.images)}${localImages(e.text)}
       <div class="mg-f cv-acts">${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}${page?.noActs ? "" : fwdBtn(key, e.text, project, sid)}${foldable ? `<button class="mg-lk cv-more" data-msg="${esc(key)}">${folded ? "Show all" : "Fold"}</button>` : ""}</div>${follow}</div>`;
+}
+/** A reply's DECIDED lines that are in the chat already as their own row (the lead's crew log, team.js
+ *  crewDecidedRows, each with Undo this): left out of the reply's "Decided on its own" box, so a call shows once. */
+function withoutLogged(said, page) {
+  const norm = (t) => t.replace(/[*_`]/g, "").replace(/\s+/g, " ").replace(/[.;:,\s]+$/, "").trim().toLowerCase();
+  const calls = (page?.extra || []).filter((x) => x.decided).map((x) => norm(x.decided)).filter(Boolean);
+  if (!calls.length || !/DECIDED:/.test(said.text)) return said;
+  const logged = (l) => DECIDED_LINE.test(l) && calls.some((c) => norm(l.replace(DECIDED_LINE, "")).startsWith(c));
+  return { ...said, text: said.text.split("\n").filter((l) => !logged(l)).join("\n") };
 }
 /** Send to… on an agent's words, the ↗ alone like Read's book, always shown, right after Read: the one button every chat that talks to a session draws (#854): this chat's, the
  *  Board's, the Desk's item and session chats, a crew member's (helpers.js agentChatHtml) and a parked session's
@@ -540,8 +551,10 @@ function restartLine(sid, r, latest) {
 }
 /** Under the chat: where the session is now, and while any of its background agents run, their tray, whatever
  *  state it's in (working on your message, your turn, waiting on them), so they never drop out of sight. */
-function statusLine(it, s) {
-  const tray = s?.session_id ? agentTray(s.session_id) : "";
+function statusLine(it, s, board = false) {
+  // The Board's chat: its helpers' list sits on the box, out of the chat's scroll (chat/pane.js paneFoot); the Desk's
+  // keeps its own rows here.
+  const tray = s?.session_id && !board ? agentTray(s.session_id) : "";
   // Waiting on them: the tray says it all, unless it's compacting (or just did): that line shows above it.
   if (tray && s.state === "agent" && s.helpers && !s.compacting_ms && !s.compacted_ms) return tray;
   // A hand-off on its way, a note written ahead, a cache gone (insights.js): lines here, never a bar on the box.
@@ -581,6 +594,9 @@ function whereNow(it, s, steps = true) {
   if (s?.compacting_ms) return `<div class="mg-status cv-status"><span class="dot-live"></span>Compacting: summarizing the conversation to free up context<span class="dim"> · <span data-ago="${s.compacting_ms}">${ago(s.compacting_ms)}</span></span></div>`;
   // It finished compacting (until the next turn starts).
   if (s?.compacted_ms && s.state !== "working") return `<div class="mg-status cv-status"><span class="ok-dot"></span>Compacted: the conversation was summarized and its context freed<span class="dim"> · <span data-ago="${s.compacted_ms}">${ago(s.compacted_ms)}</span> ago</span></div>`;
+  // A terminal session on this Mac: the word Claude Code's own spinner shows ("Pondering…", or your spinnerVerbs) in
+  // place of its step, timed from the turn's start as its terminal times it.
+  if (s?.state === "working" && s.spinner) return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">${esc(s.spinner)}</span><span class="dim"> · <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span></span>${tipFor(it, s, "working")}</div>`;
   // What it's doing right now (its latest step), else the prompt it's on.
   if (s?.state === "working" && s.doing) return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">${esc(s.doing)}</span><span class="dim"> · <span data-ago="${s.doing_ms}">${ago(s.doing_ms)}</span></span>${tipFor(it, s, "working")}</div>`;
   // Nothing in its transcript yet (it's thinking; Claude Code writes a message once it's whole): a live

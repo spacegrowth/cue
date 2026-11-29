@@ -7,6 +7,7 @@ pub(crate) mod speak;
 pub(crate) mod focus;
 pub(crate) mod shell;
 pub(crate) mod shells;
+pub(crate) mod spinner;
 pub(crate) mod input;
 pub(crate) mod keys;
 pub(crate) mod launch;

@@ -1,5 +1,5 @@
 // ---------- The Files tab: what the open session changed, from git ----------
-// A tab beside Chat (after Agents and Scripts) for a session with changes, its file count on it ("Files 17"), as the
+// A tab beside Chat (after Agents) for a session with changes, its file count on it ("Files 17"), as the
 // Desk's Files tab is named. Its list is the Desk's (diff_overlay.js fileListHtml: biggest first, the first 3, then
 // "and N more files ›"), a click on a file opening it over the page with this tab's other files beside it. Git
 // runs through Cue's read-only git (extensions.rs diff_git), in the session's folder, on this Mac or its machine:

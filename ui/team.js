@@ -258,17 +258,6 @@ function mateMenuHtml(sid, t) {
   return `<div class="more-menu rv-menu mt-menu" data-mt-menu="${k}">${steps}${other}${review}${diff}${t.review ? `<button data-mt-full="${k}">Full review</button>` : ""}<button data-mt-asked="${k}">What it was asked</button></div>`;
 }
 
-/** The tray's line: "● Cue Crew · 6 · hub needs you · 1 ready · 1 working · 2 waiting on the lead", the dot live while
- *  any member works. Only members at work themselves count as working. */
-function crewWords(sid, groups) {
-  const need = groups.need, n = need.length;
-  const needs = n === 1 ? `${esc(need[0].name)} ${crewMark(sid, need[0]).word}` : n ? `${n} need you` : "";
-  const count = (k, words) => groups[k].length ? `${groups[k].length} ${words}` : "";
-  const rest = [count("ready", "ready"), count("cue", "reviewed"), count("working", "working"), count("lead", "waiting on the lead")].filter(Boolean);
-  const live = mateList(sid).some((t) => t.state === "working");
-  return `<span class="${live ? "dot-live" : "crew-dot"}"></span><span class="crew-w">Cue Crew · ${mateList(sid).length}${needs ? ` <span class="crew-need">· ${needs}</span>` : ""}${rest.length ? ` <span class="crew-mu">· ${rest.join(" · ")}</span>` : ""}</span>`;
-}
-
 /** The five stages of a member's meter, in order. */
 const CREW_STAGES = ["working", "checking", "reviewed", "fixing", "committed"];
 /** A step of its own that checks its work: a test, lint, type check or build run. */
@@ -329,31 +318,60 @@ function crewNoneHtml(sid) {
 /** The open member's menu, when it's one of this lead's. */
 const mateMenuOf = (sid) => { const t = (sessionOf(sid)?.team || []).find((m) => mateKey(sid, m) === mateMenu); return t ? mateMenuHtml(sid, t) : ""; };
 
-/** The crew's tray on the lead's message box (the box's top corners go square under it): its line (a click on it, or
- *  its caret, opens and closes it; Esc closes it), with Open full › (the crew's page, team_page.js) and the mode
- *  ("Handle it ▾", team_send.js crewMode); open, the groups in a white body that scrolls inside past about half the
- *  pane. "" when it has no crew. */
-function crewTray(sid) {
-  const list = mateList(sid);
-  if (!list.length) return "";
-  mateOpenOnWait(sid);
-  const open = mateOpenLeads.has(sid);
-  const groups = crewGroups(sid);
-  // Only in the window that has the crew's page (not the mini one).
-  const full = typeof crewPageOpen === "function" ? `<button class="mt-lk crew-full" data-cp-open="${esc(sid)}">Open full ›</button>` : "";
-  const head = `<div class="crew-head" data-mt-open="${esc(sid)}" role="button" aria-expanded="${open}">${crewWords(sid, groups)}<span class="grow"></span>${full}${crewMode(sid)}<button class="crew-car" data-mt-open="${esc(sid)}" aria-label="${open ? "Close the crew" : "Open the crew"}">${open ? "▾" : "▴"}</button></div>`;
-  if (!open) return `<div class="crew-tray" data-key="crew-tray" data-crew-tray="${esc(sid)}">${head}</div>`;
-  const grp = (label, rows, cls = "") => rows ? `<div class="mt-grp ${cls}">${label}</div>${rows}` : "";
-  const handles = crewHandles(sid);
-  const needs = crewNeedRows(sid, groups, handles), ready = handles ? [] : groups.ready;
-  const body = crewGoalHtml(sid, handles)
-    + (needs.rows ? grp(`Needs you · ${needs.list.length}`, needs.rows, "red") : `<div class="mt-grp">Needs you · nothing now</div><div class="crew-none">${crewNoneHtml(sid)}</div>`)
-    + grp("Ready", ready.map((t) => mateReadyRow(sid, t)).join(""))
-    + crewLogHtml(sid)
-    + grp("Waiting on the lead", groups.lead.map((t) => mateOneRow(sid, t)).join(""))
-    + grp("Working", groups.working.map((t) => mateOneRow(sid, t)).join("") + groups.cue.map((t) => mateCueRow(sid, t)).join(""))
-    + mateDoneHtml(sid, groups.done);
-  return `<div class="crew-tray open" data-key="crew-tray" data-crew-tray="${esc(sid)}">${head}<div class="crew-body" data-scroll-key="crew:${esc(sid)}">${body}</div>${mateMenuOf(sid)}</div>`;
+/** A lead's DECIDED lines (its crew log's decisions) in its chat at their time, each with Undo this (crewLogRow, big).
+ *  `decided`: the call's words, so its reply leaves that line out (render.js withoutLogged): the call shows once. */
+const crewDecidedRows = (sid) => (sessionOf(sid)?.crew_log || []).filter((d) => d.kind === "decided")
+  .map((d) => ({ at: d.at_ms || 0, decided: d.what || "", html: `<div class="cp-dec" data-key="cd:${esc(d.id)}">${crewLogRow(sid, d, true)}</div>` }));
+/** Which crew member's findings are open under its row in a lead's agents list, one per lead: sid → its key. */
+const mateFxOpen = new Map();
+/** A crew member's row in its lead's agents list (agents.js boardAgents), as any agent's: its mark, name, "· crew ·" and
+ *  its state in grey, the live dot, its one button, and › (its menu: its steps, Review, Diff, Full review, what it was
+ *  asked, Stop). Under it in grey: what it asks (Deny / Allow on the row), or its latest step. Reviewed: "2 findings ·
+ *  round 3" with Send fixes (or Commit when clean); a click on it opens its numbered findings in place, with Send
+ *  fixes, Commit and Set aside. `a`: the member as an agent (agents.js crewAgent). */
+function crewRow(sid, a) {
+  const t = a.t, k = mateKey(sid, t), ask = a.ask, n = (t.findings || []).length;
+  const fx = a.state === "ready" && mateFxOpen.get(sid) === k, menu = mateMenu === k;
+  let meta, line = "", acts = "";
+  if (a.state === "needs") {
+    meta = `<span class="ag-need">${esc(AGENT_WORDS.needs)}</span>`;
+    line = ask ? `${esc(verb(ask))} <span class="${isBash(ask) ? "mono" : ""}">${esc(plain(summary(ask)))}</span>` : esc(t.needs || "");
+    acts = ask?.kind === "permission" ? `<button class="btn small deny" data-act="deny" data-id="${esc(ask.id)}">Deny</button><button class="btn small primary" data-act="allow" data-id="${esc(ask.id)}">Allow</button>`
+      : ask ? "" : mateOneAct(sid, t, "small");
+  } else if (a.state === "ready") {
+    const fixes = mateReadyAct(t) === "fixes";
+    meta = esc(fixes ? `${n ? plural(n, "finding") : "fixes asked"} · round ${(t.fix_rounds || 0) + 1}` : !verdictKind(t.recommendation) ? "no verdict, nothing found" : n ? plural(n, "note") : "clean review");
+    // No button on the row, only "Review" at its end saying a click opens it (its findings, with Send fixes, Commit,
+    // Set aside); the row stays as tall as every other, its one › its menu.
+    acts = `<span class="ag-fx-lk">${fx ? "Hide review" : "Review"}</span>`;
+    // Files Cue never saw: its Commit asks the lead to commit them; the row says so, on its one line.
+    if (!fixes && mateUnknownFiles(t)) meta += " · files Cue doesn't know";
+  } else {
+    // One that looks stuck says so on its one line (with Resume and Stop); a long run is just its live dot.
+    const stuck = t.state === "working" && t.quiet === "stuck" ? ` · quiet for ${mateQuietMins(t)}m — looks stuck` : "";
+    meta = esc((a.state === "working" || a.state === "stuck" ? mateSpan(t) : crewMark(sid, t).word) + stuck);
+    // Cue settles a reviewed one by itself (Handle it): what Cue does with it next, no button of yours.
+    // One line: Cue settling a reviewed one by itself says so after its name; one at work shows only its live dot.
+    // One waiting on its lead (its review queued, a commit asked, …) says what it waits on on its one line too: only an
+    // asking row has a second line.
+    if (mateGroup(sid, t) === "cue") meta = esc(`reviewed · ${mateReadyAct(t) === "fixes" ? "Cue sends its fixes back" : "Cue commits it to its branch"}`);
+    else if (mateGroup(sid, t) !== "working") { const waits = mateLine(t).split(" · ").slice(1).join(" · "); if (waits) meta = `${esc(mateSpan(t))} · ${waits}`; }
+    // Its one plain action on its row: Resume and Stop when it looks stuck (a working one's Stop is in its menu), Skip
+    // while its review waits for the lead, Diff once it's done, Commit when Cue never saw its files.
+    acts = t.state === "working" && t.quiet !== "stuck" ? "" : mateOneAct(sid, t);
+  }
+  // The live dot only for one at work itself: one waiting on its lead (its review queued, its fixes kept) runs nothing.
+  const dot = agentLive(a) && mateGroup(sid, t) === "working" ? `<span class="dot-live ${a.state === "stuck" ? "stuck" : ""}"></span>` : "";
+  // Asking: a click opens its ask, as any agent's asking row does (its Deny / Allow are their own).
+  // Its › goes where every agent's does, into its own view (its steps, what it was asked, Diff and Stop at its foot);
+  // only one not started yet keeps the menu.
+  const go = a.state === "ready" ? `data-mt-fx="${esc(k)}"` : ask ? `data-big="${esc(ask.id)}"` : t.agent_id ? `data-helper="${esc(`${sid}|${t.agent_id}`)}"` : `data-mt-more="${esc(k)}"`;
+  const row = `<div class="stx-line bg-row ag-row ag-two ${a.state === "needs" ? "need" : ""}" role="button" ${go}>${agentMark(a)}<span class="bg-name">${esc(a.name)}</span><span class="bg-meta">· crew · ${meta}</span>${dot}`
+    + `${line ? `<span class="bg-tail ag-sl">${line}</span>` : ""}${acts ? `<span class="ag-acts">${acts}</span>` : ""}${t.agent_id ? `<button class="ag-chev" data-helper="${esc(`${sid}|${t.agent_id}`)}" aria-label="Open ${esc(a.name)}">›</button>` : `<button class="ag-chev ${menu ? "on" : ""}" data-mt-more="${esc(k)}" aria-expanded="${menu}" aria-label="More for ${esc(a.name)}">›</button>`}</div>`;
+  const stop = ["working", "queued", "reviewing"].includes(t.state) ? `<button data-mt-act="stop" data-mt-sid="${esc(sid)}" data-mt-agent="${esc(t.agent_id || t.call)}">Stop</button>` : "";
+  const more = menu ? mateMenuHtml(sid, t).replace(/<\/div>$/, `${stop}</div>`) : "";
+  const open = fx ? `<div class="ag-fx" data-mt-for="${esc(k)}"><ol class="mt-fx">${t.findings.map(mateFinding).join("")}</ol><div class="ag-fx-acts">${mateBtn(sid, t, "fixes", "Send fixes", "primary small")}${mateCommit(sid, t, "small")}${mateBtn(sid, t, "aside", "Set aside", "small")}</div></div>` : "";
+  return `<div class="ag-w ${fx ? "open" : ""}" data-key="ag:${esc(k)}">${row}${more}${open}${mateUnderHtml(sid, t)}</div>`;
 }
 
 /** The crew's goal, four parts: its job (the lead's prompt that started its first teammate, or the session's name),
@@ -439,12 +457,12 @@ function placeTeamRows() {
       menu.style.top = `${Math.round(r.bottom - t.top + 4)}px`;
     }
   }
-  const show = mateShow && [...document.querySelectorAll(".crew-body [data-mt-for], .cp-body [data-mt-for]")].filter((e) => e.dataset.mtFor === mateShow);
+  const show = mateShow && [...document.querySelectorAll(".crew-body [data-mt-for], .cp-body [data-mt-for], .ag-w [data-mt-for]")].filter((e) => e.dataset.mtFor === mateShow);
   mateShow = null;
   if (!show?.length) return;
   // The drawer and the crew's page can both be open: what opened scrolls in the box it opened in (the first): on the
   // page, its list's, its chat's or Needs you's.
-  const box = show[0].closest(".crew-body, .cp-scroll, [data-chat], .cp-nrows"), row = show[0].closest(".mt-row, .cp-card") || (show[0].matches(".mt-under") && show[0].previousElementSibling) || show[0], last = show.filter((e) => box?.contains(e)).at(-1);
+  const box = show[0].closest(".crew-body, .cp-scroll, [data-chat], .cp-nrows, .bg-rows"), row = show[0].closest(".mt-row, .cp-card") || (show[0].matches(".mt-under") && show[0].previousElementSibling) || show[0], last = show.filter((e) => box?.contains(e)).at(-1);
   if (!box) return;
   // The chat and Needs you: the browser places it, just enough.
   if (!box.matches(".crew-body, .cp-scroll")) return last.scrollIntoView({ block: "nearest" });
@@ -628,13 +646,13 @@ async function mateAct(sid, agent, action) {
 function crewEsc(e) {
   if (e.key !== "Escape" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing) return false;
   const sid = active?.sid;
-  if (!sid || !mateOpenLeads.has(sid) || sheet || lightbox) return false;
-  if (!document.querySelector(`.crew-tray.open[data-crew-tray="${CSS.escape(sid)}"]`)) return false;
+  if (!sid || sheet || lightbox) return false;
   const f = document.activeElement;
   if (f?.matches?.("textarea, input") && f.value) return false;
   if (typeof crewMenuFor !== "undefined" && crewMenuFor) crewMenuFor = null;
-  else if (mateMenu) mateMenu = null;
-  else mateOpenLeads.delete(sid);
+  else if (mateMenu && mateMenu.startsWith(`${sid}|`)) mateMenu = null;
+  else if (mateFxOpen.has(sid)) mateFxOpen.delete(sid);
+  else return false;
   renderMain();
   return true;
 }
@@ -656,6 +674,15 @@ if (typeof document !== "undefined") {
     }
     // A member's menu closes on any click but its name (one of its items runs as it closes).
     const closeMenu = mateMenu && !t.closest?.("[data-mt-more]");
+    // A reviewed member's row in the agents list opens its findings in place, one at a time (its buttons are their own).
+    const fxRow = !t.closest?.("button") && t.closest?.("[data-mt-fx]");
+    if (fxRow) {
+      e.stopPropagation();
+      const k = fxRow.dataset.mtFx, lead = k.split("|")[0];
+      if (mateFxOpen.get(lead) === k) mateFxOpen.delete(lead); else { mateFxOpen.set(lead, k); mateShow = k; }
+      mateMenu = null;
+      return renderMain();
+    }
     const el = t.closest?.("[data-mt-open], [data-mt-act], [data-mt-more], [data-mt-done], [data-mt-asked], [data-mt-full], [data-mt-see]");
     if (closeMenu) mateMenu = null;
     if (!el) { if (closeMenu) renderMain(); return; }
@@ -666,7 +693,7 @@ if (typeof document !== "undefined") {
     // Unfolded, the finished ones are scrolled into the tray's body.
     if (d.mtDone) { if (mateDoneOpen.has(d.mtDone)) mateDoneOpen.delete(d.mtDone); else { mateDoneOpen.add(d.mtDone); mateShow = `done:${d.mtDone}`; } return renderMain(); }
     // See review on the lead's "Reviewing <name>" line (reviewingLineHtml): the tray opens on the member's full review.
-    if (d.mtSee) { mateOpenLeads.add(d.mtSee.split("|")[0]); mateUnder.set(d.mtSee, "review"); mateShow = d.mtSee; return renderMain(); }
+    if (d.mtSee) { const m = (sessionOf(d.mtSee.split("|")[0])?.team || []).find((x) => mateKey(d.mtSee.split("|")[0], x) === d.mtSee); if (m?.state === "reviewed") mateFxOpen.set(d.mtSee.split("|")[0], d.mtSee); mateUnder.set(d.mtSee, "review"); mateShow = d.mtSee; return renderMain(); }
     const fold = d.mtAsked || d.mtFull, what = d.mtFull ? "review" : "asked";
     if (fold) { if (mateUnder.get(fold) === what) mateUnder.delete(fold); else { mateUnder.set(fold, what); mateShow = fold; } return renderMain(); }
     if (el.getAttribute("aria-disabled") === "true") return toast("Commit is held: another crew member has uncommitted changes in one of its files");

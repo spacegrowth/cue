@@ -46,12 +46,13 @@ test("A finished turn's box says where the reply goes: typed into its terminal, 
   await expect(box(page, "relay")).toHaveAttribute("placeholder", "Reply to Claude Code…");
 });
 
-test("A hosted Claude lead's crew settings are on its crew's tray, never in the head or the reply box; no crew, no tray", async ({ cue, page }) => {
+test("A hosted Claude lead's crew settings are in its head once it has a crew (Crew settings ▾), never on the reply box or the Agents tab's Crew line; no crew, only in ⋯", async ({ cue, page }) => {
   await openCard(page, "n1");
   await expect(page.locator(".active-pane [data-crew-menu]")).toHaveCount(0);
   await cue.change((st) => { Object.assign(st.sessions.find((s) => s.session_id === "relay"), { hosted: true, harness: "claude" }); });
   await expect(box(page, "relay")).toHaveAttribute("placeholder", "Reply to Claude Code…");
-  await expect(page.locator(".crew-tray"), "no crew yet: no tray").toHaveCount(0);
+  await expect(page.locator('[data-crew-menu="head:relay"]'), "no crew yet: not in the head").toHaveCount(0);
+  await expect(page.locator(".crew-tray"), "no drawer").toHaveCount(0);
   // No crew yet: ⋯ → Cue Crew: Handle it opens the same settings.
   await page.locator('.ap-head [data-more="relay"]').click();
   await page.locator('.more-menu [data-crew-menu="more:relay"]').click();
@@ -63,8 +64,11 @@ test("A hosted Claude lead's crew settings are on its crew's tray, never in the 
   await page.locator(".ap-chat").first().click({ position: { x: 20, y: 20 } });
   await expect(page.locator(".more-menu")).toHaveCount(0);
   await cue.change((st) => { st.sessions.find((s) => s.session_id === "relay").team = [{ call: "c1", agent_id: "a1", name: "docs", state: "working", started_ms: st.now_ms, files: [] }]; });
-  await expect(page.locator(".active-pane .foot .team-sw")).toHaveCount(0);
-  await page.locator('.crew-tray [data-crew-menu="relay"]').click();
+  await expect(page.locator(".active-pane .foot .team-sw, .active-pane .foot [data-crew-menu]"), "nothing of the crew's on the box").toHaveCount(0);
+  await expect(page.locator(".crew-tray"), "a crew: still no drawer").toHaveCount(0);
+  await page.locator('.stab[data-bg-tab="agents"]').click();
+  await expect(page.locator(".ag-group [data-crew-menu]"), "not on the Crew line").toHaveCount(0);
+  await page.locator('.ap-head [data-crew-menu="head:relay"]').click();
   await page.locator('.active-pane [data-team-sw="relay"][data-team-mode="on"]').click();
   expect((await cue.called("team_mode", { sessionId: "relay" })).args.mode).toBe("on");
 });

@@ -175,7 +175,7 @@ function deskShownSid() {
 function deskReader(s, ask = null) {
   const sid = s?.session_id;
   // A background agent or script clicked in its tray, in full in the chat's place, as on the Board (chat/pane.js
-  // fullView): its bar, its view, Go to chat at its foot.
+  // fullView): its bar (‹ Chat its way back), its view, its foot.
   const hv = sid && helperViewed(sid), hp = hv && helperPane(sid, hv);
   if (hp) return `${hp.bar}<div class="dk-rd dk-hv" data-scroll-key="${esc(`h|${sid}|${hv.id}`)}">${hp.body}</div>${hp.foot}`;
   const rv = sid && readerViewed(sid, ask, s);

@@ -170,9 +170,7 @@ test("mini: a session's chat opens with the cursor in its box; composing Enter n
   const box = page.locator('.m-chat textarea[data-text="s:lead"]');
   await expect(box).toBeFocused();
   // Its crew member's ask answered first (the lead's box sends nothing while it waits on you).
-  const crew = page.locator(".m-chat [data-mt-open]").first();
-  if ((await crew.getAttribute("aria-expanded")) !== "true") await crew.click();
-  await page.locator('.m-chat .mt-row.need [data-act="allow"]').click();
+  await page.locator('.m-chat .ag-board .ag-row.need [data-act="allow"]').click();
   await cue.called("respond", { id: "n1793984390004" });
   await enterKeys(page, cue, box, "send_to_session", { sessionId: "lead", text: "keep the old one" });
 });

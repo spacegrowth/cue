@@ -180,16 +180,20 @@ test("Settings → Insights' chooser: Esc closes the chooser, not the sheet; the
 
 // ---------- the crew ----------
 
-test("the crew's tray: a member's menu closes first, then the tray; the lead's chat stays", async ({ page, cue }) => {
+test("the crew in the agents list: a member's menu closes first, then its findings opened in place; the lead's chat stays", async ({ page, cue }) => {
   await cue.open("world-team");
+  // Ask me: handoff's review waits on you, so its findings open under its row.
+  await cue.change((st) => { st.sessions.find((s) => s.session_id === "lead").crew_commit = "wait"; });
   await page.locator('.nrow[data-big="n1793984390004"]').click();
-  await expect(page.locator(".crew-tray.open")).toHaveCount(1);
   await page.evaluate(() => document.activeElement?.blur());
-  await page.evaluate(() => { mateMenu = "lead|x"; renderMain(); });
+  await page.evaluate(() => { mateFxOpen.set("lead", "lead|id-handoff"); mateMenu = "lead|id-handoff"; renderMain(); });
+  await expect(page.locator(".ag-board .ag-fx")).toHaveCount(1);
+  await expect(page.locator(".ag-board .mt-menu")).toHaveCount(1);
   await esc(page);
-  expect(await get(page, () => [mateMenu, mateOpenLeads.has("lead")])).toEqual([null, true]);
+  expect(await get(page, () => [mateMenu, mateFxOpen.get("lead")])).toEqual([null, "lead|id-handoff"]);
   await esc(page);
-  expect(await get(page, () => [mateOpenLeads.has("lead"), active?.sid])).toEqual([false, "lead"]);
+  expect(await get(page, () => [mateFxOpen.has("lead"), active?.sid])).toEqual([false, "lead"]);
+  await expect(page.locator(".ag-board .ag-fx")).toHaveCount(0);
 });
 
 test("the crew's tray under a sheet: Esc closes the sheet, the tray stays", async ({ page, cue }) => {
@@ -258,15 +262,15 @@ test("mini: a Desk row's answer box closes on Esc, the Desk tab stays (an Esc wi
   await page.locator("#mini .m-tuck").waitFor();
 });
 
-test("mini: the crew's tray takes the first Esc, then the chat folds", async ({ page, cue }) => {
+test("mini: a crew member's menu takes the first Esc, then the chat folds", async ({ page, cue }) => {
   await cue.openMini("world-team", "rail");
   await page.locator("[data-out]").click();
   await page.locator('.m-tab.on[data-mopen="lead"]').waitFor();
-  await page.evaluate(() => { mateOpenLeads.add("lead"); renderMain(); });
-  await expect(page.locator(".m-chat .crew-tray.open")).toHaveCount(1);
+  await page.evaluate(() => { mateMenu = "lead|id-rows"; renderMain(); });
+  await expect(page.locator(".m-chat .ag-board .mt-menu")).toHaveCount(1);
   await page.locator('.m-chat textarea[data-text="s:lead"]').focus();
   await esc(page);
-  expect(await get(page, () => mateOpenLeads.has("lead"))).toBe(false);
+  expect(await get(page, () => mateMenu)).toBe(null);
   await expect(page.locator(".m-chat")).toHaveCount(1);
   await esc(page);
   await page.locator("#mini .m-tuck").waitFor();

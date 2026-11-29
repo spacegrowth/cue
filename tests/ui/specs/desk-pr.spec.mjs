@@ -2,7 +2,7 @@
 // is open, with the link and Open the PR (no other buttons); one whose branch couldn't be pushed or pull request
 // opened says why and offers Run the landing again; one closed unmerged says so.
 import { test, expect, openDesk } from "./cue.mjs";
-import { statusOf } from "./desk.mjs";
+import { statusOf, fullOf } from "./desk.mjs";
 
 const patchItem = (cue, id, patch) => cue.change((st, [k, p]) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === k), p); }, [id, patch]);
 // An item opened (#744, #748): its session's chat with the item's bar over it, or (no session) its own page; Items stay
@@ -20,7 +20,7 @@ test("an item in review shows its pull request's link and Open the PR, and nothi
   await openDesk(page);
   const at = Date.now(), since = await page.evaluate((t) => clockAt(t), at);
   await patchItem(cue, "d5", { state: "finishing", tree: tree("d5"), finish: { step: "review", pr: PR, at } });
-  await expect(statusOf(page, "d5")).toHaveText(`In review · since ${since}`);
+  await expect(fullOf(page, "d5")).toHaveText(`In review · since ${since}`);
   const pane = await openItem(page, "d5");
   const box = pane.locator(".dkn-ib .dk-wo");
   await expect(box.locator(".dk-wo-t")).toHaveText("A review of its pull request · example.test/o/r/pull/7");
@@ -32,7 +32,7 @@ test("an item in review shows its pull request's link and Open the PR, and nothi
   // Merged, not seen on main yet: its page and its row say so.
   await patchItem(cue, "d5", { finish: { step: "review", pr: PR, at, wait: "Merged; waiting to see it on main" } });
   await expect(box.locator(".dk-wo-s")).toHaveText("Merged; waiting to see it on main");
-  await expect(statusOf(page, "d5")).toHaveText("In review · Merged; waiting to see it on main" + ` · since ${since}`);
+  await expect(fullOf(page, "d5")).toHaveText("In review · Merged; waiting to see it on main" + ` · since ${since}`);
 });
 
 test("a pull request that couldn't be opened says why; one closed unmerged offers a new one", async ({ page, cue }) => {

@@ -69,7 +69,7 @@ test("Esc closes it and keeps what's typed; typing again opens it", async ({ pag
 });
 
 test("the crew page's box has it too", async ({ page }) => {
-  await page.locator('.crew-tray [data-cp-open="lead"]').click();
+  await page.evaluate(() => crewPageOpen("lead"));
   const box = page.locator('.crew-page textarea[data-text="s:lead"]');
   await box.click();
   await box.pressSequentially("@sp");

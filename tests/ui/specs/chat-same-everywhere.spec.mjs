@@ -175,9 +175,9 @@ test("a parked session's chat: Send to… on its reply opens the same menu", asy
   await expect(page.locator(".fwd-pop")).toBeVisible();
 });
 
-// A background script or agent clicked under a Desk chat opens in full in the chat's place, as on the Board; Go to
-// chat comes back (#854).
-test("an item's page: a background script under its chat opens in full, and Go to chat comes back", async ({ page, cue }) => {
+// A background script or agent clicked under a Desk chat opens in full in the chat's place, as on the Board; ‹ Chat
+// at its head comes back (#854).
+test("an item's page: a background script under its chat opens in full, and ‹ Chat comes back", async ({ page, cue }) => {
   await cue.open("desk");
   await cue.override("session_steps", ({ sessionId }, now) => sessionId !== "host" ? { version: 0, turns: [] } : { version: 3, turns: [], helpers: [{
     id: "b1", desc: "npx playwright test", command: "npx playwright test -c tests/ui/playwright.config.mjs", kind: "", model: "", script: true,
@@ -186,9 +186,10 @@ test("an item's page: a background script under its chat opens in full, and Go t
   await page.locator('.dkn-items [data-desk-item="d5"]').first().click();
   const row = page.locator('.dk-right [data-helper="host|b1"]').first();
   await row.click();
-  await expect(page.locator(".dk-right .bg-view-title.script")).toContainText("npx playwright test");
+  await expect(page.locator(".dk-right .ag-view-name.script")).toContainText("npx playwright test");
   await expect(page.locator(".dk-right .bg-view-out")).toContainText("Running 1127 tests");
-  await page.locator('.dk-right .bg-view-foot [data-helper-back]').click();
-  await expect(page.locator(".dk-right .bg-view-title")).toHaveCount(0);
+  await expect(page.locator(".dk-right .bg-view-foot [data-helper-back]"), "no Go to chat: the head's ‹ is the way back").toHaveCount(0);
+  await page.locator('.dk-right .bg-view-head [data-helper-back]').click();
+  await expect(page.locator(".dk-right .ag-view-name")).toHaveCount(0);
   await expect(page.locator('.dk-right [data-helper="host|b1"]').first()).toBeVisible();
 });

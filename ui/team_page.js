@@ -259,7 +259,8 @@ function crewPageLeft(sid, added, needs) {
   const s = sessionOf(sid);
   // Each decision one keyed row of the chat (a row and what it opened under it), so the chat patches it in place.
   const row = (key, html) => `<div class="cp-dec" data-key="${esc(key)}">${html}</div>`;
-  const decided = (s.crew_log || []).map((d) => ({ at: d.at_ms || 0, html: row(`cd:${d.id}`, crewLogRow(sid, d, true)) }));
+  // A judgment call's words go with its row (`decided`), so its reply leaves that line out (render.js withoutLogged).
+  const decided = (s.crew_log || []).map((d) => ({ at: d.at_ms || 0, decided: d.kind === "decided" ? d.what || "" : "", html: row(`cd:${d.id}`, crewLogRow(sid, d, true)) }));
   const theirs = added.items ? added.items.map((x, n) => ({ at: x.at_ms || 0, html: row(`ad:${n}:${x.at_ms || 0}`, x.html) }))
     : added.html ? [{ at: -Infinity, html: row("ad", added.html) }] : [];
   // The item the chat stands on: its waiting card (the reply it stopped on), else the lead's own ask; never a

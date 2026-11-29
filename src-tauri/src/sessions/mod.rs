@@ -137,6 +137,11 @@ pub struct Session {
     pub doing: String,
     #[serde(default)]
     pub doing_ms: u64,
+    /// The word Claude Code's own spinner shows in its terminal right now ("Pondering…", or your spinnerVerbs): a
+    /// working terminal session's on this Mac, read off its tmux pane every couple of seconds (terminal/spinner.rs);
+    /// cleared when its state changes.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub spinner: String,
     /// Since when it's compacting (Compact in Cue's ⋯ menu typed `/compact`); 0 = it isn't. Cleared
     /// when its transcript says the compaction finished, or when it starts a turn.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -274,6 +279,7 @@ impl Parked {
         s.retry = None;
         s.doing.clear();
         s.doing_ms = 0;
+        s.spinner.clear();
         s.compacting_ms = 0;
         s.compacted_ms = 0;
         s.stuck_ms = 0;
@@ -340,6 +346,7 @@ impl Session {
         if self.state != state {
             self.state = state.to_string();
             self.doing.clear();
+            self.spinner.clear();
             self.retry = None;
             self.since_ms = now;
         }

@@ -146,29 +146,26 @@ test("a wide waiting stretch is striped and outlined at both its ends", async ({
   expect(r.differ, "bar-wide-waiting: pixels that differ from tests/ui/baseline/bar-wide-waiting.png").toBe(0);
 });
 
-// A crew member's ask is answered on its row in the crew's tray, not in the ask panel (world-team: hub asks).
-test("a crew member's ask: on its row under Needs you, with ↪, Deny and Allow; the box stays; the tray opens for it", async ({ cue, page }) => {
+// A crew member's ask is answered on its row in the chat's agents list, not in the ask panel (world-team: hub asks).
+test("a crew member's ask: its row under Needs you in the agents list, its question under it, Deny and Allow on the row; the box stays; no drawer", async ({ cue, page }) => {
   await cue.open("world-team");
   await page.locator('.nrow[data-big="n1793984390004"]').click();
-  const tray = page.locator(".crew-tray");
+  const list = page.locator(".ag-board");
   await expect(page.locator(".act-card"), "no ask panel of its own").toHaveCount(0);
+  await expect(page.locator(".crew-tray, [data-cp-open]"), "no crew drawer, no Open full").toHaveCount(0);
   await expect(page.locator('textarea[data-text="s:lead"]'), "the lead's box stays").toBeVisible();
-  await expect(tray.locator(".crew-head")).toContainText("Cue Crew · 5 · hub needs you · 2 reviewed · 1 working");
-  await expect(tray.locator(".mt-grp").first()).toHaveText("Needs you · 1");
-  const hub = tray.locator(".mt-row.need");
-  await expect(hub.locator(".mt-n")).toHaveText("hubwants to run");
-  await expect(hub.locator(".mt-btns button")).toHaveText(["↪", "Deny", "Allow"]);
-  await expect(hub.locator(".mt-ask")).toContainText("cd src-tauri && cargo test --features ext");
-  // ↪: its box under the ask, as on the ask's own card.
-  await hub.locator('[data-act="redirect"]').click();
-  await expect(hub.locator('.mt-ask textarea[data-text="n1793984390004"]')).toBeVisible();
-  // Closed by you, opening its card again doesn't reopen it; a new ask does.
-  await tray.locator(".crew-car").click();
-  await expect(tray.locator(".crew-body")).toHaveCount(0);
-  await tray.locator(".crew-car").click();
-  await tray.locator('.mt-row.need [data-act="allow"]').click();
+  await expect(list.locator(".ag-head"), "no head line: the Agents tab has the list").toHaveCount(0);
+  // Handle it (the default): the reviews Cue settles itself are at work (Cue's), not Ready for you.
+  await expect(list.locator(".ag-grp"), "no group headings").toHaveCount(0);
+  await expect(list.locator(".ag-row").first(), "the one asking comes first").toHaveClass(/need/);
+  const hub = list.locator(".ag-row.need");
+  await expect(hub.locator(".bg-name")).toHaveText("hub");
+  await expect(hub.locator(".bg-meta")).toHaveText("· crew · needs you");
+  await expect(hub.locator(".ag-sl")).toContainText("cd src-tauri && cargo test --features ext");
+  await expect(hub.locator(".ag-acts button")).toHaveText(["Deny", "Allow"]);
+  await hub.locator('[data-act="allow"]').click();
   expect((await cue.called("respond", { id: "n1793984390004" })).args.decision.behavior).toBe("allow");
-  await expect(tray.locator(".mt-row.need")).toHaveCount(0);
+  await expect(list.locator(".ag-row.need")).toHaveCount(0);
 });
 
 test("a crew member's ask open while the lead asks too: the lead's own card stands under the chat, and its keys are that card's", async ({ cue, page }) => {
@@ -180,14 +177,14 @@ test("a crew member's ask open while the lead asks too: the lead's own card stan
   await page.locator('.nrow[data-big="n1793984390004"]').click();
   await expect(page.locator(".act-card"), "the lead's own ask has its card").toContainText("git push");
   await expect(page.locator(".act-card [data-act='allow']")).toHaveAttribute("data-id", "own1");
-  await expect(page.locator(".crew-tray .mt-row.need"), "hub's ask stays on its row").toContainText("cargo test --features ext");
+  await expect(page.locator(".ag-board .ag-row.need"), "hub's ask stays on its row").toContainText("cargo test --features ext");
   await page.locator(".ap-chat").first().click({ position: { x: 20, y: 20 } });
   await page.keyboard.press("a");
   expect((await cue.called("respond", { id: "own1" })).args.decision.behavior).toBe("allow");
   expect(await cue.calls("respond"), "A answered the card shown, not hub's").toHaveLength(1);
   await expect(page.locator(".act-card")).toHaveCount(0);
   await expect(page.locator('textarea[data-text="s:lead"]'), "answered: the box is back, hub's ask still on its row").toBeVisible();
-  await expect(page.locator(".crew-tray .mt-row.need")).toHaveCount(1);
+  await expect(page.locator(".ag-board .ag-row.need")).toHaveCount(1);
 });
 
 // The crew's page (ui/team_page.js): Open full › on the tray's line puts it across the window, in the board's and the
@@ -199,7 +196,8 @@ test.describe("a hosted lead's crew on its own page", () => {
   test.beforeEach(async ({ cue, page }) => {
     await cue.open("world-team");
     await openCard(page, TEAM_ASK);
-    await page.locator('.crew-tray [data-cp-open="lead"]').click();
+    // No way in from the Board's chat any more (no Open full): the add-on opens it, as here.
+    await page.evaluate(() => crewPageOpen("lead"));
     await expect(page.locator('.crew-page[data-crew-page="lead"]')).toBeVisible();
   });
   const rowKeys = (page) => page.locator(".crew-page .cp-scroll .cp-row").evaluateAll((els) => els.map((e) => e.dataset.key.split("|id-")[1]));
@@ -256,8 +254,8 @@ test.describe("a hosted lead's crew on its own page", () => {
     await box.fill("");
     await page.keyboard.press("Escape");
     await expect(page.locator(".crew-page")).toHaveCount(0);
-    await expect(page.locator(".active-pane .crew-tray")).toBeVisible();
-    await page.locator('.crew-tray [data-cp-open="lead"]').click();
+    await expect(page.locator(".active-pane .ag-board")).toBeVisible();
+    await page.evaluate(() => crewPageOpen("lead"));
     await page.locator("[data-cp-chat]").click();
     await expect(page.locator(".crew-page")).toHaveCount(0);
     await expect(page.locator(".active-pane")).toBeVisible();
@@ -317,6 +315,33 @@ test.describe("a hosted lead's crew on its own page", () => {
     expect(before, "after what came before it").toBeLessThan(i);
     expect(after, "before what came after it").toBeGreaterThan(keys.indexOf("cd:d2-0"));
     expect(keys.indexOf("cd:d2-0"), "in time order").toBe(i + 1);
+  });
+
+  test("a judgment call shows once: its row (not bold), not also in its reply's Decided box; a call not logged stays there", async ({ cue, page }) => {
+    const chat = page.locator(".cp-left .active-pane > .ap-chat");
+    await cue.change((st) => {
+      const lead = st.sessions.find((s) => s.session_id === "lead"), at = lead.thread.at(-1).at_ms + 10;
+      lead.thread.push({ role: "agent", text: "Done.\n\nDECIDED: Kept the list cut at 8 — the board has no room for more\nDECIDED: skipped the date test — no fixed clock", at_ms: at, images: [] });
+      lead.crew_log = [{ id: "d9-0", at_ms: at + 1, who: "lead", kind: "decided", what: "Kept the list cut at 8", why: "the board has no room for more" }];
+    });
+    const row = chat.locator('.cp-dec[data-key="cd:d9-0"]');
+    await expect(row.locator(".cd-what")).toHaveText("Kept the list cut at 8");
+    expect(await row.locator(".cd-what").evaluate((el) => getComputedStyle(el).fontWeight), "plain, not bold").toBe("400");
+    const box = chat.locator(".cv-agent").last().locator(".decided");
+    await expect(box.locator(".dec-what"), "only the call that has no row").toHaveText(["skipped the date test"]);
+  });
+
+  test("a judgment call older than the first message drawn waits for Earlier messages: it doesn't stack at the top", async ({ cue, page }) => {
+    const chat = page.locator(".cp-left .active-pane > .ap-chat");
+    await cue.change((st) => {
+      const lead = st.sessions.find((s) => s.session_id === "lead"), first = lead.thread[0].at_ms;
+      lead.crew_log = [
+        { id: "old-0", at_ms: first - 3_600_000, who: "lead", kind: "decided", what: "An hour before this chat", why: "" },
+        { id: "new-0", at_ms: lead.thread.at(-1).at_ms + 1, who: "lead", kind: "decided", what: "After the last message", why: "" },
+      ];
+    });
+    await expect(chat.locator('.cp-dec[data-key="cd:new-0"]')).toHaveCount(1);
+    await expect(chat.locator('.cp-dec[data-key="cd:old-0"]'), "not drawn till its time is loaded").toHaveCount(0);
   });
 
   test("replies fold as the chat folds them: the 3 newest whole however long, no Show all on them; an older long one folds with the chat's own button", async ({ cue, page }) => {
@@ -842,7 +867,7 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
   test.beforeEach(async ({ cue, page }) => {
     await cue.open("world-team");
     await openCard(page, TEAM_ASK);
-    await page.locator('.mt-row.need [data-act="allow"]').click();
+    await page.locator('.ag-board .ag-row.need [data-act="allow"]').click();
     // The answer's state has come back (its draw lands now, not partway through a test's measuring).
     await page.waitForFunction((id) => !state.items.some((i) => i.id === id), TEAM_ASK);
   });
@@ -856,188 +881,97 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
     for (const type of ["dragover", "drop"]) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
   }, text));
 
-  test("the mode on the tray's line opens its two settings, and each goes to the lead; no chip in the head", async ({ cue, page }) => {
-    await expect(page.locator(".ap-head [data-crew-menu]"), "no crew chip in the head").toHaveCount(0);
-    await expect(page.locator(".foot .team-sw")).toHaveCount(0);
-    const tray = page.locator(".crew-tray");
-    await tray.locator(".crew-car").click();
-    await expect(tray.locator(".crew-body"), "closed").toHaveCount(0);
-    await expect(tray.locator('[data-crew-menu="lead"]'), "the mode shows on the closed line too").toHaveText("Handle it ▾");
-    await tray.locator('[data-crew-menu="lead"]').click();
-    await expect(tray.locator(".crew-body"), "the mode doesn't open the tray").toHaveCount(0);
+  test("Crew settings ▾ in the lead's head opens its three settings, each going to the lead; it's in ⋯ too", async ({ cue, page }) => {
+    const chip = page.locator('.ap-head [data-crew-menu="head:lead"]');
+    await page.locator('.stab[data-bg-tab="agents"]').click();
+    await expect(page.locator(".ag-group [data-crew-menu]"), "not on the Agents tab's Crew line: in the head").toHaveCount(0);
+    await expect(chip).toHaveText("Crew settings ▾");
+    await expect(page.locator(".foot .team-sw, .foot [data-crew-menu]"), "nothing of the crew's on the box").toHaveCount(0);
+    await chip.click();
     await page.locator('[data-team-sw="lead"][data-team-mode="off"]').click();
     expect((await cue.called("team_mode", { sessionId: "lead" })).args.mode).toBe("off");
     await expect(page.locator(".team-sw button.on").first()).toHaveText("Never");
-    await expect(page.locator(".team-sw").nth(1).locator("button.on"), "Review: only code in a repo, the default").toHaveText("Only code in a repo");
-    await expect(page.locator(".crew-foot")).toContainText("Fixes go back once");
-    await page.locator('[data-crew-review="lead"][data-crew-mode="never"]').click();
-    expect((await cue.called("crew_review", { sessionId: "lead" })).args.mode).toBe("never");
-    await expect(page.locator(".team-sw").nth(1).locator("button.on")).toHaveText("Never");
-    await expect(page.locator(".crew-foot")).toContainText("Nothing is committed by itself: Commit and Review are in each member's menu.");
+    await expect(page.locator(".team-sw").nth(1).locator("button.on"), "Review: only code in a repo, the default").toHaveText("Code in a repo");
     await page.locator('[data-crew-review="lead"][data-crew-mode="commit"]').click();
     await cue.called("crew_review", { sessionId: "lead", mode: "commit" });
-    await expect(page.locator(".team-sw").nth(1).locator("button.on")).toHaveText("Never, just commit");
+    await expect(page.locator(".team-sw").nth(1).locator("button.on")).toHaveText("Just commit");
     await expect(page.locator(".crew-foot")).toContainText("committed to its branch as it finishes, with no review");
-    const sw = await page.locator(".team-sw").nth(1).boundingBox(), box = await page.locator(".crew-menu").boundingBox();
-    expect(sw.x + sw.width, "four review choices fit in the menu").toBeLessThanOrEqual(box.x + box.width);
-    await expect(page.locator(".team-sw").nth(2).locator("button.on")).toHaveText("Handle it");
     await page.locator('[data-crew-commit="lead"][data-crew-mode="wait"]').click();
     expect((await cue.called("crew_commit", { sessionId: "lead" })).args.mode).toBe("wait");
-    await expect(page.locator(".crew-foot")).toContainText("waits for your Commit or Send fixes");
-    await expect(tray.locator('[data-crew-menu="lead"]')).toHaveText("Ask me ▾");
-    const menu = await page.locator(".crew-menu").boundingBox(), line = await tray.locator(".crew-head").boundingBox();
-    expect(menu.y + menu.height, "it opens upward, over the chat").toBeLessThanOrEqual(line.y);
-    await page.locator(".ap-chat").first().click({ position: { x: 20, y: 20 } });
+    await expect(chip, "the chip names the settings, not the mode").toHaveText("Crew settings ▾");
+    const menu = await page.locator(".crew-menu").boundingBox(), head = await chip.boundingBox();
+    expect(menu.y, "it opens downward, under the Crew line").toBeGreaterThanOrEqual(head.y + head.height);
+    await page.keyboard.press("Escape");
     await expect(page.locator(".crew-menu")).toHaveCount(0);
   });
 
-  // Handle it (the default): Cue sends fixes and commits by itself, so no Send fixes or Commit; what it did and
-  // decided is listed, what can be undone with Undo this, which asks the lead and leaves the line saying "undoing…".
-  test("Handle it: the goal on top, what it decided on its own, and Undo this", async ({ cue, page }) => {
-    const tray = page.locator(".crew-tray");
-    await expect(tray.locator(".crew-body")).toBeVisible();
-    await expect(tray.locator(".cg-box .cg-t")).toHaveText(["Build the team view: hand out hub, rows, skill and handoff", "Each part reviewed, with nothing blocking", "Review, send fixes, commit to crew/ branches", "Pushing to main, real choices"]);
-    await expect(tray.locator(".mt-grp")).toHaveText(["Needs you · nothing now", "Decisions and steps · 6", "Working"]);
-    await expect(tray.locator('[data-mt-act="fixes"], [data-mt-act="commit"]'), "Cue does those itself").toHaveCount(0);
-    await expect(tray.locator(".mt-one", { hasText: "handoff" }).locator(".mt-line")).toContainText("reviewed · Cue sends its fixes back");
-    await expect(tray.locator(".cd-row .cd-who")).toHaveText(["docs", "handoff", "rows", "spike", "lead", "lead"]);
-    // Undo this on the commit, the set-aside and the lead's judgment call; the fixes sent, the hold and the teammate
-    // started are steps, with none.
-    const undo = await tray.locator(".cd-row").evaluateAll((rows) => rows.map((r) => !!r.querySelector("[data-act=crew-back]")));
-    expect(undo).toEqual([true, false, false, true, true, false]);
-    const docs = tray.locator(".cd-row", { hasText: "docs" });
-    await expect(docs.locator(".cd-what code")).toHaveText("crew/docs");
-    // Its line opens in place: its review's findings, the commit and its Diff.
-    await docs.locator(".cd-what").click();
-    await expect(tray.locator(".cd-under")).toContainText("Committed 3f2a1c9");
-    await expect(tray.locator('.cd-under [data-mt-act="diff"]')).toHaveText("Diff");
-    await docs.locator(".cd-what").click();
-    await expect(tray.locator(".cd-under")).toHaveCount(0);
-    await docs.locator('[data-act="crew-back"]').click();
-    const id = (await cue.called("crew_go_back", { sessionId: "lead" })).args.id;
-    expect(id).toMatch(/^d\d+-0$/);
-    await expect(docs.locator(".cd-going")).toHaveText("undoing…");
-    await expect(docs.locator('[data-act="crew-back"]')).toHaveCount(0);
-    await expect(tray.locator(".cd-under"), "the button doesn't open its line").toHaveCount(0);
-    await expect(page.locator(".toast")).toHaveText("Asked the lead to go back on it: docs");
-    await expect(tray.locator("[title]"), "no hover text").toHaveCount(0);
-  });
-
-  test("the crew is a tray on the box: one edge with it; its line, its caret and Esc toggle it", async ({ cue, page }) => {
-    // Opened by itself on Ask me: handoff and docs are ready (they wait on you).
+  test("the agents list: a reviewed member's row opens its findings in place, one at a time, its buttons there; done ones aren't listed; › opens its own view", async ({ cue, page }) => {
+    const list = page.locator(".ag-board");
+    const handoff = list.locator(".ag-w", { hasText: "handoff" });
+    // Handle it (the default): Cue settles a review itself, so its row says what Cue does next, with no button of yours.
+    await expect(handoff.locator(".bg-meta")).toHaveText("· crew · reviewed · Cue sends its fixes back");
+    await expect(handoff.locator('[data-mt-act="fixes"], [data-mt-act="commit"]')).toHaveCount(0);
+    // Ask me: each review waits on you, with its one button.
     await askMe(cue);
-    const tray = page.locator(".crew-tray");
-    await expect(tray.locator(".crew-body")).toBeVisible();
-    await expect(tray.locator(".crew-head")).toHaveText(/^Cue Crew · 5 · 2 ready · 2 working\s*Open full ›\s*Ask me ▾\s*▾$/);
-    await expect(tray.locator(".crew-head .dot-live"), "a live dot while any member works").toHaveCount(1);
-    await expect(tray.locator(".mt-grp")).toHaveText(["Needs you · nothing now", "Ready", "Decisions and steps · 6", "Working"]);
-    const box = await page.locator(".foot .field").boundingBox(), t = await tray.boundingBox();
-    expect(Math.abs(t.y + t.height - box.y), "it stands on the box's top edge").toBeLessThan(2);
-    expect(Math.abs(t.x - box.x) + Math.abs(t.width - box.width), "the box's width").toBeLessThan(2);
-    expect(await page.locator(".foot .field").evaluate((el) => getComputedStyle(el).borderTopLeftRadius), "the box's top corners go square").toBe("0px");
-    await expect(tray.locator("[title]"), "no hover text").toHaveCount(0);
-    // Every row's button one width, so they line up.
-    const widths = await tray.locator(".mt-btns .mt-b").evaluateAll((els) => [...new Set(els.map((e) => Math.round(e.getBoundingClientRect().width)))]);
-    expect(widths).toHaveLength(1);
-    await tray.locator(".crew-car").click();
-    await expect(tray.locator(".crew-body")).toHaveCount(0);
-    await expect(tray.locator(".crew-head")).toHaveText(/^Cue Crew · 5 · 2 ready · 2 working\s*Open full ›\s*Ask me ▾\s*▴$/);
-    const closed = await tray.boundingBox();
-    expect(Math.abs(closed.y + closed.height - box.y), "closed: the same tray, one line high").toBeLessThan(2);
-    await tray.locator(".crew-w").click();
-    await expect(tray.locator(".crew-body"), "a click on its line opens it").toBeVisible();
-    expect(await tray.locator(".crew-body").evaluate((el) => el.scrollTop), "never opened scrolled to the middle").toBe(0);
-    await tray.locator(".crew-w").click();
-    await expect(tray.locator(".crew-body")).toHaveCount(0);
-    await tray.locator(".crew-w").click();
-    // Esc goes to a box with text in it; an empty box (or none focused) gives it to the tray.
-    const text = page.locator('textarea[data-text="s:lead"]');
-    await text.fill("hello");
-    await text.press("Escape");
-    await expect(tray.locator(".crew-body")).toBeVisible();
-    await text.fill("");
-    await text.press("Escape");
-    await expect(tray.locator(".crew-body")).toHaveCount(0);
-    await tray.locator(".crew-w").click();
-    await page.locator(".ap-chat").first().click({ position: { x: 20, y: 20 } });
-    await page.keyboard.press("Escape");
-    await expect(tray.locator(".crew-body")).toHaveCount(0);
-  });
-
-  test("open, the chat's newest message sits just above the tray; closed, at the chat's end", async ({ page }) => {
-    const tray = page.locator(".crew-tray");
-    await expect(tray.locator(".crew-body")).toBeVisible();
-    const where = () => page.evaluate(() => {
-      const chat = document.querySelector(".active-pane .ap-chat"), last = [...chat.children].filter((e) => e.offsetHeight).at(-1);
-      return { last: last.getBoundingClientRect().bottom, tray: document.querySelector(".crew-tray").getBoundingClientRect().top, end: chat.scrollHeight - chat.scrollTop - chat.clientHeight < 2 };
-    });
-    const open = await where();
-    expect(open.end, "the chat at its end").toBe(true);
-    expect(open.last, "its newest message isn't under the tray").toBeLessThanOrEqual(open.tray);
-    expect(open.tray - open.last, "just above it").toBeLessThan(32);
-    await tray.locator(".crew-car").click();
-    await expect(tray.locator(".crew-body")).toHaveCount(0);
-    const closed = await where();
-    expect(closed.end, "closed: still at its end").toBe(true);
-    expect(closed.tray - closed.last, "its newest message just above the closed tray").toBeLessThan(32);
-  });
-
-  test("the tray opens by itself once when a member starts waiting on you; closed, it stays closed", async ({ cue, page }) => {
-    await askMe(cue);
-    const body = page.locator(".crew-tray .crew-body");
-    await expect(body, "handoff and docs wait on you: open").toBeVisible();
-    await page.locator(".crew-tray .crew-car").click();
-    await cue.change((st) => { const lead = st.sessions.find((s) => s.session_id === "lead"); lead.team.find((t) => t.name === "rows").step = "Editing ui/a.js"; });
-    await expect(page.locator(".crew-tray")).toBeVisible();
-    await expect(body, "nothing new waits: stays closed").toHaveCount(0);
-    await cue.change((st) => { const lead = st.sessions.find((s) => s.session_id === "lead"); lead.team.find((t) => t.name === "skill").state = "reviewed"; });
-    await expect(body, "skill is ready: open again").toBeVisible();
-  });
-
-  test("rows agree with their buttons; done members fold into N done; a name opens its menu; no Set aside", async ({ cue, page }) => {
-    const tray = page.locator(".crew-tray");
-    await askMe(cue);
-    const handoff = tray.locator(".mt-row", { hasText: "handoff" });
-    await expect(handoff.locator(".mt-n")).toHaveText("handoff2 findings · fixes go back, round 1 of 1");
-    await expect(handoff.locator("[data-mt-act]")).toHaveText(["Send fixes"]);
-    await expect(handoff.locator(".mt-fx li")).toHaveCount(2);
+    await expect(handoff.locator(".bg-meta")).toHaveText("· crew · 2 findings · round 1");
+    await expect(handoff.locator(".ag-acts [data-mt-act]"), "no button on the row: its findings have them").toHaveCount(0);
+    await expect(handoff.locator(".ag-fx-lk"), "Review at its end, no second ›").toHaveText("Review");
+    await expect(handoff.locator(".stx-chev")).toHaveCount(0);
     // docs's review says commit and lists only a note: a note needs no change, so Commit.
-    const docs = tray.locator(".mt-row", { hasText: "docs" });
-    await expect(docs.locator(".mt-n i")).toHaveText("1 note · commit it");
-    await expect(docs.locator("[data-mt-act]")).toHaveText(["Commit"]);
-    await expect(tray.locator(".mt-row, .mt-one", { hasText: "skill" }), "done: out of the way").toHaveCount(0);
-    await expect(tray.locator(".mt-done-line")).toHaveText("1 done ›");
-    await tray.locator(".mt-done-line").click();
-    await expect(tray.locator(".mt-done .mt-one", { hasText: "skill" }).locator('[data-mt-act="diff"]')).toHaveText("Diff");
-    await expect(tray.locator(".mt-done-line")).toHaveText("1 done ⌄");
-    await expect(tray.locator("svg, [data-mt-act='aside']"), "no person icons, no Set aside").toHaveCount(0);
-    await expect(tray, "no ⋯").not.toContainText("⋯");
-    await handoff.locator('[data-mt-more="lead|id-handoff"]').click();
-    const menu = page.locator(".crew-tray .mt-menu");
-    await expect(menu.locator("button")).toHaveText(["Its steps", "Commit anyway", "Diff", "What it was asked"]);
-    const name = await handoff.locator(".mt-name").boundingBox(), m = await menu.boundingBox();
-    expect(Math.abs(m.x - name.x), "under the name").toBeLessThan(2);
-    await menu.locator("[data-mt-asked]").click();
-    await expect(handoff.locator(".mt-asked")).toContainText("Carry the team over a handoff");
-    await cue.change((st) => {
-      const lead = st.sessions.find((s) => s.session_id === "lead"), at = (n) => lead.team.find((t) => t.name === n);
-      Object.assign(at("rows"), { state: "done", needs: "Its lead didn't say it committed it" });
-    });
-    const rows = tray.locator(".mt-row").filter({ has: page.locator(".mt-name", { hasText: /^rows$/ }) });
-    await expect(tray.locator(".mt-grp").first()).toHaveText("Needs you · 1");
-    await expect(rows.locator(".mt-n i")).toHaveText("Its lead didn't say it committed it");
-    await expect(tray.locator(".crew-head")).toContainText("rows needs you");
-    await expect(page.locator(".active-pane"), "no Set aside anywhere").not.toContainText("Set aside");
-    await handoff.locator('[data-mt-act="fixes"]').click();
+    const docs = list.locator(".ag-w", { hasText: "docs" });
+    await expect(docs.locator(".bg-meta")).toHaveText("· crew · 1 note");
+    await expect(docs.locator(".ag-acts [data-mt-act]")).toHaveCount(0);
+    await expect(list.locator(".ag-w", { hasText: "skill" }), "done: not listed here").toHaveCount(0);
+    await handoff.locator(".bg-name").click();
+    await expect(handoff.locator(".mt-fx li")).toHaveCount(2);
+    await expect(handoff.locator(".mt-fx li").first().locator("code")).toHaveText("hub/handoff.rs:40");
+    await expect(handoff.locator(".mt-fx em").first()).toHaveText("should fix");
+    await expect(handoff.locator(".ag-fx-acts button")).toHaveText(["Send fixes", "Commit", "Set aside"]);
+    await docs.locator(".bg-name").click();
+    await expect(handoff.locator(".ag-fx"), "one open at a time").toHaveCount(0);
+    await expect(docs.locator(".mt-fx li")).toHaveCount(1);
+    await docs.locator('.ag-fx-acts [data-mt-act="aside"]').click();
+    expect((await cue.called("team_action", { action: "aside" })).args).toMatchObject({ sessionId: "lead", agent: "id-docs" });
+    await expect(list.locator(".ag-w", { hasText: "skill" }), "done ones are the Agents tab's, not this list's").toHaveCount(0);
+    // › goes where every agent's goes: its own view (what it was asked heads its chat), Diff and Stop at its foot.
+    await cue.override("session_steps", ({ sessionId }, now) => {
+      if (sessionId !== "lead") return { version: 0, turns: [] };
+      const mate = (id, running) => ({ id, desc: id.slice(3), kind: "general-purpose", model: "", teammate: true, name: id.slice(3), step: "", started_ms: now - 9 * 60000, finished_ms: running ? 0 : now - 60000, last_ms: now - 60000, tokens: 0, running, more: 0, items: [{ t: "say", text: "On it.", at_ms: now - 8 * 60000 }] });
+      return { version: 9, turns: [], helpers: [mate("id-rows", true), mate("id-handoff", false)] };
+    }, Date.now());
+    await expect(list.locator("[data-mt-more]"), "no menu on a started member's row").toHaveCount(0);
+    const rows = list.locator(".ag-w", { hasText: /^rows/ });
+    await rows.locator(".ag-chev").click();
+    await expect(page.locator(".ag-view-name")).toHaveText("rows");
+    await page.locator('.bg-view-foot [data-mt-act="stop"]').click();
+    expect((await cue.called("team_action", { action: "stop" })).args).toMatchObject({ sessionId: "lead" });
+    await page.locator(".bg-view-head [data-helper-back]").click();
+    await handoff.locator(".ag-chev").click();
+    await expect(page.locator(".ag-view-name")).toHaveText("handoff");
+    await expect(page.locator('.bg-view-foot [data-mt-act="diff"]')).toHaveCount(1);
+    await page.locator(".bg-view-head [data-helper-back]").click();
+    // Send fixes is in its findings, not on its row.
+    await handoff.locator(".bg-name").click();
+    await handoff.locator('.ag-fx-acts [data-mt-act="fixes"]').click();
     expect((await cue.called("team_action", { action: "fixes" })).args).toMatchObject({ sessionId: "lead", agent: "id-handoff" });
-    await docs.locator('[data-mt-act="commit"]').click();
-    expect((await cue.called("team_action", { action: "commit" })).args).toMatchObject({ sessionId: "lead", agent: "id-docs" });
+  });
+
+  test("the Agents tab: the counts (no done: each group's fold says it), then the crew under its own line, each with its kind word, its done ones folded under one line", async ({ page }) => {
+    await page.locator('.stab[data-bg-tab="agents"]').click();
+    const tab = page.locator(".bg-slot .ag-list");
+    await expect(tab.locator(".ag-counts")).toContainText("working");
+    await expect(tab.locator(".ag-counts")).not.toContainText("done");
+    await expect(tab.locator('.ag-group[data-key="agg:crew"] .ag-gn')).toHaveText("Crew");
+    await expect(tab.locator(".ag-row", { hasText: "handoff" }).locator(".bg-meta")).toContainText("· crew ·");
+    await expect(tab.locator(".ag-row", { hasText: "skill" }), "done: folded").toHaveCount(0);
+    await tab.locator('[data-ag-done="lead|crew"]').click();
+    await expect(tab.locator(".ag-row", { hasText: "skill" }).locator(".bg-meta")).toContainText("· crew ·");
+    await expect(tab.locator(".ag-row:not(.ag-two) .bg-tail"), "one line a row: no latest step on it").toHaveCount(0);
   });
 
   test("Cue's review request is Cue's bubble on the right, the review folded inside it, no card of its own", async ({ page }) => {
     await expect(page.locator(".cv-you:not(.cue-you)", { hasText: "Review your teammate" })).toHaveCount(0);
     await expect(page.locator(".cv-review, [data-crew-open]"), "no review cards").toHaveCount(0);
-    await page.locator(".crew-tray .crew-car").click();
     const asked = page.locator(".cue-you", { hasText: "Asked for handoff's review" });
     await expect(asked).toHaveCount(1);
     await expect(asked.locator(".mg-h")).toHaveText(/^Cue.*Crew$/);
@@ -1051,12 +985,14 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
   });
 
   test("a crew member's Diff opens the lead's Files tab on its files, as the Desk lists them; a file opens over the page; ✕ goes back to the whole diff", async ({ cue, page }) => {
-    const tray = page.locator(".crew-tray");
-    if (!(await tray.locator(".crew-body").count())) await tray.locator(".crew-car").click();
-    await expect(page.locator('.mt-one [data-mt-act="stop"]').first()).toBeVisible();
+    const agents = page.locator(".ag-board");
+    await expect(agents.locator('.ag-w[data-key="ag:lead|id-hub"]')).toHaveCount(1);
     await expect(page.locator('[data-mt-act="diff"][data-mt-agent="id-hub"]'), "hub has no files Cue knows: no Diff").toHaveCount(0);
-    await tray.locator(".mt-done-line").click();
-    await page.locator('[data-mt-act="diff"][data-mt-agent="id-skill"]').click();
+    // skill is done: not in the list above the box; the Agents tab has it, its Diff on its row.
+    await expect(agents.locator('.ag-w[data-key="ag:lead|id-skill"]')).toHaveCount(0);
+    await page.locator('.stab[data-bg-tab="agents"]').click();
+    await page.locator('[data-ag-done="lead|crew"]').click();
+    await page.locator(".bg-slot .ag-row", { hasText: "skill" }).locator('.ag-acts [data-mt-act="diff"]').click();
     expect((await cue.called("team_action", { action: "diff" })).args.agent).toBe("id-skill");
     await expect(page.locator(".stab.on")).toHaveText("Files");
     await expect(page.locator(".dv-chip")).toHaveText(/^skill's 2 files/);
@@ -1086,14 +1022,14 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
       Object.assign(lead.team.find((t) => t.name === "docs"), { commit_wait_ms: Date.now() - 60000, files: [] });
       st.review_queue = { lead: [{ exec: "team:lead:id-skill", name: "skill" }] };
     });
-    const tray = page.locator(".crew-tray");
-    if (!(await tray.locator(".crew-body").count())) await tray.locator(".crew-car").click();
+    const list = page.locator(".ag-board");
     await expect(page.locator(".cue-you", { hasText: /Will ask|asks its lead/ }), "nothing of it in the chat").toHaveCount(0);
-    const skill = tray.locator(".mt-one", { hasText: "skill" });
-    await expect(skill.locator(".mt-line")).toHaveText(/review waits for the lead$/);
-    const docs = tray.locator(".mt-one", { hasText: "docs" });
-    await expect(docs.locator(".mt-line")).toHaveText(/Cue asks its lead to commit it when it's free$/);
-    await expect(docs.locator("button:not(.mt-name)"), "nothing for you to press").toHaveCount(0);
+    const skill = list.locator('.ag-w[data-key="ag:lead|id-skill"]');
+    await expect(skill.locator(".bg-meta")).toHaveText(/review waits for the lead$/);
+    const docs = list.locator('.ag-w[data-key="ag:lead|id-docs"]');
+    await expect(docs.locator(".bg-meta")).toHaveText(/Cue asks its lead to commit it when it's free$/);
+    await expect(list.locator(".ag-sl"), "one line per row").toHaveCount(0);
+    await expect(docs.locator("button:not(.ag-chev)"), "nothing for you to press (› is its menu)").toHaveCount(0);
     await skill.locator('[data-act="unqueue-review"]').click();
     expect((await cue.called("unqueue_review")).args.exec).toBe("team:lead:id-skill");
   });

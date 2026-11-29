@@ -33,7 +33,7 @@ const crewCommit = (sid) => crewPicked(crewCommitNow, sid, sessionOf(sid)?.crew_
 const crewReviewNow = new Map();
 const crewReview = (sid) => crewPicked(crewReviewNow, sid, ["always", "never", "commit"].includes(sessionOf(sid)?.crew_review) ? sessionOf(sid).crew_review : "code");
 const TEAM_MODES = [["auto", "Auto"], ["on", "Always"], ["off", "Never"]];
-const CREW_REVIEWS = [["always", "Always"], ["code", "Only code in a repo"], ["never", "Never"], ["commit", "Never, just commit"]];
+const CREW_REVIEWS = [["always", "Always"], ["code", "Code in a repo"], ["never", "Never"], ["commit", "Just commit"]];
 const CREW_COMMITS = [["auto", "Handle it"], ["wait", "Ask me"]];
 /** Where the crew mode menu is open: the lead's id (on its tray's line), or "more:<lead>" (in its ⋯ menu). */
 let crewMenuFor = null;
@@ -59,6 +59,12 @@ function crewMode(sid) {
   if (!isTeamLead(sid)) return "";
   const open = crewMenuFor === sid;
   return `<span class="crew-pick"><button class="crew-mode ${open ? "on" : ""}" data-crew-menu="${esc(sid)}" aria-expanded="${open}">${crewModeWord(sid)} <span class="tm-sub">▾</span></button>${open ? crewMenuHtml(sid) : ""}</span>`;
+}
+/** In the session's head (chat/pane.js activeHead): "Crew settings ▾", opening (downward) the same settings. Only for a hosted lead that has a crew; one with none sets them from ⋯. */
+function crewHead(sid) {
+  if (!isTeamLead(sid) || !(sessionOf(sid)?.team || []).length) return "";
+  const open = crewMenuFor === `head:${sid}`;
+  return `<span class="crew-pick crew-in-head"><button class="tm-chip crew-mode ${open ? "on" : ""}" data-crew-menu="head:${esc(sid)}" aria-expanded="${open}"><i class="stx-ic k-team crew-gear">${PERSON_ICON}</i><span class="tm-n">Crew settings</span> <span class="tm-sub">▾</span></button>${open ? crewMenuHtml(sid) : ""}</span>`;
 }
 /** ⋯ → "Cue Crew: Handle it" for a hosted Claude lead, opening the same settings there, so a lead with no crew yet
  *  (no tray) can set them too. "" for any other session. */

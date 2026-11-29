@@ -98,10 +98,11 @@ button.mg-id:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
 .mg.ask .mg-tag { background: var(--deny); color: var(--on-deny); }
 .mg.ask .mg-t { -webkit-line-clamp: 3; }
 .mg.ask .mg-full, .mg.ask .mg-id, .mg.ask .mg-chip { background: var(--panel-2); }
-/* Answered: back to the plain card; the answer is the foot's status ("✓ Answered: Yes, delete it"), not a pill. */
-.mg.ask.answered { background: var(--panel-2); border-color: transparent; }
-.mg.ask.answered .mg-tag { background: var(--panel); color: var(--muted); }
-.mg.ask.answered .mg-id, .mg.ask.answered .mg-chip { background: var(--panel); }
+/* Answered: no ground and no outline (a fill is only for messages you send), lined up with the agent's words; the
+   answer is the foot's status ("✓ Answered: Yes, delete it"), not a pill. Its tag outlined. */
+.mg.ask.answered { background: none; border-color: transparent; padding-inline: 0; }
+.mg.ask.answered .mg-tag { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.mg.ask.answered .mg-id, .mg.ask.answered .mg-chip { background: var(--panel-2); }
 /* A tool's command in an ask. */
 .mg-code { margin: 0; padding: 9px 12px; border-radius: var(--radius-btn); background: var(--slab); color: var(--on-slab); font: var(--type-button) / 1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 

@@ -1,37 +1,31 @@
 // ---------- The Agents and Scripts tabs: a session's background work, all of it ----------
-// Beside Chat, each shown once the session has that kind of work: Agents (every agent of it, any kind: its
-// background agents and teammates, grouped Needs you / Working / Done: agents.js agentsPage)
-// and Scripts (the shell commands it ran in the background, one row each (chat/helpers.js bgRow), what's running first, then
-// what's over, newest first). The tab shows a live dot and how many work while any do. A click opens it in full
-// (chat/helpers.js helperPane); Back comes back here. The live feed keeps a session's newest few;
-// "Show earlier" reads its whole transcript for the rest, only once asked, and an earlier one is read in full only
-// when it's opened.
-const BG_TABS = [["agents", "Agents", (h) => !h.script], ["scripts", "Scripts", (h) => !!h.script]];
-const bgTabOn = new Map();     // sid → "agents" | "scripts": the tab it shows
+// Beside Chat and Activity, always there: Agents (every agent of it, any kind, grouped by who
+// started it: its crew, its own agents; agents.js agentsPage) and Scripts (the shell commands it ran in the background:
+// what runs or failed, then what's over folded under "N done ›"). Each tab shows a live dot and how many aren't done
+// while any aren't. A click opens one in full (chat/helpers.js helperPane); ‹ Agents / ‹ Scripts comes back here. The
+// live feed keeps a session's newest few; "Show earlier" reads its whole transcript for the rest, only once asked, and
+// an earlier one is read in full only when it's opened.
+const bgTabOn = new Map();     // sid → "agents" | "scripts" | "activity": the tab it shows
 const bgEarlier = new Map();   // sid → { loading, list, err }: the session's whole history, once asked for
 const bgOpened = new Map();    // "sid|id" → an earlier one in full (null while it's read)
 
-/** The open tab's name ("Agents"), for its full view's Back; "" when neither is open. */
-const bgTabName = (sid) => BG_TABS.find(([k]) => k === bgTabOn.get(sid))?.[1] || "";
+/** The open tab's name ("Agents"), for its full view's way back; "" when it isn't open. */
+const bgTabName = (sid) => ({ agents: "Agents", scripts: "Scripts" })[bgTabOn.get(sid)] || "";
 
-/** The tabs' buttons: Activity, then each of Agents and Scripts only for a session with that kind of work (or the tab
- *  open), with a live dot and how many run while any do. */
+/** The tabs' buttons: Activity, then Agents only for a session with background work (or the tab open): a live dot
+ *  and how many aren't done (asking you, a review waiting, at work, its scripts running) while any aren't; none, and a
+ *  script failed since its turn ended: red "1 failed" (#867). */
 function bgTabBtn(sid) {
-  const all = bgAll(sid);
-  return bgActTabBtn(sid) + BG_TABS.map(([k, label, is]) => {
-    const on = bgTabOn.get(sid) === k;
-    if (k === "agents") {
-      // Its count is the one every place says (agents.js agentCount); the tab shows while it has any, earlier ones too.
-      const ags = agentsOf(sid, all), n = ags.filter(agentLive).length, total = agentCount(sid).n;
-      if (!ags.length && !total && !on) return "";
-      return `<button class="stab ${on ? "on" : ""}" data-bg-tab="${k}" data-sid="${esc(sid)}">${label}<span class="stab-n">${n ? `<span class="dot-live"></span>${total} · ${n} working` : total}</span></button>`;
-    }
-    const hs = all.filter(is);
-    if (!hs.length && !on) return "";
-    // Running: "● 1 running"; none running and one failed since the turn ended: red "1 failed" (#867).
-    const n = hs.filter(helperRunning).length, f = n ? 0 : bgFailedScripts(sid).length;
-    return `<button class="stab ${on ? "on" : ""}" data-bg-tab="${k}" data-sid="${esc(sid)}">${label}${n ? `<span class="stab-n"><span class="dot-live"></span>${n} running</span>` : f ? `<span class="stab-n bad">${f} failed</span>` : ""}</button>`;
-  }).join("");
+  const all = bgAll(sid), tab = bgTabOn.get(sid);
+  const ags = agentsOf(sid, all), g = agentGroups(ags), scripts = all.filter((h) => h.script);
+  // Agents: a live dot and how many aren't done (asking you, a review waiting, at work) while any aren't.
+  const n = g.needs.length + g.ready.length + g.working.length;
+  // Both tabs are always there, so they don't come and go: an empty one says so.
+  const agents = `<button class="stab ${tab === "agents" ? "on" : ""}" data-bg-tab="agents" data-sid="${esc(sid)}">Agents${n ? `<span class="stab-n"><span class="dot-live"></span>${n}</span>` : ""}</button>`;
+  // Scripts: a live dot and how many run; none running and one failed since its turn ended: red "1 failed" (#867).
+  const r = scripts.filter(helperRunning).length, f = r ? 0 : bgFailedScripts(sid).length;
+  const scr = `<button class="stab ${tab === "scripts" ? "on" : ""}" data-bg-tab="scripts" data-sid="${esc(sid)}">Scripts${r ? `<span class="stab-n"><span class="dot-live"></span>${r}</span>` : f ? `<span class="stab-n bad">${f} failed</span>` : ""}</button>`;
+  return bgActTabBtn(sid) + agents + scr;
 }
 /** Activity (#872), next to Chat as on the Desk: Cue's messages to the session (hand-offs, Reopened, done…) and its
  *  Desk lines, which its chat leaves out (chat/pane.js activeChat). Always there, as on the Desk (#898). */
@@ -59,11 +53,10 @@ const bgOrder = (a, b) => (helperRunning(b) - helperRunning(a)) || (helperRunnin
 
 function bgPage(sid, tab) {
   if (tab === "activity") return bgActPage(sid);
-  const [k, label, is] = BG_TABS.find(([k]) => k === tab) || BG_TABS[0];
-  const rows = k === "agents" ? agentsPage(sid, bgAll(sid)) : bgAll(sid).filter(is).sort(bgOrder).map((h) => bgRow(sid, h, true)).join("");
+  const rows = agentsPage(sid, bgAll(sid), tab === "scripts" ? "scripts" : "agents");
   const e = bgEarlier.get(sid);
   const more = e?.list ? "" : e?.loading ? `<div class="bg-more dim">Reading the session's transcript…</div>` : `<button class="bg-more" data-bg-earlier="${esc(sid)}">Show earlier</button>${e?.err ? `<span class="dim"> · couldn't read it: ${esc(e.err)}</span>` : ""}`;
-  return `<div class="bg-page">${rows || `<div class="bg-empty">No ${label.toLowerCase()} in this session yet.</div>`}${more}</div>`;
+  return `<div class="bg-page">${rows || `<div class="bg-empty">No ${tab === "scripts" ? "scripts" : "agents"} in this session yet.</div>`}${more}</div>`;
 }
 
 /** An earlier one (not in the live feed) for its full view: read once, when it's opened. */
@@ -95,6 +88,14 @@ document.addEventListener("click", (e) => {
     extTabOf.delete(sid);
     bgTabOn.set(sid, tab.dataset.bgTab);
     helperView = null;
+    return renderMain();
+  }
+  // An Agents tab group's done ones, folded under "N done ›", shown or folded again.
+  const fold = e.target.closest?.("[data-ag-done]");
+  if (fold) {
+    e.stopPropagation();
+    const k = fold.dataset.agDone;
+    if (!agentsDoneOpen.delete(k)) agentsDoneOpen.add(k);
     return renderMain();
   }
   const more = e.target.closest?.("[data-bg-earlier]");

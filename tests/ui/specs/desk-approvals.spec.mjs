@@ -103,7 +103,7 @@ test("a request on an item shows on the item and in its session's chat, never as
   });
   const left = page.locator(".dk-sessions");
   // Its row says it asks you; its chat has the card that answers it.
-  await expect(statusOf(page, "d5")).toHaveText("Asks you");
+  await expect(statusOf(page, "d5")).toHaveText("Needs your OK");
   await page.locator('.dk-items [data-desk-item="d5"]').click();
   await expect(page.locator('.dk-right [data-act="allow"][data-id="codex-approval"]')).toHaveCount(1);
   await page.locator(".dk-right .dkn-sback .dk-back").click();
@@ -178,7 +178,7 @@ for (const [verb, behavior] of [["Allow", "allow"], ["No", "deny"]]) {
     await expect(task).toHaveClass(/\bask\b/);
     expect(await groupOf(page, "227")).toBe("WAITING ON YOU");
     // Its row says it asks you; its chat's card answers it.
-    await expect(statusOf(page, "227")).toHaveText("Asks you");
+    await expect(statusOf(page, "227")).toHaveText("Needs your OK");
     await expect(page.locator('.dk-sessions [data-desk-request="codex-approval"]')).toHaveCount(0);
     await task.click();
     const approval = page.locator('.dk-right .act-card').filter({ has: page.locator('[data-id="codex-approval"]') });
@@ -200,7 +200,7 @@ test("a crew member's approval, whose brief has no item tag, waits under its ses
   });
   const row = page.locator('.dk-items [data-desk-item="295"]');
   await expect(row).toHaveClass(/\bask\b/);
-  await expect(statusOf(page, "295")).toHaveText("Asks you");
+  await expect(statusOf(page, "295")).toHaveText("Needs your OK");
   expect(await groupOf(page, "295")).toBe("WAITING ON YOU");
   await expect(page.locator('[data-desk-request="codex-approval"]')).toHaveCount(0);
   await row.click();

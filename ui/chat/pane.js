@@ -32,11 +32,13 @@ function emptyPane() {
   return `<div class="active-pane empty"><div class="quiet-big">Nothing waiting.</div><div class="dim">Pick anything on the right to read it or message the session.</div></div>`;
 }
 /** The head's pill: what a pending card wants (a finished turn that changed files says what changed, "4 files ·
- *  +98 −9"; hover for which), or the session's state. */
+ *  +98 −9"; hover for which), or the session's state (none while it works: its steps at the chat's foot say so). */
 function activePill(it, s, pending, ch) {
   const turnWord = ch ? `${ch.files.length} file${ch.files.length === 1 ? "" : "s"} · +${ch.add} −${ch.del}` : it?.interrupted ? "interrupted" : "your turn";
   return pending
     ? `<span class="pill ${it.interrupted ? "intr" : ""}">${it.kind === "waiting" ? turnWord : it.kind === "question" || it.kind === "input" ? "asks you" : inTerminal(it) ? "asks in its terminal" : "needs a decision"} · ${ago(it.created_ms)}${it.kind === "waiting" ? `<button class="pill-x" data-act="dismiss" data-id="${esc(it.id)}" title="Take it off Waiting" aria-label="Take it off Waiting">×</button>` : ""}</span>`
+    // Working says nothing the steps at the chat's foot don't: no pill for it.
+    : s?.state === "working" ? ""
     : `<span class="pill soft">${s ? { working: "working", waiting: "your turn", deciding: "deciding", agent: s.helpers ? "on its agents" : "on its lead", stopped: "stopped", limited: s.limit && lifted(s.limit) ? "usage is back" : "out of usage" }[s.state] || s.state : "answered"}</span>`;
 }
 /** A pending ask's card under the chat: what it asks and its buttons. In its terminal: what Claude Code said ("A
@@ -92,7 +94,7 @@ function activeHead(a) {
   const { it, s, sid, harness, project, pending, ch } = a;
   const closable = sid && svClosable({ sid, st: pending && it.kind !== "waiting" ? "asks" : s?.state || "idle" });
   // Its state's dot first (#865, the headers' option B): the working green while it works, else ink.
-  return `<div class="ap-head">${s ? `<i class="ap-dot${s.state === "working" ? " w" : ""}" aria-hidden="true"></i>` : ""}${s?.watch_ms ? watchMark(project) : ""}${badge(harness)}${nameHead(sid, project)}${a.onMachine}${a.pill}${sid ? agentChips(sid) + titleChips(sid) : ""}${ch ? `<button class="btn small commit-btn" data-act="commit" data-id="${esc(it.id)}">Commit</button>` : ""}<span class="grow"></span>
+  return `<div class="ap-head">${s ? `<i class="ap-dot${s.state === "working" ? " w" : ""}" aria-hidden="true"></i>` : ""}${s?.watch_ms ? watchMark(project) : ""}${badge(harness)}${nameHead(sid, project)}${a.onMachine}${a.pill}${sid ? agentChips(sid) + crewHead(sid) + titleChips(sid) : ""}${ch ? `<button class="btn small commit-btn" data-act="commit" data-id="${esc(it.id)}">Commit</button>` : ""}<span class="grow"></span>
       ${sid ? moreMenu(sid, s, closable) : ""}
       ${s && harness === "claude" ? `<button class="btn btw-btn ${btwFor === sid ? "on" : ""}" data-act="btw" data-sid="${esc(sid)}">btw</button>` : ""}
       ${s?.state === "working" ? `<button class="btn deny" data-act="interrupt" data-sid="${esc(sid)}" title="Stop it mid-turn (Esc twice)">Stop</button>` : ""}
@@ -101,7 +103,7 @@ function activeHead(a) {
 /** The chat's body: its messages (chatHtml, `page` as it takes it), the rename notice and its status line.
  *  The crew's page draws the same body on its left (team_page.js). */
 function chatBody(it, s, harness, sid, page = null) {
-  return chatHtml(it, s, harness, true, page) + keyed(renameNotice(s), "rename") + keyed(statusLine(it, s), "status");
+  return chatHtml(it, s, harness, true, page) + keyed(renameNotice(s), "rename") + keyed(statusLine(it, s, true), "status");
 }
 /** The chat area: the full view in its place, or the chat's body (with `crew.extra`, the crew's page's rows placed in
  *  it by time: chatHtml's `page`). Drawn as the Desk draws it (desk/page.js deskChatPage, #872): what you and the AI
@@ -110,7 +112,7 @@ function activeChat(a, full, crew = null) {
   const { it, s, sid, harness } = a;
   // The add-on's page on the crew page's left (team_page.js crewLeftOf): in the chat's place, scrolling inside itself.
   if (crew?.page) return `<div class="ap-chat cp-addon-left" data-scroll-key="cpx:${esc(crew.page.key)}">${crew.page.html}</div>`;
-  return full ? full.bar + chatBox(full.forKey, full.body) : chatBox(`m|${sid || it?.id}`, chatBody(it, s, harness, sid, { ...(sid ? deskChatPage(sid) : { refs: deskRefs }), ...(crew ? { extra: crew.extra } : {}) }));
+  return full ? full.bar + chatBox(full.forKey, full.body) : chatBox(`m|${sid || it?.id}`, chatBody(it, s, harness, sid, { ...(sid ? deskChatPage(sid) : { refs: deskRefs }), ...(crew ? { extra: crew.extra } : sid && crewDecidedRows(sid).length ? { extra: crewDecidedRows(sid) } : {}) }));
 }
 /** The pane for an open card or session. At work (a turn, or compacting): a light sweeps along the top edge, as
  *  in its terminal tab. Not while it waits. The Next bar (nextBar) is hidden for now (it read as part of the terminal tabs
@@ -135,7 +137,9 @@ function openPane(a, full, crew = null) {
  *  crew. The mini window shows this under its chat too (mini.js). */
 function paneFoot(a, full, crew = null) {
   const { sid, foot } = a;
-  return full ? full.foot : listenLine(sid) + (crew ? crew.needs : sid ? crewTray(sid) : "") + foot;
+  // Every helper, crew too (agents.js boardAgents), on the box: it stays put however far up you scroll the chat. Not
+  // while the Agents or Scripts tab is open: they list them, so the same rows aren't there twice.
+  return full ? full.foot : listenLine(sid) + (crew ? crew.needs : sid && !["agents", "scripts"].includes(bgTabOn.get(sid)) ? boardAgents(sid) : "") + foot;
 }
 /** What the pane draws for open card or session `cur` (current()): its item and session, its agent, project, whether
  *  it waits on you, the head's pill and the foot. The mini window draws the same chat from it (mini.js). */

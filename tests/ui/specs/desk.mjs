@@ -13,6 +13,10 @@ export const groupOf = async (page, id) => { const o = await listOrder(page); le
 /** A row's words of where it stands: Now on the card's rows, the line under the title in Up next and Done today. */
 export const statusOf = (page, id) => page.locator(`.dkn-items [data-desk-item="${id}"] :is(.dkn-now .dkn-nw, .dkn-now .dkn-nask, .dkn-a2 > span:last-child)`);
 
+/** A card row's full line of where it stands (desk/c.js deskCFull, #810): its words in full, as the open row shows them
+ *  (every row has it; only the open one shows it). */
+export const fullOf = (page, id) => page.locator(`.dkn-items [data-desk-item="${id}"] .dkn-xl .dkn-xs`);
+
 /** The Desk run by host instead, so "lead" (with its crew) is a session in the list like any other. */
 export const crewNotLead = (cue) => cue.change((st) => { st.desk.projects.find((d) => d.project === "cue").lead = { sid: "host", name: "host-lead", state: "live" }; });
 

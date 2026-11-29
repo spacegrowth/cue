@@ -93,10 +93,10 @@ world.items = [{ id: "I3", session_id: "L", kind: "permission", cmd: "ls" }];
 assert.ok(ctx.agentsOf("L").every((a) => a.state !== "needs"), "the session's own ask isn't an agent's");
 world.items = [];
 
-// The Agents tab: grouped.
+// The Agents tab: grouped by who started it (its own agents, its scripts), the counts over them, done ones folded.
 h = ctx.agentsPage("L", world.helpers.L);
-assert.ok(h.indexOf("WORKING") < h.indexOf("DONE"), "grouped Working then Done");
-assert.ok(h.includes("68000 tokens"), "tokens in the tab");
+assert.ok(h.includes("Its own agents") && h.indexOf("Its own agents") < h.indexOf(">Scripts<"), "its own agents, then its scripts");
+assert.ok(h.includes('class="ag-counts"'), "the counts over the groups");
 
 // More than four at work: four rows, then "N more · Agents ›".
 world.helpers.L = Array.from({ length: 5 }, (_, i) => ({ id: `x${i}`, desc: `job ${i}`, running: true, started_ms: 10 + i, items: [] }));
@@ -107,7 +107,8 @@ assert.ok(h.includes("1 more · Agents ›"), "then how many more");
 // One agent's view: the same head for every kind.
 const a = ctx.agentsOf("L").find((x) => x.id === "x0");
 h = ctx.agentHead(a, "<back>");
-assert.ok(h.startsWith('<div class="bg-view-head ag-view-head"') && h.includes("<back>") && h.includes("job 0") && h.includes(">AGENT<") && h.includes("working") && h.includes("for L"), "‹ Back · mark · name · kind · state · for <session>");
+assert.ok(h.startsWith('<div class="bg-view-head ag-view-head"') && h.includes("<back>") && h.includes("job 0") && h.includes(">AGENT<") && h.includes("working"), "‹ Agents · mark · name · kind · state");
+assert.ok(!h.includes("for L") && !h.includes("data-helper-back"), "no “for <session> ›” chip: ‹ Agents is the way back");
 console.log("agents ok");
 
 // ---- a hosted lead's crew is in its strip, never also in its agents ----

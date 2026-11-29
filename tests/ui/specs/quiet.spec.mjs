@@ -23,21 +23,20 @@ test("a stuck background agent says so and offers Resume and Stop; a long run sa
 test("a stuck teammate's row says so and offers Resume and Stop; a long run is left to it", async ({ cue, page }) => {
   await cue.open("world-team", { frozen: true });
   await page.locator('.nrow[data-big="n1793984390004"]').click();
-  // hub's ask answered first (as the team-open screen does), so its row is its own line.
-  await page.locator('.mt-row.need [data-act="allow"]').click();
-  // Open already (one waits on you, so they opened by themselves); a click only if not.
-  const tab = page.locator("[data-mt-open]").first();
-  if ((await tab.getAttribute("aria-expanded")) !== "true") await tab.click();
+  // hub's ask answered first (as the team-open screen does), so its row is its own line in the agents list.
+  await page.locator('.ag-board .ag-row.need [data-act="allow"]').click();
   await cue.change((st, ago) => {
     const lead = st.sessions.find((s) => s.session_id === "lead");
     const at = (n) => lead.team.find((t) => t.name === n);
     Object.assign(at("hub"), { quiet: "stuck", step_ms: st.now_ms - ago });
     Object.assign(at("rows"), { quiet: "tool", step_ms: st.now_ms - ago });
   }, 20 * M);
-  const hub = page.locator(".mt-one", { hasText: "hub" }).first();
-  await expect(hub.locator(".mt-line")).toContainText("quiet for 20m — looks stuck");
-  await expect(hub.locator("[data-mt-act]")).toHaveText(["Resume", "Stop"]);
-  await expect(page.locator(".mt-one", { hasText: "rows" }).first().locator(".mt-line")).toContainText("Running: node tests/team.test.js for 20m");
+  const hub = page.locator('.ag-board .ag-w[data-key="ag:lead|id-hub"]');
+  await expect(hub.locator(".bg-meta"), "on its one line").toContainText("quiet for 20m — looks stuck");
+  await expect(hub.locator(".ag-acts [data-mt-act]")).toHaveText(["Resume", "Stop"]);
+  const rows = page.locator('.ag-board .ag-w[data-key="ag:lead|id-rows"]');
+  await expect(rows.locator(".ag-sl"), "a long run: one line, its live dot").toHaveCount(0);
+  await expect(rows.locator(".ag-acts [data-mt-act]"), "a long run is left to it").toHaveCount(0);
   await hub.locator('[data-mt-act="resume"]').click();
   expect((await cue.called("team_action", { action: "resume" })).args).toMatchObject({ sessionId: "lead" });
 });
