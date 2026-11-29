@@ -1,0 +1,49 @@
+diff --git a/mac/ui/addon.js b/mac/ui/addon.js
+index 827ec71..b7ac7a9 100644
+--- a/mac/ui/addon.js
++++ b/mac/ui/addon.js
+@@ -1478,7 +1478,7 @@ function lpChip(sid) {
+ }
+ 
+ /** The loop icon before a run's name on a card, in place of the word "loop": small, inline, named for a screen reader. */
+-const lpMarkIc = (moving = false) => `<span class="lp-name-ic" role="img" aria-label="loop">${lpIcon(13, moving)}</span>`;
++const lpMarkIc = (moving = false) => `<span class="lp-name-ic" role="img" aria-label="loop">${lpvIcon(13, moving)}</span>`;
+ 
+ /** Runs that wait on you, as Waiting's cards: a stop (needs you) or a green one to review. Shown in the project
+  *  being looked at only, as the rest of Waiting is. */
+@@ -1545,7 +1545,9 @@ function lpRecGrid(v) {
+   const scope = (Array.isArray(v.scope) ? v.scope : String(v.scope || "").split(",")).map((x) => String(x).trim()).filter(Boolean);
+   const n = v.rounds;
+   return `<div class="lp-kv">${[
+-    row("Instructions", `<span class="lp-rec-goal">${esc(v.goal || "Not said yet: Edit to say it.")}</span>`),
++    // A long one cut to two lines with More (#629), where the card says what it's for (`cut`: a key that keeps it open).
++    row("Instructions", v.cut && v.goal && typeof reqCut === "function" ? reqCut(`lp:goal:${v.cut}`, `<div class="lp-rec-goal req-t">${esc(v.goal)}</div>`, v.goal, 2, 140)
++      : `<span class="lp-rec-goal">${esc(v.goal || "Not said yet: Edit to say it.")}</span>`),
+     row("Done when", v.check ? `<span class="lp-mono">${esc(v.check)}</span> passes${v.done && !lpSaysCheck(v.done, v.check) ? ` · ${esc(v.done)}` : ""}` : esc(v.done || "Not said yet: Edit to say it.")),
+     row("Where", v.where),
+     row("May touch", scope.length ? scope.map((x) => `<span class="lp-mono">${esc(x)}</span>`).join(", ") : "anywhere in its folder"),
+@@ -1759,7 +1761,7 @@ function lpDraftCard(d) {
+   const ready = d.ready ? `<div class="lp-dready"><b>Ready:</b> <span class="lp-hint">${esc(d.ready)}</span></div>` : "";
+   const step = (s, i) => `<div class="lp-dstep"><div class="lp-dstep-why">${s.one_way?.length ? `<span class="lp-kind ow">one-way</span>` : ""}<span>${esc(s.why || "A setup step")}</span>${s.one_way?.length ? `<span class="lp-hint">${esc(s.one_way.join("; "))}</span>` : Array.isArray(s.one_way) ? `<span class="lp-hint">can be undone</span>` : ""}<span class="lp-hint">· ${lpShowLink(`${d.id}:step${i}`)}</span></div>${lpShowBody(`${d.id}:step${i}`, `<div class="lp-code">${esc(s.run)}</div>`)}</div>`;
+   const sch = lpDraftSchedule(x);
+-  const v = { goal: x.goal, check: x.check, done: x.done_when, scope: x.scope, rounds: lpNum(x.rounds, LP_ROUNDS), time: lpNum(x.time_min, LP_TIME), spend: lpNum(x.spend_usd, LP_SPEND),
++  const v = { cut: d.id, goal: x.goal, check: x.check, done: x.done_when, scope: x.scope, rounds: lpNum(x.rounds, LP_ROUNDS), time: lpNum(x.time_min, LP_TIME), spend: lpNum(x.spend_usd, LP_SPEND),
+     decide: lpDraftDecide(x.decisions), green: x.on_green, when: sch ? lpWhen({ schedule: sch }) : "", where: lpDraftWhere(x), first: steps.map(step).join("") };
+   return `<div class="lp-rec draft" data-key="lp-rec-${d.id}" data-lp-draft-card="${d.id}">
+     <div class="lp-rec-h"><span class="lp-rec-tag">draft</span><b class="lp-rec-name">${lpMarkIc()}${esc(lpName(x))}</b><span class="lp-hint">not started</span></div>
+diff --git a/mac/ui/tests/loop-draft.spec.mjs b/mac/ui/tests/loop-draft.spec.mjs
+index fc93d0b..b56a9d8 100644
+--- a/mac/ui/tests/loop-draft.spec.mjs
++++ b/mac/ui/tests/loop-draft.spec.mjs
+@@ -46,7 +46,10 @@ test("a reply with a cue-loop block draws one record card: its name, the drafted
+   await expect(c.locator(".lp-rec-h")).toHaveText("draftChart-line correctionsnot started");
+   await expect(c.locator(".lp-dsum")).toHaveText(DRAFT.summary);
+   await expect(c.locator(".lp-kv-k")).toHaveText(KEYS);
+-  await expect(kv(c, "Instructions")).toHaveText(DRAFT.goal);
++  // Its instructions are its words, folded to two lines with More when long (#629); More opens them in place.
++  await expect(kv(c, "Instructions").locator(".req-t")).toHaveText(DRAFT.goal);
++  const more = kv(c, "Instructions").locator(".req-more");
++  if (await more.isVisible()) { await more.click(); await expect(kv(c, "Instructions").locator(".req-cut.open")).toHaveCount(1); }
+   await expect(kv(c, "Done when")).toHaveText(`${DRAFT.check} passes · ${DRAFT.done_when}`);
+   await expect(kv(c, "Where")).toContainText("In a copy of");
+   await expect(kv(c, "May touch")).toHaveText("anywhere in its folder");
