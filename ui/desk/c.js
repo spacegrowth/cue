@@ -752,7 +752,7 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
   // in for it.
   const on = !item && deskSessItems(d, sid)[0], k = deskSessKind(sid, d);
   const head = item ? "" : deskHead({ kind: k, mark: DESK_MARKS[k], name: esc(deskHolderName(sid)), state: deskHeadWord(s), sid, s,
-    meta: on ? `on ${deskItemLink(on)} · ${esc(on.title)}` : `<span class="dkh-path">${esc(homeless(s.cwd || ""))}</span>` });
+    meta: chatMetaLine(sid, on ? `on ${deskItemLink(on)} · ${esc(on.title)}` : `<span class="dkh-path">${esc(homeless(s.cwd || ""))}</span>`) });
   // No strip under it (#865): the header is all, as the lead's chat; where it stands is the header's state word.
   const track = "";
   // Chat · Activity · Decisions · Agents · Scripts · Files, the one tab row (chat/tabs.js) in the Board's order:

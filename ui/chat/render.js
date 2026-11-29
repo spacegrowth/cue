@@ -831,8 +831,13 @@ const justCompacted = (s) => !!s?.compacted_ms && s.state !== "working";
 /** The open session's model, how full its context is, how far it has grown, its cache and its cost so far (where
  *  the agent logs it), on the line under the chat's title; context as a small gauge. From its log. */
 function metaInline(sid) {
+  const parts = metaParts(sid, true);
+  return parts.length ? `<span class="ap-meta">${parts.join(" · ")}</span>` : "";
+}
+/** metaInline's pieces in order (model, context, growth, cache, then the cost when `cost`); [] until its log says. */
+function metaParts(sid, cost) {
   const m = sid && stepFeeds.get(sid)?.meta;
-  if (!m || (!m.model && !m.context)) return "";
+  if (!m || (!m.model && !m.context)) return [];
   const pct = ctxPct(m);
   const lvl = pct === null ? "" : pct >= 95 ? "full" : pct >= 80 ? "high" : "";
   const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n % 1e6 ? 2 : 0)}M` : `${Math.round(n / 1000)}k`);
@@ -846,8 +851,15 @@ function metaInline(sid) {
   // Its cache's countdown (insights.js cacheMeta): the ring and the minutes, amber in its last 5; "cache gone" after.
   const cache = freed ? "" : cacheMeta(sid);
   // On a tight line they give way from the right, the cost first.
-  const parts = [m.model ? `<b>${esc(prettyModel(m.model))}</b>${m.fast ? ` <span class="mi-fast">Fast</span>` : ""}` : "", ctx, grew ? `<span class="mi-grow">${Math.round(grew)}× its start</span>` : "", cache, m.cost != null ? money(m.cost) : ""].filter(Boolean);
-  return `<span class="ap-meta">${parts.join(" · ")}</span>`;
+  const parts = [m.model ? `<b>${esc(prettyModel(m.model))}</b>${m.fast ? ` <span class="mi-fast">Fast</span>` : ""}` : "", ctx, grew ? `<span class="mi-grow">${Math.round(grew)}× its start</span>` : "", cache, cost && m.cost != null ? money(m.cost) : ""].filter(Boolean);
+  return parts;
+}
+/** A Desk or loop chat's quiet line (#1007, picked A on #1004): the Board's model · context · cache first, without the
+ *  cost (that's on the Board only), then `rest` (what it's on), as html. The line cuts from the right (desk-c.css
+ *  .dkh-m), so on a narrow window `rest` gives way first. Just `rest` until the session's log says its model. */
+function chatMetaLine(sid, rest = "") {
+  const parts = metaParts(sid, false);
+  return parts.length ? `<span class="ap-meta">${parts.join(" · ")}</span>${rest ? ` · ${rest}` : ""}` : rest;
 }
 /** The one thing to do now, on the chat's title row beside its state: Compact once its context is 80% full (not
  *  mid-turn; the same as ⋯ → Compact), then insights.js handoffChips (one chip, Fresh session ▾, whatever the state). */
