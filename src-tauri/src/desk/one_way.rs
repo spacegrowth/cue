@@ -120,7 +120,7 @@ pub fn hits(command: &str, branch: &dyn Fn(Option<&str>) -> Option<String>) -> V
 /// `cat > f <<EOF` … `EOF`): that text is a file's contents or a script for another language, so words in it
 /// ("rm -rf build" in a test, "DELETE FROM" in Rust) aren't commands run (#398). Kept when a shell runs it
 /// (`bash <<EOF`), since then each line is a command.
-fn without_written_text(command: &str) -> String {
+pub(crate) fn without_written_text(command: &str) -> String {
     let mut out = String::new();
     let mut ends: Vec<String> = vec![];
     let mut keep_body = false;

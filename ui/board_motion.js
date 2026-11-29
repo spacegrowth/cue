@@ -138,57 +138,24 @@ const moreShown = new Map();
 let moreFrame = 0;
 const moreWoke = new Set();
 
-// ---------- header chips: what's waiting (its list), what's asking (open the oldest) ----------
-/** Each chip's list, what ‹ › step through: waiting newest first, as its list shows it; asking oldest first. */
+// ---------- header chips: what's asking (open the oldest); ← → step through what waits on you, or what asks ----------
+/** Each kind's list, what ‹ › and ← → step through: waiting newest first, as the Board's Waiting shows it; asking
+ *  oldest first. */
 function chipList(kind) {
   const { yours, decide } = groups();
   // The add-on's that wait on you count here too, in among yours by when each came back.
   if (kind === "waiting") return [...yours.map((i) => ({ id: i.id, sid: i.session_id, project: i.project, since: i.created_ms })), ...addOn.waitingChips()].sort((a, b) => b.since - a.since);
   return decide.map((i) => ({ id: i.id, sid: i.session_id, project: i.project, since: i.created_ms }));
 }
+/** The header's "Asking you" chip, in words only: no numbers in the top bar (#950). What waits on you is listed on
+ *  the Board's Waiting and on the Desk. */
 function headerChips() {
-  const chip = (kind, label, extra, cls, dot) => {
-    const list = chipList(kind);
-    if (!list.length) return "";
-    // The chip you're stepping through: ‹ 2 of 3 waiting › (← → do the same).
-    const at = chipNav === kind ? chipAt(list) : -1;
-    // Waiting opens its list (waitPop); the others open their oldest, then step.
-    const open = kind === "waiting" ? `data-chip-list="${kind}" aria-expanded="${waitOpen}"` : `data-chip="${kind}"`;
-    const html = at >= 0 && list.length > 1 ? `<span class="hchip nav ${cls}"><button class="hstep" data-chip-step="${kind}:-1" title="Previous (←)" aria-label="Previous">‹</button><button class="hnav" ${open}><span class="hdot ${dot}"></span>${at + 1} of ${list.length}<span class="hlbl"> ${label}</span></button><button class="hstep" data-chip-step="${kind}:1" title="Next (→)" aria-label="Next">›</button></span>`
-      : `<button class="hchip ${cls}" ${open}><span class="hdot ${dot}"></span>${list.length}<span class="hlbl"> ${label}</span>${extra ? `<span class="hsub"> · ${extra}</span>` : ""}</button>`;
-    return kind === "waiting" ? `<span class="lv-wrap wt-wrap">${html}${waitOpen ? waitPop(list) : ""}</span>` : html;
-  };
-  const waiting = chipList("waiting");
-  const first = waiting.reduce((o, x) => (!o || x.since < o.since ? x : o), null);
-  const oldest = first ? now() - first.since : 0;
-  // Stronger the longer the oldest has waited: soft under 5 minutes, then half, then solid at 15.
-  const heat = oldest >= 15 * 60000 ? "hot" : oldest >= 5 * 60000 ? "warm" : "";
-  // Its dot blinks while a session you wrote to has come back and waits, not yet open (the notch's and rail's rule,
-  // `talking`); steady otherwise.
-  const back = groups().yours.some((i) => talking(i) && i.session_id !== active?.sid);
-  const html = chip("waiting", "waiting", "", heat, back ? "z back" : "z")
-    + chip("asking", "asking you", "", "", "ask");
-  return html || `<span class="hall" data-tauri-drag-region>all clear</span>`;
-}
-/** Waiting's list, under its chip: each session that waits on you, newest first; a click opens it, and ‹ › on the chip
- *  then step on from there. */
-function waitPop(list) {
-  const at = chipAt(list);
-  const row = (x, n) => {
-    const it = x.id && findItem(x.id), line = it ? plain(summary(it)) : "";
-    return `<div class="lv-row wt-row ${n === at ? "on" : ""}" role="button" data-chip-pick="${esc(x.id || x.sid)}"><span class="lv-name">${esc(x.sid ? nameOf(x.sid, x.project) : x.project || "")}</span><span class="wt-line">${esc(line)}</span><span class="wt-age">${ago(x.since)}</span></div>`;
-  };
-  return `<div class="lv-pop wt-pop"><div class="lv-list">${list.map(row).join("")}</div></div>`;
-}
-/** A row of Waiting's list clicked: that one opens, and the chip steps on from it. */
-function pickFromWaiting(key) {
-  const next = chipList("waiting").find((x) => (x.id || x.sid) === key);
-  waitOpen = false;
-  if (!next) return renderMain();
-  chipNav = "waiting";
-  slideDir = 1;
-  if (next.open) return next.open();
-  openWhereItLives(next.id, next.sid);
+  const list = chipList("asking");
+  if (!list.length) return "";
+  // The chip you're stepping through: ‹ Asking you › (← → do the same).
+  const at = chipNav === "asking" ? chipAt(list) : -1;
+  return at >= 0 && list.length > 1 ? `<span class="hchip nav"><button class="hstep" data-chip-step="asking:-1" aria-label="Previous">‹</button><button class="hnav" data-chip="asking"><span class="hdot ask"></span>Asking you</button><button class="hstep" data-chip-step="asking:1" aria-label="Next">›</button></span>`
+    : `<button class="hchip" data-chip="asking"><span class="hdot ask"></span>Asking you</button>`;
 }
 /** Where the window sits in a chip's list (-1 when it's showing something else): a Desk's session where its Desk
  *  shows it (#492), any other in the Board's Active pane. */
@@ -200,7 +167,6 @@ function openFromChip(kind, dir = 1) {
   const at = chipAt(list);
   const next = list[at < 0 ? (dir > 0 ? 0 : list.length - 1) : (at + dir + list.length) % list.length];
   chipNav = kind;
-  waitOpen = false;
   slideDir = dir;
   if (next.open) return next.open();
   openWhereItLives(next.id, next.sid);

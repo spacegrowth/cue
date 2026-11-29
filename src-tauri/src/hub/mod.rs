@@ -72,8 +72,7 @@ mod state_since;
 mod starting;
 pub(crate) use starting::{start_hosted, start_session, start_session_with, StartOpts, UNTRUSTED};
 pub(crate) mod team;
-// Moved into team/ (refactor step 1c); the optional add-on still names it here.
-#[cfg(feature = "ext")]
+// Moved into team/ (refactor step 1c); Loops (loops/) still names it here.
 pub(crate) use team::out as team_out;
 mod store_access;
 mod terminal_only;
@@ -81,10 +80,8 @@ pub(crate) use terminal_only::{claude_screens, Own};
 pub(crate) mod today;
 mod turn_end;
 mod usage;
-// The optional add-on's part of the hub (built in with the `ext` feature).
-#[cfg(feature = "ext")]
-#[path = "../../ext/hub/mod.rs"]
-pub(crate) mod ext;
+// Loops (docs/cue-loops.md): the runner and the hooks the hub calls.
+pub(crate) mod loops;
 
 pub use history::{split_turn, summary};
 pub use asks::NewAsk;
@@ -562,6 +559,8 @@ impl Hub {
             "today": today::today(&st.answers, now),
             // Each project's Desk (desk.rs), "the owner" in it as your name (owner.rs).
             "desk": desk,
+            // Each Desk session's crew settings as they hold (#943; hub/team/crew_set.rs), in its Crew menu's words.
+            "crew_now": team::crew_set::crew_view(st),
         });
         // Not a question its Desk lead has first (desk/hub/lead/cleanup.rs).
         let items = st.items.iter().filter(|i| i.lead_has.is_none()).cloned().collect();

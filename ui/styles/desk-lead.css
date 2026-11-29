@@ -113,6 +113,10 @@
 .dk-dl3 .dk-lby { color: var(--muted); font-weight: 400; }
 .dk-dl3 .dk-lby b { color: var(--ink); font-weight: 600; }
 .dk-ended { flex: none; margin: 8px 16px 16px; padding: 10px 12px; color: var(--muted); font-size: var(--type-body); }
+/* A closed item's foot, in its box's place (#955): Closed and how, Reopen at its right. */
+.dk-closed { flex: none; display: flex; align-items: center; gap: 12px; margin: 8px 16px 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-card); color: var(--muted); font-size: var(--type-body); }
+.dk-closed > span { flex: 1; min-width: 0; }
+.dk-closed b { color: var(--ink); font-weight: 600; }
 
 /* What holds it up, and a lead's crew: bordered lists with a dot a row. */
 .dk-chain, .dk-crew { border: 1px solid var(--line); border-radius: var(--radius-card); overflow: hidden; }

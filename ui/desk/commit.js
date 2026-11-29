@@ -109,12 +109,14 @@ const deskHasCommit = (i) => i.state === "done" && !!(i.commit || i.commit_wait)
  *  commit "Looked right" (`said`: it's said already, so Undo alone). */
 function deskCommitLine(i, said = false) {
   const undo = `<button class="dk-undo-c" data-desk-act="reopen" data-id="${esc(i.id)}">${DESK_UNDO_WORDS}</button>`;
-  if (!deskHasCommit(i)) return `<span class="dk-cmt">${said ? "" : "Looked right · "}${undo}</span>`;
+  // The way it landed by comes first, on a Desk with more than one (#954): "Quick · Committed 1a2b3c".
+  const way = i.landed_way ? `${esc(i.landed_way)} · ` : "";
+  if (!deskHasCommit(i)) return `<span class="dk-cmt">${said ? "" : `${way}Looked right · `}${undo}</span>`;
   const w = !i.commit && i.commit_wait;
-  if (w?.error) return `<span class="dk-cmt">Commit not made: ${esc(w.error)} · ${undo}</span>`;
-  if (w) return `<span class="dk-cmt">Commit waiting: ${esc(deskBusyWords(w.busy || []) || "its files")} · ${undo}</span>`;
+  if (w?.error) return `<span class="dk-cmt">${way}Commit not made: ${esc(w.error)} · ${undo}</span>`;
+  if (w) return `<span class="dk-cmt">${way}Commit waiting: ${esc(deskBusyWords(w.busy || []) || "its files")} · ${undo}</span>`;
   const r = deskCommitted.get(i.id), files = r?.commit === i.commit ? r.files : 0;
-  return `<span class="dk-cmt">Committed <span class="dk-cm">${esc(i.commit)}</span>${files ? ` · ${files === 1 ? "1 file" : `${files} files`}` : ""} · ${undo}</span>`;
+  return `<span class="dk-cmt">${way}Committed <span class="dk-cm">${esc(i.commit)}</span>${files ? ` · ${files === 1 ? "1 file" : `${files} files`}` : ""} · ${undo}</span>`;
 }
 
 /** An item's title for a one-line mention: its first words, cut at a word near `max` characters. */

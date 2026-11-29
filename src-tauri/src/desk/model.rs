@@ -12,7 +12,7 @@ pub use super::copies::{CopyOn, InRepo, ItemTree, KeptTree, OnMachine, RemoteWor
 /// Who holds an item: a live session (a plain one, or a lead with a crew), or one of a lead's crew.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Holder {
-    /// "session" | "lead" | "crew" | "loop" (an add-on's)
+    /// "session" | "lead" | "crew" | "loop" (a loop's lead, hub/loops/)
     pub kind: String,
     /// The session's id; a crew member's is its agent id (its lead's session is `lead_sid`).
     pub sid: String,
@@ -347,6 +347,10 @@ pub struct DeskItem {
     /// Those places in words ("box or This Mac"): only as shown (view.rs `shown`); an older save's is read as `room_wait`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub machine_wait: String,
+    /// Its lead is giving it out right now (#948): new, nobody holds it, the row saying it's new went to the lead and
+    /// the lead's turn with it is under way. Only as shown (view.rs `shown`), never saved true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub giving_out: bool,
     /// The Desk lead paused it (#365, PAUSE:): when (secs) and why. Its holder keeps it and its place, stopped at a
     /// clean point; it isn't asked "Done?" and the lead isn't told it stopped, until RESUME: (or a new route, or its
     /// DONE) clears it. Shown as "paused" while it's at work (desk/hub/core/desk.rs `shown`). Saved.

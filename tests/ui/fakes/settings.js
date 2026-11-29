@@ -37,9 +37,14 @@ CueBridge.area("settings", (w) => {
     ["check", "Check before landing", [["none", "None", "Nothing is run."], ["command", "Your own steps", "Your steps run in order in a clean copy of main plus the item, as in your terminal. The first that fails stops the rest, and nothing reaches main. Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background."]]],
     ["after", "After landing", [["nothing", "Nothing", "Landed is the last step."], ["command", "Your own steps", "Once the item is on main, your steps run in order in the project's main folder, as in your terminal. Start a line with [Name] to name its step. The first that fails stops the rest, and the item waits for you. Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background."]]],
     ["push", "Send finished work to GitHub", [["after", "Right away", "Each finished item goes to GitHub as soon as it lands, without asking, so GitHub and your other computers stay current. Nothing there is ever overwritten."], ["ask", "Ask me first", "You're asked first. Sending keeps GitHub and your other computers current."], ["never", "Never", "Nothing is sent. GitHub and your other computers get the work only when you push it yourself."]]],
-    ["tests", "Tests", [["all", "All tests", ""], ["changed", "Only what changed", ""], ["changed_full", "Changed, all before done", ""]]],
+    ["tests", "Tests", [["all", "All tests", ""], ["changed", "Only what changed", ""], ["changed_full", "Changed, all before done", ""], ["none", "None", ""]]],
     ["waits", "Items waiting on another start", [["landed", "When it lands", ""], ["checked", "When you've checked it", ""]]],
+    // Crew (#943): whether a session starts crew members, what happens as their work comes back, its review.
+    ["crew_split", "Crew members", [["off", "Never", ""], ["auto", "When the lead decides", ""], ["on", "Always", ""]]],
+    ["crew_back", "When crew work comes back", [["auto", "The lead handles it", ""], ["wait", "Ask me", ""]]],
+    ["crew_review", "Review crew work", [["code", "If it changed files", ""], ["always", "Always", ""], ["never", "Never", ""], ["commit", "Never, just commit", ""]]],
   ];
+  const CREW_DEFAULT = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1 };
   const LANDS_DEFAULT = {
     cue: { where: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: 3, check_steps: ["[Window loads] test ! -e scripts/check-window.mjs || node scripts/check-window.mjs ."], after_steps: ["[Build] app:build", "[Install] app:install", "[Restart] app:restart"], after_names: { building: "Build", installing: "Install", starting: "Restart" } },
     repo: { where: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3, check_steps: [], after_steps: [] },
@@ -52,12 +57,12 @@ CueBridge.area("settings", (w) => {
     return "";
   };
   const landsView = (project, place, saved) => {
-    const set = { ...LANDS_DEFAULT[place], ...saved };
+    const set = { ...LANDS_DEFAULT[place], ...CREW_DEFAULT, ...saved };
     const short = { shared: "shared folder", copy: "own copy", squash: "one commit per item", owner: "you commit", pr: "pull request", merge: "merge" };
     return {
       project, place, set, summary: `${short[set.where]}, ${set.check === "none" ? "not checked" : "checked"}, ${short[set.how]}`,
       parts: LANDS_PARTS.map(([key, label, cs]) => ({ key, label, now: set[key], choices: cs.map(([k, l, hint]) => { const why = landsWhy(key, k, place); return { key: k, label: l, hint: hint || "", ok: !why, why }; }) })),
-      at_once: { min: 1, max: 9 },
+      at_once: { min: 1, max: 9 }, crew_at_once: { min: 1, max: 9 }, crew_rounds: { min: 0, max: 5 },
       why: place === "folder" ? "This folder isn't a git repository, so items work in it directly, nothing is checked, and you commit their work yourself." : "",
     };
   };
@@ -148,8 +153,23 @@ CueBridge.area("settings", (w) => {
       }
       const place = d.lands.place;
       for (const [part] of LANDS_PARTS) if (lands[part] && landsWhy(part, lands[part], place)) throw `${part}: ${lands[part]} can't be picked (${landsWhy(part, lands[part], place)})`;
-      d.lands = landsView(d.lands.project, place, lands);
-      const view = d.lands;
+      // Its ways to land (#954): the ones added come as `ways`, with the own way's name and the default's; at most 5
+      // added, each name 1 to 24 characters and used once. The view has the own way first, its steps the Desk's own.
+      const { ways, way_name, way_default, ...rest } = lands, was = d.lands;
+      const own = (way_name ?? was.ways?.find((x) => x.base)?.name ?? "Standard").trim() || "Standard";
+      const added = ways ?? (was.ways || []).filter((x) => !x.base);
+      if (added.length > 5) throw "a Desk holds at most 5 more ways to land";
+      const names = [own, ...added.map((x) => (x.name || "").trim())];
+      for (const n of names) {
+        if (!n || n.length > 24) throw `a way to land's name is 1 to 24 characters${n ? ` (${n} is longer)` : ""}`;
+        if (names.filter((x) => x.toLowerCase() === n.toLowerCase()).length > 1) throw `two ways to land are called ${n}`;
+      }
+      const def = way_default ?? was.way_default ?? "";
+      if (def && !names.includes(def)) throw `there is no way to land called ${def} to make the default`;
+      d.lands = landsView(d.lands.project, place, rest);
+      const view = d.lands, steps = (k) => (view.set[k] === "command" ? view.set[`${k}_steps`] || [] : []);
+      view.ways = [{ name: own, when: "", check_steps: steps("check"), after_steps: steps("after"), base: true }, ...added.map((x) => ({ name: x.name.trim(), when: x.when || "", check_steps: x.check_steps || [], after_steps: x.after_steps || [], base: false }))];
+      view.way_default = def === own ? "" : def;
       w.changed(10);
       return view;
     },

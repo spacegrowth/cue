@@ -17,6 +17,9 @@ impl Hub {
         if let Some(why) = self.copy_guard(&origin, &tool_name, &tool_input) {
             return Some((format!("copy-{}", now_ms()), crate::desk::hub::away::away_holds::given("deny", Some(&why))));
         }
+        if let Some(why) = self.tests_guard(&origin, &tool_input) {
+            return Some((format!("tests-{}", now_ms()), crate::desk::hub::away::away_holds::given("deny", Some(&why))));
+        }
         if checked && hits.is_empty() {
             return None;
         }
@@ -26,6 +29,34 @@ impl Hub {
         }
         let ask = NewAsk { kind: "permission".into(), tool_name, tool_input, suggestions: json!([]), context: vec![], agent_id };
         self.add_guard_ask(origin, None, ask)
+    }
+
+    /// Why session `origin`'s shell command is stopped for running tests its Desk's Tests setting rules out (#942,
+    /// desk/test_runs.rs), or None: it runs. Only a session holding a Desk item at work (a crew member's lead's item
+    /// too), on this Mac; the setting of that item's Desk.
+    fn tests_guard(&self, origin: &Origin, input: &Value) -> Option<String> {
+        // Any tool that runs a shell command: Claude Code's Bash, Codex's shell.
+        if !origin.machine.is_empty() {
+            return None;
+        }
+        let command = crate::desk::test_runs::command_of(input)?;
+        let command = command.as_str();
+        if !crate::desk::test_runs::looks_like_tests(command) {
+            return None;
+        }
+        let sid = origin.session_id.as_str();
+        let it = self.read(|st| {
+            st.desk
+                .items
+                .iter()
+                .find(|i| i.state == "working" && i.holder.as_ref().is_some_and(|h| h.sid == sid || crate::desk::hub::core::desk::crew_parts(h).is_some_and(|(lead, _)| lead == sid)))
+                .map(|i| (i.project.clone(), i.tree.clone()))
+        })?;
+        let (project, tree) = it;
+        let (folder, card) = tree.as_ref().map_or((origin.cwd.clone(), false), |t| (t.repo.clone(), t.card_tests));
+        let tests = crate::desk::lands::tests_of(&project, &folder, card);
+        let cue = card || crate::desk::lands::place_of(&folder) == crate::desk::lands::Place::Cue;
+        crate::desk::test_runs::stopped(command, tests, cue)
     }
 
     /// The origin its card goes under (a session Cue hosts as it's kept here: its hook doesn't say it's hosted),

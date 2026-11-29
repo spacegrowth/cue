@@ -105,9 +105,11 @@ fn saving_checks_the_ways_and_keeps_them_when_none_are_given() {
     let named = to_save(&json!({ "ways": [{ "name": " Deep ", "when": " big changes ", "check_steps": "npm test\n\nnpm run e2e" }], "way_default": "deep" }), Some(&was), Place::Repo).unwrap();
     assert_eq!(named, vec![("ways", json!([{ "name": "Deep", "when": "big changes", "check_steps": ["npm test", "npm run e2e"], "after_steps": [] }])), ("way_default", json!("Deep"))]);
     assert_eq!(keys(&to_save(&json!({ "way_default": "" }), Some(&was), Place::Repo).unwrap()), ["ways"], "back on the Desk's own");
+    // A default that names none of them (the Desk's own way under the name it had before a rename): the Desk's own.
+    assert_eq!(keys(&to_save(&json!({ "way_default": "Gone" }), Some(&was), Place::Repo).unwrap()), ["ways"]);
+    assert_eq!(keys(&to_save(&json!({ "way_name": "Main", "way_default": "Standard" }), Some(&was), Place::Repo).unwrap()), ["ways", "way_name"]);
     // Refused, each saying why.
     let no = |v: Value| to_save(&v, Some(&was), Place::Repo).unwrap_err();
-    assert!(no(json!({ "way_default": "Gone" })).contains("isn't one of this Desk's ways"));
     assert!(no(json!({ "ways": [{ "name": "A" }, { "name": "a" }] })).contains("two ways are named"));
     assert!(no(json!({ "ways": [{ "name": "standard" }] })).contains("two ways are named"), "the Desk's own name");
     assert!(no(json!({ "way_name": "quick" })).contains("two ways are named"), "its own renamed onto a way kept");

@@ -1,5 +1,5 @@
-// A dropped item's kept copy (#608): its row opens the item (with the chat of the session that held it, which
-// you can still write to), shows what it changed with a Diff, and offers Pick up again (the item back on the Desk with
+// A dropped item's kept copy (#608): its row opens the item (with the chat of the session that held it, closed
+// so no box, #955), shows what it changed with a Diff, and offers Pick up again (the item back on the Desk with
 // that copy, for the lead to route) beside Remove, which still takes two clicks.
 import { test, expect, openDesk } from "./cue.mjs";
 
@@ -37,32 +37,29 @@ test("a kept copy's row shows what it changed, and its Diff opens the files over
   await expect(row).toHaveCSS("border-left-width", "0px");
 });
 
-test("clicking a kept copy opens its item: the chat of the session that held it, a box straight to it, Pick up again and Remove", async ({ page, cue }) => {
+test("clicking a kept copy opens its item: the chat of the session that held it, no box (it's closed), Reopen at its foot and Remove", async ({ page, cue }) => {
   await page.locator('.dkn-items .dk-kept[data-kept="k1"] .dk-kept-t').click();
   const right = page.locator(".dk-c > .dk-right");
   await expect(right.locator(".dkn-sp")).toHaveCount(1);
   await expect(right).toContainText("Old idea, dropped");
   await expect(right).toContainText("/r/cue/.claude/worktrees/kept-k1 on desk/k1");
-  // Its bar: Pick up again and Remove.
-  const bar = right.locator(".dkn-ib .dkn-ibacts");
-  await expect(bar.locator('[data-desk-act="pickup_kept"]')).toHaveText("Pick up again");
-  // The box goes to the session that held it, not as an item message.
-  await expect(right.locator(".foot:not(.held) .composer .field-to1")).toHaveText("To host-lead");
-  await expect(right.locator(".foot:not(.held) .composer .field-to2")).toHaveText("Held #k1");
-  await right.locator(".dkn-spm textarea").fill("What did you get done on it?");
-  await page.keyboard.press("Enter");
-  await expect.poll(async () => (await cue.calls("send_to_session")).map((c) => [c.args.sessionId, c.args.text])).toContainEqual(["host", "What did you get done on it?"]);
+  // Closed (#955): no box, a Closed line with Reopen (Pick up again) in its place; Remove in its bar.
+  const bar = right.locator(".dkh-acts");
+  await expect(right.locator(".composer textarea")).toHaveCount(0);
+  await expect(right.locator(".dk-closed")).toContainText("Closed · dropped");
+  await expect(right.locator('.dk-closed [data-desk-act="pickup_kept"]')).toHaveText("Reopen");
+  await expect(bar.locator('[data-desk-act="pickup_kept"]')).toHaveCount(0);
   // Remove asks twice, here as on its row.
   const remove = bar.locator('[data-desk-act="remove_kept"]');
   await expect(remove).toHaveText("Remove");
   await remove.click();
   await expect(remove).toHaveText("Remove it and its work");
-  await expect(right.locator(".dkn-ib [title]")).toHaveCount(0);
+  await expect(right.locator(".dkh [title], .dk-closed [title]")).toHaveCount(0);
 });
 
 test("Pick up again puts the item back on the Desk, new, with its kept copy, and off Kept copies", async ({ page, cue }) => {
   await page.locator('.dkn-items .dk-kept[data-kept="k1"] .dk-kept-t').click();
-  await page.locator('.dk-c > .dk-right .dkn-ib [data-desk-act="pickup_kept"]').click();
+  await page.locator('.dk-c > .dk-right .dk-closed [data-desk-act="pickup_kept"]').click();
   await cue.called("desk_item_act", { id: "k1", act: "pickup_kept" });
   await expect(page.locator(".dkn-items .dk-kept")).toHaveCount(0);
   await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="kept"]')).toHaveCount(0);

@@ -29,7 +29,8 @@ mod window;
 mod world;
 
 mod scenarios;
-mod tests;
+// pub(crate): the optional add-on's tests reuse Loops' World helpers (tests/loops/loops_more.rs).
+pub(crate) mod tests;
 
 pub use agent::{Agent, Ask};
 pub use fake_claude::FakeClaude;

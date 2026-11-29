@@ -1,6 +1,6 @@
 // A pick says in the chats what it started (#917): the item you picked on keeps one line, "You picked A — #p17 builds
 // it", its number opening the item that builds it; that item's chat opens with "From your pick of A on #d5", its
-// hand-off card in Activity as any other. Light and dark.
+// hand-off card in Activity as any other; the line sits below the holder's answer to the pick (#944). Light and dark.
 import { test, expect, openDesk } from "./cue.mjs";
 
 const PICKED = "Desk item #d5 (Mocks: the header): option A was picked, so it's done. #p17 builds it. What follows: #p17, which the Desk lead filed. Do no other work on #d5.";
@@ -11,6 +11,7 @@ const setUp = (cue) => cue.change((st, [PICKED, BRIEF]) => {
   d.items.push({ id: "p17", project: "cue", kind: "feature", title: "Build: the header (option A)", state: "working", created: at, updated: at, builds: "d5", from_pick: "A", holder: { kind: "session", sid: "site", name: "site-lead" }, from: "you" });
   st.sessions.find((x) => x.session_id === "host").thread = [
     { role: "you", text: PICKED, cue: true, kind: "note", at_ms: at, images: [] },
+    { role: "agent", text: "Marked Picked: A on the canvas.", at_ms: at + 30000 },
   ];
   st.sessions.find((x) => x.session_id === "site").thread = [
     { role: "you", text: BRIEF, cue: true, kind: "brief", at_ms: at + 60000, images: [] },
@@ -31,6 +32,10 @@ for (const scheme of ["light", "dark"]) {
     const line = chat.locator(".dk-picked");
     await expect(line).toHaveText("CueYou picked A — #p17 builds it");
     await expect(line).toBeVisible();
+    // #944: Cue tells the holder at pick time, but the line comes after the holder's answer to it, last in the chat.
+    const reply = chat.locator("text=Marked Picked: A on the canvas.");
+    await expect(reply).toBeVisible();
+    expect(await line.evaluate((l, r) => !!(r.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING), await reply.elementHandle())).toBe(true);
     const link = line.locator('[data-desk-hand="cue"][data-id="p17"]');
     expect(await link.evaluate((el) => getComputedStyle(el).color)).not.toBe(await line.evaluate((el) => getComputedStyle(el).color));
     expect(await link.getAttribute("title")).toBeNull();

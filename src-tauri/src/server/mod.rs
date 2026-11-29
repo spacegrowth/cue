@@ -321,8 +321,8 @@ pub(crate) fn tick(h: &Hub, usage: bool) {
     h.team_quiet_tick();
     // Desk items whose holder is stuck mid-turn (desk/hub/stall/stuck.rs): its lead told once a stuck spell.
     h.desk_stuck_tick();
-    #[cfg(feature = "ext")]
-    h.ext_tick();
+    // Loops' clocks and schedules (hub/loops/).
+    h.loops_each_second();
     if usage {
         h.usage_tick();
     }

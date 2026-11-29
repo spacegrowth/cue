@@ -144,7 +144,7 @@ pub(crate) fn checked_name(v: &Value) -> Result<(), String> {
 /// What `lands::save` keeps of the ways, as config keys: from `value` where it gives them (`ways`, `way_name`,
 /// `way_default`), else as they're saved now (`was`), so a save from a screen that doesn't show them leaves them.
 /// In `value`'s list the Desk's own way (`"base": true`, as `Lands::to_json` lists it) only gives its name. Err: a
-/// way that can't be kept, two of a name, too many, or a default that names none.
+/// way that can't be kept, two of a name, or too many.
 pub(crate) fn to_save(value: &Value, was: Option<&Value>, place: Place) -> Result<Vec<(&'static str, Value)>, String> {
     let (old, old_base, old_default) = read(was.unwrap_or(&Value::Null), place);
     let listed_base = value.get("ways").and_then(Value::as_array).and_then(|a| a.iter().find(|w| is_base(w))).and_then(|w| w.get("name")).and_then(Value::as_str);
@@ -162,7 +162,9 @@ pub(crate) fn to_save(value: &Value, was: Option<&Value>, place: Place) -> Resul
     let extra = |name: &str| ways.iter().find(|w| same(&w.name, name)).map(|w| w.name.clone());
     let default = match value.get("way_default").and_then(Value::as_str) {
         Some(d) if d.trim().is_empty() || same(d, &base) => None,
-        Some(d) => Some(extra(d).ok_or(format!("{} isn't one of this Desk's ways to land", d.trim()))?),
+        // A name that's none of them (the Desk's own way under the name it had, a way just removed): the Desk's own,
+        // as the setting reads it.
+        Some(d) => extra(d),
         // Kept while the way it names is.
         None => extra(&old_default),
     };

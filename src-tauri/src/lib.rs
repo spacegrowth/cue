@@ -27,6 +27,10 @@ mod self_watch;
 #[path = "../ext/mod.rs"]
 mod ext;
 mod extensions;
+// Loops (docs/cue-loops.md): a loop's check (loop_check.rs) and the Mac kept awake while one runs (loop_awake.rs);
+// the runner is hub/loops/, its tables db/loops.rs, its commands ipc/loops.rs.
+mod loop_awake;
+mod loop_check;
 mod server;
 mod sessions;
 mod startup;

@@ -265,6 +265,11 @@
 .dkn-nx { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 7px 28px 7px 8px; border-radius: var(--radius-tray); cursor: pointer; }
 .dkn-nx:hover { background: color-mix(in srgb, var(--on-bg) 10%, transparent); }
 .dkn-nx.on { background: var(--sel); color: var(--on-sel); }
+/* Just added, on its way (#940): its words, "Adding…" breathing under them; not a button yet. Failed: why, in red. */
+.dkn-nx.dkn-adding { cursor: default; }
+.dkn-nx.dkn-adding:hover { background: none; }
+.dkn-adding:not(.failed) .dkn-a2 > span { animation: dkn-pulse 1.6s ease-in-out infinite; }
+.dkn-adding.failed .dkn-a2 > span { color: var(--deny-on-bg); }
 .dkn-a1 { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; font-size: var(--type-body); font-weight: 600; }
 .dkn-nx .dkn-id { flex: none; color: inherit; }
 .dkn-nx .dk-kic { color: inherit; }
@@ -494,3 +499,17 @@
 .dkn-hco2:hover b { text-decoration: underline; text-underline-offset: 2px; }
 /* The whole heading row (open) or line (folded) folds or opens the bar (#888). */
 .dkn-hct[data-desk-c-how], .dkn-hc.fold[data-desk-c-how] { cursor: pointer; }
+
+/* Cue's turning mark after the words while Cue does something (#948, option F of #947): a ring with a gap turning
+   slowly round a still dot. On white (item rows, page headers) the ring and dot take the accent; on the green (Up
+   next, the sessions column, the lead) the ring takes the muted words' colour and the dot the selection's lime. */
+.dk-turn { flex: none; display: inline-block; width: 14px; height: 14px; margin-left: 7px; vertical-align: -2px; color: var(--accent); }
+.dk-turn .dk-turn-r { transform-origin: 7px 7px; animation: dk-turn 2.4s linear infinite; }
+:is(.dkn-a2, .dkn-s, .dkn-ls) .dk-turn { color: var(--on-bg-muted); }
+:is(.dkn-a2, .dkn-s, .dkn-ls) .dk-turn .dk-turn-d { color: var(--sel); }
+:is(.dkn-ss, .dkn-lead, .dkn-nx).on .dk-turn, :is(.dkn-ss, .dkn-lead, .dkn-nx).on .dk-turn .dk-turn-d { color: inherit; }
+.dkh-st .dk-turn { margin-left: 6px; }
+@keyframes dk-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dk-turn .dk-turn-r { animation: none; } }
+/* An install under way in place of Install now (desk/c.js deskCInstallRun, #949): the live dot, its step and time. */
+.dkn-grun > span { display: flex; align-items: center; gap: 6px; color: var(--ink); }

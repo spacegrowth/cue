@@ -62,6 +62,10 @@ fn every_brief_says_what_to_test_as_its_desk_is_set() {
     let told = crate::desk::handed_words(&it, "", "");
     assert!(told.contains("\nTests: while you work, run only the tests for the files you changed and for code that uses them. Run the full suite once, just before your DONE: your work lands from there.\n"), "{told}");
     assert_eq!(told.matches("Tests:").count(), 1, "said once: {told}");
+    // None (#942): no tests, and Cue stops a test command.
+    crate::desk::lands::save("p780", crate::desk::lands::Place::Repo, &serde_json::json!({ "tests": "none" })).unwrap();
+    let told = crate::desk::handed_words(&it, "", "");
+    assert!(told.contains("\nTests: don't run any tests for this item; Cue stops a test command on this Desk.\n"), "{told}");
     // Fixed choices: anything else is refused.
     assert!(crate::desk::lands::save("p780", crate::desk::lands::Place::Repo, &serde_json::json!({ "tests": "run npm test" })).is_err());
     // The rule is written in the routing rules doc too.

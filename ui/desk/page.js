@@ -514,7 +514,7 @@ const deskChatLink = (sid, name, d) => (sessionOf(sid) ? `<button class="dk-pwa"
 /** One page: `page` the kind of page (what Hide panel remembers), `kind` its icon and mark (DESK_MARKS), `mark` the
  *  quiet words before its name ("Bug #197 · "), `title` its name's html, `meta` its quiet line, `now` and `panel` the
  *  panel's sections, `main` its own column and `foot` the box under it. */
-function deskPage({ page, kind, back, acts = "", mark, title, meta = "", state = "", now = "", panel = "", main, foot = "", aside = "", activity = null }) {
+function deskPage({ page, kind, back, acts = "", mark, title, meta = "", state = "", turn = false, now = "", panel = "", main, foot = "", aside = "", activity = null }) {
   // `aside`: more attributes on its panel. `activity`: the panel's Activity at
   // its foot (#688); left out, the open page's own chat's (deskPageActivity).
   panel += activity ?? deskPageActivity();
@@ -522,7 +522,7 @@ function deskPage({ page, kind, back, acts = "", mark, title, meta = "", state =
   const tog = page === "dispatcher" ? "" : `<button class="btn small dk-ptog" data-desk-panel="${deskPanelKey(page)}" aria-pressed="${!hid}">${DESK_PANEL_ICON}<span>${hid ? "Show panel" : "Hide panel"}</span></button>`;
   // Its header is the Desk's one header (desk/c.js deskHead, #865); a way back over it when there is one.
   return `<div class="dk-pg${hid ? " hid" : ""}" data-desk-page="${page}"><div class="dk-ph">${back ? `<div class="dk-ph1">${back}</div>` : ""}`
-    + `${deskHead({ kind, mark: esc(mark.replace(/ · $/, "")), name: title, state, meta, acts: acts + tog })}</div>`
+    + `${deskHead({ kind, mark: esc(mark.replace(/ · $/, "")), name: title, state, turn, meta, acts: acts + tog })}</div>`
     // The box runs under both the chat and the panel (the panel stops above it), so what you type has the whole width;
     // an item's page keeps it in its column (its rows are laid out for that).
     + `<aside class="dk-panel"${aside}>${now}${panel}</aside>` + (page === "item" || !foot ? `<div class="dk-pgm">${main}${foot}</div></div>` : `<div class="dk-pgm">${main}</div><div class="dk-pgf">${foot}</div></div>`);
@@ -853,7 +853,7 @@ function deskItemActs(i, bare = false) {
   const acts = deskInstallWait(i) ? (i.state === "to_check" ? b("send_back", "Send back") : "") : i.state === "to_check" ? (deskLooksSoon.has(i.id) ? "" : b("send_back", "Send back"))
     // Done by your pick on its mocks (#281): its build item says where it went (deskBuiltLink), nothing to undo here.
     // Reopen (#577): your words back to the session that did it, or a fresh one when it's closed or on other work.
-    : i.state === "done" && !i.picked ? `<div class="dk-chk-after">${deskCommitLine(i)}</div>${i.holder ? b("send_back", "Reopen") : ""}` : "";
+    : i.state === "done" && !i.picked ? `<div class="dk-chk-after">${deskCommitLine(i)}</div>${i.holder ? b("reopen_closed", "Reopen") : ""}` : "";
   const give = !i.holder && i.state !== "done" && i.state !== "held" ? deskGive(i, "pane") : "";
   // Parked (#847): Start out as its main button, Drop this item in its ⋯ (its page's only: a row's has both).
   const start = i.state === "held" ? b("start_now", "Start", "primary") : "";
@@ -900,8 +900,9 @@ function deskDropMi(i) {
   const armed = deskDropArm === i.id;
   return `<button role="menuitem" class="dk-mi-drop${armed ? " armed" : ""}" data-desk-act="drop" data-id="${esc(i.id)}"><span>${armed ? "Drop it" : "Drop this item"}</span></button>`;
 }
-/** Whether `at` names an item's ⋯ menu: its page's ("more") or its row's in the item list ("rmore", #839). */
-const deskMoreAt = (at) => at === "more" || at === "rmore";
+/** Whether `at` names an item's ⋯ menu: its page's ("more") or its row's in the item list ("rmore", #839); its way
+ *  to land's menu ("way", #954) stays and shuts as those do. */
+const deskMoreAt = (at) => at === "more" || at === "rmore" || at === "way";
 /** An item's ⋯ button and, open, its menu of `items` (#669): placed as Give to…'s is (lead.js deskGivePlace), shut by
  *  Esc, a click outside it or any of its choices. "" with nothing in it. `at` "rmore" is a row's in the item list
  *  (#839): the quiet round ⋯, shown as you point at the row (desk-c.css). */

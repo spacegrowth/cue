@@ -87,6 +87,7 @@ pub const PARTS: &[Part] = &[
             c("all", "All tests", "", true),
             c("changed", "Only what changed", "", true),
             c("changed_full", "Changed, all before done", "", true),
+            c("none", "None", "", true),
         ],
     },
     // When an item queued after another (after:) starts (#808; desk/hub/turn/route.rs `release`): once the one before
@@ -100,7 +101,82 @@ pub const PARTS: &[Part] = &[
             c("checked", "When you've checked it", "", true),
         ],
     },
+    // The Desk's crew choices (#943): what its lead and every session it starts do with a crew, unless a session picks
+    // its own in its Crew settings (hub/team/crew_set.rs). Not about landing: the folder never decides them.
+    Part {
+        key: "crew_split",
+        label: "Split work into a crew",
+        choices: &[
+            c("off", "Never", "Each session does its work itself and starts no teammates.", true),
+            c("auto", "When the lead decides", "A session hands a task with independent parts to teammates, one per part, and does small ones itself.", true),
+            c("on", "Always", "Each message to a session is split into its parts, each handed to a teammate of its own.", true),
+        ],
+    },
+    Part {
+        key: "crew_back",
+        label: "When a teammate's work comes back",
+        choices: &[
+            c("auto", "The lead handles it", "A clean review is committed to the teammate's own branch, and findings go back to it by themselves.", true),
+            c("wait", "Ask me", "Every review waits for you.", true),
+        ],
+    },
+    Part {
+        key: "crew_review",
+        label: "Review a teammate's work",
+        choices: &[
+            c("code", "If it changed files", "Only a teammate whose changes Cue sees in a git repository is reviewed.", true),
+            c("always", "Always", "Every finished teammate is reviewed.", true),
+            c("never", "Never", "No review by itself: you review by hand.", true),
+            c("commit", "Never, just commit", "No review: each finished teammate's work is committed to its own branch.", true),
+        ],
+    },
 ];
+
+/// Crew members at once: the most teammates a session of the Desk runs together.
+pub const CREW_AT_ONCE: (u32, u32) = (1, 9);
+/// Crew members at once when not set.
+pub const CREW_AT_ONCE_DEFAULT: u32 = 3;
+/// Rounds of fixes Cue sends a teammate by itself before the next review waits for you.
+pub const CREW_ROUNDS: (u32, u32) = (0, 5);
+/// Rounds of fixes when not set: as a session with no Desk has (hub/team/review.rs `AUTO_FIX_ROUNDS`).
+pub const CREW_ROUNDS_DEFAULT: u32 = 1;
+
+/// A Desk's crew choices (#943), as they hold now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Crew {
+    /// "auto", "on" or "off".
+    pub split: &'static str,
+    /// "auto" (the lead handles a review) or "wait" (ask me).
+    pub back: &'static str,
+    /// "code", "always", "never" or "commit".
+    pub review: &'static str,
+    pub at_once: u32,
+    pub rounds: u32,
+}
+
+impl Default for Crew {
+    fn default() -> Self {
+        Crew { split: "auto", back: "auto", review: "code", at_once: CREW_AT_ONCE_DEFAULT, rounds: CREW_ROUNDS_DEFAULT }
+    }
+}
+
+/// The two crew numbers: their key, their words in a refusal, their range.
+const CREW_NUMBERS: [(&str, &str, (u32, u32)); 2] = [("crew_at_once", "Crew members at once", CREW_AT_ONCE), ("crew_rounds", "Rounds of fixes", CREW_ROUNDS)];
+
+fn crew_number(key: &str, v: &Value) -> Option<u32> {
+    let (_, _, (lo, hi)) = CREW_NUMBERS.iter().find(|(k, _, _)| *k == key)?;
+    v.as_u64().filter(|n| (*lo as u64..=*hi as u64).contains(n)).map(|n| n as u32)
+}
+
+/// Desk `project`'s crew choices in config `c`: what you saved, the defaults for the rest.
+pub fn crew_in(c: &Value, project: &str) -> Crew {
+    of_in(c, project, Place::Repo).crew
+}
+
+/// Desk `project`'s crew choices now (config is held in memory: safe under the store's lock).
+pub fn crew_of(project: &str) -> Crew {
+    crew_in(&crate::config::load(), project)
+}
 
 /// After landing's old choice, before it was steps: read as the app's built-in steps (`app_steps`).
 const OLD_INSTALL: &str = "install";
@@ -220,11 +296,13 @@ pub struct Lands {
     pub check: &'static str,
     pub after: &'static str,
     pub push: &'static str,
-    /// What its sessions test (#780): "all", "changed" or "changed_full".
+    /// What its sessions test (#780): "all", "changed", "changed_full" or "none" (#942: kept, desk/test_runs.rs).
     pub tests: &'static str,
     /// When an item waiting on one of its items starts (#808): "landed" or "checked".
     pub waits: &'static str,
     pub at_once: u32,
+    /// The Desk's crew choices (#943).
+    pub crew: Crew,
     /// The check's steps, when it's your own ("command").
     pub check_steps: Vec<String>,
     /// After landing's steps, when it's your own ("command").
@@ -247,6 +325,9 @@ impl Lands {
             "after" => self.after,
             "tests" => self.tests,
             "waits" => self.waits,
+            "crew_split" => self.crew.split,
+            "crew_back" => self.crew.back,
+            "crew_review" => self.crew.review,
             _ => self.push,
         }
     }
@@ -259,6 +340,9 @@ impl Lands {
             "after" => self.after = key,
             "tests" => self.tests = key,
             "waits" => self.waits = key,
+            "crew_split" => self.crew.split = key,
+            "crew_back" => self.crew.back = key,
+            "crew_review" => self.crew.review = key,
             _ => self.push = key,
         }
     }
@@ -266,6 +350,7 @@ impl Lands {
     pub fn to_json(&self) -> Value {
         let names: Map<String, Value> = APP_STEPS.iter().filter_map(|(_, _, word)| self.app_step_name(word).map(|n| (word.to_string(), json!(n)))).collect();
         json!({ "where": self.at, "how": self.how, "check": self.check, "after": self.after, "push": self.push, "tests": self.tests, "waits": self.waits, "at_once": self.at_once,
+            "crew_split": self.crew.split, "crew_at_once": self.crew.at_once, "crew_back": self.crew.back, "crew_review": self.crew.review, "crew_rounds": self.crew.rounds,
             "check_steps": self.check_steps, "after_steps": self.after_steps, "after_names": names, "ways": self.ways_json(), "way_default": self.way_default })
     }
 
@@ -296,9 +381,9 @@ impl Lands {
 pub fn defaults(place: Place) -> Lands {
     const BASE: &str = crate::desk::ways::BASE_NAME;
     match place {
-        Place::Cue => Lands { at: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: AT_ONCE_DEFAULT, check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
-        Place::Repo => Lands { at: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
-        Place::NoRepo => Lands { at: "shared", how: "owner", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
+        Place::Cue => Lands { at: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
+        Place::Repo => Lands { at: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
+        Place::NoRepo => Lands { at: "shared", how: "owner", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
     }
 }
 
@@ -452,6 +537,12 @@ pub fn of_in(c: &Value, project: &str, place: Place) -> Lands {
         let old = s.get(OLD_WORKING).and_then(Value::as_str).and_then(|w| w.parse::<u64>().ok());
         if let Some(n) = s.get("at_once").and_then(Value::as_u64).or(old).filter(|n| (AT_ONCE.0 as u64..=AT_ONCE.1 as u64).contains(n)) {
             l.at_once = n as u32;
+        }
+        if let Some(n) = s.get("crew_at_once").and_then(|v| crew_number("crew_at_once", v)) {
+            l.crew.at_once = n;
+        }
+        if let Some(n) = s.get("crew_rounds").and_then(|v| crew_number("crew_rounds", v)) {
+            l.crew.rounds = n;
         }
         // The check's steps as saved; none saved, the defaults' (the window's check on the app's own source).
         if let Some(steps) = s.get("check_steps").and_then(steps_in) {
@@ -648,6 +739,8 @@ pub fn desk_view(project: &str, folder: &str) -> Value {
     json!({
         "project": project, "place": place.key(), "set": l.to_json(), "summary": summary, "parts": parts,
         "at_once": { "min": AT_ONCE.0, "max": AT_ONCE.1 },
+        "crew_at_once": { "min": CREW_AT_ONCE.0, "max": CREW_AT_ONCE.1 },
+        "crew_rounds": { "min": CREW_ROUNDS.0, "max": CREW_ROUNDS.1 },
         "why": if place == Place::NoRepo { NO_REPO_WHY } else { "" },
     })
 }
@@ -667,6 +760,12 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
     if let Some(n) = value.get("at_once") {
         let n = n.as_u64().filter(|n| (AT_ONCE.0 as u64..=AT_ONCE.1 as u64).contains(n)).ok_or(format!("Items at once is {} to {}", AT_ONCE.0, AT_ONCE.1))?;
         out.insert("at_once".into(), json!(n));
+    }
+    for (key, label, (lo, hi)) in CREW_NUMBERS {
+        if let Some(v) = value.get(key) {
+            let n = crew_number(key, v).ok_or(format!("{label} is {lo} to {hi}"))?;
+            out.insert(key.into(), json!(n));
+        }
     }
     for (part, key, label) in [("check", "check_steps", "Check before landing"), ("after", "after_steps", "After landing")] {
         let steps = match value.get(key) {
@@ -717,8 +816,9 @@ pub fn lead_line(l: &Lands) -> String {
     let steps = |key: &str, steps: &[String]| if key == "command" { format!(" ({})", steps.join(STEP_SEP)) } else { String::new() };
     let ways = crate::desk::ways::lead_line(l);
     format!(
-        "How work lands now (LANDS: to propose a change): where: {} · how: {} · check: {}{} · after: {}{} · push: {} · tests: {} · waiting items start: {} · at once: {}\n{ways}",
-        label("where", l.at), label("how", l.how), label("check", l.check), steps(l.check, &l.check_steps), label("after", l.after), steps(l.after, &l.after_steps), label("push", l.push), label("tests", l.tests), label("waits", l.waits), l.at_once
+        "How work lands now (LANDS: to propose a change): where: {} · how: {} · check: {}{} · after: {}{} · push: {} · tests: {} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n{ways}",
+        label("where", l.at), label("how", l.how), label("check", l.check), steps(l.check, &l.check_steps), label("after", l.after), steps(l.after, &l.after_steps), label("push", l.push), label("tests", l.tests), label("waits", l.waits),
+        label("crew_split", l.crew.split), l.crew.at_once, label("crew_back", l.crew.back), label("crew_review", l.crew.review), l.crew.rounds, l.at_once
     )
 }
 
@@ -732,6 +832,9 @@ fn part_words(part: &str) -> &'static str {
         "push" => "send finished work to GitHub",
         "tests" => "tests",
         "waits" => "items waiting on another start",
+        "crew_split" => "split work into a crew",
+        "crew_back" => "when a teammate's work comes back",
+        "crew_review" => "review a teammate's work",
         _ => "items at once",
     }
 }
@@ -748,8 +851,13 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
         let n: u64 = to.parse().map_err(|_| format!("items at once is a number, {} to {}", AT_ONCE.0, AT_ONCE.1))?;
         set["at_once"] = json!(n);
         format!("items at once → {n}")
+    } else if let Some((key, label, (lo, hi))) = CREW_NUMBERS.iter().find(|(k, _, _)| k.replace('_', " ") == part) {
+        let n = to.parse::<u64>().ok().map(Value::from).and_then(|v| crew_number(key, &v)).ok_or(format!("{} is a number, {lo} to {hi}", label.to_lowercase()))?;
+        set[*key] = json!(n);
+        format!("{} → {n}", label.to_lowercase())
     } else {
-        let p = PARTS.iter().find(|p| p.key == part).ok_or(format!("{part} isn't a part: where, how, check, after, push, tests, waits or at once"))?;
+        let p = PARTS.iter().find(|p| p.key.replace('_', " ") == part)
+            .ok_or(format!("{part} isn't a part: where, how, check, after, push, tests, waits, at once, crew split, crew back, crew review, crew at once or crew rounds"))?;
         let ch = p.choices.iter().find(|c| c.key == to || c.label.eq_ignore_ascii_case(&to)).ok_or(format!("{to} isn't a choice for {part}"))?;
         if p.key == "push" && ch.key == "after" {
             return Err("a push after each landing is only picked by the user on the settings screen; a push to main keeps asking".into());
@@ -813,6 +921,7 @@ pub fn checked(value: &Value) -> Result<Value, String> {
                 "full_run_on" => v.is_string(),
                 OLD_WORKING => v.is_string(),
                 "at_once" => v.as_u64().is_some_and(|n| (AT_ONCE.0 as u64..=AT_ONCE.1 as u64).contains(&n)),
+                "crew_at_once" | "crew_rounds" => crew_number(k, v).is_some(),
                 // Saved before after landing was steps: kept, and read as the app's built-in steps.
                 "after" if v.as_str() == Some(OLD_INSTALL) => true,
                 "check" if v.as_str() == Some(OLD_APP_CHECK) => true,

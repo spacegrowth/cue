@@ -267,6 +267,8 @@ fn send_back(st: &mut Store, id: &str, holder: Option<Holder>, text: &str, pr_op
     // Done, and its session has moved on to another item (one item per session, #576): it waits for that session.
     let busy = crate::desk::hub::turn::queue::busy_with(st, &h, id).filter(|_| done && gone.is_none() && item_of(st, id).is_ok_and(|i| i.tree.is_none()));
     let again = at_work_again(item_of(st, id)?, done, &words);
+    // Reopen pressed on a closed item's page (#955): no words yet, they follow in its chat once it's back.
+    let words = if words.is_empty() { REOPEN_NO_WORDS.to_string() } else { words };
     let back = Back { id, h: &h, words: &words, done, again, pr_open };
     if let Some(x) = busy {
         next_once_free(st, &back, &x, now, fx)?;
@@ -277,6 +279,9 @@ fn send_back(st: &mut Store, id: &str, holder: Option<Holder>, text: &str, pr_op
     }
     Ok(true)
 }
+
+/// What its session is told when a done item is reopened with no words (#955): they come next, in its chat.
+const REOPEN_NO_WORDS: &str = "nothing said yet: the user reopened it from its page and writes what to change next, in this chat. Wait for that message before changing anything.";
 
 /// A Send back on its way: the item, whom it goes back from, your words, whether it was done, the words for its
 /// cleared IF PICKED: lines (`again`) and for its open pull request (`pr_open`).
@@ -295,6 +300,11 @@ impl Back<'_> {
         if self.done { "reopened" } else { "sent back" }
     }
 
+    /// Your words as the Desk's Activity shows them: "Reopen" when you pressed it with none (#955).
+    fn said(&self) -> String {
+        if self.words == REOPEN_NO_WORDS { "Reopen".into() } else { crate::desk::your_words(self.words).0.trim().to_string() }
+    }
+
     /// "For your teammate X: " when it goes to a teammate, else nothing.
     fn crew(&self) -> String {
         if self.h.kind == "crew" { format!("For your teammate {}: ", self.h.name) } else { String::new() }
@@ -305,7 +315,8 @@ impl Back<'_> {
 /// whether it was done (a Reopen).
 fn can_send_back(st: &mut Store, id: &str, words: &str) -> Result<bool, String> {
     let done = item_of(st, id)?.state == "done";
-    if words.is_empty() {
+    // A done item reopens with one press (#955): what to change is written in its chat after.
+    if words.is_empty() && !done {
         let what = if done { "Reopen" } else { "Send back" };
         return Err(format!("Say what isn't right first: type it in the box, then {what}"));
     }
@@ -351,7 +362,7 @@ fn next_once_free(st: &mut Store, b: &Back, x: &str, now: u64, fx: &mut Effects)
     (it.moved_from, it.reopen_note, it.back_message) = (Some(h.clone()), hand, message);
     (it.holder, it.state, it.after, it.next_for, it.queued_at) = (None, "queued".into(), None, Some(h.clone()), now);
     it.crew.clear();
-    you_wrote(st, &project, id, crate::desk::your_words(b.words).0.trim(), &format!("{}: next for {} once it's free (at work on #{x})", b.did(), h.name), now, fx);
+    you_wrote(st, &project, id, &b.said(), &format!("{}: next for {} once it's free (at work on #{x})", b.did(), h.name), now, fx);
     Ok(())
 }
 
@@ -365,7 +376,7 @@ fn to_fresh_session(st: &mut Store, b: &Back, why: &str, now: u64, fx: &mut Effe
     (it.moved_from, it.reopen_note) = (Some(h.clone()), hand);
     (it.holder, it.state, it.after) = (None, "new".into(), None);
     it.crew.clear();
-    you_wrote(st, &project, id, crate::desk::your_words(b.words).0.trim(), &format!("{did} for a fresh session: {why}"), now, fx);
+    you_wrote(st, &project, id, &b.said(), &format!("{did} for a fresh session: {why}"), now, fx);
     let why = format!("{did} from the Desk; {why}, so a fresh session takes it");
     fx.starts.push(NewStart { project, id: id.into(), why, by: "You".into(), by_sid: String::new() });
     Ok(())
@@ -380,7 +391,7 @@ fn back_to_same(st: &mut Store, b: &Back, now: u64, fx: &mut Effects) -> Result<
     if b.done {
         it.held_by(&h.sid, now);
     }
-    you_wrote(st, &project, id, crate::desk::your_words(b.words).0.trim(), &format!("{} to {}", b.did(), h.name), now, fx);
+    you_wrote(st, &project, id, &b.said(), &format!("{} to {}", b.did(), h.name), now, fx);
     // Your pictures go as pictures (desk_send_out), not as paths in its words (#541).
     let words = crate::desk::with_your_pictures(b.words);
     let was = if b.done { " (you said it looks right, and now it's reopened)" } else { "" };

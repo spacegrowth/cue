@@ -335,3 +335,15 @@ reason = "a redraw (snapshot → desk_view → now_line::view) can run under a s
 from = "typing gate"
 to = "landing full run"
 reason = "a redraw (snapshot → desk_view → now_line::view) can run under a send's typing gate; landing full run is a leaf, held only to copy or change its own entries (#783)"
+
+# Loops (hub/loops/, db/loops.rs, loop_awake.rs).
+
+[[lock_order]]
+from = "loop run writes"
+to = "DB"
+reason = "db::save_run / update_run read a loop run and write it back under one hold so a save never drops a decision written meanwhile; nothing under DB takes loop run writes"
+
+[[lock_order]]
+from = "loop run writes"
+to = "folder facts"
+reason = "the db's first open (under loop run writes when a run is the first thing saved) regroups projects by repo root; folder facts is a leaf, read from memory"

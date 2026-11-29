@@ -6,7 +6,7 @@
 use crate::hub::*;
 use crate::sessions::team::carried_note;
 
-/// The team skill's text, with `$more` (rules the optional add-on adds; "" without it) after its first rule.
+/// The team skill's text, with `$more` (Loops' rules, hub/loops/mod.rs `team_rules!`) after its first rule.
 macro_rules! team_skill {
     ($($more:tt)*) => {
         concat!("# Working as a crew lead (Cue)
@@ -23,14 +23,7 @@ You run inside Cue, which shows each teammate you start under you as your crew; 
 - When you make a judgment call the user didn't settle (one approach over another, skipping a should-fix, cutting scope, committing despite a note, not testing something), write it in your reply on a line of its own: `DECIDED: what you chose — why`. Cue shows the user each one, and they can ask you to undo it. Not for routine steps: starting a teammate, sending fixes back, a commit you were asked for. If your task asks you to write judgment calls another way (as `DECISION:` lines), write them only that way, never as DECIDED: too.")
     };
 }
-#[cfg(feature = "ext")]
-use crate::hub::ext::team_rules as more_rules;
-#[cfg(not(feature = "ext"))]
-macro_rules! more_rules {
-    () => {
-        ""
-    };
-}
+use crate::hub::loops::team_rules as more_rules;
 
 /// The team skill, appended to a hosted Claude lead's system prompt at every start (`--append-system-prompt`): when
 /// a task splits, the lead forms a team on its own. Kept short: it's in every turn's context.
@@ -40,6 +33,28 @@ pub(crate) const TEAM_SKILL: &str = team_skill!(more_rules!());
 /// auto adds nothing (the skill decides).
 const TEAM_ON: &str = "(Crew: on. Split this into its independent parts and hand each to its own named background teammate, as your team instructions say.)";
 const TEAM_OFF: &str = "(Crew: off. Do this yourself: start no teammates.)";
+
+/// The Team switch's "on" words, with the most teammates at once when its Desk sets it (#943).
+fn team_on(at_once: Option<u32>) -> String {
+    match at_once {
+        Some(n) => format!("{} At most {n} {} at once.)", TEAM_ON.trim_end_matches(')'), mates(n)),
+        None => TEAM_ON.to_string(),
+    }
+}
+
+fn mates(n: u32) -> &'static str {
+    if n == 1 { "teammate" } else { "teammates" }
+}
+
+/// The skill's crew rule from a session's Desk (#943), after the skill: off, no teammates unless a message turns
+/// Crew on; else the most at once. "" with no Desk.
+pub(crate) fn crew_rule(now: &super::crew_set::CrewNow) -> String {
+    match now.at_once {
+        None => String::new(),
+        Some(_) if now.mode == "off" => "- Crew is off for this session: start no teammates unless a message ends with \"(Crew: on …)\".".into(),
+        Some(n) => format!("- Run at most {n} {} at once; start the next when one finishes.", mates(n)),
+    }
+}
 
 /// The team skill for a lead in a project whose Ask me before is `kinds` (desk/one_way.rs): the skill, then what the lead
 /// asks the user first before there (nothing more when nothing's one-way there).
@@ -79,7 +94,9 @@ pub(in crate::hub) fn with_skill(agent: crate::hosted::Agent, args: &[String], s
 
 /// `typed` as it goes to a lead whose Crew switch is `mode`: "/crew …" is on for that one message (the command taken
 /// off); a command or a shell line goes as typed.
-pub(crate) fn with_team(typed: &str, mode: &str) -> String {
+/// `at_once`: the most teammates at once its Desk sets (None: no Desk, none said); on auto it goes with each message
+/// too, so a Desk's change reaches a session already running (#943).
+pub(crate) fn with_team(typed: &str, mode: &str, at_once: Option<u32>) -> String {
     let t = typed.trim();
     let (rest, mode) = match t.strip_prefix("/crew") {
         Some(r) if r.is_empty() || r.starts_with(char::is_whitespace) => (r.trim(), "on"),
@@ -88,9 +105,12 @@ pub(crate) fn with_team(typed: &str, mode: &str) -> String {
     };
     match mode {
         _ if rest.is_empty() => String::new(),
-        "on" => format!("{rest}\n\n{TEAM_ON}"),
+        "on" => format!("{rest}\n\n{}", team_on(at_once)),
         "off" => format!("{rest}\n\n{TEAM_OFF}"),
-        _ => typed.to_string(),
+        _ => match at_once {
+            Some(n) => format!("{rest}\n\n(Crew: at most {n} {} at once.)", mates(n)),
+            None => typed.to_string(),
+        },
     }
 }
 
@@ -142,7 +162,10 @@ impl Hub {
         if !matches!(mode, "on" | "off" | "auto") {
             return Err(format!("“{mode}” isn't a Crew setting"));
         }
-        if !self.write(|st| st.sessions.set_team_mode(sid, mode)) {
+        if !self.write(|st| {
+            let desk = super::crew_set::desk_of(st, sid).map(|d| crate::desk::lands::crew_of(&d).split);
+            st.sessions.set_team_mode(sid, &super::crew_set::own_pick(mode, "auto", desk))
+        }) {
             return Err("that session is gone".into());
         }
         self.changed();
@@ -156,7 +179,10 @@ impl Hub {
         if !matches!(mode, "auto" | "clean" | "wait") {
             return Err(format!("“{mode}” isn't a teammates setting"));
         }
-        if !self.write(|st| st.sessions.set_crew_commit(sid, mode)) {
+        if !self.write(|st| {
+            let desk = super::crew_set::desk_of(st, sid).map(|d| crate::desk::lands::crew_of(&d).back);
+            st.sessions.set_crew_commit(sid, &super::crew_set::own_pick(mode, "auto", desk))
+        }) {
             return Err("that session is gone".into());
         }
         self.changed();
@@ -169,7 +195,10 @@ impl Hub {
         if !matches!(mode, "always" | "code" | "never" | "commit") {
             return Err(format!("“{mode}” isn't a review setting"));
         }
-        if !self.write(|st| st.sessions.set_crew_review(sid, mode)) {
+        if !self.write(|st| {
+            let desk = super::crew_set::desk_of(st, sid).map(|d| crate::desk::lands::crew_of(&d).review);
+            st.sessions.set_crew_review(sid, &super::crew_set::own_pick(mode, "code", desk))
+        }) {
             return Err("that session is gone".into());
         }
         self.changed();
@@ -189,21 +218,23 @@ impl Hub {
     pub(crate) fn team_words(&self, sid: &str, text: &str) -> String {
         let lead = self.read(|st| st.sessions.origin(sid).filter(|o| o.hosted && o.harness == "claude" && st.desk.lead_of(sid).is_none()));
         match lead {
-            Some(_) => with_team(text, &self.read(|st| st.sessions.team_mode(sid))),
+            Some(_) => {
+                // Its own Crew switch, else its Desk's (hub/team/crew_set.rs).
+                let now = self.read(|st| super::crew_set::crew_now(st, sid));
+                with_team(text, &now.mode, now.at_once)
+            }
             None => text.to_string(),
         }
     }
 
     /// Before a dragged task goes to lead `sid` as a new teammate: the files it names, each with who touches it now
-    /// (a teammate still in the lead's team, or the optional add-on's work in its folder; "" when it's free), and
-    /// whether any is taken.
-    #[cfg_attr(not(feature = "ext"), allow(unused_mut, unused_variables))]
+    /// (a teammate still in the lead's team, or a running loop in its folder; "" when it's free), and whether any is
+    /// taken.
     pub fn hand_out_preview(&self, sid: &str, task: &str) -> Result<Value, String> {
         let (origin, team) = self.read(|st| (st.sessions.origin(sid), st.sessions.team(sid)));
         let origin = origin.filter(|o| o.hosted && o.harness == "claude").ok_or("only a hosted Claude Code lead takes a teammate")?;
         let mut touched: Vec<(String, String)> = team.iter().filter(|t| t.in_team()).flat_map(|t| t.files.iter().map(move |f| (f.clone(), format!("{} is changing it", t.name)))).collect();
-        #[cfg(feature = "ext")]
-        touched.extend(self.ext_touching(&origin.cwd));
+        touched.extend(self.loops_touching(&origin.cwd));
         let files: Vec<Value> = paths_named(task)
             .into_iter()
             .map(|p| {
@@ -240,7 +271,6 @@ impl Hub {
 }
 
 /// Two folders are one when equal, trailing slashes aside.
-#[cfg_attr(not(feature = "ext"), allow(dead_code))]
 pub(in crate::hub) fn same_folder(a: &str, b: &str) -> bool {
     !a.is_empty() && a.trim_end_matches('/') == b.trim_end_matches('/')
 }
@@ -251,15 +281,32 @@ mod tests {
 
     #[test]
     fn the_team_switch_adds_its_words_and_slash_team_is_on_for_one_message() {
-        assert_eq!(with_team("fix it", ""), "fix it", "auto: as typed");
-        assert_eq!(with_team("fix it", "on"), format!("fix it\n\n{TEAM_ON}"));
-        assert_eq!(with_team("fix it", "off"), format!("fix it\n\n{TEAM_OFF}"));
-        assert_eq!(with_team("/crew fix a and b", ""), format!("fix a and b\n\n{TEAM_ON}"));
-        assert_eq!(with_team("/crew fix a and b", "off"), format!("fix a and b\n\n{TEAM_ON}"), "/crew wins over the switch");
-        assert_eq!(with_team("/compact", "on"), "/compact", "a command goes as typed");
-        assert_eq!(with_team("! ls", "on"), "! ls");
-        assert_eq!(with_team("/crews", "on"), "/crews", "another command");
-        assert_eq!(with_team("/team fix it", "off"), "/team fix it", "not ours any more: as typed");
+        assert_eq!(with_team("fix it", "", None), "fix it", "auto: as typed");
+        assert_eq!(with_team("fix it", "on", None), format!("fix it\n\n{TEAM_ON}"));
+        assert_eq!(with_team("fix it", "off", None), format!("fix it\n\n{TEAM_OFF}"));
+        assert_eq!(with_team("/crew fix a and b", "", None), format!("fix a and b\n\n{TEAM_ON}"));
+        assert_eq!(with_team("/crew fix a and b", "off", None), format!("fix a and b\n\n{TEAM_ON}"), "/crew wins over the switch");
+        assert_eq!(with_team("/compact", "on", None), "/compact", "a command goes as typed");
+        assert_eq!(with_team("! ls", "on", None), "! ls");
+        assert_eq!(with_team("/crews", "on", None), "/crews", "another command");
+        assert_eq!(with_team("/team fix it", "off", None), "/team fix it", "not ours any more: as typed");
+    }
+
+    #[test]
+    fn a_desks_crew_at_once_is_in_the_on_words_and_the_skill() {
+        use super::super::crew_set::CrewNow;
+        let on = with_team("fix a and b", "on", Some(2));
+        assert_eq!(on, "fix a and b\n\n(Crew: on. Split this into its independent parts and hand each to its own named background teammate, as your team instructions say. At most 2 teammates at once.)");
+        assert_eq!(with_team("fix it", "off", Some(2)), format!("fix it\n\n{TEAM_OFF}"), "off: no crew, nothing of how many");
+        assert_eq!(with_team("fix it", "", Some(2)), "fix it\n\n(Crew: at most 2 teammates at once.)", "auto with a Desk: its number with each message");
+        assert_eq!(with_team("fix it", "auto", Some(1)), "fix it\n\n(Crew: at most 1 teammate at once.)");
+        assert_eq!(with_team("/compact", "", Some(2)), "/compact", "a command goes as typed");
+        let now = |mode: &str, at_once| CrewNow { mode: mode.into(), commit: String::new(), review: String::new(), rounds: 1, at_once };
+        assert_eq!(crew_rule(&now("", Some(4))), "- Run at most 4 teammates at once; start the next when one finishes.");
+        assert_eq!(crew_rule(&now("on", Some(1))), "- Run at most 1 teammate at once; start the next when one finishes.");
+        assert!(crew_rule(&now("off", Some(4))).starts_with("- Crew is off for this session"), "off: no teammates");
+        assert_eq!(crew_rule(&now("", None)), "", "no Desk: the skill as it was");
+        assert_eq!(crew_rule(&now("off", None)), "", "no Desk, Off picked: no new line either");
     }
 
     #[test]
@@ -280,7 +327,7 @@ mod tests {
     fn the_lead_says_its_judgment_calls_and_asks_first_before_what_its_project_counts_one_way() {
         // When to write DECIDED:, and when not; in the form Cue reads (sessions/crew_log.rs calls_in).
         assert!(TEAM_SKILL.contains("`DECIDED: what you chose — why`") && TEAM_SKILL.contains("Not for routine steps"), "{TEAM_SKILL}");
-        // A task that gives its own form for calls (the add-on's asks for `DECISION:` lines): that form only, never both.
+        // A task that gives its own form for calls (a loop's asks for `DECISION:` lines): that form only, never both.
         assert!(TEAM_SKILL.contains("(as `DECISION:` lines), write them only that way, never as DECIDED: too."), "{TEAM_SKILL}");
         let example = TEAM_SKILL.split('`').find(|s| s.starts_with("DECIDED:")).unwrap();
         assert!(crate::sessions::crew_log::calls_in(example).is_empty(), "the instructions' own example, said back, isn't a call");

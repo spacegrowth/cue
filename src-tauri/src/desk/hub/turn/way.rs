@@ -13,8 +13,10 @@ fn too_late(it: &DeskItem) -> Option<String> {
     match it.state.as_str() {
         "done" => said("is done"),
         "to_check" => said("has landed and is with you to check"),
-        // Finishing: still its to change while its commit is made, it waits in the landing line or its check runs.
-        "finishing" if it.finish.as_ref().is_some_and(|f| !matches!(f.step.as_str(), "commit" | "line" | "checking" | "check_failed" | "word" | "conflict" | "error" | "pr_failed")) => said("is already landing"),
+        // Its check runs by the way it had when the check began: not changed under it.
+        "finishing" if it.finish.as_ref().is_some_and(|f| f.step == "checking") => said("is being checked right now; try again once its check is over"),
+        // Finishing: still its to change while its commit is made, it waits in the landing line, or it stopped before main.
+        "finishing" if it.finish.as_ref().is_some_and(|f| !matches!(f.step.as_str(), "commit" | "line" | "check_failed" | "word" | "conflict" | "error" | "pr_failed")) => said("is already landing"),
         _ => None,
     }
 }
@@ -42,6 +44,10 @@ pub(crate) fn set_way(st: &mut Store, project: Option<&str>, id: &str, way: &str
     if let Some(it) = st.desk.item_mut(id).filter(|i| i.way != kept) {
         it.way = kept.clone();
         it.updated = secs(now);
+        // A check it passed (or skipped) by the way it had doesn't count for the new one: it runs again.
+        if let Some(f) = it.finish.as_mut() {
+            f.checked.clear();
+        }
     }
     Ok(kept)
 }

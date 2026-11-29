@@ -10,7 +10,8 @@ use crate::hub::crew_log::review_decided;
 use crate::sessions::crew_log::Decided;
 use crate::sessions::team::{fix_findings, read_review, review_ask_name, Teammate};
 
-/// How many times Cue sends a teammate its findings by itself before the next review waits for you.
+/// How many times Cue sends a teammate its findings by itself before the next review waits for you, for a lead with
+/// no Desk; a Desk's sessions have its Rounds of fixes (desk/lands.rs `Crew`, hub/team/crew_set.rs).
 pub(crate) const AUTO_FIX_ROUNDS: u32 = 1;
 
 /// Why a member under review is done again with no review (`didnt_come_back`); a review that names it still counts.
@@ -243,15 +244,14 @@ impl Hub {
     /// Why member `t`, just finished, isn't reviewed by itself under its lead's Review setting; None when it is.
     /// Git is asked only for "only code in a repo" (the default).
     fn why_no_review(&self, lead: &str, origin: &Origin, t: &Teammate) -> Option<&'static str> {
-        let setting = self.read(|st| st.sessions.crew_review(lead));
+        let setting = self.read(|st| super::crew_set::crew_now(st, lead).review);
         no_review(&setting, || looked(&origin.machine, &origin.cwd, t))
     }
 
     /// A crew member that just finished, reviewed by itself through its lead's review queue: only one that finished its
     /// work (not stopped), and not a loop's (a loop reviews its own crew) or a Desk lead's.
     pub(in crate::hub) fn review_on_finish(&self, lead: &str, origin: &Origin, call: &str) {
-        #[cfg(feature = "ext")]
-        if self.ext_leads_loop(lead) {
+        if self.leads_loop(lead) {
             return;
         }
         // A Desk lead only hands work out: the session that did an item reviews its own work, so none is sent here.
@@ -263,7 +263,7 @@ impl Hub {
             return;
         }
         // "Never, just commit": no review; its work goes on a branch of its own as it finishes, as a clean review's does.
-        if self.read(|st| st.sessions.crew_review(lead)) == "commit" {
+        if self.read(|st| super::crew_set::crew_now(st, lead).review) == "commit" {
             self.commit_unreviewed(lead, origin, &t);
             return;
         }
@@ -348,8 +348,9 @@ fn review_words(name: &str, worktree: &str, what: &str, files: &[String]) -> Str
 /// Review `text` filed to member `t` (reviewed), and what Cue does next with it.
 fn file(st: &mut Store, lead: &str, t: &Teammate, text: &str) -> AutoNext {
     let (findings, recommendation) = read_review(text);
-    let crew_commit = st.sessions.crew_commit(lead);
-    let next = auto_next(&crew_commit, &recommendation, &findings, t.fix_rounds);
+    let now = super::crew_set::crew_now(st, lead);
+    let crew_commit = now.commit;
+    let next = auto_next(&crew_commit, &recommendation, &findings, t.fix_rounds, now.rounds);
     let now = now_ms();
     st.sessions.crew_decided(lead, now, review_decided(t, &findings, &recommendation, next == AutoNext::Commit));
     if next == AutoNext::Ask {
@@ -430,15 +431,15 @@ enum AutoNext {
 
 /// With the lead handling reviews (`crew_commit` "", the default; "wait": ask you every time): a review that asks for
 /// fixes, or says commit but lists a finding that needs a change (`fix_findings`), goes back to the teammate, up to
-/// `AUTO_FIX_ROUNDS` times; a commit whose findings are only notes (or none) is committed to its branch. Anything
+/// `rounds` times (`AUTO_FIX_ROUNDS` with no Desk); a commit whose findings are only notes (or none) is committed to its branch. Anything
 /// else waits for you, and so does "send fixes" with no findings at all: there is nothing to send.
-fn auto_next(crew_commit: &str, recommendation: &str, findings: &[String], fix_rounds: u32) -> AutoNext {
+fn auto_next(crew_commit: &str, recommendation: &str, findings: &[String], fix_rounds: u32, rounds: u32) -> AutoNext {
     if crew_commit == "wait" || (recommendation.contains("fix") && findings.is_empty()) {
         return AutoNext::Ask;
     }
     let commit = recommendation.starts_with("commit");
     if recommendation.contains("fix") || (commit && fix_findings(findings) > 0) {
-        return if fix_rounds < AUTO_FIX_ROUNDS { AutoNext::Fixes } else { AutoNext::Ask };
+        return if fix_rounds < rounds { AutoNext::Fixes } else { AutoNext::Ask };
     }
     if commit { AutoNext::Commit } else { AutoNext::Ask }
 }
@@ -459,7 +460,7 @@ pub(in crate::hub) fn reviewed_member(team: &[Teammate], asks: &[String]) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use super::{auto_next, background_member, background_of, in_repo, named_reviews, no_review, read_review, review_words, reviewed_member, unanswered, AutoNext, LeadTurn};
+    use super::{auto_next, AUTO_FIX_ROUNDS, background_member, background_of, in_repo, named_reviews, no_review, read_review, review_words, reviewed_member, unanswered, AutoNext, LeadTurn};
     use crate::model::TurnPart;
     use crate::sessions::team::{review_ask_name, Teammate};
 
@@ -488,15 +489,51 @@ mod tests {
     fn handled_by_cue_notes_alone_dont_go_back_but_a_should_fix_does() {
         let f = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         let notes = f(&["1. a.rs:1 — note — verified fine", "2. a.rs:2 — nit — fine", "3. b.rs — question — why?", "4. no kind at all"]);
-        assert_eq!(auto_next("", "commit", &notes, 0), AutoNext::Commit, "notes only: committed");
-        assert_eq!(auto_next("", "commit", &f(&["1. a.rs:1 — should-fix — x", "2. a.rs:2 — note — y"]), 0), AutoNext::Fixes);
-        assert_eq!(auto_next("", "commit", &f(&["1. a.rs:1 — Blocker — x"]), 0), AutoNext::Fixes, "any case");
-        assert_eq!(auto_next("", "commit", &f(&["1. a.rs — should-fix now — x"]), 0), AutoNext::Commit, "not an exact kind: a note, as the window counts it");
-        assert_eq!(auto_next("", "send fixes", &notes, 0), AutoNext::Fixes, "asked for fixes: they go back");
-        assert_eq!(auto_next("", "send fixes", &[], 1), AutoNext::Ask, "after one round: yours");
-        assert_eq!(auto_next("", "send fixes", &[], 0), AutoNext::Ask, "fixes asked with none listed: nothing to send, yours");
-        assert_eq!(auto_next("wait", "commit", &[], 0), AutoNext::Ask);
-        assert_eq!(auto_next("", "looks good", &[], 0), AutoNext::Ask, "never Commit on a guess");
+        assert_eq!(auto_next("", "commit", &notes, 0, AUTO_FIX_ROUNDS), AutoNext::Commit, "notes only: committed");
+        assert_eq!(auto_next("", "commit", &f(&["1. a.rs:1 — should-fix — x", "2. a.rs:2 — note — y"]), 0, AUTO_FIX_ROUNDS), AutoNext::Fixes);
+        assert_eq!(auto_next("", "commit", &f(&["1. a.rs:1 — Blocker — x"]), 0, AUTO_FIX_ROUNDS), AutoNext::Fixes, "any case");
+        assert_eq!(auto_next("", "commit", &f(&["1. a.rs — should-fix now — x"]), 0, AUTO_FIX_ROUNDS), AutoNext::Commit, "not an exact kind: a note, as the window counts it");
+        assert_eq!(auto_next("", "send fixes", &notes, 0, AUTO_FIX_ROUNDS), AutoNext::Fixes, "asked for fixes: they go back");
+        assert_eq!(auto_next("", "send fixes", &[], 1, AUTO_FIX_ROUNDS), AutoNext::Ask, "after one round: yours");
+        assert_eq!(auto_next("", "send fixes", &[], 0, AUTO_FIX_ROUNDS), AutoNext::Ask, "fixes asked with none listed: nothing to send, yours");
+        assert_eq!(auto_next("wait", "commit", &[], 0, AUTO_FIX_ROUNDS), AutoNext::Ask);
+        assert_eq!(auto_next("", "looks good", &[], 0, AUTO_FIX_ROUNDS), AutoNext::Ask, "never Commit on a guess");
+    }
+
+    #[test]
+    fn a_desks_rounds_of_fixes_decide_how_many_go_back_by_themselves() {
+        let fix = vec!["1. a.rs:1 — should-fix — x".to_string()];
+        assert_eq!(auto_next("", "send fixes", &fix, 1, 1), AutoNext::Ask, "one round, as with no Desk");
+        assert_eq!(auto_next("", "send fixes", &fix, 1, 3), AutoNext::Fixes, "three rounds: the second goes back too");
+        assert_eq!(auto_next("", "send fixes", &fix, 2, 3), AutoNext::Fixes);
+        assert_eq!(auto_next("", "send fixes", &fix, 3, 3), AutoNext::Ask, "past its rounds: yours");
+        assert_eq!(auto_next("", "send fixes", &fix, 0, 0), AutoNext::Ask, "none: every review with findings waits for you");
+        assert_eq!(auto_next("", "commit", &[], 0, 0), AutoNext::Commit, "a clean one is still committed");
+    }
+
+    #[test]
+    fn a_desk_sessions_review_follows_its_desks_rounds_unless_it_has_none() {
+        use super::super::crew_set::{crew_now_in, desk_of};
+        // Only test data: a store in memory (nothing saved) and the settings as a value, never Cue's own.
+        let mut st = crate::hub::Store::default();
+        let lead = crate::model::Origin { session_id: "L".into(), harness: "claude".into(), hosted: true, ..Default::default() };
+        st.sessions.mark(&lead, "stopped", None);
+        let c = serde_json::json!({ "project": { "lands": { "d": { "crew_rounds": 3, "crew_back": "auto" }, "z": { "crew_rounds": 0 } } } });
+        let none = crew_now_in(&st, "L", &c);
+        assert_eq!((none.rounds, none.at_once), (AUTO_FIX_ROUNDS, None), "no Desk: Cue's one round");
+        st.desk.join("d", "L");
+        assert_eq!(desk_of(&st, "L").as_deref(), Some("d"));
+        let now = crew_now_in(&st, "L", &c);
+        assert_eq!(now.rounds, 3, "its Desk's rounds");
+        let fix = vec!["1. a.rs:1 — should-fix — x".to_string()];
+        assert_eq!(auto_next(&now.commit, "send fixes", &fix, 2, now.rounds), AutoNext::Fixes, "a third round goes back by itself");
+        assert_eq!(auto_next(&now.commit, "send fixes", &fix, 3, now.rounds), AutoNext::Ask);
+        assert_eq!(crew_now_in(&st, "L", &serde_json::json!({})).rounds, AUTO_FIX_ROUNDS, "a Desk with nothing saved: the default round");
+        let mut other = crate::hub::Store::default();
+        other.sessions.mark(&lead, "stopped", None);
+        other.desk.join("z", "L");
+        let zero = crew_now_in(&other, "L", &c);
+        assert_eq!((zero.rounds, auto_next(&zero.commit, "send fixes", &fix, 0, zero.rounds)), (0, AutoNext::Ask), "none: findings wait for you");
     }
 
     #[test]

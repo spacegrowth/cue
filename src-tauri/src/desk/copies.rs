@@ -53,6 +53,7 @@ impl ItemTree {
         }
         match tests {
             "changed" => " Before you say done, run tests/run.sh card: it runs the tests for what you changed. Don't run the full suite: it runs after landing.",
+            "none" => "",
             "changed_full" => " While you work, run tests/run.sh card: it runs the tests for what you changed. Just before you say done, run the full suite once: CUE_FULL_RUN=1 tests/run.sh.",
             _ => " Before you say done, run the full suite: CUE_FULL_RUN=1 tests/run.sh.",
         }

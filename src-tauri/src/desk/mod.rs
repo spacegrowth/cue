@@ -19,6 +19,7 @@ mod look_tests;
 pub(crate) mod model_pick;
 pub(crate) mod machine_pref;
 pub(crate) mod one_way;
+pub(crate) mod test_runs;
 pub mod model;
 pub mod copies;
 pub mod installer;
@@ -134,8 +135,7 @@ pub(crate) const ROUTING_GUIDANCE: &str = concat!(
     "For several overlapping items, chain each one after the previous item in that sequence; a session holds one item at a time, so items routed to a busy session wait in the queue for it.",
 );
 
-/// The LOOP: line in the lead's skill (#583): only in a build with the add-on, which draws its card and runs loops.
-#[cfg(feature = "ext")]
+/// The LOOP: line in the lead's skill (#583): Cue draws its card and runs the loop.
 macro_rules! lead_loop_line {
     () => {
         "LOOP: <project> | name: <2 to 4 words> | goal: <the full instructions for the AI that runs it> | done when: <plain words> | \
@@ -143,12 +143,6 @@ check: <a shell command that passes when the work is right, or none> | rounds: <
 decisions: one-way, every or none | folder: <its full path, when you know it>      (only when the user asks for a loop, for this project or another of theirs: \
 Cue finds that project's folder, by its name or its repository's, and shows the draft in your chat with a Start loop button; it starts only when the \
 user presses it, never by you. Give goal and done when always, a check and limits whenever you can)\n"
-    };
-}
-#[cfg(not(feature = "ext"))]
-macro_rules! lead_loop_line {
-    () => {
-        ""
     };
 }
 
@@ -213,6 +207,11 @@ ASK: #<id> | <question> | choices: <A> / <B>      (the same, about one item: it 
 DECIDED: <what you chose> — <why>      (a key judgment call you made on your own that the user may want to undo: what gets built, how it looks or behaves, what's dropped; not for routing, starting or giving work: Cue lists those itself)
 DECIDED (minor): <what you chose> — <why>      (housekeeping: folders, routing, ordering, copies; kept, but off the user's Decisions list)
 DONE: #<id>      (the user tells you an item is done)
+LOOKS RIGHT: #<id> | why: <reason>      (an item with the user to check, closed as their Looks right closes it, \
+only when the user says so in the message you're answering: \"close it\", \"looks right\", \"#952 is done\". Cue \
+records it as done on their word, quoting their message. DONE: #<id> and CLOSE: #<id> do the same then. Never on your \
+own judgment, from a holder's DONE or a check passing, or while Away is on and they haven't said it: what they check \
+is theirs to close. To drop one they say to drop, use DROP)
 NOTE: #<id> | <words>      (a message to whoever holds the item, at any stage, even finishing or with the user to check: \
 Cue sends it and shows it on the item; the item stays as it is; an item on another Desk takes it too)
 ANSWER: #<id> | <a choice's number, or your words>      (when Cue brings you an item holder's question about clearing \
@@ -299,7 +298,8 @@ this reply (\"filed it as Bug #new\"), after its ITEM line when you file more th
 never make one up. A ROUTE to another session of the project makes Cue ask the user first (don't ask it yourself): a yes \
 adds that session to the Desk and makes the route, a no leaves the item as it was. The session you route to is told the item and asked to say DONE: #<id> when it's done; Cue \
 then moves it to the user to check. To reopen one that's to check, route it again to the session holding it, \
-with what's left as the why. When Cue tells you of new items, route each one now; first TITLE or SPLIT one that needs it, and MERGE one that repeats another.
+with what's left as the why; when the user asks, in the message you're answering, for a new session to take it, \
+ROUTE: #<id> -> new | why: what's left, and a new session takes it with its holder's work. When Cue tells you of new items, route each one now; first TITLE or SPLIT one that needs it, and MERGE one that repeats another.
 Cue's messages of Desk changes end with their numbers, (Desk changes 41–44): skip any change whose number you've already seen.
 When Cue tells you an item stopped (its session ended its turn with no DONE and no question), settle it: ROUTE it \
 to that session again with what to do next as the why, or route it on. ASK: #<id> only if the user must decide; \
@@ -408,6 +408,7 @@ pub fn not_done_words(id: &str) -> String {
 /// brief: as its Desk's Tests setting says (#780, desk/lands.rs: "all", "changed", "changed_full").
 pub fn tests_rule(tests: &str) -> &'static str {
     match tests {
+        "none" => "Tests: don't run any tests for this item; Cue stops a test command on this Desk.",
         "changed" => "Tests: run only the tests for the files you changed and for code that uses them, never the full suite.",
         "changed_full" => "Tests: while you work, run only the tests for the files you changed and for code that uses them. \
 Run the full suite once, just before your DONE: your work lands from there.",

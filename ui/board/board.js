@@ -59,7 +59,7 @@ function projChip() {
   // Replies that just came back there, in a conversation you're having (In conversation's rule), while another project
   // is shown: what's been waiting a while you know about; with All projects, or on that one, it's on screen already.
   const backIn = (p) => projFilter && projFilter !== p ? state.items.filter((i) => i.project === p && !parkedIds().has(i.session_id) && talking(i)).length : 0;
-  const waitN = (p) => { const n = backIn(p); return n ? `<span class="pj-wait" aria-label="${n} just replied">${n}</span>` : ""; };
+  const waitN = (p) => { const n = backIn(p); return n ? `<span class="pj-wait" aria-label="${n} just replied"></span>` : ""; };
   const chips = pins.map((p) => `<span class="pj-wrap"><span class="hchip pj-chip pj-pinned ${projFilter === p ? "hot" : ""}"><button class="pj-open" data-pj="pick" data-project="${projFilter === p ? "" : esc(p)}" aria-pressed="${projFilter === p}"><span class="pj-pn">${esc(projLabel(p))}</span>${waitN(p)}</button></span></span>`).join("");
   return main + chips;
 }

@@ -14,10 +14,10 @@ fn an_older_builds_working_at_once_is_read_as_items_at_once() {
 #[test]
 fn a_new_project_gets_the_defaults_and_a_folder_with_no_repository_works_in_place() {
     let none = json!({});
-    assert_eq!(of_in(&none, "p", Place::Repo), Lands { at: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3, check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into() });
-    assert_eq!(of_in(&none, "cue", Place::Cue), Lands { at: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: 3, check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: "Standard".into(), way_default: "Standard".into() });
+    assert_eq!(of_in(&none, "p", Place::Repo), Lands { at: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into() });
+    assert_eq!(of_in(&none, "cue", Place::Cue), Lands { at: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: "Standard".into(), way_default: "Standard".into() });
     let c = json!({ "project": { "lands": { "p": { "where": "copy", "how": "squash" } } } });
-    assert_eq!(of_in(&c, "p", Place::NoRepo), Lands { at: "shared", how: "owner", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3, check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into() }, "a copy needs a repository");
+    assert_eq!(of_in(&c, "p", Place::NoRepo), Lands { at: "shared", how: "owner", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into() }, "a copy needs a repository");
 }
 
 #[test]
@@ -253,4 +253,88 @@ fn a_named_step_runs_its_command_and_fails_by_its_name() {
     assert_eq!(e.step, "Break");
     assert_eq!(std::fs::read_to_string(dir.join("out")).unwrap(), "made\n");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_desk_with_no_crew_choices_saved_reads_the_defaults_and_saved_ones_hold() {
+    let none = json!({});
+    assert_eq!(crew_in(&none, "p"), Crew { split: "auto", back: "auto", review: "code", at_once: 3, rounds: 1 });
+    let old = json!({ "project": { "lands": { "p": { "where": "copy", "at_once": 4 } } } });
+    assert_eq!(crew_in(&old, "p"), Crew::default(), "saved before crew choices: the defaults, so its meaning stays");
+    let c = json!({ "project": { "lands": { "p": { "crew_split": "off", "crew_back": "wait", "crew_review": "commit", "crew_at_once": 5, "crew_rounds": 0 } } } });
+    assert_eq!(crew_in(&c, "p"), Crew { split: "off", back: "wait", review: "commit", at_once: 5, rounds: 0 });
+    for place in [Place::Cue, Place::Repo, Place::NoRepo] {
+        assert_eq!(of_in(&c, "p", place).crew.split, "off", "the folder never decides the crew");
+    }
+    let bad = json!({ "project": { "lands": { "p": { "crew_split": "sometimes", "crew_at_once": 12, "crew_rounds": 6 } } } });
+    assert_eq!(crew_in(&bad, "p"), Crew::default(), "out of range or not a choice: the defaults");
+    let set = of_in(&c, "p", Place::Repo).to_json();
+    assert_eq!((set["crew_split"].as_str(), set["crew_at_once"].as_u64(), set["crew_back"].as_str(), set["crew_review"].as_str(), set["crew_rounds"].as_u64()), (Some("off"), Some(5), Some("wait"), Some("commit"), Some(0)));
+}
+
+#[test]
+fn the_crew_parts_are_on_the_settings_screen_with_their_words_and_ranges() {
+    let parts = |k: &str| PARTS.iter().find(|p| p.key == k).unwrap().choices.iter().map(|c| (c.key, c.label)).collect::<Vec<_>>();
+    assert_eq!(parts("crew_split"), [("off", "Never"), ("auto", "When the lead decides"), ("on", "Always")]);
+    assert_eq!(parts("crew_back"), [("auto", "The lead handles it"), ("wait", "Ask me")]);
+    assert_eq!(parts("crew_review"), [("code", "If it changed files"), ("always", "Always"), ("never", "Never"), ("commit", "Never, just commit")]);
+    let v = desk_view("crew-view-test-desk", "");
+    assert_eq!(v["crew_at_once"], json!({ "min": 1, "max": 9 }));
+    assert_eq!(v["crew_rounds"], json!({ "min": 0, "max": 5 }));
+    let split = v["parts"].as_array().unwrap().iter().find(|p| p["key"] == "crew_split").unwrap();
+    assert_eq!(split["now"], "auto");
+    assert!(split["choices"].as_array().unwrap().iter().all(|c| c["ok"] == true && c["why"] == "" && c.get("hint").is_some()));
+    assert_eq!((v["set"]["crew_at_once"].as_u64(), v["set"]["crew_rounds"].as_u64()), (Some(3), Some(1)));
+}
+
+#[test]
+fn crew_choices_are_checked_and_the_lead_can_propose_them() {
+    assert!(checked(&json!({ "p": { "crew_split": "on", "crew_back": "wait", "crew_review": "never", "crew_at_once": 9, "crew_rounds": 0 } })).is_ok());
+    assert!(checked(&json!({ "p": { "crew_split": "maybe" } })).is_err());
+    assert!(checked(&json!({ "p": { "crew_review": "sometimes" } })).is_err());
+    assert!(checked(&json!({ "p": { "crew_at_once": 0 } })).is_err());
+    assert!(checked(&json!({ "p": { "crew_rounds": 6 } })).is_err());
+    let (set, words) = propose(&json!({}), "p", Place::Repo, "crew_split", "never", &[]).unwrap();
+    assert_eq!((set["crew_split"].as_str(), words.as_str()), (Some("off"), "split work into a crew → never"));
+    let (set, words) = propose(&json!({}), "p", Place::Repo, "crew review", "commit", &[]).unwrap();
+    assert_eq!((set["crew_review"].as_str(), words.as_str()), (Some("commit"), "review a teammate's work → never, just commit"));
+    let (set, words) = propose(&json!({}), "p", Place::Repo, "crew rounds", "2", &[]).unwrap();
+    assert_eq!((set["crew_rounds"].as_u64(), words.as_str()), (Some(2), "rounds of fixes → 2"));
+    assert!(propose(&json!({}), "p", Place::Repo, "crew at once", "10", &[]).is_err());
+    let line = lead_line(&of_in(&json!({}), "p", Place::Repo));
+    assert!(line.contains(" · crew split: when the lead decides · crew at once: 3 · crew work back: the lead handles it · crew review: if it changed files · crew rounds: 1 · at once: 3\n"), "{line}");
+}
+
+#[test]
+fn crew_choices_are_saved_with_the_rest_and_bad_ones_refused() {
+    let home = std::env::temp_dir().join(format!("cue-lands-crew-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let _turn = crate::db::test_turn();
+    let was = std::env::var("CUE_HOME").ok();
+    std::env::set_var("CUE_HOME", &home);
+    crate::config::refresh();
+    let saved = save("crew-save", Place::Repo, &json!({ "where": "copy", "crew_split": "on", "crew_back": "wait", "crew_review": "always", "crew_at_once": 2, "crew_rounds": 4 }));
+    let after = crew_of("crew-save");
+    let refused = [
+        save("crew-save", Place::Repo, &json!({ "crew_split": "sometimes" })),
+        save("crew-save", Place::Repo, &json!({ "crew_at_once": 0 })),
+        save("crew-save", Place::Repo, &json!({ "crew_rounds": 6 })),
+        save("crew-save", Place::Repo, &json!({ "crew_rounds": "two" })),
+    ];
+    let kept = crew_of("crew-save");
+    let round = save("crew-save", Place::Repo, &of_in(&crate::config::load(), "crew-save", Place::Repo).to_json()).map(|l| l.crew);
+    match was {
+        Some(v) => std::env::set_var("CUE_HOME", v),
+        None => std::env::remove_var("CUE_HOME"),
+    }
+    crate::config::refresh();
+    let _ = std::fs::remove_dir_all(&home);
+    let want = Crew { split: "on", back: "wait", review: "always", at_once: 2, rounds: 4 };
+    assert_eq!(saved.unwrap().crew, want);
+    assert_eq!(after, want);
+    let why: Vec<String> = refused.into_iter().map(|r| r.unwrap_err()).collect();
+    assert_eq!(why, ["Split work into a crew: sometimes can't be picked (not a choice)", "Crew members at once is 1 to 9", "Rounds of fixes is 0 to 5", "Rounds of fixes is 0 to 5"]);
+    assert_eq!(kept, want, "a refused save changes nothing");
+    assert_eq!(round, Ok(want), "the setting as shown saves back as it was");
 }

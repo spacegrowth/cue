@@ -45,7 +45,10 @@ function landsChange(desk, tab) {
   const picked = (d.machines?.picked || [d.machines?.machine || ""]).filter((n) => !n || ms.some((m) => m.name === n));
   const mach = ms.length ? { list: picked.length ? picked : [""], folders: Object.fromEntries(ms.map((m) => [m.name, m.folder || ""])), at: Object.fromEntries(ms.map((m) => [m.name, m.at_once || 3])) } : null;
   const model = d.model || "default";
-  lands = { desk, tab: tab || landsTabLast, edit: {}, set: { ...l.set }, steps, ab, mach, model, was: { set: { ...l.set }, steps: { ...steps }, ticks: ab ? [...ab.stored] : null, mach: mach ? { list: [...mach.list], folders: { ...mach.folders }, at: { ...mach.at } } : null, model } };
+  // Ask me first is on When it's done now (#943), opened in place.
+  lands = ldfInit({ desk, tab: tab === "ask" ? "done" : tab || landsTabLast, askOpen: tab === "ask", edit: {}, set: { ...l.set }, steps, ab, mach, model });
+  lands.ways = ldwInit(l);
+  lands.was = { ways: ldwCopy(lands.ways), set: { ...lands.set }, steps: { ...steps }, ticks: ab ? [...ab.stored] : null, mach: mach ? { list: [...mach.list], folders: { ...mach.folders }, at: { ...mach.at } } : null, model };
   renderMain();
 }
 /** How work lands as it's saved: your own steps go with a part only when that part is "Your own steps". */
@@ -54,11 +57,13 @@ function landsOut(set, steps) {
   delete out.check_steps;
   delete out.after_steps;
   for (const k of ["check", "after"]) if (out[k] === "command") out[`${k}_steps`] = (steps[k] || "").split("\n").map((x) => x.trim()).filter(Boolean);
+  // Deploy it or Run my steps with nothing typed: nothing runs once it's on main, so it's saved as Nothing.
+  if (out.after === "command" && !out.after_steps.length) { out.after = "nothing"; delete out.after_steps; }
   return out;
 }
 const landsSame = (x, y) => JSON.stringify(Object.keys({ ...x, ...y }).sort().map((k) => [k, x[k] ?? null])) === JSON.stringify(Object.keys({ ...x, ...y }).sort().map((k) => [k, y[k] ?? null]));
 /** What you changed on the screen and haven't saved: how work lands, Ask me before. */
-const landsSetChanged = (a) => !landsSame(landsOut(a.set, a.steps), landsOut(a.was.set, a.was.steps));
+const landsSetChanged = (a) => !landsSame({ ...landsOut(a.set, a.steps), ...ldwOut(a.ways) }, { ...landsOut(a.was.set, a.was.steps), ...ldwOut(a.was.ways) });
 const landsAskChanged = (a) => !!a.ab && [...a.ab.ticks].sort().join() !== [...a.was.ticks].sort().join();
 const landsModelChanged = (a) => (a.model || "default") !== (a.was.model || "default");
 const landsMachChanged = (a) => !!a.mach && (a.mach.list.join("\n") !== a.was.mach.list.join("\n") || a.mach.list.some((n) => !!n && (a.mach.folders[n] || "").trim() !== (a.was.mach.folders[n] || "").trim()) || Object.keys(a.mach.at).some((n) => a.mach.at[n] !== a.was.mach.at[n]));
@@ -78,52 +83,26 @@ function landsWhereNote() {
 }
 /** The Desk whose settings show Ask me before for `project`, if any. */
 const landsDeskFor = (project) => (state.desk?.projects || []).find((d) => d.lead && d.lands && (d.ask_before?.project || d.workspace_project || d.lands.project) === project);
-/** Option A of #904: the screen's words, short as Settings' rows (lands.rs keeps the long ones for the lead). A part's
- *  name on its row, a choice's name where it's shorter, and one line of help for the choice picked. */
-const LD_TITLES = { where: "Each item works in", how: "Lands on main as", check: "Check first", after: "Then runs", push: "Send to GitHub", tests: "Tests", waits: "Items waiting on another start" };
-const LD_CHOICE = { how: { squash: "One commit" } };
-const LD_HELP = {
-  where: { shared: "The project's own folder. The Desk commits only the item's own files.", copy: "Its own copy of the project, cut from main when it starts.", branch: "Its own branch in the project's folder, one item at a time." },
-  how: { squash: "One commit, named after the item. One at a time.", merge: "A merge commit, with the item's own commits kept under it. One at a time.", pr: "A pull request from the item's own branch. It lands once that's merged.", owner: "Nothing is committed. A finished item shows its files and waits for you." },
-  check: { none: "Nothing is run. An item lands as not checked.", command: "Your steps run on main plus the item. One fails, nothing lands." },
-  after: { nothing: "An item is done once it's on main.", command: "Your steps, in the main folder, once it's on main." },
-  push: { after: "Each item, as soon as it lands. Nothing there is ever overwritten.", ask: "You're asked each time. Nothing there is ever overwritten.", never: "Nothing is sent. You push it yourself." },
-  tests: { all: "Sessions run every test before they say done.", changed: "Sessions run the tests for what they changed.", changed_full: "The tests for what changed as they work, all of them before done." },
-  waits: { landed: "An item queued after another starts once that one is on main.", checked: "An item queued after another starts once you've said that one looks right." },
-};
-/** The tabs, as Settings has them; the last one looked at opens next time. */
-const LD_TABS = [["where", "Where it works"], ["done", "When it's done"], ["ask", "Ask me first"], ["more", "More"]];
-let landsTabLast = "where";
-/** A part's choices: those that can be picked, and those not built yet (shown, saying so). One the folder rules out
- *  isn't shown: the Desk's `why` says why. */
+/** The tabs, New Desk's steps after its first (#943 option F); the last one looked at opens next time. */
+const LD_TABS = [["tests", "Tests and checks"], ["done", "When it's done"], ["ways", "Ways to land"], ["crew", "Crew"], ["where", "Where it works"], ["more", "More"]];
+let landsTabLast = "tests";
+/** Where it works' and More's choices: those that can be picked, and those not built yet (shown, saying so). One the
+ *  folder rules out isn't shown: the Desk's `why` says why. */
 function landsSeg(p) {
   const shown = p.choices.filter((c) => c.ok || c.why === "not yet");
   return `<div class="seg ld-seg" role="radiogroup" aria-label="${esc(LD_TITLES[p.key] || p.label)}">${shown.map((c) => {
-    const on = lands.set[p.key] === c.key, label = LD_CHOICE[p.key]?.[c.key] || c.label;
+    const on = lands.set[p.key] === c.key;
     return c.ok
-      ? `<button role="radio" aria-checked="${on}" class="${on ? "on" : ""}" data-ld-part="${esc(p.key)}" data-ld-pick="${esc(c.key)}">${esc(label)}</button>`
-      : `<button role="radio" aria-checked="false" disabled>${esc(label)} <span class="ld-not">${esc(c.why)}</span></button>`;
+      ? `<button type="button" role="radio" aria-checked="${on}" class="${on ? "on" : ""}" data-ld-part="${esc(p.key)}" data-ld-pick="${esc(c.key)}">${esc(c.label)}</button>`
+      : `<button type="button" role="radio" aria-checked="false" disabled>${esc(c.label)} <span class="ld-not">${esc(c.why)}</span></button>`;
   }).join("")}</div>`;
 }
 /** One row as Settings' rows are: its name and a line of help on the left, its choice on the right. */
 const landsRow = (title, help, control, extra = "", attrs = "") => `<div class="ld-row${extra ? " stack" : ""}"${attrs}><div class="ld-line"><div class="ld-text"><div class="ld-label">${esc(title)}</div>${help ? `<div class="ld-hint">${help}</div>` : ""}</div><div class="ld-ct">${control}</div></div>${extra}</div>`;
 /** Your steps' names, for their one line: "[Build] app:build" is Build, a step with no name its command. */
 const landsStepNames = (text) => (text || "").split("\n").map((x) => x.trim()).filter(Boolean).map((x) => x.match(/^\[([^\]]+)\]/)?.[1] || x);
-function landsPart(p) {
-  const now = p.choices.find((c) => c.key === lands.set[p.key]);
-  const help = esc(LD_HELP[p.key]?.[now?.key] || "");
-  let extra = "";
-  if ((p.key === "check" || p.key === "after") && lands.set[p.key] === "command") {
-    const names = landsStepNames(lands.steps[p.key]);
-    // Your steps show as one line until you edit them; none yet opens the box at once.
-    // Once open it stays open while the screen is, so a redraw as you type keeps the box and your caret.
-    if (!names.length) lands.edit[p.key] = true;
-    extra = lands.edit[p.key]
-      ? `<textarea class="ld-cmd" rows="${landsRows(lands.steps[p.key])}" spellcheck="false" aria-label="${esc(p.label)}: your steps, one per line" placeholder="One step per line, e.g. npm test" data-ld-steps="${p.key}">${esc(lands.steps[p.key])}</textarea>${now?.hint ? `<div class="ld-hint ld-steps-help">${esc(now.hint)}</div>` : ""}`
-      : `<div class="ld-steps"><span class="ld-steps-t"><b>${names.length} ${names.length === 1 ? "step" : "steps"}:</b> ${esc(names.join(" · "))}</span><span class="grow"></span><button class="ld-lk" data-ld-edit="${p.key}">Edit steps</button></div>`;
-  }
-  return landsRow(LD_TITLES[p.key] || p.label, help, landsSeg(p), extra + (p.key === "where" ? landsWhereNote() : ""), ` data-ld-key="${esc(p.key)}"`);
-}
+/** Where an item works, or when an item waiting on another starts: a row as the others are. */
+const landsPart = (p) => ldfRow(LD_TITLES[p.key] || p.label, landsSeg(p), LD_HELP[p.key]?.[lands.set[p.key]] || "", p.key === "where" ? landsWhereNote() : "", ` data-ld-key="${esc(p.key)}"`);
 /** A steps box as tall as its steps (three lines while empty, five at most), so the screen stays short (#447). */
 const landsRows = (text) => (text || "").trim() ? Math.min(5, text.split("\n").length) : 3;
 /** At once: the most of this Desk's items at work on This Mac together, however they work there (#798: in the
@@ -189,40 +168,271 @@ function landsModelPick() {
   if (!opts.some((m) => m.value === lands.model)) opts.push({ value: lands.model, label: lands.model });
   return `<select class="nf-in nf-sel ld-model" data-ld-model aria-label="Model new sessions start on">${opts.map((m) => `<option value="${esc(m.value)}" ${m.value === lands.model ? "selected" : ""}>${esc(m.label || m.value)}</option>`).join("")}</select>`;
 }
-/** Where the Desk's new sessions start (#597): This Mac and your machines, as many as you tick (#661: its new items
- *  spread over them), and for each machine the folder of this repository's clone there and how many of the Desk's
- *  items may work there at once (#711). Only when Cue has a machine. */
+/** The Desk's machines (#597, #661, #711, #938): one list, a row per machine: a tick where new items start (several
+ *  share them out, the one with fewest at work first), its whole name, how many of the Desk's items may work there at
+ *  once (This Mac's is the Desk's Items at once, #798); under a ticked machine, the folder of the project's clone there.
+ *  Only when Cue has a machine. */
 function landsMach() {
   const m = lands.mach;
   if (!m) return "";
   const ms = deskOf(lands.desk)?.machines?.machines || [];
-  const opt = (key, label) => { const on = m.list.includes(key); return `<button role="checkbox" aria-checked="${on}" class="${on ? "on" : ""}" data-ld-mach="${esc(key)}">${esc(label)}</button>`; };
-  const seg = `<div class="seg ld-seg" role="group" aria-label="New sessions start on">${opt("", "This Mac")}${ms.map((x) => opt(x.name, x.label)).join("")}</div>`;
-  const ons = ms.filter((x) => m.list.includes(x.name)), many = m.list.length > 1;
-  const input = (x) => `<input class="ld-cmd ld-folder" type="text" spellcheck="false" aria-label="Folder of this repository's clone on ${esc(x.label)}" placeholder="Full path there, e.g. ~/code/project" data-ld-folder="${esc(x.name)}" value="${esc(m.folders[x.name] || "")}">`;
   const range = deskOf(lands.desk)?.machines?.at_once || {}, min = range.min ?? 1, max = range.max ?? 9;
-  const n = (x) => { const k = m.at[x.name] || 3; return `<div class="ld-step ld-mach-n"><button class="btn" data-ld-mach-n="${esc(x.name)}" data-ld-by="-1" aria-label="Fewer at once on ${esc(x.label)}"${k <= min ? " disabled" : ""}>−</button><b class="ld-n">${k}</b><button class="btn" data-ld-mach-n="${esc(x.name)}" data-ld-by="1" aria-label="More at once on ${esc(x.label)}"${k >= max ? " disabled" : ""}>+</button><span class="ld-mach-at">at once</span></div>`; };
-  const folders = ons.length > 1 ? ons.map((x) => `<div class="ld-folder-on"><span class="ld-folder-name">${esc(x.label)}</span>${input(x)}</div>`).join("") : ons.map(input).join("");
-  // Every machine's number, ticked or not (#711): a per-item choice or the lead can start items on any of them.
-  // This Mac's is the Desk's Items at once, however its items work there (#798).
-  const l = deskOf(lands.desk)?.lands, k = lands.set.at_once, lo = l?.at_once?.min ?? 1, hi = l?.at_once?.max ?? 9;
-  const mac = `<div class="ld-folder-on ld-mach-row"><span class="ld-mach-name">This Mac</span><div class="ld-step ld-mach-n"><button class="btn" data-ld="less" aria-label="Fewer at once on This Mac"${k <= lo ? " disabled" : ""}>−</button><b class="ld-n">${k}</b><button class="btn" data-ld="more" aria-label="More at once on This Mac"${k >= hi ? " disabled" : ""}>+</button><span class="ld-mach-at">at once</span></div></div>`;
-  const at = landsRow("At once", `The most of this Desk's items working on each machine together${lands.set.where === "copy" ? " (on This Mac, each in a folder of its own until it lands)" : ""}. More ${many ? "go to another place you ticked that has room, or " : ""}wait until one there is done, then start by themselves.`, "", `<div class="ld-mach-list">${mac}${ms.map((x) => `<div class="ld-folder-on ld-mach-row"><span class="ld-mach-name">${esc(x.label)}</span>${n(x)}</div>`).join("")}</div>`, ` data-ld-sec="at-once"`);
-  const where = ons.length ? `<div class="ld-hint">The folder of this repository's clone on ${ons.length > 1 ? "each machine" : esc(ons[0].label)}. If the project isn't there yet, Cue downloads it there first. Each new session starts there from the latest main, on a branch of its own, and its work lands here.</div>` : "";
-  const spread = many ? `<div class="ld-hint">New items start on whichever of these has the fewest of this Desk's items at work. Each item says where it's working.</div>` : "";
-  const folder = `${folders}${spread}${where || (many ? "" : `<div class="ld-hint">The lead asks you before a Desk's first item on another machine. You can also choose per item, on its page. Tick more than one to spread new items over them.</div>`)}`;
-  // On Where it works, under where an item works (#711, #913).
-  return `<div data-ld-sec="machine">${landsRow("Starts on", "Where this Desk's new sessions start.", "", `${seg}${folder}`)}${at}</div>`;
+  const l = deskOf(lands.desk)?.lands, lo = l?.at_once?.min ?? 1, hi = l?.at_once?.max ?? 9;
+  const step = (k, a, b, attrs, label) => `<div class="ld-step ld-mach-n"><button class="btn" ${attrs(-1)} aria-label="Fewer at once on ${esc(label)}"${k <= a ? " disabled" : ""}>−</button><b class="ld-n">${k}</b><button class="btn" ${attrs(1)} aria-label="More at once on ${esc(label)}"${k >= b ? " disabled" : ""}>+</button></div>`;
+  const row = (key, label, count, folder) => `<div class="ld-mach-row"><label class="ld-mach-tick"><input type="checkbox" data-ld-mach="${esc(key)}"${m.list.includes(key) ? " checked" : ""}><span class="ld-mach-name">${esc(label)}</span></label>${count}</div>${folder}`;
+  const mac = row("", "This Mac", step(lands.set.at_once, lo, hi, (by) => `data-ld="${by < 0 ? "less" : "more"}"`, "This Mac"), "");
+  const rows = ms.map((x) => {
+    const name = x.full || x.label, k = m.at[x.name] || 3;
+    const folder = m.list.includes(x.name) ? `<input class="ld-cmd ld-folder ld-mach-folder" type="text" spellcheck="false" aria-label="Folder of the project on ${esc(name)}" placeholder="Project folder there, e.g. ~/code/project" data-ld-folder="${esc(x.name)}" value="${esc(m.folders[x.name] || "")}">` : "";
+    return row(x.name, name, step(k, min, max, (by) => `data-ld-mach-n="${esc(x.name)}" data-ld-by="${by}"`, name), folder);
+  }).join("");
+  const help = "Tick where new items start. The number is how many work there at once; more wait their turn.";
+  return `<div data-ld-sec="machine">${landsRow("Machines", help, "", `<div class="ld-mach-list" role="group" aria-label="Machines">${mac}${rows}</div>`)}</div>`;
 }
-/** Ask me first: a switch per kind, as Settings' notifications are (ask_before.js has the kinds and their words).
- *  Pushing to main isn't one: Send to GitHub says what happens (#692). */
-function landsAskBefore() {
-  if (!lands.ab) return "";
+/** Option F of #943: each row a question, its choice, and one line of help for the choice picked. The same rows are
+ *  New Desk's steps 2 to 4 (desk/home.js), so they draw from a model `m`: this screen's `lands`, or New Desk's `ndF`
+ *  ({ set, steps, edit, ab, l, src }). Where it works and More keep their own words. */
+const LD_TITLES = { where: "Each item works in", waits: "Items waiting on another start" };
+const LD_HELP = {
+  where: { shared: "The project's own folder. The Desk commits only the item's own files.", copy: "Its own copy of the project, cut from main when it starts.", branch: "Its own branch in the project's folder, one item at a time." },
+  waits: { landed: "An item queued after another starts once that one is on main.", checked: "An item queued after another starts once you've said that one looks right." },
+};
+/** Crew as a Desk has it before you change it (an older Cue's Desk has none of these). */
+const LDF_CREW = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1 };
+const LDF_RANGE = { crew_at_once: { min: 1, max: 9 }, crew_rounds: { min: 0, max: 5 } };
+/** A row's question, its choices and the help for each. Tests' help says what Cue stops (desk/test_runs.rs, #942):
+ *  with No tests any test run, with What they change a run of the whole suite; the other two it only asks for. */
+const LDF = {
+  tests: ["Should sessions write tests?", [["none", "No tests"], ["changed", "What they change"], ["changed_full", "Changed, then all"], ["all", "All of them"]],
+    { none: "Cue stops any test a session starts. Nothing is tested.", changed: "Cue stops a run of the whole suite; tests for what changed run.", changed_full: "The tests for what changed as they work, all of them before done.", all: "Every test before they say done." }],
+  check: ["Check it before it lands?", [["none", "No, land it"], ["command", "Yes, run my checks"]],
+    { none: "Nothing is run. It lands as not checked.", command: "Your steps run on main plus the item. One fails, nothing lands." }],
+  how: ["How does it get onto main?", [["squash", "One commit"], ["merge", "A merge"], ["pr", "A pull request"], ["owner", "I commit it"]],
+    { squash: "One commit, named after the item.", merge: "A merge commit, the item's commits under it.", pr: "A pull request per item. It lands once that's merged.", owner: "Nothing is committed. You look and commit." }],
+  after: ["Once it's on main?", [["nothing", "Nothing"], ["deploy", "Deploy it"], ["command", "Run my steps"]],
+    { nothing: "An item is done once it's on main.", command: "Your steps, in the main folder, once it's on main." }],
+  push: ["Send it to GitHub?", [["after", "Right away"], ["ask", "Ask me"], ["never", "Never"]],
+    { after: "As soon as it lands. Nothing there is ever overwritten.", ask: "You're asked each time.", never: "You push it yourself." }],
+  crew_split: ["May a session start crew members?", [["off", "Never"], ["auto", "When the lead decides"], ["on", "Always"]],
+    { off: "Sessions do the work themselves, one at a time." }],
+  crew_back: ["When crew work comes back?", [["auto", "The lead handles it"], ["wait", "Ask me"]],
+    { auto: "The lead sends fixes back or takes it; you're asked only after that.", wait: "Each piece waits for your Commit or Send fixes." }],
+  crew_review: ["Review crew work?", [["code", "If it changed files"], ["always", "Always"], ["never", "Never"]], {}],
+  crew_commit: ["Who commits crew work?", [["review", "Cue, after a clean review"], ["commit", "Cue, right away"], ["never", "I do"]],
+    { review: "Onto the crew member's branch, once its review is clean.", commit: "Onto its branch as it finishes, with no review.", never: "Nothing is committed by itself." }],
+};
+/** The Desk's view of how work lands that model `m` draws from (its parts and ranges). */
+const ldfL = (m) => (m === lands ? deskOf(lands.desk)?.lands : m.l) || null;
+/** Steps that are one step named [Deploy]: its command, else null. */
+const ldfOneDeploy = (text) => { const ss = (text || "").split("\n").map((x) => x.trim()).filter(Boolean); const c = ss.length === 1 && /^\[Deploy\]\s*(.*)$/.exec(ss[0]); return c ? c[1] : null; };
+/** A model made ready: crew as the Desk has it (else the usual), and whether its steps after landing are a Deploy. */
+function ldfInit(m) {
+  m.set = { ...LDF_CREW, ...m.set };
+  m.afterMode = ldfOneDeploy(m.steps.after) != null ? "deploy" : "command";
+  return m;
+}
+/** The choice a row shows: Deploy it is steps after landing that are one [Deploy] step; Review and Who commits are
+ *  both crew_review (Never on Review for "commit" and "never"). */
+function ldfNow(m, key) {
+  const s = m.set;
+  if (key === "check") return s.check === "none" ? "none" : "command";
+  if (key === "after") return s.after === "nothing" ? "nothing" : s.after === "command" && m.afterMode === "deploy" ? "deploy" : "command";
+  if (key === "crew_review") return s.crew_review === "commit" || s.crew_review === "never" ? "never" : s.crew_review;
+  if (key === "crew_commit") return s.crew_review === "commit" ? "commit" : s.crew_review === "never" ? "never" : "review";
+  return s[key];
+}
+const ldfLabel = (m, key) => LDF[key][1].find(([k]) => k === ldfNow(m, key))?.[1] || "";
+/** A row's choices: one the folder rules out isn't shown, one not built yet is, saying so. */
+function ldfSeg(m, key) {
+  const [q, cs] = LDF[key], now = ldfNow(m, key), part = (ldfL(m)?.parts || []).find((p) => p.key === key);
+  return `<div class="seg ld-seg" role="radiogroup" aria-label="${esc(q)}">${cs.map(([k, label]) => {
+    const c = part?.choices.find((x) => x.key === (k === "deploy" ? "command" : k));
+    if (c && !c.ok && c.why !== "not yet") return "";
+    if (c && !c.ok) return `<button type="button" role="radio" aria-checked="false" disabled>${esc(label)} <span class="ld-not">${esc(c.why)}</span></button>`;
+    return `<button type="button" role="radio" aria-checked="${now === k}" class="${now === k ? "on" : ""}" data-ld-part="${key}" data-ld-pick="${k}">${esc(label)}</button>`;
+  }).join("")}</div>`;
+}
+/** One row: its question, its choice, the help for the choice picked, then what goes under it. */
+const ldfRow = (q, seg, help, extra = "", attrs = "", tag = "") => `<div class="ld-q"${attrs}><div class="ld-label">${esc(q)}${tag}</div>${seg}${help ? `<div class="ld-hint">${esc(help)}</div>` : ""}${extra}</div>`;
+/** A question's row; in New Desk, where the look found its answer under it (`m.src`). */
+function ldfQ(m, key, extra = "", tag = "") {
+  const [q, , help] = LDF[key], src = m.src?.[key];
+  return ldfRow(q, ldfSeg(m, key), help[ldfNow(m, key)] || "", `${extra}${src ? `<div class="nd-src ld-src">${src}</div>` : ""}`, ` data-ld-key="${key}"`, tag);
+}
+/** Your steps for `k` (check or after): one line until you edit them; none yet opens the box at once. Once open it
+ *  stays open while the screen is, so a redraw as you type keeps the box and your caret. */
+function ldfSteps(m, k) {
+  const names = landsStepNames(m.steps[k]);
+  if (!names.length) m.edit[k] = true;
+  const hint = (ldfL(m)?.parts || []).find((p) => p.key === k)?.choices.find((c) => c.key === "command")?.hint;
+  return m.edit[k]
+    ? `<textarea class="ld-cmd" rows="${landsRows(m.steps[k])}" spellcheck="false" aria-label="${esc(LDF[k][0])} Your steps, one per line" placeholder="One step per line, e.g. npm test" data-ld-steps="${k}">${esc(m.steps[k])}</textarea>${hint ? `<div class="ld-hint ld-steps-help">${esc(hint)}</div>` : ""}`
+    : `<div class="ld-steps"><span class="ld-steps-t"><b>${names.length} ${names.length === 1 ? "step" : "steps"}:</b> ${esc(names.join(" · "))}</span><span class="grow"></span><button type="button" class="ld-lk" data-ld-edit="${k}">Edit steps</button></div>`;
+}
+/** Deploy it: its one command, saved as the step "[Deploy] <command>"; none yet opens a one-line box. */
+function ldfDeploy(m) {
+  const cmd = ldfOneDeploy(m.steps.after) ?? "";
+  if (!cmd) m.edit.deploy = true;
+  const line = m.edit.deploy
+    ? `<input class="ld-cmd ld-deploy" type="text" spellcheck="false" aria-label="The command that deploys it" placeholder="The command that deploys it, e.g. npm run deploy" data-ld-deploy value="${esc(cmd)}">`
+    : `<div class="ld-steps"><span class="ld-steps-t"><b>Deploy with</b> <span class="ld-mono">${esc(cmd)}</span></span><span class="grow"></span><button type="button" class="ld-lk" data-ld-edit="deploy">Edit</button></div>`;
+  return `${line}<div class="ld-hint">Runs in the main folder once it's on main. One fails, the item waits for you.</div>`;
+}
+/** A number in its range: − n +, with words before and after. */
+function ldfNum(m, key, pre, post) {
+  const r = ldfL(m)?.[key] || LDF_RANGE[key], n = m.set[key];
+  return `<div class="ld-qn"><span class="ld-hint">${esc(pre)}</span><div class="ld-step"><button type="button" class="btn" data-ld-n="${key}" data-ld-by="-1" aria-label="Fewer"${n <= r.min ? " disabled" : ""}>−</button><b class="ld-n">${n}</b><button type="button" class="btn" data-ld-n="${key}" data-ld-by="1" aria-label="More"${n >= r.max ? " disabled" : ""}>+</button></div><span class="ld-hint">${esc(post)}</span></div>`;
+}
+/** Tests and checks. */
+const ldfTests = (m) => ldfQ(m, "tests", "", `<span class="ld-rule">Cue holds to it</span>`) + ldfQ(m, "check", m.set.check === "command" ? ldfSteps(m, "check") : "") + ldfQ(m, "how");
+/** When it's done: what follows on main, GitHub, and what the lead and its sessions stop and ask you before. */
+function ldfDone(m) {
+  const now = ldfNow(m, "after");
+  const extra = m.set.after === "install" ? `<div class="ld-hint">Builds, installs and restarts Cue from main.</div>` : now === "deploy" ? ldfDeploy(m) : now === "command" ? ldfSteps(m, "after") : "";
+  return ldfQ(m, "after", extra) + ldfQ(m, "push") + ldfAsk(m);
+}
+/** Stop and ask you before: one line of what's on, Change opening a switch per kind in place (ask_before.js has the
+ *  kinds and their words). Pushing to main isn't one: Send it to GitHub says what happens (#692). */
+function ldfAsk(m) {
+  if (!m.ab) return "";
   const kinds = askBeforeKinds().filter((k) => k.key !== "main"), offered = kinds.filter((k) => k.offered), unchecked = kinds.filter((k) => !k.offered);
-  const row = (k) => { const on = lands.ab.ticks.includes(k.key); return landsRow(k.label, "", `<button class="toggle${on ? " on" : ""}" role="switch" aria-checked="${on}" aria-label="${esc(k.label)}" data-ab-kind="${esc(k.key)}"><span></span></button>`); };
-  return `<div data-ld-sec="ask"><div class="ld-hint ld-tabnote">The lead and its sessions stop and ask you first.</div>${offered.map(row).join("")}
-    ${unchecked.length ? `<div class="ld-hint ld-tabnote ld-unchecked">Not offered, as Cue can't check them: ${unchecked.map((k) => `${esc(k.label.toLowerCase())} (${esc(k.why)})`).join("; ")}. Sessions on another machine are told, not stopped.</div>` : ""}</div>`;
+  const head = `<div class="ld-label">Stop and ask you before</div>`;
+  if (!m.askOpen) {
+    const on = offered.filter((k) => m.ab.ticks.includes(k.key)).map((k) => esc(k.label)).join(" · ") || "Nothing";
+    return `<div class="ld-q" data-ld-sec="ask">${head}<div class="ld-steps ld-ask-line"><span class="ld-steps-t">${on}</span><span class="grow"></span><button type="button" class="ld-lk" data-ld-ask-open>Change</button></div></div>`;
+  }
+  const row = (k) => { const on = m.ab.ticks.includes(k.key); return `<div class="ld-ask-row"><span>${esc(k.label)}</span><span class="grow"></span><button type="button" class="toggle${on ? " on" : ""}" role="switch" aria-checked="${on}" aria-label="${esc(k.label)}" data-ab-kind="${esc(k.key)}"><span></span></button></div>`; };
+  return `<div class="ld-q" data-ld-sec="ask">${head}<div class="ld-hint">The lead and its sessions stop and ask you first.</div>${offered.map(row).join("")}
+    ${unchecked.length ? `<div class="ld-hint ld-unchecked">Not offered, as Cue can't check them: ${unchecked.map((k) => `${esc(k.label.toLowerCase())} (${esc(k.why)})`).join("; ")}. Sessions on another machine are told, not stopped.</div>` : ""}</div>`;
 }
+/** Crew: the rows under a Never are left out. */
+function ldfCrew(m) {
+  const s = m.set;
+  let out = ldfQ(m, "crew_split", s.crew_split === "off" ? "" : ldfNum(m, "crew_at_once", "At most", "at once per session"));
+  if (s.crew_split === "off") return out;
+  out += ldfQ(m, "crew_back");
+  out += ldfQ(m, "crew_review", ldfNow(m, "crew_review") === "never" ? "" : ldfNum(m, "crew_rounds", "Fixes go back up to", "times, then you’re asked"));
+  return out + ldfQ(m, "crew_commit");
+}
+/** A choice picked on model `m`. Review and Who commits share crew_review: a review sets "after a clean review",
+ *  right away or I do sets Review to Never. */
+function ldfPick(m, part, key) {
+  const s = m.set;
+  if (part === "after") {
+    if (key === "nothing") s.after = "nothing";
+    else {
+      s.after = "command";
+      if (key === "deploy" && ldfOneDeploy(m.steps.after) == null) { if ((m.steps.after || "").trim()) m.keep = m.steps.after; m.steps.after = ""; m.edit.deploy = true; }
+      if (key === "command" && m.afterMode === "deploy" && !(m.steps.after || "").trim() && m.keep) m.steps.after = m.keep;
+      m.afterMode = key;
+    }
+  } else if (part === "crew_review") s.crew_review = key !== "never" ? key : (s.crew_review === "commit" || s.crew_review === "never" ? s.crew_review : "commit");
+  else if (part === "crew_commit") s.crew_review = key === "review" ? (s.crew_review === "code" || s.crew_review === "always" ? s.crew_review : "code") : key;
+  else s[part] = key;
+  // You commit works in the shared folder; an own copy is landed by the Desk.
+  if (part === "how" && s.how === "owner") s.where = "shared";
+  if (part === "where" && s.where !== "shared" && s.how === "owner") s.how = "squash";
+  // A pull request is opened from an item's own copy, so it has none in the shared folder.
+  if (part === "how" && s.how === "pr") s.where = "copy";
+  if (part === "where" && s.where === "shared" && s.how === "pr") s.how = "squash";
+  // Merge keeps an item's own commits, so it needs a branch of its own: an own copy, or a branch.
+  if (part === "how" && s.how === "merge" && s.where === "shared") s.where = "copy";
+  if (part === "where" && s.where === "shared" && s.how === "merge") s.how = "squash";
+}
+/** The model a click or a key in `t` is on: New Desk's while it's open around it, else this screen's. */
+const ldfOf = (t) => (typeof ndF !== "undefined" && ndF && t.closest?.(".nd")) ? ndF : lands && t.closest?.(".ld-dialog") ? lands : null;
+/** Draw model `m` again after a change. */
+const ldfDraw = (m) => { if (m === lands) { lands.leaving = false; renderMain(); } else if (typeof ndDraw === "function") ndDraw(); };
+document.addEventListener("click", (e) => {
+  const t = e.target, m = ldfOf(t);
+  if (!m) return;
+  const pick = t.closest("[data-ld-pick]"), ed = t.closest("[data-ld-edit]"), n = t.closest("[data-ld-n]"), ask = t.closest("[data-ld-ask-open]");
+  const was = pick && JSON.stringify(m.set);
+  if (pick) ldfPick(m, pick.dataset.ldPart, pick.dataset.ldPick);
+  else if (ed) m.edit[ed.dataset.ldEdit] = true;
+  else if (n) { const k = n.dataset.ldN, r = ldfL(m)?.[k] || LDF_RANGE[k]; m.set[k] = Math.min(r.max, Math.max(r.min, (m.set[k] ?? r.min) + Number(n.dataset.ldBy))); m.touched?.add(k); }
+  else if (ask) m.askOpen = true;
+  else if (m.ab && t.closest("[data-ab-kind]")) askBeforeClick(m.ab, e);
+  else return;
+  if (pick && m.touched) { const w = JSON.parse(was); for (const k of Object.keys(m.set)) if (m.set[k] !== w[k]) m.touched.add(k); if (pick.dataset.ldPart === "after") m.touched.add("after"); }
+  e.stopPropagation();
+  ldfDraw(m);
+  const f = ed && document.querySelector(ed.dataset.ldEdit === "deploy" ? "[data-ld-deploy]" : `[data-ld-steps="${ed.dataset.ldEdit}"]`);
+  if (f) { f.focus(); f.setSelectionRange?.(f.value.length, f.value.length); }
+}, true);
+document.addEventListener("input", (e) => {
+  const t = e.target.closest?.("[data-ld-steps], [data-ld-deploy]"), m = t && ldfOf(t);
+  if (!m) return;
+  const was = m === lands && landsChanged(lands);
+  if (t.dataset.ldSteps) {
+    m.steps[t.dataset.ldSteps] = t.value;
+    // Grows with a new line as you type, without drawing the box again.
+    t.rows = Math.max(t.rows, landsRows(t.value));
+  } else m.steps.after = t.value.trim() ? `[Deploy] ${t.value.trim()}` : "";
+  m.touched?.add(t.dataset.ldSteps || "after");
+  // The foot says "Unsaved changes" and Save comes on; only it is drawn again, so the box keeps your caret.
+  if (m === lands && was !== landsChanged(lands)) { const f = document.querySelector(".ld-dialog .ld-foot"); if (f) f.outerHTML = landsFoot(); }
+}, true);
+/** Ways to land (#954): a Desk can hold several named ways, and each item lands by one. The Desk's own way is first:
+ *  its steps are the ones Tests and checks and When it's done edit, so here it has only its name. Each way you add
+ *  has a name, a sentence saying when to use it, its steps before an item goes in and its steps after. One is the
+ *  default. On the screen: { base (the own way's name), def (-1 the own way, else which of `list`), list: [{ name,
+ *  when, check, after }] }, the steps one per line while you edit them. */
+const LDW_MOST = 5;
+function ldwInit(l) {
+  const all = l.ways || [], base = all.find((w) => w.base) || null;
+  const list = all.filter((w) => w !== base).map((w) => ({ name: w.name || "", when: w.when || "", check: (w.check_steps || []).join("\n"), after: (w.after_steps || []).join("\n") }));
+  return { base: base?.name || l.way_name || l.set?.way_name || "Standard", def: list.findIndex((w) => w.name === (l.way_default || "")), list };
+}
+const ldwCopy = (w) => (w ? { base: w.base, def: w.def, list: w.list.map((x) => ({ ...x })) } : null);
+const ldwLines = (text) => (text || "").split("\n").map((x) => x.trim()).filter(Boolean);
+/** The ways as they're saved: the ones you added, the own way's name, and the default's name ("" the own way). */
+const ldwOut = (w) => (w ? { ways: w.list.map((x) => ({ name: x.name.trim(), when: x.when.trim(), check_steps: ldwLines(x.check), after_steps: ldwLines(x.after) })), way_name: w.base.trim(), way_default: w.def < 0 ? "" : (w.list[w.def]?.name || "").trim() } : {});
+/** A new way's name: Quick, else Way 2, Way 3… past the names in use. */
+function ldwNewName(w) {
+  const used = new Set([w.base, ...w.list.map((x) => x.name)].map((x) => x.trim().toLowerCase()));
+  if (!used.has("quick")) return "Quick";
+  for (let n = 2; ; n++) if (!used.has(`way ${n}`)) return `Way ${n}`;
+}
+/** The tab: the Desk's own way, then each way you added, Add a way, and how to ask the lead for one. */
+function ldwPane(m) {
+  const w = m.ways;
+  const help = (k) => (ldfL(m)?.parts || []).find((p) => p.key === k)?.choices.find((c) => c.key === "command")?.hint || "";
+  const def = (n) => (w.def === n ? `<span class="dkw-tag ld-way-def">Default</span>` : `<button type="button" class="ld-lk" data-ld-way-act="default">Make default</button>`);
+  const name = (n, v) => `<input class="nf-in ld-way-name" type="text" maxlength="24" spellcheck="false" autocomplete="off" aria-label="Name of this way to land" placeholder="Name" data-ld-way-f="name" data-ld-way-n="${n}" value="${esc(v)}">`;
+  const steps = (n, x, k, label) => `<label class="ld-way-f"><span class="ld-label">${label}</span><textarea class="ld-cmd" rows="${landsRows(x[k])}" spellcheck="false" placeholder="One step per line, e.g. npm test" data-ld-way-f="${k}" data-ld-way-n="${n}">${esc(x[k])}</textarea>${help(k) ? `<span class="ld-hint ld-steps-help">${esc(help(k))}</span>` : ""}</label>`;
+  const own = `<div class="ld-q ld-way" data-ld-way="-1"><div class="ld-way-h">${name(-1, w.base)}<span class="grow"></span>${def(-1)}</div><div class="ld-hint">This Desk's own way. Its steps are the ones on Tests and checks and When it's done.</div></div>`;
+  const more = w.list.map((x, n) => `<div class="ld-q ld-way" data-ld-way="${n}"><div class="ld-way-h">${name(n, x.name)}<span class="grow"></span>${def(n)}<button type="button" class="ld-lk ld-way-rm" data-ld-way-act="remove">Remove</button></div>`
+    + `<label class="ld-way-f"><span class="ld-label">When to use it</span><input class="nf-in" type="text" maxlength="200" autocomplete="off" placeholder="One sentence, e.g. Notes and small text fixes." data-ld-way-f="when" data-ld-way-n="${n}" value="${esc(x.when)}"></label>`
+    + `${steps(n, x, "check", "Before it goes in")}${steps(n, x, "after", "After it's in")}<div class="ld-hint">One command per line. A box left empty runs nothing.</div></div>`).join("");
+  const add = w.list.length < LDW_MOST ? `<button type="button" class="btn" data-ld-way-act="add">Add a way</button>` : "";
+  return `${own}${more}<div class="ld-q ld-way-foot">${add}<div class="ld-hint">Or tell this Desk's lead what a way should do in plain words: it works out the steps and asks you before saving.</div></div>`;
+}
+// Make default, Remove and Add a way. A new way starts as a copy of the own way's steps, as the screen has them now.
+document.addEventListener("click", (e) => {
+  const b = lands?.ways && e.target.closest?.(".ld-dialog [data-ld-way-act]");
+  if (!b) return;
+  e.stopPropagation();
+  const w = lands.ways, act = b.dataset.ldWayAct, n = Number(b.closest("[data-ld-way]")?.dataset.ldWay ?? -1);
+  if (act === "default") w.def = n;
+  else if (act === "remove" && n >= 0) { w.list.splice(n, 1); w.def = w.def === n ? -1 : w.def > n ? w.def - 1 : w.def; }
+  else if (act === "add" && w.list.length < LDW_MOST) w.list.push({ name: ldwNewName(w), when: "", check: lands.set.check === "command" ? ldwLines(lands.steps.check).join("\n") : "", after: lands.set.after === "command" ? ldwLines(lands.steps.after).join("\n") : "" });
+  lands.leaving = false;
+  renderMain();
+  // A way just added: its name is ready to type over.
+  const f = act === "add" && document.querySelector(`.ld-dialog [data-ld-way-f="name"][data-ld-way-n="${w.list.length - 1}"]`);
+  if (f) { f.focus(); f.select(); }
+}, true);
+// A way's name, when to use it and its steps as you type: only the foot is drawn again, so the box keeps your caret.
+document.addEventListener("input", (e) => {
+  const t = lands?.ways && e.target.closest?.(".ld-dialog [data-ld-way-f]");
+  if (!t) return;
+  const was = landsChanged(lands), n = Number(t.dataset.ldWayN), k = t.dataset.ldWayF;
+  if (n < 0) lands.ways.base = t.value;
+  else if (lands.ways.list[n]) lands.ways.list[n][k] = t.value;
+  if (t.localName === "textarea") t.rows = Math.max(t.rows, landsRows(t.value));
+  if (was !== landsChanged(lands)) { const f = document.querySelector(".ld-dialog .ld-foot"); if (f) f.outerHTML = landsFoot(); }
+}, true);
 function landsHtml() {
   if (!lands) return "";
   const d = deskOf(lands.desk), l = d?.lands;
@@ -230,13 +440,16 @@ function landsHtml() {
   // Named as the Desk is: its settings are its own (#460).
   const name = d.name || (typeof projLabel === "function" ? projLabel(l.project) : l.project);
   const part = (k) => { const p = l.parts.find((x) => x.key === k); return p ? landsPart(p) : ""; };
-  const tabs = LD_TABS.filter(([k]) => k !== "ask" || lands.ab);
-  const tab = tabs.some(([k]) => k === lands.tab) ? lands.tab : "where";
+  const tabs = LD_TABS;
+  const tab = tabs.some(([k]) => k === lands.tab) ? lands.tab : "tests";
+  const why = l.why ? `<div class="ld-why">${esc(l.why)}</div>` : "";
   const pane = {
-    where: `${l.why ? `<div class="ld-why">${esc(l.why)}</div>` : ""}<div data-ld-sec="lands">${part("where")}</div>${landsMach()}${landsAtOnce(l)}${landsModelRow()}`,
-    done: `<div data-ld-sec="lands">${part("check")}${part("how")}${part("after")}${part("push")}</div>`,
-    ask: landsAskBefore(),
-    more: `<div data-ld-sec="lands">${part("tests")}${part("waits")}</div>${landsOld()}`,
+    tests: `${why}<div data-ld-sec="lands">${ldfTests(lands)}</div>`,
+    done: `<div data-ld-sec="lands">${ldfDone(lands)}</div>`,
+    ways: `<div data-ld-sec="ways">${ldwPane(lands)}</div>`,
+    crew: `<div data-ld-sec="crew">${ldfCrew(lands)}</div>`,
+    where: `${why}<div data-ld-sec="lands">${part("where")}</div>${landsMach()}${landsAtOnce(l)}${landsModelRow()}`,
+    more: `<div data-ld-sec="lands">${part("waits")}</div>${landsOld()}`,
   }[tab];
   // As Settings is (sheets.js settingsSheet): a sheet, its title and Esc on one line, its tabs under it; a click
   // outside or Esc closes it (#447). Option A of #904 (#913).
@@ -278,7 +491,9 @@ function landsHeldApply(s) {
     const d = (s.desk?.projects || []).find((x) => x.project === desk);
     if (!d || Date.now() - h.at > LANDS_HELD_MS) { landsHeld.delete(desk); continue; }
     if ("model" in h) { if ((d.model || "") === h.model) delete h.model; else d.model = h.model; }
-    if ("lands" in h) { if (JSON.stringify(d.lands?.set) === JSON.stringify(h.lands.set)) delete h.lands; else d.lands = h.lands; }
+    // Its ways to land count too (#954): a save that changed only those has the same `set`.
+    const key = (l) => JSON.stringify([l?.set, l?.ways ?? null, l?.way_default ?? null]);
+    if ("lands" in h) { if (key(d.lands) === key(h.lands)) delete h.lands; else d.lands = h.lands; }
     if (!("model" in h) && !("lands" in h)) landsHeld.delete(desk);
   }
 }
@@ -289,9 +504,10 @@ function landsSave() {
   if (!a || a.busy || !landsChanged(a)) return;
   const jobs = [];
   if (landsSetChanged(a)) {
-    const set = landsOut(a.set, a.steps), steps = { ...a.steps };
+    // Its ways to land go with it: the ways you added, the Desk's own way's name, and which one items use.
+    const set = { ...landsOut(a.set, a.steps), ...ldwOut(a.ways) }, steps = { ...a.steps }, ways = ldwCopy(a.ways);
     jobs.push(invoke("desk_lands_set", { desk: a.desk, lands: set }).then(
-      (view) => { a.was.set = { ...a.set }; a.was.steps = steps; if (view?.set) landsKeep(a.desk, "lands", view); },
+      (view) => { a.was.set = { ...a.set }; a.was.steps = steps; a.was.ways = ways; if (view?.set) landsKeep(a.desk, "lands", view); },
       (e) => { throw `how work lands: ${e}`; },
     ));
   }
@@ -362,37 +578,22 @@ document.addEventListener("click", (e) => {
     // Ticked or not (#661), kept in the screen's order; the last one ticked stays.
     const name = mp.dataset.ldMach, m = lands.mach, order = ["", ...(deskOf(lands.desk)?.machines?.machines || []).map((x) => x.name)];
     const list = m.list.includes(name) ? m.list.filter((n) => n !== name) : [...m.list, name];
-    if (!list.length) return;
+    if (!list.length) return e.preventDefault();
     m.list = order.filter((n) => list.includes(n));
     lands.leaving = false;
     return renderMain();
   }
-  // A tab, kept for next time as Settings keeps its own; Edit steps opens that part's box.
-  const tb = e.target.closest?.("[data-ld-tab]"), ed = e.target.closest?.("[data-ld-edit]");
-  if (lands && (tb || ed)) {
+  // A tab, kept for next time as Settings keeps its own.
+  const tb = e.target.closest?.("[data-ld-tab]");
+  if (lands && tb) {
     e.stopPropagation();
-    if (tb) lands.tab = landsTabLast = tb.dataset.ldTab;
-    else lands.edit[ed.dataset.ldEdit] = true;
+    lands.tab = landsTabLast = tb.dataset.ldTab;
     return renderMain();
   }
-  const pick = e.target.closest?.("[data-ld-pick]"), b = e.target.closest?.("[data-ld]:not([data-ld=scrim])") || (e.target.dataset?.ld === "scrim" ? e.target : null);
-  if (!lands || (!pick && !b)) return;
+  const b = e.target.closest?.("[data-ld]:not([data-ld=scrim])") || (e.target.dataset?.ld === "scrim" ? e.target : null);
+  if (!lands || !b) return;
   e.stopPropagation();
   const s = lands.set;
-  if (pick) {
-    s[pick.dataset.ldPart] = pick.dataset.ldPick;
-    // You commit works in the shared folder; an own copy is landed by the Desk.
-    if (pick.dataset.ldPart === "how" && s.how === "owner") s.where = "shared";
-    if (pick.dataset.ldPart === "where" && s.where !== "shared" && s.how === "owner") s.how = "squash";
-    // A pull request is opened from an item's own copy, so it has none in the shared folder.
-    if (pick.dataset.ldPart === "how" && s.how === "pr") s.where = "copy";
-    if (pick.dataset.ldPart === "where" && s.where === "shared" && s.how === "pr") s.how = "squash";
-    // Merge keeps an item's own commits, so it needs a branch of its own: an own copy, or a branch.
-    if (pick.dataset.ldPart === "how" && s.how === "merge" && s.where === "shared") s.where = "copy";
-    if (pick.dataset.ldPart === "where" && s.where === "shared" && s.how === "merge") s.how = "squash";
-    lands.leaving = false;
-    return renderMain();
-  }
   const act = b.dataset.ld;
   const range = deskOf(lands.desk)?.lands?.at_once || {};
   if (act === "less" || act === "more") {
@@ -407,12 +608,6 @@ document.addEventListener("click", (e) => {
   else if (act === "cancel" || act === "discard") { if (!lands.busy) lands = null; }
   else if (act === "stay") lands.leaving = false;
   renderMain();
-}, true);
-// Ask me before's rows and More on the screen (ask_before.js).
-document.addEventListener("click", (e) => {
-  if (!lands?.ab || !e.target.closest?.(".ld-dialog")) return;
-  const was = lands.ab.ticks.join();
-  if (askBeforeClick(lands.ab, e) && was !== lands.ab.ticks.join() && lands.leaving) { lands.leaving = false; renderMain(); }
 }, true);
 document.addEventListener("change", (e) => {
   const t = e.target.closest?.("[data-ld-model]");
@@ -429,12 +624,4 @@ document.addEventListener("input", (e) => {
     if (was !== landsChanged(lands)) { const foot = document.querySelector(".ld-dialog .ld-foot"); if (foot) foot.outerHTML = landsFoot(); }
     return;
   }
-  const t = e.target.closest?.("[data-ld-steps]");
-  if (!t || !lands) return;
-  const was = landsChanged(lands);
-  lands.steps[t.dataset.ldSteps] = t.value;
-  // Grows with a new line as you type, without drawing the box again.
-  t.rows = Math.max(t.rows, landsRows(t.value));
-  // The foot says "Unsaved changes" and Save comes on; only it is drawn again, so the box keeps your caret.
-  if (was !== landsChanged(lands)) { const f = document.querySelector(".ld-dialog .ld-foot"); if (f) f.outerHTML = landsFoot(); }
 }, true);

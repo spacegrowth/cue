@@ -122,6 +122,20 @@ const deskFinCommit = (i) => (i?.finish ? i.finish.commit || i.commit || "" : ""
 const deskUncommitted = (i) => i?.state === "to_check" && !i.finish && !i.commit && (i.files || []).length > 0;
 /** Item `i`'s DONE on its way into the app: Cue commits, builds and installs it. Nothing for you to do yet. */
 const deskFinishing = (i) => i?.state === "finishing";
+/** Cue's mark turning slowly after the words while Cue itself does something (#948, option F of #947): giving an item
+ *  out, landing it, waking a session for it. A ring with a gap round a still dot; its colours from where it sits
+ *  (desk-c.css .dk-turn), still under reduced motion. Gone once that's done: only the lines that say so draw it. */
+const DESK_TURN = '<svg class="dk-turn" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><g class="dk-turn-r"><circle cx="7" cy="7" r="5.2" stroke="currentColor" stroke-width="1.7" stroke-dasharray="24.5 8.2" stroke-linecap="round" transform="rotate(40 7 7)"/></g><circle class="dk-turn-d" cx="7" cy="7" r="2.1" fill="currentColor"/></svg>';
+/** The items Desk `d`'s lead is giving out right now (hub view.rs `giving_out`): "#946" or "#946, #947", else "". */
+const deskGivingOut = (d) => (d?.items || []).filter((i) => i.giving_out).map((i) => `#${i.id}`).join(", ");
+/** Cue is running a landing step on item `i` right now (committing, checking, building, installing, restarting, its
+ *  Desk's own steps), not waiting in the line, for review, for the install or on a question. */
+function deskLandMoves(i) {
+  if (!deskFinishing(i) || i.finish?.question) return false;
+  if (deskNowLineFor(i)) return true;
+  const f = i.finish || {};
+  return !f.wait && !["line", "review", "landing", "queued", "commit_wait", "check_failed", "checked"].includes(f.step || "commit");
+}
 /** Item `i` stopped landing on edits in the main folder already on its own branch (#659): Clear and land sets them
  *  back to main (each one's diff saved to work/) and lands it. */
 const deskClearable = (i) => (i?.state === "finishing" || i?.state === "needs_you") && !!i.finish?.question && (i.finish?.clear || []).length > 0;
