@@ -31,10 +31,6 @@ fn done(w: &World) -> (String, String, String) {
 fn reopen_on_a_done_item_goes_back_to_its_free_session_as_a_new_piece_of_its_chat() {
     let w = World::new();
     let (project, id, h) = done(&w);
-    let e = w.hub().desk_item_act(&id, "send_back", " ").unwrap_err();
-    assert!(e.contains("then Reopen"), "{e}");
-    assert_eq!(item(&w, &project, "Header jumps")["state"], "done", "unchanged");
-
     let before = sent_to(&w, &h).len();
     w.advance(5_000);
     let it = w.hub().desk_item_act(&id, "send_back", "It still jumps on a slow scroll").unwrap();
@@ -48,6 +44,21 @@ fn reopen_on_a_done_item_goes_back_to_its_free_session_as_a_new_piece_of_its_cha
     let stints: Vec<&str> = shown["stints"].as_array().unwrap().iter().filter_map(|s| s["sid"].as_str()).collect();
     assert_eq!(stints, vec![h.as_str(), h.as_str()], "{shown}");
     assert!(shown["stints"][0]["until"].as_u64().is_some() && shown["stints"][1]["until"].is_null(), "{shown}");
+}
+
+#[test]
+fn reopen_pressed_with_no_words_puts_a_done_item_back_with_its_session_which_waits_for_what_to_change() {
+    // #955: a closed item's page has Reopen in its box's place; one press, nothing typed.
+    let w = World::new();
+    let (project, id, h) = done(&w);
+    let before = sent_to(&w, &h).len();
+    let it = w.hub().desk_item_act(&id, "send_back", " ").unwrap();
+    w.settle();
+    assert_eq!(it.holder.as_ref().map(|x| x.sid.as_str()), Some(h.as_str()), "the same session");
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "working");
+    let sent = sent_to(&w, &h)[before..].to_vec();
+    assert!(sent.iter().any(|t| t.contains("now it's reopened): nothing said yet") && t.contains("Wait for that message")), "{sent:?}");
+    // Send back on an item to check still asks for words first (desk_commit.rs).
 }
 
 /// A done item, its session now on Footer: (project, Header's id, its session, Footer's id).

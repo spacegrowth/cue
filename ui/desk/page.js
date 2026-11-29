@@ -853,7 +853,7 @@ function deskItemActs(i, bare = false) {
   const acts = deskInstallWait(i) ? (i.state === "to_check" ? b("send_back", "Send back") : "") : i.state === "to_check" ? (deskLooksSoon.has(i.id) ? "" : b("send_back", "Send back"))
     // Done by your pick on its mocks (#281): its build item says where it went (deskBuiltLink), nothing to undo here.
     // Reopen (#577): your words back to the session that did it, or a fresh one when it's closed or on other work.
-    : i.state === "done" && !i.picked ? `<div class="dk-chk-after">${deskCommitLine(i)}</div>${i.holder ? b("send_back", "Reopen") : ""}` : "";
+    : i.state === "done" && !i.picked ? `<div class="dk-chk-after">${deskCommitLine(i)}</div>${i.holder ? b("reopen_closed", "Reopen") : ""}` : "";
   const give = !i.holder && i.state !== "done" && i.state !== "held" ? deskGive(i, "pane") : "";
   // Parked (#847): Start out as its main button, Drop this item in its ⋯ (its page's only: a row's has both).
   const start = i.state === "held" ? b("start_now", "Start", "primary") : "";

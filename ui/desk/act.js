@@ -172,6 +172,16 @@ async function deskSendBack(id, key) {
   });
   return !!r.ok;
 }
+/** Reopen on a closed item's page (#955): back on the Desk with one press, with the session that held it (a fresh
+ *  one when that's closed or busy); what to change is written in its box once it's back. */
+async function deskReopenClosed(id) {
+  deskCHowKeep.delete(id);
+  try {
+    const it = await invoke("desk_item_act", { id, act: "send_back", text: "", images: [] });
+    toast(`Reopened${it?.holder?.name ? ` · back with ${it.holder.name}` : it && !it.holder ? " · a fresh session takes it" : ""}`);
+  } catch (e) { toast(`Couldn't reopen it: ${e}`, 5000); }
+  renderMain();
+}
 /** Pending message `p` (deskPend, path "holder") sent to its holder session as about its item, from a box of its own
  *  so nothing in yours is touched: deliver's outcome ({ ok } | { error }; nothing when it never went). */
 async function deskToHolder(p, k = p.key) {
@@ -273,6 +283,7 @@ async function deskAct(id, act, el = null) {
   if (act === "looks_right") { deskCHowKeep.delete(id); return deskLooksRight(id); }
   if (act === "looks_undo") return deskLooksUndo(id);
   if (act === "reopen") return deskReopen(id);
+  if (act === "reopen_closed") return deskReopenClosed(id);
   if (act === "msg_retry") return el?.dataset.step ? deskRetry(id, el.dataset.step) : deskMsgRetry(id, el?.dataset.at);
   if (act === "held_edit") return deskHeldEdit(id, el?.dataset.sid);
   if (act === "held_cancel") return deskHeldCancel(el?.dataset.sid);

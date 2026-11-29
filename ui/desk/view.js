@@ -131,6 +131,8 @@ function deskItemFoot(i, d) {
   return was + deskItemFootNow(i, d);
 }
 function deskItemFootNow(i, d) {
+  // Closed (done, dropped or picked, #955): no box, as words there would go nowhere it shows; Reopen in its place.
+  if (i?.state === "done" || i?.state === "dropped") return deskClosedFoot(i);
   if (i?.state !== "needs_you") return deskBox(d);
   const it = deskItemRequest(i);
   if (it) return `<div class="dk-ask">${askFoot(it, it.session_id, it.harness || "claude", deskBoxKey({ project: d.project, item: i.id }))}</div>`;
@@ -141,6 +143,16 @@ function deskItemFootNow(i, d) {
   const key = deskBoxKey(to), line = deskToLine(i.holder.name, i);
   // An item's chat, or a crew member's when one holds it (no quick phrases to a crew member).
   return deskCBox(key, line.pre, "", "", "", to.mate ? "crew" : "item");
+}
+/** A closed item's foot (#955): "Closed" and how, and Reopen, which puts it back on the Desk with the session that
+ *  held it (a fresh one when that's closed or busy), its box back once it's at work. Picked: what builds it, and
+ *  Reopen only once that's gone. Dropped: Reopen picks its kept copy up again. */
+function deskClosedFoot(i) {
+  const id = esc(i.id), built = !!i.picked && !!i.built_as && !!deskItemAnywhere(i.built_as);
+  const why = i.state === "dropped" ? "dropped" : i.picked ? (built ? `you picked ${esc(i.picked)}; #${esc(i.built_as)} builds it` : `you picked ${esc(i.picked)}`) : "done";
+  const act = i.state === "dropped" ? (i.kept ? "pickup_kept" : "") : built ? "" : i.picked ? "reopen" : i.holder ? "reopen_closed" : "";
+  const btn = act ? `<button class="btn small" data-desk-act="${act}" data-id="${id}">Reopen</button>` : "";
+  return `<div class="dk-closed"><span><b>Closed</b> · ${why}</span>${btn}</div>`;
 }
 function deskRight(project, taskApprovals) {
   return deskOpenCard(project, taskApprovals) || deskRightChat(deskOf(project), taskApprovals);
