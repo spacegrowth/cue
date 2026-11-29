@@ -97,8 +97,6 @@ function deskCSessWord(d, s) {
   // Its turn over while its own work runs on, or a script failed since (#867): "your turn", the pills saying what.
   const pills = dot === "idle" ? bgPills(s, false) : "";
   if (pills) return ["idle", `${esc(pre)}your turn${pills}`];
-  // Ready to check is the Items card's (on white, with its ✓); here it's a session that finished and sits still.
-  if (it?.state === "to_check" && dot !== "") return ["idle", `${esc(pre)}idle${s.since_ms ? ` <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span>` : ""}`];
   // Just sent an item and back in a turn with nothing done yet (#948): it's waking up, re-reading where it was.
   if (dot === "" && it?.state === "working" && s.state === "working" && deskProgAt(it) <= 0 && !s.doing && !s.running && !s.compacting_ms) return ["work", `waking up for #${esc(it.id)}${DESK_TURN}`];
   if (dot === "" && it) {
@@ -106,9 +104,9 @@ function deskCSessWord(d, s) {
     return ["work", `${esc(pre)}${esc(DESK_PROG_STEPS[Math.max(0, at)])}${t ? ` · <span data-ago="${t}">${ago(t)}</span>` : ""}`];
   }
   if (dot === "") return ["work", esc(s.running ? `Running: ${s.running}` : s.doing || "working")];
-  if (it) return ["idle", `${esc(pre)}${deskB2Status(it)[0]}`];
-  // No item: just how long it has sat (#1025), no "free" before it.
-  return ["idle", `idle${s.since_ms ? ` <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span>` : ""}`];
+  // Idle, with or without an item: its number and how long it has sat (#1025, #1028). Where its item stands (on main,
+  // installs at…, being tested) is the item's, said once in Items, not again on the session.
+  return ["idle", `${esc(pre)}idle${s.since_ms ? ` <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span>` : ""}`];
 }
 /** A crew member of `sid` as a line under it, while it's in play. */
 function deskCMate(project, sid, t, o) {
@@ -147,10 +145,9 @@ function deskCSessions(project) {
     const on = !o && deskPick !== project;
     lead = `<button class="dkn-lead${on ? " on" : ""}" data-desk-c-lead aria-label="${esc(deskLeadName(d))}, the Desk lead"><span class="dkn-n">${deskKindIcon("desk")}<span class="dkn-nm">${esc(deskLeadName(d))}</span><span class="dkn-lp">Lead</span>${on ? '<span class="dkn-lo" aria-hidden="true">›</span>' : ""}</span><span class="dkn-ls">${dot === "" ? '<i class="dkn-d work" aria-hidden="true"></i>' : ""}${dot === "" && giving ? `giving out ${esc(giving)}${DESK_TURN}` : esc(dot === "ask" ? "asks you" : word.split(" · ")[0])}${dot === "idle" && s ? bgPills(s, false) : ""}</span></button>`;
   }
-  // A machine's busy count: the Desk's items at work there, of as many as it runs at once (Desk settings, #711).
-  const items = d.items || [];
+  // A machine's busy count: its sessions at work (the Working rows from there), of as many as it runs at once (Desk
+  // settings, #711). One holding an item that's landing, or waiting on you, sits idle and isn't counted (#1028).
   const atOnce = (m) => (m ? (d.machines?.machines || []).find((x) => x.name === m || machShort(x.name) === machShort(m))?.at_once : d.lands?.set?.at_once) || 0;
-  const busyOn = (m) => items.filter((i) => (i.state === "working" || deskFinishing(i)) && (sessionOf(deskHolderSid(i))?.machine || "") === m).length;
   // A row: its dot and name; `where`, the machine it runs on after the name, quiet (its mark and name, no pill), for
   // the Working rows that aren't on this Mac; `one`, an idle row on one line, its words at the right (#1017, pick B).
   const row = (s, { where = false, one = false } = {}) => {
@@ -168,7 +165,7 @@ function deskCSessions(project) {
   const workGroup = atWork.length ? `<div class="dkn-mg dkn-sg"><b>WORKING</b><span>· ${atWork.length}${onMachines > 1 ? ` on ${onMachines} machines` : ""}</span></div>${atWork.map((s) => row(s, { where: true })).join("")}` : "";
   const idleGroup = `<div class="dkn-mg dkn-sg"><b>IDLE</b><span>· ${idle.length}</span></div>` + machines.filter((m) => shown.some((s) => (s.machine || "") === m) || !m).map((m) => {
     const list = idle.filter((s) => (s.machine || "") === m);
-    const of = atOnce(m), n = busyOn(m);
+    const of = atOnce(m), n = atWork.filter((s) => (s.machine || "") === m).length;
     const head = `<div class="dkn-mg dkn-msub">${deskCMachIcon(m)}<b>${esc(m ? machShort(m).toUpperCase() : "THIS MAC")}</b><span>· ${of ? `${n} of ${of} busy` : `${n} busy`}</span></div>`;
     return head + (list.map((s) => row(s, { one: true })).join("") || `<div class="dkn-none">${shown.some((s) => (s.machine || "") === m) ? "No idle session here" : "No sessions here yet."}</div>`);
   }).join("");

@@ -75,6 +75,30 @@ test("an idle session with no item says just idle and how long; one holding an i
   await expect(side.locator(".dkn-ss .dkn-s", { hasText: "free" })).toHaveCount(0);
 });
 
+// #1028: an idle row says only its item's number and how long it has sat, never where the item stands (on main,
+// installs at…); the machine's busy count is its sessions at work, not ones holding an item that's landing.
+test("idle rows say just #item · idle Nm, and THIS MAC's busy count counts only sessions at work", async ({ page, cue }) => {
+  await open(page, cue);
+  await cue.change((st) => {
+    const site = st.sessions.find((x) => x.session_id === "site"), t = Date.now();
+    for (const sid of ["landed", "landing"]) st.sessions.push({ ...site, session_id: sid, project: "cue", name: sid, machine: "", state: "waiting", running: null, agent_pid: 9000005, since_ms: t - 12 * 60000, thread: [] });
+    const d = st.desk.projects.find((x) => x.project === "cue");
+    d.members.push("landed", "landing");
+    d.items.push({ id: "d1028a", project: "cue", kind: "bug", title: "On main", state: "to_check", holder: { kind: "session", sid: "landed", name: "landed" }, finish: { step: "done", landed: "abc1234" }, updated: Math.floor(t / 1000) });
+    d.items.push({ id: "d1028b", project: "cue", kind: "bug", title: "Landing", state: "working", holder: { kind: "session", sid: "landing", name: "landing" }, finish: { step: "commit" }, updated: Math.floor(t / 1000) });
+  });
+  const side = page.locator(".dkn-side");
+  for (const [sid, id] of [["landed", "d1028a"], ["landing", "d1028b"]]) {
+    const row = side.locator(`[data-desk-chat-of="${sid}"]`);
+    await expect(row).toHaveClass(/\bone\b/);
+    await expect(row.locator(".dkn-s")).toHaveText(new RegExp(`^#${id} · idle \\d+m$`));
+  }
+  await expect(side.locator(".dkn-ss.one .dkn-s", { hasText: /On main|installs|being tested/ })).toHaveCount(0);
+  // The busy count on This Mac's heading is the Working rows that run here.
+  const working = await side.locator(".dkn-ss:not(.one):not(.closed)").evaluateAll((els) => els.filter((e) => !e.querySelector(".dkn-mach")).length);
+  await expect(side.locator(".dkn-mg.dkn-msub").first()).toHaveText(new RegExp(`^THIS MAC· ${working} (of \\d+ )?busy$`));
+});
+
 // 692dc421: the lead's chat has no panel (no Now in a panel, no Hide panel); the strip, always shown, carries the count.
 test("one count: the lead's strip says Blocked on you and Waiting on you together, with no count in the header; the lead's chat has no panel", async ({ page, cue }) => {
   await open(page, cue);
