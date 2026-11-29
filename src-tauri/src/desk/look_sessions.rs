@@ -40,17 +40,30 @@ struct Seen {
 /// The past sessions in `dir`, from the transcripts under `root`: { count, sessions, commands, pushed, landed,
 /// pushed_after_landing, pushed_names, pr_create, pr_names, pr_merge, merged, direct_commits, after }.
 pub fn sessions(root: &Path, dir: &str, names: &dyn Fn(&str) -> Option<String>) -> (Vec<Value>, Value) {
-    let folder = transcripts_dir(root, dir);
-    let mut files: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(&folder)
-        .map(|r| r.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "jsonl")).filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p))).collect())
-        .unwrap_or_default();
+    let files = transcripts(&transcripts_dir(root, dir));
     if files.is_empty() {
         return (vec![json!({ "text": "No past sessions here" })], json!({ "count": 0 }));
     }
+    let seen = read_newest(&files, names);
+    let commands = commands_of(&seen);
+    let after = after_of(&seen);
+    said(&seen, commands, after)
+}
+
+/// The transcripts in `folder`, newest first.
+fn transcripts(folder: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(folder)
+        .map(|r| r.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "jsonl")).filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p))).collect())
+        .unwrap_or_default();
     files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.into_iter().map(|(_, p)| p).collect()
+}
+
+/// The newest `TAKE` of `files`, read until `CAP` is up.
+fn read_newest(files: &[PathBuf], names: &dyn Fn(&str) -> Option<String>) -> Vec<Seen> {
     let until = Instant::now() + CAP;
     let mut seen: Vec<Seen> = vec![];
-    for (_, p) in files.iter().take(TAKE) {
+    for p in files.iter().take(TAKE) {
         if Instant::now() >= until {
             break;
         }
@@ -58,11 +71,13 @@ pub fn sessions(root: &Path, dir: &str, names: &dyn Fn(&str) -> Option<String>) 
             seen.push(s);
         }
     }
+    seen
+}
 
-    let names_of = |f: &dyn Fn(&Seen) -> bool| -> Vec<String> { seen.iter().filter(|s| f(s)).map(|s| s.name.clone()).collect() };
-    // Each command with the sessions that ran it.
+/// Each command with the sessions that ran it: [{ kind, cmd, names, count }].
+fn commands_of(seen: &[Seen]) -> Vec<Value> {
     let mut by_cmd: BTreeMap<String, (&'static str, Vec<String>)> = BTreeMap::new();
-    for s in &seen {
+    for s in seen {
         for (c, k) in &s.cmds {
             let e = by_cmd.entry(c.clone()).or_insert((k, vec![]));
             if !e.1.contains(&s.name) {
@@ -70,9 +85,13 @@ pub fn sessions(root: &Path, dir: &str, names: &dyn Fn(&str) -> Option<String>) 
             }
         }
     }
-    let commands: Vec<Value> = by_cmd.iter().map(|(c, (k, ns))| json!({ "kind": k, "cmd": c, "names": ns, "count": ns.len() })).collect();
+    by_cmd.iter().map(|(c, (k, ns))| json!({ "kind": k, "cmd": c, "names": ns, "count": ns.len() })).collect()
+}
+
+/// Each command run after landing with the sessions that ran it: [{ cmd, names, count }].
+fn after_of(seen: &[Seen]) -> Vec<Value> {
     let mut after: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for s in &seen {
+    for s in seen {
         for c in &s.after {
             let e = after.entry(c.clone()).or_default();
             if !e.contains(&s.name) {
@@ -80,7 +99,12 @@ pub fn sessions(root: &Path, dir: &str, names: &dyn Fn(&str) -> Option<String>) 
             }
         }
     }
-    let after: Vec<Value> = after.iter().map(|(c, ns)| json!({ "cmd": c, "names": ns, "count": ns.len() })).collect();
+    after.iter().map(|(c, ns)| json!({ "cmd": c, "names": ns, "count": ns.len() })).collect()
+}
+
+/// The lines saying what the sessions did, and the counts the rows read.
+fn said(seen: &[Seen], commands: Vec<Value>, after: Vec<Value>) -> (Vec<Value>, Value) {
+    let names_of = |f: &dyn Fn(&Seen) -> bool| -> Vec<String> { seen.iter().filter(|s| f(s)).map(|s| s.name.clone()).collect() };
     let tested = seen.iter().filter(|s| s.cmds.iter().any(|(_, k)| matches!(*k, "test" | "lint" | "typecheck" | "check"))).count();
     let pushed = seen.iter().filter(|s| s.pushed).count();
     let n = seen.len();

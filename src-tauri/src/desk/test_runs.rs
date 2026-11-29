@@ -163,48 +163,79 @@ fn js_targeted(args: &[String]) -> bool {
 fn run_of(w: &[String]) -> Option<bool> {
     let first = w.first()?.as_str();
     let rest = &w[1..];
+    match base(first) {
+        "cargo" => cargo_run(rest),
+        "npm" | "pnpm" | "yarn" | "bun" => package_run(rest),
+        "npx" | "bunx" | "pnpx" => run_of(program(&rest.iter().skip_while(|a| a.starts_with('-')).cloned().collect::<Vec<_>>())),
+        "python" | "python3" | "uv" | "poetry" | "pipenv" => python_run(rest),
+        _ => Some(!targeted_by_words(first, rest)?),
+    }
+}
+
+/// `cargo test` and `cargo nextest run`, if `rest` (cargo's words) is one.
+fn cargo_run(rest: &[String]) -> Option<bool> {
     let sub = rest.first().map(String::as_str).unwrap_or("");
-    let targeted = match base(first) {
-        "cargo" => match sub {
-            "test" | "t" => {
-                let args = &rest[1..];
-                if has_flag(args, &["--no-run"]) {
-                    return None;
-                }
-                // A name filter, a test file (`--test name`), one target's tests, or a filter after `--`.
-                !positional(args, CARGO_VALUE, true).is_empty()
-                    || has_flag(args, &["--test", "--doc"])
-                    || after_dashes(args).iter().any(|a| !a.starts_with('-'))
-            }
-            // `cargo nextest run [filters]` (its other verbs, `list` and `archive`, run nothing).
-            "nextest" => {
-                if rest.get(1).map(String::as_str) != Some("run") {
-                    return None;
-                }
-                let args = &rest[2..];
-                has_flag(args, &["-E", "--filter-expr", "--filterset", "--test"]) || !positional(args, CARGO_VALUE, true).is_empty() || after_dashes(args).iter().any(|a| !a.starts_with('-'))
-            }
-            _ => return None,
-        },
-        "npm" | "pnpm" | "yarn" | "bun" => {
-            // `npm test`, `npm t`, `npm run test`, `npm run test:ui`, `yarn test`, `bun test`, `pnpm vitest`.
-            let (script, args) = match sub {
-                "run" | "run-script" => (rest.get(1).map(String::as_str).unwrap_or(""), rest.get(2..).unwrap_or(&[])),
-                s => (s, rest.get(1..).unwrap_or(&[])),
-            };
-            match script {
-                "test" | "t" | "tst" => {}
-                s if s.starts_with("test:") || s.starts_with("test-") || matches!(s, "jest" | "vitest" | "mocha" | "playwright") => {}
-                "exec" | "dlx" | "x" => return run_of(args),
-                _ => return None,
-            }
-            // A playwright run through it: `pnpm playwright test`.
-            if script == "playwright" && args.first().is_none_or(|a| a != "test") {
+    let targeted = match sub {
+        "test" | "t" => {
+            let args = &rest[1..];
+            if has_flag(args, &["--no-run"]) {
                 return None;
             }
-            js_targeted(args)
+            // A name filter, a test file (`--test name`), one target's tests, or a filter after `--`.
+            !positional(args, CARGO_VALUE, true).is_empty()
+                || has_flag(args, &["--test", "--doc"])
+                || after_dashes(args).iter().any(|a| !a.starts_with('-'))
         }
-        "npx" | "bunx" | "pnpx" => return run_of(program(&rest.iter().skip_while(|a| a.starts_with('-')).cloned().collect::<Vec<_>>())),
+        // `cargo nextest run [filters]` (its other verbs, `list` and `archive`, run nothing).
+        "nextest" => {
+            if rest.get(1).map(String::as_str) != Some("run") {
+                return None;
+            }
+            let args = &rest[2..];
+            has_flag(args, &["-E", "--filter-expr", "--filterset", "--test"]) || !positional(args, CARGO_VALUE, true).is_empty() || after_dashes(args).iter().any(|a| !a.starts_with('-'))
+        }
+        _ => return None,
+    };
+    Some(!targeted)
+}
+
+/// A package's test script through npm, pnpm, yarn or bun, if `rest` (their words) runs one.
+fn package_run(rest: &[String]) -> Option<bool> {
+    let sub = rest.first().map(String::as_str).unwrap_or("");
+    // `npm test`, `npm t`, `npm run test`, `npm run test:ui`, `yarn test`, `bun test`, `pnpm vitest`.
+    let (script, args) = match sub {
+        "run" | "run-script" => (rest.get(1).map(String::as_str).unwrap_or(""), rest.get(2..).unwrap_or(&[])),
+        s => (s, rest.get(1..).unwrap_or(&[])),
+    };
+    match script {
+        "test" | "t" | "tst" => {}
+        s if s.starts_with("test:") || s.starts_with("test-") || matches!(s, "jest" | "vitest" | "mocha" | "playwright") => {}
+        "exec" | "dlx" | "x" => return run_of(args),
+        _ => return None,
+    }
+    // A playwright run through it: `pnpm playwright test`.
+    if script == "playwright" && args.first().is_none_or(|a| a != "test") {
+        return None;
+    }
+    Some(!js_targeted(args))
+}
+
+/// pytest, unittest or tox through python, uv, poetry or pipenv, if `rest` (their words) runs one.
+fn python_run(rest: &[String]) -> Option<bool> {
+    let i = rest.iter().position(|a| a == "pytest" || a == "unittest" || a == "tox")?;
+    // `python -m pytest`, `uv run pytest`, `poetry run pytest`: only with `-m` or `run` before it.
+    if i == 0 || !matches!(rest[i - 1].as_str(), "-m" | "run") {
+        return None;
+    }
+    let args = &rest[i + 1..];
+    Some(!(has_flag(args, &["-k"]) || args.iter().any(|a| names_file(a) || (rest[i] == "unittest" && a.contains('.') && !a.starts_with('-')))))
+}
+
+/// For the other runners, whether `first rest` runs only some tests (names a test file or filter); None when it runs
+/// none.
+fn targeted_by_words(first: &str, rest: &[String]) -> Option<bool> {
+    let sub = rest.first().map(String::as_str).unwrap_or("");
+    let targeted = match base(first) {
         "playwright" => {
             if sub != "test" {
                 return None;
@@ -217,29 +248,9 @@ fn run_of(w: &[String]) -> Option<bool> {
             }
             js_targeted(rest)
         }
-        "node" => {
-            if has_flag(rest, &["--test"]) {
-                has_flag(rest, &["--test-name-pattern"]) || rest.iter().any(|a| names_file(a))
-            } else {
-                // A test file run straight by node: one file's tests.
-                let file = rest.iter().find(|a| !a.starts_with('-'))?;
-                if !test_file(file) {
-                    return None;
-                }
-                true
-            }
-        }
+        "node" => node_targeted(rest)?,
         "deno" if sub == "test" => has_flag(&rest[1..], &["--filter"]) || rest[1..].iter().any(|a| names_file(a)),
         "pytest" | "py.test" => has_flag(rest, &["-k"]) || rest.iter().any(|a| names_file(a)),
-        "python" | "python3" | "uv" | "poetry" | "pipenv" => {
-            let i = rest.iter().position(|a| a == "pytest" || a == "unittest" || a == "tox")?;
-            // `python -m pytest`, `uv run pytest`, `poetry run pytest`: only with `-m` or `run` before it.
-            if i == 0 || !matches!(rest[i - 1].as_str(), "-m" | "run") {
-                return None;
-            }
-            let args = &rest[i + 1..];
-            has_flag(args, &["-k"]) || args.iter().any(|a| names_file(a) || (rest[i] == "unittest" && a.contains('.') && !a.starts_with('-')))
-        }
         "tox" | "nox" => has_flag(rest, &["-e", "-s", "--"]),
         "go" if sub == "test" => {
             let args = &rest[1..];
@@ -259,7 +270,21 @@ fn run_of(w: &[String]) -> Option<bool> {
         _ if test_script(first) => sub == "card" || rest.iter().any(|a| names_file(a)),
         _ => return None,
     };
-    Some(!targeted)
+    Some(targeted)
+}
+
+/// Whether node's words `rest` run only some tests: `node --test` with a name pattern or a file, or a test file run
+/// straight by node; None when they run no tests.
+fn node_targeted(rest: &[String]) -> Option<bool> {
+    if has_flag(rest, &["--test"]) {
+        return Some(has_flag(rest, &["--test-name-pattern"]) || rest.iter().any(|a| names_file(a)));
+    }
+    // A test file run straight by node: one file's tests.
+    let file = rest.iter().find(|a| !a.starts_with('-'))?;
+    if !test_file(file) {
+        return None;
+    }
+    Some(true)
 }
 
 /// Whether `w` names a test file (`*.test.js`, `test_x.py`, `foo_test.go`, `x.spec.mjs`).
