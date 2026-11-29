@@ -300,7 +300,7 @@ impl Hub {
             let p = block_parts(st, project, lead, &lands, &[], now);
             (format!("{}{}", block::whole(&p.lines), p.notes), p.failed)
         });
-        (wrapped(&self.read(|st| block_open(st, project, "")), &body, Some(with_skill)), failed)
+        (wrapped(&self.read(|st| block_open(st, project, "")), &body, Some(with_skill), lead), failed)
     }
 
     /// The Desk block message `text` to lead `lead` of `project` carries (#818): the whole block with the rules to a
@@ -348,7 +348,7 @@ impl Hub {
         if open.is_empty() {
             return (String::new(), failed);
         }
-        (wrapped(&open, &body, rules.then_some(first)), failed)
+        (wrapped(&open, &body, rules.then_some(first), lead), failed)
     }
 
     /// The lead asked for its whole Desk block (SHOW: desk): its next message carries it.
@@ -617,8 +617,9 @@ fn block_open(st: &Store, project: &str, changes: &str) -> String {
 }
 
 /// The whole message's block: `<desk {open}>`, `body`, the rules when they go (`rules`: Some, with how a lead works
-/// when true), `</desk>`. Cue's own words say your name; the name line goes after that swap, so it says what it means.
-fn wrapped(open: &str, body: &str, rules: Option<bool>) -> String {
+/// when true: the core alone to lead `lead` when it can open the Desk skills, else them all, #1031), `</desk>`. Cue's
+/// own words say your name; the name line goes after that swap, so it says what it means.
+fn wrapped(open: &str, body: &str, rules: Option<bool>, lead: &str) -> String {
     let mut text = format!("{open}>\n{body}");
     if let Some(skill) = rules {
         text.push('\n');
@@ -629,7 +630,7 @@ fn wrapped(open: &str, body: &str, rules: Option<bool>) -> String {
         text.push_str("\nAnswer the owner's question or request directly in plain language before any Desk command lines.\n");
         if skill {
             text.push('\n');
-            text.push_str(crate::desk::LEAD_SKILL);
+            text.push_str(&crate::desk::lead_skills::rules_for(lead));
             text.push('\n');
         }
     }

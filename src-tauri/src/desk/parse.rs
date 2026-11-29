@@ -114,6 +114,9 @@ pub enum Line {
     /// The lead asking to see more of its Desk (#818): `SHOW: #<id> #<id>` (those items in full) or `SHOW: desk` (`desk`:
     /// the whole Desk block).
     Show { ids: Vec<String>, desk: bool },
+    /// The lead asking for Cue's Desk skills' text (#1031): `SHOW: rules <name> <name>` (cue-desk:<name> too), for a
+    /// lead that can't open them as skills.
+    Rules { names: Vec<String> },
     /// The Desk lead installing what's on main now, through Cue so the Desk shows it (#867): `INSTALL: main`, or a
     /// plain `INSTALL:`.
     Install,
@@ -381,10 +384,14 @@ fn hold(body: &str) -> Option<Line> {
     Some(Line::Hold { id: id_of(head)?, area: area?, till, why })
 }
 
-/// `SHOW: #<id> #<id>` or `SHOW: desk` (#818). None when it names neither.
+/// `SHOW: #<id> #<id>` or `SHOW: desk` (#818), or `SHOW: rules <name>` (#1031). None when it names none of them.
 fn show(body: &str) -> Option<Line> {
     let words: Vec<&str> = body.split(|c: char| c.is_whitespace() || c == ',' || c == '|').filter(|w| !w.is_empty()).collect();
-    let desk = words.first().is_some_and(|w| w.trim_matches(['`', '*', '.']).eq_ignore_ascii_case("desk"));
+    let first = words.first().map(|w| w.trim_matches(['`', '*', '.', ':']).to_ascii_lowercase()).unwrap_or_default();
+    if first == "rules" || first == "skill" || first == "skills" {
+        return Some(Line::Rules { names: words[1..].iter().map(|w| w.trim_matches(['`', '*', '.']).to_string()).filter(|w| !w.is_empty()).collect() });
+    }
+    let desk = first == "desk";
     let mut ids: Vec<String> = Vec::new();
     for w in &words {
         if let Some(id) = w.strip_prefix('#').map(|d| d.trim_end_matches(['.', ')', '`', '*'])).filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_alphanumeric())) {

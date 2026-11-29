@@ -66,8 +66,18 @@ impl Hub {
         // what its project counts one-way (Ask me before, desk/one_way.rs), as the setting is at this start.
         // A project's Desk lead (desk/hub/lead/run.rs) gets the Desk's instructions instead: it only hands work out, so no crew.
         let kinds = crate::desk::one_way::kinds(&super::crew_log::project_shown_for(origin));
+        // Its rules for rarer situations are skills it opens when one comes up (#1031): a plugin in Cue's folder, for a
+        // Claude here; one that can't load it (another machine, or it couldn't be written) is given them all.
+        let desk_skills = match self.desk_skill(&origin.session_id) {
+            Some(_) if agent == Agent::Claude && origin.machine.is_empty() => crate::desk::lead_skills::plugin_in(&crate::server::cue_dir())
+                .map_err(|e| eprintln!("cue: desk: the lead's skills weren't written, so it's given them whole: {e}")).ok(),
+            _ => None,
+        };
         let skill = match self.desk_skill(&origin.session_id) {
-            Some(desk) => [desk.to_string(), crate::desk::one_way::ask_first(&kinds)].join("\n").trim_end().to_string(),
+            Some(desk) => {
+                let rules = if desk_skills.is_some() { desk.to_string() } else { crate::desk::lead_skills::whole() };
+                [rules, crate::desk::one_way::ask_first(&kinds)].join("\n").trim_end().to_string()
+            }
             // With its Desk's crew rule (#943): off, or the most teammates at once.
             None => {
                 let crew = self.read(|st| super::team::crew_set::crew_now(st, &origin.session_id));
@@ -93,11 +103,16 @@ impl Hub {
         if agent == Agent::Claude && self.desk_skill(&origin.session_id).is_some() {
             args.extend(fast_mode());
         }
+        if let Some(dir) = &desk_skills {
+            args.extend(["--plugin-dir".to_string(), dir.to_string_lossy().into_owned()]);
+        }
         let model = crate::config::load()["codex_models"][&origin.session_id].as_str()
             .filter(|_| agent == Agent::Codex).map(str::to_string).or_else(|| with.model.clone());
         let spec = Spec { agent, cwd: origin.cwd.clone().into(), start, permissions: with.permissions.clone(), model, args, program: Program::Agent, machine: origin.machine.clone() };
         let base = self.session_cost(&origin.session_id).unwrap_or(0.0);
         let started: crate::hosted::Started = self.hosted().start(&spec, self.hosted_report(origin.clone(), base))?;
+        crate::desk::lead_skills::mark(&origin.session_id, desk_skills.is_some());
+        crate::desk::lead_skills::mark(&started.session_id, desk_skills.is_some());
         let transcript_path = match started.transcript {
             // On a machine, the agent's own file is there: Cue reads its copy here (machines/log_mirror.rs).
             Some(there) if !origin.machine.is_empty() => crate::machines::get(&origin.machine).map(|m| crate::machines::log_mirror::local_copy(&m, &there)).filter(|c| !c.is_empty()).unwrap_or_else(|| origin.transcript_path.clone()),

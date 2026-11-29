@@ -157,6 +157,7 @@ fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(Str
             }
         }
         Line::Show { ids, desk } => show_said(st, project, r.lsid, &ids, desk, fx, &mut r.answers),
+        Line::Rules { names } => r.answers.push(rules_said(&names)),
         other => return Some(other),
     }
     None
@@ -232,7 +233,7 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
         }
         Line::Context { .. } | Line::Designs { .. } | Line::IfPicked { .. } | Line::Picked { .. } | Line::ToLead { .. } | Line::Check { .. } | Line::NotDone { .. } => {}
         // Read already (item_line_said).
-        Line::Item { .. } | Line::Done { .. } | Line::Title { .. } | Line::See { .. } | Line::Split { .. } | Line::Cut { .. } | Line::Merge { .. } | Line::Note { .. } | Line::Unstick { .. } | Line::Feature { .. } | Line::Way { .. } | Line::Show { .. } => {}
+        Line::Item { .. } | Line::Done { .. } | Line::Title { .. } | Line::See { .. } | Line::Split { .. } | Line::Cut { .. } | Line::Merge { .. } | Line::Note { .. } | Line::Unstick { .. } | Line::Feature { .. } | Line::Way { .. } | Line::Show { .. } | Line::Rules { .. } => {}
     }
 }
 
@@ -252,6 +253,19 @@ fn show_said(st: &mut Store, project: &str, lsid: &str, ids: &[String], desk: bo
         Hub::desk_block_whole_next(st, project);
         fx.tells.push((project.to_string(), "Your whole Desk block, as you asked (SHOW: desk).".to_string(), lsid.to_string(), crate::sessions::Kind::Answer));
     }
+}
+
+/// The Desk skills the lead asked for (`SHOW: rules <name>`, #1031), told with its other answers; with none or one
+/// Cue doesn't have, the names it has.
+fn rules_said(names: &[String]) -> String {
+    let all = || crate::desk::lead_skills::SKILLS.iter().map(|s| s.name).collect::<Vec<_>>().join(", ");
+    if names.is_empty() {
+        return format!("Refused: SHOW: rules needs a skill's name: {}.", all());
+    }
+    names.iter().map(|n| match crate::desk::lead_skills::body(n) {
+        Some(text) => format!("The {n} rules, as you asked:\n{}", text.trim_end()),
+        None => format!("Refused: SHOW: rules {n}: there's no such skill. They are: {}.", all()),
+    }).collect::<Vec<_>>().join("\n\n")
 }
 
 /// A route's "Queued: #id is next for …" answer for an item a later line of the same turn sent to a new session (its
