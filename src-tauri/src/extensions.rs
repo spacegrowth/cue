@@ -262,6 +262,31 @@ fn edited_one(machine: &str, abs: &str, filters: &mut std::collections::HashMap<
     }
 }
 
+/// The session's project top folder, as git names it and as the session's own folder spells it (they differ
+/// when the path runs through a link, /tmp → /private/tmp). Empty when the folder isn't in a git repository.
+fn project_roots(machine: &str, folder: &str, extra: &[String]) -> Vec<String> {
+    let out = |a: &str| safe_git::run(machine, folder, extra, &["rev-parse", a]).ok().filter(|(_, c)| *c == 0).map(|(o, _)| o.trim().to_string());
+    let mut roots = Vec::new();
+    if let Some(top) = out("--show-toplevel").filter(|t| t.starts_with('/')) {
+        roots.push(top);
+        if let Some(prefix) = out("--show-prefix") {
+            let (f, p) = (folder.trim_end_matches('/'), prefix.trim_end_matches('/'));
+            let spelled = if p.is_empty() { Some(f) } else { f.strip_suffix(p).map(|r| r.trim_end_matches('/')) };
+            if let Some(r) = spelled.filter(|r| r.starts_with('/') && !roots.iter().any(|x| x == r)) {
+                roots.push(r.to_string());
+            }
+        }
+    }
+    roots
+}
+
+/// `abs` lies under one of `roots`, by its spelling alone (no `..`, never looked up: it may be on another machine).
+fn inside_any(abs: &str, roots: &[String]) -> bool {
+    abs.starts_with('/')
+        && !abs.split('/').any(|s| s == ".." || s == ".")
+        && roots.iter().any(|r| r != "/" && abs.strip_prefix(r.as_str()).is_some_and(|rest| rest.starts_with('/') && rest.len() > 1))
+}
+
 /// A git.read operation for extension `ext` in the session folder `folder` (here, or on `machine`): see read_git.
 pub fn git_read(ext: &str, op: &str, folder: &str, machine: &str, against: Option<&str>, path: Option<&str>, transcript: Option<&str>) -> Result<Value, String> {
     let m = enabled(ext).ok_or_else(|| format!("{ext} isn't switched on"))?;
@@ -319,6 +344,14 @@ fn read_git(ext: Option<&str>, op: &str, folder: &str, machine: &str, against: O
                 .map(|(f, by)| (if f.starts_with('/') { f } else { format!("{}/{f}", folder.trim_end_matches('/')) }, by))
                 .take(200)
                 .collect();
+            // An extension sees only files inside the session's project; Cue's own Files tab sees them all.
+            let files: Vec<(String, String)> = match ext {
+                None => files,
+                Some(_) => {
+                    let roots = project_roots(machine, folder, &extra);
+                    files.into_iter().filter(|(f, _)| inside_any(f, &roots)).collect()
+                }
+            };
             let mut filters = std::collections::HashMap::new();
             let out: Vec<Value> = files.iter().map(|(f, by)| { let mut v = edited_one(machine, f, &mut filters); v["by"] = json!(by); v }).collect();
             done(&format!("edited ({} files)", out.len()), 0);
@@ -681,6 +714,25 @@ mod tests {
         assert!(files[0]["diff"].as_str().unwrap().contains("+two") && files[0]["new"] == json!(false));
         assert!(files[1]["diff"].as_str().unwrap().contains("+new") && files[1]["new"] == json!(true));
         assert!(!repo.join("ran-clean").exists() && !repo.join("ran-process").exists(), "nor while reading edits");
+
+        // A file the session edited outside the project (in your home folder): an extension gets nothing for it.
+        let outside = dir.join("home-file.txt");
+        std::fs::write(&outside, "secret\n").unwrap();
+        let outside = outside.canonicalize().unwrap().display().to_string();
+        let escaped = format!("{folder}/../home-file.txt");
+        std::fs::write(&log, format!(r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":"t1","name":"Edit","input":{{"file_path":"{folder}/a.txt"}}}},{{"type":"tool_use","id":"t2","name":"Write","input":{{"file_path":"{outside}"}}}},{{"type":"tool_use","id":"t3","name":"Edit","input":{{"file_path":"{escaped}"}}}},{{"type":"tool_use","id":"t4","name":"Edit","input":{{"file_path":"{folder}-other/x.txt"}}}}]}}}}"#)).unwrap();
+        let e = read("edited", None, None, Some(log.to_str().unwrap())).unwrap();
+        let paths: Vec<&str> = e["files"].as_array().unwrap().iter().filter_map(|f| f["path"].as_str()).collect();
+        assert_eq!(paths, [format!("{folder}/a.txt")], "only the file inside the project");
+        assert!(!e.to_string().contains("secret"));
+        // Cue's own Files tab still lists it.
+        let own = read_git(None, "edited", &folder, "", None, None, Some(log.to_str().unwrap())).unwrap();
+        assert!(own.to_string().contains("secret"));
+        // Spelled through a link (/tmp → /private/tmp), the project still counts.
+        let roots = vec!["/private/tmp/p".to_string(), "/tmp/p".to_string()];
+        assert!(inside_any("/tmp/p/a.rs", &roots) && inside_any("/private/tmp/p/src/b.rs", &roots));
+        assert!(!inside_any("/tmp/p", &roots) && !inside_any("/tmp/pq/a", &roots) && !inside_any("/tmp/p/../x", &roots) && !inside_any("x", &roots));
+        assert!(!inside_any("/etc/passwd", &["/".to_string()]));
 
         std::env::remove_var("CUE_HOME");
         let _ = std::fs::remove_dir_all(&dir);
