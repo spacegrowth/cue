@@ -5,8 +5,8 @@
 //!
 //! 1. looks at the machine: one that doesn't answer waits ("Machine not answering"), tried again each minute;
 //! 2. finds the branch there with every change committed on it, else hands the item back saying what's missing;
-//! 3. word-checks every commit on it past the remote's main line, messages too, against this Desk's never-commit
-//!    words, before anything leaves the machine;
+//! 3. word-checks each of its own commits (past the main it started from), messages too, against this Desk's
+//!    never-commit words, before anything leaves the machine;
 //! 4. pushes the branch from there to the shared remote (never main), fetches it here and checks it's the same commit;
 //! 5. puts it in a copy of its own here and in the landing line (desk/hub/landing/trees.rs), like any item: brought up
 //!    to main, word-checked, checked, landed as one commit, then installed or to check.
@@ -646,14 +646,15 @@ impl Hub {
         Some((there, range))
     }
 
-    /// Step 3, there, before anything leaves the machine: the check before every push (push_check.rs: no never-commit
-    /// word nor your name in a message, an author or an added line of any commit the remote doesn't have yet), and no
-    /// email git made up from the machine. False: handed back to its holder.
+    /// Step 3, there, before anything leaves the machine: the word check (push_check.rs: no never-commit word nor your
+    /// name in a message, an author or an added line) of its own commits, past the main it started from (#1038: main's
+    /// older commits, not pushed yet, are checked before main is pushed, not held against this item), and no email git
+    /// made up from the machine. False: handed back to its holder.
     fn remote_clean(&self, it: &DeskItem, r: &RemoteWork, there: &str, range: &str) -> bool {
         let (m, dir, branch) = (r.machine.as_str(), r.folder.as_str(), r.branch.as_str());
         let project = self.read(|st| st.desk.project_of(&it.project).to_string());
-        if let Err(e) = crate::desk::hub::landing::push_check::push_allowed(m, dir, &project, there, &format!("refs/heads/{branch}")) {
-            self.remote_back(it, &format!("{e}. Every commit on {branch} there is pushed, so take each out of the branch's history (amend or rebase it, not a new commit on top; set user.name and user.email there for an author) and say DONE again"));
+        if let Err(e) = crate::desk::hub::landing::push_check::own_allowed(m, dir, &project, there, &base_there(r, there), &format!("refs/heads/{branch}")) {
+            self.remote_back(it, &format!("{e}. Every commit of its own on {branch} there lands, so take each out of the branch's history (amend or rebase it, not a new commit on top; set user.name and user.email there for an author) and say DONE again"));
             return false;
         }
         if let Some(e) = guessed_email(m, dir, range) {
@@ -902,8 +903,8 @@ impl Hub {
             return;
         }
         let project = self.read(|st| st.desk.project_of(&it.project).to_string());
-        if let Err(e) = crate::desk::hub::landing::push_check::push_allowed(m, dir, &project, &there, &format!("refs/heads/{branch}")) {
-            eprintln!("cue: desk: #{id} not pushed at a stop: {e}");
+        if let Err(e) = crate::desk::hub::landing::push_check::own_allowed(m, dir, &project, &there, &base_there(&r, &there), &format!("refs/heads/{branch}")) {
+            eprintln!("cue: desk: #{id} not fetched at a stop: {e}");
             return;
         }
         if guessed_email(m, dir, &range).is_some() {

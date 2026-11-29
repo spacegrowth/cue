@@ -132,6 +132,36 @@ fn a_never_commit_word_on_the_branch_there_hands_it_back_before_anything_is_push
     assert_eq!(item(&w, &project, "Header jumps")["state"].as_str(), Some("to_check"));
 }
 
+/// Main here carries an older landing with a never-commit word, not pushed yet (#1038): an item worked on another
+/// machine from that main, its own commits clean, lands all the same; the push of main still finds that word and
+/// sends nothing.
+#[test]
+fn an_items_clean_work_from_another_machine_lands_on_a_main_with_a_flagged_older_commit_which_the_push_still_refuses() {
+    let w = World::new();
+    let flagged = |_: &World, _: &str, dir: &Path| {
+        std::fs::write(dir.join("old.txt"), "the sekrit plan\n").unwrap();
+        git(dir, &["add", "-f", "old.txt"]);
+        git(dir, &["commit", "-q", "-m", "an older landing"]);
+    };
+    let ((dir, bare, there, project, id, h), _ssh) = routed_there_with(&w, flagged);
+    w.hub().set_setting("project.never", serde_json::json!({ project.clone(): ["sekrit"] })).unwrap();
+    let before = git(&dir, &["rev-parse", "HEAD"]).trim().to_string();
+    // Started from main as it was sent there, as it was told.
+    git(&there, &["switch", "-q", "-c", &format!("desk/{id}"), "refs/cue/landed/main"]);
+    works_there(&there, &id, "fix.txt", "fixed\n", "the fix");
+    ends(&w, &h, &done_there(&there, &id));
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!(it["state"].as_str(), Some("to_check"), "landed, not sent back: {it}");
+    assert!(!w.hosted.sent().into_iter().any(|(s, t)| s == h && t.contains("isn't done")), "nothing handed back");
+    assert_eq!(git(&dir, &["rev-parse", "HEAD~1"]).trim(), before, "on top of main here");
+    assert_eq!(git(&dir, &["show", "--name-only", "--format=", "HEAD"]).trim(), "fix.txt", "only its own change");
+    // The push still reads every commit the remote lacks, the older landing too: refused, nothing sent.
+    let remote_main = git(&bare, &["rev-parse", "main"]).trim().to_string();
+    let e = w.hub().desk_push_main(&project, &dir.to_string_lossy()).unwrap_err();
+    assert!(e.starts_with("Not pushed") && e.contains("sekrit") && e.contains("old.txt"), "{e}");
+    assert_eq!(git(&bare, &["rev-parse", "main"]).trim(), remote_main, "nothing pushed");
+}
+
 #[test]
 fn a_machine_that_doesnt_answer_at_done_waits_and_is_tried_again() {
     let w = World::new();

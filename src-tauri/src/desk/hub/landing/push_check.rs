@@ -43,8 +43,25 @@ pub(crate) fn push_allowed(machine: &str, dir: &str, project: &str, remote: &str
     if hits.is_empty() { Ok(()) } else { Err(refusal(&hits)) }
 }
 
+/// Whether item work `src` from `dir` on `machine` may land (#1038): only its own commits, those past `from` (the main
+/// it started from, as it was sent there) that `remote` doesn't have either, are checked. Main's older commits, not
+/// pushed yet, are the push's to check (`push_allowed` before main goes out), not this item's.
+pub(crate) fn own_allowed(machine: &str, dir: &str, project: &str, remote: &str, from: &str, src: &str) -> Result<(), String> {
+    let words = words_for(project);
+    if words.is_empty() {
+        return Ok(());
+    }
+    let hits = hits_past(machine, dir, remote, &[from], src, &words).map_err(|e| crate::desk::hub::landing::git::because("Not landed: Cue couldn't read its commits to check them".into(), &e))?;
+    if hits.is_empty() { Ok(()) } else { Err(named("Not landed: words that must not go public are in its own commits", &hits)) }
+}
+
 /// The finds in `src`'s commits that `remote` doesn't have yet.
 pub(crate) fn hits(machine: &str, dir: &str, remote: &str, src: &str, words: &[String]) -> Result<Vec<Hit>, String> {
+    hits_past(machine, dir, remote, &[], src, words)
+}
+
+/// `hits`, leaving out the commits `past` (refs or commits) holds too.
+fn hits_past(machine: &str, dir: &str, remote: &str, past: &[&str], src: &str, words: &[String]) -> Result<Vec<Hit>, String> {
     let not = format!("--remotes={remote}");
     // One record per commit: NUL, the commit, who wrote and committed it, its message, then its diff (merges: only
     // the lines that differ from every parent, what the merge itself wrote).
@@ -52,7 +69,11 @@ pub(crate) fn hits(machine: &str, dir: &str, remote: &str, src: &str, words: &[S
         machine,
         dir,
         &[],
-        &["log", "-p", "--cc", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--format=%x00%H%x01%an <%ae>%n%cn <%ce>%x01%B%x01", src, "--not", &not, "--"],
+        &["log", "-p", "--cc", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--format=%x00%H%x01%an <%ae>%n%cn <%ce>%x01%B%x01", src, "--not", not.as_str()]
+            .into_iter()
+            .chain(past.iter().copied())
+            .chain(["--"])
+            .collect::<Vec<&str>>(),
     )?;
     Ok(hits_in(&log, words))
 }
@@ -140,9 +161,14 @@ fn hunk(header: &str) -> (bool, usize, u64) {
 
 /// The refusal, each find named: `Not pushed: … "word" in abc1234: commit message; "word" in abc1234: src/a.rs line 3`.
 pub(crate) fn refusal(hits: &[Hit]) -> String {
+    named("Not pushed: words that must not go public are in commits the remote doesn't have yet", hits)
+}
+
+/// `head`, then each find named.
+fn named(head: &str, hits: &[Hit]) -> String {
     let named: Vec<String> = hits.iter().take(SHOWN).map(|h| format!("\"{}\" in {}: {}", h.word, h.commit, h.place)).collect();
     let more = if hits.len() > SHOWN { format!("; and {} more", hits.len() - SHOWN) } else { String::new() };
-    format!("Not pushed: words that must not go public are in commits the remote doesn't have yet: {}{more}", named.join("; "))
+    format!("{head}: {}{more}", named.join("; "))
 }
 
 #[cfg(test)]
@@ -225,6 +251,26 @@ mod tests {
         git(&dir, &["remote", "add", "other", root.join("none.git").to_str().unwrap()]);
         let found = hits("", dir.to_str().unwrap(), "other", "main", &["hello".into()]).unwrap();
         assert_eq!(found.iter().map(|h| h.place.as_str()).collect::<Vec<_>>(), ["README line 1"], "the first commit, never pushed there: {found:?}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// An item's own commits past the main it started from (#1038): main's older commit with a word, not pushed yet,
+    /// is left to the push's check, which still finds it.
+    #[test]
+    fn an_items_own_commits_are_read_past_its_start_and_mains_older_ones_left_to_the_push() {
+        let (dir, root) = repo("own");
+        let older = commit(&dir, "notes.txt", "about quuxcorp\n", "Older landing");
+        let start = git(&dir, &["rev-parse", "HEAD"]);
+        git(&dir, &["switch", "-q", "-c", "desk/9"]);
+        commit(&dir, "fix.txt", "fixed\n", "The fix");
+        let d = dir.to_str().unwrap();
+        assert_eq!(hits_past("", d, "origin", &[&start], "desk/9", &words()).unwrap(), vec![], "only its own commit, clean");
+        let pushed = hits("", d, "origin", "desk/9", &words()).unwrap();
+        assert_eq!(pushed.iter().map(|h| (h.commit.as_str(), h.word.as_str())).collect::<Vec<_>>(), [(older.as_str(), "quuxcorp")], "a push reads main's too");
+        // Its own commit with a word is found all the same.
+        let bad = commit(&dir, "fix.txt", "fixed for Zorblax\n", "Again");
+        let found = hits_past("", d, "origin", &[&start], "desk/9", &words()).unwrap();
+        assert_eq!(found.iter().map(|h| (h.commit.as_str(), h.word.as_str())).collect::<Vec<_>>(), [(bad.as_str(), "Zorblax")]);
         let _ = std::fs::remove_dir_all(root);
     }
 
