@@ -46,9 +46,21 @@ function deskAwcUndoBox(c, by) {
     + `<button class="btn small primary" data-desk-awc-send="${esc(c.id)}">Send back</button></div></div>`;
 }
 
-/** The "While you were away" card for stretch `r` (desk/hub/away/away_log.rs log_view's), under its "Away off" line. */
+/** The "While you were away" cards opened in the lead's chat, by stretch id; folded to their one line otherwise (#961).
+ *  Kept in this window only. */
+const deskAwcOpen = new Set();
+/** The "While you were away" card for stretch `r` (desk/hub/away/away_log.rs log_view's), under its "Away off" line.
+ *  Folded (#961), one line: when, how long, the counts and how many calls are left; open, the facts and every call. */
 function deskAwcCard(r, d) {
   const calls = r.calls || [], items = r.items || [], held = r.held || [];
+  const open = deskAwcOpen.has(r.id);
+  const left = calls.filter((c) => deskAwcState(c) === "open").length;
+  const counts = [items.length ? `${items.length} moved` : "", calls.length ? deskCount(calls.length, "call") : "", held.length ? `${held.length} held` : "",
+    left ? `${left} left` : ""].filter(Boolean);
+  const head = `<button class="dk-awc-h" data-desk-awc-fold="${esc(r.id)}" aria-expanded="${open}"><span class="dk-aw-chev${open ? " open" : ""}" aria-hidden="true">›</span>${DESK_AWAY_ICON}<b>While you were away</b>`
+    + `<span>${esc([`${deskAwayRan(r.since, r.end)}`, deskAwayLong(r.end - r.since), ...(open ? [] : counts.length ? counts : ["nothing happened"])].join(" · "))}</span></button>`;
+  const line = `<div class="dk-awc-cl"><i></i><span>Away off · ${esc(deskHm(r.end))}</span><i></i></div>`;
+  if (!open) return `<div class="dk-awc-wrap">${line}<div class="dk-awc">${head}</div></div>`;
   const facts = [
     items.length ? `<span><b>${items.length}</b> item${items.length === 1 ? "" : "s"} moved</span>` : "",
     held.length ? `<span><b>${held.length}</b> step${held.length === 1 ? "" : "s"} held for you</span>` : "",
@@ -56,18 +68,17 @@ function deskAwcCard(r, d) {
   ].filter(Boolean);
   const bys = [...new Set(calls.map((c) => deskAwcBy(c, d)))];
   const sec = calls.length ? `<div class="dk-awc-sec">${esc(`${bys.length === 1 ? `${bys[0]}’s calls` : "Calls"} · ${calls.length}`.toUpperCase())}</div>` : "";
-  const left = calls.filter((c) => deskAwcState(c) === "open").length;
   const foot = `<div class="dk-awc-f"><button class="dk-awc-lnk" data-desk-awc-tab="${esc(r.id)}" data-project="${esc(d.project)}">Everything in the Away tab ›</button><span class="grow"></span>`
     + `${left ? `<span>${left} left</span><button class="btn small" data-desk-awc-keep-all="${esc(r.id)}" data-project="${esc(d.project)}">Keep all</button>` : ""}</div>`;
-  return `<div class="dk-awc-wrap"><div class="dk-awc-cl"><i></i><span>Away off · ${esc(deskHm(r.end))}</span><i></i></div>`
-    + `<div class="dk-awc"><div class="dk-awc-h">${DESK_AWAY_ICON}<b>While you were away</b><span>${esc(deskAwayRan(r.since, r.end))} · ${esc(deskAwayLong(r.end - r.since))}</span></div>`
+  return `<div class="dk-awc-wrap">${line}<div class="dk-awc open">${head}`
     + `${facts.length ? `<div class="dk-awc-facts">${facts.join("")}</div>` : ""}${sec}${calls.map((c) => deskAwcRow(c, d)).join("")}${foot}</div></div>`;
 }
-/** The cards for the lead's chat (desk/page.js deskChat's extra rows): each time away in the last week (the newest
- *  three), at the time Away went off. */
+/** The card for the lead's chat (desk/page.js deskChat's extra rows), at the time Away went off: only the latest time
+ *  away, and only when it ended today (#961). Earlier ones are in the Away tab; their open calls under Waiting on you. */
 function deskAwcRows(d) {
-  const week = now() - 7 * 864e5;
-  return (d.away_log || []).filter((r) => r.end >= week).slice(0, 3).map((r) => ({ at: r.end, html: keyed(deskAwcCard(r, d), `awc:${r.id}`) }));
+  const r = (d.away_log || [])[0];
+  if (!r || new Date(r.end).toDateString() !== new Date(now()).toDateString()) return [];
+  return [{ at: r.end, html: keyed(deskAwcCard(r, d), `awc:${r.id}`) }];
 }
 
 /** Calls `ids` kept: closed here at once, then in Cue. */
@@ -190,6 +201,7 @@ function deskAwfSet(el) {
 }
 
 deskClicks({
+  deskAwcFold: (el) => { const id = el.dataset.deskAwcFold; if (!deskAwcOpen.delete(id)) deskAwcOpen.add(id); renderMain(); },
   deskAwcUndo: (el) => { const id = el.dataset.deskAwcUndo; deskAwcUndoOpen = id && deskAwcUndoOpen !== id ? id : null; renderMain(); },
   deskAwcKeep: (el) => deskAwcKeep([el.dataset.deskAwcKeep]),
   deskAwcKeepAll: (el) => deskAwcKeep(deskAwcLeft(el.dataset.project, el.dataset.deskAwcKeepAll)),
