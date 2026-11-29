@@ -146,8 +146,10 @@ function dkNoticeAnswer(s, e) {
   return `<div class="dk-ans" data-dk-ans="${e.at_ms}"><b class="mg-who">${esc(who)}</b>${deskCut(`ans:${s.session_id}:${e.at_ms}`, "mg-full", esc(text).replace(/\n/g, "<br>"), text)}</div>`;
 }
 /** Session `s`'s Desk lines, drawn now (`page`: its Desk chat's way, the lead's with its short lines, deskLeadNote):
- *  Cue's card or message for your-side message `e`, or each Desk line taken out of reply `e`, in order. */
-function dkLinesOf(s, e, n, page, answer = null) {
+ *  Cue's card or message for your-side message `e`, or each Desk line taken out of reply `e`, in order. `review`: when
+ *  `e` is Cue's review request, the lead's reply that is the review (chat/render.js reviewFolds), folded into its bubble
+ *  as the chat folded it: that reply is drawn nowhere else. */
+function dkLinesOf(s, e, n, page, answer = null, review = null) {
   const sid = s.session_id;
   // The lead's answers to it (`answer`: one, or each reply of its turn), when they left the chat: under it, in order.
   const said = [].concat(answer || []).map((a) => dkNoticeAnswer(s, a)).join("");
@@ -161,7 +163,7 @@ function dkLinesOf(s, e, n, page, answer = null) {
   }
   if (e.role === "you") {
     // Marked Cue's (#837, chat/who.js): Cue's whatever its words say; unmarked, a send-back of yours stays yours.
-    const h = !(typeof deskToldBand === "function" && deskToldBand(sid, e)) && (chatFrom(e) === "cue" || !youBack(e)) && chatCueRow(page, s, sid, e, n, new Map());
+    const h = !(typeof deskToldBand === "function" && deskToldBand(sid, e)) && (chatFrom(e) === "cue" || !youBack(e)) && chatCueRow(page, s, sid, e, n, new Map(review ? [[n, review]] : []));
     // A row that stays in the chat with the Desk's part of it riding along (#917, a pick's hand-off): that part.
     if (h && !dkRow(h)) return [...h.matchAll(DK_TAKEN)].map((m) => withAnswer(m[1]));
     if (!h) return [];
@@ -180,6 +182,8 @@ function dkActivityRows(s) {
   const ex = conversation(null, s).map(deskSaidE), out = [];
   const { asks, answers, decided } = chatAsks(ex);
   const page = dkActivityPage(s.session_id);
+  // A crew member's review folds into Cue's request for it, here as in the chat (#872 moved those requests here).
+  const { reviewAt } = reviewFolds(ex, s.team || []);
   // A new lead's answer to its hand-off stays in its chat (#962), so it isn't Activity's too.
   const d = (state.desk?.projects || []).find((x) => deskLead(x)?.sid === s.session_id);
   if (d && typeof deskHandoffBand === "function") page.band = deskHandoffBand(d, s);
@@ -189,8 +193,8 @@ function dkActivityRows(s) {
   if (lead) ex.forEach((e, n) => { const r = e.role === "agent" && !asks.has(n) && dkNoticeReply(s, ex, n, page); if (r && !r.stays) answered.set(r.turn.at(-1), [...(answered.get(r.turn.at(-1)) || []), e]); });
   ex.forEach((e, n) => {
     if (answers.has(n) || decided.has(n) || asks.has(n)) return;
-    const answer = answered.get(n) || null;
-    dkLinesOf(s, e, n, page, answer).forEach((h, k) => out.push({ at: e.at_ms, key: `${e.role[0]}:${e.at_ms}:${k}`, e, n, k, answer,
+    const answer = answered.get(n) || null, review = reviewAt.get(n) || null;
+    dkLinesOf(s, e, n, page, answer, review).forEach((h, k) => out.push({ at: e.at_ms, key: `${e.role[0]}:${e.at_ms}:${k}`, e, n, k, answer, review,
       calls: [...h.matchAll(/<span class="dec-what">([\s\S]*?)<\/span>/g)].map((m) => m[1].replace(/<[^>]*>/g, "")) }));
   });
   return out;
@@ -212,7 +216,7 @@ function dkActivityOf(sid) {
     const rows = dkActivityRows(s).map((x) => ({ ...x, sid, get html() {
       if (!dkDrawn.size) queueMicrotask(() => dkDrawn.clear());
       const id = `${sid}:${x.n}:${x.e.at_ms}`;
-      if (!dkDrawn.has(id)) dkDrawn.set(id, dkLinesOf(s, x.e, x.n, dkActivityPage(sid), x.answer));
+      if (!dkDrawn.has(id)) dkDrawn.set(id, dkLinesOf(s, x.e, x.n, dkActivityPage(sid), x.answer, x.review));
       return dkDrawn.get(id)[x.k] || "";
     } })).sort((x, y) => y.at - x.at);
     hit = { sig, rows };
