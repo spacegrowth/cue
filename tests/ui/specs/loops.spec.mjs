@@ -101,9 +101,20 @@ test("With no loop open, the middle asks what a loop should do; the + beside Loo
   await expect(page.locator(".lpv-left [data-lp-qa]")).toHaveCount(0);
   await rowOf(page, "l2").click();
   await expect(ask).toHaveCount(0);
-  await page.locator(".lpv-left [data-lp-ask-open]").click();
+  // No + in the list (#987): + New ▾ → New loop brings the ask back.
+  await expect(page.locator(".lpv-left [data-lp-ask-open]")).toHaveCount(0);
+  await page.locator("[data-new-menu]").click();
+  await page.locator(".nw-pop [data-lp-ask-open]").click();
   await expect(ask).toBeVisible();
   await expect(page.locator(".lpv-row.on")).toHaveCount(0);
+  // The suggestions are the chat's quick-phrase pills.
+  await expect(ask.locator(".quick .qp[data-lp-ask-start]")).toHaveText(["Fix until the tests pass", "Check every morning", "Find problems, don't fix"]);
+  // The folder is Cue's own dropdown, not the system's menu.
+  await expect(ask.locator("select")).toHaveCount(0);
+  await ask.locator(".csel-b").click();
+  await expect(ask.locator(".csel-pop .csel-o").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(ask.locator(".csel-pop")).toHaveCount(0);
   await ask.locator("[data-lp-ask-start]").first().click();
   const box = ask.locator('textarea[data-text="lp-ask"]');
   await expect(box).toHaveValue("Keep fixing until the tests pass: ");
