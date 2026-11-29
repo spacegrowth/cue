@@ -515,7 +515,8 @@ function lpvMid(e, picked) {
   const card = (attrs, inner) => `<div class="dk-card dk-right lpv-mid"${attrs}><div class="dkn-sp lpv-sp" data-desk-page="session">${inner}</div></div>`;
   if (!e) { lpvChatSid = null; return card("", `${head("Its lead's chat", "")}<div class="dkn-spm">${lpvChat(null, null)[0]}</div>`); }
   const l = e.loop, r = lpvRunOf(e), sid = r?.session_id || "", s = sid && sessionOf(sid);
-  const meta = esc([e.project ? projLabel(e.project) : "", "loop", l ? lpWhen(l) : ""].filter(Boolean).join(" · "));
+  // Its session's model · context · cache first, as the Desk chats have them (#1011, chatMetaLine): no cost.
+  const meta = chatMetaLine(sid, esc([e.project ? projLabel(e.project) : "", "loop", l ? lpWhen(l) : ""].filter(Boolean).join(" · ")));
   const open = s ? `<button class="btn small" data-lp-chat="${esc(sid)}">Open its session</button>` : "";
   const attrs = picked ? ` data-loop-page="${esc(e.key)}"${r ? ` data-run="${esc(r.id)}"` : ""}` : "";
   const hd = head(esc(e.name), meta, open);
