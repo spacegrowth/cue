@@ -1427,12 +1427,52 @@ function lpvDoneBand(rd, review = false) {
   const cost = [rd.work_ms ? lpDur(rd.work_ms) : "", (rd.usd || 0) + (rd.review_usd || 0) ? lpUsd((rd.usd || 0) + (rd.review_usd || 0)) : ""].filter(Boolean).map(esc);
   return `<div class="lpv-div"><span>Round ${rd.n} done${[check, ...cost].filter(Boolean).map((x) => ` · ${x}`).join("")}</span></div>`;
 }
+/** Briefs (a run's id) opened in full with Show all. */
+const lpvBriefOpen = new Set();
+/** Inline "1) … 2) … 3) …" steps (in order, from 1, at least two) each on a line of their own, so they draw as a list. */
+function lpvBriefSteps(s) {
+  const at = [];
+  for (const m of s.matchAll(/(^|[\s:;,.])(\d{1,2})\)\s+/g)) if (+m[2] === at.length + 1) at.push(m.index + m[1].length);
+  if (at.length < 2) return s;
+  let out = "", from = 0;
+  for (const i of at) { out += `${s.slice(from, i).replace(/\s+$/, "")}\n`; from = i; }
+  return (out + s.slice(from)).replace(/^\n/, "");
+}
+const LPV_CMD = /(^|[\s(])((?:npm (?:run|test|ci|install|start|exec)|npx|pnpm|yarn|cargo (?:test|build|run|check|clippy|fmt)|git (?:status|diff|log|commit|push|pull|checkout|switch|merge|rebase|worktree|add|fetch|branch|show|reset)|pytest|python3? -m|bash|\.\/[\w./-]+)(?: [^\s,;:()`]+)*?)(?=[,;:)]|\.(?:\s|$)|\s+(?:and|then|or|passes|pass|fails|until|to|so|with|in|from|on|before|after|is|are)\b|$)/gm;
+const LPV_PATH = /(^|[\s(])((?:~|\.{1,2})?\/[\w.@-]+(?:\/[\w.@-]+)*\/?|[\w.@-]+(?:\/[\w.@-]+){2,}\/?|[\w.@-]+(?:\/[\w.@-]+)*\/|(?:[\w.@-]+\/)*[\w.@-]+\.(?:rs|js|mjs|cjs|ts|tsx|jsx|json|md|css|html|sh|py|toml|ya?ml|lock|txt|swift|go|sql))(?=$|[\s),;:]|\.(?:\s|$))/gm;
+/** Commands, paths and --flags outside `code` set as `code`. */
+function lpvBriefCode(s) {
+  const wrap = (x, re) => x.split(/(`[^`\n]*`)/).map((p, i) => (i % 2 ? p : p.replace(re, (_, pre, c) => `${pre}\`${c}\``))).join("");
+  return wrap(wrap(wrap(s, LPV_CMD), LPV_PATH), /(^|\s)(--[\w-]+(?:=[^\s,;)]+)?)/gm);
+}
+/** A loop's goal as the brief that started it (#972): its first sentence as one line on top, the rest as Markdown
+ *  (inline steps a list, commands and paths as code), folded past ~6 lines under Show all. Only how it's drawn: the
+ *  goal Cue sent is as you wrote it. `key`: the run, for Show all. */
+function lpvBrief(goal, key) {
+  const g = String(goal || "").replace(/\r/g, "").trim(), stepsAt = lpvBriefSteps(g).indexOf("\n1) ");
+  const para = g.split(/\n\s*\n/)[0], first = para.split("\n")[0];
+  let head = /^[-*•]|^\d+[.)]\s|^#/.test(first) ? "" : (/^(.+?[.!?])(?=\s+[A-Z0-9"'(`]|\s*$)/s.exec(first)?.[1] || first);
+  const cut = g.indexOf(" 1) ");
+  if (head && stepsAt >= 0 && cut >= 0 && cut < head.length) head = g.slice(0, cut).replace(/[\s:,;-]+$/, "");
+  const rest = g.slice(head.length).replace(/^[\s:]+/, "");
+  const top = head ? `<div class="lpv-brief-s msg">${md(lpvBriefCode(head.replace(/\n/g, " ")), { cue: false })}</div>` : "";
+  if (!rest) return `<div class="cv-you-text lpv-brief">${top}</div>`;
+  const body = lpvBriefCode(lpvBriefSteps(rest));
+  // About how many lines it draws: each line, wrapped at ~70 characters, with the summary line.
+  const lines = 1 + body.split("\n").filter((l) => l.trim()).reduce((n, l) => n + Math.ceil(l.length / 70), 0);
+  const long = lines > 6, open = long && lpvBriefOpen.has(key);
+  const more = long ? `<button class="mg-lk lpv-brief-more" data-lpv-brief="${esc(key)}">${open ? "Show less" : "Show all"}</button>` : "";
+  return `<div class="cv-you-text lpv-brief">${top}<div class="lpv-brief-b msg${long && !open ? " folded" : ""}">${md(body, { cue: false })}</div>${more}</div>`;
+}
 function lpvCueSaid(r, e) {
   const t = deskSaid(String(e?.text ?? "")).trim();
   if (!t) return null;
   const div = (w) => `<div class="lpv-div">${esc(w)}</div>`;
   const you = (text, note = "") => `<div class="cv-you lpv-you"><div class="cv-you-text">${esc(text).replace(/\n/g, "<br>")}</div><div class="mg-f"><span class="mg-st">You${note}${e.at_ms ? ` · ${ago(e.at_ms)} ago` : ""}</span></div></div>`;
-  if (r.goal && t.startsWith(`${r.goal}\n\n`) && t.includes("This is a loop Cue runs")) return you(r.goal, " · started the loop");
+  if (r.goal && t.startsWith(`${r.goal}\n\n`) && t.includes("This is a loop Cue runs")) {
+    const foot = `<div class="mg-f"><span class="mg-st">You · started the loop${e.at_ms ? ` · ${ago(e.at_ms)} ago` : ""}</span></div>`;
+    return `<div class="cv-you lpv-you">${lpvBrief(r.goal, r.id || r.session_id || "")}${foot}</div>`;
+  }
   const got = lpvRoundMsg(r, t) || lpvRoundAt(r, t, e.at_ms);
   if (!got) return null;
   const n = got.n, prev = (r.rounds || []).find((x) => x.n === n - 1), cur = (r.rounds || []).find((x) => x.n === n);
@@ -2845,6 +2885,8 @@ document.addEventListener("click", (e) => {
   if (stab) { lpvSTab.set(stab.dataset.sid, stab.dataset.lpvStab); return renderMain(); }
   const goto = on("[data-lpv-goto]");
   if (goto) { lpTab = goto.dataset.lpvGoto; return renderMain(); }
+  const brief = on("[data-lpv-brief]");
+  if (brief) { const k = brief.dataset.lpvBrief; lpvBriefOpen.has(k) ? lpvBriefOpen.delete(k) : lpvBriefOpen.add(k); return renderMain(); }
   const sent = on("[data-lpv-sent]");
   if (sent) { const k = sent.dataset.lpvSent; lpvSentOpen.has(k) ? lpvSentOpen.delete(k) : lpvSentOpen.add(k); return renderMain(); }
   const runPick = on("[data-lpv-run]");

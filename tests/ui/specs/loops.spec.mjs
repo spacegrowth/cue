@@ -999,7 +999,7 @@ test("Cue's own messages in the lead's chat: the first shows only your goal, as 
       other: lpvCueSaid(r, { text: "Please also look at the docs" }),
     };
   });
-  expect(out.first).toEqual(["cv-you lpv-you|Make npm test passYou"]);
+  expect(out.first).toEqual(["cv-you lpv-you|Make npm test passYou · started the loop"]);
   expect(out.round).toEqual(["lpv-div|Round 1 done · check failed, 10 of 12 pass · 8m · $0.70", "lpv-div|Round 2 started"]);
   expect(out.fixes).toEqual(["lpv-div|Round 1 done · 8m · $0.70", "lpv-div|Round 2 started with your fixes", "cv-you lpv-you|keep the quotesYou"]);
   expect(out.change).toEqual(["lpv-div|Round 2 done", "lpv-div|Round 3 started with your change", "cv-you lpv-you|keep double quotesYou"]);
@@ -1007,6 +1007,37 @@ test("Cue's own messages in the lead's chat: the first shows only your goal, as 
   expect(out.typedNoRound).toBe(null);
   expect(out.typedGoal).toBe(null);
   expect(out.other).toBe(null);
+});
+
+test("the start message reads as a brief: the first sentence on top, inline steps as a list, commands and paths as code, a long one folded under Show all; the goal sent is unchanged", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
+  await toLoops(page);
+  const goal = "Fix the flaky login tests in the web app. Steps: 1) run npm test in web/ and note which tests fail 2) read src/auth/login.ts and tests/login.spec.ts to find the race 3) fix the cause, not the test 4) run cargo test --workspace and make sure nothing else broke 5) write what you changed in docs/notes/login-fix.md so the next run can pick it up. Keep each change small, and say in a line why each test was flaky before you change it, so a reviewer can follow the reasoning without reading the whole diff.";
+  const sent = `${goal}\n\nThis is a loop Cue runs, up to 3 rounds.`;
+  const out = await page.evaluate(([goal, sent]) => {
+    const r = { id: "r-brief", goal, max_rounds: 3, rounds: [] };
+    const draw = () => { const d = document.createElement("div"); d.innerHTML = lpvCueSaid(r, { text: sent, at_ms: 0 }) || ""; document.body.append(d); return d; };
+    const d = draw(), b = d.querySelector(".lpv-brief");
+    const got = { head: b.querySelector(".lpv-brief-s").textContent, steps: [...b.querySelectorAll(".lpv-brief-b ol > li")].length,
+      code: [...b.querySelectorAll("code")].map((c) => c.textContent), folded: !!b.querySelector(".lpv-brief-b.folded"),
+      more: b.querySelector("[data-lpv-brief]")?.textContent, foot: d.querySelector(".mg-st").textContent, title: d.querySelectorAll("[title]").length };
+    d.remove();
+    lpvBriefOpen.add("r-brief");
+    const o = draw(); got.openFolded = !!o.querySelector(".lpv-brief-b.folded"); got.openMore = o.querySelector("[data-lpv-brief]").textContent; o.remove();
+    lpvBriefOpen.delete("r-brief");
+    got.goal = r.goal;
+    return got;
+  }, [goal, sent]);
+  expect(out.head).toBe("Fix the flaky login tests in the web app.");
+  expect(out.steps).toBe(5);
+  expect(out.code).toEqual(expect.arrayContaining(["npm test", "web/", "src/auth/login.ts", "tests/login.spec.ts", "cargo test --workspace", "docs/notes/login-fix.md"]));
+  expect(out.folded).toBe(true);
+  expect(out.more).toBe("Show all");
+  expect(out.openFolded).toBe(false);
+  expect(out.openMore).toBe("Show less");
+  expect(out.foot).toBe("You · started the loop");
+  expect(out.title).toBe(0);
+  expect(out.goal).toBe(goal);
 });
 
 test("The Rounds tab: each round's 'Cue sent' opens what Cue sent its lead in place", async ({ cue, page }) => {
