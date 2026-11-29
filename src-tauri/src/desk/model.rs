@@ -641,6 +641,10 @@ pub struct Finish {
     /// says "Mocks · open the canvas", not "In the app" (#436).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mocks: bool,
+    /// This round (since its DONE) made a commit of its work on a main line (#967): one that made none, nothing merged
+    /// either, has nothing new to install.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub made: bool,
     /// How many of its changes on its own branch aren't on main (#448, desk/hub/landing/unlanded.rs): it stays to check,
     /// saying so, and isn't closed till they are.
     #[serde(default, skip_serializing_if = "is_zero")]

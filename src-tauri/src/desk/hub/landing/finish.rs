@@ -468,6 +468,18 @@ impl Hub {
         if self.sent_back_off_main(id) {
             return;
         }
+        // Nothing new landed this round and the running Cue has all its earlier work (#967): no build, install or
+        // restart, whatever else on the main line waits for one. To check, closed at once when you said it's done.
+        // Mocks, notes and plans keep their own way to check (finish_in_place), saying so.
+        if cue.is_some() && !self.runs_nothing(id, &top) && self.nothing_new_to_install(id, &top) {
+            self.finish_set(id, |i| {
+                if let Some(f) = i.finish.as_mut() {
+                    (f.repo, f.commit) = (top.clone(), head.clone());
+                }
+            });
+            self.finish_checked(id);
+            return;
+        }
         // Its steps after landing, and the window's files, run in the project's folder: never on another item's half-done
         // files while that item works on its own branch there. It waits, saying so, till the folder is back.
         if !top.is_empty() && (cue.is_some() || crate::desk::lands::lands_of_way(&project, &top, &way).after == "command") {
@@ -590,11 +602,44 @@ impl Hub {
         false
     }
 
+    /// Whether item `id`'s round landed nothing new on `top` (no commit made, nothing merged) and the running Cue
+    /// already has every commit of it there: those Cue made for it, any on the main line that names it, and the latest
+    /// that changed its files (#967).
+    /// False when one of them isn't in the app yet (an earlier round's install failed): that's still installed.
+    fn nothing_new_to_install(&self, id: &str, top: &str) -> bool {
+        let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return false };
+        let Some(f) = it.finish.as_ref() else { return false };
+        if f.made || !f.merges.is_empty() {
+            return false;
+        }
+        let here = |folder: &str| main_checkout(folder).is_some_and(|(m, _)| same_dir(&m, top));
+        let mut shas: Vec<String> = it.commit_in.iter().filter(|(folder, _)| here(folder)).map(|(_, sha)| sha.clone()).collect();
+        if let Some(main) = crate::desk::hub::landing::main_line::main_ref(top) {
+            let grep = format!("--grep=#{id}([^0-9]|$)");
+            let named = git("", top, &[], &["log", "-E", "--format=%H", &grep, &main, "--"]).unwrap_or_default();
+            shas.extend(named.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()));
+            // Its files committed by its holder itself, its number unsaid: the latest commits on main that changed them.
+            if let Ok((_, machine, sources)) = self.desk_change_sources(id) {
+                for (folder, paths) in sources.iter().filter(|(folder, p)| machine.is_empty() && here(folder) && !p.is_empty()) {
+                    let mut args = vec!["log", "-n", "20", "--format=%H", main.as_str(), "--"];
+                    args.extend(paths.iter().map(String::as_str));
+                    let touched = git("", folder, &[], &args).unwrap_or_default();
+                    shas.extend(touched.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()));
+                }
+            }
+        }
+        let inst = self.installer();
+        shas.iter().all(|sha| {
+            git("", top, &[], &["rev-parse", "--verify", "-q", &format!("{sha}^{{commit}}")]).map(|s| s.trim().to_string()).is_some_and(|full| inst.has(top, &full))
+        })
+    }
+
     /// Item `id` sent back to its session, not to check, when its work isn't all on main: reopened and nothing new of
     /// it landed since (#448); or a commit of its holder's Cue couldn't land, changes left on its own branch (#481).
+    /// You said it's done: nothing new is asked of it (#967).
     fn sent_back_off_main(&self, id: &str) -> bool {
         let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return false };
-        if self.desk_nothing_new(id) {
+        if !it.close_on_check && self.desk_nothing_new(id) {
             let words = crate::desk::hub::landing::unlanded::nothing_new_words(id, self.desk_unlanded(id));
             // Once: a DONE with its CHECK line after this goes to check as it is (#811). Set while it's still finishing.
             self.finish_set(id, |i| i.told_nothing_new = true);
@@ -694,6 +739,9 @@ impl Hub {
         self.finish_set(id, |i| {
             i.commit_in.extend(made.iter().cloned());
             i.commit = shas_of(&i.commit_in);
+            if let Some(f) = i.finish.as_mut() {
+                f.made = true;
+            }
         });
     }
 
