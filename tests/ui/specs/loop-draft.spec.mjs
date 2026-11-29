@@ -225,6 +225,30 @@ test("Not now puts the card away, the reply stays", async ({ cue, page }) => {
   await expect(page.locator(".active-pane .cv-agent").last()).toContainText("Here's a loop for it.");
 });
 
+// #977: Not now fades the card, then folds it shut before it's put away: its height shrinks over the fold and nothing
+// is left behind. Under reduced motion it goes at once.
+test("Not now fades the card and folds it shut before putting it away", async ({ cue, page }) => {
+  await openWithReply(cue, page, block(DRAFT));
+  const c = card(page), reply = page.locator(".active-pane .cv-agent").last();
+  const h0 = await c.evaluate((e) => e.offsetHeight);
+  await page.locator(".lp-rec [data-lp-dhide]").click();
+  // Mid-fold: still there, fading and shrinking, its Not now not clickable twice.
+  const mid = await c.evaluate((e) => new Promise((r) => setTimeout(() => r({ h: e.getBoundingClientRect().height, o: +getComputedStyle(e).opacity, folding: e.dataset.folding }), 260)));
+  expect(mid.folding).toBe("1");
+  expect(mid.o).toBeLessThan(0.05);
+  expect(mid.h).toBeGreaterThan(0);
+  expect(mid.h).toBeLessThan(h0);
+  await expect(page.locator(".lp-rec")).toHaveCount(0);
+  await expect(reply).toContainText("Here's a loop for it.");
+});
+
+test("under reduced motion Not now puts the card away at once", async ({ cue, page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openWithReply(cue, page, block(DRAFT));
+  await page.locator(".lp-rec [data-lp-dhide]").click();
+  expect(await page.locator(".lp-rec").count()).toBe(0);
+});
+
 /** Chat "names" leading a running loop (round 2 of 5) since before its last reply. */
 async function openLeading(cue, page, thread = []) {
   await cue.open("board-waiting", { frozen: true });

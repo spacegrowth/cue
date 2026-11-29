@@ -2990,6 +2990,24 @@ addOn.reply = lpReply;
 /** A reply's text without its cue-loop block, for what reads it out or sends it on (Listen, Read, Send to…): no card,
  *  nothing kept, nothing asked. */
 addOn.plain = (text) => lpDraftStrip(text).text;
+/** Not now on draft `d` (#977), from its button `b`: the card fades (0.18s), then folds shut, its margins and borders
+ *  too (0.18s, the design's short motion), and only then is put away, so the chat below slides up rather than jumps
+ *  and a chat at its end eases down by the card's height. At once under reduced motion; a second click meanwhile does
+ *  nothing. */
+function lpDraftFold(b, d) {
+  const done = () => { d.hidden = true; renderMain(); };
+  const el = b.closest(".lp-rec");
+  if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+  if (el.dataset.folding) return;
+  el.dataset.folding = "1";
+  const cs = getComputedStyle(el), h = `${el.offsetHeight}px`;
+  const open = { height: h, marginTop: cs.marginTop, marginBottom: cs.marginBottom, borderTopWidth: cs.borderTopWidth, borderBottomWidth: cs.borderBottomWidth };
+  const shut = { height: "0px", marginTop: "0px", marginBottom: "0px", borderTopWidth: "0px", borderBottomWidth: "0px" };
+  el.style.overflow = "hidden";
+  el.style.pointerEvents = "none";
+  el.animate([{ ...open, opacity: 1, offset: 0 }, { ...open, opacity: 0, offset: 0.5 }, { ...shut, opacity: 0, offset: 1 }],
+    { duration: 360, easing: "cubic-bezier(.3,0,.2,1)", fill: "forwards" }).finished.then(done, done);
+}
 addOn.clicks.push((t) => {
   const show = t.closest("[data-lp-show]");
   if (show) { const k = show.dataset.lpShow; if (lpShown.has(k)) lpShown.delete(k); else lpShown.add(k); renderMain(); return true; }
@@ -3002,7 +3020,7 @@ addOn.clicks.push((t) => {
   else if (b.dataset.lpDcheck) lpDraftCheck(d);
   else if (b.dataset.lpDmore) { d.open = !d.open; renderMain(); }
   else if (b.dataset.lpDedit) lpDraftEdit(d);
-  else { d.hidden = true; renderMain(); }
+  else lpDraftFold(b, d);
   return true;
 });
 // A lead's crew page: a crew's When under its goal; a loop's lead, its run on top, its band under it (rules, runs, this
