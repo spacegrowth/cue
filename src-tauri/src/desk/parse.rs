@@ -223,7 +223,13 @@ fn one(t: &str) -> Option<Line> {
     if body.is_empty() || body.starts_with('<') {
         return None;
     }
-    match word.trim_end_matches('*').trim() {
+    said_line(word.trim_end_matches('*').trim(), body)
+}
+
+/// A line of an item's or a turn's words (`word`: what's before its colon): ITEM, ROUTE, ASK, DONE… Any other is
+/// one that acts on the work (work_line).
+fn said_line(word: &str, body: &str) -> Option<Line> {
+    match word {
         "ITEM" => item(body),
         // A route in any case ("Route: #3 -> web"): its #id and arrow say it's one (#248).
         "ROUTE" => route(body),
@@ -247,6 +253,13 @@ fn one(t: &str) -> Option<Line> {
             _ => None,
         },
         "PASS" => pass(body),
+        _ => work_line(word, body),
+    }
+}
+
+/// A line that acts on the work (`word`: what's before its colon): CLOSE, START, HOLD, PAUSE, LANDS, COPY, LOOP…
+fn work_line(word: &str, body: &str) -> Option<Line> {
+    match word {
         "CLOSE" => unstick("close", body),
         // LOOKS RIGHT (#957): the lead closes an item with you to check, on your word, as your Looks right does.
         "LOOKS RIGHT" => unstick("looks_right", &dashed(body)),
