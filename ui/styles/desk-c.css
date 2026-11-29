@@ -520,6 +520,8 @@
 .dkh-m2 { display: flex; align-items: baseline; gap: 12px; }
 .dkh-ml { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dkh-side { margin-left: auto; flex: 0 1000 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
+/* A Desk session's folder in that side (#1007), cut in the middle as on the Board: the side holds the half-line cap. */
+.dkh-side > .ap-cwd { margin-left: 0; max-width: none; font: inherit; font-family: var(--mono); }
 .dkh, .dkh-m { user-select: text; -webkit-user-select: text; }
 .dkh button, .dkh .btn { user-select: none; -webkit-user-select: none; }
 /* In the lead's page (desk/page.js deskPage) the header brings its own padding: the page's head adds none. */

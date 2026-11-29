@@ -576,11 +576,15 @@ function boardView() {
 /** The Active pane's title: the session's name with ✎ to rename it (an input while you do), and its
  *  project beside it once it has a name of its own. */
 /** Under the Active header: the session's folder (~ for your home) on the right, under the buttons. One small line. */
+/** A session's folder at the right of its quiet line, the Board's and the Desk's (#1007). Too long: cut in the middle
+ *  (~/develop…/web-app), so the folder's own name always shows. */
+function cwdTag(cwd) {
+  const path = homeless(cwd), cutAt = Math.max(path.lastIndexOf("/"), 0);
+  return `<span class="ap-cwd sel"><span class="cwd-head">${esc(path.slice(0, cutAt))}</span><span class="cwd-tail">${esc(path.slice(cutAt))}</span></span>`;
+}
 function subHead(cwd, sid, titleOf = sid) {
   // The star sits after the folder: the title row is full.
-  // Too long: cut in the middle (~/develop…/web-app), so the folder's own name always shows.
-  const path = homeless(cwd), cutAt = Math.max(path.lastIndexOf("/"), 0);
-  const folder = cwd ? `<span class="ap-cwd sel"><span class="cwd-head">${esc(path.slice(0, cutAt))}</span><span class="cwd-tail">${esc(path.slice(cutAt))}</span></span>${sid ? starBtn(sid) : ""}` : "";
+  const folder = cwd ? `${cwdTag(cwd)}${sid ? starBtn(sid) : ""}` : "";
   const meta = titleOf ? metaInline(titleOf) : "";
   return folder || meta ? `<div class="ap-sub">${meta}${folder}</div>` : "";
 }

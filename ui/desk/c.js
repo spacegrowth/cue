@@ -618,7 +618,7 @@ function deskCItemBar(i, bare = false) {
   const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)} · ${esc(deskHeadWord(hs).toLowerCase())}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
   const stop = hs?.state === "working" && !bare ? `<button class="btn small deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "";
   // Its way to land after that, on a Desk with more than one (#954).
-  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: [deskFromLoop(i), meta, deskWayTag(i)].filter(Boolean).join(" · "), acts: acts + stop });
+  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskFromLoop(i), meta, deskWayTag(i)].filter(Boolean).join(" · ")), acts: acts + stop });
   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
   // box, what it waits for before it starts, a failed build's output. Its words and you'll-see aren't here: what to try
   // is the bar at the chat's foot (deskCHowTo), what it was added with in its Activity.
@@ -773,7 +773,7 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
   // in for it.
   const on = !item && deskSessItems(d, sid)[0], k = deskSessKind(sid, d);
   const head = item ? "" : deskHead({ kind: k, mark: DESK_MARKS[k], name: esc(deskHolderName(sid)), state: deskHeadWord(s), sid, s,
-    meta: chatMetaLine(sid, on ? `on ${deskItemLink(on)} · ${esc(on.title)}` : `<span class="dkh-path">${esc(homeless(s.cwd || ""))}</span>`) });
+    meta: chatMetaLine(sid, on ? `on ${deskItemLink(on)} · ${esc(on.title)}` : ""), side: s?.cwd ? cwdTag(s.cwd) : "" });
   // No strip under it (#865): the header is all, as the lead's chat; where it stands is the header's state word.
   const track = "";
   // Chat · Activity · Decisions · Agents · Scripts · Files, the one tab row (chat/tabs.js) in the Board's order:
