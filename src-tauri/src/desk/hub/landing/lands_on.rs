@@ -99,9 +99,12 @@ fn url_of(machine: &str, folder: &str) -> Result<String, String> {
     Ok(format!("{host}:{folder}"))
 }
 
-/// The ssh git uses here to reach a machine: Cue's own, on its shared connection, never asking for anything.
-fn ssh_line() -> String {
-    std::iter::once(crate::machines::ssh_program().display().to_string()).chain(crate::machines::shared().iter().map(|a| a.to_string())).chain(["-o".into(), "BatchMode=yes".into()]).collect::<Vec<_>>().join(" ")
+/// The ssh git uses here to reach a machine: Cue's own, on its shared connection, never asking for anything, no
+/// terminal (`-T`, as every other call of Cue's goes), and given only the host and the command (`GIT_SSH_VARIANT`
+/// simple: git adds no options of its own after ours, so the host is always the word after `-T`).
+pub(crate) fn link_env(cmd: &mut std::process::Command) {
+    let ssh = std::iter::once(crate::machines::ssh_program().display().to_string()).chain(crate::machines::shared().iter().map(|a| a.to_string())).chain(["-o".into(), "BatchMode=yes".into(), "-T".into()]).collect::<Vec<_>>().join(" ");
+    cmd.env("GIT_SSH_COMMAND", ssh).env("GIT_SSH_VARIANT", "simple");
 }
 
 /// The copy of Desk `desk`'s project kept in Cue's folder here, that work goes through between machines: made bare the
@@ -144,7 +147,8 @@ impl Hub {
     /// git `args` in `dir` here, reaching machines over Cue's own link, capped as every network call is.
     fn link_git(&self, dir: &str, args: &[&str]) -> Result<(), String> {
         let mut cmd = std::process::Command::new(crate::safe_git::git_bin());
-        cmd.arg("-C").arg(dir).args(args).env("GIT_SSH_COMMAND", ssh_line());
+        cmd.arg("-C").arg(dir).args(args);
+        link_env(&mut cmd);
         let out = self.net_run(&mut cmd)?;
         if out.status.success() { Ok(()) } else { Err(crate::safe_git::last_words(&String::from_utf8_lossy(&out.stderr))) }
     }
