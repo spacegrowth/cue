@@ -100,10 +100,21 @@ pub(super) fn first_message(run: &Run) -> String {
         "{}\n\nThis is a loop Cue runs, in {}, to find problems and report them, not to fix them. Do the testing the goal asks for. Don't fix anything and don't change files: no edits, no new files, no commits. For each problem you find, write a line of its own:\nFOUND: what failed, where, and how to see it\nThen end your turn.{check} Cue sends what was found to the Desk lead, who decides what to do about it.",
         run.goal, run.cwd
     );
+    text.push_str(&full_run_words(&run.cwd));
     text.push_str("\n\n");
     text.push_str(ASK_RULE);
     text.push_str(&super::loop_notes::carried_message(run));
     text
+}
+
+/// Where Cue's last full run of every test of the project in `cwd` is, and to read it before running any test
+/// (docs/loops-getting-value.md §8.3): "" when Cue keeps none for that project.
+pub(super) fn full_run_words(cwd: &str) -> String {
+    let Some(file) = crate::desk::hub::landing::full_run_kit::result_file_for(cwd) else { return String::new() };
+    format!(
+        "\n\nCue already runs every test of this project once after each landing, in a clean copy of its own. That run's result is in {}: the last commit that passed, the latest run's result (what failed, the commit that broke it, what's flaky) and when. Read it before running any test. Take what it says failed as given rather than running the whole suite again; run only the few tests you need to look at something closely. If the commit you're asked about hasn't finished a run there yet, say so instead of running the suite.",
+        file.display()
+    )
 }
 
 /// The `FOUND:` lines of a turn's words `said` kept on the run's round under way (each once).

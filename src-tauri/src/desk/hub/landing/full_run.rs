@@ -226,6 +226,8 @@ impl Hub {
         }
         if s != was {
             kit::save(repo, &s);
+        } else if !kit::result_file().exists() {
+            kit::write_result_file(repo, &s);
         }
         self.full_run_shown(desk, repo, &s, runner);
         let running = s.running.is_some();
@@ -287,8 +289,10 @@ impl Hub {
         // build (it passed, or failed on no item): a failure traced to an item leaves that clock alone, so failing
         // runs one after another can't keep both it and the four hours from ever being up.
         s.judged = r.at.clone();
+        s.last = Some(res.clone());
         if res.passed {
             s.told_failure.clear();
+            s.passed_when = if res.ended == 0 { now } else { res.ended };
             (s.passed, s.good, s.failing, s.unrun_since) = (r.at.clone(), r.at.clone(), String::new(), 0);
             (s.held_since, s.held_item) = (0, String::new());
             return Some(Told::line(ChangeKind::FullRunPassed, format!("Full run passed on main{}.{}", kit::ids_words(&batch(repo, r)), instead_words(r))));

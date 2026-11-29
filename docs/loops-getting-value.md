@@ -281,6 +281,11 @@ What the records say about it:
 3. **Give sessions the full-run result.** One small read-only command or file a session can read on any
    machine: last commit passed, the head's result, failing names, culprit, flaky, when. Then put one line in
    the report loop's first message: "the full run's result is at …; read it before running any test". Small.
+   **Built (#1014):** `full-run-result.json` in Cue's own folder, rewritten each time Cue keeps the full run's
+   state: `last_passed` (commit, when), `latest` (commit, passed, failed, flaky, culprit, culprit_note, steps,
+   tail, started, ended) and `running` (commit, since, began). A report loop in that project's folder, or a
+   worktree of it, is told its path in its first message. On this Mac only: a session on another machine can't
+   read it yet.
 4. **Check first, session second, for report loops.** Run the check before starting a session; green means
    "Nothing failed" at no cost. Planned in #946, listed there as not built. Medium.
 5. **Show spend while a turn runs.** Save the figure the half-minute watch already works out. Small.

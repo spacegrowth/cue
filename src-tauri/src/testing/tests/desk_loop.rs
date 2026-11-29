@@ -228,3 +228,44 @@ fn a_report_loops_findings_reach_its_desk_and_items_filed_from_them_link_back_to
     assert!(it.get("from_loop").is_none_or(|v| v.as_str() == Some("")), "{it}");
     assert!(sent_to(&w, &lead).join("\n").contains("loop: r0-0: there's no loop run r0-0"));
 }
+
+/// A report loop in a folder of a project Cue keeps a full run for (#1014): its first message says where that run's
+/// result is and to read it before running any test, a worktree of the project too; a loop in another project's
+/// folder isn't told of it.
+#[test]
+fn a_report_loops_first_message_points_to_its_projects_full_run_result() {
+    use crate::desk::hub::landing::full_run_kit::{result_file, save, FullRunResult, FullRunState};
+    let w = World::new();
+    let (_, project) = holder(&w);
+    let lead = new_lead(&w, &project);
+    let repo_at = |name: &str| {
+        let o = w.home().join(name);
+        std::fs::create_dir_all(&o).unwrap();
+        let o = std::fs::canonicalize(o).unwrap();
+        std::fs::write(o.join("a.txt"), "a\n").unwrap();
+        git(&o, &["init", "-q", "-b", "main"]);
+        git(&o, &["config", "user.email", "t@example.com"]);
+        git(&o, &["config", "user.name", "T"]);
+        git(&o, &["add", "."]);
+        git(&o, &["commit", "-q", "-m", "start"]);
+        o
+    };
+    let (sweep, other) = (repo_at("sweep"), repo_at("other"));
+    let copy = w.home().join("sweep-copy");
+    git(&sweep, &["worktree", "add", "-q", "--detach", &copy.to_string_lossy()]);
+    let last = FullRunResult { at: "b2".into(), passed: false, failed: vec!["a::b".into()], flaky: vec!["c::d".into()], ..Default::default() };
+    save(&sweep.to_string_lossy(), &FullRunState { passed: "a1".into(), judged: "b2".into(), last: Some(last), ..Default::default() });
+    let first = |folder: &std::path::Path| {
+        let folder = std::fs::canonicalize(folder).unwrap().to_string_lossy().to_string();
+        ends(&w, &lead, &format!("LOOP: sweep | name: Test sweep | goal: Run the tests and report what fails; change nothing | done when: what fails is told to the Desk lead | check: none | rounds: 1 | decisions: none | folder: {folder} | report: yes"));
+        let draft = drafted(&w, &project).last().unwrap()["draft"].clone();
+        let run = w.hub().loop_start_draft("chat", &draft, false).unwrap().run;
+        w.hosted.sent().into_iter().rev().find(|(s, _)| *s == run.session_id).unwrap().1
+    };
+    let file = result_file().display().to_string();
+    let told = format!("That run's result is in {file}: the last commit that passed, the latest run's result (what failed, the commit that broke it, what's flaky) and when. Read it before running any test.");
+    let in_copy = first(&copy);
+    assert!(in_copy.contains(&told), "{in_copy}");
+    let in_other = first(&other);
+    assert!(in_other.contains("find problems and report them") && !in_other.contains(&file), "{in_other}");
+}

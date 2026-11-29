@@ -486,3 +486,46 @@ fn a_relaunch_keeps_what_passed_starts_no_second_run_and_makes_a_run_cut_short_a
     looks(&w);
     assert_eq!(runner.asks().len(), 3, "it is the run going now: no other beside it");
 }
+
+/// What any session reads of the full run (#1014): one file in Cue's folder, rewritten as each run ends, with the last
+/// commit that passed and when, the latest run's result (what failed, the commit that broke it, what's flaky) and a
+/// run going now.
+#[test]
+fn the_full_runs_result_is_one_file_any_session_can_read() {
+    use crate::desk::hub::landing::full_run_kit::result_file;
+    let read = || serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(result_file()).unwrap()).unwrap();
+    let w = World::new();
+    let (runner, dir, project, id, h, start) = in_cue_passed(&w);
+    let v = read();
+    assert_eq!(v["last_passed"]["commit"], json!(start));
+    assert!(v["last_passed"]["when"].as_str().is_some_and(|t| t.ends_with('Z')), "{v}");
+    assert_eq!((v["latest"]["commit"].clone(), v["latest"]["passed"].clone()), (json!(start), json!(true)), "{v}");
+    let at = lands(&w, &dir, &project, "Header jumps", &id, &h, "a.txt");
+    let v = read();
+    assert_eq!(v["running"]["commit"], json!(at), "the run going is there: {v}");
+    assert_eq!(v["running"]["since"], json!(start), "{v}");
+    let culprit = Culprit { commit: at.clone(), subject: format!("Header jumps (#{id})") };
+    runner.ends_with(FullRunEnd::Result(FullRunResult {
+        at: at.clone(),
+        passed: false,
+        failed: vec!["hub::tests::header_stays".into(), "tests/rail.test.js".into()],
+        flaky: vec!["tests/rail.test.js".into()],
+        culprit: Some(culprit),
+        tail: Some("assertion failed: header moved".into()),
+        started: 1_795_000_000_000,
+        ended: 1_795_000_600_000,
+        ..Default::default()
+    }));
+    looks(&w);
+    let v = read();
+    let l = &v["latest"];
+    assert_eq!((l["commit"].clone(), l["passed"].clone()), (json!(at), json!(false)), "{v}");
+    assert_eq!(l["failed"], json!(["hub::tests::header_stays", "tests/rail.test.js"]));
+    assert_eq!(l["flaky"], json!(["tests/rail.test.js"]));
+    assert_eq!(l["culprit"], json!({ "commit": at, "subject": format!("Header jumps (#{id})") }));
+    assert_eq!((l["started"].clone(), l["ended"].clone()), (json!("2026-11-18T11:06:40Z"), json!("2026-11-18T11:16:40Z")));
+    assert_eq!(l["tail"], json!("assertion failed: header moved"));
+    assert_eq!(v["last_passed"]["commit"], json!(start), "what passed before still did");
+    assert!(v["running"].is_null(), "{v}");
+    assert_eq!(v["repo"], json!(runner.asks()[0].repo));
+}

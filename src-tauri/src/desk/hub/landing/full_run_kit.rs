@@ -27,7 +27,7 @@ pub(crate) struct FullRunAsk {
 }
 
 /// The commit a failed run was traced to.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Culprit {
     #[serde(default)]
     pub commit: String,
@@ -35,8 +35,8 @@ pub(crate) struct Culprit {
     pub subject: String,
 }
 
-/// What a run found, as its result file says (the fields Cue acts on).
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+/// What a run found, as its result file says (the fields Cue acts on, and those a session reads in `result_file()`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct FullRunResult {
     /// The commit it ran at ("" when the file doesn't say).
     #[serde(default)]
@@ -52,10 +52,18 @@ pub(crate) struct FullRunResult {
     pub tail: Option<String>,
     #[serde(default)]
     pub steps: Vec<StepResult>,
+    /// The names of `failed` that passed when run once more: they fail only sometimes.
+    #[serde(default)]
+    pub flaky: Vec<String>,
+    /// When it began and ended (ms since 1970; 0 when the file doesn't say).
+    #[serde(default)]
+    pub started: u64,
+    #[serde(default)]
+    pub ended: u64,
 }
 
 /// One step of a run as its result file says: its name, whether it passed, and its log's path where it ran.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct StepResult {
     #[serde(default)]
     pub name: String,
@@ -164,6 +172,13 @@ pub(crate) struct FullRunState {
     /// (#820). "" once a run passes.
     #[serde(default)]
     pub told_failure: String,
+    /// When the run on `passed` ended (ms; 0: not known, kept before this was).
+    #[serde(default)]
+    pub passed_when: u64,
+    /// The last run that finished, as its result file said (None: none has since this was kept). What a session
+    /// reads in `result_file()`.
+    #[serde(default)]
+    pub last: Option<FullRunResult>,
 }
 
 impl FullRunState {
@@ -219,15 +234,109 @@ pub(crate) fn load_known(repo: &str) -> Option<FullRunState> {
     all.get(&key).filter(|s| **s != FullRunState::default()).cloned()
 }
 
-/// `repo`'s state kept: written whole beside the file, then moved over it, so a quit mid-write loses nothing.
+/// `text` written whole beside `file`, then moved over it, so a quit mid-write loses nothing.
+fn write_whole(file: &std::path::Path, text: &str) -> Result<(), String> {
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, file)).map_err(|e| e.to_string())
+}
+
+/// `repo`'s state kept, and the result file sessions read written from it.
 pub(crate) fn save(repo: &str, state: &FullRunState) {
     let mut all = load_all();
     all.insert(repo.to_string(), state.clone());
-    let (file, tmp) = (state_file(), state_file().with_extension("json.tmp"));
-    let done = serde_json::to_string_pretty(&all).map_err(|e| e.to_string()).and_then(|t| std::fs::write(&tmp, t).and_then(|()| std::fs::rename(&tmp, &file)).map_err(|e| e.to_string()));
-    if let Err(e) = done {
+    if let Err(e) = serde_json::to_string_pretty(&all).map_err(|e| e.to_string()).and_then(|t| write_whole(&state_file(), &t)) {
         eprintln!("cue: desk: couldn't keep the full run's state: {e}");
     }
+    write_result_file(repo, state);
+}
+
+/// The file any session can read for the last full run of Cue's own project (docs/loops-getting-value.md §8.3):
+/// the last commit that passed, the latest run's result (what failed, the commit that broke it, what's flaky),
+/// a run going now, and when. Cue writes it each time it keeps the state; nothing reads it back.
+pub(crate) fn result_file() -> std::path::PathBuf {
+    crate::server::cue_dir().join("full-run-result.json")
+}
+
+/// `ms` since 1970 as a UTC time ("2026-11-29T07:33:00Z"); "" for 0.
+fn utc(ms: u64) -> String {
+    if ms == 0 {
+        return String::new();
+    }
+    let secs = (ms / 1000) as libc::time_t;
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe { libc::gmtime_r(&secs, &mut tm) };
+    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
+}
+
+/// What `result_file()` holds for `repo` in state `s`, written at `now`.
+pub(crate) fn result_summary(repo: &str, s: &FullRunState, now: u64) -> serde_json::Value {
+    use serde_json::json;
+    let when = |ms: u64| if ms == 0 { serde_json::Value::Null } else { json!(utc(ms)) };
+    let last_passed = (!s.passed.is_empty()).then(|| json!({ "commit": s.passed, "when": when(s.passed_when) }));
+    let latest = s.last.as_ref().map(|r| {
+        let at = if r.at.is_empty() { s.judged.as_str() } else { r.at.as_str() };
+        json!({
+            "commit": at,
+            "passed": r.passed,
+            "started": when(r.started),
+            "ended": when(r.ended),
+            "failed": r.failed,
+            "flaky": r.flaky,
+            "culprit": r.culprit.as_ref().filter(|c| !c.commit.is_empty()),
+            "culprit_note": r.culprit_note,
+            "steps": r.steps.iter().map(|st| json!({ "name": st.name, "ok": st.ok })).collect::<Vec<_>>(),
+            "tail": r.tail,
+        })
+    });
+    let running = s.running.as_ref().map(|r| json!({ "commit": r.at, "since": if r.since.is_empty() { None } else { Some(&r.since) }, "began": when(r.began) }));
+    json!({
+        "about": "Cue's last full run of every test of this project, in a clean copy, after each landing on the main line. Read-only: Cue rewrites it. `latest` is the last run that finished; `failed` names Rust tests, node test files, window spec files or a step; `flaky` are those that passed when run once more; `culprit` is the commit that broke the rest (null with `culprit_note` saying why). Compare `latest.commit` and `running.commit` with the main line's head: a newer head hasn't finished a run yet.",
+        "repo": repo,
+        "written": utc(now),
+        "last_passed": last_passed,
+        "latest": latest,
+        "running": running,
+    })
+}
+
+/// `result_file()` written for `repo` from `s`.
+pub(crate) fn write_result_file(repo: &str, s: &FullRunState) {
+    let text = serde_json::to_string_pretty(&result_summary(repo, s, crate::clock::now_ms())).unwrap_or_default();
+    if let Err(e) = write_whole(&result_file(), &text) {
+        eprintln!("cue: desk: couldn't write the full run's result file: {e}");
+    }
+}
+
+/// The main checkout of the git folder `cwd` is in, from its `.git` alone (no git run: it's called with the hub's
+/// store held): the folder holding a `.git` folder, or for a worktree the folder its `.git` file points into.
+fn checkout_of(cwd: &str) -> Option<std::path::PathBuf> {
+    let mut dir = std::path::Path::new(cwd);
+    loop {
+        let dot = dir.join(".git");
+        if dot.is_dir() {
+            return Some(dir.to_path_buf());
+        }
+        if let Some(gitdir) = std::fs::read_to_string(&dot).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("gitdir:").map(|g| g.trim().to_string()))) {
+            let gitdir = std::path::Path::new(&gitdir);
+            let gitdir = if gitdir.is_absolute() { gitdir.to_path_buf() } else { dir.join(gitdir) };
+            // <main>/.git/worktrees/<name>
+            return gitdir.ancestors().find(|a| a.file_name().is_some_and(|n| n == ".git")).and_then(|g| g.parent()).map(|p| p.to_path_buf());
+        }
+        dir = dir.parent()?;
+    }
+}
+
+/// The result file's path when it holds a finished or running full run of the project folder `cwd` is in (a main
+/// checkout or one of its worktrees, on this Mac); None for any other folder, or before Cue has written one.
+pub(crate) fn result_file_for(cwd: &str) -> Option<std::path::PathBuf> {
+    let file = result_file();
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).ok()?).ok()?;
+    let repo = v.get("repo")?.as_str()?;
+    if v.get("latest").is_none_or(|l| l.is_null()) && v.get("running").is_none_or(|r| r.is_null()) && v.get("last_passed").is_none_or(|p| p.is_null()) {
+        return None;
+    }
+    let top = checkout_of(cwd)?;
+    crate::desk::hub::landing::main_line::same_dir(&top.to_string_lossy(), repo).then_some(file)
 }
 
 /// The items named by commit `subjects`, as a landing writes them ("… (#12)" at the end), in order, each once.
