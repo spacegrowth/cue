@@ -468,25 +468,11 @@ impl Hub {
         if self.sent_back_off_main(id) {
             return;
         }
-        // Nothing new landed this round and the running Cue has all its earlier work (#967): no build, install or
-        // restart, whatever else on the main line waits for one. To check, closed at once when you said it's done.
-        // Mocks, notes and plans keep their own way to check (finish_in_place), saying so.
-        if cue.is_some() && !self.runs_nothing(id, &top) && self.nothing_new_to_install(id, &top) {
-            self.finish_set(id, |i| {
-                if let Some(f) = i.finish.as_mut() {
-                    (f.repo, f.commit) = (top.clone(), head.clone());
-                }
-            });
-            self.finish_checked(id);
+        if cue.is_some() && self.finish_nothing_new(id, &top, &head) {
             return;
         }
-        // Its steps after landing, and the window's files, run in the project's folder: never on another item's half-done
-        // files while that item works on its own branch there. It waits, saying so, till the folder is back.
-        if !top.is_empty() && (cue.is_some() || crate::desk::lands::lands_of_way(&project, &top, &way).after == "command") {
-            if let Some((b, line)) = crate::desk::hub::landing::in_place::on_item_branch(&top) {
-                let why = format!("it's on {line}; its steps after landing wait till the project's folder is back on {line} (it's on {b}, another item's own branch, now)");
-                return self.finish_wait_folder(id, &top, &head, why);
-            }
+        if self.finish_folder_taken(id, (&project, &way), &top, &head, cue.is_some()) {
+            return;
         }
         // On main: pushed now when its project pushes after each landing (desk/hub/landing/pr.rs).
         if !top.is_empty() {
@@ -502,6 +488,35 @@ impl Hub {
             return;
         }
         self.finish_queue_or_check(id, top, head, cue.is_some(), now);
+    }
+
+    /// Nothing new landed this round for item `id` on `top` and the running Cue has all its earlier work (#967): no
+    /// build, install or restart, whatever else on the main line waits for one. To check (at `head`), closed at once
+    /// when you said it's done; true when so. Mocks, notes and plans keep their own way to check (finish_in_place).
+    fn finish_nothing_new(&self, id: &str, top: &str, head: &str) -> bool {
+        if self.runs_nothing(id, top) || !self.nothing_new_to_install(id, top) {
+            return false;
+        }
+        self.finish_set(id, |i| {
+            if let Some(f) = i.finish.as_mut() {
+                (f.repo, f.commit) = (top.to_string(), head.to_string());
+            }
+        });
+        self.finish_checked(id);
+        true
+    }
+
+    /// Item `id`'s steps after landing, and the window's files, run in the project's folder `top`: never on another
+    /// item's half-done files while that item works on its own branch there. True when it waits, saying so, till the
+    /// folder is back. `cue`: `top` is this Cue's source; `way`: the way it lands by, whose steps may run a command.
+    fn finish_folder_taken(&self, id: &str, (project, way): (&str, &str), top: &str, head: &str, cue: bool) -> bool {
+        if top.is_empty() || !(cue || crate::desk::lands::lands_of_way(project, top, way).after == "command") {
+            return false;
+        }
+        let Some((b, line)) = crate::desk::hub::landing::in_place::on_item_branch(top) else { return false };
+        let why = format!("it's on {line}; its steps after landing wait till the project's folder is back on {line} (it's on {b}, another item's own branch, now)");
+        self.finish_wait_folder(id, top, head, why);
+        true
     }
 
     /// Item `id`, landed on main line `top` at `head`: `queued` for an install (`now`) when it's this Cue's source,
