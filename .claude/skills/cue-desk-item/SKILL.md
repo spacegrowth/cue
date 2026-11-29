@@ -1,6 +1,6 @@
 ---
 name: cue-desk-item
-description: How a session given a "Desk item #N" works in this repo - where its files are, finding the earlier work an item builds on, the shared checkout, committing only your own lines, the private-words check, and the Desk's guard rules. Use at the start of any Desk item.
+description: How a session given a Desk item works in this repo - where its files are, finding the earlier work an item builds on, the shared checkout, committing only your own lines, the private-words check, and the Desk's guard rules. Use at the start of any Desk item.
 ---
 
 # Working a Desk item
