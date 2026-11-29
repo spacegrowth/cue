@@ -214,7 +214,7 @@ function ndMachDraw() {
   if (!box) return;
   if (!ms.length) { box.innerHTML = ""; return; }
   const opts = [["", "This Mac"], ...ms.map((m) => [m.name, m.label || m.name])];
-  box.innerHTML = `<label class="nd-l" for="nd-machine">On</label><select class="nf-in nf-sel nd-f" id="nd-machine">${opts.map(([v, t]) => `<option value="${esc(v)}"${v === ndMachine ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+  box.innerHTML = `<span class="nd-l">On</span>${cueSelect(`class="nf-in nf-sel nd-f" id="nd-machine" aria-label="Machine the folder is on"`, opts, ndMachine, { cls: "nf-csel" })}`;
 }
 /** Start a separate named Desk in the chosen folder: with every choice of steps 2 to 4, or with the usual settings
  *  (`usual`: Skip). Skip ends a look still going: the box goes back to its hint. With no look to go by, only what you

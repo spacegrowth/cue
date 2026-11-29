@@ -553,13 +553,14 @@ pub(crate) fn wants_login(err: &str) -> bool {
     ["permission denied", "host key verification failed", "authentication", "passphrase", "keyboard-interactive"].iter().any(|k| e.contains(k))
 }
 
-/// Can Cue reach it, and what's installed there: {ok, needs_login, error, os, tools: {claude: true, …}}.
+/// Can Cue reach it, and what's installed there: {ok, needs_login, error, os, tools: {claude: true, …}}. git too
+/// (#1020): Desk work there, and a Desk landing there, need it.
 pub fn check(m: &Machine) -> Value {
-    let script = format!("uname -s; for c in {}; do command -v $c >/dev/null 2>&1 && echo \"has $c\"; done; true", TOOLS.join(" "));
+    let script = format!("uname -s; for c in {} git; do command -v $c >/dev/null 2>&1 && echo \"has $c\"; done; true", TOOLS.join(" "));
     match run(&m.host, &script) {
         Ok(out) => {
             let os = out.lines().next().unwrap_or("").trim().to_string();
-            let tools: serde_json::Map<String, Value> = TOOLS.iter().map(|t| (t.to_string(), json!(out.lines().any(|l| l.trim() == format!("has {t}"))))).collect();
+            let tools: serde_json::Map<String, Value> = TOOLS.iter().chain(std::iter::once(&"git")).map(|t| (t.to_string(), json!(out.lines().any(|l| l.trim() == format!("has {t}"))))).collect();
             // For what's missing: how you'd install it there yourself.
             let help: serde_json::Map<String, Value> = tools.iter().filter(|(_, has)| *has == &json!(false)).map(|(t, _)| (t.clone(), json!(how_to_install(t)))).collect();
             json!({ "ok": true, "os": os, "tools": tools, "help": help })
@@ -575,6 +576,7 @@ pub fn how_to_install(tool: &str) -> &'static str {
         "codex" => "npm install -g @openai/codex",
         "pi" => "npm install -g @earendil-works/pi-coding-agent",
         "tmux" => "sudo apt install tmux (or your system's package manager)",
+        "git" => "sudo apt install git (or your system's package manager)",
         "node" | "npm" => "install Node.js (nvm is easiest)",
         _ => "",
     }

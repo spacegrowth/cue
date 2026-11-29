@@ -302,7 +302,7 @@ fn every_desk_offers_the_same_choices_and_each_keeps_its_own() {
     // #460: two Desks in one workspace, one on Cue's own folder, one on another repository.
     let w = World::new();
     let (_h, project) = super::desk::holder(&w);
-    let space = |id: &str, name: &str, folder: String| crate::desk::model::DeskSpace { id: id.into(), name: name.into(), project: project.clone(), folder, machine_folders: Default::default() };
+    let space = |id: &str, name: &str, folder: String| crate::desk::model::DeskSpace { id: id.into(), name: name.into(), project: project.clone(), folder, machine_folders: Default::default(), machine: String::new() };
     let (cue, web) = (repo_beside(&w, "cue", true), repo_beside(&w, "web", false));
     // What each Desk offers once its folder is known (a busy Mac can take longer than the view's first short wait).
     crate::logs::repos::known_now(&cue);

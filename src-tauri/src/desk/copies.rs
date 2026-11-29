@@ -94,6 +94,11 @@ pub struct RemoteWork {
     pub said_branch: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub said_commit: String,
+    /// What its branch starts from and merges to catch up (#1020): the landing machine's main as Cue sent it there
+    /// (`refs/cue/landed/<main>`), or the main line itself on the landing machine. "": the shared remote's main, as
+    /// before.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub base: String,
 }
 
 /// Where a waiting item's Start now would go past its Desk's limit on items at once (#712), as the window's warning

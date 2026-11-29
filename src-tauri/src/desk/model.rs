@@ -705,6 +705,10 @@ pub struct DeskSpace {
     /// The folder of this Desk's clone on each machine its sessions started on (#500): machine -> folder there.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub machine_folders: BTreeMap<String, String>,
+    /// The machine `folder` is on (#1020): "" for this Mac. A Desk made for a folder on another machine lands there
+    /// unless you pick another machine in How work lands (desk/hub/landing/lands_on.rs).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub machine: String,
 }
 
 /// The session that runs a project's Desk, and the name it went by when last seen (shown once it has ended).

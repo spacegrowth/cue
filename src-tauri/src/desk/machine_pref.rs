@@ -18,6 +18,9 @@ pub struct Pref {
     /// The most of the Desk's items at work on each machine at once (#711), as you set them; one not set has
     /// `AT_ONCE_DEFAULT`. This Mac isn't one: its items wait for a free copy there (desk/lands.rs Items at once).
     pub at_once: BTreeMap<String, u32>,
+    /// The machine the Desk's work lands on (#1020), as you picked it in How work lands ("" for this Mac). None: not
+    /// picked, so it lands where the Desk's folder is (desk/hub/landing/lands_on.rs).
+    pub lands_on: Option<String>,
 }
 
 /// The most items a Desk may have at work on one machine at once (#711): the range you can set, and the number for a
@@ -49,7 +52,8 @@ pub fn of_in(c: &Value, desk: &str) -> Pref {
     let folders = v.get("folders").and_then(Value::as_object).map(|m| m.iter().filter_map(|(k, f)| Some((k.clone(), f.as_str()?.to_string()))).collect()).unwrap_or_default();
     let machines = v.get("machines").and_then(Value::as_array).map(|a| a.iter().filter_map(|m| m.as_str().map(str::to_string)).collect()).unwrap_or_default();
     let at_once = v.get("at_once").and_then(Value::as_object).map(|m| m.iter().filter_map(|(k, n)| Some((k.clone(), n.as_u64()?.clamp(AT_ONCE.0 as u64, AT_ONCE.1 as u64) as u32))).collect()).unwrap_or_default();
-    Pref { machine, folders, machines, at_once }
+    let lands_on = v.get("lands_on").and_then(Value::as_str).map(str::to_string);
+    Pref { machine, folders, machines, at_once, lands_on }
 }
 
 /// Desk `desk`'s setting as saved.
@@ -90,6 +94,9 @@ pub fn checked(value: &Value) -> Result<Value, String> {
                 return Err(format!("items at once on a machine is {} to {}", AT_ONCE.0, AT_ONCE.1));
             }
         }
+        if o.get("lands_on").is_some_and(|m| !m.is_string() && !m.is_null()) {
+            return Err("a Desk's landing machine is its name".into());
+        }
         if let Some(fs) = o.get("folders") {
             let fs = fs.as_object().ok_or("a Desk's folders are machine: folder")?;
             for f in fs.values() {
@@ -113,6 +120,9 @@ fn write(desk: &str, f: impl FnOnce(&mut Pref)) -> Result<Pref, String> {
         }
         if !p.at_once.is_empty() {
             v["at_once"] = json!(p.at_once);
+        }
+        if let Some(m) = &p.lands_on {
+            v["lands_on"] = json!(m);
         }
         map[desk] = v;
         out = Some(p);
@@ -194,6 +204,21 @@ pub fn save_at_once(desk: &str, at_once: &BTreeMap<String, u32>) -> Result<Pref,
     write(desk, |p| p.at_once.extend(at_once.iter().map(|(k, v)| (k.clone(), *v))))
 }
 
+/// Set the machine Desk `desk`'s work lands on (#1020): `machine` ("" for this Mac), one of Cue's machines the Desk
+/// has a folder on (`has_folder`), or None to go back to where its folder is.
+pub fn save_lands_on(desk: &str, machine: Option<&str>, has_folder: impl Fn(&str) -> bool) -> Result<Pref, String> {
+    let machine = machine.map(str::trim);
+    if let Some(m) = machine.filter(|m| !m.is_empty()) {
+        if crate::machines::get(m).is_none() {
+            return Err(format!("Cue has no machine called {m}"));
+        }
+        if !has_folder(m) {
+            return Err(format!("give the folder of this repository's clone on {} first (tick it in Machines)", crate::machines::display_name(m)));
+        }
+    }
+    write(desk, |p| p.lands_on = machine.map(str::to_string))
+}
+
 /// Remember the folder of Desk `desk`'s clone on `machine`, as a session of it started there.
 pub fn remember(desk: &str, machine: &str, folder: &str) {
     if machine.is_empty() || of(desk).folder(machine) == Some(folder) {
@@ -220,6 +245,17 @@ pub fn desk_view(desk: &str, extra: &BTreeMap<String, String>) -> Value {
     let picked: Vec<String> = p.spread().into_iter().filter(|m| known(m)).collect();
     let machine = if known(&p.machine) { p.machine } else { String::new() };
     json!({ "machine": machine, "picked": if picked.is_empty() { vec![String::new()] } else { picked }, "machines": machines, "at_once": { "min": AT_ONCE.0, "max": AT_ONCE.1 } })
+}
+
+/// `desk_view` with where the Desk's work lands (#1020): `lands_on` the machine ("" for this Mac), `lands_on_default`
+/// the machine of its folder, `lands_on_set` whether you picked it.
+pub fn desk_view_landing(desk: &str, extra: &BTreeMap<String, String>, lands_on: &str, default: &str) -> Value {
+    let mut v = desk_view(desk, extra);
+    v["lands_on"] = json!(lands_on);
+    v["lands_on_default"] = json!(default);
+    v["lands_on_set"] = json!(of(desk).lands_on.is_some());
+    v["lands_on_label"] = json!(if lands_on.is_empty() { "This Mac".to_string() } else { crate::machines::full_name(lands_on) });
+    v
 }
 
 #[cfg(test)]
@@ -251,5 +287,10 @@ mod tests {
         assert_eq!(of_in(&c, "cue").at_once("box"), 1);
         assert!(checked(&json!({ "cue": { "machine": "box", "at_once": { "box": 0 }, "folders": {} } })).is_err());
         assert!(checked(&json!({ "cue": { "machine": "box", "at_once": { "box": 2 }, "folders": {} } })).is_ok());
+        // Where its work lands (#1020): not picked unless saved, a name when it is.
+        assert_eq!(of_in(&c, "cue").lands_on, None);
+        let c = json!({ "project": { "machine": { "cue": { "machine": "", "lands_on": "box", "folders": { "box": "/srv/cue" } } } } });
+        assert_eq!(of_in(&c, "cue").lands_on.as_deref(), Some("box"));
+        assert!(checked(&json!({ "cue": { "machine": "", "lands_on": 3, "folders": {} } })).is_err());
     }
 }

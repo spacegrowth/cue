@@ -477,12 +477,14 @@ function setupSheet() {
 // ---------- + New → Machine: other machines to run sessions on, over SSH ----------
 let machinesList = null;            // null until asked
 const machineState = new Map();     // name -> what its check found, or "checking"
-const TOOL_NAMES = { claude: "Claude Code", codex: "Codex", pi: "Pi", tmux: "tmux" };
+const TOOL_NAMES = { claude: "Claude Code", codex: "Codex", pi: "Pi", tmux: "tmux", git: "git" };
 function loadMachines() {
   machinesList = machinesList || [];
   invoke("machines_list").then((l) => {
     machinesList = l;
     for (const m of l) if (!machineState.has(m.name)) checkMachine(m.name);
+    // New Desk, open, picks the machine its folder is on (#1020).
+    if (typeof ndMachDraw === "function") ndMachDraw();
     renderMain();
   }).catch(() => {});
 }
