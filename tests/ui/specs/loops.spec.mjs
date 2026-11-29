@@ -1,6 +1,6 @@
 // The Loops tab (#300, laid out like the Desk since #465, option D): a loop is written in the New loop form, saved, and
 // shown in the Loops view's three columns. Left, every loop once as a plain row under its state (Needs you, Running,
-// Scheduled, Not run, Ran), the picked one lit in place, Add a loop… at its top. Middle, the picked loop's name with
+// Scheduled, Not run, Ran), the picked one lit in place, a + beside Loops (#987). With nothing picked, the middle asks what a loop should do. Middle, the picked loop's name with
 // Pause and Stop, its status line, and its lead's chat with tabs over it (Chat, Rounds, Results, Decisions, Added, Rules,
 // Crew, Runs). Right, "This loop": Waiting on you (each ask as a card with its buttons), Finish line, Spend, Up next
 // (Pause before it); with nothing picked, how the day went.
@@ -70,19 +70,42 @@ test("an empty goal and done-when keep the form open and name what's missing; wo
   expect((await cue.called("loop_save")).args.l).toMatchObject({ goal: "x", done_when: "The sync shows green", check_cmd: "" });
 });
 
-test("Add a loop… at the list's top opens the form with what was typed as its goal; Esc empties it", async ({ cue, page }) => {
+test("With no loop open, the middle asks what a loop should do; the + beside Loops brings it back; a starter fills the box", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "loops=2" });
   await toLoops(page);
-  const qa = page.locator(".lpv-left [data-lp-qa]");
-  await qa.fill("Keep the docs links working");
-  await qa.press("Escape");
-  await expect(qa).toHaveValue("");
-  await qa.fill("Keep the docs links working");
-  await qa.press("Enter");
-  await expect(page.locator(".lp-form-t")).toHaveText("New loop");
-  await expect(page.locator("#lp-goal")).toHaveValue("Keep the docs links working");
-  await page.locator("[data-lp-close]").first().click();
-  await expect(page.locator(".lpv-row")).toHaveCount(2);
+  const ask = page.locator(".lpv-mid .lpv-ask");
+  await expect(ask.locator(".lpv-ask-h")).toHaveText("What should a loop do for you?");
+  await expect(page.locator(".lpv-left [data-lp-qa]")).toHaveCount(0);
+  await rowOf(page, "l2").click();
+  await expect(ask).toHaveCount(0);
+  await page.locator(".lpv-left [data-lp-ask-open]").click();
+  await expect(ask).toBeVisible();
+  await expect(page.locator(".lpv-row.on")).toHaveCount(0);
+  await ask.locator("[data-lp-ask-start]").first().click();
+  const box = ask.locator('textarea[data-text="lp-ask"]');
+  await expect(box).toHaveValue("Keep fixing until the tests pass: ");
+  await expect(box).toBeFocused();
+});
+
+test("Draft it starts a hosted Claude chat in the folder, told to write a cue-loop block; its Draft row opens with its chat", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true, flags: "loops=2" });
+  const sid = await page.evaluate(() => state.sessions[0].session_id);
+  await cue.override("new_session", () => ({ session_id: sid, detail: "Started Claude Code, hosted in Cue" }));
+  await toLoops(page);
+  const box = page.locator('.lpv-ask textarea[data-text="lp-ask"]');
+  await box.fill("Keep the docs links working");
+  await box.press("Enter");
+  const call = await cue.called("new_session");
+  expect(call.args).toMatchObject({ agent: "claude" });
+  expect(call.args.message).toContain("I need a loop: Keep the docs links working");
+  expect(call.args.message).toContain("cue-loop block");
+  await expect(page.locator(".lpv-left .dk-gh").first()).toHaveText("Draft 1");
+  await expect(page.locator(`.lpv-row[data-lp-sel="ask:${sid}"]`)).toHaveClass(/\bon\b/);
+  await expect(page.locator(`.lpv-mid[data-loop-ask="${sid}"]`)).toBeVisible();
+  // Not now: the row goes, back to the ask; the chat itself stays.
+  await page.locator(".lpv-right [data-lp-ask-drop]").click();
+  await expect(page.locator(`.lpv-row[data-lp-sel="ask:${sid}"]`)).toHaveCount(0);
+  await expect(page.locator(".lpv-mid .lpv-ask")).toBeVisible();
 });
 
 test("Start runs the loop and opens it in Loops, picked, on its run; Delete, on its Rules, takes a second press", async ({ cue, page }) => {
@@ -417,19 +440,15 @@ test("round dots: filled done, ringed under way, open to go; past 8 rounds only 
   expect(await turning()).toBe("none");
 });
 
-test("the empty Loops page says the main way in first, ⋯ in any chat then Make this a loop; + New loop and the templates stay", async ({ cue, page }) => {
+test("the empty Loops page asks what a loop should do, with three starters; + New ▾ → New loop opens it from anywhere", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true });
-  await toLoops(page);
-  const card = page.locator(".lp-card");
-  await expect(card.locator(".lp-way-in")).toHaveText("To make one, open the ⋯ menu in any chat and choose Make this a loop. It runs in that chat, with what the chat already knows.");
-  // It's the first thing said about making one: before + New loop and before the templates.
-  const first = await card.evaluate((c) => {
-    const way = c.querySelector(".lp-way-in"), add = c.querySelector("[data-lp-new]"), tpl = c.querySelector(".lp-tpls");
-    return !!(way.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(way.compareDocumentPosition(tpl) & Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-  expect(first).toBe(true);
-  await expect(card.locator("[data-lp-new]")).toHaveText("+ New loop");
-  await expect(card.locator(".lp-tpl")).toHaveCount(4);
+  await page.locator("[data-new-menu]").click();
+  await expect(page.locator(".nw-pop [data-lp-ask-open]")).toHaveText("New loop");
+  await page.locator(".nw-pop [data-lp-ask-open]").click();
+  const ask = page.locator(".lpv-mid .lpv-ask");
+  await expect(ask.locator(".lpv-ask-h")).toHaveText("What should a loop do for you?");
+  await expect(ask.locator("[data-lp-ask-start]")).toHaveCount(3);
+  await expect(ask.locator('textarea[data-text="lp-ask"]')).toBeFocused();
 });
 
 test("Make this a loop starts from the same limits as New loop: 5 rounds, 45 min, $10", async ({ cue, page }) => {

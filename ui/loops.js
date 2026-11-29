@@ -727,16 +727,6 @@ function lpTemplateCards() {
   return lpTemplates.map((t, i) => `<div class="lp-tpl"><b>${esc(t.template)}</b><p>${esc(say[t.template] || "")}</p><div class="lp-code">${t.schedule ? `every      ${esc(lpWhen(t).replace(/^every /, ""))}` : "runs       when you start it"}\ndone when  your check · reviewer\nstops      ${lpPlural(t.max_rounds, "round")} · ${t.time_min} min of work · ${lpUsd(t.spend_usd)}</div><div><button class="btn" data-lp-tpl="${i}">Use</button></div></div>`).join("");
 }
 
-/** The first look, with no loop yet: the main way in first (⋯ → Make this a loop, in a chat), then New loop and the
- *  templates. */
-const lpEmpty = () => `<div class="lp-card">
-  <div class="lp-card-t">No loops yet</div>
-  <div class="lp-card-p">A loop is a goal Cue checks by itself, round by round, until it passes or hits a stop you set.</div>
-  <div class="lp-card-p lp-way-in">To make one, open the ⋯ menu in any chat and choose <b>Make this a loop</b>. It runs in that chat, with what the chat already knows.</div>
-  <div class="lp-card-acts"><button class="btn primary" data-lp-new="1">+ New loop</button><span class="lp-hint">Or write one here, from scratch or from a template.</span></div>
-  <div class="lp-cap">Start from a template</div>
-  <div class="lp-tpls">${lpTemplateCards()}</div>
-</div>`;
 
 /** How a loop or run checks itself, in plain words, with its command behind "show command". */
 function lpChecks(key, cmd, judge, proposing) {
@@ -974,7 +964,7 @@ function lpRanWhen(r) {
 // ---------- the Loops view: the Desk's three columns (#300, option G; #465 E; #951 option B, built in #952) ----------
 // Built from the Desk's own parts and at the Desk's sizes (desk-c.css), so it looks and works as the Desk does. Left,
 // the Desk's sessions column: the head (Loops, how many), the loops as its rows under their state (Needs you, Running,
-// Scheduled, Not run; a once loop that ended, Ran), Add a loop… under them. Middle, as wide as the Desk's chat: the
+// Scheduled, Not run; a once loop that ended, Ran), a + beside Loops (#987). Middle, as wide as the Desk's chat: the
 // loop's session's chat as the Desk draws a session's, its own tabs (Chat · Files · Activity · Agents · Scripts), Cue's
 // rounds in it as quiet divider lines. Right, This loop with its own tabs (Now · Rounds · Rules · Runs): the only place
 // the loop's state is said. With nothing open, how the night went on the right. A loop never takes the whole window.
@@ -1005,10 +995,11 @@ function lpRowWords(e) {
 }
 /** The left column, as the new Desk's sessions (#739, desk-c.css .dkn-side): right on the green, light text. Its head
  *  (Loops, and one count line), then each group as the Desk's machine heading over its loops: the loop's mark (turning
- *  while it runs), its name, a red dot when it waits on you, and a quiet line under it; the open one lime. Add a loop…
- *  at its foot, where the Desk has its own. A laptop's window keeps the names (styles/loops.css); only a small one goes to the
+ *  while it runs), its name, a red dot when it waits on you, and a quiet line under it; the open one lime. The + beside
+ *  Loops opens the ask (#987); chats it started drafting a loop are Draft rows on top.
+ *  A laptop's window keeps the names (styles/loops.css); only a small one goes to the
  *  Desk's strip of dots. */
-function lpvList(list) {
+function lpvList(list, asks = []) {
   const n = (g) => list.filter((e) => lpGroupOf(e) === g).length;
   const sum = [lpPlural(list.length, "loop"), n("live") ? `${n("live")} running` : "", n("needs") ? `${n("needs")} need${n("needs") === 1 ? "s" : ""} you` : ""].filter(Boolean).join(" · ");
   const row = (e, g) => {
@@ -1018,12 +1009,135 @@ function lpvList(list) {
       <div class="dkn-s dk-s2"><span class="dk-w">${esc(lpRowWords(e))}</span></div></div>`;
   };
   const groups = LP_GROUPS.map(([g, label]) => { const es = list.filter((e) => lpGroupOf(e) === g); return es.length ? `<div class="dkn-mg dk-gh${g === "needs" ? " you" : ""}"><b>${label}</b> <span class="n">${es.length}</span></div>${es.map((e) => row(e, g)).join("")}` : ""; }).join("");
-  const qa = `<div class="dkn-foot lpv-qa"><input class="lpv-qa-in" data-lp-qa="1" placeholder="Add a loop…" aria-label="Add a loop: what it should do" spellcheck="false" value="${esc(lpQa)}"/></div>`;
-  return `<nav class="dkn-side lpv-left" aria-label="Loops"><div class="dkn-head"><div class="dkn-dn"><span class="lpv-ric" aria-hidden="true">${lpIcon(16)}</span><b>Loops</b></div><div class="dkn-cnt dk-sub">${esc(sum)}</div></div>`
-    + `<div class="dkn-rule" aria-hidden="true"></div><div class="dkn-list" data-scroll-key="lpv-list">${groups}</div>${qa}</nav>`;
+  const draftRow = (a) => {
+    const on = LP_ASK + a.sid === lpPicked;
+    return `<div class="dkn-ss lpv-row lpv-arow${on ? " on" : ""}" role="button" tabindex="0" data-lp-sel="${esc(LP_ASK + a.sid)}" aria-pressed="${on}">
+      <div class="dkn-n dk-s1">${lpvRowIc("new")}<span class="dkn-nm dk-nm">${esc(lpAskName(a))}</span></div>
+      <div class="dkn-s dk-s2"><span class="dk-w">${esc(lpDraftRowWords(a))}</span></div></div>`;
+  };
+  const drafts = asks.length ? `<div class="dkn-mg dk-gh"><b>Draft</b> <span class="n">${asks.length}</span></div>${asks.map(draftRow).join("")}` : "";
+  const plus = `<button class="lpv-plus" data-lp-ask-open="1" aria-label="New loop"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>`;
+  return `<nav class="dkn-side lpv-left" aria-label="Loops"><div class="dkn-head"><div class="dkn-dn"><span class="lpv-ric" aria-hidden="true">${lpIcon(16)}</span><b>Loops</b>${plus}</div><div class="dkn-cnt dk-sub">${esc(sum)}</div></div>`
+    + `<div class="dkn-rule" aria-hidden="true"></div><div class="dkn-list" data-scroll-key="lpv-list">${drafts}${groups}</div></nav>`;
 }
-/** What's typed in Add a loop… (Enter opens the New loop form with it as the goal). */
-let lpQa = "";
+
+// ---------- Starting a loop by saying what you need (#987, option C of #975) ----------
+// With no loop open, the middle asks "What should a loop do for you?"; the + beside Loops and + New ▾ → New loop open the
+// same ask. Draft it starts a hosted Claude chat in the folder picked, told to write the loop as a cue-loop block (one
+// short question first only if it must); Loops shows that chat as a Draft row, its chat in the middle with the draft's
+// card (Start loop · Edit · Not now). Start loop runs the loop in that same chat, and the row becomes the loop's.
+
+/** The ask's folder (empty: the one it suggests) and whether Draft it is under way. Its words are draft("lp-ask"). */
+let lpAskDir = "", lpAskBusy = false;
+/** The chats the ask started, drafting a loop: { sid, words, project, at }, kept across launches (the newest 20). */
+const LP_ASKS_KEY = "cue.loops.asks", LP_ASK = "ask:";
+const lpDraftChats = (() => { try { const a = JSON.parse(localStorage.getItem(LP_ASKS_KEY)); return Array.isArray(a) ? a.filter((x) => x && x.sid) : []; } catch { return []; } })();
+function lpDraftChatsKeep() { try { localStorage.setItem(LP_ASKS_KEY, JSON.stringify(lpDraftChats.slice(-20))); } catch {} }
+/** The three starters under the ask: each puts its opening words in the box for you to finish. */
+const LP_STARTERS = [["Keep fixing until the tests pass", "once", "Keep fixing until the tests pass: "], ["Check something every morning", "daily", "Every morning at 09:00, check "], ["Find problems and tell me", "a testing loop", "Find problems and tell me, without fixing them: "]];
+/** The newest draft a chat wrote, or null. */
+function lpAskDraft(sid) { let d = null; for (const x of lpDrafts.values()) if (x.sid === sid) d = x; return d; }
+const lpAskName = (a) => { const d = lpAskDraft(a.sid); return d ? lpName(d.draft) : a.words.length > 42 ? `${a.words.slice(0, 41)}…` : a.words; };
+/** A Draft row's quiet line: its project, then drafting, your turn, or the draft waiting to start. */
+function lpDraftRowWords(a) {
+  const s = sessionOf(a.sid);
+  return [a.project ? projLabel(a.project) : "", lpAskDraft(a.sid) ? "draft · not started" : s?.state === "working" ? "drafting…" : "your turn"].filter(Boolean).join(" · ");
+}
+/** The Draft rows: each chat the ask started that's still open and hasn't started its loop. A chat whose loop started
+ *  leaves the list, and if its row was open, its loop is picked in its place. */
+function lpAskRows() {
+  const runs = loopRuns || [];
+  for (let i = lpDraftChats.length - 1; i >= 0; i--) {
+    const a = lpDraftChats[i], run = runs.find((r) => r.session_id === a.sid || r.from === a.sid);
+    const gone = !run && !sessionOf(a.sid) && state.sessions.length && now() - (a.at || 0) > 7 * 86400000;
+    if (!run && !gone) continue;
+    lpDraftChats.splice(i, 1); lpDraftChatsKeep();
+    if (run && lpPicked === LP_ASK + a.sid) lpPick(lpEntries().find((e) => e.runs.some((x) => x.id === run.id))?.key || run.id);
+  }
+  return lpDraftChats.filter((a) => sessionOf(a.sid));
+}
+/** The folders the ask offers: recent ones, the one the window looks at first. */
+function lpAskDirs() {
+  const all = recentFolders().filter(Boolean).slice(0, 12);
+  const here = projFilter && lpCwd(projFilter);
+  return here ? [here, ...all.filter((f) => f !== here)] : all;
+}
+/** The ask, in the middle card. */
+function lpvAsk() {
+  lpvChatSid = null;
+  const dirs = lpAskDirs(), dir = dirs.includes(lpAskDir) ? lpAskDir : dirs[0] || "";
+  const opts = dirs.map((f) => `<option value="${esc(f)}"${f === dir ? " selected" : ""}>${esc(projOf(f))} · ${esc(homeless(f))}</option>`).join("");
+  const starters = LP_STARTERS.map(([t, d], i) => `<button class="lpv-start" data-lp-ask-start="${i}">${esc(t)} <span class="d">· ${esc(d)}</span></button>`).join("");
+  const words = draft("lp-ask").text;
+  return `<div class="dk-card dk-right lpv-mid"><div class="dkn-sp lpv-sp" data-desk-page="ask"><div class="lpv-ask">
+    <h2 class="lpv-ask-h">What should a loop do for you?</h2>
+    <div class="lpv-ask-s">Say it in a line. Cue asks if it needs to, then drafts it for you to start.</div>
+    <textarea class="lpv-ask-in" data-text="lp-ask" rows="3" aria-label="What the loop should do" placeholder="Keep fixing… · Every morning check… · Find problems in…" spellcheck="true">${esc(words)}</textarea>
+    <div class="lpv-starts">${starters}</div>
+    <div class="lpv-ask-f"><label class="lpv-ask-in-l"><span>in</span><select data-lp-ask-dir="1" aria-label="Folder it runs in">${opts || '<option value="">No folder yet</option>'}</select></label><span class="grow"></span><kbd class="lpv-kbd">⌘↵</kbd><button class="btn primary" data-lp-ask-go="1"${lpAskBusy || !dir ? ' aria-disabled="true"' : ""}>${lpAskBusy ? "Starting…" : "Draft it"}</button></div>
+    <div class="lpv-ask-m">Also from + New ▾ → New loop, anywhere in Cue.</div>
+  </div></div></div>`;
+}
+/** The ask opened (the + beside Loops, + New ▾ → New loop): Loops with nothing picked, the box ready to type in. */
+function lpAskOpen() {
+  if (typeof newMenuOpen !== "undefined") newMenuOpen = false;
+  addOn.closeCrewPage?.();
+  lp = null; view = "loops"; lpPick(null);
+  if (loopsList === null) loopsRead();
+  renderMain();
+  document.querySelector('textarea[data-text="lp-ask"]')?.focus();
+}
+/** What the drafting chat is told: your words, and to write the loop as a cue-loop block (the team skill's rule,
+ *  hub/loops/mod.rs team_rules!), asking one short question first only when it must. */
+const LP_ASK_HEAD = "I need a loop: ", LP_ASK_TAIL = "\n\nDraft it for me as a cue-loop block";
+const lpAskMessage = (words) => `${LP_ASK_HEAD}${words}${LP_ASK_TAIL} so I can start it from its card. Look at this folder only as much as you need to pick its check and limits. If one thing you can't work out matters (which check, how often, where), ask me one short question first; otherwise write the block now. Don't start on the work itself.`;
+/** Draft it: a hosted Claude chat in the folder, told what you need; its Draft row opens. */
+async function lpAskGo() {
+  const words = draft("lp-ask").text.trim(), dirs = lpAskDirs(), cwd = dirs.includes(lpAskDir) ? lpAskDir : dirs[0] || "";
+  if (lpAskBusy) return;
+  if (!words) { document.querySelector('textarea[data-text="lp-ask"]')?.focus(); return toast("Say what the loop should do first"); }
+  if (!cwd) return toast("Pick a folder first");
+  lpAskBusy = true; renderMain();
+  try {
+    const name = `Loop: ${words.split(/\s+/).slice(0, 4).join(" ")}`.slice(0, 40);
+    const r = await invoke("new_session", { agent: "claude", cwd, message: lpAskMessage(words), name, perm: savedPerm("claude"), extra: modelFlag() });
+    if (!r?.session_id) throw new Error(r?.detail || "it started without a session");
+    lpDraftChats.push({ sid: r.session_id, words, project: projOf(cwd), at: now() }); lpDraftChatsKeep();
+    draft("lp-ask").text = "";
+    lpPick(LP_ASK + r.session_id);
+  } catch (e) {
+    toast(String(e).startsWith(UNTRUSTED) ? "Cue hasn't started a session in that folder yet: start one there from + New first, then try again" : `Couldn't start it: ${e}`);
+  }
+  lpAskBusy = false;
+  renderMain();
+}
+if (typeof BOX_OWNERS !== "undefined") BOX_OWNERS.push({ owns: (key) => key === "lp-ask", send: () => lpAskGo() });
+/** A Draft row's chat, in the middle: its head, the chat (the draft's card comes after the reply that wrote it), its box. */
+function lpvAskMid(a) {
+  const s = sessionOf(a.sid), sid = a.sid;
+  const head = `<div class="dkh lpv-dkh" data-desk-head="loop"><div class="dkh-r"><h1 class="dkh-t"><span class="lpv-hk">${lpIcon(16)}</span><span class="dkh-k">Loop</span><span class="dkh-sep">·</span><span class="dkh-n">${esc(lpAskName(a))}</span></h1><div class="dkh-acts"><button class="btn small" data-lp-chat="${esc(sid)}">Open its session</button></div></div><div class="dkh-m">${esc(lpDraftRowWords(a))}</div></div>`;
+  const asking = state.items.find((i) => i.session_id === sid && actionableRequest(i));
+  const rd = deskReader(s, asking || null);
+  if (rd) return `<div class="dk-card dk-right lpv-mid">${rd}</div>`;
+  if (lpvChatSid !== sid) { lpvChatSid = sid; lpvChatEnd = true; }
+  // The message the ask sent shows as what you typed, without Cue's words to the chat after it.
+  const you = (m, n) => {
+    const t = String(m?.text ?? ""), at = t.indexOf(LP_ASK_TAIL);
+    if (t.startsWith(LP_ASK_HEAD) && at > 0) return `<div class="cv-you lpv-you"><div class="cv-you-text">${esc(t.slice(LP_ASK_HEAD.length, at)).replace(/\n/g, "<br>")}</div><div class="mg-f"><span class="mg-st">You${m.at_ms ? ` · ${ago(m.at_ms)} ago` : ""}</span></div></div>`;
+    return typeof deskCueNote === "function" ? deskCueNote(m, n) : null;
+  };
+  const rows = deskChatRows(s, { dkOut: false, you }), where = whereNow(null, s);
+  const foot = asking ? `<div class="dk-ask">${askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }))}</div>` : lpvBox(sid, s, "Answer it, or say what to change…", []);
+  return `<div class="dk-card dk-right lpv-mid" data-loop-ask="${esc(sid)}"><div class="dkn-sp lpv-sp" data-desk-page="session">${head}<div class="dkn-spm"><div class="dk-chat lpv-chat" data-scroll-key="lpv-chat:${esc(sid)}">${rows || where ? `${rows}${where}` : `<div class="dk-empty">Starting…</div>`}</div>${foot}</div></div></div>`;
+}
+/** A Draft row's This loop: not started, where Start is, and Not now (the row goes; its chat stays on the Board). */
+function lpvAskRight(a) {
+  const d = lpAskDraft(a.sid);
+  const said = d ? "Its draft is in the chat. Start loop on the card starts it; Edit opens the full form to change more." : "Cue is drafting it in the chat. It may ask you one thing first; then its card shows there with Start loop.";
+  return `<div class="lpv-right lpv-col" data-loop-side="${esc(LP_ASK + a.sid)}"><div class="dk-card dkn-card lpv-rcard"><div class="lpv-rhd"><b>${lpIcon(15)}This loop</b></div>`
+    + `<div class="dk-scroll lpv-rbody"><div class="lpv-body lpv-now"><div class="lpv-sec">${lpvRh("Now")}<div class="lpv-txt"><b>Not started.</b> ${esc(said)}</div></div>`
+    + `<div class="lpv-rcb"><button class="btn small" data-lp-ask-drop="${esc(a.sid)}">Not now</button></div></div></div></div></div>`;
+}
 
 /** Pause and Stop while it runs (Resume while paused); Start or Run now when nothing runs. Quiet, top right. */
 function lpvActs(l, r) {
@@ -1364,10 +1478,10 @@ let lpvChatSid = null, lpvChatEnd = true;
 /** The box under the loop's chat: the Desk's own box to a session (desk/view.js, a session's chat box: two lines,
  *  pictures, the mic, its quick phrases and the suggested reply); Send (or Enter) goes to the session through the
  *  Desk's own send (deskSendBox). */
-function lpvBox(sid, s) {
+function lpvBox(sid, s, placeholder = "Tell its lead… it reads this at the next round", phrases = LP_PHRASES) {
   const key = deskBoxKey({ sid });
-  const top = `<div class="quick">${LP_PHRASES.map((p) => `<button class="qp" data-quick="${esc(key)}" data-phrase="${esc(p)}">${esc(p)}</button>`).join("")}</div>`;
-  return `<div class="foot lpv-foot">${boxHtml({ key, look: "composer", rows: 2, drop: true, lpOwn: true, placeholder: "Tell its lead… it reads this at the next round", top, extra: `<kbd class="lpv-kbd">⌘↵</kbd>`, send: { attrs: `data-desk-send="${esc(key)}"` } })}</div>`;
+  const top = `<div class="quick">${phrases.map((p) => `<button class="qp" data-quick="${esc(key)}" data-phrase="${esc(p)}">${esc(p)}</button>`).join("")}</div>`;
+  return `<div class="foot lpv-foot">${boxHtml({ key, look: "composer", rows: 2, drop: true, lpOwn: true, placeholder, top, extra: `<kbd class="lpv-kbd">⌘↵</kbd>`, send: { attrs: `data-desk-send="${esc(key)}"` } })}</div>`;
 }
 /** A loop's chat's quick phrases (option B), in place of yours: they go to its lead as any message does. */
 const LP_PHRASES = ["Keep going", "Run the tests", "What's left?"];
@@ -1510,7 +1624,7 @@ const LP_STABS = [["chat", "Chat"], ["files", "Files"], ["activity", "Activity"]
 /** The middle card (#952, option B on #951): the loop's session's chat as the Desk draws a session's, as wide as the
  *  Desk's chat: the Desk's one header (the loop's icon, Loop and its name; its project and when it runs on the quiet
  *  line; Open its session), the session's own five tabs, then the chat and its box. Where the loop stands is never
- *  said here: only in This loop on the right. With nothing picked, the chat of the loop that runs (or needs you). */
+ *  said here: only in This loop on the right. With nothing picked, loopsView draws the ask (lpvAsk) instead. */
 function lpvMid(e, picked) {
   const head = (name, meta, acts = "") => `<div class="dkh lpv-dkh" data-desk-head="loop"><div class="dkh-r"><h1 class="dkh-t"><span class="lpv-hk">${lpIcon(16)}</span><span class="dkh-k">Loop</span><span class="dkh-sep">·</span><span class="dkh-n">${name}</span></h1><div class="dkh-acts">${acts}</div></div><div class="dkh-m">${meta || "&nbsp;"}</div></div>`;
   const card = (attrs, inner) => `<div class="dk-card dk-right lpv-mid"${attrs}><div class="dkn-sp lpv-sp" data-desk-page="session">${inner}</div></div>`;
@@ -1552,17 +1666,18 @@ function loopsView() {
   if (lp && !lp.pop) return lpForm();
   const runs = loopRuns || [];
   if (loopsList === null) return `<div class="lp"><div class="lp-body"><div class="quiet-line itab-empty">Reading…</div></div></div>`;
-  if (!loopsList.length && !runs.length) return `<div class="lp"><div class="lp-body">${lpEmpty()}</div></div>`;
+  const asks = lpAskRows();
   const list = lpRanked();
-  if (lpPicked && !list.some((e) => e.key === lpPicked)) lpPick(null);
+  const ask = lpPicked?.startsWith(LP_ASK) ? asks.find((a) => LP_ASK + a.sid === lpPicked) : null;
+  if (lpPicked && !ask && !list.some((e) => e.key === lpPicked)) lpPick(null);
   const picked = lpPicked && list.find((e) => e.key === lpPicked);
-  // Nothing picked: the chat follows the loop that runs, else the one that needs you.
-  const side = picked || list.find((e) => e.r && lpLive(e.r)) || list.find((e) => e.r && lpNeeds(e.r)) || null;
   // Was the chat at its end before this draw? (Still the old page here.)
   const c = document.querySelector(".lpv-chat");
   if (c) lpvChatEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 40;
   queueMicrotask(lpvSettle);
-  return `<div class="board dk-board lpv lpv-c dk-c">${lpvList(list)}${lpvMid(side, !!picked)}${picked ? lpvRight(picked) : lpvDay(list)}</div>`;
+  // Nothing picked: the ask (#987); a Draft row: its chat and This loop.
+  const mid = ask ? lpvAskMid(ask) : picked ? lpvMid(picked, true) : lpvAsk();
+  return `<div class="board dk-board lpv lpv-c dk-c">${lpvList(list, asks)}${mid}${ask ? lpvAskRight(ask) : picked ? lpvRight(picked) : lpvDay(list)}</div>`;
 }
 
 // ---------- the New loop form ----------
@@ -2807,12 +2922,6 @@ document.addEventListener("input", (e) => {
     if (n) n.textContent = `${e.target.value.length} of ${LP_RULE_MAX}`;
   } else if (e.target.dataset?.lpNoteText && lpNoteEdit) lpNoteEdit.text = e.target.value;
 });
-// Add a loop… (as the Desk's Add an item…): Enter opens the New loop form with it as the goal; Esc empties it.
-document.addEventListener("keydown", (e) => {
-  if (!e.target.dataset?.lpQa || e.isComposing) return;
-  if (e.key === "Enter") { e.preventDefault(); const goal = e.target.value.trim(); lpQa = ""; lpOpen(goal ? { goal } : null); }
-  else if (e.key === "Escape" && lpQa) { e.preventDefault(); e.stopPropagation(); lpQa = ""; e.target.value = ""; }
-});
 // In a note's box Enter keeps it; Esc in a note's or a rule's box leaves the edit, its words dropped (as Cancel).
 document.addEventListener("keydown", (e) => {
   const note = e.target.dataset?.lpNoteText, rule = e.target.dataset?.lpRuleText;
@@ -2875,8 +2984,8 @@ document.addEventListener("click", (e) => {
 });
 
 // ---------- typing and clicking ----------
+document.addEventListener("change", (e) => { if (e.target.dataset?.lpAskDir) lpAskDir = e.target.value; });
 document.addEventListener("input", (e) => {
-  if (e.target.dataset?.lpQa) { lpQa = e.target.value; return; }
   if (e.target.dataset?.lpFix && lpFix) { lpFix.text = e.target.value; return; }
   if (e.target.dataset?.lpChangeText && lpChange) { lpChange.text = e.target.value; return; }
   if (e.target.dataset?.lpRaiseTo) { lpRaise = e.target.value; return; }
@@ -2908,6 +3017,18 @@ document.addEventListener("click", (e) => {
   // The Loops tab is the way back to Loops' own page: a crew page opened within it closes.
   if (on("[data-view]")?.dataset.view === "loops") { if (addOn.closeCrewPage?.("loops")) renderMain(); lpLookedNow(); return loopsRead(); }
   if (on("[data-lp-new]")) return lpOpen();
+  if (on("[data-lp-ask-open]")) { e.stopPropagation(); return lpAskOpen(); }
+  if (on("[data-lp-ask-go]")) return lpAskGo();
+  const starter = on("[data-lp-ask-start]");
+  if (starter) {
+    const t = LP_STARTERS[Number(starter.dataset.lpAskStart)]?.[2] || "";
+    draft("lp-ask").text = t; renderMain();
+    const box = document.querySelector('textarea[data-text="lp-ask"]');
+    if (box) { box.focus(); box.setSelectionRange(t.length, t.length); }
+    return;
+  }
+  const askDrop = on("[data-lp-ask-drop]");
+  if (askDrop) { const i = lpDraftChats.findIndex((a) => a.sid === askDrop.dataset.lpAskDrop); if (i >= 0) { lpDraftChats.splice(i, 1); lpDraftChatsKeep(); } lpPick(null); return renderMain(); }
   const tpl = on("[data-lp-tpl]");
   if (tpl) return lpOpen(lpTemplates?.[Number(tpl.dataset.lpTpl)] || null);
   const draft = on("[data-lp-draft]");
