@@ -259,8 +259,8 @@ async function attach(key, files) {
 // afresh, a redraw for something elsewhere (its steps landing late) replaced the card's tab row too.
 const keptChat = (live, fresh) => patchKids(live, fresh, false);
 const keptList = (live, fresh) => deskListPatch(live, fresh);
-/** The Board's (and the mini window's) open chat, by its mark (chatBox), and the sweep along its top: kept as it runs,
- *  its class and speed as the draw has them (#1003). */
+/** The Board's (and the mini window's) open chat, by its mark (chatBox), and the sweep along its top, by its session:
+ *  kept as it runs, its class and speed as the draw has them (#1003). */
 const keptSweep = () => {};
 const KEPT_IN_PLACE = [[".dk-ipane [data-thread-for]", "threadFor", keptChat], [".dk-chat[data-desk-chat]", "deskChat", keptChat],
   [".dk-rd[data-scroll-key]", "scrollKey", keptChat], [".dk-ptabs + .dk-pane[data-scroll-key]", "scrollKey", keptChat],

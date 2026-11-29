@@ -41,7 +41,8 @@ body.mini { overflow: hidden; font-size: var(--type-body); }
 /* Under the head, Cue's own chat (mini.js drawPane; chat.css and the rest): its pane flat in the panel, not a card of
    its own, its padding a step tighter for the narrower width. */
 /* Not a size container (sessions.css): its narrow rules are for the pane's head, which isn't drawn here, and Chromium
-   crashed on the kept chat's move out of a size container and back (chat/patch.js liftChat, with moveBefore). */
+   crashed on the kept chat's move out of a size container and back (when the chat was lifted out on each draw, with
+   moveBefore; it now stays in place, chat/patch.js drawAround). */
 .m-chat .active-pane { border-radius: 0; box-shadow: none; background: transparent; color: inherit; overflow: clip; container-type: normal; }
 .m-chat .ap-chat { padding: 12px 16px 8px; }
 /* Send to… opens over Cue's window, which this isn't, and the tips teach that window's keys: they're there in Cue. */
