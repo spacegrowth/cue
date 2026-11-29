@@ -1522,7 +1522,7 @@ function lpvMid(e, picked) {
   const hd = head(esc(e.name), meta, open);
   if (!s) { const [chat] = lpvChat(e, r); return card(attrs, `${hd}<div class="dkn-spm">${chat}</div>`); }
   const tab = LP_STABS.some(([t]) => t === lpvSTab.get(sid)) ? lpvSTab.get(sid) : "chat";
-  const nFiles = (s.changes?.files || []).length;
+  const nFiles = r?.base ? (lpRunOwn(r).files || []).length : 0;
   const tabs = `<div class="dkn-stabs lpv-stabs"><span class="tabtrk" role="tablist">${LP_STABS.map(([t, label]) => `<button class="dkn-stab${t === tab ? " on" : ""}" role="tab" aria-selected="${t === tab}" data-lpv-stab="${t}" data-sid="${esc(sid)}">${label}${t === "files" && nFiles ? ` <span class="n">${nFiles}</span>` : ""}</button>`).join("")}</span></div>`;
   if (tab === "chat") {
     const [chat, rd] = lpvChat(e, r);
@@ -1530,7 +1530,7 @@ function lpvMid(e, picked) {
     return card(attrs, `${hd}${tabs}<div class="dkn-spm">${chat}</div>`);
   }
   lpvChatSid = null;
-  const body = tab === "files" ? `<div class="dk-pane dkn-sfiles" data-scroll-key="lpv-files:${esc(sid)}">${deskSessFiles(sid) || `<div class="dk-quiet">Nothing changed yet.</div>`}</div>`
+  const body = tab === "files" ? `<div class="dk-pane dkn-sfiles" data-scroll-key="lpv-files:${esc(sid)}">${lpvFilesTab(r)}</div>`
     : `<div class="dk-pane lpv-bg" data-scroll-key="lpv-${tab}:${esc(sid)}">${bgPage(sid, tab)}</div>`;
   return card(attrs, `${hd}${tabs}<div class="dkn-spm">${body}</div>`);
 }
@@ -1701,22 +1701,59 @@ function lpvChangedFiles(r) {
   const files = r.changes.files, more = files.length - 8;
   return `<div class="lpv-files">${files.slice(0, 8).map((f, n) => `<button class="lpv-file" data-lp-file="${esc(r.id)}" data-lp-n="${n}">${esc(f.path)}</button>`).join("")}${more > 0 ? `<div class="lpv-meta">and ${more} more</div>` : ""}</div>`;
 }
-/** Run `id`'s changes since it began over the page (diff_overlay.js), file `n` picked: every Diff of a loop (its
- *  cards, its review, its round page) and each of Now's Changed files open here, read once per click. The files in the
- *  order Changed lists them; while it runs (no Changed yet), as its diff has them. Never the session's Files tab, which
- *  counts from the session's latest turn, not from the run's start, so it read "No files changed" for a loop that had. */
-async function lpShowFile(id, n = 0) {
+/** Run id → { key, files (null while read), all }: what the run itself changed (lpRunOwn), read again as its round,
+ *  state or step moves on. */
+const lpOwn = new Map();
+/** Runs whose Files tab shows every file, after "and N more files ›". */
+const lpvFilesAll = new Set();
+/** What run `r` itself changed since it began (#983): its folder's diff since then (loop_run_diff), each file in it
+ *  that its session (or a helper of its) edited, as the session's log says, since other sessions working in the
+ *  same folder show in that diff too. With no log to read, the folder's diff; where git can't be read here (a run on
+ *  another machine), the files Cue counted, without their lines. `all`: the folder's whole diff. */
+async function lpOwnRead(r) {
+  const s = sessionOf(r.session_id) || (state.live || []).find((q) => q.session_id === r.session_id) || {};
+  const [text, edited] = await Promise.all([invoke("loop_run_diff", { id: r.id }),
+    s.transcript_path ? invoke("diff_git", { op: "edited", folder: s.cwd || r.cwd || "", machine: s.machine || null, against: null, path: null, transcript: s.transcript_path }).catch(() => null) : null]);
+  const all = text ? diffParse(text).files : (r.changes?.files || []).map((c) => ({ lines: [], isNew: false, ...c }));
+  if (!edited) return { files: all, all };
+  const mine = (edited.files || []).map((f) => f.path || "");
+  return { files: all.filter((f) => mine.some((p) => p === f.path || p.endsWith(`/${f.path}`))), all };
+}
+/** Run `r`'s own changes (lpOwnRead), read once per round, state and step, the page drawn again once read. */
+function lpRunOwn(r) {
+  const key = JSON.stringify([r.round, r.status, r.step || "", r.changes?.files?.length || 0]), had = lpOwn.get(r.id);
+  if (had?.key === key) return had;
+  const rec = { key, files: had?.files || null, all: had?.all || [] };
+  lpOwn.set(r.id, rec);
+  lpOwnRead(r).then((got) => Object.assign(rec, got), () => { rec.files = rec.files || []; })
+    .then(() => { if (lpOwn.get(r.id) === rec && view === "loops") renderMain(); });
+  return rec;
+}
+/** The loop's Files tab (#983): what the run itself changed since it began, biggest first as the Desk lists files,
+ *  a click on one opening it over the page (lpShowFile), "and N more files ›" showing the rest here. */
+function lpvFilesTab(r) {
+  if (!r.base) return `<div class="dk-quiet">Its folder isn't a git repo with a commit, so Cue can't say what it changed.</div>`;
+  const o = lpRunOwn(r);
+  if (!o.files) return deskPsec("Changed since it began", `<div class="ib-dim">Reading git…</div>`, "dk-pfiles");
+  if (!o.files.length) return `<div class="dk-quiet">It hasn't changed a file since it began.</div>`;
+  const files = deskBySize(o.files), id = esc(r.id);
+  return deskPsec(`Changed since it began · ${files.length}`, fileListHtml(files, { attrs: (n) => `data-lp-file="${id}" data-lp-path="${esc(files[n].path)}"`,
+    more: `data-lp-files-all="${id}"`, max: lpvFilesAll.has(r.id) ? files.length : DESK_PFILES }), "dk-pfiles");
+}
+/** Run `id`'s changes since it began over the page (diff_overlay.js), `path` (else the first) picked: every Diff of
+ *  a loop (its cards, its review, its round page), its Files tab and Now's Changed open here, read once per click.
+ *  Its own files (lpOwnRead), biggest first, as its Files tab lists them; a file of Changed that another session made
+ *  opens among the folder's whole diff. Never the session's Files tab, which counts from the session's latest turn,
+ *  not from the run's start, so it read "No files changed" for a loop that had. */
+async function lpShowFile(id, path = "") {
   const r = (loopRuns || []).find((x) => x.id === id);
   if (!r) return;
   if (!r.base) return toast("Its folder isn't a git repo with a commit, so Cue can't say what it changed");
-  let text;
-  try { text = await invoke("loop_run_diff", { id }); } catch (e) { return toast(`Couldn't read its changes: ${e}`); }
-  const got = diffParse(text).files, byPath = new Map(got.map((f) => [f.path, f]));
-  const files = r.changes?.files?.length
-    ? r.changes.files.map((c) => ({ lines: [], isNew: false, ...(byPath.get(c.path) || got.find((f) => f.path.endsWith(`/${c.path}`) || c.path.endsWith(`/${f.path}`)) || {}), path: c.path, add: c.add, del: c.del }))
-    : got;
+  let got;
+  try { got = await lpOwnRead(r); } catch (e) { return toast(`Couldn't read its changes: ${e}`); }
+  const own = deskBySize(got.files), files = !path || own.some((f) => f.path === path) ? own : deskBySize(got.all);
   if (!files.length) return toast("It hasn't changed a file since it began");
-  diffOverlay(lpRunName(r), "Changed since it began", files, n);
+  diffOverlay(lpRunName(r), "Changed since it began", files, Math.max(0, files.findIndex((f) => f.path === path)));
 }
 
 // ---------- on the Board (G17) and in a chat's ⋯ (G18) ----------
@@ -2922,7 +2959,9 @@ document.addEventListener("click", (e) => {
   const diff = on("[data-lp-diff]");
   if (diff) return lpShowFile(diff.dataset.lpDiff);
   const file = on("[data-lp-file]");
-  if (file) return lpShowFile(file.dataset.lpFile, +file.dataset.lpN);
+  if (file) return lpShowFile(file.dataset.lpFile, file.dataset.lpPath ?? (loopRuns || []).find((x) => x.id === file.dataset.lpFile)?.changes?.files?.[+file.dataset.lpN]?.path ?? "");
+  const filesAll = on("[data-lp-files-all]");
+  if (filesAll) { lpvFilesAll.add(filesAll.dataset.lpFilesAll); return renderMain(); }
   const fixOpen = on("[data-lp-fix-open]");
   if (fixOpen) { lpFix = { id: fixOpen.dataset.lpFixOpen, text: "" }; renderMain(); return document.getElementById("lp-fix")?.focus(); }
   if (on("[data-lp-fix-close]")) { lpFix = null; return renderMain(); }

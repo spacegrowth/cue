@@ -1,6 +1,7 @@
 // Fakes for src-tauri/src/extensions.rs: the installed extensions, switching them on, what they did, and the git
 // and program calls their pages make. ?xt=1: three of them: one on, one updated and asking for more, one off.
-// And the read-only git Cue's own Files tab reads (diff_git): nothing changed, unless ?diff=1 (two files edited).
+// And the read-only git Cue's own Files tab reads (diff_git): nothing changed, unless ?diff=1 (two files edited) or
+// ?edited=a,b (those files).
 CueBridge.area("extensions", (w) => {
   const root = "/Users/me/Library/Application Support/dev.spacegrowth.cue/extensions";
   const ext = (name, title, version, capabilities, o = {}) => ({ name, title, version, capabilities, programs: [], on: true, enabled: true, pending_capabilities: [], pending_programs: [], folder: `${root}/${name}`, ...o });
@@ -32,7 +33,8 @@ CueBridge.area("extensions", (w) => {
     ext_git: ({ op }) => ({ code: 0, stdout: op === "diff" ? "diff --git a/src/board.ts b/src/board.ts\n+  footer.push(fmt(total));\n" : "", ms: 12 }),
     ext_program: ({ program }) => ({ code: 0, stdout: `${program}: ok\n`, stderr: "" }),
     // A repo's top is its folder's first two levels (/work/site/docs → /work/site).
-    diff_git: ({ op, folder }) => op === "edited" ? { files: w.q.has("diff") ? edited(folder) : [], ms: 30 }
+    // &edited=a,b: the session's log says it edited those files (each under its folder), as their diff says.
+    diff_git: ({ op, folder }) => op === "edited" ? { files: w.q.has("diff") ? edited(folder) : w.q.has("edited") ? w.q.get("edited").split(",").filter(Boolean).map((p) => ({ path: `${folder}/${p}`, new: false, by: "", diff: "" })) : [], ms: 30 }
       : op === "toplevel" ? { code: 0, stdout: `${(folder.match(/^\/[^/]+\/[^/]+/) || [folder])[0]}\n`, ms: 4 }
       : { code: 0, stdout: "", ms: 8 },
   };
