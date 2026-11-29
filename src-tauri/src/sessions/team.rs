@@ -602,26 +602,21 @@ impl Sessions {
         any
     }
 
-    /// The Team switch on `sid`'s box: "on", "off", or "" (auto: the lead decides).
-    pub fn team_mode(&self, sid: &str) -> String {
-        self.0.get(sid).map(|s| s.team_mode.clone()).unwrap_or_default()
-    }
-
-    /// The lead's crew commit setting: "clean" (commit a crew member's work once its review is clean) or "" (wait).
-    pub fn crew_commit(&self, sid: &str) -> String {
-        self.0.get(sid).map(|s| s.crew_commit.clone()).unwrap_or_default()
-    }
+    // A session's own Crew switch, commit and Review settings are read through hub/team/crew_set.rs `crew_now`, which
+    // adds its Desk's choices (#943).
 
     pub fn set_crew_commit(&mut self, sid: &str, mode: &str) -> bool {
         let Some(s) = self.0.get_mut(sid) else { return false };
         // "" (the default): Cue handles a review itself; "wait": every review waits for you.
-        s.crew_commit = if mode == "wait" { mode.to_string() } else { String::new() };
+        // "auto" spelled out: picked over its Desk's Ask me (hub/team/crew_set.rs `own_pick`).
+        s.crew_commit = if matches!(mode, "wait" | "auto") { mode.to_string() } else { String::new() };
         true
     }
 
     pub fn set_team_mode(&mut self, sid: &str, mode: &str) -> bool {
         let Some(s) = self.0.get_mut(sid) else { return false };
-        s.team_mode = if matches!(mode, "on" | "off") { mode.to_string() } else { String::new() };
+        // "auto" spelled out: picked over its Desk's choice (hub/team/crew_set.rs `own_pick`).
+        s.team_mode = if matches!(mode, "on" | "off" | "auto") { mode.to_string() } else { String::new() };
         true
     }
 

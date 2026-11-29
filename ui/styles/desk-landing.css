@@ -219,3 +219,19 @@
   .dk-sth { display: none; }
   .dk-sessions :is(.dk-srow, .dk-lcard) .dk-st { flex: 0 1 auto; }
 }
+/* New Desk in steps (#943 option F): a progress line of four bars, then the step's rows (Desk settings' own, sheets.css
+   .ld-q), Ready's lines, Back and Next in the foot. */
+.nd-prog { display: flex; align-items: center; gap: 6px; margin: -2px 0 4px; color: var(--muted); font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 600; }
+.nd-bar { flex: none; width: 22px; height: 4px; border-radius: 2px; background: var(--line); }
+.nd-bar.on { background: var(--accent); }
+.nd-prog-t { margin-left: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nd-s1 { display: flex; flex-direction: column; gap: 6px; }
+.nd-s1[hidden], .nd-sn[hidden] { display: none; }
+.nd-sn { display: flex; flex-direction: column; min-width: 0; }
+.nd-who { color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); overflow-wrap: anywhere; }
+.nd-grp { padding: 14px 0 2px; color: var(--muted); font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.nd-kv { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.nd-kv b { flex: none; width: 120px; color: var(--ink); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; }
+.nd-kv-t { flex: 1; min-width: 0; color: var(--ink); font-size: var(--type-body); overflow-wrap: anywhere; }
+/* Back and Next stay in sight while a tall step scrolls in a small window. */
+.nd > .nd-acts { position: sticky; bottom: -20px; z-index: 1; margin: 12px -22px -20px; padding: 10px 22px 20px; background: var(--panel); border-top: 1px solid var(--line); }

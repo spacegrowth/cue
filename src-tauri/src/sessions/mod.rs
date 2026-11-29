@@ -462,16 +462,11 @@ impl Sessions {
         }
     }
 
-    /// The lead's Review setting for its crew: "always", "never", "commit" (none, committed as it finishes), or ""
-    /// (only code in a git repository).
-    pub fn crew_review(&self, sid: &str) -> String {
-        self.0.get(sid).map(|s| s.crew_review.clone()).unwrap_or_default()
-    }
-
     /// The lead's Review setting set ("always", "never" or "commit"; anything else is the default); false when it's gone.
     pub fn set_crew_review(&mut self, sid: &str, mode: &str) -> bool {
         let Some(s) = self.0.get_mut(sid) else { return false };
-        s.crew_review = if matches!(mode, "always" | "never" | "commit") { mode.to_string() } else { String::new() };
+        // "code" spelled out: picked over its Desk's choice (hub/team/crew_set.rs `own_pick`).
+        s.crew_review = if matches!(mode, "always" | "never" | "commit" | "code") { mode.to_string() } else { String::new() };
         true
     }
 
