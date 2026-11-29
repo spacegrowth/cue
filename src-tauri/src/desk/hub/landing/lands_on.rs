@@ -146,8 +146,9 @@ impl Hub {
 
     /// git `args` in `dir` here, reaching machines over Cue's own link, capped as every network call is.
     fn link_git(&self, dir: &str, args: &[&str]) -> Result<(), String> {
+        let w = crate::safe_git::words(dir, &[], args);
         let mut cmd = std::process::Command::new(crate::safe_git::git_bin());
-        cmd.arg("-C").arg(dir).args(args);
+        cmd.args(&w[1..]);
         link_env(&mut cmd);
         let out = self.net_run(&mut cmd)?;
         if out.status.success() { Ok(()) } else { Err(crate::safe_git::last_words(&String::from_utf8_lossy(&out.stderr))) }
@@ -173,7 +174,7 @@ impl Hub {
         let d = if machine.is_empty() { crate::safe_git::sh_quote(folder) } else { crate::machines::remote_dir(folder) };
         let (q, onto) = (crate::safe_git::sh_quote, &p.onto);
         let script = format!(
-            r#"cd {d} 2>/dev/null || exit 0
+            r#"{g}cd {d} 2>/dev/null || exit 0
 l={l}; b={b}
 git merge-base --is-ancestor "refs/heads/$b" "$l" 2>/dev/null || exit 0
 if [ "$(git symbolic-ref -q --short HEAD)" = "$b" ]; then
@@ -182,6 +183,7 @@ elif ! git worktree list --porcelain 2>/dev/null | grep -qxF "branch refs/heads/
   git update-ref "refs/heads/$b" "$l" >/dev/null 2>&1
 fi
 exit 0"#,
+            g = crate::safe_git::SH_GIT,
             l = q(&landed),
             b = q(onto),
         );
@@ -326,7 +328,7 @@ pub(crate) fn land_script(folder: &str, onto: &str, id: &str, message: &str, che
             .collect()
     };
     format!(
-        r#"cd {d} 2>/dev/null || {{ echo error; echo "the project's folder isn't there"; exit 0; }}
+        r#"{g}cd {d} 2>/dev/null || {{ echo error; echo "the project's folder isn't there"; exit 0; }}
 top=$(pwd); b={b}; w={w}; log=$(mktemp)
 x=$(git rev-parse --git-common-dir 2>/dev/null) || {{ echo error; echo "it isn't a copy of the project"; exit 0; }}
 case "$x" in /*) ;; *) x="$top/$x";; esac
@@ -354,6 +356,7 @@ echo landed; echo "$new"
 cd "$top"
 {after}echo done
 exit 0"#,
+        g = crate::safe_git::SH_GIT,
         b = q(onto),
         w = q(&item_ref(id)),
         m = q(message),
@@ -440,6 +443,14 @@ mod tests {
         g(&["update-ref", &item_ref("7"), "work"]);
         g(&["switch", "-q", "main"]);
         let folder = dir.to_string_lossy().to_string();
+        // Hooks planted in the project there, each refusing and leaving a file: none runs.
+        for h in ["pre-commit", "commit-msg", "post-checkout", "post-merge", "reference-transaction"] {
+            let f = dir.join(".git/hooks").join(h);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(&f, format!("#!/bin/sh\ntouch '{}/hook-{h}'\nexit 1\n", dir.display())).unwrap();
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
         // A failing check lands nothing.
         let said = run_at("", &land_script(&folder, "main", "7", "Thing (#7)", &["test -f nope".into()], &[]), SYNC_LIMIT).unwrap();
         assert!(matches!(read_landed(&said, "", "main"), Landed::Back(q) if q.contains("check failed")), "{said}");
@@ -449,6 +460,8 @@ mod tests {
         assert!(matches!(read_landed(&said, "", "main"), Landed::On(_)), "{said}");
         assert_eq!(g(&["log", "-1", "--format=%s", "main"]), "Thing (#7)");
         assert!(dir.join("b.txt").exists() && dir.join("after-ran").exists());
+        let ran: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("hook-")).collect();
+        assert!(ran.is_empty(), "these ran: {ran:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

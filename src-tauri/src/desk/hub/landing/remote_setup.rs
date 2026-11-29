@@ -100,7 +100,7 @@ const TREES: &str = crate::desk::hub::landing::trees::TREES;
 /// it is uncommitted, ignored files too (its branch stays). Says on its first line what happened, then the copy's full
 /// path, or git's words when it failed.
 fn own_copy_script(folder: &str, id: &str, branch: &str, remote: &str, from: &str, keep: &[String]) -> String {
-    let d = crate::machines::remote_dir(folder);
+    let (d, g) = (crate::machines::remote_dir(folder), crate::safe_git::SH_GIT);
     let q = crate::safe_git::sh_quote;
     let t = q(&format!("{TREES}/desk-{id}"));
     let (b, from) = (q(branch), q(from));
@@ -110,7 +110,7 @@ fn own_copy_script(folder: &str, id: &str, branch: &str, remote: &str, from: &st
     let keep: Vec<&str> = keep.iter().map(String::as_str).filter(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).collect();
     let keep = q(&format!(" {} ", keep.join(" ")));
     format!(
-        r#"cd {d} 2>/dev/null || {{ echo failed; echo "the folder isn't there"; exit 0; }}
+        r#"{g}cd {d} 2>/dev/null || {{ echo failed; echo "the folder isn't there"; exit 0; }}
 if [ -d {t} ] && git -C {t} rev-parse --git-dir >/dev/null 2>&1; then echo there; (cd {t} && pwd); exit 0; fi
 x=$(git rev-parse --git-common-dir 2>/dev/null) || {{ echo failed; echo "it isn't a copy of the project"; exit 0; }}
 for c in {trees}/desk-*; do [ -d "$c" ] || continue; case {keep} in *" ${{c##*/desk-}} "*) continue;; esac; [ -z "$(git -C "$c" status --porcelain --ignored 2>/dev/null)" ] && git worktree remove "$c" >/dev/null 2>&1; done

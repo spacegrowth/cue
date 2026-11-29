@@ -531,7 +531,7 @@ fn commit_only(machine: &str, folder: &str, paths: &[String], message: &str) -> 
     if !addable.is_empty() {
         git_said(machine, folder, &[], &[&["add", "-A", "--"][..], &addable].concat()).map_err(|why| because(format!("Not committed: git couldn't add the files in {name}"), &why))?;
     }
-    git_said(machine, folder, &[], &[&["commit", "--only", "-q", "-m", message, "--"][..], &p].concat()).map_err(|why| because(format!("Not committed: git didn't commit the files in {name}"), &why))?;
+    git_said(machine, folder, &[], &[&["commit", "--only", "-q", "--no-verify", "-m", message, "--"][..], &p].concat()).map_err(|why| because(format!("Not committed: git didn't commit the files in {name}"), &why))?;
     Ok(git(machine, folder, &[], &["rev-parse", "--short", "HEAD"]).map(|o| o.trim().to_string()).unwrap_or_default())
 }
 
@@ -577,7 +577,7 @@ fn commit_parts(folder: &str, paths: &[String], parts: &[&Part], message: &str) 
         if git("", folder, &[], &["rev-parse", "-q", "--verify", "HEAD^{commit}"]).map(|h| h.trim().to_string()) != head {
             return Err(format!("Not committed: {name} got a new commit meanwhile"));
         }
-        git_said("", folder, &env, &["commit", "-q", "-m", message]).map_err(|why| because(format!("Not committed: git didn't commit the files in {name}"), &why))
+        git_said("", folder, &env, &["commit", "-q", "--no-verify", "-m", message]).map_err(|why| because(format!("Not committed: git didn't commit the files in {name}"), &why))
     })();
     let _ = std::fs::remove_file(&index);
     made?;
