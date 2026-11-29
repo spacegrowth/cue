@@ -31,6 +31,19 @@ fn decision(behavior: &str) -> Answer {
 const NEW: &str = include_str!("fixtures/codex_new.jsonl");
 
 #[test]
+fn a_queued_user_message_is_reported_as_external_input() {
+    let (mut codex, _) = run(NEW, Start::New("x".into()));
+    let notification = json!({
+        "method": "item/completed",
+        "params": { "item": {
+            "type": "userMessage", "id": "item-1", "clientId": "queue-client",
+            "content": [{ "type": "text", "text": "hi" }]
+        }}
+    });
+    assert_eq!(codex.read(&notification.to_string()).0, vec![HostedEvent::ExternalInput { text: "hi".into() }]);
+}
+
+#[test]
 fn desk_context_travels_with_a_display_placeholder() {
     let (mut c, _) = run(NEW, Start::New("x".into()));
     let context = "<desk id=\"d1\" name=\"Café\" project=\"cue\">\nOther session (sid:abcdef, 142k)\n</desk>\n\n";

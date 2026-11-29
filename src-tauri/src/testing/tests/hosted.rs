@@ -32,6 +32,17 @@ pub(super) fn running(w: &World, message: &str) -> String {
     sid
 }
 
+#[test]
+fn externally_queued_input_appears_in_the_chat_while_a_turn_is_running() {
+    let w = World::new();
+    let sid = running(&w, "begin");
+    w.hosted_says(&sid, HostedEvent::ExternalInput { text: "hi".into() });
+    turn_ends(&w, &sid, "Hello.");
+    let snapshot = w.snapshot();
+    let thread = snapshot.session(&sid)["thread"].as_array().unwrap();
+    assert_eq!(thread.iter().filter(|e| e["role"] == "you" && e["text"] == "hi").count(), 1);
+}
+
 /// `sid` at the end of a turn that said `reply`.
 pub(super) fn turn_ends(w: &World, sid: &str, reply: &str) {
     w.hosted_says(sid, HostedEvent::TurnEnded { text: reply.into(), failed: false, cost_usd: 0.25, unprompted: false });
@@ -595,6 +606,14 @@ fn the_watcher_leaves_a_hosted_session_to_its_own_exit_report() {
     assert!(w.hub().session_origin(&sid).is_some(), "not dropped: an exit is the session's to report, and it pauses it");
 }
 
+/// What Claude reports for a `/rename` it ran: a turn of one line, no model.
+fn renamed_turn(w: &World, sid: &str, name: &str) {
+    w.hosted_says(sid, HostedEvent::TurnStarted);
+    w.hosted_says(sid, HostedEvent::Said { text: format!("Session renamed to: {name}"), agent: None });
+    w.hosted_says(sid, HostedEvent::TurnEnded { text: format!("Session renamed to: {name}"), failed: false, cost_usd: 0.0, unprompted: true });
+    w.settle();
+}
+
 #[test]
 fn renaming_it_sends_claude_its_rename_and_the_turn_that_reports_it_isnt_shown() {
     let w = World::new();
@@ -666,14 +685,6 @@ fn one_running_under_a_made_up_name_is_sent_cues_name_once_it_is_idle() {
     assert_eq!(renames().len(), 1);
     assert_eq!(w.snapshot().session(&sid)["name"], "trial");
     crate::live::set_claude(vec![]);
-}
-
-/// What Claude reports for a `/rename` it ran: a turn of one line, no model.
-fn renamed_turn(w: &World, sid: &str, name: &str) {
-    w.hosted_says(sid, HostedEvent::TurnStarted);
-    w.hosted_says(sid, HostedEvent::Said { text: format!("Session renamed to: {name}"), agent: None });
-    w.hosted_says(sid, HostedEvent::TurnEnded { text: format!("Session renamed to: {name}"), failed: false, cost_usd: 0.0, unprompted: true });
-    w.settle();
 }
 
 #[test]

@@ -163,7 +163,11 @@ impl Codex {
             Some("userMessage") => {
                 self.prompted = true;
                 let text = item.get("content").and_then(Value::as_array).into_iter().flatten().filter_map(|c| c.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n");
-                vec![HostedEvent::Taken { text }]
+                if item.get("clientId").and_then(Value::as_str).is_some_and(|id| !id.is_empty()) {
+                    vec![HostedEvent::ExternalInput { text }]
+                } else {
+                    vec![HostedEvent::Taken { text }]
+                }
             }
             Some("agentMessage") => {
                 let text = str_of(item, "text");

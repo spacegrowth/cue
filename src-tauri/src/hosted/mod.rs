@@ -84,6 +84,8 @@ pub enum HostedEvent {
     TurnStarted,
     /// A message of yours Claude has now taken: at once when it's idle, at its next step when it's busy.
     Taken { text: String },
+    /// Input submitted by another Codex client, identified by a client ID Cue did not supply.
+    ExternalInput { text: String },
     /// A message of yours it turned down, and why (Pi with no key for its model, say): it won't read it.
     NotTaken { text: String, why: String },
     /// Its words. `agent`: the tool call that started the agent saying them; None for the session itself.

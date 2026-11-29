@@ -378,6 +378,16 @@ impl Hub {
         match e {
             HostedEvent::TurnStarted => self.hosted_turn_started(origin),
             HostedEvent::Taken { text } => self.hosted_taken(origin, text),
+            HostedEvent::ExternalInput { text } => {
+                if !text.trim().is_empty() {
+                    self.hosted_at_work(origin.clone());
+                    self.write(|st| {
+                        st.sessions.note_yours(&origin.session_id, &text, &[], crate::config::context_keep());
+                        st.sessions.set_prompt(&origin.session_id, &text);
+                    });
+                    self.changed();
+                }
+            }
             HostedEvent::NotTaken { text, why } => self.hosted_not_taken(&origin, &text, &why),
             // Its own lines only: a teammate's (`agent`) and its tasks' news come while its turn has ended too.
             HostedEvent::Said { agent: None, .. } | HostedEvent::ToolCall { agent: None, .. } | HostedEvent::ToolResult { agent: None, .. } => self.hosted_at_work(origin),
