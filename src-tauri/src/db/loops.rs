@@ -146,18 +146,22 @@ pub struct More {
     /// its lead tests and writes a FOUND line per problem, changes nothing, and Cue tells the Desk lead of the loop's
     /// project what it found (hub/loops/loop_report.rs).
     pub report: bool,
+    /// The Desk it was drafted on (a Desk lead's LOOP line, #994): what it finds goes to that Desk's lead, even with
+    /// several Desks on its project. "" for one made elsewhere: the Desk is found from its project and folder.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub desk: String,
 }
 
 /// The limits every way of starting a loop begins with (New loop's form, "Make this a loop", a chat's loop card), in
 /// one place: rounds, minutes of work, dollars. A template fills in its own (`templates`). The window's form has the
-/// same three (ui/loops.js LP_ROUNDS, LP_TIME, LP_SPEND); a test holds them equal.
+/// same three (ui/loops/core.js LP_ROUNDS, LP_TIME, LP_SPEND); a test holds them equal.
 pub const DEFAULT_ROUNDS: u32 = 5;
 pub const DEFAULT_TIME_MIN: u32 = 45;
 pub const DEFAULT_SPEND_USD: f64 = 10.0;
 
 impl Default for More {
     fn default() -> Self {
-        More { name: String::new(), summary: String::new(), plan: vec![], done_when: String::new(), judge: false, time_min: DEFAULT_TIME_MIN, spend_usd: DEFAULT_SPEND_USD, scope: vec![], signoff: signoff_default(), schedule: None, mates: vec![], decide: "oneway".into(), cwd: String::new(), template: String::new(), sources: Default::default(), fired_ms: 0, seen_head: String::new(), alone: String::new(), asks: String::new(), report: false }
+        More { name: String::new(), summary: String::new(), plan: vec![], done_when: String::new(), judge: false, time_min: DEFAULT_TIME_MIN, spend_usd: DEFAULT_SPEND_USD, scope: vec![], signoff: signoff_default(), schedule: None, mates: vec![], decide: "oneway".into(), cwd: String::new(), template: String::new(), sources: Default::default(), fired_ms: 0, seen_head: String::new(), alone: String::new(), asks: String::new(), report: false, desk: String::new() }
     }
 }
 

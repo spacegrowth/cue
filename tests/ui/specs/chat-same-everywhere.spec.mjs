@@ -1,10 +1,17 @@
 // Every chat shows a reply the same way (#832, docs/chat-compare.md round 1): on an item's page and a session's page on
-// the Desk, a reply has Read (which opens it) and Send to…, and item numbers and session names in it are links, as on
+// the Desk, a long reply has Read (which opens it), every reply has Send to… on a right-click (#988), and item numbers and session names in it are links, as on
 // the Board's chat, where they open the item on its Desk. btw opens its panel on a session's page. A crew member's
 // Activity is its item's moves. Esc twice on a hosted session that hasn't answered yet gives back what you sent.
 import { test, expect, openDesk } from "./cue.mjs";
 
-const LONG = "Fixed the rail dot so it only blinks for a session you wrote to, and #d4 is ready to check now; the narrow window was fine as it was, nothing else changed there.";
+// Long enough for Listen and Read (render.js replyLong: more than 120 words).
+const LONG = ["Fixed the rail dot so it only blinks for a session you wrote to, and #d4 is ready to check now; the narrow window was fine as it was, nothing else changed there.",
+  "The dot used to blink for every session that finished a turn, even one you never wrote to, which made it hard to tell which reply was waiting for you.",
+  "Now Cue keeps the time you last sent each session a message and blinks only when a reply comes back after it, so a session working on its own stays quiet.",
+  "I checked it with two sessions side by side: the one I wrote to blinked once its reply came in, and the other one, which ran a loop on its own, never did.",
+  "Nothing else in the rail moved: the working count, the order of the sessions and the colours are all as they were before this change."].join(" ");
+/** Send to… on a reply (#988): its right-click menu, then Send to another session…. */
+const sendTo = async (page, msg) => { await msg.locator(".cv-text, .msg").first().click({ button: "right" }); await page.locator(".msg-menu [data-msg-fwd]").click(); };
 
 const reply = (cue, sid, text) => cue.change((st, [sid, text]) => {
   const s = st.sessions.find((x) => x.session_id === sid), at = Date.now();
@@ -17,13 +24,13 @@ test("an item's page: a reply has Send to… and Read, Read opens it, and #d4 in
   await openDesk(page);
   await page.locator('.dkn-items [data-desk-item="d5"]').first().click();
   const msg = page.locator('.dk-right [data-desk-chat="host"] .cv-agent').last();
-  await expect(msg.locator(".cv-fwd")).toHaveCount(1);
+  await expect(msg).toHaveAttribute("data-fwd-msg", /.+/);
   await expect(msg.locator('a[data-desk-chk-item="d4"]')).toHaveCount(1);
   await msg.locator("[data-read]").click();
   await expect(page.locator(".dk-right .rd-head")).toHaveCount(1);
 });
 
-test("a reply's buttons (option K): Listen, Read and Send to… as icons alone", async ({ page, cue }) => {
+test("a long reply's buttons (option K): Listen and Read as icons alone, no Send to… in the row (#988)", async ({ page, cue }) => {
   await cue.open("desk");
   await reply(cue, "host", LONG);
   await openDesk(page);
@@ -34,11 +41,10 @@ test("a reply's buttons (option K): Listen, Read and Send to… as icons alone",
   // Each named for a screen reader, no words shown, no hover text on any.
   await expect(acts.locator("[data-read]")).toHaveText("");
   await expect(acts.locator("[data-read]")).toHaveAttribute("aria-label", "Read this reply full screen");
-  await expect(acts.locator(".cv-fwd")).toHaveText("");
-  await expect(acts.locator(".cv-fwd")).toHaveAttribute("aria-label", "Send this reply to another session");
+  await expect(acts.locator("[data-fwd]")).toHaveCount(0);
   await expect(acts.locator("[title]")).toHaveCount(0);
-  // Listen, Read, Send to…, in that order.
-  expect(await acts.locator("button").evaluateAll((bs) => bs.map((b) => b.dataset.listen ? "listen" : b.dataset.read ? "read" : b.dataset.fwd ? "fwd" : b.className))).toEqual(["listen", "read", "fwd"]);
+  // Listen, then Read.
+  expect(await acts.locator("button").evaluateAll((bs) => bs.map((b) => b.dataset.listen ? "listen" : b.dataset.read ? "read" : b.dataset.fwd ? "fwd" : b.className))).toEqual(["listen", "read"]);
 });
 
 test("a session's page on the Desk: Send to… and links on a reply, and btw opens its panel", async ({ page, cue }) => {
@@ -47,7 +53,7 @@ test("a session's page on the Desk: Send to… and links on a reply, and btw ope
   await openDesk(page);
   await page.evaluate(() => { deskShow({ kind: "chat", sid: "site" }); });
   const msg = page.locator('.dk-right [data-desk-chat="site"] .cv-agent').last();
-  await expect(msg.locator(".cv-fwd")).toHaveCount(1);
+  await expect(msg).toHaveAttribute("data-fwd-msg", /.+/);
   await expect(msg.locator('a[data-desk-chk-item="d4"]')).toHaveCount(1);
   await page.locator('.dk-right [data-act="btw"][data-sid="site"]').click();
   await expect(page.locator(".dk-right .btw-pop")).toHaveCount(1);
@@ -59,8 +65,7 @@ test("the lead's chat: Send to… on a reply opens the same menu and sends it on
   await openDesk(page);
   const msg = page.locator(".dk-chat .cv-agent").last();
   await expect(msg.locator('a[data-desk-chk-item="d4"]')).toHaveCount(1);
-  await expect(msg.locator(".cv-fwd")).toHaveAttribute("aria-label", "Send this reply to another session");
-  await msg.locator(".cv-fwd").click();
+  await sendTo(page, msg);
   await expect(page.locator(".fwd-pop")).toBeVisible();
   await expect(page.locator('.fwd-pop [data-fwd-to="lead"]')).toHaveCount(0);
   await page.locator('.fwd-pop [data-fwd-to="site"]').click();
@@ -80,7 +85,7 @@ test("Send to… lists sessions on one line each, newest first, with a search", 
     st.sessions.push({ ...st.sessions.find((x) => x.session_id === "site"), session_id: "zz-new", name: "a very long session name that would once have wrapped onto a second and third line", thread: [], since_ms: t + 60_000 });
   });
   await openDesk(page);
-  await page.locator(".dk-chat .cv-agent").last().locator(".cv-fwd").click();
+  await sendTo(page, page.locator(".dk-chat .cv-agent").last());
   const pop = page.locator(".fwd-pop"), rows = pop.locator(".fwd-opt");
   await expect(pop.locator(".fwd-q")).toBeFocused();
   await expect(rows.first()).toHaveAttribute("data-fwd-to", "zz-new");
@@ -137,7 +142,7 @@ test("Esc twice once it has answered: stopped, and nothing comes back into the b
   await expect(box).toHaveValue("");
 });
 
-// Send to… is one button in every chat that talks to a session (#854): a crew member's and a parked session's too,
+// Send to… is on the right-click of every chat that talks to a session (#854, #988): a crew member's and a parked session's too,
 // opening the same menu over the same sessions and sending the same way.
 test("a crew member's chat: Send to… on its words and its answer, and it sends its answer on", async ({ page, cue }) => {
   await cue.open("desk");
@@ -152,10 +157,10 @@ test("a crew member's chat: Send to… on its words and its answer, and it sends
   await page.evaluate(() => deskShow({ kind: "holder", sid: "lead" }));
   await page.locator('.dk-right .dk-pg [data-desk-crew="id-search"]').click();
   const chat = page.locator('.dk-right .dkn-crew[data-desk-page="crew"] .dk-crewpg .ag-chat');
-  await expect(chat.locator(".stx-say .cv-fwd")).toHaveCount(1);
-  const fwd = chat.locator(".bg-view-reply:not(.ag-ask) .cv-fwd");
+  await expect(chat.locator(".stx-say[data-fwd-msg]")).toHaveCount(1);
+  const fwd = chat.locator(".bg-view-reply:not(.ag-ask)[data-fwd-msg]");
   await expect(fwd).toBeVisible();
-  await fwd.click();
+  await sendTo(page, fwd);
   // The same menu as on the Board: every other open session, a note, Send.
   await expect(page.locator(".fwd-pop")).toBeVisible();
   await expect(page.locator('.fwd-pop [data-fwd-to="lead"]')).toHaveCount(0);
@@ -170,8 +175,8 @@ test("a parked session's chat: Send to… on its reply opens the same menu", asy
   await cue.open("parked-ended");
   await page.evaluate(() => { setActive(null, "guide"); renderMain(); });
   const msg = page.locator(".active-pane.parked .cv-agent").last();
-  await expect(msg.locator(".cv-fwd")).toHaveCount(1);
-  await msg.locator(".cv-fwd").click();
+  await expect(msg).toHaveAttribute("data-fwd-msg", /.+/);
+  await sendTo(page, msg);
   await expect(page.locator(".fwd-pop")).toBeVisible();
 });
 

@@ -257,10 +257,6 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
  *  at its end; a click opens it in the Scripts tab. */
 .stx-ic.k-cue { background: var(--sel); color: var(--on-sel); }
 .bg-row.cu-row { cursor: pointer; }
-/* Its steps in its full view (cueInstallPane): done ones ticked, the one it's at in ink with its live dot, the rest grey. */
-.cu-steps .cu-step { display: inline-flex; align-items: center; gap: 5px; }
-.cu-steps .cu-step.now { color: var(--ink); font-weight: 600; }
-.cu-steps .cu-step.bad { color: var(--deny); font-weight: 600; }
 /* Its name, what it carries and its log line on one baseline (their sizes differ). */
 .bg-row.cu-row .bg-name, .bg-row.cu-row .bg-meta, .bg-row.cu-row .bg-tail { align-self: baseline; }
 /* Its live dot after its meta, as a running script's row has it, centred on the line. */
@@ -292,7 +288,7 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
    sizes cut through a line); "…" ends the last, Show all opens the rest. */
 .cv-agent.folded .cv-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 /* The meta line of markup not yet on the family (chat/parked.js, chat/send.js's "You ran"): the family's meta size. */
-/* Under an agent message (.mg-f): Listen, Read, send it on to another session, and fold (shown on hover; always on the latest). */
+/* Under a long agent message (.mg-f, render.js replyLong): Listen, Read and fold; Send to… is on its right-click (#988). */
 .cv-acts { margin-top: 4px; }
 /* A reply taller than the chat: its Listen and Read stay at the chat's foot while you're in it, scrolling up or
  *  down, and go with the reply once its end is in view. Above the row, the text fades out under it. */
@@ -361,10 +357,12 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .ls-fill { display: block; height: 100%; background: var(--accent); border-radius: var(--radius-pill); }
 .ls-then { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 
-/* Send to… (render.js fwdBtn): the ↗ alone (messages.css .rp-ic), always shown, right after Read; Fold / Show all
-   after it. A crew member's chat (#854): under each of its messages and its answer. */
+/* Listen, Read, then Fold / Show all after them. */
 .cv-acts { gap: 2px; }
-.cv-acts .cv-fwd { flex: none; }
+/* A reply's right-click menu (sheets.js msgMenuOpen, #988): Send to another session…, Copy when words are selected. */
+.msg-menu { position: fixed; z-index: 27; min-width: 200px; display: flex; flex-direction: column; padding: 4px; background: var(--panel); color: var(--ink); border-radius: var(--radius-card); box-shadow: 0 18px 50px -12px color-mix(in srgb, var(--shade) 45%, transparent), 0 0 0 1px var(--line); }
+.msg-menu button { font: inherit; font-size: var(--type-small); text-align: left; color: inherit; background: none; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.msg-menu button:hover, .msg-menu button:focus-visible { background: var(--panel-2); outline: none; }
 .cv-acts .cv-more { margin-left: 8px; }
 .ag-acts { font: var(--mg-meta); font-weight: 600; }
 /* A message from another session (.mg with its chip, thread.js peerBubble): a forward's original under it, as text. */

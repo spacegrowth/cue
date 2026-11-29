@@ -164,7 +164,9 @@ CueBridge.area("loops", (w) => {
     loop_run_diff: ({ id }) => {
       const r = runs.find((x) => x.id === id);
       if (!r) throw "that run is gone";
-      return (r.changes?.files || []).map((f) => `diff --git a/${f.path} b/${f.path}\n--- a/${f.path}\n+++ b/${f.path}\n@@ -1,2 +1,3 @@\n-old ${f.path}\n+new ${f.path}\n+more\n same\n`).join("");
+      // &shared=1: the folder is shared, and three files another session edited meanwhile show in it too.
+      const others = w.q.has("shared") ? [{ path: "ui/a.js" }, { path: "ui/b.js" }, { path: "ui/other.js" }] : [];
+      return [...(r.changes?.files || []), ...others].map((f) => `diff --git a/${f.path} b/${f.path}\n--- a/${f.path}\n+++ b/${f.path}\n@@ -1,2 +1,3 @@\n-old ${f.path}\n+new ${f.path}\n+more\n same\n`).join("");
     },
     loop_decide: ({ id, decision, act, text }) => {
       const r = runs.find((x) => x.id === id), d = r.decisions.find((x) => x.id === decision);

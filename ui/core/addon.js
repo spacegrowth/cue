@@ -71,6 +71,9 @@ const addOn = {
   /** What ⌘K finds while one of its views is shown, above that view's sessions (sessions.js findHere): { title, rows:
    *  [{ html, open }], sessions, sids, place, ask }, or null for the Board's ⌘K. */
   findHere: (q) => null,
+  /** The session (its id) whose chat one of its views shows now, or null: the shared chat (chat/thread.js shownChat,
+   *  followSteps) loads its earlier messages and follows its steps there as it does on the Board and the Desk. */
+  shownChatSid: () => null,
   /** Click rules as app/delegate.js walks them ((target, event) → true when taken), tried before the Board's own. */
   clicks: [],
   /** The crew page opened, closed, or went to another lead (team_page.js crewPageSet): `sid` the lead's open now, or

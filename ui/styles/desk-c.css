@@ -294,6 +294,10 @@
 }
 .dkn-a1 { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; font-size: var(--type-body); font-weight: 600; }
 .dkn-nx .dkn-id { flex: none; color: inherit; }
+/* "from loop: <name>" (#994): a quiet link beside the number, in the line's own colour, underlined as you point. */
+.dkn-loop { flex: none; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.dkn-loop:hover, .dkn-loop:focus-visible { text-decoration: underline; color: var(--on-bg); }
+.dkn-nx.on .dkn-loop { color: var(--on-sel); }
 .dkn-nx .dk-kic { color: inherit; }
 .dkn-tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dkn-a2 { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 0; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--on-bg-muted); }

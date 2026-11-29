@@ -45,7 +45,7 @@ body.mini { overflow: hidden; font-size: var(--type-body); }
 .m-chat .active-pane { border-radius: 0; box-shadow: none; background: transparent; color: inherit; overflow: clip; container-type: normal; }
 .m-chat .ap-chat { padding: 12px 16px 8px; }
 /* Send to… opens over Cue's window, which this isn't, and the tips teach that window's keys: they're there in Cue. */
-.mini .cv-fwd, .mini .cv-tip:not(.on) { display: none; }
+.mini .cv-tip:not(.on) { display: none; }
 /* The box grows to 3 lines at the notch, 5 on the rail, then scrolls (Cue's own goes to about 8). */
 .notch .m-chat textarea[data-text] { max-height: 72px; }
 .rail .m-chat textarea[data-text] { max-height: 112px; }

@@ -1,11 +1,11 @@
 // Cue updating itself is one of every chat's background rows (#963): drawn as a script's row above the box (its name,
 // its live dot, its newest log line), not only in the Desk lead's chat; a click opens the chat's Scripts tab with the
-// update in full (its steps and its log), and ‹ Scripts comes back to that tab. A failed one still has Show why.
+// update in full as any script opens (its log), and ‹ Scripts comes back to that tab. A failed one still has Show why.
 import { test, expect, openDesk } from "./cue.mjs";
 
 const install = (cue, x) => cue.change((st, x) => { st.desk.install = x && { ...x, at: Date.now(), began: Date.now() - 120000 }; }, x);
 
-test("a Desk session that isn't the lead shows Cue's update as a script row; a click opens it in its Scripts tab with its steps and log (#963)", async ({ page, cue }) => {
+test("a Desk session that isn't the lead shows Cue's update as a script row; a click opens it in its Scripts tab with its log (#963)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
@@ -29,8 +29,6 @@ test("a Desk session that isn't the lead shows Cue's update as a script row; a c
   await expect(sp.locator('[data-desk-c-stab="scripts"]')).toHaveAttribute("aria-selected", "true");
   const head = page.locator(".dk-right .ag-view-head");
   await expect(head).toContainText("Cue update");
-  await expect(page.locator(".dk-right .cu-steps .cu-step")).toHaveText(["✓ Building", "Installing", "Restarting"]);
-  await expect(page.locator(".dk-right .cu-steps .cu-step.now")).toHaveText("Installing");
   await expect(page.locator(".dk-right .bg-view-out")).toContainText("Copying Cue.app");
   // ‹ Scripts: its Scripts tab, the update at the top of it.
   const back = page.locator(".dk-right .bg-view-head [data-helper-back]");

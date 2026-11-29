@@ -207,6 +207,13 @@ pub struct DeskItem {
     /// row say "From your pick on #<builds>". Empty for a follow-on that isn't a pick.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub from_pick: String,
+    /// The loop run whose findings it was filed from (#994: the lead's ITEM line said `loop: <run id>`): its row and
+    /// page say "from loop: <name>", which opens that run.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub from_loop: String,
+    /// That loop's name as it was filed ("Pre-release test sweep"): what its "from loop:" says.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub from_loop_name: String,
     /// The commit Looks right made of its files (short; one per repository, space apart), once it did
     /// (desk/hub/landing/commit.rs).
     #[serde(default, skip_serializing_if = "String::is_empty")]

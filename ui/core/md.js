@@ -171,51 +171,57 @@ function md(text, { runIn = null, pathsOf = null, doc = false, lines = null, run
       out.push(codeBlock(chunk, runIn));
       return;
     }
-    const LIST = /^\s*([-*•]|\d+[.)])\s+/;
-    const TABLE = /^\s*\|.*\|\s*$/;
-    const QUOTE = /^\s*>\s?/;
-    // "> " lines are a quote: a line down its side, as in Slack, with Markdown inside.
     for (const para of chunk.split(/\n\s*\n/)) {
-      // A paragraph can mix a heading line, text lines and list lines: split it into runs.
-      const runs = [];
-      for (const l of para.split("\n").filter((x) => x.trim())) {
-        const own = lines ? lines(l, inline) : cueHook ? cueHook(l) : "";
-        if (own === MD_DROP) continue;
-        if (own) { if (runs.at(-1)?.kind === "own") runs.at(-1).lines.push(own); else runs.push({ kind: "own", lines: [own] }); continue; }
-        const kind = DECIDED_LINE.test(l) ? "decided" : QUOTE.test(l) ? "quote" : TABLE.test(l) ? "table" : LIST.test(l) ? "list" : /^#{1,4}\s/.test(l) || /^\*\*[^*]+\*\*:?$/.test(l.trim()) ? "head" : "text";
-        const last = runs.at(-1);
-        // In Read (doc), a wrapped line under a list item goes on with that item, as Markdown has it.
-        if (doc && last?.kind === "list" && kind === "text") { last.lines[last.lines.length - 1] += ` ${l.trim()}`; continue; }
-        if (last && last.kind === kind && kind !== "head") last.lines.push(l);
-        else runs.push({ kind, lines: [l] });
-      }
-      for (const r of runs) {
-        if (r.kind === "own") {
-          const h = `<div class="own-lines">${r.lines.join("")}</div>`;
-          // `run` gets its lines too, one by one (desk/runs.js takes the Desk's out without parsing the block).
-          out.push(run ? run(h, r.lines) : h);
-        } else if (r.kind === "decided") {
-          // With `lines` (a page's own), its decisions are its own lines too (`run`: a page's way to fold them).
-          const h = decidedHtml(r.lines, inline, !!lines);
-          out.push(run && lines ? run(h) : h);
-        } else if (r.kind === "quote") {
-          out.push(`<blockquote>${md(r.lines.map((l) => l.replace(QUOTE, "")).join("\n"), { refs })}</blockquote>`);
-        } else if (r.kind === "table") {
-          out.push(table(r.lines, inline));
-        } else if (r.kind === "list") {
-          out.push(listHtml(r.lines, LIST, inline));
-        } else if (r.kind === "head") {
-          // A file in Read (doc): its level kept (# 1, ## 2…; a bold line 0), for its size and its Contents.
-          const lv = doc ? ` class="dh${r.lines[0].match(/^#+/)?.[0].length || 0}"` : "";
-          out.push(`<h4${lv}>${inline(r.lines[0].replace(/^#+\s/, "").replace(/\*\*/g, ""))}</h4>`);
-        } else {
-          // A file's lines wrap where its writer wrapped them: in Read (doc) a paragraph flows, as Markdown has it.
-          out.push(`<p>${r.lines.map(inline).join(doc ? " " : "<br>")}</p>`);
-        }
-      }
+      for (const r of mdParaRuns(para, { lines, cueHook, inline, doc })) out.push(mdRun(r, { lines, run, refs, inline, doc }));
     }
   });
   return out.join("");
+}
+
+/** What md() tells a list, a table and a quote line by. */
+const MD_LIST = /^\s*([-*•]|\d+[.)])\s+/;
+const MD_TABLE = /^\s*\|.*\|\s*$/;
+const MD_QUOTE = /^\s*>\s?/;
+/** A paragraph as md() draws it: a paragraph can mix a heading line, text lines and list lines, so it's split into
+ *  runs ({ kind, lines }) of one kind each; a page's own lines (`lines`, or Cue's `cueHook`) are runs of "own". */
+function mdParaRuns(para, { lines, cueHook, inline, doc }) {
+  const runs = [];
+  for (const l of para.split("\n").filter((x) => x.trim())) {
+    const own = lines ? lines(l, inline) : cueHook ? cueHook(l) : "";
+    if (own === MD_DROP) continue;
+    if (own) { if (runs.at(-1)?.kind === "own") runs.at(-1).lines.push(own); else runs.push({ kind: "own", lines: [own] }); continue; }
+    const kind = DECIDED_LINE.test(l) ? "decided" : MD_QUOTE.test(l) ? "quote" : MD_TABLE.test(l) ? "table" : MD_LIST.test(l) ? "list" : /^#{1,4}\s/.test(l) || /^\*\*[^*]+\*\*:?$/.test(l.trim()) ? "head" : "text";
+    const last = runs.at(-1);
+    // In Read (doc), a wrapped line under a list item goes on with that item, as Markdown has it.
+    if (doc && last?.kind === "list" && kind === "text") { last.lines[last.lines.length - 1] += ` ${l.trim()}`; continue; }
+    if (last && last.kind === kind && kind !== "head") last.lines.push(l);
+    else runs.push({ kind, lines: [l] });
+  }
+  return runs;
+}
+/** One run of a paragraph (mdParaRuns) as html. */
+function mdRun(r, { lines, run, refs, inline, doc }) {
+  if (r.kind === "own") {
+    const h = `<div class="own-lines">${r.lines.join("")}</div>`;
+    // `run` gets its lines too, one by one (desk/runs.js takes the Desk's out without parsing the block).
+    return run ? run(h, r.lines) : h;
+  }
+  if (r.kind === "decided") {
+    // With `lines` (a page's own), its decisions are its own lines too (`run`: a page's way to fold them).
+    const h = decidedHtml(r.lines, inline, !!lines);
+    return run && lines ? run(h) : h;
+  }
+  // "> " lines are a quote: a line down its side, as in Slack, with Markdown inside.
+  if (r.kind === "quote") return `<blockquote>${md(r.lines.map((l) => l.replace(MD_QUOTE, "")).join("\n"), { refs })}</blockquote>`;
+  if (r.kind === "table") return table(r.lines, inline);
+  if (r.kind === "list") return listHtml(r.lines, MD_LIST, inline);
+  if (r.kind === "head") {
+    // A file in Read (doc): its level kept (# 1, ## 2…; a bold line 0), for its size and its Contents.
+    const lv = doc ? ` class="dh${r.lines[0].match(/^#+/)?.[0].length || 0}"` : "";
+    return `<h4${lv}>${inline(r.lines[0].replace(/^#+\s/, "").replace(/\*\*/g, ""))}</h4>`;
+  }
+  // A file's lines wrap where its writer wrapped them: in Read (doc) a paragraph flows, as Markdown has it.
+  return `<p>${r.lines.map(inline).join(doc ? " " : "<br>")}</p>`;
 }
 
 /** A line a session writes for Cue to act on, as desk/parse.rs reads it (a list mark or bold around its word): DONE,

@@ -28,11 +28,22 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-test("a picked item being built says what builds it, with no Reopen and no box", async ({ page, cue }) => {
+// #1008: an item closed by your pick reopens the same way, while what it filed is still being built.
+test("a picked item being built says what builds it, with Reopen; Reopen brings the box back and a message goes", async ({ page, cue }) => {
   await cue.open("desk");
   await setItem(cue, "d5", { state: "done", picked: "B", built_as: "d4" });
+  await cue.override("desk_item_act", (args) => (args.act === "send_back" ? { id: args.id, state: "working", holder: { kind: "session", sid: "host", name: "host-lead" } } : {}));
   await openItem(page, "d5");
-  await expect(right(page).locator(".dk-closed")).toContainText("Closed · you picked B; #d4 builds it");
-  await expect(right(page).locator(".dk-closed button")).toHaveCount(0);
+  const foot = right(page).locator(".dk-closed");
+  await expect(foot).toContainText("Closed · you picked B; #d4 builds it");
   await expect(right(page).locator(".composer textarea")).toHaveCount(0);
+  await foot.getByRole("button", { name: "Reopen" }).click();
+  await cue.called("desk_item_act", { id: "d5", act: "send_back", text: "" });
+  await setItem(cue, "d5", { state: "working", picked: "", built_as: "" });
+  await expect(right(page).locator(".dk-closed")).toHaveCount(0);
+  const box = right(page).locator(".foot:not(.held) .composer textarea");
+  await expect(box).toHaveCount(1);
+  await box.fill("Keep the cost on the Desk header too");
+  await right(page).locator(".foot:not(.held) .composer .btn.send").click();
+  await cue.called("desk_item_act", { id: "d5", act: "note", text: "Keep the cost on the Desk header too" });
 });

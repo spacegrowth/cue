@@ -1,6 +1,6 @@
 // A loop a session drafted in its reply (the Loops canvas, row F): the ```cue-loop block is taken out of the text and
 // drawn as one record card after the reply: the drafted values, Start loop (or Approve and start), Edit (the form as a
-// popup over the chat) and Not now; once started the same card follows its run (loops.js lpDraftCard, lpRecRun). And
+// popup over the chat) and Not now; once started the same card follows its run (ui/loops/form.js lpDraftCard, lpRecRun). And
 // the rest of a loop in its chat: Cue's round messages as thin lines, "Its lead" over its replies, its box's words.
 import { test, expect } from "./cue.mjs";
 import { compareShot } from "./shots.mjs";

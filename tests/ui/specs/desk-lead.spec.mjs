@@ -1,6 +1,6 @@
 // The Desk (ui/desk/desk.js, ui/desk/lead.js): its items list, an item opened in the middle, the lead's chat
 // and Decisions, Desk home and the Desk switcher, + New, who runs the Desk, and Give to….
-import { test, expect, pick, openDesk } from "./cue.mjs";
+import { test, expect, openDesk, deskPick } from "./cue.mjs";
 import { NOW } from "./clock.mjs";
 import { listOrder, openSessions, openMore, openDone, statusOf } from "./desk.mjs";
 
@@ -867,15 +867,15 @@ test("what's open on the right, and Change, close when the header picks another 
   await openDesk(page);
   await page.evaluate(() => deskShow({ kind: "holder", sid: "lead" }));
   await expect(page.locator(".dk-right .dk-pg h1 .dk-tname")).toHaveText("web-lead");
-  await pick(page, "website");
+  await deskPick(page, "website");
   await expect(page.locator(".dk-right .dk-ipane")).toHaveCount(0);
   // website has no lead yet: who runs it.
   await expect(page.locator(".dk-pick h2")).toHaveText("Who runs this Desk?");
-  await pick(page, "cue");
+  await deskPick(page, "cue");
   await openSessions(page); await page.locator("[data-desk-change]").first().click();
   await expect(page.locator(".dk-pick")).toBeVisible();
-  await pick(page, "website");
-  await pick(page, "cue");
+  await deskPick(page, "website");
+  await deskPick(page, "cue");
   await expect(page.locator(".dk-pick")).toHaveCount(0);
   await expect(page.locator(".dk-tab.on")).toHaveText("web-lead");
 });
@@ -989,8 +989,7 @@ test("Send back opens the item's own \"Why send it back?\" box: when it doesn't 
 
 test("no lead yet, one session: 'Let <name> run it', or start a new lead; picked, its chat opens", async ({ page, cue }) => {
   await cue.open("desk");
-  await pick(page, "website");
-  await page.locator('.switch-view [data-view="desk"]').click();
+  await deskPick(page, "website");
   const card = page.locator(".dk-right .dk-pick");
   await expect(card.locator("h2")).toHaveText("Who runs this Desk?");
   await expect(card.locator(".btn.primary")).toHaveText("Let site-lead run it");
@@ -1010,8 +1009,7 @@ test("no lead yet, one session: 'Let <name> run it', or start a new lead; picked
 
 test("no sessions in the project: one button, Start a lead; with no folder known, + New's folder step opens", async ({ page, cue }) => {
   await cue.open("desk");
-  await pick(page, "website");
-  await page.locator('.switch-view [data-view="desk"]').click();
+  await deskPick(page, "website");
   // Its one session gone (the header's picker still has the project picked).
   await cue.change((st) => { st.sessions = st.sessions.filter((s) => s.project !== "website"); });
   const card = page.locator(".dk-right .dk-pick");
@@ -1025,8 +1023,7 @@ test("no sessions in the project: one button, Start a lead; with no folder known
 
 test("Start a new lead with a folder known: a '<project>-lead' runs it", async ({ page, cue }) => {
   await cue.open("desk");
-  await pick(page, "website");
-  await page.locator('.switch-view [data-view="desk"]').click();
+  await deskPick(page, "website");
   await page.locator(".dk-pick .dk-fresh").click();
   await cue.called("desk_set_lead", { project: "website" });
   await expect(page.locator(".dk-tab.on")).toHaveText("website-lead");

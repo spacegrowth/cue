@@ -163,7 +163,6 @@ function openLocalImages(llb) {
   if (srcs.length) { lightbox = { srcs, i: Math.min(i, srcs.length - 1) }; renderMain(); }
 }
 const MESSAGE_CLICKS = [
-  rule("[data-fwd]", (el) => { forward = { ...fwdMsgs.get(el.dataset.fwd), key: el.dataset.fwd, to: null }; sheet = "forward"; renderMain(); document.querySelector(".fwd-q")?.focus(); }, (el) => fwdMsgs.has(el.dataset.fwd)),
   rule("[data-fwd-to]", (el) => { forward.to = el.dataset.fwdTo; renderMain(); document.querySelector(".fwd-note")?.focus(); }, () => !!forward),
   rule("[data-act='send-forward']", () => sendForward()),
   rule("[data-act='cancel-forward']", () => { sheet = forward = null; renderMain(); }),
@@ -240,6 +239,7 @@ const READ_CLICKS = [
   rule("[data-read-new]", (el) => readOpen(el.dataset.readNew, null, null, "new")),
   rule("[data-read-forget]", (el) => readForget(el.dataset.readForget)),
   rule("[data-read-pick]", () => readPick()),
+  rule("[data-read-tab]", (el) => readSetTab(el.dataset.readTab)),
   rule("[data-read-back]", () => readBack()),
   rule("[data-read-h]", (el) => readJump(+el.dataset.readH)),
 ];

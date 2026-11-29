@@ -111,7 +111,7 @@ fn every_way_into_a_loop_starts_with_5_rounds_45_minutes_and_10_dollars_and_a_te
     let run = w.hub().loop_start_draft(&sid, &card(&dir), false).unwrap().run;
     assert_eq!(limits(&db::loops().into_iter().find(|l| l.id == run.loop_id).unwrap()), want);
     // New loop's form: the window's own three are the same numbers.
-    let js = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../ui/loops.js")).unwrap();
+    let js = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../ui/loops/core.js")).unwrap();
     let line = js.lines().find(|l| l.starts_with("const LP_ROUNDS")).expect("the form's defaults");
     assert!(line.contains(&format!("LP_ROUNDS = {}, LP_TIME = {}, LP_SPEND = {},", want.0, want.1, want.2)), "{line}");
     // Templates fill in their own.

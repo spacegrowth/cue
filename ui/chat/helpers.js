@@ -68,7 +68,7 @@ function helperViewed(sid) {
     if (!newest) return null;
   }
   // Not in the live feed: an earlier one opened from the Agents tab, once it's read.
-  if (helperView.id === CUE_INSTALL_ID) return cueInstallHelper();
+  if (helperView.id === CUE_INSTALL_ID) return cueInstallHelper(true);
   return helpersOf(sid).find((h) => h.id === helperView.id) || bgFull(sid, helperView.id);
 }
 /** The line Claude Code ends a background command's output file on: "[exited with code N]", or
@@ -81,7 +81,7 @@ const scriptEnd = (h) => helperRunning(h) ? "" : h.stopped ? "stopped" : h.faile
 /** Its mark, from the step lines' vocabulary: a script $ on dark (as "Ran"), an agent A on moss, a teammate a
  *  person in a ring. */
 const PERSON_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>`;
-const bgIcon = (h) => h.script ? `<i class="stx-ic k-run">$</i>` : h.teammate ? `<i class="stx-ic k-team">${PERSON_ICON}</i>` : `<i class="stx-ic k-bgagent">A</i>`;
+const bgIcon = (h) => h.cue ? `<i class="stx-ic k-cue">C</i>` : h.script ? `<i class="stx-ic k-run">$</i>` : h.teammate ? `<i class="stx-ic k-team">${PERSON_ICON}</i>` : `<i class="stx-ic k-bgagent">A</i>`;
 /** What it goes by: a teammate its name; an agent or a script the task it was given. */
 const bgName = (h) => (h.teammate && h.name) || h.desc || h.kind || "agent";
 /** The newest thing it did, in a few words: a script's last line, an agent's last step (else the first line of what it said). */
@@ -184,21 +184,39 @@ function cueInstallNow() {
 const cueInstallFor = (sid) => (sid && cueInstallNow()) || null;
 /** Its id among a chat's background work: its row's and its full view's (helperView). */
 const CUE_INSTALL_ID = "cue-install";
-/** What it's doing right now: its newest log line, else the step it's at. */
-const cueInstallLatest = (x) => String(x.line || "").trim() || String(x.log || "").trimEnd().split("\n").at(-1) || (x.run ? `${CUE_INSTALL_STEPS[x.step]}…` : "");
-/** The update as one of a chat's scripts, for its full view (cueInstallPane) and the Scripts tab. Null when none runs. */
-function cueInstallHelper() {
+/** A log's lines as a terminal shows them (#991, as the hub reads it: install_shown.rs readable): a progress line
+ *  redrawn with carriage returns is its last text; a line with nothing to read (blank, or only a compiler's ^ ~ | -
+ *  markers) is left out. */
+const cueLogLines = (text) => String(text || "").split("\n")
+  .map((l) => l.split("\r").map((p) => p.trimEnd()).filter((p) => p.trim()).at(-1) || "")
+  .filter((l) => /[^\^~|\-\s]/.test(l));
+/** What it's doing right now: its newest readable log line, else the step it's at. */
+const cueInstallLatest = (x) => cueLogLines(x.line).at(-1) || cueLogLines(x.log).at(-1) || (x.run ? `${CUE_INSTALL_STEPS[x.step]}…` : "");
+/** Its whole log (the end of it the hub keeps, desk_install_log) for its view in the Scripts tab: read when the view
+ *  opens and again each time the update says a new line or step. `key`: what it was read at. */
+let cueInstallLog = { key: "", lines: null };
+function cueInstallLogFor(x) {
+  const key = `${x.tag || ""}|${x.step}|${x.line || ""}|${x.at || 0}`;
+  if (cueInstallLog.key !== key) {
+    cueInstallLog = { key, lines: cueInstallLog.lines };
+    invoke("desk_install_log").then((lines) => { if (cueInstallLog.key === key) { cueInstallLog.lines = (lines || []).flatMap(cueLogLines); renderMain(); } }, () => {});
+  }
+  return cueInstallLog.lines;
+}
+/** The update as one of a chat's scripts, for its view in the Scripts tab (scriptPane): `full`, its output the whole log
+ *  (desk_install_log) once read. Null when none runs. */
+function cueInstallHelper(full = false) {
   const x = cueInstallNow();
   if (!x) return null;
-  const log = String(x.log || x.line || "").trimEnd();
-  return { id: CUE_INSTALL_ID, cue: x, script: true, desc: "Cue update", running: !!x.run, failed: !!x.bad, started_ms: x.began || x.at, finished_ms: x.run ? 0 : x.at, last_ms: x.at, output: log ? log.split("\n") : [], latest: cueInstallLatest(x) };
+  const output = (full && cueInstallLogFor(x)) || cueLogLines(x.log || x.line);
+  return { id: CUE_INSTALL_ID, cue: x, script: true, desc: "Cue update", running: !!x.run, failed: !!x.bad, started_ms: x.began || x.at, finished_ms: x.run ? 0 : x.at, last_ms: x.at, output, latest: cueInstallLatest(x) };
 }
 /** The step it failed at, in a word ("build"); a rolled-back one failed at its restart. */
 const cueInstallFailStep = (x) => ({ building: "build", installing: "install", starting: "restart" })[x.failed_step] || (x.step === "rolled_back" ? "restart" : "");
 /** Its row, drawn as a script's (bgRow), in every chat's list on the box and its Scripts tab: the C mark, "Cue update",
  *  what it carries and the step it's at ("· #805, #807 · Building · 3m"), the live dot, its newest log line; failed: red,
  *  "· failed at build · 7m", its last log line, Show why. A click opens it in the Scripts tab, its steps and log in
- *  full (cueInstallPane). "" when no update runs. */
+ *  full (scriptPane). "" when no update runs. */
 function cueInstallRow(sid) {
   const x = cueInstallFor(sid);
   if (!x) return "";
@@ -219,25 +237,8 @@ function cueInstallRow(sid) {
   const tail = x.ok ? (x.items?.length ? `Cue restarted on #${x.items.at(-1)}` : x.commit ? `Cue restarted on ${String(x.commit).slice(0, 7)}` : "Cue restarted") : cueInstallLatest(x);
   return `<div class="stx-line bg-row cu-row ${x.bad ? "bad" : ""}" data-key="cue-install" role="button" data-cue-install-open="${esc(sid)}"><i class="stx-ic k-cue">C</i><span class="bg-name">Cue update</span><span class="bg-meta">${meta}</span>${live}<span class="bg-tail">${esc(tail)}</span>${why}<span class="stx-chev">›</span></div>`;
 }
-/** The update in full, in the chat's place as a script's view is (scriptPane): ‹ Scripts, its steps (done ones ticked, the
- *  one it's at live), what it carries, and its log at full height, following the newest line. */
-function cueInstallPane(sid, h, tab) {
-  const x = h.cue, keys = Object.keys(CUE_INSTALL_STEPS), at = keys.indexOf(x.run ? x.step : x.failed_step);
-  const st = x.run ? `<span class="pill soft busy"><span class="dot-live"></span>${CUE_INSTALL_STEPS[x.step]}</span>` : `<span class="${x.bad ? "bad" : "dim"}">${x.bad ? "failed" : "installed"}</span>`;
-  const bar = `<div class="bg-view-head ag-view-head" data-key="head">${helperBack(sid, tab)}<i class="stx-ic k-cue">C</i><b class="ag-view-name script">Cue update</b><span class="role ag-kind">CUE</span>${st}</div>`;
-  const steps = keys.map((k, i) => {
-    const done = x.ok || (at >= 0 && i < at), now = i === at;
-    return `<span class="cu-step ${done ? "done" : now ? (x.bad ? "bad" : "now") : "next"}">${done ? "✓ " : ""}${now && x.run ? `<span class="dot-live"></span>` : ""}${CUE_INSTALL_STEPS[k]}</span>`;
-  }).join(`<span class="ag-sep">·</span>`);
-  const items = (x.items || []).map((i) => `#${i}`).join(", ");
-  const meta = [items, x.commit ? String(x.commit).slice(0, 7) : "", x.began ? `started ${clockAt(x.began)}` : ""].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("");
-  const body = `<div class="bg-view-meta cu-steps" data-key="steps">${steps}</div>${meta ? `<div class="bg-view-meta" data-key="meta">${meta}</div>` : ""}
-    ${h.output.length ? `<div class="bg-out bg-view-out" data-key="out" data-bg-scroll="${esc(`${sid}|${h.id}|full`)}">${h.output.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : `<div class="dim" data-key="none">No output yet.</div>`}`;
-  const foot = helperViewFoot(h.running, h.running ? "Cue is updating itself from main. It restarts when it's built and installed." : x.bad ? "The update failed. Cue keeps running the version it had." : "Cue restarted on the new version.");
-  return { bar, body, foot };
-}
 /** A click on its row: its chat's Scripts tab opens (the Board's, a Desk session's, or the Desk lead's), with the update
- *  in full. */
+ *  open in it as any script opens there (scriptPane): its output the update's whole log, at its end. */
 function cueInstallOpen(sid) {
   // The Desk lead's own chat keeps its tab as `deskTab` (desk/page.js deskBgTabName reads it the same way).
   const lead = view === "desk" && !deskOpen && deskLead(deskOf(deskSelection()))?.sid === sid;
@@ -267,7 +268,7 @@ function cueInstallSheet() {
   const at = x.bad ? cueInstallFailStep(x) : "";
   const title = x.run ? `Updating Cue · ${CUE_INSTALL_STEPS[x.step]}` : x.ok ? "Cue updated" : `Cue update failed${at ? ` at ${at}` : ""}`;
   const meta = [(x.items || []).map((i) => `#${i}`).join(", "), x.commit ? String(x.commit).slice(0, 7) : "", x.began ? `started ${clockAt(x.began)}` : "", !x.run && x.at ? `${x.bad ? "ended" : "done"} ${clockAt(x.at)}` : ""].filter(Boolean).join(" · ");
-  const log = String(x.log || x.line || "").trimEnd();
+  const log = cueLogLines(x.log || x.line).join("\n");
   return `<div class="scrim cu-scrim" data-cue-install-scrim><div class="sheet cu-sheet" role="dialog" aria-labelledby="cu-title">
     <div class="sheet-head"><h3 class="move-title" id="cu-title">${esc(title)}</h3><span class="grow"></span><kbd class="ld-esc" data-cue-install-close role="button" aria-label="Close">Esc</kbd></div>
     <div class="sheet-body">${meta ? `<div class="dim cu-meta">${esc(meta)}</div>` : ""}${log ? `<pre class="dk-flog open cu-log">${esc(log)}</pre>` : `<div class="dim">No log yet.</div>`}</div></div></div>`;
@@ -391,9 +392,9 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   const replyAt = words.length ? words[0].at_ms : Infinity;
   const others = tail.filter((x) => !own(x)), sooner = others.filter((x) => !(x.at_ms >= replyAt)), later = others.filter((x) => x.at_ms >= replyAt);
   const out = [];
-  // Send to… under its words and its answer (render.js fwdBtn), keyed under its lead's id so it lasts as the lead does.
+  // Send to… on a right-click on its words and its answer (render.js fwdMark), keyed under its lead's id so it lasts as the lead does.
   const from = sessionOf(sid)?.project || by || "crew member";
-  const fwd = (id, text) => `<div class="mg-f cv-acts ag-acts">${fwdBtn(`${sid}:${`ag-${key}-${id}`.replace(/:/g, "-")}`, text, from, sid)}</div>`;
+  const fwd = (id, text) => fwdMark(`${sid}:${`ag-${key}-${id}`.replace(/:/g, "-")}`, text, from, sid);
   if (ask) out.push(agentBriefHtml(sid, key, ask, by));
   // Its steps and words, a run of steps at a time between its words.
   const runs = [];
@@ -409,14 +410,14 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   runs.forEach((r, n) => {
     const theirs = r.say && notOwn(r.say);
     if (theirs) { out.push(theirs); return; }
-    if (r.say) { const id = r.say.id || `s:${r.say.at_ms}`; out.push(`<div class="stx-say msg" data-key="${esc(id)}">${md(r.say.text)}${fwd(id, r.say.text)}</div>`); return; }
+    if (r.say) { const id = r.say.id || `s:${r.say.at_ms}`; out.push(`<div class="stx-say msg" data-key="${esc(id)}"${fwd(id, r.say.text)}>${md(r.say.text)}</div>`); return; }
     // Its steps as 0.1.86 listed an agent's (#897): one row each, in place between its words.
     const list = r.steps || r.lines, first = r.steps ? r.steps[0].id : `l${n}`;
     const line = (x) => (r.steps ? stepLine(sid, x, false, true) : `<div class="stx-line ${x.ask ? "bad" : ""}"><span class="stx-what">${x.html}</span></div>`);
     out.push(`<div class="stx" data-key="run:${esc(first)}"><div class="stx-steps">${list.map(line).join("")}</div></div>`);
   });
   if (!runs.length && !reply) out.push(`<div class="dim" data-key="none">${running ? "Starting…" : "No steps were kept for it."}</div>`);
-  if (reply) out.push(`<div class="bg-view-reply" data-key="reply"><span class="bg-view-k">Its answer</span><div class="msg">${md(reply)}</div>${fwd("reply", reply)}</div>`);
+  if (reply) out.push(`<div class="bg-view-reply" data-key="reply"${fwd("reply", reply)}><span class="bg-view-k">Its answer</span><div class="msg">${md(reply)}</div></div>`);
   for (const x of later) if (x.t !== "step") out.push(notOwn(x));
   return `<div class="ag-chat">${out.join("")}</div>`;
 }
@@ -425,7 +426,6 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
  *  and ‹ Back (or Esc) returns to the chat. Patched in place while it runs (chatBox keeps the element; each part has
  *  a key). */
 function helperPane(sid, h, tab = bgTabName(sid)) {
-  if (h.cue) return cueInstallPane(sid, h, tab);
   if (h.script) return scriptPane(sid, h, tab);
   const running = helperRunning(h);
   const model = helperModel(h);
@@ -471,6 +471,8 @@ function scriptPane(sid, h, tab = bgTabName(sid)) {
     ${h.command && h.command !== h.desc ? `<div class="bg-cmd" data-key="cmd">${esc(h.command)}</div>` : ""}
     ${shown ? `<div class="bg-out bg-view-out" data-key="out" data-bg-scroll="${esc(`${sid}|${h.id}|full`)}">${h.output.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : `<div class="dim" data-key="none">${running ? "No output yet." : "It wrote nothing."}</div>`}`;
   const whose = esc(nameOf(sid, sessionOf(sid)?.project));
+  // Cue updating itself (#991): no session's, so nothing to stop from here and no one told.
+  if (h.cue) return { bar, body, foot: helperViewFoot(running, running ? "Cue is updating itself from main. It restarts when it's built and installed." : h.failed ? "The update failed. Cue keeps running the version it had." : "Cue restarted on the new version.") };
   const foot = helperViewFoot(running, running ? `Running in the background. Its output goes to ${whose} when it ends.` : h.stopped ? `It was stopped before it ended. Its output up to then is here.` : h.failed ? `It ended with an error. The session was told, and its output is here.` : `It finished. The session was told, and its output is here.`, helperStopBtn(sid, h));
   return { bar, body, foot };
 }

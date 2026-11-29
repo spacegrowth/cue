@@ -39,6 +39,11 @@ fn loop_lines_are_read_with_their_limits_and_a_check_that_holds_a_pipe() {
     assert_eq!(d.folder, "~/development/web");
     let Line::Loop(d) = &lines("LOOP: cue | goal: g | done when: d | check: none | report: yes")[0] else { panic!() };
     assert!(d.report && d.check.is_empty());
+    // An ITEM line's loop: is the run it came from (#994), not part of its title; a title "Loop …" stays the title.
+    let Line::Item { title, from_loop, .. } = &lines("ITEM: bug | Export fails | you'll see: it saves | loop: `r17-0`")[0] else { panic!() };
+    assert_eq!((title.as_str(), from_loop.as_str()), ("Export fails", "r17-0"));
+    let Line::Item { title, from_loop, .. } = &lines("ITEM: Loop page is slow")[0] else { panic!() };
+    assert_eq!((title.as_str(), from_loop.as_str()), ("Loop page is slow", ""));
     assert!(lines("`LOOP: <project> | goal: …`").is_empty() && lines("LOOP: | goal: x").is_empty());
 }
 
@@ -161,4 +166,65 @@ fn a_report_only_loop_with_no_check_starts_testing_at_once() {
     assert_eq!((run.round, run.status.as_str(), run.stop.as_str(), run.check_cmd.as_str()), (1, "working", "", ""), "it tests at once, asking for no check");
     let saved = crate::db::loops().into_iter().find(|l| l.id == run.loop_id).unwrap();
     assert!(saved.more.report);
+}
+
+/// The loop's own lead takes the last message Cue handed it, as a real one does (its conversation written).
+fn takes(w: &World, sid: &str) {
+    let text = w.hosted.sent().into_iter().rev().find(|(s, _)| s == sid).unwrap().1;
+    w.hosted_says(sid, crate::hosted::HostedEvent::Taken { text: text.clone() });
+    let log = w.hub().session_origin(sid).unwrap().transcript_path;
+    if !std::path::Path::new(&log).is_file() {
+        crate::testing::Transcript::at(&log).prompt(&text);
+    }
+}
+
+/// A report loop end to end (#994): the Desk lead drafts it, its own lead tests and writes FOUND lines, and what it
+/// found goes to the Desk that drafted it (not one found by its project's name), with the run's id to file items by.
+/// A test file someone else changed in the folder meanwhile doesn't stop that: the lead is told of it beside the
+/// findings. The lead's ITEM line with `loop:` links the item to the run, by the loop's name; a run that isn't there
+/// links nothing and the lead is told.
+#[test]
+fn a_report_loops_findings_reach_its_desk_and_items_filed_from_them_link_back_to_it() {
+    let w = World::new();
+    let (_, project) = holder(&w);
+    let lead = new_lead(&w, &project);
+    let sweep = std::fs::canonicalize({
+        let o = w.home().join("sweep");
+        std::fs::create_dir_all(o.join("tests")).unwrap();
+        o
+    })
+    .unwrap();
+    std::fs::write(sweep.join("tests/app.test.js"), "one\ntwo\nthree\n").unwrap();
+    git(&sweep, &["init", "-q", "-b", "main"]);
+    git(&sweep, &["config", "user.email", "t@example.com"]);
+    git(&sweep, &["config", "user.name", "T"]);
+    git(&sweep, &["add", "."]);
+    git(&sweep, &["commit", "-q", "-m", "start"]);
+    let folder = sweep.to_string_lossy().to_string();
+    // Named for a project no Desk is on: the Desk that drafted it still hears what it finds.
+    ends(&w, &lead, &format!("LOOP: sweep | name: Test sweep | goal: Run the tests and report what fails; change nothing | done when: what fails is told to the Desk lead | check: none | rounds: 1 | decisions: none | folder: {folder} | report: yes"));
+    let draft = drafted(&w, &project)[0]["draft"].clone();
+    let run = w.hub().loop_start_draft("chat", &draft, false).unwrap().run;
+    takes(&w, &run.session_id);
+    // Someone else's edit in the same folder while it tests: a test file with lines taken out.
+    std::fs::write(sweep.join("tests/app.test.js"), "one\n").unwrap();
+    let before = sent_to(&w, &lead).len();
+    ends(&w, &run.session_id, "Ran the suite.\nFOUND: the export button does nothing (ui/export.js, click Export)\nFOUND: the login page 500s on submit");
+    let r = crate::db::run(&run.id).unwrap();
+    assert_eq!((r.status.as_str(), r.why.as_str()), ("reported", "Told the Desk lead: 2 problems."), "{r:?}");
+    let told = sent_to(&w, &lead)[before..].join("\n");
+    assert!(told.contains("[From loop Test sweep]") && told.contains(&format!("add `| loop: {}`", run.id)), "{told}");
+    assert!(told.contains("- the export button does nothing (ui/export.js, click Export)") && told.contains("- the login page 500s on submit"), "{told}");
+    assert!(told.contains("While it ran: It edited the file tests/app.test.js") && told.contains("may be another session's work"), "{told}");
+    // The lead files one of them with the run's id: the item says which loop it came from.
+    ends(&w, &lead, &format!("Filing it.\nITEM: bug | Export button does nothing | you'll see: Export saves the file | done when: export test passes | loop: {}", run.id));
+    let d = desk(&w, &project);
+    let it = d["items"].as_array().unwrap().iter().find(|i| i["title"] == "Export button does nothing").unwrap_or_else(|| panic!("{d}"));
+    assert_eq!((it["from_loop"].as_str(), it["from_loop_name"].as_str()), (Some(run.id.as_str()), Some("Test sweep")));
+    // A run that isn't there: the item is filed, linked to nothing, and the lead is told why.
+    ends(&w, &lead, "ITEM: bug | Login page 500s | loop: r0-0");
+    let d = desk(&w, &project);
+    let it = d["items"].as_array().unwrap().iter().find(|i| i["title"] == "Login page 500s").unwrap_or_else(|| panic!("{d}"));
+    assert!(it.get("from_loop").is_none_or(|v| v.as_str() == Some("")), "{it}");
+    assert!(sent_to(&w, &lead).join("\n").contains("loop: r0-0: there's no loop run r0-0"));
 }

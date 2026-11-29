@@ -1,4 +1,4 @@
-/* ---------- Loops (loops.js): the Loops view and the New loop form. The window's own tokens, the panel look of a card. ---------- */
+/* ---------- Loops (ui/loops/view.js, ui/loops/form.js): the Loops view and the New loop form. The window's own tokens, the panel look of a card. ---------- */
 .lp { margin-top: 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .lp-body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 14px; display: flex; flex-direction: column; gap: 10px; container-type: inline-size; }
 .lp-goal { font-size: var(--type-small); font-weight: 700; line-height: 1.4; min-width: 0; }
@@ -36,7 +36,7 @@ span.lp-mono { font-size: var(--type-pill); }
 .lp-foot { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 4px; }
 .btn.held { opacity: .45; }
 /* On the window's own background, the primary button takes the panel's look (as Sessions' + New does). */
-/* Runs (loops.js): the pill after a run's goal, its round view and its result. */
+/* Runs (ui/loops/core.js): the pill after a run's goal, its round view and its result. */
 .lp-pill { font: 600 var(--type-pill) var(--mono); border-radius: var(--pill-radius); padding: 3px 9px; white-space: nowrap; background: var(--panel-2); color: var(--muted); }
 .lp-pill.run { background: var(--ink); color: var(--panel); }
 .lp-pill.ok { background: var(--accent); color: var(--on-accent); }
@@ -105,7 +105,7 @@ span.lp-mono { font-size: var(--type-pill); }
 .lp-chip { padding-left: 6px; max-width: 100%; min-width: 0; }
 .lp-chip-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .lp-chip:hover { border-color: var(--muted); }
-/* The loop icon (loops.js lpIcon): while a run does a round it turns slowly round the ring's center, so the dot
+/* The loop icon (ui/loops/core.js lpIcon): while a run does a round it turns slowly round the ring's center, so the dot
    travels round the ring. */
 .lp-ic { flex: none; display: inline-block; vertical-align: middle; }
 .lp-ic.run g { transform-origin: 8px 8px; animation: lp-turn 8s linear infinite; }
@@ -113,7 +113,7 @@ span.lp-mono { font-size: var(--type-pill); }
 @media (prefers-reduced-motion: reduce) { .lp-ic.run g { animation: none; } }
 /* The Loops tab: its icon and its name on one line. */
 .switch-view button[data-view="loops"] { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-/* A run's rounds as dots (loops.js lpDots): filled = done, ringed = under way, open = still to go. */
+/* A run's rounds as dots (ui/loops/core.js lpDots): filled = done, ringed = under way, open = still to go. */
 .lp-arow { display: flex; align-items: center; gap: 8px; font-size: var(--type-pill); min-width: 0; }
 .lp-arow > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .working .lp-arow { margin-top: 7px; }
@@ -125,7 +125,7 @@ span.lp-mono { font-size: var(--type-pill); }
 .lp-wait { display: flex; flex-direction: column; gap: 5px; }
 .lp-wait .nrow-who { display: inline-flex; gap: 6px; align-items: center; }
 .lp-wait-t { font-weight: 700; font-size: var(--type-small); }
-/* The loop icon before a run's name on a card (loops.js lpMarkIc), where the word "loop" was. */
+/* The loop icon before a run's name on a card (ui/loops/form.js lpMarkIc), where the word "loop" was. */
 .lp-name-ic { display: inline-flex; vertical-align: -2px; margin-right: 6px; color: var(--ink); }
 @media (max-width: 720px) { .lp-tpls, .lp-two { grid-template-columns: minmax(0, 1fr); } .lp-mate { grid-template-columns: minmax(0, 1fr); } .lp-rr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .lp-bud { grid-template-columns: 70px minmax(0, 1fr); } }
 /* Start couldn't find the loop's folder: the row asks for it (Choose folder…), and the form has it as a field. */
@@ -175,7 +175,7 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lp-kv > :last-child { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .lp-ask .lp-code { background: var(--panel); border: 1px solid var(--line); }
 
-/* A loop a session drafted in its reply (loops.js lpDraftCard, the mocks' loop-journey card): "Start this loop?" and
+/* A loop a session drafted in its reply (ui/loops/form.js lpDraftCard, the mocks' loop-journey card): "Start this loop?" and
    its name, a line for what it's for, the plan as numbered steps, the limits in one sentence, and its buttons; Details
    unfolds labelled sections in place. Once started it's one line, in the same card look. */
 .lp-draft { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 8px 0 4px; display: flex; flex-direction: column; font-size: var(--type-small); line-height: 1.45; color: var(--ink); background: var(--panel); }
@@ -232,7 +232,7 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lp-tpl-line { flex-wrap: wrap; }
 /* The ask and its decisions (lpGate). */
 
-/* A loop on its lead's crew page (loops.js, SPEC v5 §8). Under the head, its Goal (its four rules on one line) and its
+/* A loop on its lead's crew page (ui/loops/crew.js, SPEC v5 §8). Under the head, its Goal (its four rules on one line) and its
    When, in the page's goal row's place (addOn.crewPageGoal). */
 .lp-goal { color: var(--muted); }
 .lp-gt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -540,12 +540,11 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-c .dkn-ss .dk-s2 { margin: 0 0 0 22px; color: var(--on-bg-muted); font-size: var(--type-small); line-height: var(--type-small-lh); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lpv-c .dkn-ss .dk-s2 > .dk-w { color: inherit; }
 .lpv-c .dkn-ss.on .dk-s2 { color: var(--on-sel); }
-/* Add a loop…, at the column's foot where the Desk has its own: a quiet field on the green. */
-.lpv-c .lpv-qa { padding: 10px 0 2px; }
-.lpv-qa-in { box-sizing: border-box; width: 100%; padding: 7px 10px; border: 1px solid color-mix(in srgb, var(--on-bg) 22%, transparent); border-radius: var(--radius-btn); background: color-mix(in srgb, var(--on-bg) 8%, transparent); color: var(--on-bg); font: var(--type-small)/var(--type-small-lh) var(--sans); outline: none; }
-.lpv-qa-in::placeholder { color: var(--on-bg-muted); }
-.lpv-qa-in:focus { border-color: var(--sel); background: color-mix(in srgb, var(--on-bg) 12%, transparent); }
-@media (max-width: 1499px) { .lpv-c .lpv-qa { display: none; } .lpv-c .dkn-ss .dk-s1 { justify-content: center; } }
+/* The + beside Loops (#987): opens the ask in the middle. A lime round button at the head's right end. */
+.lpv-c .lpv-plus { margin-left: auto; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--sel); color: var(--on-sel); cursor: pointer; }
+.lpv-c .lpv-plus:hover { filter: brightness(1.06); }
+.lpv-c .lpv-plus:focus-visible { outline: 2px solid var(--on-bg); outline-offset: 2px; }
+@media (max-width: 1499px) { .lpv-c .dkn-ss .dk-s1 { justify-content: center; } }
 
 /* The middle card (#952): the loop's session's chat as the Desk's session page (desk-c.css .dkn-sp): the one header,
    the session's own tabs, the chat and its box. No panel: the loop's state is in This loop. */
@@ -645,3 +644,21 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-chat .lpv-brief code { background: var(--panel); overflow-wrap: anywhere; }
 .lpv-chat .lpv-brief-more { margin-top: 4px; padding: 0; border: 0; background: none; color: var(--muted); font: var(--type-small) var(--sans); cursor: pointer; }
 .lpv-chat .lpv-brief-more:hover { color: var(--ink); }
+
+/* The ask (#987, option C of #975): with no loop open, the middle asks what a loop should do; Draft it starts a chat
+   that drafts it. A column of its own, centred in the card. */
+.lpv-ask { margin: auto; width: min(560px, calc(100% - 48px)); padding: 24px 0; display: flex; flex-direction: column; gap: 12px; }
+.lpv-ask-h { margin: 0; font: 600 var(--type-title) var(--sans); color: var(--ink); }
+.lpv-ask-s { color: var(--muted); font-size: var(--type-body); }
+.lpv-ask-in { box-sizing: border-box; width: 100%; min-height: 84px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); font: var(--type-body) var(--sans); outline: none; }
+.lpv-ask-in::placeholder { color: var(--muted); }
+.lpv-ask-in:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.lpv-starts { display: flex; flex-direction: column; gap: 6px; }
+.lpv-start { text-align: left; padding: 7px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: var(--type-small) var(--sans); cursor: pointer; }
+.lpv-start:hover { background: var(--panel-2); }
+.lpv-start .d { color: var(--muted); }
+.lpv-ask-f { display: flex; align-items: center; gap: 8px; }
+.lpv-ask-in-l { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: var(--type-small); }
+.lpv-ask-in-l select { max-width: 320px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: var(--type-small) var(--sans); }
+.lpv-ask-f .btn[aria-disabled="true"] { opacity: .55; pointer-events: none; }
+.lpv-ask-m { color: var(--muted); font-size: var(--type-small); }

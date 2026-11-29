@@ -16,10 +16,13 @@ digraph locks {
   "db writer's marks" -> "DB";
   "db writer's marks" -> "folder facts";
   "desk saves" -> "DB";
+  "desk saves" -> "config in memory";
   "desk saves" -> "folder facts";
   "desk saves" -> "the hub's store";
   "hosts: a session's outbox" -> "cue-host link: out";
   "hosts: a session's outbox" -> "cue-host link: waiting";
+  "loop run writes" -> "DB";
+  "loop run writes" -> "folder facts";
   "open_terms" -> "pty master";
   "parked saves" -> "DB";
   "parked saves" -> "db writer's marks";

@@ -64,6 +64,7 @@ mod reviews;
 mod saves;
 mod send;
 mod send_at;
+mod typed_watch;
 #[cfg(test)]
 pub(crate) use send_at::probe as send_at_probe;
 mod sessions;

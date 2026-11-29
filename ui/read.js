@@ -1,18 +1,21 @@
 // Cue UI — Read: markdown files you opened from a chat (a .md path in a reply, or in the mini window) or picked with
 // Open file… (any file: markdown drawn, other text as it is, a picture shown, anything else a line saying so), one
 // open at a time with Listen, beside the ones you opened before and the open one's headings.
-// ---------- Read: Recent · the file · Contents ----------
-// Recent is the files you opened here, newest first by when you first opened each (opening one again doesn't move
+// ---------- Read: Recent | New docs · the file · Contents ----------
+// Recent and New docs are two tabs over the left list, each at most 15 files. Recent is your latest files opened
+// here (a longer list stored before is cut on load), newest first by when you first opened each (opening one again doesn't move
 // it), kept in this window's storage: a list of paths, nothing copied. The
 // file is read from disk each time it's opened, and again when Cue comes forward (an edit made meanwhile shows), by
 // read_doc (ipc/docs.rs). Opened from a session, its head has ‹ <session> chat back to it.
-const READ_KEEP = 40;
+const READ_KEEP = 15;
 let readDoc = null;       // { path, kind, text, img, size, modified_ms, sid, from }: the file open in Read; from "new" when picked in New docs
 let readTried = false;    // Read opened with nothing open: the newest of Recent asked for once
 let readRecent = [];      // [{ path, sid, project, at }], newest first
-try { readRecent = JSON.parse(localStorage.getItem("cue.readRecent") || "[]").filter((r) => r?.path); } catch {}
+try { readRecent = JSON.parse(localStorage.getItem("cue.readRecent") || "[]").filter((r) => r?.path).slice(0, READ_KEEP); } catch {}
 let readNew = [];         // [{ path, top, created_ms, modified_ms }]: the newest .md files in your sessions' repos
 let readNewAt = 0;        // when they were last asked for
+let readTab = "recent";   // the left list's tab: "recent" or "new", kept in this window's storage
+try { if (localStorage.getItem("cue.readTab") === "new") readTab = "new"; } catch {}
 const readKeyOf = (path) => `file:${path}`;
 const readName = (path) => String(path).split("/").pop();
 /** A file's project, as Cue names it: the project of the session on this Mac whose folder holds it (the deepest), or
@@ -83,7 +86,7 @@ function readLoadNew(force = false) {
   if (!force && now() - readNewAt < 60000) return;
   readNewAt = now();
   const folders = [...new Set(state.sessions.filter((s) => !s.machine && s.cwd).map((s) => s.cwd))];
-  invoke("recent_docs", { folders, limit: 10 }).then((list) => { readNew = list || []; if (view === "read") renderMain(); }, () => {});
+  invoke("recent_docs", { folders, limit: READ_KEEP }).then((list) => { readNew = list || []; if (view === "read") renderMain(); }, () => {});
 }
 addEventListener("focus", () => { if (view === "read") readLoadNew(true); });
 /** The chat ‹ goes back to: the one you came from, open behind Read. */
@@ -95,6 +98,12 @@ function readBack() {
   const sid = readBackSid();
   if (sid) setActive(null, sid);
   else { view = "board"; renderMain(); }
+}
+/** The left list's tab: Recent or New docs. */
+function readSetTab(tab) {
+  readTab = tab === "new" ? "new" : "recent";
+  try { localStorage.setItem("cue.readTab", readTab); } catch {}
+  renderMain();
 }
 function readForget(path) {
   readRecent = readRecent.filter((r) => r.path !== path);
@@ -151,9 +160,11 @@ function readView() {
     ? readRecent.map((r) => `<div class="rdv-item ${d?.path === r.path && d.from !== "new" ? "on" : ""}"><button class="rdv-open" data-read-open="${esc(r.path)}"><span class="rdv-name">${esc(readName(r.path))}</span><span class="rdv-sub">${esc(`${readProject(r.path)} · ${ago(r.at)} ago`)}</span></button><button class="rdv-x" data-read-forget="${esc(r.path)}" aria-label="Take it off the list">×</button></div>`).join("")
     : `<div class="quiet-line">Files you open show here. Click a .md path in any reply, or Open file….</div>`;
   const pick = `<div class="rdv-pick"><button class="btn" data-read-pick="1">Open file…</button></div>`;
-  // At the foot of the left: the newest docs in your sessions' repos, whether or not you opened them.
-  const fresh = readNew.length ? `<div class="rdv-new"><div class="col-head">NEW DOCS</div>${readNew.map((r) => `<div class="rdv-item ${readDoc?.path === r.path && readDoc.from === "new" ? "on" : ""}"><button class="rdv-open" data-read-new="${esc(r.path)}"><span class="rdv-name">${esc(readName(r.path))}</span><span class="rdv-sub">${esc(`${readProject(r.path, r.top)} · ${ago(r.created_ms)} ago`)}</span></button></div>`).join("")}</div>` : "";
-  if (!d) return `<div class="rdv"><div class="rdv-list">${pick}<div class="col-head">RECENT</div>${list}${fresh}</div><div class="rdv-doc rdv-none"><div class="quiet-line">${readRecent.length ? "Opening…" : "Nothing open yet."}</div></div></div>`;
+  // New docs: the newest docs in your sessions' repos, whether or not you opened them.
+  const fresh = `<div class="rdv-new">${readNew.length ? readNew.map((r) => `<div class="rdv-item ${readDoc?.path === r.path && readDoc.from === "new" ? "on" : ""}"><button class="rdv-open" data-read-new="${esc(r.path)}"><span class="rdv-name">${esc(readName(r.path))}</span><span class="rdv-sub">${esc(`${readProject(r.path, r.top)} · ${ago(r.created_ms)} ago`)}</span></button></div>`).join("") : `<div class="quiet-line">No new docs in your sessions' folders.</div>`}</div>`;
+  const tabs = `<div class="rdv-tabs"><div class="seg">${[["recent", "Recent"], ["new", "New docs"]].map(([t, l]) => `<button class="${readTab === t ? "on" : ""}" data-read-tab="${t}">${l}</button>`).join("")}</div></div>`;
+  const left = `<div class="rdv-list">${pick}${tabs}${readTab === "new" ? fresh : list}</div>`;
+  if (!d) return `<div class="rdv">${left}<div class="rdv-doc rdv-none"><div class="quiet-line">${readRecent.length ? "Opening…" : "Nothing open yet."}</div></div></div>`;
   // Markdown drawn; other text as it is; a picture; anything else, a line saying Open shows it in its app.
   const html = d.kind === "text" ? `<div class="rdv-text">${String(d.text || "").split(/\n\s*\n/).filter((t) => t.trim()).map((t) => `<p>${esc(t)}</p>`).join("")}</div>`
     : d.kind === "image" ? `<img class="rdv-img" src="${esc(d.img)}" alt="${esc(readName(d.path))}">`
@@ -168,6 +179,6 @@ function readView() {
     ${listening?.key === key || !hearable ? "" : `<button class="btn ls-btn" data-listen="${esc(key)}" data-listen-reader="1">${SPEAKER_ICON}Listen</button>`}<button class="btn" data-reader-open="${esc(d.path)}">Open</button></div>`;
   const body = `<div class="rdv-scroll"><div class="rd" data-key="rd:${esc(key)}:${readerSize}" data-rdkey="${esc(key)}" style="--rd-size: ${READER_SIZES[readerSize]}px"><div class="msg">${html}</div></div></div>`;
   const toc = heads.length > 1 ? `<div class="rdv-toc"><div class="col-head">CONTENTS</div>${heads.map((h) => `<button class="rdv-h l${Math.min(h.lv, 4)} ${h.n === readAt ? "on" : ""}" data-read-h="${h.n}">${h.text}</button>`).join("")}</div>` : "";
-  return `<div class="rdv ${toc ? "" : "no-toc"}"><div class="rdv-list">${pick}<div class="col-head">RECENT</div>${list}${fresh}</div><div class="rdv-doc">${head}${body}${listenPlayer(key)}</div>${toc}</div>`;
+  return `<div class="rdv ${toc ? "" : "no-toc"}">${left}<div class="rdv-doc">${head}${body}${listenPlayer(key)}</div>${toc}</div>`;
 }
 

@@ -103,7 +103,8 @@ function deskB2Status(i) {
   // A big feature nobody holds (#282): how many of its pieces are done, and a thin bar of it; its pieces are on its page.
   if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && i.state !== "needs_you" && i.state !== "to_check") return [deskFeatBar(i), false];
   if (i.state === "to_check") {
-    if (deskInstallWait(i)) return ["Waiting for install", false];
+    // When the next install takes it (#999), counting down, once one is due.
+    if (deskInstallWait(i)) { const w = deskInstallWhen(state.desk?.install_at || 0); return [`Waiting for install${w ? ` · ${w}` : ""}`, false]; }
     if (deskUncommitted(i)) return ["Not on main yet", false];
     // Changes left on its branch, its mocks' canvas, or in the app since Cue checked it there with what to try: the
     // old row's check line (#436, #448, #526).
@@ -123,7 +124,7 @@ function deskB2Status(i) {
   // Done, with what carries it on or what it came from (#606): "You picked B2 on #652; #666 builds it".
   if (i.state === "done") { const b = deskBuiltWords(i); return [`Done · ${clockAt(deskMs(i.done_at || i.updated))}${b ? ` · <span class="dk-built">${b}</span>` : ""}`, false]; }
   if (i.state === "held") return ["Parked: starts when you press Start", false];
-  if (i.state === "paused") return [deskPausedWithDesk(i) ? "Paused with the Desk: carries on when you press Resume" : "Paused by the Desk lead", false];
+  if (i.state === "paused") return [deskPausedWithDesk(i) ? "Paused with the Desk: carries on when you press Resume" : deskPausedByYou(i) ? "Paused by you: Resume in its ⋯ carries on" : "Paused by the Desk lead", false];
   if (i.state === "needs_resume") return ["Stopped before it was done", false];
   if (deskClearable(i)) return ["Stopped · leftover edits in the main folder", false];
   if (i.stopped) return ["Stopped · the Desk lead is on it", false];

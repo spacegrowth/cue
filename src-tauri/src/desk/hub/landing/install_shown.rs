@@ -22,10 +22,20 @@ pub(crate) fn by(tag: &str) -> &'static str {
     }
 }
 
-/// The last line of `log` that says something, trimmed and cut to 200 characters: what the build is at now
-/// ("Compiling cue (lib)").
+/// The last line of `log` that says something (`readable`), cut to 200 characters: what the build is at now
+/// ("Compiling cue (lib)"), never a compiler's "^^^^" under an error.
 pub(crate) fn last_line(log: &str) -> String {
-    log.lines().rev().map(str::trim).find(|l| !l.is_empty()).map(|l| l.chars().take(200).collect()).unwrap_or_default()
+    readable(log).last().map(|l| l.chars().take(200).collect()).unwrap_or_default()
+}
+
+/// `log`'s lines as they read on a terminal (#991): a progress line redrawn with carriage returns is its last text,
+/// and a line with nothing to read (blank, or only a compiler's markers: ^ ~ | -) is left out.
+pub(crate) fn readable(log: &str) -> Vec<String> {
+    log.lines()
+        .filter_map(|l| l.split('\r').rev().map(str::trim_end).find(|p| !p.trim().is_empty()))
+        .filter(|l| l.chars().any(|c| !matches!(c, '^' | '~' | '|' | '-' | ' ' | '\t')))
+        .map(String::from)
+        .collect()
 }
 
 /// The install `s` as the Desk shows it: `log` the end of its whole output, `items` the Desk items in it, `began` when it
@@ -34,7 +44,7 @@ pub(crate) fn last_line(log: &str) -> String {
 /// roll-back is always at the start; "" unless it stopped). `project`: the Desk it's for ("" for none in particular).
 pub(crate) fn shown(s: &InstallStatus, log: &str, items: Vec<String>, began: u64, last_step: &str, project: &str) -> Value {
     let line = if installing(&s.step) { last_line(log) } else { String::new() };
-    let log = if stopped_install(&s.step) { tail(if s.log.trim().is_empty() { log } else { &s.log }) } else { String::new() };
+    let log = if stopped_install(&s.step) { tail(&readable(if s.log.trim().is_empty() { log } else { &s.log }).join("\n")) } else { String::new() };
     let failed_step = match s.step.as_str() {
         "rolled_back" => "starting",
         "failed" if installing(last_step) => last_step,
@@ -163,13 +173,21 @@ impl Hub {
         let inst = self.installer();
         let now = now_ms();
         if let Some(s) = inst.status().filter(|s| installing(&s.step)) {
-            let whose = match by(&s.tag) {
-                "you" => "./install.sh's",
-                "lead" => "yours",
-                _ => "the Desk's",
-            };
-            return Err(format!("An install is already under way ({whose}, {}): the Desk shows it. Nothing else started.", s.step));
+            return Err(under_way(&s));
         }
+        let (ours, queued) = self.lead_install_waiting();
+        if ours {
+            return Err("An install is already under way (the Desk's): the Desk shows it. Nothing else started.".into());
+        }
+        if !queued.is_empty() {
+            return self.lead_install_queued(&queued, now);
+        }
+        self.lead_install_main(&inst, desk, now)
+    }
+
+    /// `desk_lead_install`'s items on the Desk: whether one of them is installing now, and the ids of Cue's own that
+    /// wait for an install.
+    fn lead_install_waiting(&self) -> (bool, Vec<String>) {
         let (ours, waiting) = self.read(|st| {
             let finishing = || st.desk.items.iter().filter(|i| i.state == "finishing").filter_map(|i| i.finish.as_ref().map(|f| (i, f)));
             let ours = finishing().any(|(_, f)| installing(&f.step));
@@ -178,39 +196,45 @@ impl Hub {
         });
         // Which are Cue's own, checked off the store: the check reads files.
         let queued: Vec<String> = waiting.into_iter().filter(|(_, repo)| crate::desk::hub::lead::checks::builds_this_cue(repo)).map(|(id, _)| id).collect();
-        if ours {
-            return Err("An install is already under way (the Desk's): the Desk shows it. Nothing else started.".into());
-        }
-        if !queued.is_empty() {
-            for id in &queued {
-                self.finish_set(id, |i| {
-                    if let Some(f) = i.finish.as_mut() {
-                        f.now = true;
-                    }
-                });
-            }
-            self.install_now_start(now);
-            let ids = queued.iter().map(|id| format!("#{id}")).collect::<Vec<_>>().join(", ");
-            // Said only once it's so: the start can be turned away (another start holds it) or fail.
-            let (started, after, failed) = self.read(|st| {
-                let fins: Vec<&crate::desk::Finish> = queued.iter().filter_map(|id| st.desk.item(id)).filter_map(|i| i.finish.as_ref()).collect();
-                (
-                    fins.iter().any(|f| installing(&f.step)),
-                    fins.iter().any(|f| f.step == "queued" && f.wait == crate::desk::hub::landing::install::AFTER_THIS_INSTALL),
-                    fins.iter().any(|f| stopped_install(&f.step)),
-                )
+        (ours, queued)
+    }
+
+    /// `desk_lead_install`'s items `queued` (waiting for an install) sent to install now, as Install now does; what the
+    /// lead is told says how that went.
+    fn lead_install_queued(&self, queued: &[String], now: u64) -> Result<String, String> {
+        for id in queued {
+            self.finish_set(id, |i| {
+                if let Some(f) = i.finish.as_mut() {
+                    f.now = true;
+                }
             });
-            if started {
-                return Ok(format!("Installing main now through Cue, with {ids} that waited for an install: the Desk shows it."));
-            }
-            if after {
-                return Ok(format!("{ids} go in the install that starts the moment the one under way ends: the Desk shows it."));
-            }
-            if failed {
-                return Err(format!("The install of main with {ids} didn't start: each item says why on the Desk."));
-            }
-            return Err(format!("Cue couldn't start the install just now: {ids} go with the next install, which starts as soon as Cue can."));
         }
+        self.install_now_start(now);
+        let ids = queued.iter().map(|id| format!("#{id}")).collect::<Vec<_>>().join(", ");
+        // Said only once it's so: the start can be turned away (another start holds it) or fail.
+        let (started, after, failed) = self.read(|st| {
+            let fins: Vec<&crate::desk::Finish> = queued.iter().filter_map(|id| st.desk.item(id)).filter_map(|i| i.finish.as_ref()).collect();
+            (
+                fins.iter().any(|f| installing(&f.step)),
+                fins.iter().any(|f| f.step == "queued" && f.wait == crate::desk::hub::landing::install::AFTER_THIS_INSTALL),
+                fins.iter().any(|f| stopped_install(&f.step)),
+            )
+        });
+        if started {
+            return Ok(format!("Installing main now through Cue, with {ids} that waited for an install: the Desk shows it."));
+        }
+        if after {
+            return Ok(format!("{ids} go in the install that starts the moment the one under way ends: the Desk shows it."));
+        }
+        if failed {
+            return Err(format!("The install of main with {ids} didn't start: each item says why on the Desk."));
+        }
+        Err(format!("Cue couldn't start the install just now: {ids} go with the next install, which starts as soon as Cue can."))
+    }
+
+    /// `desk_lead_install` with no items waiting: main's tip in Desk `desk`'s folder installed through `inst` as the
+    /// lead's, when it's Cue's repository and the running Cue doesn't have it yet.
+    fn lead_install_main(&self, inst: &std::sync::Arc<dyn crate::desk::Installer>, desk: &str, now: u64) -> Result<String, String> {
         let folder = self.read(|st| crate::desk::hub::core::view::desk_folder(st, desk));
         if !crate::desk::hub::lead::checks::builds_this_cue(&folder) {
             return Err("This Desk's folder isn't Cue's repository: there's nothing for Cue to install.".into());
@@ -231,6 +255,16 @@ impl Hub {
         self.write(|st| st.desk.run.install_lead_desk = Some((tag, desk)));
         Ok(format!("Installing main ({}) through Cue now: the Desk shows it.", &tip[..tip.len().min(7)]))
     }
+}
+
+/// What the Desk lead is told when install `s` is already under way: whose it is and its step.
+fn under_way(s: &InstallStatus) -> String {
+    let whose = match by(&s.tag) {
+        "you" => "./install.sh's",
+        "lead" => "yours",
+        _ => "the Desk's",
+    };
+    format!("An install is already under way ({whose}, {}): the Desk shows it. Nothing else started.", s.step)
 }
 
 /// The Desk lead's INSTALL: line on Desk `desk`, a moment after its turn: done, the Desk's install shown at once, and the

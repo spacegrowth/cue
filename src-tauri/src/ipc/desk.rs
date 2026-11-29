@@ -211,6 +211,13 @@ pub(crate) async fn desk_item_way(hub: State<'_, Arc<Hub>>, id: String, way: Str
     with_hub(&hub, move |h| h.desk_item_way(&id, &way)).await?
 }
 
+/// The latest install's output (#991): the end of its log (64 KB), its lines as a terminal shows them
+/// (desk/hub/landing/install_shown.rs readable), for the update's view in a chat's Scripts tab.
+#[tauri::command]
+pub(crate) async fn desk_install_log() -> Result<Vec<String>, String> {
+    super::blocking(|| crate::desk::hub::landing::install_shown::readable(&crate::install::self_install::log_end())).await
+}
+
 /// Install now on Desk `project`'s group waiting for its update after landing (#911): its after-landing steps run now,
 /// as the lead's INSTALL: main runs them. Ok with what started; Err with why nothing did.
 #[tauri::command]

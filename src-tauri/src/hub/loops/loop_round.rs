@@ -48,11 +48,14 @@ impl Hub {
             self.loop_save(&run);
             return self.loops_changed();
         }
-        if let Some(g) = self.loop_gate(&run, &files) {
+        if run.report {
+            // It only finds and reports: no reviewer, no next round; what it found goes to the Desk lead. A gate its
+            // folder's files hit doesn't stop that (#994): it changes nothing itself, so they're often another
+            // session's in the same folder; the lead is told of them beside what it found.
+            let changed = self.loop_gate(&run, &files).map(|g| g.why);
+            self.loop_report(run, &checked, judged, changed.as_deref());
+        } else if let Some(g) = self.loop_gate(&run, &files) {
             self.loop_gate_stop(run, g);
-        } else if run.report {
-            // It only finds and reports: no reviewer, no next round; what it found goes to the Desk lead.
-            self.loop_report(run, &checked, judged);
         } else if checked.pass() {
             self.loop_after_green(run);
         } else if run.round >= run.max_rounds {

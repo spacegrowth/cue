@@ -119,7 +119,7 @@ for (const scheme of ["light", "dark"]) {
       await cue.open("desk");
       await openDesk(page);
       await push(page, "lead", [
-        { role: "agent", text: "Routed the header work.\n\nROUTE: #d2 -> host\nROUTE: #d3 -> host | after: #d2\nITEM: task | Dark theme pass" },
+        { role: "agent", text: "Routed the header work:\n\n- the header to host\n- the dark theme after it\n\nROUTE: #d2 -> host\nROUTE: #d3 -> host | after: #d2\nITEM: task | Dark theme pass" },
         { role: "agent", text: "NOTE: #d2 | Check the dark theme too." },
         { role: "agent", text: "Two ways to place them.\n\nASK: Phrases left or right of Send? | choices: Left / Right" },
         { role: "agent", text: "asked: Phrases left or right of Send?" },

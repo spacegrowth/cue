@@ -276,15 +276,60 @@ document.addEventListener("input", (e) => {
   const q = forward.q.trim().toLowerCase();
   for (const b of document.querySelectorAll(".fwd-opt")) b.hidden = !!q && !b.dataset.fwdName.includes(q) && !b.classList.contains("on");
 });
-/** Keep the menu just above its button (below it when there's no room), following the chat as it scrolls. */
+/** Keep the menu just above where you right-clicked the message (below it when there's no room), following the chat
+ *  as it scrolls. */
 function placeForward() {
   const pop = document.querySelector(".fwd-pop");
   if (!pop) return;
-  const btn = document.querySelector(`[data-fwd="${CSS.escape(forward.key)}"]`);
-  if (!btn) { sheet = forward = null; return renderMain(); }
-  const r = btn.getBoundingClientRect(), h = pop.offsetHeight, w = pop.offsetWidth;
+  const msg = document.querySelector(`[data-fwd-msg="${CSS.escape(forward.key)}"]`);
+  if (!msg) { sheet = forward = null; return renderMain(); }
+  const r = msg.getBoundingClientRect(), h = pop.offsetHeight, w = pop.offsetWidth;
+  const y = r.top + Math.min(Math.max(0, forward.dy || 0), r.height);
   pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
-  pop.style.top = `${r.top - h - 6 >= 8 ? r.top - h - 6 : Math.min(r.bottom + 6, innerHeight - h - 8)}px`;
+  pop.style.top = `${y - h - 6 >= 8 ? y - h - 6 : Math.min(y + 6, innerHeight - h - 8)}px`;
+}
+/** A reply's right-click menu (#988): Send to another session…, and Copy when you've selected some of its words. Not
+ *  in the mini window, which doesn't send replies on. One at a time; a click elsewhere, Esc, the wheel or the window
+ *  losing focus shuts it. It sits on the page's body, outside #app, so its buttons are its own (the window's click
+ *  rules only see #app), and a redraw's own scrolls don't shut it. */
+let msgMenuText = "";
+function msgMenuOpen(e, msg) {
+  msgMenuClose();
+  const key = msg.dataset.fwdMsg, sel = String(getSelection?.() || "").trim();
+  msgMenuText = sel && msg.contains(getSelection().anchorNode) ? sel : "";
+  const dy = Math.round(e.clientY - msg.getBoundingClientRect().top);
+  const m = document.createElement("div");
+  m.className = "msg-menu";
+  m.setAttribute("role", "menu");
+  m.innerHTML = `${msgMenuText ? `<button role="menuitem" data-msg-copy>Copy</button>` : ""}<button role="menuitem" data-msg-fwd>Send to another session…</button>`;
+  m.addEventListener("click", (ev) => {
+    const b = ev.target.closest?.("button");
+    if (!b) return;
+    ev.stopPropagation();
+    msgMenuClose();
+    if (b.hasAttribute("data-msg-copy")) return void invoke("copy_text", { text: msgMenuText }).then(() => toast("Copied"), () => toast("Couldn't copy"));
+    forward = { ...fwdMsgs.get(key), key, to: null, dy };
+    sheet = "forward";
+    renderMain();
+    document.querySelector(".fwd-q")?.focus();
+  });
+  document.body.appendChild(m);
+  m.style.left = `${Math.max(8, Math.min(e.clientX, innerWidth - m.offsetWidth - 8))}px`;
+  m.style.top = `${Math.max(8, Math.min(e.clientY, innerHeight - m.offsetHeight - 8))}px`;
+  m.querySelector("button")?.focus({ preventScroll: true });
+}
+function msgMenuClose() { document.querySelector(".msg-menu")?.remove(); }
+if (typeof document !== "undefined") {
+  document.addEventListener("contextmenu", (e) => {
+    const msg = e.target?.closest?.("[data-fwd-msg]");
+    if (!msg || msg.closest(".mini") || !fwdMsgs.has(msg.dataset.fwdMsg)) return msgMenuClose();
+    e.preventDefault();
+    msgMenuOpen(e, msg);
+  });
+  document.addEventListener("pointerdown", (e) => { if (!e.target?.closest?.(".msg-menu")) msgMenuClose(); }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.querySelector(".msg-menu")) { e.stopPropagation(); msgMenuClose(); } }, true);
+  document.addEventListener("wheel", msgMenuClose, { capture: true, passive: true });
+  addEventListener("blur", msgMenuClose);
 }
 async function sendForward() {
   const f = forward, to = sessionOf(f?.to);

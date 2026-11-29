@@ -612,6 +612,18 @@ function deskPausedTag(d) {
 const DESK_PAUSED_WHY = "the Desk is paused";
 /** Whether item `i` was paused by the Desk's Pause, not by its lead. */
 const deskPausedWithDesk = (i) => i?.state === "paused" && i.paused?.[1] === DESK_PAUSED_WHY;
+/** Why an item you paused from its ⋯ menu is paused (desk/hub/turn/act.rs YOU_PAUSED_WHY, #982). */
+const DESK_YOU_PAUSED_WHY = "you paused it";
+/** Whether item `i` is paused by your Pause in its ⋯ menu, not by its lead or the Desk's Pause. */
+const deskPausedByYou = (i) => i?.state === "paused" && i.paused?.[1] === DESK_YOU_PAUSED_WHY;
+/** Item `i`'s Pause or Resume for its ⋯ menu (#982), as menu choice `m(act, label)`: Pause on one at work (its holder
+ *  on it, not stopped), Resume on a paused one; "" for any other, and Resume waits for the Desk's own Resume while
+ *  the Desk is paused (what it would send is held till then). */
+function deskPauseMi(i, m) {
+  if (i.state === "working" && i.holder && !i.stopped && !deskFinishing(i)) return m("pause", "Pause");
+  if (i.state === "paused" && !deskOf(i.project)?.paused?.on) return m("resume", "Resume");
+  return "";
+}
 /** Whether finishing item `i` waits for its Desk's Resume to land (#969, pause.rs landing_held): its Desk paused and
  *  nothing of its landing begun yet. One already landing or installing finishes. */
 const deskPauseHeld = (i) => !!deskOf(i?.project)?.paused?.on && deskFinishing(i) && !i.finish?.question && ["commit", "line", "queued"].includes(i.finish?.step);

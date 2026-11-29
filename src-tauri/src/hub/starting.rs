@@ -66,76 +66,114 @@ pub(crate) fn start_hosted(h: &Arc<Hub>, agent: Agent, dir: &str, message: &str,
     let start = Start::fresh();
     let sid = start.session_id().to_string();
     let (mut args, model) = model_apart(agent, flag_words(&opts.extra)?);
-    if !opts.fork_of.is_empty() {
-        if agent != Agent::Claude {
-            return Err("Fork works with Claude Code sessions".into());
-        }
-        // The fork keeps a copy of its MCP selection (unless one was picked for it).
-        let (was, now) = (crate::logs::mcp::selection_path(&opts.fork_of), crate::logs::mcp::selection_path(&sid));
-        if opts.machine.is_empty() && opts.mcp.is_none() && was.exists() && std::fs::copy(&was, &now).is_ok() {
-            args.extend(crate::logs::mcp::flags_for(&now));
-        }
+    fork_selection(agent, opts, &sid, &mut args)?;
+    let (dir, transcript_path) = where_it_runs(agent, dir, opts, &sid, &mut args)?;
+    trusted_or_asked(agent, opts, &dir)?;
+    let origin = Origin { session_id: sid.clone(), harness: agent.program().into(), cwd: dir, transcript_path, hosted: true, machine: opts.machine.clone(), ..Default::default() };
+    let fork_from = name_and_fork(agent, &origin, opts, name, &mut args);
+    let origin = run_started(h, &origin, start, opts, HostedStart { permissions: opts.perm.clone(), args, model }, fork_from.as_deref(), name)?;
+    let sid = origin.session_id.clone();
+    first_message(h, origin, name, message, saved)?;
+    let where_ = if opts.machine.is_empty() { "hosted in Cue".to_string() } else { format!("hosted on {}", crate::machines::display_name(&opts.machine)) };
+    Ok(serde_json::json!({ "session_id": sid, "detail": format!("Started {}, {where_}", agent.name()) }))
+}
+
+/// A fork's checks before it starts: Claude Code only, and it keeps a copy of its MCP selection (unless one was
+/// picked for it), passed in `args`. Nothing for a new conversation.
+fn fork_selection(agent: Agent, opts: &StartOpts, sid: &str, args: &mut Vec<String>) -> Result<(), String> {
+    if opts.fork_of.is_empty() {
+        return Ok(());
     }
-    let (dir, transcript_path) = if opts.machine.is_empty() {
-        // An MCP selection is Claude Code's (Pi has no MCP servers of its own), and this Mac's: a machine's agent
-        // has the servers set up there.
-        if let Some(names) = opts.mcp.as_ref().filter(|_| agent == Agent::Claude) {
-            let path = crate::logs::mcp::selection_path(&sid);
-            crate::logs::mcp::write_selection(&path, &crate::logs::mcp::definitions(dir), names)?;
-            args.extend(crate::logs::mcp::flags_for(&path));
-        }
-        // Claude Code's conversation is a file Cue can name now; Pi's is named by Pi when it starts.
-        (dir.to_string(), if agent == Agent::Claude { live::claude_transcript_path(dir, &sid).to_string_lossy().into_owned() } else { String::new() })
-    } else {
-        on_machine(&opts.machine, agent, dir, &sid)?
-    };
-    if agent == Agent::Claude && !trusted(&opts.machine, &dir) {
+    if agent != Agent::Claude {
+        return Err("Fork works with Claude Code sessions".into());
+    }
+    let (was, now) = (crate::logs::mcp::selection_path(&opts.fork_of), crate::logs::mcp::selection_path(sid));
+    if opts.machine.is_empty() && opts.mcp.is_none() && was.exists() && std::fs::copy(&was, &now).is_ok() {
+        args.extend(crate::logs::mcp::flags_for(&now));
+    }
+    Ok(())
+}
+
+/// The folder it runs in and the conversation file Cue can name for it now: on this Mac with any MCP selection
+/// written and passed in `args`, or on a machine.
+fn where_it_runs(agent: Agent, dir: &str, opts: &StartOpts, sid: &str, args: &mut Vec<String>) -> Result<(String, String), String> {
+    if !opts.machine.is_empty() {
+        return on_machine(&opts.machine, agent, dir, sid);
+    }
+    // An MCP selection is Claude Code's (Pi has no MCP servers of its own), and this Mac's: a machine's agent
+    // has the servers set up there.
+    if let Some(names) = opts.mcp.as_ref().filter(|_| agent == Agent::Claude) {
+        let path = crate::logs::mcp::selection_path(sid);
+        crate::logs::mcp::write_selection(&path, &crate::logs::mcp::definitions(dir), names)?;
+        args.extend(crate::logs::mcp::flags_for(&path));
+    }
+    // Claude Code's conversation is a file Cue can name now; Pi's is named by Pi when it starts.
+    Ok((dir.to_string(), if agent == Agent::Claude { live::claude_transcript_path(dir, sid).to_string_lossy().into_owned() } else { String::new() }))
+}
+
+/// Claude Code in a folder it isn't trusted in: an error that asks you (UNTRUSTED), or trusted now if you said so.
+fn trusted_or_asked(agent: Agent, opts: &StartOpts, dir: &str) -> Result<(), String> {
+    if agent == Agent::Claude && !trusted(&opts.machine, dir) {
         if !opts.trust {
             return Err(format!("{UNTRUSTED}{dir}"));
         }
-        trust(&opts.machine, &dir)?;
+        trust(&opts.machine, dir)?;
     }
-    let origin = Origin { session_id: sid.clone(), harness: agent.program().into(), cwd: dir, transcript_path, hosted: true, machine: opts.machine.clone(), ..Default::default() };
-    // A fork copies the first written conversation it comes from (a fork not yet written is followed back), and has
-    // its name for Claude Code's own list too (/resume), as a fork in a terminal had it.
-    let fork_from = (!opts.fork_of.is_empty()).then(|| super::hosted::fork_source(&origin, opts.fork_of.clone()));
+    Ok(())
+}
+
+/// Its name and fork in `args`. A fork copies the first written conversation it comes from (a fork not yet written
+/// is followed back), and has its name for Claude Code's own list too (/resume), as a fork in a terminal had it.
+/// The conversation it forks from, if it's a fork.
+fn name_and_fork(agent: Agent, origin: &Origin, opts: &StartOpts, name: &str, args: &mut Vec<String>) -> Option<String> {
+    let fork_from = (!opts.fork_of.is_empty()).then(|| super::hosted::fork_source(origin, opts.fork_of.clone()));
     if let Some(from) = &fork_from {
         args.extend(["--resume".to_string(), from.clone(), "--fork-session".to_string(), "-n".to_string(), name.to_string()]);
     } else if agent == Agent::Claude && !name.trim().is_empty() {
         // Its name in Claude Code's own list from the start, as + New in a terminal gave it (`claude -n`).
         args.extend(["-n".to_string(), name.trim().to_string()]);
     }
+    fork_from
+}
+
+/// The agent started hosted, a Desk's lead noted as starting first and as its member under the id it ended up
+/// with; a fork kept as one. What it runs as (Codex picks its own id).
+fn run_started(h: &Arc<Hub>, origin: &Origin, start: Start, opts: &StartOpts, with: HostedStart, fork_from: Option<&str>, name: &str) -> Result<Origin, String> {
+    let sid = &origin.session_id;
     if !opts.desk_lead.is_empty() {
-        h.desk_lead_starting(&opts.desk_lead, &sid, name);
+        h.desk_lead_starting(&opts.desk_lead, sid, name);
     }
-    let started = h.run_hosted(&origin, start, &HostedStart { permissions: opts.perm.clone(), args, model });
+    let started = h.run_hosted(origin, start, &with);
     let origin = match started {
         Ok(origin) => origin,
         Err(e) => {
-            if !opts.desk_lead.is_empty() { let _ = h.desk_set_member(&opts.desk_lead, &sid, false); }
+            if !opts.desk_lead.is_empty() { let _ = h.desk_set_member(&opts.desk_lead, sid, false); }
             return Err(e);
         }
     };
     // A fork is kept as one only once it has started: a start that failed leaves nothing behind.
-    if let Some(from) = &fork_from {
-        super::hosted::note_fork(&sid, from, name);
+    if let Some(from) = fork_from {
+        super::hosted::note_fork(sid, from, name);
     }
-    if !opts.desk_lead.is_empty() && origin.session_id != sid {
+    if !opts.desk_lead.is_empty() && origin.session_id != *sid {
         // Codex assigns its own ID when the thread opens. Replace the provisional lead and membership before
         // recording or messaging the session, so the Desk points to the session that actually exists.
         h.desk_put_lead(&opts.desk_lead, &origin.session_id, name);
-        h.desk_set_member(&opts.desk_lead, &sid, false)?;
+        h.desk_set_member(&opts.desk_lead, sid, false)?;
     }
+    Ok(origin)
+}
+
+/// The started session in Active under its name, and its first message (and images) handed to it.
+fn first_message(h: &Arc<Hub>, origin: Origin, name: &str, message: &str, saved: &[crate::uploads::Saved]) -> Result<(), String> {
     let sid = origin.session_id.clone();
-    let paths: Vec<String> = saved.iter().map(|s| s.path.clone()).collect();
     h.started(origin, "", &[]);
     h.name_new(&sid, name);
-    if !message.trim().is_empty() || !paths.is_empty() {
+    if !message.trim().is_empty() || !saved.is_empty() {
         // Under its typing gate (no lock held here): a reply sent meanwhile waits for this one.
         h.send_to_hosted(&sid, message, saved, false)?;
     }
-    let where_ = if opts.machine.is_empty() { "hosted in Cue".to_string() } else { format!("hosted on {}", crate::machines::display_name(&opts.machine)) };
-    Ok(serde_json::json!({ "session_id": sid, "detail": format!("Started {}, {where_}", agent.name()) }))
+    Ok(())
 }
 
 /// What + New is told when Claude Code hasn't been trusted in a folder: the window asks you, and starts it again with

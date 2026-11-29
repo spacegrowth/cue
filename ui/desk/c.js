@@ -233,7 +233,9 @@ function deskCSub(i) {
 /** Its kind as the Desk's small icon (bug, feature, task) before its number, in place of the word; the word is still read out. */
 const deskCKind = (i) => (deskKindIcon(i) ? `<span class="dkn-k" role="img" aria-label="${esc(i.kind)}">${deskKindIcon(i)}</span>` : "");
 /** Its kind's icon and number, at the head of its second line ("🐞 #586"): rows have no number column, so titles get the room. */
-const deskCNum = (i) => `<span class="dkn-id">${deskCKind(i)}#${esc(i.id)}</span>`;
+const deskCNum = (i) => `<span class="dkn-id">${deskCKind(i)}#${esc(i.id)}</span>${deskFromLoop(i)}`;
+/** Filed from a loop's findings (#994): "from loop: <its name>" beside its number, which opens that loop's run. */
+const deskFromLoop = (i) => (i?.from_loop ? `<button class="dkn-loop" data-desk-loop="${esc(i.from_loop)}">from loop: ${esc(i.from_loop_name || "a loop")}</button>` : "");
 /** Where it runs, only when that isn't this Mac (most items run here, and the sessions column says This Mac once). */
 const deskCMach = (i) => (i?.machine === "This Mac" ? "" : deskMachTag(i));
 /** The ways to land item `i`'s Desk holds (lands.js, #954), only when it holds more than one: else none, and an item
@@ -286,18 +288,21 @@ const deskCBgWord = (r) => ({ "Running tests…": "Testing", "Building…": "Bui
 /** Its landing or install step in a few words (the full one is deskFinStep's, on the open row). */
 function deskCFinShort(i) {
   const f = i.finish || {}, live = deskNowLineFor(i);
-  if (live) return /^On main · being tested/.test(live) ? "Tests on main" : /^On main · after landing/.test(live) ? "Updating the app" : "Checking";
   if (deskPauseHeld(i)) return "Held till Resume";
+  // Waiting for the next install (#999): when, though main is being tested meanwhile; what holds it once it's due.
+  if (f.step === "queued" && !f.now && !f.wait) {
+    const due = deskInstallDue(i);
+    return due > now() ? `Installs ${clockAt(due)}` : due ? "Waits for a session's turn" : "Waits for install";
+  }
+  if (live) return /^On main · being tested/.test(live) ? "Tests on main" : /^On main · after landing/.test(live) ? "Updating the app" : "Checking";
   if (f.step === "line") return "Waits to land";
   if (f.step === "review") return "In review";
   if (f.step === "landing") return "Not on main yet";
   if (f.step === "queued") {
     // Install now with nothing ahead of it: the words its install's first step will have, so the line changes once.
     if (f.now) return f.wait ? "Installs next" : esc(deskCInstallStep(deskOf(i.project), "building"));
-    if (f.wait === "waiting for the full run") return "Tests on main";
-    if (f.wait) return "On main · waits";
-    const due = state.desk?.install_at || 0;
-    return due > now() ? `Installs ${clockAt(due)}` : "Waits for install";
+    if (f.wait === DESK_FULL_RUN_WAIT) return "Tests on main";
+    return "On main · waits";
   }
   // Its install's steps in the words the group's line over it has ("Building Cue", or the Desk's own names).
   if (["building", "installing", "starting"].includes(f.step)) return esc(deskCInstallStep(deskOf(i.project), f.step));
@@ -380,7 +385,7 @@ function deskCRow(i) {
   const o = deskOpen, on = (o?.kind === "item" && deskIdIs(i, o.id)) || ((o?.kind === "chat" || o?.kind === "holder") && !!o.sid && deskHolderSid(i) === o.sid);
   return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${(i.state === "to_check" && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${deskCSub(i)}</span></div><div class="dkn-pl">${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}</div>`;
 }
-/** A row's ⋯ (#839): Start now, Park and Drop (page.js deskRowMoreItems), without opening the item. Shown as you point
+/** A row's ⋯ (#839): Start now, Park, Pause or Resume (#982) and Drop (page.js deskRowMoreItems), without opening the item. Shown as you point
  *  at the row and on the open one (desk-c.css .dkn-rwrap); "" when nothing fits. */
 const deskCRowMore = (i) => deskMore(i, deskRowMoreItems(i), "rmore");
 /** A row in Up next or Done today, on the green: #id and title (a grip on the ones you can drag), and a line under it. */
@@ -590,7 +595,7 @@ function deskCItemBar(i, bare = false) {
   const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)} · ${esc(deskHeadWord(hs).toLowerCase())}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
   const stop = hs?.state === "working" && !bare ? `<button class="btn small deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "";
   // Its way to land after that, on a Desk with more than one (#954).
-  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: [meta, deskWayTag(i)].filter(Boolean).join(" · "), acts: acts + stop });
+  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: [deskFromLoop(i), meta, deskWayTag(i)].filter(Boolean).join(" · "), acts: acts + stop });
   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
   // box, what it waits for before it starts, a failed build's output. Its words and you'll-see aren't here: what to try
   // is the bar at the chat's foot (deskCHowTo), what it was added with in its Activity.
@@ -951,6 +956,8 @@ function deskCLowCols(project, d, g, heldIds) {
 // ---------- clicks ----------
 
 deskClicks({
+  // "from loop: <name>" on an item filed from a loop's findings (#994): that run, in Loops.
+  deskLoop: (el) => lpGoto(el.dataset.deskLoop),
   // An item's way to land (#954): its tag opens the ways, a way in the menu picks it.
   deskWay: (el) => { deskGiveFor = deskGiveFor?.id === el.dataset.deskWay && deskGiveFor.at === "way" ? null : { id: el.dataset.deskWay, at: "way" }; renderMain(); },
   deskWayTo: (el) => deskWayPick(el.dataset.id, el.dataset.deskWayTo),

@@ -109,7 +109,11 @@ function deskWhereLine(i) {
     if (!canvas) return plainLine(`Nothing to install${tail}`);
     return { text: `Mocks · open the canvas${tail}`, html: `Mocks · <a class="dk-dlink" href="#" data-href="${esc(canvas)}">open the canvas</a>${esc(tail)}`, tried: false };
   }
-  if (deskInstallWait(i)) return plainLine("Lands with the next install");
+  // With that install's time once one is due (#999).
+  if (deskInstallWait(i)) {
+    const due = state.desk?.install_at || 0, w = deskInstallWhen(due);
+    return w ? { text: `Lands with the next install · at ${clockAt(due)}`, html: `Lands with the next install · ${w}`, tried: false } : plainLine("Lands with the next install");
+  }
   // Not on main yet: the same line as its page's box (#526), whose button says Commit to main.
   if (deskUncommitted(i)) return plainLine(`Not on main yet · ${deskCheckText(deskToCheckLine(i))} · Commit to main puts it there`, true);
   // In the app: what to do with it, the line its session wrote at DONE or Cue's own words (#526).
