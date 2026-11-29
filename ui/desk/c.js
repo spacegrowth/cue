@@ -855,6 +855,19 @@ async function deskCInstallGo(project) {
  *  with the step names over Waiting on you and Working; then Up next and Done today side by side on the green. */
 function deskCList(project, taskApprovals) {
   const g = deskGroups(project, taskApprovals), d = g.d;
+  const s = deskCSorted(g, d, taskApprovals);
+  // Working next: it's what's live, and it stays short (the Desk runs only so many at once); Waiting on you under it.
+  const w = deskCWaitBands(d, s);
+  const body = w.blocked + deskCBand("working", "WORKING", s.working) + deskCBand("paused", "PAUSED", s.pausedRows) + w.you + deskCOtherBands(project, d, s);
+  const head = `<div class="dkn-th" aria-hidden="true"><span>Item and now</span><span>Progress</span><span></span><span></span></div>`;
+  const low = deskCLowCols(project, d, g, s.heldIds);
+  requestAnimationFrame(deskCFitLists);
+  return `<div class="dk-items dkn-items"><div class="dk-card dkn-card dkn-strip"><div class="dk2b-ih dkn-ih"><b>Items</b>${deskQuickAdd()}${deskAwaySwitch(d)}${deskPausedTag(d)}${deskPauseButton(d)}</div>${deskPausedLine(d)}${body ? head : ""}<div class="dk-scroll dkn-body" data-scroll-key="desk-items:${esc(project)}" data-dkn-list="items"${deskCFitStyle("items")}>${body || `<div class="dk-empty">Nothing waits on you and nothing is working.</div>`}</div><button class="dkn-more" data-desk-c-all="items"${deskCFitBy.get("items") ? "" : " hidden"}>${deskCMoreBy.get("items") || ""}</button></div>${low}</div>`;
+}
+
+// The Desk's items sorted into the list's bands: what waits on you (asks and checks, with the rows kept in place),
+// what's on main waiting for the update, Working, and Paused.
+function deskCSorted(g, d, taskApprovals) {
   const aw = deskAwayWaiting(d, taskApprovals);
   // Looks right sent and done: its shut row goes (commit.js deskLooksLetGo). Sent back: kept till you open something else.
   deskLooksLetGo(d?.items || []);
@@ -869,22 +882,29 @@ function deskCList(project, taskApprovals) {
   // Working so nothing paused reads as at work.
   const working = [...g.landing, ...(instHead ? [] : g.install), ...g.working, ...g.resume].filter((i) => !heldIds.has(i.id) && !deskPauseHeld(i));
   const pausedRows = [...g.paused, ...[...g.landing, ...g.install, ...g.working].filter(deskPauseHeld)].filter((i) => !heldIds.has(i.id));
-  const queued = new Set(g.queued), next = [...g.queued, ...g.held];
-  const doneToday = deskB2DoneToday(d).filter((i) => !heldIds.has(i.id));
-  // Each group folds to its heading with a click on it, as Up next and Done today do (remembered with them).
-  // Option A ("Items: working, waiting, asking", picked 23 Nov): each kind in its own band, the heading with a dot,
-  // its count and a plain line saying what it means for you; asking you on the soft red, Working on white, the rest on
-  // the card's grey.
-  const GRP_SAY = { blocked: "nothing moves till you answer", working: "at work · nothing for you", paused: "stopped at a safe point · Resume picks them up", you: "done · ready for you to check", kept: "copies of dropped work", install: "on main · nothing for you", away: "what the lead decided while you were away" };
-  const grp = (key, label, list, extra = "", n = list.length, first = "") => {
-    if (!list.length && !extra && !first) return "";
-    const open = !deskCFolds.has(key);
-    const rows = first + list.map(deskCRow).join("") + extra;
-    // Working holds at most DESK_C_WORK_ROWS rows and scrolls within, with its own "↓ N more", so Waiting on you stays in sight.
-    const body = key === "working" && list.length > DESK_C_WORK_ROWS ? `<div class="dkn-wl" data-dkn-list="working" data-dkn-cap${deskCWorkCap ? ` style="max-height:${deskCWorkCap}px"` : ""}>${rows}</div><button class="dkn-more dkn-wmore" data-desk-c-all="working"></button>` : rows;
-    const say = GRP_SAY[key] ? `<em class="dkn-gsay">${GRP_SAY[key]}</em>` : "";
-    return `<section class="dkn-band dkn-b-${key}" data-dkn-band="${key}"><button class="dkn-gh" data-desk2b-group="${key}" data-desk-c-fold="${key}" aria-expanded="${open}"><i class="dkn-gdot" aria-hidden="true"></i>${label} <span>${n}</span>${say}</button>${open ? `<div class="dkn-bb">${body}</div>` : ""}</section>`;
-  };
+  return { aw, heldIds, waits, instHead, inst, working, pausedRows };
+}
+
+// Each group folds to its heading with a click on it, as Up next and Done today do (remembered with them).
+// Option A ("Items: working, waiting, asking", picked 23 Nov): each kind in its own band, the heading with a dot,
+// its count and a plain line saying what it means for you; asking you on the soft red, Working on white, the rest on
+// the card's grey.
+const DESK_C_GRP_SAY = { blocked: "nothing moves till you answer", working: "at work · nothing for you", paused: "stopped at a safe point · Resume picks them up", you: "done · ready for you to check", kept: "copies of dropped work", install: "on main · nothing for you", away: "what the lead decided while you were away" };
+
+// One band of the list: its heading (folds it) and its rows, `extra` after them and `first` before; `n` its count.
+function deskCBand(key, label, list, extra = "", n = list.length, first = "") {
+  if (!list.length && !extra && !first) return "";
+  const open = !deskCFolds.has(key);
+  const rows = first + list.map(deskCRow).join("") + extra;
+  // Working holds at most DESK_C_WORK_ROWS rows and scrolls within, with its own "↓ N more", so Waiting on you stays in sight.
+  const body = key === "working" && list.length > DESK_C_WORK_ROWS ? `<div class="dkn-wl" data-dkn-list="working" data-dkn-cap${deskCWorkCap ? ` style="max-height:${deskCWorkCap}px"` : ""}>${rows}</div><button class="dkn-more dkn-wmore" data-desk-c-all="working"></button>` : rows;
+  const say = DESK_C_GRP_SAY[key] ? `<em class="dkn-gsay">${DESK_C_GRP_SAY[key]}</em>` : "";
+  return `<section class="dkn-band dkn-b-${key}" data-dkn-band="${key}"><button class="dkn-gh" data-desk2b-group="${key}" data-desk-c-fold="${key}" aria-expanded="${open}"><i class="dkn-gdot" aria-hidden="true"></i>${label} <span>${n}</span>${say}</button>${open ? `<div class="dkn-bb">${body}</div>` : ""}</section>`;
+}
+
+// Blocked on you, which goes first of all, and Waiting on you, which shows after Working and Paused.
+function deskCWaitBands(d, s) {
+  const { aw, waits, heldIds } = s;
   // The lead's own ask waits on you too, as the header and the strip count it (deskB2WaitN): one count.
   const ask = d && !deskLeadEnded(d) ? deskLeadAsk(d) : null;
   const leadSays = ask ? esc(deskOneLine(summary(ask) || "Asks you something")) : "";
@@ -893,20 +913,27 @@ function deskCList(project, taskApprovals) {
   // (#749), with the lead's own one-way ask among them; then the lead asking you, then asks while you were away.
   const hf = deskHeldFirst(aw, waits, deskCRow, ask?.one_way && leadAsk ? [[ask.created_ms || 0, leadAsk]] : []);
   const blockedN = (aw.n || 0) + (ask ? 1 : 0) + (waits.length - hf.rest.length);
-  const blocked = grp("blocked", "BLOCKED ON YOU", [], (ask?.one_way ? "" : leadAsk) + (aw.more || ""), blockedN, hf.html);
-  const you = grp("you", "WAITING ON YOU", hf.rest, "", hf.rest.filter((i) => !heldIds.has(i.id)).length);
-  const work = grp("working", "WORKING", working);
-  const pausedG = grp("paused", "PAUSED", pausedRows);
-  const install = instHead ? grp("install", instHead, inst, "", inst.length, deskCInstallBar(d, inst)) : "";
+  const blocked = deskCBand("blocked", "BLOCKED ON YOU", [], (ask?.one_way ? "" : leadAsk) + (aw.more || ""), blockedN, hf.html);
+  const you = deskCBand("you", "WAITING ON YOU", hf.rest, "", hf.rest.filter((i) => !heldIds.has(i.id)).length);
+  return { blocked, you };
+}
+
+// The bands after Waiting on you: on main waiting for the update, Kept copies, and the add-on's holders with their rows.
+function deskCOtherBands(project, d, s) {
+  const install = s.instHead ? deskCBand("install", s.instHead, s.inst, "", s.inst.length, deskCInstallBar(d, s.inst)) : "";
   // Kept copies are a band too: its heading sticks and stacks with the rest. The calls made while you're away show in
   // the lead's chat once Away goes off, and in its Away tab (#863), not here.
-  const kept = (d?.kept || []).length ? grp("kept", "KEPT COPIES", [], d.kept.map(deskKeptRow).join(""), d.kept.length) : "";
+  const kept = (d?.kept || []).length ? deskCBand("kept", "KEPT COPIES", [], d.kept.map(deskKeptRow).join(""), d.kept.length) : "";
   let extra = [];
   try { extra = addOn.deskHolders?.(project) || []; } catch (e) { console.error(e); }
   const tail = extra.map((h) => deskHolderHead({ ...h, addon: true, key: h.key || h.name }, deskOpen?.kind === "addon" && deskOpen.key === (h.key || h.name)) + (h.items || []).map(deskCRow).join("")).join("");
-  // Working next: it's what's live, and it stays short (the Desk runs only so many at once); Waiting on you under it.
-  const body = blocked + work + pausedG + you + install + kept + tail;
-  const head = `<div class="dkn-th" aria-hidden="true"><span>Item and now</span><span>Progress</span><span></span><span></span></div>`;
+  return install + kept + tail;
+}
+
+// The list's foot: Up next and Parked in the left column, Done today beside them.
+function deskCLowCols(project, d, g, heldIds) {
+  const queued = new Set(g.queued);
+  const doneToday = deskB2DoneToday(d).filter((i) => !heldIds.has(i.id));
   // Where it stands, in words only (deskB2Status is html, escaped already).
   const said = (i) => deskB2Status(i)[0].replace(/<(?!\/?span\b)[^>]*>/g, "");
   const why = (i) => deskCWhy(i) || said(i);
@@ -918,8 +945,7 @@ function deskCList(project, taskApprovals) {
   const up = deskCDrawer("next", "UP NEXT", nq.length + addN, nq.length > 1 ? "drag to reorder" : "", nq.map(lowRow).join("") + adding.map(deskQaPendingRow).join(""), "Nothing up next.", deskCLowOpen() === "next", true);
   const parked = g.held.length ? deskCDrawer("parked", "PARKED", g.held.length, "press Start to begin one", g.held.map(lowRow).join(""), "", deskCLowOpen() === "parked", true) : "";
   const done = deskCDrawer("done", "DONE TODAY", doneToday.length, "", doneToday.map((i) => deskCLow(i, esc(deskCDoneLine(i)))).join(""), "Nothing done today.");
-  requestAnimationFrame(deskCFitLists);
-  return `<div class="dk-items dkn-items"><div class="dk-card dkn-card dkn-strip"><div class="dk2b-ih dkn-ih"><b>Items</b>${deskQuickAdd()}${deskAwaySwitch(d)}${deskPausedTag(d)}${deskPauseButton(d)}</div>${deskPausedLine(d)}${body ? head : ""}<div class="dk-scroll dkn-body" data-scroll-key="desk-items:${esc(project)}" data-dkn-list="items"${deskCFitStyle("items")}>${body || `<div class="dk-empty">Nothing waits on you and nothing is working.</div>`}</div><button class="dkn-more" data-desk-c-all="items"${deskCFitBy.get("items") ? "" : " hidden"}>${deskCMoreBy.get("items") || ""}</button></div><div class="dkn-low"><div class="dkn-lcol">${up}${parked}</div>${done}</div></div>`;
+  return `<div class="dkn-low"><div class="dkn-lcol">${up}${parked}</div>${done}</div>`;
 }
 
 // ---------- clicks ----------

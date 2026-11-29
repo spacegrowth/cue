@@ -81,79 +81,124 @@ type Read<'a> = (&'a [(String, Result<(String, String), String>)], &'a [(String,
 /// `loops`: each LOOP line's project and folder said (`loop_key`), with the folder on this Mac Cue found for it
 /// (Hub::loop_folder).
 #[allow(clippy::too_many_arguments)]
-fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, (repos, loops, model_names, routed): Read<'_>, changes: &crate::desk::hold_check::Changes, now: u64, fx: &mut Effects) {
+fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, read: Read<'_>, changes: &crate::desk::hold_check::Changes, now: u64, fx: &mut Effects) {
     let name = st.sessions.get(lsid).map(shown_name).or_else(|| st.desk.lead.get(project).map(|l| l.name.clone())).unwrap_or_default();
-    let by = By { name: &name, sid: lsid };
-    let mut last_new: Option<String> = None;
-    // What the lead is told of its routes, in one message once its lines are read (#248).
-    let mut answers: Vec<String> = Vec::new();
-    let (away, mut back) = (crate::desk::hub::away::away::away_in_force(st, project), Vec::new());
+    let away = crate::desk::hub::away::away::away_in_force(st, project);
+    let mut r = Reading { project, lsid, name: &name, last_new: None, answers: Vec::new(), away, back: Vec::new(), now };
     for line in parse::lines(text) {
-        match line {
-            Line::Item { kind, title, see, done_when, follows, picked, way, .. } => {
-                let (id, _) = item_said(st, project, &kind, &title, &see, &done_when, &name, now, fx);
-                // The way it lands by, when the lead named one (desk/ways.rs).
-                if !way.is_empty() {
-                    match crate::desk::hub::turn::way::set_way(st, Some(project), &id, &way, now) {
-                        Ok(_) => fx.items.push(id.clone()),
-                        Err(no) => answers.push(format!("ITEM: {} | way: {way} wasn't set: {no}. It lands by the Desk's default.", title.trim())),
-                    }
-                }
-                if !follows.is_empty() {
-                    answers.extend(follow_on(st, project, &id, &follows, &picked, now, fx).err());
-                }
-                last_new = Some(id);
-            }
-            route @ Line::Route { .. } => route_line(st, project, &by, route, (last_new.as_deref(), model_names, routed), now, fx, &mut answers),
-            Line::Ask { question, choices, item } => ask_said(st, project, lsid, (question, choices, item), away.then_some(&mut back), fx),
-            Line::Context { who, what, why } if what == "keep" => keep(st, project, &by, &who, &why, now, fx),
-            Line::Done { ids } => lead_done(st, project, &by, &ids, now, fx),
-            Line::Title { id, title } => retitle(st, project, &by, &id, &title, now, fx),
-            Line::See { id, see, done_when } => {
-                let id = st.desk.canon(&id);
-                answers.extend(see_said(st, project, &id, &see, &done_when, now, fx).err());
-            }
-            Line::Split { id, titles } => split(st, project, &by, &id, &titles, now, fx, &mut answers),
-            Line::Cut { id, on, why } => cut(st, project, &by, &id, &on, &why, now, fx, &mut answers),
-            Line::Merge { id, into, why } => merge(st, project, &by, &id, &into, &why, now, fx, &mut answers),
-            Line::Note { id, text } => { let id = st.desk.canon(&id); answers.extend(note(st, project, &by, &id, &text, now, fx).err()) }
-            Line::Unstick { what, id, commit, why } => answers.extend(unstick_line(st, project, &by, (&what, &id, &commit, &why), last_new.as_deref(), now, fx)),
-            Line::Feature { id, name, pieces } => answers.extend(crate::desk::hub::turn::features::feature_said(st, project, &by, id, &name, &pieces, last_new.as_deref(), now, fx).err()),
-            Line::Copy { id, repo, branch, why } => copy_line(st, project, &by, (new_or_canon(st, &id, last_new.as_deref()), repo, branch, why), repos, now, fx, &mut answers),
-            Line::Hold { id, area, till, why } => {
-                let id = new_or_canon(st, &id, last_new.as_deref());
-                answers.push(crate::desk::holds::hold_said(st, project, &by, &id, area, till, why, changes, now, fx));
-            }
-            Line::Unhold { id } => {
-                let id = st.desk.canon(&id);
-                answers.push(crate::desk::holds::unhold_said(st, project, &id, fx));
-            }
-            Line::Tell { to, item, text } => answers.push(crate::desk::tell::tell_said(st, project, &name, lsid, to, item, &text, now, fx)),
-            Line::Disagree { to, item, text } => answers.push(crate::desk::escalate::disagree_said(st, project, &name, lsid, &to, item, &text, now, fx)),
-            Line::Answer { id, text } => cleanup_said(st, project, &by, &id, Some(text), now, fx, &mut answers),
-            Line::Lands { part, to, steps, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part, to, steps, why, way: None }),
-            Line::LandsWay { change, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part: format!("way {}", change.name), to: change.what.clone(), steps: vec![], why, way: Some(change) }),
-            Line::Way { id, way } => {
-                let id = new_or_canon(st, &id, last_new.as_deref());
-                match crate::desk::hub::turn::way::set_way(st, Some(project), &id, &way, now) {
-                    Ok(_) => fx.items.push(id),
-                    Err(no) => answers.push(format!("WAY: #{id} -> {way} wasn't done: {no}.")),
-                }
-            }
-            Line::Install => fx.install.push((project.to_string(), lsid.to_string())),
-            Line::Pause { on, why } => fx.pause.push((project.to_string(), on, name.clone(), lsid.to_string(), why)),
-            Line::Pass { id, .. } => cleanup_said(st, project, &by, &id, None, now, fx, &mut answers),
-            Line::Loop(d) => loop_said(st, project, &by, d, loops, now, fx, &mut answers),
-            Line::Move { id, to, why } => {
-                let id = new_or_canon(st, &id, last_new.as_deref());
-                answers.push(crate::desk::move_desk::move_said(st, project, &name, lsid, &id, &to, &why, now, fx));
-            }
-            Line::Show { ids, desk } => show_said(st, project, lsid, &ids, desk, fx, &mut answers),
-            Line::Context { .. } | Line::Designs { .. } | Line::IfPicked { .. } | Line::Picked { .. } | Line::ToLead { .. } | Line::Check { .. } | Line::NotDone { .. } => {}
+        if let Some(line) = item_line_said(st, &mut r, line, fx) {
+            work_line_said(st, &mut r, line, read, changes, fx);
         }
     }
-    started_after_queued(st, &mut answers, fx);
-    lead_said_end(st, project, &by, text, (answers, back), now, fx);
+    started_after_queued(st, &mut r.answers, fx);
+    let by = r.by();
+    lead_said_end(st, project, &by, text, (r.answers, r.back), now, fx);
+}
+
+/// What reading a lead's lines carries from one line to the next: who said them, the item its latest ITEM line named
+/// (what a later line without an id means), what it's told of its lines in one message once they're read (#248),
+/// and the questions sent back while you're away.
+struct Reading<'a> {
+    project: &'a str,
+    lsid: &'a str,
+    name: &'a str,
+    last_new: Option<String>,
+    answers: Vec<String>,
+    away: bool,
+    back: Vec<(String, Option<String>)>,
+    now: u64,
+}
+
+impl<'a> Reading<'a> {
+    /// The lead, as the lines it said name it.
+    fn by(&self) -> By<'a> {
+        By { name: self.name, sid: self.lsid }
+    }
+}
+
+/// A lead's line about the Desk's items (ITEM, DONE, TITLE, SEE, SPLIT, CUT, MERGE, NOTE, FEATURE, WAY, SHOW…), read;
+/// any other line is given back, for work_line_said.
+fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, fx: &mut Effects) -> Option<Line> {
+    let (project, now, by) = (r.project, r.now, r.by());
+    match line {
+        Line::Item { kind, title, see, done_when, follows, picked, way, .. } => new_item_said(st, r, (&kind, &title, &see, &done_when), (&follows, &picked, &way), fx),
+        Line::Done { ids } => lead_done(st, project, &by, &ids, now, fx),
+        Line::Title { id, title } => retitle(st, project, &by, &id, &title, now, fx),
+        Line::See { id, see, done_when } => {
+            let id = st.desk.canon(&id);
+            r.answers.extend(see_said(st, project, &id, &see, &done_when, now, fx).err());
+        }
+        Line::Split { id, titles } => split(st, project, &by, &id, &titles, now, fx, &mut r.answers),
+        Line::Cut { id, on, why } => cut(st, project, &by, &id, &on, &why, now, fx, &mut r.answers),
+        Line::Merge { id, into, why } => merge(st, project, &by, &id, &into, &why, now, fx, &mut r.answers),
+        Line::Note { id, text } => { let id = st.desk.canon(&id); r.answers.extend(note(st, project, &by, &id, &text, now, fx).err()) }
+        Line::Unstick { what, id, commit, why } => r.answers.extend(unstick_line(st, project, &by, (&what, &id, &commit, &why), r.last_new.as_deref(), now, fx)),
+        Line::Feature { id, name, pieces } => r.answers.extend(crate::desk::hub::turn::features::feature_said(st, project, &by, id, &name, &pieces, r.last_new.as_deref(), now, fx).err()),
+        Line::Way { id, way } => {
+            let id = new_or_canon(st, &id, r.last_new.as_deref());
+            match crate::desk::hub::turn::way::set_way(st, Some(project), &id, &way, now) {
+                Ok(_) => fx.items.push(id),
+                Err(no) => r.answers.push(format!("WAY: #{id} -> {way} wasn't done: {no}.")),
+            }
+        }
+        Line::Show { ids, desk } => show_said(st, project, r.lsid, &ids, desk, fx, &mut r.answers),
+        other => return Some(other),
+    }
+    None
+}
+
+/// An ITEM: line of the lead's: the item it names (item_said), with the way it lands by and the item it carries on
+/// from when the line said them; the item a later line without an id means.
+fn new_item_said(st: &mut Store, r: &mut Reading<'_>, (kind, title, see, done_when): (&str, &str, &str, &str), (follows, picked, way): (&str, &str, &str), fx: &mut Effects) {
+    let (project, now) = (r.project, r.now);
+    let (id, _) = item_said(st, project, kind, title, see, done_when, r.name, now, fx);
+    // The way it lands by, when the lead named one (desk/ways.rs).
+    if !way.is_empty() {
+        match crate::desk::hub::turn::way::set_way(st, Some(project), &id, way, now) {
+            Ok(_) => fx.items.push(id.clone()),
+            Err(no) => r.answers.push(format!("ITEM: {} | way: {way} wasn't set: {no}. It lands by the Desk's default.", title.trim())),
+        }
+    }
+    if !follows.is_empty() {
+        r.answers.extend(follow_on(st, project, &id, follows, picked, now, fx).err());
+    }
+    r.last_new = Some(id);
+}
+
+/// A lead's line about the work and its sessions (ROUTE, ASK, CONTEXT keep, COPY, HOLD, TELL, ANSWER, LANDS, LOOP,
+/// MOVE…), read; the lines any session may say are read elsewhere (any_session_said).
+fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops, model_names, routed): Read<'_>, changes: &crate::desk::hold_check::Changes, fx: &mut Effects) {
+    let (project, lsid, name, now, by) = (r.project, r.lsid, r.name, r.now, r.by());
+    match line {
+        route @ Line::Route { .. } => route_line(st, project, &by, route, (r.last_new.as_deref(), model_names, routed), now, fx, &mut r.answers),
+        Line::Ask { question, choices, item } => ask_said(st, project, lsid, (question, choices, item), r.away.then_some(&mut r.back), fx),
+        Line::Context { who, what, why } if what == "keep" => keep(st, project, &by, &who, &why, now, fx),
+        Line::Copy { id, repo, branch, why } => copy_line(st, project, &by, (new_or_canon(st, &id, r.last_new.as_deref()), repo, branch, why), repos, now, fx, &mut r.answers),
+        Line::Hold { id, area, till, why } => {
+            let id = new_or_canon(st, &id, r.last_new.as_deref());
+            r.answers.push(crate::desk::holds::hold_said(st, project, &by, &id, area, till, why, changes, now, fx));
+        }
+        Line::Unhold { id } => {
+            let id = st.desk.canon(&id);
+            r.answers.push(crate::desk::holds::unhold_said(st, project, &id, fx));
+        }
+        Line::Tell { to, item, text } => r.answers.push(crate::desk::tell::tell_said(st, project, name, lsid, to, item, &text, now, fx)),
+        Line::Disagree { to, item, text } => r.answers.push(crate::desk::escalate::disagree_said(st, project, name, lsid, &to, item, &text, now, fx)),
+        Line::Answer { id, text } => cleanup_said(st, project, &by, &id, Some(text), now, fx, &mut r.answers),
+        Line::Lands { part, to, steps, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part, to, steps, why, way: None }),
+        Line::LandsWay { change, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part: format!("way {}", change.name), to: change.what.clone(), steps: vec![], why, way: Some(change) }),
+        Line::Install => fx.install.push((project.to_string(), lsid.to_string())),
+        Line::Pause { on, why } => fx.pause.push((project.to_string(), on, name.to_string(), lsid.to_string(), why)),
+        Line::Pass { id, .. } => cleanup_said(st, project, &by, &id, None, now, fx, &mut r.answers),
+        Line::Loop(d) => loop_said(st, project, &by, d, loops, now, fx, &mut r.answers),
+        Line::Move { id, to, why } => {
+            let id = new_or_canon(st, &id, r.last_new.as_deref());
+            r.answers.push(crate::desk::move_desk::move_said(st, project, name, lsid, &id, &to, &why, now, fx));
+        }
+        Line::Context { .. } | Line::Designs { .. } | Line::IfPicked { .. } | Line::Picked { .. } | Line::ToLead { .. } | Line::Check { .. } | Line::NotDone { .. } => {}
+        // Read already (item_line_said).
+        Line::Item { .. } | Line::Done { .. } | Line::Title { .. } | Line::See { .. } | Line::Split { .. } | Line::Cut { .. } | Line::Merge { .. } | Line::Note { .. } | Line::Unstick { .. } | Line::Feature { .. } | Line::Way { .. } | Line::Show { .. } => {}
+    }
 }
 
 /// The lead asked to see more (`SHOW:`, #818): items in full, told with its other answers; the whole Desk block,
@@ -677,67 +722,82 @@ fn split(st: &mut Store, project: &str, by: &By, id: &str, titles: &[String], no
 /// one short message shown in its chat, why the item stays as it is ("#69 not closed: Ann has it"), so nothing it
 /// says is dropped without a word. Once while the item stays as it is.
 fn lead_done(st: &mut Store, project: &str, by: &By, ids: &[String], now: u64, fx: &mut Effects) {
-    let lsid = by.sid;
     let mut notes = Vec::new();
     for id in ids {
         let id = st.desk.canon(id);
-        let Some(it) = st.desk.item(&id).filter(|i| i.project == project) else {
-            notes.push(format!("#{id} not closed: this Desk has no item #{id}"));
-            continue;
-        };
-        let mine = it.holder.as_ref().is_some_and(|h| h.is(lsid));
-        if mine && matches!(it.state.as_str(), "working" | "queued") {
-            continue;
-        }
-        // Done by your pick: nothing to close, nothing to tell (#667).
-        if it.state == "done" && !it.picked.is_empty() {
-            continue;
-        }
-        // An item of options its holder still has (#667): never refused; it closes once its holder's DONE brings it
-        // to your check, as one finishing does.
-        if crate::desk::hub::turn::pick::has_options(it) && matches!(it.state.as_str(), "working" | "queued") {
-            if let Some(it) = st.desk.item_mut(&id) {
-                it.close_on_check = true;
-            }
-            fx.items.push(id.clone());
-            continue;
-        }
-        if matches!(it.state.as_str(), "to_check" | "finishing") {
-            let first = !it.close_on_check;
-            if let Some(it) = st.desk.item_mut(&id) {
-                it.close_on_check = true;
-            }
-            // On your word (#957): its page quotes the message of yours this turn answers.
-            if let Some(said) = crate::desk::hub::stall::unstick::yours_answered(st, lsid).filter(|_| first) {
-                let text = format!("Closed #{id} on your word: {}", crate::desk::hub::stall::unstick::quoted(&said));
-                decide(st, project, Some(id.clone()), by.name, by.sid, &text, "", now, fx);
-                if let Some(d) = st.desk.decisions.last_mut() {
-                    d.undo = "none".into();
-                    d.act = "close".into();
-                }
-            }
-            fx.items.push(id.clone());
-            fx.closes.push(id);
-            continue;
-        }
-        // Told once while it stays as it is: a change to it (its state, a check, a route) lets the next DONE be told.
-        let seen = format!("{}@{}", it.state, it.updated);
-        if st.desk.run.done_told.get(&id) == Some(&seen) {
-            continue;
-        }
-        let holder = it.holder.as_ref().map(|h| h.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| "a session".into());
-        let why = match it.state.as_str() {
-            "done" => "it's done already".to_string(),
-            "working" | "queued" => format!("{holder} has it; its own DONE sends it to your check"),
-            _ => "no one has worked on it yet".to_string(),
-        };
-        st.desk.run.done_told.insert(id.clone(), seen);
-        notes.push(format!("#{id} not closed: {why}"));
+        notes.extend(done_one(st, project, by, id, now, fx));
     }
     if !notes.is_empty() {
         notes.push(DONE_NOTE_FOR_LEAD.to_string());
-        fx.sends.push(crate::desk::hub::core::desk::kinded((lsid.to_string(), notes.join("\n")), crate::sessions::Kind::Answer));
+        fx.sends.push(crate::desk::hub::core::desk::kinded((by.sid.to_string(), notes.join("\n")), crate::sessions::Kind::Answer));
     }
+}
+
+/// The lead's DONE on item `id`: what it does to the item, and the note it's told when the item stays as it is.
+fn done_one(st: &mut Store, project: &str, by: &By, id: String, now: u64, fx: &mut Effects) -> Option<String> {
+    let Some(it) = st.desk.item(&id).filter(|i| i.project == project) else {
+        return Some(format!("#{id} not closed: this Desk has no item #{id}"));
+    };
+    let mine = it.holder.as_ref().is_some_and(|h| h.is(by.sid));
+    if mine && matches!(it.state.as_str(), "working" | "queued") {
+        return None;
+    }
+    // Done by your pick: nothing to close, nothing to tell (#667).
+    if it.state == "done" && !it.picked.is_empty() {
+        return None;
+    }
+    // An item of options its holder still has (#667): never refused; it closes once its holder's DONE brings it
+    // to your check, as one finishing does.
+    if crate::desk::hub::turn::pick::has_options(it) && matches!(it.state.as_str(), "working" | "queued") {
+        if let Some(it) = st.desk.item_mut(&id) {
+            it.close_on_check = true;
+        }
+        fx.items.push(id);
+        return None;
+    }
+    if matches!(it.state.as_str(), "to_check" | "finishing") {
+        let first = !it.close_on_check;
+        closed_by_lead(st, project, by, id, first, now, fx);
+        return None;
+    }
+    done_refused(st, &id)
+}
+
+/// Item `id`, finishing or to check, closed on the lead's DONE: at once, or once its finishing brings it to check.
+/// `first`: it wasn't to close so already.
+fn closed_by_lead(st: &mut Store, project: &str, by: &By, id: String, first: bool, now: u64, fx: &mut Effects) {
+    if let Some(it) = st.desk.item_mut(&id) {
+        it.close_on_check = true;
+    }
+    // On your word (#957): its page quotes the message of yours this turn answers.
+    if let Some(said) = crate::desk::hub::stall::unstick::yours_answered(st, by.sid).filter(|_| first) {
+        let text = format!("Closed #{id} on your word: {}", crate::desk::hub::stall::unstick::quoted(&said));
+        decide(st, project, Some(id.clone()), by.name, by.sid, &text, "", now, fx);
+        if let Some(d) = st.desk.decisions.last_mut() {
+            d.undo = "none".into();
+            d.act = "close".into();
+        }
+    }
+    fx.items.push(id.clone());
+    fx.closes.push(id);
+}
+
+/// Why the lead's DONE left item `id` as it is, in one line for it; told once while the item stays as it is: a change
+/// to it (its state, a check, a route) lets the next DONE be told.
+fn done_refused(st: &mut Store, id: &str) -> Option<String> {
+    let it = st.desk.item(id)?;
+    let seen = format!("{}@{}", it.state, it.updated);
+    if st.desk.run.done_told.get(id) == Some(&seen) {
+        return None;
+    }
+    let holder = it.holder.as_ref().map(|h| h.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| "a session".into());
+    let why = match it.state.as_str() {
+        "done" => "it's done already".to_string(),
+        "working" | "queued" => format!("{holder} has it; its own DONE sends it to your check"),
+        _ => "no one has worked on it yet".to_string(),
+    };
+    st.desk.run.done_told.insert(id.to_string(), seen);
+    Some(format!("#{id} not closed: {why}"))
 }
 
 /// The last line of Cue's note on a lead's DONE it couldn't act on: for the lead, not shown in its chat
