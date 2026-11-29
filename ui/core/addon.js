@@ -19,8 +19,8 @@ const addOn = {
   /** A card at the top of a session's chat; `crew`: the chat drawn on its lead's crew page. */
   chatTop: (sid, { crew = false } = {}) => "",
   /** A reply of session `sid` as drawn: its text (the add-on may take a block of its own out of it) and anything it
-   *  draws after it (a card for that block). */
-  reply: (sid, text) => ({ text, after: "" }),
+   *  draws after it (a card for that block); `at`: when the reply was written (ms, 0 when not known). */
+  reply: (sid, text, at = 0) => ({ text, after: "" }),
   /** A reply's text with the add-on's own blocks taken out, for what reads or passes a reply on (Listen, Read, Send
    *  to…): no side effects, cheap. */
   plain: (text) => text,

@@ -225,6 +225,28 @@ test("Not now puts the card away, the reply stays", async ({ cue, page }) => {
   await expect(page.locator(".active-pane .cv-agent").last()).toContainText("Here's a loop for it.");
 });
 
+// #978: Not now is kept: the card stays away through a redraw and a reload (a restart draws the window afresh the
+// same way); a draft of the same loop written after it shows.
+test("Not now is kept through a redraw and a reload; a later draft of that loop shows", async ({ cue, page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openWithReply(cue, page, block(DRAFT));
+  await page.locator(".lp-rec [data-lp-dhide]").click();
+  await expect(page.locator(".lp-rec")).toHaveCount(0);
+  await page.evaluate(() => renderMain());
+  await expect(page.locator(".active-pane .cv-agent").last()).toContainText("Here's a loop for it.");
+  await expect(page.locator(".lp-rec")).toHaveCount(0);
+  await openWithReply(cue, page, block(DRAFT));
+  await expect(page.locator(".active-pane .cv-agent").last()).toContainText("Here's a loop for it.");
+  await expect(page.locator(".lp-rec")).toHaveCount(0);
+  // Written after Not now: offered anew.
+  await cue.change((st, text) => {
+    const s = st.sessions.find((x) => x.session_id === "names");
+    s.thread.push({ role: "you", text: "Let's do that loop after all", at_ms: Date.now() + 1000 }, { role: "agent", text, at_ms: Date.now() + 2000 });
+  }, block({ ...DRAFT, rounds: 3 }));
+  await expect(card(page)).toHaveCount(1);
+  await expect(kv(card(page), "Gives up at")).toContainText("3 rounds");
+});
+
 // #977: Not now fades the card, then folds it shut before it's put away: its height shrinks over the fold and nothing
 // is left behind. Under reduced motion it goes at once.
 test("Not now fades the card and folds it shut before putting it away", async ({ cue, page }) => {

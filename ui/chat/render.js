@@ -400,7 +400,7 @@ function chatAgentHtml(c, e, n) {
   // Listen and Read go together: a reply worth hearing is worth reading set larger (Read shows wherever Listen does).
   // A page's own split of a reply (the Desk's item chat: its own lines out, a stop hook's checklist folded under it).
   const split = page?.reply?.(e, key);
-  const said = withoutLogged(addOn.reply(sid, split ? split.text : e.text), page), listen = sid && proseWords(said.text, page?.lines) >= LISTEN_WORDS;
+  const said = withoutLogged(addOn.reply(sid, split ? split.text : e.text, e.at_ms), page), listen = sid && proseWords(said.text, page?.lines) >= LISTEN_WORDS;
   // A Desk chat (#688): its Desk lines taken out for the count line around it; a reply of nothing but those leaves whole.
   const draw = (run) => md(said.text, { runIn: s?.session_id, lines: page?.lines, refs: page?.refs, run });
   const talk = page?.lines && typeof dkReplyTake === "function" ? dkReplyTake(draw) : null;
@@ -866,7 +866,7 @@ function quietTurn(sid, t, live, latest, harness = "claude") {
   // Its reply: the words after its last step (the steps leave a finished turn's last words to the chat).
   const tail = [];
   if (!live) for (let k = t.items.length - 1; k >= 0 && t.items[k].t === "say"; k--) tail.unshift(t.items[k]);
-  const said = tail.length ? addOn.reply(sid, tail.map((x) => x.text).join("\n\n")) : null;
+  const said = tail.length ? addOn.reply(sid, tail.map((x) => x.text).join("\n\n"), tail.at(-1).at_ms) : null;
   const reply = said ? `<div class="cv-agent mg-agent" data-key="a:${t.at_ms}"><div class="mg-h">${mgAgentHead(harness, null, tail.at(-1).at_ms)}</div><div class="msg mg-text cv-text">${md(said.text)}</div>${said.after}</div>` : "";
   return you + stepsBlock(sid, t, live, latest) + reply;
 }

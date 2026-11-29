@@ -104,7 +104,7 @@ function dkNoticeReply(s, ex, n, page) {
   // An answer to a session's question (#831): Activity's with the question, whatever it does; your chat holds only
   // your words and the lead's answers to them.
   if (turn.some((i) => typeof deskRelaySplit === "function" && deskRelaySplit(ex[i].text))) return { turn, stays: false };
-  const sid = s.session_id, said = addOn.reply(sid, e.text);
+  const sid = s.session_id, said = addOn.reply(sid, e.text, e.at_ms);
   const t = dkReplyTake((run) => md(said.text, { runIn: sid, lines: page?.lines || deskLineHtml, run }));
   return { turn, stays: !!(t.acts || t.forYou || said.after || e.images?.length) };
 }
@@ -137,7 +137,7 @@ function dkNoticeAnswer(s, e) {
   const who = d ? deskLeadName(d) : nameOf(s.session_id, s.project);
   // One with more than words (#837: lines for you with their buttons, pictures, an add-on's part): drawn in full as the
   // chat would, its Desk lines left out (they're Activity's rows of their own).
-  const said = addOn.reply(s.session_id, e.text);
+  const said = addOn.reply(s.session_id, e.text, e.at_ms);
   const t = dkReplyTake((run) => md(said.text, { runIn: s.session_id, lines: deskLineHtml, refs: deskRefs, run }));
   if (t.forYou || said.after || e.images?.length) {
     const body = t.html.replace(DK_TAKEN, "");
@@ -170,7 +170,7 @@ function dkLinesOf(s, e, n, page, answer = null) {
   }
   if (e.role !== "agent") return [];
   const out = [];
-  md(addOn.reply(sid, e.text).text, { runIn: sid, lines: deskLineHtml, run: (h, own) => { const t = dkTake(h, own); out.push(...t.taken); return t.keep; } });
+  md(addOn.reply(sid, e.text, e.at_ms).text, { runIn: sid, lines: deskLineHtml, run: (h, own) => { const t = dkTake(h, own); out.push(...t.taken); return t.keep; } });
   return out;
 }
 /** Which of session `s`'s messages give Activity rows, worked out from its messages, never from a drawing of its chat

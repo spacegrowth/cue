@@ -1891,12 +1891,29 @@ async function lpDraft(sid) {
 
 /** Each draft seen in a reply, by session and draft: { id, sid, draft, steps (null: not asked yet; "asking"; or the
  *  Mac's answer), starting, checking (Check again), error (what stopped Start), ready (Check again's answer), run (once
- *  started), hidden (Not now) }.
- *  SHORTCUT: kept in memory only, so a reload forgets which drafts were started or put away (the card shows again,
- *  and a second Start would start a second loop). Ceiling: fine while a draft is acted on in the session it was read;
- *  past that, Cue would keep a draft's run id with the reply. */
+ *  started), hidden (Not now), at (when the newest message carrying it was written) }.
+ *  SHORTCUT: kept in memory only, so a reload forgets which drafts were started (lpDraftAdopt finds the run again).
+ *  Not now is kept across launches (lpDraftAway). */
 const lpDrafts = new Map(), lpDraftById = new Map();
 let lpDraftN = 0;
+
+/** Loops put away with Not now (#978), kept across launches: by chat and loop name ("sid\nname"), when. A draft of
+ *  that loop in that chat written by then stays away: the one dismissed, the same one sent again, an older one; a
+ *  draft written after it (the lead or session offering it anew) shows. */
+const LP_AWAY_KEY = "cue.loops.draftsAway";
+const lpAway = (() => { try { const o = JSON.parse(localStorage.getItem(LP_AWAY_KEY)); return o && typeof o === "object" ? o : {}; } catch { return {}; } })();
+const lpAwayKey = (sid, draft) => `${sid}\n${draft.name || draft.goal || JSON.stringify(draft)}`;
+/** Whether draft `d`, in a message written at `at` (ms; 0 when not known), was put away. */
+const lpDraftAway = (d, at) => { const t = lpAway[lpAwayKey(d.sid, d.draft)]; return !!t && t >= (at || 0); };
+/** Puts draft `d`'s loop away in its chat, and keeps that (the newest 300). */
+function lpDraftPutAway(d) {
+  d.hidden = true;
+  lpAway[lpAwayKey(d.sid, d.draft)] = Math.max(now(), d.at || 0);
+  const keep = Object.entries(lpAway).sort((a, b) => b[1] - a[1]).slice(0, 300);
+  for (const k of Object.keys(lpAway)) delete lpAway[k];
+  Object.assign(lpAway, Object.fromEntries(keep));
+  try { localStorage.setItem(LP_AWAY_KEY, JSON.stringify(lpAway)); } catch {}
+}
 
 /** The last ```cue-loop block of `text` that stands on its own (not inside another fenced block, where it's an
  *  example): { draft, start, end } (where the block sits in the text), or null when there's none, it isn't closed,
@@ -1934,18 +1951,19 @@ function lpDraftStrip(text) {
 }
 
 /** A reply as drawn: the cue-loop block out of its text, and the draft's card after it (what only reads the text
- *  calls addOn.plain instead: no card, nothing kept). */
-function lpReply(sid, text) {
+ *  calls addOn.plain instead: no card, nothing kept). `at`: when the reply was written (ms), for Not now (lpDraftAway). */
+function lpReply(sid, text, at = 0) {
   const { text: rest, draft } = lpDraftStrip(text);
   if (!draft) return { text, after: "" };
   const key = `${sid}\n${JSON.stringify(draft)}`;
   let d = lpDrafts.get(key);
   if (!d) {
-    d = { id: `d${++lpDraftN}`, sid, draft, steps: null, starting: false, checking: false, error: "", ready: "", run: null, hidden: false, seen_ms: now() };
+    d = { id: `d${++lpDraftN}`, sid, draft, steps: null, starting: false, checking: false, error: "", ready: "", run: null, hidden: false, seen_ms: now(), at: 0 };
     lpDrafts.set(key, d);
     lpDraftById.set(d.id, d);
   }
-  return { text: rest, after: d.hidden ? "" : lpDraftCard(d) };
+  d.at = Math.max(d.at, at || 0);
+  return { text: rest, after: lpDraftAway(d, at) ? "" : lpDraftCard(d) };
 }
 
 /** The draft's setup steps as the Mac counts them (asked once per draft); the draft's own until it answers. */
@@ -2996,7 +3014,7 @@ addOn.plain = (text) => lpDraftStrip(text).text;
  *  and a chat at its end eases down by the card's height. At once under reduced motion; a second click meanwhile does
  *  nothing. */
 function lpDraftFold(b, d) {
-  const done = () => { d.hidden = true; renderMain(); };
+  const done = () => { if (!d.hidden) lpDraftPutAway(d); renderMain(); };
   const el = b.closest(".lp-rec");
   if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
   if (el.dataset.folding) return;

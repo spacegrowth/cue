@@ -73,3 +73,32 @@ test("a LOOP line Cue made no card for stays as its words", async ({ page, cue }
   await page.evaluate(() => { sessionOf("lead").thread.push({ at_ms: Date.now(), role: "agent", text: "LOOP: nowhere | name: Lost | goal: x | done when: y" }); renderMain(); });
   await expect(page.locator(".dk-chat")).toContainText("LOOP: nowhere");
 });
+
+// #978: the lead drafted the same loop three times; Not now on one puts them all away, through a redraw and a reload;
+// one it drafts after that shows.
+test("Not now on a drafted loop puts every draft of it away, kept through a redraw and a reload", async ({ page, cue }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const moves = [1, 2, 3].map((n) => ({ ...move, id: `l${n}`, at: move.at - (3 - n) * 60, draft: { ...draft, rounds: n + 2 } }));
+  const show = async () => {
+    await openDesk(page);
+    await cue.change((st, mv) => { st.desk.projects.find((p) => p.project === "cue").decisions.push(...mv); }, moves);
+    await expect(page.locator('.dk-chat .dk-act[data-key="act:l3"] .mg-lh')).toHaveCount(1);
+  };
+  await cue.open("desk");
+  await show();
+  const cards = page.locator(".dk-chat .dk-act .lp-rec");
+  await expect(cards).toHaveCount(3);
+  await page.locator('.dk-chat .dk-act[data-key="act:l3"] [data-lp-dhide]').click();
+  await expect(cards).toHaveCount(0);
+  await page.evaluate(() => renderMain());
+  await expect(page.locator('.dk-chat .dk-act[data-key="act:l1"] .mg-lh')).toHaveCount(1);
+  await expect(cards).toHaveCount(0);
+  await page.reload();
+  await page.locator('#app [data-view="board"]').waitFor();
+  await show();
+  await expect(cards).toHaveCount(0);
+  // Drafted again after Not now: offered anew.
+  await cue.change((st, mv) => { st.desk.projects.find((p) => p.project === "cue").decisions.push({ ...mv, at: Math.floor(Date.now() / 1000) + 5 }); }, { ...move, id: "l4" });
+  await expect(page.locator('.dk-chat .dk-act[data-key="act:l4"] .lp-rec')).toHaveCount(1);
+  await expect(cards).toHaveCount(1);
+});
