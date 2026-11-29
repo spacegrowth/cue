@@ -388,7 +388,8 @@ function chatYouHtml(c, e, n) {
   const hd = youHeadOf(page, e);
   return msgRow({ ...m, to: msgTo(s), extra: via + joined }, yourBubble(hd ? { ...e, text: hd.text } : e, `${sid}:${e.at_ms}`, "", false, hd?.html || "") + thumbs(e.images), `${e.unsent ? "unsent" : ""} ${e.pending ? "pending" : ""}`.trim());
 }
-/** The agent's reply `e` (the `n`th) in chatHtml's thread: its words, Listen, Read, Send to… and Fold. */
+/** The agent's reply `e` (the `n`th) in chatHtml's thread: its words; Listen and Read under a long one (replyLong),
+ *  Fold under one that folds; Send to… on a right-click (fwdMark, #988). */
 function chatAgentHtml(c, e, n) {
   const { it, s, harness, paged, page, ex, lastAgent, recent, project, sid } = c;
   const key = `${s?.session_id || it?.id}:${e.at_ms}`;
@@ -400,7 +401,7 @@ function chatAgentHtml(c, e, n) {
   // Listen and Read go together: a reply worth hearing is worth reading set larger (Read shows wherever Listen does).
   // A page's own split of a reply (the Desk's item chat: its own lines out, a stop hook's checklist folded under it).
   const split = page?.reply?.(e, key);
-  const said = withoutLogged(addOn.reply(sid, split ? split.text : e.text, e.at_ms), page), listen = sid && proseWords(said.text, page?.lines) >= LISTEN_WORDS;
+  const said = withoutLogged(addOn.reply(sid, split ? split.text : e.text, e.at_ms), page), listen = sid && replyLong(said.text, page?.lines);
   // A Desk chat (#688): its Desk lines taken out for the count line around it; a reply of nothing but those leaves whole.
   const draw = (run) => md(said.text, { runIn: s?.session_id, lines: page?.lines, refs: page?.refs, run });
   const talk = page?.lines && typeof dkReplyTake === "function" ? dkReplyTake(draw) : null;
@@ -410,9 +411,10 @@ function chatAgentHtml(c, e, n) {
   const notice = talk && typeof dkNoticeReply === "function" ? dkNoticeReply(s, ex, n, page) : null;
   const out = (talk?.all && !split?.after && !said.after && !e.images?.length) || (notice && !notice.stays);
   const quiet = notice?.stays ? dkNoticeQuiet(s, ex, notice.turn, page) : "";
-  return `<div class="cv-agent mg-agent ${folded ? "folded" : ""} ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""} data-at="${e.at_ms}">${quiet}<div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms)}${n === lastAgent ? toldMeta(s) : ""}</div>
+  const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}${foldable ? `<button class="mg-lk cv-more" data-msg="${esc(key)}">${folded ? "Show all" : "Fold"}</button>` : ""}`;
+  return `<div class="cv-agent mg-agent ${folded ? "folded" : ""} ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}">${quiet}<div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms)}${n === lastAgent ? toldMeta(s) : ""}</div>
       <div class="msg mg-text cv-text">${body}</div>${split?.after || ""}${said.after}${thumbs(e.images)}${localImages(e.text)}
-      <div class="mg-f cv-acts">${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}${page?.noActs ? "" : fwdBtn(key, e.text, project, sid)}${foldable ? `<button class="mg-lk cv-more" data-msg="${esc(key)}">${folded ? "Show all" : "Fold"}</button>` : ""}</div>${follow}</div>`;
+      ${acts ? `<div class="mg-f cv-acts">${acts}</div>` : ""}${follow}</div>`;
 }
 /** A reply's DECIDED lines that are in the chat already as their own row (the lead's crew log, team.js
  *  crewDecidedRows, each with Undo this): left out of the reply's "Decided on its own" box, so a call shows once. */
@@ -423,17 +425,15 @@ function withoutLogged(said, page) {
   const logged = (l) => DECIDED_LINE.test(l) && calls.some((c) => norm(l.replace(DECIDED_LINE, "")).startsWith(c));
   return { ...said, text: said.text.split("\n").filter((l) => !logged(l)).join("\n") };
 }
-/** Send to… on an agent's words, the ↗ alone like Read's book, always shown, right after Read: the one button every chat that talks to a session draws (#854): this chat's, the
- *  Board's, the Desk's item and session chats, a crew member's (helpers.js agentChatHtml) and a parked session's
- *  (parked.js). It keeps what it sends (fwdMsgs; `key` starts with the session's id and ":", so window.js keeps it
- *  while the session lasts), and a click opens the one menu (sheets.js forwardPop) over the same list of sessions. */
-function fwdBtn(key, text, from, fromSid) {
+/** Send to… on an agent's words (#854; on a right-click since #988, sheets.js msgMenuOpen): the one way every chat that
+ *  talks to a session sends a reply on: this chat's, the Board's, the Desk's item and session chats, a crew member's
+ *  (helpers.js agentChatHtml) and a parked session's (parked.js). It keeps what it sends (fwdMsgs; `key` starts with
+ *  the session's id and ":", so window.js keeps it while the session lasts) and gives the attribute that marks the
+ *  message for its menu, which opens the one Send to (sheets.js forwardPop) over the same list of sessions. */
+function fwdMark(key, text, from, fromSid) {
   fwdMsgs.set(key, { text: addOn.plain(text), from, fromSid });
-  return `<button class="mg-btn rp-ic cv-fwd" data-fwd="${esc(key)}" aria-label="Send this reply to another session">${FWD_ICON}</button>`;
+  return ` data-fwd-msg="${esc(key)}"`;
 }
-/** Send to…'s icon, the Board's ↗ drawn as an icon like Listen's and Read's beside it: the one every chat's Send to
- *  shows (fwdBtn), never drawn anywhere else. */
-const FWD_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>`;
 /** The head row over an agent's words (#501, messages.css .mg-h): "Claude Code · 6m ago", its machine beside the name. */
 const mgAgentHead = (harness, machine, at) => `<span class="mg-who">${esc(agentName(harness))}</span>${machTag(machine)} · ${ago(at)} ago`;
 /** Sent while it worked: kept in Cue till the turn ends (yours to take back, Edit or Esc; to drop, Cancel; or to send
@@ -871,8 +871,15 @@ function quietTurn(sid, t, live, latest, harness = "claude") {
   return you + stepsBlock(sid, t, live, latest) + reply;
 }
 
-/** Fewer words than this to read out and a reply has no Listen or Read: "Hi." or a line drawn as a card isn't worth it. */
-const LISTEN_WORDS = 20;
+/** A reply long enough for Listen and Read under it (#988), the one rule every chat uses: a heading, a list or a table
+ *  in its own words, or more than LONG_WORDS of them. A short answer has no buttons under it. */
+const LONG_WORDS = 120;
+function replyLong(text, lines) {
+  const kept = String(text || "").split("\n").filter((l) => l.trim() && !cueLineOf(l) && !(lines && lines(l, (x) => x)));
+  let code = false;   // a list or a heading inside a code block is only code
+  const shaped = kept.some((l) => (/^\s*(```|~~~)/.test(l) ? ((code = !code), false) : !code && /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|\|.*\|\s*$)/.test(l)));
+  return shaped || proseWords(text, lines) > LONG_WORDS;
+}
 /** How many words a reply has of its own, the lines a page draws as cards of its own (`lines`, as md's) left out. */
 function proseWords(text, lines) {
   const kept = String(text || "").split("\n").filter((l) => l.trim() && !cueLineOf(l) && !(lines && lines(l, (x) => x)));

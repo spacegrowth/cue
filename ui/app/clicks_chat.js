@@ -163,7 +163,9 @@ function openLocalImages(llb) {
   if (srcs.length) { lightbox = { srcs, i: Math.min(i, srcs.length - 1) }; renderMain(); }
 }
 const MESSAGE_CLICKS = [
-  rule("[data-fwd]", (el) => { forward = { ...fwdMsgs.get(el.dataset.fwd), key: el.dataset.fwd, to: null }; sheet = "forward"; renderMain(); document.querySelector(".fwd-q")?.focus(); }, (el) => fwdMsgs.has(el.dataset.fwd)),
+  // The message's right-click menu (sheets.js msgMenuOpen): Send to… opens the menu over the sessions where you clicked.
+  rule("[data-fwd]", (el) => { forward = { ...fwdMsgs.get(el.dataset.fwd), key: el.dataset.fwd, to: null, dy: Number(el.dataset.fwdDy) || 0 }; msgMenuClose(); sheet = "forward"; renderMain(); document.querySelector(".fwd-q")?.focus(); }, (el) => fwdMsgs.has(el.dataset.fwd)),
+  rule("[data-msg-copy]", () => { const t = msgMenuText; msgMenuClose(); invoke("copy_text", { text: t }).then(() => toast("Copied"), () => toast("Couldn't copy")); }),
   rule("[data-fwd-to]", (el) => { forward.to = el.dataset.fwdTo; renderMain(); document.querySelector(".fwd-note")?.focus(); }, () => !!forward),
   rule("[data-act='send-forward']", () => sendForward()),
   rule("[data-act='cancel-forward']", () => { sheet = forward = null; renderMain(); }),

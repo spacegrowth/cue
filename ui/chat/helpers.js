@@ -391,9 +391,9 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   const replyAt = words.length ? words[0].at_ms : Infinity;
   const others = tail.filter((x) => !own(x)), sooner = others.filter((x) => !(x.at_ms >= replyAt)), later = others.filter((x) => x.at_ms >= replyAt);
   const out = [];
-  // Send to… under its words and its answer (render.js fwdBtn), keyed under its lead's id so it lasts as the lead does.
+  // Send to… on a right-click on its words and its answer (render.js fwdMark), keyed under its lead's id so it lasts as the lead does.
   const from = sessionOf(sid)?.project || by || "crew member";
-  const fwd = (id, text) => `<div class="mg-f cv-acts ag-acts">${fwdBtn(`${sid}:${`ag-${key}-${id}`.replace(/:/g, "-")}`, text, from, sid)}</div>`;
+  const fwd = (id, text) => fwdMark(`${sid}:${`ag-${key}-${id}`.replace(/:/g, "-")}`, text, from, sid);
   if (ask) out.push(agentBriefHtml(sid, key, ask, by));
   // Its steps and words, a run of steps at a time between its words.
   const runs = [];
@@ -409,14 +409,14 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   runs.forEach((r, n) => {
     const theirs = r.say && notOwn(r.say);
     if (theirs) { out.push(theirs); return; }
-    if (r.say) { const id = r.say.id || `s:${r.say.at_ms}`; out.push(`<div class="stx-say msg" data-key="${esc(id)}">${md(r.say.text)}${fwd(id, r.say.text)}</div>`); return; }
+    if (r.say) { const id = r.say.id || `s:${r.say.at_ms}`; out.push(`<div class="stx-say msg" data-key="${esc(id)}"${fwd(id, r.say.text)}>${md(r.say.text)}</div>`); return; }
     // Its steps as 0.1.86 listed an agent's (#897): one row each, in place between its words.
     const list = r.steps || r.lines, first = r.steps ? r.steps[0].id : `l${n}`;
     const line = (x) => (r.steps ? stepLine(sid, x, false, true) : `<div class="stx-line ${x.ask ? "bad" : ""}"><span class="stx-what">${x.html}</span></div>`);
     out.push(`<div class="stx" data-key="run:${esc(first)}"><div class="stx-steps">${list.map(line).join("")}</div></div>`);
   });
   if (!runs.length && !reply) out.push(`<div class="dim" data-key="none">${running ? "Starting…" : "No steps were kept for it."}</div>`);
-  if (reply) out.push(`<div class="bg-view-reply" data-key="reply"><span class="bg-view-k">Its answer</span><div class="msg">${md(reply)}</div>${fwd("reply", reply)}</div>`);
+  if (reply) out.push(`<div class="bg-view-reply" data-key="reply"${fwd("reply", reply)}><span class="bg-view-k">Its answer</span><div class="msg">${md(reply)}</div></div>`);
   for (const x of later) if (x.t !== "step") out.push(notOwn(x));
   return `<div class="ag-chat">${out.join("")}</div>`;
 }

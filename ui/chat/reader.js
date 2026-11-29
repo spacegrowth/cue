@@ -74,7 +74,7 @@ function closeReader() {
   readerView = null;
   boxViewOwner(view)?.chatEnd?.(false);   // not a view's own chat-end scroll (the Desk's: desk/view.js deskSettle) over it
   renderMain();
-  const btn = key && document.querySelector(`[data-read="${CSS.escape(key)}"], [data-fwd="${CSS.escape(key)}"]`);
+  const btn = key && document.querySelector(`[data-read="${CSS.escape(key)}"], [data-fwd-msg="${CSS.escape(key)}"]`);
   btn?.closest(".cv-agent")?.scrollIntoView({ block: "start" });
 }
 /** Reply: to the chat's own box, at the chat's end, the cursor in it. */
