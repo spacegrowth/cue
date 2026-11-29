@@ -677,4 +677,9 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-sev { flex: none; font-size: var(--type-label); font-weight: 600; color: var(--muted); }
 .lpv-sev.high { color: var(--deny); }
 .lpv-sev.medium { color: var(--caution-ink); }
+/* A finished report's chat card (#1061): the same list at the chat's own size, in the card, no box of its own. */
+.lp-found { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lpv-fl.lpv-fl-chat { font-size: var(--type-body); line-height: var(--type-body-lh); gap: 6px; margin: 0; }
+.lpv-fl-chat .lpv-sev { font-size: var(--type-small); }
+.lpv-fl-chat .lpv-fm { font-size: var(--type-small); }
 .lpv-fm { margin: 2px 0; padding-left: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 1px; }

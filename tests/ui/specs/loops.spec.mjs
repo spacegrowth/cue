@@ -1307,3 +1307,24 @@ test("a report run's Now counts its FOUND lines as they come in, one short line 
   await cue.emit("loop-runs", next.map((r) => ({ ...r, waiting_on: "npm run e2e", waiting_ms: at - 20000 })));
   await expect(now.locator("[data-lpv-waiting]")).toHaveText("waiting on: npm run e2e (under a minute)");
 });
+
+test("a finished report's findings in its chat read at the chat's own size, no box of their own, one short line each with the details folded (#1061)", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true, flags: "runs=reported" });
+  await toLoops(page);
+  await rowOf(page, "r1").click();
+  const found = endOf(page).locator("[data-lp-found]");
+  await expect(found.locator("li .lpv-ft")).toHaveText(["The login page breaks when you send it", "Export does nothing on an empty list", "Board's search drops the last letter you type"]);
+  await expect(found.locator("li .lpv-sev")).toHaveText(["high", "medium", "low"]);
+  // The same size as its lead's words in the chat above it, and no box around them inside the card.
+  const size = (loc) => loc.evaluate((e) => getComputedStyle(e).fontSize);
+  const said = page.locator(".lpv-chat .msg.cv-text").first();
+  await expect(said).toBeVisible();
+  expect(await size(found.locator("li .lpv-ft").first())).toBe(await size(said));
+  expect(await found.evaluate((e) => getComputedStyle(e).borderTopWidth)).toBe("0px");
+  expect(await endOf(page).locator(".lp-box").count()).toBe(0);
+  // Where and the fix are folded under each line until it's opened.
+  const first = found.locator("li details").first();
+  await expect(first.locator(".lpv-fm")).toBeHidden();
+  await first.locator("summary").click();
+  await expect(first.locator(".lpv-fm > div")).toHaveText(["Where: src/login.rs, POST /login returns 500", "Fix: check the form's empty fields before saving"]);
+});

@@ -255,6 +255,11 @@ function lpvFoundSoFar(r) {
   const found = r?.report ? (r.rounds || []).flatMap((rd) => rd.found || []).map(lpvFinding) : [];
   if (!found.length) return "";
   const head = lpLive(r) ? `${found.length} found so far` : lpPlural(found.length, "problem") + " found";
+  return `<div class="lpv-found" data-lpv-found><div class="lpv-meta">${esc(head)}</div>${lpvFoundList(found, 8)}</div>`;
+}
+/** Findings `found` (lpvFinding) as a list, worst first, at most `max` of them: how bad and the short line, where and
+ *  the fix folded under it. In Now, and (`cls` lpv-fl-chat) at the chat's own size in a finished report's chat card. */
+function lpvFoundList(found, max, cls = "") {
   const rank = (f) => { const i = LPV_SEVS.indexOf(f.sev); return i < 0 ? 3 : i; };
   const li = (f) => {
     const sev = f.sev ? `<span class="lpv-sev ${f.sev}">${f.sev}</span>` : "";
@@ -262,8 +267,7 @@ function lpvFoundSoFar(r) {
     return f.more.length ? `<li><details class="lpv-fd" data-lpv-fk="${esc(f.title)}"${lpvFoundOpen.has(f.title) ? " open" : ""}><summary>${title}</summary><div class="lpv-fm">${f.more.map((m) => `<div>${esc(m[0].toUpperCase() + m.slice(1))}</div>`).join("")}</div></details></li>` : `<li>${title}</li>`;
   };
   const list = [...found].sort((a, b) => rank(a) - rank(b));
-  return `<div class="lpv-found" data-lpv-found><div class="lpv-meta">${esc(head)}</div>`
-    + `<ul class="lpv-fl">${list.slice(0, 8).map(li).join("")}${list.length > 8 ? `<li class="lpv-meta">and ${list.length - 8} more</li>` : ""}</ul></div>`;
+  return `<ul class="lpv-fl${cls ? ` ${cls}` : ""}">${list.slice(0, max).map(li).join("")}${list.length > max ? `<li class="lpv-meta">and ${list.length - max} more</li>` : ""}</ul>`;
 }
 const LPV_SEVS = ["high", "medium", "low"];
 /** The findings you opened, by their line: the Now tab is drawn afresh as each new one comes in, and they stay open. */
