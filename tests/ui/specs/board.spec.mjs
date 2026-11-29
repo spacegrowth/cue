@@ -988,7 +988,7 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
     await expect(page.locator(".cv-agent", { hasText: "Recommendation" }), "the review isn't a message of its own").toHaveCount(0);
   });
 
-  test("a crew member's Diff opens the lead's Files tab on its files, as the Desk lists them; a file opens over the page; ✕ goes back to the whole diff", async ({ cue, page }) => {
+  test("a crew member's Diff opens its files over the page, as the Desk lists them, and you stay where you were (#976)", async ({ cue, page }) => {
     const agents = page.locator(".ag-board");
     await expect(agents.locator('.ag-w[data-key="ag:lead|id-hub"]')).toHaveCount(1);
     await expect(page.locator('[data-mt-act="diff"][data-mt-agent="id-hub"]'), "hub has no files Cue knows: no Diff").toHaveCount(0);
@@ -996,27 +996,21 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
     await expect(agents.locator('.ag-w[data-key="ag:lead|id-skill"]')).toHaveCount(0);
     await page.locator('.stab[data-bg-tab="agents"]').click();
     await page.locator('[data-ag-done="lead|crew"]').click();
+    const tab = await page.locator(".stab.on").textContent();
     await page.locator(".bg-slot .ag-row", { hasText: "skill" }).locator('.ag-acts [data-mt-act="diff"]').click();
     expect((await cue.called("team_action", { action: "diff" })).args.agent).toBe("id-skill");
-    await expect(page.locator(".stab.on")).toHaveText("Files");
-    await expect(page.locator(".dv-chip")).toHaveText(/^skill's 2 files/);
-    await expect(page.locator(".dv-seg"), "filtered to a member: no scopes").toBeHidden();
-    const list = page.locator(".dv-body .dk-pfiles");
-    await expect(list.locator("h4")).toHaveText("Changed so far · 2");
-    await expect(list.locator(".ib-file code")).toHaveText(["skills/team/SKILL.md", "skills/team/review.md"]);
-    await expect(page.locator(".dv-repo"), "one repo: one list").toHaveCount(0);
-    await list.locator(".ib-file").nth(1).click();
-    await expect(page.locator(".dov-fh .dov-p")).toHaveText("skills/team/review.md");
-    await expect(page.locator(".dov-sub")).toHaveText("skill's files");
+    const dov = page.locator(".dov");
+    await expect(dov.locator(".dov-title")).toHaveText("skill");
+    await expect(dov.locator(".dov-sub")).toHaveText("Diff so far");
+    await expect(dov.locator(".dov-f .dov-p")).toHaveText(["skills/team/SKILL.md", "skills/team/review.md"]);
+    await expect(dov.locator(".dov-lines .add").first()).toBeVisible();
+    await dov.locator(".dov-f").nth(1).click();
+    await expect(dov.locator(".dov-fh .dov-p")).toHaveText("skills/team/review.md");
+    // Never the Files tab under it: the tab you were on stays.
+    await expect(page.locator(".stab.on")).toHaveText(tab);
     await page.keyboard.press("Escape");
     await expect(page.locator(".dov")).toHaveCount(0);
-    await page.locator("[data-dv-all]").click();
-    await expect(page.locator(".dv-chip")).toHaveCount(0);
-    await expect(page.locator(".dv-seg")).toBeVisible();
-    await expect(page.locator(".dv-body .ib-file")).toHaveCount(0);
-    // Chat: the Files tab stays, as every tab does, with no count (the lead has no changes of its own).
-    await page.locator('.stab[data-stab=""]').click();
-    await expect(page.locator('.stab[data-stab=":diff"]')).toHaveText("Files");
+    await expect(page.locator(".stab.on")).toHaveText(tab);
   });
 
   test("what Cue will send the lead once it's free waits on the member's row, never in the chat; Skip takes a review off the queue", async ({ cue, page }) => {

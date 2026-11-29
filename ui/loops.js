@@ -393,7 +393,8 @@ function lpDiscard(r) {
   const label = n ? `Discard: undo ${lpPlural(n, "file")} in its folder (kept in git first)` : "Nothing to undo — end this run";
   return `${out ? `<span class="lp-hint">${out === 1 ? "Leaves the file outside its folder as it is" : `Leaves the ${out} files outside its folder as they are`}</span>` : ""}<button class="btn deny" data-lp-act="discard" data-lp-id="${esc(r.id)}">${label}</button>`;
 }
-const lpDiffBtn = (r) => `<button class="btn" data-lp-diff="${esc(r.session_id)}">Diff</button>`;
+/** Diff: the run's own changes since it began, over the page (lpShowFile). */
+const lpDiffBtn = (r) => `<button class="btn" data-lp-diff="${esc(r.id)}">Diff</button>`;
 const lpFixBtn = (r, primary) => `<button class="btn ${primary ? "primary" : ""}" data-lp-fix-open="${esc(r.id)}">Send fixes</button>`;
 
 /** The reviewer's last pass (E13): blocking first, each with its file:line; or why it couldn't run. */
@@ -1697,22 +1698,22 @@ function lpvChangedFiles(r) {
   const files = r.changes.files, more = files.length - 8;
   return `<div class="lpv-files">${files.slice(0, 8).map((f, n) => `<button class="lpv-file" data-lp-file="${esc(r.id)}" data-lp-n="${n}">${esc(f.path)}</button>`).join("")}${more > 0 ? `<div class="lpv-meta">and ${more} more</div>` : ""}</div>`;
 }
-/** Run `id`'s file `n` over the page (diff_overlay.js), its other changed files beside it: the run's whole diff since it
- *  began, read once per click, in the order Changed lists them. */
-async function lpShowFile(id, n) {
+/** Run `id`'s changes since it began over the page (diff_overlay.js), file `n` picked: every Diff of a loop (its
+ *  cards, its review, its round page) and each of Now's Changed files open here, read once per click. The files in the
+ *  order Changed lists them; while it runs (no Changed yet), as its diff has them. Never the session's Files tab, which
+ *  counts from the session's latest turn, not from the run's start, so it read "No files changed" for a loop that had. */
+async function lpShowFile(id, n = 0) {
   const r = (loopRuns || []).find((x) => x.id === id);
-  if (!r?.changes?.files?.length) return;
+  if (!r) return;
+  if (!r.base) return toast("Its folder isn't a git repo with a commit, so Cue can't say what it changed");
   let text;
   try { text = await invoke("loop_run_diff", { id }); } catch (e) { return toast(`Couldn't read its changes: ${e}`); }
   const got = diffParse(text).files, byPath = new Map(got.map((f) => [f.path, f]));
-  const files = r.changes.files.map((c) => ({ lines: [], isNew: false, ...(byPath.get(c.path) || got.find((f) => f.path.endsWith(`/${c.path}`) || c.path.endsWith(`/${f.path}`)) || {}), path: c.path, add: c.add, del: c.del }));
+  const files = r.changes?.files?.length
+    ? r.changes.files.map((c) => ({ lines: [], isNew: false, ...(byPath.get(c.path) || got.find((f) => f.path.endsWith(`/${c.path}`) || c.path.endsWith(`/${f.path}`)) || {}), path: c.path, add: c.add, del: c.del }))
+    : got;
+  if (!files.length) return toast("It hasn't changed a file since it began");
   diffOverlay(lpRunName(r), "Changed since it began", files, n);
-}
-
-/** Diff: the run's session on the Board, on its Files tab (chat/tabs.js). */
-function lpShowDiff(sid) {
-  chatTabSetBoard(sid, "files");
-  setActive(null, sid);
 }
 
 // ---------- on the Board (G17) and in a chat's ⋯ (G18) ----------
@@ -2313,7 +2314,7 @@ function lpCrewNeeds(sid) {
   const green = r.status === "green";
   const commit = green && r.base && !lpOnMain(r) ? lpBtn(r, "commit", "Commit", "primary") : green ? open("Commit ›") : "";
   return { items: [{ id: r.id, who: "The loop", what: lpWord(r)[1], cmd: "", why: green ? "" : lpSentence(r.why), one_way: false, at_ms,
-    buttons: green ? `${sessionOf(r.session_id) ? lpDiffBtn(r) : ""}${open("Send fixes ›")}${commit}` : open("Open ›"), html: lpCrewNeed(k, "loop", lpState(r)[1], "", lpResult(r)) }], count: 1 };
+    buttons: green ? `${r.base ? lpDiffBtn(r) : ""}${open("Send fixes ›")}${commit}` : open("Open ›"), html: lpCrewNeed(k, "loop", lpState(r)[1], "", lpResult(r)) }], count: 1 };
 }
 
 /** The loop's decisions in the lead's stream, each at its time, as the crew's own rows: what, its round and why, and
@@ -2631,7 +2632,7 @@ function lpRoundPage(r, n) {
   const decs = (r.decisions || []).filter((d) => d.round === n);
   const files = rd.files || [];
   const commit = last && r.status === "committed" ? `<div>Committed${r.commit ? ` <code>${esc(lpSha(r.commit))}</code>` : ""}${r.branch ? ` to <code>${esc(r.branch)}</code>` : ""}, not pushed.</div>` : "";
-  const diff = sessionOf(r.session_id) ? `<button class="btn small" data-lp-diff="${esc(r.session_id)}">Diff</button>` : "";
+  const diff = r.base ? `<button class="btn small" data-lp-diff="${esc(r.id)}">Diff</button>` : "";
   return `<div class="lpg">${lpPageTop(r, `<button class="mt-lk" data-lp-page="this">${lpIcon(13)} The loop</button> › Round ${n}`)}`
     + `<h2 class="lpg-title">Round ${n} of ${r.max_rounds} <span class="lpg-rp">${lpRdPill(r, rd, last)}</span></h2><div class="lp-hint lpg-sub">${esc(when)}</div>`
     + lpPagePart("check", "Its check", "", check) + lpPagePart("did", "What was done", "", said)
@@ -2898,7 +2899,7 @@ document.addEventListener("click", (e) => {
   const chat = on("[data-lp-chat]");
   if (chat) { addOn.closeCrewPage?.(); view = "board"; return setActive(null, chat.dataset.lpChat); }
   const diff = on("[data-lp-diff]");
-  if (diff) return lpShowDiff(diff.dataset.lpDiff);
+  if (diff) return lpShowFile(diff.dataset.lpDiff);
   const file = on("[data-lp-file]");
   if (file) return lpShowFile(file.dataset.lpFile, +file.dataset.lpN);
   const fixOpen = on("[data-lp-fix-open]");

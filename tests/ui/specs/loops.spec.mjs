@@ -249,6 +249,32 @@ test("Now's Changed: each file in plain type, a click opens its diff over the pa
   await expect(page.locator(".dov")).toHaveCount(0);
 });
 
+test("every Diff of a loop opens the run's own changes over the page, never its session's Files tab (#976)", async ({ cue, page }) => {
+  // r2 (Export to CSV, green) and r1 (stopped): each with its two changed files since it began (tests/ui/fakes/loops.js).
+  const expectLayer = async (id) => {
+    await cue.called("loop_run_diff", { id });
+    const dov = page.locator(".dov");
+    await expect(dov.locator(".dov-sub")).toHaveText("Changed since it began");
+    await expect(dov.locator(".dov-f .dov-p")).toHaveText(["src/parser.rs", "tests/parser.rs"]);
+    await expect(dov.locator(".dov-lines .add").first()).toBeVisible();
+    await expect(page.locator(".stab.on", { hasText: "Files" }), "not the session's Files tab").toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".dov")).toHaveCount(0);
+  };
+  await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
+  // The Board's Waiting: a green loop's card.
+  await page.locator('.lp-wait[data-lp-wait="r2"] [data-lp-diff]').click();
+  await expectLayer("r2");
+  // Loops: the review card at a run's foot (Discard, Diff, Send fixes, Commit), and a stop's card.
+  await toLoops(page);
+  await rowOf(page, "r2").click();
+  await askOf(page).getByRole("button", { name: "Diff", exact: true }).click();
+  await expectLayer("r2");
+  await rowOf(page, "r1").click();
+  await askOf(page).getByRole("button", { name: "Diff", exact: true }).click();
+  await expectLayer("r1");
+});
+
 test("Now's Done when and values read in plain body type, not bold (#973)", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
   await toLoops(page);

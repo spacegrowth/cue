@@ -629,12 +629,20 @@ const mateOfAsk = (it) => it?.agent_id ? (sessionOf(it.session_id)?.team || []).
  *  card's top line spaces its parts itself). */
 const mateTitle = (it) => { const n = mateOfAsk(it); return n ? `<span class="mt-of">› <b>${esc(n)}</b></span>` : ""; };
 
-/** A teammate's button: Review, Diff (the session's Files tab on its files), Commit, Send fixes, Stop, Resume. */
+/** Diff: teammate `agent`'s changes so far over the page (diff_overlay.js), wherever its Diff was pressed (a Board
+ *  card, its row, a crew page, the Desk), as every Diff in Cue opens; you stay where you were. Without its scratch files
+ *  and installed packages, as its row lists them (desk/files.js deskMateShown). */
+async function mateDiff(sid, agent) {
+  const t = (sessionOf(sid)?.team || []).find((x) => (x.agent_id || x.call) === agent) || {};
+  let text;
+  try { text = await invoke("team_action", { sessionId: sid, agent, action: "diff" }); } catch (e) { return toast(`Couldn't read its diff: ${e?.message || e}`); }
+  const got = diffParse(text).files, files = typeof deskMateShown === "function" ? deskMateShown(got) : got;
+  diffOverlay(t.name || "Teammate", "Diff so far", files);
+}
+/** A teammate's button: Review, Diff (its changes over the page: mateDiff), Commit, Send fixes, Stop, Resume. */
 async function mateAct(sid, agent, action) {
   const k = `${sid}|${agent}`;
-  // Diff: the crew folds away for its files in the session's Files tab (diff.js).
-  // From the crew's page, back to the chat for it.
-  if (action === "diff") { mateOpenLeads.delete(sid); if (typeof crewPageSid !== "undefined" && crewPageSid === sid) crewPageSet(null); return diffShowMember(sid, agent, (sessionOf(sid)?.team || []).find((t) => (t.agent_id || t.call) === agent)?.name || ""); }
+  if (action === "diff") return mateDiff(sid, agent);
   // Refused (Commit on main, say): the reason stays under its row until a button of its goes through.
   try { toast(await invoke("team_action", { sessionId: sid, agent, action })); mateNotes.delete(k); }
   catch (e) { mateNotes.set(k, String(e)); mateShow = k; }

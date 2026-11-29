@@ -297,14 +297,6 @@ function dvItemsNow() {
 /** The crew member the page is filtered to, when it's for the session showing. */
 const dvMemberOn = () => dv.tgt?.member || (dv.member && dv.cur && !dv.tgt?.desk && dv.member.sid === dv.cur.id ? dv.member : null);
 
-/** A crew member's Diff (team.js): the session's Files tab, on that member's files. */
-function diffShowMember(sid, agent, name) {
-  chatTabSetBoard(sid, "files");
-  dv.member = { sid, agent, name, n: null };
-  if (dv.cur?.id === sid && !dv.tgt?.desk) dvLoad();
-  renderMain();
-}
-
 async function dvLoadMember(my) {
   const m = dvMemberOn(), s = dv.cur;
   dvDrawScope();
