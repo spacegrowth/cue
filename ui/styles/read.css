@@ -8,6 +8,9 @@
 /* New docs sit at the foot of the left, under Recent (read.js). */
 .rdv-new { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
 .rdv-toc { border-left: 1px solid var(--line); }
+/* Open file… at the top of the left, over Recent. */
+.rdv-pick { padding: 12px 14px 0; }
+.rdv-pick .btn { width: 100%; justify-content: center; }
 .rdv .quiet-line { color: var(--muted); padding: 4px 14px; }
 
 .rdv-item { display: flex; align-items: center; margin: 0 6px; border-radius: var(--radius-btn); }
@@ -34,6 +37,10 @@
 .rdv .rd { padding-top: 22px; max-width: 54em; margin: 0 auto; padding-bottom: 70vh; }
 .rdv-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 40px; }
 .rdv-doc > .ls-player { flex: none; }
+/* A file that isn't markdown: its text as it is, a picture, or a line saying it can't show here. */
+.rdv .msg .rdv-text p { font: var(--type-body) / 1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rdv .msg .rdv-img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: var(--radius-btn); }
+.rdv .msg .rdv-cant { color: var(--muted); }
 
 /* A file's headings keep their level (md doc: dh1 = #, dh2 = ##, …; dh0 a bold line). */
 .rdv .msg h4.dh1 { font-size: 1.55em; line-height: 1.25; margin: 0.4em 0 0.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--line); }

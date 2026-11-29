@@ -170,3 +170,38 @@ test("Listening in the chat, the line above the box has Skip code & tables, as t
   await expect(page.locator(".ls-line [data-listen-plain]")).not.toBeChecked();
   expect(await page.evaluate(() => localStorage.getItem("cue.listenPlain"))).toBe("0");
 });
+
+test("Open file… in Read: the file picked on the Mac shows in Read, whatever it is", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  await page.evaluate(() => localStorage.removeItem("cue.readRecent"));
+  await page.locator('[data-view="read"]').click();
+  // Cancelled: nothing opens.
+  await page.locator("[data-read-pick]").click();
+  await cue.called("pick_file");
+  await expect(page.locator(".rdv-head")).toHaveCount(0);
+  // A markdown file, drawn as one a reply names is, with its headings and Listen.
+  await cue.override("pick_file", () => "/Users/me/notes/trip.md");
+  await cue.override("read_doc", ({ path }) => ({ path, text: "# Trip\n\nPack light.\n\n## Day 1\n\nThe coast.", modified_ms: 0 }));
+  await page.locator("[data-read-pick]").click();
+  await expect(page.locator(".rdv-head .rd-file")).toHaveText("trip.md");
+  await expect(page.locator(".rdv .msg h4.dh1")).toHaveText("Trip");
+  await expect(page.locator(".rdv-toc [data-read-h]")).toHaveText(["Trip", "Day 1"]);
+  await expect(page.locator(".rdv-item.on .rdv-name")).toHaveText("trip.md");
+  // Any other text file, as it is, read through the file viewer's reader; Listen reads it too.
+  await cue.override("pick_file", () => "/Users/me/notes/list.txt");
+  await cue.override("peek_file", ({ path }) => ({ path, kind: "text", text: "eggs\nmilk\n\n# not a heading", size: 30, modified_ms: 0 }));
+  await page.locator("[data-read-pick]").click();
+  await expect(page.locator(".rdv-head .rd-file")).toHaveText("list.txt");
+  await expect(page.locator(".rdv .rdv-text p")).toHaveText(["eggs\nmilk", "# not a heading"]);
+  await expect(page.locator(".rdv .msg h4")).toHaveCount(0);
+  await expect(page.locator(".rdv-head [data-listen]")).toBeVisible();
+  // Not text: a line saying so, Open still there; no Listen.
+  await cue.override("pick_file", () => "/Users/me/notes/archive.zip");
+  await cue.override("peek_file", ({ path }) => ({ path, kind: "other", text: null, size: 4096, modified_ms: 0 }));
+  await page.locator("[data-read-pick]").click();
+  await expect(page.locator(".rdv .rdv-cant")).toHaveText("Cue can't show archive.zip here: it isn't text. Open shows it in its app.");
+  await expect(page.locator(".rdv-head [data-listen]")).toHaveCount(0);
+  await expect(page.locator(".rdv-head [data-reader-open]")).toBeVisible();
+  // All three in Recent, newest on top.
+  await expect(page.locator(".rdv-list > .rdv-item .rdv-name")).toHaveText(["archive.zip", "list.txt", "trip.md"]);
+});

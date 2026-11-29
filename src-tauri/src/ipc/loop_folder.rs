@@ -120,6 +120,19 @@ pub(crate) async fn pick_folder(prompt: Option<String>) -> Result<Option<String>
     .await?
 }
 
+/// The Mac's own file picker (Read's Open file…): the file chosen, or None when it was cancelled.
+#[tauri::command]
+pub(crate) async fn pick_file(prompt: Option<String>) -> Result<Option<String>, String> {
+    crate::ipc::blocking(move || {
+        let prompt = prompt.unwrap_or_else(|| "Choose a file".into()).replace(['"', '\\'], "");
+        let script = format!("POSIX path of (choose file with prompt \"{prompt}\")");
+        let out = std::process::Command::new("/usr/bin/osascript").args(["-e", &script]).output().map_err(|e| format!("couldn't open the file picker: {e}"))?;
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        Ok((out.status.success() && !path.is_empty()).then_some(path))
+    })
+    .await?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

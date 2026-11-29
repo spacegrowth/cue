@@ -239,6 +239,7 @@ const READ_CLICKS = [
   rule("[data-read-open]", (el) => { const r = readRecent.find((x) => x.path === el.dataset.readOpen); readOpen(el.dataset.readOpen, r?.sid || null); }),
   rule("[data-read-new]", (el) => readOpen(el.dataset.readNew, null, null, "new")),
   rule("[data-read-forget]", (el) => readForget(el.dataset.readForget)),
+  rule("[data-read-pick]", () => readPick()),
   rule("[data-read-back]", () => readBack()),
   rule("[data-read-h]", (el) => readJump(+el.dataset.readH)),
 ];

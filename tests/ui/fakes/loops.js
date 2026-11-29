@@ -246,6 +246,8 @@ CueBridge.area("loops", (w) => {
       return { pause: "Paused", resume: "Resumed", stop: "Stopped", commit: `Asked it to commit on ${text || "fix-parser"}`, fixes: "Sent: another round", aside: "Set aside", discard: "Discarded: its folder is back as it was", more: act === "more" && text ? `Spend raised to ${text}` : "One more round", allow: "Allowed: it carries on", leave: "Sent: put those files back, as another round", takeover: "Taken over: it's yours until you Resume" }[act];
     },
     pick_folder: () => "/Users/me/code/web",
+    // Read's Open file…: cancelled unless a test picks one.
+    pick_file: () => null,
     loops_list: () => [...list].sort((a, b) => b.created_ms - a.created_ms),
     loop_templates: () => [
       { template: "Fix until green", goal: "Make the suite pass on this branch; don't change what the tests assert", check_cmd: "", max_rounds: 3, on_green: "wait", time_min: 30, spend_usd: 6, scope: [], signoff: ["**/migrations/**"], schedule: null, mates: [] },
