@@ -16,8 +16,8 @@ function applyTheme() {
 }
 /** The chat and color the window last said ("chat-open"), so they're said only when they change. */
 let chatOpenTold;
-// The lists a redraw puts back where they were scrolled (the chat keeps its element across draws, chat/patch.js liftChat /
-// settleChat, so its scroll is its own). Each is known by its kind and its place among that kind, or by its
+// The lists a redraw puts back where they were scrolled (the chat keeps its element across draws, chat/patch.js chatBox /
+// drawAround, so its scroll is its own). Each is known by its kind and its place among that kind, or by its
 // data-scroll-key: a list new in this draw (a lead's review rows) is never handed another list's place.
 const SCROLLERS = [".col", ".cp-scroll", ".cpv-scroll", ".cpm-body", ".lv-list", ".sv-scroll", ".sheet-body", ".sec-body", ".card.recent", ".hist", ".hdetail", ".itab", ".vp-list", ".rdv-scroll", ".rdv-list", ".rdv-toc", ".dk-scroll", ".dk-pane", ".dk-chat", ".dk-rd", ".dk-desks", ".dk-givemenu"];
 /** The lists that keep their place while they're off the window, by key: the Desk's Items list, which an open item's
@@ -119,7 +119,7 @@ function renderMain() {
   if (dragSelecting() || folding || onPress || composing) { heldDraw = true; return; }
   const was = beforeDraw();
   const lifted = drawWindow();
-  const kept = settleChat(lifted);   // the same chat still open: its element is back in place, patched
+  const kept = settleChat();   // the same chat still open: its element was kept in place and patched (drawAround)
   afterDraw(was, lifted, kept);
 }
 
@@ -202,7 +202,7 @@ function settleDraftEditors(root, editors) {
   }
   for (const remaining of editors.values()) for (const el of remaining) el.remove();
 }
-/** The window drawn afresh, the open chat lifted out first so it can go back in (chat/patch.js liftChat). */
+/** The window drawn afresh around the open chat, which stays where it is (chat/patch.js drawAround). */
 function drawWindow() {
   const counts = headerChips();
   const lifted = liftChat();
@@ -214,7 +214,7 @@ function drawWindow() {
   </div>${overlaysHtml()}`;
   const root = document.getElementById("app");
   const editors = liftDraftEditors(root);
-  drawAround(root, html);   // the Desk's open chat, Items list and Progress kept where they are, drawn around (chat/patch.js)
+  drawAround(root, html);   // the open chat (Board or Desk), the Desk's Items list and Progress kept where they are, drawn around (chat/patch.js)
   settleDraftEditors(root, editors);
   return lifted;
 }

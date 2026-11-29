@@ -281,8 +281,8 @@
     if (el !== document.activeElement) { el.focus(); if (el.setSelectionRange) el.setSelectionRange(...c.at); }
     el.scrollTop = c.top;
   }
-  /** The pane drawn afresh, as Cue's window draws its own (app/render.js renderMain): the chat's element lifted out
-   *  and put back (chat/patch.js), so it keeps its scroll, its selection and what's fading in; the box keeps the
+  /** The pane drawn afresh, as Cue's window draws its own (app/render.js renderMain): the chat's element kept in place
+   *  (chat/patch.js drawAround), so it keeps its scroll, its selection and what's fading in; the box keeps the
    *  cursor; the chat stays at its end if it was; the crew's tray and a reply read out placed after. */
   function drawPane() {
     const pane = root.querySelector("[data-pane]");
@@ -293,8 +293,8 @@
     const was = { oldChat: old, chatPinned: boxAtEnd(old) };
     const lifted = liftChat();
     pane.className = `active-pane ${cur?.s?.state === "working" || cur?.s?.compacting_ms ? "busy" : ""}`;
-    pane.innerHTML = cur ? paneHtml(cur) : "";
-    const kept = settleChat(lifted);
+    drawAround(pane, cur ? paneHtml(cur) : "");   // the chat kept in place, drawn around (chat/patch.js, #1003)
+    const kept = settleChat();
     pane.querySelectorAll("textarea[data-text]").forEach(grow);
     scrollChat(document.querySelector("[data-chat]"), was, lifted, kept);
     if (listening) listenFollow(listening);

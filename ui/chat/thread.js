@@ -243,7 +243,7 @@ const stepDetail = new Map();  // "sid|id" -> { full, output | diff } | "loading
 const REVEAL_MS = 900;
 /** The working light along the chat's top edge: brisk while steps land (a brighter flick for each new
  *  one, from patchChat), calmer after a quiet spell (a long think), still and amber once Cue thinks it's
- *  stuck. The element outlives the redraws (settleChat carries it over), so its pass never starts over. */
+ *  stuck. The element outlives the redraws (drawAround keeps it), so its pass never starts over. */
 const SWEEP_MS = 1600, CALM_MS = 4200, QUIET_MS = 30000;
 /** The pulsing dot's cycle (.dot-live in the CSS). */
 const PULSE_MS = 1400;
