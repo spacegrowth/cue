@@ -18,8 +18,7 @@
 #     otherwise (an app-specific password from appleid.apple.com):
 #       xcrun notarytool store-credentials cue-notary --apple-id <you@example.com> --team-id <TEAM>
 #     Without it the build is signed but not notarized (fine to try locally, not to publish).
-#     Or, in .release.env, NOTARY_APPLE_ID and NOTARY_TEAM_ID, with the app-specific password in Keychain:
-#       security add-generic-password -a <you@example.com> -s cue-notary-password -w
+#     (Only the profile: an Apple ID's password on notarytool's command line would show in `ps` while it runs.)
 #   - to publish: gh, logged in, with push access to the repo (scripts/release/common.sh)
 # Local overrides (e.g. NOTARY_PROFILE=…) can go in .release.env at the repo root (git-ignored).
 set -euo pipefail

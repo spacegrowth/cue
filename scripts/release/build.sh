@@ -3,19 +3,17 @@
 
 # What signs it: sets IDENTITY, KEY_PASSWORD, NOTARY_AUTH and NOTARIZE (0: signed only, never published).
 signing_prerequisites() {
-  local profile="${NOTARY_PROFILE:-cue-notary}" notary_check notary_password
+  local profile="${NOTARY_PROFILE:-cue-notary}" notary_check
   IDENTITY="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
   [ -n "$IDENTITY" ] || die "no Developer ID Application certificate in your keychain"
   [ -f "$HOME/.tauri/cue.key" ] || die "no update key at ~/.tauri/cue.key"
   KEY_PASSWORD="$(security find-generic-password -s cue-updater-key -w 2>/dev/null)" || die "no 'cue-updater-key' password in Keychain"
-  # How notarytool signs in: with NOTARY_APPLE_ID and NOTARY_TEAM_ID set (.release.env), an app-specific password
-  # kept in Keychain as "cue-notary-password", read once here like the update key's; else the keychain profile.
-  if [ -n "${NOTARY_APPLE_ID:-}" ] && [ -n "${NOTARY_TEAM_ID:-}" ]; then
-    notary_password="$(security find-generic-password -s cue-notary-password -w 2>/dev/null)" || die "no 'cue-notary-password' password in Keychain"
-    NOTARY_AUTH=(--apple-id "$NOTARY_APPLE_ID" --team-id "$NOTARY_TEAM_ID" --password "$notary_password")
-  else
-    NOTARY_AUTH=(--keychain-profile "$profile")
+  # How notarytool signs in: the keychain profile only, so its password never goes on a command line, where `ps`
+  # shows it while notarytool runs (as make_update's rule says). An Apple ID's password has no other way into it.
+  if [ -n "${NOTARY_APPLE_ID:-}${NOTARY_TEAM_ID:-}" ]; then
+    say "NOTARY_APPLE_ID and NOTARY_TEAM_ID are no longer used: notarytool signs in with the keychain profile '$profile'"
   fi
+  NOTARY_AUTH=(--keychain-profile "$profile")
   NOTARIZE=1
   if ! notary_check="$(xcrun notarytool history "${NOTARY_AUTH[@]}" 2>&1)"; then
     printf '%s\n' "$notary_check" | head -5 >&2   # what notarytool said (a missing profile, or Apple unreachable)
