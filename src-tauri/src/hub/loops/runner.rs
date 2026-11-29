@@ -97,6 +97,8 @@ impl Hub {
         self.write(|st| st.items.retain(|i| !(i.kind == "waiting" && i.origin.session_id == sid)));
         self.changed();
         let now = now_ms();
+        // Where this turn began in its transcript: counting its spend moves the mark past it.
+        let turn_at = run.log_at;
         self.loop_count_spend(&mut run);
         // A turn too short for the tick to see it cross 80%: told now, once.
         let spent = run.spent_usd;
@@ -110,7 +112,15 @@ impl Hub {
             // Before round 1: what it proposes as the check, for you to decide.
             LoopTurn::Done(said) if run.round == 0 => self.loop_proposed(run, &said),
             LoopTurn::Done(said) => self.loop_round_said(run, sid, &said, answer_turn),
-            LoopTurn::Failed(text) => self.loop_turn_failed(run, &text, now),
+            LoopTurn::Failed(text) => {
+                // A report-only run's turn cut off by an error (a usage limit): what it found so far is kept, for the
+                // report at its end (#1013).
+                if run.report {
+                    super::loop_report::keep_cut_off(self, &mut run, turn_at);
+                    super::loop_report::keep_found(&mut run, &text);
+                }
+                self.loop_turn_failed(run, &text, now)
+            }
             LoopTurn::Exited(words) => self.loop_stop_as(run, "error", &format!("Claude Code exited mid-round{}", if words.trim().is_empty() { String::new() } else { format!(": {}", first_line(&words)) })),
             // Cue stopped its turn for a decision that asks (or you answered meanwhile): as a turn that ended.
             LoopTurn::Stopped if self.loop_asks_or_answered(&run) => {}

@@ -10,3 +10,4 @@ mod loops_fixes;
 // Its helpers are shared with the optional add-on's tests too.
 pub(crate) mod loops_more;
 mod loops_ways_in;
+mod report_stopped;

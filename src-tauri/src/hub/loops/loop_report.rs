@@ -39,6 +39,36 @@ impl Hub {
         }
     }
 
+    /// A run that only reports, stopped by its time or spend limit (#1013, docs/loops-getting-value.md §8.1): the
+    /// Desk lead still gets what it found (kept from its cut-off turn by `keep_cut_off`), marked as stopped early, or
+    /// that it stopped before it found anything. The stop stays yours to act on (more time, more spend); its reason
+    /// says whether the lead was told.
+    pub(crate) fn loop_report_stopped(&self, id: &str) {
+        let Some(mut run) = db::run(id).filter(|r| r.report && r.status == "stopped" && stops_early(&r.stop)) else { return };
+        let found: Vec<String> = run.rounds.iter().flat_map(|r| r.found.iter().cloned()).collect();
+        let told = match self.loop_desk(&run.project) {
+            Err(why) => format!("Couldn't tell the Desk lead: {why}"),
+            Ok(desk) => {
+                let text = stopped_message(&run, &found);
+                match self.shared() {
+                    None => "Couldn't tell the Desk lead: Cue isn't running a window.".to_string(),
+                    Some(h) => match crate::desk::hub::lead::desk_send_cue(&h, &desk, &text, crate::sessions::Kind::Question) {
+                        Ok(_) if found.is_empty() => "Told the Desk lead it stopped before finding anything.".to_string(),
+                        Ok(_) => format!("Told the Desk lead what it found by then: {} problem{}.", found.len(), plural(found.len() as u32)),
+                        Err(e) => format!("Couldn't tell the Desk lead: {}", first_line(&e)),
+                    },
+                }
+            }
+        };
+        // Read again: you may have acted on the stop meanwhile; only its reason gets the line, and only while stopped.
+        if let Some(now) = db::run(id).filter(|r| r.status == "stopped") {
+            run = now;
+            run.why = format!("{} {told}", run.why);
+            self.loop_save(&run);
+        }
+        self.loops_changed();
+    }
+
     /// A run that only reports ends, finished, for `why`: nothing waits on you, nothing is committed.
     fn loop_reported(&self, mut run: Run, why: &str) {
         run.status = "reported".into();
@@ -117,6 +147,68 @@ pub(super) fn full_run_words(cwd: &str) -> String {
     )
 }
 
+/// The stops that cut a report-only run's turn short (its time, its spend): what it found so far still goes to the
+/// Desk lead. A usage limit isn't one: the run waits it out and carries on, and its lines are kept meanwhile.
+pub(super) fn stops_early(kind: &str) -> bool {
+    matches!(kind, "time" | "spend")
+}
+
+/// A report-only run's turn cut short (a stop, or a usage limit): the FOUND lines it has written so far, read from
+/// its transcript, kept on its round.
+/// `at`: where that turn began in it (`log_at` before its end was counted).
+pub(super) fn keep_cut_off(hub: &Hub, run: &mut Run, at: u64) {
+    let log = hub.read(|st| st.sessions.origin(&run.session_id)).map(|o| o.transcript_path).unwrap_or_default();
+    let said = said_since(&log, at);
+    keep_found(run, &said);
+}
+
+/// The lead's own words (its text blocks, not a teammate's) in transcript `path` from byte `at` on, whole lines only.
+pub(super) fn said_since(path: &str, at: u64) -> String {
+    let Ok(bytes) = std::fs::read(path) else { return String::new() };
+    let from = if at as usize > bytes.len() { 0 } else { at as usize };
+    let rest = &bytes[from..];
+    let whole = rest.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+    let mut said = vec![];
+    for line in String::from_utf8_lossy(&rest[..whole]).lines().filter(|l| l.contains("\"assistant\"")) {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        if v["type"] != "assistant" || v["isSidechain"].as_bool() == Some(true) {
+            continue;
+        }
+        for c in v.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
+            if c["type"] == "text" {
+                said.push(c["text"].as_str().unwrap_or("").to_string());
+            }
+        }
+    }
+    said.join("\n")
+}
+
+/// What the Desk lead is told when a report-only run stopped at its limit: what it found by then (`found`), marked
+/// as stopped early, or that it found nothing before it stopped: so a cut-off sweep is never taken for a clean one.
+pub(super) fn stopped_message(run: &Run, found: &[String]) -> String {
+    let limit = if run.stop == "spend" { "spend" } else { "time" };
+    let mut text = format!("{} It stopped early at its {limit} limit ({}).", header(run), run.why.trim_end_matches('.'));
+    if found.is_empty() {
+        text.push_str(" It hadn't written a FOUND line by then, so nothing it was asked to test is known to pass or fail.");
+    } else {
+        text.push_str(&format!(" These are the problems it found by then, not a full pass. Add, update or drop items as you see fit; it doesn't fix them.{}\n\n", loop_tag(run)));
+        text.push_str(&found.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n"));
+    }
+    text
+}
+
+/// `[From loop <name>, run <id>]`: which loop, and which run of it, so the lead can say where an item came from.
+fn header(run: &Run) -> String {
+    let name = if run.goal.is_empty() { "a loop" } else { first_line(&run.goal) };
+    let name = db::loops().into_iter().find(|l| l.id == run.loop_id).map(|l| l.more.name).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| name.chars().take(60).collect());
+    format!("[From loop {name}, run {}]", run.id)
+}
+
+/// What links an item the lead files from run `run` back to it (#1013 with the loop tag on items).
+fn loop_tag(run: &Run) -> String {
+    format!(" On each ITEM line you file for one of them, add `| loop: {}`, so its item links back to this loop.", run.id)
+}
+
 /// The `FOUND:` lines of a turn's words `said` kept on the run's round under way (each once).
 pub(super) fn keep_found(run: &mut Run, said: &str) {
     let n = run.round;
@@ -141,9 +233,7 @@ pub(super) fn found_lines(said: &str) -> Vec<String> {
 /// What the Desk lead is told: which loop, what it found, and (its check failed) the failing tests, the end of the
 /// output and the HEAD it ran on.
 pub(super) fn report_message(run: &Run, found: &[String], failed: Option<&crate::loop_check::Checked>, head: &str) -> String {
-    let name = if run.goal.is_empty() { "a loop" } else { first_line(&run.goal) };
-    let name = db::loops().into_iter().find(|l| l.id == run.loop_id).map(|l| l.more.name).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| name.chars().take(60).collect());
-    let mut text = format!("[From loop {name}] It found these problems. Add, update or drop items as you see fit; it doesn't fix them. On each ITEM line you file for one of them, add `| loop: {}`, so its item links back to this loop.", run.id);
+    let mut text = format!("{} It found these problems. Add, update or drop items as you see fit; it doesn't fix them.{}", header(run), loop_tag(run));
     if !found.is_empty() {
         text.push_str("\n\n");
         text.push_str(&found.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n"));
@@ -172,5 +262,34 @@ mod tests {
     fn found_lines_are_read_from_a_turns_words() {
         let said = "Ran the suite.\nFOUND: login page 500s on submit (src/login.rs, POST /login)\n- **FOUND:** the export button does nothing\nFOUND: x **bold**\nfound:\nNo more.";
         assert_eq!(found_lines(said), ["login page 500s on submit (src/login.rs, POST /login)", "the export button does nothing", "x **bold**"]);
+    }
+
+    #[test]
+    fn a_cut_off_turns_words_are_read_from_its_transcript_from_where_it_began() {
+        let dir = std::env::temp_dir().join(format!("cue-said-since-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("t.jsonl");
+        let before = "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"FOUND: an older turn's\"}]}}\n";
+        let turn = concat!(
+            "{\"type\":\"user\",\"message\":{\"content\":\"FOUND: in the prompt\"}}\n",
+            "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Looking.\\nFOUND: one\"},{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{}}]}}\n",
+            "{\"type\":\"assistant\",\"isSidechain\":true,\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"FOUND: a teammate's\"}]}}\n",
+            "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"FOUND: two\"}]}}\n",
+            "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"FOUND: half-writ",
+        );
+        std::fs::write(&log, format!("{before}{turn}")).unwrap();
+        let path = log.to_string_lossy().to_string();
+        assert_eq!(found_lines(&said_since(&path, before.len() as u64)), ["one", "two"]);
+        assert_eq!(said_since(&dir.join("none").to_string_lossy(), 0), "");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_stopped_runs_message_names_the_run_and_its_limit_with_or_without_found_lines() {
+        let run = Run { id: "r42".into(), goal: "Sweep\nmore".into(), stop: "spend".into(), why: "It used its $2 before the check passed.".into(), ..Default::default() };
+        let with = stopped_message(&run, &["a".into(), "b".into()]);
+        assert_eq!(with, "[From loop Sweep, run r42] It stopped early at its spend limit (It used its $2 before the check passed). These are the problems it found by then, not a full pass. Add, update or drop items as you see fit; it doesn't fix them. On each ITEM line you file for one of them, add `| loop: r42`, so its item links back to this loop.\n\n- a\n- b");
+        let none = stopped_message(&Run { stop: "time".into(), why: "Ran 60 minutes, its time limit.".into(), ..run }, &[]);
+        assert_eq!(none, "[From loop Sweep, run r42] It stopped early at its time limit (Ran 60 minutes, its time limit). It hadn't written a FOUND line by then, so nothing it was asked to test is known to pass or fail.");
     }
 }

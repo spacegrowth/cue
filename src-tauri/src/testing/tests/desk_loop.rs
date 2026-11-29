@@ -213,7 +213,7 @@ fn a_report_loops_findings_reach_its_desk_and_items_filed_from_them_link_back_to
     let r = crate::db::run(&run.id).unwrap();
     assert_eq!((r.status.as_str(), r.why.as_str()), ("reported", "Told the Desk lead: 2 problems."), "{r:?}");
     let told = sent_to(&w, &lead)[before..].join("\n");
-    assert!(told.contains("[From loop Test sweep]") && told.contains(&format!("add `| loop: {}`", run.id)), "{told}");
+    assert!(told.contains(&format!("[From loop Test sweep, run {}]", run.id)) && told.contains(&format!("add `| loop: {}`", run.id)), "{told}");
     assert!(told.contains("- the export button does nothing (ui/export.js, click Export)") && told.contains("- the login page 500s on submit"), "{told}");
     assert!(told.contains("While it ran: It edited the file tests/app.test.js") && told.contains("may be another session's work"), "{told}");
     // The lead files one of them with the run's id: the item says which loop it came from.

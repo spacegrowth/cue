@@ -324,6 +324,14 @@ impl Hub {
 
     /// The run stops (a stop of kind `kind`, for `why`) and waits for you.
     pub(super) fn loop_stop_as(&self, mut run: Run, kind: &str, why: &str) {
+        // A run that only reports, cut off by its time or spend (#1013): the FOUND lines its turn wrote so far are kept
+        // now, from where its turn began (`log_at`: a turn's end moves it on); the Desk lead is told them after
+        // (loop_report.rs `loop_report_stopped`).
+        let early = run.report && super::loop_report::stops_early(kind);
+        if early {
+            let at = run.log_at;
+            super::loop_report::keep_cut_off(self, &mut run, at);
+        }
         run.status = "stopped".into();
         run.stop = kind.to_string();
         run.why = why.to_string();
@@ -334,6 +342,10 @@ impl Hub {
         // A turn Pause stopped, or yours, no longer holds a Resume back.
         super::loop_owner::turn_over(&run.session_id);
         self.notify_about(&format!("loop:{}", run.id), "Loop stopped", why);
+        if early {
+            let id = run.id.clone();
+            self.later(0, move |h| h.loop_report_stopped(&id));
+        }
     }
 
     /// A usage-limited run carries on at its reset time.
