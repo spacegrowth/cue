@@ -582,6 +582,8 @@ pub(crate) struct AllRow {
     pub from_loop_name: String,
     /// The session that holds or held it.
     pub holder: String,
+    /// Who added it: "you", or the name of the lead or session whose ITEM: line did.
+    pub from: String,
     pub see: String,
     pub done_when: String,
     /// Seconds.
@@ -605,6 +607,7 @@ fn all_row(i: &DeskItem) -> AllRow {
         from_loop: i.from_loop.clone(),
         from_loop_name: i.from_loop_name.clone(),
         holder: i.holder.as_ref().map(|h| h.name.clone()).unwrap_or_default(),
+        from: i.from.clone(),
         see: i.see.clone(),
         done_when: i.done_when.clone(),
         created: i.created,

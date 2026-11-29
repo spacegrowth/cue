@@ -1,8 +1,8 @@
 // Cue UI desk — All items (#1024, option C of the "All items" mock): every item the Desk has had, open and done, in a
 // layer over the Desk. A search, a rail of filters with live counts (State, Kind, Machine, Started by week, From a
 // loop) and the rows under week heads, each with its steps and their times; a row opens in place.
-// Opened from the line at the end of each Desk list ("All 10 in the queue ›") and Show all items under Done today,
-// each filtered to its list. Its rows come from Cue (desk/hub/core/view.rs desk_all), fetched when the Desk is shown
+// Opened from the line at the end of a Desk list that has more than it shows ("All 818 done →", as the Board's All
+// history →), filtered to that list. Its rows come from Cue (desk/hub/core/view.rs desk_all), fetched when the Desk is shown
 // (for the counts), when the layer opens and again as the Desk changes while it's open.
 // Drawn on its own element over the window, apart from renderMain, so a redraw under it doesn't touch it.
 // Loaded after desk/c.js (index.html, mini.html); its keys go first while it's open (app/keys.js KEY_FIRST).
@@ -18,7 +18,7 @@ let allItemsTimer = 0;
 const allItemsSigs = new Map();
 const ALL_ITEMS_GAP_MS = 2000, ALL_ITEMS_PAGE = 60, ALL_ITEMS_WEEKS = 12;
 
-/** What's open: { project, q, pick: { state, kind, mach, loop } (Sets), weeks ([from, to] bar indexes) or null,
+/** What's open: { project, q, pick: { state (one at most), kind, mach, from (who added it), loop } (Sets), weeks ([from, to] bar indexes) or null,
  *  today (done today only), open (the row opened in place), shown (rows drawn), back (the element to give the cursor
  *  back to) }, or null. */
 let ai = null;
@@ -82,13 +82,13 @@ function deskCLowCols(project, d, g, heldIds) {
   // opening one folds the other (deskCLowFold slides it). Parked stays folded till you open it.
   // What you just added and isn't here yet (#940): "Adding…" at Up next's foot, where its item lands.
   const nq = g.queued, adding = deskQaPendingOf(project, d?.items), addN = adding.filter((p) => !p.failed).length;
-  // Each ends with the line into All items, filtered to it, and Show all items goes under Done today (desk/all.js,
-  // #1024): the full list is fetched the first time the Desk shows, for their counts.
+  // Each ends with the line into All items, filtered to it, when there's more than it shows (#1024): the full list is
+  // fetched the first time the Desk shows, for their counts.
   allItemsWant(project, d);
   const up = deskCDrawer("next", "UP NEXT", nq.length + addN, nq.length > 1 ? "drag to reorder" : "", nq.map(lowRow).join("") + adding.map(deskQaPendingRow).join(""), "Nothing up next.", deskCLowOpen() === "next", true, allItemsLine(project, "next", nq.length));
   const parked = g.held.length ? deskCDrawer("parked", "PARKED", g.held.length, "press Start to begin one", g.held.map(lowRow).join(""), "", deskCLowOpen() === "parked", true, allItemsLine(project, "parked", g.held.length)) : "";
   const done = deskCDrawer("done", "DONE TODAY", doneToday.length, "", doneToday.map((i) => deskCLow(i, esc(deskCDoneLine(i)))).join(""), "Nothing done today.", undefined, false, allItemsLine(project, "done", doneToday.length));
-  return `<div class="dkn-low"><div class="dkn-lcol">${up}${parked}</div><div class="dkn-lcol dkn-rcol">${done}${allItemsButton(project)}</div></div>`;
+  return `<div class="dkn-low"><div class="dkn-lcol">${up}${parked}</div>${done}</div>`;
 }
 
 
@@ -96,28 +96,21 @@ function deskCLowCols(project, d, g, heldIds) {
 const ALL_ITEMS_FROM = {
   next: { state: ["queue"] },
   parked: { state: ["parked"] },
-  done: { state: ["done"], today: true },
+  done: { state: ["done"] },
   you: { state: ["you"] },
   working: { state: ["work"] },
   all: {},
 };
-/** "All 10 in the queue ›" at the end of list `key` (`n`: what the Desk has, till Cue's full list is in). */
+/** "All 818 done →" at the end of list `key`, as the Board's Recently answered ends with All history →: only when
+ *  Cue's full list has more of them than the list shows (`n`), so a list showing all it has ends on its rows. */
 function allItemsLine(project, key, n) {
   const rows = allItemsRows.get(project);
-  const count = (s) => (rows ? rows.filter((r) => aiStateOf(r) === s).length : n);
-  const say = {
-    next: () => `All ${allItemsFmt(count("queue"))} in the queue`,
-    parked: () => `All ${allItemsFmt(count("parked"))} parked`,
-    done: () => `All ${allItemsFmt(n)} done today${rows ? ` · ${allItemsFmt(count("done"))} done in all` : ""}`,
-    you: () => `All ${allItemsFmt(count("you"))} waiting on you`,
-    working: () => `All ${allItemsFmt(count("work"))} in progress`,
-  }[key];
-  return say ? `<button class="dkn-allln" data-desk-all-open="${key}">${say()} ›</button>` : "";
-}
-/** "Show all items · 1,042", under Done today. */
-function allItemsButton(project) {
-  const rows = allItemsRows.get(project);
-  return `<button class="dkn-showall" data-desk-all-open="all">Show all items${rows ? ` · ${allItemsFmt(rows.length)}` : ""}</button>`;
+  const st = { next: "queue", parked: "parked", done: "done", you: "you", working: "work" }[key];
+  if (!rows || !st) return "";
+  const all = rows.filter((r) => aiStateOf(r) === st).length;
+  if (all <= n) return "";
+  const say = { next: "in the queue", parked: "parked", done: "done", you: "waiting on you", working: "in progress" }[key];
+  return `<button class="link dkn-allln" data-desk-all-open="${key}">All ${allItemsFmt(all)} ${say} →</button>`;
 }
 
 // ---------- the filters ----------
@@ -137,9 +130,10 @@ function aiVals(g, r) {
   if (g === "state") return [aiStateOf(r)];
   if (g === "kind") return [r.kind || "task"];
   if (g === "mach") return [r.machine || ""];
+  if (g === "from") return [r.from || "you"];
   return r.from_loop ? ["any", `n:${r.from_loop_name || "a loop"}`] : ["hand"];
 }
-const AI_GROUPS = ["state", "kind", "mach", "loop"];
+const AI_GROUPS = ["state", "kind", "mach", "from", "loop"];
 
 /** Monday 0:00 of the week `ms` is in (local time). */
 /** `ms` moved on `n` calendar days (the same clock time, across a clock change too). */
@@ -180,7 +174,7 @@ function aiFilter(rows, but = "") {
 function allItemsOpen(project, from = "all") {
   if (!project) return;
   const f = ALL_ITEMS_FROM[from] || {};
-  ai = { project, q: "", pick: { state: new Set(f.state || []), kind: new Set(), mach: new Set(), loop: new Set() }, weeks: null, today: !!f.today, open: "", shown: ALL_ITEMS_PAGE, back: document.activeElement };
+  ai = { project, q: "", pick: { state: new Set(f.state || []), kind: new Set(), mach: new Set(), from: new Set(), loop: new Set() }, weeks: null, today: !!f.today, open: "", shown: ALL_ITEMS_PAGE, back: document.activeElement };
   allItemsSig = (deskOf(project).items || []).map((i) => `${i.id}:${i.state}:${i.updated}`).join(",");
   aiDraw(true);
   aiEl.querySelector(".ai-q")?.focus({ preventScroll: true });
@@ -233,8 +227,12 @@ function aiDrawRail() {
   const seen = (g) => [...new Set(rows.flatMap((r) => aiVals(g, r)))];
   const machs = seen("mach").sort((a, b) => (a !== "") - (b !== "") || a.localeCompare(b)).map((m) => [m, m || "This Mac"]);
   const loops = seen("loop").filter((v) => v.startsWith("n:")).sort().map((v) => [v, v.slice(2)]);
+  // Who added it: you first, then each lead and session by how many it added.
+  const fc = new Map();
+  for (const r of rows) { const v = r.from || "you"; fc.set(v, (fc.get(v) || 0) + 1); }
+  const froms = [...fc.keys()].sort((a, b) => (b === "you") - (a === "you") || fc.get(b) - fc.get(a) || a.localeCompare(b)).map((v) => [v, v === "you" ? "You" : v]);
   const loopOpts = loops.length ? [["any", "Any loop"], ...loops, ["hand", "By hand"]] : [];
-  aiEl.querySelector(".ai-rail").innerHTML = group("state", "State", AI_STATES) + group("kind", "Kind", AI_KINDS) + group("mach", "Machine", machs) + aiHist(rows) + group("loop", "From a loop", loopOpts);
+  aiEl.querySelector(".ai-rail").innerHTML = group("state", "State", AI_STATES) + group("kind", "Kind", AI_KINDS) + group("mach", "Machine", machs) + group("from", "Added by", froms) + aiHist(rows) + group("loop", "From a loop", loopOpts);
 }
 
 /** Started · by week: a bar per week, its height the items started that week (with the other filters on); a click or a
@@ -376,7 +374,8 @@ function aiClick(e) {
   if ("aiRetry" in t.dataset) { allItemsFailed.delete(ai.project); allItemsFetch(ai.project); aiDrawList(); return; }
   if (t.dataset.aiF) {
     const g = t.dataset.aiF, v = t.dataset.v, set = ai.pick[g];
-    if (!set.delete(v)) set.add(v);
+    // State is one at a time: picking one takes the other off; the one picked, clicked again, takes it off.
+    if (!set.delete(v)) { if (g === "state") set.clear(); set.add(v); }
     aiReset();
     aiEl.querySelector(`[data-ai-f="${g}"][data-v="${CSS.escape(v)}"]`)?.focus({ preventScroll: true });
   } else if ("aiClear" in t.dataset) {
@@ -441,6 +440,6 @@ function allItemsKey(e) {
 }
 
 deskClicks({
-  // The line at the end of a Desk list, and Show all items: All items, filtered to that list.
+  // The line at the end of a Desk list: All items, filtered to that list.
   deskAllOpen: (el) => allItemsOpen(deskSelection(), el.dataset.deskAllOpen),
 });

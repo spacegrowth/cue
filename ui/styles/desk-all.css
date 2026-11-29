@@ -2,20 +2,14 @@
    and its layer over the Desk, the diff overlay's frame (diff.css .dov) with a rail of filters and the rows. */
 
 /* ---------- the way in ---------- */
-/* "All 10 in the queue ›" after a list's rows: on the green under Up next, Parked and Done today, on the card in its bands. */
-.dkn-allln { all: unset; box-sizing: border-box; flex: none; cursor: pointer; padding: 6px 6px 0; font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; color: var(--on-bg); }
+/* "All 818 done →" after a list's rows, as the Board's All history →: one short line, only when there's more than the list shows. */
+.dkn-allln { all: unset; box-sizing: border-box; flex: none; cursor: pointer; padding: 4px 6px 0; font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; color: var(--on-bg); }
 .dkn-allln:hover { text-decoration: underline; text-underline-offset: 2px; }
 .dkn-allln:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; border-radius: var(--radius-qp); }
 .dkn-lcol > .dkn-dr.fold > .dkn-allln { display: none; }
-.dkn-bb > .dkn-allln { display: block; padding: 6px 16px 2px; color: var(--accent); }
+.dkn-bb > .dkn-allln { display: block; padding: 4px 16px 2px; color: var(--accent); }
 .dkn-bb > .dkn-allln:focus-visible { outline-color: var(--ink); }
-/* Show all items · 1,042, at the foot of Done today's column. */
-.dkn-showall { all: unset; box-sizing: border-box; flex: none; display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--on-bg) 28%, transparent); border-radius: var(--radius-tray); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; color: var(--on-bg); cursor: pointer; }
-.dkn-showall:hover { background: color-mix(in srgb, var(--on-bg) 10%, transparent); }
-.dkn-showall:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
-.dkn-rcol { gap: 10px; }
-@container dknl (max-width: 460px) { .dkn-showall { margin-top: 0; } }
-
+@container dknl (max-width: 460px) { 
 /* ---------- the layer ---------- */
 .ai-scrim { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--scrim-ink) 45%, transparent); display: flex; padding: 56px 48px 24px; }
 .ai { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--panel); color: var(--ink); border-radius: var(--radius-sheet); box-shadow: 0 30px 80px -20px color-mix(in srgb, var(--shade) 60%, transparent); font: var(--type-body)/1.45 var(--sans); }
