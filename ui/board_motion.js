@@ -2,9 +2,12 @@
 // "more below" pills, the header chips, and answered cards folding away.
 /** Cards that move between redraws (back into Waiting, into Need to decide, or up to
  *  close a gap) glide from where they were instead of jumping, so you can follow where they went.
- *  Keyed by what they show: an ask or turn by its id, a session card by its session. */
-const FLIP_SEL = ".board .col:not(.main) .nrow[data-big], .board .col:not(.main) .nrow[data-session], .board .col:not(.main) .working[data-session]";
-const flipKey = (el) => (el.dataset.big ? `i:${el.dataset.big}` : `s:${el.dataset.session}`);
+ *  Keyed by what they show: an ask or turn by its id, a session card by its session, a Desk row by its item. */
+/** The Desk's item rows too (#996): one that changes group (In progress → Waiting on you) glides there, and the rows
+ *  it leaves or joins slide to make room. Not a feature's piece (its id is listed on its own too), nor while you drag
+ *  the Queue (the drag moves its rows itself). */
+const FLIP_SEL = ".board .col:not(.main) .nrow[data-big], .board .col:not(.main) .nrow[data-session], .board .col:not(.main) .working[data-session], body:not(.dk-dragging) .dk-items .dk-it[data-desk-item]:not(.pc)";
+const flipKey = (el) => (el.dataset.deskItem ? `d:${el.closest("[data-scroll-key]")?.dataset.scrollKey}:${el.dataset.deskItem}` : el.dataset.big ? `i:${el.dataset.big}` : `s:${el.dataset.session}`);
 const COL_SEL = ".board > .col";
 const colKey = (el) => "col:" + (el.classList.contains("main") ? "main" : el.classList.contains("rail-col") ? "rail" : el.classList.contains("col-waiting") ? "waiting" : "sessions");
 function flipRects() {
