@@ -9,7 +9,7 @@
 .dkn-lcol > .dkn-dr.fold > .dkn-allln { display: none; }
 .dkn-bb > .dkn-allln { display: block; padding: 4px 16px 2px; color: var(--accent); }
 .dkn-bb > .dkn-allln:focus-visible { outline-color: var(--ink); }
-@container dknl (max-width: 460px) { 
+
 /* ---------- the layer ---------- */
 .ai-scrim { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--scrim-ink) 45%, transparent); display: flex; padding: 56px 48px 24px; }
 .ai { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--panel); color: var(--ink); border-radius: var(--radius-sheet); box-shadow: 0 30px 80px -20px color-mix(in srgb, var(--shade) 60%, transparent); font: var(--type-body)/1.45 var(--sans); }
