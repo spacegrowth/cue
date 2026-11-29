@@ -125,6 +125,11 @@ reason = "db::open regroups projects by repo root (repos::repo_root) the first t
 
 [[lock_order]]
 from = "desk saves"
+to = "config in memory"
+reason = "desk/hub/turn/way.rs desk_item_way: picking an item's way checks the name against its Desk's ways (set_way → config::load) under the desk save lock; config in memory is a leaf, held only to clone an Arc"
+
+[[lock_order]]
+from = "desk saves"
 to = "the hub's store"
 reason = "desk/hub/core/desk.rs desk_done and desk_lead_to: under the desk save lock the store is read (or changed) for what to write, then let go before the database. Nothing takes a save lock under the store or the database"
 
