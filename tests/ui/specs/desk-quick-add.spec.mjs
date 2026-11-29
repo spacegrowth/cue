@@ -175,6 +175,61 @@ test("an item you add shows Adding… at once at Up next's foot, and its item ta
   await expect(next.locator(".dk-it").last()).toHaveAttribute("data-desk-item", /.+/);
 });
 
+test("an item you add glides down to Up next as a moss chip and becomes its row; none under reduced motion (#974, option D)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await page.evaluate(() => { window.qaGo = null; });
+  await cue.override("desk_add", (args, _a, real) => new Promise((go) => { window.qaGo = () => go(real(args)); }));
+  const line = page.locator('.dk-qa [data-qa="line"]');
+  const from = await line.boundingBox();
+  await line.fill("Dark mode for the Desk");
+  await line.press("Enter");
+  const chip = page.locator("body > .dkn-chip");
+  await expect(chip).toHaveCount(1);
+  await expect(chip).toHaveText("Dark mode for the Desk");
+  const next = page.locator('[data-dkn-drawer="next"]'), adding = next.locator(".dkn-adding.dkn-band");
+  await expect(adding).toHaveCount(1);
+  // While it glides the row's own words wait under it; the chip leaves from the line.
+  const start = await chip.evaluate((el) => { const r = el.getBoundingClientRect(); return { y: r.top + r.height / 2, words: getComputedStyle(el.ownerDocument.querySelector(".dkn-adding .dkn-a1")).opacity }; });
+  expect(Math.abs(start.y - (from.y + from.height / 2)), "it leaves from the add line").toBeLessThan(from.height);
+  expect(start.words, "the row's words wait for it").toBe("0");
+  // It lands on the row's title, then goes; the row's words show on its band.
+  await expect.poll(() => chip.count(), { timeout: 3000 }).toBe(0);
+  await expect.poll(() => adding.locator(".dkn-a1").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  expect(await adding.evaluate((el) => getComputedStyle(el, "::before").backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  await page.evaluate(() => window.qaGo());
+  await expect(next.locator("[data-desk-item].dkn-landed", { hasText: "Dark mode for the Desk" })).toHaveCount(1);
+  await expect(adding).toHaveCount(0);
+  // Reduced motion: no chip, the row's words at once.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await line.fill("Search keeps its place");
+  await line.press("Enter");
+  const still = next.locator(".dkn-adding", { hasText: "Search keeps its place" });
+  await expect(still).toHaveCount(1);
+  await expect(page.locator(".dkn-chip")).toHaveCount(0);
+  expect(await still.locator(".dkn-a1").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  await page.evaluate(() => window.qaGo());
+});
+
+test("the gliding chip is moss in light and dark, from the window's own colours (#974)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await cue.override("desk_add", () => new Promise(() => {}));
+  const colours = {};
+  for (const c of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: c, reducedMotion: "no-preference" });
+    const line = page.locator('.dk-qa [data-qa="line"]');
+    await line.fill(`In ${c}`);
+    await line.press("Enter");
+    const chip = page.locator(".dkn-chip", { hasText: `In ${c}` });
+    await expect(chip).toHaveCount(1);
+    colours[c] = await chip.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await expect(chip).toHaveCount(0, { timeout: 3000 });
+  }
+  expect(colours.light).not.toBe(colours.dark);
+  for (const c of Object.values(colours)) expect(c).not.toBe("rgba(0, 0, 0, 0)");
+});
+
 test("⋯ in the head strip with an item open: the open pane closes and the picker shows", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);

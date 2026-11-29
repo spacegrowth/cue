@@ -315,7 +315,7 @@ function deskQaPendingOf(project, items = []) {
     if (p.project !== project) return true;
     if (p.until && now > p.until) return false;
     const came = items.find((i) => (p.id ? i.id === p.id : !p.before.has(i.id) && i.title === p.title));
-    // Its item takes its place on the band, which then fades (#965, option B).
+    // Its item takes its place on the band, which then fades (#974, option D).
     if (came) { deskQaLanded.set(came.id, now); setTimeout(renderMain, DESK_QA_BAND_MS + 20); }
     return !came;
   });
@@ -330,6 +330,32 @@ const deskQaBand = (cls, since) => ` ${cls}" style="animation-delay:-${Math.max(
 /** An Up next row's band class, for item `i` ("" when it wasn't just added here). */
 const deskQaLandedBand = (i) => (deskQaLanded.has(i.id) ? deskQaBand("dkn-landed", Date.now() - deskQaLanded.get(i.id)) : "");
 const deskQaPendingRow = (p) => `<div class="dk-it dkn-nx dkn-adding${p.failed ? " failed" : deskQaBand("dkn-band", Date.now() - p.at)}" data-desk-qa-pending="${p.key}"><div class="dkn-a1"><span class="dkn-tx">${esc(p.title)}</span></div><div class="dkn-a2"><span>${p.failed ? esc(`Not added: ${p.why}`) : "Adding…"}</span></div></div>`;
+/** How long what you typed takes to glide from the line to its Up next row; the row's words and band show as it lands. */
+const DESK_QA_GLIDE_MS = 500;
+/** What you typed for row `p` glides down from the add line to its row as a moss chip, then fades as the row's own
+ *  words show under it (#974, option D). Not under reduced motion, nor when either end isn't on screen. */
+function deskQaGlide(p) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const from = deskQaEl("line")?.getBoundingClientRect(), row = document.querySelector(`#app [data-desk-qa-pending="${p.key}"]`);
+  const to = row?.querySelector(".dkn-tx")?.getBoundingClientRect();
+  if (!from?.width || !to || !row.closest(".dkn-dl") || to.top > innerHeight || to.bottom < 0) return;
+  const chip = document.createElement("div");
+  chip.className = "dkn-chip";
+  chip.textContent = p.title;
+  chip.style.left = `${from.left}px`;
+  chip.style.top = `${from.top + (from.height - 32) / 2}px`;
+  chip.style.maxWidth = `${Math.max(120, Math.min(from.width, row.getBoundingClientRect().width))}px`;
+  document.body.appendChild(chip);
+  // Its words land on the row's: the chip's padding sits just left of where the row's title starts.
+  const dx = to.left - 12 - from.left, dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  const glide = chip.animate([{ transform: "translate(0, 0)" }, { transform: `translate(${dx}px, ${dy}px)` }],
+    { duration: DESK_QA_GLIDE_MS, easing: "cubic-bezier(.45, 0, .2, 1)", fill: "forwards" });
+  glide.onfinish = () => {
+    const out = chip.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: "ease-out", fill: "forwards" });
+    out.onfinish = () => chip.remove();
+  };
+  setTimeout(() => chip.remove(), DESK_QA_GLIDE_MS + 1000);
+}
 /** Pending row `p` goes after `ms` unless its item came first. */
 const deskQaExpire = (p, ms) => { p.until = Date.now() + ms; setTimeout(renderMain, ms + 20); };
 /** Add what's in the line (or `titles`, pasted lines): one item each, of no kind (the lead says); the pictures go
@@ -347,7 +373,10 @@ async function deskQaAdd(titles = null) {
   if (deskCLowOpen() !== "next") try { localStorage.setItem("cue.deskCLow", "next"); } catch { /* this window only */ }
   renderMain();
   deskQaFocusEl("line");
-  requestAnimationFrame(() => document.querySelector(`#app [data-desk-qa-pending="${rows[0].key}"]`)?.scrollIntoView({ block: "nearest" }));
+  requestAnimationFrame(() => {
+    document.querySelector(`#app [data-desk-qa-pending="${rows[0].key}"]`)?.scrollIntoView({ block: "nearest" });
+    for (const p of rows) deskQaGlide(p);
+  });
   const failed = [];
   for (const p of rows) {
     try {
