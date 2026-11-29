@@ -1015,6 +1015,8 @@ let lpQa = "";
 
 /** Pause and Stop while it runs (Resume while paused); Start or Run now when nothing runs. Quiet, top right. */
 function lpvActs(l, r) {
+  if (lpvResumable(r)) return lpBtn(r, "more", "Resume", "small");
+  if (r && lpNeeds(r)) return "";
   if (r && lpLive(r)) return `${r.status === "paused" ? lpBtn(r, "resume", "Resume", "small") : r.status === "working" || r.status === "limited" ? lpBtn(r, "pause", "Pause", "small") : ""}${lpBtn(r, "stop", "Stop", "small deny")}`;
   return l ? `<button class="btn small" data-lp-start="${esc(l.id)}">${lpWhen(l) ? "Run now" : "Start"}</button>` : "";
 }
@@ -1224,22 +1226,38 @@ function lpvStrip(r, max) {
   }).join("");
   return `<span class="dkn-ks lpv-ks" role="img" aria-label="${esc(`Round ${at} of ${max}`)}">${ps}</span>`;
 }
-/** Now, at the top of This loop's Now tab (option B): a dot, where it stands in a word, the round as the Desk's strip
- *  and in words; while it runs, the last check. Once it ends, what it came to ("Passed · after 2 rounds", "Stopped ·
- *  out of rounds"). The one place its state is said. */
+/** A stop Resume carries on from with one more round (loop_acts.rs loop_more): you stopped it, it ran out of rounds,
+ *  time or spend, made no progress, a teammate went quiet, or something went wrong. The rest wait on a choice on
+ *  its card. */
+const LP_RESUMABLE = ["", "you", "rounds", "time", "spend", "progress", "mate", "error"];
+const lpvResumable = (r) => !!r && r.status === "stopped" && LP_RESUMABLE.includes(r.stop || "");
+/** Its rounds as B's dots beside the word: done filled, the one under way lighter, the rest open rings; a passed
+ *  run's only the rounds it took; a stopped one's still to go open (Resume goes on into them). "" past LP_DOTS_MAX. */
+function lpvDots(r, max) {
+  const passed = r.status === "green" || r.status === "committed", live = lpLive(r) || lpWaitsOnYou(r);
+  const n = passed ? r.round || 0 : max;
+  if (!n || n > LP_DOTS_MAX) return "";
+  const done = live ? Math.max(0, (r.round || 0) - 1) : r.round || 0, cur = live && r.round ? r.round - 1 : -1;
+  return `<span class="lp-dots" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i < done ? "d" : i === cur ? "c" : ""}"></i>`).join("")}</span>`;
+}
+/** Now, at the top of This loop's Now tab (option B), the same in every state: a dot, where it stands in a word, its
+ *  rounds as dots and in words ("round 2 of 3"); the last check; stopped, why. The one place its state is said. */
 function lpvNow(l, r) {
-  const n = lpvWaitN(r), ended = r && lpEnded(r) && !lpWaitsOnYou(r);
+  const n = lpvWaitN(r);
   const word = !r ? "Not run yet" : r.status === "green" || r.status === "committed" ? "Passed" : lpLive(r) ? (r.status === "paused" ? "Paused" : n ? "Waiting on you" : "Working") : lpWaitsOnYou(r) ? "Waiting on you" : r.status === "stopped" ? "Stopped" : lpOutcome(r)[0].toUpperCase() + lpOutcome(r).slice(1);
   const passed = r && (r.status === "green" || r.status === "committed");
   const dot = passed ? "work" : n ? "ask" : r && lpLive(r) && r.status !== "paused" ? "work" : "stop";
-  const sub = !r ? (l ? lpWhen(l) || "once" : "") : ended ? (r.status === "stopped" ? (LP_STOP_WORDS[r.stop] || "").toLowerCase() : `after ${lpPlural(r.round || 0, "round")}`) : lpRoundWords(r);
-  const rd = !ended && lpvLastRd(r), last = rd && lpvCheckShort(rd);
-  const strip = r && !ended ? lpDots(r) : "";
-  return `<div class="lpv-sec lpv-now">${lpvRh("Now")}<div class="lpv-nowr"><i class="dk-pdot ${dot}" aria-hidden="true"></i><b>${esc(word)}</b>${strip}${sub ? `<span class="lpv-meta">${esc(sub)}</span>` : ""}</div>`
-    + `${last ? `<div class="lpv-meta">Last check: ${esc(last)}</div>` : ""}</div>`;
+  const max = r ? Math.max(r.max_rounds || LP_ROUNDS, r.round || 0) : 0;
+  const sub = !r ? (l ? lpWhen(l) || "once" : "") : !r.round ? "before round 1" : passed ? `after ${lpPlural(r.round, "round")}` : `round ${r.round} of ${max}`;
+  const rd = r && lpvLastRd(r), last = rd && lpvCheckShort(rd);
+  const why = r && r.status === "stopped" && !lpWaitsOnYou(r) ? r.why || LP_STOP_WORDS[r.stop] || "" : r?.status === "paused" ? r.why || "" : "";
+  return `<div class="lpv-sec lpv-now">${lpvRh("Now")}<div class="lpv-nowr"><i class="dk-pdot ${dot}" aria-hidden="true"></i><b>${esc(word)}</b>${r ? lpvDots(r, max) : ""}${sub ? `<span class="lpv-meta">${esc(sub)}</span>` : ""}</div>`
+    + `${last ? `<div class="lpv-meta">Last check: ${esc(last)}</div>` : ""}${why ? `<div class="lpv-meta">${esc(why)}</div>` : ""}</div>`;
 }
 /** Up next, one quiet line (option B): the round after this one, or when it runs again. */
 function lpvNext(l, r) {
+  if (r && r.status === "stopped" && !lpWaitsOnYou(r)) return lpvResumeWords(r);
+  if (r && r.status === "green") return "Commit it or send fixes, on its card at the end of the chat.";
   if (!r || (lpEnded(r) && !lpWaitsOnYou(r))) {
     const at = l && lpNextAt(l), s = l?.schedule;
     return !l ? "It won't run again." : s?.every && s.paused ? "Its schedule is paused." : s?.every === "head" ? "On the next commit." : at ? `Again ${lpSoon(at)}.` : "When you start it.";
@@ -1249,6 +1267,17 @@ function lpvNext(l, r) {
   if (!r.round) return "Round 1, once the check is set.";
   if (lpNeeds(r)) return "It goes on once you answer.";
   return r.round >= max ? "Last round: if the check fails, it stops and asks you." : `Round ${r.round + 1} if the check fails.`;
+}
+/** What Resume does for stopped run `r` (loop_acts.rs loop_more: one more round, with 15 more minutes on a time stop
+ *  and the spend raised on a spend stop); a stop Resume can't carry on from: where you choose. */
+function lpvResumeWords(r) {
+  if (!lpvResumable(r)) return "Choose what it does on its card at the end of the chat.";
+  const k = (r.round || 0) + 1, max = Math.max(r.max_rounds || LP_ROUNDS, k), last = lpvLastRd(r);
+  const of = `round ${k} of ${max}`;
+  if (r.stop === "rounds") return `Resume gives it one more round, round ${k}.`;
+  if (r.stop === "time") return `Resume gives it 15 more minutes and runs ${of}.`;
+  if (r.stop === "spend") { const per = (r.spent_usd || 0) / Math.max(1, r.round || 1); return `Resume raises spend to ${lpUsd(Math.round(((r.spent_usd || 0) + Math.max(per, 1)) * 100) / 100)} and runs ${of}.`; }
+  return last?.pass === false ? `Resume runs ${of}: it fixes what the check still fails.` : `Resume runs ${of}: it carries on with the goal.`;
 }
 /** The right column for a picked loop (#952, option B on #951): one white card, This loop, with its own tabs. Now:
  *  where it stands, Spend, Done when, Up next, Pause and Stop; once it ends, what changed (passed) or what still fails
@@ -1264,7 +1293,7 @@ function lpvRight(e) {
   if (tab === "rounds") body = r ? `${lpvRounds(r)}${(r.decisions || []).length ? sec("Decisions", lpvDecs(r) || "") : ""}` : `<div class="dk-empty">It hasn't run yet.</div>`;
   else if (tab === "rules") body = `${lpvRules(l, r)}${sec("Added", lpvAdded(l, r))}${r?.mates?.length ? sec("Crew", lpvCrew(r)) : ""}`;
   else if (tab === "runs") body = r ? lpvRuns(e, r) : `<div class="dk-empty">It hasn't run yet.</div>`;
-  else if (l?.schedule?.every && !(r && (lpLive(r) || lpWaitsOnYou(r)))) {
+  else if (l?.schedule?.every && !(r && (lpLive(r) || lpNeeds(r)))) {
     // A scheduled loop between runs: when it runs and how its last run went.
     const lastRun = r ? `${lpRanWhen(r)} · ${lpOutcome(r)}${r.spent_usd ? ` · ${lpUsd(r.spent_usd)}` : ""}` : "Not yet.";
     body = `${lpNoFolderLine(l)}${sec("Runs", `<div class="lpv-txt">${esc(lpWhen(l)[0].toUpperCase() + lpWhen(l).slice(1))}${l.cwd ? `, in <span class="lp-mono">${esc(homeless(l.cwd))}</span>` : ""}</div>`)}`
@@ -1279,7 +1308,7 @@ function lpvRight(e) {
     const done = x.check_cmd ? `<span class="lp-mono">${esc(x.check_cmd)}</span> passes` : r?.stop === "check" ? "Not chosen yet" : `The reviewer says it's done${x.done_when ? `: ${esc(x.done_when)}` : ""}`;
     const acts = lpvActs(l, r);
     body = `${l ? lpNoFolderLine(l) : ""}${lpvNow(l, r)}${lpvSpend(l, r)}${after}`
-      + `${ended ? "" : `${sec("Done when", `<div class="lpv-txt">${done}</div>`)}${sec("Up next", `<div class="lpv-meta">${esc(lpvNext(l, r))}</div>`)}${acts ? `<div class="lpv-rcb">${acts}</div>` : ""}`}`;
+      + `${sec("Done when", `<div class="lpv-txt">${done}</div>`)}${sec("Up next", `<div class="lpv-meta">${esc(lpvNext(l, r))}</div>`)}${acts ? `<div class="lpv-rcb">${acts}</div>` : ""}`;
   }
   return `<div class="lpv-right lpv-col" data-loop-side="${esc(e.key)}"><div class="dk-card dkn-card lpv-rcard"><div class="lpv-rhd"><b>${lpIcon(15)}This loop</b></div>${row}`
     + `<div class="dk-scroll lpv-rbody" data-scroll-key="lpv-right:${esc(e.key)}:${tab}"><div class="lpv-body lpv-${tab}">${body}</div></div></div></div>`;
@@ -1289,7 +1318,10 @@ function lpvRight(e) {
 function lpvEndCard(r) {
   if (!r) return "";
   // The round it ended on (or stopped at to ask you), as a band over its card, as Cue's messages band the rounds before.
-  const rd = (lpEnded(r) || lpvWaitN(r)) && lpvLastRd(r), band = rd ? lpvDoneBand(rd) : "";
+  const last = (r.rounds || []).find((x) => x.n === r.round) || (r.rounds || []).slice(-1)[0];
+  const rd = (lpEnded(r) || lpvWaitN(r)) && last;
+  const band = !rd ? "" : rd.checked_ms || rd.pass != null ? lpvDoneBand(rd)
+    : r.status === "stopped" ? `<div class="lpv-div"><span>Round ${rd.n} stopped${LP_STOP_WORDS[r.stop] ? ` · ${esc(LP_STOP_WORDS[r.stop].toLowerCase())}` : ""}</span></div>` : "";
   return band + lpvEndCardOwn(r);
 }
 function lpvEndCardOwn(r) {
@@ -1360,6 +1392,12 @@ function lpvRoundMsg(r, t) {
   if (!changes && (x = new RegExp(`^${lit(pre)}, with these notes from me:\\n\\n([^]*)\\n\\nEnd your turn when they're done and you think [^]*; Cue looks then\\.$`).exec(head))) return { n, notes: x[1] };
   return null;
 }
+/** A round's message whose words aren't today's templates (an older loop's): "Round n of …" sent within a few minutes
+ *  of when its saved round n began, so the chat still bands it. Only the band: what it carried is on the Rounds tab. */
+function lpvRoundAt(r, t, at) {
+  const m = /^Round (\d+) of \d+/.exec(t), n = m ? +m[1] : 0, rd = n >= 2 && (r.rounds || []).find((x) => x.n === n);
+  return rd && at && rd.started_ms && Math.abs(at - rd.started_ms) < 5 * 60000 ? { n, changes: "", band: true } : null;
+}
 /** Your own words in a change Cue carried to round `n`: each decision you changed for it ("instead: …"), else the
  *  change paragraph as Cue sent it. */
 function lpvChangeWords(r, n, changes) {
@@ -1383,8 +1421,8 @@ function lpvCueSaid(r, e) {
   if (!t) return null;
   const div = (w) => `<div class="lpv-div">${esc(w)}</div>`;
   const you = (text, note = "") => `<div class="cv-you lpv-you"><div class="cv-you-text">${esc(text).replace(/\n/g, "<br>")}</div><div class="mg-f"><span class="mg-st">You${note}${e.at_ms ? ` · ${ago(e.at_ms)} ago` : ""}</span></div></div>`;
-  if (r.goal && t.startsWith(`${r.goal}\n\nThis is a loop Cue runs, up to ${r.max_rounds} round`)) return you(r.goal, " · started the loop");
-  const got = lpvRoundMsg(r, t);
+  if (r.goal && t.startsWith(`${r.goal}\n\n`) && t.includes("This is a loop Cue runs")) return you(r.goal, " · started the loop");
+  const got = lpvRoundMsg(r, t) || lpvRoundAt(r, t, e.at_ms);
   if (!got) return null;
   const n = got.n, prev = (r.rounds || []).find((x) => x.n === n - 1), cur = (r.rounds || []).find((x) => x.n === n);
   const mine = got.notes != null ? cur?.notes || got.notes : got.changes ? lpvChangeWords(r, n, got.changes) : "";

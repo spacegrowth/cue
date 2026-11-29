@@ -597,12 +597,22 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-chat > .lpv-endcard { margin: 14px 0 6px; }
 .lpv-chat > .lpv-endcard .lp-result { margin: 0; }
 
-/* Option B's proportions (#952): This loop's contents at B's compact width, whatever the column's: its tabs a track
-   sized to them, its sections and spend bars no wider than B's panel. */
+/* Option B's proportions (#956): This loop fills its column as B's panel does: its tabs a track across it, its
+   sections and spend bars the column's width. */
 .lpv-c .lpv-rcard > .lpv-rhd b { display: inline-flex; align-items: center; gap: 8px; font-size: var(--type-title); }
 .lpv-c .lpv-rcard > .lpv-tabs { margin: 10px 0 0; padding: 0 18px 10px; }
-.lpv-c .lpv-rcard > .lpv-tabs > .tabtrk { flex: 0 1 380px; }
-.lpv-c .lpv-rcard .lpv-body { max-width: 380px; }
+.lpv-c .lpv-rcard > .lpv-tabs > .tabtrk { flex: 1 1 auto; }
+.lpv-c .lpv-rcard > .lpv-tabs .dkn-stab { flex: 1 1 0; }
+.lpv-c .lpv-rcard .lpv-lim .lpv-kk { width: 72px; }
+.lpv-c .lpv-rcard .lpv-lim b { width: auto; min-width: 84px; font: var(--type-small) var(--sans); }
+/* Now's dots as B's: done filled, the round under way lighter, the rest open rings. */
+.lpv-c .lpv-nowr .lp-dots { gap: 5px; }
+.lpv-c .lpv-nowr .lp-dots i { width: 10px; height: 10px; border-width: 1.6px; opacity: 1; }
+.lpv-c .lpv-nowr .lp-dots i.c { opacity: .45; box-shadow: none; }
+/* Spend's rounds: a piece per round, all alike, the ones to come light (B). */
+.lpv-c .lpv-ks .dkn-kp, .lpv-c .lpv-ks .dkn-kp.todo { flex: 1 1 0 !important; min-width: 8px; }
+/* Stop as B has it: red words in a red outline. */
+.lpv-c .lpv-rcb .btn.deny { border-color: var(--deny); }
 .lpv-c .lpv-rcard .lpv-lim .lpv-bar { flex: 1 1 auto; }
 .lpv-c .lpv-nowr .lp-dots { color: var(--accent); }
 .lpv-c .lpv-sec > .lpv-txt { color: var(--ink); font-size: var(--type-body); }
