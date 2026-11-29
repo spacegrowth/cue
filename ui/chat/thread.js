@@ -7,12 +7,12 @@ const older = new Map();   // session id -> { msgs (oldest first), anchor (the t
  *  with a button, so the chat shows the page it loaded (its top, the button above it again); scrolling up keeps your
  *  place instead, the page going in above what you were reading (#530: a press used to look like it did nothing). */
 /** The chat of session `sid` as it shows now ({ it, s }): Active's, the Desk's (its lead's, or one opened there:
- *  desk.js deskShownChat), or one an add-on view draws (addOn.shownChat: a loop's lead's in Loops). Null when it
+ *  desk.js deskShownChat), or one an add-on view draws (addOn.shownChatSid: a loop's lead's in Loops). Null when it
  *  doesn't show. */
 function shownChat(sid) {
   const cur = current();
   if (cur && (cur.s?.session_id || cur.it?.session_id) === sid) return cur;
-  const s = view === "desk" && typeof deskShownChat === "function" ? deskShownChat(sid) : addOn.shownChat(sid);
+  const s = view === "desk" && typeof deskShownChat === "function" ? deskShownChat(sid) : sid && addOn.shownChatSid() === sid ? sessionOf(sid) : null;
   return s ? { it: null, s } : null;
 }
 /** The chat showing session `sid`'s earlier-messages row: on the Desk two chats show at once (B2: the lead's on the
@@ -341,7 +341,8 @@ function followSteps() {
   const cur = current();
   const q = quietOpen && (state.live || []).find((x) => x.session_id === quietOpen);
   // The Desk showing its lead's chat: the lead's steps (desk.js).
-  const desk = view === "desk" && typeof deskFollowSid === "function" ? deskFollowSid() : null;
+  // A view's own chat drawn as the Desk draws one (addOn.shownChatSid: a loop's lead's in Loops): its steps too.
+  const desk = view === "desk" && typeof deskFollowSid === "function" ? deskFollowSid() : addOn.shownChatSid();
   const sid = desk || (q ? q.session_id : cur?.s?.session_id || cur?.it?.session_id);
   if (!sid || document.hidden) return;
   const f = stepFeeds.get(sid);

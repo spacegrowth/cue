@@ -2998,8 +2998,9 @@ document.addEventListener("click", (e) => {
 // in Waiting and in the waiting chip (G17); the loop card atop its lead's chat (C8); ⋯ → Make this a loop…; a chip's
 // click opens the loop, not the session; a loop drafted in a reply as a card after it; and the runs read at boot.
 addOn.views.push({ id: "loops", label: () => "Loops", html: () => loopsView() });
-// The lead's chat in Loops is the shared chat (lpvChat): its earlier messages load there as in any chat.
-addOn.shownChat = (sid) => (view === "loops" && sid && sid === lpvChatSid ? sessionOf(sid) : null);
+// The lead's chat in Loops is the shared chat (lpvChat): its earlier messages load there, and its steps and what it
+// writes mid-turn come in live, as in any chat.
+addOn.shownChatSid = () => (view === "loops" && lpvChatSid && sessionOf(lpvChatSid) ? lpvChatSid : null);
 /** Whether session `sid` leads (or led) a loop's run. */
 const lpLeads = (sid) => !!sid && (loopRuns || []).some((r) => r.session_id === sid);
 /** A loop's lead: the loop icon before its name, and the old "loop: " its name was saved with left off. */
