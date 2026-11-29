@@ -677,3 +677,6 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-ask-in-l select { max-width: 320px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: var(--type-small) var(--sans); }
 .lpv-ask-f .btn[aria-disabled="true"] { opacity: .55; pointer-events: none; }
 .lpv-ask-m { color: var(--muted); font-size: var(--type-small); }
+/* Now (#1015): what a run waits on in the background, and a report run's FOUND lines as they come in. */
+.lpv-found { margin-top: 6px; }
+.lpv-fl { margin: 2px 0 0; padding-left: 16px; font-size: var(--type-small); color: var(--ink); display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }

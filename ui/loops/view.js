@@ -239,7 +239,23 @@ function lpvNow(l, r) {
   const rd = r && lpvLastRd(r), last = rd && lpvCheckShort(rd);
   const why = r && r.status === "stopped" && !lpWaitsOnYou(r) ? r.why || LP_STOP_WORDS[r.stop] || "" : r?.status === "paused" || r?.status === "reported" ? r.why || "" : "";
   return `<div class="lpv-sec lpv-now">${lpvRh("Now")}<div class="lpv-nowr"><i class="dk-pdot ${dot}" aria-hidden="true"></i><b>${esc(word)}</b>${r ? lpvDots(r, max) : ""}${sub ? `<span class="lpv-meta">${esc(sub)}</span>` : ""}</div>`
-    + `${last ? `<div class="lpv-meta">Last check: ${esc(last)}</div>` : ""}${why ? `<div class="lpv-meta">${esc(why)}</div>` : ""}</div>`;
+    + `${lpvWaitingOn(r)}${last ? `<div class="lpv-meta">Last check: ${esc(last)}</div>` : ""}${why ? `<div class="lpv-meta">${esc(why)}</div>` : ""}${lpvFoundSoFar(r)}</div>`;
+}
+/** A run at work whose lead waits on a command it runs in the background (#1015, #1001 §8.8): what, and for how
+ *  long, so a run that's only waiting is plain to see ("waiting on: cargo test (22 min)"). */
+function lpvWaitingOn(r) {
+  if (!r || r.status !== "working" || !r.waiting_on) return "";
+  const min = r.waiting_ms ? Math.floor(Math.max(0, Date.now() - r.waiting_ms) / 60000) : 0;
+  return `<div class="lpv-meta lpv-waiting" data-lpv-waiting>waiting on: ${esc(r.waiting_on)} (${min < 1 ? "under a minute" : `${min} min`})</div>`;
+}
+/** A run that only reports (#1015, #1001 §8.2): its FOUND lines, kept as its lead writes them, counted ("3 found so
+ *  far" while it runs) and listed. */
+function lpvFoundSoFar(r) {
+  const found = r?.report ? (r.rounds || []).flatMap((rd) => rd.found || []) : [];
+  if (!found.length) return "";
+  const head = lpLive(r) ? `${found.length} found so far` : lpPlural(found.length, "problem") + " found";
+  return `<div class="lpv-found" data-lpv-found><div class="lpv-meta">${esc(head)}</div>`
+    + `<ul class="lpv-fl">${found.slice(0, 8).map((f) => `<li>${esc(f)}</li>`).join("")}${found.length > 8 ? `<li class="lpv-meta">and ${found.length - 8} more</li>` : ""}</ul></div>`;
 }
 /** Up next, one quiet line (option B): the round after this one, or when it runs again. */
 function lpvNext(l, r) {
