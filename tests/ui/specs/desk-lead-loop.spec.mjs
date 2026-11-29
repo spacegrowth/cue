@@ -33,3 +33,43 @@ test("without the add-on a drafted loop is its line alone", async ({ page, cue }
   await expect(row.locator(".mg-lh")).toHaveText("Drafted \"Forecast fixes\" for weather, for you to start");
   await expect(row).not.toContainText("cue-loop");
 });
+
+// #970: the reply that drafted it shows its words without the LOOP line, the draft's card sits right under that reply
+// (the move keeps whole seconds, so its own time can fall before the reply's), and the card reads at the chat's size.
+test("the drafting reply hides its LOOP line, the card sits under it, its rows at the chat's text size", async ({ page, cue }) => {
+  await cue.open("desk");
+  await page.evaluate(() => {
+    addOn.reply = (sid, text) => {
+      const m = /^```cue-loop\n([\s\S]*)\n```$/.exec(text);
+      return { text: m ? "" : text, after: m ? `<div class="lp-rec"><div class="lp-kv"><span class="lp-kv-k">Done when</span><span class="lp-kv-v lp-test-v">every forecast test passes</span></div></div>` : "" };
+    };
+  });
+  await openDesk(page);
+  const line = "LOOP: weather | name: Forecast fixes | goal: Make the forecast tests pass | done when: every forecast test passes | check: npm test | rounds: 4 | time: 60 | spend: $8 | decisions: every";
+  await cue.change((st, a) => {
+    st.desk.projects.find((p) => p.project === "cue").decisions.push(a.move);
+    const lead = st.sessions.find((s) => s.session_id === "lead");
+    lead.thread.push({ role: "agent", at_ms: a.move.at * 1000 + 400, text: `Here's a loop for the forecast tests.\n\n${a.line}` });
+  }, { move, line });
+  const chat = page.locator(".dk-chat");
+  await expect(chat).toContainText("Here's a loop for the forecast tests.");
+  await expect(chat).not.toContainText("LOOP:");
+  await expect(chat).not.toContainText("goal: Make the forecast tests pass");
+  const row = chat.locator('.dk-act[data-key="act:l1"]');
+  await expect(row.locator(".lp-rec")).toHaveCount(1);
+  const words = chat.locator("p", { hasText: "Here's a loop for the forecast tests." });
+  expect(await words.evaluate((w, r) => !!(w.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING), await row.elementHandle())).toBe(true);
+  const size = (l) => l.evaluate((e) => getComputedStyle(e).fontSize);
+  const body = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--type-body").trim());
+  expect(await size(words)).toBe(await size(row.locator(".lp-test-v")));
+  expect(await size(row.locator(".lp-kv-k"))).toBe(await size(words));
+  expect(body).not.toBe("");
+  await expect(page.locator(".dk-board [title]")).toHaveCount(0);
+});
+
+test("a LOOP line Cue made no card for stays as its words", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await page.evaluate(() => { sessionOf("lead").thread.push({ at_ms: Date.now(), role: "agent", text: "LOOP: nowhere | name: Lost | goal: x | done when: y" }); renderMain(); });
+  await expect(page.locator(".dk-chat")).toContainText("LOOP: nowhere");
+});

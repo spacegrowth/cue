@@ -459,6 +459,9 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 /* The record card: the same card before and after Start. */
 .lp-rec { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); margin: 8px 0; overflow: hidden; font-size: var(--type-small); }
 .lp-rec.lp-rec-top { margin: 6px 16px; }
+/* In the Desk lead's chat (#970): the drafted loop's rows read at the chat's own size. */
+.dk-act .lp-rec, .dk-act .lp-rec .lp-kv-k { font-size: var(--type-body); }
+.dk-act .lp-rec span.lp-mono { font-size: var(--type-small); }
 .lp-rec-h { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
 .lp-rec-h > * { flex: none; }
 .lp-rec-h > .lp-rec-name { flex: 0 1 auto; display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }

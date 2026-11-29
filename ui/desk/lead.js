@@ -427,7 +427,7 @@ const deskCut = (key, cls, html, text) => reqCut(`dk:${key}`, `<div class="${cls
  *  block, so not here; ASK is left out of the text (#427): Cue files it as a question, which the chat shows once as a
  *  small card ("Asked: …", your answer beside it once you give it) and the pop-up answers. NOTE (#449) is a small card
  *  too: "Note to cue-387 · Feature #418", the message under it. */
-const DESK_SAY = /^[-*+ ]*(ITEM|ROUTE|DONE|CONTEXT|DESIGNS|TITLE|SEE|MERGE|ASK|NOTE|TELL DESKS|TELL DESK|START|CLOSE|LOOKS RIGHT|PARK|HOLD|UNPARK|DROP|PAUSE|RESUME|TAKE COPY|LAND FIRST|COPY FIRST)\**\s*:(.*)$/;
+const DESK_SAY = /^[-*+ ]*(ITEM|ROUTE|DONE|CONTEXT|DESIGNS|TITLE|SEE|MERGE|ASK|LOOP|NOTE|TELL DESKS|TELL DESK|START|CLOSE|LOOKS RIGHT|PARK|HOLD|UNPARK|DROP|PAUSE|RESUME|TAKE COPY|LAND FIRST|COPY FIRST)\**\s*:(.*)$/;
 const DESK_KINDS = ["bug", "feature", "task"];
 /** `line` of a Desk chat's reply as one short plain sentence at the left (md's `lines` hook; #157, #173): ROUTE "Gave
  *  Task #2 to who" (or "Task #2 waits on #1"); ITEM "Added Bug #2: title"; DONE "Bug #2 is done"; TITLE "Renamed Bug
@@ -441,6 +441,7 @@ function deskLineHtml(line, inline) {
   if (!body || body.startsWith("<")) return "";
   if (m[1] === "ASK") return MD_DROP;
   const k = deskLineKit(m, body, inline);
+  if (m[1] === "LOOP") return deskLineLoop(k);
   const kinds = { ITEM: deskLineItem, SEE: deskLineSee, ROUTE: deskLineRoute, DONE: deskLineDone, TITLE: deskLineTitle,
     MERGE: deskLineMerge, NOTE: deskLineNote, DESIGNS: deskLineDesigns, "TELL DESK": deskLineTell, "TELL DESKS": deskLineTell,
     CHECK: deskLineCheck, "IF PICKED": deskLinePicked, "TO LEAD": deskLineSaid, "USER VERIFY": deskLineSaid, "NOT DONE": deskLineSaid,
@@ -449,6 +450,13 @@ function deskLineHtml(line, inline) {
   const html = run(k);
   // Marked as the Desk's own (desk/runs.js): it leaves the chat for Activity (a count line says it), unless it's for you.
   return html && html !== MD_DROP ? dkMark(html, deskSignOf(m[1])) : html;
+}
+/** A LOOP line (#583): left out once Cue made its draft's card (desk/page.js deskActRows draws it under the reply);
+ *  a line Cue refused (no card) stays as its words. */
+function deskLineLoop(k) {
+  const project = k.p[0].replace(/^["`*]+|["`*]+$/g, "").trim(), name = k.find("name");
+  const d = deskOf(typeof deskSelection === "function" ? deskSelection() : "");
+  return (d?.decisions || []).some((x) => x.act === "loop" && x.draft?.project === project && (x.draft.name || "") === name) ? MD_DROP : "";
 }
 /** An item named in a message: "#826", or with its kind before it ("Bug #826"); not "&#39;" (an escaped quote) or a
  *  path's "/#x". A session named: a word with a dash in it ("cue-826"), linked only when it is a session's name. */

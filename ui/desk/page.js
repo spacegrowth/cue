@@ -219,7 +219,7 @@ function deskChat(d) {
   // The band itself sits where the new lead took over, in place of Cue's message that started it, its reply under it (#962).
   const band = s && deskHandoffBand(d, s);
   const top = deskEarlierTop(d, s, !!band);
-  const rows = top + (s ? deskChatRows(s, { extra: [...deskActRows(d), ...deskAwcRows(d)], you: deskLeadNote, pending: mine, noOlder: !!top, band })
+  const rows = top + (s ? deskChatRows(s, { extra: [...deskActRows(d, s), ...deskAwcRows(d)], you: deskLeadNote, pending: mine, noOlder: !!top, band })
     : mine.map((o) => outboxRow(o, null, o.key)).join(""));
   // Where the lead is now (working on what, its latest step, stuck, compacting), as under any session's chat. Not while
   // a message of yours is on its way: "Waiting on you for your reply" under it would be wrong (#587).
@@ -268,11 +268,19 @@ function deskActLine(x, d, bare, chip) {
 }
 /** A loop the lead drafted, for the lead's chat (chat/render.js chatHtml `extra`), at its time: its line and its card
  *  (Start loop…), which is yours to start. Its other moves aren't in the chat (#789): Activity lists them. */
-const deskActRows = (d) => deskActs(d).filter((x) => x.act === "loop" && x.draft).map((x) => {
+const deskActRows = (d, s) => deskActs(d).filter((x) => x.act === "loop" && x.draft).map((x) => {
   const key = `act:${x.id}`;
   const head = `<div class="mg-line"><span class="mg-lh">${deskActLine(x, d, true, true)}</span><span class="mg-age">${ago(x.at * 1000)}</span></div>`;
-  return { at: x.at * 1000, html: keyed(`<div class="dk-act dk-ln dk-sgl" data-dk="${esc(x.act || "act")}" data-dk-id="${esc(x.item_id || "")}">${deskSign(x.act === "start" ? "start" : "act")}${head}${x.why ? deskCut(key, "mg-full", esc(x.why), x.why) : ""}${deskLoopCard(d, x)}</div>`, key) };
+  return { at: deskLoopAt(s, x), html: keyed(`<div class="dk-act dk-ln dk-sgl" data-dk="${esc(x.act || "act")}" data-dk-id="${esc(x.item_id || "")}">${deskSign(x.act === "start" ? "start" : "act")}${head}${x.why ? deskCut(key, "mg-full", esc(x.why), x.why) : ""}${deskLoopCard(d, x)}</div>`, key) };
 });
+/** Where loop move `x` goes in lead chat `s` (#970): right under the reply that wrote it, the lead's latest reply with
+ *  a LOOP: line by the time Cue heard it. A move keeps whole seconds, so its own time can fall before that reply's. */
+function deskLoopAt(s, x) {
+  const by = x.at * 1000 + 999, sid = s?.session_id;
+  const msgs = (s?.thread || []).concat(sid ? older.get(sid)?.msgs || [] : []);
+  const e = msgs.filter((m) => m.role === "agent" && m.at_ms <= by && /^[-*+ ]*LOOP\**\s*:/m.test(m.text || "")).sort((a, b) => b.at_ms - a.at_ms)[0];
+  return e ? e.at_ms + 0.5 : by;
+}
 /** A loop the lead drafted (#583, its LOOP: line): the add-on's loop card for it (Start loop, Edit, Not now), as a
  *  chat's drafted loop shows; "" without the add-on. Drawn as the Desk's own, not the lead's chat's: Start gives the
  *  loop a session of its own in that project's folder, never the lead, which only dispatches. */
