@@ -138,7 +138,8 @@ document.addEventListener("scroll", (e) => { if (e.target?.classList?.contains("
 /** Listen in Read starts at the section you're in (the one marked in Contents): its heading's sentence. */
 function readListenFrom() {
   const root = document.querySelector(".rdv-scroll .msg"), on = document.querySelector(".rdv-toc .on");
-  const h = root && on && root.querySelectorAll("h4")[+on.dataset.readH];
+  // Ask open on the right (no Contents drawn): the section last marked.
+  const h = root && (on || readAt) && root.querySelectorAll("h4")[on ? +on.dataset.readH : readAt];
   if (!h) return 0;
   const after = (n) => n && (h.contains(n) || !!(h.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING));
   return Math.max(0, listenSents(root).findIndex((x) => after(x.range ? x.range.startContainer : x.el)));
@@ -178,7 +179,197 @@ function readView() {
     ${listenPlainBox()}
     ${listening?.key === key || !hearable ? "" : `<button class="btn ls-btn" data-listen="${esc(key)}" data-listen-reader="1">${SPEAKER_ICON}Listen</button>`}<button class="btn" data-reader-open="${esc(d.path)}">Open</button></div>`;
   const body = `<div class="rdv-scroll"><div class="rd" data-key="rd:${esc(key)}:${readerSize}" data-rdkey="${esc(key)}" style="--rd-size: ${READER_SIZES[readerSize]}px"><div class="msg">${html}</div></div></div>`;
-  const toc = heads.length > 1 ? `<div class="rdv-toc"><div class="col-head">CONTENTS</div>${heads.map((h) => `<button class="rdv-h l${Math.min(h.lv, 4)} ${h.n === readAt ? "on" : ""}" data-read-h="${h.n}">${h.text}</button>`).join("")}</div>` : "";
+  const contents = heads.map((h) => `<button class="rdv-h l${Math.min(h.lv, 4)} ${h.n === readAt ? "on" : ""}" data-read-h="${h.n}">${h.text}</button>`).join("");
+  // A doc you can ask about (#1016): Contents | Ask on the right, whatever its headings; Ask is readAskSide.
+  if (hearable) {
+    const side = readSide === "ask" ? "ask" : "contents";
+    const tabs = `<div class="rdv-stabs"><div class="seg">${[["contents", "Contents"], ["ask", "Ask"]].map(([t, l]) => `<button class="${side === t ? "on" : ""}" data-read-side="${t}">${l}</button>`).join("")}</div></div>`;
+    const right = side === "ask" ? `<div class="rdv-toc rdv-ask">${tabs}${readAskSide(d)}</div>`
+      : `<div class="rdv-toc">${tabs}${heads.length ? contents : `<div class="quiet-line">No headings in this doc.</div>`}</div>`;
+    return `<div class="rdv ${side === "ask" ? "asking" : ""}">${left}<div class="rdv-doc">${head}${body}${listenPlayer(key)}</div>${right}</div>`;
+  }
+  const toc = heads.length > 1 ? `<div class="rdv-toc"><div class="col-head">CONTENTS</div>${contents}</div>` : "";
   return `<div class="rdv ${toc ? "" : "no-toc"}">${left}<div class="rdv-doc">${head}${body}${listenPlayer(key)}</div>${toc}</div>`;
 }
 
+
+// ---------- Ask (#1016, option B on #1012): talk about the open doc, beside it ----------
+// The right column has Contents | Ask. Ask writes to the session that wrote the doc while it's on this Mac (doc_writer,
+// ipc/docs.rs: its own log says it wrote or edited the file; else the chat you opened the doc from), so it can say
+// why, not only what. Fresh instead, or no such session left, hands the doc to a new session in its folder, kept for
+// that doc. Your words go in the shared message box (box/markup.js boxHtml) and the answers show as that session's
+// chat does on the Desk (desk/page.js deskChatRows). Words selected in the doc go in as a quote (right-click: Ask
+// about this).
+let readSide = "contents";       // the right column's tab, kept in this window's storage
+try { if (localStorage.getItem("cue.readSide") === "ask") readSide = "ask"; } catch {}
+const readWriters = new Map();   // path → { sid (null: none found), at, asking }: doc_writer's answer, asked again after a minute
+let readAsks = {};               // path → { fresh: the new session the doc was given to, mode: "fresh" when you chose Fresh instead }
+try { readAsks = JSON.parse(localStorage.getItem("cue.readAsks") || "{}") || {}; } catch {}
+let readQuote = null;            // { path, text }: the doc's words going with your next question
+let readAskEnd = true;           // the Ask chat sits at its end (it follows the answer)
+let readAskAt = "";              // the doc the Ask chat last showed
+let readAskBusy = false;         // a new session starting for the first question
+const readAskKeep = () => { try { localStorage.setItem("cue.readAsks", JSON.stringify(readAsks)); } catch {} };
+const readAskKey = (path) => `read-ask:${path}`;
+const readLive = (sid) => !!(sid && sessionOf(sid) && !sessionOf(sid).machine);
+const READ_ASK_PHRASES = ["Summarize it", "What's still open?"];
+function readSetSide(t) {
+  readSide = t === "ask" ? "ask" : "contents";
+  try { localStorage.setItem("cue.readSide", readSide); } catch {}
+  readAskEnd = true;
+  renderMain();
+  if (readSide === "ask" && readDoc) document.querySelector(`textarea[data-text="${CSS.escape(readAskKey(readDoc.path))}"]`)?.focus();
+}
+/** The session that wrote doc `d`, while it's on this Mac: { sid, wrote } (wrote false: the chat you opened it from,
+ *  which named it), or null. The sessions asked about: the one it was opened from, then this Mac's sessions in its
+ *  folder or repo, the latest first. */
+function readWriterOf(d) {
+  const w = readWriters.get(d.path);
+  if ((!w || now() - w.at > 60000) && !w?.asking) {
+    const top = readNew.find((r) => r.path === d.path)?.top || "";
+    const near = state.sessions.filter((s) => !s.machine && s.cwd && (d.path.startsWith(`${s.cwd.replace(/\/+$/, "")}/`) || (top && (s.cwd === top || s.cwd.startsWith(`${top}/`)))))
+      .sort((a, b) => (b.since_ms || 0) - (a.since_ms || 0)).map((s) => s.session_id);
+    const sids = [...new Set([d.sid, ...near].filter(Boolean))];
+    readWriters.set(d.path, { sid: w?.sid ?? null, at: now(), asking: true });
+    invoke("doc_writer", { path: d.path, sids }).then((sid) => {
+      readWriters.set(d.path, { sid: sid || null, at: now() });
+      if (view === "read") renderMain();
+    }, () => readWriters.set(d.path, { sid: null, at: now() }));
+  }
+  const sid = readWriters.get(d.path)?.sid;
+  if (readLive(sid)) return { sid, wrote: true };
+  return readLive(d.sid) ? { sid: d.sid, wrote: false } : null;
+}
+/** Who Ask writes to for doc `d`: { sid (null: a new session starts with the first question), fresh, writer }. */
+function readAskTo(d) {
+  const a = readAsks[d.path] || {}, writer = readWriterOf(d);
+  if (writer && a.mode !== "fresh") return { sid: writer.sid, fresh: false, writer };
+  return { sid: readLive(a.fresh) ? a.fresh : null, fresh: true, writer };
+}
+/** The folder a new session about doc `d` starts in: the deepest of this Mac's sessions' folders that holds it, else
+ *  its repo's top (New docs), else its own folder. */
+function readAskDir(d) {
+  const into = state.sessions.filter((s) => !s.machine && s.cwd && d.path.startsWith(`${s.cwd.replace(/\/+$/, "")}/`)).sort((a, b) => b.cwd.length - a.cwd.length)[0];
+  return into?.cwd || readNew.find((r) => r.path === d.path)?.top || d.path.replace(/\/[^/]*$/, "");
+}
+// What a session is sent, and how Ask's chat draws it back: the doc named, the quote, then your words.
+const READ_ASK_HEAD = "About the doc ", READ_FRESH_HEAD = "Read the doc ";
+const readQuoteLines = (q) => q.replace(/\n\s*\n+/g, "\n").split("\n").map((l) => `> ${l}`).join("\n");
+const readAskWords = (path, q, typed) => `${READ_ASK_HEAD}${path}${q ? `, where it says:\n${readQuoteLines(q)}` : ":"}\n\n${typed}`;
+const readFreshWords = (path, q, typed) => `${READ_FRESH_HEAD}${path}. I'm reading it in Cue's Read and asking you about it: answer from the doc, briefly, and look in this folder only for what the doc doesn't say. Don't change any files.\n\n${q ? `Where it says:\n${readQuoteLines(q)}\n\n` : ""}${typed}`;
+/** One of those messages taken apart ({ quote, words }), or null for any other. */
+function readAskParse(t) {
+  t = String(t ?? "");
+  if (!t.startsWith(READ_ASK_HEAD) && !t.startsWith(READ_FRESH_HEAD)) return null;
+  const cut = t.indexOf("\n\n");
+  if (cut < 0) return null;
+  let rest = t.slice(cut + 2), quote = "";
+  const inHead = /, where it says:\n([\s\S]*)$/.exec(t.slice(0, cut));
+  if (inHead) quote = inHead[1];
+  else if (t.startsWith(READ_FRESH_HEAD)) {
+    const m = /^Where it says:\n((?:> .*(?:\n|$))+)\n?/.exec(rest);
+    if (m) { quote = m[1]; rest = rest.slice(m[0].length); }
+  }
+  return { quote: quote.trim().split("\n").map((l) => l.replace(/^> ?/, "")).join("\n"), words: rest.trim() };
+}
+/** Your message in Ask's chat: the quote over your words, without what Cue put round them. */
+function readAskYou(m, n) {
+  const p = readAskParse(m?.text);
+  if (!p) return typeof deskCueNote === "function" ? deskCueNote(m, n) : null;
+  return `<div class="cv-you rda-you"><div class="cv-you-text">${p.quote ? `<span class="rda-qin"><b>From the doc</b>${esc(p.quote)}</span>` : ""}${esc(p.words).replace(/\n/g, "<br>")}</div><div class="mg-f"><span class="mg-st">You${m.at_ms ? ` · ${ago(m.at_ms)} ago` : ""}</span></div></div>`;
+}
+/** Send what's in Ask's box (Send, Enter, a quick phrase): to the writer, or the new session given the doc; with no
+ *  one yet, a new session starts in the doc's folder with the doc and your question. */
+async function readAskSend(key, sendNow = false) {
+  const d = readDoc;
+  if (!d || readAskKey(d.path) !== key) return;
+  const text = draft(key).text.trim();
+  if (!text && !draft(key).images.length) return;
+  const q = readQuote?.path === d.path ? readQuote.text : "";
+  const to = readAskTo(d);
+  readAskEnd = true;
+  if (to.sid) {
+    readQuote = null;
+    return deliver(to.sid, key, (typed, images) => boxToSession(to.sid, { now: sendNow })(readAskWords(d.path, q, typed), images), true);
+  }
+  if (readAskBusy || !text) return;
+  readAskBusy = true;
+  renderMain();
+  try {
+    const r = await invoke("new_session", { agent: "claude", cwd: readAskDir(d), message: readFreshWords(d.path, q, text), name: `Ask: ${readName(d.path)}`.slice(0, 40), perm: savedPerm("claude"), extra: modelFlag() });
+    if (!r?.session_id) throw new Error(r?.detail || "it started without a session");
+    readAsks[d.path] = { ...readAsks[d.path], fresh: r.session_id };
+    readAskKeep();
+    Object.assign(draft(key), { text: "", images: [] });
+    readQuote = null;
+  } catch (e) {
+    toast(String(e).startsWith(UNTRUSTED) ? "Cue hasn't started a session in that folder yet: start one there from + New first, then try again" : `Couldn't start it: ${e}`);
+  }
+  readAskBusy = false;
+  renderMain();
+}
+/** Fresh instead (a new session given the doc) or back to the writer. */
+function readAskMode(mode) {
+  const d = readDoc;
+  if (!d) return;
+  readAsks[d.path] = { ...readAsks[d.path], mode: mode === "fresh" ? "fresh" : "" };
+  readAskKeep();
+  readAskEnd = true;
+  renderMain();
+}
+/** Ask, under Contents | Ask: who answers, their chat, the box (quick phrases, the quote). */
+function readAskSide(d) {
+  const to = readAskTo(d), key = readAskKey(d.path), s = to.sid && sessionOf(to.sid), w = to.writer;
+  const name = (sid) => nameOf(sid, sessionOf(sid)?.project || "");
+  // Was the chat at its end before this draw (still the old page here)? A doc just opened starts at its end.
+  const c = document.querySelector(".rda-chat");
+  if (readAskAt !== d.path) { readAskAt = d.path; readAskEnd = true; }
+  else if (c) readAskEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 40;
+  queueMicrotask(() => { const c = document.querySelector(".rda-chat"); if (c && readAskEnd) c.scrollTop = c.scrollHeight; });
+  const who = !to.fresh
+    ? `<span class="rda-dot"></span><span class="rda-whot"><b>${esc(name(w.sid))}</b> ${w.wrote ? "wrote this" : "sent you this doc"}${sessionOf(w.sid).state === "working" ? " · at work" : ""}</span><button class="rda-lnk" data-read-ask-mode="fresh">Fresh instead</button>`
+    : `<span class="rda-dot off"></span><span class="rda-whot">${s ? `<b>${esc(name(s.session_id))}</b> was given this doc` : w ? "A new session reads the doc" : "The session that wrote it isn't here. A new session reads the doc"}</span>${w ? `<button class="rda-lnk" data-read-ask-mode="writer">Ask ${esc(name(w.sid))}</button>` : ""}`;
+  const rows = s ? deskChatRows(s, { dkOut: false, you: readAskYou }) : "";
+  const q = readQuote?.path === d.path ? readQuote.text : "";
+  const quote = q ? `<div class="rda-quote"><span class="rda-qs">“${esc(q)}”</span><button class="rda-x" data-read-unquote="1" aria-label="Drop the quote">×</button></div>` : "";
+  const quick = `<div class="quick">${READ_ASK_PHRASES.map((p) => `<button class="qp" data-quick="${esc(key)}" data-phrase="${esc(p)}">${esc(p)}</button>`).join("")}</div>`;
+  const box = boxHtml({ key, look: "composer", rows: 2, placeholder: s ? `Ask ${name(s.session_id)}…` : "Ask about this doc…", top: `${quick}${quote}`, send: { attrs: `data-read-ask-send="${esc(key)}"`, disabled: readAskBusy }, nowSid: s ? s.session_id : undefined });
+  return `<div class="rda-who">${who}</div><div class="dk-chat rda-chat" data-scroll-key="rda:${esc(d.path)}">${rows || `<div class="dk-empty">${readAskBusy ? "Starting…" : "Ask for a summary, or anything about it."}</div>`}</div><div class="foot rda-foot">${box}</div>`;
+}
+// Ask's box on the window's shared box (box/send.js BOX_OWNERS): Send, Enter and a quick phrase go through readAskSend.
+BOX_OWNERS.push({
+  owns: (key) => key.startsWith("read-ask:"),
+  send: (key) => readAskSend(key),
+  enter: (e, key) => boxEnter(e, key, readDoc ? readAskTo(readDoc).sid : null, (now) => readAskSend(key, now)),
+  sid: (key) => (readDoc && readAskKey(readDoc.path) === key ? readAskTo(readDoc).sid : null),
+});
+/** Right-click on words selected in the doc: Ask about this (they go in Ask's box as a quote) and Copy. The reply
+ *  menu's look and closing (sheets.js msgMenuOpen: a click elsewhere, Esc, the wheel). */
+function readMenuOpen(e, sel) {
+  document.querySelector(".msg-menu")?.remove();
+  const m = document.createElement("div");
+  m.className = "msg-menu";
+  m.setAttribute("role", "menu");
+  m.innerHTML = `<button role="menuitem" data-rd-ask>Ask about this</button><button role="menuitem" data-rd-copy>Copy</button>`;
+  m.addEventListener("click", (ev) => {
+    const b = ev.target.closest?.("button");
+    if (!b) return;
+    ev.stopPropagation();
+    m.remove();
+    if (b.hasAttribute("data-rd-copy")) return void invoke("copy_text", { text: sel }).then(() => toast("Copied"), () => toast("Couldn't copy"));
+    readQuote = { path: readDoc.path, text: sel.slice(0, 800) };
+    readSetSide("ask");
+  });
+  document.body.appendChild(m);
+  m.style.left = `${Math.max(8, Math.min(e.clientX, innerWidth - m.offsetWidth - 8))}px`;
+  m.style.top = `${Math.max(8, Math.min(e.clientY, innerHeight - m.offsetHeight - 8))}px`;
+  m.querySelector("button")?.focus({ preventScroll: true });
+}
+if (typeof document !== "undefined") document.addEventListener("contextmenu", (e) => {
+  const doc = e.target?.closest?.(".rdv-scroll .msg"), sel = String(getSelection?.() || "").trim();
+  if (!doc || !readDoc || !sel || !doc.contains(getSelection().anchorNode)) return;
+  // Before the reply menu's own listener (sheets.js, loaded after this file), which would shut this one.
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  readMenuOpen(e, sel);
+});

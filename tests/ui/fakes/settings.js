@@ -221,6 +221,8 @@ CueBridge.area("settings", (w) => {
     music_release: () => null,
     // Read's New docs: none unless a test gives some.
     recent_docs: () => [],
+    // Read's Ask (#1016): which session wrote a doc, by its log. None unless a test says.
+    doc_writer: () => null,
     // A markdown file a reply names, as ipc/docs.rs finds it: any .md under the session's folder, with a short text.
     read_doc: ({ path, cwd }) => {
       if (!/\.(md|markdown)$/i.test(path)) throw "Couldn't find it";

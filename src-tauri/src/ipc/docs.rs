@@ -196,6 +196,33 @@ pub(crate) async fn recent_docs(folders: Vec<String>, limit: Option<usize>) -> R
     }).await?
 }
 
+/// How many sessions doc_writer looks through: each log is read whole.
+const MAX_WRITERS: usize = 12;
+
+/// Read's Ask (ui/read.js): which of sessions `sids` (the caller lists the likely ones first) wrote or edited the doc
+/// at `path`, by its own log (logs/steps/edits.rs: Claude Code's Edit and Write, Codex's patches, Pi's edits, its
+/// background agents' too). None when none did. Sessions on this Mac only; another machine's log isn't read here.
+#[tauri::command]
+pub(crate) async fn doc_writer(hub: tauri::State<'_, std::sync::Arc<crate::hub::Hub>>, path: String, sids: Vec<String>) -> Result<Option<String>, String> {
+    let hub = hub.inner().clone();
+    blocking(move || {
+        let want = PathBuf::from(&path);
+        let real = want.canonicalize().ok();
+        sids.iter()
+            .take(MAX_WRITERS)
+            .find(|sid| {
+                let Some(o) = hub.session_origin(sid).filter(|o| o.machine.is_empty()) else { return false };
+                let Some(log) = crate::hub::steps_path(&hub, sid) else { return false };
+                crate::logs::steps::edited_files_by(&log).iter().any(|(f, _)| {
+                    let p = if f.starts_with('/') { PathBuf::from(f) } else { Path::new(&o.cwd).join(f) };
+                    p == want || (real.is_some() && p.canonicalize().ok() == real)
+                })
+            })
+            .cloned()
+    })
+    .await
+}
+
 /// Every markdown file under `top`, as far as a search goes (MAX_DEPTH, MAX_ENTRIES, SKIP_DIRS and hidden folders).
 fn walk_docs(top: &Path, each: &mut dyn FnMut(PathBuf, std::fs::Metadata)) {
     let mut seen = 0usize;

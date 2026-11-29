@@ -224,3 +224,58 @@ test("Open file… in Read: the file picked on the Mac shows in Read, whatever i
   // All three in Recent, newest on top.
   await expect(page.locator(".rdv-list > .rdv-item .rdv-name")).toHaveText(["archive.zip", "list.txt", "trip.md"]);
 });
+
+test("Ask in Read (#1016): the session that wrote the doc answers beside it, selected words go as a quote, Fresh instead hands the doc to a new session", async ({ cue, page }) => {
+  const PATH = "/Users/me/code/agent-relay/docs/rollout-plan.md";
+  await cue.open("board-waiting");
+  await page.evaluate(() => ["cue.readRecent", "cue.readAsks", "cue.readSide"].forEach((k) => localStorage.removeItem(k)));
+  await cue.override("read_doc", ({ path, cwd }, doc) => ({ path: path.startsWith("/") ? path : `${cwd}/${path}`, text: doc, modified_ms: 0 }), DOC);
+  await cue.override("doc_writer", () => "relay");
+  await cue.change((s, t) => { s.sessions.find((x) => x.session_id === "relay").thread.at(-1).text = t; }, REPLY);
+  await page.locator('.nrow[data-big="n1"]').click();
+  await page.locator('.active-pane a[data-path$="docs/rollout-plan.md"]').click();
+  // Contents | Ask on the right, Contents first: Read's headings as before.
+  await expect(page.locator(".rdv-stabs button.on")).toHaveText("Contents");
+  await expect(page.locator(".rdv-toc [data-read-h]")).toHaveText(["Rollout plan", "Stage 1", "Stage 2"]);
+  await page.locator('[data-read-side="ask"]').click();
+  const asked = await cue.called("doc_writer");
+  expect(asked.args.path).toBe(PATH);
+  expect(asked.args.sids[0]).toBe("relay");
+  await expect(page.locator(".rda-who")).toContainText("agent-relay wrote this");
+  // Its chat shows in Ask, and a quick phrase goes to it naming the doc; your message reads as you asked it.
+  await expect(page.locator(".rda-chat")).toContainText("The plan is in");
+  await page.locator('.rda-foot [data-phrase="Summarize it"]').click();
+  const sent = await cue.called("send_to_session", { sessionId: "relay" });
+  expect(sent.args.text).toBe(`About the doc ${PATH}:\n\nSummarize it`);
+  await expect(page.locator(".rda-chat .rda-you").last()).toHaveText(/^Summarize it/);
+  // Words selected in the doc: right-click, Ask about this, and they go with the question as a quote.
+  await page.evaluate(() => {
+    const p = [...document.querySelectorAll(".rdv-scroll .msg p")].find((x) => x.textContent.includes("Paper accounts"));
+    const r = document.createRange();
+    r.selectNodeContents(p);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+    p.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));
+  });
+  await page.locator(".msg-menu [data-rd-ask]").click();
+  await expect(page.locator(".rda-quote")).toContainText("Paper accounts only.");
+  await page.locator(".rda-foot textarea").fill("why paper first?");
+  await page.locator(".rda-foot textarea").press("Enter");
+  await expect.poll(async () => (await cue.calls("send_to_session")).at(-1)?.args.text).toBe(`About the doc ${PATH}, where it says:\n> Paper accounts only.\n\nwhy paper first?`);
+  await expect(page.locator(".rda-quote")).toHaveCount(0);
+  await expect(page.locator(".rda-chat .rda-you .rda-qin").last()).toContainText("Paper accounts only.");
+  // Fresh instead: the first question starts a session in the doc's folder, given the doc; later ones go to it.
+  await cue.override("new_session", () => ({ session_id: "relay", detail: "Started claude" }));
+  await page.locator('[data-read-ask-mode="fresh"]').click();
+  await expect(page.locator(".rda-who")).toContainText("A new session reads the doc");
+  await page.locator(".rda-foot textarea").fill("what's in stage 2?");
+  await page.locator(".rda-foot [data-read-ask-send]").click();
+  const fresh = await cue.called("new_session");
+  expect(fresh.args.cwd).toBe("/Users/me/code/agent-relay");
+  expect(fresh.args.message.startsWith(`Read the doc ${PATH}. `)).toBe(true);
+  expect(fresh.args.message.endsWith("\n\nwhat's in stage 2?")).toBe(true);
+  await expect(page.locator(".rda-who")).toContainText("was given this doc");
+  // And back to the session that wrote it.
+  await page.locator('[data-read-ask-mode="writer"]').click();
+  await expect(page.locator(".rda-who")).toContainText("agent-relay wrote this");
+});

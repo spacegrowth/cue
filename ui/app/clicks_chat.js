@@ -242,4 +242,9 @@ const READ_CLICKS = [
   rule("[data-read-tab]", (el) => readSetTab(el.dataset.readTab)),
   rule("[data-read-back]", () => readBack()),
   rule("[data-read-h]", (el) => readJump(+el.dataset.readH)),
+  // Contents | Ask (#1016): who answers, the quote, Send.
+  rule("[data-read-side]", (el) => readSetSide(el.dataset.readSide)),
+  rule("[data-read-ask-mode]", (el) => readAskMode(el.dataset.readAskMode)),
+  rule("[data-read-unquote]", () => { readQuote = null; renderMain(); }),
+  rule("[data-read-ask-send]", (el) => readAskSend(el.dataset.readAskSend)),
 ];
