@@ -359,12 +359,12 @@ test.describe("a hosted lead's crew on its own page", () => {
 
   test("replies fold as the chat folds them: the 3 newest whole however long, no Show all on them; an older long one folds with the chat's own button", async ({ cue, page }) => {
     const rowsMd = Array.from({ length: 30 }, (_, i) => `| part ${i} | done |`).join("\n");
-    const long = (w) => Array.from({ length: 12 }, (_, i) => `${w} paragraph ${i}, long enough that the chat would fold it.`).join("\n\n");
+    const long = (w, n = 12) => Array.from({ length: n }, (_, i) => `${w} paragraph ${i}, long enough that the chat would fold it.`).join("\n\n");
     await cue.change((st, [rowsMd, texts]) => {
       const lead = st.sessions.find((s) => s.session_id === "lead"), t = lead.thread.at(-1).at_ms;
       texts.forEach((text, n) => lead.thread.push({ role: "agent", text, at_ms: t + 100 + n, images: [] }));
       lead.thread.push({ role: "agent", text: `Where the crew is:\n\n| part | state |\n|---|---|\n${rowsMd}\n\nThat's all.`, at_ms: t + 500, images: [] });
-    }, [rowsMd, [long("Oldest"), long("Second"), long("Third")]]);
+    }, [rowsMd, [long("Ten lines", 10), long("Oldest"), long("Second"), long("Third")]]);
     const chat = page.locator(".cp-left .active-pane > .ap-chat"), reply = (w) => chat.locator(".cv-agent").filter({ hasText: w });
     await expect(reply("Where the crew is")).toBeVisible();
     // The chat sits at its end, as it was: the newest reply's end in view.
@@ -387,6 +387,10 @@ test.describe("a hosted lead's crew on its own page", () => {
     // Opened, it stays open: no Show less, no Fold (#1009).
     await expect(oldest.locator(".cv-more")).toHaveCount(0);
     await expect(oldest.getByRole("button", { name: /^(Show less|Fold)$/ })).toHaveCount(0);
+    // Ten lines is not long (#1009: it folded too soon): an older one of ten shows whole, with no Show all.
+    const ten = reply("Ten lines paragraph 0");
+    await expect(ten).not.toHaveClass(/folded/);
+    await expect(ten.locator(".cv-more")).toHaveCount(0);
   });
 
   test("with the board's columns folded, or full screen, the chat keeps the width it has beside them and the list its room", async ({ page }) => {

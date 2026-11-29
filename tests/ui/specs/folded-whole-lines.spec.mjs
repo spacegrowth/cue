@@ -28,7 +28,7 @@ for (const scheme of ["light", "dark"]) {
     await push(page, "you", `keep the old one\n\n[Forwarded from the api session]\n${LONG}\n\n${LONG}\n\n${LONG}`);
     await push(page, "agent", `Sent a note.\n\n- **NOTE:** #d2 | ${LONG}`);
     // Five long replies: the older ones fold (the newest three stay open).
-    for (let i = 0; i < 5; i++) await push(page, "agent", `Reply ${i}. ${LONG}\n\n- one point that runs long enough to wrap onto a second line in the chat\n- two\n\nA closing paragraph. ${LONG}`);
+    for (let i = 0; i < 5; i++) await push(page, "agent", `Reply ${i}. ${LONG}\n\n- one point that runs long enough to wrap onto a second line in the chat\n- two\n\nA closing paragraph. ${LONG}\n\nOne more. ${LONG}`);
     await expect(page.locator(".dk-chat .cv-agent.folded")).not.toHaveCount(0);
     // The NOTE is the Desk's own (#688): its fold is in Activity.
     const got = await folds(page);

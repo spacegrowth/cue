@@ -1057,7 +1057,7 @@ test("Cue's own messages in the lead's chat: the first shows only your goal, as 
 test("the start message reads as a brief: the first sentence on top, inline steps as a list, commands and paths as code, a long one folded under Show all; the goal sent is unchanged", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
   await toLoops(page);
-  const goal = "Fix the flaky login tests in the web app. Steps: 1) run npm test in web/ and note which tests fail 2) read src/auth/login.ts and tests/login.spec.ts to find the race 3) fix the cause, not the test 4) run cargo test --workspace and make sure nothing else broke 5) write what you changed in docs/notes/login-fix.md so the next run can pick it up. Keep each change small, and say in a line why each test was flaky before you change it, so a reviewer can follow the reasoning without reading the whole diff.";
+  const goal = "Fix the flaky login tests in the web app. Steps: 1) run npm test in web/ and note which tests fail 2) read src/auth/login.ts and tests/login.spec.ts to find the race 3) fix the cause, not the test 4) run cargo test --workspace and make sure nothing else broke 5) write what you changed in docs/notes/login-fix.md so the next run can pick it up. Keep each change small, and say in a line why each test was flaky before you change it, so a reviewer can follow the reasoning without reading the whole diff. When a round ends, list the tests that still fail and the ones that now pass, so the next round starts from where this one stopped and doesn't run the same checks again.";
   const sent = `${goal}\n\nThis is a loop Cue runs, up to 3 rounds.`;
   const out = await page.evaluate(([goal, sent]) => {
     const r = { id: "r-brief", goal, max_rounds: 3, rounds: [] };
@@ -1070,6 +1070,10 @@ test("the start message reads as a brief: the first sentence on top, inline step
     lpvBriefOpen.add("r-brief");
     const o = draw(); got.openFolded = !!o.querySelector(".lpv-brief-b.folded"); got.openMore = o.querySelector("[data-lpv-brief]")?.textContent ?? null; o.remove();
     lpvBriefOpen.delete("r-brief");
+    // A brief of ten lines or fewer shows whole, with no Show all (#1009: it folded too soon).
+    const short = { id: "r-short", goal: "Tidy the docs. Steps: 1) read docs/ 2) fix the broken links 3) say what you changed.", max_rounds: 3, rounds: [] };
+    const sd = document.createElement("div"); sd.innerHTML = lpvCueSaid(short, { text: `${short.goal}\n\nThis is a loop Cue runs, up to 3 rounds.`, at_ms: 0 }) || ""; document.body.append(sd);
+    got.shortFolded = !!sd.querySelector(".lpv-brief-b.folded"); got.shortMore = sd.querySelector("[data-lpv-brief]")?.textContent ?? null; sd.remove();
     got.goal = r.goal;
     return got;
   }, [goal, sent]);
@@ -1080,6 +1084,8 @@ test("the start message reads as a brief: the first sentence on top, inline step
   expect(out.more).toBe("Show all");
   expect(out.openFolded).toBe(false);
   expect(out.openMore, "opened, it stays open: no Show less (#1009)").toBe(null);
+  expect(out.shortFolded).toBe(false);
+  expect(out.shortMore).toBe(null);
   expect(out.foot).toBe("You · started the loop");
   expect(out.title).toBe(0);
   expect(out.goal).toBe(goal);

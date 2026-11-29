@@ -398,7 +398,7 @@ function chatAgentHtml(c, e, n) {
   const key = `${s?.session_id || it?.id}:${e.at_ms}`;
   // Long by what it shows: Cue's lines in it (core/md.js cueLineOf) are left out of it.
   const shown = e.text.split("\n").filter((l) => !cueLineOf(l));
-  const long = shown.join("\n").length > 280 || shown.length > 4;
+  const long = foldLineCount(shown.join("\n")) > FOLD_LINES;
   const foldable = !recent.has(n) && long, folded = foldable && !openMsgs.has(key);
   const follow = it?.followup && e.text === it.message && !hookInChat(sid, ex.findLast((y) => y.role === "you" && y.at_ms < e.at_ms)?.at_ms ?? 0) ? followHtml(it) : "";
   // Listen and Read go together: a reply worth hearing is worth reading set larger (Read shows wherever Listen does).
