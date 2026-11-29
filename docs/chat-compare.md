@@ -79,7 +79,7 @@ The lead, session, item and Board chats all draw their messages with the same fu
 | Attachments (paste, drop, add image) | Yes | Yes | Yes | Yes | Yes on Desk, through the lead's box |
 | Mic | Yes | Yes | Yes | Yes | Yes |
 | Escape gives back what you just sent | Different: only a message still waiting to go comes back; one already sent is lost in a hosted session | Same as Lead | Same as Lead | Same as Lead; the mini window's Escape only closes the chat | Different: brings back the lead's waiting message, into the crew member's box |
-| Show all / Show less on long replies | Yes | Yes | Yes | Yes | No |
+| Show all on long replies | Yes | Yes | Yes | Yes | No |
 | Earlier messages as you scroll up | Different: "Show earlier" after a hand-off | Yes | Yes | Yes | Different: Board shows "N earlier ›"; Desk loses the "earlier steps not shown" line |
 
 ### Where each row comes from

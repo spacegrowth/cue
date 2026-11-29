@@ -1068,7 +1068,7 @@ test("the start message reads as a brief: the first sentence on top, inline step
       more: b.querySelector("[data-lpv-brief]")?.textContent, foot: d.querySelector(".mg-st").textContent, title: d.querySelectorAll("[title]").length };
     d.remove();
     lpvBriefOpen.add("r-brief");
-    const o = draw(); got.openFolded = !!o.querySelector(".lpv-brief-b.folded"); got.openMore = o.querySelector("[data-lpv-brief]").textContent; o.remove();
+    const o = draw(); got.openFolded = !!o.querySelector(".lpv-brief-b.folded"); got.openMore = o.querySelector("[data-lpv-brief]")?.textContent ?? null; o.remove();
     lpvBriefOpen.delete("r-brief");
     got.goal = r.goal;
     return got;
@@ -1079,7 +1079,7 @@ test("the start message reads as a brief: the first sentence on top, inline step
   expect(out.folded).toBe(true);
   expect(out.more).toBe("Show all");
   expect(out.openFolded).toBe(false);
-  expect(out.openMore).toBe("Show less");
+  expect(out.openMore, "opened, it stays open: no Show less (#1009)").toBe(null);
   expect(out.foot).toBe("You · started the loop");
   expect(out.title).toBe(0);
   expect(out.goal).toBe(goal);

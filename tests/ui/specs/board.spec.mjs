@@ -369,7 +369,7 @@ test.describe("a hosted lead's crew on its own page", () => {
     await expect(reply("Where the crew is")).toBeVisible();
     // The chat sits at its end, as it was: the newest reply's end in view.
     await expect.poll(() => page.evaluate(() => { const c = document.querySelector(".cp-left .active-pane > .ap-chat"); return c.scrollHeight - c.scrollTop - c.clientHeight; })).toBeLessThan(30);
-    // The three newest, every one long: whole, nothing to Show all or Show less.
+    // The three newest, every one long: whole, nothing to Show all.
     for (const w of ["Second paragraph 0", "Third paragraph 0", "Where the crew is"]) {
       await expect(reply(w), w).not.toHaveClass(/folded/);
       await expect(reply(w).locator(".cv-more, .cp-more"), `${w}: no Show all`).toHaveCount(0);
@@ -384,12 +384,9 @@ test.describe("a hosted lead's crew on its own page", () => {
     await expect(chat.locator(".cp-more"), "no cut of the page's own").toHaveCount(0);
     await oldest.locator(".cv-more").click();
     await expect(oldest).not.toHaveClass(/folded/);
-    // Opened, it offers Show less, never a Fold of its own (#1009).
-    await expect(oldest.locator(".cv-more")).toHaveText("Show less");
-    await expect(oldest.getByRole("button", { name: "Fold", exact: true })).toHaveCount(0);
-    await oldest.locator(".cv-more").click();
-    await expect(oldest).toHaveClass(/folded/);
-    await expect(oldest.locator(".cv-more")).toHaveText("Show all");
+    // Opened, it stays open: no Show less, no Fold (#1009).
+    await expect(oldest.locator(".cv-more")).toHaveCount(0);
+    await expect(oldest.getByRole("button", { name: /^(Show less|Fold)$/ })).toHaveCount(0);
   });
 
   test("with the board's columns folded, or full screen, the chat keeps the width it has beside them and the list its room", async ({ page }) => {

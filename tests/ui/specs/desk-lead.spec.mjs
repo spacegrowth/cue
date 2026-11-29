@@ -389,11 +389,9 @@ test("a lead's long brief opens folded to its first sentence; opened, its steps 
   await expect(doc.locator("ul").last().locator("li")).toHaveText(["what you changed.", "What you left out."]);
   await expect(doc.locator("code.brief-long")).toHaveText("npx playwright test -c tests/ui/playwright.config.mjs tests/ui/specs/header.spec.mjs");
   await expect(doc.locator("code:not(.brief-long)").first()).toHaveText("ui/header.js");
-  // Nothing runs off the side; it folds again.
+  // Nothing runs off the side; it stays open, with no Show less (#1009).
   expect(await doc.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-  await ask.locator("[data-agent-brief]").click();
-  await expect(ask.locator(".ag-brief-line")).toBeVisible();
-  await expect(ask.locator(".ag-brief-md")).toHaveCount(0);
+  await expect(ask.locator("[data-agent-brief]")).toHaveCount(0);
 });
 
 test("a crew member's words show plain, its files without scratch or node_modules, once in its lead's list (#197)", async ({ page, cue }) => {

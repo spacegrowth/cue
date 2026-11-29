@@ -422,7 +422,7 @@ function lpvBriefCode(s) {
   return wrap(wrap(wrap(s, LPV_CMD), LPV_PATH), /(^|\s)(--[\w-]+(?:=[^\s,;)]+)?)/gm);
 }
 /** A loop's goal as the brief that started it (#972): its first sentence as one line on top, the rest as Markdown
- *  (inline steps a list, commands and paths as code), folded past ~6 lines under Show all. Only how it's drawn: the
+ *  (inline steps a list, commands and paths as code), folded past ~6 lines under Show all (opened, it stays open, #1009). Only how it's drawn: the
  *  goal Cue sent is as you wrote it. `key`: the run, for Show all. */
 function lpvBrief(goal, key) {
   const g = String(goal || "").replace(/\r/g, "").trim(), stepsAt = lpvBriefSteps(g).indexOf("\n1) ");
@@ -437,7 +437,7 @@ function lpvBrief(goal, key) {
   // About how many lines it draws: each line, wrapped at ~70 characters, with the summary line.
   const lines = 1 + body.split("\n").filter((l) => l.trim()).reduce((n, l) => n + Math.ceil(l.length / 70), 0);
   const long = lines > 6, open = long && lpvBriefOpen.has(key);
-  const more = long ? `<button class="mg-lk lpv-brief-more" data-lpv-brief="${esc(key)}">${open ? "Show less" : "Show all"}</button>` : "";
+  const more = long && !open ? `<button class="mg-lk lpv-brief-more" data-lpv-brief="${esc(key)}">Show all</button>` : "";
   return `<div class="cv-you-text lpv-brief">${top}<div class="lpv-brief-b msg${long && !open ? " folded" : ""}">${md(body, { cue: false })}</div>${more}</div>`;
 }
 /** Whether `t` is one of Cue's messages that start the loop: its goal, then Cue's rules for it. Two can come: the

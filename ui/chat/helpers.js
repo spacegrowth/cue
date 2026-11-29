@@ -364,12 +364,12 @@ function briefMd(text) {
  *  instead of running on in the sentence. */
 const briefHtml = (text, runIn = null) => md(briefMd(text), { pathsOf: runIn }).replace(/<code>([\s\S]*?)<\/code>/g, (all, c) => (c.replace(/<[^>]+>/g, "").length > 48 ? `<code class="brief-long">${c}</code>` : all));
 /** What a lead asked its crew member, at the head of its chat: folded to its first sentence with Show the full brief
- *  under it; opened, the whole brief (briefHtml). A brief of one sentence shows whole, with no button. */
+ *  under it; opened, the whole brief (briefHtml), which stays open (#1009). A brief of one sentence shows whole, with no button. */
 function agentBriefHtml(sid, key, ask, by) {
   const k = `${sid}|${key}`, open = agentBriefOpen.has(k), line = briefLine(ask);
   const whole = line.length >= plain(ask).length;
   const body = whole || open ? `<div class="msg ag-brief-md">${briefHtml(ask, sid)}</div>` : `<p class="ag-brief-line">${esc(line)}</p>`;
-  const btn = whole ? "" : `<button class="mt-lk ag-brief-tg" data-agent-brief="${esc(k)}" aria-expanded="${open}">${open ? "Show less" : "Show the full brief"}</button>`;
+  const btn = whole || open ? "" : `<button class="mt-lk ag-brief-tg" data-agent-brief="${esc(k)}" aria-expanded="false">Show the full brief</button>`;
   return `<div class="bg-view-reply ag-ask ag-brief${open ? " open" : ""}" data-key="ask:${open ? 1 : 0}"><span class="bg-view-k">${esc(by || "Its lead")} asked it</span>${body}${btn}</div>`;
 }
 /** A crew member of lead `sid` by its agent id, if the agent is one. */
