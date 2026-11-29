@@ -1,14 +1,17 @@
 //! An item whose code lives in another repository on this Mac (#635, desk/hub/landing/other_repo.rs):
 //! `ROUTE: #<id> -> new | repo: <folder> | why: …` starts its session in that repository, gives it a copy of that
-//! repository, and at its DONE lands its work on that repository's main line, the Desk's own left as it was.
+//! repository, and at its DONE lands its work on that repository's main line, the Desk's own left as it was. When that
+//! repository is the add-on of the Cue the Desk builds (#1063), the item then waits for an install of that Cue.
 
-use super::desk_commit::{ends, item};
+use super::desk_commit::{ends, item, tick};
+use super::desk_finish::{as_this_cue, Fake};
 use super::team::{git, lead, main_repo};
 use crate::desk::parse::{lines, Line};
 use crate::hosted::HostedEvent;
 use crate::testing::World;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// A second repository beside the Desk's (its main line `main`, one commit): its main checkout.
 fn second_repo(dir: &Path) -> PathBuf {
@@ -116,4 +119,58 @@ fn a_repo_named_by_a_project_cue_doesnt_know_is_refused() {
     let (_, _, project, _, d) = desk_routing(&w, "ROUTE: #new -> new | repo: nothing-by-that-name | why: there");
     assert!(item(&w, &project, "Login screen")["holder"].is_null(), "not routed");
     assert!(told(&w, &d).iter().any(|t| t.contains("Cue knows no repository called nothing-by-that-name")), "{:?}", told(&w, &d));
+}
+
+/// The Desk's repository made this Cue's source with a fake installer, its add-on link (`src-tauri/ext`) pointing at
+/// the second repository's `app` folder, and "Login screen" routed there and done with `file` written in its copy:
+/// (fake, the Desk's repository, the second, project, id).
+fn done_in_add_on(w: &World, file: &str) -> (Arc<Fake>, PathBuf, PathBuf, String, String) {
+    let fake = Arc::new(Fake::default());
+    w.hub().desk_set_installer(fake.clone());
+    let (dir, second, project, _, _) = desk_routing(w, "ROUTE: #new -> new | repo: {repo} | why: its code is there");
+    as_this_cue(&dir);
+    std::os::unix::fs::symlink(second.join("app"), dir.join("src-tauri/ext")).unwrap();
+    let it = item(w, &project, "Login screen");
+    let id = it["id"].as_str().unwrap().to_string();
+    let by = it["holder"]["sid"].as_str().unwrap().to_string();
+    let copy = copy_of(&it);
+    std::fs::create_dir_all(copy.join(file).parent().unwrap()).unwrap();
+    std::fs::write(copy.join(file), "fn login() {}\n").unwrap();
+    ends(w, &by, &format!("Built.\nDONE: #{id}"));
+    w.advance(1000);
+    w.settle();
+    (fake, dir, second, project, id)
+}
+
+#[test]
+fn an_item_landed_in_the_add_on_waits_for_an_install_of_cue_with_it_then_goes_to_check() {
+    let w = World::new();
+    let (fake, dir, second, project, id) = done_in_add_on(&w, "app/login.rs");
+    assert_eq!(git(&second, &["log", "-1", "--format=%s", "main"]).trim(), format!("Login screen (#{id})"), "landed on the add-on's main line");
+    let it = item(&w, &project, "Login screen");
+    assert_eq!(it["state"], "finishing", "not to check before an install: {it}");
+    assert_eq!(it["finish"]["step"], "queued", "{it}");
+    assert_eq!(PathBuf::from(it["finish"]["repo"].as_str().unwrap()).canonicalize().unwrap(), dir.canonicalize().unwrap(), "Cue is what's installed");
+    let addon_head = git(&second, &["rev-parse", "main"]).trim().to_string();
+    assert_eq!(it["finish"]["addon"], addon_head, "the install has to have the add-on's new tip");
+    w.hub().desk_item_act(&id, "install_now", "").unwrap();
+    w.settle();
+    let started = fake.started();
+    assert_eq!(started.len(), 1, "{started:?}");
+    assert_eq!(PathBuf::from(&started[0].0).canonicalize().unwrap(), dir.canonicalize().unwrap());
+    fake.runs(git(&dir, &["rev-parse", "HEAD"]).trim());
+    fake.goes("installed", "");
+    tick(&w);
+    assert_ne!(item(&w, &project, "Login screen")["state"], "to_check", "not until the running Cue has the add-on's commit");
+    fake.runs(&addon_head);
+    tick(&w);
+    assert_eq!(item(&w, &project, "Login screen")["state"], "to_check");
+}
+
+#[test]
+fn an_item_landed_in_the_add_ons_repo_outside_what_the_app_builds_goes_to_check_with_no_install() {
+    let w = World::new();
+    let (fake, _, _, project, _) = done_in_add_on(&w, "docs/login.md");
+    assert_eq!(item(&w, &project, "Login screen")["state"], "to_check");
+    assert!(fake.started().is_empty(), "nothing installed: {:?}", fake.started());
 }

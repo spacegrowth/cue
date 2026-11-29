@@ -311,7 +311,7 @@ impl Hub {
     /// Item `id`'s work on the main line of the add-on (`repo`) since `before`: the Cue it's built into (`cue`) queued
     /// for the next install, as Cue's own items are, the add-on's main line's tip what it has to have. Nothing the app
     /// builds from the add-on changed: to check with no install.
-    fn install_addon(&self, id: &str, cue: &str, repo: &str, before: &str) {
+    pub(crate) fn install_addon(&self, id: &str, cue: &str, repo: &str, before: &str) {
         let cue = cue.to_string();
         let Some((main, _)) = main_checkout(repo) else { return self.finish_checked(id) };
         let head = rev(&main, "HEAD").unwrap_or_default();
@@ -334,6 +334,21 @@ impl Hub {
             }
         });
         self.later(crate::desk::hub::landing::finish::INSTALL_EVERY_MS, |h| h.desk_finish_tick());
+    }
+
+    /// Item `id`, landed on the main line of repository `top` that isn't this Cue's source (routed there with `repo:`,
+    /// #635): when `top` is the add-on of the Cue it's built into (#1063), that Cue queued for the next install as
+    /// `install_addon` does, its work since the parent of the item's first commit there what changed. True when so.
+    pub(crate) fn finish_addon_landed(&self, id: &str, top: &str) -> bool {
+        let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return false };
+        let cue = self.addon_cue(&it, top);
+        if cue.is_empty() {
+            return false;
+        }
+        let first = it.commit_in.iter().find(|(r, _)| main_checkout(r).is_some_and(|(m, _)| same_dir(&m, top))).map(|(_, c)| c.clone());
+        let before = first.and_then(|c| rev(top, &format!("{c}^"))).unwrap_or_default();
+        self.install_addon(id, &cue, top, &before);
+        true
     }
 
     /// The Cue whose add-on repository `repo` is, for item `it`: its Desk's folder's, or one its work is in ("" for none).

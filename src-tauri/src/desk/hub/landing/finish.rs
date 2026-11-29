@@ -485,6 +485,11 @@ impl Hub {
         if !top.is_empty() && self.finish_after_steps(id, &project, &top, &head) {
             return;
         }
+        // Landed in the add-on of the Cue it's built into (another repository the app builds from, #1063): waits for
+        // an install of that Cue as its own items do.
+        if cue.is_none() && !top.is_empty() && self.finish_addon_landed(id, &top) {
+            return;
+        }
         if self.finish_in_place(id, &top, &head, cue.is_some()) {
             return;
         }
