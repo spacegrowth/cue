@@ -1243,7 +1243,7 @@ test("the smallest window: the loops go to the Desk's strip of dots, each still 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test("a report run's Now counts its FOUND lines as they come in and says what it's waiting on, and for how long (#1015)", async ({ cue, page }) => {
+test("a report run's Now counts its FOUND lines as they come in, one short line each with the details folded, and says what it's waiting on, and for how long (#1015, #1061)", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=report" });
   await toLoops(page);
   await rowOf(page, "r1").click();
@@ -1253,12 +1253,22 @@ test("a report run's Now counts its FOUND lines as they come in and says what it
   // What it found so far, counted and listed, before its turn ends.
   const found = now.locator("[data-lpv-found]");
   await expect(found.locator(".lpv-meta").first()).toHaveText("3 found so far");
-  await expect(found.locator("li")).toHaveText(["login page 500s on submit (src/login.rs, POST /login)", "the export button does nothing on an empty list", "Board's search drops the last letter typed"]);
+  // Worst first, each one short plain line with how bad it is (#1061); where and the fix are folded under it.
+  await expect(found.locator("li .lpv-ft")).toHaveText(["The login page breaks when you send it", "Export does nothing on an empty list", "Board's search drops the last letter you type"]);
+  await expect(found.locator("li .lpv-sev")).toHaveText(["high", "medium", "low"]);
+  const first = found.locator("li details").first();
+  await expect(first.locator(".lpv-fm")).toBeHidden();
+  await first.locator("summary").click();
+  await expect(first.locator(".lpv-fm > div")).toHaveText(["Where: src/login.rs, POST /login returns 500", "Fix: check the form's empty fields before saving"]);
   // Another FOUND line written mid-turn shows at once, as Cue sends the runs again; its command ended: no waiting line.
   const next = await page.evaluate(() => loopRuns.map((r) => ({ ...r, waiting_on: "", waiting_ms: 0, rounds: r.rounds.map((rd) => ({ ...rd, found: [...rd.found, "the Read tab's back arrow goes to Board"] })) })));
   await cue.emit("loop-runs", next);
   await expect(found.locator(".lpv-meta").first()).toHaveText("4 found so far");
   await expect(found.locator("li")).toHaveCount(4);
+  // A line in the older free form: all of it the line, nothing to fold, after the rated ones; the opened one stays open.
+  await expect(found.locator("li").last()).toHaveText("the Read tab's back arrow goes to Board");
+  await expect(found.locator("li").last().locator("details")).toHaveCount(0);
+  await expect(first.locator(".lpv-fm")).toBeVisible();
   await expect(now.locator("[data-lpv-waiting]")).toHaveCount(0);
   // Under a minute in: it says so rather than "0 min".
   const at = await page.evaluate(() => Date.now());

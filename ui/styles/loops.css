@@ -669,3 +669,12 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 /* Now (#1015): what a run waits on in the background, and a report run's FOUND lines as they come in. */
 .lpv-found { margin-top: 6px; }
 .lpv-fl { margin: 2px 0 0; padding-left: 16px; font-size: var(--type-small); color: var(--ink); display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+/* A finding (#1061): how bad, one plain line; where and the fix folded under it. */
+.lpv-fl:has(.lpv-fd) { list-style: none; padding-left: 0; gap: 4px; }
+.lpv-fd > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 6px; }
+.lpv-fd > summary::-webkit-details-marker { display: none; }
+.lpv-fl li:not(:has(.lpv-fd)) { display: flex; align-items: baseline; gap: 6px; }
+.lpv-sev { flex: none; font-size: var(--type-label); font-weight: 600; color: var(--muted); }
+.lpv-sev.high { color: var(--deny); }
+.lpv-sev.medium { color: var(--caution-ink); }
+.lpv-fm { margin: 2px 0; padding-left: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 1px; }

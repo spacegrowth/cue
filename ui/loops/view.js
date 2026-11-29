@@ -249,13 +249,38 @@ function lpvWaitingOn(r) {
   return `<div class="lpv-meta lpv-waiting" data-lpv-waiting>waiting on: ${esc(r.waiting_on)} (${min < 1 ? "under a minute" : `${min} min`})</div>`;
 }
 /** A run that only reports (#1015, #1001 §8.2): its FOUND lines, kept as its lead writes them, counted ("3 found so
- *  far" while it runs) and listed. */
+ *  far" while it runs) and listed, worst first (#1061): one short plain line each with how bad it is, and where and
+ *  the fix folded under it. */
 function lpvFoundSoFar(r) {
-  const found = r?.report ? (r.rounds || []).flatMap((rd) => rd.found || []) : [];
+  const found = r?.report ? (r.rounds || []).flatMap((rd) => rd.found || []).map(lpvFinding) : [];
   if (!found.length) return "";
   const head = lpLive(r) ? `${found.length} found so far` : lpPlural(found.length, "problem") + " found";
+  const rank = (f) => { const i = LPV_SEVS.indexOf(f.sev); return i < 0 ? 3 : i; };
+  const li = (f) => {
+    const sev = f.sev ? `<span class="lpv-sev ${f.sev}">${f.sev}</span>` : "";
+    const title = `${sev}<span class="lpv-ft">${esc(f.title)}</span>`;
+    return f.more.length ? `<li><details class="lpv-fd" data-lpv-fk="${esc(f.title)}"${lpvFoundOpen.has(f.title) ? " open" : ""}><summary>${title}</summary><div class="lpv-fm">${f.more.map((m) => `<div>${esc(m[0].toUpperCase() + m.slice(1))}</div>`).join("")}</div></details></li>` : `<li>${title}</li>`;
+  };
+  const list = [...found].sort((a, b) => rank(a) - rank(b));
   return `<div class="lpv-found" data-lpv-found><div class="lpv-meta">${esc(head)}</div>`
-    + `<ul class="lpv-fl">${found.slice(0, 8).map((f) => `<li>${esc(f)}</li>`).join("")}${found.length > 8 ? `<li class="lpv-meta">and ${found.length - 8} more</li>` : ""}</ul></div>`;
+    + `<ul class="lpv-fl">${list.slice(0, 8).map(li).join("")}${list.length > 8 ? `<li class="lpv-meta">and ${list.length - 8} more</li>` : ""}</ul></div>`;
+}
+const LPV_SEVS = ["high", "medium", "low"];
+/** The findings you opened, by their line: the Now tab is drawn afresh as each new one comes in, and they stay open. */
+const lpvFoundOpen = new Set();
+document.addEventListener("toggle", (ev) => {
+  const d = ev.target;
+  if (!(d instanceof HTMLDetailsElement) || !d.matches(".lpv-fd")) return;
+  const k = d.getAttribute("data-lpv-fk") || "";
+  if (d.open) lpvFoundOpen.add(k); else lpvFoundOpen.delete(k);
+}, true);
+/** One FOUND line as its parts (loop_report.rs `finding`): "high | what's wrong | where: … | fix: …"; a line in the
+ *  older free form is all title. */
+function lpvFinding(f) {
+  const parts = String(f).split("|").map((p) => p.trim()).filter(Boolean);
+  const first = parts.shift() || "";
+  const sev = { high: "high", serious: "high", critical: "high", medium: "medium", med: "medium", low: "low", minor: "low" }[first.replace(/^[[(*]+|[\])*]+$/g, "").toLowerCase()] || "";
+  return { sev, title: sev ? parts.shift() || "" : first, more: parts };
 }
 /** Up next, one quiet line (option B): the round after this one, or when it runs again. */
 function lpvNext(l, r) {

@@ -119,6 +119,10 @@ impl Hub {
     }
 }
 
+/// How a report run's lead writes each problem (#1061): how bad, then one short plain line anyone can read, then
+/// where and the fix, which Cue folds under that line. Read back by `finding`.
+pub(super) const FOUND_FORMAT: &str = "FOUND: <high, medium or low> | <what's wrong, in plain words anyone can read, under 12 words, no file names or code> | where: <file, page, test or command> | fix: <what would fix it>";
+
 /// Round 1 of a run that only reports: the goal, and that it tests, changes nothing and writes a FOUND line per problem.
 pub(super) fn first_message(run: &Run) -> String {
     let check = if run.check_cmd.is_empty() {
@@ -127,8 +131,8 @@ pub(super) fn first_message(run: &Run) -> String {
         format!(" When you end your turn, Cue also runs `{}` in {} itself, and reports what it says failed beside your lines.", run.check_cmd, run.cwd)
     };
     let mut text = format!(
-        "{}\n\nThis is a loop Cue runs, in {}, to find problems and report them, not to fix them. Do the testing the goal asks for. Don't fix anything and don't change files: no edits, no new files, no commits. For each problem you find, write a line of its own:\nFOUND: what failed, where, and how to see it\nThen end your turn.{check} Cue sends what was found to the Desk lead, who decides what to do about it.",
-        run.goal, run.cwd
+        "{}\n\nThis is a loop Cue runs, in {}, to find problems and report them, not to fix them. Do the testing the goal asks for. Don't fix anything and don't change files: no edits, no new files, no commits. For each problem you find, write a line of its own:\n{FOUND_FORMAT}\nThen end your turn.{check} Cue sends what was found to the Desk lead, who decides what to do about it.",
+        run.goal, run.cwd, FOUND_FORMAT = FOUND_FORMAT
     );
     text.push_str(&full_run_words(&run.cwd));
     text.push_str("\n\n");
@@ -191,8 +195,8 @@ pub(super) fn stopped_message(run: &Run, found: &[String]) -> String {
     if found.is_empty() {
         text.push_str(" It hadn't written a FOUND line by then, so nothing it was asked to test is known to pass or fail.");
     } else {
-        text.push_str(&format!(" These are the problems it found by then, not a full pass. Add, update or drop items as you see fit; it doesn't fix them.{}\n\n", loop_tag(run)));
-        text.push_str(&found.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n"));
+        text.push_str(&format!(" These are the problems it found by then, not a full pass{}. Add, update or drop items as you see fit; it doesn't fix them.{}\n\n", how_bad(found), loop_tag(run)));
+        text.push_str(&found_list(found));
     }
     text
 }
@@ -206,7 +210,7 @@ fn header(run: &Run) -> String {
 
 /// What links an item the lead files from run `run` back to it (#1013 with the loop tag on items).
 fn loop_tag(run: &Run) -> String {
-    format!(" On each ITEM line you file for one of them, add `| loop: {}`, so its item links back to this loop.", run.id)
+    format!(" On each ITEM line you file for one of them, add `| loop: {}`, so its item links back to this loop. When you tell the user, use each problem's short line and how bad it is; the details under it are for the items.", run.id)
 }
 
 impl Hub {
@@ -251,13 +255,70 @@ pub(super) fn found_lines(said: &str) -> Vec<String> {
         .collect()
 }
 
+/// One FOUND line read as its parts (#1061, `FOUND_FORMAT`): how bad ("high", "medium", "low", or "" when its lead
+/// didn't say), the short plain line, and the rest ("where: …", "fix: …") as written. A line in the older free form is
+/// all title.
+pub(crate) struct Finding {
+    pub sev: &'static str,
+    pub title: String,
+    pub more: Vec<String>,
+}
+
+pub(crate) fn finding(f: &str) -> Finding {
+    let mut parts = f.split('|').map(str::trim).filter(|p| !p.is_empty());
+    let first = parts.next().unwrap_or("");
+    let sev = match first.trim_matches(['[', ']', '(', ')', '*']).to_ascii_lowercase().as_str() {
+        "high" | "serious" | "critical" => "high",
+        "medium" | "med" => "medium",
+        "low" | "minor" => "low",
+        _ => "",
+    };
+    let title = if sev.is_empty() { first.to_string() } else { parts.next().unwrap_or("").to_string() };
+    Finding { sev, title, more: parts.map(str::to_string).collect() }
+}
+
+fn plural_n(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", plural(n as u32))
+}
+
+/// How bad `found` is, in a few words (": 1 high, 2 low"), "" when none of its lines says.
+fn how_bad(found: &[String]) -> String {
+    let sevs: Vec<&str> = found.iter().map(|f| finding(f).sev).collect();
+    if sevs.iter().all(|s| s.is_empty()) {
+        return String::new();
+    }
+    let mut parts: Vec<String> = ["high", "medium", "low"].iter().map(|k| (k, sevs.iter().filter(|s| *s == k).count())).filter(|(_, n)| *n > 0).map(|(k, n)| format!("{n} {k}")).collect();
+    let other = sevs.iter().filter(|s| s.is_empty()).count();
+    if other > 0 {
+        parts.push(format!("{other} not rated"));
+    }
+    format!(": {}", parts.join(", "))
+}
+
+/// `found` as the Desk lead reads it: worst first, one short line each with how bad it is, and where and the fix
+/// indented under it, so its own words to you can stay as plain.
+fn found_list(found: &[String]) -> String {
+    let rank = |s: &str| ["high", "medium", "low", ""].iter().position(|k| *k == s).unwrap_or(3);
+    let mut list: Vec<Finding> = found.iter().map(|f| finding(f)).collect();
+    list.sort_by_key(|f| rank(f.sev));
+    list.iter()
+        .map(|f| {
+            let sev = if f.sev.is_empty() { String::new() } else { format!(" ({})", f.sev) };
+            let more = if f.more.is_empty() { String::new() } else { format!("\n  {}", f.more.join(" · ")) };
+            format!("- {}{sev}{more}", f.title)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// What the Desk lead is told: which loop, what it found, and (its check failed) the failing tests, the end of the
 /// output and the HEAD it ran on.
 pub(super) fn report_message(run: &Run, found: &[String], failed: Option<&crate::loop_check::Checked>, head: &str) -> String {
-    let mut text = format!("{} It found these problems. Add, update or drop items as you see fit; it doesn't fix them.{}", header(run), loop_tag(run));
+    let what = if found.is_empty() { "Its check failed".to_string() } else { format!("It found {}{}", plural_n(found.len(), "problem"), how_bad(found)) };
+    let mut text = format!("{} {what}. Add, update or drop items as you see fit; it doesn't fix them.{}", header(run), loop_tag(run));
     if !found.is_empty() {
         text.push_str("\n\n");
-        text.push_str(&found.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n"));
+        text.push_str(&found_list(found));
     }
     if let Some(c) = failed {
         let exit = c.exit.map_or("it was ended".to_string(), |e| format!("exit {e}"));
@@ -286,6 +347,17 @@ mod tests {
     }
 
     #[test]
+    fn a_found_line_reads_as_how_bad_a_short_line_and_its_details() {
+        let f = finding("high | The login page breaks when you send it | where: src/login.rs, POST /login | fix: check the form's empty fields");
+        assert_eq!((f.sev, f.title.as_str(), f.more.len()), ("high", "The login page breaks when you send it", 2));
+        let old = finding("login page 500s on submit (src/login.rs)");
+        assert_eq!((old.sev, old.title.as_str(), old.more.len()), ("", "login page 500s on submit (src/login.rs)", 0));
+        let found = vec!["low | Search drops a letter | where: board".to_string(), "high | Login breaks | where: src/login.rs | fix: x".to_string(), "free form".to_string()];
+        assert_eq!(how_bad(&found), ": 1 high, 1 low, 1 not rated");
+        assert_eq!(found_list(&found), "- Login breaks (high)\n  where: src/login.rs · fix: x\n- Search drops a letter (low)\n  where: board\n- free form");
+    }
+
+    #[test]
     fn a_cut_off_turns_words_are_read_from_its_transcript_from_where_it_began() {
         let dir = std::env::temp_dir().join(format!("cue-said-since-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -309,7 +381,7 @@ mod tests {
     fn a_stopped_runs_message_names_the_run_and_its_limit_with_or_without_found_lines() {
         let run = Run { id: "r42".into(), goal: "Sweep\nmore".into(), stop: "spend".into(), why: "It used its $2 before the check passed.".into(), ..Default::default() };
         let with = stopped_message(&run, &["a".into(), "b".into()]);
-        assert_eq!(with, "[From loop Sweep, run r42] It stopped early at its spend limit (It used its $2 before the check passed). These are the problems it found by then, not a full pass. Add, update or drop items as you see fit; it doesn't fix them. On each ITEM line you file for one of them, add `| loop: r42`, so its item links back to this loop.\n\n- a\n- b");
+        assert_eq!(with, "[From loop Sweep, run r42] It stopped early at its spend limit (It used its $2 before the check passed). These are the problems it found by then, not a full pass. Add, update or drop items as you see fit; it doesn't fix them. On each ITEM line you file for one of them, add `| loop: r42`, so its item links back to this loop. When you tell the user, use each problem's short line and how bad it is; the details under it are for the items.\n\n- a\n- b");
         let none = stopped_message(&Run { stop: "time".into(), why: "Ran 60 minutes, its time limit.".into(), ..run }, &[]);
         assert_eq!(none, "[From loop Sweep, run r42] It stopped early at its time limit (Ran 60 minutes, its time limit). It hadn't written a FOUND line by then, so nothing it was asked to test is known to pass or fail.");
     }
