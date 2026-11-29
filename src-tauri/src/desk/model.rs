@@ -340,6 +340,10 @@ pub struct DeskItem {
     /// Those places in words ("box or This Mac"): only as shown (view.rs `shown`); an older save's is read as `room_wait`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub machine_wait: String,
+    /// Its lead is giving it out right now (#948): new, nobody holds it, the row saying it's new went to the lead and
+    /// the lead's turn with it is under way. Only as shown (view.rs `shown`), never saved true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub giving_out: bool,
     /// The Desk lead paused it (#365, PAUSE:): when (secs) and why. Its holder keeps it and its place, stopped at a
     /// clean point; it isn't asked "Done?" and the lead isn't told it stopped, until RESUME: (or a new route, or its
     /// DONE) clears it. Shown as "paused" while it's at work (desk/hub/core/desk.rs `shown`). Saved.

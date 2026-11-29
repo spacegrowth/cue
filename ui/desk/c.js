@@ -88,6 +88,8 @@ function deskCSessWord(d, s) {
   if (pills) return ["idle", `${esc(pre)}your turn${pills}`];
   // Ready to check is the Items card's (on white, with its ✓); here it's a session that finished and sits still.
   if (it?.state === "to_check" && dot !== "") return ["idle", `${esc(pre)}idle${s.since_ms ? ` <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span>` : ""}`];
+  // Just sent an item and back in a turn with nothing done yet (#948): it's waking up, re-reading where it was.
+  if (dot === "" && it?.state === "working" && s.state === "working" && deskProgAt(it) <= 0 && !s.doing && !s.running && !s.compacting_ms) return ["work", `waking up for #${esc(it.id)}${DESK_TURN}`];
   if (dot === "" && it) {
     const st = deskProgStamps(it), at = deskCAt(it), t = at >= 0 ? st[at] : 0;
     return ["work", `${esc(pre)}${esc(DESK_PROG_STEPS[Math.max(0, at)])}${t ? ` · <span data-ago="${t}">${ago(t)}</span>` : ""}`];
@@ -128,9 +130,9 @@ function deskCSessions(project) {
   let lead = "";
   if (leadSid) {
     // Its live state, on its own line under the name (#884: no hold; with the state below, nothing jumps).
-    const s = sessionOf(leadSid), [dot, word] = s ? deskSessWithHelpers(s, false) : ["idle", "ended"];
+    const s = sessionOf(leadSid), [dot, word] = s ? deskSessWithHelpers(s, false) : ["idle", "ended"], giving = deskGivingOut(d);
     const on = !o && deskPick !== project;
-    lead = `<button class="dkn-lead${on ? " on" : ""}" data-desk-c-lead aria-label="${esc(deskLeadName(d))}, the Desk lead"><span class="dkn-n">${deskKindIcon("desk")}<span class="dkn-nm">${esc(deskLeadName(d))}</span><span class="dkn-lp">Lead</span>${on ? '<span class="dkn-lo" aria-hidden="true">›</span>' : ""}</span><span class="dkn-ls">${dot === "" ? '<i class="dkn-d work" aria-hidden="true"></i>' : ""}${esc(dot === "ask" ? "asks you" : word.split(" · ")[0])}${dot === "idle" && s ? bgPills(s, false) : ""}</span></button>`;
+    lead = `<button class="dkn-lead${on ? " on" : ""}" data-desk-c-lead aria-label="${esc(deskLeadName(d))}, the Desk lead"><span class="dkn-n">${deskKindIcon("desk")}<span class="dkn-nm">${esc(deskLeadName(d))}</span><span class="dkn-lp">Lead</span>${on ? '<span class="dkn-lo" aria-hidden="true">›</span>' : ""}</span><span class="dkn-ls">${dot === "" ? '<i class="dkn-d work" aria-hidden="true"></i>' : ""}${dot === "" && giving ? `giving out ${esc(giving)}${DESK_TURN}` : esc(dot === "ask" ? "asks you" : word.split(" · ")[0])}${dot === "idle" && s ? bgPills(s, false) : ""}</span></button>`;
   }
   // A machine's busy count: the Desk's items at work there, of as many as it runs at once (Desk settings, #711).
   const items = d.items || [];
@@ -302,6 +304,7 @@ function deskCShort(i) {
   if (i.state === "queued" && i.after) return [esc(`Waits for ${deskAfterName(i)}`), ""];
   if (i.state === "queued" && !i.holder && i.machine_wait) return ["Waits for room", ""];
   if (i.state === "queued" && !i.holder && i.next_for) return ["Waits for its session", ""];
+  if (!i.holder && i.giving_out) return [`Cue is giving it out${DESK_TURN}`, ""];
   if (!i.holder) return ["Not given out yet", ""];
   return ["Queued", ""];
 }
@@ -325,7 +328,9 @@ function deskCLine(i) {
   if (check && deskLooksSoon.has(i.id)) return `<div class="dkn-fl"><span class="dk-soon">Done · <button class="dk-undo-c" data-desk-act="looks_undo" data-id="${esc(i.id)}">Undo</button></span></div>`;
   const [st, next] = deskCSays(i);
   const look = i.state === "needs_you" ? "ask" : check ? "ok" : deskCShort(i)[1];
-  return `<div class="dkn-fl"><span class="dkn-full${look ? ` ${look}` : ""}">${st}${next ? `. Next: ${next}` : ""}</span></div>`;
+  // Cue landing it now (#948): its turning mark after the words, gone once the step is done.
+  const turn = deskLandMoves(i) && !/dk-turn/.test(st) ? DESK_TURN : "";
+  return `<div class="dkn-fl"><span class="dkn-full${look ? ` ${look}` : ""}">${st}${next ? `. Next: ${next}` : ""}${turn}</span></div>`;
 }
 /** A row's ✓ cell (#915): its own column right of the strip, so every row's ✓ sits in one spot however
  *  long the sentence is; empty on rows not ready to check, and while Done · Undo shows. */
@@ -352,6 +357,8 @@ function deskCWhy(i) {
   // Every slot where it would work taken (#798, that machine's at once in Desk settings): it starts as one finishes.
   if (i.slot_wait) return deskSlotWhy(i, true);
   if (i.holder || i.start_failed || deskCopyWaits(i) || (i.route_failed && !i.next_for)) return "";
+  // Its lead is giving it out now (#948): said with Cue's turning mark, till it's routed or the lead's turn ends.
+  if (i.giving_out) return `Cue is giving it out${DESK_TURN}`;
   const nf = i.next_for ? esc(deskHolderOf({ holder: i.next_for })) : "";
   const then = nf ? `, then goes to ${nf}` : "";
   if (i.after) {
@@ -507,8 +514,8 @@ document.addEventListener("scroll", (e) => { if (e.target?.dataset?.dknList) des
  *  a crew member's and an item's. One line: its kind's icon, its kind ("Dispatcher", "Session", "Crew", "Task #12")
  *  and its name, where it stands in a few words, its buttons at the right; then one quiet line (what it's on, whose
  *  crew, who has the item). The same height, layout and type sizes on all four; anything more sits under it. */
-function deskHead({ kind, mark, name, state = "", meta = "", acts = "" }) {
-  return `<div class="dkh" data-desk-head="${esc(kind)}"><div class="dkh-r"><h1 class="dkh-t">${deskKindIcon(kind)}<span class="dkh-k">${mark}</span><span class="dkh-sep">·</span><span class="dkh-n">${name}</span>${state ? `<span class="dkh-st">${esc(state)}</span>` : ""}</h1><div class="dkh-acts">${acts}</div></div><div class="dkh-m">${meta || "&nbsp;"}</div></div>`;
+function deskHead({ kind, mark, name, state = "", turn = false, meta = "", acts = "" }) {
+  return `<div class="dkh" data-desk-head="${esc(kind)}"><div class="dkh-r"><h1 class="dkh-t">${deskKindIcon(kind)}<span class="dkh-k">${mark}</span><span class="dkh-sep">·</span><span class="dkh-n">${name}</span>${state ? `<span class="dkh-st">${esc(state)}${turn ? DESK_TURN : ""}</span>` : ""}</h1><div class="dkh-acts">${acts}</div></div><div class="dkh-m">${meta || "&nbsp;"}</div></div>`;
 }
 /** A session's buttons in its header: ⋯ (its menu), btw, Stop while it works, Close when it can be closed; as the
  *  Board's top bar has them (chat/pane.js activeHead), without hover words. */
@@ -525,6 +532,7 @@ function deskCHeadState(i) {
   if (i.state === "to_check") return deskInstallWait(i) ? "Waiting for install" : deskUncommitted(i) ? "Not on main yet" : "Ready to check";
   if (i.state === "needs_you") return "Asks you";
   if (i.state === "done") return "Done";
+  if (i.giving_out) return "Cue is giving it out";
   if (i.state === "queued" || i.state === "new") return "Up next";
   const w = deskCShort(i)?.[0] || "";
   return /</.test(w) ? "" : w;
@@ -558,7 +566,7 @@ function deskCItemBar(i, bare = false) {
   const sid = deskHolderSid(i), hs = sid && sessionOf(sid), d = deskOf(i.project);
   const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)} · ${esc(deskHeadWord(hs).toLowerCase())}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
   const stop = hs?.state === "working" && !bare ? `<button class="btn small deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "";
-  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), meta, acts: acts + stop });
+  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta, acts: acts + stop });
   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
   // box, what it waits for before it starts, a failed build's output. Its words and you'll-see aren't here: what to try
   // is the bar at the chat's foot (deskCHowTo), what it was added with in its Activity.

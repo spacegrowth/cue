@@ -206,7 +206,7 @@ function deskRightChat(d, taskApprovals) {
   const strip = deskPanelHidden("dispatcher");
   // Activity at the panel's foot (#688): its last 3 rows, the rest a click away.
   const activity = deskPanelActivity(deskActivity(d), d);
-  return `<div class="${card}">${deskPage({ page: "dispatcher", kind: "desk", activity, back: "", mark: "Dispatcher · ", title: esc(deskLeadName(d)), meta: esc(meta), state: deskLead(d) && sessionOf(deskLead(d).sid) ? deskHeadWord(sessionOf(deskLead(d).sid)) : "",
+  return `<div class="${card}">${deskPage({ page: "dispatcher", kind: "desk", activity, back: "", mark: "Dispatcher · ", title: esc(deskLeadName(d)), meta: esc(meta), ...deskLeadHeadState(d),
     now: strip ? deskB2Strip(d, waits, working, ask, taskApprovals) : deskLeadNow(d, waits, working, ask), panel: "", main: `<div class="dk-tabs dk-ptabs"><span class="tabtrk">${tab("lead", "Chat", 0)}${tab("decisions", "Decisions", deskOpenCalls(d).filter((c) => !c.minor).length)}${tab("moves", "Activity", 0)}${tab("away", "Away", 0)}</span></div>${main}`, foot })}</div>`;
 }
 /** The sessions at work for Desk `d` (not its lead): [{ sid, name, on }], `on` the item each is on. Not one whose turn
@@ -316,4 +316,13 @@ function deskSettle() {
     if (c && deskChatEnd && !deskChatSent && (c._youAt || 0) > (c._pinAt || 0) && !boxAtEnd(c)) deskChatEnd = false;
     if (c && deskChatEnd) { boxStickToEnd(c, deskChatSent); deskChatSent = false; }
   }
+}
+
+/** The Dispatcher header's state (#948): "Giving out #946" with Cue's turning mark while the lead gives items out,
+ *  else its session's word ("Working", "Idle"); nothing without a live lead. */
+function deskLeadHeadState(d) {
+  const s = deskLead(d) && sessionOf(deskLead(d).sid);
+  if (!s) return { state: "" };
+  const giving = deskSessWithHelpers(s, false)[0] === "" ? deskGivingOut(d) : "";
+  return giving ? { state: `Giving out ${giving}`, turn: true } : { state: deskHeadWord(s) };
 }
