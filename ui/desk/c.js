@@ -10,6 +10,17 @@
 const deskCFolds = (() => { try { return new Set(JSON.parse(localStorage.getItem("cue.deskCFolds") || "[]")); } catch { return new Set(); } })();
 
 const DESK_C_MAC = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>`;
+/** A Linux machine's mark (#1017): a server, two stacked boxes, where a Mac gets DESK_C_MAC. */
+const DESK_C_LINUX = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="7" rx="1.5"/><rect x="4" y="13" width="16" height="7" rx="1.5"/><path d="M8 7.5h.01"/><path d="M8 16.5h.01"/></svg>`;
+/** Machine `m`'s mark ("" is this Mac): Linux by what Cue's check of it found (machine_check's `os`, uname -s), else
+ *  the Mac's, also while it hasn't been checked yet. Asks for the machines once, which checks each. */
+function deskCMachIcon(m) {
+  if (!m) return DESK_C_MAC;
+  if (typeof machinesList !== "undefined" && machinesList === null && typeof loadMachines === "function") loadMachines();
+  const known = typeof machinesList !== "undefined" ? (machinesList || []).find((x) => x.name === m || machShort(x.name) === machShort(m)) : null;
+  const st = typeof machineState !== "undefined" ? machineState.get(known?.name || m) : null;
+  return /linux/i.test(st?.os || "") ? DESK_C_LINUX : DESK_C_MAC;
+}
 const DESK_C_CREW = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.5A5 5 0 0 1 21 19"/></svg>`;
 /** The gear after the Desk's name at the top of the sessions column (#886): Cue's gear (window.js GEAR_ICON) at the
  *  column's icon size, opening the Desk's settings, as Desk settings… in the Desks menu does. */
@@ -108,7 +119,8 @@ function deskCMate(project, sid, t, o) {
   return `<button class="dkn-cr${on ? " on" : ""}" data-desk-crew="${esc(key)}" data-lead="${esc(sid)}" aria-label="${esc(t.name)}"><span class="dkn-n"><i class="dkn-d ${ask ? "ask" : busy ? "work" : "idle"}" aria-hidden="true"></i>${DESK_C_CREW}<span class="dkn-nm">${esc(t.name)}</span><span class="dkn-st">${word}</span></span>${line ? `<span class="dkn-s">${esc(line)}</span>` : ""}</button>`;
 }
 /** The Desk's sessions at the left, on the green: its name and how many work on how many machines; the lead pinned on top, a thin line under
- *  it; then a heading per machine ("THIS MAC · 3 of 4 busy") over its sessions, each with its crew in play. A click
+ *  it; then Working, every session at work on any machine with where it runs, and Idle, a heading per machine ("THIS
+ *  MAC · 3 of 4 busy") over its idle sessions, one line each (#1017); each with its crew in play. A click
  *  opens that session's chat in the middle; the lead's brings its chat back. All N sessions › at the foot opens the
  *  full list (add, remove, close the old ones). In a narrow window the column is a strip of dots (styles/desk-c.css). */
 function deskCSessions(project) {
@@ -138,19 +150,28 @@ function deskCSessions(project) {
   const items = d.items || [];
   const atOnce = (m) => (m ? (d.machines?.machines || []).find((x) => x.name === m || machShort(x.name) === machShort(m))?.at_once : d.lands?.set?.at_once) || 0;
   const busyOn = (m) => items.filter((i) => (i.state === "working" || deskFinishing(i)) && (sessionOf(deskHolderSid(i))?.machine || "") === m).length;
-  const row = (s) => {
+  // A row: its dot and name; `where`, the machine it runs on after the name, quiet (its mark and name, no pill), for
+  // the Working rows that aren't on this Mac; `one`, an idle row on one line, its words at the right (#1017, pick B).
+  const row = (s, { where = false, one = false } = {}) => {
     const sid = s.session_id, shut = closed.includes(s), [dot, line] = shut ? ["idle", "closed"] : deskCSessWord(d, s), on = lit(sid);
     const team = (sessionOf(sid)?.team || []).filter((t) => deskMateLive(sid, t));
     const crew = team.map((t) => deskCMate(project, sid, t, o)).join("");
-    return `<button class="dkn-ss${on ? " on" : ""}${shut ? " closed" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
+    const m = s.machine || "", mach = where && m ? `<span class="dkn-mach">${deskCMachIcon(m)}<span>${esc(machShort(m))}</span></span>` : "";
+    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " closed" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${mach}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
   };
-  const groups = machines.filter((m) => shown.some((s) => (s.machine || "") === m) || !m).map((m) => {
-    // The ones at work first, in their order; then the rest, the one that stopped last first.
-    const list = shown.filter((s) => (s.machine || "") === m).sort((a, b) => busy(b) - busy(a) || (busy(a) ? 0 : (b.since_ms || 0) - (a.since_ms || 0)));
+  // Pick B of #1000 (#1017): every session at work, on any machine, under one Working heading on top, in their order,
+  // each saying where it runs; then Idle, still by machine, each machine's heading keeping its busy count, its idle
+  // sessions one line each, the one that stopped last first.
+  const atWork = shown.filter(busy), idle = shown.filter((s) => !busy(s)).sort((a, b) => (b.since_ms || 0) - (a.since_ms || 0));
+  const onMachines = new Set(atWork.map((s) => s.machine || "")).size;
+  const workGroup = atWork.length ? `<div class="dkn-mg dkn-sg"><b>WORKING</b><span>· ${atWork.length}${onMachines > 1 ? ` on ${onMachines} machines` : ""}</span></div>${atWork.map((s) => row(s, { where: true })).join("")}` : "";
+  const idleGroup = `<div class="dkn-mg dkn-sg"><b>IDLE</b><span>· ${idle.length}</span></div>` + machines.filter((m) => shown.some((s) => (s.machine || "") === m) || !m).map((m) => {
+    const list = idle.filter((s) => (s.machine || "") === m);
     const of = atOnce(m), n = busyOn(m);
-    const head = `<div class="dkn-mg">${DESK_C_MAC}<b>${esc(m ? machShort(m).toUpperCase() : "THIS MAC")}</b><span>· ${of ? `${n} of ${of} busy` : `${n} busy`}</span></div>`;
-    return head + (list.map(row).join("") || `<div class="dkn-none">No sessions here yet.</div>`);
+    const head = `<div class="dkn-mg dkn-msub">${deskCMachIcon(m)}<b>${esc(m ? machShort(m).toUpperCase() : "THIS MAC")}</b><span>· ${of ? `${n} of ${of} busy` : `${n} busy`}</span></div>`;
+    return head + (list.map((s) => row(s, { one: true })).join("") || `<div class="dkn-none">${shown.some((s) => (s.machine || "") === m) ? "No idle session here" : "No sessions here yet."}</div>`);
   }).join("");
+  const groups = workGroup + idleGroup;
   const ckey = `closed:${project}`, copen = deskOlderOpen.has(ckey);
   const closedGroup = closed.length ? `<div class="dkn-rule" aria-hidden="true"></div><button class="dkn-mg dkn-cg" data-desk-older="${esc(ckey)}" aria-expanded="${copen}">${DESK_C_ARROW(copen)}<b>CLOSED</b><span>· ${closed.length}</span></button>${copen ? closed.map(row).join("") : ""}` : "";
   // How many are at work, and on how many machines; how many sessions in all is on All N sessions at its foot.

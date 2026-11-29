@@ -35,13 +35,15 @@ test("the three columns, always: no switch in Desk settings, no tabs, no List | 
   await expect(page.locator(".dk-board.dk-v2")).toHaveCount(0);
 });
 
-test("the sessions column: the lead on top under a line, a heading per machine, a click opens a chat", async ({ page, cue }) => {
+test("the sessions column: the lead on top under a line, Working then Idle by machine, a click opens a chat", async ({ page, cue }) => {
   await open(page, cue);
   const side = page.locator(".dkn-side");
   await expect(side.locator(".dkn-lead")).toContainText("web-lead");
   await expect(side.locator(".dkn-lead")).toHaveClass(/\bon\b/);
   await expect(side.locator(".dkn-rule")).toHaveCount(1);
-  await expect(side.locator(".dkn-mg").first()).toHaveText(/^THIS MAC· \d+ (of \d+ )?busy$/);
+  // Pick B of #1000 (#1017): Working on top when any session works, then Idle, then a heading per machine under it.
+  await expect(side.locator(".dkn-mg.dkn-sg").last()).toHaveText(/^IDLE· \d+$/);
+  await expect(side.locator(".dkn-mg.dkn-msub").first()).toHaveText(/^THIS MAC· \d+ (of \d+ )?busy$/);
   const host = side.locator('[data-desk-chat-of="host"]');
   await expect(host).toContainText("#d5 · Building");
   await host.click();
