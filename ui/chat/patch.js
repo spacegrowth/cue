@@ -3,16 +3,13 @@
 // renderMain rebuilds the whole window from a string; the chat (the Active pane's `.ap-chat`) is the one
 // part that would show it: steps land every half second while a session works, and a rebuilt chat
 // flickers, starts every fade-in over, drops your text selection and loses its scroll. So the chat's
-// element is kept: while the same chat stays open, activePane() leaves a slot where it goes, settleChat
-// puts the live element back into that slot, and patchChat brings it up to date by key: a row or step
-// whose key is new goes in (in order), one whose HTML changed is updated in place, the rest are left
-// alone. The whole chat is drawn afresh only when another chat opens (or the steps feed shrank: the
-// transcript was replaced).
-// Setting the window's HTML would take the chat out of the document, and an element put back after
-// that starts its animations over and loses the selection in it. So liftChat moves it (and the sweep)
-// aside first, with moveBefore where the engine has it: a move that keeps the element's state. Without
-// it the element is kept but a fade-in mid-way would replay, so there the `reveal` of earlier lines is
-// taken off at the next draw. A selection in the chat collapses on either move, so it's noted and put back.
+// element is kept: while the same chat stays open the window is drawn around it (drawAround, below: it is never
+// taken out of the page, #1003), and patchKids brings it up to date by key: a row or step whose key is new goes in
+// (in order), one whose HTML changed is updated in place, the rest are left alone. The whole chat is drawn afresh
+// only when another chat opens (or the steps feed shrank: the transcript was replaced).
+// It used to be lifted out before the window's HTML was set and put back after; WebKit (the app's engine) has no
+// moveBefore, so it left the page on every draw: the row under the pointer lost its hover and the buttons shown on
+// hover blinked, several times a second while a session worked. The Desk's chats stopped doing that in #624.
 const KEEPS_STATE = typeof Element.prototype.moveBefore === "function";
 const moveTo = (parent, node, before = null) => (KEEPS_STATE ? parent.moveBefore(node, before) : parent.insertBefore(node, before));
 /** A kept element put back into the window just drawn. The fresh parent is styled first: moved into one the engine hasn't
@@ -22,72 +19,47 @@ const moveBack = (parent, node, before = null) => {
   if (KEEPS_STATE) getComputedStyle(parent).display;
   moveTo(parent, node, before);
 };
-/** Where a long kept part (the Desk's lists) waits while the window is drawn: hidden by content-visibility, so moveBack's
- *  style pass skips it (styling 500 rows there and again back in place doubled a redraw), and its animations go on. */
-const parkSpot = () => {
-  let p = document.getElementById("cue-park");
-  if (!p) { p = document.createElement("div"); p.id = "cue-park"; p.style.contentVisibility = "hidden"; document.body.append(p); }
-  return p;
-};
-let chatPending = null;   // what the slot stands for: the chat's HTML, until settleChat patches it in
-/** Before the window's HTML is set: the chat, the sweep and a flick move aside, out of what's replaced. */
+/** Each chat drawn afresh gets a new mark (data-chat-keep): a draw that keeps it carries the same one, so drawAround
+ *  keeps it; a new mark is a new chat. */
+let chatGen = 0;
+/** Steps landed in the kept chat at this draw (its pane, for the flick), set by its patch in drawAround. */
+let chatLanded = null;
+/** Before the window is drawn: where the chat was scrolled (a chat drawn afresh for the same session goes back there). */
 function liftChat() {
-  const kept = ["[data-chat]", "[data-sweep]", "[data-flick]"].map((q) => document.querySelector(q)).filter(Boolean);
-  const chat = kept.find((el) => el.matches("[data-chat]"));
-  const top = chat?.scrollTop;
-  const sel = getSelection();
-  const picked = chat && sel.rangeCount && !sel.isCollapsed && chat.contains(sel.getRangeAt(0).commonAncestorContainer) ? [sel.anchorNode, sel.anchorOffset, sel.focusNode, sel.focusOffset] : null;
-  for (const el of kept) moveTo(document.body, el);
-  return { kept, top, picked };
+  chatLanded = null;
+  return { top: document.querySelector("[data-chat]")?.scrollTop };
 }
-/** The `.ap-chat` for a pane: the real thing on a full draw, else a slot for the element that's there. */
+/** The `.ap-chat` for a pane. The same chat still open (and its steps feed not shrunk): its mark carried over, so the
+ *  draw keeps the live element and patches it (keptBoardChat); else a new one. */
 function chatBox(forKey, html) {
   const old = document.querySelector("[data-chat]");
   const turns = stepFeeds.get(forKey.slice(2))?.turns.length ?? 0;
-  if (old && old.dataset.chatFor === forKey && turns >= +(old.dataset.turns || 0)) {
-    chatPending = { forKey, html, turns };
-    return `<div class="ap-chat" data-chat data-chat-slot></div>`;
-  }
-  chatPending = null;
-  const f = stepFeeds.get(forKey.slice(2));
-  if (f) f.fresh = false;   // whatever is in this draw was there when the chat was opened
-  return `<div class="ap-chat" data-chat data-chat-for="${esc(forKey)}" data-turns="${turns}">${html}</div>`;
+  const keep = old && old.dataset.chatFor === forKey && turns >= +(old.dataset.turns || 0) && old.dataset.chatKeep;
+  if (!keep) { const f = stepFeeds.get(forKey.slice(2)); if (f) f.fresh = false; }   // whatever is in this draw was there when the chat was opened
+  return `<div class="ap-chat" data-chat data-chat-for="${esc(forKey)}" data-chat-keep="${esc(keep || `${forKey}#${++chatGen}`)}" data-turns="${turns}">${html}</div>`;
 }
-/** After renderMain set the window's HTML: the live chat (and the working sweep over it) go back where
- *  the slot is, then the chat is patched. `old`: the chat element from before the draw. Returns true when
- *  the chat was kept, false when this draw made a new one. */
-function settleChat({ kept, top, picked }) {
-  const slot = document.querySelector("[data-chat-slot]");
-  const old = kept.find((el) => el.matches("[data-chat]"));
-  if (!slot || !old || !chatPending) { chatPending = null; kept.forEach((el) => el.remove()); return false; }
-  const { forKey, html, turns } = chatPending;
-  chatPending = null;
-  const pane = slot.closest(".active-pane");
-  moveBack(slot.parentNode, old, slot);
-  slot.remove();
-  if (top != null && old.scrollTop !== top) old.scrollTop = top;
-  // The sweep carries on where it was (its class and speed follow the new draw); so does a flick mid-pass.
-  const sw = pane?.querySelector("[data-sweep]"), oldSw = kept.find((el) => el.matches("[data-sweep]"));
-  if (sw && oldSw) { oldSw.className = sw.className; oldSw.style.cssText = sw.style.cssText; moveBack(sw.parentNode, oldSw, sw); sw.remove(); }
-  else oldSw?.remove();
-  const oldFlick = kept.find((el) => el.matches("[data-flick]"));
-  if (sw && oldFlick) moveBack(pane, oldFlick, (pane.querySelector("[data-sweep]") || pane.firstChild).nextSibling);
-  else oldFlick?.remove();
-  if (!KEEPS_STATE) old.querySelectorAll(".reveal").forEach((el) => el.classList.remove("reveal"));
-  const f = stepFeeds.get(forKey.slice(2));
-  const fresh = !!f?.fresh;
+/** The kept chat brought up to date in place (drawAround): its rows by key, a new step fading in (not those that were
+ *  there when it opened: `fresh`). */
+function keptBoardChat(live, fresh) {
+  const f = stepFeeds.get((live.dataset.chatFor || "").slice(2));
+  const first = !!f?.fresh;
   if (f) f.fresh = false;
-  const tpl = document.createElement("template");
-  tpl.innerHTML = html;
-  const landed = patchKids(old, tpl.content, !fresh);
-  old.dataset.turns = turns;
-  if (landed && sw) flick(pane);
-  // What you had selected, unless the patch replaced it.
-  if (picked && picked[0].isConnected && picked[2].isConnected) try { getSelection().setBaseAndExtent(...picked); } catch {}
-  return true;
+  const landed = patchKids(live, fresh, !first);
+  if (landed) chatLanded = live.closest(".active-pane");
+}
+/** After the window was drawn: whether the open chat is the one from before (kept in place), and a step that landed
+ *  in it flicks along the top edge. */
+function settleChat() {
+  const chat = document.querySelector("[data-chat]");
+  const kept = !!chat && keptInPlace.includes(chat);
+  if (kept && chatLanded?.querySelector("[data-sweep]")) flick(chatLanded);
+  // Drawn afresh after all (its place changed shape): what's in it was there when it opened.
+  else if (chat && !kept) { const f = stepFeeds.get((chat.dataset.chatFor || "").slice(2)); if (f) f.fresh = false; }
+  chatLanded = null;
+  return kept;
 }
 /** A step just landed: one quick flick along the top edge, over the sweep. It outlives the draws that
- *  come while it plays (settleChat carries it over). */
+ *  come while it plays (drawAround steps over it). */
 function flick(pane) {
   pane.querySelector("[data-flick]")?.remove();
   const el = document.createElement("i");
@@ -135,16 +107,31 @@ function morph(a, b) {
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return; }
   if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
   morphAttrs(a, b);
-  if (a.childNodes.length !== b.childNodes.length) { a.replaceChildren(...b.childNodes); return; }
-  const bc = [...b.childNodes];
-  [...a.childNodes].forEach((c, i) => morph(c, bc[i]));
+  morphKids(a, b);
+}
+/** `a`'s children made to match `b`'s in place (#1003). A reply being written grows a paragraph at a time: its
+ *  paragraphs so far are morphed where they are (the last one's words patched in), the new one goes in after, and an
+ *  identical run at the end (a paragraph put in above it) is left alone. It used to replace them all whenever their
+ *  number changed: every paragraph, list and picture in the message new elements, so the message flashed and its
+ *  pictures loaded again (the chat jumped as they came in). */
+function morphKids(a, b) {
+  const ac = [...a.childNodes], bc = [...b.childNodes];
+  let tail = 0;
+  while (tail < ac.length && tail < bc.length && ac[ac.length - 1 - tail].isEqualNode(bc[bc.length - 1 - tail])) tail++;
+  const an = ac.length - tail, bn = bc.length - tail, n = Math.min(an, bn);
+  // A part kept this way no longer stands for the HTML it was drawn from (a row's `_html`, patchKids and desk/list.js).
+  for (let i = 0; i < n; i++) { delete ac[i]._html; morph(ac[i], bc[i]); }
+  for (let i = n; i < an; i++) ac[i].remove();
+  const before = ac[an] ?? null;
+  for (let i = n; i < bn; i++) a.insertBefore(bc[i], before);
 }
 function morphAttrs(a, b) {
   if (a.classList.contains("reveal")) b.classList.add("reveal");
   // A fold you opened (a <details>) stays open: the draw never says it is.
   if (a.nodeName === "DETAILS" && a.open) b.setAttribute("open", "");
   for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
-  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  // The kept chat's style is set after the draw (hidden under an extension's tab, extensions.js placeExt): it stays.
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && !(name === "style" && a.hasAttribute("data-chat"))) a.removeAttribute(name);
 }
 let escArmed = 0;           // when Esc was last pressed on a working session (twice within 1.5s stops it)
 let focusedTarget = null;   // the Active target whose text box last got the cursor
@@ -272,10 +259,14 @@ async function attach(key, files) {
 // afresh, a redraw for something elsewhere (its steps landing late) replaced the card's tab row too.
 const keptChat = (live, fresh) => patchKids(live, fresh, false);
 const keptList = (live, fresh) => deskListPatch(live, fresh);
+/** The Board's (and the mini window's) open chat, by its mark (chatBox), and the sweep along its top: kept as it runs,
+ *  its class and speed as the draw has them (#1003). */
+const keptSweep = () => {};
 const KEPT_IN_PLACE = [[".dk-ipane [data-thread-for]", "threadFor", keptChat], [".dk-chat[data-desk-chat]", "deskChat", keptChat],
   [".dk-rd[data-scroll-key]", "scrollKey", keptChat], [".dk-ptabs + .dk-pane[data-scroll-key]", "scrollKey", keptChat],
   [".dk-items > .dk-scroll[data-scroll-key]", "scrollKey", keptList], [".dkn-card > .dk-scroll[data-scroll-key]", "scrollKey", keptList],
-  [".dk-prog > .dk-scroll[data-scroll-key]", "scrollKey", keptList]];
+  [".dk-prog > .dk-scroll[data-scroll-key]", "scrollKey", keptList],
+  ["[data-chat][data-chat-keep]", "chatKeep", keptBoardChat], ["[data-sweep]", "sweep", keptSweep]];
 /** The chats kept by the last draw: their pulsing dots carry on as they are (app/render.js replayMotion). */
 let keptInPlace = [];
 /** `root`'s HTML set to `html`, with each Desk chat on screen kept in place where the draw has it too. Returns the
@@ -307,20 +298,23 @@ function drawAround(root, html) {
     c.matches("select") ? (c.multiple ? [...c.options].every((o) => o.selected === o.defaultSelected) : c.selectedIndex === Math.max(0, [...c.options].findLastIndex((o) => o.defaultSelected)))
       : /^(checkbox|radio)$/.test(c.type) ? c.checked === c.defaultChecked : c.value === c.defaultValue);
   const same = (a, b) => a.nodeType === b.nodeType && htmlOf(a) === htmlOf(b) && asDrawn(a);
+  // A flick playing over a kept sweep isn't in any draw: it stays till it ends (settleChat), and is stepped over.
+  const flicking = (c) => c.nodeType === 1 && c.matches("[data-flick]") && (c.parentNode === root || chain.has(c.parentNode));
+  const skip = (n) => { while (n && flicking(n)) n = n.nextSibling; return n; };
   const fill = (l, f) => {
-    let at = l.firstChild;
-    const drop = (until) => { while (at && at !== until && !chain.has(at)) { const n = at.nextSibling; at.remove(); at = n; } };
+    let at = skip(l.firstChild);
+    const drop = (until) => { while (at && at !== until && !chain.has(at)) { const n = at.nextSibling; if (!flicking(at)) at.remove(); at = n; } };
     for (const c of [...f.childNodes]) {
       const m = pairs.get(c);
       if (!m) {
         let k = at;
         while (k && !chain.has(k) && !same(k, c)) k = k.nextSibling;
-        if (k && !chain.has(k)) { drop(k); at = k.nextSibling; }
+        if (k && !chain.has(k)) { drop(k); at = skip(k.nextSibling); }
         else l.insertBefore(c, at);
         continue;
       }
       drop(m);
-      if (m === at) at = at.nextSibling;
+      if (m === at) at = skip(at.nextSibling);
       else l.insertBefore(m, at);   // out of order: moved (rare: the page's parts don't swap places)
       morphAttrs(m, c);
       if (ends.has(m)) ends.get(m)(m, c);
