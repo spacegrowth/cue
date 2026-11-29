@@ -213,7 +213,7 @@ pub fn desk_view(desk: &str, extra: &BTreeMap<String, String>) -> Value {
         .iter()
         .map(|m| {
             let folder = p.folder(&m.name).or(extra.get(&m.name).map(String::as_str)).unwrap_or("");
-            json!({ "name": m.name, "label": crate::machines::display_name(&m.name), "folder": folder, "at_once": p.at_once(&m.name) })
+            json!({ "name": m.name, "label": crate::machines::display_name(&m.name), "full": crate::machines::full_name(&m.name), "folder": folder, "at_once": p.at_once(&m.name) })
         })
         .collect();
     let known = |m: &str| m.is_empty() || machines.iter().any(|x| x["name"] == m);

@@ -37,7 +37,8 @@ test("a holder on another machine shows the machine, and its item says how that 
 });
 
 // Where an item's session starts (#597): the Desk's own setting on its settings screen.
-const machines = { machine: "build-box", machines: [{ name: "build-box", label: "build-box", folder: "~/code/cue" }, { name: "gpu-1", label: "gpu-1", folder: "" }] };
+// build-box's whole name is longer than its short label: the settings show it whole (#938).
+const machines = { machine: "build-box", machines: [{ name: "build-box", label: "build…buntu", full: "build-box-ubuntu", folder: "~/code/cue" }, { name: "gpu-1", label: "gpu-1", folder: "" }] };
 const fresh = { id: "n597", project: "cue", kind: "bug", title: "Runs on the box", see: "", done_when: "", state: "new", holder: null, after: null, ask: null, files: [], created: 1, updated: 1, done_at: null, from: "you", machine: "build-box" };
 
 test("the Desk's settings say where its new sessions start, with the folder there for a machine", async ({ page, cue }) => {
@@ -50,15 +51,17 @@ test("the Desk's settings say where its new sessions start, with the folder ther
   const sec = dlg.locator('[data-ld-sec="machine"]');
   // On Where it works, under where an item works (#913).
   await expect(dlg.locator('[data-ld-tab="where"]')).toHaveAttribute("aria-selected", "true");
-  await expect(sec.locator(".ld-label")).toHaveText(["Starts on", "At once"]);
-  await expect(sec.locator("[data-ld-mach]")).toHaveText(["This Mac", "build-box", "gpu-1"]);
-  await expect(sec.locator('[data-ld-mach="build-box"]')).toHaveAttribute("aria-checked", "true");
+  // One list, a row per machine (#938): its tick, its whole name, its number; one line of help.
+  await expect(sec.locator(".ld-label")).toHaveText(["Machines"]);
+  await expect(sec.locator(".ld-mach-name")).toHaveText(["This Mac", "build-box-ubuntu", "gpu-1"]);
+  await expect(sec.locator(".ld-hint")).toHaveText(["Tick where new items start. The number is how many work there at once; more wait their turn."]);
+  await expect(sec.locator('[data-ld-mach="build-box"]')).toBeChecked();
   await expect(sec.locator("[data-ld-folder]")).toHaveValue("~/code/cue");
   await expect(dlg.locator('[data-ld="save"]')).toBeDisabled();
   // A machine the Desk hasn't used, in build-box's place: its folder to fill in, and Save comes on.
   await sec.locator('[data-ld-mach="gpu-1"]').click();
   await sec.locator('[data-ld-mach="build-box"]').click();
-  await expect(sec.locator('[data-ld-mach="build-box"]')).toHaveAttribute("aria-checked", "false");
+  await expect(sec.locator('[data-ld-mach="build-box"]')).not.toBeChecked();
   await expect(sec.locator("[data-ld-folder]")).toHaveValue("");
   await sec.locator("[data-ld-folder]").fill("/srv/cue");
   await expect(dlg.locator('[data-ld="save"]')).toBeEnabled();
@@ -67,7 +70,7 @@ test("the Desk's settings say where its new sessions start, with the folder ther
   await expect(dlg).toHaveCount(0);
   await deskAllSessions(page);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
-  await expect(sec.locator('[data-ld-mach="gpu-1"]')).toHaveAttribute("aria-checked", "true");
+  await expect(sec.locator('[data-ld-mach="gpu-1"]')).toBeChecked();
   await expect(sec.locator("[data-ld-folder]")).toHaveValue("/srv/cue");
   // A folder that isn't a full path there isn't saved.
   await sec.locator("[data-ld-folder]").fill("code/cue");
@@ -79,8 +82,8 @@ test("the Desk's settings say where its new sessions start, with the folder ther
   await sec.locator('[data-ld-mach="gpu-1"]').click();
   await expect(sec.locator("[data-ld-folder]")).toHaveCount(0);
   await sec.locator('[data-ld-mach=""]').click();
-  await expect(sec.locator('[data-ld-mach=""]')).toHaveAttribute("aria-checked", "true");
-  await expect(sec.locator(".ld-hint", { hasText: "asks you before" })).toHaveCount(1);
+  await expect(sec.locator('[data-ld-mach=""]')).toBeChecked();
+  await expect(sec.locator(".ld-hint")).toHaveCount(1);
   await expect(dlg.locator("[title]")).toHaveCount(0);
 });
 
@@ -94,13 +97,15 @@ test("the Desk's settings can tick two machines, each with its folder, and both 
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
   const sec = dlg.locator('[data-ld-sec="machine"]');
-  await expect(sec.locator("[data-ld-mach]").first()).toHaveAttribute("role", "checkbox");
+  await expect(sec.locator("[data-ld-mach]").first()).toHaveAttribute("type", "checkbox");
   await sec.locator('[data-ld-mach="gpu-1"]').click();
-  await expect(sec.locator('[data-ld-mach="build-box"]')).toHaveAttribute("aria-checked", "true");
-  await expect(sec.locator('[data-ld-mach="gpu-1"]')).toHaveAttribute("aria-checked", "true");
-  await expect(sec.locator(".ld-folder-name")).toHaveText(["build-box", "gpu-1"]);
+  await expect(sec.locator('[data-ld-mach="build-box"]')).toBeChecked();
+  await expect(sec.locator('[data-ld-mach="gpu-1"]')).toBeChecked();
+  // Each ticked machine's folder under its row, in the list's order.
+  await expect(sec.locator("[data-ld-folder]")).toHaveCount(2);
+  await expect(sec.locator(".ld-mach-row + [data-ld-folder]").first()).toHaveAttribute("data-ld-folder", "build-box");
   await expect(sec.locator('[data-ld-folder="build-box"]')).toHaveValue("~/code/cue");
-  await expect(sec.locator(".ld-hint", { hasText: "fewest" })).toHaveCount(1);
+  await expect(sec.locator(".ld-hint")).toHaveCount(1);
   // gpu-1 has no folder yet: Save says so and nothing is saved.
   await dlg.locator('[data-ld="save"]').click();
   await expect(page.locator(".toast")).toContainText("give the folder");
@@ -108,9 +113,9 @@ test("the Desk's settings can tick two machines, each with its folder, and both 
   await dlg.locator('[data-ld="save"]').click();
   await expect(dlg).toHaveCount(0);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
-  await expect(sec.locator('[data-ld-mach="build-box"]')).toHaveAttribute("aria-checked", "true");
-  await expect(sec.locator('[data-ld-mach="gpu-1"]')).toHaveAttribute("aria-checked", "true");
-  await expect(sec.locator('[data-ld-mach=""]')).toHaveAttribute("aria-checked", "false");
+  await expect(sec.locator('[data-ld-mach="build-box"]')).toBeChecked();
+  await expect(sec.locator('[data-ld-mach="gpu-1"]')).toBeChecked();
+  await expect(sec.locator('[data-ld-mach=""]')).not.toBeChecked();
   await expect(sec.locator('[data-ld-folder="gpu-1"]')).toHaveValue("/srv/cue");
   await expect(dlg.locator('[data-ld="save"]')).toBeDisabled();
   for (const c of ["light", "dark"]) {
@@ -132,23 +137,21 @@ test("Desk settings open on Where it works, where every machine has how many ite
   // On the first tab, Where it works (#913): where they start, and how many at once on each.
   await expect(dlg.locator('[data-ld-tab="where"]')).toHaveAttribute("aria-selected", "true");
   const sec = dlg.locator('[data-ld-sec="machine"]');
-  await expect(sec.locator(".ld-label")).toHaveText(["Starts on", "At once"]);
+  await expect(sec.locator(".ld-label")).toHaveText(["Machines"]);
   // Only This Mac ticked: every machine still has its number, This Mac's too (the Desk's Items at once, now only
   // here: no Desk-wide row under How work lands).
-  await expect(sec.locator(".ld-mach-name")).toHaveText(["This Mac", "build-box", "gpu-1"]);
+  await expect(sec.locator(".ld-mach-name")).toHaveText(["This Mac", "build-box-ubuntu", "gpu-1"]);
   const n = sec.locator(".ld-mach-n .ld-n");
   await expect(n).toHaveText(["3", "3", "3"]);
-  await expect(sec.locator(".ld-mach-at")).toHaveText(["at once", "at once", "at once"]);
-  await expect(dlg.locator(".ld-label", { hasText: "At once" })).toHaveCount(1);
+  await expect(dlg.locator(".ld-label", { hasText: "At once" })).toHaveCount(0);
   await expect(dlg.locator('[data-ld-sec="model"] [data-ld-model]')).toHaveCount(1);
-  await expect(sec.locator(".ld-hint", { hasText: "The most of this Desk's items working on each machine together" })).toHaveCount(1);
   for (let k = 0; k < 2; k++) await sec.locator('[data-ld-mach-n="build-box"][data-ld-by="-1"]').click();
   await expect(n).toHaveText(["3", "1", "3"]);
   await expect(sec.locator('[data-ld-mach-n="build-box"][data-ld-by="-1"]')).toBeDisabled();
   await expect(dlg.locator('[data-ld="save"]')).toBeEnabled();
-  // Two places ticked: the hint says more go to the other one.
+  // Two places ticked: still the one line of help.
   await sec.locator('[data-ld-mach="build-box"]').click();
-  await expect(sec.locator(".ld-hint", { hasText: "go to another place you ticked" })).toHaveCount(1);
+  await expect(sec.locator(".ld-hint")).toHaveCount(1);
   await sec.locator('[data-ld-mach-n="gpu-1"][data-ld-by="1"]').click();
   await sec.locator('[aria-label="More at once on This Mac"]').click();
   await expect(n).toHaveText(["4", "1", "4"]);

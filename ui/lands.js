@@ -189,30 +189,26 @@ function landsModelPick() {
   if (!opts.some((m) => m.value === lands.model)) opts.push({ value: lands.model, label: lands.model });
   return `<select class="nf-in nf-sel ld-model" data-ld-model aria-label="Model new sessions start on">${opts.map((m) => `<option value="${esc(m.value)}" ${m.value === lands.model ? "selected" : ""}>${esc(m.label || m.value)}</option>`).join("")}</select>`;
 }
-/** Where the Desk's new sessions start (#597): This Mac and your machines, as many as you tick (#661: its new items
- *  spread over them), and for each machine the folder of this repository's clone there and how many of the Desk's
- *  items may work there at once (#711). Only when Cue has a machine. */
+/** The Desk's machines (#597, #661, #711, #938): one list, a row per machine: a tick where new items start (several
+ *  share them out, the one with fewest at work first), its whole name, how many of the Desk's items may work there at
+ *  once (This Mac's is the Desk's Items at once, #798); under a ticked machine, the folder of the project's clone there.
+ *  Only when Cue has a machine. */
 function landsMach() {
   const m = lands.mach;
   if (!m) return "";
   const ms = deskOf(lands.desk)?.machines?.machines || [];
-  const opt = (key, label) => { const on = m.list.includes(key); return `<button role="checkbox" aria-checked="${on}" class="${on ? "on" : ""}" data-ld-mach="${esc(key)}">${esc(label)}</button>`; };
-  const seg = `<div class="seg ld-seg" role="group" aria-label="New sessions start on">${opt("", "This Mac")}${ms.map((x) => opt(x.name, x.label)).join("")}</div>`;
-  const ons = ms.filter((x) => m.list.includes(x.name)), many = m.list.length > 1;
-  const input = (x) => `<input class="ld-cmd ld-folder" type="text" spellcheck="false" aria-label="Folder of this repository's clone on ${esc(x.label)}" placeholder="Full path there, e.g. ~/code/project" data-ld-folder="${esc(x.name)}" value="${esc(m.folders[x.name] || "")}">`;
   const range = deskOf(lands.desk)?.machines?.at_once || {}, min = range.min ?? 1, max = range.max ?? 9;
-  const n = (x) => { const k = m.at[x.name] || 3; return `<div class="ld-step ld-mach-n"><button class="btn" data-ld-mach-n="${esc(x.name)}" data-ld-by="-1" aria-label="Fewer at once on ${esc(x.label)}"${k <= min ? " disabled" : ""}>−</button><b class="ld-n">${k}</b><button class="btn" data-ld-mach-n="${esc(x.name)}" data-ld-by="1" aria-label="More at once on ${esc(x.label)}"${k >= max ? " disabled" : ""}>+</button><span class="ld-mach-at">at once</span></div>`; };
-  const folders = ons.length > 1 ? ons.map((x) => `<div class="ld-folder-on"><span class="ld-folder-name">${esc(x.label)}</span>${input(x)}</div>`).join("") : ons.map(input).join("");
-  // Every machine's number, ticked or not (#711): a per-item choice or the lead can start items on any of them.
-  // This Mac's is the Desk's Items at once, however its items work there (#798).
-  const l = deskOf(lands.desk)?.lands, k = lands.set.at_once, lo = l?.at_once?.min ?? 1, hi = l?.at_once?.max ?? 9;
-  const mac = `<div class="ld-folder-on ld-mach-row"><span class="ld-mach-name">This Mac</span><div class="ld-step ld-mach-n"><button class="btn" data-ld="less" aria-label="Fewer at once on This Mac"${k <= lo ? " disabled" : ""}>−</button><b class="ld-n">${k}</b><button class="btn" data-ld="more" aria-label="More at once on This Mac"${k >= hi ? " disabled" : ""}>+</button><span class="ld-mach-at">at once</span></div></div>`;
-  const at = landsRow("At once", `The most of this Desk's items working on each machine together${lands.set.where === "copy" ? " (on This Mac, each in a folder of its own until it lands)" : ""}. More ${many ? "go to another place you ticked that has room, or " : ""}wait until one there is done, then start by themselves.`, "", `<div class="ld-mach-list">${mac}${ms.map((x) => `<div class="ld-folder-on ld-mach-row"><span class="ld-mach-name">${esc(x.label)}</span>${n(x)}</div>`).join("")}</div>`, ` data-ld-sec="at-once"`);
-  const where = ons.length ? `<div class="ld-hint">The folder of this repository's clone on ${ons.length > 1 ? "each machine" : esc(ons[0].label)}. If the project isn't there yet, Cue downloads it there first. Each new session starts there from the latest main, on a branch of its own, and its work lands here.</div>` : "";
-  const spread = many ? `<div class="ld-hint">New items start on whichever of these has the fewest of this Desk's items at work. Each item says where it's working.</div>` : "";
-  const folder = `${folders}${spread}${where || (many ? "" : `<div class="ld-hint">The lead asks you before a Desk's first item on another machine. You can also choose per item, on its page. Tick more than one to spread new items over them.</div>`)}`;
-  // On Where it works, under where an item works (#711, #913).
-  return `<div data-ld-sec="machine">${landsRow("Starts on", "Where this Desk's new sessions start.", "", `${seg}${folder}`)}${at}</div>`;
+  const l = deskOf(lands.desk)?.lands, lo = l?.at_once?.min ?? 1, hi = l?.at_once?.max ?? 9;
+  const step = (k, a, b, attrs, label) => `<div class="ld-step ld-mach-n"><button class="btn" ${attrs(-1)} aria-label="Fewer at once on ${esc(label)}"${k <= a ? " disabled" : ""}>−</button><b class="ld-n">${k}</b><button class="btn" ${attrs(1)} aria-label="More at once on ${esc(label)}"${k >= b ? " disabled" : ""}>+</button></div>`;
+  const row = (key, label, count, folder) => `<div class="ld-mach-row"><label class="ld-mach-tick"><input type="checkbox" data-ld-mach="${esc(key)}"${m.list.includes(key) ? " checked" : ""}><span class="ld-mach-name">${esc(label)}</span></label>${count}</div>${folder}`;
+  const mac = row("", "This Mac", step(lands.set.at_once, lo, hi, (by) => `data-ld="${by < 0 ? "less" : "more"}"`, "This Mac"), "");
+  const rows = ms.map((x) => {
+    const name = x.full || x.label, k = m.at[x.name] || 3;
+    const folder = m.list.includes(x.name) ? `<input class="ld-cmd ld-folder ld-mach-folder" type="text" spellcheck="false" aria-label="Folder of the project on ${esc(name)}" placeholder="Project folder there, e.g. ~/code/project" data-ld-folder="${esc(x.name)}" value="${esc(m.folders[x.name] || "")}">` : "";
+    return row(x.name, name, step(k, min, max, (by) => `data-ld-mach-n="${esc(x.name)}" data-ld-by="${by}"`, name), folder);
+  }).join("");
+  const help = "Tick where new items start. The number is how many work there at once; more wait their turn.";
+  return `<div data-ld-sec="machine">${landsRow("Machines", help, "", `<div class="ld-mach-list" role="group" aria-label="Machines">${mac}${rows}</div>`)}</div>`;
 }
 /** Ask me first: a switch per kind, as Settings' notifications are (ask_before.js has the kinds and their words).
  *  Pushing to main isn't one: Send to GitHub says what happens (#692). */
@@ -362,7 +358,7 @@ document.addEventListener("click", (e) => {
     // Ticked or not (#661), kept in the screen's order; the last one ticked stays.
     const name = mp.dataset.ldMach, m = lands.mach, order = ["", ...(deskOf(lands.desk)?.machines?.machines || []).map((x) => x.name)];
     const list = m.list.includes(name) ? m.list.filter((n) => n !== name) : [...m.list, name];
-    if (!list.length) return;
+    if (!list.length) return e.preventDefault();
     m.list = order.filter((n) => list.includes(n));
     lands.leaving = false;
     return renderMain();

@@ -94,14 +94,16 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-n { min-width: 14px; text-align: center; font-size: var(--type-body); }
 .ld-esc { cursor: pointer; }
 .ld-folder { margin-top: 2px; resize: none; }
-.ld-folder-on { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.ld-folder-on .ld-folder { margin-top: 0; flex: 1; min-width: 0; }
-.ld-folder-on .ld-mach-n { flex: none; gap: 6px; }
-.ld-mach-list { display: flex; flex-direction: column; gap: 4px; }
-.ld-mach-row { margin-top: 0; }
-.ld-mach-row .ld-mach-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ld-mach-at { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
-.ld-folder-name, .ld-mach-name { flex: none; min-width: 72px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
+/* Machines (#938): one list, a row per machine: its tick and whole name on the left, − n + on the right; a ticked
+   machine's folder under its name. */
+.ld-mach-list { display: flex; flex-direction: column; }
+.ld-mach-row { display: flex; align-items: center; gap: 12px; min-height: 36px; }
+.ld-mach-row + .ld-mach-row, .ld-mach-folder + .ld-mach-row { border-top: 1px solid var(--line); }
+.ld-mach-tick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.ld-mach-tick input { appearance: auto; flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.ld-mach-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--type-body); color: var(--ink); }
+.ld-mach-n { flex: none; gap: 6px; }
+.ld-mach-folder { margin: 0 0 8px 24px; width: calc(100% - 24px); }
 .ld-cmd { width: 100%; box-sizing: border-box; font: var(--type-body)/1.5 var(--mono); padding: 6px 8px; border-radius: var(--radius-qp); border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); resize: vertical; }
 .ld-foot { display: flex; align-items: center; gap: 8px; padding: 10px 22px 14px; border-top: 1px solid var(--line); }
 .ld-foot-t { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }

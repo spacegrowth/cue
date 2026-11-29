@@ -86,7 +86,12 @@ pub fn rename(name: &str, label: &str) -> Result<Machine, String> {
 
 /// What Cue shows for a machine: what you renamed it to, else its name shortened (`short_name`).
 pub fn display_name(name: &str) -> String {
-    short_name(&get(name).map(|m| m.label).filter(|l| !l.is_empty()).unwrap_or_else(|| name.to_string()))
+    short_name(&full_name(name))
+}
+
+/// What you renamed machine `name` to, else its name with no user@ (where there's room for it whole: Desk settings).
+pub fn full_name(name: &str) -> String {
+    get(name).map(|m| m.label).filter(|l| !l.is_empty()).unwrap_or_else(|| name.split_once('@').map_or(name, |(_, h)| h).to_string())
 }
 
 pub fn remove(name: &str) -> Result<(), String> {
