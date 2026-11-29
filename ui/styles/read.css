@@ -8,7 +8,7 @@
 /* New docs sit at the foot of the left, under Recent (read.js). */
 .rdv-tabs { padding: 10px 14px 6px; }
 .rdv-tabs .seg { display: flex; background: var(--line); }
-.rdv-tabs .seg button { flex: 1; }
+.rdv-tabs .seg button { flex: 1 1 auto; min-width: 0; padding-inline: 8px; } /* three tabs across 240px: each as wide as its word (#1033) */
 /* ☆ / ★ beside Open (#1033): starred, the star in the ink colour, filled. */
 .rdv-star { min-width: 30px; justify-content: center; padding: 0 8px; font-size: var(--type-title); line-height: 1; color: var(--muted); }
 .rdv-star.on { color: var(--ink); }
