@@ -4,10 +4,6 @@ How the Desk's lead should pick a session for each item. These are proposals fro
 day of Desk records. Nothing here is built yet. The 150k and 30-minute figures are new; neither
 is a Cue setting today.
 
-**Since #1071 (2026-11-29) Cue hands no Desk session or lead off by itself**, on cache expiry or at a size:
-they go on in their own chat until you or the lead ask (/handoff, a ROUTE to new with a hand-off). What
-below speaks of Cue's own hand-off note or "will hand off at expiry" no longer happens.
-
 **The sizes here are superseded.** The 150k limit and the 180k hand-off in rules 3 and 4 and in
 "Fit with the context bands" are replaced by the sizes in docs/desk-routing-merged.md (its
 rule 17). Since 2026-11-21 sessions compact near 500k and the hand-off mark is 400k (#687).

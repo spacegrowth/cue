@@ -108,10 +108,9 @@ pub(crate) fn handoff_cue_now(h: &Hub, session_id: &str) -> Result<String, Strin
 }
 
 /// Who asked for a note before the cache ran out (the handoffs table's `ahead`): you, a session's "Hand off if
-/// I don't come back", Settings, the Desk's rule for a project with a lead (no longer asked, #1071: kept so older
-/// records read); or, not for the cache, the Desk's hand-off of a session over its context mark or whose compacting
-/// failed (hub/cache_tick.rs full_due, off unless config.json sets desk.handoff_k), which goes on in a fresh session
-/// from the note as soon as it's written (desk/hub/lead/handoff.rs).
+/// I don't come back", Settings, the Desk's rule for a project with a lead (hub/cache_tick.rs desk_due); or, not
+/// for the cache, the Desk's hand-off of a session over its context mark or whose compacting failed (full_due),
+/// which goes on in a fresh session from the note as soon as it's written (desk/hub/lead/handoff.rs).
 pub(crate) const AHEAD_YOU: u8 = 1;
 
 pub(crate) const AHEAD_SESSION: u8 = 2;
