@@ -3,7 +3,7 @@
 // once and kept across a reload (gone in desk-live, 5ba37d4889: Strip is the one view); the items with sessions in the white card, Up next and Done today side by side on
 // the green with each one's line, the calls while away when Away is on; a row opens its item lit in place, back
 // returns to the lead's chat; narrow, Up next and Done today stack.
-import { test, expect, openDesk, pick } from "./cue.mjs";
+import { test, expect, openDesk, deskPick } from "./cue.mjs";
 
 const items = (page) => page.locator(".dkn-items");
 const card = (page) => items(page).locator(".dkn-card");
@@ -12,8 +12,7 @@ const box = (page, k) => items(page).locator(`[data-dkn-drawer="${k}"]`);
 const reopen = async (page) => {
   await page.reload();
   await page.locator('#app [data-view="board"]').waitFor();
-  await pick(page, "cue");
-  await page.locator('.switch-view [data-view="desk"]').click();
+  await deskPick(page, "cue");
   await card(page).waitFor();
 };
 

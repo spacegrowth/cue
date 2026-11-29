@@ -72,7 +72,17 @@ export const pick = async (page, p) => {
   await page.locator(`.pj-pop [data-pj="pick"][data-project="${p}"]`).click();
   if (was) await page.locator(`.switch-view [data-view="${was}"]`).click();
 };
-/** The Desk opened from the header on project `p`; resolves once its first item row is drawn. */
+/** Desk `p` shown on the Desk view, picked in the header's Desks menu: a Desk's sessions make no project in the Board's
+ *  projects menu since cbf06d50d7 (a Desk's sessions stay on the Desk), so it's opened there, as you open one. The Desk
+ *  already open stays as it is (its row would bring its lead's chat back). */
+export const deskPick = async (page, p) => {
+  await page.locator('.switch-view [data-view="board"]').waitFor();
+  if ((await page.evaluate(() => view)) !== "desk") await page.locator('.switch-view [data-view="desk"]').click();
+  if ((await page.evaluate(() => hvDeskNow())) === p) return;
+  await page.locator('.top [data-hv-menu="desks"]').click();
+  await page.locator(`.top .hv-menu .hv-row[data-hv-desk="${p}"]`).click();
+  await page.waitForFunction((d) => hvDeskNow() === d, p);
+};
 /** The Desk's sessions list, B2's All N sessions (#666): the Working pill unfolded in the strip over the lead's chat,
  *  then All N sessions › opens the list on the right in the item list's place (its head: the Desk's name, its
  *  sessions count, How work lands, holds, the lead's card and ⋯). Resolves once it's drawn. */
@@ -113,9 +123,9 @@ export const deskShowPanel = async (page) => {
     return now.isVisible();
   }, { timeout: 10000 }).toBe(true);
 };
+/** The Desk opened from the header on Desk `p`; resolves once its first item row is drawn. */
 export const openDesk = async (page, p = "cue") => {
-  await pick(page, p);
-  await page.locator('.switch-view [data-view="desk"]').click();
+  await deskPick(page, p);
   // A row in view, in whichever group: the Queue may be folded (#576).
   await page.locator(".dk-items .dk-it:visible").first().waitFor();
 };

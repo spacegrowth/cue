@@ -1,6 +1,6 @@
 // The Desk: the quick-add line, the lead's own lines and Cue's notes as its chat draws them, an item's pane,
 // paused and parked items, and items back to check.
-import { test, expect, pick, openDesk, deskAllSessions } from "./cue.mjs";
+import { test, expect, openDesk, deskAllSessions, deskPick } from "./cue.mjs";
 // The Desk's own lines left its chats for Activity (#688, option D; #789: no count line in their place): its tab has
 // them, newest first, each line as it was drawn in the chat.
 const deskActivityOpen = async (page) => {
@@ -89,9 +89,9 @@ test("what's half-typed in the quick-add line stays on its own project's Desk", 
   await openDesk(page);
   const line = page.locator('.dk-qa [data-qa="line"]');
   await line.fill("Only for cue");
-  await pick(page, "website");
+  await deskPick(page, "website");
   await expect(line).toHaveValue("");
-  await pick(page, "cue");
+  await deskPick(page, "cue");
   await expect(line).toHaveValue("Only for cue");
 });
 
@@ -247,8 +247,7 @@ test("⋯ in the head strip with an item open: the open pane closes and the pick
 test("a session's name is escaped in Let <name> run it", async ({ page, cue }) => {
   await cue.open("desk");
   await cue.change((st) => { st.sessions.find((s) => s.session_id === "site").name = "<b>&site"; });
-  await pick(page, "website");
-  await page.locator('.switch-view [data-view="desk"]').click();
+  await deskPick(page, "website");
   await expect(page.locator(".dk-pick .btn.primary")).toHaveText("Let <b>&site run it");
 });
 
@@ -273,7 +272,7 @@ test("the shots: the lead's Desk, Give to…, Change, the picker", async ({ page
   await deskAllSessions(page);
   await page.locator(".dk-sessions [data-desk-change]").first().click();
   await page.screenshot({ path: `${dir}/cue-desk-change.png` });
-  await pick(page, "website");
+  await deskPick(page, "website");
   await page.locator(".dk-pick").waitFor();
   await page.screenshot({ path: `${dir}/cue-desk-pick1.png` });
 });
