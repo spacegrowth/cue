@@ -18,6 +18,9 @@ mod handoffs;
 mod insights;
 mod items;
 mod live;
+// Cue's folder and files made yours alone (0700 / 0600).
+pub(crate) mod modes;
+pub use self::modes::{private_dir, private_file, write_private, tighten_modes};
 mod schema;
 #[cfg(test)]
 pub use self::schema::tests_seam;

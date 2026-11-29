@@ -68,6 +68,8 @@
 .code-run { position: absolute; top: 6px; right: 58px; padding: 2px 8px; border-radius: var(--radius-qp); font: 600 var(--type-small)/var(--type-small-lh) var(--sans); color: var(--on-slab); background: color-mix(in srgb, var(--on-slab) 14%, var(--slab)); opacity: 0; transition: opacity .12s; }
 .code-wrap:hover .code-run, .code-run:focus-visible { opacity: 1; }
 .code-run:hover { background: color-mix(in srgb, var(--on-slab) 24%, var(--slab)); }
+/* Armed: a block of several lines asks before it runs (core/md.js runCode); it stays shown while it asks. */
+.code-run.armed { opacity: 1; background: color-mix(in srgb, var(--on-slab) 30%, var(--slab)); }
 .msg pre.long { max-height: 18em; overflow-y: auto; margin-bottom: 2px; }
 .nowrap { white-space: nowrap; }
 .code-more { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); margin-bottom: 9px; }

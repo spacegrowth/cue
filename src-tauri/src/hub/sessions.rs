@@ -432,8 +432,13 @@ impl Hub {
         self.changed();
     }
 
-    /// Change one setting. History size applies right away (memory and file are trimmed).
+    /// Change one setting. History size applies right away (memory and file are trimmed). Never what you
+    /// approved for an extension (`extensions`, `extensions.<name>…`): that's switched on only from Settings'
+    /// own switch (extensions.rs ext_enable), so a page or a script in the window can't approve one itself.
     pub fn set_setting(&self, key: &str, value: Value) -> Result<(), String> {
+        if approves_extension(key) {
+            return Err(format!("{key} is what you approved for an extension: switch it on or off in Settings → Extensions"));
+        }
         // A sound you just picked plays once, so you hear what you chose.
         let sound = (key == "notify.sound").then(|| value.as_str().map(str::to_string)).flatten();
         crate::config::set(key, value)?;
@@ -622,6 +627,13 @@ const WAITING_GRACE_MS: u64 = 4_000;
 /// Claude Code's list as names Cue follows (session id → name): a hosted session's made-up ones left out.
 fn names_to_follow(listed: Vec<crate::live::Quiet>, hosted: impl Fn(&str) -> bool) -> HashMap<String, crate::sessions::names::Listed> {
     listed.into_iter().filter(|q| !(q.generated && hosted(&q.session_id))).map(|q| (q.session_id, crate::sessions::names::Listed { name: q.name, pid: q.pid, made_up: q.generated })).collect()
+}
+
+/// Is `key` one of the settings that hold what you approved for an extension (its `on`, `capabilities`,
+/// `programs`, `version`)? All of `extensions` is: it holds nothing else.
+pub(crate) fn approves_extension(key: &str) -> bool {
+    let key = key.trim().to_ascii_lowercase();
+    key == "extensions" || key.starts_with("extensions.") || key.starts_with("extensions/") || key.starts_with("/extensions")
 }
 
 #[cfg(test)]
@@ -950,5 +962,42 @@ mod tests {
         assert_eq!(got.get("t").map(|l| (l.name.as_str(), l.made_up)), Some(("cue-e9", true)), "a terminal session's: passed on as made up");
         let got = super::names_to_follow(vec![q("h", "login-fix", false)], hosted);
         assert_eq!(got.get("h").map(|l| l.name.as_str()), Some("login-fix"), "a name it was given: followed");
+    }
+
+    #[test]
+    fn the_window_cannot_approve_an_extension() {
+        for k in ["extensions", "extensions.demo", "extensions.demo.on", "Extensions.demo.capabilities", " extensions.x.programs"] {
+            assert!(approves_extension(k), "{k}: an extension's approval");
+        }
+        for k in ["history.keep", "voice.pick", "extensionsx", "project.lands"] {
+            assert!(!approves_extension(k), "{k}: a setting of yours");
+        }
+        let dir = std::env::temp_dir().join(format!("cue-ext-approve-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _g = crate::db::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("CUE_HOME", &dir);
+        crate::db::reset();
+        // An extension that asks to read sessions, switched on through its own path (Settings' switch, ext_enable).
+        let ext = dir.join("extensions/demo");
+        std::fs::create_dir_all(&ext).unwrap();
+        std::fs::write(ext.join("manifest.json"), r#"{"title":"Demo","tab":"Demo","capabilities":["sessions.read"]}"#).unwrap();
+        std::fs::write(ext.join("index.html"), "<p>hi</p>").unwrap();
+        tauri::async_runtime::block_on(crate::extensions::ext_enable("demo".into(), true)).unwrap();
+        let approved = || crate::config::load()["extensions"]["demo"].clone();
+        assert_eq!(approved()["on"], serde_json::json!(true), "switched on from Settings");
+        assert_eq!(approved()["capabilities"], serde_json::json!(["sessions.read"]));
+        // The window's settings call, to that same key: turned away by set_setting itself (not as an unknown
+        // setting further on), and what you approved is as it was.
+        let hub = Hub::new(None);
+        for key in ["extensions.demo", "extensions", "extensions.demo.capabilities"] {
+            let err = hub.set_setting(key, serde_json::json!({ "on": true, "capabilities": ["sessions.read", "programs.run"], "programs": ["bash"] })).unwrap_err();
+            assert!(err.contains("Settings → Extensions"), "{key}: refused, and says where it's done: {err}");
+            assert!(!err.contains("unknown setting"), "{key}: refused by the approval check, not the settings list: {err}");
+        }
+        assert_eq!(approved()["capabilities"], serde_json::json!(["sessions.read"]), "nothing more approved");
+        // Switching it off still goes through its own path.
+        tauri::async_runtime::block_on(crate::extensions::ext_enable("demo".into(), false)).unwrap();
+        assert_eq!(approved()["on"], serde_json::json!(false));
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

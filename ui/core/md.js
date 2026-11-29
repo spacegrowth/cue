@@ -132,10 +132,29 @@ function copyCode(btn) {
 const SHELL_LANG = /^(bash|sh|zsh|shell|console|terminal)$/;
 const runBtn = (sid) => `<button class="code-run" data-run-code="${esc(sid)}" aria-label="Run in its folder">Run</button>`;
 /** Run: the block's lines in the session's folder, as "! " would (chat/send.js runLine); its card shows in the chat.
- *  A "$ " the agent put before a command is dropped, as in a terminal. */
+ *  A "$ " the agent put before a command is dropped, as in a terminal. A block of more than one command asks first:
+ *  the first press turns the button into "Run 3 lines?", a second press within a few seconds runs them, so one stray
+ *  click never runs a whole script the agent wrote. */
 function runCode(btn) {
   const line = codeText(btn).split("\n").map((l) => l.replace(/^\$ /, "")).join("\n").trim();
-  if (line) runLine(btn.dataset.runCode, line);
+  if (!line) return;
+  const n = line.split("\n").filter((l) => l.trim()).length;
+  if (n > 1 && !btn.classList.contains("armed")) {
+    btn.classList.add("armed");
+    btn.textContent = `Run ${n} lines?`;
+    btn.setAttribute("aria-label", `Run these ${n} lines in its folder? Press again to run`);
+    clearTimeout(btn._unarm);
+    btn._unarm = setTimeout(() => {
+      btn.classList.remove("armed");
+      btn.textContent = "Run";
+      btn.setAttribute("aria-label", "Run in its folder");
+    }, 4000);
+    return;
+  }
+  clearTimeout(btn._unarm);
+  btn.classList.remove("armed");
+  btn.textContent = "Run";
+  runLine(btn.dataset.runCode, line);
 }
 /** A fenced code block (`chunk`, its language on its first line) as drawn: long code folds to ~12 lines (scrolls
  *  inside), so a dump doesn't push the conversation away; shell code in a session (`runIn`) gets Run. */

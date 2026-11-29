@@ -59,7 +59,7 @@ pub(super) fn remember_window(session_id: &str, window: u64, model: Option<&str>
     let mut saved = crate::locking::lock(&SAVED, "windows file");
     if n > *saved {
         let tmp = windows_file().with_extension("json.tmp");
-        if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, windows_file()).is_ok() {
+        if crate::db::write_private(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, windows_file()).is_ok() {
             *saved = n;
         }
     }

@@ -143,7 +143,7 @@ fn hand_back_freed() {
 fn log(line: &str) {
     use std::io::Write;
     let path = crate::server::cue_dir().join("memory.log");
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut f) = crate::db::private_file().create(true).append(true).open(path) {
         let _ = writeln!(f, "{} {line}", crate::model::now_ms());
     }
 }

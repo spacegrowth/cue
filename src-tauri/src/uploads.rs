@@ -33,7 +33,7 @@ pub fn save(images: &[Upload]) -> Result<Vec<Saved>, String> {
         return Ok(vec![]);
     }
     let d = dir();
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    crate::db::private_dir(&d).map_err(|e| e.to_string())?;
     prune(&d);
     save_in(&d, images)
 }
@@ -46,7 +46,7 @@ pub fn save_kept(images: &[Upload]) -> Result<Vec<Saved>, String> {
         return Ok(vec![]);
     }
     let d = dir().join("kept");
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    crate::db::private_dir(&d).map_err(|e| e.to_string())?;
     save_in(&d, images)
 }
 
@@ -70,10 +70,11 @@ fn save_in(d: &std::path::Path, images: &[Upload]) -> Result<Vec<Saved>, String>
 
 /// A file for an image named `stem`.`ext`, or `stem`-2.`ext` and on when that's taken: two saves in the same
 /// millisecond (a reply, and a message from another window) would otherwise write over each other's image.
+/// Made 0600, in folders made 0700 (`save`): a picture you attach is yours alone.
 fn new_file(d: &std::path::Path, stem: &str, ext: &str) -> Result<(std::path::PathBuf, std::fs::File), String> {
     for k in 1..=100 {
         let path = d.join(if k == 1 { format!("{stem}.{ext}") } else { format!("{stem}-{k}.{ext}") });
-        match std::fs::File::create_new(&path) {
+        match crate::db::private_file().write(true).create_new(true).open(&path) {
             Ok(f) => return Ok((path, f)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e.to_string()),

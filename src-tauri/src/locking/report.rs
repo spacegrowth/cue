@@ -60,17 +60,18 @@ fn write(key: &str, line: &str, trace: impl FnOnce() -> Option<Backtrace>) {
 }
 
 /// `entry` added to the log at `path`, which first becomes `<path>.1` when the entry would take it past `cap`.
+/// The log and a folder made for it are yours alone (0600 / 0700).
 fn append_capped(path: &std::path::Path, entry: &str, cap: u64) {
     use std::io::Write;
     if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        let _ = crate::db::private_dir(dir);
     }
     if std::fs::metadata(path).is_ok_and(|m| m.len() + entry.len() as u64 > cap) {
         let mut older = path.as_os_str().to_owned();
         older.push(".1");
         let _ = std::fs::rename(path, older);
     }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut f) = crate::db::private_file().create(true).append(true).open(path) {
         let _ = f.write_all(entry.as_bytes());
     }
 }

@@ -112,9 +112,15 @@ fn is_commit(s: &str) -> bool {
     (7..=64).contains(&s.len()) && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
-/// " --since <commit>" when there's one.
+/// " --since <commit>" when there's one, quoted like every value from git that goes into a shell line.
 fn since_arg(ask: &FullRunAsk) -> String {
-    if ask.since.is_empty() { String::new() } else { format!(" --since {}", ask.since) }
+    if ask.since.is_empty() { String::new() } else { format!(" --since {}", crate::safe_git::sh_quote(&ask.since)) }
+}
+
+/// `git show`'s name for the script as it is at commit `at`, and the commit itself, each quoted for a shell line.
+fn at_args(at: &str) -> (String, String) {
+    let q = crate::safe_git::sh_quote;
+    (q(&format!("{at}:scripts/full-run.sh")), q(at))
 }
 
 /// Where this run's files are kept on this machine: Cue's own folder, never the project's.
@@ -156,7 +162,8 @@ fn last_of(file: &std::path::Path) -> String {
 /// What your login shell runs for a run on this machine, in the project's main checkout: the script as it is at the
 /// commit (never the folder's working file, which an item may be changing), its result in `result`.
 fn here_line(ask: &FullRunAsk, result: &std::path::Path) -> String {
-    format!("git show {at}:scripts/full-run.sh | bash -s -- --at {at}{} --out {}", since_arg(ask), crate::safe_git::sh_quote(&result.to_string_lossy()), at = ask.at)
+    let (file, at) = at_args(&ask.at);
+    format!("git show {file} | bash -s -- --at {at}{} --out {}", since_arg(ask), crate::safe_git::sh_quote(&result.to_string_lossy()))
 }
 
 /// The run on this machine, with your login shell (its PATH is yours). A result left by an earlier run stays: asked
@@ -216,18 +223,18 @@ fn push_args(url: &str, at: &str) -> Vec<String> {
 /// What runs on the machine: in the clone, the script as it is at the commit, then the mark with its exit code and
 /// the result file (or, when no run was made, the end of what it said). Always ends 0: ssh's own failures stay apart.
 fn script(ask: &FullRunAsk) -> String {
+    let (file, at) = at_args(&ask.at);
     format!(
         r#"d={d}
 cd "$d" 2>/dev/null || {{ echo "{MARK}2"; echo "the project's folder isn't there"; exit 0; }}
 log=$(mktemp)
-git show {at}:scripts/full-run.sh | bash -s -- --at {at}{since} >"$log" 2>&1
+git show {file} | bash -s -- --at {at}{since} >"$log" 2>&1
 code=$?
 echo "{MARK}$code"
 if [ "$code" -le 1 ]; then cat "$(tail -n 1 "$log")"; else tail -n 5 "$log"; fi
 rm -f "$log"
 exit 0"#,
         d = crate::machines::remote_dir(&ask.folder),
-        at = ask.at,
         since = since_arg(ask),
     )
 }
@@ -293,7 +300,7 @@ mod tests {
     fn this_machine_runs_the_script_as_it_is_at_the_commit_too() {
         let (at, since) = ("a".repeat(40), "b".repeat(40));
         let line = here_line(&ask(), std::path::Path::new("/c/full run/result.json"));
-        assert_eq!(line, format!("git show {at}:scripts/full-run.sh | bash -s -- --at {at} --since {since} --out '/c/full run/result.json'"));
+        assert_eq!(line, format!("git show '{at}:scripts/full-run.sh' | bash -s -- --at '{at}' --since '{since}' --out '/c/full run/result.json'"));
         assert!(!line.contains("bash scripts/full-run.sh"), "never the folder's working file: {line}");
     }
 
@@ -302,9 +309,20 @@ mod tests {
         let s = script(&ask());
         let (at, since) = ("a".repeat(40), "b".repeat(40));
         assert!(s.starts_with("d=\"$HOME\"'/code/cue'\ncd \"$d\""), "{s}");
-        assert!(s.contains(&format!("git show {at}:scripts/full-run.sh | bash -s -- --at {at} --since {since} >")), "{s}");
+        assert!(s.contains(&format!("git show '{at}:scripts/full-run.sh' | bash -s -- --at '{at}' --since '{since}' >")), "{s}");
         let first = script(&FullRunAsk { since: String::new(), ..ask() });
-        assert!(first.contains(&format!("bash -s -- --at {at} >")), "no --since on the first run: {first}");
+        assert!(first.contains(&format!("bash -s -- --at '{at}' >")), "no --since on the first run: {first}");
+    }
+
+    #[test]
+    fn what_comes_from_git_goes_into_the_shell_line_quoted() {
+        // Were one past the commit check, it still couldn't be read as more shell.
+        let odd = FullRunAsk { at: "a'; touch x; '".into(), since: "$(touch y)".into(), ..ask() };
+        let line = here_line(&odd, std::path::Path::new("/c/r.json"));
+        assert!(line.contains(r"--at 'a'\''; touch x; '\''' --since '$(touch y)' --out"), "{line}");
+        let s = script(&odd);
+        assert!(s.contains(r"git show 'a'\''; touch x; '\'':scripts/full-run.sh' | bash"), "{s}");
+        assert!(s.contains(" --since '$(touch y)' >"), "{s}");
     }
 
     #[test]

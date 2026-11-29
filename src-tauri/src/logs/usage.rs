@@ -158,7 +158,7 @@ pub fn saved_rates(now: u64) -> Option<Rates> {
 /// Keeps `r` for the next start (`saved_rates`).
 pub fn save_rates(r: &Rates) {
     if let Ok(b) = serde_json::to_vec(r) {
-        let _ = std::fs::write(rates_file(), b);
+        let _ = crate::db::write_private(&rates_file(), &b);
     }
 }
 

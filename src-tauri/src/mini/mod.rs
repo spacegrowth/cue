@@ -22,7 +22,8 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// The first mini window's label (on the first display, the notch's island or the rail's tab); the others are
-/// `mini-1`, `mini-2`, … (capabilities/default.json lets `mini*` call Cue).
+/// `mini-1`, `mini-2`, … (capabilities/mini.json says what of Tauri's they may use; startup/guard.rs, which of Cue's
+/// commands).
 pub(crate) const LABEL: &str = "mini";
 
 /// A display (or its room), in points from the main display's top left: left, top, width, height.
@@ -122,7 +123,9 @@ pub(crate) fn mode() -> Mode {
 fn label_for(i: usize) -> String {
     if i == 0 { LABEL.to_string() } else { format!("{LABEL}-{i}") }
 }
-fn is_mini(label: &str) -> bool {
+
+/// Is `label` a mini window's (`mini`, `mini-1`, …)?
+pub(crate) fn is_mini(label: &str) -> bool {
     label == LABEL || label.strip_prefix("mini-").is_some_and(|n| n.parse::<usize>().is_ok())
 }
 

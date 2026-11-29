@@ -315,7 +315,9 @@ CREATE TABLE IF NOT EXISTS desk_worked (
 /// failure while it's set up (a damaged page a migration meets) is said and the database used as it is: one bad
 /// page never costs everything else it holds.
 pub(super) fn open() -> rusqlite::Result<Connection> {
-    let _ = std::fs::create_dir_all(crate::server::cue_dir());
+    let _ = super::private_dir(&crate::server::cue_dir());
+    // What an older Cue left readable by everyone, closed, before anything more is written there.
+    super::tighten_modes();
     let c = match first_read(&path()) {
         Err(e) if unreadable(&e) => {
             #[cfg(test)]
@@ -369,7 +371,9 @@ fn keep_aside(db: &std::path::Path) -> std::path::PathBuf {
 }
 
 /// The database at `path`, opened and its header read (where a file that isn't a database says so).
+/// A database not there yet is made first, empty and 0600: SQLite gives its -wal and -shm the same mode.
 fn first_read(path: &std::path::Path) -> rusqlite::Result<Connection> {
+    let _ = super::private_file().write(true).create_new(true).open(path);
     let c = Connection::open(path)?;
     // Another connection writing (a test Cue, sqlite3 in a terminal) makes setting it up wait its turn, for
     // up to BUSY_WAIT. Once it's open it doesn't wait at all (`open`): `with` waits instead, with DB let go.

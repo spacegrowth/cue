@@ -7,6 +7,7 @@
 mod tickers;
 mod watchers;
 mod edit;
+mod guard;
 pub(crate) mod window;
 
 use crate::hub::Hub;
@@ -32,6 +33,8 @@ pub(crate) fn build() -> tauri::App {
     // The optional add-on (built in with the `ext` feature): its own commands, if any, and its part of the window's files.
     #[cfg(feature = "ext")]
     let commands = crate::ext::handler(commands);
+    // A mini window calls only what it needs of them (guard.rs).
+    let commands = guard::mini_kept_to_theirs(commands);
     // The window's files: a copy taken from the main line in place of the built-in ones, when one is served (live_ui.rs).
     let context = crate::install::live_ui::wrap(tauri::generate_context!());
     #[cfg(feature = "ext")]
@@ -45,6 +48,8 @@ pub(crate) fn build() -> tauri::App {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         // Extension pages: cueext://localhost/<name>/…, from <Cue's folder>/extensions (extensions.rs).
         .register_uri_scheme_protocol("cueext", |_ctx, req| extensions::serve(req))
+        // Cue's windows go nowhere but Cue's own pages (guard.rs).
+        .plugin(guard::navigation())
         .invoke_handler(commands)
         .setup(setup)
         .menu(window::app_menu)

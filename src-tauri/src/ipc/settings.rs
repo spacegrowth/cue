@@ -75,7 +75,8 @@ fn ext_set_now(id: &str, value: &str) -> Result<(), String> {
 
 /// A link in a message: open it in your browser (web links); a document (PDF, Markdown, text, an
 /// image…) or a plain folder opens in its usual app; anything else is only shown in Finder (`open -R`):
-/// agent text can name an app or a script, and a click mustn't run it. (Paths: file:// links, and bare
+/// agent text can name an app or a script, and a click mustn't run it. A web page on disk (file:// or a
+/// path to an .html) is one of those shown only: in the browser it would run with this Mac's files in reach. (Paths: file:// links, and bare
 /// absolute paths on ⌘-click in the window.)
 #[tauri::command]
 pub(crate) async fn open_link(url: String) -> Result<(), String> {
@@ -98,13 +99,13 @@ pub(crate) fn is_web(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://")
 }
 
-/// Documents that open in an app without running anything (a web page opens in the browser, as a web link does).
+/// Documents that open in an app without running anything. Not a web page (.html, .htm) or an SVG: their usual app
+/// is the browser, which would run their scripts with this Mac's files in reach. Those are only shown in Finder.
 pub(crate) const OPENABLE: &[&str] = &[
     "pdf", "md", "markdown", "txt", "log", "csv", "tsv", "json", "yaml", "yml", "toml", "rtf",
-    "png", "jpg", "jpeg", "gif", "webp", "heic", "tiff", "bmp", "svg",
+    "png", "jpg", "jpeg", "gif", "webp", "heic", "tiff", "bmp",
     "mp4", "mov", "m4v", "mp3", "m4a", "wav",
     "docx", "xlsx", "pptx", "pages", "numbers", "key",
-    "html", "htm",
 ];
 
 /// Code and config: opened as text (`open -t`, your text editor), because opening some of them the usual
@@ -282,17 +283,22 @@ mod tests {
     fn documents_open_code_opens_as_text_and_apps_only_show() {
         let dir = std::env::temp_dir().join(format!("cue-open-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("Some.app")).unwrap();
-        for f in ["notes.md", "Report.PDF", "page.html", "run.sh", "go.command", "main.py", "lib.RS", "Makefile", "x.docm", "disk.dmg"] {
+        for f in ["notes.md", "Report.PDF", "page.html", "Page.HTM", "pic.svg", "run.sh", "go.command", "main.py", "lib.RS", "Makefile", "x.docm", "disk.dmg"] {
             std::fs::write(dir.join(f), "x").unwrap();
         }
         std::os::unix::fs::symlink(dir.join("run.sh"), dir.join("fake.pdf")).unwrap();
         let how = |f: &str| how_to_open(&dir.join(f));
-        for f in ["notes.md", "Report.PDF", "page.html"] {
+        for f in ["notes.md", "Report.PDF"] {
             assert_eq!(how(f), Opener::App, "{f}: opens in its app");
         }
         assert_eq!(how_to_open(&dir), Opener::App, "a plain folder opens");
         for f in ["run.sh", "go.command", "main.py", "lib.RS", "Makefile", "fake.pdf"] {
             assert_eq!(how(f), Opener::Text, "{f}: opens as text, never runs");
+        }
+        // A web page on disk would run in the browser with file access: shown in Finder, never opened.
+        std::os::unix::fs::symlink(dir.join("page.html"), dir.join("fake.md")).unwrap();
+        for f in ["page.html", "Page.HTM", "pic.svg", "fake.md"] {
+            assert_eq!(how(f), Opener::Finder, "{f}: a web page is shown in Finder only");
         }
         for f in ["x.docm", "disk.dmg", "Some.app", "missing.pdf"] {
             assert_eq!(how(f), Opener::Finder, "{f}: shown in Finder only");

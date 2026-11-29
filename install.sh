@@ -229,14 +229,15 @@ install_app() {
 
 # A build of your own is signed with your Developer ID when this Mac has one (as releases are, without
 # notarizing): macOS then knows it's the same app across installs, so the microphone, Accessibility and
-# the rest are asked for once, not after every install. Without one it stays as built.
+# the rest are asked for once, not after every install. Without one it's signed ad hoc ("-"). Either way with
+# the hardened runtime and only the entitlements releases have, so a local install runs as locked down as a
+# release: no code injected into it, no unsigned libraries loaded.
 sign_app() {
   local id
   id="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
-  [ -n "$id" ] || return 0
   local err
-  if err="$(codesign --force --deep --options runtime --entitlements "$ROOT/src-tauri/entitlements.plist" --sign "$id" "$1" 2>&1)"; then
-    say "signed    → with your Developer ID (permissions are kept across installs)"
+  if err="$(codesign --force --deep --options runtime --entitlements "$ROOT/src-tauri/entitlements.plist" --sign "${id:--}" "$1" 2>&1)"; then
+    if [ -n "$id" ]; then say "signed    → with your Developer ID (permissions are kept across installs)"; else say "signed    → ad hoc, hardened (no Developer ID here: macOS may ask for permissions again)"; fi
   else
     say "not signed: codesign failed, so macOS may ask for permissions again: $err"
   fi

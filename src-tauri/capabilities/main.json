@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Cue's own window: everything Tauri's defaults allow, dragging the window by its bar, and notifications. Cue's commands are each window's to call (startup/guard.rs keeps the mini windows to theirs).",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "notification:default"
+  ]
+}

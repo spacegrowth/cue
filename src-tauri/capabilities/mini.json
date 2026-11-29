@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "mini",
+  "description": "The mini windows (mini, mini-1, …): Cue's events to listen to and their own window's and page's read-only facts, nothing else of Tauri's (no dragging, sizing, closing or notifications: Cue does those for them through the mini_* commands). Which of Cue's commands they may call: startup/guard.rs.",
+  "windows": [
+    "mini",
+    "mini-*"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:default",
+    "core:webview:default"
+  ]
+}

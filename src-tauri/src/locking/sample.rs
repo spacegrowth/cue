@@ -48,9 +48,13 @@ pub(super) fn on_stall(dir: &Path, at_ms: u64) -> Option<PathBuf> {
     Some(file)
 }
 
-/// `pid` sampled into `out`, then the folder trimmed to the newest `KEEP` samples.
+/// `pid` sampled into `out`, then the folder trimmed to the newest `KEEP` samples. A sample is a stack trace of
+/// Cue's page: the folder is made 0700 and the file 0600, made before `sample` writes into it and set so again after
+/// (whether `sample` keeps a file's mode or makes it anew, it ends yours alone, in a folder only you can open).
 fn take(pid: i32, dir: &Path, out: &Path) {
-    let _ = std::fs::create_dir_all(dir);
+    use std::os::unix::fs::PermissionsExt;
+    let _ = crate::db::private_dir(dir);
+    let _ = crate::db::private_file().write(true).create(true).truncate(true).open(out);
     let ran = std::process::Command::new("/usr/bin/sample")
         .arg(pid.to_string())
         .arg(SECONDS.to_string())
@@ -63,6 +67,7 @@ fn take(pid: i32, dir: &Path, out: &Path) {
     if !ran.as_ref().is_ok_and(|s| s.success()) {
         eprintln!("cue: the stall's sample of the page process {pid} didn't finish ({ran:?})");
     }
+    let _ = std::fs::set_permissions(out, std::fs::Permissions::from_mode(crate::db::modes::FILE_MODE));
     trim(dir, KEEP);
 }
 

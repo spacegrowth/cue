@@ -109,25 +109,72 @@ pub fn another_cue_runs(wait_ms: u64) -> bool {
 
 pub async fn serve(hub: Arc<Hub>) -> std::io::Result<()> {
     let dir = cue_dir();
-    std::fs::create_dir_all(&dir)?;
+    crate::db::private_dir(&dir)?;
     let path = socket_path();
     // A second Cue would steal the socket from the first; refuse instead.
     if UnixStream::connect(&path).await.is_ok() {
         return Err(std::io::Error::new(std::io::ErrorKind::AddrInUse, "another Cue is already running"));
     }
     let _ = std::fs::remove_file(&path);
-    let listener = UnixListener::bind(&path)?;
+    let listener = bound_privately(&path)?;
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
     }
+    static SAID_FULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     loop {
         let (stream, _) = listener.accept().await?;
+        // Past the most at once, a connection is closed as it comes, nothing read or served: whatever opens
+        // them by the hundred can't hold up the rest of Cue. Said once each time it fills.
+        let Some(slot) = admit(&OPEN_CONNECTIONS, MAX_CONNECTIONS) else {
+            if !SAID_FULL.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                eprintln!("cue: {MAX_CONNECTIONS} connections open at once: closing new ones until some end");
+            }
+            drop(stream);
+            continue;
+        };
+        SAID_FULL.store(false, std::sync::atomic::Ordering::Relaxed);
         let hub = hub.clone();
         tokio::spawn(async move {
+            let _slot = slot;
             let _ = handle(hub, stream).await;
         });
     }
+}
+
+/// The socket at `path`, bound with the umask at 077: the file is yours alone from the moment it's there,
+/// never for an instant open to everyone on the Mac. The umask is the process's, so it's put back at once.
+fn bound_privately(path: &std::path::Path) -> std::io::Result<UnixListener> {
+    // SAFETY: umask only swaps the process's file-creation mask; it can't fail.
+    let old = unsafe { libc::umask(0o077) };
+    let bound = UnixListener::bind(path);
+    unsafe { libc::umask(old) };
+    bound
+}
+
+/// The most connections served at once. Each Ask waiting on you and each window's subscription holds one,
+/// so it's well past what a busy day opens; it's there so a runaway client can't open them without end.
+const MAX_CONNECTIONS: usize = 128;
+
+/// Connections being served now (`admit`).
+static OPEN_CONNECTIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// A connection's place among the `MAX_CONNECTIONS`: given back when it's dropped, however the connection ends.
+struct Slot(&'static std::sync::atomic::AtomicUsize);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+    }
+}
+
+/// A place for one more connection, counted in `open`; None when `max` are open already.
+fn admit(open: &'static std::sync::atomic::AtomicUsize, max: usize) -> Option<Slot> {
+    if open.fetch_add(1, std::sync::atomic::Ordering::AcqRel) >= max {
+        open.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        return None;
+    }
+    Some(Slot(open))
 }
 
 async fn send(w: &mut tokio::net::unix::OwnedWriteHalf, v: Value) -> std::io::Result<()> {
@@ -408,6 +455,36 @@ fn settle_the_gone(hub: &Hub) {
 mod tests {
     use super::*;
     use tokio::io::AsyncReadExt;
+
+    /// No more than the most are let in at once; one ending lets the next in.
+    #[test]
+    fn connections_past_the_most_are_turned_away_until_one_ends() {
+        static OPEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let held: Vec<Slot> = (0..3).map(|_| admit(&OPEN, 3).expect("room for three")).collect();
+        assert!(admit(&OPEN, 3).is_none(), "a fourth is turned away");
+        assert_eq!(OPEN.load(std::sync::atomic::Ordering::Relaxed), 3, "and isn't counted");
+        drop(held.into_iter().next());
+        assert!(admit(&OPEN, 3).is_some(), "one ended: room again");
+        assert_eq!(OPEN.load(std::sync::atomic::Ordering::Relaxed), 2, "the new one, dropped already, gave its place back");
+    }
+
+    /// The socket is yours alone, and binding it leaves the process's umask as it was.
+    #[test]
+    fn the_socket_is_bound_yours_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("cue-sock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.sock");
+        let before = unsafe { libc::umask(0o022) };
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let _listener = rt.block_on(async { bound_privately(&path).unwrap() });
+        let after = unsafe { libc::umask(before) };
+        assert_eq!(after, 0o022, "umask put back");
+        let mode = std::fs::symlink_metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode & 0o077, 0, "nobody else can reach it: {mode:o}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     fn table(rows: &[(i32, i32, &str)]) -> Procs {
         rows.iter().map(|&(pid, ppid, comm)| (pid, (ppid, comm.to_string()))).collect()

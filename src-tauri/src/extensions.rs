@@ -221,7 +221,7 @@ fn log(line: &str) {
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one = crate::locking::lock(&ONE, "extensions log");
     let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(crate::server::cue_dir().join("extensions.log")) {
+    if let Ok(mut f) = crate::db::private_file().create(true).append(true).open(crate::server::cue_dir().join("extensions.log")) {
         let _ = writeln!(f, "{at} {line}");
     }
 }

@@ -279,8 +279,8 @@ sign() {
   fi
   local id
   id="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
-  [ -n "$id" ] || return 0
-  codesign --force --deep --options runtime --entitlements "$TREE/src-tauri/entitlements.plist" --sign "$id" "$BUILT_APP" >> "$LOG" 2>&1
+  # No Developer ID here: signed ad hoc ("-"), still with the hardened runtime (install.sh sign_app says why).
+  codesign --force --deep --options runtime --entitlements "$TREE/src-tauri/entitlements.plist" --sign "${id:--}" "$BUILT_APP" >> "$LOG" 2>&1
 }
 
 # Cue was quit and the installed app is as it was: start it again, then fail. Never left with no Cue running.
