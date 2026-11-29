@@ -52,7 +52,6 @@ const lpLive = (r) => LP_ACTIVE.includes(r.status) || r.status === "paused" || r
 const lpEnded = (r) => !lpLive(r);
 
 /** How many runs wait on you (green with nobody to commit, or stopped): the red count on the Loops tab. */
-const loopsNeedYou = () => (loopRuns || []).filter(lpNeeds).length;
 
 /** The runs as Cue has them, now and from each change on (boot, app.js). */
 function loopsListen() {
@@ -2811,10 +2810,10 @@ document.addEventListener("click", (e) => {
 });
 
 // ---------- into the window (core/addon.js addOn) ----------
-// The Loops tab after Board (its count: runs that need you); a run's chip on its lead's card; runs that wait on you
+// The Loops tab after Board (just its name, no count: #950); a run's chip on its lead's card; runs that wait on you
 // in Waiting and in the waiting chip (G17); the loop card atop its lead's chat (C8); ⋯ → Make this a loop…; a chip's
 // click opens the loop, not the session; a loop drafted in a reply as a card after it; and the runs read at boot.
-addOn.views.push({ id: "loops", label: () => `Loops${loopsNeedYou() ? `<span class="sv-n">${loopsNeedYou()}</span>` : ""}`, html: () => loopsView() });
+addOn.views.push({ id: "loops", label: () => "Loops", html: () => loopsView() });
 /** Whether session `sid` leads (or led) a loop's run. */
 const lpLeads = (sid) => !!sid && (loopRuns || []).some((r) => r.session_id === sid);
 /** A loop's lead: the loop icon before its name, and the old "loop: " its name was saved with left off. */

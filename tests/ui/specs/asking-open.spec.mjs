@@ -10,20 +10,20 @@ const where = (page) => page.evaluate(() => ({ view, desk: view === "desk" ? des
 test("the asking chip opens a Board session on the Board, a Desk item's session at its item on the Desk, the lead's ask in the lead's chat; ‹ › step through them", async ({ cue, page }) => {
   await cue.open("desk-inbox");
   const chip = page.locator('.top [data-chip="asking"]');
-  await expect(chip).toContainText("3 asking you");
+  await expect(chip).toHaveText("Asking you");
   // Oldest first: notes (on no Desk) on the Board.
   await chip.click();
   await expect.poll(() => where(page)).toEqual({ view: "board", desk: null, open: "notes" });
-  await expect(page.locator(".top .hchip.nav")).toContainText("1 of 3 asking you");
+  await expect(page.locator(".top .hchip.nav")).toHaveText("‹Asking you›");
   // Then web: on the cue Desk, its item d7k2 open, not the Board.
   await page.locator('.top [data-chip-step="asking:1"]').click();
   await expect.poll(() => where(page)).toEqual({ view: "desk", desk: "cue", open: "item:d7k2" });
   await expect(page.locator('.switch-view [data-view="desk"]')).toHaveClass(/\bon\b/);
-  await expect(page.locator(".top .hchip.nav")).toContainText("2 of 3 asking you");
+  await expect(page.locator(".top .hchip.nav")).toHaveText("‹Asking you›");
   // Then the Desk lead's ask: the lead's chat on its Desk.
   await page.locator('.top [data-chip-step="asking:1"]').click();
   await expect.poll(() => where(page)).toEqual({ view: "desk", desk: "cue", open: "lead" });
-  await expect(page.locator(".top .hchip.nav")).toContainText("3 of 3 asking you");
+  await expect(page.locator(".top .hchip.nav")).toHaveText("‹Asking you›");
   // And back round to notes, on the Board again.
   await page.locator('.top [data-chip-step="asking:1"]').click();
   await expect.poll(() => where(page)).toEqual({ view: "board", desk: null, open: "notes" });

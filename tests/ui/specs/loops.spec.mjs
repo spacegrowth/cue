@@ -167,7 +167,7 @@ test("a running loop shows once, and Start never runs it twice", async ({ cue, p
 
 test("rows go under Needs you, Running and Not run, counted on the tab; a row picked lights where it is and nothing moves", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "loops=2&runs=all" });
-  await expect(page.locator('[data-view="loops"] .sv-n')).toHaveText("2");
+  await expect(page.locator('[data-view="loops"]')).toHaveText("Loops");
   await toLoops(page);
   // Needs you first (the one that ended last first, each with its red dot), then Running, then Not run.
   await expect(page.locator(".lpv-left .dk-gh")).toHaveText(["Needs you 2", "Running 1", "Not run 1"]);
@@ -269,7 +269,6 @@ test("Discard on a stopped run, and on a green one, asks once more before it put
 test("each stop's card has its own first choices: no progress, spend, shared files, edited tests, the reviewer", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=stops" });
   await toLoops(page);
-  await expect(page.locator('[data-view="loops"] .sv-n')).toHaveText("6");
   const btns = (key) => rowOf(page, key).click().then(() => askOf(page).locator(".row-btns .btn"));
   await expect(await btns("r1")).toHaveText(["Discard", "Diff", "Change the plan", "Take over"]);
   await expect(askOf(page).locator(".act-head")).toHaveText("Stuck: no progress");

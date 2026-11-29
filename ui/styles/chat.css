@@ -430,8 +430,8 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .pj-pin.on svg { fill: currentColor; }
 .pj-pinned { max-width: 170px; }
 .pj-pinned .pj-open { min-width: 0; }
-/* A pinned project's count of replies that just came back in a conversation, while another project is shown. */
-.pj-wait { flex: none; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: var(--radius-pill); display: inline-flex; align-items: center; justify-content: center; font: 700 var(--type-label)/var(--type-label-lh) var(--sans); background: var(--caution-soft); color: var(--on-caution-soft); font-variant-numeric: tabular-nums; }
+/* A pinned project's dot (no number, #950): replies just came back in a conversation there, while another project is shown. */
+.pj-wait { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--caution); }
 /* A row's ✎ (rename it in Cue), shown as its pin is; the name's box in its place; its own name under yours. */
 .pj-ren { display: grid; place-items: center; width: 22px; height: 22px; margin: -3px -4px -3px 0; border-radius: var(--radius-qp); font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); opacity: 0; }
 .pj-row:hover .pj-ren, .pj-ren:focus-visible { opacity: 0.7; }

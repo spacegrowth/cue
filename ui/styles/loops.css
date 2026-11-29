@@ -1,5 +1,4 @@
 /* ---------- Loops (loops.js): the Loops view and the New loop form. The window's own tokens, the panel look of a card. ---------- */
-.switch-view button .sv-n { display: inline-block; margin-left: 6px; min-width: 16px; padding: 1px 5px; border-radius: var(--pill-radius); background: var(--deny); color: #fff; font-size: var(--type-pill); font-weight: 700; line-height: 14px; text-align: center; }
 .lp { margin-top: 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .lp-body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 14px; display: flex; flex-direction: column; gap: 10px; container-type: inline-size; }
 .lp-goal { font-size: var(--type-small); font-weight: 700; line-height: 1.4; min-width: 0; }
@@ -112,9 +111,8 @@ span.lp-mono { font-size: var(--type-pill); }
 .lp-ic.run g { transform-origin: 8px 8px; animation: lp-turn 8s linear infinite; }
 @keyframes lp-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .lp-ic.run g { animation: none; } }
-/* The Loops tab: its icon, its name and its count on one line. */
+/* The Loops tab: its icon and its name on one line. */
 .switch-view button[data-view="loops"] { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.switch-view button[data-view="loops"] .sv-n { margin-left: 1px; }
 /* A run's rounds as dots (loops.js lpDots): filled = done, ringed = under way, open = still to go. */
 .lp-arow { display: flex; align-items: center; gap: 8px; font-size: var(--type-pill); min-width: 0; }
 .lp-arow > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

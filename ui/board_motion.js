@@ -147,14 +147,15 @@ function chipList(kind) {
   if (kind === "waiting") return [...yours.map((i) => ({ id: i.id, sid: i.session_id, project: i.project, since: i.created_ms })), ...addOn.waitingChips()].sort((a, b) => b.since - a.since);
   return decide.map((i) => ({ id: i.id, sid: i.session_id, project: i.project, since: i.created_ms }));
 }
-/** The header's "N asking you" chip; no count of what waits (#950: the Board's Waiting and the Desk list that). */
+/** The header's "Asking you" chip, in words only: no numbers in the top bar (#950). What waits on you is listed on
+ *  the Board's Waiting and on the Desk. */
 function headerChips() {
   const list = chipList("asking");
   if (!list.length) return "";
-  // The chip you're stepping through: ‹ 2 of 3 asking you › (← → do the same).
+  // The chip you're stepping through: ‹ Asking you › (← → do the same).
   const at = chipNav === "asking" ? chipAt(list) : -1;
-  return at >= 0 && list.length > 1 ? `<span class="hchip nav"><button class="hstep" data-chip-step="asking:-1" aria-label="Previous">‹</button><button class="hnav" data-chip="asking"><span class="hdot ask"></span>${at + 1} of ${list.length}<span class="hlbl"> asking you</span></button><button class="hstep" data-chip-step="asking:1" aria-label="Next">›</button></span>`
-    : `<button class="hchip" data-chip="asking"><span class="hdot ask"></span>${list.length}<span class="hlbl"> asking you</span></button>`;
+  return at >= 0 && list.length > 1 ? `<span class="hchip nav"><button class="hstep" data-chip-step="asking:-1" aria-label="Previous">‹</button><button class="hnav" data-chip="asking"><span class="hdot ask"></span>Asking you</button><button class="hstep" data-chip-step="asking:1" aria-label="Next">›</button></span>`
+    : `<button class="hchip" data-chip="asking"><span class="hdot ask"></span>Asking you</button>`;
 }
 /** Where the window sits in a chip's list (-1 when it's showing something else): a Desk's session where its Desk
  *  shows it (#492), any other in the Board's Active pane. */

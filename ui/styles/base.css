@@ -213,7 +213,7 @@ a:focus-visible { outline: 2px solid var(--link, var(--accent)); outline-offset:
 .hchip.cu-chip.bad { background: color-mix(in srgb, var(--deny) 30%, transparent); }
 .hchip.cu-chip.bad:hover { background: color-mix(in srgb, var(--deny) 42%, transparent); }
 .hchip.new-chip { flex: none; }   /* "+ New" always reads in full, however tight the bar */
-/* The chip you're stepping through: ‹ 2 of 3 asking you ›. */
+/* The chip you're stepping through: ‹ Asking you ›. */
 .hchip.nav { padding: 0 3px; gap: 2px; }
 .hchip.nav .hnav { display: inline-flex; align-items: center; gap: 7px; height: 100%; padding: 0 6px; color: inherit; font: inherit; }
 .hstep { width: 24px; height: 24px; border-radius: 50%; font-size: var(--type-title); line-height: 1; color: inherit; display: grid; place-items: center; }
