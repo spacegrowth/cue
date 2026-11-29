@@ -478,42 +478,45 @@ fn a_commit_that_moves_an_items_work_to_other_files_leaves_it_alone() {
     assert!(!desk(&w, &project)["decisions"].as_array().cloned().unwrap_or_default().iter().any(|d| d["text"].as_str().is_some_and(|t| t.contains("took its work back out"))));
 }
 
-/// `dir`'s pre-commit hook: refuses every commit saying `words` (none: it's taken out).
-pub(super) fn hook_says(dir: &std::path::Path, words: Option<&str>) {
+/// `dir`'s pre-commit hook, refusing every commit: Cue never runs it (#1052).
+pub(super) fn hook_refuses(dir: &std::path::Path) {
     let hook = dir.join(".git/hooks/pre-commit");
-    match words {
-        Some(w) => {
-            std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
-            std::fs::write(&hook, format!("#!/bin/sh\necho '{w}' >&2\nexit 1\n")).unwrap();
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        None => std::fs::remove_file(&hook).unwrap(),
-    }
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\nexit 1\n", dir.join(".git/hook-ran").display())).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// `dir` committing as `email` with no name: git refuses every commit ("empty ident name (for <email>)"); None puts
+/// the name back.
+fn no_name_as(dir: &std::path::Path, email: Option<&str>) {
+    git(dir, &["config", "user.name", if email.is_some() { "" } else { "T" }]);
+    git(dir, &["config", "user.email", email.unwrap_or("t@example.com")]);
 }
 
 #[test]
 fn a_commit_git_refuses_says_why_in_gits_words_and_a_rerun_says_it_again() {
     let w = World::new();
-    let (dir, project, id) = done_with(&w, |_, _, dir| hook_says(dir, Some("lint: a.txt has a tab")), writes_both);
+    let (dir, project, id) = done_with(&w, |_, _, dir| { hook_refuses(dir); no_name_as(dir, Some("a@example.com")) }, writes_both);
     let shown = item(&w, &project, "Header jumps");
     assert_eq!((shown["state"].as_str(), shown["finish"]["step"].as_str()), (Some("finishing"), Some("error")), "{shown}");
     assert_eq!(shown["stopped"], true, "the Desk lead's to settle, not yours (#483): {shown}");
     let q = shown["finish"]["question"].as_str().unwrap();
-    assert!(q.starts_with("Not committed: git didn't commit the files in") && q.ends_with(": lint: a.txt has a tab"), "{q}");
+    assert!(q.starts_with("Not committed: git didn't commit the files in") && q.ends_with("empty ident name (for <a@example.com>) not allowed"), "{q}");
 
     // Run the landing again, stopped once more: what stopped it this time.
-    hook_says(&dir, Some("lint: b.txt is too long"));
+    no_name_as(&dir, Some("b@example.com"));
     let it = w.hub().desk_item_act(&id, "rerun", "").unwrap();
     let it = serde_json::to_value(it).unwrap();
-    assert!(it["finish"]["question"].as_str().unwrap().ends_with(": lint: b.txt is too long"), "{it}");
+    assert!(it["finish"]["question"].as_str().unwrap().ends_with("empty ident name (for <b@example.com>) not allowed"), "{it}");
 
-    // The hook happy: running the landing again commits it.
+    // Git happy: running the landing again commits it, the planted hook still there and never run.
     let before = commits(&dir);
-    hook_says(&dir, None);
+    no_name_as(&dir, None);
     w.hub().desk_item_act(&id, "rerun", "").unwrap();
     assert_ne!(commits(&dir), before, "committed");
     assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
+    assert!(!dir.join(".git/hook-ran").exists(), "the repository's hook never ran");
 }
 
 #[test]

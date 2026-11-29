@@ -7,8 +7,13 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-/// What every run starts with: no file-system monitor, no pager, no lock files.
-const BASE: [&str; 5] = ["-c", "core.fsmonitor=false", "-c", "core.pager=cat", "--no-optional-locks"];
+/// What every run starts with: no file-system monitor, no pager, no hooks (a repository's own, `.git/hooks` or
+/// wherever its `core.hooksPath` says, are programs anyone who could write there planted), plain ssh (a repository's
+/// `core.sshCommand` is one too; a `GIT_SSH_COMMAND` Cue sets still wins), no lock files.
+const BASE: [&str; 9] = ["-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "core.hooksPath=/dev/null", "-c", "core.sshCommand=ssh", "--no-optional-locks"];
+/// The same for a shell script run on a machine: put first, every `git` after it in the script is a run with no hook,
+/// no file-system monitor and plain ssh.
+pub const SH_GIT: &str = "git() { command git -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.sshCommand=ssh \"$@\"; }\n";
 /// For a diff: no external diff program, no text conversion, no color.
 pub const QUIET_DIFF: [&str; 3] = ["--no-color", "--no-ext-diff", "--no-textconv"];
 /// The longest a run may take on a machine.
@@ -208,6 +213,66 @@ mod tests {
         run("", &d, &f, &[&["diff", "--numstat", "HEAD"][..], &QUIET_DIFF[..]].concat()).unwrap();
         let ran: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("ran-")).collect();
         assert!(ran.is_empty(), "these ran: {ran:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_hook_planted_in_the_repository_never_runs_and_neither_does_its_ssh() {
+        let dir = std::env::temp_dir().join(format!("cue-safegit-hooks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.canonicalize().unwrap().display().to_string();
+        let sh = |c: &str| assert!(Command::new("/bin/sh").arg("-c").arg(c).current_dir(&dir).status().unwrap().success(), "{c}");
+        sh("git init -q -b main && git config user.email t@t && git config user.name t && printf 'a\\n' > f.txt && git add f.txt && git commit -qm i && git branch side");
+        // Every hook a landing could set off, in .git/hooks and where core.hooksPath points, each leaving a file and
+        // refusing; and an ssh of the repository's own.
+        let mark = dir.join("ran");
+        std::fs::create_dir_all(&mark).unwrap();
+        for hooks in [dir.join(".git/hooks"), dir.join("planted")] {
+            std::fs::create_dir_all(&hooks).unwrap();
+            for h in ["pre-commit", "commit-msg", "prepare-commit-msg", "post-commit", "post-checkout", "post-merge", "pre-merge-commit", "reference-transaction", "pre-push", "pre-auto-gc"] {
+                let f = hooks.join(h);
+                std::fs::write(&f, format!("#!/bin/sh\ntouch '{}/{h}'\nexit 1\n", mark.display())).unwrap();
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+        }
+        let ssh = format!("touch '{}/ssh'; false", mark.display());
+        sh(&format!("git config core.sshCommand {}", sh_quote(&ssh)));
+        let ok = |args: &[&str]| assert_eq!(run("", &d, &[], args).unwrap().1, 0, "git {args:?}");
+        for hooks_path in [None, Some("planted")] {
+            if let Some(p) = hooks_path {
+                sh(&format!("git config core.hooksPath {p}"));
+            }
+            std::fs::write(dir.join("f.txt"), format!("{hooks_path:?}\n")).unwrap();
+            ok(&["add", "f.txt"]);
+            ok(&["commit", "-q", "-m", "work"]);
+            ok(&["switch", "-q", "side"]);
+            ok(&["merge", "-q", "--no-edit", "main"]);
+            ok(&["switch", "-q", "main"]);
+            let copy = dir.join(format!("copy-{}", hooks_path.is_some()));
+            ok(&["worktree", "add", "-q", "--detach", &copy.display().to_string(), "HEAD"]);
+            ok(&["update-ref", "refs/cue/x", "HEAD"]);
+        }
+        // A push over ssh: the repository's ssh isn't the one that runs (plain ssh to a host that isn't there fails).
+        let _ = run("", &d, &[], &["push", "-q", "nobody.invalid:x", "HEAD:refs/heads/x"]);
+        let ran: Vec<String> = std::fs::read_dir(&mark).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        assert!(ran.is_empty(), "these ran: {ran:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_scripts_git_runs_no_hook_either() {
+        let dir = std::env::temp_dir().join(format!("cue-safegit-shgit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".git-hooks")).unwrap();
+        let hook = dir.join(".git-hooks/pre-commit");
+        std::fs::write(&hook, "#!/bin/sh\ntouch hook-ran\nexit 1\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let script = format!("{SH_GIT}git init -q && git config core.hooksPath .git-hooks && git config user.email t@t && git config user.name t && touch a && git add a && git commit -qm i");
+        assert!(Command::new("/bin/sh").arg("-c").arg(&script).current_dir(&dir).status().unwrap().success());
+        assert!(!dir.join("hook-ran").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
