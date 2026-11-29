@@ -146,12 +146,13 @@ function deskItemFootNow(i, d) {
   return deskChatBox(key, to, line.pre, "");
 }
 /** A closed item's foot (#955): "Closed" and how, and Reopen, which puts it back on the Desk with the session that
- *  held it (a fresh one when that's closed or busy), its box back once it's at work. Picked: what builds it, and
- *  Reopen only once that's gone. Dropped: Reopen picks its kept copy up again. */
+ *  held it (a fresh one when that's closed or busy), its box back once it's at work. Picked: what builds it, and the
+ *  same Reopen (#1008: the build item carries on as it is; the pick is cleared on the reopened one); with no holder,
+ *  back to check once the build is gone. Dropped: Reopen picks its kept copy up again. */
 function deskClosedFoot(i) {
   const id = esc(i.id), built = !!i.picked && !!i.built_as && !!deskItemAnywhere(i.built_as);
   const why = i.state === "dropped" ? "dropped" : i.picked ? (built ? `you picked ${esc(i.picked)}; #${esc(i.built_as)} builds it` : `you picked ${esc(i.picked)}`) : "done";
-  const act = i.state === "dropped" ? (i.kept ? "pickup_kept" : "") : built ? "" : i.picked ? "reopen" : i.holder ? "reopen_closed" : "";
+  const act = i.state === "dropped" ? (i.kept ? "pickup_kept" : "") : i.holder ? "reopen_closed" : i.picked && !built ? "reopen" : "";
   const btn = act ? `<button class="btn small" data-desk-act="${act}" data-id="${id}">Reopen</button>` : "";
   return `<div class="dk-closed"><span><b>Closed</b> · ${why}</span>${btn}</div>`;
 }
