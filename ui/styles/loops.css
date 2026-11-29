@@ -586,8 +586,9 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpb-c { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 4px 0 9px; border-radius: var(--radius-qp); background: var(--panel-2); font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--ink); cursor: pointer; }
 .lpb-c:hover { background: color-mix(in srgb, var(--accent) 14%, var(--panel-2)); }
 .lpb-k { color: var(--muted); font-weight: 600; }
-.lpb-c select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: inherit; font: 600 var(--type-small)/var(--type-small-lh) var(--sans); padding: 0 14px 0 0; max-width: 220px; text-overflow: ellipsis; cursor: pointer; outline: none;
-  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-size: 4px 4px; background-position: right 5px center, right 1px center; background-repeat: no-repeat; }
+.lpb-c { position: relative; }
+.lpb-v { font-weight: 600; white-space: nowrap; padding-right: 5px; }
+.lpb-c select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
 .lpb-c:focus-within { outline: 2px solid var(--sel); outline-offset: 1px; }
 .lpb-row .grow { flex: 1; }
 .lpb-row .btn { height: 24px; }
@@ -595,3 +596,25 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 /* The loop's result and its asks at the end of its chat (option B): the run's card, as wide as a reply. */
 .lpv-chat > .lpv-endcard { margin: 14px 0 6px; }
 .lpv-chat > .lpv-endcard .lp-result { margin: 0; }
+
+/* Option B's proportions (#952): This loop's contents at B's compact width, whatever the column's: its tabs a track
+   sized to them, its sections and spend bars no wider than B's panel. */
+.lpv-c .lpv-rcard > .lpv-rhd b { display: inline-flex; align-items: center; gap: 8px; font-size: var(--type-title); }
+.lpv-c .lpv-rcard > .lpv-tabs { margin: 10px 0 0; padding: 0 18px 10px; }
+.lpv-c .lpv-rcard > .lpv-tabs > .tabtrk { flex: 0 1 380px; }
+.lpv-c .lpv-rcard .lpv-body { max-width: 380px; }
+.lpv-c .lpv-rcard .lpv-lim .lpv-bar { flex: 1 1 auto; }
+.lpv-c .lpv-nowr .lp-dots { color: var(--accent); }
+.lpv-c .lpv-sec > .lpv-txt { color: var(--ink); font-size: var(--type-body); }
+.lpv-c .lpv-sec > .lpv-meta { font-size: var(--type-small); }
+/* The chat's round bands: "Round 1 done · check failed, …", the check's words red when it failed. */
+.lpv-div > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lpv-div b { color: var(--ink); font-weight: 650; }
+.lpv-div .lpv-bad { color: var(--deny); font-weight: 600; }
+.lpv-div .lpv-ok { color: var(--accent); font-weight: 600; }
+/* The loop's box: ⌘↵ as a keycap beside Send. */
+.lpv-kbd { flex: none; align-self: center; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; font: var(--type-pill) var(--sans); color: var(--muted); }
+/* Your words in the loop's chat (its goal, your fixes): your bubble at the right, as in B. */
+.lpv-chat .lpv-you { margin: 10px 0 10px auto; width: fit-content; max-width: 78%; padding: 10px 14px; border-radius: 14px; background: var(--panel-2); }
+.lpv-chat .lpv-you .cv-you-text { font-size: var(--type-body); color: var(--ink); }
+.lpv-chat .lpv-you .mg-f { margin-top: 2px; text-align: right; }

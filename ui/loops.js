@@ -1015,7 +1015,7 @@ let lpQa = "";
 
 /** Pause and Stop while it runs (Resume while paused); Start or Run now when nothing runs. Quiet, top right. */
 function lpvActs(l, r) {
-  if (r && lpLive(r)) return `${r.status === "paused" ? lpBtn(r, "resume", "Resume", "small") : r.status === "working" || r.status === "limited" ? lpBtn(r, "pause", "Pause", "small") : ""}${lpBtn(r, "stop", "Stop", "small")}`;
+  if (r && lpLive(r)) return `${r.status === "paused" ? lpBtn(r, "resume", "Resume", "small") : r.status === "working" || r.status === "limited" ? lpBtn(r, "pause", "Pause", "small") : ""}${lpBtn(r, "stop", "Stop", "small deny")}`;
   return l ? `<button class="btn small" data-lp-start="${esc(l.id)}">${lpWhen(l) ? "Run now" : "Start"}</button>` : "";
 }
 
@@ -1230,10 +1230,11 @@ function lpvStrip(r, max) {
 function lpvNow(l, r) {
   const n = lpvWaitN(r), ended = r && lpEnded(r) && !lpWaitsOnYou(r);
   const word = !r ? "Not run yet" : r.status === "green" || r.status === "committed" ? "Passed" : lpLive(r) ? (r.status === "paused" ? "Paused" : n ? "Waiting on you" : "Working") : lpWaitsOnYou(r) ? "Waiting on you" : r.status === "stopped" ? "Stopped" : lpOutcome(r)[0].toUpperCase() + lpOutcome(r).slice(1);
-  const dot = n ? "ask" : r && lpLive(r) && r.status !== "paused" ? "work" : "stop";
+  const passed = r && (r.status === "green" || r.status === "committed");
+  const dot = passed ? "work" : n ? "ask" : r && lpLive(r) && r.status !== "paused" ? "work" : "stop";
   const sub = !r ? (l ? lpWhen(l) || "once" : "") : ended ? (r.status === "stopped" ? (LP_STOP_WORDS[r.stop] || "").toLowerCase() : `after ${lpPlural(r.round || 0, "round")}`) : lpRoundWords(r);
   const rd = !ended && lpvLastRd(r), last = rd && lpvCheckShort(rd);
-  const strip = r && !ended ? lpvStrip(r, r.max_rounds || LP_ROUNDS) : "";
+  const strip = r && !ended ? lpDots(r) : "";
   return `<div class="lpv-sec lpv-now">${lpvRh("Now")}<div class="lpv-nowr"><i class="dk-pdot ${dot}" aria-hidden="true"></i><b>${esc(word)}</b>${strip}${sub ? `<span class="lpv-meta">${esc(sub)}</span>` : ""}</div>`
     + `${last ? `<div class="lpv-meta">Last check: ${esc(last)}</div>` : ""}</div>`;
 }
@@ -1257,7 +1258,7 @@ function lpvNext(l, r) {
 function lpvRight(e) {
   const l = e.loop, r = lpvRunOf(e);
   const tabs = lpvTabs(e, r), tab = tabs.some(([t]) => t === lpTab) ? lpTab : "now";
-  const row = `<div class="dkn-stabs lpv-tabs" role="tablist">${tabs.map(([t, label, k]) => `<button class="dkn-stab${t === tab ? " on" : ""}" role="tab" aria-selected="${t === tab}" data-lpv-tab="${t}">${label}${k ? ` <span class="n">${k}</span>` : ""}</button>`).join("")}</div>`;
+  const row = `<div class="dkn-stabs lpv-tabs"><span class="tabtrk" role="tablist">${tabs.map(([t, label, k]) => `<button class="dkn-stab${t === tab ? " on" : ""}" role="tab" aria-selected="${t === tab}" data-lpv-tab="${t}">${label}${k ? ` <span class="n">${k}</span>` : ""}</button>`).join("")}</span></div>`;
   const sec = (head, body) => `<div class="lpv-sec">${lpvRh(head)}${body}</div>`;
   let body;
   if (tab === "rounds") body = r ? `${lpvRounds(r)}${(r.decisions || []).length ? sec("Decisions", lpvDecs(r) || "") : ""}` : `<div class="dk-empty">It hasn't run yet.</div>`;
@@ -1280,13 +1281,18 @@ function lpvRight(e) {
     body = `${l ? lpNoFolderLine(l) : ""}${lpvNow(l, r)}${lpvSpend(l, r)}${after}`
       + `${ended ? "" : `${sec("Done when", `<div class="lpv-txt">${done}</div>`)}${sec("Up next", `<div class="lpv-meta">${esc(lpvNext(l, r))}</div>`)}${acts ? `<div class="lpv-rcb">${acts}</div>` : ""}`}`;
   }
-  return `<div class="lpv-right lpv-col" data-loop-side="${esc(e.key)}"><div class="dk-card dkn-card lpv-rcard"><div class="lpv-rhd"><b>This loop</b></div>${row}`
+  return `<div class="lpv-right lpv-col" data-loop-side="${esc(e.key)}"><div class="dk-card dkn-card lpv-rcard"><div class="lpv-rhd"><b>${lpIcon(15)}This loop</b></div>${row}`
     + `<div class="dk-scroll lpv-rbody" data-scroll-key="lpv-right:${esc(e.key)}:${tab}"><div class="lpv-body lpv-${tab}">${body}</div></div></div></div>`;
 }
 /** At the end of the loop's chat (option B): what it asks you, each ask as its card; once it ends, its result card
  *  (Commit, Diff, Send fixes… or, stopped, what still fails and what you can do). */
 function lpvEndCard(r) {
   if (!r) return "";
+  // The round it ended on (or stopped at to ask you), as a band over its card, as Cue's messages band the rounds before.
+  const rd = (lpEnded(r) || lpvWaitN(r)) && lpvLastRd(r), band = rd ? lpvDoneBand(rd) : "";
+  return band + lpvEndCardOwn(r);
+}
+function lpvEndCardOwn(r) {
   if (lpvWaitN(r)) return `<div class="lpv-endcard lpv-wait" data-key="lpv-end">${lpvGate(r)}${lpLoopOf(r) ? lpLetNext(lpLoopOf(r), r) : ""}</div>`;
   return lpEnded(r) ? `<div class="lpv-endcard" data-key="lpv-end">${lpResult(r)}</div>` : "";
 }
@@ -1315,10 +1321,12 @@ let lpvChatSid = null, lpvChatEnd = true;
  *  pictures, the mic, its quick phrases and the suggested reply); Send (or Enter) goes to the session through the
  *  Desk's own send (deskSendBox). */
 function lpvBox(sid, s) {
-  const key = deskBoxKey({ sid }), sug = suggestionFor(sid);
-  const ph = "Tell its lead… it reads this at the next round";
-  return `<div class="foot">${boxHtml({ key, look: "composer", rows: 2, drop: true, placeholder: ph, sug, sugSid: sid, nowSid: sid, top: quickRow(`data-quick="${esc(key)}"`, "", "session"), send: { attrs: `data-desk-send="${esc(key)}"` } })}</div>`;
+  const key = deskBoxKey({ sid });
+  const top = `<div class="quick">${LP_PHRASES.map((p) => `<button class="qp" data-quick="${esc(key)}" data-phrase="${esc(p)}">${esc(p)}</button>`).join("")}</div>`;
+  return `<div class="foot lpv-foot">${boxHtml({ key, look: "composer", rows: 2, drop: true, lpOwn: true, placeholder: "Tell its lead… it reads this at the next round", top, extra: `<kbd class="lpv-kbd">⌘↵</kbd>`, send: { attrs: `data-desk-send="${esc(key)}"` } })}</div>`;
 }
+/** A loop's chat's quick phrases (option B), in place of yours: they go to its lead as any message does. */
+const LP_PHRASES = ["Keep going", "Run the tests", "What's left?"];
 /** Added: what goes to its lead at each run's start: your notes and what it learned, each whole with who and when,
  *  Edit and ×; + Add a note. */
 function lpvAdded(l, r) {
@@ -1362,21 +1370,27 @@ function lpvChangeWords(r, n, changes) {
  *  bubble with only the goal (Cue's standing rules left out: they're on the Rules tab); each later round's message as
  *  quiet divider lines ("Round 1 done · check failed, 10 of 12 pass · 8m · $0.70", "Round 2 started"), your fixes or
  *  your changed decisions as your bubble under them. What Cue sent each round is under it on the Steps tab. */
+/** The quiet band for a round that's done (option B): "Round 1 done · check failed, 10 of 12 pass · 8m · $0.70", the
+ *  check's words red when it failed, green-ink when it passed. `review`: the reviewer found more. */
+function lpvDoneBand(rd, review = false) {
+  const short = lpvCheckShort(rd), more = short && short !== "failed" && short !== "passed" ? `, ${esc(short)}` : "";
+  const check = review ? "the reviewer found more" : rd.pass === true ? `<span class="lpv-ok">check passed</span>${more}` : rd.pass === false ? `<span class="lpv-bad">check failed</span>${more}` : "";
+  const cost = [rd.work_ms ? lpDur(rd.work_ms) : "", (rd.usd || 0) + (rd.review_usd || 0) ? lpUsd((rd.usd || 0) + (rd.review_usd || 0)) : ""].filter(Boolean).map(esc);
+  return `<div class="lpv-div"><span>Round ${rd.n} done${[check, ...cost].filter(Boolean).map((x) => ` · ${x}`).join("")}</span></div>`;
+}
 function lpvCueSaid(r, e) {
   const t = deskSaid(String(e?.text ?? "")).trim();
   if (!t) return null;
   const div = (w) => `<div class="lpv-div">${esc(w)}</div>`;
-  const you = (text) => `<div class="cv-you lpv-you"><div class="cv-you-text">${esc(text).replace(/\n/g, "<br>")}</div><div class="mg-f"><span class="mg-st">You${e.at_ms ? ` · ${ago(e.at_ms)} ago` : ""}</span></div></div>`;
-  if (r.goal && t.startsWith(`${r.goal}\n\nThis is a loop Cue runs, up to ${r.max_rounds} round`)) return you(r.goal);
+  const you = (text, note = "") => `<div class="cv-you lpv-you"><div class="cv-you-text">${esc(text).replace(/\n/g, "<br>")}</div><div class="mg-f"><span class="mg-st">You${note}${e.at_ms ? ` · ${ago(e.at_ms)} ago` : ""}</span></div></div>`;
+  if (r.goal && t.startsWith(`${r.goal}\n\nThis is a loop Cue runs, up to ${r.max_rounds} round`)) return you(r.goal, " · started the loop");
   const got = lpvRoundMsg(r, t);
   if (!got) return null;
   const n = got.n, prev = (r.rounds || []).find((x) => x.n === n - 1), cur = (r.rounds || []).find((x) => x.n === n);
-  const short = prev && lpvCheckShort(prev);
-  const check = got.review ? "the reviewer found more" : got.notes == null && prev ? (prev.pass === true ? "check passed" : prev.pass === false ? `check failed${short && short !== "failed" ? `, ${short}` : ""}` : "") : "";
-  const cost = prev ? [prev.work_ms ? lpDur(prev.work_ms) : "", (prev.usd || 0) + (prev.review_usd || 0) ? lpUsd((prev.usd || 0) + (prev.review_usd || 0)) : ""] : [];
   const mine = got.notes != null ? cur?.notes || got.notes : got.changes ? lpvChangeWords(r, n, got.changes) : "";
   const how = got.notes != null ? " with your fixes" : got.changes ? " with your change" : "";
-  return `${div([`Round ${n - 1} done`, check, ...cost].filter(Boolean).join(" · "))}${div(`Round ${n} started${how}`)}${mine ? you(mine) : ""}`;
+  const done = prev ? lpvDoneBand(got.notes != null ? { ...prev, pass: null } : prev, !!got.review) : div(`Round ${n - 1} done`);
+  return `${done}<div class="lpv-div"><span><b>Round ${n}</b> started${esc(how)}</span></div>${mine ? you(mine) : ""}`;
 }
 /** The lead's chat, live, as the Desk draws a chat: the messages with what it does now under them, and the box, or its
  *  own ask's card while it asks. A reply opened in Read takes the chat's place. Its session gone: what it said last,
@@ -1393,7 +1407,8 @@ function lpvChat(e, r) {
   const rd = deskReader(s, asking || null);
   if (rd) return ["", rd];
   if (lpvChatSid !== sid) { lpvChatSid = sid; lpvChatEnd = true; }
-  const rows = deskChatRows(s, { you: (m, n) => lpvCueSaid(r, m) || (typeof deskCueNote === "function" ? deskCueNote(m, n) : null) }), where = whereNow(null, s);
+  // Cue's round messages stay in this chat as its bands (option B): not moved out to Activity as a Desk chat moves Cue's.
+  const rows = deskChatRows(s, { dkOut: false, you: (m, n) => lpvCueSaid(r, m) || (typeof deskCueNote === "function" ? deskCueNote(m, n) : null) }), where = whereNow(null, s);
   const foot = asking ? `<div class="dk-ask">${askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }))}</div>` : lpvBox(sid, s);
   const end = lpvEndCard(r);
   return [`<div class="dk-chat lpv-chat" data-scroll-key="lpv-chat:${esc(sid)}">${rows || where || end ? `${rows}${where}${end}` : `<div class="dk-empty">Nothing said yet.</div>`}</div>${foot}`, ""];
@@ -2993,8 +3008,8 @@ function lpBoxCan(sid) {
   return !!s && s.harness === "claude" && !!s.hosted && !s.machine && !lpRunOf(sid) && !(state.desk?.projects || []).some((d) => d.lead?.sid === sid);
 }
 const lpBoxChip = (key, on) => `<button class="qp lpb-chip${on ? " on" : ""}" data-lpb="${esc(key)}" aria-pressed="${on}">${lpIcon(12)}<span>Loop</span></button>`;
-/** One chip: its name, then its value as a pick. */
-const lpBoxPick = (key, k, name, opts, val) => `<label class="lpb-c"><span class="lpb-k">${name}</span><select data-lpb-set="${k}" data-key="${esc(key)}">${opts.map(([v, w]) => `<option value="${esc(String(v))}"${String(v) === String(val) ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>`;
+/** One chip: its name, then its value as a pick (the list laid over the chip, unseen, so the chip is as wide as its value). */
+const lpBoxPick = (key, k, name, opts, val) => `<label class="lpb-c"><span class="lpb-k">${name}</span><span class="lpb-v">${esc((opts.find(([v]) => String(v) === String(val)) || opts[0])[1])} ▾</span><select data-lpb-set="${k}" data-key="${esc(key)}" aria-label="${esc(name)}">${opts.map(([v, w]) => `<option value="${esc(String(v))}"${String(v) === String(val) ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>`;
 /** The loop prompt's row under the text (option B): Done when, Up to, Spend and Runs as chips, then Cancel and Start
  *  loop (Send's place: the box's own Send is hidden while it's a loop prompt). */
 function lpBoxRow(key, b, ready) {
@@ -3058,7 +3073,7 @@ if (typeof boxHtml === "function") {
   const boxHtmlOwn = boxHtml;
   boxHtml = (o) => {
     const top = o?.top || "", quick = top.includes('class="quick"');
-    if (o?.look !== "composer" || !o.key || o.held || !o.drop || !(quick || String(o.key).startsWith("s:"))) return boxHtmlOwn(o);
+    if (o?.look !== "composer" || o.lpOwn || !o.key || o.held || !o.drop || !(quick || String(o.key).startsWith("s:"))) return boxHtmlOwn(o);
     const sid = lpBoxSid(o.key);
     if (!lpBoxCan(sid)) { lpBox.delete(o.key); return boxHtmlOwn(o); }
     const b = lpBox.get(o.key);
