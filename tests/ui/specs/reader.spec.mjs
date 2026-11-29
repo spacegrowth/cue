@@ -103,8 +103,8 @@ test("Starred in Read (#1033): ☆ on the open doc stars it, Starred beside Rece
   await cue.override("read_doc", ({ path }) => ({ path, text: `# ${path}\n\nIt.`, modified_ms: 0 }));
   await page.evaluate(() => { readRemember("/x/a.md", null); readRemember("/x/b.md", null); });
   await page.locator('[data-view="read"]').click();
-  // Starred sits between Recent and New docs; empty, it says how to star.
-  await expect(page.locator(".rdv-tabs .seg button")).toHaveText(["Recent", "Starred", "New docs"]);
+  // Starred sits between Recent and New; empty, it says how to star.
+  await expect(page.locator(".rdv-tabs .seg button")).toHaveText(["Recent", "Starred", "New"]);
   await page.locator('[data-read-tab="starred"]').click();
   await expect(page.locator(".rdv-starred .quiet-line")).toContainText("Docs you star show here");
   await page.locator('[data-read-tab="recent"]').click();
