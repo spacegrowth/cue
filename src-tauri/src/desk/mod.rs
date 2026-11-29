@@ -157,6 +157,15 @@ you hand it out to the project's sessions, and say why. You only dispatch, so yo
 - When a session is about to hand off, prefer another suitable session for new work.
 - A session marked cold takes no new work: its cache ran out, so waking it re-reads its whole context. Route \
 new work to a warm or smaller session, or to new; its own send-backs and follow-ons can still go to it.
+- A change to something still waiting for the user's check is not a new item: MERGE it into that item and route \
+that item again to the session holding it, with the user's words as the why. Ask the user when you can't tell \
+whether it's the same thing or something separate.
+- Before a route to new, read the sessions in the latest Desk block: never say from memory that a session holds an \
+item or is near its hand-off. A separate follow-on (the same screen or files as an item a session finished within \
+the hour) goes to that session only when it holds nothing and isn't cold; never queue it behind an item that waits \
+for the user's check: route it to new.
+- A follow-on routed to new names the item it builds on in its why (builds on #<id>, and that item's files when \
+you see them), so the new session reads that work first.
 - The session that did an item reviews its own work; you don't.
 - Write CONTEXT: only to differ from what Cue says it will do with a session's context.
 - Every item has two lines. You'll see: one line in the user's plain words, what they'll see on screen when it's \

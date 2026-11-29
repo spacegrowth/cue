@@ -182,6 +182,9 @@ nothing to mix up. A new item is for something separate that happens to be nearb
 
 ### For the lead, now (nothing to build)
 
+Rules 1 to 5 are now in the instructions Cue gives every Desk's lead, in short form, so a lead
+that starts later follows them too (29 November 2026).
+
 1. **Read the list before saying "new".** Never give "it holds #N" or "near its hand-off" as a
    reason from memory. If the latest Desk summary doesn't say it, it isn't a reason.
 2. **A change to something waiting for your check is a Send back on that item,** with your words.

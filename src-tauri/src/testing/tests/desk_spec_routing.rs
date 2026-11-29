@@ -72,5 +72,9 @@ fn a_send_back_of_an_item_the_session_holds_isnt_a_third() {
 #[test]
 fn the_leads_instructions_say_one_item_per_session() {
     assert!(crate::desk::LEAD_SKILL.contains("One item per session, at work or waiting for the user's check"));
+    // #981: a change to an item being checked goes back to its holder, and a follow-on to new says what it builds on.
+    assert!(crate::desk::LEAD_SKILL.contains("A change to something still waiting for the user's check is not a new item"));
+    assert!(crate::desk::LEAD_SKILL.contains("never say from memory that a session holds an"));
+    assert!(crate::desk::LEAD_SKILL.contains("names the item it builds on in its why"));
     assert!(crate::desk::LEAD_SKILL.contains("A route to a busy session queues the item for it"));
 }
