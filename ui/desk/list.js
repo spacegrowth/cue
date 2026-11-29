@@ -516,11 +516,10 @@ document.addEventListener("pointerdown", deskQPress);
 
 /** Every draw sets the window's HTML afresh, which threw the Items list (and Progress) away and drew each row new
  *  several times a second while items were at work: each row's pulse started over and the row under the pointer lost
- *  its hover till the mouse moved, so the whole list blinked. Now the list's scroll box is lifted out before the window
- *  is drawn and put back after, brought up to date by key: a row whose HTML is the same is left exactly as it is, one
- *  that changed is updated in place, one that changed group is moved there (the same element), a new one goes in, a
- *  gone one comes out. */
-const DESK_KEPT_LISTS = '.dk-items > .dk-scroll[data-scroll-key], .dkn-card > .dk-scroll[data-scroll-key], .dk-prog > .dk-scroll[data-scroll-key]';
+ *  its hover till the mouse moved, so the whole list blinked. Now the list's scroll box stays in the page (the window is
+ *  drawn around it, chat/patch.js drawAround) and is brought up to date by key: a row whose HTML is the same is left
+ *  exactly as it is, one that changed is updated in place, one that changed group is moved there (the same element,
+ *  gliding there: board_motion.js), a new one goes in, a gone one comes out. */
 /** A child's key among its siblings: an item's row by its id (the same row anywhere in the list), a group's head and
  *  body by the group, a Progress row by its item; anything else by its class and place among those of its kind. */
 function deskKeepKey(el, n) {
@@ -544,64 +543,91 @@ function deskKeepAttrs(a, b) {
   if (a.classList.contains("moving")) b.classList.add("moving");
   morphAttrs(a, b);
 }
-/** `live`'s children made to match `fresh`'s, by key. `pool`: every row of the list as it was, by key, so a row
- *  that changed group is the same element in its new place. `spare`: where a row waits that left its group before
- *  the group it goes to is reached. */
 /** A move that keeps the row's state where it can: a row in a box taken out already (a feature's pieces) just goes in. */
 const deskKeepMove = (parent, node, before) => (node.isConnected ? moveTo(parent, node, before) : parent.insertBefore(node, before));
+/** The places in `pos` (old places, -1 for none) that stay put: the longest run already in order (#996), so a row
+ *  that moved is the one moved, not every row it passed. WebKit has no moveBefore: a row moved is taken out and put
+ *  back, which drops its hover and starts its pulse over. */
+function deskKeepStay(pos) {
+  const tails = [], from = new Array(pos.length).fill(-1);
+  pos.forEach((p, x) => {
+    if (p < 0) return;
+    let lo = 0, hi = tails.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (pos[tails[m]] < p) lo = m + 1; else hi = m; }
+    if (lo > 0) from[x] = tails[lo - 1];
+    tails[lo] = x;
+  });
+  const stay = new Set();
+  for (let x = tails.at(-1) ?? -1; x >= 0; x = from[x]) stay.add(x);
+  return stay;
+}
+/** A row from elsewhere in the list (`pool`) not taken yet. */
+const deskKeepFromPool = (pool, k) => pool.get(k)?.find((n) => !n._deskUsed) || null;
+/** `live`'s children made to match `fresh`'s, by key. `pool`: every row of the list as it was, by key, so a row
+ *  that changed group is the same element in its new place (a group that's new too gets it). `spare`: where a row
+ *  waits that left its group before the group it goes to is reached. */
 function deskKeepPatch(live, fresh, pool, spare) {
-  const kids = [...fresh.children], keys = deskKeepKeys(fresh), want = new Set(keys);
+  const kids = [...fresh.children], keys = deskKeepKeys(fresh);
   const old = new Map();
   deskKeepKeys(live).forEach((k, x) => { const c = live.children[x]; if (!old.has(k)) old.set(k, c); });
-  for (const [k, c] of [...old]) if (!want.has(k)) { old.delete(k); if (k.startsWith("i:")) deskKeepMove(spare, c, null); else c.remove(); }
-  // Placed in order after `prev`: worked out afresh each time, as a group further in can take a row from here (a
-  // feature's piece that's also listed on its own).
-  let prev = null;
-  const at = () => (prev ? prev.nextElementSibling : live.firstElementChild);
-  kids.forEach((f, x) => {
+  // Each fresh child's element: the one here by its key, a row from elsewhere in the list, or none (the fresh one goes in).
+  const nodes = kids.map((f, x) => {
     const k = keys[x];
-    let node = old.get(k);
+    let node = old.get(k) || null;
     old.delete(k);
-    if (node && node.parentNode !== live) node = null;
-    if (!node && k.startsWith("i:")) node = pool.get(k)?.find((n) => !n._deskUsed);
-    if (!node) { live.insertBefore(f, at()); f._html = f.outerHTML; f._deskUsed = true; prev = f; return; }
-    node._deskUsed = true;
-    if (node !== at()) deskKeepMove(live, node, at());
-    prev = node;
+    if (node && (node.parentNode !== live || node._deskUsed)) node = null;
+    if (!node && k.startsWith("i:")) node = deskKeepFromPool(pool, k);
+    if (node) node._deskUsed = true;
+    return node;
+  });
+  // Not in the fresh draw: a row waits aside in case a later group takes it; anything else goes.
+  const used = new Set(nodes.filter(Boolean));
+  for (const c of [...live.children]) if (!used.has(c)) { if (c.matches(".dk-it[data-desk-item]")) deskKeepMove(spare, c, null); else c.remove(); }
+  // In order, moving only what's out of it; placed from the end, each before the one after it.
+  const here = [...live.children], stay = deskKeepStay(nodes.map((n) => (n ? here.indexOf(n) : -1)));
+  let next = null;
+  for (let x = kids.length - 1; x >= 0; x--) {
+    const n = nodes[x] || kids[x];
+    if (stay.has(x) || (n.parentNode === live && n.nextElementSibling === next)) { next = n; continue; }
+    if (nodes[x]) deskKeepMove(live, n, next);
+    else live.insertBefore(n, next);
+    next = n;
+  }
+  kids.forEach((f, x) => {
+    const node = nodes[x];
+    if (!node) {
+      // New here (a group that wasn't drawn before): rows it holds that were elsewhere in the list are those elements.
+      f._html = f.outerHTML;
+      f._deskUsed = true;
+      for (const r of f.querySelectorAll(".dk-it[data-desk-item]")) {
+        const p = deskKeepFromPool(pool, `i:${r.dataset.deskItem}`);
+        if (!p) continue;
+        p._deskUsed = true;
+        const h = r.outerHTML;
+        r.replaceWith(p);
+        if ((p._html ?? p.outerHTML) !== h) { morph(p, r); p._html = h; }
+      }
+      return;
+    }
     const h = f.outerHTML;
     if ((node._html ?? node.outerHTML) === h) return;
     node._html = h;
     if (node.matches(DESK_KEEP_INSIDE) && f.matches(DESK_KEEP_INSIDE)) { deskKeepAttrs(node, f); deskKeepPatch(node, f, pool, spare); }
     else morph(node, f);   // a row or a header: in place where its shape is the same (chat/patch.js)
   });
-  // Left over: not in the fresh draw (a duplicate key). A row waits aside in case a later group takes it.
-  for (let c = at(); c; ) { const next = c.nextElementSibling; if (c.matches(".dk-it[data-desk-item]")) deskKeepMove(spare, c, null); else c.remove(); c = next; }
 }
-/** Before the window's HTML is set: the lists lifted out, by their scroll key. */
-function deskListsLift() {
-  const kept = new Map();
-  for (const el of document.querySelectorAll(DESK_KEPT_LISTS)) { moveTo(parkSpot(), el); kept.set(el.dataset.scrollKey, el); }
-  return kept;
-}
-/** After: each list back in its fresh place, brought up to date; one not drawn any more is dropped. */
-function deskListsSettle(kept) {
-  if (!kept?.size) return;
-  for (const fresh of document.querySelectorAll(DESK_KEPT_LISTS)) {
-    const el = kept.get(fresh.dataset.scrollKey);
-    if (!el) continue;
-    kept.delete(fresh.dataset.scrollKey);
-    const pool = new Map();
-    for (const r of el.querySelectorAll(".dk-it[data-desk-item]")) { r._deskUsed = false; const k = `i:${r.dataset.deskItem}`; pool.set(k, [...(pool.get(k) || []), r]); }
-    for (const c of el.querySelectorAll("*")) c._deskUsed = false;
-    const spare = document.createElement("div");
-    spare.hidden = true;
-    document.body.append(spare);
-    deskKeepAttrs(el, fresh);
-    deskKeepPatch(el, fresh, pool, spare);
-    fresh.replaceChildren();
-    moveBack(fresh.parentNode, el, fresh);
-    fresh.remove();
-    spare.remove();
-  }
-  for (const el of kept.values()) el.remove();
+/** The Items list (or Progress) kept in place through a draw, brought up to date from the fresh one (chat/patch.js
+ *  drawAround, #996). It used to be lifted out before the window was drawn and put back after: without moveBefore
+ *  (WebKit) that took every row out of the page and back several times a second while items were at work, so the
+ *  row under the pointer lost its hover, its buttons blinked and every pulse started over. */
+function deskListPatch(el, fresh) {
+  const pool = new Map();
+  for (const r of el.querySelectorAll(".dk-it[data-desk-item]")) { const k = `i:${r.dataset.deskItem}`; pool.set(k, [...(pool.get(k) || []), r]); }
+  for (const c of el.querySelectorAll("*")) c._deskUsed = false;
+  const spare = document.createElement("div");
+  spare.hidden = true;
+  document.body.append(spare);
+  deskKeepAttrs(el, fresh);
+  deskKeepPatch(el, fresh, pool, spare);
+  spare.remove();
 }

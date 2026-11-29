@@ -265,23 +265,29 @@ async function attach(key, files) {
 // never taken out: the window is drawn around it. Each element from the window down to the chat stays where it is (its
 // attributes as the draw has them), what beside them the draw has as it was stays too and the rest is replaced, and the chat's messages are brought up to date
 // by key (patchKids): only what's new or changed is touched.
-/** The chats kept in place: where one sits and what names it (its dataset key). */
+/** The chats kept in place: where one sits, what names it (its dataset key), and how it's brought up to date (its
+ *  messages by key, or the Desk's Items list and Progress by their rows: desk/list.js deskListPatch, #996). */
 // The Desk's reader (desk/page.js deskReader) is kept as a chat is: drawn afresh, its bar and buttons went and came back
 // on every redraw while it was open. So is the lead's Decisions, Activity or Away tab (desk/view.js): drawn
 // afresh, a redraw for something elsewhere (its steps landing late) replaced the card's tab row too.
-const KEPT_IN_PLACE = [[".dk-ipane [data-thread-for]", "threadFor"], [".dk-chat[data-desk-chat]", "deskChat"], [".dk-rd[data-scroll-key]", "scrollKey"], [".dk-ptabs + .dk-pane[data-scroll-key]", "scrollKey"]];
+const keptChat = (live, fresh) => patchKids(live, fresh, false);
+const keptList = (live, fresh) => deskListPatch(live, fresh);
+const KEPT_IN_PLACE = [[".dk-ipane [data-thread-for]", "threadFor", keptChat], [".dk-chat[data-desk-chat]", "deskChat", keptChat],
+  [".dk-rd[data-scroll-key]", "scrollKey", keptChat], [".dk-ptabs + .dk-pane[data-scroll-key]", "scrollKey", keptChat],
+  [".dk-items > .dk-scroll[data-scroll-key]", "scrollKey", keptList], [".dkn-card > .dk-scroll[data-scroll-key]", "scrollKey", keptList],
+  [".dk-prog > .dk-scroll[data-scroll-key]", "scrollKey", keptList]];
 /** The chats kept by the last draw: their pulsing dots carry on as they are (app/render.js replayMotion). */
 let keptInPlace = [];
 /** `root`'s HTML set to `html`, with each Desk chat on screen kept in place where the draw has it too. Returns the
  *  chats kept. A chat whose place changed shape (another page, another tab) is drawn afresh. */
 function drawAround(root, html) {
-  const live = KEPT_IN_PLACE.flatMap(([q, k]) => [...root.querySelectorAll(q)].map((el) => ({ el, q, k })));
+  const live = KEPT_IN_PLACE.flatMap(([q, k, patch]) => [...root.querySelectorAll(q)].map((el) => ({ el, q, k, patch })));
   if (!live.length) { root.innerHTML = html; return (keptInPlace = []); }
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
   // Each fresh element on the way down to a kept chat, paired with the live one it stands for.
   const pairs = new Map(), chain = new Set(), ends = new Map();
-  for (const { el, q, k } of live) {
+  for (const { el, q, k, patch } of live) {
     const f = [...tpl.content.querySelectorAll(q)].find((x) => x.dataset[k] === el.dataset[k]);
     if (!f) continue;
     const way = [];
@@ -289,7 +295,7 @@ function drawAround(root, html) {
     while (l !== root && x && x !== tpl.content && l.nodeName === x.nodeName && (!pairs.has(x) || pairs.get(x) === l)) { way.push([x, l]); l = l.parentNode; x = x.parentNode; }
     if (l !== root || x !== tpl.content) continue;
     for (const [a, b] of way) { pairs.set(a, b); chain.add(b); }
-    ends.set(el, f);
+    ends.set(el, patch);
   }
   if (!ends.size) { root.replaceChildren(tpl.content); return (keptInPlace = []); }
   // Beside the way down, a part the draw has exactly as it is on screen (a page's heading, its back button) stays too:
@@ -317,7 +323,7 @@ function drawAround(root, html) {
       if (m === at) at = at.nextSibling;
       else l.insertBefore(m, at);   // out of order: moved (rare: the page's parts don't swap places)
       morphAttrs(m, c);
-      if (ends.has(m)) patchKids(m, c, false);
+      if (ends.has(m)) ends.get(m)(m, c);
       else fill(m, c);
     }
     drop(null);

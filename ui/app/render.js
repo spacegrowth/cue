@@ -214,9 +214,7 @@ function drawWindow() {
   </div>${overlaysHtml()}`;
   const root = document.getElementById("app");
   const editors = liftDraftEditors(root);
-  const lists = typeof deskListsLift === "function" ? deskListsLift() : null;   // the Desk's Items and Progress, kept (desk/list.js)
-  drawAround(root, html);   // the Desk's open chat kept where it is, drawn around (chat/patch.js)
-  if (lists) deskListsSettle(lists);
+  drawAround(root, html);   // the Desk's open chat, Items list and Progress kept where they are, drawn around (chat/patch.js)
   settleDraftEditors(root, editors);
   return lifted;
 }
