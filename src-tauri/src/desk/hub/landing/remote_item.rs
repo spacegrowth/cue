@@ -462,13 +462,14 @@ impl Hub {
     }
 
     /// Whether Desk `project`'s items on another machine work on a branch of their own there, landed from here at their
-    /// DONE (its items land from copies): its main checkout here, the main line's branch, the remote it's pushed to,
-    /// and how it lands.
+    /// DONE (the Desk lands its items itself: not by pull request, nor by you): its main checkout here, the main line's
+    /// branch, the remote it's pushed to, and how it lands. However its items work on this Mac (#1019): in the shared
+    /// folder too, else a DONE there went to check with nothing of it here.
     pub(crate) fn remote_branch_of(&self, project: &str) -> Option<(String, String, String, crate::desk::lands::Lands)> {
         let local = self.desk_folder(project)?;
         let (repo, onto) = main_checkout(&local).filter(|(_, b)| !b.is_empty())?;
         let l = crate::desk::lands::lands_of(project, &repo);
-        if l.at != "copy" || l.how == "owner" || l.how == "pr" {
+        if l.how == "owner" || l.how == "pr" {
             return None;
         }
         let remote = remote_of("", &repo, &onto)?;
@@ -477,19 +478,50 @@ impl Hub {
 
     /// The folder a new session for item `id` starts in on a machine (#679): a copy of its own in the Desk's clone
     /// `folder` there, on its branch, when the Desk's items work in copies (however they land: from here, by pull
-    /// request or by you); else the clone. Two items on one machine never share a folder, so one's work can't land
-    /// under the other's name. Copies there of closed items whose sessions are gone are cleared as it's made. Err: why
-    /// it can't start, as the item says.
+    /// request or by you) or land from here at all (#1019: in the shared folder too); else the clone. Two items on one
+    /// machine never share a folder, so one's work can't land under the other's name. Copies there of closed items
+    /// whose sessions are gone are cleared as it's made. Err: why it can't start, as the item says.
     pub(crate) fn remote_start_dir(&self, project: &str, id: &str, machine: &str, folder: &str) -> Result<String, String> {
         let code = self.read(|st| st.desk.item(id).is_some_and(|i| !crate::desk::hub::landing::unlanded::rules_out_code(&i.done_when)));
         let Some(local) = code.then(|| self.desk_folder(project)).flatten() else { return Ok(folder.to_string()) };
         let Some((repo, onto)) = main_checkout(&local).filter(|(_, b)| !b.is_empty()) else { return Ok(folder.to_string()) };
-        if crate::desk::lands::lands_of(project, &repo).at != "copy" {
+        let l = crate::desk::lands::lands_of(project, &repo);
+        if l.at != "copy" && (l.how == "owner" || l.how == "pr") {
             return Ok(folder.to_string());
         }
         let Some(there) = remote_of(machine, folder, &onto).or_else(|| remote_of("", &repo, &onto)) else { return Ok(folder.to_string()) };
         let keep = self.read(|st| copies_kept_on(st, machine, id));
         crate::desk::hub::landing::remote_setup::own_copy(machine, folder, id, &format!("desk/{id}"), &there, &onto, &keep)
+    }
+
+    /// Item `id`, said DONE by a holder on another machine with no branch work set up for it (started before its
+    /// Desk landed such work from the shared folder, #1019): set up now, on `desk/<id>` in its holder's folder there,
+    /// with the branch and commit its DONE named, so it lands here like any such item instead of going to check with
+    /// nothing of it here. Nothing for a plan or doc, or a Desk that doesn't land its items itself.
+    pub(crate) fn remote_adopt(&self, id: &str) {
+        let found = self.read(|st| {
+            let it = st.desk.item(id).filter(|i| i.remote.is_none() && i.tree.is_none() && i.copy_on.is_none() && i.state == "finishing")?;
+            if crate::desk::hub::landing::unlanded::rules_out_code(&it.done_when) {
+                return None;
+            }
+            let s = st.sessions.get(it.holder.as_ref()?.to()).filter(|s| !s.origin.machine.is_empty() && !s.origin.cwd.is_empty())?;
+            let said = it.said.iter().rev().find_map(|x| crate::desk::parse::done_names(&x.text, id)).unwrap_or_default();
+            Some((it.project.clone(), s.origin.machine.clone(), s.origin.cwd.clone(), said))
+        });
+        let Some((project, machine, folder, (said_branch, said_commit))) = found else { return };
+        let Some((_, onto, remote, _)) = self.remote_branch_of(&project) else { return };
+        let r = RemoteWork { machine, folder, branch: format!("desk/{id}"), remote, onto, said_branch, said_commit, ..Default::default() };
+        let it = self.desk_saving(|| {
+            let it = self.write(|st| {
+                let i = st.desk.item_mut(id).filter(|i| i.remote.is_none())?;
+                i.remote = Some(r);
+                Some(i.clone())
+            });
+            it.inspect(crate::db::desk_put_item)
+        });
+        if it.is_some() {
+            self.changed();
+        }
     }
 
     /// Item `id`'s DONE, when its work is on another machine: pushed from there, fetched here and put in the landing
@@ -580,22 +612,15 @@ impl Hub {
         true
     }
 
-    /// Step 4: pushed from there (its own branch only, never main), then fetched here and compared. The main checkout
-    /// here, its branch and the commit; None: said on the item.
+    /// Step 4: pushed from there (its own branch only, never main), then fetched here and compared; with the Desk set
+    /// to never send work to GitHub (#1019), nothing is pushed: fetched here straight from the machine. The main
+    /// checkout here, its branch and the commit; None: said on the item.
     fn remote_pushed(&self, it: &DeskItem, r: &RemoteWork, there: &str, now: u64) -> Option<(String, String, String)> {
         let (m, dir, branch, id) = (r.machine.as_str(), r.folder.as_str(), r.branch.as_str(), it.id.as_str());
         let Some(sha) = git(m, dir, &[], &["rev-parse", &format!("refs/heads/{branch}")]).map(|s| s.trim().to_string()) else {
             self.remote_wait(id, NOT_ANSWERING);
             return None;
         };
-        // No prompt for a password: a push that needs one fails, said on the item. (The clone's own ssh settings stay.)
-        let env = [("GIT_TERMINAL_PROMPT", "0")];
-        if let Err(e) = git_said(m, dir, &env, &["push", "-q", there, &format!("+refs/heads/{branch}:refs/heads/{branch}")]) {
-            let shown = crate::machines::display_name(m);
-            self.remote_stuck(id, &because(format!("{NO_BRANCH}: not pushed from {shown}"), &e));
-            return None;
-        }
-        self.remote_set(id, |r| (r.sha, r.pushed_at) = (sha.clone(), now));
         let Some(local) = self.desk_folder(&it.project) else {
             self.remote_stuck(id, "Cue can't find this Desk's repository here");
             return None;
@@ -604,16 +629,46 @@ impl Hub {
             self.remote_stuck(id, "The main checkout here isn't on a branch");
             return None;
         };
-        let here = remote_of("", &repo, &onto).unwrap_or_else(|| r.remote.clone());
-        if let Err(e) = self.net_git(&repo, &["fetch", "-q", &here, &format!("+refs/heads/{branch}:{}", fetched_ref(id))]) {
-            self.remote_stuck(id, &because(format!("{NO_BRANCH}: not fetched here"), &e));
-            return None;
+        let shown = crate::machines::display_name(m);
+        if crate::desk::lands::lands_of(&it.project, &repo).push == "never" {
+            if let Err(e) = self.fetch_from_machine(&repo, m, dir, branch, id) {
+                self.remote_stuck(id, &because(format!("{NO_BRANCH}: not fetched here from {shown}"), &e));
+                return None;
+            }
+        } else {
+            // No prompt for a password: a push that needs one fails, said on the item. (The clone's own ssh settings stay.)
+            let env = [("GIT_TERMINAL_PROMPT", "0")];
+            if let Err(e) = git_said(m, dir, &env, &["push", "-q", there, &format!("+refs/heads/{branch}:refs/heads/{branch}")]) {
+                self.remote_stuck(id, &because(format!("{NO_BRANCH}: not pushed from {shown}"), &e));
+                return None;
+            }
+            self.remote_set(id, |r| (r.sha, r.pushed_at) = (sha.clone(), now));
+            let here = remote_of("", &repo, &onto).unwrap_or_else(|| r.remote.clone());
+            if let Err(e) = self.net_git(&repo, &["fetch", "-q", &here, &format!("+refs/heads/{branch}:{}", fetched_ref(id))]) {
+                self.remote_stuck(id, &because(format!("{NO_BRANCH}: not fetched here"), &e));
+                return None;
+            }
         }
         if rev(&repo, &fetched_ref(id)).as_deref() != Some(sha.as_str()) || (!r.said_commit.is_empty() && !sha.starts_with(&r.said_commit)) {
-            self.remote_stuck(id, &format!("{NO_BRANCH}: the remote's {branch} isn't the commit pushed"));
+            self.remote_stuck(id, &format!("{NO_BRANCH}: the {branch} fetched isn't the commit on {shown}"));
             return None;
         }
         Some((repo, onto, sha))
+    }
+
+    /// Item `id`'s `branch` in the clone `dir` on `machine` fetched into `repo` here as its fetched ref, over ssh to
+    /// the machine itself (the connection Cue shares with it), nothing sent anywhere else (#1019).
+    fn fetch_from_machine(&self, repo: &str, machine: &str, dir: &str, branch: &str, id: &str) -> Result<(), String> {
+        let host = crate::machines::get(machine).map(|m| m.host).ok_or_else(|| format!("Cue doesn't know a machine called {machine}"))?;
+        let ssh = std::iter::once(crate::machines::ssh_program().display().to_string()).chain(crate::machines::shared().iter().map(|a| a.to_string())).chain(["-o".into(), "BatchMode=yes".into()]).collect::<Vec<_>>().join(" ");
+        let url = format!("{host}:{dir}");
+        let mut cmd = std::process::Command::new(crate::safe_git::git_bin());
+        cmd.args(["-C", repo, "fetch", "-q", "--no-tags", &url, &format!("+refs/heads/{branch}:{}", fetched_ref(id))]).env("GIT_SSH_COMMAND", ssh);
+        let out = self.net_run(&mut cmd)?;
+        if out.status.success() {
+            return Ok(());
+        }
+        Err(crate::safe_git::last_words(&String::from_utf8_lossy(&out.stderr)))
     }
 
     /// Step 5: a copy of its own here (`repo`, onto `onto`), on the fetched commit `sha`, and into the landing line.
@@ -801,6 +856,14 @@ impl Hub {
         if guessed_email(m, dir, &range).is_some() {
             return;
         }
+        let local = self.desk_folder(&it.project).and_then(|l| main_checkout(&l)).filter(|(_, b)| !b.is_empty());
+        // Never sent to GitHub (#1019): only fetched here, straight from the machine.
+        if let Some((repo, _)) = local.as_ref().filter(|(repo, _)| crate::desk::lands::lands_of(&it.project, repo).push == "never") {
+            if let Err(e) = self.fetch_from_machine(repo, m, dir, branch, id) {
+                eprintln!("cue: desk: #{id}'s work not fetched here at a stop: {e}");
+            }
+            return;
+        }
         if let Err(e) = git_said(m, dir, &[("GIT_TERMINAL_PROMPT", "0")], &["push", "-q", &there, &format!("+{head}:refs/heads/{branch}")]) {
             eprintln!("cue: desk: #{id} not pushed at a stop: {e}");
             return;
@@ -808,7 +871,7 @@ impl Hub {
         let now = now_ms();
         self.remote_set(id, |r| (r.sha, r.pushed_at) = (head.clone(), now));
         // Fetched here too, so a holder here can start from it without the network.
-        if let Some((repo, onto)) = self.desk_folder(&it.project).and_then(|l| main_checkout(&l)).filter(|(_, b)| !b.is_empty()) {
+        if let Some((repo, onto)) = local {
             let here = remote_of("", &repo, &onto).unwrap_or_else(|| r.remote.clone());
             if let Err(e) = self.net_git(&repo, &["fetch", "-q", &here, &format!("+refs/heads/{branch}:{}", fetched_ref(id))]) {
                 eprintln!("cue: desk: #{id}'s push not fetched here: {e}");

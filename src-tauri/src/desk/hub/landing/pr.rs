@@ -271,11 +271,13 @@ impl Hub {
 
     /// `cmd` run with nothing to ask on (no password prompt from git, ssh or gh) and cut off past the cap, killed by
     /// its own PID: a remote that doesn't answer is said as such, never waited on for good.
-    fn net_run(&self, cmd: &mut Command) -> Result<std::process::Output, String> {
+    pub(crate) fn net_run(&self, cmd: &mut Command) -> Result<std::process::Output, String> {
         let ms = self.read(|st| st.desk.net_cap_ms);
         let cap = if ms == 0 { NET_CAP } else { Duration::from_millis(ms) };
         cmd.env("GIT_TERMINAL_PROMPT", "0").env("GH_PROMPT_DISABLED", "1").stdin(Stdio::null());
-        if std::env::var_os("GIT_SSH_COMMAND").is_none() {
+        // One the caller set (a fetch straight from another machine, remote_item.rs) stays.
+        let set = cmd.get_envs().any(|(k, v)| k == "GIT_SSH_COMMAND" && v.is_some());
+        if !set && std::env::var_os("GIT_SSH_COMMAND").is_none() {
             cmd.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
         }
         crate::terminal::focus::capped(cmd, cap).map_err(|e| e.to_string())

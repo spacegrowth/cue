@@ -233,6 +233,7 @@ impl Hub {
             return;
         }
         // Worked on another machine: its branch pushed from there and fetched here first.
+        self.remote_adopt(id);
         if self.desk_remote_done(id) {
             return;
         }
