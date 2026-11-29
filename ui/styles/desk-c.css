@@ -103,10 +103,10 @@
 .dkn-mach > span { overflow: hidden; text-overflow: ellipsis; }
 .dkn-mach svg { flex: none; width: 12px; height: 12px; }
 .dkn-ss.on .dkn-mach { color: var(--on-sel); opacity: .75; }
-/* An idle row on one line: its name, then its words at the right. */
+/* An idle row on one line: its name, then its words at the right, whole (#1028): a long name gives way first. */
 .dkn-ss.one { flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px; }
 .dkn-ss.one > .dkn-n { flex: 1 1 auto; }
-.dkn-ss.one > .dkn-s { margin-left: 0; flex: 0 1 auto; max-width: 60%; }
+.dkn-ss.one > .dkn-s { margin-left: 0; flex: 0 0 auto; max-width: 70%; }
 .dkn-foot { flex: none; padding: 10px 10px 2px; border-top: 1px solid color-mix(in srgb, var(--on-bg) 12%, transparent); }
 .dkn-alls { color: var(--on-bg-muted); font-weight: 600; }
 .dkn-alls:hover { color: var(--on-bg); }

@@ -99,6 +99,29 @@ test("idle rows say just #item · idle Nm, and THIS MAC's busy count counts only
   await expect(side.locator(".dkn-mg.dkn-msub").first()).toHaveText(new RegExp(`^THIS MAC· ${working} (of \\d+ )?busy$`));
 });
 
+// #1028: a session whose turn is over while its script runs says so in plain words after its item, no pill, and the
+// words fit the row whole at the usual width (the name gives way first).
+test("an idle row with a script running says #item · 1 script running, no pill, nothing cut", async ({ page, cue }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await open(page, cue);
+  await cue.change((st) => {
+    const site = st.sessions.find((x) => x.session_id === "site"), t = Date.now();
+    st.sessions.push({ ...site, session_id: "cue-1015-2", project: "cue", name: "cue-1015-2", machine: "", state: "waiting", running: null, scripts: 1, background: 1, agent_pid: 9000006, since_ms: t - 3 * 60000, thread: [] });
+    st.sessions.push({ ...site, session_id: "failer", project: "cue", name: "failer", machine: "", state: "waiting", running: null, scripts: 0, background: 0, task_failed_ms: t - 60000, agent_pid: 9000007, since_ms: t - 2 * 60000, thread: [] });
+    const d = st.desk.projects.find((x) => x.project === "cue");
+    d.members.push("cue-1015-2", "failer");
+    d.items.push({ id: "1020", project: "cue", kind: "bug", title: "Script runs on", state: "to_check", holder: { kind: "session", sid: "cue-1015-2", name: "cue-1015-2" }, updated: Math.floor(t / 1000) });
+  });
+  const side = page.locator(".dkn-side");
+  const row = side.locator('[data-desk-chat-of="cue-1015-2"]');
+  await expect(row.locator(".dkn-s")).toHaveText("#1020 · 1 script running");
+  await expect(side.locator('[data-desk-chat-of="failer"] .dkn-s')).toHaveText("a script failed");
+  await expect(side.locator(".dkn-ss .bg-pill")).toHaveCount(0);
+  await expect(side.locator(".dkn-ss .dkn-s", { hasText: "your turn" })).toHaveCount(0);
+  const cut = await row.locator(".dkn-s").evaluate((el) => el.scrollWidth > el.clientWidth);
+  expect(cut).toBe(false);
+});
+
 // 692dc421: the lead's chat has no panel (no Now in a panel, no Hide panel); the strip, always shown, carries the count.
 test("one count: the lead's strip says Blocked on you and Waiting on you together, with no count in the header; the lead's chat has no panel", async ({ page, cue }) => {
   await open(page, cue);

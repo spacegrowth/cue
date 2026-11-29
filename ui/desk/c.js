@@ -94,9 +94,10 @@ function deskCSessWord(d, s) {
   const sid = s.session_id, it = deskSessItem(d, sid), [dot] = deskSessWithHelpers(s);
   const pre = it ? `#${it.id} · ` : "";
   if (dot === "ask" || it?.state === "needs_you") return ["ask", `${pre}<span class="dkn-ask">asks you</span>`];
-  // Its turn over while its own work runs on, or a script failed since (#867): "your turn", the pills saying what.
-  const pills = dot === "idle" ? bgPills(s, false) : "";
-  if (pills) return ["idle", `${esc(pre)}your turn${pills}`];
+  // Its turn over while its own work runs on, or a script failed since (#867): what, in quiet words after its item
+  // (#1028: no pill, no "your turn", so it fits the row whole).
+  const bg = dot === "idle" ? deskCBgWords(s) : "";
+  if (bg) return ["idle", esc(pre + bg)];
   // Just sent an item and back in a turn with nothing done yet (#948): it's waking up, re-reading where it was.
   if (dot === "" && it?.state === "working" && s.state === "working" && deskProgAt(it) <= 0 && !s.doing && !s.running && !s.compacting_ms) return ["work", `waking up for #${esc(it.id)}${DESK_TURN}`];
   if (dot === "" && it) {
@@ -107,6 +108,15 @@ function deskCSessWord(d, s) {
   // Idle, with or without an item: its number and how long it has sat (#1025, #1028). Where its item stands (on main,
   // installs at…, being tested) is the item's, said once in Items, not again on the session.
   return ["idle", `${esc(pre)}idle${s.since_ms ? ` <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span>` : ""}`];
+}
+/** What a session whose turn is over still has going (#867), in a few quiet words for its row (#1028, in place of
+ *  bgPills): "a script failed", else "1 script running", "2 agents running", "1 script, 2 agents running"; "" for none. */
+function deskCBgWords(s) {
+  const c = bgCounts(s);
+  if (c.failed) return "a script failed";
+  const n = (k, w) => (k ? `${k} ${w}${k === 1 ? "" : "s"}` : "");
+  const what = [n(c.scripts, "script"), n(c.agents, "agent")].filter(Boolean).join(", ");
+  return what ? `${what} running` : "";
 }
 /** A crew member of `sid` as a line under it, while it's in play. */
 function deskCMate(project, sid, t, o) {
@@ -143,7 +153,7 @@ function deskCSessions(project) {
     // Its live state, on its own line under the name (#884: no hold; with the state below, nothing jumps).
     const s = sessionOf(leadSid), [dot, word] = s ? deskSessWithHelpers(s, false) : ["idle", "ended"], giving = deskGivingOut(d);
     const on = !o && deskPick !== project;
-    lead = `<button class="dkn-lead${on ? " on" : ""}" data-desk-c-lead aria-label="${esc(deskLeadName(d))}, the Desk lead"><span class="dkn-n">${deskKindIcon("desk")}<span class="dkn-nm">${esc(deskLeadName(d))}</span><span class="dkn-lp">Lead</span>${on ? '<span class="dkn-lo" aria-hidden="true">›</span>' : ""}</span><span class="dkn-ls">${dot === "" ? '<i class="dkn-d work" aria-hidden="true"></i>' : ""}${dot === "" && giving ? `giving out ${esc(giving)}${DESK_TURN}` : esc(dot === "ask" ? "asks you" : word.split(" · ")[0])}${dot === "idle" && s ? bgPills(s, false) : ""}</span></button>`;
+    lead = `<button class="dkn-lead${on ? " on" : ""}" data-desk-c-lead aria-label="${esc(deskLeadName(d))}, the Desk lead"><span class="dkn-n">${deskKindIcon("desk")}<span class="dkn-nm">${esc(deskLeadName(d))}</span><span class="dkn-lp">Lead</span>${on ? '<span class="dkn-lo" aria-hidden="true">›</span>' : ""}</span><span class="dkn-ls">${dot === "" ? '<i class="dkn-d work" aria-hidden="true"></i>' : ""}${dot === "" && giving ? `giving out ${esc(giving)}${DESK_TURN}` : esc(dot === "ask" ? "asks you" : word.split(" · ")[0])}${dot === "idle" && s && deskCBgWords(s) ? ` · ${esc(deskCBgWords(s))}` : ""}</span></button>`;
   }
   // A machine's busy count: its sessions at work (the Working rows from there), of as many as it runs at once (Desk
   // settings, #711). One holding an item that's landing, or waiting on you, sits idle and isn't counted (#1028).
