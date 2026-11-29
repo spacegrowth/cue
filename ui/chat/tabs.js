@@ -3,7 +3,7 @@
 // id; the registry below says, per id, the tab's word, its count beside it and the page it opens. The Desk's session
 // and item pages draw their row with it (desk/c.js deskCSessChat), and the Board's session pane (extensions.js
 // sessTabsOf: Chat, Activity, Decisions, Agents, Scripts, Files, extensions), a crew member's page (desk/c.js deskCCrewPage: Chat,
-// Files, Activity) and the Desk lead's (desk/view.js deskRightChat: Chat, Decisions, Activity, Agents, Scripts, Away;
+// Activity, Decisions, Files) and the Desk lead's (desk/view.js deskRightChat: Chat, Decisions, Activity, Agents, Scripts, Away;
 // step 3). The Desk's session and item pages show the Board's order (step 4): Chat, Activity, Decisions (step 5: the
 // session's own calls, chatTabSessCalls), Agents, Scripts, Files.
 // Loaded by the main window and the mini one alike: every top-level name here starts with "chatTab" or "CHAT_TAB".

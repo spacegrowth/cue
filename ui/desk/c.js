@@ -719,19 +719,20 @@ const deskCSessTabs = chatTabOf;
  *  top bar for it (its name, state, chips, Commit, ⋯, btw, Stop: chat/head.js deskHead), the item it's on, the item's
  *  bar when there is one, then its tabs (Files: every chat's Files page, diff.js, with a section per item), and the box.
  *  No panel: Stop and the rest are in the bar, the files in their tab. */
-/** A crew member's page in the new layout (desk/thread.js deskCrewPane): back, its name with its state and Stop it, ⋯;
- *  the line saying whose crew and what it's on; then Chat (its steps), Files (what it changed) and Activity (its lead's
- *  Desk lines) as tabs; and the box to its lead. No panel. */
-function deskCCrewPage({ lead, key, t, it, leadName, back, word, dot, acts, main, files, d, foot }) {
+/** A crew member's page in the new layout (desk/thread.js deskCrewPane), built from every chat's parts (#1027): back,
+ *  the one header (its name with its state, Stop it and ⋯; on the quiet line its model and tokens, chatMetaLine, then
+ *  whose crew and what it's on); the one tab row in the Desk's order, Chat (its steps), Activity (its lead's Desk lines),
+ *  Decisions (its own DECIDED lines) and Files (what it changed); and the box to its lead. No panel. */
+function deskCCrewPage({ lead, key, t, it, leadName, back, word, dot, acts, h, main, files, d, foot }) {
   const k = `crew:${lead}:${key}`;
-  // The one tab row (chat/tabs.js), its pages the member's own: its steps, what it changed, its lead's Desk lines.
+  // The one tab row (chat/tabs.js), its pages the member's own: its steps, its lead's Desk lines, its calls, what it changed.
   const { row: tabs, page } = chatTabs(k, [{ id: "chat", page: () => main },
-    "files",
-    { id: "activity", page: () => { const rows = dkActivityOf(lead); return `<div class="dk-pane dkn-sfiles" data-scroll-key="cact:${esc(k)}">${rows.length ? `<div class="dk-prows">${rows.map((r) => deskActPanelRow({ at: r.at, line: r }, d)).join("")}</div>` : `<div class="dk-quiet">Nothing yet.</div>`}</div>`; } }], { files });
+    { id: "activity", page: () => { const rows = dkActivityOf(lead); return `<div class="dk-pane dkn-sfiles" data-scroll-key="cact:${esc(k)}">${rows.length ? `<div class="dk-prows">${rows.map((r) => deskActPanelRow({ at: r.at, line: r }, d)).join("")}</div>` : `<div class="dk-quiet">Nothing yet.</div>`}</div>`; } },
+    "decisions", "files"], { files, sid: k, d, calls: () => chatTabSessCalls({ sid: lead, d, item: null }).filter((x) => x.by === t.name) });
   const body = page();
-  // The Desk's one header (deskHead, #865).
+  // The Desk's one header (deskHead, #865), its quiet line as every chat's (chatMetaLine, #1007): model and tokens first.
   const head = deskHead({ kind: "crew", mark: "Crew", name: esc(t.name), state: word, acts,
-    meta: `in <b>${esc(leadName)}</b>'s crew${it ? ` · on ${deskItemLink(it)} · ${esc(it.title)}` : t.what ? ` · on ${esc(t.what)}` : ""}` });
+    meta: chatMetaLine(null, `in <b>${esc(leadName)}</b>'s crew${it ? ` · on ${deskItemLink(it)} · ${esc(it.title)}` : t.what ? ` · on ${esc(t.what)}` : ""}`, crewMetaParts(lead, h)) });
   return `<div class="dkn-sp dkn-crew" data-desk-page="crew"><div class="dkn-sback">${back}</div>${head}${tabs}<div class="dkn-spm">${body}${foot}</div></div>`;
 }
 /** The items session `sid` worked on, newest first: a section each in its Files tab (chat/tabs.js chatTabFilesFor). */

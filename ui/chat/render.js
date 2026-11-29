@@ -857,9 +857,15 @@ function metaParts(sid, cost) {
 /** A Desk or loop chat's quiet line (#1007, picked A on #1004): the Board's model · context · cache first, without the
  *  cost (that's on the Board only), then `rest` (what it's on), as html. The line cuts from the right (desk-c.css
  *  .dkh-m), so on a narrow window `rest` gives way first. Just `rest` until the session's log says its model. */
-function chatMetaLine(sid, rest = "") {
-  const parts = metaParts(sid, false);
+function chatMetaLine(sid, rest = "", parts = metaParts(sid, false)) {
   return parts.length ? `<span class="ap-meta">${parts.join(" · ")}</span>${rest ? ` · ${rest}` : ""}` : rest;
+}
+/** A crew member's own pieces for chatMetaLine (#1027): it isn't a session of its own, so its model (its lead's when it
+ *  names none: teammates run on their lead's) and the tokens it has used, as its agents row says them. No cache: Cue
+ *  doesn't know a crew member's. `h`: its helper in its lead's feed, or null. */
+function crewMetaParts(lead, h) {
+  const model = h?.model || (lead && stepFeeds.get(lead)?.meta?.model) || "", tok = helperTokens(h?.tokens);
+  return [model ? `<b>${esc(prettyModel(model))}</b>` : "", tok ? `<span class="mi-ctx">${tok}</span>` : ""].filter(Boolean);
 }
 /** The one thing to do now, on the chat's title row beside its state: Compact once its context is 80% full (not
  *  mid-turn; the same as ⋯ → Compact), then insights.js handoffChips (one chip, Fresh session ▾, whatever the state). */
