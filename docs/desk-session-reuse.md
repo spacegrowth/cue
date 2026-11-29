@@ -17,7 +17,12 @@ live data or setting was touched.
 - About half of the new sessions since 21 November went to code a recent session had touched. Only
   one in six of those had a session that was still warm. The rest were cold, and a new session was
   the right call for them.
-- Three things to change: let a session take a follow-on while its item waits for your check; show
+- A chat about one thing is worth more than reuse. Since reuse saves nothing, a session should
+  never hold two open items: one item per chat stays. A follow-on waits for nothing: it goes to
+  the same session only once the first item has your Looks right, and otherwise to a fresh session
+  that starts from the old one's notes. A fix to the thing you are checking is a Send back, not a
+  new item.
+- Three things to change: start a follow-on's fresh session from the earlier item's notes; show
   the lead each idle session's size, warmth and last work; and have the lead read that list
   instead of trusting its memory. On 29 November it gave a wrong reason at least four times.
 
@@ -140,54 +145,91 @@ What reuse does buy: fewer sessions on the Mac and in the list, one chat that ho
 related changes, and a session that knows what it just decided and why. Those are worth having
 for a follow-on. They are not worth a wait, or a cold wake.
 
+## Clarity against reuse
+
+A second item in a chat while the first waits for your check makes that chat hard to read: two
+items in one conversation, and no way to tell which reply, check or send-back belongs to which.
+The first version of this review proposed exactly that. I withdraw it. The four ways to go:
+
+| Way | Chat stays clear | Reuse it gives | Cost to build |
+| --- | --- | --- | --- |
+| A. One item per chat, ever | Fully | None | Nothing |
+| B. Two open items in one chat, with a divider or a thread each | No. A send-back of the first lands in the middle of the second, and the session itself mixes them | The most | Large: threads in every chat view |
+| C. Same session only after the first has Looks right | Yes. Items follow one another, never overlap, with a line between them | The warm, free cases | Small: the line between items |
+| D. Fresh session started from the old one's notes | Fully | The knowledge, not the session | Small: Cue writes the notes into the brief |
+
+**My pick: C and D together, and never B.**
+
+- B is the only way that buys much more reuse, and reuse buys nothing measurable: the same
+  tokens, the same time, no fewer send-backs. It would trade a clear chat for no gain. The cases
+  it alone would have caught are few: 4 since 21 November, and #978 and #980 on the 29th.
+- C is how the Desk already works when a session is free. One item at a time, in order. It needs
+  one thing to read well: a line in the chat where the next item starts ("#973 starts here"), as
+  a reopened item already gets. Each item's page keeps showing only its own part of the chat.
+- D covers every other follow-on with no wait. A new session costs about a tenth of a middle
+  item to start, and most of what it then spends is reading code to find its way. Notes from the
+  earlier item cut that reading: its commit, its files, the choices its session made and its last
+  reply. That is the useful part of "it knows the code", without the old chat.
+- A is too strict only for the free, warm case, where C costs nothing in clarity.
+
+One more rule keeps chats clean without building anything. **If the new ask is about the thing
+you are checking, it is a Send back on that item, not a new item.** "Recent keeps 10 files, not
+40" (#980) was a change to what #968 had just built and was still waiting for your check. As a
+Send back it goes to the same session, in the same chat, under the same item, and there is
+nothing to mix up. A new item is for something separate that happens to be nearby.
+
 ## What I would change
 
 ### For the lead, now (nothing to build)
 
 1. **Read the list before saying "new".** Never give "it holds #N" or "near its hand-off" as a
    reason from memory. If the latest Desk summary doesn't say it, it isn't a reason.
-2. **A follow-on goes to the session that did the work when it is free, warm and under 200k.**
-   A follow-on is the same screen or files as an item that session finished in the last hour.
-3. **Cold means new.** Don't wake a cold session, whatever its size. Name the earlier item in the
-   new one's done-when ("builds on #968") so it reads that commit first.
-4. **Unrelated work goes to a new session.** A warm session that doesn't know the area saves
+2. **A change to something waiting for your check is a Send back on that item,** with your words.
+   Don't file it as a new item. Ask if it isn't clear which it is.
+3. **A separate follow-on goes to the session that did the work only when that session holds
+   nothing, is warm and is under 200k.** A follow-on is the same screen or files as an item it
+   finished in the last hour.
+4. **Otherwise it goes to a new session at once, with notes.** Put the earlier item in the
+   done-when: its number, its commit and its files ("builds on #968, commit …, ui/read.js"), so
+   the new session reads those first. This covers a session that is cold, at work, or holding an
+   item you haven't checked.
+5. **Never queue behind an item that waits for your check.** Three in four of those ended up in a
+   fresh session anyway, after a wait.
+6. **Unrelated work goes to a new session.** A warm session that doesn't know the area saves
    nothing.
-5. **Two items in the same files at the same moment go to one session,** one after the other.
-   Five sessions in one file is five chances to undo each other.
-6. **Don't queue behind an item that waits for your check.** Three in four of those ended up in a
-   fresh session anyway. Until the first change below is built, start new and say why.
+7. **Two items in the same files at the same moment go one after the other,** the second after
+   the first (`after:`), so they don't undo each other. Five sessions in one file is five chances
+   to.
 
 This replaces rule 3 in docs/desk-routing-rules.md (wake a cold session under 150k). That rule
-was written before these costs were measured.
+was written before these costs were measured. Rule 4 there, one item per session at work or
+waiting for your check, stays.
 
 ### For Cue
 
-1. **A session takes a follow-on while its item waits for your check.** Once an item has landed
-   and waits only for you, its session counts as free for one more item in the same area. If you
-   send the first one back, it goes to that session and waits behind the item at work. One item
-   at work per session stays. Cue already keeps which stretch of a chat belongs to which item, so
-   each item's page still shows only its own part.
-2. **Show the lead what it needs, for each idle session:** its size, how long its cache has left,
+1. **Start a follow-on's session from notes.** When a route to new names an earlier item
+   ("builds on #968"), Cue adds to the brief that item's commit, its files, the choices its
+   session made and its last reply. The lead names the item; Cue writes the notes.
+2. **A line in the chat where a session's next item starts,** with the item's number and title.
+3. **Show the lead what it needs, for each idle session:** its size, how long its cache has left,
    and the last one or two items it finished with their files. For example "cue-959: 134k, warm
    for 26 more min, did #959 (ui/loops.js, loops.css)". Finished items keep their files already.
-3. **Put the session list on every routing message.** Short ones carry none today.
-4. **Check the lead's reason.** When a route to new says a session holds an item and it doesn't,
+4. **Put the session list on every routing message.** Short ones carry none today.
+5. **Check the lead's reason.** When a route to new says a session holds an item and it doesn't,
    Cue says so and asks for the route again, as it does after a route it couldn't make.
-5. **Replace the 60k cold limit with "cold takes no new work", at any size.** Every session is
+6. **Replace the 60k cold limit with "cold takes no new work", at any size.** Every session is
    past 60k after one item, so the number sorts nothing.
-6. **Leave the 20-minute move as it is.** With change 1 it applies only to a session truly at
-   work, and there it is right.
-7. **Close a session by itself once it is cold and holds nothing.** Its items and their chat stay
+7. **Leave one item per session and the 20-minute move as they are.**
+8. **Close a session by itself once it is cold and holds nothing.** Its items and their chat stay
    on the Desk. 338 cold sessions help no one.
 
 ### What to expect
 
-Not a flip back to nine in ten. Most items arrive more than an hour after any related work, and a
-new session is right for those. From these records, the lead's rules alone would have reused a
-session for about 7% of new starts since 21 November, and for 7 of 20 on a burst day like the
-29th. Change 1 adds the cases where you file a follow-on before checking the first item, which is
-how you work when you are at the Desk. The gain is fewer sessions and chats that keep a thread
-together. It is not a smaller bill.
+Not a flip back to nine in ten, and not a smaller bill. Most items arrive more than an hour after
+any related work, and a new session is right for those. From these records, the lead's rules
+would have reused a session for about 7% of new starts since 21 November, and for 7 of 20 on a
+burst day like the 29th. What changes is what you see: no five sessions in one file, a follow-on
+that starts where the last one left off, and every chat still about one thing.
 
 ## How this was measured, and its limits
 
