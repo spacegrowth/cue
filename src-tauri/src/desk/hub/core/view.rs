@@ -18,6 +18,8 @@ pub(crate) fn with_pieces(st: &Store, it: &DeskItem) -> DeskItem {
 pub(crate) fn shown(st: &Store, it: &DeskItem) -> DeskItem {
     let mut out = it.clone();
     out.stints = stints(st, it);
+    // The way it landed by (desk/ways.rs), once it's landing or on main: "Landed · Quick, not checked".
+    out.landed_way = it.finish.as_ref().filter(|_| matches!(it.state.as_str(), "finishing" | "to_check" | "done")).map(|f| f.way.clone()).unwrap_or_default();
     // Waiting for a free copy (#401): which items are using them.
     if it.tree_wait && it.state == "queued" {
         out.copy_users = st.desk.items.iter().filter(|i| i.tree.as_ref().is_some_and(|t| t.repo == it.tree_wait_repo)).map(|i| i.id.clone()).collect();
