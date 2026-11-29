@@ -8,6 +8,7 @@ mod tickers;
 mod watchers;
 mod edit;
 mod guard;
+mod start_colour;
 pub(crate) mod window;
 
 use crate::hub::Hub;
@@ -77,6 +78,8 @@ fn commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync +
 /// Everything that runs once the window exists, in the order it starts.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     quit_if_another_cue_runs();
+    // Your theme's colour on the window before its first frame (#1079), not a blank white or Moss.
+    start_colour::apply(app);
     window::prepare(app);
     settle_folder_and_hooks();
     // The soak's chaos knobs that run on their own (debug builds, when set).

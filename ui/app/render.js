@@ -13,6 +13,7 @@ function applyTheme() {
   root.classList.toggle("away-on", away);
   retheme();
   refont();
+  if (typeof startLookKeep === "function") startLookKeep();   // the next launch starts in it (start_look.js)
 }
 /** The chat and color the window last said ("chat-open"), so they're said only when they change. */
 let chatOpenTold;
@@ -395,6 +396,7 @@ function fitAfterDraw(focused) {
 // build is seen as an error and not as "Cue didn't start".
 function showRenderError(e) {
   console.error("[render]", e);
+  if (typeof startDone === "function") startDone();   // the start screen mustn't hide the error
   const app = document.getElementById("app");
   if (!app || app.innerHTML.length > 0 && !app.querySelector(".render-error")) return; // an earlier good draw stays
   const detail = e && e.stack ? e.stack : String(e);

@@ -180,6 +180,16 @@
 html, body { margin: 0; height: 100%; }
 body { background: var(--bg); color: var(--ink); font: var(--type-body)/1.5 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; user-select: none; -webkit-user-select: none; transition: background-color .3s ease; }
 @media (prefers-reduced-motion: reduce) { body { transition: none; } }
+/* The start screen (#1079, index.html #start): the window's own colour with the Cue mark, a thin loader and "Starting
+   Cue" until the Desk is drawn, then it fades out over the Desk (0.2 s). Reduced motion: the loader holds still in the
+   middle of its track and the screen goes at once. */
+.start-screen { position: fixed; inset: 0; z-index: 1000; background: var(--bg); color: var(--on-bg-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding-bottom: 16px; font: var(--type-body)/var(--type-body-lh) var(--sans); transition: opacity .2s ease; }
+.start-screen.gone { opacity: 0; pointer-events: none; }
+.start-mark { color: var(--sel); }
+.start-ldr { position: relative; width: 120px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--on-bg) 20%, transparent); overflow: hidden; }
+.start-ldr i { position: absolute; top: 0; left: 0; width: 40px; height: 4px; border-radius: 2px; background: var(--sel); animation: start-ld 1.3s ease-in-out infinite; }
+@keyframes start-ld { from { transform: translateX(-40px); } to { transform: translateX(120px); } }
+@media (prefers-reduced-motion: reduce) { .start-screen { transition: none; } .start-ldr i { animation: none; transform: translateX(40px); } }
 .sel, .msg, pre, code, input, textarea { user-select: text; -webkit-user-select: text; }
 button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
 /* Links, everywhere (chat, the Read tab, cards, tips, settings): the theme's link colour, never the browser's

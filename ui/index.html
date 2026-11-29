@@ -4,6 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Cue</title>
+  <!-- First, before any stylesheet paints: your theme as it was last time (#1079). -->
+  <script src="start_look.js"></script>
   <link rel="stylesheet" href="vendor/xterm/xterm.css" />
   <link rel="stylesheet" href="styles/base.css" />
   <link rel="stylesheet" href="styles/messages.css" />
@@ -36,6 +38,13 @@
   <link rel="stylesheet" href="styles/head-view.css" />
 </head>
 <body>
+  <!-- Until the Desk is drawn (#1079): the Cue mark, a thin loader and "Starting Cue", in your theme; start_look.js
+       fades it out. -->
+  <div id="start" class="start-screen" role="status" data-tauri-drag-region>
+    <svg class="start-mark" width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18.4 6.6a8 8 0 1 0 0 10.8"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg>
+    <div class="start-ldr" aria-hidden="true"><i></i></div>
+    <span>Starting Cue</span>
+  </div>
   <div id="app"></div>
   <script src="vendor/xterm/xterm.js"></script>
   <script src="vendor/xterm/addon-fit.js"></script>

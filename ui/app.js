@@ -69,6 +69,7 @@ async function boot() {
   await loadDrafts();
   bindMain();
   setState(await fetchState());
+  startDone();   // drawn: the start screen fades out over it (start_look.js)
   loadExtensions();
   addOn.boot();
   loadMachines();   // their names (and what you renamed them to) for every label, before + New is opened
