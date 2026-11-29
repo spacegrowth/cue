@@ -796,6 +796,11 @@ The picked layout (mock "Loops D"); same three columns, no new data:
   says it (the hosted stream's words, `loop_report.rs` `loop_found_said`), not only at its turn's end, so a turn cut
   short still has them. A copy of the run read before one came in never drops it on save (`Run::take_found`). Now
   says "3 found so far" while it runs ("3 problems found" once it ends) and lists them, up to 8.
+- **Short plain lines (#1061).** Its lead writes each as `FOUND: <high|medium|low> | <what's wrong, plain, under 12
+  words> | where: … | fix: …` (`FOUND_FORMAT`). Now lists them worst first, how bad and the short line, with where and
+  the fix folded under it (an opened one stays open as more come in); a line in the older free form is all line. The
+  Desk lead gets the count by how bad ("3 problems: 1 high, 2 low"), each short line with its details indented under
+  it, and is asked to tell you the short lines only.
 - **Waiting on.** Cue keeps when each background job its lead runs was first listed (`loop_jobs.rs`). While a turn is
   under way, Now says the longest-running shell command or Monitor by its own words and its minutes: "waiting on:
   cargo test (22 min)" ("under a minute" at first). Agents aren't counted: they work, they aren't waited on. The tick
