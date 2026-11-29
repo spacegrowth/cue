@@ -407,7 +407,26 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
     if (place === "bubble") return `<div class="cv-you mg-you" data-key="${esc(x.id || `y:${x.at_ms}`)}">${yourBubble(x, `${sid}:ag:${key}:${x.at_ms}`)}</div>`;
     return place !== "reply" && typeof cueQuietHtml === "function" ? keyed(cueQuietHtml(x, sessionOf(sid), `${sid}:ag:${key}:${x.at_ms}:cueq`), x.id || `c:${x.at_ms}`) : "";
   };
-  runs.forEach((r, n) => {
+  // Settings → Chat → "Bullets with a clock" (#1027): its steps as every chat's bullets (render.js bulletsBlock), one
+  // for each thing it said with the steps after it; your and Cue's words between them, in place.
+  const bul = !!h && stepsBullets() && items.slice(0, end).concat(sooner).length > 0;
+  if (bul) {
+    const segs = [];
+    items.slice(0, end).concat(sooner).forEach((x, i) => {
+      const theirs = x.t !== "step" && notOwn(x);
+      if (theirs) { segs.push({ html: theirs }); return; }
+      if (!segs.length || segs.at(-1).html != null) segs.push({ items: [] });
+      segs.at(-1).items.push([x, i]);
+    });
+    const tk = `${sid}|ag:${key}`, open = turnOpen(tk, true), all = turnAllOpen(tk), at = h.started_ms || items[0]?.at_ms || 0;
+    const last = segs.findLastIndex((g) => g.items);
+    segs.forEach((g, n) => {
+      if (g.html != null) { out.push(g.html); return; }
+      const turn = { at_ms: at, items: g.items.map(([x]) => x), more: h.more || 0 };
+      out.push(bulletsBlock(sid, turn, { live: running, open, all, key: tk, bk: `ag:${n}`, items: g.items, steps: turn.items.filter((x) => x.t === "step"), first: n === segs.findIndex((y) => y.items), fold: "", say: null, now: running && n === last, plain: true }));
+    });
+  }
+  if (!bul) runs.forEach((r, n) => {
     const theirs = r.say && notOwn(r.say);
     if (theirs) { out.push(theirs); return; }
     if (r.say) { const id = r.say.id || `s:${r.say.at_ms}`; out.push(`<div class="stx-say msg" data-key="${esc(id)}"${fwd(id, r.say.text)}>${md(r.say.text)}</div>`); return; }
@@ -416,7 +435,7 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
     const line = (x) => (r.steps ? stepLine(sid, x, false, true) : `<div class="stx-line ${x.ask ? "bad" : ""}"><span class="stx-what">${x.html}</span></div>`);
     out.push(`<div class="stx" data-key="run:${esc(first)}"><div class="stx-steps">${list.map(line).join("")}</div></div>`);
   });
-  if (!runs.length && !reply) out.push(`<div class="dim" data-key="none">${running ? "Starting…" : "No steps were kept for it."}</div>`);
+  if (!runs.length && !reply && !bul) out.push(`<div class="dim" data-key="none">${running ? "Starting…" : "No steps were kept for it."}</div>`);
   if (reply) out.push(`<div class="bg-view-reply" data-key="reply"${fwd("reply", reply)}><span class="bg-view-k">Its answer</span><div class="msg">${md(reply)}</div></div>`);
   for (const x of later) if (x.t !== "step") out.push(notOwn(x));
   return `<div class="ag-chat">${out.join("")}</div>`;

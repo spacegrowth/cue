@@ -52,3 +52,27 @@ test("a crew member's header, tabs and box match a Desk session's", async ({ pag
   await crew.locator('.dkn-stab[data-desk-c-stab="decisions"]').click();
   await expect(page.locator(".dk-right .dkn-crew [data-chat-decs]")).toBeVisible();
 });
+
+// With Settings → Chat → "Bullets with a clock" on, a crew member's steps are bullets as in every other chat: one for
+// each thing it said, its steps folded under "N steps ›", not a row per step.
+test("a crew member's chat shows its steps as bullets when Bullets with a clock is on", async ({ page, cue }) => {
+  await cue.open("desk");
+  await cue.change((st) => { st.settings = { ...(st.settings || {}), steps: { ...(st.settings?.steps || {}), mode: "line", bullets: true } }; });
+  await openDesk(page);
+  await cue.override("session_steps", ({ sessionId }, now) => {
+    if (sessionId !== "lead") return { version: 0, turns: [] };
+    const step = (id, subject, m) => ({ t: "step", id, kind: "read", verb: "Read", subject, mono: true, result: "", bad: false, done: true, at_ms: now - m * 60000 });
+    return { version: 7, turns: [], helpers: [{ id: "id-search", desc: "search-centre", kind: "general-purpose", model: "", teammate: true, name: "search-centre", step: "", started_ms: now - 9 * 60000, finished_ms: now - 60000, last_ms: now - 60000, tokens: 0, running: false, more: 0,
+      items: [{ t: "say", text: "Looking at the header.", at_ms: now - 6 * 60000 }, step("s1", "ui/header.js", 5), step("s2", "ui/search.js", 4), { t: "say", text: "Done: the search field stays centred.", at_ms: now - 60000 }] }] };
+  }, Date.now());
+  await page.evaluate(() => deskShow({ kind: "holder", sid: "lead" }));
+  await page.locator('.dk-right .dk-pg [data-desk-crew="id-search"]').click();
+  const chat = page.locator('.dk-right .dkn-crew[data-desk-page="crew"] .dk-crewpg .ag-chat');
+  await expect(chat.locator(".stx.bul .bul-row")).toHaveCount(1);
+  await expect(chat.locator(".bul-row .bul-x")).toContainText("Looking at the header.");
+  await expect(chat.locator(".bul-row .bul-n")).toContainText("2 steps");
+  await expect(chat.locator(".bul-row .stx-line")).toHaveCount(0);
+  await chat.locator(".bul-row .bul-n").click();
+  await expect(chat.locator(".bul-row .stx-line")).toHaveCount(2);
+  await expect(chat.locator(".bg-view-reply")).toContainText("Done: the search field stays centred.");
+});
