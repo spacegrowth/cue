@@ -1314,7 +1314,7 @@ function lpvRight(e) {
     const rd = r && lpvLastRd(r);
     const after = !ended ? "" : r.status === "stopped" || r.status === "aside"
       ? (rd?.failing?.length ? sec("Still failing", `<div class="lpv-txt">${rd.failing.slice(0, 6).map((x) => `<span class="lp-mono">${esc(x)}</span>`).join("<br>")}</div>`) : "")
-      : (r.changes?.files?.length ? sec("Changed", `<div class="lpv-txt"><span class="lp-mono">${r.changes.files.slice(0, 8).map((f) => esc(f.path)).join(" · ")}</span></div>`) : "");
+      : (r.changes?.files?.length ? sec("Changed", lpvChangedFiles(r)) : "");
     const x = r || l || {};
     const done = x.check_cmd ? `<span class="lp-mono">${esc(x.check_cmd)}</span> passes` : r?.stop === "check" ? "Not chosen yet" : `The reviewer says it's done${x.done_when ? `: ${esc(x.done_when)}` : ""}`;
     const acts = lpvActs(l, r);
@@ -1650,6 +1650,23 @@ async function lpPauseSchedule(id) {
     toast(l.schedule.paused ? "Its schedule runs again" : "Schedule paused");
   } catch (e) { toast(`Couldn't change it: ${e}`); }
   loopsRead();
+}
+
+/** Now's Changed (#959): each file the run changed, in plain type, a click opening its diff over the page. */
+function lpvChangedFiles(r) {
+  const files = r.changes.files, more = files.length - 8;
+  return `<div class="lpv-files">${files.slice(0, 8).map((f, n) => `<button class="lpv-file" data-lp-file="${esc(r.id)}" data-lp-n="${n}">${esc(f.path)}</button>`).join("")}${more > 0 ? `<div class="lpv-meta">and ${more} more</div>` : ""}</div>`;
+}
+/** Run `id`'s file `n` over the page (diff_overlay.js), its other changed files beside it: the run's whole diff since it
+ *  began, read once per click, in the order Changed lists them. */
+async function lpShowFile(id, n) {
+  const r = (loopRuns || []).find((x) => x.id === id);
+  if (!r?.changes?.files?.length) return;
+  let text;
+  try { text = await invoke("loop_run_diff", { id }); } catch (e) { return toast(`Couldn't read its changes: ${e}`); }
+  const got = diffParse(text).files, byPath = new Map(got.map((f) => [f.path, f]));
+  const files = r.changes.files.map((c) => ({ lines: [], isNew: false, ...(byPath.get(c.path) || got.find((f) => f.path.endsWith(`/${c.path}`) || c.path.endsWith(`/${f.path}`)) || {}), path: c.path, add: c.add, del: c.del }));
+  diffOverlay(lpRunName(r), "Changed since it began", files, n);
 }
 
 /** Diff: the run's session on its Diff tab (the Diff extension), else what to turn on. */
@@ -2841,6 +2858,8 @@ document.addEventListener("click", (e) => {
   if (chat) { addOn.closeCrewPage?.(); view = "board"; return setActive(null, chat.dataset.lpChat); }
   const diff = on("[data-lp-diff]");
   if (diff) return lpShowDiff(diff.dataset.lpDiff);
+  const file = on("[data-lp-file]");
+  if (file) return lpShowFile(file.dataset.lpFile, +file.dataset.lpN);
   const fixOpen = on("[data-lp-fix-open]");
   if (fixOpen) { lpFix = { id: fixOpen.dataset.lpFixOpen, text: "" }; renderMain(); return document.getElementById("lp-fix")?.focus(); }
   if (on("[data-lp-fix-close]")) { lpFix = null; return renderMain(); }

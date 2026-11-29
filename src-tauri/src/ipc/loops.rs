@@ -407,6 +407,17 @@ pub(crate) async fn loop_runs(hub: State<'_, Arc<Hub>>) -> Result<Vec<Run>, Stri
     with_hub(&hub, |h| h.loop_runs()).await
 }
 
+/// Run `id`'s changes since it began, as one diff (its Changed files opened in the diff over the page).
+#[tauri::command]
+pub(crate) async fn loop_run_diff(id: String) -> Result<String, String> {
+    blocking(move || {
+        let run = db::runs().into_iter().find(|r| r.id == id).ok_or("that run is gone")?;
+        let base: crate::changes::Base = run.base.and_then(|b| serde_json::from_value(b).ok()).ok_or("its folder isn't a git repo with a commit")?;
+        Ok(crate::changes::loops::diff_for_view(&base))
+    })
+    .await?
+}
+
 /// Start: loop `id` runs, in its session or a new hosted one in `cwd` (the project's folder on this Mac).
 #[tauri::command]
 pub(crate) async fn loop_start(hub: State<'_, Arc<Hub>>, id: String, cwd: String) -> Result<Run, String> {

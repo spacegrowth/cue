@@ -617,6 +617,10 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-c .lpv-nowr .lp-dots { color: var(--accent); }
 .lpv-c .lpv-sec > .lpv-txt { color: var(--ink); font-size: var(--type-body); }
 .lpv-c .lpv-sec > .lpv-meta { font-size: var(--type-small); }
+/* Now's Changed (#959): plain body type, one file a line, each opening its diff over the page. */
+.lpv-files { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.lpv-file { font: 400 var(--type-body)/1.45 var(--sans); color: var(--ink); background: none; border: 0; padding: 1px 0; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.lpv-file:hover { color: var(--accent); text-decoration: underline; }
 /* The chat's round bands: "Round 1 done · check failed, …", the check's words red when it failed. */
 .lpv-div > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .lpv-div b { color: var(--ink); font-weight: 650; }

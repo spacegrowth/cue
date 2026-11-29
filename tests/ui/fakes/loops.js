@@ -160,6 +160,12 @@ CueBridge.area("loops", (w) => {
   const needSid = (sid) => { if (!sid) throw "invalid args `sessionId`: command missing required key sessionId"; return sid; };
   return {
     loop_runs: () => runs,
+    // A run's changes since it began, as one diff (src-tauri/src/ipc/loops.rs loop_run_diff): each of its Changed files.
+    loop_run_diff: ({ id }) => {
+      const r = runs.find((x) => x.id === id);
+      if (!r) throw "that run is gone";
+      return (r.changes?.files || []).map((f) => `diff --git a/${f.path} b/${f.path}\n--- a/${f.path}\n+++ b/${f.path}\n@@ -1,2 +1,3 @@\n-old ${f.path}\n+new ${f.path}\n+more\n same\n`).join("");
+    },
     loop_decide: ({ id, decision, act, text }) => {
       const r = runs.find((x) => x.id === id), d = r.decisions.find((x) => x.id === decision);
       // A decision that waits for you: Approve, Change (do this instead), Stop (src-tauri/src/hub/loops/loop_decisions.rs).
