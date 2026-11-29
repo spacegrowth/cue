@@ -85,75 +85,6 @@ pub fn side_id(key: &str) -> String {
     format!("{}-{}-4{}-a{}-{}", &x[0..8], &x[8..12], &x[13..16], &x[17..20], &x[20..32])
 }
 
-/// A summary of what happened since you last looked (the window has none: kept for the add-on's Hub::catch_up), from only those messages (`since`, oldest first), read
-/// by a small model with no conversation behind it. A few cents however long the session is: forking the whole
-/// conversation would re-read all of it, at the session's own model's price, its cache long gone by then.
-/// `seen`: the opening of the last reply you read, so it knows where you left off.
-pub fn catch_up(seen: Option<&str>, since: &[crate::model::Exchange], session_id: &str) -> Result<CatchUp, String> {
-    let line = format!("{CATCH_UP_LINE} --session-id {}", side_id(&format!("catch-up:{session_id}")));
-    run(&line, &std::env::temp_dir(), &catch_up_prompt(seen, since)).map(|a| CatchUp::from_answer(&a))
-}
-
-/// The model that catches you up, with no tools, no hooks and nothing saved. Its own system prompt, so it reads
-/// only the messages (Claude Code's would have it act as an agent in whatever folder it's in).
-const CATCH_UP_LINE: &str = r#"exec claude -p --model haiku --no-session-persistence --tools "" --settings '{"disableAllHooks":true}' --system-prompt "You summarize a coding agent's messages for its owner. Use only the messages given." --output-format json"#;
-/// The most of the messages it reads: the newest ones, each cut to MSG_CHARS.
-const SINCE_CHARS: usize = 60_000;
-const MSG_CHARS: usize = 4_000;
-
-fn catch_up_prompt(seen: Option<&str>, since: &[crate::model::Exchange]) -> String {
-    let who = |r: &str| match r { "agent" => "Agent", "you" => "Me", _ => "Another session" };
-    let mut msgs: Vec<String> = vec![];
-    let mut total = 0;
-    for e in since.iter().rev() {
-        let m = format!("{}: {}", who(&e.role), crate::logs::transcript::cut(e.text.trim(), MSG_CHARS));
-        if total + m.len() > SINCE_CHARS && !msgs.is_empty() {
-            msgs.push("(earlier messages left out)".into());
-            break;
-        }
-        total += m.len();
-        msgs.push(m);
-    }
-    msgs.reverse();
-    let from = match seen.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(s) => format!("The last reply of the agent's I read began: \"{}\".\n\n", s.chars().take(160).collect::<String>()),
-        None => String::new(),
-    };
-    format!(
-        "I've been away from a coding agent's session. {from}Here is what was said since, oldest first:\n\n{}\n\n\
-         Catch me up. Answer with 2 to 4 short lines, each starting \"• \", on what the agent did and where it stands, then one line \
-         starting \"Needs you: \" with what it needs from me, or \"Needs you: nothing\". Plain words for someone listening: no code, no file paths.",
-        msgs.join("\n\n")
-    )
-}
-
-/// A catch-up as it's shown: what it did, a line each, and what it needs from you (none: nothing).
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
-pub struct CatchUp {
-    pub points: Vec<String>,
-    pub needs: Option<String>,
-}
-
-impl CatchUp {
-    /// Its "• " lines and its "Needs you:" line; an answer in another shape is kept whole, as one point.
-    fn from_answer(a: &str) -> CatchUp {
-        let mut points = vec![];
-        let mut needs = None;
-        for l in a.lines().map(str::trim).filter(|l| !l.is_empty()) {
-            if let Some(n) = l.trim_start_matches(['*', '_']).strip_prefix("Needs you:") {
-                let n = n.trim_matches(|c: char| c == '*' || c == '_' || c.is_whitespace());
-                needs = (!n.is_empty() && !n.trim_end_matches('.').eq_ignore_ascii_case("nothing")).then(|| n.to_string());
-            } else if let Some(p) = l.strip_prefix("• ").or_else(|| l.strip_prefix("- ")).or_else(|| l.strip_prefix("* ")) {
-                points.push(p.trim().to_string());
-            }
-        }
-        if points.is_empty() && needs.is_none() && !a.trim().is_empty() {
-            points.push(a.trim().to_string());
-        }
-        CatchUp { points, needs }
-    }
-}
-
 /// The Claude Code line that answers: the session resumed as a throwaway fork, no tools, no hooks.
 /// Both ids go into a shell line: only the characters ids and model names use.
 fn claude_line(session_id: &str, model: Option<&str>) -> Result<String, String> {
@@ -169,12 +100,7 @@ fn claude_line(session_id: &str, model: Option<&str>) -> Result<String, String> 
 }
 
 /// Run a Claude Code `line` in `cwd` through your login shell, so `claude` is found as in your terminal, with
-/// `prompt` on its stdin (no quoting). The answer, or why there isn't one.
-fn run(line: &str, cwd: &std::path::Path, prompt: &str) -> Result<String, String> {
-    run_full(line, cwd, prompt).map(|a| a.text)
-}
-
-/// `run`, with what the answer cost.
+/// `prompt` on its stdin (no quoting): the answer and what it cost, or why there isn't one.
 fn run_full(line: &str, cwd: &std::path::Path, prompt: &str) -> Result<Answer, String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let child = Command::new(shell)
@@ -262,7 +188,6 @@ mod tests {
         let a = side_id("tasks:11cd1602-0504-4ad0-ad40-7c25f40885aa");
         assert_eq!(a, side_id("tasks:11cd1602-0504-4ad0-ad40-7c25f40885aa"), "the same every time");
         assert_ne!(a, side_id("tasks:other"));
-        assert_ne!(a, side_id("catch-up:11cd1602-0504-4ad0-ad40-7c25f40885aa"));
         let parts: Vec<&str> = a.split('-').collect();
         assert_eq!(parts.iter().map(|p| p.len()).collect::<Vec<_>>(), vec![8, 4, 4, 4, 12], "{a}");
         assert!(a.chars().all(|c| c == '-' || c.is_ascii_hexdigit()) && parts[2].starts_with('4'), "{a}");
@@ -289,35 +214,6 @@ mod tests {
             let line = claude_line("abc-123", Some(bad)).unwrap();
             assert!(!line.contains("--model"), "{bad}: {line}");
         }
-    }
-
-    #[test]
-    fn a_catch_up_is_its_points_and_what_it_needs() {
-        let c = CatchUp::from_answer("• Built the tabs.\n- Fixed Wrong line.\n\n**Needs you:** say install near the Mac.");
-        assert_eq!(c, CatchUp { points: vec!["Built the tabs.".into(), "Fixed Wrong line.".into()], needs: Some("say install near the Mac.".into()) });
-        assert_eq!(CatchUp::from_answer("• Merged it.\nNeeds you: nothing.").needs, None, "nothing needed");
-        assert_eq!(CatchUp::from_answer("It merged and pushed.").points, vec!["It merged and pushed.".to_string()], "another shape: kept whole");
-    }
-
-    fn ex(role: &str, text: &str) -> crate::model::Exchange {
-        serde_json::from_value(serde_json::json!({ "role": role, "text": text, "at_ms": 1 })).unwrap()
-    }
-
-    #[test]
-    fn the_catch_up_reads_only_what_came_after_the_reply_you_read() {
-        let p = catch_up_prompt(Some("I've turned Calls into tabs"), &[ex("you", "ship it"), ex("agent", "Shipped.")]);
-        assert!(p.contains("began: \"I've turned Calls into tabs\""), "{p}");
-        assert!(p.contains("Me: ship it\n\nAgent: Shipped."), "{p}");
-        assert!(!catch_up_prompt(None, &[ex("agent", "Done.")]).contains("began:"));
-    }
-
-    #[test]
-    fn a_long_stretch_keeps_its_newest_messages() {
-        let big = "x".repeat(MSG_CHARS);
-        let since: Vec<_> = (0..40).map(|_| ex("agent", &big)).chain([ex("agent", "the newest")]).collect();
-        let p = catch_up_prompt(None, &since);
-        assert!(p.contains("(earlier messages left out)") && p.contains("Agent: the newest"), "kept the end");
-        assert!(p.len() < SINCE_CHARS + MSG_CHARS + 1_000, "{}", p.len());
     }
 
     #[test]

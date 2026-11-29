@@ -156,7 +156,7 @@ test("In a narrow pane a kept message's actions stay on one line", async ({ cue,
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/chat-held-narrow.png` });
 });
 
-test("A kept message stays where you wrote it: drawn in time order, and its line turns Delivered in place", async ({ cue, page }) => {
+test("A kept message stays at the foot of the chat till it goes, then sits where it went", async ({ cue, page }) => {
   await openWorking(page, "eng");
   const t = await page.evaluate(() => Date.now());
   await cue.change((st, t) => {
@@ -169,23 +169,24 @@ test("A kept message stays where you wrote it: drawn in time order, and its line
     s.thread.push({ role: "agent", text: "Found it: the backoff never resets.", at_ms: t - 100000 });
   }, t);
   const chat = page.locator(".active-pane [data-chat]");
-  const order = () => chat.locator(".cv-you .cv-you-text, .cv-agent .cv-text").allInnerTexts();
-  const written = ["Fix the retry loop.", "Looking at the retry loop now.", "Run the queue tests too.", "Found it: the backoff never resets."];
-  await expect.poll(order).toEqual(written);
-  const bubble = chat.locator(`[data-key="y:${t - 200000}"]`);
-  await expect(bubble.locator(".msg-line")).toContainText("Not sent yet");
-  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/chat-held-in-place.png` });
-  await bubble.evaluate((el) => { el._same = true; });   // the same element after: a property (a redraw sets its attributes)
-  // Its turn ends and Cue sends it: the thread's copy (sent now) says when you wrote it (the hub's written_ms).
+  // The newest four: the chat fills from Cue's log above them (the fake's made-up earlier messages), older than all.
+  const order = async () => (await chat.locator(".cv-you .cv-you-text, .cv-agent .cv-text").allInnerTexts()).slice(-4);
+  const last = ["Fix the retry loop.", "Looking at the retry loop now.", "Found it: the backoff never resets.", "Run the queue tests too."];
+  // Written before the agent's last words, it still waits under them: the last thing in the chat.
+  await expect.poll(order).toEqual(last);
+  const held = chat.locator(".cv-you.held");
+  await expect(held.locator(".msg-line")).toContainText("Not sent yet");
+  expect(await held.evaluate((el) => !el.nextElementSibling || !el.nextElementSibling.querySelector(".cv-text, .cv-you-text")), "nothing of the chat's after it").toBe(true);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/chat-held-at-foot.png` });
+  // Its turn ends and Cue sends it: the thread's copy sits where it went (at_ms), not where you wrote it (written_ms).
   await cue.change((st, t) => {
     const s = st.sessions.find((x) => x.session_id === "eng");
     delete s.held;
     s.thread.push({ role: "you", text: "Run the queue tests too.", at_ms: t - 1000, written_ms: t - 200000, delivery: [{ at_ms: t - 900, what: "taken: it started a turn" }] });
   }, t);
-  await expect(bubble.locator(".msg-line")).toHaveText(/^You · .+ ago$/);
-  await expect.poll(order).toEqual(written);
-  expect(await bubble.evaluate((el) => el._same === true), "the same bubble, its line changed in place").toBe(true);
-  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/chat-held-taken.png` });
+  await expect(chat.locator(".cv-you.held")).toHaveCount(0);
+  await expect(chat.locator(".cv-you").last().locator(".msg-line")).toHaveText(/^You · .+ ago$/);
+  await expect.poll(order).toEqual(last);
 });
 
 test("Cue's own kept crew message is Cue's bubble in the future tense, not yours, and Send now sends it", async ({ cue, page }) => {

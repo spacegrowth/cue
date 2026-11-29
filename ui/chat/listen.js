@@ -416,15 +416,20 @@ function listenKeep(sid) {
   listenTell();
 }
 const PLAY_ICON = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>`;
+/** The same ▶ and ‖ drawn in line, as the Read and Send to… icons beside them under a reply. */
+const PLAY_LINE = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M7 4.5l12 7.5-12 7.5z"/></svg>`;
+const PAUSE_LINE = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 5v14M15 5v14"/></svg>`;
 const PAUSE_ICON = `<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg>`;
-const BOOK_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>`;
-/** Listen under a reply: the speaker and Listen; while it reads this one, ‖ Pause; paused on it, ▶ Resume (the
- *  same marks as the line above the box). */
+const BOOK_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>`;
+/** Listen under a reply (option K, "Reply buttons", no length since 2026-11-28): a plain line ▶ like the icons beside
+ *  it; while it reads this one, ‖ (a press pauses), paused on it ▶ again in the accent (a press goes on). */
 function listenBtn(key) {
   const on = listening?.key === key;
-  const [icon, label] = !on ? [SPEAKER_ICON, "Listen"] : listening.playing ? [PAUSE_ICON, "Pause"] : [PLAY_ICON, "Resume"];
-  return `<button class="mg-btn ls-pill${on ? " on" : ""}" data-listen="${esc(key)}">${icon}${label}</button>`;
+  const [icon, aria] = !on ? [PLAY_LINE, "Listen"] : listening.playing ? [PAUSE_LINE, "Pause"] : [PLAY_LINE, "Resume"];
+  return `<button class="mg-btn rp-ic ls-chip${on ? " on" : ""}" data-listen="${esc(key)}" aria-label="${aria}">${icon}</button>`;
 }
+/** Read under a reply: the book alone, the reader on a press. */
+const readBtn = (key) => `<button class="mg-btn rp-ic rd-btn" data-read="${esc(key)}" aria-label="Read this reply full screen">${BOOK_ICON}</button>`;
 /** Above the chat's box while a reply is read out: in its own session, how far; in another, whose (a click goes there); Skip code & tables, as in the reader. */
 function listenLine(sid) {
   const l = listening;

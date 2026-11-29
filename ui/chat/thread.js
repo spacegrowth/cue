@@ -47,11 +47,14 @@ async function loadOlder(sid, fromTranscript = false, pressed = false) {
   }
   o.busy = false;
   const where = view === "desk" ? ".dk-chat, .dk-ipane" : "[data-chat]", chat = olderChat(sid, where);
-  if (chat && !pressed) { holdChat = chat.scrollHeight - chat.scrollTop; holdChatSid = sid; }
+  // What you were reading stays where it was, scrolled into or pressed for: the page goes in above it.
+  if (chat) { holdChat = chat.scrollHeight - chat.scrollTop; holdChatSid = sid; }
   renderMain();
-  // Moved by code, not you (ui/box/end.js): its scroll to the top loads nothing more (app/bind.js onChatScroll).
+  // Pressed: the chat moves down a little, so the newest of that page shows above what you were reading and you
+  // scroll up for the rest (#530: put in out of view, a press looked like it did nothing). Moved by code, not you
+  // (ui/box/end.js): this scroll loads nothing more (app/bind.js onChatScroll).
   const shown = pressed && olderChat(sid, where);
-  if (shown) { shown._pinAt = Date.now(); shown.scrollTop = 0; }
+  if (shown) { shown._pinAt = Date.now(); shown.scrollTop = Math.max(0, shown.scrollTop - Math.round(shown.clientHeight / 4)); }
   // On the Desk, off its end now, before the scroll event says so: a draw in between would put it back at its end.
   // (The chat desk/view.js deskSettle keeps at its end: the right one while something is open, B2.)
   if (shown && view === "desk" && shown === document.querySelector(".dk-right .dk-chat")) deskChatEnd = false;
@@ -108,11 +111,8 @@ function conversation(it, s) {
   // would hide every message of yours that minute.
   const isQueued = (e) => { const q = s.queued.text.trim(); return !!q && e.role === "you" && Math.abs(e.at_ms - s.queued.at_ms) < 60000 && (e.text.trim() === q || (q.length >= 20 && e.text.includes(q))); };
   if (s?.queued) ex = ex.filter((e) => !isQueued(e));
-  // Sent later than you wrote it (kept in Cue while it worked, or queued and read after its reply): drawn where you
-  // wrote it, where its bubble stood while it waited (#422). `sent_ms`: when it went (msgTaken's fallback).
-  if (ex.some((e) => e.written_ms && e.written_ms < e.at_ms)) {
-    ex = ex.map((e) => (e.written_ms && e.written_ms < e.at_ms ? { ...e, at_ms: e.written_ms, sent_ms: e.at_ms } : e)).sort((a, b) => a.at_ms - b.at_ms);
-  }
+  // Sent later than you wrote it (kept in Cue while it worked, or queued): drawn where it went (its at_ms), after the
+  // steps and reply it waited under, not where you wrote it.
   if (it?.kind === "waiting") {
     const msg = finishedText(it);
     if (!ex.some((e) => e.role !== "you" && e.text.trim() === msg.trim())) ex.push({ role: "agent", text: msg, at_ms: it.created_ms });

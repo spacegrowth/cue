@@ -19,8 +19,26 @@ test("an item's page: a reply has Send to… and Read, Read opens it, and #d4 in
   const msg = page.locator('.dk-right [data-desk-chat="host"] .cv-agent').last();
   await expect(msg.locator(".cv-fwd")).toHaveCount(1);
   await expect(msg.locator('a[data-desk-chk-item="d4"]')).toHaveCount(1);
-  await msg.locator(".rd-pill").click();
+  await msg.locator("[data-read]").click();
   await expect(page.locator(".dk-right .rd-head")).toHaveCount(1);
+});
+
+test("a reply's buttons (option K): Listen, Read and Send to… as icons alone", async ({ page, cue }) => {
+  await cue.open("desk");
+  await reply(cue, "host", LONG);
+  await openDesk(page);
+  await page.locator('.dkn-items [data-desk-item="d5"]').first().click();
+  const acts = page.locator('.dk-right [data-desk-chat="host"] .cv-agent').last().locator(".cv-acts");
+  await expect(acts.locator("[data-listen]")).toHaveText("");
+  await expect(acts.locator("[data-listen]")).toHaveAttribute("aria-label", "Listen");
+  // Each named for a screen reader, no words shown, no hover text on any.
+  await expect(acts.locator("[data-read]")).toHaveText("");
+  await expect(acts.locator("[data-read]")).toHaveAttribute("aria-label", "Read this reply full screen");
+  await expect(acts.locator(".cv-fwd")).toHaveText("");
+  await expect(acts.locator(".cv-fwd")).toHaveAttribute("aria-label", "Send this reply to another session");
+  await expect(acts.locator("[title]")).toHaveCount(0);
+  // Listen, Read, Send to…, in that order.
+  expect(await acts.locator("button").evaluateAll((bs) => bs.map((b) => b.dataset.listen ? "listen" : b.dataset.read ? "read" : b.dataset.fwd ? "fwd" : b.className))).toEqual(["listen", "read", "fwd"]);
 });
 
 test("a session's page on the Desk: Send to… and links on a reply, and btw opens its panel", async ({ page, cue }) => {
@@ -41,7 +59,7 @@ test("the lead's chat: Send to… on a reply opens the same menu and sends it on
   await openDesk(page);
   const msg = page.locator(".dk-chat .cv-agent").last();
   await expect(msg.locator('a[data-desk-chk-item="d4"]')).toHaveCount(1);
-  await expect(msg.locator(".cv-fwd")).toHaveText("↗ Send to…");
+  await expect(msg.locator(".cv-fwd")).toHaveAttribute("aria-label", "Send this reply to another session");
   await msg.locator(".cv-fwd").click();
   await expect(page.locator(".fwd-pop")).toBeVisible();
   await expect(page.locator('.fwd-pop [data-fwd-to="lead"]')).toHaveCount(0);
@@ -49,6 +67,31 @@ test("the lead's chat: Send to… on a reply opens the same menu and sends it on
   await page.locator('.fwd-pop [data-act="send-forward"]').click();
   const call = await cue.called("send_to_session", { sessionId: "site" });
   expect(call.args.text).toContain("the rail dot");
+});
+
+// Send to…'s list: one line a session (its agent and name, no state word), the newest first, and a search that
+// narrows it as you type; the one you picked stays.
+test("Send to… lists sessions on one line each, newest first, with a search", async ({ page, cue }) => {
+  await cue.open("desk");
+  await reply(cue, "lead", LONG);
+  await cue.change((st) => {
+    const t = Date.now();
+    // The newest: later than anything the others said or did.
+    st.sessions.push({ ...st.sessions.find((x) => x.session_id === "site"), session_id: "zz-new", name: "a very long session name that would once have wrapped onto a second and third line", thread: [], since_ms: t + 60_000 });
+  });
+  await openDesk(page);
+  await page.locator(".dk-chat .cv-agent").last().locator(".cv-fwd").click();
+  const pop = page.locator(".fwd-pop"), rows = pop.locator(".fwd-opt");
+  await expect(pop.locator(".fwd-q")).toBeFocused();
+  await expect(rows.first()).toHaveAttribute("data-fwd-to", "zz-new");
+  await expect(pop.locator(".fwd-st")).toHaveCount(0);
+  const h = await rows.first().locator(".proj").evaluate((e) => [e.offsetHeight, parseFloat(getComputedStyle(e).lineHeight) || e.offsetHeight]);
+  expect(h[0], "the long name stays on one line").toBeLessThanOrEqual(Math.ceil(h[1]) + 1);
+  await pop.locator('[data-fwd-to="site"]').click();
+  await pop.locator(".fwd-q").fill("very long");
+  await expect(pop.locator('[data-fwd-to="zz-new"]')).toBeVisible();
+  await expect(pop.locator('[data-fwd-to="site"]'), "the one you picked stays").toBeVisible();
+  await expect(rows.filter({ visible: true })).toHaveCount(2);
 });
 
 test("the Board's chat: #d4 in a reply is a link that opens the item on its Desk", async ({ page, cue }) => {

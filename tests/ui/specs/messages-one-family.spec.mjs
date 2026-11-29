@@ -134,7 +134,7 @@ for (const scheme of ["light", "dark"]) {
       await expect(chat.locator('[data-mg="check"]')).toHaveCount(0);
       await expect(chat.locator(".mg.ask .mg-st")).toContainText("Left");
       await expect(chat.locator(".mg-status", { hasText: "Compacted" })).toHaveCount(1);
-      await expect(chat.locator(".mg-btn", { hasText: /Listen|Read/ }).first()).toBeVisible();
+      await expect(chat.locator(".mg-btn:is([data-listen], [data-read])").first()).toBeVisible();
       // Whatever is said: one size.
       const bodies = chat.locator(":is(.mg-agent .mg-text, .mg-t, .mg-line)");
       expect(new Set(await sizes(bodies))).toEqual(new Set([BODY]));

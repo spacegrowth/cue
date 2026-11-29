@@ -214,7 +214,7 @@ test("the lead's own Desk lines are drawn as lines in its chat, code blocks left
   await expect(reply.locator("pre")).toContainText("ITEM: task | an example");
   await expect(reply).not.toContainText("ROUTE:");
   // Send to… is on the lead's replies as on every chat (#854).
-  await expect(reply.locator(".cv-fwd")).toHaveText("↗ Send to…");
+  await expect(reply.locator(".cv-fwd")).toHaveAttribute("aria-label", "Send this reply to another session");
   const said = await deskActivityOpen(page);
   // Each line one short quiet line at the left (#157): no rules, no box, no chip.
   const ln = said.locator(".own-lines .dk-ln");

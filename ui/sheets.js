@@ -249,17 +249,33 @@ function convoSheet() {
 /** "Send to another session": a small menu right above the button. Pick a session, add a note if you like. */
 function forwardPop() {
   const f = forward;
-  const card = new Map(state.items.map((i) => [i.session_id, i]));
-  const label = (x) => card.has(x.session_id) ? (card.get(x.session_id).kind === "waiting" ? "your turn" : "asks you") : idleNote(x) ? "idle" : "working";
-  const opts = state.sessions.filter((x) => x.session_id !== f.fromSid).map((x) => `<button class="fwd-opt ${f.to === x.session_id ? "on" : ""}" data-fwd-to="${esc(x.session_id)}">
-      ${badge(x.harness)}<span class="proj">${esc(x.name || x.project)}</span><span class="grow"></span><span class="fwd-st">${esc(label(x))}</span></button>`).join("");
+  // Each session on one line: its agent and name, most recent first (what it last said or did); a search over them.
+  const recent = (x) => Math.max(x.thread?.at(-1)?.at_ms || 0, x.since_ms || 0);
+  const opts = state.sessions.filter((x) => x.session_id !== f.fromSid).sort((a, b) => recent(b) - recent(a)).map((x) => {
+    const name = x.name || x.project;
+    return `<button class="fwd-opt ${f.to === x.session_id ? "on" : ""}" data-fwd-to="${esc(x.session_id)}" data-fwd-name="${esc(`${name} ${x.project}`.toLowerCase())}"${fwdHidden(f, name, x.project, x.session_id) ? " hidden" : ""}>
+      ${badge(x.harness)}<span class="proj">${esc(name)}</span></button>`;
+  }).join("");
   const to = sessionOf(f.to);
   return `<div class="fwd-catch" data-act="cancel-forward"></div><div class="fwd-pop" role="dialog" aria-label="Send to another session">
     <div class="fwd-head">SEND THIS MESSAGE TO</div>
+    ${opts ? `<input class="fwd-q" type="search" placeholder="Search sessions" aria-label="Search sessions" value="${esc(f.q || "")}" autocomplete="off" spellcheck="false">` : ""}
     <div class="fwd-list">${opts || `<div class="dim" style="padding:6px 8px">No other sessions are open.</div>`}</div>
     ${boxHtml({ look: "forward", key: "fwd", placeholder: "Add a note (optional)" })}
     <div class="fwd-foot"><button class="btn" data-act="cancel-forward">Cancel</button><button class="btn primary" data-act="send-forward" ${to ? "" : "disabled"}>${to ? `Send to ${esc(to.project)}` : "Pick a session"}</button></div></div>`;
 }
+/** A session the search leaves out: its name and project don't hold what you typed (the one you picked always shows). */
+function fwdHidden(f, name, project, sid) {
+  const q = (f.q || "").trim().toLowerCase();
+  return !!q && f.to !== sid && !`${name} ${project}`.toLowerCase().includes(q);
+}
+// Typing in the search: rows hide and show in place (no redraw, so the box keeps your cursor).
+document.addEventListener("input", (e) => {
+  if (!e.target?.matches?.(".fwd-q") || !forward) return;
+  forward.q = e.target.value;
+  const q = forward.q.trim().toLowerCase();
+  for (const b of document.querySelectorAll(".fwd-opt")) b.hidden = !!q && !b.dataset.fwdName.includes(q) && !b.classList.contains("on");
+});
 /** Keep the menu just above its button (below it when there's no room), following the chat as it scrolls. */
 function placeForward() {
   const pop = document.querySelector(".fwd-pop");

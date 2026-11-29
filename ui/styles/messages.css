@@ -83,11 +83,12 @@ button.mg-id:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
 .mg-btn svg { width: 13px; height: 13px; flex: none; }
 .mg-btn:hover { background: var(--sel); color: var(--on-sel); border-color: transparent; }
 .mg-btn.on { background: var(--sel); color: var(--on-sel); border-color: transparent; }
-/* Listen and Read under a reply keep their pill look from before #501 (#732): rounder, taller, the accent's ink on the
-   second panel; the icons at their own sizes. Same text size as every other action. */
-.mg-btn:is(.ls-pill, .rd-pill, .fwd-pill) { height: 28px; padding: 0 12px; gap: 6px; border-radius: var(--radius-pill); background: var(--panel-2); color: var(--accent); }
-.mg-btn:is(.ls-pill, .rd-pill, .fwd-pill) svg { width: auto; height: auto; }
-.mg-btn:is(.ls-pill, .rd-pill, .fwd-pill):hover, .mg-btn:is(.ls-pill, .rd-pill, .fwd-pill).on { background: var(--sel); color: var(--on-sel); border-color: transparent; }
+/* Under a reply (option K, "Reply buttons"): Listen, Read and Send to… as plain muted icons in 28px squares, no
+   ground; a soft ground and the accent on hover. Listen being read (or paused on) is in the accent. */
+.mg-btn.rp-ic.ls-chip.on { background: transparent; color: var(--accent); }
+.mg-btn.rp-ic { width: 28px; height: 28px; padding: 0; justify-content: center; border: 0; border-radius: var(--radius-btn); background: transparent; color: var(--muted); }
+.mg-btn.rp-ic svg { width: 16px; height: 16px; }
+.mg-btn.rp-ic:hover { background: var(--panel-2); color: var(--accent); }
 
 /* ---------- an ask: the same card, outlined all round ---------- */
 .mg.ask { background: var(--panel); border: 1px solid var(--deny); }

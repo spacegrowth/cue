@@ -365,7 +365,7 @@ function chatYouHtml(c, e, n) {
   const hd = youHeadOf(page, e);
   return msgRow({ ...m, to: msgTo(s), extra: via + joined }, yourBubble(hd ? { ...e, text: hd.text } : e, `${sid}:${e.at_ms}`, "", false, hd?.html || "") + thumbs(e.images), `${e.unsent ? "unsent" : ""} ${e.pending ? "pending" : ""}`.trim());
 }
-/** The agent's reply `e` (the `n`th) in chatHtml's thread: its words, Listen, Read, Fold and Send to…. */
+/** The agent's reply `e` (the `n`th) in chatHtml's thread: its words, Listen, Read, Send to… and Fold. */
 function chatAgentHtml(c, e, n) {
   const { it, s, harness, paged, page, ex, lastAgent, recent, project, sid } = c;
   const key = `${s?.session_id || it?.id}:${e.at_ms}`;
@@ -389,29 +389,29 @@ function chatAgentHtml(c, e, n) {
   const quiet = notice?.stays ? dkNoticeQuiet(s, ex, notice.turn, page) : "";
   return `<div class="cv-agent mg-agent ${folded ? "folded" : ""} ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""} data-at="${e.at_ms}">${quiet}<div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms)}${n === lastAgent ? toldMeta(s) : ""}</div>
       <div class="msg mg-text cv-text">${body}</div>${split?.after || ""}${said.after}${thumbs(e.images)}${localImages(e.text)}
-      <div class="mg-f cv-acts">${listen ? listenBtn(key) : ""}${listen && paged ? `<button class="mg-btn rd-pill" data-read="${esc(key)}">${BOOK_ICON}Read</button>` : ""}${foldable ? `<button class="mg-lk cv-more" data-msg="${esc(key)}">${folded ? "Show all" : "Fold"}</button>` : ""}${page?.noActs ? "" : fwdBtn(key, e.text, project, sid)}</div>${follow}</div>`;
+      <div class="mg-f cv-acts">${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}${page?.noActs ? "" : fwdBtn(key, e.text, project, sid)}${foldable ? `<button class="mg-lk cv-more" data-msg="${esc(key)}">${folded ? "Show all" : "Fold"}</button>` : ""}</div>${follow}</div>`;
 }
-/** "↗ Send to…" on an agent's words, a pill like Listen and Read, always shown, at the right end of their row (as on the Board): the one button every chat that talks to a session draws (#854): this chat's, the
+/** Send to… on an agent's words, the ↗ alone like Read's book, always shown, right after Read: the one button every chat that talks to a session draws (#854): this chat's, the
  *  Board's, the Desk's item and session chats, a crew member's (helpers.js agentChatHtml) and a parked session's
  *  (parked.js). It keeps what it sends (fwdMsgs; `key` starts with the session's id and ":", so window.js keeps it
  *  while the session lasts), and a click opens the one menu (sheets.js forwardPop) over the same list of sessions. */
 function fwdBtn(key, text, from, fromSid) {
   fwdMsgs.set(key, { text: addOn.plain(text), from, fromSid });
-  return `<button class="mg-btn fwd-pill cv-fwd" data-fwd="${esc(key)}">${FWD_ICON}Send to…</button>`;
+  return `<button class="mg-btn rp-ic cv-fwd" data-fwd="${esc(key)}" aria-label="Send this reply to another session">${FWD_ICON}</button>`;
 }
 /** Send to…'s icon, the Board's ↗ drawn as an icon like Listen's and Read's beside it: the one every chat's Send to
  *  shows (fwdBtn), never drawn anywhere else. */
-const FWD_ICON = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>`;
+const FWD_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>`;
 /** The head row over an agent's words (#501, messages.css .mg-h): "Claude Code · 6m ago", its machine beside the name. */
 const mgAgentHead = (harness, machine, at) => `<span class="mg-who">${esc(agentName(harness))}</span>${machTag(machine)} · ${ago(at)} ago`;
 /** Sent while it worked: kept in Cue till the turn ends (yours to take back, Edit or Esc; to drop, Cancel; or to send
- *  now), or queued in its agent. Each sits where you wrote it, among the rest by time, keyed as its thread copy will
- *  be once it goes (`y:` and when you wrote it, the hub's written_ms): the same bubble, only its line changing, never
- *  moving from the foot into the thread (#422). (What Cue itself will send its crew's lead once it's free waits on the
+ *  now), or queued in its agent. Each stays at the foot of the chat, under its steps, till it goes; once sent it's the
+ *  thread's copy, where it went (thread.js), not where you wrote it. `at: WAITS_AT`: after everything, and the turn's steps
+ *  aren't split at it. (What Cue itself will send its crew's lead once it's free waits on the
  *  member's row in the crew tray, team.js: the chat shows only what was sent.) */
+const WAITS_AT = Number.MAX_SAFE_INTEGER - 1;
 function chatWaitRows(s, page, K) {
   const rows = [];
-  // `cut`: a turn's steps split at it, as at a message in the thread, so the steps around it stay put when it goes.
   // A session's words for a Desk lead kept with yours (#831): never in your bubble, and alone, not in the chat (they
   // go as a message of their own, Activity's once sent).
   const relay = s?.held && typeof deskRelaySplit === "function" && deskRelaySplit(s.held.text);
@@ -433,12 +433,11 @@ function chatWaitRows(s, page, K) {
   const card = parts.length && typeof cueQuietHtml === "function" && !cueWithout(held.held.text, parts) && (cueSaid(cueText) || (typeof cueMsgOf === "function" && cueMsgOf(cueText)));
   if (parts.length && typeof cueQuietHtml === "function" && !card) {
     const mine = cueWithout(held.held.text, parts);
-    if (mine) rows.push({ at, cut: true, html: heldRow({ ...held, held: { ...held.held, text: mine, cue_parts: [] } }, page, K(`y:${at}`)) });
-    rows.push({ at, cut: true, html: keyed(cueQuietHtml({ ...held.held, text: cueText }, s, `${s.session_id}:held:cueq`, { st: "held" }), K(`yc:${at}`)) });
-  } else if (held?.held) rows.push({ at, cut: true, html: heldRow(held, page, K(`y:${at}`)) });
-  // A kept message sent now and queued: where you wrote it, as its copy is drawn once read (written_ms).
-  const qAt = s?.queued && (s.queued.written_ms && s.queued.written_ms < s.queued.at_ms ? s.queued.written_ms : s.queued.at_ms);
-  if (s?.queued && !(out && chatFrom(s.queued) === "cue" && !yours(s.queued.text))) rows.push({ at: qAt, cut: true, html: queuedRow(s, page, K(`y:${qAt}`)) });
+    if (mine) rows.push({ at: WAITS_AT, html: heldRow({ ...held, held: { ...held.held, text: mine, cue_parts: [] } }, page, K(`y:${at}`)) });
+    rows.push({ at: WAITS_AT, html: keyed(cueQuietHtml({ ...held.held, text: cueText }, s, `${s.session_id}:held:cueq`, { st: "held" }), K(`yc:${at}`)) });
+  } else if (held?.held) rows.push({ at: WAITS_AT, html: heldRow(held, page, K(`y:${at}`)) });
+  // Queued in its agent (sent now, or typed while it worked): at the foot too, under the kept one.
+  if (s?.queued && !(out && chatFrom(s.queued) === "cue" && !yours(s.queued.text))) rows.push({ at: WAITS_AT + 1, html: queuedRow(s, page, K(`y:${s.queued.at_ms}`)) });
   return rows;
 }
 /** A message you sent that its thread doesn't show yet: sending, sent and how, kept in Cue till its turn ends, or not

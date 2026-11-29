@@ -137,7 +137,15 @@ test("Listen on a chat reply skips code and tables too, and marks each sentence 
   await page.locator('.nrow[data-big="n1"]').click();
   // Each sentence held until the test lets it end, so the mark can be read on it.
   await page.evaluate(() => { window.__spoken = []; window.__end = null; speechSynthesis.speak = (u) => { window.__spoken.push(u.text); window.__end = () => u.onend?.(); }; speechSynthesis.cancel = () => {}; });
-  await page.locator(".active-pane .cv-agent").last().locator("[data-listen]").click();
+  const chip = page.locator(".active-pane .cv-agent", { hasText: "Here is the fix" }).locator("[data-listen]");
+  // Listen is the ▶ alone (no length); while it reads, ‖ and named Pause, and a press pauses it; its width doesn't change.
+  await expect(chip).toHaveText("");
+  await expect(chip).toHaveAttribute("aria-label", "Listen");
+  const width = async () => (await chip.boundingBox()).width;
+  const rest = await width();
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-label", "Pause");
+  expect(await width()).toBe(rest);
   const marked = () => page.evaluate(() => { const h = CSS.highlights.get("cue-say"); return h ? [...h].map((r) => r.toString()).join("") : ""; });
   await expect.poll(() => page.evaluate(() => window.__spoken.length)).toBe(1);
   expect(await marked()).toBe("Here is the fix for the reader, with the command that tests it.");
@@ -146,6 +154,9 @@ test("Listen on a chat reply skips code and tables too, and marks each sentence 
   await expect.poll(() => page.evaluate(() => window.__spoken.length)).toBe(2);
   expect(await page.evaluate(() => window.__spoken)).toEqual(["Here is the fix for the reader, with the command that tests it.", "It is in docs now."]);
   expect(await marked()).toBe("It is in src-tauri/src/ipc/docs.rs now.");
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-label", "Resume");
+  expect(await width()).toBe(rest);
 });
 
 test("Listening in the chat, the line above the box has Skip code & tables, as the reader does", async ({ cue, page }) => {

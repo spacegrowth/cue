@@ -283,7 +283,7 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
    sizes cut through a line); "…" ends the last, Show all opens the rest. */
 .cv-agent.folded .cv-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 /* The meta line of markup not yet on the family (chat/parked.js, chat/send.js's "You ran"): the family's meta size. */
-/* Under an agent message (.mg-f): Listen, Read, fold, and send it on to another session (shown on hover; always on the latest). */
+/* Under an agent message (.mg-f): Listen, Read, send it on to another session, and fold (shown on hover; always on the latest). */
 .cv-acts { margin-top: 4px; }
 /* A reply taller than the chat: its Listen and Read stay at the chat's foot while you're in it, scrolling up or
  *  down, and go with the reply once its end is in view. Above the row, the text fades out under it. */
@@ -352,9 +352,11 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .ls-fill { display: block; height: 100%; background: var(--accent); border-radius: var(--radius-pill); }
 .ls-then { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 
-/* Send to… (render.js fwdBtn): a pill like Listen and Read (messages.css .fwd-pill), always shown, at the right end of
-   their row, as on the Board's chat. A crew member's chat (#854): under each of its messages and its answer. */
-.cv-acts .cv-fwd { flex: none; margin-left: auto; }
+/* Send to… (render.js fwdBtn): the ↗ alone (messages.css .rp-ic), always shown, right after Read; Fold / Show all
+   after it. A crew member's chat (#854): under each of its messages and its answer. */
+.cv-acts { gap: 2px; }
+.cv-acts .cv-fwd { flex: none; }
+.cv-acts .cv-more { margin-left: 8px; }
 .ag-acts { font: var(--mg-meta); font-weight: 600; }
 /* A message from another session (.mg with its chip, thread.js peerBubble): a forward's original under it, as text. */
 /* Its first six lines, cut at whole lines (#609). The bottom padding is a border in the card's colour: a clamped box
@@ -368,7 +370,10 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .fwd-opt { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border-radius: var(--radius-btn); font-size: var(--type-body); text-align: left; }
 .fwd-opt:hover { background: var(--panel-2); }
 .fwd-opt.on { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.fwd-st { font: 600 var(--type-small)/var(--type-small-lh) var(--mono); color: var(--muted); }
+.fwd-opt .proj { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fwd-opt[hidden] { display: none; }
+.fwd-q { width: 100%; box-sizing: border-box; margin: 0 0 6px; padding: 6px 9px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--panel); color: var(--ink); font: inherit; font-size: var(--type-body); outline: none; }
+.fwd-q:focus { border-color: var(--accent); }
 .fwd-note { width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: var(--radius-btn); border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: var(--type-body); resize: none; }
 .fwd-foot { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 /* You: a compact bubble on the right (.mg-you, messages.css, which sets its width everywhere). */
