@@ -317,6 +317,8 @@ Cue should not pick by itself. It knows no more than the lead does before the wo
 wrong pick is paid for in your time. Nothing needs building: rules 1, 2 and 4 are how the Desk
 runs today, and rule 3 is one line for the lead.
 
+Rule 3 is now in the instructions Cue gives every Desk's lead (29 November 2026).
+
 ### When to look again
 
 If the weekly limit starts stopping work, pull these first, in this order. Each saves more than

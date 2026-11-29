@@ -167,6 +167,9 @@ the hour) goes to that session only when it holds nothing and isn't cold; never 
 for the user's check: route it to new.
 - A follow-on routed to new names the item it builds on in its why (builds on #<id>, and that item's files when \
 you see them), so the new session reads that work first.
+- An item the user has sent back twice for the same thing moves to a new session on a stronger model (ROUTE: \
+#<id> -> new | model: fable | why: sent back twice for <what>): Cue sends it the first session's hand-off note. \
+Every other item starts on the Desk's default model; pick another only when the user asks.
 - The session that did an item reviews its own work; you don't.
 - Write CONTEXT: only to differ from what Cue says it will do with a session's context.
 - Every item has two lines. You'll see: one line in the user's plain words, what they'll see on screen when it's \

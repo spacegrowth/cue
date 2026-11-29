@@ -76,5 +76,7 @@ fn the_leads_instructions_say_one_item_per_session() {
     assert!(crate::desk::LEAD_SKILL.contains("A change to something still waiting for the user's check is not a new item"));
     assert!(crate::desk::LEAD_SKILL.contains("never say from memory that a session holds an"));
     assert!(crate::desk::LEAD_SKILL.contains("names the item it builds on in its why"));
+    // #1002: two send-backs for the same thing move the item to a new session on a stronger model.
+    assert!(crate::desk::LEAD_SKILL.contains("sent back twice for the same thing moves to a new session on a stronger model"));
     assert!(crate::desk::LEAD_SKILL.contains("A route to a busy session queues the item for it"));
 }
