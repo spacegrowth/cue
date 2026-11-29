@@ -148,6 +148,27 @@ pub fn diff_text(base: &Base, limit: usize) -> String {
     out
 }
 
+/// The diff since `base` for reading (a loop's Changed files, opened in the diff over the page): git's own diff of
+/// the tracked files, then each file that is new and untracked since `base` as git's diff of a new file, so it reads
+/// as one diff (ipc/loops.rs loop_run_diff). "" when git can't say. This Mac's folders only.
+pub fn diff_for_view(base: &Base) -> String {
+    if !base.machine.is_empty() {
+        return String::new();
+    }
+    let mut out = git(&base.root, &[&["diff", &base.commit][..], &crate::safe_git::QUIET_DIFF[..]].concat()).unwrap_or_default();
+    let extra = crate::safe_git::no_repo_filters("", &base.root);
+    for path in untracked(&base.root).into_iter().filter(|p| !base.had(p)).take(200) {
+        // `diff --no-index` exits 1 when the files differ, as a new file always does: its output is what's wanted.
+        if let Ok((text, _)) = crate::safe_git::run("", &base.root, &extra, &[&["diff", "--no-index"][..], &crate::safe_git::QUIET_DIFF[..], &["--", "/dev/null", &path]].concat()) {
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str(&text);
+        }
+    }
+    out
+}
+
 /// A new branch `name` made at HEAD and switched to in `cwd`, keeping what's uncommitted (a loop that would
 /// commit on main commits there instead). This Mac's folders only.
 pub fn new_branch(cwd: &str, name: &str) -> Result<(), String> {

@@ -230,6 +230,25 @@ test("a run's page: its steps top to bottom with each check, Pause and Stop", as
   await expect(stOf(page)).toContainText("Stopped");
 });
 
+test("Now's Changed: each file in plain type, a click opens its diff over the page (#959)", async ({ cue, page }) => {
+  // r2: green after 2 rounds, its two changed files (tests/ui/fakes/loops.js).
+  await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
+  await toLoops(page);
+  await rowOf(page, "r2").click();
+  const files = sideOf(page).locator(".lpv-file");
+  await expect(files).toHaveText(["src/parser.rs", "tests/parser.rs"]);
+  // Body type, not the code font or bold.
+  const look = await files.first().evaluate((el) => { const s = getComputedStyle(el), b = getComputedStyle(document.body); return { family: s.fontFamily === b.fontFamily, size: s.fontSize === b.fontSize, weight: s.fontWeight }; });
+  expect(look).toEqual({ family: true, size: true, weight: "400" });
+  await files.nth(1).click();
+  await cue.called("loop_run_diff", { id: "r2" });
+  await expect(page.locator(".dov .dov-f")).toHaveCount(2);
+  await expect(page.locator(".dov-fh .dov-p")).toHaveText("tests/parser.rs");
+  await expect(page.locator(".dov .dov-lines .a").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".dov")).toHaveCount(0);
+});
+
 test("the result: green offers Commit; a stop offers Send fixes", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
   await toLoops(page);
