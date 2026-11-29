@@ -392,7 +392,7 @@ function chatYouHtml(c, e, n) {
   return msgRow({ ...m, to: msgTo(s), extra: via + joined }, yourBubble(hd ? { ...e, text: hd.text } : e, `${sid}:${e.at_ms}`, "", false, hd?.html || "") + thumbs(e.images), `${e.unsent ? "unsent" : ""} ${e.pending ? "pending" : ""}`.trim());
 }
 /** The agent's reply `e` (the `n`th) in chatHtml's thread: its words; Listen and Read under a long one (replyLong),
- *  Fold under one that folds; Send to… on a right-click (fwdMark, #988). */
+ *  Show all / Show less under one that folds; Send to… on a right-click (fwdMark, #988). */
 function chatAgentHtml(c, e, n) {
   const { it, s, harness, paged, page, ex, lastAgent, recent, project, sid } = c;
   const key = `${s?.session_id || it?.id}:${e.at_ms}`;
@@ -414,7 +414,7 @@ function chatAgentHtml(c, e, n) {
   const notice = talk && typeof dkNoticeReply === "function" ? dkNoticeReply(s, ex, n, page) : null;
   const out = (talk?.all && !split?.after && !said.after && !e.images?.length) || (notice && !notice.stays);
   const quiet = notice?.stays ? dkNoticeQuiet(s, ex, notice.turn, page) : "";
-  const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}${foldable ? `<button class="mg-lk cv-more" data-msg="${esc(key)}">${folded ? "Show all" : "Fold"}</button>` : ""}`;
+  const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}${foldable ? `<button class="mg-lk cv-more" data-msg="${esc(key)}">${folded ? "Show all" : "Show less"}</button>` : ""}`;
   return `<div class="cv-agent mg-agent ${folded ? "folded" : ""} ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}">${quiet}<div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms)}${n === lastAgent ? toldMeta(s) : ""}</div>
       <div class="msg mg-text cv-text">${body}</div>${split?.after || ""}${said.after}${thumbs(e.images)}${localImages(e.text)}
       ${acts ? `<div class="mg-f cv-acts">${acts}</div>` : ""}${follow}</div>`;
