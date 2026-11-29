@@ -111,7 +111,7 @@ function lpClickNav(on, e) {
   if (on("[data-lp-ask-go]")) { lpAskGo(); return true; }
   const starter = on("[data-lp-ask-start]");
   if (starter) {
-    const t = LP_STARTERS[Number(starter.dataset.lpAskStart)]?.[2] || "";
+    const t = LP_STARTERS[Number(starter.dataset.lpAskStart)]?.[1] || "";
     draft("lp-ask").text = t; renderMain();
     const box = document.querySelector('textarea[data-text="lp-ask"]');
     if (box) { box.focus(); box.setSelectionRange(t.length, t.length); }
@@ -441,8 +441,9 @@ function lpBoxCan(sid) {
   return !!s && s.harness === "claude" && !!s.hosted && !s.machine && !lpRunOf(sid) && !(state.desk?.projects || []).some((d) => d.lead?.sid === sid);
 }
 const lpBoxChip = (key, on) => `<button class="qp lpb-chip${on ? " on" : ""}" data-lpb="${esc(key)}" aria-pressed="${on}">${lpIcon(12)}<span>Loop</span></button>`;
-/** One chip: its name, then its value as a pick (the list laid over the chip, unseen, so the chip is as wide as its value). */
-const lpBoxPick = (key, k, name, opts, val) => `<label class="lpb-c"><span class="lpb-k">${name}</span><span class="lpb-v">${esc((opts.find(([v]) => String(v) === String(val)) || opts[0])[1])} ▾</span><select data-lpb-set="${k}" data-key="${esc(key)}" aria-label="${esc(name)}">${opts.map(([v, w]) => `<option value="${esc(String(v))}"${String(v) === String(val) ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></label>`;
+/** One chip: its name, then its value; a click opens Cue's own list of its choices (core/select.js). */
+const lpBoxPick = (key, k, name, opts, val) => cueSelect(`data-lpb-set="${k}" data-key="${esc(key)}" aria-label="${esc(name)}"`, opts, val,
+  { cls: "lpb-c", face: `<span class="lpb-k">${name}</span><span class="lpb-v">${esc((opts.find(([v]) => String(v) === String(val)) || opts[0])[1])} ▾</span>` });
 /** The loop prompt's row under the text (option B): Done when, Up to, Spend and Runs as chips, then Cancel and Start
  *  loop (Send's place: the box's own Send is hidden while it's a loop prompt). */
 function lpBoxRow(key, b, ready) {

@@ -2,7 +2,7 @@
 // after landing, push (your own steps for the check and after landing). Choices Cue can't do yet are shown greyed,
 // saying "not yet". A folder that isn't a git
 // repository says why it works in place.
-import { test, expect, openDesk, deskAllSessions } from "./cue.mjs";
+import { test, expect, openDesk, deskAllSessions, choose } from "./cue.mjs";
 
 const line = (page) => page.locator(".dk-strip .dk-ab");
 
@@ -200,7 +200,7 @@ test("a Desk's model for new sessions is picked in its settings (#620)", async (
   await dlg.locator('[data-ld-tab="where"]').click();
   await expect(dlg.locator('[data-ld-sec="model"] .ld-label')).toHaveText("New sessions start on");
   await expect(pick).toHaveValue("default");
-  await pick.selectOption("opus");
+  await choose(dlg, "[data-ld-model]", "opus");
   await dlg.locator('[data-ld="save"]').click();
   await expect(dlg).toHaveCount(0);
   await expect.poll(async () => (await cue.calls("desk_model_set")).at(-1)?.args).toMatchObject({ model: "opus" });

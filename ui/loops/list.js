@@ -299,14 +299,13 @@ function lpvList(list, asks = []) {
       <div class="dkn-s dk-s2"><span class="dk-w">${esc(lpDraftRowWords(a))}</span></div></div>`;
   };
   const drafts = asks.length ? `<div class="dkn-mg dk-gh"><b>Draft</b> <span class="n">${asks.length}</span></div>${asks.map(draftRow).join("")}` : "";
-  const plus = `<button class="lpv-plus" data-lp-ask-open="1" aria-label="New loop"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>`;
-  return `<nav class="dkn-side lpv-left" aria-label="Loops"><div class="dkn-head"><div class="dkn-dn"><span class="lpv-ric" aria-hidden="true">${lpIcon(16)}</span><b>Loops</b>${plus}</div><div class="dkn-cnt dk-sub">${esc(sum)}</div></div>`
+  return `<nav class="dkn-side lpv-left" aria-label="Loops"><div class="dkn-head"><div class="dkn-dn"><span class="lpv-ric" aria-hidden="true">${lpIcon(16)}</span><b>Loops</b></div><div class="dkn-cnt dk-sub">${esc(sum)}</div></div>`
     + `<div class="dkn-rule" aria-hidden="true"></div><div class="dkn-list" data-scroll-key="lpv-list">${drafts}${groups}</div></nav>`;
 }
 
 // ---------- Starting a loop by saying what you need (#987, option C of #975) ----------
-// With no loop open, the middle asks "What should a loop do for you?"; the + beside Loops and + New ▾ → New loop open the
-// same ask. Draft it starts a hosted Claude chat in the folder picked, told to write the loop as a cue-loop block (one
+// With no loop open, the middle asks "What should a loop do for you?"; + New ▾ → New loop opens the same ask from
+// anywhere. Draft it starts a hosted Claude chat in the folder picked, told to write the loop as a cue-loop block (one
 // short question first only if it must); Loops shows that chat as a Draft row, its chat in the middle with the draft's
 // card (Start loop · Edit · Not now). Start loop runs the loop in that same chat, and the row becomes the loop's.
 
@@ -316,8 +315,8 @@ let lpAskDir = "", lpAskBusy = false;
 const LP_ASKS_KEY = "cue.loops.asks", LP_ASK = "ask:";
 const lpDraftChats = (() => { try { const a = JSON.parse(localStorage.getItem(LP_ASKS_KEY)); return Array.isArray(a) ? a.filter((x) => x && x.sid) : []; } catch { return []; } })();
 function lpDraftChatsKeep() { try { localStorage.setItem(LP_ASKS_KEY, JSON.stringify(lpDraftChats.slice(-20))); } catch {} }
-/** The three starters under the ask: each puts its opening words in the box for you to finish. */
-const LP_STARTERS = [["Keep fixing until the tests pass", "once", "Keep fixing until the tests pass: "], ["Check something every morning", "daily", "Every morning at 09:00, check "], ["Find problems and tell me", "a testing loop", "Find problems and tell me, without fixing them: "]];
+/** The suggestions under the ask, as the chat's quick phrases: each puts its opening words in the box to finish. */
+const LP_STARTERS = [["Fix until the tests pass", "Keep fixing until the tests pass: "], ["Check every morning", "Every morning at 09:00, check "], ["Find problems, don't fix", "Find problems and tell me, without fixing them: "]];
 /** The newest draft a chat wrote, or null. */
 function lpAskDraft(sid) { let d = null; for (const x of lpDrafts.values()) if (x.sid === sid) d = x; return d; }
 const lpAskName = (a) => { const d = lpAskDraft(a.sid); return d ? lpName(d.draft) : a.words.length > 42 ? `${a.words.slice(0, 41)}…` : a.words; };
@@ -341,7 +340,8 @@ function lpAskRows() {
 }
 /** The folders the ask offers: recent ones, the one the window looks at first. */
 function lpAskDirs() {
-  const all = recentFolders().filter(Boolean).slice(0, 12);
+  // A Desk item's own copy of a project isn't where a loop goes: its project's folder is.
+  const all = recentFolders().filter((f) => f && !f.includes("/.claude/worktrees/")).slice(0, 12);
   const here = projFilter && lpCwd(projFilter);
   return here ? [here, ...all.filter((f) => f !== here)] : all;
 }
@@ -349,19 +349,19 @@ function lpAskDirs() {
 function lpvAsk() {
   lpvChatSid = null;
   const dirs = lpAskDirs(), dir = dirs.includes(lpAskDir) ? lpAskDir : dirs[0] || "";
-  const opts = dirs.map((f) => `<option value="${esc(f)}"${f === dir ? " selected" : ""}>${esc(projOf(f))} · ${esc(homeless(f))}</option>`).join("");
-  const starters = LP_STARTERS.map(([t, d], i) => `<button class="lpv-start" data-lp-ask-start="${i}">${esc(t)} <span class="d">· ${esc(d)}</span></button>`).join("");
+  const folder = cueSelect(`data-lp-ask-dir="1" aria-label="Folder it runs in"`, dirs.map((f) => [f, `${projOf(f)} · ${homeless(f)}`]), dir, { empty: "No folder yet" });
+  const starters = LP_STARTERS.map(([t], i) => `<button class="qp" data-lp-ask-start="${i}">${esc(t)}</button>`).join("");
   const words = draft("lp-ask").text;
   return `<div class="dk-card dk-right lpv-mid"><div class="dkn-sp lpv-sp" data-desk-page="ask"><div class="lpv-ask">
     <h2 class="lpv-ask-h">What should a loop do for you?</h2>
     <div class="lpv-ask-s">Say it in a line. Cue asks if it needs to, then drafts it for you to start.</div>
     <textarea class="lpv-ask-in" data-text="lp-ask" rows="3" aria-label="What the loop should do" placeholder="Keep fixing… · Every morning check… · Find problems in…" spellcheck="true">${esc(words)}</textarea>
-    <div class="lpv-starts">${starters}</div>
-    <div class="lpv-ask-f"><label class="lpv-ask-in-l"><span>in</span><select data-lp-ask-dir="1" aria-label="Folder it runs in">${opts || '<option value="">No folder yet</option>'}</select></label><span class="grow"></span><kbd class="lpv-kbd">⌘↵</kbd><button class="btn primary" data-lp-ask-go="1"${lpAskBusy || !dir ? ' aria-disabled="true"' : ""}>${lpAskBusy ? "Starting…" : "Draft it"}</button></div>
+    <div class="quick lpv-starts"><span class="lpv-try">Try</span>${starters}</div>
+    <div class="lpv-ask-f"><span class="lpv-ask-in-l"><span>in</span>${folder}</span><span class="grow"></span><kbd class="lpv-kbd">⌘↵</kbd><button class="btn primary" data-lp-ask-go="1"${lpAskBusy || !dir ? ' aria-disabled="true"' : ""}>${lpAskBusy ? "Starting…" : "Draft it"}</button></div>
     <div class="lpv-ask-m">Also from + New ▾ → New loop, anywhere in Cue.</div>
   </div></div></div>`;
 }
-/** The ask opened (the + beside Loops, + New ▾ → New loop): Loops with nothing picked, the box ready to type in. */
+/** The ask opened (+ New ▾ → New loop): Loops with nothing picked, the box ready to type in. */
 function lpAskOpen() {
   if (typeof newMenuOpen !== "undefined") newMenuOpen = false;
   addOn.closeCrewPage?.();

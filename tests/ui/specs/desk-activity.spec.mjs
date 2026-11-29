@@ -2,7 +2,7 @@
 // their place; each of them is in the Activity tab, which you can search and filter by item, who and kind of move.
 // Lines meant for you stay. The panel ends with Activity's last 3 rows. No capitals on the Desk; only your messages
 // have a background.
-import { test, expect, openDesk } from "./cue.mjs";
+import { test, expect, openDesk, choose } from "./cue.mjs";
 
 const push = (page, sid, e) => page.evaluate(([sid, e]) => { sessionOf(sid).thread.push({ at_ms: Date.now(), ...e }); renderMain(); }, [sid, e]);
 const SHOTS = process.env.CUE_SHOTS || "";
@@ -68,12 +68,12 @@ for (const scheme of ["light", "dark"]) {
     await expect(act.locator(".dk-mv-ln").first()).toContainText("#d5");
     // Search and filters (#789): by kind of move, by item, by words; Every… puts them all back.
     const routes = await act.locator(".dk-mv").count();
-    await act.locator('select[data-dk-act-f="kind"]').selectOption("route");
+    await choose(act, '[data-dk-act-f="kind"]', "route");
     await expect(act.locator(".dk-mv")).toHaveCount(3);
-    await act.locator('select[data-dk-act-f="item"]').selectOption("d5");
+    await choose(act, '[data-dk-act-f="item"]', "d5");
     await expect(act.locator(".dk-mv")).toHaveCount(1);
-    await act.locator('select[data-dk-act-f="item"]').selectOption("");
-    await act.locator('select[data-dk-act-f="kind"]').selectOption("");
+    await choose(act, '[data-dk-act-f="item"]', "");
+    await choose(act, '[data-dk-act-f="kind"]', "");
     await expect(act.locator(".dk-mv")).toHaveCount(routes);
     await act.locator(".dk-mv-q").fill("nobody is free");
     await expect(act.locator(".dk-mv")).toHaveCount(1);

@@ -160,6 +160,13 @@ function readOnScreen(L) {
 }
 /** `fn(el, arg)` in the page, on the element `loc` finds, as it is on the screen. */
 export const onScreen = (loc, fn, arg) => loc.evaluate(fn, arg);
+/** Picks `value` in Cue's own dropdown (ui/core/select.js) whose hidden input matches `sel` (its data-* or id), within
+ *  `scope` (a page or a locator): its button opens the list, the choice is clicked. */
+export const choose = async (scope, sel, value) => {
+  const box = scope.locator(`.csel:has(input${sel})`);
+  await box.locator(".csel-b").click();
+  await box.locator(`.csel-o[data-csel-val="${value}"]`).click();
+};
 /** `fn(els, arg)` in the page, on every element `loc` finds, as they are on the screen. */
 export const allOnScreen = (loc, fn, arg) => loc.evaluateAll(fn, arg);
 /** `loc`'s box on the screen, as boundingBox gives it. */

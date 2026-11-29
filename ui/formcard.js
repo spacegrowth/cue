@@ -9,7 +9,8 @@ const formKey = (it, name) => `form:${it.id}:${name}`;
 function formField(it, [name, p], required) {
   const key = formKey(it, name), val = draft(key).text;
   const attrs = `class="nf-in" id="${esc(key)}" data-text="${esc(key)}" aria-label="${esc(p.title || name)}"`;
-  const choice = (opts) => `<select ${attrs}><option value=""></option>${opts.map(([v, l]) => `<option value="${esc(v)}" ${val === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  // Cue's own dropdown (core/select.js); its first choice is none.
+  const choice = (opts) => cueSelect(attrs, [["", "Choose…"], ...opts], val, { cls: "nf-csel" });
   const input = p.enum ? choice(p.enum.map((v) => [String(v), String(v)]))
     : p.type === "boolean" ? choice([["yes", "Yes"], ["no", "No"]])
     : `<input ${attrs} type="${p.type === "number" || p.type === "integer" ? "number" : "text"}" spellcheck="false" autocomplete="off" value="${esc(val)}"/>`;

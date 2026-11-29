@@ -543,18 +543,7 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-c .dkn-ss .dk-s2 { margin: 0 0 0 22px; color: var(--on-bg-muted); font-size: var(--type-small); line-height: var(--type-small-lh); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lpv-c .dkn-ss .dk-s2 > .dk-w { color: inherit; }
 .lpv-c .dkn-ss.on .dk-s2 { color: var(--on-sel); }
-/* The + beside Loops (#987): opens the ask in the middle. A lime round button at the head's right end. */
-.lpv-c .lpv-plus { margin-left: auto; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--sel); color: var(--on-sel); cursor: pointer; }
-.lpv-c .lpv-plus:hover { filter: brightness(1.06); }
-.lpv-c .lpv-plus:focus-visible { outline: 2px solid var(--on-bg); outline-offset: 2px; }
 @media (max-width: 1499px) { .lpv-c .dkn-ss .dk-s1 { justify-content: center; } }
-/* The strip of dots hides the Desk's head (desk-c.css), the + with it: here the + alone stays, centred over the dots, so
-   a laptop's window can still open the ask (#987). */
-@media (max-width: 1499px) {
-  .lpv-c .lpv-left .dkn-head { display: flex; align-items: center; padding: 4px 0 8px; }
-  .lpv-c .lpv-left .dkn-head :is(.lpv-ric, b, .dkn-cnt) { display: none; }
-  .lpv-c .lpv-plus { margin: 0 auto; }
-}
 
 /* The middle card (#952): the loop's session's chat as the Desk's session page (desk-c.css .dkn-sp): the one header,
    the session's own tabs, the chat and its box. No panel: the loop's state is in This loop. */
@@ -606,8 +595,10 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpb-k { color: var(--muted); font-weight: 600; }
 .lpb-c { position: relative; }
 .lpb-v { font-weight: 600; white-space: nowrap; padding-right: 5px; }
-.lpb-c select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: inherit; }
+.csel.lpb-c .csel-b { all: unset; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .lpb-c:focus-within { outline: 2px solid var(--sel); outline-offset: 1px; }
+/* The loop form's picks (Project, Session, Day) at the size of its fields. */
+.lp-csel .csel-b { padding: 7px 10px; border-radius: 8px; }
 .lpb-row .grow { flex: 1; }
 .lpb-row .btn { height: 24px; }
 
@@ -668,13 +659,11 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-ask-in { box-sizing: border-box; width: 100%; min-height: 84px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); font: var(--type-body) var(--sans); outline: none; }
 .lpv-ask-in::placeholder { color: var(--muted); }
 .lpv-ask-in:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.lpv-starts { display: flex; flex-direction: column; gap: 6px; }
-.lpv-start { text-align: left; padding: 7px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: var(--type-small) var(--sans); cursor: pointer; }
-.lpv-start:hover { background: var(--panel-2); }
-.lpv-start .d { color: var(--muted); }
+.lpv-starts { align-items: center; padding: 0; }
+.lpv-try { color: var(--muted); font-size: var(--type-small); margin-right: 2px; }
 .lpv-ask-f { display: flex; align-items: center; gap: 8px; }
 .lpv-ask-in-l { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: var(--type-small); }
-.lpv-ask-in-l select { max-width: 320px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: var(--type-small) var(--sans); }
+.lpv-ask-in-l .csel-b { max-width: 360px; }
 .lpv-ask-f .btn[aria-disabled="true"] { opacity: .55; pointer-events: none; }
 .lpv-ask-m { color: var(--muted); font-size: var(--type-small); }
 /* Now (#1015): what a run waits on in the background, and a report run's FOUND lines as they come in. */

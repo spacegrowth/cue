@@ -150,15 +150,16 @@ function deskAwfBar(d, log) {
   const n = { calls: calls.length, open: calls.filter((c) => deskAwcState(c) === "open").length, kept: calls.filter((c) => deskAwcState(c) === "kept").length,
     undone: calls.filter((c) => deskAwcState(c) === "undone").length, moved: kept.reduce((s, x) => s + x.items.length, 0), held: kept.reduce((s, x) => s + x.held.length, 0) };
   const chips = DESK_AWF_CHIPS.map(([k, label]) => `<button class="dk-awf-chip${(f.chip || "") === k ? " on" : ""}" data-desk-awf-chip="${k}" data-project="${esc(d.project)}" aria-pressed="${(f.chip || "") === k}">${esc(label)}${k ? `<span>${n[k]}</span>` : ""}</button>`).join("");
-  const opt = (v, label, on) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;
+  const opt = (v, label) => [v, label];
   const ids = [...new Set(log.flatMap((r) => [...(r.calls || []).map((c) => c.item_id), ...(r.items || []).map((i) => i.id)]).filter(Boolean))]
     .sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0) || (a < b ? 1 : -1));
   if (f.item && !ids.includes(f.item)) ids.unshift(f.item);
   const itemLabel = (id) => { const t = deskItem(d.project, id)?.title || log.flatMap((r) => r.items || []).find((i) => i.id === id)?.title || ""; return `#${id}${t ? ` ${t.length > 40 ? `${t.slice(0, 39)}…` : t}` : ""}`; };
-  const sel = (k, label, opts) => `<select class="dk-mv-sel" data-dk-awf-f="${k}" data-project="${esc(d.project)}" aria-label="${esc(label)}">${opts}</select>`;
-  const menus = sel("item", "Every item", opt("", "Every item", !f.item) + ids.map((id) => opt(id, itemLabel(id), f.item === id)).join(""))
-    + sel("kind", "Every kind of call", opt("", "Every kind of call", !f.kind) + opt("product", "Product calls", f.kind === "product") + opt("minor", "Housekeeping calls", f.kind === "minor"))
-    + sel("days", "Any time", opt("", "Any time", !f.days) + opt("7", "Last 7 days", f.days === "7") + opt("30", "Last 30 days", f.days === "30"));
+  // Cue's own dropdown (core/select.js), not the system's menu.
+  const sel = (k, label, opts) => cueSelect(`class="dk-mv-sel" data-dk-awf-f="${k}" data-project="${esc(d.project)}" aria-label="${esc(label)}"`, opts, f[k] || "", { cls: "dk-mv-csel" });
+  const menus = sel("item", "Every item", [opt("", "Every item"), ...ids.map((id) => opt(id, itemLabel(id)))])
+    + sel("kind", "Every kind of call", [opt("", "Every kind of call"), opt("product", "Product calls"), opt("minor", "Housekeeping calls")])
+    + sel("days", "Any time", [opt("", "Any time"), opt("7", "Last 7 days"), opt("30", "Last 30 days")]);
   const clear = cur.on ? `<button class="btn small dk-awc-q" data-desk-awf-clear="${esc(d.project)}">Clear</button>` : "";
   return `<div class="dk-awf"><div class="dk-awf-row"><input class="dk-mv-q" type="search" data-text="${esc(key)}" placeholder="Search: an item number, any word, a session's name" spellcheck="false" aria-label="Search the Away tab" value="${esc(draft(key).text || "")}"/>${clear}</div>`
     + `<div class="dk-awf-chips">${chips}</div><div class="dk-awf-row">${menus}</div></div>`;

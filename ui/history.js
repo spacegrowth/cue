@@ -55,7 +55,7 @@ function historyView() {
   const count = (k) => state.history.filter((i) => (k === "all" || i.kind === k) && inSession(i)).length;
   const sessions = [...new Map(state.history.map((i) => [i.session_id, nameOf(i.session_id, i.project)])).entries()];
   const filters = `<div class="hfilter">${HIST_KINDS.map(([k, l]) => `<button class="hfchip ${histFilter === k ? "on" : ""}" data-hfilter="${k}">${l}<span>${count(k)}</span></button>`).join("")}
-    <span class="grow"></span><select class="hsess" data-hsession aria-label="Session"><option value="">All sessions</option>${sessions.map(([sid, n]) => `<option value="${esc(sid)}" ${histSession === sid ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`;
+    <span class="grow"></span>${cueSelect(`class="hsess" data-hsession aria-label="Session"`, [["", "All sessions"], ...sessions], histSession || "", { cls: "hsess-csel" })}</div>`;
   const row = (i, nested) => {
     const open = histOpen === i.id;
     return `<div class="hrow ${open ? "open" : ""} ${nested ? "nested" : ""}" data-hrow="${esc(i.id)}">

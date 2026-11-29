@@ -114,6 +114,8 @@ const newChip = () => `<span class="nw-wrap"><button class="hchip new-chip ${new
 // ---------- New Desk: a project and a name ----------
 
 let ndEl = null, ndBusy = false, ndBack = null, ndAgent = "claude";
+/** The machine the new Desk's folder is on (#1020): "" for This Mac. A Desk made there lands there. */
+let ndMachine = "";
 /** Option F of #943: four steps, then Ready. Step 1 is the folder, its name, the agent and the look at the folder;
  *  steps 2 to 4 are Desk settings' Tests and checks, When it's done and Crew (lands.js draws their rows from `ndF`,
  *  filled from what the look found); 5 is Ready, what the Desk will do, each line going back to its step. */
@@ -139,6 +141,8 @@ function deskNewOpen() {
   const cs = ndCs = ndChoices();
   ndAt = ndSel = 0; ndDrop = false;
   ndAgent = newAgent;
+  ndMachine = "";
+  if (typeof machinesList !== "undefined" && machinesList === null && typeof loadMachines === "function") loadMachines();
   ndStep = 1; ndF = null;
   ndBack = document.activeElement;
   ndEl ||= Object.assign(document.createElement("div"), { className: "move-scrim nd-scrim" });
@@ -146,6 +150,7 @@ function deskNewOpen() {
     <div class="nd-head"><b id="nd-title">New Desk</b><span class="grow"></span><button type="button" class="nd-x" data-nd-close aria-label="Close">×</button></div>
     <div class="nd-prog"></div>
     <div class="nd-s1">${cs.length ? `<label class="nd-l" for="nd-proj">Recent folders</label><div class="nd-pickwrap">${ndPickHtml()}</div>` : ""}
+    <div class="nd-mach"></div>
     <label class="nd-l" for="nd-folder">Folder</label><input class="nd-f" id="nd-folder" required spellcheck="false" autocomplete="off" placeholder="~/path/to/folder" value="${esc(cs[0]?.folder || "")}"/>
     <label class="nd-l" for="nd-name">Name</label><input class="nd-f" id="nd-name" required maxlength="80" spellcheck="false" autocomplete="off" value="${esc(cs[0] ? projLabel(cs[0].project) : "")}"/>
     <span class="nd-l" id="nd-agent-label">Agent</span><div class="nd-agent" role="group" aria-labelledby="nd-agent-label"></div>
@@ -154,6 +159,7 @@ function deskNewOpen() {
     <div class="nd-acts"></div></form>`;
   document.body.append(ndEl);
   ndAgentDraw();
+  ndMachDraw();
   ndLookStart(cs[0]?.folder || "");
   ndDraw();
   if (!agentsAvail) invoke("agents_installed").then((a) => { agentsAvail = a?.length ? a : ["claude"]; if (ndEl?.isConnected) ndAgentDraw(); }, () => {});
@@ -201,6 +207,15 @@ function deskNewClose() {
   ndEl.remove();
   if (ndBack?.isConnected) ndBack.focus({ preventScroll: true });
 }
+/** The machine the folder is on, when Cue has any machine (#1020): This Mac, or one of them. */
+function ndMachDraw() {
+  const box = ndEl?.querySelector(".nd-mach");
+  const ms = (typeof machinesList !== "undefined" && machinesList) || [];
+  if (!box) return;
+  if (!ms.length) { box.innerHTML = ""; return; }
+  const opts = [["", "This Mac"], ...ms.map((m) => [m.name, m.label || m.name])];
+  box.innerHTML = `<label class="nd-l" for="nd-machine">On</label><select class="nf-in nf-sel nd-f" id="nd-machine">${opts.map(([v, t]) => `<option value="${esc(v)}"${v === ndMachine ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+}
 /** Start a separate named Desk in the chosen folder: with every choice of steps 2 to 4, or with the usual settings
  *  (`usual`: Skip). Skip ends a look still going: the box goes back to its hint. With no look to go by, only what you
  *  changed is sent, so the folder's own usual settings stay. Then what it stops and asks you before. */
@@ -218,7 +233,7 @@ async function deskNewStart(usual = false) {
   if (usual) { ndLookGen++; clearTimeout(ndLookTimer); ndLook = null; }
   ndBusy = true;
   ndLookDraw();
-  const r = await deskStartIn(folder, name, ndAgent);
+  const r = await deskStartIn(folder, name, ndAgent, ndMachine);
   if (r && lands) {
     try { await invoke("desk_lands_set", { desk: r.id || r.project, lands }); }
     catch (e) { toast(`The Desk started with the usual settings: ${e}`); }
@@ -314,6 +329,7 @@ function ndLookSoon() {
 }
 /** Starts a look at `folder`: its four parts at once, then the rows from all they found. */
 function ndLookStart(folder) {
+  if (ndMachine) folder = "";
   clearTimeout(ndLookTimer);
   const gen = ++ndLookGen;
   ndLook = folder ? { gen, folder, parts: {}, found: {}, look: null, err: "", rows: [] } : null;
@@ -412,12 +428,12 @@ function ndLookLands() {
 
 let deskStarting = false;   // a Desk starting, until Cue answers
 /** Start a Desk in `folder`, then open it. Cue's answer ({ project, sid }), or null when it couldn't. */
-async function deskStartIn(folder, name = undefined, agent = undefined) {
+async function deskStartIn(folder, name = undefined, agent = undefined, machine = "") {
   if (!folder || deskStarting) return null;
   deskStarting = true;
   let r = null;
   try {
-    r = await invoke("desk_start", { folder, ...(name && { name }), ...(agent && { agent }) });
+    r = await invoke("desk_start", { folder, ...(name && { name }), ...(agent && { agent }), ...(machine && { machine }) });
     if (r?.project) { view = "desk"; deskSelect(r.id || r.project); deskOpen = null; deskTab = "lead"; deskChatEnd = true; }
   } catch (e) { toast(`Couldn't start the Desk: ${e}`); }
   deskStarting = false; renderMain();
@@ -454,8 +470,13 @@ if (typeof window !== "undefined") {
   // Typing a folder starts a new look once you stop; the name typed is the one the look says; edited steps are yours.
   document.addEventListener("input", (e) => {
     if (!ndEl?.isConnected || !ndEl.contains(e.target)) return;
-    if (e.target.id === "nd-folder") ndLookSoon();
+    if (e.target.id === "nd-folder" && !ndMachine) ndLookSoon();
     else if (e.target.id === "nd-name") { const hd = ndEl.querySelector(".nd-look:not(.nd-look-err) .nd-lk-hd span:not(.nd-ic)"); if (hd && ndLook) hd.textContent = ndLook.look ? `How ${ndLookName()} builds, checks and lands` : `Working out how ${ndLookName()} builds, checks and lands…`; }
+  });
+  document.addEventListener("change", (e) => {
+    if (!ndEl?.isConnected || e.target.id !== "nd-machine") return;
+    ndMachine = e.target.value;
+    ndLookStart(ndEl.querySelector("#nd-folder")?.value.trim() || "");
   });
   document.addEventListener("submit", (e) => { if (ndEl?.contains(e.target)) { e.preventDefault(); ndStep > 4 ? deskNewStart() : ndGo(ndStep + 1); } }, true);
 }

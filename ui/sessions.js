@@ -128,7 +128,7 @@ function modelRow() {
   const typed = other ? `<input class="nf-in mono nf-model-id" data-text="new-model-id" placeholder="claude-opus-5-5[1m]" spellcheck="false" autocomplete="off" value="${esc(newModel)}"/>` : "";
   const big = !newModel || newModel === "default" || /\[.*\]$/.test(newModel) ? "" : `<div class="seg"><button class="${newModel1m ? "on" : ""}" data-lv="model-1m">1M context</button></div>`;
   const reload = `<button class="nf-reload" data-lv="models-reload" aria-label="Reload the model list" ${modelsReading ? "disabled" : ""}>${RELOAD_ICON}</button>`;
-  return `<div class="nf-row"><span class="nf-k">Model</span><div class="nf-where"><select class="nf-in nf-sel" id="new-model" data-model aria-label="Model">${opts.map((m) => `<option value="${esc(m.value)}" ${m.value === pick ? "selected" : ""}>${esc(m.label || m.value)}</option>`).join("")}</select>${typed}${big}${reload}<span class="nf-hint">${esc(hint)}</span></div></div>`;
+  return `<div class="nf-row"><span class="nf-k">Model</span><div class="nf-where">${cueSelect(`class="nf-in nf-sel" id="new-model" data-model aria-label="Model"`, opts.map((m) => [m.value, m.label || m.value]), pick, { cls: "nf-csel" })}${typed}${big}${reload}<span class="nf-hint">${esc(hint)}</span></div></div>`;
 }
 const OTHER = "other…";   // the drop-down's "Other…" entry's value: no model id has an ellipsis
 const RELOAD_ICON = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>`;

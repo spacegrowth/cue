@@ -416,7 +416,7 @@ function deskActKept(rows, d) {
  *  rows have. */
 function deskActFindBar(all, d) {
   const f = deskActFilters.get(d.project) || {}, metas = all.map((r) => deskActMeta(r, d));
-  const opt = (v, label, on) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(label)}</option>`;
+  const opt = (v, label) => [v, label];
   const items = [...new Set(metas.map((m) => m.item).filter(Boolean))].sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0) || (a < b ? 1 : -1));
   if (f.item && !items.includes(f.item)) items.unshift(f.item);
   const itemLabel = (id) => { const it = deskItem(d.project, id); const t = it?.title || ""; return `#${id}${t ? ` ${t.length > 40 ? `${t.slice(0, 39)}…` : t}` : ""}`; };
@@ -424,12 +424,13 @@ function deskActFindBar(all, d) {
   if (f.who && !whos.includes(f.who)) whos.unshift(f.who);
   const kinds = DESK_ACT_KINDS.filter((k) => metas.some((m) => m.kind === k[0]) || f.kind === k[0]).map((k) => [k[0], k[1]]);
   if (metas.some((m) => m.kind === "other") || f.kind === "other") kinds.push(["other", "Other"]);
-  const sel = (key, any, opts) => `<select class="dk-mv-sel" data-dk-act-f="${key}" data-project="${esc(d.project)}" aria-label="${esc(any)}">${opt("", any, !f[key])}${opts.join("")}</select>`;
+  // Cue's own dropdown (core/select.js), not the system's menu.
+  const sel = (key, any, opts) => cueSelect(`class="dk-mv-sel" data-dk-act-f="${key}" data-project="${esc(d.project)}" aria-label="${esc(any)}"`, [opt("", any), ...opts], f[key] || "", { cls: "dk-mv-csel" });
   const key = deskActFindKey(d.project);
   return `<div class="dk-mv-find"><input class="dk-mv-q" type="search" data-text="${esc(key)}" placeholder="Search Activity" spellcheck="false" aria-label="Search Activity" value="${esc(draft(key).text || "")}"/>`
-    + sel("item", "Every item", items.map((id) => opt(id, itemLabel(id), f.item === id)))
-    + sel("who", "Anyone", whos.map((w) => opt(w, w, f.who === w)))
-    + sel("kind", "Every kind of move", kinds.map(([k, l]) => opt(k, l, f.kind === k))) + "</div>";
+    + sel("item", "Every item", items.map((id) => opt(id, itemLabel(id))))
+    + sel("who", "Anyone", whos.map((w) => opt(w, w)))
+    + sel("kind", "Every kind of move", kinds.map(([k, l]) => opt(k, l))) + "</div>";
 }
 /** A filter picked (onInput): the list drawn again with it. */
 function deskActFilterSet(el) {

@@ -1,0 +1,13 @@
+/* Cue's own dropdown (core/select.js, #987): a quiet button showing the pick, its list drawn by Cue in the window's
+   theme, as + New's menu is (desk-landing.css .nw-pop). */
+.csel { position: relative; display: inline-flex; min-width: 0; vertical-align: middle; }
+.csel-b { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--panel); color: var(--ink); font: var(--type-small)/var(--type-small-lh) var(--sans); cursor: pointer; }
+.csel-b:hover { background: var(--panel-2); }
+.csel-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.csel-b[aria-disabled="true"] { opacity: .55; cursor: default; }
+.csel-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.csel-ch { flex: none; color: var(--muted); }
+.csel-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; display: flex; flex-direction: column; min-width: 100%; max-width: 480px; max-height: 300px; overflow-y: auto; padding: 5px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-tray); box-shadow: var(--shadow); }
+.csel-o { all: unset; display: block; padding: 6px 10px; border-radius: var(--radius-qp); font: var(--type-small)/var(--type-small-lh) var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.csel-o:hover, .csel-o:focus-visible { background: var(--panel-2); }
+.csel-o.on { background: color-mix(in srgb, var(--accent) 16%, var(--panel-2)); font-weight: 600; }

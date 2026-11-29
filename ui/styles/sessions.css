@@ -105,6 +105,8 @@
 .hfchip span { font-weight: 500; opacity: 0.7; font-variant-numeric: tabular-nums; }
 .hfchip:hover { background: color-mix(in srgb, var(--on-bg) 18%, transparent); }
 .hfchip.on { background: var(--sel); color: var(--on-sel); }
+.hsess-csel .csel-b { height: 28px; border: 0; max-width: 240px; font-weight: 600; }
+.nf-csel .csel-b { height: 30px; max-width: 240px; font-weight: 600; font-size: var(--type-body); }
 .hsess { height: 28px; padding: 0 8px; border-radius: var(--radius-btn); border: 0; font: 600 var(--type-small)/var(--type-small-lh) var(--sans); color: var(--ink); background: var(--panel); max-width: 240px; }
 .hsrow .hwho { gap: 7px; }
 .hfold { width: 12px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--ink); opacity: 0.6; flex: none; }
