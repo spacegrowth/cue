@@ -864,7 +864,7 @@ function deskCList(project, taskApprovals) {
   const waits = deskCKeepPlace([...g.asks, ...g.check, ...held]);
   // On main and waiting for the Desk's update after landing (#824): a group of its own under Waiting on you, named by
   // that Desk's own steps; a Desk with none keeps them with Working.
-  const instHead = deskCInstallHead(d), inst = instHead ? g.install.filter((i) => !heldIds.has(i.id)) : [];
+  const instHead = deskCInstallHead(d), inst = instHead ? g.install.filter((i) => !heldIds.has(i.id) && !deskPauseHeld(i)) : [];
   // Paused (#969): what the Desk's Pause stopped, the lead's paused items and landings held for Resume, apart from
   // Working so nothing paused reads as at work.
   const working = [...g.landing, ...(instHead ? [] : g.install), ...g.working, ...g.resume].filter((i) => !heldIds.has(i.id) && !deskPauseHeld(i));
