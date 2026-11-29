@@ -220,12 +220,24 @@ impl<'w> Agent<'w> {
         }
     }
 
-    /// Pi's extension subscribing: Cue's messages for it come on the returned channel.
+    /// Pi's extension subscribing from inside its own process (its `running_as` pid, else this test's):
+    /// Cue's messages for it come on the returned channel.
     pub fn subscribe(&self) -> tokio::sync::mpsc::UnboundedReceiver<Value> {
-        match self.world.drive(self.message(json!({"type": "subscribe", "commands": []}))) {
+        let pid = self.origin.agent_pid.unwrap_or(std::process::id() as i32);
+        match self.subscribe_from(json!({"agent_pid": pid}), Some(pid)) {
             Outcome::Subscribed { messages, .. } => messages,
+            Outcome::Say(v) => panic!("subscribe refused: {v}"),
             _ => panic!("subscribe refused"),
         }
+    }
+
+    /// A subscribe with `fields` over this session's origin, from process `peer` (`None`: unknown).
+    pub fn subscribe_from(&self, fields: Value, peer: Option<i32>) -> Outcome {
+        let mut msg = self.message(json!({"type": "subscribe", "commands": []}));
+        for (k, v) in fields.as_object().unwrap() {
+            msg[k] = v.clone();
+        }
+        self.world.drive_from(msg, peer)
     }
 }
 

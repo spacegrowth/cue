@@ -26,8 +26,13 @@ impl Client {
     /// `msg` (the wire's JSON) applied as a connection applies its first line. A prompt whose sender the
     /// transcript says is settled at once, from the transcript as the test wrote it.
     pub fn drive(&self, msg: Value) -> Outcome {
+        self.drive_from(msg, None)
+    }
+
+    /// `msg` from process `peer`, as the socket would say it (`None`: it can't tell).
+    pub fn drive_from(&self, msg: Value, peer: Option<i32>) -> Outcome {
         let parsed: ClientMsg = serde_json::from_value(msg.clone()).unwrap_or_else(|e| panic!("not a message Cue takes ({e}): {msg}"));
-        match inbound::apply(&self.hub, parsed, None) {
+        match inbound::apply(&self.hub, parsed, peer) {
             Outcome::Settle(p) => {
                 let said = inbound::sender(&p);
                 inbound::settle(&self.hub, p, said);
@@ -205,6 +210,13 @@ impl World {
     /// `msg` applied as a connection would, then whatever follow-up work is due now.
     pub fn drive(&self, msg: Value) -> Outcome {
         let o = self.client.drive(msg);
+        self.settle();
+        o
+    }
+
+    /// `msg` from process `peer` (`None`: the socket can't tell), then the follow-up work due now.
+    pub fn drive_from(&self, msg: Value, peer: Option<i32>) -> Outcome {
+        let o = self.client.drive_from(msg, peer);
         self.settle();
         o
     }

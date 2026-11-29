@@ -386,15 +386,17 @@ impl Hub {
     }
 
     /// A session starts listening for direct replies. Returns its connection number for unsubscribe.
-    /// `peer`: the connecting process, when the socket can say. The session's own process (Pi's extension
-    /// runs inside it) is the only one that may subscribe as it: a second subscriber would get every
-    /// message you send the session, and the session nothing. So while a subscription is open, another
-    /// process can't replace it, and a claimed `agent_pid` must be the peer itself.
+    /// `peer`: the connecting process, as the socket says. The session's own process (Pi's extension
+    /// runs inside it) is the only one that may subscribe as it: any other subscriber would get every
+    /// message you send the session, and the session nothing. So the subscriber must say its `agent_pid`
+    /// and be that process, refused when either can't be known; and while a subscription is open,
+    /// another process can't replace it.
     pub fn subscribe(&self, origin: &Origin, peer: Option<i32>) -> Result<(u64, tokio::sync::mpsc::UnboundedReceiver<Value>), String> {
-        if let (Some(p), Some(claimed)) = (peer, origin.agent_pid) {
-            if p != claimed {
-                return Err(format!("subscribe refused: process {p} says it's {claimed}"));
-            }
+        match (peer, origin.agent_pid) {
+            (Some(p), Some(claimed)) if p == claimed => {}
+            (Some(p), Some(claimed)) => return Err(format!("subscribe refused: process {p} says it's {claimed}")),
+            (None, _) => return Err("subscribe refused: Cue can't tell which process is connecting".into()),
+            (Some(p), None) => return Err(format!("subscribe refused: process {p} didn't say it's the session's own (no agent_pid)")),
         }
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         let n = self.write(|st| {

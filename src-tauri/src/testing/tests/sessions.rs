@@ -1,6 +1,7 @@
 //! Sessions as their hooks report them (stability plan §4, Sessions): turns, ends, who sent a prompt,
 //! sessions driven by another agent, the sweep of sessions Claude Code no longer runs, and Closed.
 
+use crate::server::inbound::Outcome;
 use crate::testing::World;
 use serde_json::json;
 use std::collections::HashSet;
@@ -213,6 +214,25 @@ fn a_pi_session_is_listed_from_the_moment_it_subscribes() {
     let _rx = w.session("p").pi().subscribe();
     let s = w.snapshot();
     assert!(s.0["live"].as_array().unwrap().iter().any(|q| q["session_id"] == "p"), "{}", s.0["live"]);
+}
+
+/// Only the session's own process may follow its replies (#1042): a subscribe that doesn't say its
+/// agent_pid, says another process's, or comes from a process the socket can't name is refused, and
+/// the session's own then still can.
+#[test]
+fn only_the_sessions_own_process_can_follow_its_replies() {
+    let w = World::new();
+    let me = std::process::id() as i32;
+    let p = w.session("p").pi();
+    let refused = |o: Outcome, why: &str| match o {
+        Outcome::Say(v) => assert!(v["error"].as_str().unwrap_or("").starts_with("subscribe refused"), "{why}: {v}"),
+        _ => panic!("{why}: subscribed"),
+    };
+    refused(p.subscribe_from(json!({}), Some(me)), "no agent_pid");
+    refused(p.subscribe_from(json!({"agent_pid": me + 1}), Some(me)), "another process's agent_pid");
+    refused(p.subscribe_from(json!({"agent_pid": me}), None), "a connecting process Cue can't tell");
+    assert!(!w.snapshot().0["live"].as_array().unwrap().iter().any(|q| q["session_id"] == "p"), "a refused subscribe lists nothing");
+    assert!(matches!(p.subscribe_from(json!({"agent_pid": me}), Some(me)), Outcome::Subscribed { .. }), "its own process subscribes");
 }
 
 #[test]

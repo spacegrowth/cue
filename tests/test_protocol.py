@@ -373,7 +373,7 @@ def test_direct_reply_reaches_a_subscribed_session():
     sid = SID + "-sub"
     sub = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sub.connect(SOCK)
-    sub.sendall((json.dumps({"type": "subscribe", "harness": "pi", "session_id": sid, "cwd": "/tmp/pi"}) + "\n").encode())
+    sub.sendall((json.dumps({"type": "subscribe", "harness": "pi", "agent_pid": os.getpid(), "session_id": sid, "cwd": "/tmp/pi"}) + "\n").encode())
     time.sleep(0.2)
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.connect(SOCK)
@@ -408,7 +408,7 @@ def test_send_to_a_working_session():
     sid = SID + "-say"
     sub = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sub.connect(SOCK)
-    sub.sendall((json.dumps({"type": "subscribe", "harness": "pi", "session_id": sid, "cwd": "/tmp/say"}) + "\n").encode())
+    sub.sendall((json.dumps({"type": "subscribe", "harness": "pi", "agent_pid": os.getpid(), "session_id": sid, "cwd": "/tmp/say"}) + "\n").encode())
     a = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     a.connect(SOCK)
     a.sendall((json.dumps({"type": "event", "event": "active", "harness": "pi", "session_id": sid, "cwd": "/tmp/say", "message": "refactor the router"}) + "\n").encode())
@@ -455,7 +455,7 @@ def test_pi_stop_and_send_now_go_straight_to_the_session():
     sid = SID + "-pistop"
     sub = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sub.connect(SOCK)
-    sub.sendall((json.dumps({"type": "subscribe", "harness": "pi", "session_id": sid, "cwd": "/tmp/ps"}) + "\n").encode())
+    sub.sendall((json.dumps({"type": "subscribe", "harness": "pi", "agent_pid": os.getpid(), "session_id": sid, "cwd": "/tmp/ps"}) + "\n").encode())
     a = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     a.connect(SOCK)
     a.sendall((json.dumps({"type": "event", "event": "active", "harness": "pi", "session_id": sid, "cwd": "/tmp/ps", "message": "go"}) + "\n").encode())
@@ -498,7 +498,7 @@ def test_images_reach_a_direct_session_as_files():
     sid = SID + "-img"
     sub = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sub.connect(SOCK)
-    sub.sendall((json.dumps({"type": "subscribe", "harness": "pi", "session_id": sid, "cwd": "/tmp/img"}) + "\n").encode())
+    sub.sendall((json.dumps({"type": "subscribe", "harness": "pi", "agent_pid": os.getpid(), "session_id": sid, "cwd": "/tmp/img"}) + "\n").encode())
     a = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     a.connect(SOCK)
     a.sendall((json.dumps({"type": "event", "event": "active", "harness": "pi", "session_id": sid, "cwd": "/tmp/img"}) + "\n").encode())
@@ -575,7 +575,7 @@ def test_a_message_to_a_busy_session_is_queued_until_its_next_turn():
     sid = SID + "-queue"
     sub = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     sub.connect(SOCK)
-    sub.sendall((json.dumps({"type": "subscribe", "harness": "pi", "session_id": sid, "cwd": "/tmp/q"}) + "\n").encode())
+    sub.sendall((json.dumps({"type": "subscribe", "harness": "pi", "agent_pid": os.getpid(), "session_id": sid, "cwd": "/tmp/q"}) + "\n").encode())
     ev = lambda event, msg="": (lambda s: (s.connect(SOCK), s.sendall((json.dumps({"type": "event", "event": event, "harness": "pi", "session_id": sid, "cwd": "/tmp/q", "message": msg}) + "\n").encode()), s.close()))(socket.socket(socket.AF_UNIX, socket.SOCK_STREAM))
     ev("active", "refactor the router")
     sess = lambda: next((x for x in call({"type": "list"})["sessions"] if x["session_id"] == sid), None) or {}
