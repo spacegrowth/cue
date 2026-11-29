@@ -253,14 +253,18 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .dkn-s .bg-pill, .dkn-st .bg-pill, .dk-st .bg-pill { margin-left: 6px; }
 /* The status line's red words: "Your turn · npm test failed" (chat/helpers.js bgWaitLine). */
 .cv-status .bg-bad { color: var(--deny); font-weight: 600; }
-/* Cue's update in a Desk lead's tray (chat/helpers.js cueInstallRow): the C mark in lime, Show why at its end. */
+/* Cue's update as a row of every chat's background list (chat/helpers.js cueInstallRow): the C mark in lime, Show why
+ *  at its end; a click opens it in the Scripts tab. */
 .stx-ic.k-cue { background: var(--sel); color: var(--on-sel); }
-.bg-row.cu-row { cursor: default; }
-.bg-row.cu-row:hover { background: none; }
+.bg-row.cu-row { cursor: pointer; }
+/* Its steps in its full view (cueInstallPane): done ones ticked, the one it's at in ink with its live dot, the rest grey. */
+.cu-steps .cu-step { display: inline-flex; align-items: center; gap: 5px; }
+.cu-steps .cu-step.now { color: var(--ink); font-weight: 600; }
+.cu-steps .cu-step.bad { color: var(--deny); font-weight: 600; }
 /* Its name, what it carries and its log line on one baseline (their sizes differ). */
 .bg-row.cu-row .bg-name, .bg-row.cu-row .bg-meta, .bg-row.cu-row .bg-tail { align-self: baseline; }
-/* Its live dot before its name, as a running row has it, centred on the line. */
-.bg-row.cu-row .dot-live { align-self: center; margin-right: -2px; }
+/* Its live dot after its meta, as a running script's row has it, centred on the line. */
+.bg-row.cu-row .dot-live { align-self: center; }
 .bg-row .bg-go { all: unset; flex: none; cursor: pointer; font-weight: 600; font-size: var(--type-small); line-height: 22px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .cu-meta { margin-bottom: 10px; font-size: var(--type-small); line-height: var(--type-small-lh); }
 .stx-detail { margin: 2px 0 6px 25px; display: flex; flex-direction: column; gap: 6px; min-width: 0; user-select: text; -webkit-user-select: text; }
