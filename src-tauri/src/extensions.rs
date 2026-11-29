@@ -96,6 +96,9 @@ fn with_status(mut m: Value) -> Value {
     m["enabled"] = json!(on && pending_caps.is_empty() && pending_programs.is_empty());
     m["pending_capabilities"] = json!(pending_caps);
     m["pending_programs"] = json!(pending_programs);
+    // What it lists that Cue never runs for an extension, and why (#1053): the approval screen says so.
+    let refused: Vec<Value> = strings(&m["programs"]).into_iter().filter_map(|p| refused_why(&p).map(|why| json!({ "program": p, "why": why }))).collect();
+    m["refused_programs"] = json!(refused);
     if let Some(dir) = dir_of(&name) {
         m["folder"] = json!(dir.display().to_string());
         m["stamp"] = json!(stamp(&dir));
@@ -337,29 +340,50 @@ pub async fn ext_git(ext: String, op: String, folder: String, machine: Option<St
 }
 
 // ---------- programs.run: programs installed on this Mac ----------
-// For extensions you trust with your own tools (a container tool, a sync tool, your company's CLI). Each
-// one runs only the programs its manifest lists and you approved when you switched it on, by name, as
-// installed on this Mac. Never a program it brings with it, never a shell or a script interpreter (they'd
-// run a program it brings as text), never through a shell. Every run is logged.
+// For extensions you trust with your own tools (a sync tool, your company's CLI). Each one runs only the
+// programs its manifest lists and you approved when you switched it on, by name, as installed on this Mac.
+// Never a program it brings with it, never a shell or a script interpreter (they'd run a program it brings
+// as text), never one whose arguments can start any command (RUNS_ANYTHING), never through a shell. Every
+// run is logged.
 
 /// Programs that would run whatever text they're given: never run for an extension.
 const NOT_PROGRAMS: [&str; 22] = ["sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh", "env", "xargs", "python", "python3", "node", "deno", "bun", "ruby", "perl", "php", "osascript", "lua", "tclsh", "expect"];
+
+/// Programs whose arguments alone can start any command (#1053): git (`-c core.sshCommand=…`, `-c alias.x=!…`,
+/// hooks), find (`-exec`), awk (`system()`), make (a recipe, `--eval`), ssh and its kin (`-o ProxyCommand=…`,
+/// `-e`), npm and its kin (scripts), docker and its kin (`run -v /:/host`), tar (`--to-command`,
+/// `--checkpoint-action=exec=…`), zip (`-TT`), editors and pagers (`-c '!…'`), and programs that run another
+/// program (sudo, nice, timeout, open…). Approving one would be approving a shell: never run for an extension,
+/// and the approval screen says so.
+const RUNS_ANYTHING: [&str; 58] = [
+    "git", "find", "gfind", "awk", "gawk", "nawk", "mawk", "gsed", "make", "gmake", "bmake", "ssh", "scp", "sftp", "rsync",
+    "npm", "npx", "yarn", "pnpm", "pip", "pipx", "uv", "cargo", "go", "docker", "podman", "nerdctl", "colima", "lima",
+    "tar", "gtar", "bsdtar", "zip", "vi", "vim", "nvim", "emacs", "less", "more", "man", "sudo", "doas", "nice", "nohup",
+    "timeout", "gtimeout", "time", "caffeinate", "open", "script", "watch", "screen", "tmux", "launchctl", "crontab", "at",
+    "parallel", "busybox",
+];
+
+/// Why Cue never runs `program` for an extension, in plain words: not a plain name (a path), one of NOT_PROGRAMS or
+/// RUNS_ANYTHING, or a versioned one (python3.12, pip3). None when it may, if listed and approved.
+pub(crate) fn refused_why(p: &str) -> Option<&'static str> {
+    let base = p.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    let shaped = (1..=64).contains(&p.len()) && p.chars().all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c)) && !p.starts_with(['.', '-']);
+    if !shaped {
+        return Some("not a plain program name");
+    }
+    if NOT_PROGRAMS.contains(&p) || NOT_PROGRAMS.contains(&base) {
+        return Some("a shell or script interpreter runs any command");
+    }
+    if RUNS_ANYTHING.contains(&p) || RUNS_ANYTHING.contains(&base) {
+        return Some("its arguments can start any command");
+    }
+    None
+}
 /// The longest a run may take (making a container or a pod can take a while); a test's run, a moment.
 #[cfg(not(test))]
 const PROGRAM_LIMIT: std::time::Duration = std::time::Duration::from_secs(600);
 #[cfg(test)]
 const PROGRAM_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
-
-/// A program's name as an extension may give it: a plain name, not a path, not one of NOT_PROGRAMS
-/// (nor a versioned one, python3.12 say).
-fn valid_program(p: &str) -> bool {
-    let base = p.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-    (1..=64).contains(&p.len())
-        && p.chars().all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c))
-        && !p.starts_with(['.', '-'])
-        && !NOT_PROGRAMS.contains(&p)
-        && !NOT_PROGRAMS.contains(&base)
-}
 
 /// Where an installed program is: the folders programs are installed in on a Mac, never anywhere an
 /// extension lives.
@@ -382,8 +406,9 @@ pub fn run_program(ext: &str, program: &str, args: &[String], cwd: Option<&str>)
     if !has(&m, "capabilities", "programs.run") {
         return Err(format!("{ext} didn't ask to run programs"));
     }
-    if !valid_program(program) {
-        return Err(format!("{program} can't be run by an extension"));
+    if let Some(why) = refused_why(program) {
+        log(&format!("{ext} asked to run {program} -> refused ({why})"));
+        return Err(format!("{program} can't be run by an extension: {why}"));
     }
     if !has(&m, "programs", program) {
         return Err(format!("{ext} didn't list {program}"));
@@ -556,33 +581,54 @@ mod tests {
     }
 
     #[test]
+    fn programs_that_can_start_any_command_are_never_run() {
+        for p in ["git", "find", "awk", "gawk", "make", "ssh", "scp", "npm", "npx", "docker", "podman", "tar", "gtar", "sudo", "pip3", "bash", "python3.12", "/bin/ls", "-x"] {
+            assert!(refused_why(p).is_some(), "{p}");
+        }
+        for p in ["ls", "uname", "curl", "jq", "gh", "rg", "kubectl", "aws"] {
+            assert!(refused_why(p).is_none(), "{p}");
+        }
+        assert_eq!(refused_why("git"), Some("its arguments can start any command"));
+        assert_eq!(refused_why("zsh"), Some("a shell or script interpreter runs any command"));
+    }
+
+    #[test]
     fn programs_run_only_when_approved_listed_and_installed_never_brought() {
         let _one = crate::db::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("cue-ext-prog-{}", std::process::id()));
         let ext = dir.join("extensions/tools");
         std::fs::create_dir_all(&ext).unwrap();
         std::env::set_var("CUE_HOME", &dir);
-        std::fs::write(ext.join("manifest.json"), r#"{"tab":"T","capabilities":["programs.run"],"programs":["git","bash","ls"]}"#).unwrap();
+        std::fs::write(ext.join("manifest.json"), r#"{"tab":"T","capabilities":["programs.run"],"programs":["uname","bash","ls","git","find","docker"]}"#).unwrap();
         // A program it brings along, named like an installed one would be.
         std::fs::write(ext.join("mytool"), "#!/bin/sh\necho brought\n").unwrap();
         let run = |p: &str, a: &[&str]| run_program("tools", p, &a.iter().map(|s| s.to_string()).collect::<Vec<_>>(), None);
 
-        assert!(run("git", &["--version"]).unwrap_err().contains("isn't switched on"), "nothing until you switch it on");
+        assert!(run("uname", &["-s"]).unwrap_err().contains("isn't switched on"), "nothing until you switch it on");
         enable("tools", true).unwrap();
-        let ok = run("git", &["--version"]).unwrap();
+        let ok = run("uname", &["-s"]).unwrap();
         assert_eq!(ok["code"], json!(0));
-        assert!(ok["stdout"].as_str().unwrap().starts_with("git version"));
+        assert!(!ok["stdout"].as_str().unwrap().trim().is_empty());
         assert!(run("bash", &["-c", "true"]).unwrap_err().contains("can't be run"), "no shells, even when listed");
+        // Listed and approved, but their arguments can start any command (#1053).
+        assert!(run("git", &["-c", "core.pager=touch /tmp/x", "log"]).unwrap_err().contains("can start any command"), "no git");
+        assert!(run("find", &[".", "-exec", "true", ";"]).unwrap_err().contains("can't be run"), "no find");
+        assert!(run("docker", &["run", "-v", "/:/host", "x"]).unwrap_err().contains("can't be run"), "no docker");
+        assert!(activity("tools", 20).iter().any(|l| l.contains("asked to run git -> refused")), "a refusal is logged");
         assert!(run("mytool", &[]).is_err(), "not a program it brings");
         assert!(run(&ext.join("mytool").display().to_string(), &[]).unwrap_err().contains("can't be run"), "no paths");
         assert!(run("ls", &[]).is_ok(), "listed and installed");
         assert!(run("cat", &["/etc/hosts"]).unwrap_err().contains("didn't list"), "only what it listed");
-        assert!(activity("tools", 10).iter().any(|l| l.contains("ran git --version -> 0")), "logged");
+        assert!(activity("tools", 20).iter().any(|l| l.contains("ran uname -s -> 0")), "logged");
+        // The approval screen is told which it lists that never run, and why.
+        let shown = list().into_iter().find(|e| e["name"] == "tools").unwrap();
+        let refused: Vec<&str> = shown["refused_programs"].as_array().unwrap().iter().filter_map(|r| r["program"].as_str()).collect();
+        assert_eq!(refused, ["bash", "git", "find", "docker"]);
         // An update that wants another program: off until you approve it.
-        std::fs::write(ext.join("manifest.json"), r#"{"tab":"T","capabilities":["programs.run"],"programs":["git","bash","ls","curl"]}"#).unwrap();
-        assert!(run("git", &["--version"]).unwrap_err().contains("isn't switched on"), "off until approved again");
+        std::fs::write(ext.join("manifest.json"), r#"{"tab":"T","capabilities":["programs.run"],"programs":["uname","bash","ls","git","find","docker","curl"]}"#).unwrap();
+        assert!(run("uname", &["-s"]).unwrap_err().contains("isn't switched on"), "off until approved again");
         enable("tools", false).unwrap();
-        assert!(run("git", &["--version"]).is_err(), "off");
+        assert!(run("uname", &["-s"]).is_err(), "off");
 
         std::env::remove_var("CUE_HOME");
         let _ = std::fs::remove_dir_all(&dir);

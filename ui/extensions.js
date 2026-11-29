@@ -97,7 +97,7 @@ document.addEventListener("click", (e) => {
 /** What a capability lets an extension do, in plain words. */
 function xtCan(cap, programs = []) {
   return {
-    "programs.run": `Run these programs installed on your Mac: ${programs.join(", ") || "none listed"}. They can do a lot (a container tool can reach your whole disk): allow only extensions you trust`,
+    "programs.run": `Run these programs installed on your Mac: ${programs.join(", ") || "none listed"}. They can do a lot (a cloud tool can change your accounts): allow only extensions you trust`,
     "sessions.read": "See the open session: its name, folder, machine, and where its turns began",
     "git.read": "Read git in the open session's folders, on this Mac or its machine, without changing anything",
   }[cap] || `Use “${cap}”`;
@@ -115,21 +115,25 @@ function xtLine(l) {
 }
 function xtSettings() {
   const rows = extList.map((e) => {
-    const asked = e.capabilities || [], pend = e.pending_capabilities || [], progs = e.programs || [], pendProgs = e.pending_programs || [];
+    const asked = e.capabilities || [], pend = e.pending_capabilities || [], pendProgs = e.pending_programs || [];
+    // What it lists that Cue never runs for an extension (#1053): kept out of what it can do, and said apart.
+    const refused = asked.includes("programs.run") ? e.refused_programs || [] : [], no = new Set(refused.map((r) => r.program));
+    const progs = (e.programs || []).filter((p) => !no.has(p));
+    const never = refused.length ? `<div class="xt-more xt-refused"><b>Cue won't run ${esc(refused.map((r) => r.program).join(", "))} for it.</b><ul>${refused.map((r) => `<li>${esc(r.program)}: ${esc(r.why)}, so allowing it would be allowing anything</li>`).join("")}</ul>Switching it on doesn't change that: the parts of it that need them won't work.</div>` : "";
     const newOnly = e.on && (pend.length || pendProgs.length);
     const can = asked.map((c) => `<li>${esc(xtCan(c, progs))}</li>`).join("") || `<li>Nothing beyond showing its page</li>`;
-    const more = newOnly ? `<div class="xt-more"><b>Updated, and now also asks to:</b><ul>${[...pend.map((c) => xtCan(c, progs)), ...(pend.length ? [] : pendProgs.map((p) => `Run ${p}`))].map((t) => `<li>${esc(t)}</li>`).join("")}</ul>It's off until you switch it on again.</div>` : "";
+    const more = newOnly ? `<div class="xt-more"><b>Updated, and now also asks to:</b><ul>${[...pend.map((c) => xtCan(c, progs)), ...(pend.length ? [] : pendProgs.filter((p) => !no.has(p)).map((p) => `Run ${p}`))].map((t) => `<li>${esc(t)}</li>`).join("")}</ul>It's off until you switch it on again.</div>` : "";
     // Switching on one that runs programs asks once more, its programs and what that means in front of you.
     const runs = asked.includes("programs.run") ? progs : [];
     const confirm = xtConfirm === e.name ? `<div class="xt-more xt-confirm"><b>Let ${esc(e.title || e.name)} run ${esc(runs.join(", ") || "programs")} on this Mac?</b>
-      These are your own installed programs, and they can do a lot: a container tool can reach your whole disk. It can't run anything it brings with it, a shell, or a script interpreter. Allow it only if you trust it.
+      These are your own installed programs, and they can do a lot: a cloud tool can change your accounts. It can't run anything it brings with it, a shell, a script interpreter, or a program that can start any command (git, find, make, ssh, npm, docker, tar and the like).${refused.length ? ` It lists ${esc(refused.map((r) => r.program).join(", "))}: Cue won't run ${refused.length === 1 ? "that" : "those"} for it.` : ""} Allow it only if you trust it.
       <div class="xt-intro-btns"><button class="btn primary" data-act="xt-toggle" data-name="${esc(e.name)}" data-on="1" data-sure="1">Allow and switch on</button><button class="btn" data-act="xt-cancel">Cancel</button></div></div>` : "";
     const lines = extActivity.get(e.name) || [];
     return `<div class="xt ${e.enabled ? "on" : ""}">
       <div class="xt-head"><span class="xt-name">${esc(e.title || e.name)}</span>${e.version ? `<span class="xt-ver">${esc(e.version)}</span>` : ""}${[e.tab ? `adds the “${esc(e.tab)}” tab to sessions` : "", e.panel ? `in this panel as “${esc(e.panel)}”${e.add ? `, and under New session → + Add` : ""}` : ""].filter(Boolean).length ? `<span class="xt-where">${[e.tab ? `adds the “${esc(e.tab)}” tab to sessions` : "", e.panel ? `in this panel as “${esc(e.panel)}”${e.add ? `, and under New session → + Add` : ""}` : ""].filter(Boolean).join("; ")}</span>` : ""}<span class="grow"></span>
         <span class="xt-state">${e.enabled ? "On" : newOnly ? "Needs your OK" : "Off"}</span>
         <button class="toggle ${e.enabled ? "on" : ""}" data-act="xt-toggle" data-name="${esc(e.name)}" data-on="${e.enabled ? "" : "1"}" role="switch" aria-checked="${!!e.enabled}" aria-label="${esc(e.title || e.name)}"><span></span></button></div>
-      <div class="xt-body"><div class="xt-can"><div class="xt-k">${e.enabled ? "It can" : "Switching it on lets it"}</div><ul>${can}</ul></div>${more}${confirm}
+      <div class="xt-body"><div class="xt-can"><div class="xt-k">${e.enabled ? "It can" : "Switching it on lets it"}</div><ul>${can}</ul></div>${never}${more}${confirm}
         <div class="xt-log"><div class="xt-k">Last it did</div>${lines.length ? lines.map(xtLine).join("") : `<div class="xt-none">Nothing yet</div>`}</div>
         <div class="xt-folder"><code>${esc(e.folder || "")}</code></div></div></div>`;
   }).join("");

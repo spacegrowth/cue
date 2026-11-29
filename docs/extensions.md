@@ -107,7 +107,7 @@ red under **Last it did** on its card in **Installed**, and in `extensions.log` 
 | `add` | With `panel`: also offered under New session → + Add, opening the panel on it (e.g. "A new container"). |
 | `version` | Shown in Settings. |
 | `entry` | The page the tab opens. Default `index.html`. |
-| `programs` | With `programs.run`: the installed programs it runs, by name, e.g. `["docker", "mutagen"]`. |
+| `programs` | With `programs.run`: the installed programs it runs, by name, e.g. `["mutagen", "gh"]`. |
 | `capabilities` | What it asks to do (below). Leave it out to ask for nothing. |
 
 | Capability | Lets it |
@@ -116,12 +116,15 @@ red under **Last it did** on its card in **Installed**, and in `extensions.log` 
 | `git.read` | Read git in the open session's folders, on this Mac or its machine, through `cue.git`. Cue runs fixed, read-only commands and checks every argument; the extension can't change anything. |
 | `programs.run` | Run its `programs`, as installed on this Mac, without a shell. Switching it on asks you once more, its programs listed. |
 
-`programs.run` is for your own tools: a container or sync tool, your company's command-line tool.
+`programs.run` is for your own tools: a sync tool, your company's command-line tool.
 Cue runs only programs installed on the Mac, by name (never a path, nor a file from an extension's
-folder), never a shell or a script interpreter (`sh`, `bash`, `python`, `node`, `osascript`…), and
-each run for at most 10 minutes. A program you approve can still do a lot (a container tool can reach
-your whole disk): approve only extensions you trust, as you would a script you install. Prefer
-`git.read` for reading git.
+folder), never a shell or a script interpreter (`sh`, `bash`, `python`, `node`, `osascript`…), never a
+program whose arguments alone can start any command (`git`, `find`, `awk`, `make`, `ssh`, `npm`,
+`docker`, `tar`, `sudo`, editors and the like: the full list is `RUNS_ANYTHING` in
+`src-tauri/src/extensions.rs`), and each run for at most 10 minutes. One it lists anyway is shown apart
+on the approval screen, as never run, and a run of it is refused and logged. A program you approve can
+still do a lot (a cloud tool can change your accounts): approve only extensions you trust, as you would a
+script you install. Use `git.read` for git.
 
 ### The page
 
