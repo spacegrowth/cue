@@ -39,7 +39,12 @@ CueBridge.area("settings", (w) => {
     ["push", "Send finished work to GitHub", [["after", "Right away", "Each finished item goes to GitHub as soon as it lands, without asking, so GitHub and your other computers stay current. Nothing there is ever overwritten."], ["ask", "Ask me first", "You're asked first. Sending keeps GitHub and your other computers current."], ["never", "Never", "Nothing is sent. GitHub and your other computers get the work only when you push it yourself."]]],
     ["tests", "Tests", [["all", "All tests", ""], ["changed", "Only what changed", ""], ["changed_full", "Changed, all before done", ""], ["none", "None", ""]]],
     ["waits", "Items waiting on another start", [["landed", "When it lands", ""], ["checked", "When you've checked it", ""]]],
+    // Crew (#943): whether a session starts crew members, what happens as their work comes back, its review.
+    ["crew_split", "Crew members", [["off", "Never", ""], ["auto", "When the lead decides", ""], ["on", "Always", ""]]],
+    ["crew_back", "When crew work comes back", [["auto", "The lead handles it", ""], ["wait", "Ask me", ""]]],
+    ["crew_review", "Review crew work", [["code", "If it changed files", ""], ["always", "Always", ""], ["never", "Never", ""], ["commit", "Never, just commit", ""]]],
   ];
+  const CREW_DEFAULT = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1 };
   const LANDS_DEFAULT = {
     cue: { where: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: 3, check_steps: ["[Window loads] test ! -e scripts/check-window.mjs || node scripts/check-window.mjs ."], after_steps: ["[Build] app:build", "[Install] app:install", "[Restart] app:restart"], after_names: { building: "Build", installing: "Install", starting: "Restart" } },
     repo: { where: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3, check_steps: [], after_steps: [] },
@@ -52,12 +57,12 @@ CueBridge.area("settings", (w) => {
     return "";
   };
   const landsView = (project, place, saved) => {
-    const set = { ...LANDS_DEFAULT[place], ...saved };
+    const set = { ...LANDS_DEFAULT[place], ...CREW_DEFAULT, ...saved };
     const short = { shared: "shared folder", copy: "own copy", squash: "one commit per item", owner: "you commit", pr: "pull request", merge: "merge" };
     return {
       project, place, set, summary: `${short[set.where]}, ${set.check === "none" ? "not checked" : "checked"}, ${short[set.how]}`,
       parts: LANDS_PARTS.map(([key, label, cs]) => ({ key, label, now: set[key], choices: cs.map(([k, l, hint]) => { const why = landsWhy(key, k, place); return { key: k, label: l, hint: hint || "", ok: !why, why }; }) })),
-      at_once: { min: 1, max: 9 },
+      at_once: { min: 1, max: 9 }, crew_at_once: { min: 1, max: 9 }, crew_rounds: { min: 0, max: 5 },
       why: place === "folder" ? "This folder isn't a git repository, so items work in it directly, nothing is checked, and you commit their work yourself." : "",
     };
   };

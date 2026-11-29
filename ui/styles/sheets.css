@@ -160,3 +160,17 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .hask { margin: 10px 0 4px; padding: 12px 14px; border-radius: var(--radius-tray); background: var(--panel); }
 .hopts { margin: 6px 0 0; padding-left: 20px; font-size: var(--type-body); }
 
+/* Desk settings option F (#943): a row is its question, its choice, one line of help, then what goes under it. The
+   same rows are New Desk's steps (desk-landing.css). */
+.ld-q { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.ld-q > .ld-seg { align-self: flex-start; max-width: 100%; }
+[data-ld-pane] > :last-child > .ld-q:last-child, .nd-sn .ld-q:last-child { border-bottom: 0; }
+.ld-q > .ld-label { font-size: var(--type-body); line-height: 1.45; }
+.ld-rule { display: inline-block; margin-left: 8px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 600; vertical-align: 1px; white-space: nowrap; }
+.ld-q > .ld-steps { border: 1px solid var(--line); border-radius: var(--radius-qp); padding: 5px 10px; }
+.ld-q > .ld-steps .ld-steps-t { color: var(--ink); }
+.ld-mono { font-family: var(--mono); color: var(--ink); }
+.ld-qn { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.ld-ask-row { display: flex; align-items: center; gap: 12px; min-height: 34px; color: var(--ink); }
+.ld-ask-row + .ld-ask-row { border-top: 1px solid var(--line); }
+.ld-deploy { resize: none; }
