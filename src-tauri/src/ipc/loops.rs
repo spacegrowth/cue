@@ -42,6 +42,10 @@ pub(crate) fn save_checked(mut l: Loop) -> Result<Loop, String> {
         // Its rules in your words are the band's (`loop_rules`): the form doesn't have them.
         l.more.alone = was.more.alone;
         l.more.asks = was.more.asks;
+        // The Desk it was drafted on: the form doesn't have it.
+        if l.more.desk.is_empty() {
+            l.more.desk = was.more.desk;
+        }
     }
     save_valid(l)
 }
@@ -92,6 +96,9 @@ pub(crate) fn save_to_run(mut l: Loop, run: Run) -> Result<LiveSaved, String> {
     // As save_checked keeps them: its rules in your words are the band's, the scheduler's marks as they are now.
     l.more.alone = was.more.alone;
     l.more.asks = was.more.asks;
+    if l.more.desk.is_empty() {
+        l.more.desk = was.more.desk.clone();
+    }
     keep_marks(&mut l);
     let saved = save_valid(l)?;
     // Only while it's still live as it's written: one that ended since it was found is left as it ended.

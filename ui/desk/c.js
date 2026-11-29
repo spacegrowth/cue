@@ -233,7 +233,9 @@ function deskCSub(i) {
 /** Its kind as the Desk's small icon (bug, feature, task) before its number, in place of the word; the word is still read out. */
 const deskCKind = (i) => (deskKindIcon(i) ? `<span class="dkn-k" role="img" aria-label="${esc(i.kind)}">${deskKindIcon(i)}</span>` : "");
 /** Its kind's icon and number, at the head of its second line ("🐞 #586"): rows have no number column, so titles get the room. */
-const deskCNum = (i) => `<span class="dkn-id">${deskCKind(i)}#${esc(i.id)}</span>`;
+const deskCNum = (i) => `<span class="dkn-id">${deskCKind(i)}#${esc(i.id)}</span>${deskFromLoop(i)}`;
+/** Filed from a loop's findings (#994): "from loop: <its name>" beside its number, which opens that loop's run. */
+const deskFromLoop = (i) => (i?.from_loop ? `<button class="dkn-loop" data-desk-loop="${esc(i.from_loop)}">from loop: ${esc(i.from_loop_name || "a loop")}</button>` : "");
 /** Where it runs, only when that isn't this Mac (most items run here, and the sessions column says This Mac once). */
 const deskCMach = (i) => (i?.machine === "This Mac" ? "" : deskMachTag(i));
 /** The ways to land item `i`'s Desk holds (lands.js, #954), only when it holds more than one: else none, and an item
@@ -590,7 +592,7 @@ function deskCItemBar(i, bare = false) {
   const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)} · ${esc(deskHeadWord(hs).toLowerCase())}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
   const stop = hs?.state === "working" && !bare ? `<button class="btn small deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "";
   // Its way to land after that, on a Desk with more than one (#954).
-  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: [meta, deskWayTag(i)].filter(Boolean).join(" · "), acts: acts + stop });
+  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: [deskFromLoop(i), meta, deskWayTag(i)].filter(Boolean).join(" · "), acts: acts + stop });
   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
   // box, what it waits for before it starts, a failed build's output. Its words and you'll-see aren't here: what to try
   // is the bar at the chat's foot (deskCHowTo), what it was added with in its Activity.
@@ -925,6 +927,8 @@ function deskCList(project, taskApprovals) {
 // ---------- clicks ----------
 
 deskClicks({
+  // "from loop: <name>" on an item filed from a loop's findings (#994): that run, in Loops.
+  deskLoop: (el) => lpGoto(el.dataset.deskLoop),
   // An item's way to land (#954): its tag opens the ways, a way in the menu picks it.
   deskWay: (el) => { deskGiveFor = deskGiveFor?.id === el.dataset.deskWay && deskGiveFor.at === "way" ? null : { id: el.dataset.deskWay, at: "way" }; renderMain(); },
   deskWayTo: (el) => deskWayPick(el.dataset.id, el.dataset.deskWayTo),

@@ -30,6 +30,21 @@ pub(crate) fn item_said(st: &mut Store, project: &str, kind: &str, title: &str, 
     (id, true)
 }
 
+/// The loop run an ITEM line's `loop:` names (#994), by its id as written: "<run id>\n<its loop's name>" (the start
+/// of its goal for a loop with no name), None when there's no such run. Read off Cue's database, with the store let go.
+fn from_loop_run(said: &str) -> Option<String> {
+    let id = said.trim().trim_matches(['`', '*', '#']).trim();
+    let run = crate::db::run(id)?;
+    let name = crate::db::loops().into_iter().find(|l| l.id == run.loop_id).map(|l| l.more.name).filter(|n| !n.trim().is_empty());
+    let name = name.unwrap_or_else(|| run.goal.lines().next().unwrap_or("").chars().take(60).collect());
+    Some(format!("{}\n{}", run.id, name.trim()))
+}
+
+/// What the `loops` read keeps a `loop:` run under, beside the LOOP lines' folders.
+fn run_key(said: &str) -> String {
+    format!("run:\n{}", said.trim().trim_matches(['`', '*', '#']).trim())
+}
+
 /// The lead filed item `id` to carry on from item `from` of `project` (`ITEM: … | from: #<from> | picked: <option>`,
 /// #606), as when you picked an option in its chat and it closes the mocks item itself: each links to the other, as
 /// a Pick does (`builds` / `built_as`), so the finished item says which item builds your pick and that one where it
@@ -90,8 +105,21 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, (repos, loop
     let (away, mut back) = (crate::desk::hub::away::away::away_in_force(st, project), Vec::new());
     for line in parse::lines(text) {
         match line {
-            Line::Item { kind, title, see, done_when, follows, picked, way, .. } => {
+            Line::Item { kind, title, see, done_when, follows, picked, way, from_loop, .. } => {
                 let (id, _) = item_said(st, project, &kind, &title, &see, &done_when, &name, now, fx);
+                // Filed from a loop's findings (#994): it links back to that run.
+                if !from_loop.is_empty() {
+                    match loops.iter().find(|(k, _)| *k == run_key(&from_loop)).and_then(|(_, f)| f.as_deref()).and_then(|f| f.split_once('\n')) {
+                        Some((run, loop_name)) => {
+                            if let Some(it) = st.desk.item_mut(&id).filter(|it| it.from_loop.is_empty()) {
+                                it.from_loop = run.to_string();
+                                it.from_loop_name = loop_name.to_string();
+                                fx.items.push(id.clone());
+                            }
+                        }
+                        None => answers.push(format!("ITEM: {} | loop: {from_loop}: there's no loop run {from_loop}, so it doesn't link to one.", title.trim())),
+                    }
+                }
                 // The way it lands by, when the lead named one (desk/ways.rs).
                 if !way.is_empty() {
                     match crate::desk::hub::turn::way::set_way(st, Some(project), &id, &way, now) {
@@ -301,6 +329,8 @@ fn loop_said(st: &mut Store, project: &str, by: &By, d: crate::desk::parse::Loop
     // One that only tests and tells the Desk lead what fails (#971): as a chat's cue-loop block says it.
     if d.report {
         draft["report"] = Value::Bool(true);
+        // The Desk whose lead drafted it, which hears what it finds (#994): a project can have several Desks.
+        draft["desk"] = Value::from(project);
     }
     // Said again in a later reply: the card is there already.
     if st.desk.decisions.iter().any(|x| x.project == project && x.act == "loop" && x.draft.as_ref() == Some(&draft)) {
@@ -819,11 +849,21 @@ impl Hub {
         let from = self.read(|st| st.sessions.get(sid).filter(|s| s.origin.machine.is_empty()).map(|s| s.origin.cwd.clone())).unwrap_or_default();
         let (repos, routed) = (crate::desk::hub::landing::named_copy::repos_said(text, &from), if said { self.repos_routed(text) } else { Vec::new() });
         // The folder of each project a LOOP line names (#583), found before the store is taken.
-        let loops: Vec<(String, Option<String>)> = if said {
+        let mut loops: Vec<(String, Option<String>)> = if said {
             parse::lines(text).into_iter().filter_map(|l| if let Line::Loop(d) = l { Some(d) } else { None }).map(|d| (loop_key(&d), self.loop_folder(&d.project, &d.folder))).collect()
         } else {
             Vec::new()
         };
+        // Each loop run an ITEM line's `loop:` names (#994), with its loop's name: found in Cue's database here.
+        if said {
+            for l in parse::lines(text) {
+                if let Line::Item { from_loop, .. } = l {
+                    if !from_loop.is_empty() {
+                        loops.push((run_key(&from_loop), from_loop_run(&from_loop)));
+                    }
+                }
+            }
+        }
         // A HOLD lists the items whose copies already changed a held file (#540): their changes read off disk here.
         let changes = if said && parse::lines(text).iter().any(|l| matches!(l, Line::Hold { .. })) {
             crate::desk::hold_check::copies_changed(self.read(crate::desk::hold_check::open_copies))
