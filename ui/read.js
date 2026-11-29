@@ -193,7 +193,7 @@ function readView() {
     const tabs = `<div class="rdv-stabs"><div class="seg">${[["contents", "Contents"], ["ask", "Ask"]].map(([t, l]) => `<button class="${side === t ? "on" : ""}" data-read-side="${t}">${l}</button>`).join("")}</div></div>`;
     const right = side === "ask" ? `<div class="rdv-toc rdv-ask">${tabs}${readAskSide(d)}</div>`
       : `<div class="rdv-toc">${tabs}${heads.length ? contents : `<div class="quiet-line">No headings in this doc.</div>`}</div>`;
-    return `<div class="rdv ${side === "ask" ? "asking" : ""}">${left}<div class="rdv-doc">${head}${body}${listenPlayer(key)}</div>${right}</div>`;
+    return `<div class="rdv tabbed">${left}<div class="rdv-doc">${head}${body}${listenPlayer(key)}</div>${right}</div>`;
   }
   const toc = heads.length > 1 ? `<div class="rdv-toc"><div class="col-head">CONTENTS</div>${contents}</div>` : "";
   return `<div class="rdv ${toc ? "" : "no-toc"}">${left}<div class="rdv-doc">${head}${body}${listenPlayer(key)}</div>${toc}</div>`;

@@ -57,13 +57,15 @@
 .rdv-h.l4 { padding-left: 32px; color: var(--muted); }
 .rdv-h.on { background: var(--sel); color: var(--on-sel); font-weight: 600; }
 
-/* Contents | Ask (read.js, #1016): the two tabs over the right column; Ask is wider, its chat and the shared box. */
-.rdv.asking { grid-template-columns: 240px minmax(0, 1fr) 340px; }
+/* Contents | Ask (read.js, #1016): the two tabs over the right column, one width for both (a bit wider than Contents
+   alone was). Ask is drawn as any chat is: the panel's ground, your words in the usual bubble, nothing filled or
+   turned round. */
+.rdv.tabbed { grid-template-columns: 240px minmax(0, 1fr) 320px; }
 .rdv-stabs { padding: 10px 12px 6px; }
 .rdv-stabs .seg { display: flex; background: var(--line); }
 .rdv-stabs .seg button { flex: 1; }
-.rdv-toc.rdv-ask { padding-bottom: 0; overflow: hidden; }
-.rda-who { display: flex; align-items: center; gap: 8px; margin: 4px 12px 0; padding: 7px 10px; border-radius: var(--radius-btn); background: var(--panel); font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
+.rdv-toc.rdv-ask { padding-bottom: 0; overflow: hidden; background: var(--panel); }
+.rda-who { display: flex; align-items: center; gap: 8px; padding: 6px 14px 8px; border-bottom: 1px solid var(--line); font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .rda-who b { color: var(--ink); font-weight: 600; }
 .rda-whot { flex: 1; min-width: 0; }
 .rda-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
@@ -71,14 +73,14 @@
 .rda-lnk { flex: none; font-weight: 600; color: var(--accent); white-space: nowrap; }
 .rda-lnk:hover { text-decoration: underline; }
 .rdv .rda-chat { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; gap: 10px; }
-.rda-chat .rda-you { margin: 6px 0 6px auto; width: fit-content; max-width: 88%; padding: 8px 12px; border-radius: 14px; background: var(--panel); }
+.rda-chat .rda-you { margin: 6px 0 6px auto; width: fit-content; max-width: 88%; padding: 8px 12px; border-radius: 14px; background: var(--panel-2); }
 .rda-chat .rda-you .cv-you-text { font-size: var(--type-body); color: var(--ink); }
 .rda-chat .rda-you .mg-f { margin-top: 2px; text-align: right; }
-/* The doc's words you asked about, inside your message and in the box. */
-.rda-qin { display: block; margin-bottom: 6px; padding: 5px 9px; border-radius: var(--radius-qp); background: var(--panel-2); font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--ink); white-space: pre-wrap; }
-.rda-qin b { display: block; font-weight: 600; color: var(--muted); }
-.rda-quote { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 2px; padding: 6px 6px 6px 10px; border-radius: var(--radius-qp); background: var(--panel-2); font-size: var(--type-small); line-height: var(--type-small-lh); }
-.rda-qs { flex: 1; min-width: 0; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* The doc's words you asked about: quiet text over your words in your message, a plain row in the box. */
+.rda-qin { display: block; margin-bottom: 6px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); white-space: pre-wrap; }
+.rda-qin b { display: block; font-weight: 600; }
+.rda-quote { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 2px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
+.rda-qs { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rda-x { flex: none; width: 22px; height: 22px; border-radius: var(--radius-qp); color: var(--muted); font-size: var(--type-title); line-height: 1; }
-.rda-x:hover { background: var(--panel); color: var(--ink); }
+.rda-x:hover { background: var(--panel-2); color: var(--ink); }
 .rda-foot { flex: none; }
