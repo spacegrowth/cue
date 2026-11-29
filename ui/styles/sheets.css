@@ -100,7 +100,7 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-mach-row { display: flex; align-items: center; gap: 12px; min-height: 36px; }
 .ld-mach-row + .ld-mach-row, .ld-mach-folder + .ld-mach-row { border-top: 1px solid var(--line); }
 .ld-mach-tick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
-.ld-mach-tick input { appearance: auto; flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.ld-mach-tick input { appearance: auto; flex: none; width: 14px; height: 14px; margin: 0; cursor: pointer; }
 .ld-mach-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--type-body); color: var(--ink); }
 .ld-mach-n { flex: none; gap: 6px; }
 .ld-mach-folder { margin: 0 0 8px 24px; width: calc(100% - 24px); }
