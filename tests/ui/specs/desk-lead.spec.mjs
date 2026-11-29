@@ -431,7 +431,7 @@ test("Decisions: only judgment calls, who decided, what and why; Undo (on hover)
   await openDesk(page);
   await page.locator('[data-desk-tab="decisions"]').click();
   // Two calls; "Gave it to web-lead after Search" is a step, not in the list.
-  await expect(page.locator(".dk-tab.on")).toContainText("Decisions2");
+  await expect(page.locator(".dk-tab.on")).toHaveText("Decisions");
   const decs = page.locator(".dk-right .dk-dec");
   await expect(decs).toHaveCount(2);
   await expect(page.locator(".dk-right")).not.toContainText("Gave it to web-lead after Search");
@@ -457,7 +457,7 @@ test("Decisions: key calls only, housekeeping behind Show all; tick several and 
   await page.locator('[data-desk-tab="decisions"]').click();
   const right = page.locator(".dk-right");
   // The housekeeping call isn't counted or listed until Show all.
-  await expect(page.locator(".dk-tab.on")).toContainText("Decisions2");
+  await expect(page.locator(".dk-tab.on")).toHaveText("Decisions");
   await expect(right.locator(".dk-dec")).toHaveCount(2);
   await expect(right).not.toContainText("Put the notes in docs/dev");
   await right.locator(".dk-showall").click();
@@ -497,7 +497,7 @@ test("Decisions (#420): a call on an item you've checked is settled, behind Show
   await expect(page.locator(".dk-chat .dk-act")).not.toContainText(["Away mode mocks go to web"]);
   await page.locator('[data-desk-tab="decisions"]').click();
   const right = page.locator(".dk-right");
-  await expect(page.locator(".dk-tab.on")).toContainText("Decisions2");
+  await expect(page.locator(".dk-tab.on")).toHaveText("Decisions");
   await expect(right.locator(".dk-dec")).toHaveCount(2);
   await expect(right).not.toContainText("The count shows as a tint");
   await expect(right.locator(".dk-showall")).toHaveText("Show all · 2 more");

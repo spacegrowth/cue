@@ -1,7 +1,7 @@
 // Every session's chat has Decisions (step 5 of docs/chat-surfaces-inventory.md): Chat · Activity · Decisions · Agents ·
 // Scripts · Files on the Board and on the Desk's session and item pages. Its list is the session's own judgment calls
 // and its crew's (its crew log's DECIDED lines, the rows its chat shows with Undo this), then the Desk's calls it made;
-// the count is the open ones, as the Desk lead's. Undo on a logged call does what the chat's Undo this does
+// the tab shows no count (#1090). Undo on a logged call does what the chat's Undo this does
 // (crew_go_back); on a Desk call, what the Desk's list does (desk_undo). The calls stay in the chat too.
 import { test, expect, openDesk } from "./cue.mjs";
 
@@ -15,7 +15,7 @@ const callLog = (cue) => cue.change((st) => {
   ];
 });
 
-test("a Board chat has Decisions after Activity, counting its open calls; Undo there is the chat's Undo this", async ({ cue, page }) => {
+test("a Board chat has Decisions after Activity, with no count after it; Undo there is the chat's Undo this", async ({ cue, page }) => {
   await cue.open("world-team");
   await page.locator(`.nrow[data-big="${TEAM_ASK}"]`).click();
   await callLog(cue);
@@ -23,7 +23,7 @@ test("a Board chat has Decisions after Activity, counting its open calls; Undo t
   const tabs = pane.locator(".stabs .stab");
   await expect(tabs.nth(0)).toHaveText("Chat");
   await expect(tabs.nth(1)).toHaveText("Activity");
-  await expect(tabs.nth(2)).toHaveText(/^Decisions\s*1$/);
+  await expect(tabs.nth(2)).toHaveText("Decisions");
   await expect(tabs.nth(3)).toHaveText(/^Agents/);
   await expect(tabs.nth(4)).toHaveText(/^Scripts/);
   // The call is in the chat at its time, with Undo this, as before.
@@ -67,7 +67,7 @@ test("a Desk session's and item's chat have Decisions too: its Desk calls (desk_
   await openDesk(page);
   await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
   const sp = page.locator('.dk-right .dkn-sp[data-desk-page="session"]');
-  await expect(sp.locator(".dkn-stab")).toHaveText(["Chat", "Activity", /^Decisions\s*2$/, "Agents", "Scripts", /^Files/]);
+  await expect(sp.locator(".dkn-stab")).toHaveText(["Chat", "Activity", "Decisions", "Agents", "Scripts", /^Files/]);
   await sp.locator('[data-desk-c-stab="decisions"]').click();
   const rows = sp.locator("[data-chat-decs] .dk-lr");
   await expect(rows).toHaveCount(2);
@@ -79,7 +79,7 @@ test("a Desk session's and item's chat have Decisions too: its Desk calls (desk_
   // Item d5's page (host holds it): that item's calls only.
   await page.evaluate(() => deskShow({ kind: "item", id: "d5" }));
   const ip = page.locator('.dk-right .dkn-sp[data-desk-page="session"]');
-  await expect(ip.locator('[data-desk-c-stab="decisions"]')).toHaveText(/^Decisions\s*1$/);
+  await expect(ip.locator('[data-desk-c-stab="decisions"]')).toHaveText("Decisions");
   await ip.locator('[data-desk-c-stab="decisions"]').click();
   await expect(ip.locator("[data-chat-decs] .dk-lr")).toHaveCount(1);
   await expect(ip.locator("[data-chat-decs] .dk-lr")).toContainText("An environment setting");

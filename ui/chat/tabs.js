@@ -67,12 +67,10 @@ const CHAT_TABS = {
     badge: (c) => { const { r, f } = bgScriptCounts(c.sid); return r ? `<span class="stab-n"><span class="dot-live"></span>${r}</span>` : f ? `<span class="stab-n bad">${f} failed</span>` : ""; },
     page: (c) => bgPage(c.sid, "scripts"),
   },
-  // Decisions: the judgment calls (DECIDED lines) worth your look, and how many are open (not minor, desk/page.js
-  // deskOpenCalls). Where the calls come from is the surface's `c.calls(c)`, the Desk's own (`c.d`) when it has none:
+  // Decisions: the judgment calls (DECIDED lines) worth your look; no count after the word (#1090). Where the calls come from is the surface's `c.calls(c)`, the Desk's own (`c.d`) when it has none:
   // a session's chat passes chatTabSessCalls, its own calls and its crew's (step 5), listed by its own key.
   decisions: {
     label: () => "Decisions",
-    count: (c) => chatTabCalls(c).filter((x) => !x.minor).length || "",
     page: (c) => (c.calls
       ? `<div class="chat-decs" data-chat-decs>${deskDecisions(c.d, chatTabCalls(c), { key: `sess:${c.sid}:${c.item?.id || ""}`, empty: "No decisions in this session yet." })}</div>`
       : deskDecisions(c.d, chatTabCalls(c))),
