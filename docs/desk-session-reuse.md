@@ -1,0 +1,202 @@
+# When the Desk should reuse a session
+
+A review of what happened on Cue's own Desk from 16 to 29 November 2026, and what to change. It
+was written from a read-only copy of Cue's records: 802 items, the lead's 813 first routes, each
+session's turns with their sizes and token counts, and the lead's own chat for 29 November. No
+live data or setting was touched.
+
+## The short answer
+
+- The Desk went from reusing sessions for nine items in ten to starting a new one for nine in ten.
+  That is what you noticed, and it is real.
+- Reuse does not save tokens. For the same amount of work a reused session costs about the same as
+  a new one, and a cold one costs about 40% more. Time and send-backs are about the same too.
+- So "reuse more" is the wrong goal. The right one is narrow: **a follow-on goes to the session
+  that just did that work, while it is still warm.** That is the case that feels wasteful when it
+  goes to a new session, and Cue blocks it today in three ways.
+- About half of the new sessions since 21 November went to code a recent session had touched. Only
+  one in six of those had a session that was still warm. The rest were cold, and a new session was
+  the right call for them.
+- Three things to change: let a session take a follow-on while its item waits for your check; show
+  the lead each idle session's size, warmth and last work; and have the lead read that list
+  instead of trusting its memory. On 29 November it gave a wrong reason at least four times.
+
+## What happened
+
+Share of items whose first route started a new session:
+
+| Days | Items routed | To a new session | Items per session |
+| --- | --- | --- | --- |
+| 16 to 20 Nov | 470 | 9% rising to 42% | 3.6 |
+| 21 to 24 Nov | 284 | 39% rising to 82% | 1.1 |
+| 25 to 29 Nov | 59 | 91 to 100% | 1.1 |
+
+Since 21 November, 286 sessions have held work on this Desk and 89% of them held one item, ever.
+The lead's list on 29 November ended with "338 cold sessions too big for new work, holding
+nothing".
+
+The turn came on 21 November, when one item per session until Looks right was built (#576). Two
+other rules joined it. Together they do this:
+
+1. **A new session is over the cold limit after its first item.** A new session starts at about
+   51k and ends its first item at about 128k (middle value). Cue tells the lead a cold session
+   over 60k takes "no new work". So one hour after its last reply, every session is off the list
+   for good.
+2. **Your check usually comes after that hour.** From a session's DONE to your Looks right took
+   72 minutes in the middle case, and 167 minutes on 21 to 24 November. Fewer than half were
+   checked within the hour, and about three in ten within 20 minutes.
+3. **So a session is free and warm only for a short while, if at all.** It is held until your
+   check, and by then it is usually cold.
+4. **Queueing for it rarely works.** Since 21 November the lead queued 84 items for a named
+   session. 21 started there, after a middle wait of 93 minutes. The other 63 ended up in another
+   session, most through the 20-minute move to a fresh one.
+
+## How often a session that knew the code was passed over
+
+For every item started in a new session I looked at the files it ended up changing, then for a
+session that had changed one of the same files in the 24 hours before. This is hindsight: the
+lead could not see an item's files before it was worked on. Since 21 November:
+
+| What was true when the item was routed | Items |
+| --- | --- |
+| Sent to an existing session | 107 |
+| New session: no code files (mocks, docs, work in another repository) | 86 |
+| New session: no session had touched those files in 24 hours | 18 |
+| New session: a session had, but it was cold (over an hour since its last prompt) | 87 |
+| New session: a session had, and it was free and warm | 15 |
+| New session: a session had, but it held an item waiting for your check | 10 (4 warm) |
+| New session: a session had, but it was at work on another item | 9 |
+| New session: a session had, but it was closed | 1 |
+
+So 122 of 226 new starts had a session that knew the files. 87 of those were cold. That leaves
+19 real pass-overs under today's rules: 15 free and warm, and 4 warm but held for your check.
+
+Of the cold ones (counted over the whole period, 126 cases), 41 were held for your check until
+after their cache ran out, so they never had a free, warm moment. The other 85 were freed while
+warm and nothing related arrived within the hour.
+
+No session came near the 400k hand-off mark. The sessions passed over held 140k in the middle
+case, and 86% of all Desk sessions ended under 200k. Size was never the real reason.
+
+## The case: items #959 to #980 on 29 November
+
+20 of 22 went to a new session. You were working one area in a burst (loops, the lead chat,
+Read), so this was the best case for reuse.
+
+- **#972, #973, #976, #977, #979** all changed `ui/loops.js`, which cue-959 had changed in #959.
+  cue-959 was free from 06:06, at 134k, and 32 to 44 minutes idle. The lead's list showed it as
+  idle. The lead's reasons for #973 and #976 were "cue-959 still holds #959 until you check it",
+  and for #979 that the sessions that know the code hold unchecked items. #959 had been closed
+  half an hour earlier. Five sessions were started for one file in 11 minutes.
+- **#970 and #974** changed `ui/desk/lead.js` and `ui/desk/c.js`, which cue-965 had changed.
+  cue-965 was free, at 111k, 29 to 34 minutes idle. The reason for #974 was "cue-965 is near its
+  hand-off". The hand-off mark is 400k.
+- **#978** was queued for cue-977, which had just changed the same card. In the same minute it
+  was started in a new session instead: "cue-977 holds #977 until you check it; no reason to
+  wait".
+- **#980** was a one-line change to Read. cue-968 had built that screen 29 minutes before, held
+  94k, and was waiting for your check. You gave it two minutes later. This is the one the
+  one-item rule blocked.
+- **#959, #961, #965, #968, #971** had a session that knew the files, but it was 5 to 9 hours
+  cold. New was right.
+- **#966** went to cue-963, free and warm. The one clean reuse.
+
+Seven of the twenty could have gone to a warm session under today's rules, and #978 and #980
+with the first change below. The lead's list is part of the cause: it shows an idle session's name and nothing
+else. No size, no time since its last reply, no word on what it built. Most routes arrived as
+short messages with no list at all, so the lead went from memory.
+
+## What a new session costs against a reused one
+
+274 code items done by one session, start to DONE. Cost is in units of one input token: a fresh
+token is 1, a cache write 2, a cache read 0.1, an output token 5. All but four ran on the same
+model.
+
+| | New session | Reused, warm | Reused, cold |
+| --- | --- | --- | --- |
+| Small item (under 10k written) | 268k units, 2 min | 233k, 8 min | too few |
+| Middle item (10 to 30k) | 683k, 20 min | 631k, 18 min | 951k, 38 min |
+| Big item (over 30k) | 1.74M, 75 min | 1.62M, 99 min | 2.20M, 156 min |
+| Units per token written | 38 | 40 | 50 |
+| Sent back by you or the lead | 17% of items | 21% | |
+| Route to first prompt | 3 s | 15 s | |
+
+- **Tokens: a draw.** A new session reads about 77k of code to do its item. A reused one adds
+  about 13k. But every step re-reads the whole chat at a tenth of the price, and a reused session
+  starts with 113k already in it. The two cancel out.
+- **A new session's start is cheap.** Its first reply reads 29k from a cache every session shares
+  and writes 22k. That is about 73k units, against 683k for a middle item.
+- **Cold reuse loses.** Waking a cold session writes its whole chat to the cache again at double
+  price: 280k units for a 140k session, before any work. The 17 cold cases are few, but they all
+  point the same way.
+- **Bigger costs more per step.** Warm sessions under 100k cost 35 units per token written; from
+  100k to 200k, 41.
+- **Quality: no gain shows.** Reused sessions were sent back a little more often, and follow-ons
+  in the same files most of all (25%). That is likely because follow-ons are the work being
+  argued over, not because reuse is worse. But the records give no sign that a session that
+  "knows the code" gets it right more often.
+
+What reuse does buy: fewer sessions on the Mac and in the list, one chat that holds a run of
+related changes, and a session that knows what it just decided and why. Those are worth having
+for a follow-on. They are not worth a wait, or a cold wake.
+
+## What I would change
+
+### For the lead, now (nothing to build)
+
+1. **Read the list before saying "new".** Never give "it holds #N" or "near its hand-off" as a
+   reason from memory. If the latest Desk summary doesn't say it, it isn't a reason.
+2. **A follow-on goes to the session that did the work when it is free, warm and under 200k.**
+   A follow-on is the same screen or files as an item that session finished in the last hour.
+3. **Cold means new.** Don't wake a cold session, whatever its size. Name the earlier item in the
+   new one's done-when ("builds on #968") so it reads that commit first.
+4. **Unrelated work goes to a new session.** A warm session that doesn't know the area saves
+   nothing.
+5. **Two items in the same files at the same moment go to one session,** one after the other.
+   Five sessions in one file is five chances to undo each other.
+6. **Don't queue behind an item that waits for your check.** Three in four of those ended up in a
+   fresh session anyway. Until the first change below is built, start new and say why.
+
+This replaces rule 3 in docs/desk-routing-rules.md (wake a cold session under 150k). That rule
+was written before these costs were measured.
+
+### For Cue
+
+1. **A session takes a follow-on while its item waits for your check.** Once an item has landed
+   and waits only for you, its session counts as free for one more item in the same area. If you
+   send the first one back, it goes to that session and waits behind the item at work. One item
+   at work per session stays. Cue already keeps which stretch of a chat belongs to which item, so
+   each item's page still shows only its own part.
+2. **Show the lead what it needs, for each idle session:** its size, how long its cache has left,
+   and the last one or two items it finished with their files. For example "cue-959: 134k, warm
+   for 26 more min, did #959 (ui/loops.js, loops.css)". Finished items keep their files already.
+3. **Put the session list on every routing message.** Short ones carry none today.
+4. **Check the lead's reason.** When a route to new says a session holds an item and it doesn't,
+   Cue says so and asks for the route again, as it does after a route it couldn't make.
+5. **Replace the 60k cold limit with "cold takes no new work", at any size.** Every session is
+   past 60k after one item, so the number sorts nothing.
+6. **Leave the 20-minute move as it is.** With change 1 it applies only to a session truly at
+   work, and there it is right.
+7. **Close a session by itself once it is cold and holds nothing.** Its items and their chat stay
+   on the Desk. 338 cold sessions help no one.
+
+### What to expect
+
+Not a flip back to nine in ten. Most items arrive more than an hour after any related work, and a
+new session is right for those. From these records, the lead's rules alone would have reused a
+session for about 7% of new starts since 21 November, and for 7 of 20 on a burst day like the
+29th. Change 1 adds the cases where you file a follow-on before checking the first item, which is
+how you work when you are at the Desk. The gain is fewer sessions and chats that keep a thread
+together. It is not a smaller bill.
+
+## How this was measured, and its limits
+
+- Routes are the lead's first decision per item ("Started … for", "Routed … to", "Queued …").
+- "Knew the code" means it changed at least one of the same source files in the 24 hours before.
+  Test files and docs don't count. The lead could not have known an item's files in advance.
+- Warm means under an hour since the session's last prompt or DONE. Sessions here keep their
+  cache for an hour.
+- Costs compare different items, not the same item done twice. I grouped by how much the session
+  wrote to make the groups alike, but a reused session's items are still not a random sample.
+- Send-backs leave out your questions and Cue's own failed builds.
+- The cold group is small (17 items), and 25 to 29 November has only 59 routes.
