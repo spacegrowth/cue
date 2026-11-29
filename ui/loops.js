@@ -1706,18 +1706,23 @@ function lpvChangedFiles(r) {
 const lpOwn = new Map();
 /** Runs whose Files tab shows every file, after "and N more files ›". */
 const lpvFilesAll = new Set();
-/** What run `r` itself changed since it began (#983): its folder's diff since then (loop_run_diff), each file in it
- *  that its session (or a helper of its) edited, as the session's log says, since other sessions working in the
- *  same folder show in that diff too. With no log to read, the folder's diff; where git can't be read here (a run on
- *  another machine), the files Cue counted, without their lines. `all`: the folder's whole diff. */
+/** What run `r` itself changed since it began (#983): its folder's diff since then (loop_run_diff), without the files
+ *  another session working in the same folder edited, as that session's log says, unless the run's own session edited
+ *  them too. A loop does much of its work through its crew and shell commands, which its own log doesn't name, so
+ *  what's left of the folder's diff is the loop's; in a folder of its own, all of it. Where git can't be read here (a
+ *  run on another machine), the files Cue counted, without their lines. `all`: the folder's whole diff. */
 async function lpOwnRead(r) {
-  const s = sessionOf(r.session_id) || (state.live || []).find((q) => q.session_id === r.session_id) || {};
-  const [text, edited] = await Promise.all([invoke("loop_run_diff", { id: r.id }),
-    s.transcript_path ? invoke("diff_git", { op: "edited", folder: s.cwd || r.cwd || "", machine: s.machine || null, against: null, path: null, transcript: s.transcript_path }).catch(() => null) : null]);
+  const root = (r.base?.root || r.cwd || "").replace(/\/$/, ""), sessions = [...(state.sessions || []), ...(state.live || [])];
+  const inFolder = (q) => q.transcript_path && !q.machine && (q.cwd || "").replace(/\/$/, "") !== "" && (q.cwd === root || (q.cwd || "").startsWith(`${root}/`));
+  const own = sessions.find((q) => q.session_id === r.session_id);
+  const others = [...new Map(sessions.filter((q) => q.session_id !== r.session_id && inFolder(q)).map((q) => [q.session_id, q])).values()].slice(0, 12);
+  const edits = (q) => invoke("diff_git", { op: "edited", folder: q.cwd || root, machine: null, against: null, path: null, transcript: q.transcript_path })
+    .then((x) => (x.files || []).map((f) => f.path || ""), () => []);
+  const [text, mine, theirs] = await Promise.all([invoke("loop_run_diff", { id: r.id }), own?.transcript_path ? edits(own) : [], Promise.all(others.map(edits))]);
   const all = text ? diffParse(text).files : (r.changes?.files || []).map((c) => ({ lines: [], isNew: false, ...c }));
-  if (!edited) return { files: all, all };
-  const mine = (edited.files || []).map((f) => f.path || "");
-  return { files: all.filter((f) => mine.some((p) => p === f.path || p.endsWith(`/${f.path}`))), all };
+  const hit = (paths, f) => paths.some((p) => p === `${root}/${f.path}` || p.endsWith(`/${f.path}`));
+  const other = theirs.flat();
+  return { files: all.filter((f) => hit(mine, f) || !hit(other, f)), all };
 }
 /** Run `r`'s own changes (lpOwnRead), read once per round, state and step, the page drawn again once read. */
 function lpRunOwn(r) {
