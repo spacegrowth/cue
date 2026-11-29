@@ -6,7 +6,9 @@
 .rdv-list, .rdv-toc { min-height: 0; overflow-y: auto; background: var(--panel-2); display: flex; flex-direction: column; padding-bottom: 12px; }
 .rdv-list { border-right: 1px solid var(--line); }
 /* New docs sit at the foot of the left, under Recent (read.js). */
-.rdv-new { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
+.rdv-tabs { padding: 10px 14px 6px; }
+.rdv-tabs .seg { display: flex; background: var(--line); }
+.rdv-tabs .seg button { flex: 1; }
 .rdv-toc { border-left: 1px solid var(--line); }
 /* Open file… at the top of the left, over Recent. */
 .rdv-pick { padding: 12px 14px 0; }

@@ -58,25 +58,43 @@ test("Sessions, as tiles, open from under Parked · Closed", async ({ cue, page 
   await expect(page.locator(".sv-search")).toBeVisible();
 });
 
-test("New docs: the newest .md files in this Mac's sessions' repos, at the foot of Read's left", async ({ cue, page }) => {
+test("New docs: the newest .md files in this Mac's sessions' repos, in Read's New docs tab beside Recent", async ({ cue, page }) => {
   await cue.open("board-waiting");
-  await page.evaluate(() => localStorage.removeItem("cue.readRecent"));
+  await page.evaluate(() => { localStorage.removeItem("cue.readRecent"); localStorage.removeItem("cue.readTab"); readTab = "recent"; });
   await cue.override("recent_docs", () => [{ path: "/Users/me/code/agent-relay/docs/plan.md", top: "/Users/me/code/agent-relay", created_ms: Date.now() - 7200000, modified_ms: Date.now() }]);
   await cue.override("read_doc", ({ path }) => ({ path, text: "# Plan\n\nIt.", modified_ms: 0 }));
   await page.locator('[data-view="read"]').click();
+  // Recent shows first; New docs is the other tab.
+  await expect(page.locator('[data-read-tab="recent"]')).toHaveClass(/on/);
+  await expect(page.locator(".rdv-new")).toHaveCount(0);
+  await page.locator('[data-read-tab="new"]').click();
   const item = page.locator(".rdv-new [data-read-new]");
   await expect(item.locator(".rdv-sub")).toHaveText("agent-relay · 2h ago");
-  // Only folders on this Mac are searched.
+  // Only folders on this Mac are searched, at most 15 docs.
   const call = await cue.called("recent_docs");
   expect(call.args.folders).toContain("/Users/me/code/agent-relay");
+  expect(call.args.limit).toBe(15);
   await item.click();
   await expect(page.locator(".rdv-head .rd-file")).toHaveText("plan.md");
   // Marked where you picked it only: in New docs, not in Recent too (it's in Recent now, unmarked).
   await expect(page.locator(".rdv-new .rdv-item.on")).toHaveCount(1);
+  await page.locator('[data-read-tab="recent"]').click();
   await expect(page.locator(".rdv-list > .rdv-item.on")).toHaveCount(0);
   await page.locator(".rdv-list > .rdv-item [data-read-open]").first().click();
   await expect(page.locator(".rdv-list > .rdv-item.on")).toHaveCount(1);
+  await page.locator('[data-read-tab="new"]').click();
   await expect(page.locator(".rdv-new .rdv-item.on")).toHaveCount(0);
+});
+
+test("Read's Recent keeps your 15 latest files; what's stored is cut to 15 too", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  await page.evaluate(() => { localStorage.removeItem("cue.readTab"); readTab = "recent"; readRecent = []; });
+  await cue.override("read_doc", ({ path }) => ({ path, text: "# Doc", modified_ms: 0 }));
+  for (let i = 0; i < 17; i++) await page.evaluate((n) => readRemember(`/x/doc${n}.md`, null), i);
+  await page.locator('[data-view="read"]').click();
+  await expect(page.locator(".rdv-list > .rdv-item")).toHaveCount(15);
+  await expect(page.locator(".rdv-list > .rdv-item .rdv-name").first()).toHaveText("doc16.md");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("cue.readRecent")).length)).toBe(15);
 });
 
 test("Listen in Read skips code, tables, paths and § references (Skip code & tables, on by default)", async ({ cue, page }) => {
@@ -123,6 +141,7 @@ test("Read always has ‹ <session> chat, back to the chat you came from", async
   await cue.override("recent_docs", () => [{ path: "/Users/me/code/agent-relay/docs/mine.md", top: "/Users/me/code/agent-relay", created_ms: 0, modified_ms: 0 }]);
   await page.locator('.nrow[data-big="n1"]').click();
   await page.locator('[data-view="read"]').click();
+  await page.locator('[data-read-tab="new"]').click();
   await page.locator(".rdv-new [data-read-new]").click();
   await expect(page.locator("[data-read-back]")).toHaveText(/agent-relay chat/);
   await page.locator("[data-read-back]").click();
