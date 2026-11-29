@@ -22,10 +22,20 @@ pub(crate) fn by(tag: &str) -> &'static str {
     }
 }
 
-/// The last line of `log` that says something, trimmed and cut to 200 characters: what the build is at now
-/// ("Compiling cue (lib)").
+/// The last line of `log` that says something (`readable`), cut to 200 characters: what the build is at now
+/// ("Compiling cue (lib)"), never a compiler's "^^^^" under an error.
 pub(crate) fn last_line(log: &str) -> String {
-    log.lines().rev().map(str::trim).find(|l| !l.is_empty()).map(|l| l.chars().take(200).collect()).unwrap_or_default()
+    readable(log).last().map(|l| l.chars().take(200).collect()).unwrap_or_default()
+}
+
+/// `log`'s lines as they read on a terminal (#991): a progress line redrawn with carriage returns is its last text,
+/// and a line with nothing to read (blank, or only a compiler's markers: ^ ~ | -) is left out.
+pub(crate) fn readable(log: &str) -> Vec<String> {
+    log.lines()
+        .filter_map(|l| l.split('\r').rev().map(str::trim_end).find(|p| !p.trim().is_empty()))
+        .filter(|l| l.chars().any(|c| !matches!(c, '^' | '~' | '|' | '-' | ' ' | '\t')))
+        .map(String::from)
+        .collect()
 }
 
 /// The install `s` as the Desk shows it: `log` the end of its whole output, `items` the Desk items in it, `began` when it
@@ -34,7 +44,7 @@ pub(crate) fn last_line(log: &str) -> String {
 /// roll-back is always at the start; "" unless it stopped). `project`: the Desk it's for ("" for none in particular).
 pub(crate) fn shown(s: &InstallStatus, log: &str, items: Vec<String>, began: u64, last_step: &str, project: &str) -> Value {
     let line = if installing(&s.step) { last_line(log) } else { String::new() };
-    let log = if stopped_install(&s.step) { tail(if s.log.trim().is_empty() { log } else { &s.log }) } else { String::new() };
+    let log = if stopped_install(&s.step) { tail(&readable(if s.log.trim().is_empty() { log } else { &s.log }).join("\n")) } else { String::new() };
     let failed_step = match s.step.as_str() {
         "rolled_back" => "starting",
         "failed" if installing(last_step) => last_step,

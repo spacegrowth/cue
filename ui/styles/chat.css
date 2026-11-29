@@ -257,10 +257,6 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
  *  at its end; a click opens it in the Scripts tab. */
 .stx-ic.k-cue { background: var(--sel); color: var(--on-sel); }
 .bg-row.cu-row { cursor: pointer; }
-/* Its steps in its full view (cueInstallPane): done ones ticked, the one it's at in ink with its live dot, the rest grey. */
-.cu-steps .cu-step { display: inline-flex; align-items: center; gap: 5px; }
-.cu-steps .cu-step.now { color: var(--ink); font-weight: 600; }
-.cu-steps .cu-step.bad { color: var(--deny); font-weight: 600; }
 /* Its name, what it carries and its log line on one baseline (their sizes differ). */
 .bg-row.cu-row .bg-name, .bg-row.cu-row .bg-meta, .bg-row.cu-row .bg-tail { align-self: baseline; }
 /* Its live dot after its meta, as a running script's row has it, centred on the line. */

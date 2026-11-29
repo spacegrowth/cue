@@ -343,6 +343,8 @@ CueBridge.area("desk", (w) => {
     },
     // Install now on a Desk's group waiting for its update after landing (#911): what waits goes now (the hub's
     // INSTALL: main); with an install under way, nothing starts.
+    // The latest install's whole log, its lines as the hub reads them (#991): the fake's `install_log` (raw text).
+    desk_install_log: () => String(desk().install_log || desk().install?.log || "").split("\n"),
     desk_install_now: ({ project }) => {
       const d = deskOf(project);
       if (!d) throw "no such Desk";
