@@ -68,6 +68,7 @@ function helperViewed(sid) {
     if (!newest) return null;
   }
   // Not in the live feed: an earlier one opened from the Agents tab, once it's read.
+  if (helperView.id === CUE_INSTALL_ID) return cueInstallHelper();
   return helpersOf(sid).find((h) => h.id === helperView.id) || bgFull(sid, helperView.id);
 }
 /** The line Claude Code ends a background command's output file on: "[exited with code N]", or
@@ -179,38 +180,72 @@ function cueInstallNow() {
   // Only while it runs: once it's installed or failed it's a row of the Desk's Activity instead (#867).
   return x.step in CUE_INSTALL_STEPS ? { ...x, run: true } : null;
 }
-/** The update as session `sid` shows it: only a Desk lead's (its pill, its tray, its status line). */
-function cueInstallFor(sid) {
-  const x = sid && cueInstallNow();
+/** The update as session `sid` shows it: every chat shows it, as one of its background rows (#963). */
+const cueInstallFor = (sid) => (sid && cueInstallNow()) || null;
+/** Its id among a chat's background work: its row's and its full view's (helperView). */
+const CUE_INSTALL_ID = "cue-install";
+/** What it's doing right now: its newest log line, else the step it's at. */
+const cueInstallLatest = (x) => String(x.line || "").trim() || String(x.log || "").trimEnd().split("\n").at(-1) || (x.run ? `${CUE_INSTALL_STEPS[x.step]}…` : "");
+/** The update as one of a chat's scripts, for its full view (cueInstallPane) and the Scripts tab. Null when none runs. */
+function cueInstallHelper() {
+  const x = cueInstallNow();
   if (!x) return null;
-  return (state.desk?.projects || []).some((d) => d.lead?.sid === sid && (!x.project || x.project === d.project)) ? x : null;
+  const log = String(x.log || x.line || "").trimEnd();
+  return { id: CUE_INSTALL_ID, cue: x, script: true, desc: "Cue update", running: !!x.run, failed: !!x.bad, started_ms: x.began || x.at, finished_ms: x.run ? 0 : x.at, last_ms: x.at, output: log ? log.split("\n") : [], latest: cueInstallLatest(x) };
 }
 /** The step it failed at, in a word ("build"); a rolled-back one failed at its restart. */
 const cueInstallFailStep = (x) => ({ building: "build", installing: "install", starting: "restart" })[x.failed_step] || (x.step === "rolled_back" ? "restart" : "");
-/** Its row in the lead's tray: the C mark, "Updating Cue", what it carries and where it is ("· #805, #807 · build ·
- *  3m"), the live dot, its newest log line; installed: "· installed · 6m", "Cue restarted on #807"; failed: red,
- *  "· failed at build · 7m", its last log line, Show why. "" when it's not this session's to show. */
+/** Its row, drawn as a script's (bgRow), in every chat's list on the box and its Scripts tab: the C mark, "Cue update",
+ *  what it carries and the step it's at ("· #805, #807 · Building · 3m"), the live dot, its newest log line; failed: red,
+ *  "· failed at build · 7m", its last log line, Show why. A click opens it in the Scripts tab, its steps and log in
+ *  full (cueInstallPane). "" when no update runs. */
 function cueInstallRow(sid) {
   const x = cueInstallFor(sid);
   if (!x) return "";
   const items = (x.items || []).map((i) => `#${i}`).join(", ");
   const took = tookText(Math.max(0, (x.at || now()) - (x.began || x.at || now())));
-  let meta, tail, live = "", why = "";
+  let meta, live = "", why = "";
   if (x.run) {
     const from = x.began || x.at;
     meta = `${items ? `· ${esc(items)} ` : ""}· ${CUE_INSTALL_STEPS[x.step]} · <span data-ago="${from}">${ago(from)}</span>`;
     live = `<span class="dot-live"></span>`;
-    tail = x.line || "";
   } else if (x.ok) {
     meta = `· installed · ${took}`;
-    tail = x.items?.length ? `Cue restarted on #${x.items.at(-1)}` : x.commit ? `Cue restarted on ${String(x.commit).slice(0, 7)}` : "Cue restarted";
   } else {
     const at = cueInstallFailStep(x);
     meta = `· <span class="bad">failed</span>${at ? ` at ${at}` : ""} · ${took}`;
-    tail = String(x.log || x.line || "").trimEnd().split("\n").at(-1) || "";
     why = `<button class="bg-go" data-cue-install-why>Show why</button>`;
   }
-  return `<div class="stx-line bg-row cu-row ${x.bad ? "bad" : ""}" data-key="cue-install"><i class="stx-ic k-cue">C</i>${live}<span class="bg-name">Updating Cue</span><span class="bg-meta">${meta}</span><span class="bg-tail">${esc(tail)}</span>${why}</div>`;
+  const tail = x.ok ? (x.items?.length ? `Cue restarted on #${x.items.at(-1)}` : x.commit ? `Cue restarted on ${String(x.commit).slice(0, 7)}` : "Cue restarted") : cueInstallLatest(x);
+  return `<div class="stx-line bg-row cu-row ${x.bad ? "bad" : ""}" data-key="cue-install" role="button" data-cue-install-open="${esc(sid)}"><i class="stx-ic k-cue">C</i><span class="bg-name">Cue update</span><span class="bg-meta">${meta}</span>${live}<span class="bg-tail">${esc(tail)}</span>${why}<span class="stx-chev">›</span></div>`;
+}
+/** The update in full, in the chat's place as a script's view is (scriptPane): ‹ Scripts, its steps (done ones ticked, the
+ *  one it's at live), what it carries, and its log at full height, following the newest line. */
+function cueInstallPane(sid, h, tab) {
+  const x = h.cue, keys = Object.keys(CUE_INSTALL_STEPS), at = keys.indexOf(x.run ? x.step : x.failed_step);
+  const st = x.run ? `<span class="pill soft busy"><span class="dot-live"></span>${CUE_INSTALL_STEPS[x.step]}</span>` : `<span class="${x.bad ? "bad" : "dim"}">${x.bad ? "failed" : "installed"}</span>`;
+  const bar = `<div class="bg-view-head ag-view-head" data-key="head">${helperBack(sid, tab)}<i class="stx-ic k-cue">C</i><b class="ag-view-name script">Cue update</b><span class="role ag-kind">CUE</span>${st}</div>`;
+  const steps = keys.map((k, i) => {
+    const done = x.ok || (at >= 0 && i < at), now = i === at;
+    return `<span class="cu-step ${done ? "done" : now ? (x.bad ? "bad" : "now") : "next"}">${done ? "✓ " : ""}${now && x.run ? `<span class="dot-live"></span>` : ""}${CUE_INSTALL_STEPS[k]}</span>`;
+  }).join(`<span class="ag-sep">·</span>`);
+  const items = (x.items || []).map((i) => `#${i}`).join(", ");
+  const meta = [items, x.commit ? String(x.commit).slice(0, 7) : "", x.began ? `started ${clockAt(x.began)}` : ""].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("");
+  const body = `<div class="bg-view-meta cu-steps" data-key="steps">${steps}</div>${meta ? `<div class="bg-view-meta" data-key="meta">${meta}</div>` : ""}
+    ${h.output.length ? `<div class="bg-out bg-view-out" data-key="out" data-bg-scroll="${esc(`${sid}|${h.id}|full`)}">${h.output.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : `<div class="dim" data-key="none">No output yet.</div>`}`;
+  const foot = helperViewFoot(h.running, h.running ? "Cue is updating itself from main. It restarts when it's built and installed." : x.bad ? "The update failed. Cue keeps running the version it had." : "Cue restarted on the new version.");
+  return { bar, body, foot };
+}
+/** A click on its row: its chat's Scripts tab opens (the Board's, a Desk session's, or the Desk lead's), with the update
+ *  in full. */
+function cueInstallOpen(sid) {
+  // The Desk lead's own chat keeps its tab as `deskTab` (desk/page.js deskBgTabName reads it the same way).
+  const lead = view === "desk" && !deskOpen && deskLead(deskOf(deskSelection()))?.sid === sid;
+  if (lead) deskTab = "scripts";
+  else if (view === "desk") chatTabOf.set(sid, "scripts");
+  else chatTabSetBoard(sid, "scripts");
+  helperView = { sid, id: CUE_INSTALL_ID };
+  renderMain();
 }
 /** The lead's tray where no other tray is drawn (the Desk's own chat of its lead): just the update's row. */
 const cueInstallTray = (sid) => { const r = cueInstallRow(sid); return r ? `<div class="bg-rows" data-key="bg-rows">${r}</div>` : ""; };
@@ -239,6 +274,8 @@ function cueInstallSheet() {
 }
 document.addEventListener("click", (e) => {
   const t = e.target;
+  const open = !t.closest?.("[data-cue-install-why]") && t.closest?.("[data-cue-install-open]");
+  if (open) { e.stopPropagation(); e.preventDefault(); return cueInstallOpen(open.dataset.cueInstallOpen); }
   if (t.closest?.("[data-cue-install-why]")) {
     e.stopPropagation(); e.preventDefault();
     cueInstallWhy = true;
@@ -388,6 +425,7 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
  *  and ‹ Back (or Esc) returns to the chat. Patched in place while it runs (chatBox keeps the element; each part has
  *  a key). */
 function helperPane(sid, h, tab = bgTabName(sid)) {
+  if (h.cue) return cueInstallPane(sid, h, tab);
   if (h.script) return scriptPane(sid, h, tab);
   const running = helperRunning(h);
   const model = helperModel(h);

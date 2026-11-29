@@ -162,7 +162,7 @@ function agentsPage(sid, helpers, only = "agents") {
   const mine = only === "scripts";
   const sum = (k) => (mine ? 0 : crew[k].length + own[k].length);
   const counts = [[sum("needs"), (n) => `${n} ${n === 1 ? "asks" : "ask"} you`, "need"], [sum("ready"), (n) => `${n} to review`],
-    [sum("working") + (mine ? run.length : 0), (n) => `${n} ${mine ? "running" : "working"}`], [mine ? failed.length : 0, (n) => `${n} failed`, "bad"]]
+    [sum("working") + (mine ? run.length + (cueInstallFor(sid)?.run ? 1 : 0) : 0), (n) => `${n} ${mine ? "running" : "working"}`], [mine ? failed.length : 0, (n) => `${n} failed`, "bad"]]
     .filter(([n]) => n).map(([n, say, cls]) => `<span class="${cls || ""}">${say(n)}</span>`).join(`<span class="ag-sep">·</span>`);
   // A group: its line (its name, how many are at work, the crew's settings), its rows, its done ones folded.
   const group = (key, label, extra, live, done, atWork) => {
@@ -175,7 +175,8 @@ function agentsPage(sid, helpers, only = "agents") {
   };
   const rowsOf = (list) => list.map((a) => agentListRow(sid, a));
   const crewLive = [...crew.needs, ...crew.ready, ...crew.working], ownLive = [...own.needs, ...own.ready, ...own.working];
-  const html = mine ? group("scripts", "", "", [...run, ...failed].map((h) => bgRow(sid, h)), over.map((h) => bgRow(sid, h)), "")
+  // Cue updating itself heads the Scripts tab while it runs (#963), in every chat.
+  const html = mine ? group("scripts", "", "", [cueInstallRow(sid), ...[...run, ...failed].map((h) => bgRow(sid, h))].filter(Boolean), over.map((h) => bgRow(sid, h)), "")
     : group("crew", "Crew", "", rowsOf(crewLive), rowsOf(crew.done), crewLive.length ? `${crewLive.length} at work` : "")
     + group("own", "Its own agents", "", rowsOf(ownLive), rowsOf(own.done), ownLive.length ? `${ownLive.length} at work` : "");
   return html ? `<div class="ag-list" data-key="ag-list">${counts ? `<div class="ag-counts" data-key="ag-counts">${counts}</div>` : ""}${html}</div>` : "";

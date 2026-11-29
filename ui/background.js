@@ -23,7 +23,8 @@ function bgUndone(sid) {
 }
 /** Its scripts running (`r`) and, none running, those failed since its turn ended (`f`, #867): the Scripts tab's count. */
 function bgScriptCounts(sid) {
-  const r = bgAll(sid).filter((h) => h.script && helperRunning(h)).length;
+  // Cue updating itself counts as one of every chat's running scripts (#963).
+  const r = bgAll(sid).filter((h) => h.script && helperRunning(h)).length + (cueInstallFor(sid)?.run ? 1 : 0);
   return { r, f: r ? 0 : bgFailedScripts(sid).length };
 }
 /** Activity (#872), next to Chat as on the Desk: Cue's messages to the session (hand-offs, Reopened, done…) and its
