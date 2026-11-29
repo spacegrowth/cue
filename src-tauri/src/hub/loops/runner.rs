@@ -77,6 +77,7 @@ impl Hub {
             report: l.more.report,
             // It keeps per-round work time and spend, and its waits on you (db `Run.books`).
             books: 1,
+            own_kept: true,
             ..Default::default()
         };
         let run = db::save_run(&run).ok_or("couldn't keep the run in Cue's database")?;

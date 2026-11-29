@@ -102,6 +102,14 @@ pub struct Run {
     /// Files outside the run's folder its lead or a teammate wrote (an edit tool's path, a shell command's target),
     /// absolute, in the order first seen: Discard never puts these back.
     pub outside: Vec<String>,
+    /// Files inside its folder its lead or a teammate wrote (an edit tool's path, a shell command's target), each from
+    /// the repository's top as git names it, in the order first seen: the run's own, which Commit and Discard work on;
+    /// whatever else changed in the folder since it began is another session's, and they leave it be (#986).
+    /// `own_kept`: this run keeps them (false: a run from before, whose Commit and Discard take the folder's whole diff).
+    pub own: Vec<String>,
+    pub own_kept: bool,
+    /// The files changed in its folder since it began that weren't its own, left as they were when it was discarded.
+    pub left: Vec<String>,
     /// The loop's decisions setting as it was when started ("oneway", "every", "none"; "" from before it existed:
     /// "oneway").
     pub decide: String,

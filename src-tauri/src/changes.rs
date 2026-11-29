@@ -40,6 +40,11 @@ fn saved_untracked<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>
 }
 
 impl Base {
+    /// The repository's top folder, where the paths of its changes start.
+    pub fn root(&self) -> &str {
+        &self.root
+    }
+
     /// `path` (from the repo's top) was untracked already when this base was noted: listed, or inside a folder
     /// that was untracked as a whole.
     pub fn had(&self, path: &str) -> bool {

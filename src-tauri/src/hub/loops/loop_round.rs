@@ -305,7 +305,7 @@ impl Hub {
         run.branch = branch.to_string();
         run.head = crate::changes::loops::branch_and_head(&run.cwd).1;
         self.loop_save(&run);
-        let text = format!("{}. Commit the changes this loop made on {branch} now: one commit, its message from the goal (\"{}\"). Only the files you changed for it. Don't push.", upper_first(&passes(&run)), run.goal);
+        let text = commit_message(&run, branch);
         if let Err(e) = self.loop_send(&run, &text, crate::sessions::Kind::Nudge) {
             run.status = "green".into();
             run.why = format!("Couldn't ask it to commit: {e}");
@@ -409,9 +409,54 @@ pub(super) fn tests_gate(run: &Run) -> Option<Gate> {
     None
 }
 
+/// What its lead is told to commit on `branch`: the files that are its own by name, staged and committed only by
+/// name, and the folder's other changes since it began named as another session's, to leave out (#986).
+pub(super) fn commit_message(run: &Run, branch: &str) -> String {
+    let head = format!("{}. Commit the changes this loop made on {branch} now: one commit, its message from the goal (\"{}\").", upper_first(&passes(run)), run.goal);
+    let base: Option<crate::changes::Base> = run.base.clone().and_then(|b| serde_json::from_value(b).ok());
+    let changed: Vec<String> = base.as_ref().and_then(crate::changes::since).map(|c| c.files.into_iter().map(|f| f.path).collect()).unwrap_or_default();
+    let (own, left) = own_and_left(run, &changed);
+    let Some(base) = base.filter(|_| run.own_kept && !(own.is_empty() && left.is_empty())) else {
+        return format!("{head} Only the files you changed for it. Don't push.");
+    };
+    let list = |fs: &[String]| fs.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n");
+    // Quoted only when the shell would read more into it.
+    let word = |w: &str| if !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "-_./+@:,=".contains(c)) { w.to_string() } else { crate::safe_git::sh_quote(w) };
+    let words = |fs: &[String]| fs.iter().map(|f| word(f)).collect::<Vec<_>>().join(" ");
+    let root = word(base.root());
+    let mut text = head;
+    if !own.is_empty() {
+        text.push_str(&format!("\n\nThe files Cue saw this loop change (from the repository's top folder):\n{}\n\nStage and commit them by name only: `git -C {root} add -- {w}` then `git -C {root} commit -m \"…\" -- {w}`. Never `git add -A`, `git add .` or `git commit -a`.", list(&own), w = words(&own)));
+    }
+    if !left.is_empty() {
+        text.push_str(&format!("\n\nThese other files changed in this folder since the loop began, by another session working here: leave them out of the commit, and don't stage, stash, revert or reformat them:\n{}\n\nOnly if you changed one of them yourself for this loop (a formatter or a generator you ran) does it go in too.", list(&left)));
+    }
+    text.push_str("\n\nDon't push.");
+    text
+}
+
 /// The files a run has changed since it started (from its last read of the folder).
 pub(super) fn changed_files(run: &Run) -> Vec<String> {
     run.changes.as_ref().and_then(|c| c["files"].as_array().cloned()).unwrap_or_default().iter().filter_map(|f| f["path"].as_str().map(String::from)).collect()
+}
+
+/// Of `changed` (the files changed in its folder since it began), the run's own and the rest, another session's
+/// (#986): its own are the ones its lead or a teammate wrote (`Run.own`). A run from before it kept them: all its own.
+/// SHORTCUT: its own are known from its edit tools and the files its shell commands' words name, so a file only a
+/// program it ran changed (a formatter, a generator) counts as another's; Commit names those to its lead to judge, and
+/// Discard leaves them, which loses nothing. Upgrade: what changed during each of its lead's turns, less what other
+/// sessions there wrote then.
+pub(super) fn own_and_left(run: &Run, changed: &[String]) -> (Vec<String>, Vec<String>) {
+    if !run.own_kept {
+        return (changed.to_vec(), vec![]);
+    }
+    changed.iter().cloned().partition(|f| run.own.contains(f))
+}
+
+/// The files run `r` works on, to tell whether another run's work is in them: its own, or (a run from before it kept
+/// them) all it saw changed.
+pub(super) fn theirs(r: &Run) -> Vec<String> {
+    if r.own_kept { r.own.clone() } else { changed_files(r) }
 }
 
 /// "the file a.rs", "the files a.rs and b.rs", "the files a.rs, b.rs and 3 more".

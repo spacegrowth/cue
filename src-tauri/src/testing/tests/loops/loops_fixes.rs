@@ -129,23 +129,36 @@ fn a_turn_too_short_for_the_tick_still_warns_at_80_percent_once() {
 }
 
 #[test]
-fn discard_is_refused_only_while_a_later_run_has_work_in_the_same_folder() {
+fn discard_is_refused_only_while_a_later_run_has_changed_one_of_its_files() {
     let w = World::new();
     let dir = repo(&w, "proj", "feature");
+    let edit = |sid: &str, id: &str, file: &str| {
+        w.hosted_says(sid, HostedEvent::ToolCall { id: id.into(), name: "Edit".into(), input: json!({ "file_path": format!("{dir}/{file}"), "old_string": "broken", "new_string": "fixed" }), agent: None });
+    };
     let first = start(&w, &dir, |_| {});
+    edit(&first.session_id, "e1", "app.txt");
+    std::fs::write(format!("{dir}/app.txt"), "first's\n").unwrap();
     w.hub().loop_act(&first.id, "stop", "").unwrap();
     w.clock().advance(60_000);
     let later = start(&w, &dir, |_| {});
-    // The later run is at work there: discarding the first would undo its work too.
+    // The later run at work there, in a file of its own: putting the first's back takes nothing of its.
+    edit(&later.session_id, "e2", "notes.txt");
+    std::fs::write(format!("{dir}/notes.txt"), "later's\n").unwrap();
+    assert!(db::runs().iter().any(|r| r.id == later.id && r.live()));
+    // Once it changes the first's file too, discarding the first would undo its work.
+    edit(&later.session_id, "e3", "app.txt");
     let err = w.hub().loop_act(&first.id, "discard", "").unwrap_err();
     assert!(err.contains("a later run changed this folder"), "{err}");
-    // Ended without changing a file: nothing of its to undo, so the first can go.
+    // Ended without keeping that change: nothing of its in the first's files, so the first can go.
     db::update_run(&later.id, |r| {
         r.status = "aside".into();
-        r.changes = None;
+        r.own.retain(|f| f != "app.txt");
     });
-    w.hub().loop_act(&first.id, "discard", "").unwrap();
+    let said = w.hub().loop_act(&first.id, "discard", "").unwrap();
     assert_eq!(now(&first.id).status, "discarded");
+    assert!(said.contains("Left as they are, changed by another session: notes.txt"), "{said}");
+    assert_eq!(std::fs::read_to_string(format!("{dir}/app.txt")).unwrap(), "broken\n");
+    assert_eq!(std::fs::read_to_string(format!("{dir}/notes.txt")).unwrap(), "later's\n", "the later run's work stays");
 }
 
 #[test]

@@ -20,6 +20,39 @@ pub fn restore(base: &Base) -> Result<String, String> {
     Ok(kept)
 }
 
+/// Only `files` (paths from the repo's top) put back as they were at `base` (a loop discarded in a folder other
+/// sessions work in too): each one there then as it was (staged and in the folder), each one new since removed (from
+/// git's index too, when it was added); every other file in the folder, changed or not, as it is. What the folder held
+/// first is kept as `restore` keeps it, its id returned ("" nothing to keep). This Mac's folders only.
+pub fn restore_files(base: &Base, files: &[String]) -> Result<String, String> {
+    if !base.machine.is_empty() {
+        return Err("Discard puts back a folder on this Mac only".into());
+    }
+    let root = base.root.as_str();
+    if files.is_empty() {
+        return Ok(String::new());
+    }
+    let kept = keep_all(root)?;
+    let paths = |args: &[&str], list: &[&String]| -> Option<String> {
+        let mut all: Vec<&str> = args.to_vec();
+        all.push("--");
+        all.extend(list.iter().map(|f| f.as_str()));
+        git(root, &all)
+    };
+    // The ones its start had: `ls-tree` names each that's in its start's tree.
+    let listed = paths(&["ls-tree", "-r", "--name-only", &base.commit], &files.iter().collect::<Vec<_>>()).ok_or("git couldn't read the folder's start")?;
+    let then: std::collections::HashSet<&str> = listed.lines().collect();
+    let (was, new): (Vec<&String>, Vec<&String>) = files.iter().partition(|f| then.contains(f.as_str()));
+    if !was.is_empty() {
+        paths(&["restore", &format!("--source={}", base.commit), "--staged", "--worktree"], &was).ok_or("git couldn't put the files back")?;
+    }
+    for f in new.into_iter().filter(|f| !base.had(f)) {
+        let _ = git(root, &["rm", "-q", "--cached", "--ignore-unmatch", "--", f]);
+        let _ = std::fs::remove_file(std::path::Path::new(root).join(f.as_str()));
+    }
+    Ok(kept)
+}
+
 /// Everything in the folder at `root` as it is now (edited files and new ones git doesn't ignore) as a commit on top
 /// of HEAD, written through an index of its own: the folder, its index, its branches and its stash list untouched.
 /// Its id; "" when nothing differs from HEAD. (`git stash create` keeps only edits to tracked files: a loop's new
@@ -84,6 +117,40 @@ mod tests {
         git(&dir, &["checkout", &kept, "--", "."]).unwrap();
         assert_eq!(std::fs::read_to_string(format!("{dir}/new.txt")).unwrap(), "n\n");
         assert_eq!(std::fs::read_to_string(format!("{dir}/a.txt")).unwrap(), "changed\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn in_a_shared_folder_only_the_runs_own_files_are_put_back_and_another_sessions_stay() {
+        let dir = repo();
+        std::fs::write(format!("{dir}/b.txt"), "b\n").unwrap();
+        git(&dir, &["add", "b.txt"]).unwrap();
+        git(&dir, &["commit", "-qm", "b"]).unwrap();
+        let b = base(&dir).unwrap();
+        // The run: edits a.txt, adds a tracked file and an untracked one, deletes b.txt.
+        std::fs::write(format!("{dir}/a.txt"), "the run's\n").unwrap();
+        std::fs::write(format!("{dir}/added.txt"), "a\n").unwrap();
+        git(&dir, &["add", "added.txt"]).unwrap();
+        std::fs::write(format!("{dir}/new.txt"), "n\n").unwrap();
+        std::fs::remove_file(format!("{dir}/b.txt")).unwrap();
+        // Another session in the same folder meanwhile: a file of its own, edited, and a new one, staged.
+        std::fs::write(format!("{dir}/theirs.txt"), "theirs\n").unwrap();
+        git(&dir, &["add", "theirs.txt"]).unwrap();
+        std::fs::write(format!("{dir}/notes.md"), "mine\n").unwrap();
+        let own: Vec<String> = ["a.txt", "added.txt", "new.txt", "b.txt"].map(String::from).to_vec();
+        let kept = restore_files(&b, &own).unwrap();
+        assert_eq!(std::fs::read_to_string(format!("{dir}/a.txt")).unwrap(), "one\ntwo\n");
+        assert_eq!(std::fs::read_to_string(format!("{dir}/b.txt")).unwrap(), "b\n", "a file it deleted is back");
+        assert!(!std::path::Path::new(&format!("{dir}/added.txt")).exists() && !std::path::Path::new(&format!("{dir}/new.txt")).exists());
+        // The other session's work is as it left it, its staged file still staged.
+        assert_eq!(std::fs::read_to_string(format!("{dir}/theirs.txt")).unwrap(), "theirs\n");
+        assert_eq!(std::fs::read_to_string(format!("{dir}/notes.md")).unwrap(), "mine\n");
+        assert_eq!(git(&dir, &["diff", "--cached", "--name-only"]).unwrap().trim(), "theirs.txt");
+        let left: Vec<String> = since(&b).unwrap().files.into_iter().map(|f| f.path).collect();
+        assert_eq!(left, ["theirs.txt", "notes.md"], "only the other session's changes are left");
+        // What it held is kept whole, the run's edit with it.
+        assert_eq!(git(&dir, &["show", &format!("{kept}:a.txt")]).unwrap(), "the run's\n");
+        assert_eq!(restore_files(&b, &[]).unwrap(), "", "nothing of its own: nothing touched or kept");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

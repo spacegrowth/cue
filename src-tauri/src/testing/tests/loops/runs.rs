@@ -217,6 +217,10 @@ fn on_main_commit_on_green_waits_for_you_and_discard_puts_the_folder_back() {
     let w = World::new();
     let dir = repo(&w, "main");
     let run = started(&w, &dir, 3, "commit");
+    // Its lead writes both (its edit calls make them the run's own).
+    for (n, f) in ["app.txt", "fixed"].into_iter().enumerate() {
+        w.hosted_says(&run.session_id, HostedEvent::ToolCall { id: format!("w{n}"), name: "Write".into(), input: serde_json::json!({ "file_path": format!("{dir}/{f}"), "content": "" }), agent: None });
+    }
     std::fs::write(format!("{dir}/app.txt"), "fixed\n").unwrap();
     std::fs::write(format!("{dir}/fixed"), "").unwrap();
     turn_ends(&w, &run.session_id);
@@ -265,4 +269,46 @@ fn a_loop_whose_run_is_under_way_or_paused_isnt_started_again_and_starts_once_th
     let again = start_loop(w.hub(), &run.loop_id, &dir).unwrap();
     assert_ne!(again.id, run.id);
     assert_eq!((runs_of(), w.hosted.launched().len()), (2, sessions + 1));
+}
+
+#[test]
+fn in_a_folder_another_session_works_in_too_commit_and_discard_take_only_the_runs_own_files() {
+    let w = World::new();
+    let dir = repo(&w, "feature");
+    let run = started(&w, &dir, 3, "wait");
+    let call = |id: &str, name: &str, input: serde_json::Value| w.hosted_says(&run.session_id, HostedEvent::ToolCall { id: id.into(), name: name.into(), input, agent: None });
+    // Its lead edits app.txt and makes `fixed` (a shell command's file is its own too).
+    call("e1", "Edit", serde_json::json!({ "file_path": format!("{dir}/app.txt"), "old_string": "broken", "new_string": "fixed" }));
+    call("b1", "Bash", serde_json::json!({ "command": "touch fixed" }));
+    std::fs::write(format!("{dir}/app.txt"), "fixed\n").unwrap();
+    std::fs::write(format!("{dir}/fixed"), "").unwrap();
+    // Another session in the same folder meanwhile: a new file, and one it stages.
+    std::fs::write(format!("{dir}/notes.md"), "theirs\n").unwrap();
+    std::fs::write(format!("{dir}/other.txt"), "theirs too\n").unwrap();
+    git(&dir, &["add", "other.txt"]);
+    turn_ends(&w, &run.session_id);
+    let r = now(&run.id);
+    assert_eq!(r.status, "green");
+    assert_eq!(r.own, ["app.txt", "fixed"]);
+    // Commit: its lead commits its own files by name, and is told the others are another session's.
+    w.hub().loop_act(&run.id, "commit", "").unwrap();
+    let asked = last_sent(&w);
+    assert!(asked.contains("Commit the changes this loop made on feature now"), "{asked}");
+    let (mine, theirs) = asked.split_once("These other files").expect(&asked);
+    assert!(mine.contains("- app.txt\n- fixed") && mine.contains("add -- app.txt fixed") && mine.contains("Never `git add -A`"), "{asked}");
+    assert!(theirs.contains("- other.txt") && theirs.contains("- notes.md") && theirs.contains("leave them out of the commit"), "{asked}");
+    assert!(!mine.contains("notes.md") && !mine.contains("other.txt"), "{asked}");
+    // Its commit turn ends with nothing committed: back to waiting for you. Discard puts back only its own.
+    takes(&w, &run.session_id);
+    turn_ends(&w, &run.session_id);
+    assert_eq!(now(&run.id).status, "green");
+    let said = w.hub().loop_act(&run.id, "discard", "").unwrap();
+    assert!(said.starts_with("Discarded: its files are back as they were; what it changed is kept in git as"), "{said}");
+    assert!(said.ends_with("Left as they are, changed by another session: other.txt and notes.md"), "{said}");
+    assert_eq!(std::fs::read_to_string(format!("{dir}/app.txt")).unwrap(), "broken\n");
+    assert!(!std::path::Path::new(&format!("{dir}/fixed")).exists());
+    assert_eq!(std::fs::read_to_string(format!("{dir}/notes.md")).unwrap(), "theirs\n");
+    assert_eq!(git(&dir, &["diff", "--cached", "--name-only"]), "other.txt", "what the other session staged stays staged");
+    let r = now(&run.id);
+    assert_eq!((r.status.as_str(), r.left.clone()), ("discarded", vec!["other.txt".to_string(), "notes.md".to_string()]));
 }

@@ -5,7 +5,7 @@ use crate::hub::*;
 use super::loop_spend::usd;
 use crate::db::{self, Round, Run};
 use super::runner::*;
-use super::loop_round::files_words;
+use super::loop_round::{files_words, own_and_left, theirs};
 
 impl Hub {
     /// What you did on a run's card or view: pause, resume, stop, commit (on a new branch `text`, when given), fixes
@@ -436,25 +436,36 @@ impl Hub {
         Ok("Sent: another round".to_string())
     }
 
-    /// Discard: the folder put back as it was when the run started; what it held kept in git.
+    /// Discard: the run's own files put back as they were when it started (the folder's whole diff for a run from
+    /// before it kept them); what the folder held kept in git. What another session changed there meanwhile stays.
     pub(super) fn loop_discard(&self, mut run: Run) -> Result<String, String> {
-        // A later run changed files in this folder since, or is at work there (the next scheduled one goes ahead of
-        // your review): putting the folder back to this run's start would undo that one's work too.
-        if db::runs().iter().any(|r| later_work(&run, r)) {
+        let base: crate::changes::Base = run.base.clone().and_then(|b| serde_json::from_value(b).ok()).ok_or("it has no start to go back to (its folder isn't a git repo)")?;
+        let changed: Vec<String> = crate::changes::since(&base).map(|c| c.files.into_iter().map(|f| f.path).collect()).unwrap_or_default();
+        // What changed as it is now (a paused run may have changed more since its last check): its result says it.
+        run.changes = self.loop_changes(&run);
+        let (own, left) = own_and_left(&run, &changed);
+        // A later run in this folder (the next scheduled one goes ahead of your review) changed one of its files since:
+        // putting those back would undo that one's work too. A run from before runs kept their own files puts the whole
+        // folder back, so any later run's work there stops it.
+        if db::runs().iter().any(|r| later_work(&run, r) && (!run.own_kept || theirs(r).iter().any(|f| own.contains(f)))) {
             return Err("a later run changed this folder since: discarding this one would undo its work too. Set it aside instead".into());
         }
-        let base: crate::changes::Base = run.base.clone().and_then(|b| serde_json::from_value(b).ok()).ok_or("it has no start to go back to (its folder isn't a git repo)")?;
-        let had = crate::changes::since(&base).is_some();
-        run.kept = crate::changes::loops::restore(&base)?;
+        run.kept = if run.own_kept { crate::changes::loops::restore_files(&base, &own)? } else { crate::changes::loops::restore(&base)? };
+        run.left = left.clone();
         // Files it changed outside its folder are as it left them: said, never glossed over.
-        let reset = if run.outside.is_empty() { "its folder is back as it was" } else { "its folder is reset" };
-        let folder = if !had {
+        let reset = if !run.outside.is_empty() { "its folder is reset" } else if left.is_empty() { "its folder is back as it was" } else { "its files are back as they were" };
+        let mut folder = if own.is_empty() && left.is_empty() {
             "Ended: nothing in its folder to undo".to_string()
+        } else if own.is_empty() {
+            "Ended: nothing of its own in its folder to undo".to_string()
         } else if run.kept.is_empty() {
             format!("Discarded: {reset}")
         } else {
             format!("Discarded: {reset}; what it changed is kept in git as {}", short(&run.kept))
         };
+        if !left.is_empty() {
+            folder = format!("{folder}. Left as they are, changed by another session: {}", files_words(&left).trim_start_matches("the file ").trim_start_matches("the files "));
+        }
         let said = if run.outside.is_empty() { folder } else { format!("{folder}. Not undone, outside its folder: {}", run.outside.join(", ")) };
         self.loop_end_as(run, "discarded");
         Ok(said)

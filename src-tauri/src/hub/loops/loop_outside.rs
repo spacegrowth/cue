@@ -1,6 +1,8 @@
 //! Files a loop's lead or its teammates write outside the loop's folder (an edit tool's path, a shell command's
 //! target as sessions/shell_writes reads it): kept on the run as they're seen, so the round's gate stops it ("outside"),
-//! What changed lists them, and Discard says it can't put them back (it only resets the folder).
+//! What changed lists them, and Discard says it can't put them back (it only resets the folder). Its writes inside the
+//! folder go on the run too, as its own files (`Run.own`): Commit and Discard work on those, never on what another
+//! session in the same folder changed (#986).
 
 use crate::db;
 use crate::hosted::HostedEvent;
@@ -11,7 +13,7 @@ const EDITS: [(&str, &str); 4] = [("Edit", "file_path"), ("MultiEdit", "file_pat
 
 impl Hub {
     /// One event of hosted session `sid`'s stream: a write it (or a teammate of it) makes outside the folder of the
-    /// loop it leads goes on that run, once.
+    /// loop it leads goes on that run, once; one inside that folder goes on it as one of its own files.
     pub(super) fn loop_sees(&self, sid: &str, e: &HostedEvent) {
         let HostedEvent::ToolCall { name, input, .. } = e else { return };
         let paths = written(name, input);
@@ -21,7 +23,9 @@ impl Hub {
         let Some(run) = db::runs().into_iter().find(|r| r.session_id == sid && r.live()) else { return };
         let home = std::env::var("HOME").unwrap_or_default();
         let out: Vec<String> = paths.iter().filter_map(|p| outside(p, &run.cwd, &home)).filter(|p| !run.outside.contains(p)).collect();
-        if out.is_empty() {
+        let root = run.base.clone().and_then(|b| serde_json::from_value::<crate::changes::Base>(b).ok()).map(|b| b.root().to_string()).unwrap_or_default();
+        let own: Vec<String> = paths.iter().filter_map(|p| inside(p, &run.cwd, &root)).filter(|p| !run.own.contains(p)).collect();
+        if out.is_empty() && own.is_empty() {
             return;
         }
         db::update_run(&run.id, |r| {
@@ -30,9 +34,33 @@ impl Hub {
                     r.outside.push(p);
                 }
             }
+            for p in own {
+                if !r.own.contains(&p) {
+                    r.own.push(p);
+                }
+            }
         });
+        // Once per file new to it: its Discard says how many files it puts back.
         self.loops_changed();
     }
+}
+
+/// `path` (absolute, or relative to the folder `cwd`) from the repository's top `root`, as git names it in a diff,
+/// when it's inside the folder `cwd`; None outside it, in git's own folder, or with no repository.
+pub(super) fn inside(path: &str, cwd: &str, root: &str) -> Option<String> {
+    if root.is_empty() {
+        return None;
+    }
+    let abs = tidy(&if path.starts_with('/') { path.to_string() } else { format!("{}/{path}", cwd.trim_end_matches('/')) });
+    // A Mac's /tmp and /var are /private/tmp and /private/var: compared without it.
+    let plain = |p: &str| p.strip_prefix("/private").filter(|r| r.starts_with("/tmp/") || r.starts_with("/var/")).map(str::to_string).unwrap_or_else(|| p.to_string());
+    let (p, dir, top) = (plain(&abs), plain(&tidy(cwd)), plain(&tidy(root)));
+    let under = |d: &str| p.starts_with(&format!("{}/", d.trim_end_matches('/')));
+    if !under(&dir) || !under(&top) {
+        return None;
+    }
+    let rel = p[top.trim_end_matches('/').len() + 1..].to_string();
+    (rel != ".git" && !rel.starts_with(".git/")).then_some(rel)
 }
 
 /// The paths a tool call writes: an edit tool's file, or what a shell command's words write (relative to where it
@@ -99,6 +127,19 @@ mod tests {
         }
         // The folder under /var, as the agent may name it with /private in front.
         assert_eq!(outside("/private/var/folders/x/proj/a.txt", "/var/folders/x/proj", home), None);
+    }
+
+    #[test]
+    fn a_write_inside_the_folder_is_named_from_the_repositorys_top_and_one_outside_it_is_not() {
+        // The loop's folder is a subfolder of its repository: git names its files from the top.
+        let (cwd, root) = ("/work/repo/app", "/work/repo");
+        assert_eq!(inside("/work/repo/app/src/a.rs", cwd, root).as_deref(), Some("app/src/a.rs"));
+        assert_eq!(inside("src/./b.rs", cwd, root).as_deref(), Some("app/src/b.rs"), "relative to its folder");
+        assert_eq!(inside("/work/repo/app", "/work/repo/app", "/work/repo/app"), None, "the folder itself is no file");
+        assert_eq!(inside("../lib/c.rs", cwd, root), None, "beside its folder: outside it");
+        assert_eq!(inside("/work/repo/app/.git/index", "/work/repo/app", "/work/repo/app"), None, "git's own");
+        assert_eq!(inside("a.rs", cwd, ""), None, "no repository: nothing for git to commit or put back");
+        assert_eq!(inside("/private/var/folders/x/p/a.rs", "/var/folders/x/p", "/var/folders/x/p").as_deref(), Some("a.rs"));
     }
 
     #[test]

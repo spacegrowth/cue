@@ -390,13 +390,20 @@ const lpBtn = (r, act, label, cls = "") => `<button class="btn ${cls}" data-lp-a
 /** Discard, and its second press saying what it does: what it undoes in the folder (kept in git first), or that there's
  *  nothing to undo; never the files outside the folder, named when there are any. */
 function lpDiscard(r) {
-  const later = (loopRuns || []).some((x) => x.id !== r.id && x.cwd === r.cwd && x.created_ms > r.created_ms && x.status !== "discarded" && (lpLive(x) || x.changes?.files?.length));
+  const own = lpOwnFiles(r), later = (loopRuns || []).some((x) => x.id !== r.id && x.cwd === r.cwd && x.created_ms > r.created_ms && x.status !== "discarded" && (lpLive(x) || x.changes?.files?.length)
+    && (!r.own_kept || lpTheirs(x).some((f) => own.includes(f))));
   if (later) return `<span class="lp-hint">Can't discard: a later run changed this folder since. Set it aside instead.</span>`;
   if (lpDiscArm !== r.id) return `<button class="btn deny" data-lp-disc="${esc(r.id)}">Discard</button>`;
-  const n = r.changes?.files?.length || 0, out = r.outside?.length || 0;
+  const n = own.length, out = r.outside?.length || 0, left = (r.changes?.files?.length || 0) - n;
   const label = n ? `Discard: undo ${lpPlural(n, "file")} in its folder (kept in git first)` : "Nothing to undo — end this run";
-  return `${out ? `<span class="lp-hint">${out === 1 ? "Leaves the file outside its folder as it is" : `Leaves the ${out} files outside its folder as they are`}</span>` : ""}<button class="btn deny" data-lp-act="discard" data-lp-id="${esc(r.id)}">${label}</button>`;
+  const hint = (t) => `<span class="lp-hint">${t}</span>`;
+  return `${left > 0 ? hint(left === 1 ? "Leaves the file another session changed there as it is" : `Leaves the ${left} files other sessions changed there as they are`) : ""}${out ? hint(out === 1 ? "Leaves the file outside its folder as it is" : `Leaves the ${out} files outside its folder as they are`) : ""}<button class="btn deny" data-lp-act="discard" data-lp-id="${esc(r.id)}">${label}</button>`;
 }
+/** The files changed in run `r`'s folder since it began that are its own (#986): the ones its lead or a teammate
+ *  wrote; every one for a run from before Cue kept them. The rest are another session's: Commit and Discard leave them. */
+const lpOwnFiles = (r) => (r.changes?.files || []).map((f) => f.path).filter((p) => !r.own_kept || (r.own || []).includes(p));
+/** The files run `x` works on: its own, or all it saw changed (a run from before Cue kept its own). */
+const lpTheirs = (x) => (x.own_kept ? x.own || [] : (x.changes?.files || []).map((f) => f.path));
 /** Diff: the run's own changes since it began, over the page (lpShowFile). */
 const lpDiffBtn = (r) => `<button class="btn" data-lp-diff="${esc(r.id)}">Diff</button>`;
 const lpFixBtn = (r, primary) => `<button class="btn ${primary ? "primary" : ""}" data-lp-fix-open="${esc(r.id)}">Send fixes</button>`;
@@ -449,8 +456,9 @@ function lpResult(r) {
   }
   if (r.status === "discarded") {
     const out = r.outside || [];
-    const said = !r.changes?.files?.length ? "Ended: there was nothing in its folder to undo." : out.length ? "Discarded: its folder is reset to where the loop started." : "Discarded: the folder is back as it was when the loop started.";
-    return `<div class="lp-result"><div class="lp-res-t">${said}</div>${out.length ? `<div class="lp-hint">Not undone, outside its folder: ${out.map((p) => `<span class="lp-mono">${esc(p)}</span>`).join(", ")}</div>` : ""}${r.kept ? `<div class="lp-hint">What it changed, its new files too, is kept in git: <span class="lp-mono">git checkout ${esc(lpSha(r.kept))} -- .</span> brings it back.</div>` : ""}</div>`;
+    const left = r.left || [], mono = (ps) => ps.map((p) => `<span class="lp-mono">${esc(p)}</span>`).join(", ");
+    const said = !lpOwnFiles(r).length ? "Ended: there was nothing of its own in its folder to undo." : out.length ? "Discarded: its folder is reset to where the loop started." : left.length ? "Discarded: the files it changed are back as they were when the loop started." : "Discarded: the folder is back as it was when the loop started.";
+    return `<div class="lp-result"><div class="lp-res-t">${said}</div>${left.length ? `<div class="lp-hint">Left as they are, changed by another session: ${mono(left)}</div>` : ""}${out.length ? `<div class="lp-hint">Not undone, outside its folder: ${mono(out)}</div>` : ""}${r.kept ? `<div class="lp-hint">What it changed, its new files too, is kept in git: <span class="lp-mono">git checkout ${esc(lpSha(r.kept))} -- .</span> brings it back.</div>` : ""}</div>`;
   }
   if (r.status === "stopped") return lpStopCard(r, rounds);
   if (r.status === "reported") {
