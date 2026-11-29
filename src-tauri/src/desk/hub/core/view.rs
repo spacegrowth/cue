@@ -25,6 +25,7 @@ pub(crate) fn shown(st: &Store, it: &DeskItem) -> DeskItem {
     }
     // Waiting for room (#776): where it may start, in words; the machine is picked as it starts.
     out.machine_wait = if it.room_wait && it.holder.is_none() && it.state == "queued" { crate::desk::hub::landing::remote_item::room_words(st, it) } else { String::new() };
+    out.giving_out = giving_out(st, it);
     // Waiting for a free slot (#798): the row says so first, not when a fresh session takes it.
     out.slot_wait = crate::desk::hub::turn::slots::waits(st, it);
     // Start now would go past the limit on items at once (#712): the window warns first.
@@ -46,6 +47,23 @@ pub(crate) fn shown(st: &Store, it: &DeskItem) -> DeskItem {
     stops_view(st, it, &h, &mut out);
     out.holder = Some(h);
     out
+}
+
+/// Whether `it`'s lead is giving it out now (#948): it's new and nobody has it, the feed row saying so went to the
+/// lead and isn't heard yet (its turn with it hasn't ended), and the lead is mid-turn. Its row says "Cue is giving it
+/// out" with the turning mark till the lead routes it, or its turn ends without doing so.
+fn giving_out(st: &Store, it: &DeskItem) -> bool {
+    if it.state != "new" || it.holder.is_some() || it.next_for.is_some() {
+        return false;
+    }
+    let Some(lead) = st.desk.lead_sid(&it.project) else { return false };
+    if st.sessions.get(lead).is_none_or(|s| s.state != "working") {
+        return false;
+    }
+    let Some(f) = st.desk.feed.get(&it.project) else { return false };
+    f.sent.lead == lead
+        && f.sent.n > f.heard.n
+        && f.rows.iter().any(|r| r.item == it.id && r.kind == crate::desk::feed::ChangeKind::NewItem && r.n > f.heard.n && r.n <= f.sent.n)
 }
 
 /// Its holder as shown: a teammate's or a session's name, and what it's at on this item (its latest, its files).
