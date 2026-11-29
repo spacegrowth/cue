@@ -12,7 +12,7 @@ pub use super::copies::{CopyOn, InRepo, ItemTree, KeptTree, OnMachine, RemoteWor
 /// Who holds an item: a live session (a plain one, or a lead with a crew), or one of a lead's crew.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Holder {
-    /// "session" | "lead" | "crew" | "loop" (an add-on's)
+    /// "session" | "lead" | "crew" | "loop" (a loop's lead, hub/loops/)
     pub kind: String,
     /// The session's id; a crew member's is its agent id (its lead's session is `lead_sid`).
     pub sid: String,
