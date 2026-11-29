@@ -511,3 +511,5 @@
 .dkh-st .dk-turn { margin-left: 6px; }
 @keyframes dk-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .dk-turn .dk-turn-r { animation: none; } }
+/* An install under way in place of Install now (desk/c.js deskCInstallRun, #949): the live dot, its step and time. */
+.dkn-grun > span { display: flex; align-items: center; gap: 6px; color: var(--ink); }

@@ -799,15 +799,38 @@ function deskCInstallHead(d) {
   if (!name) return "";
   return /^install$/i.test(name) ? "WAITING TO INSTALL" : `WAITING FOR ${esc(name.toUpperCase())}`;
 }
+/** The step of an install under way as Desk `d`'s waiting group says it (#949), by the Desk's own names: its default
+ *  ones in the words of Cue's own install line ("Building Cue", "Installing", "Restarting"), a name it gave its own. */
+function deskCInstallStep(d, step) {
+  const name = d?.lands?.set?.after_names?.[step], plain = { building: "Build", installing: "Install", starting: "Restart" }[step];
+  if (name && name !== plain) return name;
+  return step === "building" ? "Building Cue" : CUE_INSTALL_STEPS[step] || name || "Installing";
+}
+/** What Desk `d`'s waiting group shows while an install runs, in place of Install now (#949): the step under way and
+ *  how long it's been going ("● Building Cue · 5m"), whoever started it (Cue, Install now, the lead, ./install.sh);
+ *  "Starting" just after Install now, before the install says its first step. "" when nothing is installing. */
+function deskCInstallRun(d, inst) {
+  const x = cueInstallNow();
+  // An install for another Desk isn't this one's; one Cue didn't start (./install.sh) is every Cue Desk's.
+  const run = x && (!x.project || x.project === d.project) ? x : null;
+  const live = (what, from) => `<div class="dkn-gbar dkn-grun" role="status"><span><span class="dot-live"></span>${esc(what)}${from ? ` · <span data-ago="${from}">${ago(from)}</span>` : ""}</span></div>`;
+  if (run) return live(deskCInstallStep(d, run.step), run.began || run.at);
+  const f = inst.map((i) => i.finish).find((f) => ["building", "installing", "starting"].includes(f?.step));
+  if (f) return live(deskCInstallStep(d, f.step), f.at || 0);
+  if (deskCInstalling === d.project || inst.some((i) => i.finish?.now)) return live("Starting", 0);
+  return "";
+}
 /** Install now at the top of Desk `d`'s group waiting for its update after landing (#911): runs that Desk's own steps
  *  after landing at once (desk_install_now, the lead's INSTALL: main), named by them ("Install now", "Deploy now").
- *  "" while an install runs or was just asked for, or when the Desk has no such steps (no group). */
+ *  While an install runs, or was just asked for, its step instead (deskCInstallRun); "" when the Desk has no such
+ *  steps (no group). */
 let deskCInstalling = "";
 function deskCInstallBar(d, inst) {
   const n = d?.lands?.set?.after_names || {}, names = Object.values(n);
   const name = n.installing || names.at(-1);
-  if (!name || !inst.length || deskCInstalling === d.project || cueInstallNow()) return "";
-  if (inst.some((i) => i.finish?.now || ["building", "installing", "starting"].includes(i.finish?.step))) return "";
+  if (!name || !inst.length) return "";
+  const running = deskCInstallRun(d, inst);
+  if (running) return running;
   const steps = names.map(esc).join(" · ");
   return `<div class="dkn-gbar"><span>${steps} · runs now instead of waiting</span><button class="btn small" data-desk-install-now="${esc(d.project)}">${esc(name)} now</button></div>`;
 }
