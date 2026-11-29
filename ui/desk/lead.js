@@ -311,11 +311,25 @@ const DESK_QA_FAILED_MS = 8000, DESK_QA_LATE_MS = 15000;
  *  new item with its words while the add was on its way) goes, as does one that failed a while ago. */
 function deskQaPendingOf(project, items = []) {
   const now = Date.now();
-  deskQaPending = deskQaPending.filter((p) => p.project !== project
-    || (!(p.until && now > p.until) && !items.some((i) => (p.id ? i.id === p.id : !p.before.has(i.id) && i.title === p.title))));
+  deskQaPending = deskQaPending.filter((p) => {
+    if (p.project !== project) return true;
+    if (p.until && now > p.until) return false;
+    const came = items.find((i) => (p.id ? i.id === p.id : !p.before.has(i.id) && i.title === p.title));
+    // Its item takes its place on the band, which then fades (#965, option B).
+    if (came) { deskQaLanded.set(came.id, now); setTimeout(renderMain, DESK_QA_BAND_MS + 20); }
+    return !came;
+  });
+  for (const [id, at] of deskQaLanded) if (now - at > DESK_QA_BAND_MS) deskQaLanded.delete(id);
   return deskQaPending.filter((p) => p.project === project);
 }
-const deskQaPendingRow = (p) => `<div class="dk-it dkn-nx dkn-adding${p.failed ? " failed" : ""}" data-desk-qa-pending="${p.key}"><div class="dkn-a1"><span class="dkn-tx">${esc(p.title)}</span></div><div class="dkn-a2"><span>${p.failed ? esc(`Not added: ${p.why}`) : "Adding…"}</span></div></div>`;
+/** Items that just took an "Adding…" row's place, by id → when: their row keeps the band while it fades. */
+const deskQaLanded = new Map(), DESK_QA_BAND_MS = 2500;
+/** The band's class and how far along it is (a redraw mid-way doesn't start it again): on a row being added (its
+ *  room opening, the band steady), or on the item that just took its place (the band fading). */
+const deskQaBand = (cls, since) => ` ${cls}" style="animation-delay:-${Math.max(0, since)}ms`;
+/** An Up next row's band class, for item `i` ("" when it wasn't just added here). */
+const deskQaLandedBand = (i) => (deskQaLanded.has(i.id) ? deskQaBand("dkn-landed", Date.now() - deskQaLanded.get(i.id)) : "");
+const deskQaPendingRow = (p) => `<div class="dk-it dkn-nx dkn-adding${p.failed ? " failed" : deskQaBand("dkn-band", Date.now() - p.at)}" data-desk-qa-pending="${p.key}"><div class="dkn-a1"><span class="dkn-tx">${esc(p.title)}</span></div><div class="dkn-a2"><span>${p.failed ? esc(`Not added: ${p.why}`) : "Adding…"}</span></div></div>`;
 /** Pending row `p` goes after `ms` unless its item came first. */
 const deskQaExpire = (p, ms) => { p.until = Date.now() + ms; setTimeout(renderMain, ms + 20); };
 /** Add what's in the line (or `titles`, pasted lines): one item each, of no kind (the lead says); the pictures go
@@ -328,7 +342,7 @@ async function deskQaAdd(titles = null) {
   if (!titles) { delete drafts[k.line]; saveDrafts(); }
   // Its row shows at once, in Up next (opened if Parked had its place).
   const before = new Set((deskOf(project)?.items || []).map((i) => i.id));
-  const rows = list.map((title) => ({ key: `qa${++deskQaSeq}`, project, title, before, id: "", failed: false, why: "", until: 0 }));
+  const rows = list.map((title) => ({ key: `qa${++deskQaSeq}`, project, title, before, id: "", failed: false, why: "", until: 0, at: Date.now() }));
   deskQaPending.push(...rows);
   if (deskCLowOpen() !== "next") try { localStorage.setItem("cue.deskCLow", "next"); } catch { /* this window only */ }
   renderMain();

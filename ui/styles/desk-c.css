@@ -270,6 +270,23 @@
 .dkn-nx.dkn-adding:hover { background: none; }
 .dkn-adding:not(.failed) .dkn-a2 > span { animation: dkn-pulse 1.6s ease-in-out infinite; }
 .dkn-adding.failed .dkn-a2 > span { color: var(--deny-on-bg); }
+/* Just added (#965, option B): the row's room opens at the foot of Up next and it sits on a lighter moss band,
+   steady while "Adding…", fading over 2.5 s once its item has taken its place. Rows above stay put. */
+.dkn-dr { --dkn-band: color-mix(in srgb, var(--bg), #FFFFFF 16%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dkn-dr { --dkn-band: color-mix(in srgb, var(--bg), var(--accent) 22%); } }
+:root[data-theme="dark"] .dkn-dr { --dkn-band: color-mix(in srgb, var(--bg), var(--accent) 22%); }
+.dkn-nx:is(.dkn-band, .dkn-landed) { isolation: isolate; }
+.dkn-nx:is(.dkn-band, .dkn-landed)::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--dkn-band); }
+.dkn-nx.dkn-band { overflow: hidden; animation: dkn-room .24s cubic-bezier(.2, .8, .2, 1) both; }
+.dkn-nx.dkn-landed::before { animation: dkn-band-fade 2.5s ease-out both; animation-delay: inherit; }
+@keyframes dkn-room { from { max-height: 0; padding-top: 0; padding-bottom: 0; } to { max-height: 120px; } }
+@keyframes dkn-band-fade { 0%, 20% { opacity: 1; } 100% { opacity: 0; } }
+/* Reduced motion: the row is there at once; the band shows and goes, no fading. */
+@keyframes dkn-band-go { 0%, 99.9% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .dkn-nx.dkn-band { animation: none; }
+  .dkn-nx.dkn-landed::before { animation-name: dkn-band-go; animation-timing-function: linear; }
+}
 .dkn-a1 { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; font-size: var(--type-body); font-weight: 600; }
 .dkn-nx .dkn-id { flex: none; color: inherit; }
 .dkn-nx .dk-kic { color: inherit; }
