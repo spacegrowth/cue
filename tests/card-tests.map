@@ -90,6 +90,9 @@ src-tauri/src/hosted/**             rust hosted::
 src-tauri/src/server/mod.rs          rust server::
 src-tauri/tests/hook_asks.rs         run cd src-tauri && cargo test -q --test hook_asks
 src-tauri/tests/hook_events.rs       run cd src-tauri && cargo test -q --test hook_events
+src-tauri/src/hook/scratch.rs        run cd src-tauri && cargo test -q --test hook_events
+src-tauri/src/hook/scratch.rs        rust hook::scratch::
+src-tauri/src/hook/scratch_tests.rs  rust hook::scratch::
 src-tauri/xtask/src/**               run cd src-tauri && cargo test -q -p xtask
 src-tauri/xtask/tests/**             run cd src-tauri && cargo test -q -p xtask
 tests/release/**                     run tests/release/gates.test.sh

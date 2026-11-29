@@ -1,5 +1,5 @@
 //! A session's own scratch folder (#720): a shell command that only writes inside it runs without a permission
-//! prompt, so work left running overnight never waits on you to make a folder, copy, unpack or build there.
+//! prompt, so work left running overnight never waits on you to make a folder, copy or unpack there.
 //!
 //! The scratch folder is the one Claude Code gives each session: `<tmp>/claude-<uid>/<project>/<session id>/scratchpad`
 //! (`/tmp` or `/private/tmp`, or CLAUDE_CODE_TMPDIR). The agent's PreToolUse hook (hook.rs `guard`) says yes to such
@@ -9,13 +9,18 @@
 //! - `mkdir` of folders in it; `cp` into it; `mv` within it; `cd` into it;
 //! - `tar` unpacking into it (`-C` or a `cd` there) or packing to a file in it; `git archive` (to a file in it or
 //!   piped on);
-//! - a build run there (cargo, npm/pnpm/yarn, make, go, swift);
 //! - commands that only read (ls, cat, grep, find without its writing options, …).
 //!
 //! Every place is read as the folder it names (a relative one from where the command is), and a place reached through
 //! a link (a symlink in its path, or as the place itself) is out, as is writing after a part that may have made links
 //! (a copy, an unpack) in the same command. `sed` that writes a file or runs a command, `rsync` given another shell
 //! or a remote end, and `git -c` are out too.
+//!
+//! So is anything that runs code someone could have written (#1040): a build or `make` (the agent writes the scratch
+//! folder itself, so a Makefile, script or build.rs there is whatever it put there), a setting before a command
+//! other than a locale one (`DYLD_INSERT_LIBRARIES`, `PATH`, `GIT_CONFIG_*`…), a `tar` option not known to be
+//! harmless (GNU's `--checkpoint-action=exec=…`, `-F`), git's pager, and a `git archive` format a setting can map to
+//! a command (`.tgz`).
 //!
 //! Output redirected anywhere but there (or /dev/null) is out, and so is anything this doesn't read word for word:
 //! `$` (a variable or `$(…)`), backquotes, `~`, `..`, `||`, `&` (run in the background), a here-document. Deleting
@@ -394,22 +399,20 @@ impl Lexer {
 }
 
 /// Commands that only read (their output, when redirected, is checked like any other).
-const READERS: &[&str] = &["ls", "pwd", "echo", "printf", "true", "cat", "head", "tail", "wc", "grep", "test", "du", "df", "file", "stat", "which", "diff", "cmp", "shasum", "md5", "realpath", "basename", "dirname", "sleep"];
+const READERS: &[&str] = &["ls", "pwd", "echo", "printf", "true", "cat", "head", "tail", "wc", "grep", "test", "du", "df", "stat", "which", "diff", "cmp", "shasum", "md5", "realpath", "basename", "dirname", "sleep"];
 
 /// One part of the command (no operators in it): its words checked, with `here` saying whether the cwd is the
 /// scratch folder. None: it may write elsewhere. Some(Some(b)): it's a `cd`, after which the cwd is (b) or isn't
 /// there; Some(None): anything else allowed.
-/// `after_links`: a part before it (or beside it in a pipeline) may have made links, so it may only read or build:
+/// `after_links`: a part before it (or beside it in a pipeline) may have made links, so it may only read:
 /// anything it writes could go through one.
 fn segment(seg: &[Tok], here: Option<&str>, piped: bool, after_links: bool, ours: &dyn Fn(&str) -> bool) -> Option<Option<Option<String>>> {
     let words = words_of(seg, here, after_links, ours)?;
-    // Settings before the command (`CARGO_TARGET_DIR=…`): a path in one must be in the scratch folder.
+    // Settings before the command: only locale ones (others, like DYLD_INSERT_LIBRARIES, PATH or GIT_CONFIG_*, can
+    // run code).
     let k = words.iter().take_while(|w| is_setting(w)).count();
-    for w in &words[..k] {
-        let (_, v) = w.split_once('=')?;
-        if (v.starts_with('/') || v.starts_with('.') || v.starts_with('~')) && !place_ok(v, here, ours) {
-            return None;
-        }
+    if !words[..k].iter().all(|w| w.split_once('=').is_some_and(|(n, _)| matches!(n, "LANG" | "TZ" | "NO_COLOR") || n.starts_with("LC_"))) {
+        return None;
     }
     let (&cmd, args) = words[k..].split_first()?;
     if cmd == "cd" {
@@ -424,7 +427,7 @@ fn segment(seg: &[Tok], here: Option<&str>, piped: bool, after_links: bool, ours
     }
     if after_links {
         let git_reads = cmd == "git" && !args.iter().any(|a| a.starts_with("-o") || a.starts_with("--output"));
-        if !READERS.contains(&cmd) && !BUILDS.contains(&cmd) && !git_reads {
+        if !READERS.contains(&cmd) && !git_reads {
             return None;
         }
     }
@@ -454,6 +457,8 @@ fn words_of<'a>(seg: &'a [Tok], here: Option<&str>, after_links: bool, ours: &dy
 fn command_ok(cmd: &str, args: &[&str], here: Option<&str>, ours: &dyn Fn(&str) -> bool) -> bool {
     let places_ok = |list: &[&str]| list.iter().all(|p| place_ok(p, here, ours));
     let paths = not_opts(args);
+    // `-t <dir>` / `-t<dir>` / `--target-directory`: where it goes, not the last word.
+    let targeted = args.iter().any(|a| (a.starts_with("-t") && !a.starts_with("--")) || a.starts_with("--target"));
     match cmd {
         "mkdir" => {
             // `-m <mode>` takes a word that isn't a folder.
@@ -462,30 +467,50 @@ fn command_ok(cmd: &str, args: &[&str], here: Option<&str>, ours: &dyn Fn(&str) 
             !dirs.is_empty() && places_ok(&dirs)
         }
         "cp" | "ditto" | "rsync" => {
-            let odd = args.iter().any(|a| a.starts_with("--remove-source") || a.starts_with("--delete") || *a == "-t" || a.starts_with("--target"));
+            let odd = targeted || args.iter().any(|a| a.starts_with("--remove-source") || a.starts_with("--delete"));
             let Some((dest, srcs)) = paths.split_last() else { return false };
             !odd && (cmd != "rsync" || rsync_ok(args, &paths)) && !srcs.is_empty() && lands_ok(srcs, dest, here, ours)
         }
         "mv" => {
             let Some((dest, srcs)) = paths.split_last() else { return false };
-            !srcs.is_empty() && places_ok(&paths) && lands_ok(srcs, dest, here, ours)
+            !targeted && !srcs.is_empty() && places_ok(&paths) && lands_ok(srcs, dest, here, ours)
         }
         "touch" => !paths.is_empty() && places_ok(&paths),
         "tar" | "bsdtar" | "gtar" => tar_ok(args, here, ours),
-        "unzip" => {
-            let d = args.iter().position(|a| *a == "-d").and_then(|i| args.get(i + 1));
-            d.map_or(here.is_some(), |d| place_ok(d, here, ours)) && !args.contains(&"-:")
-        }
+        "unzip" => unzip_ok(args, here, ours),
         "git" => git_ok(args, here, ours),
         "find" => !args.iter().any(|a| matches!(*a, "-delete" | "-exec" | "-execdir" | "-ok" | "-okdir") || a.starts_with("-fprint") || a.starts_with("-fls")),
         "sed" => sed_ok(args),
-        c if BUILDS.contains(&c) => build_ok(cmd, args, here, ours),
+        // `file -C` writes a compiled magic file into the cwd.
+        "file" => !args.iter().any(|a| a.starts_with("--compile") || (a.starts_with('-') && !a.starts_with("--") && a.contains('C'))),
+        // Builds (cargo, npm, make, …) aren't here: they run whatever recipe is in the folder (#1040).
         c => READERS.contains(&c),
     }
 }
 
-/// Builds run in the scratch folder (build_ok).
-const BUILDS: &[&str] = &["cargo", "npm", "pnpm", "yarn", "make", "go", "swift"];
+/// `unzip` into the scratch folder: every `-d` there (or none, and the cwd there); `-d<dir>` stuck together, a `d`
+/// in a cluster, and `-:` (keep `..`) are out.
+fn unzip_ok(args: &[&str], here: Option<&str>, ours: &dyn Fn(&str) -> bool) -> bool {
+    let mut any_d = false;
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i];
+        if a == "-d" {
+            let Some(d) = args.get(i + 1) else { return false };
+            if !place_ok(d, here, ours) {
+                return false;
+            }
+            any_d = true;
+            i += 2;
+            continue;
+        }
+        if a.starts_with('-') && (a.contains('d') || a.contains(':')) {
+            return false;
+        }
+        i += 1;
+    }
+    any_d || here.is_some()
+}
 
 /// `rsync` copying here, on this Mac: no other shell or program to run (`-e`, `--rsh`, `--rsync-path`), no remote
 /// end (`host:path`), and only long options known to change nothing but what's copied and how it's shown.
@@ -767,6 +792,10 @@ struct TarCall<'a> {
 /// packing only to a file there (or to its output, piped on); listing anywhere.
 fn tar_ok(args: &[&str], here: Option<&str>, ours: &dyn Fn(&str) -> bool) -> bool {
     let Some(t) = tar_read(args) else { return false };
+    // `host:file` is an archive on another machine, reached by running a remote shell.
+    if t.file.is_some_and(|f| f.contains(':')) {
+        return false;
+    }
     match t.mode {
         Some('x') => if t.dirs.is_empty() { here.is_some() } else { t.dirs.iter().all(|d| place_ok(d, here, ours)) },
         Some('c') => t.file.is_some_and(|f| f == "-" || place_ok(f, here, ours)),
@@ -775,7 +804,8 @@ fn tar_ok(args: &[&str], here: Option<&str>, ours: &dyn Fn(&str) -> bool) -> boo
     }
 }
 
-/// A `tar` call's words read; None for an option that writes outside where it's pointed, or one missing its value.
+/// A `tar` call's words read; None for an option not known to be harmless (some write outside where it's pointed,
+/// some run commands, like GNU's `--checkpoint-action=exec=…`, `--to-command` or `-F`), or one missing its value.
 fn tar_read<'a>(args: &[&'a str]) -> Option<TarCall<'a>> {
     let mut t = TarCall::default();
     let mut i = 0;
@@ -795,10 +825,13 @@ fn tar_read<'a>(args: &[&'a str]) -> Option<TarCall<'a>> {
                 "extract" | "get" => t.mode = Some('x'),
                 "create" | "append" | "update" => t.mode = Some('c'),
                 "list" => t.mode = t.mode.or(Some('t')),
-                "absolute-names" | "transform" | "xform" | "to-command" | "unlink-first" | "recursive-unlink" | "use-compress-program" => return None,
                 "file" => t.file = Some(value()?),
                 "directory" | "cd" => t.dirs.push(value()?),
-                _ => {}
+                "exclude" | "strip-components" | "format" | "owner" | "group" | "mode" => {
+                    value()?;
+                }
+                "gzip" | "gunzip" | "ungzip" | "bzip2" | "xz" | "lzma" | "zstd" | "lz4" | "verbose" | "no-same-owner" | "no-same-permissions" | "keep-old-files" | "keep-newer-files" | "totals" | "to-stdout" | "numeric-owner" | "exclude-vcs" | "auto-compress" | "dereference" => {}
+                _ => return None,
             }
             continue;
         }
@@ -806,20 +839,22 @@ fn tar_read<'a>(args: &[&'a str]) -> Option<TarCall<'a>> {
         let cluster = a.strip_prefix('-').or((i == 1).then_some(a));
         if let Some(cluster) = cluster.filter(|c| !c.is_empty() && c.chars().all(|ch| ch.is_ascii_alphanumeric())) {
             i = tar_cluster(cluster, args, i, &mut t)?;
+        } else if a.starts_with('-') {
+            return None;
         }
     }
     Some(t)
 }
 
 /// One cluster of `tar`'s one-letter options read into `t`, those taking a value taking the words from `i` on:
-/// where reading goes on.
+/// where reading goes on. None for a letter not known to be harmless.
 fn tar_cluster<'a>(cluster: &str, args: &[&'a str], mut i: usize, t: &mut TarCall<'a>) -> Option<usize> {
     for ch in cluster.chars() {
         match ch {
             'x' => t.mode = Some('x'),
             'c' | 'r' | 'u' => t.mode = Some('c'),
             't' => t.mode = t.mode.or(Some('t')),
-            'P' | 's' | 'I' | 'U' | 'T' => return None,
+            'v' | 'z' | 'j' | 'J' | 'y' | 'Z' | 'a' | 'k' | 'O' | 'm' | 'o' | 'p' | 'h' | 'q' | 'S' | 'n' => {}
             'f' | 'C' | 'b' => {
                 let v = args.get(i).copied()?;
                 i += 1;
@@ -829,7 +864,7 @@ fn tar_cluster<'a>(cluster: &str, args: &[&'a str], mut i: usize, t: &mut TarCal
                     _ => {}
                 }
             }
-            _ => {}
+            _ => return None,
         }
     }
     Some(i)
@@ -842,7 +877,7 @@ fn git_ok(args: &[&str], here: Option<&str>, ours: &dyn Fn(&str) -> bool) -> boo
     let mut i = 0;
     while i < args.len() && args[i].starts_with('-') {
         let a = args[i];
-        if a == "-c" || (a.starts_with("-c") && !a.starts_with("--")) || a.starts_with("--config-env") || a.starts_with("--exec-path") {
+        if a == "-c" || (a.starts_with("-c") && !a.starts_with("--")) || a.starts_with("--config-env") || a.starts_with("--exec-path") || a == "-p" || a == "--paginate" {
             return false;
         }
         if matches!(a, "-C" | "--git-dir" | "--work-tree") {
@@ -854,11 +889,19 @@ fn git_ok(args: &[&str], here: Option<&str>, ours: &dyn Fn(&str) -> bool) -> boo
         return false;
     }
     let rest = &args[i + 1..];
+    let mut format = None;
+    let mut output = None;
     let mut j = 0;
     while j < rest.len() {
         let a = rest[j];
         if a == "--remote" || a.starts_with("--remote=") || a == "--exec" || a.starts_with("--exec=") {
             return false;
+        }
+        if a == "--format" {
+            j += 1;
+            format = rest.get(j).copied();
+        } else if let Some(f) = a.strip_prefix("--format=") {
+            format = Some(f);
         }
         let out = if a == "-o" || a == "--output" {
             j += 1;
@@ -873,272 +916,18 @@ fn git_ok(args: &[&str], here: Option<&str>, ours: &dyn Fn(&str) -> bool) -> boo
             if !place_ok(f, here, ours) {
                 return false;
             }
+            output = Some(f);
         }
         j += 1;
     }
-    true
-}
-
-/// A build: run with the cwd in the scratch folder, and any folder it's pointed at there too.
-fn build_ok(cmd: &str, args: &[&str], here: Option<&str>, ours: &dyn Fn(&str) -> bool) -> bool {
-    if here.is_none() {
-        return false;
+    // Only tar or zip: without `--format`, git picks it by the file's ending, and a configured one (`.tgz` too, or
+    // one a repository's own settings add) runs a command.
+    match format {
+        Some(f) => matches!(f, "tar" | "zip"),
+        None => output.is_none_or(|o| o.ends_with(".tar") || o.ends_with(".zip")),
     }
-    let sub = args.iter().find(|a| !a.starts_with('-')).copied().unwrap_or("");
-    let fine = match cmd {
-        "cargo" => matches!(sub, "build" | "b" | "check" | "c" | "test" | "t" | "fetch" | "metadata" | "tree"),
-        "npm" | "pnpm" | "yarn" => matches!(sub, "install" | "i" | "ci" | "test" | "build" | "run" | "" ),
-        "go" => matches!(sub, "build" | "test" | "vet"),
-        "swift" => matches!(sub, "build" | "test"),
-        "make" => true,
-        _ => false,
-    };
-    // What a target or script is named for: putting things outside the folder.
-    // (`npm install` / `npm i` only fetches into the folder; `make install` puts things outside it.)
-    let fetch = |a: &str| cmd != "make" && matches!(a, "install" | "i");
-    let outward = args.iter().any(|a| !fetch(a) && ["install", "deploy", "publish", "release", "push", "upload"].iter().any(|w| a.contains(w)));
-    if !fine || outward {
-        return false;
-    }
-    // Options that point it at other folders: each must be in the scratch folder.
-    const POINTERS: &[&str] = &["--manifest-path", "--target-dir", "--prefix", "-C", "--directory", "--cwd", "--dir", "--package-path", "--scratch-path", "-o", "--out-dir", "--artifact-dir", "--global", "-g", "--location"];
-    for (i, a) in args.iter().enumerate() {
-        let (name, val) = a.split_once('=').map_or((*a, None), |(n, v)| (n, Some(v)));
-        if matches!(name, "-g" | "--global" | "--location") {
-            return false;
-        }
-        if POINTERS.contains(&name) {
-            let Some(v) = val.or_else(|| args.get(i + 1).copied()) else { return false };
-            if !place_ok(v, here, ours) {
-                return false;
-            }
-        }
-    }
-    true
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn pad(sid: &str) -> String {
-        // SAFETY: getuid has no preconditions and can't fail.
-        format!("/private/tmp/claude-{}/-Users-me-app/{sid}/scratchpad", unsafe { libc::getuid() })
-    }
-
-    fn ok(command: &str) -> bool {
-        only_writes_in_scratch(command, "/Users/me/app", "s1")
-    }
-
-    #[test]
-    fn making_copying_unpacking_and_building_in_its_own_scratch_folder_is_allowed() {
-        let p = pad("s1");
-        for c in [
-            format!("mkdir -p {p}/src"),
-            format!("git -C /Users/me/app archive HEAD | tar -x -C {p}/src"),
-            format!("git archive --format=tar -o {p}/app.tar HEAD"),
-            format!("mkdir -p {p}/b && tar xf {p}/app.tar -C {p}/b"),
-            format!("cd {p}/src && cargo build -q 2>&1 | tail -5"),
-            format!("cd '{p}/src' && npm ci && npm run build > {p}/build.log 2>&1"),
-            format!("cp -R /Users/me/app/ui {p}/ui"),
-            format!("ls {p}; cat {p}/build.log | grep error"),
-            format!("cd {p} && tar czf out.tgz src"),
-            format!("mkdir -p /tmp/claude-{}/-Users-me-app/s1/scratchpad/x", unsafe { libc::getuid() }),
-        ] {
-            assert!(ok(&c), "should run without a prompt: {c}");
-        }
-    }
-
-    #[test]
-    fn deletes_pushes_releases_and_writes_elsewhere_still_prompt() {
-        let p = pad("s1");
-        let other = pad("s2");
-        for c in [
-            format!("rm -rf {p}/src"),
-            format!("mkdir -p {p}/a && git push origin main"),
-            format!("cd {p} && scripts/release.sh 1.0"),
-            format!("mkdir -p {other}/x"),
-            format!("mkdir -p {p}/../../s2/scratchpad"),
-            "mkdir -p /Users/me/app/out".to_string(),
-            format!("cp {p}/a /Users/me/app/a"),
-            "echo hi > /Users/me/app/x".to_string(),
-            format!("cd {p}; cargo build"),
-            format!("cd {p} || cargo build"),
-            format!("cargo build --manifest-path {p}/Cargo.toml"),
-            format!("cd {p} && cargo publish"),
-            format!("tar xf {p}/a.tar"),
-            format!("tar xPf {p}/a.tar -C {p}"),
-            format!("mkdir $HOME/x {p}/y"),
-            format!("mkdir $(echo /etc) {p}/y"),
-            format!("cd {p} && cargo build & rm -rf /"),
-            format!("cd {p} && make; make install"),
-            "git archive HEAD -o /Users/me/out.tar".to_string(),
-            format!("cd {p} && npm install -g thing"),
-            format!("find {p} -delete"),
-            format!("sed -i '' s/a/b/ {p}/f"),
-            format!("mkdir {p}/{{.,.}}./x"),
-            format!("cd {p} && npm run deploy"),
-            format!("cd {p} && make install"),
-        ] {
-            assert!(!ok(&c), "should still prompt: {c}");
-        }
-        assert!(!only_writes_in_scratch(&format!("mkdir {p}/x"), "/", ""), "no session id: nothing is its own");
-    }
-
-    #[test]
-    fn a_session_started_in_its_scratch_folder_builds_there() {
-        let p = pad("s1");
-        assert!(only_writes_in_scratch("mkdir out && cargo build", &format!("{p}/src"), "s1"));
-        assert!(!only_writes_in_scratch("mkdir out", "/Users/me/app", "s1"));
-    }
-
-    #[test]
-    fn sed_that_writes_a_file_or_runs_a_command_prompts() {
-        let p = pad("s1");
-        for c in [
-            format!("sed -n '/error/p' {p}/build.log"),
-            format!("sed 's/a/b/g' {p}/f > {p}/g"),
-            format!("sed -e 's/a/b/' -e '/x/d' {p}/f"),
-            format!("sed -E '1,5{{s/[0-9]+/n/2;p}}' {p}/f"),
-            format!("sed 's|/a|/b|' {p}/f"),
-            format!("sed -n '$p' {p}/f"),
-        ] {
-            assert!(ok(&c), "should run without a prompt: {c}");
-        }
-        for c in [
-            format!("sed 'w /Users/me/app/x' {p}/f"),
-            format!("sed -n '1W /Users/me/app/x' {p}/f"),
-            format!("sed 's/a/b/w /Users/me/app/x' {p}/f"),
-            format!("sed 's/a/b/gw /Users/me/app/x' {p}/f"),
-            format!("sed 's/.*/date/e' {p}/f"),
-            format!("sed '1e date' {p}/f"),
-            format!("sed -e p -e 'w /Users/me/app/x' {p}/f"),
-            format!("sed --expression='w /Users/me/app/x' {p}/f"),
-            format!("sed -f {p}/script.sed {p}/f"),
-            format!("sed 's/[/]/x/w /Users/me/app/x' {p}/f"),
-            format!("sed 'b x;w /Users/me/app/x' {p}/f"),
-            format!("sed -i '' s/a/b/ {p}/f"),
-            format!("sed --in-place s/a/b/ {p}/f"),
-        ] {
-            assert!(!ok(&c), "should still prompt: {c}");
-        }
-    }
-
-    #[test]
-    fn rsync_with_another_shell_or_a_remote_end_prompts() {
-        let p = pad("s1");
-        assert!(ok(&format!("rsync -a /Users/me/app/ui/ {p}/ui")));
-        assert!(ok(&format!("rsync -av --exclude=target /Users/me/app/ {p}/app")));
-        for c in [
-            format!("rsync -e 'sh -c date' /Users/me/app/a {p}/a"),
-            format!("rsync -avze sh /Users/me/app/a {p}/a"),
-            format!("rsync --rsh=sh /Users/me/app/a {p}/a"),
-            format!("rsync --rsync-path=/bin/sh /Users/me/app/a {p}/a"),
-            format!("rsync --rsync-path /bin/sh /Users/me/app/a {p}/a"),
-            format!("rsync -a host:/etc {p}/a"),
-            format!("rsync -a --log-file=/Users/me/app/log /Users/me/app/a {p}/a"),
-            format!("rsync -a -T /Users/me /Users/me/app/a {p}/a"),
-        ] {
-            assert!(!ok(&c), "should still prompt: {c}");
-        }
-    }
-
-    #[test]
-    fn git_with_settings_on_its_line_prompts() {
-        let p = pad("s1");
-        assert!(ok(&format!("git -C /Users/me/app archive -o {p}/a.tar HEAD")));
-        for c in [
-            format!("git -c core.pager=date archive -o {p}/a.tar HEAD"),
-            format!("git -ccore.pager=date archive -o {p}/a.tar HEAD"),
-            format!("git -C /Users/me/app -c tar.tgz.command=date archive -o {p}/a.tgz HEAD"),
-            format!("git --config-env=core.pager=X archive -o {p}/a.tar HEAD"),
-            format!("git --exec-path=/Users/me/bin archive -o {p}/a.tar HEAD"),
-        ] {
-            assert!(!ok(&c), "should still prompt: {c}");
-        }
-    }
-
-    /// A real scratch folder for session `sid`, with a link `out` in it to a folder outside it; removed when dropped.
-    struct RealPad {
-        top: std::path::PathBuf,
-        pad: String,
-        sid: String,
-    }
-
-    impl RealPad {
-        fn new(tag: &str) -> Self {
-            // SAFETY: getuid has no preconditions and can't fail.
-            let uid = unsafe { libc::getuid() };
-            let top = std::path::PathBuf::from(format!("/tmp/claude-{uid}/-cue-scratch-test-{}-{tag}", std::process::id()));
-            let sid = format!("s-{tag}");
-            let pad = format!("{}/{sid}/scratchpad", top.display());
-            std::fs::create_dir_all(format!("{pad}/dir/inner")).unwrap();
-            std::fs::create_dir_all(top.join("elsewhere")).unwrap();
-            std::os::unix::fs::symlink(top.join("elsewhere"), format!("{pad}/out")).unwrap();
-            std::os::unix::fs::symlink(top.join("elsewhere"), format!("{pad}/dir/name")).unwrap();
-            std::fs::write(format!("{pad}/f"), "x").unwrap();
-            RealPad { top, pad, sid }
-        }
-
-        fn ok(&self, command: &str) -> bool {
-            only_writes_in_scratch(command, "/Users/me/app", &self.sid)
-        }
-    }
-
-    impl Drop for RealPad {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.top);
-        }
-    }
-
-    #[test]
-    fn a_place_reached_through_a_link_prompts() {
-        let r = RealPad::new("links");
-        let p = &r.pad;
-        for c in [
-            format!("mkdir -p {p}/new/x"),
-            format!("cp /Users/me/app/a {p}/dir/a"),
-            format!("cd {p} && touch dir/new"),
-            format!("echo hi > {p}/dir/inner/log"),
-        ] {
-            assert!(r.ok(&c), "should run without a prompt: {c}");
-        }
-        for c in [
-            format!("mkdir -p {p}/out/x"),
-            format!("cp /Users/me/app/a {p}/out"),
-            format!("cp /Users/me/app/a {p}/out/a"),
-            format!("echo hi > {p}/out/a"),
-            format!("cd {p} && touch out"),
-            format!("cd {p}/out && cargo build"),
-            format!("cd {p} && echo hi > ./out/a"),
-            format!("mv {p}/f {p}/out"),
-            // A copy into a folder that holds a link by the source's name: the copy would go through it.
-            format!("cp /Users/me/app/name {p}/dir"),
-            format!("cp -R /Users/me/app/ui/ {p}/dir"),
-            format!("tar xf {p}/a.tar -C {p}/out"),
-            format!("git archive -o {p}/out/a.tar HEAD"),
-        ] {
-            assert!(!r.ok(&c), "should still prompt: {c}");
-        }
-        // The session's cwd through a link isn't its scratch folder.
-        assert!(!only_writes_in_scratch("mkdir x", &format!("{p}/out"), &r.sid));
-    }
-
-    #[test]
-    fn writing_after_a_part_that_may_make_links_prompts() {
-        let p = pad("s1");
-        for c in [
-            format!("tar xf {p}/a.tar -C {p}/b && cp /Users/me/app/a {p}/b/x/a"),
-            format!("tar xf {p}/a.tar -C {p}/b && echo hi > {p}/b/x/a"),
-            format!("cp -R /Users/me/app/ui {p}/ui && mkdir -p {p}/ui/x"),
-            format!("cp -R /Users/me/app/ui {p}/ui; cd {p}/ui && touch a"),
-            format!("cp /Users/me/app/a {p}/b/x | tar xf - -C {p}/b"),
-            format!("tar xf {p}/a.tar -C {p}/b && cd {p}/b && cargo build"),
-        ] {
-            assert!(!ok(&c), "should still prompt: {c}");
-        }
-        // Reading after an unpack is fine, and so is an unpack piped in.
-        assert!(ok(&format!("tar xf {p}/a.tar -C {p}/b && ls {p}/b")));
-        assert!(ok(&format!("git -C /Users/me/app archive HEAD | tar -x -C {p}/src")));
-    }
-}
+#[path = "scratch_tests.rs"]
+mod tests;
