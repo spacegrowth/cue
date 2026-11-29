@@ -678,6 +678,11 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
    how bad, never its own one-line width (a flex item's default), and breaks anywhere it must. */
 .lpv-found, .lp-found, .lpv-fl, .lpv-fl li, .lpv-fd, .lpv-fd > summary { min-width: 0; max-width: 100%; }
 .lpv-ft { flex: 1 1 0; min-width: 0; }
+/* `code` in a finding (#1061): as code, not backticks, and it wraps with the words. */
+.lpv-code { font-family: var(--mono); font-size: .92em; background: var(--panel-2); padding: 0 4px; border-radius: var(--radius-tag); overflow-wrap: anywhere; word-break: break-word; }
+/* The rest after the first few: "7 more", folded. */
+.lpv-fmore > summary { color: var(--muted); font-size: var(--type-small); margin-top: 6px; }
+.lpv-fmore[open] > summary { margin-bottom: 4px; }
 .lpv-ft, .lpv-fm, .lpv-fm > div { overflow-wrap: anywhere; word-break: break-word; }
 .lpv-sev { flex: none; font-size: var(--type-label); font-weight: 600; color: var(--muted); }
 .lpv-sev.high { color: var(--deny); }

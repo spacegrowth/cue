@@ -466,7 +466,7 @@ function lpResult(r) {
     // What it found (#1061): the same short list as Now's, at the chat's own size, no box of its own.
     const found = (r.rounds || []).flatMap((x) => x.found || []);
     return `<div class="lp-result"><div class="lp-res-t">${esc(r.why || "Finished.")}</div><div class="lp-hint">${esc(rounds)} · it finds and reports; nothing is changed or committed</div>
-      ${found.length ? `<div class="lp-found" data-lp-found><div class="lp-cap">What it found</div>${lpvFoundList(found.map(lpvFinding), found.length, "lpv-fl-chat")}</div>` : ""}${lpLastOut(r)}</div>`;
+      ${found.length ? `<div class="lp-found" data-lp-found><div class="lp-cap">What it found</div>${lpvFoundList(found.map(lpvFinding), LPV_FEW, "lpv-fl-chat")}</div>` : ""}${lpLastOut(r)}</div>`;
   }
   return `<div class="lp-result">
     <div class="lp-res-t">Set aside: its changes stay in the folder.</div>

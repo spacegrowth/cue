@@ -255,7 +255,7 @@ function lpvFoundSoFar(r) {
   const found = r?.report ? (r.rounds || []).flatMap((rd) => rd.found || []).map(lpvFinding) : [];
   if (!found.length) return "";
   const head = lpLive(r) ? `${found.length} found so far` : lpPlural(found.length, "problem") + " found";
-  return `<div class="lpv-found" data-lpv-found><div class="lpv-meta">${esc(head)}</div>${lpvFoundList(found, 8)}</div>`;
+  return `<div class="lpv-found" data-lpv-found><div class="lpv-meta">${esc(head)}</div>${lpvFoundList(found, LPV_FEW)}</div>`;
 }
 /** Findings `found` (lpvFinding) as a list, worst first, at most `max` of them: how bad and the short line, where and
  *  the fix folded under it. In Now, and (`cls` lpv-fl-chat) at the chat's own size in a finished report's chat card. */
@@ -263,13 +263,21 @@ function lpvFoundList(found, max, cls = "") {
   const rank = (f) => { const i = LPV_SEVS.indexOf(f.sev); return i < 0 ? 3 : i; };
   const li = (f) => {
     const sev = f.sev ? `<span class="lpv-sev ${f.sev}">${f.sev}</span>` : "";
-    const title = `${sev}<span class="lpv-ft">${esc(f.title)}</span>`;
-    return f.more.length ? `<li><details class="lpv-fd" data-lpv-fk="${esc(f.title)}"${lpvFoundOpen.has(f.title) ? " open" : ""}><summary>${title}</summary><div class="lpv-fm">${f.more.map((m) => `<div>${esc(m[0].toUpperCase() + m.slice(1))}</div>`).join("")}</div></details></li>` : `<li>${title}</li>`;
+    const title = `${sev}<span class="lpv-ft">${lpvCode(f.title)}</span>`;
+    const k = `${cls}\u0001${f.title}`;
+    return f.more.length ? `<li><details class="lpv-fd" data-lpv-fk="${esc(k)}"${lpvFoundOpen.has(k) ? " open" : ""}><summary>${title}</summary><div class="lpv-fm">${f.more.map((m) => `<div>${lpvCode(m[0].toUpperCase() + m.slice(1))}</div>`).join("")}</div></details></li>` : `<li>${title}</li>`;
   };
   const list = [...found].sort((a, b) => rank(a) - rank(b));
-  return `<ul class="lpv-fl${cls ? ` ${cls}` : ""}">${list.slice(0, max).map(li).join("")}${list.length > max ? `<li class="lpv-meta">and ${list.length - max} more</li>` : ""}</ul>`;
+  const ul = (fs) => `<ul class="lpv-fl${cls ? ` ${cls}` : ""}">${fs.map(li).join("")}</ul>`;
+  // A few, then the rest folded under "N more" (#1061): a long sweep reads as its worst problems first.
+  const k = `${cls}\u0001more`, rest = list.length - max;
+  return ul(list.slice(0, max)) + (rest > 0 ? `<details class="lpv-fd lpv-fmore" data-lpv-fk="${esc(k)}"${lpvFoundOpen.has(k) ? " open" : ""}><summary><span class="lpv-ft">${rest} more</span></summary>${ul(list.slice(max))}</details>` : "");
 }
+/** Words with `code` in backticks shown as code, the rest escaped. */
+const lpvCode = (t) => esc(t).replace(/`([^`]+)`/g, (_, c) => `<code class="lpv-code">${c}</code>`);
 const LPV_SEVS = ["high", "medium", "low"];
+/** How many findings show before "N more". */
+const LPV_FEW = 5;
 /** The findings you opened, by their line: the Now tab is drawn afresh as each new one comes in, and they stay open. */
 const lpvFoundOpen = new Set();
 document.addEventListener("toggle", (ev) => {
@@ -278,13 +286,33 @@ document.addEventListener("toggle", (ev) => {
   const k = d.getAttribute("data-lpv-fk") || "";
   if (d.open) lpvFoundOpen.add(k); else lpvFoundOpen.delete(k);
 }, true);
-/** One FOUND line as its parts (loop_report.rs `finding`): "high | what's wrong | where: … | fix: …"; a line in the
- *  older free form is all title. */
+/** One FOUND line as its parts (loop_report.rs `finding`): "high | what's wrong | where: … | fix: …". A line in the
+ *  older free form (#1061) reads the same way: its first sentence is the line, how bad from its "Severity:" (the worse
+ *  of "low to medium"), and its "Where:", "Exploit:", "How to see it:", "Fix:"… parts, with the rest of its opening, go
+ *  under it. */
 function lpvFinding(f) {
+  const sevOf = (w) => { const t = String(w).toLowerCase(); return /high|critical|serious/.test(t) ? "high" : /medium|med\b|moderate/.test(t) ? "medium" : /low|minor/.test(t) ? "low" : ""; };
   const parts = String(f).split("|").map((p) => p.trim()).filter(Boolean);
-  const first = parts.shift() || "";
-  const sev = { high: "high", serious: "high", critical: "high", medium: "medium", med: "medium", low: "low", minor: "low" }[first.replace(/^[[(*]+|[\])*]+$/g, "").toLowerCase()] || "";
-  return { sev, title: sev ? parts.shift() || "" : first, more: parts };
+  if (parts.length > 1) {
+    const first = parts[0].replace(/^[[(*]+|[\])*]+$/g, "").toLowerCase();
+    const sev = LPV_SEVS.includes(first) || ["serious", "critical", "med", "minor"].includes(first) ? sevOf(first) : "";
+    if (sev) parts.shift();
+    return { sev, title: parts.shift() || "", more: parts };
+  }
+  const text = parts[0] || "";
+  // Its labelled parts, read outside `code` only.
+  const label = /(?:^|[\s.;])((?:Where|Exploit|How to see it|Severity|Fix|Impact|Why it matters)):\s/g;
+  const codeAt = [];
+  text.replace(/`[^`]*`/g, (m, i) => { codeAt.push([i, i + m.length]); return m; });
+  const cuts = [...text.matchAll(label)].map((m) => ({ at: m.index + m[0].indexOf(m[1]), name: m[1] })).filter((c) => !codeAt.some(([a, b]) => c.at > a && c.at < b));
+  const head = (cuts.length ? text.slice(0, cuts[0].at) : text).trim();
+  const tagged = cuts.map((c, i) => text.slice(c.at, i + 1 < cuts.length ? cuts[i + 1].at : undefined).trim().replace(/;$/, ""));
+  const sevPart = tagged.find((t) => /^Severity:/.test(t));
+  // The line: the opening's first sentence (a stop before a space and a capital, outside `code`); the rest goes under it.
+  const end = [...head.matchAll(/[.!?]["')]?(?=\s+[A-Z"(`])/g)].map((m) => m.index + m[0].length).find((i) => !codeAt.some(([a, b]) => i > a && i < b));
+  const title = end ? head.slice(0, end).trim() : head;
+  const restOf = end ? head.slice(end).trim() : "";
+  return { sev: sevPart ? sevOf(sevPart.slice(9)) : "", title, more: [restOf, ...tagged.filter((t) => t !== sevPart)].filter(Boolean) };
 }
 /** Up next, one quiet line (option B): the round after this one, or when it runs again. */
 function lpvNext(l, r) {

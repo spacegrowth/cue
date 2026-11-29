@@ -1329,6 +1329,37 @@ test("a finished report's findings in its chat read at the chat's own size, no b
   await expect(first.locator(".lpv-fm > div")).toHaveText(["Where: src/login.rs, POST /login returns 500", "Fix: check the form's empty fields before saving"]);
 });
 
+test("an older run's findings, written as paragraphs, read the new way: first sentence, how bad, code as code, details folded, a few then N more (#1061)", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true, flags: "runs=reported" });
+  await toLoops(page);
+  await rowOf(page, "r1").click();
+  const para = (n, sev) => `Problem ${n} lets an agent run a command with no prompt. It hides it in a scratch-folder command. Where: \`src/hook/scratch.rs:340-365\` (\`command_ok\`). How to see it: run \`cue-ctl list\`. Severity: ${sev}. Fix: check the whole line, not its first word.`;
+  const old = [para(1, "low"), para(2, "low to medium"), para(3, "high"), para(4, "low"), para(5, "medium"), para(6, "low"), para(7, "low")];
+  const runs = await page.evaluate(() => loopRuns);
+  await cue.emit("loop-runs", runs.map((r) => ({ ...r, rounds: r.rounds.map((rd) => ({ ...rd, found: old })) })));
+  for (const sel of ["[data-lp-found]", "[data-lpv-found]"]) {
+    const box = page.locator(sel);
+    const shown = box.locator(":scope > ul > li");
+    // A few, worst first; the rest under "2 more", folded.
+    await expect(shown).toHaveCount(5);
+    await expect(shown.locator(".lpv-sev")).toHaveText(["high", "medium", "medium", "low", "low"]);
+    await expect(shown.first().locator("summary .lpv-ft")).toHaveText("Problem 3 lets an agent run a command with no prompt.");
+    await expect(box.locator(".lpv-fmore > summary")).toHaveText("2 more");
+    await expect(box.locator(".lpv-fmore > ul > li").first()).toBeHidden();
+    // Its details folded: the rest of its opening, then where, how to see it and the fix, with code as code.
+    const first = shown.first().locator("details");
+    await expect(first.locator(".lpv-fm")).toBeHidden();
+    await first.locator("summary").click();
+    await expect(first.locator(".lpv-fm > div")).toHaveText(["It hides it in a scratch-folder command.", "Where: src/hook/scratch.rs:340-365 (command_ok).", "How to see it: run cue-ctl list.", "Fix: check the whole line, not its first word."]);
+    await expect(first.locator(".lpv-fm code.lpv-code")).toHaveText(["src/hook/scratch.rs:340-365", "command_ok", "cue-ctl list"]);
+    expect(await box.innerText()).not.toContain("`");
+    expect(await box.innerText()).not.toContain("Severity:");
+    await box.locator(".lpv-fmore > summary").click();
+    await expect(box.locator(".lpv-fmore > ul > li")).toHaveCount(2);
+    await expect(box.locator(".lpv-fmore > ul > li").first()).toBeVisible();
+  }
+});
+
 test("a report run's findings wrap inside a narrow This loop, long code and paths included (#1061)", async ({ cue, page }) => {
   await page.setViewportSize({ width: 1240, height: 800 });
   await cue.open("board-waiting", { frozen: true, flags: "runs=reported" });
