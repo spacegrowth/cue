@@ -97,6 +97,7 @@ mod desk_comments;
 mod db_open;
 mod handoffs;
 mod hosted;
+mod hosted_agents;
 mod hosted_wake;
 mod insights;
 mod kept_race;
