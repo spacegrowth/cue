@@ -464,6 +464,8 @@ impl Hub {
                     .items
                     .iter()
                     .filter(|i| i.state == "finishing" && i.tree.is_some() && !later.contains(&i.id) && !held.contains(&i.id))
+                    // Its Desk paused (#969): it waits in the line for Resume; one landing now finishes.
+                    .filter(|i| !crate::desk::hub::away::pause::landing_held(i))
                     // A remote item at "commit" is still to be fetched (its copy here an older round's).
                     .filter_map(|i| i.finish.as_ref().filter(|f| f.step == "line" || (f.step == "commit" && i.remote.is_none())).map(|f| (f.first == 0, std::cmp::Reverse(f.first), f.at, i.id.clone())))
                     .min()

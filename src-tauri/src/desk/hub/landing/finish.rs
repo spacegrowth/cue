@@ -228,6 +228,10 @@ impl Hub {
     }
 
     fn finish_commit(&self, id: &str) {
+        // Its Desk is paused (#969): nothing new lands till Resume, which ticks it on.
+        if self.read(|st| st.desk.item(id).is_some_and(crate::desk::hub::away::pause::landing_held)) {
+            return;
+        }
         // Worked on another machine: its branch pushed from there and fetched here first.
         if self.desk_remote_done(id) {
             return;

@@ -157,6 +157,8 @@ function deskFinStep(i) {
   const live = deskNowLineFor(i);
   if (live) return live;
   const since = f.at ? ` · since ${clockAt(f.at)}` : "";
+  // Its Desk is paused (#969): it lands once you press Resume.
+  if (deskPauseHeld(i)) return `Held till you press Resume · the Desk is paused${since}`;
   // In its own copy, waiting its turn to land (desk/hub/landing/trees.rs): one item lands at a time.
   // A wait for another Desk's hold (#540) already reads "Waits for cue #509's hold on …".
   if (f.step === "line") return `In the landing line${f.wait ? ` · ${deskHoldWait(f.wait) ? esc(f.wait) : `waits: ${esc(f.wait)}`}` : ""}${since}`;

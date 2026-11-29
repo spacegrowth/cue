@@ -42,6 +42,7 @@ function deskProgNow(i) {
   if (deskFinishing(i) && i.stopped) return `Stopped while landing · the Desk lead is on it`;
   if (deskFinishing(i)) return deskFinStep(i);
   if (i.state === "held") return "Parked: starts when you press Start";
+  if (deskPausedWithDesk(i)) return "Paused with the Desk · carries on when you press Resume";
   if (i.state === "paused") return `Paused by the Desk lead${i.paused?.[1] ? `: ${esc(i.paused[1])}` : ""}`;
   if (i.state === "needs_resume") return `${who || "Its session"} stopped before it was done`;
   if (i.state === "working") {

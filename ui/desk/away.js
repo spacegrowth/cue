@@ -608,6 +608,22 @@ function deskAwayKey(ev) {
 function deskPausedTag(d) {
   return d?.paused?.on ? `<span class="dk-pz-tag">Paused</span>` : "";
 }
+/** Why an item the Desk's Pause stopped is paused (desk/hub/away/pause.rs DESK_PAUSED_WHY, #969). */
+const DESK_PAUSED_WHY = "the Desk is paused";
+/** Whether item `i` was paused by the Desk's Pause, not by its lead. */
+const deskPausedWithDesk = (i) => i?.state === "paused" && i.paused?.[1] === DESK_PAUSED_WHY;
+/** Whether finishing item `i` waits for its Desk's Resume to land (#969, pause.rs landing_held): its Desk paused and
+ *  nothing of its landing begun yet. One already landing or installing finishes. */
+const deskPauseHeld = (i) => !!deskOf(i?.project)?.paused?.on && deskFinishing(i) && !i.finish?.question && ["commit", "line", "queued"].includes(i.finish?.step);
+/** The line under the Items head while the Desk is paused (#969): "Paused 12m · 2 items stopped · 1 landing held ·
+ *  1 waiting to start · 3 messages held", the parts with nothing left out. */
+function deskPausedLine(d) {
+  const p = d?.paused;
+  if (!p?.on) return "";
+  const n = (k, one, many) => (p[k] ? `${p[k]} ${p[k] === 1 ? one : many}` : "");
+  const parts = [`Paused ${ago(p.since || now())}${p.by && p.by !== "You" ? ` by ${esc(p.by)}` : ""}`, n("stopped", "item stopped", "items stopped"), n("lands", "landing held", "landings held"), n("starts", "waiting to start", "waiting to start"), n("sends", "message held", "messages held")].filter(Boolean);
+  return `<div class="dk-pz-line" data-desk-paused-line>${parts.join(" · ")}<span>Resume picks everything back up</span></div>`;
+}
 /** Pause, or Resume while paused. */
 function deskPauseButton(d) {
   if (!d) return "";

@@ -19,6 +19,16 @@ use crate::desk::hub::turn::route::release_kept;
 /// What a session at work on the Desk is told as it pauses.
 pub(crate) const PAUSE_WORDS: &str = "The Desk is paused. Stop at the next safe point: finish the step you're on, leave your work as it is in your copy (don't commit, push or undo anything, and don't say DONE), say in one line where you stopped, and end your turn. Cue tells you when to go on.";
 
+/// Why an item the Desk's Pause stopped is paused (#969): its mark, cleared again by Resume.
+pub(crate) const DESK_PAUSED_WHY: &str = "the Desk is paused";
+
+/// Whether finishing item `it` holds its landing for its Desk's Resume (#969): its Desk is paused and nothing of its
+/// landing is under way yet (its commit not made, in the landing line, or waiting for an install that hasn't begun).
+/// One already landing or installing finishes.
+pub(crate) fn landing_held(it: &crate::desk::DeskItem) -> bool {
+    it.state == "finishing" && it.finish.as_ref().is_some_and(|f| f.question.is_empty() && matches!(f.step.as_str(), "commit" | "line" | "queued")) && is_paused(&it.project)
+}
+
 /// Desk `desk`'s saved pause (Null when it isn't paused).
 fn saved(desk: &str) -> Value {
     crate::config::load().pointer("/desk/paused").and_then(|m| m.get(desk)).cloned().unwrap_or(Value::Null)
@@ -43,14 +53,24 @@ pub(crate) fn holds(st: &Store, sid: &str) -> bool {
     !paused_desks_of(st, sid).is_empty()
 }
 
-/// `state.desk.projects[i].paused`: { on, since, by, held } (held: messages and starts waiting for Resume).
-pub(crate) fn pause_view(desk: &str) -> Value {
+/// `state.desk.projects[i].paused`: { on, since, by, held, stopped, sends, starts, lands } (#969): held is the
+/// messages and starts waiting for Resume; stopped the items its Pause stopped that are still paused; sends the
+/// messages held, starts the items waiting to start, lands the landings held.
+pub(crate) fn pause_view(st: &Store, desk: &str) -> Value {
     let v = saved(desk);
     if !v.is_object() {
         return json!({ "on": false });
     }
     let n = |k: &str| v.get(k).and_then(Value::as_array).map_or(0, Vec::len);
-    json!({ "on": true, "since": v.get("since").cloned().unwrap_or(json!(0)), "by": v.get("by").cloned().unwrap_or(json!("")), "held": n("held") + n("starts") })
+    let marked = marked(&v);
+    let stopped = st.desk.items.iter().filter(|i| i.project == desk && marked.contains(&i.id) && i.state == "working" && i.paused.as_ref().is_some_and(|p| p.1 == DESK_PAUSED_WHY)).count();
+    let lands = st.desk.items.iter().filter(|i| i.project == desk && landing_held(i)).count();
+    json!({ "on": true, "since": v.get("since").cloned().unwrap_or(json!(0)), "by": v.get("by").cloned().unwrap_or(json!("")), "held": n("held") + n("starts"), "stopped": stopped, "sends": n("held"), "starts": n("starts"), "lands": lands })
+}
+
+/// The items a saved pause `v` marked paused as it stopped their sessions.
+fn marked(v: &Value) -> Vec<String> {
+    v.get("items").and_then(Value::as_array).into_iter().flatten().filter_map(|s| s.as_str().map(str::to_string)).collect()
 }
 
 /// The "Paused" part of Desk `desk`'s summary for its lead, or None while it runs.
@@ -118,29 +138,44 @@ impl Hub {
     /// already was paused.
     fn desk_pause_on(&self, desk: &str, by: &str, now: u64) -> Result<bool, String> {
         // Its sessions at work on its items now (not its lead): each told to stop at a safe point.
-        let stopped: Vec<String> = self.read(|st| {
+        // And their items, shown as paused (#969) till Resume.
+        let (stopped, items): (Vec<String>, Vec<String>) = self.read(|st| {
             let lead = st.desk.lead_sid(desk).unwrap_or("");
-            let mut out: Vec<String> = Vec::new();
+            let (mut out, mut ids): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
             for it in st.desk.items.iter().filter(|i| i.project == desk && i.state == "working" && i.paused.is_none()) {
                 let Some(to) = it.holder.as_ref().map(|h| h.to().to_string()) else { continue };
                 let working = st.sessions.get(&to).is_some_and(|s| s.state == "working");
-                if to != lead && working && !out.contains(&to) {
-                    out.push(to);
+                if to != lead && working {
+                    ids.push(it.id.clone());
+                    if !out.contains(&to) {
+                        out.push(to);
+                    }
                 }
             }
-            out
+            (out, ids)
         });
         let fresh = crate::config::update_with("desk.paused", |c| {
             let mut map = c.pointer("/desk/paused").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
             if map.get(desk).is_some_and(Value::is_object) {
                 return Ok((None, false));
             }
-            map[desk] = json!({ "since": now, "by": by, "stopped": stopped, "held": [], "starts": [] });
+            map[desk] = json!({ "since": now, "by": by, "stopped": stopped, "items": items, "held": [], "starts": [] });
             Ok((Some(map), true))
         })?;
         if !fresh {
             return Ok(false);
         }
+        let fx = self.write(|st| {
+            let mut fx = Effects::default();
+            for id in &items {
+                if let Some(it) = st.desk.item_mut(id).filter(|i| i.state == "working" && i.paused.is_none()) {
+                    (it.paused, it.updated) = (Some((secs(now), DESK_PAUSED_WHY.to_string())), secs(now));
+                    fx.items.push(id.clone());
+                }
+            }
+            fx
+        });
+        self.desk_done(fx);
         for sid in stopped {
             self.later(0, move |h| {
                 if let Err(e) = h.tell_now(&sid, PAUSE_WORDS, true, crate::sessions::Kind::Route) {
@@ -162,8 +197,16 @@ impl Hub {
             let f = |k: &str| s.get(k).and_then(Value::as_str).unwrap_or("").to_string();
             (!f("id").is_empty()).then(|| NewStart { project: f("project"), id: f("id"), why: f("why"), by: f("by"), by_sid: f("by_sid") })
         }).collect();
+        let items = marked(was);
         let fx = self.write(|st| {
             let mut fx = Effects::default();
+            // Items its Pause stopped (#969): back as they were, unless the lead paused one itself meanwhile.
+            for id in &items {
+                if let Some(it) = st.desk.item_mut(id).filter(|i| i.paused.as_ref().is_some_and(|p| p.1 == DESK_PAUSED_WHY)) {
+                    (it.paused, it.updated) = (None, secs(now));
+                    fx.items.push(id.clone());
+                }
+            }
             // A pause doesn't count toward an item's 20 minutes for its session (#576): its clock moves on by the
             // pause, or to now for one queued during it.
             let gap = now.saturating_sub(was.get("since").and_then(Value::as_u64).unwrap_or(now));
@@ -199,6 +242,10 @@ impl Hub {
             fx
         });
         self.desk_done(fx);
+        // Landings held while it was paused (#969): they go now, not at the next tick.
+        if self.read(|st| st.desk.items.iter().any(|i| i.project == desk && i.state == "finishing")) {
+            self.later(0, |h| h.desk_finish_tick());
+        }
     }
 
     /// What a Desk change would send or start, with its sessions' Desk paused: kept for its Resume instead. Leaves in

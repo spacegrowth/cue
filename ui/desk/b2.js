@@ -123,7 +123,7 @@ function deskB2Status(i) {
   // Done, with what carries it on or what it came from (#606): "You picked B2 on #652; #666 builds it".
   if (i.state === "done") { const b = deskBuiltWords(i); return [`Done · ${clockAt(deskMs(i.done_at || i.updated))}${b ? ` · <span class="dk-built">${b}</span>` : ""}`, false]; }
   if (i.state === "held") return ["Parked: starts when you press Start", false];
-  if (i.state === "paused") return ["Paused by the Desk lead", false];
+  if (i.state === "paused") return [deskPausedWithDesk(i) ? "Paused with the Desk: carries on when you press Resume" : "Paused by the Desk lead", false];
   if (i.state === "needs_resume") return ["Stopped before it was done", false];
   if (deskClearable(i)) return ["Stopped · leftover edits in the main folder", false];
   if (i.stopped) return ["Stopped · the Desk lead is on it", false];

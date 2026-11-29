@@ -267,7 +267,8 @@ impl Hub {
     fn finish_install_due(&self, now: u64) {
         // Install now and Cue's tick both start installs: one at a time.
         let Some(_claim) = Claim::take(self, "install") else { return };
-        let queued: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued")).cloned().collect());
+        // A paused Desk's (#969) wait for its Resume.
+        let queued: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued") && !crate::desk::hub::away::pause::landing_held(i)).cloned().collect());
         // What you said Install now on goes first: another repository's items waiting must not hold it back.
         let said = queued.iter().filter_map(|i| i.finish.as_ref()).filter(|f| f.now).map(|f| f.repo.clone()).find(|r| !r.is_empty());
         let Some(repo) = said.or_else(|| queued.iter().filter_map(|i| i.finish.as_ref()).map(|f| f.repo.clone()).find(|r| !r.is_empty())) else { return };
@@ -350,6 +351,9 @@ impl Hub {
         if !queued {
             return Err("It isn't waiting for an install".into());
         }
+        if self.read(|st| st.desk.item(id).is_some_and(crate::desk::hub::away::pause::landing_held)) {
+            return Err("Its Desk is paused: it installs once you resume".into());
+        }
         self.finish_set(id, |i| {
             if let Some(f) = i.finish.as_mut() {
                 f.now = true;
@@ -375,7 +379,7 @@ impl Hub {
             return;
         }
         let queued: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued")).cloned().collect());
-        for it in queued {
+        for it in queued.into_iter().filter(|i| !crate::desk::hub::away::pause::landing_held(i)) {
             let Some(f) = it.finish.as_ref() else { continue };
             if running && self.finish_join(&it.id, f, status.as_ref(), now) {
                 continue;

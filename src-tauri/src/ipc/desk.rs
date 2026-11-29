@@ -118,7 +118,7 @@ pub(crate) async fn desk_away_set(hub: State<'_, Arc<Hub>>, desk: String, away: 
 pub(crate) async fn desk_pause(hub: State<'_, Arc<Hub>>, desk: String, on: bool) -> Result<serde_json::Value, String> {
     with_hub(&hub, move |h| {
         h.desk_pause_set(&desk, on, ("You", ""), "")?;
-        Ok(crate::hub::desk_pause_view(&desk))
+        Ok(h.read(|st| crate::hub::desk_pause_view(st, &desk)))
     })
     .await?
 }
