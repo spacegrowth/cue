@@ -46,7 +46,7 @@ impl Hub {
     pub(crate) fn loop_report_stopped(&self, id: &str) {
         let Some(mut run) = db::run(id).filter(|r| r.report && r.status == "stopped" && stops_early(&r.stop)) else { return };
         let found: Vec<String> = run.rounds.iter().flat_map(|r| r.found.iter().cloned()).collect();
-        let told = match self.loop_desk(&run.project) {
+        let told = match self.loop_desk(&run) {
             Err(why) => format!("Couldn't tell the Desk lead: {why}"),
             Ok(desk) => {
                 let text = stopped_message(&run, &found);
