@@ -153,8 +153,23 @@ CueBridge.area("settings", (w) => {
       }
       const place = d.lands.place;
       for (const [part] of LANDS_PARTS) if (lands[part] && landsWhy(part, lands[part], place)) throw `${part}: ${lands[part]} can't be picked (${landsWhy(part, lands[part], place)})`;
-      d.lands = landsView(d.lands.project, place, lands);
-      const view = d.lands;
+      // Its ways to land (#954): the ones added come as `ways`, with the own way's name and the default's; at most 5
+      // added, each name 1 to 24 characters and used once. The view has the own way first, its steps the Desk's own.
+      const { ways, way_name, way_default, ...rest } = lands, was = d.lands;
+      const own = (way_name ?? was.ways?.find((x) => x.base)?.name ?? "Standard").trim() || "Standard";
+      const added = ways ?? (was.ways || []).filter((x) => !x.base);
+      if (added.length > 5) throw "a Desk holds at most 5 more ways to land";
+      const names = [own, ...added.map((x) => (x.name || "").trim())];
+      for (const n of names) {
+        if (!n || n.length > 24) throw `a way to land's name is 1 to 24 characters${n ? ` (${n} is longer)` : ""}`;
+        if (names.filter((x) => x.toLowerCase() === n.toLowerCase()).length > 1) throw `two ways to land are called ${n}`;
+      }
+      const def = way_default ?? was.way_default ?? "";
+      if (def && !names.includes(def)) throw `there is no way to land called ${def} to make the default`;
+      d.lands = landsView(d.lands.project, place, rest);
+      const view = d.lands, steps = (k) => (view.set[k] === "command" ? view.set[`${k}_steps`] || [] : []);
+      view.ways = [{ name: own, when: "", check_steps: steps("check"), after_steps: steps("after"), base: true }, ...added.map((x) => ({ name: x.name.trim(), when: x.when || "", check_steps: x.check_steps || [], after_steps: x.after_steps || [], base: false }))];
+      view.way_default = def === own ? "" : def;
       w.changed(10);
       return view;
     },

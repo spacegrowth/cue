@@ -171,6 +171,15 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-q > .ld-steps .ld-steps-t { color: var(--ink); }
 .ld-mono { font-family: var(--mono); color: var(--ink); }
 .ld-qn { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+/* Ways to land (#954, lands.js ldwPane): a block per way, as the questions are. Its name and Default / Make default
+   on one line; a way you added then has when to use it and its two boxes of steps. */
+.ld-way-h { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ld-way-name { flex: 0 1 240px; min-width: 120px; font-weight: 600; }
+.ld-way-def { color: var(--accent); }
+.ld-way-rm { color: var(--muted); }
+.ld-way-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ld-way-f > .ld-label { font-size: var(--type-small); line-height: var(--type-small-lh); }
+.ld-way-foot { align-items: flex-start; }
 .ld-ask-row { display: flex; align-items: center; gap: 12px; min-height: 34px; color: var(--ink); }
 .ld-ask-row + .ld-ask-row { border-top: 1px solid var(--line); }
 .ld-deploy { resize: none; }

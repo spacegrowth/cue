@@ -196,3 +196,12 @@
 .dk-givemenu button.dk-mi-drop.armed { color: var(--deny); }
 .dk-moremenu { min-width: 180px; }
 .dk-givemenu.dk-moremenu button:last-child { margin-top: 0; border-top: 0; border-radius: var(--radius-qp); }
+/* An item's way to land (#954, desk/c.js deskWayTag): the outlined tag (desk-page.css .dkw-tag) on its header's quiet
+   line, a button until the item has gone in. Its menu is Give to…'s, each way's name with when to use it under it. */
+.dk-way { vertical-align: middle; color: var(--muted); }
+.dk-waywrap { vertical-align: middle; }
+button.dk-way:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--ink); }
+.dk-waymenu { max-width: 340px; }
+.dk-givemenu.dk-waymenu button { flex-direction: column; align-items: flex-start; gap: 0; white-space: normal; }
+.dk-givemenu.dk-waymenu button:last-child { margin-top: 0; border-top: 0; border-radius: var(--radius-qp); }
+.dk-waymenu .dk-ls { margin-top: 0; font-size: var(--type-small); line-height: var(--type-small-lh); }

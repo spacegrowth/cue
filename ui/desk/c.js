@@ -236,6 +236,37 @@ const deskCKind = (i) => (deskKindIcon(i) ? `<span class="dkn-k" role="img" aria
 const deskCNum = (i) => `<span class="dkn-id">${deskCKind(i)}#${esc(i.id)}</span>`;
 /** Where it runs, only when that isn't this Mac (most items run here, and the sessions column says This Mac once). */
 const deskCMach = (i) => (i?.machine === "This Mac" ? "" : deskMachTag(i));
+/** The ways to land item `i`'s Desk holds (lands.js, #954), only when it holds more than one: else none, and an item
+ *  says nothing of its way. */
+const deskWays = (i) => { const ws = deskOf(i?.project)?.lands?.ways || []; return ws.length > 1 ? ws : []; };
+/** The way the Desk's items land by unless one is picked: its default, else its own way. */
+const deskWayDefault = (i, ws = deskWays(i)) => (ws.find((w) => w.name === deskOf(i.project)?.lands?.way_default) || ws.find((w) => w.base) || ws[0])?.name || "";
+/** The way item `i` lands by: the one it used once it's in, else the one picked for it, else the Desk's default. */
+function deskWayName(i) {
+  const ws = deskWays(i);
+  if (!ws.length) return "";
+  return i.landed_way || (ws.some((w) => w.name === i.way) ? i.way : deskWayDefault(i, ws));
+}
+/** An item's way to land on its header's quiet line, outlined as the machine tags are: a button until it has gone
+ *  in, opening the ways (each with when to use it) as Give to…'s menu opens; then only its name. "" on a Desk with one way. */
+function deskWayTag(i) {
+  const name = deskWayName(i);
+  if (!name) return "";
+  if (i.landed_way || ["done", "dropped"].includes(i.state)) return `<span class="dkw-tag dk-way">${esc(name)}</span>`;
+  const id = esc(i.id), open = deskGiveFor?.id === i.id && deskGiveFor.at === "way", ws = deskWays(i), def = deskWayDefault(i, ws);
+  if (open) queueMicrotask(deskGivePlace);
+  const row = (w) => {
+    const sub = [w.name === def ? "Default" : "", w.when || ""].filter(Boolean).join(" · ");
+    return `<button role="menuitemradio" aria-checked="${w.name === name}" data-desk-way-to="${esc(w.name)}" data-id="${id}"><span>${esc(w.name)}${w.name === name ? " ✓" : ""}</span>${sub ? `<span class="dk-ls">${esc(sub)}</span>` : ""}</button>`;
+  };
+  return `<span class="dk-givewrap dk-morewrap dk-waywrap"><button class="dkw-tag dk-way" data-desk-way="${id}" aria-haspopup="menu" aria-expanded="${open}" aria-label="Lands by ${esc(name)}: change">${esc(name)} ▾</button>${open ? `<span class="dk-givemenu dk-waymenu" role="menu">${ws.map(row).join("")}</span>` : ""}</span>`;
+}
+/** A way picked for item `id` from its menu (desk_item_way): the Desk says no in a sentence when it can't be changed. */
+function deskWayPick(id, way) {
+  deskGiveFor = null;
+  renderMain();
+  invoke("desk_item_way", { id, way }).then(() => renderMain(), (e) => toast(`Couldn't change how it lands: ${e}`, 5000));
+}
 /** A command in a few plain words, by what it does: "Testing", "Building", "Looking at changes"… */
 function deskCCmdWord(cmd) {
   const c = String(cmd || "").trim();
@@ -385,10 +416,10 @@ function deskCLow(i, line) {
   const mach = i.holder ? deskCMach(i) : "";
   return `<div class="dk-it dkn-nx${on ? " on" : ""}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-a1"><span class="dkn-tx">${esc(i.title)}</span></div><div class="dkn-a2">${deskCNum(i)}${mach}${line ? `<span>${line}</span>` : ""}</div>${deskCRowMore(i)}</div>`;
 }
-/** A done item's line: how long it took and when it landed. */
+/** A done item's line: the way it landed by (on a Desk with more than one), how long it took and when it landed. */
 function deskCDoneLine(i) {
   const st = deskProgStamps(i), start = st.find(Boolean), end = deskMs(i.done_at || i.updated);
-  return [start && end > start ? `took ${deskProgDur(end - start)}` : "", end ? `landed ${clockAt(end)}` : ""].filter(Boolean).join(" · ");
+  return [i.landed_way || "", start && end > start ? `took ${deskProgDur(end - start)}` : "", end ? `landed ${clockAt(end)}` : ""].filter(Boolean).join(" · ");
 }
 /** A list on the green with the Board's drawer head: the arrow at the left, its name and count; the whole line folds it
  *  to that line. */
@@ -567,7 +598,8 @@ function deskCItemBar(i, bare = false) {
   const sid = deskHolderSid(i), hs = sid && sessionOf(sid), d = deskOf(i.project);
   const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)} · ${esc(deskHeadWord(hs).toLowerCase())}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
   const stop = hs?.state === "working" && !bare ? `<button class="btn small deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "";
-  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta, acts: acts + stop });
+  // Its way to land after that, on a Desk with more than one (#954).
+  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: [meta, deskWayTag(i)].filter(Boolean).join(" · "), acts: acts + stop });
   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
   // box, what it waits for before it starts, a failed build's output. Its words and you'll-see aren't here: what to try
   // is the bar at the chat's foot (deskCHowTo), what it was added with in its Activity.
@@ -918,6 +950,9 @@ function deskCList(project, taskApprovals) {
 // ---------- clicks ----------
 
 deskClicks({
+  // An item's way to land (#954): its tag opens the ways, a way in the menu picks it.
+  deskWay: (el) => { deskGiveFor = deskGiveFor?.id === el.dataset.deskWay && deskGiveFor.at === "way" ? null : { id: el.dataset.deskWay, at: "way" }; renderMain(); },
+  deskWayTo: (el) => deskWayPick(el.dataset.id, el.dataset.deskWayTo),
   // The lead (its block in the sessions column, its ask in Items, the header's count): its chat, whatever was open,
   // All sessions too.
   deskCLead: () => { deskPick = null; deskTab = "lead"; readerView = null; deskShow(null); },
