@@ -94,7 +94,6 @@ function goSet(p) {
       active = { id: card?.id || null, sid: p.sid };
       followProject(p.sid);
       seenSession(p.sid);
-      if (termSid && termSid !== p.sid) closeTerm(true);
       loadSteps(p.sid);
     }
   }
