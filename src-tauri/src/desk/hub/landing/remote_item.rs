@@ -60,12 +60,14 @@ pub(crate) fn start_place(st: &Store, it: &DeskItem) -> Result<Option<OnMachine>
         (Some(m), _) => m.clone(),
         // Starting already: where its start went.
         (None, Some(m)) => m.clone(),
-        (None, None) => spread_pick(st, &it.project, &crate::desk::machine_pref::of(&it.project).spread()),
+        // Of them, only those that can do it (#1021): none can, and it starts where the Desk's work lands.
+        (None, None) => spread_pick(st, &it.project, &crate::desk::hub::landing::fit::able(st, it, crate::desk::machine_pref::of(&it.project).spread())),
     };
     if m.is_empty() {
         return Ok(None);
     }
-    let folder = desk_folder_on(st, &it.project, &m).ok_or_else(|| format!("Cue doesn't know the folder of this repository's clone on {}", crate::machines::display_name(&m)))?;
+    // The landing machine an item no other place can do starts on (#1021): its folder as the Desk lands there too.
+    let folder = desk_folder_on(st, &it.project, &m).or_else(|| crate::desk::hub::landing::lands_on::folder_on(st, &it.project, &m)).ok_or_else(|| format!("Cue doesn't know the folder of this repository's clone on {}", crate::machines::display_name(&m)))?;
     Ok(Some(OnMachine { machine: m, folder }))
 }
 
@@ -140,7 +142,7 @@ pub(crate) fn start_places(st: &Store, it: &DeskItem) -> Vec<String> {
     if let Some(m) = it.start_on.as_ref().or_else(|| st.desk.run.start_machine.get(&it.id)) {
         return vec![m.clone()];
     }
-    crate::desk::machine_pref::of(&it.project).spread()
+    crate::desk::hub::landing::fit::able(st, it, crate::desk::machine_pref::of(&it.project).spread())
 }
 
 /// Item `it`, waiting for room, said where (#776): "box", "box or This Mac".

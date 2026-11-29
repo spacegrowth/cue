@@ -220,7 +220,8 @@ fn move_off_full_mac(st: &mut Store, now: u64, fx: &mut Effects) {
         if crate::desk::hub::away::pause::is_paused(&project) {
             continue;
         }
-        let ticked = crate::desk::machine_pref::of(&project).spread();
+        // Only to a machine that can do it (#1021).
+        let ticked = crate::desk::hub::landing::fit::able(st, it, crate::desk::machine_pref::of(&project).spread());
         let room = |st: &Store, m: &String| {
             let mine = sent.iter().filter(|(p, x)| *p == project && x == m).count();
             has_room(st, &project, m) && machine_cap(st, &project, m).is_none_or(|n| machine_load(st, &project, m) + mine < n)
