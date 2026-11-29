@@ -32,26 +32,21 @@ fn ahead_due(until: u64, last: u64, tokens: u64, now: u64) -> bool {
 
 /// Who a due note is asked for by (ipc AHEAD_*): its session's own tick, else Insights for a session a fresh
 /// session is due for (`tokens` of a `window`, 0: 200k; `start`: its context at its first reply, 0: not known,
-/// so not due), else the Desk's rule for a session of a project whose Desk has a live lead (`desk`: its part
-/// there; None: no such lead, or the lead said to keep its context: desk_due); 0: none of them.
-fn ahead_by(ticked: bool, all: bool, desk: Option<&DeskRole>, tokens: u64, start: u64, window: u64) -> u8 {
+/// so not due); 0: neither. A Desk asks for none of its own (#1071): its sessions and its lead go on in their own
+/// chat until you or the lead ask for a hand-off.
+fn ahead_by(ticked: bool, all: bool, tokens: u64, start: u64, window: u64) -> u8 {
     let window = if window > 0 { window } else { AHEAD_WINDOW };
     let due = start > 0 && tokens as f64 >= window as f64 * AHEAD_SHARE && tokens as f64 >= start as f64 * AHEAD_GROWTH;
     if ticked {
         crate::hub::AHEAD_SESSION
     } else if all && due {
         crate::hub::AHEAD_ALL
-    } else if desk.is_some_and(|r| desk_due(r, tokens)) {
-        crate::hub::AHEAD_DESK
     } else {
         0
     }
 }
 
-/// The Desk's rule's bands: from DESK_LEAVE Claude Code compacts a waiting session itself (config::idle_compacts);
-/// from DESK_HELD a note pays for a session holding an item not done, or the lead; below it only for one holding
-/// an item at work; below COLD_MIN_TOKENS never.
-const DESK_LEAVE: u64 = 200_000;
+/// The least context a failed compaction is worth a Desk hand-off for (full_due).
 const DESK_HELD: u64 = 100_000;
 
 /// A session's part on its project's Desk, which has a live lead (`desk_role`): the lead itself, holding an item
@@ -75,22 +70,17 @@ impl DeskRole {
     }
 }
 
-/// Whether the Desk's rule asks a session with `tokens` of context for a note ahead of its cache running out.
-pub(super) fn desk_due(role: &DeskRole, tokens: u64) -> bool {
-    match tokens {
-        t if t >= DESK_LEAVE || t < COLD_MIN_TOKENS => false,
-        t if t >= DESK_HELD => role.open || role.lead,
-        _ => role.working,
-    }
-}
-
-/// Whether the Desk hands a session off now, whatever its cache (`mark`: config::desk_handoff_tokens, 0: off): one
-/// with a part on it (the lead, holding an item, or on its list) whose compacting failed with enough context to be
-/// worth a note, or whose context reached the mark, unless the lead said to keep it for this idle stretch (`last`).
+/// Whether the Desk hands a session off now, whatever its cache (`mark`: config::desk_handoff_tokens, 0: off, as
+/// it is unless you set one, #1071): one with a part on it (the lead, holding an item, or on its list) whose
+/// compacting failed with enough context to be worth a note, or whose context reached the mark, unless the lead
+/// said to keep it for this idle stretch (`last`).
 pub(super) fn full_due(role: &DeskRole, tokens: u64, last: u64, mark: u64) -> bool {
+    if mark == 0 {
+        return false;
+    }
     let part = role.lead || role.open || role.member;
     let failed = role.compact_failed && tokens >= DESK_HELD;
-    let over = mark > 0 && tokens >= mark && !role.kept(last);
+    let over = tokens >= mark && !role.kept(last);
     part && (failed || over)
 }
 
@@ -113,18 +103,6 @@ pub(super) fn desk_role(st: &Store, sid: &str) -> Option<DeskRole> {
         role.working |= it.state == "working";
     }
     Some(role)
-}
-
-/// Whether Cue will ask session `sid` (its card's numbers: `insight`) for a note as its cache runs out, as things
-/// stand (the lead's summary says it will): who the scan found would ask (its "ahead_by", by `ahead_would`, the
-/// same test the ask itself goes by; 0 once asked), its cache still warm, and no keep said since for the Desk's rule.
-pub(crate) fn desk_will_hand_off(st: &Store, sid: &str, insight: &Value, now: u64) -> bool {
-    let n = |k: &str| insight[k].as_u64().unwrap_or(0);
-    let by = n("ahead_by");
-    if by == 0 || n("until_ms") <= now {
-        return false;
-    }
-    by != crate::hub::AHEAD_DESK as u64 || desk_role(st, sid).is_some_and(|r| !r.kept(n("last_ms")))
 }
 
 /// A hand-off note due ahead of a cache running out at `until`, asked for `by` its tick or Insights.
@@ -180,12 +158,6 @@ impl Hub {
         st.desk.run.keep.retain(|_, k| now.saturating_sub(k.0) < 4 * AHEAD_TTL_MS);
         st.ahead_tried.retain(|_, until| *until > now);
         let ahead: Vec<Ahead> = scan.ahead.into_iter().filter(|a| st.ahead_tried.insert(a.origin.session_id.clone(), a.until) != Some(a.until)).collect();
-        // Asked already this expiry (or held from it): no other ask comes before it runs out.
-        for (sid, v) in st.insight.iter_mut() {
-            if v["ahead_by"].as_u64().unwrap_or(0) > 0 && st.ahead_tried.get(sid).is_some_and(|u| Some(*u) == v["until_ms"].as_u64()) {
-                v["ahead_by"] = 0.into();
-            }
-        }
         st.cold_warned.retain(|_, until| *until > now);
         let cold = scan.cold.into_iter().filter(|(it, until)| st.cold_warned.insert(it.origin.session_id.clone(), *until) != Some(*until)).collect();
         (cold, ahead)
@@ -236,13 +208,7 @@ fn scan_caches(waiting: Vec<Waiting>, now: u64) -> CacheScan {
     let mut watched: Watched = None;
     for (it, later, desk) in waiting {
         let Some(state) = crate::steps::insight_state(&it.origin.transcript_path) else { continue };
-        let mut numbers = serde_json::json!(state);
-        // For its Desk's lead (desk/hub/lead/run.rs): who would ask it for a note as its cache runs out, a keep aside (the
-        // lead may take one back before then; desk_will_hand_off looks at it then).
-        if let Some(r) = desk {
-            numbers["ahead_by"] = ahead_would(&it, &state, Some(DeskRole { kept_at: 0, ..r }), now, &mut watched).unwrap_or(0).into();
-        }
-        scan.insight.insert(it.origin.session_id.clone(), numbers);
+        scan.insight.insert(it.origin.session_id.clone(), serde_json::json!(state));
         // Over its Desk's context mark, or its compacting failed: handed off now, not as its cache runs out.
         if let Some(a) = desk.and_then(|r| full_wanted(&it, &state, &r, now)) {
             scan.ahead.push(a);
@@ -252,7 +218,7 @@ fn scan_caches(waiting: Vec<Waiting>, now: u64) -> CacheScan {
         if state.until_ms == 0 {
             continue;
         }
-        if let Some(by) = ahead_wanted(&it, &state, desk, now, &mut watched) {
+        if let Some(by) = ahead_wanted(&it, &state, now, &mut watched) {
             scan.ahead.push(Ahead { origin: it.origin.clone(), until: state.until_ms, tokens: state.tokens, by });
         }
         if cold_soon(&it.origin.session_id, &state, later, now) {
@@ -277,25 +243,23 @@ fn full_wanted(it: &Item, state: &InsightState, role: &DeskRole, now: u64) -> Op
 
 /// Who a note ahead of this card's cache running out is due by, if one is. Put off for later too: leaving it for
 /// a while is when a note pays.
-fn ahead_wanted(it: &Item, state: &InsightState, desk: Option<DeskRole>, now: u64, watched: &mut Watched) -> Option<u8> {
+fn ahead_wanted(it: &Item, state: &InsightState, now: u64, watched: &mut Watched) -> Option<u8> {
     if !ahead_due(state.until_ms, state.last_ms, state.tokens, now) {
         return None;
     }
-    ahead_would(it, state, desk, now, watched)
+    ahead_would(it, state, now, watched)
 }
 
 /// Who a note would be asked by as this card's cache runs out, when aside (ahead_due says when): a waiting Claude
 /// Code card with an hour's cache still warm, big enough to matter, and none of the reasons not to.
-fn ahead_would(it: &Item, state: &InsightState, desk: Option<DeskRole>, now: u64, watched: &mut Watched) -> Option<u8> {
+fn ahead_would(it: &Item, state: &InsightState, now: u64, watched: &mut Watched) -> Option<u8> {
     let sid = &it.origin.session_id;
     let (until, last) = (state.until_ms, state.last_ms);
     if it.kind != "waiting" || it.origin.harness != "claude" || until <= now || until.saturating_sub(last) < AHEAD_TTL_MS || state.tokens < COLD_MIN_TOKENS {
         return None;
     }
     let (ticked, all) = watched.get_or_insert_with(|| (crate::db::ahead_watched(), crate::config::flag("/insights/ahead")));
-    // The lead said to keep this one's context for this idle stretch: the Desk's rule leaves it be.
-    let desk = desk.filter(|r| !r.kept(last));
-    let by = ahead_by(ticked.contains(sid), *all, desk.as_ref(), state.tokens, state.start, state.window);
+    let by = ahead_by(ticked.contains(sid), *all, state.tokens, state.start, state.window);
     if by == 0 {
         return None;
     }
@@ -329,39 +293,26 @@ mod tests {
         assert!(!super::ahead_due(now + 80_000, now + 80_000 - 5 * min, 300_000, now), "a 5-minute cache: the button only");
         assert!(!super::ahead_due(now + 80_000, now + 80_000 - hour, 40_000, now), "too small to matter");
         // Its own tick goes from any size worth a note; Insights' every-session only where a fresh session is due.
-        assert_eq!(super::ahead_by(true, false, None, 60_000, 50_000, 1_000_000), crate::hub::AHEAD_SESSION);
-        assert_eq!(super::ahead_by(false, true, None, 650_000, 45_000, 1_000_000), crate::hub::AHEAD_ALL);
-        assert_eq!(super::ahead_by(false, true, None, 130_000, 40_000, 0), crate::hub::AHEAD_ALL, "a 200k window when it doesn't say");
-        assert_eq!(super::ahead_by(false, true, None, 173_000, 48_000, 1_000_000), 0, "17% of its window: started from a note an hour ago");
-        assert_eq!(super::ahead_by(false, true, None, 700_000, 400_000, 1_000_000), 0, "hasn't grown 3× from its start");
-        assert_eq!(super::ahead_by(false, true, None, 700_000, 0, 1_000_000), 0, "its start not known");
-        assert_eq!(super::ahead_by(false, false, None, 900_000, 45_000, 1_000_000), 0, "off unless you turned it on");
+        assert_eq!(super::ahead_by(true, false, 60_000, 50_000, 1_000_000), crate::hub::AHEAD_SESSION);
+        assert_eq!(super::ahead_by(false, true, 650_000, 45_000, 1_000_000), crate::hub::AHEAD_ALL);
+        assert_eq!(super::ahead_by(false, true, 130_000, 40_000, 0), crate::hub::AHEAD_ALL, "a 200k window when it doesn't say");
+        assert_eq!(super::ahead_by(false, true, 173_000, 48_000, 1_000_000), 0, "17% of its window: started from a note an hour ago");
+        assert_eq!(super::ahead_by(false, true, 700_000, 400_000, 1_000_000), 0, "hasn't grown 3× from its start");
+        assert_eq!(super::ahead_by(false, true, 700_000, 0, 1_000_000), 0, "its start not known");
+        assert_eq!(super::ahead_by(false, false, 900_000, 45_000, 1_000_000), 0, "off unless you turned it on");
     }
 
     #[test]
-    fn the_desks_rule_goes_by_context_and_what_the_session_holds() {
+    fn a_desk_asks_for_no_note_of_its_own_as_a_cache_runs_out() {
         use super::{ahead_by, DeskRole};
-        use crate::hub::{AHEAD_DESK, AHEAD_SESSION};
-        let none = DeskRole::default();
-        let open = DeskRole { open: true, ..none };
-        let working = DeskRole { open: true, working: true, ..none };
-        let lead = DeskRole { lead: true, ..none };
-        let by = |r: &DeskRole, tokens: u64| ahead_by(false, false, Some(r), tokens, 0, 0);
-        // 200k and up: Claude Code compacts it itself.
-        for r in [&none, &open, &working, &lead] {
-            assert_eq!(by(r, 200_000), 0);
-            assert_eq!(by(r, 450_000), 0);
+        use crate::hub::AHEAD_SESSION;
+        // #1071: whatever a Desk session holds or however big it is, only your own tick or Insights ask (none here).
+        for tokens in [50_000, 80_000, 150_000, 199_000, 450_000] {
+            assert_eq!(ahead_by(false, false, tokens, 0, 0), 0, "{tokens}");
         }
-        // 100k–200k: holding an item not done, or the lead.
-        assert_eq!((by(&none, 150_000), by(&open, 150_000), by(&working, 100_000), by(&lead, 199_000)), (0, AHEAD_DESK, AHEAD_DESK, AHEAD_DESK));
-        // 50k–100k: only holding one at work.
-        assert_eq!((by(&none, 80_000), by(&open, 80_000), by(&lead, 80_000), by(&working, 50_000)), (0, 0, 0, AHEAD_DESK));
-        // Under 50k: never.
-        assert_eq!(by(&working, 49_000), 0);
-        // No lead (None): as before; your tick still comes first.
-        assert_eq!(ahead_by(false, false, None, 150_000, 0, 0), 0);
-        assert_eq!(ahead_by(true, false, Some(&working), 80_000, 0, 0), AHEAD_SESSION);
+        assert_eq!(ahead_by(true, false, 80_000, 0, 0), AHEAD_SESSION, "your tick still asks");
         // A keep holds for the idle stretch it was said in: until the session's next reply.
+        let working = DeskRole { open: true, working: true, ..Default::default() };
         let kept = DeskRole { kept_at: 5_000, ..working };
         assert!(kept.kept(4_000) && kept.kept(5_000) && !kept.kept(6_000) && !working.kept(0));
     }
@@ -373,6 +324,7 @@ mod tests {
         assert!(full_due(&role(false, false), 185_000, 10, 180_000));
         assert!(!full_due(&role(false, false), 170_000, 10, 180_000));
         assert!(!full_due(&role(false, false), 185_000, 10, 0), "0: no mark");
+        assert!(!full_due(&role(false, true), 185_000, 10, 0), "0: no hand-off for a failed compaction either (#1071)");
         assert!(!full_due(&role(true, false), 185_000, 10, 180_000), "the lead said keep");
         assert!(full_due(&role(true, true), 120_000, 10, 180_000), "its compacting failed: kept or not");
         assert!(!full_due(&role(false, true), 20_000, 10, 180_000), "too small to matter");

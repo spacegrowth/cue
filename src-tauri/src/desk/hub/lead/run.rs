@@ -422,26 +422,23 @@ pub(crate) fn context_k(tokens: u64) -> String {
 /// writes its whole context to the cache again.
 pub(crate) const COLD_NEW_WORK_MAX: u64 = 60_000;
 
-/// Show the size when a pending hand-off could affect a routing decision, or (`route`: a session the lead routes
-/// to) when it is too big to wake cold for new work. No minutes counting down (#818): they changed every block.
-/// `idle`: a route at its prompt (#995): its size always, and when its cache has run out, so the lead weighs waking it
-/// against a new session by the numbers the Desk shows ("142k"; "30k, cache expired").
+/// A session's size for the lead: (`route`: a session the lead routes to) marked when it is too big to wake cold for
+/// new work. No minutes counting down (#818): they changed every block. `idle`: a route at its prompt (#995): its size
+/// always, and when its cache has run out, so the lead weighs waking it against a new session by the numbers the Desk
+/// shows ("142k"; "30k, cache expired"). Cue hands no Desk session off by itself (#1071), so nothing says it will.
 fn context_note(st: &Store, sid: &str, route: bool, idle: bool, now: u64) -> String {
     let Some(v) = st.insight.get(sid) else { return String::new() };
     let (tokens, until) = (v["tokens"].as_u64().unwrap_or(0), v["until_ms"].as_u64().unwrap_or(0));
-    if !crate::hub::cache_tick::desk_will_hand_off(st, sid, v, now) {
-        if route && cold_no_new_work(st, sid, now) {
-            return format!(", {}, cold: no new work", context_k(tokens));
-        }
-        if !(route && idle && tokens > 0) {
-            return String::new();
-        }
-        return match until {
-            u if u > 0 && u <= now => format!(", {}, cache expired", context_k(tokens)),
-            _ => format!(", {}", context_k(tokens)),
-        };
+    if route && cold_no_new_work(st, sid, now) {
+        return format!(", {}, cold: no new work", context_k(tokens));
     }
-    format!(", {}, Cue will hand off when its cache runs out", context_k(tokens))
+    if !(route && idle && tokens > 0) {
+        return String::new();
+    }
+    match until {
+        u if u > 0 && u <= now => format!(", {}, cache expired", context_k(tokens)),
+        _ => format!(", {}", context_k(tokens)),
+    }
 }
 
 /// Session `sid`'s cache ran out and it's too big to wake for new work (COLD_NEW_WORK_MAX). Codex logs say no cache
@@ -449,7 +446,7 @@ fn context_note(st: &Store, sid: &str, route: bool, idle: bool, now: u64) -> Str
 fn cold_no_new_work(st: &Store, sid: &str, now: u64) -> bool {
     let Some(v) = st.insight.get(sid) else { return false };
     let (tokens, until) = (v["tokens"].as_u64().unwrap_or(0), v["until_ms"].as_u64().unwrap_or(0));
-    until > 0 && until <= now && tokens >= COLD_NEW_WORK_MAX && !crate::hub::cache_tick::desk_will_hand_off(st, sid, v, now)
+    until > 0 && until <= now && tokens >= COLD_NEW_WORK_MAX
 }
 
 /// How many of a session's finished items its route names, and how many of each one's files.

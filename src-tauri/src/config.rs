@@ -234,9 +234,10 @@ fn zoom_step(z: f64) -> Option<f64> {
 
 /// How many earlier exchanges each session keeps for context (Settings → Context; default 5).
 /// The context (tokens) from which a session on a Desk with a live lead hands off to a fresh one instead of growing
-/// on (hub/cache_tick.rs full_due): config.json's desk.handoff_k, in thousands, 180 by default; 0 turns it off.
+/// on (hub/cache_tick.rs full_due): config.json's desk.handoff_k, in thousands; off (0) unless you set one (#1071:
+/// Desk sessions go on in their own chat until you or the lead ask for a hand-off).
 pub fn desk_handoff_tokens() -> u64 {
-    load().pointer("/desk/handoff_k").and_then(Value::as_u64).unwrap_or(180).min(2_000) * 1000
+    load().pointer("/desk/handoff_k").and_then(Value::as_u64).unwrap_or(0).min(2_000) * 1000
 }
 
 /// How many minutes a session Cue runs sits idle before its agent's process is ended (hub/rest.rs; its next message
