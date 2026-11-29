@@ -81,6 +81,11 @@ const addOn = {
   crewPageChanged: (sid) => {},
   /** After each new state from Cue is in `state`, before the window draws it (app.js setState). */
   stateChanged: () => {},
+  /** Back and Forward (app/goback.js): what's open in its view `view` that makes it a place of its own (the loop open,
+   *  say), as something JSON can hold, or null for the view alone; and that place put back (`place` as place() gave
+   *  it, or undefined), before the window draws. */
+  place: (view) => null,
+  goPlace: (view, place) => {},
   /** Once the window has its state (boot, app.js). */
   boot: () => {},
 };

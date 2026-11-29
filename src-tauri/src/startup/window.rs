@@ -16,6 +16,7 @@ pub(super) fn prepare(app: &tauri::App) {
     #[cfg(target_os = "macos")]
     if let Some(w) = app.get_webview_window("main") {
         no_webrtc(&w);
+        swipe_back_forward(&w);
     }
     crate::apply_zoom(app.handle());
 }
@@ -25,6 +26,24 @@ pub(super) fn hide(app: &tauri::App) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.hide();
     }
+}
+
+/// A two-finger swipe on the trackpad goes back and forward, as in Safari (#998): WebKit's own gesture over the
+/// web view's history, which the window fills with the places you went to (ui/app/goback.js).
+#[cfg(target_os = "macos")]
+fn swipe_back_forward(w: &tauri::WebviewWindow) {
+    let _ = w.with_webview(|wv| unsafe {
+        use objc2::runtime::AnyObject;
+        use objc2::{msg_send, sel};
+        let wk = wv.inner() as *mut AnyObject;
+        if wk.is_null() {
+            return;
+        }
+        let has: bool = msg_send![&*wk, respondsToSelector: sel!(setAllowsBackForwardNavigationGestures:)];
+        if has {
+            let _: () = msg_send![&*wk, setAllowsBackForwardNavigationGestures: true];
+        }
+    });
 }
 
 /// Switch WebRTC off for this web view (WebKit's peer-connection preference), where WebKit has it.
@@ -52,7 +71,9 @@ fn no_webrtc(w: &tauri::WebviewWindow) {
 /// The menu bar's menus: Tauri's default ones, but Close (⌘W) is Cue's own: it goes to the window
 /// ("close-key"), where inside Cue's terminal it closes the tab you're in, elsewhere it hides the window
 /// as before. (Cue's terminal's shells run in tmux: quitting never asks, they carry on.) Cut, Copy, Paste and
-/// Select All are Cue's own too, guarded against a page still loading (edit.rs).
+/// Select All are Cue's own too, guarded against a page still loading (edit.rs). Go has Back (⌘[) and Forward (⌘]),
+/// as in Finder: they go to the window ("go-back" / "go-forward"), which steps through the places you went to
+/// (ui/app/goback.js). The window takes the keys itself first, so in a box you're typing in they stay the box's.
 pub(super) fn app_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem as P, Submenu};
     let pkg = app.package_info();
@@ -71,6 +92,10 @@ pub(super) fn app_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Men
         &Submenu::with_items(app, "File", true, &[&MenuItem::with_id(app, "app-close", "Close", true, Some("CmdOrCtrl+W"))?])?,
         &edit_menu(app)?,
         &Submenu::with_items(app, "View", true, &[&P::fullscreen(app, None)?])?,
+        &Submenu::with_items(app, "Go", true, &[
+            &MenuItem::with_id(app, "go-back", "Back", true, Some("CmdOrCtrl+["))?,
+            &MenuItem::with_id(app, "go-forward", "Forward", true, Some("CmdOrCtrl+]"))?,
+        ])?,
         &Submenu::with_items(app, "Window", true, &[&P::minimize(app, None)?, &P::maximize(app, None)?])?,
     ])
 }
@@ -85,7 +110,7 @@ fn edit_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Submenu<tauri
     Submenu::with_items(app, "Edit", true, &items)
 }
 
-/// Quit Cue (⌘Q), pass Close (⌘W) to the window, or a guarded Edit command (edit.rs).
+/// Quit Cue (⌘Q), pass Close (⌘W), Back (⌘[) or Forward (⌘]) to the window, or a guarded Edit command (edit.rs).
 pub(super) fn on_menu_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
     if super::edit::on_menu(app, event.id().as_ref()) {
         return;
@@ -95,6 +120,10 @@ pub(super) fn on_menu_event(app: &tauri::AppHandle, event: tauri::menu::MenuEven
         "app-close" => {
             use tauri::Emitter;
             let _ = app.emit_to("main", "close-key", ());
+        }
+        id @ ("go-back" | "go-forward") => {
+            use tauri::Emitter;
+            let _ = app.emit_to("main", id, ());
         }
         _ => {}
     }

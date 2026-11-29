@@ -229,6 +229,7 @@ function afterDraw(was, lifted, kept) {
   replayMotion(was, kept);
   placeForward();
   saveSpot();
+  if (typeof goNote === "function") goNote();   // the main window's Back / Forward (app/goback.js)
   revealAfterDraw(was);
   document.querySelectorAll("textarea[data-text]").forEach(grow);
   const chat = document.querySelector("[data-chat]");

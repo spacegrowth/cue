@@ -89,12 +89,19 @@ function readLoadNew(force = false) {
   invoke("recent_docs", { folders, limit: READ_KEEP }).then((list) => { readNew = list || []; if (view === "read") renderMain(); }, () => {});
 }
 addEventListener("focus", () => { if (view === "read") readLoadNew(true); });
-/** The chat ‹ goes back to: the one you came from, open behind Read. */
+/** Read's ‹: Back, the window's own (app/goback.js), to where you were before; with nothing to go back to, the chat
+ *  you came from (open behind Read), else the Board. */
+function readBackName() {
+  const sid = readBackSid();
+  return (typeof goBackName === "function" && goBackName()) || (sid ? `${nameOf(sid, sessionOf(sid).project)} chat` : "");
+}
+/** The chat ‹ goes back to without a Back: the one you came from, open behind Read. */
 function readBackSid() {
   const sid = current()?.s?.session_id;
   return sid && sessionOf(sid) ? sid : null;
 }
 function readBack() {
+  if (typeof goStep === "function" && goStep(-1)) return;
   const sid = readBackSid();
   if (sid) setActive(null, sid);
   else { view = "board"; renderMain(); }
@@ -173,8 +180,8 @@ function readView() {
     : md(d.text, { pathsOf: d.sid && sessionOf(d.sid) ? d.sid : null, doc: true });
   const hearable = d.kind === "md" || d.kind === "text";
   const heads = readHeadings(html).filter((h) => h.lv > 0);
-  const back = readBackSid();
-  const head = `<div class="bg-view-head rd-head rdv-head">${back ? `<button class="bg-back" data-read-back="1"><span class="bg-back-ch">‹</span>${esc(nameOf(back, sessionOf(back).project))} chat</button>` : ""}<span class="rdv-title"><span class="rd-file">${esc(readName(d.path))}</span><span class="rdv-where">${esc((({ name, dir }) => [name, dir].filter(Boolean).join(" · "))(readPlace(d.path)))}${d.modified_ms ? ` · changed ${ago(d.modified_ms)} ago` : ""}</span></span><span class="grow"></span>
+  const back = readBackName();
+  const head = `<div class="bg-view-head rd-head rdv-head">${back ? `<button class="bg-back" data-read-back="1" title="Back (⌘[)"><span class="bg-back-ch">‹</span>${esc(back)}</button>` : ""}<span class="rdv-title"><span class="rd-file">${esc(readName(d.path))}</span><span class="rdv-where">${esc((({ name, dir }) => [name, dir].filter(Boolean).join(" · "))(readPlace(d.path)))}${d.modified_ms ? ` · changed ${ago(d.modified_ms)} ago` : ""}</span></span><span class="grow"></span>
     <span class="rd-seg"><button class="rd-a small" data-reader-size="-1" aria-label="Smaller text" ${readerSize ? "" : "disabled"}>A</button><button class="rd-a big" data-reader-size="1" aria-label="Larger text" ${readerSize < READER_SIZES.length - 1 ? "" : "disabled"}>A</button></span>
     ${listenPlainBox()}
     ${listening?.key === key || !hearable ? "" : `<button class="btn ls-btn" data-listen="${esc(key)}" data-listen-reader="1">${SPEAKER_ICON}Listen</button>`}<button class="btn" data-reader-open="${esc(d.path)}">Open</button></div>`;
