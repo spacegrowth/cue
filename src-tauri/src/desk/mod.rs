@@ -13,6 +13,7 @@ pub(crate) mod hub;
 pub(crate) mod lands;
 pub(crate) mod ways;
 pub(crate) mod look;
+pub(crate) mod look_rows;
 pub(crate) mod look_sessions;
 #[cfg(test)]
 mod look_tests;

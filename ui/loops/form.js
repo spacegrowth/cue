@@ -205,7 +205,7 @@ const lpRunOf = (sid) => (loopRuns || []).find((r) => r.session_id === sid && lp
 function lpChip(sid) {
   const r = lpRunOf(sid);
   if (!r) return "";
-  const said = [lpRoundWords(r), r.spent_usd ? lpUsd(r.spent_usd) : ""].filter(Boolean).join(" · ");
+  const said = [lpRoundWords(r), lpSpent(r) ? lpUsd(lpSpent(r)) : ""].filter(Boolean).join(" · ");
   return `<div class="lp-chip-line"><button class="lp-chip" data-lp-goto="${esc(r.id)}">${lpIcon(13, LP_ACTIVE.includes(r.status))}<span class="lp-chip-t">${esc(lpRunName(r))}</span><span>›</span></button></div>
     <div class="lp-arow">${lpDots(r)}<span>${esc(said)}</span></div>`;
 }
@@ -223,7 +223,7 @@ function lpWaitingRows() {
     const what = !stopped ? "All checks pass: ready to review." : r.stop === "decide" ? `It asks first: ${lpAsks(r)}.` : r.stop === "ask" ? `It asks you: ${lpQuestion(r)}` : r.why || "It stopped and waits for you.";
     const acts = stopped ? `<button class="btn small" data-lp-act="takeover" data-lp-id="${esc(r.id)}" data-lp-chat-after="${esc(r.session_id)}">Take over</button><button class="btn small primary" data-lp-goto="${esc(r.id)}">Open the run ›</button>`
       : `${lpDiffBtn(r).replace('class="btn"', 'class="btn small"')}<button class="btn small primary" data-lp-goto="${esc(r.id)}">Review ›</button>`;
-    const said = [r.project ? projLabel(r.project) : "", lpRoundWords(r), r.spent_usd ? lpUsd(r.spent_usd) : ""].filter(Boolean).join(" · ");
+    const said = [r.project ? projLabel(r.project) : "", lpRoundWords(r), lpSpent(r) ? lpUsd(lpSpent(r)) : ""].filter(Boolean).join(" · ");
     return `<div class="nrow lp-wait ${stopped ? "ask" : ""}" data-lp-wait="${esc(r.id)}"><div class="nrow-top"><span class="nrow-who">${pill}</span><span class="nrow-side"><span class="age">${ago(r.ended_ms || r.updated_ms)}</span></span></div>
       <div class="lp-wait-t">${lpMarkIc()}${esc(lpRunName(r))}</div><div class="lp-arow dim">${lpDots(r)}<span>${esc(said)}</span></div><div class="nrow-text">${esc(what)}</div><div class="lp-acts">${acts}</div></div>`;
   }).join("");
@@ -303,7 +303,7 @@ function lpRecLive(r) {
   const parts = [`Round <b>${r.round || 0}</b> of ${r.max_rounds}`];
   if (check) parts.push(`last check <b>${esc(check)}</b>`);
   if (r.time_min) parts.push(`<b>${mins}</b>/${r.time_min} min${lpRecBar(mins / r.time_min)}`);
-  if (r.spend_usd) parts.push(`<b>${esc(lpUsd(r.spent_usd || 0))}</b>/${esc(lpUsd(r.spend_usd))}${lpRecBar((r.spent_usd || 0) / r.spend_usd)}`);
+  if (r.spend_usd) parts.push(`<b>${esc(lpUsd(lpSpent(r) || 0))}</b>/${esc(lpUsd(r.spend_usd))}${lpRecBar((lpSpent(r) || 0) / r.spend_usd)}`);
   return `<div class="lp-rec-live">${parts.map((x) => `<span>${x}</span>`).join('<span class="lp-rec-dot">·</span>')}</div>`;
 }
 /** The record card of run `r` in chat `sid` (a draft's card once started: `draftId`): its state, name, when it started,

@@ -11,6 +11,7 @@ impl Hub {
         let total = self.read(|st| st.costs.get(&run.session_id).copied()).unwrap_or(0.0);
         let spent = if total >= run.cost_seen { total - run.cost_seen } else { total };
         add_spend(run, spent);
+        run.live_usd = 0.0;
         run.cost_seen = total;
         let log = self.read(|st| st.sessions.origin(&run.session_id)).map(|o| o.transcript_path).unwrap_or_default();
         let (tokens, at) = tokens_since(&log, run.log_at);
@@ -100,12 +101,31 @@ pub(super) fn usd(v: f64) -> String {
 
 impl Hub {
     /// Its spend, watched while its lead's turn runs (the tick, every half minute): what the turn has used so far,
-    /// priced from its transcript, on top of what it spent before. Past its limit it stops at once (its turn stopped
-    /// too); at 80% you're told, once.
+    /// priced from its transcript, on top of what it spent before, kept as `live_usd` so the window's Money moves
+    /// during a round (told when it moved a cent or more). Past its limit it stops at once (its turn stopped too); at
+    /// 80% you're told, once.
     pub(crate) fn loop_spend_watch(&self, id: &str) {
-        let Some(mut run) = db::run(id).filter(|r| r.status == "working" && r.spend_usd > 0.0) else { return };
+        let Some(mut run) = db::run(id).filter(|r| r.status == "working") else { return };
         let log = self.read(|st| st.sessions.origin(&run.session_id)).map(|o| o.transcript_path).unwrap_or_default();
-        let so_far = run.spent_usd + priced_since(&log, run.log_at);
+        let live = priced_since(&log, run.log_at);
+        let so_far = run.spent_usd + live;
+        if (live - run.live_usd).abs() >= 0.01 {
+            // Only that field: the run as kept may have moved on since it was read (a Pause, its turn's end, which
+            // counts the turn and puts it back to 0).
+            let log_at = run.log_at;
+            db::update_run(&run.id, |r| {
+                if r.status == "working" && r.log_at == log_at {
+                    r.live_usd = live;
+                }
+            });
+            run.live_usd = live;
+            if run.spend_usd <= 0.0 || so_far < run.spend_usd {
+                self.loops_changed();
+            }
+        }
+        if run.spend_usd <= 0.0 {
+            return;
+        }
         if so_far >= run.spend_usd {
             // Read again: the transcript took a while, and a Pause or its turn's end may have come meanwhile. Stopped
             // only while still at work, from the run as kept now.

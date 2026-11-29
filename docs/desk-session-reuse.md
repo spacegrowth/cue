@@ -238,6 +238,96 @@ would have reused a session for about 7% of new starts since 21 November, and fo
 burst day like the 29th. What changes is what you see: no five sessions in one file, a follow-on
 that starts where the last one left off, and every chat still about one thing.
 
+## Is picking a model per item worth it?
+
+Your question: "is it worth or like you know the tokens are cheap? It's not worth to actually
+like you know, try to send to different agents."
+
+**No. Keep one model for the Desk's work, and keep the two exceptions it already has.** Tokens
+are not free here, but sorting items by model would save little and risk the thing that is
+scarce, which is your checking time.
+
+### What the records say
+
+356 code items, all but four on Opus. Cost is in the same units as above.
+
+| Item size | Share of items | Share of cost | Sent back |
+| --- | --- | --- | --- |
+| Small (under 10k written) | 16% | 3% | 5% |
+| Middle (10 to 30k) | 42% | 24% | 15% |
+| Big (over 30k) | 41% | 72% | 29% |
+
+- **The cheap items are already cheap.** Everything a smaller model could safely take, the small
+  items, is 3% of the cost. The 26 truly tiny ones are under 1%. Haiku costs a fortieth of Opus
+  per token, and a fortieth of 3% is still 3% saved at most.
+- **The money is in the big items, and they are the ones that need judgment.** They are 72% of
+  the cost and are already sent back three times in ten on the strongest everyday model.
+- **Sonnet on every small and middle item would save about 13% of what the Desk's sessions
+  spend,** since it costs half of Opus. The Desk's sessions are about half of all your Claude use,
+  so that is 5 to 7% of the total. And only if Sonnet is sent back no more often.
+- **A send-back costs more than the saving.** On a big item a send-back adds about a third to its
+  cost. On any item it adds a round of your checking, and a check took 72 minutes to arrive in
+  the middle case. One extra send-back in ten items wipes out the gain.
+- **Nobody can tell the size in advance.** Size is known only when the work is done. The item's
+  kind does not predict it: a bug costs 758k in the middle case, a task 858k, a feature 1.38M, and
+  each kind spans small to big. The lead would be guessing, and a wrong guess starts a session on
+  a model that can't be changed without starting again.
+- **Where the tokens go is not the model's doing.** 60% of the spend is re-reading the chat at
+  each step, 26% is writing it to the cache, 13% is what the session writes. That is driven by how
+  big a session gets and how many steps it takes, on any model.
+
+Tokens are not "cheap" in one sense: your plan has a weekly limit. The first day of this week
+used a quarter of it, by Cue's own reading, and the busiest days last week used half as much
+again. I can't see what else draws on that limit, so treat it as rough. But model choice is a
+weak lever on it, for the reasons above.
+
+### Against relay's rubric
+
+Relay sorts work three ways: mechanical and checkable by a command goes to Haiku, bounded
+features and bugfixes with a repro go to Sonnet, and unknown causes, cross-cutting changes and
+anything where a wrong but plausible result would get past review go to Opus. It has three
+settings for who decides: the lead per packet (auto), you at every start (manual), or whatever
+the lead itself runs on (lead).
+
+That works for relay and does not carry over, for three reasons:
+
+- **A relay packet is already worked out.** Its lead names the files and the commands that prove
+  it done, then reviews the result. A Desk item is your words, often one line. The session finds
+  the cause, decides the design and reviews itself. That is the Opus row of relay's own rubric.
+- **Relay's sign for a cheaper model is "a script could check it".** On this Desk tests are off
+  and the check is your eyes. Almost nothing passes that sign.
+- **The settings.** The Desk already has the useful one: a default model in its settings, and the
+  lead may name another on a route. That is relay's auto with a short rubric. Manual would put a
+  question to you on every item. Mirroring the lead's model changes nothing here.
+
+One relay rule is worth taking: its sign to move up. When two rounds of fixes haven't landed it,
+start again on a stronger model.
+
+### The rule for the lead
+
+1. **Every item starts on the Desk's default model.** No sorting by size or kind.
+2. **Fable when you ask for it, or for a review or plan that later items will be built on.** It
+   costs twice Opus per token, and the 14 items sent to it so far were all of that kind. That is
+   right.
+3. **An item sent back twice for the same thing goes to a new session on Fable,** started from
+   the first session's notes.
+4. **Sonnet or Haiku only when you ask.** Not for code while tests are off.
+
+Cue should not pick by itself. It knows no more than the lead does before the work starts, and a
+wrong pick is paid for in your time. Nothing needs building: rules 1, 2 and 4 are how the Desk
+runs today, and rule 3 is one line for the lead.
+
+### When to look again
+
+If the weekly limit starts stopping work, pull these first, in this order. Each saves more than
+model choice.
+
+1. Keep sessions small. Cost per step grows with the chat's size, and re-reading is 60% of the
+   spend.
+2. No cold wakes, as above.
+3. Then Sonnet for small and middle items, and only with tests back on, so a script catches what
+   your eyes would have to.
+
 ## How this was measured, and its limits
 
 - Routes are the lead's first decision per item ("Started … for", "Routed … to", "Queued …").
@@ -249,3 +339,6 @@ that starts where the last one left off, and every chat still about one thing.
   wrote to make the groups alike, but a reused session's items are still not a random sample.
 - Send-backs leave out your questions and Cue's own failed builds.
 - The cold group is small (17 items), and 25 to 29 November has only 59 routes.
+- Model prices are the public per-token prices on 29 November 2026. How a plan's weekly limit
+  weighs each model may differ. The limit figures come from Cue's own reading of the plan and its
+  turn records, and are rough.

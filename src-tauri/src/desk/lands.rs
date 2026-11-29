@@ -527,42 +527,56 @@ pub fn allowed(part: &str, key: &str, place: Place) -> Result<&'static str, &'st
 pub fn of_in(c: &Value, project: &str, place: Place) -> Lands {
     let mut l = defaults(place);
     if let Some(s) = stored(c, project) {
-        for p in PARTS {
-            if let Some(k) = s.get(p.key).and_then(Value::as_str).and_then(|k| allowed(p.key, k, place).ok()) {
-                l.set(p.key, k);
-            }
-        }
-        // A "Working at once" saved by a build that had it as a setting of its own (#798): read as this Mac's number,
-        // unless one is saved; the next save keeps only that.
-        let old = s.get(OLD_WORKING).and_then(Value::as_str).and_then(|w| w.parse::<u64>().ok());
-        if let Some(n) = s.get("at_once").and_then(Value::as_u64).or(old).filter(|n| (AT_ONCE.0 as u64..=AT_ONCE.1 as u64).contains(n)) {
-            l.at_once = n as u32;
-        }
-        if let Some(n) = s.get("crew_at_once").and_then(|v| crew_number("crew_at_once", v)) {
-            l.crew.at_once = n;
-        }
-        if let Some(n) = s.get("crew_rounds").and_then(|v| crew_number("crew_rounds", v)) {
-            l.crew.rounds = n;
-        }
-        // The check's steps as saved; none saved, the defaults' (the window's check on the app's own source).
-        if let Some(steps) = s.get("check_steps").and_then(steps_in) {
-            l.check_steps = steps;
-        }
-        // After landing's steps as saved; none saved, the defaults' (the app's built-in steps on its own source).
-        if let Some(steps) = s.get("after_steps").and_then(steps_in) {
-            l.after_steps = steps;
-        }
-        // Saved before after landing was steps: "install" is the app's built-in steps.
-        if s.get("after").and_then(Value::as_str) == Some(OLD_INSTALL) && place == Place::Cue {
-            (l.after, l.after_steps) = ("command", app_steps());
-        }
-        // The app's built-in steps where they can't be: as if not there.
-        if refused_app_steps(&l.after_steps, place).is_err() {
-            l.after_steps.retain(|s| !app_step(s));
-        }
-        // Its other ways to land, and which is the default (desk/ways.rs).
-        (l.ways, l.way_name, l.way_default) = crate::desk::ways::read(s, place);
+        read_saved(&mut l, s, place);
     }
+    settle_steps(&mut l, place);
+    settle_ways(&mut l, place);
+    l
+}
+
+/// `of_in`'s saved setting `s` read into `l`: each choice that can still be picked in `place`, its numbers, its steps
+/// and its other ways to land.
+fn read_saved(l: &mut Lands, s: &Value, place: Place) {
+    for p in PARTS {
+        if let Some(k) = s.get(p.key).and_then(Value::as_str).and_then(|k| allowed(p.key, k, place).ok()) {
+            l.set(p.key, k);
+        }
+    }
+    // A "Working at once" saved by a build that had it as a setting of its own (#798): read as this Mac's number,
+    // unless one is saved; the next save keeps only that.
+    let old = s.get(OLD_WORKING).and_then(Value::as_str).and_then(|w| w.parse::<u64>().ok());
+    if let Some(n) = s.get("at_once").and_then(Value::as_u64).or(old).filter(|n| (AT_ONCE.0 as u64..=AT_ONCE.1 as u64).contains(n)) {
+        l.at_once = n as u32;
+    }
+    if let Some(n) = s.get("crew_at_once").and_then(|v| crew_number("crew_at_once", v)) {
+        l.crew.at_once = n;
+    }
+    if let Some(n) = s.get("crew_rounds").and_then(|v| crew_number("crew_rounds", v)) {
+        l.crew.rounds = n;
+    }
+    // The check's steps as saved; none saved, the defaults' (the window's check on the app's own source).
+    if let Some(steps) = s.get("check_steps").and_then(steps_in) {
+        l.check_steps = steps;
+    }
+    // After landing's steps as saved; none saved, the defaults' (the app's built-in steps on its own source).
+    if let Some(steps) = s.get("after_steps").and_then(steps_in) {
+        l.after_steps = steps;
+    }
+    // Saved before after landing was steps: "install" is the app's built-in steps.
+    if s.get("after").and_then(Value::as_str) == Some(OLD_INSTALL) && place == Place::Cue {
+        (l.after, l.after_steps) = ("command", app_steps());
+    }
+    // The app's built-in steps where they can't be: as if not there.
+    if refused_app_steps(&l.after_steps, place).is_err() {
+        l.after_steps.retain(|s| !app_step(s));
+    }
+    // Its other ways to land, and which is the default (desk/ways.rs).
+    (l.ways, l.way_name, l.way_default) = crate::desk::ways::read(s, place);
+}
+
+/// `of_in`'s steps made to fit their choice: your own steps with none kept are as if not picked, and a choice that
+/// isn't your own steps keeps none.
+fn settle_steps(l: &mut Lands, place: Place) {
     // Your own steps with none saved: as if not picked.
     if l.check == "command" && l.check_steps.is_empty() {
         (l.check, l.check_steps) = (defaults(place).check, defaults(place).check_steps);
@@ -578,6 +592,10 @@ pub fn of_in(c: &Value, project: &str, place: Place) -> Lands {
     if l.after != "command" {
         l.after_steps.clear();
     }
+}
+
+/// `of_in`'s where and how made to fit each other: a way to land that can't work where its items are is the default.
+fn settle_ways(l: &mut Lands, place: Place) {
     // You commit: there's no copy for it to land from.
     if l.how == "owner" {
         l.at = "shared";
@@ -591,7 +609,6 @@ pub fn of_in(c: &Value, project: &str, place: Place) -> Lands {
     if l.how == "pr" && l.at != "copy" {
         l.how = defaults(place).how;
     }
-    l
 }
 
 /// What Desk `project`'s sessions test (#780), its items working in `folder` (`cue`: a copy of Cue's own source, as
@@ -751,6 +768,28 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
     if project.trim().is_empty() {
         return Err("no project".into());
     }
+    let mut out = chosen_to_save(value, place)?;
+    steps_to_save(value, place, &mut out)?;
+    refused_pairs(&out)?;
+    // Its other ways to land (desk/ways.rs): as given, else kept as they're saved.
+    for (key, kept) in crate::desk::ways::to_save(value, stored(&crate::config::load(), project), place)? {
+        out.insert(key.into(), kept);
+    }
+    crate::config::update("project.lands", |c| {
+        let mut map = c.pointer("/project/lands").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
+        // Where its full run goes isn't on the screen: kept as it is unless given.
+        if let Some(on) = value.get(FULL_RUN_ON).or_else(|| map.get(project).and_then(|s| s.get(FULL_RUN_ON))).and_then(Value::as_str).map(str::trim).filter(|o| !o.is_empty()) {
+            out.insert(FULL_RUN_ON.into(), json!(on));
+        }
+        map[project] = Value::Object(out);
+        Some(map)
+    })?;
+    Ok(of_in(&crate::config::load(), project, place))
+}
+
+/// `save`'s choices and numbers from `value`: each part's choice that can be picked in `place`, and each number in its
+/// range; the first that can't be saved says why.
+fn chosen_to_save(value: &Value, place: Place) -> Result<Map<String, Value>, String> {
     let mut out = Map::new();
     for p in PARTS {
         let Some(k) = value.get(p.key).and_then(Value::as_str) else { continue };
@@ -767,6 +806,12 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
             out.insert(key.into(), json!(n));
         }
     }
+    Ok(out)
+}
+
+/// `save`'s check and after-landing steps from `value`, put in `out` where their choice is your own steps; steps that
+/// can't run there are refused, saying why.
+fn steps_to_save(value: &Value, place: Place, out: &mut Map<String, Value>) -> Result<(), String> {
     for (part, key, label) in [("check", "check_steps", "Check before landing"), ("after", "after_steps", "After landing")] {
         let steps = match value.get(key) {
             Some(v) => steps_in(v).ok_or(format!("{label}: at most {STEPS_MAX} steps"))?,
@@ -785,6 +830,11 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
             out.insert(key.into(), json!(steps));
         }
     }
+    Ok(())
+}
+
+/// `save`'s where and how in `out` that can't go together: refused, saying why.
+fn refused_pairs(out: &Map<String, Value>) -> Result<(), String> {
     if out.get("how").and_then(Value::as_str) == Some("owner") && out.get("where").and_then(Value::as_str).is_some_and(|w| w != "shared") {
         return Err("You commit works only in the shared folder".into());
     }
@@ -794,20 +844,7 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
     if out.get("how").and_then(Value::as_str) == Some("merge") && out.get("where").and_then(Value::as_str) == Some("shared") {
         return Err("Merge needs each item in its own copy or on a branch".into());
     }
-    // Its other ways to land (desk/ways.rs): as given, else kept as they're saved.
-    for (key, kept) in crate::desk::ways::to_save(value, stored(&crate::config::load(), project), place)? {
-        out.insert(key.into(), kept);
-    }
-    crate::config::update("project.lands", |c| {
-        let mut map = c.pointer("/project/lands").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
-        // Where its full run goes isn't on the screen: kept as it is unless given.
-        if let Some(on) = value.get(FULL_RUN_ON).or_else(|| map.get(project).and_then(|s| s.get(FULL_RUN_ON))).and_then(Value::as_str).map(str::trim).filter(|o| !o.is_empty()) {
-            out.insert(FULL_RUN_ON.into(), json!(on));
-        }
-        map[project] = Value::Object(out);
-        Some(map)
-    })?;
-    Ok(of_in(&crate::config::load(), project, place))
+    Ok(())
 }
 
 /// The setting as the Desk's lead reads it in its <desk> block, with how to change it.

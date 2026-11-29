@@ -313,7 +313,7 @@ function lpSetupLines(r) {
 }
 /** This run in a few words: "round 2 of 3 · 14m working · $1.10" while it's on; once over "2 rounds · 31m working ·
  *  waited 36h for you · $1.40". */
-const lpThisWords = (r) => [lpBandOn(r) ? lpRoundWords(r) : lpPlural((r.rounds || []).length, "round"), lpTimeWords(r), r.spent_usd ? lpUsd(r.spent_usd) : ""].filter(Boolean).join(" · ");
+const lpThisWords = (r) => [lpBandOn(r) ? lpRoundWords(r) : lpPlural((r.rounds || []).length, "round"), lpTimeWords(r), lpSpent(r) ? lpUsd(lpSpent(r)) : ""].filter(Boolean).join(" · ");
 /** Before round 1, said in place of rounds. */
 const lpNoRounds = (r) => `<div class="lb-did">${r.stop === "check" ? "Before round 1: its lead proposed a check, in Needs you." : "Before round 1: its lead is choosing how Cue tells it's done."}</div>`;
 /** A run from before Cue kept each round's work time and spend: said, instead of per-round numbers. */
@@ -331,7 +331,7 @@ function lpStopsWords(r) {
 /** Its three limits: [name, how full, used of its budget], work time by the run's clock (waiting on you isn't work). */
 const lpLimits3 = (r) => [["Rounds", r.round / (r.max_rounds || 1), `${r.round} of ${r.max_rounds}`],
   ...(r.time_min ? [["Work", (r.clock_ms || 0) / (r.time_min * 60000), `${lpDur(r.clock_ms || 0).replace(/^\d+s$/, "0m")} of ${r.time_min}m`]] : []),
-  ...(r.spend_usd ? [["Spend", (r.spent_usd || 0) / r.spend_usd, `${lpUsd(r.spent_usd)} of ${lpUsd(r.spend_usd)}`]] : [])];
+  ...(r.spend_usd ? [["Spend", (lpSpent(r) || 0) / r.spend_usd, `${lpUsd(lpSpent(r))} of ${lpUsd(r.spend_usd)}`]] : [])];
 /** The limits as three small bars side by side, each named with its numbers over it. */
 const lpLimitBars = (r) => `<div class="lb-lims">${lpLimits3(r).map(([name, part, words]) => `<div class="lb-lim"><span class="lb-lt">${name} <b>${esc(words)}</b></span><span class="lb-bar"><i style="width:${Math.round(Math.min(1, Math.max(0, part)) * 100)}%"></i></span></div>`).join("")}</div>`;
 /** On green's two choices, the loop's (from the next run while one is under way); a deleted loop's dimmed. */
@@ -455,7 +455,7 @@ function lpPageRule(l, [key, label, text]) {
  *  one marked; a click opens it. */
 function lpPageRunLine(r, x) {
   const [look] = lpState(x);
-  const said = [lpPlural((x.rounds || []).length || x.round || 0, "round"), lpTimeWords(x), x.spent_usd ? lpUsd(x.spent_usd) : ""].filter(Boolean).join(" · ");
+  const said = [lpPlural((x.rounds || []).length || x.round || 0, "round"), lpTimeWords(x), lpSpent(x) ? lpUsd(lpSpent(x)) : ""].filter(Boolean).join(" · ");
   return `<button class="lpg-run ${x.id === r.id ? "this" : ""}" data-lp-band-run="${esc(x.id)}"><span class="lb-m ${lpMark(x)}"></span><span class="lpg-when">${esc(lpPast(x.created_ms))}</span><span class="lp-pill ${look === "off" ? "" : look}">${esc(lpWord(x)[1])}</span><span class="lpg-said">${esc(said)}${x.scheduled ? "" : " · by you"}</span>${x.id === r.id ? `<span class="lpg-this">this run</span>` : ""}</button>`;
 }
 /** A note on The loop page: whole, who and when, Edit and ×; edited, its box. */

@@ -60,6 +60,10 @@ pub struct Run {
     pub clock_ms: u64,
     pub tick_ms: u64,
     pub spent_usd: f64,
+    /// What its lead's turn under way has used so far on top of `spent_usd`, priced from its transcript by the tick
+    /// (hub/loops/loop_spend.rs loop_spend_watch), so its spend moves while a round runs; 0 once the turn's cost is
+    /// counted into `spent_usd`.
+    pub live_usd: f64,
     pub tokens: u64,
     /// The lead's cost as last seen (its process's running total), and how far into its transcript tokens were read.
     pub cost_seen: f64,

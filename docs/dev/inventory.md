@@ -14,15 +14,15 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 175 (3 sync) |
-| Lock declarations (static or field) | 123 |
-| Lock acquisitions | 304 |
-| Lock-graph edges | 60 |
-| Spawn sites | 94 |
-| External calls: fs / db / process / notify / login / socket | 542 / 247 / 63 / 4 / 1 / 5 |
+| `#[tauri::command]` | 199 (3 sync) |
+| Lock declarations (static or field) | 132 |
+| Lock acquisitions | 326 |
+| Lock-graph edges | 63 |
+| Spawn sites | 98 |
+| External calls: fs / db / process / notify / login / socket | 600 / 433 / 79 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
-Modules declared but not in this checkout (not analysed): btw.rs: mod ext, db/mod.rs: mod ext, changes.rs: mod ext, hub/mod.rs: mod ext, lib.rs: mod ext.
+Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
 
 ## Commands
 
@@ -73,6 +73,8 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `desk_start` | async | `ipc/desk.rs::desk_start` | ipc::with_hub |
 | `ask_before_set` | async | `ipc/desk.rs::ask_before_set` | ipc::with_hub |
 | `desk_lands_set` | async | `ipc/desk.rs::desk_lands_set` | ipc::with_hub |
+| `desk_look` | async | `ipc/desk.rs::desk_look` | ipc::with_hub |
+| `desk_look_rows` | async | `ipc/desk.rs::desk_look_rows` | ipc::blocking |
 | `desk_model_set` | async | `ipc/desk.rs::desk_model_set` | ipc::with_hub |
 | `desk_old_copies_list` | async | `ipc/desk.rs::desk_old_copies_list` | ipc::with_hub |
 | `desk_old_copies` | async | `ipc/desk.rs::desk_old_copies` | ipc::with_hub |
@@ -86,6 +88,8 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `desk_give` | async | `ipc/desk.rs::desk_give` | ipc::with_hub |
 | `desk_member` | async | `ipc/desk.rs::desk_member` | ipc::with_hub |
 | `desk_item_act` | async | `ipc/desk.rs::desk_item_act` | ipc::with_hub |
+| `desk_item_way` | async | `ipc/desk.rs::desk_item_way` | ipc::with_hub |
+| `desk_install_log` | async | `ipc/desk.rs::desk_install_log` | ipc::blocking |
 | `desk_install_now` | async | `ipc/desk.rs::desk_install_now` | ipc::with_hub |
 | `desk_looks_right` | async | `ipc/desk.rs::desk_looks_right` | ipc::with_hub |
 | `desk_item_diff` | async | `ipc/desk.rs::desk_item_diff` | ipc::with_hub |
@@ -114,6 +118,26 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `insight_counts` | async | `ipc/insights.rs::insight_counts` | ipc::blocking |
 | `insights_summary` | async | `ipc/insights_tab.rs::insights_summary` | ipc::blocking |
 | `insight_delegate` | async | `ipc/insights_tab.rs::insight_delegate` | ipc::blocking |
+| `pick_folder` | async | `ipc/loop_folder.rs::pick_folder` | ipc::blocking |
+| `pick_file` | async | `ipc/loop_folder.rs::pick_file` | ipc::blocking |
+| `loops_list` | async | `ipc/loops.rs::loops_list` | ipc::blocking |
+| `loop_save` | async | `ipc/loops.rs::loop_save` | ipc::blocking |
+| `loop_save_live` | async | `ipc/loops.rs::loop_save_live` | ipc::blocking |
+| `loop_rules` | async | `ipc/loops.rs::loop_rules` | ipc::blocking |
+| `loop_note` | async | `ipc/loops.rs::loop_note` | ipc::with_hub |
+| `loop_note_del` | async | `ipc/loops.rs::loop_note_del` | ipc::with_hub |
+| `loop_templates` | async | `ipc/loops.rs::loop_templates` | — |
+| `loop_draft` | async | `ipc/loops.rs::loop_draft` | ipc::with_hub |
+| `loop_draft_steps` | async | `ipc/loops.rs::loop_draft_steps` | ipc::with_hub |
+| `loop_start_draft` | async | `ipc/loops.rs::loop_start_draft` | ipc::with_hub |
+| `loop_ready_draft` | async | `ipc/loops.rs::loop_ready_draft` | ipc::with_hub |
+| `loop_delete` | async | `ipc/loops.rs::loop_delete` | ipc::blocking |
+| `loop_runs` | async | `ipc/loops.rs::loop_runs` | ipc::with_hub |
+| `loop_run_diff` | async | `ipc/loops.rs::loop_run_diff` | ipc::blocking |
+| `loop_start` | async | `ipc/loops.rs::loop_start` | ipc::with_hub |
+| `loop_act` | async | `ipc/loops.rs::loop_act` | ipc::with_hub |
+| `loop_decide` | async | `ipc/loops.rs::loop_decide` | ipc::with_hub |
+| `loop_checks` | async | `ipc/loops.rs::loop_checks` | ipc::blocking |
 | `machines_list` | async | `ipc/machines.rs::machines_list` | ipc::blocking |
 | `machine_add` | async | `ipc/machines.rs::machine_add` | ipc::blocking |
 | `machine_rename` | async | `ipc/machines.rs::machine_rename` | ipc::blocking |
@@ -222,6 +246,8 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `config/cache.rs::FILE` | `Mutex<()>` | "config file" (3 sites) |
 | `config/mac.rs::Kept.facts` | `RwLock<Option<Facts>>` | "what macOS says" (2 sites) |
 | `db/handoffs.rs::Kept.kept` | `Mutex<Option<(u64,std::time::Instant,T)>>` | "a kept db answer" (2 sites) |
+| `db/loop_runs.rs::RUN_WRITES` | `std::sync::Mutex<()>` | "loop run writes" (4 sites) |
+| `db/loop_runs.rs::N` | `std::sync::OnceLock<tokio::sync::Notify>` | — |
 | `db/mod.rs::DB` | `Mutex<Option<Connection>>` | "DB" (1 sites) |
 | `desk/hub/away/away.rs::SWEEPING` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,u8>>>` | — |
 | `desk/hub/landing/found_words.rs::KEPT` | `Mutex<Option<Found>>` | "found words" (3 sites) |
@@ -264,6 +290,11 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hub/live_writes.rs::LiveWrites.worker` | `OnceLock<bool>` | — |
 | `hub/log_paths.rs::FOUND` | `std::sync::Mutex<Option<std::collections::HashMap<String,String>>>` | — |
 | `hub/log_paths.rs::FOUND` | `std::sync::Mutex<Option<std::collections::HashMap<String,String>>>` | — |
+| `hub/loops/loop_decisions.rs::CLAIMED` | `Mutex<Option<HashSet<String>>>` | "work under way" (2 sites) |
+| `hub/loops/loop_jobs.rs::JOBS` | `Mutex<Option<HashMap<String,Vec<Job>>>>` | "loop leads' jobs" (3 sites) |
+| `hub/loops/loop_owner.rs::SENT` | `Mutex<Option<HashMap<String,Vec<String>>>>` | "loop messages sent" (2 sites) |
+| `hub/loops/loop_owner.rs::OUT` | `Mutex<Option<HashMap<String,bool>>>` | "loop turns out" (4 sites) |
+| `hub/loops/loop_ready.rs::READIED` | `Mutex<Option<HashMap<String,(Instant,Ready)>>>` | "ready drafts" (2 sites) |
 | `hub/mod.rs::Hub.typing` | `Mutex<HashMap<String,std::sync::Arc<Mutex<()>>>>` | "typing gates" (1 sites) |
 | `hub/page_look.rs::WAITING` | `Mutex<Vec<(u64,mpsc::Sender<Value>)>>` | "page looks waiting" (3 sites) |
 | `hub/picking_up.rs::PickingUp.0` | `Mutex<(bool,Option<ThreadId>)>` | "hosted pickup" (2 sites) |
@@ -305,6 +336,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `logs/steps/windows.rs::SEEN` | `Mutex<Option<HashMap<String,(Instant,u64)>>>` | "AUTO_SEEN" (1 sites) |
 | `logs/turns.rs::CATCHING_UP` | `std::sync::Mutex<Option<(u64,u64)>>` | "turns CATCHING_UP" (2 sites) |
 | `logs/usage_file.rs::LAST` | `Mutex<Option<(std::path::PathBuf,Option<SystemTime>,Value)>>` | "LAST" (3 sites) |
+| `loop_awake.rs::AWAKE` | `std::sync::Mutex<Option<Hold>>` | "loop stay-awake" (1 sites) |
 | `machines/hooks/watch.rs::W` | `OnceLock<Mutex<HashMap<String,Arc<std::sync::atomic::AtomicBool>>>>` | — |
 | `machines/hooks/watch.rs::ON_REACHED` | `OnceLock<Box<dynFn(&str)+Send+Sync>>` | — |
 | `machines/log_mirror.rs::C` | `OnceLock<Mutex<HashMap<String,Copier>>>` | — |
@@ -328,6 +360,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `terminal/shells.rs::KEPT` | `std::sync::Mutex<BTreeSet<String>>` | "KEPT" (5 sites) |
 | `terminal/shells.rs::ON` | `OnceLock<()>` | — |
 | `terminal/speak.rs::Speak.0` | `Mutex<Option<ChildStdin>>` | "speak stdin" (2 sites) |
+| `terminal/spinner.rs::READS` | `Mutex<Reads>` | "spinner reads" (3 sites) |
 | `terminal/term.rs::Open.master` | `Arc<Mutex<Box<dynMasterPty+Send>>>` | "pty master" (2 sites) |
 | `terminal/term.rs::Pending.0` | `Mutex<Answer>` | "term opening" (2 sites) |
 | `terminal/term.rs::M` | `OnceLock<Mutex<Terms>>` | — |
@@ -336,7 +369,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (7 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (5 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (8 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (7 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (5 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (9 sites), "watchers" (2 sites).
 
 ## Lock graph
 
@@ -358,10 +391,13 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "db writer's marks" | "DB" |  | `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
 | "db writer's marks" | "folder facts" |  | `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "desk saves" | "DB" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `db/desk.rs::desk_put_lead` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
+| "desk saves" | "config in memory" |  | `desk/hub/turn/way.rs::Hub::desk_item_way` in a closure desk::hub::core::desk::Hub::desk_saving runs holding the lock → `desk/hub/turn/way.rs::set_way` → `config.rs::load` → `config/cache.rs::current`, takes it |
 | "desk saves" | "folder facts" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `db/desk.rs::desk_put_lead` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "desk saves" | "the hub's store" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `hub/store_access.rs::Hub::write`, takes it |
 | "hosts: a session's outbox" | "cue-host link: out" |  | `hosted/remote.rs::Remote::put` → `hosted/remote.rs::Remote::flush_locked` → `hosted/host_link.rs::HostLink::try_request`, takes it |
 | "hosts: a session's outbox" | "cue-host link: waiting" |  | `hosted/remote.rs::Remote::put` → `hosted/remote.rs::Remote::flush_locked` → `hosted/host_link.rs::HostLink::try_request`, takes it |
+| "loop run writes" | "DB" |  | `db/loop_runs.rs::save_run` → `db/loop_runs.rs::run` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
+| "loop run writes" | "folder facts" |  | `db/loop_runs.rs::save_run` → `db/loop_runs.rs::run` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "open_terms" | "pty master" |  | `terminal/term.rs::foreground`, takes it |
 | "parked saves" | "DB" |  | `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand` → `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
 | "parked saves" | "db writer's marks" |  | `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand` → `hub/live_writes.rs::LiveWrites::write`, takes it |
@@ -377,31 +413,31 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "the hub's store" | "landing now" |  | `hub/mod.rs::Hub::build_snapshot` in a closure hub::store_access::Hub::write runs holding the lock → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/landing/now_line.rs::view`, takes it |
 | "the hub's store" | "leads sweeping for Away" |  | `desk/hub/away/away.rs::Hub::desk_away_set` in a closure hub::store_access::Hub::read runs holding the lock → `desk/hub/away/away.rs::away_view` → `desk/hub/away/away.rs::is_sweeping`, takes it |
 | "typing gate" | "CLAUDE" |  | `hub/send.rs::Hub::reply` → `hub/send.rs::Hub::type_reply` → `hub/send.rs::Hub::deliver` → `hub/send.rs::Hub::send_saved_hosted` → `hub/send.rs::Hub::send_queued_now` → `terminal/keys.rs::Terminals::press_escape` → `terminal/focus/typing.rs::press_escape` → `terminal/focus/apps.rs::iterm_session_do` → `terminal/focus/apps.rs::current_tty` → `logs/live.rs::claude`, takes it |
-| "typing gate" | "DB" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand` → `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
+| "typing gate" | "DB" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand` → `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
 | "typing gate" | "FEEDS" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `terminal/focus/lines.rs::model_args` → `logs/steps/queries.rs::model_of` → `logs/steps/queries.rs::caught_up` → `logs/steps/queries.rs::open` → `logs/steps/queries.rs::find`, takes it |
 | "typing gate" | "WINDOWS" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `terminal/focus/lines.rs::model_args` → `logs/steps/queries.rs::model_of` → `logs/steps/queries.rs::caught_up` → `logs/steps/queries.rs::open` → `logs/steps/feed.rs::Feed::open` → `logs/steps/feed.rs::Head::read` → `logs/steps/feed.rs::start_of` → `logs/steps/observe.rs::Feed::observe` → `logs/steps/observe.rs::Feed::observe_claude` → `logs/steps/observe.rs::Feed::claude_usage` → `logs/steps/windows.rs::known_window`, takes it |
 | "typing gate" | "a session's feed" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `terminal/focus/lines.rs::model_args` → `logs/steps/queries.rs::model_of` → `logs/steps/queries.rs::caught_up` → `logs/steps/queries.rs::catch_up_shared`, takes it |
 | "typing gate" | "caches" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::written_on_machine` → `hub/hosted.rs::written_on_machine_known` → `machines/log_mirror.rs::written_there` → `machines/mod.rs::run` → `machines/mod.rs::ssh_command` → `machines/mod.rs::env_file`, takes it |
-| "typing gate" | "chats open" |  | `hub/send.rs::Hub::reply` → `hub/send.rs::Hub::type_reply` → `hub/send.rs::Hub::deliver` → `hub/send.rs::Hub::settle_typed` → `hub/asks.rs::Hub::terminal_ask_with` → `hub/mod.rs::Hub::notify` → `hub/mod.rs::Hub::notify_card` → `notify/mod.rs::is_read`, takes it |
-| "typing gate" | "config file" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::fork_source` → `hub/hosted.rs::forget_fork` → `config/save.rs::update_with` → `config/save.rs::save` → `config/cache.rs::hold_file`, takes it |
-| "typing gate" | "config in memory" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/crew_log.rs::project_shown_for` → `config.rs::moved` → `config.rs::load` → `config/cache.rs::current`, takes it |
+| "typing gate" | "chats open" |  | `hub/send.rs::Hub::reply` → `hub/send.rs::Hub::type_reply` → `hub/send.rs::Hub::deliver` → `hub/typed_watch.rs::Hub::settle_typed` → `hub/asks.rs::Hub::terminal_ask_with` → `hub/mod.rs::Hub::notify` → `hub/mod.rs::Hub::notify_card` → `notify/mod.rs::is_read`, takes it |
+| "typing gate" | "config file" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/mod.rs::Hub::snapshot` → `hub/mod.rs::Hub::build_snapshot` → `hub/mod.rs::settle_projects` → `config.rs::update` → `config/save.rs::update_with` → `config/save.rs::save` → `config/cache.rs::hold_file`, takes it |
+| "typing gate" | "config in memory" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/mod.rs::Hub::snapshot` → `hub/mod.rs::Hub::build_snapshot` → `config.rs::folders_put` → `config.rs::load` → `config/cache.rs::current`, takes it |
 | "typing gate" | "copies" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `machines/log_mirror.rs::local_copy`, takes it |
-| "typing gate" | "db writer's marks" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand` → `hub/live_writes.rs::LiveWrites::write`, takes it |
-| "typing gate" | "db writes" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand`, takes it |
-| "typing gate" | "folder facts" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/crew_log.rs::project_shown_for` → `model.rs::project_at` → `model.rs::project_said` → `model.rs::said_how` → `logs/repos.rs::facts` → `logs/repos.rs::Folders::facts`, takes it |
+| "typing gate" | "db writer's marks" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand` → `hub/live_writes.rs::LiveWrites::write`, takes it |
+| "typing gate" | "db writes" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand`, takes it |
+| "typing gate" | "folder facts" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand` → `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "typing gate" | "hosted pickup" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::hosted` → `hub/picking_up.rs::PickingUp::wait`, takes it |
-| "typing gate" | "landing full run" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/mod.rs::Hub::snapshot` → `hub/mod.rs::Hub::build_snapshot` → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/landing/now_line.rs::view`, takes it |
-| "typing gate" | "landing now" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/mod.rs::Hub::snapshot` → `hub/mod.rs::Hub::build_snapshot` → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/landing/now_line.rs::view`, takes it |
-| "typing gate" | "leads sweeping for Away" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/mod.rs::Hub::snapshot` → `hub/mod.rs::Hub::build_snapshot` → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/away/away.rs::away_view` → `desk/hub/away/away.rs::is_sweeping`, takes it |
+| "typing gate" | "landing full run" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/mod.rs::Hub::snapshot` → `hub/mod.rs::Hub::build_snapshot` → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/landing/now_line.rs::view`, takes it |
+| "typing gate" | "landing now" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/mod.rs::Hub::snapshot` → `hub/mod.rs::Hub::build_snapshot` → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/landing/now_line.rs::view`, takes it |
+| "typing gate" | "leads sweeping for Away" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/mod.rs::Hub::snapshot` → `hub/mod.rs::Hub::build_snapshot` → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/away/away.rs::away_view` → `desk/hub/away/away.rs::is_sweeping`, takes it |
 | "typing gate" | "machine tails" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `machines/log_mirror.rs::local_copy` → `machines/log_mirror.rs::Copier::running` → `hosted/tails.rs::tail_running`, takes it |
 | "typing gate" | "machine tails: links" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `machines/log_mirror.rs::local_copy` → `machines/log_mirror.rs::start_after` → `machines/log_mirror.rs::start` → `hosted/tails.rs::tail_start`, takes it |
-| "typing gate" | "notification sessions" |  | `hub/send.rs::Hub::reply` → `hub/send.rs::Hub::type_reply` → `hub/send.rs::Hub::deliver` → `hub/send.rs::Hub::settle_typed` → `hub/asks.rs::Hub::terminal_ask_with` → `hub/mod.rs::Hub::notify` → `hub/mod.rs::Hub::notify_card` → `notify/mod.rs::note_about`, takes it |
-| "typing gate" | "parked saves" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn`, takes it |
-| "typing gate" | "quiet sessions" |  | `hub/send.rs::Hub::reply` → `hub/send.rs::Hub::type_reply` → `hub/send.rs::Hub::deliver` → `hub/send.rs::Hub::settle_typed` → `hub/asks.rs::Hub::terminal_ask_with` → `hub/mod.rs::Hub::notify` → `hub/mod.rs::Hub::notify_card` → `notify/mod.rs::is_quiet`, takes it |
-| "typing gate" | "redraw wanted" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Redraws::mark`, takes it |
-| "typing gate" | "shown snapshot" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/redraw.rs::Hub::changed` → `hub/mod.rs::Hub::unshown` → `hub/shown.rs::Shown::forget`, takes it |
-| "typing gate" | "state drawn" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Redraws::sending`, takes it |
-| "typing gate" | "state sent" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw`, takes it |
+| "typing gate" | "notification sessions" |  | `hub/send.rs::Hub::reply` → `hub/send.rs::Hub::type_reply` → `hub/send.rs::Hub::deliver` → `hub/typed_watch.rs::Hub::settle_typed` → `hub/asks.rs::Hub::terminal_ask_with` → `hub/mod.rs::Hub::notify` → `hub/mod.rs::Hub::notify_card` → `notify/mod.rs::note_about`, takes it |
+| "typing gate" | "parked saves" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn`, takes it |
+| "typing gate" | "quiet sessions" |  | `hub/send.rs::Hub::reply` → `hub/send.rs::Hub::type_reply` → `hub/send.rs::Hub::deliver` → `hub/typed_watch.rs::Hub::settle_typed` → `hub/asks.rs::Hub::terminal_ask_with` → `hub/mod.rs::Hub::notify` → `hub/mod.rs::Hub::notify_card` → `notify/mod.rs::is_quiet`, takes it |
+| "typing gate" | "redraw wanted" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Redraws::mark`, takes it |
+| "typing gate" | "shown snapshot" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/mod.rs::Hub::unshown` → `hub/shown.rs::Shown::forget`, takes it |
+| "typing gate" | "state drawn" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Redraws::sending`, takes it |
+| "typing gate" | "state sent" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw`, takes it |
 | "typing gate" | "the hub's store" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/hosted.rs::Hub::hosted_origin` → `hub/store_access.rs::Hub::read`, takes it |
 | "working out found words" | "found words" |  | `desk/hub/landing/found_words.rs::work_out`, takes it |
 
@@ -427,6 +463,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/found_words.rs::visibility` | thread::spawn | 1 |
 | `desk/hub/landing/full_run_script.rs::ScriptRunner::start` | thread::spawn | 1 |
 | `desk/hub/landing/remote_setup.rs::ensure` | thread::spawn | 1 |
+| `desk/look.rs::github` | thread::spawn | 2 |
 | `extensions.rs::run_program` | thread::spawn | 1 |
 | `hosted/conn.rs::machine` | thread::spawn | 2 |
 | `hosted/host_link.rs::HostLink::lost` | thread::spawn | 1 |
@@ -461,6 +498,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/steps/background.rs::Feed::close_scripts` | thread::spawn | 1 |
 | `logs/steps/background.rs::Feed::helper_finished` | thread::spawn | 1 |
 | `logs/turns.rs::start` | Builder::spawn | 1 |
+| `loop_check.rs::run_for` | thread::spawn | 1 |
 | `machines/hooks/events.rs::handle` | thread::spawn | 1 |
 | `machines/hooks/watch.rs::stream` | thread::spawn | 1 |
 | `machines/hooks/watch.rs::watch` | thread::spawn | 1 |
@@ -495,6 +533,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `terminal/shell.rs::wait_capped` | thread::spawn | 1 |
 | `terminal/shells.rs::watch` | thread::spawn | 1 |
 | `terminal/speak.rs::send` | thread::spawn | 1 |
+| `terminal/spinner.rs::look` | Builder::spawn | 1 |
 | `terminal/term.rs::start` | thread::spawn | 1 |
 | `voice/talk.rs::Conversation::ask_by_the_way` | task::spawn_blocking | 1 |
 | `voice/talk.rs::Conversation::ask_by_the_way` | tokio::spawn | 1 |
@@ -506,7 +545,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (542)
+### fs (600)
 
 | In | Call | Times |
 |---|---|---|
@@ -515,6 +554,13 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `approval_trace.rs::record` | metadata | 1 |
 | `approval_trace.rs::record` | rename | 1 |
 | `changes.rs::since` | read | 1 |
+| `changes_loops.rs::diff_hash` | read | 1 |
+| `changes_loops.rs::diff_text` | read_to_string | 1 |
+| `changes_loops.rs::head_fast` | Path::is_dir | 1 |
+| `changes_loops.rs::head_fast` | Path::is_file | 1 |
+| `changes_loops.rs::head_fast` | read_to_string | 5 |
+| `changes_loops.rs::keep_all` | remove_file | 1 |
+| `changes_loops.rs::restore` | remove_file | 1 |
 | `commands.rs::yours_changed_ms` | metadata | 1 |
 | `config.rs::add_hooks` | Path::exists | 1 |
 | `config.rs::add_hooks` | copy | 1 |
@@ -654,6 +700,22 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/theirs/theirs.rs::own_part` | read_to_string | 1 |
 | `desk/hub/theirs/theirs_log.rs::read_edits` | File::open | 1 |
 | `desk/hub/theirs/theirs_log.rs::read_edits` | Path::metadata | 1 |
+| `desk/look.rs::ci_in` | read_dir | 1 |
+| `desk/look.rs::look` | Path::is_dir | 1 |
+| `desk/look.rs::read` | Path::is_file | 1 |
+| `desk/look.rs::read` | metadata | 1 |
+| `desk/look.rs::read` | read_to_string | 1 |
+| `desk/look.rs::rows` | Path::is_dir | 1 |
+| `desk/look.rs::runner` | Path::is_file | 4 |
+| `desk/look.rs::rust_or_go` | Path::is_file | 1 |
+| `desk/look.rs::scripts_in` | Path::is_file | 1 |
+| `desk/look.rs::scripts_in` | read_dir | 1 |
+| `desk/look.rs::subfolders` | Path::is_dir | 1 |
+| `desk/look.rs::subfolders` | read_dir | 1 |
+| `desk/look_sessions.rs::read_one` | File::open | 1 |
+| `desk/look_sessions.rs::read_one` | Path::metadata | 1 |
+| `desk/look_sessions.rs::transcripts` | metadata | 1 |
+| `desk/look_sessions.rs::transcripts` | read_dir | 1 |
 | `extensions.rs::activity` | read_to_string | 1 |
 | `extensions.rs::dir_of` | Path::is_file | 1 |
 | `extensions.rs::ext_reveal` | create_dir_all | 1 |
@@ -707,9 +769,20 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/log_paths.rs::codex_log` | read_dir | 4 |
 | `hub/log_paths.rs::pi_log` | Path::is_file | 1 |
 | `hub/log_paths.rs::pi_log` | read_dir | 2 |
+| `hub/loops/loop_from_chat.rs::Hub::loop_start_draft` | Path::is_dir | 1 |
+| `hub/loops/loop_from_chat.rs::check_waits_for_setup` | Path::is_dir | 1 |
+| `hub/loops/loop_from_chat.rs::made_already` | Path::is_dir | 1 |
+| `hub/loops/loop_from_chat.rs::ready_pass` | Path::is_dir | 2 |
+| `hub/loops/loop_ready.rs::rel` | canonicalize | 1 |
+| `hub/loops/loop_sched.rs::read_chat` | read_to_string | 1 |
+| `hub/loops/loop_spend.rs::priced_since` | File::open | 1 |
+| `hub/loops/loop_spend.rs::priced_since` | Path::metadata | 1 |
+| `hub/loops/loop_spend.rs::tokens_since` | File::open | 1 |
+| `hub/loops/loop_spend.rs::tokens_since` | Path::metadata | 1 |
+| `hub/loops/runner.rs::Hub::loop_begin` | metadata | 1 |
 | `hub/ports.rs::hosts` | Path::is_file | 1 |
-| `hub/starting.rs::start_hosted` | Path::exists | 1 |
-| `hub/starting.rs::start_hosted` | copy | 1 |
+| `hub/starting.rs::fork_selection` | Path::exists | 1 |
+| `hub/starting.rs::fork_selection` | copy | 1 |
 | `hub/starting.rs::start_session_with` | Path::is_dir | 1 |
 | `hub/team/mod.rs::remove_file` | remove_file | 1 |
 | `hub/team/mod.rs::repo_top` | Path::is_dir | 1 |
@@ -750,6 +823,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `install/self_install.rs::write_running` | create_dir_all | 1 |
 | `install/self_install.rs::write_running` | rename | 1 |
 | `install/self_install.rs::write_running` | write | 1 |
+| `install/self_install.rs::write_status` | rename | 1 |
+| `install/self_install.rs::write_status` | write | 1 |
 | `ipc/chat.rs::mcp_apply_clear_for` | read | 1 |
 | `ipc/chat.rs::mcp_apply_clear_for` | remove_file | 1 |
 | `ipc/chat.rs::mcp_apply_clear_for` | write | 1 |
@@ -775,6 +850,13 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/docs.rs::walk_docs` | Path::is_file | 1 |
 | `ipc/docs.rs::walk_docs` | Path::metadata | 1 |
 | `ipc/docs.rs::walk_docs` | read_dir | 1 |
+| `ipc/loop_folder.rs::cwd_in` | File::open | 1 |
+| `ipc/loop_folder.rs::folder_for` | Path::is_dir | 1 |
+| `ipc/loop_folder.rs::history_in` | Path::is_dir | 1 |
+| `ipc/loop_folder.rs::history_in` | Path::metadata | 1 |
+| `ipc/loop_folder.rs::history_in` | read_dir | 2 |
+| `ipc/loops.rs::checks_in` | Path::is_file | 2 |
+| `ipc/loops.rs::checks_in` | read_to_string | 2 |
 | `ipc/sessions.rs::delete_transcript` | Path::exists | 1 |
 | `ipc/sessions.rs::delete_transcript` | Path::is_dir | 1 |
 | `ipc/sessions.rs::delete_transcript` | read_dir | 1 |
@@ -890,6 +972,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/usage_file.rs::changed` | metadata | 1 |
 | `logs/usage_file.rs::read` | metadata | 1 |
 | `logs/usage_file.rs::read` | read_to_string | 1 |
+| `loop_check.rs::exact_name` | read_dir | 1 |
+| `loop_check.rs::missing_script` | Path::is_file | 1 |
+| `loop_check.rs::runnable` | Path::is_dir | 1 |
+| `loop_check.rs::runnable` | Path::is_file | 1 |
 | `machines/hooks/events.rs::log` | OpenOptions::new | 1 |
 | `machines/hooks/events.rs::log` | metadata | 1 |
 | `machines/hooks/events.rs::log` | rename | 1 |
@@ -973,7 +1059,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (247)
+### db (433)
 
 | In | Call | Times |
 |---|---|---|
@@ -1072,6 +1158,47 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/live.rs::save_live` | db::put_session | 1 |
 | `db/live.rs::save_live` | db::with | 1 |
 | `db/live.rs::unpark` | db::with | 1 |
+| `db/loop_runs.rs::Run::closed` | db::active | 1 |
+| `db/loop_runs.rs::Run::closed` | db::needs_you | 1 |
+| `db/loop_runs.rs::Run::holds_next` | db::live | 1 |
+| `db/loop_runs.rs::Run::holds_next` | db::waits_on_you | 1 |
+| `db/loop_runs.rs::Run::live` | db::active | 1 |
+| `db/loop_runs.rs::Run::note_waits` | db::ask_closed | 1 |
+| `db/loop_runs.rs::Run::note_waits` | db::needs_you | 1 |
+| `db/loop_runs.rs::run` | db::with | 1 |
+| `db/loop_runs.rs::runs` | db::with | 1 |
+| `db/loop_runs.rs::save_run` | db::run | 1 |
+| `db/loop_runs.rs::save_run` | db::take_edit | 1 |
+| `db/loop_runs.rs::save_run` | db::write_run | 1 |
+| `db/loop_runs.rs::save_run_unless` | db::run | 1 |
+| `db/loop_runs.rs::save_run_unless` | db::take_edit | 1 |
+| `db/loop_runs.rs::save_run_unless` | db::write_run | 1 |
+| `db/loop_runs.rs::update_run` | db::run | 1 |
+| `db/loop_runs.rs::update_run` | db::write_run | 1 |
+| `db/loop_runs.rs::update_run_if` | db::run | 1 |
+| `db/loop_runs.rs::update_run_if` | db::write_run | 1 |
+| `db/loop_runs.rs::write_run` | db::note_waits | 1 |
+| `db/loop_runs.rs::write_run` | db::runs_saved | 1 |
+| `db/loop_runs.rs::write_run` | db::with | 1 |
+| `db/loops.rs::More::default` | db::signoff_default | 1 |
+| `db/loops.rs::add_note` | db::capped | 1 |
+| `db/loops.rs::add_note` | db::notes | 1 |
+| `db/loops.rs::add_note` | db::same_words | 2 |
+| `db/loops.rs::add_note` | db::with | 1 |
+| `db/loops.rs::delete_loop` | db::with | 2 |
+| `db/loops.rs::delete_note` | db::with | 1 |
+| `db/loops.rs::edit_note` | db::capped | 1 |
+| `db/loops.rs::edit_note` | db::with | 1 |
+| `db/loops.rs::glob_match` | db::m | 1 |
+| `db/loops.rs::loops` | db::stored_loops | 1 |
+| `db/loops.rs::loops` | db::with | 1 |
+| `db/loops.rs::m` | db::m | 4 |
+| `db/loops.rs::notes` | db::with | 1 |
+| `db/loops.rs::outside` | db::glob_match | 1 |
+| `db/loops.rs::save_loop` | db::loops | 1 |
+| `db/loops.rs::save_loop` | db::with | 1 |
+| `db/loops.rs::stored_loops` | db::notes | 1 |
+| `db/loops.rs::stored_loops` | db::with | 1 |
 | `db/mod.rs::attempt` | db::open | 1 |
 | `db/mod.rs::attempt` | db::path | 1 |
 | `db/mod.rs::rewrite_paths` | db::with | 1 |
@@ -1149,6 +1276,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/turn/act.rs::Hub::desk_kept_pickup` | db::desk_drop_kept | 1 |
 | `desk/hub/turn/asked.rs::Hub::desk_prompt_taken` | db::desk_sent_to | 1 |
 | `desk/hub/turn/features.rs::Hub::feature_pieces_on_disk` | db::desk_get_item | 1 |
+| `desk/hub/turn/said.rs::from_loop_run` | db::loops | 1 |
+| `desk/hub/turn/said.rs::from_loop_run` | db::run | 1 |
+| `desk/hub/turn/way.rs::Hub::desk_item_way` | db::desk_put_item | 1 |
 | `hub/cache_tick.rs::ahead_would` | db::ahead_watched | 1 |
 | `hub/cache_tick.rs::ahead_would` | db::handoff | 1 |
 | `hub/cache_tick.rs::cold_soon` | db::handoff | 1 |
@@ -1168,6 +1298,110 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/live_writes.rs::LiveWrites::write` | db::save_ended | 1 |
 | `hub/live_writes.rs::LiveWrites::write` | db::unpark | 1 |
 | `hub/live_writes.rs::save_live` | db::save_live | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_act` | db::run | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_act` | db::update_run | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_count_stray` | db::runs | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_discard` | db::runs | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_fixes` | db::update_run | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_held_over` | db::run | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_hold` | db::run | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_more` | db::blocking | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_more` | db::update_run | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_resume` | db::update_run | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_stop_act` | db::run | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_use_check` | db::loops | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_use_check` | db::save_loop | 1 |
+| `hub/loops/loop_acts.rs::Hub::loop_use_check` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_answer` | db::run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_answer` | db::update_run | 2 |
+| `hub/loops/loop_decisions.rs::Hub::loop_answer_stop` | db::live | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_answer_stop` | db::needs_you | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_answer_stop` | db::run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_answer_stop` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_answers_wait` | db::run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_asking` | db::run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_asks_or_answered` | db::run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_carry_on_answered` | db::run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_carry_on_answered` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_change` | db::run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_change` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_change_waits` | db::run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_changes_back` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_cut_in` | db::run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_decide` | db::run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_decide` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_edit_sent` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_flag_risky` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_mark_one_way` | db::run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_mark_one_way` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_said` | db::runs | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_said` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_sees_command` | db::runs | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_sees_command` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_send_round` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_take_changes` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::Hub::loop_take_edit` | db::update_run | 1 |
+| `hub/loops/loop_decisions.rs::cue_one_way` | db::glob_match | 1 |
+| `hub/loops/loop_from_chat.rs::Hub::lead_here` | db::live | 1 |
+| `hub/loops/loop_from_chat.rs::Hub::lead_here` | db::runs | 1 |
+| `hub/loops/loop_from_chat.rs::Hub::lead_here` | db::waits_on_you | 1 |
+| `hub/loops/loop_from_chat.rs::Hub::loop_start_draft` | db::delete_loop | 1 |
+| `hub/loops/loop_from_chat.rs::Hub::loop_start_draft` | db::update_run | 1 |
+| `hub/loops/loop_jobs.rs::Hub::loop_jobs_changed` | db::runs | 1 |
+| `hub/loops/loop_jobs.rs::Hub::loop_jobs_no_wake` | db::run | 1 |
+| `hub/loops/loop_notes.rs::Hub::loop_learned` | db::add_note | 1 |
+| `hub/loops/loop_notes.rs::Hub::loop_learned` | db::notes | 1 |
+| `hub/loops/loop_notes.rs::Hub::loop_learned` | db::runs | 1 |
+| `hub/loops/loop_outside.rs::Hub::loop_sees` | db::live | 1 |
+| `hub/loops/loop_outside.rs::Hub::loop_sees` | db::runs | 1 |
+| `hub/loops/loop_outside.rs::Hub::loop_sees` | db::update_run | 1 |
+| `hub/loops/loop_owner.rs::Hub::loop_taken` | db::runs | 1 |
+| `hub/loops/loop_quiet.rs::Hub::loop_mate_quiet` | db::runs | 1 |
+| `hub/loops/loop_quiet.rs::Hub::loop_mate_quiet` | db::update_run | 1 |
+| `hub/loops/loop_report.rs::Hub::loop_desk` | db::loops | 1 |
+| `hub/loops/loop_report.rs::report_message` | db::loops | 1 |
+| `hub/loops/loop_round.rs::Hub::loop_check` | db::run | 2 |
+| `hub/loops/loop_round.rs::Hub::loop_gate` | db::glob_match | 2 |
+| `hub/loops/loop_round.rs::Hub::loop_gate` | db::outside | 1 |
+| `hub/loops/loop_round.rs::Hub::loop_gate_shared` | db::runs | 1 |
+| `hub/loops/loop_round.rs::Hub::loop_green` | db::glob_match | 1 |
+| `hub/loops/loop_round.rs::Hub::loop_green` | db::save_run_unless | 1 |
+| `hub/loops/loop_round.rs::Hub::loop_limit_over` | db::run | 1 |
+| `hub/loops/loop_round.rs::Hub::loop_review` | db::blocking | 2 |
+| `hub/loops/loop_round.rs::Hub::loop_review` | db::run | 2 |
+| `hub/loops/loop_sched.rs::Hub::loop_let_next` | db::loops | 1 |
+| `hub/loops/loop_sched.rs::Hub::loop_let_next` | db::update_run | 1 |
+| `hub/loops/loop_sched.rs::Hub::loop_let_next` | db::waits_on_you | 1 |
+| `hub/loops/loop_sched.rs::Hub::loop_sched_start` | db::holds_next | 1 |
+| `hub/loops/loop_sched.rs::Hub::loop_sched_start` | db::runs | 1 |
+| `hub/loops/loop_sched.rs::Hub::loop_sched_start` | db::save_run | 1 |
+| `hub/loops/loop_sched.rs::Hub::loops_schedule` | db::holds_next | 1 |
+| `hub/loops/loop_sched.rs::Hub::loops_schedule` | db::loops | 1 |
+| `hub/loops/loop_sched.rs::Hub::loops_schedule` | db::runs | 1 |
+| `hub/loops/loop_sched.rs::Hub::loops_schedule` | db::save_loop | 2 |
+| `hub/loops/loop_spend.rs::Hub::loop_spend_warn` | db::update_run | 1 |
+| `hub/loops/loop_spend.rs::Hub::loop_spend_watch` | db::run | 2 |
+| `hub/loops/loop_spend.rs::Hub::loop_spend_watch` | db::update_run | 1 |
+| `hub/loops/mod.rs::Hub::leads_loop` | db::live | 1 |
+| `hub/loops/mod.rs::Hub::leads_loop` | db::runs | 1 |
+| `hub/loops/mod.rs::Hub::loops_touching` | db::runs | 1 |
+| `hub/loops/runner.rs::Hub::loop_begin` | db::live | 1 |
+| `hub/loops/runner.rs::Hub::loop_begin` | db::notes | 1 |
+| `hub/loops/runner.rs::Hub::loop_begin` | db::runs | 1 |
+| `hub/loops/runner.rs::Hub::loop_begin` | db::save_loop | 1 |
+| `hub/loops/runner.rs::Hub::loop_begin` | db::save_run | 1 |
+| `hub/loops/runner.rs::Hub::loop_mates_done` | db::runs | 1 |
+| `hub/loops/runner.rs::Hub::loop_runs` | db::runs | 1 |
+| `hub/loops/runner.rs::Hub::loop_runs` | db::with_history | 1 |
+| `hub/loops/runner.rs::Hub::loop_save` | db::save_run | 1 |
+| `hub/loops/runner.rs::Hub::loop_stray_turn` | db::runs | 1 |
+| `hub/loops/runner.rs::Hub::loop_time_up` | db::run | 1 |
+| `hub/loops/runner.rs::Hub::loop_turn_ended` | db::runs | 1 |
+| `hub/loops/runner.rs::Hub::loops_carry_on` | db::runs | 2 |
+| `hub/loops/runner.rs::Hub::loops_tick` | db::runs | 2 |
+| `hub/loops/runner.rs::later_work` | db::live | 1 |
+| `hub/loops/runner.rs::review_message` | db::blocking | 1 |
+| `hub/loops/runner.rs::tick_clock` | db::ask_closed | 1 |
 | `hub/mod.rs::Hub::with_ports` | db::answers_since | 1 |
 | `hub/mod.rs::Hub::with_ports` | db::history | 1 |
 | `hub/mod.rs::Hub::with_ports` | db::live | 1 |
@@ -1178,7 +1412,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/resuming.rs::closed_record` | db::ended_session | 1 |
 | `hub/saves.rs::Hub::save_queued_review` | db::queue_review | 1 |
 | `hub/saves.rs::Hub::save_queued_review` | db::unqueue_review | 1 |
-| `hub/sessions.rs::Hub::chat_log` | db::session_log_page | 1 |
 | `hub/sessions.rs::Hub::closed` | db::closed | 1 |
 | `hub/sessions.rs::Hub::setting_changed` | db::history | 1 |
 | `hub/turn_end.rs::Hub::tell_turn_ended` | db::handoff | 1 |
@@ -1194,6 +1427,30 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/insights_tab.rs::summary` | db::insight_counts | 1 |
 | `ipc/insights_tab.rs::summary` | db::start_contexts | 1 |
 | `ipc/insights_tab.rs::summary` | db::turns_since | 1 |
+| `ipc/loop_folder.rs::folder_for` | db::closed | 1 |
+| `ipc/loops.rs::check_more` | db::glob_match | 2 |
+| `ipc/loops.rs::drop_note` | db::delete_note | 1 |
+| `ipc/loops.rs::keep_marks` | db::loops | 1 |
+| `ipc/loops.rs::keep_note` | db::add_note | 1 |
+| `ipc/loops.rs::keep_note` | db::edit_note | 1 |
+| `ipc/loops.rs::loop_delete` | db::delete_loop | 1 |
+| `ipc/loops.rs::loop_run_diff` | db::runs | 1 |
+| `ipc/loops.rs::loop_templates` | db::templates | 1 |
+| `ipc/loops.rs::pause_schedule` | db::loops | 1 |
+| `ipc/loops.rs::save_checked` | db::live | 1 |
+| `ipc/loops.rs::save_checked` | db::loops | 1 |
+| `ipc/loops.rs::save_checked` | db::runs | 1 |
+| `ipc/loops.rs::save_live` | db::live | 1 |
+| `ipc/loops.rs::save_live` | db::runs | 1 |
+| `ipc/loops.rs::save_to_run` | db::live | 1 |
+| `ipc/loops.rs::save_to_run` | db::loops | 1 |
+| `ipc/loops.rs::save_to_run` | db::update_run_if | 1 |
+| `ipc/loops.rs::save_valid` | db::save_loop | 1 |
+| `ipc/loops.rs::set_rule` | db::loops | 1 |
+| `ipc/loops.rs::start_with` | db::live | 1 |
+| `ipc/loops.rs::start_with` | db::loops | 1 |
+| `ipc/loops.rs::start_with` | db::runs | 1 |
+| `ipc/loops.rs::start_with` | db::save_loop | 1 |
 | `ipc/sessions.rs::delete` | db::ended_session | 1 |
 | `ipc/settings.rs::set_draft` | db::set_draft | 1 |
 | `logs/steps/windows.rs::auto_compact_seen` | db::auto_compacts | 1 |
@@ -1202,12 +1459,13 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/turns.rs::read_so_far` | db::turns_read | 1 |
 | `startup/mod.rs::settle_folder_and_hooks` | db::rewrite_paths | 1 |
 
-### process (63)
+### process (79)
 
 | In | Call | Times |
 |---|---|---|
 | `btw.rs::asked_for` | /bin/kill | 1 |
 | `btw.rs::run_full` | (program computed) | 1 |
+| `btw_loops.rs::ask_reviewer` | (program computed) | 1 |
 | `chaos/ssh.rs::end_ssh_children` | /bin/ps | 1 |
 | `chaos/ssh.rs::refused` | /bin/sh | 1 |
 | `commands.rs::read_folder` | (program computed) | 1 |
@@ -1218,6 +1476,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/pr.rs::Hub::gh` | (program computed) | 1 |
 | `desk/hub/landing/pr.rs::Hub::net_git` | (program computed) | 1 |
 | `desk/lands.rs::run_steps_seen` | (program computed) | 1 |
+| `desk/look.rs::Git::run` | (program computed) | 1 |
+| `desk/look.rs::github` | (program computed) | 2 |
 | `extensions.rs::ext_reveal` | /usr/bin/open | 1 |
 | `extensions.rs::run_program` | (program computed) | 1 |
 | `extensions.rs::run_program` | /bin/kill | 1 |
@@ -1227,10 +1487,15 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hosted/launch.rs::command` | (program computed) | 1 |
 | `hosted/running.rs::Running::end_left` | /bin/ps | 1 |
 | `hosted/running.rs::end_leftovers` | /bin/ps | 1 |
+| `hub/loops/loop_from_chat.rs::from_local_main` | git | 2 |
+| `hub/loops/loop_from_chat.rs::local_main` | git | 2 |
+| `hub/loops/loop_from_chat.rs::made_already` | git | 2 |
 | `install/live_ui.rs::copy_out` | /usr/bin/tar | 1 |
 | `install/live_ui.rs::run_check` | (program computed) | 1 |
 | `install/live_ui.rs::take_in` | /usr/bin/tar | 1 |
 | `install/self_install.rs::start_in` | /bin/bash | 1 |
+| `ipc/loop_folder.rs::pick_file` | /usr/bin/osascript | 1 |
+| `ipc/loop_folder.rs::pick_folder` | /usr/bin/osascript | 1 |
 | `ipc/restore.rs::pane_screen` | (program computed) | 1 |
 | `ipc/settings.rs::copy_text` | /usr/bin/pbcopy | 1 |
 | `ipc/settings.rs::open_link` | /usr/bin/open | 1 |
@@ -1239,6 +1504,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/live.rs::origin_of` | /bin/ps | 1 |
 | `logs/live.rs::throwaway` | /bin/ps | 1 |
 | `logs/live.rs::tty_of` | /bin/ps | 1 |
+| `loop_awake.rs::Hold::start` | /usr/bin/caffeinate | 1 |
+| `loop_check.rs::run_for` | (program computed) | 1 |
+| `loop_check.rs::runnable` | (program computed) | 1 |
 | `machines/mod.rs::end_streams` | /bin/ps | 1 |
 | `machines/mod.rs::ssh` | (program computed) | 1 |
 | `notify/sounds.rs::preview` | /usr/bin/afplay | 1 |
@@ -1263,6 +1531,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `terminal/shells.rs::tmux` | (program computed) | 1 |
 | `terminal/shells.rs::what` | /bin/ps | 1 |
 | `terminal/speak.rs::send` | (program computed) | 1 |
+| `terminal/spinner.rs::capture` | (program computed) | 1 |
 | `uploads.rs::clipboard_has_image` | osascript | 1 |
 | `uploads.rs::clipboard_image` | osascript | 2 |
 | `uploads.rs::clipboard_image` | sips | 1 |
@@ -1301,23 +1570,18 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 
 | Function |  |  |
 |---|---|---|
-| `src-tauri/src/desk/hub/core/desk.rs::desk_done` |  |  |
-| `src-tauri/src/desk/hub/landing/install_shown.rs::desk_lead_install` |  |  |
-| `src-tauri/src/desk/lands.rs::of_in` |  |  |
-| `src-tauri/src/desk/parse.rs::one` |  |  |
 | `src-tauri/src/hosted/compat_tests.rs::compat_a_two_part_request_becomes_a_team_of_two_on_its_own_and_one_is_committed` | test |  |
 | `src-tauri/src/hosted/machine_tests.rs::live_on_a_real_machine_claude_code_asks_runs_a_command_past_a_dropped_connection_and_is_picked_up_after_a_restart` | test |  |
 | `src-tauri/src/hub/hand_off.rs::a_hand_off_goes_ahead_only_where_you_turned_it_on_and_holds_where_typing_could_hurt` | test |  |
 | `src-tauri/src/hub/hand_off.rs::in_a_project_whose_desk_has_a_live_lead_cue_asks_by_context_and_what_a_session_holds` | test |  |
 | `src-tauri/src/hub/sessions.rs::a_parked_session_is_kept_through_a_restart_and_comes_back_whole` | test |  |
-| `src-tauri/src/hub/starting.rs::start_hosted` |  |  |
 | `src-tauri/src/logs/steps/tests/agents.rs::a_background_agent_sent_a_message_after_it_finished_is_at_work_again_until_it_reports_again` | test |  |
 | `src-tauri/src/logs/steps/tests/agents.rs::a_background_agent_shows_at_work_under_its_step_until_its_session_hears_it_finished` | test |  |
 | `src-tauri/src/machines/hooks/tests.rs::a_checked_tool_call_on_a_machine_waits_for_cue_or_is_stopped_once_cue_had_it` | test |  |
 | `src-tauri/src/testing/tests/desk_away.rs::each_away_stretch_is_kept_with_what_moved_the_calls_and_what_was_held` | test |  |
 | `src-tauri/src/testing/tests/desk_feed.rs::every_desk_change_names_you_to_the_lead` | test |  |
-| `ui/desk/c.js::deskCList` |  |  |
-| `ui/lands.js::(anonymous)` |  |  |
+| `src-tauri/src/testing/tests/desk_pause.rs::a_paused_desk_holds_its_sessions_and_queue_and_resume_picks_them_up` | test |  |
+| `src-tauri/src/testing/tests/loops/loops_fixes.rs::a_result_waiting_for_review_lets_the_next_scheduled_run_go_but_a_question_holds_it` | test |  |
 
 Files over 1000 lines: .
 

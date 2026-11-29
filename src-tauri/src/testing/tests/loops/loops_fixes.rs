@@ -296,3 +296,32 @@ fn a_result_waiting_for_review_lets_the_next_scheduled_run_go_but_a_question_hol
     w.settle();
     assert_eq!(runs_of(&l).len(), 3, "held again while it works");
 }
+
+#[test]
+fn spend_and_time_move_while_a_round_runs_and_settle_when_its_turn_ends() {
+    // #985: Money stayed at its first figure for a whole round; it counted only at a turn's end. Without a limit too.
+    let w = World::new();
+    let dir = repo(&w, "proj", "feature");
+    let run = start(&w, &dir, |l| l.more.spend_usd = 0.0);
+    let sid = run.session_id.clone();
+    replies(&w, &sid, "m1", 50_000); // $1.00 so far, mid-turn
+    w.clock().advance(30_000);
+    w.hub().loops_tick();
+    w.settle();
+    let r = now(&run.id);
+    assert_eq!(r.status, "working");
+    assert!((r.live_usd - 1.0).abs() < 1e-6, "the turn under way, priced as it goes: {}", r.live_usd);
+    assert!(r.spent_usd.abs() < 1e-9, "nothing counted yet: {}", r.spent_usd);
+    replies(&w, &sid, "m2", 25_000); // $1.50
+    w.clock().advance(40_000);
+    w.hub().loops_tick();
+    w.settle();
+    let r = now(&run.id);
+    assert!((r.live_usd - 1.5).abs() < 1e-6, "{}", r.live_usd);
+    assert!(r.clock_ms >= 60_000, "its work time moved on: {}", r.clock_ms);
+    // Its turn ends: what it cost is counted, and the live part goes back to 0 (not counted twice).
+    turn_ends_saying(&w, &sid, "Done with round 1.");
+    let r = now(&run.id);
+    assert!(r.live_usd.abs() < 1e-9, "{}", r.live_usd);
+    assert!((r.spent_usd - 0.1).abs() < 1e-9, "{}", r.spent_usd);
+}

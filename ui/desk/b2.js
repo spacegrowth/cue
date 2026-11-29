@@ -103,7 +103,8 @@ function deskB2Status(i) {
   // A big feature nobody holds (#282): how many of its pieces are done, and a thin bar of it; its pieces are on its page.
   if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && i.state !== "needs_you" && i.state !== "to_check") return [deskFeatBar(i), false];
   if (i.state === "to_check") {
-    if (deskInstallWait(i)) return ["Waiting for install", false];
+    // When the next install takes it (#999), counting down, once one is due.
+    if (deskInstallWait(i)) { const w = deskInstallWhen(state.desk?.install_at || 0); return [`Waiting for install${w ? ` · ${w}` : ""}`, false]; }
     if (deskUncommitted(i)) return ["Not on main yet", false];
     // Changes left on its branch, its mocks' canvas, or in the app since Cue checked it there with what to try: the
     // old row's check line (#436, #448, #526).

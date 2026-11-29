@@ -139,7 +139,7 @@ function lpvEnd(r) {
   const head = lpWaitsOnYou(r) ? `Waiting on you: ${lpAsks(r)}` : r.status === "stopped" ? lpStopHead(r) : lpOutcome(r);
   const why = r.status === "stopped" && r.why && r.stop !== "ask" ? `<div class="lpv-meta">${esc(r.why)}</div>` : "";
   const work = r.status === "committed" ? `committed${r.branch ? ` on ${lpvCmd(r.branch)}` : ""}${r.commit ? ` as ${lpvCmd(lpSha(r.commit))}` : ""}` : r.status === "discarded" ? "its changes were thrown away" : r.status === "aside" ? "its changes were kept as they are" : r.status === "green" ? "nothing is committed yet" : "";
-  const at = r.ended_ms ? `${lpClock(r.ended_ms)} · ${lpDur(r.clock_ms || 0)} working · ${lpUsd(r.spent_usd || 0)}` : "";
+  const at = r.ended_ms ? `${lpClock(r.ended_ms)} · ${lpDur(r.clock_ms || 0)} working · ${lpUsd(lpSpent(r) || 0)}` : "";
   return `<span>${esc(head[0].toUpperCase() + head.slice(1))}</span>${why}${work ? `<div>${work}</div>` : ""}${at ? `<div class="lpv-meta">${esc(at)}</div>` : ""}`;
 }
 /** Rules: its four rules in words, its limits, what it does once it passes, where it runs; Edit rules, its schedule,
@@ -166,7 +166,7 @@ function lpvCrew(r) {
 }
 /** Runs: each run of the loop, newest first; one picked shows on the page. */
 function lpvRuns(e, r) {
-  return e.runs.map((x) => `<button class="lpv-run${x.id === r.id ? " on" : ""}" data-lpv-run="${esc(x.id)}"><span class="lpv-k">${esc(lpRanWhen(x))}</span><span class="lpv-rb"><span>${esc(lpLive(x) ? lpDoing(x) : lpOutcome(x))}</span><span class="lpv-meta">${esc([lpPlural((x.rounds || []).length, "round"), lpTimeWords(x), x.spent_usd ? lpUsd(x.spent_usd) : ""].filter(Boolean).join(" · "))}</span></span></button>`).join("");
+  return e.runs.map((x) => `<button class="lpv-run${x.id === r.id ? " on" : ""}" data-lpv-run="${esc(x.id)}"><span class="lpv-k">${esc(lpRanWhen(x))}</span><span class="lpv-rb"><span>${esc(lpLive(x) ? lpDoing(x) : lpOutcome(x))}</span><span class="lpv-meta">${esc([lpPlural((x.rounds || []).length, "round"), lpTimeWords(x), lpSpent(x) ? lpUsd(lpSpent(x)) : ""].filter(Boolean).join(" · "))}</span></span></button>`).join("");
 }
 /** The day's frame on the right, as the Desk's page (deskPage), without its Hide panel: back, the icon and name, Now,
  *  the body and the foot. */
@@ -190,7 +190,7 @@ const lpvCheckShort = (rd) => (rd.passed != null && rd.failed != null ? `${rd.pa
 /** Spend: rounds, time and money, each used of its budget (before a run: its budget, none used); amber from 80%. */
 function lpvSpend(l, r) {
   const x = r || l || {}, max = x.max_rounds || LP_ROUNDS, min = x.time_min || LP_TIME, usd = x.spend_usd || LP_SPEND;
-  const used = r ? [r.round || 0, Math.round((r.clock_ms || 0) / 60000), r.spent_usd || 0] : [0, 0, 0];
+  const used = r ? [r.round || 0, Math.round((r.clock_ms || 0) / 60000), lpSpent(r) || 0] : [0, 0, 0];
   const bar = (name, part, words) => { const p = Math.min(1, Math.max(0, part)); return `<div class="lpv-lim"><span class="lpv-kk">${name}</span><span class="lpv-bar"><i class="${p >= 0.8 ? "amb" : ""}" style="width:${Math.round(p * 100)}%"></i></span><b>${esc(words)}</b></div>`; };
   const strip = lpvStrip(r, max);
   const rounds = strip ? `<div class="lpv-lim lpv-rlim"><span class="lpv-kk">Rounds</span>${strip}<b>${esc(`${used[0]} of ${max}`)}</b></div>` : bar("Rounds", used[0] / max, `${used[0]} of ${max}`);
@@ -263,7 +263,7 @@ function lpvResumeWords(r) {
   const of = `round ${k} of ${max}`;
   if (r.stop === "rounds") return `Resume gives it one more round, round ${k}.`;
   if (r.stop === "time") return `Resume gives it 15 more minutes and runs ${of}.`;
-  if (r.stop === "spend") { const per = (r.spent_usd || 0) / Math.max(1, r.round || 1); return `Resume raises spend to ${lpUsd(Math.round(((r.spent_usd || 0) + Math.max(per, 1)) * 100) / 100)} and runs ${of}.`; }
+  if (r.stop === "spend") { const per = (lpSpent(r) || 0) / Math.max(1, r.round || 1); return `Resume raises spend to ${lpUsd(Math.round(((lpSpent(r) || 0) + Math.max(per, 1)) * 100) / 100)} and runs ${of}.`; }
   return last?.pass === false ? `Resume runs ${of}: it fixes what the check still fails.` : `Resume runs ${of}: it carries on with the goal.`;
 }
 /** The right column for a picked loop (#952, option B on #951): one white card, This loop, with its own tabs. Now:
@@ -282,7 +282,7 @@ function lpvRight(e) {
   else if (tab === "runs") body = r ? lpvRuns(e, r) : `<div class="dk-empty">It hasn't run yet.</div>`;
   else if (l?.schedule?.every && !(r && (lpLive(r) || lpNeeds(r)))) {
     // A scheduled loop between runs: when it runs and how its last run went.
-    const lastRun = r ? `${lpRanWhen(r)} · ${lpOutcome(r)}${r.spent_usd ? ` · ${lpUsd(r.spent_usd)}` : ""}` : "Not yet.";
+    const lastRun = r ? `${lpRanWhen(r)} · ${lpOutcome(r)}${lpSpent(r) ? ` · ${lpUsd(lpSpent(r))}` : ""}` : "Not yet.";
     body = `${lpNoFolderLine(l)}${sec("Runs", `<div class="lpv-txt">${esc(lpWhen(l)[0].toUpperCase() + lpWhen(l).slice(1))}${l.cwd ? `, in <span class="lp-mono">${esc(homeless(l.cwd))}</span>` : ""}</div>`)}`
       + `${sec("Last run", `<div class="lpv-txt">${esc(lastRun)}</div>`)}<div class="lpv-rcb">${lpvActs(l, null)}${lpEditable(l.id) ? `<button class="btn small" data-lp-edit="${esc(l.id)}">Edit</button>` : ""}</div>`;
   } else {
@@ -440,12 +440,20 @@ function lpvBrief(goal, key) {
   const more = long ? `<button class="mg-lk lpv-brief-more" data-lpv-brief="${esc(key)}">${open ? "Show less" : "Show all"}</button>` : "";
   return `<div class="cv-you-text lpv-brief">${top}<div class="lpv-brief-b msg${long && !open ? " folded" : ""}">${md(body, { cue: false })}</div>${more}</div>`;
 }
+/** Whether `t` is one of Cue's messages that start the loop: its goal, then Cue's rules for it. Two can come: the
+ *  ask for a check before round 1 (src-tauri/src/hub/loops/runner.rs, "Before any work, Cue needs a shell command"),
+ *  then round 1 itself once you chose one. */
+const lpvIsStart = (r, t) => !!r.goal && t.startsWith(`${r.goal}\n\n`) && t.includes("This is a loop Cue runs");
+/** When the chat's first start message was sent (lpvChat reads it before each draw): only that one is drawn as the
+ *  brief, "You · started the loop"; a later one is round 1 starting (#985: the goal showed twice). */
+let lpvStartAt = null;
 function lpvCueSaid(r, e) {
   const t = deskSaid(String(e?.text ?? "")).trim();
   if (!t) return null;
   const div = (w) => `<div class="lpv-div">${esc(w)}</div>`;
   const you = (text, note = "") => `<div class="cv-you lpv-you"><div class="cv-you-text">${esc(text).replace(/\n/g, "<br>")}</div><div class="mg-f"><span class="mg-st">You${note}${e.at_ms ? ` · ${ago(e.at_ms)} ago` : ""}</span></div></div>`;
-  if (r.goal && t.startsWith(`${r.goal}\n\n`) && t.includes("This is a loop Cue runs")) {
+  if (lpvIsStart(r, t) && lpvStartAt != null && e.at_ms !== lpvStartAt) return `<div class="lpv-div"><span><b>Round 1</b> started</span></div>`;
+  if (lpvIsStart(r, t)) {
     const foot = `<div class="mg-f"><span class="mg-st">You · started the loop${e.at_ms ? ` · ${ago(e.at_ms)} ago` : ""}</span></div>`;
     return `<div class="cv-you lpv-you">${lpvBrief(r.goal, r.id || r.session_id || "")}${foot}</div>`;
   }
@@ -472,6 +480,7 @@ function lpvChat(e, r) {
   const rd = deskReader(s, asking || null);
   if (rd) return ["", rd];
   if (lpvChatSid !== sid) { lpvChatSid = sid; lpvChatEnd = true; }
+  lpvStartAt = conversation(null, s).find((m) => m.role === "you" && lpvIsStart(r, deskSaid(String(m.text ?? "")).trim()))?.at_ms ?? null;
   // Cue's round messages stay in this chat as its bands (option B): not moved out to Activity as a Desk chat moves Cue's.
   const rows = deskChatRows(s, { dkOut: false, you: (m, n) => lpvCueSaid(r, m) || (typeof deskCueNote === "function" ? deskCueNote(m, n) : null) }), where = whereNow(null, s);
   const foot = asking ? `<div class="dk-ask">${askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }))}</div>` : lpvBox(sid, s);

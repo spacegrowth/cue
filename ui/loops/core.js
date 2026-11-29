@@ -266,7 +266,10 @@ const lpUsd = (v) => `$${Number(v || 0) >= 100 || Number.isInteger(Number(v || 0
 const lpTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n || 0));
 /** What it has used of its limits: "12m of 45m work · $1.20 of $10". Its time limit is work time (the run's clock,
  *  which stops while it waits on you), never the time on the wall. */
-const lpUsed = (r) => `${lpDur(r.clock_ms || 0)} of ${r.time_min || LP_TIME}m work · ${lpUsd(r.spent_usd)} of ${lpUsd(r.spend_usd || LP_SPEND)}`;
+/** What run `r` has spent: its counted turns, and while it runs, what its lead's turn under way has used so far
+ *  (src-tauri/src/hub/loops/loop_spend.rs live_usd, priced each half minute), so Money moves during a round. */
+const lpSpent = (r) => (r?.spent_usd || 0) + (LP_ACTIVE.includes(r?.status) ? r?.live_usd || 0 : 0);
+const lpUsed = (r) => `${lpDur(r.clock_ms || 0)} of ${r.time_min || LP_TIME}m work · ${lpUsd(lpSpent(r))} of ${lpUsd(r.spend_usd || LP_SPEND)}`;
 /** How long it waited on you, to now for a wait still open (src-tauri/src/db/loops.rs Run.waited_ms, wait_from, ask_from). */
 const lpWaitedMs = (r) => (r.waited_ms || 0) + (r.wait_from ? Math.max(0, now() - r.wait_from) : 0) + (r.ask_from ? Math.max(0, now() - r.ask_from) : 0);
 /** Its time, each kind named: "32m working · waited 36h for you". A run from before its waits were kept (books 0) says
@@ -422,7 +425,7 @@ const lpOnMain = (r) => ["main", "master"].includes(r.branch) || /^It's on (main
 
 /** The result, once a run has ended (E13 green, E14 committed, E15 not green). */
 function lpResult(r) {
-  const rounds = [lpPlural(r.round, "round"), lpTimeWords(r), r.spent_usd ? lpUsd(r.spent_usd) : ""].filter(Boolean).join(" · ");
+  const rounds = [lpPlural(r.round, "round"), lpTimeWords(r), lpSpent(r) ? lpUsd(lpSpent(r)) : ""].filter(Boolean).join(" · ");
   if (r.status === "green") {
     const last = [...r.rounds].reverse().find((x) => x.pass);
     const main = lpOnMain(r);
@@ -595,9 +598,9 @@ function lpStopCard(r, rounds) {
   if (kind === "rounds" || kind === "time" || kind === "spend") {
     const more = kind === "time" ? "15 more minutes" : "One more round";
     const raise = kind === "spend" ? `<span class="lp-raise"><button class="btn" data-lp-act="more" data-lp-id="${esc(r.id)}" data-lp-raise="1">Raise spend to</button><input class="lp-f" data-lp-raise-to="1" value="${esc(lpRaise || lpUsd((r.spend_usd || LP_SPEND) * 1.6))}" aria-label="New spend budget" autocomplete="off"/></span>` : "";
-    const perRound = r.round ? r.spent_usd / r.round : 0;
+    const perRound = r.round ? lpSpent(r) / r.round : 0;
     return `<div class="lp-result stop">${head}
-      ${lpMeter("Spend", (r.spent_usd || 0) / (r.spend_usd || LP_SPEND), `${lpUsd(r.spent_usd)} of ${lpUsd(r.spend_usd || LP_SPEND)} · ${lpTokens(r.tokens)} tokens`)}
+      ${lpMeter("Spend", (lpSpent(r) || 0) / (r.spend_usd || LP_SPEND), `${lpUsd(lpSpent(r))} of ${lpUsd(r.spend_usd || LP_SPEND)} · ${lpTokens(r.tokens)} tokens`)}
       ${lpMeter("Rounds", r.round / r.max_rounds, `${r.round} of ${r.max_rounds}`)}
       ${lpMeter("Work time", (r.clock_ms || 0) / ((r.time_min || LP_TIME) * 60000), `${lpDur(r.clock_ms || 0)} of ${r.time_min || LP_TIME}m`)}
       ${lpGotTo(r)}${lpLastOut(r)}${lpChanged(r)}
@@ -704,7 +707,7 @@ function lpRunDetails(r, result) {
   const left = Math.max(0, r.max_rounds - r.rounds.length);
   // An ask of its lead's (a permission auto mode didn't cover, a question) waits on you as a card: said here too.
   const asks = (state.items || []).some((i) => i.origin?.session_id === r.session_id && i.kind !== "waiting");
-  const spent80 = r.spend_usd && r.spent_usd >= 0.8 * r.spend_usd ? ` It has spent ${Math.round((100 * r.spent_usd) / r.spend_usd)}% of its ${lpUsd(r.spend_usd)}.` : "";
+  const spent80 = r.spend_usd && lpSpent(r) >= 0.8 * r.spend_usd ? ` It has spent ${Math.round((100 * lpSpent(r)) / r.spend_usd)}% of its ${lpUsd(r.spend_usd)}.` : "";
   const quiet = live ? (r.status === "paused" ? esc(r.why || "Paused.") : r.status === "limited" ? `Paused on a usage limit; it carries on by itself${r.resume_ms ? ` at ${lpClock(r.resume_ms)}` : ""}.` : asks ? "Its lead is asking you something: Open chat to answer it. Its work clock is paused meanwhile." : `Nothing needs you.${spent80}`) : "";
   return `${r.done_when ? `<div class="lp-done"><span class="lp-lab">Done when</span>${esc(r.done_when)}</div>` : ""}
     <div class="lp-hint">${lpDoneLine(r)}${r.check_cmd ? ` · ${lpShowLink(`rcmd:${r.id}`, "show command")}` : ""} · up to ${lpPlural(r.max_rounds, "round")} · ${r.on_green === "commit" ? "commits on green" : "waits for you on green"} · <span class="lp-mono">${esc(r.cwd)}</span></div>

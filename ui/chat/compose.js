@@ -533,6 +533,9 @@ function chatSendBox(o) {
     cmd: sid ? `<div class="cmd-slot">${cmdMenu(key)}</div>` : "",
     // A Desk box to a session, an item or a crew member keeps its own chat kind's phrases (not the lead's).
     top: images && kind !== false ? quickRow(`data-quick="${esc(key)}"`, desk && o.send !== "lead" ? "" : sid, kind) : "",
+    // No quick phrases (kind false: the crew page's box under a teammate or Needs you): no row at all, so no Loop chip
+    // either (loops.js adds it to the row).
+    noQuick: kind === false,
     clock: images && sid ? `<button class="icon-btn ${sendAtFor === key ? "on" : ""}" data-send-at-open="${esc(key)}" aria-label="Send at a time">${CLOCK_ICON}</button>` : "",
     extra: `${o.extra || ""}${ready ? o.alt || "" : ""}`,
     send: { attrs: o.attrs ?? (desk ? `data-desk-send="${esc(key)}"` : ""), label: bang ? "Run" : label, disabled: !ready },

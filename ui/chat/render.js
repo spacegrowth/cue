@@ -600,6 +600,16 @@ function waitingFor(it, s) {
   return "your reply";
 }
 /** One line under the chat: where the session is now. */
+/** What session `s` is doing now, in its line under the chat: Cue's words for its latest step ("Editing desk.js"),
+ *  but a command it runs by what it said the command does (the step's description: "Run the node tests"), never the
+ *  raw shell text, when its step feed has it (#985). Cue's own word stays "Running: <command>" (the Desk reads it). */
+function doingWords(s) {
+  const d = String(s?.doing || "");
+  if (!d.startsWith("Running: ")) return d;
+  // The command still running in its latest turn (the feed sends a step's description, not its command).
+  const x = (stepFeeds.get(s.session_id)?.turns?.at(-1)?.items || []).findLast((y) => y.t === "step" && y.kind === "run" && !y.done);
+  return x?.desc ? x.desc.replace(/^./, (c) => c.toUpperCase()) : d;
+}
 function whereNow(it, s, steps = true) {
   // Working, but Claude Code can't reach the API (or the proxy in front of it) and keeps trying: minutes of a
   // spinner in its terminal otherwise. What failed, which try; Stop ends the turn instead of waiting it out.
@@ -608,7 +618,7 @@ function whereNow(it, s, steps = true) {
     return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>${head}</b> ${esc(r.error)}. Claude Code is trying again${r.max ? ` (${r.attempt} of ${r.max})` : ""}; messages you send wait until it gets through or gives up.</span><button class="btn small deny" data-act="interrupt" data-sid="${esc(s.session_id)}">Stop</button></div>`;
   }
   // Working, but nothing new from it in a while: a command waiting for input in its terminal, or hung.
-  if (s?.state === "working" && s.stuck_ms) return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>No new output for <span data-ago="${s.stuck_ms}">${ago(s.stuck_ms)}</span>.</b> ${esc((s.doing || "Thinking").replace(/…$/, ""))}. If it's waiting for input, it's in its terminal.</span></div>`;
+  if (s?.state === "working" && s.stuck_ms) return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>No new output for <span data-ago="${s.stuck_ms}">${ago(s.stuck_ms)}</span>.</b> ${esc((doingWords(s) || "Thinking").replace(/…$/, ""))}. If it's waiting for input, it's in its terminal.</span></div>`;
   // Compact (⋯) typed /compact: it's summarizing, until Claude Code says it's done.
   if (s?.compacting_ms) return `<div class="mg-status cv-status"><span class="dot-live"></span>Compacting: summarizing the conversation to free up context<span class="dim"> · <span data-ago="${s.compacting_ms}">${ago(s.compacting_ms)}</span></span></div>`;
   // It finished compacting (until the next turn starts).
@@ -617,7 +627,7 @@ function whereNow(it, s, steps = true) {
   // place of its step, timed from the turn's start as its terminal times it.
   if (s?.state === "working" && s.spinner) return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">${esc(s.spinner)}</span><span class="dim"> · <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span></span>${tipFor(it, s, "working")}</div>`;
   // What it's doing right now (its latest step), else the prompt it's on.
-  if (s?.state === "working" && s.doing) return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">${esc(s.doing)}</span><span class="dim"> · <span data-ago="${s.doing_ms}">${ago(s.doing_ms)}</span></span>${tipFor(it, s, "working")}</div>`;
+  if (s?.state === "working" && s.doing) return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">${esc(doingWords(s))}</span><span class="dim"> · <span data-ago="${s.doing_ms}">${ago(s.doing_ms)}</span></span>${tipFor(it, s, "working")}</div>`;
   // Nothing in its transcript yet (it's thinking; Claude Code writes a message once it's whole): a live
   // count since the turn started, so a long think doesn't look stuck.
   const prompt = (typeof cueMsgPlain === "function" && cueMsgPlain(s?.prompt, msgTo(s))) || deskSaid(s?.prompt);

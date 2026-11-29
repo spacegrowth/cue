@@ -633,9 +633,24 @@ impl Hub {
         if left_nothing(&fx) {
             return;
         }
+        self.desk_done_ready(&mut fx);
+        let (went_with, kept_back) = went_with(&mut fx);
+        self.desk_done_save(&mut fx);
+        if !kept_back.is_empty() {
+            self.desk_went(&kept_back, &Ok("kept in Cue".into()));
+        }
+        let backs: Vec<String> = fx.backs.iter().map(|(_, m)| m.clone()).collect();
+        self.desk_send_out(std::mem::take(&mut fx.sends), went_with, &fx.restarts, &fx.now, &backs);
+        self.desk_send_bands(std::mem::take(&mut fx.to_lead), std::mem::take(&mut fx.tells));
+        self.desk_done_asks_and_later(fx);
+    }
+
+    /// `desk_done`'s change made ready to save: held while its Desk is paused, each start claimed, and copies for the
+    /// items going to work.
+    fn desk_done_ready(&self, fx: &mut Effects) {
         // Items going to work get their own copies (or wait for one), before their messages are saved and sent.
         // A paused Desk's sessions are sent nothing, and its items start no sessions, till it resumes (#366).
-        self.desk_pause_hold(&mut fx);
+        self.desk_pause_hold(fx);
         // One start of an item at a time (#656): one sent off while another for it is still on its way (from another
         // line, Start now, or the queue's wait running out) is dropped. Claimed before anything is sent, so a Desk
         // block made from here on shows it starting; desk_start_new lets the claim go.
@@ -643,26 +658,28 @@ impl Hub {
             let starts = std::mem::take(&mut fx.starts);
             fx.starts = self.write(|st| starts.into_iter().filter(|s| st.desk.run.new_starts.insert(s.id.clone())).collect());
         }
-        self.desk_trees(&mut fx);
-        let (went_with, kept_back) = went_with(&mut fx);
+        self.desk_trees(fx);
+    }
+
+    /// `desk_done`'s change saved and shown, and the picks that answer a holder's question sent to it.
+    fn desk_done_save(&self, fx: &mut Effects) {
         // Rows on a Desk's feed: its lead is sent them once it's free (desk/hub/lead/feed.rs).
-        if self.desk_save(&mut fx) {
+        if self.desk_save(fx) {
             self.later(0, |h| h.desk_feed_send());
         }
         self.changed();
         // A pick on an item whose holder waits on its question: answered with the option picked (#281).
-        for (ask, question, answer) in fx.answers {
+        for (ask, question, answer) in std::mem::take(&mut fx.answers) {
             let d = Decision { behavior: "allow".into(), message: None, answers: Some(json!({ question: answer })), permission: None };
             if !self.respond(&ask, d) {
                 eprintln!("cue: desk: its holder's question was gone before the pick could answer it");
             }
         }
-        if !kept_back.is_empty() {
-            self.desk_went(&kept_back, &Ok("kept in Cue".into()));
-        }
-        let backs: Vec<String> = fx.backs.iter().map(|(_, m)| m.clone()).collect();
-        self.desk_send_out(std::mem::take(&mut fx.sends), went_with, &fx.restarts, &fx.now, &backs);
-        self.desk_send_bands(std::mem::take(&mut fx.to_lead), std::mem::take(&mut fx.tells));
+    }
+
+    /// `desk_done`'s questions for you and the leads, then what it leaves for a moment later: starts, closes, landing
+    /// and installs, pauses and cleanup.
+    fn desk_done_asks_and_later(&self, mut fx: Effects) {
         for q in std::mem::take(&mut fx.to_user) {
             self.desk_to_user_ask(&q);
         }

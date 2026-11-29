@@ -109,7 +109,8 @@ impl Hub {
             self.finish_back(&it, &not_committed_words(id, &left), "uncommitted", "", true);
             return true;
         }
-        if crate::desk::hub::landing::unlanded::rules_out_code(&it.done_when) {
+        // You said it's done (#967): nothing of it on main isn't sent back for.
+        if it.close_on_check || crate::desk::hub::landing::unlanded::rules_out_code(&it.done_when) {
             return false;
         }
         if self.desk_nothing_new(id) || self.desk_unlanded(id) > 0 || !self.holder_work(&it).off.is_empty() {

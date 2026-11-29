@@ -496,12 +496,12 @@ async function lpBoxStart(key) {
 }
 // Every session's box (box/markup.js boxHtml, the Board's and the Desk's alike): the Loop chip at the end of its quick
 // phrases; in loop mode, the loop's row over it and Start loop for Send. Not a box held for an answer, nor one that
-// can't take pictures (a parked chat's Resume & send).
+// can't take pictures (a parked chat's Resume & send), nor one drawn without quick phrases (chat/compose.js noQuick).
 if (typeof boxHtml === "function") {
   const boxHtmlOwn = boxHtml;
   boxHtml = (o) => {
     const top = o?.top || "", quick = top.includes('class="quick"');
-    if (o?.look !== "composer" || o.lpOwn || !o.key || o.held || !o.drop || !(quick || String(o.key).startsWith("s:"))) return boxHtmlOwn(o);
+    if (o?.look !== "composer" || o.lpOwn || o.noQuick || !o.key || o.held || !o.drop || !(quick || String(o.key).startsWith("s:"))) return boxHtmlOwn(o);
     const sid = lpBoxSid(o.key);
     if (!lpBoxCan(sid)) { lpBox.delete(o.key); return boxHtmlOwn(o); }
     const b = lpBox.get(o.key);

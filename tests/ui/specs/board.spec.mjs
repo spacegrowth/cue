@@ -227,15 +227,25 @@ test.describe("a hosted lead's crew on its own page", () => {
     await page.locator("[data-cp-goal]").click();
     await expect(page.locator(".cp-goal .cg-box")).toHaveCount(0);
     // The chat's rows in time order, each line of the crew's log among them; Undo this only on what can be undone.
+    // The lead's thread here is all Cue's review requests and the replies to them, which since 4a46bf0b98 (#872) are
+    // the chat's Activity, not its Chat: the log's lines are all older than the chat's first message, so they show
+    // once Earlier messages reaches the start (eaf2f209d3).
     const chat = page.locator(".cp-left .active-pane > .ap-chat");
-    const [lines, undoable] = await page.evaluate(() => { const l = sessionOf("lead").crew_log || []; return [l.length, l.filter((d) => Object.hasOwn(CREW_UNDO, d.kind)).length]; });
+    const [lines, undoable, logAt] = await page.evaluate(() => { const l = sessionOf("lead").crew_log || []; return [l.length, l.filter((d) => Object.hasOwn(CREW_UNDO, d.kind)).length, Object.fromEntries(l.map((d) => [`cd:${d.id}`, d.at_ms]))]; });
+    await page.locator(".cp-left .cv-older button").click();
     await expect(chat.locator(".cp-dec .cd-row.big")).toHaveCount(lines);
     await expect(chat.locator(".cd-row.big [data-act=crew-back]")).toHaveCount(undoable);
     await expect(chat.locator(".cd-row.big.step [data-act=crew-back]")).toHaveCount(0);
     const order = await chat.locator(":scope > *").evaluateAll((els) => els.map((e) => e.dataset.key || ""));
-    const said = order.filter((k) => /^[ay]:\d+$/.test(k)).map((k) => +k.slice(2));
-    expect(said.length, "the lead's replies and your messages").toBeGreaterThan(0);
-    expect(said, "newest last").toEqual([...said].sort((a, b) => a - b));
+    const logged = order.filter((k) => k in logAt).map((k) => logAt[k]);
+    expect(logged.length, "each line of the crew's log in the chat").toBe(lines);
+    expect(logged, "newest last").toEqual([...logged].sort((a, b) => a - b));
+    // Cue's messages to the lead (the replies to them folded in) are in its Activity tab, newest first.
+    await page.locator('.cp-left .stab[data-bg-tab="activity"]').click();
+    const act = await page.locator(".cp-left .bg-slot [data-key^='ln:lead:']").evaluateAll((els) => els.map((e) => +e.dataset.key.split(":")[3]));
+    expect(act.length, "Cue's messages to the lead").toBeGreaterThan(0);
+    expect(act, "newest first").toEqual([...act].sort((a, b) => b - a));
+    await page.locator('.cp-left .stab[data-stab=""]').click();
     // Its box is the chat's: what's typed there is there when you go back.
     await page.locator('.cp-left textarea[data-text="s:lead"]').fill("carry on");
     await expect(page.locator("[data-cp-back]")).toHaveText("‹ Back to the board");
@@ -295,6 +305,9 @@ test.describe("a hosted lead's crew on its own page", () => {
     const chat = page.locator(".cp-left .active-pane > .ap-chat");
     await cue.change((st) => {
       const lead = st.sessions.find((s) => s.session_id === "lead"), t = lead.thread;
+      // Your own messages around the calls: the thread's own (Cue's review requests) are Activity's since 4a46bf0b98
+      // (#872), not the chat's. After handoff's review, which folds into Cue's request for it.
+      t.splice(2, 0, { role: "you", text: "Look at handoff's fix first", at_ms: t[1].at_ms, images: [] }, { role: "you", text: "Then docs", at_ms: t[1].at_ms + 3, images: [] });
       lead.crew_log = [
         { id: "d1-0", at_ms: t[1].at_ms + 1, who: "handoff", call: "call-handoff", kind: "fixes", what: "Reviewed: 1 should-fix. Sent the fix back", why: "the list is cut at 8" },
         { id: "d2-0", at_ms: t[1].at_ms + 2, who: "lead", kind: "decided", what: "Kept the list cut at 8", why: "the board has no room for more" },
@@ -309,8 +322,8 @@ test.describe("a hosted lead's crew on its own page", () => {
     await expect(call.locator("[data-act=crew-back]")).toHaveText("Undo this");
     const keys = await chat.locator(":scope > *").evaluateAll((els) => els.map((e) => e.dataset.key || ""));
     const at = await page.evaluate(() => sessionOf("lead").thread.map((e) => e.at_ms));
-    // Between Cue's review request for handoff (its review folded into it) and the next one, for docs.
-    const i = keys.indexOf("cd:d1-0"), before = keys.indexOf(`y:${at[0]}`), after = keys.indexOf(`y:${at[2]}`);
+    // Between your message before it and the one after it.
+    const i = keys.indexOf("cd:d1-0"), before = keys.indexOf(`y:${at[2]}`), after = keys.indexOf(`y:${at[3]}`);
     expect(before, "the row before it is drawn").toBeGreaterThanOrEqual(0);
     expect(before, "after what came before it").toBeLessThan(i);
     expect(after, "before what came after it").toBeGreaterThan(keys.indexOf("cd:d2-0"));
@@ -973,10 +986,13 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
     await expect(tab.locator(".ag-row:not(.ag-two) .bg-tail"), "one line a row: no latest step on it").toHaveCount(0);
   });
 
-  test("Cue's review request is Cue's bubble on the right, the review folded inside it, no card of its own", async ({ page }) => {
+  // Since 4a46bf0b98 (#872) Cue's messages to a session are in its Activity tab, not its Chat: the request is there.
+  test("Cue's review request is Cue's bubble in Activity, the review folded inside it, no card of its own", async ({ page }) => {
     await expect(page.locator(".cv-you:not(.cue-you)", { hasText: "Review your teammate" })).toHaveCount(0);
     await expect(page.locator(".cv-review, [data-crew-open]"), "no review cards").toHaveCount(0);
-    const asked = page.locator(".cue-you", { hasText: "Asked for handoff's review" });
+    await expect(page.locator(".ap-chat .cue-you"), "not in the chat").toHaveCount(0);
+    await page.locator('.stab[data-bg-tab="activity"]').click();
+    const asked = page.locator(".bg-slot .cue-you", { hasText: "Asked for handoff's review" });
     await expect(asked).toHaveCount(1);
     await expect(asked.locator(".mg-h")).toHaveText(/^Cue.*Crew$/);
     await expect(asked.locator(".mg-st")).toHaveText(/^\S+ ago$/);
@@ -1066,22 +1082,26 @@ test("a restart opens where you were: Desk and Read come back, not the Board", a
 });
 
 // #259: a card's leading marks each in a color of their own, in both themes: the Desk's
-// session or crew mark (accent on a card, on-bg on a Working card on the ground), never the name's color. A Desk's
-// sessions have no cards on the Board (#825) unless one is out of usage: that one's card is on the ground.
+// session or crew mark (accent), never the name's color. Since cbf06d50d7 a Desk's sessions have no cards on the Board
+// at all (the out-of-usage one's on the ground went too): the mark shows on the Board only on a starred Desk
+// session's row in the Starred drawer (board-desk-cards.spec.mjs), so the color is checked there.
 for (const scheme of ["light", "dark"]) {
   test(`a card's Desk mark has a color of its own (${scheme})`, async ({ cue, page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await cue.open("desk");
-    await cue.change((st) => { st.sessions.find((s) => s.session_id === "host").state = "limited"; });
-    await expect(page.locator('.working[data-session="host"] .dk-name-ic')).toHaveCount(1);
-    const marks = await page.evaluate(() => [...document.querySelectorAll(".working .card-head")].map((h) => {
+    await cue.change((st, T) => { for (const sid of ["host", "site"]) st.sessions.find((s) => s.session_id === sid).starred_ms = T; }, Date.now());
+    await page.evaluate(() => { try { localStorage.setItem("cue.drawer", "starred"); } catch {} });
+    await page.locator('#app .switch-view [data-view="board"]').click();
+    await expect(page.locator(".sec-starred [data-session] .dk-name-ic")).toHaveCount(2);
+    const marks = await page.evaluate(() => [...document.querySelectorAll(".sec-starred [data-session] .tl-top")].map((h) => {
       const c = (e) => getComputedStyle(e).color;
-      return { mark: c(h.querySelector(".dk-name-ic")), name: c(h.querySelector(".proj")), dots: h.querySelectorAll(".pdot").length };
+      return { mark: c(h.querySelector(".dk-name-ic")), name: c(h.querySelector(".tl-name")), dots: h.querySelectorAll(".pdot").length };
     }));
-    expect(marks.length).toBeGreaterThan(0);
-    const onBg = await page.evaluate(() => { const e = document.createElement("i"); e.style.color = "var(--on-bg)"; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; });
+    expect(marks.length).toBe(2);
+    const accent = await page.evaluate(() => { const e = document.createElement("i"); e.style.color = "var(--accent)"; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; });
     for (const m of marks) {
-      expect(m.mark).toBe(onBg);
+      expect(m.mark).toBe(accent);
+      expect(m.mark, "not the name's color").not.toBe(m.name);
       expect(m.dots).toBe(0);   // no project dot before the name (#848)
     }
   });

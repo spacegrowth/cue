@@ -26,10 +26,11 @@ pub enum Item {
         tool: String,
         #[serde(skip)]
         past: &'static str,
-        /// Bash: the command in full and the one-line description the session gave it (a background script's name).
+        /// Bash: the command in full and the one-line description the session gave it (a background script's name;
+        /// the chat's working line says it in place of the raw command, ui/chat/render.js doingWords).
         #[serde(skip)]
         command: String,
-        #[serde(skip)]
+        #[serde(skip_serializing_if = "String::is_empty")]
         desc: String,
     },
 }
