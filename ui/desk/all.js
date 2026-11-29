@@ -57,7 +57,7 @@ function allItemsSoon(project) {
   const wait = Math.max(300, (allItemsAt.get(project) || 0) + ALL_ITEMS_GAP_MS - Date.now());
   allItemsTimer = setTimeout(() => { allItemsTimer = 0; allItemsFetch(project); }, wait);
 }
-/** Called as the Desk draws (desk/c.js deskCLowCols): its rows fetched the first time it's shown, and again when its
+/** Called as the Desk draws (deskCLowCols below): its rows fetched the first time it's shown, and again when its
  *  items change, so the lines' totals keep up (a fetch whose totals are the same draws nothing, so this can't loop). */
 function allItemsWant(project, d) {
   if (!project) return;
@@ -68,6 +68,29 @@ function allItemsWant(project, d) {
 const allItemsFmt = (n) => Number(n || 0).toLocaleString("en-US");
 
 // ---------- the lines at the end of the Desk's lists ----------
+
+// The Desk's list foot (desk/c.js deskCList): Up next and Parked in the left column, Done today beside them, each
+// ending with its line into All items. Here with those lines, so c.js stays its size.
+function deskCLowCols(project, d, g, heldIds) {
+  const queued = new Set(g.queued);
+  const doneToday = deskB2DoneToday(d).filter((i) => !heldIds.has(i.id));
+  // Where it stands, in words only (deskB2Status is html, escaped already).
+  const said = (i) => deskB2Status(i)[0].replace(/<(?!\/?span\b)[^>]*>/g, "");
+  const why = (i) => deskCWhy(i) || said(i);
+  const qRow = deskQRow((i) => deskCLow(i, why(i))), lowRow = (i) => (queued.has(i) ? qRow(i) : deskCLow(i, why(i)));
+  // Up next and Parked share the left column, one open at a time, as the Board's Starred and Recently answered do:
+  // opening one folds the other (deskCLowFold slides it). Parked stays folded till you open it.
+  // What you just added and isn't here yet (#940): "Adding…" at Up next's foot, where its item lands.
+  const nq = g.queued, adding = deskQaPendingOf(project, d?.items), addN = adding.filter((p) => !p.failed).length;
+  // Each ends with the line into All items, filtered to it, and Show all items goes under Done today (desk/all.js,
+  // #1024): the full list is fetched the first time the Desk shows, for their counts.
+  allItemsWant(project, d);
+  const up = deskCDrawer("next", "UP NEXT", nq.length + addN, nq.length > 1 ? "drag to reorder" : "", nq.map(lowRow).join("") + adding.map(deskQaPendingRow).join(""), "Nothing up next.", deskCLowOpen() === "next", true, allItemsLine(project, "next", nq.length));
+  const parked = g.held.length ? deskCDrawer("parked", "PARKED", g.held.length, "press Start to begin one", g.held.map(lowRow).join(""), "", deskCLowOpen() === "parked", true, allItemsLine(project, "parked", g.held.length)) : "";
+  const done = deskCDrawer("done", "DONE TODAY", doneToday.length, "", doneToday.map((i) => deskCLow(i, esc(deskCDoneLine(i)))).join(""), "Nothing done today.", undefined, false, allItemsLine(project, "done", doneToday.length));
+  return `<div class="dkn-low"><div class="dkn-lcol">${up}${parked}</div><div class="dkn-lcol dkn-rcol">${done}${allItemsButton(project)}</div></div>`;
+}
+
 
 /** Where each Desk list's line takes you: the filters the layer opens with. */
 const ALL_ITEMS_FROM = {

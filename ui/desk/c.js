@@ -961,27 +961,6 @@ function deskCOtherBands(project, d, s) {
   return install + kept + tail;
 }
 
-// The list's foot: Up next and Parked in the left column, Done today beside them.
-function deskCLowCols(project, d, g, heldIds) {
-  const queued = new Set(g.queued);
-  const doneToday = deskB2DoneToday(d).filter((i) => !heldIds.has(i.id));
-  // Where it stands, in words only (deskB2Status is html, escaped already).
-  const said = (i) => deskB2Status(i)[0].replace(/<(?!\/?span\b)[^>]*>/g, "");
-  const why = (i) => deskCWhy(i) || said(i);
-  const qRow = deskQRow((i) => deskCLow(i, why(i))), lowRow = (i) => (queued.has(i) ? qRow(i) : deskCLow(i, why(i)));
-  // Up next and Parked share the left column, one open at a time, as the Board's Starred and Recently answered do:
-  // opening one folds the other (deskCLowFold slides it). Parked stays folded till you open it.
-  // What you just added and isn't here yet (#940): "Adding…" at Up next's foot, where its item lands.
-  const nq = g.queued, adding = deskQaPendingOf(project, d?.items), addN = adding.filter((p) => !p.failed).length;
-  // Each ends with the line into All items, filtered to it, and Show all items goes under Done today (desk/all.js,
-  // #1024): the full list is fetched the first time the Desk shows, for their counts.
-  allItemsWant(project, d);
-  const up = deskCDrawer("next", "UP NEXT", nq.length + addN, nq.length > 1 ? "drag to reorder" : "", nq.map(lowRow).join("") + adding.map(deskQaPendingRow).join(""), "Nothing up next.", deskCLowOpen() === "next", true, allItemsLine(project, "next", nq.length));
-  const parked = g.held.length ? deskCDrawer("parked", "PARKED", g.held.length, "press Start to begin one", g.held.map(lowRow).join(""), "", deskCLowOpen() === "parked", true, allItemsLine(project, "parked", g.held.length)) : "";
-  const done = deskCDrawer("done", "DONE TODAY", doneToday.length, "", doneToday.map((i) => deskCLow(i, esc(deskCDoneLine(i)))).join(""), "Nothing done today.", undefined, false, allItemsLine(project, "done", doneToday.length));
-  return `<div class="dkn-low"><div class="dkn-lcol">${up}${parked}</div><div class="dkn-lcol dkn-rcol">${done}${allItemsButton(project)}</div></div>`;
-}
-
 // ---------- clicks ----------
 
 deskClicks({
