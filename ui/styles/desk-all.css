@@ -7,6 +7,8 @@
 .dkn-allln:hover { text-decoration: underline; text-underline-offset: 2px; }
 .dkn-allln:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; border-radius: var(--radius-qp); }
 .dkn-lcol > .dkn-dr.fold > .dkn-allln { display: none; }
+/* On the green it sits at the foot of its list's column, apart from "↓ N more", not tucked up under it. */
+.dkn-low .dkn-dr > .dkn-allln { margin-top: auto; padding: 14px 6px 4px; }
 .dkn-bb > .dkn-allln { display: block; padding: 4px 16px 2px; color: var(--accent); }
 .dkn-bb > .dkn-allln:focus-visible { outline-color: var(--ink); }
 

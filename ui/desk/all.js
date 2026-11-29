@@ -18,8 +18,8 @@ let allItemsTimer = 0;
 const allItemsSigs = new Map();
 const ALL_ITEMS_GAP_MS = 2000, ALL_ITEMS_PAGE = 60, ALL_ITEMS_WEEKS = 12;
 
-/** What's open: { project (the Desk it was opened from), q, pick: { state (one at most), kind, mach, desk (that Desk to
- *  begin with), loop } (Sets), weeks ([from, to] bar indexes) or null,
+/** What's open: { project (the Desk it was opened from), q, pick: { state (one at most), kind, mach, desk (one at most,
+ *  that Desk to begin with), loop } (Sets), weeks ([from, to] bar indexes) or null,
  *  today (done today only), open (the row opened in place), shown (rows drawn), back (the element to give the cursor
  *  back to) }, or null. */
 let ai = null;
@@ -380,8 +380,8 @@ function aiClick(e) {
   if ("aiRetry" in t.dataset) { allItemsFailed.delete(AI_ALL); allItemsFetch(); aiDrawList(); return; }
   if (t.dataset.aiF) {
     const g = t.dataset.aiF, v = t.dataset.v, set = ai.pick[g];
-    // State is one at a time: picking one takes the other off; the one picked, clicked again, takes it off.
-    if (!set.delete(v)) { if (g === "state") set.clear(); set.add(v); }
+    // State and Desk are one at a time: picking one takes the other off; the one picked, clicked again, takes it off.
+    if (!set.delete(v)) { if (g === "state" || g === "desk") set.clear(); set.add(v); }
     aiReset();
     aiEl.querySelector(`[data-ai-f="${g}"][data-v="${CSS.escape(v)}"]`)?.focus({ preventScroll: true });
   } else if ("aiClear" in t.dataset) {
