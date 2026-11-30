@@ -205,6 +205,11 @@ a[data-path]:hover, .msg a[data-path]:hover { text-decoration: underline; text-u
 .bg-view-title.script { font-weight: 400; color: var(--ink); }
 .bg-view-kind { font-size: var(--type-body); font-weight: 500; color: var(--muted); }
 .bg-view-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--type-body); color: var(--muted); margin-top: -8px; }
+/* A crew member's view (#1149): its red "N failed" opens its Scripts tab; so does its bullets' "N failed". */
+.bg-view-meta .ag-failed { all: unset; cursor: pointer; color: var(--deny); font-weight: 600; }
+.bg-view-meta .ag-failed:hover, .ag-tabbed .bul-bad:hover { text-decoration: underline; }
+.bg-view-meta .ag-failed:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; border-radius: 3px; }
+.ag-tabbed .bul-bad { cursor: pointer; }
 .bg-view-steps { margin-left: 0; }
 .bg-view-reply { background: var(--panel-2); border-radius: var(--radius-tray); padding: 9px 12px; user-select: text; -webkit-user-select: text; }
 .bg-view-k { display: block; font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }

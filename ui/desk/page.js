@@ -188,7 +188,7 @@ function deskReader(s, ask = null) {
   // A background agent or script clicked in its tray, in full in the chat's place, as on the Board (chat/pane.js
   // fullView): its bar (‹ Chat its way back), its view, its foot.
   const hv = sid && helperViewed(sid), hp = hv && helperPane(sid, hv, deskBgTabName(sid));
-  if (hp) return `${hp.bar}<div class="dk-rd dk-hv" data-scroll-key="${esc(`h|${sid}|${hv.id}`)}">${hp.body}</div>${hp.foot}`;
+  if (hp) return `${hp.bar}${hp.page || `<div class="dk-rd dk-hv" data-scroll-key="${esc(`h|${sid}|${hv.id}`)}">${hp.body}</div>`}${hp.foot}`;
   const rv = sid && readerViewed(sid, ask, s);
   if (!rv) return null;
   readerView.drawn = { it: ask, s };   // what ‹ › and Copy step through (chat/reader.js readerOf)

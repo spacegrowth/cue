@@ -100,7 +100,7 @@ function activeChat(a, full, crew = null) {
   const { it, s, sid, harness } = a;
   // The add-on's page on the crew page's left (team_page.js crewLeftOf): in the chat's place, scrolling inside itself.
   if (crew?.page) return `<div class="ap-chat cp-addon-left" data-scroll-key="cpx:${esc(crew.page.key)}">${crew.page.html}</div>`;
-  return full ? full.bar + chatBox(full.forKey, full.body) : chatBox(`m|${sid || it?.id}`, chatBody(it, s, harness, sid, { ...(sid ? deskChatPage(sid) : { refs: deskRefs }), ...(crew ? { extra: crew.extra } : sid && crewDecidedRows(sid).length ? { extra: crewDecidedRows(sid) } : {}) }));
+  return full ? full.bar + (full.page || chatBox(full.forKey, full.body)) : chatBox(`m|${sid || it?.id}`, chatBody(it, s, harness, sid, { ...(sid ? deskChatPage(sid) : { refs: deskRefs }), ...(crew ? { extra: crew.extra } : sid && crewDecidedRows(sid).length ? { extra: crewDecidedRows(sid) } : {}) }));
 }
 /** The pane for an open card or session. At work (a turn, or compacting): a light sweeps along the top edge, as
  *  in its terminal tab. Not while it waits. The Next bar (nextBar) is hidden for now (it read as part of the terminal tabs
@@ -168,6 +168,6 @@ function activePane(crew = null) {
     ${chatBox(`m|${sid}`, chatHtml(it, s, harness, true))}${foot}${restartCover(rs, nameOf(sid, project))}</div>`;
   // A reply in the reader: the pane is the reader's (its bar names the session), the box out of the way.
   if (reading) return `<div class="active-pane reading ${s?.state === "working" || s?.compacting_ms ? "busy" : ""}">${sweep(sid, s)}
-    ${full.bar + chatBox(full.forKey, full.body)}${extSlot(sid)}${diffSlot(sid)}${full.foot}${continueCover(sid)}</div>`;
+    ${full.bar + (full.page || chatBox(full.forKey, full.body))}${extSlot(sid)}${diffSlot(sid)}${full.foot}${continueCover(sid)}</div>`;
   return openPane(a, full, crew);
 }

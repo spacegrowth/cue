@@ -367,7 +367,8 @@ function dvFollow(t) {
  *  slot (where it was scrolled). */
 function placeDiff() {
   const desk = view === "desk", sid = desk ? null : openSid();
-  dvFollow(desk ? dvDeskWant : sid ? { key: chatTabBoardKey(sid), sid } : null);
+  // On the Board too, a crew member's view's Files tab (chat/helpers.js agentTabs) asks for its own page.
+  dvFollow(desk ? dvDeskWant : dvDeskWant || (sid ? { key: chatTabBoardKey(sid), sid } : null));
   dvDeskWant = null;
   const slot = document.querySelector(desk ? ".dk-right [data-diff-slot]" : ".active-pane [data-diff-slot]");
   if (!slot) return;

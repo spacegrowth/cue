@@ -380,13 +380,16 @@ const crewMateById = (sid, id) => (sessionOf(sid)?.team || []).find((t) => t.age
  *  commands, 2 reads ▸") that opens them; the run it's on now with the live dot and its newest step under it; once it
  *  finished, its last words as its answer at the end (else `answer`, what Cue kept of it). `h`: its helper from the
  *  steps feed, or null when Cue has no feed of it (`steps` then: crewMateSteps' lines, one fold). `key`: its fold's. */
-function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key = h?.id || "" } = {}) {
+function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key = h?.id || "", done = null } = {}) {
   const running = h ? helperRunning(h) : false, items = h?.items || [];
-  const end = h && !running ? helperTail(h) : items.length;
+  // "Its answer" only once it has finished (#1149): while it works, no line from the middle of its work (nor what Cue
+  // kept of it so far) reads as its answer. `done`: the caller's word for a crew member, whose state is its own.
+  const over = done ?? !running;
+  const end = h && !running && over ? helperTail(h) : items.length;
   // Its answer is only its own words (chat/who.js): anything else in its last run is drawn among its runs below.
   const own = (x) => chatPlace({ role: "agent", ...x }, "crew") === "reply";
   const tail = h ? items.slice(end) : [], words = tail.filter(own);
-  const reply = h ? words.map((x) => x.text).join("\n\n").trim() || answer : answer;
+  const reply = !over ? "" : h ? words.map((x) => x.text).join("\n\n").trim() || answer : answer;
   // Anything else in that last run, by its time: what came before its answer among its runs, what came after it under
   // it (`later`), as every chat places a row.
   const replyAt = words.length ? words[0].at_ms : Infinity;
@@ -453,18 +456,65 @@ function helperPane(sid, h, tab = bgTabName(sid)) {
   const t = crewMateById(sid, h.id);
   const tail = !running && h.items.slice(helperTail(h)).length;
   // The head every agent's view has (agents.js agentHead): ‹ Back, its mark, name, kind, state, whose it is.
-  const bar = agentHead(helperAgent(sid, h), helperBack(sid, tab));
-  const body = `<div class="bg-view-meta" data-key="meta">${h.teammate ? `<span>${esc(h.desc)}</span>` : ""}${model ? `<span>${esc(model)}</span>` : ""}${tok ? `<span>${tok}</span>` : ""}<span>${running ? `<span data-helper-span="${h.started_ms}">${helperSpan(h)}</span> so far` : h.teammate ? "idle" : `${AGENT_WORDS[agentState(h)]} · ${helperSpan(h)}`}</span>${helperStuck(h) ? `<span>${helperQuiet(h)}</span>` : ""}<span>${h.items.filter((x) => x.t === "step").length + (h.more || 0)} steps</span></div>
+  let bar = agentHead(helperAgent(sid, h), helperBack(sid, tab));
+  // A crew member (#1149): its failed steps' count, red, opens its Scripts tab.
+  const bad = t ? agentRuns(h).filter((x) => x.bad).length : 0;
+  const meta = `<div class="bg-view-meta" data-key="meta">${h.teammate ? `<span>${esc(h.desc)}</span>` : ""}${model ? `<span>${esc(model)}</span>` : ""}${tok ? `<span>${tok}</span>` : ""}<span>${running ? `<span data-helper-span="${h.started_ms}">${helperSpan(h)}</span> so far` : h.teammate ? "idle" : `${AGENT_WORDS[agentState(h)]} · ${helperSpan(h)}`}</span>${helperStuck(h) ? `<span>${helperQuiet(h)}</span>` : ""}<span>${h.items.filter((x) => x.t === "step").length + (h.more || 0)} steps</span>${bad ? `<button class="ag-failed bad" data-ag-tab="scripts" data-ag-key="${esc(agentTabKey(sid, h))}">${bad} failed</button>` : ""}</div>`;
+  const busy = t && ["working", "queued", "reviewing"].includes(t.state);
+  const chat = `${meta}
     ${h.more ? `<div class="stx-more dim" data-key="more">${h.more} earlier steps not shown</div>` : ""}
     ${agentChatHtml(sid, h, { ask: (t?.asked || "").trim(), by: nameOf(sid, sessionOf(sid)?.project), answer: t?.summary || "" })}`;
-  // A crew member: what its row's menu had, Diff and Stop, at its foot.
-  const crewBtns = t ? `${(t.files || []).length || t.worktree ? `<button class="btn" data-mt-act="diff" data-mt-sid="${esc(sid)}" data-mt-agent="${esc(t.agent_id || t.call)}">Diff</button>` : ""}${["working", "queued", "reviewing"].includes(t.state) ? `<button class="btn deny" data-mt-act="stop" data-mt-sid="${esc(sid)}" data-mt-agent="${esc(t.agent_id || t.call)}">Stop</button>` : ""}` : "";
+  // A crew member: Stop at its foot while it works; what it changed is its Files tab (no Diff button, #1149).
+  const crewBtns = busy ? `<button class="btn deny" data-mt-act="stop" data-mt-sid="${esc(sid)}" data-mt-agent="${esc(t.agent_id || t.call)}">Stop</button>` : "";
+  // A crew member's view has a session page's tab row, with only its own part (#1149): Chat, Decisions, Scripts, Files.
+  const tabs = t ? agentTabs(sid, h, t, chat) : null;
+  if (tabs) bar = `${bar}<div class="ag-tabs" data-key="tabs">${tabs.row}</div>`;
+  const body = tabs ? tabs.page() : chat;
+  // Files: the one diff page (diff.js), in the view's place rather than in its scrolling chat.
+  const page = tabs?.id === "files" ? body : null;
   // Finished with a reply: a button puts it in the session's message box (only there; you send it).
-  if (h.teammate && h.name) return { bar, body, foot: teammateFoot(sid, h, crewBtns) };
-  const toBox = !running && tail ? `<button class="btn" data-helper-reply="${esc(`${sid}|${h.id}`)}">Put reply in the box</button>` : "";
+  if (h.teammate && h.name) return { bar, body, page, foot: teammateFoot(sid, h, crewBtns) };
+  const toBox = !running && tail && !busy ? `<button class="btn" data-helper-reply="${esc(`${sid}|${h.id}`)}">Put reply in the box</button>` : "";
   const foot = helperViewFoot(running, running ? `Running inside this session's turn. It reports to the session, not to you.` : `What it reported went into the session's next reply.`, (t ? crewBtns : helperStopBtn(sid, h)) + toBox);
-  return { bar, body, foot };
+  return { bar, body, page, foot };
 }
+/** A crew member's view's open tab, by its lead and agent id (chat/tabs.js chatTabOf). */
+const agentTabKey = (sid, h) => `agent:${sid}:${h.id}`;
+/** The commands agent `h` ran (its "run" steps), oldest first. */
+const agentRuns = (h) => (h?.items || []).filter((x) => x.t === "step" && x.kind === "run");
+/** A crew member's view's tab row and pages (#1149), as a session page's (chat/tabs.js chatTabs, its look and
+ *  classes), with only its own part: Chat (`chat`: what it was asked, its steps, its answer once it's over), Decisions
+ *  (its own DECIDED lines from its lead's crew log), Scripts (the commands it ran, how each ended, a failed one red;
+ *  its count red "N failed" when one did) and Files (what it changed, the one diff page on its files). No Activity:
+ *  its Desk lines are its lead's. */
+function agentTabs(sid, h, t, chat) {
+  const key = agentTabKey(sid, h), runs = agentRuns(h), bad = runs.filter((x) => x.bad).length;
+  const scriptsPage = () => {
+    if (!runs.length) return `<div class="dim" data-key="none">${helperRunning(h) ? "It hasn't run a command yet." : "It ran no commands."}</div>`;
+    const line = (x) => stepLine(sid, { ...x, result: x.result || (x.bad ? "failed" : "") }, false, true);
+    return `<div class="bg-view-meta" data-key="meta"><span>${runs.length} command${runs.length === 1 ? "" : "s"}</span>${bad ? `<span class="bad">${bad} failed</span>` : ""}</div><div class="stx ag-runs" data-key="runs"><div class="stx-steps">${runs.map(line).join("")}</div></div>`;
+  };
+  const ctx = { sid, d: typeof deskForSession === "function" ? deskForSession(sid) : null, item: null, files: deskCrewFilesFor(sid, t),
+    calls: () => chatTabSessCalls({ sid, d: ctx.d, item: null }).filter((x) => x.by === t.name) };
+  const tabs = chatTabs(key, [
+    { id: "chat", page: () => `<div class="ag-tabbed" data-key="chat" data-ag-key="${esc(key)}">${chat}</div>` },
+    { id: "decisions", page: (c) => `<div data-key="decs">${CHAT_TABS.decisions.page(c)}</div>` },
+    { id: "scripts", badge: () => (bad ? `<span class="stab-n bad">${bad} failed</span>` : runs.length ? `<span class="stab-n">${runs.length}</span>` : ""), page: () => `<div data-key="scripts">${scriptsPage()}</div>` },
+    "files",
+  ], ctx, { look: "agent" });
+  return tabs;
+}
+/** A click on a crew member's view's tab, or on its red "N failed" (the steps' count, its chat's bullets' too): that tab. */
+if (typeof document !== "undefined") document.addEventListener("click", (e) => {
+  const tab = e.target.closest?.("[data-ag-tab]"), bad = !tab && e.target.closest?.(".ag-tabbed .bul-bad");
+  if (!tab && !bad) return;
+  e.stopPropagation();
+  e.preventDefault();
+  const key = tab ? tab.dataset.agKey : bad.closest(".ag-tabbed").dataset.agKey;
+  const id = tab ? tab.dataset.agTab : "scripts";
+  if (id === "chat") chatTabOf.delete(key); else chatTabOf.set(key, id);
+  renderMain();
+}, true);
 /** The way back from a full view: ‹ Agents, to the Agents tab it was opened from, else ‹ Chat (opened from a row on
  *  the box). `tab` is the open tab's name on the surface it's drawn on: the Board's (bgTabName) unless the surface
  *  says its own (the Desk's, desk/page.js deskReader). It's the view's only way back (Esc too): no Go to chat at its

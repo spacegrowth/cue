@@ -1,0 +1,115 @@
+// #1149, a crew member opened from its session's Agents tab has a session page's tab row with only its own part: Chat
+// (what it was asked, its steps, and "Its answer" only once it has finished), Decisions (its own DECIDED lines),
+// Scripts (the commands it ran, a failed one red; the red "1 failed" opens it) and Files (what it changed, the one diff
+// page); no Activity tab, no Diff button, Stop while it works, and no title= tooltips.
+import { test, expect, openDesk } from "./cue.mjs";
+
+/** Session host's crew member "grid-fix" (agent "a-grid"), at work (`running`) or finished, with a command that failed
+ *  and one that passed, and words from the middle of its work; its lead's crew log has its call and one of the lead's. */
+async function crew(cue, running) {
+  const now = await cue.page.evaluate(() => Date.now());
+  await cue.change((st, { now, running }) => {
+    const host = st.sessions.find((s) => s.session_id === "host");
+    host.team = [{ agent_id: "a-grid", call: "call-grid", name: "grid-fix", what: "Fix the grid gap", asked: "Fix the gap under the grid on narrow windows.",
+      state: running ? "working" : "done", files: ["ui/grid.js"], summary: running ? "Halfway: the gap comes from the footer." : "Fixed: the gap is gone.", started_ms: now - 9 * 60000, ended_ms: running ? 0 : now - 60000 }];
+    host.crew_log = [
+      { id: "g1", at_ms: now - 3 * 60000, who: "grid-fix", kind: "decided", what: "Kept the footer's height", why: "the gap was its margin" },
+      { id: "g2", at_ms: now - 2 * 60000, who: "lead", kind: "decided", what: "Left the header alone", why: "out of scope" },
+    ];
+  }, { now, running });
+  await cue.override("session_steps", ({ sessionId }, { now, running }) => {
+    if (sessionId !== "host") return { version: 0, turns: [] };
+    const step = (id, kind, verb, subject, result, m, o = {}) => ({ t: "step", id, kind, verb, subject, mono: true, result, bad: false, done: true, at_ms: now - m * 60000, ...o });
+    const items = [
+      step("s1", "read", "Read", "ui/grid.js", "120 lines", 8),
+      { t: "say", text: "The gap comes from the footer's margin.", at_ms: now - 7 * 60000 },
+      step("s2", "run", "Ran", "npm test -- grid", "exit 1", 6, { bad: true }),
+      step("s3", "edit", "Edited", "ui/grid.js", "+3 −1", 5),
+      step("s4", "run", "Ran", "npm test -- grid", "Tests: 12 passed", 4),
+      ...(running ? [] : [{ t: "say", text: "Done: the gap under the grid is gone.", at_ms: now - 60000 }]),
+    ];
+    return { version: running ? 3 : 4, turns: [], helpers: [{ id: "a-grid", desc: "grid-fix", kind: "general-purpose", model: "", step: "", started_ms: now - 9 * 60000,
+      finished_ms: running ? 0 : now - 60000, last_ms: now - 60000, tokens: 0, running, more: 0, items }] };
+  }, { now, running });
+}
+
+async function openCrew(page) {
+  await openDesk(page);
+  await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
+  const sp = page.locator('.dk-right .dkn-sp[data-desk-page="session"]');
+  await sp.locator('[data-desk-c-stab="agents"]').click();
+  // Its row's › (a finished one's row is folded under its group's line, so opened as the › does).
+  await expect(sp.locator(".bg-page")).toContainText("Crew");
+  await page.evaluate(() => { helperView = { sid: "host", id: "a-grid" }; renderMain(); });
+  await expect(page.locator(".dk-right .ag-view-head")).toContainText("grid-fix");
+  return page.locator(".dk-right");
+}
+
+test("a crew member's view has Chat, Decisions, Scripts and Files, its own part in each", async ({ page, cue }) => {
+  await cue.open("desk");
+  await crew(cue, false);
+  const v = await openCrew(page);
+  const tabs = v.locator(".ag-stabs .stab");
+  await expect(tabs).toHaveText(["Chat", "Decisions", "Scripts1 failed", /^Files/]);
+  await expect(v.locator('.ag-stabs [data-ag-tab="scripts"] .stab-n.bad')).toHaveText("1 failed");
+  // Chat: what it was asked, its steps, its answer at the end now that it's over.
+  await expect(v.locator(".ag-chat .ag-brief")).toContainText("Fix the gap under the grid");
+  await expect(v.locator(".ag-chat .bg-view-reply:not(.ag-ask)")).toContainText("Its answer");
+  await expect(v.locator(".ag-chat .bg-view-reply:not(.ag-ask) .msg")).toHaveText("Done: the gap under the grid is gone.");
+  // No Diff button (its Files tab has them); no Stop once it's done.
+  await expect(v.locator('[data-mt-act="diff"]')).toHaveCount(0);
+  await expect(v.locator('[data-mt-act="stop"]')).toHaveCount(0);
+  await expect(v.locator(".dk-hv [title], .ag-view-head [title], .ag-stabs [title], .bg-view-foot [title]")).toHaveCount(0);
+
+  // Decisions: its own call, not its lead's.
+  await tabs.nth(1).click();
+  await expect(v.locator('[data-ag-tab="decisions"]')).toHaveAttribute("aria-selected", "true");
+  await expect(v.locator("[data-chat-decs]")).toContainText("Kept the footer's height");
+  await expect(v.locator("[data-chat-decs]")).not.toContainText("Left the header alone");
+
+  // Scripts: the commands it ran, how each ended, the failed one red; not its reads or edits.
+  await tabs.nth(2).click();
+  const runs = v.locator(".ag-runs .stx-line");
+  await expect(runs).toHaveCount(2);
+  await expect(runs.nth(0)).toHaveClass(/\bbad\b/);
+  await expect(runs.nth(0)).toContainText("exit 1");
+  await expect(runs.nth(1)).not.toHaveClass(/\bbad\b/);
+  await expect(runs.nth(1)).toContainText("Tests: 12 passed");
+  await expect(v.locator(".ag-runs")).not.toContainText("ui/grid.js");
+
+  // Files: the one diff page, on its files.
+  await tabs.nth(3).click();
+  await expect(v.locator("[data-diff-slot] .dv-body")).toBeVisible();
+  await expect(v.locator("[data-diff-slot]")).toContainText("grid");
+
+  // The red "1 failed" by its steps' count opens Scripts.
+  await tabs.nth(0).click();
+  await v.locator(".bg-view-meta .ag-failed").click();
+  await expect(v.locator('[data-ag-tab="scripts"]')).toHaveAttribute("aria-selected", "true");
+  await expect(v.locator(".ag-runs")).toBeVisible();
+});
+
+test("while a crew member works, its view has no answer yet and Stop is there", async ({ page, cue }) => {
+  await cue.open("desk");
+  await crew(cue, true);
+  const v = await openCrew(page);
+  await expect(v.locator(".ag-stabs .stab")).toHaveText(["Chat", "Decisions", "Scripts1 failed", /^Files/]);
+  await expect(v.locator(".ag-chat")).toContainText("The gap comes from the footer's margin.");
+  // Neither its words from the middle of its work nor what Cue kept of it so far read as its answer.
+  await expect(v.locator(".ag-chat")).not.toContainText("Its answer");
+  await expect(v.locator(".ag-chat")).not.toContainText("Halfway");
+  await expect(v.locator('.bg-view-foot [data-mt-act="stop"]')).toBeVisible();
+  await expect(v.locator('[data-mt-act="diff"]')).toHaveCount(0);
+});
+
+test("with Bullets with a clock on, the bullets' red failed count opens Scripts too", async ({ page, cue }) => {
+  await cue.open("desk");
+  await cue.change((st) => { st.settings.steps = { ...(st.settings.steps || {}), bullets: true }; });
+  await crew(cue, false);
+  const v = await openCrew(page);
+  const bad = v.locator(".ag-tabbed .stx.bul .bul-bad").first();
+  await expect(bad).toContainText("1 failed");
+  await bad.click();
+  await expect(v.locator('[data-ag-tab="scripts"]')).toHaveAttribute("aria-selected", "true");
+  await expect(v.locator(".ag-runs .stx-line")).toHaveCount(2);
+});

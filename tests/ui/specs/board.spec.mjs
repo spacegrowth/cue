@@ -971,7 +971,9 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
     await page.locator(".bg-view-head [data-helper-back]").click();
     await handoff.locator(".ag-chev").click();
     await expect(page.locator(".ag-view-name")).toHaveText("handoff");
-    await expect(page.locator('.bg-view-foot [data-mt-act="diff"]')).toHaveCount(1);
+    // What it changed is its Files tab, not a Diff button (#1149).
+    await expect(page.locator('.bg-view-foot [data-mt-act="diff"]')).toHaveCount(0);
+    await expect(page.locator('.ag-stabs [data-ag-tab="files"]')).toHaveCount(1);
     await page.locator(".bg-view-head [data-helper-back]").click();
     // Send fixes is in its findings, not on its row.
     await handoff.locator(".bg-name").click();

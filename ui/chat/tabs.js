@@ -131,6 +131,11 @@ const CHAT_TAB_LOOKS = {
     row: "dkn-stabs stabs",
     btn: (key, t, on) => `class="dkn-stab stab${on ? " on" : ""}" role="tab" aria-selected="${on}" data-desk-c-stab="${esc(t.id)}" data-sid="${esc(key)}"`,
   },
+  // A crew member's view (chat/helpers.js agentTabs, #1149): a session page's .stab row, a click by `data-ag-tab`.
+  agent: {
+    row: "stabs ag-stabs",
+    btn: (key, t, on) => `class="stab${on ? " on" : ""}" role="tab" aria-selected="${on}" data-ag-tab="${esc(t.id)}" data-ag-key="${esc(key)}"`,
+  },
   board: {
     row: "stabs",
     btn: (key, t, on, c) => `class="stab ${on ? "on" : ""}" ${t.attr} data-sid="${esc(c.sid)}"`,
