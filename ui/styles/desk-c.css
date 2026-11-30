@@ -578,3 +578,6 @@
 @media (prefers-reduced-motion: reduce) { .dk-turn .dk-turn-r { animation: none; } }
 /* An install under way in place of Install now (desk/c.js deskCInstallRun, #949): the live dot, its step and time. */
 .dkn-grun > span { display: flex; align-items: center; gap: 6px; color: var(--ink); }
+/* Every install while it runs, at the window's bottom right whatever's open (desk/c.js deskCInstallFloat, #1161). */
+.cu-float { position: fixed; right: 14px; bottom: 12px; z-index: 40; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font: inherit; font-size: var(--type-small); line-height: var(--type-small-lh); box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
+button.cu-float { cursor: pointer; }

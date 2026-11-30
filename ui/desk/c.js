@@ -634,6 +634,12 @@ function deskCInstallStep(d, step) {
  *  when this window first saw it going, never from each step's start. "" when nothing is installing. */
 const deskCInstallSince = new Map();   // project → when this window first saw its install going (ms)
 function deskCInstallRun(d, inst) {
+  const g = deskCInstallGoing(d, inst);
+  return g ? `<div class="dkn-gbar dkn-grun" role="status"><span><span class="dot-live"></span>${esc(deskCInstallStep(d, g.step))} · <span data-ago="${g.from}">${ago(g.from)}</span></span></div>` : "";
+}
+/** The install under way on Desk `d` (`inst`: its items waiting for it), as its waiting group and the window's corner
+ *  line (deskCInstallFloat) both read it: { step, from }, null when nothing is installing. */
+function deskCInstallGoing(d, inst) {
   const x = cueInstallNow();
   // An install for another Desk isn't this one's; one Cue didn't start (./install.sh) is every Cue Desk's.
   const run = x && (!x.project || x.project === d.project) ? x : null;
@@ -641,11 +647,25 @@ function deskCInstallRun(d, inst) {
   const asked = deskCInstalling === d.project || inst.some((i) => i.finish?.now && !i.finish.wait);
   // Once the Desk says it's going, the Desk's word is the line's: Install now's own stands in only till then.
   if (deskCInstalling === d.project && (run || f || inst.some((i) => i.finish?.now))) deskCInstalling = "";
-  if (!run && !f && !asked) { deskCInstallSince.delete(d.project); return ""; }
+  if (!run && !f && !asked) { deskCInstallSince.delete(d.project); return null; }
   if (!deskCInstallSince.has(d.project)) deskCInstallSince.set(d.project, now());
-  const from = run?.began || deskCInstallSince.get(d.project);
-  const step = run?.step || f?.step || "building";
-  return `<div class="dkn-gbar dkn-grun" role="status"><span><span class="dot-live"></span>${esc(deskCInstallStep(d, step))} · <span data-ago="${from}">${ago(from)}</span></span></div>`;
+  return { step: run?.step || f?.step || "building", from: run?.began || deskCInstallSince.get(d.project) };
+}
+/** Every install while it runs (#1161), at the window's bottom right whatever's open: its step in the waiting group's
+ *  words ("Building Cue", "Installing", "Restarting") and its time, whoever started it and whether or not an item waits
+ *  for it. Read from the same install state as the waiting group (deskCInstallGoing); gone once it has restarted. A
+ *  click opens its log while Cue has it (cueInstallSheet). "" when nothing is installing. */
+function deskCInstallFloat() {
+  const ds = state.desk?.projects || [], x = cueInstallNow();
+  // An install for one Desk is read on that Desk first; one Cue didn't start (./install.sh) on any Desk.
+  const order = x?.project ? [...ds.filter((d) => d.project === x.project), ...ds.filter((d) => d.project !== x.project)] : ds;
+  let d = null, g = null;
+  for (const e of order) { g = deskCInstallGoing(e, (e.items || []).filter((i) => i.finish)); if (g) { d = e; break; } }
+  if (!g && x) g = { step: x.step, from: x.began || x.at };
+  if (!g) return "";
+  const what = `<span class="dot-live"></span><span>${esc(deskCInstallStep(d, g.step))}</span><span class="dim">· <span data-ago="${g.from}">${ago(g.from)}</span></span>`;
+  return x ? `<button class="cu-float" role="status" data-cue-install-float data-cue-install-why>${what}</button>`
+    : `<div class="cu-float" role="status" data-cue-install-float>${what}</div>`;
 }
 /** Install now at the top of Desk `d`'s group waiting for its update after landing (#911): runs that Desk's own steps
  *  after landing at once (desk_install_now, the lead's INSTALL: main), named by them ("Install now", "Deploy now").
