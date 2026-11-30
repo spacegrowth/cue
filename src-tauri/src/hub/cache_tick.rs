@@ -84,11 +84,12 @@ pub(super) fn desk_due(role: &DeskRole, tokens: u64) -> bool {
     }
 }
 
-/// Whether the Desk hands a session off now, whatever its cache (`mark`: config::desk_handoff_tokens, 0: off): one
-/// with a part on it (the lead, holding an item, or on its list) whose compacting failed with enough context to be
-/// worth a note, or whose context reached the mark, unless the lead said to keep it for this idle stretch (`last`).
+/// Whether the Desk hands a session off now, whatever its cache (`mark`: config::desk_handoff_tokens, 0: off): the
+/// lead, or one holding an item not done, whose compacting failed with enough context to be worth a note, or whose
+/// context reached the mark, unless the lead said to keep it for this idle stretch (`last`). One holding nothing (on
+/// the Desk's list only, or its items done) is never handed off: there's no work to carry on (#1132).
 pub(super) fn full_due(role: &DeskRole, tokens: u64, last: u64, mark: u64) -> bool {
-    let part = role.lead || role.open || role.member;
+    let part = role.lead || role.open;
     let failed = role.compact_failed && tokens >= DESK_HELD;
     let over = mark > 0 && tokens >= mark && !role.kept(last);
     part && (failed || over)
@@ -107,7 +108,7 @@ pub(super) fn desk_role(st: &Store, sid: &str) -> Option<DeskRole> {
     let compact_failed = st.desk.run.compact_failed.contains_key(sid);
     let lead = scopes.iter().any(|id| st.desk.lead_sid(id) == Some(sid));
     let mut role = DeskRole { lead, kept_at, member, compact_failed, ..Default::default() };
-    let held = |i: &&crate::desk::DeskItem| scopes.contains(&i.project) && i.state != "done" && i.holder.as_ref().is_some_and(|h| h.is(sid));
+    let held = |i: &&crate::desk::DeskItem| scopes.contains(&i.project) && !matches!(i.state.as_str(), "done" | "dropped") && i.holder.as_ref().is_some_and(|h| h.is(sid));
     for it in st.desk.items.iter().filter(held) {
         role.open = true;
         role.working |= it.state == "working";
@@ -377,5 +378,8 @@ mod tests {
         assert!(full_due(&role(true, true), 120_000, 10, 180_000), "its compacting failed: kept or not");
         assert!(!full_due(&role(false, true), 20_000, 10, 180_000), "too small to matter");
         assert!(!full_due(&DeskRole { compact_failed: true, ..Default::default() }, 185_000, 10, 180_000), "not on a Desk");
+        let member = DeskRole { member: true, ..Default::default() };
+        assert!(!full_due(&member, 185_000, 10, 180_000), "on the Desk's list, holding nothing (#1132)");
+        assert!(!full_due(&DeskRole { compact_failed: true, ..member }, 185_000, 10, 180_000), "holding nothing, its compacting failed");
     }
 }

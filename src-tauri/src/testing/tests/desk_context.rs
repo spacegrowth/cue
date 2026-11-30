@@ -200,6 +200,26 @@ fn asked_for_a_note(w: &World, sid: &str) -> Option<String> {
     }
 }
 
+/// No hand-off for a session holding no work (#1132): one only on the Desk's list, and one whose item is done, are
+/// left alone over the mark; the one holding an item not done is asked.
+#[test]
+fn a_desk_session_holding_nothing_or_only_done_items_is_never_handed_off() {
+    let w = World::new();
+    shop_session(&w, "lead01", 20 * 60_000, 90_000);
+    shop_session(&w, "webui1", 40 * 60_000, 185_000);
+    shop_session(&w, "idle01", 40 * 60_000, 190_000);
+    shop_session(&w, "done01", 40 * 60_000, 190_000);
+    let project = shop_desk(&w);
+    let id = w.hub().desk_add(&project, "bug", "Footer", "", Some("done01")).unwrap().id;
+    w.hub().write(|st| st.desk.item_mut(&id).unwrap().state = "done".into());
+    w.tick(true);
+    assert!(asked_for_a_note(&w, "webui1").is_some(), "it holds an item not done");
+    for sid in ["idle01", "done01"] {
+        assert!(!w.terminal.typed(sid).iter().any(|t| t.contains("Hand off: write a short note")), "{sid}: {:?}", w.terminal.typed(sid));
+        assert!(crate::db::handoff(sid).is_none(), "{sid}");
+    }
+}
+
 #[test]
 fn a_desk_session_over_the_mark_is_asked_for_its_note_and_goes_on_in_a_fresh_session_holding_its_item() {
     let w = World::new();

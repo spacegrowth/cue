@@ -1,7 +1,7 @@
 // Cue UI — Cue's hand-off of a session, as a band across its chat (#1132), the Desk lead's hand-off band's look
 // (desk/earlier.js deskEarlierBand): Cue asked it for a hand-off note ("Hand off: write a short note…",
-// hub/hand_off_note.rs), why, and where the work went: the fresh session it goes on in, or no new session when it held
-// nothing. Never your bubble, never only a line in Activity. What it says comes from the hub's hand-off record
+// hub/hand_off_note.rs), why, and where the work went: the fresh session it goes on in (or will, for work it holds).
+// Never your bubble. What it says comes from the hub's hand-off record
 // (state.skill_handoffs: next, ahead, note) and the message's own words (the note's file), so any window drawing
 // Cue's state can say the same. Loaded after chat/render.js (index.html, mini.html).
 
@@ -28,9 +28,11 @@ function handoffBandHtml(s, e) {
   const to = ho?.next ? nameOf(ho.next, next?.project || s.project) || "a fresh session" : "";
   const why = ho ? HOFF_BAND_WHY[ho.ahead] || HOFF_BAND_WHY[2] : "";
   const hm = typeof deskEarlierHm === "function" ? deskEarlierHm(e.at_ms) : "";
+  // Only a real hand-off gets the band: one that went on in a fresh session, or is on its way to one for work it holds.
+  // Any other (an older ask Cue has no record of, a note for a session holding nothing) stays Cue's line.
+  if (!to && !(ho && hoffBandHolds(sid))) return "";
   const [a, where] = to ? [`Handed off from ${name} to ${to}`, `the work goes on in ${to}`]
-    : hoffBandHolds(sid) ? [`Handing ${name} off to a fresh session`, "a fresh session takes its work once the note is written"]
-    : [`${name} wrote a hand-off note`, "no new session was needed: it holds no work"];
+    : [`Handing ${name} off to a fresh session`, "a fresh session takes its work once the note is written"];
   const b = [hm, `Cue did it${why ? `: ${why}` : ""}`, where].filter(Boolean).join(" · ");
   const btn = note ? `<button class="dk-hoff-note" data-act="hoff-note" data-note="${esc(note)}" data-sid="${esc(sid)}">Hand-off note</button>` : "";
   return `<div class="dk-hoff hoff-sess" data-key="hoff:${esc(sid)}:${e.at_ms}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13"/><path d="m13 7 5 5-5 5"/><path d="M20 5v14"/></svg><div class="dk-hoff-w"><div class="dk-hoff-a">${esc(a)}</div><div class="dk-hoff-b">${esc(b)}</div></div>${btn}</div>`;

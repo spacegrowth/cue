@@ -1,13 +1,13 @@
 // Cue's hand-off of a session as its cache runs out (#1132): its "Hand off: write a short note…" draws in the session's
 // chat as the Desk lead's hand-off band (desk-earlier-leads.spec): Cue did it, why, and where the work went: the fresh
-// session it went on in, a fresh session still to come for one holding work, or no new session for one holding
-// nothing. Never your bubble. Hand-off note opens the note in Read.
+// session it went on in, or a fresh session still to come for one holding work. A session holding nothing gets no band.
+// Never your bubble. Hand-off note opens the note in Read.
 import { test, expect } from "./cue.mjs";
 
 const ASK = "Hand off: write a short note so a fresh session can carry on from here.\n\nPut it in HANDOFF-eng.md at the project root (the git top level, else this folder), replacing any older one.";
 
 /** eng's chat on the Board: its ask from Cue, its reply; its hand-off record `ho`; `holds`: it holds an open Desk item. */
-async function engHandedOff(page, cue, ho, holds) {
+async function engHandedOff(page, cue, ho, holds, bands = 1) {
   await cue.open("board-waiting");
   await cue.change((st, [ask, ho, holds]) => {
     const s = st.sessions.find((x) => x.session_id === "eng");
@@ -28,17 +28,13 @@ async function engHandedOff(page, cue, ho, holds) {
   // The reply to it stays under the band.
   await expect(chat.locator("[data-chat]")).toContainText("The note is in HANDOFF-eng.md.");
   const band = chat.locator(".hoff-sess");
-  await expect(band).toHaveCount(1);
+  await expect(band).toHaveCount(bands);
   return { band, name: await page.evaluate(() => nameOf("eng", "order-engine")) };
 }
 
-test("a session holding nothing: the band says Cue did it as its cache ran out, and that no new session was needed", async ({ page, cue }) => {
-  const { band, name } = await engHandedOff(page, cue, { ahead: 4 }, false);
-  await expect(band.locator(".dk-hoff-a")).toHaveText(`${name} wrote a hand-off note`);
-  await expect(band.locator(".dk-hoff-b")).toHaveText(/^\d\d:\d\d · Cue did it: its cache ran out · no new session was needed: it holds no work$/);
-  // Its note: the file Cue asked for, opened in Read from the session's folder.
-  await band.locator(".dk-hoff-note").click();
-  await expect.poll(() => cue.calls("read_doc").then((c) => c.map((a) => a.args.path))).toEqual(["HANDOFF-eng.md"]);
+test("a session holding nothing gets no band: Cue's ask stays its quiet line, never your bubble", async ({ page, cue }) => {
+  await engHandedOff(page, cue, { ahead: 4 }, false, 0);
+  await expect(page.locator(".active-pane .dk-hoff")).toHaveCount(0);
 });
 
 test("a session holding work: the band names the fresh session it goes on in, and the note Cue saw written", async ({ page, cue }) => {
@@ -47,6 +43,9 @@ test("a session holding work: the band names the fresh session it goes on in, an
   await expect(band.locator(".dk-hoff-a")).toHaveText(`Handed off from ${name} to ${to}`);
   await expect(band.locator(".dk-hoff-b")).toHaveText(new RegExp(`^\\d\\d:\\d\\d · Cue did it: its cache ran out · the work goes on in ${to}$`));
   await expect(band.locator(".dk-hoff-note")).toHaveAttribute("data-note", "/src/order-engine/HANDOFF-eng.md");
+  // Hand-off note: the note in Read.
+  await band.locator(".dk-hoff-note").click();
+  await expect.poll(() => cue.calls("read_doc").then((c) => c.map((a) => a.args.path))).toEqual(["/src/order-engine/HANDOFF-eng.md"]);
 });
 
 test("a session holding work, its note not written yet: the band says a fresh session takes its work next", async ({ page, cue }) => {
