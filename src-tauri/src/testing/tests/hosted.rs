@@ -682,3 +682,47 @@ fn the_watcher_leaves_a_hosted_session_to_its_own_exit_report() {
     w.tick(false);
     assert!(w.hub().session_origin(&sid).is_some(), "not dropped: an exit is the session's to report, and it pauses it");
 }
+
+/// An old session of Cue's terminal, as its row was saved: in a tmux pane, not hosted, no conversation path, its
+/// folder changed after it started (Claude keeps the conversation under the folder it started in). It ended there.
+fn old_terminal_session(w: &World, sid: &str, started_in: &std::path::Path, now_in: &std::path::Path) {
+    for d in [started_in, now_in] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let o = crate::model::Origin { session_id: sid.into(), harness: "claude".into(), cwd: now_in.to_string_lossy().into(), term_program: "tmux".into(), tmux_pane: "%3".into(), tty: "/dev/ttys004".into(), ..Default::default() };
+    w.hub().event(o.clone(), "active", "fix the login".into(), vec![], "");
+    w.hub().event(o.clone(), "stopped", "Fixed.".into(), vec![], "");
+    w.hub().event(o, "ended", String::new(), vec![], "");
+    w.settle();
+}
+
+#[test]
+fn an_old_terminal_session_resumes_hosted_with_its_conversation() {
+    let w = World::new();
+    let (a, b) = (w.home().join("started-here"), w.home().join("moved-here"));
+    old_terminal_session(&w, "old1", &a, &b);
+    let log = crate::live::claude_transcript_path(&a.to_string_lossy(), "old1");
+    Transcript::at(&log).entry(json!({"type": "user", "cwd": a.to_string_lossy(), "message": {"content": "fix the login"}})).assistant("Fixed.");
+    // Closed, then resumed from there (and the same from Parked).
+    let p = crate::ipc::closed_record(w.hub(), "old1").unwrap();
+    assert_eq!(crate::ipc::resume_record(w.hub(), p, "").unwrap(), "Resumed, hosted in Cue");
+    let l = w.hosted.launched().last().cloned().unwrap();
+    assert_eq!(l.start, Start::Resume("old1".into()), "its conversation picked up, not a new empty one");
+    assert_eq!(std::fs::canonicalize(&l.cwd).unwrap(), std::fs::canonicalize(&a).unwrap(), "from the folder Claude keeps it under");
+    assert!(w.launcher.launched().is_empty(), "no terminal");
+    let o = w.hub().session_origin("old1").unwrap();
+    assert!(o.hosted && o.tmux_pane.is_empty() && o.tty.is_empty(), "{o:?}");
+    assert_eq!(std::path::PathBuf::from(&o.transcript_path), log);
+}
+
+#[test]
+fn an_old_terminal_session_whose_conversation_is_gone_says_so_instead_of_starting_empty() {
+    let w = World::new();
+    let a = w.home().join("gone-here");
+    old_terminal_session(&w, "old2", &a, &a);
+    let p = crate::ipc::closed_record(w.hub(), "old2").unwrap();
+    w.hub().add_parked(p.session);
+    assert_eq!(resume_parked_session(w.hub(), "old2", ""), Err("Claude Code no longer has its conversation, so it would start empty".to_string()));
+    assert!(w.hosted.launched().is_empty());
+    assert!(w.hub().parked("old2").is_some(), "still under Parked");
+}

@@ -198,6 +198,11 @@ pub fn claude_transcript(cwd: &str, session_id: &str) -> Option<String> {
 }
 
 /// Where Claude Code writes a session's transcript, whether or not it's there (nothing is looked up).
+/// Claude Code's `projects/`: a folder per project, each holding its conversations.
+pub fn claude_projects_dir() -> PathBuf {
+    claude_sessions_dir().with_file_name("projects")
+}
+
 pub fn claude_transcript_path(cwd: &str, session_id: &str) -> PathBuf {
     // Claude names the folder after the real path (a folder reached through a link, as /var is /private/var, files
     // under where it really is).

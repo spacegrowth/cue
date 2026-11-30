@@ -44,8 +44,46 @@ pub(crate) fn resume_record(h: &Arc<Hub>, mut p: crate::sessions::Parked, messag
     let o = &p.session.origin;
     if !o.hosted {
         p.session.origin = Origin { session_id: o.session_id.clone(), harness: o.harness.clone(), cwd: o.cwd.clone(), transcript_path: o.transcript_path.clone(), machine: o.machine.clone(), hosted: true, ..Default::default() };
+        let had_chat = !p.session.thread.is_empty();
+        find_conversation(&mut p.session.origin, had_chat)?;
     }
     resume_hosted(h, p, message)
+}
+
+/// A terminal session's Claude Code conversation on this Mac, where it really is: its saved path when that's there, else found by its
+/// id under Claude's projects (an old terminal session saved without a path, or one whose folder changed after it
+/// started), resumed from the folder Claude keeps it under. Err when it's gone and there was a chat: resuming
+/// would start it empty under the old name.
+fn find_conversation(o: &mut Origin, had_chat: bool) -> Result<(), String> {
+    if o.harness != "claude" || !o.machine.is_empty() || std::path::Path::new(&o.transcript_path).is_file() {
+        return Ok(());
+    }
+    let sid = o.session_id.clone();
+    let expected = live::claude_transcript_path(&o.cwd, &sid);
+    if expected.is_file() {
+        o.transcript_path = expected.to_string_lossy().into_owned();
+        return Ok(());
+    }
+    let file = format!("{sid}.jsonl");
+    let found = std::fs::read_dir(live::claude_projects_dir()).ok().and_then(|dirs| dirs.flatten().map(|d| d.path().join(&file)).find(|p| p.is_file()));
+    let Some(path) = found else {
+        return if had_chat { Err("Claude Code no longer has its conversation, so it would start empty".into()) } else { Ok(()) };
+    };
+    // Claude resumes a conversation from the folder it keeps it under: the saved folder if that's the one, else the
+    // first folder the conversation itself says it ran in that is.
+    let kept_under = path.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let is_it = |cwd: &str| std::path::Path::new(cwd).is_dir() && live::claude_transcript_path(cwd, &sid) == path;
+    if !is_it(&o.cwd) {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let said = text.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()?.get("cwd")?.as_str().map(str::to_string));
+        if let Some(cwd) = said.into_iter().find(|c| is_it(c)) {
+            o.cwd = cwd;
+        } else {
+            eprintln!("cue: resume {sid}: its conversation is under {kept_under}, no folder found for it; resumed from {}", o.cwd);
+        }
+    }
+    o.transcript_path = path.to_string_lossy().into_owned();
+    Ok(())
 }
 
 /// The work behind Close. Blocking: it ends a process and closes a tab.
