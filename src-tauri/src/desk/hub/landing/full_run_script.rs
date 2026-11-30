@@ -176,7 +176,9 @@ fn here(ask: &FullRunAsk, stop: &AtomicBool) -> FullRunEnd {
     let (result, log) = (dir.join("result.json"), dir.join("here.log"));
     let line = here_line(ask, &result);
     let mut cmd = std::process::Command::new(crate::desk::lands::login_shell());
-    cmd.arg("-lc").arg(line).current_dir(&ask.repo);
+    // Cue's own process: once it's gone (it quit, an install replaced it) the script gives up waiting, and a run
+    // stops when a later commit's waits, instead of piling up runs nobody reads (scripts/full-run.sh).
+    cmd.arg("-lc").arg(line).current_dir(&ask.repo).env("CUE_FULL_RUN_CALLER", std::process::id().to_string());
     match run(cmd, &log, &dir.join("here.err"), stop) {
         // Another commit's result is an older run's: this one made none (the commit has no script).
         Ok(0 | 1) => match std::fs::read_to_string(&result).ok().and_then(|t| parse(&t)).filter(|r| r.at.is_empty() || r.at == ask.at) {

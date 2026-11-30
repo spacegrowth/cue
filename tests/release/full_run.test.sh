@@ -326,6 +326,64 @@ not_called "build old"; called "build new"
 [ -z "$(ls -A "$RUN/queue")" ] || fail "calls were left in the queue: $(ls "$RUN/queue")"
 done_case
 
+start "calls left by a Cue that quit give up waiting: one commit asked for three times is run once"
+SLOW="$(commit "slow" 'echo 3 >slow')"
+NEXT="$(commit "next")"
+(cd "$REPO" && CUE_FULL_RUN_STEPS="$WORK/steps.sh" "$ROOT/scripts/full-run.sh" --dir "$RUN" --at "$SLOW" --out "$WORK/first.json" >"$WORK/first.out" 2>&1) &
+FIRST=$!
+for _ in $(seq 1 100); do grep -q "^build-start slow" "$CALLS" && break; sleep 0.1; done
+# Two Cues that asked for next and then quit (each install starts a new one): their calls go on waiting.
+sleep 60 & GONE1=$!
+sleep 60 & GONE2=$!
+(cd "$REPO" && CUE_FULL_RUN_CALLER=$GONE1 CUE_FULL_RUN_STEPS="$WORK/steps.sh" "$ROOT/scripts/full-run.sh" --dir "$RUN" --at "$NEXT" --since "$BASE" >"$WORK/w1.out" 2>&1) &
+W1=$!
+(cd "$REPO" && CUE_FULL_RUN_CALLER=$GONE2 CUE_FULL_RUN_STEPS="$WORK/steps.sh" "$ROOT/scripts/full-run.sh" --dir "$RUN" --at "$NEXT" --since "$BASE" >"$WORK/w2.out" 2>&1) &
+W2=$!
+for _ in $(seq 1 100); do grep -q "waiting for its end" "$WORK/w1.out" && grep -q "waiting for its end" "$WORK/w2.out" && break; sleep 0.1; done
+kill "$GONE1" "$GONE2"; wait "$GONE1" "$GONE2" 2>/dev/null
+wait "$W1"; S1=$?
+wait "$W2"; S2=$?
+[ "$S1" = 2 ] && [ "$S2" = 2 ] || fail "the calls whose Cue quit exited $S1 and $S2, not 2: $(cat "$WORK/w1.out" "$WORK/w2.out")"
+grep -qF "whoever asked for it is gone" "$WORK/w1.out" || fail "a call whose Cue quit didn't say why: $(cat "$WORK/w1.out")"
+kill -0 "$FIRST" 2>/dev/null || fail "they gave up only once the run before them ended"
+# The Cue running now asks for the same commit: it waits its turn and makes the one run.
+CUE_FULL_RUN_CALLER=$$ full_run --at "$NEXT" --since "$BASE"
+exits 0; is at "\"$NEXT\""
+wait "$FIRST" || fail "the first call failed: $(cat "$WORK/first.out")"
+[ "$(grep -c "^build next" "$CALLS" | tr -d ' ')" = 1 ] || fail "the run of next was made $(grep -c "^build next" "$CALLS") times"
+[ -z "$(ls -A "$RUN/queue")" ] || fail "calls were left in the queue: $(ls "$RUN/queue")"
+done_case
+
+start "a run whose Cue quit stops at its next step when a later commit waits, and leaves no result"
+SLOW="$(commit "slow" 'echo 2 >slow')"
+NEW="$(commit "new")"
+sleep 60 & ASKER=$!
+(cd "$REPO" && CUE_FULL_RUN_CALLER=$ASKER CUE_FULL_RUN_STEPS="$WORK/steps.sh" "$ROOT/scripts/full-run.sh" --dir "$RUN" --at "$SLOW" --out "$WORK/first.json" >"$WORK/first.out" 2>&1) &
+FIRST=$!
+for _ in $(seq 1 100); do grep -q "^build-start slow" "$CALLS" && break; sleep 0.1; done
+kill "$ASKER"; wait "$ASKER" 2>/dev/null
+full_run --at "$NEW" --out "$WORK/new.json"
+exits 0
+wait "$FIRST"; FIRST_STATUS=$?
+[ "$FIRST_STATUS" = 2 ] || fail "the run whose Cue quit exited $FIRST_STATUS, not 2: $(cat "$WORK/first.out")"
+grep -qF "stopped: whoever asked for it is gone" "$WORK/first.out" || fail "it didn't say why it stopped: $(cat "$WORK/first.out")"
+[ ! -e "$WORK/first.json" ] || fail "the stopped run wrote a result"
+not_called "check slow"; called "build new"
+done_case
+
+start "a run whose Cue quit goes on when nothing later waits: asked for again, it answers with its result"
+SLOW="$(commit "slow" 'echo 2 >slow')"
+sleep 60 & ASKER=$!
+(cd "$REPO" && CUE_FULL_RUN_CALLER=$ASKER CUE_FULL_RUN_STEPS="$WORK/steps.sh" "$ROOT/scripts/full-run.sh" --dir "$RUN" --at "$SLOW" >"$WORK/first.out" 2>&1) &
+FIRST=$!
+for _ in $(seq 1 100); do grep -q "^build-start slow" "$CALLS" && break; sleep 0.1; done
+kill "$ASKER"; wait "$ASKER" 2>/dev/null
+CUE_FULL_RUN_CALLER=$$ full_run --at "$SLOW"
+exits 0; says "already made for these commits"; is passed true
+wait "$FIRST" || fail "the run whose Cue quit didn't finish: $(cat "$WORK/first.out")"
+[ "$(grep -c "^build slow" "$CALLS" | tr -d ' ')" = 1 ] || fail "the run was made $(grep -c "^build slow" "$CALLS") times"
+done_case
+
 start "with no lockf, flock keeps the one run at a time"
 mkdir -p "$WORK/bin"
 printf '#!/bin/bash\necho "flock $*" >>"$CALLS.lock"\n' >"$WORK/bin/flock"; chmod +x "$WORK/bin/flock"

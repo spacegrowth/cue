@@ -16,6 +16,9 @@
 #   lock          one run at a time per work folder: a second call waits for the first, using no processor while
 #                 it waits; a call waiting for an older commit than another waiting call isn't made (exit 2)
 #   queue/        the calls waiting for their turn, one file each
+# CUE_FULL_RUN_CALLER: the process that asked for the run (Cue sets it to its own). Once it's gone nobody reads this
+# call's result: waiting, it gives up (exit 2); running, it stops at its next step when a call for a later commit of
+# its line waits (exit 2, no result file), and otherwise goes on, so the same call asked again gets its result.
 # Asked again for a run already made (the result file holds a finished result for the same --at and --since), it
 # runs nothing: it prints that file's path and exits as that run did. So a caller that lost track of a run (it quit,
 # its connection dropped) asks for the same run again, waits behind the one still going, and gets its result.
@@ -105,6 +108,9 @@ fi
 QUEUE="$DIR/queue"
 mkdir -p "$QUEUE" || die "couldn't make $QUEUE"
 trap 'rm -f "$QUEUE/$$"' EXIT
+CALLER="${CUE_FULL_RUN_CALLER:-}"
+# Whether the process that asked for this run is known and gone.
+caller_gone() { [ -n "$CALLER" ] && ! kill -0 "$CALLER" 2>/dev/null; }
 # The later commit of this one's line another live call waits for, if any.
 newer_waiting() {
   local f pid c
@@ -125,6 +131,10 @@ said_waiting=0
 while :; do
   if newer="$(newer_waiting)"; then
     echo "full-run: not made: a run of a later commit ($(git -C "$REPO" rev-parse --short "$newer")) is waiting, and it covers this one" >&2
+    exit 2
+  fi
+  if caller_gone; then
+    echo "full-run: not made: whoever asked for it is gone, so nobody would read its result" >&2
     exit 2
   fi
   lock_try && break
@@ -238,10 +248,22 @@ BUILD_OK=1
 FAILED=()          # every name that failed, as the result lists them
 F_RUST=() F_NODE=() F_SPEC=() F_STEPS=()   # the same, by how each is run again
 
+# Before each step: a run whose caller is gone, with a call for a later commit of its line waiting, stops there
+# (no result file, exit 2): nobody would read its result and the later one covers it.
+stop_if_stale() {
+  local newer
+  caller_gone || return 0
+  newer="$(newer_waiting)" || return 0
+  echo "full-run: stopped: whoever asked for it is gone and a run of a later commit ($(git -C "$REPO" rev-parse --short "$newer")) is waiting" >&2
+  rm -f "$OUT"
+  exit 2
+}
+
 # One step: `$1` its name, `$2` its log's name, then its function and arguments. Timed, recorded; its status returned.
 run_step() {
   local name="$1" log="$LOGS/$2.log" t0=$SECONDS status
   shift 2
+  stop_if_stale
   echo "full-run: ${name}…" >&2
   (cd "$TREE" && "$@") >"$log" 2>&1 9>&- </dev/null
   status=$?
@@ -309,6 +331,7 @@ fi
 # One step's function run in the copy: `$1` its log, then the function and what it's to run. Its status.
 run_in_copy() {
   local log="$1"; shift
+  stop_if_stale
   (cd "$TREE" && "$@") >"$log" 2>&1 9>&- </dev/null
 }
 
