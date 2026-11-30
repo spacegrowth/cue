@@ -267,7 +267,9 @@ function turnHeads(rows, harness, machine) {
   const kind = (h) => { const t = tag(h); return /\bclass="stx\b/.test(t) ? "steps" : /\bclass="[^"]*\bmg-agent\b/.test(t) ? "reply" : ""; };
   const HEAD = /<div class="mg-h">([\s\S]*?)<\/div>/;
   const out = [];
-  let run = null;
+  // The agent's mark shows once (#1156): on the first turn of a run of its turns, not again on the turns straight after
+  // it (nothing of yours or Cue's between); their head lines keep only its name and age.
+  let run = null, after = false;
   const flush = () => {
     if (!run) return;
     const inners = [];
@@ -276,13 +278,14 @@ function turnHeads(rows, harness, machine) {
     let inner = inners.length ? inners[0] : mgAgentHead(harness, machine, run.at);
     if (told > 0) inner += inners[told].slice(inners[told].indexOf(' · <span class="told-meta">'));
     const k = /\bdata-key="([^"]*)"/.exec(tag(run.rows[0]))?.[1] || String(run.at);
-    out.push(`<div class="mg-th" data-key="th:${esc(k)}"><span class="badge h-${esc(harness || "other")} mg-th-mk" aria-hidden="true">${agentLetter(harness)}</span>${inner}</div>`, ...body);
-    run = null;
+    const mk = after ? "" : `<span class="badge h-${esc(harness || "other")} mg-th-mk" aria-hidden="true">${agentLetter(harness)}</span>`;
+    out.push(`<div class="mg-th" data-key="th:${esc(k)}">${mk}${inner}</div>`, ...body);
+    run = null; after = true;
   };
   for (const h of rows) {
     if (!h) continue;
     const k = kind(h);
-    if (!k) { flush(); out.push(h); continue; }
+    if (!k) { flush(); out.push(h); after = false; continue; }
     const first = k === "steps" && /\bdata-key="t:\d+:-Infinity"/.test(tag(h));
     if (run && !first && !(k === "reply" && run.last === "reply")) { run.rows.push(h); run.last = k; continue; }
     flush();
