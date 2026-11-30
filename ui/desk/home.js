@@ -338,14 +338,16 @@ const ND_LOOK_PARTS = [
 ];
 const ndIcTick = `<svg class="nd-ic nd-tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ndIcSpin = `<span class="nd-ic nd-spin" aria-hidden="true"></span>`;
-/** The folder typed: the look waits until you stop typing (half a second), and Start waits for it. */
+/** The folder typed: the look waits until you stop typing (half a second), and Start waits for it. Until then the box
+ *  under Agent keeps what it said, dimmed, so the sheet doesn't jump with each key (#1146). */
 function ndLookSoon() {
   const folder = ndEl?.querySelector("#nd-folder")?.value.trim() || "";
   clearTimeout(ndLookTimer);
   const gen = ++ndLookGen;
   ndLook = folder ? { gen, folder, parts: {}, found: {}, look: null, err: "", rows: [] } : null;
-  ndLookDraw();
-  if (folder) ndLookTimer = setTimeout(() => { if (ndLookGen === gen) ndLookStart(folder); }, 500);
+  ndEl?.querySelector(".nd-look-at")?.classList.add("nd-stale");
+  ndLookFoot();
+  ndLookTimer = setTimeout(() => { if (ndLookGen === gen) ndLookStart(folder); }, 500);
 }
 /** Starts a look at `folder`: its four parts at once, then the rows from all they found. */
 function ndLookStart(folder) {
@@ -403,6 +405,7 @@ function ndLookDraw() {
   const at = ndEl?.querySelector(".nd-look-at");
   if (!at) return;
   const L = ndLook, name = esc(ndLookName());
+  at.classList.remove("nd-stale");
   if (!L) at.innerHTML = `<div class="nd-hint">Cue starts a lead in this folder. Several Desks can share a folder.</div>`;
   else if (L.err) at.innerHTML = `<div class="nd-look nd-look-err" role="status"><div class="nd-lk-hd"><span>Couldn't work it out: ${esc(L.err)}</span></div><div class="nd-src">The Desk starts with the usual settings; you can change them in Desk settings.</div></div>`;
   // What it found is in steps 2 to 4, each row with where it came from (#943); here the lines it ticked stay.

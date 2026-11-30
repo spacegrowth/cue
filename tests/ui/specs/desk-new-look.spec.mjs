@@ -118,7 +118,9 @@ test("past sessions show as a row's source when no file says it", async ({ page,
   await sheet.locator("[data-nd-back]").click();
   await expect(sheet.locator(".nd-prog-t")).toHaveText("Step 1 of 4 · Folder and name");
   await sheet.locator("#nd-folder").fill("/work/notes-plain/");
-  await expect(sheet.locator(".nd-looking")).toBeVisible();
+  // What it found stays, dimmed, until typing pauses (#1146); then the look again.
+  await expect(sheet.locator(".nd-look-at.nd-stale")).toHaveCount(1);
+  await expect(sheet.locator(".nd-look-at.nd-stale")).toHaveCount(0);
   await expect(sheet.locator(".nd-look-found")).toBeVisible();
   await nextTo(sheet, STEPS[0]);
   await expect(q(sheet, "check").locator(".nd-src")).toHaveText("From package.json, its build script. Your tests, as they've run here. From 9 past sessions: fix-cart, api-tests, +7.");
@@ -272,4 +274,51 @@ test("closing and opening the sheet again leaves nothing of the last look behind
   await expect(sheet.locator(".nd-look-found .nd-lk-hd")).not.toContainText("shop-web");
   await expect(go(sheet)).toBeEnabled();
   expect((await cue.calls("desk_look_rows")).filter((c) => c.args.folder === "/work/shop-web")).toEqual([]);
+});
+
+// #1146: the sheet stays still as the folder changes. The note under Agent keeps what it said (dimmed) until typing
+// pauses, then looks again; the sheet hangs from a fixed top and the note is one height whatever it says, so neither
+// typing, the look going, what it found, why it couldn't, nor a folder picked from Recent folders moves anything.
+test("typing a folder letter by letter keeps the sheet still; the look waits until typing pauses", async ({ page, cue }) => {
+  const sheet = await openSheet(page, cue, { wait: { files: 20, github: 1200, history: 20, sessions: 20 }, fail: { github: "gh didn't answer in 6 seconds" } });
+  const folder = sheet.locator("#nd-folder");
+  await folder.fill("/work/shop-web");
+  const err = sheet.locator(".nd-look-err .nd-lk-hd");
+  await expect(err).toHaveText("Couldn't work it out: gh didn't answer in 6 seconds");
+  const looks = (await cue.calls("desk_look")).length;
+  // Every frame from here on: where the sheet, the note and the buttons are.
+  await page.evaluate(() => {
+    const seen = window.ndSeen = new Set();
+    const at = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r ? `${Math.round(r.top)}/${Math.round(r.height)}` : "-"; };
+    const tick = () => { if (document.querySelector(".nd")) seen.add([".nd", ".nd-look-at", ".nd-acts"].map(at).join(" ")); window.ndRaf = requestAnimationFrame(tick); };
+    tick();
+  });
+  const seen = () => page.evaluate(() => [...window.ndSeen]);
+  const before = await seen();
+  expect(before).toHaveLength(1);
+  await folder.fill("");
+  await folder.pressSequentially("/work/shop-app", { delay: 60 });
+  // No look while typing: none started between the keys.
+  expect((await cue.calls("desk_look")).length).toBe(looks);
+  await expect(sheet.locator(".nd-look-at.nd-stale")).toHaveCount(1);
+  // Then one look, for the folder as typed: going, then why it couldn't, in the same place.
+  await expect(sheet.locator(".nd-looking")).toBeVisible();
+  await expect(err).toHaveText("Couldn't work it out: gh didn't answer in 6 seconds");
+  await expect(sheet.locator(".nd-look-at.nd-stale")).toHaveCount(0);
+  // A folder whose look finds it all: what it found, in the same place.
+  await page.evaluate(() => { CueBridge.world.lookFake = { wait: { files: 20, github: 1200, history: 20, sessions: 20 } }; });
+  await folder.pressSequentially("-2", { delay: 60 });
+  await expect(sheet.locator(".nd-looking")).toBeVisible();
+  await expect(sheet.locator(".nd-look-found .nd-lk-sum")).toHaveText("4 found · 1 to pick");
+  // A folder picked from Recent folders, and the folder cleared: still in the same place.
+  await sheet.locator("[data-nd-pick]").click();
+  await sheet.locator('[data-nd-at="0"]').click();
+  await expect(sheet.locator(".nd-looking")).toBeVisible();
+  await expect(sheet.locator(".nd-look-found")).toBeVisible();
+  await folder.fill("");
+  await expect(sheet.locator(".nd-hint")).toBeVisible();
+  const all = await page.evaluate(() => { cancelAnimationFrame(window.ndRaf); return [...window.ndSeen]; });
+  expect(all).toEqual(before);
+  // Only the folder the sheet opened on and the ones typed in full were looked at, none half typed.
+  expect([...new Set((await cue.calls("desk_look")).map((c) => c.args.folder))].sort()).toEqual(["/work/cue", "/work/shop-app", "/work/shop-app-2", "/work/shop-web"]);
 });

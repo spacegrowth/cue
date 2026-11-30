@@ -49,8 +49,8 @@
 .nw-pop button:hover, .nw-pop button:focus-visible { background: var(--panel-2); }
 .nw-pop kbd { margin-left: auto; color: var(--muted); font: var(--type-label)/var(--type-label-lh) var(--sans); }
 /* New Desk: a project and a name. */
-.nd-scrim { z-index: 40; }
-.nd { width: min(560px, calc(100% - 40px)); max-height: calc(100vh - 40px); overflow-y: auto; box-sizing: border-box; gap: 6px; border-radius: var(--radius-sheet); padding: 20px 22px; }
+.nd-scrim { z-index: 40; place-items: start center; }
+.nd { width: min(560px, calc(100% - 40px)); margin-top: min(8vh, 64px); max-height: calc(100vh - min(8vh, 64px) - 20px); overflow-y: auto; box-sizing: border-box; gap: 6px; border-radius: var(--radius-sheet); padding: 20px 22px; }
 .nd > * { flex-shrink: 0; }   /* a tall sheet scrolls; its fields keep their height */
 .nd-head { display: flex; align-items: center; margin-bottom: 8px; }
 .nd-head b { font-size: var(--type-title); }
@@ -72,6 +72,11 @@
 /* The look at the folder (#927, the picked mock DS924A): a box under Agent, its lines ticked as each part answers, then
    what it found as rows like Desk settings' (label and tag, the value or its choices, Change, where it came from). */
 .nd-look { margin-top: 10px; padding: 12px 14px; border-radius: var(--radius-tray); background: var(--panel-2); display: flex; flex-direction: column; gap: 8px; }
+/* The sheet stays still as the folder changes (#1146): it hangs from a fixed top rather than centred, and the box under
+   Agent is one height whatever it says (the hint, the look going, what it found, why it couldn't), scrolling inside when
+   what it found is longer. While a folder is typed it keeps what it said, dimmed. */
+.nd-look-at { height: 220px; overflow-y: auto; }
+.nd-look-at.nd-stale { opacity: 0.55; }
 .nd-lk-hd { display: flex; align-items: center; gap: 8px; font-size: var(--type-body); font-weight: 600; color: var(--ink); }
 .nd-lk-sum { flex: none; font-weight: 500; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
 .nd-lk-lines { display: flex; flex-direction: column; gap: 5px; font-size: var(--type-small); line-height: var(--type-small-lh); }
