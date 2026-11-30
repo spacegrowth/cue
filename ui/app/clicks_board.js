@@ -151,6 +151,8 @@ const BOARD_CLICKS = [
   // The add-on's first: a button of its on a session's card is its own, not the card's.
   ...addOn.clicks,
   rule("[data-session]", (ss) => openSession(ss.dataset.session)),
+  // A drawer's "N more": the header's tab for them, as if clicked there.
+  rule("[data-drawer-all]", (b) => document.querySelector(`.switch-view [data-view="${b.dataset.drawerAll}"]`)?.click()),
   rule("[data-view]", (vb) => { view = vb.dataset.view; if (view === "desk") deskTabOpen(); renderMain(); }),
   rule("[data-hfilter]", (hf) => { histFilter = hf.dataset.hfilter; histOpen = null; renderMain(); }),
   rule("[data-hgroup]", (hg) => { flipIn(histOpenGroups, hg.dataset.hgroup); renderMain(); }),

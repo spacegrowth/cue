@@ -486,6 +486,30 @@ test("loops sit in the Board's folded Loops drawer, never as cards in Newest fir
   await expect(page.locator(".crew-page")).toHaveCount(0);
 });
 
+test("the Loops drawer lists the five latest loops and N more; their order holds while it stays open, afresh once folded (#1113)", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
+  const runs = (moved) => page.evaluate((moved) => {
+    loopRuns = Array.from({ length: 7 }, (_, i) => ({ id: `rr${i}`, loop_id: `gone${i}`, session_id: `s${i}`, project: "", goal: `Loop ${i}`, status: "committed", round: 1, max_rounds: 3, rounds: [], created_ms: 1000 + i, updated_ms: i === moved ? 9999 : 1000 + i, ended_ms: 1000 + i }));
+    renderMain();
+  }, moved);
+  await runs(-1);
+  const head = page.locator('[data-fold="loops"]');
+  await expect(head).toHaveText(/LOOPS\s*7$/);
+  await head.click();
+  const keys = () => page.locator(".sec-loops [data-lp-line]").evaluateAll((ls) => ls.map((l) => l.dataset.lpLine));
+  await expect.poll(keys).toEqual(["rr6", "rr5", "rr4", "rr3", "rr2"]);
+  await expect(page.locator(".sec-loops .dkw-all")).toHaveText(/2 more in Loops/);
+  // rr0 moves: the open drawer keeps its lines where they were.
+  await runs(0);
+  expect(await keys()).toEqual(["rr6", "rr5", "rr4", "rr3", "rr2"]);
+  // Folded and opened again: the latest first.
+  await head.click();
+  await head.click();
+  await expect.poll(keys).toEqual(["rr0", "rr6", "rr5", "rr4", "rr3"]);
+  await page.locator(".sec-loops .dkw-all").click();
+  await expect(page.locator('[data-view="loops"]')).toHaveClass(/\bon\b/);
+});
+
 test("round dots: filled done, ringed under way, open to go; past 8 rounds only the words; the icon still with reduced motion", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all&chip=1" });
   const dots = (r) => page.evaluate((r) => { const d = document.createElement("div"); d.innerHTML = lpDots(r); return [...d.querySelectorAll("i")].map((i) => i.className || "o").join(""); }, r);

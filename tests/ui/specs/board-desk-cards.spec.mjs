@@ -95,3 +95,29 @@ test("a session that worked for a Desk long ago, off its list since and its item
   await cue.change((st) => { st.desk.projects.find((p) => p.project === "cue").worked = ["host", "lead"]; }, T);
   await expect(waiting(page).locator('.nrow[data-big="w-old89"]')).toHaveCount(1);
 });
+
+// #1113: only the latest five Desks, so a long list never runs past the column; their order is taken when the drawer
+// opens and held while you stay on the Board (a line never jumps), afresh on the next look.
+test("the Desks drawer lists the five latest Desks and N more; their order holds while it stays open, afresh once folded (#1113)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await cue.change((st, T) => {
+    const base = st.desk.projects[0];
+    st.desk.projects = Array.from({ length: 7 }, (_, i) => ({ ...base, project: `p${i}`, name: `p${i}`, lead: null, members: [], items: [{ ...base.items[0], id: `x${i}`, project: `p${i}`, updated: T + i * 1000 }] }));
+  }, T);
+  await board(page);
+  await page.locator('[data-fold="desks"]').click();
+  const hands = () => page.locator(".sec-desks [data-desk-hand]").evaluateAll((ls) => ls.map((l) => l.dataset.deskHand));
+  await expect(page.locator('.sec-desks [data-fold="desks"]')).toContainText("7");
+  expect(await hands()).toEqual(["p6", "p5", "p4", "p3", "p2"]);
+  await expect(page.locator(".sec-desks .dkw-all")).toHaveText(/2 more in Desk/);
+  // p0 moves: the open drawer keeps its lines where they were.
+  await cue.change((st, T) => { st.desk.projects.find((d) => d.project === "p0").items[0].updated = T + 60000; }, T);
+  await page.evaluate(() => renderMain());
+  expect(await hands()).toEqual(["p6", "p5", "p4", "p3", "p2"]);
+  // Folded and opened again: the latest first.
+  await page.locator('[data-fold="desks"]').click();
+  await page.locator('[data-fold="desks"]').click();
+  await expect.poll(hands).toEqual(["p0", "p6", "p5", "p4", "p3"]);
+  await page.locator(".sec-desks .dkw-all").click();
+  await expect(page.locator('.switch-view [data-view="desk"]')).toHaveClass(/on/);
+});

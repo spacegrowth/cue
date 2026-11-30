@@ -214,7 +214,7 @@ function lpChip(sid) {
 const lpMarkIc = (moving = false) => `<span class="lp-name-ic" role="img" aria-label="loop">${lpIcon(13, moving)}</span>`;
 
 /** The Board's Loops drawer, under Sessions with Desks, Starred and Recently answered (#1113): each loop a line that
- *  opens it in Loops, its run's state beside its name. Loops never show as cards on the Board: what a run asks waits
+ *  opens it in Loops, its run's state beside its name; the latest few only (board.js drawerRecent). Loops never show as cards on the Board: what a run asks waits
  *  on its own page and the Loops tab. Shown in the project being looked at only. */
 function lpBoardDrawer() {
   if (loopsList === null) loopsRead();
@@ -223,7 +223,13 @@ function lpBoardDrawer() {
   if (!es.length) return "";
   const line = (e) => `<button class="dkw-line lp-bline" data-lp-line="${esc(e.key)}">${lpIcon(12, !!e.r && LP_ACTIVE.includes(e.r.status))}<b class="dkw-nm">${esc(e.name)}</b>`
     + `<span class="dkw-line-n">${esc(lpRowWords(e))}</span><span aria-hidden="true">›</span></button>`;
-  return drawerHtml("loops", "LOOPS", String(es.length), () => `<div class="dkw-lines">${es.map(line).join("")}</div>`);
+  if (!drawerOpen("loops")) drawerForget("loops");
+  // Latest first by when its run last moved (a loop never run: when it was saved).
+  const at = (e) => (e.r ? e.r.updated_ms || e.r.ended_ms || e.r.created_ms : e.loop?.updated_ms) || 0;
+  return drawerHtml("loops", "LOOPS", String(es.length), () => {
+    const shown = drawerRecent("loops", es, (e) => e.key, at);
+    return `<div class="dkw-lines">${shown.map(line).join("")}${drawerMore(es.length - shown.length, "loops", "in Loops")}</div>`;
+  });
 }
 /** A line of the Board's Loops drawer clicked: its run that matters in Loops, or the loop's page when it never ran. */
 function lpOpenLine(key) {

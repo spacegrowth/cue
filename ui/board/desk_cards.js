@@ -38,9 +38,17 @@ function deskLine(d) {
   return `<button class="dkw-line" data-desk-hand="${esc(d.project)}">${deskKindIcon("tray")}${nameDot("desk", d.project)}<b class="dkw-nm">${esc(deskName(d))}</b>`
     + `<span class="dkw-line-n">${counts || "nothing at work"}</span><span aria-hidden="true">›</span></button>`;
 }
-/** The Board's Desks drawer, under Sessions with Starred and Recently answered: each Desk a line that opens it. */
+/** When Desk `d` last moved: its newest item change, or its lead's or a session's latest turn. */
+const deskTouched = (d) => Math.max(0, ...(d.items || []).map((i) => deskMs(i.updated) || 0),
+  ...[d.lead?.sid, ...(d.members || [])].filter(Boolean).map((sid) => sessionOf(sid)?.since_ms || 0));
+/** The Board's Desks drawer, under Sessions with Starred and Recently answered: the latest few Desks (drawerRecent),
+ *  each a line that opens it. */
 function desksDrawer() {
   const desks = boardDesks();
   if (!desks.length) return "";
-  return drawerHtml("desks", "DESKS", String(desks.length), () => `<div class="dkw-lines">${desks.map(deskLine).join("")}</div>`);
+  if (!drawerOpen("desks")) drawerForget("desks");
+  return drawerHtml("desks", "DESKS", String(desks.length), () => {
+    const shown = drawerRecent("desks", desks, (d) => d.project, deskTouched);
+    return `<div class="dkw-lines">${shown.map(deskLine).join("")}${drawerMore(desks.length - shown.length, "desk", "in Desk")}</div>`;
+  });
 }

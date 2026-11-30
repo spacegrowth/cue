@@ -124,6 +124,24 @@ const starBtn = (sid) => {
  *  Starred, Recently answered, Parked. At most one is open (opening one folds the others); with all folded, Sessions
  *  takes the column. Starred is open to begin with, Recently answered folded. Remembered per window. */
 const DRAWERS = ["desks", "loops", "starred", "recent", "parked"];
+/** The Desks and Loops drawers list only the few most recently active (#1113), so a long list never runs past the
+ *  column; "N more" opens the Desk or Loops tab for the rest. Their order is taken once, when the drawer is drawn open
+ *  on the Board, and kept while you stay: a line never jumps as its Desk or loop works. Folded, or the Board left, the
+ *  next look takes the order afresh. A Desk or loop that went away drops out; a new one waits for the next look. */
+const DRAWER_RECENT = 5;
+const drawerSnap = {};   // drawer name -> the keys shown, in their order
+function drawerRecent(name, list, keyOf, atOf) {
+  const byKey = new Map(list.map((x) => [keyOf(x), x]));
+  drawerSnap[name] ||= [...list].sort((a, b) => atOf(b) - atOf(a)).slice(0, DRAWER_RECENT).map(keyOf);
+  return drawerSnap[name].map((k) => byKey.get(k)).filter(Boolean);
+}
+/** A drawer folded, or the Board left: its order is taken afresh next time. */
+function drawerForget(name) {
+  if (name) delete drawerSnap[name];
+  else for (const k of Object.keys(drawerSnap)) delete drawerSnap[k];
+}
+/** Under a drawer's lines: how many more there are, opening the tab (`view`) that lists them all. */
+const drawerMore = (n, view, what) => (n > 0 ? `<button class="dkw-line dkw-all" data-drawer-all="${view}"><span class="dkw-line-n">${n} more ${what}</span><span aria-hidden="true">›</span></button>` : "");
 function openDrawer() {
   try {
     const d = localStorage.getItem("cue.drawer");

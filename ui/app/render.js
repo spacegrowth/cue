@@ -118,6 +118,7 @@ function renderMain() {
   applyTheme();
   // You're dragging out a selection: a redraw would wipe it. It waits until you let go.
   if (dragSelecting() || folding || onPress || composing) { heldDraw = true; return; }
+  if (view !== "board" && typeof drawerForget === "function") drawerForget();   // the Board left: its drawers' order afresh next look
   const was = beforeDraw();
   const lifted = drawWindow();
   const kept = settleChat();   // the same chat still open: its element was kept in place and patched (drawAround)
