@@ -277,8 +277,9 @@ pub struct Hub {
     store: store_access::StoreCell,
     app: Option<AppHandle>,
     /// One gate per session for typing into it: a second message waits until the first has been typed and taken
-    /// (or not), so two sent at once never mix in its box (pasted A, pasted B, Enter, Enter → one prompt "AB").
-    typing: Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>>,
+    /// (or not), so two sent at once never mix in its box (pasted A, pasted B, Enter, Enter → one prompt "AB"); several
+    /// waiting go in the order they came (send.rs `Gate`).
+    typing: Mutex<HashMap<String, std::sync::Arc<send::Gate>>>,
     /// The window's state as last built, handed out without building it again (shown.rs).
     shown: shown::Shown,
     /// The terminals it types into and where its follow-up work runs (ports.rs).
@@ -351,7 +352,7 @@ impl Hub {
     /// waited on with a plain lock, not `locking::lock`, whose 5 s limit is for locks nothing holds that long.
     /// Handed out once the session is picked up at launch (picking_up.rs): a send never holds its gate while it waits
     /// for that.
-    fn typing_gate(&self, session_id: &str) -> std::sync::Arc<Mutex<()>> {
+    fn typing_gate(&self, session_id: &str) -> std::sync::Arc<send::Gate> {
         self.picking_up.wait_for(session_id);
         let mut gates = crate::locking::lock(&self.typing, "typing gates");
         gates.entry(session_id.to_string()).or_default().clone()

@@ -160,6 +160,11 @@ reason = "a session's project (Sessions::mark → project_of_origin → repos::r
 
 [[lock_order]]
 from = "typing gate"
+to = "typing gate line"
+reason = "the gate's own line of waiting messages (hub/send.rs Gate): looked at and changed for a moment, each time on its own, while a message waits for or holds the gate, so the ones waiting go in the order they came (#1125); nothing under the line's lock takes any other"
+
+[[lock_order]]
+from = "typing gate"
 to = "FEEDS"
 reason = "the typing gate is taken first and held while a message is sent, by design (hub/send.rs wait_turn); a paused hosted session is started again under it (hub/hosted.rs wake_hosted), so a second message waits for that, and the model it resumes on is read from its log (logs::steps), whose locks never take a typing gate"
 

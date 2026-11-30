@@ -180,8 +180,52 @@ fn a_message_starts_a_turn_steers_one_running_and_waits_while_the_conversation_o
     assert_eq!((steer["method"].as_str(), steer["params"]["expectedTurnId"].as_str()), (Some("turn/steer"), Some("U1")));
     let stop: Value = serde_json::from_str(&c.interrupt()[0]).unwrap();
     assert_eq!((stop["method"].as_str(), stop["params"]["turnId"].as_str()), (Some("turn/interrupt"), Some("U1")));
+    // Refused (its turn was ending): never taken, so it goes again as a turn of its own (#1125)…
     let refused = json!({ "id": steer["id"], "error": { "code": -32600, "message": "expected active turn id" } }).to_string();
+    let (es, again) = c.read(&refused);
+    assert!(es.is_empty(), "not reported as not sent: {es:?}");
+    let again: Value = serde_json::from_str(&again[0]).unwrap();
+    assert_eq!((again["method"].as_str(), again["params"]["input"][0]["text"].as_str()), (Some("turn/start"), Some("more")));
+    // …and only a turn/start refused is a message not taken (once: never round again).
+    let refused = json!({ "id": again["id"], "error": { "code": -32600, "message": "thread not found" } }).to_string();
     assert!(matches!(c.read(&refused).0.as_slice(), [HostedEvent::NotTaken { text, .. }] if text == "more"));
+}
+
+/// As a real Codex (0.171) answered: a steer that lands as its turn completes is refused ("no active turn to steer"),
+/// after the turn/completed. It goes again as a new turn, with the model picked, and is taken there (#1125).
+#[test]
+fn a_message_that_lands_as_its_turn_ends_goes_again_as_a_new_turn() {
+    let mut c = Codex::new(&spec(Start::New("x".into()), ""));
+    c.opening();
+    c.read(&json!({ "id": 1, "result": {} }).to_string());
+    c.read(&json!({ "id": 2, "result": { "thread": { "id": "T1" } } }).to_string());
+    c.message_with_model("count to 30", "m2");
+    c.read(&json!({ "method": "turn/started", "params": { "turn": { "id": "U1" } } }).to_string());
+    let steer: Value = serde_json::from_str(&c.message("Say LATE.")[0]).unwrap();
+    assert_eq!(steer["method"], "turn/steer");
+    c.read(&json!({ "method": "turn/completed", "params": { "turn": { "id": "U1", "status": "completed" } } }).to_string());
+    assert!(!c.in_turn());
+    let refused = json!({ "id": steer["id"], "error": { "code": -32600, "message": "no active turn to steer" } }).to_string();
+    let (es, lines) = c.read(&refused);
+    assert!(es.is_empty(), "{es:?}");
+    let again: Value = serde_json::from_str(&lines[0]).unwrap();
+    assert_eq!((again["method"].as_str(), again["params"]["input"][0]["text"].as_str(), again["params"]["model"].as_str()), (Some("turn/start"), Some("Say LATE."), Some("m2")));
+    c.read(&json!({ "method": "turn/started", "params": { "turn": { "id": "U2" } } }).to_string());
+    let taken = json!({ "method": "item/completed", "params": { "item": { "type": "userMessage", "id": "i", "content": [{ "type": "text", "text": "Say LATE." }] } } }).to_string();
+    assert_eq!(c.read(&taken).0, vec![HostedEvent::Taken { text: "Say LATE.".into() }]);
+}
+
+/// Cue's log of its own lines, read again after a restart: a steer is known as one, so its refusal still goes again.
+#[test]
+fn a_steer_read_back_from_the_log_still_goes_again_when_refused() {
+    let mut c = Codex::new(&spec(Start::New("x".into()), ""));
+    c.opening();
+    c.read(&json!({ "id": 1, "result": {} }).to_string());
+    c.read(&json!({ "id": 2, "result": { "thread": { "id": "T1" } } }).to_string());
+    c.wrote(&json!({ "jsonrpc": "2.0", "id": 7, "method": "turn/steer", "params": { "threadId": "T1", "expectedTurnId": "U1", "input": [{ "type": "text", "text": "more" }] } }).to_string());
+    let (_, lines) = c.read(&json!({ "id": 7, "error": { "message": "no active turn to steer" } }).to_string());
+    let again: Value = serde_json::from_str(&lines[0]).unwrap();
+    assert_eq!((again["method"].as_str(), again["id"].as_u64()), (Some("turn/start"), Some(8)));
 }
 
 #[test]

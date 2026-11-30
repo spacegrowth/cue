@@ -48,6 +48,8 @@ enum Asked {
     Setup,
     Open,
     Message(String),
+    /// Your message as more for the turn running (`turn/steer`).
+    Steer(String),
     Other,
 }
 
@@ -83,29 +85,42 @@ impl Codex {
 
     /// Your message as Codex takes it now: a new turn, or more for the one running.
     fn send(&mut self, thread: &str, text: &str) -> String {
-        let mut input = json!([{ "type": "text", "text": text }]);
-        // Codex can display a placeholder for a byte range while retaining its contents in the prompt.
-        if text.starts_with("<desk project=\"") || text.starts_with("<desk id=\"") {
-            const END: &str = "\n</desk>\n\n";
-            if let Some((context, _)) = text.split_once(END) {
-                input[0]["text_elements"] = json!([{
-                    "byteRange": { "start": 0, "end": context.len() + END.len() },
-                    "placeholder": "",
-                }]);
-            }
-        }
         match self.turn.clone() {
-            Some(turn) => self.request("turn/steer", json!({ "threadId": thread, "expectedTurnId": turn, "input": input }), Asked::Message(text.into())),
-            None => {
-                let mut params = json!({ "threadId": thread, "input": input });
-                if let Some(model) = &self.model {
-                    params["model"] = json!(model);
-                }
-                self.request("turn/start", params, Asked::Message(text.into()))
+            Some(turn) => {
+                let input = input_of(text);
+                self.request("turn/steer", json!({ "threadId": thread, "expectedTurnId": turn, "input": input }), Asked::Steer(text.into()))
             }
+            None => self.start(thread, text),
         }
     }
 
+    /// Your message as a `turn/start`: a new turn, or (one already running) more for that one, as Codex takes it.
+    fn start(&mut self, thread: &str, text: &str) -> String {
+        let mut params = json!({ "threadId": thread, "input": input_of(text) });
+        if let Some(model) = &self.model {
+            params["model"] = json!(model);
+        }
+        self.request("turn/start", params, Asked::Message(text.into()))
+    }
+}
+
+/// A message as Codex's input: its text, a Desk message's context block shown as nothing.
+fn input_of(text: &str) -> Value {
+    let mut input = json!([{ "type": "text", "text": text }]);
+    // Codex can display a placeholder for a byte range while retaining its contents in the prompt.
+    if text.starts_with("<desk project=\"") || text.starts_with("<desk id=\"") {
+        const END: &str = "\n</desk>\n\n";
+        if let Some((context, _)) = text.split_once(END) {
+            input[0]["text_elements"] = json!([{
+                "byteRange": { "start": 0, "end": context.len() + END.len() },
+                "placeholder": "",
+            }]);
+        }
+    }
+    input
+}
+
+impl Codex {
     /// Codex's answer to a request of Cue's.
     fn answered(&mut self, v: &Value) -> (Vec<HostedEvent>, Vec<String>) {
         let Some(what) = v.get("id").and_then(Value::as_u64).and_then(|id| self.asked.remove(&id)) else { return (vec![], vec![]) };
@@ -124,6 +139,12 @@ impl Codex {
                 (vec![], held.iter().map(|t| self.send(&thread, t)).collect())
             }
             (Asked::Message(text), Some(why)) => (vec![HostedEvent::NotTaken { text, why }], vec![]),
+            // Its turn ended as the message went ("no active turn to steer"), or another began: never taken, so it
+            // goes again as a turn of its own (#1125), once; a turn/start that's refused is a message not taken.
+            (Asked::Steer(text), Some(why)) => match self.thread.clone() {
+                Some(thread) => (vec![], vec![self.start(&thread, &text)]),
+                None => (vec![HostedEvent::NotTaken { text, why }], vec![]),
+            },
             (Asked::Setup | Asked::Open, Some(why)) => (vec![HostedEvent::TurnEnded { text: format!("Codex couldn't open the conversation: {why}"), failed: true, cost_usd: 0.0, unprompted: true }], vec![]),
             _ => (vec![], vec![]),
         }
@@ -307,12 +328,13 @@ impl Protocol for Codex {
                 let what = match method {
                     "initialize" => Asked::Setup,
                     "thread/start" | "thread/resume" => Asked::Open,
-                    "turn/start" | "turn/steer" => {
+                    "turn/start" => {
                         if let Some(model) = v.pointer("/params/model").and_then(Value::as_str) {
                             self.model = Some(model.to_string());
                         }
                         Asked::Message(v.pointer("/params/input/0/text").and_then(Value::as_str).unwrap_or_default().to_string())
                     }
+                    "turn/steer" => Asked::Steer(v.pointer("/params/input/0/text").and_then(Value::as_str).unwrap_or_default().to_string()),
                     "turn/interrupt" => {
                         self.stopped = true;
                         Asked::Other

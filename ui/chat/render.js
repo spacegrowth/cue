@@ -343,7 +343,7 @@ function chatCueRow(page, s, sid, e, n, reviewAt) {
   if (cue) return dk(cueSaidLine(cue, `${sid}:${e.at_ms}`, e.text, { st: "delivered", to: msgTo(s), at: msgTaken(e) }, reviewAt.get(n)));
   // Cue's own message to the session (a send-back, a reopen, a refusal…, #478): one short plain line, its full text
   // folded under it (desk/cue_said.js).
-  const cm = e.role === "you" && typeof cueMsgHtml === "function" && cueMsgHtml(e, s, `${sid}:${e.at_ms}:cue`, e.unsent ? { st: "failed", why: e.no_wake ? esc(noWakeWhy(e) || "it didn't wake for this") : "it may have run as a command, or still be in its box", to: msgTo(s) } : e.pending ? { ...(typedQueued(s) || { st: "sending" }), to: msgTo(s) } : { st: "delivered", to: msgTo(s), at: msgTaken(e) });
+  const cm = e.role === "you" && typeof cueMsgHtml === "function" && cueMsgHtml(e, s, `${sid}:${e.at_ms}:cue`, e.unsent ? { st: "failed", why: e.no_wake ? esc(noWakeWhy(e) || "it didn't wake for this") : esc(unsentWhy(e)), to: msgTo(s) } : e.pending ? { ...(typedQueued(s) || { st: "sending" }), to: msgTo(s) } : { st: "delivered", to: msgTo(s), at: msgTaken(e) });
   if (cm) return dk(cm);
   // Any other message Cue sent it, marked Cue's by the hub as it went (#836): one quiet line of Cue's, never your bubble.
   return chatFrom(e) === "cue" && typeof cueQuietHtml === "function" ? dk(cueQuietHtml(e, s, `${sid}:${e.at_ms}:cueq`)) : "";
@@ -369,6 +369,12 @@ function noWakeWhy(e) {
   if (quit) return `it stopped (${quit[1]}) before reading your message`;
   return why ? `it couldn't start: ${why}` : "";
 }
+/** Why your message `e` didn't go, as its delivery record says (#1125: a refusal of the agent's own, its turn ending as
+ *  it went), else what's most likely for one typed into a terminal. */
+function unsentWhy(e) {
+  const why = (e.delivery || []).map((d) => d.what || "").filter((w) => w.startsWith("not taken: ")).pop();
+  return why ? why.slice(11) : "it may have run as a command, or still be in its box";
+}
 /** Your message `e` (the `n`th) in chatHtml's thread: your bubble, with how it went. */
 function chatYouHtml(c, e, n) {
   const { it, s, page, original, sid } = c;
@@ -381,7 +387,7 @@ function chatYouHtml(c, e, n) {
   const resend = sid ? sendAgainBtn(`data-act="resend" data-sid="${esc(sid)}" data-resend="${esc(original[n].text)}"`) : "";
   // Cue started it again for this, and it ended or never took it (#857): said plainly, the message kept.
   const m = e.unsent && e.no_wake ? { st: "failed", head: `${esc(msgTo(s) || "It")} didn't wake`, why: [noWakeWhy(e), "your message is kept here"].filter(Boolean).map(esc).join(" · "), acts: noWakeActs(sid, original[n].text) }
-    : e.unsent ? { st: "failed", why: "it may have run as a command, or still be in its box", acts: resend }
+    : e.unsent ? { st: "failed", why: esc(unsentWhy(e)), acts: resend }
     : e.pending ? typedQueued(s) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }
     // Queued by how it went out, until Cue has seen it taken (mid-turn too, #990): then sent, while the turn goes on.
     : { st: queued && !(e.delivery || []).some((d) => /^taken: /.test(d.what || "")) && typedQueued(s) ? "queued" : "delivered", at: msgTaken(e) };

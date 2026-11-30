@@ -151,6 +151,75 @@ fn a_message_sent_while_the_first_is_on_its_way_waits_its_turn() {
     assert_eq!(w.hosted.sent(), vec![(sid.clone(), "fix the login".to_string()), (sid, "and the signup".to_string())]);
 }
 
+/// #1125: three sent one after another while the first is still on its way reach it in the order you sent them, each
+/// once: the ones waiting go first come, first served, not whichever looks first when the way is clear.
+#[test]
+fn quick_sends_while_one_is_on_its_way_go_in_the_order_sent() {
+    let w = World::new();
+    let sid = running(&w, "begin");
+    turn_ends(&w, &sid, "Ready.");
+    let release = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    w.hosted.hang_next_send(release.clone());
+    let before = w.hosted.sent().len();
+    let mut sends = vec![];
+    for text in ["one", "two", "three", "four"] {
+        let to = sid.clone();
+        sends.push(w.client().spawn(move |c| c.hub.send_to_session(&to, text, &[], false)));
+        if text == "one" {
+            w.hosted.wait_hung();
+        } else {
+            // On its way to the gate before the next one is sent, as a person's next send is.
+            std::thread::sleep(std::time::Duration::from_millis(150));
+        }
+    }
+    release.store(true, std::sync::atomic::Ordering::SeqCst);
+    for s in sends {
+        assert!(s.join().unwrap().is_ok());
+    }
+    w.settle();
+    let sent: Vec<String> = w.hosted.sent()[before..].iter().map(|(_, t)| t.clone()).collect();
+    assert_eq!(sent, ["one", "two", "three", "four"], "in order, each once");
+    let s = w.snapshot();
+    for text in ["one", "two", "three", "four"] {
+        assert_eq!(s.session(&sid)["thread"].as_array().unwrap().iter().filter(|e| e["role"] == "you" && e["text"] == text).count(), 1, "{text} once in the chat");
+    }
+}
+
+/// #1125: ⌘↵ while it replies. The turn is stopped first and the message kept until that turn has ended; then it goes,
+/// once, as the next turn's (handed over before the stop, Codex threw it away with the stopped turn).
+#[test]
+fn send_now_mid_reply_stops_the_turn_first_then_the_message_goes_once() {
+    let w = World::new();
+    let sid = running(&w, "long job");
+    let before = w.hosted.sent().len();
+    let said = w.send_now(&sid, "stop and do this");
+    assert!(said.to_string().contains("goes the moment that turn ends"), "{said}");
+    assert_eq!(w.hosted.interrupted(), [sid.clone()], "its turn is stopped");
+    assert_eq!(w.hosted.sent().len(), before, "nothing handed over into the turn being stopped");
+    assert_eq!(w.snapshot().session(&sid)["held"]["text"], "stop and do this", "kept, in view, until then");
+    turn_ends(&w, &sid, "");
+    let after: Vec<String> = w.hosted.sent()[before..].iter().map(|(_, t)| t.clone()).collect();
+    assert_eq!(after, ["stop and do this"], "it goes as the stopped turn ends, once");
+    takes(&w, &sid, "stop and do this");
+    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    w.settle();
+    let s = w.snapshot();
+    assert!(s.session(&sid)["held"].is_null());
+    assert!(s.last_yours(&sid)["pending"].is_null(), "taken: {}", s.last_yours(&sid));
+    assert_eq!(w.hosted.interrupted().len(), 1, "the turn it started isn't stopped");
+}
+
+/// ⌘↵ just as its turn ended by itself: nothing to stop, so it goes at once and the turn it starts runs on.
+#[test]
+fn send_now_after_the_reply_ended_goes_at_once_and_stops_nothing() {
+    let w = World::new();
+    let sid = running(&w, "long job");
+    turn_ends(&w, &sid, "Done.");
+    w.send_now(&sid, "next thing");
+    assert_eq!(w.hosted.sent().last(), Some(&(sid.clone(), "next thing".to_string())));
+    assert!(w.hosted.interrupted().is_empty(), "{:?}", w.hosted.interrupted());
+}
+
 /// Claude says it started a turn the moment it reads your message, and repeats the message back only with its
 /// first words, a second or more later: the message is taken at the first.
 #[test]
@@ -234,20 +303,25 @@ fn a_message_kept_mid_turn_can_be_taken_back() {
     assert_eq!(w.hosted.sent().len(), before, "nothing went");
 }
 
-/// Send now (⌘↵) on a kept message: it's handed over and the turn stopped, so it reads it straight away.
+/// Send now (⌘↵) on a kept message: the turn is stopped, and the message goes the moment it has ended, so it reads it
+/// straight away (#1125: handed over before the stop, Codex threw it away with the stopped turn).
 #[test]
-fn send_now_on_a_kept_message_hands_it_over_and_stops_the_turn() {
+fn send_now_on_a_kept_message_stops_the_turn_and_it_goes_as_that_ends() {
     let w = World::new();
     let sid = running(&w, "long job");
     w.send_to(&sid, "do this instead");
+    let before = w.hosted.sent().len();
     w.hub().send_held(&sid, true).unwrap();
-    assert_eq!(w.hosted.sent().last(), Some(&(sid.clone(), "do this instead".to_string())));
     assert_eq!(w.hosted.interrupted(), [sid.clone()], "the turn it was on is stopped");
+    assert_eq!(w.hosted.sent().len(), before, "not into the turn being stopped");
+    assert_eq!(w.snapshot().session(&sid)["held"]["text"], "do this instead", "still in view, kept");
+    // The stopped turn ends as Claude ends one it was told to stop; the message goes then, and the next turn starts
+    // with it: taken there, and the turn is about it.
+    w.hosted_says(&sid, HostedEvent::TurnEnded { text: "[ede_diagnostic] stopped".into(), failed: true, cost_usd: 0.0, unprompted: false });
+    w.settle();
+    assert_eq!(w.hosted.sent().last(), Some(&(sid.clone(), "do this instead".to_string())));
     let s = w.snapshot();
     assert!(s.session(&sid)["held"].is_null() && s.session(&sid)["queued"].is_null(), "it's reading it now: {}", s.session(&sid));
-    // The stopped turn ends as Claude ends one it was told to stop, and the next starts with the message: taken
-    // there, not seconds later when Claude repeats it, and the turn is about it.
-    w.hosted_says(&sid, HostedEvent::TurnEnded { text: "[ede_diagnostic] stopped".into(), failed: true, cost_usd: 0.0, unprompted: false });
     w.hosted_says(&sid, HostedEvent::TurnStarted);
     let s = w.snapshot();
     let last = s.last_yours(&sid);
@@ -324,6 +398,9 @@ fn send_now_on_a_hosted_session_is_no_interrupted_card() {
     assert_eq!(w.hosted.interrupted(), [sid.clone()]);
     Transcript::at(&log).entry(json!({ "type": "user", "message": { "content": [{ "type": "text", "text": "[Request interrupted by user]" }] } }));
     w.hosted_says(&sid, HostedEvent::TurnEnded { text: "[ede_diagnostic] stopped".into(), failed: true, cost_usd: 0.0, unprompted: false });
+    // The message goes as the stopped turn ends (#1125), and its turn starts with it.
+    w.settle();
+    assert_eq!(w.hosted.sent().iter().filter(|(_, t)| t == "do this instead").count(), 1);
     w.hosted_says(&sid, HostedEvent::TurnStarted);
     // Past the moments a message reaching it vouches for it at work (activity.rs LOG_LAG_MS).
     w.advance(15_000);

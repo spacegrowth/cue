@@ -475,6 +475,20 @@ impl Hub {
                 self.changed();
                 self.loops_turn_ended(&origin.session_id, super::loops::TurnEnd::Stopped);
             }
+            // Stopped by Cue to send a message now (⌘↵, send.rs `send_saved_hosted`): kept until this turn ended, it
+            // goes now, the session at its prompt for it (#1125).
+            let sid = origin.session_id.clone();
+            let send_kept = stopped == Some(false) && self.write(|st| {
+                let kept = st.sessions.held(&sid).is_some();
+                if kept && st.sessions.state(&sid).as_deref() == Some("working") {
+                    st.sessions.mark(&origin, "waiting", None);
+                }
+                kept
+            });
+            if send_kept {
+                self.changed();
+                self.send_held_soon(&sid, 0);
+            }
             return;
         }
         let (sid, ended) = (origin.session_id.clone(), if failed { super::loops::TurnEnd::Failed(text.clone()) } else { super::loops::TurnEnd::Done(text.clone()) });

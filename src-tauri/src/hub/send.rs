@@ -11,28 +11,78 @@ use crate::clock::now_mono_ms as mono_ms;
 /// spinning on "Sending…" for good.
 const TURN_WAIT_MS: u64 = 45_000;
 
+/// What ⌘↵ to a hosted session at work says: kept (team::kept reads it so), its turn stopped, and it goes as that ends.
+const KEPT_TO_SEND_NOW: &str = "kept in Cue: its turn is stopped, and this goes the moment that turn ends";
+
 /// A reply to a stale card waits for this session: working or compacting, and not one that takes a message
 /// mid-turn itself (Pi).
 fn reply_busy(st: &Store, sid: &str) -> bool {
     (st.sessions.state(sid).as_deref() == Some("working") || st.sessions.compacting_since(sid) > 0) && !st.subscribers.contains_key(sid)
 }
 
-/// This session's typing turn (see Hub::typing), or an error once the one before has held it for TURN_WAIT.
-pub(super) fn wait_turn(gate: &Mutex<()>) -> Result<std::sync::MutexGuard<'_, ()>, String> {
-    // A loop of its own rather than clock::within: the lock lint follows the gate out of a plain return.
-    let until = mono_ms() + TURN_WAIT_MS;
-    loop {
-        match gate.try_lock() {
-            Ok(g) => return Ok(g),
-            Err(std::sync::TryLockError::Poisoned(e)) => return Ok(e.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock) if mono_ms() < until => crate::clock::sleep_ms(100),
-            Err(std::sync::TryLockError::WouldBlock) => return Err("the message before this one is still being typed into its terminal (stuck?): try again in a moment".into()),
-        }
+/// A session's typing gate (see Hub::typing): one message at a time, and those waiting go first come, first served.
+/// A plain lock let whichever waiter looked first after it was let go have it, so of three quick sends the third could
+/// be typed before the second (#1125). Derefs to the lock itself, for a try that never waits (`unhold`).
+#[derive(Default)]
+pub(crate) struct Gate {
+    lock: Mutex<()>,
+    /// Tickets of the messages waiting, in the order they came; the first in line is the one that may take the lock.
+    line: Mutex<std::collections::VecDeque<u64>>,
+    next: std::sync::atomic::AtomicU64,
+}
+
+impl std::ops::Deref for Gate {
+    type Target = Mutex<()>;
+    fn deref(&self) -> &Mutex<()> {
+        &self.lock
     }
 }
 
-/// This session's typing turn when nothing is being sent to it right now; None when something is (never waited on).
-pub(super) fn turn_if_free(gate: &Mutex<()>) -> Option<std::sync::MutexGuard<'_, ()>> {
+impl Gate {
+    /// Its line, changed by `f`, the line's lock let go before this returns (never held while the gate is waited on).
+    fn in_line<R>(&self, f: impl FnOnce(&mut std::collections::VecDeque<u64>) -> R) -> R {
+        let mut line = crate::locking::lock(&self.line, "typing gate line");
+        f(&mut line)
+    }
+}
+
+/// This session's typing turn (see Hub::typing), in the order the messages came, or an error once the one before has
+/// held it for TURN_WAIT.
+pub(super) fn wait_turn(gate: &Gate) -> Result<std::sync::MutexGuard<'_, ()>, String> {
+    let ticket = gate.next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    gate.in_line(|l| l.push_back(ticket));
+    // A loop of its own rather than clock::within: the lock lint follows the gate out of a plain return.
+    let until = mono_ms() + TURN_WAIT_MS;
+    loop {
+        // Only the first in line tries: a later message never slips in ahead of one that waits.
+        let first = gate.in_line(|l| l.front() == Some(&ticket));
+        if first {
+            match gate.try_lock() {
+                Ok(g) => {
+                    gate.in_line(|l| l.pop_front());
+                    return Ok(g);
+                }
+                Err(std::sync::TryLockError::Poisoned(e)) => {
+                    gate.in_line(|l| l.pop_front());
+                    return Ok(e.into_inner());
+                }
+                Err(std::sync::TryLockError::WouldBlock) => {}
+            }
+        }
+        if mono_ms() >= until {
+            gate.in_line(|l| l.retain(|t| *t != ticket));
+            return Err("the message before this one is still being typed into its terminal (stuck?): try again in a moment".into());
+        }
+        crate::clock::sleep_ms(if first { 100 } else { 20 });
+    }
+}
+
+/// This session's typing turn when nothing is being sent to it right now, nor waiting to be; None when something is
+/// (never waited on).
+pub(super) fn turn_if_free(gate: &Gate) -> Option<std::sync::MutexGuard<'_, ()>> {
+    if gate.in_line(|l| !l.is_empty()) {
+        return None;
+    }
     match gate.try_lock() {
         Ok(g) => Some(g),
         Err(std::sync::TryLockError::Poisoned(e)) => Some(e.into_inner()),
@@ -397,26 +447,34 @@ impl Hub {
     }
 
     /// A hosted session can take a message mid-turn, but once handed over it can't be taken back: so mid-turn
-    /// Cue keeps it, as for a terminal (Esc, Edit). `now` (⌘↵, Send now) hands it over and stops the turn, as
-    /// Send now on a queued one does, so it reads it straight away. Mid-turn only if its Claude runs: a paused
-    /// one starts a turn with this.
+    /// Cue keeps it, as for a terminal (Esc, Edit). `now` (⌘↵, Send now) keeps it too and stops the turn: it goes the
+    /// moment the stopped turn ends, as any kept message does (events.rs), so it's read straight away. Handed over
+    /// first and stopped after, Codex threw it away with the turn it was steered into, never answering it, and a turn
+    /// that ended in between had the stop land on the turn the message itself started (#1125). Mid-turn only if its
+    /// agent runs: a paused one starts a turn with this.
     fn send_saved_hosted(&self, session_id: &str, typed: &str, saved: &[crate::uploads::Saved], busy: bool, now: bool, held: Option<&Exchange>) -> Result<String, String> {
         // One of its agent's own commands opens a terminal (or is refused) now, mid-turn or not: it never waits to go.
         if let Some(done) = self.run_own_command(session_id, typed) {
             return done;
         }
-        let mut busy = busy && self.hosted_for(session_id).running(session_id);
-        if busy && !now {
-            match self.keep(session_id, typed, saved, held.is_some())? {
-                Some(kept) => return Ok(kept),
-                None => busy = false,
+        let busy = busy && self.hosted_for(session_id).running(session_id);
+        if busy {
+            if let Some(kept) = self.keep(session_id, typed, saved, held.is_some())? {
+                if !now {
+                    return Ok(kept);
+                }
+                self.stop_hosted_to_send(session_id);
+                return Ok(KEPT_TO_SEND_NOW.into());
             }
         }
-        let said = self.send_to_hosted_held(session_id, typed, saved, busy, held)?;
-        if busy {
-            return self.send_queued_now(session_id);
-        }
-        Ok(said)
+        self.send_to_hosted_held(session_id, typed, saved, false, held)
+    }
+
+    /// A hosted session's turn stopped for a message sent now: Cue's own stop, not yours (as `send_queued_now`), so
+    /// no "stopped it" line. The message kept for it goes when that turn ends.
+    fn stop_hosted_to_send(&self, session_id: &str) {
+        self.write(|st| st.stopped_to_send.insert(session_id.to_string(), now_ms()));
+        self.interrupt_direct(session_id);
     }
 
     /// A message kept in Cue for a working session, sent when its turn ends. Kept only if it's still busy, checked
@@ -717,16 +775,43 @@ mod tests {
 
     #[test]
     fn a_message_waits_its_turn_but_not_for_good() {
-        let gate = std::sync::Arc::new(Mutex::new(()));
+        let gate = std::sync::Arc::new(Gate::default());
         assert!(wait_turn(&gate).is_ok(), "free: at once");
         // Held a moment by the one before: it gets its turn.
         let g2 = gate.clone();
-        let held = std::thread::spawn(move || { let _g = g2.lock().unwrap(); std::thread::sleep(std::time::Duration::from_millis(300)); });
+        let held = std::thread::spawn(move || { let _g = wait_turn(&g2).unwrap(); std::thread::sleep(std::time::Duration::from_millis(300)); });
         std::thread::sleep(std::time::Duration::from_millis(50));
         let t = std::time::Instant::now();
         assert!(wait_turn(&gate).is_ok());
         assert!(t.elapsed() >= std::time::Duration::from_millis(200));
         held.join().unwrap();
+    }
+
+    /// #1125: messages waiting for the gate get it in the order they came, never the one that looked first after it
+    /// was let go; and while any waits, a try that never waits (turn_if_free) doesn't slip in ahead of them.
+    #[test]
+    fn messages_waiting_their_turn_go_in_the_order_they_came() {
+        let gate = std::sync::Arc::new(Gate::default());
+        let order = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let first = wait_turn(&gate).unwrap();
+        let mut waiting = vec![];
+        for n in 0..6 {
+            let (g, o) = (gate.clone(), order.clone());
+            waiting.push(std::thread::spawn(move || {
+                let _turn = wait_turn(&g).unwrap();
+                o.lock().unwrap().push(n);
+                std::thread::sleep(std::time::Duration::from_millis(30));
+            }));
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        drop(first);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert!(turn_if_free(&gate).is_none(), "others wait: no slipping in");
+        for t in waiting {
+            t.join().unwrap();
+        }
+        assert_eq!(*order.lock().unwrap(), [0, 1, 2, 3, 4, 5]);
+        assert!(turn_if_free(&gate).is_some(), "free again once all went");
     }
 
     #[test]

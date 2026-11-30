@@ -64,6 +64,16 @@ test("A message that didn't go through offers Send again, which sends it", async
   expect((await cue.called("send_to_session", { sessionId: "relay" })).args).toMatchObject({ text, now: false });
 });
 
+test("A message that didn't go says why, as its agent said, and still offers Send again (#1125)", async ({ cue, page }) => {
+  await openCard(page, "n1");
+  const t = Date.now();
+  await markLastYours(cue, "relay", { unsent: true, delivery: [{ at_ms: t, what: "handed to it directly" }, { at_ms: t, what: "not taken: Codex refused the message" }] });
+  const row = page.locator(".active-pane .cv-you.unsent").last();
+  await expect(row).toContainText("Codex refused the message");
+  await expect(row).not.toContainText("may have run as a command");
+  await expect(row.locator('button[data-act="resend"]')).toBeVisible();
+});
+
 test("A message the session didn't wake for says so and offers Try again and Send to a fresh session", async ({ cue, page }) => {
   await openCard(page, "n1");
   await markLastYours(cue, "relay", { unsent: true, no_wake: true });
