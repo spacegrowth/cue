@@ -530,3 +530,26 @@ test("a quiet line of Cue's with nothing more than its one line has no + that re
   const long = await page.evaluate(() => cueQuietHtml({ role: "you", text: "First line. And a second sentence with more.", cue: true, at_ms: Date.now() }, null, "k909b"));
   expect(long).toContain("dk-cue-pm");
 });
+
+// The lead's SHOW line (#1137): a Codex lead's chat draws its lines as a Claude lead's does. "SHOW: #d2" isn't left in
+// the chat as written; Activity has it as one short line ("Looked at #d2"), as it has the ROUTE after it.
+for (const harness of ["claude", "codex"]) {
+  test(`a ${harness} lead's SHOW and ROUTE lines leave its chat for Activity as short lines`, async ({ page, cue }) => {
+    await cue.open("desk");
+    await noEarlier(cue);
+    await cue.change((st, h) => { st.sessions.find((x) => x.session_id === "lead").harness = h; }, harness);
+    await leadThread(cue, [
+      { role: "you", text: "Are we good now?" },
+      { role: "agent", text: "Partly. Cue shows a question on #d2, so I'll check.\n\nSHOW: #d2" },
+      { role: "agent", text: "Then it goes to a new session.\n\nROUTE: #d2 -> new" },
+    ]);
+    await openDesk(page);
+    const chat = page.locator(".dk-chat");
+    await expect(chat).toContainText("so I'll check");
+    await expect(chat).toContainText("Then it goes to a new session");
+    await expect(chat).not.toContainText("SHOW:");
+    await expect(chat).not.toContainText("ROUTE:");
+    await leadActivity(page);
+    await expect(page.locator(".dk-moves .dk-mv", { hasText: "Looked at" })).toHaveCount(1);
+  });
+}

@@ -62,8 +62,8 @@ function dkReplyTake(draw) {
   return all ? { html: tpl, all: true, acts, forYou } : { html: html + tpl, all: false, acts, forYou };
 }
 /** Whether a Desk line taken out of a reply acts on something (#816: ROUTE, ITEM, DONE, START, NOTE…), not only a call
- *  it made (DECIDED). */
-const dkActs = (h) => { const k = dkKindOf(h) || dkKindOf(String(h).replace(/^\s*<div class="own-lines">/, "")); return !!k && k !== "decided" && k !== "minor"; };
+ *  it made (DECIDED) or a look it asked for (SHOW). */
+const dkActs = (h) => { const k = dkKindOf(h) || dkKindOf(String(h).replace(/^\s*<div class="own-lines">/, "")); return !!k && k !== "decided" && k !== "minor" && k !== "show"; };
 /** Whether your-side message `e` (the `n`th) of session `s`'s chat is wholly Cue's notice, out of the chat for Activity
  *  (#816): not your words, not your words that went with a session's (#812), not your answer to a question. */
 function dkNotice(s, e, n, page) {

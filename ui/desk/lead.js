@@ -493,7 +493,7 @@ const deskCut = (key, cls, html, text) => reqCut(`dk:${key}`, `<div class="${cls
  *  block, so not here; ASK is left out of the text (#427): Cue files it as a question, which the chat shows once as a
  *  small card ("Asked: …", your answer beside it once you give it) and the pop-up answers. NOTE (#449) is a small card
  *  too: "Note to cue-387 · Feature #418", the message under it. */
-const DESK_SAY = /^[-*+ ]*(ITEM|ROUTE|DONE|CONTEXT|DESIGNS|TITLE|SEE|MERGE|ASK|LOOP|NOTE|TELL DESKS|TELL DESK|FINDING|START|CLOSE|LOOKS RIGHT|PARK|HOLD|UNPARK|DROP|PAUSE|RESUME|TAKE COPY|LAND FIRST|COPY FIRST)\**\s*:(.*)$/;
+const DESK_SAY = /^[-*+ ]*(ITEM|ROUTE|DONE|CONTEXT|DESIGNS|TITLE|SEE|MERGE|ASK|LOOP|NOTE|TELL DESKS|TELL DESK|FINDING|START|CLOSE|LOOKS RIGHT|PARK|HOLD|UNPARK|DROP|PAUSE|RESUME|TAKE COPY|LAND FIRST|COPY FIRST|SHOW|UNHOLD)\**\s*:(.*)$/;
 const DESK_KINDS = ["bug", "feature", "task"];
 /** `line` of a Desk chat's reply as one short plain sentence at the left (md's `lines` hook; #157, #173): ROUTE "Gave
  *  Task #2 to who" (or "Task #2 waits on #1"); ITEM "Added Bug #2: title"; DONE "Bug #2 is done"; TITLE "Renamed Bug
@@ -509,7 +509,7 @@ function deskLineHtml(line, inline) {
   const k = deskLineKit(m, body, inline);
   if (m[1] === "LOOP") return deskLineLoop(k);
   const kinds = { ITEM: deskLineItem, SEE: deskLineSee, ROUTE: deskLineRoute, DONE: deskLineDone, TITLE: deskLineTitle,
-    MERGE: deskLineMerge, NOTE: deskLineNote, DESIGNS: deskLineDesigns, "TELL DESK": deskLineTell, "TELL DESKS": deskLineTell, FINDING: deskLineFinding,
+    MERGE: deskLineMerge, NOTE: deskLineNote, SHOW: deskLineShow, DESIGNS: deskLineDesigns, "TELL DESK": deskLineTell, "TELL DESKS": deskLineTell, FINDING: deskLineFinding,
     CHECK: deskLineCheck, "IF PICKED": deskLinePicked, "TO LEAD": deskLineSaid, "USER VERIFY": deskLineSaid, "NOT DONE": deskLineSaid,
     "DECIDED (minor)": deskLineMinor };
   const run = DESK_ACTS[m[1]] ? deskLineAct : kinds[m[1]] || deskLineContext;
@@ -746,7 +746,7 @@ function deskLineDesigns(k) {
 /** What the lead's lines that act on an item say (#622; desk/parse.rs unstick, hold, whole_desk): START "Started Bug
  *  #612", the why under it. PAUSE and RESUME without an item are the whole Desk's. */
 const DESK_ACTS = { START: "Started", CLOSE: "Closed", "LOOKS RIGHT": "Closed", PARK: "Parked", HOLD: "Parked", UNPARK: "Unparked", DROP: "Dropped",
-  PAUSE: "Paused", RESUME: "Resumed", "TAKE COPY": "Took back the copy of", "LAND FIRST": "Put first to land", "COPY FIRST": "Put first for a copy" };
+  PAUSE: "Paused", RESUME: "Resumed", "TAKE COPY": "Took back the copy of", "LAND FIRST": "Put first to land", "COPY FIRST": "Put first for a copy", UNHOLD: "Let go of the hold for" };
 /** A START, CLOSE, PARK… line (deskLineHtml): "Started Bug #612", its why (and a CLOSE's commit) under it. */
 function deskLineAct(k) {
   const { m, inline, lab, id, known, ref, titled, ln, dot } = k;
@@ -771,6 +771,16 @@ function deskLineAct(k) {
   const head = area ? `<span class="mg-v">Held</span> ${esc(area)} <span class="mg-v">for</span> ${what}` : `<span class="mg-v">${verb}</span> ${what}`;
   const commit = m[1] === "CLOSE" ? (p.slice(1).map((s) => lab(s, "commit")).find((v) => v !== null) || "").replace(/`/g, "") : "";
   return ln(head, dot([titled(it), commit ? `On main as ${esc(commit.slice(0, 9))}` : "", why ? inline(why) : ""]));
+}
+/** A SHOW line (deskLineHtml, #1137; parse.rs show): "Looked at Bug #936", "Looked at the whole Desk", "Read the rules:
+ *  name". Cue's answer to it is Activity's, so the line is too. "" for one Cue wouldn't act on (no item, desk or rules). */
+function deskLineShow(k) {
+  const { body, id, known, ref, ln, and } = k;
+  const words = body.split(/[\s,|]+/).filter(Boolean), first = (words[0] || "").replace(/[`*.:]/g, "").toLowerCase();
+  if (/^(rules|skills?)$/.test(first)) return ln(`<span class="mg-v">Read the rules${words.length > 1 ? ":" : ""}</span> ${esc(words.slice(1).join(" ").replace(/[`*]/g, ""))}`);
+  if (first === "desk") return ln(`<span class="mg-v">Looked at the whole Desk</span>`);
+  const ids = words.filter((w) => w.startsWith("#")).map(id).filter(Boolean);
+  return ids.length ? ln(`<span class="mg-v">Looked at</span> ${and(ids.map((x) => ref(x, known(x))))}`) : "";
 }
 /** A CONTEXT line (deskLineHtml): "Kept who's context". */
 function deskLineContext(k) {
