@@ -120,10 +120,10 @@ const starBtn = (sid) => {
   const on = isStarred(sid);
   return `<button class="star-btn ${on ? "on" : ""}" data-star="${esc(sid)}" aria-label="${on ? "Unstar" : "Star"}" aria-pressed="${on}">${STAR_ICON}</button>`;
 };
-/** Under Sessions, drawers: Desks (each Desk a line that opens it), Starred, Recently answered, Parked. At most one is
- *  open (opening one folds the others); with all folded, Sessions takes the column. Starred is open to begin with, Recently
- *  answered folded. Remembered per window. */
-const DRAWERS = ["desks", "starred", "recent", "parked"];
+/** Under Sessions, drawers: Desks (each Desk a line that opens it), Loops (each loop a line; addOn.boardDrawer),
+ *  Starred, Recently answered, Parked. At most one is open (opening one folds the others); with all folded, Sessions
+ *  takes the column. Starred is open to begin with, Recently answered folded. Remembered per window. */
+const DRAWERS = ["desks", "loops", "starred", "recent", "parked"];
 function openDrawer() {
   try {
     const d = localStorage.getItem("cue.drawer");
@@ -539,6 +539,7 @@ function sessionsColumn(b, workCol, count) {
   return `<div class="col split col-sessions ${DRAWERS.some(drawerOpen) ? "" : "drawers-shut"}">
       <div class="sec sec-sessions"><div class="col-head col-tools"><span class="grow"></span>${colReset("sessions")}<button class="collapse-x" data-collapse="sessions" aria-label="Fold Sessions">»</button></div><div class="sec-body">${workCol}</div></div>
       ${desksDrawer()}
+      ${addOn.boardDrawer()}
       ${starredDrawer(b.isOpen)}
       ${recentDrawer()}
       ${shelfDrawer(b.isOpen)}

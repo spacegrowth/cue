@@ -6,7 +6,7 @@
 // waiting on you as cards, or its result once it ends. Right, "This loop" with Now (where it stands, Spend, Done when,
 // Up next, Pause and Stop), Rounds (its steps, then what it decided), Rules (its rules, notes and crew) and Runs; with
 // nothing picked, how the day went.
-// Every way into a run (Start, the chat's loop card, the Board's chip, the waiting chip, a notification) opens Loops with
+// Every way into a run (Start, the chat's loop card, the Board's Loops drawer, a notification) opens Loops with
 // that loop picked (ui/loops/form.js lpGoto): a loop never takes the whole window.
 import { test, expect } from "./cue.mjs";
 
@@ -356,9 +356,6 @@ test("every Diff of a loop opens the run's own changes over the page, never its 
     await expect(page.locator(".dov")).toHaveCount(0);
   };
   await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
-  // The Board's Waiting: a green loop's card.
-  await page.locator('.lp-wait[data-lp-wait="r2"] [data-lp-diff]').click();
-  await expectLayer("r2");
   // Loops: the review card at a run's foot (Discard, Diff, Send fixes, Commit), and a stop's card.
   await toLoops(page);
   await rowOf(page, "r2").click();
@@ -458,26 +455,31 @@ test("a green run on main commits on a new branch", async ({ cue, page }) => {
 });
 
 // A running loop's session has no card on the Board since cbf06d50d7 (board/desk_cards.js loopsOwn: it's the Loops
-// view's until its run ends), so no chip under its name there either; its stops and green runs still wait in Waiting.
-test("stops and green runs wait in the Board's Waiting; a running loop's session has no card there; Review › opens Loops", async ({ cue, page }) => {
+// view's until its run ends), so no chip under its name there either. Since #1113 no loop is a card on the Board at
+// all, not even a stop or a green run: what waits on you stays on the loop's page and the Loops tab, and the Board's
+// Loops drawer, folded under Desks, lists every loop and opens it.
+test("loops sit in the Board's folded Loops drawer, never as cards in Newest first; a line opens its run in Loops (#1113)", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all&chip=1" });
-  await expect(page.locator(".lp-wait")).toHaveCount(2);
-  await expect(page.locator(".lp-wait").first()).toContainText("All checks pass: ready to review.");
+  await expect(page.locator(".lp-wait")).toHaveCount(0);
+  await expect(page.locator(".col-waiting")).not.toContainText("All checks pass");
+  await expect(page.locator(".col-waiting")).not.toContainText("Make the date tests pass");
   await expect(page.locator('.board [data-session="eng"]')).toHaveCount(0);
   await expect(page.locator(".lp-chip")).toHaveCount(0);
-  // Waiting's cards: the loop icon before the run's name, not the word (still: nothing is running there), named for a
-  // screen reader; and their rounds as dots.
-  await expect(page.locator(".lp-wait .lp-wait-t .lp-name-ic svg.lp-ic:not(.run)")).toHaveCount(2);
-  await expect(page.locator('.lp-wait .lp-wait-t [role="img"][aria-label="loop"]')).toHaveCount(2);
-  await expect(page.locator(".lp-wait .lp-tag")).toHaveCount(0);
-  await expect(page.locator(".lp-wait .nrow-top").first()).not.toContainText("loop");
-  await expect(page.locator(".lp-wait [title]")).toHaveCount(0);
-  await expect(page.locator(".lp-wait .lp-dots").first()).toBeVisible();
+  // The drawer: folded, right under Desks' place, its count every loop of ?runs=all (each run's loop is no saved one).
+  const head = page.locator('.sec-loops [data-fold="loops"]');
+  await expect(head).toHaveText(/LOOPS\s*3$/);
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".col-sessions .sec-drawer").first()).toHaveClass(/sec-loops/);
+  await expect(page.locator(".sec-loops [title]")).toHaveCount(0);
+  await head.click();
+  const lines = page.locator(".sec-loops .lp-bline");
+  await expect(lines).toHaveCount(3);
+  await expect(lines.filter({ hasText: "Fix the failing export tests" }).locator("svg.lp-ic")).toHaveCount(1);
   // The Loops tab is a plain word like Board, Read and the rest: no icon, its count kept.
   await expect(page.locator('[data-view="loops"] svg')).toHaveCount(0);
   await expect(page.locator('[data-view="loops"]')).toHaveText(/^Loops\d*$/);
-  // A Waiting card's Review › opens Loops with the run's row picked and the run on its page; never a crew page.
-  await page.locator('.lp-wait [data-lp-goto="r2"]').click();
+  // A line opens Loops with the run's row picked and the run on its page; never a crew page.
+  await lines.filter({ hasText: "Fix the failing export tests" }).click();
   await expect(page.locator('[data-view="loops"]')).toHaveClass(/\bon\b/);
   await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", "r2");
   await expect(pageOf(page)).toHaveAttribute("data-run", "r2");
@@ -819,14 +821,9 @@ test("a reviewer that couldn't run waits with Retry review", async ({ cue, page 
   await cue.called("loop_act", { id: "r5", act: "rereview" });
 });
 
-test("loops waiting on you are among what ← → step through, and open from there in Loops", async ({ cue, page }) => {
+test("loops waiting on you aren't among what ← → step through: they wait in Loops (#1113)", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
-  await expect(page.locator(".top .hchips")).not.toContainText("waiting");
-  expect(await page.evaluate(() => chipList("waiting").filter((x) => x.loop).map((x) => x.loop))).toContain("r2");
-  await page.evaluate(() => chipList("waiting").find((x) => x.loop === "r2").open());
-  await expect(page.locator('[data-view="loops"]')).toHaveClass(/\bon\b/);
-  await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", "r2");
-  await expect(nameOf(page)).toHaveText("Fix the failing export tests");
+  expect(await page.evaluate(() => chipList("waiting").filter((x) => x.loop).length)).toBe(0);
 });
 
 /** Every loop icon in `root`: [circles, paths, whether it's stroked and filled in its own text color]. The one Loops

@@ -11,6 +11,8 @@ const addOn = {
   cardLine: (sid) => "",
   /** Its rows in Waiting, among the newest, and how many there are. */
   waiting: () => ({ html: "", count: 0 }),
+  /** Its drawer under the Board's Sessions, with Desks, Starred and Recently answered (drawerHtml), or "". */
+  boardDrawer: () => "",
   /** Its entries in the waiting chip's list, oldest first: { since, shown() → whether the window shows it now, open() }. */
   waitingChips: () => [],
   /** A notification clicked, `id` its key (a card's id, or one the add-on posted) and `sid` the card's session (null

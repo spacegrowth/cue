@@ -213,21 +213,24 @@ function lpChip(sid) {
 /** The loop icon before a run's name on a card, in place of the word "loop": small, inline, named for a screen reader. */
 const lpMarkIc = (moving = false) => `<span class="lp-name-ic" role="img" aria-label="loop">${lpIcon(13, moving)}</span>`;
 
-/** Runs that wait on you, as Waiting's cards: a stop (needs you) or a green one to review. Shown in the project
- *  being looked at only, as the rest of Waiting is. */
-function lpWaitingRows() {
-  const runs = (loopRuns || []).filter((r) => lpNeeds(r) && inProj(r.project));
-  const html = runs.map((r) => {
-    const stopped = r.status === "stopped";
-    const pill = lpStatePill(r);
-    const what = !stopped ? "All checks pass: ready to review." : r.stop === "decide" ? `It asks first: ${lpAsks(r)}.` : r.stop === "ask" ? `It asks you: ${lpQuestion(r)}` : r.why || "It stopped and waits for you.";
-    const acts = stopped ? `<button class="btn small" data-lp-act="takeover" data-lp-id="${esc(r.id)}" data-lp-chat-after="${esc(r.session_id)}">Take over</button><button class="btn small primary" data-lp-goto="${esc(r.id)}">Open the run ›</button>`
-      : `${lpDiffBtn(r).replace('class="btn"', 'class="btn small"')}<button class="btn small primary" data-lp-goto="${esc(r.id)}">Review ›</button>`;
-    const said = [r.project ? projLabel(r.project) : "", lpRoundWords(r), lpSpent(r) ? lpUsd(lpSpent(r)) : ""].filter(Boolean).join(" · ");
-    return `<div class="nrow lp-wait ${stopped ? "ask" : ""}" data-lp-wait="${esc(r.id)}"><div class="nrow-top"><span class="nrow-who">${pill}</span><span class="nrow-side"><span class="age">${ago(r.ended_ms || r.updated_ms)}</span></span></div>
-      <div class="lp-wait-t">${lpMarkIc()}${esc(lpRunName(r))}</div><div class="lp-arow dim">${lpDots(r)}<span>${esc(said)}</span></div><div class="nrow-text">${esc(what)}</div><div class="lp-acts">${acts}</div></div>`;
-  }).join("");
-  return { html, count: runs.length };
+/** The Board's Loops drawer, under Sessions with Desks, Starred and Recently answered (#1113): each loop a line that
+ *  opens it in Loops, its run's state beside its name. Loops never show as cards on the Board: what a run asks waits
+ *  on its own page and the Loops tab. Shown in the project being looked at only. */
+function lpBoardDrawer() {
+  if (loopsList === null) loopsRead();
+  if (loopRuns === null) return "";
+  const es = lpEntries().filter((e) => inProj(e.project));
+  if (!es.length) return "";
+  const line = (e) => `<button class="dkw-line lp-bline" data-lp-line="${esc(e.key)}">${lpIcon(12, !!e.r && LP_ACTIVE.includes(e.r.status))}<b class="dkw-nm">${esc(e.name)}</b>`
+    + `<span class="dkw-line-n">${esc(lpRowWords(e))}</span><span aria-hidden="true">›</span></button>`;
+  return drawerHtml("loops", "LOOPS", String(es.length), () => `<div class="dkw-lines">${es.map(line).join("")}</div>`);
+}
+/** A line of the Board's Loops drawer clicked: its run that matters in Loops, or the loop's page when it never ran. */
+function lpOpenLine(key) {
+  const e = lpEntries().find((x) => x.key === key);
+  if (!e) return;
+  if (e.r) return lpGoto(e.r.id);
+  addOn.closeCrewPage?.(); lp = null; view = "loops"; lpPick(e.key); renderMain();
 }
 
 /** The loop's record card in a chat (the Loops canvas, row F): the run this session leads, under way or waiting on
@@ -239,7 +242,9 @@ function lpChatCard(sid, { crew = false } = {}) {
   const r = (loopRuns || []).find((x) => x.session_id === sid && (lpLive(x) || lpNeeds(x)));
   if (!r) return "";
   if (loopsList === null) loopsRead();
-  if ([...lpDraftById.values()].some((d) => d.sid === sid && !d.hidden && d.run?.id === r.id)) return "";
+  // A draft adopts its run as its card is drawn, after this one: adopt here too, or the run shows twice until a redraw.
+  const ownsRun = (d) => { if (!d.run && !d.starting) d.run = lpDraftAdopt(d); return d.run?.id === r.id; };
+  if ([...lpDraftById.values()].some((d) => d.sid === sid && !d.hidden && ownsRun(d))) return "";
   return lpRecRun(r, sid).replace('class="lp-rec run"', 'class="lp-rec run lp-rec-top"');
 }
 /** The Edit popup (lp.pop set) after every draw. It lives in its own host at the page's end, not in the chat: the
@@ -326,10 +331,6 @@ function lpRecRun(r, sid, draftId = "") {
     <div class="lp-rec-h">${pill}<b class="lp-rec-name">${lpMarkIc(LP_ACTIVE.includes(r.status))}${esc(lpRunName(r))}</b><span class="lp-hint">started ${lpClock(r.created_ms)}</span><span class="grow"></span>${quiet}${acts}</div>
     <div class="lp-rec-b">${lpRecLive(r)}${why ? `<div class="lp-rec-why">${esc(why)}</div>` : ""}<hr class="lp-rec-rule">${lpRecGrid(lpRunVals(r, sid))}${edit}</div></div>`;
 }
-
-/** Runs waiting on you as the header's "waiting" chip counts them and steps through them (board_motion.js). */
-const lpWaitingChips = () => (loopRuns || []).filter((r) => lpNeeds(r) && inProj(r.project)).sort((a, b) => (a.ended_ms || a.updated_ms) - (b.ended_ms || b.updated_ms))
-  .map((r) => ({ id: `loop:${r.id}`, loop: r.id, sid: r.session_id, project: r.project, since: r.ended_ms || r.updated_ms }));
 
 /** ⋯ → Make this a loop… (a hosted Claude chat on this Mac), or Make this team a loop… on a lead with a team. */
 function lpMenuItem(sid, s) {

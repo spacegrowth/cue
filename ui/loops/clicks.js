@@ -274,8 +274,7 @@ addOn.findHere = (q) => {
   };
 };
 addOn.cardLine = lpChip;
-addOn.waiting = lpWaitingRows;
-addOn.waitingChips = () => lpWaitingChips().map((x) => ({ ...x, shown: () => view === "loops" && !lp && !!lpPicked && lpEntries().find((e) => e.key === lpPicked)?.runs.some((r) => r.id === x.loop), open: () => lpGoto(x.loop) }));
+addOn.boardDrawer = lpBoardDrawer;
 /** A notification clicked (core/addon.js addOn.openNotice), in Loops (#317): one a loop posted ("loop:<run>",
  *  "loop-spend:<run>": that run; "loop-sched:<loop>": that loop), or a card of a session leading a run that's under way
  *  or waits on you (that run). Anything else stays the window's. */
@@ -297,6 +296,8 @@ addOn.chatTop = lpChatCard;
 addOn.chatMenu = lpMenuItem;
 // A rule as app/delegate.js walks them (that file, with its `rule`, loads after this one).
 addOn.clicks.push((t) => { const g = t.closest("[data-lp-goto]"); if (!g) return false; lpGoto(g.dataset.lpGoto); return true; });
+// A line of the Board's Loops drawer.
+addOn.clicks.push((t) => { const l = t.closest("[data-lp-line]"); if (!l) return false; lpOpenLine(l.dataset.lpLine); return true; });
 // A loop drafted in a reply: its block out of the text, its card after it, and the card's buttons.
 addOn.reply = lpReply;
 /** A reply's text without its cue-loop block, for what reads it out or sends it on (Listen, Read, Send to…): no card,
