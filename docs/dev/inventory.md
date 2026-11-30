@@ -19,7 +19,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 337 |
 | Lock-graph edges | 65 |
 | Spawn sites | 99 |
-| External calls: fs / db / process / notify / login / socket | 645 / 477 / 81 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 645 / 478 / 81 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1115,7 +1115,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (477)
+### db (478)
 
 | In | Call | Times |
 |---|---|---|
@@ -1327,6 +1327,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/desk.rs::Hub::desk_save` | db::desk_save | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_save` | db::desk_save_bands | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_save` | db::desk_save_holds | 1 |
+| `desk/hub/core/desk.rs::Hub::desk_send_bands` | db::desk_save_bands | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_went` | db::desk_put_decision | 1 |
 | `desk/hub/core/members.rs::Hub::desk_retire_idle` | db::desk_retire_member | 1 |
 | `desk/hub/core/members.rs::Hub::desk_set_member` | db::desk_drop_lead | 1 |

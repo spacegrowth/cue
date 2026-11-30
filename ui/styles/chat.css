@@ -183,8 +183,8 @@ a[data-path]:hover, .msg a[data-path]:hover { text-decoration: underline; text-u
 .ag-chat .bg-view-reply:is(.ag-answer, .ag-brief) { background: none; padding: 0; border-radius: 0; }
 /* Over the brief and the answer (#1173, option A of #1164): a head line as a session's turn has (.mg-th), with the
    mark, who in bold and "asked it · 14m ago" / "its answer · 1m ago"; the words under it, no ground. */
-.ag-hl { gap: 6px; margin-bottom: 4px; }
-.ag-chat .ag-hl + * { margin-top: 0; }
+.ag-hl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; margin-bottom: 4px; font: var(--mg-meta); color: var(--muted); padding-top: 2px; }
+.ag-hl .mg-who { color: var(--muted); font-weight: 600; }
 .ag-hm { flex: none; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font: 700 10px/1 var(--sans); font-style: normal; background: var(--accent); color: var(--on-accent); }
 /* The lead's brief at its head (agentBriefHtml): folded, its first sentence on a line or two and Show the full brief;
    opened, a short document at a readable width: its labels as small heads, steps and rules as lists, a long command

@@ -373,8 +373,8 @@ function agentBriefHtml(sid, key, ask, by, at = 0) {
   return `<div class="bg-view-reply ag-ask ag-brief${open ? " open" : ""}" data-key="ask:${open ? 1 : 0}">${agentHeadLineHtml(by || "Its lead", "asked it", at)}${body}${btn}</div>`;
 }
 /** The line over its lead's brief and over its answer (#1173, option A of #1164), in a session chat's head-line style
- *  (messages.css .mg-th): the mark, who, what ("asked it", "its answer") and how long ago; no ground under either. */
-const agentHeadLineHtml = (who, what, at) => `<div class="mg-th ag-hl"><i class="ag-hm" aria-hidden="true">C</i><span class="mg-who">${esc(who)}</span> <span>${esc(what)}${at ? ` · ${ago(at)} ago` : ""}</span></div>`;
+ *  (messages.css .mg-th, drawn by .ag-hl): the mark, who, what ("asked it", "its answer") and how long ago; no ground under either. */
+const agentHeadLineHtml = (who, what, at) => `<div class="ag-hl"><i class="ag-hm" aria-hidden="true">C</i><span class="mg-who">${esc(who)}</span> <span>${esc(what)}${at ? ` · ${ago(at)} ago` : ""}</span></div>`;
 /** Crew member `t`'s kept last words, never Claude Code's "This agent's report was delivered to you as a message …
  *  Read it there" (a report handed back by a tool, #1149): "" for that, its report is in its own steps. */
 const crewLastWords = (t) => { const w = t?.summary || ""; return /report was delivered to you as a message/i.test(w) ? "" : w; };
