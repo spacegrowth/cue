@@ -132,6 +132,12 @@ pub(super) fn handle(m: &Machine, id: &str, ev: Value) {
         }
         return;
     }
+    // Its answer carries the question's code, which the hook alone made: none (a hook from before codes, until the
+    // next connection brings it up to date), and nothing is asked or answered; the agent's own flow goes on.
+    let Some(nonce) = nonce_of(&ev) else {
+        eprintln!("cue: {}: an ask without its code ({}), not answered", m.name, ev["event"].as_str().unwrap_or("?"));
+        return;
+    };
     let (m, id, p) = (m.clone(), id.to_string(), ev["input"].clone());
     std::thread::spawn(move || {
         let answer = if guard {
@@ -139,7 +145,7 @@ pub(super) fn handle(m: &Machine, id: &str, ev: Value) {
         } else {
             ask(&msg).map(|d| crate::hook::to_claude(&d, &p).to_string()).unwrap_or_default()
         };
-        let wrote = machines::run_with_input(&m.host, &format!(r#"umask 077; cat >"$HOME/.cue/out/{id}.tmp" && mv "$HOME/.cue/out/{id}.tmp" "$HOME/.cue/out/{id}.json""#), &answer);
+        let wrote = machines::run_with_input(&m.host, &format!(r#"umask 077; cat >"$HOME/.cue/out/{id}.tmp" && mv "$HOME/.cue/out/{id}.tmp" "$HOME/.cue/out/{id}.json""#), &answer_file(&nonce, &answer));
         // The hook takes an answer within a fifth of a second. Still there after a few: the hook had
         // stopped waiting (Cue was out of reach too long), so the agent never got it and is asking in
         // its terminal: Cue says so, instead of showing it at work on an answer it never had. A checked call
@@ -151,6 +157,16 @@ pub(super) fn handle(m: &Machine, id: &str, ev: Value) {
             }
         }
     });
+}
+
+/// The code the hook made for its question (32 hex digits), or None.
+pub(super) fn nonce_of(ev: &Value) -> Option<String> {
+    ev.get("nonce").and_then(Value::as_str).filter(|n| n.len() == 32 && n.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).map(str::to_string)
+}
+
+/// The answer file the hook takes: the question's code on its first line, then what the agent gets (maybe nothing).
+pub(super) fn answer_file(nonce: &str, answer: &str) -> String {
+    format!("{nonce}\n{answer}")
 }
 
 /// Did the hook on the machine take answer `id` (the file is gone) within a few seconds?

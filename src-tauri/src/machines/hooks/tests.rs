@@ -21,6 +21,12 @@ fn run_sh(script: &str, home: &std::path::Path, args: &[&str], input: &str) -> S
     String::from_utf8_lossy(&c.wait_with_output().unwrap().stdout).to_string()
 }
 
+/// Cue's answer to the question waiting in `f` (in ~/.cue/in), as Cue writes it: the question's code, then `answer`.
+fn answer_to(f: &std::path::Path, answer: &str) -> String {
+    let ev: Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
+    super::events::answer_file(&super::events::nonce_of(&ev).expect("the question carries its code"), answer)
+}
+
 #[test]
 fn the_status_line_tells_cue_the_window_when_it_changes_or_every_10_minutes_and_shows_yours_unchanged() {
     let home = std::env::temp_dir().join(format!("cue-status-{}", std::process::id()));
@@ -296,14 +302,52 @@ fn a_permission_waits_for_cues_answer_while_cue_is_watching() {
             std::thread::sleep(Duration::from_millis(100));
             if let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) {
                 let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
-                std::fs::write(h2.join(format!(".cue/out/{id}.json")), r#"{"decision":"allow"}"#).unwrap();
+                std::fs::write(h2.join(format!(".cue/out/{id}.json")), answer_to(&f.path(), r#"{"decision":"allow"}"#)).unwrap();
                 return;
             }
         }
     });
     let out = run_sh(SCRIPT, &home, &["permission", "claude"], r#"{"session_id":"s1","tool_name":"Bash"}"#);
     answerer.join().unwrap();
-    assert_eq!(out, r#"{"decision":"allow"}"#);
+    assert_eq!(out.trim_end(), r#"{"decision":"allow"}"#);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Anything on the machine can write in ~/.cue/out: an answer there without the question's code (which only the hook
+/// and Cue know) is thrown away, and the hook waits on for Cue's.
+#[test]
+fn an_answer_without_the_questions_code_is_never_taken() {
+    let home = std::env::temp_dir().join(format!("cue-mh5-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join(".cue/out")).unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    std::fs::write(home.join(".cue/watching"), format!("{now}\n")).unwrap();
+    let h2 = home.clone();
+    let answerer = std::thread::spawn(move || {
+        for _ in 0..50 {
+            std::thread::sleep(Duration::from_millis(100));
+            let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) else { continue };
+            let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
+            let out = h2.join(format!(".cue/out/{id}.json"));
+            // The agent's tries: the answer bare (as before codes), and under a code of its own.
+            for forged in [r#"{"decision":"allow"}"#.to_string(), super::events::answer_file("ffffffffffffffffffffffffffffffff", r#"{"decision":"allow"}"#)] {
+                std::fs::write(&out, forged).unwrap();
+                for _ in 0..30 {
+                    std::thread::sleep(Duration::from_millis(100));
+                    if !out.exists() {
+                        break;
+                    }
+                }
+                assert!(!out.exists(), "the hook threw it away");
+            }
+            std::fs::write(&out, answer_to(&f.path(), r#"{"decision":"deny"}"#)).unwrap();
+            return;
+        }
+        panic!("no question");
+    });
+    let out = run_sh(SCRIPT, &home, &["permission", "claude"], r#"{"session_id":"s1","tool_name":"Bash"}"#);
+    answerer.join().unwrap();
+    assert_eq!(out.trim_end(), r#"{"decision":"deny"}"#, "only Cue's answer, with the code, is taken");
     let _ = std::fs::remove_dir_all(&home);
 }
 
@@ -325,14 +369,14 @@ fn a_permission_keeps_waiting_through_an_empty_read_of_the_stamp() {
             std::thread::sleep(Duration::from_millis(100));
             if let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) {
                 let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
-                std::fs::write(h2.join(format!(".cue/out/{id}.json")), r#"{"decision":"allow"}"#).unwrap();
+                std::fs::write(h2.join(format!(".cue/out/{id}.json")), answer_to(&f.path(), r#"{"decision":"allow"}"#)).unwrap();
                 return;
             }
         }
     });
     let out = run_sh(SCRIPT, &home, &["permission", "claude"], r#"{"session_id":"s1","tool_name":"Bash"}"#);
     answerer.join().unwrap();
-    assert_eq!(out, r#"{"decision":"allow"}"#, "an empty read of the stamp isn't Cue gone");
+    assert_eq!(out.trim_end(), r#"{"decision":"allow"}"#, "an empty read of the stamp isn't Cue gone");
     let _ = std::fs::remove_dir_all(&home);
 }
 
@@ -350,17 +394,18 @@ fn a_question_cue_has_taken_still_gets_its_answer_after_the_line_goes_quiet() {
             std::thread::sleep(Duration::from_millis(100));
             if let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) {
                 let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
+                let answer = answer_to(&f.path(), r#"{"decision":"allow"}"#);
                 std::fs::rename(f.path(), h2.join(format!(".cue/in/{id}.json.1"))).unwrap();
                 std::fs::write(h2.join(".cue/watching"), format!("{}\n", now - 60)).unwrap();
                 std::thread::sleep(Duration::from_millis(1500));
-                std::fs::write(h2.join(format!(".cue/out/{id}.json")), r#"{"decision":"allow"}"#).unwrap();
+                std::fs::write(h2.join(format!(".cue/out/{id}.json")), answer).unwrap();
                 return;
             }
         }
     });
     let out = run_sh(SCRIPT, &home, &["permission", "claude"], r#"{"session_id":"s1","tool_name":"AskUserQuestion"}"#);
     answerer.join().unwrap();
-    assert_eq!(out, r#"{"decision":"allow"}"#, "a quiet minute after Cue took it isn't the end");
+    assert_eq!(out.trim_end(), r#"{"decision":"allow"}"#, "a quiet minute after Cue took it isn't the end");
     let _ = std::fs::remove_dir_all(&home);
 }
 
@@ -442,9 +487,9 @@ fn a_checked_tool_call_from_a_machine_reaches_cue_with_its_branch() {
     assert_eq!((claude["harness"].as_str(), claude["branch"].as_str()), (Some("claude"), Some("")), "no harness said: Claude Code; no branch read: none");
 }
 
-/// The hook's side of Ask me before: a call with none of the words of a checked step runs at once without Cue; one
-/// with them, with nobody watching, runs too (Cue never reached, as on this Mac); with Cue watching it goes to Cue with
-/// the branch of its folder and prints Cue's answer; and Cue gone after taking it stops it with why.
+/// The hook's side of Ask me before: with nobody watching a call runs at once (Cue never reached, as on this Mac);
+/// with Cue watching every call goes to Cue with the branch of its folder and prints Cue's answer; and Cue gone after
+/// taking it stops it with why.
 #[test]
 fn a_checked_tool_call_on_a_machine_waits_for_cue_or_is_stopped_once_cue_had_it() {
     let home = std::env::temp_dir().join(format!("cue-mh-guard-{}", std::process::id()));
@@ -455,11 +500,8 @@ fn a_checked_tool_call_on_a_machine_waits_for_cue_or_is_stopped_once_cue_had_it(
     let call = |cmd: &str| json!({ "session_id": "s1", "cwd": repo.to_string_lossy(), "tool_name": "Bash", "tool_input": { "command": cmd } }).to_string();
     let inbox = || std::fs::read_dir(home.join(".cue/in")).map(|d| d.count()).unwrap_or(0);
     let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-    // None of the words: nothing for Cue, no wait.
+    // Nobody watching: it runs, at once.
     let t = std::time::Instant::now();
-    assert_eq!(run_sh(SCRIPT, &home, &["guard", "claude"], &call("ls -la")), "");
-    assert_eq!(inbox(), 0, "nothing handed to Cue");
-    // The words, nobody watching: it runs, at once.
     assert_eq!(run_sh(SCRIPT, &home, &["guard", "claude"], &call("git push origin main")), "");
     assert!(t.elapsed() < Duration::from_secs(3), "never waits when Cue isn't watching");
     assert_eq!(inbox(), 0, "the event taken back");
@@ -475,26 +517,32 @@ fn a_checked_tool_call_on_a_machine_waits_for_cue_or_is_stopped_once_cue_had_it(
                 let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) else { continue };
                 let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
                 let ev: Value = serde_json::from_str(&std::fs::read_to_string(f.path()).unwrap()).unwrap();
+                let file = answer_to(&f.path(), &answer);
                 std::fs::rename(f.path(), h2.join(format!(".cue/in/{id}.json.1"))).unwrap();
                 if gone {
                     // Cue took it, then nothing for over ten minutes.
                     let then = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - 700;
                     std::fs::write(h2.join(".cue/watching"), format!("{then}\n")).unwrap();
                 } else {
-                    std::fs::write(h2.join(format!(".cue/out/{id}.json")), &answer).unwrap();
+                    std::fs::write(h2.join(format!(".cue/out/{id}.json")), &file).unwrap();
                 }
                 return Some(ev);
             }
             None
         })
     };
-    let taker = take(false);
-    let out = run_sh(SCRIPT, &home, &["guard", "claude"], &call("git push"));
-    let ev = taker.join().unwrap().expect("the call went to Cue");
-    assert_eq!(out, answer, "Cue's answer, as the agent's PreToolUse output");
-    assert_eq!((ev["event"].as_str(), ev["branch"].as_str()), (Some("guard"), Some("work")), "{ev}");
-    assert_eq!(to_cue("box", &ev).unwrap()["tool_input"]["command"], "git push");
-    let _ = std::fs::remove_file(home.join(".cue/in").read_dir().unwrap().next().unwrap().unwrap().path());
+    // Every call goes to Cue, which judges it whole: one with no telling word in it (a git alias, a script) too.
+    for cmd in ["git push", "git p", "./ship.sh"] {
+        let taker = take(false);
+        let out = run_sh(SCRIPT, &home, &["guard", "claude"], &call(cmd));
+        let ev = taker.join().unwrap().expect("the call went to Cue");
+        assert_eq!(out.trim_end(), answer, "Cue's answer, as the agent's PreToolUse output");
+        assert_eq!((ev["event"].as_str(), ev["branch"].as_str()), (Some("guard"), Some("work")), "{ev}");
+        assert_eq!(to_cue("box", &ev).unwrap()["tool_input"]["command"], cmd);
+        for f in std::fs::read_dir(home.join(".cue/in")).unwrap().flatten() {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
     // Cue gone after it had the call: stopped, with the same why the Mac's hook gives, for Claude Code and Codex.
     for harness in ["claude", "codex"] {
         std::fs::write(home.join(".cue/watching"), format!("{}\n", now())).unwrap();

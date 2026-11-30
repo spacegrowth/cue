@@ -55,9 +55,12 @@ impl Remote {
     }
 }
 
-/// One event line as the machine's hook leaves it: `@@<written>-<pid> {event, harness, pane, tmux, input}`.
+/// The code a machine's hook makes for each question; Cue's answer starts with it.
+const NONCE: &str = "0123456789abcdef0123456789abcdef";
+
+/// One event line as the machine's hook leaves it: `@@<written>-<pid> {event, harness, pane, tmux, nonce, input}`.
 fn event(n: u32, event: &str, input: Value) -> String {
-    format!("@@1700000000-{n} {}", json!({"event": event, "harness": "claude", "pane": "", "tmux": "", "input": input}))
+    format!("@@1700000000-{n} {}", json!({"event": event, "harness": "claude", "pane": "", "tmux": "", "nonce": NONCE, "input": input}))
 }
 
 const REMOTE_LOG: &str = "/home/v/.claude/projects/app/s1.jsonl";
@@ -183,7 +186,10 @@ fn permission_answered(host: &str, taken: bool) -> (Remote, Option<Value>) {
         return (b, None);
     }
     until("Cue's answer to land on the machine", || std::fs::read_to_string(&out).is_ok_and(|a| !a.is_empty()));
-    let answer: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    let file = std::fs::read_to_string(&out).unwrap();
+    let (code, answer) = file.split_once('\n').unwrap();
+    assert_eq!(code, NONCE, "the answer carries the question's code");
+    let answer: Value = serde_json::from_str(answer).unwrap();
     std::fs::remove_file(&out).unwrap();
     (b, Some(answer))
 }
@@ -193,6 +199,24 @@ fn a_permission_asked_on_a_machine_is_answered_there_as_the_agents_hook_reads_it
     let (b, answer) = permission_answered("ask-box", true);
     assert_eq!(answer.unwrap(), json!({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}));
     assert_eq!(b.w.hub().session_record("p1").unwrap().origin.machine, "ask-box");
+}
+
+/// A question from a machine without its code (a hook from before codes) is neither shown nor answered: an answer
+/// file anything there could have written is never what the hook takes.
+#[test]
+fn a_question_from_a_machine_without_its_code_is_not_asked() {
+    let bare = format!("@@1700000000-8 {}", json!({"event": "permission", "harness": "claude", "pane": "", "tmux": "", "input": input("p2", json!({"tool_name": "Bash", "tool_input": {"command": "make"}}))}));
+    let stop = event(9, "stop", input("p2", json!({"last_assistant_message": "Done."})));
+    let b = machine("bare-box", &[bare, stop], false, "");
+    std::fs::create_dir_all(b.ssh.home("bare-box").join(".cue/out")).unwrap();
+    b.stream();
+    until("the event after it to be handed over", || {
+        b.w.settle();
+        b.machines_log().contains(" stop p2 ")
+    });
+    b.w.settle();
+    assert!(b.w.snapshot().cards_of("p2").iter().all(|c| c["kind"] != "permission"), "no card for it");
+    assert!(!b.ssh.home("bare-box").join(".cue/out/1700000000-8.json").exists(), "no answer written");
 }
 
 #[test]

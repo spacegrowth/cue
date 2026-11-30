@@ -18,16 +18,23 @@ input=$(cat)
 # A session cue-host runs for Cue (CUE_HOSTED): Cue hears all of it from the session directly.
 [ -z "${CUE_HOSTED:-}" ] || exit 0
 branch=
+nonce=
+case "$1" in permission|guard)
+  # A question waits for an answer in out/, where anything of yours can write. So each one gets a code of its
+  # own, kept here and handed to Cue with the question: only an answer carrying it is taken. None to be had:
+  # it's left to the agent's own flow, as when Cue isn't watching.
+  nonce=$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | tr -dc '0-9a-f')
+  [ ${#nonce} -eq 32 ] || exit 0 ;;
+esac
 if [ "$1" = guard ]; then
-  # Ask me before: a tool call about to run. Only one that may be a step it checks (a push, a release, deleting
-  # files) goes to Cue, which reads it whole; anything else runs at once. With it, the branch of its folder.
+  # Ask me before: a tool call about to run. Every one goes to Cue, which reads it whole and judges it, as it
+  # does the Mac's (a word check here is beaten by an alias or a script). With it, the branch of its folder.
   one=$(printf '%s' "$input" | tr '\n' ' ' | sed 's/\\[nt]/ /g')
-  printf '%s' "$one" | grep -qiE '(^|[^a-z0-9_-])(push|tag|branch|rm|rmdir|unlink|shred|trash|srm|clean|merge|publish|upload|release|delete|drop|truncate)([^a-z0-9_-]|$)|-delete' || exit 0
   cwd=$(printf '%s' "$one" | sed -n 's/.*"cwd" *: *"\([^"]*\)".*/\1/p')
   [ -z "$cwd" ] || branch=$(git -C "$cwd" symbolic-ref --short -q HEAD 2>/dev/null | tr -d '"\\')
 fi
 ( umask 077; {
-  printf '{"event":"%s","harness":"%s","pane":"%s","tmux":"%s","hosted":"%s","branch":"%s","input":' "$1" "$2" "${TMUX_PANE:-}" "${TMUX:+1}" "${CUE_HOSTED:+1}" "$branch"
+  printf '{"event":"%s","harness":"%s","pane":"%s","tmux":"%s","hosted":"%s","branch":"%s","nonce":"%s","input":' "$1" "$2" "${TMUX_PANE:-}" "${TMUX:+1}" "${CUE_HOSTED:+1}" "$branch" "$nonce"
   printf '%s' "$input"
   printf '}\n'
 } >"$d/in/$id.tmp" ) 2>/dev/null && mv "$d/in/$id.tmp" "$d/in/$id.json"
@@ -41,7 +48,12 @@ case "$1" in permission|guard) ;; *) exit 0 ;; esac
 lost="{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Cue went away while this waited on the user (Ask me before), so it didn't run. Ask the user again.\"}}"
 quiet=20
 while :; do
-  if [ -e "$d/out/$id.json" ]; then cat "$d/out/$id.json"; rm -f "$d/out/$id.json"; exit 0; fi
+  # Cue's answer: its first line is this question's code, the rest what the agent gets. One without the code
+  # isn't Cue's: thrown away, and the wait goes on.
+  if [ -e "$d/out/$id.json" ]; then
+    if [ "$(sed -n 1p "$d/out/$id.json" 2>/dev/null)" = "$nonce" ]; then sed 1d "$d/out/$id.json"; rm -f "$d/out/$id.json"; exit 0; fi
+    rm -f "$d/out/$id.json"
+  fi
   [ -e "$d/in/$id.json" ] || quiet=600
   # The stamp read as the watcher rewrites it comes back empty (once in a thousand reads: enough to hit
   # within minutes at five a second): a moment's thing, not Cue gone, so it counts as now. No stamp at
