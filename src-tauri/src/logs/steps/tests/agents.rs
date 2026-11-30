@@ -341,3 +341,35 @@ fn an_agent_quiet_for_long_whose_last_line_is_its_answer_finished_and_one_after_
     assert!(h.running());
     assert!(h.stuck(crate::model::now_ms()) && h.open_step().is_empty(), "quiet with nothing open: stuck");
 }
+
+/// #1149: a background agent's report handed back by message reaches its session as a peer message whose origin carries
+/// the report whole (`handbackReportText`, `senderTaskId`); the task notice says only "delivered to you as a message".
+/// The report is kept on that agent, so its page shows it as its answer even when its own log has no words of it.
+#[test]
+fn a_report_handed_back_by_message_is_kept_on_its_agent() {
+    let dir = std::env::temp_dir().join(format!("cue-steps-handback-msg-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let sub = dir.join("s1").join("subagents");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(sub.join("agent-a7.jsonl"), [
+        r#"{"type":"user","isSidechain":true,"agentId":"a7","timestamp":"2026-10-04T10:00:03.000Z","message":{"role":"user","content":"review it"}}"#,
+        r#"{"type":"assistant","isSidechain":true,"agentId":"a7","timestamp":"2026-10-04T10:00:04.000Z","message":{"content":[{"type":"tool_use","id":"r1","name":"Read","input":{"file_path":"/w/a.rs"}}]}}"#,
+    ].join("\n") + "\n").unwrap();
+    let path = dir.join("s1.jsonl");
+    std::fs::write(&path, [
+        r#"{"type":"user","timestamp":"2026-10-04T10:00:00.000Z","message":{"content":"review the branch"}}"#,
+        r#"{"type":"assistant","timestamp":"2026-10-04T10:00:02.000Z","message":{"content":[{"type":"tool_use","id":"t7","name":"Agent","input":{"description":"Review","prompt":"review it","run_in_background":true}}]}}"#,
+        r#"{"type":"user","timestamp":"2026-10-04T10:00:03.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"t7","content":"Async agent launched"}]},"toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"a7","description":"Review"}}"#,
+        r#"{"type":"user","isMeta":true,"timestamp":"2026-10-04T10:01:00.000Z","origin":{"kind":"peer","from":"a7","senderTaskId":"a7","handback":true,"handbackReportText":"Looks right; one should-fix in a.rs:3."},"message":{"role":"user","content":"Another Claude session sent a message:\n<agent-message from=\"a7\">\n[Subagent hand-back] The report follows:\n  Looks right; one should-fix in a.rs:3.\n</agent-message>"}}"#,
+        r#"{"type":"user","timestamp":"2026-10-04T10:01:01.000Z","message":{"content":"<task-notification>\n<task-id>a7</task-id>\n<status>completed</status>\n<summary>Agent \"Review\" finished</summary>\n<result>This agent's report was delivered to you as a message from \"Review\" (its SubagentHandback call). Read it there; it is not repeated here.\n</result>\n</task-notification>"}}"#,
+    ].join("\n") + "\n").unwrap();
+    let mut f = Feed::open(path.to_str().unwrap(), 1);
+    f.catch_up();
+    assert_eq!(f.helpers.len(), 1);
+    assert_eq!(f.helpers[0].report, "Looks right; one should-fix in a.rs:3.");
+    assert!(!f.helpers[0].running());
+    let shown = serde_json::to_string(&f.helpers[0]).unwrap();
+    assert!(shown.contains(r#""report":"Looks right; one should-fix in a.rs:3.""#), "{shown}");
+    assert!(!shown.contains("delivered to you as a message"), "{shown}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

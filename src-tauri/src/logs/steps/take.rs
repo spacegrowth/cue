@@ -68,6 +68,10 @@ impl Feed {
 
     /// A user entry: tool results, a Stop hook's follow-up, or a new prompt (yours, or a wake-up).
     fn take_user(&mut self, e: &Value, at: u64) -> bool {
+        // An agent's report handed back by message (SubagentHandback, #1149): kept on that agent, its answer.
+        if self.handed_back(e) {
+            return true;
+        }
         let blocks = content_blocks(e);
         // A task notice wherever it sits in the text (wrapped in a system notice, beside a tool result).
         let ended = blocks.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).fold(false, |any, t| self.helpers_finished(t, at) || any);
@@ -139,6 +143,20 @@ impl Feed {
             }
         }
         changed
+    }
+
+    /// A message from one of its agents handing back its report (Claude Code marks its origin `handback`, with the
+    /// report whole in `handbackReportText` and the agent's id in `senderTaskId`): the report kept on that agent.
+    fn handed_back(&mut self, e: &Value) -> bool {
+        let o = |k: &str| e.pointer(&format!("/origin/{k}")).cloned().unwrap_or(Value::Null);
+        if o("handback").as_bool() != Some(true) {
+            return false;
+        }
+        let (task, from, report) = (o("senderTaskId"), o("from"), o("handbackReportText"));
+        let (Some(id), Some(report)) = (task.as_str().or(from.as_str()), report.as_str().map(str::trim).filter(|r| !r.is_empty())) else { return false };
+        let Some(h) = self.helpers.iter_mut().find(|h| h.id == id) else { return false };
+        h.report = report.to_string();
+        true
     }
 
     /// A tool call: a step of the turn, counted in its work (and kept when it writes a hand-off note).

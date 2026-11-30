@@ -392,7 +392,8 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   // Its answer is only its own words (chat/who.js): anything else in its last run is drawn among its runs below.
   const own = (x) => chatPlace({ role: "agent", ...x }, "crew") === "reply";
   const tail = h ? items.slice(end) : [], words = tail.filter(own);
-  const reply = !over ? "" : h ? words.map((x) => x.text).join("\n\n").trim() || answer : answer;
+  // Its own last words; else the report it handed back by message (h.report, from its lead's log, #1149); else what Cue kept.
+  const reply = !over ? "" : h ? words.map((x) => x.text).join("\n\n").trim() || (h.report || "").trim() || answer : answer;
   // Anything else in that last run, by its time: what came before its answer among its runs, what came after it under
   // it (`later`), as every chat places a row.
   const replyAt = words.length ? words[0].at_ms : Infinity;

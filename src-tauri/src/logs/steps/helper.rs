@@ -65,6 +65,9 @@ pub struct Helper {
     /// more; `name` is what its session calls it by. From its launch, else its meta file once that's there.
     pub(super) teammate: bool,
     pub(super) name: String,
+    /// The report it handed back by message (SubagentHandback): its session's log carries it whole in that message's
+    /// origin (`handbackReportText`), while the task notice says only "delivered to you as a message" (#1149). "" until then.
+    pub(super) report: String,
     /// Its meta file has been read for what its launch didn't say (once it was there).
     #[serde(skip)]
     pub(super) meta_read: bool,

@@ -29,7 +29,7 @@ impl Feed {
         // A session on another machine: its agent's log is copied over (to where it's read from here).
         crate::machines::log_mirror::copy_helper(&self.path, &id);
         let feed = helper_path(&self.path, &id).and_then(|p| p.to_str().map(|p| Box::new(Feed::open_helper(p))));
-        self.helpers.push(Helper { id: id.clone(), step: step.to_string(), desc, kind: String::new(), model, started_ms: at_ms, finished_ms: 0, last_ms: at_ms, tokens: 0, items: Vec::new(), more: 0, feed, script: false, command: String::new(), output: Vec::new(), lines: 0, failed: false, stopped: false, out_path: None, out_len: 0, closed: false, resumed_ms: 0, teammate: false, name: String::new(), meta_read: false, seen: false, unconfirmed: false });
+        self.helpers.push(Helper { id: id.clone(), step: step.to_string(), desc, kind: String::new(), model, started_ms: at_ms, finished_ms: 0, last_ms: at_ms, tokens: 0, items: Vec::new(), more: 0, feed, script: false, command: String::new(), output: Vec::new(), lines: 0, failed: false, stopped: false, out_path: None, out_len: 0, closed: false, resumed_ms: 0, teammate: false, name: String::new(), meta_read: false, seen: false, unconfirmed: false, report: String::new() });
         self.trim_helpers();
         self.helpers.iter_mut().find(|h| h.id == id)
     }
@@ -77,7 +77,7 @@ impl Feed {
             None => Some(remote),
         });
         let desc = if desc.trim().is_empty() { subject.to_string() } else { desc.trim().to_string() };
-        self.helpers.push(Helper { id, step: step.to_string(), desc, kind: "script".into(), model: String::new(), started_ms: at_ms, finished_ms: 0, last_ms: at_ms, tokens: 0, items: Vec::new(), more: 0, feed: None, script: true, command: command.trim().to_string(), output: Vec::new(), lines: 0, failed: false, stopped: false, out_path, out_len: 0, closed: false, resumed_ms: 0, teammate: false, name: String::new(), meta_read: false, seen: false, unconfirmed: false });
+        self.helpers.push(Helper { id, step: step.to_string(), desc, kind: "script".into(), model: String::new(), started_ms: at_ms, finished_ms: 0, last_ms: at_ms, tokens: 0, items: Vec::new(), more: 0, feed: None, script: true, command: command.trim().to_string(), output: Vec::new(), lines: 0, failed: false, stopped: false, out_path, out_len: 0, closed: false, resumed_ms: 0, teammate: false, name: String::new(), meta_read: false, seen: false, unconfirmed: false, report: String::new() });
         self.trim_helpers();
     }
 

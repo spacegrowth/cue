@@ -56,12 +56,14 @@ test("a crew member's view has Chat, Decisions, Scripts and Files, its own part 
   await expect(v.locator(".ag-chat .ag-brief")).toContainText("Fix the gap under the grid");
   await expect(v.locator(".ag-chat .bg-view-reply:not(.ag-ask)")).toContainText("Its answer");
   await expect(v.locator(".ag-chat .bg-view-reply:not(.ag-ask) .msg")).toHaveText("Done: the gap under the grid is gone.");
-  // Its work opens with a quiet head line, its name said once (#1156), right under the brief; its answer has no ground,
-  // only the brief does.
+  // Its work opens with a quiet head line, its name said once (#1156), right under the brief; its answer has no ground.
   await expect(v.locator(".ag-chat > .mg-th")).toHaveCount(1);
   await expect(v.locator(".ag-chat > .mg-th .mg-who")).toHaveText("grid-fix");
   await expect(v.locator(".ag-chat > .ag-brief + .mg-th")).toHaveCount(1);
   await expect(v.locator(".ag-chat .ag-answer")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  // Its lead's brief is flat too (#1149): no ground on a crew member's page.
+  await expect(v.locator(".ag-chat .ag-brief")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(v.locator(".ag-chat .ag-brief")).toHaveCSS("padding-left", "0px");
   // No Diff button (its Files tab has them); no Stop once it's done.
   await expect(v.locator('[data-mt-act="diff"]')).toHaveCount(0);
   await expect(v.locator('[data-mt-act="stop"]')).toHaveCount(0);
@@ -194,5 +196,37 @@ test("a crew member that hands back by message: its answer is its report, never 
   // With no feed of it, what Cue kept is the placeholder: no answer at all rather than it.
   await cue.override("session_steps", () => ({ version: 7, turns: [], helpers: [] }));
   await page.evaluate(() => { stepFeeds.delete("host"); renderMain(); });
+  await expect(pg).not.toContainText("delivered to you as a message");
+});
+
+// A background crew member whose report came back by message, its own log holding no words of it: the report its lead's
+// log carries (the helper's `report`) is its answer, under its turn line; the task notice's placeholder never shows.
+test("a background crew member that hands back by message: the report from its lead's log is its answer", async ({ page, cue }) => {
+  await cue.open("desk");
+  await crew(cue, false);
+  const note = "This agent's report was delivered to you as a message from \"grid-fix\" (its SubagentHandback call). Read it there; it is not repeated here.";
+  await cue.change((st, note) => { st.sessions.find((s) => s.session_id === "host").team[0].summary = note; }, note);
+  const now = await page.evaluate(() => Date.now());
+  await cue.override("session_steps", ({ sessionId }, now) => {
+    if (sessionId !== "host") return { version: 0, turns: [] };
+    const items = [{ t: "step", id: "s1", kind: "read", verb: "Read", subject: "ui/grid.js", mono: true, result: "120 lines", bad: false, done: true, at_ms: now - 8 * 60000 }];
+    return { version: 8, turns: [], helpers: [{ id: "a-grid", desc: "grid-fix", kind: "general-purpose", model: "", step: "", started_ms: now - 9 * 60000, finished_ms: now - 60000, last_ms: now - 60000, tokens: 0, running: false, more: 0, items,
+      report: "Fixed: the grid's gap came from the footer margin.\n\nRecommendation: commit" }] };
+  }, now);
+  const v = await openCrew(page);
+  const chat = v.locator(".ag-chat");
+  await expect(chat.locator(".ag-th")).toBeVisible();
+  const answer = chat.locator(".ag-answer");
+  await expect(answer).toContainText("Its answer");
+  await expect(answer.locator(".msg")).toContainText("Fixed: the grid's gap came from the footer margin.");
+  await expect(answer.locator(".msg")).toContainText("Recommendation: commit");
+  // Under its turn line, after its steps.
+  const order = await chat.evaluate((el) => [...el.children].map((c) => (c.classList.contains("ag-th") ? "th" : c.classList.contains("ag-answer") ? "answer" : "")).filter(Boolean));
+  expect(order).toEqual(["th", "answer"]);
+  await expect(v).not.toContainText("delivered to you as a message");
+  // The Desk's crew page, the same.
+  await page.evaluate(() => { helperView = null; deskShow({ kind: "crew", lead: "host", agent: "a-grid" }); });
+  const pg = page.locator('.dk-right .dkn-crew[data-desk-page="crew"]');
+  await expect(pg.locator(".ag-answer .msg")).toContainText("Fixed: the grid's gap came from the footer margin.");
   await expect(pg).not.toContainText("delivered to you as a message");
 });

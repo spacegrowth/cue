@@ -177,9 +177,10 @@ a[data-path]:hover, .msg a[data-path]:hover { text-decoration: underline; text-u
 .ag-chat { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .ag-chat .stx { margin: 0; }
 /* Its work's head line (#1156, messages.css .mg-th), no mark of its own (its view's head has it); its answer under it
-   is flat, as a reply is: only its lead's brief keeps a ground. */
+   is flat, as a reply is, and so is its lead's brief (#1149): on a crew member's page nothing has a ground; only your
+   own messages keep a tint. */
 .ag-th + * { margin-top: -6px; }
-.ag-chat .bg-view-reply.ag-answer { background: none; padding: 0; border-radius: 0; }
+.ag-chat .bg-view-reply:is(.ag-answer, .ag-brief) { background: none; padding: 0; border-radius: 0; }
 /* The lead's brief at its head (agentBriefHtml): folded, its first sentence on a line or two and Show the full brief;
    opened, a short document at a readable width: its labels as small heads, steps and rules as lists, a long command
    or path in a code box of its own that wraps. */

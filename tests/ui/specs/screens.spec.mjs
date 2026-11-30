@@ -225,6 +225,13 @@ const SCREENS = {
   "desk-layout-narrowest": { scenario: "desk", viewport: NARROWEST, setup: (p) => deskLayout(p), done: deskLayoutDrawn },
   // Its progress (#751): the strip (K, above) and the line along each row's foot (T), at a laptop's size and the
   // smallest window, light and dark.
+  // A crew member's page (#1149): web-lead's search-centre at work, its lead's brief flat (no ground), its tabs Chat,
+  // Decisions, Scripts and Files, the box to its lead at the foot.
+  "desk-crew-member": {
+    scenario: "desk",
+    setup: async (p) => { await openDesk(p); await p.evaluate(() => deskShow({ kind: "crew", lead: "lead", agent: "id-search" })); },
+    done: (p) => p.locator('.dk-right .dkn-crew[data-desk-page="crew"] .ag-brief').waitFor(),
+  },
   "desk-layout-narrowest-dark": { scenario: "desk", viewport: NARROWEST, setup: async (p) => { await p.emulateMedia({ colorScheme: "dark" }); await deskLayout(p); }, done: deskLayoutDrawn },
 };
 
