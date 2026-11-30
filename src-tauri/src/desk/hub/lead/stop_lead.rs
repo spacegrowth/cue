@@ -52,8 +52,10 @@ pub(crate) fn in_the_way(main: &str, onto: &str, tree: &str) -> Vec<String> {
 }
 
 /// What the lead is told of item `id`'s stop.
-fn lead_words(id: &str, title: &str, plain: &str, said: &str, holder: Option<&str>) -> String {
+fn lead_words(id: &str, title: &str, plain: &str, said: &str, ran: &str, holder: Option<&str>) -> String {
     let said = if said.is_empty() { String::new() } else { format!("\ngit said:\n{said}") };
+    // Its steps (#1127): what passed, and the command that failed with its first error lines.
+    let said = if ran.is_empty() { said } else { format!("\n{ran}{said}") };
     let back = match holder {
         Some(h) => format!("Send it back with ROUTE: #{id} -> {h} | why: <what to fix>"),
         None => format!("Give it to a session with ROUTE: #{id} -> <session> | why: <what to fix>"),
@@ -74,7 +76,8 @@ impl Hub {
             let project = it.project.clone();
             let Some(lead) = st.desk.lead_sid(&project).filter(|_| crate::desk::hub::stall::stall::lead_live(st, &project)).map(str::to_string) else { return fx };
             let holder = it.holder.as_ref().filter(|h| h.kind != "crew").map(|h| st.sessions.get(&h.sid).map(crate::desk::hub::core::desk::shown_name).unwrap_or_else(|| h.name.clone())).filter(|n| !n.is_empty());
-            let words = lead_words(id, &it.title, &plain, said, holder.as_deref());
+            let ran = it.finish.as_ref().map(crate::desk::hub::landing::finish::ran_words).unwrap_or_default();
+            let words = lead_words(id, &it.title, &plain, said, &ran, holder.as_deref());
             if let Some(f) = st.desk.item_mut(id).and_then(|i| i.finish.as_mut()) {
                 f.lead = true;
             }

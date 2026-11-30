@@ -232,8 +232,24 @@ impl Hub {
             return;
         }
         // The one checked path every push of main takes (desk/hub/landing/push_main.rs).
-        let said = self.desk_push_main(project, top).unwrap_or_else(|e| e);
-        self.finish_fin(id, |f| f.pushed = said);
+        // Pushed once this round already (a retry carries on after it, #1127): not pushed again.
+        if self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).is_some_and(|f| f.passed("push", "", ""))) {
+            return;
+        }
+        let pushed = self.desk_push_main(project, top);
+        let now = now_ms();
+        let ran = match &pushed {
+            Ok(_) => crate::desk::Ran { step: "push".into(), cmd: "git push".into(), ok: true, at: now, ..Default::default() },
+            Err(e) => {
+                let (plain, said) = crate::desk::hub::lead::stop_lead::plain_and_said(e);
+                crate::desk::Ran { step: "push".into(), cmd: "git push".into(), ok: false, why: plain, said: crate::desk::first_error_lines(&said, 5), at: now, ..Default::default() }
+            }
+        };
+        let said = pushed.unwrap_or_else(|e| e);
+        self.finish_fin(id, |f| {
+            f.pushed = said;
+            f.record(ran);
+        });
     }
 
     /// gh run in `dir` with `args`: what it printed, or why it failed in its own words.

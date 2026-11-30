@@ -439,12 +439,14 @@ fn cap_words(cap: std::time::Duration) -> String {
 }
 
 /// The step of yours that stopped the rest: `why` it did ("failed", "took over 15 minutes and was stopped") and the
-/// end of what it said.
-#[derive(Debug)]
+/// end of what it said; `cmd` what it ran, and `at` its place in the steps run (those before it passed, #1127).
+#[derive(Debug, Default)]
 pub struct StepFailed {
     pub step: String,
     pub why: String,
     pub said: String,
+    pub cmd: String,
+    pub at: usize,
 }
 
 /// Why `steps` can't be saved as your own steps: one pushes. A push always asks you first (desk/lands.rs `push`), so it never
@@ -483,9 +485,9 @@ pub fn run_steps(dir: &str, steps: &[String]) -> Result<(), StepFailed> {
 pub fn run_steps_seen(dir: &str, steps: &[String], seen: &dyn Fn(&str)) -> Result<(), StepFailed> {
     let (cap, total) = (step_cap(), total_cap());
     let until = std::time::Instant::now() + total;
-    for step in steps {
+    for (at, step) in steps.iter().enumerate() {
         seen(step);
-        let fail = |why: String, said: String| StepFailed { step: step_name(step).to_string(), why, said };
+        let fail = |why: String, said: String| StepFailed { step: step_name(step).to_string(), why, said, cmd: step_run(step).to_string(), at };
         let left = until.saturating_duration_since(std::time::Instant::now());
         if left.is_zero() {
             return Err(fail(format!("didn't start: your steps took over {} in all", cap_words(total)), String::new()));

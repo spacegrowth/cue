@@ -80,6 +80,22 @@ impl Hub {
         let Some(fin) = at else { return Err("It isn't stopped on a question".into()) };
         let now = now_ms();
         let install = stopped_install(&fin.step) && !fin.repo.is_empty();
+        // Landed already and stopped after (its push or a step after landing, #1127): it carries on from there, its
+        // commit not made again and the steps that passed not run again.
+        if !install && !fin.repo.is_empty() && fin.step == "after_failed" {
+            let repo = fin.repo.clone();
+            self.finish_set(id, |i| {
+                i.updated = crate::desk::hub::core::desk::secs(now);
+                if let Some(f) = i.finish.as_mut() {
+                    (f.step, f.at, f.question, f.log, f.lead, f.wait) = ("landing".into(), now, String::new(), String::new(), false, String::new());
+                }
+            });
+            if let Some(_claim) = Claim::take(self, id) {
+                self.finish_after(id, &[repo]);
+            }
+            return self.item_shown(id).ok_or_else(|| "no such item".into());
+        }
+        let ran = fin.ran.clone();
         self.finish_set(id, |i| {
             i.updated = crate::desk::hub::core::desk::secs(now);
             i.finish = Some(match install {
@@ -92,6 +108,10 @@ impl Hub {
                 false if i.tree.is_some() && fin.step == "pr_closed" => Finish { step: "line".into(), at: fin.at, ..begun(now, Some(&fin)) },
                 false => begun(now, Some(&fin)),
             });
+            // What ran this round is kept (#1127): what passed isn't run again.
+            if let Some(f) = i.finish.as_mut() {
+                f.ran = ran;
+            }
         });
         if install {
             self.desk_finish_tick();
@@ -100,6 +120,21 @@ impl Hub {
         }
         let it = self.item_shown(id);
         it.ok_or_else(|| "no such item".into())
+    }
+}
+
+impl Hub {
+    /// To review without landing again (#1127): item `id`, stopped after its work landed on main (a step after
+    /// landing, its push or its install failed), goes to you to check as it is; nothing is committed or run again.
+    pub(crate) fn desk_to_review(&self, id: &str) -> Result<DeskItem, String> {
+        let fin = self.read(|st| st.desk.item(id).map(|i| i.finish.clone().filter(|_| i.state == "finishing"))).ok_or("no such item")?;
+        let Some(fin) = fin.filter(|f| !f.question.is_empty()) else { return Err("It isn't stopped on a question".into()) };
+        // On main: its commit step passed, or it stopped after it (a step after landing, its install).
+        if !(fin.landed() || fin.step == "after_failed" || (stopped_install(&fin.step) && !fin.commit.is_empty())) {
+            return Err("Its work isn't on main yet: run the landing again or send it back".into());
+        }
+        self.finish_checked(id);
+        self.item_shown(id).ok_or_else(|| "no such item".into())
     }
 }
 
@@ -337,12 +372,14 @@ impl Hub {
             if let Some(c) = i.checks.last_mut() {
                 (c.back, c.back_by) = (question.to_string(), "Cue".into());
             }
+            // Which steps passed and which command failed, with its first error lines (#1127).
+            let ran = i.finish.as_ref().map(crate::desk::hub::landing::finish::ran_words).filter(|w| !w.is_empty()).map(|w| format!("\n{w}")).unwrap_or_default();
             if hand_back {
                 (i.state, i.done_at, i.finish, i.close_on_check) = ("working".into(), None, None, false);
                 i.check = None;
             }
             let crew = if h.kind == "crew" { format!("For your teammate {}: ", h.name) } else { String::new() };
-            let log = if log.is_empty() { String::new() } else { format!("\nThe end of its log:\n{log}") };
+            let log = if log.is_empty() { ran } else { format!("{ran}\nThe end of its log:\n{log}") };
             fx.sends.push(crate::desk::hub::core::desk::kinded((h.to().to_string(), format!("{crew}Desk item #{id} ({}) isn't done: {question}.{log}\nIts fixes stay in #{id}; don't add new items for them. Say DONE: #{id} when it is.\n{}", i.title, crate::desk::check_words(&id))), crate::sessions::Kind::FollowUp));
             let project = i.project.clone();
             crate::desk::hub::core::desk::decide(st, &project, Some(id.clone()), "Cue", "", question, &format!("sent back to {}", h.name), now, &mut fx);

@@ -120,6 +120,67 @@ pub struct Finish {
     pub clear_in: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub clear_sha: String,
+    /// Its landing's steps as they ran this round (#1127): each one that passed, and the one that failed with the
+    /// command it ran and its first error lines. A retry carries on from the failed one: those passed on the same
+    /// tree (a check) or already done (its commit, push and steps after landing) aren't run again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ran: Vec<Ran>,
+}
+
+/// One step of an item's landing (#1127): `step` is which part ("check", "commit", "push", "after", "install",
+/// "review"), `name` the step's own name in it ("Unit tests"; "" for a part with one), `cmd` what it ran.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Ran {
+    pub step: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cmd: String,
+    pub ok: bool,
+    /// Failed: why ("failed", "took over 15 minutes and was stopped") and its first error lines.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub said: String,
+    /// The tree or commit it ran on ("" when it doesn't matter): a check passed on another tree is run again.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub on: String,
+    pub at: u64,
+}
+
+impl Finish {
+    /// Step `r` kept: in place of an earlier run of the same step (part and name), else after the others.
+    pub fn record(&mut self, r: Ran) {
+        self.ran.retain(|x| !(x.step == r.step && x.name == r.name));
+        self.ran.push(r);
+    }
+
+    /// Whether step `name` of part `step` passed (on `on`, when that's given).
+    pub fn passed(&self, step: &str, name: &str, on: &str) -> bool {
+        self.ran.iter().any(|r| r.ok && r.step == step && r.name == name && (on.is_empty() || r.on == on))
+    }
+
+    /// The part that failed and stopped it, if one did.
+    pub fn failed(&self) -> Option<&Ran> {
+        self.ran.iter().rev().find(|r| !r.ok)
+    }
+
+    /// Whether its work is on its main line already (its commit step passed): a retry or a check needn't land it again.
+    pub fn landed(&self) -> bool {
+        self.passed("commit", "", "")
+    }
+}
+
+/// The first lines of a failed step's output that say what went wrong (#1127): those from the first line naming an
+/// error or a failure, else its first lines; at most `n`, each cut to 200 characters.
+pub fn first_error_lines(said: &str, n: usize) -> String {
+    let lines: Vec<&str> = said.lines().filter(|l| !l.trim().is_empty()).collect();
+    let bad = |l: &str| {
+        let l = l.to_lowercase();
+        ["error", "fail", "panic", "fatal", "not found", "no such file", "exception"].iter().any(|w| l.contains(w))
+    };
+    let from = lines.iter().position(|l| bad(l)).unwrap_or(0);
+    lines[from..].iter().take(n).map(|l| l.chars().take(200).collect::<String>()).collect::<Vec<_>>().join("\n")
 }
 
 /// A file another session at work is editing, and that session's name.

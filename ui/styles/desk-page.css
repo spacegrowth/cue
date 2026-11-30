@@ -348,6 +348,17 @@
 .dk-wo-link { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .dk-wo-link > span { flex: 1; min-width: 0; }
 .dk-wo .dk-acts { padding: 8px 0 0; }
+/* A landing's steps as they ran (#1127): passed ones quiet, the failed one with its command and first error lines. */
+.dk-ran-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--type-small); line-height: var(--type-small-lh); }
+.dk-ran { display: flex; gap: 6px; align-items: baseline; }
+.dk-ran + .dk-ran { margin-top: 2px; }
+.dk-ran > span:last-child { min-width: 0; }
+.dk-ran.ok { color: var(--muted); }
+.dk-ran-m { flex: none; width: 12px; text-align: center; }
+.dk-ran.bad .dk-ran-m { color: var(--deny); }
+.dk-ran-why { color: var(--muted); }
+.dk-ran-cmd { display: block; margin-top: 2px; font: var(--type-small)/1.45 var(--mono); overflow-wrap: anywhere; }
+.dk-ran-said { margin: 4px 0 0; padding: 6px 8px; border-radius: var(--radius-qp); background: var(--panel); font: var(--type-small)/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* A crew member's page (#689): its chat (chat.css .ag-chat), then what it changed so far. */
 .dk-pg .dk-crewpg { padding: 16px 20px 18px; }
 .dk-csofar { margin-top: 14px; display: grid; gap: 4px; }

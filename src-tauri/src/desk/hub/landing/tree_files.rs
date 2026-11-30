@@ -166,25 +166,25 @@ pub(crate) fn names_item(text: &str, id: &str) -> bool {
 /// Your own check's `steps` run on `commit` of `repo` (main plus the item): in a
 /// detached copy of it in Cue's folder, removed after; `seen` told each step as it begins. Err says which step and what
 /// it said. No lock is held here.
-pub(crate) fn check_steps_on(repo: &str, commit: &str, steps: &[String], seen: &dyn Fn(&str)) -> Result<(), String> {
+pub(crate) fn check_steps_on(repo: &str, commit: &str, steps: &[String], seen: &dyn Fn(&str)) -> Result<(), crate::desk::lands::StepFailed> {
     static RUN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let run = RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = crate::server::cue_dir().join("checks").join(format!("{}-{run}", std::process::id()));
     let path = dir.to_string_lossy().to_string();
     let _ = std::fs::remove_dir_all(&dir);
     if let Some(parent) = dir.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(parent).map_err(|e| crate::desk::lands::StepFailed { step: "Make a clean copy".into(), why: "failed".into(), said: e.to_string(), ..Default::default() })?;
     }
     // A check cut off by a crash left its copy registered: forgotten first, so its place can be taken.
     let _ = git("", repo, &[], &["worktree", "prune"]);
     git_said("", repo, &[], &["worktree", "add", "-q", "--detach", &path, commit])
-        .map_err(|e| crate::desk::hub::landing::git::because("git couldn't make a copy of main plus the item to check".into(), &e))?;
+        .map_err(|e| crate::desk::lands::StepFailed { step: "Make a clean copy".into(), why: "failed".into(), said: crate::desk::hub::landing::git::because("git couldn't make a copy of main plus the item to check".into(), &e), cmd: "git worktree add".into(), at: 0 })?;
     if crate::desk::hub::lead::checks::builds_this_cue(repo) {
         link_shared(repo, &path);
         // The window as the running app has it (its check, lands.rs APP_CHECK): with the add-on's part when it's there.
         link_addon(repo, &path);
     }
-    let ran = crate::desk::lands::run_steps_seen(&path, steps, seen).map_err(|e| format!("\"{}\" {}\n{}", e.step, e.why, e.said).trim_end().to_string());
+    let ran = crate::desk::lands::run_steps_seen(&path, steps, seen);
     remove(&ItemTree { repo: repo.to_string(), path, branch: String::new(), ..Default::default() });
     ran
 }

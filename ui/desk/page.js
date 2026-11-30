@@ -839,11 +839,16 @@ function deskWaitsOn(i) {
   }
   if (!f?.question) return "";
   const q = esc(f.question);
+  // Its landing's steps (#1127): what passed (not run again on a retry) and the command that failed, its first error lines.
+  const ran = deskRanHtml(f);
+  // Its work is on main already (its commit passed, or it stopped after it): to you to review as it is, not landed again.
+  const landed = (f.ran || []).some((r) => r.step === "commit" && r.ok) || f.step === "after_failed" || ((f.step === "failed" || f.step === "rolled_back") && !!f.commit);
+  const review = landed ? btn("to_review", "Review without landing again") : "";
   // A check (the build, the new Cue starting) that failed: its holder fixes it; the output is its log. Or, when main
   // was what broke it and is fixed now, run again on main as it is (#343).
   if (f.step === "failed" || f.step === "rolled_back" || f.step === "check_failed") {
     const show = f.log ? btn("log_all", deskFinLogOpen.has(i.id) ? "Hide the output" : "Show the output") : "";
-    return box(q, deskSince(f.at), `<div class="dk-acts">${btn("fix_back", "Send back to fix", "primary")}${btn("rerun", "Run the landing again")}${show}</div>`);
+    return box(q, deskSince(f.at), `${ran}<div class="dk-acts">${btn("fix_back", "Send back to fix", "primary")}${btn("rerun", "Run the landing again")}${review}${show}</div>`);
   }
   // Edits in the main folder already on its branch (#659): Clear and land, your one OK. Files that also hold another
   // session's edits are named and left alone.
@@ -858,9 +863,27 @@ function deskWaitsOn(i) {
   // A word that mustn't go in, a clash with the main line: its holder's to fix.
   if (f.step === "word" || f.step === "conflict") return box(q, deskSince(f.at), `<div class="dk-acts">${btn("fix_back", "Send back to fix", "primary")}</div>`);
   // Its branch couldn't be pushed or its pull request opened (it says why), or the pull request was closed unmerged.
-  if (f.step === "pr_failed" || f.step === "pr_closed") return box(q, deskSince(f.at), `<div class="dk-acts">${btn("rerun", f.step === "pr_failed" ? "Run the landing again" : "Open a new pull request")}${back}</div>`);
+  if (f.step === "pr_failed" || f.step === "pr_closed") return box(q, deskSince(f.at), `${ran}<div class="dk-acts">${btn("rerun", f.step === "pr_failed" ? "Run the landing again" : "Open a new pull request")}${back}</div>`);
+  // A step after landing failed: run again, it carries on from that step; or reviewed as it is.
+  if (f.step === "after_failed") return box(q, deskSince(f.at), `${ran}<div class="dk-acts">${btn("rerun", "Carry on from the failed step", "primary")}${review}${btn("fix_back", "Send back to fix")}</div>`);
   // Nothing Cue can name: a plain retry, said so.
-  return box(q, deskSince(f.at), `<div class="dk-acts">${btn("rerun", "Run the landing again")}${back}</div><div class="dk-wo-s">A plain retry: nothing known is in its way.</div>`);
+  return box(q, deskSince(f.at), `${ran}<div class="dk-acts">${btn("rerun", "Run the landing again")}${review}${back}</div><div class="dk-wo-s">A plain retry: nothing known is in its way.</div>`);
+}
+/** Item finish `f`'s landing steps as they ran (#1127), one line each in order: ✓ passed, ✗ failed with the command it
+ *  ran and its first error lines. "" when none were kept. */
+const DESK_RAN_PART = { check: "Check", commit: "Commit", push: "Push", after: "After landing", install: "Install", review: "Review" };
+function deskRanHtml(f) {
+  const ran = f.ran || [];
+  if (!ran.length) return "";
+  const rows = ran.map((r) => {
+    const what = `${DESK_RAN_PART[r.step] || esc(r.step)}${r.name ? ` · ${esc(r.name)}` : ""}`;
+    if (r.ok) return `<li class="dk-ran ok"><span class="dk-ran-m">✓</span><span>${what}</span></li>`;
+    const cmd = r.cmd && r.cmd !== r.name ? `<code class="dk-ran-cmd">${esc(r.cmd)}</code>` : "";
+    const why = r.why ? `<span class="dk-ran-why">${esc(r.why)}</span>` : "";
+    const said = r.said ? `<pre class="dk-ran-said">${esc(r.said)}</pre>` : "";
+    return `<li class="dk-ran bad"><span class="dk-ran-m">✗</span><span>${what} ${why}${cmd}${said}</span></li>`;
+  }).join("");
+  return `<ul class="dk-ran-list">${rows}</ul>`;
 }
 /** An item's buttons, by where it is. */
 const deskCanRestart = (i) => (i.state === "needs_resume" || i.stopped) && !!sessionOf(i.holder?.lead_sid || i.holder?.sid);

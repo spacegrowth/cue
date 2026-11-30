@@ -139,6 +139,11 @@ impl Hub {
             i.state = "to_check".into();
             i.updated = crate::desk::hub::core::desk::secs(now);
             if let Some(f) = i.finish.as_mut() {
+                // Installed on the way (#1127): its install step passed; then it's yours to review.
+                if !f.tag.is_empty() && !f.passed("install", "", "") {
+                    f.record(crate::desk::Ran { step: "install".into(), ok: true, on: f.tag.clone(), at: now, ..Default::default() });
+                }
+                f.record(crate::desk::Ran { step: "review".into(), ok: true, at: now, ..Default::default() });
                 (f.step, f.at, f.question, f.wait) = ("checked".into(), now, String::new(), String::new());
             }
         });
@@ -214,6 +219,11 @@ impl Hub {
         self.finish_set(id, |i| {
             i.updated = crate::desk::hub::core::desk::secs(now);
             if let Some(f) = i.finish.as_mut() {
+                // The part it stopped in (#1127), unless that part already said how it failed.
+                let part = ran_part(step);
+                if !part.is_empty() && !f.ran.iter().any(|r| r.step == part && !r.ok) {
+                    f.record(crate::desk::Ran { step: part.into(), ok: false, why: plain.clone(), said: crate::desk::first_error_lines(&log, 5), at: now, ..Default::default() });
+                }
                 (f.step, f.at, f.question, f.log, f.now, f.lead) = (step.into(), now, plain, tail(&log), false, false);
             }
         });
@@ -570,16 +580,39 @@ impl Hub {
             }
             let running = Claim::take(self, &crate::desk::hub::landing::in_place::steps_key(top));
             drop(guard);
+            // Those that passed before this retry (#1127) aren't run again: it carries on from the one that failed.
+            let fin = self.read(|st| st.desk.item(id).and_then(|i| i.finish.clone())).unwrap_or_default();
+            let steps: Vec<String> = steps.into_iter().filter(|s| !fin.passed("after", crate::desk::lands::step_name(s), "")).collect();
             let live = crate::desk::hub::landing::now_line::Steps::begin(self, &self.read(|st| st.desk.item(id).map(|i| i.project.clone())).unwrap_or_default(), id, "after", steps.first().map(String::as_str).unwrap_or(""));
             let ran = crate::desk::lands::run_steps_seen(top, &steps, &|s| live.at(s));
             drop(live);
+            let now = now_ms();
+            let upto = ran.as_ref().err().map_or(steps.len(), |e| e.at.min(steps.len()));
+            let ran_failed = ran.is_err();
+            let failed = ran.as_ref().err().map(|e| crate::desk::Ran { step: "after".into(), name: e.step.clone(), cmd: e.cmd.clone(), ok: false, why: e.why.clone(), said: crate::desk::first_error_lines(&e.said, 5), on: String::new(), at: now });
+            let (top_s, head_s) = (top.to_string(), head.to_string());
+            self.finish_fin(id, |f| {
+                // Where it landed, so a retry carries on there (#1127).
+                if ran_failed {
+                    (f.repo, f.commit) = (top_s, head_s);
+                }
+                for s in &steps[..upto] {
+                    f.record(crate::desk::Ran { step: "after".into(), name: crate::desk::lands::step_name(s).into(), cmd: crate::desk::lands::step_run(s).into(), ok: true, at: now, ..Default::default() });
+                }
+                if let Some(r) = failed {
+                    f.record(r);
+                }
+            });
             if running.is_some() {
                 drop(running);
                 // An item waiting for the folder may take it now.
                 let _ = self.desk_trees_free(top);
             }
             if let Err(e) = ran {
-                self.finish_ask(id, "after_failed", &format!("It landed, but after landing \"{}\" {}", e.step, e.why), &e.said);
+                let cmd = if e.cmd.is_empty() || e.cmd == e.step { String::new() } else { format!(" ({})", e.cmd) };
+                let first = crate::desk::first_error_lines(&e.said, 1);
+                let first = if first.is_empty() { String::new() } else { format!(": {first}") };
+                self.finish_ask(id, "after_failed", &format!("It landed, but after landing \"{}\"{cmd} {}{first}", e.step, e.why), &e.said);
                 return true;
             }
         }
@@ -762,6 +795,8 @@ impl Hub {
             i.commit = shas_of(&i.commit_in);
             if let Some(f) = i.finish.as_mut() {
                 f.made = true;
+                let on = made.iter().map(|(_, c)| c.clone()).collect::<Vec<_>>().join(" ");
+                f.record(crate::desk::Ran { step: "commit".into(), ok: true, on, at: now_ms(), ..Default::default() });
             }
         });
     }
@@ -802,6 +837,38 @@ impl Hub {
 /// lands nothing). False when git can't say.
 pub(crate) fn never_in(folder: &str, path: &str) -> bool {
     git("", folder, &[], &["log", "-1", "--format=%H", "HEAD", "--", path]).is_some_and(|o| o.trim().is_empty())
+}
+
+/// Which part of its landing (#1127) a finishing item that stopped at `step` stopped in: "" for a wait, not a failure.
+pub(crate) fn ran_part(step: &str) -> &'static str {
+    match step {
+        "check_failed" => "check",
+        "error" | "word" | "conflict" => "commit",
+        "pr_failed" | "pr_closed" => "push",
+        "after_failed" => "after",
+        "failed" | "rolled_back" => "install",
+        _ => "",
+    }
+}
+
+/// Its landing's steps as they ran (#1127), for a message: "Done: check \"Lint\", commit, push. Failed: …", the failed one
+/// with its command and first error lines. "" when none ran.
+pub(crate) fn ran_words(f: &Finish) -> String {
+    let label = |r: &crate::desk::Ran| if r.name.is_empty() { r.step.clone() } else { format!("{} \"{}\"", r.step, r.name) };
+    let ok: Vec<String> = f.ran.iter().filter(|r| r.ok).map(label).collect();
+    let mut out = Vec::new();
+    if !ok.is_empty() {
+        out.push(format!("Done, not run again on a retry: {}.", ok.join(", ")));
+    }
+    if let Some(r) = f.failed() {
+        let cmd = if r.cmd.is_empty() { String::new() } else { format!(", running `{}`", r.cmd) };
+        let why = if r.why.is_empty() { "failed".to_string() } else { r.why.clone() };
+        out.push(format!("Failed at {}{cmd}: {why}.", label(r)));
+        if !r.said.is_empty() {
+            out.push(format!("First error lines:\n{}", r.said));
+        }
+    }
+    out.join("\n")
 }
 
 /// A finishing item as it's said DONE (or retried): its commit to be made, the main line and commit of an earlier

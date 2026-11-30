@@ -146,3 +146,27 @@ test("a landing stopped on leftover edits already on its branch says so and offe
   await btn.click();
   await cue.called("desk_item_act", { id: "d5", act: "clear_land" });
 });
+
+test("a stopped landing lists its steps: what passed, the failed command with its first error lines; landed, it can go to review as it is (#1127)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const at = Date.now();
+  const ran = [
+    { step: "check", name: "Lint", cmd: "npm run lint", ok: true, at },
+    { step: "commit", ok: true, at },
+    { step: "after", name: "Deploy", cmd: "make deploy", ok: false, why: "failed", said: "error: the deploy broke", at },
+  ];
+  await patchItem(cue, "d5", { state: "finishing", finish: { step: "after_failed", at, question: "It landed, but after landing \"Deploy\" (make deploy) failed: error: the deploy broke", ran } });
+  await page.locator(`.dkn-items [data-desk-item="d5"]`).click();
+  const box = page.locator(".dk-wo").first();
+  await expect(box.locator(".dk-ran")).toHaveCount(3);
+  await expect(box.locator(".dk-ran.ok")).toHaveText(["✓Check · Lint", "✓Commit"]);
+  await expect(box.locator(".dk-ran.bad .dk-ran-cmd")).toHaveText("make deploy");
+  await expect(box.locator(".dk-ran.bad .dk-ran-said")).toHaveText("error: the deploy broke");
+  await expect(box.locator('[data-desk-act="rerun"]')).toHaveText("Carry on from the failed step");
+  await expect(box.locator('[data-desk-act="to_review"]')).toHaveText("Review without landing again");
+  // Not on main yet (its check failed): no way to review it without landing.
+  await patchItem(cue, "d5", { finish: { step: "check_failed", at, question: "Its check failed at \"Unit\"", ran: [{ step: "check", name: "Unit", cmd: "npm test", ok: false, at }] } });
+  await expect(box.locator(".dk-ran.bad")).toHaveCount(1);
+  await expect(box.locator('[data-desk-act="to_review"]')).toHaveCount(0);
+});

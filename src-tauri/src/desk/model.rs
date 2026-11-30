@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 mod calls;
 pub use calls::{call_words, dispatch_call};
 mod finish;
-pub use finish::{BusyFile, CommitWait, Finish};
+pub use finish::{first_error_lines, BusyFile, CommitWait, Finish, Ran};
 
 pub use super::copies::{CopyOn, InRepo, ItemTree, KeptTree, OnMachine, RemoteWork, StartFull};
 

@@ -63,6 +63,12 @@ pub(super) enum Landed {
     Held,
 }
 
+/// A step of an item's check (#1127): `step` the step's line as set ("" for the repository's own check), on tree `on`.
+fn check_ran(step: &str, ok: bool, why: &str, said: &str, on: &str, at: u64) -> crate::desk::Ran {
+    let (name, cmd) = if step.is_empty() { (String::new(), String::new()) } else { (crate::desk::lands::step_name(step).to_string(), crate::desk::lands::step_run(step).to_string()) };
+    crate::desk::Ran { step: "check".into(), name, cmd, ok, why: why.into(), said: said.into(), on: on.into(), at }
+}
+
 impl Hub {
     /// Copies for `fx`'s items that just went to work: each item at work with a holder here gets its copy, its
     /// holder's message saying where it is. An item whose repository's copies are all in use is queued for one
@@ -671,16 +677,49 @@ impl Hub {
             };
             let live = runs.then(|| crate::desk::hub::landing::now_line::Steps::begin(self, &it.project, id, "check", &first));
             let check = match kind {
-                crate::desk::lands::Check::Steps(steps) => Some(check_steps_on(&t.repo, squash, &steps, &|s| if let Some(l) = &live { l.at(s) })),
+                // Steps that passed on this same tree before (a retry with nothing changed, #1127) aren't run again.
+                crate::desk::lands::Check::Steps(steps) => {
+                    let fin = self.read(|st| st.desk.item(id).and_then(|i| i.finish.clone())).unwrap_or_default();
+                    let todo: Vec<String> = steps.into_iter().filter(|s| !fin.passed("check", crate::desk::lands::step_name(s), merged)).collect();
+                    let ran = check_steps_on(&t.repo, squash, &todo, &|s| if let Some(l) = &live { l.at(s) });
+                    let now = now_ms();
+                    let upto = ran.as_ref().err().map_or(todo.len(), |e| e.at.min(todo.len()));
+                    let m = merged.to_string();
+                    let passed: Vec<String> = todo[..upto].to_vec();
+                    self.finish_fin(id, |f| {
+                        for s in &passed {
+                            f.record(check_ran(s, true, "", "", &m, now));
+                        }
+                    });
+                    Some(ran.map_err(|e| {
+                        let said = crate::desk::first_error_lines(&e.said, 5);
+                        self.finish_fin(id, |f| f.record(crate::desk::Ran { step: "check".into(), name: e.step.clone(), cmd: e.cmd.clone(), ok: false, why: e.why.clone(), said, on: m.clone(), at: now }));
+                        let first = crate::desk::first_error_lines(&e.said, 1);
+                        let cmd = if e.cmd.is_empty() || e.cmd == e.step { String::new() } else { format!(" ({})", e.cmd) };
+                        let head = format!("{CHECK_FAILED} at \"{}\"{cmd}: {}", e.step, if first.is_empty() { e.why.clone() } else { first });
+                        (head, format!("\"{}\" {}\n{}", e.step, e.why, e.said).trim_end().to_string())
+                    }))
+                }
                 crate::desk::lands::Check::Off => None,
-                crate::desk::lands::Check::Repo => self.installer().check(&t.repo, squash),
+                crate::desk::lands::Check::Repo => self.installer().check(&t.repo, squash).map(|r| {
+                    let now = now_ms();
+                    let m = merged.to_string();
+                    match &r {
+                        Ok(()) => self.finish_fin(id, |f| f.record(check_ran("", true, "", "", &m, now))),
+                        Err(log) => self.finish_fin(id, |f| f.record(check_ran("", false, "failed", &crate::desk::first_error_lines(log, 5), &m, now))),
+                    }
+                    r.map_err(|log| {
+                        let first = crate::desk::first_error_lines(&log, 1);
+                        (if first.is_empty() { CHECK_FAILED.to_string() } else { format!("{CHECK_FAILED}: {first}") }, log)
+                    })
+                }),
             };
             drop(live);
             match check {
                 None => unchecked = true,
                 Some(Ok(())) => {}
-                Some(Err(log)) => {
-                    self.desk_land_back(it, CHECK_FAILED, "check_failed", &log);
+                Some(Err((question, log))) => {
+                    self.desk_land_back(it, &question, "check_failed", &log);
                     return Some(Landed::Done);
                 }
             }
