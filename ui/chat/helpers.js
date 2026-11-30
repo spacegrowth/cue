@@ -402,6 +402,10 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   const from = sessionOf(sid)?.project || by || "crew member";
   const fwd = (id, text) => fwdMark(`${sid}:${`ag-${key}-${id}`.replace(/:/g, "-")}`, text, from, sid);
   if (ask) out.push(agentBriefHtml(sid, key, ask, by));
+  // Its work opens with the quiet line every chat's turn does (#1156, option D of #1155, render.js turnHeads): its mark,
+  // its name and when it started; under it its steps, words and answer, none on a ground (only the brief, its lead's
+  // words to it, is tinted, as your bubble is).
+  const th = h ? `<div class="mg-th ag-th" data-key="th"><span class="mg-th-mk">${bgIcon(h)}</span><span class="mg-who">${esc(bgName(h))}</span> · ${ago(h.started_ms || h.last_ms || now())} ago</div>` : "";
   // Its steps and words, a run of steps at a time between its words.
   const runs = [];
   if (h) items.slice(0, end).concat(sooner).forEach((x) => (x.t === "step" ? (runs.at(-1)?.steps || runs[runs.push({ steps: [] }) - 1].steps).push(x) : runs.push({ say: x })));
@@ -426,8 +430,9 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
     const line = (x) => (r.steps ? stepLine(sid, x, false, true) : `<div class="stx-line ${x.ask ? "bad" : ""}"><span class="stx-what">${x.html}</span></div>`);
     out.push(`<div class="stx" data-key="run:${esc(first)}"><div class="stx-steps">${list.map(line).join("")}</div></div>`);
   });
+  if (th && (runs.length || reply || bul)) out.splice(ask ? 1 : 0, 0, th);
   if (!runs.length && !reply && !bul) out.push(`<div class="dim" data-key="none">${running ? "Starting…" : "No steps were kept for it."}</div>`);
-  if (reply) out.push(`<div class="bg-view-reply" data-key="reply"${fwd("reply", reply)}><span class="bg-view-k">Its answer</span><div class="msg">${md(reply)}</div></div>`);
+  if (reply) out.push(`<div class="bg-view-reply ag-answer" data-key="reply"${fwd("reply", reply)}><span class="bg-view-k">Its answer</span><div class="msg">${md(reply)}</div></div>`);
   for (const x of later) if (x.t !== "step") out.push(notOwn(x));
   return `<div class="ag-chat">${out.join("")}</div>`;
 }

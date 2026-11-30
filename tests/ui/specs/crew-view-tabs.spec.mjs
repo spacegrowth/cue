@@ -56,6 +56,12 @@ test("a crew member's view has Chat, Decisions, Scripts and Files, its own part 
   await expect(v.locator(".ag-chat .ag-brief")).toContainText("Fix the gap under the grid");
   await expect(v.locator(".ag-chat .bg-view-reply:not(.ag-ask)")).toContainText("Its answer");
   await expect(v.locator(".ag-chat .bg-view-reply:not(.ag-ask) .msg")).toHaveText("Done: the gap under the grid is gone.");
+  // Its work opens with a quiet head line, its name said once (#1156), right under the brief; its answer has no ground,
+  // only the brief does.
+  await expect(v.locator(".ag-chat > .mg-th")).toHaveCount(1);
+  await expect(v.locator(".ag-chat > .mg-th .mg-who")).toHaveText("grid-fix");
+  await expect(v.locator(".ag-chat > .ag-brief + .mg-th")).toHaveCount(1);
+  await expect(v.locator(".ag-chat .ag-answer")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   // No Diff button (its Files tab has them); no Stop once it's done.
   await expect(v.locator('[data-mt-act="diff"]')).toHaveCount(0);
   await expect(v.locator('[data-mt-act="stop"]')).toHaveCount(0);

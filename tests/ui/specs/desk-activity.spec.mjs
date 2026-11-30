@@ -48,7 +48,8 @@ for (const scheme of ["light", "dark"]) {
       let s = document.querySelector(".dk-chat"), surface = "";
       while (s && clear(surface = getComputedStyle(s).backgroundColor)) s = s.parentElement;
       return [...document.querySelectorAll(".dk-chat *")].filter((el) => {
-        if (el.closest(".mg-you, .cv-you, pre, code, .code-wrap, button, .dk-sg, .dk-band, .mg-id, .mg-chip, .mg-tag, .thumb, kbd")) return false;
+        // The agent's mark on a turn's head line (#1156) is a mark, as .mg-id is, not a fill.
+        if (el.closest(".mg-you, .cv-you, pre, code, .code-wrap, button, .dk-sg, .dk-band, .mg-id, .mg-th-mk, .mg-chip, .mg-tag, .thumb, kbd")) return false;
         const bg = getComputedStyle(el).backgroundColor, r = el.getBoundingClientRect();
         return !clear(bg) && bg !== surface && (r.width > 12 || r.height > 12);
       }).map((el) => el.className);

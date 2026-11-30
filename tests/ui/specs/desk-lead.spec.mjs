@@ -356,9 +356,10 @@ test("a crew member's page shows its whole chat, the same as the board's view of
   const chat = page.locator('.dk-right .dkn-crew[data-desk-page="crew"] .dk-crewpg .ag-chat');
   await expect(chat.locator(".stx-fold")).toHaveCount(0);
   // In order: the lead's ask, its words, its steps between them, its answer at the end.
-  const parts = () => chat.evaluate((el) => [...el.children].map((c) => c.classList.contains("ag-ask") ? "ask" : c.classList.contains("stx-say") ? "says" : c.classList.contains("stx") ? "steps" : c.classList.contains("bg-view-reply") ? "answer" : c.className));
+  const parts = () => chat.evaluate((el) => [...el.children].map((c) => c.classList.contains("ag-ask") ? "ask" : c.classList.contains("stx-say") ? "says" : c.classList.contains("stx") ? "steps" : c.classList.contains("bg-view-reply") ? "answer" : c.classList.contains("mg-th") ? "head" : c.className));
   // Its lead's steps feed comes on the window's next steps tick (chat/thread.js followSteps), not at once: waited for.
-  await expect.poll(parts).toEqual(["ask", "says", "steps", "says", "steps", "answer"]);
+  // Its work opens with its quiet head line, under the ask (#1156).
+  await expect.poll(parts).toEqual(["ask", "head", "says", "steps", "says", "steps", "answer"]);
   await expect(chat.locator(".ag-ask")).toContainText("Keep the search field centred");
   await expect(chat.locator(".stx-line")).toHaveCount(5);
   await expect(chat.locator(".bg-view-reply").last()).toContainText("Its answer");
