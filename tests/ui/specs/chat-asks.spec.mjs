@@ -233,3 +233,40 @@ test("a permission's Why is the request's own reason, never the session's earlie
   await expect(card.locator(".why")).toHaveCount(0);
   await expect(card).not.toContainText("Got it");
 });
+
+test("a Codex form says what it asks once: the card under the chat while it waits, then a card with its question and your answer (#1135)", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  const q = 'Allow Computer Use to use "Cue"?';
+  await cue.change((st, q) => {
+    const t0 = Date.now() - 600000;
+    const s = st.sessions.find((x) => x.session_id === "eng");
+    s.state = "deciding";
+    s.thread = [
+      { role: "you", text: "Check the app", at_ms: t0 },
+      { role: "agent", text: `asked: ${q}`, at_ms: t0 + 10000 },
+      { role: "you", text: "allowed", decision: true, at_ms: t0 + 20000 },
+      { role: "agent", text: `asked: ${q}`, at_ms: t0 + 30000 },
+    ];
+    st.items.push({ id: "n1135", kind: "input", harness: "codex", session_id: "eng", cwd: s.cwd, project: s.project, tool_name: "node_repl", tool_input: { server: "node_repl", message: q, form: { type: "object", properties: {} } }, suggestions: [], context: [], created_ms: t0 + 30000, status: "pending", outcome: "" });
+  }, q);
+  const chat = await openEngChat(page);
+  // The one answered: its question and "Allowed"; the one waiting is the card under the chat only.
+  await expect(chat.locator(".cv-ask")).toHaveCount(1);
+  await expect(chat.locator(".cv-ask .ask-q")).toHaveText(q);
+  await expect(chat.locator(".cv-ask .mg-st")).toContainText("Allowed");
+  await expect(chat.locator(".cv-agent")).toHaveCount(0);
+  await expect(chat).not.toContainText("node_repl: node_repl");
+  await expect(page.locator(".act-card")).toContainText(q);
+  await expect(chat.locator(".cv-status .cv-what")).toHaveText(`Waiting on you for your answer: ${q}`);
+  // Declined: a second card, its question and "Denied".
+  await cue.change((st) => {
+    st.items = st.items.filter((i) => i.id !== "n1135");
+    const s = st.sessions.find((x) => x.session_id === "eng");
+    s.state = "working";
+    s.thread.push({ role: "you", text: "denied", decision: true, at_ms: s.thread.at(-1).at_ms + 10000 });
+  });
+  await expect(chat.locator(".cv-ask")).toHaveCount(2);
+  await expect(chat.locator(".cv-ask").nth(1).locator(".ask-q")).toHaveText(q);
+  await expect(chat.locator(".cv-ask").nth(1).locator(".mg-st")).toContainText("Denied");
+  await expect(chat).not.toContainText("Answered:");
+});

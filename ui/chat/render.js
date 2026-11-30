@@ -605,7 +605,8 @@ function waitingFor(it, s) {
   const cut = (t) => { t = plain(t); return t.length > 100 ? t.slice(0, 100).replace(/\s+\S*$/, "") + "…" : t; };
   if (it?.kind === "question") { const q = cut(summary(it)); return q && q !== "Question" ? `your answer: ${q}` : "your answer to its question"; }
   if (it?.kind === "permission") { const d = it.tool_input?.description; const w = cut(typeof d === "string" && d.trim() ? d : summary(it)); return w ? `your OK to run: ${w}` : "your OK on a step"; }
-  if (it?.kind === "input") return "you to fill in its form";
+  // An MCP server's form (#1135): what it asks, as a question's is ("Waiting on you for your answer: Allow …?").
+  if (it?.kind === "input") { const m = cut(it.tool_input?.message || ""); return m ? `your answer: ${m}` : "your answer to its form"; }
   return "your reply";
 }
 /** One line under the chat: where the session is now. */
@@ -703,9 +704,10 @@ function chatAsks(ex, live = new Set()) {
 function asksUp(sid) {
   const up = new Set();
   for (const i of sid ? state.items : []) {
-    if (i.session_id !== sid || (i.kind !== "permission" && i.kind !== "question")) continue;
+    if (i.session_id !== sid || (i.kind !== "permission" && i.kind !== "question" && i.kind !== "input")) continue;
     const t = i.tool_input || {}, tool = String(i.tool_name || "");
-    const what = i.kind === "question" ? `asked: ${t.questions?.[0]?.question ?? t.question ?? ""}`
+    const what = i.kind === "input" ? `asked: ${String(t.message || "").trim() || `A form from ${t.server ?? ""}`}`
+      : i.kind === "question" ? `asked: ${t.questions?.[0]?.question ?? t.question ?? ""}`
       : `${tool}: ${{ bash: t.command ?? "", webfetch: `Fetch ${t.url ?? ""}` }[tool.toLowerCase()] ?? (["edit", "write", "multiedit", "notebookedit"].includes(tool.toLowerCase()) ? `${tool} ${t.file_path ?? ""}` : tool)}`;
     up.add(what.trim());
   }

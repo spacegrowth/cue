@@ -468,7 +468,8 @@ fn fill_ask(it: &mut Item, ask: NewAsk) {
 /// The line the session's own feed gets for the ask.
 fn asked_line(it: &Item) -> String {
     match it.kind.as_str() {
-        "question" => format!("asked: {}", summary(it)),
+        // A form is asked like a question: its words, so the chat shows them with your answer (#1135).
+        "question" | "input" => format!("asked: {}", summary(it)),
         _ => format!("{}: {}", it.tool_name, summary(it)),
     }
 }
@@ -505,13 +506,14 @@ fn filed(st: &mut Store, mut it: Item, status: &str, outcome: &str) -> super::hi
 fn describe(d: &Decision) -> String {
     let base = match d.behavior.as_str() {
         "allow_always" => "allowed (always)".to_string(),
-        "allow" if d.answers.is_some() => "answered".to_string(),
+        // A form with nothing to fill in (a yes/no confirmation) is allowed, not "answered" with nothing (#1135).
+        "allow" if d.answers.as_ref().is_some_and(|a| a.as_object().is_none_or(|o| !o.is_empty())) => "answered".to_string(),
         "allow" => "allowed".to_string(),
         "deny" => "denied".to_string(),
         other => other.to_string(),
     };
     let mut out = base;
-    if let Some(Value::Object(a)) = &d.answers {
+    if let Some(Value::Object(a)) = d.answers.as_ref().filter(|a| a.as_object().is_some_and(|o| !o.is_empty())) {
         let parts: Vec<String> = a.values().map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).collect();
         out = format!("{out}: {}", parts.join("; "));
     }

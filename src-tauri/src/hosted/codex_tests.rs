@@ -307,3 +307,19 @@ fn a_resumed_conversation_answers_from_what_came_before() {
     assert_eq!(c.session_id().as_deref(), Some("01a1b9b2-d1a0-71e2-88a9-df79897d8d8d"));
     assert!(es.iter().any(|e| matches!(e, HostedEvent::TurnEnded { text, failed: false, .. } if text == "late")), "{es:?}");
 }
+
+/// A form an MCP server asks through Codex (#1135), as Codex 0.171 sent it (its turn metadata left out): a card
+/// with its question and whose it is, not the server's name twice; Allow accepts it with nothing filled in.
+#[test]
+fn an_mcp_servers_form_is_a_card_with_its_question() {
+    let line = r#"{"method":"mcpServer/elicitation/request","id":0,"params":{"threadId":"T1","turnId":"U1","serverName":"node_repl","environmentId":null,"mode":"form","_meta":{"callId":"exec-1","codex_approval_kind":"mcp_tool_call","connector_id":"computer-use","connector_name":"Computer Use","persist":["session","always"],"riskLevel":"low","tool_name":"get_app_state","tool_params":{"app":"dev.spacegrowth.cue"},"tool_params_display":[{"display_name":"App","name":"app","value":"Cue"}]},"message":"Allow Computer Use to use \"Cue\"?","requestedSchema":{"type":"object","properties":{}}}}"#;
+    let mut c = Codex::new(&spec(Start::New("x".into()), ""));
+    let (es, lines) = c.read(line);
+    assert!(lines.is_empty(), "kept for your answer, not refused: {lines:?}");
+    let [HostedEvent::Ask(a)] = es.as_slice() else { panic!("{es:?}") };
+    assert_eq!((a.kind, a.server.as_str(), a.message.as_str()), (AskKind::Input, "node_repl", "Allow Computer Use to use \"Cue\"?"));
+    assert_eq!(a.form, json!({ "type": "object", "properties": {} }));
+    let sent = c.answer(&a.request_id, &Answer::Input { action: super::InputAction::Accept, content: json!({}) }).unwrap();
+    let r: Value = serde_json::from_str(&sent[0]).unwrap();
+    assert_eq!((r["id"].as_u64(), r["result"].clone()), (Some(0), json!({ "action": "accept", "content": {} })));
+}

@@ -63,6 +63,8 @@ pub fn summary(it: &Item) -> String {
         "waiting" => it.context.last().map(|c| c.text.clone()).unwrap_or_else(|| "Finished, waiting for you".into()),
         // Asking in its terminal about a tool call Cue couldn't see: just what Claude Code said.
         "terminal" if it.tool_name.is_empty() => it.message.clone(),
+        // An MCP server's form (a hosted session's elicitation): what it asks, else whose form it is.
+        "input" => Some(s("message")).filter(|m| !m.trim().is_empty()).unwrap_or_else(|| format!("A form from {}", s("server"))),
         _ => match it.tool_name.to_lowercase().as_str() {
             "bash" => s("command"),
             "edit" | "write" | "multiedit" | "notebookedit" => format!("{} {}", it.tool_name, s("file_path")),

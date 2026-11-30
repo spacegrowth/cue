@@ -471,6 +471,34 @@ fn an_mcp_servers_form_is_an_input_card_answered_with_what_you_filled_in() {
     assert_eq!((action, content), (InputAction::Accept, json!({ "name": "Ada" })));
 }
 
+/// A form with nothing to fill in (Codex's "Allow Computer Use to use “Cue”?", #1135): the chat keeps what it asked,
+/// in its own words, and how you answered it, "allowed" or "denied", never "node_repl: node_repl" and an empty "answered:".
+#[test]
+fn an_answered_form_keeps_its_question_and_your_answer_in_the_chat() {
+    let w = World::new();
+    let sid = running(&w, "check the app");
+    let form = |request_id: &str| {
+        HostedEvent::Ask(Ask { request_id: request_id.into(), kind: AskKind::Input, tool_name: String::new(), input: Value::Null, suggestions: json!([]), agent_id: String::new(), tool_use_id: String::new(), server: "node_repl".into(), message: "Allow Computer Use to use \"Cue\"?".into(), form: json!({ "type": "object", "properties": {} }) })
+    };
+    let thread = |w: &World| w.snapshot().session(&sid)["thread"].as_array().unwrap().iter().filter(|e| e["role"] != "you" || e["decision"] == true).map(|e| format!("{}: {}", e["role"].as_str().unwrap(), e["text"].as_str().unwrap())).collect::<Vec<_>>();
+    w.hosted_says(&sid, form("0"));
+    let id = w.snapshot().card(&sid)["id"].as_str().unwrap().to_string();
+    w.answer(&id, json!({ "behavior": "allow", "answers": {} }));
+    until("its answer", || w.hosted.answers().len() == 1);
+    w.hosted_says(&sid, form("1"));
+    let id = w.snapshot().card(&sid)["id"].as_str().unwrap().to_string();
+    w.answer(&id, json!({ "behavior": "deny" }));
+    until("its answer", || w.hosted.answers().len() == 2);
+    let asked = "agent: asked: Allow Computer Use to use \"Cue\"?";
+    assert_eq!(thread(&w).into_iter().filter(|e| !e.starts_with("you: check")).collect::<Vec<_>>(), vec![asked.to_string(), "you: allowed".into(), asked.into(), "you: denied".into()]);
+    // A form with fields says what you gave it.
+    w.hosted_says(&sid, ask(AskKind::Input, "e1"));
+    let id = w.snapshot().card(&sid)["id"].as_str().unwrap().to_string();
+    w.answer(&id, json!({ "behavior": "allow", "answers": { "name": "Ada" } }));
+    until("its answer", || w.hosted.answers().len() == 3);
+    assert_eq!(thread(&w)[thread(&w).len() - 2..], ["agent: asked: Your name?".to_string(), "you: answered: Ada".into()]);
+}
+
 #[test]
 fn a_card_that_goes_unanswered_is_a_denial_so_claude_never_waits_on_it() {
     let w = World::new();

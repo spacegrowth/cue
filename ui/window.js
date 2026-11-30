@@ -269,7 +269,7 @@ const lastSaid = (s) => [...(s.thread || [])].reverse().find(askLnSaid)?.text ||
 
 // ---------- ask lines: what the hub notes in a thread when an agent asks permission (hub/asks.rs) ----------
 // "<Tool>: <summary>" (history.rs summary(): Bash its command; Edit, Write, MultiEdit and NotebookEdit "<Tool> <file>";
-// WebFetch "Fetch <url>"; any other tool just its name), or "asked: <question>". Your answer follows as yours
+// WebFetch "Fetch <url>"; any other tool just its name), or "asked: <question>" (an MCP server's form too: its message). Your answer follows as yours
 // (sessions/thread.rs note_decision): "allowed", "allowed (always)", "denied", "denied: “…”", "answered: …",
 // "chose 2. …", or "<allow|deny> in the terminal" / "answered in the terminal" when it was answered there.
 /** Tools whose summary names a file ("Edit /src/a.rs"): the ask says which. */
