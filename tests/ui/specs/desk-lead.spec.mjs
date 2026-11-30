@@ -901,12 +901,15 @@ test("Drop this item asks once more before it drops", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await page.locator('[data-desk-item="d6"]').click();
-  const drop = page.locator(".dk-right .dkh-acts .dk-drop");
+  // In its page's ⋯, as its row's (#1147: an item with no session has the same page as one with a session).
+  const right = page.locator(".dk-right"), drop = right.locator('.dkh-acts .dk-moremenu [data-desk-act="drop"]');
+  await openMore(right);
   await drop.click();
   await expect(drop).toHaveText("Drop it");
   expect(await cue.calls("desk_item_act")).toEqual([]);
   // Any other click lets it go.
   await page.locator(".dk-right .dkh-t").click();
+  await openMore(right);
   await expect(drop).toHaveText("Drop this item");
   await drop.click();
   await drop.click();

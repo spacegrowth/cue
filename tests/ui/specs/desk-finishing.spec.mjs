@@ -400,7 +400,8 @@ test("the open item's long title keeps its full width beside its icon, not one l
   const h1 = page.locator('.dk-right .dkn-sp[data-desk-page="item"] h1.dkh-t'), title = h1.locator(".dkh-n");
   await expect(title).toContainText("Loops on the Mac");
   const t = await boxOf(title), k = await boxOf(h1.locator(".dkh-k")), r = await boxOf(h1);
-  expect(t.w).toBeGreaterThan(r.w * 0.6);
+  // Its buttons (Give to… and ⋯, #1147) fit beside it on its line, as an item with a session has them.
+  expect(t.w).toBeGreaterThan(r.w * 0.5);
   const lines = await title.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || 18)));
   expect(lines).toBeLessThanOrEqual(3);
   expect(k.y).toBeLessThanOrEqual(t.y + 4);   // its kind and number on its first line

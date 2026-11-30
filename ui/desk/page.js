@@ -799,12 +799,14 @@ function deskItemActs(i, bare = false) {
   const b = (act, label, look = "") => `<button class="btn small ${look}" data-desk-act="${act}" data-id="${esc(i.id)}">${esc(label)}</button>`;
   if (deskBackFor === i.id) return deskBackHtml(i.id);
   // A feature nobody holds is only its pieces (#282): they're given out, not it.
-  if (deskFeat(i) && !i.holder) return "";
+  // With no session on it (`bare`, desk/c_item.js deskCItemNoSess): Drop this item in its ⋯ too, as its row's (#1147).
+  const drop = bare && i.state !== "done" && i.state !== "dropped" ? deskDropMi(i) : "";
+  if (deskFeat(i) && !i.holder) return drop && deskMore(i, drop) ? `<div class="dk-acts">${deskMore(i, drop)}</div>` : "";
   // What it waits on, and what clears that (#250): in place of a plain Try again.
   const wo = deskWaitsOn(i);
   // A stopped landing's bar (#1142) sits at the foot of its chat; only an item without one shows it here.
   if (wo && !bare && wo.includes("dk-landbar")) return "";
-  if (wo) return wo;
+  if (wo) return wo + (drop ? deskMore(i, drop) : "");
   // Waiting for install: nothing to try yet, so no Looks right (Send back stays: what it says can be wrong already).
   // On show: what answers its check (Send back) or reopens it. In its ⋯ menu: starting, parking, installing.
   const acts = deskInstallWait(i) ? (i.state === "to_check" ? b("send_back", "Send back") : "") : i.state === "to_check" ? (deskLooksSoon.has(i.id) ? "" : b("send_back", "Send back"))
@@ -814,7 +816,7 @@ function deskItemActs(i, bare = false) {
   const give = !i.holder && i.state !== "done" && i.state !== "held" ? deskGive(i, "pane") : "";
   // Parked (#847): Start out as its main button, Drop this item in its ⋯ (its page's only: a row's has both).
   const start = i.state === "held" ? b("start_now", "Start", "primary") : "";
-  const dots = deskMore(i, i.state === "held" ? (bare ? deskDropMi(i) : "") : deskMoreItems(i));
+  const dots = deskMore(i, i.state === "held" ? drop : deskMoreItems(i) + drop);
   return acts || give || start || dots ? `<div class="dk-acts">${give}${start}${acts}${dots}</div>` : "";
 }
 /** What item `i`'s ⋯ menu holds (#669), by where it is: Start, Park, Put it before…, Resume, the install choices; ""

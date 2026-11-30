@@ -112,7 +112,7 @@ test("with no holder, the card shows on its page in place of What's holding it u
   await cue.open("desk");
   await cue.change((st) => { st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d4").holder = null; });
   await openItem(page, "d4");
-  const pane = page.locator('.dk-right .dkn-sp[data-desk-page="item"] .dkn-ibare');
+  const pane = page.locator('.dk-right .dkn-sp[data-desk-page="item"]');
   await expect(page.locator(SP)).toHaveCount(0);
   const card = pane.locator(".dk-ns");
   await expect(card.locator(".dk-ns-t")).toHaveText("It waits for Search stays centred in the header.");

@@ -170,7 +170,10 @@ const DESK_HELD_LEAD_IN = 60000;
 /** The name of session `sid`, which held item `i` before: as the item knew it, else as Cue knows it. */
 function deskItemHeldName(i, sid) {
   if (i.moved_from?.sid === sid && i.moved_from.name) return i.moved_from.name;
-  return sessionOf(sid)?.name || nameOf(sid, "") || "The earlier session";
+  // Its holder still, though its session is gone (an item paused with its session closed): the name the item keeps.
+  if (i.holder?.sid === sid && i.holder.name) return i.holder.name;
+  // Mid-sentence in the band ("Handed off from an earlier session to cue-12-2"), so not capitalised.
+  return sessionOf(sid)?.name || nameOf(sid, "") || "an earlier session";
 }
 
 /** Item `i`'s stints before the one it's on now with `sid`, oldest first: { before: [{ sid, from, until }], own: the
@@ -181,7 +184,9 @@ function deskItemHeldBefore(i, sid) {
   let at = st.findLastIndex((x) => x.sid === sid && x.until == null);
   if (at < 0) at = st.findLastIndex((x) => x.sid === sid);
   if (st.length) return { before: st.filter((_, n) => n !== at && (at < 0 || n < at)), own: st[at] || null };
-  return { before: (i.former_holders || []).filter((x) => x && x !== sid).map((x) => ({ sid: x, from: 0, until: null })), own: null };
+  // No session on it now (`sid` null): every one that had it is earlier, its last holder (whose session ended) too.
+  const was = [...(i.former_holders || []), ...(sid == null && i.holder?.sid && i.holder.kind !== "crew" ? [i.holder.sid] : [])];
+  return { before: [...new Set(was)].filter((x) => x && x !== sid).map((x) => ({ sid: x, from: 0, until: null })), own: null };
 }
 /** When reading an earlier holder's log last failed, by session: asked again no sooner than DESK_HELD_RETRY_MS after. */
 const deskItemHeldFailed = new Map();
@@ -222,6 +227,8 @@ function deskItemEarlierTop(i, sid) {
   return before.map((x, n) => {
     const all = deskItemHeldLog(x.sid), msgs = all ? deskItemHeldMsgs(all, x, before[n - 1]) : [];
     const to = before[n + 1] || { sid, from: own?.from || 0 };
+    // No session on it now (`sid` null, desk/c_item.js deskCItemNoSess): the last one's work ends with no band after it.
+    const last = !before[n + 1] && sid == null;
     const toName = to.sid === sid ? i.holder?.name || nameOf(sid, "") : deskItemHeldName(i, to.sid);
     // Drawn as the item's chat draws its holder's (Cue's messages to it go to Activity), under a key of its own so no
     // earlier pages of that session's (chat/thread.js older) mix in; read-only, its time on the item over.
@@ -229,6 +236,6 @@ function deskItemEarlierTop(i, sid) {
     const rows = msgs.length ? chatHtml(null, s, "claude", false, { refs: deskRefs, dkOut: true, you: deskCueNote, youHead: deskAboutHead, chat: "item", noActs: true }) : "";
     const wait = all ? "" : `<div class="cv-older">Loading ${esc(deskItemHeldName(i, x.sid))}'s messages…</div>`;
     const m = { sid: `${x.sid}:${x.from}`, name: deskItemHeldName(i, x.sid), handoff: true, at_ms: to.from || x.until || 0 };
-    return `<div class="dk-earlier dk-held" data-key="held:${esc(x.sid)}:${x.from}">${wait}${rows}</div>${deskEarlierBand(m, toName, "the item passed to a fresh session")}`;
+    return `<div class="dk-earlier dk-held" data-key="held:${esc(x.sid)}:${x.from}">${wait}${rows}</div>${last ? "" : deskEarlierBand(m, toName, "the item passed to a fresh session")}`;
   }).join("");
 }

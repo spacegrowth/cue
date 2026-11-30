@@ -23,18 +23,17 @@ function deskCHeadState(i) {
  *  and Send back when it's ready to check; else its own buttons: Give to…, what it waits on and what clears it, Start,
  *  its ⋯), then a line of what it is. Under that, only when there is one: how a finished item went, where its work is
  *  kept, its mocks, Send back's box, what it waits for before it starts, a failed build's output. What to try (and the
- *  options to pick) sit at the chat's foot instead (deskCHowTo). With no session (`bare`) also Drop this item, or for a
+ *  options to pick) sit at the chat's foot instead (deskCHowTo). With no session (`bare`) also Drop this item in its ⋯, or for a
  *  dropped item's kept copy Pick up again and Remove. The class stays dkn-ib: what's under it is the item's bar. */
 function deskCItemBar(i, bare = false) {
   const id = esc(i.id), check = i.state === "to_check" && !deskInstallWait(i), backing = deskBackFor === i.id, armed = deskDropArm === i.id;
-  const drop = i.state !== "done" && i.state !== "dropped" ? `<button class="btn small dk-drop${armed ? " armed" : ""}" data-desk-act="drop" data-id="${id}">${armed ? "Drop it" : "Drop this item"}</button>` : "";
   // Done (just now, from Looks right, or before): how it went on a line under the head, and only Reopen at its right,
   // so the head keeps its height as it turns done and the chat under it stays put (#791).
   const done = i.state === "done" && !i.picked && !backing;
   const mocksBtn = deskCanvas(i) && !backing && !done ? `<a class="btn small primary dk-dlink" href="#" data-href="${esc(deskCanvas(i))}">Open the mocks ↗</a>` : "";
   // Reopen and Pick up again are at the foot, in the box's place (#955: desk/view.js deskClosedFoot).
   const acts = backing || done ? "" : i.kept && bare ? `<button class="btn small dk-drop${armed ? " armed" : ""}" data-desk-act="remove_kept" data-id="${id}">${armed ? "Remove it and its work" : "Remove"}</button>`
-    : !check ? mocksBtn + deskItemActs(i, bare) + (bare && i.state !== "held" ? drop : "") : deskLooksSoon.has(i.id) ? deskLooksSoonHtml(i.id)
+    : !check ? mocksBtn + deskItemActs(i, bare) : deskLooksSoon.has(i.id) ? deskLooksSoonHtml(i.id)
     : mocksBtn && deskPickOptions(i).length ? `${mocksBtn}<button class="btn small" data-desk-act="send_back" data-id="${id}">Send back</button>`
     // Ready to check: Looks right and Send back are in the Try bar at the chat's foot (#883), so the title has the width.
     : "";
@@ -126,7 +125,7 @@ function deskCHowBar(i) {
 }
 /** An item opened: its session's chat (the same as clicking the session on the left), not a page of its own (#560's
  *  plan A, finished in #744: one item per session until it's done, so that chat is its story), its bar over the chat.
- *  null when no session has it (deskCItemBare instead). */
+ *  null when no session has it (deskCItemNoSess instead). */
 function deskCItemChat(i, d, foot) {
   const sid = deskHolderSid(i);
   // A dropped item's kept copy is off the Desk: its own view, with Pick up again and Remove.
@@ -135,28 +134,43 @@ function deskCItemChat(i, d, foot) {
   // says where the work is kept, with Pick up again and Remove.
   return deskCSessChat(sid, null, d, foot, deskCItemBar(i, !!i.kept), i);
 }
-/** An item no session has (Up next, parked, a dropped one's kept copy, or one whose session has ended): back, its
- *  kind, number and title, where it stands, its bar, then what it was added with (its words, pictures, what you'll
- *  see) and, given out but not started, what it waits for; the box at the foot. */
-function deskCItemBare(i, d, foot) {
+/** What item `i` was added with (its words, pictures, what you'll see), as the first message in its chat: yours, when
+ *  it was added. For an item no session ever had (deskCItemNoSess). */
+function deskCItemAdded(i) {
   const pics = thumbs(i.images), pts = deskDoneWhenPoints(i.see);
-  const words = `<div class="dk-md">${deskMd(i.words || i.title)}</div>${pics ? `<div class="dk-tpics">${pics}</div>` : ""}`;
-  const see = pts.length ? deskSec("You'll see", `<ul class="dkn-isee">${pts.map((p) => `<li>${linkify(esc(p))}</li>`).join("")}</ul>`) : "";
+  const see = pts.length ? `<div class="dkn-isee-h">You'll see</div><ul class="dkn-isee">${pts.map((p) => `<li>${linkify(esc(p))}</li>`).join("")}</ul>` : "";
+  const at = i.created ? ` · ${esc(deskEarlierHm(i.created * 1000))}` : "";
+  return `<div class="cv-you mg-you dkn-iadded" data-key="added:${esc(i.id)}"><div class="cv-you-text mg-text"><div class="dk-md">${deskMd(i.words || i.title)}</div>${see}</div>${pics ? `<div class="dk-tpics">${pics}</div>` : ""}<div class="mg-f"><span class="mg-st">Added it${at}</span></div></div>`;
+}
+/** An item no session has now (Up next, parked, paused with its session closed, a dropped one's kept copy, or one
+ *  whose session has ended): the same page as an item with one (deskCSessChat): back, the item's header (deskCItemBar)
+ *  with what's under it (what it waits for, couldn't start, couldn't give it out), the one tab row, the box at the
+ *  foot. Its Chat is every session's work on it, oldest first with a hand-off band between (desk/earlier.js
+ *  deskItemEarlierTop), read-only; one no session ever had starts with what it was added with. Then notes on it from
+ *  another Desk and what you sent about it from the box. */
+function deskCItemNoSess(i, d, foot) {
+  const { before } = deskItemHeldBefore(i, null), lastSid = before.at(-1)?.sid || "";
   // What you sent about it from this box, on its way to the lead (or that couldn't go): as a chat's outbox rows.
   const ls = deskLead(d) && !deskLeadEnded(d) ? deskLeadSession(d) : null;
   const sent = ls ? deskCItemPending(i, ls).map((o) => outboxRow(o, ls, o.key)).join("") : "";
-  // Its head is the item's own (deskCItemBar): kind, number, where it stands and title on one line, its buttons beside.
-  return `<div class="dkn-sp" data-desk-page="item"><div class="dkn-sback">${deskBack("")}</div>${deskCItemBar(i, true)}<div class="dkn-spm"><div class="dk-pane dkn-ibare" data-scroll-key="item:${esc(i.id)}">${i.state === "needs_you" ? deskChain(i) : ""}${deskNotStarted(i)}${deskSec("Couldn't start", !i.holder && i.start_failed ? `<p>Cue couldn't start a new session for it: ${esc(i.start_failed)}</p>` : "")}${deskSec("Couldn't give it out", i.route_failed && !i.holder ? `<p>${esc(i.route_failed)}</p>` : "")}${deskSec("Added with", words)}${see}${deskCItemNotes(i, d)}${deskCItemActs(i, d)}${sent ? `<div class="dkn-isent">${sent}</div>` : ""}</div>${foot}</div></div>`;
-}
-/** An item no session has: the notes on it from another Desk (#1123), as bands, oldest first; "" for none. */
-function deskCItemNotes(i, d) {
-  const notes = deskItemNotes(d, i);
-  return notes.length ? deskSec("From another Desk", `<div class="dkn-inotes">${notes.map((n) => n.html).join("")}</div>`) : "";
-}
-/** An item no session has: its Activity (#789), what the Desk did with it so far, newest first; "" for none. */
-function deskCItemActs(i, d) {
-  const rows = deskItemActivity(d, i);
-  return rows.length ? deskSec("Activity", `<div class="dk-moves dkn-iact">${rows.map((r) => deskActRowHtml(r, d)).join("")}</div>`) : "";
+  // Under the header, as a live item's bar has them: what it waits for, and why it didn't start or go out.
+  const fail = (h, t) => `<div class="dkn-ibfail"><b>${h}</b> ${t}</div>`;
+  const under = `${i.state === "needs_you" ? deskChain(i) : ""}${deskNotStarted(i)}${!i.holder && i.start_failed ? fail("Couldn't start.", `Cue couldn't start a new session for it: ${esc(i.start_failed)}`) : ""}${i.route_failed && !i.holder && !String(deskB2Status(i)[0] || "").includes(esc(i.route_failed)) ? fail("Couldn't give it out.", esc(i.route_failed)) : ""}`;
+  const chat = () => {
+    const held = deskItemEarlierTop(i, null);
+    // Sessions had it but Cue's logs of them hold nothing (read, and empty): what it was added with is still its start.
+    const said = before.some((x) => { const l = deskItemHeldLog(x.sid); return !l || l.length; });
+    // Notes on it from another Desk (#1123) and the lead's questions about it you answered (#1124), oldest first.
+    const notes = deskItemNotes(d, i).concat(deskItemAsked(d, i)).sort((a, b) => (a.at || 0) - (b.at || 0)).map((n) => n.html).join("");
+    const now = before.length ? `<div class="dk-quiet dkn-inow" data-key="inow">${esc(deskCHeadState(i) || "Paused")} · no session on it now</div>` : "";
+    return `<div class="dk-chat dkn-inosess" data-desk-chat="item:${esc(i.id)}">${said ? "" : deskCItemAdded(i)}${held}${notes}${now}${sent}</div>`;
+  };
+  // Its files, by name (no session to read what it changed from).
+  const names = deskCFilesOn(i);
+  const files = { id: "files", count: () => names.length || "", page: () => `<div class="dk-pane dkn-sfiles" data-scroll-key="ifiles:${esc(i.id)}">${names.length ? `<ul class="dkn-ifiles">${names.map((f) => `<li><code>${esc(f)}</code></li>`).join("")}</ul>` : `<div class="dk-quiet">No files yet.</div>`}</div>` };
+  // The one tab row, as an item with a session has it (deskCSessChat), kept by the item; Agents and Scripts its last session's.
+  const { row: tabs, page } = chatTabs(`item:${i.id}`, [{ id: "chat", page: chat }, "activity", "decisions", chatTabDeskPane("agents"), chatTabDeskPane("scripts"), files], { sid: lastSid || `item:${i.id}`, s: null, d, item: i, calls: chatTabSessCalls });
+  return `<div class="dkn-sp" data-desk-page="item"><div class="dkn-sback">${deskBack("")}</div>${deskCItemBar(i, true)}${under ? `<div class="dkn-ib">${under}</div>` : ""}${tabs}<div class="dkn-spm">${page()}${foot}</div></div>`;
 }
 /** Each session's open tab on the new layout ("chat" | "activity" | "agents" | "scripts" | "files"), by session: Chat unless you picked another.
  *  The one row's store (chat/tabs.js chatTabOf), which the crew page reads by its own key too. */

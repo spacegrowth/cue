@@ -465,11 +465,11 @@ test("an approval in Waiting on you: the whole command is in the opened item (#2
 
 test("files an item's words name are file chips at the words' size; a command or version stays code (#305)", async ({ page, cue }) => {
   await cue.open("desk");
-  // No live session: its page shows what it was added with (#748).
+  // No live session: its page's chat starts with what it was added with (#748, #1147: as its first message).
   await cue.change((s) => { Object.assign(s.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d2"), { words: "Moved out of `tests/ui`, changed `ui/desk.js`, ran `npx playwright test`, read `/Users/me/dev/cue/src-tauri/src/hub/desk.rs`; `0.1.22` stays.", holder: { kind: "session", sid: "gone", name: "cue-old" } }); });
   await openDesk(page);
   await page.locator('.dk-items [data-desk-item="d2"]').click();
-  const words = page.locator('.dk-right .dkn-sp[data-desk-page="item"] .dkn-ibare .dk-md');
+  const words = page.locator('.dk-right .dkn-sp[data-desk-page="item"] .dk-chat .dkn-iadded .dk-md');
   const chips = words.locator(".dk-fchip");
   await expect(chips).toHaveText(["tests/ui", "ui/desk.js", "…/src/hub/desk.rs"]);
   await expect(words.locator("code")).toHaveText(["npx playwright test", "0.1.22"]);
@@ -668,8 +668,9 @@ test("an item no session has shows its You'll see on its page; its Done when isn
   await cue.change((st) => { st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d4").holder = { kind: "session", sid: "gone", name: "cue-117" }; });
   await page.locator('[data-desk-item="d4"]').click();
   const bare = page.locator('.dk-right .dkn-sp[data-desk-page="item"]');
-  const sec = bare.locator(".dk-sec", { has: page.locator(".dkn-isee") });
-  await expect(sec.locator("h3")).toHaveText("You'll see");
+  // In its chat's first message, what it was added with (#1147): its session's log holds nothing.
+  const sec = bare.locator(".dk-chat .dkn-iadded");
+  await expect(sec.locator(".dkn-isee-h")).toHaveText("You'll see");
   await expect(sec.locator(".dkn-isee li")).toContainText(["The rail's dot blinks only for a session you wrote to"]);
   await expect(page.locator(".dk-right")).not.toContainText("desk.spec checks it");
 });

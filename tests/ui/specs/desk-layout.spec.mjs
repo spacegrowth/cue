@@ -433,14 +433,16 @@ test("an item a session holds opens that session's chat: back, its top bar, the 
   await expect(page.locator('.dk-c > .dk-right .dkn-ib [data-desk-act="looks_right"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator(".dk-c > .dk-right .dkn-ib .dkn-ibback")).toHaveCount(0);
-  // An item no session has: the same frame, its bar over what it was added with; no tabs, no panel.
+  // An item no session has: the same page as one with a session (#1147): its bar, the tab row, its chat starting with
+  // what it was added with, Drop this item in its ⋯; no panel.
   await page.locator('[data-dkn-drawer="next"] .dkn-nx[data-desk-item="d6"]').click();
   const bare = page.locator('.dk-c > .dk-right .dkn-sp[data-desk-page="item"]');
   await expect(bare.locator(".dkh-k")).toHaveText("Task #d6");
-  await expect(bare.locator(".dkn-ibare .dk-sec h3", { hasText: "Added with" })).toHaveCount(1);
-  await expect(bare.locator('.dkh-acts [data-desk-act="drop"]')).toHaveText("Drop this item");
+  await expect(bare.locator(".dk-chat .dkn-iadded")).toHaveCount(1);
+  await expect(bare.locator('.dkh-acts .dk-moremenu [data-desk-act="drop"], .dkh-acts .dk-more')).toHaveCount(1);
   await expect(bare.locator(".dkn-spm textarea")).toHaveCount(1);
-  await expect(page.locator(".dk-c > .dk-right .dk-panel, .dk-c > .dk-right .dkn-stabs")).toHaveCount(0);
+  await expect(bare.locator(".dkn-stabs")).toHaveCount(1);
+  await expect(page.locator(".dk-c > .dk-right .dk-panel")).toHaveCount(0);
   // Nowhere an item page of the old kind: no Thread, Record or Decisions tabs.
   await expect(page.locator(".dk-ipane, .dk-itabs, [data-desk-itab], .dk2b-ipage")).toHaveCount(0);
 });

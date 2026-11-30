@@ -46,15 +46,15 @@ for (const scheme of ["light", "dark"]) {
   });
 }
 
-test("a note on an item no session has shows on its page, under From another Desk (#1123)", async ({ page, cue }) => {
+test("a note on an item no session has shows in its page's chat (#1123, #1147)", async ({ page, cue }) => {
   await withNotes(page, cue);
   await page.evaluate(() => deskShow({ kind: "item", id: "d6" }));
-  const sec = page.locator(".dkn-ibare .dkn-inotes");
+  const sec = page.locator('.dk-right .dkn-sp[data-desk-page="item"] .dk-chat');
   await expect(sec.locator(".dk-band")).toHaveCount(1);
   await expect(sec).toContainText("Unrelated to this item: route it to the right Desk.");
   await expect(sec.locator(".dk-band-who")).toHaveText("site-1026 · website");
   await expect(sec.locator(".dk-band-to")).toHaveText(/^→ #d6 /);
-  await expect(page.locator(".dkn-ibare")).not.toContainText("colour dots");
+  await expect(sec).not.toContainText("colour dots");
 });
 
 test("another Desk's lead's TELL in the lead's chat names its project too (#1123)", async ({ page, cue }) => {

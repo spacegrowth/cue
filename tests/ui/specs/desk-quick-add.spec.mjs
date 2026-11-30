@@ -120,7 +120,7 @@ test("a picture dropped on the quick-add line (or picked with its button) goes w
   const id = await page.evaluate(() => deskOf("cue").items[0].id);
   await cue.change((st, id) => { Object.assign(st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === id), { images: ["data:image/png;base64,iVBORw0KGgo="], holder: null }); }, id);
   await page.locator(`[data-desk-item="${id}"]`).click();
-  await expect(page.locator(".dk-pane .thumbs .thumb")).toHaveCount(1);
+  await expect(page.locator(".dk-right .dkn-iadded .thumbs .thumb")).toHaveCount(1);   // in its chat's first message (#1147)
 });
 
 test("pasted lines that don't go: each row says why, the first back in the line", async ({ page, cue }) => {
@@ -239,8 +239,10 @@ test("⋯ in the head strip with an item open: the open pane closes and the pick
   await cue.open("desk");
   await openDesk(page);
   await page.locator('[data-desk-item="d6"]').click();
-  await page.locator(".dk-right .dkh-acts .dk-drop").click();
-  await expect(page.locator(".dk-right .dkh-acts .dk-drop.armed")).toHaveCount(1);
+  // Drop this item in its page's ⋯ (#1147).
+  await openMore(page.locator(".dk-right"));
+  await page.locator('.dk-right .dkh-acts .dk-moremenu [data-desk-act="drop"]').click();
+  await expect(page.locator(".dk-right .dkh-acts .dk-mi-drop.armed")).toHaveCount(1);
   await deskAllSessions(page);
   await page.locator(".dk-sessions [data-desk-change]").first().click();
   await expect(page.locator(".dk-pick h2")).toHaveText("Who runs this Desk?");
@@ -954,7 +956,7 @@ test("an item's page has no row of Start and Park buttons, only a ⋯ that opens
   await more.click();
   const menu = side.locator(".dk-moremenu");
   await expect(menu).toHaveAttribute("role", "menu");
-  await expect(menu.locator('[role="menuitem"]')).toHaveText(["Start now", "Park"]);
+  await expect(menu.locator('[role="menuitem"]')).toHaveText(["Start now", "Park", "Drop this item"]);   // no session on it: Drop this item in its ⋯ too (#1147)
   const box = await menu.boundingBox(), vp = page.viewportSize();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
