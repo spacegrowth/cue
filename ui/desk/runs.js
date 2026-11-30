@@ -4,9 +4,9 @@
 // Activity tab (desk/page.js deskActivity), and an item's on its own page. Lines meant for you stay (DK_FOR_YOU).
 
 /** The Desk's lines that stay in a chat: How to check, If you pick, For you to try, Not done;
- *  the band between Desks (TELL DESK, TELL DESKS), your picks ("You picked B2 on #d5") and your words Cue passed on
+ *  the band between Desks (TELL DESK, TELL DESKS, FINDING), your picks ("You picked B2 on #d5") and your words Cue passed on
  *  (chat/render.js) aren't the Desk's own either; nor a loop the lead drafted for you to start (its card's Start loop). */
-const DK_FOR_YOU = new Set(["check", "if-picked", "user-verify", "not-done", "tell-desk", "tell-desks", "picked", "yours", "loop"]);
+const DK_FOR_YOU = new Set(["check", "if-picked", "user-verify", "not-done", "tell-desk", "tell-desks", "finding", "picked", "yours", "loop"]);
 /** `html` with the Desk's mark on its first element: `kind` (route, cue, act…) and the item it's about. Kept as it is
  *  when it has one already. */
 function dkMark(html, kind, id = "") {

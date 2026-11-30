@@ -274,3 +274,64 @@ fn notes_from_other_desks_from_before_bands_show_once() {
     w.relaunch();
     assert_eq!(shown(&w, &a).len(), 1, "once: not again on the next launch");
 }
+
+// ---------- #1129: any Desk can message any other, and hand it a finding ----------
+
+#[test]
+fn a_finding_reads_with_its_steps_and_evidence_on_lines_of_their_own() {
+    assert_eq!(lines("FINDING: web | Login button does nothing | steps: open /login, press Log in | evidence: 500 in the console"), [Line::Finding { aim: "web".into(), text: "Login button does nothing\nsteps: open /login, press Log in\nevidence: 500 in the console".into() }]);
+    assert!(lines("FINDING: <project or Desk's name> | <what's wrong>").is_empty() && lines("FINDING: web").is_empty() && lines("FINDING: | words").is_empty());
+}
+
+#[test]
+fn a_finding_goes_to_the_one_desk_on_that_project_on_another_repository() {
+    let w = World::new();
+    let (a, lead_a) = start(&w, "Feature A");
+    let (c, lead_c) = elsewhere(&w);
+    let got = answer(&w, &lead_a, "FINDING: elsewhere | Its API drops the last page | steps: ask for page 3 | evidence: 2 pages back");
+    assert_eq!(got, "Delivered: your finding for elsewhere went to Elsewhere's lead (Elsewhere Desk · elsewhere), which decides whether to file it.");
+    let band = bands_to(&w, &lead_c);
+    assert_eq!(band.len(), 1, "{band:?}");
+    assert!(band[0].contains(" · finding for elsewhere]\nIts API drops the last page\nsteps: ask for page 3\nevidence: 2 pages back\n\n(To answer: TELL DESK: Feature A | <your words>. A finding: yours to decide whether to file it"), "{}", band[0]);
+    assert!(desk(&w, &c)["items"].as_array().unwrap().is_empty(), "Cue files nothing: its lead decides");
+    let kept = shown(&w, &c);
+    assert!(kept.len() == 1 && kept[0]["kind"] == "finding" && kept[0]["from"] == a.as_str() && kept[0]["aim"] == "elsewhere", "{kept:?}");
+    assert!(decisions(&w, &c).iter().any(|d| d == "Finding from Feature A's lead: Its API drops the last page"), "{:?}", decisions(&w, &c));
+    assert!(decisions(&w, &a).iter().any(|d| d == "Finding for elsewhere: sent to Elsewhere's lead: Its API drops the last page"), "{:?}", decisions(&w, &a));
+    assert_eq!(answer(&w, &lead_a, "FINDING: Feature A | mine"), "Refused: FINDING Feature A: that's this Desk's own project. File it here with ITEM:.");
+}
+
+#[test]
+fn a_finding_no_desk_clearly_owns_is_held_till_you_give_it_to_one() {
+    let mut w = World::new();
+    let (a, lead_a) = start(&w, "Feature A");
+    let (b, lead_b) = start(&w, "Feature B");
+    let (_, lead_c) = elsewhere(&w);
+    // Two Desks on the same folder: neither clearly owns it.
+    let folder = w.hub().read(|st| st.desk.spaces.get(&b).map(|s| s.folder.clone())).unwrap();
+    let name = std::path::Path::new(&folder).file_name().unwrap().to_string_lossy().to_string();
+    let (_, lead_d) = start(&w, "Docs");
+    let got = answer(&w, &lead_a, &format!("FINDING: {name} | The docs link is dead"));
+    assert_eq!(got, "Held: 2 Desks could own it: Docs, Feature B, so your finding waits in your chat for the owner to give it to a Desk. Nothing more to do.");
+    assert_eq!(answer(&w, &lead_a, "FINDING: nobody-here | Lost"), "Held: no Desk with a lead is on nobody-here, so your finding waits in your chat for the owner to give it to a Desk. Nothing more to do.");
+    for l in [&lead_b, &lead_c, &lead_d] {
+        assert!(bands_to(&w, l).is_empty(), "nobody gets a held finding");
+    }
+    let held: Vec<serde_json::Value> = desk(&w, &a)["bands"].as_array().unwrap().iter().filter(|x| x["kind"] == "finding" && x["to"] == "").cloned().collect();
+    assert_eq!(held.len(), 2, "both wait on the Desk that found them: {held:?}");
+    // Kept past a day and over a relaunch, till you give it to a Desk.
+    w.advance(2 * crate::desk::tell::BAND_KEEP_MS);
+    w.relaunch();
+    let at = w.hub().read(|st| st.desk.bands.iter().find(|x| x.held() && x.text == "The docs link is dead").map(|x| x.at)).expect("still held");
+    assert!(w.hub().desk_give_finding(&a, at, &a).is_err(), "not back to the Desk that found it");
+    w.hub().desk_give_finding(&a, at, &b).unwrap();
+    w.settle();
+    let got = bands_to(&w, &lead_b);
+    assert!(got.len() == 1 && got[0].contains("]\nThe docs link is dead\n\n"), "{got:?}");
+    let given = w.hub().read(|st| st.desk.bands.iter().find(|x| x.kind == "finding" && x.at == at).cloned()).unwrap();
+    assert!(given.to == b && given.given > 0, "{given:?}");
+    assert!(w.hub().desk_give_finding(&a, at, &b).is_err(), "given once");
+    w.relaunch();
+    let after = w.hub().read(|st| st.desk.bands.iter().filter(|x| x.kind == "finding" && x.at == at).cloned().collect::<Vec<_>>());
+    assert!(after.len() == 1 && after[0].to == b, "one finding, given, over a relaunch: {after:?}");
+}

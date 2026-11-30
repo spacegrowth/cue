@@ -46,10 +46,11 @@ pub fn desk_holds() -> Vec<crate::desk::holds::Hold> {
 }
 
 /// The bands between Desks saved (#540, desk/tell.rs), oldest first: a note on an item (#1123), which its item's chat
-/// shows however old, and the others since `since` (ms); older ones of those are deleted.
+/// shows however old, a finding still held (#1129), and the others since `since` (ms); older ones of those are deleted.
 pub fn desk_bands(since: u64) -> Vec<crate::desk::tell::Band> {
     with(|c| {
-        c.execute("DELETE FROM desk_bands WHERE at < ?1 AND data NOT LIKE '%\"kind\":\"note\"%'", params![since as i64])?;
+        // Kept however old (#1123, #1129): notes on items, and findings still held for you to give to a Desk.
+        c.execute("DELETE FROM desk_bands WHERE at < ?1 AND data NOT LIKE '%\"kind\":\"note\"%' AND NOT (data LIKE '%\"kind\":\"finding\"%' AND data LIKE '%\"to\":\"\"%')", params![since as i64])?;
         let mut q = c.prepare("SELECT data FROM desk_bands ORDER BY at, rowid")?;
         let rows = q.query_map([], |r| r.get::<_, String>(0))?;
         Ok(rows.flatten().filter_map(|data| serde_json::from_str(&data).ok()).collect())
@@ -98,8 +99,8 @@ pub fn desk_save_bands(bands: &[crate::desk::tell::Band]) -> Result<(), String> 
         let tx = c.unchecked_transaction()?;
         for (b, data) in bands.iter().zip(&data) {
             tx.execute(
-                "INSERT INTO desk_bands (key, project, at, data) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(key) DO UPDATE SET data = excluded.data",
-                params![b.key(), b.from, b.at as i64, data],
+                "INSERT INTO desk_bands (key, project, at, data) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(key) DO UPDATE SET data = excluded.data, at = excluded.at",
+                params![b.key(), b.from, b.at.max(b.given) as i64, data],
             )?;
         }
         tx.commit()

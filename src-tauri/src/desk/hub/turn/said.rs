@@ -219,6 +219,7 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
             r.answers.push(crate::desk::holds::unhold_said(st, project, &id, fx));
         }
         Line::Tell { to, item, text } => r.answers.push(crate::desk::tell::tell_said(st, project, name, lsid, to, item, &text, now, fx)),
+        Line::Finding { aim, text } => r.answers.push(crate::desk::tell::finding_said(st, project, name, lsid, &aim, &text, now, fx)),
         Line::Disagree { to, item, text } => r.answers.push(crate::desk::escalate::disagree_said(st, project, name, lsid, &to, item, &text, now, fx)),
         Line::Answer { id, text } => cleanup_said(st, project, &by, &id, Some(text), now, fx, &mut r.answers),
         Line::Lands { part, to, steps, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part, to, steps, why, way: None }),

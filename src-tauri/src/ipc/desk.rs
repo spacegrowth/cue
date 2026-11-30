@@ -111,6 +111,12 @@ pub(crate) async fn desk_old_copies(hub: State<'_, Arc<Hub>>, desk: String, yes:
     with_hub(&hub, move |h| h.desk_old_copies_answer(&desk, yes)).await?
 }
 
+/// You gave a held finding to a Desk (#1129, desk/tell.rs): `from` the Desk that found it, `at` when.
+#[tauri::command]
+pub(crate) async fn desk_give_finding(hub: State<'_, Arc<Hub>>, from: String, at: u64, to: String) -> Result<(), String> {
+    with_hub(&hub, move |h| h.desk_give_finding(&from, at, &to)).await?
+}
+
 /// Your Allow (`allow` true) or No to a step held while you were away (desk/hub/away/away_holds.rs).
 #[tauri::command]
 pub(crate) async fn desk_held_answer(hub: State<'_, Arc<Hub>>, id: String, allow: bool) -> Result<(), String> {

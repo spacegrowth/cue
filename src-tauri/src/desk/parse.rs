@@ -104,6 +104,10 @@ pub enum Line {
     /// The lead can't agree with another Desk's lead on the repository (#540, desk/escalate.rs): `DISAGREE: <Desk> |
     /// <its side>`. Cue asks the user, both sides quoted. `item`: the #id the words start with.
     Disagree { to: String, item: Option<String>, text: String },
+    /// A finding for whoever owns another project or Desk (#1129, desk/tell.rs): `FINDING: <project or Desk> | <what's
+    /// wrong> | steps: … | evidence: …`. Cue sends it to the one Desk that matches, or holds it for the user to assign.
+    /// `text`: what's wrong, then each further part on a line of its own.
+    Finding { aim: String, text: String },
     /// A loop the lead drafts for you to start (#583): `LOOP: <project> | name: … | goal: … | done when: … | check: … |
     /// rounds: … | time: … | spend: … | decisions: … | folder: …`. Cue finds the project's folder and shows it as a card with
     /// Start loop; nothing starts until you press it.
@@ -277,6 +281,7 @@ fn work_line(word: &str, body: &str) -> Option<Line> {
         "UNHOLD" => unhold(body),
         w @ ("TELL DESK" | "TELL DESKS") => crate::desk::tell::parse(w, body),
         "DISAGREE" => crate::desk::escalate::parse(body),
+        "FINDING" => crate::desk::tell::parse_finding(body),
         // UNPARK (#499): its why after a dash ("UNPARK: #12 — why: …") or a "|" as the other lines have it.
         "UNPARK" => unstick("unpark", &dashed(body)),
         // DROP (#544): the item is gone, as its Drop does; its why after a dash or a "|".

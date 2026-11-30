@@ -34,20 +34,23 @@ function deskPeerBand(sid, e) {
 }
 /** The head of a band Cue sent this lead for another Desk's lead (#540, desk/tell.rs `band_text`): its Desk's name, its
  *  lead's, the item it's about; then the words, and the line on how to answer, which the band leaves out. */
-const DESK_TOLD = /^\[From another Desk: (.+?) · lead (.*?)(?: · about #([A-Za-z0-9]+))?\]\n([\s\S]*?)(?:\n\n\(To answer: TELL DESK: [^\n]*\))?$/;
+const DESK_TOLD = /^\[From another Desk: (.+?) · lead (.*?)(?: · about #([A-Za-z0-9]+))?(?: · finding for ([^\]\n]+))?\]\n([\s\S]*?)(?:\n\n\(To answer: TELL DESK: [^\n]*\))?$/;
 /** A TELL DESK, TELL DESKS or HOLD from another Desk's lead, as Cue delivered it to this lead (#540, #640 option B):
  *  the band in that Desk's colour, its lead as the sender, and whether this lead has answered it (the hub's bands,
- *  desk/tell.rs `Band.answered`). Null for any other message, or outside a lead's chat. */
+ *  desk/tell.rs `Band.answered`); a FINDING from one (#1129), which this lead decides whether to file. Null for any
+ *  other message, or outside a lead's chat. */
 function deskToldBand(sid, e) {
   const desks = state.desk?.projects || [];
   const own = desks.find((d) => deskLead(d)?.sid === sid);
   const m = own && DESK_TOLD.exec(deskSaid(e.text).trim());
   if (!m) return null;
   const d = desks.find((x) => x.project !== own.project && deskName(x) === m[1]) || null;
-  const from = d && deskLead(d)?.sid, words = m[4].trim();
+  const from = d && deskLead(d)?.sid, words = m[5].trim();
   const b = deskBandOf(own, (x) => x.to === own.project && (!d || x.from === d.project) && x.text.trim() === words, e.at_ms);
   const me = esc(deskLeadName(own) || "the lead");
-  const st = b?.answered ? `<span class="dk-band-ok"><i></i>Answered by ${me} · ${ago(b.answered)}</span>`
+  // A finding (#1129): this lead decides whether to file it.
+  const st = m[4] ? `<span class="dk-band-st">A finding for ${esc(m[4])} · ${me} decides whether to file it</span>`
+    : b?.answered ? `<span class="dk-band-ok"><i></i>Answered by ${me} · ${ago(b.answered)}</span>`
     : b && !b.ask ? `<span class="dk-band-st">A heads-up; nothing to answer</span>` : `<span class="dk-band-st">${me} answers it below; you don't need to.</span>`;
   const it = d && m[3] ? (d.items || []).find((i) => deskIdIs(i, m[3])) : null;
   const who = [(from && nameOf(from, m[2])) || m[2] || "its lead", b?.from_project].filter(Boolean).join(" · ");
@@ -84,12 +87,29 @@ function deskLineTell(k) {
   const item = b?.item, it = item ? desks.flatMap((x) => x.items || []).find((i) => deskIdIs(i, item)) : null;
   return deskBand({ d, label, to: true, id: item, title: it?.title, at: b?.at ?? null, text: words, foot: st });
 }
+/** A lead's own FINDING line in its reply (#1129, desk/tell.rs finding_said): the band, "Finding for web", what's
+ *  wrong with its steps and evidence, and where it went: delivered to a Desk's lead, or held till you give it to one,
+ *  with a button per other Desk with a lead. "" until the hub kept it (a refused one stays as the lead wrote it). */
+function deskLineFinding(k) {
+  const aim = k.name(k.p[0]), words = k.p.slice(1).filter(Boolean).join("\n");
+  if (!aim || !words) return "";
+  const desks = state.desk?.projects || [];
+  const b = desks.flatMap((d) => d.bands || []).filter((x) => x.kind === "finding" && x.aim === aim && x.text.trim() === words).sort((x, y) => y.at - x.at)[0];
+  if (!b) return "";
+  const to = b.to ? desks.find((d) => d.project === b.to) || null : null;
+  const lead = to ? esc(deskLeadName(to) || "its lead") : "";
+  const foot = b.to ? `<span class="dk-band-ok"><i></i>Delivered to ${lead}${b.given ? " · you gave it" : ""} · ${lead} decides whether to file it</span>`
+    : `<span class="dk-band-st">Held: no Desk clearly owns ${esc(aim)}. Give it to</span>`
+      + desks.filter((d) => d.project !== b.from && deskLead(d)).map((d) => `<button class="dk-band-open" data-desk-finding="${esc(b.from)}" data-at="${b.at}" data-to="${esc(d.project)}">${esc(deskName(d))} Desk</button>`).join("");
+  return to ? deskBand({ d: to, label: deskName(to), to: true, who: `Finding for ${aim}`, at: b.at, text: words, foot })
+    : deskBand({ d: null, label: `Finding for ${aim}`, bare: true, at: b.at, text: words, foot });
+}
 /** The band between Desks (#640 option B): across the whole chat in Desk `d`'s colour (its project's, styles
  *  desk-lead.css .dk-band; the app's own when `d` isn't loaded), headed by a tile and the Desk ("Loops Desk", or "To
  *  Loops Desk" for one this lead sent, `to`), `who` sent it, the item it's about (`id`, its `title`), its age; then
  *  the words; then the foot (`foot`: whether it was answered) and Open <Desk>. */
-function deskBand({ d, label, to = false, who = "", id = "", title = "", at = null, text = "", foot = "", dest = "" }) {
-  const name = `${esc(label)}${/desks?$/i.test(label) || label.includes(",") ? "" : " Desk"}`;
+function deskBand({ d, label, to = false, who = "", id = "", title = "", at = null, text = "", foot = "", dest = "", bare = false }) {
+  const name = `${esc(label)}${bare || /desks?$/i.test(label) || label.includes(",") ? "" : " Desk"}`;
   const tile = `<span class="dk-band-tile" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3-3"/><path d="M20 16H6l3 3"/></svg></span>`;
   const sub = [who ? `<b class="dk-band-who">${esc(who)}</b>` : "", id ? `<span class="dk-band-sub">#${esc(id)}${title ? ` ${esc(title)}` : ""}</span>` : ""].filter(Boolean).join(" · ");
   // Where it went (#1123): "→ cue-desk-lead-26", "→ #1119 Say Cue, not hosted", after who sent it.
@@ -473,7 +493,7 @@ const deskCut = (key, cls, html, text) => reqCut(`dk:${key}`, `<div class="${cls
  *  block, so not here; ASK is left out of the text (#427): Cue files it as a question, which the chat shows once as a
  *  small card ("Asked: …", your answer beside it once you give it) and the pop-up answers. NOTE (#449) is a small card
  *  too: "Note to cue-387 · Feature #418", the message under it. */
-const DESK_SAY = /^[-*+ ]*(ITEM|ROUTE|DONE|CONTEXT|DESIGNS|TITLE|SEE|MERGE|ASK|LOOP|NOTE|TELL DESKS|TELL DESK|START|CLOSE|LOOKS RIGHT|PARK|HOLD|UNPARK|DROP|PAUSE|RESUME|TAKE COPY|LAND FIRST|COPY FIRST)\**\s*:(.*)$/;
+const DESK_SAY = /^[-*+ ]*(ITEM|ROUTE|DONE|CONTEXT|DESIGNS|TITLE|SEE|MERGE|ASK|LOOP|NOTE|TELL DESKS|TELL DESK|FINDING|START|CLOSE|LOOKS RIGHT|PARK|HOLD|UNPARK|DROP|PAUSE|RESUME|TAKE COPY|LAND FIRST|COPY FIRST)\**\s*:(.*)$/;
 const DESK_KINDS = ["bug", "feature", "task"];
 /** `line` of a Desk chat's reply as one short plain sentence at the left (md's `lines` hook; #157, #173): ROUTE "Gave
  *  Task #2 to who" (or "Task #2 waits on #1"); ITEM "Added Bug #2: title"; DONE "Bug #2 is done"; TITLE "Renamed Bug
@@ -489,7 +509,7 @@ function deskLineHtml(line, inline) {
   const k = deskLineKit(m, body, inline);
   if (m[1] === "LOOP") return deskLineLoop(k);
   const kinds = { ITEM: deskLineItem, SEE: deskLineSee, ROUTE: deskLineRoute, DONE: deskLineDone, TITLE: deskLineTitle,
-    MERGE: deskLineMerge, NOTE: deskLineNote, DESIGNS: deskLineDesigns, "TELL DESK": deskLineTell, "TELL DESKS": deskLineTell,
+    MERGE: deskLineMerge, NOTE: deskLineNote, DESIGNS: deskLineDesigns, "TELL DESK": deskLineTell, "TELL DESKS": deskLineTell, FINDING: deskLineFinding,
     CHECK: deskLineCheck, "IF PICKED": deskLinePicked, "TO LEAD": deskLineSaid, "USER VERIFY": deskLineSaid, "NOT DONE": deskLineSaid,
     "DECIDED (minor)": deskLineMinor };
   const run = DESK_ACTS[m[1]] ? deskLineAct : kinds[m[1]] || deskLineContext;
@@ -950,6 +970,14 @@ function deskHandHtml(e, meta) {
     + `${/^<div /.test(meta || "") ? meta : `<div class="mg-f"><span class="mg-st">${meta ?? `Cue · ${ago(e.at_ms)} ago`}</span></div>`}</div>`;
 }
 if (typeof document !== "undefined") {
+  // A held finding's Desk button (#1129): it goes to that Desk's lead.
+  document.addEventListener("click", async (e) => {
+    const el = e.target.closest?.("[data-desk-finding]");
+    if (!el) return;
+    e.stopPropagation();
+    el.disabled = true;
+    try { await invoke("desk_give_finding", { from: el.dataset.deskFinding, at: Number(el.dataset.at), to: el.dataset.to }); } catch (err) { el.disabled = false; toast(`Couldn't give the finding to that Desk: ${err}`); }
+  }, true);
   // A hand-off's item number: that item on its Desk, from any chat.
   document.addEventListener("click", (e) => {
     const el = e.target.closest?.("[data-desk-hand]");

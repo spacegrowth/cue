@@ -51,17 +51,37 @@ pub struct Band {
     pub from_desk: String,
     #[serde(default)]
     pub from_project: String,
+    /// A finding (#1129, kind "finding"): the project or Desk its sender named. `to` is "" while it's held for the
+    /// user to give to a Desk; `given`, when they did (0: Cue sent it to the one Desk that matched, or it's held).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub aim: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub given: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 impl Band {
     /// Its key where it's saved: one band a sender, receiver and time.
     pub fn key(&self) -> String {
+        // A finding keeps its key once it's given to a Desk (#1129): one a sender and time.
+        if self.kind == "finding" {
+            return format!("finding:{}@{}", self.from, self.at);
+        }
         format!("{}>{}@{}", self.from, self.to, self.at)
     }
 
     /// Still kept (#1123): from the last day, or a note on an item, which its item's chat shows however old.
     pub fn kept(&self, now: u64) -> bool {
-        self.kind == "note" || now.saturating_sub(self.at) < BAND_KEEP_MS
+        // A finding given to a Desk counts from when it was given (#1129).
+        self.kind == "note" || self.held() || now.saturating_sub(self.at.max(self.given)) < BAND_KEEP_MS
+    }
+
+    /// A finding no Desk clearly owned, waiting for the user to give it to one (#1129).
+    pub fn held(&self) -> bool {
+        self.kind == "finding" && self.to.is_empty()
     }
 
     /// Recent enough to ask the user about when it goes unanswered (desk/escalate.rs): one kept only for its Desk's
@@ -210,6 +230,99 @@ fn free_at(st: &Store, from: &str, to: &str, mut at: u64) -> u64 {
     at
 }
 
+/// `FINDING: <project or Desk> | <what's wrong> | steps: … | evidence: …` (#1129), read by parse.rs's `one`: the
+/// parts after what's wrong each on a line of their own.
+pub(crate) fn parse_finding(body: &str) -> Option<Line> {
+    let mut parts = body.split('|').map(str::trim);
+    let aim = parts.next()?.trim_matches(['`', '"', '*']).trim().to_string();
+    let text = parts.filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n");
+    (!aim.is_empty() && !text.is_empty() && !aim.starts_with('<')).then_some(Line::Finding { aim, text })
+}
+
+/// The Desks with a lead, other than `desk`, that own what a finding names (`aim`): those by that name, else those on
+/// a project by that folder name or path. Several or none: no clear owner.
+fn owners(st: &Store, desk: &str, aim: &str) -> Vec<String> {
+    let aim = aim.trim_end_matches('/');
+    let led = || st.desk.lead.keys().filter(|d| *d != desk);
+    let mut by_name: Vec<String> = led().filter(|d| st.desk.name_of(d).eq_ignore_ascii_case(aim)).cloned().collect();
+    if by_name.is_empty() {
+        by_name = led().filter(|d| project_name(st, d).eq_ignore_ascii_case(aim) || st.desk.project_of(d).trim_end_matches('/') == aim).cloned().collect();
+    }
+    by_name.sort_by_key(|d| st.desk.name_of(d).to_lowercase());
+    by_name
+}
+
+/// The finding for Desk `d` as its lead gets it: the band's head (ui/desk/lead.js `DESK_TOLD`), the words, and that
+/// it's that lead's to decide.
+fn finding_text(from_name: &str, by: &str, aim: &str, words: &str) -> String {
+    format!("[From another Desk: {from_name} · lead {by} · finding for {aim}]\n{}\n\n(To answer: TELL DESK: {from_name} | <your words>. A finding: yours to decide whether to file it, with ITEM:, or to let it go.)", words.trim())
+}
+
+/// A finding `b` (held or new) goes to Desk `d`'s lead: kept, sent, noted on both Desks.
+fn deliver(st: &mut Store, b: &mut Band, d: &str, now: u64, fx: &mut Effects) {
+    b.to = d.to_string();
+    let to_name = st.desk.name_of(d).to_string();
+    fx.tells.push((d.to_string(), finding_text(&b.from_desk, &b.by, &b.aim, &b.text), b.sid.clone(), crate::sessions::Kind::Peer));
+    let first = b.text.lines().next().unwrap_or("").to_string();
+    let (from, by, sid) = (b.from.clone(), b.by.clone(), b.sid.clone());
+    decide_call(st, &from, None, &by, &sid, (&format!("Finding for {}: sent to {to_name}'s lead: {first}", b.aim), "", true), true, now, fx);
+    decide_call(st, d, None, &by, &sid, (&format!("Finding from {}'s lead: {first}", b.from_desk), "", true), true, now, fx);
+}
+
+/// The lead of Desk `desk` (`by`, session `sid`) said `FINDING: <aim> | <text>` (#1129): sent to the one other Desk
+/// that owns `aim`, or held for the user to give to one. What the lead is told ("Delivered: …", "Held: …", "Refused: …").
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn finding_said(st: &mut Store, desk: &str, by: &str, sid: &str, aim: &str, text: &str, now: u64, fx: &mut Effects) -> String {
+    let own = st.desk.name_of(desk).eq_ignore_ascii_case(aim) || project_name(st, desk).eq_ignore_ascii_case(aim);
+    let to = owners(st, desk, aim);
+    if to.is_empty() && own {
+        return format!("Refused: FINDING {aim}: that's this Desk's own project. File it here with ITEM:.");
+    }
+    st.desk.bands.retain(|b| b.kept(now));
+    let mut at = now;
+    while st.desk.bands.iter().any(|b| b.kind == "finding" && b.from == desk && b.at == at) {
+        at += 1;
+    }
+    let from_desk = st.desk.name_of(desk).to_string();
+    let mut b = Band { from: desk.into(), text: text.trim().into(), by: by.into(), sid: sid.into(), at, kind: "finding".into(), from_project: project_name(st, desk), from_desk, aim: aim.into(), ..Band::default() };
+    let told = match to.as_slice() {
+        [d] => {
+            deliver(st, &mut b, d, now, fx);
+            let d_name = st.desk.name_of(d).to_string();
+            format!("Delivered: your finding for {aim} went to {d_name}'s lead ({d_name} Desk · {}), which decides whether to file it.", project_name(st, d))
+        }
+        _ => {
+            let why = if to.is_empty() { format!("no Desk with a lead is on {aim}") } else { format!("{} Desks could own it: {}", to.len(), to.iter().map(|d| st.desk.name_of(d)).collect::<Vec<_>>().join(", ")) };
+            let first = b.text.lines().next().unwrap_or("").to_string();
+            decide_call(st, desk, None, by, sid, (&format!("Finding for {aim} held for you to give to a Desk ({why}): {first}"), "", true), true, now, fx);
+            format!("Held: {why}, so your finding waits in your chat for the owner to give it to a Desk. Nothing more to do.")
+        }
+    };
+    st.desk.bands.push(b.clone());
+    fx.bands.push(b);
+    told
+}
+
+/// The user gave Desk `from`'s held finding (sent at `at`) to Desk `to` (#1129): sent to its lead. Its band, or why not.
+pub(crate) fn give_finding(st: &mut Store, from: &str, at: u64, to: &str, now: u64, fx: &mut Effects) -> Result<Band, String> {
+    if !st.desk.lead.contains_key(to) {
+        return Err("that Desk has no lead to give it to".into());
+    }
+    if to == from {
+        return Err("that's the Desk that found it".into());
+    }
+    let i = st.desk.bands.iter().position(|b| b.kind == "finding" && b.from == from && b.at == at).ok_or("no such finding")?;
+    if !st.desk.bands[i].held() {
+        return Err("that finding has gone to a Desk already".into());
+    }
+    let mut b = st.desk.bands[i].clone();
+    b.given = now;
+    deliver(st, &mut b, to, now, fx);
+    st.desk.bands[i] = b.clone();
+    fx.bands.push(b.clone());
+    Ok(b)
+}
+
 /// A note on item `id` of Desk `to` from someone not of that Desk (#1123): `by` (session `sid`, of Desk `from`, or
 /// of none: "" with its `project`) said `words`. Kept as a band; the lead
 /// still gets the note in its chat as before; the band shows in the item's own chat.
@@ -281,4 +394,16 @@ pub(crate) fn backfill(st: &mut Store, relays: &[(String, u64, String)], names: 
         }
     }
     out
+}
+
+impl crate::hub::Hub {
+    /// You gave Desk `from`'s held finding (sent at `at`) to Desk `to` (#1129): its lead gets it now.
+    pub(crate) fn desk_give_finding(&self, from: &str, at: u64, to: &str) -> Result<(), String> {
+        let now = crate::clock::now_ms();
+        let mut fx = Effects::default();
+        self.write(|st| give_finding(st, from, at, to, now, &mut fx))?;
+        self.desk_done(fx);
+        self.changed();
+        Ok(())
+    }
 }

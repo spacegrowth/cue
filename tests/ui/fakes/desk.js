@@ -427,6 +427,15 @@ CueBridge.area("desk", (w) => {
       d.held = d.held.filter((h) => h.id !== id);
       w.changed();
     },
+    // A held finding given to a Desk (#1129): kept on both Desks, as desk_view's bands are.
+    desk_give_finding: ({ from, at, to }) => {
+      const ds = desk().projects, src = ds.find((x) => x.project === from), dst = ds.find((x) => x.project === to);
+      const b = (src?.bands || []).find((x) => x.kind === "finding" && x.at === at && !x.to);
+      if (!b || !dst) throw "no such finding";
+      Object.assign(b, { to, given: w.now() });
+      (dst.bands ||= []).push(b);
+      w.changed();
+    },
     // Away (#361): the Desk's away kept in the world, as desk_view has it; Go through the items now sends the lead nothing here.
     desk_away_set: ({ desk: id, away }) => {
       const d = desk().projects.find((x) => x.project === id || x.id === id);
