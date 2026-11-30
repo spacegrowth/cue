@@ -349,7 +349,8 @@ test("Cue's round messages are thin lines, never your bubbles; Output and What C
   await expect(page.locator(".active-pane .lp-rline").nth(0).locator(".lp-rl-full")).toContainText("If it fails, you get its output");
   // The same words in one plain line, where one line shows.
   expect(await page.evaluate((t) => cueMsgPlain(t, "names"), round)).toBe("Told names · Round 2 of 5 started · check failed, 10 of 12 pass");
-  await expect(page.locator(".active-pane .cv-agent .mg-who").last()).toHaveText("Its lead");
+  // Said once over its turn, on the turn's head line (#1156).
+  await expect(page.locator(".active-pane .mg-th .mg-who").last()).toHaveText("Its lead");
   // Its box says what every chat's does (#1099).
   await expect(page.locator(".active-pane textarea").last()).toHaveAttribute("placeholder", "Reply…");
 });

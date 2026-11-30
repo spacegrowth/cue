@@ -34,7 +34,7 @@ for (const [name, words] of [["your words first", `are we moving ?\n\n${RELAY}`]
       const you = [...document.querySelectorAll(".dk-chat .cv-you-text")].find((el) => el.textContent.includes("are we moving ?"));
       const row = you.closest(".dk-chat > *");
       let n = row.nextElementSibling;
-      while (n && !n.textContent.trim()) n = n.nextElementSibling;
+      while (n && (!n.textContent.trim() || n.matches(".mg-th"))) n = n.nextElementSibling;   // the turn's head line (#1156) is not a message
       return n?.textContent || "";
     });
     expect(next).toContain("Yes, we're moving.");

@@ -79,7 +79,8 @@ for (const scheme of ["light", "dark"]) {
       // Slack's spacing too (#703): the words on a 22px line, in your bubble and the reply alike.
       await expect(you.locator(".mg-text")).toHaveCSS("line-height", "20px");
       await expect(chat.locator(".mg-agent").last().locator(".mg-text")).toHaveCSS("line-height", "20px");
-      await expect(chat.locator(".mg-agent").last().locator(".mg-h")).toHaveCSS("font-size", META);
+      // Its name and age are on the turn's head line (#1156), the meta size.
+      await expect(chat.locator(".mg-th").last()).toHaveCSS("font-size", META);
       // A settled tool ask is one quiet line, at the body size, no card (#801).
       await expect(chat.locator(".cv-ask.ask-done")).toHaveCount(1);
       await expect(chat.locator(".cv-ask.ask-done")).toHaveCSS("font-size", BODY);

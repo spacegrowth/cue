@@ -246,7 +246,7 @@ function chatHtml(it, s, harness, paged = false, page = null) {
   const dkChat = (page?.lines || page?.dkOut) && typeof dkFoldRows === "function";
   const hides = !dkChat ? fold?.hides : (at, t) => !!fold?.hides?.(at) || (!!t && dkTurnLeft(sid, ex, msgRows, t, !!page?.lines));
   const drawn = withSteps(stepsOf, s, ex, msgRows, chose.concat(ran, restarts, page?.extra || [], fold?.rows || [], chatWaitRows(s, page, K)), hides, page?.say);
-  const rows = pickLast(dkChat ? dkFoldRows(drawn) : drawn);
+  const rows = turnHeads(pickLast(dkChat ? dkFoldRows(drawn) : drawn), harness, it?.machine || s?.machine);
   // …so a page of Cue's log can be all the Desk's (a run of its updates and the lead's answers to them, as after an
   // install, #869) and draw nothing: the chat loads the next page by itself until enough of the conversation shows,
   // and says Loading earlier messages… meanwhile, never "No messages yet" over messages still in the log.
@@ -255,6 +255,41 @@ function chatHtml(it, s, harness, paged = false, page = null) {
   for (const o of page?.pending || []) rows.push(outboxRow(o, s, K(o.key || `p:${o.at}`), page));
   if (s?.send_at) rows.push(sendAtRow(s, page));
   return rows.length || filling ? (paged && sid && !page?.noOlder ? keyed(olderRow(sid, harness), "older") : "") + rows.join("") : ran.length ? ran.map((r) => r.html).join("") : `<div class="dim cv-empty" data-key="empty">No messages yet in this session.</div>`;
+}
+/** Each of the agent's turns opens with one quiet line, its mark and "Claude Code · 6m ago" (#1156, option D of #1155),
+ *  so a busy stretch reads as separate turns; the replies under it give up their own head (the name is said once a
+ *  turn). A turn: the first block of its steps (data-key "t:<ms>:-Infinity"), or steps or a reply after anything else,
+ *  and the steps and replies right after it; a reply straight after a reply starts one too (no steps drawn). The line
+ *  says its first reply's head (with how long the turn took, from whichever reply has it), else when its steps began.
+ *  `rows`: chatHtml's, in order; anything else (your bubble, an ask, Cue's line) ends a turn. */
+function turnHeads(rows, harness, machine) {
+  const tag = (h) => /^\s*<div\b[^>]*>/.exec(h || "")?.[0] || "";
+  const kind = (h) => { const t = tag(h); return /\bclass="stx\b/.test(t) ? "steps" : /\bclass="[^"]*\bmg-agent\b/.test(t) ? "reply" : ""; };
+  const HEAD = /<div class="mg-h">([\s\S]*?)<\/div>/;
+  const out = [];
+  let run = null;
+  const flush = () => {
+    if (!run) return;
+    const inners = [];
+    const body = run.rows.map((h) => (kind(h) === "reply" ? h.replace(HEAD, (_, inner) => (inners.push(inner), "")) : h));
+    const told = inners.map((x) => x.indexOf(' · <span class="told-meta">')).findIndex((i) => i >= 0);
+    let inner = inners.length ? inners[0] : mgAgentHead(harness, machine, run.at);
+    if (told > 0) inner += inners[told].slice(inners[told].indexOf(' · <span class="told-meta">'));
+    const k = /\bdata-key="([^"]*)"/.exec(tag(run.rows[0]))?.[1] || String(run.at);
+    out.push(`<div class="mg-th" data-key="th:${esc(k)}"><span class="badge h-${esc(harness || "other")} mg-th-mk" aria-hidden="true">${agentLetter(harness)}</span>${inner}</div>`, ...body);
+    run = null;
+  };
+  for (const h of rows) {
+    if (!h) continue;
+    const k = kind(h);
+    if (!k) { flush(); out.push(h); continue; }
+    const first = k === "steps" && /\bdata-key="t:\d+:-Infinity"/.test(tag(h));
+    if (run && !first && !(k === "reply" && run.last === "reply")) { run.rows.push(h); run.last = k; continue; }
+    flush();
+    run = { rows: [h], last: k, at: Number(/\bdata-(?:key="t:|at=")(\d+)/.exec(tag(h))?.[1]) || now() };
+  }
+  flush();
+  return out;
 }
 /** A chat's rows with your pick's line (#917, desk/cue_said.js cuePickedChat: "You picked F — #943 builds it") moved
  *  below the holder's answer to it (#944): after every row that follows it, up to your next message. Cue tells the
@@ -923,7 +958,7 @@ function quietTurn(sid, t, live, latest, harness = "claude") {
   if (!live) for (let k = t.items.length - 1; k >= 0 && t.items[k].t === "say"; k--) tail.unshift(t.items[k]);
   const said = tail.length ? addOn.reply(sid, tail.map((x) => x.text).join("\n\n"), tail.at(-1).at_ms) : null;
   const reply = said ? `<div class="cv-agent mg-agent" data-key="a:${t.at_ms}"><div class="mg-h">${mgAgentHead(harness, null, tail.at(-1).at_ms)}</div><div class="msg mg-text cv-text">${md(said.text)}</div>${said.after}</div>` : "";
-  return you + stepsBlock(sid, t, live, latest) + reply;
+  return you + turnHeads([stepsBlock(sid, t, live, latest), reply], harness, null).join("");
 }
 
 /** A reply long enough for Listen and Read under it (#988), the one rule every chat uses: a heading, a list or a table
