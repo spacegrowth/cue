@@ -25,6 +25,8 @@ function verb(it) {
   return { bash: "wants to run", edit: "wants to edit", multiedit: "wants to edit", write: "wants to write", webfetch: "wants to fetch", apply_patch: "wants to edit", exitplanmode: "has a plan for you" }[tool(it)] || `wants ${it.tool_name}`;
 }
 function describeSuggestion(s) {
+  // An agent that words its own choices (Codex's "Allow for this session", "Always allow …").
+  if (s.title) return { title: s.title, where: s.where || "" };
   const where = { session: "this session", localSettings: "this project, just you", projectSettings: "this project", userSettings: "everywhere" }[s.destination] || s.destination || "";
   if (s.type === "addRules") return { title: `Always allow ${(s.rules || []).map((r) => (r.ruleContent ? `${r.toolName}(${r.ruleContent})` : r.toolName)).join(", ")}`, where };
   if (s.type === "addDirectories") return { title: `Allow access to ${(s.directories || []).map(shortPath).join(", ")}`, where };

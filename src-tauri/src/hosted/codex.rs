@@ -14,8 +14,10 @@ use std::collections::HashMap;
 
 /// A request Codex is waiting on: how its answer is spelled.
 enum Waiting {
-    Command { decisions: Vec<Value>, amendment: Option<Value> },
-    FileChange,
+    /// `decisions`: what Codex offers (its `availableDecisions`); `always`: the card's "Always…" choices, each
+    /// carrying the decision it sends.
+    Command { decisions: Vec<Value>, always: Vec<Value> },
+    FileChange { always: Vec<Value> },
     Permissions { asked: Value },
     /// Question ids, by the question's words (an answer comes back keyed by its words).
     Questions(HashMap<String, String>),
@@ -223,23 +225,31 @@ impl Codex {
         let key = id.to_string();
         let item = str_of(p, "itemId");
         let ask = |kind, tool_name: &str, input: Value| Ask { request_id: key.clone(), kind, tool_name: tool_name.into(), input, suggestions: json!([]), agent_id: String::new(), tool_use_id: item.clone(), server: String::new(), message: String::new(), form: Value::Null };
+        let decisions = p.get("availableDecisions").and_then(Value::as_array).cloned().unwrap_or_default();
         let (waiting, a) = match method {
             "item/commandExecution/requestApproval" => {
-                let decisions = p.get("availableDecisions").and_then(Value::as_array).cloned().unwrap_or_default();
                 let amendment = p.get("proposedExecpolicyAmendment").cloned().filter(|a| !a.is_null());
                 let mut input = json!({ "command": shell_command(p) });
                 if let Some(r) = p.get("reason").and_then(Value::as_str) {
                     input["description"] = json!(r);
                 }
-                (Waiting::Command { decisions, amendment }, ask(AskKind::Permission, "Bash", input))
+                let always = command_always(&decisions, amendment);
+                let mut a = ask(AskKind::Permission, "Bash", input);
+                a.suggestions = json!(always);
+                (Waiting::Command { decisions, always }, a)
             }
             "item/fileChange/requestApproval" => {
                 let changes = self.changes.get(&item).cloned().unwrap_or(Value::Null);
-                (Waiting::FileChange, ask(AskKind::Permission, "apply_patch", patch_input(&changes)))
+                let always: Vec<Value> = offers(&decisions, &json!("acceptForSession")).then(|| always_choice(json!("acceptForSession"), "Allow for this session", "its file changes, until this session ends")).into_iter().collect();
+                let mut a = ask(AskKind::Permission, "apply_patch", patch_input(&changes));
+                a.suggestions = json!(always);
+                (Waiting::FileChange { always }, a)
             }
             "item/permissions/requestApproval" => {
                 let asked = p.get("permissions").cloned().unwrap_or(Value::Null);
-                (Waiting::Permissions { asked: asked.clone() }, ask(AskKind::Permission, "Permissions", json!({ "permissions": asked, "description": str_of(p, "reason") })))
+                let mut a = ask(AskKind::Permission, "Permissions", json!({ "permissions": asked, "description": str_of(p, "reason") }));
+                a.suggestions = json!([always_choice(json!("session"), "Allow for this session", "this access, until this session ends")]);
+                (Waiting::Permissions { asked }, a)
             }
             "item/tool/requestUserInput" => {
                 let qs = p.get("questions").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -404,18 +414,17 @@ fn answer_for(waiting: Waiting, a: &Answer) -> Value {
     };
     let allow = decision != "deny";
     match waiting {
-        Waiting::Command { decisions, amendment } => {
-            let offered = |d: &str| decisions.is_empty() || decisions.iter().any(|x| x.as_str() == Some(d));
-            let always = match amendment {
-                Some(a) if decision == "allow_always" => json!({ "acceptWithExecpolicyAmendment": { "execpolicy_amendment": a } }),
-                _ if decision == "allow_always" => json!("acceptForSession"),
-                _ => Value::Null,
+        Waiting::Command { decisions, always } => {
+            let d = match picked_always(decision, a, &always) {
+                Some(d) => d,
+                None if allow => json!("accept"),
+                None if offers(&decisions, &json!("decline")) => json!("decline"),
+                None => json!("cancel"),
             };
-            let d = if !always.is_null() { always } else if allow { json!("accept") } else if offered("decline") { json!("decline") } else { json!("cancel") };
             json!({ "decision": d })
         }
-        Waiting::FileChange => json!({ "decision": match decision { "allow_always" => "acceptForSession", "deny" => "decline", _ => "accept" } }),
-        Waiting::Permissions { asked } => json!({ "permissions": if allow { asked } else { json!({}) }, "scope": "turn" }),
+        Waiting::FileChange { always } => json!({ "decision": picked_always(decision, a, &always).unwrap_or_else(|| json!(if allow { "accept" } else { "decline" })) }),
+        Waiting::Permissions { asked } => json!({ "permissions": if allow { asked } else { json!({}) }, "scope": if decision == "allow_always" { "session" } else { "turn" } }),
         Waiting::Questions(ids) => {
             let picked = match a {
                 Answer::Decision(d) => d.answers.clone().unwrap_or(Value::Null),
@@ -429,6 +438,51 @@ fn answer_for(waiting: Waiting, a: &Answer) -> Value {
             _ => json!({ "action": if allow { "accept" } else { "decline" } }),
         },
     }
+}
+
+/// Codex offers `d`: it's in its `availableDecisions`, or it listed none (an older Codex), which takes them all.
+fn offers(decisions: &[Value], d: &Value) -> bool {
+    decisions.is_empty() || decisions.contains(d)
+}
+
+/// One of a card's "Always…" choices: its words, and the decision it sends Codex.
+fn always_choice(decision: Value, title: &str, scope: &str) -> Value {
+    json!({ "type": "codex", "decision": decision, "title": title, "where": scope })
+}
+
+/// A command's "Always…" choices: this command for the session, a rule for every command starting the same way
+/// (Codex keeps it in its rules, for every Codex session), a site it may reach; each only when Codex offers it.
+fn command_always(decisions: &[Value], amendment: Option<Value>) -> Vec<Value> {
+    let mut out = vec![];
+    if offers(decisions, &json!("acceptForSession")) {
+        out.push(always_choice(json!("acceptForSession"), "Allow for this session", "this command, until this session ends"));
+    }
+    let listed = decisions.iter().find(|d| d.get("acceptWithExecpolicyAmendment").is_some()).cloned();
+    let rule = listed.or_else(|| amendment.filter(|_| decisions.is_empty()).map(|a| json!({ "acceptWithExecpolicyAmendment": { "execpolicy_amendment": a } })));
+    if let Some(rule) = rule {
+        let words: Vec<&str> = rule.pointer("/acceptWithExecpolicyAmendment/execpolicy_amendment").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let title = if words.is_empty() { "Always allow this kind".to_string() } else { format!("Always allow “{} …”", words.join(" ")) };
+        out.push(always_choice(rule, &title, "commands starting this way, in every Codex session"));
+    }
+    // A site to reach: a rule allowing it (one denying it isn't an "Always allow").
+    for d in decisions.iter().filter(|d| d.pointer("/applyNetworkPolicyAmendment/network_policy_amendment/action").and_then(Value::as_str) == Some("allow")) {
+        let host = d.pointer("/applyNetworkPolicyAmendment/network_policy_amendment/host").and_then(Value::as_str).unwrap_or("this site");
+        out.push(always_choice(d.clone(), &format!("Always allow {host}"), "this site, in every Codex session"));
+    }
+    out
+}
+
+/// The decision an "Always…" answer sends: the choice picked, when it's one this card offered; with none picked,
+/// its most lasting one. None when the answer isn't an "Always…" or the card has none.
+fn picked_always(decision: &str, a: &Answer, always: &[Value]) -> Option<Value> {
+    if decision != "allow_always" {
+        return None;
+    }
+    let picked = match a {
+        Answer::Decision(d) => d.permission.as_ref().and_then(|p| always.iter().find(|c| c["decision"] == p["decision"])),
+        _ => None,
+    };
+    picked.or(always.last()).map(|c| c["decision"].clone())
 }
 
 /// A command as you'd type it: Codex runs each through `zsh -lc '…'`; the words inside are what it runs.

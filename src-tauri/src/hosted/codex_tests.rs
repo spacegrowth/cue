@@ -146,13 +146,69 @@ fn a_command_and_a_file_change_are_permission_cards_answered_as_codex_takes_them
     assert!(patch.input["patch"].as_str().unwrap().contains("hello"));
     // Answered in the run already, so nothing waits: a fresh request shows how each answer is spelled.
     let ask = |c: &mut Codex, id: u64, method: &str, params: Value| match c.read(&json!({ "id": id, "method": method, "params": params }).to_string()).0.pop() { Some(HostedEvent::Ask(a)) => a, e => panic!("{e:?}") };
-    let a = ask(&mut c, 90, "item/commandExecution/requestApproval", json!({ "itemId": "i", "command": "/bin/zsh -lc 'rm -rf build'", "proposedExecpolicyAmendment": ["rm", "-rf", "build"], "availableDecisions": ["accept", "cancel"] }));
+    let a = ask(&mut c, 90, "item/commandExecution/requestApproval", json!({ "itemId": "i", "command": "/bin/zsh -lc 'rm -rf build'", "proposedExecpolicyAmendment": ["rm", "-rf", "build"], "availableDecisions": ["accept", { "acceptWithExecpolicyAmendment": { "execpolicy_amendment": ["rm", "-rf", "build"] } }, "cancel"] }));
     let said: Value = serde_json::from_str(&c.answer(&a.request_id, &decision("allow_always")).unwrap()[0]).unwrap();
     assert_eq!(said, json!({ "jsonrpc": "2.0", "id": 90, "result": { "decision": { "acceptWithExecpolicyAmendment": { "execpolicy_amendment": ["rm", "-rf", "build"] } } } }));
     let a = ask(&mut c, 91, "item/commandExecution/requestApproval", json!({ "itemId": "i", "command": "ls", "availableDecisions": ["accept", "cancel"] }));
     let said: Value = serde_json::from_str(&c.answer(&a.request_id, &decision("deny")).unwrap()[0]).unwrap();
     assert_eq!(said["result"]["decision"], "cancel", "no decline offered");
     assert!(c.answer(&a.request_id, &decision("allow")).is_err(), "answered once");
+}
+
+fn always(behavior_permission: Option<Value>) -> Answer {
+    Answer::Decision(Decision { behavior: "allow_always".into(), message: None, answers: None, permission: behavior_permission })
+}
+
+#[test]
+fn a_commands_card_offers_what_codex_lists_and_sends_the_one_picked() {
+    let (mut c, es) = run(NEW, Start::New("x".into()));
+    // The recorded request lists accept, a rule for commands starting "echo hi-from-codex", and cancel: no session choice.
+    let first = es.iter().find_map(|e| if let HostedEvent::Ask(a) = e { Some(a.clone()) } else { None }).unwrap();
+    let titles: Vec<&str> = first.suggestions.as_array().unwrap().iter().filter_map(|s| s["title"].as_str()).collect();
+    assert_eq!(titles, ["Always allow “echo hi-from-codex …”"]);
+    let ask = |c: &mut Codex, id: u64, params: Value| match c.read(&json!({ "id": id, "method": "item/commandExecution/requestApproval", "params": params }).to_string()).0.pop() { Some(HostedEvent::Ask(a)) => a, e => panic!("{e:?}") };
+    let said = |c: &mut Codex, id: &str, a: Answer| -> Value { serde_json::from_str::<Value>(&c.answer(id, &a).unwrap()[0]).unwrap()["result"]["decision"].clone() };
+    let rule = json!({ "acceptWithExecpolicyAmendment": { "execpolicy_amendment": ["make"] } });
+    let site = json!({ "applyNetworkPolicyAmendment": { "network_policy_amendment": { "host": "example.com", "action": "allow" } } });
+    let blocked = json!({ "applyNetworkPolicyAmendment": { "network_policy_amendment": { "host": "bad.example", "action": "deny" } } });
+    let all = json!(["accept", "acceptForSession", rule, site, blocked, "decline", "cancel"]);
+    let a = ask(&mut c, 80, json!({ "itemId": "i", "command": "make test", "proposedExecpolicyAmendment": ["make"], "availableDecisions": all }));
+    let offered = a.suggestions.as_array().unwrap().clone();
+    let titles: Vec<&str> = offered.iter().filter_map(|s| s["title"].as_str()).collect();
+    assert_eq!(titles, ["Allow for this session", "Always allow “make …”", "Always allow example.com"], "no choice for a rule that denies");
+    assert_eq!(said(&mut c, &a.request_id, always(Some(offered[0].clone()))), "acceptForSession");
+    let a = ask(&mut c, 81, json!({ "itemId": "i", "command": "make test", "proposedExecpolicyAmendment": ["make"], "availableDecisions": all }));
+    assert_eq!(said(&mut c, &a.request_id, always(Some(offered[1].clone()))), rule);
+    let a = ask(&mut c, 82, json!({ "itemId": "i", "command": "curl example.com", "availableDecisions": all }));
+    assert_eq!(said(&mut c, &a.request_id, always(Some(offered[2].clone()))), site);
+    // One it didn't offer this time isn't sent: the card's most lasting one goes instead.
+    let a = ask(&mut c, 83, json!({ "itemId": "i", "command": "ls", "availableDecisions": ["accept", "acceptForSession", "cancel"] }));
+    assert_eq!(said(&mut c, &a.request_id, always(Some(offered[2].clone()))), "acceptForSession");
+    // Nothing listed (an older Codex): this session, and its rule when it proposes one.
+    let a = ask(&mut c, 84, json!({ "itemId": "i", "command": "ls", "proposedExecpolicyAmendment": ["ls"] }));
+    let titles: Vec<String> = a.suggestions.as_array().unwrap().iter().map(|s| s["title"].as_str().unwrap().to_string()).collect();
+    assert_eq!(titles, ["Allow for this session", "Always allow “ls …”"]);
+    assert_eq!(said(&mut c, &a.request_id, decision("allow")), "accept");
+    let a = ask(&mut c, 85, json!({ "itemId": "i", "command": "ls" }));
+    assert_eq!(said(&mut c, &a.request_id, decision("deny")), "decline");
+}
+
+#[test]
+fn a_file_change_and_more_access_can_be_allowed_for_the_session() {
+    let (mut c, _) = run(NEW, Start::New("x".into()));
+    let ask = |c: &mut Codex, id: u64, method: &str, params: Value| match c.read(&json!({ "id": id, "method": method, "params": params }).to_string()).0.pop() { Some(HostedEvent::Ask(a)) => a, e => panic!("{e:?}") };
+    let a = ask(&mut c, 70, "item/fileChange/requestApproval", json!({ "itemId": "f" }));
+    let choice = a.suggestions[0].clone();
+    assert_eq!(choice["title"], "Allow for this session");
+    let said: Value = serde_json::from_str(&c.answer(&a.request_id, &always(Some(choice))).unwrap()[0]).unwrap();
+    assert_eq!(said["result"]["decision"], "acceptForSession");
+    let asked = json!({ "network": { "enabled": true } });
+    let a = ask(&mut c, 71, "item/permissions/requestApproval", json!({ "itemId": "p", "permissions": asked, "reason": "fetch" }));
+    let said: Value = serde_json::from_str(&c.answer(&a.request_id, &always(Some(a.suggestions[0].clone()))).unwrap()[0]).unwrap();
+    assert_eq!(said["result"], json!({ "permissions": asked, "scope": "session" }));
+    let a = ask(&mut c, 72, "item/permissions/requestApproval", json!({ "itemId": "p", "permissions": asked }));
+    let said: Value = serde_json::from_str(&c.answer(&a.request_id, &decision("allow")).unwrap()[0]).unwrap();
+    assert_eq!(said["result"]["scope"], "turn");
 }
 
 #[test]
