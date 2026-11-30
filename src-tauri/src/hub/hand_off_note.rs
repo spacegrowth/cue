@@ -125,6 +125,11 @@ const AHEAD_BY: [&str; 6] = ["", "you", "session", "all", "desk", "full"];
 
 /// handoff_cue, with who asked ahead of its cache running out (0: not ahead).
 pub(crate) fn handoff_cue_ahead(h: &Hub, session_id: &str, ahead: u8) -> Result<String, String> {
+    // The note stays a local file: its repository ignores hand-off notes before one is written (#1138). Never
+    // looked up for a session on another machine.
+    if let Some(o) = h.session_origin(session_id).filter(|o| o.machine.is_empty() && !o.cwd.is_empty()) {
+        crate::desk::hub::landing::tree_files::exclude_handoff_notes(&o.cwd);
+    }
     let r = h.tell(session_id, &handoff_ask(session_id), crate::sessions::Kind::HandOff)?;
     // Asked unasked (its tick, or Settings) and it began working in the meantime: Cue kept the ask to send when
     // that turn ends, when you're there. Taken back: held, not sent.

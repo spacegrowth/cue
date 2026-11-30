@@ -7,6 +7,7 @@
 
 use crate::desk::hub::prelude::*;
 use crate::desk::hub::landing::git::{because, git, git_said, word_in};
+use crate::desk::hub::landing::tree_files::is_handoff_file;
 use crate::desk::hub::theirs::theirs::Part;
 use crate::desk::{BusyFile, CommitWait, DeskItem};
 
@@ -355,6 +356,12 @@ pub(crate) fn commit_each(machine: &str, todo: &[(String, Vec<String>)], parts: 
     let mut shas: Vec<(String, String)> = Vec::new();
     let mut done: Vec<String> = Vec::new();
     for (folder, paths) in todo {
+        // Hand-off notes never go in (#1138), whichever way a file reached the list.
+        let paths: Vec<String> = paths.iter().filter(|p| !is_handoff_file(p)).cloned().collect();
+        if paths.is_empty() {
+            continue;
+        }
+        let paths = &paths;
         let mine: Vec<&Part> = parts.iter().filter(|p| p.folder == *folder && paths.contains(&p.path)).collect();
         let made = if mine.is_empty() { commit_only(machine, folder, paths, message) } else { commit_parts(folder, paths, &mine, message) };
         match made {
@@ -466,7 +473,8 @@ pub(crate) fn changed_of(machine: &str, folder: &str, paths: &[String]) -> Optio
     let tracked = git(machine, folder, &[], &[&["diff", "--name-only", "--relative", base, "--"][..], &p].concat()).unwrap_or_default();
     let fresh = git(machine, folder, &[], &[&["ls-files", "--others", "--exclude-standard", "--"][..], &p].concat()).unwrap_or_default();
     let said: Vec<&str> = tracked.lines().chain(fresh.lines()).map(str::trim).filter(|l| !l.is_empty()).collect();
-    Some(paths.iter().filter(|f| said.contains(&f.as_str())).cloned().collect())
+    // A hand-off note is a local note, never committed (#1138).
+    Some(paths.iter().filter(|f| said.contains(&f.as_str()) && !is_handoff_file(f)).cloned().collect())
 }
 
 /// What committing `paths` would add, as a diff with no context: made in a scratch index (HEAD's tree with those

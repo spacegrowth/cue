@@ -331,6 +331,8 @@ pub(crate) fn snapshot(path: &str) -> Option<String> {
         #[cfg(test)]
         mid_snapshot("added");
         git("", path, &env, &["reset", "-q", "--", "node_modules", "src-tauri/target"])?;
+        // Hand-off notes are local notes, never landed (#1138): any the copy has stay out, as HEAD has them.
+        let _ = git("", path, &env, &["reset", "-q", "--", HANDOFF_NOTES]);
         git("", path, &env, &["write-tree"]).map(|t| t.trim().to_string())
     })();
     let _ = std::fs::remove_file(&dir);
@@ -381,7 +383,29 @@ fn mid_snapshot(step: &str) {
 /// `.claude/worktrees/` left out of `repo`'s changes (this checkout's own exclude list), so its copies never show
 /// as new files in the main checkout or go into a commit there.
 pub(crate) fn exclude_trees(repo: &str) {
-    if git("", repo, &[], &["check-ignore", "-q", &format!("{TREES}/x")]).is_some() {
+    exclude_line(repo, &format!("{TREES}/x"), &format!("/{TREES}/"));
+    exclude_handoff_notes(repo);
+}
+
+/// Hand-off notes (HANDOFF-<id>.md, which Cue's hand-off asks a session to write at the project root, or any
+/// HANDOFF*.md) kept out of git in `repo` and all its copies: its shared info/exclude ignores them (#1138). A note
+/// someone committed on purpose stays tracked; this only keeps new ones from being added.
+pub(crate) fn exclude_handoff_notes(repo: &str) {
+    exclude_line(repo, "HANDOFF-x.md", "HANDOFF*.md");
+}
+
+/// The pathspec of every hand-off note anywhere in a folder (`is_handoff_file`): never in a commit Cue makes.
+pub(crate) const HANDOFF_NOTES: &str = ":(glob,icase)**/handoff*.md";
+
+/// Whether `path` is a hand-off note Cue never commits: a .md whose name starts "handoff", in any case, anywhere.
+pub(crate) fn is_handoff_file(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or("").to_lowercase();
+    name.starts_with("handoff") && name.ends_with(".md")
+}
+
+/// `line` added to `repo`'s shared info/exclude (its copies read it too), unless `probe` is ignored already.
+fn exclude_line(repo: &str, probe: &str, line: &str) {
+    if git("", repo, &[], &["check-ignore", "-q", "--no-index", probe]).is_some() {
         return;
     }
     let Some(common) = git("", repo, &[], &["rev-parse", "--git-common-dir"]).map(|c| c.trim().to_string()) else { return };
@@ -392,7 +416,7 @@ pub(crate) fn exclude_trees(repo: &str) {
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
-    text.push_str(&format!("/{TREES}/\n"));
+    text.push_str(&format!("{line}\n"));
     let _ = std::fs::write(&file, text);
 }
 
@@ -448,6 +472,52 @@ mod tests {
         let files = git(Path::new(&t.repo), &["ls-tree", "-r", "--name-only", &tree]);
         assert_eq!(files.lines().count(), 20);
         assert_eq!(git(Path::new(&t.repo), &["show", &format!("{tree}:ui/f3.js")]), "changed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Hand-off notes (#1138): a copy's landing tree leaves them out, at its root and below, its change kept; and
+    /// once Cue has set up the repository, `git add -A` in the copy never stages one.
+    #[test]
+    fn a_copys_hand_off_notes_are_never_in_its_landing_nor_staged() {
+        let (dir, t) = repo_and_copy("handoff");
+        let copy = Path::new(&t.path);
+        std::fs::write(copy.join("ui/f3.js"), "changed\n").unwrap();
+        std::fs::write(copy.join("HANDOFF-7a1a038b.md"), "# Hand-off\n").unwrap();
+        std::fs::write(copy.join("ui/Handoff.md"), "# Hand-off\n").unwrap();
+        let tree = super::snapshot(&t.path).expect("read");
+        let files = git(Path::new(&t.repo), &["ls-tree", "-r", "--name-only", &tree]);
+        assert_eq!(files.lines().count(), 20, "{files}");
+        assert!(!files.to_lowercase().contains("handoff"), "{files}");
+        assert_eq!(git(Path::new(&t.repo), &["show", &format!("{tree}:ui/f3.js")]), "changed");
+        super::exclude_trees(&t.repo);
+        super::exclude_trees(&t.repo);
+        let exclude = std::fs::read_to_string(Path::new(&t.repo).join(".git/info/exclude")).unwrap();
+        assert_eq!(exclude.matches("HANDOFF*.md").count(), 1, "added once: {exclude}");
+        git(copy, &["add", "-A"]);
+        let staged = git(copy, &["diff", "--cached", "--name-only"]);
+        assert!(!staged.contains("HANDOFF-7a1a038b.md"), "{staged}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Hand-off notes (#1138): an item committed where its work was done takes its files, never a hand-off note,
+    /// even one named in its list; the note stays in the folder.
+    #[test]
+    fn an_items_commit_in_place_leaves_hand_off_notes_out() {
+        use crate::desk::hub::landing::commit::{changed_of, commit_each};
+        let (dir, t) = repo_and_copy("handoff-in-place");
+        let repo = Path::new(&t.repo);
+        std::fs::write(repo.join("ui/f3.js"), "changed\n").unwrap();
+        std::fs::write(repo.join("HANDOFF-7a1a038b.md"), "# Hand-off\n").unwrap();
+        let folder = t.repo.clone();
+        let paths = vec!["ui/f3.js".to_string(), "HANDOFF-7a1a038b.md".to_string()];
+        assert_eq!(changed_of("", &folder, &paths).unwrap(), vec!["ui/f3.js".to_string()]);
+        let (made, failed) = commit_each("", &[(folder.clone(), paths)], &[], "an item");
+        assert!(failed.is_none(), "{failed:?}");
+        assert_eq!(made.len(), 1);
+        assert_eq!(git(repo, &["show", "--name-only", "--format=", "HEAD"]), "ui/f3.js");
+        assert!(repo.join("HANDOFF-7a1a038b.md").exists());
+        let (made, failed) = commit_each("", &[(folder, vec!["HANDOFF-7a1a038b.md".to_string()])], &[], "only a note");
+        assert!(made.is_empty() && failed.is_none(), "a list of only a note commits nothing");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
