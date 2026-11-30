@@ -270,3 +270,27 @@ test("a Codex form says what it asks once: the card under the chat while it wait
   await expect(chat.locator(".cv-ask").nth(1).locator(".mg-st")).toContainText("Denied");
   await expect(chat).not.toContainText("Answered:");
 });
+
+test("an answered question keeps its answer, who and when, even with Cue's message in between (#1124)", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  const q = "Which layout should we use?";
+  await cue.change((st, q) => {
+    const t0 = Date.now() - 600000;
+    const s = st.sessions.find((x) => x.session_id === "eng");
+    s.state = "working";
+    s.thread = [
+      { role: "you", text: "Check the app", at_ms: t0 },
+      { role: "agent", text: `asked: ${q}`, at_ms: t0 + 10000 },
+      { role: "you", cue: true, kind: "note", text: "A note from Cue", at_ms: t0 + 15000 },
+      // From an older page of Cue's log: no decision mark on it.
+      { role: "you", text: "answered in your words: the compact one", at_ms: t0 + 20000 },
+    ];
+  }, q);
+  const chat = await openEngChat(page);
+  const card = chat.locator(".cv-ask");
+  await expect(card).toHaveCount(1);
+  await expect(card.locator(".ask-q")).toHaveText(q);
+  await expect(card.locator(".mg-st")).toContainText("Answered in your words: the compact one");
+  await expect(card.locator(".ask-by")).toHaveText("You · 9m ago");
+  await expect(chat.locator(".mg-you")).not.toContainText("the compact one");
+});

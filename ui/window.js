@@ -304,6 +304,9 @@ const askLnSaid = (e) => e?.role === "agent" && !askLnOf(e);
 const ASKLN_ANSWERS = [
   /^(?:allowed(?: \(always\))?|denied|answered|replied)(?:: “[^\n]*”)?$/,
   /^answered: [^\n]+$/,
+  // Your words on a Desk card, or an answer given on another Desk (desk/hub/core/desk.rs, desk/escalate.rs): an older
+  // page of Cue's log doesn't carry the decision mark (#1124).
+  /^answered (?:in your words|on another Desk): [^\n]+$/,
   /^chose \d+\. [^\n]+$/,
   /^(?:allow|allow_always|deny|ask|answered) in the \w+$/,
   /^in the terminal$/,

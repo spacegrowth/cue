@@ -814,7 +814,8 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
     // Not started on the item yet (its card is in the bar, #626): its holder's own line only when it really asks you.
     const notYet = item && deskNotStarted(item), asks = ["waiting", "deciding"].includes(s.state) && waitingFor(null, s) !== "your reply";
     // Notes on the item from another Desk (#1123): bands in its chat, at the time each came.
-    const notes = item ? deskItemNotes(d, item) : [];
+    // The lead's questions about it that you answered (#1124): each stays in its chat, with your answer.
+    const notes = item ? deskItemNotes(d, item).concat(deskItemAsked(d, item)) : [];
     const drawn = deskChatRows(s, { ...(lead ? { you: deskLeadNote } : { chat: item ? "item" : "session" }), ...(pending.length ? { pending } : {}), ...(notes.length ? { extra: notes } : {}) });
     const rows = (s.thread || []).length ? drawn : notes.map((n) => n.html).join("") + drawn, where = !notYet || asks ? statusLine(null, s) : "";
     const empty = !rows && !where ? `<div class="dk-empty" data-key="empty">Nothing said yet.</div>` : "";

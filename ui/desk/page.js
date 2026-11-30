@@ -755,7 +755,65 @@ function deskAnswered(it, decision) {
   if (!item) return;
   const picked = decision.answers ? Object.values(decision.answers).join("; ") : decision.message || "";
   const a = decision.behavior === "deny" ? (picked ? `Declined: ${picked}` : "Declined") : picked || (decision.behavior === "allow_always" ? "Always allowed" : "Allowed");
-  deskAnswers.set(item.id, { q: item.ask.text, a, ask: it.id, at: now(), kind: item.ask.kind });
+  deskAnswers.set(item.id, { q: item.ask.text, a, ask: it.id, at: now(), kind: item.ask.kind, sid: item.ask.sid || it.session_id || "" });
+}
+/** Cue's word to a lead of your answer to its ASK about an item (desk/hub/core/desk.rs desk_answered). */
+const DESK_ASK_TOLD = /^Your ASK about #(\S+): ([^\n]*)\nThe answer: ([\s\S]*)$/;
+/** Each Desk lead's messages from Cue's log, fetched for its items' pages (#1124): an answered ASK about an item stays
+ *  in that item's chat however long ago it was, not only while the lead's last few messages hold it. By lead sid:
+ *  { msgs, newest: the newest message fetched, from: how far back it's fetched, busy, at: when last fetched }. */
+const deskAskLogs = new Map();
+const DESK_ASK_PAGE = 200, DESK_ASK_PAGES = 10;
+/** Lead `lead`'s log fetched back to `since` (ms), the newest first; again at most once a minute for what came since. */
+async function deskAskLogFetch(lead, since) {
+  const o = deskAskLogs.get(lead) || { msgs: [], newest: 0, from: Infinity, busy: false, at: 0 };
+  deskAskLogs.set(lead, o);
+  if (o.busy || (now() - o.at < 60000 && o.from <= since)) return;
+  o.busy = true;
+  const got = [];
+  let before = Date.now() + 1;
+  try {
+    for (let n = 0; n < DESK_ASK_PAGES; n++) {
+      const page = await invoke("session_log_page", { sessionId: lead, beforeMs: before, limit: DESK_ASK_PAGE });
+      if (!Array.isArray(page) || !page.length) break;
+      got.push(...page);
+      before = page[0].at_ms;
+      // Far enough: past the item's start, or back to what an earlier fetch already has.
+      if (page.length < DESK_ASK_PAGE || before <= since || (o.newest && before <= o.newest && o.from <= since)) break;
+    }
+  } catch (e) { console.error(e); }
+  const seen = new Set(o.msgs.map((e) => `${e.at_ms}:${e.role}`));
+  o.msgs = o.msgs.concat(got.filter((e) => !seen.has(`${e.at_ms}:${e.role}`))).sort((a, b) => a.at_ms - b.at_ms);
+  o.newest = Math.max(o.newest, ...o.msgs.map((e) => e.at_ms));
+  o.from = Math.min(o.from, got.length ? before : since);
+  o.busy = false;
+  o.at = now();
+  if (got.length && view === "desk") renderMain();
+}
+/** The lead's ASKs about item `i` you answered, each as an answered card in the item's chat (#1124), placed when it
+ *  asked: what it asked, your answer, by whom and when. Never taken away: they come from the lead's own messages. */
+function deskItemAsked(d, i) {
+  const lead = deskLead(d)?.sid;
+  if (!lead || !i) return [];
+  queueMicrotask(() => deskAskLogFetch(lead, (i.created || 0) * 1000));
+  const s = sessionOf(lead);
+  const msgs = [...(deskAskLogs.get(lead)?.msgs || []), ...(older.get(lead)?.msgs || []), ...(s?.thread || [])].sort((a, b) => a.at_ms - b.at_ms);
+  const found = new Map();
+  msgs.forEach((e, n) => {
+    if (e.role !== "you" || found.has(e.at_ms)) return;
+    const m = DESK_ASK_TOLD.exec(String(e.text || "").replace(/^\s*<desk\b[\s\S]*?<\/desk>\s*/, "").trim());
+    if (!m || !deskIdIs(i, m[1])) return;
+    // When it asked: its ask line before the answer ("asked: …", hub/asks.rs), else when you answered.
+    const asked = msgs.slice(0, n).findLast((x) => x.role === "agent" && String(x.text || "").trim() === `asked: ${m[2].trim()}`);
+    found.set(e.at_ms, { at: asked?.at_ms || e.at_ms, answered: e.at_ms, q: m[2].trim(), a: m[3].trim(), no: false });
+  });
+  const rows = [...found.values()];
+  // Answered here a moment ago, before Cue's word of it reaches the lead's messages.
+  const own = deskAnswers.get(i.id);
+  if (own && own.kind !== "permission" && own.sid && own.sid !== i.holder?.sid && !rows.some((r) => r.q === String(own.q || "").trim())) rows.push({ at: own.at, answered: own.at, q: String(own.q || "").trim(), a: own.a, no: /^Declined/.test(own.a) });
+  const who = esc(deskLeadName(d) || "The lead");
+  return rows.map((r) => ({ at: r.at, html: keyed(`<div class="cv-ask mg ask answered" data-mg="lead-ask"><div class="mg-h"><span class="mg-who">${who}</span><span class="mg-tag">Asked you</span><span class="mg-age">${ago(r.at)} ago</span></div>
+    <div class="mg-t whole"><b class="ask-head">Asked:</b> <span class="ask-q">${esc(r.q)}</span></div><div class="mg-f">${askAnsweredFoot(r.a, r.no, r.answered)}</div></div>`, `lead-ask:${r.answered}`) }));
 }
 /** What item `i`'s holder asks you: its ask's question, or, for a turn that ended on it, the last paragraph of its last
  *  words (all of it, not a line cut short; the hub's latest when its session isn't here). */

@@ -687,9 +687,12 @@ function chatAsks(ex, live = new Set()) {
       if (a) decided.set(n, a);
       return;
     }
-    const answer = askLnAnswer(ex[n + 1]);
-    asks.set(n, { ask, answer: answer ? { ...answer, at_ms: ex[n + 1].at_ms } : null });
-    if (answer) answers.add(n + 1);
+    // Its answer: the next message, past any of Cue's own that came in between (a Desk update, #1124).
+    let k = n + 1;
+    while (k < ex.length && ex[k].role === "you" && !askLnAnswer(ex[k]) && chatFrom(ex[k]) === "cue") k++;
+    const answer = askLnAnswer(ex[k]);
+    asks.set(n, { ask, answer: answer ? { ...answer, at_ms: ex[k].at_ms } : null });
+    if (answer) answers.add(k);
   });
   for (const [n, { answer }] of asks) {
     if (answer) continue;
@@ -730,10 +733,13 @@ function chatAskHtml(key, e, { ask, answer }, harness, machine) {
     return `<div class="cv-ask cv-result ask-done${answer?.no ? " no" : ""}${answer ? "" : " none"}">${mark}<span class="ask-said">${esc(said)}</span><span class="ask-head">${esc(ask.head)}</span>${line ? `<code class="ask-line">${esc(line)}</code>` : ""}<span class="grow"></span><span class="dim nowrap">${ago((answer || e).at_ms)} ago</span></div>`;
   }
   const what = ` <span class="ask-q">${esc(ask.what)}</span>`;
-  const st = answer ? `<span class="mg-st ask-ans${answer.no ? " failed no" : ""}"><span class="mg-mark" aria-hidden="true">${answer.no ? "✕" : "✓"}</span> ${esc(answer.text)}</span>` : "";
+  const st = answer ? askAnsweredFoot(answer.text, answer.no, answer.at_ms) : "";
   return `<div class="cv-ask mg ask${answer ? " answered" : ""}"><div class="mg-h">${mgAgentHead(harness, machine, e.at_ms).replace(/ · (.*)$/, `<span class="mg-tag">${answer ? "Asked you" : "Asks you"}</span><span class="mg-age">$1</span>`)}</div>
     <div class="mg-t whole"><b class="ask-head">${esc(ask.head)}:</b>${what}</div>${st ? `<div class="mg-f">${st}</div>` : ""}</div>`;
 }
+/** An answered question's foot (#1124): what was answered ("✓ Compact", "✕ Denied"), then by whom and when. */
+const askAnsweredFoot = (text, no, at, by = "You") => `<span class="mg-st ask-ans${no ? " failed no" : ""}"><span class="mg-mark" aria-hidden="true">${no ? "✕" : "✓"}</span> ${esc(text)}</span>`
+  + `<span class="ask-by dim">${esc(by)}${at ? ` · ${ago(at)} ago` : ""}</span>`;
 /** After a decision: what you chose. Replies need no line, they're already in the chat. */
 function resultLine(it) {
   if (!it || isPending(it) || !it.resolved_ms || it.kind === "waiting") return "";

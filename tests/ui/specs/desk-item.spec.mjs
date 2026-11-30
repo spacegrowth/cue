@@ -945,3 +945,51 @@ test("what you write on an opened item goes to its session as about it and shows
     if (process.env.SHOT_DIR) await page.locator(".dk-right").screenshot({ path: `${process.env.SHOT_DIR}/cue-desk-176-${theme}.png` });
   }
 });
+
+test("the lead's question about an item, once answered, stays in the item's chat with the answer, who and when (#1124)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const q = "Deploy the chart change to production?";
+  await cue.change((st, q) => {
+    const t0 = Date.now() - 300000;
+    const d1 = st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d1");
+    d1.state = "needs_you"; d1.holder = { kind: "session", sid: "site", name: "site-lead" };
+    d1.ask = { item_id: "qa", sid: "lead", kind: "question", text: q, choices: ["Yes", "No"] };
+    st.sessions.find((x) => x.session_id === "lead").thread.push({ role: "agent", text: `asked: ${q}`, at_ms: t0 });
+    st.items.push({ id: "qa", session_id: "lead", project: "cue", harness: "claude", kind: "question", status: "pending", desk: true, tool_name: "AskUserQuestion",
+      tool_input: { desk_item: "d1", questions: [{ question: q, options: [{ label: "Yes" }, { label: "No" }] }] }, created_ms: t0 });
+  }, q);
+  await page.locator('.dk-items [data-desk-item="d1"]').click();
+  const foot = page.locator(".dk-right .dk-ask");
+  await foot.locator("[data-pick]", { hasText: "Yes" }).click();
+  await foot.locator('[data-act="submit-answers"]').click();
+  await cue.called("respond");
+  // Its holder goes back to work and the lead hears your answer, as Cue tells it.
+  await cue.change((st, q) => {
+    st.items = st.items.filter((i) => i.id !== "qa");
+    const d1 = st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d1");
+    d1.state = "working"; d1.ask = null;
+    st.sessions.find((x) => x.session_id === "site").state = "working";
+    st.sessions.find((x) => x.session_id === "lead").thread.push({ role: "you", cue: true, kind: "answer", text: `Your ASK about #d1: ${q}\nThe answer: Yes`, at_ms: Date.now() });
+  }, q);
+  const card = itemPage(page).locator('[data-desk-chat="site"] [data-mg="lead-ask"]');
+  await expect(card).toHaveCount(1);
+  await expect(card.locator(".ask-q")).toHaveText(q);
+  await expect(card.locator(".mg-who")).toHaveText("web-lead");
+  await expect(card.locator(".mg-tag")).toHaveText("Asked you");
+  await expect(card.locator(".mg-st")).toContainText("Yes");
+  await expect(card.locator(".ask-by")).toHaveText(/^You · /);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/cue-desk-item-answered-ask.png` });
+  // Much later: the lead's last few messages no longer hold it, and nothing of this window's remembers it. Cue's log
+  // still does, and the card stays.
+  await cue.override("session_log_page", ({ sessionId, beforeMs }, q) => (sessionId !== "lead" ? [] : [
+    { role: "agent", text: `asked: ${q}`, at_ms: Date.now() - 7200000 },
+    { role: "you", text: "answered: Yes", decision: true, at_ms: Date.now() - 7100000 },
+    { role: "you", cue: true, kind: "answer", text: `Your ASK about #d1: ${q}\nThe answer: Yes`, at_ms: Date.now() - 7100000 + 5 },
+  ].filter((e) => e.at_ms < beforeMs)), q);
+  await page.evaluate(() => { deskAnswers.clear(); deskAskLogs.clear(); older.delete("lead"); });
+  await cue.change((st) => { st.sessions.find((x) => x.session_id === "lead").thread = [{ role: "agent", text: "On it.", at_ms: Date.now() }]; });
+  await expect(card).toHaveCount(1);
+  await expect(card.locator(".ask-q")).toHaveText(q);
+  await expect(card.locator(".ask-by")).toHaveText("You · 1h ago");
+});

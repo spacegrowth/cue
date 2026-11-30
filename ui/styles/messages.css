@@ -103,6 +103,8 @@ button.mg-id:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
 .mg.ask.answered { background: none; border-color: transparent; padding-inline: 0; }
 .mg.ask.answered .mg-tag { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
 .mg.ask.answered .mg-id, .mg.ask.answered .mg-chip { background: var(--panel-2); }
+/* Who answered it and when (#1124), after the answer. */
+.mg.ask .ask-by { font-weight: 400; }
 /* A tool's command in an ask. */
 .mg-code { margin: 0; padding: 9px 12px; border-radius: var(--radius-btn); background: var(--slab); color: var(--on-slab); font: var(--type-button) / 1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 
