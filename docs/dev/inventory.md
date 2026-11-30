@@ -15,11 +15,11 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 204 (3 sync) |
-| Lock declarations (static or field) | 136 |
-| Lock acquisitions | 333 |
+| Lock declarations (static or field) | 138 |
+| Lock acquisitions | 337 |
 | Lock-graph edges | 65 |
 | Spawn sites | 99 |
-| External calls: fs / db / process / notify / login / socket | 631 / 477 / 83 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 645 / 477 / 81 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -278,6 +278,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hosted/host_link.rs::HostLink.waiting` | `Mutex<HashMap<u64,Sender<Result<Value,Failed>>>>` | "cue-host link: waiting" (5 sites) |
 | `hosted/host_link.rs::HostLink.routes` | `Mutex<HashMap<String,Route>>` | "cue-host link: routes" (3 sites) |
 | `hosted/host_link.rs::HostLink.on_back` | `Mutex<Option<Box<dynFn()+Send+Sync>>>` | "cue-host link: on back" (2 sites) |
+| `hosted/host_link.rs::HostLink.key` | `Mutex<Option<String>>` | "cue-host link: key" (2 sites) |
 | `hosted/hosts.rs::Hosts.link` | `Mutex<Option<Arc<HostLink>>>` | "hosts: link" (5 sites) |
 | `hosted/hosts.rs::Hosts.failed_at` | `Mutex<Option<Instant>>` | "hosts: link tried" (3 sites) |
 | `hosted/machine_host.rs::P` | `OnceLock<Mutex<HashSet<String>>>` | — |
@@ -322,6 +323,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `install/self_install.rs::STARTING` | `Mutex<()>` | "self_install.starting" (1 sites) |
 | `ipc/restore.rs::WAITING` | `std::sync::Mutex<Vec<String>>` | "WAITING" (2 sites) |
 | `ipc/restore.rs::BUSY` | `std::sync::Mutex<Vec<String>>` | "BUSY" (2 sites) |
+| `ipc/settings.rs::PICKED` | `std::sync::Mutex<Vec<std::path::PathBuf>>` | "files you picked" (2 sites) |
 | `locking/held.rs::HOLDERS` | `Mutex<Option<HashMap<(usize,ThreadId),Holder>>>` | — |
 | `locking/held.rs::WAITERS` | `Mutex<Option<HashMap<u64,Waiter>>>` | — |
 | `locking/report.rs::RECENT` | `Mutex<Option<Recent>>` | — |
@@ -557,7 +559,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (631)
+### fs (645)
 
 | In | Call | Times |
 |---|---|---|
@@ -783,6 +785,12 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hook/scratch.rs::tree_clean` | Path::is_dir | 1 |
 | `hook/scratch.rs::tree_clean` | read_dir | 1 |
 | `hook/scratch.rs::tree_clean` | symlink_metadata | 1 |
+| `hosted/host_key.rs::load` | read_to_string | 1 |
+| `hosted/host_key.rs::random` | File::open | 1 |
+| `hosted/host_key.rs::store` | DirBuilder::new | 1 |
+| `hosted/host_key.rs::store` | OpenOptions::new | 1 |
+| `hosted/host_key.rs::store` | remove_file | 1 |
+| `hosted/host_key.rs::store` | rename | 1 |
 | `hosted/machine_host.rs::carried` | Path::is_dir | 1 |
 | `hosted/machine_host.rs::expected_sum` | read_to_string | 2 |
 | `hosted/machine_host.rs::put` | read | 1 |
@@ -847,6 +855,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `install/live_ui.rs::current_in` | Path::is_dir | 1 |
 | `install/live_ui.rs::current_in` | read_to_string | 1 |
 | `install/live_ui.rs::file_in` | read | 1 |
+| `install/live_ui.rs::files_under` | Path::is_dir | 1 |
+| `install/live_ui.rs::files_under` | Path::is_file | 1 |
+| `install/live_ui.rs::files_under` | read_dir | 1 |
+| `install/live_ui.rs::files_under` | symlink_metadata | 1 |
 | `install/live_ui.rs::kept_in` | Path::exists | 1 |
 | `install/live_ui.rs::kept_in` | remove_dir_all | 1 |
 | `install/live_ui.rs::running` | read_to_string | 1 |
@@ -917,7 +929,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/settings.rs::image_data` | canonicalize | 1 |
 | `ipc/settings.rs::image_data` | metadata | 1 |
 | `ipc/settings.rs::image_data` | read | 1 |
+| `ipc/settings.rs::image_roots` | Path::canonicalize | 2 |
 | `ipc/settings.rs::link_target` | Path::exists | 1 |
+| `ipc/settings.rs::picked` | canonicalize | 1 |
 | `lib.rs::connect_main` | Path::exists | 1 |
 | `locking/report.rs::append_capped` | metadata | 1 |
 | `locking/report.rs::append_capped` | rename | 1 |
@@ -1062,6 +1076,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `server/mod.rs::move_from_old_folder` | read_dir | 1 |
 | `server/mod.rs::move_from_old_folder` | remove_file | 1 |
 | `server/mod.rs::move_from_old_folder` | rename | 1 |
+| `server/mod.rs::parent_of` | read_to_string | 1 |
 | `server/mod.rs::serve` | Permissions::from_mode | 1 |
 | `server/mod.rs::serve` | remove_file | 1 |
 | `server/mod.rs::serve` | set_permissions | 1 |
@@ -1539,7 +1554,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (83)
+### process (81)
 
 | In | Call | Times |
 |---|---|---|
@@ -1559,7 +1574,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/pr.rs::Hub::net_git` | (program computed) | 1 |
 | `desk/hub/landing/remote_item.rs::Hub::fetch_from_machine` | (program computed) | 1 |
 | `desk/lands.rs::run_steps_seen` | (program computed) | 1 |
-| `desk/lands_plan.rs::read_at` | git | 1 |
 | `desk/look.rs::Git::run` | (program computed) | 1 |
 | `desk/look.rs::github` | (program computed) | 2 |
 | `extensions.rs::ext_reveal` | /usr/bin/open | 1 |
@@ -1598,7 +1612,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `safe_git.rs::run_bytes` | (program computed) | 1 |
 | `safe_git.rs::run_env` | (program computed) | 1 |
 | `safe_git.rs::run_said` | (program computed) | 1 |
-| `server/mod.rs::procs` | /bin/ps | 1 |
 | `terminal/dictation.rs::start` | (program computed) | 1 |
 | `terminal/focus/agents.rs::agents_installed` | (program computed) | 1 |
 | `terminal/focus/apps.rs::activate_app` | open | 1 |

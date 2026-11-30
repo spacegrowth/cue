@@ -225,7 +225,7 @@ static PICKED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new
 /// Note a file you picked (its real path), the last 50 kept.
 pub(crate) fn picked(path: &str) {
     let Ok(real) = std::fs::canonicalize(path) else { return };
-    let mut l = PICKED.lock().unwrap_or_else(|e| e.into_inner());
+    let mut l = crate::locking::lock(&PICKED, "files you picked");
     l.retain(|p| p != &real);
     l.push(real);
     let over = l.len().saturating_sub(50);
@@ -249,7 +249,7 @@ fn image_roots(hub: &Hub) -> Vec<std::path::PathBuf> {
     dirs.extend(crate::logs::repos::known_roots());
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from).and_then(|h| h.canonicalize().ok());
     let mut out: Vec<std::path::PathBuf> = dirs.into_iter().filter_map(|d| d.canonicalize().ok()).filter(|d| d.parent().is_some() && Some(d) != home.as_ref()).collect();
-    out.extend(PICKED.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned());
+    out.extend(crate::locking::lock(&PICKED, "files you picked").iter().cloned());
     out.sort();
     out.dedup();
     out
@@ -376,8 +376,8 @@ mod tests {
         assert!(!image_allowed(&real(session.join("shots/a.png")), &[dir.join("proj")]), "a folder's name as a prefix isn't inside it");
         // Picked in the file picker: readable wherever it is.
         picked(&elsewhere.join("secret.png").display().to_string());
-        assert!(PICKED.lock().unwrap().contains(&real(elsewhere.join("secret.png"))));
-        PICKED.lock().unwrap().clear();
+        assert!(crate::locking::lock(&PICKED, "files you picked").contains(&real(elsewhere.join("secret.png"))));
+        crate::locking::lock(&PICKED, "files you picked").clear();
         std::fs::remove_dir_all(&dir).ok();
     }
 

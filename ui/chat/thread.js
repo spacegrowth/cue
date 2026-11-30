@@ -262,11 +262,11 @@ function peerMsgBand(sid, e) {
   const who = (known && nameOf(known, out ? e.to : e.from)) || (out ? e.to : e.from) || "another session";
   const tile = `<span class="dk-band-tile" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3-3"/><path d="M20 16H6l3 3"/></svg></span>`;
   const proj = e.project && e.project !== who ? `<span class="dk-band-by">· ${esc(e.project)}</span>` : "";
-  const me = esc(nameOf(sid, sessionOf(sid)?.project) || "This session");
+  const meHtml = esc(nameOf(sid, sessionOf(sid)?.project) || "This session");
   // Where it went (#1171, as #1123's band says it): "→ <this session>" after who sent it.
-  const where = out ? "" : `<span class="dk-band-to">→ <b>${me}</b></span>`;
-  const head = `${tile}<span class="dk-band-desk">${out ? "To" : "From"} ${esc(who)}</span>${proj}${where}${e.at_ms != null ? `<span class="dk-band-age">${ago(e.at_ms)}</span>` : ""}`;
-  const st = !out ? `<span class="dk-band-st">${me} answers it below; you don't need to.</span>`
+  const whereHtml = out ? "" : `<span class="dk-band-to">→ <b>${meHtml}</b></span>`;
+  const head = `${tile}<span class="dk-band-desk">${out ? "To" : "From"} ${esc(who)}</span>${proj}${whereHtml}${e.at_ms != null ? `<span class="dk-band-age">${ago(e.at_ms)}</span>` : ""}`;
+  const st = !out ? `<span class="dk-band-st">${meHtml} answers it below; you don't need to.</span>`
     : e.sent === "answered" ? `<span class="dk-band-ok"><i></i>Answered${e.answered_ms ? ` · ${ago(e.answered_ms)} ago` : ""}</span>`
     : e.sent === "failed" ? `<span class="dk-band-st dk-band-fail">Didn't send${e.why ? `: ${esc(e.why)}` : ""}</span>`
     : e.sent === "waiting" ? `<span class="dk-band-st">Waiting for its answer</span>`
