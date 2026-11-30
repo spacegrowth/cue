@@ -1,6 +1,6 @@
 // #1027, a crew member's chat is built from the same parts as a Desk session's: the one header, its quiet line starting
 // with the model (chatMetaLine, #1007) then whose crew and what it's on; the one tab row in the Desk's order (Chat,
-// Activity, Decisions, Files; it has no agents or scripts of its own); and the box under it.
+// Decisions, Scripts, Files since #1149: no Activity, its Desk lines are its lead's); and the box under it.
 import { test, expect, openDesk } from "./cue.mjs";
 
 test("a crew member's header, tabs and box match a Desk session's", async ({ page, cue }) => {
@@ -46,7 +46,7 @@ test("a crew member's header, tabs and box match a Desk session's", async ({ pag
   // The same tab row, in the same order, less the tabs a crew member has none of.
   const tabs = await crew.locator(".dkn-stabs .dkn-stab").allInnerTexts();
   const words = (xs) => xs.map((x) => x.trim().split(/\s/)[0]);
-  expect(words(tabs)).toEqual(["Chat", "Activity", "Decisions", "Files"]);
+  expect(words(tabs)).toEqual(["Chat", "Decisions", "Scripts", "Files"]);
   expect(words(sessTabs).filter((w) => words(tabs).includes(w))).toEqual(words(tabs));
   // Its box under it, as a session's page has.
   await expect(crew.locator(".composer")).toBeVisible();

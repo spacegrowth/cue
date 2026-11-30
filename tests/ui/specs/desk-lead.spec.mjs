@@ -310,7 +310,7 @@ test("a lead opens with its crew; a crew member with where it is, and the box go
   await expect(pane.locator(".dk-crew .dk-mb")).toHaveCount(2);
   await expect(page.locator(".dk-right .foot:not(.held) .composer textarea")).toHaveAttribute("placeholder", "Reply…");
   await pane.locator('[data-desk-crew="id-search"]').click();
-  // Its own page (no panel): its name, whose crew and the item it's on, Chat · Files · Activity tabs.
+  // Its own page (no panel): its name, whose crew and the item it's on, Chat · Decisions · Scripts · Files tabs.
   const crew = page.locator('.dk-right .dkn-crew[data-desk-page="crew"]');
   await expect(crew.locator(".dkh-n")).toHaveText("search-centre");   // the Desk's one header since #865 (a1c241a979)
   // Its page took the Items list's place (#666): it names the item it's on, where the list's lit row did.

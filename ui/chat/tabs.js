@@ -88,8 +88,9 @@ const chatTabFilesFor = (c) => ({
     return { head: `${deskNum(i)} · ${i.title || ""}`, files, names: files?.length ? [] : names, cwd: deskItemFolder(i) || "" };
   }),
 });
-/** Tab `id` (Agents or Scripts) on a Desk chat: the registry's page in the Desk's own pane (.dk-pane, its scroll kept
- *  by session and tab), as Files and Activity are there. */
+/** Tab `id` (Decisions, Agents or Scripts) on a Desk chat: the registry's page in the Desk's own pane (.dk-pane, its
+ *  scroll kept by session and tab), as Files and Activity are there; a short page fills it, so the box stays at the
+ *  foot (#1149). */
 const chatTabDeskPane = (id) => ({ id, page: (c) => `<div class="dk-pane dkn-sbg" data-scroll-key="sbg:${esc(c.sid)}:${id}">${CHAT_TABS[id].page(c)}</div>` });
 /** The judgment calls tab Decisions lists for `c`: the surface's own (`c.calls`), else Desk `c.d`'s open ones. */
 const chatTabCalls = (c) => (c.calls ? c.calls(c) : deskOpenCalls(c.d)) || [];

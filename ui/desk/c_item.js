@@ -167,14 +167,17 @@ const deskCSessTabs = chatTabOf;
  *  No panel: Stop and the rest are in the bar, the files in their tab. */
 /** A crew member's page in the new layout (desk/thread.js deskCrewPane), built from every chat's parts (#1027): back,
  *  the one header (its name with its state, Stop it and ⋯; on the quiet line its model and tokens, chatMetaLine, then
- *  whose crew and what it's on); the one tab row in the Desk's order, Chat (its steps), Activity (its lead's Desk lines),
- *  Decisions (its own DECIDED lines) and Files (what it changed); and the box to its lead. No panel. */
+ *  whose crew and what it's on); the one tab row, Chat (its steps), Decisions (its own DECIDED lines), Scripts (the
+ *  commands it ran) and Files (what it changed), as its view from the Agents tab (#1149); and the box to its lead. */
 function deskCCrewPage({ lead, key, t, it, leadName, back, word, dot, acts, h, main, files, d, foot }) {
   const k = `crew:${lead}:${key}`;
   // The one tab row (chat/tabs.js), its pages the member's own: its steps, its lead's Desk lines, its calls, what it changed.
+  // The same tabs as its view from the Agents tab (chat/helpers.js agentTabs, #1149): no Activity (its Desk lines are
+  // its lead's). Each page a .dk-pane, so a short one fills the page and the box stays at the foot.
+  const pane = (id) => (html) => `<div class="dk-pane dk-crewtab" data-scroll-key="c${id}:${esc(k)}">${html}</div>`;
   const { row: tabs, page } = chatTabs(k, [{ id: "chat", page: () => main },
-    { id: "activity", page: () => { const rows = dkActivityOf(lead); return `<div class="dk-pane dkn-sfiles" data-scroll-key="cact:${esc(k)}">${rows.length ? `<div class="dk-prows">${rows.map((r) => deskActPanelRow({ at: r.at, line: r }, d)).join("")}</div>` : `<div class="dk-quiet">Nothing yet.</div>`}</div>`; } },
-    "decisions", "files"], { files, sid: k, d, calls: () => chatTabSessCalls({ sid: lead, d, item: null }).filter((x) => x.by === t.name) });
+    { id: "decisions", page: (c) => pane("decs")(CHAT_TABS.decisions.page(c)) },
+    agentScriptsTab(lead, h, pane("scripts")), "files"], { files, sid: k, d, calls: () => chatTabSessCalls({ sid: lead, d, item: null }).filter((x) => x.by === t.name) });
   const body = page();
   // The Desk's one header (deskHead, #865), its quiet line as every chat's (chatMetaLine, #1007): model and tokens first.
   const head = deskHead({ kind: "crew", mark: "Crew", name: esc(t.name), state: word, acts,
@@ -248,7 +251,7 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
     // it as on the Board too: a hand-off on its way, not just where it is. Its agents are on the box (below).
     return `${btwPanel(sid)}<div class="dk-chat" data-desk-chat="${esc(sid)}">${empty}${rows}${where ? keyed(where, "where") : ""}</div>`;
   };
-  const { id: tab, row: tabs, page } = chatTabs(sid, [{ id: "chat", page: chat }, "activity", "decisions", chatTabDeskPane("agents"), chatTabDeskPane("scripts"), "files"], { sid, s, d, item, calls: chatTabSessCalls });
+  const { id: tab, row: tabs, page } = chatTabs(sid, [{ id: "chat", page: chat }, "activity", chatTabDeskPane("decisions"), chatTabDeskPane("agents"), chatTabDeskPane("scripts"), "files"], { sid, s, d, item, calls: chatTabSessCalls });
   const main = page();
   // Its agents on the box, as on the Board (chat/pane.js paneFoot, agents.js boardAgents, step 5 of
   // docs/chat-surfaces-inventory.md): out of the chat's scroll, so they stay put however far up you read. Not while its

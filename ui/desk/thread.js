@@ -148,7 +148,8 @@ function deskCrewPane(lead, agent, d, foot = "") {
   const size = t.stat || (shown.length ? plural(shown.length, "file") : ""), sofar = [size, diff].filter(Boolean).join(" · ");
   const files = shown.length ? `<div class="dk-files">${shown.map(esc).join(" · ")}</div>` : "";
   // data-bg-scroll (app/render.js): it opens at its end and follows new steps there; scrolled up, it keeps your place.
-  const main = `<div class="dk-pane dk-crewpg" data-scroll-key="${skey}" data-bg-scroll="${skey}">${chat}${deskCCrewStatus(t, working, asks, word)}</div>`;
+  // .ag-tabbed (chat/helpers.js): its bullets' red "N failed" opens its Scripts tab (#1149).
+  const main = `<div class="dk-pane dk-crewpg ag-tabbed" data-ag-key="${esc(`crew:${lead}:${key}`)}" data-scroll-key="${skey}" data-bg-scroll="${skey}">${chat}${deskCCrewStatus(t, working, asks, word)}</div>`;
   const back = deskOpen?.kind === "crew" && deskOpen.from?.kind === "sessions" ? `<button class="dk-back" data-desk-chat-back>‹ All sessions</button>` : deskBack(leadName, lead);
   // The new layout: no panel. Its name and where it stands over Chat · Activity · Decisions · Files tabs, Stop it and ⋯ by its name.
   return deskCCrewPage({ lead, key, t, it, leadName, back, word, dot, acts: `${stop}${more}`, h, main, files: deskCrewFilesFor(lead, t), d, foot });

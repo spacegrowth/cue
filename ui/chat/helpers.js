@@ -492,21 +492,28 @@ const agentRuns = (h) => (h?.items || []).filter((x) => x.t === "step" && x.kind
  *  its count red "N failed" when one did) and Files (what it changed, the one diff page on its files). No Activity:
  *  its Desk lines are its lead's. */
 function agentTabs(sid, h, t, chat) {
-  const key = agentTabKey(sid, h), runs = agentRuns(h), bad = runs.filter((x) => x.bad).length;
-  const scriptsPage = () => {
-    if (!runs.length) return `<div class="dim" data-key="none">${helperRunning(h) ? "It hasn't run a command yet." : "It ran no commands."}</div>`;
-    const line = (x) => stepLine(sid, { ...x, result: x.result || (x.bad ? "failed" : "") }, false, true);
-    return `<div class="bg-view-meta" data-key="meta"><span>${runs.length} command${runs.length === 1 ? "" : "s"}</span>${bad ? `<span class="bad">${bad} failed</span>` : ""}</div><div class="stx ag-runs" data-key="runs"><div class="stx-steps">${runs.map(line).join("")}</div></div>`;
-  };
+  const key = agentTabKey(sid, h);
   const ctx = { sid, d: typeof deskForSession === "function" ? deskForSession(sid) : null, item: null, files: deskCrewFilesFor(sid, t),
     calls: () => chatTabSessCalls({ sid, d: ctx.d, item: null }).filter((x) => x.by === t.name) };
   const tabs = chatTabs(key, [
     { id: "chat", page: () => `<div class="ag-tabbed" data-key="chat" data-ag-key="${esc(key)}">${chat}</div>` },
     { id: "decisions", page: (c) => `<div data-key="decs">${CHAT_TABS.decisions.page(c)}</div>` },
-    { id: "scripts", badge: () => (bad ? `<span class="stab-n bad">${bad} failed</span>` : runs.length ? `<span class="stab-n">${runs.length}</span>` : ""), page: () => `<div data-key="scripts">${scriptsPage()}</div>` },
+    agentScriptsTab(sid, h, (html) => `<div data-key="scripts">${html}</div>`),
     "files",
   ], ctx, { look: "agent" });
   return tabs;
+}
+/** A crew member's Scripts tab, on both its pages (this view and the Desk's crew page, desk/c_item.js deskCCrewPage):
+ *  the commands it ran (its "run" steps; `h` null when Cue has no feed of it: none), how each ended, a failed one red;
+ *  its count red "N failed" when one did. `wrap(html)`: the surface's own box round the page. */
+function agentScriptsTab(sid, h, wrap) {
+  const runs = agentRuns(h), bad = runs.filter((x) => x.bad).length;
+  const page = () => {
+    if (!runs.length) return `<div class="dim" data-key="none">${h && helperRunning(h) ? "It hasn't run a command yet." : "It ran no commands."}</div>`;
+    const line = (x) => stepLine(sid, { ...x, result: x.result || (x.bad ? "failed" : "") }, false, true);
+    return `<div class="bg-view-meta" data-key="meta"><span>${runs.length} command${runs.length === 1 ? "" : "s"}</span>${bad ? `<span class="bad">${bad} failed</span>` : ""}</div><div class="stx ag-runs" data-key="runs"><div class="stx-steps">${runs.map(line).join("")}</div></div>`;
+  };
+  return { id: "scripts", badge: () => (bad ? `<span class="stab-n bad">${bad} failed</span>` : runs.length ? `<span class="stab-n">${runs.length}</span>` : ""), page: () => wrap(page()) };
 }
 /** A click on a crew member's view's tab, or on its red "N failed" (the steps' count, its chat's bullets' too): that tab. */
 if (typeof document !== "undefined") document.addEventListener("click", (e) => {

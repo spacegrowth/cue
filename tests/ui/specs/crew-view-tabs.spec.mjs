@@ -113,3 +113,50 @@ test("with Bullets with a clock on, the bullets' red failed count opens Scripts 
   await expect(v.locator('[data-ag-tab="scripts"]')).toHaveAttribute("aria-selected", "true");
   await expect(v.locator(".ag-runs .stx-line")).toHaveCount(2);
 });
+
+// The Desk's crew page (opened from its row under a session in the left column) has the same tabs, and a short tab
+// fills the page: the box stays at the foot, where it is on Chat, not right under a short list.
+test("the Desk's crew page has the same tabs; a short tab fills the page and the box stays at the foot", async ({ page, cue }) => {
+  await cue.open("desk");
+  await crew(cue, false);
+  await openDesk(page);
+  await page.evaluate(() => deskShow({ kind: "crew", lead: "host", agent: "a-grid" }));
+  const pg = page.locator('.dk-right .dkn-crew[data-desk-page="crew"]');
+  await expect(pg.locator(".dkn-stabs .dkn-stab")).toHaveText(["Chat", "Decisions", "Scripts1 failed", /^Files/]);
+  const box = pg.locator(".composer");
+  await expect(box).toBeVisible();
+  const bottom = async () => {
+    const [b, p] = await Promise.all([box.boundingBox(), pg.boundingBox()]);
+    return Math.round(p.y + p.height - (b.y + b.height));
+  };
+  const onChat = await bottom();
+  // Decisions: one call, a short list; the box is where it was on Chat, the list's pane fills the space above it.
+  await pg.locator('[data-desk-c-stab="decisions"]').click();
+  await expect(pg.locator("[data-chat-decs]")).toContainText("Kept the footer's height");
+  await expect(pg.locator("[data-chat-decs]")).not.toContainText("Left the header alone");
+  expect(await bottom()).toBe(onChat);
+  const [pane, list, foot] = await Promise.all([pg.locator(".dk-crewtab").boundingBox(), pg.locator("[data-chat-decs]").boundingBox(), box.boundingBox()]);
+  expect(pane.height).toBeGreaterThan(list.height + 100);
+  expect(foot.y - (pane.y + pane.height)).toBeLessThan(40);
+  // Scripts: its commands, the failed one red; the box still at the foot.
+  await pg.locator('[data-desk-c-stab="scripts"]').click();
+  await expect(pg.locator(".ag-runs .stx-line")).toHaveCount(2);
+  await expect(pg.locator(".ag-runs .stx-line").first()).toHaveClass(/\bbad\b/);
+  expect(await bottom()).toBe(onChat);
+  await expect(pg.locator("[title]")).toHaveCount(0);
+});
+
+test("a Desk session's short Decisions tab fills the page too: the box stays at the foot", async ({ page, cue }) => {
+  await cue.open("desk");
+  await crew(cue, false);
+  await openDesk(page);
+  await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
+  const pg = page.locator('.dk-right .dkn-sp[data-desk-page="session"]');
+  const box = pg.locator(".composer");
+  const bottom = async () => { const [b, p] = await Promise.all([box.boundingBox(), pg.boundingBox()]); return Math.round(p.y + p.height - (b.y + b.height)); };
+  await expect(box).toBeVisible();
+  const onChat = await bottom();
+  await pg.locator('[data-desk-c-stab="decisions"]').click();
+  await expect(pg.locator("[data-chat-decs]")).toContainText("Kept the footer's height");
+  expect(await bottom()).toBe(onChat);
+});
