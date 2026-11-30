@@ -120,14 +120,12 @@ pub(crate) fn copy_said(st: &mut Store, project: &str, by: &By, id: &str, repo: 
 pub(crate) fn prepare_named(t: &ItemTree, id: &str) -> Result<(String, String), String> {
     exclude_trees(&t.repo);
     let _ = git("", &t.repo, &[], &["worktree", "prune"]);
-    let path = t.path.clone();
-    if std::path::Path::new(&path).exists() {
-        // Left by a Cue that stopped: used again when it's on this branch, else left as it is.
-        let on = git("", &path, &[], &["branch", "--show-current"]).map(|b| b.trim().to_string()).unwrap_or_default();
-        if on != t.branch {
-            return Err(format!("{path} is there already (for #{id}'s copy)"));
-        }
-    } else {
+    // Left by a Cue that stopped: used again when it's a copy of its own on this branch (a `.git` of its own: a stray
+    // folder without one reads as the main checkout). Anything else there is left as it is, and the copy goes in the
+    // first free folder beside it (#1134).
+    let own = crate::desk::hub::landing::tree_files::is_copy_on(&t.repo, &t.path, &t.branch);
+    let path = if own { t.path.clone() } else { crate::desk::hub::landing::tree_files::free_path(&t.repo, &t.path, id) };
+    if !own {
         if let Some(parent) = std::path::Path::new(&path).parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }

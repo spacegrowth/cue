@@ -110,6 +110,26 @@ fn a_session_given_an_item_in_another_repo_gets_a_copy_of_that_repo() {
     assert!(copy.starts_with(&second), "a copy of the second repository, not the Desk's: {}", copy.display());
 }
 
+/// #1134: a stray folder where Cue would put the copy (one git reads as the main checkout, no `.git` of its own) is
+/// left as it is, and the item gets its copy in the next free folder.
+#[test]
+fn a_stray_folder_where_the_copy_would_go_is_left_alone_and_the_copy_goes_beside_it() {
+    let w = World::new();
+    let dir = main_repo(&w);
+    let second = second_repo(&dir);
+    let stray = second.join(".claude/worktrees/desk-1");
+    std::fs::create_dir_all(&stray).unwrap();
+    assert_eq!(git(&stray, &["rev-parse", "--show-toplevel"]).trim(), second.to_string_lossy(), "git reads it as the main checkout");
+    let (_, _, project, _, _) = desk_routing_in(&w, &dir, &second, "ROUTE: #new -> new | repo: {repo} | why: its code is there");
+    let it = item(&w, &project, "Login screen");
+    let id = it["id"].as_str().unwrap().to_string();
+    let copy = copy_of(&it);
+    assert_eq!(copy, second.join(format!(".claude/worktrees/desk-1-{id}")), "{it}");
+    assert_eq!(git(&copy, &["branch", "--show-current"]).trim(), format!("desk/{id}"));
+    assert!(copy.join("app/lib.rs").is_file(), "a whole copy of the second repository");
+    assert!(stray.is_dir() && std::fs::read_dir(&stray).unwrap().next().is_none(), "the stray folder is left as it was");
+}
+
 #[test]
 fn a_repo_that_isnt_one_is_refused_and_the_lead_told_why() {
     let w = World::new();

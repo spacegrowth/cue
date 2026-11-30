@@ -47,8 +47,8 @@ pub(crate) fn rev(repo: &str, what: &str) -> Option<String> {
 }
 
 /// Copy `t` made (or made again) for item `id` from the main line's tip, on its own branch: the commit it starts
-/// from, and its folder. A copy left at `t.path` (Cue stopped as it removed it) is removed first only when it holds no
-/// work; one with work stays, and this copy goes beside it (`desk-<n>-<id>`).
+/// from, and its folder. Anything already at `t.path` (a copy left by a Cue that stopped, a stray folder git reads as
+/// the main checkout) is never touched: this copy goes in the first free folder beside it (`free_path`, #1134).
 pub(crate) fn prepare(t: &ItemTree, id: &str) -> Result<(String, String), String> {
     if t.keep {
         return crate::desk::hub::landing::named_copy::prepare_named(t, id);
@@ -60,18 +60,18 @@ pub(crate) fn prepare(t: &ItemTree, id: &str) -> Result<(String, String), String
     let base = rev(&t.repo, &onto).ok_or("no main line")?;
     exclude_trees(&t.repo);
     let _ = git("", &t.repo, &[], &["worktree", "prune"]);
-    let mut path = t.path.clone();
-    if std::path::Path::new(&path).exists() {
-        if left_has_work(&t.repo, &path, &base) {
-            eprintln!("cue: desk: {path} has work in it: left as it is");
-            path = format!("{}-{id}", t.path);
-            if std::path::Path::new(&path).exists() && left_has_work(&t.repo, &path, &base) {
-                return Err(format!("{} and {path} both have work in them", t.path));
-            }
+    // Its own copy left by a Cue that stopped (a copy git lists, on its branch): used again as it is, its work kept,
+    // starting where its branch left the main line.
+    if is_copy_on(&t.repo, &t.path, &t.branch) {
+        let from = git("", &t.repo, &[], &["merge-base", &t.branch, &base]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or(base);
+        if crate::desk::hub::lead::checks::builds_this_cue(&t.repo) {
+            link_shared(&t.repo, &t.path);
         }
-        if std::path::Path::new(&path).exists() {
-            remove(&ItemTree { path: path.clone(), branch: String::new(), ..t.clone() });
-        }
+        return Ok((from, t.path.clone()));
+    }
+    let path = free_path(&t.repo, &t.path, id);
+    if path != t.path {
+        eprintln!("cue: desk: {} is there already: left as it is, #{id}'s copy goes in {path}", t.path);
     }
     if let Some(parent) = std::path::Path::new(&path).parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -98,19 +98,8 @@ pub(crate) fn from_kept(t: &ItemTree, k: &KeptTree) -> Result<(String, String), 
     if !std::path::Path::new(&k.path).join(".git").exists() {
         return Err(format!("its kept copy at {} is gone", k.path));
     }
-    let mut path = t.path.clone();
-    if std::path::Path::new(&path).exists() {
-        let (_, onto) = main_checkout(&t.repo).ok_or("no main checkout")?;
-        let main = rev(&t.repo, &onto).ok_or("no main line")?;
-        if left_has_work(&t.repo, &path, &main) {
-            path = format!("{}-{}", t.path, k.id);
-            if std::path::Path::new(&path).exists() {
-                return Err(format!("{} and {path} are both in use", t.path));
-            }
-        } else {
-            remove(&ItemTree { path: path.clone(), branch: String::new(), ..t.clone() });
-        }
-    }
+    // Whatever is at its slot already stays as it is; it goes in the first free folder beside it (#1134).
+    let path = free_path(&t.repo, &t.path, &k.id);
     git_said("", &t.repo, &[], &["worktree", "move", &k.path, &path]).map_err(|e| crate::desk::hub::landing::git::because("git worktree move failed".into(), &e))?;
     if crate::desk::hub::lead::checks::builds_this_cue(&t.repo) {
         link_shared(&t.repo, &path);
@@ -138,18 +127,32 @@ pub(crate) fn kept_diff(k: &KeptTree) -> String {
     git("", &k.repo, &[], &["diff", "--no-color", "--no-ext-diff", "--no-textconv", &base, &work]).unwrap_or_default()
 }
 
-/// Whether a copy left at `path` (its item's start unknown) holds work: a change not committed, a commit not on the
-/// main line (`main`), or a folder git can't read with anything in it.
-pub(crate) fn left_has_work(repo: &str, path: &str, main: &str) -> bool {
-    // Not a copy of its own (no `.git` there: git would read the main checkout around it instead).
-    let head = std::path::Path::new(path).join(".git").exists().then(|| rev(path, "HEAD")).flatten();
-    let Some(head) = head else {
-        return std::fs::read_dir(path).map(|mut d| d.next().is_some()).unwrap_or(false);
+/// Whether `path` is a copy of `repo` git lists (a `.git` of its own: a stray folder without one reads as the main
+/// checkout), on `branch`.
+pub(crate) fn is_copy_on(repo: &str, path: &str, branch: &str) -> bool {
+    !branch.is_empty()
+        && !same_dir(path, repo)
+        && std::path::Path::new(path).join(".git").is_file()
+        && git("", path, &[], &["branch", "--show-current"]).is_some_and(|b| b.trim() == branch)
+}
+
+/// Where a new copy for item `id` goes: `want`, else the first of `want-<id>`, `want-<id>-2`, … that's free (#1134).
+/// Free means nothing on disk there (a folder of any kind, a file, a link) and no copy git lists there; whatever is in
+/// the way is left as it is, never cleared or removed.
+pub(crate) fn free_path(repo: &str, want: &str, id: &str) -> String {
+    // A path as git lists it: canonical where it exists (a temp folder's /private, say), else its folder's.
+    let canon = |p: &str| {
+        let at = std::path::Path::new(p.trim_end_matches('/'));
+        std::fs::canonicalize(at).ok().or_else(|| Some(std::fs::canonicalize(at.parent()?).ok()?.join(at.file_name()?))).unwrap_or_else(|| at.to_path_buf())
     };
-    let changed = git("", path, &[], &["status", "--porcelain", "--", ".", ":(exclude)node_modules", ":(exclude)src-tauri/target"]);
-    let Some(changed) = changed else { return true };
-    let on_main = matches!(crate::safe_git::run("", repo, &[], &["merge-base", "--is-ancestor", &head, main]), Ok((_, 0)));
-    !changed.trim().is_empty() || !on_main
+    let listed: Vec<std::path::PathBuf> = git("", repo, &[], &["worktree", "list", "--porcelain"])
+        .map(|s| s.lines().filter_map(|l| l.strip_prefix("worktree ")).map(canon).collect())
+        .unwrap_or_default();
+    let taken = |p: &str| std::fs::symlink_metadata(p).is_ok() || listed.contains(&canon(p));
+    if !taken(want) {
+        return want.to_string();
+    }
+    (1..).map(|n| if n == 1 { format!("{want}-{id}") } else { format!("{want}-{id}-{n}") }).find(|p| !taken(p)).unwrap_or_default()
 }
 
 /// Whether item `it` is still finishing in the landing line in its copy at `path`.
@@ -450,6 +453,28 @@ mod tests {
         git(&repo, &["worktree", "add", "-q", "-b", "desk/1", copy.to_str().unwrap()]);
         let t = ItemTree { repo: repo.to_string_lossy().into(), path: copy.to_string_lossy().into(), branch: "desk/1".into(), ..Default::default() };
         (dir, t)
+    }
+
+    /// #1134: a new copy's folder skips anything in the way (a stray folder, a file, a copy git lists that's gone
+    /// from disk) and touches none of it.
+    #[test]
+    fn a_new_copy_goes_in_the_first_free_folder_and_leaves_whats_there() {
+        let (dir, t) = repo_and_copy("free");
+        let repo = t.repo.clone();
+        let at = |p: &str| format!("{repo}/.claude/worktrees/{p}");
+        assert_eq!(super::free_path(&repo, &at("desk-2"), "7"), at("desk-2"), "free: used as it is");
+        assert_eq!(super::free_path(&repo, &t.path, "7"), at("desk-1-7"), "a copy git lists is skipped");
+        std::fs::create_dir_all(at("desk-3")).unwrap();
+        std::fs::write(at("desk-3-7"), "a file\n").unwrap();
+        // A copy git still lists (locked, so no prune clears it) whose folder is gone.
+        git(Path::new(&repo), &["worktree", "add", "-q", "-b", "gone", &at("desk-3-7-2")]);
+        git(Path::new(&repo), &["worktree", "lock", &at("desk-3-7-2")]);
+        std::fs::remove_dir_all(at("desk-3-7-2")).unwrap();
+        let _ = git(Path::new(&repo), &["worktree", "prune"]);
+        assert_eq!(super::free_path(&repo, &at("desk-3"), "7"), at("desk-3-7-3"));
+        assert!(Path::new(&at("desk-3")).is_dir() && Path::new(&at("desk-3-7")).is_file(), "what's in the way stays");
+        assert!(super::is_copy_on(&repo, &t.path, "desk/1") && !super::is_copy_on(&repo, &at("desk-3"), "main"), "a stray folder is no copy");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     fn during_snapshot(step: &'static str, f: impl FnOnce() + 'static) {
