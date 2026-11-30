@@ -894,6 +894,8 @@ impl Hub {
         // The install the Desk shows, whoever started it (desk/hub/landing/install_shown.rs): not held up by a tick.
         self.desk_install_watch();
         let Some(_claim) = Claim::take(self, "tick") else { return };
+        // Items to check a follow-up fix landed for since, not in the app yet: back to waiting for the install (#1160).
+        self.follow_ups_tick();
         self.finish_tick();
         // Pull requests open for review: read once a minute (desk/hub/landing/pr.rs).
         self.desk_pr_tick();

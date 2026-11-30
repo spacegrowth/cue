@@ -292,3 +292,43 @@ fn install_now_while_held_installs_the_tip_and_the_item_is_to_check_after() {
     super::desk_commit::tick(&w);
     assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
 }
+
+/// #1160: a follow-up fix landed on an item that's to check, the app not having it yet: back under Waiting to install
+/// at that commit, and to check again once an install has it. A commit that only names it leaves it as it is.
+#[test]
+fn a_follow_up_fix_on_an_item_to_check_waits_to_install_till_the_app_has_it() {
+    let w = World::new();
+    let (fake, dir, project, id) = done_since_running(&w, &["ui/desk.js"]);
+    let first = git(&dir, &["rev-parse", "HEAD"]).trim().to_string();
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
+    // Another item's commit that only names it: nothing changes.
+    std::fs::create_dir_all(dir.join("docs")).unwrap();
+    std::fs::write(dir.join("docs/notes.md"), format!("builds on #{id}\n")).unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", &format!("Another item, building on #{id}'s rule (#9{id})")]);
+    super::desk_commit::tick(&w);
+    let shown = item(&w, &project, "Header jumps");
+    assert_eq!((shown["state"].as_str(), shown["finish"]["commit"].as_str()), (Some("to_check"), Some(first.as_str())), "{shown}");
+    // Its follow-up, changing the app: waiting to install, at that commit.
+    std::fs::write(dir.join("src-tauri/desk.rs"), "// the follow-up fix\n").unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-q", "-m", &format!("Header jumps: the mark shows once (#{id})")]);
+    let fix = git(&dir, &["rev-parse", "HEAD"]).trim().to_string();
+    super::desk_commit::tick(&w);
+    let shown = item(&w, &project, "Header jumps");
+    assert_eq!((shown["state"].as_str(), shown["finish"]["step"].as_str(), shown["finish"]["commit"].as_str()), (Some("finishing"), Some("queued"), Some(fix.as_str())), "{shown}");
+    let why = w.hub().read(|st| crate::desk::hub::landing::finish::under_way(st, &id));
+    assert_eq!(why.as_deref(), Some("is committed and waiting for the next install"));
+    // Installed: to check again.
+    w.hub().desk_install_now(&id).unwrap();
+    assert_eq!(fake.started().iter().map(|(_, c, _)| c.clone()).collect::<Vec<_>>(), vec![fix.clone()]);
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "finishing", "being installed, not to check yet");
+    fake.goes("installed", "");
+    fake.runs(&fix);
+    super::desk_commit::tick(&w);
+    let shown = item(&w, &project, "Header jumps");
+    assert_eq!((shown["state"].as_str(), shown["finish"]["commit"].as_str()), (Some("to_check"), Some(fix.as_str())), "{shown}");
+    // Nothing more landed: it stays to check.
+    super::desk_commit::tick(&w);
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
+}

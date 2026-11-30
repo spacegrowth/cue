@@ -1,6 +1,7 @@
 //! Landing an item's work: finishing, committing, trees and copies, installing, PRs, and the git underneath.
 
 pub(crate) mod finish;
+pub(crate) mod follow_up;
 pub(crate) mod commit;
 pub(crate) mod committed;
 pub(crate) mod trees;
