@@ -413,22 +413,7 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   // Settings → Chat → "Bullets with a clock" (#1027): its steps as every chat's bullets (render.js bulletsBlock), one
   // for each thing it said with the steps after it; your and Cue's words between them, in place.
   const bul = !!h && stepsBullets() && items.slice(0, end).concat(sooner).length > 0;
-  if (bul) {
-    const segs = [];
-    items.slice(0, end).concat(sooner).forEach((x, i) => {
-      const theirs = x.t !== "step" && notOwn(x);
-      if (theirs) { segs.push({ html: theirs }); return; }
-      if (!segs.length || segs.at(-1).html != null) segs.push({ items: [] });
-      segs.at(-1).items.push([x, i]);
-    });
-    const tk = `${sid}|ag:${key}`, open = turnOpen(tk, true), all = turnAllOpen(tk), at = h.started_ms || items[0]?.at_ms || 0;
-    const last = segs.findLastIndex((g) => g.items);
-    segs.forEach((g, n) => {
-      if (g.html != null) { out.push(g.html); return; }
-      const turn = { at_ms: at, items: g.items.map(([x]) => x), more: h.more || 0 };
-      out.push(bulletsBlock(sid, turn, { live: running, open, all, key: tk, bk: `ag:${n}`, items: g.items, steps: turn.items.filter((x) => x.t === "step"), first: n === segs.findIndex((y) => y.items), fold: "", say: null, now: running && n === last, plain: true }));
-    });
-  }
+  if (bul) out.push(...agentBullets(sid, h, key, items.slice(0, end).concat(sooner), running, notOwn));
   if (!bul) runs.forEach((r, n) => {
     const theirs = r.say && notOwn(r.say);
     if (theirs) { out.push(theirs); return; }
@@ -442,6 +427,25 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   if (reply) out.push(`<div class="bg-view-reply" data-key="reply"${fwd("reply", reply)}><span class="bg-view-k">Its answer</span><div class="msg">${md(reply)}</div></div>`);
   for (const x of later) if (x.t !== "step") out.push(notOwn(x));
   return `<div class="ag-chat">${out.join("")}</div>`;
+}
+/** An agent's steps and words as every chat's bullets (render.js bulletsBlock, #1027): one for each thing it said with
+ *  the steps after it; your and Cue's words between them, in place (`notOwn` draws those, "" for its own words). */
+function agentBullets(sid, h, key, list, running, notOwn) {
+  const segs = [], out = [];
+  list.forEach((x, i) => {
+    const theirs = x.t !== "step" && notOwn(x);
+    if (theirs) { segs.push({ html: theirs }); return; }
+    if (!segs.length || segs.at(-1).html != null) segs.push({ items: [] });
+    segs.at(-1).items.push([x, i]);
+  });
+  const tk = `${sid}|ag:${key}`, open = turnOpen(tk, true), all = turnAllOpen(tk), at = h.started_ms || h.items[0]?.at_ms || 0;
+  const last = segs.findLastIndex((g) => g.items);
+  segs.forEach((g, n) => {
+    if (g.html != null) { out.push(g.html); return; }
+    const turn = { at_ms: at, items: g.items.map(([x]) => x), more: h.more || 0 };
+    out.push(bulletsBlock(sid, turn, { live: running, open, all, key: tk, bk: `ag:${n}`, items: g.items, steps: turn.items.filter((x) => x.t === "step"), first: n === segs.findIndex((y) => y.items), fold: "", say: null, now: running && n === last, plain: true }));
+  });
+  return out;
 }
 /** One agent in full, in place of the chat: who it is, and its chat (agentChatHtml: what it was asked, what it did,
  *  its answer). Read-only: there's no messaging a background agent, so no box; the foot says whose turn it runs in,
