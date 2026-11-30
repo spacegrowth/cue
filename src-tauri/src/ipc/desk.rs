@@ -92,6 +92,12 @@ pub(crate) async fn desk_model_set(hub: State<'_, Arc<Hub>>, desk: String, model
     with_hub(&hub, move |h| h.desk_model_set(&desk, &model)).await?
 }
 
+/// What the Desk's landing runs, resolved (#1128): its steps' commands, their sources, scripts missing, push and release.
+#[tauri::command]
+pub(crate) async fn desk_lands_plan(hub: State<'_, Arc<Hub>>, desk: String) -> Result<serde_json::Value, String> {
+    with_hub(&hub, move |h| h.desk_lands_plan(&desk)).await?
+}
+
 /// How work lands' Remove old working folders: the Desk's repository looked at now, its old copies and their size.
 #[tauri::command]
 pub(crate) async fn desk_old_copies_list(hub: State<'_, Arc<Hub>>, desk: String) -> Result<crate::hub::OldCopies, String> {

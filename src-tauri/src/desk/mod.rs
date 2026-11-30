@@ -12,6 +12,9 @@ pub(crate) mod lead_skills;
 pub mod holds;
 pub(crate) mod hub;
 pub(crate) mod lands;
+pub(crate) mod lands_plan;
+#[cfg(test)]
+mod lands_plan_tests;
 pub(crate) mod ways;
 pub(crate) mod look;
 pub(crate) mod look_rows;

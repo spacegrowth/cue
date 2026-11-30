@@ -52,6 +52,7 @@ function landsChange(desk, tab) {
   // Ask me first is on When it's done now (#943), opened in place.
   lands = ldfInit({ desk, tab: tab === "ask" ? "done" : tab || landsTabLast, askOpen: tab === "ask", edit: {}, set: { ...l.set }, steps, ab, mach, model, landsOn });
   lands.ways = ldwInit(l);
+  landsPlanRead(lands);
   lands.was = { ways: ldwCopy(lands.ways), set: { ...lands.set }, steps: { ...steps }, ticks: ab ? [...ab.stored] : null, mach: mach ? { list: [...mach.list], folders: { ...mach.folders }, at: { ...mach.at } } : null, model, landsOn };
   renderMain();
 }
@@ -89,7 +90,7 @@ function landsWhereNote() {
 /** The Desk whose settings show Ask me before for `project`, if any. */
 const landsDeskFor = (project) => (state.desk?.projects || []).find((d) => d.lead && d.lands && (d.ask_before?.project || d.workspace_project || d.lands.project) === project);
 /** The tabs, New Desk's steps after its first (#943 option F); the last one looked at opens next time. */
-const LD_TABS = [["tests", "Tests and checks"], ["done", "When it's done"], ["ways", "Ways to land"], ["crew", "Crew"], ["where", "Where it works"], ["more", "More"]];
+const LD_TABS = [["tests", "Tests and checks"], ["done", "When it's done"], ["ways", "Ways to land"], ["runs", "What runs"], ["crew", "Crew"], ["where", "Where it works"], ["more", "More"]];
 let landsTabLast = "tests";
 /** Where it works' and More's choices: those that can be picked, and those not built yet (shown, saying so). One the
  *  folder rules out isn't shown: the Desk's `why` says why. */
@@ -459,6 +460,53 @@ document.addEventListener("input", (e) => {
   if (t.localName === "textarea") t.rows = Math.max(t.rows, landsRows(t.value));
   if (was !== landsChanged(lands)) { const f = document.querySelector(".ld-dialog .ld-foot"); if (f) f.outerHTML = landsFoot(); }
 }, true);
+/** What runs (#1128, desk/lands_plan.rs): the landing as saved, each step's exact command and where it comes from,
+ *  read when the screen opens. `plan`: null while it's read, { v } once read, { err }. */
+function landsPlanRead(a) {
+  a.plan = null;
+  invoke("desk_lands_plan", { desk: a.desk }).then(
+    (v) => { if (lands === a) { a.plan = { v }; renderMain(); } },
+    (e) => { if (lands === a) { a.plan = { err: String(e) }; renderMain(); } },
+  );
+}
+/** What a step does beyond checking, in words. */
+const LDP_KIND = { production: "Deploys to production", preview: "Dev or preview deploy", release: "Releases", install: "Updates the Cue you're using" };
+/** The steps of a Desk's landing that run a script its repository doesn't have. */
+const landsPlanMissing = (v) => (v?.ways || []).flatMap((w) => (w.steps || []).filter((s) => s.missing?.length).map((s) => ({ way: w.name, many: v.ways.length > 1, ...s })));
+/** Over every tab while a step runs a script that isn't there: items won't land till it's changed. */
+function landsPlanWarn() {
+  const ms = landsPlanMissing(lands.plan?.v);
+  if (!ms.length) return "";
+  const lines = ms.map((s) => `<div>The step <b>${esc(s.name)}</b>${s.many ? ` (${esc(s.way)})` : ""} ${esc(s.missing[0].why)}.</div>`).join("");
+  const see = lands.tab === "runs" ? "" : `<button type="button" class="ld-lk" data-ld-tab="runs">See what runs</button>`;
+  return `<div class="ld-warn" role="alert" data-ld-missing>${lines}<div class="ld-warn-t">No item lands until it's changed or the script is added.</div>${see}</div>`;
+}
+/** One step: its name, the command it runs, where it comes from and what it does beyond checking. */
+function landsPlanStep(s) {
+  const kind = LDP_KIND[s.kind] ? `<span class="dkw-tag ld-run-kind" data-ld-kind="${esc(s.kind)}">${esc(LDP_KIND[s.kind])}</span>` : "";
+  const miss = (s.missing || []).map((m) => `<div class="ld-run-miss">Missing: ${esc(m.why)}</div>`).join("");
+  return `<div class="ld-run" data-ld-run="${esc(s.phase)}"><div class="ld-run-h"><b>${esc(s.name)}</b>${kind}</div><div class="ld-mono ld-run-cmd">${esc(s.cmd)}</div><div class="ld-hint">From ${esc(s.from)}</div>${miss}</div>`;
+}
+/** The What runs tab. */
+function landsPlanPane() {
+  const p = lands.plan;
+  if (!p) return `<div class="ld-q"><div class="ld-hint">Reading what runs…</div></div>`;
+  if (p.err) return `<div class="ld-q"><div class="ld-hint">Couldn't read what runs: ${esc(p.err)}</div></div>`;
+  const v = p.v, many = (v.ways || []).length > 1;
+  const sec = (label, body) => `<div class="ld-q"><div class="ld-label">${esc(label)}</div>${body}</div>`;
+  const ways = (v.ways || []).map((w) => {
+    const of = (ph) => (w.steps || []).filter((s) => s.phase === ph).map(landsPlanStep).join("");
+    const check = of("check") || `<div class="ld-hint">${esc(w.check_note || "Nothing runs before it lands.")}</div>`;
+    const after = of("after") || `<div class="ld-hint">Nothing runs: it's done once it's on main.</div>`;
+    const head = many ? `<div class="ld-q ld-run-way"><div class="ld-label">${esc(w.name)}${w.default ? ` <span class="dkw-tag ld-way-def">Default</span>` : ""}</div></div>` : "";
+    return `<div data-ld-plan-way="${esc(w.name)}">${head}${sec("Before it lands", check)}${sec("Once it's on main", after)}</div>`;
+  }).join("");
+  const note = landsSetChanged(lands) ? `<div class="ld-hint ld-tabnote">As saved: Save to see your changes here.</div>` : "";
+  const away = v.read ? "" : `<div class="ld-hint ld-tabnote">This Desk's folder isn't on this Mac, so its scripts aren't looked at here.</div>`;
+  return `${note}${away}${ways}${sec("Onto main", `<div class="ld-hint">${esc(v.onto)}</div>`)}
+    ${sec("Sent to GitHub", `<div class="ld-mono ld-run-cmd">${esc(v.push)}</div><div class="ld-hint">From ${esc(v.push_from)}</div>`)}
+    ${sec("Released", `<div class="ld-hint" data-ld-release>${esc(v.release)}</div>`)}`;
+}
 function landsHtml() {
   if (!lands) return "";
   const d = deskOf(lands.desk), l = d?.lands;
@@ -473,6 +521,7 @@ function landsHtml() {
     tests: `${why}<div data-ld-sec="lands">${ldfTests(lands)}</div>`,
     done: `<div data-ld-sec="lands">${ldfDone(lands)}</div>`,
     ways: `<div data-ld-sec="ways">${ldwPane(lands)}</div>`,
+    runs: `<div data-ld-sec="runs">${landsPlanPane()}</div>`,
     crew: `<div data-ld-sec="crew">${ldfCrew(lands)}</div>`,
     where: `${why}<div data-ld-sec="lands">${part("where")}</div>${landsMach()}${landsOnRow()}${landsAtOnce(l)}${landsModelRow()}`,
     more: `<div data-ld-sec="lands">${part("waits")}</div>${landsOld()}`,
@@ -483,7 +532,7 @@ function landsHtml() {
     <div class="sheet-head"><h3 class="move-title" id="ld-title">Settings for ${esc(name)}</h3><span class="grow"></span><kbd class="ld-esc" data-ld="close" role="button" aria-label="Close">Esc</kbd></div>
     <div class="set-tabs seg ld-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" class="${tab === k ? "on" : ""}" aria-selected="${tab === k}" data-ld-tab="${k}">${t}</button>`).join("")}</div>
     <div class="ld-hint ld-intro">Kept in Cue, not in the project. Save keeps what you changed on every tab.</div>
-    <div class="sheet-body" data-ld-pane="${tab}">${pane}</div>${landsFoot()}</div></div>`;
+    <div class="sheet-body" data-ld-pane="${tab}">${landsPlanWarn()}${pane}</div>${landsFoot()}</div></div>`;
 }
 /** Save and Cancel under the screen; leaving with changes unsaved asks there first. */
 function landsFoot() {

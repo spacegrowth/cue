@@ -23,7 +23,7 @@ test("Settings has a Ways to land tab: the Desk's own way, Add a way starting as
   await withWays(cue, false);
   await openWays(page);
   const dlg = page.locator(".ld-dialog"), ways = dlg.locator(".ld-way");
-  await expect(dlg.locator("[data-ld-tab]")).toHaveText(["Tests and checks", "When it's done", "Ways to land", "Crew", "Where it works", "More"]);
+  await expect(dlg.locator("[data-ld-tab]")).toHaveText(["Tests and checks", "When it's done", "Ways to land", "What runs", "Crew", "Where it works", "More"]);
   await expect(dlg.locator('[data-ld-tab="ways"]')).toHaveAttribute("aria-selected", "true");
   // Calm with one way: its name, that it's the default, where its steps are; then Add a way and how to ask the lead.
   await expect(ways).toHaveCount(1);

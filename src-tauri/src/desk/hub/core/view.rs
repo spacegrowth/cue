@@ -372,6 +372,20 @@ impl Hub {
         Ok(m)
     }
 
+    /// What Desk `desk`'s landing runs, resolved (#1128, desk/lands_plan.rs): each step's command and where it comes
+    /// from, the scripts it runs that its repository doesn't have, how it goes onto main and when it's sent. Read from
+    /// the Desk's folder on this Mac only (a folder on another machine is never looked at here); never with a lock held.
+    pub(crate) fn desk_lands_plan(&self, desk: &str) -> Result<Value, String> {
+        let folder = self.read(|st| desk_folder(st, desk));
+        if !folder.is_empty() {
+            crate::logs::repos::first_look(&folder);
+        }
+        let top = crate::logs::repos::facts(&folder).and_then(|f| f.top).map(|t| t.to_string_lossy().to_string()).unwrap_or_default();
+        let place = crate::desk::lands::place_of(&folder);
+        let cue = !top.is_empty() && crate::desk::hub::lead::checks::builds_this_cue(&top);
+        Ok(crate::desk::lands_plan::plan_in(&crate::config::load(), desk, place, &top, cue))
+    }
+
     /// With `machine` (and `machine_folder`) in it, where the Desk's new sessions start is saved first (#597,
     /// desk/machine_pref.rs); sent with nothing else, how work lands is left as it is.
     pub(crate) fn desk_lands_set(&self, desk: &str, lands: &Value) -> Result<Value, String> {

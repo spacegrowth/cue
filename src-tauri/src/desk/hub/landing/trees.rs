@@ -653,6 +653,14 @@ impl Hub {
     /// Its check, once per state of the main line it's checked on (a wait doesn't run it again): Some when its turn
     /// ends here (the check failed and it went back).
     fn land_check(&self, id: &str, it: &DeskItem, t: &ItemTree, merged: &str, squash: &str) -> Option<Landed> {
+        // A step of its check or of what follows on main runs a script main plus the item doesn't have (#1128): back
+        // to its holder before anything is run or reaches main.
+        let way = self.read(|st| st.desk.item(id).map(|i| i.way.clone())).unwrap_or_default();
+        let l = crate::desk::lands::lands_of_way(crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &way);
+        if let Some(why) = crate::desk::lands_plan::missing_on(&l, &t.repo, squash) {
+            self.desk_land_back(it, &why, "check_failed", &why);
+            return Some(Landed::Done);
+        }
         let checked = self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).map(|f| f.checked.clone())).unwrap_or_default();
         let mut unchecked = false;
         if checked != merged {

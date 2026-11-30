@@ -48,6 +48,17 @@ CueBridge.area("desk", (w) => {
     // Old working folders (desk_copies.rs): How work lands lists them (a Desk's `old_copies` in the world, as the
     // hub finds them); yes removes them.
     desk_old_copies_list: ({ desk: id }) => deskOf(id).old_copies || { copies: [], kb: 0 },
+    // What runs (desk/lands_plan.rs, #1128): a Desk's `lands_plan` in the world, as the hub resolves it; else its own
+    // way's steps from its setting, each from this Desk's settings, nothing missing.
+    desk_lands_plan: ({ desk: id }) => {
+      const d = deskOf(id), set = d.lands?.set || {};
+      if (d.lands_plan) return d.lands_plan;
+      const step = (phase) => (s) => ({ phase, name: (s.match(/^\[([^\]]+)\]/) || [])[1] || s, cmd: s.replace(/^\[[^\]]+\]\s*/, ""), from: "this Desk's settings", kind: "", missing: [] });
+      const steps = [...(set.check === "command" ? (set.check_steps || []).map(step("check")) : []), ...(set.after === "command" ? (set.after_steps || []).map(step("after")) : [])];
+      return { ways: [{ name: "Standard", own: true, default: true, steps, check_note: set.check === "command" ? "" : "Nothing runs before it lands: it lands as not checked." }],
+        onto: "One commit onto main, named after the item.", push: "git push origin main, once you say yes; you're asked each time.", push_from: "Cue's usual for this folder",
+        release: "Never: landing doesn't tag, release or publish anything.", missing: 0, read: true };
+    },
     desk_old_copies: ({ desk: id, yes }) => {
       const d = deskOf(id), o = d.old_copies;
       if (!yes) return { removed: 0, kb: 0, kept: [] };
