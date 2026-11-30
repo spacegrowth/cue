@@ -92,7 +92,7 @@ impl Hub {
         // mid-turn and could be lost. Kept in Cue instead, as the box does, and sent when the turn ends.
         let busy = self.read(|st| reply_busy(st, &sid));
         // A hosted one only while its Claude runs (paused, the reply starts a turn).
-        let busy = busy && (!it.origin.hosted || self.hosted().running(&sid));
+        let busy = busy && (!it.origin.hosted || self.hosted_for(&sid).running(&sid));
         let it = if busy {
             match self.keep_reply(it, id, &sid, text, &saved) {
                 Ok(kept) => return Ok(kept),
@@ -237,9 +237,9 @@ impl Hub {
             // Only a turn under way is stopped. Claude starting up (a paused session woken by your message) has
             // your message next in its input: an interrupt now would end the turn it starts before it begins.
             let mid_turn = self.read(|st| st.sessions.state(session_id).as_deref() == Some("working"));
-            if mid_turn && self.hosted().running(session_id) {
+            if mid_turn && self.hosted_for(session_id).running(session_id) {
                 self.write(|st| st.hosted_stopped.insert(session_id.to_string(), false));
-                if let Err(e) = self.hosted().interrupt(session_id) {
+                if let Err(e) = self.hosted_for(session_id).interrupt(session_id) {
                     self.write(|st| st.hosted_stopped.remove(session_id));
                     eprintln!("cue: couldn't stop hosted session {session_id}: {e}");
                 }
@@ -405,7 +405,7 @@ impl Hub {
         if let Some(done) = self.run_own_command(session_id, typed) {
             return done;
         }
-        let mut busy = busy && self.hosted().running(session_id);
+        let mut busy = busy && self.hosted_for(session_id).running(session_id);
         if busy && !now {
             match self.keep(session_id, typed, saved, held.is_some())? {
                 Some(kept) => return Ok(kept),
@@ -581,7 +581,7 @@ impl Hub {
         debug_assert!(command.starts_with('/'), "not a slash command: {command}");
         // A hosted session has no terminal: the command goes to its Claude as a message, which runs it itself.
         if origin.hosted {
-            return self.hosted().send(&origin.session_id, command).map(|_| "Cue".to_string());
+            return self.hosted_for(&origin.session_id).send(&origin.session_id, command).map(|_| "Cue".to_string());
         }
         self.keys().type_into(origin, command)
     }

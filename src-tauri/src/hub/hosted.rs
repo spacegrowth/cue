@@ -38,6 +38,12 @@ impl Hub {
         &*self.ports.hosted
     }
 
+    /// The hosted port for session `sid`, once that session is picked up at launch: not every other one too (#1109).
+    pub(crate) fn hosted_for(&self, sid: &str) -> &dyn crate::hosted::Hosted {
+        self.picking_up.wait_for(sid);
+        &*self.ports.hosted
+    }
+
     /// Whether `e` is part of the turn a hosted Claude reports for Cue's `/rename` (its start, its one line, its end),
     /// which isn't shown: the rename is no work of its own. Anything else (a step, a question) means it isn't.
     fn renaming_turn(&self, sid: &str, e: &HostedEvent) -> bool {
@@ -108,9 +114,14 @@ impl Hub {
         }
         let model = crate::config::load()["codex_models"][&origin.session_id].as_str()
             .filter(|_| agent == Agent::Codex).map(str::to_string).or_else(|| with.model.clone());
+        // A resume waits only for that session's pickup at launch (#1109); a new one for the whole pickup, as before.
+        let port = match &start {
+            Start::Resume(id) => self.hosted_for(id),
+            _ => self.hosted(),
+        };
         let spec = Spec { agent, cwd: origin.cwd.clone().into(), start, permissions: with.permissions.clone(), model, args, program: Program::Agent, machine: origin.machine.clone() };
         let base = self.session_cost(&origin.session_id).unwrap_or(0.0);
-        let started: crate::hosted::Started = self.hosted().start(&spec, self.hosted_report(origin.clone(), base))?;
+        let started: crate::hosted::Started = port.start(&spec, self.hosted_report(origin.clone(), base))?;
         crate::desk::lead_skills::mark(&origin.session_id, desk_skills.is_some());
         crate::desk::lead_skills::mark(&started.session_id, desk_skills.is_some());
         let transcript_path = match started.transcript {
@@ -207,8 +218,8 @@ impl Hub {
             let message = crate::uploads::with_paths(typed, &there);
             let config = crate::config::load();
             match config["codex_models"][sid].as_str().filter(|_| o.harness == "codex") {
-                Some(model) => self.hosted().send_with_model(sid, &message, model),
-                None => self.hosted().send(sid, &message),
+                Some(model) => self.hosted_for(sid).send_with_model(sid, &message, model),
+                None => self.hosted_for(sid).send(sid, &message),
             }
         });
         self.handed_over(sid, text, &handed, woke, wake_failed);
@@ -238,7 +249,7 @@ impl Hub {
             Some(pid)
         });
         let message = peer_words(from_name, body);
-        let handed = self.hosted().send(sid, &message);
+        let handed = self.hosted_for(sid).send(sid, &message);
         let keep = crate::config::context_keep();
         self.write(|st| match &handed {
             Ok(()) => st.sessions.note_peer_from(sid, sender, body, keep),
@@ -294,7 +305,7 @@ impl Hub {
     /// selection, before a message goes to it: the process it now runs as. Nothing to do for one that runs (None).
     pub(crate) fn wake_hosted(&self, origin: &Origin) -> Result<Option<i32>, String> {
         let sid = origin.session_id.as_str();
-        if self.hosted().running(sid) {
+        if self.hosted_for(sid).running(sid) {
             return Ok(None);
         }
         let woken = self.resume_hosted_as(origin)?;
@@ -343,8 +354,16 @@ impl Hub {
     /// back and, mid-turn, shows as working again; what it said while Cue was away comes in as it would have, and
     /// an ask it still waits on is a card again.
     pub(crate) fn reattach_hosted(&self) {
-        let hosted: Vec<Origin> = self.read(|st| st.sessions.all().into_iter().map(|s| s.origin).filter(|o| o.hosted).collect());
+        let (mut hosted, leads): (Vec<Origin>, std::collections::HashSet<String>) = self.read(|st| {
+            let hosted = st.sessions.all().into_iter().map(|s| s.origin).filter(|o| o.hosted).collect();
+            (hosted, st.desk.lead.values().map(|l| l.sid.clone()).collect())
+        });
+        // The Desk leads first, then this Mac's, then the machines' (a round trip away): a message waits only for its
+        // own session's pickup (#1109), and these are the ones written to first after a restart.
+        hosted.sort_by_key(|o| (!leads.contains(&o.session_id), !o.machine.is_empty()));
         for o in hosted {
+            // However this one goes, what waits on it goes after (picking_up.rs).
+            let _picked = super::picking_up::Picked(&self.picking_up, &o.session_id);
             let Some(agent) = Agent::named(&o.harness) else { continue };
             let spec = Spec { agent, cwd: o.cwd.clone().into(), start: Start::Resume(o.session_id.clone()), permissions: String::new(), model: None, args: vec![], program: Program::Agent, machine: o.machine.clone() };
             // Costs aren't kept across restarts: this run's count from zero, as a resumed one's does.

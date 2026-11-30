@@ -39,9 +39,11 @@ pub struct FakeHosted {
     control_answers: Mutex<std::collections::HashMap<String, Result<serde_json::Value, String>>>,
     /// How long picking up a session cue-host kept takes (ms), as it does with a round trip to the host.
     reattach_ms: Mutex<u64>,
-    /// Pickups under way now.
-    reattaching: std::sync::atomic::AtomicUsize,
-    /// Sends that reached a session while a pickup was under way.
+    /// The sessions being picked up now.
+    reattaching: Mutex<std::collections::HashSet<String>>,
+    /// The sessions picked up, in the order their pickups started.
+    reattached: Mutex<Vec<String>>,
+    /// Sends that reached a session while its pickup was under way.
     sent_mid_pickup: Mutex<Vec<(String, String)>>,
     /// The next send (only that one) is held up until this is set.
     hang: Mutex<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>>,
@@ -82,7 +84,12 @@ impl FakeHosted {
         *crate::locking::lock(&self.reattach_ms, "fake hosted pickup time") = ms;
     }
 
-    /// What was sent to a session while one was being picked up.
+    /// The sessions picked up at launch, in the order their pickups started.
+    pub fn reattached(&self) -> Vec<String> {
+        crate::locking::lock(&self.reattached, "fake hosted picked up").clone()
+    }
+
+    /// What was sent to a session while it was being picked up.
     pub fn sent_mid_pickup(&self) -> Vec<(String, String)> {
         crate::locking::lock(&self.sent_mid_pickup, "fake hosted sends mid pickup").clone()
     }
@@ -200,7 +207,7 @@ impl Hosted for FakeHosted {
             }
             self.hung.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
         }
-        if self.reattaching.load(std::sync::atomic::Ordering::SeqCst) > 0 {
+        if crate::locking::lock(&self.reattaching, "fake hosted pickups").contains(session_id) {
             crate::locking::lock(&self.sent_mid_pickup, "fake hosted sends mid pickup").push((session_id.into(), text.into()));
         }
         crate::locking::lock(&self.sent, "fake hosted sends").push((session_id.into(), text.into()));
@@ -268,9 +275,10 @@ impl Hosted for FakeHosted {
             let g = crate::locking::lock(&self.reattach_ms, "fake hosted pickup time");
             *g
         };
-        self.reattaching.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        crate::locking::lock(&self.reattached, "fake hosted picked up").push(sid.clone());
+        crate::locking::lock(&self.reattaching, "fake hosted pickups").insert(sid.clone());
         std::thread::sleep(std::time::Duration::from_millis(ms));
-        self.reattaching.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        crate::locking::lock(&self.reattaching, "fake hosted pickups").remove(&sid);
         let kept = crate::locking::lock(&self.in_host, "fake hosted under the host").contains(&sid) && self.running(&sid);
         kept.then(|| crate::hosted::Reattached { started: Some(Started { pid: FIRST_PID - 1, session_id: sid, transcript: None, in_turn: false }), go: Box::new(|| {}) })
     }

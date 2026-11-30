@@ -349,10 +349,10 @@ impl Hub {
 
     /// The session's typing gate (see `typing`). Held for seconds by design (typing, then waiting for its hook):
     /// waited on with a plain lock, not `locking::lock`, whose 5 s limit is for locks nothing holds that long.
-    /// Handed out once the hosted sessions are picked up at launch (picking_up.rs): a send never holds its gate
-    /// while it waits for that.
+    /// Handed out once the session is picked up at launch (picking_up.rs): a send never holds its gate while it waits
+    /// for that.
     fn typing_gate(&self, session_id: &str) -> std::sync::Arc<Mutex<()>> {
-        self.picking_up.wait();
+        self.picking_up.wait_for(session_id);
         let mut gates = crate::locking::lock(&self.typing, "typing gates");
         gates.entry(session_id.to_string()).or_default().clone()
     }

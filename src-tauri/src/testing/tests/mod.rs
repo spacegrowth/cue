@@ -16,6 +16,7 @@ mod desk_check_line;
 mod desk_held;
 mod desk_pause;
 mod desk_delivery;
+mod desk_sending_restart;
 mod desk_notes;
 mod desk_spec_asks;
 mod desk_spec_messages;

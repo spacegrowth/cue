@@ -100,7 +100,7 @@ pub(crate) fn resume_hosted(h: &Arc<Hub>, p: crate::sessions::Parked, message: &
     let woken = h.resume_hosted_as(&o)?;
     h.unparked(p, woken, message.trim());
     if !message.trim().is_empty() {
-        h.hosted().send(&sid, message.trim())?;
+        h.hosted_for(&sid).send(&sid, message.trim())?;
     }
     Ok("Resumed, hosted in Cue".into())
 }
