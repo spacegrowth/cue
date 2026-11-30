@@ -924,9 +924,43 @@ fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec<(String, S
         out.push_str(&if why.is_empty() { " | RESUME it when it should go on".to_string() } else { format!(" | paused: {why}") });
     }
     item_wait(st, it, &mut out);
+    item_question(st, it, full, &mut out);
     if full { item_details(it, &mut out) } else { item_short(it, &mut out) }
     item_refused(it, failed, told);
     out
+}
+
+/// Item `it` (as shown) waiting on the user: what it waits on, said (#1136), so the lead can answer it (ANSWER) or
+/// bring it to the user without opening the session's chat. Its holder's question or card with its choices, the
+/// question its turn ended on, or the lead's own ASK; in its short line cut to a few hundred characters.
+fn item_question(st: &Store, it: &DeskItem, full: bool, out: &mut String) {
+    if it.state != "needs_you" {
+        return;
+    }
+    let lead = st.desk.lead.get(&it.project).map(|l| l.sid.as_str()).unwrap_or("");
+    let (who, text, choices) = match &it.ask {
+        Some(a) => {
+            let sid = a["sid"].as_str().unwrap_or("");
+            let who = if !lead.is_empty() && sid == lead { "your ASK" } else if a["kind"] == "question" { "its session asks" } else { "its session asks to allow" };
+            let choices: Vec<&str> = a["choices"].as_array().map(|c| c.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+            (who, a["text"].as_str().unwrap_or("").to_string(), choices)
+        }
+        None => ("its session asks", it.latest.clone(), vec![]),
+    };
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return;
+    }
+    const SHORT: usize = 300;
+    let text = if !full && text.chars().count() > SHORT {
+        format!("{}… (SHOW: #{} for all of it)", text.chars().take(SHORT).collect::<String>(), it.id)
+    } else {
+        text
+    };
+    out.push_str(&format!(" | {who}: \"{text}\""));
+    if !choices.is_empty() {
+        out.push_str(&format!(" (choices: {})", choices.join(" / ")));
+    }
 }
 
 /// Item `it`'s own wait, said (#340): with nothing else shown it read as free to start, and was nudged by hand.

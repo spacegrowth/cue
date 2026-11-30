@@ -231,6 +231,27 @@ fn the_whole_block_comes_every_twenty_messages_and_when_the_lead_asks() {
 }
 
 #[test]
+fn an_item_waiting_on_you_shows_its_open_question_in_show_and_the_block() {
+    // #1136: the question its session asked, with its choices, so the lead can answer it or bring it to you.
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let d = new_lead(&w, &project);
+    let a = w.hub().desk_add_with(&project, "bug", "Header jumps", SEE, DONE_WHEN, None, &[]).unwrap().id;
+    set_item(&w, &a, "working", Some(&h));
+    w.session(&h).prompt("work on it");
+    let _ask = w.session(&h).ask_question("Keep the old header style?", &["Keep it", "Use the new one"]);
+    w.settle();
+    let line = "its session asks: \"Keep the old header style?\" (choices: Keep it / Use the new one)";
+    ends(&w, &d, &format!("SHOW: #{a}"));
+    let told = last(&w, &d);
+    assert!(told.contains("needs you") && told.contains(line), "{told}");
+    ends(&w, &d, "SHOW: desk");
+    let told = last(&w, &d);
+    let row = told.lines().find(|l| l.starts_with(&format!("- #{a} "))).unwrap_or_default();
+    assert!(row.contains("needs you") && row.contains(line), "{told}");
+}
+
+#[test]
 fn show_lines_are_read() {
     use crate::desk::parse::{lines, Line};
     assert_eq!(lines("SHOW: #12 #13"), vec![Line::Show { ids: vec!["12".into(), "13".into()], desk: false }]);
