@@ -984,6 +984,10 @@ test("the lead's question about an item, once answered, stays in the item's chat
   await expect(card).toHaveCount(1);
   await expect(card.locator(".ask-q")).toHaveText(q);
   await expect(card.locator(".mg-who")).toHaveText("web-lead");
+  // Who asked, quiet (#1154): normal weight, the muted colour.
+  await expect(card.locator(".mg-who")).toHaveCSS("font-weight", "400");
+  const muted = await card.evaluate((el) => { const s = document.createElement("span"); s.style.color = "var(--muted)"; el.append(s); const c = getComputedStyle(s).color; s.remove(); return c; });
+  await expect(card.locator(".mg-who")).toHaveCSS("color", muted);
   await expect(card.locator(".mg-tag")).toHaveText("Asked you");
   await expect(card.locator(".mg-st")).toContainText("Yes");
   await expect(card.locator(".ask-by")).toHaveText(/^You · /);

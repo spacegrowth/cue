@@ -96,6 +96,8 @@ button.mg-id:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
    apart by its fill and weight, not capitals. */
 .mg.cue-msg .mg-tag { font: 600 var(--type-meta) var(--sans); letter-spacing: 0; text-transform: none; }
 .mg.ask .mg-tag { background: var(--deny); color: var(--on-deny); }
+/* Who asked, quiet (#1154): the question and your answer stand out, not the asker's name. */
+.mg.ask > .mg-h .mg-who { color: var(--muted); font-weight: 400; }
 .mg.ask .mg-t { -webkit-line-clamp: 3; }
 .mg.ask .mg-full, .mg.ask .mg-id, .mg.ask .mg-chip { background: var(--panel-2); }
 /* Answered: no ground and no outline (a fill is only for messages you send), lined up with the agent's words; the
