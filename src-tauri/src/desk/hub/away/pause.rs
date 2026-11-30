@@ -120,8 +120,9 @@ impl Hub {
             fx
         });
         self.desk_done(fx);
-        // Its lead hears of it, unless it said it itself.
-        let lead = self.read(|st| st.desk.lead_sid(desk).map(str::to_string).filter(|l| l != by.1 && st.sessions.get(l).is_some_and(|s| s.state != "limited")));
+        // Its lead hears of it, unless it said it itself or the Desk is closed (#1144: its lead is closing too).
+        let closed = crate::desk::hub::core::close::is_closed(desk);
+        let lead = self.read(|st| st.desk.lead_sid(desk).map(str::to_string).filter(|l| !closed && l != by.1 && st.sessions.get(l).is_some_and(|s| s.state != "limited")));
         if let Some(lead) = lead {
             let words = if on { pause_block(desk, now).unwrap_or_default() } else { "The Desk is resumed: its sessions carry on and what was held is sent. Route as usual.".to_string() };
             self.later(0, move |h| {

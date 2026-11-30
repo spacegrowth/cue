@@ -177,3 +177,53 @@ fn deleting_a_desk_only_selects_its_unshared_sessions_for_closing() {
     assert!(w.hub().desk_session_shared(&worker));
     assert!(w.hub().session_origin(&worker).is_some());
 }
+
+#[test]
+fn closing_a_desk_closes_its_sessions_at_a_safe_point_keeps_everything_and_a_new_desk_opens_it_again() {
+    let mut w = World::new();
+    let (a, lead_a) = start(&w, "Close me");
+    let (b, lead_b) = start(&w, "Stay open");
+    ends(&w, &lead_a, "Running it.");
+    ends(&w, &lead_b, "Running it.");
+    let kept = w.hub().desk_add(&a, "task", "Kept on a closed Desk", "", None).unwrap();
+    // One session at work on the Desk, one idle on it, one shared with the Desk that stays open.
+    let busy = super::team::lead(&w, "working on it");
+    let idle = super::team::lead(&w, "hello");
+    ends(&w, &idle, "Done for now.");
+    let shared = super::team::lead(&w, "shared");
+    ends(&w, &shared, "Done.");
+    for sid in [&busy, &idle, &shared] {
+        w.hub().desk_set_member(&a, sid, true).unwrap();
+    }
+    w.hub().desk_set_member(&b, &shared, true).unwrap();
+
+    let left = w.hub().desk_close(&a).unwrap();
+    w.settle();
+    assert_eq!(left, vec![busy.clone()], "only the one at work waits for its safe point");
+    assert!(w.hub().session_origin(&lead_a).is_none(), "its lead closed");
+    assert!(w.hub().session_origin(&idle).is_none(), "an idle session on it closed");
+    assert!(w.hub().session_origin(&busy).is_some(), "one at work isn't cut off");
+    assert!(w.hub().session_origin(&shared).is_some(), "a session another open Desk has stays");
+    assert!(w.hub().session_origin(&lead_b).is_some(), "the other Desk's lead stays");
+    let d = desk(&w, &a);
+    assert_eq!(d["closed"], true);
+    assert_eq!(d["items"][0]["id"], kept.id, "its items stay");
+    assert_eq!(desk(&w, &b)["closed"], false);
+    // Nothing wakes its lead while it's closed.
+    assert!(crate::ipc::desk_send_with(w.hub(), &a, "anything").is_err());
+
+    // Its turn over, the session at work closes at Cue's next try.
+    ends(&w, &busy, "Stopped where I was.");
+    w.advance(crate::desk::hub::core::close::CLOSE_AGAIN_MS);
+    assert!(w.hub().session_origin(&busy).is_none(), "closed once its turn ended");
+
+    // Kept across a restart, and a New Desk on its folder brings it back, the same Desk with its items.
+    w.relaunch();
+    assert_eq!(desk(&w, &a)["closed"], true);
+    let (again, _) = start(&w, "Close me");
+    assert_eq!(again, a, "the closed Desk opens again rather than a new one");
+    let d = desk(&w, &a);
+    assert_eq!(d["closed"], false);
+    assert_eq!(d["paused"]["on"], false);
+    assert_eq!(d["items"][0]["id"], kept.id);
+}

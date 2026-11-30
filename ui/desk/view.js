@@ -47,6 +47,8 @@ function deskBoxItem(d, o, lead, ph) {
  *  crew member, when one is). None without a live lead; a holder whose session has ended has none either. `o` what's
  *  open (null: the lead's own box, as B2's chat card always shows it, desk/b2.js). */
 function deskBox(d, o = deskOpen) {
+  // A closed Desk is only looked through (#1144): no box to anyone on it.
+  if (d.closed) return "";
   const lead = deskLeadName(d);
   // No lead, or one that has ended: no box to it (a holder's own box stays).
   if ((!deskLead(d) || deskLeadEnded(d)) && (!o || o.kind === "item" || o.kind === "addon")) return "";
@@ -194,15 +196,17 @@ function deskOpenCard(project, taskApprovals) {
 /** The chat card with nothing open: who runs the Desk (no lead yet, or Change), else the lead's chat (or the line
  *  saying it ended), or Decisions. */
 function deskRightChat(d, taskApprovals) {
+  if (d.closed && !deskLead(d)) return `<div class="dk-card dk2b-chat dk-right">${deskClosedLine(d)}</div>`;
   if (!deskLead(d) || deskPick === d.project) return deskPicker(d);
-  const ask = deskLeadEnded(d) ? null : deskLeadAsk(d);
+  const ask = deskLeadEnded(d) || d.closed ? null : deskLeadAsk(d);
   // In its chat, a reply open in Read or an agent opened in full; in its Agents or Scripts tab, the agent opened from it.
-  const ls = deskLeadEnded(d) ? null : deskLeadSession(d);
+  const ls = deskLeadEnded(d) || d.closed ? null : deskLeadSession(d);
   const rd = ls && (deskTab === "lead" || (["agents", "scripts"].includes(deskTab) && helperViewed(ls.session_id))) ? deskReader(ls, ask) : null;
   // B2 (desk/b2.js): the chat card, its place taken by what's open (deskOpenCard).
   const card = "dk-card dk2b-chat dk-right";
   if (rd) return `<div class="${card}">${rd}</div>`;
-  const ended = deskLeadEnded(d);
+  // Closed (#1144): its chat as Cue kept it, to look through, with no box under it.
+  const ended = deskLeadEnded(d) && !d.closed;
   // The one tab row (chat/tabs.js): Chat (its id "lead"), Decisions, Activity (its id "moves": the whole Desk's),
   // Agents and Scripts (its own session's background work, as the Board's tabs list it), Away.
   const tabs = chatTabs(CHAT_TAB_LEAD, [{ id: "lead", as: "chat", page: () => (ended ? deskEndedLine(d) : deskChat(d)) }, "decisions", { id: "moves", as: "activity", page: () => deskMoves(d) }, chatTabDeskPane("agents"), chatTabDeskPane("scripts"), "away"], { d, sid: deskLead(d)?.sid || "" }, { look: "lead" });
@@ -216,7 +220,7 @@ function deskRightChat(d, taskApprovals) {
   const meta = ["The Desk lead", `${open} ${open === 1 ? "item" : "items"}`, working.length ? `${working.length} working` : ""].filter(Boolean).join(" · ");
   // What Items' WAITING ON YOU holds (questions, then what's ready to check), so the strip matches it.
   const waits = (({ asks, check }) => [...asks, ...check])(deskGroups(d.project, taskApprovals));
-  const foot = ended || deskTab !== "lead" ? "" : ask ? `<div class="dk-ask">${askFoot(ask, ask.session_id, ask.harness || "claude", deskBoxKey({ project: d.project }))}</div>` : deskBox(d, null);
+  const foot = d.closed ? (deskTab === "lead" ? deskClosedLine(d) : "") : ended || deskTab !== "lead" ? "" : ask ? `<div class="dk-ask">${askFoot(ask, ask.session_id, ask.harness || "claude", deskBoxKey({ project: d.project }))}</div>` : deskBox(d, null);
   // B2: with the panel hidden (Hide panel; it opens shown), Now and Waits on you are the strip over the chat (deskB2Strip).
   const strip = deskPanelHidden("dispatcher");
   // Activity at the panel's foot (#688): its last 3 rows, the rest a click away.
@@ -233,6 +237,7 @@ const deskWorkingFor = (d) => deskSessionsOf(d.project, d).filter((r) => deskHas
 function deskLeadNow(d, waits, working, ask = null) {
   const resume = d.items.filter((i) => i.state === "needs_resume").length, paused = d.items.filter((i) => i.state === "paused").length;
   const fold = `${waits.length + (ask ? 1 : 0)} waiting · ${working.length} ${working.length === 1 ? "session" : "sessions"} working${resume ? ` · ${resume} to resume` : ""}${paused ? ` · ${paused} paused` : ""}`;
+  if (d.closed) return deskPnow({ dot: "stop", word: "Closed", say: "Nothing runs here. A New Desk on its folder opens it again.", fold });
   if (deskLeadEnded(d)) return deskPnow({ dot: "stop", word: "Ended", say: "Items stay here: resume it or pick another.", fold });
   const lead = deskLead(d), s = sessionOf(lead.sid);
   const [dot, word] = deskPstate(s);

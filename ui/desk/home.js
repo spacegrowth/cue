@@ -71,7 +71,7 @@ function deskHomeRow(d) {
   const { sessions, crew } = deskPeople(d), n = sessions.length;
   const people = `${n} session${n === 1 ? "" : "s"} · ${crew ? `${crew} crew` : "no crew"}`;
   return `<div class="dh-tr dk-desk" role="button" tabindex="0" data-desk-project="${esc(d.project)}">
-    <span class="dh-cell"><b class="dh-nm">${esc(deskName(d))}</b><span class="dh-sm dh-ab">${deskAbout(d)}</span></span>
+    <span class="dh-cell"><b class="dh-nm">${esc(deskName(d))}${d.closed ? ` <span class="dk-pz-tag dk-closed-tag">Closed</span>` : ""}</b><span class="dh-sm dh-ab">${deskAbout(d)}</span></span>
     <span class="dh-cell"><span class="dh-pj">${esc(projLabel(deskWorkspace(d)))}</span><span class="dh-sm">${people}</span></span>
     ${["task", "bug", "feature"].map((k) => deskKindCell(d, k)).join("")}<span class="dh-on">${deskOnIt(d, sessions)}</span><span class="dh-go"><button class="btn small" data-desk-delete="${esc(d.project)}" aria-label="Delete ${esc(deskName(d))}">Delete…</button></span></div>${deskDeleteConfirmation(d)}`;
 }
@@ -79,7 +79,9 @@ function deskHomeRow(d) {
 const deskSorted = () => (state.desk?.projects || []).map((x) => {
   const d = deskOf(x.project);
   return { d, need: deskWaitingItems(d).length };
-}).sort((a, b) => b.need - a.need || deskName(a.d).localeCompare(deskName(b.d))).map(({ d }) => d);
+}).sort((a, b) => !!a.d.closed - !!b.d.closed || b.need - a.need || deskName(a.d).localeCompare(deskName(b.d))).map(({ d }) => d);
+/** The Desks still open (#1144): what the top bar, the Desks menu and the Desk tab offer; a closed one is in All Desks only. */
+const deskOpenSorted = () => deskSorted().filter((d) => !d.closed);
 function deskAll() {
   const ds = deskSorted();
   const head = `<div class="dh-tr dh-hd" aria-hidden="true"><span>Desk</span><span>Project · people</span><span>Tasks</span><span>Bugs</span><span>Features</span><span>On it</span><span></span></div>`;
@@ -99,7 +101,7 @@ function deskLastSet(p) {
 /** The Desk tab with All projects picked: the Desk last open, else the first on Desk home; none yet, Desk home. */
 function deskTabOpen() {
   if (deskSelection()) return;
-  const ds = deskSorted(), p = ds.some((d) => d.project === deskLast) ? deskLast : ds[0]?.project;
+  const ds = deskOpenSorted(), p = ds.some((d) => d.project === deskLast) ? deskLast : ds[0]?.project;
   if (!p) return;
   deskSelect(p); deskOpen = null; deskTab = "lead"; deskChatEnd = true;
 }

@@ -178,6 +178,13 @@ pub(crate) async fn desk_delete(hub: State<'_, Arc<Hub>>, id: String, close_sess
     }).await?
 }
 
+/// Close Desk `id` (#1144, its lead's ⋯ → Close Desk): nothing deleted; its lead and sessions close, each at a safe
+/// point. Returns { left }: the sessions still working or asking you something, closed once they're done.
+#[tauri::command]
+pub(crate) async fn desk_close(hub: State<'_, Arc<Hub>>, id: String) -> Result<serde_json::Value, String> {
+    with_hub(&hub, move |h| h.desk_close(&id).map(|left| serde_json::json!({ "left": left }))).await?
+}
+
 #[tauri::command]
 pub(crate) async fn desk_rename(hub: State<'_, Arc<Hub>>, id: String, name: String) -> Result<(), String> {
     with_hub(&hub, move |h| h.desk_rename(&id, &name)).await?

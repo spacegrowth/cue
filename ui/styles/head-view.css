@@ -11,6 +11,8 @@
 .hv-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border-radius: var(--radius-qp); color: inherit; font: 500 var(--type-body) var(--sans); text-align: left; white-space: nowrap; }
 .hv-row:is(:hover, .at) { background: var(--panel-2); }
 .hv-row.on { background: var(--panel-2); font-weight: 700; }
+/* Close Desk (#1144): red once pressed, asking for the second press. */
+.hv-row.hv-close.armed { color: var(--deny); font-weight: 600; }
 /* A Desk's name takes the row's room up to its count, never over it (#240), every name from the same left edge; the
    Desk you're on is its lit row alone, no tick (#885). Too long: it ends in "…". The menu stops at 360px so a long
    name is cut short instead of widening it. */

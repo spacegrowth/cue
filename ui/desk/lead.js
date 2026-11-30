@@ -178,15 +178,45 @@ const isDeskLead = (sid) => !!sid && (state.desk?.projects || []).some((d) => d.
 const deskLeadName = (d) => { const l = deskLead(d); return l ? deskHolderName(l.sid, renamedNow.get(l.sid)?.name || l.name) : ""; };
 /** Whether the lead has ended (its session is gone for good). */
 const deskLeadEnded = (d) => deskLead(d)?.state === "ended";
-/** The lead's session for its chat: a live one, else a parked one's kept messages. */
+/** The lead's session for its chat: a live one, else a parked one's kept messages, else, on a closed Desk (#1144),
+ *  what Cue kept of its chat. */
 function deskLeadSession(d) {
   const l = deskLead(d);
   if (!l) return null;
   const s = sessionOf(l.sid);
   if (s) return s;
   const p = (state.parked || []).find((x) => x.session_id === l.sid);
-  return p ? { session_id: l.sid, project: p.project, harness: p.harness || "claude", thread: p.thread || [] } : null;
+  if (p) return { session_id: l.sid, project: p.project, harness: p.harness || "claude", thread: p.thread || [] };
+  return d.closed ? { session_id: l.sid, project: deskWorkspace(d), harness: "claude", thread: deskClosedLog(l.sid) } : null;
 }
+
+// ---------- Close Desk (#1144) ----------
+
+/** Whether Desk `project` is closed: its lead and sessions closed, kept in All Desks to look through. */
+const deskClosed = (project) => !!(state.desk?.projects || []).find((d) => d.project === project)?.closed;
+/** A closed Desk's lead's chat as Cue kept it, by session: its messages, [] while they load. */
+const deskClosedLogs = new Map();
+function deskClosedLog(sid) {
+  if (deskClosedLogs.has(sid)) return deskClosedLogs.get(sid);
+  deskClosedLogs.set(sid, []);
+  invoke("session_log", { sessionId: sid }).then((msgs) => { deskClosedLogs.set(sid, Array.isArray(msgs) ? msgs : []); renderMain(); }, () => {});
+  return [];
+}
+/** The Desk whose Close Desk was pressed once in the Desks menu (it asks to be pressed again), or null. */
+let deskCloseArm = null;
+/** Close Desk pressed in the Desks menu (app/head_view.js): the first press arms it, the second closes the Desk. */
+async function deskCloseDesk(project) {
+  if (deskCloseArm !== project) { deskCloseArm = project; return renderMain(); }
+  deskCloseArm = null;
+  renderMain();
+  try {
+    const r = await invoke("desk_close", { id: project });
+    const n = r?.left?.length || 0;
+    toast(n ? `Closed ${deskName(deskOf(project))}: ${n} session${n === 1 ? "" : "s"} close${n === 1 ? "s" : ""} when ${n === 1 ? "it's" : "they're"} done` : `Closed ${deskName(deskOf(project))}`);
+  } catch (e) { toast(String(e)); }
+}
+/** Where the lead's box was, on a closed Desk: that it's closed, and how it comes back. */
+const deskClosedLine = (d) => `<div class="dk-endlead dk-closedline"><p><b>${esc(deskName(d))}</b> is closed. Its items and chats stay here to look through; a New Desk on its folder opens it again.</p></div>`;
 
 /** The project's sessions to run its Desk or take an item, leads first: [{ sid, name, sub, lead }]. */
 function deskSessionsOf(project, d = deskOf(project)) {

@@ -45,6 +45,18 @@ CueBridge.area("desk", (w) => {
       }
       w.changed(); return { kept: [] };
     },
+    // Close Desk (#1144): kept, marked closed, its lead and sessions closed (none here is at work).
+    desk_close: ({ id }) => {
+      const d = deskOf(id);
+      d.closed = true;
+      const sids = [d.lead?.sid, ...(d.members || [])].filter(Boolean);
+      for (const sid of sids) {
+        const i = w.state.sessions.findIndex((s) => s.session_id === sid);
+        if (i >= 0) (w.state.ended ||= []).unshift(...w.state.sessions.splice(i, 1));
+      }
+      if (d.lead) d.lead.state = "ended";
+      w.changed(); return { left: [] };
+    },
     // Old working folders (desk_copies.rs): How work lands lists them (a Desk's `old_copies` in the world, as the
     // hub finds them); yes removes them.
     desk_old_copies_list: ({ desk: id }) => deskOf(id).old_copies || { copies: [], kb: 0 },

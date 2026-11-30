@@ -1,0 +1,43 @@
+import { test, expect, openDesk } from "./cue.mjs";
+
+// Close Desk (#1144): in the Desks menu, two presses; the Desk leaves the top bar and the Desks menu, stays in All
+// Desks marked Closed, and opens there to look through: its items and its lead's chat, with no box and no item menus.
+test("Close Desk closes it, keeps it in All Desks, and opens it read-only", async ({ cue, page }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const menu = page.locator('.top [data-hv-menu="desks"]');
+  await menu.click();
+  const close = page.locator('.top .hv-menu [data-hv-desk-close="cue"]');
+  await expect(close).toHaveText("Close Desk");
+  // The first press only asks again, the menu staying open.
+  await close.click();
+  await expect(close).toHaveText(/^Close it: its lead and sessions close, nothing is deleted$/);
+  expect(await cue.calls("desk_close")).toHaveLength(0);
+  await close.click();
+  await cue.called("desk_close", { id: "cue" });
+  await expect(page.locator(".top .hv-menu")).toHaveCount(0);
+
+  // Off the top bar and the Desks menu.
+  await expect(page.locator('.top .hv-chip[data-hv-desk="cue"]')).toHaveCount(0);
+  await menu.click();
+  await expect(page.locator('.top .hv-menu [data-hv-desk="cue"]')).toHaveCount(0);
+  await expect(page.locator(".top .hv-menu [data-hv-desk-close]")).toHaveCount(0);
+
+  // Still open on screen, to look through: Closed over its items, no add line, no box, no item ⋯; its lead's chat kept.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".dk-items .dk-closed-tag")).toHaveText("Closed");
+  await expect(page.locator('.dk-qa-in[data-qa="line"]')).toHaveCount(0);
+  await expect(page.locator(".dk-items [data-desk-pause]")).toHaveCount(0);
+  await expect(page.locator(".dk-closedline")).toContainText("is closed");
+  await expect(page.locator(".dk2b-chat .foot")).toHaveCount(0);
+  await expect(page.locator("[data-desk-more]")).toHaveCount(0);
+  await expect(page.locator(".dk2b-chat")).toContainText("host-lead is on it");
+
+  // All Desks lists it, marked Closed, and opens it.
+  await menu.click();
+  await page.locator(".top .hv-menu [data-hv-desk-home]").click();
+  const row = page.locator('.dh-tr[data-desk-project="cue"]');
+  await expect(row.locator(".dk-closed-tag")).toHaveText("Closed");
+  await row.click();
+  await expect(page.locator(".dk-items .dk-closed-tag")).toHaveText("Closed");
+});

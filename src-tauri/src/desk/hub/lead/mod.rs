@@ -56,6 +56,11 @@ pub(crate) fn desk_start_on(h: &Arc<Hub>, machine: &str, folder: &str, trust: bo
     let probe = format!("cd {} 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null", crate::machines::remote_dir(&folder));
     let top = crate::safe_git::on_machine(&m.name, &probe).map_err(|e| format!("{shown} didn't answer ({e})"))?;
     let dir = top.lines().next().map(str::trim).filter(|t| t.starts_with('/')).map(str::to_string).ok_or_else(|| format!("{folder} on {shown} isn't a copy of a project"))?;
+    if let Some(id) = h.desk_closed_at(&dir, &m.name) {
+        h.desk_reopen(&id)?;
+        let r = start_lead_on(h, &id, trust, &m.name, dir, agent)?;
+        return Ok(serde_json::json!({ "id": id, "project": id, "sid": r }));
+    }
     let workspace = dir.rsplit('/').next().unwrap_or(&dir).to_string();
     let name = name.unwrap_or(&workspace).split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() || name.chars().count() > 80 {
@@ -93,6 +98,10 @@ pub(crate) fn desk_start_with_agent(h: &Arc<Hub>, folder: &str, trust: bool, nam
         return Err(format!("no such folder: {}", folder.trim()));
     }
     let dir = std::fs::canonicalize(&dir).map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+    // A closed Desk on this folder (#1144): opened again, with its items, chats and settings, its lead back.
+    if let Some(id) = h.desk_closed_at(&dir, "") {
+        return reopen(h, &id, trust, Some(dir), agent);
+    }
     let workspace = crate::model::project_at(&dir, "");
     let name = name.unwrap_or(&workspace).split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() || name.chars().count() > 80 {
@@ -103,6 +112,18 @@ pub(crate) fn desk_start_with_agent(h: &Arc<Hub>, folder: &str, trust: bool, nam
     h.desk_put_space(space)?;
     let result = set_lead(h, &id, None, trust, Some(dir), agent);
     let r = result?;
+    Ok(serde_json::json!({ "id": id, "project": id, "sid": r["sid"] }))
+}
+
+/// Closed Desk `id` opened again (#1144): its pause lifted, and its last lead resumed with the Desk when it can be,
+/// else a new one started in `dir`.
+fn reopen(h: &Arc<Hub>, id: &str, trust: bool, dir: Option<String>, agent: crate::hosted::Agent) -> Result<serde_json::Value, String> {
+    h.desk_reopen(id)?;
+    let last = h.desk_lead_sid(id).filter(|sid| h.desk_lead_candidate(id, sid).is_ok());
+    let r = match last.as_deref() {
+        Some(sid) => set_lead(h, id, Some(sid), trust, None, agent).or_else(|_| set_lead(h, id, None, trust, dir, agent)),
+        None => set_lead(h, id, None, trust, dir, agent),
+    }?;
     Ok(serde_json::json!({ "id": id, "project": id, "sid": r["sid"] }))
 }
 

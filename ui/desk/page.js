@@ -1010,7 +1010,7 @@ const deskMoreAt = (at) => at === "more" || at === "rmore" || at === "way";
  *  Esc, a click outside it or any of its choices. "" with nothing in it. `at` "rmore" is a row's in the item list
  *  (#839): the quiet round ⋯, shown as you point at the row (desk-c.css). */
 function deskMore(i, items, at = "more") {
-  if (!items) return "";
+  if (!items || deskClosed(i.project)) return "";
   const open = deskGiveFor?.id === i.id && deskGiveFor.at === at;
   if (open) queueMicrotask(deskGivePlace);
   const menu = open ? `<span class="dk-givemenu dk-moremenu" role="menu">${items}</span>` : "";

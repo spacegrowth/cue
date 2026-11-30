@@ -55,7 +55,7 @@ pub(crate) const MINI_REFUSED: &[&str] = &[
     "new_session", "adopt_session", "move_to_cue", "resume_session", "delete_session",
     "term_write", "term_resume", "term_resize", "term_close", "shell_open", "shell_list", "shell_name", "shell_clear",
     "loop_save", "loop_save_live", "loop_rules", "loop_delete", "loop_start", "loop_start_draft", "loop_ready_draft",
-    "desk_start", "desk_delete", "desk_set_lead", "desk_lands_set", "ask_before_set", "desk_away_set", "desk_model_set",
+    "desk_start", "desk_delete", "desk_close", "desk_set_lead", "desk_lands_set", "ask_before_set", "desk_away_set", "desk_model_set",
     "pick_folder", "pick_file",
 ];
 
