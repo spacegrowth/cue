@@ -619,6 +619,17 @@ impl Hub {
         if code != 0 {
             let files: Vec<&str> = out.lines().skip(1).take_while(|l| !l.is_empty()).collect();
             let q = match &it.remote {
+                // Worked from its Desk's latest main as sent to that machine: brought up to date there as this goes
+                // (#1159), so that's what it merges, never the shared remote's (not pushed to since #1020).
+                Some(r) if !r.base.is_empty() => format!(
+                    "Its work clashes with {onto} in {}: on {}, in {}, merge {} into {} (Cue brings it up to {onto} first), settle the clash there, commit it, and say {}",
+                    files.join(", "),
+                    crate::machines::display_name(&r.machine),
+                    r.folder,
+                    r.base,
+                    r.branch,
+                    crate::desk::hub::landing::remote_item::done_form(r, &it.id)
+                ),
                 // Worked on another machine: settled there, on its branch (desk/hub/landing/remote_item.rs).
                 Some(r) => format!(
                     "Its work clashes with {onto} in {}: on {}, in {}, fetch {} and merge {}/{} into {}, settle the clash there, commit it, and say {}",

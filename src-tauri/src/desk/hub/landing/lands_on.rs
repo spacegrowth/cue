@@ -257,10 +257,7 @@ exit 0"#,
                 self.finish_checked(id);
             }
             Ok(Landed::Nothing) => self.finish_checked(id),
-            Ok(Landed::Back(question)) => {
-                self.desk_resync(it);
-                self.finish_back(it, &question, "remote", "", true)
-            }
+            Ok(Landed::Back(question)) => self.finish_back(it, &question, "remote", "", true),
             Ok(Landed::After(question)) => self.finish_ask(id, "after", &question, ""),
             Err(e) => self.land_there_stuck(id, &e),
         }

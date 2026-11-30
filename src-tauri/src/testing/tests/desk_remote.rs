@@ -299,7 +299,9 @@ fn a_clash_goes_back_to_the_holder_on_the_machine_and_the_page_shows_what_was_fe
     assert_eq!(it["state"].as_str(), Some("working"), "back to its holder: {it}");
     assert_eq!(git(&dir, &["log", "-1", "--format=%s"]).trim(), "here first", "nothing landed");
     let back = w.hosted.sent().into_iter().filter(|(s, t)| *s == h && t.contains("isn't done")).map(|(_, t)| t).last().unwrap_or_default();
-    assert!(back.contains("clashes") && back.contains(&format!("merge origin/main into desk/{id}")), "settled there: {back}");
+    // Settled from this Desk's latest main as sent there (#1159), brought up to "here first" before it went.
+    assert!(back.contains("clashes") && back.contains(&format!("merge refs/cue/landed/main into desk/{id}")), "settled there: {back}");
+    assert_eq!(git(&there, &["rev-parse", "refs/cue/landed/main"]).trim(), git(&dir, &["rev-parse", "main"]).trim(), "today's main there");
     assert!(back.contains(&format!("DONE: #{id} | branch: desk/{id} | commit:")), "{back}");
     // Its page: the work fetched here, read here.
     let d = w.hub().desk_item_diff(&id).unwrap();
@@ -396,13 +398,41 @@ fn a_machine_whose_main_has_changes_keeps_them_and_still_gets_the_latest_main_to
     two_ahead(&w, "", &dir);
     std::fs::write(there.join("mine.txt"), "x\n").unwrap();
     git(&there, &["add", "-f", "mine.txt"]);
-    // Woken with it again (sent back, say): main is sent again; its own main is left as it is under that change.
+    // Woken with it again (a note from the lead): main is sent again; its own main is left as it is under that change.
     let before = git(&there, &["rev-parse", "main"]).trim().to_string();
-    let it = w.hub().read(|st| st.desk.item(&id).cloned()).unwrap();
-    w.hub().desk_resync(&it);
+    note_from_lead(&w, &id);
     assert_eq!(git(&there, &["rev-parse", "main"]).trim(), before, "its main isn't moved under its own changes");
     assert_eq!(git(&there, &["rev-parse", "refs/cue/landed/main"]).trim(), git(&dir, &["rev-parse", "main"]).trim());
     assert_eq!(starts(&w, &h, &id).len(), 1);
+}
+
+/// The Desk's lead tells item `id`'s holder something, and it's sent.
+fn note_from_lead(w: &World, id: &str) {
+    let project = w.hub().read(|st| st.desk.item(id).map(|i| i.project.clone())).unwrap();
+    let lead = w.hub().desk_lead_sid(&project).unwrap();
+    ends(w, &lead, &format!("Telling it.\nNOTE: #{id} | check the header once more"));
+    w.advance(1000);
+    w.settle();
+}
+
+/// Main here moves on while an item is at work on another machine (#1159): anything more sent to its holder there (a
+/// note, sent back, a clash to settle) goes only once that machine has this Desk's latest main again, so what it merges
+/// to catch up is today's main, not the one it started from.
+#[test]
+fn a_holder_on_another_machine_told_anything_more_gets_the_latest_main_there_first() {
+    let w = World::new();
+    let ((dir, _, there, _, id, h), _ssh) = routed_there(&w);
+    let started = git(&there, &["rev-parse", "refs/cue/landed/main"]).trim().to_string();
+    assert_eq!(started, git(&dir, &["rev-parse", "main"]).trim());
+    two_ahead(&w, "", &dir);
+    let main = git(&dir, &["rev-parse", "main"]).trim().to_string();
+    assert_ne!(main, started);
+    note_from_lead(&w, &id);
+    let told: Vec<String> = w.hosted.sent().into_iter().filter(|(s, t)| *s == h && t.contains("check the header once more")).map(|(_, t)| t).collect();
+    assert_eq!(told.len(), 1, "the note went: {told:?}");
+    assert!(!told[0].contains("may be older"), "{}", told[0]);
+    assert_eq!(git(&there, &["rev-parse", "refs/cue/landed/main"]).trim(), main, "today's main there");
+    assert_eq!(git(&there, &["rev-parse", "main"]).trim(), main, "its own main moved up too: nothing was changed there");
 }
 
 #[test]

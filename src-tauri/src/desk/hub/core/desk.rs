@@ -789,8 +789,14 @@ impl Hub {
             // A Resume's send says how it went, on its item (#291).
             let restart = restarts.iter().find(|(_, to, _)| *to == sid).map(|(id, _, name)| (id.clone(), name.clone()));
             let now = now_ones.contains(&sid);
+            // Working on another machine from its Desk's latest main as sent there: brought up to it first (#1159).
+            let sync = self.read(|st| crate::desk::hub::landing::remote_item::resync_of(st, &sid));
             // Off this thread: typing into a terminal session waits for it to take the message.
             self.later(0, move |h| {
+                let text = match sync.map(|(desk, machine, folder)| h.desk_sync_to(&desk, &machine, &folder)) {
+                    Some(Err(e)) => format!("{text}\nNote: {e}, so the latest main there may be older than this Desk's; Cue tries again before it lands."),
+                    _ => text,
+                };
                 // Your pictures from an item's page go as pictures, as a session's own chat sends them (#541).
                 let (text, pictures) = crate::desk::as_sent(&text);
                 let said = if yours { Said::You } else { Said::Cue(kind) };

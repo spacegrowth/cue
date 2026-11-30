@@ -569,20 +569,11 @@ impl Hub {
         self.finish_fin(id, |f| f.wait = why);
     }
 
-    /// Item `it` back to its holder on the machine with `question`, at work again: its next DONE goes at once.
+    /// Item `it` back to its holder on the machine with `question`, at work again: its next DONE goes at once. Its
+    /// machine is brought up to its Desk's latest main as the message goes (core/desk.rs `desk_send_out`).
     fn remote_back(&self, it: &DeskItem, question: &str) {
         self.remote_set(&it.id, |r| (r.wait, r.fails) = (String::new(), 0));
-        self.desk_resync(it);
         self.finish_back(it, question, "remote", "", true);
-    }
-
-    /// Item `it`'s machine brought up to its Desk's latest main again before its holder there is woken with it
-    /// (#1020): sent back, it merges that to catch up. Nothing on the landing machine itself.
-    pub(crate) fn desk_resync(&self, it: &DeskItem) {
-        let Some(r) = it.remote.as_ref().filter(|r| r.base.starts_with("refs/cue/landed/")) else { return };
-        if let Err(e) = self.desk_sync_to(&it.project, &r.machine, &r.folder) {
-            eprintln!("cue: desk: #{}'s machine not brought up to main: {e}", it.id);
-        }
     }
 
     /// Whether item `it`'s DONE named its branch and last commit, and that commit is `head`, its branch's head there
@@ -777,6 +768,18 @@ fn short(sha: &str) -> &str {
 }
 
 /// Whether item `it`'s remote work (if any) is its holder's: the holder is on that machine, in that folder.
+/// The Desk, machine and folder of the item session `sid` works on from its Desk's latest main as sent to its machine
+/// (#1020): that machine's copy of it is brought up to date again before anything more goes to `sid` (sent back, a
+/// clash to settle, a note or a tweak), as at its start, so it never catches up to an old main (#1159). None: it works
+/// on no such item.
+pub(crate) fn resync_of(st: &Store, sid: &str) -> Option<(String, String, String)> {
+    st.desk.items.iter().find_map(|it| {
+        let r = it.remote.as_ref().filter(|r| r.base.starts_with("refs/cue/landed/"))?;
+        let held = it.state == "working" && it.holder.as_ref().is_some_and(|h| h.to() == sid) && holder_has(st, it);
+        held.then(|| (it.project.clone(), r.machine.clone(), r.folder.clone()))
+    })
+}
+
 fn holder_has(st: &Store, it: &DeskItem) -> bool {
     let Some(r) = it.remote.as_ref() else { return true };
     let s = it.holder.as_ref().and_then(|h| st.sessions.get(h.to()));
