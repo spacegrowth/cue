@@ -30,7 +30,8 @@ use crate::hub::loops::team_rules as more_rules;
 pub(crate) const TEAM_SKILL: &str = team_skill!(more_rules!());
 
 /// The Team switch's words after your message: "on" splits it among teammates, "off" keeps the lead on it alone;
-/// auto adds nothing (the skill decides).
+/// auto adds nothing (the skill decides). The agent gets them; your bubble doesn't show them: a change here goes to
+/// ui/chat/thread.js CREW_NOTE too (#1163).
 const TEAM_ON: &str = "(Crew: on. Split this into its independent parts and hand each to its own named background teammate, as your team instructions say.)";
 const TEAM_OFF: &str = "(Crew: off. Do this yourself: start no teammates.)";
 
