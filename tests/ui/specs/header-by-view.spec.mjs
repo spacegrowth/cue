@@ -42,7 +42,7 @@ test("Desk: the Desks as chips, no projects pill; a chip switches Desk; the open
   await expect.poll(() => page.evaluate(() => [deskOpen, deskTab, deskSelection()])).toEqual([null, "lead", "cue"]);
 });
 
-test("Desk: a Desk's own dot on its menu row (#1122), none on its chip; the Desks menu lists every Desk with what it has going, New Desk… and Desk settings…", async ({ cue, page }) => {
+test("Desk: a Desk's own dot on its menu row and its chip (#1122); the Desks menu lists every Desk with what it has going, New Desk… and Desk settings…", async ({ cue, page }) => {
   await cue.open("desk");
   await openDesk(page);
   const going = await page.evaluate(() => deskSorted().map((d) => [d.project, hvGoingText(hvDeskGoing(d))]));
@@ -53,7 +53,8 @@ test("Desk: a Desk's own dot on its menu row (#1122), none on its chip; the Desk
     await expect(row).toContainText(text);
     await expect(row.locator("i")).toHaveCount(0);
     await expect(row.locator(".name-dot")).toHaveCount(1);
-    await expect(area(page).locator(`.hv-chip[data-hv-desk="${p}"] :is(i, .name-dot)`)).toHaveCount(0);
+    await expect(area(page).locator(`.hv-chip[data-hv-desk="${p}"] i`)).toHaveCount(0);
+    await expect(area(page).locator(`.hv-chip[data-hv-desk="${p}"] .name-dot`)).toHaveCount(1);
   }
   expect(going.some(([, t]) => /waits? on you/.test(t)), "a Desk in the scenario waits on you").toBe(true);
   await expect(rows.nth(going.length)).toHaveText("All Desks");
@@ -153,10 +154,10 @@ test("Desk chips: the Desks menu first, then the pinned Desks in the order pinne
   // gamma isn't pinned: the Desks menu's chip names it, lit.
   await expect(area(page).locator('.hv-open')).toContainText("gamma");
   await expect(area(page).locator('.hv-open')).toHaveClass(/\bhot\b/);
-  // Three pins at most across Projects and Desks (#1122): gamma's pin says to unpin one first, and pins nothing.
+  // Three Desks pinned at most (#1122): gamma's pin says to unpin one first, and pins nothing.
   await page.locator('.top [data-hv-menu="desks"]').click();
   await page.locator('.top .hv-menu [data-hv-pin="gamma"]').click();
-  await expect(page.locator(".toast")).toContainText("3 pins at most across Projects and Desks: unpin one first");
+  await expect(page.locator(".toast")).toContainText("3 pinned at most: unpin one first");
   await expect(page.locator('.top .hv-menu [data-hv-pin="gamma"]')).toHaveAttribute("aria-pressed", "false");
   expect(await ids()).toEqual(["alpha", "beta", "cue"]);
   // alpha's pin takes alpha off; gamma's then puts it last among the chips. The menu stays open.

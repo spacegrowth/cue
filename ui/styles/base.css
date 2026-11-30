@@ -251,4 +251,7 @@ a:focus-visible { outline: 2px solid var(--link, var(--accent)); outline-offset:
 .col-head span { color: var(--on-bg-muted); font-weight: 600; letter-spacing: 0.02em; }
 .empty-col { border: 1px dashed var(--on-bg-muted); border-radius: var(--radius-pane); padding: 16px; color: var(--on-bg-muted); font-size: var(--type-body); text-align: center; }
 /* A Desk's or project's own dot (core/colors.js nameDot, #1122): its swatch, beside its name. */
+/* As the Asking you chip's dot (.hdot); on the window's ground (a header chip, the Board's Desks drawer) the swatch's
+   lighter tone, on a lit chip or a menu the swatch itself. */
 .name-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--d); }
+:is(.hchip:not(.hot), .dkw-line) .name-dot { background: var(--db); }

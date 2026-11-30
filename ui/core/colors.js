@@ -178,37 +178,42 @@ function removeProject(p) {
 /** The projects pinned beside All projects in the header (config.rs PINS_MAX), in the order pinned. */
 const PINS_MAX = 3;
 const projPins = () => (Array.isArray(state.settings?.project?.pins) ? state.settings.project.pins : []);
-/** Pins across Projects and Desks together: three at most in all (#1122). */
-const PINS_ALL_MAX = 3;
-/** How many Projects and Desks are pinned, together. */
-const pinsInAll = () => projPins().length + (typeof hvDeskPinsNow === "function" ? hvDeskPinsNow().length : 0);
-/** A fourth pin: says to unpin one first, and true. */
-function pinsFull() {
-  if (pinsInAll() < PINS_ALL_MAX) return false;
-  toast(`${PINS_ALL_MAX} pins at most across Projects and Desks: unpin one first`);
-  return true;
-}
 function togglePin(project) {
   const pins = projPins();
-  const on = pins.includes(project);
-  if (!on && pinsFull()) return;
-  const next = on ? pins.filter((p) => p !== project) : [...pins, project];
+  const next = pins.includes(project) ? pins.filter((p) => p !== project) : [...pins, project];
   if (next.length > PINS_MAX) return toast(`${PINS_MAX} pinned at most: unpin one first`);
   ((state.settings ||= {}).project ||= {}).pins = next;   // shown now; Cue's next update says the same
   setSetting("project.pins", next);
 }
 const PIN_ICON = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 3h6l-1 6 4 4v2H6v-2l4-4z"/></svg>`;
-/** Each Desk and project's own dot (#1122): one of the theme's swatches, picked from its name, the same every time;
- *  there's no setting. The greys (1, 9) are left out, too close to each other to tell apart. A Desk and the project
- *  it's for share a name, and so a color. On a card or menu (panel) the swatch as is; on the window's ground, `onBg`,
- *  its lighter tone (--pcb). */
+/** Each Desk and project's own dot (#1122): one of the theme's swatches, the same every time; there's no setting.
+ *  Its name picks a swatch; one another of its list (Desks, or projects) already has goes to the next free one, the
+ *  names taken in order, so those you see differ while there are colors enough. The greys (1, 9) are left out, too
+ *  close to tell apart. On the window's ground (a header chip, the Board's Desks drawer) the dot takes the swatch's
+ *  lighter tone (styles/base.css .name-dot). */
 const DOT_SWATCHES = [0, 2, 3, 4, 5, 6, 7, 8];
-function dotIdx(key) {
-  let h = 2166136261;
-  for (const ch of String(key || "")) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
-  return DOT_SWATCHES[(h >>> 0) % DOT_SWATCHES.length];
+const dotHash = (key) => { let h = 2166136261; for (const ch of String(key || "")) h = Math.imul(h ^ ch.codePointAt(0), 16777619); return h >>> 0; };
+let dotMemo = { sig: "", at: new Map() };
+/** Every name in list `kind` ("desk" or "project") with its swatch. */
+function dotMap(kind) {
+  const names = kind === "desk" ? (state.desk?.projects || []).map((d) => d.project)
+    : [...(typeof projectsKnown === "function" ? projectsKnown().map(([p]) => p) : []), ...projPins()];
+  const sorted = [...new Set(names)].sort();
+  const sig = `${kind}\n${sorted.join("\n")}`;
+  if (dotMemo[kind]?.sig === sig) return dotMemo[kind].at;
+  const at = new Map(), used = new Set();
+  for (const n of sorted) {
+    let i = dotHash(n) % DOT_SWATCHES.length;
+    for (let k = 0; k < DOT_SWATCHES.length && used.has(i); k++) i = (i + 1) % DOT_SWATCHES.length;
+    if (used.size >= DOT_SWATCHES.length) used.clear();   // more names than colors: start sharing again
+    used.add(i);
+    at.set(n, DOT_SWATCHES[i]);
+  }
+  dotMemo[kind] = { sig, at };
+  return at;
 }
-const nameDot = (key, onBg = false) => `<span class="name-dot" style="--d:var(--${onBg ? "pcb" : "pcp"}${dotIdx(key)})" aria-hidden="true"></span>`;
+const dotIdx = (kind, key) => dotMap(kind).get(key) ?? DOT_SWATCHES[dotHash(key) % DOT_SWATCHES.length];
+const nameDot = (kind, key) => { const i = dotIdx(kind, key); return `<span class="name-dot" style="--d:var(--pcp${i});--db:var(--pcb${i})" aria-hidden="true"></span>`; };
 /** The window's Color, one of the ten: your own Color is put by (picked again from Your own, it starts from this one). */
 function setWindowColor(idx) {
   const p = ((state.settings ||= {}).project ||= {});   // shown now; Cue's next update says the same

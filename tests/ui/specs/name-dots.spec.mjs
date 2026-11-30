@@ -1,56 +1,61 @@
-// Each Desk and project has its own dot (#1122, core/colors.js nameDot): picked from its name, the same every time,
-// beside its name in the Projects picker, the Desks menu and the Board's Desks drawer. Pins across Projects and
-// Desks: three at most in all.
+// Each Desk and project has its own dot (#1122, core/colors.js nameDot): the same every time, a different color for each
+// in its list while there are colors enough, before its name in the Projects picker and its pinned chips, the Desks menu,
+// its pinned chips and the Board's Desks drawer. Three pinned at most, Desks and projects each.
 import { test, expect, openDesk } from "./cue.mjs";
 
-const dotOf = (loc) => loc.locator(".name-dot").first().evaluate((e) => e.style.getPropertyValue("--d"));
+const dotsOf = (rows, key) => rows.evaluateAll((els, key) => els.map((e) => [e.dataset[key], e.querySelector(".name-dot")?.style.getPropertyValue("--d")]), key);
 
-test("the Projects picker: a dot beside each project, the same after a reload", async ({ cue, page }) => {
+test("the Projects picker and pinned projects: a dot before each name, different colors, the same after a reload", async ({ cue, page }) => {
   await cue.open("many-sessions");
   await page.locator('[data-pj="toggle"]').click();
   const rows = page.locator('.pj-pop .pj-row[data-pj="pick"]:not([data-project=""])');
-  expect(await rows.count()).toBeGreaterThan(1);
-  for (const r of await rows.all()) await expect(r.locator(".name-dot")).toHaveCount(1);
   await expect(page.locator('.pj-pop [data-project=""] .name-dot')).toHaveCount(0);
-  const before = await rows.evaluateAll((els) => els.map((e) => [e.dataset.project, e.querySelector(".name-dot").style.getPropertyValue("--d")]));
+  const before = await dotsOf(rows, "project");
+  expect(before.length).toBeGreaterThan(1);
   expect(before.every(([, d]) => /^var\(--pcp\d\)$/.test(d))).toBe(true);
+  // Eight colors: the first eight names (in order) all differ.
+  const first8 = [...before].sort(([a], [b]) => (a < b ? -1 : 1)).slice(0, 8).map(([, d]) => d);
+  expect(new Set(first8).size).toBe(Math.min(8, before.length));
+  // Pinned: the chip has the same dot before its name.
+  const [p, d] = before[0];
+  await page.locator(`.pj-pop [data-pjpin="${p}"]`).click();
+  const chip = page.locator(`.top .pj-pinned [data-project="${p}"]`);
+  await expect(chip.locator(".name-dot")).toHaveCount(1);
+  expect(await chip.locator(".name-dot").evaluate((e) => e.style.getPropertyValue("--d"))).toBe(d);
   await page.reload();
   await page.locator('[data-pj="toggle"]').click();
-  const after = await rows.evaluateAll((els) => els.map((e) => [e.dataset.project, e.querySelector(".name-dot").style.getPropertyValue("--d")]));
-  expect(after).toEqual(before);
+  expect(await dotsOf(rows, "project")).toEqual(before);
 });
 
-test("a fourth pin across Projects and Desks says to unpin one first", async ({ cue, page }) => {
+test("a fourth pinned project says to unpin one first", async ({ cue, page }) => {
   await cue.open("many-sessions");
   await page.locator('[data-pj="toggle"]').click();
-  const projects = await page.locator('.pj-pop [data-pjpin]').evaluateAll((els) => els.map((e) => e.dataset.pjpin));
+  const projects = await page.locator(".pj-pop [data-pjpin]").evaluateAll((els) => els.map((e) => e.dataset.pjpin));
   expect(projects.length).toBeGreaterThan(3);
   for (const p of projects.slice(0, 3)) await page.locator(`.pj-pop [data-pjpin="${p}"]`).click();
   await expect(page.locator(`.pj-pop [data-pjpin="${projects[2]}"]`)).toHaveAttribute("aria-pressed", "true");
   await page.locator(`.pj-pop [data-pjpin="${projects[3]}"]`).click();
-  await expect(page.locator(".toast")).toContainText("3 pins at most across Projects and Desks: unpin one first");
+  await expect(page.locator(".toast")).toContainText("3 pinned at most: unpin one first");
   await expect(page.locator(`.pj-pop [data-pjpin="${projects[3]}"]`)).toHaveAttribute("aria-pressed", "false");
 });
 
-test("the Desks menu and the Board's Desks drawer: each Desk's dot, the same in both; Desk pins count with project pins", async ({ cue, page }) => {
+test("Desks: each its own dot in the menu, on its chip and in the Board's Desks drawer, the same color in each; project pins don't count against Desk pins", async ({ cue, page }) => {
   await cue.open("desk");
-  await cue.change((st) => { ((st.settings ||= {}).project ||= {}).pins = ["website", "cue"]; });
+  await cue.change((st) => { ((st.settings ||= {}).project ||= {}).pins = ["website", "cue", "other"]; });
   await openDesk(page);
-  // Two projects pinned: one Desk chip until you pin more, and a second Desk pin is a fourth pin.
-  await expect(page.locator(".top .hv-chip[data-hv-desk]")).toHaveCount(1);
+  await expect(page.locator(".top .hv-chip[data-hv-desk]")).toHaveCount(2);
   await page.locator('.top [data-hv-menu="desks"]').click();
   const rows = page.locator(".top .hv-menu .hv-row[data-hv-desk]");
-  for (const r of await rows.all()) await expect(r.locator(".name-dot")).toHaveCount(1);
-  const unpinned = page.locator('.top .hv-menu [data-hv-pin][aria-pressed="false"]').first();
-  await unpinned.click();
-  await expect(page.locator(".toast")).toContainText("3 pins at most across Projects and Desks");
-  const menuDot = await dotOf(page.locator('.top .hv-menu .hv-row[data-hv-desk="cue"]'));
-  expect(menuDot).toMatch(/^var\(--pcp\d\)$/);
-  // The Board's Desks drawer: the same swatch, in its lighter tone for the window's ground.
+  const menu = await dotsOf(rows, "hvDesk");
+  expect(menu.length).toBeGreaterThan(1);
+  expect(new Set(menu.map(([, d]) => d)).size).toBe(menu.length);
+  const cueDot = menu.find(([p]) => p === "cue")[1];
+  expect(await page.locator('.top .hv-chip[data-hv-desk="cue"] .name-dot').evaluate((e) => e.style.getPropertyValue("--d"))).toBe(cueDot);
+  await page.keyboard.press("Escape");
   await page.locator('.switch-view [data-view="board"]').click();
   const fold = page.locator('[data-fold="desks"]');
   if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
-  const line = page.locator('.dkw-line[data-desk-hand="cue"]');
-  await expect(line.locator(".name-dot")).toHaveCount(1);
-  expect(await dotOf(line)).toBe(menuDot.replace("--pcp", "--pcb"));
+  const line = page.locator('.dkw-line[data-desk-hand="cue"] .name-dot');
+  await expect(line).toHaveCount(1);
+  expect(await line.evaluate((e) => e.style.getPropertyValue("--d"))).toBe(cueDot);
 });

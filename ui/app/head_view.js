@@ -1,7 +1,7 @@
 // Cue UI app — the header's area after the waiting count follows the view (#666). Loaded before app/render.js.
 // Board and Read (and the views not in the switch): the projects, as before. Desk: a Desks ▾
 // menu first, with every Desk (each with a pin), All Desks, New Desk… and Desk settings…, then the pinned Desks as chips in
-// the order pinned (each Desk's own dot in the menu only, #1122; a Desk that waits on you says so to a screen reader and in the Desks menu), never reordered by use; a chip opens its Desk, the one open brings its lead's chat back.
+// the order pinned (each with its Desk's own dot, #1122; a Desk that waits on you says so to a screen reader and in the Desks menu), never reordered by use; a chip opens its Desk, the one open brings its lead's chat back.
 // An add-on's view: what its optional head() gives, else nothing.
 
 /** The menu open in this area: "desks", or "" for none. */
@@ -37,21 +37,17 @@ const hvDeskNow = () => { const p = typeof deskSelection === "function" ? deskSe
 /** The Desks pinned to the header, in the order you pinned them (kept across launches); null until you first pin or
  *  unpin one, when the chips shown then become the pins, so nothing you saw goes away. */
 let hvPins = (() => { try { const v = JSON.parse(localStorage.getItem("cue.deskPins") || "null"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : null; } catch { return null; } })();
-/** The Desks pinned, those still there: the first few Desks by name until you pin any, as many as the three pins
- *  across Projects and Desks leave room for (#1122). */
+/** The Desks pinned, those still there: the first few Desks by name until you pin any. */
 function hvDeskPins(all) {
   const by = new Map(all.map((d) => [d.project, d]));
-  const room = Math.max(0, Math.min(HV_DESK_CHIPS, PINS_ALL_MAX - projPins().length));
-  const pins = hvPins ?? [...all].sort((a, b) => deskName(a).localeCompare(deskName(b))).slice(0, room).map((d) => d.project);
+  const pins = hvPins ?? [...all].sort((a, b) => deskName(a).localeCompare(deskName(b))).slice(0, HV_DESK_CHIPS).map((d) => d.project);
   return pins.filter((p) => by.has(p));
 }
-/** The Desks pinned now (core/colors.js counts them with the pinned projects). */
-const hvDeskPinsNow = () => hvDeskPins(typeof deskSorted === "function" ? deskSorted() : []);
-/** Pin Desk `p` to the header (at the end), or unpin it; a fourth pin across Projects and Desks says to unpin one. */
+/** Pin Desk `p` to the header (at the end), or unpin it; three at most, as projects (#1122): a fourth says to unpin one. */
 function hvPinToggle(p) {
   const all = typeof deskSorted === "function" ? deskSorted() : [];
   const pins = hvDeskPins(all);
-  if (!pins.includes(p) && pinsFull()) return;
+  if (!pins.includes(p) && pins.length >= HV_DESK_CHIPS) return toast(`${HV_DESK_CHIPS} pinned at most: unpin one first`);
   hvPins = pins.includes(p) ? pins.filter((x) => x !== p) : [...pins, p];
   try { localStorage.setItem("cue.deskPins", JSON.stringify(hvPins)); } catch {}
 }
@@ -79,19 +75,19 @@ function headDesks() {
   const now = hvDeskNow();
   const chip = (d) => {
     const g = hvDeskGoing(d), on = d.project === now;
-    return `<button class="hchip hv-chip${on ? " hot" : ""}" data-hv-desk="${esc(d.project)}" aria-current="${on}"${g.waits ? ` aria-label="${esc(deskName(d))}, ${esc(hvGoingText(g))}"` : ""}><span class="hv-cn">${esc(deskName(d))}</span></button>`;
+    return `<button class="hchip hv-chip${on ? " hot" : ""}" data-hv-desk="${esc(d.project)}" aria-current="${on}"${g.waits ? ` aria-label="${esc(deskName(d))}, ${esc(hvGoingText(g))}"` : ""}>${nameDot("desk", d.project)}<span class="hv-cn">${esc(deskName(d))}</span></button>`;
   };
   const open = hvMenu === "desks";
   const found = hvDeskFound(), at = Math.min(hvAt, found.length - 1);
   const pins = hvDeskPins(all);
   const pin = (d) => { const p = pins.includes(d.project); return `<button class="pj-pin hv-pin${p ? " on" : ""}" data-hv-pin="${esc(d.project)}" aria-label="${p ? "Unpin" : "Pin"} ${esc(deskName(d))}" aria-pressed="${p}">${PIN_ICON}</button>`; };
-  const row = (d, k) => { const g = hvDeskGoing(d), on = d.project === now; return `<div class="hv-row${on ? " on" : ""}${k === at ? " at" : ""}" role="menuitem"${on ? ` aria-current="true"` : ""} tabindex="-1" data-hv-desk="${esc(d.project)}">${nameDot(d.project)}<span class="hv-rn">${esc(deskName(d))}</span><span class="hv-rs">${esc(hvGoingText(g))}</span>${pin(d)}</div>`; };
+  const row = (d, k) => { const g = hvDeskGoing(d), on = d.project === now; return `<div class="hv-row${on ? " on" : ""}${k === at ? " at" : ""}" role="menuitem"${on ? ` aria-current="true"` : ""} tabindex="-1" data-hv-desk="${esc(d.project)}">${nameDot("desk", d.project)}<span class="hv-rn">${esc(deskName(d))}</span><span class="hv-rs">${esc(hvGoingText(g))}</span>${pin(d)}</div>`; };
   const find = `<input class="hv-find" data-text="hv-desk-find" placeholder="Find a Desk…" aria-label="Find a Desk" spellcheck="false" autocomplete="off" value="${esc(draft("hv-desk-find").text || "")}"/>`;
   const menu = open ? `<div class="hv-menu" role="menu">${find}${found.map(row).join("") || `<div class="hv-none">No Desk matches.</div>`}${all.length ? `<div class="hv-sep"></div>` : ""}<button class="hv-row" role="menuitem" data-hv-desk-home>All Desks</button><button class="hv-row" role="menuitem" data-hv-new-desk>New Desk…</button>${now && hvSettingsOpener() ? `<button class="hv-row" role="menuitem" data-hv-desk-set="${esc(now)}">Desk settings…</button>` : ""}${now && hvB2() ? `<button class="hv-row" role="menuitem" data-hv-desk-sessions>All sessions</button><button class="hv-row" role="menuitem" data-hv-desk-ren="${esc(now)}">Rename this Desk…</button>` : ""}</div>` : "";
   const car = `<svg class="hv-car" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
   // The Desks menu first, as the projects chip is on the Board: it reads the Desk open when that one isn't pinned.
   const loose = now && !pins.includes(now) ? all.find((d) => d.project === now) : null;
-  const main = `<span class="hv-wrap"><button class="hchip hv-chip hv-open${loose ? " hot" : ""}" data-hv-menu="desks" aria-label="Desks${loose ? `, ${esc(deskName(loose))}` : ""}" aria-expanded="${open}">${loose ? `<span class="hv-cn">${esc(deskName(loose))}</span>` : "Desks"}${car}</button>${menu}</span>`;
+  const main = `<span class="hv-wrap"><button class="hchip hv-chip hv-open${loose ? " hot" : ""}" data-hv-menu="desks" aria-label="Desks${loose ? `, ${esc(deskName(loose))}` : ""}" aria-expanded="${open}">${loose ? `${nameDot("desk", loose.project)}<span class="hv-cn">${esc(deskName(loose))}</span>` : "Desks"}${car}</button>${menu}</span>`;
   return `${main}${hvDeskChips(all).map(chip).join("")}`;
 }
 
