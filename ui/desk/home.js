@@ -135,10 +135,21 @@ const ND_USUAL = { where: "copy", how: "squash", check: "none", after: "nothing"
 /** The Project picker, Cue's own (not the system's menu): the choices, the one picked, whether its list is open and
  *  the row the arrow keys are on. */
 let ndCs = [], ndAt = 0, ndDrop = false, ndSel = 0;
-/** Recent folders to reuse. A folder can have any number of Desks. */
+/** The project folder a folder belongs to (#1145): one of Cue's copies (a Desk item's or an agent's, under
+ *  <checkout>/.claude/worktrees/<name>, or a landing's inside <checkout>/.git/) is its checkout's; any other folder is
+ *  itself. */
+function ndRealFolder(f) {
+  for (const cut of ["/.claude/worktrees/", "/.git/"]) {
+    const i = f.indexOf(cut);
+    if (i > 0) return f.slice(0, i);
+  }
+  return f.replace(/\/\.(claude\/worktrees|git)$/, "");
+}
+/** Recent folders to reuse, each project's own folder once, never one of Cue's copies (#1145). A folder can have any
+ *  number of Desks. */
 function ndChoices() {
   const seen = new Set(), out = [];
-  for (const f of recentFolders()) {
+  for (const f of recentFolders().map(ndRealFolder)) {
     const p = projOf(f);
     if (seen.has(f)) continue;
     seen.add(f); out.push({ folder: f, project: p });

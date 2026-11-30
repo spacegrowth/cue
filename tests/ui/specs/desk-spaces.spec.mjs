@@ -162,3 +162,28 @@ test("a deleted Desk and the sessions it closed are gone as the delete comes bac
   await expect(page.locator(".dh-nm")).toHaveText("Other");
   expect(await page.evaluate(() => state.sessions.some((s) => s.session_id === "lead-desk-1"))).toBe(false);
 });
+
+// #1145: New Desk's Recent folders are your projects' own folders, never Cue's copies of them (a Desk item's under
+// .claude/worktrees, a landing's inside .git); a project worked on only in copies shows once, as its own folder.
+test("New Desk's Recent folders list each project's own folder once, never Cue's copies", async ({ cue, page }) => {
+  await cue.open("world-one-ask");
+  await cue.change((st) => {
+    const base = st.sessions[0];
+    const at = (cwd, i) => ({ ...base, session_id: `s${i}`, cwd, since_ms: base.since_ms - i * 1000 });
+    st.sessions = [
+      "/work/app/.claude/worktrees/desk-12",
+      "/work/app/.claude/worktrees/desk-9/src",
+      "/work/app",
+      "/work/site/.claude/worktrees/agent-ab12",
+      "/work/app/.git/cue-land-7",
+      "/work/api-server",
+    ].map(at);
+  });
+  await page.locator("[data-new-menu]").click();
+  await page.locator(".nw-pop [data-desk-new-desk]").click();
+  await expect(page.locator("#nd-folder")).toHaveValue("/work/app");
+  await page.locator("[data-nd-pick]").click();
+  const rows = page.locator(".nd-drop .nd-pp");
+  await expect(rows).toHaveText(["/work/app", "/work/site", "/work/api-server"]);
+  await expect(page.locator(".nd-drop")).not.toContainText("worktrees");
+});
