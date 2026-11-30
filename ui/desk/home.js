@@ -82,11 +82,16 @@ const deskSorted = () => (state.desk?.projects || []).map((x) => {
 }).sort((a, b) => !!a.d.closed - !!b.d.closed || b.need - a.need || deskName(a.d).localeCompare(deskName(b.d))).map(({ d }) => d);
 /** The Desks still open (#1144): what the top bar, the Desks menu and the Desk tab offer; a closed one is in All Desks only. */
 const deskOpenSorted = () => deskSorted().filter((d) => !d.closed);
+/** Whether All Desks' "Closed · N" is open (#1144): folded to begin with. */
+let deskClosedShown = false;
 function deskAll() {
-  const ds = deskSorted();
+  const all = deskSorted(), ds = all.filter((d) => !d.closed);
+  // Closed Desks (#1144) after the open ones, folded under "Closed · N", the newest closed first.
+  const closed = all.filter((d) => d.closed).sort((a, b) => (b.closed_at || 0) - (a.closed_at || 0));
   const head = `<div class="dh-tr dh-hd" aria-hidden="true"><span>Desk</span><span>Project · people</span><span>Tasks</span><span>Bugs</span><span>Features</span><span>On it</span><span></span></div>`;
+  const fold = closed.length ? `<button class="dh-closed" data-desk-closed-fold aria-expanded="${deskClosedShown}">${DESK_C_ARROW(deskClosedShown)}Closed <span class="dh-n">· ${closed.length}</span></button>${deskClosedShown ? closed.map(deskHomeRow).join("") : ""}` : "";
   return `<div class="board dk-board all"><div class="dk-desks" data-scroll-key="desks"><div class="dk-hh">Desks <span class="dh-n">· ${ds.length}</span></div>
-    <div class="dh-tbl">${ds.length ? head + ds.map(deskHomeRow).join("") : `<div class="dh-empty">No Desks yet.</div>`}<button class="dh-add" data-desk-new-desk>+ New Desk</button></div></div></div>`;
+    <div class="dh-tbl">${ds.length || closed.length ? head + ds.map(deskHomeRow).join("") : `<div class="dh-empty">No Desks yet.</div>`}<button class="dh-add" data-desk-new-desk>+ New Desk</button>${fold}</div></div></div>`;
 }
 
 // ---------- The Desk tab: a Desk, not this list ----------
@@ -94,6 +99,8 @@ function deskAll() {
 /** The Desk last open (kept across launches): the Desk tab goes back to it; Desk home is behind ‹ Desks. */
 let deskLast = (() => { try { return localStorage.getItem("cue.deskLast") || ""; } catch { return ""; } })();
 function deskLastSet(p) {
+  // Most recently used first in the Desks menu (#1144).
+  if (deskRecent[0] !== p && (state.desk?.projects || []).some((d) => d.project === p)) deskRecentPut(p);
   if (p === deskLast || !(state.desk?.projects || []).some((d) => d.project === p)) return;
   deskLast = p;
   try { localStorage.setItem("cue.deskLast", p); } catch {}

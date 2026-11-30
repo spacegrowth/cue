@@ -17,6 +17,11 @@ pub(crate) fn is_closed(desk: &str) -> bool {
     crate::config::load().pointer("/desk/closed").and_then(|m| m.get(desk)).is_some_and(Value::is_object)
 }
 
+/// When Desk `desk` was closed (ms), 0 when it's open: All Desks lists closed ones newest closed first.
+pub(crate) fn closed_at(desk: &str) -> u64 {
+    crate::config::load().pointer("/desk/closed").and_then(|m| m.get(desk)).and_then(|v| v.get("since")).and_then(Value::as_u64).unwrap_or(0)
+}
+
 /// The sessions of Desk `desk` (its lead, those on it, those holding its open items) that no open Desk has too.
 fn its_sessions(st: &Store, desk: &str) -> Vec<String> {
     let belongs = |d: &str, sid: &str| st.desk.lead_sid(d) == Some(sid) || st.desk.on_desk(d, sid)

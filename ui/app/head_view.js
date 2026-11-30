@@ -56,10 +56,17 @@ function hvDeskChips(all) {
   const by = new Map(all.map((d) => [d.project, d]));
   return hvDeskPins(all).map((p) => by.get(p));
 }
-/** The Desks the menu lists: those whose name holds what's typed in its find box. */
+/** How many Desks the menu lists before All Desks (#1144), as the Desks it keeps as recent. */
+const HV_DESK_MENU = 8;
+/** The Desks the menu lists: open ones only, the most recently used first, the last few (All Desks has the rest);
+ *  typed in its find box, every open Desk whose name holds it. */
 function hvDeskFound() {
   const q = (draft("hv-desk-find").text || "").trim().toLowerCase();
-  return (typeof deskOpenSorted === "function" ? deskOpenSorted() : []).filter((d) => !q || deskName(d).toLowerCase().includes(q));
+  const open = typeof deskOpenSorted === "function" ? deskOpenSorted() : [];
+  if (q) return open.filter((d) => deskName(d).toLowerCase().includes(q));
+  const recent = typeof deskRecent !== "undefined" ? deskRecent : [];
+  const at = (d) => { const i = recent.indexOf(d.project); return i < 0 ? Infinity : i; };
+  return [...open].sort((a, b) => at(a) - at(b) || deskName(a).localeCompare(deskName(b))).slice(0, HV_DESK_MENU);
 }
 /** Open or close the header's menu `m`: the Desks menu opens on the Desk open, its find box empty and taking the keys. */
 function hvMenuSet(m) {

@@ -207,6 +207,7 @@ fn closing_a_desk_closes_its_sessions_at_a_safe_point_keeps_everything_and_a_new
     assert!(w.hub().session_origin(&lead_b).is_some(), "the other Desk's lead stays");
     let d = desk(&w, &a);
     assert_eq!(d["closed"], true);
+    assert!(d["closed_at"].as_u64().unwrap() > 0, "when it closed, for All Desks' order");
     assert_eq!(d["items"][0]["id"], kept.id, "its items stay");
     assert_eq!(desk(&w, &b)["closed"], false);
     // Nothing wakes its lead while it's closed.

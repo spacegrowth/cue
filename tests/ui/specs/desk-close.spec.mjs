@@ -33,11 +33,29 @@ test("Close Desk closes it, keeps it in All Desks, and opens it read-only", asyn
   await expect(page.locator("[data-desk-more]")).toHaveCount(0);
   await expect(page.locator(".dk2b-chat")).toContainText("host-lead is on it");
 
-  // All Desks lists it, marked Closed, and opens it.
+  // All Desks lists it after the open ones, folded under "Closed · 1"; a tap opens the fold, its row opens the Desk.
   await menu.click();
   await page.locator(".top .hv-menu [data-hv-desk-home]").click();
   const row = page.locator('.dh-tr[data-desk-project="cue"]');
+  await expect(row).toHaveCount(0);
+  const fold = page.locator("[data-desk-closed-fold]");
+  await expect(fold).toHaveText(/Closed · 1/);
+  await fold.click();
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
   await expect(row.locator(".dk-closed-tag")).toHaveText("Closed");
   await row.click();
   await expect(page.locator(".dk-items .dk-closed-tag")).toHaveText("Closed");
+});
+
+test("the Desks menu lists open Desks, the one used last first", async ({ cue, page }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const menu = page.locator('.top [data-hv-menu="desks"]'), rows = page.locator(".top .hv-menu [data-hv-desk] .hv-rn");
+  await menu.click();
+  await page.locator('.top .hv-menu [data-hv-desk="website"]').click();
+  await menu.click();
+  await expect(rows.first()).toHaveText(await page.evaluate(() => deskName(deskOf("website"))));
+  await page.locator('.top .hv-menu [data-hv-desk="cue"]').click();
+  await menu.click();
+  await expect(rows.first()).toHaveText(await page.evaluate(() => deskName(deskOf("cue"))));
 });

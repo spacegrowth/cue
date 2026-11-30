@@ -539,6 +539,8 @@ deskClicks({
     deskDeleting = false; renderMain();
   },
   deskGo: (el) => { DESK_CLICKS.deskProject({ dataset: { deskProject: el.dataset.deskGo } }); },
+  // All Desks' "Closed · N" (#1144): opened or folded.
+  deskClosedFold: () => { deskClosedShown = !deskClosedShown; renderMain(); },
   deskHome: () => { if (!deskDeleting) deskDeleteAsk = null; deskSelect(""); deskOpen = null; deskPick = null; renderMain(); },
   deskProject: (el) => { deskSelect(el.dataset.deskProject); deskOpen = null; deskTab = "lead"; deskChatEnd = true; renderMain(); },
 });
