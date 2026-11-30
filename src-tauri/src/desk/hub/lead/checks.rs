@@ -75,7 +75,8 @@ impl Hub {
 }
 
 /// Whether `folder` (or a folder above it, a few up) holds the source this Cue is built from: its Tauri config names
-/// this app.
+/// this app. Never past the top of the repository `folder` is in (#1126): another repository kept inside Cue's folder
+/// is its own, not Cue's source.
 pub(crate) fn builds_this_cue(folder: &str) -> bool {
     let mut at = std::path::Path::new(folder);
     for _ in 0..4 {
@@ -85,6 +86,9 @@ pub(crate) fn builds_this_cue(folder: &str) -> bool {
         let conf = std::fs::read_to_string(at.join("src-tauri/tauri.conf.json")).unwrap_or_default();
         if conf.contains("\"dev.spacegrowth.cue\"") {
             return true;
+        }
+        if at.join(".git").exists() {
+            return false;
         }
         let Some(up) = at.parent() else { return false };
         at = up;
