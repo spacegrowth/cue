@@ -45,10 +45,11 @@ pub fn desk_holds() -> Vec<crate::desk::holds::Hold> {
     }).unwrap_or_default()
 }
 
-/// Every band between Desks saved (#540, desk/tell.rs), oldest first. Kept, not deleted after a day (#1123): one not
-/// dismissed still shows on its Desk, and one dismissed isn't brought back from the chats (tell.rs `backfill`).
-pub fn desk_bands() -> Vec<crate::desk::tell::Band> {
+/// The bands between Desks saved (#540, desk/tell.rs), oldest first: a note on an item (#1123), which its item's chat
+/// shows however old, and the others since `since` (ms); older ones of those are deleted.
+pub fn desk_bands(since: u64) -> Vec<crate::desk::tell::Band> {
     with(|c| {
+        c.execute("DELETE FROM desk_bands WHERE at < ?1 AND data NOT LIKE '%\"kind\":\"note\"%'", params![since as i64])?;
         let mut q = c.prepare("SELECT data FROM desk_bands ORDER BY at, rowid")?;
         let rows = q.query_map([], |r| r.get::<_, String>(0))?;
         Ok(rows.flatten().filter_map(|data| serde_json::from_str(&data).ok()).collect())

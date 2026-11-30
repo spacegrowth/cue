@@ -244,9 +244,9 @@ impl Hub {
         if let Err(e) = crate::db::desk_save_holds(&ended) {
             eprintln!("cue: desk: couldn't drop ended holds: {e}");
         }
-        // Bands between Desks (#540): the last day's, and any not dismissed on its Desk (#1123).
+        // Bands between Desks (#540): the last day's, and notes on items (#1123), which their items' chats show.
         let now = now_ms();
-        let all = crate::db::desk_bands();
+        let all = crate::db::desk_bands(now.saturating_sub(crate::desk::tell::BAND_KEEP_MS));
         st.desk.bands = all.iter().filter(|b| b.kept(now)).cloned().collect();
         st.desk.members.clear();
         st.desk.worked.clear();
@@ -256,10 +256,10 @@ impl Hub {
         for (p, sid) in crate::db::desk_members() {
             st.desk.join(&p, &sid);
         }
-        // Messages from other Desks Cue handed a lead before they were bands (#1123): bands now, once.
+        // Notes from other Desks' sessions Cue handed a lead before they were bands (#1123): bands now, once.
         let old = crate::desk::tell::backfill(st, &crate::db::desk_lead_relays(), &crate::db::session_names(), &all);
         if let Err(e) = crate::db::desk_save_bands(&old) {
-            eprintln!("cue: desk: couldn't keep the earlier messages from other Desks as bands: {e}");
+            eprintln!("cue: desk: couldn't keep the earlier notes from other Desks as bands: {e}");
         }
     }
 

@@ -473,19 +473,6 @@ impl Hub {
         Ok(())
     }
 
-    /// You dismissed Desk `project`'s band from another Desk keyed `key` (#1123; "": every one it shows): it no longer
-    /// shows there, and it's kept so it isn't brought back.
-    pub(crate) fn desk_band_seen(&self, project: &str, key: &str) -> Result<usize, String> {
-        let now = crate::clock::now_ms();
-        let seen = self.write(|st| crate::desk::tell::seen(st, project, key, now));
-        if seen.is_empty() {
-            return Err("nothing from another Desk shows there".into());
-        }
-        crate::db::desk_save_bands(&seen)?;
-        self.changed();
-        Ok(seen.len())
-    }
-
     /// `state.desk`: each project with items or a lead, its lead ({ sid, name, state: live | parked | ended }), its
     /// items (not done, or done today) and today's decisions, newest first.
     pub(crate) fn desk_view(st: &Store, now: u64) -> Value {

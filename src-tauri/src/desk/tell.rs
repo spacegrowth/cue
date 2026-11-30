@@ -51,9 +51,6 @@ pub struct Band {
     pub from_desk: String,
     #[serde(default)]
     pub from_project: String,
-    /// When the user dismissed it on `to`'s Desk (#1123; 0: it shows there, however old).
-    #[serde(default)]
-    pub seen: u64,
 }
 
 impl Band {
@@ -62,9 +59,9 @@ impl Band {
         format!("{}>{}@{}", self.from, self.to, self.at)
     }
 
-    /// Still kept (#1123): from the last day, or not yet dismissed on its Desk.
+    /// Still kept (#1123): from the last day, or a note on an item, which its item's chat shows however old.
     pub fn kept(&self, now: u64) -> bool {
-        self.seen == 0 || now.saturating_sub(self.at) < BAND_KEEP_MS
+        self.kind == "note" || now.saturating_sub(self.at) < BAND_KEEP_MS
     }
 
     /// Recent enough to ask the user about when it goes unanswered (desk/escalate.rs): one kept only for its Desk's
@@ -214,8 +211,8 @@ fn free_at(st: &Store, from: &str, to: &str, mut at: u64) -> u64 {
 }
 
 /// A note on item `id` of Desk `to` from someone not of that Desk (#1123): `by` (session `sid`, of Desk `from`, or
-/// of none: "" with its `project`) said `words`. Kept as a band, shown on `to`'s Desk till you dismiss it; the lead
-/// still gets the note in its chat as before.
+/// of none: "" with its `project`) said `words`. Kept as a band; the lead
+/// still gets the note in its chat as before; the band shows in the item's own chat.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn note_band(st: &mut Store, from: &str, project: &str, by: &str, sid: &str, to: &str, id: &str, words: &str, now: u64, fx: &mut Effects) -> Band {
     st.desk.bands.retain(|b| b.kept(now));
@@ -235,16 +232,6 @@ pub(crate) fn sender_words(b: &Band) -> String {
     format!("{} ({desk}{project})", if b.by.is_empty() { "a session" } else { &b.by })
 }
 
-/// You dismissed Desk `desk`'s bands from other Desks (#1123): the one keyed `key`, or every one ("" key). Those changed.
-pub(crate) fn seen(st: &mut Store, desk: &str, key: &str, now: u64) -> Vec<Band> {
-    let mut out = Vec::new();
-    for b in st.desk.bands.iter_mut().filter(|b| b.to == desk && b.seen == 0 && (key.is_empty() || b.key() == key)) {
-        b.seen = now;
-        out.push(b.clone());
-    }
-    out
-}
-
 /// The Desks session `sid` worked for, ever (#1123): led, joined, worked on, or held an item of, done or not.
 fn desks_of(st: &Store, sid: &str) -> Vec<String> {
     let mut out: Vec<String> = st.desk.members.iter().filter(|(_, m)| m.iter().any(|s| s == sid)).map(|(d, _)| d.clone())
@@ -257,11 +244,11 @@ fn desks_of(st: &Store, sid: &str) -> Vec<String> {
     out
 }
 
-/// Messages from other Desks Cue handed a lead before #1123, as bands for that lead's Desk (shown there once, till you
-/// dismiss them): each a session's TO LEAD words on an item, from a session that isn't of that Desk, and each band
-/// from another Desk's lead. `relays`: (the Desk, when, what Cue sent its lead; db `desk_lead_relays`); `names`:
+/// Notes on a Desk's items from other Desks' sessions that Cue handed its lead before #1123, as bands, for the items'
+/// chats: each a session's TO LEAD words on an item, from a session that isn't of that Desk. (Another Desk's lead's
+/// words are a band in the lead's chat already, from the message itself.) `relays`: (the Desk, when, what Cue sent its lead; db `desk_lead_relays`); `names`:
 /// (name, session, project) of every session kept (db `session_names`); `all`: every band saved, dismissed or not.
-/// None that's already a band, nor the same words to the same Desk twice. The new bands, kept in the store too.
+/// None that's already a band, nor the same words to the same Desk twice: once. The new bands, kept in the store too.
 pub(crate) fn backfill(st: &mut Store, relays: &[(String, u64, String)], names: &[(String, String, String)], all: &[Band]) -> Vec<Band> {
     let mut have: std::collections::HashSet<(String, String)> = all.iter().chain(st.desk.bands.iter()).map(|b| (b.to.clone(), b.text.trim().to_string())).collect();
     let mut out = Vec::new();
@@ -283,22 +270,6 @@ pub(crate) fn backfill(st: &mut Store, relays: &[(String, u64, String)], names: 
             let from_desk = if from.is_empty() { String::new() } else { st.desk.name_of(&from).to_string() };
             let from_project = if from.is_empty() { project.clone() } else { project_name(st, &from) };
             found.push(Band { from, to: to.clone(), item: Some(st.desk.canon(id)), text: said.trim().into(), by: name.into(), sid: sid.clone(), at: *at, kind: "note".into(), from_desk, from_project, ..Band::default() });
-        }
-        // Another Desk's lead's band, as band_text made it.
-        let mut rest = words;
-        while let Some(i) = rest.find("[From another Desk: ") {
-            let b = &rest[i + "[From another Desk: ".len()..];
-            let end = b.find("\n\n(To answer: TELL DESK:").unwrap_or(b.len());
-            rest = &b[end..];
-            let Some((head, said)) = b[..end].split_once("]\n") else { continue };
-            let (desk, after) = head.split_once(" · lead ").unwrap_or((head, ""));
-            let (by, item) = after.split_once(" · about #").map_or((after, None), |(l, i)| (l, Some(st.desk.canon(i))));
-            let from = st.desk.lead.keys().chain(st.desk.spaces.keys()).find(|d| st.desk.name_of(d) == desk).cloned().unwrap_or_default();
-            if from == *to {
-                continue;
-            }
-            let from_project = if from.is_empty() { String::new() } else { project_name(st, &from) };
-            found.push(Band { from, to: to.clone(), item, text: said.trim().into(), by: by.into(), at: *at, from_desk: desk.into(), from_project, ..Band::default() });
         }
         for mut b in found {
             if b.text.is_empty() || !have.insert((b.to.clone(), b.text.clone())) {

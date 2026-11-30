@@ -215,12 +215,6 @@ pub(crate) async fn desk_item_way(hub: State<'_, Arc<Hub>>, id: String, way: Str
     with_hub(&hub, move |h| h.desk_item_way(&id, &way)).await?
 }
 
-/// Dismiss on a band from another Desk on Desk `project` (#1123): the band keyed `key` goes, or every one ("").
-#[tauri::command]
-pub(crate) async fn desk_band_seen(hub: State<'_, Arc<Hub>>, project: String, key: String) -> Result<usize, String> {
-    with_hub(&hub, move |h| h.desk_band_seen(&project, &key)).await?
-}
-
 /// The latest install's output (#991): the end of its log (64 KB), its lines as a terminal shows them
 /// (desk/hub/landing/install_shown.rs readable), for the update's view in a chat's Scripts tab.
 #[tauri::command]

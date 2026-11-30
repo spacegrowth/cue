@@ -184,14 +184,10 @@
 }
 /* In Activity (#837: another Desk's message to the lead is Activity's): inside its row, not across the chat. */
 .dk-moves .dk-band { margin: 2px 0; padding: 10px 12px 11px; border-radius: var(--radius-qp); }
-/* What other Desks sent this Desk (#1123, desk/lead.js deskFromDesks): over Items, each band inside the card, till
-   dismissed; scrolls within past a third of the window so Items stay in sight. */
-.dk-fd { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 10px; max-height: 34vh; overflow-y: auto; }
-.dk-fd-h { display: flex; align-items: center; gap: 6px; font: var(--mg-meta); color: var(--muted); }
-.dk-fd-h b { color: var(--ink); }
-.dk-fd-h .dk-band-open { margin-left: auto; }
-.dk-fd .dk-band { margin: 0; padding: 10px 12px 11px; border-radius: var(--radius-qp); flex: none; }
-.dk-fd .dk-band-f .dk-band-open:first-of-type { margin-left: auto; }
+/* A note on an item from another Desk (#1123, desk/lead.js deskItemNotes): in the item's chat across it as the lead's
+   chat has them; on the page of an item no session has, inside its section. */
+.dkn-inotes { display: flex; flex-direction: column; gap: 6px; }
+.dkn-inotes .dk-band { margin: 0; padding: 10px 12px 11px; border-radius: var(--radius-qp); }
 /* A message between sessions (chat/thread.js peerMsgBand): no fill, a line above and below across the chat. */
 .dk-band.peer-band { background: none; border-block: 1px solid var(--line); }
 .dk-band-h { display: flex; align-items: center; gap: 7px; min-width: 0; font: var(--mg-meta); color: var(--ink); }

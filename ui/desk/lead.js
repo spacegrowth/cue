@@ -50,7 +50,8 @@ function deskToldBand(sid, e) {
   const st = b?.answered ? `<span class="dk-band-ok"><i></i>Answered by ${me} · ${ago(b.answered)}</span>`
     : b && !b.ask ? `<span class="dk-band-st">A heads-up; nothing to answer</span>` : `<span class="dk-band-st">${me} answers it below; you don't need to.</span>`;
   const it = d && m[3] ? (d.items || []).find((i) => deskIdIs(i, m[3])) : null;
-  return deskBand({ d, label: m[1], who: (from && nameOf(from, m[2])) || m[2] || "its lead", id: m[3], title: it?.title, at: e.at_ms, text: words, foot: st });
+  const who = [(from && nameOf(from, m[2])) || m[2] || "its lead", b?.from_project].filter(Boolean).join(" · ");
+  return deskBand({ d, label: m[1], who, id: m[3], title: it?.title, at: e.at_ms, text: words, foot: st });
 }
 /** The band Desk `own` sent or got that `ok` picks (the hub's bands, desk/hub/core/view.rs), the one nearest `at`. */
 function deskBandOf(own, ok, at) {
@@ -95,32 +96,19 @@ function deskBand({ d, label, to = false, who = "", id = "", title = "", at = nu
   const open = d ? `<button class="dk-band-open" data-desk-hand="${esc(d.project)}">Open ${esc(deskName(d))} Desk</button>` : "";
   return `<div class="dk-band${to ? " out" : ""}" data-band="${to ? "to" : "from"}" data-from-desk="${esc(d ? d.project : label)}"><div class="dk-band-h">${head}</div><div class="dk-band-t dk-md">${md(text || "")}</div>${foot || open ? `<div class="dk-band-f">${foot}${open}</div>` : ""}</div>`;
 }
-/** What other Desks sent Desk `d` (#1123): every TELL from another Desk's lead and every note on one of its items from
- *  someone not of it, each as the band between Desks (deskBand) with who sent it, its Desk and project, and Dismiss;
- *  over Items till you dismiss it (desk_band_seen), however long ago it came. The lead still has it in its chat. */
-function deskFromDesks(d) {
+/** Notes on item `i` from another Desk's session or lead (#1123, desk/tell.rs note_band), each as the band between
+ *  Desks (deskBand): the sender's Desk, who sent it and its project, the words; for the item's own chat, by time
+ *  ({ at, html }, chat/render.js withSteps' rows), oldest first. The lead has it in its chat too. */
+function deskItemNotes(d, i) {
   const desks = state.desk?.projects || [];
-  const got = (d?.bands || []).filter((b) => b.to === d.project && !b.seen).sort((a, b) => b.at - a.at);
-  if (!got.length) return "";
-  const rows = got.map((b) => {
+  return (d?.bands || []).filter((b) => b.kind === "note" && b.to === d.project && b.item && deskIdIs(i, b.item)).sort((a, b) => a.at - b.at).map((b) => {
     const from = desks.find((x) => x.project === b.from && x.project !== d.project) || null;
     const label = from ? deskName(from) : b.from_desk || "Another project";
-    const who = [b.by || (b.kind === "note" ? "a session" : "its lead"), b.from_project].filter(Boolean).join(" · ");
-    const it = b.item ? (d.items || []).find((i) => deskIdIs(i, b.item)) : null;
-    const what = b.kind === "note" ? `A note on #${esc(b.item || "")}` : b.ask ? "Asks this Desk's lead" : "A heads-up";
-    const key = `${b.from}>${b.to}@${b.at}`;
-    const foot = `<span class="dk-band-st">${what} · ${esc(deskLeadName(d) || "the lead")} has it too</span><button class="dk-band-open" data-desk-band-seen="${esc(key)}" data-project="${esc(d.project)}">Dismiss</button>`;
-    return deskBand({ d: from, label, who, id: b.item || "", title: it?.title, at: b.at, text: b.text, foot });
-  }).join("");
-  const all = got.length > 1 ? `<button class="dk-band-open" data-desk-band-seen="" data-project="${esc(d.project)}">Dismiss all</button>` : "";
-  return `<div class="dk-fd" data-desk-from-desks="${got.length}"><div class="dk-fd-h"><b>From other Desks</b> <span>${got.length}</span>${all}</div>${rows}</div>`;
+    const who = [b.by || "a session", b.from_project].filter(Boolean).join(" · ");
+    const foot = `<span class="dk-band-st">A note on #${esc(i.id)} · ${esc(deskLeadName(d) || "the lead")} has it too</span>`;
+    return { at: b.at, html: keyed(deskBand({ d: from, label, who, at: b.at, text: b.text, foot }), `note:${b.from}>${b.to}@${b.at}`) };
+  });
 }
-deskClicks({
-  deskBandSeen: async (el) => {
-    try { await invoke("desk_band_seen", { project: el.dataset.project, key: el.dataset.deskBandSeen }); }
-    catch (err) { toast(`Not dismissed: ${err}`, 6000); }
-  },
-});
 /** One message of the family (#501, option B, ui/styles/messages.css): the card on panel-2, its head row (Cue's mark
  *  with `cue`, another Desk's `chip`, who → to, the TAG, the item's chip, the age at the right), then `body` (its
  *  .mg-t / .mg-line / .mg-full rows) and the foot (`foot`: how it went, actions). `kind` names it for the page and
