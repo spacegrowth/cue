@@ -54,7 +54,7 @@ test("a crew member's view has Chat, Decisions, Scripts and Files, its own part 
   await expect(v.locator('.ag-stabs [data-ag-tab="scripts"] .stab-n.bad')).toHaveText("1 failed");
   // Chat: what it was asked, its steps, its answer at the end now that it's over.
   await expect(v.locator(".ag-chat .ag-brief")).toContainText("Fix the gap under the grid");
-  await expect(v.locator(".ag-chat .bg-view-reply:not(.ag-ask)")).toContainText("Its answer");
+  await expect(v.locator(".ag-chat .bg-view-reply:not(.ag-ask)")).toContainText("its answer");
   await expect(v.locator(".ag-chat .bg-view-reply:not(.ag-ask) .msg")).toHaveText("Done: the gap under the grid is gone.");
   // Its work opens with a quiet head line, its name said once (#1156), right under the brief; its answer has no ground.
   await expect(v.locator(".ag-chat > .mg-th")).toHaveCount(1);
@@ -64,6 +64,10 @@ test("a crew member's view has Chat, Decisions, Scripts and Files, its own part 
   // Its lead's brief is flat too (#1149): no ground on a crew member's page.
   await expect(v.locator(".ag-chat .ag-brief")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(v.locator(".ag-chat .ag-brief")).toHaveCSS("padding-left", "0px");
+  // Both open with a head line as a session's chat has (#1173, option A of #1164): the mark, who, what and how long ago.
+  await expect(v.locator(".ag-chat .ag-brief > .ag-hl")).toHaveText(/^C\s*\S+ asked it · .+ ago$/);
+  await expect(v.locator(".ag-chat .ag-answer > .ag-hl")).toHaveText(/^C\s*grid-fix its answer · .+ ago$/);
+  await expect(v.locator(".ag-chat .bg-view-k")).toHaveCount(0);
   // No Diff button (its Files tab has them); no Stop once it's done.
   await expect(v.locator('[data-mt-act="diff"]')).toHaveCount(0);
   await expect(v.locator('[data-mt-act="stop"]')).toHaveCount(0);
@@ -104,7 +108,7 @@ test("while a crew member works, its view has no answer yet and Stop is there", 
   await expect(v.locator(".ag-stabs .stab")).toHaveText(["Chat", "Decisions", "Scripts1 failed", /^Files/]);
   await expect(v.locator(".ag-chat")).toContainText("The gap comes from the footer's margin.");
   // Neither its words from the middle of its work nor what Cue kept of it so far read as its answer.
-  await expect(v.locator(".ag-chat")).not.toContainText("Its answer");
+  await expect(v.locator(".ag-chat")).not.toContainText("its answer");
   await expect(v.locator(".ag-chat")).not.toContainText("Halfway");
   await expect(v.locator('.bg-view-foot [data-mt-act="stop"]')).toBeVisible();
   await expect(v.locator('[data-mt-act="diff"]')).toHaveCount(0);
@@ -217,7 +221,7 @@ test("a background crew member that hands back by message: the report from its l
   const chat = v.locator(".ag-chat");
   await expect(chat.locator(".ag-th")).toBeVisible();
   const answer = chat.locator(".ag-answer");
-  await expect(answer).toContainText("Its answer");
+  await expect(answer).toContainText("its answer");
   await expect(answer.locator(".msg")).toContainText("Fixed: the grid's gap came from the footer margin.");
   await expect(answer.locator(".msg")).toContainText("Recommendation: commit");
   // Under its turn line, after its steps.
