@@ -283,19 +283,21 @@ function aiWhen(ms) {
 }
 
 /** Its six steps (DESK_PROG_STEPS): a mark each (done, the one it's at, not reached) and how long each took, till the
- *  next one it reached (the last of a done item till it was done); the one an open item is at counts on, with "…". */
+ *  next one it reached (the last of a done item till it was done); the one an open item is at counts on, with "…".
+ *  The steps' names are the list's header (aiLaneHead), once over every row, not under each mark (#1112). */
 function aiLane(r) {
   const st = DESK_PROG_STEPS.map((_, k) => +(r.steps || [])[k] || 0), at = st.reduce((a, t, k) => (t ? k : a), -1);
   const open = r.state !== "done", t0 = now();
   return `<span class="ai-lane">${st.map((t, k) => {
-    const name = DESK_PROG_STEPS[k];
-    if (!t) return `<span class="no"><i></i><em>${name}</em></span>`;
+    if (!t) return `<span class="no"><i></i><em></em></span>`;
     const next = st.slice(k + 1).find(Boolean) || (k === at && !open ? deskMs(r.done_at) : 0);
     const cur = k === at && open;
-    const took = next > t ? ` ${deskProgDur(next - t)}` : cur ? ` ${deskProgDur(t0 - t)}…` : "";
-    return `<span><i class="${cur ? (r.asks ? "a" : "w") : "f"}"></i><em>${name}${took}</em></span>`;
+    const took = next > t ? deskProgDur(next - t) : cur ? `${deskProgDur(t0 - t)}…` : "";
+    return `<span><i class="${cur ? (r.asks ? "a" : "w") : "f"}"></i><em>${took}</em></span>`;
   }).join("")}</span>`;
 }
+/** The step names once, over the rows' marks: the same columns as a row, its number, title and time left blank. */
+const aiLaneHead = () => `<div class="ai-lr ai-lh" aria-hidden="true"><span></span><span></span><span class="ai-lane">${DESK_PROG_STEPS.map((s) => `<em>${s}</em>`).join("")}</span><span></span></div>`;
 
 /** The session that holds it, if Cue still has it: the Desk's own item names it, else a session of that name. */
 function aiSid(project, r) {
@@ -339,7 +341,7 @@ function aiDrawList() {
     weeks.set(w, x);
   }
   const median = (a) => { const s = [...a].sort((p, q) => p - q); return s[Math.floor((s.length - 1) / 2)]; };
-  let html = "", last = null;
+  let html = aiLaneHead(), last = null;
   for (const r of rows.slice(0, ai.shown)) {
     const w = aiWeek(deskMs(r.created));
     if (w !== last) {
