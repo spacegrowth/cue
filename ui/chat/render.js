@@ -114,6 +114,23 @@ function hookFold(sid, turn, hooked) {
  *  of it, from its card, isn't drawn as well. Since, not the last turn only: a background task reporting
  *  after the hook starts a turn of its own, and the hook's part stays in the one before. */
 const hookInChat = (sid, since) => stepsMode() !== "hidden" && !!stepFeeds.get(sid)?.turns?.some((t) => t.hooked_ms && t.hooked_ms >= since);
+/** The first words of a message or a turn's prompt, to tell which message a turn answers. */
+const promptHead = (t) => String(t || "").replace(/\s+/g, " ").trim().slice(0, 60);
+/** The message of yours in `ex` that turn `t` answers: one whose words its prompt starts with (or the other way),
+ *  the nearest in time. Its steps go after it, however the two were stamped (#1179): Cue stamps your message, the
+ *  session's transcript its steps, and a clock between them a little off put the steps above it. null: none. */
+function turnAsked(ex, t) {
+  const p = promptHead(t.prompt);
+  if (!p) return null;
+  let best = null;
+  for (const e of ex) {
+    if (e.role !== "you") continue;
+    const m = promptHead(e.text);
+    if (!m || !(m.startsWith(p) || p.startsWith(m) || (p.length >= 12 && String(e.text).includes(p)))) continue;
+    if (!best || Math.abs(e.at_ms - t.at_ms) < Math.abs(best.at_ms - t.at_ms)) best = e;
+  }
+  return best && Math.abs(best.at_ms - t.at_ms) < 10 * 60000 ? best : null;
+}
 /** The chat with each turn's steps put in by time: after your message, before the reply. `extra`:
  *  more lines to place by time (what you chose on a decision, when you chose it). `hides(at, turn)`: a turn's steps that
  *  aren't drawn (a page's folded turns, chatHtml `page.folds`). `say(text)`: the words being written as a page shows
@@ -131,7 +148,9 @@ function withSteps(sid, s, ex, rows, extra = [], hides = null, say = null) {
   const blocks = turns
     .filter((t) => (t.items.at(-1)?.at_ms ?? t.at_ms) >= first || (t === lastTurn && (!ex.length || s?.state === "working")))
     .flatMap((t) => {
-      const start = t.items[0]?.at_ms ?? t.at_ms, end = t.items.at(-1)?.at_ms ?? start;
+      // After the message it answers, even one stamped later than its first steps (#1179).
+      const asked = turnAsked(ex, t);
+      const start = Math.max(t.items[0]?.at_ms ?? t.at_ms, asked ? asked.at_ms + 0.25 : -Infinity), end = Math.max(t.items.at(-1)?.at_ms ?? start, start);
       const next = turns[turns.indexOf(t) + 1]?.at_ms ?? Infinity;
       const replied = ex.some((e) => e.role === "agent" && !askLnOf(e) && e.at_ms >= start && e.at_ms < next);
       // The newest turn, and while that one works, the one before it too (cut off, its last step stays in view).
