@@ -15,8 +15,8 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 204 (3 sync) |
-| Lock declarations (static or field) | 135 |
-| Lock acquisitions | 332 |
+| Lock declarations (static or field) | 136 |
+| Lock acquisitions | 333 |
 | Lock-graph edges | 65 |
 | Spawn sites | 99 |
 | External calls: fs / db / process / notify / login / socket | 631 / 477 / 83 / 4 / 1 / 5 |
@@ -255,6 +255,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `db/loop_runs.rs::N` | `std::sync::OnceLock<tokio::sync::Notify>` | — |
 | `db/mod.rs::DB` | `Mutex<Option<Connection>>` | "DB" (1 sites) |
 | `desk/hub/away/away.rs::SWEEPING` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,u8>>>` | — |
+| `desk/hub/landing/follow_up.rs::SEEN` | `Mutex<Option<HashMap<String,String>>>` | "follow-up tips" (1 sites) |
 | `desk/hub/landing/found_words.rs::KEPT` | `Mutex<Option<Found>>` | "found words" (3 sites) |
 | `desk/hub/landing/found_words.rs::WORKING` | `Mutex<()>` | "working out found words" (1 sites) |
 | `desk/hub/landing/found_words.rs::EVERYDAY` | `LazyLock<std::collections::HashSet<String>>` | — |

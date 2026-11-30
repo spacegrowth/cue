@@ -46,7 +46,7 @@ impl Hub {
             let Some(main) = crate::desk::hub::landing::main_line::main_ref(&repo) else { continue };
             let Some(tip) = git("", &repo, &[], &["rev-parse", "--verify", "-q", &main]).map(|s| s.trim().to_string()) else { continue };
             let moved = {
-                let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+                let mut seen = crate::locking::lock(&SEEN, "follow-up tips");
                 let seen = seen.get_or_insert_with(HashMap::new);
                 seen.insert(repo.clone(), tip.clone()).as_deref() != Some(tip.as_str())
             };
