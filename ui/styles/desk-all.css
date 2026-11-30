@@ -56,8 +56,8 @@
 /* The rows, under week heads. */
 .ai-list { min-width: 0; min-height: 0; overflow-y: auto; }
 /* The step names, once over every row's marks (#1112): stays at the top as the list scrolls, the week heads under it. */
-.ai-lh { position: sticky; top: 0; z-index: 2; height: 24px; padding-top: 0; padding-bottom: 0; background: var(--panel); cursor: default; }
-.ai-lh:hover { background: var(--panel); }
+.ai-lr.ai-lh { position: sticky; top: 0; z-index: 2; height: 24px; padding-top: 0; padding-bottom: 0; background: var(--panel); cursor: default; }
+.ai-lr.ai-lh:hover { background: var(--panel); }
 .ai-lh .ai-lane em { color: var(--muted); font-weight: 600; }
 .ai-dh { position: sticky; top: 24px; z-index: 1; display: flex; align-items: baseline; gap: 6px; padding: 8px 16px 4px; background: var(--panel-2); font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
 .ai-dh span { letter-spacing: 0; text-transform: none; font-weight: 500; }
