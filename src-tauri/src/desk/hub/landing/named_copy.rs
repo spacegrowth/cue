@@ -75,9 +75,10 @@ pub(crate) fn repos_said(text: &str, from: &str) -> Vec<(String, Result<(String,
 }
 
 /// The lead's COPY line: item `id` of `project` gets a copy of `repo` (its main checkout, as `repos_said` found it) on
-/// `branch` as it starts, or now when it's at work. Err: what the lead is told.
+/// `branch` as it starts, or now when it's at work. Ok: what the lead is told of it now (it's pending: Cue says again
+/// when the copy is made or why not, #1126); Err: why not.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn copy_said(st: &mut Store, project: &str, by: &By, id: &str, repo: Result<(String, String), String>, branch: &str, why: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
+pub(crate) fn copy_said(st: &mut Store, project: &str, by: &By, id: &str, repo: Result<(String, String), String>, branch: &str, why: &str, now: u64, fx: &mut Effects) -> Result<String, String> {
     let it = st.desk.item(id).filter(|i| i.project == project).ok_or_else(|| format!("#{id} got no copy: this Desk has no item #{id}"))?;
     if matches!(it.state.as_str(), "done" | "finishing" | "to_check") {
         return Err(format!("#{id} got no copy: it's {} already", if it.state == "done" { "done" } else { "finishing" }));
@@ -85,12 +86,18 @@ pub(crate) fn copy_said(st: &mut Store, project: &str, by: &By, id: &str, repo: 
     let (repo, cue) = repo.map_err(|e| format!("#{id} got no copy: {e}"))?;
     if let Some(t) = &it.tree {
         if t.keep && t.repo == repo && t.branch == branch {
-            return Ok(());
+            return Ok(format!("#{id} has that copy already: {} (branch {}).", t.path, t.branch));
         }
         return Err(format!("#{id} got no copy: it has one already ({}, branch {}). Take it back first (TAKE COPY: #{id} | why: …), then say COPY again", t.path, t.branch));
     }
     let working = it.state == "working";
     let holder = it.holder.as_ref().map(|h| h.to().to_string());
+    // Pending till it's made (#1126): now, when it's at work here; else as it starts, so said what starts it.
+    let pending = match (&holder, working) {
+        (Some(_), true) => format!("#{id}'s copy of {repo} on branch {branch} is being made now: Cue says here when it's ready, or why not."),
+        (Some(_), false) => format!("#{id} gets its copy of {repo} on branch {branch} when it starts again: Cue says here when it's made, or why not."),
+        (None, _) => format!("#{id} gets its copy of {repo} on branch {branch} as it starts: nobody has it yet, so route it (ROUTE: #{id} -> …). Cue says here when its copy is made, or why not."),
+    };
     let it = st.desk.item_mut(id).ok_or("gone")?;
     it.copy_on = Some(CopyOn { repo: repo.clone(), branch: branch.to_string(), cue });
     it.updated = secs(now);
@@ -105,7 +112,7 @@ pub(crate) fn copy_said(st: &mut Store, project: &str, by: &By, id: &str, repo: 
         d.undo = "none".into();
         d.act = "copy".into();
     }
-    Ok(())
+    Ok(pending)
 }
 
 /// Copy `t` (a branch the lead named) made for item `id`: on its branch when there is one (where the work so far is),

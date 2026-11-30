@@ -227,12 +227,14 @@ impl Hub {
         let in_repo = self.read(|st| st.desk.item(&s.id).and_then(|i| i.in_repo.as_ref()).map(|r| r.repo.clone()));
         match (place, on, in_repo) {
             (Err(e), _, _) => Err(e.clone()),
+            // Where it starts, its copy and where it may edit agree, or it doesn't start (#1126).
+            (_, Some(o), Some(repo)) => Err(format!("it was routed to {repo} on this Mac, and was to start on {}", crate::machines::display_name(&o.machine))),
+            (_, None, Some(repo)) => self.in_repo_start_dir(&s.id, &repo),
             // Its folder there not made yet (#664): the project downloaded into it first, from its online home.
             // A Desk made on another machine has no folder here (#1020): only a folder that isn't there needs one.
             (_, Some(o), _) => crate::desk::hub::landing::remote_setup::ensure(&o.machine, &o.folder, &self.desk_folder(&s.project).unwrap_or_default())
                 // A copy of its own there (#679), so items on one machine never mix their work.
                 .and_then(|_| self.remote_start_dir(&s.project, &s.id, &o.machine, &o.folder)),
-            (_, _, Some(repo)) => Ok(repo),
             _ => {
                 let local = self.desk_folder(&s.project).ok_or_else(|| format!("no folder known for {}", s.project))?;
                 // Its Desk lands on another machine (#1020): a copy of its own here too, cut from that machine's main as
@@ -243,6 +245,22 @@ impl Hub {
                 Ok(local)
             }
         }
+    }
+
+    /// The folder a new session for item `id`, routed to repository `repo` (its main checkout, #635), starts in: that
+    /// checkout, once it's still a repository's main checkout here and the item holds no copy of another (#1126).
+    /// Err: why it doesn't start, as the item and its lead are told.
+    pub(crate) fn in_repo_start_dir(&self, id: &str, repo: &str) -> Result<String, String> {
+        match crate::desk::hub::landing::main_line::main_checkout(repo) {
+            Some((main, _)) if crate::desk::hub::landing::main_line::same_dir(&main, repo) => {}
+            Some(_) => return Err(format!("{repo} isn't its repository's main checkout any more, so Cue can't make its copy there")),
+            None => return Err(format!("{repo} isn't a git repository on this Mac any more")),
+        }
+        let tree = self.read(|st| st.desk.item(id).and_then(|i| i.tree.clone()));
+        if let Some(t) = tree.filter(|t| !crate::desk::hub::landing::main_line::same_dir(&t.repo, repo)) {
+            return Err(format!("it holds a copy of {} ({}), not of {repo}: its session would work in one repository and start in another", t.repo, t.path));
+        }
+        Ok(repo.to_string())
     }
 
     /// The folder a new lead of `project` starts in: the repository of a session of the project on this Mac (live,

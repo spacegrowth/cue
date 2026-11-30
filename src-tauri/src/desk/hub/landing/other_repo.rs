@@ -8,23 +8,54 @@
 //! Unlike COPY (desk/hub/landing/named_copy.rs), which keeps work on a branch the lead names, this lands on the main
 //! line. Only on this Mac: a session on another machine works in its own clone (desk/hub/landing/remote_item.rs).
 
-use crate::desk::hub::landing::main_line::main_checkout;
+use crate::desk::hub::landing::main_line::{main_checkout, same_dir};
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskItem, InRepo};
 
-/// What a ROUTE's `repo:` names, as said and as found: a repository's main checkout and its project, or why not.
-pub(crate) type Found = Vec<(String, Result<InRepo, String>)>;
+/// What a reply's ROUTE lines with `repo:` name, found before the store is taken (it looks at the disk): each
+/// repository as said and as found (its main checkout and project, or why not), and each routed item's copy now of
+/// another repository than the one its line names (#1126).
+#[derive(Default)]
+pub(crate) struct Found {
+    pub repos: Vec<(String, Result<InRepo, String>)>,
+    /// (the item as the line names it, the repository as said): its copy now, of another repository.
+    pub copies: Vec<(String, String, OldCopy)>,
+}
+
+/// An item's copy of one repository as its route names another (#1126): where it is, of which repository, and
+/// whether it holds work (changed or new files, or commits), which a route must not leave behind unseen.
+#[derive(Clone, Debug)]
+pub(crate) struct OldCopy {
+    pub repo: String,
+    pub path: String,
+    pub work: bool,
+}
+
+impl Found {
+    /// Item `id`'s copy of another repository than `repo` (as said on its line), when it has one.
+    fn copy_of(&self, id: &str, repo: &str) -> Option<&OldCopy> {
+        self.copies.iter().find(|(i, r, _)| i == id && r == repo).map(|(_, _, c)| c)
+    }
+}
 
 impl Hub {
     /// The repositories a reply's ROUTE lines name with `repo:`, each looked up (`repo_of`). Read before the store is
     /// taken: it looks at the disk.
     pub(crate) fn repos_routed(&self, text: &str) -> Found {
-        let mut out: Found = Vec::new();
+        let mut out = Found::default();
         for line in crate::desk::parse::lines(text) {
-            if let crate::desk::parse::Line::Route { repo: Some(repo), .. } = line {
-                if !out.iter().any(|(r, _)| *r == repo) {
+            if let crate::desk::parse::Line::Route { id, repo: Some(repo), .. } = line {
+                if !out.repos.iter().any(|(r, _)| *r == repo) {
                     let found = self.repo_of(&repo);
-                    out.push((repo, found));
+                    out.repos.push((repo.clone(), found));
+                }
+                // The item's copy now (#1126): one of another repository goes, or the route is refused when it
+                // holds work. `#new` is the reply's own new item: it has none.
+                let Some(Ok(to)) = out.repos.iter().find(|(r, _)| *r == repo).map(|(_, f)| f.clone()) else { continue };
+                let tree = (id != "new").then(|| self.read(|st| st.desk.item(&st.desk.canon(&id)).and_then(|i| i.tree.clone()))).flatten();
+                if let Some(t) = tree.filter(|t| !same_dir(&t.repo, &to.repo)) {
+                    let work = crate::desk::hub::landing::tree_files::has_work(&t) || t.keep;
+                    out.copies.push((id, repo, OldCopy { repo: t.repo, path: t.path, work }));
                 }
             }
         }
@@ -55,11 +86,18 @@ impl Hub {
 
 /// The ROUTE of item `id` to `to` naming `repo` (looked up in `found`): what to set on the item once the route is made,
 /// or why it's refused, as the lead is told. `remote`: the route starts it on another machine (`on:`).
-pub(crate) fn route_repo(st: &Store, id: &str, to: &str, repo: &str, found: &Found, remote: bool) -> Result<InRepo, String> {
-    let named = found.iter().find(|(r, _)| r == repo).map(|(_, f)| f.clone()).unwrap_or_else(|| Err("Cue didn't look it up".into()));
+/// `said`: the item as the line names it (its number then, or "new"). Ok also says the item's copy of another
+/// repository that the route lets go (#1126), when it has one with nothing in it.
+pub(crate) fn route_repo(st: &Store, id: &str, said: &str, to: &str, repo: &str, found: &Found, remote: bool) -> Result<(InRepo, Option<OldCopy>), String> {
+    let named = found.repos.iter().find(|(r, _)| r == repo).map(|(_, f)| f.clone()).unwrap_or_else(|| Err("Cue didn't look it up".into()));
     let r = named.map_err(|e| format!("Refused: repo: {repo}: {e}. #{id} wasn't routed."))?;
     if remote {
         return Err(format!("Refused: repo: is a repository on this Mac, and on: starts #{id} on another machine. #{id} wasn't routed; route it with one or the other."));
+    }
+    // You chose another machine for it (#1126): its new session would start in that machine's clone of the Desk's
+    // repository, not this one.
+    if let Some(m) = st.desk.item(id).and_then(|i| i.start_on.clone()).filter(|m| !m.is_empty() && to.eq_ignore_ascii_case("new")) {
+        return Err(format!("Refused: the user chose to start #{id} on {}, and repo: {} is a repository on this Mac. #{id} wasn't routed; ask the user to start it on this Mac first.", crate::machines::display_name(&m), r.repo));
     }
     if !to.eq_ignore_ascii_case("new") && !to.eq_ignore_ascii_case("me") {
         let there = st.sessions.iter().find(|s| crate::desk::hub::core::desk::shown_name(s).eq_ignore_ascii_case(to)).map(|s| s.origin.machine.clone());
@@ -70,7 +108,13 @@ pub(crate) fn route_repo(st: &Store, id: &str, to: &str, repo: &str, found: &Fou
     if st.desk.item(id).is_some_and(|i| i.copy_on.is_some()) {
         return Err(format!("Refused: #{id} already has a copy on a branch the lead named (COPY), so it can't land on {}'s main line too. #{id} wasn't routed.", r.repo));
     }
-    Ok(r)
+    // Its copy now is of another repository (#1126): its holder would be told to work there while it starts in this
+    // one. One with work in it is refused, so that work isn't left behind; an empty one is let go once it's routed.
+    let old = found.copy_of(said, repo).cloned().filter(|_| st.desk.item(id).is_some_and(|i| i.tree.is_some()));
+    if let Some(c) = old.as_ref().filter(|c| c.work) {
+        return Err(format!("Refused: #{id} works in its copy of {} ({}), which has work in it, and repo: {} is another repository. #{id} wasn't routed: let it finish there, or take its copy back first (TAKE COPY: #{id} | why: …) and route it again.", c.repo, c.path, r.repo));
+    }
+    Ok((r, old))
 }
 
 /// The project whose landing settings item `it`'s landing follows (desk/lands.rs): its repository's, when it was routed

@@ -200,7 +200,13 @@ impl Hub {
             None => prepare(&t, id),
         };
         match made {
-            Ok((base, path)) => self.desk_tree_ready(fx, id, to, t, path, base, kept.is_some(), moved),
+            Ok((base, path)) => {
+                // The copy the lead asked for (COPY): it hears it's made, as it hears when it can't be (#1126).
+                if t.keep {
+                    self.desk_tell_lead(fx, id, format!("Desk item #{id}: its copy of {} on branch {} is ready at {path}; its holder is told to work there.", t.repo, t.branch));
+                }
+                self.desk_tree_ready(fx, id, to, t, path, base, kept.is_some(), moved)
+            }
             Err(e) => self.desk_tree_failed(fx, id, to, &t, kept.is_some(), &e),
         }
     }
@@ -258,6 +264,13 @@ impl Hub {
         }
     }
 
+    /// `words` to the lead of item `id`'s Desk, when it has one.
+    fn desk_tell_lead(&self, fx: &mut Effects, id: &str, words: String) {
+        if let Some(lead) = self.read(|st| st.desk.item(id).and_then(|i| st.desk.lead_sid(&i.project)).map(str::to_string)) {
+            fx.sends.push(crate::desk::hub::core::desk::kinded((lead, words), crate::sessions::Kind::Route));
+        }
+    }
+
     /// Item `id`'s copy `t` couldn't be made (`e`): its holder works in the shared folder; told so, with its lead,
     /// when the copy was asked for, held its work (`kept`), or was its folder's own branch.
     fn desk_tree_failed(&self, fx: &mut Effects, id: &str, to: &str, t: &ItemTree, kept: bool, e: &str) {
@@ -278,7 +291,9 @@ impl Hub {
             if let Some(lead) = self.read(|st| st.desk.item(id).and_then(|i| st.desk.lead_sid(&i.project)).map(str::to_string)) {
                 fx.sends.push(crate::desk::hub::core::desk::kinded((lead, words), crate::sessions::Kind::Route));
             }
-        } else if t.keep || kept {
+        } else if t.keep || kept || self.read(|st| st.desk.item(id).is_some_and(|i| i.in_repo.is_some())) {
+            // Routed to another repository (#1126) too: its holder starts in that repository's main checkout, which
+            // it mustn't change.
             let what = if kept { "move its kept copy back" } else { "make its copy" };
             let words = format!("Desk item #{id}: Cue couldn't {what} of {} on branch {}: {e}. Say where to work before changing files.", t.repo, t.branch);
             fx.sends.push(crate::desk::hub::core::desk::kinded((to.to_string(), words.clone()), crate::sessions::Kind::Route));

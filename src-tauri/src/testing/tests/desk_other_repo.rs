@@ -9,7 +9,7 @@ use super::team::{git, lead, main_repo};
 use crate::desk::parse::{lines, Line};
 use crate::hosted::HostedEvent;
 use crate::testing::World;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -31,6 +31,12 @@ fn second_repo(dir: &Path) -> PathBuf {
 fn desk_routing(w: &World, route: &str) -> (PathBuf, PathBuf, String, String, String) {
     let dir = main_repo(w);
     let second = second_repo(&dir);
+    desk_routing_in(w, &dir, &second, route)
+}
+
+/// `desk_routing`, its repositories made already.
+fn desk_routing_in(w: &World, dir: &Path, second: &Path, route: &str) -> (PathBuf, PathBuf, String, String, String) {
+    let (dir, second) = (dir.to_path_buf(), second.to_path_buf());
     let h = lead(w, "hello");
     ends(w, &h, "Hi.");
     let project = w.snapshot().session(&h)["project"].as_str().unwrap().to_string();
@@ -173,4 +179,148 @@ fn an_item_landed_in_the_add_ons_repo_outside_what_the_app_builds_goes_to_check_
     let (fake, _, _, project, _) = done_in_add_on(&w, "docs/login.md");
     assert_eq!(item(&w, &project, "Login screen")["state"], "to_check");
     assert!(fake.started().is_empty(), "nothing installed: {:?}", fake.started());
+}
+
+/// What a stopped call's hook was told: why.
+fn denied(ask: Option<crate::testing::Ask>) -> String {
+    let told: Value = ask.expect("stopped").told().expect("answered at once");
+    assert_eq!(told["behavior"], "deny", "{told}");
+    told["message"].as_str().unwrap().to_string()
+}
+
+/// "Login screen" routed first to a new session in the Desk's own repository, which took it (a copy of that
+/// repository its own) and had its first turn: (the Desk's repository, the second, project, lead, item, its holder).
+fn at_work_in_the_desks_repo(w: &World) -> (PathBuf, PathBuf, String, String, String, String) {
+    let (dir, second, project, _, d) = desk_routing(w, "ROUTE: #new -> new | why: its code is here");
+    let it = item(w, &project, "Login screen");
+    let id = it["id"].as_str().unwrap().to_string();
+    let by = it["holder"]["sid"].as_str().unwrap_or_else(|| panic!("nobody took it: {it}")).to_string();
+    assert!(copy_of(&it).starts_with(dir.canonicalize().unwrap()) && !copy_of(&it).starts_with(&second), "a copy of the Desk's repository: {it}");
+    ends(w, &by, "On it.");
+    w.advance(1000);
+    (dir, second, project, d, id, by)
+}
+
+/// The item's new holder after a reroute: its folder, where its copy is, and whether it was told to work there.
+fn rerouted_to(w: &World, project: &str, was: &str) -> (String, PathBuf, PathBuf) {
+    let it = item(w, project, "Login screen");
+    let by = it["holder"]["sid"].as_str().unwrap_or_else(|| panic!("nobody took it: {it}")).to_string();
+    assert_ne!(by, was, "a new session took it: {it}");
+    let cwd = PathBuf::from(w.snapshot().session(&by)["cwd"].as_str().unwrap()).canonicalize().unwrap();
+    let copy = copy_of(&it);
+    assert!(told(w, &by).iter().any(|t| t.contains(&copy.to_string_lossy().to_string())), "its session is told where its copy is: {:?}", told(w, &by));
+    (by, cwd, copy)
+}
+
+#[test]
+fn an_item_with_an_empty_copy_routed_to_another_repo_lets_it_go_and_starts_with_a_copy_of_that_repo() {
+    let w = World::new();
+    let (_, second, project, d, id, by) = at_work_in_the_desks_repo(&w);
+    let old = copy_of(&item(&w, &project, "Login screen"));
+    ends(&w, &d, &format!("ROUTE: #{id} -> new | repo: {} | why: its code is there", second.display()));
+    w.advance(1000);
+    w.settle();
+    let (h, cwd, copy) = rerouted_to(&w, &project, &by);
+    // Where it starts, its copy and where it may edit are all the second repository.
+    assert_eq!(cwd, second, "it starts in the second repository");
+    assert!(copy.starts_with(&second), "its copy is of the second repository: {}", copy.display());
+    assert_eq!(git(&copy, &["branch", "--show-current"]).trim(), format!("desk/{id}"));
+    assert!(!old.exists(), "its empty copy of the Desk's repository is gone: {}", old.display());
+    let s = w.session(&h).in_folder(&second);
+    assert!(s.guard_tool("Edit", json!({ "file_path": copy.join("app/lib.rs") })).is_none(), "it edits in its copy");
+    let why = denied(s.guard_tool("Edit", json!({ "file_path": second.join("app/lib.rs") })));
+    assert!(why.contains(&copy.to_string_lossy().to_string()), "not in the second's main checkout: {why}");
+    assert!(told(&w, &d).iter().any(|t| t.contains(&format!("#{id}'s copy of")) && t.contains("was let go")), "the lead is told: {:?}", told(&w, &d));
+    let it = item(&w, &project, "Login screen");
+    assert_eq!(it["in_repo"]["repo"], second.to_string_lossy().as_ref(), "{it}");
+    assert_eq!(it["on_machine"]["machine"], "", "it starts on this Mac: {it}");
+}
+
+#[test]
+fn an_item_whose_copy_has_work_isnt_routed_to_another_repo() {
+    let w = World::new();
+    let (_, second, project, d, id, by) = at_work_in_the_desks_repo(&w);
+    let old = copy_of(&item(&w, &project, "Login screen"));
+    std::fs::write(old.join("README"), "changed\n").unwrap();
+    ends(&w, &d, &format!("ROUTE: #{id} -> new | repo: {} | why: its code is there", second.display()));
+    w.advance(1000);
+    w.settle();
+    let it = item(&w, &project, "Login screen");
+    assert_eq!(it["holder"]["sid"], by.as_str(), "it stays with its holder: {it}");
+    assert!(it["in_repo"].is_null() && copy_of(&it) == old && old.join("README").exists(), "and in its copy, its work there: {it}");
+    assert!(told(&w, &d).iter().any(|t| t.contains("Refused:") && t.contains("has work in it") && t.contains("TAKE COPY")), "the lead is told why: {:?}", told(&w, &d));
+}
+
+#[test]
+fn a_repo_named_by_its_project_is_found_and_its_session_starts_there() {
+    let w = World::new();
+    let dir = main_repo(&w);
+    let second = second_repo(&dir);
+    // A session of the second repository's project, so Cue knows a folder of it.
+    let opts = crate::ipc::StartOpts { hosted: true, perm: "auto".into(), ..Default::default() };
+    let r = crate::ipc::start_session_with(w.hub(), "claude", &second.to_string_lossy(), "hi", "other", &opts).unwrap();
+    let other = r["session_id"].as_str().unwrap().to_string();
+    ends(&w, &other, "Hi.");
+    let name = w.snapshot().session(&other)["project"].as_str().unwrap().to_string();
+    let (_, _, project, _, d) = desk_routing_in(&w, &dir, &second, &format!("ROUTE: #new -> new | repo: {name} | why: its code is there"));
+    let it = item(&w, &project, "Login screen");
+    assert_eq!(it["in_repo"]["repo"], second.to_string_lossy().as_ref(), "{it} / {:?}", told(&w, &d));
+    let by = it["holder"]["sid"].as_str().unwrap_or_else(|| panic!("nobody took it: {it}")).to_string();
+    assert_eq!(PathBuf::from(w.snapshot().session(&by)["cwd"].as_str().unwrap()).canonicalize().unwrap(), second);
+    assert!(copy_of(&it).starts_with(&second), "{it}");
+}
+
+#[test]
+fn a_new_session_for_an_item_routed_to_another_repo_doesnt_start_when_that_checkout_cant_be_used() {
+    let w = World::new();
+    let (dir, second, project, _, id, _) = at_work_in_the_desks_repo(&w);
+    let second_s = second.to_string_lossy().to_string();
+    // It holds a copy of the Desk's repository: a session in the second would edit one and start in the other.
+    let why = w.hub().in_repo_start_dir(&id, &second_s).unwrap_err();
+    assert!(why.contains("holds a copy of") && why.contains(&second_s), "{why}");
+    let it = item(&w, &project, "Login screen");
+    assert!(copy_of(&it).starts_with(dir.canonicalize().unwrap()));
+    // A folder that's a worktree, not a repository's main checkout.
+    let worktree = second.join(".claude/worktrees/other");
+    git(&second, &["worktree", "add", "-q", "-b", "other", &worktree.to_string_lossy()]);
+    assert!(w.hub().in_repo_start_dir("nothing", &worktree.to_string_lossy()).unwrap_err().contains("isn't its repository's main checkout"));
+    assert!(w.hub().in_repo_start_dir("nothing", &second_s).is_ok());
+}
+
+#[test]
+fn copy_says_its_pending_then_ready_or_why_not() {
+    let w = World::new();
+    let (_, second, project, d, id, by) = at_work_in_the_desks_repo(&w);
+    // Its copy of the Desk's repository taken back: it's new again, nobody has it.
+    ends(&w, &d, &format!("TAKE COPY: #{id} | why: its work goes in the second repository"));
+    w.advance(1000);
+    let it = item(&w, &project, "Login screen");
+    assert!(it["tree"].is_null() && it["holder"].is_null(), "{it}");
+    ends(&w, &d, &format!("COPY: #{id} | in: {} | branch: login | why: its code is there", second.display()));
+    w.advance(1000);
+    assert!(told(&w, &d).iter().any(|t| t.contains(&format!("#{id} gets its copy of")) && t.contains("nobody has it yet")), "pending, and what starts it: {:?}", told(&w, &d));
+    ends(&w, &d, &format!("ROUTE: #{id} -> {} | why: carry on", w.snapshot().session(&by)["name"].as_str().unwrap_or("cue-teams")));
+    w.advance(1000);
+    w.settle();
+    let it = item(&w, &project, "Login screen");
+    let copy = copy_of(&it);
+    assert!(copy.starts_with(&second) && git(&copy, &["branch", "--show-current"]).trim() == "login", "{it}");
+    assert!(told(&w, &d).iter().any(|t| t.contains(&format!("Desk item #{id}: its copy of")) && t.contains("is ready at") && t.contains(&copy.to_string_lossy().to_string())), "made: {:?}", told(&w, &d));
+}
+
+#[test]
+fn a_copy_that_cant_be_made_is_said_to_the_lead() {
+    let w = World::new();
+    let (_, second, project, d, id, _) = at_work_in_the_desks_repo(&w);
+    ends(&w, &d, &format!("TAKE COPY: #{id} | why: its work goes in the second repository"));
+    w.advance(1000);
+    // Its branch is out in another folder already, so git can't make a copy on it.
+    git(&second, &["branch", "busy"]);
+    git(&second, &["worktree", "add", "-q", &second.join("../busy-out").to_string_lossy(), "busy"]);
+    ends(&w, &d, &format!("COPY: #{id} | in: {} | branch: busy | why: its code is there\nROUTE: #{id} -> new | why: carry on", second.display()));
+    w.advance(1000);
+    w.settle();
+    let it = item(&w, &project, "Login screen");
+    assert!(it["tree"].is_null(), "{it}");
+    assert!(told(&w, &d).iter().any(|t| t.contains(&format!("Desk item #{id}: Cue couldn't make its copy of"))), "failed, said: {:?}", told(&w, &d));
 }

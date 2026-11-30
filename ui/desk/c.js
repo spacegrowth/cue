@@ -265,6 +265,11 @@ const deskCKind = (i) => (deskKindIcon(i) ? `<span class="dkn-k" role="img" aria
 const deskCNum = (i) => `<span class="dkn-id">${deskCKind(i)}#${esc(i.id)}</span>${deskFromLoop(i)}`;
 /** Filed from a loop's findings (#994): "from loop: <its name>" beside its number, which opens that loop's run. */
 const deskFromLoop = (i) => (i?.from_loop ? `<button class="dkn-loop" data-desk-loop="${esc(i.from_loop)}">from loop: ${esc(i.from_loop_name || "a loop")}</button>` : "");
+/** The repository item `i` was routed to, when it isn't its Desk's own (#1126): "in <its project>". */
+const deskCRepoTag = (i) => (i?.in_repo?.project ? `in <b>${esc(i.in_repo.project)}</b>` : "");
+/** The folder item `i` works in (#1126), at the right of its header's quiet line: its own copy, else the repository it
+ *  was routed to, until it has its copy there. */
+const deskCWorksIn = (i) => { const p = i?.tree?.path || i?.in_repo?.repo || ""; return p ? cwdTag(p) : ""; };
 /** Where it runs, only when that isn't this Mac (most items run here, and the sessions column says This Mac once). */
 const deskCMach = (i) => (i?.machine === "This Mac" ? "" : deskMachTag(i));
 /** The ways to land item `i`'s Desk holds (lands.js, #954), only when it holds more than one: else none, and an item
@@ -628,7 +633,7 @@ function deskCItemBar(i, bare = false) {
   const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)} · ${esc(deskHeadWord(hs).toLowerCase())}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
   const stop = hs?.state === "working" && !bare ? `<button class="btn small deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "";
   // Its way to land after that, on a Desk with more than one (#954).
-  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskFromLoop(i), meta, deskWayTag(i)].filter(Boolean).join(" · ")), acts: acts + stop });
+  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskFromLoop(i), meta, deskCRepoTag(i), deskWayTag(i)].filter(Boolean).join(" · ")), side: done ? "" : deskCWorksIn(i), acts: acts + stop });
   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
   // box, what it waits for before it starts, a failed build's output. Its words and you'll-see aren't here: what to try
   // is the bar at the chat's foot (deskCHowTo), what it was added with in its Activity.

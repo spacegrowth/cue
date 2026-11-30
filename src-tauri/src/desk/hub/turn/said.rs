@@ -421,6 +421,8 @@ fn loop_key(d: &crate::desk::parse::LoopDraft) -> String {
 #[allow(clippy::too_many_arguments)]
 fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (last_new, model_names, routed): (Option<&str>, Option<&[(String, String)]>, &crate::desk::hub::landing::other_repo::Found), now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
     let Line::Route { id, to, after, why, kind, on, in_dir, model, repo, .. } = line else { return };
+    // As the line names it: what was looked up before the store was taken goes by it.
+    let said_id = id.clone();
     let id = match last_new.filter(|_| id == "new") {
         Some(n) => n.to_string(),
         None => id,
@@ -439,16 +441,19 @@ fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (last_new, mod
         set => (set, None),
     };
     // Another repository on this Mac (#635): looked up before the store was taken.
-    let in_repo = match repo.as_deref() {
-        None => None,
+    let (in_repo, old_copy) = match repo.as_deref() {
+        None => (None, None),
         Some(r) => {
             let remote = set.as_ref().is_some_and(|s| s.as_ref().is_some_and(|o| !o.machine.is_empty()));
-            match crate::desk::hub::landing::other_repo::route_repo(st, &canon, &to, r, routed, remote) {
-                Ok(r) => Some(r),
+            match crate::desk::hub::landing::other_repo::route_repo(st, &canon, &said_id, &to, r, routed, remote) {
+                Ok((r, old)) => (Some(r), old),
                 Err(no) => return answers.push(no),
             }
         }
     };
+    // A repository on this Mac (#1126): its new session starts here, never where the Desk spreads its new sessions
+    // (another machine's clone of the Desk's own repository) nor where an earlier route sent it.
+    let set = if in_repo.is_some() && to.eq_ignore_ascii_case("new") { Some(Some(crate::desk::copies::OnMachine::default())) } else { set };
     // The model a new session starts on (#620): only with -> new; named as Claude Code here names it.
     let fresh = to.eq_ignore_ascii_case("new");
     let model = match model.as_deref() {
@@ -470,8 +475,18 @@ fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (last_new, mod
             fx.items.push(canon.clone());
         }
     }
+    // Said after the rest: a line here would read as the route refused.
+    let mut let_go = None;
     if let (Some(r), true) = (in_repo, answers.len() == before) {
         if let Some(it) = st.desk.item_mut(&canon).filter(|i| i.project == project) {
+            // Its empty copy of the repository it was in goes (#1126): it gets one of this one as its holder takes it,
+            // so where it starts, its copy and where it may edit are all this repository.
+            if let Some(c) = old_copy.as_ref().filter(|c| it.tree.as_ref().is_some_and(|t| t.path == c.path)) {
+                let gone = it.clone();
+                (it.tree, it.copy_failed, it.no_copy_wait) = (None, false, false);
+                fx.trees_gone.push(gone);
+                let_go = Some(format!("#{canon}'s copy of {} ({}) had no work in it and was let go: it works in a copy of {} from now on.", c.repo, c.path, r.repo));
+            }
             it.in_repo = Some(r);
             fx.items.push(canon.clone());
         }
@@ -490,6 +505,9 @@ fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (last_new, mod
     if let Some(w) = moved.filter(|_| answers.len() == before) {
         answers.push(w);
     }
+    if let Some(w) = let_go {
+        answers.push(w);
+    }
 }
 
 /// An item named on a lead's line: `#new` is the reply's last ITEM (`last_new`), else its number from now.
@@ -505,8 +523,8 @@ fn new_or_canon(st: &Store, id: &str, last_new: Option<&str>) -> String {
 #[allow(clippy::too_many_arguments)]
 fn copy_line(st: &mut Store, project: &str, by: &By, (id, repo, branch, why): (String, String, String, String), repos: &[(String, Result<(String, String), String>)], now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
     let found = repos.iter().find(|(r, _)| *r == repo).map(|(_, f)| f.clone()).unwrap_or_else(|| Err("Cue didn't look it up".into()));
-    if let Err(no) = crate::desk::hub::landing::named_copy::copy_said(st, project, by, &id, found, &branch, &why, now, fx) {
-        answers.push(no);
+    match crate::desk::hub::landing::named_copy::copy_said(st, project, by, &id, found, &branch, &why, now, fx) {
+        Ok(pending) | Err(pending) => answers.push(pending),
     }
 }
 
@@ -944,7 +962,7 @@ impl Hub {
         let loose: Vec<(String, Vec<String>)> = held.iter().chain(asked.iter().filter(|a| !held.contains(a))).map(|id| (id.clone(), self.desk_uncommitted(id))).collect();
         let from_disk = self.feature_pieces_on_disk(text);
         let from = self.read(|st| st.sessions.get(sid).filter(|s| s.origin.machine.is_empty()).map(|s| s.origin.cwd.clone())).unwrap_or_default();
-        let (repos, routed) = (crate::desk::hub::landing::named_copy::repos_said(text, &from), if said { self.repos_routed(text) } else { Vec::new() });
+        let (repos, routed) = (crate::desk::hub::landing::named_copy::repos_said(text, &from), if said { self.repos_routed(text) } else { Default::default() });
         // The folder of each project a LOOP line names (#583), found before the store is taken.
         let mut loops: Vec<(String, Option<String>)> = if said {
             parse::lines(text).into_iter().filter_map(|l| if let Line::Loop(d) = l { Some(d) } else { None }).map(|d| (loop_key(&d), self.loop_folder(&d.project, &d.folder))).collect()
