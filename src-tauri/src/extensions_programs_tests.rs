@@ -52,3 +52,40 @@ fn a_program_that_never_exits_is_stopped_at_the_limit() {
     assert!(t0.elapsed() < PROGRAM_LIMIT + std::time::Duration::from_secs(2), "{:?}", t0.elapsed());
     assert!(activity("tools", 5).iter().any(|l| l.contains("ran sleep 600 -> stopped (took too long)")));
 }
+
+/// Programs are found only in the Mac's and Homebrew's folders, never through PATH, and run only from where they
+/// were when you approved them.
+#[test]
+fn a_program_runs_only_from_where_it_was_when_approved() {
+    assert_eq!(installed("ls"), Some(PathBuf::from("/bin/ls")));
+    // Something only a PATH folder has (the test's own build folder) is never found.
+    let me = std::env::current_exe().unwrap();
+    let mine = me.file_name().unwrap().to_str().unwrap();
+    assert_eq!(installed(mine), None, "not looked for outside the fixed folders");
+
+    let t = Tools::on(&["ls", "uname"]);
+    let at = approval("tools")["paths"].clone();
+    assert_eq!(at["ls"], json!("/bin/ls"), "where it was, kept with the approval");
+    assert!(t.run("ls", &[]).is_ok());
+    // Found somewhere else now than when approved: refused until approved again.
+    approve_with(|a| a["paths"]["ls"] = json!("/opt/homebrew/bin/ls"));
+    assert!(t.run("ls", &[]).unwrap_err().contains("not the one you approved"));
+    assert!(activity("tools", 5).iter().any(|l| l.contains("asked to run ls -> refused (now /bin/ls")));
+    assert!(t.run("uname", &[]).is_ok(), "the others still run");
+    enable("tools", false).unwrap();
+    enable("tools", true).unwrap();
+    assert!(t.run("ls", &[]).is_ok(), "approved again where it is now");
+    // An approval from before paths were kept runs what the fixed folders have.
+    approve_with(|a| a["paths"] = Value::Null);
+    assert!(t.run("ls", &[]).is_ok());
+}
+
+/// What you approved for `tools`, changed by `f`, as if saved so.
+fn approve_with(f: impl FnOnce(&mut Value)) {
+    crate::config::update_with("extensions.tools", |c| {
+        let mut a = c["extensions"]["tools"].clone();
+        f(&mut a);
+        Ok((Some(a), ()))
+    })
+    .unwrap();
+}

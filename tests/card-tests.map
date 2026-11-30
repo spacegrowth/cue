@@ -82,6 +82,7 @@ ui/styles/messages.css               wide-window
 src-tauri/src/testing/tests/*.rs     self
 tests/ui/specs/*.spec.mjs            self
 tests/*.test.js                      node
+tests/fixtures/html_escape_known.json  node
 tests/ui/*.test.js                   node
 tests/card-tests.map                 node
 tests/card-pick.js                   node

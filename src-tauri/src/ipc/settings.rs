@@ -189,11 +189,13 @@ pub(crate) fn percent_decoded(s: &str) -> String {
 }
 
 /// An image a message mentions by path (a screenshot the agent made), as a data: URL. The window
-/// can only load files from uploads/ itself, so this hands it image files, and nothing else, by path.
+/// can only load files from uploads/ itself, so this hands it image files, and nothing else, by path, and only
+/// from where Cue's own pictures are (image_roots): a page can't read a picture anywhere else on this Mac.
 #[tauri::command]
-pub(crate) async fn image_data(path: String) -> Result<String, String> {
+pub(crate) async fn image_data(hub: State<'_, Arc<Hub>>, path: String) -> Result<String, String> {
+    let hub = hub.inner().clone();
     // Off the window's thread (a 20 MB read and its base64), and judged by what the path really is: a
-    // link named .png to something else is not an image.
+    // link named .png to something else is not an image, and one in a session's folder to a file outside isn't there.
     blocking(move || {
         use base64::Engine;
         let p = std::path::Path::new(&path);
@@ -201,6 +203,9 @@ pub(crate) async fn image_data(path: String) -> Result<String, String> {
             return Err("not a readable image".into());
         }
         let real = std::fs::canonicalize(p).map_err(|e| e.to_string())?;
+        if !image_allowed(&real, &image_roots(&hub)) {
+            return Err("not a readable image".into());
+        }
         let mime = match uploads::mime_of(&real.to_string_lossy()) {
             "" => return Err("not an image".into()),
             m => m,
@@ -211,6 +216,48 @@ pub(crate) async fn image_data(path: String) -> Result<String, String> {
         let bytes = std::fs::read(&real).map_err(|e| e.to_string())?;
         Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
     }).await?
+}
+
+/// Files you chose in the Mac's file picker (Open file…, loop_folder.rs pick_file): image_data may read them
+/// wherever they are, since you picked them.
+static PICKED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Note a file you picked (its real path), the last 50 kept.
+pub(crate) fn picked(path: &str) {
+    let Ok(real) = std::fs::canonicalize(path) else { return };
+    let mut l = PICKED.lock().unwrap_or_else(|e| e.into_inner());
+    l.retain(|p| p != &real);
+    l.push(real);
+    let over = l.len().saturating_sub(50);
+    l.drain(..over);
+}
+
+/// The folders image_data reads pictures from: uploads/ (what you attach), the temp folders (screenshots, the
+/// agents' scratch folders), every local session's folder and the repository it's in (its worktrees are under it),
+/// and the repositories Cue knows. Each as its real path; never your home folder or the disk's top as a whole.
+fn image_roots(hub: &Hub) -> Vec<std::path::PathBuf> {
+    let mut dirs: Vec<std::path::PathBuf> = vec![crate::server::cue_dir().join("uploads"), std::env::temp_dir(), "/tmp".into()];
+    if let Some(t) = std::env::var_os("CLAUDE_CODE_TMPDIR").filter(|t| !t.is_empty()) {
+        dirs.push(t.into());
+    }
+    let cwds: Vec<String> = hub.read(|st| st.sessions.iter().filter(|s| s.origin.machine.is_empty()).map(|s| s.origin.cwd.clone()).collect());
+    for c in cwds.iter().filter(|c| c.starts_with('/')) {
+        dirs.push(c.into());
+        dirs.extend(crate::logs::repos::checkout_top(c));
+        dirs.extend(crate::logs::repos::repo_root(c));
+    }
+    dirs.extend(crate::logs::repos::known_roots());
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).and_then(|h| h.canonicalize().ok());
+    let mut out: Vec<std::path::PathBuf> = dirs.into_iter().filter_map(|d| d.canonicalize().ok()).filter(|d| d.parent().is_some() && Some(d) != home.as_ref()).collect();
+    out.extend(PICKED.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned());
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// `real` (a real path) is one of `roots` or inside one.
+fn image_allowed(real: &std::path::Path, roots: &[std::path::PathBuf]) -> bool {
+    roots.iter().any(|r| real.starts_with(r))
 }
 
 /// The agents "+ New session" can offer (installed on this Mac).
@@ -306,6 +353,31 @@ mod tests {
         assert_eq!(link_target(&format!("file://{}/My%20Notes.md", "/tmp")).unwrap_err(), "nothing at that path");
         std::fs::write(dir.join("My Notes.md"), "x").unwrap();
         assert_eq!(link_target(&format!("file://{}/My%20Notes.md", dir.display())).unwrap(), format!("{}/My Notes.md", dir.display()));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn images_are_read_only_from_cues_own_folders() {
+        let dir = std::env::temp_dir().join(format!("cue-img-roots-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = dir.canonicalize().unwrap();
+        let (session, elsewhere) = (dir.join("project"), dir.join("elsewhere"));
+        std::fs::create_dir_all(session.join("shots")).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("secret.png"), "x").unwrap();
+        std::fs::write(session.join("shots/a.png"), "x").unwrap();
+        // A link in the session's folder to a picture outside it: judged by where it really is.
+        std::os::unix::fs::symlink(elsewhere.join("secret.png"), session.join("shots/link.png")).unwrap();
+        let roots = vec![session.clone()];
+        let real = |p: std::path::PathBuf| p.canonicalize().unwrap();
+        assert!(image_allowed(&real(session.join("shots/a.png")), &roots), "in the session's folder");
+        assert!(!image_allowed(&real(elsewhere.join("secret.png")), &roots), "outside every folder");
+        assert!(!image_allowed(&real(session.join("shots/link.png")), &roots), "a link out of the folder");
+        assert!(!image_allowed(&real(session.join("shots/a.png")), &[dir.join("proj")]), "a folder's name as a prefix isn't inside it");
+        // Picked in the file picker: readable wherever it is.
+        picked(&elsewhere.join("secret.png").display().to_string());
+        assert!(PICKED.lock().unwrap().contains(&real(elsewhere.join("secret.png"))));
+        PICKED.lock().unwrap().clear();
         std::fs::remove_dir_all(&dir).ok();
     }
 

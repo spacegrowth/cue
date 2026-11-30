@@ -418,19 +418,24 @@ const PROGRAM_LIMIT: std::time::Duration = std::time::Duration::from_secs(600);
 #[cfg(test)]
 const PROGRAM_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// Where an installed program is: the folders programs are installed in on a Mac, never anywhere an
-/// extension lives.
+/// The only folders an extension's program is looked for in: the Mac's own and Homebrew's, never your PATH (a
+/// project's node_modules/.bin, ~/bin, or a folder anything you run could write a program into ahead of the real one).
+const PROGRAM_DIRS: [&str; 6] = ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/opt/homebrew/bin", "/usr/local/bin"];
+
+/// Where an installed program is: the first of PROGRAM_DIRS that has it, never anywhere an extension lives.
+/// The path as found (/opt/homebrew/bin/jq, not the Cellar copy it links to), so a Homebrew upgrade keeps it.
 fn installed(program: &str) -> Option<PathBuf> {
-    let path = std::env::var("PATH").unwrap_or_default();
-    let found = path
-        .split(':')
-        .chain(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
-        .filter(|d| d.starts_with('/'))
-        .map(|d| Path::new(d).join(program))
-        .find(|p| p.is_file())?;
+    let found = PROGRAM_DIRS.iter().map(|d| Path::new(d).join(program)).find(|p| p.is_file())?;
     let real = found.canonicalize().ok()?;
     let theirs = root().canonicalize().ok();
     (!theirs.is_some_and(|d| real.starts_with(d))).then_some(found)
+}
+
+/// Where each program `m` lists was when you approved it ({program: path}): run from there only, so a program
+/// put in an earlier folder since is never the one that runs.
+fn pinned(m: &Value) -> Value {
+    let at: serde_json::Map<String, Value> = strings(&m["programs"]).into_iter().filter(|p| refused_why(p).is_none()).filter_map(|p| Some((p.clone(), json!(installed(&p)?.display().to_string())))).collect();
+    Value::Object(at)
 }
 
 /// Run `program args…` for extension `ext` in `cwd` (a folder here), within every rule above.
@@ -447,6 +452,14 @@ pub fn run_program(ext: &str, program: &str, args: &[String], cwd: Option<&str>)
         return Err(format!("{ext} didn't list {program}"));
     }
     let bin = installed(program).ok_or_else(|| format!("{program} isn't installed on this Mac"))?;
+    // Approved where it was then: one found anywhere else now waits for you to switch the extension on again.
+    // An approval from before paths were kept has none, and runs what PROGRAM_DIRS has.
+    if let Some(at) = approval(ext)["paths"][program].as_str() {
+        if Path::new(at) != bin {
+            log(&format!("{ext} asked to run {program} -> refused (now {}, approved {at})", bin.display()));
+            return Err(format!("{program} is now {}, not the one you approved: switch {ext} off and on in Settings to approve it", bin.display()));
+        }
+    }
     let dir = cwd.filter(|d| d.starts_with('/') && Path::new(d).is_dir());
     let mut c = Command::new(&bin);
     c.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
@@ -502,9 +515,9 @@ fn enable(name: &str, on: bool) -> Result<(), String> {
     crate::config::update_with(&format!("extensions.{name}"), |c| {
         let a = &c["extensions"][name];
         let v = if on {
-            json!({ "on": true, "capabilities": m["capabilities"].clone(), "programs": m["programs"].clone(), "version": m["version"].clone() })
+            json!({ "on": true, "capabilities": m["capabilities"].clone(), "programs": m["programs"].clone(), "paths": pinned(&m), "version": m["version"].clone() })
         } else {
-            json!({ "on": false, "capabilities": a["capabilities"].clone(), "programs": a["programs"].clone(), "version": a["version"].clone() })
+            json!({ "on": false, "capabilities": a["capabilities"].clone(), "programs": a["programs"].clone(), "paths": a["paths"].clone(), "version": a["version"].clone() })
         };
         Ok((Some(v), ()))
     })?;

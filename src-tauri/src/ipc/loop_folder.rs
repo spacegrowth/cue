@@ -128,7 +128,11 @@ pub(crate) async fn pick_file(prompt: Option<String>) -> Result<Option<String>, 
         let script = format!("POSIX path of (choose file with prompt \"{prompt}\")");
         let out = std::process::Command::new("/usr/bin/osascript").args(["-e", &script]).output().map_err(|e| format!("couldn't open the file picker: {e}"))?;
         let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        Ok((out.status.success() && !path.is_empty()).then_some(path))
+        let ok = out.status.success() && !path.is_empty();
+        if ok {
+            super::settings::picked(&path);
+        }
+        Ok(ok.then_some(path))
     })
     .await?
 }
