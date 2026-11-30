@@ -15,8 +15,10 @@ for (const size of [{ width: 1440, height: 900 }, { width: 900, height: 600 }]) 
     await cue.change((st) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d5"), { state: "finishing", finish: { step: "queued", wait: "waiting for the full run", commit: "abc9999", at: Date.now() } }); });
     const since = (await page.evaluate(() => now())) - 60_000;
     const step = (s) => setLine(cue, "cue", { state: "run", what: "Testing main at 1e01e83", step: s, since, note: "", items: ["d5"], cmd: false, also: "" });
-    /** Where the row's sentence, its words and its mark sit, and whether the words are cut short. */
-    const geo = () => row.evaluate((r) => {
+    /** Where the row's sentence, its words and its mark sit, and whether the words are cut short. Read once the row has
+     *  slid into its place: the item's new state moves it in the list, and mid-slide its box sits a fraction of a pixel off. */
+    const geo = () => row.evaluate(async (r) => {
+      for (let a; (a = r.getAnimations()).length;) await Promise.all(a.map((x) => x.finished.catch(() => {})));
       const line = r.querySelector(".dkn-full"), words = line.querySelector(".dkn-fw"), mark = line.querySelector(".dk-turn");
       const box = (el) => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, h: b.height }; };
       return { row: r.getBoundingClientRect().height, line: box(line), words: box(words), mark: box(mark), cut: words.scrollWidth > words.clientWidth, lh: parseFloat(getComputedStyle(line).lineHeight) };
