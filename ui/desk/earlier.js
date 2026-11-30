@@ -38,9 +38,10 @@ const deskEarlierName = (m) => m.name || "The earlier lead";
 
 /** The moss band where the Desk passed from lead `m` to `to` (#962: "Handed off from cue-desk-lead-23 to
  *  cue-desk-lead-24"); its hand-off note a quiet link at its right. */
-function deskEarlierBand(m, to) {
+function deskEarlierBand(m, to, passed = "") {
   const a = `${m.handoff ? "Handed off" : "Passed"} from ${deskEarlierName(m)} to ${to}`;
-  const say = `${deskEarlierHm(m.at_ms)} · the Desk passed to ${m.handoff ? "a fresh" : "a new"} lead`;
+  // An item's band (#1147) says the item passed, not the Desk; no time when Cue sent none.
+  const say = [m.at_ms ? deskEarlierHm(m.at_ms) : "", passed || `the Desk passed to ${m.handoff ? "a fresh" : "a new"} lead`].filter(Boolean).join(" · ");
   const note = m.note ? `<button class="dk-hoff-note" data-desk-earlier-note="${esc(m.sid)}">Hand-off note</button>` : "";
   return `<div class="dk-hoff" data-key="hoff:${esc(m.sid)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13"/><path d="m13 7 5 5-5 5"/><path d="M20 5v14"/></svg><div class="dk-hoff-w"><div class="dk-hoff-a">${esc(a)}</div><div class="dk-hoff-b">${esc(say)}</div></div>${note}</div>`;
 }
@@ -153,4 +154,81 @@ async function deskEarlierShow(project, sid) {
 function deskEarlierNote(project, sid) {
   const e = deskEarlier.get(project), m = e?.before && [...e.before.values()].find((x) => x?.sid === sid);
   if (m?.note) readOpen(m.note, sid, m.cwd || null);
+}
+
+// ---------- an item's earlier holders, in its page's chat (#1147) ----------
+// An item sent on to a fresh session (sent back to a new one, moved to another session) keeps its earlier holders'
+// work: Cue sends its stints (desk/hub/core/view.rs `stints`: who held it, from when to when), and the item's chat draws
+// each earlier holder's messages from those times, oldest first, a hand-off band into the next, then its holder's own.
+// They load at once, from Cue's log, and stay: a later draw never shows less.
+
+/** Each earlier holder's whole log, by session: its messages, oldest first (null while Cue is asked). */
+const deskItemHeldLogs = new Map();
+/** How long before a stint's start its messages still count as its (the message that gave it the item). */
+const DESK_HELD_LEAD_IN = 60000;
+
+/** The name of session `sid`, which held item `i` before: as the item knew it, else as Cue knows it. */
+function deskItemHeldName(i, sid) {
+  if (i.moved_from?.sid === sid && i.moved_from.name) return i.moved_from.name;
+  return sessionOf(sid)?.name || nameOf(sid, "") || "The earlier session";
+}
+
+/** Item `i`'s stints before the one it's on now with `sid`, oldest first: { before: [{ sid, from, until }], own: the
+ *  one now }. Only the holder's current stint is left out (its open one, else its last): an item that went A, B, then
+ *  back to A keeps A's first stretch. An item Cue sent no stints for: its former holders, with no times. */
+function deskItemHeldBefore(i, sid) {
+  const st = (i.stints || []).filter((x) => x?.sid);
+  let at = st.findLastIndex((x) => x.sid === sid && x.until == null);
+  if (at < 0) at = st.findLastIndex((x) => x.sid === sid);
+  if (st.length) return { before: st.filter((_, n) => n !== at && (at < 0 || n < at)), own: st[at] || null };
+  return { before: (i.former_holders || []).filter((x) => x && x !== sid).map((x) => ({ sid: x, from: 0, until: null })), own: null };
+}
+/** When reading an earlier holder's log last failed, by session: asked again no sooner than DESK_HELD_RETRY_MS after. */
+const deskItemHeldFailed = new Map();
+const DESK_HELD_RETRY_MS = 5000;
+/** Earlier holder `sid`'s log, as read so far (undefined while it's asked for, or till it's asked again after a failed
+ *  read). */
+function deskItemHeldLog(sid) {
+  if (!deskItemHeldLogs.has(sid) && Date.now() - (deskItemHeldFailed.get(sid) || 0) >= DESK_HELD_RETRY_MS) {
+    deskItemHeldLogs.set(sid, null);
+    const failed = () => { deskItemHeldLogs.delete(sid); deskItemHeldFailed.set(sid, Date.now()); setTimeout(renderMain, DESK_HELD_RETRY_MS); };
+    invoke("session_log", { sessionId: sid }).then((msgs) => {
+      if (!Array.isArray(msgs)) return failed();
+      deskItemHeldLogs.set(sid, msgs);
+      deskItemHeldFailed.delete(sid);
+      renderMain();
+    }, failed);
+  }
+  return deskItemHeldLogs.get(sid) || undefined;
+}
+
+/** Where stint `x` starts counting messages: a lead-in before its `from` (the message that gave it the item), never
+ *  back past the end of the stint before it (`prev`). 0 for a stint with no times. */
+const deskItemHeldStart = (x, prev) => (x?.from ? Math.max(x.from - DESK_HELD_LEAD_IN, prev?.until || 0) : 0);
+/** The messages of an earlier holder's log `msgs` in its stint `x` (`prev` the stint before it). */
+const deskItemHeldMsgs = (msgs, x, prev) => { const from = deskItemHeldStart(x, prev); return msgs.filter((e) => e.at_ms >= from && (x.until == null || e.at_ms <= x.until)); };
+/** Where item `i`'s holder `sid`'s own chat starts on its page when earlier stints are drawn above it (#1147): its
+ *  current stint's start, so an item that went A, B, then back to A shows A's first stretch once, above B. 0 for none. */
+function deskItemOwnFrom(i, sid) {
+  const { before, own } = deskItemHeldBefore(i, sid);
+  return before.length ? deskItemHeldStart(own, before.at(-1)) : 0;
+}
+
+/** What goes over item `i`'s holder's (`sid`) own messages in its chat: each earlier holder's messages on it, oldest
+ *  first, a band where it passed to the next ("Handed off from cue-1069 to cue-1069-2"). "" with none before. */
+function deskItemEarlierTop(i, sid) {
+  const { before, own } = deskItemHeldBefore(i, sid);
+  if (!before.length) return "";
+  return before.map((x, n) => {
+    const all = deskItemHeldLog(x.sid), msgs = all ? deskItemHeldMsgs(all, x, before[n - 1]) : [];
+    const to = before[n + 1] || { sid, from: own?.from || 0 };
+    const toName = to.sid === sid ? i.holder?.name || nameOf(sid, "") : deskItemHeldName(i, to.sid);
+    // Drawn as the item's chat draws its holder's (Cue's messages to it go to Activity), under a key of its own so no
+    // earlier pages of that session's (chat/thread.js older) mix in; read-only, its time on the item over.
+    const s = { session_id: `held:${x.sid}:${x.from}`, harness: "claude", thread: msgs, team: [] };
+    const rows = msgs.length ? chatHtml(null, s, "claude", false, { refs: deskRefs, dkOut: true, you: deskCueNote, youHead: deskAboutHead, chat: "item", noActs: true }) : "";
+    const wait = all ? "" : `<div class="cv-older">Loading ${esc(deskItemHeldName(i, x.sid))}'s messages…</div>`;
+    const m = { sid: `${x.sid}:${x.from}`, name: deskItemHeldName(i, x.sid), handoff: true, at_ms: to.from || x.until || 0 };
+    return `<div class="dk-earlier dk-held" data-key="held:${esc(x.sid)}:${x.from}">${wait}${rows}</div>${deskEarlierBand(m, toName, "the item passed to a fresh session")}`;
+  }).join("");
 }

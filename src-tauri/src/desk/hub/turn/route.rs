@@ -442,6 +442,11 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
     let it = st.desk.item(id).ok_or_else(|| format!("#{id} note not sent: no Desk has an item #{id}"))?;
     let project = it.project.clone();
     let h = it.holder.clone().ok_or_else(|| format!("#{id} note not sent: nobody holds it yet; route it first"))?;
+    // The same words to the same holder, its turn not ended since (#1147): it has them already, unanswered.
+    let sent_key = format!("{}|{id}", h.to());
+    if st.desk.run.notes_sent.get(&sent_key).is_some_and(|w| w.trim() == words) {
+        return Err(format!("#{id} note not sent again: already sent to {}; it hasn't answered yet.", h.name));
+    }
     let stage = match it.state.as_str() {
         "finishing" => match it.finish.as_ref().map(|f| f.step.as_str()) {
             Some("landing") => ", in the landing line",
@@ -463,6 +468,7 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
         step.undo = "none".into();
     }
     send_step(st, id, h.to(), message, now, fx);
+    st.desk.run.notes_sent.insert(sent_key, words.to_string());
     // From another Desk's lead (#1123): a band on this item's Desk too, till you dismiss it.
     if from != project {
         let p = st.desk.project_of(from).to_string();

@@ -127,6 +127,9 @@ function deskB2Status(i) {
   if (i.state === "paused") return [deskPausedWithDesk(i) ? "Paused with the Desk: carries on when you press Resume" : deskPausedByYou(i) ? "Paused by you: Resume in its ⋯ carries on" : "Paused by the Desk lead", false];
   if (i.state === "needs_resume") return ["Stopped before it was done", false];
   if (deskClearable(i)) return ["Stopped · leftover edits in the main folder", false];
+  // Its holder's turn ended on it (#1147): the words its head, its holder's row and chat say too (desk/item_state.js).
+  const itNow = deskItemNow(i);
+  if (itNow) return [itNow.line, false];
   if (i.stopped) return ["Stopped · the Desk lead is on it", false];
   // Its landing step, already html (escaped, with its install's countdown).
   if (deskFinishing(i)) return [deskFinStep(i), false];

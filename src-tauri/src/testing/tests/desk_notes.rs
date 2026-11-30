@@ -172,3 +172,35 @@ fn a_note_sent_now_to_a_holder_at_work_goes_at_once() {
     // On its Thread as a note of yours, as any other.
     assert_eq!(step(&w, &project, &it.id, "to ")["text"], "Stop, 6px is right");
 }
+
+/// The lead's NOTE said again before its holder answered (#1147: a fresh session answered the same note three times):
+/// it goes once, and the lead is told it went already; once the holder's turn has ended, the same words go again.
+#[test]
+fn the_leads_same_note_goes_once_until_its_holder_answers() {
+    let w = World::new();
+    let (sid, project) = holder(&w);
+    let lead = super::desk::new_lead(&w, &project);
+    let it = w.hub().desk_add(&project, "bug", "Spacing", "", None).unwrap();
+    w.hub().desk_give(&it.id, &sid).unwrap();
+    w.settle();
+    // At work on it.
+    let hand = sent_to(&w, &sid).last().cloned().unwrap();
+    w.hosted_says(&sid, HostedEvent::Taken { text: hand });
+    w.settle();
+    let notes = |w: &World| desk(w, &project)["decisions"].as_array().unwrap().iter().filter(|d| d["item_id"] == it.id.as_str() && d["text"] == "Use 8px, not 6").count();
+    for k in 0..3 {
+        super::desk::ends(&w, &lead, &format!("Turn {k}.\nNOTE: #{} | Use 8px, not 6", it.id));
+        let last = sent_to(&w, &lead).last().cloned().unwrap_or_default();
+        w.hosted_says(&lead, HostedEvent::Taken { text: last });
+        w.settle();
+    }
+    assert_eq!(notes(&w), 1, "one note step: {}", desk(&w, &project)["decisions"]);
+    let held = w.snapshot().session(&sid)["held"]["text"].as_str().unwrap_or("").matches("Use 8px, not 6").count();
+    let went = sent_to(&w, &sid).iter().filter(|t| t.contains("Use 8px, not 6")).count();
+    assert_eq!(held + went, 1, "delivered once: held {held}, sent {went}");
+    assert!(sent_to(&w, &lead).iter().any(|t| t.contains("already sent to") && t.contains("hasn't answered yet")), "the lead is told: {:?}", sent_to(&w, &lead));
+    // The holder's turn ends (the note goes then): the same words again are a new note.
+    super::desk::ends(&w, &sid, "Still on it.");
+    super::desk::ends(&w, &lead, &format!("NOTE: #{} | Use 8px, not 6", it.id));
+    assert_eq!(notes(&w), 2, "{}", desk(&w, &project)["decisions"]);
+}

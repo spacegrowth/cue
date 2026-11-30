@@ -61,6 +61,15 @@ async function loadOlder(sid, fromTranscript = false, pressed = false) {
   // (The chat desk/view.js deskSettle keeps at its end: the right one while something is open, B2.)
   if (shown && view === "desk" && shown === document.querySelector(".dk-right .dk-chat")) deskChatEnd = false;
 }
+/** A chat drawn from a time on, while it's drawn: { sid, at } (desk/page.js deskChatRows, for an item's page whose
+ *  earlier holders' stints are drawn above its holder's own, #1147); conversation leaves out what came before. */
+let convSince = null;
+/** Whether session `sid`'s chat, drawn from a time on, has what it has loaded reaching back past that time: there's
+ *  nothing more of it to load. */
+function olderPastSince(sid, at = convSince?.sid === sid ? convSince.at : 0) {
+  const o = older.get(sid);
+  return !!at && ((o?.msgs[0] ?? o?.seen?.[0])?.at_ms ?? Infinity) < at;
+}
 /** How many of a Desk chat's messages it wants drawn before it stops loading earlier pages by itself (fillOlder). */
 const FILL_SHOWN = 6;
 /** A Desk chat (chat/render.js chatHtml) that draws only `shown` of its messages, the rest being the Desk's own (they
@@ -69,17 +78,28 @@ const FILL_SHOWN = 6;
 function fillOlder(sid, shown) {
   const o = older.get(sid);
   if (!o) return true;
-  if (o.done || shown >= FILL_SHOWN) return false;
+  if (o.done || shown >= FILL_SHOWN || olderPastSince(sid)) return false;
   if (!o.busy) queueMicrotask(() => loadOlder(sid));
   return true;
 }
 /** The same message, from two records of it (Cue's log and the transcript): who said it and what. */
 const sameMessage = (a, b) => a.role === b.role && String(a.text || "").trim() === String(b.text || "").trim();
+/** How far apart two records of one message can be stamped (the thread's copy and the log's). */
+const OLDER_SAME_MS = 5000;
+/** Messages `a` and `b` (each oldest first) as one list, oldest first: one of `b`'s that `a` has already (the same
+ *  words from the same side, stamped within a few seconds) is left out. */
+function olderMerge(a, b) {
+  const more = b.filter((m) => !a.some((x) => sameMessage(x, m) && Math.abs(x.at_ms - m.at_ms) < OLDER_SAME_MS));
+  return more.length ? [...a, ...more].sort((x, y) => x.at_ms - y.at_ms) : a;
+}
 /** The thread keeps only the last few messages, so once earlier ones are loaded, new messages push
  *  its oldest out: fetch those back from the log so nothing goes missing between the two. */
 async function fillOlderGap(sid, o, upTo) {
-  const page = await invoke("session_log_page", { sessionId: sid, beforeMs: upTo, limit: 200 }).catch(() => []);
-  o.msgs = [...o.msgs, ...page.filter((e) => e.at_ms >= o.anchor)];
+  let page = await invoke("session_log_page", { sessionId: sid, beforeMs: upTo, limit: 200 }).catch(() => []);
+  page = Array.isArray(page) ? page.filter((e) => e.at_ms >= o.anchor) : [];
+  // The log's copy of the gap together with what the thread let go (conversation): the log can lag behind, so a message
+  // it doesn't have yet stays as the thread had it.
+  o.msgs = olderMerge(page, o.msgs);
   o.anchor = upTo;
   o.busy = false;
   renderMain();
@@ -102,11 +122,23 @@ function conversation(it, s) {
   // Its recent thread is empty (Cue lost track of it a while, and it came back with a turn that said nothing):
   // what it said last comes from Cue's log at once, as Earlier messages would, rather than a bare "Finished".
   if (!ex.length && sid && !o && shownChat(sid)) queueMicrotask(() => loadOlder(sid));
-  if (o?.msgs.length) {
+  // Once Cue's log was read back to its start, even a page with nothing in it (all of it was in the thread then): the
+  // messages the thread lets go as new ones come in are still the chat's (#1147: an item's chat went back to "Start of
+  // the conversation" and its last few messages, then the full history, as the thread trimmed and grew).
+  if (o?.msgs.length || o?.anchor) {
     const first = ex[0]?.at_ms ?? Infinity;
-    if (first !== Infinity && first > o.anchor && !o.busy) { o.busy = true; queueMicrotask(() => fillOlderGap(s?.session_id || it?.session_id, o, first)); }
+    if (first !== Infinity && first > o.anchor) {
+      // What left the thread since the last draw stays at once, on every draw, a read of the log under way or not;
+      // Cue's log fills in the rest (fillOlderGap).
+      const gone = (o.seen || []).filter((e) => e.at_ms >= o.anchor && e.at_ms < first);
+      o.msgs = olderMerge(o.msgs, gone);
+      if (!o.busy) { o.busy = true; queueMicrotask(() => fillOlderGap(s?.session_id || it?.session_id, o, first)); }
+    }
     ex = [...o.msgs.filter((e) => e.at_ms < first), ...ex];
   }
+  if (o && s?.thread?.length) o.seen = s.thread;
+  // Drawn from a time on (an item's page whose earlier holders' stints are drawn above, #1147): nothing before it.
+  if (convSince?.sid === sid) ex = ex.filter((e) => e.at_ms >= convSince.at);
   // What you queued shows once, as queued: not also as the thread's copy of it (recorded at about the
   // same time; Claude Code's own report of it may come first, or carry the same words with more around them).
   // Only the same words, or a long enough message inside more: a short one ("ok") or none at all (just an image)

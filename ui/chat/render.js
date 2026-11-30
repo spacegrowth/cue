@@ -648,6 +648,10 @@ function whereNow(it, s, steps = true) {
   // Its turn over while its scripts (or, for a Desk lead, Cue's update) run on, or one failed since (#867).
   const bgWait = bgWaitLine(it, s);
   if (bgWait) return bgWait;
+  // An item's holder at its prompt with its turn over on the item (#1147): the item's state (desk/item_state.js), as the
+  // item's head, its row and the holder's row say it, not "Waiting on you for your reply".
+  const itemNow = s?.state === "waiting" && typeof deskSessNowShown === "function" && waitingFor(it, s) === "your reply" ? deskSessNowShown(s.session_id) : null;
+  if (itemNow) return `<div class="mg-status cv-status dk-item-now${itemNow.look ? ` ${itemNow.look}` : ""}"><i class="sw z${itemNow.you ? " live" : ""}"></i><span class="cv-what">${itemNow.line}</span><span class="dim"> · ${ago(s.since_ms)}</span>${tipFor(it, s, "waiting")}</div>`;
   if (s?.state === "waiting" || s?.state === "deciding") return `<div class="mg-status cv-status"><i class="sw z live"></i><span class="cv-what">Waiting on you for ${esc(waitingFor(it, s))}</span><span class="dim"> · ${ago(s.since_ms)}</span>${tipFor(it, s, "waiting")}</div>`;
   // A lead whose teammates wait on you, or that waits on teammates at work: named, not "1 background agent".
   const crew = s?.state === "agent" && s.session_id ? crewWaitLine(s.session_id) : "";

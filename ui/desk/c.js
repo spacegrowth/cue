@@ -105,6 +105,10 @@ function deskCSessWord(d, s) {
     return ["work", `${esc(pre)}${esc(DESK_PROG_STEPS[Math.max(0, at)])}${t ? ` · <span data-ago="${t}">${ago(t)}</span>` : ""}`];
   }
   if (dot === "") return ["work", esc(s.running ? `Running: ${s.running}` : s.doing || "working")];
+  // Idle on an item its turn ended on (#1147): the item's state as its head, its row and its chat's foot say it
+  // (desk/item_state.js), not "idle".
+  const itNow = it && deskItemNow(it);
+  if (itNow) return ["idle", `${esc(pre)}${itNow.sess}`];
   // Idle, with or without an item: its number and how long it has sat (#1025, #1028). Where its item stands (on main,
   // installs at…, being tested) is the item's, said once in Items, not again on the session.
   return ["idle", `${esc(pre)}idle${s.since_ms ? ` <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span>` : ""}`];
@@ -354,6 +358,8 @@ function deskCShort(i) {
   if (i.state === "done") return [deskB2Status(i)[0], ""];
   if (i.state === "held") return ["Parked", ""];
   if (i.state === "paused") return [deskPausedWithDesk(i) ? "Paused with the Desk" : "Paused", ""];
+  const itNow = deskItemNow(i);
+  if (itNow) return [itNow.short, itNow.look];
   if (i.state === "needs_resume" || i.stopped) return amber("Stopped");
   if (deskClearable(i)) return amber("Leftover edits");
   if (deskFinishing(i)) { const w = deskCFinShort(i); return [w, w === "Check failed" ? "amber" : ""]; }
@@ -392,7 +398,7 @@ function deskCSays(i) {
   // A big feature at work or waiting (#282): how many of its pieces are done, and its thin bar; its pieces are on its page.
   if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && i.state !== "to_check" && i.state !== "needs_you") return [deskFeatBar(i), ""];
   const st = deskCWhy(i) || deskB2Status(i)[0];
-  const moving = (i.state === "working" && !i.waiting && !i.remote?.wait && !(i.remote?.quiet_since > 0)) || deskFinishing(i);
+  const moving = !deskItemNow(i) && (i.state === "working" && !i.waiting && !i.remote?.wait && !(i.remote?.quiet_since > 0)) || deskFinishing(i);
   return [st, moving ? DESK_C_NEXT[deskCAt(i)] || "" : ""];
 }
 /** A row's sentence under its title (#810 option B, #896; the Desk's only look, no Now column): where it stands and what's next, in full; what it asks in the asking

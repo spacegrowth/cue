@@ -28,7 +28,7 @@ const deskProgAt = (i) => deskProgStamps(i).reduce((at, t, k) => (t ? k : at), -
  *  error, #443), "fail" (its check failed), "wait" (held up). */
 function deskProgLook(i) {
   if (i.finish?.step === "check_failed") return "fail";
-  if (i.state === "needs_you") return "you";
+  if (i.state === "needs_you" || deskItemNow(i)?.you) return "you";
   if (i.state === "to_check" && !deskInstallWait(i)) return "check";
   if (i.state === "working" && !i.stopped && !i.waiting && !deskStalled(i)) return "work";
   return "wait";
@@ -47,6 +47,9 @@ function deskProgNow(i) {
   if (i.state === "paused") return `Paused by the Desk lead${i.paused?.[1] ? `: ${esc(i.paused[1])}` : ""}`;
   if (i.state === "needs_resume") return `${who || "Its session"} stopped before it was done`;
   if (i.state === "working") {
+    // Its holder's turn ended on it: the words its head, row and chat say (desk/item_state.js, #1147).
+    const itNow = deskItemNow(i);
+    if (itNow?.you) return itNow.line;
     if (i.stopped) return `${who} stopped · the Desk lead is on it`;
     if (i.waiting) return `Waits: ${esc(firstLine(i.waiting))}`;
     if (i.act && deskStalled(i)) return `Stalled · ${esc(i.act.was)} · <span data-ago="${i.act.at_ms}">${ago(i.act.at_ms)}</span> ago`;

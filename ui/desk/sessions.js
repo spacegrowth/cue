@@ -179,7 +179,9 @@ function deskSessionsRow(x, s, card) {
   const { d, leadSid, lit } = x;
   const sid = s.session_id, shut = !card && sid !== leadSid && deskSessClosed(d, s);
   const [dot, w0] = shut ? ["idle", "closed"] : deskSessWithHelpers(s, sid !== leadSid);
-  const word = dot === "idle" && !shut ? w0 + bgPills(s, false) : w0;   // "your turn" and what runs on (#867)
+  // Idle on an item its turn ended on: the item's state, as its head and row say it (#1147, desk/item_state.js).
+  const itNow = dot === "idle" && !shut ? deskSessNow(sid) : null;
+  const word = dot === "idle" && !shut ? (itNow ? itNow.sess : w0) + bgPills(s, false) : w0;   // "your turn" and what runs on (#867)
   const lead = sid === leadSid || deskIsLead(sid, d.items.filter((i) => deskGroupKey(i.holder) === sid));
   const attrs = sid === leadSid ? `data-desk-lead-chat="${esc(sid)}"` : `data-desk-chat-of="${esc(sid)}"`;
   const mate = (t, past) => deskSessionsMate(x, sid, t, past);

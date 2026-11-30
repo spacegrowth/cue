@@ -708,7 +708,9 @@ if (typeof document !== "undefined") {
   // settling under it: a box shrinking, a picture or a line coming in) leaves it following (#704).
   document.addEventListener("scroll", (e) => {
     const c = e.target;
-    if (!c?.matches?.(".dk-chat")) return;
+    // Only the chat deskSettle keeps at its end (#1147): another .dk-chat's scroll (Loops' view, any chat drawn beside
+    // it) said nothing about this one, and a "yes, at its end" from it pulled you back down as you read.
+    if (!c?.matches?.(".dk-right .dk-chat")) return;
     const at = Date.now(), end = boxEndAfterScroll(c);
     if (!end && at - (c._pinAt || 0) < 400 && at - (c._youAt || 0) > 800) return;
     deskChatEnd = end;

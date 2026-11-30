@@ -237,6 +237,8 @@ const deskReadyToReview = (i) => i.state === "to_check" && !deskInstallWait(i);
 const deskNeedsVerification = (i) => deskReadyToReview(i) && !deskLooksSoon.has(i.id)
   && i.finish?.step === "checked" && !!deskLatestCheck(i)?.cue && !!(i.see || i.done_when)?.trim() && !i.designs;
 const deskWaits = (i) => i.state === "needs_you" && (!i.ask?.item_id || !!deskItemRequest(i))
+  // Its holder's turn ended on it with what's left yours (pushed, waiting for your release: desk/item_state.js, #1147).
+  || (typeof deskItemNow === "function" && !!deskItemNow(i)?.you)
   || deskNeedsVerification(i) || (deskReadyToReview(i) && !deskLooksSoon.has(i.id) && !!deskPickLine(i));
 
 /** Use the same current request on the list, the item page, and the Desk's counts. */

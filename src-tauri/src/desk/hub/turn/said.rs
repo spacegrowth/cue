@@ -799,6 +799,11 @@ impl Hub {
     /// `desk_turn_ended`'s work: the turn's lines acted on.
     fn desk_turn_ended_said(&self, sid: &str, text: &str, turn: &[crate::model::TurnPart]) {
         self.keep_from_now(sid);
+        // Its turn is over: the lead's notes to it may go again (#1147, route.rs `note`).
+        let mine = format!("{sid}|");
+        if self.read(|st| st.desk.run.notes_sent.keys().any(|k| k.starts_with(&mine))) {
+            self.write(|st| st.desk.run.notes_sent.retain(|k, _| !k.starts_with(&mine)));
+        }
         // A session Cue started for an item has ended its first turn: a route of the item to new moves it on (#656).
         if self.read(|st| st.desk.run.started_for.values().any(|(s, _)| s == sid)) {
             self.write(|st| st.desk.run.started_for.retain(|_, (s, _)| s != sid));

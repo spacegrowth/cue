@@ -122,7 +122,9 @@ function deskChatRows(s, page) {
   // A lead's chat: its Desk lines out, a count line for each run of them (desk/runs.js, #688), and Cue's notes as its
   // short lines (#616) wherever it shows, so one message is drawn one way. Any other session's chat draws its lines
   // for Cue as every chat does (core/md.js cueLineHook, #833): left out, IF PICKED one quiet line, DESIGNS a button.
-  return any ? chatHtml(null, s, s.harness || "claude", true, { ...deskChatPage(sid), ...page }) : "";
+  // From a time on (`page.since`, an item's page with its earlier holders' stints above, #1147): nothing before it.
+  convSince = page?.since ? { sid, at: page.since } : null;
+  try { return chatHtml(null, s, s.harness || "claude", true, { ...deskChatPage(sid), ...page }); } finally { convSince = null; }
 }
 /** How session `sid`'s chat is drawn wherever it shows, on the Desk or the Board (#872): Cue's messages to it and its
  *  Desk lines go only to Activity (#789); a lead's own lines are its short lines. Item numbers and session names are

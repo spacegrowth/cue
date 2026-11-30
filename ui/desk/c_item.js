@@ -2,11 +2,14 @@
 // to try it, the item's chat and its pending sends, a crew member's page, and a session's chat with its tabs.
 // Split from desk/c.js; loaded right after it (index.html, mini.html).
 /** A session's state in a word or two for its header ("Working", "Asks you", "Idle"). */
-const deskHeadWord = (s) => { const w = s ? deskSessWithHelpers(s)[1] : "idle"; return w ? w[0].toUpperCase() + w.slice(1) : ""; };
+const deskHeadWord = (s) => { const n = s && deskSessNow(s.session_id); if (n) return n.short; const w = s ? deskSessWithHelpers(s)[1] : "idle"; return w ? w[0].toUpperCase() + w.slice(1) : ""; };
 /** An opened item's state in a few words, for its head between its number and its title ("Ready to check", "Pick
  *  one", "Asks you"…): the Now column's words, plain. */
 function deskCHeadState(i) {
   if (deskPickOptions(i).length) return "Pick one";
+  // Its holder's turn ended on it: the one state its row, its holder's row and chat say too (desk/item_state.js).
+  const n = deskItemNow(i);
+  if (n) return n.short;
   if (i.state === "to_check") return deskInstallWait(i) ? "Waiting for install" : deskUncommitted(i) ? "Not on main yet" : "Ready to check";
   if (i.state === "needs_you") return "Asks you";
   if (i.state === "done") return "Done";
@@ -43,7 +46,7 @@ function deskCItemBar(i, bare = false) {
   const kind = ["bug", "feature", "task"].includes(i.kind) ? `${i.kind[0].toUpperCase()}${i.kind.slice(1)} ` : "";
   // Who has it, on the header's quiet line; its session's Stop with the item's own buttons while it works.
   const sid = deskHolderSid(i), hs = sid && sessionOf(sid), d = deskOf(i.project);
-  const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)} · ${esc(deskHeadWord(hs).toLowerCase())}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
+  const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)}${deskItemNow(i) ? "" : ` · ${esc(deskHeadWord(hs).toLowerCase())}`}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
   const stop = hs?.state === "working" && !bare ? `<button class="btn small deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "";
   // Its way to land after that, on a Desk with more than one (#954).
   const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskFromLoop(i), meta, deskCRepoTag(i), deskWayTag(i)].filter(Boolean).join(" · ")), side: done ? "" : deskCWorksIn(i), acts: acts + stop, item: true });
@@ -233,8 +236,13 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
     // Notes on the item from another Desk (#1123): bands in its chat, at the time each came.
     // The lead's questions about it that you answered (#1124): each stays in its chat, with your answer.
     const notes = item ? deskItemNotes(d, item).concat(deskItemAsked(d, item)) : [];
-    const drawn = deskChatRows(s, { ...(lead ? { you: deskLeadNote } : { chat: item ? "item" : "session" }), ...(pending.length ? { pending } : {}), ...(notes.length ? { extra: notes } : {}) });
-    const rows = (s.thread || []).length ? drawn : notes.map((n) => n.html).join("") + drawn, where = !notYet || asks ? statusLine(null, s) : "";
+    // Its earlier holders' work on it (#1147), each over a hand-off band, then its holder's own: the item's whole story.
+    // Its holder's own chat from its current stint on (A, B, then back to A: A's first stretch is above B, once), and no
+    // "Start of the conversation" row over it once all of that is in (whatever runs it: the band says where it began).
+    const held = item ? deskItemEarlierTop(item, sid) : "", since = held ? deskItemOwnFrom(item, sid) : 0, ho = older.get(sid);
+    const start = !!held && (!!ho?.done || !!ho?.tdone || olderPastSince(sid, since));
+    const drawn = deskChatRows(s, { ...(lead ? { you: deskLeadNote } : { chat: item ? "item" : "session" }), ...(pending.length ? { pending } : {}), ...(notes.length ? { extra: notes } : {}), ...(start ? { noOlder: true } : {}), ...(since ? { since } : {}) });
+    const rows = held + ((s.thread || []).length ? drawn : notes.map((n) => n.html).join("") + drawn), where = !notYet || asks ? statusLine(null, s) : "";
     const empty = !rows && !where ? `<div class="dk-empty" data-key="empty">Nothing said yet.</div>` : "";
     // By the way's panel over the chat, as on the Board (its button is in the head above, #832); the status line under
     // it as on the Board too: a hand-off on its way, not just where it is. Its agents are on the box (below).

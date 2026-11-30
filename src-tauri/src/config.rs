@@ -114,7 +114,9 @@ fn from_config(c: &Value) -> Value {
         "quick": { "phrases": quick_phrases() },
         // `bullets`: the steps drawn as bullets with a clock (#931), off until you turn it on in Settings → Chat.
         "steps": { "mode": c.pointer("/steps/mode").and_then(Value::as_str).unwrap_or("line"), "bullets": b("/steps/bullets", false) },
-        "owner": { "names": c.pointer("/owner/names").cloned().filter(Value::is_array).unwrap_or_else(|| json!([])) },
+        // `first`: the Mac account's first name (owner.rs), as the sessions are told to call you: the window reads "waiting
+        // for <first>'s release" as waiting on you (ui/desk/item_state.js, #1147).
+        "owner": { "names": c.pointer("/owner/names").cloned().filter(Value::is_array).unwrap_or_else(|| json!([])), "first": crate::owner::first_name() },
         // A project's dot color, by folder name: the swatch you picked (0–7); unlisted folders hash to one.
         "project": { "all": c.pointer("/project/all").and_then(Value::as_u64).filter(|n| *n < 10), "hue": c.pointer("/project/hue").cloned().filter(own_hue), "pins": c.pointer("/project/pins").cloned().filter(Value::is_array).unwrap_or_else(|| json!([])), "names": c.pointer("/project/names").cloned().filter(Value::is_object).unwrap_or_else(|| json!({})), "moves": c.pointer("/project/moves").cloned().filter(Value::is_object).unwrap_or_else(|| json!({})), "folders": c.pointer("/project/folders").cloned().filter(Value::is_object).unwrap_or_else(|| json!({})), "made": c.pointer("/project/made").cloned().filter(Value::is_array).unwrap_or_else(|| json!([])), "oneway": crate::desk::one_way::view(c), "never": c.pointer("/project/never").cloned().filter(Value::is_object).unwrap_or_else(|| json!({})) },
     })
