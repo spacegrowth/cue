@@ -133,18 +133,31 @@ function copyCode(btn) {
 /** A code block the agent marked as shell commands: Run beside Copy, in a live session's chat (md's `runIn`). */
 const SHELL_LANG = /^(bash|sh|zsh|shell|console|terminal)$/;
 const runBtn = (sid) => `<button class="code-run" data-run-code="${esc(sid)}" aria-label="Run in its folder">Run</button>`;
+/** Why a Run should ask first, as the armed button's words, or "" to run on the first press: more than one line
+ *  ("Run 3 lines?"), one line that chains, pipes, redirects or substitutes commands (; & | ` $( < > or a trailing
+ *  backslash: "Run this chain?"), or any character outside plain printable ASCII, which can hide what a line does
+ *  (control characters, zero-width and right-to-left marks, look-alike letters: "Run? Unusual characters"). */
+const RUN_ODD = /[^\t\n\x20-\x7e]/;
+const RUN_CHAIN = /[;&|`<>]|\$\(|\\$/m;
+function runAsk(line) {
+  const n = line.split("\n").filter((l) => l.trim()).length;
+  if (RUN_ODD.test(line)) return "Run? Unusual characters";
+  if (n > 1) return `Run ${n} lines?`;
+  if (RUN_CHAIN.test(line)) return "Run this chain?";
+  return "";
+}
 /** Run: the block's lines in the session's folder, as "! " would (chat/send.js runLine); its card shows in the chat.
- *  A "$ " the agent put before a command is dropped, as in a terminal. A block of more than one command asks first:
- *  the first press turns the button into "Run 3 lines?", a second press within a few seconds runs them, so one stray
- *  click never runs a whole script the agent wrote. */
+ *  A "$ " the agent put before a command is dropped, as in a terminal. A block that does more than one plain command,
+ *  or hides what it does (runAsk), asks first: the first press turns the button into "Run 3 lines?" (or "Run this
+ *  chain?"), a second press within a few seconds runs it, so one stray click never runs a script the agent wrote. */
 function runCode(btn) {
   const line = codeText(btn).split("\n").map((l) => l.replace(/^\$ /, "")).join("\n").trim();
   if (!line) return;
-  const n = line.split("\n").filter((l) => l.trim()).length;
-  if (n > 1 && !btn.classList.contains("armed")) {
+  const ask = runAsk(line);
+  if (ask && !btn.classList.contains("armed")) {
     btn.classList.add("armed");
-    btn.textContent = `Run ${n} lines?`;
-    btn.setAttribute("aria-label", `Run these ${n} lines in its folder? Press again to run`);
+    btn.textContent = ask;
+    btn.setAttribute("aria-label", `${ask} Press again to run it in its folder`);
     clearTimeout(btn._unarm);
     btn._unarm = setTimeout(() => {
       btn.classList.remove("armed");
