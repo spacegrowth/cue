@@ -195,6 +195,9 @@
 .dk-band-desk { flex: none; font-weight: 700; color: color-mix(in oklch, var(--pc) 45%, var(--ink)); white-space: nowrap; }
 .dk-band-by { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-band-who { font-weight: 600; }
+/* Where it went (#1123): "→ the lead", "→ #12 its title"; cut short before the Desk and sender are. */
+.dk-band-to { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.dk-band-to b { color: var(--ink); font-weight: 600; }
 .dk-band-sub { color: var(--muted); }
 .dk-band-age { flex: none; margin-left: auto; font: var(--type-label)/var(--type-label-lh) var(--sans); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dk-band-t { font: var(--mg-body); color: var(--ink); overflow-wrap: anywhere; }

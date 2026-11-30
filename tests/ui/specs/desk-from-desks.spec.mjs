@@ -38,6 +38,7 @@ for (const scheme of ["light", "dark"]) {
     await expect(band).toHaveCount(1);
     await expect(band.locator(".dk-band-desk")).toHaveText("Docs site Desk");
     await expect(band.locator(".dk-band-who")).toHaveText("site-1026 · website");
+    await expect(band.locator(".dk-band-to")).toHaveText(/^→ #d5 Hosted sessions/);
     await expect(band.locator(".dk-band-age")).toHaveText("3d");
     await expect(band.locator(".dk-band-f")).toContainText("A note on #d5");
     await expect(page.locator(".dk-chat")).not.toContainText("route it to the right Desk");
@@ -52,6 +53,7 @@ test("a note on an item no session has shows on its page, under From another Des
   await expect(sec.locator(".dk-band")).toHaveCount(1);
   await expect(sec).toContainText("Unrelated to this item: route it to the right Desk.");
   await expect(sec.locator(".dk-band-who")).toHaveText("site-1026 · website");
+  await expect(sec.locator(".dk-band-to")).toHaveText(/^→ #d6 /);
   await expect(page.locator(".dkn-ibare")).not.toContainText("colour dots");
 });
 
@@ -68,5 +70,6 @@ test("another Desk's lead's TELL in the lead's chat names its project too (#1123
   const band = page.locator('.dk-chat .dk-band[data-band="from"]', { hasText: words });
   await expect(band).toHaveCount(1);
   await expect(band.locator(".dk-band-who")).toHaveText("site-lead · website");
+  await expect(band.locator(".dk-band-to")).toHaveText("→ web-lead");
   await expect(page.locator(".dkn-items .dk-band")).toHaveCount(0);
 });

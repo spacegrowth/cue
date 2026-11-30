@@ -29,7 +29,7 @@ function deskPeerBand(sid, e) {
   const d = from && from !== sid ? deskForSession(from) : null;
   if (!d || d.project === own.project) return null;
   const it = deskSessItem(d, from);
-  return deskBand({ d, label: deskName(d), who: nameOf(from, e.from) || e.from || "a session", id: it?.id, title: it?.title, at: e.at_ms, text: e.text,
+  return deskBand({ d, label: deskName(d), who: nameOf(from, e.from) || e.from || "a session", id: it?.id, title: it?.title, at: e.at_ms, text: e.text, dest: `<b>${esc(deskLeadName(own) || "the lead")}</b>`,
     foot: `<span class="dk-band-st">${esc(deskLeadName(own) || "The lead")} answers it below; you don't need to.</span>` });
 }
 /** The head of a band Cue sent this lead for another Desk's lead (#540, desk/tell.rs `band_text`): its Desk's name, its
@@ -51,7 +51,7 @@ function deskToldBand(sid, e) {
     : b && !b.ask ? `<span class="dk-band-st">A heads-up; nothing to answer</span>` : `<span class="dk-band-st">${me} answers it below; you don't need to.</span>`;
   const it = d && m[3] ? (d.items || []).find((i) => deskIdIs(i, m[3])) : null;
   const who = [(from && nameOf(from, m[2])) || m[2] || "its lead", b?.from_project].filter(Boolean).join(" · ");
-  return deskBand({ d, label: m[1], who, id: m[3], title: it?.title, at: e.at_ms, text: words, foot: st });
+  return deskBand({ d, label: m[1], who, id: m[3], title: it?.title, at: e.at_ms, text: words, foot: st, dest: `<b>${me}</b>` });
 }
 /** The band Desk `own` sent or got that `ok` picks (the hub's bands, desk/hub/core/view.rs), the one nearest `at`. */
 function deskBandOf(own, ok, at) {
@@ -88,11 +88,13 @@ function deskLineTell(k) {
  *  desk-lead.css .dk-band; the app's own when `d` isn't loaded), headed by a tile and the Desk ("Loops Desk", or "To
  *  Loops Desk" for one this lead sent, `to`), `who` sent it, the item it's about (`id`, its `title`), its age; then
  *  the words; then the foot (`foot`: whether it was answered) and Open <Desk>. */
-function deskBand({ d, label, to = false, who = "", id = "", title = "", at = null, text = "", foot = "" }) {
+function deskBand({ d, label, to = false, who = "", id = "", title = "", at = null, text = "", foot = "", dest = "" }) {
   const name = `${esc(label)}${/desks?$/i.test(label) || label.includes(",") ? "" : " Desk"}`;
   const tile = `<span class="dk-band-tile" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3-3"/><path d="M20 16H6l3 3"/></svg></span>`;
   const sub = [who ? `<b class="dk-band-who">${esc(who)}</b>` : "", id ? `<span class="dk-band-sub">#${esc(id)}${title ? ` ${esc(title)}` : ""}</span>` : ""].filter(Boolean).join(" · ");
-  const head = `${tile}<span class="dk-band-desk">${to ? "To " : ""}${name}</span>${sub ? `<span class="dk-band-by">· ${sub}</span>` : ""}${at != null ? `<span class="dk-band-age">${ago(at)}</span>` : ""}`;
+  // Where it went (#1123): "→ cue-desk-lead-26", "→ #1119 Say Cue, not hosted", after who sent it.
+  const where = dest ? `<span class="dk-band-to">→ ${dest}</span>` : "";
+  const head = `${tile}<span class="dk-band-desk">${to ? "To " : ""}${name}</span>${sub ? `<span class="dk-band-by">· ${sub}</span>` : ""}${where}${at != null ? `<span class="dk-band-age">${ago(at)}</span>` : ""}`;
   const open = d ? `<button class="dk-band-open" data-desk-hand="${esc(d.project)}">Open ${esc(deskName(d))} Desk</button>` : "";
   return `<div class="dk-band${to ? " out" : ""}" data-band="${to ? "to" : "from"}" data-from-desk="${esc(d ? d.project : label)}"><div class="dk-band-h">${head}</div><div class="dk-band-t dk-md">${md(text || "")}</div>${foot || open ? `<div class="dk-band-f">${foot}${open}</div>` : ""}</div>`;
 }
@@ -106,7 +108,8 @@ function deskItemNotes(d, i) {
     const label = from ? deskName(from) : b.from_desk || "Another project";
     const who = [b.by || "a session", b.from_project].filter(Boolean).join(" · ");
     const foot = `<span class="dk-band-st">A note on #${esc(i.id)} · ${esc(deskLeadName(d) || "the lead")} has it too</span>`;
-    return { at: b.at, html: keyed(deskBand({ d: from, label, who, at: b.at, text: b.text, foot }), `note:${b.from}>${b.to}@${b.at}`) };
+    const dest = `<b>#${esc(i.id)}</b>${i.title ? ` ${esc(i.title)}` : ""}`;
+    return { at: b.at, html: keyed(deskBand({ d: from, label, who, at: b.at, text: b.text, foot, dest }), `note:${b.from}>${b.to}@${b.at}`) };
   });
 }
 /** One message of the family (#501, option B, ui/styles/messages.css): the card on panel-2, its head row (Cue's mark
