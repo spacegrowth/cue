@@ -179,7 +179,7 @@ const viewHtml = () => (typeof crewPageShown === "function" && crewPageShown()) 
 /** What sits over the window: Move to Cue, a delete to confirm, a picture full size, Send to, a sheet, the live
  *  list in the middle of the window. */
 function overlaysHtml() {
-  return `${moving ? movingDialog() : ""}${deleteAsk ? deleteDialog() : ""}${quitAsk ? quitDialog() : ""}${lightboxHtml()}${sheet === "forward" && forward ? forwardPop() : ""}${sheet && sheet !== "forward" ? `<div class="scrim" data-act="close-sheet">${sheet === "convo" && convo ? convoSheet() : sheet === "setup" ? setupSheet() : settingsSheet()}</div>` : ""}${liveOpen ? `<div class="scrim spot-scrim"><span class="lv-wrap spot">${livePop(liveRows())}</span></div>` : ""}${trustAsk ? trustDialog() : ""}${typeof deskFullHtml === "function" ? deskFullHtml() : ""}${askBeforeHtml()}${typeof landsHtml === "function" ? landsHtml() : ""}${cueInstallSheet()}`;
+  return `${moving ? movingDialog() : ""}${deleteAsk ? deleteDialog() : ""}${typeof deskCloseDialog === "function" ? deskCloseDialog() : ""}${quitAsk ? quitDialog() : ""}${lightboxHtml()}${sheet === "forward" && forward ? forwardPop() : ""}${sheet && sheet !== "forward" ? `<div class="scrim" data-act="close-sheet">${sheet === "convo" && convo ? convoSheet() : sheet === "setup" ? setupSheet() : settingsSheet()}</div>` : ""}${liveOpen ? `<div class="scrim spot-scrim"><span class="lv-wrap spot">${livePop(liveRows())}</span></div>` : ""}${trustAsk ? trustDialog() : ""}${typeof deskFullHtml === "function" ? deskFullHtml() : ""}${askBeforeHtml()}${typeof landsHtml === "function" ? landsHtml() : ""}${cueInstallSheet()}`;
 }
 // Each text box with its words kept through a redraw, not built afresh: its undo stays with it (chat/patch.js moveTo,
 // morphAttrs). Matched by its draft key, so another draft's undo never carries over.
@@ -380,7 +380,7 @@ function restoreFocus(was) {
   document.querySelectorAll("input[data-text]").forEach((el) => { const left = was.lineLefts.get(el.dataset.text); if (left) el.scrollLeft = left; });
   // Something over the chat closed (Esc, a click outside, a pick): its text box takes the cursor back,
   // unless you closed it by clicking into another box.
-  const over = !!(sheet || lightbox || liveOpen || menuFor || redirectFor || renaming || btwFor || deleteAsk);
+  const over = !!(sheet || lightbox || liveOpen || menuFor || redirectFor || renaming || btwFor || deleteAsk || (typeof deskCloseAsk !== "undefined" && deskCloseAsk));
   if (overWas && !over && !document.activeElement?.matches?.("input, textarea, select")) focusComposer();
   overWas = over;
 }

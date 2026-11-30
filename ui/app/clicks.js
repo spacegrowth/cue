@@ -26,6 +26,9 @@ const ACTS = {
   "move-dismiss": () => { moving = null; renderMain(); },
   "delete-yes": () => deleteAnswer(true),
   "delete-no": () => deleteAnswer(false),
+  // Close Desk's dialog (#1144, desk/lead.js).
+  "desk-close-yes": () => deskCloseAnswer(true),
+  "desk-close-no": () => deskCloseAnswer(false),
   "quit-go": () => quitAnswer(true),
   "quit-keep": () => quitAnswer(false),
   // Start now's warning on the Desk (#712): raise the limit and start, or keep waiting.

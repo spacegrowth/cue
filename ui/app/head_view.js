@@ -91,7 +91,7 @@ function headDesks() {
   const pin = (d) => { const p = pins.includes(d.project); return `<button class="pj-pin hv-pin${p ? " on" : ""}" data-hv-pin="${esc(d.project)}" aria-label="${p ? "Unpin" : "Pin"} ${esc(deskName(d))}" aria-pressed="${p}">${PIN_ICON}</button>`; };
   const row = (d, k) => { const g = hvDeskGoing(d), on = d.project === now; return `<div class="hv-row${on ? " on" : ""}${k === at ? " at" : ""}" role="menuitem"${on ? ` aria-current="true"` : ""} tabindex="-1" data-hv-desk="${esc(d.project)}">${nameDot("desk", d.project)}<span class="hv-rn">${esc(deskName(d))}</span><span class="hv-rs">${esc(hvGoingText(g))}</span>${pin(d)}</div>`; };
   const find = `<input class="hv-find" data-text="hv-desk-find" placeholder="Find a Desk…" aria-label="Find a Desk" spellcheck="false" autocomplete="off" value="${esc(draft("hv-desk-find").text || "")}"/>`;
-  const menu = open ? `<div class="hv-menu" role="menu">${find}${found.map(row).join("") || `<div class="hv-none">No Desk matches.</div>`}${all.length ? `<div class="hv-sep"></div>` : ""}<button class="hv-row" role="menuitem" data-hv-desk-home>All Desks</button><button class="hv-row" role="menuitem" data-hv-new-desk>New Desk…</button>${now && hvSettingsOpener() ? `<button class="hv-row" role="menuitem" data-hv-desk-set="${esc(now)}">Desk settings…</button>` : ""}${now && hvB2() ? `<button class="hv-row" role="menuitem" data-hv-desk-sessions>All sessions</button><button class="hv-row" role="menuitem" data-hv-desk-ren="${esc(now)}">Rename this Desk…</button>` : ""}${now && !deskOf(now).closed && typeof deskCloseDesk === "function" ? hvCloseRow(now) : ""}</div>` : "";
+  const menu = open ? `<div class="hv-menu" role="menu">${find}${found.map(row).join("") || `<div class="hv-none">No Desk matches.</div>`}${all.length ? `<div class="hv-sep"></div>` : ""}<button class="hv-row" role="menuitem" data-hv-desk-home>All Desks</button><button class="hv-row" role="menuitem" data-hv-new-desk>New Desk…</button>${now && hvSettingsOpener() ? `<button class="hv-row" role="menuitem" data-hv-desk-set="${esc(now)}">Desk settings…</button>` : ""}${now && hvB2() ? `<button class="hv-row" role="menuitem" data-hv-desk-sessions>All sessions</button><button class="hv-row" role="menuitem" data-hv-desk-ren="${esc(now)}">Rename this Desk…</button>` : ""}${now && !deskOf(now).closed && typeof deskCloseDialog === "function" ? hvCloseRow(now) : ""}</div>` : "";
   const car = `<svg class="hv-car" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
   // The Desks menu first, as the projects chip is on the Board: it reads the Desk open when that one isn't pinned.
   const loose = now && !pins.includes(now) ? all.find((d) => d.project === now) : null;
@@ -99,13 +99,8 @@ function headDesks() {
   return `${main}${hvDeskChips(all).map(chip).join("")}`;
 }
 
-/** Close Desk let go of its first press. */
-const hvUnarm = () => { if (typeof deskCloseArm !== "undefined") deskCloseArm = null; };
-/** Close Desk for the Desk open (#1144): two presses, as Drop this item; the first says what it does and keeps the menu open. */
-function hvCloseRow(p) {
-  const armed = deskCloseArm === p;
-  return `<button class="hv-row hv-close${armed ? " armed" : ""}" role="menuitem" data-hv-desk-close="${esc(p)}">${armed ? "Close it: its lead and sessions close, nothing is deleted" : "Close Desk"}</button>`;
-}
+/** Close Desk for the Desk open (#1144): one line, as Rename this Desk…; what it does is said in its dialog (desk/lead.js). */
+const hvCloseRow = (p) => `<button class="hv-row hv-close" role="menuitem" data-hv-desk-close="${esc(p)}">Close Desk</button>`;
 /** The Desk page is loaded: its All sessions list holds the Desk's name to rename, reached from here too. */
 const hvB2 = () => typeof deskSessions === "function";
 /** What opens a Desk's settings: the Desk page's own (deskSettingsOpen). */
@@ -118,17 +113,16 @@ const hvSettingsOpener = () => (typeof deskSettingsOpen === "function" ? deskSet
 function headViewClick(t) {
   // Closed after this click's own handling (a microtask): the element clicked stays the one on the page while the rule
   // that takes it acts, instead of a copy a redraw just took out.
-  if (hvMenu && !t.closest(".hv-wrap")) { hvMenu = ""; hvUnarm(); delete drafts["hv-desk-find"]; queueMicrotask(renderMain); }
+  if (hvMenu && !t.closest(".hv-wrap")) { hvMenu = ""; delete drafts["hv-desk-find"]; queueMicrotask(renderMain); }
   // A Desk's pin in the menu: pinned to the header, or not; the menu stays open.
   const pinEl = t.closest("[data-hv-pin]");
   if (pinEl && pinEl.closest(".top")) { hvPinToggle(pinEl.dataset.hvPin); renderMain(); return true; }
   const el = t.closest("[data-hv-menu], [data-hv-desk], [data-hv-desk-set], [data-hv-desk-home], [data-hv-new-desk], [data-hv-desk-sessions], [data-hv-desk-ren], [data-hv-desk-close]");
   if (!el || !el.closest(".top")) return false;
   const d = el.dataset;
-  if (d.hvMenu) { hvUnarm(); hvMenuSet(hvMenu === d.hvMenu ? "" : d.hvMenu); return true; }
-  // Close Desk: the first press arms it (the menu stays open), the second closes the Desk; it stays open to look through.
-  if (d.hvDeskClose) { if (deskCloseArm === d.hvDeskClose) hvMenu = ""; deskCloseDesk(d.hvDeskClose); return true; }
-  hvUnarm();
+  if (d.hvMenu) { hvMenuSet(hvMenu === d.hvMenu ? "" : d.hvMenu); return true; }
+  // Close Desk: asked first in its dialog; closed, it stays open to look through.
+  if (d.hvDeskClose) { hvMenu = ""; delete drafts["hv-desk-find"]; deskCloseAsk = d.hvDeskClose; document.activeElement?.blur(); renderMain(); return true; }
   hvMenu = "";
   delete drafts["hv-desk-find"];
   // All Desks: the page of every Desk (desk/home.js), as the Desk switcher's foot had it before B2.
@@ -155,7 +149,6 @@ function headViewKey(e) {
   if (hvMenuView !== view || !document.querySelector(".top .hv-menu")) { hvMenu = ""; delete drafts["hv-desk-find"]; return false; }
   if (e.key === "Escape") {
     const m = hvMenu;
-    hvUnarm();
     hvMenuSet("");
     document.querySelector(`.top [data-hv-menu="${m}"]`)?.focus();   // the keyboard back on the chip that opened it
     return true;

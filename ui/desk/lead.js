@@ -221,13 +221,25 @@ function deskClosedLog(sid) {
   invoke("session_log", { sessionId: sid }).then((msgs) => { deskClosedLogs.set(sid, Array.isArray(msgs) ? msgs : []); renderMain(); }, () => {});
   return [];
 }
-/** The Desk whose Close Desk was pressed once in the Desks menu (it asks to be pressed again), or null. */
-let deskCloseArm = null;
-/** Close Desk pressed in the Desks menu (app/head_view.js): the first press arms it, the second closes the Desk. */
-async function deskCloseDesk(project) {
-  if (deskCloseArm !== project) { deskCloseArm = project; return renderMain(); }
-  deskCloseArm = null;
+/** The Desk Close Desk (in the Desks menu, app/head_view.js) asks about, in a dialog as Delete does (Esc no, Enter
+ *  yes), or null. */
+let deskCloseAsk = null;
+/** Close Desk's dialog: what closing does, then Cancel or Close Desk. */
+function deskCloseDialog() {
+  if (!deskCloseAsk) return "";
+  const d = deskOf(deskCloseAsk);
+  return `<div class="move-scrim"><div class="move-dialog end-dialog" role="alertdialog" aria-labelledby="dkc-title">
+    <div class="move-title" id="dkc-title">Close ${esc(deskName(d))}?</div>
+    <div class="end-text">Its lead and its sessions close, each once it's done with what it's on. Nothing is deleted: it stays in All Desks under Closed, where you can look through its items and chats. A New Desk on its folder opens it again.</div>
+    <div class="row-btns"><span class="grow"></span><button class="btn" data-act="desk-close-no">Cancel <kbd>Esc</kbd></button><button class="btn deny" data-act="desk-close-yes">Close Desk <kbd>↵</kbd></button></div>
+  </div></div>`;
+}
+/** Close Desk's dialog answered: yes closes the Desk. */
+async function deskCloseAnswer(yes) {
+  const project = deskCloseAsk;
+  deskCloseAsk = null;
   renderMain();
+  if (!yes || !project) return;
   try {
     const r = await invoke("desk_close", { id: project });
     const n = r?.left?.length || 0;

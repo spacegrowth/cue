@@ -297,6 +297,13 @@ function keyDeleteAsk(e) {
     deskAct(f.id, e.key === "Enter" && f.n < f.max ? "full_raise" : "full_wait");
     return false;
   }
+  // Close Desk's dialog (#1144): Esc keeps the Desk, Enter closes it.
+  if (typeof deskCloseAsk !== "undefined" && deskCloseAsk && (e.key === "Escape" || e.key === "Enter")) {
+    e.preventDefault();
+    e.stopPropagation();
+    deskCloseAnswer(e.key === "Enter");
+    return false;
+  }
   if (trustAsk && e.key === "Escape") {
     e.preventDefault();
     e.stopPropagation();

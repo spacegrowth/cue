@@ -1,6 +1,6 @@
 import { test, expect, openDesk } from "./cue.mjs";
 
-// Close Desk (#1144): in the Desks menu, two presses; the Desk leaves the top bar and the Desks menu, stays in All
+// Close Desk (#1144): in the Desks menu, asked in a dialog; the Desk leaves the top bar and the Desks menu, stays in All
 // Desks marked Closed, and opens there to look through: its items and its lead's chat, with no box and no item menus.
 test("Close Desk closes it, keeps it in All Desks, and opens it read-only", async ({ cue, page }) => {
   await cue.open("desk");
@@ -8,14 +8,24 @@ test("Close Desk closes it, keeps it in All Desks, and opens it read-only", asyn
   const menu = page.locator('.top [data-hv-menu="desks"]');
   await menu.click();
   const close = page.locator('.top .hv-menu [data-hv-desk-close="cue"]');
+  // One line, as Rename this Desk… is; what it does is said in its dialog.
   await expect(close).toHaveText("Close Desk");
-  // The first press only asks again, the menu staying open.
+  const one = await close.evaluate((el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().height < 40);
+  expect(one).toBe(true);
   await close.click();
-  await expect(close).toHaveText(/^Close it: its lead and sessions close, nothing is deleted$/);
-  expect(await cue.calls("desk_close")).toHaveLength(0);
-  await close.click();
-  await cue.called("desk_close", { id: "cue" });
   await expect(page.locator(".top .hv-menu")).toHaveCount(0);
+  const dialog = page.locator('[role="alertdialog"]');
+  await expect(dialog).toContainText("Close");
+  await expect(dialog).toContainText("Nothing is deleted");
+  // Esc keeps it; Close Desk in the dialog closes it.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(await cue.calls("desk_close")).toHaveLength(0);
+  await menu.click();
+  await close.click();
+  await page.locator('[data-act="desk-close-yes"]').click();
+  await cue.called("desk_close", { id: "cue" });
+  await expect(dialog).toHaveCount(0);
 
   // Off the top bar and the Desks menu.
   await expect(page.locator('.top .hv-chip[data-hv-desk="cue"]')).toHaveCount(0);
