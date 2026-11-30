@@ -352,10 +352,8 @@ function chatRowHtml(c, e, n) {
   // however Cue marked it (#1143: not Activity's).
   const told = e.role === "you" && typeof deskToldBand === "function" && deskToldBand(sid, e);
   if (told) return told;
-  // A session's TO LEAD words Cue passed on (#1172): a band each in the lead's chat, the lead's answer under it; your
-  // words that went in the same message (#812) stay your bubble under them.
-  const relay = e.role === "you" && typeof deskRelayBands === "function" && deskRelayBands(sid, e);
-  if (relay) { const yours = deskRelaySplit(e.text)?.yours; return yours ? relay + chatYouHtml(c, { ...e, text: yours }, n) : relay; }
+  const relay = typeof deskRelayRowHtml === "function" && deskRelayRowHtml(c, sid, e, n); // #1172, desk/lead.js
+  if (relay) return relay;
   // Who said it, from its tags (chat/who.js, #837): Cue's is its card, its quiet line, or Activity's in a Desk chat
   // (chatCueRow marks it so), never your bubble; its words only pick how it looks. A message from before the tags
   // goes on as it always did, below.
