@@ -362,7 +362,7 @@ test("a crew member's page shows its whole chat, the same as the board's view of
   await expect.poll(parts).toEqual(["ask", "head", "says", "steps", "says", "steps", "answer"]);
   await expect(chat.locator(".ag-ask")).toContainText("Keep the search field centred");
   await expect(chat.locator(".stx-line")).toHaveCount(5);
-  await expect(chat.locator(".bg-view-reply").last()).toContainText("Its answer");
+  await expect(chat.locator(".bg-view-reply").last()).toContainText("its answer");
   await expect(chat.locator(".bg-view-reply").last()).toContainText("the search field stays centred");
   await expect(chat.locator(".stx-line").first()).toContainText("ui/header.js");
   // The board's view of it (its crew row's Its steps) draws the very same chat.

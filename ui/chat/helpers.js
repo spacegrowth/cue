@@ -365,13 +365,16 @@ function briefMd(text) {
 const briefHtml = (text, runIn = null) => md(briefMd(text), { pathsOf: runIn }).replace(/<code>([\s\S]*?)<\/code>/g, (all, c) => (c.replace(/<[^>]+>/g, "").length > 48 ? `<code class="brief-long">${c}</code>` : all));
 /** What a lead asked its crew member, at the head of its chat: folded to its first sentence with Show the full brief
  *  under it; opened, the whole brief (briefHtml), which stays open (#1009). A brief of one sentence shows whole, with no button. */
-function agentBriefHtml(sid, key, ask, by) {
+function agentBriefHtml(sid, key, ask, by, at = 0) {
   const k = `${sid}|${key}`, open = agentBriefOpen.has(k), line = briefLine(ask);
   const whole = line.length >= plain(ask).length;
   const body = whole || open ? `<div class="msg ag-brief-md">${briefHtml(ask, sid)}</div>` : `<p class="ag-brief-line">${esc(line)}</p>`;
   const btn = whole || open ? "" : `<button class="mt-lk ag-brief-tg" data-agent-brief="${esc(k)}" aria-expanded="false">Show the full brief</button>`;
-  return `<div class="bg-view-reply ag-ask ag-brief${open ? " open" : ""}" data-key="ask:${open ? 1 : 0}"><span class="bg-view-k">${esc(by || "Its lead")} asked it</span>${body}${btn}</div>`;
+  return `<div class="bg-view-reply ag-ask ag-brief${open ? " open" : ""}" data-key="ask:${open ? 1 : 0}">${agentHeadLineHtml(by || "Its lead", "asked it", at)}${body}${btn}</div>`;
 }
+/** The line over its lead's brief and over its answer (#1173, option A of #1164), in a session chat's head-line style
+ *  (messages.css .mg-th): the mark, who, what ("asked it", "its answer") and how long ago; no ground under either. */
+const agentHeadLineHtml = (who, what, at) => `<div class="mg-th ag-hl"><i class="ag-hm" aria-hidden="true">C</i><span class="mg-who">${esc(who)}</span> <span>${esc(what)}${at ? ` · ${ago(at)} ago` : ""}</span></div>`;
 /** Crew member `t`'s kept last words, never Claude Code's "This agent's report was delivered to you as a message …
  *  Read it there" (a report handed back by a tool, #1149): "" for that, its report is in its own steps. */
 const crewLastWords = (t) => { const w = t?.summary || ""; return /report was delivered to you as a message/i.test(w) ? "" : w; };
@@ -383,7 +386,7 @@ const crewMateById = (sid, id) => (sessionOf(sid)?.team || []).find((t) => t.age
  *  commands, 2 reads ▸") that opens them; the run it's on now with the live dot and its newest step under it; once it
  *  finished, its last words as its answer at the end (else `answer`, what Cue kept of it). `h`: its helper from the
  *  steps feed, or null when Cue has no feed of it (`steps` then: crewMateSteps' lines, one fold). `key`: its fold's. */
-function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key = h?.id || "", done = null } = {}) {
+function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key = h?.id || "", done = null, name = "", askAt = 0, answerAt = 0 } = {}) {
   const running = h ? helperRunning(h) : false, items = h?.items || [];
   // "Its answer" only once it has finished (#1149): while it works, no line from the middle of its work (nor what Cue
   // kept of it so far) reads as its answer. `done`: the caller's word for a crew member, whose state is its own.
@@ -402,7 +405,7 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   // Send to… on a right-click on its words and its answer (render.js fwdMark), keyed under its lead's id so it lasts as the lead does.
   const from = sessionOf(sid)?.project || by || "crew member";
   const fwd = (id, text) => fwdMark(`${sid}:${`ag-${key}-${id}`.replace(/:/g, "-")}`, text, from, sid);
-  if (ask) out.push(agentBriefHtml(sid, key, ask, by));
+  if (ask) out.push(agentBriefHtml(sid, key, ask, by, askAt || h?.started_ms || 0));
   // Its work opens with the quiet line every chat's turn does (#1156, option D of #1155, render.js turnHeads): its name
   // and when it started, no mark (as every turn's head line, "just show claude code"); under it its steps,
   // words and answer, none on a ground (only the brief, its lead's words to it, is tinted, as your bubble is).
@@ -433,7 +436,8 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   });
   if (th && (runs.length || reply || bul)) out.splice(ask ? 1 : 0, 0, th);
   if (!runs.length && !reply && !bul) out.push(`<div class="dim" data-key="none">${running ? "Starting…" : "No steps were kept for it."}</div>`);
-  if (reply) out.push(`<div class="bg-view-reply ag-answer" data-key="reply"${fwd("reply", reply)}><span class="bg-view-k">Its answer</span><div class="msg">${md(reply)}</div></div>`);
+  const ansAt = words.at(-1)?.at_ms || answerAt || h?.last_ms || 0, ansWho = name || (h ? bgName(h) : "") || "Crew member";
+  if (reply) out.push(`<div class="bg-view-reply ag-answer" data-key="reply"${fwd("reply", reply)}>${agentHeadLineHtml(ansWho, "its answer", ansAt)}<div class="msg">${md(reply)}</div></div>`);
   for (const x of later) if (x.t !== "step") out.push(notOwn(x));
   return `<div class="ag-chat">${out.join("")}</div>`;
 }
@@ -476,7 +480,7 @@ function helperPane(sid, h, tab = bgTabName(sid)) {
   const busy = t && ["working", "queued", "reviewing"].includes(t.state);
   const chat = `${meta}
     ${h.more ? `<div class="stx-more dim" data-key="more">${h.more} earlier steps not shown</div>` : ""}
-    ${agentChatHtml(sid, h, { ask: (t?.asked || "").trim(), by: nameOf(sid, sessionOf(sid)?.project), answer: crewLastWords(t) })}`;
+    ${agentChatHtml(sid, h, { ask: (t?.asked || "").trim(), by: nameOf(sid, sessionOf(sid)?.project), answer: crewLastWords(t), name: t?.name || "", askAt: t?.started_ms || 0, answerAt: t?.ended_ms || 0 })}`;
   // A crew member: Stop at its foot while it works; what it changed is its Files tab (no Diff button, #1149).
   const crewBtns = busy ? `<button class="btn deny" data-mt-act="stop" data-mt-sid="${esc(sid)}" data-mt-agent="${esc(t.agent_id || t.call)}">Stop</button>` : "";
   // A crew member's view has a session page's tab row, with only its own part (#1149): Chat, Decisions, Scripts, Files.
