@@ -237,7 +237,7 @@ function newForm() {
   return `<div class="nf">
     <div class="nf-row"><span class="nf-k">Machine</span><div class="nf-where"><div class="seg">${[["", "This Mac"], ...machines.map((m) => [m.name, machShort(m.name)])].map(([v, l]) => `<button class="${newMachine === v && !nfAdding ? "on" : ""}" data-lv="machine" data-machine="${esc(v)}"${v ? ` title="${esc(machinesList.find((m) => m.name === v)?.host || v)}"` : ""}>${esc(l)}</button>`).join("")}<button class="${nfAdding ? "on" : ""}" data-lv="machine-add">+ Add</button></div>${extAddMenuHtml()}</div></div>
     ${nfAdding ? "" : machinePanel(newMachine)}
-    ${nfAdding ? `<div class="nf-row nf-note"><span></span><div class="nf-addm"><div class="mc-add"><input class="nf-in mono" data-text="mc-host" placeholder="user@host or SSH alias" spellcheck="false" autocomplete="off" value="${esc(draft("mc-host").text)}"/><button class="btn primary small" data-mach="add">Add</button><button class="btn small" data-lv="machine-add">Cancel</button></div><span class="nf-hint wrap">Cue uses your own SSH (keys, agent, config) and never asks for a password. If it needs a login, you log in once in a terminal tab Cue opens. It installs nothing there but its hooks for the agents it finds, and, if you host a session there, one small program of its own (cue-host, in ~/.cue).</span></div></div>` : ""}
+    ${nfAdding ? `<div class="nf-row nf-note"><span></span><div class="nf-addm"><div class="mc-add"><input class="nf-in mono" data-text="mc-host" placeholder="user@host or SSH alias" spellcheck="false" autocomplete="off" value="${esc(draft("mc-host").text)}"/><button class="btn primary small" data-mach="add">Add</button><button class="btn small" data-lv="machine-add">Cancel</button></div><span class="nf-hint wrap">Cue uses your own SSH (keys, agent, config) and never asks for a password. If it needs a login, you log in once in a terminal tab Cue opens. It installs nothing there but its hooks for the agents it finds, and, once a session runs there in Cue, one small program of its own (cue-host, in ~/.cue).</span></div></div>` : ""}
     <div class="nf-row"><span class="nf-k">Agent</span><div class="seg">${agents.map((a) => `<button class="${newAgent === a ? "on" : ""}" data-lv="agent" data-agent="${a}">${esc(agentName(a))}</button>`).join("")}</div></div>
     <div class="nf-row"><span class="nf-k">Folder</span><div class="nf-fwrap"><input class="nf-in mono" data-text="new-cwd" placeholder="${newMachine ? `~/code/… on ${esc(machShort(newMachine))}` : "~/development/…"}" spellcheck="false" autocomplete="off" value="${esc(draft("new-cwd").text)}"/>${folders.length ? `<button class="nf-fbtn" data-lv="folders" aria-label="Recent folders">▾</button>` : ""}${folderDrop(folders)}</div></div>
     ${projLine()}
@@ -263,7 +263,7 @@ function nfRecentLine(folders) {
   return `<div class="nf-recent"><span class="nf-k">In</span>${three.map(pill).join("")}<button class="nf-rf" data-lv="folder-more" aria-label="Another folder">…</button></div>`;
 }
 function nfSummary(withFolder = true) {
-  const where = newMachine ? `Hosted on ${machShort(newMachine)}` : "Hosted";
+  const where = newMachine ? `Runs in Cue on ${machShort(newMachine)}` : "Runs in Cue";
   const model = newAgent !== "claude" ? "" : newModel === "default" || !newModel ? "" : `${(modelsOf(newMachine) || []).find((m) => m.value === newModel)?.label || newModel}${newModel1m && !/\[.*\]$/.test(newModel) ? " 1M" : ""}`;
   const perm = PERMS[newAgent]?.find(([v]) => v === newPerm)?.[1] || "";
   return [agentName(newAgent), withFolder && (draft("new-cwd").text.trim() || "no folder yet"), model, where, perm && `${perm}${newPerm === "skip" ? " (runs anything without asking)" : ""}`].filter(Boolean).join(" · ");
@@ -376,7 +376,7 @@ function trustDialog() {
   const t = trustAsk, where = t.machine ? ` on ${esc(machShort(t.machine))}` : "";
   return `<div class="move-scrim"><div class="move-dialog end-dialog" role="alertdialog" aria-labelledby="trust-title">
     <div class="move-title" id="trust-title">Trust this folder?</div>
-    <div class="end-text"><span class="mono">${esc(homeless(t.dir))}</span>${where}. Claude Code will read, edit and run files in it, and a folder's own settings can run commands. In a terminal it asks this first; hosted, it has no terminal to ask in, so Cue asks, once per folder.</div>
+    <div class="end-text"><span class="mono">${esc(homeless(t.dir))}</span>${where}. Claude Code will read, edit and run files in it, and a folder's own settings can run commands. In a terminal it asks this first; in Cue there's no terminal to ask in, so Cue asks, once per folder.</div>
     <div class="row-btns"><span class="grow"></span><button class="btn" data-act="trust-cancel">Cancel <kbd>Esc</kbd></button><button class="btn primary" data-act="trust-start">Trust and start</button></div>
   </div></div>`;
 }

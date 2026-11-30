@@ -58,7 +58,7 @@ fn judge(agent: Agent, machine: &str, said: &str) -> Result<(), String> {
         Agent::Pi => " (`pi update self`)",
         Agent::Codex => "",
     };
-    Err(format!("{name} on {machine}{which} is too old for a session Cue hosts: it has no {}. Update it there{how}, then start again", lacks.join(", ")))
+    Err(format!("{name} on {machine}{which} is too old to run a session in Cue: it has no {}. Update it there{how}, then start again", lacks.join(", ")))
 }
 
 /// Machines (host, agent) whose agent passed, while Cue runs.

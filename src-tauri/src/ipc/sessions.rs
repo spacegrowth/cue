@@ -276,7 +276,7 @@ pub(crate) fn fork(h: &Arc<Hub>, session_id: &str, message: &str) -> Result<serd
     }
     crate::config::carry_move(session_id, &sid);
     let what = if from.machine.is_empty() { "Cue".to_string() } else { crate::machines::display_name(&from.machine) };
-    Ok(serde_json::json!({ "session_id": sid, "name": name, "detail": format!("Forked as {name}, hosted in {what}") }))
+    Ok(serde_json::json!({ "session_id": sid, "name": name, "detail": format!("Forked as {name}, runs in {what}") }))
 }
 
 /// A fork's name: "<name>-fork", then "-fork-2", "-fork-3"…, the first no session has. A fork of a fork
@@ -388,7 +388,7 @@ fn movable_origin(h: &Arc<Hub>, session_id: &str) -> Result<model::Origin, Strin
         return Err("only a Claude Code session can be resumed in Cue".into());
     }
     if origin.hosted {
-        return Err("it's already hosted in Cue".into());
+        return Err("it already runs in Cue".into());
     }
     if origin.cwd.is_empty() {
         return Err("Cue doesn't know which folder it runs in".into());

@@ -74,7 +74,7 @@ pub(crate) fn start_hosted(h: &Arc<Hub>, agent: Agent, dir: &str, message: &str,
     let origin = run_started(h, &origin, start, opts, HostedStart { permissions: opts.perm.clone(), args, model }, fork_from.as_deref(), name)?;
     let sid = origin.session_id.clone();
     first_message(h, origin, name, message, saved)?;
-    let where_ = if opts.machine.is_empty() { "hosted in Cue".to_string() } else { format!("hosted on {}", crate::machines::display_name(&opts.machine)) };
+    let where_ = if opts.machine.is_empty() { "runs in Cue".to_string() } else { format!("runs in Cue on {}", crate::machines::display_name(&opts.machine)) };
     Ok(serde_json::json!({ "session_id": sid, "detail": format!("Started {}, {where_}", agent.name()) }))
 }
 
@@ -254,7 +254,7 @@ fn model_apart(agent: Agent, words: Vec<String>) -> (Vec<String>, Option<String>
 /// shell-words parser if a quoted value (a system prompt) is ever wanted for a hosted session.
 fn flag_words(extra: &str) -> Result<Vec<String>, String> {
     if extra.contains(['"', '\'', '\\']) {
-        return Err("a hosted session takes flags without quotes for now: start it in a terminal for that".into());
+        return Err("a session in Cue takes flags without quotes for now: start it in a terminal for that".into());
     }
     Ok(extra.split_whitespace().map(str::to_string).collect())
 }

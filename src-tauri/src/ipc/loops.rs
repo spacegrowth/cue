@@ -466,7 +466,7 @@ fn start_with(h: &Arc<Hub>, id: &str, cwd: &str, fresh: bool) -> Result<Run, Str
     }
     let l = db::loops().into_iter().find(|l| l.id == id).ok_or("that loop is gone")?;
     if let Some(sid) = l.session_id.as_deref().filter(|_| !fresh) {
-        let o = h.hosted_origin(sid).filter(|o| o.harness == "claude").ok_or("its session isn't a Claude session Cue hosts: pick New hosted session for it")?;
+        let o = h.hosted_origin(sid).filter(|o| o.harness == "claude").ok_or("its session isn't a Claude session that runs in Cue: pick New session in Cue for it")?;
         if !o.machine.is_empty() {
             return Err("loops run on this Mac for now: its session is on a machine".into());
         }

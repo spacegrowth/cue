@@ -93,7 +93,7 @@ impl Hub {
             return Some(self.codex_model(session_id, text));
         }
         Some(match self.own_command(session_id, &name, text)? {
-            Own::NotHosted => Err(format!("/{name} is one of {agent}'s own commands, which a hosted session doesn't have: Move to terminal to use it")),
+            Own::NotHosted => Err(format!("/{name} is one of {agent}'s own commands, which a session in Cue doesn't have: Move to terminal to use it")),
             Own::Terminal { line, then } => {
                 let then = if then.is_empty() { String::new() } else { format!(", {then}") };
                 // "not sent:" tells the chat to show this as it is, not as where the message went.

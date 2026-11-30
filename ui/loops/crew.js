@@ -36,7 +36,7 @@ function lpCrewWhen(sid, r) {
   const said = r ? (r.check_cmd ? `Check <code>${esc(r.check_cmd)}</code> · ${esc(how)}` : `No check command: the reviewer judges each round · ${esc(how)}`)
     : esc(asked ? `Asked the lead for a loop ${asked === "daily" ? "every day at 02:00" : `on each PR, which ${LP_CREW_PR}`}: its "Start this loop?" card shows in the chat; nothing starts before you press Start.`
       : can ? `Once is this crew task. Every day or On each PR asks the lead to make it a loop on that schedule, as a "Start this loop?" card in its chat. On each PR ${LP_CREW_PR}.`
-      : "Loops run in a Cue-hosted Claude session on this Mac: this lead isn't one.");
+      : "Loops run in a Claude session that runs in Cue on this Mac: this lead isn't one.");
   return `<div class="lp-cp-row lp-when"><span class="lp-lab">When</span><div class="lp-seg">${LP_CREW_WHEN.map(btn).join("")}</div><span class="lp-hint lp-cp-said">${said}</span></div>`;
 }
 

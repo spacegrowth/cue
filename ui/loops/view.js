@@ -151,7 +151,7 @@ function lpvRules(l, r) {
   const check = lpvLine("The check", cmd ? `<span class="lp-mono">${esc(cmd)}</span>` : "None: the reviewer judges each round.");
   const lim = lpvLine("Limits", esc(`${lpPlural(x.max_rounds || LP_ROUNDS, "round")} · ${x.time_min || LP_TIME} min · ${lpUsd(x.spend_usd || LP_SPEND)}. It stops when it's green and reviewed, or at a limit; waiting on you isn't work.`));
   const green = lpvLine("Once it passes", x.on_green === "commit" ? "It commits on its branch (a new branch when on main). Pushing stays yours." : "It waits for you to look before anything is committed.");
-  const where = l ? lpvLine("Where", `${lpWhen(l) ? "A new hosted session each run" : l.session_id ? `In ${esc(nameOf(l.session_id, l.project))}` : "A new hosted session"}${l.cwd ? ` · <span class="lp-mono">${esc(l.cwd)}</span>` : ""}`) : "";
+  const where = l ? lpvLine("Where", `${lpWhen(l) ? "A new session in Cue each run" : l.session_id ? `In ${esc(nameOf(l.session_id, l.project))}` : "A new session in Cue"}${l.cwd ? ` · <span class="lp-mono">${esc(l.cwd)}</span>` : ""}`) : "";
   const editable = l && lpEditable(l.id);
   const acts = !l ? "" : `<div class="lpv-acts">${editable ? `<button class="btn small" data-lp-edit="${esc(l.id)}">Edit rules</button>` : `<span class="lpv-meta">Edit once this run ends.</span>`}
     ${l.schedule?.every ? `<button class="btn small" data-lp-sched="${esc(l.id)}">${l.schedule.paused ? "Resume schedule" : "Pause schedule"}</button>` : ""}<span class="grow"></span>

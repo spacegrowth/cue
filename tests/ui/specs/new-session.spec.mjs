@@ -56,7 +56,7 @@ test("Hosted Claude Code in a folder it isn't trusted in: Cue asks first, and Tr
   // The backend says the folder isn't trusted until the start says you trust it.
   await cue.override("new_session", (args) => {
     if (!args.trust) throw "untrusted folder: /Users/me/code/new-thing";
-    return { session_id: "s-trusted", detail: "Started Claude Code, hosted in Cue" };
+    return { session_id: "s-trusted", detail: "Started Claude Code, runs in Cue" };
   });
   await page.keyboard.press("Meta+n");
   await page.locator('[data-lv="nf-more"]').click();

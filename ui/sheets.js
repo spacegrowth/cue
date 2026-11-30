@@ -5,7 +5,7 @@
 let moving = null;   // { sid, name, harness, project, step, err, at }
 function movingDialog() {
   const m = moving;
-  const steps = ["Ending it in its tab", "Resuming it hosted: loading the conversation", "Ready"];
+  const steps = ["Ending it in its tab", "Resuming it in Cue: loading the conversation", "Ready"];
   const secs = Math.round((now() - m.at) / 1000);
   return `<div class="move-scrim"><div class="move-dialog" role="dialog" aria-live="polite">${m.err
     ? `<div class="move-title">Couldn't move ${esc(m.name || m.project)} to Cue</div><div class="move-err">${esc(m.err)}</div><div class="row-btns"><span class="grow"></span><button class="btn primary" data-act="move-dismiss">OK</button></div>`
@@ -367,13 +367,13 @@ function hostRow() {
   const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
   const older = (h.older || []).reduce((sum, o) => sum + o.running, 0);
   const now = !h.reachable
-    ? `Not running${h.inside_cue ? `: ${n(h.inside_cue, "hosted session runs", "hosted sessions run")} inside Cue meanwhile, and quitting Cue ends ${h.inside_cue === 1 ? "it" : "them"}` : ""}.`
+    ? `Not running${h.inside_cue ? `: ${n(h.inside_cue, "session runs", "sessions run")} inside the Cue app meanwhile, and quitting Cue ends ${h.inside_cue === 1 ? "it" : "them"}` : ""}.`
     : `Running ${n(h.running, "session", "sessions")}${older ? `; an older cue-host finishes ${n(older, "more", "more")}, then stops` : ""}.`;
   // Machines Cue has reached this run: each one's cue-host, and what it runs.
   const there = (h.machines || []).map((m) => `${esc(m.machine)}: ${m.reachable ? n(m.running, "session", "sessions") : "not reachable now (its sessions carry on there)"}`);
   const machines = there.length ? ` On your machines: ${there.join("; ")}.` : "";
-  const btn = `<button class="btn ${hostArm ? "deny" : ""}" data-act="host-restart">${hostArm ? "Click again to end every hosted agent on this Mac" : "Restart cue-host"}</button>`;
-  return setRow("cue-host", `Keeps hosted sessions running when Cue quits or updates. ${now}${machines} Restart ends every hosted agent on this Mac (a turn under way is cut off); each session comes back paused and resumes with your next message.`, btn);
+  const btn = `<button class="btn ${hostArm ? "deny" : ""}" data-act="host-restart">${hostArm ? "Click again to end every agent Cue runs on this Mac" : "Restart cue-host"}</button>`;
+  return setRow("cue-host", `Keeps the sessions Cue runs going when Cue quits or updates. ${now}${machines} Restart ends every agent Cue runs on this Mac (a turn under way is cut off); each session comes back paused and resumes with your next message.`, btn);
 }
 /** Restart cue-host: the first click arms it, the second does it. */
 function hostRestart() {

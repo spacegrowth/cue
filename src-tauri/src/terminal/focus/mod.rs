@@ -46,7 +46,7 @@ pub fn focus(o: &Origin) -> Result<String, String> {
         return Err(format!("It runs on {}: Move to terminal (in ⋯) resumes it in a terminal of yours", o.machine));
     }
     if o.hosted {
-        return Err("it's hosted in Cue, with no terminal: Move to terminal (over its reply box) gives it one".into());
+        return Err("it runs in Cue, with no terminal: Move to terminal (over its reply box) gives it one".into());
     }
     if !o.tmux_pane.is_empty() {
         return focus_tmux(&o.tmux_pane);

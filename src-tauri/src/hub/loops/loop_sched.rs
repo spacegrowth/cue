@@ -97,7 +97,7 @@ impl Hub {
     /// and from its team when it leads one (each teammate still open a step, owning its files). Each line says where
     /// it came from. Not saved: New loop opens with it, and nothing starts until you press Start.
     pub(crate) fn loop_draft(&self, sid: &str) -> Result<Loop, String> {
-        let o = self.hosted_origin(sid).filter(|o| o.harness == "claude").ok_or("Make this a loop works in a Claude session Cue hosts")?;
+        let o = self.hosted_origin(sid).filter(|o| o.harness == "claude").ok_or("Make this a loop works in a Claude session that runs in Cue")?;
         if !o.machine.is_empty() {
             return Err("loops run on this Mac for now: this session is on a machine".into());
         }

@@ -313,7 +313,7 @@ function cmdMenu(key) {
   const h = sessionOf(sidOfKey(key))?.harness;
   const foot = ["claude", "pi", "codex"].includes(h) ? `<div class="cmd-foot"><span>${h === "codex" ? "From Codex" : h === "pi" ? "From Pi" : "Read once, kept a week"}</span><button data-cmd-refresh="${esc(key)}">Refresh</button></div>` : "";
   if (m[0].mate) return `<div class="cmd-menu at-menu" role="listbox">${m.map((c, n) => `<button class="cmd-row ${n === cmdSel ? "on" : ""}" data-cmd-pick="${esc(key)}" data-cmd-name="${esc(c.name)}" role="option"><b>${esc(c.name)}</b><span></span><i class="${c.look}">${esc(c.word)}</i></button>`).join("")}</div>`;
-  return `<div class="cmd-menu" role="listbox">${m.map((c, n) => `<button class="cmd-row ${n === cmdSel ? "on" : ""}" data-cmd-pick="${esc(key)}" data-cmd-name="${esc(c.name)}" role="option"><b>/${esc(c.name)}${after(c)}</b>${c.desc ? `<span>${esc(c.desc)}</span>` : ""}${c.kind === "skill" ? `<i>skill</i>` : c.kind === "terminal" ? `<i>in a terminal</i>` : c.kind === "cue" ? `<i>in Cue</i>` : c.kind === "unavailable" ? `<i>not hosted</i>` : ""}</button>`).join("")}${foot}</div>`;
+  return `<div class="cmd-menu" role="listbox">${m.map((c, n) => `<button class="cmd-row ${n === cmdSel ? "on" : ""}" data-cmd-pick="${esc(key)}" data-cmd-name="${esc(c.name)}" role="option"><b>/${esc(c.name)}${after(c)}</b>${c.desc ? `<span>${esc(c.desc)}</span>` : ""}${c.kind === "skill" ? `<i>skill</i>` : c.kind === "terminal" ? `<i>in a terminal</i>` : c.kind === "cue" ? `<i>in Cue</i>` : c.kind === "unavailable" ? `<i>terminal only</i>` : ""}</button>`).join("")}${foot}</div>`;
 }
 /** The command a box's text runs ("/compact now" -> compact), from the session's list; undefined when
  *  it isn't a command, null when it's one the session doesn't have (or the list isn't in yet: then unknown). */
@@ -336,7 +336,7 @@ function slashHint(key) {
   const agent = agentName(sessionOf(sidOfKey(key))?.harness);
   if (c.kind === "terminal") return `<div class="slash-hint"><b>/${esc(c.name)}</b>: one of ${esc(agent)}'s own screens, which only its terminal shows. Cue says what to run there.</div>`;
   if (c.kind === "cue") return `<div class="slash-hint"><b>/${esc(c.name)}</b>: ${esc(c.desc)}</div>`;
-  if (c.kind === "unavailable") return `<div class="slash-hint bad"><b>/${esc(c.name)}</b> is one of ${esc(agent)}'s own commands, which a hosted session doesn't have. Move to terminal to use it.</div>`;
+  if (c.kind === "unavailable") return `<div class="slash-hint bad"><b>/${esc(c.name)}</b> is one of ${esc(agent)}'s own commands, which a session in Cue doesn't have. Move to terminal to use it.</div>`;
   return `<div class="slash-hint">${c.desc ? `<b>/${esc(c.name)}${c.hint ? ` ${esc(c.hint)}` : ""}</b>: ${esc(c.desc)}` : `Starts with “/”, so the agent runs it as a command. ${asText}`}</div>`;
 }
 /** Redraw the menu and hint of every box drawn that writes to session `sid` (its own, and the Desk lead's box for a lead). */

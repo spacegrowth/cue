@@ -305,7 +305,7 @@ fn pis_and_codexs_own_commands_never_reach_the_model_sign_in_says_what_to_run_an
     assert!(said.to_string().contains("run pi --no-session in a terminal"), "Pi itself, to type it in: {said}");
     assert!(said.to_string().contains("then type /login anthropic there"), "{said}");
     let refused = w.send_to(&pi, "/compact");
-    assert!(refused.to_string().contains("a hosted session doesn't have"), "{refused}");
+    assert!(refused.to_string().contains("a session in Cue doesn't have"), "{refused}");
     assert_eq!(w.hosted.sent().len(), before, "neither went to Pi as a message");
     w.send_to(&pi, "/plan:mode");
     assert_eq!(w.hosted.sent().last(), Some(&(pi.clone(), "/plan:mode".to_string())), "an extension's command does");

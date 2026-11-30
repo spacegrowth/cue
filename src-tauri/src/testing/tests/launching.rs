@@ -262,7 +262,7 @@ fn move_to_cue_takes_a_session_from_cues_own_terminal_into_hosting() {
     assert!(o.hosted && o.tmux_pane.is_empty(), "hosted, its pane gone with it");
     assert_eq!(w.snapshot().session("t")["name"], "mine");
     // Already hosted: nothing more to move.
-    assert_eq!(move_session_to_cue(w.hub(), "t").unwrap_err(), "it's already hosted in Cue");
+    assert_eq!(move_session_to_cue(w.hub(), "t").unwrap_err(), "it already runs in Cue");
 }
 
 #[test]

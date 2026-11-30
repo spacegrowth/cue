@@ -125,7 +125,7 @@ test("With no loop open, the middle asks what a loop should do; the + beside Loo
 test("Draft it starts a hosted Claude chat in the folder, told to write a cue-loop block; its Draft row opens with its chat", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "loops=2" });
   const sid = await page.evaluate(() => state.sessions[0].session_id);
-  await cue.override("new_session", (_args, sid) => ({ session_id: sid, detail: "Started Claude Code, hosted in Cue" }), sid);
+  await cue.override("new_session", (_args, sid) => ({ session_id: sid, detail: "Started Claude Code, runs in Cue" }), sid);
   await toLoops(page);
   const box = page.locator('.lpv-ask textarea[data-text="lp-ask"]');
   await box.fill("Keep the docs links working");
@@ -148,7 +148,7 @@ test("Draft it starts a hosted Claude chat in the folder, told to write a cue-lo
 test("Start loop on a Draft row's card opens the new loop's page, picked in the list", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "loops=2" });
   const sid = await page.evaluate(() => state.sessions[0].session_id);
-  await cue.override("new_session", (_args, sid) => ({ session_id: sid, detail: "Started Claude Code, hosted in Cue" }), sid);
+  await cue.override("new_session", (_args, sid) => ({ session_id: sid, detail: "Started Claude Code, runs in Cue" }), sid);
   await toLoops(page);
   const box = page.locator('.lpv-ask textarea[data-text="lp-ask"]');
   await box.fill("Keep the docs links working");
