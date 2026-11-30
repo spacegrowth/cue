@@ -290,7 +290,8 @@ fn a_build_installs_keeps_the_old_app_and_waits_for_the_new_one_to_say_its_runni
     let new = commit(&f.repo, "new");
     // Half-done edits in the checkout never reach the build.
     std::fs::write(f.repo.join("file.txt"), "half done").unwrap();
-    // The add-on (git-ignored, outside the repo), node_modules and cue-host builds in the checkout.
+    // The add-on (git-ignored, outside the repo), node_modules and cue-host builds in the checkout; and in the copy,
+    // cue-host builds an earlier install left there.
     let addon = f.root.join("addon");
     std::fs::create_dir_all(&addon).unwrap();
     std::fs::write(addon.join("tauri.conf.json"), "{}").unwrap();
@@ -298,6 +299,8 @@ fn a_build_installs_keeps_the_old_app_and_waits_for_the_new_one_to_say_its_runni
     std::fs::create_dir_all(f.repo.join("node_modules")).unwrap();
     std::fs::create_dir_all(f.repo.join("src-tauri/binaries")).unwrap();
     std::fs::write(f.repo.join("src-tauri/binaries/cue-host-aarch64-apple-darwin"), "host").unwrap();
+    std::fs::create_dir_all(f.repo.join("src-tauri/host-builds")).unwrap();
+    std::fs::write(f.repo.join("src-tauri/host-builds/BUILD"), "checkout's").unwrap();
     let old_pid = f.old_cue_running(&old, true);
 
     let env = f.env(true, Launcher::Says);
@@ -317,7 +320,14 @@ fn a_build_installs_keeps_the_old_app_and_waits_for_the_new_one_to_say_its_runni
     assert_eq!(read(&f.root.join("ext_args")).trim(), "--features ext --config src-tauri/ext/tauri.conf.json");
     assert_eq!(std::fs::read_link(tree.join("src-tauri/ext")).unwrap(), std::fs::canonicalize(&addon).unwrap());
     assert_eq!(std::fs::read_link(tree.join("node_modules")).unwrap(), f.repo.join("node_modules"));
-    assert_eq!(read(&tree.join("src-tauri/binaries/cue-host-aarch64-apple-darwin")), "host");
+    // cue-host is never taken from the checkout: the build in the copy makes its own.
+    assert!(!tree.join("src-tauri/binaries/cue-host-aarch64-apple-darwin").exists(), "no cue-host copied from the checkout");
+    assert!(!tree.join("src-tauri/host-builds").exists(), "no host builds copied from the checkout");
+    // One left in the copy (as an earlier install copied it) is gone before the next build.
+    std::fs::create_dir_all(tree.join("src-tauri/binaries")).unwrap();
+    std::fs::write(tree.join("src-tauri/binaries/cue-host-aarch64-apple-darwin"), "stale").unwrap();
+    std::fs::create_dir_all(tree.join("src-tauri/host-builds")).unwrap();
+    std::fs::write(tree.join("src-tauri/host-builds/BUILD"), "stale").unwrap();
 
     // The next install reuses the copy, moved to the next commit; without the add-on, it's built without it.
     std::fs::remove_file(f.repo.join("src-tauri/ext")).unwrap();
@@ -328,6 +338,8 @@ fn a_build_installs_keeps_the_old_app_and_waits_for_the_new_one_to_say_its_runni
     assert_eq!(read(&tree.join("file.txt")), "next");
     assert_eq!(read(&f.root.join("ext_args")).trim(), "");
     assert!(!tree.join("src-tauri/ext").exists());
+    assert!(!tree.join("src-tauri/binaries/cue-host-aarch64-apple-darwin").exists(), "an earlier cue-host is cleared");
+    assert!(!tree.join("src-tauri/host-builds").exists(), "earlier host builds are cleared");
     assert_eq!(git(&f.repo, &["worktree", "list", "--porcelain"]).matches("worktree ").count(), 2, "one copy, reused");
 }
 

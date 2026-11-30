@@ -17,7 +17,7 @@ CASE=""
 # Every command the script could reach that signs, notarizes, builds or talks to GitHub has a stand-in here, first
 # on PATH, so no case can reach the real one. Each appends its arguments to $CALLS; what it answers is set per
 # case through STUB_* variables. HOME is a folder of the test's own, holding a stand-in update key.
-STUBBED="cargo gh swift swiftc security xcrun npx rustup codesign hdiutil spctl ditto lipo dwarfdump strings tar"
+STUBBED="cargo gh swift swiftc security xcrun npm npx rustup codesign hdiutil spctl ditto lipo dwarfdump strings tar"
 
 make_stubs() {
   mkdir -p "$WORK/bin" "$WORK/home/.tauri"
@@ -59,7 +59,11 @@ case "$name $1 $2" in
   "security find-identity "*) echo '  1) ABC "Developer ID Application: Test (TEAM)"' ;;
   "security "*) echo "a password" ;;
   "xcrun notarytool history") [ -z "${STUB_NO_NOTARY:-}" ] ;;
-  "npx "*) [ -z "${STUB_BUILD_FAILS:-}" ] || { echo "error: the build failed"; exit 1; } ;;
+  "npx "*)
+    # Where the build ran, and whether the checkout's add-on reached it.
+    echo "built-in $(pwd -P) ext=$([ -e src-tauri/ext ] && echo yes || echo no)" >>"$CALLS"
+    [ -z "${STUB_BUILD_FAILS:-}" ] || { echo "error: the build failed"; exit 1; } ;;
+  "strings "*) [ -z "${STUB_STRINGS:-}" ] || printf '%s\n' "$STUB_STRINGS" ;;
 esac
 STUB
   chmod +x "$WORK/bin/stub"
@@ -75,11 +79,11 @@ make_repo() {
   cp -R "$ROOT/scripts/release.sh" "$ROOT/scripts/release" "$ROOT/scripts/check-private-words.sh" "$repo/scripts/"
   echo "inventory" >"$repo/docs/dev/inventory.md"
   echo "lock graph" >"$repo/docs/dev/lock-graph.dot"
-  echo "# a lock file" >"$repo/src-tauri/Cargo.lock"
+  printf '# a lock file\n\n[[package]]\nname = "cue"\nversion = "0.1.86"\n' >"$repo/src-tauri/Cargo.lock"
   echo '{ "version": "0.1.86" }' >"$repo/package.json"
   echo '{ "version": "0.1.86" }' >"$repo/src-tauri/tauri.conf.json"
   printf '[package]\nname = "cue"\nversion = "0.1.86"\n' >"$repo/src-tauri/Cargo.toml"
-  printf 'dist/\n' >"$repo/.gitignore"
+  printf 'dist/\nsrc-tauri/ext\n' >"$repo/.gitignore"
   cat >"$repo/tests/run.sh" <<'STUB'
 #!/bin/bash
 echo "tests/run.sh $*" >>"$CALLS"
@@ -103,7 +107,7 @@ start() {
   CASE="$1"; CASE_FAILED=0
   unset STUB_FAILS STUB_INVENTORY STUB_XTASK_FAILS STUB_SHIPPED_TODAY STUB_BETA_VERSION STUB_BETA_PUBLISHED \
     STUB_NO_NOTARY STUB_BUILD_FAILS STUB_DOWNLOAD_ERROR STUB_BETA_FILE_VERSION STUB_STABLE_TAG \
-    STUB_PROMOTED_TODAY STUB_RELEASED STUB_VIEW_ERROR
+    STUB_PROMOTED_TODAY STUB_RELEASED STUB_VIEW_ERROR STUB_STRINGS
   REPO="$(make_repo)"
   export CALLS="$WORK/calls"; : >"$CALLS"
 }
@@ -264,16 +268,41 @@ release 0.2.0 "Notes." --beta --dry-run
 refused; says "already released today (v0.1.99)"
 done_case
 
-start "a build that fails puts the version back, so trying again starts clean"
+start "a build that fails leaves the checkout as it was, so trying again starts clean"
 export STUB_BUILD_FAILS=1
 release 0.2.0 "Notes."
-refused; says "the version files are back as committed"
+refused; says "error: the build failed"
 [ -z "$(cd "$REPO" && git status --porcelain)" ] || fail "the failed build left the tree changed"
-grep -q '"0.1.86"' "$REPO/package.json" || fail "package.json kept the bumped version"
+grep -q '"0.1.86"' "$REPO/package.json" || fail "package.json has the bumped version"
+[ "$(cd "$REPO" && git worktree list | wc -l | tr -d ' ')" = 1 ] || fail "the release's copy was left behind"
 : >"$CALLS"
 release 0.2.0 "Notes."
 refused; says "error: the build failed"; called "npx tauri build"
 grep -qF "commit: $(cd "$REPO" && git rev-parse HEAD), plus the version set to 0.2.0" "$REPO/dist/v0.2.0/release-record.txt" || fail "the record doesn't say the build is the commit plus the bump"
+done_case
+
+start "the build is a fresh copy of the commit: npm ci, --locked, no add-on, the version bumped there"
+mkdir -p "$WORK/addon"; ln -s "$WORK/addon" "$REPO/src-tauri/ext"
+export STUB_BUILD_FAILS=1 STUB_NO_NOTARY=1
+release 0.2.0 "Notes."
+refused; says "building in a fresh copy of $(cd "$REPO" && git rev-parse HEAD)"
+called "npm ci"; called "build-host.sh --check --locked --sign"; called "-- --locked"
+grep -q "^built-in .* ext=no$" "$CALLS" || fail "the checkout's add-on reached the build"
+if grep -q "^built-in $(cd "$REPO" && pwd -P) " "$CALLS"; then fail "built in the checkout itself"; fi
+grep -q '"0.1.86"' "$REPO/package.json" || fail "the checkout's version was changed"
+done_case
+
+start "an app built with an add-on is never released"
+export STUB_NO_NOTARY=1 STUB_STRINGS="<cue-addon-commit=0123456789abcdef>"
+release 0.2.0 "Notes."
+refused; says "was built with an add-on (<cue-addon-commit=0123456789abcdef>)"
+export STUB_STRINGS="no stamp here"
+release 0.2.1 "Notes."
+refused; says "can't find the add-on stamp"
+# An empty stamp passes this check, and the run goes on to the next (the stand-in lipo names no chip type).
+export STUB_STRINGS="<cue-addon-commit=>"
+release 0.2.2 "Notes."
+refused; says "not a universal build"
 done_case
 
 start "a stable or beta release must come after the stable one"

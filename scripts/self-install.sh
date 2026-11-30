@@ -9,8 +9,9 @@
 # (the PID of the one running; one at a time).
 #
 # It never builds from <repo>'s folder, where other sessions have edits under way: a clean copy at <commit> is kept
-# in install/tree (a git worktree of <repo>, reused), with the add-on and node_modules linked in from <repo> and its
-# cue-host builds copied, built into <repo>'s target folder so builds stay incremental. The app it replaces is kept
+# in install/tree (a git worktree of <repo>, reused), with the add-on and node_modules linked in from <repo>, built
+# into <repo>'s target folder so builds stay incremental. cue-host is built in the copy (scripts/build-host.sh), never
+# copied from <repo>'s git-ignored builds, which anything writing there could have changed. The app it replaces is kept
 # beside it (Cue.prev.app) and put back, and started again, when the new one doesn't say it's running this commit
 # (install/running.json) within CUE_INSTALL_START_WAIT seconds: "rolled_back".
 #
@@ -30,7 +31,7 @@
 #   CUE_INSTALL_CHECK        the window's check, a shell command run in the copy before the build; ":" for none
 #                            (node scripts/check-window.mjs ., when the commit has it)
 #   CUE_INSTALL_BUILD        the build, a shell command run in the copy; $CUE_INSTALL_EXT_ARGS holds the add-on's
-#                            switches when it's there              (cue-host, then npx tauri build --bundles app)
+#                            switches when it's there              (cue-host built here, then npx tauri build --bundles app)
 #   CUE_INSTALL_BUILT_APP    the app the build makes               ($CUE_INSTALL_TARGET_DIR/release/bundle/macos/Cue.app)
 #   CUE_INSTALL_QUIT         quits the running Cue; $CUE_INSTALL_PIDS are the PIDs running the installed app's
 #                            program (SIGTERM to those PIDs: Cue quits on it as on its own Quit, src-tauri/src/quit.rs)
@@ -145,12 +146,10 @@ fi
 export CUE_INSTALL_EXT_ARGS="$EXT_ARGS"
 rm -f "$TREE/node_modules"
 [ -e "$REPO/node_modules" ] && ln -s "$REPO/node_modules" "$TREE/node_modules"
-mkdir -p "$TREE/src-tauri/binaries" "$TREE/src-tauri/host-builds"
-for f in "$REPO"/src-tauri/binaries/cue-host-*; do [ -e "$f" ] && cp -p "$f" "$TREE/src-tauri/binaries/"; done
-# cue-host for other machines, as the checkout last built them: build-host.sh then only builds what changed.
-if [ -f "$REPO/src-tauri/host-builds/BUILD" ] && ! cmp -s "$REPO/src-tauri/host-builds/BUILD" "$TREE/src-tauri/host-builds/BUILD"; then
-  cp -Rp "$REPO/src-tauri/host-builds/." "$TREE/src-tauri/host-builds/"
-fi
+# cue-host, for this Mac and for other machines: none kept from before (an earlier install copied <repo>'s), so the
+# build makes them here from this commit (scripts/build-host.sh; its cargo builds are incremental in the target folder).
+rm -rf "$TREE/src-tauri/host-builds"
+rm -f "$TREE"/src-tauri/binaries/cue-host-*
 
 # An app started from Finder has a short PATH: the check and the build get the login shell's (node, cargo, npm, swiftc).
 login_path() {

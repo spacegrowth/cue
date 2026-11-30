@@ -49,9 +49,16 @@ out a soak.
 `--skip-gates "<why>"` runs only the clean-tree gate. The reason is required and recorded.
 
 The build is the commit plus the version written into `package.json`, `tauri.conf.json`, `Cargo.toml` and
-`Cargo.lock`. `release.sh` never commits: `release-next.sh` commits the bump only once the release is
-published. A run that stops before it finishes (a failed build, notarization or upload) puts those files
-back as committed, so the next try passes the clean-tree gate. The clean tree is checked first, so this
+`Cargo.lock`, made in a fresh copy of that commit (a git worktree in a scratch folder, removed after): `npm ci`,
+empty `src-tauri/host-builds` and `src-tauri/binaries` (cue-host and the Swift helpers built there), its own
+target folder, every cargo build `--locked`, and no add-on link. Nothing git ignores in your checkout (an add-on,
+builds, `node_modules`) goes into a release. The run stops if HEAD moves during the gates. The app is then
+checked (`check_app`): no add-on code, no home folder path, no debug-only code, and the add-on commit stamped in
+it (`<cue-addon-commit=…>`, set by build.rs only with the `ext` feature) empty.
+
+`release.sh` never commits: once the build is done it copies the version files back into your checkout, and
+`release-next.sh` commits the bump only once the release is published. A run that stops after that (a failed
+upload) puts those files back as committed, so the next try passes the clean-tree gate. The clean tree is checked first, so this
 never touches your own edits. A run that fails after GitHub already has the release is refused next time
 (the version is out): finish it by hand with `gh`, or release the next version.
 

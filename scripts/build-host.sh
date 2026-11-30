@@ -10,6 +10,7 @@
 #
 #   scripts/build-host.sh                build what's missing
 #   scripts/build-host.sh --check        and run each Linux one in Docker (its `version` must say this build)
+#   scripts/build-host.sh --locked       every cargo build --locked (a release: Cargo.lock's crates, nothing newer)
 #   scripts/build-host.sh --sign <id>    the macOS one signed with that identity and the hardened runtime (a
 #                                        release: notarization takes no unsigned program inside the app)
 set -euo pipefail
@@ -18,9 +19,11 @@ OUT="$ROOT/src-tauri/host-builds"
 LINUX=(x86_64 aarch64)
 CHECK=0
 SIGN=""
+LOCKED=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) CHECK=1 ;;
+    --locked) LOCKED=(--locked) ;;
     --sign) SIGN="${2:?--sign needs an identity}"; shift ;;
     *) echo "build-host: unknown option $1"; exit 2 ;;
   esac
@@ -31,7 +34,7 @@ cd "$ROOT/src-tauri"
 # Where cargo puts what it builds: its own folder, or the one a self-install points it at (CARGO_TARGET_DIR).
 TARGET="${CARGO_TARGET_DIR:-target}"
 
-cargo build -q -p cue-host --release
+cargo build -q ${LOCKED[@]+"${LOCKED[@]}"} -p cue-host --release
 BUILD="$("$TARGET"/release/cue-host version | awk '{print $2}')"
 [ -n "$BUILD" ] || { echo "build-host: cue-host didn't say its build"; exit 1; }
 
@@ -42,7 +45,7 @@ for f in cue-host-darwin "${LINUX[@]/#/cue-host-linux-}"; do have "$f" || built=
 if [ "$built" = 0 ]; then
   # Another build's files go first, so the folder never mixes builds.
   rm -f "$OUT"/cue-host-* "$OUT/SHA256SUMS" "$OUT/BUILD"
-  for t in aarch64-apple-darwin x86_64-apple-darwin; do cargo build -q -p cue-host --release --target "$t"; done
+  for t in aarch64-apple-darwin x86_64-apple-darwin; do cargo build -q ${LOCKED[@]+"${LOCKED[@]}"} -p cue-host --release --target "$t"; done
   lipo -create -output "$OUT/cue-host-darwin" "$TARGET"/aarch64-apple-darwin/release/cue-host "$TARGET"/x86_64-apple-darwin/release/cue-host
   # Linux: musl's own C library and start files come with Rust's target (self-contained), linked by rust-lld, so
   # no C toolchain for Linux is needed here. The host's crates are all Rust.
@@ -51,7 +54,7 @@ if [ "$built" = 0 ]; then
     rustup target list --installed | grep -qx "$t" || rustup target add "$t"
     # Added to RUSTFLAGS (a release sets it, and it would win over a per-target setting); with --target it reaches
     # only the program, never build scripts, which run here.
-    RUSTFLAGS="${RUSTFLAGS:-} -C linker=rust-lld -C linker-flavor=ld.lld -C link-self-contained=yes" cargo build -q -p cue-host --release --target "$t"
+    RUSTFLAGS="${RUSTFLAGS:-} -C linker=rust-lld -C linker-flavor=ld.lld -C link-self-contained=yes" cargo build -q ${LOCKED[@]+"${LOCKED[@]}"} -p cue-host --release --target "$t"
     cp "$TARGET/$t/release/cue-host" "$OUT/cue-host-linux-$arch"
   done
   chmod 755 "$OUT"/cue-host-*

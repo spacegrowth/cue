@@ -64,8 +64,15 @@ fn stamp_commit() {
 
 /// CUE_ADDON_COMMIT: the commit the add-on (`ext/`, a link into its own repository) is at, empty without one. A
 /// running Cue reads it to say whether a change to the add-on is in it (self_install.rs, #565). Rebuilt when the
-/// add-on's HEAD moves, as `stamp_commit` is for Cue's.
+/// add-on's HEAD moves, as `stamp_commit` is for Cue's. Only a build with the `ext` feature has an add-on in it: any
+/// other (a release) is stamped empty, whatever `ext/` holds, so it never names one (release's check_app refuses one
+/// that does).
 fn stamp_addon_commit() {
+    println!("cargo:rerun-if-env-changed=CARGO_FEATURE_EXT");
+    if std::env::var_os("CARGO_FEATURE_EXT").is_none() {
+        println!("cargo:rustc-env=CUE_ADDON_COMMIT=");
+        return;
+    }
     let git = |args: &[&str]| {
         std::process::Command::new("git")
             .arg("-C")

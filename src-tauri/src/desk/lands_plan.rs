@@ -210,10 +210,13 @@ pub fn missing_of(l: &Lands, read: Reader) -> Vec<Missing> {
     steps.into_iter().flat_map(|s| missing_in(s, read)).collect()
 }
 
-/// A file of commit `commit` in `repo`, as `missing_of` reads one.
+/// A file of commit `commit` in `repo`, as `missing_of` reads one: through safe_git (its stderr dropped), so nothing
+/// the repository's own config names (a hook, a filter, a text conversion, a pager) runs.
 fn read_at(repo: &str, commit: &str, path: &str) -> Option<String> {
-    let o = std::process::Command::new("git").args(["-C", repo, "show", &format!("{commit}:{path}")]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
-    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).to_string())
+    let spec = format!("{commit}:{path}");
+    let args = ["show", "--no-textconv", &spec];
+    let (out, code) = crate::safe_git::run_bytes(repo, &crate::safe_git::filters_for("", repo, &args), &args).ok()?;
+    (code == 0).then(|| String::from_utf8_lossy(&out).into_owned())
 }
 
 /// Why item landing `l` in `repo` can't land as commit `commit` (main plus the item): a step runs a script that commit

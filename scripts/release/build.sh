@@ -34,9 +34,9 @@ notarize() {  # $1 = a zip or a dmg; waits for Apple's verdict
 VERSION_FILES="package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock"
 BUMPED=0
 
-# The version, everywhere it's written.
+# The version, everywhere it's written, in the folder the run is in (the release's own copy). Cargo.lock's entry
+# for cue too: the build is --locked, so cargo may not write it.
 bump_version() {
-  BUMPED=1
   python3 - "$VERSION" <<'PY'
 import json, re, sys
 v = sys.argv[1]
@@ -45,14 +45,52 @@ for path in ("src-tauri/tauri.conf.json", "package.json"):
     open(path, "w").write(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
 p = "src-tauri/Cargo.toml"; s = open(p).read()
 open(p, "w").write(re.sub(r'(?m)^version = "[^"]*"', f'version = "{v}"', s, count=1))
+p = "src-tauri/Cargo.lock"; s = open(p).read()
+s, n = re.subn(r'(\[\[package\]\]\nname = "cue"\nversion = ")[^"]*"', rf'\g<1>{v}"', s, count=1)
+if n != 1:
+    sys.exit("no cue package in Cargo.lock")
+open(p, "w").write(s)
 PY
   say "version  → $VERSION"
+}
+
+# The release's version files, from its copy into the checkout, for release-next.sh to commit once it's published.
+# Put back as committed (restore_version) when the run stops before it finishes.
+take_version() {
+  local f
+  BUMPED=1
+  for f in $VERSION_FILES; do cp "$TREE/$f" "$ROOT/$f" || die "couldn't copy $f back into $ROOT"; done
 }
 
 # The version files as committed again. Safe: the clean-tree check guaranteed nothing else was in them.
 restore_version() {
   # shellcheck disable=SC2086
-  git checkout -q HEAD -- $VERSION_FILES && say "the run didn't finish: the version files are back as committed"
+  git -C "$ROOT" checkout -q HEAD -- $VERSION_FILES && say "the run didn't finish: the version files are back as committed"
+}
+
+# The release's own copy, $TREE: a fresh worktree at the release commit, so nothing from the checkout goes in (no
+# add-on link, no cue-host or helper builds, no node_modules, no build cache: all git-ignored, so never in a fresh
+# worktree), its packages from package-lock.json (npm ci). The run works in it from here on.
+make_tree() {
+  local d
+  TREE="$WORK/tree"
+  git -C "$ROOT" worktree add -q --detach "$TREE" "$RELEASE_COMMIT" || die "couldn't make the release's copy at $RELEASE_COMMIT"
+  [ "$(git -C "$TREE" rev-parse HEAD)" = "$RELEASE_COMMIT" ] || die "the release's copy isn't at $RELEASE_COMMIT"
+  [ ! -e "$TREE/src-tauri/ext" ] || die "the release's copy has an add-on (src-tauri/ext): not releasing it"
+  for d in host-builds binaries target; do
+    [ -z "$(ls -A "$TREE/src-tauri/$d" 2>/dev/null)" ] || die "the release's copy already has src-tauri/$d: not releasing it"
+  done
+  cd "$TREE"
+  say "building in a fresh copy of $RELEASE_COMMIT ($TREE)"
+  npm ci --no-audit --no-fund >"$WORK/npm-ci.log" 2>&1 || { tail -15 "$WORK/npm-ci.log" >&2; die "npm ci failed in the release's copy"; }
+}
+
+# The release's copy taken away (release.sh's on_exit), before its folder is removed.
+remove_tree() {
+  [ -n "${TREE:-}" ] || return 0
+  cd "$ROOT"
+  git -C "$ROOT" worktree remove --force "$TREE" 2>/dev/null || true
+  git -C "$ROOT" worktree prune 2>/dev/null || true
 }
 
 # Both chip types, signed with the hardened runtime. Sets APP.
@@ -61,29 +99,42 @@ build_app() {
   # The update key and its password stay out of the build (and everything it runs): only make_update signs, so
   # the build doesn't make its own update file, which would need them.
   unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  # Its own target folder (the copy's, empty), never a shared one a CARGO_TARGET_DIR points at.
+  unset CARGO_TARGET_DIR
   local config='{"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"'"$IDENTITY"'","hardenedRuntime":true,"entitlements":"entitlements.plist"}}}'
-  # Build paths (this Mac's home folder) are written into the app for error messages: rewrite them.
-  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$ROOT=/cue --remap-path-prefix=$HOME=/home"
-  say "building (both chip types; a few minutes)…"
-  # cue-host for other machines, carried in the app; its macOS program signed as the app is.
-  scripts/build-host.sh --check --sign "$IDENTITY"
-  npx tauri build --target universal-apple-darwin --bundles app --config "$config"
-  APP="src-tauri/target/universal-apple-darwin/release/bundle/macos/Cue.app"
+  # Build paths (this Mac's home folder, the copy's folder) are written into the app for error messages: rewrite them.
+  export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$HOME=/home --remap-path-prefix=$TREE=/cue"
+  say "building (both chip types, from scratch; a while)…"
+  # cue-host for other machines, carried in the app; its macOS program signed as the app is. Every cargo build is
+  # --locked: the crates are Cargo.lock's, never newer ones cargo would pick.
+  scripts/build-host.sh --check --locked --sign "$IDENTITY"
+  npx tauri build --target universal-apple-darwin --bundles app --config "$config" -- --locked
+  APP="$TREE/src-tauri/target/universal-apple-darwin/release/bundle/macos/Cue.app"
 }
 
 # Checks before anything leaves this Mac. Releases never include an add-on (src-tauri/ext): the build doesn't use
 # the `ext` feature, and this stops if the app contains any of its code anyway.
 check_app() {
-  local trace bin
+  local trace bin stamp
   for trace in axum "cue://pair" jsonwebtoken; do
     [ "$(strings "$APP/Contents/MacOS/cue" | grep -c "$trace")" = 0 ] || die "the app contains add-on code ($trace): not releasing it"
   done
   for bin in "$APP"/Contents/MacOS/*; do
     [ "$(strings "$bin" | grep -c "$HOME")" = 0 ] || die "$(basename "$bin") contains this Mac's home folder path: not releasing it"
   done
+  check_addon_stamp "$APP/Contents/MacOS/cue"
   check_debug_only "$APP/Contents/MacOS/cue"
   codesign --verify --deep --strict "$APP" || die "the signature doesn't check out"
   lipo -archs "$APP/Contents/MacOS/cue" | grep -q x86_64 || die "not a universal build"
+}
+
+# The add-on commit `bin` was built with (build.rs's CUE_ADDON_COMMIT, between self_install.rs's ADDON_STAMP
+# markers) is empty in every chip type's code, and the markers are there, or this can't tell: refused either way.
+check_addon_stamp() {
+  local stamp
+  stamp="$(strings -a "$1" | grep -o '<cue-addon-commit=[^>]*>' | sort -u)" || true   # (none found: said below)
+  [ -n "$stamp" ] || die "can't find the add-on stamp (<cue-addon-commit=…>) in $(basename "$1"): not releasing it"
+  [ "$stamp" = "<cue-addon-commit=>" ] || die "$(basename "$1") was built with an add-on ($(printf '%s' "$stamp" | tr '\n' ' ')): not releasing it"
 }
 
 uuids() { dwarfdump --uuid "$1" | awk '{print $2, $3}' | sort; }
@@ -155,6 +206,7 @@ make_dmg() {
 
 build_release() {
   WORK="$(mktemp -d)"   # (removed by release.sh's on_exit)
+  make_tree
   bump_version
   build_app
   check_app
@@ -162,6 +214,7 @@ build_release() {
   notarize_app
   make_update
   make_dmg
+  take_version
   say "ready    → $DIST"
   ls -1 "$DIST" | sed 's/^/             /'
 }

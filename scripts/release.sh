@@ -32,6 +32,7 @@ done
 # What a run leaves when it stops: no scratch folders, and unless it finished, the version files as committed.
 on_exit() {
   local status=$?
+  remove_tree
   [ -z "${WORK:-}" ] || rm -rf "$WORK"
   [ -z "${PROMOTE_WORK:-}" ] || rm -rf "$PROMOTE_WORK"
   if [ "$status" != 0 ] && [ "$BUMPED" = 1 ]; then restore_version; fi
@@ -50,12 +51,15 @@ fi
 
 check_unreleased
 run_preflight
+# The commit released: the gates run on it, and the build is a fresh copy of it (build.sh make_tree).
+RELEASE_COMMIT="$(git rev-parse HEAD)"
 # A dry run's logs and record go beside a real build's, never over them.
 if [ "$DRY_RUN" = 1 ]; then DIST="$ROOT/dist/dry-run-v$VERSION"; else DIST="$ROOT/dist/v$VERSION"; fi
 rm -rf "$DIST"; mkdir -p "$DIST"
 
 [ "$DRY_RUN" = 1 ] || signing_prerequisites   # before the gates, so a missing key doesn't wait out a soak
 run_gates "$DIST/gates"
+[ "$(git rev-parse HEAD)" = "$RELEASE_COMMIT" ] || die "HEAD moved during the gates (from $RELEASE_COMMIT): run again"
 write_record "$DIST/release-record.txt"
 
 if [ "$DRY_RUN" = 1 ]; then

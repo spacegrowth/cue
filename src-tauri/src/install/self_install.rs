@@ -43,9 +43,15 @@ pub fn running_commit() -> Option<String> {
     Some(option_env!("CUE_COMMIT").unwrap_or("").to_string()).filter(|c| !c.is_empty())
 }
 
+/// The add-on commit as it's written into the program, between markers a release's check_app reads
+/// (scripts/release/build.sh): a release's must be `<cue-addon-commit=>`, empty.
+const ADDON_STAMP: &str = concat!("<cue-addon-commit=", env!("CUE_ADDON_COMMIT"), ">");
+
 /// The commit of the add-on this running Cue was built with (build.rs's CUE_ADDON_COMMIT); None without one.
 pub fn running_addon_commit() -> Option<String> {
-    Some(option_env!("CUE_ADDON_COMMIT").unwrap_or("").to_string()).filter(|c| !c.is_empty())
+    // (Read through black_box: folded away at compile time, an empty stamp would leave no trace for check_app to find.)
+    let commit = std::hint::black_box(ADDON_STAMP).strip_prefix("<cue-addon-commit=")?.strip_suffix('>')?;
+    Some(commit.to_string()).filter(|c| !c.is_empty())
 }
 
 /// Whether `commit` of the add-on's repository `repo` is in the running Cue: the add-on commit it was built with is
