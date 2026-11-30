@@ -60,6 +60,8 @@ pub struct HostLink {
     shut: AtomicBool,
     /// Told once a dropped connection is made again.
     on_back: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
+    /// The host's key once it has taken it (host_key.rs), given again on each new connection.
+    key: Mutex<Option<String>>,
 }
 
 impl HostLink {
@@ -70,7 +72,7 @@ impl HostLink {
 
     /// A link to the host `dial` reaches, connected now.
     pub fn over(dial: Dial) -> Result<Arc<HostLink>, String> {
-        let link = Arc::new(HostLink { dial, out: Mutex::new(None), end: Mutex::new(None), waiting: Mutex::default(), routes: Mutex::default(), next: AtomicU64::new(1), connected: AtomicBool::new(false), retrying: AtomicBool::new(false), shut: AtomicBool::new(false), on_back: Mutex::new(None) });
+        let link = Arc::new(HostLink { dial, out: Mutex::new(None), end: Mutex::new(None), waiting: Mutex::default(), routes: Mutex::default(), next: AtomicU64::new(1), connected: AtomicBool::new(false), retrying: AtomicBool::new(false), shut: AtomicBool::new(false), on_back: Mutex::new(None), key: Mutex::new(None) });
         link.open().map_err(|e| format!("couldn't reach cue-host: {e}"))?;
         Ok(link)
     }
@@ -124,7 +126,63 @@ impl HostLink {
         self.connected.store(true, Ordering::SeqCst);
         let me = Arc::downgrade(self);
         std::thread::spawn(move || read(me, input));
+        self.give_key();
+        // Dropped while the key was given: not back yet.
+        if !self.connected() {
+            return Err(std::io::Error::other("the connection dropped as it was made"));
+        }
         Ok(())
+    }
+
+    /// The host's key given on this connection, so the host takes Cue's starts, writes, closes and forgets: the one
+    /// kept for it, or, for a host with none yet, a new one that claims it. A host from before keys doesn't know the
+    /// request and takes everything as before. One that refuses Cue's key refuses those requests too: said loudly.
+    fn give_key(&self) {
+        let home = self.home().display().to_string();
+        let keyed = match self.try_request(json!({ "op": "hello", "version": cue_host::proto::VERSION })) {
+            Ok(h) => h["keyed"].as_bool() == Some(true),
+            Err(e) => {
+                eprintln!("cue: cue-host at {home} didn't say hello ({e})");
+                return;
+            }
+        };
+        let held = crate::locking::lock(&self.key, "cue-host link: key").clone();
+        let kept = || held.clone().or_else(|| super::host_key::load(&home));
+        let (key, fresh) = if keyed {
+            match kept() {
+                Some(k) => (k, false),
+                None => {
+                    eprintln!("cue: cue-host at {home} won't take Cue's key: something else claimed it (Cue has none for it); it can't start, write to or close sessions there");
+                    return;
+                }
+            }
+        } else {
+            (super::host_key::new_key(), true)
+        };
+        match self.try_request(json!({ "op": "key", "key": key })) {
+            Ok(_) => self.took(&home, key, fresh),
+            // From before keys: it takes everything without one.
+            Err(Failed::Refused(e)) if e.starts_with("not a request") => {}
+            Err(Failed::Refused(e)) => {
+                // Claimed meanwhile by another connection of Cue's own: the key it kept.
+                let ours = if fresh { kept().filter(|k| self.try_request(json!({ "op": "key", "key": k })).is_ok()) } else { None };
+                match ours {
+                    Some(k) => self.took(&home, k, false),
+                    None => eprintln!("cue: cue-host at {home} won't take Cue's key: something else claimed it ({e}); it can't start, write to or close sessions there"),
+                }
+            }
+            Err(Failed::Unreachable(e)) => eprintln!("cue: couldn't give cue-host at {home} its key ({e})"),
+        }
+    }
+
+    /// The host took `key`: held for the next connection, and kept for the next Cue when it's new.
+    fn took(&self, home: &str, key: String, fresh: bool) {
+        if fresh {
+            if let Err(e) = super::host_key::store(home, &key) {
+                eprintln!("cue: couldn't keep the key for cue-host at {home} ({e}): a Cue started again won't reach its sessions");
+            }
+        }
+        *crate::locking::lock(&self.key, "cue-host link: key") = Some(key);
     }
 
     /// `op`, answered: its result, or why not (the host's refusal, or no connection).

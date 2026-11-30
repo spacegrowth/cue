@@ -60,8 +60,19 @@ impl Drop for Client {
     }
 }
 
+/// The key the tests' Cue gives its hosts.
+const KEY: &str = "the tests' key";
+
 impl Client {
+    /// A client as Cue is: it has given the host's key (claiming a host that has none yet).
     fn new(home: &Path) -> Client {
+        let mut c = Client::without_key(home);
+        c.ask(json!({ "op": "key", "key": KEY })).expect("the host takes Cue's key");
+        c
+    }
+
+    /// A client that hasn't given the host's key: any other process of yours.
+    fn without_key(home: &Path) -> Client {
         let out = UnixStream::connect(home.join("host.sock")).unwrap();
         let input = out.try_clone().unwrap();
         let (tx, lines) = channel();
@@ -385,4 +396,36 @@ fn a_tailed_file_comes_over_as_it_is_written_whole_lines_only_and_again_when_wri
     std::io::Write::write_all(&mut f, b"unseen\n").unwrap();
     std::thread::sleep(Duration::from_millis(600));
     assert!(c.lines.try_iter().all(|e| !matches!(e, FromHost::Event { event: cue_host::proto::Event::Tail { .. }, .. })), "untailed: nothing comes");
+}
+
+#[test]
+fn only_a_connection_that_gave_the_hosts_key_may_start_write_close_or_forget() {
+    let h = home("key");
+    let _host = serve(&h, Duration::from_secs(600));
+    let mut other = Client::without_key(&h);
+    assert!(!other.hello().keyed, "a fresh host has no key yet");
+    let refused = |r: Result<Value, String>| r.is_err_and(|e| e.contains("only Cue may"));
+    assert!(refused(start(&mut other, "s1", "cat")), "no key: no start");
+    // Cue claims the host with the first key; then starts a session.
+    let mut cue = Client::new(&h);
+    assert!(cue.hello().keyed);
+    start(&mut cue, "s1", "cat").unwrap();
+    // Without the key: no write, close or forget, though reading stays open.
+    assert!(refused(other.ask(json!({ "op": "write", "session": "s1", "line": "hi", "msg": null }))));
+    assert!(refused(other.ask(json!({ "op": "close", "session": "s1" }))));
+    assert!(refused(other.ask(json!({ "op": "forget", "session": "s1" }))));
+    assert!(other.ask(json!({ "op": "read", "session": "s1", "after": 0, "upto": 100 })).is_ok());
+    assert!(other.hello().sessions[0].running, "nothing it asked was done");
+    // A wrong key doesn't claim it again, nor let it in.
+    let mut wrong = Client::without_key(&h);
+    assert_eq!(wrong.ask(json!({ "op": "key", "key": "guess" })), Err("that isn't this host's key".to_string()));
+    assert!(refused(wrong.ask(json!({ "op": "write", "session": "s1", "line": "hi", "msg": null }))));
+    assert!(wrong.ask(json!({ "op": "key", "key": "" })).is_err(), "an empty key isn't one");
+    // The right key on a connection of its own lets it in.
+    let mut again = Client::without_key(&h);
+    again.ask(json!({ "op": "key", "key": KEY })).unwrap();
+    assert_eq!(again.ask(json!({ "op": "write", "session": "s1", "line": "hi", "msg": null })).unwrap()["written"], true);
+    again.ask(json!({ "op": "close", "session": "s1" })).unwrap();
+    again.ask(json!({ "op": "forget", "session": "s1" })).unwrap();
+    assert!(again.hello().sessions.is_empty());
 }

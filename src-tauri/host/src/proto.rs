@@ -58,6 +58,9 @@ pub enum Request {
     /// transcript, copied to Cue over this one connection instead of an SSH session each.
     Tail { tail: String, path: String, from: u64 },
     Untail { tail: String },
+    /// The host's key: a secret only Cue holds. Start, write, close and forget are taken only on a connection that
+    /// has given it. A host with no key yet takes the first one it's given.
+    Key { key: String },
 }
 
 /// A session, as `hello` lists it.
@@ -86,6 +89,9 @@ pub struct Hello {
     pub build: String,
     pub pid: i32,
     pub sessions: Vec<SessionInfo>,
+    /// Whether it has a key yet (`Request::Key`); false from a host from before keys.
+    #[serde(default)]
+    pub keyed: bool,
 }
 
 /// One record of a session's log, as it's kept and as an attached client gets it.

@@ -21,6 +21,7 @@ mod agent_check;
 mod codex;
 mod conn;
 mod driver;
+mod host_key;
 mod host_link;
 mod hosts;
 mod launch;

@@ -36,6 +36,9 @@ pub struct Host {
     limit: u64,
     /// The files being copied to clients (`tail`), by client and the client's name for each: set to stop one.
     tails: Mutex<HashMap<(u64, String), Arc<AtomicBool>>>,
+    /// The key a connection gives to start, write to, close or forget a session: the first one given. Kept in
+    /// memory only, never on disk.
+    key: Mutex<Option<String>>,
 }
 
 struct Session {
@@ -66,7 +69,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Host {
     /// The host for `home`, with the sessions an earlier host there left (each ended with it, if it was running).
     pub fn new(home: &Path, limit: u64) -> Arc<Host> {
-        let host = Arc::new(Host { home: home.to_path_buf(), sessions: Mutex::default(), clients: AtomicUsize::new(0), next_client: AtomicU64::new(1), active: Mutex::new(Instant::now()), limit, tails: Mutex::default() });
+        let host = Arc::new(Host { home: home.to_path_buf(), sessions: Mutex::default(), clients: AtomicUsize::new(0), next_client: AtomicU64::new(1), active: Mutex::new(Instant::now()), limit, tails: Mutex::default(), key: Mutex::new(None) });
         host.load();
         host
     }
@@ -109,17 +112,27 @@ impl Host {
         self.clients.load(Ordering::SeqCst) == 0 && !lock(&self.sessions).values().any(|s| lock(&s.state).running) && lock(&self.active).elapsed() >= idle
     }
 
-    /// One request, answered: what goes back to the client. `client`/`to` say where its attached sessions' records go.
-    pub fn handle(self: &Arc<Self>, e: Envelope, client: u64, to: &Sender<String>) -> FromHost {
+    /// One request, answered: what goes back to the client. `client`/`to` say where its attached sessions' records go;
+    /// `authed`: whether this connection has given the host's key.
+    pub fn handle(self: &Arc<Self>, e: Envelope, client: u64, to: &Sender<String>, authed: &mut bool) -> FromHost {
         let id = e.id;
-        match self.apply(e.req, client, to) {
+        match self.apply(e.req, client, to, authed) {
             Ok(v) => FromHost::ok(id, v),
             Err(why) => FromHost::err(id, why),
         }
     }
 
-    fn apply(self: &Arc<Self>, req: Request, client: u64, to: &Sender<String>) -> Result<Value, String> {
+    fn apply(self: &Arc<Self>, req: Request, client: u64, to: &Sender<String>, authed: &mut bool) -> Result<Value, String> {
+        // Only Cue, which holds the key, may change what runs or what it's told.
+        let changes = matches!(req, Request::Start { .. } | Request::Write { .. } | Request::Close { .. } | Request::Forget { .. });
+        if changes && !*authed {
+            return Err("refused: only Cue may start, write to, close or forget a session".into());
+        }
         match req {
+            Request::Key { key } => {
+                *authed = self.take_key(&key, client)?;
+                Ok(Value::Null)
+            }
             Request::Hello { .. } => Ok(serde_json::to_value(self.hello()).unwrap_or_default()),
             Request::Start { session, argv, env, cwd, meta, inherit } => {
                 let env = if inherit { inherited(&env) } else { env };
@@ -167,7 +180,26 @@ impl Host {
     pub fn hello(&self) -> Hello {
         let mut sessions: Vec<SessionInfo> = lock(&self.sessions).values().map(|s| s.info()).collect();
         sessions.sort_by(|a, b| a.session.cmp(&b.session));
-        Hello { version: VERSION, build: crate::proto::BUILD.to_string(), pid: std::process::id() as i32, sessions }
+        Hello { version: VERSION, build: crate::proto::BUILD.to_string(), pid: std::process::id() as i32, sessions, keyed: lock(&self.key).is_some() }
+    }
+
+    /// `key` given by client `client`: the first one claims this host; after that only the same one is taken.
+    fn take_key(&self, key: &str, client: u64) -> Result<bool, String> {
+        if key.is_empty() {
+            return Err("an empty key isn't a key".into());
+        }
+        let mut held = lock(&self.key);
+        match held.as_deref() {
+            None => {
+                *held = Some(key.to_string());
+                Ok(true)
+            }
+            Some(k) if same_bytes(k.as_bytes(), key.as_bytes()) => Ok(true),
+            Some(_) => {
+                eprintln!("cue-host: refused a key that isn't this host's (client {client})");
+                Err("that isn't this host's key".into())
+            }
+        }
     }
 
     /// A child for `id`: refused while one runs under that id; one that has run before carries its log on. Its pid,
@@ -282,9 +314,11 @@ impl Host {
         }
         let mut reader = BufReader::new(stream);
         let mut buf = Vec::new();
+        // Whether this connection has given the host's key.
+        let mut authed = false;
         while reader.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
             let answer = match serde_json::from_slice::<Envelope>(&buf) {
-                Ok(e) => self.handle(e, n, &to),
+                Ok(e) => self.handle(e, n, &to, &mut authed),
                 Err(e) => FromHost::err(serde_json::from_slice::<Value>(&buf).ok().and_then(|v| v["id"].as_u64()).unwrap_or(0), format!("not a request: {e}")),
             };
             buf.clear();
@@ -397,6 +431,11 @@ impl Session {
 fn run_first(records: &[Record]) -> u64 {
     let ended_before = records.iter().rev().skip(1).find(|r| matches!(r.what, What::Exited(_)));
     ended_before.map_or_else(|| records.first().map_or(1, |r| r.seq), |r| r.seq + 1)
+}
+
+/// Whether `a` and `b` are the same, taking as long whatever their first difference.
+fn same_bytes(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
 }
 
 /// Whether the other end of `s` is this user.

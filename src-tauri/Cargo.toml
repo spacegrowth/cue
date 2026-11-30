@@ -65,6 +65,8 @@ split-debuginfo = "off"
 split-debuginfo = "off"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# Each cue-host's key, kept in the login keychain (hosted/host_key.rs).
+security-framework = "3"
 rusqlite = { version = "0.32", features = ["bundled"] }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString", "NSArray", "NSError", "NSGeometry", "NSSet", "NSProcessInfo"] }

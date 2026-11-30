@@ -502,3 +502,37 @@ fn picking_a_session_up_never_keeps_its_place_lower_than_where_cue_had_read() {
     assert!(rx2.recv_timeout(Duration::from_millis(500)).is_err(), "nothing it had read comes again");
     again.close(&sid);
 }
+
+#[test]
+fn only_cue_writes_to_a_hosted_session_another_process_without_the_key_is_refused() {
+    use std::io::{BufRead, BufReader, Write};
+    let p = host("key");
+    let fake = FakeClaude::new();
+    let hosts = cue(&p);
+    let (sid, _, _rx) = running_session(&hosts, &fake);
+    let host_sid = sessions_in(&p.home).pop().expect("its session on the host");
+    // Another process of yours, on the host's socket, without the key.
+    let mut raw = std::os::unix::net::UnixStream::connect(p.home.join("host.sock")).unwrap();
+    let mut lines = BufReader::new(raw.try_clone().unwrap()).lines();
+    let mut ask = |req: serde_json::Value| -> serde_json::Value {
+        writeln!(raw, "{req}").unwrap();
+        serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap()
+    };
+    assert_eq!(ask(json!({ "id": 1, "op": "hello", "version": 1 }))["result"]["keyed"], true, "Cue gave the host its key");
+    let wrote = ask(json!({ "id": 2, "op": "write", "session": host_sid, "line": "{\"type\":\"user\"}", "msg": null }));
+    assert_eq!(wrote["ok"], false);
+    assert!(wrote["error"].as_str().unwrap_or("").contains("only Cue may"), "{wrote}");
+    assert_eq!(ask(json!({ "id": 3, "op": "key", "key": "a guess" }))["ok"], false);
+    // Cue itself still writes, and a Cue started again reaches it with the key it kept.
+    hosts.send(&sid, "from cue").unwrap();
+    until("the session hears Cue", || heard_times(&fake, "from cue") == 1);
+    drop(hosts);
+    let again = cue(&p);
+    let (r, _rx2) = report();
+    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..spec(&fake, Start::fresh()) }, r).expect("picked up again");
+    (back.go)();
+    again.send(&sid, "after restart").unwrap();
+    until("the session hears the Cue started again", || heard_times(&fake, "after restart") == 1);
+    assert!(!fake.heard().iter().any(|v| v["type"] == "user" && v.get("message").is_none()), "nothing written without the key");
+    again.close(&sid);
+}

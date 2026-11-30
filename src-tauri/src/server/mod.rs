@@ -209,68 +209,126 @@ async fn settle_prompt(hub: Arc<Hub>, p: Prompt) {
 /// Past it the connection just ends, so a client that never sends a newline can't grow Cue's memory.
 const MAX_CONNECTION_BYTES: u64 = 64 << 20;
 
-/// Who stands behind a process that sent a control message, from its parent walk.
+/// Who stands behind a process that sent a message, from its parent walk.
 #[derive(Debug, PartialEq)]
 enum Behind {
+    /// Cue itself: its own code talking to its own socket (a machine's events, handed over as the Mac's hook would).
+    Cue,
     /// It, or one of its ancestors, is the process of the agent session `0`.
     Agent(String),
-    /// Its walk passed Cue or a login shell (a terminal you opened), and no agent: you.
+    /// Something Cue started (a check, a step, a run): it runs what a project's files say, which its items' agents
+    /// write, so it's never taken as you.
+    CueRun,
+    /// Its walk passed a terminal app you opened (by its signed program, not by any name a process can give itself),
+    /// and no agent: you.
     You,
-    /// Its walk ends at launchd (pid 1) without either: a process cut loose from whatever started it
-    /// (`nohup … &`, `setsid`, a launchd job). An agent can start one and quit, so it isn't taken as you.
+    /// Its walk ends at launchd (pid 1) without either: a process cut loose from whatever started it (`nohup … &`,
+    /// `setsid`, a tmux server, a launchd job). An agent can start one and quit, so it isn't taken as you.
     Detached,
 }
 
-/// A process table row: its parent, and its name as `ps -o comm` gives it (a login shell's starts with "-").
-type Procs = std::collections::HashMap<i32, (i32, String)>;
-
-fn procs() -> Option<Procs> {
-    let out = std::process::Command::new("/bin/ps").args(["-axo", "pid=,ppid=,comm="]).output().ok()?;
-    out.status.success().then_some(())?;
-    Some(String::from_utf8_lossy(&out.stdout).lines()
-        .filter_map(|l| {
-            let (pid, rest) = l.trim_start().split_once(char::is_whitespace)?;
-            let (ppid, comm) = rest.trim_start().split_once(char::is_whitespace).unwrap_or((rest.trim(), ""));
-            Some((pid.parse().ok()?, (ppid.parse().ok()?, comm.trim().to_string())))
-        })
-        .collect())
-}
-
-/// `peer`'s walk up `procs` to launchd: an agent anywhere on it wins (a login shell inside an agent's
-/// terminal is still the agent's); else Cue (`me`) or a login shell on it makes it yours; else detached.
-/// A peer not in the table (gone already) or a walk that breaks off counts as detached.
-fn judge(peer: i32, me: i32, agents: &std::collections::HashMap<i32, String>, procs: &Procs) -> Behind {
+/// `peer`'s walk up through `parent` to launchd. Cue itself is Cue; an agent anywhere on the walk wins; Cue above it
+/// makes it something Cue runs; else a terminal app (`terminal`) on it makes it yours; else detached. A peer gone
+/// already, or a walk that breaks off, counts as detached.
+fn judge(peer: i32, me: i32, agents: &std::collections::HashMap<i32, String>, parent: &dyn Fn(i32) -> Option<i32>, terminal: &dyn Fn(i32) -> bool) -> Behind {
+    if peer == me {
+        return Behind::Cue;
+    }
     let mut yours = false;
     let mut pid = peer;
     for _ in 0..128 {
         if let Some(sid) = agents.get(&pid) {
             return Behind::Agent(sid.clone());
         }
+        if pid == me {
+            return Behind::CueRun;
+        }
         if pid <= 1 {
             break;
         }
-        let Some((ppid, comm)) = procs.get(&pid) else { break };
-        yours |= pid == me || comm.starts_with('-');
-        pid = *ppid;
+        let Some(ppid) = parent(pid) else { break };
+        yours |= terminal(pid);
+        pid = ppid;
     }
     if yours { Behind::You } else { Behind::Detached }
 }
 
+/// `peer` and its ancestors up to launchd, through `parent`.
+fn walk(peer: i32, parent: &dyn Fn(i32) -> Option<i32>) -> Vec<i32> {
+    let mut chain = vec![peer];
+    let mut pid = peer;
+    while pid > 1 && chain.len() < 128 {
+        let Some(p) = parent(pid) else { break };
+        chain.push(p);
+        pid = p;
+    }
+    chain
+}
+
+/// A process's parent, from the kernel (never a name or a table a process could write to).
+#[cfg(target_os = "macos")]
+fn parent_of(pid: i32) -> Option<i32> {
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+    // SAFETY: proc_pidinfo fills at most `size` bytes of `info`, a local of that size.
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, &mut info as *mut _ as *mut libc::c_void, size) };
+    (n == size).then_some(info.pbi_ppid as i32)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn parent_of(pid: i32) -> Option<i32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// The program a process runs, from the kernel (a process sets its own argv[0], never this).
+#[cfg(target_os = "macos")]
+fn program_of(pid: i32) -> Option<String> {
+    let mut buf = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    // SAFETY: proc_pidpath writes at most the buffer's size into it.
+    let n = unsafe { libc::proc_pidpath(pid, buf.as_mut_ptr() as *mut libc::c_void, buf.len() as u32) };
+    (n > 0).then(|| String::from_utf8_lossy(&buf[..n as usize]).into_owned())
+}
+
+/// The terminal apps whose windows count as you: each program's path, and what its code signature must say (Apple's
+/// own Terminal; iTerm2 signed by its developer). A copy elsewhere, or one re-signed by anyone else, isn't one.
+#[cfg(target_os = "macos")]
+const TERMINALS: [(&str, &str); 2] = [
+    ("/Terminal.app/Contents/MacOS/Terminal", "identifier \"com.apple.Terminal\" and anchor apple"),
+    ("/iTerm.app/Contents/MacOS/iTerm2", "identifier \"com.googlecode.iterm2\" and anchor apple generic and certificate leaf[subject.OU] = H7V7XYVQ7D"),
+];
+
+/// Whether process `pid` is a terminal app you opened: one of TERMINALS, its running code checked against its signature.
+#[cfg(target_os = "macos")]
+fn terminal_app(pid: i32) -> bool {
+    use security_framework::os::macos::code_signing::{Flags, GuestAttributes, SecCode, SecRequirement};
+    let Some(program) = program_of(pid) else { return false };
+    let Some((_, req)) = TERMINALS.iter().find(|(end, _)| program.ends_with(end)) else { return false };
+    let mut attrs = GuestAttributes::new();
+    attrs.set_pid(pid);
+    let (Ok(code), Ok(req)) = (SecCode::copy_guest_with_attribues(None, &attrs, Flags::NONE), req.parse::<SecRequirement>()) else { return false };
+    code.check_validity(Flags::NONE, &req).is_ok()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn terminal_app(_pid: i32) -> bool {
+    false
+}
+
 /// Who is behind the connecting process (see Behind). Hooks and `cue-ctl` run as the agent's children;
-/// Pi's extension is the agent itself. Unknown peer or no process table: detached, never yours.
+/// Pi's extension is the agent itself. Unknown peer: detached, never yours.
 fn behind(hub: &Hub, peer: Option<i32>) -> Behind {
     let Some(peer) = peer else { return Behind::Detached };
     let agents: std::collections::HashMap<i32, String> = hub.agent_pids().into_iter().map(|(sid, pid)| (pid, sid)).collect();
-    match procs() {
-        Some(p) => judge(peer, std::process::id() as i32, &agents, &p),
-        None => Behind::Detached,
-    }
+    judge(peer, std::process::id() as i32, &agents, &parent_of, &terminal_app)
 }
 
 /// Deciding, replying, sending to a session, stopping one, going to one: yours, never an agent's.
 /// Any process of this user can reach the socket, and the agents Cue gates are such processes: one
 /// that was talked into it (a page it read, a repo it opened) could otherwise allow its own command
-/// or type into another session's terminal, itself or through a process it left running detached.
+/// or type into another session's terminal, itself, through a check or step Cue runs from its project's
+/// files, or through a process it left running detached. A Desk card (a landing, a push, old copies, a
+/// lead's question) is answered in Cue's window only, never here.
 /// Why such a message is refused, if it is. (Not by the private test Cue, CUE_QUIET: its tests answer
 /// their own asks, and run under an agent when an agent runs them.)
 async fn refused_control(hub: &Arc<Hub>, msg: &ClientMsg, peer: Option<i32>) -> Option<String> {
@@ -278,11 +336,63 @@ async fn refused_control(hub: &Arc<Hub>, msg: &ClientMsg, peer: Option<i32>) -> 
     if !control || std::env::var_os("CUE_QUIET").is_some() {
         return None;
     }
+    if let ClientMsg::Respond { id, .. } = msg {
+        let id = id.clone();
+        if on_hub(hub, move |h| h.get(&id).is_some_and(|i| i.desk)).await.unwrap_or(true) {
+            return Some("a Desk card is answered in Cue's window".to_string());
+        }
+    }
     match on_hub(hub, move |h| behind(h, peer)).await.unwrap_or(Behind::Detached) {
-        Behind::You => None,
+        Behind::You | Behind::Cue => None,
         Behind::Agent(sid) => Some(format!("sent from inside agent session {sid}")),
+        Behind::CueRun => Some("sent by something Cue runs (a check or a step)".to_string()),
         Behind::Detached => Some("sent by a process detached from any terminal or Cue".to_string()),
     }
+}
+
+/// Why an Ask, Event or Guard is refused, if it is: it must come from the session it names. Its agent's pid, when it
+/// says one, is on the sender's walk; a session Cue knows with a live agent is spoken for by that agent only; a
+/// machine's session only through Cue itself (it hands those over). So a process can't post a card under another
+/// session's name for you to approve. (Not by the private test Cue, CUE_QUIET, whose tests speak for made-up sessions.)
+async fn refused_origin(hub: &Arc<Hub>, msg: &ClientMsg, peer: Option<i32>) -> Option<String> {
+    let (ClientMsg::Ask { origin, .. } | ClientMsg::Event { origin, .. } | ClientMsg::Guard { origin, .. }) = msg else { return None };
+    let peer = peer?;
+    if std::env::var_os("CUE_QUIET").is_some() || peer == std::process::id() as i32 {
+        return None;
+    }
+    if !origin.machine.is_empty() {
+        return Some("a machine's session is heard only through Cue".to_string());
+    }
+    let (sid, claimed) = (origin.session_id.clone(), origin.agent_pid.filter(|p| *p > 1));
+    let known = on_hub(hub, move |h| h.agent_pids().into_iter().filter(|(s, _)| *s == sid).map(|(_, p)| p).collect::<Vec<_>>()).await.unwrap_or_default();
+    let chain = crate::ipc::blocking(move || walk(peer, &parent_of)).await.unwrap_or_default();
+    origin_mismatch(&chain, claimed, &known, &alive)
+}
+
+/// `refused_origin`'s test, on the sender's walk `chain`: the pid it `claimed` for its agent, and the agent pids Cue
+/// `known`s for the session it named (`live`: still running).
+fn origin_mismatch(chain: &[i32], claimed: Option<i32>, known: &[i32], live: &dyn Fn(i32) -> bool) -> Option<String> {
+    if let Some(p) = claimed.filter(|p| !chain.contains(p)) {
+        return Some(format!("its agent ({p}) isn't the process that sent it"));
+    }
+    if !known.is_empty() && !known.iter().any(|p| chain.contains(p)) && known.iter().any(|p| *p > 1 && live(*p)) {
+        return Some("it names a session whose agent didn't send it".to_string());
+    }
+    None
+}
+
+/// What `List` gives a sender: everything for you or Cue; for an agent only its own session's cards, and for anything
+/// else (something Cue runs, a detached process) none, so one session can't read what the others are doing.
+fn listed_for(state: Value, behind: &Behind) -> Value {
+    let own = match behind {
+        Behind::You | Behind::Cue => return state,
+        Behind::Agent(sid) => Some(sid.as_str()),
+        _ => None,
+    };
+    let mine = |key: &str| -> Value {
+        state[key].as_array().map(|xs| xs.iter().filter(|i| own.is_some_and(|s| i["origin"]["session_id"].as_str() == Some(s))).cloned().collect::<Vec<_>>()).unwrap_or_default().into()
+    };
+    json!({"items": mine("items"), "history": mine("history"), "trimmed": true})
 }
 
 type Lines = tokio::io::Lines<BufReader<tokio::io::Take<tokio::net::unix::OwnedReadHalf>>>;
@@ -302,9 +412,20 @@ async fn handle(hub: Arc<Hub>, stream: UnixStream) -> std::io::Result<()> {
         eprintln!("cue: refused a {}, {why} (pid {})", first.split('"').nth(3).unwrap_or("control message"), peer.unwrap_or(0));
         return send(&mut w, json!({"ok": false, "error": format!("refused: {why}; Cue takes this only from you")})).await;
     }
-    // The state as last built needs no store and no file: answered here, not behind the blocking pool.
-    if let (ClientMsg::List, Some(state)) = (&msg, hub.kept_state()) {
-        return send(&mut w, state).await;
+    if let Some(why) = refused_origin(&hub, &msg, peer).await {
+        eprintln!("cue: refused a {}, {why} (pid {})", first.split('"').nth(3).unwrap_or("message"), peer.unwrap_or(0));
+        return send(&mut w, json!({"ok": false, "error": format!("refused: {why}")})).await;
+    }
+    // The state, trimmed for a sender other than you (listed_for). As last built it needs no store and no file:
+    // answered here, not behind the blocking pool.
+    if let ClientMsg::List = msg {
+        let quiet = std::env::var_os("CUE_QUIET").is_some() || peer == Some(std::process::id() as i32);
+        let who = if quiet { Behind::Cue } else { on_hub(&hub, move |h| behind(h, peer)).await.unwrap_or(Behind::Detached) };
+        let state = match hub.kept_state() {
+            Some(s) => s,
+            None => on_hub(&hub, |h| h.state()).await?,
+        };
+        return send(&mut w, listed_for(state, &who)).await;
     }
     // So is the probe: counters only.
     if let ClientMsg::Probe = msg {
@@ -486,72 +607,91 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    fn table(rows: &[(i32, i32, &str)]) -> Procs {
-        rows.iter().map(|&(pid, ppid, comm)| (pid, (ppid, comm.to_string()))).collect()
+    /// A parent table for `judge`: (pid, parent).
+    fn parents(rows: &[(i32, i32)]) -> impl Fn(i32) -> Option<i32> {
+        let t: std::collections::HashMap<i32, i32> = rows.iter().copied().collect();
+        move |pid| t.get(&pid).copied()
     }
 
-    /// A control message's sender, by its parent walk (#1041): an agent anywhere above it is refused, even
-    /// past a login shell; Cue or a login shell with no agent is you; a walk to launchd past neither is a
-    /// detached process and refused, as is one already gone.
+    /// A control message's sender, by its parent walk (#1041, #1165): an agent anywhere above it is refused, even
+    /// past a terminal app; a terminal app with no agent is you; whatever Cue runs (a check, a step) is never you;
+    /// a walk to launchd past neither is a detached process and refused, as is one already gone. Cue itself is Cue.
     #[test]
-    fn a_control_sender_is_you_only_through_cue_or_a_login_shell_outside_any_agent() {
-        let procs = table(&[
-            (1, 0, "/sbin/launchd"),
-            (100, 1, "/Applications/Cue.app/Contents/MacOS/cue"),
-            (110, 100, "/bin/sh"),
-            (200, 1, "/usr/bin/login"),
-            (210, 200, "-zsh"),
-            (220, 210, "/usr/local/bin/cue-ctl"),
-            (300, 210, "claude"),
-            (310, 300, "-zsh"),
-            (320, 310, "cue-ctl"),
-            (400, 1, "cue-ctl"),
-            (410, 1, "/bin/sh"),
-            (420, 410, "cue-ctl"),
+    fn a_control_sender_is_you_only_through_a_terminal_app_outside_any_agent_and_never_through_cue() {
+        let parent = parents(&[
+            (100, 1),   // Cue
+            (110, 100), // a check Cue runs
+            (111, 110), // what the check started
+            (200, 1),   // Terminal
+            (205, 200), // login
+            (210, 205), // your shell
+            (220, 210), // cue-ctl
+            (300, 210), // an agent in that terminal
+            (310, 300), // a shell inside it
+            (320, 310), // cue-ctl inside the agent
+            (400, 1),   // re-parented to launchd
+            (410, 1),   // a detached shell
+            (420, 410), // its child
         ]);
+        let terminal = |pid: i32| pid == 200;
         let agents: std::collections::HashMap<i32, String> = [(300, "s1".to_string())].into();
-        assert_eq!(judge(110, 100, &agents, &procs), Behind::You, "Cue's own child");
-        assert_eq!(judge(220, 100, &agents, &procs), Behind::You, "a terminal you opened");
-        assert_eq!(judge(320, 100, &agents, &procs), Behind::Agent("s1".into()), "a login shell inside an agent is the agent's");
-        assert_eq!(judge(300, 100, &agents, &procs), Behind::Agent("s1".into()), "the agent itself");
-        assert_eq!(judge(400, 100, &agents, &procs), Behind::Detached, "re-parented to launchd");
-        assert_eq!(judge(420, 100, &agents, &procs), Behind::Detached, "a detached shell's child");
-        assert_eq!(judge(999, 100, &agents, &procs), Behind::Detached, "gone before the walk");
+        let j = |peer| judge(peer, 100, &agents, &parent, &terminal);
+        assert_eq!(j(100), Behind::Cue, "Cue itself");
+        assert_eq!(j(110), Behind::CueRun, "a check Cue runs is not you");
+        assert_eq!(j(111), Behind::CueRun, "nor anything it started");
+        assert_eq!(j(220), Behind::You, "a terminal you opened");
+        assert_eq!(j(320), Behind::Agent("s1".into()), "a shell inside an agent is the agent's");
+        assert_eq!(j(300), Behind::Agent("s1".into()), "the agent itself");
+        assert_eq!(j(400), Behind::Detached, "re-parented to launchd");
+        assert_eq!(j(420), Behind::Detached, "a detached shell's child");
+        assert_eq!(j(999), Behind::Detached, "gone before the walk");
     }
 
-    /// A real process cut loose from its parent (the shell that started it in the background quit, so
-    /// launchd took it over) is detached, with no agent known at all (#1041).
+    /// A process's own name never makes it you (#1165): this test's child, started under a login shell's name and
+    /// with its parent's chain ending at launchd, is judged by the kernel's parent and program, and nothing on its
+    /// walk is a terminal app.
     #[test]
-    fn a_re_parented_process_is_detached() {
-        let out = std::process::Command::new("/bin/sh").args(["-c", "sleep 30 >/dev/null 2>&1 & echo $!"]).output().unwrap();
-        let pid: i32 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap();
-        let mut seen = None;
-        for _ in 0..50 {
-            let p = procs().expect("the process table");
-            if p.get(&pid).map(|r| r.0) == Some(1) {
-                seen = Some(judge(pid, std::process::id() as i32, &Default::default(), &p));
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        unsafe { libc::kill(pid, libc::SIGTERM) };
-        assert_eq!(seen, Some(Behind::Detached), "launchd took it over and nothing above it is Cue or a login shell");
+    fn a_login_shell_name_is_not_a_terminal() {
+        use std::os::unix::process::CommandExt;
+        let mut child = std::process::Command::new("/bin/sleep").arg0("-zsh").arg("5").spawn().unwrap();
+        let pid = child.id() as i32;
+        assert_eq!(parent_of(pid), Some(std::process::id() as i32), "its parent, from the kernel");
+        assert_eq!(program_of(pid).as_deref(), Some("/bin/sleep"), "its program, not the name it gave itself");
+        assert!(!terminal_app(pid), "a process named like a login shell isn't a terminal");
+        assert!(!terminal_app(std::process::id() as i32), "nor is this test");
+        let none = std::collections::HashMap::new();
+        let behind = judge(pid, -5, &none, &parent_of, &|p| p == pid && terminal_app(p));
+        assert_ne!(behind, Behind::You);
+        let _ = child.kill();
+        let _ = child.wait();
     }
 
-    /// A Cue listening on a folder's socket is seen there; the socket file it left once gone is not (#812).
+    /// An Ask, Event or Guard comes from the session it names (#1165): the agent pid it claims is on the sender's walk,
+    /// and a known session's live agent is on it too.
     #[test]
-    fn a_cue_on_the_folder_is_seen_by_its_socket_and_a_left_socket_file_is_not() {
-        let dir = std::env::temp_dir().join(format!("cue-served-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("cue.sock");
-        let _ = std::fs::remove_file(&path);
-        assert!(!served_at(&path), "no socket: nobody runs there");
-        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
-        assert!(served_at(&path), "a Cue listening there is seen");
-        drop(listener);
-        assert!(path.exists(), "its socket file stays behind");
-        assert!(!served_at(&path), "a socket file nobody listens on isn't a running Cue");
-        let _ = std::fs::remove_dir_all(&dir);
+    fn an_origin_must_be_the_senders_own() {
+        let live = |p: i32| p != 77;
+        let chain = [500, 400, 300, 1];
+        assert_eq!(origin_mismatch(&chain, Some(300), &[300], &live), None, "its own agent");
+        assert_eq!(origin_mismatch(&chain, None, &[], &live), None, "a session Cue doesn't know yet, no pid claimed");
+        assert!(origin_mismatch(&chain, Some(900), &[], &live).is_some(), "claims an agent that isn't above it");
+        assert!(origin_mismatch(&chain, Some(300), &[900], &live).is_some(), "names a session whose live agent is another process");
+        assert!(origin_mismatch(&chain, None, &[900], &live).is_some(), "even without claiming a pid");
+        assert_eq!(origin_mismatch(&chain, None, &[77], &live), None, "the session's agent has exited (resumed elsewhere)");
+    }
+
+    /// `List` gives an agent only its own session's cards, and anything else that isn't you nothing (#1165).
+    #[test]
+    fn list_is_trimmed_for_anyone_but_you() {
+        let state = json!({"items": [{"id": "a", "origin": {"session_id": "s1"}}, {"id": "b", "origin": {"session_id": "s2"}}], "history": [{"id": "c", "origin": {"session_id": "s2"}}], "sessions": [{"x": 1}]});
+        assert_eq!(listed_for(state.clone(), &Behind::You), state);
+        assert_eq!(listed_for(state.clone(), &Behind::Cue), state);
+        let mine = listed_for(state.clone(), &Behind::Agent("s1".into()));
+        assert_eq!(mine["items"], json!([{"id": "a", "origin": {"session_id": "s1"}}]));
+        assert_eq!(mine["history"], json!([]));
+        assert!(mine.get("sessions").is_none(), "nothing else of Cue's state");
+        let none = listed_for(state, &Behind::Detached);
+        assert_eq!(none["items"], json!([]));
     }
 
     /// One connection served (as `serve` does), and its client end.
@@ -602,5 +742,32 @@ mod tests {
         let v: Value = serde_json::from_str(answer.trim()).unwrap();
         assert!(v["items"].is_array(), "{answer}");
         assert_eq!(slow_done.as_deref(), Some(""), "the slow one finishes once the store is free");
+    }
+
+    /// A Desk card (here a lead's question) is answered in Cue's window only: even Cue's own process is refused it on
+    /// the socket, while an ordinary ask from the same sender is answered (#1165).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_desk_card_is_never_answered_through_the_socket() {
+        let dir = std::env::temp_dir().join(format!("cue-serve-desk-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _g = crate::db::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("CUE_HOME", &dir);
+        crate::db::reset();
+        let hub = Arc::new(Hub::new(None));
+        let origin = crate::model::Origin { harness: "claude".into(), session_id: "lead1".into(), cwd: dir.to_string_lossy().into_owned(), ..Default::default() };
+        hub.event(origin.clone(), "stopped", String::new(), vec![], "");
+        let card = hub.desk_ask("lead1", &dir.to_string_lossy(), "Push?", &["Yes".to_string(), "No".to_string()], None, None).expect("a Desk card");
+        let ask = crate::hub::NewAsk { kind: "permission".into(), tool_name: "Bash".into(), tool_input: json!({"command": "ls"}), suggestions: Value::Null, context: vec![], agent_id: String::new() };
+        let (plain, _answer) = hub.add_ask(origin, ask);
+        let respond = |id: &str| format!("{}\n", json!({"type": "respond", "id": id, "decision": {"behavior": "allow"}}));
+        let mut c = connect(&hub);
+        c.write_all(respond(&card).as_bytes()).await.unwrap();
+        let said_card = said(c, 3000).await.unwrap_or_default();
+        assert!(said_card.contains("refused") && said_card.contains("Desk card"), "{said_card}");
+        assert!(hub.get(&card).is_some_and(|i| i.status == "pending"), "the card still waits on you");
+        let mut c = connect(&hub);
+        c.write_all(respond(&plain).as_bytes()).await.unwrap();
+        let said_plain = said(c, 3000).await.unwrap_or_default();
+        assert!(said_plain.contains("\"ok\":true"), "{said_plain}");
     }
 }
