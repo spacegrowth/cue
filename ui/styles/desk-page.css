@@ -348,19 +348,22 @@
 .dk-wo-link { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .dk-wo-link > span { flex: 1; min-width: 0; }
 .dk-wo .dk-acts { padding: 8px 0 0; }
-/* A stopped landing folded to one line (#1139): plain words that open a drawer, and the one next-step button. */
-.dk-land { width: 100%; box-sizing: border-box; font-size: var(--type-body); line-height: 1.45; color: var(--ink); }
-.dk-land-r { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.dk-land-l { flex: 0 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 6px; padding: 4px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.dk-land-l .dk-aw-chev { flex: none; color: var(--muted); }
-.dk-land-w { min-width: 0; overflow-wrap: anywhere; }
-.dk-land-r > .btn { flex: none; }
-/* In an item's header (whose buttons don't shrink) the line goes on its own row under the title and wraps, not runs off under Items. */
-.dkh-r:has(> .dkh-acts > .dk-land) { flex-wrap: wrap; }
-.dkh-acts:has(> .dk-land) { flex: 1 0 100%; min-width: 0; order: 9; }
-.dk-land-dr { margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel-2); }
-.dk-land-q { overflow-wrap: anywhere; }
-.dk-land-dr .dk-acts { padding: 8px 0 0; }
+/* A stopped landing in the bar at the foot of its chat (#1142), like How to check: its steps in the bar's colours, the
+   other choices as links. Without a chat it sits under the item's head, on a row of its own. */
+.dk-landbar .dk-ran-list { margin: 2px 0 0; color: var(--on-bg); }
+.dk-landbar .dk-ran.ok, .dk-landbar .dk-ran-why, .dk-landbar .dk-ran-m { color: var(--on-bg-muted); }
+.dk-landbar .dk-ran.bad .dk-ran-m { color: color-mix(in srgb, var(--deny) 45%, var(--on-bg)); font-weight: 700; }
+.dk-landbar .dk-ran-said { background: color-mix(in srgb, black 22%, transparent); color: var(--on-bg); }
+.dk-landlnks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--on-bg-muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
+.dk-landlnk { all: unset; cursor: pointer; font-weight: 600; color: var(--on-bg); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--on-bg) 40%, transparent); }
+.dk-landlnk:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; border-radius: var(--radius-btn); }
+.dkh-r:has(> .dkh-acts > .dk-landbar) { flex-wrap: wrap; }
+.dkh-acts:has(> .dk-landbar) { flex: 1 0 100%; min-width: 0; order: 9; }
+.dkh-acts > .dk-landbar { margin: 4px 0 0; }
+/* Every step passed (#1142): a quiet line in the chat, over the box, like Working on. */
+.dk-landok { flex: none; display: flex; align-items: center; justify-content: center; gap: 7px; margin: 0 16px 8px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
+.dk-landok i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); flex: none; }
+.dk-landok b { color: var(--ink); font-weight: 600; }
 /* A landing's steps as they ran (#1127): passed ones quiet, the failed one with its command and first error lines. */
 .dk-ran-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--type-small); line-height: var(--type-small-lh); }
 .dk-ran { display: flex; gap: 6px; align-items: baseline; }

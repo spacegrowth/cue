@@ -844,14 +844,13 @@ function deskWaitsOn(i) {
   // Its work is on main already (its commit passed, or it stopped after it): to you to review as it is, not landed again.
   const landed = (f.ran || []).some((r) => r.step === "commit" && r.ok) || f.step === "after_failed" || ((f.step === "failed" || f.step === "rolled_back") && !!f.commit);
   const reviewB = landed ? [["to_review", "Review without landing again"]] : [];
-  // With its steps kept (#1139): one plain line and the one button for the next step; the line opens a drawer with
-  // what stopped it, the steps, the failed command and its error, and the other buttons. All passed: "Landed ✓".
-  const fold = (acts, more = "") => deskLandFold(i, f, landed, acts, more, btn);
+  // With its steps kept: the bar at the foot of its chat (#1142), not here (deskCHowTo draws it there).
+  const fold = (acts, more = "") => deskLandBar(i, f, landed, acts, more);
   // A check (the build, the new Cue starting) that failed: its holder fixes it; the output is its log. Or, when main
   // was what broke it and is fixed now, run again on main as it is (#343).
   if (f.step === "failed" || f.step === "rolled_back" || f.step === "check_failed") {
     const show = f.log ? btn("log_all", deskFinLogOpen.has(i.id) ? "Hide the output" : "Show the output") : "";
-    if (ran) return fold([["fix_back", "Send back to fix"], ["rerun", "Run the landing again"], ...reviewB], show);
+    if (ran) return fold([["fix_back", "Send back to fix"], ["rerun", "Run the landing again"], ...reviewB], f.log ? `<button class="dk-landlnk" data-desk-act="log_all" data-id="${esc(i.id)}">${deskFinLogOpen.has(i.id) ? "Hide the output" : "Show the output"}</button>` : "");
     return box(q, deskSince(f.at), `<div class="dk-acts">${btn("fix_back", "Send back to fix", "primary")}${btn("rerun", "Run the landing again")}${show}</div>`);
   }
   // Edits in the main folder already on its branch (#659): Clear and land, your one OK. Files that also hold another
@@ -876,35 +875,50 @@ function deskWaitsOn(i) {
   if (ran) return fold([["rerun", "Run the landing again"], ...reviewB, ...(back ? [["send_back", "Send back"]] : [])]);
   return box(q, deskSince(f.at), `<div class="dk-acts">${btn("rerun", "Run the landing again")}${landed ? btn("to_review", "Review without landing again") : ""}${back}</div><div class="dk-wo-s">A plain retry: nothing known is in its way.</div>`);
 }
-/** Items whose landing drawer is open (#1139). */
+/** Items whose landing bar is open (#1142). */
 const deskLandOpen = new Set();
-/** A stopped landing with its steps kept, folded (#1139): one line in plain words ("Landed, but not sent to GitHub: …",
- *  "Not landed: its check "Unit" failed", "Landed ✓") and the first of `acts` ([act, label]) as its one button, or
- *  Send back to fix when what failed is its holder's to fix (words that must stay private). Tapping the line opens the
- *  drawer: what stopped it, since when, the steps, the failed command and its error, the other buttons and `more`. */
-function deskLandFold(i, f, landed, acts, more, btn) {
-  const bad = (f.ran || []).filter((r) => !r.ok);
-  const priv = (r) => /must not go public|private/i.test(r.why || "");
-  const said = (r) => {
-    if (r.step === "push") return `not sent to GitHub${priv(r) ? ": words that must stay private are in it" : ""}`;
-    if (r.step === "after") return `${r.name || r.cmd || "a step after landing"} failed`;
-    if (r.step === "check") return `its check${r.name ? ` "${r.name}"` : ""} failed`;
-    if (r.step === "install") return "installing it failed";
-    return `its ${DESK_RAN_PART[r.step]?.toLowerCase() || r.step} failed`;
-  };
-  const words = !bad.length ? (landed ? "Landed ✓" : "Not landed yet") : `${landed ? "Landed, but " : "Not landed: "}${bad.map(said).join("; ")}`;
-  let list = acts;
-  if (bad.some((r) => r.step === "push" && priv(r))) {
-    const fix = list.find(([a]) => a === "fix_back") || ["fix_back", "Send back to fix"];
-    list = [fix, ...list.filter(([a]) => a !== "fix_back")];
+/** What one failed step of a landing comes to, in plain words (#1142): `short` for the bar's line ("not sent to GitHub"),
+ *  `detail` after it ("\"word\" is in NOTES.md"). */
+function deskLandSaid(r) {
+  const first = (t) => String(t || "").split("\n").find((l) => l.trim())?.trim() || "";
+  if (r.step === "push") {
+    const why = r.why || "", m = why.match(/"([^"]+)" in [0-9a-f]{6,}(?::\s*([^\s,;]+))?/);
+    const priv = /must not go public|private/i.test(why);
+    return { short: "not sent to GitHub", priv, detail: m ? `"${m[1]}" is in ${m[2] || "a commit"}` : priv ? "words that must stay private are in it" : first(why) };
   }
-  // All passed: just the line, nothing to press on it (what's left is in its drawer).
-  const [first, ...rest] = bad.length ? list : [null, ...list];
-  const open = deskLandOpen.has(i.id);
-  const head = `<div class="dk-land-r"><button class="dk-land-l" data-desk-act="land_fold" data-id="${esc(i.id)}" aria-expanded="${open}"><span class="dk-aw-chev${open ? " open" : ""}" aria-hidden="true">›</span><span class="dk-land-w">${esc(words)}</span></button>${first ? btn(first[0], first[1], "primary") : ""}</div>`;
-  const others = rest.map(([a, l]) => btn(a, l)).join("") + (more || "");
-  const drawer = open ? `<div class="dk-land-dr"><div class="dk-land-q">${esc(f.question)}</div><div class="dk-wo-s">${esc(deskSince(f.at))}</div>${deskRanHtml(f)}${others ? `<div class="dk-acts">${others}</div>` : ""}</div>` : "";
-  return `<div class="dk-land${bad.length ? "" : " ok"}">${head}${drawer}</div>`;
+  if (r.step === "after") return { short: `${r.name || r.cmd || "a step after it landed"} failed`, detail: first(r.said) };
+  if (r.step === "check") return { short: `its check${r.name ? ` "${r.name}"` : ""} failed`, detail: first(r.said) };
+  if (r.step === "install") return { short: "installing it failed", detail: first(r.said) };
+  return { short: `its ${DESK_RAN_PART[r.step]?.toLowerCase() || r.step} failed`, detail: first(r.said || r.why) };
+}
+/** A stopped landing with its steps kept, in the bar at the foot of its chat, like How to check (#1142, #1140's A):
+ *  folded, one line ("Landed, but not sent to GitHub ▸ "word" is in NOTES.md") and one button, the first of `acts`
+ *  ([act, label]), or Send back to fix when what stopped it is its holder's to fix (words that must stay private);
+ *  opened in place, its steps, the failed command and its error, and the other choices as links. */
+function deskLandBar(i, f, landed, acts, more = "") {
+  const id = esc(i.id), bad = (f.ran || []).filter((r) => !r.ok), said = bad.map(deskLandSaid);
+  let list = acts;
+  if (said.some((x) => x.priv)) list = [list.find(([a]) => a === "fix_back") || ["fix_back", "Send back to fix"], ...list.filter(([a]) => a !== "fix_back")];
+  const [first, ...rest] = list;
+  const one = first ? `<span class="dkn-hcb"><button class="btn small dkn-hok" data-desk-act="${first[0]}" data-id="${id}">${esc(first[1])}</button></span>` : "";
+  const short = said[0] ? `${landed ? "Landed, but" : "Not landed:"} ${said[0].short}` : landed ? "Landed ✓" : "Not landed yet";
+  const cap = said[0] ? `${landed ? "Landed" : "Not landed"} · ${said[0].short}` : short;
+  const tail = [said[0]?.detail, said.length > 1 ? `${said.slice(1).map((x) => x.short).join(", ")} too` : ""].filter(Boolean).join(" · ") || f.question || "";
+  if (!deskLandOpen.has(i.id)) {
+    return `<div class="dkn-hc fold dk-landbar" data-desk-land="${id}"><button class="dkn-hcw dkn-hco2" data-desk-act="land_fold" data-id="${id}" aria-expanded="false"><b>${esc(short)} ▸</b><span>${esc(tail)}</span></button>${one}</div>`;
+  }
+  const links = rest.map(([a, l]) => `<button class="dk-landlnk" data-desk-act="${a}" data-id="${id}">${esc(l)}</button>`).join('<span aria-hidden="true">·</span>');
+  return `<div class="dkn-hc dk-landbar" data-desk-land="${id}"><div class="dkn-hct"><span class="dkn-hcc">${esc(cap)}</span>${one}<button class="dkn-hcf" data-desk-act="land_fold" data-id="${id}" aria-expanded="true">Fold ▾</button></div>${deskRanHtml(f)}${links || more ? `<div class="dk-landlnks">${links}${more}</div>` : ""}</div>`;
+}
+/** The quiet line in an item's chat once every step of its landing passed (#1142): "Landed ✓ · checks, commit and push
+ *  all passed · 9:06pm"; "" otherwise. */
+function deskLandedLine(i) {
+  const ran = i?.finish?.ran || [];
+  if (!ran.length || ran.some((r) => !r.ok) || !ran.some((r) => r.step === "commit")) return "";
+  const parts = [...new Set(ran.map((r) => r.step))].map((st) => ({ check: "checks", commit: "commit", push: "push", after: "steps after it", install: "install", review: "review" })[st] || st);
+  const all = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  const at = Math.max(...ran.map((r) => r.at || 0));
+  return `<div class="dk-landok"><i aria-hidden="true"></i><b>Landed ✓</b><span> · ${esc(all)} ${parts.length > 1 ? "all " : ""}passed${at ? ` · ${esc(clockAt(at))}` : ""}</span></div>`;
 }
 /** Item finish `f`'s landing steps as they ran (#1127), one line each in order: ✓ passed, ✗ failed with the command it
  *  ran and its first error lines. "" when none were kept. */
@@ -932,6 +946,8 @@ function deskItemActs(i, bare = false) {
   if (deskFeat(i) && !i.holder) return "";
   // What it waits on, and what clears that (#250): in place of a plain Try again.
   const wo = deskWaitsOn(i);
+  // A stopped landing's bar (#1142) sits at the foot of its chat; only an item without one shows it here.
+  if (wo && !bare && wo.includes("dk-landbar")) return "";
   if (wo) return wo;
   // Waiting for install: nothing to try yet, so no Looks right (Send back stays: what it says can be wrong already).
   // On show: what answers its check (Send back) or reopens it. In its ⋯ menu: starting, parking, installing.

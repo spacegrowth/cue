@@ -669,6 +669,14 @@ const deskCHowFolded = (id) => deskCHowFold.get(id) ?? (typeof matchMedia !== "u
  *  one: each option with what it is and Pick. "" when there's nothing to say. */
 function deskCHowTo(i) {
   if (!i || deskBackFor === i.id || deskLooksSoon.has(i.id)) return "";
+  // A stopped landing (#1142): its bar here, one line and one button that opens to its steps; every step passed, a quiet
+  // "Landed ✓" line over whatever else the foot shows.
+  const wo = deskWaitsOn(i);
+  if (wo.includes("dk-landbar")) return wo;
+  return deskLandedLine(i) + deskCHowBar(i);
+}
+/** deskCHowTo's bar: what to try, or the options to pick. */
+function deskCHowBar(i) {
   const id = esc(i.id), opts = deskPickOptions(i), folded = deskCHowFolded(i.id);
   const fold = (open) => `<button class="dkn-hcf" data-desk-c-how="${id}" aria-expanded="${open}">${open ? "Fold ▾" : "Open ▴"}</button>`;
   // The whole bar's line (folded) or heading row (open) folds or opens it (#888); a button in it is its own click.
