@@ -298,6 +298,21 @@ function permBtns(it, denyLabel, size) {
   return `<button class="btn${sm} deny${fl}" data-act="deny" data-id="${esc(it.id)}">${plan ? "Keep planning" : esc(denyLabel)}</button>${sugg.length ? `<span class="always">${menu}<button class="btn${sm}" data-act="menu" data-id="${esc(it.id)}">Always…</button></span>` : ""}<button class="btn${sm}" data-act="redirect" data-id="${esc(it.id)}">↪</button><button class="btn${sm} primary${fl}" data-act="allow" data-id="${esc(it.id)}">${plan ? "Approve plan" : "Allow"}</button>`;
 }
 
+/** An open Always… menu floats over the window at its button (#1141): inside the card, whose own scroll cuts what
+ *  sticks out, a long list lost its last choices. Under the button when it fits there, else over it; inside the window. */
+function placeAskMenu() {
+  const m = document.querySelector(".always > .menu");
+  const b = m?.parentElement.querySelector('[data-act="menu"]');
+  if (!m || !b) return;
+  const r = b.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+  m.style.position = "fixed";
+  m.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+  m.style.top = `${r.bottom + 4 + h <= innerHeight - 8 ? r.bottom + 4 : Math.max(8, r.top - 4 - h)}px`;
+  m.style.bottom = m.style.right = "auto";
+}
+addEventListener("scroll", () => placeAskMenu(), true);
+addEventListener("resize", () => placeAskMenu());
+
 /** What the agent wrote after a Stop hook made it continue — collapsed under the real answer. */
 function followHtml(it, always = false) {
   if (!it.followup) return "";

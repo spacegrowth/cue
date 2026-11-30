@@ -208,6 +208,9 @@ a.btn:hover { text-decoration: none; }
 .menu button { display: block; width: 100%; text-align: left; padding: 8px 10px; border-radius: var(--radius-btn); font-size: var(--type-body); }
 .menu button:hover { background: var(--panel-2); }
 .menu .sub { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
+/* A choice's line stays one line, cut with "…", and the menu no wider than the card: a rule can be a whole script (#1141). */
+.menu { max-width: min(420px, calc(100vw - 32px)); box-sizing: border-box; }
+.menu button > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .working { border-radius: var(--radius-pane); border: 1px dashed var(--on-bg-muted); padding: 12px 14px; font-size: var(--type-body); color: var(--on-bg-muted); }
 /* Its name, then its time, star and × at the right; on a line of their own, still at the right, when a narrow column

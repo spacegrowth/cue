@@ -189,6 +189,14 @@ fn a_commands_card_offers_what_codex_lists_and_sends_the_one_picked() {
     let titles: Vec<String> = a.suggestions.as_array().unwrap().iter().map(|s| s["title"].as_str().unwrap().to_string()).collect();
     assert_eq!(titles, ["Allow for this session", "Always allow “ls …”"]);
     assert_eq!(said(&mut c, &a.request_id, decision("allow")), "accept");
+    // A rule that is a whole script: its title is the script's first words, on one line.
+    let script = "node <<'JS'\nconst a=require('node:assert/strict'), dir='/work/demo/node_modules/';\nJS";
+    let a = ask(&mut c, 86, json!({ "itemId": "i", "command": format!("/bin/zsh -lc \"{script}\""), "proposedExecpolicyAmendment": ["/bin/zsh", "-lc", script] }));
+    assert_eq!(a.suggestions[1]["title"], "Always allow “node <<'JS' …”");
+    assert_eq!(a.suggestions[1]["decision"]["acceptWithExecpolicyAmendment"]["execpolicy_amendment"][2], script, "the rule itself is Codex's, whole");
+    let long = ["python3", "-c", "print('a very long one-line program that goes on and on')"];
+    let a = ask(&mut c, 87, json!({ "itemId": "i", "command": "python3", "proposedExecpolicyAmendment": long }));
+    assert_eq!(a.suggestions[1]["title"], "Always allow “python3 -c print('a very long one-line p …”");
     let a = ask(&mut c, 85, json!({ "itemId": "i", "command": "ls" }));
     assert_eq!(said(&mut c, &a.request_id, decision("deny")), "decline");
 }

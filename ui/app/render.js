@@ -241,6 +241,7 @@ function afterDraw(was, lifted, kept) {
   putSelectionBack(was.sel);
   fitAfterDraw(was.focused);
   reqFit();
+  placeAskMenu();
 }
 /** What floats over the window, back under what it belongs to. */
 function placeFloating() {

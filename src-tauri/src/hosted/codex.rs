@@ -461,7 +461,8 @@ fn command_always(decisions: &[Value], amendment: Option<Value>) -> Vec<Value> {
     let rule = listed.or_else(|| amendment.filter(|_| decisions.is_empty()).map(|a| json!({ "acceptWithExecpolicyAmendment": { "execpolicy_amendment": a } })));
     if let Some(rule) = rule {
         let words: Vec<&str> = rule.pointer("/acceptWithExecpolicyAmendment/execpolicy_amendment").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-        let title = if words.is_empty() { "Always allow this kind".to_string() } else { format!("Always allow “{} …”", words.join(" ")) };
+        let start = rule_start(&words);
+        let title = if start.is_empty() { "Always allow this kind".to_string() } else { format!("Always allow “{start} …”") };
         out.push(always_choice(rule, &title, "commands starting this way, in every Codex session"));
     }
     // A site to reach: a rule allowing it (one denying it isn't an "Always allow").
@@ -470,6 +471,21 @@ fn command_always(decisions: &[Value], amendment: Option<Value>) -> Vec<Value> {
         out.push(always_choice(d.clone(), &format!("Always allow {host}"), "this site, in every Codex session"));
     }
     out
+}
+
+/// How a rule's command starts, short enough for one line of the menu: without the shell Codex wraps it in
+/// (`/bin/zsh -lc …`), its first line, its first 40 characters. A rule Codex proposes can be a whole script.
+fn rule_start(words: &[&str]) -> String {
+    let words = match words {
+        [shell, "-lc" | "-c", rest @ ..] if shell.ends_with("sh") && !rest.is_empty() => rest,
+        _ => words,
+    };
+    let joined = words.join(" ");
+    let line = joined.lines().next().unwrap_or("").trim();
+    match line.char_indices().nth(40) {
+        Some((cut, _)) => line[..cut].trim_end().to_string(),
+        None => line.to_string(),
+    }
 }
 
 /// The decision an "Always…" answer sends: the choice picked, when it's one this card offered; with none picked,
