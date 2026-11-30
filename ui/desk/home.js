@@ -196,9 +196,23 @@ function ndAgentDraw() {
 }
 /** A project's line: its dot and name, then its folder, muted. */
 const ndOpt = (c) => `<span class="nd-pn">${esc(projLabel(c.project))}</span><span class="nf-hint nd-pp">${esc(homeless(c.folder))}</span>`;
+/** The recent folder Folder holds (#1145): the one whose path it is, written in full or from ~, with or without a
+ *  slash at its end; -1 when it holds none of them. */
+function ndMatch(typed) {
+  const norm = (p) => homeless(String(p || "").trim()).replace(/(.)\/+$/, "$1");
+  const t = norm(typed);
+  return t ? ndCs.findIndex((c) => norm(c.folder) === t) : -1;
+}
+/** Folder typed in: Recent folders shows the recent one it is, else "Pick a recent folder", never another. */
+function ndFollowFolder() {
+  const i = ndMatch(ndEl?.querySelector("#nd-folder")?.value);
+  if (i === ndAt) return;
+  ndAt = i; ndSel = Math.max(0, i);
+  ndPickDraw();
+}
 function ndPickHtml() {
   const c = ndCs[ndAt];
-  const btn = `<button type="button" class="nd-f nd-pick" id="nd-proj" data-nd-pick aria-haspopup="listbox" aria-expanded="${ndDrop}">${ndOpt(c)}<span class="nd-car">▾</span></button>`;
+  const btn = `<button type="button" class="nd-f nd-pick" id="nd-proj" data-nd-pick aria-haspopup="listbox" aria-expanded="${ndDrop}">${c ? ndOpt(c) : `<span class="nd-pn nd-ph">Pick a recent folder</span>`}<span class="nd-car">▾</span></button>`;
   const list = ndDrop ? `<div class="nf-drop nd-drop" role="listbox">${ndCs.map((x, i) => `<button type="button" role="option" aria-selected="${i === ndAt}" class="nf-dopt ${i === ndSel ? "on" : ""}" data-nd-at="${i}">${ndOpt(x)}</button>`).join("")}</div>` : "";
   return btn + list;
 }
@@ -478,7 +492,7 @@ if (typeof window !== "undefined") {
       if (go) return ndGo(go.dataset.ndGoto ? +go.dataset.ndGoto : ndStep - 1);
       const at = e.target.closest("[data-nd-at]");
       if (at) return ndPick(+at.dataset.ndAt);
-      if (e.target.closest("[data-nd-pick]")) { ndDrop = !ndDrop; ndSel = ndAt; ndPickDraw(); return ndEl.querySelector("#nd-proj")?.focus(); }
+      if (e.target.closest("[data-nd-pick]")) { ndDrop = !ndDrop; ndSel = Math.max(0, ndAt); ndPickDraw(); return ndEl.querySelector("#nd-proj")?.focus(); }
       if (ndDrop && !e.target.closest(".nd-drop")) { ndDrop = false; ndPickDraw(); }
       return;
     }
@@ -493,6 +507,7 @@ if (typeof window !== "undefined") {
   // Typing a folder starts a new look once you stop; the name typed is the one the look says; edited steps are yours.
   document.addEventListener("input", (e) => {
     if (!ndEl?.isConnected || !ndEl.contains(e.target)) return;
+    if (e.target.id === "nd-folder") ndFollowFolder();
     if (e.target.id === "nd-folder" && !ndMachine) ndLookSoon();
     else if (e.target.id === "nd-name") { const hd = ndEl.querySelector(".nd-look:not(.nd-look-err) .nd-lk-hd span:not(.nd-ic)"); if (hd && ndLook) hd.textContent = ndLook.look ? `How ${ndLookName()} builds, checks and lands` : `Working out how ${ndLookName()} builds, checks and lands…`; }
   });
@@ -517,7 +532,7 @@ function deskHomeKey(e) {
     }
     if (e.key === "Escape") { e.preventDefault(); deskNewClose(); }
     // On the picker, ↓ (or ↑) opens its list, as the system's menu would.
-    else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && e.target.id === "nd-proj") { e.preventDefault(); ndDrop = true; ndSel = ndAt; ndPickDraw(); }
+    else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && e.target.id === "nd-proj") { e.preventDefault(); ndDrop = true; ndSel = Math.max(0, ndAt); ndPickDraw(); }
     return true;
   }
   if (newMenuOpen && e.key === "Escape") { newMenuOpen = false; renderMain(); return true; }

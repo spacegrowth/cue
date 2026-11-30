@@ -187,3 +187,38 @@ test("New Desk's Recent folders list each project's own folder once, never Cue's
   await expect(rows).toHaveText(["/work/app", "/work/site", "/work/api-server"]);
   await expect(page.locator(".nd-drop")).not.toContainText("worktrees");
 });
+
+// #1145: Recent folders always says which folder is used. Typed in Folder: the recent one it is (in full, from ~, with
+// a slash at its end), else "Pick a recent folder", never another; picking one fills Folder.
+test("New Desk's Recent folders follow what Folder holds; picking one fills Folder", async ({ cue, page }) => {
+  await cue.open("world-one-ask");
+  await cue.change((st) => {
+    const base = st.sessions[0];
+    st.sessions = ["/work/app", "/Users/me/code/site", "/work/api-server"].map((cwd, i) => ({ ...base, session_id: `s${i}`, cwd, since_ms: base.since_ms - i * 1000 }));
+  });
+  await page.locator("[data-new-menu]").click();
+  await page.locator(".nw-pop [data-desk-new-desk]").click();
+  const folder = page.locator("#nd-folder"), pick = page.locator("[data-nd-pick]");
+  await expect(folder).toHaveValue("/work/app");
+  await expect(pick.locator(".nd-pp")).toHaveText("/work/app");
+  // Another folder typed: no recent one is it, so none shows as picked.
+  await folder.fill("");
+  await folder.pressSequentially("/work/elsewhere");
+  await expect(pick.locator(".nd-ph")).toHaveText("Pick a recent folder");
+  await expect(pick.locator(".nd-pp")).toHaveCount(0);
+  // A recent one typed: that one shows, from ~ and with a slash at its end too.
+  await folder.fill("/work/api-server");
+  await expect(pick.locator(".nd-pp")).toHaveText("/work/api-server");
+  await folder.fill("~/code/site/");
+  await expect(pick.locator(".nd-pp")).toHaveText("~/code/site");
+  // Part of one isn't it.
+  await folder.fill("/work/ap");
+  await expect(pick.locator(".nd-ph")).toHaveText("Pick a recent folder");
+  // Picking one fills Folder, and the picker says it.
+  await pick.click();
+  await expect(page.locator('.nd-drop [aria-selected="true"]')).toHaveCount(0);
+  await page.locator('.nd-drop [data-nd-at="2"]').click();
+  await expect(folder).toHaveValue("/work/api-server");
+  await expect(page.locator("[data-nd-pick] .nd-pp")).toHaveText("/work/api-server");
+  await expect(page.locator("#nd-name")).toHaveValue("api-server");
+});
