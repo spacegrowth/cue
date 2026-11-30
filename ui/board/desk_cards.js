@@ -35,7 +35,7 @@ const boardDesks = () => (state.desk?.projects || []).filter((d) => inProj(deskW
 function deskLine(d) {
   const w = deskWaitsOf(d, needsYou());
   const counts = [w.n ? `<b>${w.n}</b> waiting on you` : "", w.atWork ? `${w.atWork} at work` : ""].filter(Boolean).join(" · ");
-  return `<button class="dkw-line" data-desk-hand="${esc(d.project)}">${deskKindIcon("tray")}<b class="dkw-nm">${esc(deskName(d))}</b>`
+  return `<button class="dkw-line" data-desk-hand="${esc(d.project)}">${deskKindIcon("tray")}${nameDot(d.project, true)}<b class="dkw-nm">${esc(deskName(d))}</b>`
     + `<span class="dkw-line-n">${counts || "nothing at work"}</span><span aria-hidden="true">›</span></button>`;
 }
 /** The Board's Desks drawer, under Sessions with Starred and Recently answered: each Desk a line that opens it. */

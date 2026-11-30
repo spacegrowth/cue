@@ -48,7 +48,7 @@ function projChip() {
   const del = (p) => !madeProject(p) ? "" : pjDelArm === p
     ? `<button class="pj-del armed" data-pjdel="${esc(p)}">Remove</button>`
     : `<button class="pj-del" data-pjdel="${esc(p)}" aria-label="Remove ${esc(projLabel(p))}">×</button>`;
-  const row = ([p, r]) => `<div class="pj-row ${projFilter === p ? "on" : ""}" role="button" data-pj="pick" data-project="${esc(p)}">${label(p)}<span class="pj-n">${r.n ? `${r.n}${r.need ? ` · ${r.need} need${r.need === 1 ? "s" : ""} you` : ""}` : r.made ? "empty" : "history"}</span>${ren(p)}${del(p)}${pin(p)}</div>`;
+  const row = ([p, r]) => `<div class="pj-row ${projFilter === p ? "on" : ""}" role="button" data-pj="pick" data-project="${esc(p)}">${nameDot(p)}${label(p)}<span class="pj-n">${r.n ? `${r.n}${r.need ? ` · ${r.need} need${r.need === 1 ? "s" : ""} you` : ""}` : r.made ? "empty" : "history"}</span>${ren(p)}${del(p)}${pin(p)}</div>`;
   const add = pjNewOpen
     ? `<div class="pm-new"><input class="pm-new-in pj-new-in" data-text="pjnew" maxlength="40" placeholder="Name the new project" spellcheck="false" value="${esc(draft("pjnew").text)}"/>${pjNewNote ? `<div class="pm-note">${esc(pjNewNote)}</div>` : ""}</div>`
     : `<button class="pj-row pj-add" data-pj-new="1">+ New project…</button>`;

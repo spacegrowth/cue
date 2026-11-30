@@ -10,7 +10,8 @@ const projRoot = (cwd) => state.projects?.[cwd]?.root || cwd;
  *  (styles/base.css --pcpN, in saved order: Moss #7a7a66 #9b8eb4 #a8925e #b7a38f #6d8375 #5f8b8a #6b739c #a3828f
  *  #6e7076). Nothing between rose and taupe (red and amber mean "asks you" and "stuck"). The window takes
  *  the hue and strength, at Moss's own lightness (projTheme); Moss is Cue's own theme. Projects have no color
- *  of their own (#848): a project.colors or appearance.project left in settings.json is never read. */
+ *  of their own to pick (#848): a project.colors or appearance.project left in settings.json is never read; each
+ *  has only its automatic dot (nameDot, #1122). */
 const MOSS = 0;
 const SWATCHES = [[MOSS], [4, 67, 0.37], [3, 87, 0.75], [1, 107, 0.3], [5, 157, 0.33], [6, 194, 0.48], [7, 276, 0.64], [2, 301, 0.57], [8, 353, 0.44], [9, 271, 0.1]];
 const swatchOk = (c) => Number.isInteger(c) && c >= 0 && c < SWATCHES.length;
@@ -177,14 +178,37 @@ function removeProject(p) {
 /** The projects pinned beside All projects in the header (config.rs PINS_MAX), in the order pinned. */
 const PINS_MAX = 3;
 const projPins = () => (Array.isArray(state.settings?.project?.pins) ? state.settings.project.pins : []);
+/** Pins across Projects and Desks together: three at most in all (#1122). */
+const PINS_ALL_MAX = 3;
+/** How many Projects and Desks are pinned, together. */
+const pinsInAll = () => projPins().length + (typeof hvDeskPinsNow === "function" ? hvDeskPinsNow().length : 0);
+/** A fourth pin: says to unpin one first, and true. */
+function pinsFull() {
+  if (pinsInAll() < PINS_ALL_MAX) return false;
+  toast(`${PINS_ALL_MAX} pins at most across Projects and Desks: unpin one first`);
+  return true;
+}
 function togglePin(project) {
   const pins = projPins();
-  const next = pins.includes(project) ? pins.filter((p) => p !== project) : [...pins, project];
+  const on = pins.includes(project);
+  if (!on && pinsFull()) return;
+  const next = on ? pins.filter((p) => p !== project) : [...pins, project];
   if (next.length > PINS_MAX) return toast(`${PINS_MAX} pinned at most: unpin one first`);
   ((state.settings ||= {}).project ||= {}).pins = next;   // shown now; Cue's next update says the same
   setSetting("project.pins", next);
 }
 const PIN_ICON = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5M9 3h6l-1 6 4 4v2H6v-2l4-4z"/></svg>`;
+/** Each Desk and project's own dot (#1122): one of the theme's swatches, picked from its name, the same every time;
+ *  there's no setting. The greys (1, 9) are left out, too close to each other to tell apart. A Desk and the project
+ *  it's for share a name, and so a color. On a card or menu (panel) the swatch as is; on the window's ground, `onBg`,
+ *  its lighter tone (--pcb). */
+const DOT_SWATCHES = [0, 2, 3, 4, 5, 6, 7, 8];
+function dotIdx(key) {
+  let h = 2166136261;
+  for (const ch of String(key || "")) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+  return DOT_SWATCHES[(h >>> 0) % DOT_SWATCHES.length];
+}
+const nameDot = (key, onBg = false) => `<span class="name-dot" style="--d:var(--${onBg ? "pcb" : "pcp"}${dotIdx(key)})" aria-hidden="true"></span>`;
 /** The window's Color, one of the ten: your own Color is put by (picked again from Your own, it starts from this one). */
 function setWindowColor(idx) {
   const p = ((state.settings ||= {}).project ||= {});   // shown now; Cue's next update says the same
