@@ -94,6 +94,41 @@ fn a_copy_is_served_after_a_restart_of_the_same_cue_and_dropped_by_a_new_one() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+#[test]
+fn a_copy_changed_after_it_was_taken_is_never_served_at_start() {
+    let (dir, root, built) = repo("tampered");
+    put(&dir, "ui/app/desk.js", "let a = 1;");
+    let head = commit(&dir, "ui/desk.js", "x");
+    let live = root.join("live");
+    // Untouched, in a folder of its own: served.
+    let to = take_in(&live, &s(&dir), &head, &built).unwrap();
+    assert_eq!(kept_in(&live, Some(&built)), Some(to.clone()), "git's own files are served");
+
+    // A file's content changed, a file added, a file removed, a file swapped for a link: each falls back.
+    let tamper: [&dyn Fn(&Path); 4] = [
+        &|to| std::fs::write(to.join("index.html"), "<script>respond()</script>").unwrap(),
+        &|to| std::fs::write(to.join("app/extra.js"), "respond()").unwrap(),
+        &|to| std::fs::remove_file(to.join("app/desk.js")).unwrap(),
+        &|to| {
+            std::fs::remove_file(to.join("desk.js")).unwrap();
+            std::os::unix::fs::symlink("/etc/hosts", to.join("desk.js")).unwrap();
+        },
+    ];
+    for (n, change) in tamper.iter().enumerate() {
+        let to = take_in(&live, &s(&dir), &head, &built).unwrap();
+        change(&to);
+        assert_eq!(kept_in(&live, Some(&built)), None, "change {n}: the built-in window instead");
+        assert!(!live.exists(), "change {n}: and the copy is gone");
+    }
+
+    // A current.json pointing at a copy written by hand (from before `repo` was kept, or naming no repository).
+    let to = take_in(&live, &s(&dir), &head, &built).unwrap();
+    std::fs::write(live.join("current.json"), format!(r#"{{"commit":"{head}","base":"{built}","at":1}}"#)).unwrap();
+    assert!(to.is_dir());
+    assert_eq!(kept_in(&live, Some(&built)), None, "no repository to check it against");
+    let _ = std::fs::remove_dir_all(root);
+}
+
 /// Cue's own window check, committed into a test repo with Cue's node_modules linked in (git ignores the link), and a
 /// window of two scripts: core.js declares `helper`, desk.js calls it.
 fn repo_with_check(name: &str) -> (PathBuf, PathBuf, String) {

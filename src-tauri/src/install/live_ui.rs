@@ -6,7 +6,8 @@
 //!
 //! <Cue's folder>/live/current.json says which copy is served: {commit, base, at}. `base` is the commit of the Cue
 //! that took it: a Cue built from any other commit (the next install) drops it as it starts, since that Cue's own
-//! files are as new.
+//! files are as new. `repo` is the repository it was taken from: as Cue starts, the copy is served only when its
+//! files are exactly git's ui/ of `commit` there, so files changed after the copy was taken are never Cue's window.
 
 use crate::server::cue_dir;
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,9 @@ pub struct Current {
     /// The commit of the Cue that took it.
     pub base: String,
     pub at: u64,
+    /// The repository it was taken from. Empty (a copy from before it was kept): never served again.
+    #[serde(default)]
+    pub repo: String,
 }
 
 fn live_dir() -> PathBuf {
@@ -258,7 +262,7 @@ fn take_in(dir: &Path, repo: &str, head: &str, base: &str) -> Result<PathBuf, St
         let _ = std::fs::remove_dir_all(&to);
         std::fs::rename(&tmp, &to).map_err(|e| e.to_string())?;
     }
-    let c = Current { commit: head.to_string(), base: base.to_string(), at: crate::clock::now_ms() };
+    let c = Current { commit: head.to_string(), base: base.to_string(), at: crate::clock::now_ms(), repo: repo.to_string() };
     let json = serde_json::to_string(&c).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("current.json.tmp"), json).map_err(|e| e.to_string())?;
     std::fs::rename(dir.join("current.json.tmp"), dir.join("current.json")).map_err(|e| e.to_string())?;
@@ -285,13 +289,71 @@ pub fn at_start() {
     *served = kept;
 }
 
-/// The copy in `dir` a Cue built from `running` serves as it starts; any other is removed.
+/// The copy in `dir` a Cue built from `running` serves as it starts, when its files are still git's; any other is
+/// removed, and the window is the one built into Cue.
 fn kept_in(dir: &Path, running: Option<&str>) -> Option<PathBuf> {
-    let keep = current_in(dir).filter(|c| running.is_some_and(|r| r == c.base));
+    let keep = current_in(dir).filter(|c| running.is_some_and(|r| r == c.base)).filter(|c| as_in_git(c, &dir.join(&c.commit)));
     if keep.is_none() && dir.exists() {
         let _ = std::fs::remove_dir_all(dir);
     }
     keep.map(|c| dir.join(c.commit))
+}
+
+/// Whether the files in `copy` are exactly `c.commit`'s ui/ in `c.repo`: the same paths, each with git's content.
+/// Anything git can't say, a link or anything but a plain file, and a copy from before `repo` was kept: false.
+fn as_in_git(c: &Current, copy: &Path) -> bool {
+    if c.repo.is_empty() || !looks_like_commit(&c.commit) {
+        return false;
+    }
+    let tree = format!("{}:ui", c.commit);
+    let Ok((out, 0)) = crate::safe_git::run("", &c.repo, &[], &["ls-tree", "-r", "-z", "--full-tree", &tree]) else { return false };
+    // "<mode> <type> <object>\t<path>", one per file.
+    let mut want: Vec<(String, String)> = Vec::new();
+    for entry in out.split('\0').filter(|e| !e.is_empty()) {
+        let Some((head, path)) = entry.split_once('\t') else { return false };
+        let mut f = head.split(' ');
+        let (Some(mode), Some("blob"), Some(object)) = (f.next(), f.next(), f.next()) else { return false };
+        if !matches!(mode, "100644" | "100755") {
+            return false;
+        }
+        want.push((path.to_string(), object.to_string()));
+    }
+    let mut have = Vec::new();
+    if want.is_empty() || !files_under(copy, Path::new(""), &mut have) {
+        return false;
+    }
+    want.sort();
+    have.sort();
+    if want.len() != have.len() || want.iter().zip(&have).any(|((w, _), h)| w != h) {
+        return false;
+    }
+    let full: Vec<String> = have.iter().map(|p| copy.join(p).to_string_lossy().to_string()).collect();
+    let mut args = vec!["hash-object", "--no-filters", "--"];
+    args.extend(full.iter().map(String::as_str));
+    let Ok((out, 0)) = crate::safe_git::run("", &c.repo, &[], &args) else { return false };
+    let got: Vec<&str> = out.lines().collect();
+    got.len() == want.len() && want.iter().zip(got).all(|((_, w), g)| w == g.trim())
+}
+
+/// The plain files under `root`/`rel`, as paths from `root` with "/" between: false for anything else there (a link).
+fn files_under(root: &Path, rel: &Path, out: &mut Vec<String>) -> bool {
+    let Ok(rd) = std::fs::read_dir(root.join(rel)) else { return false };
+    for e in rd {
+        let Ok(e) = e else { return false };
+        let Ok(meta) = std::fs::symlink_metadata(e.path()) else { return false };
+        let path = rel.join(e.file_name());
+        if meta.is_dir() {
+            if !files_under(root, &path, out) {
+                return false;
+            }
+        } else if meta.is_file() {
+            let Some(p) = path.to_str() else { return false };
+            out.push(p.to_string());
+        } else {
+            return false;
+        }
+    }
+    true
 }
 
 /// The served copy's file at `key` ("/index.html"), when one is served and has it.
