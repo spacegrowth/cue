@@ -188,8 +188,6 @@
    chat has them; on the page of an item no session has, inside its section. */
 .dkn-inotes { display: flex; flex-direction: column; gap: 6px; }
 .dkn-inotes .dk-band { margin: 0; padding: 10px 12px 11px; border-radius: var(--radius-qp); }
-/* A message between sessions (chat/thread.js peerMsgBand): no fill, a line above and below across the chat. */
-.dk-band.peer-band { background: none; border-block: 1px solid var(--line); }
 .dk-band-h { display: flex; align-items: center; gap: 7px; min-width: 0; font: var(--mg-meta); color: var(--ink); }
 .dk-band-tile { flex: none; width: 22px; height: 22px; border-radius: var(--radius-qp); display: grid; place-items: center; background: var(--pc); color: var(--panel); }
 .dk-band-desk { flex: none; font-weight: 700; color: color-mix(in oklch, var(--pc) 45%, var(--ink)); white-space: nowrap; }

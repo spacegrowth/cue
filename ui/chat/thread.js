@@ -241,9 +241,18 @@ function peerBubble(from, how, at, body, quote) {
   return `<div class="mg peer-msg"><div class="mg-h"><span class="mg-chip">${esc(from)}</span>${how ? `<span class="mg-to">${esc(how)}</span>` : ""}<span class="mg-tag">${quote ? "Forwarded" : "From a session"}</span><span class="mg-age">${ago(at)} ago</span></div>
     ${body ? `<div class="msg mg-text cv-text">${md(body)}</div>` : ""}${quote ? `<div class="mg-full msg">${md(quote)}</div>` : ""}</div>`;
 }
+/** The session that sent message `e` to session `sid` straight (#1171: Claude Code's SendMessage, its
+ *  <cross-session-message from-name=…>, or Cue handing it to a resting one): by its id when the hub noted it, else the
+ *  session Cue shows by that name. "" for one it sent, or one from a teammate of its own (no session of its own). */
+function peerSender(sid, e) {
+  if (e?.role !== "peer" || e.to) return "";
+  const from = e.from_sid || (e.from ? (state.sessions || []).find((x) => nameOf(x.session_id, x.project) === e.from)?.session_id : "");
+  return from && from !== sid ? from : "";
+}
 /** A message between this session `sid` and another (peer messages, option B with To and From): the Desk's band
- *  across the chat (styles desk-lead.css .dk-band, desk/lead.js deskBand), its two-arrow tile, then the head. One it
- *  got: "From <sender> · <project>", the words, "<this session> answers it below; you don't need to." One it sent
+ *  across the chat (styles desk-lead.css .dk-band, desk/lead.js deskBand), its two-arrow tile, then the head, tinted
+ *  as a message from another Desk is (#1171). One it got: "From <sender> · <project> → <this session>", the words,
+ *  "<this session> answers it below; you don't need to.", its answer under it in the chat. One it sent
  *  (`to`, the .out band): "To <recipient>", the words, and how it went (Sending…, Waiting for its answer, Answered ·
  *  <age>, Didn't send: <why>). "Open its chat" when the other session is one Cue knows. */
 function peerMsgBand(sid, e) {
@@ -253,8 +262,10 @@ function peerMsgBand(sid, e) {
   const who = (known && nameOf(known, out ? e.to : e.from)) || (out ? e.to : e.from) || "another session";
   const tile = `<span class="dk-band-tile" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3-3"/><path d="M20 16H6l3 3"/></svg></span>`;
   const proj = e.project && e.project !== who ? `<span class="dk-band-by">· ${esc(e.project)}</span>` : "";
-  const head = `${tile}<span class="dk-band-desk">${out ? "To" : "From"} ${esc(who)}</span>${proj}${e.at_ms != null ? `<span class="dk-band-age">${ago(e.at_ms)}</span>` : ""}`;
   const me = esc(nameOf(sid, sessionOf(sid)?.project) || "This session");
+  // Where it went (#1171, as #1123's band says it): "→ <this session>" after who sent it.
+  const where = out ? "" : `<span class="dk-band-to">→ <b>${me}</b></span>`;
+  const head = `${tile}<span class="dk-band-desk">${out ? "To" : "From"} ${esc(who)}</span>${proj}${where}${e.at_ms != null ? `<span class="dk-band-age">${ago(e.at_ms)}</span>` : ""}`;
   const st = !out ? `<span class="dk-band-st">${me} answers it below; you don't need to.</span>`
     : e.sent === "answered" ? `<span class="dk-band-ok"><i></i>Answered${e.answered_ms ? ` · ${ago(e.answered_ms)} ago` : ""}</span>`
     : e.sent === "failed" ? `<span class="dk-band-st dk-band-fail">Didn't send${e.why ? `: ${esc(e.why)}` : ""}</span>`

@@ -323,8 +323,9 @@ function chatRowHtml(c, e, n) {
   const out = (h) => (chatPlace(e, c.chat) === "activity" && typeof dkMark === "function" ? dkMark(h, "peer") : h);
   // From another Desk's session, in a lead's chat: a band across the chat (desk/lead.js, #472); any other message
   // between sessions, got or sent: the same band, From or To that session (thread.js peerMsgBand).
-  // One from another Desk stays in the lead's chat (#1143), whatever runs that lead; one from its own Desk is Activity's.
-  if (e.role === "peer") return (typeof deskPeerBand === "function" && !e.to && deskPeerBand(sid, e)) || out(peerMsgBand(sid, e));
+  // One from another Desk stays in the lead's chat (#1143), whatever runs that lead; so does one any session sent it
+  // straight (#1171, thread.js peerSender), its answer under it; a teammate's is Activity's.
+  if (e.role === "peer") return (typeof deskPeerBand === "function" && !e.to && deskPeerBand(sid, e)) || (peerSender(sid, e) ? peerMsgBand(sid, e) : out(peerMsgBand(sid, e)));
   if (answers.has(n)) return "";
   if (decided.has(n)) return chose.length && near(e.at_ms) ? "" : chatDecisionLine(decided.get(n), e.at_ms);
   if (asks.has(n)) return chatAskHtml(`${s?.session_id || it?.id}:${e.at_ms}`, e, asks.get(n), harness, it?.machine || s?.machine);

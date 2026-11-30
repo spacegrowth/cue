@@ -21,8 +21,9 @@ function dkRow(html) {
   return !!m && !DK_FOR_YOU.has(m[1]);
 }
 /** Whether message `e` in session `sid`'s chat is from another Desk (#1143): its lead's TELL DESK, TELL DESKS, HOLD or
- *  FINDING as Cue delivered it, or a message one of its sessions sent this lead (desk/lead.js). */
-const dkFromDesk = (sid, e) => (e?.role === "peer" ? !e.to && typeof deskPeerBand === "function" && !!deskPeerBand(sid, e)
+ *  FINDING as Cue delivered it, or a message one of its sessions sent this lead (desk/lead.js); or one any other
+ *  session sent it straight (#1171, chat/thread.js peerSender): the chat's band, its answer under it. */
+const dkFromDesk = (sid, e) => (e?.role === "peer" ? !!peerSender(sid, e)
   : e?.role === "you" && typeof deskToldBand === "function" && !!deskToldBand(sid, e));
 /** A row of yours (your bubble), which ends a run. */
 const dkYours = (html) => /^\s*<[a-z0-9]+\b[^>]*\bclass="[^"]*\bmg-you\b/i.test(String(html || ""));
@@ -162,7 +163,7 @@ function dkLinesOf(s, e, n, page, answer = null, review = null) {
   const withAnswer = (h) => (said ? h.replace(/<\/div>\s*$/, `${said}</div>`) : h);
   // A message from another Desk is the chat's, never Activity's (#1143): the lead's chat shows it.
   if (dkFromDesk(sid, e)) return [];
-  // A message from a session of the lead's own Desk, marked Cue's (#837): Activity's, the lead's answer under it.
+  // A teammate's message, marked Cue's (#837): Activity's, the lead's answer under it.
   if (chatFrom(e) === "cue" && chatPlace(e, page?.you === deskLeadNote ? "lead" : "session") === "activity") {
     const band = e.role === "peer" && peerMsgBand(sid, e);
     // The answers under the band, not inside it (its tint is that Desk's words only).
