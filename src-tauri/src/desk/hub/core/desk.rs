@@ -70,7 +70,7 @@ pub(crate) struct Effects {
     pub(crate) went: Vec<(String, String, String)>,
     /// A session's TO LEAD: words (#474): (Desk, the session, the message, its own words), sent to that Desk's lead as
     /// it is then; its words quoted back to it when they can't be.
-    pub(crate) to_lead: Vec<(String, String, String, String)>,
+    pub(crate) to_lead: Vec<(String, String, String, String, String)>,
     /// Holds taken or lifted (#540, desk/holds.rs), to save; those whose item ended are added as the Desk saves.
     pub(crate) holds: Vec<crate::desk::holds::HoldSave>,
     /// Bands to other Desks' leads (#540, desk/tell.rs): (that Desk, the message, the sending lead's session, its kind),
@@ -715,12 +715,20 @@ impl Hub {
 
     /// `desk_done`'s words between sessions and leads, each sent a moment later: `to_lead`, a session's TO LEAD lines,
     /// and `tells`, a lead's bands to another Desk's lead.
-    fn desk_send_bands(&self, to_lead: Vec<(String, String, String, String)>, tells: Vec<(String, String, String, crate::sessions::Kind)>) {
+    fn desk_send_bands(&self, to_lead: Vec<(String, String, String, String, String)>, tells: Vec<(String, String, String, crate::sessions::Kind)>) {
         // A session's words for its lead (#474), to whoever leads that Desk as they go; when they can't, it's told.
         // Cue's, not yours (#831): never kept as words you sent, and never joined to yours (send.rs send_held).
-        for (desk, sid, text, words) in to_lead {
+        // Its band (#1172) says which lead it reached and when, or why it didn't.
+        for (desk, sid, text, words, band) in to_lead {
             self.later(0, move |h| {
-                if let Err(e) = crate::desk::hub::lead::desk_send_cue(h, &desk, &text, crate::sessions::Kind::Question) {
+                let sent = crate::desk::hub::lead::desk_send_cue(h, &desk, &text, crate::sessions::Kind::Question);
+                let now = crate::clock::now_ms();
+                let b = h.write(|st| crate::desk::tell::delivered(st, &band, sent.as_deref().map_err(String::as_str), now));
+                if let Err(e) = crate::db::desk_save_bands(&b.into_iter().collect::<Vec<_>>()) {
+                    eprintln!("cue: desk: couldn't save a TO LEAD band: {e}");
+                }
+                h.changed();
+                if let Err(e) = sent {
                     eprintln!("cue: desk: {sid}'s TO LEAD didn't reach {desk}'s lead: {e}");
                     let _ = h.tell(&sid, &format!("Your TO LEAD: line didn't reach the Desk's lead: {e}\nIt said: \"{words}\""), crate::sessions::Kind::Answer);
                 }

@@ -436,9 +436,6 @@ fn queues(st: &Store, h: &Holder, id: &str) -> bool {
 /// Err: what the lead is told when there's no one to send it to.
 pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
     let words = words.trim();
-    // Answered: its holder's words on it may come again (#868, heard.rs to_lead_said).
-    let answered = format!("|{id}");
-    st.desk.run.relayed.retain(|k, _| !k.ends_with(&answered));
     let it = st.desk.item(id).ok_or_else(|| format!("#{id} note not sent: no Desk has an item #{id}"))?;
     let project = it.project.clone();
     let h = it.holder.clone().ok_or_else(|| format!("#{id} note not sent: nobody holds it yet; route it first"))?;
@@ -469,6 +466,8 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
     }
     send_step(st, id, h.to(), message, now, fx);
     st.desk.run.notes_sent.insert(sent_key, words.to_string());
+    // Its holder's TO LEAD lines on it to this lead are answered now (#1172): their bands say so.
+    crate::desk::tell::lead_answered(st, from, &h, id, words, now, fx);
     // From another Desk's lead (#1123): a band on this item's Desk too, till you dismiss it.
     if from != project {
         let p = st.desk.project_of(from).to_string();

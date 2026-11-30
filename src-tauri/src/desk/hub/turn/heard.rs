@@ -111,6 +111,26 @@ pub(crate) fn designs_said(st: &mut Store, sid: &str, text: &str, fx: &mut Effec
     }
 }
 
+/// Session `sid`'s turn ended saying `text` (#1172): kept as the turn its messages are sent from. Cue reads a turn
+/// whole each time it stops (hook/mod.rs `final_turn`: all it wrote since its last prompt), and a session woken by a
+/// teammate finishing or a background task gets no prompt: its turn grows, its old lines read again. Words that go on
+/// from the last read (or that it holds) are that turn; anything else is a new one, which starts with nothing sent.
+pub(crate) fn turn_read(st: &mut Store, sid: &str, text: &str) {
+    let text = text.trim();
+    let same = st.desk.run.turn_sent.get(sid).is_some_and(|(was, _)| text.starts_with(was.as_str()) || was.starts_with(text));
+    let e = st.desk.run.turn_sent.entry(sid.to_string()).or_default();
+    if !same {
+        e.1.clear();
+    }
+    e.0 = text.to_string();
+}
+
+/// Message `id` (what it is, who or what it's to, and its words) goes from session `sid`'s turn for the first time
+/// (#1172): true, and it's noted as sent; false when this turn sent it already.
+pub(crate) fn sent_once(st: &mut Store, sid: &str, id: &str) -> bool {
+    st.desk.run.turn_sent.entry(sid.to_string()).or_default().1.insert(id.to_string())
+}
+
 /// Session `sid` (not a lead) wrote TO LEAD: lines (#474): each goes to the lead of its item's Desk, as from it and
 /// that item, on whichever Desk that is (#714). Without #<id>, the item it's on (the one it holds that changed last);
 /// holding none, its one Desk. An item no Desk has, or words with no Desk to go to, come back to it saying why.
@@ -143,12 +163,10 @@ pub(crate) fn to_lead_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: 
                 continue;
             }
         };
-        // The same words on the same item again, not answered since (#868): already with the lead.
-        let key = format!("{sid}|{}", id.as_deref().unwrap_or(""));
-        if st.desk.run.relayed.get(&key).is_some_and(|w| w.trim() == words.trim()) {
+        // Sent once (#1172): this turn read again (it stopped again with no new prompt) doesn't send it again.
+        if !sent_once(st, sid, &format!("to lead|{}|{}", id.as_deref().unwrap_or(""), words.trim())) {
             continue;
         }
-        st.desk.run.relayed.insert(key, words.clone());
         // A note on another Desk's item (#1123): a band on that Desk till you dismiss it, and in its Activity.
         if let (Some(i), false) = (id.as_deref(), scopes.contains(&message.0)) {
             let from = scopes.iter().find(|d| st.desk.lead.contains_key(*d) || st.desk.spaces.contains_key(*d)).cloned().unwrap_or_default();
@@ -156,7 +174,10 @@ pub(crate) fn to_lead_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: 
             let said = format!("Note from {} on #{i}: {}", crate::desk::tell::sender_words(&b), words.trim());
             crate::desk::hub::turn::route::decide_call(st, &message.0, Some(i.to_string()), &name, sid, (&said, "", true), false, now, fx);
         }
-        fx.to_lead.push((message.0, sid.to_string(), message.1, words));
+        // Kept as a band both chats draw (#1172): on its way, then delivered to the lead it reached.
+        let from = scopes.iter().find(|d| st.desk.lead.contains_key(*d) || st.desk.spaces.contains_key(*d)).cloned().unwrap_or_default();
+        let band = crate::desk::tell::lead_band(st, &from, &name, sid, &message.0, id.as_deref(), &words, now, fx);
+        fx.to_lead.push((message.0, sid.to_string(), message.1, words, band));
     }
     if !back.is_empty() {
         fx.sends.push(crate::desk::hub::core::desk::kinded((sid.to_string(), back.join("\n")), crate::sessions::Kind::Answer));

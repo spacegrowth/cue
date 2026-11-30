@@ -166,9 +166,10 @@ fn both_desks_views_carry_the_band_and_whether_it_was_answered() {
 
 // ---------- #1123: every message from another Desk is a band in the chat it belongs to ----------
 
-/// The bands from other Desks in Desk `d`'s view (its chats draw them: the lead's, an item's).
+/// The bands from other Desks in Desk `d`'s view (its chats draw them: the lead's, an item's). A session's TO LEAD
+/// is a band of its own (#1172, kind "lead", desk_to_lead.rs), not counted here.
 fn shown(w: &World, d: &str) -> Vec<serde_json::Value> {
-    desk(w, d)["bands"].as_array().cloned().unwrap_or_default().into_iter().filter(|b| b["to"] == d).collect()
+    desk(w, d)["bands"].as_array().cloned().unwrap_or_default().into_iter().filter(|b| b["to"] == d && b["kind"] != "lead").collect()
 }
 
 /// A session in Desk `d`'s folder holding an item there: (session, its name).

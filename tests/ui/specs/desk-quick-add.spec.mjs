@@ -572,7 +572,7 @@ test("Cue's word on a stopped item is a card from Cue in Activity, not in the ch
   await itemShown(page, "d9");
 });
 
-test("a session's TO LEAD: words are a card from that session about its item; Cue's NOTE hint stays hidden (#474)", async ({ page, cue }) => {
+test("a session's TO LEAD: words are a band from that session about its item in the lead's chat; Cue's NOTE hint stays hidden (#474, #1172)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   // As desk/hub/turn/heard.rs to_lead_said says them.
@@ -582,25 +582,21 @@ test("a session's TO LEAD: words are a card from that session about its item; Cu
     lead.thread.push({ at_ms: t, role: "you", text: "From web-lead:\nI'm free for more work.\nIt holds no item here, so a NOTE can't reach it." });
     renderMain();
   });
-  // Cue's NOTE hints never show; the cards themselves are in Activity (#688, option D), in the order they came.
+  // Cue's NOTE hints never show; each is a band in the lead's chat (#1172; Activity's card before), in the order they came.
   const chat = page.locator(".dk-chat");
   await expect(chat).not.toContainText("Answer it with NOTE");
   await expect(chat).not.toContainText("a NOTE can't reach it");
   await expect(chat.locator('[data-mg="from"]')).toHaveCount(0);
-  const moves = await deskActivityOpen(page), cards = moves.locator('[data-mg="from"]');
-  await expect(cards).toHaveCount(2);
-  await expect(cards.nth(0).locator(".mg-who")).toHaveText("desk-ui");
-  await expect(cards.nth(0).locator(".mg-tag")).toHaveText("To lead");
-  await expect(cards.nth(0).locator(".mg-id")).toHaveText("Feature #d2");
-  await expect(cards.nth(0).locator(".mg-t")).toHaveText(["Quick phrases at the right of Send", "Should the row wrap on narrow windows?"]);
-  await expect(cards.nth(1).locator(".mg-who")).toHaveText("web-lead");
-  await expect(cards.nth(1).locator(".mg-id")).toHaveCount(0);
-  await expect(moves).not.toContainText("Answer it with NOTE");
-  await expect(moves).not.toContainText("a NOTE can't reach it");
-  await expect(moves.locator('[data-mg="from"] [title]')).toHaveCount(0);
-  if (process.env.SHOT_DIR) await moves.screenshot({ path: `${process.env.SHOT_DIR}/cue-desk-to-lead-card.png` });
-  await cards.nth(0).locator("[data-desk-chk-item]").click();
-  await itemShown(page, "d2");
+  const bands = chat.locator('.dk-band[data-to-lead="got"]');
+  await expect(bands).toHaveCount(2);
+  await expect(bands.nth(0).locator(".dk-band-desk")).toHaveText("From desk-ui");
+  await expect(bands.nth(0).locator(".dk-band-sub")).toHaveText("#d2 Quick phrases at the right of Send");
+  await expect(bands.nth(0).locator(".dk-band-t")).toHaveText("Should the row wrap on narrow windows?");
+  await expect(bands.nth(1).locator(".dk-band-desk")).toHaveText("From web-lead");
+  await expect(bands.nth(1).locator(".dk-band-sub")).toHaveCount(0);
+  await expect(chat.locator('.dk-band[data-to-lead] [title]')).toHaveCount(0);
+  const moves = await deskActivityOpen(page);
+  await expect(moves.locator('[data-mg="from"]')).toHaveCount(0);
 });
 
 test("a new item with a picture, no kind, and Cue's SPLIT words before its Route words: a card with a thumbnail; no path, no words for the lead (#147)", async ({ page, cue }) => {

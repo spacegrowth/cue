@@ -149,7 +149,13 @@ fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(Str
         Line::Split { id, titles } => split(st, project, &by, &id, &titles, now, fx, &mut r.answers),
         Line::Cut { id, on, why } => cut(st, project, &by, &id, &on, &why, now, fx, &mut r.answers),
         Line::Merge { id, into, why } => merge(st, project, &by, &id, &into, &why, now, fx, &mut r.answers),
-        Line::Note { id, text } => { let id = st.desk.canon(&id); r.answers.extend(note(st, project, &by, &id, &text, now, fx).err()) }
+        // Sent once from a turn (#1172): the same turn read again doesn't send it again.
+        Line::Note { id, text } => {
+            let id = st.desk.canon(&id);
+            if crate::desk::hub::turn::heard::sent_once(st, r.lsid, &format!("note|{id}|{}", text.trim())) {
+                r.answers.extend(note(st, project, &by, &id, &text, now, fx).err());
+            }
+        }
         Line::Unstick { what, id, commit, why } => r.answers.extend(unstick_line(st, project, &by, (&what, &id, &commit, &why), r.last_new.as_deref(), now, fx)),
         Line::Feature { id, name, pieces } => r.answers.extend(crate::desk::hub::turn::features::feature_said(st, project, &by, id, &name, &pieces, r.last_new.as_deref(), now, fx).err()),
         Line::Way { id, way } => {
@@ -221,7 +227,12 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
             let id = st.desk.canon(&id);
             r.answers.push(crate::desk::holds::unhold_said(st, project, &id, fx));
         }
-        Line::Tell { to, item, text } => r.answers.push(crate::desk::tell::tell_said(st, project, name, lsid, to, item, &text, now, fx)),
+        // Sent once from a turn (#1172), as a NOTE is.
+        Line::Tell { to, item, text } => {
+            if crate::desk::hub::turn::heard::sent_once(st, lsid, &format!("tell|{}|{}", to.as_deref().unwrap_or("*"), text.trim())) {
+                r.answers.push(crate::desk::tell::tell_said(st, project, name, lsid, to, item, &text, now, fx));
+            }
+        }
         Line::Finding { aim, text } => r.answers.push(crate::desk::tell::finding_said(st, project, name, lsid, &aim, &text, now, fx)),
         Line::Disagree { to, item, text } => r.answers.push(crate::desk::escalate::disagree_said(st, project, name, lsid, &to, item, &text, now, fx)),
         Line::Answer { id, text } => cleanup_said(st, project, &by, &id, Some(text), now, fx, &mut r.answers),
@@ -334,6 +345,8 @@ fn turn_said(st: &mut Store, sid: &str, text: &str, turn: &[crate::model::TurnPa
     let Heard { loose, from_disk, repos, routed, loops, changes, model_names, now } = heard;
     crate::desk::hub::turn::features::bring_back(st, from_disk);
     let mut fx = Effects::default();
+    // The turn its messages go from (#1172): read again, it sends none of them twice.
+    crate::desk::hub::turn::heard::turn_read(st, sid, text);
     // A DONE it said while its crew or agents worked: they're done now, so it goes ahead (#393).
     crate::desk::hub::turn::heard::held_done(st, sid, now, &mut fx);
     for (id, files) in &loose {

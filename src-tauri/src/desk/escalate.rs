@@ -59,7 +59,7 @@ pub(crate) fn disagree_said(st: &mut Store, desk: &str, by: &str, sid: &str, to:
         Err(no) => return format!("Refused: {line}: {no}"),
     };
     let (mine, theirs) = (st.desk.name_of(desk).to_string(), st.desk.name_of(&other).to_string());
-    let Some(band) = st.desk.bands.iter_mut().rev().find(|b| b.from == other && b.to == desk) else {
+    let Some(band) = st.desk.bands.iter_mut().rev().find(|b| b.from == other && b.to == desk && b.kind != "lead") else {
         return format!("Refused: {line}: {theirs}'s lead hasn't told this Desk anything. You can say your side first with TELL DESK: {theirs} | <your words>; ask the user only when you can't agree.");
     };
     if band.asked != 0 {

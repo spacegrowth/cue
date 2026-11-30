@@ -287,3 +287,121 @@ fn a_desk_handing_off_says_so_until_the_new_leads_first_turn_ends() {
     w.settle();
     assert!(desk(&w, &project)["lead"]["handoff"].is_null(), "{}", desk(&w, &project)["lead"]);
 }
+
+/// The bands of session `sid`'s TO LEAD lines (#1172), as the window gets them, oldest first.
+fn lead_bands(w: &World, project: &str, sid: &str) -> Vec<serde_json::Value> {
+    let mut b: Vec<serde_json::Value> = desk(w, project)["bands"].as_array().cloned().unwrap_or_default().into_iter().filter(|b| b["kind"] == "lead" && b["sid"] == sid).collect();
+    b.sort_by_key(|b| b["at"].as_u64().unwrap_or(0));
+    b
+}
+
+#[test]
+fn a_message_line_takes_the_lines_under_it() {
+    // #1172: the words under a TO LEAD, NOTE or TELL DESK line are its words too, till a blank line or a Desk line.
+    assert_eq!(
+        lines("TO LEAD: #12 | Two things:\n- the header wraps\n- the footer too\n\nNot for the lead.\nDONE: #12"),
+        vec![Line::ToLead { id: Some("12".into()), text: "Two things:\n- the header wraps\n- the footer too".into() }, Line::Done { ids: vec!["12".into()] }]
+    );
+    // One that opens a list with ":" may have a blank line before it.
+    assert_eq!(lines("TO LEAD: Here's what's left:\n\n1. tests\n2. docs\n\nThanks."), vec![Line::ToLead { id: None, text: "Here's what's left:\n1. tests\n2. docs".into() }]);
+    // The next Desk line ends it.
+    assert_eq!(
+        lines("TO LEAD: first\nTO LEAD: second\nmore of the second"),
+        vec![Line::ToLead { id: None, text: "first".into() }, Line::ToLead { id: None, text: "second\nmore of the second".into() }]
+    );
+    assert_eq!(lines("NOTE: #3 | Do this:\nthen that.\nCHECK: #3 | Nothing to see: x"), vec![Line::Note { id: "3".into(), text: "Do this:\nthen that.".into() }, Line::Check { id: "3".into(), kind: "nothing".into(), text: "x".into(), steps: vec![] }]);
+    assert_eq!(lines("TELL DESK: Loops | #4 is half done\nits API is in."), vec![Line::Tell { to: Some("Loops".into()), item: Some("4".into()), text: "#4 is half done\nits API is in.".into() }]);
+    // A one-line message stays one line; prose a blank line under it isn't its.
+    assert_eq!(lines("TO LEAD: one line\n\nAnd prose."), vec![Line::ToLead { id: None, text: "one line".into() }]);
+}
+
+/// A crew lead's turn is read whole each time it stops (a teammate finishing wakes it with no prompt): its TO LEAD lines
+/// reached the lead once per stop, 5–6 times, even after the lead answered (#1172). Now each goes once, whole, and its
+/// band says it was delivered, to which lead, and then that it was answered.
+#[test]
+fn to_lead_goes_once_whole_however_often_its_turn_is_read() {
+    let w = World::new();
+    let (sid, project) = holder(&w);
+    let lead = new_lead(&w, &project);
+    let it = w.hub().desk_add(&project, "bug", "Header wraps", "", None).unwrap();
+    w.hub().desk_give(&it.id, &sid).unwrap();
+    w.settle();
+    let asked = |w: &World| from_sessions(w, &lead).into_iter().filter(|t| t.contains("Which side first?")).collect::<Vec<_>>();
+    let first = "Started two teammates.\nTO LEAD: Which side first?\n- left: the header\n- right: the footer";
+    ends(&w, &sid, first);
+    let got = asked(&w);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(got[0].contains("Which side first?\n- left: the header\n- right: the footer\nAnswer it with NOTE"), "whole: {}", got[0]);
+    let b = lead_bands(&w, &project, &sid);
+    assert_eq!(b.len(), 1, "{b:?}");
+    assert_eq!(b[0]["text"], "Which side first?\n- left: the header\n- right: the footer");
+    assert_eq!(b[0]["lead"].as_str(), Some(lead_name(&w, &project).as_str()), "{b:?}");
+    assert_eq!(b[0]["lead_sid"], lead.as_str());
+    assert!(b[0]["delivered"].as_u64().unwrap_or(0) > 0, "delivered: {b:?}");
+    // The lead answers with a NOTE (it reaches the session mid-turn: no new prompt), then the teammates finish one by one:
+    // each stop reads the whole turn again.
+    ends(&w, &lead, &format!("NOTE: #{} | Left first.", it.id));
+    let b = lead_bands(&w, &project, &sid);
+    assert!(b[0]["answered"].as_u64().unwrap_or(0) > 0 && b[0]["answer"] == "Left first.", "answered: {b:?}");
+    let mut turn = first.to_string();
+    for k in 0..5 {
+        turn.push_str(&format!("\n\nTeammate {k} finished."));
+        ends(&w, &sid, &turn);
+    }
+    assert_eq!(asked(&w).len(), 1, "once: {:?}", from_sessions(&w, &lead));
+    assert_eq!(lead_bands(&w, &project, &sid).len(), 1);
+    // A new turn (a new prompt) may say it again: that's a new message.
+    ends(&w, &sid, "TO LEAD: Which side first?\n- left: the header\n- right: the footer");
+    assert_eq!(asked(&w).len(), 2, "{:?}", from_sessions(&w, &lead));
+}
+
+/// The lead hands off while a session's turn goes on (#1172): what it said before went to the old lead once and isn't
+/// sent again; what it says after goes to the new lead, and each band names the lead it reached.
+#[test]
+fn to_lead_across_a_hand_off_goes_once_to_the_lead_of_the_time() {
+    let w = World::new();
+    let (sid, project) = holder(&w);
+    let old = new_lead(&w, &project);
+    let it = w.hub().desk_add(&project, "bug", "Header wraps", "", None).unwrap();
+    w.hub().desk_give(&it.id, &sid).unwrap();
+    w.settle();
+    let old_name = lead_name(&w, &project);
+    let first = "TO LEAD: Before the hand-off.\nIt has two lines.";
+    ends(&w, &sid, first);
+    let next = second(&w, "successor");
+    w.hub().desk_carry(&old, &next, "successor");
+    w.settle();
+    ends(&w, &sid, &format!("{first}\n\nA teammate finished.\nTO LEAD: After the hand-off."));
+    let count = |sid: &str, words: &str| from_sessions(&w, sid).iter().filter(|t| t.contains(words)).count();
+    assert_eq!((count(&old, "Before the hand-off.\nIt has two lines."), count(&next, "Before the hand-off.")), (1, 0), "old {:?} new {:?}", from_sessions(&w, &old), from_sessions(&w, &next));
+    assert_eq!((count(&old, "After the hand-off."), count(&next, "After the hand-off.")), (0, 1), "old {:?} new {:?}", from_sessions(&w, &old), from_sessions(&w, &next));
+    let b = lead_bands(&w, &project, &sid);
+    let leads: Vec<(&str, &str)> = b.iter().map(|b| (b["text"].as_str().unwrap_or(""), b["lead"].as_str().unwrap_or(""))).collect();
+    assert_eq!(leads, vec![("Before the hand-off.\nIt has two lines.", old_name.as_str()), ("After the hand-off.", "successor")], "{b:?}");
+}
+
+/// A lead's NOTE and TELL DESK go once from a turn read again (#1172), whole.
+#[test]
+fn a_leads_note_and_tell_go_once_from_a_turn_read_again() {
+    let w = World::new();
+    let start = |name: &str| {
+        let r = crate::ipc::desk_start_named(w.hub(), &w.home().to_string_lossy(), true, Some(name)).unwrap();
+        (r["id"].as_str().unwrap().to_string(), r["sid"].as_str().unwrap().to_string())
+    };
+    let (a, lead_a) = start("Feature A");
+    let (_b, lead_b) = start("Feature B");
+    let worker = super::team::lead(&w, "hello");
+    ends(&w, &worker, "Hi.");
+    let one = w.hub().desk_add(&a, "bug", "Only A", "", None).unwrap();
+    w.hub().desk_give(&one.id, &worker).unwrap();
+    w.settle();
+    let said = format!("NOTE: #{} | Do the left side:\nthe header first.\nTELL DESK: Feature B | #{} is half done\nits API is in.", one.id, one.id);
+    ends(&w, &lead_a, &said);
+    ends(&w, &lead_a, &format!("{said}\n\nA teammate finished."));
+    let notes: Vec<String> = sent_to(&w, &worker).into_iter().filter(|t| t.contains("Do the left side:")).collect();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains("Do the left side:\nthe header first."), "{}", notes[0]);
+    let told: Vec<String> = sent_to(&w, &lead_b).into_iter().filter(|t| t.contains("is half done")).collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("is half done\nits API is in."), "{}", told[0]);
+}

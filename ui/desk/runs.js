@@ -24,7 +24,9 @@ function dkRow(html) {
  *  FINDING as Cue delivered it, or a message one of its sessions sent this lead (desk/lead.js); or one any other
  *  session sent it straight (#1171, chat/thread.js peerSender): the chat's band, its answer under it. */
 const dkFromDesk = (sid, e) => (e?.role === "peer" ? !!peerSender(sid, e)
-  : e?.role === "you" && typeof deskToldBand === "function" && !!deskToldBand(sid, e));
+  : e?.role === "you" && ((typeof deskToldBand === "function" && !!deskToldBand(sid, e))
+    // A session's TO LEAD words Cue passed on (#1172): the lead's chat's band, its answer under it.
+    || (typeof deskRelayBands === "function" && !!deskRelayBands(sid, e))));
 /** A row of yours (your bubble), which ends a run. */
 const dkYours = (html) => /^\s*<[a-z0-9]+\b[^>]*\bclass="[^"]*\bmg-you\b/i.test(String(html || ""));
 /** The Desk's lines a reply's body gave up (dkReplyTake), kept in its row for dkFoldRows. */
@@ -129,14 +131,14 @@ function dkNoticeQuiet(s, ex, turn, page) {
 /** A reply's plain words with its Desk lines left out (#873), as the lead chat takes them out (deskLineHtml, dkTake):
  *  DECIDED, ASK, and each line marked the Desk's own; lines meant for you stay. */
 function dkPlainWords(text) {
-  return String(text || "").split("\n").filter((l) => {
+  return mdJoinDeskLines(String(text || "")).split("\n").filter((l) => {
     if (DECIDED_LINE.test(l)) return false;
     const h = deskLineHtml(l, esc);   // its words only classify the line here; plain escaping is enough
     if (!h) return true;
     if (h === MD_DROP) return false;
     const k = dkKindOf(h);
     return !k || DK_FOR_YOU.has(k);
-  }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  }).map((l) => l.replace(MD_JOIN_G, "\n")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 /** The lead's reply `e` to a notice-only turn, under its last notice in Activity (#816): its name, then its words, folded. */
 function dkNoticeAnswer(s, e) {
@@ -180,7 +182,7 @@ function dkLinesOf(s, e, n, page, answer = null, review = null) {
   }
   if (e.role !== "agent") return [];
   const out = [];
-  md(addOn.reply(sid, e.text, e.at_ms).text, { runIn: sid, lines: deskLineHtml, run: (h, own) => { const t = dkTake(h, own); out.push(...t.taken); return t.keep; } });
+  md(addOn.reply(sid, e.text, e.at_ms).text, { runIn: sid, at: e.at_ms, lines: deskLineHtml, run: (h, own) => { const t = dkTake(h, own); out.push(...t.taken); return t.keep; } });
   return out;
 }
 /** Which of session `s`'s messages give Activity rows, worked out from its messages, never from a drawing of its chat

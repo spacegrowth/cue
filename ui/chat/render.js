@@ -333,6 +333,10 @@ function chatRowHtml(c, e, n) {
   // however Cue marked it (#1143: not Activity's).
   const told = e.role === "you" && typeof deskToldBand === "function" && deskToldBand(sid, e);
   if (told) return told;
+  // A session's TO LEAD words Cue passed on (#1172): a band each in the lead's chat, the lead's answer under it; your
+  // words that went in the same message (#812) stay your bubble under them.
+  const relay = e.role === "you" && typeof deskRelayBands === "function" && deskRelayBands(sid, e);
+  if (relay) { const yours = deskRelaySplit(e.text)?.yours; return yours ? relay + chatYouHtml(c, { ...e, text: yours }, n) : relay; }
   // Who said it, from its tags (chat/who.js, #837): Cue's is its card, its quiet line, or Activity's in a Desk chat
   // (chatCueRow marks it so), never your bubble; its words only pick how it looks. A message from before the tags
   // goes on as it always did, below.
@@ -455,7 +459,7 @@ function chatAgentHtml(c, e, n) {
   const split = page?.reply?.(e, key);
   const said = withoutLogged(addOn.reply(sid, split ? split.text : e.text, e.at_ms), page), listen = sid && replyLong(said.text, page?.lines);
   // A Desk chat (#688): its Desk lines taken out for the count line around it; a reply of nothing but those leaves whole.
-  const draw = (run) => md(said.text, { runIn: s?.session_id, lines: page?.lines, refs: page?.refs, run });
+  const draw = (run) => md(said.text, { runIn: s?.session_id, at: e.at_ms, lines: page?.lines, refs: page?.refs, run });
   const talk = page?.lines && typeof dkReplyTake === "function" ? dkReplyTake(draw) : null;
   const body = talk ? talk.html : draw(null);
   // The lead's answer to a turn of only Cue's notices (#816): in Activity under the notice, unless it acted on it; then

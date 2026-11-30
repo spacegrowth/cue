@@ -190,9 +190,11 @@ const MD_DROP = "<!--drop-->";
  *  (the lead chat's items and sessions, desk/lead.js deskRefs). Never given code blocks. */
 /** `cue`: Cue's own lines (cueLineHook) out of the words, as every chat has them; off for a file (`doc`) or a page with
  *  its own `lines`. */
-function md(text, { runIn = null, pathsOf = null, doc = false, lines = null, run = null, refs = null, cue = true } = {}) {
+function md(text, { runIn = null, pathsOf = null, doc = false, lines = null, run = null, refs = null, cue = true, at = null } = {}) {
   const out = [];
-  const cueHook = cue && !doc && !lines ? cueLineHook(text) : null;
+  // Whose words these are and when (`at`: the message's time): what a Desk line's band reads its record by (#1172).
+  const ctx = { sid: runIn, at };
+  const cueHook = cue && !doc && !lines ? cueLineHook(text, ctx) : null;
   // Its folder for relative paths, its machine (another: no paths): the session it runs in, or (pathsOf) only
   // whose paths these are, with no Run on its commands (the mini window).
   const base = sessBase(runIn || pathsOf);
@@ -205,8 +207,10 @@ function md(text, { runIn = null, pathsOf = null, doc = false, lines = null, run
       out.push(codeBlock(chunk, runIn));
       return;
     }
+    // A TO LEAD, NOTE or TELL DESK line's further lines go with it (#1172): its band holds them all.
+    if (lines || cueHook) chunk = mdJoinDeskLines(chunk);
     for (const para of chunk.split(/\n\s*\n/)) {
-      for (const r of mdParaRuns(para, { lines, cueHook, inline, doc })) out.push(mdRun(r, { lines, run, refs, inline, doc }));
+      for (const r of mdParaRuns(para, { lines, cueHook, inline, doc, ctx })) out.push(mdRun(r, { lines, run, refs, inline, doc }));
     }
   });
   return out.join("");
@@ -218,12 +222,20 @@ const MD_TABLE = /^\s*\|.*\|\s*$/;
 const MD_QUOTE = /^\s*>\s?/;
 /** A paragraph as md() draws it: a paragraph can mix a heading line, text lines and list lines, so it's split into
  *  runs ({ kind, lines }) of one kind each; a page's own lines (`lines`, or Cue's `cueHook`) are runs of "own". */
-function mdParaRuns(para, { lines, cueHook, inline, doc }) {
+function mdParaRuns(para, { lines, cueHook, inline, doc, ctx = null }) {
   const runs = [];
   for (const l of para.split("\n").filter((x) => x.trim())) {
-    const own = lines ? lines(l, inline) : cueHook ? cueHook(l) : "";
+    const own = lines ? lines(l, inline, ctx) : cueHook ? cueHook(l) : "";
     if (own === MD_DROP) continue;
     if (own) { if (runs.at(-1)?.kind === "own") runs.at(-1).lines.push(own); else runs.push({ kind: "own", lines: [own] }); continue; }
+    // A joined line (mdJoinDeskLines) no hook took: its lines as they were written.
+    if (l.includes(MD_JOIN)) {
+      for (const r of mdParaRuns(l.split(MD_JOIN).join("\n"), { inline, doc })) {
+        const last = runs.at(-1);
+        if (last && last.kind === r.kind && r.kind !== "head") last.lines.push(...r.lines); else runs.push(r);
+      }
+      continue;
+    }
     const kind = DECIDED_LINE.test(l) ? "decided" : MD_QUOTE.test(l) ? "quote" : MD_TABLE.test(l) ? "table" : MD_LIST.test(l) ? "list" : /^#{1,4}\s/.test(l) || /^\*\*[^*]+\*\*:?$/.test(l.trim()) ? "head" : "text";
     const last = runs.at(-1);
     // In Read (doc), a wrapped line under a list item goes on with that item, as Markdown has it.
@@ -260,6 +272,37 @@ function mdRun(r, { lines, run, refs, inline, doc }) {
   return `<p>${r.lines.map(inline).join(doc ? " " : "<br>")}</p>`;
 }
 
+/** What joins a Desk line's further lines to it (mdJoinDeskLines), so a line hook gets them all as one line. */
+const MD_JOIN = "\u001f";
+const MD_JOIN_G = /\u001f/g;
+/** The lines whose words go on over the lines under them (#1172, as the hub reads them): TO LEAD, NOTE, TELL DESK(S). */
+const MD_JOINS = /^[-*+ ]*(?:\d+[.)]\s+)?\**(TO LEAD|NOTE|TELL DESKS?)\**\s*:/;
+/** The words that start one of the Desk's lines (desk/hub/turn/heard.rs desk_line_start), where a line's words stop. */
+const MD_DESK_WORDS = new Set(["ITEM", "ROUTE", "ASK", "DONE", "NOT DONE", "CHECK", "CONTEXT", "DESIGNS", "IF PICKED", "PICKED", "TITLE", "SEE", "SPLIT", "CUT", "MERGE", "NOTE", "FEATURE", "CLOSE", "LOOKS RIGHT", "TAKE COPY", "LAND FIRST", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD", "COPY", "LOOP", "MOVE", "SHOW", "INSTALL"]);
+function mdDeskLineStart(line) {
+  const l = String(line).trim().replace(/^`+/, "").replace(/^(?:[-*+•]\s+|\d+[.)]\s+)/, "").replace(/^\*+/, "").replace(/^`+/, "");
+  const at = l.indexOf(":");
+  if (at < 0) return false;
+  const w = l.slice(0, at).replace(/[*`]+$/, "").trim();
+  return MD_DESK_WORDS.has(w) || w.toLowerCase() === "decided";
+}
+/** Text `t` with each TO LEAD, NOTE and TELL DESK line's further lines joined to it by MD_JOIN (#1172): up to a blank
+ *  line or the next Desk line; one that ends with ":" skips the blank lines right under it first. */
+function mdJoinDeskLines(t) {
+  const ls = String(t).split("\n"), out = [];
+  for (let i = 0; i < ls.length; i++) {
+    const l = ls[i];
+    if (!MD_JOINS.test(l.trim())) { out.push(l); continue; }
+    let j = i + 1;
+    if (/:\**\s*$/.test(l)) while (j < ls.length && !ls[j].trim()) j++;
+    const more = [];
+    while (j < ls.length && ls[j].trim() && !mdDeskLineStart(ls[j])) more.push(ls[j++]);
+    if (!more.length) { out.push(l); continue; }
+    out.push(l.trimEnd() + more.map((x) => MD_JOIN + x).join(""));
+    i = j - 1;
+  }
+  return out.join("\n");
+}
 /** A line a session writes for Cue to act on, as desk/parse.rs reads it (a list mark or bold around its word): DONE,
  *  CHECK, IF PICKED, DESIGNS, TO LEAD… Cue reads these, so no chat shows them as written (#833). Its { word, body },
  *  null for any other line, or one Cue wouldn't act on (an empty or "<…>" body, no item number where one goes). */
@@ -268,7 +311,7 @@ const CUE_NUMBERED = new Set(["DONE", "NOT DONE", "CHECK", "IF PICKED", "PICKED"
 function cueLineOf(line) {
   const m = CUE_LINE.exec(String(line || "").trim());
   if (!m) return null;
-  const body = m[2].trim().replace(/^\*\*/, "").trim().replace(/\*+$/, "").trim();
+  const body = m[2].replace(MD_JOIN_G, "\n").trim().replace(/^\*\*/, "").trim().replace(/\*+$/, "").trim();
   if (!body || body.startsWith("<")) return null;
   if (CUE_NUMBERED.has(m[1]) && !body.startsWith("#")) return null;
   if (m[1] === "ITEM" && !/^(bug|feature|task)\s*\|/i.test(body)) return null;
@@ -282,7 +325,7 @@ const cueMocksBtn = (url) => `<a class="mg-btn cue-mocks" href="#" data-href="${
  *  lines become, line by line. DESIGNS: an Open the mocks button. IF PICKED: its first, one quiet line, how many options
  *  and (with no DESIGNS line in the reply) the item's mocks; the rest left out. Every other one (DONE, CHECK, TO LEAD…)
  *  left out: Cue shows it where it acts (CHECK on its item's check card). null when `text` has none. */
-function cueLineHook(text) {
+function cueLineHook(text, ctx = null) {
   const t = String(text ?? "");
   if (!/\b(?:DONE|CHECK|IF PICKED|PICKED|DESIGNS|SEE|ANSWER|PASS|ITEM|TO LEAD|USER VERIFY|DECIDED \(minor\))\**\s*:/.test(t)) return null;
   const all = t.split(/```/).filter((_, i) => i % 2 === 0).join("\n").split("\n").map(cueLineOf).filter(Boolean);
@@ -294,6 +337,8 @@ function cueLineHook(text) {
   return (l) => {
     const c = cueLineOf(l);
     if (!c) return "";
+    // A TO LEAD (#1172): the band saying which lead it reached, in the chat of the session that wrote it.
+    if (c.word === "TO LEAD") return (ctx?.sid && typeof deskToLeadBand === "function" && deskToLeadBand(ctx.sid, c.body, ctx.at)) || MD_DROP;
     if (c.word === "DESIGNS") { const url = cueDesignsUrl(c.body); return url ? `<div class="cue-ln">${cueMocksBtn(url)}</div>` : MD_DROP; }
     if (c.word !== "IF PICKED" || said) return MD_DROP;
     said = true;

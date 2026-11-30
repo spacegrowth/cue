@@ -57,6 +57,19 @@ pub struct Band {
     pub aim: String,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub given: u64,
+    /// A session's TO LEAD (#1172, kind "lead"; `sid` and `by` the sender, `to` the Desk it went to): the lead it
+    /// reached (its name then, and session), when (`delivered`, 0 while it's on its way), or why it didn't (`why`);
+    /// `answered` and `answer`: that lead's NOTE on the item after it. Both chats draw it as a band from these.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lead: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lead_sid: String,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub delivered: u64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub answer: String,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -69,6 +82,10 @@ impl Band {
         // A finding keeps its key once it's given to a Desk (#1129): one a sender and time.
         if self.kind == "finding" {
             return format!("finding:{}@{}", self.from, self.at);
+        }
+        // A session's TO LEAD (#1172): one a sender, Desk and time.
+        if self.kind == "lead" {
+            return format!("lead:{}>{}@{}", self.sid, self.to, self.at);
         }
         format!("{}>{}@{}", self.from, self.to, self.at)
     }
@@ -336,6 +353,49 @@ pub(crate) fn note_band(st: &mut Store, from: &str, project: &str, by: &str, sid
     st.desk.bands.push(b.clone());
     fx.bands.push(b.clone());
     b
+}
+
+/// Session `sid` (`by`, of Desk `from`, or of none: "") wrote TO LEAD `words` for Desk `to`'s lead, on item `item`
+/// (#1172): kept as a band (kind "lead") the sender's chat and the lead's draw, on its way till it's delivered
+/// (`delivered`). Its key, which `delivered` finds it by.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn lead_band(st: &mut Store, from: &str, by: &str, sid: &str, to: &str, item: Option<&str>, words: &str, now: u64, fx: &mut Effects) -> String {
+    st.desk.bands.retain(|b| b.kept(now));
+    let mut at = now;
+    while st.desk.bands.iter().any(|b| b.kind == "lead" && b.sid == sid && b.to == to && b.at == at) {
+        at += 1;
+    }
+    let from_desk = if from.is_empty() { String::new() } else { st.desk.name_of(from).to_string() };
+    let from_project = if from.is_empty() { String::new() } else { project_name(st, from) };
+    let b = Band { from: from.into(), to: to.into(), item: item.map(str::to_string), text: words.trim().into(), by: by.into(), sid: sid.into(), at, kind: "lead".into(), from_desk, from_project, ..Band::default() };
+    let key = b.key();
+    st.desk.bands.push(b.clone());
+    fx.bands.push(b);
+    key
+}
+
+/// The TO LEAD band `key` (`lead_band`) reached Desk lead `lead_sid` (Ok), or didn't (Err: why): noted on it, with that
+/// lead's name now, never an older lead's (#1172). The band as it is now, to save.
+pub(crate) fn delivered(st: &mut Store, key: &str, to: Result<&str, &str>, now: u64) -> Option<Band> {
+    let lead = match to {
+        Ok(lsid) => st.desk.lead.values().find(|l| l.sid == lsid).map(|l| l.name.clone()).filter(|n| !n.is_empty()).or_else(|| st.sessions.get(lsid).map(crate::desk::hub::core::desk::shown_name)).unwrap_or_default(),
+        Err(_) => String::new(),
+    };
+    let b = st.desk.bands.iter_mut().find(|b| b.key() == key)?;
+    match to {
+        Ok(lsid) => (b.lead, b.lead_sid, b.delivered, b.why) = (lead, lsid.to_string(), now, String::new()),
+        Err(why) => b.why = why.to_string(),
+    }
+    Some(b.clone())
+}
+
+/// Desk `desk`'s lead answered item `id` with a NOTE, `words` (#1172): each TO LEAD its holder (or its crew's lead) sent that lead on
+/// it, delivered and not answered yet, now is, with those words.
+pub(crate) fn lead_answered(st: &mut Store, desk: &str, holder: &crate::desk::model::Holder, id: &str, words: &str, now: u64, fx: &mut Effects) {
+    for b in st.desk.bands.iter_mut().filter(|b| b.kind == "lead" && b.to == desk && holder.is(&b.sid) && b.item.as_deref() == Some(id) && b.answered == 0 && b.delivered != 0) {
+        (b.answered, b.answer) = (now, words.trim().to_string());
+        fx.bands.push(b.clone());
+    }
 }
 
 /// Who a band is from, as its Desk's Activity says it (#1123): "cue-12 (Loops Desk · cue)", "web-3 (no Desk · web)".

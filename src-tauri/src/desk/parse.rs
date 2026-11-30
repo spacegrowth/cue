@@ -148,9 +148,63 @@ pub struct LoopDraft {
     pub report: bool,
 }
 
-/// The Desk lines in `text`, in order.
+/// The Desk lines in `text`, in order. A message's words (TO LEAD, NOTE, ANSWER, TELL DESK, TELL DESKS) go on over
+/// the lines under it (#1172), till a blank line or the next Desk line (`more_lines`).
 pub fn lines(text: &str) -> Vec<Line> {
-    read(text).filter_map(one).collect()
+    let all: Vec<&str> = read(text).collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < all.len() {
+        let head = all[i];
+        i += 1;
+        let Some(mut line) = one(head) else { continue };
+        if let Some(words) = words_of(&mut line) {
+            let (more, next) = more_lines(&all, i, head.trim_end_matches('*').trim_end().ends_with(':'));
+            if !more.is_empty() {
+                *words = format!("{}\n{}", words.trim_end(), more.join("\n"));
+            }
+            i = next;
+        }
+        out.push(line);
+    }
+    out
+}
+
+/// The words of a line that's a message (TO LEAD, NOTE, ANSWER, TELL DESK, TELL DESKS), which may go on over the lines
+/// under it (#1172). None for any other line.
+fn words_of(line: &mut Line) -> Option<&mut String> {
+    match line {
+        Line::ToLead { text, .. } | Line::Note { text, .. } | Line::Answer { text, .. } | Line::Tell { text, .. } => Some(text),
+        _ => None,
+    }
+}
+
+/// The lines of `all` from `from` on that belong to the message above them (#1172): each one up to a blank line or the
+/// next Desk line (DONE:, CHECK:, TO LEAD:…). A message that ends on ":" ("TO LEAD: three things:") may have blank
+/// lines before what it introduces. What it took, and where reading goes on.
+fn more_lines<'a>(all: &[&'a str], from: usize, opens: bool) -> (Vec<&'a str>, usize) {
+    let mut more = Vec::new();
+    let mut i = from;
+    while i < all.len() {
+        let l = all[i];
+        if l.is_empty() {
+            if opens && more.is_empty() {
+                i += 1;
+                continue;
+            }
+            break;
+        }
+        if crate::desk::hub::turn::heard::desk_line_start(l) {
+            break;
+        }
+        more.push(l);
+        i += 1;
+    }
+    // Blank lines skipped before nothing: left for what comes next.
+    if more.is_empty() {
+        i = from;
+    }
+    (more, i)
 }
 
 /// The lines of `text` that look like a ROUTE but don't read as one, as written (#248): "ROUTE #12 -> web" (no

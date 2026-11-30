@@ -36,10 +36,11 @@ pub struct DeskRun {
     /// acted on once they've finished (desk/hub/turn/heard.rs `held_done`), at its next turn's end or as its background
     /// agents are seen done (hub/activity.rs `watch_helpers`). Not saved.
     pub done_held: HashMap<String, String>,
-    /// A session's words for its lead already relayed (TO LEAD, #868; desk/hub/turn/heard.rs `to_lead_said`), by
-    /// "session|item": the words, so the same words again (a turn told twice) aren't relayed again until the lead
-    /// answers that item with a NOTE. Not saved.
-    pub relayed: HashMap<String, String>,
+    /// The messages a session's turn sent already (#1172: TO LEAD, NOTE, TELL DESK; desk/hub/turn/heard.rs `sent_once`),
+    /// by session: that turn's words as last read, and each message's id. Cue reads a turn whole each time it stops,
+    /// everything since its last prompt (a teammate finishing wakes it with none), so a turn read again sends nothing
+    /// it sent; a new turn starts afresh. Not saved.
+    pub turn_sent: HashMap<String, (String, std::collections::HashSet<String>)>,
     /// The lead's NOTE words last sent to a holder on an item, by "holder's session|item" (desk/hub/turn/route.rs `note`):
     /// the same words again before that session's turn ends (no reply in between) aren't sent again (#1147: a lead
     /// repeating its NOTE had a fresh session answer the same note three times). Cleared as its turn ends. Not saved.

@@ -203,12 +203,14 @@ pub(crate) fn question_for_you(text: &str) -> Option<String> {
 
 /// The turn ends on a question for you: nothing to ask it this time.
 fn ends_on_a_question(text: &str) -> bool {
-    text.lines().map(str::trim).rfind(|l| !l.is_empty()).is_some_and(|l| l.ends_with('?') && !to_lead_line(l))
+    text.lines().map(str::trim).rfind(|l| !l.is_empty()).is_some_and(|l| l.ends_with('?') && !to_lead_line(text, l))
 }
 
-/// `line` is a TO LEAD: line (#474): words for the Desk's lead.
-fn to_lead_line(line: &str) -> bool {
+/// `line`, the last of `text`, is a TO LEAD: line (#474), or the last of the lines under one (#1172): words for the
+/// Desk's lead.
+fn to_lead_line(text: &str, line: &str) -> bool {
     matches!(crate::desk::parse::lines(line).first(), Some(crate::desk::parse::Line::ToLead { .. }))
+        || matches!(crate::desk::parse::lines(text).last(), Some(crate::desk::parse::Line::ToLead { text: words, .. }) if words.contains('\n') && words.trim_end().ends_with(line.trim()))
 }
 
 /// How long the Desk lead has to settle a cleanup card before it turns to you (desk/hub/lead/cleanup.rs).
@@ -218,7 +220,7 @@ pub(crate) const STOP_WAIT_MS: u64 = 10 * 60 * 1000;
 pub(crate) fn question_in(text: &str) -> Option<String> {
     let line = text.lines().map(str::trim).rfind(|l| !l.is_empty())?;
     // A question in its TO LEAD: line is the lead's (#474), not yours.
-    if to_lead_line(line) {
+    if to_lead_line(text, line) {
         return None;
     }
     let line = line.trim_start_matches(['-', '*', '>', ' ']).replace("**", "").replace('`', "");

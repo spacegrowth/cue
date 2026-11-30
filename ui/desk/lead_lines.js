@@ -17,13 +17,14 @@ const DESK_KINDS = ["bug", "feature", "task"];
  *  #2"; MERGE "Folded #3 into Bug #2"; CONTEXT "Kept who's context"; DESIGNS "Open the mocks ↗", a link in the accent colour. An item's number is a
  *  link that opens it; a click on the rest of the line opens what's longer under it (deskLnOpen: the title, why, done
  *  when). No arrow, no chevron. "" for any other line, or one parse.rs wouldn't act on (an empty or "<…>" body). */
-function deskLineHtml(line, inline) {
+function deskLineHtml(line, inline, ctx = null) {
   const m = DESK_SAY.exec(line.trim()) || DESK_SESS.exec(line.trim());
   if (!m) return "";
-  const body = m[2].trim().replace(/^\*\*/, "").trim().replace(/\*+$/, "").trim();
+  // Its further lines (core/md.js mdJoinDeskLines, #1172) are its words too.
+  const body = m[2].replace(MD_JOIN_G, "\n").trim().replace(/^\*\*/, "").trim().replace(/\*+$/, "").trim();
   if (!body || body.startsWith("<")) return "";
   if (m[1] === "ASK") return MD_DROP;
-  const k = deskLineKit(m, body, inline);
+  const k = deskLineKit(m, body, inline, ctx);
   if (m[1] === "LOOP") return deskLineLoop(k);
   const kinds = { ITEM: deskLineItem, SEE: deskLineSee, ROUTE: deskLineRoute, DONE: deskLineDone, TITLE: deskLineTitle,
     MERGE: deskLineMerge, NOTE: deskLineNote, SHOW: deskLineShow, DESIGNS: deskLineDesigns, "TELL DESK": deskLineTell, "TELL DESKS": deskLineTell, FINDING: deskLineFinding,
@@ -109,7 +110,10 @@ function deskLinePicked(k) {
 /** A TO LEAD, USER VERIFY or NOT DONE line (deskLineHtml): its words after a quiet "To the lead:", "For you to try:",
  *  "Not done:". */
 function deskLineSaid(k) {
-  const { m, body, inline, ln } = k;
+  const { m, body, inline, ln, ctx } = k;
+  // A TO LEAD in the chat of the session that wrote it (#1172): the band saying which lead it reached and how it went.
+  const band = m[1] === "TO LEAD" && ctx?.sid && deskToLeadBand(ctx.sid, body, ctx.at);
+  if (band) return band;
   const say = { "TO LEAD": "To the lead:", "USER VERIFY": "For you to try:", "NOT DONE": "Not done:" }[m[1]];
   return ln(`<span class="mg-v">${say}</span> <span class="dk-ln-w">${inline(body)}</span>`);
 }
@@ -121,7 +125,7 @@ function deskLineMinor(k) {
 }
 /** What deskLineHtml's kinds share: the line's match `m`, its `body` and parts `p`, and the helpers that read and draw
  *  them. */
-function deskLineKit(m, body, inline) {
+function deskLineKit(m, body, inline, ctx = null) {
   const p = body.split("|").map((x) => x.trim());
   // A part without its label ("done when:", any case), as parse.rs labelled(); null without it.
   const lab = (s, k) => (s.slice(0, k.length).toLowerCase() === k ? s.slice(k.length).trimStart().replace(/^:/, "").trim() : null);
@@ -148,7 +152,7 @@ function deskLineKit(m, body, inline) {
   const who = (s) => `<b class="mg-who">${esc(s)}</b>`;
   const dot = (xs) => xs.filter(Boolean).join(" · ");
   const and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-  return { m, body, inline, p, lab, find, id, name, arrow, known, ref, titled, ln, who, dot, and };
+  return { m, body, inline, ctx, p, lab, find, id, name, arrow, known, ref, titled, ln, who, dot, and };
 }
 /** An ITEM line (deskLineHtml): "Added Bug #2: title". */
 function deskLineItem(k) {
