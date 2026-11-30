@@ -12,6 +12,8 @@ const ACTS = {
   "shell-new": () => openShell(""),
   // "Not sent" for an agent's own screen (/login, /design-login): Cue's terminal, in its folder, running it.
   "run-here": (el) => openShell(el.dataset.cwd, { line: el.dataset.line }),
+  // Hand-off note on Cue's hand-off band in a session's chat (chat/handoff_band.js, #1132): the note in Read.
+  "hoff-note": (el) => readOpen(el.dataset.note, el.dataset.sid, sessionOf(el.dataset.sid)?.cwd || null),
   "open-search": () => openFind(),
   shells: () => toggleShellView(),
   "load-older": (el) => loadOlder(el.dataset.sid, false, true),

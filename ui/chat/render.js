@@ -279,6 +279,9 @@ function chatRowHtml(c, e, n) {
   // The Desk lead's chat: where a new lead took over, the hand-off band in place of Cue's message that started it (#962).
   const band = e.role === "you" && page?.band?.(e);
   if (band) return band;
+  // Cue's hand-off of this session (#1132): the same band, in its own chat (not in a lead's chat, which has its own).
+  const hoff = !page?.lines && typeof handoffBandHtml === "function" && handoffBandHtml(s, e);
+  if (hoff) return hoff;
   // Another Desk's band in the lead's chat goes to Activity (chat/who.js chatPlace, #837): marked the Desk's, it leaves.
   const out = (h) => (chatPlace(e, c.chat) === "activity" && typeof dkMark === "function" ? dkMark(h, "peer") : h);
   // From another Desk's session, in a lead's chat: a band across the chat (desk/lead.js, #472); any other message

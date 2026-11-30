@@ -129,7 +129,7 @@ pub fn handoff(session_id: &str) -> Option<Handoff> {
     })).optional()).flatten()
 }
 
-/// Hand-offs of the last 30 days: session → { skill, sent_ms, next, continued_ms, resume, note_ms, ahead }.
+/// Hand-offs of the last 30 days: session → { skill, sent_ms, next, continued_ms, resume, note, note_ms, ahead }.
 pub fn handoffs() -> Value {
     HANDOFFS.get(read_handoffs)
 }
@@ -137,8 +137,8 @@ pub fn handoffs() -> Value {
 fn read_handoffs() -> Value {
     let since = now_ms().saturating_sub(30 * 24 * 3600 * 1000) as i64;
     let rows = with(|c| {
-        let mut q = c.prepare("SELECT session_id, skill, sent_ms, next_session, continued_ms, resume, note_ms, ahead FROM handoffs WHERE sent_ms >= ?1")?;
-        let rows = q.query_map(params![since], |r| Ok((r.get::<_, String>(0)?, json!({ "skill": r.get::<_, String>(1)?, "sent_ms": r.get::<_, i64>(2)?, "next": r.get::<_, String>(3)?, "continued_ms": r.get::<_, i64>(4)?, "resume": r.get::<_, bool>(5)?, "note_ms": r.get::<_, i64>(6)?, "ahead": r.get::<_, i64>(7)? }))))?;
+        let mut q = c.prepare("SELECT session_id, skill, sent_ms, next_session, continued_ms, resume, note_ms, ahead, note FROM handoffs WHERE sent_ms >= ?1")?;
+        let rows = q.query_map(params![since], |r| Ok((r.get::<_, String>(0)?, json!({ "skill": r.get::<_, String>(1)?, "sent_ms": r.get::<_, i64>(2)?, "next": r.get::<_, String>(3)?, "continued_ms": r.get::<_, i64>(4)?, "resume": r.get::<_, bool>(5)?, "note_ms": r.get::<_, i64>(6)?, "ahead": r.get::<_, i64>(7)?, "note": r.get::<_, String>(8)? }))))?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
     }).unwrap_or_default();
     Value::Object(rows.into_iter().collect())

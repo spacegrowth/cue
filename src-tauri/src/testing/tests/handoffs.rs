@@ -24,6 +24,18 @@ fn cues_own_hand_off_is_typed_into_a_waiting_session_naming_a_note_of_its_own() 
     assert_eq!(w.snapshot().0["skill_handoffs"][SID]["skill"], CUE_HANDOFF);
 }
 
+/// The window's hand-off band (#1132) names the note where it was written: its path is in the window's data.
+#[test]
+fn the_note_cue_saw_written_is_in_the_windows_hand_off_data() {
+    let w = World::new();
+    w.session(SID).prompt("go").stop("Done.");
+    handoff_cue_now(w.hub(), SID).unwrap();
+    assert_eq!(w.snapshot().0["skill_handoffs"][SID]["note"], "");
+    let sent = crate::db::handoff(SID).unwrap().sent_ms;
+    crate::db::handoff_noted(SID, CUE_HANDOFF, "/repo/HANDOFF-3081f22f.md", sent + 1, false);
+    assert_eq!(w.snapshot().0["skill_handoffs"][SID]["note"], "/repo/HANDOFF-3081f22f.md");
+}
+
 #[test]
 fn a_hand_off_for_a_session_at_work_goes_when_its_turn_ends() {
     let w = World::new();
