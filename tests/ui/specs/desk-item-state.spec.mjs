@@ -65,7 +65,9 @@ test("only a release that waits on you counts: other lines that say release or p
   await cue.open("desk");
   await openDesk(page);
   const yes = ["Committed and pushed to main. Waiting for your release.", "Pushed. It is up to you to release.", "Pushed to main, ready for your go-ahead to release",
-    "Pushed. Waiting for your OK to release.", "Pushed; the release is yours to cut.", "Pushed. Release waits on you."];
+    "Pushed. Waiting for your OK to release.", "Pushed; the release is yours to cut.", "Pushed. Release waits on you.",
+    "Pushed. Waiting for you to release it.", "Pushed. Ready for you to release.", "Pushed, no more work, waiting for your release.",
+    "Tests didn't fail, pushed to main, waiting for your release.", "Pushed to main, not released yet, waiting for your release."];
   const no = ["Pushed to main; no release needed, you can test it", "Not pushed yet: waiting for the build.", "The header pushed back the list. Release notes updated.",
     "I'll release it once the tests pass.", "Pushed. Waiting for the release build to finish.", "Pushed. Not waiting for a release.",
     "Pushed. Waiting for Sam's release.", "I haven't pushed yet; waiting for your release.", "Not pushed: waiting on your release approval"];
@@ -77,7 +79,7 @@ test("a release that waits on you by your first name counts too, as the sessions
   await cue.open("desk");
   await cue.change((st) => { st.settings.owner = { ...(st.settings.owner || {}), first: "Robin" }; });
   await openDesk(page);
-  for (const t of ["Committed and pushed to main. Waiting for Robin's release.", "Pushed. Waiting for Robin's OK to release.", "Pushed; it's up to Robin to release.", "Pushed, ready for when Robin releases it."]) {
+  for (const t of ["Committed and pushed to main. Waiting for Robin's release.", "Pushed. Waiting for Robin's OK to release.", "Pushed. Waiting on Robin to release.", "Pushed; it's up to Robin to release.", "Pushed, ready for when Robin releases it."]) {
     await endedOn(cue, t, { stopped: true });
     expect(await nowOf(page), t).toMatchObject({ you: true });
   }
@@ -182,4 +184,25 @@ test("off the Desk the holder's chat keeps its own line: the Board says Waiting 
   });
   expect(lines.desk).toContain("Pushed · waiting for your release");
   expect(lines.board).toContain("Waiting on you for your reply");
+});
+
+test("Before you go lists the pushed item with where it stands and a box to its session, never Looks right (#1147)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await endedOn(cue, "Committed and pushed to main. Waiting for your release.", { stopped: true });
+  const html = await page.evaluate(() => deskAwayItem(deskItem("cue", "d5"), deskOf("cue")));
+  expect(html).toContain("Pushed · waiting for your release");
+  expect(html).not.toContain("looks_right");
+});
+
+test("a Desk lead holding an item itself keeps its own words in its row, head and chat: they're about the Desk (#1147)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const lead = await page.evaluate(() => deskLead(deskOf("cue")).sid);
+  await cue.change((st, lead) => {
+    const i = st.desk.projects.find((x) => x.project === "cue").items.find((x) => x.id === "d5");
+    Object.assign(i, { state: "working", now_on: true, holder: { kind: "lead", sid: lead, name: "lead" }, said: [{ at: Date.now() - 60000, sid: lead, by: "lead", text: "Pushed. Waiting for your release." }] });
+    Object.assign(st.sessions.find((x) => x.session_id === lead), { state: "waiting", doing: "" });
+  }, lead);
+  expect(await page.evaluate((lead) => [deskSessNow(lead), deskSessNowShown(lead)], lead)).toEqual([null, null]);
 });

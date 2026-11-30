@@ -130,7 +130,10 @@ function conversation(it, s) {
     if (first !== Infinity && first > o.anchor) {
       // What left the thread since the last draw stays at once, on every draw, a read of the log under way or not;
       // Cue's log fills in the rest (fillOlderGap).
-      const gone = (o.seen || []).filter((e) => e.at_ms >= o.anchor && e.at_ms < first);
+      // Only when the thread was trimmed (its first message one it had before): a thread put in afresh, with none of
+      // the old ones, isn't the same conversation going on, and its old messages aren't kept for it.
+      const trimmed = (o.seen || []).some((e) => e.at_ms === first);
+      const gone = trimmed ? o.seen.filter((e) => e.at_ms >= o.anchor && e.at_ms < first) : [];
       o.msgs = olderMerge(o.msgs, gone);
       if (!o.busy) { o.busy = true; queueMicrotask(() => fillOlderGap(s?.session_id || it?.session_id, o, first)); }
     }

@@ -95,6 +95,10 @@ function deskAwayItem(i, d) {
     // To its holder, about it (deskSendItem works out where it goes); no holder: to the lead, about it.
     const foot = i.holder ? deskItemFoot(i, d) : (() => { const key = deskBoxKey({ project: d.project, item: i.id }), line = deskToLine(deskLeadName(d), i); return boxHtml({ key, top: deskPreHtml(line.pre), placeholder: line.ph, send: { attrs: `data-desk-send="${esc(key)}"` } }); })();
     body = `${q ? `<div class="dk-aw-q dk-md">${deskMd(q)}</div>` : ""}${foot}`;
+  } else if (deskItemNow(i)?.you) {
+    // Waits on you though it's still at work (#1147: pushed, waiting for your release): where it stands and a box to its
+    // holder, never Looks right, which would mark it done with its release still to come.
+    body = `<p class="dk-aw-q">${esc(deskItemNow(i).line)}</p>${i.holder ? deskItemFoot(i, d) : ""}`;
   } else {
     const where = deskWhereLine(i)?.html || "";
     body = `${where ? `<p class="dk-aw-q">${where}</p>` : ""}<div class="row-btns"><button class="btn primary" data-desk-act="looks_right" data-id="${esc(i.id)}">Looks right</button></div>`;

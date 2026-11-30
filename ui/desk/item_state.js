@@ -25,13 +25,15 @@ const deskItemSentences = (t) => String(t || "").replace(/[`*]/g, "").split(/(?<
 const deskItemPushedSaid = (x) => /\bpushed\b/i.test(x) && !/\bpushed\s+(back|yet)\b/i.test(x)
   && !/(\b(not|never|before|once|until|after|when|if|to be|will be|needs? to be|ready to be)\b|n't\b)[^.]*\bpushed\b/i.test(x);
 /** A sentence that says the work isn't pushed ("I haven't pushed yet", "Not pushed"). */
-const deskItemNotPushedSaid = (x) => /(\b(not|never)\b|n't\b)[^.]*\bpushed\b|\bpushed\s+yet\b/i.test(x);
+const deskItemNotPushedSaid = (x) => /(\b(not|never)\b|n't\b)\s+(\w+\s+){0,3}pushed\b|\bpushed\s+yet\b/i.test(x);
 /** A sentence that says it waits on your release: "waiting for your release", "your OK to release", "for you to
  *  release", "until you release it", "the release is yours to cut", "Release waits on you". Never someone else's
  *  release ("waiting for Sam's release"), "no release needed", "release notes", "I'll release it", "not waiting for a
  *  release". */
 const deskItemReleaseSaid = (x) => {
-  if (/(\b(no|not|without|never)\b|n't\b)[^.]*\brelease/i.test(x) || /\brelease\s+(notes?|branch|build|mode|candidate)\b/i.test(x)) return false;
+  // A no just before it ("no release needed", "not waiting for a release"); one further back is about something else
+  // ("Pushed, no more work, waiting for your release").
+  if (/(\b(no|not|without|never)\b|n't\b)\s+(\w+\s+){0,3}release\b/i.test(x) || /\brelease\s+(notes?|branch|build|mode|candidate)\b/i.test(x)) return false;
   // You by name too: the sessions are told to call you by your first name (Settings' owner.first, src-tauri/src/owner.rs).
   const n = String(state.settings?.owner?.first || "").replace(/[^\p{L}\p{N}'-]/gu, "");
   const your = n ? `(?:your|${n}'s|${n}’s)` : "your", you = n ? `(?:you|${n})` : "you", re = (s) => new RegExp(s, "i");
@@ -39,7 +41,8 @@ const deskItemReleaseSaid = (x) => {
     || re(`\\b${your}\\s+(ok|okay|approval|say-so|go-ahead)\\s+(to|for)\\s+(the\\s+)?release\\b`).test(x)
     || re(`\\brelease\\s+is\\s+(yours|${n ? `${n}'s|` : ""}up to ${you}|on ${you})\\b`).test(x)
     || re(`\\brelease\\s+(waits|is waiting)\\s+(on|for)\\s+${you}\\b`).test(x)
-    || re(`\\b(for|until|once|when)\\s+${you}\\s+releases?\\b`).test(x)
+    || re(`\\b(for|until|once|when)\\s+${you}\\s+(to\\s+)?releases?\\b`).test(x)
+    || re(`\\b(on|for)\\s+${you}\\s+to\\s+release\\b`).test(x)
     || re(`\\b(yours|up to ${you})\\s+to\\s+release\\b`).test(x);
 };
 /** Item `i`'s state when its holder's turn ended on it and the holder sits at its prompt, else null (its holder at work,
@@ -66,6 +69,8 @@ function deskItemNow(i) {
 /** The item session `sid` is on, as its row on the left has it (desk/sessions.js deskSessItem: working first, then
  *  asking you, then the newest), on whichever Desk has it; null when it holds none. */
 function deskSessOn(sid) {
+  // A Desk's lead: its row, head and chat speak of the Desk it leads, never of an item it holds (#1147).
+  if ((state.desk?.projects || []).some((d) => deskLead(d)?.sid === sid)) return null;
   for (const d of state.desk?.projects || []) {
     const i = (d.items || []).some((x) => x.holder?.sid === sid) ? deskSessItem(d, sid) : null;
     if (i) return i;

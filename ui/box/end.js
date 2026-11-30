@@ -33,12 +33,14 @@ const boxFollowSizes = typeof ResizeObserver === "function" ? new ResizeObserver
   for (const c of chats) {
     if (c._wasEnd && !boxAtEnd(c, 2)) { c.scrollTop = c.scrollHeight; c._pinTop = c.scrollTop; c._pinAt = Date.now(); }
     c._wasEnd = boxAtEnd(c);
+    if (c._wasEnd) c._endTop = c.scrollTop;
   }
 }) : null;
 /** Chat `c` followed: its own size and each of its rows'. */
 function boxFollow(c) {
   c._follows = true;
   c._wasEnd = boxAtEnd(c);
+  if (c._wasEnd) c._endTop = c.scrollTop;
   boxFollowed.add(c);
   boxFollowSizes.observe(c, { box: "border-box" });
   for (const row of c.children) boxFollowSizes.observe(row, { box: "border-box" });
@@ -61,7 +63,7 @@ if (boxFollowSizes) {
     for (const c of document.querySelectorAll(BOX_CHATS)) if (!c._follows) boxFollow(c);
   }).observe(document.documentElement, { childList: true, subtree: true });
   // Scrolled (by you, or by a view placing it): where it is now.
-  document.addEventListener("scroll", (e) => { if (e.target?._follows) e.target._wasEnd = boxEndAfterScroll(e.target); }, true);
+  document.addEventListener("scroll", (e) => { const c = e.target; if (!c?._follows) return; c._wasEnd = boxEndAfterScroll(c); if (c._wasEnd) c._endTop = c.scrollTop; }, true);
   // A wheel, touch, key or click of yours in a chat (its scroll bar too): what scrolls it next is you.
   for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) document.addEventListener(type, (e) => { const c = e.target?.closest?.(BOX_CHATS); if (c) c._youAt = Date.now(); }, { capture: true, passive: true });
 }
@@ -70,7 +72,9 @@ if (boxFollowSizes) {
  *  have grown a line or a reply come in, so it was measured short of the end and the chat stopped following, its last
  *  lines left under the box. Still where Cue put it, with no wheel, touch, key or click of yours since: at its end. */
 function boxEndAfterScroll(c) {
-  if (c._wasEnd && c.scrollTop === c._pinTop && Date.now() - (c._youAt || 0) > 1000) return true;
+  // …or where it last was at its end, scrolled there by anyone (#1147): a scroll's event can come after what's below
+  // grew (WebKit), and it hasn't moved since, so it's still the end it was, the growth to follow.
+  if (c._wasEnd && (c.scrollTop === c._pinTop || c.scrollTop === c._endTop) && Date.now() - (c._youAt || 0) > 1000) return true;
   return boxAtEnd(c);
 }
 
