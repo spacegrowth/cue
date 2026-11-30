@@ -28,7 +28,9 @@ test("Cue's lines leave the reply: IF PICKED one quiet line, DESIGNS a button, t
   await expect(page.locator(".cue-pick")).toHaveText("3 options to pick from");
   await expect(page.locator("a.cue-mocks")).toHaveText("Open the mocks ↗");
   await expect(page.locator("a.cue-mocks")).toHaveAttribute("data-href", "https://claude.ai/artifact/abc123");
-  await expect(page.locator(".decided .dec-what")).toHaveText(["kept the old colours"]);
+  // DECIDED lines leave the reply too, with no box (an intended change: the chat's Decisions tab lists them).
+  await expect(page.locator(".decided")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("kept the old colours");
   const words = await page.evaluate(() => document.body.textContent);
   for (const w of ["IF PICKED", "DESIGNS", "DONE", "CHECK", "TO LEAD", "ITEM:", "DECIDED", "minor"]) expect(words).not.toContain(w);
   await expect(page.locator("p")).toHaveText(["Three ways to lay out the header.", "Which one should I build?"]);

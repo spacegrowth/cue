@@ -228,8 +228,10 @@ function mdRun(r, { lines, run, refs, inline, doc }) {
     return run ? run(h, r.lines) : h;
   }
   if (r.kind === "decided") {
-    // With `lines` (a page's own), its decisions are its own lines too (`run`: a page's way to fold them).
-    const h = decidedHtml(r.lines, inline, !!lines);
+    // In a chat, DECIDED lines leave the reply: no "Decided on its own" box; the chat's Decisions tab lists its calls.
+    // With `lines` (a page's own, the Desk lead's), they're still handed to `run`, which folds them into its Activity.
+    if (!lines) return "";
+    const h = decidedHtml(r.lines, inline, true);
     return run && lines ? run(h) : h;
   }
   // "> " lines are a quote: a line down its side, as in Slack, with Markdown inside.

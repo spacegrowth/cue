@@ -330,7 +330,7 @@ test.describe("a hosted lead's crew on its own page", () => {
     expect(keys.indexOf("cd:d2-0"), "in time order").toBe(i + 1);
   });
 
-  test("a judgment call shows once: its row (not bold), not also in its reply's Decided box; a call not logged stays there", async ({ cue, page }) => {
+  test("a judgment call shows once: its row (not bold); its reply has no Decided box", async ({ cue, page }) => {
     const chat = page.locator(".cp-left .active-pane > .ap-chat");
     await cue.change((st) => {
       const lead = st.sessions.find((s) => s.session_id === "lead"), at = lead.thread.at(-1).at_ms + 10;
@@ -340,8 +340,10 @@ test.describe("a hosted lead's crew on its own page", () => {
     const row = chat.locator('.cp-dec[data-key="cd:d9-0"]');
     await expect(row.locator(".cd-what")).toHaveText("Kept the list cut at 8");
     expect(await row.locator(".cd-what").evaluate((el) => getComputedStyle(el).fontWeight), "plain, not bold").toBe("400");
-    const box = chat.locator(".cv-agent").last().locator(".decided");
-    await expect(box.locator(".dec-what"), "only the call that has no row").toHaveText(["skipped the date test"]);
+    // No "Decided on its own" box in a chat any more (an intended change): its DECIDED lines leave the reply.
+    const reply = chat.locator(".cv-agent").last();
+    await expect(reply.locator(".decided"), "no box in the reply").toHaveCount(0);
+    await expect(reply, "its DECIDED lines left it").not.toContainText("skipped the date test");
   });
 
   test("a judgment call older than the first message drawn waits for Earlier messages: it doesn't stack at the top", async ({ cue, page }) => {

@@ -1,17 +1,16 @@
-// An agent's judgment calls (`DECIDED: what — why` lines; core/md.js decidedHtml): one quiet block in its message, in the
-// chat, each call a line with its reason under it; a one-line preview says "Decided:".
+// An agent's judgment calls (`DECIDED: what — why` lines): in a chat they leave its message, with no "Decided on its own"
+// box (an intended change: the chat's Decisions tab lists them); the Desk lead's go to its Activity
+// (desk-chat-modes.spec.mjs); a one-line preview says "Decided:".
 import { test, expect } from "./cue.mjs";
 
 const TEXT = "Done.\n\nDECIDED: Kept per-key limits — keys are what the docs promise\n- DECIDED: skipped the flaky date test -- it needs a fixed clock\nDECIDED: no reason given here\n\nInstalling now.";
 
-test("DECIDED lines read as one block: each call, its reason under it; text around it stays as it was", async ({ cue, page }) => {
+test("DECIDED lines leave a chat's reply, with no Decided on its own box; text around them stays as it was", async ({ cue, page }) => {
   await cue.open("board-waiting");
   const html = await page.evaluate((t) => md(t), TEXT);
   await page.setContent(`<div class="msg">${html}</div>`);
-  await expect(page.locator(".decided")).toHaveCount(1);
-  await expect(page.locator(".decided .dec-head")).toHaveText("Decided on its own · 3");
-  await expect(page.locator(".decided .dec-what")).toHaveText(["Kept per-key limits", "skipped the flaky date test", "no reason given here"]);
-  await expect(page.locator(".decided .dec-why")).toHaveText(["keys are what the docs promise", "it needs a fixed clock"]);
+  await expect(page.locator(".decided")).toHaveCount(0);
+  for (const w of ["Decided on its own", "Kept per-key limits", "skipped the flaky date test", "no reason given here"]) await expect(page.locator("body")).not.toContainText(w);
   await expect(page.locator("p")).toHaveText(["Done.", "Installing now."]);
   expect(await page.evaluate(() => document.body.textContent.includes("DECIDED"))).toBe(false);
 });
