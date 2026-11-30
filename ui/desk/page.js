@@ -843,12 +843,16 @@ function deskWaitsOn(i) {
   const ran = deskRanHtml(f);
   // Its work is on main already (its commit passed, or it stopped after it): to you to review as it is, not landed again.
   const landed = (f.ran || []).some((r) => r.step === "commit" && r.ok) || f.step === "after_failed" || ((f.step === "failed" || f.step === "rolled_back") && !!f.commit);
-  const review = landed ? btn("to_review", "Review without landing again") : "";
+  const reviewB = landed ? [["to_review", "Review without landing again"]] : [];
+  // With its steps kept (#1139): one plain line and the one button for the next step; the line opens a drawer with
+  // what stopped it, the steps, the failed command and its error, and the other buttons. All passed: "Landed ✓".
+  const fold = (acts, more = "") => deskLandFold(i, f, landed, acts, more, btn);
   // A check (the build, the new Cue starting) that failed: its holder fixes it; the output is its log. Or, when main
   // was what broke it and is fixed now, run again on main as it is (#343).
   if (f.step === "failed" || f.step === "rolled_back" || f.step === "check_failed") {
     const show = f.log ? btn("log_all", deskFinLogOpen.has(i.id) ? "Hide the output" : "Show the output") : "";
-    return box(q, deskSince(f.at), `${ran}<div class="dk-acts">${btn("fix_back", "Send back to fix", "primary")}${btn("rerun", "Run the landing again")}${review}${show}</div>`);
+    if (ran) return fold([["fix_back", "Send back to fix"], ["rerun", "Run the landing again"], ...reviewB], show);
+    return box(q, deskSince(f.at), `<div class="dk-acts">${btn("fix_back", "Send back to fix", "primary")}${btn("rerun", "Run the landing again")}${show}</div>`);
   }
   // Edits in the main folder already on its branch (#659): Clear and land, your one OK. Files that also hold another
   // session's edits are named and left alone.
@@ -863,11 +867,44 @@ function deskWaitsOn(i) {
   // A word that mustn't go in, a clash with the main line: its holder's to fix.
   if (f.step === "word" || f.step === "conflict") return box(q, deskSince(f.at), `<div class="dk-acts">${btn("fix_back", "Send back to fix", "primary")}</div>`);
   // Its branch couldn't be pushed or its pull request opened (it says why), or the pull request was closed unmerged.
-  if (f.step === "pr_failed" || f.step === "pr_closed") return box(q, deskSince(f.at), `${ran}<div class="dk-acts">${btn("rerun", f.step === "pr_failed" ? "Run the landing again" : "Open a new pull request")}${back}</div>`);
+  if ((f.step === "pr_failed" || f.step === "pr_closed") && ran) return fold([["rerun", f.step === "pr_failed" ? "Run the landing again" : "Open a new pull request"], ...(back ? [["send_back", "Send back"]] : [])]);
+  if (f.step === "pr_failed" || f.step === "pr_closed") return box(q, deskSince(f.at), `<div class="dk-acts">${btn("rerun", f.step === "pr_failed" ? "Run the landing again" : "Open a new pull request")}${back}</div>`);
   // A step after landing failed: run again, it carries on from that step; or reviewed as it is.
-  if (f.step === "after_failed") return box(q, deskSince(f.at), `${ran}<div class="dk-acts">${btn("rerun", "Carry on from the failed step", "primary")}${review}${btn("fix_back", "Send back to fix")}</div>`);
+  if (f.step === "after_failed" && ran) return fold([["rerun", "Carry on from the failed step"], ...reviewB, ["fix_back", "Send back to fix"]]);
+  if (f.step === "after_failed") return box(q, deskSince(f.at), `<div class="dk-acts">${btn("rerun", "Carry on from the failed step", "primary")}${btn("to_review", "Review without landing again")}${btn("fix_back", "Send back to fix")}</div>`);
   // Nothing Cue can name: a plain retry, said so.
-  return box(q, deskSince(f.at), `${ran}<div class="dk-acts">${btn("rerun", "Run the landing again")}${review}${back}</div><div class="dk-wo-s">A plain retry: nothing known is in its way.</div>`);
+  if (ran) return fold([["rerun", "Run the landing again"], ...reviewB, ...(back ? [["send_back", "Send back"]] : [])]);
+  return box(q, deskSince(f.at), `<div class="dk-acts">${btn("rerun", "Run the landing again")}${landed ? btn("to_review", "Review without landing again") : ""}${back}</div><div class="dk-wo-s">A plain retry: nothing known is in its way.</div>`);
+}
+/** Items whose landing drawer is open (#1139). */
+const deskLandOpen = new Set();
+/** A stopped landing with its steps kept, folded (#1139): one line in plain words ("Landed, but not sent to GitHub: …",
+ *  "Not landed: its check "Unit" failed", "Landed ✓") and the first of `acts` ([act, label]) as its one button, or
+ *  Send back to fix when what failed is its holder's to fix (words that must stay private). Tapping the line opens the
+ *  drawer: what stopped it, since when, the steps, the failed command and its error, the other buttons and `more`. */
+function deskLandFold(i, f, landed, acts, more, btn) {
+  const bad = (f.ran || []).filter((r) => !r.ok);
+  const priv = (r) => /must not go public|private/i.test(r.why || "");
+  const said = (r) => {
+    if (r.step === "push") return `not sent to GitHub${priv(r) ? ": words that must stay private are in it" : ""}`;
+    if (r.step === "after") return `${r.name || r.cmd || "a step after landing"} failed`;
+    if (r.step === "check") return `its check${r.name ? ` "${r.name}"` : ""} failed`;
+    if (r.step === "install") return "installing it failed";
+    return `its ${DESK_RAN_PART[r.step]?.toLowerCase() || r.step} failed`;
+  };
+  const words = !bad.length ? (landed ? "Landed ✓" : "Not landed yet") : `${landed ? "Landed, but " : "Not landed: "}${bad.map(said).join("; ")}`;
+  let list = acts;
+  if (bad.some((r) => r.step === "push" && priv(r))) {
+    const fix = list.find(([a]) => a === "fix_back") || ["fix_back", "Send back to fix"];
+    list = [fix, ...list.filter(([a]) => a !== "fix_back")];
+  }
+  // All passed: just the line, nothing to press on it (what's left is in its drawer).
+  const [first, ...rest] = bad.length ? list : [null, ...list];
+  const open = deskLandOpen.has(i.id);
+  const head = `<div class="dk-land-r"><button class="dk-land-l" data-desk-act="land_fold" data-id="${esc(i.id)}" aria-expanded="${open}"><span class="dk-aw-chev${open ? " open" : ""}" aria-hidden="true">›</span><span class="dk-land-w">${esc(words)}</span></button>${first ? btn(first[0], first[1], "primary") : ""}</div>`;
+  const others = rest.map(([a, l]) => btn(a, l)).join("") + (more || "");
+  const drawer = open ? `<div class="dk-land-dr"><div class="dk-land-q">${esc(f.question)}</div><div class="dk-wo-s">${esc(deskSince(f.at))}</div>${deskRanHtml(f)}${others ? `<div class="dk-acts">${others}</div>` : ""}</div>` : "";
+  return `<div class="dk-land${bad.length ? "" : " ok"}">${head}${drawer}</div>`;
 }
 /** Item finish `f`'s landing steps as they ran (#1127), one line each in order: ✓ passed, ✗ failed with the command it
  *  ran and its first error lines. "" when none were kept. */

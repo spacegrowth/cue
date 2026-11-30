@@ -348,6 +348,19 @@
 .dk-wo-link { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .dk-wo-link > span { flex: 1; min-width: 0; }
 .dk-wo .dk-acts { padding: 8px 0 0; }
+/* A stopped landing folded to one line (#1139): plain words that open a drawer, and the one next-step button. */
+.dk-land { width: 100%; box-sizing: border-box; font-size: var(--type-body); line-height: 1.45; color: var(--ink); }
+.dk-land-r { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.dk-land-l { flex: 0 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 6px; padding: 4px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.dk-land-l .dk-aw-chev { flex: none; color: var(--muted); }
+.dk-land-w { min-width: 0; overflow-wrap: anywhere; }
+.dk-land-r > .btn { flex: none; }
+/* In an item's header (whose buttons don't shrink) the line goes on its own row under the title and wraps, not runs off under Items. */
+.dkh-r:has(> .dkh-acts > .dk-land) { flex-wrap: wrap; }
+.dkh-acts:has(> .dk-land) { flex: 1 0 100%; min-width: 0; order: 9; }
+.dk-land-dr { margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel-2); }
+.dk-land-q { overflow-wrap: anywhere; }
+.dk-land-dr .dk-acts { padding: 8px 0 0; }
 /* A landing's steps as they ran (#1127): passed ones quiet, the failed one with its command and first error lines. */
 .dk-ran-list { margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--type-small); line-height: var(--type-small-lh); }
 .dk-ran { display: flex; gap: 6px; align-items: baseline; }

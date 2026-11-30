@@ -296,6 +296,7 @@ async function deskAct(id, act, el = null) {
   if (act === "held_edit") return deskHeldEdit(id, el?.dataset.sid);
   if (act === "held_cancel") return deskHeldCancel(el?.dataset.sid);
   if (act === "lead_retry") return deskLeadFailed(id, el?.dataset.at);
+  if (act === "land_fold") { if (!deskLandOpen.delete(id)) deskLandOpen.add(id); return renderMain(); }
   if (act === "log_all") { if (!deskFinLogOpen.delete(id)) deskFinLogOpen.add(id); return renderMain(); }
   // Drop, and Remove on a kept copy, take two clicks: the first arms it.
   if ((act === "drop" || act === "remove_kept") && deskDropArm !== id) { deskDropArm = id; return renderMain(); }

@@ -147,7 +147,7 @@ test("a landing stopped on leftover edits already on its branch says so and offe
   await cue.called("desk_item_act", { id: "d5", act: "clear_land" });
 });
 
-test("a stopped landing lists its steps: what passed, the failed command with its first error lines; landed, it can go to review as it is (#1127)", async ({ page, cue }) => {
+test("a stopped landing folds to one plain line and one button; the line opens a drawer with the steps, the failed command and its error (#1127, #1139)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const at = Date.now();
@@ -158,15 +158,41 @@ test("a stopped landing lists its steps: what passed, the failed command with it
   ];
   await patchItem(cue, "d5", { state: "finishing", finish: { step: "after_failed", at, question: "It landed, but after landing \"Deploy\" (make deploy) failed: error: the deploy broke", ran } });
   await page.locator(`.dkn-items [data-desk-item="d5"]`).click();
-  const box = page.locator(".dk-wo").first();
-  await expect(box.locator(".dk-ran")).toHaveCount(3);
-  await expect(box.locator(".dk-ran.ok")).toHaveText(["✓Check · Lint", "✓Commit"]);
-  await expect(box.locator(".dk-ran.bad .dk-ran-cmd")).toHaveText("make deploy");
-  await expect(box.locator(".dk-ran.bad .dk-ran-said")).toHaveText("error: the deploy broke");
-  await expect(box.locator('[data-desk-act="rerun"]')).toHaveText("Carry on from the failed step");
-  await expect(box.locator('[data-desk-act="to_review"]')).toHaveText("Review without landing again");
+  const land = page.locator(".dk-land").first();
+  await expect(page.locator(".dk-wo")).toHaveCount(0);
+  await expect(land.locator(".dk-land-w")).toHaveText("Landed, but Deploy failed");
+  await expect(land.locator(".btn")).toHaveCount(1);
+  await expect(land.locator('.dk-land-r [data-desk-act="rerun"]')).toHaveText("Carry on from the failed step");
+  await expect(land.locator(".dk-ran")).toHaveCount(0);
+  // Tapping the line opens the drawer: the steps, the failed command and its error, the other buttons.
+  await land.locator(".dk-land-l").click();
+  await expect(land.locator(".dk-ran")).toHaveCount(3);
+  await expect(land.locator(".dk-ran.ok")).toHaveText(["✓Check · Lint", "✓Commit"]);
+  await expect(land.locator(".dk-ran.bad .dk-ran-cmd")).toHaveText("make deploy");
+  await expect(land.locator(".dk-ran.bad .dk-ran-said")).toHaveText("error: the deploy broke");
+  await expect(land.locator('.dk-land-dr [data-desk-act="to_review"]')).toHaveText("Review without landing again");
+  await expect(land.locator('.dk-land-dr [data-desk-act="fix_back"]')).toHaveText("Send back to fix");
+  await land.locator(".dk-land-l").click();
+  await expect(land.locator(".dk-land-dr")).toHaveCount(0);
+  // Not sent to GitHub over words that must stay private: Send back to fix is its one button.
+  await patchItem(cue, "d5", { finish: { step: "after_failed", at, question: "It landed, but…", ran: [
+    { step: "commit", ok: true, at },
+    { step: "push", cmd: "git push", ok: false, why: "Not pushed: words that must not go public are in commits the remote doesn't have yet", at },
+    { step: "after", name: "./install.sh", cmd: "./install.sh", ok: false, why: "failed", said: "zsh:1: no such file or directory: ./install.sh", at },
+  ] } });
+  await expect(land.locator(".dk-land-w")).toHaveText("Landed, but not sent to GitHub: words that must stay private are in it; ./install.sh failed");
+  await expect(land.locator(".btn")).toHaveCount(1);
+  await expect(land.locator('.dk-land-r [data-desk-act="fix_back"]')).toHaveText("Send back to fix");
   // Not on main yet (its check failed): no way to review it without landing.
   await patchItem(cue, "d5", { finish: { step: "check_failed", at, question: "Its check failed at \"Unit\"", ran: [{ step: "check", name: "Unit", cmd: "npm test", ok: false, at }] } });
-  await expect(box.locator(".dk-ran.bad")).toHaveCount(1);
-  await expect(box.locator('[data-desk-act="to_review"]')).toHaveCount(0);
+  await expect(land.locator(".dk-land-w")).toHaveText('Not landed: its check "Unit" failed');
+  await land.locator(".dk-land-l").click();
+  await expect(land.locator(".dk-ran.bad")).toHaveCount(1);
+  await expect(land.locator('[data-desk-act="to_review"]')).toHaveCount(0);
+  // Every step passed: just "Landed ✓", no box.
+  await patchItem(cue, "d5", { finish: { step: "stopped", at, question: "It stopped", ran: [{ step: "check", name: "Unit", ok: true, at }, { step: "commit", ok: true, at }] } });
+  await expect(land.locator(".dk-land-w")).toHaveText("Landed ✓");
+  await expect(page.locator(".dk-land.ok")).toHaveCount(1);
+  await expect(land.locator(".dk-land-r .btn")).toHaveCount(0);
+  await expect(page.locator(".dk-wo")).toHaveCount(0);
 });
