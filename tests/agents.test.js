@@ -35,6 +35,8 @@ const ctx = {
 };
 vm.createContext(ctx);
 const load = (src) => vm.runInContext(src.replace(/^(const|let) /gm, "var "), ctx);
+// The real crewLastWords (chat/helpers.js, #1149): what a crew member said last, never Claude Code's "report was delivered" line.
+vm.runInContext(/^const crewLastWords = [^\n]*$/m.exec(fs.readFileSync(__dirname + "/../ui/chat/helpers.js", "utf8"))[0].replace(/^const /, "var "), ctx);
 load(fs.readFileSync(__dirname + "/../ui/agents.js", "utf8"));
 load(fs.readFileSync(__dirname + "/../ui/team.js", "utf8"));
 

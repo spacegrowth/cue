@@ -1,12 +1,11 @@
-// #1156 (option D of #1155): each of the agent's turns opens with one quiet head line, and its mark shows once: one mark
-// at most on a head line, on the first turn of a run of its turns only (none on the turns straight after it), and none
-// on a crew member's head line, whose view shows the mark right above it.
+// #1156 (option D of #1155): each of the agent's turns opens with one quiet head line, just its name and age ("just show
+// claude code"): no mark on any head line, in any chat.
 import { test, expect, openDesk } from "./cue.mjs";
 
 /** Each visible turn head line in `scope`: how many marks (a badge or an agent icon) it holds. */
 const marks = (scope) => scope.locator(".mg-th").evaluateAll((els) => els.filter((e) => e.offsetParent).map((e) => e.querySelectorAll(".badge, .mg-th-mk, .stx-ic").length));
 
-test("an item's chat: one mark per turn head at most, and only on the first of a run of turns", async ({ page, cue }) => {
+test("an item's chat: each turn head is just \"Claude Code · …\", no mark", async ({ page, cue }) => {
   await cue.open("desk");
   await cue.change((st) => {
     const now = Date.now(), s = st.sessions.find((x) => x.session_id === "host");
@@ -22,22 +21,22 @@ test("an item's chat: one mark per turn head at most, and only on the first of a
   await page.locator('.dkn-items [data-desk-item="d5"]').first().click();
   const chat = page.locator('.dk-right .dkn-sp[data-desk-page="session"] [data-desk-chat="host"]');
   await expect(chat.getByText("Testing the canvas now.")).toBeVisible();
-  // Two replies in a row are two turns: the second's head line has no mark; after your message the next turn has it again.
-  expect((await marks(chat)).slice(-3)).toEqual([1, 0, 1]);
+  // Two replies in a row are two turns, then one after your message: three head lines, none with a mark.
+  expect((await marks(chat)).slice(-3)).toEqual([0, 0, 0]);
+  await expect(chat.locator(".mg-th").last()).toHaveText(/^Claude Code · \d+m ago$/);
 });
 
-test("the lead's chat: no turn head carries more than one mark", async ({ page, cue }) => {
+test("the lead's chat: no turn head carries a mark", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const chat = page.locator(".dk-chat");
   await expect(chat.locator(".mg-th").first()).toBeVisible();
   const n = await marks(chat);
   expect(n.length).toBeGreaterThan(0);
-  expect(n.every((x) => x <= 1)).toBe(true);
-  expect(n[0]).toBe(1);
+  expect(n.every((x) => x === 0)).toBe(true);
 });
 
-test("a crew member's chat: its head line has no mark, its view's head shows it once", async ({ page, cue }) => {
+test("a crew member's chat: its head line has no mark", async ({ page, cue }) => {
   await cue.open("desk");
   await cue.change((st) => {
     const now = Date.now(), host = st.sessions.find((s) => s.session_id === "host");

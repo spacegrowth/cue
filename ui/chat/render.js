@@ -256,7 +256,7 @@ function chatHtml(it, s, harness, paged = false, page = null) {
   if (s?.send_at) rows.push(sendAtRow(s, page));
   return rows.length || filling ? (paged && sid && !page?.noOlder ? keyed(olderRow(sid, harness), "older") : "") + rows.join("") : ran.length ? ran.map((r) => r.html).join("") : `<div class="dim cv-empty" data-key="empty">No messages yet in this session.</div>`;
 }
-/** Each of the agent's turns opens with one quiet line, its mark and "Claude Code · 6m ago" (#1156, option D of #1155),
+/** Each of the agent's turns opens with one quiet line, "Claude Code · 6m ago" (#1156, option D of #1155),
  *  so a busy stretch reads as separate turns; the replies under it give up their own head (the name is said once a
  *  turn). A turn: the first block of its steps (data-key "t:<ms>:-Infinity"), or steps or a reply after anything else,
  *  and the steps and replies right after it; a reply straight after a reply starts one too (no steps drawn). The line
@@ -267,9 +267,8 @@ function turnHeads(rows, harness, machine) {
   const kind = (h) => { const t = tag(h); return /\bclass="stx\b/.test(t) ? "steps" : /\bclass="[^"]*\bmg-agent\b/.test(t) ? "reply" : ""; };
   const HEAD = /<div class="mg-h">([\s\S]*?)<\/div>/;
   const out = [];
-  // The agent's mark shows once (#1156): on the first turn of a run of its turns, not again on the turns straight after
-  // it (nothing of yours or Cue's between); their head lines keep only its name and age.
-  let run = null, after = false;
+  // Just its name and age, no mark (#1156: "just show claude code").
+  let run = null;
   const flush = () => {
     if (!run) return;
     const inners = [];
@@ -278,14 +277,13 @@ function turnHeads(rows, harness, machine) {
     let inner = inners.length ? inners[0] : mgAgentHead(harness, machine, run.at);
     if (told > 0) inner += inners[told].slice(inners[told].indexOf(' · <span class="told-meta">'));
     const k = /\bdata-key="([^"]*)"/.exec(tag(run.rows[0]))?.[1] || String(run.at);
-    const mk = after ? "" : `<span class="badge h-${esc(harness || "other")} mg-th-mk" aria-hidden="true">${agentLetter(harness)}</span>`;
-    out.push(`<div class="mg-th" data-key="th:${esc(k)}">${mk}${inner}</div>`, ...body);
-    run = null; after = true;
+    out.push(`<div class="mg-th" data-key="th:${esc(k)}">${inner}</div>`, ...body);
+    run = null;
   };
   for (const h of rows) {
     if (!h) continue;
     const k = kind(h);
-    if (!k) { flush(); out.push(h); after = false; continue; }
+    if (!k) { flush(); out.push(h); continue; }
     const first = k === "steps" && /\bdata-key="t:\d+:-Infinity"/.test(tag(h));
     if (run && !first && !(k === "reply" && run.last === "reply")) { run.rows.push(h); run.last = k; continue; }
     flush();

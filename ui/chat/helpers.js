@@ -403,7 +403,7 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   const fwd = (id, text) => fwdMark(`${sid}:${`ag-${key}-${id}`.replace(/:/g, "-")}`, text, from, sid);
   if (ask) out.push(agentBriefHtml(sid, key, ask, by));
   // Its work opens with the quiet line every chat's turn does (#1156, option D of #1155, render.js turnHeads): its name
-  // and when it started, no mark (its view's head line right above shows its mark: the mark once); under it its steps,
+  // and when it started, no mark (as every turn's head line, "just show claude code"); under it its steps,
   // words and answer, none on a ground (only the brief, its lead's words to it, is tinted, as your bubble is).
   const th = h ? `<div class="mg-th ag-th" data-key="th"><span class="mg-who">${esc(bgName(h))}</span> · ${ago(h.started_ms || h.last_ms || now())} ago</div>` : "";
   // Its steps and words, a run of steps at a time between its words.

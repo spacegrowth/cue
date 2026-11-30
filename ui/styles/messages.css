@@ -123,13 +123,12 @@ button.mg-id:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
 /* ---------- the agent's reply and your own message ---------- */
 .mg-agent { align-self: stretch; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .mg-agent > .mg-h .mg-who { color: var(--muted); }
-/* A turn's head (#1156, option D of #1155, chat/render.js turnHeads): one quiet line, the agent's mark, its name and
-   age, then the turn's steps and replies close under it; a little more room above it than between other rows. No
+/* A turn's head (#1156, option D of #1155, chat/render.js turnHeads): one quiet line, the agent's name and age (no
+   mark), then the turn's steps and replies close under it; a little more room above it than between other rows. No
    ground, no edge: only your bubble is tinted. */
 .mg-th { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; font: var(--mg-meta); color: var(--muted); padding-top: 2px; }
 .mg-th:not(:first-child) { margin-top: 4px; }
 .mg-th .mg-who { color: var(--muted); font-weight: 600; }
-.mg-th-mk { width: 16px; height: 16px; font-size: var(--type-label); line-height: var(--type-label-lh); }
 .mg-th + * { margin-top: -8px; }
 .mg-text { font: var(--mg-body); color: var(--ink); }
 .mg-you { align-self: flex-end; max-width: 80%; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }

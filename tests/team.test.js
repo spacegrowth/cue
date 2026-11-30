@@ -41,6 +41,8 @@ vm.runInContext(/^function askWhy\(it\) \{[\s\S]*?^\}/m.exec(fs.readFileSync(__d
 const win = fs.readFileSync(__dirname + "/../ui/window.js", "utf8");
 const askLines = win.slice(win.indexOf("// ---------- ask lines:"), win.indexOf("\n", win.indexOf("const askLnSaid")));
 vm.runInContext(askLines.replace(/^(const|let) /gm, "var "), ctx);
+// The real crewLastWords (chat/helpers.js, #1149): what a crew member said last, never Claude Code's "report was delivered" line.
+vm.runInContext(/^const crewLastWords = [^\n]*$/m.exec(fs.readFileSync(__dirname + "/../ui/chat/helpers.js", "utf8"))[0].replace(/^const /, "var "), ctx);
 vm.runInContext(fs.readFileSync(__dirname + "/../ui/team.js", "utf8").replace(/^(const|let) /gm, "var "), ctx);
 vm.runInContext(fs.readFileSync(__dirname + "/../ui/team_page.js", "utf8").replace(/^(const|let) /gm, "var "), ctx);
 vm.runInContext(fs.readFileSync(__dirname + "/../ui/team_bar.js", "utf8").replace(/^(const|let) /gm, "var "), ctx);
