@@ -68,7 +68,7 @@ fn extra(m: &Moment) -> Vec<(&'static str, &'static str)> {
     add(m.parked, "unpark", "UNPARK: #<id> — why: <reason>      (only when the user asks in the message you're answering: a parked item is new again, to route)");
     add(m.picks, "picked", "PICKED: #<id> | <option> | add: <anything more they asked for>      (the user picked an option of an item in words, in your chat; more in cue-desk:picks)");
     add(m.other_desks, "hold", "HOLD: #<id> | area: <files or globs> | till: <it lands, or a time> | why: <reason>      (an item will move or rewrite that part of the code another Desk on this repository may touch; UNHOLD: #<id> lifts it; more in cue-desk:other-desks)");
-    add(m.other_desks, "tell_desk", "TELL DESK: <Desk's name> | <words>      (to another Desk's lead on this repository; TELL DESKS: <words> to them all)");
+    add(m.other_desks, "tell_desk", "TELL DESK: <Desk's name> | <words>      (to another Desk's lead, on any repository; TELL DESKS: <words> to all on this one)");
     add(m.machines, "on_machine", "ROUTE: #<id> -> new | on: <machine> | in: <folder there> | why: <reason>      (a new session on another of the user's machines; ask the user before a Desk's first item there; more in cue-desk:machines)");
     out
 }

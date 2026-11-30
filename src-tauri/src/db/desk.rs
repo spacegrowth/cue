@@ -45,14 +45,46 @@ pub fn desk_holds() -> Vec<crate::desk::holds::Hold> {
     }).unwrap_or_default()
 }
 
-/// The bands between Desks saved since `since` (ms; #540, desk/tell.rs), oldest first; older ones are deleted.
-pub fn desk_bands(since: u64) -> Vec<crate::desk::tell::Band> {
+/// Every band between Desks saved (#540, desk/tell.rs), oldest first. Kept, not deleted after a day (#1123): one not
+/// dismissed still shows on its Desk, and one dismissed isn't brought back from the chats (tell.rs `backfill`).
+pub fn desk_bands() -> Vec<crate::desk::tell::Band> {
     with(|c| {
-        c.execute("DELETE FROM desk_bands WHERE at < ?1", params![since as i64])?;
         let mut q = c.prepare("SELECT data FROM desk_bands ORDER BY at, rowid")?;
         let rows = q.query_map([], |r| r.get::<_, String>(0))?;
         Ok(rows.flatten().filter_map(|data| serde_json::from_str(&data).ok()).collect())
     }).unwrap_or_default()
+}
+
+/// What Cue handed Desk leads from someone else (#1123): (the Desk, when, the words) for each message Cue sent a
+/// lead (now or before) that holds a session's TO LEAD words or another Desk's band, oldest first.
+pub fn desk_lead_relays() -> Vec<(String, u64, String)> {
+    with(|c| {
+        let mut q = c.prepare(
+            "SELECT l.project, e.at_ms, e.text FROM exchanges e
+             JOIN (SELECT project, session_id FROM desk_lead UNION SELECT project, session_id FROM desk_lead_past) l ON l.session_id = e.session_id
+             WHERE e.role = 'you' AND e.by_cue = 1 AND (e.text LIKE '%[From another Desk: %' OR e.text LIKE '%From % on #%')
+             ORDER BY e.at_ms",
+        )?;
+        let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64, r.get::<_, String>(2)?)))?;
+        Ok(rows.flatten().collect())
+    }).unwrap_or_default()
+}
+
+/// Every session Cue has kept, by the name it went by (#1123): (name, session, project). Its own name, else Claude's.
+pub fn session_names() -> Vec<(String, String, String)> {
+    with(|c| {
+        let mut q = c.prepare(
+            "SELECT COALESCE(NULLIF(json_extract(data, '$.name'), ''), NULLIF(json_extract(data, '$.claude_name'), ''), ''), id, project FROM sessions",
+        )?;
+        let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
+        Ok(rows.flatten().filter(|(n, _, _)| !n.is_empty()).collect())
+    }).unwrap_or_default()
+}
+
+/// Every saved band forgotten (tests: as before #1123, when Cue kept none of the older messages as bands).
+#[cfg(test)]
+pub fn desk_bands_forget() {
+    with(|c| c.execute("DELETE FROM desk_bands", [])).unwrap();
 }
 
 /// Bands sent or answered (#540), each saved as it is now, in one transaction.

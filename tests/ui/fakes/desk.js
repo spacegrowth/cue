@@ -1,5 +1,5 @@
 // Fakes for the Desk's commands (desk_set_lead, desk_start, desk_send, desk_add, desk_give, desk_member, desk_item_act,
-// desk_looks_right, desk_commit_undo, desk_item_diff, desk_done, desk_moves, desk_moves_clear, desk_undo, desk_held_answer): `state.desk`,
+// desk_looks_right, desk_commit_undo, desk_item_diff, desk_done, desk_moves, desk_moves_clear, desk_band_seen, desk_undo, desk_held_answer): `state.desk`,
 // one entry a project with its items, its lead, its sessions (members) and today's decisions. Times are seconds; a dropped item stays, as
 // "dropped". A lead is a session like any other: desk_set_lead names one (or starts "<project>-lead", hosted), and
 // desk_send hands it your message as a session takes one.
@@ -394,6 +394,15 @@ CueBridge.area("desk", (w) => {
       const after = (x) => beforeMs == null || x.at * 1000 < beforeMs || (x.at * 1000 === beforeMs && x.id < beforeId);
       return [...d.decisions.filter((x) => x.act), ...(d.moves || [])].filter((x) => x.at * 1000 > from && after(x))
         .sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1)).slice(0, take);
+    },
+    // You dismissed bands from other Desks on Desk `project` (#1123): the one keyed `key`, or every one ("").
+    desk_band_seen: ({ project, key }) => {
+      const d = deskOf(project);
+      const got = (d.bands || []).filter((b) => b.to === project && !b.seen && (!key || `${b.from}>${b.to}@${b.at}` === key));
+      if (!got.length) throw "nothing from another Desk shows there";
+      for (const b of got) b.seen = Date.now();
+      w.changed();
+      return got.length;
     },
     desk_moves_clear: ({ project }) => {
       const d = deskOf(project);

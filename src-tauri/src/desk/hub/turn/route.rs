@@ -463,6 +463,11 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
         step.undo = "none".into();
     }
     send_step(st, id, h.to(), message, now, fx);
+    // From another Desk's lead (#1123): a band on this item's Desk too, till you dismiss it.
+    if from != project {
+        let p = st.desk.project_of(from).to_string();
+        crate::desk::tell::note_band(st, from, &p, by.name, by.sid, &project, id, words, now, fx);
+    }
     // What its holder asked you is answered by the lead's note (#559).
     if st.desk.item_mut(id).and_then(|i| i.asks.take()).is_some() {
         fx.items.push(id.to_string());

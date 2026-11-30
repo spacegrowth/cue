@@ -114,7 +114,7 @@ pub(crate) fn designs_said(st: &mut Store, sid: &str, text: &str, fx: &mut Effec
 /// Session `sid` (not a lead) wrote TO LEAD: lines (#474): each goes to the lead of its item's Desk, as from it and
 /// that item, on whichever Desk that is (#714). Without #<id>, the item it's on (the one it holds that changed last);
 /// holding none, its one Desk. An item no Desk has, or words with no Desk to go to, come back to it saying why.
-pub(crate) fn to_lead_said(st: &mut Store, sid: &str, text: &str, fx: &mut Effects) {
+pub(crate) fn to_lead_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) {
     let wants: Vec<(Option<String>, String)> = parse::lines(text).into_iter().filter_map(|l| if let Line::ToLead { id, text } = l { Some((id, text)) } else { None }).collect();
     if wants.is_empty() || st.desk.lead_of(sid).is_some() {
         return;
@@ -149,6 +149,13 @@ pub(crate) fn to_lead_said(st: &mut Store, sid: &str, text: &str, fx: &mut Effec
             continue;
         }
         st.desk.run.relayed.insert(key, words.clone());
+        // A note on another Desk's item (#1123): a band on that Desk till you dismiss it, and in its Activity.
+        if let (Some(i), false) = (id.as_deref(), scopes.contains(&message.0)) {
+            let from = scopes.iter().find(|d| st.desk.lead.contains_key(*d) || st.desk.spaces.contains_key(*d)).cloned().unwrap_or_default();
+            let b = crate::desk::tell::note_band(st, &from, &project, &name, sid, &message.0, i, &words, now, fx);
+            let said = format!("Note from {} on #{i}: {}", crate::desk::tell::sender_words(&b), words.trim());
+            crate::desk::hub::turn::route::decide_call(st, &message.0, Some(i.to_string()), &name, sid, (&said, "", true), false, now, fx);
+        }
         fx.to_lead.push((message.0, sid.to_string(), message.1, words));
     }
     if !back.is_empty() {

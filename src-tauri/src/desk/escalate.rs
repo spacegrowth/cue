@@ -90,7 +90,7 @@ pub(crate) fn due(st: &mut Store, now: u64, fx: &mut Effects) {
     let led = |st: &Store, d: &str| st.desk.lead_sid(d).is_some();
     let late: Vec<usize> = (0..st.desk.bands.len()).filter(|&i| {
         let b = &st.desk.bands[i];
-        b.ask && !b.reply && b.answered == 0 && b.asked == 0 && now.saturating_sub(b.at) >= UNANSWERED_MS && led(st, &b.from) && led(st, &b.to)
+        b.ask && !b.reply && b.answered == 0 && b.asked == 0 && now.saturating_sub(b.at) >= UNANSWERED_MS && b.recent(now) && led(st, &b.from) && led(st, &b.to)
     }).collect();
     for i in late {
         st.desk.bands[i].asked = now;
@@ -126,7 +126,7 @@ fn unanswered(st: &Store, b: &Band) -> ToUser {
 
 /// Whether any question is due now, read only (the tick's cheap look before it writes).
 pub(crate) fn any_due(st: &Store, now: u64) -> bool {
-    st.desk.bands.iter().any(|b| b.ask && !b.reply && b.answered == 0 && b.asked == 0 && now.saturating_sub(b.at) >= UNANSWERED_MS)
+    st.desk.bands.iter().any(|b| b.ask && !b.reply && b.answered == 0 && b.asked == 0 && now.saturating_sub(b.at) >= UNANSWERED_MS && b.recent(now))
         || st.desk.holds.iter().any(|h| h.asked == 0 && till_at(&h.till, h.at).is_some_and(|t| now >= t + OVERSTAY_MS))
 }
 

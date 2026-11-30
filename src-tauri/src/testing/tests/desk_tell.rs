@@ -96,11 +96,11 @@ fn tells_cue_cant_send_are_refused_with_what_to_do() {
     let w = World::new();
     let (_, lead_a) = start(&w, "Feature A");
     assert_eq!(answer(&w, &lead_a, "TELL DESKS: heads up"), "Refused: TELL DESKS: no other Desk with a lead is on this repository. You can carry on: nobody else works on this code.");
+    assert_eq!(answer(&w, &lead_a, "TELL DESK: Elsewhere | heads up"), "Refused: TELL DESK Elsewhere: no other Desk has a lead. You can carry on: nobody else works here.");
     let (_, lead_c) = elsewhere(&w);
-    assert_eq!(answer(&w, &lead_a, "TELL DESK: Elsewhere | heads up"), "Refused: TELL DESK Elsewhere: no other Desk with a lead is on this repository. You can carry on: nobody else works on this code.");
     let (_, lead_b) = start(&w, "Feature B");
-    assert_eq!(answer(&w, &lead_a, "TELL DESK: Elsewhere | heads up"), "Refused: TELL DESK Elsewhere: no such Desk on this repository. You can tell one of these: Feature B.");
-    assert_eq!(answer(&w, &lead_a, "TELL DESK: Feature A | heads up"), "Refused: TELL DESK Feature A: it's your own Desk. You can tell another Desk on this repository: Feature B.");
+    assert_eq!(answer(&w, &lead_a, "TELL DESK: Nowhere | heads up"), "Refused: TELL DESK Nowhere: no such Desk. You can tell one of these: Feature B, Elsewhere.");
+    assert_eq!(answer(&w, &lead_a, "TELL DESK: Feature A | heads up"), "Refused: TELL DESK Feature A: it's your own Desk. You can tell another Desk: Feature B, Elsewhere.");
     assert!(bands_to(&w, &lead_b).is_empty() && bands_to(&w, &lead_c).is_empty(), "nothing refused went");
     assert!(w.hub().read(|st| st.desk.bands.is_empty()));
 }
@@ -162,4 +162,129 @@ fn both_desks_views_carry_the_band_and_whether_it_was_answered() {
     assert_eq!(got.len(), 2, "{got:?}");
     let asked = got.iter().find(|x| x["from"] == a.as_str()).unwrap();
     assert!(asked["answered"].as_u64().unwrap() > 0, "answered once B's lead told A back: {asked}");
+}
+
+// ---------- #1123: every message from another Desk shows on the Desk as a band till you dismiss it ----------
+
+/// The bands Desk `d` shows from other Desks (its view's bands to it, not dismissed).
+fn shown(w: &World, d: &str) -> Vec<serde_json::Value> {
+    desk(w, d)["bands"].as_array().cloned().unwrap_or_default().into_iter().filter(|b| b["to"] == d && b["seen"].as_u64() == Some(0)).collect()
+}
+
+/// A session in Desk `d`'s folder holding an item there: (session, its name).
+fn holder_on(w: &World, d: &str, title: &str) -> (String, String) {
+    use crate::hosted::HostedEvent;
+    let folder = w.hub().read(|st| st.desk.spaces.get(d).map(|s| s.folder.clone())).unwrap();
+    let opts = crate::ipc::StartOpts { hosted: true, perm: "auto".into(), ..Default::default() };
+    let r = crate::ipc::start_session_with(w.hub(), "claude", &folder, "hello", "web-work", &opts).unwrap();
+    let h = r["session_id"].as_str().unwrap().to_string();
+    w.hosted_says(&h, HostedEvent::Taken { text: "hello".into() });
+    let log = w.hub().session_origin(&h).unwrap().transcript_path;
+    if !std::path::Path::new(&log).is_file() {
+        crate::testing::Transcript::at(&log).prompt("hello");
+    }
+    ends(w, &h, "Hi.");
+    let it = w.hub().desk_add(d, "bug", title, "", Some(&h)).unwrap();
+    w.hub().desk_set_state(&it.id, "working");
+    w.settle();
+    let name = w.hub().read(|st| st.sessions.get(&h).map(crate::desk::hub::core::desk::shown_name)).unwrap();
+    (h, name)
+}
+
+#[test]
+fn a_tell_desk_on_the_same_repository_or_another_shows_as_a_band_till_dismissed() {
+    let mut w = World::new();
+    let (a, lead_a) = start(&w, "Feature A");
+    let (b, _) = start(&w, "Feature B");
+    let (c, lead_c) = elsewhere(&w);
+    assert_eq!(answer(&w, &lead_a, "TELL DESK: Feature B | Land yours first?"), "Told: Feature B.");
+    assert_eq!(answer(&w, &lead_a, "TELL DESK: Elsewhere | Your API changes Tuesday."), "Told: Elsewhere.", "a Desk on another repository is told too");
+    assert!(bands_to(&w, &lead_c).iter().any(|t| t.contains("]\nYour API changes Tuesday.")), "its lead still gets it in its chat");
+    for (d, words) in [(&b, "Land yours first?"), (&c, "Your API changes Tuesday.")] {
+        let got = shown(&w, d);
+        assert_eq!(got.len(), 1, "{d}: {got:?}");
+        assert_eq!((got[0]["text"].as_str(), got[0]["from"].as_str(), got[0]["from_desk"].as_str(), got[0]["kind"].as_str()), (Some(words), Some(a.as_str()), Some("Feature A"), Some("")));
+        assert!(!got[0]["from_project"].as_str().unwrap_or("").is_empty() && !got[0]["by"].as_str().unwrap_or("").is_empty(), "names its project and lead: {}", got[0]);
+    }
+    assert!(decisions(&w, &c).contains(&"Feature A's lead told this Desk: Your API changes Tuesday.".to_string()), "in its Activity: {:?}", decisions(&w, &c));
+    assert!(shown(&w, &a).is_empty(), "the sender's Desk shows none");
+    // A day on, not dismissed: still there, over a relaunch.
+    w.advance(2 * crate::desk::tell::BAND_KEEP_MS);
+    w.relaunch();
+    assert_eq!((shown(&w, &b).len(), shown(&w, &c).len()), (1, 1));
+    assert!(w.hub().desk_band_seen(&b, "").is_ok());
+    assert!(shown(&w, &b).is_empty() && shown(&w, &c).len() == 1, "Dismiss on B's Desk dismisses B's only");
+    let key = format!("{}>{}@{}", a, c, shown(&w, &c)[0]["at"].as_u64().unwrap());
+    assert!(w.hub().desk_band_seen(&c, &key).is_ok());
+    assert!(w.hub().desk_band_seen(&c, &key).is_err(), "nothing left to dismiss");
+    w.relaunch();
+    assert!(shown(&w, &b).is_empty() && shown(&w, &c).is_empty(), "dismissed stays dismissed");
+}
+
+#[test]
+fn a_note_on_this_desks_item_from_another_desks_session_shows_as_a_band() {
+    let w = World::new();
+    let (a, lead_a) = start(&w, "Feature A");
+    let (b, _) = elsewhere(&w);
+    let (h, name) = holder_on(&w, &b, "Their work");
+    ends(&w, &lead_a, "ITEM: bug | Say Cue, not hosted");
+    let id = item(&desk(&w, &a), "Say Cue, not hosted")["id"].as_str().unwrap().to_string();
+    ends(&w, &h, &format!("TO LEAD: #{id} | Please pass this design note on: colour dots for Desks."));
+    w.settle();
+    assert!(sent_to(&w, &lead_a).iter().any(|t| t.contains(&format!("From {name} on #{id}")) && t.contains("colour dots for Desks.")), "the lead still gets it: {:?}", sent_to(&w, &lead_a));
+    let got = shown(&w, &a);
+    assert_eq!(got.len(), 1, "{got:?}");
+    let g = &got[0];
+    assert_eq!((g["kind"].as_str(), g["from"].as_str(), g["from_desk"].as_str(), g["by"].as_str(), g["sid"].as_str(), g["item"].as_str()), (Some("note"), Some(b.as_str()), Some("Elsewhere"), Some(name.as_str()), Some(h.as_str()), Some(id.as_str())));
+    assert_eq!(g["from_project"].as_str(), Some("elsewhere"), "{g}");
+    assert!(decisions(&w, &a).iter().any(|d| d.starts_with(&format!("Note from {name} (Elsewhere Desk · elsewhere) on #{id}: Please pass"))), "in its Activity: {:?}", decisions(&w, &a));
+    assert!(shown(&w, &b).is_empty(), "nothing on the sender's own Desk");
+    // A holder's TO LEAD on its own Desk's item is no band.
+    ends(&w, &h, "TO LEAD: the work is half done");
+    w.settle();
+    assert!(shown(&w, &b).is_empty() && shown(&w, &a).len() == 1);
+}
+
+#[test]
+fn a_lead_note_on_another_desks_item_shows_there_as_a_band() {
+    let w = World::new();
+    let (a, lead_a) = start(&w, "Feature A");
+    let (b, _) = start(&w, "Feature B");
+    let (_h, _) = holder_on(&w, &b, "Loop folder");
+    let id = item(&desk(&w, &b), "Loop folder")["id"].as_str().unwrap().to_string();
+    ends(&w, &lead_a, &format!("NOTE: #{id} | use the loop's own folder"));
+    w.settle();
+    let got = shown(&w, &b);
+    assert!(got.len() == 1 && got[0]["kind"] == "note" && got[0]["from"] == a.as_str() && got[0]["text"] == "use the loop's own folder", "{got:?}");
+}
+
+#[test]
+fn messages_from_other_desks_from_before_bands_show_once() {
+    let mut w = World::new();
+    let (a, lead_a) = start(&w, "Feature A");
+    let (b, lead_b) = elsewhere(&w);
+    let (h, name) = holder_on(&w, &b, "Their work");
+    ends(&w, &lead_a, "ITEM: bug | Say Cue, not hosted");
+    let id = item(&desk(&w, &a), "Say Cue, not hosted")["id"].as_str().unwrap().to_string();
+    ends(&w, &h, &format!("TO LEAD: #{id} | An old design note."));
+    ends(&w, &lead_b, "TELL DESK: Feature A | An old heads-up.");
+    w.settle();
+    // As before #1123: Cue kept none of them as bands, only what it handed the lead.
+    w.relaunch();
+    crate::db::desk_bands_forget();
+    w.hub().write(|st| st.desk.bands.clear());
+    w.relaunch();
+    let got = shown(&w, &a);
+    let texts: Vec<&str> = got.iter().filter_map(|b| b["text"].as_str()).collect();
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert!(texts.contains(&"An old design note.") && texts.contains(&"An old heads-up."), "{texts:?}");
+    let note = got.iter().find(|b| b["kind"] == "note").unwrap();
+    assert_eq!((note["by"].as_str(), note["from"].as_str(), note["item"].as_str()), (Some(name.as_str()), Some(b.as_str()), Some(id.as_str())));
+    let tell = got.iter().find(|b| b["kind"] == "").unwrap();
+    assert_eq!((tell["from"].as_str(), tell["from_desk"].as_str()), (Some(b.as_str()), Some("Elsewhere")));
+    w.relaunch();
+    assert_eq!(shown(&w, &a).len(), 2, "once: not again on the next launch");
+    w.hub().desk_band_seen(&a, "").unwrap();
+    w.relaunch();
+    assert!(shown(&w, &a).is_empty(), "dismissed, not brought back");
 }

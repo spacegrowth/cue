@@ -95,6 +95,32 @@ function deskBand({ d, label, to = false, who = "", id = "", title = "", at = nu
   const open = d ? `<button class="dk-band-open" data-desk-hand="${esc(d.project)}">Open ${esc(deskName(d))} Desk</button>` : "";
   return `<div class="dk-band${to ? " out" : ""}" data-band="${to ? "to" : "from"}" data-from-desk="${esc(d ? d.project : label)}"><div class="dk-band-h">${head}</div><div class="dk-band-t dk-md">${md(text || "")}</div>${foot || open ? `<div class="dk-band-f">${foot}${open}</div>` : ""}</div>`;
 }
+/** What other Desks sent Desk `d` (#1123): every TELL from another Desk's lead and every note on one of its items from
+ *  someone not of it, each as the band between Desks (deskBand) with who sent it, its Desk and project, and Dismiss;
+ *  over Items till you dismiss it (desk_band_seen), however long ago it came. The lead still has it in its chat. */
+function deskFromDesks(d) {
+  const desks = state.desk?.projects || [];
+  const got = (d?.bands || []).filter((b) => b.to === d.project && !b.seen).sort((a, b) => b.at - a.at);
+  if (!got.length) return "";
+  const rows = got.map((b) => {
+    const from = desks.find((x) => x.project === b.from && x.project !== d.project) || null;
+    const label = from ? deskName(from) : b.from_desk || "Another project";
+    const who = [b.by || (b.kind === "note" ? "a session" : "its lead"), b.from_project].filter(Boolean).join(" · ");
+    const it = b.item ? (d.items || []).find((i) => deskIdIs(i, b.item)) : null;
+    const what = b.kind === "note" ? `A note on #${esc(b.item || "")}` : b.ask ? "Asks this Desk's lead" : "A heads-up";
+    const key = `${b.from}>${b.to}@${b.at}`;
+    const foot = `<span class="dk-band-st">${what} · ${esc(deskLeadName(d) || "the lead")} has it too</span><button class="dk-band-open" data-desk-band-seen="${esc(key)}" data-project="${esc(d.project)}">Dismiss</button>`;
+    return deskBand({ d: from, label, who, id: b.item || "", title: it?.title, at: b.at, text: b.text, foot });
+  }).join("");
+  const all = got.length > 1 ? `<button class="dk-band-open" data-desk-band-seen="" data-project="${esc(d.project)}">Dismiss all</button>` : "";
+  return `<div class="dk-fd" data-desk-from-desks="${got.length}"><div class="dk-fd-h"><b>From other Desks</b> <span>${got.length}</span>${all}</div>${rows}</div>`;
+}
+deskClicks({
+  deskBandSeen: async (el) => {
+    try { await invoke("desk_band_seen", { project: el.dataset.project, key: el.dataset.deskBandSeen }); }
+    catch (err) { toast(`Not dismissed: ${err}`, 6000); }
+  },
+});
 /** One message of the family (#501, option B, ui/styles/messages.css): the card on panel-2, its head row (Cue's mark
  *  with `cue`, another Desk's `chip`, who → to, the TAG, the item's chip, the age at the right), then `body` (its
  *  .mg-t / .mg-line / .mg-full rows) and the foot (`foot`: how it went, actions). `kind` names it for the page and

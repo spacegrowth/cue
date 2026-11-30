@@ -896,7 +896,7 @@ fn any_session_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Ef
     designs_said(st, sid, text, fx);
     crate::desk::hub::turn::heard::next_said(st, sid, text, fx);
     crate::desk::hub::turn::heard::picked_said(st, sid, text, now, fx);
-    crate::desk::hub::turn::heard::to_lead_said(st, sid, text, fx);
+    crate::desk::hub::turn::heard::to_lead_said(st, sid, text, now, fx);
 }
 
 impl Hub {

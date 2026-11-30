@@ -101,7 +101,7 @@ pub(crate) fn relay_words(name: &str, on: Option<(&str, &str)>, words: &str) -> 
 const RELAY_NO_ITEM: &str = "It holds no item here, so a NOTE can't reach it.";
 
 /// Paragraph `p` is a session's words for its lead as `relay_words` made them.
-fn is_relay(p: &str) -> bool {
+pub(crate) fn is_relay(p: &str) -> bool {
     let lines: Vec<&str> = p.lines().collect();
     let (Some(first), Some(last)) = (lines.first(), lines.last()) else { return false };
     lines.len() >= 3
