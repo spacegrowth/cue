@@ -20,9 +20,9 @@ test("an item in review shows its pull request's link and Open the PR, and nothi
   await openDesk(page);
   const at = Date.now(), since = await page.evaluate((t) => clockAt(t), at);
   await patchItem(cue, "d5", { state: "finishing", tree: tree("d5"), finish: { step: "review", pr: PR, at } });
-  await expect(fullOf(page, "d5")).toHaveText(`In review · since ${since}`);
+  await expect(fullOf(page, "d5")).toHaveText(`In review · since ${since}. Next: it's yours to check`);
   const pane = await openItem(page, "d5");
-  const box = pane.locator(".dkn-ib .dk-wo");
+  const box = pane.locator(".dkh-acts .dk-wo");
   await expect(box.locator(".dk-wo-t")).toHaveText("A review of its pull request · example.test/o/r/pull/7");
   await expect(box.locator(`.dk-wo-t a[data-href="${PR}"]`)).toHaveCount(1);
   await expect(box.locator(`a.btn[data-href="${PR}"]`)).toHaveText("Open the PR");
@@ -32,7 +32,7 @@ test("an item in review shows its pull request's link and Open the PR, and nothi
   // Merged, not seen on main yet: its page and its row say so.
   await patchItem(cue, "d5", { finish: { step: "review", pr: PR, at, wait: "Merged; waiting to see it on main" } });
   await expect(box.locator(".dk-wo-s")).toHaveText("Merged; waiting to see it on main");
-  await expect(fullOf(page, "d5")).toHaveText("In review · Merged; waiting to see it on main" + ` · since ${since}`);
+  await expect(fullOf(page, "d5")).toHaveText("In review · Merged; waiting to see it on main" + ` · since ${since}. Next: it's yours to check`);
 });
 
 test("a pull request that couldn't be opened says why; one closed unmerged offers a new one", async ({ page, cue }) => {
@@ -40,7 +40,7 @@ test("a pull request that couldn't be opened says why; one closed unmerged offer
   await openDesk(page);
   await patchItem(cue, "d5", { state: "finishing", tree: tree("d5"), finish: { step: "pr_failed", at: Date.now(), question: "This project has no remote to push to, so no pull request was opened" } });
   const pane = await openItem(page, "d5");
-  const box = pane.locator(".dkn-ib .dk-wo");
+  const box = pane.locator(".dkh-acts .dk-wo");
   await expect(box.locator(".dk-wo-t")).toHaveText("This project has no remote to push to, so no pull request was opened");
   await expect(box.locator('[data-desk-act="rerun"]')).toHaveText("Run the landing again");
   await expect(box).not.toContainText("A plain retry");

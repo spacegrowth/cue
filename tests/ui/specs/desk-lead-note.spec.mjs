@@ -34,7 +34,8 @@ test("a NOTE is a small card: who it went to and which item, the message under i
   if (process.env.SHOT_DIR) await card.screenshot({ path: `${process.env.SHOT_DIR}/note-card.png` });
   // Its item number opens the item.
   await card.locator('[data-desk-chk-item="d2"]').click();
-  await expect(page.locator(".dk-right .dkn-sp .dkn-ib")).toBeVisible();
+  // Its head over its chat, since #865 (a1c241a979) the item's bar.
+  await expect(page.locator(".dk-right .dkn-sp .dkh-k")).toHaveText("Feature #d2");
   await expect(page.locator('.dkn-card .dkn-row.on[data-desk-item="d2"]')).toHaveCount(1);
 });
 

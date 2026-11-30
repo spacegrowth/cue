@@ -68,9 +68,12 @@ fn a_report_loop_stopped_before_any_found_line_says_so_and_one_over_its_spend_se
     assert_eq!(r.why, "Ran 10 minutes, its time limit. Told the Desk lead it stopped before finding anything.");
     let m = sent_to(&w, &lead).last().unwrap().clone();
     assert!(m.contains(&format!("run {}]", run.id)) && m.contains("It stopped early at its time limit") && m.contains("It hadn't written a FOUND line by then, so nothing it was asked to test is known to pass or fail."), "{m}");
-    assert!(!m.contains("\n- "), "{m}");
+    // No list of findings (the Desk's own block over a lead's message has its lines; the loop's words follow it).
+    assert!(!crate::desk::without_block(&m).contains("\n- "), "{m}");
 
-    // Its turn ends over its spend: the FOUND lines of that turn go, marked as stopped at its spend limit.
+    // Its turn ends over its spend: the FOUND lines of that turn go, marked as stopped at its spend limit. (A World at
+    // a time: the first is let go before the next.)
+    drop(w);
     let w = World::new();
     let (lead, run) = report_run(&w, |l| l.more.spend_usd = 1.0);
     w.hosted_says(&run.session_id, HostedEvent::TurnEnded { text: "Ran the suite.\nFOUND: login 500s on submit".into(), failed: false, cost_usd: 1.5, unprompted: false });

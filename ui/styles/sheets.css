@@ -181,7 +181,7 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 /* What runs (#1128, lands.js landsPlanPane): each step its name, what it does beyond checking, its exact command and
    where it comes from; a script the repository doesn't have said over every tab. */
 .ld-run { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; min-width: 0; }
-.ld-run-h { display: flex; align-items: center; gap: 8px; }
+.ld-run-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .ld-run-cmd { font-size: var(--type-small); line-height: var(--type-small-lh); word-break: break-all; }
 .ld-run-miss { font-size: var(--type-small); line-height: 1.45; font-weight: 600; color: var(--deny); }
 .ld-warn { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 12px 0 0; padding: 8px 12px; border: 1px solid var(--deny); border-radius: var(--radius-qp); font-size: var(--type-small); line-height: 1.45; color: var(--ink); }

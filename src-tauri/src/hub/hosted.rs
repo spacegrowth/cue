@@ -68,20 +68,45 @@ impl Hub {
         let agent = Agent::named(&origin.harness).ok_or("Cue can only host Claude Code, Pi and Codex")?;
         // A message it was sending when its last process went (its call never came back): it didn't go.
         self.peer_sends_stopped(&origin.session_id);
+        let desk_skills = self.desk_skills_dir(agent, origin);
+        let skill = self.hosted_skill(origin, desk_skills.is_some());
+        let args = self.hosted_args(agent, origin, with, &skill, desk_skills.as_deref());
+        let model = crate::config::load()["codex_models"][&origin.session_id].as_str()
+            .filter(|_| agent == Agent::Codex).map(str::to_string).or_else(|| with.model.clone());
+        // A resume waits only for that session's pickup at launch (#1109); a new one for the whole pickup, as before.
+        let port = match &start {
+            Start::Resume(id) => self.hosted_for(id),
+            _ => self.hosted(),
+        };
+        let spec = Spec { agent, cwd: origin.cwd.clone().into(), start, permissions: with.permissions.clone(), model, args, program: Program::Agent, machine: origin.machine.clone() };
+        let base = self.session_cost(&origin.session_id).unwrap_or(0.0);
+        let started: crate::hosted::Started = port.start(&spec, self.hosted_report(origin.clone(), base))?;
+        crate::desk::lead_skills::mark(&origin.session_id, desk_skills.is_some());
+        crate::desk::lead_skills::mark(&started.session_id, desk_skills.is_some());
+        let transcript_path = started_transcript(origin, started.transcript);
+        Ok(Origin { agent_pid: Some(started.pid), hosted: true, session_id: started.session_id, transcript_path, ..origin.clone() })
+    }
+
+    /// Where a Desk lead's rules for rarer situations are, as skills it opens when one comes up (#1031): a plugin in
+    /// Cue's folder, for a Claude here. None: not a lead, or one that can't load it (another machine, or it couldn't be
+    /// written), which is given them all.
+    fn desk_skills_dir(&self, agent: Agent, origin: &Origin) -> Option<std::path::PathBuf> {
+        match self.desk_skill(&origin.session_id) {
+            Some(_) if agent == Agent::Claude && origin.machine.is_empty() => crate::desk::lead_skills::plugin_in(&crate::server::cue_dir())
+                .map_err(|e| eprintln!("cue: desk: the lead's skills weren't written, so it's given them whole: {e}")).ok(),
+            _ => None,
+        }
+    }
+
+    /// The prompt a hosted session's agent starts with appended (`with_plugin`: its Desk skills are a plugin).
+    fn hosted_skill(&self, origin: &Origin, with_plugin: bool) -> String {
         // A Claude lead starts with the team skill (team_out.rs), new or resumed: merged into a prompt you append; with
         // what its project counts one-way (Ask me before, desk/one_way.rs), as the setting is at this start.
         // A project's Desk lead (desk/hub/lead/run.rs) gets the Desk's instructions instead: it only hands work out, so no crew.
         let kinds = crate::desk::one_way::kinds(&super::crew_log::project_shown_for(origin));
-        // Its rules for rarer situations are skills it opens when one comes up (#1031): a plugin in Cue's folder, for a
-        // Claude here; one that can't load it (another machine, or it couldn't be written) is given them all.
-        let desk_skills = match self.desk_skill(&origin.session_id) {
-            Some(_) if agent == Agent::Claude && origin.machine.is_empty() => crate::desk::lead_skills::plugin_in(&crate::server::cue_dir())
-                .map_err(|e| eprintln!("cue: desk: the lead's skills weren't written, so it's given them whole: {e}")).ok(),
-            _ => None,
-        };
         let skill = match self.desk_skill(&origin.session_id) {
             Some(desk) => {
-                let rules = if desk_skills.is_some() { desk.to_string() } else { crate::desk::lead_skills::whole() };
+                let rules = if with_plugin { desk.to_string() } else { crate::desk::lead_skills::whole() };
                 [rules, crate::desk::one_way::ask_first(&kinds)].join("\n").trim_end().to_string()
             }
             // With its Desk's crew rule (#943): off, or the most teammates at once.
@@ -94,8 +119,13 @@ impl Hub {
         };
         // Your name (owner.rs), so what it writes about you uses it.
         let told = crate::owner::told_line();
-        let skill = if told.is_empty() { skill } else { format!("{skill}\n{}", told.trim_end()) };
-        let mut args = super::team::out::with_skill(agent, &with.args, &skill);
+        if told.is_empty() { skill } else { format!("{skill}\n{}", told.trim_end()) }
+    }
+
+    /// A hosted session's agent's arguments: `with`'s, its prompt `skill`, its name, fast mode for a lead, and the
+    /// Desk skills' plugin `desk_skills`.
+    fn hosted_args(&self, agent: Agent, origin: &Origin, with: &HostedStart, skill: &str, desk_skills: Option<&std::path::Path>) -> Vec<String> {
+        let mut args = super::team::out::with_skill(agent, &with.args, skill);
         // Its name in Claude Code's own list (what other sessions message it by, /resume): the one Cue shows,
         // unless it's given one here already (a fork's). Without it, Claude makes one up ("cue-5b").
         if agent == Agent::Claude && !args.iter().any(|a| a == "-n" || a == "--name") {
@@ -109,28 +139,10 @@ impl Hub {
         if agent == Agent::Claude && self.desk_skill(&origin.session_id).is_some() {
             args.extend(fast_mode());
         }
-        if let Some(dir) = &desk_skills {
+        if let Some(dir) = desk_skills {
             args.extend(["--plugin-dir".to_string(), dir.to_string_lossy().into_owned()]);
         }
-        let model = crate::config::load()["codex_models"][&origin.session_id].as_str()
-            .filter(|_| agent == Agent::Codex).map(str::to_string).or_else(|| with.model.clone());
-        // A resume waits only for that session's pickup at launch (#1109); a new one for the whole pickup, as before.
-        let port = match &start {
-            Start::Resume(id) => self.hosted_for(id),
-            _ => self.hosted(),
-        };
-        let spec = Spec { agent, cwd: origin.cwd.clone().into(), start, permissions: with.permissions.clone(), model, args, program: Program::Agent, machine: origin.machine.clone() };
-        let base = self.session_cost(&origin.session_id).unwrap_or(0.0);
-        let started: crate::hosted::Started = port.start(&spec, self.hosted_report(origin.clone(), base))?;
-        crate::desk::lead_skills::mark(&origin.session_id, desk_skills.is_some());
-        crate::desk::lead_skills::mark(&started.session_id, desk_skills.is_some());
-        let transcript_path = match started.transcript {
-            // On a machine, the agent's own file is there: Cue reads its copy here (machines/log_mirror.rs).
-            Some(there) if !origin.machine.is_empty() => crate::machines::get(&origin.machine).map(|m| crate::machines::log_mirror::local_copy(&m, &there)).filter(|c| !c.is_empty()).unwrap_or_else(|| origin.transcript_path.clone()),
-            Some(here) => here,
-            None => origin.transcript_path.clone(),
-        };
-        Ok(Origin { agent_pid: Some(started.pid), hosted: true, session_id: started.session_id, transcript_path, ..origin.clone() })
+        args
     }
 
     /// `origin`'s conversation resumed hosted: on the model its log says it last used, with its MCP selection.
@@ -833,4 +845,14 @@ fn written_as(origin: &Origin, id: &str) -> Option<bool> {
         return Some(path.is_file());
     }
     written_on_machine_known(&Origin { transcript_path: path.to_string_lossy().into_owned(), ..origin.clone() })
+}
+
+/// The log a hosted session started from `origin` writes, given what its start said (`transcript`).
+fn started_transcript(origin: &Origin, transcript: Option<String>) -> String {
+    match transcript {
+        // On a machine, the agent's own file is there: Cue reads its copy here (machines/log_mirror.rs).
+        Some(there) if !origin.machine.is_empty() => crate::machines::get(&origin.machine).map(|m| crate::machines::log_mirror::local_copy(&m, &there)).filter(|c| !c.is_empty()).unwrap_or_else(|| origin.transcript_path.clone()),
+        Some(here) => here,
+        None => origin.transcript_path.clone(),
+    }
 }

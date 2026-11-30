@@ -286,6 +286,14 @@ document.addEventListener("toggle", (ev) => {
   const k = d.getAttribute("data-lpv-fk") || "";
   if (d.open) lpvFoundOpen.add(k); else lpvFoundOpen.delete(k);
 }, true);
+// The click itself too: "toggle" comes a task later, and a redraw in between (new runs from Cue) drops it with the
+// element it was for, so the finding you just opened closed again.
+document.addEventListener("click", (ev) => {
+  const sm = ev.target instanceof Element ? ev.target.closest("summary") : null, d = sm?.parentElement;
+  if (!(d instanceof HTMLDetailsElement) || !d.matches(".lpv-fd") || sm !== d.querySelector(":scope > summary")) return;
+  const k = d.getAttribute("data-lpv-fk") || "";
+  if (d.open) lpvFoundOpen.delete(k); else lpvFoundOpen.add(k);
+}, true);
 /** FOUND lines `lines` as findings, leaving out the ones that only head or close a list: a line ending in ":" ("Low-risk
  *  hardening notes, one item:") and, in the older free form, a summary's title ("Security sweep summary for the Desk
  *  lead."), which say no where, how bad or fix. */

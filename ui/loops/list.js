@@ -235,6 +235,8 @@ const lpStopHead = (r) => {
 
 /** When a run ran, as a person says it: "Today 14:02", "Last night", "Yesterday", "Mon". */
 function lpRanWhen(r) {
+  // No time on it yet (a run only just sent the window): no when, rather than an Invalid Date's undefined day.
+  if (!(r.ended_ms || r.created_ms)) return "";
   const t = new Date(r.ended_ms || r.created_ms), n = new Date(now());
   const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((day(n) - day(t)) / 86400000);
@@ -273,7 +275,7 @@ const lpAskWords = (r) => (r.status === "green" ? "result waiting" : r.stop === 
 function lpRowWords(e) {
   const r = e.r, l = e.loop;
   const where = !r ? (l ? lpWhen(l) || "once" : "once") : lpNeeds(r) ? lpAskWords(r) : lpLive(r) ? lpDoing(r)
-    : l?.schedule?.every ? lpNextWords(l) || lpWhen(l) : `${lpRanWhen(r).toLowerCase()} · ${lpOutcome(r)}`;
+    : l?.schedule?.every ? lpNextWords(l) || lpWhen(l) : [lpRanWhen(r).toLowerCase(), lpOutcome(r)].filter(Boolean).join(" · ");
   return [e.project ? projLabel(e.project) : "", where].filter(Boolean).join(" · ");
 }
 /** The left column, as the new Desk's sessions (#739, desk-c.css .dkn-side): right on the green, light text. Its head

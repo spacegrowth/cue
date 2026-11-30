@@ -48,6 +48,8 @@ test("a reply streaming into the Board's chat grows in place, earlier messages u
   await page.addInitScript(() => { delete Element.prototype.moveBefore; });
   await page.setViewportSize({ width: 1200, height: 700 });
   await cue.open("board-waiting");
+  // relay's chat open (the Board opens on the newest ask, api's).
+  await page.locator('.nrow[data-big="n1"]').click();
   // relay at work: its live turn says the reply so far, a paragraph at a time.
   const say = (n) => cue.override("session_steps", ({ sessionId }, [text, n]) => {
     const T = (globalThis.__t0 ??= Date.now() - 20000);

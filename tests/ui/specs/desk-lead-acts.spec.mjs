@@ -2,6 +2,7 @@
 // Dispatcher's chat until it's answered; what it did on its own (closed, started, moved up, took back a copy, answered a
 // session) is in Activity (#688: out of its chat, a count line there). Its chat has no panel since 692dc421.
 import { test, expect, openDesk } from "./cue.mjs";
+import { backToLead } from "./desk.mjs";
 import { NOW } from "./clock.mjs";
 
 const s = (ms) => Math.floor(ms / 1000);
@@ -40,11 +41,12 @@ test("the lead's own moves are in Activity, not in its chat; its ask waits in th
   // Its item number in Activity opens the item.
   await page.locator('.dk-right .dk-tab[data-desk-tab="moves"]').click();
   await page.locator(".dk-moves .dk-mv:not(.dk-mv-ln)").first().locator('[data-desk-chk-item="d3"]').click();
-  await expect(page.locator(".dk-right .dkn-sp .dkn-ib")).toBeVisible();
+  // Its head over its chat, since #865 (a1c241a979) the item's bar.
+  await expect(page.locator(".dk-right .dkn-sp .dkh-k")).toHaveText("Feature #d3");
   await expect(page.locator('.dkn-card .dkn-row.on[data-desk-item="d3"]')).toHaveCount(1);
   // Answered: it no longer waits on you.
   await cue.change((st) => { st.items = st.items.filter((i) => i.id !== "n-lead-ask"); });
-  await page.locator(".dk-right .dkn-sback .dk-back").first().click();
+  await backToLead(page);
   await expect(page.locator('.dkn-card .dkn-gh[data-desk2b-group="blocked"]')).toHaveCount(0);
   await expect(youN).toHaveText("2");
   await expect(strip.locator(".dk2b-chip.ask")).toHaveCount(0);

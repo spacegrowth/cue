@@ -120,11 +120,11 @@ test("the Desks menu: a long Desk name stops before its count and ends in “…
 test("an add-on's view shows what its head() gives there, and nothing when it has none", async ({ cue, page }) => {
   await cue.open("many-sessions");
   await page.evaluate(() => {
-    addOn.views.push({ id: "loops", label: () => "Loops", html: () => `<div class="board">loops page</div>`, head: () => `<button class="hchip">All loops 4</button>` });
+    addOn.views.push({ id: "extra", label: () => "Extra", html: () => `<div class="board">extra page</div>`, head: () => `<button class="hchip">All loops 4</button>` });
     addOn.views.push({ id: "plain", label: () => "Plain", html: () => `<div class="board">plain page</div>` });
     renderMain();
   });
-  await goView(page, "loops");
+  await goView(page, "extra");
   await expect(area(page).locator(".hv-area")).toHaveText("All loops 4");
   await expect(area(page).locator('[data-pj="toggle"]')).toHaveCount(0);
   await goView(page, "plain");

@@ -266,6 +266,9 @@ const KEPT_IN_PLACE = [[".dk-ipane [data-thread-for]", "threadFor", keptChat], [
   [".dk-rd[data-scroll-key]", "scrollKey", keptChat], [".dk-ptabs + .dk-pane[data-scroll-key]", "scrollKey", keptChat],
   [".dk-items > .dk-scroll[data-scroll-key]", "scrollKey", keptList], [".dkn-card > .dk-scroll[data-scroll-key]", "scrollKey", keptList],
   [".dk-prog > .dk-scroll[data-scroll-key]", "scrollKey", keptList],
+  // Up next, Parked and Done today under the Items card (desk/c.js deskCDrawer, #996): drawn afresh, their rows were
+  // taken out and put back on every background update.
+  [".dkn-dr > .dkn-dl[data-dkn-list]", "dknList", keptList],
   ["[data-chat][data-chat-keep]", "chatKeep", keptBoardChat], ["[data-sweep]", "sweep", keptSweep]];
 /** The chats kept by the last draw: their pulsing dots carry on as they are (app/render.js replayMotion). */
 let keptInPlace = [];

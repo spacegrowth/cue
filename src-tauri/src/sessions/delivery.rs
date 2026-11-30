@@ -78,7 +78,9 @@ impl Sessions {
     /// it keeps looking), or has stopped looking without a verdict (`!on`, the ring goes). True when the
     /// bubble changed.
     pub fn set_pending(&mut self, session_id: &str, text: &str, on: bool) -> bool {
-        match self.0.get_mut(session_id).and_then(|s| yours_mut(s, text)) {
+        // Looking out for it: the newest copy of those words is the one just sent (the same words sent twice are two
+        // to look out for, #990), not an earlier one Cue is still unsure about.
+        match self.0.get_mut(session_id).and_then(|s| if on && newest_yours(s, text).is_some() { newest_yours_mut(s, text) } else { yours_mut(s, text) }) {
             Some(e) if e.pending != on => {
                 e.pending = on;
                 true
@@ -192,8 +194,21 @@ fn yours_mut<'a>(s: &'a mut Session, text: &str) -> Option<&'a mut Exchange> {
     let unsettled = s.thread.iter().rposition(|e| e.role == "you" && (e.pending || e.unsent) && is_yours(e, text));
     match unsettled {
         Some(i) => s.thread.get_mut(i),
-        None => s.thread.iter_mut().rev().filter(|e| e.role == "you").take(3).find(|e| is_yours(e, text)),
+        None => newest_yours_mut(s, text),
     }
+}
+
+/// How many of your latest messages a settled one is looked for among.
+const RECENT_YOURS: usize = 3;
+
+/// Your newest message `text` among the last `RECENT_YOURS` of yours, settled or not.
+fn newest_yours<'a>(s: &'a Session, text: &str) -> Option<&'a Exchange> {
+    s.thread.iter().rev().filter(|e| e.role == "you").take(RECENT_YOURS).find(|e| is_yours(e, text))
+}
+
+/// The same, to change.
+fn newest_yours_mut<'a>(s: &'a mut Session, text: &str) -> Option<&'a mut Exchange> {
+    s.thread.iter_mut().rev().filter(|e| e.role == "you").take(RECENT_YOURS).find(|e| is_yours(e, text))
 }
 
 /// Keep the last few steps of a message's delivery record (enough for one send with its retries).

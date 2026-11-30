@@ -98,10 +98,10 @@ test("each queued row says what it waits for, in words; the item's page says the
   // Nothing in the list has hover text.
   await expect(page.locator(".dk-items [title]")).toHaveCount(0);
 
-  // Its page (no session has it: desk/c.js deskCItemBare): the line under its title says the same.
+  // Its page (no session has it: desk/c.js deskCItemBare): its header's quiet line (a1c241a979, #865) says the same.
   await queue(cue, "d4", { next_for: HOST, fresh_at: NOW + 20 * 60000 });
   await page.locator('.dk-items [data-desk-item="d4"]').click();
-  const meta = page.locator('.dk-right .dkn-sp[data-desk-page="item"] .dkn-ihead .dkn-smeta');
+  const meta = page.locator('.dk-right .dkn-sp[data-desk-page="item"] .dkh-m');
   await expect(meta).toHaveText("Next for host-lead · goes to a fresh session at 17:20");
   await queue(cue, "d4", {});
   await expect(meta).toHaveText("Any free session");

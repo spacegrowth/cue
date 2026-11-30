@@ -5,12 +5,13 @@ use crate::desk::hub::core::desk::{routable, shown, shown_name};
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskItem, Waiting};
 use super::block;
+use super::item_lines::item_lines;
 
 /// How `desk_summary` names a project's held route answers (`routes_held`, #248) for `desk_told`: this, then the project.
 pub(crate) const ROUTES_HELD: &str = "routes:";
 
 /// How a failed start of a new session for an item begins its `route_failed` (the error follows in brackets).
-const NEW_SESSION: &str = "a new session";
+pub(super) const NEW_SESSION: &str = "a new session";
 
 /// How a message reaches a project's lead (`desk_claim`).
 pub(crate) enum DeskClaim {
@@ -158,36 +159,14 @@ impl Hub {
     /// named "<project>-<id>", that holds it and is sent it. If it can't start, the item says why (and the lead is told).
     pub(crate) fn desk_start_new(self: &Arc<Self>, s: crate::desk::hub::core::desk::NewStart) {
         let s = &s;
-        let ready = |st: &Store| start_ready(st, s);
         // Claimed as starting since it was sent off (`DeskRun::new_starts`, #656): let go here when it won't start,
         // else once its session has it or couldn't start.
-        if !self.write(|st| ready(st) || { st.desk.run.new_starts.remove(&s.id); false }) { return; }
+        if !self.write(|st| start_ready(st, s) || { st.desk.run.new_starts.remove(&s.id); false }) { return; }
         let name = self.free_name(&format!("{}-{}", self.read(|st| st.desk.name_of(&s.project).to_string()), s.id));
-        // On a machine (the lead's `on:`, your choice on the item, or the Desk's setting: desk/hub/landing/remote_item.rs
-        // `start_place`, #597): it starts in the Desk's clone there, from the latest main (`desk_remote_starts`).
-        // Picked and claimed in one step (#661): two items starting at once on a Desk that spreads over several
-        // machines count each other, so they go to different ones. Only to a place that can do it (#1021): each place
-        // is asked what it has first, when Cue hasn't asked it lately.
-        let named = self.read(|st| st.desk.item(&s.id).filter(|i| i.start_on.is_none()).and_then(|i| i.on_machine.as_ref()).map(|o| o.machine.clone()));
-        self.desk_learn_fit(&s.project, named.as_deref(), false);
-        let (place, full) = self.write(|st| {
-            crate::desk::hub::landing::fit::on_moved(st, &s.id, now_ms());
-            claim_place(st, s)
-        });
-        if let Some(fx) = full {
-            return self.desk_done(fx);
-        }
+        let Some(place) = self.new_start_place(s) else { return };
         let on = place.clone().ok().flatten();
         let dir = self.new_start_dir(s, &place, &on);
-        // Its folder is one a session of the project already works in, or the one the lead named on a machine: trusted,
-        // as you trust it there.
-        // Its model (#620): the lead's on the route, else the Desk's default, else Claude Code's pick. Kept on the item,
-        // so its card says what it started on.
-        let asked = self.read(|st| st.desk.item(&s.id).map(|i| i.model.clone()).unwrap_or_default());
-        let model = if asked.is_empty() { crate::desk::model_pick::default_of(&s.project) } else { asked };
-        let opts = crate::hub::StartOpts { trust: true, machine: on.as_ref().map(|o| o.machine.clone()).unwrap_or_default(), extra: crate::desk::model_pick::flag(&model), ..Default::default() };
-        let agent = self.session_origin(&s.by_sid).and_then(|o| crate::hosted::Agent::named(&o.harness)).unwrap_or(crate::hosted::Agent::Claude);
-        let started = dir.and_then(|dir| crate::hub::start_hosted(self, agent, &dir, "", &name, &opts, &[]));
+        let (started, model) = self.new_start_session(s, dir, &on, &name);
         // Moved off a holder (#364): its hand-off note goes with it, one written since it took the item.
         let moved = self.read(|st| st.desk.item(&s.id).and_then(|it| crate::desk::hub::core::desk::moved_from_of(st, it)));
         let note = moved.as_ref().and_then(|(sid, from, _)| sid.as_deref().and_then(crate::db::handoff).filter(|k| !k.note.is_empty() && k.note_ms >= *from)).map(|k| k.note).unwrap_or_default();
@@ -198,30 +177,41 @@ impl Hub {
         }
         let sid = started.and_then(|v| v["session_id"].as_str().filter(|s| !s.is_empty()).map(str::to_string).ok_or_else(|| "it started without a session id".to_string()));
         let now = now_ms();
-        let fx = self.write(|st| {
-            let mut fx = crate::desk::hub::core::desk::Effects::default();
-            // Held by its session from here (or not started): the claim goes in the same step, so the item never
-            // reads as neither (#656).
-            st.desk.run.new_starts.remove(&s.id);
-            st.desk.run.start_machine.remove(&s.id);
-            if !ready(st) { return fx; }
-            // Kept off a place that can't do it (#1021): the lead hears why, unless its route said so.
-            if crate::desk::hub::landing::fit::start_note(st, &s.id, now) {
-                fx.items.push(s.id.clone());
-            }
-            let handoff = st.desk.item(&s.id).map(|it| crate::desk::hub::core::desk::handoff_words(it, &note, &last)).unwrap_or_default();
-            if let (Ok(_), Some(it)) = (&sid, st.desk.item_mut(&s.id)) {
-                it.model = if model.is_empty() { crate::desk::model_pick::DEFAULT.into() } else { model.clone() };
-            }
-            let given = sid.and_then(|sid| crate::desk::hub::core::desk::give_started(st, &s.id, &sid, (&s.by, &s.by_sid, &s.why), &handoff, now, &mut fx).map(|_| sid));
-            match given {
-                // Until its first turn ends, a route of the item to new finds it in this one (#656).
-                Ok(sid) => _ = st.desk.run.started_for.insert(s.id.clone(), (sid, now)),
-                Err(e) => start_failed(st, s, &e, now, &mut fx),
-            }
-            fx
-        });
+        let fx = self.write(|st| new_start_given(st, s, sid, &model, (&note, &last), now));
         self.desk_done(fx);
+    }
+
+    /// Where new start `s` goes: on a machine (the lead's `on:`, your choice on the item, or the Desk's setting:
+    /// desk/hub/landing/remote_item.rs `start_place`, #597): it starts in the Desk's clone there, from the latest main
+    /// (`desk_remote_starts`). Picked and claimed in one step (#661): two items starting at once on a Desk that spreads
+    /// over several machines count each other, so they go to different ones. Only to a place that can do it (#1021):
+    /// each place is asked what it has first, when Cue hasn't asked it lately. None: no room, its effects done.
+    fn new_start_place(&self, s: &crate::desk::hub::core::desk::NewStart) -> Option<Result<Option<crate::desk::copies::OnMachine>, String>> {
+        let named = self.read(|st| st.desk.item(&s.id).filter(|i| i.start_on.is_none()).and_then(|i| i.on_machine.as_ref()).map(|o| o.machine.clone()));
+        self.desk_learn_fit(&s.project, named.as_deref(), false);
+        let (place, full) = self.write(|st| {
+            crate::desk::hub::landing::fit::on_moved(st, &s.id, now_ms());
+            claim_place(st, s)
+        });
+        if let Some(fx) = full {
+            self.desk_done(fx);
+            return None;
+        }
+        Some(place)
+    }
+
+    /// New start `s`'s session started as `name` in folder `dir` (on machine `on`), and the model it was started on.
+    fn new_start_session(self: &Arc<Self>, s: &crate::desk::hub::core::desk::NewStart, dir: Result<String, String>, on: &Option<crate::desk::copies::OnMachine>, name: &str) -> (Result<Value, String>, String) {
+        // Its folder is one a session of the project already works in, or the one the lead named on a machine: trusted,
+        // as you trust it there.
+        // Its model (#620): the lead's on the route, else the Desk's default, else Claude Code's pick. Kept on the item,
+        // so its card says what it started on.
+        let asked = self.read(|st| st.desk.item(&s.id).map(|i| i.model.clone()).unwrap_or_default());
+        let model = if asked.is_empty() { crate::desk::model_pick::default_of(&s.project) } else { asked };
+        let opts = crate::hub::StartOpts { trust: true, machine: on.as_ref().map(|o| o.machine.clone()).unwrap_or_default(), extra: crate::desk::model_pick::flag(&model), ..Default::default() };
+        let agent = self.session_origin(&s.by_sid).and_then(|o| crate::hosted::Agent::named(&o.harness)).unwrap_or(crate::hosted::Agent::Claude);
+        let started = dir.and_then(|dir| crate::hub::start_hosted(self, agent, &dir, "", name, &opts, &[]));
+        (started, model)
     }
 
     /// The folder new start `s` begins in: `place`'s error if it can't, its own copy in the Desk's clone on machine `on`,
@@ -549,6 +539,32 @@ fn claim_place(st: &mut Store, s: &crate::desk::hub::core::desk::NewStart) -> (R
         st.desk.run.start_machine.insert(s.id.clone(), m);
     }
     (place, None)
+}
+
+/// New start `s`'s item given to its started session `sid` (on `model`, with the hand-off `note` and `last` words of
+/// the holder it moved off), or said as not started.
+fn new_start_given(st: &mut Store, s: &crate::desk::hub::core::desk::NewStart, sid: Result<String, String>, model: &str, (note, last): (&str, &str), now: u64) -> crate::desk::hub::core::desk::Effects {
+    let mut fx = crate::desk::hub::core::desk::Effects::default();
+    // Held by its session from here (or not started): the claim goes in the same step, so the item never
+    // reads as neither (#656).
+    st.desk.run.new_starts.remove(&s.id);
+    st.desk.run.start_machine.remove(&s.id);
+    if !start_ready(st, s) { return fx; }
+    // Kept off a place that can't do it (#1021): the lead hears why, unless its route said so.
+    if crate::desk::hub::landing::fit::start_note(st, &s.id, now) {
+        fx.items.push(s.id.clone());
+    }
+    let handoff = st.desk.item(&s.id).map(|it| crate::desk::hub::core::desk::handoff_words(it, note, last)).unwrap_or_default();
+    if let (Ok(_), Some(it)) = (&sid, st.desk.item_mut(&s.id)) {
+        it.model = if model.is_empty() { crate::desk::model_pick::DEFAULT.into() } else { model.to_string() };
+    }
+    let given = sid.and_then(|sid| crate::desk::hub::core::desk::give_started(st, &s.id, &sid, (&s.by, &s.by_sid, &s.why), &handoff, now, &mut fx).map(|_| sid));
+    match given {
+        // Until its first turn ends, a route of the item to new finds it in this one (#656).
+        Ok(sid) => _ = st.desk.run.started_for.insert(s.id.clone(), (sid, now)),
+        Err(e) => start_failed(st, s, &e, now, &mut fx),
+    }
+    fx
 }
 
 /// New start `s` can't go anywhere now: each place it may start has its number of the Desk's items at work (#711).
@@ -889,172 +905,6 @@ fn route_of(st: &Store, project: &str, s: &crate::sessions::Session, now: u64) -
     }
     r.push(')');
     r
-}
-
-/// Item `it`'s line in the Desk's block: in full (`full`: with when it's done, what you'll see and its files), else
-/// short (#818). With the routes it couldn't make (into `failed`) and what the lead is told of them (into `told`).
-fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec<(String, String)>, told: &mut Vec<String>) -> String {
-    let mut out = String::new();
-    let kind = if it.kind.is_empty() { "no kind yet" } else { &it.kind };
-    let status = match (it.stopped, it.loose.is_empty()) {
-        (true, false) => "stopped, not committed".into(),
-        (true, true) => "stopped".into(),
-        _ if !it.waiting.is_empty() => format!("waiting: {}", it.waiting),
-        _ if it.state == "held" => match it.held.as_ref().filter(|h| !h.2.is_empty()) {
-            Some(h) => format!("parked: {}", h.2),
-            None => "parked".into(),
-        },
-        _ => it.state.replace('_', " "),
-    };
-    out.push_str(&format!("- #{} {kind}: {} | {status}", it.id, it.title));
-    if let Some(h) = &it.holder {
-        out.push_str(&format!(" | held by {} ({})", h.name, h.kind));
-        if !it.crew.is_empty() {
-            out.push_str(&format!(" → {} (crew)", it.crew));
-        }
-    }
-    if let Some(n) = it.next_for.as_ref().filter(|_| it.holder.is_none()) {
-        out.push_str(&format!(" | next for {}", n.name));
-    }
-    // Cue is starting a new session for it (#656): taken, not waiting for a route.
-    if it.holder.is_none() && st.desk.run.new_starts.contains(&it.id) {
-        out.push_str(" | a new session is starting for it");
-    }
-    if let Some(a) = &it.after {
-        out.push_str(&format!(" | after #{a}"));
-    }
-    out.push_str(&crate::desk::hub::turn::features::feature_words(st, it));
-    if let Some((_, why)) = it.paused.as_ref().filter(|_| it.state == "paused") {
-        out.push_str(&if why.is_empty() { " | RESUME it when it should go on".to_string() } else { format!(" | paused: {why}") });
-    }
-    item_wait(st, it, &mut out);
-    item_question(st, it, full, &mut out);
-    if full { item_details(it, &mut out) } else { item_short(it, &mut out) }
-    item_refused(it, failed, told);
-    out
-}
-
-/// Item `it` (as shown) waiting on the user: what it waits on, said (#1136), so the lead can answer it (ANSWER) or
-/// bring it to the user without opening the session's chat. Its holder's question or card with its choices, the
-/// question its turn ended on, or the lead's own ASK; in its short line cut to a few hundred characters.
-fn item_question(st: &Store, it: &DeskItem, full: bool, out: &mut String) {
-    if it.state != "needs_you" {
-        return;
-    }
-    let lead = st.desk.lead.get(&it.project).map(|l| l.sid.as_str()).unwrap_or("");
-    let (who, text, choices) = match &it.ask {
-        Some(a) => {
-            let sid = a["sid"].as_str().unwrap_or("");
-            let who = if !lead.is_empty() && sid == lead { "your ASK" } else if a["kind"] == "question" { "its session asks" } else { "its session asks to allow" };
-            let choices: Vec<&str> = a["choices"].as_array().map(|c| c.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
-            (who, a["text"].as_str().unwrap_or("").to_string(), choices)
-        }
-        None => ("its session asks", it.latest.clone(), vec![]),
-    };
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if text.is_empty() {
-        return;
-    }
-    const SHORT: usize = 300;
-    let text = if !full && text.chars().count() > SHORT {
-        format!("{}… (SHOW: #{} for all of it)", text.chars().take(SHORT).collect::<String>(), it.id)
-    } else {
-        text
-    };
-    out.push_str(&format!(" | {who}: \"{text}\""));
-    if !choices.is_empty() {
-        out.push_str(&format!(" (choices: {})", choices.join(" / ")));
-    }
-}
-
-/// Item `it`'s own wait, said (#340): with nothing else shown it read as free to start, and was nudged by hand.
-/// Waiting for a slot with its session, or next for one (#798); one with no session yet is said as waiting for room.
-fn item_wait(st: &Store, it: &DeskItem, out: &mut String) {
-    if crate::desk::hub::turn::slots::waits(st, it) && !(it.holder.is_none() && it.room_wait) {
-        let m = crate::desk::hub::turn::slots::machine_of(st, it);
-        let n = crate::desk::hub::landing::remote_item::machine_cap(st, &it.project, &m).unwrap_or(0);
-        let on = if m.is_empty() { "this Mac".to_string() } else { crate::machines::display_name(&m) };
-        let to = it.holder.as_ref().or(it.next_for.as_ref()).map_or("a new session".to_string(), |h| h.name.clone());
-        out.push_str(&format!(" | waiting for a free slot on {on}, then to {to}: {n} of this Desk's items are at work there, its at once (the user's setting); it starts by itself as one finishes, in queue order"));
-    } else if it.state == "queued" && it.holder.is_none() && it.room_wait {
-        use crate::desk::hub::landing::remote_item::{machine_cap, start_places};
-        let places = start_places(st, it);
-        let each: Vec<String> = places.iter().map(|m| {
-            let name = if m.is_empty() { "this Mac".to_string() } else { crate::machines::display_name(m) };
-            format!("{name}: {}", machine_cap(st, &it.project, m).unwrap_or(0))
-        }).collect();
-        let name = crate::desk::hub::landing::remote_item::room_words(st, it).replace("This Mac", "this Mac");
-        out.push_str(&format!(" | waiting for room on {name} (the user's setting for this Desk's items at once there: {}): it starts by itself on whichever has room first, picked then", each.join(", ")));
-    } else if it.state == "queued" && it.tree_wait {
-        out.push_str(&format!(" | {}", crate::desk::hub::landing::trees::copy_wait(st, &it.project, &it.tree_wait_repo)));
-    } else if it.state == "working" && it.tree_wait && it.tree.is_none() {
-        // At work without a copy (#566): in line for the next free one.
-        out.push_str(&format!(" | at work where its holder is, in line for the next free copy of its repository ({}); COPY FIRST puts it first in that line", it.tree_wait_repo));
-    }
-}
-
-/// Item `it`'s short line, on (#818): only what the lead acts on without asking (SEE: for an item missing a line, a
-/// start that failed).
-fn item_short(it: &DeskItem, out: &mut String) {
-    if it.see.is_empty() {
-        out.push_str(" | no you'll see yet");
-    }
-    if it.done_when.is_empty() {
-        out.push_str(" | no done when yet");
-    }
-    if !it.start_failed.is_empty() {
-        out.push_str(&format!(" | couldn't start a new session: {}", it.start_failed));
-    }
-}
-
-/// Item `it`'s line, on: when it's done and what you'll see, its files, a start that failed.
-fn item_details(it: &DeskItem, out: &mut String) {
-    if !it.done_when.is_empty() {
-        out.push_str(&format!(" | done when: {}", it.done_when));
-    }
-    // Its plain line for the user (#382); an open one without it, or without its check, is said so, for the lead to SEE: it.
-    if !it.see.is_empty() {
-        out.push_str(&format!(" | you'll see: {}", it.see));
-    } else if it.state != "done" {
-        out.push_str(" | no you'll see yet");
-    }
-    if it.done_when.is_empty() && it.state != "done" {
-        out.push_str(" | no done when yet");
-    }
-    if !it.files.is_empty() {
-        // Its own files only (desk/hub/core/desk.rs), and a few of them: the rest as a count.
-        let more = it.files.len().saturating_sub(5);
-        let more = if more > 0 { format!(" +{more} more") } else { String::new() };
-        out.push_str(&format!(" | files: {}{more}", it.files.iter().take(5).cloned().collect::<Vec<_>>().join(", ")));
-    }
-    if !it.start_failed.is_empty() {
-        out.push_str(&format!(" | couldn't start a new session: {}", it.start_failed));
-    }
-}
-
-/// The routes, queues and reopens Cue couldn't make for item `it` (into `failed`), and what the lead is told of them.
-fn item_refused(it: &DeskItem, failed: &mut Vec<(String, String)>, told: &mut Vec<String>) {
-    if !it.route_failed.is_empty() {
-        failed.push((it.id.clone(), it.route_failed.clone()));
-        // Still new only when nobody holds it; else it stays where it is.
-        let stays = match &it.holder {
-            Some(h) => format!("It stays with {}.", h.name),
-            None => "It's still new.".to_string(),
-        };
-        let why = match it.route_failed.strip_prefix(NEW_SESSION) {
-            Some(e) => format!("Cue couldn't start a new session for #{}: {}. {stays}\n", it.id, e.trim().trim_start_matches('(').trim_end_matches(')')),
-            None => format!("Cue couldn't route #{} to \"{}\": no session of this project goes by that name. {stays}\n", it.id, it.route_failed),
-        };
-        told.push(why);
-    }
-    if !it.after_refused.is_empty() {
-        failed.push((it.id.clone(), it.after_refused.clone()));
-        told.push(format!("Cue couldn't queue #{} after {}: it started now. If the two would clash (the same files), say how to order them.\n", it.id, it.after_refused));
-    }
-    if !it.reopen_refused.is_empty() {
-        failed.push((it.id.clone(), it.reopen_refused.clone()));
-        told.push(format!("Cue didn't reopen #{}: {}.\n", it.id, it.reopen_refused));
-    }
 }
 
 #[cfg(test)]

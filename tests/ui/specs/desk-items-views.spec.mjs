@@ -4,6 +4,7 @@
 // the green with each one's line, the calls while away when Away is on; a row opens its item lit in place, back
 // returns to the lead's chat; narrow, Up next and Done today stack.
 import { test, expect, openDesk, deskPick } from "./cue.mjs";
+import { backToLead } from "./desk.mjs";
 
 const items = (page) => page.locator(".dkn-items");
 const card = (page) => items(page).locator(".dkn-card");
@@ -34,7 +35,7 @@ test("no List | Cards switch and no Strip | Line switch: Strip on every row, kep
 test("with no switch, the card's head over the rows reads Item and now, and Progress, and every row has its strip", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  await expect(card(page).locator(".dkn-th > span")).toHaveText(["Item and now", "Progress", ""]);
+  await expect(card(page).locator(".dkn-th > span")).toHaveText(["Item and now", "Progress", "", ""]);   // the ✓ its own column (4c16416df0, #915)
   const rows = card(page).locator(".dkn-row[data-desk-item]");
   const n = await rows.count();
   expect(n).toBeGreaterThan(0);
@@ -63,24 +64,14 @@ test("the items with sessions in the card; Up next, Done today and the calls whi
   const id = await first.getAttribute("data-desk-item");
   const at = await page.evaluate((id) => { const i = deskItem("cue", id); return clockAt(deskMs(i.done_at || i.updated)); }, id);
   await expect(first.locator(".dkn-a2 > span:last-child")).toHaveText(new RegExp(`(^|· )landed ${at.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
-  // No calls while Away is off; on, the calls since it went on.
-  await expect(card(page).locator('[data-desk2b-group="away"]')).toHaveCount(0);
+  // No calls in the card, Away on or off: since 9ae58da29f (#863) they come back in the lead's chat once Away goes off.
   await cue.change((st) => {
     const d = st.desk.projects.find((x) => x.project === "cue");
     const since = Math.min(...d.decisions.filter((c) => c.call).map((c) => c.at)) * 1000 - 1000;
     d.away = { on: true, active: true, ended: "", since, until: since + 9 * 3600000, budget: 10, spent: 1 };
   });
-  const n = await page.evaluate(() => deskAwayCalls(deskOf("cue")).length);
-  expect(n).toBeGreaterThan(0);
-  // Calls while away is a band of its own (desk-live, ac3d10347c), its heading folding it.
-  const fold = card(page).locator('.dkn-gh[data-desk2b-group="away"]');
-  await expect(fold).toHaveText(new RegExp(`^CALLS WHILE AWAY ${n}`));
-  if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
-  await expect(card(page)).toContainText(`${n} call${n === 1 ? "" : "s"} while away`);
-  await expect(card(page)).toContainText(/since \d\d:\d\d/);
-  // Away has no end time (#790): the line says what it spent of its budget, and an end time saved earlier isn't shown.
-  await expect(card(page).locator(".dk-aw-fold .dk-aw-w:not(.dk-aw-since)")).toHaveText("$1 of $10");
-  await expect(card(page)).not.toContainText(/till \d\d:\d\d/);
+  await expect(page.locator(".dk-items .dk-aw-sw")).toHaveAttribute("aria-pressed", "true");
+  await expect(card(page).locator('[data-desk2b-group="away"], .dk-aw-calls')).toHaveCount(0);
   // Up next and Done today side by side, under the card.
   const [c, nx, dn] = await Promise.all([card(page).boundingBox(), box(page, "next").boundingBox(), box(page, "done").boundingBox()]);
   expect(nx.y).toBeGreaterThan(c.y + c.height - 1);
@@ -96,7 +87,7 @@ test("a row opens its item, lit in place, and back goes to the lead's chat", asy
   const before = await row.boundingBox();
   await row.locator(".dkn-tt").click();
   const sp = page.locator(".dk-c > .dk-right .dkn-sp");
-  await expect(sp.locator(".dkn-smeta")).toContainText("#d3");
+  await expect(sp.locator(".dkh-k")).toHaveText("Feature #d3");   // the one header (a1c241a979, #865)
   // In the middle, left of Items, which stays where it is; the row lit in the same place.
   expect((await sp.boundingBox()).x).toBeLessThan((await items(page).boundingBox()).x);
   await expect(row).toHaveClass(/\bon\b/);
@@ -105,10 +96,10 @@ test("a row opens its item, lit in place, and back goes to the lead's chat", asy
   expect(after).toEqual(before);
   // A row in Up next opens its item too.
   await box(page, "next").locator('[data-desk-item="d4"]').click();
-  await expect(page.locator(".dk-c > .dk-right .dkn-sp .dkn-smeta")).toContainText("#d4");
+  await expect(page.locator(".dk-c > .dk-right .dkn-sp .dkh-k")).toHaveText("Bug #d4");
   await expect(box(page, "next").locator('[data-desk-item="d4"]')).toHaveClass(/\bon\b/);
   await expect(row).not.toHaveClass(/\bon\b/);
-  await page.locator(".dk-c > .dk-right .dkn-sback .dk-back").click();
+  await backToLead(page);
   await expect(page.locator(".dk-c > .dk-right .dkn-sp")).toHaveCount(0);
   await expect(page.locator(".dk-c > .dk2b-chat")).toBeVisible();
   await expect(items(page).locator(".dkn-row.on, .dkn-nx.on")).toHaveCount(0);

@@ -3,6 +3,16 @@ import { test, expect, deskAllSessions } from "./cue.mjs";
 // The Desk's name: since 692dc421 the lead's chat has no Desk name over it, so the open Desk is named in the top bar's
 // Desks chip (the one lit as open, pinned or not); its sessions list (All N sessions) heads with it too.
 const deskTitle = (page) => page.locator(".top .hv-chip.hot .hv-cn");
+// Since b19698047d the new-Desk sheet is four steps and a Ready page: Next on each, then Start Desk on Ready.
+async function startDesk(page) {
+  const sheet = page.locator(".nd"), go = sheet.locator('[type="submit"]');
+  for (const step of ["Step 2 of 4 · Tests and checks", "Step 3 of 4 · When it's done", "Step 4 of 4 · Crew", "Ready"]) {
+    await go.click();
+    await expect(sheet.locator(".nd-prog-t")).toHaveText(step);
+  }
+  await expect(go).toHaveText("Start Desk");
+  await go.click();
+}
 
 test("two named Desks share a folder, keep separate items, and rename independently", async ({ cue, page }) => {
   await cue.open("desk");
@@ -13,7 +23,7 @@ test("two named Desks share a folder, keep separate items, and rename independen
     await page.locator(".dh-add").click();
     await page.locator("#nd-folder").fill("/work/cue");
     await page.locator("#nd-name").fill(name);
-    await page.locator('.nd [type="submit"]').click();
+    await startDesk(page);
     await expect(page.locator(".nd")).toHaveCount(0);
     await expect(deskTitle(page)).toHaveText(name);
     await expect(page.locator(".dk2b-chat .dk-here")).toHaveCount(0);
@@ -57,7 +67,7 @@ test("a Desk can start in a folder with no recent project", async ({ cue, page }
   await page.locator(".nw-pop [data-desk-new-desk]").click();
   await page.locator("#nd-folder").fill("/work/brand-new");
   await page.locator("#nd-name").fill("codex-cue-desk-feature");
-  await page.locator('.nd [type="submit"]').click();
+  await startDesk(page);
   await cue.called("desk_start", { folder: "/work/brand-new", name: "codex-cue-desk-feature" });
   await expect(deskTitle(page)).toHaveText("codex-cue-desk-feature");
   await deskAllSessions(page);
@@ -73,7 +83,7 @@ test("deleting a Desk confirms what is removed and keeps its sessions", async ({
   await page.locator("[data-desk-new-desk]").click();
   await page.locator("#nd-folder").fill("/work/project");
   await page.locator("#nd-name").fill("My Desk");
-  await page.locator('.nd [type="submit"]').click();
+  await startDesk(page);
   await expect(deskTitle(page)).toHaveText("My Desk");
   // A Desk is deleted from Desks, not from its own header (#215).
   await deskAllSessions(page);
@@ -101,7 +111,7 @@ test("deleting a Desk closes selected sessions and protects shared or working se
   await page.locator("[data-desk-new-desk]").click();
   await page.locator("#nd-folder").fill("/work/project");
   await page.locator("#nd-name").fill("My Desk");
-  await page.locator('.nd [type="submit"]').click();
+  await startDesk(page);
   await cue.change((st) => {
     const d = st.desk.projects.find((x) => x.project === "desk-1");
     const base = st.sessions.find((x) => x.session_id === "lead-desk-1");
@@ -130,7 +140,7 @@ test("a deleted Desk and the sessions it closed are gone as the delete comes bac
   await page.locator("[data-desk-new-desk]").click();
   await page.locator("#nd-folder").fill("/work/project");
   await page.locator("#nd-name").fill("My Desk");
-  await page.locator('.nd [type="submit"]').click();
+  await startDesk(page);
   await expect(deskTitle(page)).toHaveText("My Desk");
   await cue.change((st) => st.desk.projects.push({ project: "desk-other", independent: true, name: "Other", workspace_project: "project", items: [], decisions: [], members: [] }));
   // The hub has deleted it when the command returns; its update to the window comes later (here: never).

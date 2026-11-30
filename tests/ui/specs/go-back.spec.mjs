@@ -5,12 +5,11 @@ import { test, expect } from "./cue.mjs";
 
 /** Where the window is: the view, and the Board's session or the Desk's open item. */
 const where = (page) => page.evaluate(() => ({ view, open: view === "desk" ? (deskOpen ? `${deskOpen.kind}:${deskOpen.id || deskOpen.sid}` : deskTab) : view === "board" ? active?.sid : null }));
-/** The desk scenario on the Board with session host open, the Desk's d5 open behind it, and a Loops view of the
- *  add-on's in the header (none here without it). Set up without a click: that's the history's first place. */
+/** The desk scenario on the Board with session host open and the Desk's d5 open behind it; Loops is in the header
+ *  (public code since 60d0765cd4, no longer an add-on's view). Set up without a click: that's the history's first place. */
 async function start(page, cue) {
   await cue.open("desk");
   await page.evaluate(() => {
-    addOn.views.push({ id: "loops", label: () => "Loops", html: () => '<div class="fake-loops">The loops</div>' });
     deskSelect("cue");
     deskOpenItem("d5");
     setActive(null, "host");
@@ -25,7 +24,7 @@ test("⌘[ and ⌘]: Board → Desk item → Loops, back twice, then forward", a
   await expect.poll(() => where(page)).toEqual({ view: "desk", open: "item:d5" });
   await expect(page.locator(".dk-right [data-desk-page]")).toHaveCount(1);
   await page.locator('.switch-view [data-view="loops"]').click();
-  await expect(page.locator(".fake-loops")).toBeVisible();
+  await expect(page.locator(".lpv")).toBeVisible();
 
   await page.keyboard.press("Meta+BracketLeft");
   await expect.poll(() => where(page)).toEqual({ view: "desk", open: "item:d5" });
@@ -40,7 +39,7 @@ test("⌘[ and ⌘]: Board → Desk item → Loops, back twice, then forward", a
   await page.keyboard.press("Meta+BracketRight");
   await expect.poll(() => where(page)).toEqual({ view: "desk", open: "item:d5" });
   await page.keyboard.press("Meta+BracketRight");
-  await expect(page.locator(".fake-loops")).toBeVisible();
+  await expect(page.locator(".lpv")).toBeVisible();
   // At the newest place: Forward stays.
   await page.keyboard.press("Meta+BracketRight");
   await page.waitForTimeout(100);
@@ -60,7 +59,7 @@ test("not while typing: ⌘[ in a box with words in it stays the box's; an empty
   await start(page, cue);
   await page.locator('.switch-view [data-view="desk"]').click();
   await expect.poll(() => where(page)).toEqual({ view: "desk", open: "item:d5" });
-  const box = page.locator(".dk-right .dk-box textarea");
+  const box = page.locator(".dk-right .dkn-spm textarea");
   await box.fill("half a thought");
   await page.keyboard.press("Meta+BracketLeft");
   await page.waitForTimeout(100);
@@ -74,11 +73,11 @@ test("not while typing: ⌘[ in a box with words in it stays the box's; an empty
 test("a mouse's back and forward buttons, and the menu's Go ▸ Back / Forward", async ({ page, cue }) => {
   await start(page, cue);
   await page.locator('.switch-view [data-view="loops"]').click();
-  await expect(page.locator(".fake-loops")).toBeVisible();
+  await expect(page.locator(".lpv")).toBeVisible();
   await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseup", { button: 3, bubbles: true })));
   await expect.poll(() => where(page)).toEqual({ view: "board", open: "host" });
   await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseup", { button: 4, bubbles: true })));
-  await expect(page.locator(".fake-loops")).toBeVisible();
+  await expect(page.locator(".lpv")).toBeVisible();
   // The menu's items say "go-back" / "go-forward" to the window (startup/window.rs); they step the same way.
   await page.evaluate(() => goStep(-1));
   await expect.poll(() => where(page)).toEqual({ view: "board", open: "host" });

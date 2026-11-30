@@ -139,7 +139,7 @@ fn a_note_with_no_holder_is_refused_for_the_lead() {
 }
 
 /// #861: ⌘↵ in an item's box. With its holder at work, a plain note is kept in Cue for its turn's end; one sent now
-/// ("note_now") goes at once and stops the turn it's on, so it reads it next.
+/// ("note_now") stops the turn it's on and goes the moment that turn ends (#1125), so it reads it next.
 #[test]
 fn a_note_sent_now_to_a_holder_at_work_goes_at_once() {
     let w = World::new();
@@ -160,10 +160,15 @@ fn a_note_sent_now_to_a_holder_at_work_goes_at_once() {
     w.hub().unhold(&sid);
     w.hub().desk_item_act(&it.id, "note_now", "Stop, 6px is right").unwrap();
     w.settle();
-    let sent = sent_to(&w, &sid);
-    assert_eq!(sent.len(), before + 1, "handed over now: {sent:?}");
-    assert!(sent.last().unwrap().starts_with(&format!("About #{} (Spacing): Stop, 6px is right", it.id)), "{sent:?}");
+    // Sent now to a Cue-run session at work (#1125): its turn is stopped first, nothing is handed over into it, and
+    // the note goes the moment that turn ends (as a stopped turn ends: failed, "[ede_diagnostic]").
     assert_eq!(w.hosted.interrupted(), [sid.clone()], "the turn it was on is stopped");
+    assert_eq!(sent_to(&w, &sid).len(), before, "not into the turn being stopped");
+    w.hosted_says(&sid, HostedEvent::TurnEnded { text: "[ede_diagnostic] stopped".into(), failed: true, cost_usd: 0.0, unprompted: false });
+    w.settle();
+    let sent = sent_to(&w, &sid);
+    assert_eq!(sent.len(), before + 1, "handed over as the turn ends: {sent:?}");
+    assert!(sent.last().unwrap().starts_with(&format!("About #{} (Spacing): Stop, 6px is right", it.id)), "{sent:?}");
     // On its Thread as a note of yours, as any other.
     assert_eq!(step(&w, &project, &it.id, "to ")["text"], "Stop, 6px is right");
 }

@@ -105,8 +105,9 @@ function landsSeg(p) {
 }
 /** One row as Settings' rows are: its name and a line of help on the left, its choice on the right. */
 const landsRow = (title, help, control, extra = "", attrs = "") => `<div class="ld-row${extra ? " stack" : ""}"${attrs}><div class="ld-line"><div class="ld-text"><div class="ld-label">${esc(title)}</div>${help ? `<div class="ld-hint">${help}</div>` : ""}</div><div class="ld-ct">${control}</div></div>${extra}</div>`;
-/** Your steps' names, for their one line: "[Build] app:build" is Build, a step with no name its command. */
-const landsStepNames = (text) => (text || "").split("\n").map((x) => x.trim()).filter(Boolean).map((x) => x.match(/^\[([^\]]+)\]/)?.[1] || x);
+/** Your steps' names, for their one line: "[Build] app:build" is Build, a step with no name its command. A shell's
+ *  `[ -f x ]` (a space after the bracket) is a command, not a name, as desk/lands.rs step_name reads it. */
+const landsStepNames = (text) => (text || "").split("\n").map((x) => x.trim()).filter(Boolean).map((x) => x.match(/^\[([^\s\]][^\]]*)\]\s*\S/)?.[1].trim() || x);
 /** Where an item works, or when an item waiting on another starts: a row as the others are. */
 const landsPart = (p) => ldfRow(LD_TITLES[p.key] || p.label, landsSeg(p), LD_HELP[p.key]?.[lands.set[p.key]] || "", p.key === "where" ? landsWhereNote() : "", ` data-ld-key="${esc(p.key)}"`);
 /** A steps box as tall as its steps (three lines while empty, five at most), so the screen stays short (#447). */
@@ -481,11 +482,12 @@ function landsPlanWarn() {
   const see = lands.tab === "runs" ? "" : `<button type="button" class="ld-lk" data-ld-tab="runs">See what runs</button>`;
   return `<div class="ld-warn" role="alert" data-ld-missing>${lines}<div class="ld-warn-t">No item lands until it's changed or the script is added.</div>${see}</div>`;
 }
-/** One step: its name, the command it runs, where it comes from and what it does beyond checking. */
+/** One step: its name, where it comes from and what it does beyond checking on one line (so the tab fits the screen
+ *  as every other tab does), then the command it runs. */
 function landsPlanStep(s) {
   const kind = LDP_KIND[s.kind] ? `<span class="dkw-tag ld-run-kind" data-ld-kind="${esc(s.kind)}">${esc(LDP_KIND[s.kind])}</span>` : "";
   const miss = (s.missing || []).map((m) => `<div class="ld-run-miss">Missing: ${esc(m.why)}</div>`).join("");
-  return `<div class="ld-run" data-ld-run="${esc(s.phase)}"><div class="ld-run-h"><b>${esc(s.name)}</b>${kind}</div><div class="ld-mono ld-run-cmd">${esc(s.cmd)}</div><div class="ld-hint">From ${esc(s.from)}</div>${miss}</div>`;
+  return `<div class="ld-run" data-ld-run="${esc(s.phase)}"><div class="ld-run-h"><b>${esc(s.name)}</b><span class="ld-hint">From ${esc(s.from)}</span>${kind}</div><div class="ld-mono ld-run-cmd">${esc(s.cmd)}</div>${miss}</div>`;
 }
 /** The What runs tab. */
 function landsPlanPane() {
@@ -569,7 +571,15 @@ function landsHeldApply(s) {
     // Its ways to land count too (#954): a save that changed only those has the same `set`.
     const key = (l) => JSON.stringify([l?.set, l?.ways ?? null, l?.way_default ?? null]);
     if ("lands" in h) { if (key(d.lands) === key(h.lands)) delete h.lands; else d.lands = h.lands; }
-    if (!("model" in h) && !("lands" in h)) landsHeld.delete(desk);
+    // Its machines too: ticked ones, their folders and how many at once show again when the screen opens before the update has them.
+    if ("machines" in h && d.machines) {
+      const ms = d.machines.machines || [], m = h.machines;
+      const has = JSON.stringify(d.machines.picked || []) === JSON.stringify(m.picked)
+        && ms.every((x) => (!(x.name in m.folders) || x.folder === m.folders[x.name]) && (!(x.name in m.at) || x.at_once === m.at[x.name]));
+      if (has) delete h.machines;
+      else { d.machines.picked = [...m.picked]; for (const x of ms) { if (m.folders[x.name]) x.folder = m.folders[x.name]; if (m.at[x.name]) x.at_once = m.at[x.name]; } }
+    }
+    if (!("model" in h) && !("lands" in h) && !("machines" in h)) landsHeld.delete(desk);
   }
 }
 /** Save: what you changed, applied together, then the screen closes. A part that couldn't be saved says so and
@@ -598,7 +608,7 @@ function landsSave() {
     const machine_folders = Object.fromEntries(mach.list.filter(Boolean).map((n) => [n, (mach.folders[n] || "").trim()]));
     const machine_at_once = Object.fromEntries(Object.keys(mach.at).map((n) => [n, mach.at[n] || 3]));
     jobs.push(invoke("desk_lands_set", { desk: a.desk, lands: { machines: mach.list, machine_folders, machine_at_once } }).then(
-      () => { a.was.mach = mach; },
+      () => { a.was.mach = mach; landsKeep(a.desk, "machines", { picked: mach.list, folders: machine_folders, at: machine_at_once }); },
       (e) => { throw `${e}`; },
     ));
   }

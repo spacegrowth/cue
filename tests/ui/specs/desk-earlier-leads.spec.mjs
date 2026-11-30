@@ -65,15 +65,16 @@ test("the new lead's first reply, to the hand-off that started it, stays in its 
   await cue.override("session_log_page", () => []);
   await cue.override("transcript_page", () => []);
   await cue.override("session_log", () => []);
-  await cue.override("desk_lead_before", ({ sid }) => (sid === "lead" ? { sid: "l23", name: "cue-desk-lead-23", at_ms: t - 2e3, handoff: true, count: 0, first_ms: 0, last_ms: 0, note: "HANDOFF-865e2bf4.md", cwd: "/tmp" } : null));
-  await cue.change((st) => {
+  await cue.override("desk_lead_before", ({ sid }, t) => (sid === "lead" ? { sid: "l23", name: "cue-desk-lead-23", at_ms: t - 2e3, handoff: true, count: 0, first_ms: 0, last_ms: 0, note: "HANDOFF-865e2bf4.md", cwd: "/tmp" } : null), t);
+  // `t` goes in as the page's argument: these functions run in the page, not here.
+  await cue.change((st, t) => {
     st.sessions.find((s) => s.session_id === "lead").thread = [
       { role: "you", text: "Carry on from the previous session's hand-off.\n\nRead its hand-off note at /tmp/HANDOFF-865e2bf4.md. Check it against git status, the branch and the files it names, and say briefly what still matches and what doesn't.", cue: true, kind: "handoff", at_ms: t },
       { role: "agent", text: "The hand-off note still matches what's here: main is at the installed commit, and three items wait for your check.", at_ms: t + 15e3 },
       { role: "you", text: "Why did the hand-off happen?", at_ms: t + 3600e3 },
       { role: "agent", text: "Cue asked for it: the old lead had grown past the Desk's mark.", at_ms: t + 3600e3 + 20e3 },
     ];
-  });
+  }, t);
   await openDesk(page);
   const chat = page.locator(".dk-chat");
   const band = chat.locator(".dk-hoff");

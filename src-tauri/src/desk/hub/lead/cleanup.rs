@@ -66,7 +66,7 @@ pub(crate) fn lead_words(it: &Item, name: &str, id: &str) -> String {
     }
     let mins = crate::desk::hub::stall::stall::STOP_WAIT_MS / 60_000;
     out.push_str(&format!(
-        "\nAnswer it yourself: ANSWER: #{id} | <a choice's number, or your own words>. Only if the user must decide: PASS: #{id} | <why>. Without either in {mins} minutes, it goes to the user."
+        "\nAnswer it yourself: ANSWER: #{id} | <a choice's number, or your own words>. Only if the owner must decide: PASS: #{id} | <why>. Without either in {mins} minutes, it goes to the owner."
     ));
     out
 }

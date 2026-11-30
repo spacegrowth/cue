@@ -25,7 +25,7 @@ button.tm-chip:hover { background: var(--panel-2); }
 
 /* Renaming a session: ✎ beside its name (on hover), and the name as an input while you edit it. */
 .rename-btn { width: 22px; height: 22px; border-radius: var(--radius-qp); font-size: var(--type-body); color: var(--muted); opacity: 0; transition: opacity 0.12s; }
-.ap-head:hover .rename-btn, .rename-btn:focus-visible { opacity: 1; }
+.ap-head:hover .rename-btn, .dkh:hover .rename-btn, .rename-btn:focus-visible { opacity: 1; }
 .rename-btn:hover { background: var(--panel-2); color: var(--ink); }
 .rename-in { width: 240px; padding: 4px 8px; border-radius: var(--radius-qp); border: 1.5px solid var(--accent); background: var(--panel); color: var(--ink); font: 600 var(--type-body) var(--sans); outline: none; }
 

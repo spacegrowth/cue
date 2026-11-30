@@ -349,7 +349,9 @@ test("a run whose lead is gone opens in Loops: its loop picked, that run on its 
   // The live run, picked in Runs, has its chat again.
   await side.locator('[data-lpv-run="r1"]').click();
   await expect(loop).toHaveAttribute("data-run", "r1");
-  await expect(page.locator('.lpv-mid [data-lp-chat="lead"]')).toBeVisible();
+  // Its chat is the middle of the page, open again: no Open its session over it (#1011, 1ec586339b).
+  await expect(page.locator('.lpv-mid .lpv-chat[data-scroll-key="lpv-chat:lead"]')).toBeVisible();
+  await expect(page.locator(".lpv-mid")).not.toContainText("Its chat has closed.");
 });
 
 test("two runs of one session: an older one opens in Loops on its own, with Open its chat to that session", async ({ cue, page }) => {
@@ -364,10 +366,9 @@ test("two runs of one session: an older one opens in Loops on its own, with Open
   await cue.change((st) => { st.sessions.find((x) => x.session_id === "lead").since_ms += 1000; });
   await expect(page.locator(".lpv-right")).toBeVisible();
   await expect(loop).toHaveAttribute("data-run", "rn13");
-  // Open its chat: that session's chat on the board.
-  await page.locator('.lpv-mid [data-lp-chat="lead"]').click();
-  await expect(page.locator(".switch-view button.on")).toHaveText("Board");
-  await expect(page.locator('.active-pane textarea[data-text="s:lead"]')).toBeVisible();
+  // Its chat is that session's chat, in the middle of the page: no Open its session over it (#1011, 1ec586339b).
+  await expect(page.locator('.lpv-mid .lpv-chat[data-scroll-key="lpv-chat:lead"]')).toBeVisible();
+  await expect(page.locator(".lpv-mid [data-lp-chat]")).toHaveCount(0);
   // A run whose session is gone has no Open its chat: nothing to open.
   await page.evaluate(() => addOn.openCrewPage("lead"));
   await page.locator('.crew-page .lp-band [data-lp-band-run="rn5"]').click();

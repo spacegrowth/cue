@@ -14,7 +14,7 @@ impl Hub {
     /// The round of a run that only reports is over (`checked`, or `judged`: no check command ran): nothing failed, it
     /// ends there; else what failed goes to the Desk lead and it ends. No Desk to tell (or several) stops it.
     /// `changed`: what a gate said of the files changed in its folder meanwhile (#994), told beside what it found.
-    pub(super) fn loop_report(&self, run: Run, checked: &crate::loop_check::Checked, judged: bool, changed: Option<&str>) {
+    pub(super) fn loop_report(self: &std::sync::Arc<Self>, run: Run, checked: &crate::loop_check::Checked, judged: bool, changed: Option<&str>) {
         let found: Vec<String> = run.rounds.iter().flat_map(|r| r.found.iter().cloned()).collect();
         let failed = !judged && !checked.pass();
         if found.is_empty() && !failed {
@@ -32,8 +32,7 @@ impl Hub {
         }
         // A FOUND line often is the check's failure in words: the check counts only when its lead found nothing.
         let n = if found.is_empty() { checked.failing.len().max(1) } else { found.len() };
-        let Some(h) = self.shared() else { return self.loop_stop_as(run, "error", "Couldn't tell the Desk lead: Cue isn't running a window.") };
-        match crate::desk::hub::lead::desk_send_cue(&h, &desk, &text, crate::sessions::Kind::Question) {
+        match crate::desk::hub::lead::desk_send_cue(self, &desk, &text, crate::sessions::Kind::Question) {
             Ok(_) => self.loop_reported(run, &format!("Told the Desk lead: {n} problem{}.", plural(n as u32))),
             Err(e) => self.loop_stop_as(run, "error", &format!("Couldn't tell the Desk lead: {}", first_line(&e))),
         }
@@ -43,20 +42,17 @@ impl Hub {
     /// Desk lead still gets what it found (kept from its cut-off turn by `keep_cut_off`), marked as stopped early, or
     /// that it stopped before it found anything. The stop stays yours to act on (more time, more spend); its reason
     /// says whether the lead was told.
-    pub(crate) fn loop_report_stopped(&self, id: &str) {
+    pub(crate) fn loop_report_stopped(self: &std::sync::Arc<Self>, id: &str) {
         let Some(mut run) = db::run(id).filter(|r| r.report && r.status == "stopped" && stops_early(&r.stop)) else { return };
         let found: Vec<String> = run.rounds.iter().flat_map(|r| r.found.iter().cloned()).collect();
         let told = match self.loop_desk(&run) {
             Err(why) => format!("Couldn't tell the Desk lead: {why}"),
             Ok(desk) => {
                 let text = stopped_message(&run, &found);
-                match self.shared() {
-                    None => "Couldn't tell the Desk lead: Cue isn't running a window.".to_string(),
-                    Some(h) => match crate::desk::hub::lead::desk_send_cue(&h, &desk, &text, crate::sessions::Kind::Question) {
-                        Ok(_) if found.is_empty() => "Told the Desk lead it stopped before finding anything.".to_string(),
-                        Ok(_) => format!("Told the Desk lead what it found by then: {} problem{}.", found.len(), plural(found.len() as u32)),
-                        Err(e) => format!("Couldn't tell the Desk lead: {}", first_line(&e)),
-                    },
+                match crate::desk::hub::lead::desk_send_cue(self, &desk, &text, crate::sessions::Kind::Question) {
+                    Ok(_) if found.is_empty() => "Told the Desk lead it stopped before finding anything.".to_string(),
+                    Ok(_) => format!("Told the Desk lead what it found by then: {} problem{}.", found.len(), plural(found.len() as u32)),
+                    Err(e) => format!("Couldn't tell the Desk lead: {}", first_line(&e)),
                 }
             }
         };

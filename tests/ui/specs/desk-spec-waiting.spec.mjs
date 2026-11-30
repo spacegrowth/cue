@@ -3,7 +3,7 @@
 // the Dispatcher panel's "Waits on you" (#200, #392: what waits on you, each opening its item), held steps (a tool
 // approval on an item's session waits on you as the item's ask, #299/#431), and answered asks leave the list.
 import { test, expect, openDesk } from "./cue.mjs";
-import { listOrder, statusOf } from "./desk.mjs";
+import { listOrder, statusOf, sinceOf } from "./desk.mjs";
 
 // Wide enough that the Dispatcher's panel stands beside its chat (narrower, it folds into the Now line).
 test.use({ viewport: { width: 1728, height: 1000 } });
@@ -34,7 +34,7 @@ test("a tool approval on an item's session waits on you as that item, and leaves
   });
   await openDesk(page);
   await expect.poll(() => waitingIds(page)).toEqual(["d1", "d2", "d5"]);
-  await expect(statusOf(page, "d5")).toHaveText("Needs your OK");
+  await expect(statusOf(page, "d5")).toHaveText("Asks: Allow npm test?" + await sinceOf(page, "d5"));   // one sentence since #896 (688d38d0ad)
   // B2: rows carry no answer buttons (asserted gone); Allow is on the item's page.
   await expect(page.locator('.dkn-card [data-desk-item="d5"] [data-desk-decision]')).toHaveCount(0);
   await page.locator('.dkn-card [data-desk-item="d5"] .dkn-tt').click();

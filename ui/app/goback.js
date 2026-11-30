@@ -52,9 +52,14 @@ function goNote() {
   const p = goPlace(), key = goKeyOf(p);
   if (key === goKey) return;
   goKey = key;
-  const went = Date.now() - goInputAt < GO_INPUT_MS && goPushedAt !== goInputAt && history.state?.cue;
+  // Read with no file open is no place of its own: the file then opened there takes its entry.
+  const was = goPlaces.get(goN), bare = was?.view === "read" && !was.read && p.view === "read";
+  const went = !bare && Date.now() - goInputAt < GO_INPUT_MS && goPushedAt !== goInputAt && history.state?.cue;
   if (went) { goPushedAt = goInputAt; goTop = ++goN; }
   goPut(p, went);
+  // Read's ‹ was drawn before this entry was made: it names the entry before this one now.
+  const rb = went && document.querySelector("[data-read-back]");
+  if (rb && typeof readBackName === "function") rb.innerHTML = `<span class="bg-back-ch">‹</span>${esc(readBackName())}`;
 }
 
 /** Back (-1) or Forward (+1): the web view's history steps, and its popstate puts the place back. Nothing past

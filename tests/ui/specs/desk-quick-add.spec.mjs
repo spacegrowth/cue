@@ -8,11 +8,12 @@ const deskActivityOpen = async (page) => {
   await page.evaluate(() => deskOpenActivity());
   return page.locator(".dk-moves");
 };
-import { listOrder, groupOf, statusOf, openMore, fullOf } from "./desk.mjs";
-/** Item `id` is open in the middle (desk/c.js): its session's chat or, with no session, its own page; its bar either way. */
+import { listOrder, groupOf, statusOf, openMore, fullOf, backToLead } from "./desk.mjs";
+/** Item `id` is open in the middle (desk/c.js): its session's chat or, with no session, its own page; its head either way
+ *  (the item's bar is its head since #865, a1c241a979). */
 const itemShown = async (page, id) => {
   await expect.poll(() => page.evaluate(() => deskOpen && [deskOpen.kind, deskOpen.id])).toEqual(["item", id]);
-  await expect(page.locator(".dk-right .dkn-sp .dkn-ib")).toHaveCount(1);
+  await expect(page.locator(".dk-right .dkn-sp .dkh")).toHaveCount(1);
 };
 
 // ---------- the quick-add line ----------
@@ -47,9 +48,10 @@ test("the quick-add line: Enter adds an item of no kind (the lead says which), t
   const row = page.locator(".dkn-items [data-desk-item]", { hasText: "Dark mode for the Desk" });
   await row.click();
   const pg = page.locator('.dk-right .dkn-sp[data-desk-page="item"]');
-  await expect(pg.locator(".dkn-ih1 .dkn-k")).toHaveCount(0);
-  await expect(pg.locator(".dkn-ih1")).toContainText("Dark mode for the Desk");
-  await expect(pg.locator(".dkn-smeta")).toHaveText("Nobody has it yet");
+  // No kind word before its number (#865: deskCItemBar's mark is "<Kind> #id" only for a bug, feature or task).
+  await expect(pg.locator(".dkh-k")).toHaveText(`#${await row.getAttribute("data-desk-item")}`);
+  await expect(pg.locator(".dkh-n")).toHaveText("Dark mode for the Desk");
+  await expect(pg.locator(".dkh-m")).toHaveText("Nobody has it yet");   // the header's quiet line since #865 (a1c241a979)
 });
 
 test("Add an item is one box and the picture button: no You'll see box; the lead writes it (#400)", async ({ page, cue }) => {
@@ -178,6 +180,9 @@ test("an item you add shows Adding… at once at Up next's foot, and its item ta
 test("an item you add glides down to Up next as a moss chip and becomes its row; none under reduced motion (#974, option D)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
+  // The test window turns CSS animations off (load.js ?still=1, cue.mjs); the row's words wait by a CSS animation, so
+  // motion is put back for this test, as desk-check-still and desk-ask-fold do.
+  await page.evaluate(() => { for (const st of document.querySelectorAll("style")) if (st.textContent.includes("animation:none!important")) st.remove(); });
   await page.evaluate(() => { window.qaGo = null; });
   await cue.override("desk_add", (args, _a, real) => new Promise((go) => { window.qaGo = () => go(real(args)); }));
   const line = page.locator('.dk-qa [data-qa="line"]');
@@ -234,8 +239,8 @@ test("⋯ in the head strip with an item open: the open pane closes and the pick
   await cue.open("desk");
   await openDesk(page);
   await page.locator('[data-desk-item="d6"]').click();
-  await page.locator(".dk-right .dkn-ib .dk-drop").click();
-  await expect(page.locator(".dk-right .dkn-ib .dk-drop.armed")).toHaveCount(1);
+  await page.locator(".dk-right .dkh-acts .dk-drop").click();
+  await expect(page.locator(".dk-right .dkh-acts .dk-drop.armed")).toHaveCount(1);
   await deskAllSessions(page);
   await page.locator(".dk-sessions [data-desk-change]").first().click();
   await expect(page.locator(".dk-pick h2")).toHaveText("Who runs this Desk?");
@@ -758,7 +763,9 @@ test("Desk handoff shows only the routing note in Desk and session chat", async 
   await page.evaluate(() => openSession("lead"));
   const sessionChat = page.locator("[data-chat]");
   await expect(sessionChat.locator(".cv-you-text", { hasText: "now runs Feature A's Desk" })).toHaveCount(0);
-  await expect(sessionChat.locator(".cue-msg", { hasText: "now runs Feature A's Desk" })).toHaveCount(1);
+  // On the Board too, Cue's messages leave the chat for the Activity tab beside it since #872 (4a46bf0b98).
+  await expect(sessionChat.locator(".cue-msg", { hasText: "now runs Feature A's Desk" })).toHaveCount(0);
+  await expect(sessionChat).toContainText("Earlier handoff");
   await expect(sessionChat).not.toContainText(/<desk|#193|abcdef|142k/);
   const sessionComposer = page.locator('textarea[data-text="s:lead"]');
   await sessionComposer.press("ArrowUp");
@@ -766,6 +773,8 @@ test("Desk handoff shows only the routing note in Desk and session chat", async 
   await sessionComposer.evaluate((el) => el.setSelectionRange(0, 0));
   await sessionComposer.press("ArrowUp");
   await expect(sessionComposer).toHaveValue("Earlier handoff");
+  await page.locator('[data-bg-tab="activity"][data-sid="lead"]').click();
+  await expect(page.locator(".bg-acts")).toContainText("now runs Feature A's Desk");
 });
 
 test("Cue's note on a lead's DONE it couldn't act on shows as one card from Cue, a line an item, without its words for the lead", async ({ page, cue }) => {
@@ -798,12 +807,13 @@ test("an item's pane: its words select and copy, its buttons don't", async ({ pa
   const sel = (loc) => loc.evaluate((el) => getComputedStyle(el).webkitUserSelect || getComputedStyle(el).userSelect);
   // An item its session has: the line over its chat (desk/c.js deskCSessChat).
   await page.locator('[data-desk-item="d2"]').click();
-  expect(await sel(page.locator('.dk-right .dkn-sp[data-desk-page="session"] .dkn-smeta'))).toBe("text");
+  // The quiet line under the Desk's one header since #865 (a1c241a979).
+  expect(await sel(page.locator('.dk-right .dkn-sp[data-desk-page="session"] .dkh-m'))).toBe("text");
   // One no session has yet: its own page, title and where it stands.
   await page.locator('[data-desk-item="d6"]').click();
   const pane = page.locator('.dk-right .dkn-sp[data-desk-page="item"]');
   expect(await sel(pane.locator("h1"))).toBe("text");
-  expect(await sel(pane.locator(".dkn-smeta"))).toBe("text");
+  expect(await sel(pane.locator(".dkh-m"))).toBe("text");
   expect(await sel(pane.locator("button").first())).toBe("none");
   const h1 = pane.locator("h1"), box = await h1.boundingBox();
   // Along its first line: with its number in front, the title can wrap (#134).
@@ -829,7 +839,7 @@ test("an interrupted assignment needs resume while a dependency stays queued", a
     items.find((i) => i.id === "d4").after = "d5";
   });
   const rows = page.locator(".dkn-items");
-  await pane.locator(".dkn-sback .dk-back").click();
+  await backToLead(page);
   // B2 (#666): still under WORKING, after what's at work, saying so; what waits after it says so too.
   expect(await groupOf(page, "d5")).toBe("WORKING");
   await expect(fullOf(page, "d5")).toHaveText("Stopped before it was done");
@@ -843,11 +853,14 @@ test("an interrupted assignment needs resume while a dependency stays queued", a
   await pane.locator('[data-desk-act="start_now"]').click();
   await cue.called("desk_item_act", { id: "d5", act: "start_now" });
   // A crew member's item: Resume only when that teammate isn't at work.
-  await page.locator(".dk-right .dkn-sback .dk-back").click();
+  await backToLead(page);
   await page.locator('[data-desk-item="d3"]').click();
   await itemShown(page, "d3");
   await expect(pane.locator('[data-desk-act="start_now"]')).toHaveCount(0);
-  await expect(pane.locator(".dk-more")).toHaveCount(0);
+  // At work, its ⋯ holds Pause since #982 (26621eef1a), and still no Resume.
+  await openMore(pane);
+  await expect(pane.locator('[data-desk-act="pause"]')).toHaveText("Pause");
+  await expect(pane.locator('[data-desk-act="start_now"]')).toHaveCount(0);
   await cue.change((st) => {
     st.sessions.find((s) => s.session_id === "lead").team.find((m) => m.agent_id === "id-search").state = "done";
     st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d3").state = "needs_resume";
@@ -866,14 +879,14 @@ test("an item the lead paused shows as paused and keeps its holder (#365)", asyn
     d5.paused = [Math.floor(Date.now() / 1000), "#9 is urgent"];
   });
   const rows = page.locator(".dkn-items");
-  // Under WORKING, saying who paused it.
-  expect(await groupOf(page, "d5")).toBe("WORKING");
+  // Under PAUSED (its own group, apart from Working, since #969, 27a69be2b5), saying who paused it.
+  expect(await groupOf(page, "d5")).toBe("PAUSED");
   await expect(fullOf(page, "d5")).toHaveText("Paused by the Desk lead");
   await rows.locator('[data-desk-item="d5"]').click();
   const pane = page.locator(".dk-right");
   await itemShown(page, "d5");
   await expect(pane.locator('[data-desk-act="start_now"]')).toHaveCount(0);
-  await pane.locator(".dkn-sback .dk-back").click();
+  await backToLead(page);
   // The lead's chat has no panel (692dc421), so no "1 item is paused." summary there; its row says it (above).
   await expect(page.locator('.dkn-items .dkn-row.on[data-desk-item="d5"]')).toHaveCount(0);
 });
@@ -903,19 +916,19 @@ test("a parked item sits in its own quiet group with a Start button; queued rows
   await expect(rows.locator('[data-desk-act="start_now"], [data-desk-act="park"]')).toHaveCount(0);
   await rows.locator('[data-desk-item="h1"]').click();
   const pane = page.locator('.dk-right .dkn-sp[data-desk-page="item"]');
-  await expect(pane.locator(".dkn-smeta")).toContainText("Parked");
+  await expect(pane.locator(".dkh-m")).toHaveText("Parked: starts when you press Start");   // the header's quiet line since #865 (a1c241a979)
   // Start out as its main button, Drop this item in its ⋯ (#847).
-  await expect(pane.locator('.dkn-ib .btn.primary[data-desk-act="start_now"]')).toHaveText("Start");
+  await expect(pane.locator('.dkh-acts .btn.primary[data-desk-act="start_now"]')).toHaveText("Start");
   await openMore(pane);
   await expect(pane.locator('.dk-moremenu [role="menuitem"]')).toHaveText(["Drop this item"]);
   await expect(pane.locator('[data-desk-act="park"]')).toHaveCount(0);
   // A queued item's page has Park too.
-  await page.locator(".dk-right .dkn-sback .dk-back").click();
+  await backToLead(page);
   // Parked is open, so Up next is folded: open it again (one at a time).
   await rows.locator('[data-desk-c-fold="next"]').click();
   await rows.locator('[data-desk-item="q7"]').click();
-  await openMore(page.locator(".dk-right .dkn-ib"));
-  await expect(page.locator('.dk-right .dkn-ib [data-desk-act="park"]')).toHaveText("Park");
+  await openMore(page.locator(".dk-right .dkh-acts"));
+  await expect(page.locator('.dk-right .dkh-acts [data-desk-act="park"]')).toHaveText("Park");
   // A press parks it.
   await page.locator('.dk-right [data-desk-act="park"]').first().click();
   await cue.called("desk_item_act", { id: "q7", act: "park" });
@@ -929,7 +942,7 @@ test("an item's page has no row of Start and Park buttons, only a ⋯ that opens
     d.items.push({ id: "q8", project: "cue", kind: "task", title: "Tidy the header", state: "queued", created: Date.now() / 1000, updated: Date.now() / 1000, holder: null, from: "you" });
   });
   await page.locator('.dkn-items [data-desk-item="q8"]').click();
-  const side = page.locator(".dk-right .dkn-ib");
+  const side = page.locator(".dk-right .dkh-acts");
   const more = side.locator(".dk-more");
   // Shut: the ⋯ alone, none of what's in it on show.
   await expect(more).toHaveCount(1);
@@ -953,7 +966,7 @@ test("an item's page has no row of Start and Park buttons, only a ⋯ that opens
   await expect(menu).toHaveCount(0);
   await more.click();
   await expect(menu).toHaveCount(1);
-  await page.locator(".dk-right .dkn-ih1").click();
+  await page.locator(".dk-right .dkh-t").click();
   await expect(menu).toHaveCount(0);
   await expect(more).toHaveAttribute("aria-expanded", "false");
   // A choice does what it says and shuts it.
@@ -983,7 +996,7 @@ test("a crew member's files and a session's turn: three then the rest, a click o
   await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
   await page.locator('.dk-right .dkn-stab[data-desk-c-stab="files"]').click();
   const turn = page.locator(".dk-right .dkn-sfiles .dk-pfiles");
-  await expect(turn.locator("h4")).toHaveText("Changed this turn · 1");
+  await expect(turn.locator("h4")).toHaveText("This turn · 1");   // the one Files tab's heading (f7f2492614)
   await turn.locator(".ib-file").click();
   await expect(page.locator(".dov-fh .dov-p")).toHaveText("cache.ts");
 });
@@ -1003,7 +1016,7 @@ test("written about an item ready to check, it's sent back with your words: off 
   await expect(page.locator(".dk-right .foot:not(.held) .composer textarea")).toHaveValue("");
   await itemShown(page, "d2");
   // Off Waiting on you: in Working.
-  await page.locator(".dk-right .dkn-sback .dk-back").click();
+  await backToLead(page);
   await expect.poll(() => groupOf(page, "d2")).toBe("WORKING");
   await expect.poll(() => listOrder(page)).toEqual(["# WORKING", "d3", "d2", "d5", "# WAITING ON YOU", "d1", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
   // One that doesn't go: the item stays open. (Its red line with why and Send again was on the deleted Thread.)

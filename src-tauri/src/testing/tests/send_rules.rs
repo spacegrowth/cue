@@ -14,12 +14,13 @@ use std::path::Path;
 const PRIMITIVES: [&str; 7] = ["type_into(", "send_direct(", "send_saved_hosted(", "send_to_hosted(", "send_to_hosted_held(", "hosted().send(", "send_to_session("];
 /// The lines that may call them, as (file, the call as written there). A file named with "*" may call `what` on any
 /// line: where the primitive is made (the terminal's keys, the hosted connections), or where your words are sent.
-const ALLOWED: [(&str, &str); 21] = [
+const ALLOWED: [(&str, &str); 22] = [
     // deliver itself, and typing a command
     ("hub/send.rs", "self.send_saved_hosted(session_id, typed, saved, busy, now, held)"),
     ("hub/send.rs", "self.send_direct(session_id, text, saved, now)"),
     ("hub/send.rs", "self.keys().type_into(&origin, "),
-    ("hub/send.rs", "self.send_to_hosted_held(session_id, typed, saved, busy, held)"),
+    // its turn over (a kept message went, #1125): no longer busy
+    ("hub/send.rs", "self.send_to_hosted_held(session_id, typed, saved, false, held)"),
     ("hub/send.rs", "self.keys().type_into(origin, command)"),
     ("hub/send.rs", "self.hosted().send(&origin.session_id, command)"),
     // the hosted half of deliver
@@ -29,6 +30,8 @@ const ALLOWED: [(&str, &str); 21] = [
     // a session's first message, started or resumed with it (its sender said whose it is first)
     ("hub/starting.rs", "h.send_to_hosted(&sid, message, saved, false)"),
     ("hub/resuming.rs", "h.hosted().send(&sid, message.trim())"),
+    // a fork, hosted since #892: what you asked it, after where it forked from
+    ("ipc/sessions.rs", "h.send_to_hosted(&sid, message, &[], false)"),
     // where the primitives are made
     ("terminal/*", "type_into("),
     ("hosted/*", "send("),

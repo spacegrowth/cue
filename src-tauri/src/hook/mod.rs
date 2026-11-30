@@ -456,9 +456,11 @@ fn guard(p: &Value, harness: &str) -> Option<()> {
     let tests = crate::desk::test_runs::command_of(&input).is_some_and(|c| crate::desk::test_runs::looks_like_tests(&c));
     // A shell command that only writes in the session's own scratch folder runs without a prompt (#720): nothing
     // you'd want to say yes to, and work left running while you're away mustn't wait on it.
+    // One sent to the background is left to its own prompt (scratch.rs): it runs on while later calls are checked.
     let scratch = harness == "claude"
         && hits.is_empty()
         && tool == "Bash"
+        && input.get("run_in_background").and_then(Value::as_bool) != Some(true)
         && input.get("command").and_then(Value::as_str).is_some_and(|c| scratch::only_writes_in_scratch(c, &cwd, &s(p, "session_id")));
     if hits.is_empty() && !edit && !git && !tests {
         if scratch {

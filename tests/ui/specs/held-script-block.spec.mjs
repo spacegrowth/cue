@@ -62,8 +62,9 @@ for (const scheme of ["light", "dark"]) {
     const chat = ".dk-right .act-card .req-cut", held = '.dk-items [data-held-row="held-1"] .req-cut';
     await expect(page.locator(chat)).toBeVisible();
     const c = await look(page, chat);
-    // The item opens in the list's place (B2, #666): back to the list, where the held steps are.
-    await page.locator(".dk-right .dk-back").click();
+    // The item opens beside the list, whose ‹ Items is hidden at this width (desk-c.css, 8bdfd866d7): the lead on the left
+    // leaves it, and the list's held steps are what's compared.
+    await page.locator(".dkn-lead[data-desk-c-lead]").click();
     await expect(page.locator(held)).toBeVisible();
     const h = await look(page, held);
     // The same block as the chat's.

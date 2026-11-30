@@ -8,6 +8,9 @@ use crate::desk::hub::core::desk::{Effects, resolve, secs, shown_name};
 use crate::desk::hub::turn::route::{By, decide, decide_call, note, route, waits_on};
 use crate::desk::hub::turn::heard::{designs_said, desk_line_start, holder_said, kind_of, new_item, replied, session_items};
 
+mod routing;
+use routing::{copy_line, route_line};
+
 /// The first "#id" in `text` that's an item of `project`.
 fn item_named(st: &Store, project: &str, text: &str) -> Option<String> {
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '#')).filter_map(|w| w.strip_prefix('#')).map(str::to_ascii_lowercase).find(|id| st.desk.item(id).is_some_and(|i| i.project == project))
@@ -417,150 +420,11 @@ fn loop_key(d: &crate::desk::parse::LoopDraft) -> String {
     format!("{}\n{}", d.project, d.folder)
 }
 
-/// The lead's ROUTE line (`#new`: the reply's last ITEM). On another machine (#500) only a new session starts there,
-/// and only a route made (not refused, so not answered) says on its item where it starts.
-#[allow(clippy::too_many_arguments)]
-fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (last_new, model_names, routed): (Option<&str>, Option<&[(String, String)]>, &crate::desk::hub::landing::other_repo::Found), now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
-    let Line::Route { id, to, after, why, kind, on, in_dir, model, repo, .. } = line else { return };
-    // As the line names it: what was looked up before the store was taken goes by it.
-    let said_id = id.clone();
-    let id = match last_new.filter(|_| id == "new") {
-        Some(n) => n.to_string(),
-        None => id,
-    };
-    let canon = st.desk.canon(&id);
-    let set = match crate::desk::hub::landing::remote_item::route_on(st, project, &canon, &to, on.as_deref(), in_dir.as_deref()) {
-        Err(no) => return answers.push(no),
-        Ok(set) => set,
-    };
-    // The lead's `on:` a machine that lacks what the item needs (#1021): it starts where the Desk's work lands.
-    let (set, moved) = match set {
-        Some(Some(o)) => match crate::desk::hub::landing::fit::on_instead(st, &canon, &o) {
-            Some((there, words)) => (Some(Some(there)), Some(words)),
-            None => (Some(Some(o)), None),
-        },
-        set => (set, None),
-    };
-    // Another repository on this Mac (#635): looked up before the store was taken.
-    let (in_repo, old_copy) = match repo.as_deref() {
-        None => (None, None),
-        Some(r) => {
-            let remote = set.as_ref().is_some_and(|s| s.as_ref().is_some_and(|o| !o.machine.is_empty()));
-            match crate::desk::hub::landing::other_repo::route_repo(st, &canon, &said_id, &to, r, routed, remote) {
-                Ok((r, old)) => (Some(r), old),
-                Err(no) => return answers.push(no),
-            }
-        }
-    };
-    // A repository on this Mac (#1126): its new session starts here, never where the Desk spreads its new sessions
-    // (another machine's clone of the Desk's own repository) nor where an earlier route sent it.
-    let set = if in_repo.is_some() && to.eq_ignore_ascii_case("new") { Some(Some(crate::desk::copies::OnMachine::default())) } else { set };
-    // The model a new session starts on (#620): only with -> new; named as Claude Code here names it.
-    let fresh = to.eq_ignore_ascii_case("new");
-    let model = match model.as_deref() {
-        None => None,
-        Some(_) if !fresh => return answers.push(format!("Refused: model: picks the model a new session starts on, so it goes with -> new. #{canon} wasn't routed.")),
-        Some(m) => {
-            let claude = st.sessions.get(by.sid).is_none_or(|s| s.origin.harness.is_empty() || s.origin.harness == "claude");
-            match crate::desk::model_pick::named(m, model_names.filter(|_| claude)) {
-                Ok(m) => Some(m),
-                Err(no) => return answers.push(format!("Refused: {no} #{canon} wasn't routed. Route it again with one of them, or without model: for the Desk's default.")),
-            }
-        }
-    };
-    let before = answers.len();
-    route_said(st, project, by, (id, to, after, why, kind), last_new, now, fx, answers);
-    if answers.len() == before && fresh {
-        if let Some(it) = st.desk.item_mut(&canon).filter(|i| i.project == project) {
-            it.model = model.unwrap_or_default();
-            fx.items.push(canon.clone());
-        }
-    }
-    // Said after the rest: a line here would read as the route refused.
-    let mut let_go = None;
-    if let (Some(r), true) = (in_repo, answers.len() == before) {
-        if let Some(it) = st.desk.item_mut(&canon).filter(|i| i.project == project) {
-            // Its empty copy of the repository it was in goes (#1126): it gets one of this one as its holder takes it,
-            // so where it starts, its copy and where it may edit are all this repository.
-            if let Some(c) = old_copy.as_ref().filter(|c| it.tree.as_ref().is_some_and(|t| t.path == c.path)) {
-                let gone = it.clone();
-                (it.tree, it.copy_failed, it.no_copy_wait) = (None, false, false);
-                fx.trees_gone.push(gone);
-                let_go = Some(format!("#{canon}'s copy of {} ({}) had no work in it and was let go: it works in a copy of {} from now on.", c.repo, c.path, r.repo));
-            }
-            it.in_repo = Some(r);
-            fx.items.push(canon.clone());
-        }
-    }
-    // A route to new that won't start where its Desk sends items, for want of something there (#1021): said why.
-    let unplaced = set.is_none() && fresh && answers.len() == before;
-    if let (Some(set), true) = (set, answers.len() == before) {
-        if let Some(it) = st.desk.item_mut(&canon) {
-            it.on_machine = set;
-            fx.items.push(canon.clone());
-        }
-    }
-    if let Some(w) = unplaced.then(|| crate::desk::hub::landing::fit::route_words(st, &canon)).flatten() {
-        answers.push(w);
-    }
-    if let Some(w) = moved.filter(|_| answers.len() == before) {
-        answers.push(w);
-    }
-    if let Some(w) = let_go {
-        answers.push(w);
-    }
-}
-
 /// An item named on a lead's line: `#new` is the reply's last ITEM (`last_new`), else its number from now.
 fn new_or_canon(st: &Store, id: &str, last_new: Option<&str>) -> String {
     match last_new.filter(|_| id == "new") {
         Some(n) => n.to_string(),
         None => st.desk.canon(id),
-    }
-}
-
-/// The lead's COPY line (`id`, `repo`, `branch`, `why`), its repository looked up in `repos` before the store was
-/// taken (desk/hub/landing/named_copy.rs); a refusal into `answers`.
-#[allow(clippy::too_many_arguments)]
-fn copy_line(st: &mut Store, project: &str, by: &By, (id, repo, branch, why): (String, String, String, String), repos: &[(String, Result<(String, String), String>)], now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
-    let found = repos.iter().find(|(r, _)| *r == repo).map(|(_, f)| f.clone()).unwrap_or_else(|| Err("Cue didn't look it up".into()));
-    match crate::desk::hub::landing::named_copy::copy_said(st, project, by, &id, found, &branch, &why, now, fx) {
-        Ok(pending) | Err(pending) => answers.push(pending),
-    }
-}
-
-/// The lead's ROUTE line (`id`, `to`, `after`, `why`, `kind`), `#new` naming the reply's last ITEM (`last_new`); what
-/// it's told of it into `answers`.
-#[allow(clippy::too_many_arguments)]
-fn route_said(st: &mut Store, project: &str, by: &By, line: (String, String, Option<String>, String, Option<String>), last_new: Option<&str>, now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
-    let (id, to, after, why, kind) = line;
-    // An old tag ("#d7k2") names the item by its number from now.
-    let id = if id == "new" { last_new.map(str::to_string) } else { Some(st.desk.canon(&id)) };
-    let Some(id) = id else {
-        answers.push("Refused: ROUTE #new has no ITEM line before it in this reply. You can add the ITEM: line first, or route the item by its number.".into());
-        return;
-    };
-    // After another Desk's item (#540): only one on the same code (desk/across.rs).
-    let after = match after.as_deref() {
-        Some("new") => last_new.map(str::to_string),
-        Some(a) => match crate::desk::across::named(st, project, a) {
-            Ok(a) => Some(a),
-            Err(why) => {
-                let a = crate::desk::across::split(a).1;
-                answers.push(format!("Refused: #{id} can't wait after #{a}: #{a} {why}. You can route #{id} without after:, or ask the user (ASK: #{id} | …)."));
-                return;
-            }
-        },
-        None => None,
-    };
-    // The lead says what it is as it routes it (before, so whoever takes it is told).
-    if let (Some(k), Some(it)) = (kind, st.desk.item_mut(&id).filter(|i| i.project == project)) {
-        it.kind = k;
-        fx.items.push(id.clone());
-    }
-    // A route made isn't answered: the lead knows what it said, and each answer costs it a turn.
-    if let Some(said) = route(st, project, by, &id, &to, after, &why, now, fx).filter(|s| !s.starts_with("Taken:")) {
-        answers.push(said);
     }
 }
 

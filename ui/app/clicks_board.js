@@ -62,8 +62,9 @@ const DRAWER_CLICKS = [
 function renameSession(rn) {
   renaming = rn.dataset.rename;
   draft(`rename:${renaming}`).text = sessionOf(renaming)?.name || "";
+  const inHead = !!rn.closest?.(".dkh");   // ✎ in a Desk page's header: its box there gets the cursor, not its row's
   renderMain();
-  const el = document.querySelector(".rename-in");
+  const el = document.querySelector(inHead ? ".dkh .rename-in" : ".rename-in");
   el?.focus(); el?.select();
 }
 const CARD_CLICKS = [

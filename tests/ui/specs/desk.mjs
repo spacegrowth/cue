@@ -10,12 +10,16 @@ export const listOrder = (page) => page.locator(".dkn-items .dkn-body > :not(.dk
 /** Item `id`'s group in Items: the head ("WAITING ON YOU", "WORKING", "UP NEXT", "DONE TODAY", …) it sits under, or null. */
 export const groupOf = async (page, id) => { const o = await listOrder(page); let g = null; for (const x of o) { if (x.startsWith("# ")) g = x.slice(2); else if (x === String(id)) return g; } return null; };
 
-/** A row's words of where it stands: Now on the card's rows, the line under the title in Up next and Done today. */
-export const statusOf = (page, id) => page.locator(`.dkn-items [data-desk-item="${id}"] :is(.dkn-now .dkn-nw, .dkn-now .dkn-nask, .dkn-a2 > span:last-child)`);
+/** A row's words of where it stands: the sentence under the title on the card's rows (no Now column since #896), the
+ *  line under the title in Up next and Done today. */
+export const statusOf = (page, id) => page.locator(`.dkn-items [data-desk-item="${id}"] :is(.dkn-t > .dkn-fl .dkn-full, .dkn-a2 > span:last-child)`);
 
-/** A card row's full line of where it stands (desk/c.js deskCFull, #810): its words in full, as the open row shows them
- *  (every row has it; only the open one shows it). */
-export const fullOf = (page, id) => page.locator(`.dkn-items [data-desk-item="${id}"] .dkn-xl .dkn-xs`);
+/** A card row's full line of where it stands (desk/c.js deskCLine, #810, #896): the sentence under its title, on every row. */
+export const fullOf = (page, id) => page.locator(`.dkn-items [data-desk-item="${id}"] .dkn-full`);
+
+/** " · since <time>" as item `id`'s sentence ends it (desk/b2.js deskB2Status): from when it last changed, in the window's
+ *  own clock words, so a sentence can be checked whole. */
+export const sinceOf = (page, id) => page.evaluate((id) => { const i = state.desk.projects.flatMap((d) => d.items || []).find((x) => String(x.id) === String(id)); return ` · since ${deskQHm(deskMs(i.updated))}`; }, id);
 
 /** The Desk run by host instead, so "lead" (with its crew) is a session in the list like any other. */
 export const crewNotLead = (cue) => cue.change((st) => { st.desk.projects.find((d) => d.project === "cue").lead = { sid: "host", name: "host-lead", state: "live" }; });
@@ -40,9 +44,22 @@ export async function openSessions(page) {
   await page.locator(".dk-sessions").waitFor();
   await deskSessionsSettled(page);
 }
+/** Back to the lead's chat from a page in its place (an item's, a session's), as you'd go: over 820px wide the page's
+ *  ‹ Items is left out on purpose (#865, 8bdfd866d7: the sessions column, the lead on top, is the way back), so this
+ *  clicks the lead's card there; at 820px or less ‹ back on the page is the only way back, so it clicks that. */
+export async function backToLead(page) {
+  const back = page.locator(".dk-right .dkn-sback .dk-back").first();
+  if (await back.isVisible()) await back.click();
+  else await page.locator(".dkn-side [data-desk-c-lead]").click();
+  // Landed: nothing open in the middle, the item's or session's page gone, the lead's chat shown.
+  await expect.poll(() => page.evaluate(() => deskOpen)).toBe(null);
+  await expect(page.locator('.dk-right .dkn-sp[data-desk-page="item"], .dk-right .dkn-sp[data-desk-page="session"]')).toHaveCount(0);
+  await page.locator(".dk-c > .dk2b-chat").waitFor();
+}
 /** Opens the ⋯ menu inside `scope` (an item's page) unless it's open already (#669): Start, Park and the rest are in it. */
 export async function openMore(scope) {
   const b = scope.locator(".dk-more").first();
   if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
   await expect(b).toHaveAttribute("aria-expanded", "true");
 }
+

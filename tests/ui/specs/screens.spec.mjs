@@ -18,12 +18,17 @@ const openSettings = async (page, tab) => {
 };
 /** world-team's ask (hub, a teammate of the lead), and its lead's chat with the team open. */
 const TEAM_ASK = "n1793984390004";
-/** The crew's tray on the box, open or closed as `open` says (it opens by itself while one waits on you). */
-const showTeam = async (page, open = true) => {
-  const b = page.locator("[data-mt-open]").first();
-  if ((await b.getAttribute("aria-expanded")) !== String(open)) await b.click();
+/** The lead's chat, hub's ask on its row in the agents list on the box (Deny and Allow on the row). */
+const ASK_ROW = '.ag-board .ag-row.need [data-act="allow"]';
+const openTeam = async (page) => { await openCard(page, TEAM_ASK); await page.locator(ASK_ROW).waitFor(); };
+/** hub's ask answered, its answer's state back (drawn before the shot is measured). */
+const answerTeam = async (page) => {
+  await page.locator(ASK_ROW).click();
+  await page.waitForFunction((id) => !state.items.some((i) => i.id === id), TEAM_ASK);
+  await expect(page.locator(".ag-board .ag-row.need")).toHaveCount(0);
 };
-const openTeam = async (page) => { await openCard(page, TEAM_ASK); await showTeam(page); };
+/** The Agents tab, the crew's done ones unfolded under its Crew line. */
+const crewDone = async (page) => { await page.locator('.stab[data-bg-tab="agents"]').click(); await page.locator('[data-ag-done="lead|crew"]').click(); };
 /** Text dropped on `sel`, as a selection dragged there drops it. */
 const dropOn = (page, sel, text) => page.evaluate(([sel, text]) => {
   const dt = new DataTransfer();
@@ -54,37 +59,36 @@ const SCREENS = {
   "shelf-parked": { scenario: "parked-ended", setup: (p) => p.locator('[data-shelf="parked"]').click(), done: (p) => p.locator('.prow.parked[data-session="guide"]').waitFor() },
   "shelf-closed": { scenario: "parked-ended", setup: (p) => p.locator('[data-shelf="closed"]').click(), done: (p) => p.locator('.prow.closed[data-session="lost2"]').waitFor() },
   "sessions-view": { scenario: "parked-ended", setup: async (p) => { await p.locator('[data-shelf="parked"]').click(); await p.locator('.sec-parked [data-lv="all"]').click(); }, done: (p) => p.locator('[data-sid="q2"]').first().waitFor() },
-  // A hosted lead's crew (docs/dev/cue-teams.md §4; world-team), its tray on the message box. team-closed: the tray one
-  // line high. team-ask: open on hub's ask (its ↪, Deny and Allow on its row), handoff's findings, docs ready, the
-  // finished ones folded. team-dark: the same, dark. team-open: that ask answered, the finished ones unfolded.
-  // team-review: the tray closed, handoff's review unfolded in Cue's bubble. team-diff: skill's Diff opens the lead's
-  // Files tab. team-commit-main: Commit on docs refused (its folder is on main), the reason under its row.
-  "team-closed": { scenario: "world-team", setup: async (p) => { await openCard(p, TEAM_ASK); await showTeam(p, false); }, done: (p) => p.locator('.crew-tray:not(:has(.crew-body)) [data-mt-open][aria-expanded="false"]').first().waitFor() },
-  "team-ask": { scenario: "world-team", setup: (p) => openTeam(p), done: async (p) => { await p.locator('.mt-row.need [data-act="allow"]').waitFor(); await expect(p.locator(".act-card")).toHaveCount(0); } },
-  "team-dark": { scenario: "world-team", setup: async (p) => { await p.emulateMedia({ colorScheme: "dark" }); await openTeam(p); }, done: (p) => p.locator('.mt-row.need [data-act="allow"]').waitFor() },
+  // A hosted lead's crew (docs/dev/cue-teams.md §4; world-team), its rows in the agents list on the message box (since
+  // afc989f8e3, which replaced the crew's tray; its one-line closed tray had no successor, so that shot went too).
+  // team-ask: hub's ask on its row (Deny and Allow), handoff and docs settled by Cue, the done ones not listed.
+  // team-dark: the same, dark. team-open: that ask answered, the Agents tab with the crew's done ones unfolded.
+  // team-review: handoff's review unfolded in Cue's bubble in Activity. team-diff: skill's Diff (from its row in the
+  // Agents tab) opens its files over the page. team-commit-main: Commit on docs refused (its folder is on main), the
+  // reason under its row.
+  "team-ask": { scenario: "world-team", setup: (p) => openTeam(p), done: async (p) => { await p.locator(ASK_ROW).waitFor(); await expect(p.locator(".act-card")).toHaveCount(0); } },
+  "team-dark": { scenario: "world-team", setup: async (p) => { await p.emulateMedia({ colorScheme: "dark" }); await openTeam(p); }, done: (p) => p.locator(ASK_ROW).waitFor() },
   "team-open": {
     scenario: "world-team",
-    setup: async (p) => { await openTeam(p); await p.locator('.mt-row.need [data-act="allow"]').click(); await expect(p.locator(".mt-row.need"), "answered: the tray drawn without it before N done opens (it scrolls the tray)").toHaveCount(0); await showTeam(p); await p.locator(".mt-done-line").click(); },
-    // The finished ones at the tray's end, scrolled into it (a late redraw can land after the unfold's own scroll).
-    done: async (p) => { await p.locator(".mt-done.open .mt-one").first().waitFor(); await expect(p.locator(".mt-row.need")).toHaveCount(0); await p.locator(".crew-body").evaluate((el) => { el.scrollTop = el.scrollHeight; }); },
+    setup: async (p) => { await openTeam(p); await answerTeam(p); await crewDone(p); },
+    done: (p) => p.locator(".bg-slot .ag-list .ag-row", { hasText: "skill" }).waitFor(),
   },
   "team-review": {
     scenario: "world-team",
-    setup: async (p) => { await openCard(p, TEAM_ASK); await showTeam(p, false); await p.locator(".cue-you", { hasText: "Asked for handoff's review" }).locator('[data-ask-open$=":review"]').click(); },
+    setup: async (p) => { await openTeam(p); await p.locator('.stab[data-bg-tab="activity"]').click(); await p.locator(".bg-slot .cue-you", { hasText: "Asked for handoff's review" }).locator('[data-ask-open$=":review"]').click(); },
     done: (p) => p.locator(".cue-you .mg-full", { hasText: "Recommendation" }).waitFor(),
   },
-  // team-diff: skill's Diff (one of its files in another repo, site) opens the lead's Files tab on its files, one
-  // list per repo. session-diff: a session's Files tab (the Desk's list), its count on the tab.
+  // team-diff: skill's Diff (one of its files in another repo, site) opens its files over the page.
+  // session-diff: a session's Files tab (the Desk's list), its count on the tab.
   "team-diff": {
     scenario: "world-team",
     setup: async (p) => {
       await openTeam(p);
       await p.evaluate(() => { CueBridge.world.session("lead").team.find((t) => t.name === "skill").files.push("/work/site/docs/team.md"); CueBridge.world.changed(0); });
-      await p.locator(".mt-done-line").click();
-      await p.locator(".mt-one", { hasText: "3 files" }).waitFor();
-      await p.locator('[data-mt-act="diff"][data-mt-agent="id-skill"]').click();
+      await crewDone(p);
+      await p.locator(".bg-slot .ag-row", { hasText: "skill" }).locator('.ag-acts [data-mt-act="diff"]').click();
     },
-    done: async (p) => { await p.locator(".dv-chip", { hasText: "skill's 3 files" }).waitFor(); await p.locator(".dv-repo h4", { hasText: "site" }).waitFor(); },
+    done: (p) => p.locator(".dov .dov-title", { hasText: "skill" }).waitFor(),
   },
   "session-diff": {
     scenario: "board-waiting",
@@ -94,12 +98,17 @@ const SCREENS = {
   },
   "team-commit-main": {
     scenario: "world-team",
-    // docs's review says commit with only a note (no change needed), so its row offers Commit: on Ask me (on Handle it
-    // Cue commits it itself).
-    setup: async (p) => { await p.evaluate(() => { CueBridge.world.session("lead").crew_commit = "wait"; CueBridge.world.changed(0); }); await openTeam(p);await p.locator('.mt-row [data-mt-act="commit"][data-mt-agent="id-docs"]').click(); },
+    // docs's review says commit with only a note (no change needed): on Ask me (on Handle it Cue commits it itself) its
+    // row opens its findings, Commit among their buttons.
+    setup: async (p) => {
+      await p.evaluate(() => { CueBridge.world.session("lead").crew_commit = "wait"; CueBridge.world.changed(0); });
+      await openTeam(p);
+      await p.locator('.ag-board .ag-w[data-key="ag:lead|id-docs"] .bg-name').click();
+      await p.locator('.ag-fx-acts [data-mt-act="commit"][data-mt-agent="id-docs"]').click();
+    },
     done: async (p) => { await p.locator(".mt-note", { hasText: "is on main" }).waitFor(); await p.locator('.mt-note [data-mt-act="branch"]').waitFor(); },
   },
-  // The crew's page (ui/team_page.js), from Open full › on the tray's line, across the window: hub asking, docs committed
+  // The crew's page (ui/team_page.js), across the window: hub asking, docs committed
   // to its crew/ branch (as the log says), handoff at work on the fix sent back, rows and skill as they are, spike set
   // aside: the lead's chat on the left with Needs you over its box, the list (The lead, the crew's rows) on the right.
   "team-page": {
@@ -113,7 +122,8 @@ const SCREENS = {
         CueBridge.world.changed(0);
       });
       await openCard(p, TEAM_ASK);
-      await p.locator('.crew-tray [data-cp-open="lead"]').click();
+      // No way in from the Board's chat since afc989f8e3 (no Open full): the add-on opens it, as here.
+      await p.evaluate(() => crewPageOpen("lead"));
     },
     done: async (p) => { await p.locator(".crew-page .cp-scroll .cp-card").nth(3).waitFor(); await expect(p.locator(".cp-done .mt-done-line")).toHaveText("2 done ›"); await p.locator(".cp-bar [data-act=allow]").waitFor(); },
   },
@@ -129,21 +139,22 @@ const SCREENS = {
         CueBridge.world.changed(0);
       });
       await openCard(p, TEAM_ASK);
-      await p.locator('.crew-tray [data-cp-open="lead"]').click();
+      // No way in from the Board's chat since afc989f8e3 (no Open full): the add-on opens it, as here.
+      await p.evaluate(() => crewPageOpen("lead"));
       await p.locator(".cp-done .mt-done-line").click();
     },
     done: async (p) => { await p.locator(".crew-page .cp-done .cp-row").nth(1).waitFor(); await p.locator(".cp-bar [data-act=allow]").waitFor(); },
   },
-  // How work goes out to the crew (ui/team_send.js). team-switch: the mode menu open from the tray's line, split on Always.
+  // How work goes out to the crew (ui/team_send.js). team-switch: Crew settings ▾ open from the lead's head, split on Always.
   // team-handout: a task dropped on the lead's card under Sessions, one of the files it names already rows's.
   "team-switch": {
     scenario: "world-team",
-    setup: async (p) => { await openCard(p, TEAM_ASK); await p.locator('.mt-row.need [data-act="allow"]').click(); await p.locator('[data-crew-menu="lead"]').click(); await p.locator('[data-team-sw="lead"][data-team-mode="on"]').click(); },
+    setup: async (p) => { await openTeam(p); await answerTeam(p); await p.locator('[data-crew-menu="head:lead"]').click(); await p.locator('[data-team-sw="lead"][data-team-mode="on"]').click(); },
     done: async (p) => { await expect(p.locator(".team-sw button.on").first()).toHaveText("Always"); await p.waitForFunction(() => CueBridge.called("team_mode").some((c) => c.args?.mode === "on")); },
   },
   "team-handout": {
     scenario: "world-team",
-    setup: async (p) => { await openCard(p, TEAM_ASK); await p.locator('.mt-row.need [data-act="allow"]').click(); await p.locator(".working[data-session='lead']").waitFor(); await dropOn(p, ".working[data-session='lead']", "Show the team's spend on the lead's card: ui/team.js and ui/board.js"); },
+    setup: async (p) => { await openTeam(p); await answerTeam(p); await p.locator(".working[data-session='lead']").waitFor(); await dropOn(p, ".working[data-session='lead']", "Show the team's spend on the lead's card: ui/team.js and ui/board.js"); },
     done: (p) => p.locator(".ho .ho-by", { hasText: "rows is changing it" }).waitFor(),
   },
   // Gone quiet (src-tauri/src/sessions/quiet.rs). team-quiet: hub stuck 20 minutes (Resume / Stop), rows 20 minutes into
@@ -151,10 +162,8 @@ const SCREENS = {
   "team-quiet": {
     scenario: "world-team",
     setup: async (p) => {
-      await openCard(p, TEAM_ASK);
-      await p.locator('.mt-row.need [data-act="allow"]').click();
-      await expect(p.locator(".mt-row.need"), "answered: drawn before the tray is scrolled").toHaveCount(0);
-      await showTeam(p);
+      await openTeam(p);
+      await answerTeam(p);
       await p.evaluate((ago) => {
         const st = CueBridge.world.state, lead = st.sessions.find((s) => s.session_id === "lead"), at = (n) => lead.team.find((t) => t.name === n);
         Object.assign(at("hub"), { quiet: "stuck", step_ms: st.now_ms - ago });
@@ -162,18 +171,15 @@ const SCREENS = {
         CueBridge.emit("state", CueBridge.world.snapshot());
       }, 20 * 60_000);
     },
-    // The goal and the decisions above them: the members' lines scrolled into the tray.
-    done: async (p) => { await p.locator(".mt-line", { hasText: "looks stuck" }).waitFor(); await p.locator(".crew-body").evaluate((el) => { el.scrollTop = el.scrollHeight; }); },
+    done: (p) => p.locator(".ag-board .bg-meta", { hasText: "looks stuck" }).waitFor(),
   },
   // team-waits: what Cue sends the lead once it's free, on the members' rows (never in the chat): skill's review waits
   // (Skip), docs's commit ask waits (Cue commits it through its lead: files Cue never saw).
   "team-waits": {
     scenario: "world-team",
     setup: async (p) => {
-      await openCard(p, TEAM_ASK);
-      await p.locator('.mt-row.need [data-act="allow"]').click();
-      await expect(p.locator(".mt-row.need"), "answered: drawn before the tray is scrolled").toHaveCount(0);
-      await showTeam(p);
+      await openTeam(p);
+      await answerTeam(p);
       await p.evaluate(() => {
         const st = CueBridge.world.state, lead = st.sessions.find((s) => s.session_id === "lead"), at = (n) => lead.team.find((t) => t.name === n);
         at("skill").state = "queued";
@@ -182,8 +188,7 @@ const SCREENS = {
         CueBridge.emit("state", CueBridge.world.snapshot());
       });
     },
-    // The goal and the decisions above them: the members' lines scrolled into the tray.
-    done: async (p) => { await p.locator(".mt-line", { hasText: "review waits for the lead" }).waitFor(); await p.locator(".mt-line", { hasText: "Cue asks its lead to commit it" }).waitFor(); await p.locator(".crew-body").evaluate((el) => { el.scrollTop = el.scrollHeight; }); },
+    done: async (p) => { await p.locator(".ag-board .bg-meta", { hasText: "review waits for the lead" }).waitFor(); await p.locator(".ag-board .bg-meta", { hasText: "Cue asks its lead to commit it" }).waitFor(); },
   },
   "agents-quiet": {
     scenario: "board-waiting",
@@ -214,7 +219,7 @@ const SCREENS = {
       await p.locator('.dkn-side [data-desk-chat-of="host"]').click();
       await p.locator('[data-desk-c-fold="done"]').click();
     },
-    done: async (p) => { await deskLayoutDrawn(p); await p.locator(".dk-c .dk-right .dkn-sp .ap-head").waitFor(); await p.locator('[data-desk-c-fold="done"][aria-expanded="false"]').waitFor(); },
+    done: async (p) => { await deskLayoutDrawn(p); await p.locator(".dk-c .dk-right .dkn-sp .dkh[data-desk-head=\"session\"]", { hasText: "host-lead" }).waitFor(); await p.locator('[data-desk-c-fold="done"][aria-expanded="false"]').waitFor(); },
   },
   "desk-layout-wide": { scenario: "desk", viewport: { width: 1800, height: 1095 }, setup: (p) => deskLayout(p), done: deskLayoutDrawn },
   "desk-layout-narrowest": { scenario: "desk", viewport: NARROWEST, setup: (p) => deskLayout(p), done: deskLayoutDrawn },

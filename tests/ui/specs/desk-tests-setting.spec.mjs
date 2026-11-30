@@ -1,6 +1,7 @@
-// Each Desk picks how much its sessions test (#780, desk/lands.rs "tests"): a Tests row in its settings with three
-// fixed choices, All tests (a new Desk's), Only what changed (Cue's own Desk) and Changed, all before done, and None
-// (#942: Cue stops its sessions' test commands).
+// Each Desk picks how much its sessions test (#780, desk/lands.rs "tests"): a Tests row in its settings with fixed
+// choices, All of them (a new Desk's), What they change (Cue's own Desk), Changed, then all, and No tests (#942: Cue
+// stops its sessions' test commands). Since a4d48475bb (option F of #943) it's the question "Should sessions write
+// tests?" on the Tests and checks tab, its choices in that order, saying Cue holds to it.
 // Saved with the rest by Save. At a laptop window and the smallest, light and dark.
 import { test, expect, openDesk, deskAllSessions } from "./cue.mjs";
 
@@ -11,11 +12,11 @@ const open = async (page, cue) => {
   await openDesk(page);
   await deskAllSessions(page);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
-  // On the More tab (#913).
-  await page.locator('.ld-dialog [data-ld-tab="more"]').click();
+  // On the Tests and checks tab (a4d48475bb).
+  await page.locator('.ld-dialog [data-ld-tab="tests"]').click();
   return page.locator(".ld-dialog");
 };
-const row = (dlg) => dlg.locator(".ld-row", { has: dlg.page().locator(".ld-label", { hasText: /^Tests$/ }) });
+const row = (dlg) => dlg.locator('.ld-q[data-ld-key="tests"]');
 
 for (const [name, size] of [["a laptop window", { width: 1440, height: 900 }], ["the smallest window", { width: 900, height: 600 }]]) {
   for (const scheme of ["light", "dark"]) {
@@ -24,10 +25,11 @@ for (const [name, size] of [["a laptop window", { width: 1440, height: 900 }], [
       await page.emulateMedia({ colorScheme: scheme });
       const dlg = await open(page, cue);
       const tests = row(dlg);
-      await expect(tests.locator(".ld-seg button")).toHaveText(["All tests", "Only what changed", "Changed, all before done", "None"]);
-      await expect(tests.locator("button.on")).toHaveText("Only what changed");
-      // One line of help, as each row of Settings has (#913).
-      await expect(tests.locator(".ld-hint")).toHaveText("Sessions run the tests for what they changed.");
+      await expect(tests.locator(".ld-label")).toHaveText("Should sessions write tests?Cue holds to it");
+      await expect(tests.locator(".ld-seg button")).toHaveText(["No tests", "What they change", "Changed, then all", "All of them"]);
+      await expect(tests.locator("button.on")).toHaveText("What they change");
+      // One line of help, as each row of Settings has (#913): what Cue stops (#942).
+      await expect(tests.locator(".ld-hint")).toHaveText("Cue stops a run of the whole suite; tests for what changed run.");
       // Fixed choices only: no box to type a command in.
       await expect(tests.locator("textarea, input")).toHaveCount(0);
       await tests.scrollIntoViewIfNeeded();
@@ -44,21 +46,21 @@ test("a pick is saved by Save with the rest, and shows next time", async ({ page
   const dlg = await open(page, cue);
   const tests = row(dlg);
   await tests.locator('[data-ld-pick="changed_full"]').click();
-  await expect(tests.locator("button.on")).toHaveText("Changed, all before done");
+  await expect(tests.locator("button.on")).toHaveText("Changed, then all");
   await expect(dlg.locator(".ld-foot")).toContainText("Unsaved changes");
   expect(await cue.calls("desk_lands_set")).toHaveLength(0);
   await dlg.locator('[data-ld="save"]').click();
   await expect(dlg).toHaveCount(0);
   await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args.lands).toMatchObject({ tests: "changed_full" });
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
-  await expect(row(page.locator(".ld-dialog")).locator("button.on")).toHaveText("Changed, all before done");
+  await expect(row(page.locator(".ld-dialog")).locator("button.on")).toHaveText("Changed, then all");
 });
 
 test("None says Cue stops test commands, and is saved", async ({ page, cue }) => {
   const dlg = await open(page, cue);
   const tests = row(dlg);
   await tests.locator('[data-ld-pick="none"]').click();
-  await expect(tests.locator(".ld-hint")).toHaveText("Sessions run no tests. Cue stops a test command.");
+  await expect(tests.locator(".ld-hint")).toHaveText("Cue stops any test a session starts. Nothing is tested.");
   await dlg.locator('[data-ld="save"]').click();
   await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args.lands).toMatchObject({ tests: "none" });
 });

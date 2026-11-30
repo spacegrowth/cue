@@ -1025,7 +1025,8 @@ test.describe("a hosted lead's crew: the Crew switch, /crew, a task dropped on t
     await expect(dov.locator(".dov-title")).toHaveText("skill");
     await expect(dov.locator(".dov-sub")).toHaveText("Diff so far");
     await expect(dov.locator(".dov-f .dov-p")).toHaveText(["skills/team/SKILL.md", "skills/team/review.md"]);
-    await expect(dov.locator(".dov-lines .add").first()).toBeVisible();
+    // An added line ("a", as the overlay draws it: diff.js dvLines; ".add" matched nothing, as fa646d7cbe found).
+    await expect(dov.locator(".dov-lines .a").first()).toBeVisible();
     await dov.locator(".dov-f").nth(1).click();
     await expect(dov.locator(".dov-fh .dov-p")).toHaveText("skills/team/review.md");
     // Never the Files tab under it: the tab you were on stays.

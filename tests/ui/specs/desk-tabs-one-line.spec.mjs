@@ -1,6 +1,6 @@
 // One line at the tabs in every Desk chat (#827), and since option A of the calmer tabs (#935) it is the one under them,
-// where the chat starts: no line over the tabs. Whatever sits right above them (an item's bar with Looks right and Send
-// back) drops its bottom line, as the lead's heading does.
+// where the chat starts: no line over the tabs. Whatever sits right above them (an item's own head, which since
+// 8bdfd866d7 / #865 has its bar under it only with more to say) drops its bottom line, as the lead's heading does.
 import { test, expect, openDesk } from "./cue.mjs";
 
 /** The visible horizontal lines from the 60px above the tabs down to their top edge, in the right side. */
@@ -26,9 +26,9 @@ for (const scheme of ["light", "dark"]) for (const size of [{ width: 1440, heigh
     await openDesk(page);
     await expect.poll(() => linesOver(page, ".dk-right .dk-ptabs")).toHaveLength(0);
     expect(await lineUnder(page, ".dk-right .dk-ptabs")).toBe("solid");
-    // An item with its bar (Looks right, Send back) over its holder's chat.
+    // An item with its own head over its holder's chat (Looks right and Send back are at the chat's foot since #883).
     await page.locator('.dk-items .dk-it[data-desk-item="d2"]').first().click();
-    await expect(page.locator(".dk-right .dkn-sp > .dkn-ib")).toBeVisible();
+    await expect(page.locator(".dk-right .dkn-sp > .dkh .dkh-n")).toHaveText("Quick phrases at the right of Send");
     await page.setViewportSize(size);
     await expect.poll(() => linesOver(page, ".dk-right .dkn-stabs")).toHaveLength(0);
     expect(await lineUnder(page, ".dk-right .dkn-stabs")).toBe("solid");

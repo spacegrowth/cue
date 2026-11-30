@@ -1,8 +1,10 @@
 // A mocks item waiting for you to check lists its options, A, B… or M1, M2…, each with what it is and a Pick (#445).
 // A pick closes the mocks item and makes its build item for the lead to route; its chat is for comments on the mocks.
-// The options are in the bar over the item's chat (#748), its mocks a click away there. They come only from its
+// The options are in the bar at the foot of the item's chat (deskCHowTo, "Pick one", since 8bdfd866d7 / #865), its mocks
+// a click away in the item's head. They come only from its
 // IF PICKED: lines (#859): a reply's lines that only look like options never make a Pick.
 import { test, expect, openDesk } from "./cue.mjs";
+import { backToLead } from "./desk.mjs";
 
 const patchItem = (cue, id, patch) => cue.change((st, [k, p]) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === k), p); }, [id, patch]);
 const plan = (option, title = "") => ({ option, kind: "feature", title, see: "", done_when: "", by: "new" });
@@ -15,14 +17,14 @@ test("a mocks-only item lists its options M1, M2 with a Pick each; a pick closes
   const text = "Two ways on the canvas: https://claude.ai/artifact/MOCKS\n- **M1**: a strip under the header\n- **M2** — a card in the list\nPick one: M1 or M2.";
   await patchItem(cue, "d5", { state: "to_check", title: "Mocks: working items", designs: "", made: ["https://claude.ai/artifact/MOCKS"], finish: { step: "checked", at: Date.now(), mocks: true }, next: [plan("M1", "Build: working items (option M1)"), plan("M2", "Build: working items (option M2)")], said: [{ at: Date.now(), by: "host-lead", text }] });
   await page.locator('.dkn-items [data-desk-item="d5"] .dkn-tt').click();
-  const head = page.locator(".dk-right .dkn-ib");
-  const opts = head.locator(".dkn-ibopts li");
+  const head = page.locator(".dk-right .dkn-hc");
+  const opts = head.locator(".dkn-hco li");
   await expect(opts).toHaveCount(2);
   await expect(opts.locator(".dk-optk")).toHaveText(["M1", "M2"]);
   await expect(opts.locator(".dk-optw")).toHaveText(["a strip under the header", "a card in the list"]);
   await expect(opts.locator('[data-desk-act="pick"]')).toHaveText(["Pick", "Pick"]);
-  // Its mocks a click away in the bar.
-  await expect(head.locator(".dkn-ibmocks")).toContainText("Open the mocks");
+  // Its mocks a click away in the item's head (8bdfd866d7, #865).
+  await expect(page.locator('.dk-right .dkh-acts .dk-dlink')).toHaveText("Open the mocks ↗");
   await expect(page.locator(".dk-right [title]")).toHaveCount(0);
   // Its chat's box says what every chat's does (#1099); the pick is the button.
   await expect(page.locator(".dk-right .dkn-spm textarea")).toHaveAttribute("placeholder", "Reply…");
@@ -33,7 +35,7 @@ test("a mocks-only item lists its options M1, M2 with a Pick each; a pick closes
   }
   await opts.nth(1).locator('[data-desk-act="pick"]').click();
   await cue.called("desk_item_act", { id: "d5", act: "pick", text: "M2" });
-  await expect(head.locator(".dkn-ibopts")).toHaveCount(0);
+  await expect(head.locator(".dkn-hco")).toHaveCount(0);
   const n = (await items(page)).find((i) => i.id === "d5").built_as;
   expect((await items(page)).find((i) => i.id === n).title).toBe("Build: working items (option M2)");
 });
@@ -43,11 +45,11 @@ test("options listed one to a line make Picks only with IF PICKED: lines for the
   await openDesk(page);
   await patchItem(cue, "d5", { state: "to_check", designs: "https://claude.ai/artifact/MOCKS", next: [plan("A"), plan("B"), plan("C")], said: [{ at: Date.now(), by: "host-lead", text: "On the canvas:\nA: rows\nB) cards\nC — a table" }] });
   await page.locator('.dkn-items [data-desk-item="d5"] .dkn-tt').click();
-  const opts = page.locator(".dk-right .dkn-ib .dkn-ibopts li");
+  const opts = page.locator(".dk-right .dkn-hc .dkn-hco li");
   await expect(opts.locator(".dk-optk")).toHaveText(["A", "B", "C"]);
   await expect(opts.locator(".dk-optw")).toHaveText(["rows", "cards", "a table"]);
   await patchItem(cue, "d5", { next: [plan("A")], said: [{ at: Date.now(), by: "host-lead", text: "A: the one way, on the canvas." }] });
-  await expect(page.locator(".dk-right .dkn-ib .dkn-ibopts")).toHaveCount(0);
+  await expect(page.locator(".dk-right .dkn-hc .dkn-hco")).toHaveCount(0);
   await expect(page.locator(".dk-right .dkn-spm textarea")).toHaveAttribute("placeholder", "Reply…");
 });
 
@@ -59,13 +61,13 @@ test("a reply with option-like bullets and no IF PICKED: lines makes no Picks (#
   const text = "Done, the box moved:\n- D3 it stays just above the list\n- D4: the header keeps its height\n- **E1** — the menu opens down\n1. built\n2. tested\n\nWhich one should I pick up next: D3 or D4?";
   await patchItem(cue, "d5", { state: "to_check", title: "Mocks: the box", designs: "https://claude.ai/artifact/MOCKS", next: [], said: [{ at: Date.now(), by: "host-lead", text }] });
   await page.locator('.dkn-items [data-desk-item="d5"] .dkn-tt').click();
-  await expect(page.locator(".dk-right .dkn-ib")).toBeVisible();
-  await expect(page.locator(".dk-right .dkn-ibopts")).toHaveCount(0);
+  await expect(page.locator(".dk-right .dkh-n")).toHaveText("Mocks: the box");
+  await expect(page.locator(".dk-right .dkn-hco")).toHaveCount(0);
   await expect(page.locator('.dk-right [data-desk-act="pick"]')).toHaveCount(0);
   await expect(page.locator(".dk-right .dkn-spm textarea")).toHaveAttribute("placeholder", "Reply…");
   // The same reply with IF PICKED: lines for D3 and D4: those two, named from its lines, and not E1, 1 or 2.
   await patchItem(cue, "d5", { next: [plan("D4", "Keep the header"), plan("D3", "Box above the list")] });
-  const opts = page.locator(".dk-right .dkn-ib .dkn-ibopts li");
+  const opts = page.locator(".dk-right .dkn-hc .dkn-hco li");
   await expect(opts.locator(".dk-optk")).toHaveText(["D3", "D4"]);
   await expect(opts.locator(".dk-optw")).toHaveText(["Box above the list", "the header keeps its height"]);
 });
@@ -95,7 +97,7 @@ test("three options with the middle one suggested: all three get a Pick in the i
     st.sessions.find((x) => x.session_id === "host").thread = [{ role: "you", text: "About #d5 (Plan and mocks): go on", at_ms: at - 60000 }, { role: "agent", text: "Reading the code first.", at_ms: at - 30000 }, { role: "agent", text, at_ms: at }];
   }, [text, at, [plan("A"), plan("B"), plan("C")]]);
   await page.locator('.dkn-items [data-desk-item="d5"] .dkn-tt').click();
-  const side = page.locator(".dk-right .dkn-ib .dkn-ibopts li");
+  const side = page.locator(".dk-right .dkn-hc .dkn-hco li");
   await expect(side.locator(".dk-optk")).toHaveText(["A", "B", "C"]);
   await expect(side.locator(".dk-optw")).toHaveText(["heads-up only: a lead sends a note to the other Desks' leads.", /^holds with heads-up \(suggested\): /, /^Cue spots overlaps itself: /]);
   await expect(side.locator('[data-desk-act="pick"]')).toHaveText(["Pick", "Pick", "Pick"]);
@@ -106,7 +108,7 @@ test("three options with the middle one suggested: all three get a Pick in the i
   }
   await side.nth(1).locator('[data-desk-act="pick"]').click();
   await cue.called("desk_item_act", { id: "d5", act: "pick", text: "B" });
-  await expect(page.locator(".dk-right .dkn-ib .dkn-ibopts")).toHaveCount(0);
+  await expect(page.locator(".dk-right .dkn-hc .dkn-hco")).toHaveCount(0);
 });
 
 test("options one to a line with the middle one marked suggested, IF PICKED: lines and no pick line: all three in the bar (#539)", async ({ page, cue }) => {
@@ -118,7 +120,7 @@ test("options one to a line with the middle one marked suggested, IF PICKED: lin
     st.sessions.find((x) => x.session_id === "host").thread = [{ role: "agent", text, at_ms: at }];
   }, [text, at, [plan("A"), plan("B"), plan("C")]]);
   await page.locator('.dkn-items [data-desk-item="d5"] .dkn-tt').click();
-  for (const opts of [page.locator(".dk-right .dkn-ib .dkn-ibopts li")]) {
+  for (const opts of [page.locator(".dk-right .dkn-hc .dkn-hco li")]) {
     await expect(opts.locator(".dk-optk")).toHaveText(["A", "B", "C"]);
     await expect(opts.locator(".dk-optw")).toHaveText(["rows", "cards (suggested)", "a table"]);
     await expect(opts.locator('[data-desk-act="pick"]')).toHaveCount(3);
@@ -136,10 +138,10 @@ test("a redone mocks item asks again with numbered options: the new ones replace
     st.sessions.find((x) => x.session_id === "host").thread = [{ role: "agent", text, at_ms: at }];
   }, [first, at, [plan("A", "Old band"), plan("B", "Old lanes"), plan("C", "Old track")]]);
   await page.locator('.dkn-items [data-desk-item="d5"] .dkn-tt').click();
-  const side = page.locator(".dk-right .dkn-ib .dkn-ibopts li");
+  const side = page.locator(".dk-right .dkn-hc .dkn-hco li");
   await expect(side.locator(".dk-optk")).toHaveText(["A", "B", "C"]);
   // Sent back: the old round's plans go with it.
-  await page.locator('.dk-right .dkn-ib [data-desk-act="send_back"]').click();
+  await page.locator('.dk-right .dkh-acts [data-desk-act="send_back"]').click();
   await page.locator('textarea[data-text="back:d5"]').fill("Not these: start again");
   await page.locator('[data-desk-act="back_go"][data-id="d5"]').click();
   await cue.called("desk_item_act", { id: "d5", act: "send_back", text: "Not these: start again" });
@@ -159,7 +161,7 @@ test("a redone mocks item asks again with numbered options: the new ones replace
   // The old round's A/B/C are gone.
   await expect(page.locator(".dk-right").getByText("Old band")).toHaveCount(0);
   // Back to the lead's chat, then the item again.
-  await page.locator(".dk-right .dkn-sback .dk-back").first().click();
+  await backToLead(page);   // the sessions column's lead row: no ‹ Items while that column shows (#865)
   await page.locator('.dkn-items [data-desk-item="d5"] .dkn-tt').click();
   await expect(side.locator(".dk-optk")).toHaveText(["4", "6", "8", "9"]);
   await expect(page.locator(".dk-right [title]")).toHaveCount(0);
@@ -180,7 +182,7 @@ test("numbered options with IF PICKED: lines, or a pick line's range with one fo
   await openDesk(page);
   await patchItem(cue, "d5", { state: "to_check", designs: "https://claude.ai/artifact/MOCKS", next: [plan("1"), plan("2"), plan("3")], said: [{ at: Date.now(), by: "host-lead", text: "Three versions:\n1. **Calmest:** a Desk menu in the head\n2. **Closest to today:** Desk pills\n3. **Most on screen:** a Desk strip" }] });
   await page.locator('.dkn-items [data-desk-item="d5"] .dkn-tt').click();
-  const opts = page.locator(".dk-right .dkn-ib .dkn-ibopts li");
+  const opts = page.locator(".dk-right .dkn-hc .dkn-hco li");
   await expect(opts.locator(".dk-optk")).toHaveText(["1", "2", "3"]);
   await expect(opts.locator(".dk-optw")).toHaveText(["Calmest: a Desk menu in the head", "Closest to today: Desk pills", "Most on screen: a Desk strip"]);
   await patchItem(cue, "d5", { next: [plan("any", "Build the picked one")], said: [{ at: Date.now(), by: "host-lead", text: "Ten on the canvas.\n\nWhich option, 1 to 10, should we build?" }] });

@@ -496,7 +496,7 @@ test("Looks right on an item whose files aren't committed commits them at once: 
   await openDesk(page);
   // Its files aren't committed: its bar's Looks right commits them (#247).
   await page.locator('.dkn-items [data-desk-item="d2"] .dkn-tt').click();
-  await page.locator('.dk-right .dkn-ib [data-desk-act="looks_right"]').click();
+  await page.locator('.dk-right .dkn-hc [data-desk-act="looks_right"]').click();
   await cue.called("desk_looks_right", { id: "d2" });
   await expect(page.locator(".sheet")).toHaveCount(0);
   await expect(page.locator(".toast")).toContainText("Committed abc1234 · 2 files");
@@ -523,12 +523,12 @@ test("Looks right on an item whose file another session is editing: done at once
   await openDesk(page);
   // Its files aren't committed: its bar's Looks right commits them (#247).
   await page.locator('.dkn-items [data-desk-item="d2"] .dkn-tt').click();
-  await page.locator('.dk-right .dkn-ib [data-desk-act="looks_right"]').click();
+  await page.locator('.dk-right .dkn-hc [data-desk-act="looks_right"]').click();
   await expect(page.locator(".toast")).toContainText("Done · commit waiting: ui/styles/send.css (tidier is editing it)");
 
   await cue.change((s) => { const i = s.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d2"); Object.assign(i, { state: "to_check", commit: "", commit_wait: null, files: [] }); });
   // With no files: its bar's Looks right, just done.
-  await page.locator('.dk-right .dkn-ib [data-desk-act="looks_right"]').first().click();
+  await page.locator('.dk-right .dkn-hc [data-desk-act="looks_right"]').first().click();
   await expect(page.locator(".toast").last()).toContainText("Done");
   await expect(page.locator('[data-desk-item="d2"] .dk-cm')).toHaveCount(0);
 });

@@ -271,8 +271,12 @@ impl Hub {
     /// Settings → Machines checked `machine`: every Desk that may start items there, or lands there, asks it again.
     /// What each lacks, for the check's answer: [{desk, name, lacks}].
     pub(crate) fn desk_fit_of_machine(&self, machine: &str) -> Vec<Value> {
+        // Independent Desks and the older project-keyed ones, known by their lead (as the full run lists them).
         let desks: Vec<(String, String)> = self.read(|st| {
-            st.desk.spaces.keys().filter(|d| spread(d).iter().any(|m| m == machine) || lands_on(st, d) == machine).map(|d| (d.clone(), st.desk.name_of(d).to_string())).collect()
+            let mut all: Vec<&String> = st.desk.spaces.keys().chain(st.desk.lead.keys()).collect();
+            all.sort();
+            all.dedup();
+            all.into_iter().filter(|d| spread(d).iter().any(|m| m == machine) || lands_on(st, d) == machine).map(|d| (d.clone(), st.desk.name_of(d).to_string())).collect()
         });
         let mut out = Vec::new();
         for (d, name) in desks {

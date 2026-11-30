@@ -6,7 +6,8 @@ import { test, expect, openDesk } from "./cue.mjs";
 const fit = (page) => page.evaluate(() => {
   const r = (el) => { const b = el.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom) }; };
   const card = document.querySelector(".dk-right"), box = card.querySelector(".dkn-crew .composer");
-  const send = [...box.querySelectorAll("button")].find((b) => b.textContent.trim() === "Send");
+  // Its Send (button.send): it reads Queue while the lead it writes to works (f7f2492614, every box gains Queue).
+  const send = box.querySelector("button.send");
   return { card: r(card), box: r(box), send: r(send), scrolled: document.documentElement.scrollTop };
 });
 

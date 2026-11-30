@@ -4,6 +4,7 @@ pub(crate) mod finish;
 pub(crate) mod commit;
 pub(crate) mod committed;
 pub(crate) mod trees;
+pub(crate) mod land_check;
 pub(crate) mod copies;
 pub(crate) mod copy_guard;
 pub(crate) mod stale_index;

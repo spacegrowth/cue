@@ -68,6 +68,7 @@ mod typed_watch;
 #[cfg(test)]
 pub(crate) use send_at::probe as send_at_probe;
 mod sessions;
+mod renames;
 mod shown;
 mod state_since;
 mod starting;
@@ -130,7 +131,7 @@ pub(crate) struct Store {
     /// each message handed it meanwhile, whose (the sender's id, its SendMessage call) and what it said. Not taken in
     /// time, or its process ending first, none of them went.
     peer_waking: HashMap<String, Vec<peer_sends::PeerWake>>,
-    /// A hosted Claude sent `/rename` (sessions.rs `rename_hosted`), until the turn it reports for it ends (or this
+    /// A hosted Claude sent `/rename` (renames.rs `rename_hosted`), until the turn it reports for it ends (or this
     /// time passes): that turn is the command's, not work, so it isn't shown.
     hosted_renaming: HashMap<String, u64>,
     /// Every live session and its recent activity (the Working column and the 30-minute bars).

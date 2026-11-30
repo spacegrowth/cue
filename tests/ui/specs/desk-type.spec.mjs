@@ -1,6 +1,7 @@
 // Clicking the Desk's text box puts the cursor in it and you can type (#411): the lead's chat and an item's page,
 // with the list redrawing many times a second (agents at work), as it does in the app.
 import { test, expect, openDesk } from "./cue.mjs";
+import { backToLead } from "./desk.mjs";
 
 // The hub's state comes in again and again at its own pace (about every 0.3 s), the items changing as they do while work goes on.
 const churn = (page) => page.evaluate(() => {
@@ -41,7 +42,7 @@ test("clicking the lead's text box and an item's puts the cursor there and typin
   await expect(box).toHaveAttribute("data-text", /"d3"\]$/);
   await clickAndType(page, box);
   // Back (the item opened in the chat's place, Items beside it): the lead's chat: what you typed is still there.
-  await page.locator(".dk-right .dk-back").click();
+  await backToLead(page);
   await expect(box).toHaveAttribute("data-text", 'desk:["cue",""]');
   await expect(box).toHaveValue("the dot is too big");
   // The Progress popover open (redrawing too) and closed again: the box still takes the cursor. Items has no Progress

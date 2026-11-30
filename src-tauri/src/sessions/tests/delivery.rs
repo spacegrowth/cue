@@ -260,3 +260,15 @@ fn messages_taken_in_as_one_while_it_worked_are_each_taken() {
     assert!(s.is_pending("a", "the second one"), "it got those words once: one of the two sent stays open");
     assert!(!s.got_message("a", "a note that mentions the second one in passing", "its prompt hook"), "only at a line's start");
 }
+
+#[test]
+fn the_same_words_sent_twice_have_the_newest_copy_looked_out_for() {
+    let mut s = Sessions::default();
+    named(&mut s, "t", "claude", "");
+    s.note_yours("t", "yes", &[], 50);
+    s.set_pending("t", "yes", true);
+    s.note_yours("t", "yes", &[], 50);
+    assert!(s.set_pending("t", "yes", true), "the copy just sent is marked, not the one already waiting");
+    let pending: Vec<bool> = s.thread("t").iter().filter(|e| e.role == "you").map(|e| e.pending).collect();
+    assert_eq!(pending, [true, true], "both copies are looked out for");
+}

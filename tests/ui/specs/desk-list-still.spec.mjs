@@ -29,7 +29,9 @@ const report = (page) => page.evaluate((ROW) => ({
   out: [...window.__out],
   same: [...window.__rows].filter(([id, r]) => r.isConnected && [...document.querySelectorAll(ROW)].includes(r)).map(([id]) => id),
 }), ROW);
-const groupOf = (page, id) => page.locator(`${ROW}[data-desk-item="${id}"]`).evaluate((r) => r.closest("[data-desk-gbody]")?.dataset.deskGbody);
+// The Desk's one list is the card's bands (desk/c.js deskCBand, since 688d38d0ad / #896 the only look): a row's group is
+// its band's key, "working", "you" (Waiting on you, where an item to check sits), "install"…
+const groupOf = (page, id) => page.locator(`${ROW}[data-desk-item="${id}"]`).evaluate((r) => r.closest("[data-dkn-band]")?.dataset.dknBand);
 
 /** One background update: the Desk's state changed by `fn` and sent, as the hub does. */
 const feed = (cue, fn) => cue.change(fn);
@@ -57,7 +59,8 @@ test("background updates leave every Items row where it is, the same element (#9
     await feed(cue, fn);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   }
-  await expect(page.locator(`${ROW}[data-desk-item="d3"] .dk-doing`)).toContainText("Reading list.js");
+  // Its row's one sentence (688d38d0ad, #896): its latest step, how long it's been at work, and what's next.
+  await expect(page.locator(`${ROW}[data-desk-item="d3"] .dkn-full`)).toHaveText("Reading list.js · 1h. Next: tests");
   await settle(page);
   // No row was taken out of the page or put back, each is the very element it was, in the same order.
   const r = await report(page);
@@ -73,9 +76,9 @@ test("a row that changes group is the same element there and glides; the others 
   await settle(page);
   expect(await groupOf(page, "d3")).toBe("working");
   await watch(page);
-  // d3 finishes and waits for your check: In progress → Ready to check.
+  // d3 finishes and waits for your check: Working → Waiting on you.
   await feed(cue, (st) => { const i = st.desk.projects[0].items.find((x) => x.id === "d3"); i.state = "to_check"; i.act = null; i.updated += 10; });
-  await expect.poll(() => groupOf(page, "d3")).toBe("check");
+  await expect.poll(() => groupOf(page, "d3")).toBe("you");
   const glides = await page.locator(`${ROW}[data-desk-item="d3"]`).evaluate((el) => el.getAnimations().length);
   expect(glides, "d3 glides into its new place").toBeGreaterThan(0);
   await settle(page);

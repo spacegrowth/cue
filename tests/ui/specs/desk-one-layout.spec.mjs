@@ -4,7 +4,7 @@
 // way back to the lead's; progress as Strip or Line; the groups in their order, landing ones in Working before Up
 // next; an item opened leads with its steps, the one it's at, who is on it and its buttons, and goes back to the lead.
 import { test, expect, openDesk } from "./cue.mjs";
-import { listOrder } from "./desk.mjs";
+import { listOrder, backToLead } from "./desk.mjs";
 
 const open = async (page, cue) => {
   await page.setViewportSize({ width: 1800, height: 1095 });
@@ -52,10 +52,11 @@ test("The Desks from the header, Desk settings' sections, the sessions' chats, S
   await expect(menu.locator('.hv-row.on[data-hv-desk="cue"]')).toHaveAttribute("aria-current", "true");
   await expect(menu.locator(".hv-tick")).toHaveCount(0);
   await expect(menu.locator("[data-hv-new-desk]")).toHaveText("New Desk…");
-  // Desk settings: a dialog with its tabs (#913); Esc closes it.
+  // Desk settings: a dialog with its tabs (#913; option F's since a4d48475bb, with Ways to land, 152ab077f3, and What
+  // runs, a0f2fe0a14); Esc closes it.
   await menu.locator("[data-hv-desk-set]").click();
   const dlg = page.locator(".ld-dialog");
-  await expect(dlg.locator("[data-ld-tab]")).toHaveText(["Where it works", "When it's done", "Ask me first", "More"]);
+  await expect(dlg.locator("[data-ld-tab]")).toHaveText(["Tests and checks", "When it's done", "Ways to land", "What runs", "Crew", "Where it works", "More"]);
   await expect(dlg.locator('[data-ld-sec="lands"]')).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
@@ -68,7 +69,8 @@ test("The Desks from the header, Desk settings' sections, the sessions' chats, S
   await expect(side.locator(".dkn-lead")).toContainText("web-lead");
   const host = side.locator('[data-desk-chat-of="host"]');
   await host.click();
-  await expect(page.locator('.dk-c > .dk-right [data-desk-page="session"] .ap-head')).toContainText("host-lead");
+  // The session's page leads with the one header (#865, f7f2492614: every chat's header from ui/chat/head.js deskHead).
+  await expect(page.locator('.dk-c > .dk-right [data-desk-page="session"] .dkh .dkh-n')).toContainText("host-lead");
   await side.locator(".dkn-lead").click();
   await expect(page.locator(".dk-c > .dk2b-chat")).toHaveCount(1);
   await expect(page.locator('.dk-c [data-desk-page="session"]')).toHaveCount(0);
@@ -101,21 +103,24 @@ test("An item opened leads with its steps, the one it's at, who is on it and its
   }, now);
   await page.locator('.dkn-card .dkn-row[data-desk-item="d5"] .dkn-tt').click();
   const sp = page.locator('.dk-c > .dk-right .dkn-sp[data-desk-page="session"]');
-  // Who is on it: its session's own top bar, and the item it's on under it.
-  await expect(sp.locator(".ap-head")).toContainText("host-lead");
-  await expect(sp.locator(".dkn-smeta")).toContainText("#d5");
-  // Its steps, two done and Tests the one it's at.
-  const bar = sp.locator(".dkn-ib");
+  // Since a1c241a979 and 8bdfd866d7 (#865) the page leads with the item's own head: its kind and number, its title, who
+  // is on it on the quiet line, its buttons (⋯, its session's Stop) at the right.
+  await expect(sp.locator(".dkh-k")).toHaveText("Bug #d5");
+  await expect(sp.locator(".dkh-n")).toHaveText("Hosted sessions can't open the canvas");
+  await expect(sp.locator(".dkh-m")).toHaveText("with host-lead · working");
+  await expect(sp.locator('.dkh-acts [data-desk-more="d5"]')).toHaveCount(1);
+  await expect(sp.locator('.dkh-acts [data-act="interrupt"]')).toHaveText("Stop");
+  // Its steps are on its row, lit in the list: two done and Tests the one it's at.
+  const bar = page.locator('.dkn-card .dkn-row.on[data-desk-item="d5"]');
   await expect(bar.locator(".dkn-kp")).toHaveCount(6);
   await expect(bar.locator(".dkn-kp.done")).toHaveCount(2);
   await expect(bar.locator(".dkn-kp.cur")).toHaveCount(1);
   await expect(bar.locator(".dkn-kpop b")).toHaveText(["Picked up", "Building", "Tests", "Commit", "Landing", "To check"]);
   await expect(bar.locator(".dkn-ks")).toHaveAttribute("aria-label", "Step 3 of 6, Tests");
-  // Its buttons beside the steps; the old tabs and ⋯ of Record, Decisions and Files are gone.
-  await expect(bar.locator(".dkn-ibacts")).toHaveCount(1);
+  // The old tabs and ⋯ of Record, Decisions and Files are gone.
   await expect(page.locator(".dk-right .dk-itabs, .dk-right .dk2-top, [data-desk-itab]")).toHaveCount(0);
   // Back goes to the lead's chat.
-  await sp.locator(".dkn-sback .dk-back").click();
+  await backToLead(page);
   await expect(page.locator(".dk-c > .dk2b-chat")).toHaveCount(1);
   await expect(page.locator('.dkn-card .dkn-row.on[data-desk-item="d5"]')).toHaveCount(0);
 });

@@ -2,7 +2,7 @@
 // on you in one strip over the chat (the Working pill unfolds the sessions at work, a chip per item that waits, Check);
 // an item opening in the chat's place with back to the lead's chat, Items staying beside it; no lead's panel (692dc421); dark.
 import { test, expect, openDesk, deskShowStrip } from "./cue.mjs";
-import { listOrder, statusOf, openDone } from "./desk.mjs";
+import { listOrder, statusOf, openDone, backToLead } from "./desk.mjs";
 
 const chat = (page) => page.locator(".dk-card.dk2b-chat");
 const strip = (page) => chat(page).locator(".dk2b-strip");
@@ -60,16 +60,18 @@ test("the strip says how many wait on you, a chip each, and Check opens the firs
   const last = await chips.last().getAttribute("data-desk-chk-item");
   await check.click();
   const open = page.locator(".dk-card.dk-right.dk2b-open");
-  await expect(open.locator("[data-desk-page] .dkn-ib")).toHaveCount(1);
+  // The item's own head leads the page (#865, 8bdfd866d7).
+  const head = open.locator("[data-desk-page] .dkh .dkh-k");
+  await expect(head).toHaveText(new RegExp(`#${id}$`));
   // The list stays beside it, its row lit, the lead's chat gone till back.
   await expect(page.locator(".dk-c > .dkn-items")).toHaveCount(1);
   await expect(chat(page)).toHaveCount(0);
   await expect(page.locator(`.dkn-items .dkn-row.on[data-desk-item="${id}"]`)).toHaveCount(1);
   // A chip opens its own item (back to the chat first, where the strip is).
-  await open.locator(".dk-back").first().click();
+  await backToLead(page);
   await strip(page).locator(`.dk2b-chip[data-desk-chk-item="${last}"]`).click();
   await expect(page.locator(`.dkn-items .dkn-row.on[data-desk-item="${last}"]`)).toHaveCount(1);
-  await expect(open.locator("[data-desk-page] .dkn-ib")).toHaveCount(1);
+  await expect(head).toHaveText(new RegExp(`#${last}$`));
 });
 
 test("an item queued for a session says so in Up next", async ({ page, cue }) => {
@@ -98,9 +100,11 @@ test("the current step's dots move only while a session works on it right now (#
   await expect(cur("d2")).toHaveCount(1);
   await expect(cur("d2")).not.toHaveClass(/\blive\b/);
   expect(await anim(cur("d2").locator("i"))).toBe("none");
-  // Its bar the same; a redraw keeps it in time with the clock rather than starting it over.
+  // Opened, its row's step keeps moving; a redraw keeps it in time with the clock rather than starting it over. The
+  // item's page has no steps of its own since its head took the bar's place (#865, 8bdfd866d7).
   await page.locator('.dkn-items [data-desk-item="d5"] .dkn-tt').click();
-  const step = page.locator(".dk2b-open .dkn-ib .dkn-kp.cur.live i");
+  await expect(page.locator(".dk2b-open")).toHaveCount(1);
+  const step = cur("d5").locator("i");
   await expect(step).toHaveCount(1);
   expect(await anim(step)).toBe("dkn-march");
   await cue.change(() => {});
@@ -117,10 +121,10 @@ test("a working session opens its item in the chat's place, with back to the lea
   await strip(page).locator(".dk2b-wrow", { hasText: "host-lead" }).click();
   const open = page.locator(".dk-card.dk-right.dk2b-open");
   await expect(page.locator('.dkn-items .dkn-row.on[data-desk-item="d5"]')).toHaveCount(1);
-  // Its chat with its bar of steps over it.
-  await expect(open.locator(".dkn-ib .dkn-kp")).toHaveCount(6);
+  // Its chat with the item's own head over it (#865, 8bdfd866d7).
+  await expect(open.locator(".dkh .dkh-k").first()).toHaveText("Bug #d5");
   await expect(open.locator('.dk-chat[data-desk-chat="host"]')).toHaveCount(1);
-  await open.locator(".dkn-sback .dk-back").click();
+  await backToLead(page);
   await expect(page.locator(".dk2b-open")).toHaveCount(0);
   await expect(chat(page).locator(".dk-ph")).toHaveText(lead);
   await expect(page.locator(".dk-c > .dkn-items")).toHaveCount(1);
@@ -189,7 +193,7 @@ test("opening an item and going back leaves every row where it was", async ({ pa
     await expect(page.locator(".dk-right.dk2b-open [data-desk-page]")).toHaveCount(1);
     expect(await listOrder(page)).toEqual(before);
     expect((await page.locator(`.dkn-items [data-desk-item="${id}"]`).boundingBox()).y).toBe(top);
-    await page.locator(".dk-right .dkn-sback .dk-back").click();
+    await backToLead(page);
     await expect(page.locator(".dk2b-open")).toHaveCount(0);
     expect(await listOrder(page)).toEqual(before);
   }
@@ -281,16 +285,18 @@ test("a reply's This turn in … on the lead brings that turn into view in the l
   expect(where.top).toBeLessThan(where.end);
 });
 
-test("a kept item's page with no one holding it has a box of its own in the lead's chat's place", async ({ page, cue }) => {
+test("a kept item's page with no one holding it opens in the lead's chat's place, Closed with Reopen where its box was (#955)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  await cue.change((st) => { Object.assign(st.desk.projects.find((x) => x.project === "cue"), { kept: [{ id: "d9", title: "Old idea, dropped", project: "cue", repo: "/r/cue", path: "/r/cue-kept/d9", branch: "desk/d9", at: Date.now() - 120000 }] }); });
-  await page.locator('.dk-items .dk-kept-t[data-desk-item="d9"]').click();
-  const box = page.locator(".dk-card.dk2b-open textarea[data-text]");
-  await expect(box).toHaveCount(1);
+  await cue.change((st) => { Object.assign(st.desk.projects.find((x) => x.project === "cue"), { kept: [{ id: "k9", title: "Old idea, dropped", project: "cue", repo: "/r/cue", path: "/r/cue-kept/k9", branch: "desk/k9", at: Date.now() - 120000 }] }); });
+  // k9, not d9: the scenario's done d9 has that number, and an item is found before a kept copy (desk.js deskItem).
+  await page.locator('.dk-items .dk-kept-t[data-desk-item="k9"]').click();
+  // A closed item's page has no message box: a Closed line and Reopen in its place (ab46b47d71).
+  const open = page.locator(".dk-card.dk2b-open");
+  await expect(open.locator("textarea[data-text]")).toHaveCount(0);
   await expect(chat(page)).toHaveCount(0);
-  await box.fill("about the kept one");
-  await expect(box).toHaveValue("about the kept one");
+  await expect(open.locator(".dk-closed > span")).toHaveText("Closed · dropped");
+  await expect(open.locator('.dk-closed [data-desk-act="pickup_kept"]')).toHaveText("Reopen");
 });
 
 test("a part kept through a draw is drawn afresh when a box or tick in it went its own way", async ({ page, cue }) => {

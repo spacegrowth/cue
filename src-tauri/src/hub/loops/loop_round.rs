@@ -22,7 +22,7 @@ impl Hub {
 
     /// The check, run for `id`'s round (off the hub's threads: it can take minutes), and what follows from it: a
     /// stop, the reviewer (green), or the next round (red).
-    pub(crate) fn loop_check(&self, id: &str) {
+    pub(crate) fn loop_check(self: &std::sync::Arc<Self>, id: &str) {
         let Some(run) = db::run(id).filter(|r| r.status == "checking") else { return };
         // One check per round: a second trigger while it runs does nothing.
         let Some(_checking) = super::loop_decisions::Claim::take(format!("check:{id}:{}", run.round)) else { return };

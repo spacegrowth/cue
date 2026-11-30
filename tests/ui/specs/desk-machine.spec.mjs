@@ -49,7 +49,8 @@ test("the Desk's settings say where its new sessions start, with the folder ther
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
   const sec = dlg.locator('[data-ld-sec="machine"]');
-  // On Where it works, under where an item works (#913).
+  // On Where it works, under where an item works (#913); the screen opens on Tests and checks since a4d48475bb.
+  await dlg.locator('[data-ld-tab="where"]').click();
   await expect(dlg.locator('[data-ld-tab="where"]')).toHaveAttribute("aria-selected", "true");
   // One list, a row per machine (#938): its tick, its whole name, its number; one line of help.
   await expect(sec.locator(".ld-label")).toHaveText(["Machines"]);
@@ -97,6 +98,8 @@ test("the Desk's settings can tick two machines, each with its folder, and both 
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
   const sec = dlg.locator('[data-ld-sec="machine"]');
+  // On Where it works (#913); the screen opens on Tests and checks since a4d48475bb.
+  await dlg.locator('[data-ld-tab="where"]').click();
   await expect(sec.locator("[data-ld-mach]").first()).toHaveAttribute("type", "checkbox");
   await sec.locator('[data-ld-mach="gpu-1"]').click();
   await expect(sec.locator('[data-ld-mach="build-box"]')).toBeChecked();
@@ -113,6 +116,7 @@ test("the Desk's settings can tick two machines, each with its folder, and both 
   await dlg.locator('[data-ld="save"]').click();
   await expect(dlg).toHaveCount(0);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
+  await dlg.locator('[data-ld-tab="where"]').click();
   await expect(sec.locator('[data-ld-mach="build-box"]')).toBeChecked();
   await expect(sec.locator('[data-ld-mach="gpu-1"]')).toBeChecked();
   await expect(sec.locator('[data-ld-mach=""]')).not.toBeChecked();
@@ -127,14 +131,16 @@ test("the Desk's settings can tick two machines, each with its folder, and both 
 
 // How many items at once on each machine (#711): a − n + on each ticked machine's row, 1 to 9, saved with the rest and
 // there when the settings open again.
-test("Desk settings open on Where it works, where every machine has how many items may work there at once", async ({ page, cue }) => {
+test("Desk settings' Where it works has, for every machine, how many items may work there at once", async ({ page, cue }) => {
   await cue.open("desk");
   await cue.change((st, ms) => { st.desk.projects.find((x) => x.project === "cue").machines = { ...ms, machine: "", picked: [""] }; }, machines);
   await openDesk(page);
   await deskAllSessions(page);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
-  // On the first tab, Where it works (#913): where they start, and how many at once on each.
+  // On Where it works (#913): where they start, and how many at once on each. It was the first tab; since a4d48475bb
+  // the screen opens on Tests and checks.
+  await dlg.locator('[data-ld-tab="where"]').click();
   await expect(dlg.locator('[data-ld-tab="where"]')).toHaveAttribute("aria-selected", "true");
   const sec = dlg.locator('[data-ld-sec="machine"]');
   await expect(sec.locator(".ld-label")).toHaveText(["Machines"]);

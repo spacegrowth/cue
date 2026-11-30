@@ -14,6 +14,9 @@ test("no live chip and no waiting count; ← → still step through what waits o
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => page.evaluate((w) => w.indexOf(active?.id), want)).toBeGreaterThanOrEqual(0);
   const at = await page.evaluate((w) => w.indexOf(active?.id), want);
+  // Opening a session puts the cursor in its box, ready to type (setActive → focusComposer), where ← → move the
+  // cursor; step on from the board, as before the first →.
+  await page.locator(".col.main").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("ArrowRight");
   await expect.poll(() => page.evaluate(() => active?.id)).toBe(want[(at + 1) % want.length]);
 });

@@ -185,6 +185,11 @@ reason = "the typing gate is taken first and held while a message is sent, by de
 
 [[lock_order]]
 from = "typing gate"
+to = "desk skills plugin"
+reason = "the typing gate is held while a message is sent, by design (hub/send.rs wait_turn); a paused hosted session is started again under it (hub/hosted.rs wake_hosted → run_hosted), which notes whether its process was given the Desk skills (desk/lead_skills.rs mark). desk skills plugin is a leaf, held only to add, drop or look up one session id; nothing under it takes another lock"
+
+[[lock_order]]
+from = "typing gate"
 to = "CLAUDE"
 reason = "the typing gate is taken first and held while a message is typed, by design (hub/send.rs wait_turn); typing into iTerm reads Claude Code's running list for the agent's tty (focus/apps.rs current_tty). Seen since the hub types through terminal::keys, which the check follows"
 

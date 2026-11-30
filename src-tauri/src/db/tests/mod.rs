@@ -192,7 +192,7 @@ fn desk_items_done_long_ago_are_deleted_at_load() {
     reset();
     let now = now_ms();
     let item = |id: &str, state: &str, days_ago: u64| crate::desk::DeskItem { id: id.into(), project: "web".into(), state: state.into(), updated: (now - days_ago * DAY_MS) / 1000, ..Default::default() };
-    desk_put_item(&item("old", "done", 40));
+    desk_put_item(&item("old", "done", 400));
     desk_put_item(&item("lately", "done", 10));
     desk_put_item(&item("open", "working", 40));
     let (loaded, _, _) = desk_load(now);

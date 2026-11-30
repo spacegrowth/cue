@@ -7,6 +7,7 @@
 import { test, expect, openDesk } from "./cue.mjs";
 import { NARROWEST } from "./layout.mjs";
 import { fitProblems, zoomed } from "./fits.mjs";
+import { backToLead } from "./desk.mjs";
 
 const NORMAL = { width: 1280, height: 800 };
 /** The text sizes: Settings → Text size's steps. */
@@ -68,7 +69,7 @@ const SCREENS = {
         await page.locator(`.dk-right .dkn-sp`).first().waitFor();
         out.push(...(await check(page, `${where}, item ${id}`)));
         // The item opens in the chat's place: back to the lead's chat for the next.
-        await page.locator(".dk-right .dkn-sback .dk-back").click();
+        await backToLead(page);
       }
       return out;
     },

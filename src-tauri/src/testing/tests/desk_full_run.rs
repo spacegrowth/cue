@@ -364,7 +364,8 @@ fn an_item_is_reopened_once_per_commit_and_never_while_it_is_at_work() {
     looks(&w);
     assert_eq!(item(&w, &project, "Footer")["state"], "done", "never twice for one commit");
     assert!(!sent_to(&w, &bh)[n..].iter().any(|t| t.contains("open again")), "{:?}", &sent_to(&w, &bh)[n..]);
-    assert!(told(&w, &project).contains(&format!("#{b} was already sent back for that commit: not reopened again")), "{}", told(&w, &project));
+    // The same failure as the last the lead heard of is said once (#820): its line isn't told again either.
+    assert!(!told(&w, &project).contains(&format!("#{b} was already sent back for that commit")), "{}", told(&w, &project));
 }
 
 #[test]

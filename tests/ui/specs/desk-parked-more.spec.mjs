@@ -22,7 +22,8 @@ for (const [name, size] of [["laptop", LAPTOP], ["the smallest window", SMALLEST
     test(`${name}${dark ? ", dark" : ""}: a parked item shows Start, and its ⋯ opens Drop inside the pane`, async ({ page, cue }) => {
       if (dark) await page.emulateMedia({ colorScheme: "dark" });
       const pane = await openParked(page, cue, size);
-      const bar = pane.locator(".dkn-ib");
+      // Its buttons are in the item's own head (8bdfd866d7, #865): the bar under it shows only when it has more to say.
+      const bar = pane.locator(".dkh-acts");
       await expect(bar.locator('.btn.primary[data-desk-act="start_now"]')).toHaveText("Start");
       await expect(bar.locator('.dk-acts > [data-desk-act="drop"]')).toHaveCount(0);
       // The quiet ⋯: no border, no fill till pointed at.
@@ -54,6 +55,6 @@ for (const [name, size] of [["laptop", LAPTOP], ["the smallest window", SMALLEST
 
 test("Start on a parked item's page starts it", async ({ page, cue }) => {
   const pane = await openParked(page, cue, LAPTOP);
-  await pane.locator('.dkn-ib [data-desk-act="start_now"]').click();
+  await pane.locator('.dkh-acts [data-desk-act="start_now"]').click();
   await cue.called("desk_item_act", { id: "p1", act: "start_now" });
 });

@@ -453,8 +453,9 @@ fn a_hosted_claude_lead_starts_with_the_team_skill_and_gets_it_again_when_resume
     for habit in ["independent parts", "short plain `name`", "`run_in_background: true`", "`isolation: \"worktree\"`", "never two on the same files", "Don't set a `model`: teammates run on yours", "Don't commit their work", "One part that will take long"] {
         assert!(skill.contains(habit), "the skill says {habit:?}: {skill}");
     }
-    // Plain: none of relay's machinery (packets, reports, status formats, gates, role tags).
-    let lower = skill.to_lowercase();
+    // Plain: none of relay's machinery (packets, reports, status formats, gates, role tags). The loop card's line
+    // (its JSON fields, a report-only loop's "report" among them since #946) is a format, not a crew habit.
+    let lower = skill.lines().filter(|l| !l.contains("```cue-loop")).collect::<Vec<_>>().join("\n").to_lowercase();
     for ceremony in ["packet", "report", "tl;dr", "status:", "[lead]", "relay", "verify", "confirm", "review", "haiku", "sonnet", "opus", "test counts"] {
         assert!(!lower.contains(ceremony), "the skill asks for no {ceremony:?}: {skill}");
     }

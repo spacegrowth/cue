@@ -188,6 +188,7 @@ fn the_lead_pauses_an_item_at_work_and_resumes_it_later() {
     w.settle();
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["state"].as_str(), it["paused"][1].as_str(), it["holder"]["sid"].as_str()), (Some("paused"), Some("#9 is urgent"), Some(h.as_str())), "{it}");
+    stopped_turn_ends(&w, &h);
     assert!(sent_to(&w, &h).iter().any(|t| t.starts_with(&format!("Desk item #{id} is paused by the Desk lead (#9 is urgent). Stop at the next clean point"))), "{:?}", sent_to(&w, &h));
     let s = steps(&w, &project, &id);
     assert!(s.iter().any(|d| d["text"] == format!("Paused #{id}") && d["act"] == "pause" && d["why"] == "#9 is urgent"), "{s:?}");
@@ -236,6 +237,7 @@ fn you_pause_an_item_at_work_from_its_menu_and_resume_it() {
     w.settle();
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["state"].as_str(), it["paused"][1].as_str(), it["holder"]["sid"].as_str()), (Some("paused"), Some("you paused it"), Some(h.as_str())), "{it}");
+    stopped_turn_ends(&w, &h);
     assert!(sent_to(&w, &h).iter().any(|t| t.starts_with(&format!("Desk item #{id} is paused from the Desk. Stop at the next clean point"))), "{:?}", sent_to(&w, &h));
     assert!(steps(&w, &project, &id).iter().any(|d| d["text"] == format!("Paused #{id}") && d["act"] == "pause" && d["by"] == "You"));
     assert!(w.hub().desk_item_act(&id, "pause", "").unwrap_err().starts_with("it's paused already"));
@@ -247,6 +249,16 @@ fn you_pause_an_item_at_work_from_its_menu_and_resume_it() {
     assert!(it["paused"].is_null() && it["state"] == "working", "{it}");
     assert!(sent_to(&w, &h).iter().any(|t| t.starts_with(&format!("Desk item #{id} is resumed: carry on from where you stopped"))), "{:?}", sent_to(&w, &h));
     assert!(w.hub().desk_item_act(&id, "resume", "").unwrap_err().starts_with("it isn't paused"));
+}
+
+/// The pause goes to a holder at work as a message sent now (#1125): its turn is stopped first and nothing is handed
+/// over into it; the pause goes the moment that turn ends.
+fn stopped_turn_ends(w: &World, h: &str) {
+    assert!(w.hosted.interrupted().iter().any(|s| s == h), "its turn is stopped: {:?}", w.hosted.interrupted());
+    assert!(!sent_to(w, h).iter().any(|t| t.contains(" is paused ")), "nothing handed over into the turn being stopped");
+    // As a stopped turn really ends (#1125's own tests in hub/hosted.rs): failed, with the stop's diagnostic.
+    w.hosted_says(h, crate::hosted::HostedEvent::TurnEnded { text: "[ede_diagnostic] stopped".into(), failed: true, cost_usd: 0.0, unprompted: false });
+    w.settle();
 }
 
 /// Only an item at work can be paused; the lead is told why not.

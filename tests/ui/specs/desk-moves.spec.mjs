@@ -2,6 +2,7 @@
 // with its item, why and time; older ones load from Cue as you scroll; Clear asks once, then empties it.
 import { test, expect, openDesk } from "./cue.mjs";
 import { NOW } from "./clock.mjs";
+import { backToLead } from "./desk.mjs";
 
 const s = (ms) => Math.floor(ms / 1000);
 const act = (id, item, act, text, why, at) => ({ id, project: "cue", item_id: item, by: "web-lead", sid: "lead", text, why, at: s(at), undo: "none", act });
@@ -50,9 +51,10 @@ test("the lead's own moves stay in a list, newest first, older ones load as you 
   await expect(rows.last()).toContainText("(old 69)");
   // Its item's number opens the item: its holder's chat with its bar, its row lit.
   await rows.first().locator('[data-desk-chk-item="d3"]').click();
-  await expect(page.locator('.dk-right .dkn-sp[data-desk-page="session"] .dkn-ib')).toBeVisible();
+  // The item's own head leads its holder's chat (#865, 8bdfd866d7): its kind and number.
+  await expect(page.locator('.dk-right .dkn-sp[data-desk-page="session"] .dkh[data-desk-head="feature"] .dkh-k')).toHaveText("Feature #d3");
   await expect(page.locator('.dkn-items .dkn-row.on[data-desk-item="d3"]')).toHaveCount(1);
-  await page.locator(".dk-right .dk-back").first().click();
+  await backToLead(page);
   await page.locator('.dk-right .dk-tab[data-desk-tab="moves"]').click();
   // Clear asks once; Keep leaves it; Clear again empties it.
   await list.locator("[data-desk-moves-clear]").click();

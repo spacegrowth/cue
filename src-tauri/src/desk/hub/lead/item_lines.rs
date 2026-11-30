@@ -1,0 +1,172 @@
+//! An item's line in its Desk's block (run.rs): its kind, state, holder and wait, what it waits on you for, in full or
+//! short, and the routes Cue couldn't make for it.
+
+use crate::desk::hub::prelude::*;
+use crate::desk::DeskItem;
+use super::run::NEW_SESSION;
+
+/// Item `it`'s line in the Desk's block: in full (`full`: with when it's done, what you'll see and its files), else
+/// short (#818). With the routes it couldn't make (into `failed`) and what the lead is told of them (into `told`).
+pub(super) fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec<(String, String)>, told: &mut Vec<String>) -> String {
+    let mut out = String::new();
+    let kind = if it.kind.is_empty() { "no kind yet" } else { &it.kind };
+    let status = match (it.stopped, it.loose.is_empty()) {
+        (true, false) => "stopped, not committed".into(),
+        (true, true) => "stopped".into(),
+        _ if !it.waiting.is_empty() => format!("waiting: {}", it.waiting),
+        _ if it.state == "held" => match it.held.as_ref().filter(|h| !h.2.is_empty()) {
+            Some(h) => format!("parked: {}", h.2),
+            None => "parked".into(),
+        },
+        _ => it.state.replace('_', " "),
+    };
+    out.push_str(&format!("- #{} {kind}: {} | {status}", it.id, it.title));
+    if let Some(h) = &it.holder {
+        out.push_str(&format!(" | held by {} ({})", h.name, h.kind));
+        if !it.crew.is_empty() {
+            out.push_str(&format!(" → {} (crew)", it.crew));
+        }
+    }
+    if let Some(n) = it.next_for.as_ref().filter(|_| it.holder.is_none()) {
+        out.push_str(&format!(" | next for {}", n.name));
+    }
+    // Cue is starting a new session for it (#656): taken, not waiting for a route.
+    if it.holder.is_none() && st.desk.run.new_starts.contains(&it.id) {
+        out.push_str(" | a new session is starting for it");
+    }
+    if let Some(a) = &it.after {
+        out.push_str(&format!(" | after #{a}"));
+    }
+    out.push_str(&crate::desk::hub::turn::features::feature_words(st, it));
+    if let Some((_, why)) = it.paused.as_ref().filter(|_| it.state == "paused") {
+        out.push_str(&if why.is_empty() { " | RESUME it when it should go on".to_string() } else { format!(" | paused: {why}") });
+    }
+    item_wait(st, it, &mut out);
+    item_question(st, it, full, &mut out);
+    if full { item_details(it, &mut out) } else { item_short(it, &mut out) }
+    item_refused(it, failed, told);
+    out
+}
+
+/// Item `it` (as shown) waiting on the user: what it waits on, said (#1136), so the lead can answer it (ANSWER) or
+/// bring it to the user without opening the session's chat. Its holder's question or card with its choices, the
+/// question its turn ended on, or the lead's own ASK; in its short line cut to a few hundred characters.
+fn item_question(st: &Store, it: &DeskItem, full: bool, out: &mut String) {
+    if it.state != "needs_you" {
+        return;
+    }
+    let lead = st.desk.lead.get(&it.project).map(|l| l.sid.as_str()).unwrap_or("");
+    let (who, text, choices) = match &it.ask {
+        Some(a) => {
+            let sid = a["sid"].as_str().unwrap_or("");
+            let who = if !lead.is_empty() && sid == lead { "your ASK" } else if a["kind"] == "question" { "its session asks" } else { "its session asks to allow" };
+            let choices: Vec<&str> = a["choices"].as_array().map(|c| c.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+            (who, a["text"].as_str().unwrap_or("").to_string(), choices)
+        }
+        None => ("its session asks", it.latest.clone(), vec![]),
+    };
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return;
+    }
+    const SHORT: usize = 300;
+    let text = if !full && text.chars().count() > SHORT {
+        format!("{}… (SHOW: #{} for all of it)", text.chars().take(SHORT).collect::<String>(), it.id)
+    } else {
+        text
+    };
+    out.push_str(&format!(" | {who}: \"{text}\""));
+    if !choices.is_empty() {
+        out.push_str(&format!(" (choices: {})", choices.join(" / ")));
+    }
+}
+
+/// Item `it`'s own wait, said (#340): with nothing else shown it read as free to start, and was nudged by hand.
+/// Waiting for a slot with its session, or next for one (#798); one with no session yet is said as waiting for room.
+fn item_wait(st: &Store, it: &DeskItem, out: &mut String) {
+    if crate::desk::hub::turn::slots::waits(st, it) && !(it.holder.is_none() && it.room_wait) {
+        let m = crate::desk::hub::turn::slots::machine_of(st, it);
+        let n = crate::desk::hub::landing::remote_item::machine_cap(st, &it.project, &m).unwrap_or(0);
+        let on = if m.is_empty() { "this Mac".to_string() } else { crate::machines::display_name(&m) };
+        let to = it.holder.as_ref().or(it.next_for.as_ref()).map_or("a new session".to_string(), |h| h.name.clone());
+        out.push_str(&format!(" | waiting for a free slot on {on}, then to {to}: {n} of this Desk's items are at work there, its at once (the owner's setting); it starts by itself as one finishes, in queue order"));
+    } else if it.state == "queued" && it.holder.is_none() && it.room_wait {
+        use crate::desk::hub::landing::remote_item::{machine_cap, start_places};
+        let places = start_places(st, it);
+        let each: Vec<String> = places.iter().map(|m| {
+            let name = if m.is_empty() { "this Mac".to_string() } else { crate::machines::display_name(m) };
+            format!("{name}: {}", machine_cap(st, &it.project, m).unwrap_or(0))
+        }).collect();
+        let name = crate::desk::hub::landing::remote_item::room_words(st, it).replace("This Mac", "this Mac");
+        out.push_str(&format!(" | waiting for room on {name} (the owner's setting for this Desk's items at once there: {}): it starts by itself on whichever has room first, picked then", each.join(", ")));
+    } else if it.state == "queued" && it.tree_wait {
+        out.push_str(&format!(" | {}", crate::desk::hub::landing::trees::copy_wait(st, &it.project, &it.tree_wait_repo)));
+    } else if it.state == "working" && it.tree_wait && it.tree.is_none() {
+        // At work without a copy (#566): in line for the next free one.
+        out.push_str(&format!(" | at work where its holder is, in line for the next free copy of its repository ({}); COPY FIRST puts it first in that line", it.tree_wait_repo));
+    }
+}
+
+/// Item `it`'s short line, on (#818): only what the lead acts on without asking (SEE: for an item missing a line, a
+/// start that failed).
+fn item_short(it: &DeskItem, out: &mut String) {
+    if it.see.is_empty() {
+        out.push_str(" | no you'll see yet");
+    }
+    if it.done_when.is_empty() {
+        out.push_str(" | no done when yet");
+    }
+    if !it.start_failed.is_empty() {
+        out.push_str(&format!(" | couldn't start a new session: {}", it.start_failed));
+    }
+}
+
+/// Item `it`'s line, on: when it's done and what you'll see, its files, a start that failed.
+fn item_details(it: &DeskItem, out: &mut String) {
+    if !it.done_when.is_empty() {
+        out.push_str(&format!(" | done when: {}", it.done_when));
+    }
+    // Its plain line for the user (#382); an open one without it, or without its check, is said so, for the lead to SEE: it.
+    if !it.see.is_empty() {
+        out.push_str(&format!(" | you'll see: {}", it.see));
+    } else if it.state != "done" {
+        out.push_str(" | no you'll see yet");
+    }
+    if it.done_when.is_empty() && it.state != "done" {
+        out.push_str(" | no done when yet");
+    }
+    if !it.files.is_empty() {
+        // Its own files only (desk/hub/core/desk.rs), and a few of them: the rest as a count.
+        let more = it.files.len().saturating_sub(5);
+        let more = if more > 0 { format!(" +{more} more") } else { String::new() };
+        out.push_str(&format!(" | files: {}{more}", it.files.iter().take(5).cloned().collect::<Vec<_>>().join(", ")));
+    }
+    if !it.start_failed.is_empty() {
+        out.push_str(&format!(" | couldn't start a new session: {}", it.start_failed));
+    }
+}
+
+/// The routes, queues and reopens Cue couldn't make for item `it` (into `failed`), and what the lead is told of them.
+fn item_refused(it: &DeskItem, failed: &mut Vec<(String, String)>, told: &mut Vec<String>) {
+    if !it.route_failed.is_empty() {
+        failed.push((it.id.clone(), it.route_failed.clone()));
+        // Still new only when nobody holds it; else it stays where it is.
+        let stays = match &it.holder {
+            Some(h) => format!("It stays with {}.", h.name),
+            None => "It's still new.".to_string(),
+        };
+        let why = match it.route_failed.strip_prefix(NEW_SESSION) {
+            Some(e) => format!("Cue couldn't start a new session for #{}: {}. {stays}\n", it.id, e.trim().trim_start_matches('(').trim_end_matches(')')),
+            None => format!("Cue couldn't route #{} to \"{}\": no session of this project goes by that name. {stays}\n", it.id, it.route_failed),
+        };
+        told.push(why);
+    }
+    if !it.after_refused.is_empty() {
+        failed.push((it.id.clone(), it.after_refused.clone()));
+        told.push(format!("Cue couldn't queue #{} after {}: it started now. If the two would clash (the same files), say how to order them.\n", it.id, it.after_refused));
+    }
+    if !it.reopen_refused.is_empty() {
+        failed.push((it.id.clone(), it.reopen_refused.clone()));
+        told.push(format!("Cue didn't reopen #{}: {}.\n", it.id, it.reopen_refused));
+    }
+}

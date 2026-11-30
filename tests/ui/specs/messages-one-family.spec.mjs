@@ -153,10 +153,11 @@ for (const scheme of ["light", "dark"]) {
       await noHover(page);
     });
 
-    test("another Desk's message to the lead is the band in that Desk's colour (#640 option B), not the family's card", async ({ page, cue }) => {
+    test("another Desk's message to the lead is the band in that Desk's colour (#640 option B), not the family's card, in the lead's chat (#1143)", async ({ page, cue }) => {
       await cue.open("desk");
       await openDesk(page);
       await push(page, "lead", [{ role: "peer", from: "site-lead", from_sid: "site", text: "Can you take the header colours from ours?" }]);
+      // In the lead's chat again, not Activity's (#1143, db28db4a4e; it was Activity's under #837).
       const band = page.locator('.dk-chat .dk-band[data-band="from"]');
       await expect(band).toHaveCount(1);
       await expect(page.locator('.dk-chat .mg[data-mg="peer"]')).toHaveCount(0);
@@ -165,13 +166,13 @@ for (const scheme of ["light", "dark"]) {
       await noHover(page);
     });
 
-    test("the notch: a crew lead's chat draws What Cue sent as the family's card", async ({ page, cue }) => {
+    test("the notch: a crew lead's chat has no card for what Cue sent (Activity's, #872), as the Board's chat", async ({ page, cue }) => {
       await page.setViewportSize({ width: 560, height: 700 });
       await cue.openMini("world-team", "notch", { frozen: true });
       await page.evaluate(() => document.body.dispatchEvent(new MouseEvent("mouseenter")));
-      const card = page.locator(".m-chat .mg").first();
-      await isCard(card);
-      await readsOn(card.locator(".mg-t"));
+      await page.locator(".m-chat .ag-board .ag-row").first().waitFor();
+      await expect(page.locator(".m-chat .mg")).toHaveCount(0);
+      await expect(page.locator(".m-chat .cue-you")).toHaveCount(0);
       await noHover(page);
     });
   });

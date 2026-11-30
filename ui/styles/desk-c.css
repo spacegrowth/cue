@@ -444,8 +444,9 @@
    Waiting on you on the card's grey. Its heading: a dot in the kind's colour, the name, the count, a plain line. */
 /* A band boxes nothing (display: contents), so its heading sticks within the whole list, not just its band, and the
    headings stack one under the other as you scroll (desk/c.js deskCFitLists sets each one's top). Its rows sit in
-   .dkn-bb, which carries the band's colour. */
-.dkn-band { display: contents; }
+   .dkn-bb, which carries the band's colour. Only the group's band: an added row's moss band (desk/lead.js deskQaPendingRow)
+   shares the class name and keeps its box. */
+.dkn-band:not(.dk-it) { display: contents; }
 .dkn-bb { padding-bottom: 6px; }
 .dkn-band + .dkn-band > .dkn-gh { box-shadow: inset 0 1px 0 var(--line); }
 .dkn-band.dkn-b-blocked > .dkn-bb { background: color-mix(in srgb, var(--deny) 9%, var(--panel)); }
@@ -461,8 +462,9 @@
 .dkn-b-blocked .dkn-row.on { color: inherit; box-shadow: inset 0 0 0 2px var(--deny); }
 .dkn-b-blocked .dkn-row:not(.soon, .on):hover { box-shadow: inset 0 0 0 1px var(--deny); }
 /* Install now at the top of the group waiting for the Desk's update after landing (desk/c.js deskCInstallBar, #911):
-   its steps in words, the button at the right. */
-.dkn-gbar { display: flex; align-items: center; gap: 10px; padding: 2px 16px 8px; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
+   its steps in words, the button at the right. As tall with the button as with the install's step in its place
+   (deskCInstallRun), so the rows under it don't move at the press (#966): the small button's 28px and the padding. */
+.dkn-gbar { box-sizing: border-box; min-height: 38px; display: flex; align-items: center; gap: 10px; padding: 2px 16px 8px; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
 .dkn-gbar > span { flex: 1 1 auto; min-width: 0; }
 .dkn-gbar > .btn { flex: none; }
 .dkn-gsay { margin-left: 4px; font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
@@ -502,15 +504,22 @@
    (the kind muted, the name in ink), where it stands in small muted words, its buttons at the right; one quiet line
    under it. The same height, padding and type sizes on all four. */
 .dkh { flex: none; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 16px 16px 0; }
-.dkh-r { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px; }
-.dkh-t { flex: 1 1 auto; min-width: 0; margin: 0; display: flex; align-items: center; gap: 7px; font: 600 var(--type-page)/var(--type-page-lh) var(--sans); letter-spacing: -.01em; color: var(--muted); white-space: nowrap; overflow: hidden; }
+/* Squeezed under 240px by its buttons, the title keeps the row and the buttons go under it (#327). */
+.dkh-r { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; min-height: 30px; }
+.dkh-t { flex: 1 1 240px; min-width: 0; margin: 0; display: flex; align-items: center; gap: 7px; font: 600 var(--type-page)/var(--type-page-lh) var(--sans); letter-spacing: -.01em; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .dkh-t > .dk-kic { flex: none; width: 18px; height: 18px; color: var(--muted); }
 .dkh-k, .dkh-sep { flex: none; }
 .dkh-n { min-width: 0; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.dkh-t > .rename-btn { flex: none; font-weight: 400; }
+.dkh-t > .rename-in { flex: 0 1 240px; min-width: 0; font: inherit; color: var(--ink); }
 .dkh-st { flex: none; margin-left: 4px; font: 500 var(--type-small)/var(--type-small-lh) var(--sans); letter-spacing: 0; color: var(--muted); }
 .dkh-acts { flex: none; display: flex; align-items: center; gap: 8px; }
 .dkh-acts:empty { display: none; }
 .dkh-acts .dk-acts { padding: 0; margin: 0; display: flex; align-items: center; gap: 8px; }
+/* An item's header: its title keeps the row less room for a short set of buttons (one or two, like Open the mocks ↗,
+   which stays on the title's row, #928), never under 140px; more buttons than that go to their own line under the
+   title, so a long title keeps its width (#327). */
+.dkh-item .dkh-t { flex-basis: 0; min-width: clamp(140px, calc(100% - 220px), 60%); }
 .dkh-m { min-height: var(--type-small-lh); font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dkh-m b, .dkh-m .dk-sch-t, .dkh-m .dk-pwa { color: var(--ink); font-weight: 600; }
 .dkh-m .dk-sch-t .dk-kic { vertical-align: -2px; margin-right: 2px; }
@@ -539,6 +548,8 @@
 /* Looks right and Send back in the Try bar (#883): on its green, Looks right filled light, Send back outlined; the
    item's header keeps its width for the title. */
 .dkn-hcb { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
+/* Done · Undo in the buttons' place for Looks right's moment: a button's height, so the bar and the chat over it don't move (#791). */
+.dkn-hcb > .dk-soon { line-height: 28px; margin-left: 0; }
 .dkn-hct > .dkn-hcb + .dkn-hcf, .dkn-hc.fold > .dkn-hcb + .dkn-hcf { margin-left: 4px; }
 .dkn-hc .dkn-hok { background: var(--sel); color: var(--on-sel); border-color: transparent; box-shadow: none; }
 .dkn-hc .dkn-hsb { background: transparent; color: var(--on-bg); border-color: transparent; box-shadow: inset 0 0 0 1px var(--on-bg-muted); }

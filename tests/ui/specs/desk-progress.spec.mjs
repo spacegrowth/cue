@@ -64,7 +64,7 @@ test("Progress pops up each item under way with its steps, what it's doing now, 
   // Its page in the lead's chat's place, its row lit; no Progress button in the Items head.
   await expect(page.locator(".dk-items [data-desk-prog-toggle]")).toHaveCount(0);
   await expect(page.locator('.dk-items .dkn-row.on[data-desk-item="d3"]')).toBeVisible();
-  await expect(page.locator(".dk-right .dkn-sp :is(.dkn-ih1, .dkn-smeta)")).toContainText("Search stays centred");
+  await expect(page.locator(".dk-right .dkn-sp .dkh-n")).toHaveText("Search stays centred in the header");   // the one header (a1c241a979, #865)
 });
 
 test("A reopened item shows a plain line under its steps, its round and your note's first words; a click shows the whole note (#421, #444)", async ({ page, cue }) => {

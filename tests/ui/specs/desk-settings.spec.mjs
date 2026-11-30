@@ -4,6 +4,10 @@
 import { test, expect, openDesk, deskAllSessions } from "./cue.mjs";
 
 const lands = (page) => page.locator(".dk-strip .dk-ab");
+/** A question's row on the screen, by its key (a4d48475bb, option F of #943: each row a question, its buttons, a line of help). */
+const qRow = (dlg, key) => dlg.locator(`.ld-q[data-ld-key="${key}"]`);
+/** Stop and ask you before is on When it's done since a4d48475bb: one line of what's on, its Change opening a switch per kind. */
+const openAsk = async (dlg) => { await dlg.locator('[data-ld-tab="done"]').click(); await dlg.locator("[data-ld-ask-open]").click(); };
 
 test("the screen has its parts, no Away, Ask me before on one line, and Esc at its top right as Settings has (#417, #447)", async ({ page, cue }) => {
   await cue.open("desk");
@@ -11,24 +15,27 @@ test("the screen has its parts, no Away, Ask me before on one line, and Esc at i
   await deskAllSessions(page);
   await lands(page).locator("[data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
-  // Option A of #904 (#913): tabs as Settings has them.
-  await expect(dlg.locator("[data-ld-tab]")).toHaveText(["Where it works", "When it's done", "Ask me first", "More"]);
-  await expect(dlg.locator('[data-ld-tab="where"]')).toHaveAttribute("aria-selected", "true");
+  // Option A of #904 (#913): tabs as Settings has them. Option F's tabs (a4d48475bb), with Ways to land (152ab077f3) and
+  // What runs (a0f2fe0a14); it opens on Tests and checks.
+  await expect(dlg.locator("[data-ld-tab]")).toHaveText(["Tests and checks", "When it's done", "Ways to land", "What runs", "Crew", "Where it works", "More"]);
+  await expect(dlg.locator('[data-ld-tab="tests"]')).toHaveAttribute("aria-selected", "true");
   await dlg.locator('[data-ld-tab="more"]').click();
   await expect(dlg.getByRole("button", { name: "Remove old working folders" })).toBeVisible();
-  // Pushing to main is its own row, said once (#692): not an Ask me before switch here.
-  await dlg.locator('[data-ld-tab="ask"]').click();
-  await expect(dlg.locator('[data-ab-kind="main"]')).toHaveCount(0);
+  // Ask me before is one line on When it's done until its Change opens it (a4d48475bb).
   await dlg.locator('[data-ld-tab="done"]').click();
-  await expect(dlg.locator(".ld-row", { has: page.locator(".ld-label", { hasText: "Send to GitHub" }) }).locator("button.on")).toHaveText("Ask me first");
+  await expect(dlg.locator('[data-ld-sec="ask"] .ld-ask-line .ld-steps-t')).toHaveText("Nothing");
+  // Pushing to main is its own row, said once (#692): not an Ask me before switch here.
+  await dlg.locator("[data-ld-ask-open]").click();
+  await expect(dlg.locator('[data-ab-kind="main"]')).toHaveCount(0);
+  await expect(qRow(dlg, "push").locator(".ld-label")).toHaveText("Send it to GitHub?");
+  await expect(qRow(dlg, "push").locator("button.on")).toHaveText("Ask me");
   await expect(dlg.locator('[data-ld-sec="away"]')).toHaveCount(0);
   // Save and Cancel at its foot; Save comes on only once something changed.
   await expect(dlg.locator('[data-ld="save"]')).toBeDisabled();
   await expect(dlg.locator('[data-ld="cancel"]')).toHaveText("Cancel");
   await expect(dlg.locator(".ld-intro")).toHaveText("Kept in Cue, not in the project. Save keeps what you changed on every tab.");
   // Ask me first: a switch per kind Cue checks, as Settings' notifications (pushing to main has its own row).
-  await dlg.locator('[data-ld-tab="ask"]').click();
-  await expect(dlg.locator('[data-ld-sec="ask"] .ld-label')).toHaveText(["Pushing any branch", "Releasing", "Deleting files"]);
+  await expect(dlg.locator('[data-ld-sec="ask"] .ld-ask-row > span:first-child')).toHaveText(["Pushing any branch", "Releasing", "Deleting files"]);
   await expect(dlg.locator('[data-ld-sec="ask"] [role="switch"]')).toHaveCount(3);
   await expect(dlg.locator("[title]")).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -91,8 +98,9 @@ test("your own check: steps one per line, saved in order with a tick by one Save
   await deskAllSessions(page);
   await lands(page).locator("[data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
-  await dlg.locator('[data-ld-tab="done"]').click();
-  const check = dlg.locator(".ld-row", { has: page.locator(".ld-label", { hasText: "Check first" }) });
+  // Check it before it lands? is on Tests and checks (a4d48475bb).
+  await dlg.locator('[data-ld-tab="tests"]').click();
+  const check = qRow(dlg, "check");
   await check.locator('[data-ld-pick="command"]').click();
   await check.locator('[data-ld-edit="check"]').click();
   await check.locator("textarea.ld-cmd").fill("npm test\n\n npm run lint ");
@@ -100,7 +108,7 @@ test("your own check: steps one per line, saved in order with a tick by one Save
   // Under the open box, what your steps do in full.
   await expect(check.locator(".ld-steps-help")).toContainText("The first that fails stops the rest");
   await expect(check.locator(".ld-steps-help")).toContainText("Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background");
-  await dlg.locator('[data-ld-tab="ask"]').click();
+  await openAsk(dlg);
   await dlg.locator('[data-ab-kind="release"]').click();
   // Nothing saved yet: the foot says so.
   await expect(dlg.locator(".ld-foot-t")).toHaveText("Unsaved changes");
@@ -128,7 +136,7 @@ test("a tick that can't be saved says so on Save; the screen stays with it ticke
   await deskAllSessions(page);
   await lands(page).locator("[data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
-  await dlg.locator('[data-ld-tab="ask"]').click();
+  await openAsk(dlg);
   await dlg.locator('[data-ab-kind="release"]').click();
   await dlg.locator('[data-ld="save"]').click();
   await expect(page.locator(".toast").last()).toHaveText("Couldn't save Ask me before: offline");
@@ -157,9 +165,8 @@ test("the lead's proposed change is its ask; it shows on the screen only after y
   expect((await cue.called("respond")).args.id).toBe("n-lands-ask");
   await deskAllSessions(page);
   await lands(page).locator("[data-lands-change]").click();
-  await page.locator('.ld-dialog [data-ld-tab="done"]').click();
-  const check = page.locator(".ld-dialog .ld-row", { has: page.locator(".ld-label", { hasText: "Check first" }) });
-  await expect(check.locator("button.on")).toHaveText("None");
+  await page.locator('.ld-dialog [data-ld-tab="tests"]').click();
+  await expect(qRow(page.locator(".ld-dialog"), "check").locator("button.on")).toHaveText("No, land it");
 });
 
 test("the settings line is under the counts at the top left, its words then one Change; narrow, the words shorten and Change stays (#417, #447)", async ({ page, cue }) => {
@@ -191,19 +198,33 @@ test("the settings screen is short: every tab fits a 900-high window without scr
   await deskAllSessions(page);
   await lands(page).locator("[data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
-  for (const tab of ["where", "done", "ask", "more"]) {
-    await dlg.locator(`[data-ld-tab="${tab}"]`).click();
-    if (tab === "done") {
-      // Your steps show as one line each until you edit them; both boxes open still fit (#902).
-      await expect(dlg.locator(".ld-steps")).toHaveCount(2);
-      await expect(dlg.locator("[data-ld-steps]")).toHaveCount(0);
-      for (const k of ["check", "after"]) await dlg.locator(`[data-ld-edit="${k}"]`).click();
-      await expect(dlg.locator("[data-ld-steps]")).toHaveCount(2);
-    }
+  const fits = async (what) => {
     const [sh, ch] = await dlg.evaluate((e) => [e.scrollHeight, e.clientHeight]);
-    expect(sh).toBeLessThanOrEqual(ch);
-    expect(sh).toBeLessThan(780);
+    expect(sh, what).toBeLessThanOrEqual(ch);
+    expect(sh, what).toBeLessThan(780);
+  };
+  // Every tab of option F (a4d48475bb), Ways to land (152ab077f3) and What runs (a0f2fe0a14).
+  for (const tab of ["tests", "done", "ways", "runs", "crew", "where", "more"]) {
+    await dlg.locator(`[data-ld-tab="${tab}"]`).click();
+    // Your steps show as one line until you edit them; the box open still fits (#902). The check's steps are on Tests and
+    // checks, the steps after landing on When it's done.
+    const k = { tests: "check", done: "after" }[tab];
+    if (k) {
+      await expect(qRow(dlg, k).locator(".ld-steps")).toHaveCount(1);
+      await expect(dlg.locator("[data-ld-steps]")).toHaveCount(0);
+      await dlg.locator(`[data-ld-edit="${k}"]`).click();
+      await expect(dlg.locator(`[data-ld-steps="${k}"]`)).toHaveCount(1);
+    }
+    await fits(tab);
   }
+  // Ask me before, once its own tab, is opened in place on When it's done (a4d48475bb): open, that tab fits too.
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+  await lands(page).locator("[data-lands-change]").click();
+  await dlg.locator('[data-ld-tab="done"]').click();
+  await dlg.locator("[data-ld-ask-open]").click();
+  await expect(dlg.locator('[data-ld-sec="ask"] [role="switch"]')).toHaveCount(3);
+  await fits("done, Ask me before open");
 });
 
 test("Cancel drops what you changed; nothing is saved and the screen shows the setting as it was (#600)", async ({ page, cue }) => {
@@ -213,12 +234,12 @@ test("Cancel drops what you changed; nothing is saved and the screen shows the s
   await lands(page).locator("[data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
   const tab = (t) => dlg.locator(`[data-ld-tab="${t}"]`).click();
-  const check = dlg.locator(".ld-row", { has: page.locator(".ld-label", { hasText: "Check first" }) });
-  await tab("done");
+  const check = qRow(dlg, "check");
+  await tab("tests");
   await check.locator('[data-ld-pick="none"]').click();
   await tab("where");
   await dlg.locator('[data-ld="more"]').click();
-  await tab("ask");
+  await openAsk(dlg);
   await dlg.locator('[data-ab-kind="release"]').click();
   await expect(dlg.locator('[data-ld="save"]')).toBeEnabled();
   await dlg.locator('[data-ld="cancel"]').click();
@@ -227,11 +248,12 @@ test("Cancel drops what you changed; nothing is saved and the screen shows the s
   expect(await cue.calls("ask_before_set")).toHaveLength(0);
   await deskAllSessions(page);
   await lands(page).locator("[data-lands-change]").click();
+  await openAsk(dlg);
   await expect(dlg.locator('[data-ab-kind="release"]')).toHaveAttribute("aria-checked", "false");
   await tab("where");
   await expect(dlg.locator(".ld-n")).toHaveText("3");
-  await tab("done");
-  await expect(check.locator("button.on")).toHaveText("Your own steps");
+  await tab("tests");
+  await expect(check.locator("button.on")).toHaveText("Yes, run my checks");
   // Changed back by hand counts as nothing changed: Save goes off, and Esc leaves without asking.
   await check.locator('[data-ld-pick="none"]').click();
   await check.locator('[data-ld-pick="command"]').click();
@@ -246,6 +268,8 @@ test("leaving with changes unsaved asks first: Esc, its Esc or a click outside; 
   await deskAllSessions(page);
   await lands(page).locator("[data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
+  // At once is on Where it works (a4d48475bb).
+  await dlg.locator('[data-ld-tab="where"]').click();
   await dlg.locator('[data-ld="less"]').click();
   const ask = dlg.locator(".ld-leaving");
   // Esc asks; Esc again goes back to editing, the change kept.
@@ -269,6 +293,7 @@ test("leaving with changes unsaved asks first: Esc, its Esc or a click outside; 
   // Again, and Save from the ask saves it and closes.
   await deskAllSessions(page);
   await lands(page).locator("[data-lands-change]").click();
+  await dlg.locator('[data-ld-tab="where"]').click();
   await expect(dlg.locator(".ld-n")).toHaveText("3");
   await dlg.locator('[data-ld="less"]').click();
   await page.keyboard.press("Escape");
@@ -288,7 +313,9 @@ test("changing where an item works while items are open says what happens to the
   await deskAllSessions(page);
   await lands(page).locator("[data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
-  const where = dlg.locator(".ld-row", { has: page.locator(".ld-label", { hasText: "Each item works in" }) });
+  await dlg.locator('[data-ld-tab="where"]').click();
+  const where = qRow(dlg, "where");
+  await expect(where.locator(".ld-label")).toHaveText("Each item works in");
   await expect(where.locator("[data-ld-move]")).toHaveCount(0);
   await where.locator('[data-ld-pick="shared"]').click();
   await expect(where.locator("[data-ld-move]")).toHaveText("3 items are open: 2 already started stay where they are and land from there; 1 not started yet works in the shared folder when it starts.");

@@ -1,7 +1,7 @@
 // The Desk: an item finishing (Landing, install, a failed build), waiting rows, and the list's look.
 import { test, expect, pick, openDesk, deskAllSessions } from "./cue.mjs";
 import { NOW } from "./clock.mjs";
-import { listOrder, boxOf, groupOf, statusOf, openDone, openMore, fullOf } from "./desk.mjs";
+import { listOrder, boxOf, groupOf, statusOf, openDone, openMore, fullOf, backToLead, sinceOf } from "./desk.mjs";
 
 // Done means it's in your app (#181): a DONE is committed, built and installed before it's yours to check.
 /** Item `id` of the cue Desk changed by `patch` (merged in). */
@@ -16,7 +16,7 @@ test("a finishing item: in WORKING at Landing, then waiting to install with the 
   const row = page.locator('.dkn-items [data-desk-item="d5"]');
   const st = fullOf(page, "d5");
   // At work, in WORKING; its row says what it waits on, its strip at Landing (#346).
-  await expect(fullOf(page, "d5")).toHaveText(`In the landing line · waits: The main checkout is in the middle of a merge · since ${since}`);
+  await expect(fullOf(page, "d5")).toHaveText(`In the landing line · waits: The main checkout is in the middle of a merge · since ${since}. Next: it's yours to check`);
   expect(await groupOf(page, "d5")).toBe("WORKING");
   await expect(row.locator(".dkn-ks")).toHaveAttribute("aria-label", "Step 5 of 6, Landing");
   await expect(row).not.toHaveClass(/\bask\b/);
@@ -32,7 +32,7 @@ test("a finishing item: in WORKING at Landing, then waiting to install with the 
   const clock = await page.evaluate((t) => clockAt(t), due);
   // Its own group under Waiting on you, named by the Desk's after-landing steps (#824).
   expect(await groupOf(page, "d5")).toBe("WAITING TO INSTALL");
-  await expect(st).toHaveText(`On main · installs at ${clock} · in 30m`);
+  await expect(st).toHaveText(`On main · installs at ${clock} · in 30m. Next: it's yours to check`);
   await expect(page.locator('.dkn-items [data-desk-act="install_now"], .dkn-items [data-desk-act="skip_install"]')).toHaveCount(0);
   // Counting down: due in under a minute, it says the seconds left, then what it waits on once it's due. The clock held
   // still for it, moved only by the test: running on, a busy machine's second went by before "in 1s" was read.
@@ -42,51 +42,53 @@ test("a finishing item: in WORKING at Landing, then waiting to install with the 
   await page.clock.resume();
   const t0 = await page.evaluate(() => now());
   await cue.change((st, t) => { st.desk.install_at = t; }, t0 + 2_000);
-  await expect(st).toHaveText(/ · in 2s$/);
+  await expect(st).toHaveText(/ · in 2s\. Next: it's yours to check$/);   // the Next line since #896 (bec57bb1ba)
   await page.clock.runFor(1000);
-  await expect(st).toHaveText(/ · in 1s$/);
+  await expect(st).toHaveText(/ · in 1s\. Next: it's yours to check$/);
   await cue.change((st, t) => { st.desk.install_at = t; }, t0 - 1_000);
-  await expect(st).toHaveText(`On main · due ${await page.evaluate((t) => clockAt(t), t0 - 1_000)} · installs once no session is mid-turn`);
+  await expect(st).toHaveText(`On main · due ${await page.evaluate((t) => clockAt(t), t0 - 1_000)} · installs once no session is mid-turn. Next: it's yours to check`);
   await cue.change((st, t) => { st.desk.install_at = t; }, due);
   // Opened: its session's chat, the item's bar over it with Install now and Skip, no hover text.
   await row.locator(".dkn-tt").click();
   const pane = page.locator(".dk-right .dkn-sp");
-  const bar = pane.locator(".dkn-ib");
-  await expect(pane.locator(".dkn-smeta")).toContainText(await page.evaluate(() => deskItem("cue", "d5").title));
+  // Its ⋯ sits in the item's header since #865 (a1c241a979), with Install now and Skip in it.
+  const acts = pane.locator(".dkh-acts");
+  // The item's own header since #865 (a1c241a979): its title in .dkh-n, its kind and number in .dkh-k.
+  await expect(pane.locator(".dkh-n")).toContainText(await page.evaluate(() => deskItem("cue", "d5").title));
   // In its ⋯ menu (#669), not a row of buttons.
-  await expect(bar.locator('[data-desk-act="install_now"]')).toHaveCount(0);
-  await openMore(bar);
-  await expect(bar.locator('[data-desk-act="install_now"]')).toHaveText("Install now");
-  await expect(bar.locator('[data-desk-act="skip_install"]')).toHaveText("Skip");   // #621
-  await expect(bar.locator("[title]")).toHaveCount(0);
-  await expect(bar.locator('[data-desk-act="looks_right"]')).toHaveCount(0);
+  await expect(acts.locator('[data-desk-act="install_now"]')).toHaveCount(0);
+  await openMore(acts);
+  await expect(acts.locator('[data-desk-act="install_now"]')).toHaveText("Install now");
+  await expect(acts.locator('[data-desk-act="skip_install"]')).toHaveText("Skip");   // #621
+  await expect(pane.locator(".dkh, .dkn-ib").locator("[title]")).toHaveCount(0);
+  await expect(pane.locator('.dkh [data-desk-act="looks_right"], .dkn-ib [data-desk-act="looks_right"]')).toHaveCount(0);
   await cue.override("desk_item_act", () => null);
-  await bar.locator('[data-desk-act="install_now"]').click();
+  await acts.locator('[data-desk-act="install_now"]').click();
   await cue.called("desk_item_act", { id: "d5", act: "install_now" });
   // A choice shuts the menu.
-  await expect(bar.locator(".dk-moremenu")).toHaveCount(0);
-  await openMore(bar);
-  await bar.locator('[data-desk-act="skip_install"]').click();
+  await expect(acts.locator(".dk-moremenu")).toHaveCount(0);
+  await openMore(acts);
+  await acts.locator('[data-desk-act="skip_install"]').click();
   await cue.called("desk_item_act", { id: "d5", act: "skip_install" });
   // Clicking it doesn't close the page it's on.
-  await expect(pane.locator(".dkn-smeta")).toContainText("#d5");
+  await expect(pane.locator(".dkh-k")).toContainText("#d5");
   // Said while another install runs (#641): Install now gives way to what it waits on, on its row.
   await patchItem(cue, "d5", { finish: { step: "queued", commit: "abc9999", at: Date.now(), now: true, wait: "starts the moment the install under way ends" } });
-  await openMore(bar);
+  await openMore(acts);
   await expect(page.locator('[data-desk-act="install_now"]')).toHaveCount(0);
-  await expect(bar.locator('[data-desk-act="skip_install"]')).toHaveText("Skip");
-  await expect(st).toHaveText("On main · Install now: starts the moment the install under way ends");
+  await expect(acts.locator('[data-desk-act="skip_install"]')).toHaveText("Skip");
+  await expect(st).toHaveText("On main · Install now: starts the moment the install under way ends. Next: it's yours to check");
 
   await patchItem(cue, "d5", { finish: { step: "building", commit: "abc9999", at: began } });
   await expect(page.locator('[data-desk-act="install_now"], [data-desk-act="skip_install"]')).toHaveCount(0);
-  await expect(st).toHaveText(`On main · Build · since ${since}`);
+  await expect(st).toHaveText(`On main · Build · since ${since}. Next: it's yours to check`);
   await patchItem(cue, "d5", { finish: { step: "installing", commit: "abc9999", at: began } });
-  await expect(st).toHaveText(`On main · Install · since ${since}`);
+  await expect(st).toHaveText(`On main · Install · since ${since}. Next: it's yours to check`);
   // The step under way by the name its Desk gives it in its settings (#796).
   await cue.change((st) => { const d = st.desk.projects.find((x) => x.project === "cue"); d.lands = { ...(d.lands || {}), set: { ...(d.lands?.set || {}), after_names: { building: "Compile", installing: "Put in place", starting: "Start again" } } }; });
-  await expect(st).toHaveText(`On main · Put in place · since ${since}`);
+  await expect(st).toHaveText(`On main · Put in place · since ${since}. Next: it's yours to check`);
   await patchItem(cue, "d5", { finish: { step: "starting", commit: "abc9999", at: began } });
-  await expect(st).toHaveText(`On main · Start again · since ${since}`);
+  await expect(st).toHaveText(`On main · Start again · since ${since}. Next: it's yours to check`);
   expect(await groupOf(page, "d5")).toBe("WAITING FOR PUT IN PLACE");
 });
 
@@ -105,9 +107,9 @@ test("the landing line: the one being checked first, then the one moved up, then
   expect(await groupOf(page, "d3")).toBe("WAITING TO INSTALL");
   const st = (id) => fullOf(page, id);
   const hm = (ms) => page.evaluate((x) => clockAt(x), ms);
-  await expect(fullOf(page, "d5")).toHaveText(`Checking before it lands · since ${await hm(t + 120_000)}`);
-  await expect(st("d6")).toHaveText(`In the landing line · since ${await hm(t + 60_000)}`);
-  await expect(st("d4")).toHaveText(`In the landing line · since ${await hm(t)}`);
+  await expect(fullOf(page, "d5")).toHaveText(`Checking before it lands · since ${await hm(t + 120_000)}. Next: it's yours to check`);
+  await expect(st("d6")).toHaveText(`In the landing line · since ${await hm(t + 60_000)}. Next: it's yours to check`);
+  await expect(st("d4")).toHaveText(`In the landing line · since ${await hm(t)}. Next: it's yours to check`);
   await expect(st("d3")).toHaveText(/^On main · /);
   // Its check failed: back with the work, still at work, out of the line; the next one up is first.
   await patchItem(cue, "d5", { finish: { step: "check_failed", at: Date.now(), question: "Its check failed" } });
@@ -128,7 +130,7 @@ test("a failed build waits on you; its bar has the log's last lines in mono, Sho
   const row = page.locator('.dkn-items [data-desk-item="d5"]');
   // Its row, under WAITING ON YOU, asks you.
   expect(await groupOf(page, "d5")).toBe("WAITING ON YOU");
-  await expect(statusOf(page, "d5")).toHaveText("Asks you");
+  await expect(statusOf(page, "d5")).toHaveText("Asks: The build failed" + await sinceOf(page, "d5"));
   await expect(row).toHaveClass(/\bask\b/);
   await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="you"] > span:not(.dkn-fa)')).toHaveText("3");
   await row.locator(".dkn-tt").click();
@@ -142,8 +144,10 @@ test("a failed build waits on you; its bar has the log's last lines in mono, Sho
   await expect(bar.locator(".dk-flog-more")).toHaveText("Show less");
   // No "Try again": the waits box says what stopped it and offers Send back to fix, prefilled (#250).
   await expect(bar.locator('[data-desk-act="retry_finish"]')).toHaveCount(0);
-  await expect(bar.locator(".dk-wo")).toContainText("The build failed");
-  await bar.locator('.dk-wo [data-desk-act="fix_back"]').click();
+  // What it waits on and what clears it are the head's buttons (#865, 8bdfd866d7); the log stays under the head.
+  const wo = page.locator(".dk-right .dkn-sp .dkh-acts .dk-wo");
+  await expect(wo).toContainText("The build failed");
+  await wo.locator('[data-desk-act="fix_back"]').click();
   await expect(page.locator('.dk-right .dkn-sp textarea[data-text="back:d5"]')).toHaveValue("The landing stopped: The build failed. Fix it, then say DONE again.");
 });
 
@@ -153,11 +157,11 @@ test("Looks right on an item committed as it finished only closes it, never \"wa
   await openDesk(page);
   await patchItem(cue, "d2", { files: ["ui/a.js"], commit: "abc9999", finish: { step: "installed", commit: "abc9999", at: Date.now() } });
   const row = page.locator('.dkn-items [data-desk-item="d2"]');
-  await expect(statusOf(page, "d2")).toHaveText("Ready to check");
+  await expect(statusOf(page, "d2")).toHaveText("Ready to check" + await sinceOf(page, "d2"));
   await expect(row.locator('.dk-ok[data-desk-act="looks_right"]')).toHaveCount(1);
   await row.locator(".dkn-tt").click();
-  const bar = page.locator(".dk-right .dkn-sp .dkn-ib");   // the item's bar over its session's chat (#744)
-  await expect(bar).toHaveClass(/\bcheck\b/);
+  const bar = page.locator(".dk-right .dkn-sp .dkn-hc");   // How to check at its chat's foot (#883, f722440dec)
+  await expect(bar).toHaveCount(1);
   await expect(bar.locator('[data-desk-act="looks_right"]')).toHaveCount(1);
   // The hub only closes it (nothing more committed).
   await cue.override("desk_looks_right", ({ id }) => {
@@ -192,7 +196,7 @@ test("an item to check from before (files, no commit) keeps today's: waiting for
   await expect(row.locator(".dk-cm")).toHaveCount(0);
   // Its bar's Commit to main commits its files (#247).
   await row.locator(".dkn-tt").click();
-  await page.locator('.dk-right .dkn-sp .dkn-ib [data-desk-act="looks_right"]:has-text("Commit to main")').click();
+  await page.locator('.dk-right .dkn-sp .dkn-hc [data-desk-act="looks_right"]:has-text("Commit to main")').click();
   await cue.called("desk_looks_right", { id: "d2" });
   await expect(page.locator(".toast").last()).toContainText("Committed abc1234 · 2 files");
 });
@@ -218,13 +222,13 @@ test("each waiting row asks you; the most-unblocking first; a stopped item waits
   await expect(you).toHaveText("2");
   const order = await listOrder(page);
   expect(order.slice(order.indexOf("# WAITING ON YOU"), order.indexOf("# WAITING ON YOU") + 3)).toEqual(["# WAITING ON YOU", "d2", "d1"]);
-  await expect(statusOf(page, "d2")).toHaveText("Asks you");
-  await expect(statusOf(page, "d1")).toHaveText("Needs your OK");
+  await expect(statusOf(page, "d2")).toHaveText("Asks: Phrases left or right of Send?" + await sinceOf(page, "d2"));
+  await expect(statusOf(page, "d1")).toHaveText("Asks: Allow run npm test?" + await sinceOf(page, "d1"));
   // What it unblocks isn't under its row.
   await expect(page.locator(".dkn-items .dk-ub")).toHaveCount(0);
   const d3 = page.locator('.dkn-items [data-desk-item="d3"]');
   expect(await groupOf(page, "d3")).toBe("WORKING");
-  await expect(fullOf(page, "d3")).toHaveText("Stopped · the Desk lead is on it");
+  await expect(fullOf(page, "d3")).toHaveText("Stopped · the Desk lead is on it. Next: tests");
   await expect(d3).not.toHaveClass(/\bask\b/);
   for (const theme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: theme });   // as the Mac switches it: a redraw puts Settings → Appearance (system) back over a data-theme set by hand
@@ -260,17 +264,16 @@ test("a stopped item's row, open or not, keeps its title on one line and its num
     return { lines: Math.round(t.height / parseFloat(getComputedStyle(tt).lineHeight)), cut: tt.scrollWidth > tt.clientWidth, under: s.top >= t.bottom - 1, sameLeft: Math.abs(s.left - t.left) < 1, h: el.getBoundingClientRect().height };
   });
   await expect(row.locator(".dkn-sub .dkn-id")).toHaveText("#d3");
-  await expect(fullOf(page, "d3")).toHaveText("Stopped · the Desk lead is on it");
+  await expect(fullOf(page, "d3")).toHaveText("Stopped · the Desk lead is on it. Next: tests");
   const was = await shape();
   expect({ ...was, h: undefined }).toEqual({ lines: 1, cut: true, under: true, sameLeft: true, h: undefined });
   // Opened, its row is lit in place (#666); back, the row is as it was.
   await row.locator(".dkn-tt").click();
   await expect(row).toHaveClass(/\bon\b/);
-  // Its full line opens under it (#810 option C): taller, the rest as it was.
+  // Its sentence is under its title open or not since #896 (688d38d0ad, one look): nothing opens under it, all as it was.
   const open = await shape();
-  expect({ ...open, h: undefined }).toEqual({ ...was, h: undefined });
-  expect(open.h).toBeGreaterThan(was.h);
-  await page.locator(".dk-right .dkn-sback .dk-back").click();
+  expect(open).toEqual(was);
+  await backToLead(page);
   await expect(row).not.toHaveClass(/\bon\b/);
   expect(await shape()).toEqual(was);
 });
@@ -353,7 +356,7 @@ test("an item shows ready only once its work is on main: until then it says wher
   const at = Date.now(), since = await page.evaluate((t) => clockAt(t), at);
   await patchItem(cue, "d5", { state: "finishing", finish: { step: "landing", wait: "on side, not main", at } });
   const d5 = page.locator('.dkn-items [data-desk-item="d5"]');
-  await expect(fullOf(page, "d5")).toHaveText(`Committed, not on main yet · on side, not main · since ${since}`);
+  await expect(fullOf(page, "d5")).toHaveText(`Committed, not on main yet · on side, not main · since ${since}. Next: it's yours to check`);
   await expect(d5.locator(".dk-ok")).toHaveCount(0);
   // To check with its files uncommitted (its session on another machine): no ✓ on its row; its row says it isn't on
   // main and its bar's button commits it there.
@@ -362,7 +365,7 @@ test("an item shows ready only once its work is on main: until then it says wher
   await expect(statusOf(page, "d2")).toHaveText("Not on main yet");
   await expect(d2.locator("[data-desk-act]")).toHaveCount(0);
   await d2.locator(".dkn-tt").click();
-  const bar = page.locator(".dk-right .dkn-sp .dkn-ib");
+  const bar = page.locator(".dk-right .dkn-sp .dkn-hc");   // How to check at its chat's foot (#883, f722440dec)
   await expect(bar.locator('[data-desk-act="looks_right"]')).toHaveText("Commit to main");
   // Committed at its DONE and on main: Looks right (the bar's one word for it since #748), and its row's ✓.
   await patchItem(cue, "d2", { finish: { step: "checked", commit: "abc1234", at: Date.now() }, commit: "abc1234" });
@@ -393,9 +396,10 @@ test("the open item's long title keeps its full width beside its icon, not one l
   await openDesk(page);
   await page.locator('.dkn-items [data-desk-item="d6"]').click();
   // Its page's head: the title beside its kind and number.
-  const h1 = page.locator('.dk-right .dkn-sp[data-desk-page="item"] h1.dkn-ih1'), title = h1.locator(".dkn-itt");
+  // The shared head since #865 (8bdfd866d7): h1.dkh-t, its kind and number .dkh-k, its title .dkh-n.
+  const h1 = page.locator('.dk-right .dkn-sp[data-desk-page="item"] h1.dkh-t'), title = h1.locator(".dkh-n");
   await expect(title).toContainText("Loops on the Mac");
-  const t = await boxOf(title), k = await boxOf(h1.locator(".dkn-iid")), r = await boxOf(h1);
+  const t = await boxOf(title), k = await boxOf(h1.locator(".dkh-k")), r = await boxOf(h1);
   expect(t.w).toBeGreaterThan(r.w * 0.6);
   const lines = await title.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || 18)));
   expect(lines).toBeLessThanOrEqual(3);

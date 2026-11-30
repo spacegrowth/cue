@@ -436,7 +436,8 @@ fn what_you_say_by_voice_to_the_lead_goes_as_your_typed_words_do_and_its_bubble_
 }
 
 /// #630: ⌘↵ in the lead's chat, as in a session's. With the lead at work, a plain send is kept in Cue for its turn's
-/// end; one sent now goes at once and stops the turn it's on, so it reads it next.
+/// end; one sent now stops the turn it's on and goes the moment that turn ends, so it reads it next (#1125: one handed
+/// over just before the stop was thrown away with the stopped turn).
 #[test]
 fn a_message_sent_now_to_a_lead_at_work_goes_at_once() {
     let w = World::new();
@@ -451,10 +452,14 @@ fn a_message_sent_now_to_a_lead_at_work_goes_at_once() {
     assert!(w.snapshot().session(&l)["held"]["text"].as_str().unwrap_or("").ends_with("and the footer"));
     w.hub().unhold(&l);
     crate::ipc::desk_send_now(w.hub(), &project, "stop, the footer is fine", &[], true).unwrap();
-    let sent = sent_to(&w, &l);
-    assert_eq!(sent.len(), before + 1, "handed over now");
-    assert!(sent.last().unwrap().starts_with("<desk") && sent.last().unwrap().ends_with("stop, the footer is fine"), "{sent:?}");
     assert_eq!(w.hosted.interrupted(), [l.clone()], "the turn it was on is stopped");
+    assert_eq!(sent_to(&w, &l).len(), before, "nothing handed over into the turn being stopped");
+    w.hosted_says(&l, crate::hosted::HostedEvent::TurnEnded { text: String::new(), failed: false, cost_usd: 0.0, unprompted: false });
+    w.settle();
+    let sent = sent_to(&w, &l);
+    assert_eq!(sent.len(), before + 1, "handed over as the stopped turn ends");
+    // Its block made fresh as it goes: nothing changed since the last, so none (#820).
+    assert_eq!(sent.last().unwrap(), "stop, the footer is fine", "{sent:?}");
     assert!(w.snapshot().session(&l)["held"].is_null());
 }
 

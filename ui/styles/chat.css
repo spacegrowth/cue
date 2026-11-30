@@ -587,8 +587,8 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 /* Each row's › right under the head's: its padding hangs past the row's edge, so the glyphs line up. */
 :is(.ag-board, .ag-list) .bg-row > .ag-chev { margin-right: -4px; }
 /* "Agents" in the head and each row's "Review" in one column: the same width, left-aligned, their ›s in a column at
-   the right edge. */
-:is(.ag-board, .ag-list) .ag-lk, :is(.ag-board, .ag-list) .ag-fx-lk { display: inline-block; width: 4.4em; text-align: left; }
+   the right edge. At least that wide, not exactly: an open review's "Hide review" would run into its ›. */
+:is(.ag-board, .ag-list) .ag-lk, :is(.ag-board, .ag-list) .ag-fx-lk { display: inline-block; min-width: 4.4em; text-align: left; }
 :is(.ag-board, .ag-list) .ag-nu { color: var(--deny); }
 /* No line between rows (only the list's own top line); every row, a script's too, the same height. */
 .ag-w { position: relative; padding: 2px 0; }
@@ -612,4 +612,6 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .ag-w .mt-menu { position: absolute; right: 4px; left: auto; top: auto; bottom: 100%; z-index: 30; }
 .ag-w .mt-under { margin: 2px 4px 6px 28px; }
 .crew-in-head { align-self: center; }
-.crew-in-head .crew-menu { top: calc(100% + 6px); bottom: auto; right: 0; }
+/* The chip sits at the head's left: the menu opens from its left edge into the chat (from its right it ran off the
+   pane), as wide as its longest switch ("Only if it changed files" and three more on one line). */
+.crew-in-head .crew-menu { top: calc(100% + 6px); bottom: auto; left: 0; right: auto; width: max-content; min-width: 320px; max-width: 440px; }

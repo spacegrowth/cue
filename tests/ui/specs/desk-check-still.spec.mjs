@@ -3,12 +3,13 @@
 // Looks right's moment its row folds shut and the rows under it slide up, never jump.
 import { test, expect, openDesk } from "./cue.mjs";
 
-/** Where everything round item `id` sits: every other row in Items and Done today, the item's bar's height, and the
- *  chat under it (its top edge and its last message). */
+/** Where everything round item `id` sits: every other row in Items and Done today, the item's head's height (its bar
+ *  is its head since #865, 8bdfd866d7: Looks right and Send back in the How to check bar at the chat's foot, f722440dec
+ *  #883, Done · Undo at the head's right), and the chat under it (its top edge and its last message). */
 const around = (page, id) => page.evaluate((id) => {
   const top = (el) => Math.round(el.getBoundingClientRect().top);
   const rows = [...document.querySelectorAll(".dkn-items .dk-it[data-desk-item], .dkn-items .dkn-nx[data-desk-item]")].filter((el) => el.dataset.deskItem !== id).map((el) => `${el.dataset.deskItem}@${top(el)}`);
-  const bar = document.querySelector(".dk-right .dkn-sp .dkn-ib"), chat = document.querySelector(".dk-right .dkn-sp .dk-chat");
+  const bar = document.querySelector(".dk-right .dkn-sp .dkh"), chat = document.querySelector(".dk-right .dkn-sp .dk-chat");
   return { rows, bar: bar && Math.round(bar.getBoundingClientRect().height), chat: chat && top(chat), last: chat?.lastElementChild && top(chat.lastElementChild) };
 }, id);
 
@@ -40,12 +41,12 @@ test("Looks right on an opened item: Done · Undo for 1.2 s with nothing round i
   await pause(page);
   const row = page.locator('.dkn-items .dkn-row[data-desk-item="d2"]'), under = page.locator('.dkn-items .dkn-row[data-desk-item="d1"]');
   await row.locator(".dkn-tt").click();
-  const bar = page.locator(".dk-right .dkn-sp .dkn-ib");
-  await expect(bar).toHaveClass(/\bcheck\b/);
+  const bar = page.locator(".dk-right .dkn-sp .dkh"), how = page.locator(".dk-right .dkn-sp .dkn-hc");
+  await expect(how).toBeVisible();
   const opened = await around(page, "d2"), h = (await row.boundingBox()).height, below = (await under.boundingBox()).y;
   const tall = below - (await row.boundingBox()).y;   // the row with what's between it and the next
 
-  await bar.locator('[data-desk-act="looks_right"]').click();
+  await how.locator('[data-desk-act="looks_right"]').click();
   await expect(bar.locator(".dk-soon")).toHaveText("Done · Undo · back to check");
   await page.clock.runFor(1100);
   expect(await around(page, "d2")).toEqual(opened);
@@ -71,7 +72,7 @@ test("Looks right on an opened item: Done · Undo for 1.2 s with nothing round i
   await expect(row).toHaveCount(0);
   expect((await under.boundingBox()).y).toBeCloseTo(below - tall, 0);
   // The opened item's bar kept its height as it turned done; how it went is where what to try was.
-  await expect(bar.locator(".dkn-ibsee")).toHaveText("Looked right · Undo · back to check");
+  await expect(page.locator(".dk-right .dkn-sp .dkn-ibsee")).toHaveText("Looked right · Undo · back to check");
   expect((await around(page, "d2")).bar).toBe(opened.bar);
 });
 
@@ -139,10 +140,11 @@ test("Send back on an opened item moves no row in Items or Done today", async ({
   await cue.open("desk");
   await openDesk(page);
   await page.locator('.dkn-items .dkn-row[data-desk-item="d2"] .dkn-tt').click();
-  const bar = page.locator(".dk-right .dkn-sp .dkn-ib");
-  await expect(bar).toHaveClass(/\bcheck\b/);
+  // Send back is in the How to check bar at the chat's foot (f722440dec, #883).
+  const how = page.locator(".dk-right .dkn-sp .dkn-hc");
+  await expect(how).toBeVisible();
   const { rows } = await around(page, "d2");
-  await bar.locator('[data-desk-act="send_back"]').click();
+  await how.locator('[data-desk-act="send_back"]').click();
   await expect(page.locator(".dk-right .dkn-ibback textarea")).toHaveCount(1);
   expect((await around(page, "d2")).rows).toEqual(rows);
   await page.locator(".dk-right .dkn-ibback textarea").fill("The arrows still skip one");

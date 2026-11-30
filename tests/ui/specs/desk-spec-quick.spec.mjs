@@ -45,31 +45,16 @@ test("a session's page: a phrase goes to that session at once, the draft stays, 
   await expect(box(page)).toHaveValue("the canvas, then");
 });
 
-// #477 + #437 on an item its holder is working on: the phrase is a note to its holder, kept while it's busy and shown
-// as waiting on the item's page; the draft stays.
-test("an item its holder is working on: a phrase is a note to the holder, shown as waiting, the draft untouched", async ({ page, cue }) => {
+// #477/#437/#488 on an item's page: none since #883 (f0e9c8e088), its box is for words about the item and Looks right and
+// Send back are in its How to check bar; an item at work or to check alike, whatever is typed stays.
+test("an item's page has no quick phrases, at work or to check; the draft stays", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  await page.locator('.dkn-items [data-desk-item="d5"]').click();
-  await box(page).fill("the port is");
-  await phrase(page, "Think hard").click();
-  await cue.called("desk_item_act", { id: "d5", act: "note", text: "Think hard" });
-  await expect(page.locator('.dk-right [data-desk-chat="host"] .cv-you', { hasText: "Think hard" }).locator(".msg-line")).toContainText("Not sent yet · Cue sends it when its turn ends");
-  await expect(box(page)).toHaveValue("the port is");
-  expect((await cue.calls("desk_item_act")).filter((c) => c.args.act === "send_back")).toEqual([]);
-});
-
-// #488 with a draft: on an item to check the phrase is a note ("phrase", never send_back), the item stays to check,
-// and what you typed stays in the box.
-test("an item to check: a phrase with a draft typed goes as a note, the item stays to check, the draft stays", async ({ page, cue }) => {
-  await cue.open("desk");
-  await openDesk(page);
-  await page.locator('.dkn-items [data-desk-item="d2"]').click();
-  await box(page).fill("still 6px");
-  await phrase(page, "Commit").click();
-  await cue.called("desk_item_act", { id: "d2", act: "phrase", text: "Commit" });
-  await page.waitForTimeout(300);
-  expect((await cue.calls("desk_item_act")).filter((c) => c.args.act === "send_back")).toEqual([]);
-  expect(await page.evaluate(() => deskItem("cue", "d2").state)).toBe("to_check");
-  await expect(box(page)).toHaveValue("still 6px");
+  for (const id of ["d5", "d2"]) {
+    await page.locator(`.dkn-items [data-desk-item="${id}"]`).click();
+    await expect.poll(() => page.evaluate(() => deskOpen && deskOpen.id)).toBe(id);
+    await box(page).fill("the port is");
+    await expect(page.locator(".dk-right :is(.dkn-spm, .foot:not(.held) .composer) .quick .qp")).toHaveCount(0);
+    await expect(box(page)).toHaveValue("the port is");
+  }
 });

@@ -460,10 +460,10 @@ mod tests {
     #[test]
     fn connections_past_the_most_are_turned_away_until_one_ends() {
         static OPEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let held: Vec<Slot> = (0..3).map(|_| admit(&OPEN, 3).expect("room for three")).collect();
+        let mut held: Vec<Slot> = (0..3).map(|_| admit(&OPEN, 3).expect("room for three")).collect();
         assert!(admit(&OPEN, 3).is_none(), "a fourth is turned away");
         assert_eq!(OPEN.load(std::sync::atomic::Ordering::Relaxed), 3, "and isn't counted");
-        drop(held.into_iter().next());
+        drop(held.remove(0));
         assert!(admit(&OPEN, 3).is_some(), "one ended: room again");
         assert_eq!(OPEN.load(std::sync::atomic::Ordering::Relaxed), 2, "the new one, dropped already, gave its place back");
     }

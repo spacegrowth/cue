@@ -2,7 +2,7 @@
 // and Decisions, Desk home and the Desk switcher, + New, who runs the Desk, and Give to….
 import { test, expect, openDesk, deskPick } from "./cue.mjs";
 import { NOW } from "./clock.mjs";
-import { listOrder, openSessions, openMore, openDone, statusOf } from "./desk.mjs";
+import { listOrder, openSessions, openMore, openDone, statusOf, backToLead, sinceOf } from "./desk.mjs";
 
 test("the Desk is in the header after Board, and lists Waiting on you, then a group a holder", async ({ page, cue }) => {
   await cue.open("desk");
@@ -22,19 +22,20 @@ test("the Desk is in the header after Board, and lists Waiting on you, then a gr
   await expect(page.locator('[data-desk-item="d3"] .dkn-tt')).toHaveText("Search stays centred in the header");
   await expect(page.locator('[data-desk-item="d3"] .dkn-id')).toHaveText("#d3");
   // Each waiting row says what to do in a word: the ask, the one to check.
-  await expect(statusOf(page, "d1")).toHaveText("Asks you");
+  await expect(statusOf(page, "d1")).toHaveText("Asks: Keep focus in the box, or move to the next item?" + await sinceOf(page, "d1"));
   await expect(page.locator('[data-desk-item="d1"]')).toHaveClass(/\bask\b/);
-  await expect(statusOf(page, "d2")).toHaveText("Ready to check");
+  await expect(statusOf(page, "d2")).toHaveText("Ready to check" + await sinceOf(page, "d2"));
   // Done today: each with the time it finished.
   await openDone(page);
   await expect(statusOf(page, "d7")).toHaveText(/^landed \d{1,2}(:\d\d)?(am|pm)$/);
   // The lead's chat on the right, named for it, no crew beside it (a Desk's lead has none).
-  await expect(page.locator(".dk-tab.on")).toHaveText("web-lead");
+  await expect(page.locator('.dk-right .dkh[data-desk-head="desk"] .dkh-n')).toHaveText("web-lead");
   await expect(page.locator(".dk-tabs")).not.toContainText("crew");
   // One header (#200): its kind's icon, "Dispatcher ·" quiet, then the lead's name, bold; no label pill.
   const h1 = page.locator('.dk-right .dk-pg[data-desk-page="dispatcher"] h1');
-  await expect(h1).toHaveText("Dispatcher · web-lead");
-  await expect(h1.locator('[data-desk-mark="desk"]')).toHaveText("Dispatcher");
+  // The shared header since #865 (a1c241a979): its kind .dkh-k, the lead's name .dkh-n.
+  await expect(h1.locator(".dkh-k")).toHaveText("Dispatcher");
+  await expect(h1.locator(".dkh-n")).toHaveText("web-lead");
   await expect(h1.locator("svg.dk-kic")).toHaveCount(1);
   await expect(page.locator(".dk-right .dk-lbl")).toHaveCount(0);
   await expect(page.locator(".dk-chat")).toContainText("host-lead is on it");
@@ -71,23 +72,24 @@ test("an item opens in the middle, its row lit in place in the Items list; ‹ I
   await expect(page.locator('.dkn-items [data-desk-item="d4"]')).toHaveClass(/\bon\b/);
   expect(await listOrder(page)).toEqual(before);
   await expect(page.locator(".dkn-items .dk-it.on")).toHaveCount(1);
-  // Back in the list (‹ Items N): it's as it was, the row where it was. Then the item again.
-  await page.locator(".dk-right .dk-back").click();
+  // Back in the list (the lead's card; ‹ Items N is left out over 820px, #865): it's as it was, the row where it was. Then the item again.
+  await backToLead(page);
   expect(await listOrder(page)).toEqual(before);
   expect((await page.locator('[data-desk-item="d4"]').boundingBox()).y).toBe(top.y);
   await page.locator('[data-desk-item="d4"]').click();
   await expect(pane).toBeVisible();
-  await expect(pane.locator(".dkn-smeta")).toHaveText("on #d4 · Rail dot blinks for a reply you didn't send");
+  await expect(pane.locator(".dkh-k")).toHaveText("Bug #d4");
+  await expect(pane.locator(".dkh-n")).toHaveText("Rail dot blinks for a reply you didn't send");
   await expect(page.locator('.dk-right [data-desk-mark]')).toHaveCount(0);
   await expect(page.locator(".dk-right .dk-markrow")).toHaveCount(0);
   // Not started yet (#626): its card names the item it waits for, in place of the chain.
   await expect(pane.locator(".dkn-ib .dk-ns .dk-ns-t")).toHaveText("It waits for Search stays centred in the header.");
   // The box starts with who gets it and the item, kept as you type (#132); ready to check, it goes back to its holder,
-  // and the prefix follows it. The empty box shows the item's short title.
+  // and the prefix follows it. The empty box just says "Reply…" (cda3531038, #1099).
   const ph = page.locator(".dk-right .foot:not(.held) .composer textarea"), pre = page.locator(".dk-right .foot:not(.held) .composer .field-to");
   await expect(pre.locator(".field-to1")).toHaveText("To web-lead");
   await expect(pre.locator(".field-to2")).toHaveText("#d4");
-  await expect(ph).toHaveAttribute("placeholder", "Rail dot blinks…");
+  await expect(ph).toHaveAttribute("placeholder", "Reply…");
   // A tag filled in the box's own tint (--panel-2), at the left of where you type, in the same row.
   const tint = await pre.evaluate((el) => { const t = document.createElement("i"); t.style.background = "var(--panel-2)"; el.parentElement.append(t); const c = getComputedStyle(t).backgroundColor; t.remove(); return c; });
   expect(tint).not.toBe("rgba(0, 0, 0, 0)");
@@ -110,8 +112,8 @@ test("an item opens in the middle, its row lit in place in the Items list; ‹ I
   await expect(pre.locator(".field-to1")).toHaveText("To cue-117");
   await expect(pre.locator(".field-to2")).toHaveText("#d4");
   await cue.change((st) => Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d4"), { state: "queued", holder: { kind: "lead", sid: "lead", name: "web-lead" } }));
-  // Put it before the one it waits on: in its bar's ⋯ (#669).
-  const bar = page.locator(".dk-right .dkn-ib");
+  // Put it before the one it waits on: in its bar's ⋯ (#669), in the item's header since #865 (a1c241a979).
+  const bar = page.locator(".dk-right .dkh");
   await openMore(bar);
   await page.locator('.dk-right [data-desk-act="put_before"]').click();
   await cue.called("desk_item_act", { id: "d4", act: "put_before" });
@@ -119,12 +121,13 @@ test("an item opens in the middle, its row lit in place in the Items list; ‹ I
   // pill over it (#144).
   await page.locator('[data-desk-item="d6"]').click();
   const bare = page.locator('.dk-c > .dk-right .dkn-sp[data-desk-page="item"]');
-  await expect(bare.locator(".dkn-ih1 .dkn-k")).toHaveAttribute("aria-label", "task");
-  await expect(bare.locator(".dkn-ih1")).toHaveText("#d6 Tidy the Settings copy");
+  await expect(bare.locator(".dkh")).toHaveAttribute("data-desk-head", "task");
+  await expect(bare.locator(".dkh-k")).toHaveText("Task #d6");
+  await expect(bare.locator(".dkh-n")).toHaveText("Tidy the Settings copy");
   await expect(page.locator('.dk-right [data-desk-mark]')).toHaveCount(0);
-  // Back is ‹ Items N: the lead's chat is back, no row lit.
-  await expect(page.locator(".dk-right .dk-back")).toHaveText(/^‹ Items \d+$/);
-  await page.locator(".dk-right .dk-back").click();
+  // Back is the lead's card (‹ Items N is left out over 820px, #865): the lead's chat is back, no row lit.
+  await expect(page.locator(".dk-right .dk-back")).toBeHidden();
+  await backToLead(page);
   await expect(page.locator(".dk-chat")).toBeVisible();
   await expect(page.locator(".dk-it.on")).toHaveCount(0);
 });
@@ -138,9 +141,10 @@ test("written about an item no session holds, the box goes to the lead naming it
   await cue.called("desk_send", { project: "cue", text: "About #d6 (Tidy the Settings copy): The More menu is cut off" });
   // The item stays open, its box empty; the lead's chat has it when you go back.
   await expect(page.locator(".toast").last()).toContainText("Sent to web-lead");
-  await expect(page.locator(".dk-right .dkn-ih1")).toHaveText("#d6 Tidy the Settings copy");
+  await expect(page.locator(".dk-right .dkh-k")).toHaveText("Task #d6");
+  await expect(page.locator(".dk-right .dkh-n")).toHaveText("Tidy the Settings copy");
   await expect(page.locator(".dk-right .foot:not(.held) .composer textarea")).toHaveValue("");
-  await page.locator(".dk-right .dk-back").click();
+  await backToLead(page);
   await expect(page.locator(".dk-chat")).toContainText("The More menu is cut off");
   // The lead has it (after the Desk's summary Cue put before it): no Sending left, and no summary shown.
   await expect(page.locator(".dk-chat .msg-sending")).toHaveCount(0);
@@ -199,9 +203,10 @@ test("a send from an item that doesn't go keeps the item open; the lead's chat h
   await cue.override("desk_send", () => { throw "offline"; });
   await page.locator(".dk-right .foot:not(.held) .composer textarea").fill("The More menu is cut off");
   await page.locator(".dk-right .foot:not(.held) .composer textarea").press("Enter");
-  await expect(page.locator(".dk-right .dkn-ih1")).toHaveText("#d6 Tidy the Settings copy");
+  await expect(page.locator(".dk-right .dkh-k")).toHaveText("Task #d6");
+  await expect(page.locator(".dk-right .dkh-n")).toHaveText("Tidy the Settings copy");
   await expect(page.locator(".dk-right .foot:not(.held) .composer textarea")).toHaveValue("");
-  await page.locator(".dk-right .dk-back").click();
+  await backToLead(page);
   const mine = page.locator(".dk-chat .cv-you.msg-failed", { hasText: "The More menu is cut off" });
   await expect(mine.locator(".msg-line")).toHaveText("! Couldn't send · offline · Send again");
   await expect(mine.locator(".dk-about")).toHaveText("Task #d6 · Tidy the Settings copy");
@@ -301,15 +306,15 @@ test("a lead opens with its crew; a crew member with where it is, and the box go
   await openDesk(page);
   await page.evaluate(() => deskShow({ kind: "holder", sid: "lead" }));
   const pane = page.locator(".dk-right .dk-pg");
-  await expect(pane.locator("h1 .dk-tname")).toHaveText("web-lead");
+  await expect(pane.locator(".dkh-n")).toHaveText("web-lead");
   await expect(pane.locator(".dk-crew .dk-mb")).toHaveCount(2);
   await expect(page.locator(".dk-right .foot:not(.held) .composer textarea")).toHaveAttribute("placeholder", "Reply…");
   await pane.locator('[data-desk-crew="id-search"]').click();
   // Its own page (no panel): its name, whose crew and the item it's on, Chat · Files · Activity tabs.
   const crew = page.locator('.dk-right .dkn-crew[data-desk-page="crew"]');
-  await expect(crew.locator(".dkn-cname")).toHaveText("search-centre");
+  await expect(crew.locator(".dkh-n")).toHaveText("search-centre");   // the Desk's one header since #865 (a1c241a979)
   // Its page took the Items list's place (#666): it names the item it's on, where the list's lit row did.
-  await expect(crew.locator(".dkn-smeta")).toContainText("Search stays centred in the header");
+  await expect(crew.locator(".dkh-m")).toContainText("Search stays centred in the header");
   await expect(crew.locator('[data-mt-act="stop"]')).toBeVisible();
   // Its page is its chat (#689): what web-lead asked it first; with no answer yet, none shown. Open its session waits
   // behind ⋯ and a click outside closes it.
@@ -319,7 +324,7 @@ test("a lead opens with its crew; a crew member with where it is, and the box go
   await expect(crew.locator("[data-desk-crew-open]")).toHaveCount(0);
   await crew.locator("[data-desk-crew-more]").click();
   await expect(crew.locator('[data-desk-crew-open="id-search"]')).toBeVisible();
-  await crew.locator(".dkn-cname").click();
+  await crew.locator(".dkh-n").click();
   await expect(crew.locator("[data-desk-crew-open]")).toHaveCount(0);
   // What it changed, in its Files tab.
   await crew.locator('[data-desk-c-stab="files"]').click();
@@ -330,7 +335,7 @@ test("a lead opens with its crew; a crew member with where it is, and the box go
   await cue.called("send_to_session", { sessionId: "lead", text: "About search-centre: Leave the Inbox button alone" });
   // ‹ web-lead goes back to the lead.
   await page.locator(".dk-right .dk-back").click();
-  await expect(pane.locator("h1 .dk-tname")).toHaveText("web-lead");
+  await expect(pane.locator(".dkh-n")).toHaveText("web-lead");
 });
 
 test("a crew member's page shows its whole chat, the same as the board's view of it: the ask, its words, its steps a row each between its words, its answer (#689, #897)", async ({ page, cue }) => {
@@ -352,7 +357,8 @@ test("a crew member's page shows its whole chat, the same as the board's view of
   await expect(chat.locator(".stx-fold")).toHaveCount(0);
   // In order: the lead's ask, its words, its steps between them, its answer at the end.
   const parts = () => chat.evaluate((el) => [...el.children].map((c) => c.classList.contains("ag-ask") ? "ask" : c.classList.contains("stx-say") ? "says" : c.classList.contains("stx") ? "steps" : c.classList.contains("bg-view-reply") ? "answer" : c.className));
-  expect(await parts()).toEqual(["ask", "says", "steps", "says", "steps", "answer"]);
+  // Its lead's steps feed comes on the window's next steps tick (chat/thread.js followSteps), not at once: waited for.
+  await expect.poll(parts).toEqual(["ask", "says", "steps", "says", "steps", "answer"]);
   await expect(chat.locator(".ag-ask")).toContainText("Keep the search field centred");
   await expect(chat.locator(".stx-line")).toHaveCount(5);
   await expect(chat.locator(".bg-view-reply").last()).toContainText("Its answer");
@@ -419,10 +425,10 @@ test("a crew member's words show plain, its files without scratch or node_module
   // Its Files tab: its own files, without scratch or node_modules.
   await crew.locator('[data-desk-c-stab="files"]').click();
   await expect(crew.locator(".dk-pfiles .ib-file code")).toHaveText(["ui/header.js", "ui/styles/header.css"]);
-  // ‹ from the crew member's page goes to its lead's, ‹ from there to the list.
+  // ‹ from the crew member's page goes to its lead's; from there the lead's card (‹ Items is left out over 820px, #865) to the list.
   await page.locator(".dk-right .dk-back").click();
   await expect(page.locator('.dk-right .dk-pg [data-desk-crew="id-search"]')).toHaveCount(1);
-  await page.locator(".dk-right .dk-back").click();
+  await backToLead(page);
   await expect(page.locator('.dkn-items [data-desk-item="d5"]')).toHaveCount(1);
 });
 
@@ -509,10 +515,12 @@ test("Decisions (#420): a call on an item you've checked is settled, behind Show
 });
 
 test("an item page's back link is one line above its title", async ({ page, cue }) => {
+  // At one column (820px or less), where ‹ Items is the only way back (#865 leaves it out wider).
+  await page.setViewportSize({ width: 820, height: 800 });
   await cue.open("desk");
   await openDesk(page);
   await page.locator('[data-desk-item="d6"]').click();
-  const back = await page.locator(".dk-right .dk-back").boundingBox(), h1 = await page.locator(".dk-right .dkn-ih1").boundingBox();
+  const back = await page.locator(".dk-right .dk-back").boundingBox(), h1 = await page.locator(".dk-right .dkh-t").boundingBox();
   expect(back.height).toBeLessThan(32);
   expect(back.width).toBeGreaterThan(40);
   expect(back.y + back.height).toBeLessThanOrEqual(h1.y + 1);
@@ -624,21 +632,25 @@ test("the head's \"N working\" counts a session whose helpers are working (\"age
   const sub = page.locator(".dk-strip .dk-sub");
   const count = async () => Number(((await sub.textContent()).match(/(\d+) working/) || [0, 0])[1]);
   const before = await count();
-  // A new session on this Desk, idle itself, with background helpers at work (state "agent").
+  // A new session on this Desk, idle itself, with background helpers at work (state "agent"). Since #867 (628f6fc3a7)
+  // that's its turn over with background agents left: "your turn" and its pill, in Idle, not counted as working.
   await cue.change((st) => {
     st.sessions.push({ session_id: "s-agent", name: "cue-250", project: "cue", cwd: "/Users/me/cue", state: "agent", helpers: 2, since_ms: Date.now() });
     st.desk.projects.find((x) => x.project === "cue").members.push("s-agent");
   });
   const sid = "s-agent";
-  expect(sid).toBeTruthy();
+  const st = page.locator(`.dk-sessions [data-desk-chat-of="${sid}"] .dk-st`).first();
+  await expect(st.locator("b")).toHaveText(/^your turn/);
+  await expect(st).toContainText("2 agents");
+  await expect.poll(count).toBe(before);
+  // Its crew at work (#402, #457): working, as the Working group lists it, and counted in the head.
+  await cue.change((st) => { st.sessions.find((x) => x.session_id === "s-agent").team = ["t1", "t2"].map((k) => ({ agent_id: k, call: `call-${k}`, name: `mate-${k}`, state: "working", what: "", step: "", summary: "", files: [], also: [], ended_ms: 0 })); });
   await expect.poll(count).toBe(before + 1);
   await expect(page.locator(".dk-gh", { hasText: "Working" }).locator(".n")).toHaveText(String(before + 1));
-  // Its own row says so too, not "idle" (#457).
-  const st = page.locator(`.dk-sessions [data-desk-chat-of="${sid}"] .dk-st`).first();
   await expect(st.locator("b")).toHaveText("working · 2 helpers");
   await expect(st.locator("i")).not.toHaveClass(/idle/);
   // Helpers done: idle again, out of the count.
-  await cue.change((st) => { const s = st.sessions.find((x) => x.session_id === "s-agent"); s.state = "idle"; s.helpers = 0; });
+  await cue.change((st) => { const s = st.sessions.find((x) => x.session_id === "s-agent"); s.state = "idle"; s.helpers = 0; s.team = []; });
   await expect(st.locator("b")).toHaveText("idle");
   await expect.poll(count).toBe(before);
 });
@@ -759,7 +771,7 @@ test("+ New is a menu: New session as before, New Desk asks a project and a name
   await cue.change((st) => { st.history = [...(st.history || []), { cwd: "/work/notes", created_ms: Date.now() }, { cwd: "/work/blog", created_ms: Date.now() }]; });
   const chip = page.locator("[data-new-menu]");
   await chip.click();
-  await expect(page.locator(".nw-pop button")).toHaveText(["New session⌘N", "New Desk"]);
+  await expect(page.locator(".nw-pop button")).toHaveText(["New session⌘N", "New Desk", "New loop"]);   // New loop since #987 (7259f5deba)
   // Esc closes the menu; New session opens + New's form as it always did.
   await page.keyboard.press("Escape");
   await expect(page.locator(".nw-pop")).toHaveCount(0);
@@ -774,7 +786,8 @@ test("+ New is a menu: New session as before, New Desk asks a project and a name
   await chip.click();
   await page.locator(".nw-pop [data-desk-new-desk]").click();
   const sheet = page.locator(".nd");
-  await expect(sheet.locator(".nd-l")).toHaveText(["Recent folders", "Folder", "Name", "Agent"]);
+  // On: the machine the folder is on, when Cue has machines (#1020, 364d44e11d).
+  await expect(sheet.locator(".nd-l")).toHaveText(["Recent folders", "On", "Folder", "Name", "Agent"]);
   await expect(sheet.locator("#nd-name")).toBeFocused();
   // Project is Cue's own dropdown, no system menu: the name first, its folder muted beside it.
   await expect(sheet.locator(".nd-agent .seg button")).toHaveText(["Claude Code", "Codex", "Pi"]);
@@ -807,7 +820,13 @@ test("+ New is a menu: New session as before, New Desk asks a project and a name
   await sheet.locator("#nd-name").fill("Notes app");
   await sheet.locator('[data-nd-agent="codex"]').click();
   await expect(sheet.locator('[data-nd-agent="codex"]')).toHaveAttribute("aria-pressed", "true");
+  // Enter is Next: the sheet walks its settings, four steps, then Start Desk starts it (option F, b19698047d).
+  const go = sheet.locator(".nd-acts [type=submit]");
+  await expect(go).toBeEnabled();   // Next waits for the folder's look (b19698047d)
   await sheet.locator("#nd-name").press("Enter");
+  for (const n of [2, 3, 4]) { await expect(sheet.locator(".nd-prog-t")).toContainText(`Step ${n} of 4`); await go.click(); }
+  await expect(go).toHaveText("Start Desk");
+  await go.click();
   await cue.called("desk_start", { folder: "/work/notes", agent: "codex" });
   await expect(sheet).toHaveCount(0);
   await openSessions(page);
@@ -864,7 +883,7 @@ test("what's open on the right, and Change, close when the header picks another 
   await cue.open("desk");
   await openDesk(page);
   await page.evaluate(() => deskShow({ kind: "holder", sid: "lead" }));
-  await expect(page.locator(".dk-right .dk-pg h1 .dk-tname")).toHaveText("web-lead");
+  await expect(page.locator(".dk-right .dk-pg .dkh-n")).toHaveText("web-lead");
   await deskPick(page, "website");
   await expect(page.locator(".dk-right .dk-ipane")).toHaveCount(0);
   // website has no lead yet: who runs it.
@@ -875,19 +894,19 @@ test("what's open on the right, and Change, close when the header picks another 
   await deskPick(page, "website");
   await deskPick(page, "cue");
   await expect(page.locator(".dk-pick")).toHaveCount(0);
-  await expect(page.locator(".dk-tab.on")).toHaveText("web-lead");
+  await expect(page.locator('.dk-right .dkh[data-desk-head="desk"] .dkh-n')).toHaveText("web-lead");
 });
 
 test("Drop this item asks once more before it drops", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await page.locator('[data-desk-item="d6"]').click();
-  const drop = page.locator(".dk-right .dkn-ib .dk-drop");
+  const drop = page.locator(".dk-right .dkh-acts .dk-drop");
   await drop.click();
   await expect(drop).toHaveText("Drop it");
   expect(await cue.calls("desk_item_act")).toEqual([]);
   // Any other click lets it go.
-  await page.locator(".dk-right .dkn-ih1").click();
+  await page.locator(".dk-right .dkh-t").click();
   await expect(drop).toHaveText("Drop this item");
   await drop.click();
   await drop.click();
@@ -919,26 +938,29 @@ test("rows open from the keyboard: Enter or Space, and the focus stays on the ro
   await openDesk(page);
   await page.locator('[data-desk-item="d6"]').focus();
   await page.keyboard.press("Enter");
-  await expect(page.locator(".dk-right .dkn-ih1")).toHaveText("#d6 Tidy the Settings copy");
+  await expect(page.locator(".dk-right .dkh-k")).toHaveText("Task #d6");
+  await expect(page.locator(".dk-right .dkh-n")).toHaveText("Tidy the Settings copy");
   await expect(page.locator('[data-desk-item="d6"]')).toBeFocused();
   // Space opens a row too.
-  await page.locator(".dk-right .dk-back").click();
+  await backToLead(page);
   await page.locator('[data-desk-item="d4"]').focus();
   await page.keyboard.press(" ");
-  await expect(page.locator('.dk-right .dkn-sp[data-desk-page="session"] .dkn-smeta')).toHaveText("on #d4 · Rail dot blinks for a reply you didn't send");
+  await expect(page.locator('.dk-right .dkn-sp[data-desk-page="session"] .dkh-k')).toHaveText("Bug #d4");
+  await expect(page.locator('.dk-right .dkn-sp[data-desk-page="session"] .dkh-n')).toHaveText("Rail dot blinks for a reply you didn't send");
   await expect(page.locator('[data-desk-item="d4"]')).toBeFocused();
   await page.evaluate(() => deskShow({ kind: "holder", sid: "lead" }));
-  await expect(page.locator(".dk-right .dk-pg h1 .dk-tname")).toHaveText("web-lead");
+  await expect(page.locator(".dk-right .dk-pg .dkh-n")).toHaveText("web-lead");
   // The Desk's runner's pane: its mark before its name, where a crew member's is (#170); one name wherever it shows (#175).
-  await expect(page.locator('.dk-right .dk-pg h1 [data-desk-mark="desk"]')).toHaveText("Dispatcher");
+  await expect(page.locator('.dk-right .dk-pg h1 .dkh-k')).toHaveText("Dispatcher");
   await expect(page.locator(".dk-right .dk-markrow")).toHaveCount(0);
   if (process.env.SHOT_DIR) await page.locator(".dk-right").screenshot({ path: `${process.env.SHOT_DIR}/cue-desk-lead-mark.png` });
   await page.locator('.dk-right [data-desk-crew="id-search"]').focus();
   await page.keyboard.press("Enter");
-  await expect(page.locator(".dk-right .dkn-crew .dkn-cname")).toHaveText("search-centre");
-  // Its mark (the crew icon) right before its name, in its head (#170): no row of its own above.
-  await expect(page.locator(".dk-right .dkn-crew .dkn-chead > svg + .dkn-cname")).toHaveCount(1);
-  await expect(page.locator(".dk-right .dkn-crew .dkn-smeta")).toContainText("in web-lead's crew");
+  await expect(page.locator(".dk-right .dkn-crew .dkh-n")).toHaveText("search-centre");
+  // Its mark (the crew icon) right before its name, in its head (#170): no row of its own above. The Desk's one header
+  // since #865 (a1c241a979): icon, kind, name.
+  await expect(page.locator(".dk-right .dkn-crew .dkh-t > svg + .dkh-k")).toHaveText("Crew");
+  await expect(page.locator(".dk-right .dkn-crew .dkh-m")).toContainText("in web-lead's crew");
   await expect(page.locator(".dk-right .dk-markrow")).toHaveCount(0);
   if (process.env.SHOT_DIR) await page.locator(".dk-right").screenshot({ path: `${process.env.SHOT_DIR}/cue-desk-crew-mark.png`, clip: undefined });
 });
@@ -949,7 +971,7 @@ test("Send back opens the item's own \"Why send it back?\" box: when it doesn't 
   await page.locator('[data-desk-item="d2"]').click();
   // The item's own box, typed in first, isn't where the reason comes from.
   await page.locator(".dk-right .foot:not(.held) .composer textarea").fill("for the chat");
-  await page.locator('.dk-right .dkn-ib [data-desk-act="send_back"]').click();
+  await page.locator('.dk-right .dkn-hc [data-desk-act="send_back"]').click();
   const why = page.locator(".dk-right .dkn-ibback .dk-sb");
   await expect(why.locator(".dk-sb-l")).toHaveText("Why send it back?");
   const box = why.locator("textarea");
@@ -970,7 +992,7 @@ test("Send back opens the item's own \"Why send it back?\" box: when it doesn't 
   await expect(bad).toHaveCount(0);
   // Gone, its box closes; opened again, a picture goes with the words.
   await expect(why).toHaveCount(0);
-  await page.locator('.dk-right .dkn-ib [data-desk-act="send_back"]').click();
+  await page.locator('.dk-right .dkn-hc [data-desk-act="send_back"]').click();
   await box.fill("Still loses focus");
   // A picture goes with the words.
   await page.evaluate(() => { draft("back:d2").images.push({ name: "shot.png", mime: "image/png", data: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=" }); renderMain(); });
@@ -997,9 +1019,9 @@ test("no lead yet, one session: 'Let <name> run it', or start a new lead; picked
   await expect(page.locator(".dk-strip .dk-lcard")).toHaveCount(0);
   await card.locator(".btn.primary").click();
   await cue.called("desk_set_lead", { project: "website", sid: "site" });
-  await expect(page.locator(".dk-tab.on")).toHaveText("site-lead");
+  await expect(page.locator('.dk-right .dkh[data-desk-head="desk"] .dkh-n')).toHaveText("site-lead");
   // Its chat, with its box, in the chat card; then its card in the sessions list, which takes that place (#666).
-  await expect(page.locator(".dk2b-chat .foot:not(.held) .composer textarea")).toHaveAttribute("placeholder", "Tell site-lead: a bug, a feature, or a question…");
+  await expect(page.locator(".dk2b-chat .foot:not(.held) .composer textarea")).toHaveAttribute("placeholder", "Reply…");   // every empty box says Reply… (cda3531038, #1099)
   await openSessions(page);
   await expect(page.locator(".dk-strip .dk-lcard")).toContainText("site-lead");
   expect(await page.locator(".dk-board [title]").count()).toBe(0);
@@ -1024,7 +1046,7 @@ test("Start a new lead with a folder known: a '<project>-lead' runs it", async (
   await deskPick(page, "website");
   await page.locator(".dk-pick .dk-fresh").click();
   await cue.called("desk_set_lead", { project: "website" });
-  await expect(page.locator(".dk-tab.on")).toHaveText("website-lead");
+  await expect(page.locator('.dk-right .dkh[data-desk-head="desk"] .dkh-n')).toHaveText("website-lead");
   await expect(page.locator(".dk-chat")).toBeVisible();
 });
 
@@ -1041,7 +1063,7 @@ test("⋯ in the head strip: the project's other sessions, each with Run it; Kee
   await expect(card.locator(".dk-keep")).toHaveText("Keep web-lead");
   await card.locator(".dk-keep").click();
   await expect(page.locator(".dk-pick")).toHaveCount(0);
-  await expect(page.locator(".dk-tab.on")).toHaveText("web-lead");
+  await expect(page.locator('.dk-right .dkh[data-desk-head="desk"] .dkh-n')).toHaveText("web-lead");
   await openSessions(page); await page.locator(".dk-strip [data-desk-change]").click();
   await page.locator("body").press("Escape");
   await expect(page.locator(".dk-pick")).toHaveCount(0);
@@ -1126,8 +1148,9 @@ test("✎ beside a session's name (its row, its chat's header) renames the sessi
   // Its chat's header has the same ✎.
   // In its page's header, by its name (#200).
   await row.click();
-  const head = page.locator('.dk-right .dkn-sp[data-desk-page="session"] .ap-head');
-  const nm = head.locator(".proj");
+  // The Desk's one header since #865 (a1c241a979): its name is .dkh-n.
+  const head = page.locator('.dk-right .dkn-sp[data-desk-page="session"] .dkh');
+  const nm = head.locator(".dkh-n");
   await expect(nm).toHaveText("search-fix");
   await head.locator(".rename-btn").click();
   await head.locator(".rename-in").fill("search-fix-2");
@@ -1228,7 +1251,7 @@ test("Give to…'s menu opens whole inside the window, with each session's name 
     await page.keyboard.press("Escape");
     await expect(page.locator(".dk-givemenu")).toHaveCount(0);
     // Esc closes the menu, not the item (a click on an open row's title would close it): back to the list.
-    await page.locator(".dk-right .dk-back").click();
+    await backToLead(page);
     await expect(page.locator('[data-desk-item="d6"]')).not.toHaveClass(/\bon\b/);
   }
 });
@@ -1237,12 +1260,13 @@ test("Give to… in the open item; Esc closes the menu, not the item; New sessio
   await cue.open("desk");
   await openDesk(page);
   await page.locator('[data-desk-item="d6"] .dkn-tx').click();
-  const pane = page.locator('.dk-right .dkn-sp[data-desk-page="item"]'), side = pane.locator(".dkn-ib");
+  const pane = page.locator('.dk-right .dkn-sp[data-desk-page="item"]'), side = pane.locator(".dkh-acts");
   await side.locator("[data-desk-give]").click();
   await expect(side.locator(".dk-givemenu")).toBeVisible();
   await page.locator("body").press("Escape");
   await expect(side.locator(".dk-givemenu")).toHaveCount(0);
-  await expect(pane.locator(".dkn-ih1")).toHaveText("#d6 Tidy the Settings copy");
+  await expect(pane.locator(".dkh-k")).toHaveText("Task #d6");
+  await expect(pane.locator(".dkh-n")).toHaveText("Tidy the Settings copy");
   await side.locator("[data-desk-give]").click();
   await side.locator('.dk-givemenu [data-desk-act="start_now"]').click();
   await cue.called("desk_item_act", { id: "d6", act: "start_now" });

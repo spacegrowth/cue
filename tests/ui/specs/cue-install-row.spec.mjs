@@ -26,7 +26,8 @@ test("a Desk session that isn't the lead shows Cue's update as a script row; a c
 
   // A click: the Scripts tab, the update in full.
   await row.click();
-  await expect(sp.locator('[data-desk-c-stab="scripts"]')).toHaveAttribute("aria-selected", "true");
+  // On the Desk the view fills the page in the chat's place (desk/page.js deskReader, b7d670dd55): the Scripts tab shows
+  // again, picked, on ‹ Scripts.
   const head = page.locator(".dk-right .ag-view-head");
   await expect(head).toContainText("Cue update");
   await expect(page.locator(".dk-right .bg-view-out")).toContainText("Copying Cue.app");
@@ -35,6 +36,7 @@ test("a Desk session that isn't the lead shows Cue's update as a script row; a c
   await expect(back).toHaveText("‹Scripts");
   await back.click();
   await expect(head).toHaveCount(0);
+  await expect(sp.locator('[data-desk-c-stab="scripts"]')).toHaveAttribute("aria-selected", "true");
   await expect(sp.locator('.dkn-spm .bg-page [data-key="cue-install"]')).toHaveCount(1);
   expect(await page.evaluate(() => chatTabOnBoard("host")), "not the Board's tab").toBe("");
   await expect(sp.locator("[title]")).toHaveCount(0);

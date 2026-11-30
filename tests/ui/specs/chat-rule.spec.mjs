@@ -276,7 +276,7 @@ test("a hand-off (brief) is its hand-off card and a crew message (crew) Cue's CR
   await expect(crewCard.locator(".mg-tag")).toHaveText("Crew");
 });
 
-test("another Desk's message to the lead (peer) and the lead's answer to it are Activity's, its band there; neither is in the chat", async ({ page, cue }) => {
+test("another Desk's message to the lead (peer) and the lead's answer to it are the chat's, its band there; neither is in Activity (#1143)", async ({ page, cue }) => {
   await cue.open("desk");
   await noEarlier(cue);
   const said = "Can #452 wait about 20 min for my scraper fix?", answer = "Yes: #452 waits for the scraper fix.";
@@ -287,15 +287,16 @@ test("another Desk's message to the lead (peer) and the lead's answer to it are 
     st.sessions.find((x) => x.session_id === "lead").thread.push({ role: "peer", from: "site-lead", from_sid: "site", text: said, at_ms: at }, { role: "agent", text: answer, at_ms: at + 12000 });
   }, [said, answer]);
   await openDesk(page);
+  // In the lead's chat (#1143, db28db4a4e; it was Activity's under #837): the band, the lead's answer under it.
   const chat = page.locator(".dk-chat");
-  await expect(chat.locator(".dk-band")).toHaveCount(0);
-  await expect(chat).not.toContainText(said);
-  await expect(chat).not.toContainText(answer);
+  const band = chat.locator(".dk-band", { hasText: said });
+  await expect(band).toHaveCount(1);
+  await expect(band.locator(".dk-band-desk")).toHaveText("From Docs site Desk");
+  await expect(chat).toContainText(answer);
   await page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
-  const row = page.locator(".dk-moves .dk-mv", { hasText: said });
-  await expect(row).toHaveCount(1);
-  await expect(row.locator(".dk-band-desk")).toHaveText("Docs site Desk");
-  await expect(row.locator(".dk-ans")).toContainText(answer);
+  const moves = page.locator(".dk-moves");
+  await expect(moves).not.toContainText(said);
+  await expect(moves).not.toContainText(answer);
 });
 
 // The lead's chat holds only your messages and the lead's answers to them (#837): a turn Cue started (by the tags on

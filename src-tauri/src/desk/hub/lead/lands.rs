@@ -84,9 +84,9 @@ impl Hub {
         if spread.len() > 1 {
             // Several ticked (#661): Cue spreads new sessions over them.
             let names: Vec<String> = spread.iter().map(|m| if m.is_empty() { "this Mac".to_string() } else { crate::machines::display_name(m) }).collect();
-            line.push_str(&format!("New sessions start on whichever of {} has the fewest of this Desk's items at work (the user's setting): a ROUTE to new goes there unless you say on: <machine>.\n", names.join(", ")));
+            line.push_str(&format!("New sessions start on whichever of {} has the fewest of this Desk's items at work (the owner's setting): a ROUTE to new goes there unless you say on: <machine>.\n", names.join(", ")));
         } else if !p.machine.is_empty() && crate::machines::get(&p.machine).is_some() {
-            line.push_str(&format!("New sessions start on {} (the user's setting): a ROUTE to new goes there unless you say on: this Mac.\n", crate::desk::machine_pref::of(desk).folder(&p.machine).map_or_else(|| crate::machines::display_name(&p.machine), |f| format!("{} in {f}", crate::machines::display_name(&p.machine)))));
+            line.push_str(&format!("New sessions start on {} (the owner's setting): a ROUTE to new goes there unless you say on: this Mac.\n", crate::desk::machine_pref::of(desk).folder(&p.machine).map_or_else(|| crate::machines::display_name(&p.machine), |f| format!("{} in {f}", crate::machines::display_name(&p.machine)))));
         }
         if !used.is_empty() {
             line.push_str(&format!("Machines this Desk has used: {}.\n", used.join(", ")));
@@ -101,7 +101,7 @@ impl Hub {
         }
         caps.dedup();
         if !caps.is_empty() {
-            line.push_str(&format!("Most of this Desk's items at work at once (the user's setting): {}. A new session for a machine at its number waits for room there, or starts on another place ticked; it starts by itself.\n", caps.join(", ")));
+            line.push_str(&format!("Most of this Desk's items at work at once (the owner's setting): {}. A new session for a machine at its number waits for room there, or starts on another place ticked; it starts by itself.\n", caps.join(", ")));
         }
         line
     }

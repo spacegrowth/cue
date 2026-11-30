@@ -41,6 +41,8 @@ test("A paused Desk groups only what it stopped or held, and says what's held", 
       d.items.push(it);
       out[role] = it.title;
     }
+    // Sent to the window as cue.change does: without it the rows were never drawn (the spec as written in 411427e244).
+    CueBridge.emit("state", CueBridge.world.snapshot());
     return out;
   }, roles);
   const band = (k) => page.locator(`.dkn-b-${k}`);

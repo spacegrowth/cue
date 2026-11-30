@@ -22,23 +22,23 @@ test("the landing line's steps on a finishing item: in the line with what it wai
   const at = Date.now(), since = await page.evaluate((t) => clockAt(t), at);
   await patchItem(cue, "d5", { state: "finishing", tree: tree("d5"), finish: { step: "line", wait: "The main line kept moving", at } });
   // Its row says its step.
-  await expect(fullOf(page, "d5")).toHaveText(`In the landing line · waits: The main line kept moving · since ${since}`);
+  await expect(fullOf(page, "d5")).toHaveText(`In the landing line · waits: The main line kept moving · since ${since}. Next: it's yours to check`);
   await patchItem(cue, "d5", { finish: { step: "line", at } });
-  await expect(fullOf(page, "d5")).toHaveText(`In the landing line · since ${since}`);
+  await expect(fullOf(page, "d5")).toHaveText(`In the landing line · since ${since}. Next: it's yours to check`);
   await patchItem(cue, "d5", { finish: { step: "checking", at } });
-  await expect(fullOf(page, "d5")).toHaveText(`Checking before it lands · since ${since}`);
+  await expect(fullOf(page, "d5")).toHaveText(`Checking before it lands · since ${since}. Next: it's yours to check`);
   const pane = await openItem(page, "d5");
   // No commit wait any more: nothing to ask of another session, nothing to land without.
   await expect(pane.locator('[data-desk-act="ask_commit"], [data-desk-act="land_without"]')).toHaveCount(0);
   await patchItem(cue, "d5", { finish: { step: "check_failed", at, question: "Its check failed", log: "test x failed" } });
-  const box = pane.locator(".dkn-ib .dk-wo");
+  const box = pane.locator(".dkh-acts .dk-wo");
   await expect(box).toContainText("Its check failed");
   await expect(box.locator('[data-desk-act="fix_back"]')).toHaveCount(1);
   await expect(box.locator('[data-desk-act="log_all"]')).toHaveText("Show the output");
   // Main may have been what broke it: run again on main as it is now (#343).
   await expect(box.locator('[data-desk-act="rerun"]')).toHaveText("Run the landing again");
   // Its row in the Items list says so too.
-  await expect(fullOf(page, "d5")).toHaveText(`Check failed · since ${since}`);
+  await expect(fullOf(page, "d5")).toHaveText(`Check failed · since ${since}. Next: it's yours to check`);
 });
 
 test("Send back is only on an item to check: not on an ask, nor on a stopped landing, where Send back to fix stays (#371, #435)", async ({ page, cue }) => {
@@ -49,7 +49,8 @@ test("Send back is only on an item to check: not on an ask, nor on a stopped lan
   await expect(pane.locator('[data-desk-act="send_back"]')).toHaveCount(0);
   // Ready to check: Send back, your words to its holder.
   pane = await openItem(page, "d2");
-  await pane.locator('.dkn-ib [data-desk-act="send_back"]').click();
+  // Looks right and Send back sit in the how-to-check bar at the chat's foot (#883, f722440dec).
+  await pane.locator('.dkn-hc [data-desk-act="send_back"]').click();
   await expect(pane.locator('textarea[data-text="back:d2"]')).toBeVisible();
   await pane.locator('textarea[data-text="back:d2"]').fill("Use the box's own focus step");
   await pane.locator('[data-desk-act="back_go"][data-id="d2"]').click();
@@ -57,7 +58,7 @@ test("Send back is only on an item to check: not on an ask, nor on a stopped lan
   // A landing stopped on something Cue can't name: Run the landing again, no Send back.
   await patchItem(cue, "d5", { state: "needs_you", tree: tree("d5"), finish: { step: "error", at: Date.now(), question: "git couldn't make its commit" } });
   pane = await openItem(page, "d5");
-  const box = pane.locator(".dkn-ib .dk-wo");
+  const box = pane.locator(".dkh-acts .dk-wo");
   await expect(box.locator('[data-desk-act="rerun"]')).toHaveText("Run the landing again");
   await expect(box.locator('[data-desk-act="send_back"]')).toHaveCount(0);
   // A word that mustn't go in, a check failed: Send back to fix.
@@ -85,9 +86,10 @@ test("one queued for a copy waits for a free one, and Start now starts it at onc
   await expect(card).toContainText("Sent back. Waiting for one of 3 items on This Mac to finish.");
   await expect(card).toContainText("It starts by itself when one is free.");
   await expect(card.locator('[data-desk-act="start_now"]')).toHaveText("Start now");
-  await openMore(pane.locator(".dkn-ib"));
-  await expect(pane.locator('.dkn-ib [role="menuitem"][data-desk-act="start_now"]')).toHaveText("Start now");
-  await pane.locator('.dkn-ib [role="menuitem"][data-desk-act="start_now"]').click();
+  // The ⋯ is in the item's header (#865, a1c241a979).
+  await openMore(pane.locator(".dkh-acts"));
+  await expect(pane.locator('.dkh-acts [role="menuitem"][data-desk-act="start_now"]')).toHaveText("Start now");
+  await pane.locator('.dkh-acts [role="menuitem"][data-desk-act="start_now"]').click();
   await cue.called("desk_item_act", { id: "d4", act: "start_now" });
   await expect(statusOf(page, "d4")).not.toContainText("working folder");
   await expect(pane).not.toContainText("free working folder");
@@ -130,10 +132,10 @@ test("a landing stopped on leftover edits already on its branch says so and offe
   const row = page.locator('.dkn-items [data-desk-item="d5"]');
   await patchItem(cue, "d5", { state: "finishing", stopped: true, tree: tree("d5"), finish: { step: "conflict", at: Date.now(), lead: true, question: "Not merged: the main checkout has edits of its own in a.txt, ui/b.js, c.txt that aren't committed", clear: ["a.txt", "ui/b.js"], clear_keep: [["c.txt", "tidier"]], clear_in: "/r/cue", clear_sha: "abc1234" } });
   // Its row: what stopped it in plain words; the button is in its bar.
-  await expect(fullOf(page, "d5")).toHaveText("Stopped · leftover edits in the main folder");
+  await expect(fullOf(page, "d5")).toHaveText("Stopped · leftover edits in the main folder. Next: it's yours to check");
   await expect(row.locator('[data-desk-act]')).toHaveCount(0);
   const pane = await openItem(page, "d5");
-  const box = pane.locator(".dkn-ib .dk-wo");
+  const box = pane.locator(".dkh-acts .dk-wo");
   await expect(box.locator(".dk-wo-t")).toHaveText("Leftover edits in the main folder are in its way. a.txt and ui/b.js already have this item's changes.");
   await expect(box).toContainText("c.txt also has tidier's edits: left alone.");
   await expect(box).toContainText("Clear and land saves each file's diff to work/, sets them back to main, and lands it.");

@@ -3,7 +3,7 @@
 // the chat's Working line instead. The item leaves Waiting on you when the note goes (the hub puts it back at work): in
 // the Items list, the Progress view and the Waiting on you count.
 import { test, expect, openDesk } from "./cue.mjs";
-import { groupOf } from "./desk.mjs";
+import { groupOf, backToLead } from "./desk.mjs";
 
 const openItem = async (page, id) => {
   await openDesk(page);
@@ -95,6 +95,6 @@ test("a send-back waiting for a free working folder says so, not Sending, and th
   await expect(chat).not.toContainText("Sending…");
   // Its row says it waits for a folder, sent back (whether it's Waiting on you is the hub's: desk_copy_wait.rs). In the
   // Items list: back first, the item's chat took the lead's place.
-  await page.locator(".dk-right .dkn-sback .dk-back").first().click();
+  await backToLead(page);
   await expect(page.locator('.dkn-items [data-desk-item="d5"]').first()).toContainText("Sent back · waiting for a free working folder");
 });

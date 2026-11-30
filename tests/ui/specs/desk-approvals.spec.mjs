@@ -1,5 +1,5 @@
 import { test, expect, openDesk } from "./cue.mjs";
-import { openSessions, groupOf, listOrder, statusOf } from "./desk.mjs";
+import { openSessions, groupOf, listOrder, statusOf, backToLead, sinceOf } from "./desk.mjs";
 
 async function setup(cue, page) {
   await cue.open("desk");
@@ -37,10 +37,10 @@ test("a checked Cue fix without a commit hash waits for verification on the Desk
   await expect(page.locator('[data-desk-item="awaits-install"] .dk-ok')).toHaveCount(0);
   await page.locator('[data-desk-item="265"]').click();
   // It opens its session's chat with its bar: Looks right closes it.
-  const bar = page.locator(".dk-right .dkn-ib.check");
+  const bar = page.locator(".dk-right .dkn-hc");   // How to check, at the chat's foot (#883, f722440dec)
   await bar.locator('[data-desk-act="looks_right"][data-id="265"]').click();
   await cue.called("desk_looks_right", { id: "265" });
-  await page.locator(".dk-right .dkn-sback .dk-back").click();
+  await backToLead(page);
   // Out of Waiting on you: done today.
   await expect.poll(() => groupOf(page, "265")).toBe("DONE TODAY");
 });
@@ -103,10 +103,10 @@ test("a request on an item shows on the item and in its session's chat, never as
   });
   const left = page.locator(".dk-sessions");
   // Its row says it asks you; its chat has the card that answers it.
-  await expect(statusOf(page, "d5")).toHaveText("Needs your OK");
+  await expect(statusOf(page, "d5")).toHaveText("Asks: Allow printf approval-check?" + await sinceOf(page, "d5"));
   await page.locator('.dk-items [data-desk-item="d5"]').click();
   await expect(page.locator('.dk-right [data-act="allow"][data-id="codex-approval"]')).toHaveCount(1);
-  await page.locator(".dk-right .dkn-sback .dk-back").click();
+  await backToLead(page);
   await openSessions(page);
   await expect(left.locator('[data-desk-chat-of="host"] .dk-st')).toHaveText("needs you");
   await expect(left.locator('[data-desk-request], .dk-request, .dk-approvals, [data-act="allow"], [data-desk-decision]')).toHaveCount(0);
@@ -178,7 +178,7 @@ for (const [verb, behavior] of [["Allow", "allow"], ["No", "deny"]]) {
     await expect(task).toHaveClass(/\bask\b/);
     expect(await groupOf(page, "227")).toBe("WAITING ON YOU");
     // Its row says it asks you; its chat's card answers it.
-    await expect(statusOf(page, "227")).toHaveText("Needs your OK");
+    await expect(statusOf(page, "227")).toHaveText("Asks: Allow node node_modules/@playwright/test/cli.js test --config tests/ui/playwright.config.mjs --grep 'a Desk can start in a folder|the lead.s card in the strip|three columns'?" + await sinceOf(page, "227"));
     await expect(page.locator('.dk-sessions [data-desk-request="codex-approval"]')).toHaveCount(0);
     await task.click();
     const approval = page.locator('.dk-right .act-card').filter({ has: page.locator('[data-id="codex-approval"]') });
@@ -200,7 +200,7 @@ test("a crew member's approval, whose brief has no item tag, waits under its ses
   });
   const row = page.locator('.dk-items [data-desk-item="295"]');
   await expect(row).toHaveClass(/\bask\b/);
-  await expect(statusOf(page, "295")).toHaveText("Needs your OK");
+  await expect(statusOf(page, "295")).toHaveText("Asks: Allow printf approval-check?" + await sinceOf(page, "295"));
   expect(await groupOf(page, "295")).toBe("WAITING ON YOU");
   await expect(page.locator('[data-desk-request="codex-approval"]')).toHaveCount(0);
   await row.click();

@@ -258,7 +258,8 @@ fn a_report_loops_first_message_points_to_its_projects_full_run_result() {
     let first = |folder: &std::path::Path| {
         let folder = std::fs::canonicalize(folder).unwrap().to_string_lossy().to_string();
         ends(&w, &lead, &format!("LOOP: sweep | name: Test sweep | goal: Run the tests and report what fails; change nothing | done when: what fails is told to the Desk lead | check: none | rounds: 1 | decisions: none | folder: {folder} | report: yes"));
-        let draft = drafted(&w, &project).last().unwrap()["draft"].clone();
+        // The one just drafted: the Desk lists its moves newest first.
+        let draft = drafted(&w, &project)[0]["draft"].clone();
         let run = w.hub().loop_start_draft("chat", &draft, false).unwrap().run;
         w.hosted.sent().into_iter().rev().find(|(s, _)| *s == run.session_id).unwrap().1
     };

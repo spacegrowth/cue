@@ -16,7 +16,8 @@ const open = async (page, cue) => {
   await page.locator('.ld-dialog [data-ld-tab="more"]').click();
   return page.locator(".ld-dialog");
 };
-const row = (dlg) => dlg.locator(".ld-row", { has: dlg.page().locator(".ld-label", { hasText: /^Items waiting on another start$/ }) });
+// A question's row since a4d48475bb (option F of #943): its question, its buttons under it, a line of help.
+const row = (dlg) => dlg.locator('.ld-q[data-ld-key="waits"]');
 
 for (const [name, size] of [["a laptop window", { width: 1440, height: 900 }], ["the smallest window", { width: 900, height: 600 }]]) {
   for (const scheme of ["light", "dark"]) {
@@ -25,6 +26,7 @@ for (const [name, size] of [["a laptop window", { width: 1440, height: 900 }], [
       await page.emulateMedia({ colorScheme: scheme });
       const dlg = await open(page, cue);
       const waits = row(dlg);
+      await expect(waits.locator(".ld-label")).toHaveText("Items waiting on another start");
       await expect(waits.locator(".ld-seg button")).toHaveText(["When it lands", "When you've checked it"]);
       await expect(waits.locator("button.on")).toHaveText("When it lands");
       // One line of help, as each row of Settings has (#913).
@@ -33,9 +35,9 @@ for (const [name, size] of [["a laptop window", { width: 1440, height: 900 }], [
       await waits.scrollIntoViewIfNeeded();
       const [d, ...bs] = await Promise.all([dlg.boundingBox(), ...[0, 1].map((i) => waits.locator(".ld-seg button").nth(i).boundingBox())]);
       for (const b of bs) expect(b.x + b.width).toBeLessThanOrEqual(d.x + d.width + 1);
-      // The label stays on its column: nothing overlaps the choices.
+      // The question stays on its own line over the choices (a4d48475bb): nothing overlaps them.
       const lb = await waits.locator(".ld-label").boundingBox();
-      expect(lb.x + lb.width).toBeLessThanOrEqual(bs[0].x + 1);
+      expect(lb.y + lb.height).toBeLessThanOrEqual((await waits.locator(".ld-seg").boundingBox()).y + 1);
       if (SHOTS) await dlg.screenshot({ path: `${SHOTS}/desk-waits-setting-${size.width}-${scheme}.png` });
       await expect(dlg.locator("[title]")).toHaveCount(0);
     });

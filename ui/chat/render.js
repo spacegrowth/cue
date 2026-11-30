@@ -126,9 +126,10 @@ function withSteps(sid, s, ex, rows, extra = [], hides = null, say = null) {
   const lastTurn = turns.at(-1);
   // Its replies, already in the chat: a Stop hook that made it carry on leaves the answer mid-turn.
   const said = new Set(ex.filter((e) => e.role === "agent").map((e) => e.text.trim()));
-  // A turn you wrote into while it ran is split at your messages, so the chat stays in time order.
+  // A turn you wrote into while it ran is split at your messages, so the chat stays in time order. The turn a
+  // working session is on is always drawn, however old (a loop's chat follows its lead live, #984).
   const blocks = turns
-    .filter((t) => (t.items.at(-1)?.at_ms ?? t.at_ms) >= first || (!ex.length && t === lastTurn))
+    .filter((t) => (t.items.at(-1)?.at_ms ?? t.at_ms) >= first || (t === lastTurn && (!ex.length || s?.state === "working")))
     .flatMap((t) => {
       const start = t.items[0]?.at_ms ?? t.at_ms, end = t.items.at(-1)?.at_ms ?? start;
       const next = turns[turns.indexOf(t) + 1]?.at_ms ?? Infinity;

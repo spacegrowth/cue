@@ -64,7 +64,7 @@ fn said(machine: &str) -> String {
 /// What the lead is told of a route that waits for a slot on `machine`.
 pub(crate) fn words(st: &Store, project: &str, machine: &str, id: &str, to: &str) -> String {
     let n = machine_cap(st, project, machine).unwrap_or(0);
-    format!("Queued: #{id} goes to {to} once {} has a free slot ({n} of this Desk's items at once there, the user's setting); it starts by itself, in queue order.", said(machine))
+    format!("Queued: #{id} goes to {to} once {} has a free slot ({n} of this Desk's items at once there, the owner's setting); it starts by itself, in queue order.", said(machine))
 }
 
 /// Item `id`, routed by the lead to session `h` while `h`'s machine has no free slot: held by `h` but not sent yet, it

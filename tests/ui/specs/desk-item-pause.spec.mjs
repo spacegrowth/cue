@@ -40,7 +40,7 @@ test("its page's ⋯: Pause while at work, Resume while paused, and it says you 
   await items.first().click();
   await cue.called("desk_item_act", { id: "d5", act: "pause" });
   await expect(band(page, "paused")).toContainText(TITLE);
-  await expect(side.locator(".dkn-smeta")).toContainText("Paused");
+  await expect(side.locator(".dkh-st")).toHaveText("Paused");   // where it stands, in the header since #865 (a1c241a979); its quiet line says who has it
   await openMore(side);
   await expect(items).toHaveText(["Resume"]);
   await items.first().click();

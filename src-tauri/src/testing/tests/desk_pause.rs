@@ -29,6 +29,7 @@ fn a_paused_desk_holds_its_sessions_and_queue_and_resume_picks_them_up() {
     assert!(!w.hub().desk_pause_set(&project, true, ("You", ""), "").unwrap(), "paused already");
     let p = desk(&w, &project)["paused"].clone();
     assert_eq!((p["on"].clone(), p["by"].clone()), (json!(true), json!("You")), "{p}");
+    stopped_turn_ends(&w, &h);
     assert_eq!(sent_to(&w, &h).iter().filter(|t| t.as_str() == desk_pause_words()).count(), 1, "{:?}", sent_to(&w, &h));
     assert!(sent_to(&w, &d).iter().any(|t| t.starts_with("The Desk is paused")), "{:?}", sent_to(&w, &d));
     assert!(summary(&w, &project).contains("The Desk is paused (by You"));
@@ -111,4 +112,13 @@ fn an_install_under_way_goes_on_while_the_desk_is_paused() {
     super::desk_commit::tick(&w);
     assert_eq!(super::desk_finish::step(&w, &project), "building");
     assert_eq!(desk(&w, &project)["paused"]["lands"].as_u64(), Some(0));
+}
+
+/// The stop goes to a holder at work as a message sent now (#1125): its turn is stopped first and nothing is handed
+/// over into it; the stop goes the moment that turn ends.
+fn stopped_turn_ends(w: &World, h: &str) {
+    assert!(w.hosted.interrupted().iter().any(|s| s == h), "its turn is stopped: {:?}", w.hosted.interrupted());
+    assert!(!sent_to(w, h).iter().any(|t| t.as_str() == desk_pause_words()), "nothing handed over into the turn being stopped");
+    w.hosted_says(h, crate::hosted::HostedEvent::TurnEnded { text: "[ede_diagnostic] stopped".into(), failed: true, cost_usd: 0.0, unprompted: false });
+    w.settle();
 }

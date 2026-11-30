@@ -41,7 +41,8 @@ test("a loop's Files tab lists its changes, not another session's; a click opens
   await expect(dov.locator(".dov-sub")).toHaveText("Changed since it began");
   await expect(dov.locator(".dov-f")).toHaveCount(4);
   await expect(dov.locator(".dov-fh .dov-p")).toHaveText("ui/a.js");
-  await expect(dov.locator(".dov-lines .add").first()).toBeVisible();
+  // An added line ("a", as the overlay draws it: diff.js dvLines; ".add" matched nothing, as fa646d7cbe found).
+  await expect(dov.locator(".dov-lines .a").first()).toBeVisible();
   await expect(dov.getByText("ui/other.js")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator(".dov")).toHaveCount(0);

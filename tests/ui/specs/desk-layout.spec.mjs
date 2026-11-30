@@ -6,6 +6,7 @@
 import { test, expect, openDesk, deskAllSessions } from "./cue.mjs";
 import { stampSteps } from "./desk-steps.mjs";
 import { NARROWEST } from "./layout.mjs";
+import { backToLead } from "./desk.mjs";
 
 const open = async (page, cue, size = { width: 1800, height: 1095 }) => {
   await page.setViewportSize(size);
@@ -49,9 +50,10 @@ test("the sessions column: the lead on top under a line, Working then Idle by ma
   await host.click();
   await expect(host).toHaveClass(/\bon\b/);
   await expect(side.locator(".dkn-lead")).not.toHaveClass(/\bon\b/);
-  // Its item is lit in the list, and its chat is in the middle: the Board's top bar for it, no panel (#744).
+  // Its item is lit in the list, and its chat is in the middle, no panel (#744); since a1c241a979 (#865) under the one
+  // header, the session's name in it.
   await expect(page.locator('.dkn-card .dkn-row.on[data-desk-item="d5"]')).toHaveCount(1);
-  await expect(page.locator(".dk-c > .dk-right .dkn-sp .ap-head")).toContainText("host-lead");
+  await expect(page.locator(".dk-c > .dk-right .dkn-sp .dkh-n")).toHaveText("host-lead");
   await expect(page.locator(".dk-c > .dk-right .dk-panel")).toHaveCount(0);
   // The lead's block brings its chat back.
   await side.locator(".dkn-lead").click();
@@ -138,9 +140,9 @@ test("one count: the lead's strip says Blocked on you and Waiting on you togethe
   // The first that waits on you, #d1, opens its session's chat (#744).
   await page.locator('.dkn-card .dkn-row[data-desk-item="d1"] .dkn-tt').click();
   await expect(page.locator('.dkn-card .dkn-row.on[data-desk-item="d1"]')).toHaveCount(1);
-  await expect(page.locator('.dk-c > .dk-right .dkn-sp[data-desk-page="session"] .dkn-ib')).toHaveCount(1);
+  await expect(page.locator('.dk-c > .dk-right .dkn-sp[data-desk-page="session"] .dkh-k')).toHaveText("Bug #d1");
   // Back to the lead's chat (an item has its back again, #813): the strip says the same number.
-  await page.locator(".dk-c .dk-right .dkn-sback .dk-back").click();
+  await backToLead(page);
   await expect(page.locator(".dk2b-chat .dk2b-wn")).toHaveText(`${n} wait on you`);
 });
 
@@ -393,17 +395,19 @@ test("an item a session holds opens that session's chat: back, its top bar, the 
   await page.locator('.dkn-card .dkn-row[data-desk-item="d5"]').click();
   const sp = page.locator('.dk-c > .dk-right .dkn-sp[data-desk-page="session"]');
   await expect(sp.locator(".dkn-sback .dk-back")).toHaveCount(1);
-  await expect(sp.locator(".ap-head")).toContainText("host-lead");
-  await expect(sp.locator(".dkn-smeta")).toHaveText("on #d5 · Hosted sessions can't open the canvas");
-  // Its steps; working, nothing to press.
-  await expect(sp.locator(".dkn-ib .dkn-ks .dkn-kp")).toHaveCount(6);
-  await expect(sp.locator(".dkn-ib [data-desk-act]")).toHaveCount(0);
-  await expect(sp.locator(".dkn-ib")).not.toHaveClass(/\bcheck\b/);
+  // Since a1c241a979 and 8bdfd866d7 (#865) the item's own head: its kind and number, its title, who has it on the quiet
+  // line; its steps are on its row in the list only. Working: nothing to press but ⋯ and Stop, and no bar under it.
+  await expect(sp.locator(".dkh-k")).toHaveText("Bug #d5");
+  await expect(sp.locator(".dkh-n")).toHaveText("Hosted sessions can't open the canvas");
+  await expect(sp.locator(".dkh-m")).toHaveText("with host-lead · working");
+  await expect(sp.locator(".dkh [data-desk-act]")).toHaveCount(0);
+  await expect(sp.locator('.dkh-acts [data-act="interrupt"]')).toHaveText("Stop");
+  await expect(sp.locator(".dkn-ib")).toHaveCount(0);
   // Its parts in order, then the chat and the box.
-  expect(await sp.evaluate((el) => [...el.children].map((c) => c.className.split(" ")[0]))).toEqual(["dkn-sback", "ap-head", "dkn-smeta", "dkn-ib", "dkn-stabs", "dkn-spm"]);
+  expect(await sp.evaluate((el) => [...el.children].map((c) => c.className.split(" ")[0]))).toEqual(["dkn-sback", "dkh", "dkn-stabs", "dkn-spm"]);
   // #789 (22a2d7c9) gave an item's page an Activity tab, for the Desk's moves its chat no longer shows.
   // Step 4 of one chat surface: the Board's order and tabs, Agents and Scripts too.
-  await expect(sp.locator(".dkn-stab")).toHaveText(["Chat", "Activity", /^Decisions/, /^Agents/, /^Scripts/, /^Files \d+$/]);
+  await expect(sp.locator(".dkn-stab")).toHaveText(["Chat", "Activity", /^Decisions/, /^Agents/, /^Scripts/, "Files"]);   // no count: since 85989bdd76 it counts its latest turn's files, none here
   await expect(sp.locator('.dkn-stab[data-desk-c-stab="chat"]')).toHaveAttribute("aria-selected", "true");
   await expect(sp.locator('.dkn-spm [data-desk-chat="host"]')).toHaveCount(1);
   await expect(sp.locator(".dkn-spm textarea")).toHaveCount(1);
@@ -418,10 +422,11 @@ test("an item a session holds opens that session's chat: back, its top bar, the 
   await expect(sp.locator('[data-desk-chat="host"]')).toHaveCount(1);
   // Ready to check: Looks right, Send back and what to try in its bar.
   await page.locator('.dkn-card .dkn-row[data-desk-item="d2"] .dkn-tt').click();
-  const bar = page.locator(".dk-c > .dk-right .dkn-sp .dkn-ib.check");
+  // Since #883 they are in the How to check bar at the chat's foot, with what to try.
+  const bar = page.locator(".dk-c > .dk-right .dkn-sp .dkn-hc");
   await expect(bar.locator('[data-desk-act="looks_right"]')).toHaveText("Looks right");
   await expect(bar.locator('[data-desk-act="send_back"]')).toHaveText("Send back");
-  await expect(bar.locator(".dkn-ibsee")).toHaveText(/^Try: \S/);
+  await expect(bar.locator(".dkn-hcl > span")).toHaveText(["Try", "Quick phrases sit at the right of Send; More opens the rest."]);
   // Send back: why, in its own box in the bar, in place of the buttons.
   await bar.locator('[data-desk-act="send_back"]').click();
   await expect(page.locator(".dk-c > .dk-right .dkn-ib .dkn-ibback textarea")).toBeFocused();
@@ -431,10 +436,9 @@ test("an item a session holds opens that session's chat: back, its top bar, the 
   // An item no session has: the same frame, its bar over what it was added with; no tabs, no panel.
   await page.locator('[data-dkn-drawer="next"] .dkn-nx[data-desk-item="d6"]').click();
   const bare = page.locator('.dk-c > .dk-right .dkn-sp[data-desk-page="item"]');
-  await expect(bare.locator(".dkn-ih1")).toContainText("#d6");
-  await expect(bare.locator(".dkn-ib .dkn-ks .dkn-kp")).toHaveCount(6);
+  await expect(bare.locator(".dkh-k")).toHaveText("Task #d6");
   await expect(bare.locator(".dkn-ibare .dk-sec h3", { hasText: "Added with" })).toHaveCount(1);
-  await expect(bare.locator('.dkn-ib [data-desk-act="drop"]')).toHaveText("Drop this item");
+  await expect(bare.locator('.dkh-acts [data-desk-act="drop"]')).toHaveText("Drop this item");
   await expect(bare.locator(".dkn-spm textarea")).toHaveCount(1);
   await expect(page.locator(".dk-c > .dk-right .dk-panel, .dk-c > .dk-right .dkn-stabs")).toHaveCount(0);
   // Nowhere an item page of the old kind: no Thread, Record or Decisions tabs.

@@ -15,23 +15,25 @@ test("a waiting item says when it installs, while tests run too, and what holds 
   await openDesk(page);
   const t = (await page.evaluate(() => now())) + 12 * 60_000, clock = await page.evaluate((x) => clockAt(x), t);
   const st = fullOf(page, "d5");
+  // The row's one sentence (688d38d0ad, #896) says what's next after where it stands: a finishing item is yours to check next.
+  const NEXT = ". Next: it's yours to check";
   // Its own repository's time, not the soonest other one's.
   await due(cue, { [REPO]: t, [OTHER]: t - 10 * 60_000 });
   await fin(cue, "d5", { step: "queued" });
-  await expect(st).toHaveText(`On main · installs at ${clock} · in 12m`);
+  await expect(st).toHaveText(`On main · installs at ${clock} · in 12m${NEXT}`);
   // Main being tested meanwhile: still when it installs, and the test step after it.
   await testing(cue, ["d5"]);
-  await expect(st).toHaveText(`On main · installs at ${clock} · in 12m · being tested · Rust tests`);
+  await expect(st).toHaveText(`On main · installs at ${clock} · in 12m · being tested · Rust tests${NEXT}`);
   // Its turn came and only what a full run passed went in: it waits on tests, and says it installs once they pass.
   await fin(cue, "d5", { step: "queued", wait: "waiting for the full run" });
-  await expect(st).toHaveText("On main · being tested · Rust tests · installs once it passes");
+  await expect(st).toHaveText(`On main · being tested · Rust tests · installs once it passes${NEXT}`);
   await testing(cue, null);
-  await expect(st).toHaveText("On main · waiting on tests · installs once a full run on main passes");
+  await expect(st).toHaveText(`On main · waiting on tests · installs once a full run on main passes${NEXT}`);
   // Due, and a session is mid-turn (an install restarts Cue): when it was due and what it waits for.
   const past = (await page.evaluate(() => now())) - 60_000, was = await page.evaluate((x) => clockAt(x), past);
   await due(cue, { [REPO]: past });
   await fin(cue, "d5", { step: "queued" });
-  await expect(st).toHaveText(`On main · due ${was} · installs once no session is mid-turn`);
+  await expect(st).toHaveText(`On main · due ${was} · installs once no session is mid-turn${NEXT}`);
   // The Desk paused: held till Resume.
   await cue.change((st) => { st.desk.projects.find((x) => x.project === "cue").paused = { on: true, since: Date.now(), by: "You", held: 1 }; });
   await expect(st).toHaveText(/^Held till you press Resume · the Desk is paused/);

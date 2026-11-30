@@ -65,5 +65,6 @@ digraph locks {
   "typing gate" -> "state drawn";
   "typing gate" -> "state sent";
   "typing gate" -> "the hub's store";
+  "typing gate" -> "typing gate line";
   "working out found words" -> "found words";
 }

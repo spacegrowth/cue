@@ -105,7 +105,8 @@ fn a_busy_desk_of_forty_items_and_seventy_sessions_fits_in_twelve_thousand_chara
         let id: String = s.chars().take(8).collect();
         assert!(!b.contains(&format!("sid:{id}")), "{id} counted, not listed");
     }
-    assert!(!b.contains("crew:") && !b.contains("cache ") , "{b}");
+    // No crew or cache minutes on its rows (#818, #1019); the routing rules may speak of a cache (#995).
+    assert!(b.lines().filter(|l| l.starts_with("- ")).all(|l| !l.contains("crew:") && !l.contains("cache ")), "{b}");
 }
 
 #[test]
@@ -132,7 +133,8 @@ fn the_rules_go_in_the_first_message_and_again_after_a_compaction() {
     let one = say(&w, &project, &d, "one");
     assert!(one.contains(crate::desk::ROUTING_GUIDANCE) && !changes_only(&one), "{one}");
     let two = say(&w, &project, &d, "two");
-    assert!(!two.contains(crate::desk::ROUTING_GUIDANCE) && changes_only(&two), "{two}");
+    // Nothing changed since: no block at all (#820), so no rules either.
+    assert!(!two.contains(crate::desk::ROUTING_GUIDANCE) && !is_whole(&two), "{two}");
     w.hub().write(|st| st.sessions.set_compacted(&d, now_ms() + 1));
     let three = say(&w, &project, &d, "three");
     assert!(three.contains(crate::desk::ROUTING_GUIDANCE) && !changes_only(&three), "{three}");

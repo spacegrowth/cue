@@ -707,9 +707,15 @@ fn a_folder_there_with_other_files_in_it_isnt_downloaded_over_and_the_item_says_
     w.hub().desk_lands_set(&project, &serde_json::json!({ "machine": "box", "machine_folder": "~/notes" })).unwrap();
     ends(&w, &lead, "ITEM: bug | Footer jumps | done when: it stays put\nROUTE: #new -> new | why: next");
     w.advance(1000);
+    // Box lacks a clone of the project, so the item starts where this Desk's work lands instead (#1021), and the lead
+    // hears why.
     let it = item(&w, &project, "Footer jumps");
-    assert!(it["holder"].is_null(), "{it}");
-    assert!(it["start_failed"].as_str().unwrap_or("").contains("isn't a copy of the project"), "{it}");
+    assert!(it["holder"]["sid"].as_str().is_some() && it["machine"].as_str().unwrap_or("").is_empty(), "started on this Mac: {it}");
+    let id = it["id"].as_str().unwrap();
+    let words = format!("#{id} won't start on box");
+    // Said with the answers to its route (fit.rs `route_words`), in a message to the lead.
+    let why = w.hosted.sent().into_iter().filter(|(s, t)| *s == lead && t.contains(&words)).map(|(_, t)| t).last().unwrap_or_default();
+    assert!(why.contains(&format!("{words}: box lacks a clone of the project (its folder there isn't one)")), "the lead hears why: {why}");
     assert_eq!(std::fs::read_to_string(folder.join("todo.txt")).unwrap(), "mine\n", "left as it was");
     assert!(!folder.join(".git").exists());
 }

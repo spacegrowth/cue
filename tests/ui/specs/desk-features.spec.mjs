@@ -25,7 +25,7 @@ test("the How work lands steps show as one feature with its pieces under it (#28
   expect(await groupOf(page, "253f")).toBe("WORKING");
   await expect(page.locator('.dkn-items [data-desk-item="253"]')).toHaveCount(0);
   await expect(page.locator(".dkn-items .dk-it.pc")).toHaveCount(0);
-  // Opened (nobody holds it): its page says how many are done.
+  // Opened (nobody holds it): its page says how many are done, on its header's quiet line (a1c241a979, #865).
   await feat.locator(".dkn-tt").click();
-  await expect(page.locator('.dk-right .dkn-sp[data-desk-page="item"] .dkn-smeta')).toContainText("5 of 6 done");
+  await expect(page.locator('.dk-right .dkn-sp[data-desk-page="item"] .dkh-m')).toHaveText("5 of 6 done");
 });

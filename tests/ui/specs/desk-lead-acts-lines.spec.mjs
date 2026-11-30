@@ -34,7 +34,8 @@ test("START, CLOSE, PARK, UNPARK and a whole-Desk PAUSE show as short lines, no 
   await expect(act.locator(".dk-ln.open .mg-full")).toContainText("the owner sent it back and is waiting; it's a Desk reliability bug");
   await expect(page.locator(".dk-board [title]")).toHaveCount(0);
   await act.locator('.dk-ln [data-desk-chk-item="d2"]').first().click();
-  await expect(page.locator(".dk-right .dkn-sp .dkn-ib")).toBeVisible();
+  // Its head over its chat, since #865 (a1c241a979) the item's bar.
+  await expect(page.locator(".dk-right .dkn-sp .dkh-k")).toHaveText("Feature #d2");
   await expect(page.locator('.dkn-card .dkn-row.on[data-desk-item="d2"]')).toHaveCount(1);
 });
 

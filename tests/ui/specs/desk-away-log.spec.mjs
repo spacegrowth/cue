@@ -11,7 +11,8 @@ test("past Away stretches in their own tab, newest first, each one line opening 
   await cue.open("desk");
   await openDesk(page);
   const tabs = page.locator(".dk-right .dk-ptabs .dk-tab");
-  await expect(tabs).toHaveText([/./, "Decisions", "Activity", "Away"].map((t, k) => (k === 1 ? /^Decisions/ : t)));
+  // The lead's row adds Agents (with its count) and Scripts for its own session before Away (f7f2492614).
+  await expect(tabs).toHaveText([/./, "Decisions", "Activity", "Agents2", "Scripts", "Away"].map((t, k) => (k === 1 ? /^Decisions/ : t)));
   await page.locator('.dk-right .dk-tab[data-desk-tab="away"]').click();
   await expect(page.locator(".dk-away-log .dk-empty")).toContainText("Nothing yet. Each time Away goes off");
 
@@ -50,9 +51,10 @@ test("past Away stretches in their own tab, newest first, each one line opening 
   await expect(list.locator(".dk-al-row").nth(1)).toHaveText("#x9 Gone since · added · ready to check");
   await expect(list.locator('button.dk-al-row[data-desk-chk-item="d3"]')).toHaveCount(1);
   await expect(list.locator('[data-desk-chk-item="x9"]')).toHaveCount(0);
-  // Calls: Undo only while it can still be undone.
-  await expect(list.locator('[data-desk-call="k1"]')).toHaveText(/^\d\d:\d\dHeader first · Bug #d5 · it blocks the rest\.?Undo$/);
-  await expect(list.locator('[data-desk-call="k2"] [data-desk-undo]')).toHaveCount(0);
+  // Calls: Undo only while it can still be undone; each row closes with Undo and Keep, its item by number (#863, 9ae58da29f).
+  await expect(list.locator('[data-desk-call="k1"]')).toHaveText(/^\d\d:\d\dHeader first · #d5 · it blocks the restUndoKeep$/);
+  await expect(list.locator('[data-desk-call="k2"] [data-desk-awc-undo]')).toHaveCount(0);
+  await expect(list.locator('[data-desk-call="k2"] [data-desk-awc-keep]')).toHaveText("Got it");
   // Held: allowed, refused, or still waiting on you; the command as it was.
   const held = list.locator(".dk-al-held");
   await expect(held.nth(0)).toContainText("web wanted to push · Allowed");
@@ -65,8 +67,10 @@ test("past Away stretches in their own tab, newest first, each one line opening 
   expect(stripe).toBe("0px");
   if (process.env.SHOT_DIR) await page.locator(".dk-right").screenshot({ path: `${process.env.SHOT_DIR}/cue-away-log.png` });
 
-  await list.locator('[data-desk-undo="k1"]').click();
-  await cue.called("desk_undo", { decisionId: "k1" });
+  // Undo opens its box (what should happen instead, optional); Send back undoes it (#863, 9ae58da29f).
+  await list.locator('[data-desk-awc-undo="k1"]').click();
+  await list.locator('[data-desk-awc-send="k1"]').click();
+  await cue.called("desk_undo", { decisionId: "k1", answer: null });
   // Folds again.
   await rows.nth(0).locator(".dk-al-h").click();
   await expect(rows.nth(0).locator(".dk-aw-list")).toHaveCount(0);

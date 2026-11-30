@@ -18,11 +18,12 @@ for (const scheme of ["light", "dark"]) {
       const text = "Three on the canvas.\nPick one for working items: B1, B2 or B3.";
       await patchItem(cue, "d5", { state, title: "Mocks: working items", designs: "https://claude.ai/artifact/MOCKS", next: [{ option: "any", kind: "feature", title: "Build: working items", see: "", done_when: "", by: "new" }], said: [{ at: Date.now(), by: "host-lead", text }], ...(state === "finishing" ? { finish: { step: "commit", at: Date.now() } } : {}) });
       await page.locator('.dkn-items [data-desk-item="d5"] .dkn-tt').click();
-      const head = page.locator(".dk-right .dkn-ib");
-      await expect(head.locator(".dkn-ibopts .dk-optk")).toHaveText(["B1", "B2", "B3"]);
-      await head.locator('.dkn-ibopts [data-desk-act="pick"]').nth(1).click();
+      // Its options in the bar at the foot of its chat (deskCHowTo, 8bdfd866d7 / #865).
+      const head = page.locator(".dk-right .dkn-hc");
+      await expect(head.locator(".dkn-hco .dk-optk")).toHaveText(["B1", "B2", "B3"]);
+      await head.locator('.dkn-hco [data-desk-act="pick"]').nth(1).click();
       await cue.called("desk_item_act", { id: "d5", act: "pick", text: "B2" });
-      await expect(head.locator(".dkn-ibopts")).toHaveCount(0);
+      await expect(head.locator(".dkn-hco")).toHaveCount(0);
       expect((await items(page)).find((i) => i.id === "d5").built_as).toBeTruthy();
       await expect(page.locator(".dk-right [title]")).toHaveCount(0);
       if (process.env.SHOT_DIR) await expect(async () => page.locator(".dk-right").screenshot({ path: `${process.env.SHOT_DIR}/cue-desk-667-${state}-${scheme}.png`, timeout: 2000 })).toPass();

@@ -28,7 +28,8 @@ test("the update's row and its Scripts-tab view read its log as a terminal does 
   await expect(row.locator(".bg-tail")).toHaveText("    Building [==========> ] 380/400");
 
   await row.click();
-  await expect(sp.locator('[data-desk-c-stab="scripts"]')).toHaveAttribute("aria-selected", "true");
+  // On the Desk the view fills the page in the chat's place (desk/page.js deskReader, b7d670dd55): the Scripts tab shows
+  // again, picked, on ‹ Scripts.
   // The view every script has: ‹ Scripts, its mark and name, SCRIPT, running; no Stop (it's no session's).
   const head = page.locator(".dk-right .bg-view-head");
   await expect(head.locator("[data-helper-back]")).toHaveText("‹Scripts");
@@ -54,4 +55,6 @@ test("the update's row and its Scripts-tab view read its log as a terminal does 
   });
   expect(end).toBe(true);
   await expect(page.locator(".dk-right [title]")).toHaveCount(0);
+  await head.locator("[data-helper-back]").click();
+  await expect(sp.locator('[data-desk-c-stab="scripts"]')).toHaveAttribute("aria-selected", "true");
 });

@@ -2,6 +2,7 @@
 // so no box, #955), shows what it changed with a Diff, and offers Pick up again (the item back on the Desk with
 // that copy, for the lead to route) beside Remove, which still takes two clicks.
 import { test, expect, openDesk } from "./cue.mjs";
+import { backToLead } from "./desk.mjs";
 
 const DIFF = "diff --git a/ui/a.js b/ui/a.js\nnew file mode 100644\n--- /dev/null\n+++ b/ui/a.js\n@@ -0,0 +1,3 @@\n+a\n+b\n+c\n"
   + "diff --git a/ui/b.js b/ui/b.js\n--- a/ui/b.js\n+++ b/ui/b.js\n@@ -1,2 +1,2 @@\n-old\n+new\n same\n";
@@ -63,7 +64,7 @@ test("Pick up again puts the item back on the Desk, new, with its kept copy, and
   await cue.called("desk_item_act", { id: "k1", act: "pickup_kept" });
   await expect(page.locator(".dkn-items .dk-kept")).toHaveCount(0);
   await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="kept"]')).toHaveCount(0);
-  await page.locator(".dk-c > .dk-right .dk-back").first().click();
+  await backToLead(page);
   await expect(page.locator('.dkn-items [data-desk-item="k1"]')).toBeVisible();
 });
 

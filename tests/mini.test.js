@@ -13,7 +13,9 @@ const scripts = (html) => [...html.matchAll(/<script src="([^"]+)"/g)].map((m) =
 const sheets = (html) => [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
 const index = read("index.html"), mini = read("mini.html");
 
-const MAIN_ONLY = new Set(["app.js"]);
+// The main window's alone: its boot (app.js), its first frame in your theme (start_look.js, #1079) and its Back / Forward
+// (app/goback.js, #998); app/render.js calls the last two only where they're defined.
+const MAIN_ONLY = new Set(["app.js", "start_look.js", "app/goback.js"]);
 const want = scripts(index).filter((s) => !s.startsWith("vendor/") && !MAIN_ONLY.has(s));
 assert.deepStrictEqual(scripts(mini), [...want, "mini.js"], "mini.html's scripts: index.html's (but its terminal and boot), then mini.js");
 assert.deepStrictEqual(sheets(mini), [...sheets(index).filter((s) => !s.startsWith("vendor/")), "styles/mini.css"], "mini.html's styles: index.html's (but its terminal's), then mini.css");

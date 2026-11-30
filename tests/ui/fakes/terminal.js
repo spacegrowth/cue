@@ -36,6 +36,8 @@ CueBridge.area("terminal", (w) => {
     },
     term_resize: () => null,
     term_close: () => null,
+    // Resume after the terminal stopped taking input (ipc/terminal.rs term_resume): nothing waits here, so nothing to drop.
+    term_resume: () => null,
     shell_open: ({ id, cwd }) => { shellCwd[id] = cwd; setTimeout(() => term(id, prompt(id)), 50 * w.latency); return { gen: 1, host: "mac" }; },
     shell_list: () => ({ shells: [], host: "mac" }),
     shell_name: () => null,

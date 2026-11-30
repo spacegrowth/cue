@@ -107,11 +107,7 @@ pub fn missing_in(step: &str, read: Reader) -> Vec<Missing> {
             continue;
         }
         if first == "cd" {
-            cwd = match (cwd, ws.get(1)) {
-                (Some(c), Some(d)) if relative(d) => joined(&c, d),
-                (c, None) => c.map(|_| String::new()),
-                _ => None,
-            };
+            cwd = cd_to(cwd, ws.get(1));
             continue;
         }
         // In a folder Cue can't tell (`cd $HOME/x`, `cd /tmp`): nothing after it is looked at.
@@ -120,14 +116,7 @@ pub fn missing_in(step: &str, read: Reader) -> Vec<Missing> {
         if RUNNERS.contains(&first.as_str()) && ws.iter().any(|w| matches!(w.as_str(), "-e" | "-c" | "-m" | "--eval" | "-p")) {
             continue;
         }
-        let script = if RUNNERS.contains(&first.as_str()) {
-            ws.iter().skip(1).find(|w| !w.starts_with('-') && *w != "run").cloned().filter(|w| relative(w) && (w.contains('/') || w.contains('.')))
-        } else if first.contains('/') && relative(&first) {
-            Some(first.clone())
-        } else {
-            None
-        };
-        if let Some(s) = script {
+        if let Some(s) = script_file(&first, &ws) {
             if guarded.contains(&s) {
                 continue;
             }
@@ -138,17 +127,44 @@ pub fn missing_in(step: &str, read: Reader) -> Vec<Missing> {
             continue;
         }
         if let Some(script) = npm_script(&ws) {
-            let pkg = joined(&at, "package.json").unwrap_or_default();
-            match read(&pkg).map(|t| serde_json::from_str::<Value>(&t).ok()) {
-                None => out.push(Missing { step: name.clone(), path: pkg.clone(), why: format!("runs {first} {script}, but there's no {pkg} here") }),
-                Some(Some(v)) if v.pointer(&format!("/scripts/{script}")).is_none() => {
-                    out.push(Missing { step: name.clone(), path: format!("{pkg} {script}"), why: format!("runs {first} {script}, which {pkg} doesn't have") })
-                }
-                _ => {}
-            }
+            out.extend(npm_missing(&name, &first, &script, &at, read));
         }
     }
     out
+}
+
+/// Where a step is after `cd d` from `cwd` (None: a folder Cue can't tell); `cd` alone goes back to the top.
+fn cd_to(cwd: Option<String>, d: Option<&String>) -> Option<String> {
+    match (cwd, d) {
+        (Some(c), Some(d)) if relative(d) => joined(&c, d),
+        (c, None) => c.map(|_| String::new()),
+        _ => None,
+    }
+}
+
+/// The script file command `ws` (its first word `first`) runs: one a runner is given (`node x.js`), or one run by its
+/// path (`./x.sh`).
+fn script_file(first: &str, ws: &[String]) -> Option<String> {
+    if RUNNERS.contains(&first) {
+        ws.iter().skip(1).find(|w| !w.starts_with('-') && *w != "run").cloned().filter(|w| relative(w) && (w.contains('/') || w.contains('.')))
+    } else if first.contains('/') && relative(first) {
+        Some(first.to_string())
+    } else {
+        None
+    }
+}
+
+/// Step `name`'s `first script` (an npm script, run in folder `at`) that `read` says its package.json lacks, or the
+/// package.json itself.
+fn npm_missing(name: &str, first: &str, script: &str, at: &str, read: Reader) -> Option<Missing> {
+    let pkg = joined(at, "package.json").unwrap_or_default();
+    match read(&pkg).map(|t| serde_json::from_str::<Value>(&t).ok()) {
+        None => Some(Missing { step: name.to_string(), path: pkg.clone(), why: format!("runs {first} {script}, but there's no {pkg} here") }),
+        Some(Some(v)) if v.pointer(&format!("/scripts/{script}")).is_none() => {
+            Some(Missing { step: name.to_string(), path: format!("{pkg} {script}"), why: format!("runs {first} {script}, which {pkg} doesn't have") })
+        }
+        _ => None,
+    }
 }
 
 /// What a step does beyond checking: "production" (deploys the live site or service), "preview" (a dev or preview

@@ -24,13 +24,15 @@ async function states(page, sel) {
 for (const scheme of ["light", "dark"]) {
   test(`the Desk's mic looks as the Board's, at rest, on hover and listening (${scheme})`, async ({ cue, page }) => {
     await page.emulateMedia({ colorScheme: scheme });
-    await cue.open("desk");
-    await page.locator(".nrow").first().click();
+    // A Desk's sessions are on the Desk only, not cards on the Board (cbf06d50d7): the Board's mic from a Board session.
+    await cue.open("board-waiting");
+    await page.locator('.working[data-session="eng"]').first().click();
     const board = await states(page, ".field [data-mic]");
     expect(board.rest.width).toBe("30px");
     expect(board.hover.background, "hover tints it").not.toBe(board.rest.background);
     expect(board.on.background, "listening lights it").not.toBe(board.rest.background);
 
+    await cue.open("desk");
     await openDesk(page);
     expect(await states(page, ".dk-right .foot:not(.held) [data-mic]"), "the lead's box").toEqual(board);
     await page.locator('[data-desk-item="d2"]').click();

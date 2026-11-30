@@ -112,7 +112,9 @@ impl Sessions {
     /// by the send, not by comparing text: comparing is what let a long paste show twice. Otherwise
     /// noted as usual (the agent's report, if it comes later, folds into it).
     pub fn note_sent(&mut self, session_id: &str, text: &str, images: &[String], since: u64, keep: usize) {
-        if let Some(e) = self.0.get_mut(session_id).and_then(|s| s.thread.iter_mut().rev().find(|e| e.role == "you" && e.at_ms >= since)) {
+        // The agent's report of it, noted already, is folded in; a message Cue is still looking out for (pending or
+        // not taken) is an earlier send of Cue's, sent in the same moment, never this one's report (#990).
+        if let Some(e) = self.0.get_mut(session_id).and_then(|s| s.thread.iter_mut().rev().find(|e| e.role == "you" && e.at_ms >= since && !e.pending && !e.unsent)) {
             if e.images.is_empty() && !images.is_empty() {
                 e.images = images.to_vec();
             }

@@ -156,7 +156,7 @@ function readTrack() {
 document.addEventListener("scroll", (e) => { if (e.target?.classList?.contains("rdv-scroll")) readTrack(); }, true);
 /** Listen in Read starts at the section you're in (the one marked in Contents): its heading's sentence. */
 function readListenFrom() {
-  const root = document.querySelector(".rdv-scroll .msg"), on = document.querySelector(".rdv-toc .on");
+  const root = document.querySelector(".rdv-scroll .msg"), on = document.querySelector(".rdv-toc .on[data-read-h]");
   // Ask open on the right (no Contents drawn): the section last marked.
   const h = root && (on || readAt) && root.querySelectorAll("h4")[on ? +on.dataset.readH : readAt];
   if (!h) return 0;

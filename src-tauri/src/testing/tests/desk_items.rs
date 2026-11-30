@@ -66,7 +66,7 @@ fn an_item_you_add_has_no_kind_till_the_lead_routes_it_with_one() {
     assert_eq!(it.kind, "");
     w.advance(1000);
     let told = sent_to(&w, &l).pop().unwrap();
-    assert!(told.contains(&format!("New item #{}: Logo blurs", it.id)) && told.contains("no kind yet") && told.contains("| kind: bug, feature or task.\n\n(Desk changes 1)"), "{told}");
+    assert!(told.contains(&format!("New item #{}: Logo blurs", it.id)) && told.contains("no kind yet") && told.contains("| kind: bug, feature or task.\n") && told.ends_with("\n\n(Desk changes 1)"), "{told}");
     ends(&w, &l, &format!("ROUTE: #{} -> cue-teams | kind: Bug | why: it knows the header", it.id));
     assert_eq!(item(&desk(&w, &project), "Logo blurs")["kind"], "bug");
     assert!(sent_to(&w, &h).last().unwrap().contains(&format!("Desk item #{} (bug): Logo blurs", it.id)));

@@ -165,7 +165,9 @@ fn a_run_that_failed_on_an_item_holds_the_install_for_four_hours_and_no_longer()
     w.advance(30 * 60_000);
     s.runner.ends_with(failed(culprit(), None));
     looks(&w);
-    assert_eq!(said(&w, &s.project, &format!("#{rail} was already sent back for that commit")), 1);
+    // The same failure as the last the lead heard of is said once (#820): not reopened, and not said again.
+    assert_eq!(item(&w, &s.project, "Rail")["state"], "working");
+    assert_eq!(said(&w, &s.project, &format!("#{rail} was already sent back for that commit")), 0);
     w.advance(3 * 60 * 60_000);
     tick(&w);
     assert_eq!(built(&s.fake), vec![s.footer.clone()], "held on what passed, three and a half hours on");

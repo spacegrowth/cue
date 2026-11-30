@@ -448,6 +448,11 @@ CueBridge.area("desk", (w) => {
       (dst.bands ||= []).push(b);
       w.changed();
     },
+    // Keep the calls you leave (desk/hub/away/away_log.rs desk_calls_keep): each open call among ids is marked kept.
+    desk_calls_keep: ({ ids }) => {
+      for (const p of desk().projects) for (const d of p.decisions || []) if (d.call && !d.kept && ids.includes(d.id)) d.kept = true;
+      w.changed();
+    },
     // Away (#361): the Desk's away kept in the world, as desk_view has it; Go through the items now sends the lead nothing here.
     desk_away_set: ({ desk: id, away }) => {
       const d = desk().projects.find((x) => x.project === id || x.id === id);

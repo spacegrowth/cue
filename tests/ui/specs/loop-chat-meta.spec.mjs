@@ -8,6 +8,8 @@ test("a loop's header starts with model · context · cache, no cost, and cuts f
   await cue.open("world-team", { flags: "runs=crew" });
   await cue.override("session_log_page", () => []);
   await cue.override("transcript_page", () => []);
+  // The cache countdown is a nudge, off until you turn nudges on (a8aaf12d8e); this scenario has them off.
+  await cue.change((s) => { s.settings.insights = { ...s.settings.insights, on: true, cache: true }; });
   const now = await page.evaluate(() => Date.now());
   const meta = { model: "claude-opus-5-5", context: 620000, window: 1000000, cost: 4.2, last_call_ms: now - 56 * 60000, cache_ttl_s: 3600 };
   await cue.override("session_steps", ({ sessionId }, m) => (sessionId === "lead" ? { version: 1, meta: m, turns: [] } : { version: 1, turns: [] }), meta);

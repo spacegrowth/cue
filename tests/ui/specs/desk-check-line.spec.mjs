@@ -8,9 +8,14 @@ import { statusOf } from "./desk.mjs";
 const patchItem = (cue, id, patch) => cue.change((st, [k, p]) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === k), p); }, [id, patch]);
 const patchCheck = (cue, id, patch) => cue.change((st, [k, p]) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").checks.find((c) => c.id === k), p); }, [id, patch]);
 
-/** The bar over the opened item's chat, and its line of what to try. */
-const bar = (page) => page.locator(".dk-right .dkn-ib");
-const see = (page) => bar(page).locator(".dkn-ibsee");
+/** The How to check bar at the opened item's chat foot (8bdfd866d7 #865: what to try moved there from the bar over
+ *  the chat; f722440dec #883: Looks right and Send back with it), its rows' words (Try; or Where, Do, Expect) by their
+ *  key, its one-line form (Nothing to try, Nothing said what to try) and its buttons. */
+const bar = (page) => page.locator(".dk-right .dkn-hc");
+const keys = (page) => bar(page).locator(".dkn-hcl .dkn-hck");
+const vals = (page) => bar(page).locator(".dkn-hcl > span:not(.dkn-hck)");
+const line = (page) => bar(page).locator(".dkn-hcw");
+const btns = (page) => bar(page).locator(".dkn-hcb button");
 
 async function openChecked(page, cue, patch) {
   await cue.open("desk");
@@ -22,11 +27,13 @@ async function openChecked(page, cue, patch) {
 
 test("an item installed is Ready to check on its row, and its bar says what to try (#436)", async ({ page, cue }) => {
   const { row } = await openChecked(page, cue, {});
-  await expect(statusOf(page, "d2")).toHaveText("Ready to check");
+  // Its row's sentence (#896: no short Now words): in the app since when, and what to try.
+  await expect(statusOf(page, "d2")).toHaveText(/^In the app since \S+ · Try: Quick phrases sit at the right of Send/);
   await expect(row.locator(".dk-ok")).toHaveAttribute("aria-label", "Looks right");
   // Its session said nothing of what to try: its You'll see.
   await row.click();
-  await expect(see(page)).toHaveText("Try: Quick phrases sit at the right of Send; More opens the rest.");
+  await expect(keys(page)).toHaveText(["Try"]);
+  await expect(vals(page)).toHaveText(["Quick phrases sit at the right of Send; More opens the rest."]);
   await expect(bar(page).locator("[title]")).toHaveCount(0);
 });
 
@@ -36,50 +43,55 @@ test("an item not in the installed app yet says Waiting for install, and turns t
   // Its work changed after the running Cue was installed: nothing to try yet.
   await patchCheck(cue, "d2", { edited: 1793984400000 + 60000, at: 1793984400000 + 60000 });
   const row = page.locator('.dk-items [data-desk-item="d2"]');
-  await expect(statusOf(page, "d2")).toHaveText("Waiting for install");
+  await expect(statusOf(page, "d2")).toHaveText(/^Waiting for install/);
   await expect(row.locator(".dk-ok")).toHaveCount(0);
   // The install finishes: the hub says so, and the row changes with nothing pressed.
   const at = await page.evaluate(() => now());
   await patchItem(cue, "d2", { finish: { step: "checked", at, commit: "c71e0b4" } });
-  await expect(statusOf(page, "d2")).toHaveText("Ready to check");
+  await expect(statusOf(page, "d2")).toHaveText(/^In the app since \S+ · Try: /);
   await expect(row.locator(".dk-ok")).toHaveCount(1);
 });
 
 test("a Try line from its session: on its bar, with Looks right and Send back (#526)", async ({ page, cue }) => {
   const { row } = await openChecked(page, cue, { check: { kind: "try", text: "open any item waiting on you; the top line says what to do" } });
   await row.click();
-  await expect(see(page)).toHaveText("Try: open any item waiting on you; the top line says what to do");
-  await expect(see(page).locator("b")).toHaveText("Try:");
-  await expect(bar(page).locator(".dkn-ibacts button")).toHaveText(["Looks right", "Send back"]);
+  await expect(keys(page)).toHaveText(["Try"]);
+  await expect(vals(page)).toHaveText(["open any item waiting on you; the top line says what to do"]);
+  await expect(btns(page)).toHaveText(["Looks right", "Send back"]);
   await expect(bar(page).locator("[title]")).toHaveCount(0);
   await bar(page).getByRole("button", { name: "Looks right" }).click();
-  await expect(bar(page).locator(".dk-soon")).toContainText("Done");
+  // Done · Undo takes Looks right's place at the head's right while the bar goes (deskCItemBar, deskCHowTo).
+  await expect(page.locator(".dk-right .dkh .dk-soon")).toContainText("Done");
+  await expect(bar(page)).toHaveCount(0);
 });
 
 test("a Nothing to try line from its session, on its bar (#526, #668)", async ({ page, cue }) => {
   const { row } = await openChecked(page, cue, { check: { kind: "nothing", text: "tests passed, close it" } });
   await row.click();
-  await expect(see(page)).toHaveText("Nothing to try: tests passed, close it");
-  await expect(see(page).locator("b")).toHaveText("Nothing to try:");
-  await expect(bar(page).locator(".dkn-ibacts button")).toHaveText(["Looks right", "Send back"]);
+  await expect(line(page).locator("b")).toHaveText("Ready to check · Nothing to try");
+  await expect(line(page).locator("b + span")).toHaveText("tests passed, close it");
+  await expect(btns(page)).toHaveText(["Looks right", "Send back"]);
 });
 
-// Three steps someone new can follow (#668): Where, Do, Expect; the bar's one line is the Do and where.
+// Three steps someone new can follow (#668): Where, Do, Expect, a row each on the bar (8bdfd866d7, #865).
 const steps = { kind: "try", text: "pick a machine, close and reopen", where: "Desk settings", do: "pick a machine, close and reopen", expect: "it's still picked" };
 
 test("three steps from its session: the Do and where on its bar (#668)", async ({ page, cue }) => {
   const { row } = await openChecked(page, cue, { check: steps });
   await row.click();
-  await expect(see(page)).toHaveText("Try: pick a machine, close and reopen · Desk settings");
-  await expect(bar(page).locator(".dkn-ibacts button")).toHaveText(["Looks right", "Send back"]);
+  await expect(keys(page)).toHaveText(["Where", "Do", "Expect"]);
+  await expect(vals(page)).toHaveText(["Desk settings", "pick a machine, close and reopen", "it's still picked"]);
+  await expect(btns(page)).toHaveText(["Looks right", "Send back"]);
 });
 
 test("no line from its session: its You'll see to try, else that nothing said what to try (#526)", async ({ page, cue }) => {
   const { row } = await openChecked(page, cue, {});
   await row.click();
-  await expect(see(page)).toHaveText("Try: Quick phrases sit at the right of Send; More opens the rest.");
+  await expect(keys(page)).toHaveText(["Try"]);
+  await expect(vals(page)).toHaveText(["Quick phrases sit at the right of Send; More opens the rest."]);
   // No You'll see either.
   await patchItem(cue, "d2", { see: "" });
-  await expect(see(page)).toHaveText("Nothing said what to try: Send back to ask its session");
-  await expect(bar(page).locator(".dkn-ibacts button")).toHaveText(["Looks right", "Send back"]);
+  await expect(line(page).locator("b")).toHaveText("Ready to check · Nothing said what to try");
+  await expect(line(page).locator("b + span")).toHaveText("Send back to ask its session");
+  await expect(btns(page)).toHaveText(["Looks right", "Send back"]);
 });

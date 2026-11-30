@@ -13,7 +13,7 @@ test("a send-back that went stays sent once its holder's chat has moved past it 
   await openDesk(page);
   await page.locator('[data-desk-item="d2"]').click();
   // Send back on its bar opens the box for why.
-  await page.locator('.dk-right .dkn-ib [data-desk-act="send_back"][data-id="d2"]').click();
+  await page.locator('.dk-right .dkn-hc [data-desk-act="send_back"][data-id="d2"]').click();
   const box = page.locator(".dk-right .dkn-ibback textarea");
   const words = "which one you think is good for users.. I cna't tell there are a lot";
   await box.fill(words);
@@ -62,7 +62,7 @@ test("a send-back the hub is still sending stays Sending on the item's chat", as
     return null;
   });
   await page.locator('[data-desk-item="d2"]').click();
-  await page.locator('.dk-right .dkn-ib [data-desk-act="send_back"][data-id="d2"]').click();
+  await page.locator('.dk-right .dkn-hc [data-desk-act="send_back"][data-id="d2"]').click();
   const box = page.locator(".dk-right .dkn-ibback textarea");
   await box.fill("Still on its way");
   await box.press("Enter");

@@ -14,8 +14,10 @@ test("a crew member's header, tabs and box match a Desk session's", async ({ pag
       items: [{ t: "say", text: "Done: the search field stays centred.", at_ms: now - 60000 }] }] };
   }, [now, meta]);
 
-  // A Desk session's chat: its header and tab row.
-  await page.evaluate(() => deskShow({ kind: "chat", sid: "lead" }));
+  // A Desk session's chat: its header and tab row. Not the lead's: opening the lead's sid goes back to the lead's own
+  // page (desk/act.js deskShow), whose tab row is the lead's look (.dk-tab, chat/tabs.js CHAT_TAB_LOOKS.lead), not a
+  // session's; host is a session on this Desk.
+  await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
   const sessHead = page.locator(".dk-right .dkh").first();
   await expect(sessHead.locator(".dkh-m .ap-meta")).toContainText("Opus 5.5");
   const sessTabs = await page.locator(".dk-right .dkn-stabs .dkn-stab").allInnerTexts();
@@ -74,5 +76,6 @@ test("a crew member's chat shows its steps as bullets when Bullets with a clock 
   await expect(chat.locator(".bul-row .stx-line")).toHaveCount(0);
   await chat.locator(".bul-row .bul-n").click();
   await expect(chat.locator(".bul-row .stx-line")).toHaveCount(2);
-  await expect(chat.locator(".bg-view-reply")).toContainText("Done: the search field stays centred.");
+  // Its answer (the brief its lead asked it is a .bg-view-reply too, at the chat's head, since #689).
+  await expect(chat.locator('.bg-view-reply[data-key="reply"]')).toContainText("Done: the search field stays centred.");
 });

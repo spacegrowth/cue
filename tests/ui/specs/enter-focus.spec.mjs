@@ -92,10 +92,13 @@ test("a Desk item opened from the keyboard keeps the keys out of its box; one op
   const row = page.locator('.dkn-items [data-desk-item="d6"]');
   await row.focus();
   await page.keyboard.press("Enter");
-  await expect(page.locator(".dk-right .dkn-sp .dkn-ih1")).toContainText("Tidy the Settings copy");
+  // The item's own head is the shared header since a1c241a979 (#865).
+  await expect(page.locator(".dk-right .dkn-sp .dkh-n")).toContainText("Tidy the Settings copy");
   await expect(row).toBeFocused();
   await expect(page.locator(".dk-right .dkn-spm textarea")).not.toBeFocused();
-  await page.locator(".dk-right .dkn-sback .dk-back").click();
+  // At this width the list stays beside the item and its ‹ Items is hidden (desk-c.css, 8bdfd866d7): the lead on the left
+  // leaves the item.
+  await page.locator(".dkn-lead[data-desk-c-lead]").click();
   await expect(page.locator('.dk-right .dkn-sp[data-desk-page="item"]')).toHaveCount(0);
   await page.locator('.dkn-items [data-desk-item="d5"]').click();
   await expect(page.locator(".dk-right .dkn-spm textarea")).toBeFocused();
@@ -106,7 +109,8 @@ test("Send back: opening it puts the cursor in its box; composing Enter never se
   await openDesk(page);
   await page.locator('.dkn-items [data-desk-item="d2"] .dkn-tt').click();
   const pane = page.locator(".dk-right");
-  await pane.locator('.dkn-ib [data-desk-act="send_back"]').click();
+  // Send back sits in the How to check bar at the chat's foot since f722440dec (#883); its box opens under the head.
+  await pane.locator('.dkn-hc [data-desk-act="send_back"]').click();
   const box = pane.locator('textarea[data-text="back:d2"]');
   await expect(box).toBeFocused();
   // Send with nothing in it: says why, the cursor stays in the box.
@@ -116,7 +120,7 @@ test("Send back: opening it puts the cursor in its box; composing Enter never se
   // Its box takes Send back's place in the item's bar: its Cancel closes it.
   await pane.locator('.dkn-ib [data-desk-act="back_cancel"][data-id="d2"]').click();
   await expect(box).toHaveCount(0);
-  await pane.locator('.dkn-ib [data-desk-act="send_back"]').click();
+  await pane.locator('.dkn-hc [data-desk-act="send_back"]').click();
   await expect(box).toBeFocused();
   await enterKeys(page, cue, box, "desk_item_act", { id: "d2", act: "send_back", text: "keep the old one" });
   await expect(box).toHaveCount(0);

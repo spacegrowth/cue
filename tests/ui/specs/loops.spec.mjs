@@ -1399,7 +1399,8 @@ test("Now's findings are one text size with Changed and Done when; N more stays 
   await expect(now).not.toContainText("Security sweep summary");
   // No "Severity:": read from its words ("high-risk"), else unrated; never a bare line.
   await expect(shown.locator(".lpv-sev")).toHaveText(["high", "low", "low", "low", "low"]);
-  await expect(now.locator("li .lpv-sev")).toHaveCount(5);
+  // Every one of the 7 rated, the 2 folded under N more too (they are in the list, only folded: b95b235f50).
+  await expect(now.locator("li .lpv-sev")).toHaveCount(7);
   // "2 more" is folded until clicked.
   await expect(now.locator(".lpv-fmore")).not.toHaveAttribute("open", "");
   await expect(now.locator(".lpv-fmore > ul")).toBeHidden();

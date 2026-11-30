@@ -4,6 +4,7 @@
 // (calls 1), and the open asks join Waiting on you. A session stopped on a usage limit isn't yours to
 // do (Cue carries on when it resets): it stays off Needs you, one quiet line instead.
 import { test, expect, openDesk } from "./cue.mjs";
+import { NOW } from "./clock.mjs";
 
 const SINCE = 1793984100 * 1000;   // between the scenario's two calls: c1 after it, c2 before
 
@@ -56,22 +57,11 @@ test("Away on: no column; the calls since it went on in one line at the top of I
   await expect(items.locator('.dk-aw-asks [data-desk-chat-of="asker"]')).toHaveCount(1);
   await expect(items.locator('[data-desk-chat-of="capped"]')).toHaveCount(0);
   await expect(items.locator(".dk-aw-quiet")).toHaveText(/^capped paused till \d\d:\d\d · Cue carries on then$/);
-  // Only the call made since Away went on, under CALLS WHILE AWAY (B2, #666), folded to a line after the groups;
-  // opened, the list: its time, what, its item, why, Undo.
-  await openCalls(page, 1);
-  const fold = items.locator(".dkn-b-away > .dkn-bb > .dk-aw-calls .dk-aw-fold");
-  await expect(fold).toHaveText(/^›1 call while awaysince \d\d:\d\d\$3\.20 of \$10$/);
-  await expect(fold.locator(".dk-aw-meter i")).toHaveAttribute("style", "width:32%");
-  await expect(items.locator(".dk-aw-mark")).toHaveCount(1);
-  const mark = items.locator('.dk-aw-list [data-desk-call="c1"]');
-  await expect(mark).toHaveText(/^\d\d:\d\dAn environment setting, not a settings file · Bug #d5 · Hosted sessions don't read the settings file at start\.Undo$/);
-  // Not under its item any more, nor a count on In progress.
-  await expect(page.locator('[data-desk-item="d5"] + .dk-aw-mark')).toHaveCount(0);
+  // Since 9ae58da29f (#863) Items has no Calls while away band: the calls come back as one "While you were away" card
+  // in the lead's chat once Away goes off (desk-away-recap.spec.mjs). Rows stay where they were.
+  await expect(items.locator('[data-desk2b-group="away"], .dk-aw-calls, .dk-aw-mark')).toHaveCount(0);
   await expect(items.locator(".dk-aw-n")).toHaveCount(0);
-  // Rows stay where they were.
   expect(await page.locator(".dk-items .dk-it").evaluateAll((els) => els.map((e) => e.dataset.deskItem))).toEqual(order);
-  await mark.locator('[data-desk-undo="c1"]').click();
-  await cue.called("desk_undo", { decisionId: "c1" });
   // Away off: the lines go.
   await cue.change((st) => { st.desk.projects.find((x) => x.project === "cue").away.on = false; });
   await expect(page.locator(".dk-aw-mark")).toHaveCount(0);
@@ -83,51 +73,22 @@ test("Away on: no column; the calls since it went on in one line at the top of I
 test("a call the lead made in place of asking you shows the question under it (#471)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
+  // Since 9ae58da29f (#863) the calls are in the "While you were away" card in the lead's chat, once Away goes off.
   await cue.change((st, since) => {
     const d = st.desk.projects.find((x) => x.project === "cue");
-    d.away = { on: true, active: true, ended: "", since, budget: null, spent: 0, rules: {} };
-    d.decisions.find((x) => x.id === "c1").asked = "Settings file or environment setting?";
-  }, SINCE);
-  await openCalls(page, 1);
-  const mark = page.locator('.dk-aw-list [data-desk-call="c1"]');
+    const c1 = d.decisions.find((x) => x.id === "c1");
+    const call = { id: "c1", item_id: "d5", text: c1.text, why: c1.why, at: since / 1000 + 60, undo: "can", asked: "Settings file or environment setting?" };
+    d.away_log = [{ id: "away-1", desk: "cue", since, end: since + 600000, until: null, budget: null, spent: 0, ended: "", items: [], calls: [call], held: [] }];
+  }, NOW - 3600000);
+  const card = page.locator(".dk-chat .dk-awc");
+  await card.locator(".dk-awc-h").click();
+  const mark = card.locator('.dk-awc-mark[data-desk-call="c1"]');
   await expect(mark.locator(".dk-aw-asked")).toHaveText("Instead of asking you: Settings file or environment setting?");
   await expect(mark.locator("b")).toHaveText("An environment setting, not a settings file");
 });
-test("the calls line folds to one line and stays folded for that Desk; a call with no item is in it too; nothing waiting says so (#415)", async ({ page, cue }) => {
-  await cue.open("desk");
-  await openDesk(page);
-  await cue.change((st, since) => {
-    const d = st.desk.projects.find((x) => x.project === "cue");
-    d.away = { on: true, active: true, ended: "", since, budget: null, spent: 0, rules: {} };
-    d.decisions.push({ project: "cue", why: "No session knew that area.", undo: "can", id: "c9", call: true, by: "web-lead", sid: "lead", text: "Started a new session", at: since / 1000 + 60 });
-    d.items.find((i) => i.id === "d1").state = "working";
-    d.items.find((i) => i.id === "d2").state = "working";
-    st.items.find((i) => i.id === "n-focus-ask").status = "answered";
-  }, SINCE);
-  const items = page.locator(".dk-items");
-  await openCalls(page, 2);
-  const fold = items.locator(".dk-aw-fold");
-  // Oldest first, the one with no item as well; no till, spend or bar without them.
-  await expect(fold).toHaveText(/^›2 calls while awaysince \d\d:\d\d$/);
-  await expect(fold.locator(".dk-aw-meter")).toHaveCount(0);
-  expect(await items.locator(".dk-aw-mark").evaluateAll((els) => els.map((e) => e.dataset.deskCall))).toEqual(["c9", "c1"]);
-  // Nothing waiting: no WAITING ON YOU group.
-  await expect(items.locator('.dkn-gh[data-desk2b-group="you"]')).toHaveCount(0);
-  if (process.env.SHOT_DIR) await page.locator(".dk-items").screenshot({ path: `${process.env.SHOT_DIR}/cue-away-calls.png` });
-  // Folded: one line, the Undos gone with the list; it stays folded through a redraw and a reload.
-  const order = await items.locator(".dk-it").evaluateAll((els) => els.map((e) => e.dataset.deskItem));
-  await fold.click();
-  await expect(fold).toHaveAttribute("aria-expanded", "false");
-  await expect(items.locator(".dk-aw-mark")).toHaveCount(0);
-  expect(await items.locator(".dk-it").evaluateAll((els) => els.map((e) => e.dataset.deskItem))).toEqual(order);
-  await cue.change((st) => { st.desk.projects.find((x) => x.project === "cue").away.spent = 1; });
-  await expect(items.locator(".dk-aw-mark")).toHaveCount(0);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("cue.desk.awayFolded")))).toEqual(["cue"]);
-  await fold.click();
-  await expect(items.locator(".dk-aw-mark")).toHaveCount(2);
-  await items.locator('[data-desk-call="c9"] [data-desk-undo="c9"]').click();
-  await cue.called("desk_undo", { decisionId: "c9" });
-});
+// "The calls line folds to one line and stays folded for that Desk" (#415) is gone with that line: 9ae58da29f (#863)
+// removed the folding Items calls band on purpose; the calls come back as one "While you were away" card in the lead's
+// chat, and its folding is covered by desk-away-recap.spec.mjs.
 
 for (const mode of ["light", "dark"]) {
   test(`while away the window keeps its ${mode} theme; no Away pill floats in the head on any screen (#939); the Items card's switch says it, with the spend (#415, #459, #790)`, async ({ page, cue }) => {

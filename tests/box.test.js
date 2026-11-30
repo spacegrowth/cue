@@ -25,7 +25,7 @@ const ctx = {
   dictating: null,
   drafts: {},
   CSS: { escape: (s) => s },
-  document: { addEventListener() {}, querySelector: () => null },
+  document: { addEventListener() {}, querySelector: () => null }, addEventListener() {},
   requestAnimationFrame: (f) => setTimeout(f, 0),
   setTimeout, Date, Promise, JSON, Map, Set,
 };
@@ -110,28 +110,30 @@ ctx.suggestionFor = (sid) => (sid === "L" ? "Ship it" : "");
 let key = ctx.deskBoxKey({ project: "P" });
 D(key, "", [PIC]);
 // It is a session's chat box, the lead's (#688): Listen's line, then the Board's composer in its foot; Queue while it works.
+// Its empty text is every chat's (box/send.js boxPlaceholder): just "Reply…" since #1099.
 const leadBox = (ph, label) => `<ls L><div class="foot">${ctx.box(key, ph, label, `data-desk-send="${esc(key)}"`, true)}</div>`;
 let html = ctx.deskBox(deskD);
-assert.strictEqual(html, leadBox("Tell lead-1: a bug, a feature, or a question…", "Send"), "lead");
+assert.strictEqual(html, leadBox("Reply…", "Send"), "lead");
 assert.ok(html.includes('<div class="composer">') && html.includes('rows="2"') && html.includes('data-sug-sid="L"') && html.includes("Ship it") && html.includes("data-draft-lightbox"), "lead: the composer, the lead's suggestion, the picture");
 ctx.suggestionFor = () => ""; ctx.dictating = { key }; D(key, 'a <b> & "c"');
-assert.strictEqual(ctx.deskBox(deskD), leadBox("Tell lead-1: a bug, a feature, or a question…", "Send"), "leadMic");
+assert.strictEqual(ctx.deskBox(deskD), leadBox("Reply…", "Send"), "leadMic");
 ctx.dictating = null;
 ctx.leadS = { session_id: "L", state: "working" };
-assert.strictEqual(ctx.deskBox(deskD), leadBox("Message lead-1… Cue keeps it and sends it when this turn ends", "Queue"), "lead at work: Queue");
+assert.strictEqual(ctx.deskBox(deskD), leadBox("Reply…", "Queue"), "lead at work: Queue");
 ctx.leadS = { session_id: "L", state: "waiting" };
 // An item's box, to the lead: the "To …" line over it; then Claude's suggestion for the item.
 ctx.items[7] = { id: 7, title: "Remove the actions row", state: "doing" };
 ctx.deskOpen = { kind: "item", id: 7 };
 key = ctx.deskBoxKey({ project: "P", item: 7 });
 D(key, "why & how");
-sameC("item", ctx.deskBox(deskD));
+// No quick phrases over an item's box since #883 (f0e9c8e088).
+sameC("item", ctx.deskBox(deskD), false);
 // Its chat is its holder's session (#744, #748): the suggestion is that session's, none while nobody holds it.
 ctx.suggestionFor = (sid) => (sid === "H" ? "Looks good" : ""); D(key, "");
 assert.ok(!ctx.deskBox(deskD).includes("data-sug-sid"), "an item nobody holds: no suggestion");
 ctx.sessions.H = { session_id: "H" };
 ctx.items[7] = { ...ctx.items[7], state: "to_check", holder: { kind: "session", sid: "H", name: "lead-1" } };
-sameC("itemSug", ctx.deskBox(deskD));
+sameC("itemSug", ctx.deskBox(deskD), false);
 delete ctx.sessions.H;
 ctx.items[7] = { id: 7, title: "Remove the actions row", state: "doing" };
 ctx.suggestionFor = () => "";
@@ -150,13 +152,13 @@ ctx.suggestionFor = () => "";
 // An item to check with mocks to pick from.
 ctx.items[9] = { id: 9, title: "Make the new mocks", state: "to_check", holder: { kind: "session", sid: "H", name: "cue-9" } };
 ctx.deskOpen = { kind: "item", id: 9 }; ctx.deskPickOptions = () => [1];
-sameC("itemMocks", ctx.deskBox(deskD));
+sameC("itemMocks", ctx.deskBox(deskD), false);
 ctx.deskPickOptions = () => [];
 // An item that asks you, its holder's box (deskItemFoot): dictating, a picture; a crew member's, empty.
 const ask = { id: 7, title: "Remove the actions row", state: "needs_you", holder: { kind: "session", sid: "H", name: "cue-7" } };
 key = ctx.deskBoxKey({ project: "P", sid: "H", item: 7 });
 ctx.dictating = { key }; D(key, "yes", [PIC]);
-sameC("foot", ctx.deskItemFoot(ask, { project: "P" }), true);
+sameC("foot", ctx.deskItemFoot(ask, { project: "P" }), false);
 ctx.dictating = null;
 sameC("footCrew", ctx.deskItemFoot({ id: 8, title: "Fix the thing now", state: "needs_you", holder: { kind: "crew", lead_sid: "H", sid: "H", name: "mate-1" } }, { project: "P" }), false);
 // Send back's box (deskBackHtml): a picture; empty, dictating.
@@ -178,8 +180,8 @@ for (const html of Object.values(OLD_DESK)) assert.doesNotMatch(html, /title=/, 
 const OLD_3D = {
   btw: "<div class=\"btw-pop\">\n    <div class=\"btw-head\">BY THE WAY · NOT PART OF THE CHAT<button class=\"btw-clear\" data-act=\"btw-clear\" data-sid=\"A\">Clear</button><button class=\"btw-x\" data-act=\"btw-close\" aria-label=\"Close\">×</button></div>\n    <div class=\"btw-ask\"><textarea data-text=\"btw:A\" rows=\"1\" placeholder=\"Ask without interrupting it…  ↵\" spellcheck=\"false\">why &lt;so&gt;?</textarea></div>\n    <div class=\"btw-body\"><div class=\"btw-q\">third</div><div class=\"btw-a dim\"><span class=\"dot-live\"></span>Thinking…</div><div class=\"btw-q\">second</div><div class=\"btw-a bad\">boom</div><div class=\"btw-q\">first</div><div class=\"btw-a msg\"><md>an answer</md></div><div class=\"btw-a-acts\"><button class=\"btw-fork\" data-act=\"btw-fork\" data-sid=\"A\" data-i=\"0\" >Fork</button></div></div></div>",
   btwLead: "<div class=\"btw-pop\">\n    <div class=\"btw-head\">BY THE WAY · ASKS THE LEAD, NOT PART OF ITS CHAT<button class=\"btw-x\" data-act=\"btw-close\" aria-label=\"Close\">×</button></div>\n    <div class=\"btw-ask\"><textarea data-text=\"btw:A\" rows=\"1\" placeholder=\"Ask the lead without interrupting it…  ↵\" spellcheck=\"false\"></textarea></div>\n    <div class=\"btw-body\"><div class=\"dim btw-empty\">A copy of the lead's conversation answers, so neither the lead nor its crew sees it. Each question costs about one turn.</div></div></div>",
-  fwd: "<div class=\"fwd-catch\" data-act=\"cancel-forward\"></div><div class=\"fwd-pop\" role=\"dialog\" aria-label=\"Send to another session\">\n    <div class=\"fwd-head\">SEND THIS MESSAGE TO</div>\n    <div class=\"fwd-list\"><button class=\"fwd-opt on\" data-fwd-to=\"A\">\n      <badge claude><span class=\"proj\">proj&lt;1&gt;</span><span class=\"grow\"></span><span class=\"fwd-st\">working</span></button></div>\n    <textarea rows=\"2\" class=\"fwd-note\" spellcheck=\"false\" data-text=\"fwd\" placeholder=\"Add a note (optional)\">a &lt;note&gt;</textarea>\n    <div class=\"fwd-foot\"><button class=\"btn\" data-act=\"cancel-forward\">Cancel</button><button class=\"btn primary\" data-act=\"send-forward\" >Send to proj&lt;1&gt;</button></div></div>",
-  fwdNone: "<div class=\"fwd-catch\" data-act=\"cancel-forward\"></div><div class=\"fwd-pop\" role=\"dialog\" aria-label=\"Send to another session\">\n    <div class=\"fwd-head\">SEND THIS MESSAGE TO</div>\n    <div class=\"fwd-list\"><button class=\"fwd-opt \" data-fwd-to=\"A\">\n      <badge claude><span class=\"proj\">proj&lt;1&gt;</span><span class=\"grow\"></span><span class=\"fwd-st\">working</span></button></div>\n    <textarea rows=\"2\" class=\"fwd-note\" spellcheck=\"false\" data-text=\"fwd\" placeholder=\"Add a note (optional)\"></textarea>\n    <div class=\"fwd-foot\"><button class=\"btn\" data-act=\"cancel-forward\">Cancel</button><button class=\"btn primary\" data-act=\"send-forward\" disabled>Pick a session</button></div></div>",
+  fwd: "<div class=\"fwd-catch\" data-act=\"cancel-forward\"></div><div class=\"fwd-pop\" role=\"dialog\" aria-label=\"Send to another session\">\n    <div class=\"fwd-head\">SEND THIS MESSAGE TO</div>\n    <input class=\"fwd-q\" type=\"search\" placeholder=\"Search sessions\" aria-label=\"Search sessions\" value=\"\" autocomplete=\"off\" spellcheck=\"false\">\n    <div class=\"fwd-list\"><button class=\"fwd-opt on\" data-fwd-to=\"A\" data-fwd-name=\"proj&lt;1&gt; proj&lt;1&gt;\">\n      <badge claude><span class=\"proj\">proj&lt;1&gt;</span></button></div>\n    <textarea rows=\"2\" class=\"fwd-note\" spellcheck=\"false\" data-text=\"fwd\" placeholder=\"Add a note (optional)\">a &lt;note&gt;</textarea>\n    <div class=\"fwd-foot\"><button class=\"btn\" data-act=\"cancel-forward\">Cancel</button><button class=\"btn primary\" data-act=\"send-forward\" >Send to proj&lt;1&gt;</button></div></div>",
+  fwdNone: "<div class=\"fwd-catch\" data-act=\"cancel-forward\"></div><div class=\"fwd-pop\" role=\"dialog\" aria-label=\"Send to another session\">\n    <div class=\"fwd-head\">SEND THIS MESSAGE TO</div>\n    <input class=\"fwd-q\" type=\"search\" placeholder=\"Search sessions\" aria-label=\"Search sessions\" value=\"\" autocomplete=\"off\" spellcheck=\"false\">\n    <div class=\"fwd-list\"><button class=\"fwd-opt \" data-fwd-to=\"A\" data-fwd-name=\"proj&lt;1&gt; proj&lt;1&gt;\">\n      <badge claude><span class=\"proj\">proj&lt;1&gt;</span></button></div>\n    <textarea rows=\"2\" class=\"fwd-note\" spellcheck=\"false\" data-text=\"fwd\" placeholder=\"Add a note (optional)\"></textarea>\n    <div class=\"fwd-foot\"><button class=\"btn\" data-act=\"cancel-forward\">Cancel</button><button class=\"btn primary\" data-act=\"send-forward\" disabled>Pick a session</button></div></div>",
   mini: "<div class=\"m-dk-box\"><textarea rows=\"1\" data-text=\"ans:7\" data-mdk-box=\"7\" aria-label=\"Your answer\" placeholder=\"Your answer\" spellcheck=\"false\" autocorrect=\"off\" autocapitalize=\"off\" autocomplete=\"off\">yes &lt;please&gt;</textarea><button class=\"btn primary small\" data-mdk-send=\"7\">Send</button></div>",
   miniEmpty: "<div class=\"m-dk-box\"><textarea rows=\"1\" data-text=\"ans:7\" data-mdk-box=\"7&quot;x\" aria-label=\"Your answer\" placeholder=\"Your answer\" spellcheck=\"false\" autocorrect=\"off\" autocapitalize=\"off\" autocomplete=\"off\"></textarea><button class=\"btn primary small\" data-mdk-send=\"7&quot;x\">Send</button></div>"
 };
@@ -192,7 +194,8 @@ same3("btw", ctx.btwPanel("A"));
 ctx.crewPageOn = () => true; ctx.btwLog.delete("A"); D("btw:A", "");
 same3("btwLead", ctx.btwPanel("A"));
 ctx.crewPageOn = () => false; ctx.btwFor = null;
-// Forward's menu: a note, a session picked; then none picked.
+// Forward's menu: a note, a session picked; then none picked. Since df4fcd20bd: a search over the sessions, one line
+// each (its agent and name, no state).
 const was3 = { items: ctx.state.items, sessions: ctx.state.sessions }, sessionOf3 = ctx.sessionOf;
 ctx.sessionOf = (sid) => ctx.state.sessions.find((s) => s.session_id === sid) || null;
 ctx.state.items = []; ctx.state.sessions = [{ session_id: "A", project: "proj<1>", harness: "claude" }, { session_id: "X", project: "from", harness: "claude" }];
@@ -365,6 +368,7 @@ assert.strictEqual(c._pinTop, 1000);
   Object.assign(ctx, {
     deskPending: new Map(), deskSent: new Map(), deskAnswers: new Map(), deskQuestion: () => "Which?", deskOf: () => ({}),
     deskTab: "items", deskChatEnd: false, deskBackFor: null, deskAwayNoteSent: () => {},   // desk/away.js, not loaded here
+    deskCHowKeep: new Set(), deskCHowFold: new Map(),   // desk/c.js (#883), not loaded here
     deskPend: (id, text, why, pics, more) => { const p = { id, text, why, pics, at: 1000, ...more }; pends.push(p); ctx.deskPending.set(id, [...(ctx.deskPending.get(id) || []), p]); return p; },
   });
   ctx.sessions.H = { session_id: "H", state: "working" };

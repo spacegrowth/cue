@@ -186,6 +186,9 @@ test("a check that can't run stops Start with what's missing; Start stays off un
   await page.evaluate(() => CueBridge.override("loop_start_draft"));
   await c.locator("[data-lp-dstart]").click();
   expect((await cue.calls("loop_start_draft")).length).toBe(2);
+  // Start opens the new loop's page on Loops (#1037, 64c33a9242); back in the chat, its card follows the run.
+  await expect(page.locator(".switch-view button.on")).toHaveText(/^Loops/);
+  await page.evaluate(() => setActive(null, "names"));
   await expect(c).toHaveClass(/run/);
 });
 
@@ -197,6 +200,9 @@ test("a one-way setup step shows its capsule under First, and Start becomes Appr
   await expect(c.locator(".lp-dstep").nth(1)).toContainText("it pushes: the remote can't be unpushed");
   await c.locator("[data-lp-dstart]").click();
   expect((await cue.called("loop_start_draft")).args.approve).toBe(true);
+  // Start opens the new loop's page on Loops (#1037, 64c33a9242); back in the chat, its card follows the run.
+  await expect(page.locator(".switch-view button.on")).toHaveText(/^Loops/);
+  await page.evaluate(() => setActive(null, "names"));
   await expect(c).toHaveClass(/run/);
 });
 

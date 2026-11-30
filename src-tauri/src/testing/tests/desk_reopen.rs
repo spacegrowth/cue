@@ -182,7 +182,7 @@ fn the_lead_sends_back_an_item_to_check_to_a_new_session_when_its_holder_has_lef
         ends(&w, &lead, &format!("ROUTE: #{id} -> {to}"));
         assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check", "no why: it stays");
         let told = sent_to(&w, &lead)[at..].join("\n");
-        assert!(told.contains(&format!("Refused: #{id} is with the user to check, and cue-teams has left the Desk")), "{to}: {told}");
+        assert!(told.contains(&format!("Refused: #{id} is with the user to check (cue-teams has left the Desk). To send it back, give a why")), "{to}: {told}");
 
         ends(&w, &lead, &format!("ROUTE: #{id} -> {to} | why: the shadow is gone too"));
         w.settle();

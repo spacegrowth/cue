@@ -81,7 +81,7 @@ CueBridge.area("loops", (w) => {
         rounds: [r1, round(2, 8, true, { usd: 0.4, review: review([]), review_usd: 0.42, work_ms: 23 * 60000, said: "Hub keeps its order now; all 12 pass." })] }
       : { status: "working", step: "hub fixing 1 test", rounds: [r1, round(2, 8, null, { usd: 0.5, work_ms: 6 * 60000 })] };
     return [run({ ...spent, books: 1, id: "r1", loop_id: "lcrew", session_id: "lead", project: "cue", cwd: "/work/cue", goal: "Build the team view", check_cmd: "cargo test", max_rounds: 3, clock_ms: 14 * 60000, spent_usd: 1.2,
-      on_green: "commit", scope: ["ui/", "hub/"], round: 2, base, changes, decisions: calls, mates: [{ name: "hub" }, { name: "rows" }], ...state }), ...past.reverse()];
+      on_green: "commit", scope: ["ui/", "hub/"], round: 2, base: { ...base, root: "/work/cue" }, changes, decisions: calls, mates: [{ name: "hub" }, { name: "rows" }], ...state }), ...past.reverse()];
   };
   // ?runs=t (the Loops page, its T mock): eight loops over the last day and the next 12 hours, the clock's Friday 17:00:
   // Keep main green ran at 02:00 and waits for you (green after a fix, a crew, two calls of its own); Parser tests
