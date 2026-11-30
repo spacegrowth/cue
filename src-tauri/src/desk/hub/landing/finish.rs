@@ -99,6 +99,7 @@ pub(crate) fn under_way(st: &Store, id: &str) -> Option<String> {
         "commit_wait" => format!("is waiting to be committed ({})", f.wait),
         "landing" => format!("is committed and waiting to be on main ({})", f.wait),
         "queued" if f.wait == crate::desk::hub::landing::install_pick::FULL_RUN_WAIT => "is committed and waiting for the full run".to_string(),
+        "queued" if f.wait == crate::desk::hub::landing::install_pick::HELD_WAIT => "is committed and its install is held: a check fails on main".to_string(),
         "queued" => "is committed and waiting for the next install".to_string(),
         s if installing(s) => "is being installed now".to_string(),
         _ => "is finishing".to_string(),
@@ -133,7 +134,64 @@ impl Hub {
     }
 
     /// Item `id` to check: nothing (more) to install for it. Closed then when the lead said DONE on it for you.
+    /// The one rule (#1158): never while the running app lacks its work (`app_lacks`): it waits for an install instead,
+    /// whichever way it got here, saying what holds that install.
     pub(crate) fn finish_checked(&self, id: &str) {
+        if self.app_lacks(id) {
+            return self.finish_wait_install(id);
+        }
+        self.finish_to_check(id);
+    }
+
+    /// Whether item `id`'s work goes into this app (its main line is the app's source, and the way it lands by updates
+    /// the app) and the running app doesn't have its commit (#1158): not installed, not served in place, and not the
+    /// same app either (what goes into the app is no different at its commit). Mocks, an item with no commit, one in
+    /// another repository or on another machine: false, nothing of it is installed.
+    pub(crate) fn app_lacks(&self, id: &str) -> bool {
+        let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return false };
+        let Some(f) = it.finish.as_ref() else { return false };
+        if f.mocks || it.mocks_only || f.repo.is_empty() || f.commit.is_empty() {
+            return false;
+        }
+        let project = crate::desk::hub::landing::other_repo::lands_project(&it).to_string();
+        if !(crate::desk::hub::lead::checks::builds_this_cue(&f.repo) && crate::desk::lands::app_source_lands(&project).for_way(&it.way).updates_app()) {
+            return false;
+        }
+        let inst = self.installer();
+        if inst.has(&f.repo, &f.commit) && (f.addon.is_empty() || inst.has_addon(&f.addon_repo, &f.addon)) {
+            return false;
+        }
+        if !f.addon.is_empty() {
+            return true;
+        }
+        let Some(running) = crate::install::live_ui::running() else { return true };
+        let served = crate::install::live_ui::current().filter(|c| c.base == running).map(|c| c.commit);
+        use crate::install::live_ui::{plan, Plan};
+        if plan(&f.repo, &running, served.as_deref(), &f.commit) == Plan::Nothing {
+            return false;
+        }
+        // Its window's files served in place from a later commit that has it, and nothing else of the app changed.
+        !served.as_deref().is_some_and(|s| inst.contains(&f.repo, &f.commit, s) && plan(&f.repo, &running, None, &f.commit) != Plan::Install)
+    }
+
+    /// Item `id`, its work not in the running app (`app_lacks`): queued for the next install, as an item on main is,
+    /// saying what holds that install when a full run failed (install_pick.rs). Already waiting or in one: as it is.
+    fn finish_wait_install(&self, id: &str) {
+        let now = now_ms();
+        let repo = self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).map(|f| f.repo.clone())).unwrap_or_default();
+        let held = crate::desk::hub::landing::install_pick::held_wait(&repo, now);
+        let queued = self.finish_set(id, |i| {
+            if let Some(f) = i.finish.as_mut().filter(|f| f.step != "queued" && !installing(&f.step)) {
+                (f.step, f.at, f.wait, f.wait_from, f.question, f.tag, f.now) = ("queued".into(), now, held, 0, String::new(), String::new(), false);
+            }
+        });
+        if queued.is_some() {
+            self.later(INSTALL_EVERY_MS, |h| h.desk_finish_tick());
+        }
+    }
+
+    /// Item `id` to check as it is: `finish_checked` past its rule, or To review without landing again, your word.
+    pub(crate) fn finish_to_check(&self, id: &str) {
         let now = now_ms();
         let checked = self.finish_set(id, |i| {
             i.state = "to_check".into();
@@ -479,7 +537,7 @@ impl Hub {
         if self.sent_back_off_main(id) {
             return;
         }
-        if cue.is_some() && self.finish_nothing_new(id, &top, &head) {
+        if cue.is_some() && self.finish_nothing_new(id, &top) {
             return;
         }
         if self.finish_folder_taken(id, (&project, &way), &top, &head, cue.is_some()) {
@@ -507,15 +565,18 @@ impl Hub {
     }
 
     /// Nothing new landed this round for item `id` on `top` and the running Cue has all its earlier work (#967): no
-    /// build, install or restart, whatever else on the main line waits for one. To check (at `head`), closed at once
+    /// build, install or restart, whatever else on the main line waits for one. To check (at its newest commit, which the app has), closed at once
     /// when you said it's done; true when so. Mocks, notes and plans keep their own way to check (finish_in_place).
-    fn finish_nothing_new(&self, id: &str, top: &str, head: &str) -> bool {
+    fn finish_nothing_new(&self, id: &str, top: &str) -> bool {
         if self.runs_nothing(id, top) || !self.nothing_new_to_install(id, top) {
             return false;
         }
+        // Its commit is the newest of its own the app has, not the main line's tip: that may hold others' work, not
+        // in the app yet (#1158).
+        let own = self.newest_installed(id, top).unwrap_or_default();
         self.finish_set(id, |i| {
             if let Some(f) = i.finish.as_mut() {
-                (f.repo, f.commit) = (top.to_string(), head.to_string());
+                (f.repo, f.commit) = (top.to_string(), own);
             }
         });
         self.finish_checked(id);
@@ -540,6 +601,8 @@ impl Hub {
     fn finish_queue_or_check(&self, id: &str, top: String, head: String, queued: bool, now: u64) {
         // Nothing of it was ever on a main line (no commit, nothing merged: a plan, a doc, a decision): to check with
         // nothing to install, as an item whose work changed nothing the app runs (#543).
+        // A failed full run holds the install: it says so from the start (#1158).
+        let held = if queued { crate::desk::hub::landing::install_pick::held_wait(&top, now) } else { String::new() };
         let nothing = top.is_empty() && self.read(|st| st.desk.item(id).is_some_and(|i| i.commit_in.is_empty() && i.finish.as_ref().is_none_or(|f| f.merges.is_empty())));
         self.finish_set(id, |i| {
             if nothing {
@@ -549,7 +612,7 @@ impl Hub {
                 f.mocks |= nothing;
                 (f.repo, f.commit) = (top, head);
                 if queued {
-                    (f.step, f.at, f.wait, f.wait_from, f.question) = ("queued".into(), now, String::new(), 0, String::new());
+                    (f.step, f.at, f.wait, f.wait_from, f.question) = ("queued".into(), now, held.clone(), 0, String::new());
                 }
             }
         });
@@ -666,6 +729,25 @@ impl Hub {
         if f.made || !f.merges.is_empty() {
             return false;
         }
+        self.own_shas(id, top).is_some()
+    }
+
+    /// The newest of item `id`'s commits on `top` (own_shas), "" when it has none there; None when one isn't in the app.
+    fn newest_installed(&self, id: &str, top: &str) -> Option<String> {
+        let shas = self.own_shas(id, top)?;
+        if shas.is_empty() {
+            return Some(String::new());
+        }
+        // The first of them the main line's history meets, newest first.
+        let main = crate::desk::hub::landing::main_line::main_ref(top).unwrap_or_else(|| "HEAD".into());
+        let order = git("", top, &[], &["rev-list", "--topo-order", main.as_str()]).unwrap_or_default();
+        order.lines().map(str::trim).find(|c| shas.iter().any(|s| s == c)).map(str::to_string).or_else(|| shas.first().cloned())
+    }
+
+    /// Item `id`'s commits on `top`, as full shas, each in the running app: those Cue made for it, any on the main line
+    /// that names it, and the latest that changed its files (#967). None when one of them isn't in the app yet.
+    fn own_shas(&self, id: &str, top: &str) -> Option<Vec<String>> {
+        let it = self.read(|st| st.desk.item(id).cloned())?;
         let here = |folder: &str| main_checkout(folder).is_some_and(|(m, _)| same_dir(&m, top));
         let mut shas: Vec<String> = it.commit_in.iter().filter(|(folder, _)| here(folder)).map(|(_, sha)| sha.clone()).collect();
         if let Some(main) = crate::desk::hub::landing::main_line::main_ref(top) {
@@ -683,9 +765,8 @@ impl Hub {
             }
         }
         let inst = self.installer();
-        shas.iter().all(|sha| {
-            git("", top, &[], &["rev-parse", "--verify", "-q", &format!("{sha}^{{commit}}")]).map(|s| s.trim().to_string()).is_some_and(|full| inst.has(top, &full))
-        })
+        let full: Vec<Option<String>> = shas.iter().map(|sha| git("", top, &[], &["rev-parse", "--verify", "-q", &format!("{sha}^{{commit}}")]).map(|s| s.trim().to_string())).collect();
+        full.into_iter().map(|f| f.filter(|f| inst.has(top, f))).collect()
     }
 
     /// Item `id` sent back to its session, not to check, when its work isn't all on main: reopened and nothing new of
@@ -763,6 +844,11 @@ impl Hub {
         let Some(running) = crate::install::live_ui::running() else { return Ok(false) };
         let busy = self.read(|st| st.desk.items.iter().any(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued" || installing(&f.step))));
         if busy {
+            return Ok(false);
+        }
+        // A failed full run holds installs on the last commit that passed: its window's files aren't served either; it
+        // waits for the install like any change to the app (#1158).
+        if crate::desk::hub::landing::full_run::held(repo, now_ms()) {
             return Ok(false);
         }
         let served = crate::install::live_ui::current().filter(|c| c.base == running).map(|c| c.commit);

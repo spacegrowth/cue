@@ -31,6 +31,11 @@ fn done_since_running_saying(w: &World, files: &'static [&'static str], checked:
 
 /// `done_since_running_saying`, its holder committing `own` of its files on the main line itself before its DONE.
 fn done_since_running_committing(w: &World, files: &'static [&'static str], checked: bool, ahead: bool, words: &str, own: &'static [&'static str]) -> (Arc<Fake>, std::path::PathBuf, String, String) {
+    done_since_running_then(w, files, checked, ahead, words, own, |_, _, _| {})
+}
+
+/// `done_since_running_committing`, `before` called with the repo and the running Cue's commit once that's set up.
+fn done_since_running_then(w: &World, files: &'static [&'static str], checked: bool, ahead: bool, words: &str, own: &'static [&'static str], before: impl Fn(&World, &std::path::Path, &str)) -> (Arc<Fake>, std::path::PathBuf, String, String) {
     let fake = Arc::new(Fake::default());
     w.hub().desk_set_installer(fake.clone());
     let (dir, project, id) = super::desk_commit::done_saying(
@@ -57,6 +62,7 @@ fn done_since_running_committing(w: &World, files: &'static [&'static str], chec
             let install = crate::server::cue_dir().join("install");
             std::fs::create_dir_all(&install).unwrap();
             std::fs::write(install.join("running.json"), json!({ "commit": running }).to_string()).unwrap();
+            before(w, dir, &running);
             if ahead {
                 std::fs::write(dir.join("src-tauri/desk.rs"), "// another item's change\n").unwrap();
                 git(dir, &["add", "-A"]);
@@ -216,4 +222,73 @@ fn a_mocks_only_items_pick_closes_it_and_makes_its_build_item_for_the_lead_marki
     assert_eq!(sent.len(), told_lead + 1, "{sent:?}");
     assert!(sent.last().unwrap().contains(&format!("New item #{n} (bug): Build: Header jumps (option M2)")) && sent.last().unwrap().contains("Route it now"), "{sent:?}");
     assert!(fake.started().is_empty(), "nothing installed for the mocks");
+}
+
+/// A failed full run traced to an item holds `dir`'s installs on `passed`, the last commit that passed, from now.
+fn held_on(w: &World, dir: &std::path::Path, passed: &str) {
+    crate::desk::hub::landing::full_run_kit::set_fake(Arc::new(super::desk_full_run::Runner::default()));
+    let state = crate::desk::hub::landing::full_run_kit::FullRunState { passed: passed.into(), judged: passed.into(), held_since: crate::clock::now_ms(), held_item: "7".into(), ..Default::default() };
+    crate::desk::hub::landing::full_run_kit::save(&repo_key(dir), &state);
+    let _ = w;
+}
+
+/// `dir` spelled as Cue keeps its full runs: its real path.
+fn repo_key(dir: &std::path::Path) -> String {
+    std::fs::canonicalize(dir).unwrap().to_string_lossy().to_string()
+}
+
+/// The full run of `dir` passes at `head`: nothing holds its installs.
+fn passes_at(dir: &std::path::Path, head: &str) {
+    let repo = repo_key(dir);
+    let mut state = crate::desk::hub::landing::full_run_kit::load(&repo);
+    (state.passed, state.good, state.judged, state.held_since, state.held_item, state.unrun_since) = (head.into(), head.into(), head.into(), 0, String::new(), 0);
+    crate::desk::hub::landing::full_run_kit::save(&repo, &state);
+}
+
+/// #1158: while a failed full run holds installs, an item whose change is only the window's files isn't served in
+/// place nor to check: it waits to install, saying what holds it, through its install time; to check once an install
+/// with its commit is in the app.
+#[test]
+fn an_item_done_while_a_failed_full_run_holds_installs_waits_to_install_till_its_commit_is_in_the_app() {
+    use crate::desk::hub::landing::install_pick::HELD_WAIT;
+    let w = World::new();
+    let (fake, dir, project, id) = done_since_running_then(&w, &["ui/desk.js"], false, false, "Fixed.", &[], |w, dir, running| held_on(w, dir, running));
+    let head = git(&dir, &["rev-parse", "HEAD"]).trim().to_string();
+    let shown = item(&w, &project, "Header jumps");
+    assert_eq!((shown["state"].as_str(), shown["finish"]["step"].as_str(), shown["finish"]["wait"].as_str(), shown["finish"]["commit"].as_str()), (Some("finishing"), Some("queued"), Some(HELD_WAIT), Some(head.as_str())), "{shown}");
+    assert_eq!(HELD_WAIT, "held: a check fails on main");
+    assert!(w.window.heard("ui-reload").is_empty(), "not served while held");
+    let why = w.hub().read(|st| crate::desk::hub::landing::finish::under_way(st, &id));
+    assert_eq!(why.as_deref(), Some("is committed and its install is held: a check fails on main"));
+    // Its half hour is up and the run still fails: nothing installed, still waiting, still saying why.
+    w.advance(31 * 60_000);
+    super::desk_commit::tick(&w);
+    assert!(fake.started().is_empty(), "held: {:?}", fake.started());
+    assert_eq!((step(&w, &project), item(&w, &project, "Header jumps")["finish"]["wait"].as_str().map(str::to_string)), ("queued".into(), Some(HELD_WAIT.to_string())));
+    // A run passes on its commit: the hold's words go, the install takes it, and once that's in the app it's to check.
+    passes_at(&dir, &head);
+    super::desk_commit::tick(&w);
+    assert_eq!(fake.started().iter().map(|(_, c, _)| c.clone()).collect::<Vec<_>>(), vec![head.clone()]);
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "finishing", "being installed, not to check yet");
+    fake.goes("installed", "");
+    fake.runs(&head);
+    super::desk_commit::tick(&w);
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
+}
+
+/// #1158: Install now while a failed run holds installs is your word: main's tip is installed, and the item is to
+/// check once that's in the app, not before.
+#[test]
+fn install_now_while_held_installs_the_tip_and_the_item_is_to_check_after() {
+    let w = World::new();
+    let (fake, dir, project, id) = done_since_running_then(&w, &["ui/desk.js"], false, false, "Fixed.", &[], |w, dir, running| held_on(w, dir, running));
+    let head = git(&dir, &["rev-parse", "HEAD"]).trim().to_string();
+    assert_eq!(step(&w, &project), "queued");
+    w.hub().desk_install_now(&id).unwrap();
+    assert_eq!(fake.started().iter().map(|(_, c, _)| c.clone()).collect::<Vec<_>>(), vec![head.clone()], "the tip, held or not");
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "finishing");
+    fake.goes("installed", "");
+    fake.runs(&head);
+    super::desk_commit::tick(&w);
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
 }

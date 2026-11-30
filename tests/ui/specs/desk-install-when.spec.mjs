@@ -2,7 +2,7 @@
 // is being tested too; once its half hour is up, what holds it (tests, a session mid-turn, the Desk paused). Its time is
 // its own repository's batch (install_due), not another Desk's. An item to check that waits for the install says when.
 import { test, expect, openDesk } from "./cue.mjs";
-import { fullOf } from "./desk.mjs";
+import { fullOf, groupOf } from "./desk.mjs";
 
 const REPO = "/r/cue", OTHER = "/r/site";
 /** Item `id` of the cue Desk finishing with `finish` (repo REPO unless it says). */
@@ -55,4 +55,18 @@ test("an item to check waiting for the install says when the install is (#999)",
   await cue.change((st) => { st.desk.install_at = 0; });
   await expect(row).toContainText("Waiting for install");
   await expect(row).not.toContainText("installs at");
+});
+
+test("an item held by a failed full run stays under Waiting to install, says why, with Install now (#1158)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const st = fullOf(page, "d5");
+  await fin(cue, "d5", { step: "queued", wait: "held: a check fails on main" });
+  expect(await groupOf(page, "d5")).toBe("WAITING TO INSTALL");
+  await expect(st).toHaveText("On main · held: a check fails on main · installs once a full run passes, or with Install now. Next: it's yours to check");
+  await expect(page.locator(".dkn-b-install [data-desk-install-now]")).toBeVisible();
+  // Installed: to check, under Waiting on you.
+  await cue.change((st) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d5"), { state: "to_check", finish: { step: "checked", repo: "/r/cue", commit: "abc9999", at: Date.now() } }); });
+  expect(await groupOf(page, "d5")).not.toBe("WAITING TO INSTALL");
+  await expect(page.locator(".dkn-items [title]")).toHaveCount(0);
 });

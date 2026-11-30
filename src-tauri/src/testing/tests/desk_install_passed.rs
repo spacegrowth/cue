@@ -171,7 +171,8 @@ fn a_run_that_failed_on_an_item_holds_the_install_for_four_hours_and_no_longer()
     w.advance(3 * 60 * 60_000);
     tick(&w);
     assert_eq!(built(&s.fake), vec![s.footer.clone()], "held on what passed, three and a half hours on");
-    assert_eq!(at(&w, &s.project, "Notch"), ("queued".into(), FULL_RUN_WAIT.into(), notch.clone()));
+    // Held by the failed run, it says so (#1158), not that it waits for a run.
+    assert_eq!(at(&w, &s.project, "Notch"), ("queued".into(), crate::desk::hub::landing::install_pick::HELD_WAIT.into(), notch.clone()));
     installed(&w, &s.fake, &s.footer);
     assert_eq!((told_unrun(&w, &s.project), said(&w, &s.project, "although the full run still fails")), (0, 0));
     // Four hours from the first failure: the tip, and one line says so, naming the item.

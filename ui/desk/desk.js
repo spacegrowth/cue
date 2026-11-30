@@ -170,6 +170,7 @@ function deskFinStep(i) {
   if (f.step === "landing") return `Committed, not on main yet${f.wait ? ` · ${esc(f.wait)}` : ""}${since}`;
   // Install now said while another install runs (#641): it starts the moment that one ends, and says so.
   if (f.step === "queued" && f.now) return `On main · Install now: ${esc(f.wait || "starting")}`;
+  if (f.step === "queued" && f.wait === DESK_HELD_WAIT) return "On main · held: a check fails on main · installs once a full run passes, or with Install now";
   if (f.step === "queued" && f.wait) return `On main · ${esc(f.wait)}`;
   // In its Desk's update after landing (desk/lands.rs APP_STEPS): the step under way, by the name the Desk gives it.
   const app = deskOf(i.project)?.lands?.set?.after_names?.[f.step] || { building: "Build", installing: "Install", starting: "Restart" }[f.step];
@@ -179,6 +180,9 @@ function deskFinStep(i) {
 /** What a queued item waits on when its batch's turn came and the install took only what a full run passed
  *  (install_pick.rs FULL_RUN_WAIT). */
 const DESK_FULL_RUN_WAIT = "waiting for the full run";
+/** What a queued item waits on while a failed full run holds installs on the last version that passed (#1158,
+ *  install_pick.rs HELD_WAIT): it installs once a run passes, or with Install now. */
+const DESK_HELD_WAIT = "held: a check fails on main";
 /** When item `i`'s install is due (ms): its repository's batch (desk/hub/landing/install.rs install_due, half an hour
  *  after its first item waited), else the soonest of any; 0 when none is. */
 const deskInstallDue = (i) => state.desk?.install_due?.[i?.finish?.repo] || state.desk?.install_at || 0;

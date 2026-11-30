@@ -133,7 +133,8 @@ impl Hub {
         if !(fin.landed() || fin.step == "after_failed" || (stopped_install(&fin.step) && !fin.commit.is_empty())) {
             return Err("Its work isn't on main yet: run the landing again or send it back".into());
         }
-        self.finish_checked(id);
+        // Your word: to check as it is, though its install failed.
+        self.finish_to_check(id);
         self.item_shown(id).ok_or_else(|| "no such item".into())
     }
 }
@@ -319,6 +320,11 @@ impl Hub {
         let Some(_claim) = Claim::take(self, "install") else { return };
         // A paused Desk's (#969) wait for its Resume.
         let queued: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued") && !crate::desk::hub::away::pause::landing_held(i)).cloned().collect());
+        // Held on a failed full run no longer: they say so (#1158).
+        let held: std::collections::BTreeSet<String> = queued.iter().filter_map(|i| i.finish.as_ref()).filter(|f| f.wait == crate::desk::hub::landing::install_pick::HELD_WAIT).map(|f| f.repo.clone()).collect();
+        for repo in held {
+            self.held_lifted(&repo, now);
+        }
         // What you said Install now on goes first: another repository's items waiting must not hold it back.
         let said = queued.iter().filter_map(|i| i.finish.as_ref()).filter(|f| f.now).map(|f| f.repo.clone()).find(|r| !r.is_empty());
         let Some(repo) = said.or_else(|| queued.iter().filter_map(|i| i.finish.as_ref()).map(|f| f.repo.clone()).find(|r| !r.is_empty())) else { return };

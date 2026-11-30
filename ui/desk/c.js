@@ -340,6 +340,7 @@ function deskCFinShort(i) {
     // Install now with nothing ahead of it: the words its install's first step will have, so the line changes once.
     if (f.now) return f.wait ? "Installs next" : esc(deskCInstallStep(deskOf(i.project), "building"));
     if (f.wait === DESK_FULL_RUN_WAIT) return "Tests on main";
+    if (f.wait === DESK_HELD_WAIT) return "Held: a check fails";
     return "On main · waits";
   }
   // Its install's steps in the words the group's line over it has ("Building Cue", or the Desk's own names).

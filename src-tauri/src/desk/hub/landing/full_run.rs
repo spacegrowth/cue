@@ -28,6 +28,15 @@ pub(crate) fn install_pick(repo: &str, tip: &str, now: u64) -> Pick {
     pick(state.as_ref(), going, tip, |passed| crate::install::self_install::is_ancestor(repo, passed, tip), now)
 }
 
+/// Whether a failed full run traced to an item holds `repo`'s installs on the last commit that passed now (install_pick.rs:
+/// four hours at most from that failure). A World with no runner makes no full run: nothing holds.
+pub(crate) fn held(repo: &str, now: u64) -> bool {
+    if repo.is_empty() || full_runner().is_none() {
+        return false;
+    }
+    kit::load_known(repo).is_some_and(|s| s.held_since > 0 && now.saturating_sub(s.held_since) < crate::desk::hub::landing::install_pick::HELD_FOR_MS)
+}
+
 /// What makes the runs: the app's own; a test's World its own, and none at all unless it gave one.
 fn full_runner() -> Option<Arc<dyn FullRunner>> {
     #[cfg(test)]

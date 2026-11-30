@@ -17,6 +17,14 @@ use crate::desk::DeskItem;
 /// What a queued item landed after the last commit that passed says it waits for.
 pub(crate) const FULL_RUN_WAIT: &str = "waiting for the full run";
 
+/// What a queued item says while a failed full run holds the install (#1158).
+pub(crate) const HELD_WAIT: &str = "held: a check fails on main";
+
+/// What an item waiting for `repo`'s install says it waits for now: HELD_WAIT while a failed full run holds it, else "".
+pub(crate) fn held_wait(repo: &str, now: u64) -> String {
+    if crate::desk::hub::landing::full_run::held(repo, now) { HELD_WAIT.into() } else { String::new() }
+}
+
 /// How long the main line may stand at a commit no full run has finished on before an install takes it anyway.
 pub(crate) const UNRUN_AFTER_MS: u64 = 2 * 60 * 60_000;
 
@@ -89,7 +97,7 @@ impl Hub {
             }
             Pick::Wait => (String::new(), vec![], batch.to_vec()),
         };
-        self.install_waits(&later);
+        self.install_waits(&later, held_wait(repo, now));
         // The commit that passed is the one running: nothing to install until a later one passes.
         if go.is_empty() || (matches!(pick, Pick::Passed(_)) && inst.has(repo, &commit)) {
             return;
@@ -131,17 +139,31 @@ impl Hub {
         }
     }
 
-    /// The queued items `later`, landed after the last commit a full run passed: each says it waits for that run.
-    fn install_waits(&self, later: &[&DeskItem]) {
+    /// The queued items `later`, landed after the last commit a full run passed: each says it waits for that run, or
+    /// `held` (HELD_WAIT) when that run failed and holds the install.
+    fn install_waits(&self, later: &[&DeskItem], held: String) {
+        let words = if held.is_empty() { FULL_RUN_WAIT.to_string() } else { held };
         for it in later {
-            if it.finish.as_ref().is_some_and(|f| f.wait == FULL_RUN_WAIT) {
+            if it.finish.as_ref().is_some_and(|f| f.wait == words) {
                 continue;
             }
             self.finish_set(&it.id, |i| {
                 if let Some(f) = i.finish.as_mut().filter(|f| f.step == "queued") {
-                    f.wait = FULL_RUN_WAIT.into();
+                    f.wait = words.clone();
                 }
             });
+        }
+    }
+
+    /// Queued items of `repo` saying HELD_WAIT once no failed run holds its install (a run passed, four hours went
+    /// by): back to waiting for the next install, their time as before.
+    pub(crate) fn held_lifted(&self, repo: &str, now: u64) {
+        if crate::desk::hub::landing::full_run::held(repo, now) {
+            return;
+        }
+        let ids: Vec<String> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.repo == repo && f.step == "queued" && f.wait == HELD_WAIT)).map(|i| i.id.clone()).collect());
+        for id in ids {
+            self.finish_fin(&id, |f| f.wait = String::new());
         }
     }
 }
