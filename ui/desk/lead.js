@@ -29,7 +29,7 @@ function deskPeerBand(sid, e) {
   const d = from && from !== sid ? deskForSession(from) : null;
   if (!d || d.project === own.project) return null;
   const it = deskSessItem(d, from);
-  return deskBand({ d, label: deskName(d), who: nameOf(from, e.from) || e.from || "a session", id: it?.id, title: it?.title, at: e.at_ms, text: e.text, dest: `<b>${esc(deskLeadName(own) || "the lead")}</b>`,
+  return deskBand({ d, label: deskName(d), from: true, who: nameOf(from, e.from) || e.from || "a session", id: it?.id, title: it?.title, at: e.at_ms, text: e.text, dest: `<b>${esc(deskLeadName(own) || "the lead")}</b>`,
     foot: `<span class="dk-band-st">${esc(deskLeadName(own) || "The lead")} answers it below; you don't need to.</span>` });
 }
 /** The head of a band Cue sent this lead for another Desk's lead (#540, desk/tell.rs `band_text`): its Desk's name, its
@@ -40,9 +40,16 @@ const DESK_TOLD = /^\[From another Desk: (.+?) · lead (.*?)(?: · about #([A-Za
  *  desk/tell.rs `Band.answered`); a FINDING from one (#1129), which this lead decides whether to file. Null for any
  *  other message, or outside a lead's chat. */
 function deskToldBand(sid, e) {
+  const own = (state.desk?.projects || []).find((d) => deskLead(d)?.sid === sid);
+  if (!own) return null;
+  // Several that reached a busy lead together come as one message, each with its own head (#1143): a band apiece.
+  const parts = deskSaid(e.text).trim().split(/\n\n(?=\[From another Desk: )/).map((p) => deskToldOne(own, p.trim(), e));
+  return parts.every(Boolean) ? parts.join("") : null;
+}
+/** One band another Desk's lead sent Desk `own`'s lead, `t` its words with their head (deskToldBand's); null when it isn't one. */
+function deskToldOne(own, t, e) {
   const desks = state.desk?.projects || [];
-  const own = desks.find((d) => deskLead(d)?.sid === sid);
-  const m = own && DESK_TOLD.exec(deskSaid(e.text).trim());
+  const m = DESK_TOLD.exec(t);
   if (!m) return null;
   const d = desks.find((x) => x.project !== own.project && deskName(x) === m[1]) || null;
   const from = d && deskLead(d)?.sid, words = m[5].trim();
@@ -54,7 +61,7 @@ function deskToldBand(sid, e) {
     : b && !b.ask ? `<span class="dk-band-st">A heads-up; nothing to answer</span>` : `<span class="dk-band-st">${me} answers it below; you don't need to.</span>`;
   const it = d && m[3] ? (d.items || []).find((i) => deskIdIs(i, m[3])) : null;
   const who = [(from && nameOf(from, m[2])) || m[2] || "its lead", b?.from_project].filter(Boolean).join(" · ");
-  return deskBand({ d, label: m[1], who, id: m[3], title: it?.title, at: e.at_ms, text: words, foot: st, dest: `<b>${me}</b>` });
+  return deskBand({ d, label: d ? deskName(d) : m[1], from: true, who, id: m[3], title: it?.title, at: e.at_ms, text: words, foot: st, dest: `<b>${me}</b>` });
 }
 /** The band Desk `own` sent or got that `ok` picks (the hub's bands, desk/hub/core/view.rs), the one nearest `at`. */
 function deskBandOf(own, ok, at) {
@@ -73,7 +80,8 @@ function deskLineTell(k) {
   if (!many && (!body.includes("|") || !to)) return "";
   if (!words) return "";
   const named = (d) => d.project === to || deskName(d).toLowerCase() === to.toLowerCase();
-  const sent = desks.flatMap((d) => d.bands || []).filter((b) => b.text.trim() === words && (many || desks.some((d) => d.project === b.to && named(d)) || b.to === to));
+  // Both Desks carry a band between them: each once (#1143).
+  const sent = [...new Map(desks.flatMap((d) => d.bands || []).filter((b) => b.text.trim() === words && (many || desks.some((d) => d.project === b.to && named(d)) || b.to === to)).map((b) => [`${b.from}>${b.to}@${b.at}`, b])).values()];
   const targets = many ? [...new Set(sent.map((b) => b.to))].map((p) => desks.find((d) => d.project === p)).filter(Boolean) : desks.filter(named).slice(0, 1);
   const d = targets.length === 1 ? targets[0] : null;
   if (!many && !d && !sent.length) return "";
@@ -85,7 +93,17 @@ function deskLineTell(k) {
     : answered.length === sent.length ? `<span class="dk-band-ok"><i></i>Answered${many ? "" : ` by ${esc(d ? deskLeadName(d) || "its lead" : "its lead")}`} · ${ago(Math.max(...answered.map((x) => x.answered)))}</span>`
     : `<span class="dk-band-st">Not answered yet${answered.length ? ` · ${answered.length} of ${sent.length} answered` : ""}</span>`;
   const item = b?.item, it = item ? desks.flatMap((x) => x.items || []).find((i) => deskIdIs(i, item)) : null;
-  return deskBand({ d, label, to: true, id: item, title: it?.title, at: b?.at ?? null, text: words, foot: st });
+  return deskBand({ d, label, to: true, id: item, title: it?.title, at: b?.at ?? null, text: words, foot: st, replies: answered.map((x) => deskBandReply(x, many)).join("") });
+}
+/** The answer band `b` got (#1143): the TELL DESK its Desk's lead sent back (desk/tell.rs `send` marks `b` answered
+ *  at that band's time), "<its lead> replied" and its words; the Desk's name too when it went to several (`many`). */
+function deskBandReply(b, many) {
+  const desks = state.desk?.projects || [];
+  const r = desks.flatMap((d) => d.bands || []).find((x) => x.from === b.to && x.to === b.from && x.at === b.answered);
+  if (!r) return "";
+  const d = desks.find((x) => x.project === b.to);
+  const who = [many && d ? deskName(d) : "", d ? deskLeadName(d) || r.by : r.by].filter(Boolean).join(" · ");
+  return `<div class="dk-band-re"><div class="dk-band-re-h"><b>${esc(who || "its lead")}</b> replied</div><div class="dk-band-t dk-md">${md(r.text || "")}</div></div>`;
 }
 /** A lead's own FINDING line in its reply (#1129, desk/tell.rs finding_said): the band, "Finding for web", what's
  *  wrong with its steps and evidence, and where it went: delivered to a Desk's lead, or held till you give it to one,
@@ -107,16 +125,17 @@ function deskLineFinding(k) {
 /** The band between Desks (#640 option B): across the whole chat in Desk `d`'s colour (its project's, styles
  *  desk-lead.css .dk-band; the app's own when `d` isn't loaded), headed by a tile and the Desk ("Loops Desk", or "To
  *  Loops Desk" for one this lead sent, `to`), `who` sent it, the item it's about (`id`, its `title`), its age; then
- *  the words; then the foot (`foot`: whether it was answered) and Open <Desk>. */
-function deskBand({ d, label, to = false, who = "", id = "", title = "", at = null, text = "", foot = "", dest = "", bare = false }) {
+ *  the words; the answers it got (`replies`, #1143); then the foot (`foot`: whether it was answered) and Open <Desk>.
+ *  One another Desk sent this lead says "From Loops Desk" (`from`, #1143). */
+function deskBand({ d, label, to = false, from = false, who = "", id = "", title = "", at = null, text = "", foot = "", dest = "", bare = false, replies = "" }) {
   const name = `${esc(label)}${bare || /desks?$/i.test(label) || label.includes(",") ? "" : " Desk"}`;
   const tile = `<span class="dk-band-tile" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3-3"/><path d="M20 16H6l3 3"/></svg></span>`;
   const sub = [who ? `<b class="dk-band-who">${esc(who)}</b>` : "", id ? `<span class="dk-band-sub">#${esc(id)}${title ? ` ${esc(title)}` : ""}</span>` : ""].filter(Boolean).join(" · ");
   // Where it went (#1123): "→ cue-desk-lead-26", "→ #1119 Say Cue, not hosted", after who sent it.
   const where = dest ? `<span class="dk-band-to">→ ${dest}</span>` : "";
-  const head = `${tile}<span class="dk-band-desk">${to ? "To " : ""}${name}</span>${sub ? `<span class="dk-band-by">· ${sub}</span>` : ""}${where}${at != null ? `<span class="dk-band-age">${ago(at)}</span>` : ""}`;
+  const head = `${tile}<span class="dk-band-desk">${to ? "To " : from ? "From " : ""}${name}</span>${sub ? `<span class="dk-band-by">· ${sub}</span>` : ""}${where}${at != null ? `<span class="dk-band-age">${ago(at)}</span>` : ""}`;
   const open = d ? `<button class="dk-band-open" data-desk-hand="${esc(d.project)}">Open ${esc(deskName(d))} Desk</button>` : "";
-  return `<div class="dk-band${to ? " out" : ""}" data-band="${to ? "to" : "from"}" data-from-desk="${esc(d ? d.project : label)}"><div class="dk-band-h">${head}</div><div class="dk-band-t dk-md">${md(text || "")}</div>${foot || open ? `<div class="dk-band-f">${foot}${open}</div>` : ""}</div>`;
+  return `<div class="dk-band${to ? " out" : ""}" data-band="${to ? "to" : "from"}" data-from-desk="${esc(d ? d.project : label)}"><div class="dk-band-h">${head}</div><div class="dk-band-t dk-md">${md(text || "")}</div>${replies}${foot || open ? `<div class="dk-band-f">${foot}${open}</div>` : ""}</div>`;
 }
 /** Notes on item `i` from another Desk's session or lead (#1123, desk/tell.rs note_band), each as the band between
  *  Desks (deskBand): the sender's Desk, who sent it and its project, the words; for the item's own chat, by time

@@ -202,6 +202,10 @@
 .dk-band-age { flex: none; margin-left: auto; font: var(--type-label)/var(--type-label-lh) var(--sans); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dk-band-t { font: var(--mg-body); color: var(--ink); overflow-wrap: anywhere; }
 .dk-band-t > :last-child { margin-bottom: 0; }
+/* The answer a band this lead sent got (#1143): its Desk's lead's words, set in from the band's own, a line above. */
+.dk-band-re { display: flex; flex-direction: column; gap: 4px; padding: 8px 0 0 12px; border-top: 1px solid color-mix(in oklch, var(--pc) 30%, var(--panel)); }
+.dk-band-re-h { font: var(--mg-meta); color: var(--muted); }
+.dk-band-re-h b { color: var(--ink); font-weight: 600; }
 .dk-band-f { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font: var(--mg-meta); color: var(--muted); }
 .dk-band-ok { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--ink); }
 .dk-band-ok i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }

@@ -20,6 +20,10 @@ function dkRow(html) {
   const m = /^\s*<[a-z0-9]+\b[^>]*?\bdata-dk(?:="([^"]*)"|r\b)/i.exec(String(html || ""));
   return !!m && !DK_FOR_YOU.has(m[1]);
 }
+/** Whether message `e` in session `sid`'s chat is from another Desk (#1143): its lead's TELL DESK, TELL DESKS, HOLD or
+ *  FINDING as Cue delivered it, or a message one of its sessions sent this lead (desk/lead.js). */
+const dkFromDesk = (sid, e) => (e?.role === "peer" ? !e.to && typeof deskPeerBand === "function" && !!deskPeerBand(sid, e)
+  : e?.role === "you" && typeof deskToldBand === "function" && !!deskToldBand(sid, e));
 /** A row of yours (your bubble), which ends a run. */
 const dkYours = (html) => /^\s*<[a-z0-9]+\b[^>]*\bclass="[^"]*\bmg-you\b/i.test(String(html || ""));
 /** The Desk's lines a reply's body gave up (dkReplyTake), kept in its row for dkFoldRows. */
@@ -78,6 +82,8 @@ function dkNotice(s, e, n, page) {
 function dkNoticeReply(s, ex, n, page) {
   const e = ex[n];
   if (e?.role !== "agent") return null;
+  // An answer to a message from another Desk (#1143): the chat's, under that message's band.
+  if (chatTurnOf(ex, n).some((k) => dkFromDesk(s.session_id, ex[k]))) return null;
   // A new lead's answer to the hand-off that started it (#962): the chat's, under the band, like any reply to you.
   if (page?.band && chatTurnOf(ex, n).some((k) => page.band(ex[k]))) return null;
   // In a lead's chat, a turn with any message marked Cue's is decided by the tags (chat/who.js chatTurnOf, #837): one
@@ -154,10 +160,11 @@ function dkLinesOf(s, e, n, page, answer = null, review = null) {
   // The lead's answers to it (`answer`: one, or each reply of its turn), when they left the chat: under it, in order.
   const said = [].concat(answer || []).map((a) => dkNoticeAnswer(s, a)).join("");
   const withAnswer = (h) => (said ? h.replace(/<\/div>\s*$/, `${said}</div>`) : h);
-  // Another Desk's band, marked Cue's, in a lead's chat (#837): Activity's, the lead's answer under it.
+  // A message from another Desk is the chat's, never Activity's (#1143): the lead's chat shows it.
+  if (dkFromDesk(sid, e)) return [];
+  // A message from a session of the lead's own Desk, marked Cue's (#837): Activity's, the lead's answer under it.
   if (chatFrom(e) === "cue" && chatPlace(e, page?.you === deskLeadNote ? "lead" : "session") === "activity") {
-    const band = e.role === "peer" ? (typeof deskPeerBand === "function" && !e.to && deskPeerBand(sid, e)) || peerMsgBand(sid, e)
-      : typeof deskToldBand === "function" && deskToldBand(sid, e);
+    const band = e.role === "peer" && peerMsgBand(sid, e);
     // The answers under the band, not inside it (its tint is that Desk's words only).
     if (band) return [`<div data-dk="peer" class="dk-peer-row">${band}${said}</div>`];
   }

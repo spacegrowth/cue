@@ -286,13 +286,15 @@ function chatRowHtml(c, e, n) {
   const out = (h) => (chatPlace(e, c.chat) === "activity" && typeof dkMark === "function" ? dkMark(h, "peer") : h);
   // From another Desk's session, in a lead's chat: a band across the chat (desk/lead.js, #472); any other message
   // between sessions, got or sent: the same band, From or To that session (thread.js peerMsgBand).
-  if (e.role === "peer") return out((typeof deskPeerBand === "function" && !e.to && deskPeerBand(sid, e)) || peerMsgBand(sid, e));
+  // One from another Desk stays in the lead's chat (#1143), whatever runs that lead; one from its own Desk is Activity's.
+  if (e.role === "peer") return (typeof deskPeerBand === "function" && !e.to && deskPeerBand(sid, e)) || out(peerMsgBand(sid, e));
   if (answers.has(n)) return "";
   if (decided.has(n)) return chose.length && near(e.at_ms) ? "" : chatDecisionLine(decided.get(n), e.at_ms);
   if (asks.has(n)) return chatAskHtml(`${s?.session_id || it?.id}:${e.at_ms}`, e, asks.get(n), harness, it?.machine || s?.machine);
-  // Another Desk's lead, through Cue (TELL DESK, TELL DESKS, a HOLD, #540): the same band (desk/lead.js).
+  // Another Desk's lead, through Cue (TELL DESK, TELL DESKS, a HOLD, #540): the same band (desk/lead.js), in the chat
+  // however Cue marked it (#1143: not Activity's).
   const told = e.role === "you" && typeof deskToldBand === "function" && deskToldBand(sid, e);
-  if (told) return chatFrom(e) === "cue" ? out(told) : told;
+  if (told) return told;
   // Who said it, from its tags (chat/who.js, #837): Cue's is its card, its quiet line, or Activity's in a Desk chat
   // (chatCueRow marks it so), never your bubble; its words only pick how it looks. A message from before the tags
   // goes on as it always did, below.
