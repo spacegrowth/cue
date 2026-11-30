@@ -187,6 +187,10 @@ fn a_background_agent_that_hands_back_its_report_has_finished() {
         r#"{"type":"user","isSidechain":true,"agentId":"a1","timestamp":"2026-10-04T10:02:02.000Z","toolEndsTurn":true,"message":{"content":[{"type":"tool_result","tool_use_id":"h2","content":"Report handed back."}]}}"#, "\n").as_bytes()).unwrap();
     f.catch_up();
     assert!(!f.helpers[0].running(), "its handback ended it");
+    // Its report is its own words, its answer (#1149), not a step: its session is told only where it went.
+    let items = serde_json::to_string(&f.helpers[0].items).unwrap();
+    assert!(matches!(f.helpers[0].items.last(), Some(Item::Say { text, .. }) if text == "Pushed; checks green."), "{items}");
+    assert!(!items.contains("SubagentHandback"), "{items}");
     assert_eq!(running_helpers(p).len(), 0);
     let _ = std::fs::remove_dir_all(&dir);
 }

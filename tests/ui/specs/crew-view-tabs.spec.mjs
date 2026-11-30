@@ -160,3 +160,33 @@ test("a Desk session's short Decisions tab fills the page too: the box stays at 
   await expect(pg.locator("[data-chat-decs]")).toContainText("Kept the footer's height");
   expect(await bottom()).toBe(onChat);
 });
+
+// A crew member that hands its report back by message (SubagentHandback): Cue's step feed reads the report as its own
+// words, and its kept last words are Claude Code's "delivered to you as a message … Read it there". Its answer, on both
+// of its pages, is the report; never that placeholder.
+test("a crew member that hands back by message: its answer is its report, never the placeholder", async ({ page, cue }) => {
+  await cue.open("desk");
+  await crew(cue, false);
+  const note = "This agent's report was delivered to you as a message from \"grid-fix\" (its SubagentHandback call). Read it there; it is not repeated here.";
+  await cue.change((st, note) => { st.sessions.find((s) => s.session_id === "host").team[0].summary = note; }, note);
+  const now = await page.evaluate(() => Date.now());
+  await cue.override("session_steps", ({ sessionId }, now) => {
+    if (sessionId !== "host") return { version: 0, turns: [] };
+    const items = [{ t: "step", id: "s1", kind: "read", verb: "Read", subject: "ui/grid.js", mono: true, result: "120 lines", bad: false, done: true, at_ms: now - 8 * 60000 },
+      { t: "say", text: "The gap under the grid is gone; its specs pass.", at_ms: now - 60000 }];
+    return { version: 6, turns: [], helpers: [{ id: "a-grid", desc: "grid-fix", kind: "general-purpose", model: "", step: "", started_ms: now - 9 * 60000, finished_ms: now - 60000, last_ms: now - 60000, tokens: 0, running: false, more: 0, items }] };
+  }, now);
+  const v = await openCrew(page);
+  const answer = v.locator(".ag-chat .bg-view-reply:not(.ag-ask)");
+  await expect(answer.locator(".msg")).toHaveText("The gap under the grid is gone; its specs pass.");
+  await expect(v.locator(".ag-chat")).not.toContainText("delivered to you as a message");
+  // The Desk's crew page, the same.
+  await page.evaluate(() => { helperView = null; deskShow({ kind: "crew", lead: "host", agent: "a-grid" }); });
+  const pg = page.locator('.dk-right .dkn-crew[data-desk-page="crew"]');
+  await expect(pg.locator(".ag-chat .bg-view-reply:not(.ag-ask) .msg")).toHaveText("The gap under the grid is gone; its specs pass.");
+  await expect(pg).not.toContainText("delivered to you as a message");
+  // With no feed of it, what Cue kept is the placeholder: no answer at all rather than it.
+  await cue.override("session_steps", () => ({ version: 7, turns: [], helpers: [] }));
+  await page.evaluate(() => { stepFeeds.delete("host"); renderMain(); });
+  await expect(pg).not.toContainText("delivered to you as a message");
+});

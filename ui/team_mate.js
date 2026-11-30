@@ -39,7 +39,7 @@ function crewMateSteps(sid, t) {
     if (t.started_ms) steps.push({ at: t.started_ms, html: "Started" });
     for (const d of crewEntriesOf(sid, t)) steps.push({ at: d.at_ms, html: crewCode(d.what || d.head || "") });
     if (t.step) steps.push({ at: t.step_ms, html: crewCode(crewStepCode(t.step)), now: t.state === "working" });
-    else if (t.ended_ms && t.state !== "working") steps.push({ at: t.ended_ms, html: esc(t.summary ? `Finished: ${t.summary}` : "Finished") });
+    else if (t.ended_ms && t.state !== "working") steps.push({ at: t.ended_ms, html: esc(crewLastWords(t) ? `Finished: ${crewLastWords(t)}` : "Finished") });
     steps.sort((a, b) => (a.at || 0) - (b.at || 0));
   }
   const ask = mateAsk(sid, t);

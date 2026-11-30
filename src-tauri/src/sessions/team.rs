@@ -208,7 +208,9 @@ pub fn sees(team: &mut Vec<Teammate>, cwd: &str, e: &HostedEvent, now: u64) -> b
             heard(t, "result", now);
         }).is_some(),
         HostedEvent::Said { text, agent: Some(call) } => team.iter_mut().find(|t| t.call == *call).filter(|_| !text.trim().is_empty()).map(|t| {
-            t.summary = first_line(text);
+            if !handback_note(text) {
+                t.summary = first_line(text);
+            }
             if t.working() {
                 t.step = "Writing…".into();
             }
@@ -301,7 +303,7 @@ fn task(team: &mut [Teammate], cwd: &str, what: &str, d: &Value, now: u64) -> bo
             let Some(t) = team.iter_mut().find(|t| t.agent_id == task_id) else { return false };
             let status = d.get("status").and_then(Value::as_str).unwrap_or("completed");
             let summary = d.get("summary").and_then(Value::as_str).map(first_line).unwrap_or_default();
-            if !summary.is_empty() {
+            if !summary.is_empty() && !handback_note(&summary) {
                 t.summary = summary;
             }
             if t.working() {
@@ -507,6 +509,12 @@ fn str_of(v: &Value, k: &str) -> String {
     v.get(k).and_then(Value::as_str).unwrap_or("").to_string()
 }
 
+/// Claude Code's word in place of a report an agent handed back by a tool (SubagentHandback): "This agent's report was
+/// delivered to you as a message … Read it there". Never its last words (#1149): its report is in its own log.
+pub(crate) fn handback_note(s: &str) -> bool {
+    s.contains("report was delivered to you as a message")
+}
+
 fn first_line(s: &str) -> String {
     let l = s.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
     l.chars().take(200).collect()
@@ -645,6 +653,17 @@ mod tests {
         let mut team = vec![Teammate { call: "toolu_A".into(), state: "working".into(), ..Default::default() }];
         sees(&mut team, "/w", &HostedEvent::ToolResult { id: "toolu_B".into(), output: json!("ok"), failed: false, agent: Some("toolu_A".into()) }, 2);
         assert_eq!(team[0].step, "Thinking…");
+    }
+
+    /// #1149: Claude Code's "report was delivered to you as a message" in place of a handed-back report is never kept
+    /// as a teammate's last words.
+    #[test]
+    fn a_handed_back_reports_placeholder_is_never_its_last_words() {
+        let note = "This agent's report was delivered to you as a message from \"specs\" (its SubagentHandback call). Read it there; it is not repeated here.";
+        let mut team = vec![Teammate { call: "toolu_A".into(), agent_id: "agentA".into(), state: "working".into(), summary: "Specs pass.".into(), ..Default::default() }];
+        sees(&mut team, "/w", &HostedEvent::Said { text: note.into(), agent: Some("toolu_A".into()) }, 1);
+        sees(&mut team, "/w", &HostedEvent::Task { what: "task_notification".into(), detail: json!({ "task_id": "agentA", "status": "completed", "summary": note }) }, 2);
+        assert_eq!((team[0].state.as_str(), team[0].summary.as_str()), ("done", "Specs pass."));
     }
 
     #[test]

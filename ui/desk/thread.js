@@ -142,7 +142,7 @@ function deskCrewPane(lead, agent, d, foot = "") {
   // it, its messages, its steps folded a run at a time, its answer at the end. From the lead's feed when it has it
   // (or the lead's earlier ones), else what Cue keeps of it (team_mate.js crewMateSteps).
   const h = t.agent_id ? helpersOf(lead).find((x) => x.id === t.agent_id) || bgFull(lead, t.agent_id) : null;
-  const chat = agentChatHtml(lead, h, { ask: (t.asked || t.what || "").trim(), by: leadName, answer: t.summary || "", steps: h ? [] : crewMateSteps(lead, t), key, ...(h ? {} : { done: !["working", "queued", "reviewing"].includes(t.state) }) });
+  const chat = agentChatHtml(lead, h, { ask: (t.asked || t.what || "").trim(), by: leadName, answer: crewLastWords(t), steps: h ? [] : crewMateSteps(lead, t), key, ...(h ? {} : { done: !["working", "queued", "reviewing"].includes(t.state) }) });
   // Under it, what it changed so far, with its Diff.
   const diff = mateBtn(lead, t, "diff", "Diff", "link");
   const size = t.stat || (shown.length ? plural(shown.length, "file") : ""), sofar = [size, diff].filter(Boolean).join(" · ");

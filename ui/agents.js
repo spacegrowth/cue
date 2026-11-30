@@ -44,9 +44,9 @@ function crewAgent(sid, t, h) {
   const st = g === "need" ? "needs" : g === "ready" ? "ready" : ["working", "lead", "cue"].includes(g) ? (t.quiet === "stuck" ? "stuck" : "working")
     : t.state === "stopped" || t.state === "aside" ? "stopped" : "done";
   const ended = t.ended_ms || t.step_ms || t.started_ms || 0;
-  const hh = h || { id: t.agent_id || t.call, teammate: true, name: t.name, started_ms: t.started_ms || 0, finished_ms: ended, items: [], latest: t.step || t.summary || "" };
+  const hh = h || { id: t.agent_id || t.call, teammate: true, name: t.name, started_ms: t.started_ms || 0, finished_ms: ended, items: [], latest: t.step || crewLastWords(t) };
   return { key: `c:${mateKey(sid, t)}`, id: t.agent_id || t.call, sid, kind: "crew", type: "crew", name: t.name, state: st,
-    started_ms: t.started_ms || 0, ended_ms: ended, tokens: h?.tokens || 0, latest: t.step || t.summary || "", ask, h: hh, t };
+    started_ms: t.started_ms || 0, ended_ms: ended, tokens: h?.tokens || 0, latest: t.step || crewLastWords(t), ask, h: hh, t };
 }
 /** What a session's background agents and teammates ask you: its pending asks that came from inside one of them
  *  (Claude Code names the agent on the hook: the item's agent_id, the helper's id). */

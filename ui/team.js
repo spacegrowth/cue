@@ -116,7 +116,7 @@ function mateLine(t) {
   else if (t.commit_asked_ms) parts.push("its lead commits it");
   else if (t.state === "committed") parts.push(t.commit ? `committed ${t.commit.slice(0, 7)}` : "committed");
   // Finished: why it's back here when the hub says ("Its review didn't come back"), then its last words and size.
-  else { if (t.step) parts.push(t.step); if (t.summary) parts.push(t.summary); if (t.stat) parts.push(t.stat); else if (files) parts.push(`${files} file${files === 1 ? "" : "s"}${via}`); }
+  else { if (t.step) parts.push(t.step); if (crewLastWords(t)) parts.push(crewLastWords(t)); if (t.stat) parts.push(t.stat); else if (files) parts.push(`${files} file${files === 1 ? "" : "s"}${via}`); }
   if (mateUnknownFiles(t)) parts.push(UNKNOWN_FILES);
   return parts.map(esc).join(" · ");
 }

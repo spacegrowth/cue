@@ -127,7 +127,7 @@ function crewNow(sid, t) {
   } else {
     // Done, stopped, set aside: what it said last.
     now = { aside: "Set aside", stopped: "Stopped" }[t.state] || "Done";
-    sub = t.summary || "";
+    sub = crewLastWords(t);
   }
   if (ask) { now = `${verb(ask).replace(/^./, (c) => c.toUpperCase())} \`${summary(ask)}\``; sub = logLine || (step && step !== `Running \`${summary(ask)}\`` ? step : ""); }
   else if (t.needs) now = t.needs;
@@ -156,7 +156,7 @@ function crewGoalLine(sid, handles) {
 function crewRowSays(sid, t, n = crewNow(sid, t)) {
   if (n.ask) return n.now;
   if (t.state === "reviewed") return `${crewFound(t)} · ${crewNext(sid, t)}`;
-  if (["done", "stopped", "aside"].includes(t.state) && t.summary) return t.summary;
+  if (["done", "stopped", "aside"].includes(t.state) && crewLastWords(t)) return crewLastWords(t);
   return n.now;
 }
 /** One member's row in the list: calm, two lines, a thin line between rows (no box). Line 1: its name, its stage in a

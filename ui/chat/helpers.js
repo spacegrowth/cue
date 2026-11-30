@@ -372,6 +372,9 @@ function agentBriefHtml(sid, key, ask, by) {
   const btn = whole || open ? "" : `<button class="mt-lk ag-brief-tg" data-agent-brief="${esc(k)}" aria-expanded="false">Show the full brief</button>`;
   return `<div class="bg-view-reply ag-ask ag-brief${open ? " open" : ""}" data-key="ask:${open ? 1 : 0}"><span class="bg-view-k">${esc(by || "Its lead")} asked it</span>${body}${btn}</div>`;
 }
+/** Crew member `t`'s kept last words, never Claude Code's "This agent's report was delivered to you as a message …
+ *  Read it there" (a report handed back by a tool, #1149): "" for that, its report is in its own steps. */
+const crewLastWords = (t) => { const w = t?.summary || ""; return /report was delivered to you as a message/i.test(w) ? "" : w; };
 /** A crew member of lead `sid` by its agent id, if the agent is one. */
 const crewMateById = (sid, id) => (sessionOf(sid)?.team || []).find((t) => t.agent_id === id) || null;
 /** An agent's chat: the one chat both the board's view of it (helperPane) and the Desk's crew page (desk/thread.js
@@ -467,7 +470,7 @@ function helperPane(sid, h, tab = bgTabName(sid)) {
   const busy = t && ["working", "queued", "reviewing"].includes(t.state);
   const chat = `${meta}
     ${h.more ? `<div class="stx-more dim" data-key="more">${h.more} earlier steps not shown</div>` : ""}
-    ${agentChatHtml(sid, h, { ask: (t?.asked || "").trim(), by: nameOf(sid, sessionOf(sid)?.project), answer: t?.summary || "" })}`;
+    ${agentChatHtml(sid, h, { ask: (t?.asked || "").trim(), by: nameOf(sid, sessionOf(sid)?.project), answer: crewLastWords(t) })}`;
   // A crew member: Stop at its foot while it works; what it changed is its Files tab (no Diff button, #1149).
   const crewBtns = busy ? `<button class="btn deny" data-mt-act="stop" data-mt-sid="${esc(sid)}" data-mt-agent="${esc(t.agent_id || t.call)}">Stop</button>` : "";
   // A crew member's view has a session page's tab row, with only its own part (#1149): Chat, Decisions, Scripts, Files.

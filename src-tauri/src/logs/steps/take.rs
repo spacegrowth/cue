@@ -146,6 +146,14 @@ impl Feed {
         let file = b.pointer("/input/file_path").and_then(Value::as_str).unwrap_or("");
         // Written, or (in the turn Cue's hand-off ask began) its older note edited into the new one.
         let tool = b.get("name").and_then(Value::as_str).unwrap_or("");
+        // An agent's report handed back by a tool (SubagentHandback, #1149): its own words, its answer, not a step. Its
+        // session is told only "delivered to you as a message"; the report itself is here.
+        if self.helper && tool == "SubagentHandback" {
+            if let Some(report) = handback_report(b) {
+                self.push(Item::Say { text: report, at_ms: at });
+                return;
+            }
+        }
         let asked = self.turns.last().is_some_and(|t| t.prompt.starts_with(HANDOFF_ASK_START));
         if !self.helper && (tool == "Write" || (asked && matches!(tool, "Edit" | "MultiEdit"))) && is_handoff_note(file) {
             self.note_calls.insert(b.get("id").and_then(Value::as_str).unwrap_or("").to_string(), file.to_string());
@@ -201,4 +209,9 @@ impl Feed {
 /// delivered to its caller).
 fn ends_turn(e: &Value) -> bool {
     e.get("toolEndsTurn").and_then(Value::as_bool) == Some(true) && content_blocks(e).iter().any(|b| b.get("type").and_then(Value::as_str) == Some("tool_result"))
+}
+
+/// The report an agent's SubagentHandback call carries (its `message`, or `report`), if it has words.
+fn handback_report(b: &Value) -> Option<String> {
+    ["message", "report"].iter().filter_map(|k| b.pointer(&format!("/input/{k}")).and_then(Value::as_str)).map(str::trim).find(|t| !t.is_empty()).map(str::to_string)
 }
