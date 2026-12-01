@@ -6,10 +6,16 @@
  *  knows it before the session does. The Desk lead's chat has them too (#1200). */
 function chatHeadActs(sid, s, closable, harness = s?.harness) {
   return `${moreMenu(sid, s, closable)}${s && harness === "claude" ? `<button class="btn btw-btn ${btwFor === sid ? "on" : ""}" data-act="btw" data-sid="${esc(sid)}">btw</button>` : ""}`
-    + `${chatHeadStop(sid, s)}${closable ? closeBtn(sid) : ""}`;
+    + `<span class="hd-end">${s?.state === "working" ? chatHeadStop(sid, s) : closable ? closeBtn(sid) : ""}<span class="btn hd-ghost" aria-hidden="true">Close?</span></span>`;
 }
-/** Stop at a header's right while session `s` works (Esc twice does the same). */
-const chatHeadStop = (sid, s) => (s?.state === "working" ? `<button class="btn deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "");
+/** Stop at a header's right while session `s` works (Esc twice does the same). It shares one place with Close, kept
+ *  as wide as the wider of them (.hd-end, its hidden "Close?" the width), so ⋯ and btw never move as it comes and goes;
+ *  and it fades in once the turn has gone on a second (#1200), so a short turn doesn't blink it. The header is drawn
+ *  afresh each time, so the fade is timed from when the turn started (`since_ms`), not from this draw. */
+const chatHeadStop = (sid, s) => {
+  const wait = s.since_ms ? Math.max(-1000, 1000 - (now() - s.since_ms)) : 1000;
+  return `<button class="btn deny hd-stop" style="--hd-in:${Math.round(wait)}ms" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>`;
+};
 /** The Board's variant (chat/pane.js paneArgs' `a`): its state's dot (the working green while it works, else ink; #865,
  *  the headers' option B), the tada while you wait to be told, the agent's letter, its name, the machine it runs on, the
  *  pill, its chips (an agent that needs you, Crew settings ▾, Compact or Fresh session ▾), Commit for a finished turn
