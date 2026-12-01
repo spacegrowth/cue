@@ -22,8 +22,18 @@ test("When it's done asks which branch finished work goes on: main, or another b
   const box = row.locator("[data-ld-onto]");
   await expect(box).toBeFocused();
   await expect(row.locator(".ld-hint")).toContainText("Main isn't touched");
+  // The questions under it name the branch as it's typed: nothing runs after it and nothing goes to GitHub there.
+  const after = dlg.locator('[data-ld-key="after"]'), push = dlg.locator('[data-ld-key="push"]');
+  await expect(after.locator(".ld-label")).toHaveText("Once it's on main?");
   await box.pressSequentially("next");
   await expect(box).toHaveValue("next");
+  await expect(box).toBeFocused();
+  await expect(after.locator(".ld-label")).toHaveText("Once it's on next?");
+  await expect(after.locator(".ld-hint").first()).toHaveText("An item is done once it's on next.");
+  await expect(after.locator("button[disabled]")).toHaveText(["Deploy it only on main", "Run my steps only on main"]);
+  await expect(after.locator('[data-ld-pick="nothing"]')).toHaveAttribute("aria-checked", "true");
+  await expect(push.locator("button[disabled]")).toHaveText(["Right away only from main", "Ask me only from main"]);
+  await expect(push.locator('[data-ld-pick="never"]')).toHaveAttribute("aria-checked", "true");
   await expect(dlg.locator(".ld-foot-t")).toHaveText("Unsaved changes");
   await dlg.locator('[data-ld="save"]').click();
   await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args.lands.onto).toBe("next");

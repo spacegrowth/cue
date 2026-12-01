@@ -266,6 +266,9 @@ function ldfInit(m) {
  *  both crew_review (Never on Review for "commit" and "never"). */
 function ldfNow(m, key) {
   const s = m.set;
+  // On another branch (#1190) nothing runs after it lands and nothing is sent: shown so, whatever is saved.
+  if (ldfOntoOn(m) && key === "after") return "nothing";
+  if (ldfOntoOn(m) && key === "push") return "never";
   if (key === "check") return s.check === "none" ? "none" : "command";
   if (key === "after") return s.after === "nothing" ? "nothing" : s.after === "command" && m.afterMode === "deploy" ? "deploy" : "command";
   if (key === "crew_review") return s.crew_review === "commit" || s.crew_review === "never" ? "never" : s.crew_review;
@@ -276,19 +279,24 @@ const ldfLabel = (m, key) => LDF[key][1].find(([k]) => k === ldfNow(m, key))?.[1
 /** A row's choices: one the folder rules out isn't shown, one not built yet is, saying so. */
 function ldfSeg(m, key) {
   const [q, cs] = LDF[key], now = ldfNow(m, key), part = (ldfL(m)?.parts || []).find((p) => p.key === key);
-  return `<div class="seg ld-seg" role="radiogroup" aria-label="${esc(q)}">${cs.map(([k, label]) => {
+  const off = ldfOntoOff(m, key);
+  const choicesHtml = cs.map(([k, label]) => {
+    if (off[k]) return `<button type="button" role="radio" aria-checked="false" disabled>${esc(label)} <span class="ld-not">${esc(off[k])}</span></button>`;
     const c = part?.choices.find((x) => x.key === (k === "deploy" ? "command" : k));
     if (c && !c.ok && c.why !== "not yet") return "";
     if (c && !c.ok) return `<button type="button" role="radio" aria-checked="false" disabled>${esc(label)} <span class="ld-not">${esc(c.why)}</span></button>`;
     return `<button type="button" role="radio" aria-checked="${now === k}" class="${now === k ? "on" : ""}" data-ld-part="${key}" data-ld-pick="${k}">${esc(label)}</button>`;
-  }).join("")}</div>`;
+  }).join("");
+  return `<div class="seg ld-seg" role="radiogroup" aria-label="${esc(q)}">${choicesHtml}</div>`;
 }
 /** One row: its question, its choice, the help for the choice picked, then what goes under it. */
 const ldfRow = (q, seg, help, extra = "", attrs = "", tag = "") => `<div class="ld-q"${attrs}><div class="ld-label">${esc(q)}${tag}</div>${seg}${help ? `<div class="ld-hint">${esc(help)}</div>` : ""}${extra}</div>`;
 /** A question's row; in New Desk, where the look found its answer under it (`m.src`). */
 function ldfQ(m, key, extra = "", tag = "") {
   const [q, , help] = LDF[key], src = m.src?.[key];
-  return ldfRow(q, ldfSeg(m, key), help[ldfNow(m, key)] || "", `${extra}${src ? `<div class="nd-src ld-src">${src}</div>` : ""}`, ` data-ld-key="${key}"`, tag);
+  // Its words name the branch finished work goes on (#1190): "Once it's on next?", "An item is done once it's on next."
+  const on = (t) => (ldfOntoOn(m) ? t.replace(/\bmain\b/g, m.set.onto.trim()) : t);
+  return ldfRow(on(q), ldfSeg(m, key), on(help[ldfNow(m, key)] || ""), `${extra}${src ? `<div class="nd-src ld-src">${src}</div>` : ""}`, ` data-ld-key="${key}"`, tag);
 }
 /** Your steps for `k` (check or after): one line until you edit them; none yet opens the box at once. Once open it
  *  stays open while the screen is, so a redraw as you type keeps the box and your caret. */
@@ -319,12 +327,20 @@ const ldfTests = (m) => ldfQ(m, "tests", "", `<span class="ld-rule">Cue holds to
 /** When it's done: which branch it goes on, what follows on main, GitHub, and what the lead and its sessions stop
  *  and ask you before. */
 function ldfDone(m) {
+  return ldfOnto(m) + ldfAfterPush(m) + ldfAsk(m);
+}
+/** What follows once it's in, and GitHub: drawn again alone as the branch's name is typed, so they name it. */
+function ldfAfterPush(m) {
   const now = ldfNow(m, "after");
-  const extra = m.set.after === "install" ? `<div class="ld-hint">Builds, installs and restarts Cue from main.</div>` : now === "deploy" ? ldfDeploy(m) : now === "command" ? ldfSteps(m, "after") : "";
-  return ldfOnto(m) + ldfQ(m, "after", extra) + ldfQ(m, "push") + ldfAsk(m);
+  const extra = m.set.after === "install" && now !== "nothing" ? `<div class="ld-hint">Builds, installs and restarts Cue from main.</div>` : now === "deploy" ? ldfDeploy(m) : now === "command" ? ldfSteps(m, "after") : "";
+  return ldfQ(m, "after", extra) + ldfQ(m, "push");
 }
 /** Whether model `m`'s items land by Cue from copies of their own: only then can finished work go on another branch. */
 const ldfOntoCan = (m) => (m.set.where || "copy") === "copy" && m.set.how !== "pr" && m.set.how !== "owner";
+/** Whether model `m`'s finished work goes on another branch, named. */
+const ldfOntoOn = (m) => ldfOntoCan(m) && !!(m.set.onto || "").trim();
+/** The choices of row `key` that don't apply with finished work on another branch, each with why in a few words. */
+const ldfOntoOff = (m, key) => (!ldfOntoOn(m) ? {} : key === "after" ? { deploy: "only on main", command: "only on main" } : key === "push" ? { after: "only from main", ask: "only from main" } : {});
 /** Which branch finished work goes on (#1190): main, or Another branch with a box for its name. Each item still works
  *  in its own copy, cut from that branch; main isn't touched. Only where Cue lands items from copies of their own. */
 function ldfOnto(m) {
@@ -334,7 +350,7 @@ function ldfOnto(m) {
   const segHtml = `<div class="seg ld-seg" role="radiogroup" aria-label="Which branch does finished work go on?">${btnHtml("main", "main", !other) + btnHtml("other", "Another branch", other)}</div>`;
   const boxHtml = other ? `<input class="ld-cmd ld-onto" type="text" spellcheck="false" autocomplete="off" aria-label="The branch's name" placeholder="The branch's name, e.g. next" data-ld-onto value="${esc(m.set.onto)}">` : "";
   // Main needs no words under it: the screen stays short enough for a 900-high window (#447).
-  const help = other ? "Each item's work is committed on this branch, made from main if it's new. Main isn't touched: nothing runs once it's on main, and nothing is sent to GitHub." : "";
+  const help = other ? "Each item's work is committed on this branch, made from main if it's new. Main isn't touched." : "";
   return ldfRow("Which branch does finished work go on?", segHtml, help, boxHtml, ` data-ld-key="onto"`);
 }
 /** Stop and ask you before: one line of what's on, Change opening a switch per kind in place (ask_before.js has the
@@ -423,6 +439,9 @@ document.addEventListener("input", (e) => {
   if (t.matches("[data-ld-onto]")) {
     m.set.onto = t.value;
     m.touched?.add("onto");
+    // The questions under it name the branch as you type; only they are drawn again, so the box keeps your caret.
+    const rows = [...document.querySelectorAll('.ld-q[data-ld-key="after"], .ld-q[data-ld-key="push"]')].filter((r) => ldfOf(r) === m);
+    if (rows.length === 2) { rows[1].remove(); rows[0].outerHTML = ldfAfterPush(m); }
     if (m === lands && was !== landsChanged(lands)) { const f = document.querySelector(".ld-dialog .ld-foot"); if (f) f.outerHTML = landsFoot(); }
     return;
   }

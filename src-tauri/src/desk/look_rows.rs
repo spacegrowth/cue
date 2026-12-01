@@ -125,9 +125,10 @@ pub fn rows_in(place: Place, found: &Value) -> Value {
     finish(place, out, &l)
 }
 
-/// Cue's own source: the usual rows, Cue's own setup.
+/// Cue's own source: the usual rows, Cue's own setup, with no words under them (#1190: "Cue's own source keeps Cue's
+/// own setup" told you nothing).
 fn cue_rows(l: &lands::Lands) -> Vec<Value> {
-    let why = "Cue's own source keeps Cue's own setup.".to_string();
+    let why = String::new();
     vec![
         row("build", "usual", None, vec![], vec![], "Cue's own check builds the app from a clean copy.".into()),
         row("check", "usual", Some(l.check), vec![], vec![], why.clone()),

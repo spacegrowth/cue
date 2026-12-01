@@ -1631,7 +1631,6 @@
  "ui/lands.js by": 1,
  "ui/lands.js control": 1,
  "ui/lands.js count": 1,
- "ui/lands.js cs.map(([k, label]) => { const c = part?.choices.find((x) => x.key === (k === \"deploy\" ? \"command\" : k)); if (c && !c.ok": 1,
  "ui/lands.js def(-1)": 1,
  "ui/lands.js def(n)": 1,
  "ui/lands.js ed.dataset.ldEdit": 1,
