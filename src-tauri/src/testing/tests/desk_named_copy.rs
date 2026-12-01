@@ -330,20 +330,7 @@ fn add_on_work_left_on_its_branch_by_an_earlier_done_is_merged_at_its_next_done_
 #[test]
 fn a_desk_set_to_another_branch_lands_its_items_there_and_never_on_main() {
     let w = World::new();
-    let dir = main_repo(&w);
-    let h = lead(&w, "hello");
-    ends(&w, &h, "Hi.");
-    let project = w.snapshot().session(&h)["project"].as_str().unwrap().to_string();
-    crate::desk::lands::save(&project, crate::desk::lands::Place::Repo, &json!({ "where": "copy", "how": "squash", "onto": "my-work" })).unwrap();
-    assert_eq!(crate::desk::lands::onto_of(&project), "my-work");
-    w.hub().desk_set_member(&project, &h, true).unwrap();
-    let r = crate::ipc::desk_set_lead_with(w.hub(), &project, None, true).unwrap();
-    let d = r["sid"].as_str().unwrap().to_string();
-    w.hosted_says(&d, HostedEvent::Taken { text: "hello".into() });
-    ends(&w, &d, "I run the Desk now.");
-    w.advance(1000);
-    ends(&w, &d, "ITEM: task | Loops band | done when: it shows\nROUTE: #new -> cue-teams | why: it knows Loops");
-    w.advance(1000);
+    let (dir, project, h) = desk_on_branch(&w, "my-work");
     let it = item(&w, &project, "Loops band");
     let id = it["id"].as_str().unwrap().to_string();
     let copy = copy_of(&it);
@@ -363,6 +350,59 @@ fn a_desk_set_to_another_branch_lands_its_items_there_and_never_on_main() {
     assert_eq!(it["state"], "to_check", "{it}");
     assert_eq!(it["committed_on"], "my-work", "{it}");
     assert!(it["tree"].is_null() && !copy.exists(), "its copy is gone: {it}");
+}
+
+/// A Desk landing on `onto` (#1190) with one item, "Loops band", routed and in its copy: the main checkout, the
+/// project, and the session holding it.
+fn desk_on_branch(w: &World, onto: &str) -> (PathBuf, String, String) {
+    let dir = main_repo(w);
+    let h = lead(w, "hello");
+    ends(w, &h, "Hi.");
+    let project = w.snapshot().session(&h)["project"].as_str().unwrap().to_string();
+    crate::desk::lands::save(&project, crate::desk::lands::Place::Repo, &json!({ "where": "copy", "how": "squash", "onto": onto })).unwrap();
+    assert_eq!(crate::desk::lands::onto_of(&project), onto);
+    w.hub().desk_set_member(&project, &h, true).unwrap();
+    let r = crate::ipc::desk_set_lead_with(w.hub(), &project, None, true).unwrap();
+    let d = r["sid"].as_str().unwrap().to_string();
+    w.hosted_says(&d, HostedEvent::Taken { text: "hello".into() });
+    ends(w, &d, "I run the Desk now.");
+    w.advance(1000);
+    ends(w, &d, "ITEM: task | Loops band | done when: it shows\nROUTE: #new -> cue-teams | why: it knows Loops");
+    w.advance(1000);
+    (dir, project, h)
+}
+
+/// #1220: the word check of an item landing on its Desk's branch reads only the item's own change. An older file on
+/// that branch with a word that must not go public (never on main) isn't held against a clean item: it lands there.
+#[test]
+fn an_old_file_with_a_flagged_word_on_the_desks_branch_doesnt_stop_a_clean_item_landing_there() {
+    let w = World::new();
+    let dir = main_repo(&w);
+    let main = git(&dir, &["rev-parse", "HEAD"]);
+    git(&dir, &["switch", "-q", "-c", "web"]);
+    std::fs::write(dir.join("plan.md"), "the zorblax plan\n").unwrap();
+    git(&dir, &["add", "-f", "plan.md"]);
+    git(&dir, &["commit", "-q", "-m", "an old plan"]);
+    let old = git(&dir, &["rev-parse", "HEAD"]);
+    git(&dir, &["switch", "-q", "main"]);
+    let (_, project, h) = desk_on_branch(&w, "web");
+    w.hub().set_setting("project.never", json!({ project.clone(): ["zorblax"] })).unwrap();
+    let it = item(&w, &project, "Loops band");
+    let id = it["id"].as_str().unwrap().to_string();
+    let copy = copy_of(&it);
+    assert_eq!(git(&copy, &["rev-parse", "HEAD"]), old, "its copy cut from the branch, old plan and all");
+    std::fs::write(copy.join("a.txt"), "a clean change\n").unwrap();
+    ends(&w, &h, &format!("Built.\nDONE: #{id}"));
+    for _ in 0..5 {
+        w.advance(2000);
+        tick(&w);
+    }
+    let it = item(&w, &project, "Loops band");
+    assert_eq!(it["state"], "to_check", "landed, not stopped on the old plan's word: {it}");
+    assert_eq!(it["committed_on"], "web", "{it}");
+    assert_eq!(git(&dir, &["rev-parse", "web~1"]), old, "one commit on top of the branch: {it}");
+    assert_eq!(git(&dir, &["diff", "--name-only", "web~1", "web"]).trim(), "a.txt");
+    assert_eq!(git(&dir, &["rev-parse", "main"]), main, "nothing on main");
 }
 
 /// The branch is checked as git checks a branch name, and isn't main or one of Cue's own; "" is main.
