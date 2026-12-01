@@ -123,7 +123,7 @@ pub async fn serve(hub: Arc<Hub>) -> std::io::Result<()> {
     }
     static SAID_FULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     loop {
-        let (stream, _) = listener.accept().await?;
+        let (stream, _) = accepted(|| listener.accept()).await;
         // Past the most at once, a connection is closed as it comes, nothing read or served: whatever opens
         // them by the hundred can't hold up the rest of Cue. Said once each time it fills.
         let Some(slot) = admit(&OPEN_CONNECTIONS, MAX_CONNECTIONS) else {
@@ -139,6 +139,27 @@ pub async fn serve(hub: Arc<Hub>) -> std::io::Result<()> {
             let _slot = slot;
             let _ = handle(hub, stream).await;
         });
+    }
+}
+
+/// The next connection `accept` gives. A failed accept (too many files open, say) doesn't end the server, which
+/// would leave every hook and `cue` command unanswered until Cue restarts: it's said once, then tried again
+/// after a short pause until one comes, as the host's own loop does.
+async fn accepted<S, Fut>(mut accept: impl FnMut() -> Fut) -> S
+where
+    Fut: std::future::Future<Output = std::io::Result<S>>,
+{
+    let mut said = false;
+    loop {
+        match accept().await {
+            Ok(s) => return s,
+            Err(e) => {
+                if !std::mem::replace(&mut said, true) {
+                    eprintln!("cue: accepting a connection failed: {e}; trying again");
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
     }
 }
 
@@ -576,6 +597,28 @@ fn settle_the_gone(hub: &Hub) {
 mod tests {
     use super::*;
     use tokio::io::AsyncReadExt;
+
+    /// Accepts that fail don't end the server: it waits a little and takes the next connection that comes.
+    #[test]
+    fn a_failed_accept_is_tried_again_not_the_end() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let mut tries = 0;
+        let started = std::time::Instant::now();
+        let got = rt.block_on(accepted(|| {
+            tries += 1;
+            let now = tries;
+            async move {
+                if now <= 2 {
+                    Err(std::io::Error::from_raw_os_error(libc::EMFILE))
+                } else {
+                    Ok(now)
+                }
+            }
+        }));
+        assert_eq!(got, 3, "the third accept's connection is served");
+        assert_eq!(tries, 3, "after two failed ones");
+        assert!(started.elapsed() >= Duration::from_millis(200), "with a pause after each failure");
+    }
 
     /// No more than the most are let in at once; one ending lets the next in.
     #[test]
