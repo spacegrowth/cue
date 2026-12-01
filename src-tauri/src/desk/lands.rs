@@ -928,7 +928,8 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
                 return Err("the app's own build, install and restart go after landing".into());
             }
             set[format!("{}_steps", p.key)] = json!(steps);
-            w = format!("{} → {}", part_words(p.key), steps.iter().map(|s| step_name(s)).collect::<Vec<_>>().join(", then "));
+            // Each step whole, as the window draws it in its own code block (#1217, ui/window.js askQHtml).
+            w = format!("{} → your own steps: {}", part_words(p.key), steps.iter().map(|s| s.trim()).collect::<Vec<_>>().join(STEP_SEP));
         }
         // You commit, a pull request and merge decide where an item works, as on the screen.
         match (p.key, ch.key) {

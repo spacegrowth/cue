@@ -98,7 +98,10 @@ function questionHtml(it, attr = "data-pick") {
     // An answer you typed yourself (not one of the choices) shows under them.
     const typed = picked.filter((c) => !(q.options || []).some((o) => o.label === c));
     const yours = typed.length ? `<div class="typed-answer">Your answer: “${esc(typed.join(", "))}”</div>` : "";
-    return `<div class="qc-sec" role="${many ? "tabpanel" : "group"}">${head}<div class="qtext">${linkify(esc(q.question), sessBase(it.session_id))}${q.multiSelect && !head ? `<span class="dim"> · pick any</span>` : ""}</div><div class="qc-opts">${rows}</div>${yours}</div>`;
+    // A Desk lead's change to how work lands with your own steps: its plain question, each step in a code block (#1217).
+    const qtextHtml = it.desk && /→ your own steps: /.test(q.question || "") ? `<div class="qtext">${askQHtml(q.question)}</div>`
+      : `<div class="qtext">${linkify(esc(q.question), sessBase(it.session_id))}${q.multiSelect && !head ? `<span class="dim"> · pick any</span>` : ""}</div>`;
+    return `<div class="qc-sec" role="${many ? "tabpanel" : "group"}">${head}${qtextHtml}<div class="qc-opts">${rows}</div>${yours}</div>`;
   };
   return `<div class="qc">${tabs}${qs.length ? sec(qs[lit], lit) : ""}</div>`;
 }

@@ -178,14 +178,14 @@ fn the_leads_proposal_says_the_change_and_never_turns_off_the_push_ask() {
     assert_eq!(words, "check → none");
     assert_eq!(set, json!({ "at_once": 4, "check": "none" }), "what you saved stays, with the change");
     let (set, words) = propose(&c, "web", Place::Repo, "after", "command", &["make deploy".into()]).unwrap();
-    assert_eq!(words, "after landing → make deploy");
+    assert_eq!(words, "after landing → your own steps: make deploy");
     assert_eq!(set["after_steps"], json!(["make deploy"]));
     assert!(propose(&c, "cue", Place::Cue, "push", "after", &[]).unwrap_err().contains("keeps asking"));
     assert!(propose(&c, "cue", Place::Cue, "check", "command", &[]).is_err(), "your own steps need steps");
     assert!(propose(&c, "web", Place::Repo, "after", "install", &[]).is_err(), "not a choice");
     assert!(propose(&c, "web", Place::Repo, "after", "command", &app_steps()).is_err(), "the app's own steps, on its own source only");
     let (set, words) = propose(&c, "cue", Place::Cue, "after", "command", &["[Docs] make docs".into(), "[Build] app:build".into(), "[Install] app:install".into(), "[Restart] app:restart".into()]).unwrap();
-    assert_eq!(words, "after landing → Docs, then Build, then Install, then Restart");
+    assert_eq!(words, "after landing → your own steps: [Docs] make docs ;; [Build] app:build ;; [Install] app:install ;; [Restart] app:restart");
     assert_eq!(set["after_steps"][0], "[Docs] make docs");
     assert_eq!(propose(&c, "cue", Place::Cue, "at once", "2", &[]).unwrap().1, "items at once → 2");
 }

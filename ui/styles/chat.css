@@ -475,6 +475,9 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .ask-code { user-select: text; }
 .ask-ps { opacity: 0.55; user-select: none; }
 .ask-q { overflow-wrap: anywhere; }
+/* A landing change's own steps (#1217, window.js askQHtml): each in its own code block under the plain question. */
+.ask-steps { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-weight: 400; }
+.ask-step-name { display: block; margin-bottom: 2px; font-size: var(--type-small); color: var(--muted); }
 /* A tool's ask once settled (#801): one quiet line, how you answered, what it asked, the command's first line cut to fit. */
 /* A settled ask or a decision: one quiet line, no fill, lined up with the chat's text; lines in a row sit close. */
 .cv-result.ask-done { gap: 8px; margin: 0; padding: 2px 0; background: none; font-weight: 400; color: var(--muted); min-width: 0; }

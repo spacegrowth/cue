@@ -611,7 +611,7 @@ function deskItemAsked(d, i) {
   if (own && own.kind !== "permission" && own.sid && own.sid !== i.holder?.sid && !rows.some((r) => r.q === String(own.q || "").trim())) rows.push({ at: own.at, answered: own.at, q: String(own.q || "").trim(), a: own.a, no: /^Declined/.test(own.a) });
   const who = esc(deskLeadName(d) || "The lead");
   return rows.map((r) => ({ at: r.at, html: keyed(`<div class="cv-ask mg ask answered" data-mg="lead-ask"><div class="mg-h"><span class="mg-who">${who}</span><span class="mg-tag">Asked you</span><span class="mg-age">${ago(r.at)} ago</span></div>
-    <div class="mg-t whole"><b class="ask-head">Asked:</b> <span class="ask-q">${esc(r.q)}</span></div><div class="mg-f">${askAnsweredFoot(r.a, r.no, r.answered)}</div></div>`, `lead-ask:${r.answered}`) }));
+    <div class="mg-t whole"><b class="ask-head">Asked:</b> ${askQHtml(r.q)}</div><div class="mg-f">${askAnsweredFoot(r.a, r.no, r.answered)}</div></div>`, `lead-ask:${r.answered}`) }));
 }
 /** What item `i`'s holder asks you: its ask's question, or, for a turn that ended on it, the last paragraph of its last
  *  words (all of it, not a line cut short; the hub's latest when its session isn't here). */

@@ -262,7 +262,7 @@ fn the_leads_change_waits_for_your_yes() {
     // No: nothing changes.
     ends(&w, &l, "Sure, I'll ask.\nLANDS: after -> command | steps: make deploy | why: the user asked");
     let ask = card(&w).expect("asked");
-    assert!(ask.to_string().contains(&format!("Change how work lands on {project}: after landing → make deploy?")), "{ask}");
+    assert!(ask.to_string().contains(&format!("Change how work lands on {project}: after landing → your own steps: make deploy?")), "{ask}");
     assert_eq!(now(&w)["after"], "nothing", "nothing saved before your answer");
     answer(&w, ask["id"].as_str().unwrap(), "No");
     assert_eq!(now(&w)["after"], "nothing");
