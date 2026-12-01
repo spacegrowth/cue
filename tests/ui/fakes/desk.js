@@ -221,6 +221,17 @@ CueBridge.area("desk", (w) => {
       w.changed();
       return null;
     },
+    // Where an item lands (#1190): "" for main, else a branch typed on its page; not once it has landed.
+    desk_item_branch: ({ id, branch }) => {
+      const it = itemOf(id);
+      if (!it) throw "No such item";
+      if (["done", "to_check", "finishing"].includes(it.state)) throw `#${id} has landed, so where it lands can't change now`;
+      if (branch && (/\s|\.\.|^-/.test(branch) || branch === "main" || branch.startsWith("desk/"))) throw `"${branch}" isn't a name git takes for a branch`;
+      Object.assign(it, { copy_on: branch ? { repo: "/repo", branch, picked: true } : undefined, updated: secs() });
+      if (it.tree) Object.assign(it.tree, { keep: !!branch, branch: branch || `desk/${id}` });
+      w.changed();
+      return null;
+    },
     desk_item_act: ({ id, act, text, images }) => {
       // A dropped item's kept copy (#608): Remove deletes it; Pick up again puts its item back, new, for the lead,
       // with the copy (desk/hub/turn/act.rs desk_kept_pickup).

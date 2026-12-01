@@ -318,15 +318,18 @@ function deskLandsTag(i) {
   if (["to_check", "done"].includes(i.state)) return "";
   // A big feature (#282) lands by its pieces, each with its own.
   if (deskFeat(i) || i.remote || (i.machine && i.machine !== "This Mac") || i.tree?.in_place || i.tree?.addon_of || i.copy_on?.cue) return "";
-  const b = deskLandsBranch(i), name = b || "main", id = esc(i.id);
+  const b = deskLandsBranch(i), name = b || "main";
   if (i.state === "finishing") return `<span class="dkw-tag dk-lands">Lands on ${esc(name)}</span>`;
   const open = deskGiveFor?.id === i.id && deskGiveFor.at === "lands";
   if (open) queueMicrotask(deskGivePlace);
   const typing = open && deskLandsTyping === i.id, key = `lands:${i.id}`;
-  const row = (on, to, label, sub) => `<button role="menuitemradio" aria-checked="${on}" data-desk-lands-to="${to}" data-id="${id}"><span>${label}${on ? " ✓" : ""}</span><span class="dk-ls">${sub}</span></button>`;
-  const box = typing ? `<span class="dk-lands-in"><input class="dk-lands-q" data-text="${esc(key)}" placeholder="Branch name" aria-label="Branch name" spellcheck="false" autocomplete="off" value="${esc(draft(key).text)}"/><button class="btn small primary" data-desk-lands-save="${id}">Save</button></span>` : "";
-  const menu = open ? `<span class="dk-givemenu dk-waymenu dk-landsmenu" role="menu">${row(!b, "main", "main", "Its work goes on main once it's done")}${row(!!b, "branch", "A branch…", b ? `On ${esc(b)} now: committed there, never on main` : "Committed on a branch you name, never on main")}${box}</span>` : "";
-  return `<span class="dk-givewrap dk-morewrap dk-waywrap dk-landswrap"><button class="dkw-tag dk-lands" data-desk-lands="${id}" aria-haspopup="menu" aria-expanded="${open}" aria-label="Lands on ${esc(name)}: change">Lands on ${esc(name)} ▾</button>${menu}</span>`;
+  // Every value escaped where it goes in: the rows' words are plain text, the branch typed is yours.
+  const rowHtml = (on, to, label, sub) => `<button role="menuitemradio" aria-checked="${esc(String(on))}" data-desk-lands-to="${esc(to)}" data-id="${esc(i.id)}"><span>${esc(label + (on ? " ✓" : ""))}</span><span class="dk-ls">${esc(sub)}</span></button>`;
+  const boxHtml2 = typing ? `<span class="dk-lands-in"><input class="dk-lands-q" data-text="${esc(key)}" placeholder="Branch name" aria-label="Branch name" spellcheck="false" autocomplete="off" value="${esc(draft(key).text)}"/><button class="btn small primary" data-desk-lands-save="${esc(i.id)}">Save</button></span>` : "";
+  const branchSub = b ? "On " + b + " now: committed there, never on main" : "Committed on a branch you name, never on main";
+  const itemsHtml = rowHtml(!b, "main", "main", "Its work goes on main once it's done") + rowHtml(!!b, "branch", "A branch…", branchSub) + boxHtml2;
+  const menuHtml = open ? `<span class="dk-givemenu dk-waymenu dk-landsmenu" role="menu">${itemsHtml}</span>` : "";
+  return `<span class="dk-givewrap dk-morewrap dk-waywrap dk-landswrap"><button class="dkw-tag dk-lands" data-desk-lands="${esc(i.id)}" aria-haspopup="menu" aria-expanded="${esc(String(open))}" aria-label="Lands on ${esc(name)}: change">Lands on ${esc(name)} ▾</button>${menuHtml}</span>`;
 }
 /** Item `id` set to land on `branch` ("" for main, desk_item_branch): the Desk says no in a sentence when it can't. */
 function deskLandsPick(id, branch) {
