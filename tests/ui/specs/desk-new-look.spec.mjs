@@ -182,7 +182,7 @@ test("Skip, use the usual settings starts at once, without saving any settings",
 test("a failed look says so, and Start Desk starts with the usual settings", async ({ page, cue }) => {
   const sheet = await openSheet(page, cue, { fail: { github: "gh didn't answer in 6 seconds" } });
   await sheet.locator("#nd-folder").fill("/work/shop-web");
-  await expect(sheet.locator(".nd-look-err .nd-lk-hd")).toHaveText("Couldn't work it out: gh didn't answer in 6 seconds");
+  await expect(sheet.locator(".nd-look-err .nd-lk-hd")).toHaveText("Couldn't read how this project builds; it starts with the usual settings.");
   await expect(go(sheet)).toBeEnabled();
   // The steps go by the usual settings: no row says it was found.
   await nextTo(sheet, STEPS[0]);
@@ -289,7 +289,7 @@ test("typing a folder letter by letter keeps the sheet still; the look waits unt
   const folder = sheet.locator("#nd-folder");
   await folder.fill("/work/shop-web");
   const err = sheet.locator(".nd-look-err .nd-lk-hd");
-  await expect(err).toHaveText("Couldn't work it out: gh didn't answer in 6 seconds");
+  await expect(err).toHaveText("Couldn't read how this project builds; it starts with the usual settings.");
   const looks = (await cue.calls("desk_look")).length;
   // Every frame from here on: where the sheet, the note and the buttons are.
   await page.evaluate(() => {
@@ -308,7 +308,7 @@ test("typing a folder letter by letter keeps the sheet still; the look waits unt
   await expect(sheet.locator(".nd-look-at.nd-stale")).toHaveCount(1);
   // Then one look, for the folder as typed: going, then why it couldn't, in the same place.
   await expect(sheet.locator(".nd-looking")).toBeVisible();
-  await expect(err).toHaveText("Couldn't work it out: gh didn't answer in 6 seconds");
+  await expect(err).toHaveText("Couldn't read how this project builds; it starts with the usual settings.");
   await expect(sheet.locator(".nd-look-at.nd-stale")).toHaveCount(0);
   // A folder whose look finds it all: what it found, in the same place.
   await page.evaluate(() => { CueBridge.world.lookFake = { wait: { files: 20, github: 1200, history: 20, sessions: 20 } }; });
@@ -326,4 +326,20 @@ test("typing a folder letter by letter keeps the sheet still; the look waits unt
   expect(all).toEqual(before);
   // Only the folder the sheet opened on and the ones typed in full were looked at, none half typed.
   expect([...new Set((await cue.calls("desk_look")).map((c) => c.args.folder))].sort()).toEqual(["/work/cue", "/work/shop-app", "/work/shop-app-2", "/work/shop-web"]);
+});
+
+// #1192: why the look couldn't, in plain words: the folder gone (Next waits for another), a folder that isn't a
+// project, anything else (the usual settings).
+test("the look says in plain words why it couldn't: a folder that's gone, one that isn't a project", async ({ page, cue }) => {
+  const sheet = await openSheet(page, cue, { fail: { files: "No folder at /work/gone" }, plain: ["/work/notes-plain"] });
+  await sheet.locator("#nd-name").fill("gone");
+  await sheet.locator("#nd-folder").fill("/work/gone");
+  await expect(sheet.locator(".nd-look-err .nd-lk-hd")).toHaveText("That folder isn't there anymore. Pick another one.");
+  await expect(sheet.locator(".nd-look-err .nd-src")).toHaveCount(0);
+  await expect(go(sheet)).toBeDisabled();
+  await page.evaluate(() => { CueBridge.world.lookFake = { plain: ["/work/notes-plain"] }; });
+  await sheet.locator("#nd-folder").fill("/work/notes-plain");
+  await expect(sheet.locator(".nd-look-found .nd-lk-hd")).toContainText("That folder isn't a project (no git repository).");
+  await expect(go(sheet)).toBeEnabled();
+  await expect(sheet.locator("[title]")).toHaveCount(0);
 });

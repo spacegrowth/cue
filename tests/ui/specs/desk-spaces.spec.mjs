@@ -368,7 +368,7 @@ test("a closed Desk on the folder: Next makes a new Desk, Reopen opens the close
   expect(await page.evaluate((id) => state.desk.projects.find((d) => d.project === id).closed, old)).toBe(false);
 });
 
-// #1192: New Desk's Model, under Agent: Claude Code's list (the one Desk settings' "New sessions start on" picks
+// #1192: New Desk's Model, under Agent: Claude Code's list cut to the newest of each family (the one Desk settings' "New sessions start on" picks
 // from), Default first and picked. The Desk starts on the one picked, and its settings then name it. Codex and Pi
 // take a typed model; empty is their own pick.
 test("New Desk's Model: the Desk starts on the model picked, and its settings' New sessions start on names it", async ({ cue, page }) => {
@@ -378,7 +378,7 @@ test("New Desk's Model: the Desk starts on the model picked, and its settings' N
   await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
   await page.locator(".dh-add").click();
   const sheet = page.locator(".nd"), models = sheet.locator(".nd-models button");
-  await expect(models).toHaveText(["default", "opus", "sonnet", "haiku"]);
+  await expect(models).toHaveText(["Default", "opus", "sonnet", "haiku"]);
   await expect(sheet.locator('[data-nd-model="default"]')).toHaveAttribute("aria-pressed", "true");
   // Codex: typed, its own pick when empty; back to Claude Code, Default again.
   await sheet.locator('[data-nd-agent="codex"]').click();
@@ -430,4 +430,19 @@ test("New Desk's recent folders leave out temp and scratch folders and folders t
   const shown = await opts.allTextContents();
   expect(shown.join("\n")).not.toMatch(/tmp|scratchpad|var\/folders|\/work\/blog/);
   expect(shown.length).toBeGreaterThan(0);
+});
+
+// #1192: Model offers the newest of each family only: an older Opus, a 1M one and a dated Sonnet are left out.
+test("New Desk's Model lists Default and the newest model of each family", async ({ cue, page }) => {
+  await cue.open("desk");
+  await cue.override("models_list", () => ({ reading: false, models: [
+    { value: "default", label: "Default (recommended)" }, { value: "opus", label: "Opus 5.5" }, { value: "claude-opus-4-1", label: "Opus 4.1" },
+    { value: "opus[1m]", label: "Opus 5.5 (1M context)" }, { value: "claude-sonnet-4-5-20250929", label: "Sonnet 4.5" }, { value: "sonnet", label: "Sonnet 5.5" },
+    { value: "haiku", label: "Haiku 5.5" }, { value: "claude-haiku-4-5", label: "Haiku 4.5" }, { value: "fable", label: "Fable 5.1" } ] }));
+  await page.locator('.switch-view [data-view="desk"]').click();
+  await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
+  await page.locator(".dh-add").click();
+  await expect(page.locator(".nd-models button")).toHaveText(["Default", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5", "Fable 5.1"]);
+  await page.locator('[data-nd-model="opus"]').click();
+  await expect(page.locator('[data-nd-model="opus"]')).toHaveAttribute("aria-pressed", "true");
 });

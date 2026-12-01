@@ -226,6 +226,21 @@ function ndAgentDraw() {
   if (row) row.innerHTML = `<div class="seg">${agents.map((a) => `<button type="button" class="${ndAgent === a ? "on" : ""}" data-nd-agent="${esc(a)}" aria-pressed="${ndAgent === a}">${esc(agentName(a))}</button>`).join("")}</div>`;
   ndModelDraw();
 }
+/** Claude Code's models cut to the newest of each family (#1192): Default, then one Opus, Sonnet, Haiku, Fable…, the
+ *  highest version its label or id names, a plain alias over a 1M or dated one of the same version. */
+function ndNewest(list) {
+  const fam = (m) => (/^claude-([a-z]+)/i.exec(m.value)?.[1] || String(m.label || m.value).split(/[\s\-\[]/)[0]).toLowerCase();
+  const ver = (m) => (/(\d+(?:[.-]\d+)*)/.exec(String(m.label || "")) || /(\d+(?:-\d+)*)/.exec(m.value) || [, ""])[1].split(/[.-]/).map(Number);
+  const newer = (a, b) => { const x = ver(a), y = ver(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return /\[|\d{8}/.test(b.value) && !/\[|\d{8}/.test(a.value); };
+  const best = new Map();
+  for (const m of list) {
+    if (!m?.value || m.value === "default") continue;
+    const f = fam(m), had = best.get(f);
+    if (!had || newer(m, had)) best.set(f, m);
+  }
+  const label = (m) => String(m.label || m.value).replace(/\s*\(.*\)$/, "");
+  return [{ value: "default", label: "Default" }, ...[...best.values()].map((m) => ({ value: m.value, label: label(m) }))];
+}
 /** Model, under Agent (#1192). Claude Code: its list on the folder's machine, the one Desk settings' "New sessions
  *  start on" picks from, Default first. Codex and Pi: Cue can't read their lists before a session of them runs, so
  *  their model is typed, empty for their own pick. */
@@ -241,8 +256,7 @@ function ndModelDraw() {
   box.dataset.for = "claude";
   const list = typeof modelsOf === "function" ? modelsOf(ndMachine) : null;
   if (!list && typeof readModels === "function") readModels(false, ndMachine);
-  const opts = [...(list || [])].map((m) => ({ value: m.value, label: String(m.label || m.value).replace(/\s*\(.*\)$/, "") }));
-  if (!opts.some((m) => m.value === "default")) opts.unshift({ value: "default", label: "Default" });
+  const opts = ndNewest(list || []);
   if (!opts.some((m) => m.value === ndModel)) ndModel = "default";
   box.innerHTML = `<span class="nd-l" id="nd-model-label">Model</span><div class="seg nd-models" role="group" aria-labelledby="nd-model-label">${opts.map((m) => `<button type="button" class="${ndModel === m.value ? "on" : ""}" data-nd-model="${esc(m.value)}" aria-pressed="${ndModel === m.value ? "true" : "false"}">${esc(m.label)}</button>`).join("")}</div>`;
 }
@@ -534,6 +548,14 @@ function ndLookSrc(r) {
 }
 /** The look's name for the folder: the Desk's name as typed, else the folder's last part. */
 const ndLookName = () => ndEl?.querySelector("#nd-name")?.value.trim() || (ndLook?.folder || "").replace(/\/+$/, "").split("/").pop() || "this folder";
+/** Why the look couldn't, in plain words (#1192): the folder gone, a folder that isn't a project, or anything else. */
+const ND_GONE = "That folder isn't there anymore. Pick another one.", ND_NOT_PROJECT = "That folder isn't a project (no git repository).";
+function ndLookWhy(err) {
+  const e = String(err || "");
+  if (/^No folder at |no such folder/i.test(e)) return { head: ND_GONE, sub: "", gone: true };
+  if (/not a git repository|isn't a copy of a project/i.test(e)) return { head: ND_NOT_PROJECT, sub: "The Desk starts with the usual settings; you can change them in Desk settings." };
+  return { head: "Couldn't read how this project builds; it starts with the usual settings.", sub: "You can change them in Desk settings." };
+}
 /** The box under Agent: the look going (its lines ticking), what it found, or why it couldn't. */
 function ndLookDraw() {
   const at = ndEl?.querySelector(".nd-look-at");
@@ -541,9 +563,9 @@ function ndLookDraw() {
   const L = ndLook, name = esc(ndLookName());
   at.classList.remove("nd-stale");
   if (!L) at.innerHTML = `<div class="nd-hint">Cue starts a lead in this folder. Several Desks can share a folder.</div>`;
-  else if (L.err) at.innerHTML = `<div class="nd-look nd-look-err" role="status"><div class="nd-lk-hd"><span>Couldn't work it out: ${esc(L.err)}</span></div><div class="nd-src">The Desk starts with the usual settings; you can change them in Desk settings.</div></div>`;
+  else if (L.err) { const w = ndLookWhy(L.err); at.innerHTML = `<div class="nd-look nd-look-err" role="status"><div class="nd-lk-hd"><span>${esc(w.head)}</span></div>${w.sub ? `<div class="nd-src">${esc(w.sub)}</div>` : ""}</div>`; }
   // What it found is in steps 2 to 4, each row with where it came from (#943); here the lines it ticked stay.
-  else if (L.look) at.innerHTML = `<div class="nd-look nd-look-found"><div class="nd-lk-hd">${ndIcTick}<span>How ${name} builds, checks and lands</span><span class="grow"></span><span class="nd-lk-sum">${esc(L.look.summary || "")}</span></div>
+  else if (L.look) at.innerHTML = `<div class="nd-look nd-look-found"><div class="nd-lk-hd">${ndIcTick}<span>${L.look.place === "folder" ? ND_NOT_PROJECT : `How ${name} builds, checks and lands`}</span><span class="grow"></span><span class="nd-lk-sum">${esc(L.look.summary || "")}</span></div>
     <div class="nd-lk-lines">${ND_LOOK_PARTS.map(([p]) => (L.parts[p] || []).map((l) => `<div class="nd-lk-ln nd-done" data-nd-part="${p}">${ndIcTick}<span>${ndLookLine(l)}</span></div>`).join("")).join("")}</div></div>`;
   else at.innerHTML = `<div class="nd-look nd-looking" aria-live="polite"><div class="nd-lk-hd">${ndIcSpin}<span>Working out how ${name} builds, checks and lands…</span></div>
     <div class="nd-lk-lines">${ND_LOOK_PARTS.map(([p, wait]) => L.parts[p]
@@ -559,7 +581,7 @@ function ndLookFoot() {
   const L = ndLook, looking = !!L && !L.look && !L.err;
   if (ndStep === 1) {
     const left = looking ? `<button type="button" class="nd-lk" data-nd-skip${ndBusy ? " disabled" : ""}>Skip, use the usual settings</button>` : "";
-    f.innerHTML = `${left}<span class="grow"></span><button type="button" class="btn" data-nd-close>Cancel</button><button class="btn primary" type="submit"${looking || ndBusy || !ndNameTyped() ? " disabled" : ""}>${ndBusy ? "Starting…" : "Next"}</button>`;
+    f.innerHTML = `${left}<span class="grow"></span><button type="button" class="btn" data-nd-close>Cancel</button><button class="btn primary" type="submit"${looking || ndBusy || !ndNameTyped() || (L?.err && ndLookWhy(L.err).gone) ? " disabled" : ""}>${ndBusy ? "Starting…" : "Next"}</button>`;
   } else f.innerHTML = `<button type="button" class="btn" data-nd-back${ndBusy ? " disabled" : ""}>Back</button><span class="grow"></span><button class="btn primary" type="submit"${ndBusy ? " disabled" : ""}>${ndStep > 4 ? (ndBusy ? "Starting…" : "Start Desk") : "Next"}</button>`;
 }
 /** The settings to start with: the look's, with each row's current choice and steps folded in. A step's "[Lint] "
