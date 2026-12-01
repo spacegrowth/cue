@@ -251,3 +251,49 @@ test("New Desk's Folder filters as you type, completes paths with Tab, and the b
   await page.locator(".nd-head b").click();
   await expect(page.locator(".nd-drop")).toHaveCount(0);
 });
+
+// #1183: the name typed in New Desk's step 1 is the Desk's, through all four steps: what Start Desk sends, the top bar,
+// the Desks menu and its lead. Changing the folder afterwards keeps it.
+test("the name typed in New Desk is the created Desk's name, after every step", async ({ cue, page }) => {
+  await cue.open("desk");
+  await page.locator('.switch-view [data-view="desk"]').click();
+  await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
+  await page.locator(".dh-add").click();
+  const name = page.locator("#nd-name"), folder = page.locator("#nd-folder");
+  await name.fill("my-desk");
+  // A folder picked or typed after the name doesn't change it.
+  await folder.click();
+  await page.locator(".nd-drop [data-nd-at]").first().click();
+  await folder.fill("/work/cue");
+  await expect(name).toHaveValue("my-desk");
+  // Every step, then Ready says it, and Start Desk sends it.
+  const go = page.locator(".nd-acts [type=submit]");
+  for (const n of [1, 2, 3, 4]) { await expect(page.locator(".nd-prog-t")).toContainText(n === 1 ? "Step 1 of 4" : `Step ${n} of 4`); await go.click(); }
+  await expect(page.locator(".nd-who")).toContainText("my-desk ·");
+  await expect(page.locator("#nd-title")).toHaveText("New Desk: my-desk");
+  await expect(go).toHaveText("Start Desk");
+  await go.click();
+  await cue.called("desk_start", { folder: "/work/cue", name: "my-desk" });
+  await expect(page.locator(".nd")).toHaveCount(0);
+  await expect(deskTitle(page)).toHaveText("my-desk");
+  const id = await page.evaluate(() => deskSelection());
+  await page.locator('.top [data-hv-menu="desks"]').click();
+  await expect(page.locator(`.top .hv-menu [data-hv-desk="${id}"] .hv-rn`)).toHaveText("my-desk");
+  expect(await page.evaluate((p) => state.desk.projects.find((d) => d.project === p)?.lead?.name, id)).toBe("my-desk-lead");
+});
+
+// #1183: with no name typed, Name is the folder's: two folders, two names; one an open Desk has already gets -2.
+test("New Desk names itself from the folder, never as an open Desk already is", async ({ cue, page }) => {
+  await cue.open("desk");
+  await page.locator('.switch-view [data-view="desk"]').click();
+  await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
+  await page.evaluate(() => { const d = state.desk.projects[0]; d.name = "notes"; d.closed = false; });
+  await page.locator(".dh-add").click();
+  const name = page.locator("#nd-name"), folder = page.locator("#nd-folder");
+  await folder.fill("/work/blog");
+  await expect(name).toHaveValue("blog");
+  await folder.fill("/work/shop-app");
+  await expect(name).toHaveValue("shop-app");
+  await folder.fill("/work/notes");
+  await expect(name).toHaveValue("notes-2");
+});

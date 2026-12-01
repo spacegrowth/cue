@@ -228,3 +228,28 @@ fn closing_a_desk_closes_its_sessions_at_a_safe_point_keeps_everything_and_a_new
     assert_eq!(d["paused"]["on"], false);
     assert_eq!(d["items"][0]["id"], kept.id);
 }
+
+#[test]
+fn a_new_desk_on_a_closed_desks_folder_takes_the_name_typed() {
+    let mut w = World::new();
+    let (a, lead_a) = start(&w, "Old name");
+    ends(&w, &lead_a, "Running it.");
+    w.hub().desk_close(&a).unwrap();
+    w.settle();
+    assert_eq!(desk(&w, &a)["closed"], true);
+    // New Desk on the same folder, named "my-desk": the closed Desk opens again, under the name typed.
+    let (again, _) = start(&w, "my-desk");
+    assert_eq!(again, a);
+    assert_eq!(w.hub().desk_name(&a), "my-desk");
+    assert_eq!(desk(&w, &a)["name"], "my-desk");
+    // Its lead, back from before, goes by the new name too.
+    assert_eq!(desk(&w, &a)["lead"]["name"], "my-desk-lead");
+    w.relaunch();
+    assert_eq!(w.hub().desk_name(&a), "my-desk", "kept across a restart");
+    // Opened with no name, or the name it has: it keeps its name.
+    w.hub().desk_close(&a).unwrap();
+    w.settle();
+    let r = crate::ipc::desk_start_named(w.hub(), &w.home().to_string_lossy(), true, None).unwrap();
+    assert_eq!(r["id"], a);
+    assert_eq!(w.hub().desk_name(&a), "my-desk");
+}

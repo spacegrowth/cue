@@ -58,8 +58,10 @@ pub(crate) fn desk_start_on(h: &Arc<Hub>, machine: &str, folder: &str, trust: bo
     let top = crate::safe_git::on_machine(&m.name, &probe).map_err(|e| format!("{shown} didn't answer ({e})"))?;
     let dir = top.lines().next().map(str::trim).filter(|t| t.starts_with('/')).map(str::to_string).ok_or_else(|| format!("{folder} on {shown} isn't a copy of a project"))?;
     if let Some(id) = h.desk_closed_at(&dir, &m.name) {
+        let was = named_again(h, &id, name)?;
         h.desk_reopen(&id)?;
         let r = start_lead_on(h, &id, trust, &m.name, dir, agent)?;
+        lead_named_again(h, &id, was.as_deref());
         return Ok(serde_json::json!({ "id": id, "project": id, "sid": r }));
     }
     let workspace = dir.rsplit('/').next().unwrap_or(&dir).to_string();
@@ -101,7 +103,10 @@ pub(crate) fn desk_start_with_agent(h: &Arc<Hub>, folder: &str, trust: bool, nam
     let dir = std::fs::canonicalize(&dir).map_err(|e| e.to_string())?.to_string_lossy().into_owned();
     // A closed Desk on this folder (#1144): opened again, with its items, chats and settings, its lead back.
     if let Some(id) = h.desk_closed_at(&dir, "") {
-        return reopen(h, &id, trust, Some(dir), agent);
+        let was = named_again(h, &id, name)?;
+        let r = reopen(h, &id, trust, Some(dir), agent)?;
+        lead_named_again(h, &id, was.as_deref());
+        return Ok(r);
     }
     let workspace = crate::model::project_at(&dir, "");
     let name = name.unwrap_or(&workspace).split_whitespace().collect::<Vec<_>>().join(" ");
@@ -114,6 +119,29 @@ pub(crate) fn desk_start_with_agent(h: &Arc<Hub>, folder: &str, trust: bool, nam
     let result = set_lead(h, &id, None, trust, Some(dir), agent);
     let r = result?;
     Ok(serde_json::json!({ "id": id, "project": id, "sid": r["sid"] }))
+}
+
+/// A closed Desk opened again by New Desk takes the name typed there (#1183): the name you gave is the Desk's, never
+/// the one it had before it closed. Some(the name it had) when it changed. A Desk from before Desks had their own
+/// records has no name of its own to change.
+fn named_again(h: &Arc<Hub>, id: &str, name: Option<&str>) -> Result<Option<String>, String> {
+    let name = name.map(|n| n.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|n| !n.is_empty());
+    let was = h.desk_name(id);
+    match name {
+        Some(n) if h.read(|st| st.desk.spaces.contains_key(id)) && was != n => h.desk_rename(id, &n).map(|_| Some(was)),
+        _ => Ok(None),
+    }
+}
+
+/// Its lead, back under the name the Desk had ("<old>-lead"), goes by the new one ("<new>-lead"); a lead you named
+/// yourself keeps its name.
+fn lead_named_again(h: &Arc<Hub>, id: &str, was: Option<&str>) {
+    let Some(was) = was else { return };
+    let Some(sid) = h.desk_lead_sid(id) else { return };
+    let shown = h.read(|st| st.sessions.get(&sid).map(crate::desk::hub::core::desk::shown_name)).unwrap_or_default();
+    if shown == format!("{was}-lead") {
+        let _ = h.rename(&sid, &h.desk_lead_name(id));
+    }
 }
 
 /// Closed Desk `id` opened again (#1144): its pause lifted, and its last lead resumed with the Desk when it can be,

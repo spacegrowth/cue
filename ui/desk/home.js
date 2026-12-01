@@ -171,7 +171,7 @@ function deskNewOpen() {
     <div class="nd-prog"></div>
     <div class="nd-s1"><div class="nd-mach"></div>
     <label class="nd-l" for="nd-folder">Folder</label><div class="nd-fwrap"><input class="nd-f" id="nd-folder" required spellcheck="false" autocomplete="off" placeholder="~/path/to/folder" role="combobox" aria-autocomplete="list" aria-controls="nd-sugs" aria-expanded="false" value="${esc(cs[0] ? homeless(cs[0].folder) : "")}"/></div>
-    <label class="nd-l" for="nd-name">Name</label><input class="nd-f" id="nd-name" required maxlength="80" spellcheck="false" autocomplete="off" value="${esc(cs[0] ? projLabel(cs[0].project) : "")}"/>
+    <label class="nd-l" for="nd-name">Name</label><input class="nd-f" id="nd-name" required maxlength="80" spellcheck="false" autocomplete="off" value="${esc(cs[0] ? ndNameOf(cs[0].folder) : "")}"/>
     <span class="nd-l" id="nd-agent-label">Agent</span><div class="nd-agent" role="group" aria-labelledby="nd-agent-label"></div>
     <div class="nd-look-at"></div></div>
     <div class="nd-sn" hidden></div>
@@ -198,10 +198,16 @@ const ndOpt = (c) => `<span class="nd-pn">${esc(c.name)}</span><span class="nf-h
 /** The folder in Folder, as the Desk uses it: no spaces around it, no slash at its end. */
 const ndFolder = () => (ndEl?.querySelector("#nd-folder")?.value.trim() || "").replace(/(.)\/+$/, "$1");
 const ndNorm = (p) => homeless(String(p || "").trim()).replace(/(.)\/+$/, "$1");
-/** The Desk's name for a folder: a recent one's project, else the folder's own name. */
+/** The Desk's name for a folder: a recent one's project, else the folder's own name; with -2, -3… when an open Desk
+ *  has that name already (#1183), so two Desks never start under one name. */
 function ndNameOf(folder) {
   const f = ndNorm(folder), c = ndCs.find((x) => ndNorm(x.folder) === f);
-  return c ? projLabel(c.project) : f.split("/").pop() || "";
+  const base = c ? projLabel(c.project) : f.split("/").pop() || "";
+  if (!base) return "";
+  const taken = new Set((state.desk?.projects || []).filter((d) => !d.closed).map((d) => String(d.name || "").toLowerCase()));
+  let n = base;
+  for (let i = 2; taken.has(n.toLowerCase()); i++) n = `${base}-${i}`;
+  return n;
 }
 /** Folders under the path typed, on this Mac only (folders_under, as + New session's Folder does): never another
  *  machine's, which aren't on this Mac. The last list read stays while the next comes, only what still fits. */
@@ -227,7 +233,7 @@ function ndSuggest() {
 function ndSugHtml() {
   const list = ndDrop ? ndSuggest() : [], now = ndNorm(ndEl?.querySelector("#nd-folder")?.value);
   if (!list.length) return "";
-  return `<div class="nf-drop nd-drop" role="listbox" id="nd-sugs" aria-label="Folders">${list.map((x, i) => `<button type="button" role="option" tabindex="-1" aria-selected="${ndNorm(x.folder) === now}" class="nf-dopt ${i === ndSel ? "on" : ""}" data-nd-at="${i}">${ndOpt(x)}</button>`).join("")}</div>`;
+  return `<div class="nf-drop nd-drop" role="listbox" id="nd-sugs" aria-label="Folders">${list.map((x, i) => `<button type="button" role="option" tabindex="-1" aria-selected="${esc(String(ndNorm(x.folder) === now))}" class="nf-dopt ${i === ndSel ? "on" : ""}" data-nd-at="${i}">${ndOpt(x)}</button>`).join("")}</div>`;
 }
 function ndSugDraw() {
   const w = ndEl?.querySelector(".nd-fwrap");
