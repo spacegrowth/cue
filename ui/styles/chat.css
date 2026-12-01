@@ -87,11 +87,11 @@ a[data-path]:hover, .msg a[data-path]:hover { text-decoration: underline; text-u
 .active-pane.empty { align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 24px; }
 .quiet-big { font-size: var(--type-title); font-weight: 600; }
 .ap-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px 0; font-size: var(--type-body); }
-/* A chat header's Stop is always there (#1200), faded (.btn:disabled) when its session isn't working; Close after it
-   keeps a place as wide as "Close?" (the hidden one stacked under it), so nothing before it moves as it comes and goes. */
-.hd-end { display: inline-grid; justify-items: end; align-items: center; }
-.hd-end > * { grid-area: 1 / 1; }
-.hd-ghost { visibility: hidden; pointer-events: none; }
+/* A chat header's Stop and Close are always there (#1200, #1233), faded (.btn:disabled) when they can't be pressed;
+   Close is as wide as "Close?" (the hidden one stacked under its words), so arming it moves nothing. */
+.hd-close { display: inline-grid; justify-items: center; align-items: center; }
+.hd-close > *, .hd-close::after { grid-area: 1 / 1; }
+.hd-close::after { content: "Close?"; visibility: hidden; }
 /* Its state's dot at the head's start (#865, the headers' option B): the working green while it works, else ink. */
 .ap-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
 .ap-dot.w { background: var(--work); }

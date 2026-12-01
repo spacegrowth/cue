@@ -2,16 +2,24 @@
 // the Desk's session, item, lead and crew member pages draw it here, with no hover words anywhere in it.
 
 /** A session's buttons at its header's right, the Board's and the Desk's: ⋯ (its menu), btw for a Claude session, Stop
- *  (faded while it isn't working), Close when it can be closed. `harness`: its agent, when the open card
+ *  (faded while it isn't working), Close (faded while it can't be closed). `harness`: its agent, when the open card
  *  knows it before the session does. The Desk lead's chat has them too (#1200). */
 function chatHeadActs(sid, s, closable, harness = s?.harness) {
   return `${moreMenu(sid, s, closable)}${s && harness === "claude" ? `<button class="btn btw-btn ${btwFor === sid ? "on" : ""}" data-act="btw" data-sid="${esc(sid)}">btw</button>` : ""}`
-    + `${chatHeadStop(sid, s)}<span class="hd-end">${closable ? closeBtn(sid) : ""}<span class="btn hd-ghost" aria-hidden="true">Close?</span></span>`;
+    + `${chatHeadStop(sid, s)}${chatHeadClose(sid, closable)}`;
+}
+/** Close at a chat header's right (#1233), always there as Stop is: faded and not pressable while the session works or
+ *  asks you (svClosable), so it never comes and goes. Two clicks as everywhere (closeBtn): the armed "Close?" fits in
+ *  the same button (a hidden "Close?" under its words, .hd-close::after, sets its width), so arming it moves nothing and the gap
+ *  after Stop is the header's own 8px. */
+function chatHeadClose(sid, closable) {
+  const armed = closable && svCloseArm === sid;
+  return `<button class="btn sx-close hd-close${armed ? " deny on" : ""}" data-sv="close" data-sid="${esc(sid)}"${closable ? "" : " disabled"}><span>${armed ? "Close?" : "Close"}</span></button>`;
 }
 /** Stop at a chat header's right (#1200), always in its place: full while session `s` works (Esc twice does the same),
- *  faded and not pressable otherwise, so it never comes and goes with each turn. Close after it keeps its own place,
- *  as wide as "Close?" (.hd-end), so nothing before it moves when it shows. `cls`: more classes (an item's "small"). */
-const chatHeadStop = (sid, s, cls = "") => `<button class="btn deny hd-stop${cls ? ` ${cls}` : ""}" data-act="interrupt" data-sid="${esc(sid)}"${s?.state === "working" ? "" : " disabled"}>Stop</button>`;
+ *  faded and not pressable otherwise, so it never comes and goes with each turn. Close after it does the same
+ *  (chatHeadClose). `cls`: more classes (an item's "small"). */
+const chatHeadStop = (sid, s, cls = "") => `<button class="btn deny hd-stop${cls ? ` ${esc(cls)}` : ""}" data-act="interrupt" data-sid="${esc(sid)}"${s?.state === "working" ? "" : " disabled"}>Stop</button>`;
 /** The Board's variant (chat/pane.js paneArgs' `a`): its state's dot (the working green while it works, else ink; #865,
  *  the headers' option B), the tada while you wait to be told, the agent's letter, its name, the machine it runs on, the
  *  pill, its chips (an agent that needs you, Crew settings ▾, Compact or Fresh session ▾), Commit for a finished turn
