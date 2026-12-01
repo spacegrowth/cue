@@ -120,14 +120,14 @@ fn git_calls(command: &str, cwd: &str) -> Vec<(String, GitCall)> {
     out
 }
 
-/// Whether a git command makes a worktree or a branch.
+/// Whether a git command makes a worktree, or a branch it then works on. A branch made and not switched to (`git
+/// branch <name>`) passes (#1224): the copy stays on its own branch, which is what lands.
 fn makes_own(g: &GitCall) -> Option<&'static str> {
     let has = |f: &[&str]| g.args.iter().any(|a| f.contains(&a.as_str()));
     match g.verb.as_str() {
         "worktree" if g.args.first().is_some_and(|a| a == "add") => Some("a worktree of your own"),
         "checkout" if has(&["-b", "-B", "--orphan"]) => Some("a branch of your own"),
         "switch" if has(&["-c", "-C", "--create", "--force-create", "--orphan"]) => Some("a branch of your own"),
-        "branch" if !g.args.is_empty() && g.args.iter().all(|a| !a.starts_with('-')) => Some("a branch of your own"),
         _ => None,
     }
 }
@@ -184,6 +184,46 @@ fn leaves(tool: &str, input: &Value, cwd: &str, repo: &str, copies: &[ItemTree])
 }
 
 impl Hub {
+    /// The items at work session `sid` holds (itself, or as the lead of their crew), each with its copy if it has one.
+    fn held_trees(&self, sid: &str) -> Vec<(String, Option<ItemTree>)> {
+        self.read(|st| {
+            st.desk
+                .items
+                .iter()
+                .filter(|i| i.state == "working" && i.holder.as_ref().is_some_and(|h| h.sid == sid || crate::desk::hub::core::desk::crew_parts(h).is_some_and(|(lead, _)| lead == sid)))
+                .map(|i| (i.id.clone(), i.tree.clone()))
+                .collect()
+        })
+    }
+
+    /// Whether session `origin`'s shell command only makes folders or a branch in its item's own copy (or its scratch
+    /// folder), so it runs without a prompt (#1224, hook/own_copy.rs). Its own copy: the one Cue gave it; on a branch
+    /// in the project's own folder, that folder (not the copies Cue keeps in it); none given, the folder it works in.
+    /// Only a holder of an item at work, on this Mac; asked after Cue's other checks, so a step Ask me before asks
+    /// about never gets here.
+    pub(crate) fn own_copy_allows(&self, origin: &Origin, tool: &str, input: &Value) -> bool {
+        if !origin.machine.is_empty() || tool != "Bash" {
+            return false;
+        }
+        let Some(command) = input["command"].as_str() else { return false };
+        let held = self.held_trees(&origin.session_id);
+        if held.is_empty() {
+            return false;
+        }
+        let trees: Vec<ItemTree> = held.into_iter().filter_map(|(_, t)| t).collect();
+        let (copies, not_in): (Vec<String>, Vec<String>) = if trees.is_empty() {
+            let cwd = origin.cwd.trim_end_matches('/').to_string();
+            let kept = format!("{cwd}/{}", crate::desk::hub::landing::trees::TREES);
+            (vec![cwd], vec![kept])
+        } else {
+            let kept = trees.iter().filter(|t| t.in_place).map(|t| format!("{}/{}", t.repo.trim_end_matches('/'), crate::desk::hub::landing::trees::TREES)).collect();
+            (trees.iter().map(|t| t.path.clone()).collect(), kept)
+        };
+        // Each as named and read through links (the temp folder on a Mac is under one), as a command may name either.
+        let both = |l: Vec<String>| l.into_iter().flat_map(|d| [canon(&d), d]).collect::<Vec<String>>();
+        crate::hook::scratch::own_copy::only_makes_in_copy(command, &origin.cwd, &origin.session_id, &both(copies), &both(not_in))
+    }
+
     /// Why session `origin`'s tool call is stopped for leaving its item's copy (said to it), or None: it passes.
     pub(crate) fn copy_guard(&self, origin: &Origin, tool: &str, input: &Value) -> Option<String> {
         if !origin.machine.is_empty() || !matches!(tool, "Edit" | "Write" | "MultiEdit" | "NotebookEdit" | "Bash") {
@@ -195,15 +235,7 @@ impl Hub {
                 return Some(why);
             }
         }
-        let sid = origin.session_id.as_str();
-        let held: Vec<(String, Option<ItemTree>)> = self.read(|st| {
-            st.desk
-                .items
-                .iter()
-                .filter(|i| i.state == "working" && i.holder.as_ref().is_some_and(|h| h.sid == sid || crate::desk::hub::core::desk::crew_parts(h).is_some_and(|(lead, _)| lead == sid)))
-                .map(|i| (i.id.clone(), i.tree.clone()))
-                .collect()
-        });
+        let held = self.held_trees(&origin.session_id);
         let (id, tree) = held.iter().find(|(_, t)| t.is_some()).or(held.first())?.clone();
         let copies: Vec<ItemTree> = held.iter().filter_map(|(_, t)| t.clone()).collect();
         let repo = copies.first().map(|t| t.repo.clone()).unwrap_or_default();
@@ -214,7 +246,8 @@ impl Hub {
             None => format!("Desk item #{id} works where you are, on the branch that's there"),
         };
         let lands = if copies.iter().any(|t| t.keep) { "commits it on its branch" } else { "lands it on main" };
-        Some(format!("Cue stopped this: {place}, and {what}. Change files only there, with no worktree or branch of your own; at your DONE Cue {lands}."))
+        let keep = if what.contains("a branch of your own") { " (git branch <name> makes a branch and stays where you are)" } else { "" };
+        Some(format!("Cue stopped this: {place}, and {what}. Change files only there, with no worktree of your own and on the branch that's there{keep}; at your DONE Cue {lands}."))
     }
 }
 
@@ -231,6 +264,7 @@ mod tests {
         let reads = git_calls("git status && git branch --show-current && git log -1", "/r");
         assert!(reads.iter().all(|(_, g)| makes_own(g).is_none() && !WRITES.contains(&g.verb.as_str())));
         assert_eq!(makes_own(&git_calls("git switch -c fix", "/r")[0].1), Some("a branch of your own"));
-        assert_eq!(makes_own(&git_calls("git branch fix-grip", "/r")[0].1), Some("a branch of your own"));
+        assert_eq!(makes_own(&git_calls("git checkout -b fix", "/r")[0].1), Some("a branch of your own"));
+        assert_eq!(makes_own(&git_calls("git branch fix-grip", "/r")[0].1), None, "made, not switched to (#1224)");
     }
 }

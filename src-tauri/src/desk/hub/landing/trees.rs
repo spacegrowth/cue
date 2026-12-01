@@ -39,14 +39,14 @@ pub(crate) fn tree_line(t: &ItemTree, tests: &str) -> String {
         let line = if t.main_line.is_empty() { "the main line" } else { t.main_line.as_str() };
         return format!(
             "Work on its own branch {} in the project's own folder: {}. Cue put the folder on that branch for this item. \
-             Change files only there, make no worktree or branch of your own, don't switch branches, and don't merge \
+             Change files only there, make no worktree of your own, don't switch branches, and don't merge \
              or push: at your DONE, Cue lands everything on it on {line} as one commit and puts the folder back on {line}.",
             t.branch, t.path
         ) + t.card_tests_line(tests);
     }
     format!(
         "Work in its own copy of the repository: {} (branch {}). Change files only there, never in the main checkout \
-         or another folder, make no worktree or branch of your own, and don't merge or push: at your DONE, Cue lands \
+         or another folder, make no worktree of your own, stay on that branch, and don't merge or push: at your DONE, Cue lands \
          everything in it on {} as one commit. Cue stops an edit or git command outside it.",
         t.path, t.branch, if t.onto.is_empty() { "the main line".to_string() } else { format!("{} (never on main)", t.onto) }
     ) + t.card_tests_line(tests)

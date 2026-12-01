@@ -15,7 +15,7 @@
 //! Never gets in the agent's way: if Cue isn't running or anything goes wrong, it exits 0 with no
 //! output and the agent carries on with its normal terminal prompt.
 
-mod scratch;
+pub(crate) mod scratch;
 
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
@@ -451,7 +451,8 @@ fn guard(p: &Value, harness: &str) -> Option<()> {
     // An edit, or a git command, goes to Cue too: a Desk item's holder stays in its own copy (#483).
     let tool = s(p, "tool_name");
     let edit = matches!(tool.as_str(), "Edit" | "Write" | "MultiEdit" | "NotebookEdit");
-    let git = input.get("command").and_then(Value::as_str).is_some_and(|c| c.contains("git"));
+    // A new folder goes to Cue too: in a holder's own copy it runs without a prompt (#1224, hook/own_copy.rs).
+    let git = input.get("command").and_then(Value::as_str).is_some_and(|c| c.contains("git") || c.contains("mkdir"));
     // A test run goes to Cue too: a Desk item's holder tests only as its Desk's Tests setting says (#942).
     let tests = crate::desk::test_runs::command_of(&input).is_some_and(|c| crate::desk::test_runs::looks_like_tests(&c));
     // A shell command that only writes in the session's own scratch folder runs without a prompt (#720): nothing

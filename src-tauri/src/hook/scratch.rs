@@ -715,6 +715,9 @@ fn git_ok(args: &[&str], here: Option<&str>, project: &str, ours: &dyn Fn(&str) 
     }
 }
 
+#[path = "own_copy.rs"]
+pub(crate) mod own_copy;
+
 #[cfg(test)]
 #[path = "scratch_tests.rs"]
 mod tests;

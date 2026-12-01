@@ -199,14 +199,14 @@ fn left_off(repo: &str, it: &DeskItem, keep: &[String]) -> Vec<(String, String)>
 pub(crate) fn named_line(t: &ItemTree) -> String {
     if !t.addon_of.is_empty() {
         return format!(
-            "Work in its own copy of {}: {} (branch {}). Change files only there, make no worktree or branch of your own, \
+            "Work in its own copy of {}: {} (branch {}). Change files only there, make no worktree of your own, stay on that branch, \
              and don't merge or push: at your DONE, Cue commits everything in it on {} as one commit, merges {} into \
              the add-on's main line and installs Cue with it.",
             t.repo, t.path, t.branch, t.branch, t.branch
         );
     }
     format!(
-        "Work in its own copy of {}: {} (branch {}). Change files only there, make no worktree or branch of your own, \
+        "Work in its own copy of {}: {} (branch {}). Change files only there, make no worktree of your own, stay on that branch, \
          and don't merge or push: at your DONE, Cue commits everything in it on {} as one commit and leaves it there \
          (nothing goes to a main line).",
         t.repo, t.path, t.branch, t.branch

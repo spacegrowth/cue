@@ -21,6 +21,10 @@ impl Hub {
             return Some((format!("tests-{}", now_ms()), crate::desk::hub::away::away_holds::given("deny", Some(&why))));
         }
         if checked && hits.is_empty() {
+            // A new folder or branch in an item's own copy runs without a prompt (#1224).
+            if self.own_copy_allows(&origin, &tool_name, &tool_input) {
+                return Some((format!("copy-{}", now_ms()), crate::desk::hub::away::away_holds::given("allow", None)));
+            }
             return None;
         }
         let (origin, kinds) = self.guarded(origin, &tool_input, hits, branch)?;

@@ -44,6 +44,38 @@ fn a_holder_is_stopped_from_leaving_its_copy_and_works_in_it_freely() {
     assert!(w.session(&free).in_folder(&dir).guard_tool("Edit", json!({ "file_path": dir.join("a.txt") })).is_none());
 }
 
+/// What a call Cue said yes to at once was told: "allow".
+fn allowed(ask: Option<crate::testing::Ask>) -> bool {
+    ask.and_then(|a| a.told()).is_some_and(|t| t["behavior"] == "allow")
+}
+
+#[test]
+fn a_holder_makes_folders_and_branches_in_its_copy_without_asking() {
+    // #1224: a new folder or branch in its own copy needed a prompt, and a branch was stopped outright.
+    let w = World::new();
+    let (dir, project, _id, h) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
+    let it = item(&w, &project, "Header jumps");
+    let copy = it["tree"]["path"].as_str().unwrap_or_else(|| panic!("given a copy: {it}")).to_string();
+    let s = w.session(&h).in_folder(std::path::Path::new(&copy));
+    let bash = |c: String| s.guard_tool("Bash", json!({ "command": c }));
+    // In its copy: yes at once, nothing for you to answer.
+    assert!(allowed(bash("mkdir -p src/new/deep".into())));
+    assert!(allowed(bash(format!("mkdir -p {copy}/docs && git branch try-other"))));
+    assert!(allowed(bash("git branch keep-a-copy main".into())));
+    // Working on a new branch is still stopped: what lands is the copy's own branch.
+    let why = denied(bash("git switch -c fix-grip".into()));
+    assert!(why.contains("a branch of your own") && why.contains("makes a branch and stays where you are"), "{why}");
+    denied(bash("git checkout -b fix-grip".into()));
+    // Outside its copy, or anything more: left to the usual prompt (or Ask me before), never a yes from Cue.
+    assert!(bash(format!("mkdir -p {}/stray", dir.display())).is_none());
+    assert!(bash("mkdir x && rm -rf src".into()).is_none());
+    assert!(bash("mkdir x; git push origin main".into()).is_none());
+    assert!(bash("git branch -D main".into()).is_none());
+    // A session holding no item gets no yes from Cue either.
+    let free = second(&w, "free");
+    assert!(w.session(&free).in_folder(std::path::Path::new(&copy)).guard_tool("Bash", json!({ "command": "mkdir -p x" })).is_none());
+}
+
 #[test]
 fn edits_in_main_blocking_a_merge_go_to_the_lead_named_never_to_you_with_gits_text() {
     let w = World::new();
