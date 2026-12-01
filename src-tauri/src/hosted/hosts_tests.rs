@@ -239,6 +239,44 @@ fn a_session_that_ended_while_cue_was_away_says_so_and_isnt_running() {
     assert!(cue(&p).reattach(&Spec { start: Start::Resume(sid), ..s }, r3).is_none());
 }
 
+/// A record whose handling panics (#1207) is passed over: the session's later records still come, and a Cue that
+/// starts again doesn't read it again (it would panic there each time).
+#[test]
+fn a_record_that_panics_its_handler_is_passed_over_and_not_read_again_after_a_restart() {
+    let p = host("panics");
+    let start = Start::fresh();
+    let sid = start.session_id().to_string();
+    let fake = FakeClaude::new().wait_for("go").say(init(&sid)).say(echo("go")).say(said("boom")).say(said("after")).say(result("done")).wait_for("never");
+    let s = spec(&fake, start);
+    let first = cue(&p);
+    let (tx, rx) = channel();
+    let r: Report = Box::new(move |_, e| {
+        if e == (HostedEvent::Said { text: "boom".into(), agent: None }) {
+            panic!("a record that panics its handler (test)");
+        }
+        let _ = tx.send(e);
+    });
+    first.start(&s, r).unwrap();
+    first.send(&sid, "go").unwrap();
+    let seen = until_event(&rx, |e| matches!(e, HostedEvent::TurnEnded { .. }));
+    assert!(seen.contains(&HostedEvent::Said { text: "after".into(), agent: None }), "the record after it handled: {seen:?}");
+    assert!(first.running(&sid));
+    // Its place is past every record, the one that panicked included.
+    let last = || std::fs::read_to_string(p.home.join("sessions").join(&sid).join("log.jsonl")).unwrap().lines().count() as u64;
+    let read_to = || std::fs::read_to_string(p.seen.join(format!("{sid}.json"))).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v["seq"].as_u64());
+    until("Cue's place kept at the end", || read_to() == Some(last()));
+    first.close_all();
+    drop(first);
+    let again = cue(&p);
+    let (r2, rx2) = report();
+    let back = again.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r2).expect("its agent still runs");
+    assert!(!back.started.as_ref().unwrap().in_turn, "its turn ended before the restart");
+    (back.go)();
+    let after: Vec<HostedEvent> = std::iter::from_fn(|| rx2.recv_timeout(Duration::from_millis(500)).ok()).collect();
+    assert!(!after.contains(&HostedEvent::Said { text: "boom".into(), agent: None }), "not read again: {after:?}");
+    again.close(&sid);
+}
+
 #[test]
 fn a_session_running_under_the_host_isnt_ended_as_a_leftover() {
     let p = host("left");

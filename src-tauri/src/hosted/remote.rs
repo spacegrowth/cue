@@ -174,6 +174,8 @@ impl Remote {
     }
 
     /// One record, once: its line made sense of (and any reply written), Cue's own line read back, its exit said.
+    /// One whose handling panics (#1207) is said in the log and passed over: the session's records go on, and its
+    /// place moves past it, so a Cue that starts again doesn't read it again and stop there each time.
     pub(super) fn handle(&self, e: Event) {
         let record = match e {
             Event::Gap { from } => {
@@ -190,7 +192,15 @@ impl Remote {
         if record.seq <= self.seq() {
             return;
         }
-        match record.what {
+        let seq = record.seq;
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.apply(record.what))).is_err() {
+            eprintln!("cue: record {seq} of {} couldn't be handled (it panicked): passed over", self.host_id);
+        }
+        self.set_cursor(seq);
+    }
+
+    fn apply(&self, what: What) {
+        match what {
             What::Out(line) => {
                 let replies = self.driver.read(&line);
                 if let Err(e) = self.write_lines(&replies) {
@@ -206,7 +216,6 @@ impl Remote {
                 }
             }
         }
-        self.set_cursor(record.seq);
     }
 }
 
