@@ -104,7 +104,8 @@ body.col-sizing, body.col-sizing * { cursor: col-resize !important; user-select:
 .qc-opts { display: flex; flex-direction: column; gap: 6px; }
 .qc-opt { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 8px; width: 100%; padding: 8px 10px; border-radius: var(--radius-tray); border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-align: left; font-size: var(--type-body); cursor: pointer; }
 .qc-opt:hover { border-color: var(--muted); }
-.qc-opt.rec { border: 1.5px solid var(--accent); padding: 7.5px 9.5px; }
+/* The strong border is on the answer you picked (#1184), not on its suggestion: that one says so with its Recommended tag. */
+.qc-opt.on { border: 1.5px solid var(--accent); padding: 7.5px 9.5px; }
 .qc-k { grid-row: 1 / 3; display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-tag); background: var(--panel-2); font: 600 var(--type-label)/var(--type-label-lh) var(--mono); color: var(--muted); }
 .qc-l { display: flex; align-items: center; gap: 8px; font-weight: 600; min-width: 0; }
 .qc-lt { min-width: 0; overflow-wrap: anywhere; }

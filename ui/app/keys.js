@@ -195,7 +195,7 @@ function keyTyping(e) {
 }
 
 /** The open card's own keys, while it's pending: A allow (a question: send its picked answers), D deny, G go to it,
- *  R reply another way, 1–9 a choice (picks it; A sends, #383).
+ *  R reply another way, 1–9 a choice (picks it; A sends, #383), ↑ ↓ the choice above or below (pick-one, #1184).
  *  Nothing pending on screen: R still jumps to the message box. */
 function keyOnCard(e) {
   // The card under the chat (a crew member's open ask yields to the lead's own, chat/pane.js shownAsk).
@@ -212,6 +212,14 @@ function keyOnCard(e) {
   else if (e.key === "g") goTo(it);
   else if (e.key === "r") { e.preventDefault(); if (it.kind !== "waiting" && !inTerminal(it)) redirectFor = it.id; renderMain(); document.querySelector(`[data-text="${CSS.escape(it.id)}"]`)?.focus(); }
   else if (/^[1-9]$/.test(e.key) && it.kind === "question") pick(it, stepOf(it), +e.key - 1);
+  // ↑ ↓ move a pick-one question's answer to the one above or below (#1184), as a set of radio buttons does.
+  else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && it.kind === "question") {
+    const qi = stepOf(it), q = questions(it)[qi], n = q?.options?.length || 0;
+    if (!n || q.multiSelect) return;
+    e.preventDefault();
+    const at = (q.options || []).findIndex((o) => o.label === qPicked(it, q)[0]);
+    pick(it, qi, at < 0 ? 0 : Math.max(0, Math.min(n - 1, at + (e.key === "ArrowDown" ? 1 : -1))));
+  }
 }
 /** Keys with nothing typed into: ⌘↵ sends the open session's waiting message, and the bare letters. */
 function keyBoard(e) {
