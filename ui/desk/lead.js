@@ -294,7 +294,7 @@ function deskCloseDialog() {
   const d = deskOf(deskCloseAsk);
   return `<div class="move-scrim"><div class="move-dialog end-dialog" role="alertdialog" aria-labelledby="dkc-title">
     <div class="move-title" id="dkc-title">Close ${esc(deskName(d))}?</div>
-    <div class="end-text">Its lead and its sessions close, each once it's done with what it's on. Nothing is deleted: it stays in All Desks under Closed, where you can look through its items and chats. A New Desk on its folder opens it again.</div>
+    <div class="end-text">Its lead and its sessions close, each once it's done with what it's on. Nothing is deleted: it stays in All Desks under Closed, where you can look through its items and chats. To open it again, start a New Desk on its folder and choose Reopen.</div>
     <div class="row-btns"><span class="grow"></span><button class="btn" data-act="desk-close-no">Cancel <kbd>Esc</kbd></button><button class="btn deny" data-act="desk-close-yes">Close Desk <kbd>↵</kbd></button></div>
   </div></div>`;
 }
@@ -311,7 +311,7 @@ async function deskCloseAnswer(yes) {
   } catch (e) { toast(String(e)); }
 }
 /** Where the lead's box was, on a closed Desk: that it's closed, and how it comes back. */
-const deskClosedLine = (d) => `<div class="dk-endlead dk-closedline"><p><b>${esc(deskName(d))}</b> is closed. Its items and chats stay here to look through; a New Desk on its folder opens it again.</p></div>`;
+const deskClosedLine = (d) => `<div class="dk-endlead dk-closedline"><p><b>${esc(deskName(d))}</b> is closed. Its items and chats stay here to look through. To open it again, start a New Desk on its folder and choose Reopen.</p></div>`;
 
 /** The project's sessions to run its Desk or take an item, leads first: [{ sid, name, sub, lead }]. */
 function deskSessionsOf(project, d = deskOf(project)) {

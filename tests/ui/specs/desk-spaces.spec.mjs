@@ -194,7 +194,8 @@ test("New Desk's Folder suggests each project's own folder once, never Cue's cop
 });
 
 // #1183: Folder suggests as you type: your recent folders holding what's typed, then the folders under the path typed.
-// Clicking one, or Tab, fills the box; what the box holds is the folder used, and Name follows it until you type one.
+// Clicking one, or Tab, fills the box; what the box holds is the folder used. Name is never filled in: only its hint
+// follows the folder.
 test("New Desk's Folder filters as you type, completes paths with Tab, and the box is the folder used", async ({ cue, page }) => {
   await cue.open("world-one-ask");
   await cue.change((st) => {
@@ -205,18 +206,19 @@ test("New Desk's Folder filters as you type, completes paths with Tab, and the b
   await page.locator(".nw-pop [data-desk-new-desk]").click();
   const folder = page.locator("#nd-folder"), name = page.locator("#nd-name"), opts = page.locator(".nd-drop [role=option]");
   await expect(folder).toHaveValue("/work/app");
-  await expect(name).toHaveValue("app");
+  await expect(name).toHaveValue("");
+  await expect(name).toHaveAttribute("placeholder", "app-feature");
   await expect(page.locator(".nd-drop")).toHaveCount(0);
   // Clicking in: all your recent folders; typing narrows them.
   await folder.click();
   await expect(opts.locator(".nd-pp")).toHaveText(["/work/app", "~/code/site", "/work/api-server"]);
   await folder.fill("api");
   await expect(opts.locator(".nd-pp")).toHaveText(["/work/api-server"]);
-  // Clicking one fills the box, closes the list, and Name follows.
+  // Clicking one fills the box, closes the list, and Name's hint follows.
   await opts.first().click();
   await expect(folder).toHaveValue("/work/api-server");
   await expect(page.locator(".nd-drop")).toHaveCount(0);
-  await expect(name).toHaveValue("api-server");
+  await expect(name).toHaveAttribute("placeholder", "api-server-feature");
   await expect(folder).toBeFocused();
   // A path typed: the folders under it (on this Mac). Tab fills the first, with a slash, and suggests its own.
   await folder.fill("~/code/api");
@@ -227,19 +229,20 @@ test("New Desk's Folder filters as you type, completes paths with Tab, and the b
   await expect(folder).toHaveValue("~/code/api-tools/");
   await expect(folder).toBeFocused();
   await expect(opts.locator(".nd-pp")).toHaveText(["~/code/api-tools/cli", "~/code/api-tools/lib"]);
-  await expect(name).toHaveValue("api-tools");
+  await expect(name).toHaveAttribute("placeholder", "api-tools-feature");
   // Enter on a highlighted one takes it; Esc closes just the list.
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(folder).toHaveValue("~/code/api-tools/cli");
   await expect(page.locator(".nd .nd-prog-t")).toContainText("Step 1 of 4");
-  await expect(name).toHaveValue("cli");
+  await expect(name).toHaveAttribute("placeholder", "cli-feature");
+  await expect(name).toHaveValue("");
   await folder.press("ArrowDown");
   await expect(page.locator(".nd-drop")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.locator(".nd-drop")).toHaveCount(0);
   await expect(page.locator(".nd")).toHaveCount(1);
-  // A Name of your own stays when the folder changes.
+  // The name you type stays when the folder changes.
   await name.fill("My tools");
   await folder.fill("/work/app");
   await expect(name).toHaveValue("My tools");
@@ -282,18 +285,85 @@ test("the name typed in New Desk is the created Desk's name, after every step", 
   expect(await page.evaluate((p) => state.desk.projects.find((d) => d.project === p)?.lead?.name, id)).toBe("my-desk-lead");
 });
 
-// #1183: with no name typed, Name is the folder's: two folders, two names; one an open Desk has already gets -2.
-test("New Desk names itself from the folder, never as an open Desk already is", async ({ cue, page }) => {
+// #1183: Name starts empty, never filled in from the folder; its hint is "<folder's last part>-feature", and Next waits
+// for a name. Folder's suggestions are paths, never a Desk or its name.
+test("New Desk's Name starts empty with a hint from the folder, and Next waits for a name", async ({ cue, page }) => {
   await cue.open("desk");
   await page.locator('.switch-view [data-view="desk"]').click();
   await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
-  await page.evaluate(() => { const d = state.desk.projects[0]; d.name = "notes"; d.closed = false; });
+  await cue.change((st) => { st.desk.projects[0].name = "Zed board"; });
   await page.locator(".dh-add").click();
-  const name = page.locator("#nd-name"), folder = page.locator("#nd-folder");
+  const name = page.locator("#nd-name"), folder = page.locator("#nd-folder"), next = page.locator(".nd-acts [type=submit]");
+  await expect(name).toHaveValue("");
   await folder.fill("/work/blog");
-  await expect(name).toHaveValue("blog");
+  await expect(name).toHaveAttribute("placeholder", "blog-feature");
   await folder.fill("/work/shop-app");
-  await expect(name).toHaveValue("shop-app");
-  await folder.fill("/work/notes");
-  await expect(name).toHaveValue("notes-2");
+  await expect(name).toHaveAttribute("placeholder", "shop-app-feature");
+  await expect(name).toHaveValue("");
+  await expect(next).toBeDisabled();
+  await name.fill("   ");
+  await expect(next).toBeDisabled();
+  await name.fill("my-desk");
+  await expect(next).toBeEnabled();
+  await name.fill("");
+  await expect(next).toBeDisabled();
+  // The suggestions: paths only.
+  await folder.fill("");
+  await folder.click();
+  const rows = page.locator(".nd-drop [role=option]");
+  await expect(rows.first()).toBeVisible();
+  for (const t of await rows.allTextContents()) expect(t).toMatch(/^(~|\/)/);
+  await expect(page.locator(".nd-drop")).not.toContainText("Zed board");
+});
+
+// #1183: two open Desks on one folder, each its own with the name typed.
+test("two New Desks on one folder are two Desks", async ({ cue, page }) => {
+  await cue.open("desk");
+  await page.locator('.switch-view [data-view="desk"]').click();
+  const made = [];
+  for (const n of ["my-desk", "my-other-desk"]) {
+    await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
+    await page.locator(".dh-add").click();
+    await page.locator("#nd-folder").fill("/work/cue");
+    await page.locator("#nd-name").fill(n);
+    await startDesk(page);
+    await expect(deskTitle(page)).toHaveText(n);
+    made.push(await page.evaluate(() => deskSelection()));
+  }
+  expect(made[0]).not.toBe(made[1]);
+  const open = await page.evaluate((ids) => ids.map((id) => { const d = state.desk.projects.find((x) => x.project === id); return [d.name, d.folder, !!d.closed]; }), made);
+  expect(open).toEqual([["my-desk", "/work/cue", false], ["my-other-desk", "/work/cue", false]]);
+});
+
+// #1183: a closed Desk on the folder isn't reused: Next makes a new Desk, and only its Reopen opens it again, as it was.
+test("a closed Desk on the folder: Next makes a new Desk, Reopen opens the closed one", async ({ cue, page }) => {
+  await cue.open("desk");
+  await page.locator('.switch-view [data-view="desk"]').click();
+  await cue.change((st) => { const d = st.desk.projects[0]; d.name = "Old desk"; d.folder = "/work/cue"; d.closed = true; });
+  const old = await page.evaluate(() => state.desk.projects[0].project);
+  await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
+  await page.locator(".dh-add").click();
+  const folder = page.locator("#nd-folder"), reopen = page.locator(".nd-reopen [data-nd-reopen]");
+  await folder.fill("/work/elsewhere");
+  await expect(reopen).toHaveCount(0);
+  await folder.fill("/work/cue");
+  await expect(reopen).toHaveText("Reopen Old desk");
+  await expect(page.locator(".nd-reopen")).toContainText("Next starts a new one");
+  await page.locator("#nd-name").fill("my-desk");
+  await startDesk(page);
+  await cue.called("desk_start", { folder: "/work/cue", name: "my-desk" });
+  expect(await cue.calls("desk_reopen")).toEqual([]);
+  const fresh = await page.evaluate(() => deskSelection());
+  expect(fresh).not.toBe(old);
+  await expect(deskTitle(page)).toHaveText("my-desk");
+  expect(await page.evaluate((id) => state.desk.projects.find((d) => d.project === id).closed, old)).toBe(true);
+  // Reopen: the closed one, as it was, under its own name.
+  await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
+  await page.locator(".dh-add").click();
+  await folder.fill("/work/cue/");
+  await reopen.click();
+  await cue.called("desk_reopen", { id: old });
+  await expect(page.locator(".nd")).toHaveCount(0);
+  await expect(deskTitle(page)).toHaveText("Old desk");
+  expect(await page.evaluate((id) => state.desk.projects.find((d) => d.project === id).closed, old)).toBe(false);
 });

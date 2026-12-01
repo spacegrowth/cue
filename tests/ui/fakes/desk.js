@@ -57,6 +57,18 @@ CueBridge.area("desk", (w) => {
       if (d.lead) d.lead.state = "ended";
       w.changed(); return { left: [] };
     },
+    // New Desk's Reopen (#1183, desk/hub/lead/mod.rs desk_reopen_closed): a closed Desk open again, its name kept, its
+    // lead back.
+    desk_reopen: ({ id }) => {
+      const d = desk().projects.find((x) => x.project === id);
+      if (!d?.closed) throw "that Desk isn't closed";
+      d.closed = false;
+      const sid = `lead-${id}-again`, leadName = `${d.name || id}-lead`;
+      w.state.sessions.push({ session_id: sid, name: leadName, project: d.workspace_project || id, cwd: d.folder || "", harness: "claude", hosted: true, agent_pid: 9000003, state: "idle", since_ms: w.now(), thread: [], team: [], segments: [], queued: null, prompt: "" });
+      d.lead = { sid, name: leadName, state: "live" }; join(id, sid);
+      w.changed();
+      return { id, project: id, sid };
+    },
     // Old working folders (desk_copies.rs): How work lands lists them (a Desk's `old_copies` in the world, as the
     // hub finds them); yes removes them.
     desk_old_copies_list: ({ desk: id }) => deskOf(id).old_copies || { copies: [], kb: 0 },

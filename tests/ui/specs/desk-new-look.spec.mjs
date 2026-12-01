@@ -15,6 +15,8 @@ async function openSheet(page, cue, fake = {}) {
   await page.locator(".dh-add").click();
   const sheet = page.locator(".nd");
   await expect(sheet).toBeVisible();
+  // Name starts empty and Next waits for one (#1183).
+  await sheet.locator("#nd-name").fill("my-desk");
   return sheet;
 }
 /** A settings row on steps 2 to 4 (lands.js ldfQ), by its key. */
@@ -269,9 +271,12 @@ test("closing and opening the sheet again leaves nothing of the last look behind
   await page.locator(".dh-add").click();
   const folder = await sheet.locator("#nd-folder").inputValue();
   expect(folder).not.toBe("/work/shop-web");
+  await expect(sheet.locator("#nd-name")).toHaveValue("");
   await expect(sheet.locator(".nd-look-found")).toBeVisible();
   await answered(page, "/work/shop-web", "github");
   await expect(sheet.locator(".nd-look-found .nd-lk-hd")).not.toContainText("shop-web");
+  await expect(go(sheet)).toBeDisabled();
+  await sheet.locator("#nd-name").fill("my-desk");
   await expect(go(sheet)).toBeEnabled();
   expect((await cue.calls("desk_look_rows")).filter((c) => c.args.folder === "/work/shop-web")).toEqual([]);
 });

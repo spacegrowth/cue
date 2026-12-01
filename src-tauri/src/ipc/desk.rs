@@ -49,6 +49,17 @@ pub(crate) async fn desk_start(hub: State<'_, Arc<Hub>>, folder: String, trust: 
     with_hub(&hub, move |h| desk_start_on(h, &machine, &folder, trust.unwrap_or(false), name.as_deref(), agent)).await?
 }
 
+/// Closed Desk `id` opened again (New Desk's "Reopen <name>", #1183): its lead back, here or on its machine.
+/// Returns { id, project: id, sid }.
+#[tauri::command]
+pub(crate) async fn desk_reopen(hub: State<'_, Arc<Hub>>, id: String, trust: Option<bool>, agent: Option<String>) -> Result<serde_json::Value, String> {
+    let agent = match agent.as_deref() {
+        None => crate::hosted::Agent::Claude,
+        Some(a) => crate::hosted::Agent::named(a).ok_or_else(|| format!("unknown agent: {a}"))?,
+    };
+    with_hub(&hub, move |h| crate::desk::hub::lead::desk_reopen_closed(h, &id, trust.unwrap_or(false), agent)).await?
+}
+
 /// Your answer to Ask me before for `project` (a workspace project): `kinds` ticked, or None for "Not now".
 #[tauri::command]
 pub(crate) async fn ask_before_set(hub: State<'_, Arc<Hub>>, project: String, kinds: Option<Vec<String>>) -> Result<Vec<&'static str>, String> {

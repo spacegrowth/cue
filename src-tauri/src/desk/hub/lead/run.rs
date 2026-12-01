@@ -53,7 +53,7 @@ impl Hub {
     /// parked. Resume claims the project until `desk_claim_done`; words that come meanwhile (or while a lead starts
     /// or changes) are held, and sent then (Wait). An error when there's no lead, or it has ended.
     pub(crate) fn desk_claim(&self, project: &str, text: &str, said: crate::sessions::Said) -> Result<DeskClaim, String> {
-        // A closed Desk's lead isn't woken (#1144): a New Desk on its folder opens it again.
+        // A closed Desk's lead isn't woken (#1144): New Desk's Reopen on its folder opens it again.
         if crate::desk::hub::core::close::is_closed(project) {
             return Err("the Desk is closed".into());
         }

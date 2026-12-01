@@ -218,38 +218,39 @@ fn closing_a_desk_closes_its_sessions_at_a_safe_point_keeps_everything_and_a_new
     w.advance(crate::desk::hub::core::close::CLOSE_AGAIN_MS);
     assert!(w.hub().session_origin(&busy).is_none(), "closed once its turn ended");
 
-    // Kept across a restart, and a New Desk on its folder brings it back, the same Desk with its items.
+    // Kept across a restart; a New Desk on its folder is a new Desk (#1183), and Reopen brings it back, the same Desk
+    // with its items and its name.
     w.relaunch();
     assert_eq!(desk(&w, &a)["closed"], true);
-    let (again, _) = start(&w, "Close me");
-    assert_eq!(again, a, "the closed Desk opens again rather than a new one");
+    let (fresh, _) = start(&w, "Close me");
+    assert_ne!(fresh, a, "a New Desk never reuses the closed one");
+    assert_eq!(desk(&w, &a)["closed"], true, "and leaves it closed");
+    let r = crate::desk::hub::lead::desk_reopen_closed(w.hub(), &a, true, crate::hosted::Agent::Claude).unwrap();
+    assert_eq!(r["id"], a.as_str());
     let d = desk(&w, &a);
     assert_eq!(d["closed"], false);
     assert_eq!(d["paused"]["on"], false);
     assert_eq!(d["items"][0]["id"], kept.id);
+    assert_eq!(d["name"], "Close me");
+    // An open Desk isn't "reopened".
+    assert!(crate::desk::hub::lead::desk_reopen_closed(w.hub(), &a, true, crate::hosted::Agent::Claude).is_err());
 }
 
 #[test]
-fn a_new_desk_on_a_closed_desks_folder_takes_the_name_typed() {
-    let mut w = World::new();
+fn a_new_desk_on_a_closed_desks_folder_is_a_new_desk_with_the_name_typed() {
+    let w = World::new();
     let (a, lead_a) = start(&w, "Old name");
     ends(&w, &lead_a, "Running it.");
     w.hub().desk_close(&a).unwrap();
     w.settle();
+    // Two open Desks on the same folder, each its own, each with the name typed; the closed one stays closed.
+    let (b, _) = start(&w, "my-desk");
+    let (c, _) = start(&w, "my-desk-2");
+    assert!(b != a && c != a && b != c);
+    assert_eq!(w.hub().desk_name(&b), "my-desk");
+    assert_eq!(w.hub().desk_name(&c), "my-desk-2");
+    assert_eq!(desk(&w, &b)["lead"]["name"], "my-desk-lead");
     assert_eq!(desk(&w, &a)["closed"], true);
-    // New Desk on the same folder, named "my-desk": the closed Desk opens again, under the name typed.
-    let (again, _) = start(&w, "my-desk");
-    assert_eq!(again, a);
-    assert_eq!(w.hub().desk_name(&a), "my-desk");
-    assert_eq!(desk(&w, &a)["name"], "my-desk");
-    // Its lead, back from before, goes by the new name too.
-    assert_eq!(desk(&w, &a)["lead"]["name"], "my-desk-lead");
-    w.relaunch();
-    assert_eq!(w.hub().desk_name(&a), "my-desk", "kept across a restart");
-    // Opened with no name, or the name it has: it keeps its name.
-    w.hub().desk_close(&a).unwrap();
-    w.settle();
-    let r = crate::ipc::desk_start_named(w.hub(), &w.home().to_string_lossy(), true, None).unwrap();
-    assert_eq!(r["id"], a);
-    assert_eq!(w.hub().desk_name(&a), "my-desk");
+    assert_eq!(w.hub().desk_name(&a), "Old name");
+    assert_eq!(desk(&w, &b)["folder"], desk(&w, &a)["folder"]);
 }

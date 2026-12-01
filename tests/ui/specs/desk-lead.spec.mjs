@@ -792,17 +792,19 @@ test("+ New is a menu: New session as before, New Desk asks a project and a name
   await expect(sheet.locator("#nd-name")).toBeFocused();
   await expect(sheet.locator(".nd-agent .seg button")).toHaveText(["Claude Code", "Codex", "Pi"]);
   await expect(sheet.locator('[data-nd-agent="claude"]')).toHaveAttribute("aria-pressed", "true");
-  // Folder suggests your recent folders, Cue's own list (#1183): the name first, its folder muted beside it.
+  // Folder suggests your recent folders, Cue's own list (#1183): their paths only, never a Desk's name.
   const folder = sheet.locator("#nd-folder"), opts = sheet.locator(".nd-drop [role=option]");
   await folder.click();
   await expect(opts.filter({ hasText: "/work/notes" })).toHaveCount(1);
   await expect(opts.filter({ hasText: "/work/blog" })).toHaveCount(1);
   const notes = opts.filter({ hasText: "/work/notes" });
-  expect(await notes.locator(".nd-pp").evaluate((el) => getComputedStyle(el).color)).not.toBe(await notes.locator(".nd-pn").evaluate((el) => getComputedStyle(el).color));
+  await expect(notes).toHaveText("/work/notes");
   await notes.click();
   await expect(sheet.locator(".nd-drop")).toHaveCount(0);
   await expect(folder).toHaveValue("/work/notes");
-  await expect(sheet.locator("#nd-name")).toHaveValue("notes");
+  // Name stays empty, its hint from the folder.
+  await expect(sheet.locator("#nd-name")).toHaveValue("");
+  await expect(sheet.locator("#nd-name")).toHaveAttribute("placeholder", "notes-feature");
   // Keys: ↓ in Folder opens its list, Esc closes just the list, the sheet stays.
   await page.keyboard.press("ArrowDown");
   await expect(opts.filter({ hasText: "/work/notes" })).toHaveCount(1);

@@ -2,7 +2,8 @@
 //! settings stay. The Desk is paused (desk/hub/away/pause.rs), so nothing new starts and nothing is sent to its
 //! sessions, and its lead and every session on it close, each at a safe point: at once when it isn't working or asking
 //! you something, else when that's over. A closed Desk leaves the top bar and the Desks menu and stays in All Desks,
-//! marked closed, opened to look through only. A New Desk on its folder opens it again (desk/hub/lead/mod.rs).
+//! marked closed, opened to look through only. New Desk's Reopen on its folder opens it again (#1183,
+//! desk/hub/lead/mod.rs desk_reopen_closed); a New Desk itself is always a new one.
 //! Kept in config.json (`desk.closed`: { <desk id>: { since } }), so it holds across a restart.
 
 use crate::desk::hub::prelude::*;
@@ -84,7 +85,7 @@ impl Hub {
         self.later(CLOSE_AGAIN_MS, move |h| h.desk_close_again(&id, tries + 1));
     }
 
-    /// Desk `id` open again (a New Desk on its folder): no longer closed, and its pause lifted, so what was held goes.
+    /// Desk `id` open again (New Desk's Reopen on its folder): no longer closed, and its pause lifted, so what was held goes.
     pub(crate) fn desk_reopen(&self, id: &str) -> Result<(), String> {
         let was = crate::config::update_with("desk.closed", |c| {
             let mut map = c.pointer("/desk/closed").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
@@ -96,17 +97,5 @@ impl Hub {
         }
         self.changed();
         Ok(())
-    }
-
-    /// The closed Desk for folder `dir` on `machine` ("" for this Mac), if there is one: its id.
-    pub(crate) fn desk_closed_at(&self, dir: &str, machine: &str) -> Option<String> {
-        let workspace = crate::model::project_at(dir, "");
-        self.read(|st| {
-            let mut spaces: Vec<_> = st.desk.spaces.values().filter(|d| d.folder == dir && d.machine == machine && is_closed(&d.id)).map(|d| d.id.clone()).collect();
-            spaces.sort();
-            spaces.into_iter().next()
-                // A Desk from before Desks had their own records goes by its project's name.
-                .or_else(|| (machine.is_empty() && is_closed(&workspace) && !st.desk.spaces.contains_key(&workspace)).then(|| workspace.clone()))
-        })
     }
 }

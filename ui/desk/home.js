@@ -134,7 +134,7 @@ const ND_STEPS = ["Folder and name", "Tests and checks", "When it's done", "Crew
 const ND_USUAL = { where: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3 };
 /** Folder's suggestions, Cue's own list under the box (#1183): your recent folders, whether the list is open, what
  *  it was opened for, the row the arrow keys are on (-1 none), and whether you typed a Name of your own. */
-let ndCs = [], ndDrop = false, ndQ = "", ndSel = -1, ndNameMine = false, ndRefocus = false;
+let ndCs = [], ndDrop = false, ndQ = "", ndSel = -1, ndRefocus = false;
 /** The project folder a folder belongs to (#1145): one of Cue's copies (a Desk item's or an agent's, under
  *  <checkout>/.claude/worktrees/<name>, or a landing's inside <checkout>/.git/) is its checkout's; any other folder is
  *  itself. */
@@ -159,7 +159,7 @@ function ndChoices() {
 function deskNewOpen() {
   newMenuOpen = false;
   const cs = ndCs = ndChoices();
-  ndSel = -1; ndDrop = false; ndQ = ""; ndNameMine = false; ndDisk = { q: null, list: [] };
+  ndSel = -1; ndDrop = false; ndQ = ""; ndDisk = { q: null, list: [] };
   ndAgent = newAgent;
   ndMachine = "";
   if (typeof machinesList !== "undefined" && machinesList === null && typeof loadMachines === "function") loadMachines();
@@ -171,7 +171,8 @@ function deskNewOpen() {
     <div class="nd-prog"></div>
     <div class="nd-s1"><div class="nd-mach"></div>
     <label class="nd-l" for="nd-folder">Folder</label><div class="nd-fwrap"><input class="nd-f" id="nd-folder" required spellcheck="false" autocomplete="off" placeholder="~/path/to/folder" role="combobox" aria-autocomplete="list" aria-controls="nd-sugs" aria-expanded="false" value="${esc(cs[0] ? homeless(cs[0].folder) : "")}"/></div>
-    <label class="nd-l" for="nd-name">Name</label><input class="nd-f" id="nd-name" required maxlength="80" spellcheck="false" autocomplete="off" value="${esc(cs[0] ? ndNameOf(cs[0].folder) : "")}"/>
+    <div class="nd-reopen"></div>
+    <label class="nd-l" for="nd-name">Name</label><input class="nd-f" id="nd-name" required maxlength="80" spellcheck="false" autocomplete="off" placeholder="${esc(ndNameHint(cs[0]?.folder))}" value=""/>
     <span class="nd-l" id="nd-agent-label">Agent</span><div class="nd-agent" role="group" aria-labelledby="nd-agent-label"></div>
     <div class="nd-look-at"></div></div>
     <div class="nd-sn" hidden></div>
@@ -179,6 +180,7 @@ function deskNewOpen() {
   document.body.append(ndEl);
   ndAgentDraw();
   ndMachDraw();
+  ndReopenDraw();
   ndLookStart(cs[0] ? homeless(cs[0].folder) : "");
   ndDraw();
   if (!agentsAvail) invoke("agents_installed").then((a) => { agentsAvail = a?.length ? a : ["claude"]; if (ndEl?.isConnected) ndAgentDraw(); }, () => {});
@@ -193,21 +195,41 @@ function ndAgentDraw() {
   const row = ndEl?.querySelector(".nd-agent");
   if (row) row.innerHTML = `<div class="seg">${agents.map((a) => `<button type="button" class="${ndAgent === a ? "on" : ""}" data-nd-agent="${esc(a)}" aria-pressed="${ndAgent === a}">${esc(agentName(a))}</button>`).join("")}</div>`;
 }
-/** A suggestion's line: its name, then its folder, muted. */
-const ndOpt = (c) => `<span class="nd-pn">${esc(c.name)}</span><span class="nf-hint nd-pp">${esc(homeless(c.folder))}</span>`;
+/** A suggestion's line: the folder's path, nothing else (#1183): never a Desk or its name. */
+const ndOpt = (c) => `<span class="nd-pp">${esc(homeless(c.folder))}</span>`;
 /** The folder in Folder, as the Desk uses it: no spaces around it, no slash at its end. */
 const ndFolder = () => (ndEl?.querySelector("#nd-folder")?.value.trim() || "").replace(/(.)\/+$/, "$1");
 const ndNorm = (p) => homeless(String(p || "").trim()).replace(/(.)\/+$/, "$1");
-/** The Desk's name for a folder: a recent one's project, else the folder's own name; with -2, -3… when an open Desk
- *  has that name already (#1183), so two Desks never start under one name. */
-function ndNameOf(folder) {
-  const f = ndNorm(folder), c = ndCs.find((x) => ndNorm(x.folder) === f);
-  const base = c ? projLabel(c.project) : f.split("/").pop() || "";
-  if (!base) return "";
-  const taken = new Set((state.desk?.projects || []).filter((d) => !d.closed).map((d) => String(d.name || "").toLowerCase()));
-  let n = base;
-  for (let i = 2; taken.has(n.toLowerCase()); i++) n = `${base}-${i}`;
-  return n;
+/** Name's hint for a folder (#1183): "<its last part>-feature". Name itself starts empty and is only what you type. */
+function ndNameHint(folder) {
+  const last = ndNorm(folder).split("/").filter(Boolean).pop();
+  return last && last !== "~" ? `${last}-feature` : "my-feature";
+}
+/** The closed Desks on the folder in the box, on the machine picked (#1183): each one's Reopen, the only way New Desk
+ *  opens a closed Desk again; Next always makes a new one. */
+function ndClosedHere() {
+  const f = ndFolder() && ndNorm(ndFolder());
+  return f ? (state.desk?.projects || []).filter((d) => d.closed && d.folder && ndNorm(d.folder) === f && (d.machine || "") === ndMachine) : [];
+}
+function ndReopenDraw() {
+  const box = ndEl?.querySelector(".nd-reopen");
+  if (!box) return;
+  const ds = ndClosedHere();
+  box.innerHTML = ds.length ? `<span class="nd-ro-t">${ds.length === 1 ? "A closed Desk is on this folder." : "Closed Desks are on this folder."} Next starts a new one.</span>${ds.map((d) => `<button type="button" class="btn small" data-nd-reopen="${esc(d.project)}"${ndBusy ? " disabled" : ""}>Reopen ${esc(deskName(d))}</button>`).join("")}` : "";
+}
+/** Reopen: that closed Desk opens again as it was, its name kept, its lead back. */
+async function ndReopen(id) {
+  if (ndBusy || deskStarting) return;
+  ndBusy = true; deskStarting = true;
+  ndReopenDraw(); ndLookFoot();
+  let r = null;
+  try {
+    r = await invoke("desk_reopen", { id, agent: ndAgent });
+    if (r?.project) { view = "desk"; deskSelect(r.id || r.project); deskOpen = null; deskTab = "lead"; deskChatEnd = true; }
+  } catch (e) { toast(`Couldn't reopen the Desk: ${e}`); }
+  ndBusy = false; deskStarting = false;
+  if (r?.project) deskNewClose(); else { ndReopenDraw(); ndLookFoot(); }
+  renderMain();
 }
 /** Folders under the path typed, on this Mac only (folders_under, as + New session's Folder does): never another
  *  machine's, which aren't on this Mac. The last list read stays while the next comes, only what still fits. */
@@ -223,11 +245,11 @@ function ndDiskFolders(q) {
 /** Folder's suggestions (#1183): your recent folders (on the machine picked) holding what's typed, then the folders
  *  under the path typed. Just clicked into, all your recent folders. */
 function ndSuggest() {
-  const recent = ndMachine ? machineFolders(ndMachine).map((f) => ({ folder: f, name: f.replace(/\/+$/, "").split("/").pop() })) : ndCs.map((c) => ({ folder: c.folder, name: projLabel(c.project) }));
+  const recent = (ndMachine ? machineFolders(ndMachine) : ndCs.map((c) => c.folder)).map((folder) => ({ folder }));
   const q = ndQ.trim().toLowerCase(), qn = ndNorm(ndQ);
   const out = q ? recent.filter((c) => (c.folder.toLowerCase().includes(q) || homeless(c.folder).toLowerCase().includes(q)) && ndNorm(c.folder) !== qn) : recent;
   const seen = new Set(out.map((c) => ndNorm(c.folder)));
-  for (const f of ndDiskFolders(ndQ.trim())) if (!seen.has(ndNorm(f))) { seen.add(ndNorm(f)); out.push({ folder: f, name: f.split("/").pop() }); }
+  for (const f of ndDiskFolders(ndQ.trim())) if (!seen.has(ndNorm(f))) { seen.add(ndNorm(f)); out.push({ folder: f }); }
   return out;
 }
 function ndSugHtml() {
@@ -247,13 +269,21 @@ function ndSugDraw() {
 /** Opens Folder's suggestions for `q` ("" for all your recent folders), none highlighted. */
 function ndSugOpen(q) { ndDrop = true; ndQ = q; ndSel = -1; ndSugDraw(); }
 function ndSugClose() { if (!ndDrop) return; ndDrop = false; ndSel = -1; ndSugDraw(); }
-/** Folder holds `f` now: the name follows it unless you typed one; the look starts again. */
+/** The name typed in Name: the Desk's name, never filled in for you (#1183). */
+const ndNameTyped = () => (ndEl?.querySelector("#nd-name")?.value || "").trim();
+/** The folder changed: Name's hint and the closed Desks' Reopen follow it. */
+function ndFolderChanged() {
+  const name = ndEl?.querySelector("#nd-name");
+  if (name) name.placeholder = ndNameHint(ndFolder());
+  ndReopenDraw();
+}
+/** Folder holds `f` now: Name's hint and Reopen follow it; the look starts again. */
 function ndFolderSet(f, look = true) {
-  const box = ndEl?.querySelector("#nd-folder"), name = ndEl?.querySelector("#nd-name");
+  const box = ndEl?.querySelector("#nd-folder");
   if (!box) return;
   const was = ndFolder();
   box.value = f;
-  if (name && !ndNameMine) name.value = ndNameOf(f);
+  ndFolderChanged();
   ndRefocus = true; box.focus(); ndRefocus = false;
   box.setSelectionRange(f.length, f.length);
   if (look && ndFolder() !== was) ndLookStart(ndFolder());
@@ -478,7 +508,7 @@ function ndLookFoot() {
   const L = ndLook, looking = !!L && !L.look && !L.err;
   if (ndStep === 1) {
     const left = looking ? `<button type="button" class="nd-lk" data-nd-skip${ndBusy ? " disabled" : ""}>Skip, use the usual settings</button>` : "";
-    f.innerHTML = `${left}<span class="grow"></span><button type="button" class="btn" data-nd-close>Cancel</button><button class="btn primary" type="submit"${looking || ndBusy ? " disabled" : ""}>${ndBusy ? "Starting…" : "Next"}</button>`;
+    f.innerHTML = `${left}<span class="grow"></span><button type="button" class="btn" data-nd-close>Cancel</button><button class="btn primary" type="submit"${looking || ndBusy || !ndNameTyped() ? " disabled" : ""}>${ndBusy ? "Starting…" : "Next"}</button>`;
   } else f.innerHTML = `<button type="button" class="btn" data-nd-back${ndBusy ? " disabled" : ""}>Back</button><span class="grow"></span><button class="btn primary" type="submit"${ndBusy ? " disabled" : ""}>${ndStep > 4 ? (ndBusy ? "Starting…" : "Start Desk") : "Next"}</button>`;
 }
 /** The settings to start with: the look's, with each row's current choice and steps folded in. A step's "[Lint] "
@@ -527,6 +557,8 @@ if (typeof window !== "undefined") {
       const agent = e.target.closest("[data-nd-agent]");
       if (agent) { ndAgent = agent.dataset.ndAgent; ndAgentDraw(); return; }
       if (e.target.closest("[data-nd-skip]")) return deskNewStart(true);
+      const ro = e.target.closest("[data-nd-reopen]");
+      if (ro) return ndReopen(ro.dataset.ndReopen);
       const go = e.target.closest("[data-nd-goto], [data-nd-back]");
       if (go) return ndGo(go.dataset.ndGoto ? +go.dataset.ndGoto : ndStep - 1);
       const at = e.target.closest("[data-nd-at]");
@@ -544,20 +576,20 @@ if (typeof window !== "undefined") {
     if (!input) return;
     if (input.checked) deskCloseSelected.add(input.dataset.deskCloseSession); else deskCloseSelected.delete(input.dataset.deskCloseSession);
   });
-  // Typing a folder starts a new look once you stop; the name typed is the one the look says; edited steps are yours.
+  // Typing a folder starts a new look once you stop; the name typed is the Desk's, and Next waits for one.
   document.addEventListener("input", (e) => {
     if (!ndEl?.isConnected || !ndEl.contains(e.target)) return;
     if (e.target.id === "nd-folder") {
       ndSugOpen(e.target.value);
-      const name = ndEl.querySelector("#nd-name");
-      if (name && !ndNameMine) name.value = ndNameOf(e.target.value);
+      ndFolderChanged();
       if (!ndMachine) ndLookSoon();
     } else if (e.target.id === "nd-name") {
-      ndNameMine = !!e.target.value.trim(); const hd = ndEl.querySelector(".nd-look:not(.nd-look-err) .nd-lk-hd span:not(.nd-ic)"); if (hd && ndLook) hd.textContent = ndLook.look ? `How ${ndLookName()} builds, checks and lands` : `Working out how ${ndLookName()} builds, checks and lands…`; }
+      ndLookFoot(); const hd = ndEl.querySelector(".nd-look:not(.nd-look-err) .nd-lk-hd span:not(.nd-ic)"); if (hd && ndLook) hd.textContent = ndLook.look ? `How ${ndLookName()} builds, checks and lands` : `Working out how ${ndLookName()} builds, checks and lands…`; }
   });
   document.addEventListener("change", (e) => {
     if (!ndEl?.isConnected || e.target.id !== "nd-machine") return;
     ndMachine = e.target.value;
+    ndReopenDraw();
     ndLookStart(ndFolder());
   });
   // Clicking into Folder: your recent folders under it. Clicking a suggestion leaves the cursor in Folder.

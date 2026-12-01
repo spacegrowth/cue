@@ -59,13 +59,15 @@
 .nd-f { box-sizing: border-box; width: 100%; height: 38px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: var(--radius-btn); background: var(--panel); color: var(--ink); font: var(--type-body) var(--sans); }
 .nd-f:focus { border-color: var(--ink); outline: none; }
 /* Folder's suggestions (#1183): Cue's own list under the box (New session's), your recent folders and the folders under
-   the path typed; the name first, its folder muted. */
+   the path typed, as paths only. */
 .nd-fwrap { position: relative; }
-.nd-pn { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.nd-drop .nd-pp { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--type-small); line-height: var(--type-small-lh); }
+.nd-drop .nd-pp { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Closed Desks on the folder (#1183): a line saying Next starts a new one, and each one's Reopen. */
+.nd-reopen:empty { display: none; }
+.nd-reopen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
+.nd-reopen .nd-ro-t { flex: 1 1 100%; }
 .nd-drop { max-height: 240px; border-radius: var(--radius-tray); }
 .nd-drop .nf-dopt { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font: var(--type-body) var(--sans); }
-.nd-drop .nf-dopt.on .nd-pp { color: inherit; opacity: .75; }
 /* The one Folder holds now. */
 .nd-drop .nf-dopt[aria-selected="true"]:not(.on) { background: var(--panel-2); }
 .nd-hint { margin-top: 8px; color: var(--muted); font-size: var(--type-body); }
