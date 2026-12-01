@@ -1,7 +1,7 @@
 {
   "name": "cue",
   "private": true,
-  "version": "0.1.88",
+  "version": "0.1.89",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
