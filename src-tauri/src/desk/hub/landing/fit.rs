@@ -182,7 +182,8 @@ pub(crate) fn start_note(st: &mut Store, id: &str, now: u64) -> bool {
 /// it, or `o` is where the Desk lands).
 pub(crate) fn on_instead(st: &Store, id: &str, o: &crate::desk::OnMachine) -> Option<(crate::desk::OnMachine, String)> {
     let it = st.desk.item(id)?;
-    if it.start_on.is_some() {
+    // Routed to another repository (#1182): the Desk's landing machine has no clone of it to start in.
+    if it.start_on.is_some() || it.in_repo.is_some() {
         return None;
     }
     let landing = lands_on(st, &it.project);

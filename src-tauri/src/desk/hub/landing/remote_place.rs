@@ -17,12 +17,23 @@ pub(crate) fn desk_folder_on(st: &Store, desk: &str, machine: &str) -> Option<St
     crate::desk::machine_pref::of(desk).folder(machine).map(str::to_string).or_else(|| st.desk.spaces.get(desk).and_then(|d| d.machine_folders.get(machine).cloned()))
 }
 
+/// The folder of repository `r`'s clone on `machine` (#1182), as a route to it there last named it (`in:`) or a session
+/// of it last started there: kept per repository, apart from its Desk's own clone there.
+pub(crate) fn repo_folder_on(r: &crate::desk::InRepo, machine: &str) -> Option<String> {
+    crate::desk::machine_pref::of(&r.project).folder(machine).map(str::to_string)
+}
+
 /// Where a new session for item `it` starts (#597): None on this Mac, else the machine and its clone's folder there.
 /// The lead's `on:` first, then where you chose for it, then where its Desk's sessions start. Err: why it can't start
 /// there (no folder known for that machine), as the item says.
 pub(crate) fn start_place(st: &Store, it: &DeskItem) -> Result<Option<OnMachine>, String> {
     if let Some(o) = &it.on_machine {
         return Ok((!o.machine.is_empty()).then(|| o.clone()));
+    }
+    // Routed to another repository and not sent to a machine by name (#1126, #1182): its checkout on this Mac, never a
+    // machine its Desk spreads to, where the folder is a clone of the Desk's own repository.
+    if it.in_repo.is_some() {
+        return Ok(None);
     }
     let m = match (&it.start_on, st.desk.run.start_machine.get(&it.id)) {
         (Some(m), _) => m.clone(),
@@ -201,7 +212,10 @@ fn folder_free(st: &Store, id: &str, to: &str) -> Result<(), String> {
 /// the route is made (Some: what to set; a route to new without `on:` starts it where you chose, else where the Desk's
 /// sessions start; `on: this Mac` here). Your choice on the item wins, and a Desk's first item on a machine waits for
 /// you: the lead asks you, then gives the folder there (`in:`). Err: why it's refused, as the lead is told.
-pub(crate) fn route_on(st: &Store, project: &str, id: &str, to: &str, on: Option<&str>, in_dir: Option<&str>) -> Result<Option<Option<OnMachine>>, String> {
+/// `repo`: the repository it works in when that's another than the Desk's (#1182: this route's `repo:`, else the
+/// item's): on a machine, the folder is that repository's clone there, never the Desk's.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn route_on(st: &Store, project: &str, id: &str, to: &str, on: Option<&str>, in_dir: Option<&str>, repo: Option<&crate::desk::InRepo>) -> Result<Option<Option<OnMachine>>, String> {
     let Some(it) = st.desk.item(id).filter(|i| i.project == project) else { return Ok(None) };
     let fresh = to.eq_ignore_ascii_case("new");
     let pick = it.start_on.as_deref();
@@ -238,8 +252,16 @@ pub(crate) fn route_on(st: &Store, project: &str, id: &str, to: &str, on: Option
         return Err(format!("Refused: Cue has no machine called {on}, so #{id} wasn't routed. Its machines: {known}. Route it again with one of them, or without on: to start it on this Mac."));
     };
     let shown = crate::machines::display_name(&m.name);
-    let known = desk_folder_on(st, project, &m.name);
+    let known = match repo {
+        Some(r) => repo_folder_on(r, &m.name),
+        None => desk_folder_on(st, project, &m.name),
+    };
     let given = in_dir.map(|f| f.trim().trim_end_matches('/').to_string()).filter(|f| !f.is_empty());
+    // Another repository with no clone known there (#1182): the lead names it; the Desk's own folder there is another
+    // repository's.
+    if let (Some(r), None, None) = (repo, &known, &given) {
+        return Err(format!("Refused: #{id} works in {}, and Cue doesn't know where its clone is on {shown} (the Desk's folder there is another repository's), so #{id} wasn't routed. Route it again with | on: {shown} | in: <the folder of {}'s clone there>; if it isn't there yet, Cue downloads it into that folder first.", r.repo, r.project));
+    }
     // The Desk's first item there: you're asked first, and you say where its clone is.
     if known.is_none() && given.is_none() {
         return Err(format!("Refused: this Desk hasn't used {shown} yet, so #{id} wasn't routed. Ask the user first (ASK: #{id} | Start it on {shown}, in <the folder of this repository's clone there>? If the project isn't there yet, Cue downloads it into that folder first. | Yes | No, this Mac). Once they say yes, route it again with | on: {shown} | in: <folder there>."));

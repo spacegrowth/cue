@@ -213,7 +213,8 @@ impl Hub {
         let here = self.read(|st| crate::desk::hub::landing::lands_on::here_starts_of(st, fx));
         asked.extend(here.into_iter().map(|(id, project, folder, to)| (id, project, String::new(), folder, to)));
         for (id, project, machine, folder, to) in asked {
-            let Some((onto, remote, at)) = self.remote_branch_of(&project) else { continue };
+            let repo = self.read(|st| st.desk.item(&id).and_then(|i| i.in_repo.clone()));
+            let Some((onto, remote, at)) = self.remote_branch_for(&project, repo.as_ref()) else { continue };
             // On the landing machine its main line is right there; anywhere else, the landing machine's main as sent.
             let base = if machine == at { onto.clone() } else { crate::desk::hub::landing::lands_on::landed_ref(&onto) };
             let r = RemoteWork { machine: machine.clone(), folder: folder.clone(), branch: format!("desk/{id}"), remote: remote.clone(), onto: onto.clone(), base, ..Default::default() };
@@ -242,9 +243,15 @@ impl Hub {
     /// pushed to ("" when none: nothing goes there now, #1020), and the machine it lands on ("" for this Mac). However
     /// its items work on this Mac (#1019): in the shared folder too, else a DONE there went to check with nothing of it.
     pub(crate) fn remote_branch_of(&self, project: &str) -> Option<(String, String, String)> {
-        let p = self.landing_place(project).ok()?;
+        self.remote_branch_for(project, None)
+    }
+
+    /// `remote_branch_of`, for an item routed to another repository on this Mac (`repo`, #1182): that repository's main
+    /// line here, landed as its own project lands.
+    pub(crate) fn remote_branch_for(&self, project: &str, repo: Option<&crate::desk::InRepo>) -> Option<(String, String, String)> {
+        let p = self.landing_place_for(project, repo).ok()?;
         let here = p.machine.is_empty();
-        let l = crate::desk::lands::lands_of(project, if here { &p.folder } else { "" });
+        let l = crate::desk::lands::lands_of(repo.map_or(project, |r| r.project.as_str()), if here { &p.folder } else { "" });
         if l.how == "owner" || l.how == "pr" {
             return None;
         }
@@ -264,13 +271,15 @@ impl Hub {
         }
         let keep = self.read(|st| copies_kept_on(st, machine, id));
         let branch = format!("desk/{id}");
+        // Routed to another repository (#1182): its clone there, from that repository's main here.
+        let repo = self.read(|st| st.desk.item(id).and_then(|i| i.in_repo.clone()));
         // The Desk lands it (#1020): the copy is cut from the landing machine's main, sent there first over Cue's link.
-        if let Some((onto, _, at)) = self.remote_branch_of(project) {
+        if let Some((onto, _, at)) = self.remote_branch_for(project, repo.as_ref()) {
             let there = remote_of(machine, folder, &onto).unwrap_or_default();
             let from = if machine == at {
                 onto.clone()
             } else {
-                match self.desk_sync_to(project, machine, folder) {
+                match self.sync_to(project, repo.as_ref(), machine, folder) {
                     Ok(Some(r)) => r,
                     Ok(None) => onto.clone(),
                     Err(e) if there.is_empty() => return Err(format!("Cue couldn't bring {} up to the latest main: {e}", if machine.is_empty() { "this Mac".to_string() } else { crate::machines::display_name(machine) })),
@@ -283,9 +292,10 @@ impl Hub {
             return crate::desk::hub::landing::remote_setup::own_copy(machine, folder, id, &branch, &there, &from, &keep);
         }
         // By pull request or by you, in copies: cut from the shared remote's main, as before.
-        let Some(local) = self.desk_folder(project) else { return Ok(folder.to_string()) };
+        let Some(local) = repo.as_ref().map(|r| r.repo.clone()).or_else(|| self.desk_folder(project)) else { return Ok(folder.to_string()) };
+        let lands_project = repo.as_ref().map_or(project, |r| r.project.as_str());
         let Some((repo, onto)) = main_checkout(&local).filter(|(_, b)| !b.is_empty()) else { return Ok(folder.to_string()) };
-        if crate::desk::lands::lands_of(project, &repo).at != "copy" {
+        if crate::desk::lands::lands_of(lands_project, &repo).at != "copy" {
             return Ok(folder.to_string());
         }
         let Some(there) = remote_of(machine, folder, &onto).or_else(|| remote_of("", &repo, &onto)) else { return Ok(folder.to_string()) };
@@ -304,10 +314,10 @@ impl Hub {
             }
             let s = st.sessions.get(it.holder.as_ref()?.to()).filter(|s| !s.origin.machine.is_empty() && !s.origin.cwd.is_empty())?;
             let said = it.said.iter().rev().find_map(|x| crate::desk::parse::done_names(&x.text, id)).unwrap_or_default();
-            Some((it.project.clone(), s.origin.machine.clone(), s.origin.cwd.clone(), said))
+            Some((it.project.clone(), it.in_repo.clone(), s.origin.machine.clone(), s.origin.cwd.clone(), said))
         });
-        let Some((project, machine, folder, (said_branch, said_commit))) = found else { return };
-        let Some((onto, remote, _)) = self.remote_branch_of(&project) else { return };
+        let Some((project, repo, machine, folder, (said_branch, said_commit))) = found else { return };
+        let Some((onto, remote, _)) = self.remote_branch_for(&project, repo.as_ref()) else { return };
         let r = RemoteWork { machine, folder, branch: format!("desk/{id}"), remote, onto, said_branch, said_commit, ..Default::default() };
         let it = self.desk_saving(|| {
             let it = self.write(|st| {
@@ -412,7 +422,9 @@ impl Hub {
     fn remote_clean(&self, it: &DeskItem, r: &RemoteWork, there: &str, range: &str) -> bool {
         let (m, dir, branch) = (r.machine.as_str(), r.folder.as_str(), r.branch.as_str());
         let project = self.read(|st| st.desk.project_of(&it.project).to_string());
-        if let Err(e) = crate::desk::hub::landing::push_check::own_allowed(m, dir, &project, there, &base_there(r, there), &format!("refs/heads/{branch}")) {
+        // Routed to another repository (#1182): its words too, as its landing here checks them.
+        let words = crate::desk::hub::landing::other_repo::never_words(&project, it);
+        if let Err(e) = crate::desk::hub::landing::push_check::own_allowed_words(m, dir, &words, there, &base_there(r, there), &format!("refs/heads/{branch}")) {
             self.remote_back(it, &format!("{e}. Every commit of its own on {branch} there lands, so take each out of the branch's history (amend or rebase it, not a new commit on top; set user.name and user.email there for an author) and say DONE again"));
             return false;
         }
@@ -431,7 +443,8 @@ impl Hub {
             self.remote_wait(id, NOT_ANSWERING);
             return None;
         };
-        let Some(local) = self.desk_folder(&it.project) else {
+        // Routed to another repository (#1182): fetched into that one.
+        let Some(local) = it.in_repo.as_ref().map(|r| r.repo.clone()).or_else(|| self.desk_folder(&it.project)) else {
             self.remote_stuck(id, "Cue can't find this Desk's repository here");
             return None;
         };

@@ -171,9 +171,11 @@ impl Hub {
         let moved = self.read(|st| st.desk.item(&s.id).and_then(|it| crate::desk::hub::core::desk::moved_from_of(st, it)));
         let note = moved.as_ref().and_then(|(sid, from, _)| sid.as_deref().and_then(crate::db::handoff).filter(|k| !k.note.is_empty() && k.note_ms >= *from)).map(|k| k.note).unwrap_or_default();
         let last = moved.map(|(_, _, last)| last).unwrap_or_default();
-        // Started there: that machine's folder is remembered for the Desk's next item on it.
+        // Started there: that machine's folder is remembered for the Desk's next item on it; for one routed to another
+        // repository (#1182), for that repository's.
         if let (Some(o), Ok(_)) = (&on, &started) {
-            crate::desk::machine_pref::remember(&s.project, &o.machine, &o.folder);
+            let key = self.read(|st| st.desk.item(&s.id).and_then(|i| i.in_repo.as_ref().map(|r| r.project.clone()))).unwrap_or_else(|| s.project.clone());
+            crate::desk::machine_pref::remember(&key, &o.machine, &o.folder);
         }
         let sid = started.and_then(|v| v["session_id"].as_str().filter(|s| !s.is_empty()).map(str::to_string).ok_or_else(|| "it started without a session id".to_string()));
         let now = now_ms();
@@ -221,8 +223,10 @@ impl Hub {
         let in_repo = self.read(|st| st.desk.item(&s.id).and_then(|i| i.in_repo.as_ref()).map(|r| r.repo.clone()));
         match (place, on, in_repo) {
             (Err(e), _, _) => Err(e.clone()),
-            // Where it starts, its copy and where it may edit agree, or it doesn't start (#1126).
-            (_, Some(o), Some(repo)) => Err(format!("it was routed to {repo} on this Mac, and was to start on {}", crate::machines::display_name(&o.machine))),
+            // On a machine (#1182): in its own copy in that repository's clone there (the route's in:), downloaded from
+            // this Mac's checkout's online home when it isn't there yet, from this Mac's main as sent there.
+            (_, Some(o), Some(repo)) => crate::desk::hub::landing::remote_setup::ensure(&o.machine, &o.folder, &repo)
+                .and_then(|_| self.remote_start_dir(&s.project, &s.id, &o.machine, &o.folder)),
             (_, None, Some(repo)) => self.in_repo_start_dir(&s.id, &repo),
             // Its folder there not made yet (#664): the project downloaded into it first, from its online home.
             // A Desk made on another machine has no folder here (#1020): only a folder that isn't there needs one.

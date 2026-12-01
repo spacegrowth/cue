@@ -17,18 +17,22 @@ pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (la
         None => id,
     };
     let canon = st.desk.canon(&id);
-    let (set, moved) = match route_place(st, project, &canon, &to, on.as_deref(), in_dir.as_deref()) {
-        Err(no) => return answers.push(no),
-        Ok(placed) => placed,
-    };
-    let (in_repo, old_copy) = match route_repo(st, &canon, &said_id, &to, repo.as_deref(), routed, &set) {
+    let (in_repo, old_copy) = match route_repo(st, &canon, &said_id, &to, repo.as_deref(), routed) {
         Err(no) => return answers.push(no),
         Ok(found) => found,
     };
+    // The repository it works in (#1182): this route's, else the one an earlier route gave it.
+    let works_in = in_repo.clone().or_else(|| st.desk.item(&canon).filter(|i| i.project == project).and_then(|i| i.in_repo.clone()));
+    let (set, moved) = match route_place(st, project, &canon, &to, on.as_deref(), in_dir.as_deref(), works_in.as_ref()) {
+        Err(no) => return answers.push(no),
+        Ok(placed) => placed,
+    };
     let fresh = to.eq_ignore_ascii_case("new");
-    // A repository on this Mac (#1126): its new session starts here, never where the Desk spreads its new sessions
-    // (another machine's clone of the Desk's own repository) nor where an earlier route sent it.
-    let set = if in_repo.is_some() && fresh { Some(Some(OnMachine::default())) } else { set };
+    // Another repository with no on: (#1126): its new session starts in its checkout here, never where the Desk
+    // spreads its new sessions (another machine's clone of the Desk's own repository) nor where an earlier route sent
+    // it. With on: a machine, in that repository's clone there (#1182).
+    let on_machine = matches!(&set, Some(Some(o)) if !o.machine.is_empty());
+    let set = if works_in.is_some() && fresh && !on_machine { Some(Some(OnMachine::default())) } else { set };
     let model = match route_model(st, by, &canon, model.as_deref(), fresh, model_names) {
         Err(no) => return answers.push(no),
         Ok(m) => m,
@@ -55,8 +59,12 @@ pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (la
 
 /// Where a routed item's new session starts (`on`, `in_dir`), and why not where the lead said, if it was moved. Err:
 /// the route refused.
-fn route_place(st: &Store, project: &str, canon: &str, to: &str, on: Option<&str>, in_dir: Option<&str>) -> Result<(Option<Option<OnMachine>>, Option<String>), String> {
-    let set = crate::desk::hub::landing::remote_item::route_on(st, project, canon, to, on, in_dir)?;
+fn route_place(st: &Store, project: &str, canon: &str, to: &str, on: Option<&str>, in_dir: Option<&str>, repo: Option<&crate::desk::InRepo>) -> Result<(Option<Option<OnMachine>>, Option<String>), String> {
+    let set = crate::desk::hub::landing::remote_item::route_on(st, project, canon, to, on, in_dir, repo)?;
+    // Another repository (#1182): only its clone there will do, so it stays where the route says.
+    if repo.is_some() {
+        return Ok((set, None));
+    }
     // The lead's `on:` a machine that lacks what the item needs (#1021): it starts where the Desk's work lands.
     Ok(match set {
         Some(Some(o)) => match crate::desk::hub::landing::fit::on_instead(st, canon, &o) {
@@ -69,10 +77,9 @@ fn route_place(st: &Store, project: &str, canon: &str, to: &str, on: Option<&str
 
 /// Another repository on this Mac the route names (#635), looked up before the store was taken: the item's repository
 /// and its old copy, if any. Err: the route refused.
-fn route_repo(st: &Store, canon: &str, said_id: &str, to: &str, repo: Option<&str>, routed: &crate::desk::hub::landing::other_repo::Found, set: &Option<Option<OnMachine>>) -> Result<(Option<crate::desk::InRepo>, Option<OldCopy>), String> {
+fn route_repo(st: &Store, canon: &str, said_id: &str, to: &str, repo: Option<&str>, routed: &crate::desk::hub::landing::other_repo::Found) -> Result<(Option<crate::desk::InRepo>, Option<OldCopy>), String> {
     let Some(r) = repo else { return Ok((None, None)) };
-    let remote = set.as_ref().is_some_and(|s| s.as_ref().is_some_and(|o| !o.machine.is_empty()));
-    let (r, old) = crate::desk::hub::landing::other_repo::route_repo(st, canon, said_id, to, r, routed, remote)?;
+    let (r, old) = crate::desk::hub::landing::other_repo::route_repo(st, canon, said_id, to, r, routed)?;
     Ok((Some(r), old))
 }
 

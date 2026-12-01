@@ -159,11 +159,25 @@ impl Hub {
     /// which work there starts from; Ok(None): it's the landing machine, nothing to send. Err: why it couldn't, in
     /// plain words (the session still starts, told so).
     pub(crate) fn desk_sync_to(&self, desk: &str, machine: &str, folder: &str) -> Result<Option<String>, String> {
-        let p = self.landing_place(desk)?;
+        self.sync_to(desk, None, machine, folder)
+    }
+
+    /// Where item work of Desk `desk` lands: routed to another repository on this Mac (`repo`, #635), that repository's
+    /// main checkout here (#1182); else the Desk's landing place.
+    pub(crate) fn landing_place_for(&self, desk: &str, repo: Option<&crate::desk::InRepo>) -> Result<Place, String> {
+        let Some(r) = repo else { return self.landing_place(desk) };
+        let (folder, onto) = main_checkout(&r.repo).filter(|(_, b)| !b.is_empty()).ok_or_else(|| format!("{} here isn't on a branch", r.repo))?;
+        Ok(Place { machine: String::new(), folder, onto })
+    }
+
+    /// `desk_sync_to`, for an item routed to another repository (`repo`, #1182): that repository's main here goes to
+    /// its clone `folder` on `machine`, through a relay copy of its own.
+    pub(crate) fn sync_to(&self, desk: &str, repo: Option<&crate::desk::InRepo>, machine: &str, folder: &str) -> Result<Option<String>, String> {
+        let p = self.landing_place_for(desk, repo)?;
         if p.machine == machine {
             return Ok(None);
         }
-        let relay = relay(desk)?;
+        let relay = relay(repo.map_or(desk, |r| r.project.as_str()))?;
         let landed = landed_ref(&p.onto);
         let from = url_of(&p.machine, &p.folder)?;
         self.link_git(&relay, &["fetch", "-q", "--no-tags", &from, &format!("+refs/heads/{}:{landed}", p.onto)]).map_err(|e| format!("Cue couldn't read main on {}: {e}", shown(&p.machine)))?;
@@ -194,7 +208,8 @@ exit 0"#,
     /// Item `id`'s work last fetched here from the machine it left (#598) sent to `folder` on `machine`, for its new
     /// holder there to start from: the ref there, or None when there's none to send.
     pub(crate) fn desk_send_moved(&self, desk: &str, id: &str, machine: &str, folder: &str) -> Option<String> {
-        let local = self.desk_folder(desk).and_then(|l| main_checkout(&l)).map(|(r, _)| r)?;
+        let repo = self.read(|st| st.desk.item(id).and_then(|i| i.in_repo.as_ref().map(|r| r.repo.clone())));
+        let local = repo.or_else(|| self.desk_folder(desk)).and_then(|l| main_checkout(&l)).map(|(r, _)| r)?;
         let fetched = format!("refs/cue/remote/{id}");
         crate::desk::hub::landing::tree_files::rev(&local, &fetched)?;
         let to = url_of(machine, folder).ok()?;
@@ -208,7 +223,8 @@ exit 0"#,
     /// goes (with a note when it couldn't be). `held`: (item, desk, machine, folder, holder, text).
     pub(crate) fn desk_sync_then_send(&self, held: (String, String, String, String, String, String)) {
         let (id, desk, machine, folder, to, text) = held;
-        let text = match self.desk_sync_to(&desk, &machine, &folder) {
+        let repo = self.read(|st| st.desk.item(&id).and_then(|i| i.in_repo.clone()));
+        let text = match self.sync_to(&desk, repo.as_ref(), &machine, &folder) {
             Ok(_) => text,
             Err(e) => format!("{text}\nNote: this item may start from older work. {e}, so Cue tries again before it lands."),
         };
@@ -226,6 +242,10 @@ exit 0"#,
     /// its own there, then its steps after landing run in the project's folder there. True: handled (landed, back to
     /// its holder, or waiting); false: its Desk lands here.
     pub(crate) fn desk_land_there(&self, it: &DeskItem, r: &RemoteWork) -> bool {
+        // Routed to another repository on this Mac (#1182): it lands here, in that repository.
+        if it.in_repo.is_some() {
+            return false;
+        }
         let Ok(p) = self.landing_place(&it.project) else {
             if !self.read(|st| lands_elsewhere(st, &it.project)) {
                 return false;
