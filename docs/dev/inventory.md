@@ -14,7 +14,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 204 (3 sync) |
+| `#[tauri::command]` | 205 (3 sync) |
 | Lock declarations (static or field) | 138 |
 | Lock acquisitions | 337 |
 | Lock-graph edges | 65 |
@@ -71,6 +71,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `desk_set_lead` | async | `ipc/desk.rs::desk_set_lead` | ipc::with_hub |
 | `desk_lead_before` | async | `ipc/desk.rs::desk_lead_before` | ipc::with_hub |
 | `desk_start` | async | `ipc/desk.rs::desk_start` | ipc::with_hub |
+| `desk_reopen` | async | `ipc/desk.rs::desk_reopen` | ipc::with_hub |
 | `ask_before_set` | async | `ipc/desk.rs::ask_before_set` | ipc::with_hub |
 | `desk_lands_set` | async | `ipc/desk.rs::desk_lands_set` | ipc::with_hub |
 | `desk_look` | async | `ipc/desk.rs::desk_look` | ipc::with_hub |
