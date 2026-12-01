@@ -332,6 +332,9 @@ function pickLast(rows) {
 function chatRowHtml(c, e, n) {
   const { it, s, harness, page, asks, answers, decided, hidden, chose, near, reviews, reviewAt, fold, sid } = c;
   if (fold?.skip.has(n) || hidden.has(n)) return "";
+  // Cue's messages a chat that keeps Cue's in it leaves out (#1191, a loop's: Cue's answers to its lines, Noted…,
+  // Queued…, Refused…); its Activity still has them.
+  if (page?.cueOut?.(e)) return "";
   // The Desk lead's chat: where a new lead took over, the hand-off band in place of Cue's message that started it (#962).
   const band = e.role === "you" && page?.band?.(e);
   if (band) return band;

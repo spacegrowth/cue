@@ -614,11 +614,16 @@ function lpvChat(e, r) {
   if (lpvChatSid !== sid) { lpvChatSid = sid; lpvChatEnd = true; }
   lpvStartAt = conversation(null, s).find((m) => m.role === "you" && lpvIsStart(r, deskSaid(String(m.text ?? "")).trim()))?.at_ms ?? null;
   // Cue's round messages stay in this chat as its bands (option B): not moved out to Activity as a Desk chat moves Cue's.
-  const rows = deskChatRows(s, { dkOut: false, you: (m, n) => lpvCueSaid(r, m) || (typeof deskCueNote === "function" ? deskCueNote(m, n) : null) }), where = whereNow(null, s);
+  const rows = deskChatRows(s, { dkOut: false, cueOut: lpvCueOut, you: (m, n) => lpvCueSaid(r, m) || (typeof deskCueNote === "function" ? deskCueNote(m, n) : null) }), where = whereNow(null, s);
   const foot = asking ? `<div class="dk-ask">${askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }))}</div>` : lpvBox(sid, s);
   const end = lpvEndCard(r);
   return [`<div class="dk-chat lpv-chat" data-scroll-key="lpv-chat:${esc(sid)}">${rows || where || end ? `${rows}${where}${end}` : `<div class="dk-empty">Nothing said yet.</div>`}</div>${foot}`, ""];
 }
+/** Whether message `e` is Cue's answer or notice to the session (#1191: "Noted: …", "Queued: …", "Refused: …", a Desk
+ *  notice), which a loop's chat leaves out as every other chat does (its Activity has it). Cue's round lines stay. */
+const lpvCueOut = (e) => (typeof lpCueOf === "function" && lpCueOf(e?.text) ? false
+  : chatFrom(e) === "cue" ? ["answer", "desk"].includes(e.kind)
+  : e?.role === "you" && ["Refused", "Noted", "Reply", "Queued"].includes(cueMsgOf(e.text)?.tag));
 /** The session's own tabs over the loop's chat (#952): Chat · Files · Activity · Agents · Scripts, as a session's
  *  chat on the Desk has them; by session, what each shows kept across draws. */
 const lpvSTab = new Map();

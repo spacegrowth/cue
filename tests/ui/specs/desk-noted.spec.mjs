@@ -1,6 +1,6 @@
 // Cue's "Noted: …" answers to a lead's line (#1191; desk/hub/turn/route.rs route_under_way, desk/hub/landing/fit.rs):
 // Cue's words to the lead, never a message in a chat. Marked Cue's answer, each is in no chat (the lead's, a session's
-// on the Desk, an item's page, the Board's) and is Cue's in Activity; unmarked (a thread read back before its marks), the
+// on the Desk, an item's page, the Board's, a loop's) and is Cue's in Activity; unmarked (a thread read back before its marks), the
 // lead's chat still takes it out by its words.
 import { test, expect, openDesk } from "./cue.mjs";
 
@@ -66,4 +66,17 @@ test("the Board's chat: no Noted answer in the chat, each is Cue's in its Activi
   await expect(acts).toContainText("Noted: #d5 is committed and waiting for the next install");
   await expect(acts).toContainText("Noted: #d5 won't start on build-box");
   await expect(pane.locator(".bg-acts .cv-you", { hasText: "Noted" })).toHaveCount(0);
+});
+
+test("a loop's chat: no Noted answer in it; its Activity has them", async ({ page, cue }) => {
+  await cue.open("world-team", { flags: "runs=crew" });
+  await cue.override("session_log_page", () => []);
+  await cue.override("transcript_page", () => []);
+  await thread(cue, "lead");
+  await page.locator('[data-view="loops"]').click();
+  await page.locator('.lpv-left [data-lp-sel="lcrew"]').click();
+  await noNoted(page.locator(".lpv-mid .lpv-chat"));
+  // Its Activity tab still has them.
+  await page.locator('.lpv-mid [data-lpv-stab="activity"]').click();
+  await expect(page.locator(".lpv-mid")).toContainText("Noted: #d5 is committed and waiting for the next install");
 });
