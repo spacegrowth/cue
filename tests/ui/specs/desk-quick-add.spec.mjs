@@ -51,7 +51,7 @@ test("the quick-add line: Enter adds an item of no kind (the lead says which), t
   // No kind word before its number (#865: deskCItemBar's mark is "<Kind> #id" only for a bug, feature or task).
   await expect(pg.locator(".dkh-k")).toHaveText(`#${await row.getAttribute("data-desk-item")}`);
   await expect(pg.locator(".dkh-n")).toHaveText("Dark mode for the Desk");
-  await expect(pg.locator(".dkh-m")).toHaveText("Nobody has it yet");   // the header's quiet line since #865 (a1c241a979)
+  await expect(pg.locator(".dkh-m")).toHaveText("Nobody has it yet · Lands on main ▾");   // the header's quiet line since #865 (a1c241a979)
 });
 
 test("Add an item is one box and the picture button: no You'll see box; the lead writes it (#400)", async ({ page, cue }) => {
@@ -909,7 +909,7 @@ test("a parked item sits in its own quiet group with a Start button; queued rows
   await expect(rows.locator('[data-desk-act="start_now"], [data-desk-act="park"]')).toHaveCount(0);
   await rows.locator('[data-desk-item="h1"]').click();
   const pane = page.locator('.dk-right .dkn-sp[data-desk-page="item"]');
-  await expect(pane.locator(".dkh-m")).toHaveText("Parked: starts when you press Start");   // the header's quiet line since #865 (a1c241a979)
+  await expect(pane.locator(".dkh-m")).toHaveText("Parked: starts when you press Start · Lands on main ▾");   // the header's quiet line since #865 (a1c241a979)
   // Start out as its main button, Drop this item in its ⋯ (#847).
   await expect(pane.locator('.dkh-acts .btn.primary[data-desk-act="start_now"]')).toHaveText("Start");
   await openMore(pane);

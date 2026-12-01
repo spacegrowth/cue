@@ -323,3 +323,46 @@ fn add_on_work_left_on_its_branch_by_an_earlier_done_is_merged_at_its_next_done_
     let told = sent_to(&w, &h);
     assert!(!told.iter().any(|t| t.contains("not landed yet")), "not sent back: {told:?}");
 }
+
+/// Where it lands, picked on the item's page (#1190, desk/hub/landing/item_branch.rs): an item at work in Cue's own
+/// repository set to land on a branch you typed. Its copy is on that branch now (work kept), and its DONE commits its
+/// work there and leaves main alone; the item says the branch it was committed on.
+#[test]
+fn an_item_set_on_its_page_to_land_on_a_branch_is_committed_there_and_never_on_main() {
+    let w = World::new();
+    let (dir, _, project, id, h, _) = routed_in(&w, Named::NoCopy, |_| {});
+    let main = git(&dir, &["rev-parse", "HEAD"]);
+    let it = w.hub().desk_item_branch(&id, "my-work").unwrap();
+    let copy = PathBuf::from(it.tree.as_ref().map(|t| t.path.clone()).unwrap_or_else(|| copy_of(&item(&w, &project, "Loops band")).to_string_lossy().to_string()));
+    assert_eq!(git(&copy, &["branch", "--show-current"]).trim(), "my-work", "its copy is on the branch typed");
+    assert!(it.copy_on.as_ref().is_some_and(|c| c.branch == "my-work" && c.picked), "{:?}", it.copy_on);
+    std::fs::write(copy.join("a.txt"), "on a branch\n").unwrap();
+    ends(&w, &h, &format!("Built.\nDONE: #{id}"));
+    assert_eq!(git(&dir, &["rev-parse", "HEAD"]), main, "nothing on main");
+    assert_eq!(git(&dir, &["log", "-1", "--format=%s", "my-work"]).trim(), format!("Loops band (#{id})"));
+    assert_eq!(git(&dir, &["diff", "--name-only", "HEAD", "my-work"]).trim(), "a.txt");
+    let it = item(&w, &project, "Loops band");
+    assert_eq!(it["state"], "to_check", "{it}");
+    assert_eq!(it["committed_on"], "my-work", "{it}");
+    assert_eq!(it["copy_on"]["branch"], "my-work", "kept for a round after it's sent back: {it}");
+    assert!(w.hub().desk_item_branch(&id, "other").unwrap_err().contains("can't change now"));
+}
+
+/// Names git won't take, the main line and Cue's own desk/ branches are refused in a sentence; main again puts a copy
+/// on a branch back on the item's own branch, to land on main as any copy does.
+#[test]
+fn a_branch_name_is_checked_and_main_again_lands_on_main() {
+    let w = World::new();
+    let (dir, _, _, id, _, _) = routed_in(&w, Named::NoCopy, |_| {});
+    for bad in ["a b", "main", "desk/9", "-x", "x..y"] {
+        assert!(w.hub().desk_item_branch(&id, bad).is_err(), "{bad} refused");
+    }
+    let it = w.hub().desk_item_branch(&id, "feature/one").unwrap();
+    let t = it.tree.clone().expect("a copy on the branch");
+    assert!(t.keep && t.branch == "feature/one", "{t:?}");
+    let it = w.hub().desk_item_branch(&id, "").unwrap();
+    let t = it.tree.clone().expect("its copy stays");
+    assert!(!t.keep && t.branch == format!("desk/{id}") && it.copy_on.is_none(), "{t:?}");
+    assert_eq!(git(Path::new(&t.path), &["branch", "--show-current"]).trim(), format!("desk/{id}"));
+    assert!(git(&dir, &["branch", "--list", "feature/one"]).trim().is_empty(), "renamed, not left behind");
+}

@@ -177,6 +177,7 @@ function enterInBox(e, key) {
   if (key === "new-name" || key === "new-msg") return lvAct("start", {});
   if (key.startsWith("rename:")) return submitRename(key.slice(7));
   if (key.startsWith("pjname:")) return saveProjName(key.slice(7));
+  if (key.startsWith("lands:")) return deskLandsSave(key.slice(6));
   if (key.startsWith("newproj:")) return submitNewProj(key.slice(8));
   if (key === "pjnew") return submitPjNew();
   if (key.startsWith("s:")) return enterInSessionBox(e, key);

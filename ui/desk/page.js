@@ -862,8 +862,8 @@ function deskDropMi(i) {
   return `<button role="menuitem" class="dk-mi-drop${armed ? " armed" : ""}" data-desk-act="drop" data-id="${esc(i.id)}"><span>${armed ? "Drop it" : "Drop this item"}</span></button>`;
 }
 /** Whether `at` names an item's ⋯ menu: its page's ("more") or its row's in the item list ("rmore", #839); its way
- *  to land's menu ("way", #954) stays and shuts as those do. */
-const deskMoreAt = (at) => at === "more" || at === "rmore" || at === "way";
+ *  to land's menu ("way", #954) and where it lands ("lands", #1190) stay and shut as those do. */
+const deskMoreAt = (at) => at === "more" || at === "rmore" || at === "way" || at === "lands";
 /** An item's ⋯ button and, open, its menu of `items` (#669): placed as Give to…'s is (lead.js deskGivePlace), shut by
  *  Esc, a click outside it or any of its choices. "" with nothing in it. `at` "rmore" is a row's in the item list
  *  (#839): the quiet round ⋯, shown as you point at the row (desk-c.css). */

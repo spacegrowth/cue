@@ -270,6 +270,10 @@ pub struct DeskItem {
     /// this as it starts, wherever its holder works.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy_on: Option<CopyOn>,
+    /// The branch its work was last committed on, when it landed on a branch rather than main (#1190): its page says
+    /// "Committed on <branch>". Saved.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub committed_on: String,
     /// Another repository the lead routed it to (`repo:` on its ROUTE, #635): its new session starts there, its copy
     /// is of that repository, and it lands on that repository's main line. Saved, so a retry goes there too.
     #[serde(default, skip_serializing_if = "Option::is_none")]

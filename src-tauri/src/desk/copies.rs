@@ -128,6 +128,10 @@ pub struct CopyOn {
     /// then lands on the add-on's main line and that Cue is installed with it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub cue: String,
+    /// Picked on the item's page (#1190, desk/hub/landing/item_branch.rs): kept after it lands, so sent back it works
+    /// on that branch again. The lead's COPY is for one round.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub picked: bool,
 }
 
 /// The repository the lead routed an item to (`ROUTE: #<id> -> new | repo: <folder or project>`, #635): its main
