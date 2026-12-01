@@ -236,6 +236,56 @@ fn closing_a_desk_closes_its_sessions_at_a_safe_point_keeps_everything_and_a_new
     assert!(crate::desk::hub::lead::desk_reopen_closed(w.hub(), &a, true, crate::hosted::Agent::Claude).is_err());
 }
 
+/// #1218: a closed Desk's lead resumed from anywhere (the Board, Parked, History) opens its Desk again: no longer closed
+/// or paused, its lead live and its items kept, so your words reach it; closing it again still works.
+#[test]
+fn a_closed_desks_lead_resumed_from_anywhere_opens_the_desk_again() {
+    let w = World::new();
+    let (a, lead_a) = start(&w, "Close then reopen");
+    ends(&w, &lead_a, "Running it.");
+    let kept = w.hub().desk_add(&a, "task", "Kept while closed", "", None).unwrap();
+    w.hub().desk_close(&a).unwrap();
+    w.settle();
+    assert!(w.hub().session_origin(&lead_a).is_none(), "its lead closed");
+    assert_eq!(desk(&w, &a)["closed"], true);
+
+    let p = crate::ipc::closed_record(w.hub(), &lead_a).unwrap();
+    crate::ipc::resume_record(w.hub(), p, "").unwrap();
+    w.settle();
+    let d = desk(&w, &a);
+    assert_eq!(d["closed"], false, "resuming its lead opened the Desk");
+    assert!(!crate::desk::hub::away::pause::is_paused(&a), "and lifted the pause closing put on it");
+    assert_eq!(d["lead"]["sid"], lead_a.as_str());
+    assert_eq!(d["lead"]["state"], "live");
+    assert_eq!(d["items"][0]["id"], kept.id, "its items as they were");
+    assert!(crate::ipc::desk_send_with(w.hub(), &a, "carry on").is_ok(), "your words reach its lead again");
+
+    // The closing that was still trying never closes the resumed lead.
+    w.advance(crate::desk::hub::core::close::CLOSE_AGAIN_MS * 2);
+    assert!(w.hub().session_origin(&lead_a).is_some());
+
+    // Closed again, and opened again by Open Desk again (the window's desk_reopen): the same Desk each time.
+    ends(&w, &lead_a, "Done.");
+    w.hub().desk_close(&a).unwrap();
+    w.settle();
+    assert_eq!(desk(&w, &a)["closed"], true);
+    crate::desk::hub::lead::desk_reopen_closed(w.hub(), &a, true, crate::hosted::Agent::Claude).unwrap();
+    assert_eq!(desk(&w, &a)["closed"], false);
+    assert_eq!(desk(&w, &a)["items"][0]["id"], kept.id);
+}
+
+/// A session that leads no closed Desk resumes as before: nothing opened.
+#[test]
+fn resuming_a_session_that_leads_no_closed_desk_opens_nothing() {
+    let w = World::new();
+    let (a, lead_a) = start(&w, "Stays closed");
+    ends(&w, &lead_a, "Running it.");
+    w.hub().desk_close(&a).unwrap();
+    w.settle();
+    w.hub().desk_reopen_led_by("someone-else");
+    assert_eq!(desk(&w, &a)["closed"], true);
+}
+
 #[test]
 fn a_new_desk_on_a_closed_desks_folder_is_a_new_desk_with_the_name_typed() {
     let w = World::new();

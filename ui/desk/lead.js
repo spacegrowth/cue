@@ -251,7 +251,7 @@ function deskNameMark(sid) {
 function deskCardLine(sid) {
   const d = deskForSession(sid);
   if (!d) return "";
-  return `<div class="dk-chip-line"><button class="dk-chip" data-desk-hand="${esc(d.project)}">${deskKindIcon("tray")}<span class="dk-chip-k">Desk</span><span class="dk-chip-t">${esc(deskName(d))}</span><span aria-hidden="true">›</span></button></div>`;
+  return `<div class="dk-chip-line"><button class="dk-chip" data-desk-hand="${esc(d.project)}" data-desk-wake>${deskKindIcon("tray")}<span class="dk-chip-k">Desk</span><span class="dk-chip-t">${esc(deskName(d))}</span><span aria-hidden="true">›</span></button></div>`;
 }
 /** Desk `d`'s lead ({ sid, name, state }), or null. */
 const deskLead = (d) => (d?.lead?.sid ? d.lead : null);
@@ -297,7 +297,7 @@ function deskCloseDialog() {
   const d = deskOf(deskCloseAsk);
   return `<div class="move-scrim"><div class="move-dialog end-dialog" role="alertdialog" aria-labelledby="dkc-title">
     <div class="move-title" id="dkc-title">Close ${esc(deskName(d))}?</div>
-    <div class="end-text">Its lead and its sessions close, each once it's done with what it's on. Nothing is deleted: it stays in All Desks under Closed, where you can look through its items and chats. To open it again, start a New Desk on its folder and choose Reopen.</div>
+    <div class="end-text">Its lead and its sessions close, each once it's done with what it's on. Nothing is deleted: it stays in All Desks under Closed, where you can look through its items and chats and open it again.</div>
     <div class="row-btns"><span class="grow"></span><button class="btn" data-act="desk-close-no">Cancel <kbd>Esc</kbd></button><button class="btn deny" data-act="desk-close-yes">Close Desk <kbd>↵</kbd></button></div>
   </div></div>`;
 }
@@ -314,7 +314,22 @@ async function deskCloseAnswer(yes) {
   } catch (e) { toast(String(e)); }
 }
 /** Where the lead's box was, on a closed Desk: that it's closed, and how it comes back. */
-const deskClosedLine = (d) => `<div class="dk-endlead dk-closedline"><p><b>${esc(deskName(d))}</b> is closed. Its items and chats stay here to look through. To open it again, start a New Desk on its folder and choose Reopen.</p></div>`;
+const deskClosedLine = (d) => `<div class="dk-endlead dk-closedline"><p><b>${esc(deskName(d))}</b> is closed. Its items and chats stay here to look through.</p><div class="dk-acts"><button class="btn small primary" data-desk-open-again="${esc(d.project)}"${deskReopening ? " disabled" : ""}>${deskReopening === d.project ? "Opening…" : "Open Desk again"}</button></div></div>`;
+/** The closed Desk being opened again, "" for none. */
+let deskReopening = "";
+/** Closed Desk `project` open again (#1218: Open Desk again on it, in the Desks menu, or its line on the Board): its
+ *  lead back (its last one resumed when it can be), its items as they were, its chat in front. */
+async function deskOpenAgain(project) {
+  if (deskReopening || !project) return;
+  deskReopening = project;
+  renderMain();
+  try {
+    await invoke("desk_reopen", { id: project });
+    openInDesk(project);
+    deskOpen = null; deskTab = "lead"; deskChatEnd = true;
+  } catch (e) { toast(`Couldn't open the Desk again: ${e}`); }
+  finally { deskReopening = ""; renderMain(); }
+}
 
 /** The project's sessions to run its Desk or take an item, leads first: [{ sid, name, sub, lead }]. */
 function deskSessionsOf(project, d = deskOf(project)) {
@@ -647,11 +662,15 @@ if (typeof document !== "undefined") {
     el.disabled = true;
     try { await invoke("desk_give_finding", { from: el.dataset.deskFinding, at: Number(el.dataset.at), to: el.dataset.to }); } catch (err) { el.disabled = false; toast(`Couldn't give the finding to that Desk: ${err}`); }
   }, true);
-  // A hand-off's item number: that item on its Desk, from any chat.
+  // A hand-off's item number: that item on its Desk, from any chat. A closed Desk's line on the Board opens it again
+  // (#1218); Open Desk again on its page does too.
   document.addEventListener("click", (e) => {
+    const again = e.target.closest?.("[data-desk-open-again]");
+    if (again) { e.stopPropagation(); deskOpenAgain(again.dataset.deskOpenAgain); return; }
     const el = e.target.closest?.("[data-desk-hand]");
     if (!el) return;
     e.stopPropagation();
+    if (el.hasAttribute("data-desk-wake") && deskClosed(el.dataset.deskHand)) return deskOpenAgain(el.dataset.deskHand);
     openInDesk(el.dataset.deskHand, el.dataset.id);
   }, true);
 }

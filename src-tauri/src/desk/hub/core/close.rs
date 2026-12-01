@@ -2,8 +2,9 @@
 //! settings stay. The Desk is paused (desk/hub/away/pause.rs), so nothing new starts and nothing is sent to its
 //! sessions, and its lead and every session on it close, each at a safe point: at once when it isn't working or asking
 //! you something, else when that's over. A closed Desk leaves the top bar and the Desks menu and stays in All Desks,
-//! marked closed, opened to look through only. New Desk's Reopen on its folder opens it again (#1183,
-//! desk/hub/lead/mod.rs desk_reopen_closed); a New Desk itself is always a new one.
+//! marked closed, opened to look through only. Its Open again, or New Desk's Reopen on its folder, opens it again (#1183,
+//! desk/hub/lead/mod.rs desk_reopen_closed), and so does its lead resumed from anywhere (#1218, desk_reopen_led_by);
+//! a New Desk itself is always a new one.
 //! Kept in config.json (`desk.closed`: { <desk id>: { since } }), so it holds across a restart.
 
 use crate::desk::hub::prelude::*;
@@ -83,6 +84,18 @@ impl Hub {
         }
         let id = id.to_string();
         self.later(CLOSE_AGAIN_MS, move |h| h.desk_close_again(&id, tries + 1));
+    }
+
+    /// The closed Desks session `sid` leads, opened again (#1218): a closed Desk's lead resumed from anywhere (the Board,
+    /// Parked, History, search) brings its Desk back, as its Open again does. Done before the lead starts, so the closing
+    /// that may still be trying (desk_close_again) never closes it again. Nothing when it leads no closed Desk.
+    pub(crate) fn desk_reopen_led_by(&self, sid: &str) {
+        let desks: Vec<String> = self.read(|st| st.desk.lead.iter().filter(|(d, l)| l.sid == sid && is_closed(d)).map(|(d, _)| d.clone()).collect());
+        for d in desks {
+            if let Err(e) = self.desk_reopen(&d) {
+                eprintln!("cue: desk: couldn't open {d} again with its lead: {e}");
+            }
+        }
     }
 
     /// Desk `id` open again (New Desk's Reopen on its folder): no longer closed, and its pause lifted, so what was held goes.

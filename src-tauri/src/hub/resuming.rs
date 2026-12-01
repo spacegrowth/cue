@@ -41,6 +41,8 @@ pub(crate) fn closed_record(h: &Arc<Hub>, session_id: &str) -> Result<crate::ses
 /// The work behind Resume, for a parked or a closed session: hosted by Cue, here or on its machine. One that ran in a
 /// terminal comes back hosted too, its conversation picked up by its id.
 pub(crate) fn resume_record(h: &Arc<Hub>, mut p: crate::sessions::Parked, message: &str) -> Result<String, String> {
+    // A closed Desk's lead brought back opens its Desk again (#1218).
+    h.desk_reopen_led_by(&p.session.origin.session_id);
     let o = &p.session.origin;
     if !o.hosted {
         p.session.origin = Origin { session_id: o.session_id.clone(), harness: o.harness.clone(), cwd: o.cwd.clone(), transcript_path: o.transcript_path.clone(), machine: o.machine.clone(), hosted: true, ..Default::default() };

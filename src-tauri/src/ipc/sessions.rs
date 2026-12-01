@@ -35,6 +35,8 @@ pub(crate) fn resume_older(h: &Arc<Hub>, session_id: &str) -> Result<serde_json:
         return Err("it's running already".into());
     }
     let origin = model::Origin { session_id: session_id.to_string(), harness: "claude".into(), cwd, transcript_path: path.clone(), hosted: true, ..Default::default() };
+    // A closed Desk's lead brought back opens its Desk again (#1218).
+    h.desk_reopen_led_by(session_id);
     let woken = h.resume_hosted_as(&origin)?;
     h.resumed(woken, &title, &transcript::recent_context(&path, 6), false);
     Ok(serde_json::json!({ "session_id": session_id, "detail": "Resumed, hosted in Cue" }))

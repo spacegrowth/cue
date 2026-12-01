@@ -240,7 +240,7 @@ const deskWorkingFor = (d) => deskSessionsOf(d.project, d).filter((r) => deskHas
 function deskLeadNow(d, waits, working, ask = null) {
   const resume = d.items.filter((i) => i.state === "needs_resume").length, paused = d.items.filter((i) => i.state === "paused").length;
   const fold = `${waits.length + (ask ? 1 : 0)} waiting · ${working.length} ${working.length === 1 ? "session" : "sessions"} working${resume ? ` · ${resume} to resume` : ""}${paused ? ` · ${paused} paused` : ""}`;
-  if (d.closed) return deskPnow({ dot: "stop", word: "Closed", say: "Nothing runs here. To open it again, start a New Desk on its folder and choose Reopen.", fold });
+  if (d.closed) return deskPnow({ dot: "stop", word: "Closed", say: "Nothing runs here until you open it again.", fold });
   if (deskLeadEnded(d)) return deskPnow({ dot: "stop", word: "Ended", say: "Items stay here: resume it or pick another.", fold });
   const lead = deskLead(d), s = sessionOf(lead.sid);
   const [dot, word] = deskPstate(s);

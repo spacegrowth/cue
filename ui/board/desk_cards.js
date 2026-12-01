@@ -31,11 +31,11 @@ const deskWaitingN = () => (state.desk?.projects || []).reduce((n, d) => n + des
 /** The Desks the Board lists: every Desk, or with a project picked in the header, that project's. */
 const boardDesks = () => (state.desk?.projects || []).filter((d) => inProj(deskWorkspace(d)) || inProj(d.project));
 /** A Desk's line in the Board's Desks drawer: the tray, its name, what waits on you and what's at work, ›. A click
- *  opens the Desk (desk/lead.js [data-desk-hand]). */
+ *  opens the Desk (desk/lead.js [data-desk-hand]), a closed one opened again (#1218). */
 function deskLine(d) {
   const w = deskWaitsOf(d, needsYou());
   const counts = [w.n ? `<b>${w.n}</b> waiting on you` : "", w.atWork ? `${w.atWork} at work` : ""].filter(Boolean).join(" · ");
-  return `<button class="dkw-line" data-desk-hand="${esc(d.project)}">${deskKindIcon("tray")}${nameDot("desk", d.project)}<b class="dkw-nm">${esc(deskName(d))}</b>`
+  return `<button class="dkw-line" data-desk-hand="${esc(d.project)}" data-desk-wake>${deskKindIcon("tray")}${nameDot("desk", d.project)}<b class="dkw-nm">${esc(deskName(d))}</b>`
     + `<span class="dkw-line-n">${counts || "nothing at work"}</span><span aria-hidden="true">›</span></button>`;
 }
 /** When Desk `d` last moved: its newest item change, or its lead's or a session's latest turn. */
