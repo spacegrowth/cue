@@ -149,3 +149,54 @@ fn everyday_commands_never_wait_with_every_step_ticked() {
     }
     assert!(s.guard_bash("cd /Users/me/dev/app; mkdir -p $S/shots; npx playwright test zz; rm tests/ui/specs/zz-1201.spec.mjs", "desk/1").is_some(), "a project file deleted still waits");
 }
+
+/// #1219: your yes on Cue's push-to-main card answers Claude Code's own ask for that same push (the project's own
+/// ask-before-push rule), so a push asks you once. Only that session's same command, once, and right after your yes;
+/// a no answers nothing; a session with no Desk (no card of Cue's) is still asked by the project's rule.
+#[test]
+fn your_yes_on_cues_push_card_answers_the_agents_own_ask_for_that_push() {
+    const PUSH: &str = "git push origin main 2>&1 | tail -2";
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let s = w.session(&h).in_folder(w.home());
+    let carded = |id: &str| w.snapshot().cards().iter().any(|c| c["id"] == id);
+    let allow = || json!({"behavior": "allow"});
+    // No Desk: Cue's check passes, and Claude Code's own ask is a card as before.
+    assert!(s.guard_bash(PUSH, "main").is_none());
+    let plain = s.ask_bash(PUSH);
+    assert!(carded(&plain.id), "without a Desk the project's rule still asks");
+    w.answer(&plain.id, allow());
+    new_lead(&w, &project);
+    // Your yes on Cue's card: the agent's own ask for the same push is answered with it, no second card.
+    let guard = s.guard_bash(PUSH, "main").expect("a push to main waits");
+    w.answer(&guard.id, allow());
+    assert_eq!(guard.told().unwrap()["behavior"], "allow");
+    let own = s.ask_bash(PUSH);
+    assert_eq!(own.told().expect("answered at once")["behavior"], "allow");
+    assert!(!carded(&own.id), "no second card");
+    assert_eq!(w.snapshot().history(&own.id)["outcome"], crate::hub::said_yes::SAID);
+    // Once: the same push asked again is a card.
+    let again = s.ask_bash(PUSH);
+    assert!(again.told().is_none() && carded(&again.id), "a yes answers one ask");
+    w.answer(&again.id, allow());
+    // Another command, or another session, after your yes: a card.
+    let guard = s.guard_bash(PUSH, "main").expect("waits");
+    w.answer(&guard.id, allow());
+    let other_cmd = s.ask_bash("git push origin main --force");
+    assert!(carded(&other_cmd.id), "not the call you said yes to");
+    w.answer(&other_cmd.id, allow());
+    let other = w.session("other-session").in_folder(w.home());
+    let theirs = other.ask_bash(PUSH);
+    assert!(carded(&theirs.id), "another session's ask");
+    w.answer(&theirs.id, allow());
+    // Asked long after your yes: a card.
+    w.advance(5 * 60_000);
+    let late = s.ask_bash(PUSH);
+    assert!(carded(&late.id), "your yes stands only a little while");
+    w.answer(&late.id, allow());
+    // A no on Cue's card answers nothing.
+    let guard = s.guard_bash(PUSH, "main").expect("waits");
+    w.answer(&guard.id, json!({"behavior": "deny"}));
+    let after_no = s.ask_bash(PUSH);
+    assert!(after_no.told().is_none() && carded(&after_no.id), "a no isn't a yes");
+}

@@ -1,0 +1,77 @@
+//! Your yes on an Ask me before card (guard.rs) answers the agent's own ask about that same call (#1219).
+//!
+//! A push to main on a project whose Desk asks first goes by Cue's card. Claude Code then asks again when the
+//! project's own settings say to ask before a push (an `ask` rule wins over the hook's yes), so every push came with
+//! a second card. Your yes now answers that second ask too: from the same session, about the same command, asked
+//! within two minutes of your yes, and once. It goes to History as allowed, without a card. A session with no Desk
+//! never had Cue's card, so its project's own rule still asks as before.
+
+use super::*;
+
+/// How long your yes stands for the agent's own ask: it comes right after the call is let through.
+const STANDS_MS: u64 = 120_000;
+
+/// What History says the agent's own ask was answered with.
+pub(crate) const SAID: &str = "allowed (you said yes on Cue's card)";
+
+/// A yes you gave on Ask me before's card: whose call, which.
+pub(crate) struct SaidYes {
+    sid: String,
+    tool: String,
+    command: String,
+    at: u64,
+}
+
+/// What names a call: its shell command, else its whole input.
+fn command_of(input: &Value) -> String {
+    input.get("command").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| input.to_string())
+}
+
+/// Ask me before's card `id` answered with `d`: a yes is kept for the agent's own ask about the call.
+pub(super) fn answered(st: &mut Store, id: &str, d: &Decision) {
+    if !st.guard_cards.remove(id) || !matches!(d.behavior.as_str(), "allow" | "allow_always") {
+        return;
+    }
+    let Some(it) = st.items.iter().find(|i| i.id == id) else { return };
+    let (sid, tool, input) = (it.origin.session_id.clone(), it.tool_name.clone(), it.tool_input.clone());
+    note(st, &sid, &tool, &input);
+}
+
+/// Your yes to session `sid`'s call (`tool`, `input`), kept a little while.
+pub(crate) fn note(st: &mut Store, sid: &str, tool: &str, input: &Value) {
+    let at = now_ms();
+    st.said_yes.retain(|y| at.saturating_sub(y.at) <= STANDS_MS);
+    st.said_yes.push(SaidYes { sid: sid.to_string(), tool: tool.to_string(), command: command_of(input), at });
+}
+
+/// Whether `ask` from session `sid` is the agent's own ask about a call you just said yes to; that yes is used up.
+fn take(st: &mut Store, sid: &str, ask: &NewAsk) -> bool {
+    let now = now_ms();
+    st.said_yes.retain(|y| now.saturating_sub(y.at) <= STANDS_MS);
+    if ask.kind != "permission" {
+        return false;
+    }
+    let command = command_of(&ask.tool_input);
+    let Some(pos) = st.said_yes.iter().position(|y| y.sid == sid && y.tool == ask.tool_name && y.command == command) else { return false };
+    st.said_yes.remove(pos);
+    true
+}
+
+impl Hub {
+    /// The agent's own ask about a call you said yes to on Cue's card moments ago: answered with that yes and filed
+    /// in History, no card. Else the ask back, to be asked as usual.
+    pub(super) fn yes_already_said(&self, origin: Origin, ask: NewAsk) -> Result<(String, oneshot::Receiver<Reply>), (Origin, NewAsk)> {
+        if !self.write(|st| take(st, &origin.session_id, &ask)) {
+            return Err((origin, ask));
+        }
+        let (id, answered) = self.write(|st| {
+            let mut it = Self::new_item(st, &ask.kind, origin);
+            asks::fill_ask(&mut it, ask);
+            let id = it.id.clone();
+            (id, asks::filed(st, it, "answered", SAID))
+        });
+        self.save_answered_with_draw(answered);
+        self.changed();
+        Ok((id, crate::desk::hub::away::away_holds::given("allow", None)))
+    }
+}

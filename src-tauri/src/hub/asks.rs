@@ -33,10 +33,21 @@ impl Hub {
 
     /// A tool call Ask me before stopped (guard.rs): one-way, so answered only with a click.
     pub(super) fn add_guard_ask(&self, origin: Origin, request_id: Option<&str>, ask: NewAsk) -> Option<(String, oneshot::Receiver<Reply>)> {
-        self.open_ask(origin, ask, request_id, true)
+        let card = self.open_ask(origin, ask, request_id, true)?;
+        // Your yes on it answers the agent's own ask about the same call (said_yes.rs, #1219).
+        self.write(|st| st.guard_cards.insert(card.0.clone()));
+        Some(card)
     }
 
-    fn open_ask(&self, origin: Origin, mut ask: NewAsk, request_id: Option<&str>, stopped: bool) -> Option<(String, oneshot::Receiver<Reply>)> {
+    fn open_ask(&self, origin: Origin, ask: NewAsk, request_id: Option<&str>, stopped: bool) -> Option<(String, oneshot::Receiver<Reply>)> {
+        // The agent's own ask about a call you just said yes to on Ask me before's card: that yes answers it.
+        let (origin, mut ask) = match stopped {
+            true => (origin, ask),
+            false => match self.yes_already_said(origin, ask) {
+                Ok(answered) => return Some(answered),
+                Err(back) => back,
+            },
+        };
         let first = read_before_lock(&origin, &mut ask, stopped);
         let (tx, rx) = oneshot::channel();
         let (id, title, to_lead) = self.write(|st| Self::post_ask(st, origin, ask, first, request_id, tx))?;
@@ -240,7 +251,10 @@ impl Hub {
         // A mocks item's holder asking which option: the answer is your pick, too (desk.rs), done once it's answered.
         let picked = self.desk_question_picked(id, &d);
         let outcome = describe(&d);
-        let tx = self.write(|st| st.waiters.remove(id));
+        let tx = self.write(|st| {
+            super::said_yes::answered(st, id, &d);
+            st.waiters.remove(id)
+        });
         match tx {
             Some(tx) => {
                 let delivered = tx.send(Reply::Decision(d)).is_ok();
@@ -266,6 +280,7 @@ impl Hub {
     pub fn finish(&self, id: &str, status: &str, outcome: &str) {
         let mut push = None;
         let answered = self.write(|st| {
+            st.guard_cards.remove(id);
             if let Some(tx) = st.waiters.remove(id) {
                 let _ = tx.send(Reply::Cancel(outcome.to_string()));
             }
@@ -460,7 +475,7 @@ fn read_before_lock(origin: &Origin, ask: &mut NewAsk, stopped: bool) -> ReadFir
 }
 
 /// The card takes the ask's tool call, choices, context and agent.
-fn fill_ask(it: &mut Item, ask: NewAsk) {
+pub(super) fn fill_ask(it: &mut Item, ask: NewAsk) {
     let NewAsk { kind: _, tool_name, tool_input, suggestions, context, agent_id } = ask;
     it.tool_name = tool_name;
     it.tool_input = tool_input;

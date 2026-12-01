@@ -98,6 +98,8 @@ impl Hub {
         });
         match allowed {
             Ok(Some(h)) => {
+                // It runs now: your yes answers the agent's own ask about it too (hub/said_yes.rs, #1219).
+                self.write(|st| crate::hub::said_yes::note(st, &sid, tool_name, tool_input));
                 self.changed();
                 return Some((str_of(&h, "id").to_string(), given("allow", None)));
             }

@@ -61,6 +61,7 @@ mod resuming;
 mod rest;
 pub(crate) use resuming::{closed_record, end_session, resume_parked_session, resume_record, ALREADY_RUNNING, CLOSED_DAYS, CLOSED_MAX};
 mod reviews;
+pub(crate) mod said_yes;
 mod saves;
 mod send;
 mod send_at;
@@ -218,6 +219,10 @@ pub(crate) struct Store {
     pub(crate) holder_logs: HashMap<String, u64>,
     /// When `holder_logs` was last read (ms): who counted as at work then.
     holder_logs_at: u64,
+    /// Ask me before's cards still open (guard.rs), and your yes on one, kept a little while: it answers the agent's
+    /// own ask about that same call (said_yes.rs, #1219).
+    guard_cards: HashSet<String>,
+    said_yes: Vec<said_yes::SaidYes>,
 }
 
 /// The store's part of the window's state, copied out under its lock: the cards and sessions as they are,

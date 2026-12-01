@@ -361,3 +361,12 @@ fn writing_after_a_part_that_may_make_links_prompts() {
     assert!(ok(&format!("tar xf {p}/a.tar -C {p}/b && ls {p}/b")));
     assert!(ok(&format!("git -C /Users/me/app archive HEAD | tar -x -C {p}/src")));
 }
+
+/// #1219: the "cd <its scratch folder> && …" asks of 1 Dec were the release itself, run from a clean copy there (Ask
+/// me before's release step, which you ticked): that still asks. Reading in that copy doesn't.
+#[test]
+fn a_release_from_a_copy_in_the_scratch_folder_still_asks_and_reading_there_does_not() {
+    let p = pad("s1");
+    assert!(!ok(&format!("cd {p}/rel && scripts/release.sh 0.1.88 \"notes\" --publish >| ../release.log 2>&1; echo \"exit=$?\"; tail -25 ../release.log")));
+    assert!(ok(&format!("cd {p}/rel && grep -rn NOTARY_PROFILE scripts/release.sh")));
+}
