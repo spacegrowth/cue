@@ -34,7 +34,8 @@ test("the lead's model change is asked on the Yes / No card and shows in setting
   await ask(cue, "n-model-ask", q, { kind: "model", model: "opus" }, "model for new sessions → Opus");
   const card = page.locator(".dk-right .dk-ask");
   await expect(card).toContainText(q);
-  await expect(card.locator("[data-pick]")).toHaveText(["Yes", "No"]);
+  // The answers' words, without the number key each answer shows before them.
+  await expect(card.locator("[data-pick] .qc-lt")).toHaveText(["Yes", "No"]);
   await expect(card.locator("[title]")).toHaveCount(0);
   await card.locator("[data-pick]", { hasText: "Yes" }).click();
   await card.locator('[data-act="submit-answers"]').click();
