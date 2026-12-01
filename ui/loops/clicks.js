@@ -444,6 +444,9 @@ function lpBoxCan(sid) {
   const s = sid && sessionOf(sid);
   return !!s && s.harness === "claude" && !!s.hosted && !s.machine && !lpRunOf(sid) && !(state.desk?.projects || []).some((d) => d.lead?.sid === sid);
 }
+/** The Loop chip on a session's box: hidden for now (#1187); loops start from Loops and "Make this a loop…". Its code
+ *  stays, so setting this back to true brings the chip and its loop row back. */
+const LP_BOX_CHIP = false;
 const lpBoxChip = (key, on) => `<button class="qp lpb-chip${on ? " on" : ""}" data-lpb="${esc(key)}" aria-pressed="${on}">${lpIcon(12)}<span>Loop</span></button>`;
 /** One chip: its name, then its value; a click opens Cue's own list of its choices (core/select.js). */
 const lpBoxPick = (key, k, name, opts, val) => cueSelect(`data-lpb-set="${k}" data-key="${esc(key)}" aria-label="${esc(name)}"`, opts, val,
@@ -511,7 +514,7 @@ if (typeof boxHtml === "function") {
   const boxHtmlOwn = boxHtml;
   boxHtml = (o) => {
     const top = o?.top || "", quick = top.includes('class="quick"');
-    if (o?.look !== "composer" || o.lpOwn || o.noQuick || !o.key || o.held || !o.drop || !(quick || String(o.key).startsWith("s:"))) return boxHtmlOwn(o);
+    if (!LP_BOX_CHIP || o?.look !== "composer" || o.lpOwn || o.noQuick || !o.key || o.held || !o.drop || !(quick || String(o.key).startsWith("s:"))) return boxHtmlOwn(o);
     const sid = lpBoxSid(o.key);
     if (!lpBoxCan(sid)) { lpBox.delete(o.key); return boxHtmlOwn(o); }
     const b = lpBox.get(o.key);

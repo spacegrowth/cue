@@ -45,9 +45,9 @@ for (const shape of ["notch", "rail"]) {
     // Its crew is in its agents list, no drawer on the box.
     await expect(page.locator(".m-chat .crew-tray")).toHaveCount(0);
     await expect(page.locator(".m-chat .ag-board .ag-w", { hasText: "hub" })).toHaveCount(1);
-    // Its three quick phrases, the Loop chip after them (Loops option B, 6fe90695).
+    // Its three quick phrases; no Loop chip after them while it's hidden (#1187; it was Loops option B, 6fe90695).
     await expect(page.locator(".m-chat .quick .qp[data-phrase]")).toHaveCount(3);
-    await expect(page.locator(".m-chat .quick .lpb-chip")).toHaveCount(1);
+    await expect(page.locator(".m-chat .quick .lpb-chip")).toHaveCount(0);
     if (shape === "rail") await page.locator('.m-chat .ag-board .ag-row.need [data-act="allow"]').scrollIntoViewIfNeeded();
     // The notch's chat: at its end, where it goes as it opens (mini.js toLatest).
     else await page.waitForTimeout(300);
