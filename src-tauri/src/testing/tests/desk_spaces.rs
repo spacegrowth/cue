@@ -126,7 +126,7 @@ fn one_session_cannot_be_selected_as_two_desks_lead_at_once() {
 #[test]
 fn codex_desk_starts_a_codex_lead_and_worker() {
     let w = World::new();
-    let r = crate::ipc::desk_start_with_agent(w.hub(), &w.home().to_string_lossy(), true, Some("Codex desk"), crate::hosted::Agent::Codex, None).unwrap();
+    let r = crate::ipc::desk_start_with_agent(w.hub(), &w.home().to_string_lossy(), true, Some("Codex desk"), crate::hosted::Agent::Codex).unwrap();
     let id = r["id"].as_str().unwrap();
     let lead = r["sid"].as_str().unwrap();
     assert_eq!(w.hosted.launched().last().unwrap().agent, crate::hosted::Agent::Codex);
@@ -225,7 +225,7 @@ fn closing_a_desk_closes_its_sessions_at_a_safe_point_keeps_everything_and_a_new
     let (fresh, _) = start(&w, "Close me");
     assert_ne!(fresh, a, "a New Desk never reuses the closed one");
     assert_eq!(desk(&w, &a)["closed"], true, "and leaves it closed");
-    let r = crate::desk::hub::lead::desk_reopen_closed(w.hub(), &a, true, crate::hosted::Agent::Claude, None).unwrap();
+    let r = crate::desk::hub::lead::desk_reopen_closed(w.hub(), &a, true, crate::hosted::Agent::Claude).unwrap();
     assert_eq!(r["id"], a.as_str());
     let d = desk(&w, &a);
     assert_eq!(d["closed"], false);
@@ -233,7 +233,7 @@ fn closing_a_desk_closes_its_sessions_at_a_safe_point_keeps_everything_and_a_new
     assert_eq!(d["items"][0]["id"], kept.id);
     assert_eq!(d["name"], "Close me");
     // An open Desk isn't "reopened".
-    assert!(crate::desk::hub::lead::desk_reopen_closed(w.hub(), &a, true, crate::hosted::Agent::Claude, None).is_err());
+    assert!(crate::desk::hub::lead::desk_reopen_closed(w.hub(), &a, true, crate::hosted::Agent::Claude).is_err());
 }
 
 #[test]
@@ -262,7 +262,7 @@ fn a_new_desk_on_a_closed_desks_folder_is_a_new_desk_with_the_name_typed() {
 fn a_new_desk_starts_its_lead_on_the_model_picked_and_keeps_it_as_its_default() {
     let mut w = World::new();
     let args = |w: &World| w.hosted.launched().last().map(|x| x.args.join(" ")).unwrap_or_default();
-    let r = crate::ipc::desk_start_with_agent(w.hub(), &w.home().to_string_lossy(), true, Some("On sonnet"), crate::hosted::Agent::Claude, Some("sonnet")).unwrap();
+    let r = crate::desk::hub::lead::desk_start_with_agent_model(w.hub(), &w.home().to_string_lossy(), true, Some("On sonnet"), crate::hosted::Agent::Claude, Some("sonnet")).unwrap();
     let id = r["id"].as_str().unwrap().to_string();
     let lead = r["sid"].as_str().unwrap().to_string();
     assert!(args(&w).contains("--model sonnet"), "{}", args(&w));
@@ -280,10 +280,10 @@ fn a_new_desk_starts_its_lead_on_the_model_picked_and_keeps_it_as_its_default() 
     w.hub().desk_close(&id).unwrap();
     w.settle();
     w.relaunch();
-    crate::desk::hub::lead::desk_reopen_closed(w.hub(), &id, true, crate::hosted::Agent::Claude, None).unwrap();
+    crate::desk::hub::lead::desk_reopen_closed_model(w.hub(), &id, true, crate::hosted::Agent::Claude, None).unwrap();
     assert_eq!(desk(&w, &id)["model"], "sonnet");
     w.hub().desk_close(&id).unwrap();
     w.settle();
-    crate::desk::hub::lead::desk_reopen_closed(w.hub(), &id, true, crate::hosted::Agent::Claude, Some("haiku")).unwrap();
+    crate::desk::hub::lead::desk_reopen_closed_model(w.hub(), &id, true, crate::hosted::Agent::Claude, Some("haiku")).unwrap();
     assert_eq!(desk(&w, &id)["model"], "haiku");
 }

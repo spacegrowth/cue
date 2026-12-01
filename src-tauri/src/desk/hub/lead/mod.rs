@@ -40,7 +40,7 @@ pub(crate) fn desk_set_lead_with(h: &Arc<Hub>, project: &str, sid: Option<&str>,
 }
 
 pub(crate) fn desk_start_named(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>) -> Result<serde_json::Value, String> {
-    desk_start_with_agent(h, folder, trust, name, crate::hosted::Agent::Claude, None)
+    desk_start_with_agent(h, folder, trust, name, crate::hosted::Agent::Claude)
 }
 
 /// Desk `id`'s default model set to `model` when one is picked (New Desk's Model, #1192): its lead starts on it, and
@@ -59,10 +59,16 @@ fn lead_model_flag(project: &str) -> String {
 
 /// A new Desk for `folder` on `machine` (#1020; "" for this Mac), its lead started there. A Desk made on another
 /// machine lands there unless you pick another machine in How work lands; its folder is never looked at here.
-pub(crate) fn desk_start_on(h: &Arc<Hub>, machine: &str, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>) -> Result<serde_json::Value, String> {
+pub(crate) fn desk_start_on(h: &Arc<Hub>, machine: &str, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent) -> Result<serde_json::Value, String> {
+    desk_start_on_model(h, machine, folder, trust, name, agent, None)
+}
+
+/// `desk_start_on` with the model picked in New Desk (#1192), None for none: the lead starts on it and the Desk keeps
+/// it as its default.
+pub(crate) fn desk_start_on_model(h: &Arc<Hub>, machine: &str, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>) -> Result<serde_json::Value, String> {
     let machine = machine.trim();
     if machine.is_empty() {
-        return desk_start_with_agent(h, folder, trust, name, agent, model);
+        return desk_start_with_agent_model(h, folder, trust, name, agent, model);
     }
     let m = crate::machines::get(machine).ok_or_else(|| format!("Cue has no machine called {machine}"))?;
     let shown = crate::machines::display_name(&m.name);
@@ -103,7 +109,12 @@ fn start_lead_on(h: &Arc<Hub>, project: &str, trust: bool, machine: &str, dir: S
     started
 }
 
-pub(crate) fn desk_start_with_agent(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>) -> Result<serde_json::Value, String> {
+pub(crate) fn desk_start_with_agent(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent) -> Result<serde_json::Value, String> {
+    desk_start_with_agent_model(h, folder, trust, name, agent, None)
+}
+
+/// `desk_start_with_agent` with the model picked in New Desk (#1192), None for none.
+pub(crate) fn desk_start_with_agent_model(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>) -> Result<serde_json::Value, String> {
     let dir = expand_home(folder);
     if dir.is_empty() || !std::path::Path::new(&dir).is_dir() {
         return Err(format!("no such folder: {}", folder.trim()));
@@ -126,8 +137,13 @@ pub(crate) fn desk_start_with_agent(h: &Arc<Hub>, folder: &str, trust: bool, nam
 
 /// Closed Desk `id` opened again (#1144), by New Desk's "Reopen <name>" on its folder (#1183): its items, chats and
 /// settings as they were, its name kept, its lead back, here or on its machine. Its model stays its own unless `model`
-/// is picked (#1192).
-pub(crate) fn desk_reopen_closed(h: &Arc<Hub>, id: &str, trust: bool, agent: crate::hosted::Agent, model: Option<&str>) -> Result<serde_json::Value, String> {
+/// is picked (#1192: `desk_reopen_closed_model`).
+pub(crate) fn desk_reopen_closed(h: &Arc<Hub>, id: &str, trust: bool, agent: crate::hosted::Agent) -> Result<serde_json::Value, String> {
+    desk_reopen_closed_model(h, id, trust, agent, None)
+}
+
+/// `desk_reopen_closed` with the model picked in New Desk (#1192), None to keep the Desk's own.
+pub(crate) fn desk_reopen_closed_model(h: &Arc<Hub>, id: &str, trust: bool, agent: crate::hosted::Agent, model: Option<&str>) -> Result<serde_json::Value, String> {
     if !crate::desk::hub::core::close::is_closed(id) {
         return Err("that Desk isn't closed".into());
     }

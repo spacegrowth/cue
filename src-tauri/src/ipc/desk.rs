@@ -46,7 +46,7 @@ pub(crate) async fn desk_start(hub: State<'_, Arc<Hub>>, folder: String, trust: 
     };
     // On another machine (#1020): the Desk is made for that folder there, and lands there.
     let machine = machine.unwrap_or_default();
-    with_hub(&hub, move |h| desk_start_on(h, &machine, &folder, trust.unwrap_or(false), name.as_deref(), agent, model.as_deref())).await?
+    with_hub(&hub, move |h| crate::desk::hub::lead::desk_start_on_model(h, &machine, &folder, trust.unwrap_or(false), name.as_deref(), agent, model.as_deref())).await?
 }
 
 /// Closed Desk `id` opened again (New Desk's "Reopen <name>", #1183): its lead back, here or on its machine.
@@ -57,7 +57,7 @@ pub(crate) async fn desk_reopen(hub: State<'_, Arc<Hub>>, id: String, trust: Opt
         None => crate::hosted::Agent::Claude,
         Some(a) => crate::hosted::Agent::named(a).ok_or_else(|| format!("unknown agent: {a}"))?,
     };
-    with_hub(&hub, move |h| crate::desk::hub::lead::desk_reopen_closed(h, &id, trust.unwrap_or(false), agent, model.as_deref())).await?
+    with_hub(&hub, move |h| crate::desk::hub::lead::desk_reopen_closed_model(h, &id, trust.unwrap_or(false), agent, model.as_deref())).await?
 }
 
 /// Your answer to Ask me before for `project` (a workspace project): `kinds` ticked, or None for "Not now".
