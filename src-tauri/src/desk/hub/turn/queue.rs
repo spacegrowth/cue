@@ -342,6 +342,9 @@ impl Hub {
         let now = crate::clock::now_ms();
         let due = self.write(|st| {
             sweep(st, now, fx);
+            // Notes the lead said before anyone held their items go to their holders now (#1225): after the sweep, so
+            // an item it just started takes them too.
+            crate::desk::hub::turn::route::deliver_kept_notes(st, now, fx);
             let next = st.desk.items.iter().filter_map(fresh_at).filter(|at| *at > now).min()?;
             let timer = st.desk.run.queue_timer;
             if timer > now && timer <= next {

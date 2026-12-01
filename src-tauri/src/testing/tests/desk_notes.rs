@@ -204,3 +204,53 @@ fn the_leads_same_note_goes_once_until_its_holder_answers() {
     super::desk::ends(&w, &lead, &format!("NOTE: #{} | Use 8px, not 6", it.id));
     assert_eq!(notes(&w), 2, "{}", desk(&w, &project)["decisions"]);
 }
+
+/// What session `sid` has of `words`: sent to it, or kept in Cue for its turn's end.
+fn reached(w: &World, sid: &str, words: &str) -> usize {
+    let held = w.snapshot().session(sid)["held"]["text"].as_str().unwrap_or("").matches(words).count();
+    held + sent_to(w, sid).iter().filter(|t| t.contains(words)).count()
+}
+
+/// #1225: the lead's NOTE in the same reply as its ROUTE (to a new session, or written before the route to one of the
+/// Desk's sessions) isn't refused for want of a holder: it's kept, and goes once to the session that takes the item.
+#[test]
+fn the_leads_note_with_its_route_reaches_whoever_takes_the_item() {
+    let w = World::new();
+    let (sid, project) = holder(&w);
+    let lead = super::desk::new_lead(&w, &project);
+    // Routed to a new session, the note after the route in the same reply.
+    let a = w.hub().desk_add(&project, "bug", "Spacing", "", None).unwrap();
+    super::desk::ends(&w, &lead, &format!("Routing it.\nROUTE: #{} -> new | why: nobody's near it\nNOTE: #{} | Use 8px, not 6", a.id, a.id));
+    w.advance(1000);
+    w.settle();
+    let it = super::desk::item(&desk(&w, &project), "Spacing").clone();
+    let took = it["holder"]["sid"].as_str().unwrap_or_else(|| panic!("a new session took it: {it}")).to_string();
+    assert_ne!(took, sid);
+    assert_eq!(reached(&w, &took, "Use 8px, not 6"), 1, "the note reached the new session once: {:?}", sent_to(&w, &took));
+    assert!(it["notes_waiting"].is_null(), "nothing left waiting: {it}");
+    assert!(!sent_to(&w, &lead).iter().any(|t| t.contains("note not sent")), "{:?}", sent_to(&w, &lead));
+    let step = desk(&w, &project)["decisions"].as_array().unwrap().iter().find(|d| d["item_id"] == a.id.as_str() && d["text"] == "Use 8px, not 6").cloned();
+    assert_eq!(step.unwrap_or_else(|| panic!("a note step on its Thread"))["delivery"]["session_id"], took.as_str());
+    // The note written before the route, to one of the Desk's sessions at its prompt.
+    let b = w.hub().desk_add(&project, "bug", "Footer", "", None).unwrap();
+    super::desk::ends(&w, &lead, &format!("NOTE: #{} | Keep the links grey\nROUTE: #{} -> {sid} | why: it knows the footer", b.id, b.id));
+    w.advance(1000);
+    w.settle();
+    let it = super::desk::item(&desk(&w, &project), "Footer").clone();
+    assert_eq!(it["holder"]["sid"], sid.as_str(), "{it}");
+    assert_eq!(reached(&w, &sid, "Keep the links grey"), 1, "{:?}", sent_to(&w, &sid));
+    assert!(!sent_to(&w, &lead).iter().any(|t| t.contains("note not sent")), "{:?}", sent_to(&w, &lead));
+}
+
+/// #1225: a note on an item that's done and held by nobody is still refused: nobody will take it.
+#[test]
+fn the_leads_note_on_a_done_item_nobody_holds_is_refused() {
+    let w = World::new();
+    let (_, project) = holder(&w);
+    let lead = super::desk::new_lead(&w, &project);
+    let a = w.hub().desk_add(&project, "bug", "Spacing", "", None).unwrap();
+    w.hub().desk_set_state(&a.id, "done");
+    super::desk::ends(&w, &lead, &format!("NOTE: #{} | Use 8px", a.id));
+    w.settle();
+    assert!(sent_to(&w, &lead).iter().any(|t| t.contains(&format!("#{} note not sent: it's done", a.id))), "{:?}", sent_to(&w, &lead));
+}

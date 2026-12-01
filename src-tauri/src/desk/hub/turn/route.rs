@@ -448,7 +448,9 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
     let words = words.trim();
     let it = st.desk.item(id).ok_or_else(|| format!("#{id} note not sent: no Desk has an item #{id}"))?;
     let project = it.project.clone();
-    let h = it.holder.clone().ok_or_else(|| format!("#{id} note not sent: nobody holds it yet; route it first"))?;
+    // Nobody holds it yet (#1225): routed to a new session in this same reply, queued, or not routed yet. Kept on
+    // it, and sent to whoever takes it once it does (deliver_kept_notes).
+    let Some(h) = it.holder.clone() else { return keep_note(st, from, by, id, words) };
     // The same words to the same holder, its turn not ended since (#1147): it has them already, unanswered.
     let sent_key = format!("{}|{id}", h.to());
     if st.desk.run.notes_sent.get(&sent_key).is_some_and(|w| w.trim() == words) {
@@ -488,6 +490,37 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
         fx.items.push(id.to_string());
     }
     Ok(())
+}
+
+/// The lead's note on item `id`, which nobody holds yet (#1225): kept for whoever takes it. The same words kept
+/// already are kept once. Err: it's done, so nobody will take it.
+fn keep_note(st: &mut Store, from: &str, by: &By, id: &str, words: &str) -> Result<(), String> {
+    let it = st.desk.item_mut(id).ok_or_else(|| format!("#{id} note not sent: no Desk has an item #{id}"))?;
+    if it.state == "done" {
+        return Err(format!("#{id} note not sent: it's done and nobody holds it"));
+    }
+    if !it.notes_waiting.iter().any(|n| n.words.trim() == words) {
+        it.notes_waiting.push(crate::desk::model::KeptNote { from: from.to_string(), by_name: by.name.to_string(), by_sid: by.sid.to_string(), words: words.to_string() });
+    }
+    Ok(())
+}
+
+/// The notes kept on items nobody held (#1225), sent now to whoever holds each: the session started for it, the one
+/// it was routed or given to, or the one it was queued for once it starts there. Run after every Desk change
+/// (desk/hub/turn/queue.rs `sweep`), so a note follows the brief its holder was just sent.
+pub(crate) fn deliver_kept_notes(st: &mut Store, now: u64, fx: &mut Effects) {
+    let due: Vec<(String, Vec<crate::desk::model::KeptNote>)> = st.desk.items.iter_mut()
+        .filter(|i| i.holder.is_some() && !i.notes_waiting.is_empty())
+        .map(|i| (i.id.clone(), std::mem::take(&mut i.notes_waiting)))
+        .collect();
+    for (id, notes) in due {
+        for n in notes {
+            let by = By { name: &n.by_name, sid: &n.by_sid };
+            // Refused only when its holder has these words already: nothing more to send.
+            let _ = note(st, &n.from, &by, &id, &n.words, now, fx);
+        }
+        fx.items.push(id);
+    }
 }
 
 /// The step just noted (the last decision) goes to session `to` as `message`, about item `id`: kept on it as its

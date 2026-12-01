@@ -49,6 +49,17 @@ pub struct Stint {
     pub next: String,
 }
 
+/// A lead's note on an item nobody held when it was said (#1225), kept for whoever takes the item.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct KeptNote {
+    /// The Desk whose lead said it.
+    pub from: String,
+    /// The lead, by name and session.
+    pub by_name: String,
+    pub by_sid: String,
+    pub words: String,
+}
+
 /// A bug, feature or task on a project's Desk.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct DeskItem {
@@ -112,6 +123,11 @@ pub struct DeskItem {
     /// this is what it's sent when it takes the item back. Cleared once a session takes it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub back_message: String,
+    /// The lead's NOTE lines on it said while nobody held it yet (#1225): routed to a new session in the same reply,
+    /// queued with no holder, or noted before its route. Each goes to whoever takes it, once it does
+    /// (desk/hub/turn/route.rs `deliver_kept_notes`), and is cleared then.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes_waiting: Vec<KeptNote>,
     /// The items queued after this one that its Looks right let go (#576): an Undo puts them back after it while
     /// none has started.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

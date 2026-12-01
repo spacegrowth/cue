@@ -31,7 +31,7 @@ ASK: #<id> | <question> | choices: <A> / <B>      (the same, about one item: it 
 DECIDED: <what you chose> — <why>      (a key judgment call you made on your own that the user may want to undo: what gets built, how it looks or behaves, what's dropped; not for routing, starting or giving work: Cue lists those itself)
 DECIDED (minor): <what you chose> — <why>      (housekeeping: folders, routing, ordering, copies; kept, but off the user's Decisions list)
 DONE: #<id>      (the user tells you an item is done)
-NOTE: #<id> | <words>      (a message to whoever holds the item, at any stage, even finishing or with the user to check: Cue sends it and shows it on the item; the item stays as it is; an item on another Desk takes it too)
+NOTE: #<id> | <words>      (a message to whoever holds the item, at any stage, even finishing or with the user to check: Cue sends it and shows it on the item; the item stays as it is; an item on another Desk takes it too; one nobody holds yet, as with its ROUTE in the same reply, goes to whoever takes it)
 CLOSE: #<id> | commit: <sha> | why: <reason>      (an item whose work is already on main: Cue checks the commit is on the main line, then closes it as done; leave out commit when Cue already knows it, or when the item has no code at all: mocks, a doc, a plan, its done when saying no code)
 SHOW: #<id> #<id>      (those items in full: done when, you'll see, files; Cue tells you at once)
 SHOW: desk      (your whole Desk block, sent at once)
