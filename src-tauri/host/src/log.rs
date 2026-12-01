@@ -6,6 +6,7 @@
 
 use crate::proto::Record;
 use std::fs::{File, OpenOptions};
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 
@@ -22,7 +23,20 @@ pub struct Log {
     first: Option<u64>,
     first_current: Option<u64>,
     last: Option<u64>,
+    /// Records the disk didn't take yet (it was full), each with its line, oldest first: written before the next one,
+    /// so a turn's last record isn't lost to a full disk and the session comes back as it was after a restart.
+    pending: VecDeque<(Record, String)>,
+    pending_bytes: usize,
+    /// The file ends partway through a line (a write failed in the middle of it): the next write starts a new line,
+    /// so the torn piece is skipped when read and doesn't swallow the record after it.
+    torn: bool,
+    /// Bytes the disk still takes before it's "full", in tests.
+    #[cfg(test)]
+    room: Option<usize>,
 }
+
+/// How much a log holds in memory while the disk won't take it: past this the oldest waiting records go.
+const PENDING_MAX: usize = 8 * 1024 * 1024;
 
 impl Log {
     /// The log in `dir` (made if new), appended to from where it ends. A last record torn by a crash is ended
@@ -39,7 +53,19 @@ impl Log {
         let first_current = current.first().map(|r| r.seq);
         let first = old.first().map(|r| r.seq).or(first_current);
         let last = current.last().or(old.last()).map(|r| r.seq);
-        Ok(Log { dir: dir.to_path_buf(), size, limit, first, first_current, last })
+        Ok(Log {
+            dir: dir.to_path_buf(),
+            size,
+            limit,
+            first,
+            first_current,
+            last,
+            pending: VecDeque::new(),
+            pending_bytes: 0,
+            torn: false,
+            #[cfg(test)]
+            room: None,
+        })
     }
 
     /// The first record it still has, and the last.
@@ -51,21 +77,83 @@ impl Log {
         self.last
     }
 
-    /// One more record. Kept whole: written as one line, then the log rolls over if it's past its limit.
+    /// One more record. Kept whole: written as one line, then the log rolls over if it's past its limit. If the disk
+    /// won't take it (full), it's kept in memory and written, after any earlier ones still waiting, with the next
+    /// record; the error is still returned. Records waiting are read back with the rest.
     pub fn append(&mut self, r: &Record) -> std::io::Result<()> {
         let mut line = serde_json::to_string(r).unwrap_or_default();
         line.push('\n');
-        append_to(&self.dir.join("log.jsonl"), line.as_bytes())?;
-        if self.size == 0 {
-            self.first_current = Some(r.seq);
-        }
         self.first = self.first.or(Some(r.seq));
         self.last = Some(r.seq);
-        self.size += line.len() as u64;
+        self.pending_bytes += line.len();
+        self.pending.push_back((r.clone(), line));
+        while self.pending_bytes > PENDING_MAX && self.pending.len() > 1 {
+            if let Some((old, l)) = self.pending.pop_front() {
+                self.pending_bytes -= l.len();
+                crate::note!("cue-host: dropped record {} of {}: the disk took none for too long", old.seq, self.dir.display());
+            }
+        }
+        self.flush()
+    }
+
+    /// Every record waiting, oldest first, onto the end of the file; a torn last line is ended first. Stops at the
+    /// first that fails, which then waits with the rest.
+    fn flush(&mut self) -> std::io::Result<()> {
+        let mut f = OpenOptions::new().create(true).append(true).open(self.dir.join("log.jsonl"))?;
+        if self.torn {
+            let (n, done) = self.write(&mut f, b"\n");
+            self.size += n as u64;
+            done?;
+            self.torn = false;
+        }
+        while let Some((r, line)) = self.pending.front() {
+            let (seq, bytes) = (r.seq, line.clone().into_bytes());
+            let (n, done) = self.write(&mut f, &bytes);
+            if n > 0 && self.size == 0 {
+                self.first_current = Some(seq);
+            }
+            self.size += n as u64;
+            if let Err(e) = done {
+                // Part of the line may be in the file: it's written whole again, on a line of its own.
+                self.torn = n > 0;
+                return Err(e);
+            }
+            self.pending_bytes -= bytes.len();
+            self.pending.pop_front();
+        }
+        drop(f);
         if self.size > self.limit {
             self.roll()?;
         }
         Ok(())
+    }
+
+    /// `bytes` onto `f`, and how many of them made it there, even when it failed partway.
+    fn write(&mut self, f: &mut File, bytes: &[u8]) -> (usize, std::io::Result<()>) {
+        let mut done = 0;
+        while done < bytes.len() {
+            #[cfg(test)]
+            let wanted = match self.room {
+                Some(0) => return (done, Err(std::io::Error::from(std::io::ErrorKind::StorageFull))),
+                Some(room) => (bytes.len() - done).min(room),
+                None => bytes.len() - done,
+            };
+            #[cfg(not(test))]
+            let wanted = bytes.len() - done;
+            match f.write(&bytes[done..done + wanted]) {
+                Ok(0) => return (done, Err(std::io::Error::from(std::io::ErrorKind::WriteZero))),
+                Ok(n) => {
+                    done += n;
+                    #[cfg(test)]
+                    if let Some(room) = self.room.as_mut() {
+                        *room -= n;
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return (done, Err(e)),
+            }
+        }
+        (done, Ok(()))
     }
 
     fn roll(&mut self) -> std::io::Result<()> {
@@ -76,9 +164,11 @@ impl Log {
         Ok(())
     }
 
-    /// Every record it still has, oldest first.
+    /// Every record it still has, oldest first, those still waiting for the disk too.
     pub fn records(&self) -> Vec<Record> {
-        read_all(&self.dir)
+        let mut out = read_all(&self.dir);
+        out.extend(self.pending.iter().map(|(r, _)| r.clone()));
+        out
     }
 }
 
@@ -145,6 +235,32 @@ mod tests {
         let mut log = Log::open(&d, LIMIT).unwrap();
         log.append(&out(4, "again")).unwrap();
         assert_eq!(log.records().iter().map(|r| r.seq).collect::<Vec<_>>(), [1, 2, 3, 4]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A full disk: a write fails partway through a turn's last records. They're kept, read back with the rest, and
+    /// written once the disk takes them again; the torn piece doesn't swallow the record after it.
+    #[test]
+    fn records_the_disk_wont_take_are_kept_and_written_later() {
+        let d = dir("full");
+        let mut log = Log::open(&d, LIMIT).unwrap();
+        log.append(&out(1, "before")).unwrap();
+        log.room = Some(10);
+        assert!(log.append(&out(2, "the disk fills partway through this one")).is_err());
+        assert!(log.append(&Record { seq: 3, what: What::Exited(Some(0)) }).is_err());
+        assert_eq!(read_all(&d).iter().map(|r| r.seq).collect::<Vec<_>>(), [1], "on disk: only what fit whole");
+        assert_eq!(log.records().iter().map(|r| r.seq).collect::<Vec<_>>(), [1, 2, 3], "but none is lost");
+        log.room = None;
+        log.append(&out(4, "after")).unwrap();
+        let kept = read_all(&d);
+        assert_eq!(kept.iter().map(|r| r.seq).collect::<Vec<_>>(), [1, 2, 3, 4], "written in order once there's room");
+        assert_eq!(kept[2].what, What::Exited(Some(0)));
+        assert_eq!(log.records(), kept, "nothing left waiting");
+        // Opened again (the host started anew), it carries on from there.
+        let mut log = Log::open(&d, LIMIT).unwrap();
+        assert_eq!(log.last(), Some(4));
+        log.append(&out(5, "again")).unwrap();
+        assert_eq!(read_all(&d).iter().map(|r| r.seq).collect::<Vec<_>>(), [1, 2, 3, 4, 5]);
         let _ = std::fs::remove_dir_all(&d);
     }
 

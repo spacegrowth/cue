@@ -376,14 +376,14 @@ impl Session {
         SessionInfo { session: self.id.clone(), running: st.running, pid: st.pid.filter(|_| st.running), code: st.code, first_seq: st.log.first().unwrap_or(st.next_seq), last_seq: st.next_seq - 1, run_first: st.run_first, meta: lock(&self.meta).clone() }
     }
 
-    /// The next record: numbered, kept, and sent to every client attached. Kept even if the disk won't take it (the
-    /// clients still get it; it just can't be read back later).
+    /// The next record: numbered, kept, and sent to every client attached. If the disk won't take it, the log holds
+    /// it and writes it with the next record (the clients get it now either way).
     fn append(&self, what: What) {
         let mut st = lock(&self.state);
         let record = Record { seq: st.next_seq, what };
         st.next_seq += 1;
         if let Err(e) = st.log.append(&record) {
-            crate::note!("cue-host: couldn't keep {}'s record {}: {e}", self.id, record.seq);
+            crate::note!("cue-host: couldn't write {}'s record {} yet, held to write later: {e}", self.id, record.seq);
         }
         let line = FromHost::Event { session: self.id.clone(), event: Event::Record { record } }.line();
         st.subs.retain(|(_, to)| to.send(line.clone()).is_ok());
