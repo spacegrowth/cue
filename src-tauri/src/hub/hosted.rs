@@ -208,7 +208,7 @@ impl Hub {
         let paths: Vec<String> = saved.iter().map(|s| s.path.clone()).collect();
         self.write(|st| {
             let t0 = now_ms();
-            st.sessions.note_yours(sid, text, &paths, crate::config::context_keep());
+            st.sessions.note_yours_sent(sid, text, &paths, t0, crate::config::context_keep());
             if let Some(h) = held {
                 st.sessions.kept_went(sid, t0, h);
                 // A Desk lead's changes in it: heard by the turn it starts (desk/hub/lead/feed.rs).

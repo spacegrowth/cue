@@ -96,11 +96,17 @@ impl Sessions {
 
     /// Add an entry to the thread as it is (no folding into the one before).
     pub(super) fn push(s: &mut Session, role: &str, text: &str, images: &[String], keep: usize) {
+        Self::push_from(s, role, text, images, 0, keep)
+    }
+
+    /// The same, never stamped before `not_before`: Cue's copy of a message it sent at that moment is found by it
+    /// (`at_ms >= since`) even when the clock moved on before the send (or the Mac's was set back during it).
+    fn push_from(s: &mut Session, role: &str, text: &str, images: &[String], not_before: u64, keep: usize) {
         let cap = if role == "you" { YOURS_CHARS } else { EXCHANGE_CHARS };
         let text = if text.chars().count() > cap { format!("{}…", text.chars().take(cap).collect::<String>()) } else { text.to_string() };
         // Never the same moment as the entry before: two noted at once (a teammate's messages, then the
         // reply to them) are saved by moment and speaker, and the second would overwrite the first.
-        let at_ms = now_ms().max(s.thread.last().map_or(0, |l| l.at_ms + 1));
+        let at_ms = now_ms().max(not_before).max(s.thread.last().map_or(0, |l| l.at_ms + 1));
         s.thread.push(Exchange { role: role.into(), text, at_ms, images: images.to_vec(), from: String::new(), from_sid: String::new(), unsent: false, pending: false, no_wake: false, joined: false, delivery: vec![], voice: false, decision: false, status_ask: None, written_ms: 0, cue: false, kind: String::new(), cue_parts: vec![], ..Default::default() });
         let excess = s.thread.len().saturating_sub(keep);
         s.thread.drain(..excess);
@@ -121,16 +127,22 @@ impl Sessions {
             return;
         }
         // Cue sent it: a message of its own, even the same words as one a moment ago ("yes", twice): the agent got
-        // two. (The agent's report of it, noted later, folds into this one.)
-        self.note_yours(session_id, text, images, keep);
+        // two. (The agent's report of it, noted later, folds into this one.) Stamped no earlier than its send.
+        self.note_yours_sent(session_id, text, images, since, keep);
     }
 
     /// A message of yours, noted as a new one whatever came just before it: for a send that's noted before
     /// it goes (a hosted session's), so nothing the agent reported can be it yet.
     pub fn note_yours(&mut self, session_id: &str, text: &str, images: &[String], keep: usize) {
+        self.note_yours_sent(session_id, text, images, 0, keep);
+    }
+
+    /// The same, for a message sent at `since`: its copy is stamped no earlier, so what's looked up by that send
+    /// (`kept_went`, `sent_written`) finds it (#1202).
+    pub fn note_yours_sent(&mut self, session_id: &str, text: &str, images: &[String], since: u64, keep: usize) {
         let text = text.trim();
         if let Some(s) = self.0.get_mut(session_id).filter(|_| !text.is_empty() || !images.is_empty()) {
-            Self::push(s, "you", text, images, keep);
+            Self::push_from(s, "you", text, images, since, keep);
             self.mark_cue(session_id);
         }
     }
