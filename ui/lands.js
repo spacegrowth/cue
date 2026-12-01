@@ -256,6 +256,9 @@ const ldfOneDeploy = (text) => { const ss = (text || "").split("\n").map((x) => 
 /** A model made ready: crew as the Desk has it (else the usual), and whether its steps after landing are a Deploy. */
 function ldfInit(m) {
   m.set = { ...LDF_CREW, ...m.set };
+  // Which branch finished work goes on (#1190): "" for main; Another branch stays picked while its name is empty.
+  m.set.onto = m.set.onto || "";
+  m.ontoOpen = !!m.set.onto;
   m.afterMode = ldfOneDeploy(m.steps.after) != null ? "deploy" : "command";
   return m;
 }
@@ -313,11 +316,26 @@ function ldfNum(m, key, pre, post) {
 }
 /** Tests and checks. */
 const ldfTests = (m) => ldfQ(m, "tests", "", `<span class="ld-rule">Cue holds to it</span>`) + ldfQ(m, "check", m.set.check === "command" ? ldfSteps(m, "check") : "") + ldfQ(m, "how");
-/** When it's done: what follows on main, GitHub, and what the lead and its sessions stop and ask you before. */
+/** When it's done: which branch it goes on, what follows on main, GitHub, and what the lead and its sessions stop
+ *  and ask you before. */
 function ldfDone(m) {
   const now = ldfNow(m, "after");
   const extra = m.set.after === "install" ? `<div class="ld-hint">Builds, installs and restarts Cue from main.</div>` : now === "deploy" ? ldfDeploy(m) : now === "command" ? ldfSteps(m, "after") : "";
-  return ldfQ(m, "after", extra) + ldfQ(m, "push") + ldfAsk(m);
+  return ldfOnto(m) + ldfQ(m, "after", extra) + ldfQ(m, "push") + ldfAsk(m);
+}
+/** Whether model `m`'s items land by Cue from copies of their own: only then can finished work go on another branch. */
+const ldfOntoCan = (m) => (m.set.where || "copy") === "copy" && m.set.how !== "pr" && m.set.how !== "owner";
+/** Which branch finished work goes on (#1190): main, or Another branch with a box for its name. Each item still works
+ *  in its own copy, cut from that branch; main isn't touched. Only where Cue lands items from copies of their own. */
+function ldfOnto(m) {
+  if (!ldfOntoCan(m)) return "";
+  const other = m.ontoOpen || !!m.set.onto.trim();
+  const btnHtml = (k, label, on) => `<button type="button" role="radio" aria-checked="${esc(String(on))}" class="${on ? "on" : ""}" data-ld-onto-pick="${esc(k)}">${esc(label)}</button>`;
+  const segHtml = `<div class="seg ld-seg" role="radiogroup" aria-label="Which branch does finished work go on?">${btnHtml("main", "main", !other) + btnHtml("other", "Another branch", other)}</div>`;
+  const boxHtml = other ? `<input class="ld-cmd ld-onto" type="text" spellcheck="false" autocomplete="off" aria-label="The branch's name" placeholder="The branch's name, e.g. next" data-ld-onto value="${esc(m.set.onto)}">` : "";
+  // Main needs no words under it: the screen stays short enough for a 900-high window (#447).
+  const help = other ? "Each item's work is committed on this branch, made from main if it's new. Main isn't touched: nothing runs once it's on main, and nothing is sent to GitHub." : "";
+  return ldfRow("Which branch does finished work go on?", segHtml, help, boxHtml, ` data-ld-key="onto"`);
 }
 /** Stop and ask you before: one line of what's on, Change opening a switch per kind in place (ask_before.js has the
  *  kinds and their words). Pushing to main isn't one: Send it to GitHub says what happens (#692). */
@@ -366,6 +384,8 @@ function ldfPick(m, part, key) {
   // Merge keeps an item's own commits, so it needs a branch of its own: an own copy, or a branch.
   if (part === "how" && s.how === "merge" && s.where === "shared") s.where = "copy";
   if (part === "where" && s.where === "shared" && s.how === "merge") s.how = "squash";
+  // Another branch for finished work needs copies Cue lands (#1190): back to main otherwise.
+  if (!ldfOntoCan(m)) { s.onto = ""; m.ontoOpen = false; }
 }
 /** The model a click or a key in `t` is on: New Desk's while it's open around it, else this screen's. */
 const ldfOf = (t) => (typeof ndF !== "undefined" && ndF && t.closest?.(".nd")) ? ndF : lands && t.closest?.(".ld-dialog") ? lands : null;
@@ -374,8 +394,16 @@ const ldfDraw = (m) => { if (m === lands) { lands.leaving = false; renderMain();
 document.addEventListener("click", (e) => {
   const t = e.target, m = ldfOf(t);
   if (!m) return;
-  const pick = t.closest("[data-ld-pick]"), ed = t.closest("[data-ld-edit]"), n = t.closest("[data-ld-n]"), ask = t.closest("[data-ld-ask-open]");
+  const pick = t.closest("[data-ld-pick]"), ed = t.closest("[data-ld-edit]"), n = t.closest("[data-ld-n]"), ask = t.closest("[data-ld-ask-open]"), onto = t.closest("[data-ld-onto-pick]");
   const was = pick && JSON.stringify(m.set);
+  if (onto) {
+    // Which branch finished work goes on (#1190): main empties the name; Another branch opens its box.
+    if (onto.dataset.ldOntoPick === "main") { m.set.onto = ""; m.ontoOpen = false; } else m.ontoOpen = true;
+    e.stopPropagation();
+    ldfDraw(m);
+    if (m.ontoOpen) { const f = document.querySelector("[data-ld-onto]"); if (f) { f.focus(); f.setSelectionRange?.(f.value.length, f.value.length); } }
+    return;
+  }
   if (pick) ldfPick(m, pick.dataset.ldPart, pick.dataset.ldPick);
   else if (ed) m.edit[ed.dataset.ldEdit] = true;
   else if (n) { const k = n.dataset.ldN, r = ldfL(m)?.[k] || LDF_RANGE[k]; m.set[k] = Math.min(r.max, Math.max(r.min, (m.set[k] ?? r.min) + Number(n.dataset.ldBy))); m.touched?.add(k); }
@@ -389,9 +417,15 @@ document.addEventListener("click", (e) => {
   if (f) { f.focus(); f.setSelectionRange?.(f.value.length, f.value.length); }
 }, true);
 document.addEventListener("input", (e) => {
-  const t = e.target.closest?.("[data-ld-steps], [data-ld-deploy]"), m = t && ldfOf(t);
+  const t = e.target.closest?.("[data-ld-steps], [data-ld-deploy], [data-ld-onto]"), m = t && ldfOf(t);
   if (!m) return;
   const was = m === lands && landsChanged(lands);
+  if (t.matches("[data-ld-onto]")) {
+    m.set.onto = t.value;
+    m.touched?.add("onto");
+    if (m === lands && was !== landsChanged(lands)) { const f = document.querySelector(".ld-dialog .ld-foot"); if (f) f.outerHTML = landsFoot(); }
+    return;
+  }
   if (t.dataset.ldSteps) {
     m.steps[t.dataset.ldSteps] = t.value;
     // Grows with a new line as you type, without drawing the box again.

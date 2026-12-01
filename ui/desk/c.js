@@ -307,43 +307,9 @@ function deskWayPick(id, way) {
   renderMain();
   invoke("desk_item_way", { id, way }).then(() => renderMain(), (e) => toast(`Couldn't change how it lands: ${e}`, 5000));
 }
-/** Where item `i` lands (#1190), on its header's quiet line beside its way: "Lands on main ▾", or the branch you typed.
- *  Its menu: main, or A branch… with a box to type the name in (Enter or Save keeps it). Once landed on a branch,
- *  "Committed on <branch>"; "" where it can't change (another machine, the project's own folder, the add-on's work, a big feature). */
-let deskLandsTyping = "";
-const deskLandsBranch = (i) => (i.tree?.keep ? i.tree.branch : i.copy_on?.branch) || "";
-function deskLandsTag(i) {
-  if (i.state === "dropped") return "";
-  if (i.committed_on && ["to_check", "done"].includes(i.state)) return `<span class="dkw-tag dk-lands">Committed on ${esc(i.committed_on)}</span>`;
-  if (["to_check", "done"].includes(i.state)) return "";
-  // A big feature (#282) lands by its pieces, each with its own.
-  if (deskFeat(i) || i.remote || (i.machine && i.machine !== "This Mac") || i.tree?.in_place || i.tree?.addon_of || i.copy_on?.cue) return "";
-  const b = deskLandsBranch(i), name = b || "main";
-  if (i.state === "finishing") return `<span class="dkw-tag dk-lands">Lands on ${esc(name)}</span>`;
-  const open = deskGiveFor?.id === i.id && deskGiveFor.at === "lands";
-  if (open) queueMicrotask(deskGivePlace);
-  const typing = open && deskLandsTyping === i.id, key = `lands:${i.id}`;
-  // Every value escaped where it goes in: the rows' words are plain text, the branch typed is yours.
-  const rowHtml = (on, to, label, sub) => `<button role="menuitemradio" aria-checked="${esc(String(on))}" data-desk-lands-to="${esc(to)}" data-id="${esc(i.id)}"><span>${esc(label + (on ? " ✓" : ""))}</span><span class="dk-ls">${esc(sub)}</span></button>`;
-  const boxHtml2 = typing ? `<span class="dk-lands-in"><input class="dk-lands-q" data-text="${esc(key)}" placeholder="Branch name" aria-label="Branch name" spellcheck="false" autocomplete="off" value="${esc(draft(key).text)}"/><button class="btn small primary" data-desk-lands-save="${esc(i.id)}">Save</button></span>` : "";
-  const branchSub = b ? "On " + b + " now: committed there, never on main" : "Committed on a branch you name, never on main";
-  const itemsHtml = rowHtml(!b, "main", "main", "Its work goes on main once it's done") + rowHtml(!!b, "branch", "A branch…", branchSub) + boxHtml2;
-  const menuHtml = open ? `<span class="dk-givemenu dk-waymenu dk-landsmenu" role="menu">${itemsHtml}</span>` : "";
-  return `<span class="dk-givewrap dk-morewrap dk-waywrap dk-landswrap"><button class="dkw-tag dk-lands" data-desk-lands="${esc(i.id)}" aria-haspopup="menu" aria-expanded="${esc(String(open))}" aria-label="Lands on ${esc(name)}: change">Lands on ${esc(name)} ▾</button>${menuHtml}</span>`;
-}
-/** Item `id` set to land on `branch` ("" for main, desk_item_branch): the Desk says no in a sentence when it can't. */
-function deskLandsPick(id, branch) {
-  deskGiveFor = null;
-  deskLandsTyping = "";
-  delete drafts[`lands:${id}`];
-  renderMain();
-  invoke("desk_item_branch", { id, branch }).then(() => renderMain(), (e) => toast(`Couldn't change where it lands: ${e}`, 5000));
-}
-/** The branch typed in item `id`'s Lands on box, kept (Enter or Save). */
-function deskLandsSave(id) {
-  const b = (draft(`lands:${id}`).text || "").trim();
-  if (b) deskLandsPick(id, b);
-}
+/** Where a landed item's work went when its Desk's finished work goes on another branch (#1190, Desk settings →
+ *  When it's done): "Committed on <branch>" on its header's quiet line, once it's to check or done. */
+const deskLandsTag = (i) => (i.committed_on && ["to_check", "done"].includes(i.state) ? `<span class="dkw-tag dk-lands">Committed on ${esc(i.committed_on)}</span>` : "");
 /** A command in a few plain words, by what it does: "Testing", "Building", "Looking at changes"… */
 function deskCCmdWord(cmd) {
   const c = String(cmd || "").trim();
@@ -816,18 +782,6 @@ deskClicks({
   // An item's way to land (#954): its tag opens the ways, a way in the menu picks it.
   deskWay: (el) => { deskGiveFor = deskGiveFor?.id === el.dataset.deskWay && deskGiveFor.at === "way" ? null : { id: el.dataset.deskWay, at: "way" }; renderMain(); },
   deskWayTo: (el) => deskWayPick(el.dataset.id, el.dataset.deskWayTo),
-  // Where an item lands (#1190): its tag opens main or A branch…; A branch… opens a box for the name.
-  deskLands: (el) => { const id = el.dataset.deskLands; deskGiveFor = deskGiveFor?.id === id && deskGiveFor.at === "lands" ? null : { id, at: "lands" }; deskLandsTyping = ""; renderMain(); },
-  deskLandsTo: (el) => {
-    const id = el.dataset.id;
-    if (el.dataset.deskLandsTo === "main") return deskLandsPick(id, "");
-    const it = (state.desk?.projects || []).flatMap((d) => d.items || []).find((x) => x.id === id);
-    if (deskLandsTyping !== id) draft(`lands:${id}`).text = (it && deskLandsBranch(it)) || "";
-    deskLandsTyping = id;
-    renderMain();
-    document.querySelector(`[data-text="lands:${CSS.escape(id)}"]`)?.focus();
-  },
-  deskLandsSave: (el) => deskLandsSave(el.dataset.deskLandsSave),
   // The lead (its block in the sessions column, its ask in Items, the header's count): its chat, whatever was open,
   // All sessions too.
   deskCLead: () => { deskPick = null; deskTab = "lead"; readerView = null; deskShow(null); },

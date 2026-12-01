@@ -1,53 +1,63 @@
-// Where an item lands (#1190, desk/c.js deskLandsTag): on its header's quiet line, "Lands on main ▾"; its menu has
-// main and A branch…, which opens a box to type the branch in (Enter or Save keeps it). Once landed on a branch the
-// item says "Committed on <branch>".
+// Which branch a Desk's finished work goes on (#1190, lands.js ldfOnto): on Settings → When it's done, first: main,
+// or Another branch with a box for its name, saved with the rest of the screen. An item landed there says
+// "Committed on <branch>" on its header's quiet line (desk/c.js deskLandsTag).
 import { test, expect, openDesk } from "./cue.mjs";
 
-const openId = (page) => page.evaluate(() => deskOf(deskSelection()).items.find((i) => i.state === "working" && !i.remote && !i.tree?.in_place)?.id);
-const showItem = (page, id) => page.evaluate((id) => deskShow({ kind: "item", id }), id);
+const openDone = (page) => page.evaluate(() => landsChange(deskSelection(), "done"));
 
-test("an item's Lands on picks main or a typed branch, and says so", async ({ page, cue }) => {
+test("When it's done asks which branch finished work goes on: main, or another branch you name", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  const id = await openId(page);
-  await showItem(page, id);
-  const head = page.locator('.dkh:not([data-desk-head="desk"])').first(), tag = head.locator(".dk-lands");
-  await expect(tag).toHaveText("Lands on main ▾");
-  expect(await tag.evaluate((el) => el.title)).toBe("");
-  await tag.click();
-  const menu = page.locator(".dk-landsmenu");
-  await expect(menu.locator("button[role=menuitemradio] > span:first-child")).toHaveText(["main ✓", "A branch…"]);
-  await menu.locator("button", { hasText: "A branch…" }).click();
-  const box = menu.locator(".dk-lands-q");
+  await openDone(page);
+  const dlg = page.locator(".ld-dialog"), row = dlg.locator('[data-ld-key="onto"]');
+  await expect(row.locator(".ld-label")).toHaveText("Which branch does finished work go on?");
+  await expect(dlg.locator(".ld-q .ld-label").first()).toHaveText("Which branch does finished work go on?");
+  await expect(row.locator("[data-ld-onto-pick]")).toHaveText(["main", "Another branch"]);
+  await expect(row.locator('[data-ld-onto-pick="main"]')).toHaveAttribute("aria-checked", "true");
+  await expect(row.locator(".ld-hint")).toHaveCount(0);
+  await expect(row.locator("[data-ld-onto]")).toHaveCount(0);
+  await expect(dlg.locator("[title]")).toHaveCount(0);
+  // Another branch: a box for its name, ready to type in; Save comes on once there's one.
+  await row.locator('[data-ld-onto-pick="other"]').click();
+  const box = row.locator("[data-ld-onto]");
   await expect(box).toBeFocused();
-  await box.fill("my-work");
-  await page.keyboard.press("Enter");
-  await cue.called("desk_item_branch", { id, branch: "my-work" });
-  await expect(menu).toHaveCount(0);
-  await expect(tag).toHaveText("Lands on my-work ▾");
-  // Opened again, the branch box starts with it; Save keeps a new one.
-  await tag.click();
-  await expect(menu.locator("button[role=menuitemradio] > span:first-child")).toHaveText(["main", "A branch… ✓"]);
-  await menu.locator("button", { hasText: "A branch…" }).click();
-  await expect(box).toHaveValue("my-work");
-  await box.fill("bad name");
-  await menu.getByRole("button", { name: "Save" }).click();
-  await expect(page.locator(".toast")).toContainText("Couldn't change where it lands: \"bad name\" isn't a name git takes for a branch");
-  await expect(tag).toHaveText("Lands on my-work ▾");
-  // Back to main.
-  await tag.click();
-  await menu.locator("button", { hasText: "main" }).first().click();
-  await cue.called("desk_item_branch", { id, branch: "" });
-  await expect(tag).toHaveText("Lands on main ▾");
+  await expect(row.locator(".ld-hint")).toContainText("Main isn't touched");
+  await box.pressSequentially("next");
+  await expect(box).toHaveValue("next");
+  await expect(dlg.locator(".ld-foot-t")).toHaveText("Unsaved changes");
+  await dlg.locator('[data-ld="save"]').click();
+  await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args.lands.onto).toBe("next");
+  await expect(dlg).toHaveCount(0);
+  // Opened again it shows the branch; main puts it back.
+  await openDone(page);
+  await expect(row.locator('[data-ld-onto-pick="other"]')).toHaveAttribute("aria-checked", "true");
+  await expect(row.locator("[data-ld-onto]")).toHaveValue("next");
+  await row.locator('[data-ld-onto-pick="main"]').click();
+  await expect(row.locator("[data-ld-onto]")).toHaveCount(0);
+  await dlg.locator('[data-ld="save"]').click();
+  await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args.lands.onto).toBe("");
 });
 
-test("an item landed on a branch says where it was committed", async ({ page, cue }) => {
+test("a branch name git won't take is refused when saved, and the screen stays", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  const id = await openId(page);
-  await cue.change((st, id) => { Object.assign(st.desk.projects.flatMap((d) => d.items).find((i) => i.id === id), { state: "to_check", committed_on: "my-work" }); }, id);
-  await showItem(page, id);
+  await openDone(page);
+  const dlg = page.locator(".ld-dialog"), row = dlg.locator('[data-ld-key="onto"]');
+  await row.locator('[data-ld-onto-pick="other"]').click();
+  await row.locator("[data-ld-onto]").fill("bad name");
+  await dlg.locator('[data-ld="save"]').click();
+  await expect(page.locator(".toast")).toContainText("\"bad name\" isn't a name git takes for a branch");
+  await expect(dlg).toHaveCount(1);
+});
+
+test("an item landed on the Desk's branch says where it was committed; one at work says nothing of it", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const id = await page.evaluate(() => deskOf(deskSelection()).items.find((i) => i.state === "working")?.id);
+  await page.evaluate((id) => deskShow({ kind: "item", id }), id);
   const head = page.locator('.dkh:not([data-desk-head="desk"])').first();
-  await expect(head.locator(".dk-lands")).toHaveText("Committed on my-work");
-  await expect(head.locator("button.dk-lands")).toHaveCount(0);
+  await expect(head).toBeVisible();
+  await expect(head.locator(".dk-lands")).toHaveCount(0);
+  await cue.change((st, id) => { Object.assign(st.desk.projects.flatMap((d) => d.items).find((i) => i.id === id), { state: "to_check", committed_on: "next" }); }, id);
+  await expect(head.locator(".dk-lands")).toHaveText("Committed on next");
 });

@@ -102,9 +102,9 @@ test("each queued row says what it waits for, in words; the item's page says the
   await queue(cue, "d4", { next_for: HOST, fresh_at: NOW + 20 * 60000 });
   await page.locator('.dk-items [data-desk-item="d4"]').click();
   const meta = page.locator('.dk-right .dkn-sp[data-desk-page="item"] .dkh-m');
-  await expect(meta).toHaveText("Next for host-lead · goes to a fresh session at 17:20 · Lands on main ▾");
+  await expect(meta).toHaveText("Next for host-lead · goes to a fresh session at 17:20");
   await queue(cue, "d4", {});
-  await expect(meta).toHaveText("Any free session · Lands on main ▾");
+  await expect(meta).toHaveText("Any free session");
 });
 
 test("the Queue's look, light and dark", async ({ page, cue }) => {

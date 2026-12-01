@@ -41,6 +41,10 @@ pub struct ItemTree {
     /// holder is told to run the tests for what it changed. Saved, so the words never read a file while the Desk is held.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub card_tests: bool,
+    /// The branch its Desk's finished work goes on instead of main (#1190, desk/lands.rs `onto_of`), as the copy was
+    /// made: cut from that branch (made from main when new), its work landed there. "" for main.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub onto: String,
 }
 
 impl ItemTree {
@@ -128,10 +132,6 @@ pub struct CopyOn {
     /// then lands on the add-on's main line and that Cue is installed with it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub cue: String,
-    /// Picked on the item's page (#1190, desk/hub/landing/item_branch.rs): kept after it lands, so sent back it works
-    /// on that branch again. The lead's COPY is for one round.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub picked: bool,
 }
 
 /// The repository the lead routed an item to (`ROUTE: #<id> -> new | repo: <folder or project>`, #635): its main

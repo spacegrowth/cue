@@ -399,7 +399,7 @@ test("an item a session holds opens that session's chat: back, its top bar, the 
   // line; its steps are on its row in the list only. Working: nothing to press but ⋯ and Stop, and no bar under it.
   await expect(sp.locator(".dkh-k")).toHaveText("Bug #d5");
   await expect(sp.locator(".dkh-n")).toHaveText("Hosted sessions can't open the canvas");
-  await expect(sp.locator(".dkh-m")).toHaveText("with host-lead · working · Lands on main ▾");
+  await expect(sp.locator(".dkh-m")).toHaveText("with host-lead · working");
   await expect(sp.locator(".dkh [data-desk-act]")).toHaveCount(0);
   await expect(sp.locator('.dkh-acts [data-act="interrupt"]')).toHaveText("Stop");
   await expect(sp.locator(".dkn-ib")).toHaveCount(0);

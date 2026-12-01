@@ -191,7 +191,3 @@ button:is(.dk-way, .dk-lands):is(:hover, :focus-visible, [aria-expanded="true"])
 .dk-givemenu.dk-waymenu button { flex-direction: column; align-items: flex-start; gap: 0; white-space: normal; }
 .dk-givemenu.dk-waymenu button:last-child { margin-top: 0; border-top: 0; border-radius: var(--radius-qp); }
 .dk-waymenu .dk-ls { margin-top: 0; font-size: var(--type-small); line-height: var(--type-small-lh); }
-/* Where an item lands (#1190): A branch…'s box under its row, the name and Save. */
-.dk-lands-in { display: flex; gap: 6px; align-items: center; padding: 6px 8px 4px; }
-.dk-lands-q { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: var(--panel); color: var(--ink); font: var(--type-small) var(--sans); outline: none; }
-.dk-lands-q:focus { border-color: var(--accent); }

@@ -245,13 +245,6 @@ pub(crate) async fn desk_item_way(hub: State<'_, Arc<Hub>>, id: String, way: Str
     with_hub(&hub, move |h| h.desk_item_way(&id, &way)).await?
 }
 
-/// Where item `id` lands, picked on its page (#1190): `branch` "" for main, else a branch it's committed on and left
-/// on (desk/hub/landing/item_branch.rs). Err says why not, in a sentence.
-#[tauri::command]
-pub(crate) async fn desk_item_branch(hub: State<'_, Arc<Hub>>, id: String, branch: String) -> Result<crate::desk::DeskItem, String> {
-    with_hub(&hub, move |h| h.desk_item_branch(&id, &branch)).await?
-}
-
 /// The latest install's output (#991): the end of its log (64 KB), its lines as a terminal shows them
 /// (desk/hub/landing/install_shown.rs readable), for the update's view in a chat's Scripts tab.
 #[tauri::command]

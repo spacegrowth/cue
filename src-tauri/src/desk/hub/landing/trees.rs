@@ -47,8 +47,8 @@ pub(crate) fn tree_line(t: &ItemTree, tests: &str) -> String {
     format!(
         "Work in its own copy of the repository: {} (branch {}). Change files only there, never in the main checkout \
          or another folder, make no worktree or branch of your own, and don't merge or push: at your DONE, Cue lands \
-         everything in it on the main line as one commit. Cue stops an edit or git command outside it.",
-        t.path, t.branch
+         everything in it on {} as one commit. Cue stops an edit or git command outside it.",
+        t.path, t.branch, if t.onto.is_empty() { "the main line".to_string() } else { format!("{} (never on main)", t.onto) }
     ) + t.card_tests_line(tests)
 }
 
@@ -514,6 +514,15 @@ impl Hub {
         if onto.is_empty() {
             return self.land_wait(id, "The main checkout isn't on a branch");
         }
+        // Its Desk's finished work goes on another branch (#1190): that's the line it lands on, made from main if new.
+        let onto = if t.onto.is_empty() || t.in_place || it.remote.is_some() {
+            onto
+        } else {
+            match crate::desk::hub::landing::item_branch::onto_ready(&t.repo, &t.onto, &onto) {
+                Ok(()) => t.onto.clone(),
+                Err(e) => return self.land_wait(id, &e),
+            }
+        };
         let Some(work) = snapshot(&t.path) else {
             self.finish_ask(id, "error", &format!("Cue can't read its copy at {}", t.path), "");
             return Landed::Done;
@@ -582,6 +591,10 @@ impl Hub {
             }
             if t.in_place {
                 return self.land_in_place(id, t, onto, &main, &squash, work);
+            }
+            // Onto its Desk's branch (#1190), when the main checkout isn't on it: moved there, main untouched.
+            if !t.onto.is_empty() && onto == t.onto && main_checkout(&t.repo).is_none_or(|(_, b)| b != t.onto) {
+                return self.land_on_desk_branch(id, t, &main, &squash);
             }
             return self.land_onto(id, it, t, onto, &main, &squash, message);
         }
@@ -840,6 +853,8 @@ fn claim_tree(st: &mut Store, id: &str, main: &str, at_once: u32, in_place: bool
     let folder_taken = busy || st.desk.items.iter().any(|i| i.id != id && i.tree.as_ref().is_some_and(|t| t.repo == main && t.in_place));
     // Its copy taken back earlier (TAKE COPY, #347) is kept on its branch: this one's is another.
     let again = if st.desk.kept.iter().any(|k| k.id == id) { "-again" } else { "" };
+    // The branch its Desk's finished work goes on (#1190): config is read from memory, fine under the store's lock.
+    let desk_onto = st.desk.item(id).filter(|i| i.remote.is_none()).map(|i| crate::desk::lands::onto_of(crate::desk::hub::landing::other_repo::lands_project(i))).unwrap_or_default();
     let it = st.desk.item_mut(id).filter(|i| i.state == "working" && i.tree.is_none())?;
     // A branch the lead named (COPY, #557): that one, kept.
     let (branch, keep, addon_of) = match &it.copy_on {
@@ -857,7 +872,8 @@ fn claim_tree(st: &mut Store, id: &str, main: &str, at_once: u32, in_place: bool
         Some(n) => {
             let in_place = in_place && !keep;
             let (path, branch) = if in_place { (main.to_string(), format!("desk/{id}")) } else { (format!("{main}/{TREES}/desk-{n}"), branch) };
-            let t = ItemTree { repo: main.to_string(), path, branch, base: String::new(), slot: n, keep, addon_of, in_place, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests: false };
+            let onto = if keep || in_place { String::new() } else { desk_onto };
+            let t = ItemTree { repo: main.to_string(), path, branch, base: String::new(), slot: n, keep, addon_of, in_place, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests: false, onto };
             it.tree = Some(t.clone());
             it.copy_failed = false;
             // Started another way (Start it now, or freed by its `after`) while it waited for a copy: that wait is over.
@@ -882,7 +898,7 @@ impl Hub {
     pub(crate) fn desk_hold_copies(&self, repo: &str, slots: &[u32]) {
         self.write(|st| {
             for n in slots {
-                let tree = ItemTree { repo: repo.to_string(), path: format!("{repo}/{TREES}/held-{n}"), branch: format!("held/{n}"), base: String::new(), slot: *n, keep: false, addon_of: String::new(), in_place: false, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests: false };
+                let tree = ItemTree { repo: repo.to_string(), path: format!("{repo}/{TREES}/held-{n}"), branch: format!("held/{n}"), base: String::new(), slot: *n, keep: false, addon_of: String::new(), in_place: false, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests: false, onto: String::new() };
                 st.desk.items.push(DeskItem { id: format!("held{n}"), project: "elsewhere".into(), state: "working".into(), tree: Some(tree), ..Default::default() });
             }
         });

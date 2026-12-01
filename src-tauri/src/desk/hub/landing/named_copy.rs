@@ -99,7 +99,7 @@ pub(crate) fn copy_said(st: &mut Store, project: &str, by: &By, id: &str, repo: 
         (None, _) => format!("#{id} gets its copy of {repo} on branch {branch} as it starts: nobody has it yet, so route it (ROUTE: #{id} -> …). Cue says here when its copy is made, or why not."),
     };
     let it = st.desk.item_mut(id).ok_or("gone")?;
-    it.copy_on = Some(CopyOn { repo: repo.clone(), branch: branch.to_string(), cue, picked: false });
+    it.copy_on = Some(CopyOn { repo: repo.clone(), branch: branch.to_string(), cue });
     it.updated = secs(now);
     fx.items.push(id.to_string());
     // At work already: its copy is made now (desk/hub/landing/trees.rs), and its holder told where by this message.
@@ -263,10 +263,8 @@ impl Hub {
         self.write(|st| {
             if let Some(i) = st.desk.item_mut(id) {
                 i.tree = None;
-                // A branch picked on its page (#1190) stays its own: sent back, it works there again.
-                if !i.copy_on.as_ref().is_some_and(|c| c.picked) {
-                    i.copy_on = None;
-                }
+                i.copy_on = None;
+                // Its page says where it went (#1190).
                 if t.addon_of.is_empty() && !made.is_empty() {
                     i.committed_on = t.branch.clone();
                 }

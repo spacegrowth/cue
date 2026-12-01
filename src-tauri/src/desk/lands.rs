@@ -630,6 +630,35 @@ pub(crate) fn full_run_on(project: &str) -> String {
     stored(&crate::config::load(), project).and_then(|s| s.get(FULL_RUN_ON)).and_then(Value::as_str).unwrap_or("").trim().to_string()
 }
 
+/// The branch a Desk's finished work goes on instead of main (#1190): "" for main. Kept with how work lands, apart
+/// from the six parts.
+const ONTO: &str = "onto";
+
+/// `project`'s branch for finished work ("" for main), as saved.
+pub fn onto_of(project: &str) -> String {
+    stored(&crate::config::load(), project).and_then(|s| s.get(ONTO)).and_then(Value::as_str).unwrap_or("").trim().to_string()
+}
+
+/// `name` as a branch finished work can go on (#1190): git takes it (`git check-ref-format --branch`), it isn't the
+/// main line, and it isn't one of Cue's own item branches (`desk/…`). The name trimmed ("" for main), or why not.
+pub fn onto_ok(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Ok(String::new());
+    }
+    if name == "main" || name == "master" {
+        return Err(format!("\"{name}\" is the main line: pick main instead"));
+    }
+    if name.starts_with("desk/") || name.starts_with("held/") {
+        return Err(format!("\"{name}\": names starting with desk/ are Cue's own, pick another"));
+    }
+    let ok = !name.starts_with('-') && std::process::Command::new("git").args(["check-ref-format", "--branch", name]).stdin(std::process::Stdio::null()).output().is_ok_and(|o| o.status.success());
+    if !ok {
+        return Err(format!("\"{name}\" isn't a name git takes for a branch"));
+    }
+    Ok(name.to_string())
+}
+
 pub(crate) fn stored<'c>(c: &'c Value, project: &str) -> Option<&'c Value> {
     c.pointer("/project/lands").and_then(|m| m.get(project))
 }
@@ -741,6 +770,9 @@ pub fn desk_view(project: &str, folder: &str) -> Value {
     let place = place_of(folder);
     let l = of_in(&crate::config::load(), project, place);
     let summary = format!("{}, {}, {}", short("where", l.at), short("check", l.check), short("how", l.how));
+    // Its branch for finished work (#1190) with the rest of the setting: "" for main.
+    let mut set = l.to_json();
+    set[ONTO] = json!(onto_of(project));
     let parts: Vec<Value> = PARTS
         .iter()
         .map(|p| {
@@ -756,7 +788,7 @@ pub fn desk_view(project: &str, folder: &str) -> Value {
         })
         .collect();
     json!({
-        "project": project, "place": place.key(), "set": l.to_json(), "summary": summary, "parts": parts,
+        "project": project, "place": place.key(), "set": set, "summary": summary, "parts": parts,
         "at_once": { "min": AT_ONCE.0, "max": AT_ONCE.1 },
         "crew_at_once": { "min": CREW_AT_ONCE.0, "max": CREW_AT_ONCE.1 },
         "crew_rounds": { "min": CREW_ROUNDS.0, "max": CREW_ROUNDS.1 },
@@ -773,6 +805,20 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
     let mut out = chosen_to_save(value, place)?;
     steps_to_save(value, place, &mut out)?;
     refused_pairs(&out)?;
+    // Its branch for finished work (#1190): checked as a branch name; only with each item in its own copy, landed by Cue.
+    let onto = match value.get(ONTO) {
+        Some(v) => Some(onto_ok(v.as_str().ok_or("the branch is a name")?)?),
+        None => None,
+    };
+    if onto.as_deref().is_some_and(|o| !o.is_empty()) {
+        let part = |k: &str| out.get(k).and_then(Value::as_str).unwrap_or("");
+        if !matches!(part("where"), "" | "copy") {
+            return Err("Another branch needs each item in its own copy".into());
+        }
+        if matches!(part("how"), "pr" | "owner") {
+            return Err(format!("Another branch needs Cue to commit the work: {} doesn't", if part("how") == "pr" { "a pull request" } else { "I commit it" }));
+        }
+    }
     // Its other ways to land (desk/ways.rs): as given, else kept as they're saved.
     for (key, kept) in crate::desk::ways::to_save(value, stored(&crate::config::load(), project), place)? {
         out.insert(key.into(), kept);
@@ -782,6 +828,11 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
         // Where its full run goes isn't on the screen: kept as it is unless given.
         if let Some(on) = value.get(FULL_RUN_ON).or_else(|| map.get(project).and_then(|s| s.get(FULL_RUN_ON))).and_then(Value::as_str).map(str::trim).filter(|o| !o.is_empty()) {
             out.insert(FULL_RUN_ON.into(), json!(on));
+        }
+        // Its branch for finished work: as given ("" is main), else kept as saved.
+        let onto = onto.clone().or_else(|| map.get(project).and_then(|s| s.get(ONTO)).and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
+        if !onto.is_empty() {
+            out.insert(ONTO.into(), json!(onto));
         }
         map[project] = Value::Object(out);
         Some(map)
@@ -958,6 +1009,7 @@ pub fn checked(value: &Value) -> Result<Value, String> {
                 }
                 "way_default" => v.is_string(),
                 "full_run_on" => v.is_string(),
+                ONTO => v.as_str().is_some_and(|o| onto_ok(o).is_ok()),
                 OLD_WORKING => v.is_string(),
                 "at_once" => v.as_u64().is_some_and(|n| (AT_ONCE.0 as u64..=AT_ONCE.1 as u64).contains(&n)),
                 "crew_at_once" | "crew_rounds" => crew_number(k, v).is_some(),

@@ -107,7 +107,7 @@ test("An item opened leads with its steps, the one it's at, who is on it and its
   // is on it on the quiet line, its buttons (⋯, its session's Stop) at the right.
   await expect(sp.locator(".dkh-k")).toHaveText("Bug #d5");
   await expect(sp.locator(".dkh-n")).toHaveText("Hosted sessions can't open the canvas");
-  await expect(sp.locator(".dkh-m")).toHaveText("with host-lead · working · Lands on main ▾");
+  await expect(sp.locator(".dkh-m")).toHaveText("with host-lead · working");
   await expect(sp.locator('.dkh-acts [data-desk-more="d5"]')).toHaveCount(1);
   await expect(sp.locator('.dkh-acts [data-act="interrupt"]')).toHaveText("Stop");
   // Its steps are on its row, lit in the list: two done and Tests the one it's at.

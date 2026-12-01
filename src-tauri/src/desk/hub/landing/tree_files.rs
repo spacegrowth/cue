@@ -57,6 +57,13 @@ pub(crate) fn prepare(t: &ItemTree, id: &str) -> Result<(String, String), String
         return crate::desk::hub::landing::in_place::prepare_in_place(t);
     }
     let (_, onto) = main_checkout(&t.repo).ok_or("no main checkout")?;
+    // Its Desk's finished work goes on another branch (#1190): cut from that branch, made from main if new.
+    let onto = if t.onto.is_empty() {
+        onto
+    } else {
+        crate::desk::hub::landing::item_branch::onto_ready(&t.repo, &t.onto, &onto)?;
+        t.onto.clone()
+    };
     let base = rev(&t.repo, &onto).ok_or("no main line")?;
     exclude_trees(&t.repo);
     let _ = git("", &t.repo, &[], &["worktree", "prune"]);

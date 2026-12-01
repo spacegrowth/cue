@@ -42,7 +42,7 @@ test("the app's own Desk says how its work lands, and Change opens the setting w
     await expect(b.locator(".ld-not")).toHaveText("not yet");
   }
   await dlg.locator('[data-ld-tab="done"]').click();
-  await expect(dlg.locator(".ld-label")).toHaveText(["Once it's on main?", "Send it to GitHub?", "Stop and ask you before"]);
+  await expect(dlg.locator(".ld-label")).toHaveText(["Which branch does finished work go on?", "Once it's on main?", "Send it to GitHub?", "Stop and ask you before"]);
   // Its build, install and restart are named steps after landing, as any project's own (#796).
   await expect(seg("after").locator("button.on")).toHaveText("Run my steps");
   await expect(dlg.locator('[data-ld-key="after"] .ld-steps')).toHaveText(/3 steps: Build · Install · Restart\s*Edit steps/);
