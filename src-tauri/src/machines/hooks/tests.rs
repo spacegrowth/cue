@@ -450,6 +450,26 @@ fn a_hosted_agents_events_stay_on_the_machine() {
     }
     let written = std::fs::read_dir(home.join(".cue/in")).unwrap().count();
     assert_eq!(written, 0, "nothing handed to Cue");
+    // Ask me before's check is the hook's alone (#1195): handed to Cue, marked hosted, waiting for its answer.
+    let h2 = home.clone();
+    let answerer = std::thread::spawn(move || {
+        for _ in 0..50 {
+            std::thread::sleep(Duration::from_millis(100));
+            if let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) {
+                let ev: Value = serde_json::from_str(&std::fs::read_to_string(f.path()).unwrap()).unwrap();
+                let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
+                std::fs::write(h2.join(format!(".cue/out/{id}.json")), answer_to(&f.path(), "")).unwrap();
+                return ev;
+            }
+        }
+        panic!("the check never reached Cue");
+    });
+    std::fs::create_dir_all(home.join(".cue/out")).unwrap();
+    let (out, _) = hosted(&["guard", "claude"], r#"{"session_id":"s1","tool_name":"Bash","tool_input":{"command":"git push origin main"}}"#);
+    let ev = answerer.join().unwrap();
+    assert_eq!((ev["event"].as_str(), ev["hosted"].as_str()), (Some("guard"), Some("1")));
+    assert_eq!(to_cue("box", &ev).unwrap()["type"], "guard");
+    assert_eq!(out, "", "Cue let it run");
     let _ = std::fs::remove_dir_all(&home);
 }
 
@@ -556,4 +576,44 @@ fn a_checked_tool_call_on_a_machine_waits_for_cue_or_is_stopped_once_cue_had_it(
         }
     }
     let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A Claude session on a machine asks as one on this Mac does (#1195): its ask reaches Cue with the choices Claude
+/// offered there (Always… draws them), and an always answer goes back through the hook to Claude with the rule picked,
+/// for Claude to save there.
+#[test]
+fn a_remote_ask_carries_claudes_always_choices_and_an_always_answer_carries_the_rule_back() {
+    let rule = json!({ "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "make test" }], "behavior": "allow", "destination": "localSettings" });
+    let mode = json!({ "type": "setMode", "mode": "acceptEdits", "destination": "session" });
+    let input = json!({ "session_id": "s1", "tool_name": "Bash", "tool_input": { "command": "make test" }, "permission_suggestions": [rule, mode] });
+    let home = std::env::temp_dir().join(format!("cue-mh-always-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join(".cue/out")).unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    std::fs::write(home.join(".cue/watching"), format!("{now}\n")).unwrap();
+    let (h2, r2) = (home.clone(), rule.clone());
+    // Cue's side: the ask as Cue gets it, then your Always… pick, answered as events::handle answers it.
+    let answerer = std::thread::spawn(move || {
+        for _ in 0..50 {
+            std::thread::sleep(Duration::from_millis(100));
+            if let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) {
+                let ev: Value = serde_json::from_str(&std::fs::read_to_string(f.path()).unwrap()).unwrap();
+                let ask = to_cue("box", &ev).unwrap();
+                let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
+                let pick = json!({ "type": "decision", "behavior": "allow_always", "permission": ask["suggestions"][0] });
+                let answer = crate::hook::to_claude(&pick, &ev["input"]).to_string();
+                std::fs::write(h2.join(format!(".cue/out/{id}.json")), answer_to(&f.path(), &answer)).unwrap();
+                return ask;
+            }
+        }
+        panic!("no ask reached Cue");
+    });
+    let out = run_sh(SCRIPT, &home, &["permission", "claude"], &input.to_string());
+    let ask = answerer.join().unwrap();
+    let _ = std::fs::remove_dir_all(&home);
+    assert_eq!((ask["type"].as_str(), ask["machine"].as_str()), (Some("ask"), Some("box")));
+    assert_eq!(ask["suggestions"], json!([r2, mode]), "Claude's choices, as offered there");
+    let got: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(got["hookSpecificOutput"]["hookEventName"], "PermissionRequest");
+    assert_eq!(got["hookSpecificOutput"]["decision"], json!({ "behavior": "allow", "updatedPermissions": [rule] }), "the rule picked, for Claude to keep there");
 }

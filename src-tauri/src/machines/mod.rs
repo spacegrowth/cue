@@ -347,7 +347,7 @@ fn env_file(host: &str) -> bool {
     if crate::locking::lock(caches(), "caches").env.contains(host) {
         return true;
     }
-    let Ok(out) = ssh_login(host, "env -0").output() else { return false };
+    let Ok(out) = ssh_login(host, ENV_SCRIPT).output() else { return false };
     if !out.status.success() {
         return false;
     }
@@ -365,6 +365,17 @@ fn env_file(host: &str) -> bool {
     }
     written
 }
+
+/// What reads the environment there: your login shell's, with the folders tools install themselves in (rustup's cargo,
+/// pipx and uv, Homebrew) added at the end when they're there and your shell doesn't put them on PATH (#1195). Without
+/// them an agent prefixes its commands with `export PATH=…`, and a command like that never matches a rule: it asks
+/// every time, with nothing to allow always.
+const ENV_SCRIPT: &str = r#"for d in "$HOME/.cargo/bin" "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
+  [ -d "$d" ] || continue
+  case ":$PATH:" in *":$d:"*) ;; *) PATH="${PATH:+$PATH:}$d" ;; esac
+done
+export PATH
+env -0"#;
 
 /// `env -0` output as `export` lines a POSIX shell takes. What's the connection's own (SSH_*), the shell's
 /// (BASH_*, ZSH_*, prompts, history, SHLVL, PWD) or a function stays out: /bin/sh must not inherit those
@@ -711,6 +722,30 @@ mod tests {
     #[test]
     fn a_script_is_one_quoted_word_for_the_remote_shell() {
         assert_eq!(shq("echo 'hi'; ls"), "'echo '\\''hi'\\''; ls'");
+    }
+
+    /// A tool folder that's there but off your PATH on the machine (rustup's cargo when no shell file adds it) goes on
+    /// the end of the PATH Cue keeps for it, once (#1195); one already on it, or not there, is left as it is.
+    #[test]
+    fn the_machines_path_gets_the_tool_folders_that_are_there_but_off_it() {
+        let home = std::env::temp_dir().join(format!("cue-env-path-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".cargo/bin")).unwrap();
+        std::fs::create_dir_all(home.join(".local/bin")).unwrap();
+        let cargo = home.join(".cargo/bin").to_string_lossy().into_owned();
+        let local = home.join(".local/bin").to_string_lossy().into_owned();
+        let path_with = |path: &str| {
+            let out = std::process::Command::new("/bin/sh").env_clear().env("HOME", &home).env("PATH", path).args(["-c", ENV_SCRIPT]).output().unwrap();
+            let exports = env_exports(&out.stdout).unwrap();
+            exports.lines().find_map(|l| l.strip_prefix("export PATH=")).unwrap().trim_matches('\'').to_string()
+        };
+        let got = path_with("/usr/bin:/bin");
+        assert!(got.starts_with(&format!("/usr/bin:/bin:{cargo}:{local}")), "yours first, then the ones there: {got}");
+        assert!(!got.contains(&format!("{}/.bun", home.to_string_lossy())), "a folder that isn't there stays out");
+        let got = path_with(&format!("{local}:/usr/bin:/bin"));
+        assert_eq!(got.matches(&local).count(), 1, "already on it: once, where it was: {got}");
+        assert!(got.starts_with(&format!("{local}:/usr/bin:/bin:{cargo}")), "{got}");
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

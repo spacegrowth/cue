@@ -15,8 +15,9 @@ id="$(date +%s)-$$"
 echo "$id $1 ${TMUX_PANE:-}" >>"$d/hook.log" 2>/dev/null
 # The event (a prompt, a command about to run) is yours alone: the file is readable by you only.
 input=$(cat)
-# A session cue-host runs for Cue (CUE_HOSTED): Cue hears all of it from the session directly.
-[ -z "${CUE_HOSTED:-}" ] || exit 0
+# A session cue-host runs for Cue (CUE_HOSTED): Cue hears all of it from the session directly, but for Ask me
+# before's check of a tool call, which only this hook makes.
+[ -z "${CUE_HOSTED:-}" ] || [ "$1" = guard ] || exit 0
 branch=
 nonce=
 case "$1" in permission|guard)

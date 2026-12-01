@@ -104,8 +104,16 @@ pub(crate) fn log_raw(machine: &str, line: &str) {
 pub(super) fn handle(m: &Machine, id: &str, ev: Value) {
     log(&m.name, id, &ev);
     let Some(mut msg) = to_cue(&m.name, &ev) else { return };
+    // Nothing of a session cue-host runs: Cue hears it from the session directly. Ask me before's check excepted
+    // (only the hook makes it): Cue places it on the hosted session (hub/guard.rs `guarded`), whose log it has.
+    let hosted = ev["hosted"] == "1";
+    if hosted && ev["event"] != "guard" {
+        return;
+    }
     // The session reads its log from a live copy on this Mac (machine_logs); the hooks carry on as well.
-    if let Some(remote) = msg["transcript_path"].as_str().filter(|p| !p.is_empty()).map(str::to_string) {
+    if hosted {
+        msg["transcript_path"] = json!("");
+    } else if let Some(remote) = msg["transcript_path"].as_str().filter(|p| !p.is_empty()).map(str::to_string) {
         // Never the machine's own path: Cue would read it on this Mac (a stat on /home can stall). No copy (it
         // couldn't start): no log for now, as for a session that has none.
         let local = if ev["event"] == "end" {
@@ -115,10 +123,6 @@ pub(super) fn handle(m: &Machine, id: &str, ev: Value) {
             crate::machines::log_mirror::local_copy(m, &remote)
         };
         msg["transcript_path"] = json!(local);
-    }
-    // Nothing of a session cue-host runs: Cue hears it from the session directly.
-    if ev["hosted"] == "1" {
-        return;
     }
     let guard = msg["type"] == "guard";
     if msg["type"] != "ask" && !guard {
