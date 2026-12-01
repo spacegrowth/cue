@@ -209,6 +209,12 @@ pub(crate) fn on_moved(st: &mut Store, id: &str, now: u64) -> bool {
     true
 }
 
+/// The first lines of what a place is asked (#1198): its PATH as your login shell sets it, as the steps run with
+/// (`$SHELL -lc`, desk/lands.rs) and scripts/self-install.sh's `login_path` finds tools, with the usual tool folders
+/// after it. Cue started from the Dock, or a machine's non-login shell over its link, has only the system's own
+/// PATH, so node from nvm, Homebrew's tools and ~/.cargo/bin's would be taken as missing.
+const LOGIN_PATH: &str = "cue_login=\"$(\"${SHELL:-/bin/sh}\" -lc 'printf %s \"$PATH\"' 2>/dev/null </dev/null || true)\"\nPATH=\"${cue_login:+$cue_login:}$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"; export PATH\n";
+
 /// What a place is asked: git, the folder, and each program, by markers its shell's own words can't be read as.
 pub(crate) fn ask_script(folder: Option<&str>, programs: &[String]) -> String {
     let q = crate::safe_git::sh_quote;
@@ -217,7 +223,7 @@ pub(crate) fn ask_script(folder: Option<&str>, programs: &[String]) -> String {
         None => String::new(),
     };
     let progs: String = programs.iter().map(|p| format!("command -v {} >/dev/null 2>&1 && echo CUEFIT:has:{}\n", q(p), q(p))).collect();
-    format!("command -v git >/dev/null 2>&1 && echo CUEFIT:git\n{cd}{progs}true\n")
+    format!("{LOGIN_PATH}command -v git >/dev/null 2>&1 && echo CUEFIT:git\n{cd}{progs}true\n")
 }
 
 /// What a place said to `ask_script`, as its fit. A script by its path (`./build.sh`) is only asked about in the
@@ -315,5 +321,44 @@ mod tests {
         let out = std::process::Command::new("/bin/sh").args(["-c", &ask_script(None, &["sh".into(), "no-such-program-cue".into()])]).output().unwrap();
         let said = String::from_utf8_lossy(&out.stdout).to_string();
         assert!(said.contains("CUEFIT:has:sh") && !said.contains("no-such-program-cue"), "{said}");
+    }
+
+    /// #1198: node only on the PATH the login shell sets (as nvm does), cargo only in ~/.cargo/bin, Cue's own PATH
+    /// the system's bare one: both are found.
+    #[test]
+    fn tools_on_the_login_shells_path_and_in_cargo_bin_are_found() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("cue-fit-path-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let exe = |p: &std::path::Path, body: &str| {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, body).unwrap();
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        let nvm = dir.join(".nvm/versions/node/v22.0.0/bin");
+        // A name no system folder has (this Mac may have a real node in Homebrew's, which is added too).
+        exe(&nvm.join("cue-nvm-node"), "#!/bin/sh\n");
+        exe(&dir.join(".cargo/bin/cargo"), "#!/bin/sh\n");
+        // A login shell whose profile puts nvm's node first, as ~/.zprofile's nvm lines do.
+        let shell = dir.join("login-shell");
+        exe(&shell, &format!("#!/bin/sh\nPATH='{}':\"$PATH\"; export PATH\nshift\nexec /bin/sh -c \"$1\"\n", nvm.display()));
+        let ask = |shell: &std::path::Path| {
+            let out = std::process::Command::new("/bin/sh")
+                .args(["-c", &ask_script(None, &["cue-nvm-node".into(), "cargo".into()])])
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .env("HOME", &dir)
+                .env("SHELL", shell)
+                .stdin(std::process::Stdio::null())
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        let said = ask(&shell);
+        assert!(said.contains("CUEFIT:git") && said.contains("CUEFIT:has:cue-nvm-node") && said.contains("CUEFIT:has:cargo"), "{said}");
+        // A login shell that fails: still ~/.cargo/bin, and nothing it would have added.
+        let said = ask(&dir.join("no-such-shell"));
+        assert!(said.contains("CUEFIT:has:cargo") && !said.contains("CUEFIT:has:cue-nvm-node"), "{said}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
