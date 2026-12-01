@@ -35,7 +35,9 @@ pub(crate) fn moved_base_of(repo: &str, path: &str, onto: &str, base: &str) -> O
 /// starts. A copy of work fetched from another machine keeps the base set from that machine's main line (#691).
 pub(crate) fn land_base(t: &crate::desk::ItemTree, id: &str, onto: &str) -> Option<String> {
     let base = if t.base.is_empty() { rev(&t.repo, onto)? } else { t.base.clone() };
-    if crate::desk::hub::landing::remote_item::is_remote_copy(t, id) {
+    // Its Desk's branch changed after its copy was made (#1221): where it meets the new line isn't where it started, and
+    // measured from there the old line's own changes would land as its.
+    if crate::desk::hub::landing::remote_item::is_remote_copy(t, id) || (t.line_changed && !t.base.is_empty()) {
         return Some(base);
     }
     Some(moved_base_of(&t.repo, &t.path, onto, &base).unwrap_or(base))

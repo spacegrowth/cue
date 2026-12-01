@@ -45,6 +45,10 @@ pub struct ItemTree {
     /// made: cut from that branch (made from main when new), its work landed there. "" for main.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub onto: String,
+    /// Its Desk's branch for finished work changed after this copy was made (#1221): `onto` is the new one, and its work
+    /// lands there from where it started (`base`), never measured from where it meets the new line.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub line_changed: bool,
 }
 
 impl ItemTree {

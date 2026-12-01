@@ -15,7 +15,8 @@ impl Hub {
     /// When item `it`'s project lands by merge: the last of its own commits (its work `work` from `base`, anything
     /// uncommitted committed on top), its history word-checked. None: it lands as one commit.
     pub(super) fn land_merge_tip(&self, id: &str, it: &DeskItem, t: &ItemTree, base: &str, work: &str, words: &[String]) -> Result<Option<String>, Landed> {
-        if crate::desk::lands::lands_of(crate::desk::hub::landing::other_repo::lands_project(it), &t.repo).how != "merge" {
+        // Cut from another line than the one it lands on now (#1221): one commit, so that line's history doesn't come too.
+        if t.line_changed || crate::desk::lands::lands_of(crate::desk::hub::landing::other_repo::lands_project(it), &t.repo).how != "merge" {
             return Ok(None);
         }
         let ml = item_tip(&t.repo, &t.path, base, work, &it.title, id);

@@ -7,7 +7,7 @@
 use crate::desk::hub::landing::git::{git, git_said};
 use crate::desk::hub::landing::tree_files::{remove, rev, still_landing};
 use crate::desk::hub::prelude::*;
-use crate::desk::ItemTree;
+use crate::desk::{DeskItem, ItemTree};
 
 /// Branch `onto` of `repo` there to land on: made from `main` (the main line) when it doesn't exist yet.
 pub(crate) fn onto_ready(repo: &str, onto: &str, main: &str) -> Result<(), String> {
@@ -33,6 +33,28 @@ fn open_in(repo: &str, b: &str) -> Option<String> {
 }
 
 impl Hub {
+    /// Item `id`'s copy `t` as it lands: on its Desk's branch for finished work as set now (#1221). The setting changed
+    /// after its copy was made (main to a branch, a branch to main or another), so it goes where the Desk says now,
+    /// brought up to that line from where it started, as any landing is; saved, so a landing tried again goes there too.
+    /// A copy on a branch the lead named, in the project's own folder, on another machine, or of the add-on keeps its own.
+    pub(super) fn land_follows_desk(&self, id: &str, it: &DeskItem, t: ItemTree) -> ItemTree {
+        if t.keep || t.in_place || it.remote.is_some() || !t.addon_of.is_empty() {
+            return t;
+        }
+        let now = crate::desk::lands::onto_of(crate::desk::hub::landing::other_repo::lands_project(it));
+        if now == t.onto {
+            return t;
+        }
+        let t = ItemTree { onto: now, line_changed: true, ..t };
+        self.write(|st| {
+            if let Some(tr) = st.desk.item_mut(id).and_then(|i| i.tree.as_mut()).filter(|tr| tr.path == t.path) {
+                tr.onto = t.onto.clone();
+                tr.line_changed = true;
+            }
+        });
+        t
+    }
+
     /// Item `id`'s work, checked and made one commit `squash` on top of its Desk's branch at `was`: the branch moved to
     /// it (only if still at `was`), the copy removed, and the item to check, saying where it went.
     pub(super) fn land_on_desk_branch(&self, id: &str, t: &ItemTree, was: &str, squash: &str) -> super::trees::Landed {

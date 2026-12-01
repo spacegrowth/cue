@@ -405,6 +405,44 @@ fn an_old_file_with_a_flagged_word_on_the_desks_branch_doesnt_stop_a_clean_item_
     assert_eq!(git(&dir, &["rev-parse", "main"]), main, "nothing on main");
 }
 
+/// #1221: a Desk switched from main to another branch while an item works in a copy cut from main: at its DONE that
+/// item lands on the branch too, as one commit of only its own change (main's later work isn't carried over), and
+/// main is left as it was.
+#[test]
+fn an_item_already_at_work_lands_on_the_branch_its_desk_was_switched_to() {
+    let w = World::new();
+    let dir = main_repo(&w);
+    git(&dir, &["switch", "-q", "-c", "my-work"]);
+    std::fs::write(dir.join("plan.md"), "the branch's own plan\n").unwrap();
+    git(&dir, &["add", "-f", "plan.md"]);
+    git(&dir, &["commit", "-q", "-m", "a plan on the branch"]);
+    let old = git(&dir, &["rev-parse", "HEAD"]);
+    git(&dir, &["switch", "-q", "main"]);
+    std::fs::write(dir.join("b.txt"), "main moved on\n").unwrap();
+    git(&dir, &["add", "-f", "b.txt"]);
+    git(&dir, &["commit", "-q", "-m", "main's own later work"]);
+    let main = git(&dir, &["rev-parse", "HEAD"]);
+    let (_, project, h) = desk_on_branch(&w, "");
+    let it = item(&w, &project, "Loops band");
+    let id = it["id"].as_str().unwrap().to_string();
+    let copy = copy_of(&it);
+    assert_eq!(git(&copy, &["rev-parse", "HEAD"]), main, "its copy cut from main, the Desk's line then");
+    std::fs::write(copy.join("a.txt"), "mid-work\n").unwrap();
+    crate::desk::lands::save(&project, crate::desk::lands::Place::Repo, &json!({ "where": "copy", "how": "squash", "onto": "my-work" })).unwrap();
+    ends(&w, &h, &format!("Built.\nDONE: #{id}"));
+    for _ in 0..5 {
+        w.advance(2000);
+        tick(&w);
+    }
+    let it = item(&w, &project, "Loops band");
+    assert_eq!(it["state"], "to_check", "{it}");
+    assert_eq!(it["committed_on"], "my-work", "landed on the branch set now: {it}");
+    assert_eq!(git(&dir, &["rev-parse", "main"]), main, "nothing on main: {it}");
+    assert_eq!(git(&dir, &["rev-parse", "my-work~1"]), old, "one commit on top of the branch: {it}");
+    assert_eq!(git(&dir, &["diff", "--name-only", "my-work~1", "my-work"]).trim(), "a.txt", "only its own change, not main's: {it}");
+    assert!(it["tree"].is_null() && !copy.exists(), "its copy is gone: {it}");
+}
+
 /// The branch is checked as git checks a branch name, and isn't main or one of Cue's own; "" is main.
 #[test]
 fn the_desks_branch_name_is_checked() {

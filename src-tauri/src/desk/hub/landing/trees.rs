@@ -514,6 +514,8 @@ impl Hub {
         if onto.is_empty() {
             return self.land_wait(id, "The main checkout isn't on a branch");
         }
+        // Its Desk's branch for finished work as set now, not as it was when its copy was made (#1221).
+        let t = self.land_follows_desk(id, &it, t);
         let onto = match self.land_line(id, &it, &t, onto) {
             Ok(onto) => onto,
             Err(landed) => return landed,
@@ -880,7 +882,7 @@ fn claim_tree(st: &mut Store, id: &str, main: &str, at_once: u32, in_place: bool
             let in_place = in_place && !keep;
             let (path, branch) = if in_place { (main.to_string(), format!("desk/{id}")) } else { (format!("{main}/{TREES}/desk-{n}"), branch) };
             let onto = if keep || in_place { String::new() } else { desk_onto };
-            let t = ItemTree { repo: main.to_string(), path, branch, base: String::new(), slot: n, keep, addon_of, in_place, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests: false, onto };
+            let t = ItemTree { repo: main.to_string(), path, branch, base: String::new(), slot: n, keep, addon_of, in_place, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests: false, onto, line_changed: false };
             it.tree = Some(t.clone());
             it.copy_failed = false;
             // Started another way (Start it now, or freed by its `after`) while it waited for a copy: that wait is over.
@@ -905,7 +907,7 @@ impl Hub {
     pub(crate) fn desk_hold_copies(&self, repo: &str, slots: &[u32]) {
         self.write(|st| {
             for n in slots {
-                let tree = ItemTree { repo: repo.to_string(), path: format!("{repo}/{TREES}/held-{n}"), branch: format!("held/{n}"), base: String::new(), slot: *n, keep: false, addon_of: String::new(), in_place: false, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests: false, onto: String::new() };
+                let tree = ItemTree { repo: repo.to_string(), path: format!("{repo}/{TREES}/held-{n}"), branch: format!("held/{n}"), base: String::new(), slot: *n, keep: false, addon_of: String::new(), in_place: false, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests: false, onto: String::new(), line_changed: false };
                 st.desk.items.push(DeskItem { id: format!("held{n}"), project: "elsewhere".into(), state: "working".into(), tree: Some(tree), ..Default::default() });
             }
         });
