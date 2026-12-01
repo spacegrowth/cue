@@ -86,7 +86,8 @@ mod tests {
 
     /// A copy made for the test, its path read through links (on a Mac the temp folder is under a link).
     fn copy() -> String {
-        let d = std::env::temp_dir().join(format!("cue-own-copy-{}-{:?}", std::process::id(), std::thread::current().id()));
+        // A plain name: one with `(` in it isn't read word for word, so a command naming it would ask.
+        let d = std::env::temp_dir().join(format!("cue-own-copy-{}", std::process::id()));
         std::fs::create_dir_all(d.join("src")).unwrap();
         std::fs::canonicalize(&d).unwrap().to_string_lossy().to_string()
     }
@@ -121,7 +122,7 @@ mod tests {
             "PATH=/x mkdir y".to_string(),
             "mkdir x*".to_string(),
             "cd /tmp && mkdir x".to_string(),
-            format!("cd {c}; mkdir x"),
+            format!("cd {c}/src; mkdir x"),
         ] {
             assert!(!ok(&cmd, &c), "asks: {cmd}");
         }

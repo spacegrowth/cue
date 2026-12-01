@@ -156,7 +156,13 @@ fn is_link(m: &std::fs::Metadata) -> bool {
 /// Whether absolute `path`, from its temp root on, has no link in it: none of its steps that exist yet (the place
 /// itself too) is a link that would take a write somewhere else.
 fn no_links(path: &str, roots: &[String]) -> bool {
-    let Some((root, rest)) = roots.iter().find_map(|r| Some((r, path.strip_prefix(r.as_str())?.strip_prefix('/')?))) else { return false };
+    // The root itself counts too (a copy's own top folder, #1224): nothing after it to look through.
+    let Some((root, rest)) = roots.iter().find_map(|r| {
+        let after = path.strip_prefix(r.as_str())?;
+        Some((r, if after.is_empty() { after } else { after.strip_prefix('/')? }))
+    }) else {
+        return false;
+    };
     let mut at = std::path::PathBuf::from(root);
     let step = |at: &std::path::Path| match std::fs::symlink_metadata(at) {
         Ok(m) => Some(!is_link(&m)),
