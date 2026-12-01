@@ -354,6 +354,8 @@ test("a session's question for the lead (question) is the band in the lead's cha
   }, [asked, answer]);
   await openDesk(page);
   const chat = page.locator(".dk-chat");
+  // #1186: a message from a session nobody asked for folds into one line under the lead's reply before it; opened, it's the band.
+  await chat.locator(".dk-qf-h").click();
   // #1172: the band in the chat (no longer Activity's card), the lead's answer under it, never your bubble.
   await expect(chat.locator('.dk-band[data-to-lead="got"]', { hasText: "stuck in a loop" })).toHaveCount(1);
   await expect(chat.locator(".cv-you-text", { hasText: "stuck in a loop" })).toHaveCount(0);

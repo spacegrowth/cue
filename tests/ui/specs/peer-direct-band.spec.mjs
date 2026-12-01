@@ -79,6 +79,8 @@ for (const scheme of ["light", "dark"]) {
     await openDesk(page);
     const [lead, host] = await page.evaluate(() => [nameOf("lead", sessionOf("lead").project), nameOf("host", sessionOf("host").project)]);
     const chat = page.locator(".dk-chat");
+    // #1186: a message from a session nobody asked for folds into one line under the lead's reply before it; opened, it's the band.
+    await chat.locator(".dk-qf-h").click();
     await checkBand(page, chat, host, lead);
     await expect(chat).toContainText(ANSWER);
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/peer-direct-band-lead-${scheme}.png` });

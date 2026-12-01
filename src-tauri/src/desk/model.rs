@@ -625,6 +625,11 @@ pub struct DeskDecision {
     /// done_when, check, limits). Nothing is started: you start it from the card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub draft: Option<serde_json::Value>,
+    /// A lead's NOTE to a session (#1186, why "note to <name>"): what started the lead's turn that sent it, "you" (a
+    /// message of yours was in it), "session" (a session's TO LEAD or message) or "cue" (Cue's notices). "" for any
+    /// other step. The lead's chat shows a NOTE you asked for as a band; the others fold into one line.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub started: String,
 }
 
 impl DeskDecision {

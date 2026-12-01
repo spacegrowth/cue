@@ -119,7 +119,7 @@ pub(crate) fn waits_on(st: &Store, from: &str, id: &str) -> bool {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn decide(st: &mut Store, project: &str, item: Option<String>, by: &str, sid: &str, text: &str, why: &str, now: u64, fx: &mut Effects) {
     let id = st.desk.decision_id(now);
-    st.desk.decisions.push(DeskDecision { id: id.clone(), project: project.into(), item_id: item, by: by.into(), sid: sid.into(), text: text.into(), why: why.into(), at: secs(now), undo: "can".into(), kept: false, call: false, minor: false, delivery: None, act: String::new(), asked: String::new(), draft: None });
+    st.desk.decisions.push(DeskDecision { id: id.clone(), project: project.into(), item_id: item, by: by.into(), sid: sid.into(), text: text.into(), why: why.into(), at: secs(now), undo: "can".into(), kept: false, call: false, minor: false, delivery: None, act: String::new(), asked: String::new(), draft: None, started: String::new() });
     fx.decisions.push(id);
 }
 
@@ -461,8 +461,14 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
         message.push_str(&format!("\n{}", crate::desk::not_done_words(id)));
     }
     decide(st, &project, Some(id.to_string()), by.name, by.sid, words, &format!("note to {}", h.name), now, fx);
+    // What started the lead's turn that sent it (#1186): one you asked for is a band in its chat, its answer too.
+    let started = crate::desk::hub::turn::heard::started_by(st, by.sid);
     if let Some(step) = st.desk.decisions.last_mut() {
         step.undo = "none".into();
+        step.started = started.into();
+    }
+    if started == "you" {
+        st.desk.run.asked_notes.insert(format!("{}|{id}", h.to()), now);
     }
     send_step(st, id, h.to(), message, now, fx);
     st.desk.run.notes_sent.insert(sent_key, words.to_string());

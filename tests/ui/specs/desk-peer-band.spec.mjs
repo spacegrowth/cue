@@ -46,6 +46,8 @@ for (const scheme of ["light", "dark"]) {
     }, { said, at: NOW - 2 * 60 * 1000, docsSite: docsSite.toString() });
     // The two from Docs site in the lead's chat (#1143); the one from its own Desk too, as the session band (#1171).
     const chat = page.locator(".dk-chat");
+    // #1186: a message from a session nobody asked for folds into one line under the lead's reply before it; opened, it's the band.
+    await chat.locator(".dk-qf-h").click();
     await expect(chat.locator('.dk-band[data-band="from"]')).toHaveCount(2);
     await expect(chat.locator(".peer-band")).toHaveCount(1);
     await expect(chat.locator(".peer-band")).toContainText("From this Desk's own session.");

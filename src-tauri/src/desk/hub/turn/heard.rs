@@ -125,6 +125,32 @@ pub(crate) fn turn_read(st: &mut Store, sid: &str, text: &str) {
     e.0 = text.to_string();
 }
 
+/// What started session `sid`'s latest turn (#1186): the messages since its reply before it (Cue's answers to its own
+/// lines start no turn). "you" when you wrote one of them; else "session" when one is a session's TO LEAD Cue passed
+/// on, or a message a session sent it straight; else "cue" (Cue's notices). "cue" too when it has no turn yet.
+pub(crate) fn started_by(st: &Store, sid: &str) -> &'static str {
+    let Some(s) = st.sessions.get(sid) else { return "cue" };
+    let ex = &s.thread;
+    // Its reply to the turn, when it's in the thread already, and Cue's answers to its lines among them.
+    let mut i = ex.len();
+    while i > 0 && (ex[i - 1].role == "agent" || (ex[i - 1].role == "you" && ex[i - 1].kind == "answer")) {
+        i -= 1;
+    }
+    let mut by = "cue";
+    while i > 0 && ex[i - 1].role != "agent" {
+        let e = &ex[i - 1];
+        i -= 1;
+        if e.role == "you" && !e.cue && e.kind.is_empty() {
+            return "you";
+        }
+        let relay = e.role == "you" && e.cue && e.text.split("\n\n").any(crate::desk::is_relay);
+        if relay || (e.role == "peer" && e.to.is_empty() && !e.from_sid.is_empty()) {
+            by = "session";
+        }
+    }
+    by
+}
+
 /// Message `id` (what it is, who or what it's to, and its words) goes from session `sid`'s turn for the first time
 /// (#1172): true, and it's noted as sent; false when this turn sent it already.
 pub(crate) fn sent_once(st: &mut Store, sid: &str, id: &str) -> bool {
@@ -177,6 +203,15 @@ pub(crate) fn to_lead_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: 
         // Kept as a band both chats draw (#1172): on its way, then delivered to the lead it reached.
         let from = scopes.iter().find(|d| st.desk.lead.contains_key(*d) || st.desk.spaces.contains_key(*d)).cloned().unwrap_or_default();
         let band = crate::desk::tell::lead_band(st, &from, &name, sid, &message.0, id.as_deref(), &words, now, fx);
+        // What you asked for (#1186): an answer to a NOTE its lead sent it on this item in a turn you started.
+        let key = id.as_deref().and_then(|i| st.desk.item(i).and_then(|it| it.holder.as_ref()).filter(|h| h.is(sid)).map(|h| format!("{}|{i}", h.to())));
+        let yours = key.is_some_and(|k| st.desk.run.asked_notes.remove(&k).is_some());
+        if let Some(b) = st.desk.bands.iter_mut().find(|b| b.key() == band) {
+            b.started = if yours { "you" } else { "session" }.into();
+            if let Some(f) = fx.bands.iter_mut().rev().find(|f| f.key() == band) {
+                f.started.clone_from(&b.started);
+            }
+        }
         fx.to_lead.push((message.0, sid.to_string(), message.1, words, band));
     }
     if !back.is_empty() {

@@ -99,6 +99,8 @@ for (const scheme of ["light", "dark"]) {
     }, { words: WORDS, at: AT, reply: LEAD_REPLY, title: TITLE });
     await openDesk(page);
     const chat = page.locator(".dk-chat");
+    // #1186: a message from a session nobody asked for folds into one line under the lead's reply before it; opened, it's the band.
+    await chat.locator(".dk-qf-h").click();
     const b = chat.locator('.dk-band[data-to-lead="got"]');
     await expect(b).toHaveCount(1);
     await expect(b.locator(".dk-band-desk")).toHaveText("From host-lead");

@@ -70,6 +70,11 @@ pub struct Band {
     pub why: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub answer: String,
+    /// What started the lead's turn this message belongs to (#1186, kind "lead"): "you" when it answers a NOTE the lead
+    /// sent that session on that item in a turn you started (your message was in it), else "session". The lead's chat
+    /// shows yours as a band and folds the others into one line under the lead's reply.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub started: String,
 }
 
 fn is_zero(n: &u64) -> bool {

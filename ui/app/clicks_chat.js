@@ -82,6 +82,8 @@ const THREAD_CLICKS = [
   rule("[data-ag-wake]", (b) => agentWake(b.dataset)),
   // A band from or to another session (thread.js peerMsgBand): Open its chat.
   rule("[data-peer-open]", (po) => openSession(po.dataset.peerOpen)),
+  // The lead chat's line of messages with sessions you didn't ask for (desk/runs.js dkFoldHtml, #1186): open or fold it.
+  rule("[data-dk-fold-flip]", (b) => { flipIn(dkFoldsOpen, b.dataset.dkFoldFlip); renderMain(); }),
   rule("[data-helper]", (hb) => { const [sid, id] = hb.dataset.helper.split("|"); helperView = { sid, id }; renderMain(); }),
   // Back to the chat (Go to chat, ‹ Back to chat, the lead's chip): with the cursor in its box, ready to write.
   rule("[data-helper-back]", () => { closeHelperView(); focusComposer(); }),
