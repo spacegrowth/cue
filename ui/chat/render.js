@@ -700,6 +700,8 @@ function whereNow(it, s, steps = true) {
     return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>${head}</b> ${esc(r.error)}. Claude Code is trying again${r.max ? ` (${r.attempt} of ${r.max})` : ""}; messages you send wait until it gets through or gives up.</span><button class="btn small deny" data-act="interrupt" data-sid="${esc(s.session_id)}">Stop</button></div>`;
   }
   // Working, but nothing new from it in a while: a command waiting for input in its terminal, or hung.
+  // One Cue runs in the background has no terminal to look in: Stop ends the turn (messages kept for it go then).
+  if (s?.state === "working" && s.stuck_ms && s.hosted) return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>No new output for <span data-ago="${s.stuck_ms}">${ago(s.stuck_ms)}</span>.</b> ${esc((doingWords(s) || "Thinking").replace(/…$/, ""))}. If it stays quiet, Stop ends its turn.</span><button class="btn small deny" data-act="interrupt" data-sid="${esc(s.session_id)}">Stop</button></div>`;
   if (s?.state === "working" && s.stuck_ms) return `<div class="mg-status cv-status stuck"><span class="lim-dot"></span><span><b>No new output for <span data-ago="${s.stuck_ms}">${ago(s.stuck_ms)}</span>.</b> ${esc((doingWords(s) || "Thinking").replace(/…$/, ""))}. If it's waiting for input, it's in its terminal.</span></div>`;
   // Compact (⋯) typed /compact: it's summarizing, until Claude Code says it's done.
   if (s?.compacting_ms) return `<div class="mg-status cv-status"><span class="dot-live"></span>Compacting: summarizing the conversation to free up context<span class="dim"> · <span data-ago="${s.compacting_ms}">${ago(s.compacting_ms)}</span></span></div>`;

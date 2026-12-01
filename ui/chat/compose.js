@@ -83,7 +83,7 @@ function sendQueuedNow(sid) {
 }
 /** Send now on the message Cue kept for a working session (its button, or ⌘↵ as for a queued one): it
  *  stops the turn and the message goes straight away. */
-const sendHeldNow = (sid) => forgetSent(sid) || invoke("send_held_now", { sessionId: sid }).then(() => toast("Sent now: it stopped its turn and reads your message next")).catch((e) => toast(`Couldn't send it now: ${e}`));
+const sendHeldNow = (sid) => forgetSent(sid) || invoke("send_held_now", { sessionId: sid }).then(() => toast("Asked it to stop its turn: your message goes in once it does")).catch((e) => toast(`Couldn't send it now: ${e}`));
 /** ⌘↵ with nothing new typed: what's waiting to go (queued in its agent, or kept in Cue) goes now. False when there's nothing. */
 function sendWaitingNow(sid) {
   const s = sessionOf(sid);
