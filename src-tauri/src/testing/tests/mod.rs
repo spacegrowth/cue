@@ -110,6 +110,7 @@ mod launching;
 mod send_at;
 mod send_rules;
 mod machine_stream;
+mod machine_trust;
 mod machines;
 mod notifications;
 mod parking;

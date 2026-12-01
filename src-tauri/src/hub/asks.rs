@@ -233,6 +233,10 @@ impl Hub {
         if self.desk_answered(id, &d) {
             return true;
         }
+        // Cue's Trust this folder on a machine? card (machine_trust.rs): nothing waits on it but Cue.
+        if self.machine_trust_answered(id, &d) {
+            return true;
+        }
         // A mocks item's holder asking which option: the answer is your pick, too (desk.rs), done once it's answered.
         let picked = self.desk_question_picked(id, &d);
         let outcome = describe(&d);
@@ -496,7 +500,7 @@ pub(crate) fn notify_title(it: &Item) -> (String, String) {
 }
 
 /// `it`, off Waiting already, to History as `status` / `outcome`, resolved now.
-fn filed(st: &mut Store, mut it: Item, status: &str, outcome: &str) -> super::history::Answered {
+pub(super) fn filed(st: &mut Store, mut it: Item, status: &str, outcome: &str) -> super::history::Answered {
     it.status = status.into();
     it.outcome = outcome.into();
     it.resolved_ms = Some(now_ms());

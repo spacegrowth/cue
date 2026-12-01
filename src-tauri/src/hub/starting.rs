@@ -73,7 +73,12 @@ pub(crate) fn start_hosted(h: &Arc<Hub>, agent: Agent, dir: &str, message: &str,
     let fork_from = name_and_fork(agent, &origin, opts, name, &mut args);
     let origin = run_started(h, &origin, start, opts, HostedStart { permissions: opts.perm.clone(), args, model }, fork_from.as_deref(), name)?;
     let sid = origin.session_id.clone();
+    let on_machine = (agent == Agent::Claude && !opts.machine.is_empty()).then(|| origin.clone());
     first_message(h, origin, name, message, saved)?;
+    // On a machine, whether Claude Code there trusts the folder (machine_trust.rs): read once it has started.
+    if let Some(o) = on_machine {
+        h.later(0, move |h| h.machine_trust_check(&o));
+    }
     let where_ = if opts.machine.is_empty() { "runs in Cue".to_string() } else { format!("runs in Cue on {}", crate::machines::display_name(&opts.machine)) };
     Ok(serde_json::json!({ "session_id": sid, "detail": format!("Started {}, {where_}", agent.name()) }))
 }

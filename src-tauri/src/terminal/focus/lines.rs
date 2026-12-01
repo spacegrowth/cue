@@ -60,7 +60,8 @@ fn trusted_in(config: &serde_json::Value, dir: &str) -> bool {
     }
 }
 
-fn trusted_as_written(config: &serde_json::Value, dir: &str) -> bool {
+/// Whether `config` (a ~/.claude.json, here or on a machine) has `dir` or a folder above it trusted, as written.
+pub fn trusted_as_written(config: &serde_json::Value, dir: &str) -> bool {
     let mut p = Some(std::path::Path::new(dir));
     while let Some(d) = p {
         if config.pointer(&format!("/projects/{}", d.to_string_lossy().replace('~', "~0").replace('/', "~1"))).and_then(|x| x.get("hasTrustDialogAccepted")).and_then(|x| x.as_bool()) == Some(true) {
