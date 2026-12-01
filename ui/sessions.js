@@ -109,6 +109,7 @@ function readModels(fresh, machine = newMachine) {
     if (l) { modelsKept.set(machine, l); remember(modelsKey(machine), JSON.stringify(l)); }
     if (!l || reading) { renderMain(); return setTimeout(() => ask(true), 1500); }
     modelsReadingOn.delete(machine); renderMain();
+    if (typeof ndModelDraw === "function") ndModelDraw();   // New Desk's Model, open over the window (#1192)
   }, () => { modelsReadingOn.delete(machine); renderMain(); });
   ask(false);
 }

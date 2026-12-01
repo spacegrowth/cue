@@ -788,7 +788,7 @@ test("+ New is a menu: New session as before, New Desk asks a project and a name
   await page.locator(".nw-pop [data-desk-new-desk]").click();
   const sheet = page.locator(".nd");
   // On: the machine the folder is on, when Cue has machines (#1020, 364d44e11d).
-  await expect(sheet.locator(".nd-l")).toHaveText(["On", "Folder", "Name", "Agent"]);
+  await expect(sheet.locator(".nd-l")).toHaveText(["On", "Folder", "Name", "Agent", "Model"]);
   await expect(sheet.locator("#nd-name")).toBeFocused();
   await expect(sheet.locator(".nd-agent .seg button")).toHaveText(["Claude Code", "Codex", "Pi"]);
   await expect(sheet.locator('[data-nd-agent="claude"]')).toHaveAttribute("aria-pressed", "true");

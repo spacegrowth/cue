@@ -123,6 +123,9 @@ const newChip = () => `<span class="nw-wrap"><button class="hchip new-chip ${new
 // ---------- New Desk: a project and a name ----------
 
 let ndEl = null, ndBusy = false, ndBack = null, ndAgent = "claude";
+/** The model the Desk's lead and its new sessions start on (#1192): "default" is the agent's own pick, as Desk
+ *  settings' "New sessions start on" names it. */
+let ndModel = "default";
 /** The machine the new Desk's folder is on (#1020): "" for This Mac. A Desk made there lands there. */
 let ndMachine = "";
 /** Option F of #943: four steps, then Ready. Step 1 is the folder, its name, the agent and the look at the folder;
@@ -161,6 +164,7 @@ function deskNewOpen() {
   const cs = ndCs = ndChoices();
   ndSel = -1; ndDrop = false; ndQ = ""; ndDisk = { q: null, list: [] };
   ndAgent = newAgent;
+  ndModel = "default";
   ndMachine = "";
   if (typeof machinesList !== "undefined" && machinesList === null && typeof loadMachines === "function") loadMachines();
   ndStep = 1; ndF = null;
@@ -174,6 +178,7 @@ function deskNewOpen() {
     <div class="nd-reopen"></div>
     <label class="nd-l" for="nd-name">Name</label><input class="nd-f" id="nd-name" required maxlength="80" spellcheck="false" autocomplete="off" placeholder="${esc(ndNameHint(cs[0]?.folder))}" value=""/>
     <span class="nd-l" id="nd-agent-label">Agent</span><div class="nd-agent" role="group" aria-labelledby="nd-agent-label"></div>
+    <div class="nd-model"></div>
     <div class="nd-look-at"></div></div>
     <div class="nd-sn" hidden></div>
     <div class="nd-acts"></div></form>`;
@@ -194,6 +199,27 @@ function ndAgentDraw() {
   if (!agents.includes(ndAgent)) ndAgent = agents[0];
   const row = ndEl?.querySelector(".nd-agent");
   if (row) row.innerHTML = `<div class="seg">${agents.map((a) => `<button type="button" class="${ndAgent === a ? "on" : ""}" data-nd-agent="${esc(a)}" aria-pressed="${ndAgent === a}">${esc(agentName(a))}</button>`).join("")}</div>`;
+  ndModelDraw();
+}
+/** Model, under Agent (#1192). Claude Code: its list on the folder's machine, the one Desk settings' "New sessions
+ *  start on" picks from, Default first. Codex and Pi: Cue can't read their lists before a session of them runs, so
+ *  their model is typed, empty for their own pick. */
+function ndModelDraw() {
+  const box = ndEl?.querySelector(".nd-model");
+  if (!box) return;
+  if (ndAgent !== "claude") {
+    if (box.dataset.for === ndAgent) return;   // drawn already: redrawing would drop the cursor
+    box.dataset.for = ndAgent;
+    box.innerHTML = `<label class="nd-l" for="nd-model-typed">Model</label><input class="nd-f" id="nd-model-typed" maxlength="80" spellcheck="false" autocomplete="off" placeholder="${esc(agentName(ndAgent))}'s own pick" value="${esc(ndModel === "default" ? "" : ndModel)}"/>`;
+    return;
+  }
+  box.dataset.for = "claude";
+  const list = typeof modelsOf === "function" ? modelsOf(ndMachine) : null;
+  if (!list && typeof readModels === "function") readModels(false, ndMachine);
+  const opts = [...(list || [])].map((m) => ({ value: m.value, label: String(m.label || m.value).replace(/\s*\(.*\)$/, "") }));
+  if (!opts.some((m) => m.value === "default")) opts.unshift({ value: "default", label: "Default" });
+  if (!opts.some((m) => m.value === ndModel)) ndModel = "default";
+  box.innerHTML = `<span class="nd-l" id="nd-model-label">Model</span><div class="seg nd-models" role="group" aria-labelledby="nd-model-label">${opts.map((m) => `<button type="button" class="${ndModel === m.value ? "on" : ""}" data-nd-model="${esc(m.value)}" aria-pressed="${ndModel === m.value ? "true" : "false"}">${esc(m.label)}</button>`).join("")}</div>`;
 }
 /** A suggestion's line: the folder's path, nothing else (#1183): never a Desk or its name. */
 const ndOpt = (c) => `<span class="nd-pp">${esc(homeless(c.folder))}</span>`;
@@ -224,7 +250,7 @@ async function ndReopen(id) {
   ndReopenDraw(); ndLookFoot();
   let r = null;
   try {
-    r = await invoke("desk_reopen", { id, agent: ndAgent });
+    r = await invoke("desk_reopen", { id, agent: ndAgent, ...(ndModel !== "default" && { model: ndModel }) });
     if (r?.project) { view = "desk"; deskSelect(r.id || r.project); deskOpen = null; deskTab = "lead"; deskChatEnd = true; }
   } catch (e) { toast(`Couldn't reopen the Desk: ${e}`); }
   ndBusy = false; deskStarting = false;
@@ -336,7 +362,7 @@ async function deskNewStart(usual = false) {
   if (usual) { ndLookGen++; clearTimeout(ndLookTimer); ndLook = null; }
   ndBusy = true;
   ndLookDraw();
-  const r = await deskStartIn(folder, name, ndAgent, ndMachine);
+  const r = await deskStartIn(folder, name, ndAgent, ndMachine, ndModel);
   if (r && lands) {
     try { await invoke("desk_lands_set", { desk: r.id || r.project, lands }); }
     catch (e) { toast(`The Desk started with the usual settings: ${e}`); }
@@ -382,7 +408,7 @@ function ndReady() {
     line("Comes back", ldfLabel(m, "crew_back"), 4),
     line("Review", ldfNow(m, "crew_review") === "never" ? "Never" : `${ldfLabel(m, "crew_review")}, fixes up to ${s.crew_rounds} ${s.crew_rounds === 1 ? "time" : "times"}`, 4),
     line("Commits", ldfLabel(m, "crew_commit"), 4)].join("");
-  return `<div class="nd-who">${esc(name)} · ${esc(homeless(folder))} · ${esc(agentName(ndAgent))}</div><div class="nd-grp">This Desk will</div>
+  return `<div class="nd-who">${esc(name)} · ${esc(homeless(folder))} · ${esc(agentName(ndAgent))}${ndModel !== "default" ? ` · ${esc(ndEl?.querySelector(`[data-nd-model="${CSS.escape(ndModel)}"]`)?.textContent || ndModel)}` : ""}</div><div class="nd-grp">This Desk will</div>
     ${line("Tests", tests, 2)}${line("Before it lands", s.check === "none" ? "Check nothing" : s.check === "command" ? run("check") : "Cue's own check", 2)}${line("Onto main as", ldfLabel(m, "how"), 2)}
     ${line("Then", then, 3)}${line("GitHub", { after: "Send right away", ask: "Ask me first", never: "Never send" }[s.push] || s.push, 3)}${line("Works in", where)}
     <div class="nd-grp">Its crew</div>${crew}`;
@@ -534,12 +560,12 @@ function ndLookLands() {
 
 let deskStarting = false;   // a Desk starting, until Cue answers
 /** Start a Desk in `folder`, then open it. Cue's answer ({ project, sid }), or null when it couldn't. */
-async function deskStartIn(folder, name = undefined, agent = undefined, machine = "") {
+async function deskStartIn(folder, name = undefined, agent = undefined, machine = "", model = "default") {
   if (!folder || deskStarting) return null;
   deskStarting = true;
   let r = null;
   try {
-    r = await invoke("desk_start", { folder, ...(name && { name }), ...(agent && { agent }), ...(machine && { machine }) });
+    r = await invoke("desk_start", { folder, ...(name && { name }), ...(agent && { agent }), ...(machine && { machine }), ...(model && model !== "default" && { model }) });
     if (r?.project) { view = "desk"; deskSelect(r.id || r.project); deskOpen = null; deskTab = "lead"; deskChatEnd = true; }
   } catch (e) { toast(`Couldn't start the Desk: ${e}`); }
   deskStarting = false; renderMain();
@@ -555,7 +581,9 @@ if (typeof window !== "undefined") {
       e.stopPropagation();
       if (e.target === ndEl || e.target.closest("[data-nd-close]")) return deskNewClose();
       const agent = e.target.closest("[data-nd-agent]");
-      if (agent) { ndAgent = agent.dataset.ndAgent; ndAgentDraw(); return; }
+      if (agent) { if (ndAgent !== agent.dataset.ndAgent) ndModel = "default"; ndAgent = agent.dataset.ndAgent; ndAgentDraw(); return; }
+      const model = e.target.closest("[data-nd-model]");
+      if (model) { ndModel = model.dataset.ndModel; ndModelDraw(); return; }
       if (e.target.closest("[data-nd-skip]")) return deskNewStart(true);
       const ro = e.target.closest("[data-nd-reopen]");
       if (ro) return ndReopen(ro.dataset.ndReopen);
@@ -583,6 +611,8 @@ if (typeof window !== "undefined") {
       ndSugOpen(e.target.value);
       ndFolderChanged();
       if (!ndMachine) ndLookSoon();
+    } else if (e.target.id === "nd-model-typed") {
+      ndModel = e.target.value.trim() || "default";
     } else if (e.target.id === "nd-name") {
       ndLookFoot(); const hd = ndEl.querySelector(".nd-look:not(.nd-look-err) .nd-lk-hd span:not(.nd-ic)"); if (hd && ndLook) hd.textContent = ndLook.look ? `How ${ndLookName()} builds, checks and lands` : `Working out how ${ndLookName()} builds, checks and lands…`; }
   });
@@ -590,6 +620,7 @@ if (typeof window !== "undefined") {
     if (!ndEl?.isConnected || e.target.id !== "nd-machine") return;
     ndMachine = e.target.value;
     ndReopenDraw();
+    ndModelDraw();
     ndLookStart(ndFolder());
   });
   // Clicking into Folder: your recent folders under it. Clicking a suggestion leaves the cursor in Folder.

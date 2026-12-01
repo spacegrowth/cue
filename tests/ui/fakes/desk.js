@@ -59,10 +59,11 @@ CueBridge.area("desk", (w) => {
     },
     // New Desk's Reopen (#1183, desk/hub/lead/mod.rs desk_reopen_closed): a closed Desk open again, its name kept, its
     // lead back.
-    desk_reopen: ({ id }) => {
+    desk_reopen: ({ id, model }) => {
       const d = desk().projects.find((x) => x.project === id);
       if (!d?.closed) throw "that Desk isn't closed";
       d.closed = false;
+      if (model) d.model = model;   // its own model unless one is picked (#1192)
       const sid = `lead-${id}-again`, leadName = `${d.name || id}-lead`;
       w.state.sessions.push({ session_id: sid, name: leadName, project: d.workspace_project || id, cwd: d.folder || "", harness: "claude", hosted: true, agent_pid: 9000003, state: "idle", since_ms: w.now(), thread: [], team: [], segments: [], queued: null, prompt: "" });
       d.lead = { sid, name: leadName, state: "live" }; join(id, sid);
@@ -92,13 +93,14 @@ CueBridge.area("desk", (w) => {
     desk_rename: ({ id, name }) => {
       const d = deskOf(id); d.name = name.trim(); w.changed(); return null;
     },
-    desk_start: ({ folder, name }) => {
+    desk_start: ({ folder, name, model }) => {
       const cwd = String(folder || "").replace(/\/+$/, "");
       if (!cwd) throw "no such folder";
       const workspace = w.state.sessions.find((s) => s.cwd === cwd)?.project || cwd.split("/").pop();
       const project = `desk-${++n}`, sid = `lead-${project}`;
       const d = deskOf(project);
       d.id = project; d.independent = true; d.name = name || workspace; d.workspace_project = workspace; d.folder = cwd;
+      d.model = model || "";   // the Desk's default model, its lead started on it (#1192)
       const leadName = `${d.name}-lead`;
       w.state.sessions.push({ session_id: sid, name: leadName, project: workspace, cwd, harness: "claude", hosted: true, agent_pid: 9000002, state: "idle", since_ms: w.now(), thread: [], team: [], segments: [], queued: null, prompt: "" });
       d.lead = { sid, name: leadName, state: "live" }; join(project, sid);

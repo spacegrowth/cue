@@ -367,3 +367,41 @@ test("a closed Desk on the folder: Next makes a new Desk, Reopen opens the close
   await expect(deskTitle(page)).toHaveText("Old desk");
   expect(await page.evaluate((id) => state.desk.projects.find((d) => d.project === id).closed, old)).toBe(false);
 });
+
+// #1192: New Desk's Model, under Agent: Claude Code's list (the one Desk settings' "New sessions start on" picks
+// from), Default first and picked. The Desk starts on the one picked, and its settings then name it. Codex and Pi
+// take a typed model; empty is their own pick.
+test("New Desk's Model: the Desk starts on the model picked, and its settings' New sessions start on names it", async ({ cue, page }) => {
+  await cue.open("desk");
+  await page.evaluate(() => { agentsAvail = ["claude", "codex"]; });
+  await page.locator('.switch-view [data-view="desk"]').click();
+  await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
+  await page.locator(".dh-add").click();
+  const sheet = page.locator(".nd"), models = sheet.locator(".nd-models button");
+  await expect(models).toHaveText(["default", "opus", "sonnet", "haiku"]);
+  await expect(sheet.locator('[data-nd-model="default"]')).toHaveAttribute("aria-pressed", "true");
+  // Codex: typed, its own pick when empty; back to Claude Code, Default again.
+  await sheet.locator('[data-nd-agent="codex"]').click();
+  await expect(models).toHaveCount(0);
+  await expect(sheet.locator("#nd-model-typed")).toHaveAttribute("placeholder", "Codex's own pick");
+  await sheet.locator('[data-nd-agent="claude"]').click();
+  await sheet.locator('[data-nd-model="sonnet"]').click();
+  await expect(sheet.locator('[data-nd-model="sonnet"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(sheet.locator('[data-nd-model="default"]')).toHaveAttribute("aria-pressed", "false");
+  await page.locator("#nd-folder").fill("/work/cue");
+  await page.locator("#nd-name").fill("on-sonnet");
+  const go = sheet.locator('[type="submit"]');
+  for (const n of [1, 2, 3, 4]) { await expect(sheet.locator(".nd-prog-t")).toContainText(`Step ${n} of 4`); await go.click(); }
+  // Ready names it after the agent.
+  await expect(sheet.locator(".nd-who")).toHaveText("on-sonnet · /work/cue · Claude Code · sonnet");
+  await go.click();
+  await cue.called("desk_start", { folder: "/work/cue", name: "on-sonnet", agent: "claude", model: "sonnet" });
+  await expect(sheet).toHaveCount(0);
+  await deskAllSessions(page);
+  await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
+  const dlg = page.locator(".ld-dialog");
+  await dlg.locator('[data-ld-tab="where"]').click();
+  await expect(dlg.locator('[data-ld-sec="model"] .ld-label')).toHaveText("New sessions start on");
+  await expect(dlg.locator("[data-ld-model]")).toHaveValue("sonnet");
+  await expect(page.locator(".nd [title], .ld-dialog [title]")).toHaveCount(0);
+});

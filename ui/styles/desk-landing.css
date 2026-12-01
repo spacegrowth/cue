@@ -235,6 +235,10 @@
 .nd-prog-t { margin-left: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nd-s1 { display: flex; flex-direction: column; gap: 6px; }
 .nd-s1[hidden], .nd-sn[hidden] { display: none; }
+/* Model under Agent (#1192): its label over its choices, as Agent has. */
+.nd-model { display: flex; flex-direction: column; gap: 6px; }
+.nd-model:empty { display: none; }
+.nd-models { align-self: flex-start; flex-wrap: wrap; }
 .nd-sn { display: flex; flex-direction: column; min-width: 0; }
 .nd-who { color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); overflow-wrap: anywhere; }
 .nd-grp { padding: 14px 0 2px; color: var(--muted); font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
