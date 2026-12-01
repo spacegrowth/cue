@@ -158,7 +158,12 @@ impl Hub {
         let log = if origin.transcript_path.is_empty() { crate::live::claude_transcript_path(&origin.cwd, sid) } else { origin.transcript_path.clone().into() };
         let written = if origin.machine.is_empty() { log.is_file() } else { written_on_machine(origin) };
         let start = if written { Start::Resume(sid.to_string()) } else { Start::New(sid.to_string()) };
-        let mut args = crate::terminal::focus::model_args(&origin.transcript_path, "");
+        // A Desk's session on its Desk's model (#1226), else on the one its log says: never Claude Code's own default
+        // on the machine it runs on. A log on a machine is read only from Cue's copy of it here.
+        let mut args = match self.desk_session_model(sid) {
+            Some(m) => vec!["--model".to_string(), m],
+            None => crate::terminal::focus::model_args(&origin.transcript_path, &origin.machine),
+        };
         args.extend(crate::logs::mcp::selection_flags(sid));
         // A fork whose own conversation isn't written yet starts as that fork again, named again, so it isn't empty.
         // On a machine that can't be asked, it counts as not written: forked again, its entry kept.

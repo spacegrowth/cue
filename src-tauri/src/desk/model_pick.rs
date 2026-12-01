@@ -108,6 +108,48 @@ pub(crate) fn listed() -> Option<Vec<(String, String)>> {
     Some(l.iter().map(|(v, n)| (v.to_string(), n.to_string())).collect())
 }
 
+/// The model a session of a Desk starts or resumes on (#1226): `asked` (its item's own, from the lead's route), else
+/// `set` (the Desk's setting), else, while that's Default, the model the Desk's lead runs on (`lead`). Always one named
+/// when any is known, so Claude Code's own default on the machine it runs on (Sonnet on one, Opus on another) never
+/// decides. "" only when none is known.
+pub(crate) fn resolve(asked: &str, set: &str, lead: impl FnOnce() -> Option<String>) -> String {
+    let given = |m: &str| plain(m.trim()) && !m.trim().eq_ignore_ascii_case(DEFAULT);
+    if given(asked) {
+        return asked.trim().to_string();
+    }
+    if given(set) {
+        return set.trim().to_string();
+    }
+    lead().filter(|m| given(m)).unwrap_or_default()
+}
+
+impl crate::hub::Hub {
+    /// The model Desk `desk`'s new session starts on, `asked` its item's own ("" or "default" for none): `resolve`.
+    pub(crate) fn desk_start_model(&self, desk: &str, asked: &str) -> String {
+        resolve(asked, &default_of(desk), || {
+            let lead = self.read(|st| st.desk.lead_sid(desk).map(str::to_string))?;
+            self.session_model(&lead)
+        })
+    }
+
+    /// The model Claude Code session `sid` runs on, as its log says (on a machine, Cue's copy of it here).
+    pub(crate) fn session_model(&self, sid: &str) -> Option<String> {
+        let o = self.session_origin(sid).filter(|o| o.harness == "claude")?;
+        crate::terminal::focus::model_args(&o.transcript_path, &o.machine).into_iter().nth(1)
+    }
+
+    /// The model Desk session `sid` goes on with when it's started again or handed off (#1226): the item it holds's,
+    /// else its Desk's (`desk_start_model`). None: not a Desk's session, or no model known.
+    pub(crate) fn desk_session_model(&self, sid: &str) -> Option<String> {
+        let (desk, asked) = self.read(|st| {
+            let desk = crate::hub::team::crew_set::desk_of(st, sid)?;
+            let held = st.desk.items.iter().find(|i| i.state != "done" && i.holder.as_ref().is_some_and(|h| h.is(sid)));
+            Some((desk, held.map(|i| i.model.clone()).unwrap_or_default()))
+        })?;
+        Some(self.desk_start_model(&desk, &asked)).filter(|m| !m.is_empty())
+    }
+}
+
 /// The `--model` flag a new session starts with for `model` ("" for none: Claude Code picks).
 pub(crate) fn flag(model: &str) -> String {
     if model.is_empty() || model.eq_ignore_ascii_case(DEFAULT) || !plain(model) { String::new() } else { format!("--model {model}") }

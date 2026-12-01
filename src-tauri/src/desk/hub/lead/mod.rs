@@ -52,9 +52,11 @@ fn pick_model(id: &str, model: Option<&str>) -> Result<(), String> {
     }
 }
 
-/// The flag a new lead of Desk `project` starts with: the Desk's default model (#1192), else none.
-fn lead_model_flag(project: &str) -> String {
-    crate::desk::model_pick::flag(&crate::desk::model_pick::default_of(project))
+/// The flag a new lead of Desk `project` starts with: the Desk's default model (#1192), else (Claude Code on Default)
+/// the model the lead before it ran on (#1226), else none.
+fn lead_model_flag(h: &Hub, project: &str, agent: crate::hosted::Agent) -> String {
+    let model = if agent == crate::hosted::Agent::Claude { h.desk_start_model(project, "") } else { crate::desk::model_pick::default_of(project) };
+    crate::desk::model_pick::flag(&model)
 }
 
 /// A new Desk for `folder` on `machine` (#1020; "" for this Mac), its lead started there. A Desk made on another
@@ -99,7 +101,7 @@ fn start_lead_on(h: &Arc<Hub>, project: &str, trust: bool, machine: &str, dir: S
     let name = h.desk_lead_name(project);
     let (summary, _) = h.desk_summary(project, "", agent != crate::hosted::Agent::Claude);
     let message = desk_message(&summary, &hello(&h.desk_name(project)));
-    let opts = StartOpts { trust, desk_lead: project.to_string(), machine: machine.to_string(), extra: lead_model_flag(project), ..Default::default() };
+    let opts = StartOpts { trust, desk_lead: project.to_string(), machine: machine.to_string(), extra: lead_model_flag(h, project, agent), ..Default::default() };
     h.cue_says(&message, crate::sessions::Kind::HandOff);
     let started = crate::hub::start_hosted(h, agent, &dir, &message, &name, &opts, &[]).and_then(|v| v["session_id"].as_str().filter(|s| !s.is_empty()).map(str::to_string).ok_or_else(|| "it started without a session id".into()));
     match &started {
@@ -269,7 +271,7 @@ fn start(h: &Arc<Hub>, project: &str, name: &str, trust: bool, dir: Option<Strin
     let (summary, _) = h.desk_summary(project, "", agent != crate::hosted::Agent::Claude);
     let message = desk_message(&summary, &hello(&h.desk_name(project)));
     // On the Desk's default model (#1192), as its new sessions start.
-    let opts = StartOpts { trust, desk_lead: project.to_string(), extra: lead_model_flag(project), ..Default::default() };
+    let opts = StartOpts { trust, desk_lead: project.to_string(), extra: lead_model_flag(h, project, agent), ..Default::default() };
     h.cue_says(&message, crate::sessions::Kind::HandOff);
     let started = crate::hub::start_hosted(h, agent, &dir, &message, name, &opts, &[])?;
     started["session_id"].as_str().filter(|s| !s.is_empty()).map(str::to_string).ok_or_else(|| "it started without a session id".into())

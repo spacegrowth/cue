@@ -264,7 +264,8 @@ pub(crate) fn fork(h: &Arc<Hub>, session_id: &str, message: &str) -> Result<serd
     let name = fork_name(&base, &h.session_names());
     // Hosted, here or on its machine (cue-host there), on the model it runs on now (its transcript is read here
     // only on this Mac). Trusted: the session it forks from already works in that folder.
-    let model = (from.machine.is_empty() && !from.transcript_path.is_empty()).then(|| crate::logs::steps::model_of(&from.transcript_path)).flatten();
+    // On a machine, as Cue's copy of its log here says (#1226), so not on that machine's own default.
+    let model = h.session_model(session_id);
     let opts = StartOpts { extra: model.map(|m| format!("--model {m}")).unwrap_or_default(), machine: from.machine.clone(), trust: true, fork_of: session_id.to_string(), ..Default::default() };
     let agent = crate::hosted::Agent::Claude;
     let started = crate::hub::start_hosted(h, agent, &from.cwd, "", &name, &opts, &[])?;

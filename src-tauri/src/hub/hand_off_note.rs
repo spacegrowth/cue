@@ -162,7 +162,8 @@ pub(crate) fn handoff_keep_now(h: &Hub, session_id: &str) {
 fn start_after(h: &Arc<Hub>, session_id: &str, first: impl FnOnce(&str) -> String) -> Result<String, String> {
     let o = h.session_origin(session_id).ok_or("Cue has no record of that session")?;
     let log = local_log(h, session_id);
-    let model = (o.harness == "claude").then(|| log.as_deref().and_then(steps::model_of)).flatten();
+    // A Desk's session goes on on its Desk's model (#1226), on a machine too, where its log may not be read here.
+    let model = (o.harness == "claude").then(|| h.desk_session_model(session_id).or_else(|| log.as_deref().and_then(steps::model_of))).flatten();
     // Hosted, whatever the old one ran in (a lead's team goes with it: `carry_team`); trusted, as the old one already
     // worked in that folder.
     let opts = super::StartOpts { extra: model.map(|m| format!("--model {m}")).unwrap_or_default(), machine: o.machine.clone(), trust: true, ..Default::default() };

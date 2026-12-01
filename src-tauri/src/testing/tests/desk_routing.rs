@@ -376,7 +376,7 @@ fn a_route_to_nobody_leaves_a_held_item_with_its_holder() {
 
 /// #620: a route to a new session can name the model it starts on: the name is matched to Claude Code's ("Opus" is
 /// opus), kept on the item, and the session starts with --model. Without one, the Desk's default from its settings;
-/// set to Default, no --model at all. A name Claude Code doesn't list, or model: on a route to a session already
+/// set to Default and its lead's model not known, no --model at all (desk_model.rs has the lead's, #1226). A name Claude Code doesn't list, or model: on a route to a session already
 /// running, is refused and the item isn't routed.
 #[test]
 fn a_route_to_new_can_name_the_model_its_session_starts_on() {

@@ -206,12 +206,12 @@ impl Hub {
     fn new_start_session(self: &Arc<Self>, s: &crate::desk::hub::core::desk::NewStart, dir: Result<String, String>, on: &Option<crate::desk::copies::OnMachine>, name: &str) -> (Result<Value, String>, String) {
         // Its folder is one a session of the project already works in, or the one the lead named on a machine: trusted,
         // as you trust it there.
-        // Its model (#620): the lead's on the route, else the Desk's default, else Claude Code's pick. Kept on the item,
-        // so its card says what it started on.
+        // Its model (#620): the lead's on the route, else the Desk's default, else (Default) the lead's own (#1226),
+        // never the machine's. Kept on the item, so its card says what it started on.
         let asked = self.read(|st| st.desk.item(&s.id).map(|i| i.model.clone()).unwrap_or_default());
-        let model = if asked.is_empty() { crate::desk::model_pick::default_of(&s.project) } else { asked };
-        let opts = crate::hub::StartOpts { trust: true, machine: on.as_ref().map(|o| o.machine.clone()).unwrap_or_default(), extra: crate::desk::model_pick::flag(&model), ..Default::default() };
         let agent = self.session_origin(&s.by_sid).and_then(|o| crate::hosted::Agent::named(&o.harness)).unwrap_or(crate::hosted::Agent::Claude);
+        let model = if agent == crate::hosted::Agent::Claude { self.desk_start_model(&s.project, &asked) } else if asked.is_empty() { crate::desk::model_pick::default_of(&s.project) } else { asked };
+        let opts = crate::hub::StartOpts { trust: true, machine: on.as_ref().map(|o| o.machine.clone()).unwrap_or_default(), extra: crate::desk::model_pick::flag(&model), ..Default::default() };
         let started = dir.and_then(|dir| crate::hub::start_hosted(self, agent, &dir, "", name, &opts, &[]));
         (started, model)
     }
