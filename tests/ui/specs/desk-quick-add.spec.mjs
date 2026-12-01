@@ -251,12 +251,7 @@ test("⋯ in the head strip with an item open: the open pane closes and the pick
   expect(await page.evaluate(() => deskDropArm)).toBe(null);
 });
 
-test("a session's name is escaped in Let <name> run it", async ({ page, cue }) => {
-  await cue.open("desk");
-  await cue.change((st) => { st.sessions.find((s) => s.session_id === "site").name = "<b>&site"; });
-  await deskPick(page, "website");
-  await expect(page.locator(".dk-pick .btn.primary")).toHaveText("Let <b>&site run it");
-});
+// #1189: the escaped "Let <name> run it" test went with the list of sessions to pick a lead from.
 
 test("⌘N on a project's Desk focuses the quick-add line", async ({ page, cue }) => {
   await cue.open("desk");
