@@ -1,6 +1,8 @@
 //! A session's child: started in a process group of its own (so ending it reaches everything it started), its
 //! output and error output read line by line on threads of their own, and its exit waited for. Each goes to the
-//! function it was started with; the child's input is written to directly.
+//! function it was started with; the child's input is written on a thread of its own too, so a child that stops
+//! reading (its input pipe full) holds up only its own lines, never the caller: the host answers every session's
+//! requests on one thread per client, and a blocked write there once made all of them time out.
 //!
 //! Closing it closes its input (an agent finishes and exits), then, if it's still there after a grace, ends its
 //! group. When it exits by itself while something it started still holds its output open (a background command),
@@ -12,7 +14,8 @@
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -22,6 +25,12 @@ pub const END_GRACE: Duration = Duration::from_secs(2);
 /// How long its output may stay open after the child exited (its last lines on their way) before whatever of its
 /// group holds it is ended.
 const DRAIN_GRACE: Duration = Duration::from_secs(1);
+/// How long `write` waits to hear a line went in (so a child that has exited is said at once). Longer, and the line
+/// is left queued for when the child reads again; a line behind one still queued isn't waited for at all.
+const WRITE_WAIT: Duration = Duration::from_millis(500);
+
+/// A line for the child's input, and where to say how writing it went.
+type Line = (String, Sender<std::io::Result<()>>);
 
 /// What a child says: a line of output or of error output, then (once, last) its exit.
 pub enum Said {
@@ -32,7 +41,11 @@ pub enum Said {
 
 pub struct Child {
     pub pid: i32,
-    input: Mutex<Option<File>>,
+    /// To the thread writing its input; None once closed. Only cloned or taken under the lock, never written under
+    /// it, so `close` can't wait behind a stuck line.
+    input: Mutex<Option<Sender<Line>>>,
+    /// Lines handed to that thread and not yet written.
+    queued: Arc<AtomicUsize>,
     gone: Arc<AtomicBool>,
 }
 
@@ -44,7 +57,14 @@ impl Child {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "nothing to run"));
         }
         let Spawned { pid, input, output, errors } = spawn(argv, env, cwd)?;
-        let (input, output, errors) = (Some(input), Some(output), Some(errors));
+        let (output, errors) = (Some(output), Some(errors));
+        let queued = Arc::new(AtomicUsize::new(0));
+        let input = {
+            let (to, lines) = channel::<Line>();
+            let queued = queued.clone();
+            std::thread::spawn(move || write_lines(input, lines, &queued));
+            Some(to)
+        };
         let said = Arc::new(said);
         let gone = Arc::new(AtomicBool::new(false));
         let ended = Arc::new(AtomicBool::new(false));
@@ -91,16 +111,29 @@ impl Child {
                 said(Said::Exited(code));
             });
         }
-        Ok(Child { pid, input: Mutex::new(input), gone })
+        Ok(Child { pid, input: Mutex::new(input), queued, gone })
     }
 
-    /// A line to its input.
+    /// A line to its input. Ok once it's written, or queued behind input the child hasn't read yet (it goes when the
+    /// child reads again, in order); Err when its input is closed or the child is gone. Never blocks for longer than
+    /// `WRITE_WAIT`, however full the child's input is.
     pub fn write(&self, line: &str) -> std::io::Result<()> {
-        let mut input = self.input.lock().unwrap_or_else(|e| e.into_inner());
-        let w = input.as_mut().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "its input is closed"))?;
-        w.write_all(line.as_bytes())?;
-        w.write_all(b"\n")?;
-        w.flush()
+        let closed = || std::io::Error::new(std::io::ErrorKind::BrokenPipe, "its input is closed");
+        let to = self.input.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(closed)?;
+        let behind = self.queued.fetch_add(1, Ordering::SeqCst) > 0;
+        let (done, result) = channel();
+        if to.send((line.to_string(), done)).is_err() {
+            self.queued.fetch_sub(1, Ordering::SeqCst);
+            return Err(closed());
+        }
+        if behind {
+            return Ok(());
+        }
+        match result.recv_timeout(WRITE_WAIT) {
+            Ok(r) => r,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(()),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(closed()),
+        }
     }
 
     pub fn gone(&self) -> bool {
@@ -109,6 +142,7 @@ impl Child {
 
     /// Close its input so it finishes and exits; if it hasn't after a grace, end its group. Returns once it's gone
     /// (or was ended). Closing twice does nothing more.
+    /// A line still stuck in its full input doesn't hold this up: the writer then ends with the child.
     pub fn close(&self) {
         self.input.lock().unwrap_or_else(|e| e.into_inner()).take();
         if wait_for(&self.gone, CLOSE_GRACE) {
@@ -255,6 +289,21 @@ fn wait(pid: i32) -> Option<i32> {
     }
 }
 
+/// Each line from `lines` to `input`, in order, until the first that fails (the child gone) or the sender is dropped
+/// (closed): `input` is dropped then, which closes the child's input. Lines after a failure are dropped unwritten,
+/// and whoever waits on them hears so.
+fn write_lines(mut input: File, lines: Receiver<Line>, queued: &AtomicUsize) {
+    for (line, done) in lines {
+        let r = input.write_all(line.as_bytes()).and_then(|_| input.write_all(b"\n")).and_then(|_| input.flush());
+        queued.fetch_sub(1, Ordering::SeqCst);
+        let failed = r.is_err();
+        let _ = done.send(r);
+        if failed {
+            return;
+        }
+    }
+}
+
 /// Each line of `r`, as text (anything that isn't UTF-8 made so), to `each`, until it ends.
 fn lines(r: impl Read, mut each: impl FnMut(String)) {
     let mut reader = BufReader::new(r);
@@ -331,5 +380,44 @@ mod exit_tests {
             Ok(_) => panic!("only its exit gets this far"),
             Err(_) => panic!("its exit never came"),
         }
+    }
+}
+
+#[cfg(test)]
+mod input_tests {
+    use super::*;
+
+    /// An agent that never reads its input: once its pipe is full, writing to it still returns at once (the lines
+    /// wait their turn), and it can still be closed. Before, the write blocked the host's thread for Cue for good,
+    /// every later request timed out, and close waited behind the same write.
+    #[test]
+    fn a_child_that_never_reads_holds_up_neither_writes_nor_close() {
+        let child = Arc::new(Child::start(&["sh".into(), "-c".into(), "exec sleep 60".into()], &[("PATH".into(), "/bin:/usr/bin".into())], "/", |_| {}).unwrap());
+        let (to, from) = channel();
+        {
+            let child = child.clone();
+            std::thread::spawn(move || {
+                // About 400 KB: several times what a pipe holds.
+                let line = "x".repeat(4096);
+                let started = Instant::now();
+                let wrote = (0..100).all(|_| child.write(&line).is_ok());
+                let _ = to.send((wrote, started.elapsed()));
+            });
+        }
+        let (wrote, took) = from.recv_timeout(Duration::from_secs(20)).expect("writing to a child that doesn't read blocked");
+        assert!(wrote, "a line to a child still running was refused");
+        assert!(took < Duration::from_secs(5), "writing took {took:?}");
+
+        let (to, from) = channel();
+        {
+            let child = child.clone();
+            std::thread::spawn(move || {
+                child.close();
+                let _ = to.send(());
+            });
+        }
+        from.recv_timeout(CLOSE_GRACE + END_GRACE * 2 + Duration::from_secs(5)).expect("close waited behind a stuck write");
+        assert!(child.gone());
+        assert!(child.write("after").is_err(), "a closed child took more input");
     }
 }
