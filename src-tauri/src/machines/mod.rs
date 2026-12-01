@@ -249,7 +249,7 @@ pub fn run_with_bytes(host: &str, script: &str, bytes: &[u8], sent: &dyn Fn(u64)
             sent(done);
         }
     }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let out = wait_capped(child)?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).to_string())
     } else if out.status.code() == Some(255) {
@@ -282,9 +282,17 @@ fn capped_output(mut cmd: Command) -> Result<std::process::Output, String> {
     wait_capped(child)
 }
 
-/// Wait for `child`'s output, ending it (by its pid) once CALL_CAP has passed.
-fn wait_capped(child: std::process::Child) -> Result<std::process::Output, String> {
+/// How long a call's output is still read once its ssh has ended. Output ends (EOF) when every process holding its
+/// pipe has let go, and a process Cue starts for another call at that same moment can hold it too: a child gets each
+/// descriptor open in Cue as it starts, and a pipe just made for this call isn't yet marked as Cue's own (#1216). That
+/// other call may run for minutes (a slow machine); this one is done, and what ssh wrote is in the pipe already.
+const AFTER_EXIT: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Wait for `child`'s output, ending it (by its pid) once CALL_CAP has passed. Its input, if piped, is closed first.
+/// Done once it has ended and its output is read, or AFTER_EXIT after it ended, whichever comes first.
+fn wait_capped(mut child: std::process::Child) -> Result<std::process::Output, String> {
     use std::sync::atomic::{AtomicBool, Ordering};
+    drop(child.stdin.take());
     let pid = child.id() as i32;
     let done = std::sync::Arc::new(AtomicBool::new(false));
     let watch = done.clone();
@@ -294,9 +302,53 @@ fn wait_capped(child: std::process::Child) -> Result<std::process::Output, Strin
             unsafe { libc::kill(pid, libc::SIGTERM) };
         }
     });
-    let out = child.wait_with_output().map_err(|e| e.to_string());
+    let stdout = Drain::of(child.stdout.take());
+    let stderr = Drain::of(child.stderr.take());
+    let status = child.wait().map_err(|e| e.to_string());
     done.store(true, Ordering::SeqCst);
-    out
+    let status = status?;
+    let by = std::time::Instant::now() + AFTER_EXIT;
+    Ok(std::process::Output { status, stdout: stdout.by(by), stderr: stderr.by(by) })
+}
+
+/// A child's output, read on a thread of its own as it comes, so what came is there even while its end doesn't.
+struct Drain {
+    got: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    /// Disconnected once the output has ended (or there was none).
+    ended: std::sync::mpsc::Receiver<()>,
+}
+
+impl Drain {
+    fn of(from: Option<impl std::io::Read + Send + 'static>) -> Drain {
+        let got = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (tx, ended) = std::sync::mpsc::channel::<()>();
+        if let Some(mut from) = from {
+            let keep = got.clone();
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 16 * 1024];
+                loop {
+                    match from.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            let mut g = crate::locking::lock(&keep, "machine call output");
+                            g.extend_from_slice(&buf[..n]);
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                        Err(_) => break,
+                    }
+                }
+                drop(tx);
+            });
+        }
+        Drain { got, ended }
+    }
+
+    /// What came, once the output ended or at `by`, whichever is first.
+    fn by(self, by: std::time::Instant) -> Vec<u8> {
+        let _ = self.ended.recv_timeout(by.saturating_duration_since(std::time::Instant::now()));
+        let mut g = crate::locking::lock(&self.got, "machine call output");
+        std::mem::take(&mut *g)
+    }
 }
 
 /// ssh's words for a trip that never started on the machine.
@@ -347,7 +399,8 @@ fn env_file(host: &str) -> bool {
     if crate::locking::lock(caches(), "caches").env.contains(host) {
         return true;
     }
-    let Ok(out) = ssh_login(host, ENV_SCRIPT).output() else { return false };
+    // Capped, its input closed, and not waiting on an output another call holds (wait_capped, #1216).
+    let Ok(out) = capped_output(ssh_login(host, ENV_SCRIPT)) else { return false };
     if !out.status.success() {
         return false;
     }
@@ -357,7 +410,7 @@ fn env_file(host: &str) -> bool {
         use std::io::Write;
         let mut child = ssh_login(host, &write).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().ok()?;
         child.stdin.take()?.write_all(exports.as_bytes()).ok()?;
-        child.wait().ok().filter(|st| st.success())
+        wait_capped(child).ok().map(|o| o.status).filter(|st| st.success())
     })()
     .is_some();
     if written {
@@ -647,6 +700,31 @@ mod tests {
         assert!(!valid_host("box; rm -rf ~"), "never more shell");
         assert!(!valid_host("box host2"));
         assert!(!valid_host(""));
+    }
+
+    /// #1216: a call whose output another process still holds once it has ended (as one Cue starts for another call
+    /// at the same moment can) ends with what it said, not when that other process does. The full run hung on this:
+    /// a quick machine's call waited on a slow machine's that held its output.
+    #[test]
+    fn a_call_ends_with_its_output_while_another_process_still_holds_it() {
+        use std::process::Stdio;
+        let child = Command::new("/bin/sh")
+            .args(["-c", "sleep 60 & echo \"$!\"; echo said; echo moan >&2"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let start = std::time::Instant::now();
+        let out = wait_capped(child).unwrap();
+        let took = start.elapsed();
+        let said = String::from_utf8_lossy(&out.stdout).to_string();
+        if let Some(pid) = said.lines().next().and_then(|l| l.trim().parse::<i32>().ok()) {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+        assert!(took < std::time::Duration::from_secs(10), "waited for the holder: {took:?}");
+        assert!(out.status.success() && said.lines().nth(1) == Some("said"), "{said}");
+        assert_eq!(String::from_utf8_lossy(&out.stderr).trim(), "moan");
     }
 
     #[test]
