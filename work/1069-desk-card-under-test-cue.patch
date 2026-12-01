@@ -1,0 +1,30 @@
+diff --git a/src-tauri/src/server/mod.rs b/src-tauri/src/server/mod.rs
+index 60c29c42..4fb2eec2 100644
+--- a/src-tauri/src/server/mod.rs
++++ b/src-tauri/src/server/mod.rs
+@@ -329,19 +329,19 @@ fn behind(hub: &Hub, peer: Option<i32>) -> Behind {
+ /// or type into another session's terminal, itself, through a check or step Cue runs from its project's
+ /// files, or through a process it left running detached. A Desk card (a landing, a push, old copies, a
+ /// lead's question) is answered in Cue's window only, never here.
+-/// Why such a message is refused, if it is. (Not by the private test Cue, CUE_QUIET: its tests answer
+-/// their own asks, and run under an agent when an agent runs them.)
++/// Why such a message is refused, if it is. A Desk card always; the rest not by the private test Cue, CUE_QUIET:
++/// its tests answer their own asks, and run under an agent when an agent runs them.
+ async fn refused_control(hub: &Arc<Hub>, msg: &ClientMsg, peer: Option<i32>) -> Option<String> {
+-    let control = matches!(msg, ClientMsg::Respond { .. } | ClientMsg::Reply { .. } | ClientMsg::SendTo { .. } | ClientMsg::Interrupt { .. } | ClientMsg::Focus { .. });
+-    if !control || std::env::var_os("CUE_QUIET").is_some() {
+-        return None;
+-    }
+     if let ClientMsg::Respond { id, .. } = msg {
+         let id = id.clone();
+         if on_hub(hub, move |h| h.get(&id).is_some_and(|i| i.desk)).await.unwrap_or(true) {
+             return Some("a Desk card is answered in Cue's window".to_string());
+         }
+     }
++    let control = matches!(msg, ClientMsg::Respond { .. } | ClientMsg::Reply { .. } | ClientMsg::SendTo { .. } | ClientMsg::Interrupt { .. } | ClientMsg::Focus { .. });
++    if !control || std::env::var_os("CUE_QUIET").is_some() {
++        return None;
++    }
+     match on_hub(hub, move |h| behind(h, peer)).await.unwrap_or(Behind::Detached) {
+         Behind::You | Behind::Cue => None,
+         Behind::Agent(sid) => Some(format!("sent from inside agent session {sid}")),
