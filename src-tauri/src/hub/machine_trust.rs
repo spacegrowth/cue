@@ -4,6 +4,11 @@
 //! Code there doesn't trust, it asks you once, on a card in that session: Trust marks it trusted there (in the machine's
 //! ~/.claude.json, as Claude Code's own "Yes, I trust this folder" would), and nothing restarts; Not now is kept for
 //! that folder (Settings `hosted.trust_not_now`), so it isn't asked again.
+//!
+//! Which folder: the one Claude Code itself looks up when it runs headless (#1197). For a folder in git that's the
+//! project's main folder, also for a Desk copy (a worktree) of it; otherwise the folder itself. A folder above it being
+//! trusted doesn't count, nor does the copy's own path: Claude Code then still ignores the project's allow rules, and
+//! cd, git status and the like ask every time.
 
 use super::{asks, Hub, NewAsk};
 use crate::model::{Decision, Origin};
@@ -24,7 +29,10 @@ impl Hub {
         }
         let Some(m) = crate::machines::get(machine) else { return };
         match read_config(&m.host, dir) {
-            Ok(r) if !r.trusted() => self.machine_trust_ask(&origin.session_id, machine, dir, ""),
+            // Asked about the folder Claude Code looks up: a project's Desk copies share one card and one answer.
+            Ok(r) if !r.trusted() && (r.key == r.dir || !(not_now(&crate::config::load(), machine, &r.key) || self.machine_trust_asking(machine, &r.key))) => {
+                self.machine_trust_ask(&origin.session_id, machine, &r.key, "")
+            }
             Ok(_) => {}
             Err(e) => eprintln!("cue: couldn't read Claude Code's trust of {dir} on {machine}: {e}"),
         }
@@ -108,8 +116,10 @@ impl Hub {
 
 /// Claude Code's config on a machine, as read for folder `dir` there.
 struct Read {
-    /// The folder's real path there (Claude Code keeps trust under it), and as Cue named it.
-    real: String,
+    /// The folder Claude Code keeps trust under for it there: its git project's main folder (a worktree's too), else
+    /// its real path.
+    key: String,
+    /// The folder as Cue named it.
     dir: String,
     /// Where the config is (`$CLAUDE_CONFIG_DIR/.claude.json`, else ~/.claude.json).
     file: String,
@@ -120,39 +130,44 @@ struct Read {
 }
 
 impl Read {
-    /// Trusted there: the folder or one above it. A config Cue can't read counts as trusted (no false alarm).
+    /// Trusted there, as headless Claude Code reads it: `key` itself, never a folder above it. A config Cue can't read
+    /// counts as trusted (no false alarm).
     fn trusted(&self) -> bool {
         match &self.config {
             None => true,
-            Some(c) => crate::terminal::focus::trusted_as_written(c, &self.real) || crate::terminal::focus::trusted_as_written(c, &self.dir),
+            Some(c) => c["projects"][&self.key]["hasTrustDialogAccepted"] == json!(true),
         }
     }
 }
 
+/// What finds the folder Claude Code keeps trust under, from inside the folder: git's shared folder's parent when it's
+/// a `.git` (the main folder, for a worktree too), else the top of the work tree, else the folder itself.
+const TRUST_KEY: &str = r#"k=; c=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && case "$c" in */.git) k=$(cd "${c%/.git}" 2>/dev/null && pwd -P) ;; esac; [ -n "$k" ] || k=$(git rev-parse --show-toplevel 2>/dev/null) || k=; [ -n "$k" ] || k=$(pwd -P); printf '%s\n' "$k";"#;
+
 /// Reads Claude Code's config on `host` for folder `dir`.
 fn read_config(host: &str, dir: &str) -> Result<Read, String> {
     let script = format!(
-        "cd {} 2>/dev/null || {{ echo NODIR; exit 0; }}; pwd -P; f=\"${{CLAUDE_CONFIG_DIR:-$HOME}}/.claude.json\"; printf '%s\\n' \"$f\"; {{ wc -c < \"$f\"; }} 2>/dev/null || echo 0; cat \"$f\" 2>/dev/null; true",
+        "cd {} 2>/dev/null || {{ echo NODIR; exit 0; }}; {TRUST_KEY} f=\"${{CLAUDE_CONFIG_DIR:-$HOME}}/.claude.json\"; printf '%s\\n' \"$f\"; {{ wc -c < \"$f\"; }} 2>/dev/null || echo 0; cat \"$f\" 2>/dev/null; true",
         crate::machines::remote_dir(dir)
     );
     parse_read(dir, &crate::machines::run(host, &script)?)
 }
 
-/// `read_config`'s answer: the real path, the file, its size, then the file itself.
+/// `read_config`'s answer: the folder trust is kept under, the file, its size, then the file itself.
 fn parse_read(dir: &str, said: &str) -> Result<Read, String> {
     let mut parts = said.splitn(4, '\n');
-    let real = parts.next().unwrap_or("").trim().to_string();
-    if real == "NODIR" || real.is_empty() {
+    let key = parts.next().unwrap_or("").trim().to_string();
+    if key == "NODIR" || key.is_empty() {
         return Err(format!("{dir} isn't a folder there"));
     }
     let file = parts.next().unwrap_or("").trim().to_string();
     let size = parts.next().unwrap_or("").trim().parse().unwrap_or(0);
     let text = parts.next().unwrap_or("");
     let config = if text.trim().is_empty() { Some(Value::Null) } else { serde_json::from_str(text).ok() };
-    Ok(Read { real, dir: dir.trim_end_matches('/').to_string(), file, size, config })
+    Ok(Read { key, dir: dir.trim_end_matches('/').to_string(), file, size, config })
 }
 
-/// `config` with `real` marked trusted, its other settings as they were.
+/// `config` with `real` (a `Read`'s key) marked trusted, its other settings as they were.
 fn trusted_config(config: &Value, real: &str) -> Value {
     let mut c = if config.is_object() { config.clone() } else { json!({}) };
     if !c["projects"].is_object() {
@@ -175,7 +190,7 @@ fn write_trust(host: &str, dir: &str) -> Result<(), String> {
         if r.trusted() {
             return Ok(());
         }
-        let text = serde_json::to_string_pretty(&trusted_config(config, &r.real)).map_err(|e| e.to_string())?;
+        let text = serde_json::to_string_pretty(&trusted_config(config, &r.key)).map_err(|e| e.to_string())?;
         let script = format!(
             "f={}; g=$(readlink -f \"$f\" 2>/dev/null) && [ -n \"$g\" ] && f=\"$g\"; n=$({{ wc -c < \"$f\"; }} 2>/dev/null || echo 0); [ \"$n\" -eq {} ] || {{ echo CHANGED; exit 0; }}; umask 077; t=\"$f.cue-trust.$$\"; cat > \"$t\" && mv -f \"$t\" \"$f\" && echo WROTE",
             crate::machines::shq(&r.file),
@@ -215,10 +230,13 @@ mod tests {
 
     #[test]
     fn a_machines_config_is_read_with_its_real_path_size_and_trust() {
-        let said = "/srv/real/app\n/home/u/.claude.json\n  57\n{\"projects\":{\"/srv/real\":{\"hasTrustDialogAccepted\":true}}}\n";
+        let said = "/srv/real/app\n/home/u/.claude.json\n  57\n{\"projects\":{\"/srv/real/app\":{\"hasTrustDialogAccepted\":true}}}\n";
         let r = parse_read("/srv/app/", said).unwrap();
-        assert_eq!((r.real.as_str(), r.dir.as_str(), r.file.as_str(), r.size), ("/srv/real/app", "/srv/app", "/home/u/.claude.json", 57));
-        assert!(r.trusted(), "a folder above its real path was trusted");
+        assert_eq!((r.key.as_str(), r.dir.as_str(), r.file.as_str(), r.size), ("/srv/real/app", "/srv/app", "/home/u/.claude.json", 57));
+        assert!(r.trusted());
+        // Headless Claude Code takes neither a folder above nor the path Cue named (#1197): those still ask.
+        let above = parse_read("/srv/app", "/srv/real/app\n/f\n9\n{\"projects\":{\"/srv/real\":{\"hasTrustDialogAccepted\":true},\"/srv/app\":{\"hasTrustDialogAccepted\":true}}}").unwrap();
+        assert!(!above.trusted(), "only the folder Claude Code looks up counts");
         let none = parse_read("/srv/app", "/srv/app\n/home/u/.claude.json\n0\n").unwrap();
         assert!(!none.trusted(), "no config: Claude Code never trusted anything there");
         assert!(parse_read("/srv/app", "/srv/app\n/f\n9\n{not json").unwrap().trusted(), "unreadable: no false alarm");

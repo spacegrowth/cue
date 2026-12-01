@@ -127,3 +127,25 @@ fn a_push_to_main_from_another_machine_always_waits_on_your_yes() {
     let here = w.session("here").in_folder(w.home());
     assert!(here.guard_bash("git push origin main", "main").is_none());
 }
+
+/// #1197: with every step Cue can check ticked, the everyday commands a session runs (cd, git status, git log, a
+/// scratch folder made and written) never wait on a card; only what deletes a file of the project does, as the
+/// command #1201 ran did at its end.
+#[test]
+fn everyday_commands_never_wait_with_every_step_ticked() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    new_lead(&w, &project);
+    w.hub().ask_before_set(&project, Some(&["main".into(), "push".into(), "release".into(), "data".into()])).unwrap();
+    let s = w.session(&h).in_folder(w.home());
+    for plain in [
+        "git status",
+        "cd /Users/me/dev/app && git status",
+        "cd /Users/me/dev/app; git log --oneline -8 --grep=\"#895\"; git branch -a | grep -i 895",
+        "S=/private/tmp/claude-501/x/scratchpad; mkdir -p $S/shots; cat > $S/a.py <<'EOF'\nimport os\nos.remove('x')\nEOF\npython3 -I $S/a.py",
+        "rm -rf /private/tmp/claude-501/x/scratchpad/shots",
+    ] {
+        assert!(s.guard_bash(plain, "desk/1").is_none(), "asked about: {plain}");
+    }
+    assert!(s.guard_bash("cd /Users/me/dev/app; mkdir -p $S/shots; npx playwright test zz; rm tests/ui/specs/zz-1201.spec.mjs", "desk/1").is_some(), "a project file deleted still waits");
+}

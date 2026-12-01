@@ -74,11 +74,48 @@ fn not_now_is_kept_for_the_folder_and_a_trusted_folder_is_never_asked() {
     assert!(!ssh.home("laterbox").join(".claude.json").exists(), "nothing written there");
     start(&w, "laterbox", "l2", &app);
     assert!(trust_card(&w, "l2").is_none(), "Not now kept for the folder");
-    // Another folder on the same machine, trusted under a folder above it: not asked.
+    // Another folder on the same machine, trusted itself: not asked. One with only a folder above it trusted is:
+    // Claude Code run headless doesn't take that (#1197).
     let other = app.parent().unwrap().join("other");
     std::fs::create_dir_all(&other).unwrap();
-    let above = app.parent().unwrap().to_string_lossy().into_owned();
-    std::fs::write(ssh.home("laterbox").join(".claude.json"), json!({ "projects": { above: { "hasTrustDialogAccepted": true } } }).to_string()).unwrap();
+    let other_s = other.to_string_lossy().into_owned();
+    std::fs::write(ssh.home("laterbox").join(".claude.json"), json!({ "projects": { other_s: { "hasTrustDialogAccepted": true } } }).to_string()).unwrap();
     start(&w, "laterbox", "l3", &other);
     assert!(trust_card(&w, "l3").is_none());
+    let below = other.join("below");
+    std::fs::create_dir_all(&below).unwrap();
+    start(&w, "laterbox", "l4", &below);
+    assert!(trust_card(&w, "l4").is_some(), "a folder above it trusted doesn't count");
+}
+
+/// #1197: a session in a Desk copy (a git worktree) of a project. Claude Code keeps trust for it under the project's
+/// main folder, so the copy's own path marked trusted (what Cue wrote before) leaves the project's allow rules ignored
+/// and a plain `git status` asking every time. Cue asks about the main folder, and Trust marks that one.
+#[test]
+fn a_desk_copys_trust_is_its_projects_main_folders() {
+    let (w, ssh, app) = on_machine("copybox");
+    let git = |dir: &std::path::Path, args: &[&str]| {
+        let out = std::process::Command::new("git").arg("-C").arg(dir).args(["-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@t"]).args(args).output().unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    };
+    git(&app, &["init", "-q"]);
+    git(&app, &["commit", "-q", "--allow-empty", "-m", "x"]);
+    let copy = app.join(".claude/worktrees/desk-1");
+    git(&app, &["worktree", "add", "-q", &copy.to_string_lossy(), "-b", "desk/1"]);
+    let copy = std::fs::canonicalize(&copy).unwrap();
+    let (main, copy_s) = (app.to_string_lossy().into_owned(), copy.to_string_lossy().into_owned());
+    let config = ssh.home("copybox").join(".claude.json");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(&config, json!({ "projects": { copy_s.clone(): { "hasTrustDialogAccepted": true } } }).to_string()).unwrap();
+    start(&w, "copybox", "c1", &copy);
+    let card = trust_card(&w, "c1").expect("only the copy is marked: Claude Code there still ignores the allow rules");
+    assert_eq!(card["tool_input"]["machine_trust"]["dir"], main.as_str(), "asked about the main folder");
+    // Another copy's session meanwhile: the same card.
+    start(&w, "copybox", "c2", &copy);
+    assert!(trust_card(&w, "c2").is_none(), "one card for the project");
+    pick(&w, &card, "Trust");
+    let trusted = |dir: &str| std::fs::read_to_string(&config).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).is_some_and(|v| v["projects"][dir]["hasTrustDialogAccepted"] == true);
+    until("the main folder is trusted on the machine", || trusted(&main));
+    start(&w, "copybox", "c3", &copy);
+    assert!(trust_card(&w, "c3").is_none(), "trusted where Claude Code looks: not asked again");
 }
