@@ -42,6 +42,9 @@ pub(super) struct Redraws {
     waits: AtomicU64,
     /// The windows that say when they've drawn a state, and which of them haven't drawn the last one sent.
     drawn: Mutex<Drawn>,
+    /// Tests: how many of the next draws panic (partway, after they're counted).
+    #[cfg(test)]
+    pub(super) panics: AtomicU64,
     drawn_now: Condvar,
     /// The state last sent: what a page that's told it changed fetches, when the store changed again since.
     sent: Mutex<Option<Arc<Value>>>,
@@ -162,6 +165,10 @@ impl Hub {
     fn draw(&self) {
         self.redraws.take();
         self.redraws.draws.fetch_add(1, Ordering::SeqCst);
+        #[cfg(test)]
+        if self.redraws.panics.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok() {
+            panic!("a draw that panics (test)");
+        }
         self.save_live();
         // No window (the World's hub): nothing to send, and the next ask builds the state.
         match &self.app {
@@ -258,13 +265,17 @@ impl Hub {
 }
 
 /// The worker: a draw each time one is wanted, at most one per DRAW_EVERY, until the hub is gone.
-/// It holds the hub only while it draws.
+/// It holds the hub only while it draws. A draw that panics costs only that draw (said in the log): the worker
+/// is started once, so ending with it would leave the window, and the saves each draw makes, stopped until
+/// Cue restarts. The next change draws again; it isn't retried at once, so a draw that always panics can't spin.
 fn draw_when_wanted(redraws: Arc<Redraws>, hub: Weak<Hub>) {
     loop {
         redraws.wait();
         let started = std::time::Instant::now();
         let Some(h) = hub.upgrade() else { return };
-        h.draw();
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| h.draw())).is_err() {
+            eprintln!("cue: a redraw failed (it panicked): the next change draws again");
+        }
         drop(h);
         // The windows draw it before the next is sent (see DRAWN_WAIT); then at most one per DRAW_EVERY.
         redraws.wait_drawn(DRAWN_WAIT);

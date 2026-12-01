@@ -39,17 +39,42 @@ pub fn watch(m: &Machine) {
     }
     let m = m.clone();
     std::thread::spawn(move || {
-        while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+        keep_watching(&m.name, &stop, Duration::from_secs(15), || {
             let _ = stream(&m, &stop);
-            // Down (asleep, offline, needs a login): try again in a while, quietly.
-            for _ in 0..15 {
-                if stop.load(std::sync::atomic::Ordering::Relaxed) {
-                    break;
-                }
-                std::thread::sleep(Duration::from_secs(1));
-            }
-        }
+        })
     });
+}
+
+/// A machine's watcher: one `round` (a stream) after another until it's stopped, a `wait` between them
+/// (down, asleep, offline, needs a login: tried again in a while, quietly). A round that panics is said in the
+/// log and the watcher goes on: the watchers map still says this machine is watched, so a watcher that ended
+/// would never be started again and the machine's events would stop until Cue restarts.
+fn keep_watching(name: &str, stop: &std::sync::atomic::AtomicBool, wait: Duration, mut round: impl FnMut()) {
+    let stopped = || stop.load(std::sync::atomic::Ordering::Relaxed);
+    while !stopped() {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(&mut round)).is_err() {
+            eprintln!("cue: watching machine {name} failed (it panicked): watching it again shortly");
+        }
+        let until = std::time::Instant::now() + wait;
+        while !stopped() {
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            std::thread::sleep(left.min(Duration::from_secs(1)));
+        }
+    }
+}
+
+/// The stream's ssh process, ended when the stream is done: also when handling a line panicked, so a watcher
+/// that goes on after a panic doesn't leave the old stream running beside the new one.
+struct Ended(std::process::Child);
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 /// Stop watching a machine (it was removed).
@@ -70,8 +95,8 @@ pub fn on_reached(f: impl Fn(&str) + Send + Sync + 'static) {
 /// One SSH stream: runs until the connection drops or the machine is removed.
 pub(crate) fn stream(m: &Machine, stop: &std::sync::atomic::AtomicBool) -> Result<(), String> {
     refresh_hook(m);
-    let mut child = machines::stream_command(&m.host, &watch_script()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
-    let out = child.stdout.take().ok_or("no output")?;
+    let mut child = Ended(machines::stream_command(&m.host, &watch_script()).stdout(Stdio::piped()).spawn().map_err(|e| e.to_string())?);
+    let out = child.0.stdout.take().ok_or("no output")?;
     let mut reached = false;
     let mut reader = BufReader::new(out);
     loop {
@@ -109,8 +134,7 @@ pub(crate) fn stream(m: &Machine, stop: &std::sync::atomic::AtomicBool) -> Resul
             None => {}
         }
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    drop(child);
     Ok(())
 }
 
@@ -160,4 +184,25 @@ pub(super) fn parse(line: &str) -> Option<(String, Value)> {
         return None;
     }
     Some((id.to_string(), serde_json::from_str(json).ok()?))
+}
+
+#[cfg(test)]
+mod keep_watching_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// A round that panics doesn't end the machine's watcher (#1208): it watches again after its wait.
+    #[test]
+    fn a_round_that_panics_is_followed_by_the_next() {
+        let stop = AtomicBool::new(false);
+        let mut rounds = 0;
+        keep_watching("test", &stop, Duration::from_millis(10), || {
+            rounds += 1;
+            if rounds == 1 {
+                panic!("a stream that panics (test)");
+            }
+            stop.store(true, Ordering::Relaxed);
+        });
+        assert_eq!(rounds, 2, "watched again after the panic, then stopped");
+    }
 }

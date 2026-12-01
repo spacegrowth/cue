@@ -29,6 +29,22 @@ fn the_draw_worker_holds_the_hub_only_while_it_draws() {
     assert!(gone.upgrade().is_none(), "dropped with the app's");
 }
 
+/// A draw that panics doesn't end the worker (#1208): the next change is drawn, and the worker waits again.
+#[test]
+fn a_draw_that_panics_leaves_the_worker_drawing() {
+    let _w = crate::testing::World::new();
+    let hub = Arc::new(Hub::new(None));
+    hub.redraws.panics.store(1, Ordering::SeqCst);
+    hub.draw_on_worker(Arc::downgrade(&hub));
+    hub.redraws.mark();
+    assert!(soon(|| hub.draws() == 1), "the change drawn (and panicked)");
+    assert!(soon(|| hub.redraws.waits.load(Ordering::SeqCst) == 2), "the worker waiting for the next change");
+    assert_eq!(hub.redraws.panics.load(Ordering::SeqCst), 0, "that draw panicked");
+    hub.redraws.mark();
+    assert!(soon(|| hub.draws() == 2), "the next change drawn after the panic");
+    assert!(soon(|| hub.redraws.waits.load(Ordering::SeqCst) == 3), "and the worker waiting again");
+}
+
 /// A state goes to the windows only once they drew the last (#587): a window slower to draw than DRAW_EVERY
 /// would get states faster than it draws them, each waiting behind the last, your clicks behind all of them.
 #[test]

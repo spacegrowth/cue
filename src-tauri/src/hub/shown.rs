@@ -92,6 +92,8 @@ impl Shown {
 }
 
 /// The timer: waits for the time it was last given, then runs `rebuild` (which gives it the next time).
+/// A rebuild that panics is said in the log and the timer goes on: it's started once, and ending with it
+/// would leave every later time-based change undrawn until Cue restarts.
 fn wait_and_rebuild(times: Receiver<Option<Instant>>, rebuild: Box<dyn Fn() + Send>) {
     let mut due: Option<Instant> = None;
     loop {
@@ -103,7 +105,9 @@ fn wait_and_rebuild(times: Receiver<Option<Instant>>, rebuild: Box<dyn Fn() + Se
             Ok(at) => due = at,
             Err(RecvTimeoutError::Timeout) => {
                 due = None;
-                rebuild();
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(&rebuild)).is_err() {
+                    eprintln!("cue: a timed rebuild failed (it panicked): the timer goes on");
+                }
             }
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -157,6 +161,26 @@ mod tests {
         s.rebuild_at(at(150), || unreachable!());
         s.rebuild_at(None, || unreachable!());
         assert!(runs.recv_timeout(Duration::from_millis(400)).is_err(), "called off");
+    }
+
+    /// A rebuild that panics doesn't end the timer (#1208): the next time it's given still fires.
+    #[test]
+    fn a_rebuild_that_panics_leaves_the_timer_running() {
+        let s = Shown::default();
+        let (ran, runs) = std::sync::mpsc::channel();
+        let first = std::sync::atomic::AtomicBool::new(true);
+        let at = |ms: u64| Some(crate::model::now_ms() + ms);
+        s.rebuild_at(at(50), move || {
+            Box::new(move || {
+                if first.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                    panic!("a rebuild that panics (test)");
+                }
+                let _ = ran.send(());
+            })
+        });
+        assert!(runs.recv_timeout(Duration::from_millis(400)).is_err(), "the first rebuild panicked");
+        s.rebuild_at(at(50), || unreachable!("the thread is running still"));
+        runs.recv_timeout(Duration::from_millis(1000)).expect("the timer fired again after the panic");
     }
 
     /// The hub's rules together: a session that just ended shows as live again JUST_ENDED_MS after, a lead
