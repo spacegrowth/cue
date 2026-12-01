@@ -6,8 +6,10 @@
  *  knows it before the session does. */
 function chatHeadActs(sid, s, closable, harness = s?.harness) {
   return `${moreMenu(sid, s, closable)}${s && harness === "claude" ? `<button class="btn btw-btn ${btwFor === sid ? "on" : ""}" data-act="btw" data-sid="${esc(sid)}">btw</button>` : ""}`
-    + `${s?.state === "working" ? `<button class="btn deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : ""}${closable ? closeBtn(sid) : ""}`;
+    + `${chatHeadStop(sid, s)}${closable ? closeBtn(sid) : ""}`;
 }
+/** Stop at a header's right while session `s` works (Esc twice does the same): a session's, and the Desk lead's (#1200). */
+const chatHeadStop = (sid, s) => (s?.state === "working" ? `<button class="btn deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "");
 /** The Board's variant (chat/pane.js paneArgs' `a`): its state's dot (the working green while it works, else ink; #865,
  *  the headers' option B), the tada while you wait to be told, the agent's letter, its name, the machine it runs on, the
  *  pill, its chips (an agent that needs you, Crew settings ▾, Compact or Fresh session ▾), Commit for a finished turn
