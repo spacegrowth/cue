@@ -342,7 +342,7 @@ test("a lead reply with nothing left once its Desk lines are out never shows as 
   expect(empty).toBe(0);
 });
 
-test("a session's question for the lead (question) is the band in the lead's chat with the lead's answer under it, never your bubble (#1172)", async ({ page, cue }) => {
+test("a session's question for the lead (question) and the lead's answer are Activity's, never the lead's chat or your bubble (#1199)", async ({ page, cue }) => {
   await cue.open("desk");
   await noEarlier(cue);
   const words = "is stuck in a loop: Cue keeps sending it back. Please close it by hand.";
@@ -354,14 +354,12 @@ test("a session's question for the lead (question) is the band in the lead's cha
   }, [asked, answer]);
   await openDesk(page);
   const chat = page.locator(".dk-chat");
-  // #1186: a message from a session nobody asked for folds into one line under the lead's reply before it; opened, it's the band.
-  await chat.locator(".dk-qf-h").click();
-  // #1172: the band in the chat (no longer Activity's card), the lead's answer under it, never your bubble.
-  await expect(chat.locator('.dk-band[data-to-lead="got"]', { hasText: "stuck in a loop" })).toHaveCount(1);
-  await expect(chat.locator(".cv-you-text", { hasText: "stuck in a loop" })).toHaveCount(0);
-  await expect(chat.locator(".cv-agent", { hasText: answer })).toHaveCount(1);
+  // #1199: only messages between Desks are the lead's chat's.
+  await expect(chat).not.toContainText("stuck in a loop");
+  await expect(chat).not.toContainText(answer);
   await page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
-  await expect(page.locator(".dk-moves .dk-mv", { hasText: "stuck in a loop" })).toHaveCount(0);
+  await expect(page.locator(".dk-moves")).toContainText("stuck in a loop");
+  await expect(page.locator(".dk-moves")).toContainText(answer);
 });
 
 for (const where of ["the Board", "a Desk session's chat"]) {

@@ -257,18 +257,16 @@ function chatHtml(it, s, harness, paged = false, page = null) {
   const stepsOf = stepsMode() === "hidden" ? null : sid;
   // Which chat this is (chat/who.js chatPlace): the Desk's lead, session or item chat, else the Board's.
   const chat = page?.chat || (page?.lines ? "lead" : page?.dkOut ? "session" : "board");
-  // The lead's chat (#1186): what passed between it and its sessions that you didn't ask for, marked to fold into a line.
-  const routine = typeof deskLeadNote === "function" && page?.you === deskLeadNote && typeof dkRoutine === "function" ? dkRoutine(s, ex) : null;
   const c = { it, s, harness, paged, page, original, ex, asks, answers, decided, hidden, lastAgent, recent, project, sid, near,
-    chose, reviews, reviewAt, fold, chat, routine };
-  const msgRows = ex.map((e, n) => keyed(routine ? dkRoutineMark(chatRowHtml(c, e, n), routine.get(n)) : chatRowHtml(c, e, n), K(`${e.role[0]}:${e.at_ms}`)));
+    chose, reviews, reviewAt, fold, chat };
+  const msgRows = ex.map((e, n) => keyed(chatRowHtml(c, e, n), K(`${e.role[0]}:${e.at_ms}`)));
   // A Desk chat (#688, #789, desk/runs.js): the Desk's own rows leave it; Activity has them, and a turn's steps go with
   // its messages (#914).
   const dkChat = (page?.lines || page?.dkOut) && typeof dkFoldRows === "function";
   const hides = !dkChat ? fold?.hides : (at, t) => !!fold?.hides?.(at) || (!!t && dkTurnLeft(sid, ex, msgRows, t, !!page?.lines));
   const drawn = withSteps(stepsOf, s, ex, msgRows, chose.concat(ran, restarts, page?.extra || [], fold?.rows || [], chatWaitRows(s, page, K)), hides, page?.say);
   const folded = dkChat ? dkFoldRows(drawn) : drawn;
-  const rows = turnHeads(pickLast(routine?.size ? dkFoldRoutine(folded) : folded), harness, it?.machine || s?.machine);
+  const rows = turnHeads(pickLast(folded), harness, it?.machine || s?.machine);
   // …so a page of Cue's log can be all the Desk's (a run of its updates and the lead's answers to them, as after an
   // install, #869) and draw nothing: the chat loads the next page by itself until enough of the conversation shows,
   // and says Loading earlier messages… meanwhile, never "No messages yet" over messages still in the log.
@@ -350,9 +348,14 @@ function chatRowHtml(c, e, n) {
   // between sessions, got or sent: the same band, From or To that session (thread.js peerMsgBand).
   // One from another Desk stays in the lead's chat (#1143), whatever runs that lead; so does one any session sent it
   // straight (#1171, thread.js peerSender), its answer under it; a teammate's is Activity's.
-  // The lead's own message to a session stays in its chat too (#1186): a band when you asked for it, else in the line
-  // its routine messages fold into (desk/runs.js dkRoutine); Activity still lists it.
-  if (e.role === "peer") return (typeof deskPeerBand === "function" && !e.to && deskPeerBand(sid, e)) || (peerSender(sid, e) || (e.to && typeof deskLeadNote === "function" && c.page?.you === deskLeadNote) ? peerMsgBand(sid, e) : out(peerMsgBand(sid, e)));
+  // The Desk lead's chat shows only messages between Desks (#1199): what passed between the lead and a session, either
+  // way, is Activity's (and the item's), however it started.
+  if (e.role === "peer") {
+    const cross = typeof deskPeerBand === "function" && !e.to && deskPeerBand(sid, e);
+    if (cross) return cross;
+    if (typeof deskLeadNote === "function" && c.page?.you === deskLeadNote && typeof dkMark === "function") return dkMark(peerMsgBand(sid, e), "peer");
+    return peerSender(sid, e) ? peerMsgBand(sid, e) : out(peerMsgBand(sid, e));
+  }
   if (answers.has(n)) return "";
   if (decided.has(n)) return chose.length && near(e.at_ms) ? "" : chatDecisionLine(decided.get(n), e.at_ms);
   if (asks.has(n)) return chatAskHtml(`${s?.session_id || it?.id}:${e.at_ms}`, e, asks.get(n), harness, it?.machine || s?.machine);
@@ -484,10 +487,8 @@ function chatAgentHtml(c, e, n) {
   const split = page?.reply?.(e, key);
   const said = withoutLogged(addOn.reply(sid, split ? split.text : e.text, e.at_ms), page), listen = sid && replyLong(said.text, page?.lines);
   // A Desk chat (#688): its Desk lines taken out for the count line around it; a reply of nothing but those leaves whole.
-  // The lead's chat (#1186): its NOTEs to sessions are bands in a reply to you, or in one the line of routine messages
-  // folds (desk/runs.js dkLeadLines); a reply to Cue's notices keeps them for Activity, as before.
-  const lines = c.routine && page?.lines === deskLineHtml && (c.routine.has(n) || dkYourTurn(ex, n)) ? dkLeadLines : page?.lines;
-  const draw = (run) => md(said.text, { runIn: s?.session_id, at: e.at_ms, lines, refs: page?.refs, run });
+  // The lead's NOTEs and ROUTEs to its sessions are Activity's lines (#1199), never bands in its chat.
+  const draw = (run) => md(said.text, { runIn: s?.session_id, at: e.at_ms, lines: page?.lines, refs: page?.refs, run });
   const talk = page?.lines && typeof dkReplyTake === "function" ? dkReplyTake(draw) : null;
   const body = talk ? talk.html : draw(null);
   // The lead's answer to a turn of only Cue's notices (#816): in Activity under the notice, unless it acted on it; then

@@ -21,11 +21,14 @@ function dkRow(html) {
   return !!m && !DK_FOR_YOU.has(m[1]);
 }
 /** Whether message `e` in session `sid`'s chat is from another Desk (#1143): its lead's TELL DESK, TELL DESKS, HOLD or
- *  FINDING as Cue delivered it, or a message one of its sessions sent this lead (desk/lead.js); or one any other
- *  session sent it straight (#1171, chat/thread.js peerSender): the chat's band, its answer under it. */
-const dkFromDesk = (sid, e) => (e?.role === "peer" ? !!peerSender(sid, e)
+ *  FINDING as Cue delivered it, or a message one of its sessions sent this lead (desk/lead.js); in any chat but a lead's,
+ *  one any other session sent it straight (#1171, chat/thread.js peerSender): the chat's band, its answer under it.
+ *  In a lead's chat only messages between Desks are its bands (#1199): what passed between the lead and its own
+ *  sessions is Activity's. */
+const dkFromDesk = (sid, e) => (e?.role === "peer"
+  ? ((state.desk?.projects || []).some((d) => deskLead(d)?.sid === sid) ? !e.to && typeof deskPeerBand === "function" && !!deskPeerBand(sid, e) : !!peerSender(sid, e))
   : e?.role === "you" && ((typeof deskToldBand === "function" && !!deskToldBand(sid, e))
-    // A session's TO LEAD words Cue passed on (#1172): the lead's chat's band, its answer under it.
+    // TO LEAD words another Desk's session sent this lead, Cue passed on (#1172): the lead's chat's band, its answer under it.
     || (typeof deskRelayBands === "function" && !!deskRelayBands(sid, e))));
 /** A row of yours (your bubble), which ends a run. */
 const dkYours = (html) => /^\s*<[a-z0-9]+\b[^>]*\bclass="[^"]*\bmg-you\b/i.test(String(html || ""));
@@ -259,120 +262,4 @@ function deskOpenActivity() {
   deskOpen = null;
   deskTab = "moves";
   renderMain();
-}
-// ---------- the lead's chat: what you asked for in full, the rest one line (#1186) ----------
-/** The folds of routine messages (dkFoldRoutine) you opened, by key ("qf:<time of its first message>"). */
-const dkFoldsOpen = new Set();
-/** A NOTE line, as desk/parse.rs reads one. */
-const DK_NOTE_LINE = /^[-*+ ]*\**NOTE\**\s*:/;
-/** Whether message `n` of thread `ex` is in a turn of the lead's with your words in it (chat/who.js chatTurnOf). */
-const dkYourTurn = (ex, n) => chatTurnOf(ex, n).some((k) => chatFrom(ex[k]) === "you");
-/** In the lead's chat of session `s` (its messages `ex`), the messages between the lead and its sessions you didn't ask
- *  for, and the lead's replies to them (#1186): each one's index, with how many messages between the lead and a session
- *  it holds (the fold line's count). A session's message is yours when Cue marked it so (its TO LEAD band's `started`:
- *  it answers a NOTE the lead sent in a turn you started), or it answers a message the lead sent it in such a turn;
- *  one on an item with a question waiting for you is shown too. The lead's own message to a session, sent in a turn of
- *  yours, is shown. A reply of the lead's is routine when its turn has none of your words and holds a routine message.
- *  null outside a lead's chat. */
-function dkRoutine(s, ex) {
-  const sid = s?.session_id, desks = state.desk?.projects || [];
-  const own = sid && desks.find((d) => deskLead(d)?.sid === sid);
-  if (!own) return null;
-  const items = desks.flatMap((x) => x.items || []);
-  const waiting = (id) => !!id && items.some((i) => deskIdIs(i, String(id).toLowerCase()) && !!i.asks);
-  const kinds = new Map(), out = new Map();
-  ex.forEach((e, n) => {
-    if (e.role === "peer" && e.to) {
-      if (!dkYourTurn(ex, n)) out.set(n, 1);
-      return;
-    }
-    if (e.role === "peer") {
-      // Another Desk's message keeps its band (#1143): it's between Desks, not this lead and its sessions.
-      if (!peerSender(sid, e) || (typeof deskPeerBand === "function" && deskPeerBand(sid, e))) return;
-      const sent = ex.findIndex((x, k) => k < n && x.role === "peer" && x.to && x.answered_ms === e.at_ms);
-      const asked = sent >= 0 && dkYourTurn(ex, sent);
-      kinds.set(n, asked ? "shown" : "routine");
-      if (!asked) out.set(n, 1);
-      return;
-    }
-    if (e.role !== "you" || chatFrom(e) !== "cue" || typeof deskRelaySplit !== "function") return;
-    const split = deskRelaySplit(e.text);
-    if (!split) return;
-    const shown = !!split.yours || split.relays.some((r) => {
-      const w = deskBandWords(r.words);
-      const b = deskBandOf(null, (x) => x.kind === "lead" && x.to === own.project && x.by === r.who && deskBandWords(x.text) === w, e.at_ms);
-      return b?.started === "you" || waiting(b?.item || r.id);
-    });
-    kinds.set(n, shown ? "shown" : "routine");
-    if (!shown) out.set(n, split.relays.length);
-  });
-  ex.forEach((e, n) => {
-    if (e.role !== "agent") return;
-    const turn = chatTurnOf(ex, n);
-    if (!turn.some((k) => kinds.get(k) === "routine") || turn.some((k) => chatFrom(ex[k]) === "you" || kinds.get(k) === "shown")) return;
-    out.set(n, String(e.text || "").split("\n").filter((l) => DK_NOTE_LINE.test(l)).length);
-  });
-  return out;
-}
-/** Row `html` marked routine (dkRoutine), holding `count` messages, for dkFoldRoutine; as it is when `count` is none. */
-const dkRoutineMark = (html, count) => (count == null || !html ? html : String(html).replace(/^(\s*)<([a-z0-9]+)/i, `$1<$2 data-dk-routine="${Number(count) || 0}"`));
-/** A lead chat's rows with each run of routine ones (dkRoutineMark), and the steps between them, as one quiet line where
- *  the run starts, under the lead's reply before it (#1186): "3 messages with sessions"; a click opens them in place. */
-function dkFoldRoutine(rows) {
-  const out = [];
-  let run = null;
-  const flush = () => {
-    if (!run) return;
-    out.push(dkFoldHtml(run.rows, run.n), ...run.tail);
-    run = null;
-  };
-  for (const r of rows) {
-    const m = /^\s*<[a-z0-9]+\b[^>]*?\bdata-dk-routine="(\d+)"/i.exec(r || "");
-    if (m) {
-      run ??= { rows: [], tail: [], n: 0 };
-      run.rows.push(...run.tail.splice(0), r);
-      run.n += Number(m[1]);
-      continue;
-    }
-    // A turn's steps between routine rows go with them; after the last, they stay where they are.
-    if (run && /^\s*<div\b[^>]*\bclass="stx\b/.test(r || "")) { run.tail.push(r); continue; }
-    flush();
-    out.push(r);
-  }
-  flush();
-  return out;
-}
-/** The fold line over routine rows `rows` holding `n` messages (dkFoldRoutine): closed, the line; open, the rows under it. */
-function dkFoldHtml(rows, n) {
-  const k = `qf:${/\bdata-key="[^":]*:(\d+)/.exec(rows[0])?.[1] || "0"}`, isOpen = dkFoldsOpen.has(k);
-  const words = n === 1 ? "1 message with a session" : n ? `${n} messages with sessions` : "Messages with sessions";
-  const chevHtml = `<svg class="dk-qf-chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>`;
-  const rowsHtml = rows.join(""), bodyHtml = isOpen ? `<div class="dk-qf-b">${rowsHtml}</div>` : "";
-  return `<div class="dk-qf${isOpen ? " open" : ""}" data-key="${esc(k)}" data-dk-fold="${esc(k)}"><button class="dk-qf-h" data-dk-fold-flip="${esc(k)}" aria-expanded="${isOpen ? "true" : "false"}">${chevHtml}<span>${esc(words)}</span></button>${bodyHtml}</div>`;
-}
-/** The lead's chat's lines (md's `lines`, #1186): as deskLineHtml draws them, but a NOTE to a session is a band in the
- *  reply, "To <who it went to>", not a line for Activity alone (Activity still lists it). */
-function dkLeadLines(line, inline, ctx) {
-  const h = deskLineHtml(line, inline, ctx);
-  return h && h !== MD_DROP && dkKindOf(h) === "note" ? deskNoteBand(line) || h : h;
-}
-/** A NOTE line of the lead's as the band in its chat (dkLeadLines): "To <who it went to>", its item, the words, and how
- *  its send went (Sending…, Delivered to <who>, Didn't send: why), with Open its chat. "" for a line Cue wouldn't act on. */
-function deskNoteBand(line) {
-  const m = DESK_SAY.exec(String(line).trim());
-  if (!m || m[1] !== "NOTE") return "";
-  const body = m[2].replace(MD_JOIN_G, "\n").trim().replace(/^\*\*/, "").trim().replace(/\*+$/, "").trim();
-  const bar = body.indexOf("|"), id = bar > 0 ? /^#([A-Za-z0-9]+)$/.exec(body.slice(0, bar).trim())?.[1]?.toLowerCase() : "";
-  const words = bar > 0 ? body.slice(bar + 1).trim() : "";
-  if (!id || !words) return "";
-  const it = (state.desk?.projects || []).flatMap((x) => x.items || []).find((i) => deskIdIs(i, id)), d = it && deskOf(it.project);
-  const sent = it ? (d?.decisions || []).findLast((x) => x.item_id === it.id && x.text === words && /^note to /.test(x.why || "")) : null;
-  const to = sent ? sent.why.slice(8) : it?.holder ? deskHolderName(it.holder.sid, it.holder.name) : "its holder";
-  const went = sent?.delivery?.went || "";
-  const foot = /^failed/.test(went) ? `<span class="dk-band-st dk-band-fail">Didn't send: ${esc(went.replace(/^failed:?\s*/, ""))}</span>`
-    : went === "sending" ? `<span class="dk-band-st">Sending…</span>`
-    : sent ? `<span class="dk-band-ok"><i></i>Delivered to ${esc(to)}</span>` : "";
-  const hs = it?.holder?.sid;
-  const openBtn = hs && sessionOf(hs) ? `<button class="dk-band-open" data-peer-open="${esc(hs)}">Open its chat</button>` : "";
-  return deskBand({ d, label: to, bare: true, to: true, id: it?.id || id, title: it?.title, at: sent?.at ? sent.at * 1000 : null, text: words, foot, openBtn, attrsHtml: ' data-note-band="1"' });
 }

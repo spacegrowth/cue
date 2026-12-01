@@ -1,7 +1,8 @@
 // A message one session sends another straight (#1171: Claude Code's SendMessage, its <cross-session-message
 // from-name=…>, as the hub notes it, role "peer"): #1143's band across the chat, tinted, "From <sender> → <this
 // session>", the words, "<this session> answers it below", and the answer under it as the chat's own reply, never a
-// separate card, never moved to Activity. The same in a session's chat, an item's chat and the Desk lead's chat.
+// separate card, never moved to Activity. The same in a session's chat and an item's chat; in the Desk lead's chat a
+// message from one of its own sessions is Activity's (#1199: only messages between Desks show there).
 import { test, expect, openDesk } from "./cue.mjs";
 import { NOW } from "./clock.mjs";
 
@@ -71,21 +72,18 @@ for (const scheme of ["light", "dark"]) {
     await checkBand(page, own, lead, host);
   });
 
-  test(`a message a session of the Desk sent its lead straight is the band in the lead's chat, the lead's answer under it, not Activity's (${scheme}) (#1171)`, async ({ page, cue }) => {
+  test(`a message a session of the Desk sent its lead straight is Activity's, the lead's answer with it, not the lead's chat (${scheme}) (#1199)`, async ({ page, cue }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 1500, height: 950 });
     await cue.open("desk");
     await told(cue, "lead", "host", "host-lead");
     await openDesk(page);
-    const [lead, host] = await page.evaluate(() => [nameOf("lead", sessionOf("lead").project), nameOf("host", sessionOf("host").project)]);
     const chat = page.locator(".dk-chat");
-    // #1186: a message from a session nobody asked for folds into one line under the lead's reply before it; opened, it's the band.
-    await chat.locator(".dk-qf-h").click();
-    await checkBand(page, chat, host, lead);
-    await expect(chat).toContainText(ANSWER);
-    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/peer-direct-band-lead-${scheme}.png` });
-    // Not in Activity too.
+    await expect(chat.locator(".peer-band")).toHaveCount(0);
+    await expect(chat).not.toContainText(WORDS);
+    await expect(chat).not.toContainText(ANSWER);
     await page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
-    await expect(page.locator(".dk-moves .peer-band")).toHaveCount(0);
+    await expect(page.locator(".dk-moves .peer-band")).toHaveCount(1);
+    await expect(page.locator(".dk-moves")).toContainText(ANSWER);
   });
 }

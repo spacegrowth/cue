@@ -134,7 +134,9 @@ function deskRelayBands(sid, e) {
   if (e?.role !== "you") return null;
   const own = (state.desk?.projects || []).find((d) => deskLead(d)?.sid === sid);
   const split = own && typeof deskRelaySplit === "function" && deskRelaySplit(e.text);
-  return split ? split.relays.map((r) => deskRelayBand(own, r, e)).join("") : null;
+  // Only words from another Desk's session are bands (#1199): its own sessions' are Activity's.
+  const bands = split ? split.relays.map((r) => deskRelayBand(own, r, e)).filter(Boolean) : [];
+  return bands.length ? bands.join("") : null;
 }
 /** Chat row `n` (message `e`) in session `sid`'s chat `c`, when it's Cue passing sessions' TO LEAD words on to this lead
  *  (#1172, chat/render.js chatRowHtml): a band each, the lead's answer under it in the chat; your words that went in the
@@ -150,7 +152,8 @@ function deskRelayBand(own, { who, id, said, words }, e) {
   const desks = state.desk?.projects || [];
   const w = deskBandWords(words);
   const b = deskBandOf(null, (x) => x.kind === "lead" && x.to === own.project && x.by === who && deskBandWords(x.text) === w, e.at_ms);
-  const d = (b?.from && desks.find((x) => x.project === b.from)) || own;
+  const d = b?.from && b.from !== own.project && desks.find((x) => x.project === b.from);
+  if (!d) return "";
   const leadHtml = esc(b?.lead || deskLeadName(own) || "the lead");
   const it = id ? desks.flatMap((x) => x.items || []).find((i) => deskIdIs(i, id)) : null;
   const foot = b?.answered ? `<span class="dk-band-ok"><i></i>Answered · ${ago(b.answered)}</span>`

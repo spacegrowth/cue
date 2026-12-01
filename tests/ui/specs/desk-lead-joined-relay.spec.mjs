@@ -1,7 +1,7 @@
 // Your words to the Desk's lead that went in one message with a session's words for it (#812): you wrote while the
 // lead was busy, a session's TO LEAD came in the same wait, and Cue sent both when its turn ended (sessions/
 // kept_message.rs hold). The lead's chat shows your bubble with only your words and the lead's answer under it; the
-// session's words are the band in the chat, as a session's words on their own are (#1172; a card in Activity before).
+// session's words are Activity's card (#1199: the lead's chat shows only messages between Desks).
 import { test, expect, openDesk } from "./cue.mjs";
 
 const SUMMARY = '<desk project="cue">\nDesk lead: web-lead (you)\nNeeds routing:\nNone.\n</desk>';
@@ -26,9 +26,8 @@ for (const [name, words] of [["your words first", `are we moving ?\n\n${RELAY}`]
     await expect(mine).toHaveCount(1);
     // Only your words: the Desk's summary the lead got with them shows nowhere (#882).
     await expect(mine).toHaveText("are we moving ?");
-    // The session's words are their band (#1172), not your bubble; Cue's line for the lead nowhere.
-    await expect(chat.locator('.dk-band[data-to-lead="got"]', { hasText: "stuck in a loop" })).toHaveCount(1);
-    await expect(mine).not.toContainText("stuck in a loop");
+    // The session's words aren't in the chat (#1199), nor your bubble; Cue's line for the lead nowhere.
+    await expect(chat).not.toContainText("stuck in a loop");
     await expect(chat).not.toContainText("Answer it with NOTE");
     // The lead's answer is the next message after yours.
     const next = await page.evaluate(() => {
@@ -40,24 +39,23 @@ for (const [name, words] of [["your words first", `are we moving ?\n\n${RELAY}`]
     });
     expect(next).toContain("Yes, we're moving.");
     await expect(page.locator(".dk-chat [title]")).toHaveCount(0);
-    // Not in Activity too (#1172).
+    // Activity's card (#1199).
     await page.evaluate(() => deskOpenActivity());
-    await expect(page.locator('.dk-moves [data-mg="from"]')).toHaveCount(0);
-    await expect(page.locator(".dk-moves")).not.toContainText("stuck in a loop");
+    await expect(page.locator('.dk-moves [data-mg="from"]', { hasText: "stuck in a loop" })).toHaveCount(1);
   });
 }
 
-test("two sessions' words in one message: a band each in the lead's chat, the lead's answer under them (#1172)", async ({ page, cue }) => {
+test("two sessions' words in one message: neither in the lead's chat, a card each in Activity with the lead's answer (#1199)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const two = `${RELAY}\n\n${relay("cue-796", "d3", "Build steps", "is paused on tests.")}`;
   await feed(page, `${SUMMARY}\n\n${two}`);
-  const bands = page.locator('.dk-chat .dk-band[data-to-lead="got"]');
-  await expect(bands).toHaveCount(2);
-  await expect(bands.filter({ hasText: "cue-796" })).toContainText("is paused on tests.");
-  await expect(bands.filter({ hasText: "cue-790" })).not.toContainText("paused on tests");
-  // Its answer stays in the chat, under them.
-  await expect(page.locator(".dk-chat .cv-agent", { hasText: "Yes, we're moving." })).toHaveCount(1);
+  const chat = page.locator(".dk-chat");
+  await expect(chat.locator('.dk-band[data-to-lead="got"]')).toHaveCount(0);
+  for (const w of ["is paused on tests.", "stuck in a loop", "Yes, we're moving."]) await expect(chat).not.toContainText(w);
+  // Activity has both, the lead's answer under them.
   await page.evaluate(() => deskOpenActivity());
-  await expect(page.locator('.dk-moves [data-mg="from"]')).toHaveCount(0);
+  const moves = page.locator(".dk-moves");
+  await expect(moves.locator('[data-mg="from"]')).toHaveCount(2);
+  await expect(moves).toContainText("Yes, we're moving.");
 });

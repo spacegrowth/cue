@@ -253,13 +253,3 @@
    already. At once with reduced motion. */
 :is(.dk-ask, .dk-request, .dk-prows).dk-leave { box-sizing: border-box; overflow: hidden; pointer-events: none; animation: dkn-leave 0.3s cubic-bezier(0.2, 0, 0, 1) forwards; }
 @media (prefers-reduced-motion: reduce) { :is(.dk-ask, .dk-request, .dk-prows).dk-leave { animation: none; display: none; } }
-/* The lead chat's one quiet line for the messages between the lead and its sessions you didn't ask for (#1186,
-   desk/runs.js dkFoldHtml): "3 messages with sessions" under the lead's reply, a chevron that turns as it opens; open,
-   those messages and the lead's replies to them under it, as the chat draws them. No card, no edge stripe. */
-.dk-qf { display: flex; flex-direction: column; align-self: stretch; }
-.dk-qf-h { all: unset; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; font: var(--mg-meta); color: var(--muted); user-select: none; -webkit-user-select: none; }
-.dk-qf-h:hover { color: var(--ink); }
-.dk-qf-h:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-tag); }
-.dk-qf-chev { flex: none; transition: transform .12s ease; }
-.dk-qf.open .dk-qf-chev { transform: rotate(90deg); }
-.dk-qf-b { display: flex; flex-direction: column; gap: inherit; padding-top: 6px; }

@@ -45,9 +45,6 @@ pub struct DeskRun {
     /// the same words again before that session's turn ends (no reply in between) aren't sent again (#1147: a lead
     /// repeating its NOTE had a fresh session answer the same note three times). Cleared as its turn ends. Not saved.
     pub notes_sent: HashMap<String, String>,
-    /// The lead's NOTEs sent in a turn you started (#1186), by "holder's session|item": that holder's next TO LEAD on
-    /// the item answers what you asked, so its band is marked yours (`Band::started`). Not saved.
-    pub asked_notes: HashMap<String, u64>,
     /// What a project's lead is to be told of its routes Cue couldn't make (desk/hub/turn/said.rs `route_answers`, #248) when it
     /// couldn't be sent then, as the lead was asking the user something: told in its next Desk block instead, and
     /// cleared once that reaches it (`desk_told`). Not saved.

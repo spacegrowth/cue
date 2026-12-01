@@ -94,20 +94,20 @@ test("a turn with your words in it stays in the chat as yours, with the lead's a
 // your bubble shows only yours.
 const RELAY = "From cue-fb on #d2 (Quick phrases at the right of Send):\nShould the phrases wrap on narrow windows?\nAnswer it with NOTE: #d2 | <your words>.";
 
-test("a session's question is the band in the lead's chat, the lead's answer under it, its NOTE line Activity's (#1172)", async ({ page, cue }) => {
+test("a session's question, the lead's answer and its NOTE are Activity's, none of them in the lead's chat (#1199)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const mine = await yours(page);
   await feed(page, [[`${SUMMARY}\n\n${RELAY}`, "Told cue-fb to wrap them.\n\nNOTE: #d2 | Yes, wrap them under 600px."]]);
   const chat = page.locator(".dk-chat");
-  // #1172: the band in the chat (Activity's card before), the lead's answer under it.
-  await expect(chat.locator('.dk-band[data-to-lead="got"]', { hasText: "wrap on narrow windows" })).toHaveCount(1);
-  await expect(chat.locator(".cv-agent", { hasText: "Told cue-fb to wrap them" })).toHaveCount(1);
-  for (const words of ["TO LEAD", "asked about", "Answer it with NOTE"]) await expect(chat).not.toContainText(words);
+  // #1199: only messages between Desks are the lead's chat's; this is Activity's, the lead's answer with it.
+  await expect(chat.locator('.dk-band[data-to-lead="got"]')).toHaveCount(0);
+  for (const words of ["wrap on narrow windows", "Told cue-fb to wrap them", "Yes, wrap them under 600px", "TO LEAD", "asked about", "Answer it with NOTE"]) await expect(chat).not.toContainText(words);
   await expect(chat.locator(".dk-quiet")).toHaveCount(0);
   await expect(chat.locator(".cv-you-text")).toHaveCount(mine);
   const moves = await activity(page);
-  await expect(moves.locator(".dk-mv", { hasText: "wrap on narrow windows" })).toHaveCount(0);
+  await expect(moves).toContainText("wrap on narrow windows");
+  await expect(moves).toContainText("Told cue-fb to wrap them");
 });
 
 test("kept for the lead with a session's question, your bubble holds only your words", async ({ page, cue }) => {

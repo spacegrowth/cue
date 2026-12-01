@@ -1,7 +1,7 @@
 // A message between Desks in a lead's chat (#472, #540; #640 option B): a band across the whole chat in the sending
 // Desk's colour, headed by a tile and the Desk, who sent it and the item; the words; a foot saying whether the lead
 // answered, and Open <Desk>. The lead's own TELL DESK is the same band, "To <Desk>", with whether that lead answered.
-// One from the lead's own Desk is the band between two sessions ("From <session> → <lead>"), in the chat too (#1171). One from
+// One from the lead's own Desk is Activity's, not the lead's chat's (#1199: only messages between Desks show there). One from
 // another Desk ("From <Desk>", its lead's or a session's) stays in the lead's chat with the lead's answer under it,
 // whatever runs that lead (#1143); the sender's own band shows the answer once it comes.
 import { test, expect, openDesk } from "./cue.mjs";
@@ -30,7 +30,7 @@ const docsSite = (st, at) => {
 };
 
 for (const scheme of ["light", "dark"]) {
-  test(`a message from another Desk's session is the band in that Desk's colour, in the lead's chat; one from its own Desk is the session band, in the chat too (${scheme}) (#472, #640, #837, #1143, #1171)`, async ({ page, cue }) => {
+  test(`a message from another Desk's session is the band in that Desk's colour, in the lead's chat; one from its own Desk is Activity's (${scheme}) (#472, #640, #837, #1143, #1199)`, async ({ page, cue }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 1500, height: 950 });
     await cue.open("desk");
@@ -44,13 +44,11 @@ for (const scheme of ["light", "dark"]) {
       lead.thread.push({ role: "peer", from: "site-lead", text: "And one more, by name only.", at_ms: at + 1000 });
       lead.thread.push({ role: "peer", from: "host-lead", from_sid: "host", text: "From this Desk's own session.", at_ms: at + 2000 });
     }, { said, at: NOW - 2 * 60 * 1000, docsSite: docsSite.toString() });
-    // The two from Docs site in the lead's chat (#1143); the one from its own Desk too, as the session band (#1171).
+    // The two from Docs site in the lead's chat (#1143); the one from its own Desk isn't (#1199).
     const chat = page.locator(".dk-chat");
-    // #1186: a message from a session nobody asked for folds into one line under the lead's reply before it; opened, it's the band.
-    await chat.locator(".dk-qf-h").click();
     await expect(chat.locator('.dk-band[data-band="from"]')).toHaveCount(2);
-    await expect(chat.locator(".peer-band")).toHaveCount(1);
-    await expect(chat.locator(".peer-band")).toContainText("From this Desk's own session.");
+    await expect(chat.locator(".peer-band")).toHaveCount(0);
+    await expect(chat).not.toContainText("From this Desk's own session.");
     const b = chat.locator('.dk-band[data-band="from"]', { hasText: said });
     await expect(b.locator(".dk-band-desk")).toHaveText("From Docs site Desk");
     await expect(b.locator(".dk-band-tile svg")).toHaveCount(1);
@@ -61,11 +59,12 @@ for (const scheme of ["light", "dark"]) {
     await expect(b.locator(".dk-band-st")).toContainText("answers it below; you don't need to.");
     await expect(b.locator(".dk-band-open")).toHaveText("Open Docs site Desk");
     await isBand(page, b);
-    // Neither is Activity's (#1143, #1171).
+    // The other Desk's aren't Activity's (#1143); its own Desk's is (#1199).
     await page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
     const moves = page.locator(".dk-moves");
     await expect(moves.locator(".dk-band[data-from-desk]")).toHaveCount(0);
-    await expect(moves.locator(".peer-band")).toHaveCount(0);
+    await expect(moves.locator(".peer-band")).toHaveCount(1);
+    await expect(moves.locator(".peer-band")).toContainText("From this Desk's own session.");
     await expect(page.locator("[title]")).toHaveCount(0);
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/desk-peer-band-${scheme}.png` });
   });

@@ -1,8 +1,8 @@
 // A session's TO LEAD line, and Cue passing it on (#1172): both chats show the band (#1143, #1171), so nobody sends it
 // again. The session that wrote it: "To <the lead it reached>", the item, all its lines (none of them again under it),
 // and how it went from the hub's band of it (Sending…, Delivered to <lead>, Answered by <lead> with the answer).
-// The lead: "From <session> → <lead>", the item, the words, "Delivered · <lead> answers it below", its answer under it
-// in the chat, not in Activity. After a lead hand-off the band names the lead it reached, never the one before.
+// The lead's chat shows none of it (#1199: only messages between Desks): Cue's message and the lead's answer are
+// Activity's. After a lead hand-off the band names the lead it reached, never the one before.
 import { test, expect, openDesk } from "./cue.mjs";
 import { NOW } from "./clock.mjs";
 
@@ -87,7 +87,7 @@ for (const scheme of ["light", "dark"]) {
     await expect(b.locator(".dk-band-fail")).toHaveText("Didn't reach the lead: the lead isn't running");
   });
 
-  test(`Cue passing a TO LEAD on is the band in the lead's chat, its answer under it, not Activity's (${scheme}) (#1172)`, async ({ page, cue }) => {
+  test(`Cue passing a TO LEAD on is Activity's, its answer with it, not the lead's chat (${scheme}) (#1199)`, async ({ page, cue }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 1500, height: 950 });
     await cue.open("desk");
@@ -99,28 +99,12 @@ for (const scheme of ["light", "dark"]) {
     }, { words: WORDS, at: AT, reply: LEAD_REPLY, title: TITLE });
     await openDesk(page);
     const chat = page.locator(".dk-chat");
-    // #1186: a message from a session nobody asked for folds into one line under the lead's reply before it; opened, it's the band.
-    await chat.locator(".dk-qf-h").click();
-    const b = chat.locator('.dk-band[data-to-lead="got"]');
-    await expect(b).toHaveCount(1);
-    await expect(b.locator(".dk-band-desk")).toHaveText("From host-lead");
-    await expect(b.locator(".dk-band-to")).toHaveText("→ web-lead");
-    await expect(b.locator(".dk-band-sub")).toHaveText(`#d5 ${TITLE}`);
-    await expect(b.locator(".dk-band-t")).toContainText("second line");
-    await expect(b.locator(".dk-band-t li")).toHaveText("third");
-    await expect(b.locator(".dk-band-st")).toHaveText("Delivered · web-lead answers it below; you don't need to.");
-    await expect(chat).not.toContainText("Answer it with NOTE");
-    await expect(chat.locator('[data-mg="from"]')).toHaveCount(0);
-    await isBand(b);
-    const after = await b.evaluate((e, reply) => {
-      const all = [...e.closest(".dk-chat").querySelectorAll("*")], at = all.indexOf(e);
-      return all.slice(at + 1).some((x) => x.classList.contains("cv-agent") && x.textContent.includes(reply));
-    }, LEAD_REPLY);
-    expect(after).toBe(true);
-    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/to-lead-got-${scheme}.png` });
+    await expect(chat.locator('.dk-band[data-to-lead="got"]')).toHaveCount(0);
+    for (const w of ["second line", LEAD_REPLY, "Answer it with NOTE"]) await expect(chat).not.toContainText(w);
     await page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
-    await expect(page.locator('.dk-moves [data-mg="from"]')).toHaveCount(0);
-    await expect(page.locator('.dk-moves [data-to-lead="got"]')).toHaveCount(0);
+    const moves = page.locator(".dk-moves");
+    await expect(moves.locator('[data-mg="from"]')).toHaveCount(1);
+    await expect(moves).toContainText(LEAD_REPLY);
   });
 }
 
