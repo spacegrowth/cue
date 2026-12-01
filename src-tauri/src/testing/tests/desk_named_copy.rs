@@ -355,7 +355,8 @@ fn a_desk_set_to_another_branch_lands_its_items_there_and_never_on_main() {
 /// A Desk landing on `onto` (#1190) with one item, "Loops band", routed and in its copy: the main checkout, the
 /// project, and the session holding it.
 fn desk_on_branch(w: &World, onto: &str) -> (PathBuf, String, String) {
-    let dir = main_repo(w);
+    // A test may have made the repository first (its branches as it wants them).
+    let dir = if w.home().join(".git").exists() { w.home().to_path_buf() } else { main_repo(w) };
     let h = lead(w, "hello");
     ends(w, &h, "Hi.");
     let project = w.snapshot().session(&h)["project"].as_str().unwrap().to_string();
@@ -441,6 +442,78 @@ fn an_item_already_at_work_lands_on_the_branch_its_desk_was_switched_to() {
     assert_eq!(git(&dir, &["rev-parse", "my-work~1"]), old, "one commit on top of the branch: {it}");
     assert_eq!(git(&dir, &["diff", "--name-only", "my-work~1", "my-work"]).trim(), "a.txt", "only its own change, not main's: {it}");
     assert!(it["tree"].is_null() && !copy.exists(), "its copy is gone: {it}");
+}
+
+/// A repository whose branch `my-work` is on its remote (a bare repository beside it) two commits on from the branch
+/// here, which has another session's unpushed commit on it when `unpushed`: the main checkout (on main), the remote's
+/// tip, and the branch here. Cue hasn't read the remote yet.
+fn branch_on_remote(w: &World, unpushed: bool) -> (PathBuf, String, String) {
+    let dir = main_repo(w);
+    let origin = dir.join("origin.git");
+    git(&dir, &["init", "-q", "--bare", "-b", "main", origin.to_str().unwrap()]);
+    git(&dir, &["remote", "add", "origin", origin.to_str().unwrap()]);
+    git(&dir, &["branch", "my-work"]);
+    git(&dir, &["switch", "-q", "-c", "pushed"]);
+    for f in ["b.txt", "shared.txt"] {
+        std::fs::write(dir.join(f), "pushed from elsewhere\n").unwrap();
+        git(&dir, &["add", "-f", f]);
+        git(&dir, &["commit", "-q", "-m", &format!("pushed {f}")]);
+    }
+    let theirs = git(&dir, &["rev-parse", "HEAD"]);
+    git(&dir, &["push", "-q", "origin", "pushed:my-work"]);
+    git(&dir, &["switch", "-q", "main"]);
+    git(&dir, &["branch", "-q", "-D", "pushed"]);
+    git(&dir, &["update-ref", "-d", "refs/remotes/origin/my-work"]);
+    if unpushed {
+        git(&dir, &["switch", "-q", "my-work"]);
+        std::fs::write(dir.join("plan.md"), "another session's docs\n").unwrap();
+        git(&dir, &["add", "-f", "plan.md"]);
+        git(&dir, &["commit", "-q", "-m", "another session's unpushed docs"]);
+        git(&dir, &["switch", "-q", "main"]);
+    }
+    let ours = git(&dir, &["rev-parse", "my-work"]);
+    (dir, theirs, ours)
+}
+
+/// #1222: a Desk's branch here is behind its remote and has another session's unpushed commit: an item's copy starts
+/// from the branch as the remote has it, without that commit, and the branch here is left as it is. Its work lands
+/// there as one commit of only its own change.
+#[test]
+fn an_items_copy_starts_from_the_desks_branch_as_its_remote_has_it() {
+    let w = World::new();
+    let (dir, theirs, ours) = branch_on_remote(&w, true);
+    let main = git(&dir, &["rev-parse", "main"]);
+    let (_, project, h) = desk_on_branch(&w, "my-work");
+    let it = item(&w, &project, "Loops band");
+    let id = it["id"].as_str().unwrap().to_string();
+    let copy = copy_of(&it);
+    assert_eq!(git(&copy, &["rev-parse", "HEAD"]), theirs, "cut from the remote's branch: {it}");
+    assert!(!copy.join("plan.md").exists(), "another session's unpushed work isn't in it");
+    assert_eq!(git(&dir, &["rev-parse", "my-work"]), ours, "the branch here left as it is");
+    std::fs::write(copy.join("a.txt"), "its own change\n").unwrap();
+    ends(&w, &h, &format!("Built.\nDONE: #{id}"));
+    for _ in 0..5 {
+        w.advance(2000);
+        tick(&w);
+    }
+    let it = item(&w, &project, "Loops band");
+    assert_eq!(it["state"], "to_check", "{it}");
+    assert_eq!(it["committed_on"], "my-work", "{it}");
+    assert_eq!(git(&dir, &["rev-parse", "my-work~1"]), ours, "one commit on the branch here: {it}");
+    assert_eq!(git(&dir, &["diff", "--name-only", "my-work~1", "my-work"]).trim(), "a.txt", "only its own change: {it}");
+    assert_eq!(git(&dir, &["rev-parse", "main"]), main, "nothing on main: {it}");
+}
+
+/// #1222: a Desk's branch here only behind its remote is brought up to it, and an item's copy starts from there.
+#[test]
+fn a_desks_branch_behind_its_remote_is_brought_up_to_it_before_a_copy_is_cut() {
+    let w = World::new();
+    let (dir, theirs, _) = branch_on_remote(&w, false);
+    let (_, project, _) = desk_on_branch(&w, "my-work");
+    let it = item(&w, &project, "Loops band");
+    assert_eq!(git(&dir, &["rev-parse", "my-work"]), theirs, "brought up to the remote's: {it}");
+    assert_eq!(git(&copy_of(&it), &["rev-parse", "HEAD"]), theirs, "{it}");
+    assert!(it["tree"]["from_remote"].is_null(), "the branch here, up to date, is where it starts: {it}");
 }
 
 /// The branch is checked as git checks a branch name, and isn't main or one of Cue's own; "" is main.

@@ -37,7 +37,8 @@ pub(crate) fn land_base(t: &crate::desk::ItemTree, id: &str, onto: &str) -> Opti
     let base = if t.base.is_empty() { rev(&t.repo, onto)? } else { t.base.clone() };
     // Its Desk's branch changed after its copy was made (#1221): where it meets the new line isn't where it started, and
     // measured from there the old line's own changes would land as its.
-    if crate::desk::hub::landing::remote_item::is_remote_copy(t, id) || (t.line_changed && !t.base.is_empty()) {
+    // Cut from the branch as its remote has it (#1222): the branch here may have gone its own way since.
+    if crate::desk::hub::landing::remote_item::is_remote_copy(t, id) || ((t.line_changed || t.from_remote) && !t.base.is_empty()) {
         return Some(base);
     }
     Some(moved_base_of(&t.repo, &t.path, onto, &base).unwrap_or(base))
@@ -51,22 +52,24 @@ pub(crate) fn rev(repo: &str, what: &str) -> Option<String> {
 /// Copy `t` made (or made again) for item `id` from the main line's tip, on its own branch: the commit it starts
 /// from, and its folder. Anything already at `t.path` (a copy left by a Cue that stopped, a stray folder git reads as
 /// the main checkout) is never touched: this copy goes in the first free folder beside it (`free_path`, #1134).
-pub(crate) fn prepare(t: &ItemTree, id: &str) -> Result<(String, String), String> {
+pub(crate) fn prepare(t: &mut ItemTree, id: &str) -> Result<(String, String), String> {
     if t.keep {
         return crate::desk::hub::landing::named_copy::prepare_named(t, id);
     }
     if t.in_place {
         return crate::desk::hub::landing::in_place::prepare_in_place(t);
     }
-    let (_, onto) = main_checkout(&t.repo).ok_or("no main checkout")?;
-    // Its Desk's finished work goes on another branch (#1190): cut from that branch, made from main if new.
-    let onto = if t.onto.is_empty() {
-        onto
+    let (_, main) = main_checkout(&t.repo).ok_or("no main checkout")?;
+    // Its Desk's finished work goes on another branch (#1190): cut from that branch (made from main if new), as its
+    // remote has it when the branch here is behind it or holds unpushed work that isn't this Desk's (#1222).
+    let base = if t.onto.is_empty() {
+        rev(&t.repo, &main).ok_or("no main line")?
     } else {
-        crate::desk::hub::landing::item_branch::onto_ready(&t.repo, &t.onto, &onto)?;
-        t.onto.clone()
+        crate::desk::hub::landing::item_branch::onto_ready(&t.repo, &t.onto, &main)?;
+        let (start, theirs) = crate::desk::hub::landing::item_branch::line_start(&t.repo, &t.onto).ok_or("no main line")?;
+        t.from_remote = theirs;
+        start
     };
-    let base = rev(&t.repo, &onto).ok_or("no main line")?;
     exclude_trees(&t.repo);
     let _ = git("", &t.repo, &[], &["worktree", "prune"]);
     // Its own copy left by a Cue that stopped (a copy git lists, on its branch): used again as it is, its work kept,

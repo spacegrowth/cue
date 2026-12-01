@@ -49,6 +49,11 @@ pub struct ItemTree {
     /// lands there from where it started (`base`), never measured from where it meets the new line.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub line_changed: bool,
+    /// Cut from its Desk's branch as its remote has it (#1222, item_branch.rs `line_start`), not the branch here (behind
+    /// it, or holding another session's unpushed work): its work lands from where it started (`base`), never measured
+    /// from where it meets the branch here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_remote: bool,
 }
 
 impl ItemTree {

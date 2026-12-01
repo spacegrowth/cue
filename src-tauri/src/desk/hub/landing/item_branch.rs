@@ -5,17 +5,63 @@
 //! When the main checkout itself is on that branch, it lands there as any item lands on its main checkout's branch.
 
 use crate::desk::hub::landing::git::{git, git_said};
+use crate::desk::hub::landing::main_line::main_checkout;
 use crate::desk::hub::landing::tree_files::{remove, rev, still_landing};
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskItem, ItemTree};
 
-/// Branch `onto` of `repo` there to land on: made from `main` (the main line) when it doesn't exist yet.
+/// Branch `onto` of `repo` there to land on: made from `main` (the main line) when it doesn't exist yet, or from its
+/// remote's when that has it (#1222). Only behind its remote's (and not open in a folder), it's brought up to it, so
+/// work lands on the branch as it is on GitHub, not on an old copy of it.
 pub(crate) fn onto_ready(repo: &str, onto: &str, main: &str) -> Result<(), String> {
-    if rev(repo, &format!("refs/heads/{onto}")).is_some() {
-        return Ok(());
+    let theirs = remote_tip(repo, onto);
+    let Some(ours) = rev(repo, &format!("refs/heads/{onto}")) else {
+        let tip = theirs.or_else(|| rev(repo, &format!("refs/heads/{main}"))).or_else(|| rev(repo, main)).ok_or("Cue can't read the main line")?;
+        return git_said("", repo, &[], &["branch", onto, &tip]).map(|_| ()).map_err(|e| crate::desk::hub::landing::git::because(format!("git couldn't make {onto}"), &e));
+    };
+    if let Some(theirs) = theirs.filter(|t| *t != ours && is_ancestor(repo, &ours, t)) {
+        if open_in(repo, onto).is_none() {
+            let _ = git_said("", repo, &[], &["update-ref", "-m", "desk: up to its remote", &format!("refs/heads/{onto}"), &theirs, &ours]);
+        }
     }
-    let tip = rev(repo, &format!("refs/heads/{main}")).or_else(|| rev(repo, main)).ok_or("Cue can't read the main line")?;
-    git_said("", repo, &[], &["branch", onto, &tip]).map(|_| ()).map_err(|e| crate::desk::hub::landing::git::because(format!("git couldn't make {onto}"), &e))
+    Ok(())
+}
+
+/// The commit an item's copy on its Desk's branch `onto` starts from (#1222), and whether it's the remote's: the
+/// branch here, unless its remote has the branch and the branch here has commits the remote doesn't that aren't this
+/// Desk's own landings (another session's unpushed work, a line gone its own way) or is behind it; then the remote's.
+/// A branch the main checkout is on stays its own: work lands there, on what that folder has.
+pub(crate) fn line_start(repo: &str, onto: &str) -> Option<(String, bool)> {
+    let ours = rev(repo, &format!("refs/heads/{onto}"))?;
+    let Some(theirs) = remote_tip(repo, onto).filter(|t| *t != ours) else { return Some((ours, false)) };
+    if main_checkout(repo).is_some_and(|(_, b)| b == onto) {
+        return Some((ours, false));
+    }
+    if is_ancestor(repo, &theirs, &ours) {
+        let landed = desk_landed(repo, onto);
+        let only_ours = git("", repo, &[], &["rev-list", &format!("{theirs}..{ours}")]).unwrap_or_default();
+        if only_ours.lines().map(str::trim).filter(|c| !c.is_empty()).all(|c| landed.iter().any(|l| l == c)) {
+            return Some((ours, false));
+        }
+    }
+    Some((theirs, true))
+}
+
+/// Branch `onto` of `repo` as its remote has it, as last read (`Hub::fetch_line`).
+fn remote_tip(repo: &str, onto: &str) -> Option<String> {
+    let remote = crate::desk::hub::landing::remote_item::remote_of("", repo, onto)?;
+    rev(repo, &format!("refs/remotes/{remote}/{onto}"))
+}
+
+/// `a` is `b` or in its history.
+fn is_ancestor(repo: &str, a: &str, b: &str) -> bool {
+    matches!(crate::safe_git::run("", repo, &[], &["merge-base", "--is-ancestor", a, b]), Ok((_, 0)))
+}
+
+/// The commits this Desk landed on branch `onto` (`land_on_desk_branch`), from its reflog.
+fn desk_landed(repo: &str, onto: &str) -> Vec<String> {
+    let log = git("", repo, &[], &["reflog", "show", "--format=%H %gs", &format!("refs/heads/{onto}")]).unwrap_or_default();
+    log.lines().filter_map(|l| l.split_once(' ')).filter(|(_, s)| *s == "desk: item landed").map(|(h, _)| h.to_string()).collect()
 }
 
 /// Where branch `b` of `repo` is open in a worktree (its folder), if anywhere.
@@ -33,6 +79,15 @@ fn open_in(repo: &str, b: &str) -> Option<String> {
 }
 
 impl Hub {
+    /// Branch `onto` of `repo` read from its remote (#1222), so a copy cut from it or work landed on it starts from the
+    /// branch as it is there. No remote, or the remote hasn't it or doesn't answer (capped): the branch here, as before.
+    pub(crate) fn fetch_line(&self, repo: &str, onto: &str) {
+        let Some(remote) = crate::desk::hub::landing::remote_item::remote_of("", repo, onto) else { return };
+        if let Err(e) = self.net_git(repo, &["fetch", "-q", "--no-tags", &remote, &format!("+refs/heads/{onto}:refs/remotes/{remote}/{onto}")]) {
+            eprintln!("cue: desk: couldn't read {onto} from {remote}: {e}");
+        }
+    }
+
     /// Item `id`'s copy `t` as it lands: on its Desk's branch for finished work as set now (#1221). The setting changed
     /// after its copy was made (main to a branch, a branch to main or another), so it goes where the Desk says now,
     /// brought up to that line from where it started, as any landing is; saved, so a landing tried again goes there too.
