@@ -198,7 +198,28 @@ impl Hub {
             return;
         }
         self.finish_tick_steps(&items);
+        self.finish_release_on_main();
         self.finish_tick_installs(&items);
+    }
+
+    /// Items queued after one whose commit is on main start now where its Desk starts them once it lands (#1215):
+    /// not after its install, which can be half an hour or more away.
+    fn finish_release_on_main(&self) {
+        let now = now_ms();
+        let fx = self.write(|st| {
+            let mut fx = crate::desk::hub::core::desk::Effects::default();
+            let ready: Vec<String> = st.desk.items.iter().filter(|i| crate::desk::hub::turn::route::on_main(i)).map(|i| i.id.clone()).collect();
+            for id in ready {
+                if st.desk.items.iter().any(|w| w.after.as_deref() == Some(id.as_str()) && w.state == "queued") {
+                    crate::desk::hub::turn::route::release_landed(st, &id, now, &mut fx);
+                }
+            }
+            fx
+        });
+        // Each item let go is among `items`, with what started it.
+        if !fx.items.is_empty() {
+            self.desk_done(fx);
+        }
     }
 
     /// The tick's finishing `items` before an install: committed (fetched first when on another machine), put on the

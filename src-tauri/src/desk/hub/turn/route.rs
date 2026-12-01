@@ -11,9 +11,19 @@ pub(crate) fn waits_point(st: &Store, it: &DeskItem) -> &'static str {
     crate::desk::lands::lands_of(&it.project, &crate::desk::hub::core::view::holder_folder(st, it)).waits
 }
 
-/// Whether item `id` has landed: to check after its landing, its steps after landing done (#808).
+/// Whether item `id` has landed: to check after its landing, its steps after landing done (#808), or its commit on
+/// main and only its install left (#1215: waiting items started only once the app was installed, half an hour on or
+/// more, though nothing of theirs needs that install).
 pub(crate) fn landed(it: &DeskItem) -> bool {
-    it.state == "to_check" && it.finish.as_ref().is_some_and(|f| f.step == "checked")
+    (it.state == "to_check" && it.finish.as_ref().is_some_and(|f| f.step == "checked")) || on_main(it)
+}
+
+/// Whether finishing item `it`'s work is on main with only the app's install left: waiting for it, in it, or stopped
+/// on it (its commit stays on main), or stopped on a step after landing.
+pub(crate) fn on_main(it: &DeskItem) -> bool {
+    use crate::desk::hub::landing::install::{installing, stopped_install};
+    it.state == "finishing"
+        && it.finish.as_ref().is_some_and(|f| !f.commit.is_empty() && !f.repo.is_empty() && (f.step == "queued" || installing(&f.step) || stopped_install(&f.step) || f.step == "after_failed"))
 }
 
 /// Whether what waits on item `id` may start: it's gone or done, or it has landed on a Desk whose waiting items start

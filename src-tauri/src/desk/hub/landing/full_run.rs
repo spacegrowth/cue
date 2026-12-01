@@ -336,7 +336,10 @@ impl Hub {
         let mut ask = FullRunAsk { repo: repo.to_string(), at: r.at.clone(), since: r.since.clone(), ..Default::default() };
         let placed = if r.on.is_empty() { Ok(()) } else { self.full_run_place(desk, &r.on).map(|(host, folder)| (ask.machine, ask.host, ask.folder) = (r.on.clone(), host, folder)) };
         match placed.and_then(|()| runner.start(&ask)) {
-            Ok(()) => s.running = Some(Running { began: now, ..r.clone() }),
+            // Here, the same run goes on (or this one waits for it, scripts/full-run.sh): its time counts from when
+            // it began, so a stuck one stops holding the install (install_pick.rs RUN_LATE_MS) though Cue restarted.
+            // On a machine, it's asked for anew there.
+            Ok(()) => s.running = Some(Running { began: if r.on.is_empty() && r.began > 0 { r.began } else { now }, ..r.clone() }),
             // It's made anew, from main's head.
             Err(_) => (s.running, s.started) = (None, String::new()),
         }

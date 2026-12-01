@@ -239,6 +239,32 @@ fn an_item_queued_after_another_waits_for_its_looks_right_not_its_commit() {
     assert_eq!(item(&w, &project, "Footer jumps")["state"], "queued", "not started at the commit: it waits for the first's Looks right (#576)");
 }
 
+/// #1215: an item queued after another started only once the other's install was in the running Cue, half an hour or
+/// more after its commit was on main. It starts once that commit is on main; the install waits as before.
+#[test]
+fn an_item_queued_after_another_starts_once_its_commit_is_on_main_not_after_its_install() {
+    let w = World::new();
+    let fake = Arc::new(Fake::default());
+    w.hub().desk_set_installer(fake.clone());
+    let (_, project, _) = done_with(&w, |_, _, dir| as_this_cue(dir), |w, h, dir| {
+        let project = w.snapshot().session(h)["project"].as_str().unwrap().to_string();
+        let lead = super::desk::desk(w, &project)["lead"]["sid"].as_str().unwrap().to_string();
+        let first = item(w, &project, "Header jumps")["id"].as_str().unwrap().to_string();
+        ends(w, &lead, &format!("ITEM: bug | Footer jumps | done when: it stays put\nROUTE: #new -> new | after: #{first} | why: same file"));
+        w.settle();
+        assert_eq!(item(w, &project, "Footer jumps")["state"], "queued", "waits on the first while it's at work");
+        let f = |n: &str| dir.join(n).to_string_lossy().to_string();
+        says(w, h, writes("toolu_A", "agentA", "fixer", &[f("a.txt")]));
+    });
+    tick(&w);
+    assert_eq!(item(&w, &project, "Header jumps")["finish"]["step"], "queued", "on main, its install still to come");
+    assert!(fake.started().is_empty(), "nothing installed yet");
+    let footer = item(&w, &project, "Footer jumps");
+    assert!(footer["after"].is_null(), "let go once the first is on main: {footer}");
+    assert_eq!(footer["state"], "working", "started without waiting for the install: {footer}");
+    assert!(!footer["holder"].is_null(), "{footer}");
+}
+
 #[test]
 fn a_finishing_item_survives_a_restart_where_it_was() {
     let mut w = World::new();

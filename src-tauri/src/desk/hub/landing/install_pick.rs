@@ -31,6 +31,10 @@ pub(crate) const UNRUN_AFTER_MS: u64 = 2 * 60 * 60_000;
 /// How long a failed run traced to an item holds the install on the last commit that passed.
 pub(crate) const HELD_FOR_MS: u64 = 4 * 60 * 60_000;
 
+/// How long a run may go before the install stops waiting for it (#1215): a run takes about 20 minutes, so one going
+/// this long is stuck (a test that never ends) and the tip is taken, as with no run at all. The run itself goes on.
+pub(crate) const RUN_LATE_MS: u64 = 45 * 60_000;
+
 /// The commit an install builds.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Pick {
@@ -60,6 +64,10 @@ pub(crate) fn pick(state: Option<&FullRunState>, going: bool, tip: &str, on_main
     }
     if s.unrun_since > 0 && now.saturating_sub(s.unrun_since) >= UNRUN_AFTER_MS {
         return Pick::Unrun("none has finished in the 2 hours since main moved".into());
+    }
+    // A run stuck on a test that never ends held every install for two hours (#1215): past RUN_LATE_MS it isn't waited for.
+    if s.running.as_ref().is_some_and(|r| r.began > 0 && now.saturating_sub(r.began) >= RUN_LATE_MS) {
+        return Pick::Unrun(format!("the one under way has gone on for over {} minutes", RUN_LATE_MS / 60_000));
     }
     // A commit that passed and is no longer in the main line (its history was rewritten) is no commit to build:
     // nothing passed. The wait is never for good: the head has a run going or due (two hours at most), or one that
@@ -202,6 +210,18 @@ mod tests {
         assert_eq!(pick(Some(&held), false, "b2", off, 1000 + HELD_FOR_MS - 1), Pick::Wait);
         assert_eq!(pick(Some(&held), false, "b2", off, 1000 + HELD_FOR_MS), Pick::Failing("12".into()));
         assert!(matches!(pick(Some(&state("a1", 1000)), false, "b2", off, 1000 + UNRUN_AFTER_MS), Pick::Unrun(_)));
+    }
+
+    #[test]
+    fn a_run_that_goes_on_too_long_no_longer_holds_the_install() {
+        let on = |_: &str| true;
+        let going = |began: u64| FullRunState { passed: "a1".into(), unrun_since: began, running: Some(crate::desk::hub::landing::full_run_kit::Running { at: "b2".into(), began, ..Default::default() }), ..Default::default() };
+        assert_eq!(pick(Some(&going(1000)), false, "b2", on, 1000 + RUN_LATE_MS - 1), Pick::Passed("a1".into()), "a run going as runs do is waited for");
+        assert!(matches!(pick(Some(&going(1000)), false, "b2", on, 1000 + RUN_LATE_MS), Pick::Unrun(_)), "a stuck one isn't");
+        // Its tip passed meanwhile: as ever.
+        let mut passed = going(1000);
+        passed.passed = "b2".into();
+        assert_eq!(pick(Some(&passed), false, "b2", on, 1000 + RUN_LATE_MS), Pick::Tip);
     }
 
     #[test]
