@@ -3,12 +3,12 @@
 
 /** A session's buttons at its header's right, the Board's and the Desk's: ⋯ (its menu), btw for a Claude session, Stop
  *  while it works (Esc twice does the same), Close when it can be closed. `harness`: its agent, when the open card
- *  knows it before the session does. */
+ *  knows it before the session does. The Desk lead's chat has them too (#1200). */
 function chatHeadActs(sid, s, closable, harness = s?.harness) {
   return `${moreMenu(sid, s, closable)}${s && harness === "claude" ? `<button class="btn btw-btn ${btwFor === sid ? "on" : ""}" data-act="btw" data-sid="${esc(sid)}">btw</button>` : ""}`
     + `${chatHeadStop(sid, s)}${closable ? closeBtn(sid) : ""}`;
 }
-/** Stop at a header's right while session `s` works (Esc twice does the same): a session's, and the Desk lead's (#1200). */
+/** Stop at a header's right while session `s` works (Esc twice does the same). */
 const chatHeadStop = (sid, s) => (s?.state === "working" ? `<button class="btn deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "");
 /** The Board's variant (chat/pane.js paneArgs' `a`): its state's dot (the working green while it works, else ink; #865,
  *  the headers' option B), the tada while you wait to be told, the agent's letter, its name, the machine it runs on, the
