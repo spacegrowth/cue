@@ -30,6 +30,11 @@ impl FakeClaude {
         self.step(format!("printf '%s\\n' {}", q(text)))
     }
 
+    /// Write a line to its output that isn't UTF-8 (a stray byte in what a tool printed, say).
+    pub fn say_not_utf8(self) -> Self {
+        self.step("printf 'odd \\377 byte\\n'".into())
+    }
+
     /// Write `text` to its error output.
     pub fn complain(self, text: &str) -> Self {
         self.step(format!("printf '%s\\n' {} >&2", q(text)))

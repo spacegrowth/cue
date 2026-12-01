@@ -206,3 +206,37 @@ fn a_request_of_cues_is_told_at_once_when_claude_exits_without_answering_it() {
     assert_eq!(said, Err("it ended before answering".to_string()));
     assert!(t.elapsed() < Duration::from_secs(5), "not left to time out");
 }
+
+#[test]
+fn a_line_that_isnt_utf8_doesnt_stop_it_being_read() {
+    let fake = FakeClaude::new().say_not_utf8().say(json!({ "type": "result", "subtype": "success", "result": "done", "total_cost_usd": 0.0 })).exit(0);
+    let (_s, rx) = start(&fake);
+    let seen = until_event(&rx, |e| matches!(e, HostedEvent::Exited { .. }));
+    assert!(seen.iter().any(|e| matches!(e, HostedEvent::TurnEnded { .. })), "the line after it was read: {seen:?}");
+}
+
+/// A line whose handling panics (a full disk once did that) still lets the session's exit through: without it
+/// Cue kept a dead agent "running" for good.
+#[test]
+fn a_panic_on_a_line_still_reports_the_exit() {
+    let fake = FakeClaude::new()
+        .say(json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": "working on it" }] } }))
+        .complain("a line on its error output")
+        .exit(3);
+    let spec = Spec { agent: Agent::Claude, cwd: std::env::temp_dir(), start: Start::fresh(), permissions: String::new(), model: None, args: vec![], program: Program::At(fake.program()), machine: String::new() };
+    let (tx, rx) = channel();
+    let tx = std::sync::Mutex::new(tx);
+    let s = Session::start(&spec, move |_, e| {
+        if !matches!(e, HostedEvent::Exited { .. }) {
+            panic!("couldn't handle a line");
+        }
+        let _ = tx.lock().unwrap_or_else(|e| e.into_inner()).send(e);
+    })
+    .unwrap();
+    match rx.recv_timeout(Duration::from_secs(10)) {
+        Ok(HostedEvent::Exited { code, .. }) => assert_eq!(code, Some(3)),
+        Ok(e) => panic!("only its exit gets this far: {e:?}"),
+        Err(_) => panic!("its exit never came"),
+    }
+    assert!(s.gone());
+}

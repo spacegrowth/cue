@@ -131,11 +131,18 @@ impl Drop for Session {
 
 impl Shared {
     /// Its output, line by line, until it ends; then its exit, after its error output is read to the end.
-    fn read(&self, output: impl Read, exit: JoinHandle<Option<i32>>, errors: JoinHandle<()>) {
-        for line in BufReader::new(output).lines().map_while(Result::ok) {
-            for r in self.driver.read(&line) {
-                let _ = self.write(&r);
-            }
+    /// A line that fails to be handled (a panic: a full disk once caused one) must not cost the session its exit,
+    /// or it shows as running for good: the rest of its output is drained and `Exited` still goes out.
+    fn read(&self, mut output: impl Read, exit: JoinHandle<Option<i32>>, errors: JoinHandle<()>) {
+        let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            lines(&mut output, |line| {
+                for r in self.driver.read(&line) {
+                    let _ = self.write(&r);
+                }
+            })
+        }));
+        if read.is_err() {
+            let _ = std::io::copy(&mut output, &mut std::io::sink());
         }
         self.ended.store(true, Ordering::SeqCst);
         let code = exit.join().ok().flatten();
@@ -196,12 +203,26 @@ fn wait_until(flag: &AtomicBool, limit: Duration) -> bool {
 }
 
 /// Its error output read to the end on a thread of its own, its last lines kept.
-fn keep_last_words(shared: Arc<Shared>, errors: impl Read + Send + 'static) -> JoinHandle<()> {
+fn keep_last_words(shared: Arc<Shared>, mut errors: impl Read + Send + 'static) -> JoinHandle<()> {
     std::thread::spawn(move || {
-        for line in BufReader::new(errors).lines().map_while(Result::ok) {
-            shared.driver.error_line(line);
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lines(&mut errors, |l| shared.driver.error_line(l)))).is_err() {
+            let _ = std::io::copy(&mut errors, &mut std::io::sink());
         }
     })
+}
+
+/// `r` line by line to its end, each without its line ending. A line that isn't UTF-8 is read as best it can
+/// be, never the end of reading: stopping there left the agent blocked on a full pipe, and the session with it.
+fn lines(r: impl Read, mut each: impl FnMut(String)) {
+    let mut reader = BufReader::new(r);
+    let mut buf = Vec::new();
+    while reader.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
+        while buf.last().is_some_and(|b| *b == b'\n' || *b == b'\r') {
+            buf.pop();
+        }
+        each(String::from_utf8_lossy(&buf).into_owned());
+        buf.clear();
+    }
 }
 
 /// Until its conversation is open, for an agent that opens it itself (Codex): so its id is known when starting
