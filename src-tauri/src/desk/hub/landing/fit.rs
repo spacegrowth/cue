@@ -33,6 +33,13 @@ pub struct Fit {
     /// Of the programs asked about (`asked`), those it has.
     pub has: BTreeSet<String>,
     pub asked: BTreeSet<String>,
+    /// Its folder isn't a checkout: why, in git's own words there ("" when git said nothing).
+    pub why: String,
+    /// The addresses of its folder's remotes (#1234).
+    pub urls: Vec<String>,
+    /// Whether its folder is a clone of the Desk's own repository, by their remotes in whatever form each is written
+    /// (`same_repo`). None: not known (either side has no remote, or it isn't a checkout).
+    pub same: Option<bool>,
 }
 
 /// The key of Desk `desk`'s fit on `machine` ("" for this Mac).
@@ -101,8 +108,8 @@ pub(crate) fn lacks(st: &Store, it: &DeskItem, machine: &str) -> Option<String> 
     let mut out: Vec<String> = Vec::new();
     if !f.git {
         out.push("git".into());
-    } else if f.folder && !f.repo {
-        out.push("a clone of the project (its folder there isn't one)".into());
+    } else if let Some(w) = clone_lacks(f) {
+        out.push(w);
     }
     let code = !crate::desk::hub::landing::unlanded::rules_out_code(&it.done_when);
     let (build, tests, after) = steps(&it.project, &it.way);
@@ -115,6 +122,24 @@ pub(crate) fn lacks(st: &Store, it: &DeskItem, machine: &str) -> Option<String> 
         }
     }
     (!out.is_empty()).then(|| out.join("; "))
+}
+
+/// What a place whose fit is `f` lacks of a clone of the project, in a few plain words, or None: its folder is one
+/// (or isn't there yet, and Cue downloads it). Says exactly what failed (#1234): git's own words there, or the
+/// repository the folder is a clone of instead.
+fn clone_lacks(f: &Fit) -> Option<String> {
+    if !f.folder {
+        return None;
+    }
+    if !f.repo {
+        let why = f.why.trim();
+        let why = why.strip_prefix("fatal:").unwrap_or(why).trim();
+        return Some(if why.is_empty() { "a clone of the project (its folder there isn't one)".into() } else { format!("a clone of the project (its folder there isn't one: git there says \"{why}\")") });
+    }
+    (f.same == Some(false)).then(|| {
+        let theirs = f.urls.iter().map(|u| repo_key(u)).collect::<Vec<_>>().join(", ");
+        format!("a clone of the project (its folder there is a clone of {theirs}, another repository)")
+    })
 }
 
 /// Of `list` (where item `it` may start), the places that can do it; with none that can, its Desk's landing machine.
@@ -218,8 +243,16 @@ const LOGIN_PATH: &str = "cue_login=\"$(\"${SHELL:-/bin/sh}\" -lc 'printf %s \"$
 /// What a place is asked: git, the folder, and each program, by markers its shell's own words can't be read as.
 pub(crate) fn ask_script(folder: Option<&str>, programs: &[String]) -> String {
     let q = crate::safe_git::sh_quote;
+    // Git as in the folder itself (#1234): nothing from the environment pointing it at another repository, and a
+    // folder owned by another account there still read; what git said kept when it isn't a checkout, and its remotes'
+    // addresses when it is.
     let cd = match folder {
-        Some(f) => format!("if cd {} 2>/dev/null; then echo CUEFIT:folder; git rev-parse --is-inside-work-tree >/dev/null 2>&1 && echo CUEFIT:repo; fi\n", crate::machines::remote_dir(f)),
+        Some(f) => format!(
+            "if cd {} 2>/dev/null; then echo CUEFIT:folder; unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_CEILING_DIRECTORIES\n\
+             if cue_out=$(git -c safe.directory='*' rev-parse --is-inside-work-tree 2>&1 </dev/null); then echo CUEFIT:repo; git -c safe.directory='*' remote -v 2>/dev/null </dev/null | while read -r cue_n cue_u cue_r; do echo \"CUEFIT:url:$cue_u\"; done\n\
+             else printf 'CUEFIT:why:%s\\n' \"$(printf '%s\\n' \"$cue_out\" | grep . | tail -n 1)\"; fi\nfi\n",
+            crate::machines::remote_dir(f)
+        ),
         None => String::new(),
     };
     let progs: String = programs.iter().map(|p| format!("command -v {} >/dev/null 2>&1 && echo CUEFIT:has:{}\n", q(p), q(p))).collect();
@@ -233,7 +266,72 @@ pub(crate) fn read_said(said: &str, programs: &[String], now: u64) -> Fit {
     let folder = marks.contains(&"folder");
     let has: BTreeSet<String> = marks.iter().filter_map(|m| m.strip_prefix("has:")).map(str::to_string).collect();
     let asked = programs.iter().filter(|p| folder || !p.contains('/')).cloned().collect();
-    Fit { at: now, git: marks.contains(&"git"), folder, repo: marks.contains(&"repo"), has, asked }
+    let why = marks.iter().filter_map(|m| m.strip_prefix("why:")).last().unwrap_or("").to_string();
+    let mut urls: Vec<String> = Vec::new();
+    for u in marks.iter().filter_map(|m| m.strip_prefix("url:")).map(str::trim).filter(|u| !u.is_empty()) {
+        if !urls.iter().any(|x| x == u) {
+            urls.push(u.to_string());
+        }
+    }
+    Fit { at: now, git: marks.contains(&"git"), folder, repo: marks.contains(&"repo"), has, asked, why, urls, same: None }
+}
+
+/// A repository's address as one key, whatever form it's written in (#1234): `git@github.com:o/r.git`,
+/// `ssh://git@github.com/o/r`, `https://github.com/o/r.git` and `https://user@github.com/o/r/` are all
+/// `github.com/o/r`. Never with a login or password in it, so it can be shown. A folder's path stays a path.
+pub(crate) fn repo_key(url: &str) -> String {
+    let u = url.trim();
+    let (host, path) = if let Some((scheme, rest)) = u.split_once("://") {
+        let rest = if scheme.eq_ignore_ascii_case("file") { return tidy_path(rest) } else { rest };
+        let (auth, path) = rest.split_once('/').unwrap_or((rest, ""));
+        let host = auth.rsplit_once('@').map_or(auth, |(_, h)| h);
+        // A port is how it's reached, not which repository it is.
+        let host = host.rsplit_once(':').filter(|(_, p)| p.chars().all(|c| c.is_ascii_digit())).map_or(host, |(h, _)| h);
+        (host.to_string(), path.to_string())
+    } else if let Some((auth, path)) = u.split_once(':').filter(|(a, _)| !a.contains('/') && !a.is_empty()) {
+        // scp form: [user@]host:path.
+        (auth.rsplit_once('@').map_or(auth, |(_, h)| h).to_string(), path.to_string())
+    } else {
+        return tidy_path(u);
+    };
+    let host = host.to_ascii_lowercase();
+    let path = path.trim_start_matches('~').trim_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path).trim_end_matches('/');
+    // GitHub, GitLab and Bitbucket names don't care about case.
+    let path = if ["github.com", "gitlab.com", "bitbucket.org"].contains(&host.as_str()) { path.to_ascii_lowercase() } else { path.to_string() };
+    format!("{host}/{path}")
+}
+
+fn tidy_path(p: &str) -> String {
+    let p = p.trim_end_matches('/');
+    let p = p.strip_suffix("/.git").or_else(|| p.strip_suffix(".git")).unwrap_or(p);
+    p.trim_end_matches('/').to_string()
+}
+
+/// Whether a folder whose remotes are `there` is a clone of the repository whose remotes are `home`: any of them the
+/// same (`repo_key`). None when either has none, so a folder is never turned away for want of a remote.
+pub(crate) fn same_repo(home: &[String], there: &[String]) -> Option<bool> {
+    if home.is_empty() || there.is_empty() {
+        return None;
+    }
+    let keys: Vec<String> = home.iter().map(|u| repo_key(u)).collect();
+    Some(there.iter().any(|u| keys.contains(&repo_key(u))))
+}
+
+/// The addresses of the remotes of the repository in `folder` on this Mac.
+fn remotes_here(folder: &str) -> Vec<String> {
+    if folder.is_empty() {
+        return vec![];
+    }
+    let out = std::process::Command::new("git").args(["-C", folder, "remote", "-v"]).stdin(std::process::Stdio::null()).output();
+    let Ok(o) = out else { return vec![] };
+    let mut urls: Vec<String> = Vec::new();
+    for u in String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split_whitespace().nth(1)) {
+        if !urls.iter().any(|x| x == u) {
+            urls.push(u.to_string());
+        }
+    }
+    urls
 }
 
 impl Hub {
@@ -243,10 +341,11 @@ impl Hub {
     /// moment: never with the store held.
     pub(crate) fn desk_learn_fit(&self, desk: &str, extra: Option<&str>, again: bool) {
         let now = now_ms();
-        let asks: Vec<(String, Option<String>)> = self.read(|st| {
+        let (asks, here): (Vec<(String, Option<String>)>, String) = self.read(|st| {
+            let here = crate::desk::hub::core::view::desk_folder(st, desk);
             let landing = lands_on(st, desk);
             if !has_choice(st, desk) && extra.is_none_or(|m| m == landing) {
-                return vec![];
+                return (vec![], here);
             }
             let mut places = spread(desk);
             for m in [Some(landing.as_str()), extra].into_iter().flatten() {
@@ -254,7 +353,7 @@ impl Hub {
                     places.push(m.to_string());
                 }
             }
-            places
+            let asks = places
                 .into_iter()
                 .filter(|m| again || st.desk.run.machine_fit.get(&key(desk, m)).is_none_or(|f| now.saturating_sub(f.at) > FRESH))
                 .filter(|m| m.is_empty() || crate::machines::get(m).is_some())
@@ -262,15 +361,21 @@ impl Hub {
                     let f = folder_on(st, desk, &m).or_else(|| if m.is_empty() { Some(crate::desk::hub::core::view::desk_folder(st, desk)).filter(|f| !f.is_empty()) } else { None });
                     (m, f)
                 })
-                .collect()
+                .collect();
+            (asks, here)
         });
         if asks.is_empty() {
             return;
         }
         let progs = all_programs(desk);
+        // The Desk's own repository, by its remotes here: a folder there of another repository isn't its clone.
+        let home = remotes_here(&here);
         for (m, folder) in asks {
             let Ok(said) = run_at(&m, &ask_script(folder.as_deref(), &progs), ASK_LIMIT) else { continue };
-            let f = read_said(&said, &progs, now);
+            let mut f = read_said(&said, &progs, now);
+            if f.repo {
+                f.same = same_repo(&home, &f.urls);
+            }
             self.write(|st| learn(st, desk, &m, f));
         }
     }
@@ -312,6 +417,95 @@ mod tests {
         assert!(f.asked.contains("./build.sh"), "asked in the folder: it's missing");
         let f = read_said("CUEFIT:git\n", &progs, 5);
         assert!(!f.folder && !f.asked.contains("./build.sh") && f.asked.contains("cargo"), "{f:?}");
+    }
+
+    /// #1234: one repository, whatever form its address is written in.
+    #[test]
+    fn a_repository_is_the_same_whatever_form_its_address_takes() {
+        let forms = [
+            "git@github.com:Owner/Repo.git",
+            "git@github.com:owner/repo",
+            "ssh://git@github.com/owner/repo.git",
+            "ssh://git@github.com:22/owner/repo",
+            "https://github.com/owner/repo.git",
+            "https://github.com/owner/repo/",
+            "https://someone:secret@github.com/owner/repo",
+            "http://github.com/owner/repo",
+            "git://github.com/owner/repo.git",
+        ];
+        for f in forms {
+            assert_eq!(repo_key(f), "github.com/owner/repo", "{f}");
+        }
+        assert!(!repo_key("https://someone:secret@github.com/owner/repo").contains("secret"), "never shows a password");
+        assert_eq!(repo_key("git@example.org:Team/App.git"), "example.org/Team/App", "case kept off the big hosts");
+        assert_eq!(repo_key("/srv/git/app.git"), "/srv/git/app");
+        assert_eq!(repo_key("file:///srv/git/app.git/"), "/srv/git/app");
+        assert_ne!(repo_key("git@github.com:owner/repo"), repo_key("git@github.com:owner/repo-docs"));
+        let home = vec!["https://github.com/owner/repo.git".to_string()];
+        assert_eq!(same_repo(&home, &["git@github.com:owner/repo.git".into()]), Some(true));
+        assert_eq!(same_repo(&home, &["git@github.com:owner/other.git".into(), "ssh://git@github.com/owner/repo".into()]), Some(true), "any remote");
+        assert_eq!(same_repo(&home, &["git@github.com:owner/other.git".into()]), Some(false));
+        assert_eq!(same_repo(&home, &[]), None, "a folder without a remote isn't turned away");
+        assert_eq!(same_repo(&[], &["git@github.com:owner/repo".into()]), None);
+    }
+
+    fn git_in(dir: &std::path::Path, args: &[&str]) {
+        let ok = std::process::Command::new("git").current_dir(dir).args(args).env("GIT_CONFIG_NOSYSTEM", "1").output().unwrap();
+        assert!(ok.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&ok.stderr));
+    }
+
+    /// The script, as a machine runs it, with `home` as its home.
+    fn ask_with_home(home: &std::path::Path, folder: &str) -> Fit {
+        let out = std::process::Command::new("/bin/sh")
+            .args(["-c", &ask_script(Some(folder), &[])])
+            .env("HOME", home)
+            .env("SHELL", "/bin/sh")
+            // Set as a stray environment can: the check still looks at the folder itself.
+            .env("GIT_DIR", home.join("nowhere"))
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        read_said(&String::from_utf8_lossy(&out.stdout), &[], 1)
+    }
+
+    /// #1234: a folder given with ~ that is a clone of the Desk's repository, by any form of its address, is its
+    /// clone; one of another repository, or not a checkout at all, says exactly why not.
+    #[test]
+    fn a_clone_under_home_by_any_address_is_the_projects_clone_and_a_folder_that_isnt_says_why() {
+        let home = std::env::temp_dir().join(format!("cue-fit-clone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let ours = vec!["https://github.com/owner/repo.git".to_string()];
+        for (i, url) in ["git@github.com:owner/repo.git", "ssh://git@github.com/owner/repo", "https://github.com/owner/repo"].iter().enumerate() {
+            let dir = home.join(format!("code/app {i}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            git_in(&dir, &["init", "-q"]);
+            git_in(&dir, &["remote", "add", "origin", url]);
+            let mut f = ask_with_home(&home, &format!("~/code/app {i}"));
+            assert!(f.git && f.folder && f.repo, "{url}: {f:?}");
+            assert_eq!(f.urls, vec![url.to_string()]);
+            f.same = same_repo(&ours, &f.urls);
+            assert_eq!(f.same, Some(true), "{url}");
+            assert_eq!(clone_lacks(&f), None, "{url}: {f:?}");
+        }
+        // Another repository's clone.
+        let other = home.join("code/other");
+        std::fs::create_dir_all(&other).unwrap();
+        git_in(&other, &["init", "-q"]);
+        git_in(&other, &["remote", "add", "origin", "git@github.com:owner/repo-docs.git"]);
+        let mut f = ask_with_home(&home, "~/code/other");
+        f.same = same_repo(&ours, &f.urls);
+        assert_eq!(clone_lacks(&f).as_deref(), Some("a clone of the project (its folder there is a clone of github.com/owner/repo-docs, another repository)"));
+        // Not a checkout: git's own words.
+        let notes = home.join("notes");
+        std::fs::create_dir_all(&notes).unwrap();
+        std::fs::write(notes.join("todo.txt"), "mine\n").unwrap();
+        let f = ask_with_home(&home, "~/notes");
+        assert!(f.folder && !f.repo, "{f:?}");
+        let w = clone_lacks(&f).unwrap();
+        assert!(w.starts_with("a clone of the project (its folder there isn't one: git there says \"not a git repository"), "{w}");
+        // Not there yet: Cue downloads it, so nothing's lacking.
+        assert_eq!(clone_lacks(&ask_with_home(&home, "~/code/new")), None);
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
