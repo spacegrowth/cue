@@ -48,7 +48,7 @@ pub(crate) fn line_start(repo: &str, onto: &str) -> Option<(String, bool)> {
 }
 
 /// Branch `onto` of `repo` as its remote has it, as last read (`Hub::fetch_line`).
-fn remote_tip(repo: &str, onto: &str) -> Option<String> {
+pub(crate) fn remote_tip(repo: &str, onto: &str) -> Option<String> {
     let remote = crate::desk::hub::landing::remote_item::remote_of("", repo, onto)?;
     rev(repo, &format!("refs/remotes/{remote}/{onto}"))
 }

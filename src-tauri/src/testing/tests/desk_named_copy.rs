@@ -525,3 +525,72 @@ fn the_desks_branch_name_is_checked() {
     assert_eq!(crate::desk::lands::onto_ok(" feature/one ").unwrap(), "feature/one");
     assert_eq!(crate::desk::lands::onto_ok("").unwrap(), "");
 }
+
+/// Item `id`'s work landed by hand on branch `onto` (#1223): committed in its copy, naming the item, a minute after it
+/// went to work, and the branch moved to it. The commit.
+fn landed_by_hand(w: &World, dir: &Path, copy: &Path, id: &str, onto: &str) -> String {
+    let created = w.hub().read(|st| st.desk.item(id).unwrap().created);
+    std::fs::write(copy.join("a.txt"), "landed by hand\n").unwrap();
+    git(copy, &["add", "-f", "a.txt"]);
+    let o = std::process::Command::new(crate::safe_git::git_bin())
+        .arg("-C")
+        .arg(copy)
+        .args(["commit", "-q", "-m", &format!("Loops band, by hand (#{id})")])
+        .env("GIT_COMMITTER_DATE", format!("@{} +0000", created + 60))
+        .env("GIT_AUTHOR_DATE", format!("@{} +0000", created + 60))
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let sha = git(copy, &["rev-parse", "HEAD"]).trim().to_string();
+    git(dir, &["update-ref", &format!("refs/heads/{onto}"), &sha]);
+    sha
+}
+
+/// #1223: the lead's CLOSE with a commit on its Desk's branch for finished work (not main) closes the item: Cue looks
+/// on that branch as well as on main, and its copy, with nothing more of its own, goes.
+#[test]
+fn the_leads_close_finds_the_commit_on_the_desks_branch_not_only_main() {
+    let w = World::new();
+    let (dir, project, _) = desk_on_branch(&w, "my-work");
+    let it = item(&w, &project, "Loops band");
+    let id = it["id"].as_str().unwrap().to_string();
+    let copy = copy_of(&it);
+    let main = git(&dir, &["rev-parse", "main"]);
+    let sha = landed_by_hand(&w, &dir, &copy, &id, "my-work");
+    let d = super::desk::desk(&w, &project)["lead"]["sid"].as_str().unwrap().to_string();
+    ends(&w, &d, &format!("CLOSE: #{id} | commit: {} | why: landed by hand", &sha[..9]));
+    w.advance(1000);
+    w.settle();
+    let it = item(&w, &project, "Loops band");
+    assert_eq!(it["state"], "done", "{it}");
+    assert!(it["tree"].is_null() && !copy.exists(), "its copy is gone: {it}");
+    let steps = super::desk::desk(&w, &project)["decisions"].as_array().unwrap().clone();
+    assert!(steps.iter().any(|s| s["item_id"] == id.as_str() && s["text"] == format!("Closed #{id}: its work is on my-work ({})", &sha[..7])), "{steps:?}");
+    assert_eq!(git(&dir, &["rev-parse", "main"]), main, "main untouched");
+}
+
+/// #1223: the lead's DONE on an item stopped as it lands, whose work is already on its Desk's branch (landed by hand,
+/// a commit naming it): closed, not its landing run again (the branch stays where the hand landing put it).
+#[test]
+fn the_leads_done_closes_an_item_stuck_landing_whose_work_is_on_the_desks_branch() {
+    let w = World::new();
+    let (dir, project, _) = desk_on_branch(&w, "my-work");
+    let it = item(&w, &project, "Loops band");
+    let id = it["id"].as_str().unwrap().to_string();
+    let copy = copy_of(&it);
+    let sha = landed_by_hand(&w, &dir, &copy, &id, "my-work");
+    let repo = dir.to_string_lossy().to_string();
+    w.hub().write(|st| {
+        let it = st.desk.item_mut(&id).unwrap();
+        it.state = "finishing".into();
+        it.finish = Some(crate::desk::Finish { step: "conflict".into(), question: "Its work clashes with my-work".into(), lead: true, repo, ..Default::default() });
+    });
+    let d = super::desk::desk(&w, &project)["lead"]["sid"].as_str().unwrap().to_string();
+    ends(&w, &d, &format!("It's on my-work already.\nDONE: #{id}"));
+    w.advance(1000);
+    w.settle();
+    let it = item(&w, &project, "Loops band");
+    assert_eq!(it["state"], "done", "closed, not landed again: {it}");
+    assert_eq!(git(&dir, &["rev-parse", "my-work"]).trim(), sha, "no second landing on the branch: {it}");
+    assert!(it["tree"].is_null(), "{it}");
+}

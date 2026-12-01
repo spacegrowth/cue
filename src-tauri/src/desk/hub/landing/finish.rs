@@ -225,6 +225,12 @@ impl Hub {
         let stopped = self.read(|st| st.desk.item(id).is_some_and(|i| i.close_on_check && i.state == "finishing" && i.finish.as_ref().is_some_and(|f| stopped_install(&f.step) && !f.repo.is_empty())));
         // A stop the lead has (#483): its DONE says the way is clear. Landed again, it comes to your check.
         let cleared = self.read(|st| st.desk.item(id).is_some_and(|i| i.close_on_check && i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.lead && !f.question.is_empty())));
+        // Its work landed already, by you or a session (#1223), on main or its Desk's branch for finished work: closed,
+        // not the same failing landing tried again.
+        let stuck = self.read(|st| st.desk.item(id).is_some_and(|i| i.close_on_check && i.state == "finishing" && i.finish.as_ref().is_some_and(|f| !f.question.is_empty())));
+        if (cleared || stopped || stuck) && self.desk_done_landed(id) {
+            return;
+        }
         if cleared && !stopped {
             self.finish_set(id, |i| i.close_on_check = false);
             if let Err(e) = self.desk_rerun_landing(id) {

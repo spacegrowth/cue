@@ -20,6 +20,11 @@ pub(crate) struct OnMain {
     pub(crate) by: String,
     pub(crate) by_sid: String,
     pub(crate) why: String,
+    /// The branch its copy was set to land on (#1190), looked on as well as the Desk's branch for finished work now.
+    pub(crate) onto: String,
+    /// When it last went to work (seconds; #1223): for the lead's DONE, a commit naming it on the line since then is
+    /// its work landed by hand. 0: only `commit` is looked for (CLOSE).
+    pub(crate) named_since: u64,
 }
 
 /// The lead's `what` ("close" | "take_copy" | "land_first" | "start") on item `id` of `project`. Err: what the lead
@@ -96,6 +101,16 @@ fn close(st: &mut Store, project: &str, by: &By, id: &str, commit: &str, why: &s
         }
         return Err(format!("#{id} not closed: it's being committed or installed right now; wait for that to end"));
     }
+    let o = on_main_of(st, project, by, id, commit, why).ok_or_else(|| format!("#{id} not closed: this Desk has no item #{id}"))?;
+    fx.on_main.push(o);
+    Ok(())
+}
+
+/// Where Cue looks for item `id`'s work as it closes it (CLOSE, or the lead's DONE on one stuck landing: #1223): the
+/// commit said (`commit`) or the one it has, and the folders whose repositories it may be in.
+pub(crate) fn on_main_of(st: &Store, project: &str, by: &By, id: &str, commit: &str, why: &str) -> Option<OnMain> {
+    let it = st.desk.item(id)?;
+    let fin = it.finish.as_ref();
     let commit = [commit.to_string(), fin.map(|f| f.commit.clone()).unwrap_or_default(), it.commit.split_whitespace().next().unwrap_or("").to_string()]
         .into_iter()
         .chain(it.commit_in.iter().map(|(_, c)| c.clone()))
@@ -109,8 +124,8 @@ fn close(st: &mut Store, project: &str, by: &By, id: &str, commit: &str, why: &s
     folders.extend(session_folder(by.sid));
     folders.retain(|f| !f.is_empty());
     folders.dedup();
-    fx.on_main.push(OnMain { project: project.into(), id: id.into(), commit, folders, by: by.name.into(), by_sid: by.sid.into(), why: why.into() });
-    Ok(())
+    let onto = it.tree.as_ref().map(|t| t.onto.clone()).unwrap_or_default();
+    Some(OnMain { project: project.into(), id: id.into(), commit, folders, by: by.name.into(), by_sid: by.sid.into(), why: why.into(), onto, named_since: 0 })
 }
 
 /// TAKE COPY: its copy goes (kept, with its branch, when it has work in it), so the item waiting longest for one starts.
@@ -453,15 +468,43 @@ impl Hub {
         if o.commit.is_empty() {
             return self.desk_close_no_code(o);
         }
-        let (repo, branch, full, tip) = match commit_on_main(&o) {
+        let lines = desk_lines(&o);
+        let (repo, branch, full, tip) = match commit_on_main(&o, &lines) {
             Ok(found) => found,
             Err(not) => {
                 let where_ = if !not.is_empty() { not.join("; ") } else { "Cue found no repository to look in".to_string() };
-                let fx = Effects { sends: vec![crate::desk::hub::core::desk::kinded((o.by_sid.clone(), format!("Desk item #{} not closed: {where_}. Say the commit on main that holds its work: CLOSE: #{} | commit: <sha> | why: …", o.id, o.id)), crate::sessions::Kind::Answer)], ..Default::default() };
+                let on = if lines.is_empty() { "main".to_string() } else { format!("main or {}", lines.join(" or ")) };
+                let fx = Effects { sends: vec![crate::desk::hub::core::desk::kinded((o.by_sid.clone(), format!("Desk item #{} not closed: {where_}. Say the commit on {on} that holds its work: CLOSE: #{} | commit: <sha> | why: …", o.id, o.id)), crate::sessions::Kind::Answer)], ..Default::default() };
                 self.desk_done(fx);
                 return;
             }
         };
+        self.desk_close_found(o, repo, branch, full, tip);
+    }
+
+    /// The lead's DONE on item `id`, stopped as it lands (#1223): closed, as CLOSE closes one, when its work is on
+    /// the main line or its Desk's branch for finished work already (its commit, or a commit naming it made since it
+    /// went to work: landed by hand), instead of its landing tried again. False: not found there.
+    pub(crate) fn desk_done_landed(&self, id: &str) -> bool {
+        let o = self.read(|st| {
+            let it = st.desk.item(id)?;
+            let project = it.project.clone();
+            let sid = st.desk.lead_sid(&project).unwrap_or_default().to_string();
+            let name = st.sessions.get(&sid).map(crate::desk::hub::core::desk::shown_name).or_else(|| st.desk.lead.get(&project).map(|l| l.name.clone())).unwrap_or_default();
+            let since = it.reopened.map(|(ms, _)| ms / 1000).unwrap_or(0).max(it.created);
+            let by = By { name: &name, sid: &sid };
+            on_main_of(st, &project, &by, id, "", "its work is landed already").map(|o| OnMain { named_since: since.max(1), ..o })
+        });
+        let Some(o) = o else { return false };
+        let lines = desk_lines(&o);
+        let found = commit_on_main(&o, &lines).ok().or_else(|| named_on_line(&o, &lines));
+        let Some((repo, branch, full, tip)) = found else { return false };
+        self.desk_close_found(o, repo, branch, full, tip);
+        true
+    }
+
+    /// Item `o.id` closed, its work found on `branch` of `repo` as commit `full` (`tip`: the branch's tip).
+    fn desk_close_found(&self, o: OnMain, repo: String, branch: String, full: String, tip: String) {
         let short: String = full.chars().take(7).collect();
         // Its copy: removed when everything in it is on main (nothing kept would be lost), else kept and listed.
         let copy = self.read(|st| st.desk.item(&o.id).and_then(|i| i.tree.clone()));
@@ -522,24 +565,78 @@ impl Hub {
     }
 }
 
-/// CLOSE's commit, looked for on the main line of each repository its folders are in: (repository, branch, full
-/// commit, branch tip), or where Cue looked and why it isn't there.
-fn commit_on_main(o: &OnMain) -> Result<(String, String, String, String), Vec<String>> {
+/// The branches besides the main line that item `o`'s finished work goes on (#1190, #1223): its Desk's branch for
+/// finished work as set now, and the one its copy was set to land on when that's another.
+pub(crate) fn desk_lines(o: &OnMain) -> Vec<String> {
+    let mut lines = vec![crate::desk::lands::onto_of(&o.project), o.onto.clone()];
+    lines.retain(|l| !l.is_empty());
+    lines.dedup();
+    lines
+}
+
+/// Where each of `repo`'s lines for finished work is: its main line, then each branch of `lines` (#1223) here and as
+/// its remote has it, as (name shown, tip). A branch that's the main line already is looked at once.
+fn line_tips(repo: &str, lines: &[String]) -> Vec<(String, String)> {
+    let mut tips = Vec::new();
+    let main = crate::desk::hub::landing::main_line::main_checkout(repo).map(|(_, b)| b).unwrap_or_default();
+    if let Some(tip) = Some(&main).filter(|b| !b.is_empty()).and_then(|b| rev(repo, b)) {
+        tips.push((main.clone(), tip));
+    }
+    for line in lines.iter().filter(|l| **l != main) {
+        tips.extend(rev(repo, &format!("refs/heads/{line}")).map(|t| (line.clone(), t)));
+        tips.extend(crate::desk::hub::landing::item_branch::remote_tip(repo, line).map(|t| (line.clone(), t)));
+    }
+    tips
+}
+
+/// CLOSE's commit, looked for on the main line of each repository its folders are in, and on its Desk's branch for
+/// finished work there (`lines`, #1223): (repository, branch, full commit, branch tip), or where Cue looked and why
+/// it isn't there.
+fn commit_on_main(o: &OnMain, lines: &[String]) -> Result<(String, String, String, String), Vec<String>> {
     let mut not = Vec::new();
+    if o.commit.is_empty() {
+        return Err(not);
+    }
     let mut repos: Vec<String> = o.folders.iter().filter_map(|f| tree_repo(f)).collect();
     repos.dedup();
     for repo in &repos {
-        let Some((_, branch)) = crate::desk::hub::landing::main_line::main_checkout(repo) else { continue };
-        let Some(tip) = rev(repo, &branch) else { continue };
-        match rev(repo, &format!("{}^{{commit}}", o.commit)) {
-            Some(full) if crate::self_install::is_ancestor(repo, &full, &tip) => {
-                return Ok((repo.clone(), branch, full, tip));
-            }
-            Some(_) => not.push(format!("{} isn't on {branch} in {repo}", o.commit)),
-            None => not.push(format!("{repo} has no commit {}", o.commit)),
+        let tips = line_tips(repo, lines);
+        if tips.is_empty() {
+            continue;
         }
+        let Some(full) = rev(repo, &format!("{}^{{commit}}", o.commit)) else {
+            not.push(format!("{repo} has no commit {}", o.commit));
+            continue;
+        };
+        if let Some((branch, tip)) = tips.iter().find(|(_, tip)| crate::self_install::is_ancestor(repo, &full, tip)) {
+            return Ok((repo.clone(), branch.clone(), full, tip.clone()));
+        }
+        let mut names: Vec<&str> = tips.iter().map(|(b, _)| b.as_str()).collect();
+        names.dedup();
+        not.push(format!("{} isn't on {} in {repo}", o.commit, names.join(" or ")));
     }
     Err(not)
+}
+
+/// For the lead's DONE (#1223): the latest commit naming item `o.id` (#830, not #8300) on a line of a repository
+/// its folders are in, made since it went to work (`o.named_since`): its work landed there by hand.
+fn named_on_line(o: &OnMain, lines: &[String]) -> Option<(String, String, String, String)> {
+    if o.named_since == 0 {
+        return None;
+    }
+    let mut repos: Vec<String> = o.folders.iter().filter_map(|f| tree_repo(f)).collect();
+    repos.dedup();
+    let grep = format!("--grep=#{}([^0-9]|$)", o.id);
+    let since = format!("--since=@{}", o.named_since);
+    for repo in &repos {
+        for (branch, tip) in line_tips(repo, lines) {
+            let found = crate::desk::hub::landing::git::git("", repo, &[], &["log", "-1", "-E", "--format=%H", &grep, &since, &tip, "--"]);
+            if let Some(full) = found.map(|f| f.trim().to_string()).filter(|f| !f.is_empty()) {
+                return Some((repo.clone(), branch, full, tip));
+            }
+        }
+    }
+    None
 }
 
 /// CLOSE's item closed in the store, its work on `branch` of `repo` as commit `short` (its copy let go: listed as kept
