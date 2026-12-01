@@ -1,25 +1,25 @@
 // ⌘↵ sends now in every chat's box (#861), from one key handling (box/send.js boxEnter): a session's chat on the Board,
-// an item's page, a crew member's, a session's page and the lead's on the Desk. While the session a box writes to is at
-// work, a quiet "⌘↵ send now" sits beside its Send; idle, it doesn't.
+// an item's page, a crew member's, a session's page and the lead's on the Desk. No "⌘↵ send now" label is drawn by
+// Send any more, at work or idle (#1188: it sat out of place above Queue); the key itself still sends now.
 import { test, expect, openDesk } from "./cue.mjs";
 
 const box = (page) => page.locator(".dk-right .foot:not(.held) .composer textarea");
-const hint = (page) => page.locator(".dk-right .foot:not(.held) .composer .now-hint");
+const hint = (page) => page.locator(".dk-right .composer .now-hint, .dk-right .composer .send-stack");
 const toSession = (cue) => cue.calls("send_to_session").then((c) => c.map((x) => ({ sid: x.args.sessionId, text: x.args.text, now: !!x.args.now })));
 const itemActs = (cue) => cue.calls("desk_item_act").then((c) => c.map((x) => ({ id: x.args.id, act: x.args.act, text: x.args.text })));
 
-test("a session's chat on the Board: ⌘↵ sends now, ↵ queues, and the hint shows only while it works", async ({ page, cue }) => {
+test("a session's chat on the Board: ⌘↵ sends now, ↵ queues, and no hint by Send while it works (#1188)", async ({ page, cue }) => {
   await cue.open("board-waiting");
   await page.locator('.nrow[data-big="n1"]').click();
-  const ta = page.locator(".active-pane .composer textarea"), h = page.locator(".active-pane .composer .now-hint");
+  const ta = page.locator(".active-pane .composer textarea"), h = page.locator(".active-pane .composer .now-hint, .active-pane .composer .send-stack");
   const sid = await ta.getAttribute("data-text").then((k) => k.slice(2));
   await cue.change((st, sid) => { st.sessions.find((x) => x.session_id === sid).state = "waiting"; }, sid);
   await expect(ta).toHaveCount(1);
   await expect(h).toHaveCount(0);
   // At work again: its finished turn's card is gone.
   await cue.change((st, sid) => { st.sessions.find((x) => x.session_id === sid).state = "working"; st.items = st.items.filter((i) => !(i.session_id === sid && i.kind === "waiting")); }, sid);
-  await expect(h).toHaveText("⌘↵ send now");
-  await expect(h).not.toHaveAttribute("title", /.*/);
+  await expect(page.locator(".active-pane .composer .send")).toHaveCount(1);
+  await expect(h).toHaveCount(0);
   await ta.click();
   await page.keyboard.type("Stop and look at the footer");
   await page.keyboard.press("Meta+Enter");
@@ -33,7 +33,8 @@ test("an item's page: ⌘↵ sends your note to its holder at work now; ↵ as a
   await cue.open("desk");
   await openDesk(page);
   await page.locator('.dkn-items [data-desk-item="d5"]').first().click();
-  await expect(hint(page)).toHaveText("⌘↵ send now");
+  await expect(box(page)).toHaveCount(1);
+  await expect(hint(page)).toHaveCount(0);
   await box(page).click();
   await page.keyboard.type("Check the narrow window too");
   await page.keyboard.press("Meta+Enter");
@@ -48,7 +49,8 @@ test("a crew member's page: ⌘↵ sends to its lead now", async ({ page, cue })
   await cue.open("desk");
   await openDesk(page);
   await page.evaluate(() => deskShow({ kind: "crew", lead: "lead", agent: "id-search" }));
-  await expect(hint(page)).toHaveText("⌘↵ send now");
+  await expect(box(page)).toHaveCount(1);
+  await expect(hint(page)).toHaveCount(0);
   await box(page).click();
   await page.keyboard.type("keep the field narrow");
   await page.keyboard.press("Meta+Enter");
@@ -59,7 +61,8 @@ test("a session's page on the Desk: ⌘↵ sends now; with nothing typed, the me
   await cue.open("desk");
   await openDesk(page);
   await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
-  await expect(hint(page)).toHaveText("⌘↵ send now");
+  await expect(box(page)).toHaveCount(1);
+  await expect(hint(page)).toHaveCount(0);
   await box(page).click();
   await page.keyboard.type("try the other port");
   await page.keyboard.press("Meta+Enter");
@@ -71,10 +74,12 @@ test("a session's page on the Desk: ⌘↵ sends now; with nothing typed, the me
   expect(await toSession(cue)).toHaveLength(1);
 });
 
-test("the hint: the lead's box while it works, none for an idle session", async ({ page, cue }) => {
+test("no \"⌘↵ send now\" by Send (#1188): not in the lead's box while it works, nor for an idle session", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  await expect(hint(page)).toHaveText("⌘↵ send now");
+  await expect(box(page)).toHaveCount(1);
+  await expect(hint(page)).toHaveCount(0);
+  await expect(page.locator(".dk-right")).not.toContainText("send now");
   await page.evaluate(() => deskShow({ kind: "chat", sid: "site" }));
   await expect(box(page)).toHaveCount(1);
   await expect(hint(page)).toHaveCount(0);

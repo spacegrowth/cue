@@ -354,7 +354,7 @@ function readAskSide(d) {
   const q = readQuote?.path === d.path ? readQuote.text : "";
   const quote = q ? `<div class="rda-quote"><span class="rda-qs">“${esc(q)}”</span><button class="rda-x" data-read-unquote="1" aria-label="Drop the quote">×</button></div>` : "";
   const quick = `<div class="quick">${READ_ASK_PHRASES.map((p) => `<button class="qp" data-quick="${esc(key)}" data-phrase="${esc(p)}">${esc(p)}</button>`).join("")}</div>`;
-  const box = boxHtml({ key, look: "composer", rows: 2, placeholder: s ? `Ask ${name(s.session_id)}…` : "Ask about this doc…", top: `${quick}${quote}`, send: { attrs: `data-read-ask-send="${esc(key)}"`, disabled: readAskBusy }, nowSid: s ? s.session_id : undefined });
+  const box = boxHtml({ key, look: "composer", rows: 2, placeholder: s ? `Ask ${name(s.session_id)}…` : "Ask about this doc…", top: `${quick}${quote}`, send: { attrs: `data-read-ask-send="${esc(key)}"`, disabled: readAskBusy } });
   return `<div class="rda-who">${who}</div><div class="dk-chat rda-chat" data-scroll-key="rda:${esc(d.path)}">${rows || `<div class="dk-empty">${readAskBusy ? "Starting…" : "Ask for a summary, or anything about it."}</div>`}</div><div class="foot rda-foot">${box}</div>`;
 }
 // Ask's box on the window's shared box (box/send.js BOX_OWNERS): Send, Enter and a quick phrase go through readAskSend.

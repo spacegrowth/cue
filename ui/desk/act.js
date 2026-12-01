@@ -588,7 +588,7 @@ function deskKeptBox(sid) {
   return [...deskBoxes].filter(([, to]) => (to.sid === sid && !to.mate && !to.item) || lead(to)).map(([k]) => k).find(shown) || "";
 }
 /** The session Desk box `key` writes to: a session's or holder's page's, an item's live holder, a crew member's lead,
- *  else the Desk's lead (the lead's own chat, an item nobody is at work on). Its ⌘↵ and "⌘↵ send now" are that
+ *  else the Desk's lead (the lead's own chat, an item nobody is at work on). Its ⌘↵ is that
  *  session's (#861). */
 function deskBoxSid(key) {
   const to = deskBoxes.get(key);

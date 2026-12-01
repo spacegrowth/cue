@@ -34,14 +34,8 @@ function boxEnter(e, key, sid, send) {
   return send(now);
 }
 /** Every chat's empty box text, from here only: just "Reply…" (#1099; was "Reply to Claude Code…" and what happens
- *  while it works, #881). The ⌘↵ hint, Queue and Resume & send beside the box already say the rest. */
+ *  while it works, #881). Queue and Resume & send beside the box already say the rest. */
 const boxPlaceholder = () => "Reply…";
-/** The quiet "⌘↵ send now" beside a box's Send, while session `sid` is at work or has a message waiting: then ⌘↵ does
- *  something ↵ doesn't. "" otherwise. Not read out: it says what a key does, which the box already does. */
-function boxNowHint(sid) {
-  const s = sid ? sessionOf(sid) : null;
-  return s && (s.state === "working" || s.queued || s.held) ? '<span class="now-hint" aria-hidden="true"><kbd>⌘↵</kbd> send now</span>' : "";
-}
 /** Why nothing can go to session `sid` now ("" when it can): it's restarting, or it's asking you something first. */
 function boxHeld(sid) {
   if (!sid) return "";

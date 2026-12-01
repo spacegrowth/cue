@@ -527,7 +527,7 @@ function chatSendBox(o) {
   // always drawn, so a redraw never swaps out the box you're typing in. Send sits inside the box, at the end of its
   // row, so the box spans the full width (as the terminal dock does).
   return boxHtml({
-    key, look: "composer", rows: 2, placeholder: o.placeholder, pre: o.pre, drop: images, held, nowSid: images && !held ? sid : "",
+    key, look: "composer", rows: 2, placeholder: o.placeholder, pre: o.pre, drop: images, held,
     sug: "sug" in o ? o.sug : images ? suggestionFor(sid) : "", sugSid: "sugSid" in o ? o.sugSid : key.startsWith("s:") ? "" : sid,
     bang: bangTyped(d.text),
     cmd: sid ? `<div class="cmd-slot">${cmdMenu(key)}</div>` : "",

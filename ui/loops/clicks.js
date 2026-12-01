@@ -526,7 +526,7 @@ if (typeof boxHtml === "function") {
     // The quick phrases stay, Loop picked among them; the loop's chips go under the text with Cancel and Start loop.
     const ready = !!String(draft(o.key).text || "").trim() && !b.starting;
     const at = top.lastIndexOf("</div>"), chip = lpBoxChip(o.key, true);
-    return boxHtmlOwn({ ...o, top: quick && at >= 0 ? `${top.slice(0, at)}${chip}${top.slice(at)}` : `<div class="quick">${chip}</div>${top}`, cmd: "", clock: "", bang: false, sug: "", nowSid: "", alt: "",
+    return boxHtmlOwn({ ...o, top: quick && at >= 0 ? `${top.slice(0, at)}${chip}${top.slice(at)}` : `<div class="quick">${chip}</div>${top}`, cmd: "", clock: "", bang: false, sug: "", alt: "",
       placeholder: "What should it keep doing? Say it in words.", below: lpBoxRow(o.key, b, ready),
       send: { attrs: `data-lpb-start="${esc(o.key)}" data-lpb-send=""`, label: "Start loop", disabled: !ready } });
   };
