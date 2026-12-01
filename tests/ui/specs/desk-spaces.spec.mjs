@@ -405,3 +405,29 @@ test("New Desk's Model: the Desk starts on the model picked, and its settings' N
   await expect(dlg.locator("[data-ld-model]")).toHaveValue("sonnet");
   await expect(page.locator(".nd [title], .ld-dialog [title]")).toHaveCount(0);
 });
+
+// #1192: New Desk's recent folders leave out temp and scratch folders (an agent's scratchpad, /tmp, macOS's temp
+// folders) and folders no longer on this Mac: the folder filled in is the first one left, and the list never shows them.
+test("New Desk's recent folders leave out temp and scratch folders and folders that are gone", async ({ cue, page }) => {
+  await cue.open("desk");
+  await page.evaluate(() => { CueBridge.world.goneFolders = ["/work/blog"]; });
+  await cue.change((st, now) => {
+    const s0 = st.sessions[0];
+    const at = (cwd, i) => ({ ...s0, session_id: `tmp-${i}`, name: `tmp-${i}`, cwd, since_ms: now + 1000 - i });
+    st.sessions.push(at("/private/tmp/claude-501/x/scratchpad/exp/proj", 0), at("/tmp/try", 1), at("/var/folders/ab/T/run", 2), at("/work/blog", 3));
+  }, Date.now() + 10 * 60_000);
+  await page.locator('.switch-view [data-view="desk"]').click();
+  await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
+  await page.locator(".dh-add").click();
+  const folder = page.locator("#nd-folder"), opts = page.locator(".nd-drop [role=option]");
+  // The newest folder left: not a scratch one, nor /work/blog, gone from this Mac.
+  await expect(folder).not.toHaveValue("");
+  await expect.poll(async () => (await cue.calls("folders_existing")).length).toBeGreaterThan(0);
+  const filled = await folder.inputValue();
+  expect(filled).not.toMatch(/tmp|scratchpad|var\/folders|\/work\/blog/);
+  await folder.click();
+  await expect(opts.first()).toBeVisible();
+  const shown = await opts.allTextContents();
+  expect(shown.join("\n")).not.toMatch(/tmp|scratchpad|var\/folders|\/work\/blog/);
+  expect(shown.length).toBeGreaterThan(0);
+});

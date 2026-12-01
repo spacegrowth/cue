@@ -74,6 +74,8 @@ CueBridge.area("sessions", (w) => {
       if (put) return { name: put, own: name, how: "put", key: f };
       return { name, own: name, how: /scratch|Downloads/.test(f) ? "folder" : "repo", key: f };
     },
+    // New Desk's recent folders still on this Mac (ipc/chat.rs folders_existing, #1192): all but those in `w.goneFolders`.
+    folders_existing: ({ folders }) => (folders || []).filter((f) => !(w.goneFolders || []).includes(f)),
     // + New's Folder field: the folders on "disk" under what's typed (a few made-up ones in ~/code).
     folders_under: ({ typed }) => {
       const cut = typed.lastIndexOf("/"), dir = typed.slice(0, cut + 1), part = typed.slice(cut + 1).toLowerCase();

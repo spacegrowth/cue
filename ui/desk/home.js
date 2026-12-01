@@ -148,13 +148,19 @@ function ndRealFolder(f) {
   }
   return f.replace(/\/\.(claude\/worktrees|git)$/, "");
 }
-/** Recent folders to reuse, each project's own folder once, never one of Cue's copies (#1145). A folder can have any
- *  number of Desks. */
+/** A temp or scratch folder (#1192): /tmp, macOS's temp folders (/var/folders, $TMPDIR's home), an agent's
+ *  scratchpad or one of Cue's copies. Never offered as a Desk's folder; what's gone from this Mac is dropped too
+ *  (ndDropGone), as Cue finds it. */
+const ND_TEMP = /^\/(private\/)?(tmp|var\/folders)(\/|$)|\/scratchpad(\/|$)|\/\.claude\/worktrees(\/|$)/;
+const ndTempFolder = (f) => ND_TEMP.test(String(f || ""));
+/** Recent folders to reuse, each project's own folder once, never one of Cue's copies (#1145), a temp or scratch
+ *  folder, or one only another machine's sessions worked in (#1192). A folder can have any number of Desks. */
 function ndChoices() {
-  const seen = new Set(), out = [];
-  for (const f of recentFolders().map(ndRealFolder)) {
+  const seen = new Set(), out = [], here = new Set(), away = new Set();
+  for (const s of [...state.sessions, ...(state.live || []), ...(state.history || [])]) if (s.cwd) (s.machine ? away : here).add(s.cwd);
+  for (const f of recentFolders().filter((c) => here.has(c) || !away.has(c)).map(ndRealFolder)) {
     const p = projOf(f);
-    if (seen.has(f)) continue;
+    if (seen.has(f) || ndTempFolder(f)) continue;
     seen.add(f); out.push({ folder: f, project: p });
   }
   return out;
@@ -188,10 +194,29 @@ function deskNewOpen() {
   ndReopenDraw();
   ndLookStart(cs[0] ? homeless(cs[0].folder) : "");
   ndDraw();
+  ndDropGone();
   if (!agentsAvail) invoke("agents_installed").then((a) => { agentsAvail = a?.length ? a : ["claude"]; if (ndEl?.isConnected) ndAgentDraw(); }, () => {});
   renderMain();
   ndEl.querySelector("#nd-name")?.select();
   ndEl.querySelector("#nd-name")?.focus();
+}
+/** Recent folders no longer on this Mac (or in its $TMPDIR) dropped once Cue answers (folders_existing, #1192); the
+ *  folder filled in, when it was one of them, becomes the next one left. */
+function ndDropGone() {
+  const asked = ndCs.map((c) => c.folder);
+  if (!asked.length) return;
+  invoke("folders_existing", { folders: asked }).then((kept) => {
+    if (!ndEl?.isConnected || !Array.isArray(kept)) return;
+    const keep = new Set(kept), first = asked[0];
+    ndCs = ndCs.filter((c) => keep.has(c.folder));
+    const box = ndEl.querySelector("#nd-folder");
+    if (box && !keep.has(first) && ndNorm(box.value) === ndNorm(first)) {
+      box.value = ndCs[0] ? homeless(ndCs[0].folder) : "";
+      ndFolderChanged();
+      if (!ndMachine) ndLookStart(ndFolder());
+    }
+    if (ndDrop) ndSugDraw();
+  }, () => {});
 }
 /** The same installed-agent choices and segmented control as New session. */
 function ndAgentDraw() {
@@ -271,7 +296,7 @@ function ndDiskFolders(q) {
 /** Folder's suggestions (#1183): your recent folders (on the machine picked) holding what's typed, then the folders
  *  under the path typed. Just clicked into, all your recent folders. */
 function ndSuggest() {
-  const recent = (ndMachine ? machineFolders(ndMachine) : ndCs.map((c) => c.folder)).map((folder) => ({ folder }));
+  const recent = (ndMachine ? machineFolders(ndMachine).filter((f) => !ndTempFolder(f)) : ndCs.map((c) => c.folder)).map((folder) => ({ folder }));
   const q = ndQ.trim().toLowerCase(), qn = ndNorm(ndQ);
   const out = q ? recent.filter((c) => (c.folder.toLowerCase().includes(q) || homeless(c.folder).toLowerCase().includes(q)) && ndNorm(c.folder) !== qn) : recent;
   const seen = new Set(out.map((c) => ndNorm(c.folder)));

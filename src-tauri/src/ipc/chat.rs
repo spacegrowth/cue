@@ -250,6 +250,25 @@ pub(crate) async fn mcp_set_folder(cwd: String, name: String, on: bool) -> Resul
     blocking(move || { crate::logs::mcp::set_enabled(&cwd, &name, on)?; Ok(crate::logs::mcp::for_session(&cwd, "")) }).await?
 }
 
+/// New Desk's recent folders (#1192): of `folders` (paths on this Mac, `~` for home), the ones still there and not in
+/// a temp folder ($TMPDIR, /tmp, /private/tmp), in their order. Never asked for another machine's paths.
+#[tauri::command]
+pub(crate) async fn folders_existing(folders: Vec<String>) -> Result<Vec<String>, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    blocking(move || still_here(&folders, &home, &std::env::temp_dir().to_string_lossy())).await
+}
+
+pub(crate) fn still_here(folders: &[String], home: &str, tmp: &str) -> Vec<String> {
+    let tmp = tmp.trim_end_matches('/');
+    // /tmp and /var on macOS are /private's: a folder is in a temp one by either name.
+    let under = |p: &str, top: &str| !top.is_empty() && (p == top || p.starts_with(&format!("{top}/")));
+    let temp = |p: &str| ["/tmp", "/private/tmp", tmp, tmp.strip_prefix("/private").unwrap_or(tmp), &format!("/private{tmp}")].iter().any(|t| under(p, t));
+    folders.iter().filter(|f| {
+        let full = match f.strip_prefix('~') { Some(rest) if !home.is_empty() => format!("{home}{rest}"), _ => f.to_string() };
+        full.starts_with('/') && !temp(&full) && std::path::Path::new(&full).is_dir()
+    }).cloned().collect()
+}
+
 /// + New's Folder field, as you type a path on this Mac: the folders in what you've typed so far whose name starts
 /// with the rest ("~/development/cue-m": cue-mac, cue-mini), in the form you typed them ("~" kept). A hidden one
 /// only when you typed its dot. Never for another machine's paths (those aren't on this Mac).
@@ -516,6 +535,26 @@ mod subfolders_tests {
         assert_eq!(subfolders(&format!("{h}/dev/rel"), &h, 12), vec![format!("{h}/dev/release")]);
         assert!(subfolders("dev/cue", &h, 12).is_empty());
         assert!(subfolders("~/nowhere/x", &h, 12).is_empty());
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod still_here_tests {
+    use super::still_here;
+
+    /// #1192: New Desk's recent folders keep only those still on this Mac, never one in a temp folder.
+    #[test]
+    fn recent_folders_still_here_and_not_in_a_temp_folder() {
+        let home = std::env::temp_dir().join(format!("cue-still-here-{}", std::process::id()));
+        std::fs::create_dir_all(home.join("dev/app")).unwrap();
+        let h = home.to_string_lossy().into_owned();
+        let v = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let asked = v(&["~/dev/app", "~/dev/gone", &format!("{h}/dev/app"), "/tmp/x", "/private/tmp", "relative"]);
+        assert_eq!(still_here(&asked, &h, "/no-temp-here"), v(&["~/dev/app", &format!("{h}/dev/app")]));
+        // In $TMPDIR (here, the folder `home` is in): left out though it's there.
+        let tmp = home.parent().unwrap().to_string_lossy().into_owned();
+        assert!(still_here(&asked, &h, &tmp).is_empty());
         std::fs::remove_dir_all(&home).unwrap();
     }
 }
