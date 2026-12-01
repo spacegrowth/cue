@@ -19,7 +19,10 @@ const DESK_KINDS = ["bug", "feature", "task"];
  *  when). No arrow, no chevron. "" for any other line, or one parse.rs wouldn't act on (an empty or "<…>" body). */
 function deskLineHtml(line, inline, ctx = null) {
   const m = DESK_SAY.exec(line.trim()) || DESK_SESS.exec(line.trim());
-  if (!m) return "";
+  // Any other line the hub reads (ANSWER, PASS, SPLIT…: core/md.js MD_DESK_WORDS, the hub's own list) is Cue's, not
+  // yours: left out (#1203), so a new kind is never drawn raw. One with no words for Cue (empty, "<…>") stays, and a
+  // plain DECIDED line is md's own "Decided on its own" block.
+  if (!m) return !DECIDED_LINE.test(line) && mdDeskLineStart(line) && deskBareBody(line) ? MD_DROP : "";
   // Its further lines (core/md.js mdJoinDeskLines, #1172) are its words too.
   const body = m[2].replace(MD_JOIN_G, "\n").trim().replace(/^\*\*/, "").trim().replace(/\*+$/, "").trim();
   if (!body || body.startsWith("<")) return "";
@@ -34,6 +37,12 @@ function deskLineHtml(line, inline, ctx = null) {
   const html = run(k);
   // Marked as the Desk's own (desk/runs.js): it leaves the chat for Activity (a count line says it), unless it's for you.
   return html && html !== MD_DROP ? dkMark(html, deskSignOf(m[1])) : html;
+}
+/** A Desk line's words after its word and colon, list marks, numbers and bold off; "" for none or a "<…>" placeholder. */
+function deskBareBody(line) {
+  const l = String(line).trim().replace(/^`+/, "").replace(/^(?:[-*+•]\s+|\d+[.)]\s+)/, "").replace(/^\*+/, "");
+  const body = l.slice(l.indexOf(":") + 1).replace(MD_JOIN_G, "\n").trim().replace(/^[*`]+/, "").trim().replace(/[*`]+$/, "").trim();
+  return body.startsWith("<") ? "" : body;
 }
 /** A LOOP line (#583): left out once Cue made its draft's card (desk/page.js deskActRows draws it under the reply);
  *  a line Cue refused (no card) stays as its words. */

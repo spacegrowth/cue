@@ -406,11 +406,36 @@ pub(crate) fn new_item(st: &Store, project: &str, kind: &str, title: &str, done_
     }
 }
 
-/// Whether `line` starts as one of the Desk's lines would (ITEM:, ROUTE:, ASK:, DONE:, CHECK:, CONTEXT:, DECIDED:), after list marks
-/// and bold: a cheap look before parsing.
+/// The words that start one of the Desk's lines, the one list of them: the window hides each from the lead's chat by
+/// its own copy (ui/core/md.js MD_DESK_WORDS), which a test keeps the same as this one. DECIDED is read in any case.
+pub(crate) const DESK_WORDS: &[&str] = &[
+    "ITEM", "ROUTE", "ASK", "DONE", "NOT DONE", "CHECK", "CONTEXT", "DESIGNS", "IF PICKED", "PICKED", "TITLE", "SEE", "SPLIT", "CUT", "MERGE", "NOTE", "FEATURE", "CLOSE", "LOOKS RIGHT", "TAKE COPY",
+    "LAND FIRST", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD",
+    "COPY", "LOOP", "MOVE", "SHOW", "INSTALL",
+];
+
+/// Whether `line` starts as one of the Desk's lines would (DESK_WORDS, or DECIDED:), after list marks and bold: a cheap
+/// look before parsing.
 pub(crate) fn desk_line_start(line: &str) -> bool {
     let l = parse::unmarked(line.trim().trim_start_matches('`')).trim_start_matches('`');
     let Some((word, _)) = l.split_once(':') else { return false };
     let word = word.trim_end_matches(['*', '`']).trim();
-    matches!(word, "ITEM" | "ROUTE" | "ASK" | "DONE" | "NOT DONE" | "CHECK" | "CONTEXT" | "DESIGNS" | "IF PICKED" | "PICKED" | "TITLE" | "SEE" | "SPLIT" | "CUT" | "MERGE" | "NOTE" | "FEATURE" | "CLOSE" | "LOOKS RIGHT" | "TAKE COPY" | "LAND FIRST" | "COPY FIRST" | "START" | "PARK" | "HOLD" | "UNHOLD" | "TELL DESK" | "TELL DESKS" | "FINDING" | "DISAGREE" | "UNPARK" | "DROP" | "PAUSE" | "RESUME" | "ANSWER" | "PASS" | "LANDS" | "TO LEAD" | "COPY" | "LOOP" | "MOVE" | "SHOW" | "INSTALL") || word.eq_ignore_ascii_case("DECIDED")
+    DESK_WORDS.contains(&word) || word.eq_ignore_ascii_case("DECIDED")
+}
+
+#[cfg(test)]
+mod desk_words_tests {
+    /// The window's list of Desk words (what the lead's chat hides) is this one: a word added here and not there fails.
+    #[test]
+    fn the_window_hides_every_word_the_hub_reads() {
+        let js = include_str!("../../../../../ui/core/md.js");
+        let at = js.find("const MD_DESK_WORDS = new Set([").expect("MD_DESK_WORDS in ui/core/md.js");
+        let rest = &js[at..];
+        let list = &rest[rest.find('[').unwrap() + 1..rest.find(']').unwrap()];
+        let mut ui: Vec<&str> = list.split(',').map(|w| w.trim().trim_matches('"')).filter(|w| !w.is_empty()).collect();
+        let mut hub = super::DESK_WORDS.to_vec();
+        ui.sort_unstable();
+        hub.sort_unstable();
+        assert_eq!(ui, hub, "ui/core/md.js MD_DESK_WORDS and heard.rs DESK_WORDS differ");
+    }
 }
