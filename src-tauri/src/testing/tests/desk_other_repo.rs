@@ -344,3 +344,101 @@ fn a_copy_that_cant_be_made_is_said_to_the_lead() {
     assert!(it["tree"].is_null(), "{it}");
     assert!(told(&w, &d).iter().any(|t| t.contains(&format!("Desk item #{id}: Cue couldn't make its copy of"))), "failed, said: {:?}", told(&w, &d));
 }
+
+// On another machine (#1182): `| on: <machine> | in: <the repository's clone there>` starts the item there, in a copy
+// of its own of that clone, and its DONE lands on the repository's main line here. The folder is kept for the
+// repository, not the Desk, and a later route of the item to the machine needs no `repo:` again.
+
+/// Machine "box" (its git run in place) with a clone of `second` in it: the clone.
+fn second_on_box(w: &World, second: &Path) -> (PathBuf, crate::testing::FakeSsh) {
+    let ssh = crate::testing::FakeSsh::new();
+    ssh.host("box", crate::testing::RUNS_IT);
+    crate::machines::add("box", "").unwrap();
+    let there = second.parent().unwrap().join("second-there");
+    git(second, &["clone", "-q", &second.to_string_lossy(), &there.to_string_lossy()]);
+    git(&there, &["config", "user.email", "t@example.com"]);
+    git(&there, &["config", "user.name", "T"]);
+    (std::fs::canonicalize(&there).unwrap(), ssh)
+}
+
+/// Item `id`'s holder and the folder it works in.
+fn holder_in(w: &World, project: &str, title: &str) -> (String, String, PathBuf) {
+    let it = item(w, project, title);
+    let id = it["id"].as_str().unwrap().to_string();
+    let h = it["holder"]["sid"].as_str().unwrap_or_else(|| panic!("nobody took it: {it}")).to_string();
+    let (m, cwd) = w.hub().read(|st| st.sessions.get(&h).map(|s| (s.origin.machine.clone(), s.origin.cwd.clone()))).unwrap_or_default();
+    assert_eq!(m, "box", "started on box: {it}");
+    (id, h, std::fs::canonicalize(cwd).unwrap())
+}
+
+#[test]
+fn an_item_in_another_repo_routed_to_a_machine_starts_in_that_repos_clone_there_and_lands_on_its_main_here() {
+    let w = World::new();
+    let dir = main_repo(&w);
+    let second = second_repo(&dir);
+    let (there, _ssh) = second_on_box(&w, &second);
+    let route = format!("ROUTE: #new -> new | repo: {{repo}} | on: box | in: {} | why: its code is there", there.display());
+    let (dir, second, project, _, _) = desk_routing_in(&w, &dir, &second, &route);
+    let (id, h, cwd) = holder_in(&w, &project, "Login screen");
+    assert_eq!(cwd, there.join(format!(".claude/worktrees/desk-{id}")), "a copy of its own in the second repository's clone there");
+    assert_eq!(git(&cwd, &["symbolic-ref", "--short", "HEAD"]).trim(), format!("desk/{id}"));
+    assert!(cwd.join("app/lib.rs").exists(), "the second repository's files, not the Desk's");
+    // Kept for the repository there, not as the Desk's clone.
+    let it = item(&w, &project, "Login screen");
+    let repo_project = it["in_repo"]["project"].as_str().unwrap().to_string();
+    assert_eq!(crate::desk::machine_pref::of(&repo_project).folder("box"), Some(there.to_string_lossy().as_ref()), "{it}");
+    assert_eq!(crate::desk::machine_pref::of(&project).folder("box"), None, "the Desk's own folder there is left unset");
+    let (desk_main, second_main) = (git(&dir, &["rev-parse", "HEAD"]), git(&second, &["rev-parse", "main"]));
+    std::fs::write(cwd.join("app/login.rs"), "fn login() {}\n").unwrap();
+    git(&cwd, &["add", "app/login.rs"]);
+    git(&cwd, &["commit", "-q", "-m", "login"]);
+    let sha = git(&cwd, &["rev-parse", "HEAD"]).trim().to_string();
+    ends(&w, &h, &format!("Built.\nDONE: #{id} | branch: desk/{id} | commit: {sha}"));
+    w.advance(1000);
+    w.settle();
+    assert_eq!(git(&dir, &["rev-parse", "HEAD"]), desk_main, "nothing on the Desk's own main line");
+    assert_eq!(git(&second, &["rev-parse", "main^"]), second_main, "one commit on the second's main line");
+    assert_eq!(std::fs::read_to_string(second.join("app/login.rs")).unwrap(), "fn login() {}\n", "its main checkout has it");
+    assert_eq!(item(&w, &project, "Login screen")["state"], "to_check");
+}
+
+#[test]
+fn an_item_already_in_another_repo_routed_to_a_machine_starts_in_that_repos_clone_not_the_desks() {
+    let w = World::new();
+    let dir = main_repo(&w);
+    let second = second_repo(&dir);
+    let (there, _ssh) = second_on_box(&w, &second);
+    // Filed, not routed yet; an earlier route tied it to the second repository on this Mac (as #1180 was).
+    let (_, second, project, _, d) = desk_routing_in(&w, &dir, &second, "");
+    let id = item(&w, &project, "Login screen")["id"].as_str().unwrap().to_string();
+    let r = crate::desk::InRepo { repo: second.to_string_lossy().to_string(), project: crate::model::project_at(&second.to_string_lossy(), "") };
+    w.hub().write(|st| st.desk.item_mut(&id).unwrap().in_repo = Some(r.clone()));
+    // The Desk's own clone on box is another folder: never where this item starts.
+    crate::desk::machine_pref::remember(&project, "box", "/elsewhere");
+    ends(&w, &d, &format!("ROUTE: #{id} -> new | on: box | in: {} | why: room there", there.display()));
+    w.advance(1000);
+    w.settle();
+    let it = item(&w, &project, "Login screen");
+    assert!(it["start_failed"].as_str().unwrap_or("").is_empty(), "it starts: {it}");
+    let (_, _, cwd) = holder_in(&w, &project, "Login screen");
+    assert_eq!(cwd, there.join(format!(".claude/worktrees/desk-{id}")), "in the second repository's clone there");
+    assert_eq!(crate::desk::machine_pref::of(&project).folder("box"), Some("/elsewhere"), "the Desk's folder there stays");
+}
+
+#[test]
+fn an_item_in_another_repo_routed_to_a_machine_with_no_clone_known_there_is_refused_with_how_to_name_it() {
+    let w = World::new();
+    let dir = main_repo(&w);
+    let second = second_repo(&dir);
+    let (_there, _ssh) = second_on_box(&w, &second);
+    let (_, _, project, _, d) = desk_routing_in(&w, &dir, &second, "");
+    crate::desk::machine_pref::remember(&project, "box", "/elsewhere");
+    let id = item(&w, &project, "Login screen")["id"].as_str().unwrap().to_string();
+    ends(&w, &d, &format!("ROUTE: #{id} -> new | repo: {} | on: box | why: room there", second.display()));
+    w.advance(1000);
+    w.settle();
+    let it = item(&w, &project, "Login screen");
+    assert!(it["holder"].is_null() && it["in_repo"].is_null(), "not routed: {it}");
+    let said = told(&w, &d).join("\n");
+    assert!(said.contains("Cue doesn't know where its clone is on box") && said.contains("| in: <the folder of"), "{said}");
+}

@@ -6,7 +6,9 @@
 //! its check, how it lands and what runs after; its never-commit words and the Desk's own both apply.
 //!
 //! Unlike COPY (desk/hub/landing/named_copy.rs), which keeps work on a branch the lead names, this lands on the main
-//! line. Only on this Mac: a session on another machine works in its own clone (desk/hub/landing/remote_item.rs).
+//! line. With `| on: <machine> | in: <its clone there>` (#1182) its session starts in that clone, in a copy of its
+//! own cut from this repository's main as sent there, and its work comes back here to land the same way
+//! (desk/hub/landing/remote_item.rs); Cue keeps that clone's folder per machine for the repository's next item.
 
 use crate::desk::hub::landing::main_line::{main_checkout, same_dir};
 use crate::desk::hub::prelude::*;
@@ -85,15 +87,12 @@ impl Hub {
 }
 
 /// The ROUTE of item `id` to `to` naming `repo` (looked up in `found`): what to set on the item once the route is made,
-/// or why it's refused, as the lead is told. `remote`: the route starts it on another machine (`on:`).
+/// or why it's refused, as the lead is told. With `on:` it starts in that repository's clone on the machine (#1182).
 /// `said`: the item as the line names it (its number then, or "new"). Ok also says the item's copy of another
 /// repository that the route lets go (#1126), when it has one with nothing in it.
-pub(crate) fn route_repo(st: &Store, id: &str, said: &str, to: &str, repo: &str, found: &Found, remote: bool) -> Result<(InRepo, Option<OldCopy>), String> {
+pub(crate) fn route_repo(st: &Store, id: &str, said: &str, to: &str, repo: &str, found: &Found) -> Result<(InRepo, Option<OldCopy>), String> {
     let named = found.repos.iter().find(|(r, _)| r == repo).map(|(_, f)| f.clone()).unwrap_or_else(|| Err("Cue didn't look it up".into()));
     let r = named.map_err(|e| format!("Refused: repo: {repo}: {e}. #{id} wasn't routed."))?;
-    if remote {
-        return Err(format!("Refused: repo: is a repository on this Mac, and on: starts #{id} on another machine. #{id} wasn't routed; route it with one or the other."));
-    }
     // You chose another machine for it (#1126): its new session would start in that machine's clone of the Desk's
     // repository, not this one.
     if let Some(m) = st.desk.item(id).and_then(|i| i.start_on.clone()).filter(|m| !m.is_empty() && to.eq_ignore_ascii_case("new")) {

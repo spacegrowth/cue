@@ -47,11 +47,15 @@ pub(crate) fn push_allowed(machine: &str, dir: &str, project: &str, remote: &str
 /// it started from, as it was sent there) that `remote` doesn't have either, are checked. Main's older commits, not
 /// pushed yet, are the push's to check (`push_allowed` before main goes out), not this item's.
 pub(crate) fn own_allowed(machine: &str, dir: &str, project: &str, remote: &str, from: &str, src: &str) -> Result<(), String> {
-    let words = words_for(project);
+    own_allowed_words(machine, dir, &words_for(project), remote, from, src)
+}
+
+/// `own_allowed`, checked for `words` (an item routed to another repository: both projects' words, #1182).
+pub(crate) fn own_allowed_words(machine: &str, dir: &str, words: &[String], remote: &str, from: &str, src: &str) -> Result<(), String> {
     if words.is_empty() {
         return Ok(());
     }
-    let hits = hits_past(machine, dir, remote, &[from], src, &words).map_err(|e| crate::desk::hub::landing::git::because("Not landed: Cue couldn't read its commits to check them".into(), &e))?;
+    let hits = hits_past(machine, dir, remote, &[from], src, words).map_err(|e| crate::desk::hub::landing::git::because("Not landed: Cue couldn't read its commits to check them".into(), &e))?;
     if hits.is_empty() { Ok(()) } else { Err(named("Not landed: words that must not go public are in its own commits", &hits)) }
 }
 
