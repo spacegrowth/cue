@@ -48,9 +48,13 @@ impl Child {
         let said = Arc::new(said);
         let gone = Arc::new(AtomicBool::new(false));
         let ended = Arc::new(AtomicBool::new(false));
-        let errors = errors.map(|e| {
+        let errors = errors.map(|mut e| {
             let said = said.clone();
-            std::thread::spawn(move || lines(e, |l| said(Said::Err(l))))
+            std::thread::spawn(move || {
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lines(&mut e, |l| said(Said::Err(l))))).is_err() {
+                    let _ = std::io::copy(&mut e, &mut std::io::sink());
+                }
+            })
         });
         let exit = {
             let ended = ended.clone();
@@ -70,8 +74,13 @@ impl Child {
         {
             let (said, gone) = (said.clone(), gone.clone());
             std::thread::spawn(move || {
-                if let Some(o) = output {
-                    lines(o, |l| said(Said::Out(l)));
+                // A line that fails to be handled (a panic) must not cost the session its exit: without `Exited`
+                // the host keeps it running for good. Its output is drained to the end either way.
+                if let Some(mut o) = output {
+                    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lines(&mut o, |l| said(Said::Out(l)))));
+                    if read.is_err() {
+                        let _ = std::io::copy(&mut o, &mut std::io::sink());
+                    }
                 }
                 ended.store(true, Ordering::SeqCst);
                 let code = exit.join().ok().flatten();
@@ -295,5 +304,32 @@ mod tests {
         let responsible = unsafe { responsibility_get_pid_responsible_for_pid(child.pid) };
         child.close();
         assert_eq!(responsible, child.pid);
+    }
+}
+
+#[cfg(test)]
+mod exit_tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+
+    /// A line whose handling panics (a full disk once did that, through `eprintln!`) still lets the session's
+    /// exit through: without it the host kept a dead agent "running", and it could never be started again.
+    #[test]
+    fn a_panic_on_a_line_still_reports_the_exit() {
+        let (to, from) = channel();
+        let to = Mutex::new(to);
+        let argv = ["sh".into(), "-c".into(), "echo one; echo two; echo oops >&2; exit 3".into()];
+        let _child = Child::start(&argv, &[("PATH".into(), "/bin:/usr/bin".into())], "/", move |said| {
+            if matches!(said, Said::Out(_) | Said::Err(_)) {
+                panic!("couldn't handle a line");
+            }
+            let _ = to.lock().unwrap_or_else(|e| e.into_inner()).send(said);
+        })
+        .unwrap();
+        match from.recv_timeout(Duration::from_secs(10)) {
+            Ok(Said::Exited(code)) => assert_eq!(code, Some(3)),
+            Ok(_) => panic!("only its exit gets this far"),
+            Err(_) => panic!("its exit never came"),
+        }
     }
 }

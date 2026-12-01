@@ -25,6 +25,12 @@ pub const IDLE: Duration = Duration::from_secs(10 * 60);
 const FORGOTTEN: Duration = Duration::from_secs(30 * 24 * 3600);
 /// How many of a session's last written messages are remembered, to refuse one sent again.
 const MSGS_KEPT: usize = 100;
+/// How long a session's process may be gone, while it still shows as running, before the host notes its exit itself:
+/// time for its own threads to read its last lines and report it.
+#[cfg(not(test))]
+const DEAD_GRACE: Duration = Duration::from_secs(5);
+#[cfg(test)]
+const DEAD_GRACE: Duration = Duration::ZERO;
 
 pub struct Host {
     home: PathBuf,
@@ -57,6 +63,8 @@ struct State {
     code: Option<i32>,
     /// Its latest run's first record.
     run_first: u64,
+    /// When its process was first seen gone while it still showed as running (settle_dead).
+    dead_since: Option<Instant>,
     /// The clients attached, by their number, each with where its lines go.
     subs: Vec<(u64, Sender<String>)>,
     msgs: VecDeque<String>,
@@ -107,8 +115,19 @@ impl Host {
         *lock(&self.active) = Instant::now();
     }
 
+    /// Each session still showing as running whose process has been gone a while: its exit noted now. Its own exit
+    /// normally comes from the threads reading it (child.rs); if those ever die first, nothing else would, and the host
+    /// would keep it running for good, refusing to start it again.
+    fn settle_dead(&self) {
+        let all: Vec<Arc<Session>> = lock(&self.sessions).values().cloned().collect();
+        for s in all {
+            s.settle_if_dead();
+        }
+    }
+
     /// Whether it has nothing to do and hasn't for `idle`.
     fn idle_for(&self, idle: Duration) -> bool {
+        self.settle_dead();
         self.clients.load(Ordering::SeqCst) == 0 && !lock(&self.sessions).values().any(|s| lock(&s.state).running) && lock(&self.active).elapsed() >= idle
     }
 
@@ -196,7 +215,7 @@ impl Host {
             }
             Some(k) if same_bytes(k.as_bytes(), key.as_bytes()) => Ok(true),
             Some(_) => {
-                eprintln!("cue-host: refused a key that isn't this host's (client {client})");
+                crate::note!("cue-host: refused a key that isn't this host's (client {client})");
                 Err("that isn't this host's key".into())
             }
         }
@@ -229,6 +248,8 @@ impl Host {
         st.running = true;
         st.code = None;
         st.run_first = st.next_seq;
+        st.dead_since = None;
+        let run = st.run_first;
         let after = st.next_seq - 1;
         drop(st);
         let (said_to, host) = (s.clone(), Arc::downgrade(self));
@@ -236,7 +257,7 @@ impl Host {
             Said::Out(l) => said_to.append(What::Out(l)),
             Said::Err(l) => said_to.append(What::Err(l)),
             Said::Exited(code) => {
-                said_to.exited(code);
+                said_to.exited_run(run, code);
                 if let Some(h) = host.upgrade() {
                     h.touch();
                 }
@@ -277,7 +298,7 @@ impl Host {
                 Ok((stream, _)) => {
                     // A connection takes the listener's non-blocking on some systems: its own reads block.
                     if stream.set_nonblocking(false).is_err() || !same_user(&stream) {
-                        eprintln!("cue-host: refused a connection (not this user, or unusable)");
+                        crate::note!("cue-host: refused a connection (not this user, or unusable)");
                         continue;
                     }
                     let host = self.clone();
@@ -289,7 +310,7 @@ impl Host {
                     unsafe { libc::poll(&mut p, 1, 1000) };
                 }
                 Err(e) => {
-                    eprintln!("cue-host: accept failed: {e}");
+                    crate::note!("cue-host: accept failed: {e}");
                     std::thread::sleep(Duration::from_millis(100));
                 }
             }
@@ -346,7 +367,7 @@ impl Session {
         let next_seq = log.last().map_or(1, |l| l + 1);
         let records = log.records();
         let code = records.last().and_then(|r| if let What::Exited(c) = r.what { c } else { None });
-        let state = State { log, next_seq, running: false, pid: None, code, run_first: run_first(&records), subs: vec![], msgs: VecDeque::new() };
+        let state = State { log, next_seq, running: false, pid: None, code, run_first: run_first(&records), dead_since: None, subs: vec![], msgs: VecDeque::new() };
         Ok(Session { id: id.to_string(), dir: dir.to_path_buf(), meta: Mutex::new(meta), state: Mutex::new(state), child: Mutex::new(None) })
     }
 
@@ -362,10 +383,42 @@ impl Session {
         let record = Record { seq: st.next_seq, what };
         st.next_seq += 1;
         if let Err(e) = st.log.append(&record) {
-            eprintln!("cue-host: couldn't keep {}'s record {}: {e}", self.id, record.seq);
+            crate::note!("cue-host: couldn't keep {}'s record {}: {e}", self.id, record.seq);
         }
         let line = FromHost::Event { session: self.id.clone(), event: Event::Record { record } }.line();
         st.subs.retain(|(_, to)| to.send(line.clone()).is_ok());
+    }
+
+    /// Run `run`'s exit, from its own threads: not if that run's exit was already noted (settle_if_dead) or a newer
+    /// run has started since.
+    fn exited_run(&self, run: u64, code: Option<i32>) {
+        let current = {
+            let st = lock(&self.state);
+            st.running && st.run_first == run
+        };
+        if current {
+            self.exited(code);
+        }
+    }
+
+    /// Still running to the host, but its process gone for DEAD_GRACE: its exit noted (its reading threads never did).
+    fn settle_if_dead(&self) {
+        let gone = {
+            let mut st = lock(&self.state);
+            let Some(pid) = st.pid.filter(|_| st.running) else { return };
+            // SAFETY: signal 0 only asks whether the process is there.
+            let alive = unsafe { libc::kill(pid, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH);
+            if alive {
+                st.dead_since = None;
+                return;
+            }
+            let since = *st.dead_since.get_or_insert_with(Instant::now);
+            since.elapsed() >= DEAD_GRACE
+        };
+        if gone {
+            crate::note!("cue-host: {}'s process is gone but its exit never came; noted now", self.id);
+            self.exited(None);
+        }
     }
 
     fn exited(&self, code: Option<i32>) {
@@ -469,4 +522,37 @@ fn same_user(s: &UnixStream) -> bool {
 /// The host's own environment with `given` over it.
 fn inherited(given: &[(String, String)]) -> Vec<(String, String)> {
     std::env::vars().filter(|(k, _)| !given.iter().any(|(g, _)| g == k)).chain(given.iter().cloned()).collect()
+}
+
+#[cfg(test)]
+mod settle_tests {
+    use super::*;
+
+    /// A session left "running" after its process is gone (its reading threads died: a full disk did that) gets its
+    /// exit noted by the host's own sweep, so it can be started again; a late exit from that run is ignored.
+    #[test]
+    fn a_running_session_whose_process_is_gone_is_settled() {
+        let dir = std::env::temp_dir().join(format!("cue-host-settle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let s = Session::open("s1", &dir, Value::Null, 1 << 20).unwrap();
+        // A process that has come and gone (reaped): its pid is no longer there.
+        let mut gone = std::process::Command::new("true").spawn().unwrap();
+        let pid = gone.id() as i32;
+        gone.wait().unwrap();
+        {
+            let mut st = lock(&s.state);
+            st.running = true;
+            st.pid = Some(pid);
+            st.run_first = st.next_seq;
+        }
+        let run = lock(&s.state).run_first;
+        s.settle_if_dead();
+        assert!(!lock(&s.state).running, "settled: no longer running");
+        let exits = || s.state.lock().unwrap().log.records().iter().filter(|r| matches!(r.what, What::Exited(_))).count();
+        assert_eq!(exits(), 1);
+        // Its own threads reporting the same run's exit late: not a second exit.
+        s.exited_run(run, Some(0));
+        assert_eq!(exits(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

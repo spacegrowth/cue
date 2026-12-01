@@ -18,6 +18,17 @@ pub mod tail;
 
 use std::path::PathBuf;
 
+/// A line to the host's log (its stderr, a file). Never `eprintln!` while serving: that panics when the write
+/// fails, and a full disk failed it, ending the thread reading an agent's output so its exit was never noted
+/// (the host kept it "running", and Cue could neither reach nor restart it).
+#[macro_export]
+macro_rules! note {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 /// This process's open-files limit raised as far as the system lets it: macOS starts a program at 256, and a host
 /// running dozens of agents (three pipes each) with Cue's own files reached it (#287: "Too many open files" when a
 /// session started). macOS refuses a soft limit over OPEN_MAX (10240) even when the hard one is unlimited.

@@ -159,10 +159,10 @@ pub fn serve(home: &Path) -> std::io::Result<()> {
     let listener = UnixListener::bind(&sock)?;
     std::fs::set_permissions(&sock, std::fs::Permissions::from_mode(0o600))?;
     std::fs::write(home.join("host.pid"), std::process::id().to_string())?;
-    eprintln!("cue-host {}: serving {} (pid {})", crate::proto::VERSION, sock.display(), std::process::id());
+    crate::note!("cue-host {}: serving {} (pid {})", crate::proto::VERSION, sock.display(), std::process::id());
     let host = Host::new(home, crate::log::LIMIT);
     host.serve(listener, &sock, IDLE);
-    eprintln!("cue-host: idle, exiting");
+    crate::note!("cue-host: idle, exiting");
     Ok(())
 }
 
