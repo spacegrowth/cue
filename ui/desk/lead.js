@@ -343,9 +343,9 @@ function deskWithOlder(key, rows, draw, cls = "dk-sfold dk-older", word = "older
  *  it when changing. */
 function deskPicker(d) {
   const cur = deskLead(d), busy = deskLeadBusy;
-  const start = `<button class="btn primary" data-desk-lead="" ${busy !== null ? "disabled" : ""}>${busy === "" ? "Starting…" : cur ? "Start a new lead" : "Start a lead"}</button>`;
+  const startHtml = `<button class="btn primary" data-desk-lead="" ${busy !== null ? "disabled" : ""}>${busy === "" ? "Starting…" : cur ? "Start a new lead" : "Start a lead"}</button>`;
   const keep = cur ? `<button class="dk-link dk-keep" data-desk-keep>Keep ${esc(deskLeadName(d))}</button>` : "";
-  return `<div class="dk-card dk-right"><div class="dk-pick"><h2>Who runs this Desk?</h2><p>A lead takes what you bring here, hands each item to a session, and tells you why.</p>${start}${keep}</div></div>`;
+  return `<div class="dk-card dk-right"><div class="dk-pick"><h2>Who runs this Desk?</h2><p>A lead takes what you bring here, hands each item to a session, and tells you why.</p>${startHtml}${keep}</div></div>`;
 }
 /** The chat pane of a lead that has ended: one line, Resume it and Start a new lead. */
 const deskEndedLine = (d) => {
