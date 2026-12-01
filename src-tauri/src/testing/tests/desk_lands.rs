@@ -285,6 +285,71 @@ fn the_leads_change_waits_for_your_yes() {
     assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: push -> after") && t.contains("keeps asking")));
 }
 
+/// The lead changes any Desk setting only through you (#1227): the model for new sessions, where they start, how many
+/// at once on a machine, the branch finished work goes on, and Away, each on the same Yes / No card, saved on your yes
+/// where the settings screen saves it and shown there; a no leaves it. Two changes in one reply are both asked.
+#[test]
+fn the_leads_change_to_any_desk_setting_waits_for_your_yes() {
+    let w = World::new();
+    crate::logs::repos::known_now(&w.home().to_string_lossy());
+    let (_h, project) = super::desk::holder(&w);
+    let l = super::desk::new_lead(&w, &project);
+    crate::machines::add("box", "").unwrap();
+    crate::desk::machine_pref::save(&project, "box", Some("~/code/cue")).unwrap();
+    crate::desk::machine_pref::save(&project, "", None).unwrap();
+    let cards = |w: &World| -> Vec<Value> { w.snapshot().cards_of(&l).into_iter().filter(|c| !c["tool_input"]["desk_lands"].is_null()).cloned().collect() };
+    let asked = |w: &World, q: &str| cards(w).into_iter().find(|c| c.to_string().contains(q)).unwrap_or_else(|| panic!("not asked: {q}: {:?}", cards(w)));
+    let answer = |w: &World, card: &Value, a: &str| {
+        w.hub().respond(card["id"].as_str().unwrap(), crate::model::Decision { behavior: "allow".into(), answers: Some(json!({ "q": a })), ..Default::default() });
+        w.settle();
+        w.advance(1000);
+    };
+    let view = |w: &World| super::desk::desk(w, &project);
+    let pref = || crate::desk::machine_pref::of(&project);
+
+    // Model and machines in one reply: both asked, neither saved before your answer.
+    ends(&w, &l, "I'll ask.\nLANDS: model -> opus | why: the user asked\nLANDS: machines -> this Mac, box | why: the user asked");
+    let model = asked(&w, &format!("Change {project}'s Desk settings: model for new sessions → Opus?"));
+    let machines = asked(&w, &format!("Change {project}'s Desk settings: new sessions start on → this Mac, box"));
+    assert_eq!(view(&w)["model"], "", "nothing saved before your answer");
+    assert!(pref().machines.is_empty());
+    answer(&w, &model, "Yes");
+    assert_eq!(view(&w)["model"], "opus", "shown on the settings screen");
+    answer(&w, &machines, "No");
+    assert!(pref().machines.is_empty(), "a no leaves it");
+    assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.contains("The user said no to changing") && t.contains("Desk settings")));
+    ends(&w, &l, "LANDS: machines -> this Mac, box | why: asked again");
+    answer(&w, &asked(&w, "new sessions start on → this Mac, box"), "Yes");
+    assert_eq!(pref().machines, vec![String::new(), "box".to_string()]);
+
+    // How many at once on a machine.
+    ends(&w, &l, "LANDS: at once on box -> 5 | why: the user asked");
+    answer(&w, &asked(&w, "items at once on box → 5"), "Yes");
+    assert_eq!(pref().at_once("box"), 5);
+
+    // The branch finished work goes on: refused while items work in the shared folder, asked once they have copies.
+    ends(&w, &l, "LANDS: branch -> web | why: the user asked");
+    assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: branch -> web") && t.contains("its own copy")));
+    w.hub().desk_lands_set(&project, &json!({ "where": "copy", "how": "squash" })).unwrap();
+    ends(&w, &l, "LANDS: branch -> web | why: the user asked");
+    let card = asked(&w, &format!("Change how work lands on {project}: finished work goes on → the web branch?"));
+    assert_eq!(view(&w)["lands"]["set"]["onto"], "", "main until your yes");
+    answer(&w, &card, "Yes");
+    assert_eq!(view(&w)["lands"]["set"]["onto"], "web");
+    assert_eq!(view(&w)["lands"]["set"]["where"], "copy", "the rest of how work lands kept");
+
+    // Away, with a spending limit.
+    ends(&w, &l, "LANDS: away -> on $20 | why: the user is going out");
+    let card = asked(&w, "Away → on, until $20 is spent");
+    assert_eq!(view(&w)["away"]["on"], false);
+    answer(&w, &card, "Yes");
+    assert_eq!((view(&w)["away"]["on"].clone(), view(&w)["away"]["budget"].clone()), (json!(true), json!(20.0)));
+
+    // A machine Cue doesn't have is never asked: the lead is told why.
+    ends(&w, &l, "LANDS: machines -> nowhere | why: x");
+    assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: machines -> nowhere") && t.contains("no machine called nowhere")));
+}
+
 /// A git repository beside the test's home, named `name`; `cue` makes it Cue's own (its tauri.conf.json).
 fn repo_beside(w: &World, name: &str, cue: bool) -> String {
     let home = w.home();

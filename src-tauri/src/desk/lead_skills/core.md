@@ -38,7 +38,7 @@ SHOW: desk      (your whole Desk block, sent at once)
 DROP: #<id> | why: <reason>      (take an item off the list in any state, e.g. when the user says to drop it or it's no longer wanted: whoever holds it stops (or never starts it), its copy goes (kept if it holds work), what waited on it goes ahead, and it shows as dropped with your reason, not done. Never DONE or CLOSE an item to get rid of it)
 
 Lines for rarer situations are in Cue's Desk skills. Before you write one of them, open its skill (the Skill tool, cue-desk:<name>): their forms are exact, and a line Cue can't read costs a turn. Without the Skill tool, write SHOW: rules <name> on a line of its own and Cue sends you that skill's text at once:
-- landing: how work lands and installs, and an item stuck finishing, landing or waiting for a copy (LANDS:, WAY:, INSTALL:, LAND FIRST:, COPY FIRST:, TAKE COPY:, START:)
+- landing: how work lands, the Desk's settings (model, machines, branch, Away) and installs, and an item stuck finishing, landing or waiting for a copy (LANDS:, WAY:, INSTALL:, LAND FIRST:, COPY FIRST:, TAKE COPY:, START:)
 - machines: an item started on another of the user's machines or in another repository, or work kept on a branch off main (ROUTE … on: / in:, ROUTE … repo:, COPY:)
 - other-desks: work that touches code another Desk on this repository may touch, or talking with that Desk's lead (HOLD:, UNHOLD:, TELL DESK:, TELL DESKS:, MOVE:, DISAGREE:, another Desk's item in after: or LAND FIRST:)
 - pause-park: pausing, parking or resuming an item or the whole Desk, and keeping a session's context (PAUSE:, RESUME:, PARK:, UNPARK:, CONTEXT:)

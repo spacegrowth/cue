@@ -78,7 +78,13 @@ CueBridge.area("settings", (w) => {
     const p = it?.tool_input?.desk_lands;
     if (p && outcome === "answered — Yes") {
       landsFill();
-      for (const x of w.state.desk?.projects || []) if ((x.id || x.project) === p.project) x.lands = landsView(p.project, x.lands.place, p.set);
+      for (const x of w.state.desk?.projects || []) {
+        if ((x.id || x.project) !== p.project) continue;
+        // The Desk's other settings (#1227, desk/settings_ask.rs): saved where their screen saves them.
+        if (p.set.kind === "model") x.model = p.set.model;
+        else if (p.set.kind === "away") x.away = { ...(x.away || {}), on: p.set.on, active: p.set.on, budget: p.set.budget, ended: "", since: w.now(), spent: 0 };
+        else if (!p.set.kind) x.lands = landsView(p.project, x.lands.place, p.set);
+      }
       w.changed(10);
     }
     return it;

@@ -18,7 +18,7 @@ pub(crate) struct Skill {
 pub(crate) const PLUGIN: &str = "cue-desk";
 
 pub(crate) const SKILLS: &[Skill] = &[
-    Skill { name: "landing", about: "Use before changing how work lands on the Desk or installing (LANDS:, WAY:, INSTALL:), or to unstick an item finishing, landing or waiting for a copy (LAND FIRST:, COPY FIRST:, TAKE COPY:, START:).", body: include_str!("lead_skills/landing.md") },
+    Skill { name: "landing", about: "Use before changing how work lands on the Desk or any Desk setting (model, machines, branch, Away), or installing (LANDS:, WAY:, INSTALL:), or to unstick an item finishing, landing or waiting for a copy (LAND FIRST:, COPY FIRST:, TAKE COPY:, START:).", body: include_str!("lead_skills/landing.md") },
     Skill { name: "machines", about: "Use before routing an item to another of the user's machines or another repository (ROUTE … on: / repo:), or keeping work on a branch off main (COPY:).", body: include_str!("lead_skills/machines.md") },
     Skill { name: "other-desks", about: "Use when work touches code another Desk on this repository may touch, or to talk with, move an item to, or disagree with another Desk's lead (HOLD:, UNHOLD:, TELL DESK:, TELL DESKS:, MOVE:, DISAGREE:), or to hand a problem you found in another project to the Desk that owns it (FINDING:).", body: include_str!("lead_skills/other_desks.md") },
     Skill { name: "pause-park", about: "Use before pausing, parking or resuming an item or the whole Desk, or keeping a session's context (PAUSE:, RESUME:, PARK:, UNPARK:, CONTEXT:).", body: include_str!("lead_skills/pause_park.md") },
