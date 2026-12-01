@@ -97,20 +97,9 @@ pub(crate) fn log_raw(machine: &str, line: &str) {
     }
 }
 
-/// Hand an event to Cue. A permission question waits for your answer (on its own thread) and sends it
-/// back to the machine; answered elsewhere, an empty answer lets the agent's own prompt stand. A tool call
-/// Ask me before checks waits the same way, for the answer the Mac's hook would give (hook::guard_answer):
-/// empty lets it run, else it's the agent's PreToolUse output.
-pub(super) fn handle(m: &Machine, id: &str, ev: Value) {
-    log(&m.name, id, &ev);
-    let Some(mut msg) = to_cue(&m.name, &ev) else { return };
-    // Nothing of a session cue-host runs: Cue hears it from the session directly. Ask me before's check excepted
-    // (only the hook makes it): Cue places it on the hosted session (hub/guard.rs `guarded`), whose log it has.
-    let hosted = ev["hosted"] == "1";
-    if hosted && ev["event"] != "guard" {
-        return;
-    }
-    // The session reads its log from a live copy on this Mac (machine_logs); the hooks carry on as well.
+/// The session reads its log from a live copy on this Mac (machine_logs); the hooks carry on as well. A hosted
+/// session's log Cue has already: no path.
+fn local_transcript(m: &Machine, ev: &Value, msg: &mut Value, hosted: bool) {
     if hosted {
         msg["transcript_path"] = json!("");
     } else if let Some(remote) = msg["transcript_path"].as_str().filter(|p| !p.is_empty()).map(str::to_string) {
@@ -124,6 +113,22 @@ pub(super) fn handle(m: &Machine, id: &str, ev: Value) {
         };
         msg["transcript_path"] = json!(local);
     }
+}
+
+/// Hand an event to Cue. A permission question waits for your answer (on its own thread) and sends it
+/// back to the machine; answered elsewhere, an empty answer lets the agent's own prompt stand. A tool call
+/// Ask me before checks waits the same way, for the answer the Mac's hook would give (hook::guard_answer):
+/// empty lets it run, else it's the agent's PreToolUse output.
+pub(super) fn handle(m: &Machine, id: &str, ev: Value) {
+    log(&m.name, id, &ev);
+    let Some(mut msg) = to_cue(&m.name, &ev) else { return };
+    // Nothing of a session cue-host runs: Cue hears it from the session directly. Ask me before's check excepted
+    // (only the hook makes it): Cue places it on the hosted session (hub/guard.rs `guarded`), whose log it has.
+    let hosted = ev["hosted"] == "1";
+    if hosted && ev["event"] != "guard" {
+        return;
+    }
+    local_transcript(m, &ev, &mut msg, hosted);
     let guard = msg["type"] == "guard";
     if msg["type"] != "ask" && !guard {
         if let Some(mut s) = crate::hook::connect(Duration::from_millis(800)) {

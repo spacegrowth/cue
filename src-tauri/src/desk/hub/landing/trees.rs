@@ -514,14 +514,9 @@ impl Hub {
         if onto.is_empty() {
             return self.land_wait(id, "The main checkout isn't on a branch");
         }
-        // Its Desk's finished work goes on another branch (#1190): that's the line it lands on, made from main if new.
-        let onto = if t.onto.is_empty() || t.in_place || it.remote.is_some() {
-            onto
-        } else {
-            match crate::desk::hub::landing::item_branch::onto_ready(&t.repo, &t.onto, &onto) {
-                Ok(()) => t.onto.clone(),
-                Err(e) => return self.land_wait(id, &e),
-            }
+        let onto = match self.land_line(id, &it, &t, onto) {
+            Ok(onto) => onto,
+            Err(landed) => return landed,
         };
         let Some(work) = snapshot(&t.path) else {
             self.finish_ask(id, "error", &format!("Cue can't read its copy at {}", t.path), "");
@@ -561,6 +556,18 @@ impl Hub {
             return Landed::Done;
         }
         self.land_tries(id, &it, &t, &onto, &base, &work, &words, &message)
+    }
+
+    /// The line item `id` lands on: its Desk's finished work goes on another branch (#1190), made from `main` (the main
+    /// checkout's branch) if new; else `main` itself. Waits when that branch can't be made ready.
+    fn land_line(&self, id: &str, it: &DeskItem, t: &ItemTree, main: String) -> Result<String, Landed> {
+        if t.onto.is_empty() || t.in_place || it.remote.is_some() {
+            return Ok(main);
+        }
+        match crate::desk::hub::landing::item_branch::onto_ready(&t.repo, &t.onto, &main) {
+            Ok(()) => Ok(t.onto.clone()),
+            Err(e) => Err(self.land_wait(id, &e)),
+        }
     }
 
     /// Item `id`'s work (`work`, from `base`) brought up to main line `onto` as it is, word-checked, made its commit,

@@ -14,12 +14,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 205 (3 sync) |
+| `#[tauri::command]` | 206 (3 sync) |
 | Lock declarations (static or field) | 138 |
 | Lock acquisitions | 337 |
 | Lock-graph edges | 65 |
 | Spawn sites | 99 |
-| External calls: fs / db / process / notify / login / socket | 645 / 478 / 81 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 646 / 478 / 82 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -55,6 +55,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `mcp_set` | async | `ipc/chat.rs::mcp_set` | ipc::with_hub |
 | `mcp_for_folder` | async | `ipc/chat.rs::mcp_for_folder` | ipc::blocking |
 | `mcp_set_folder` | async | `ipc/chat.rs::mcp_set_folder` | ipc::blocking |
+| `folders_existing` | async | `ipc/chat.rs::folders_existing` | ipc::blocking |
 | `folders_under` | async | `ipc/chat.rs::folders_under` | ipc::blocking |
 | `project_for_folder` | async | `ipc/chat.rs::project_for_folder` | ipc::blocking |
 | `mcp_restart` | async | `ipc/chat.rs::mcp_restart` | ipc::with_hub |
@@ -560,7 +561,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (645)
+### fs (646)
 
 | In | Call | Times |
 |---|---|---|
@@ -727,8 +728,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/lead/checks.rs::builds_this_cue` | Path::exists | 1 |
 | `desk/hub/lead/checks.rs::builds_this_cue` | read_to_string | 1 |
 | `desk/hub/lead/checks.rs::note_installed` | metadata | 1 |
-| `desk/hub/lead/mod.rs::desk_start_with_agent` | Path::is_dir | 1 |
-| `desk/hub/lead/mod.rs::desk_start_with_agent` | canonicalize | 1 |
+| `desk/hub/lead/mod.rs::desk_start_with_agent_model` | Path::is_dir | 1 |
+| `desk/hub/lead/mod.rs::desk_start_with_agent_model` | canonicalize | 1 |
 | `desk/hub/lead/run.rs::Hub::loop_folder` | Path::is_dir | 1 |
 | `desk/hub/lead/stop_lead.rs::Hub::spellings_of` | canonicalize | 2 |
 | `desk/hub/theirs/by_hunk.rs::own_by_hunk` | read_to_string | 1 |
@@ -893,6 +894,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/chat.rs::mcp_apply_for` | read | 1 |
 | `ipc/chat.rs::mcp_apply_for` | remove_file | 1 |
 | `ipc/chat.rs::mcp_apply_for` | write | 1 |
+| `ipc/chat.rs::still_here` | Path::is_dir | 1 |
 | `ipc/chat.rs::subfolders` | Path::is_dir | 1 |
 | `ipc/chat.rs::subfolders` | read_dir | 1 |
 | `ipc/docs.rs::doc_writer` | Path::canonicalize | 2 |
@@ -1556,7 +1558,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (81)
+### process (82)
 
 | In | Call | Times |
 |---|---|---|
@@ -1575,6 +1577,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/pr.rs::Hub::gh` | (program computed) | 1 |
 | `desk/hub/landing/pr.rs::Hub::net_git` | (program computed) | 1 |
 | `desk/hub/landing/remote_item.rs::Hub::fetch_from_machine` | (program computed) | 1 |
+| `desk/lands.rs::onto_ok` | git | 1 |
 | `desk/lands.rs::run_steps_seen` | (program computed) | 1 |
 | `desk/look.rs::Git::run` | (program computed) | 1 |
 | `desk/look.rs::github` | (program computed) | 2 |
