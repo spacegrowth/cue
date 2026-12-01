@@ -434,6 +434,43 @@ fn a_host_that_comes_back_without_the_session_pauses_it_and_says_what_was_held_w
     assert_eq!(heard_times(&fake, "go"), 0);
 }
 
+/// A host that lost records Cue had seen numbers its next ones at or below where Cue has read, so the session's exit
+/// is passed over and it stays running here while the host has it ended: every message refused (#1206). The check
+/// against the host catches it: it's said to have exited, and a message starts it again.
+#[test]
+fn an_exit_cue_missed_is_caught_by_checking_with_the_host() {
+    let p = host("missed");
+    let fake = FakeClaude::new().wait_for("never");
+    let hosts = cue(&p);
+    let (sid, _, rx) = running_session(&hosts, &fake);
+    hosts.read_ahead(&sid, 5);
+    hosts.close_in_host(&sid);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(hosts.running(&sid), "its exit was passed over: still running here");
+    hosts.check_now();
+    until_event(&rx, |e| matches!(e, HostedEvent::Exited { .. }));
+    assert!(!hosts.running(&sid), "ended here too: a message starts it again");
+}
+
+/// The same after the host died and a fresh one came up in its place: it has the session, ended with the host that
+/// ran it, and that exit is numbered where Cue had already read. Once the connection is back, it shows ended.
+#[test]
+fn a_fresh_host_whose_exit_is_numbered_below_where_cue_read_still_pauses_the_session() {
+    let p = host("renumbered");
+    let fake = FakeClaude::new().wait_for("never");
+    let hosts = cue_coming_back(&p);
+    let (sid, _, rx) = running_session(&hosts, &fake);
+    hosts.read_ahead(&sid, 5);
+    hosts.drop_connection();
+    until("the connection is down", || !hosts.connected());
+    let sock = p.home.join("host.sock");
+    std::fs::remove_file(&sock).unwrap();
+    serve_on(&p.home, &sock);
+    until_event(&rx, |e| matches!(e, HostedEvent::Exited { .. }));
+    assert!(hosts.connected(), "made again");
+    assert!(!hosts.running(&sid), "paused: a message starts it again");
+}
+
 /// A Codex session started new is kept under an id of Cue's, then named; resumed later it runs under its own id, so
 /// two files claim it, and the first one's run is over. A Cue that starts again picks up the one that runs.
 #[test]

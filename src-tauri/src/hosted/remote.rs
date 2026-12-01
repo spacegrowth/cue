@@ -173,6 +173,28 @@ impl Remote {
         }
     }
 
+    /// Set right by what its host says of it now (#1206). Its exit can be missed: a host that lost records numbers
+    /// the ones after at or below where Cue has read, so Cue passes them over, its `Exited` among them, and the
+    /// session stays running here while the host has it ended (every message refused). A host that has fewer
+    /// records than Cue has read gets Cue's place set back to its last, so what it keeps next isn't passed over too.
+    /// Once Cue has read all it has and it isn't running there, it's said to have exited, as its record would have.
+    /// True when that was so.
+    pub(super) fn match_host(&self, info: &cue_host::proto::SessionInfo) -> bool {
+        if info.last_seq < self.seq() {
+            eprintln!("cue: cue-host has {}'s records to {} only, Cue had read to {}: read from there", self.host_id, info.last_seq, self.seq());
+            self.set_cursor(info.last_seq);
+        }
+        // Records not handled yet: its exit, if it's there, is on its way.
+        if info.running || self.seq() < info.last_seq || !self.running.swap(false, Ordering::SeqCst) {
+            return false;
+        }
+        eprintln!("cue: {} isn't running in cue-host, but its exit never reached Cue: said now", self.host_id);
+        if !self.closing.load(Ordering::SeqCst) {
+            self.driver.exited(info.code);
+        }
+        true
+    }
+
     /// One record, once: its line made sense of (and any reply written), Cue's own line read back, its exit said.
     /// One whose handling panics (#1207) is said in the log and passed over: the session's records go on, and its
     /// place moves past it, so a Cue that starts again doesn't read it again and stop there each time.

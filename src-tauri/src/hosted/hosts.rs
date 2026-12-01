@@ -35,6 +35,8 @@ use std::time::{Duration, Instant};
 const RETRY_EVERY: Duration = Duration::from_secs(30);
 /// How often older hosts are looked at, to stop each once it runs nothing.
 const DRAIN_EVERY: Duration = Duration::from_secs(15);
+/// How often each session is checked against its host (`check_all`), for an exit Cue missed (#1206).
+const CHECK_EVERY: Duration = Duration::from_secs(60);
 
 pub(super) type Remotes = Arc<Mutex<HashMap<String, Arc<Remote>>>>;
 type Olds = Arc<Mutex<Vec<OldHost>>>;
@@ -67,6 +69,7 @@ impl Hosts {
         let old: Olds = Arc::new(Mutex::new(older_builds::find(&root, &home)));
         let hosts = Hosts { home, serve, link: Mutex::new(None), failed_at: Mutex::new(None), old, direct: Running::default(), remotes: Arc::default(), seen, machines: OnMachines::default() };
         hosts.link();
+        check_every(&hosts.remotes);
         hosts
     }
 
@@ -220,6 +223,27 @@ impl Hosts {
         }
     }
 
+    /// What Cue has read of session `sid` set `ahead` records past where it is, as if its host had lost that many
+    /// records Cue saw (its next ones are then numbered where Cue has read: #1206).
+    #[cfg(test)]
+    pub(super) fn read_ahead(&self, sid: &str, ahead: u64) {
+        let r = self.remote(sid).unwrap();
+        r.set_cursor(r.seq() + ahead);
+    }
+
+    /// Session `sid` closed in its host by something other than Cue: its exit comes as a record, as any exit's does.
+    #[cfg(test)]
+    pub(super) fn close_in_host(&self, sid: &str) {
+        let r = self.remote(sid).unwrap();
+        r.link.request(json!({ "op": "close", "session": r.host_id })).unwrap();
+    }
+
+    /// The check that runs every CHECK_EVERY, now.
+    #[cfg(test)]
+    pub(super) fn check_now(&self) {
+        check_all(&self.remotes);
+    }
+
     /// Whether it's connected to its own build's host now.
     #[cfg(test)]
     pub(super) fn connected(&self) -> bool {
@@ -267,19 +291,71 @@ pub(super) fn rejoin_when_back(link: &Arc<HostLink>, remotes: &Remotes) {
 /// Session `r`, its connection made again: attached after what it's read, then what was held for it sent. A host
 /// that no longer has it (it died, and this is a fresh one) took its agent with it: it's let go, said to have exited
 /// (it shows paused, and a message starts it again), and what was held for it said not taken.
+/// Before it attaches, it's set right by what that host says of it (`Remote::match_host`): a fresh host in the same
+/// place has it ended, and may number that exit where Cue had already read, so attaching alone would never bring it.
 fn back(remotes: &Remotes, r: &Arc<Remote>) {
+    let info = older_builds::hello(&r.link).ok().and_then(|h| h.sessions.into_iter().find(|s| s.session == r.host_id));
+    if info.is_some_and(|i| r.match_host(&i)) {
+        r.drop_pending("its agent had stopped; send it again to start it");
+    }
     match r.attach() {
         Ok(()) => r.flush(),
         Err(Failed::Refused(e)) => {
             eprintln!("cue: cue-host no longer has {} ({e}): its agent went with the host it ran on", r.host_id);
-            take_remote(remotes, &r.driver.session_id());
-            r.drop_pending("its agent stopped when cue-host did; send it again to start it");
-            if r.running.swap(false, Ordering::SeqCst) {
-                r.driver.exited(None);
-            }
+            gone(remotes, r, "its agent stopped when cue-host did; send it again to start it");
         }
         // Dropped again already: this is done again once it's back.
         Err(Failed::Unreachable(e)) => eprintln!("cue: couldn't attach {} again: {e}", r.host_id),
+    }
+}
+
+/// Session `r` let go, its host having lost it: what was held for it said not taken (`why`), and, if it ran, said to
+/// have exited (it shows paused, and a message starts it again).
+fn gone(remotes: &Remotes, r: &Arc<Remote>, why: &str) {
+    take_remote(remotes, &r.driver.session_id());
+    r.drop_pending(why);
+    if r.running.swap(false, Ordering::SeqCst) {
+        r.driver.exited(None);
+    }
+}
+
+/// Every CHECK_EVERY, each session checked against its host (`check_all`), while Cue has sessions to check.
+fn check_every(remotes: &Remotes) {
+    let all = Arc::downgrade(remotes);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(CHECK_EVERY);
+        let Some(all) = all.upgrade() else { return };
+        check_all(&all);
+    });
+}
+
+/// Each session Cue has running set right by what its host says now (#1206): one the host has ended, whose exit
+/// never reached Cue, said to have exited; one the host no longer has at all, let go. A host whose connection is
+/// down is left out (its sessions are set right once it's back: `back`), and each host is asked once.
+pub(super) fn check_all(remotes: &Remotes) {
+    let running: Vec<Arc<Remote>> = crate::locking::lock(remotes, "hosts: sessions").values().filter(|r| r.running.load(Ordering::SeqCst)).cloned().collect();
+    let mut links: Vec<Arc<HostLink>> = vec![];
+    for r in &running {
+        if r.link.connected() && !links.iter().any(|l| Arc::ptr_eq(l, &r.link)) {
+            links.push(r.link.clone());
+        }
+    }
+    for link in links {
+        // Asked with no lock held: a question to a host.
+        let Ok(hello) = older_builds::hello(&link) else { continue };
+        for r in running.iter().filter(|r| Arc::ptr_eq(&r.link, &link)) {
+            match hello.sessions.iter().find(|s| s.session == r.host_id) {
+                Some(info) => {
+                    if r.match_host(info) {
+                        r.drop_pending("its agent had stopped; send it again to start it");
+                    }
+                }
+                None => {
+                    eprintln!("cue: cue-host no longer has {}: its agent went with the host it ran on", r.host_id);
+                    gone(remotes, r, "its agent stopped when cue-host did; send it again to start it");
+                }
+            }
+        }
     }
 }
 
