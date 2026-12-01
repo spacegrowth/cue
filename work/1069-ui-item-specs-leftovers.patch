@@ -1,0 +1,639 @@
+diff --git a/tests/ui/specs/crew-chat-same.spec.mjs b/tests/ui/specs/crew-chat-same.spec.mjs
+index 6bc0da8c91..2b6f5db686 100644
+--- a/tests/ui/specs/crew-chat-same.spec.mjs
++++ b/tests/ui/specs/crew-chat-same.spec.mjs
+@@ -14,8 +14,10 @@ test("a crew member's header, tabs and box match a Desk session's", async ({ pag
+       items: [{ t: "say", text: "Done: the search field stays centred.", at_ms: now - 60000 }] }] };
+   }, [now, meta]);
+ 
+-  // A Desk session's chat: its header and tab row.
+-  await page.evaluate(() => deskShow({ kind: "chat", sid: "lead" }));
++  // A Desk session's chat: its header and tab row. Not the lead's: opening the lead's sid goes back to the lead's own
++  // page (desk/act.js deskShow), whose tab row is the lead's look (.dk-tab, chat/tabs.js CHAT_TAB_LOOKS.lead), not a
++  // session's; host is a session on this Desk.
++  await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
+   const sessHead = page.locator(".dk-right .dkh").first();
+   await expect(sessHead.locator(".dkh-m .ap-meta")).toContainText("Opus 5.5");
+   const sessTabs = await page.locator(".dk-right .dkn-stabs .dkn-stab").allInnerTexts();
+@@ -74,5 +76,6 @@ test("a crew member's chat shows its steps as bullets when Bullets with a clock
+   await expect(chat.locator(".bul-row .stx-line")).toHaveCount(0);
+   await chat.locator(".bul-row .bul-n").click();
+   await expect(chat.locator(".bul-row .stx-line")).toHaveCount(2);
+-  await expect(chat.locator(".bg-view-reply")).toContainText("Done: the search field stays centred.");
++  // Its answer (the brief its lead asked it is a .bg-view-reply too, at the chat's head, since #689).
++  await expect(chat.locator('.bg-view-reply[data-key="reply"]')).toContainText("Done: the search field stays centred.");
+ });
+diff --git a/tests/ui/specs/desk-check-line.spec.mjs b/tests/ui/specs/desk-check-line.spec.mjs
+index f31abbb6d4..f5497f56f5 100644
+--- a/tests/ui/specs/desk-check-line.spec.mjs
++++ b/tests/ui/specs/desk-check-line.spec.mjs
+@@ -8,9 +8,14 @@ import { statusOf } from "./desk.mjs";
+ const patchItem = (cue, id, patch) => cue.change((st, [k, p]) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === k), p); }, [id, patch]);
+ const patchCheck = (cue, id, patch) => cue.change((st, [k, p]) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").checks.find((c) => c.id === k), p); }, [id, patch]);
+ 
+-/** The bar over the opened item's chat, and its line of what to try. */
+-const bar = (page) => page.locator(".dk-right .dkn-ib");
+-const see = (page) => bar(page).locator(".dkn-ibsee");
++/** The How to check bar at the opened item's chat foot (8bdfd866d7 #865: what to try moved there from the bar over
++ *  the chat; f722440dec #883: Looks right and Send back with it), its rows' words (Try; or Where, Do, Expect) by their
++ *  key, its one-line form (Nothing to try, Nothing said what to try) and its buttons. */
++const bar = (page) => page.locator(".dk-right .dkn-hc");
++const keys = (page) => bar(page).locator(".dkn-hcl .dkn-hck");
++const vals = (page) => bar(page).locator(".dkn-hcl > span:not(.dkn-hck)");
++const line = (page) => bar(page).locator(".dkn-hcw");
++const btns = (page) => bar(page).locator(".dkn-hcb button");
+ 
+ async function openChecked(page, cue, patch) {
+   await cue.open("desk");
+@@ -22,11 +27,13 @@ async function openChecked(page, cue, patch) {
+ 
+ test("an item installed is Ready to check on its row, and its bar says what to try (#436)", async ({ page, cue }) => {
+   const { row } = await openChecked(page, cue, {});
+-  await expect(statusOf(page, "d2")).toHaveText("Ready to check");
++  // Its row's sentence (#896: no short Now words): in the app since when, and what to try.
++  await expect(statusOf(page, "d2")).toHaveText(/^In the app since \S+ · Try: Quick phrases sit at the right of Send/);
+   await expect(row.locator(".dk-ok")).toHaveAttribute("aria-label", "Looks right");
+   // Its session said nothing of what to try: its You'll see.
+   await row.click();
+-  await expect(see(page)).toHaveText("Try: Quick phrases sit at the right of Send; More opens the rest.");
++  await expect(keys(page)).toHaveText(["Try"]);
++  await expect(vals(page)).toHaveText(["Quick phrases sit at the right of Send; More opens the rest."]);
+   await expect(bar(page).locator("[title]")).toHaveCount(0);
+ });
+ 
+@@ -36,50 +43,55 @@ test("an item not in the installed app yet says Waiting for install, and turns t
+   // Its work changed after the running Cue was installed: nothing to try yet.
+   await patchCheck(cue, "d2", { edited: 1793984400000 + 60000, at: 1793984400000 + 60000 });
+   const row = page.locator('.dk-items [data-desk-item="d2"]');
+-  await expect(statusOf(page, "d2")).toHaveText("Waiting for install");
++  await expect(statusOf(page, "d2")).toHaveText(/^Waiting for install/);
+   await expect(row.locator(".dk-ok")).toHaveCount(0);
+   // The install finishes: the hub says so, and the row changes with nothing pressed.
+   const at = await page.evaluate(() => now());
+   await patchItem(cue, "d2", { finish: { step: "checked", at, commit: "c71e0b4" } });
+-  await expect(statusOf(page, "d2")).toHaveText("Ready to check");
++  await expect(statusOf(page, "d2")).toHaveText(/^In the app since \S+ · Try: /);
+   await expect(row.locator(".dk-ok")).toHaveCount(1);
+ });
+ 
+ test("a Try line from its session: on its bar, with Looks right and Send back (#526)", async ({ page, cue }) => {
+   const { row } = await openChecked(page, cue, { check: { kind: "try", text: "open any item waiting on you; the top line says what to do" } });
+   await row.click();
+-  await expect(see(page)).toHaveText("Try: open any item waiting on you; the top line says what to do");
+-  await expect(see(page).locator("b")).toHaveText("Try:");
+-  await expect(bar(page).locator(".dkn-ibacts button")).toHaveText(["Looks right", "Send back"]);
++  await expect(keys(page)).toHaveText(["Try"]);
++  await expect(vals(page)).toHaveText(["open any item waiting on you; the top line says what to do"]);
++  await expect(btns(page)).toHaveText(["Looks right", "Send back"]);
+   await expect(bar(page).locator("[title]")).toHaveCount(0);
+   await bar(page).getByRole("button", { name: "Looks right" }).click();
+-  await expect(bar(page).locator(".dk-soon")).toContainText("Done");
++  // Done · Undo takes Looks right's place at the head's right while the bar goes (deskCItemBar, deskCHowTo).
++  await expect(page.locator(".dk-right .dkh .dk-soon")).toContainText("Done");
++  await expect(bar(page)).toHaveCount(0);
+ });
+ 
+ test("a Nothing to try line from its session, on its bar (#526, #668)", async ({ page, cue }) => {
+   const { row } = await openChecked(page, cue, { check: { kind: "nothing", text: "tests passed, close it" } });
+   await row.click();
+-  await expect(see(page)).toHaveText("Nothing to try: tests passed, close it");
+-  await expect(see(page).locator("b")).toHaveText("Nothing to try:");
+-  await expect(bar(page).locator(".dkn-ibacts button")).toHaveText(["Looks right", "Send back"]);
++  await expect(line(page).locator("b")).toHaveText("Ready to check · Nothing to try");
++  await expect(line(page).locator("b + span")).toHaveText("tests passed, close it");
++  await expect(btns(page)).toHaveText(["Looks right", "Send back"]);
+ });
+ 
+-// Three steps someone new can follow (#668): Where, Do, Expect; the bar's one line is the Do and where.
++// Three steps someone new can follow (#668): Where, Do, Expect, a row each on the bar (8bdfd866d7, #865).
+ const steps = { kind: "try", text: "pick a machine, close and reopen", where: "Desk settings", do: "pick a machine, close and reopen", expect: "it's still picked" };
+ 
+ test("three steps from its session: the Do and where on its bar (#668)", async ({ page, cue }) => {
+   const { row } = await openChecked(page, cue, { check: steps });
+   await row.click();
+-  await expect(see(page)).toHaveText("Try: pick a machine, close and reopen · Desk settings");
+-  await expect(bar(page).locator(".dkn-ibacts button")).toHaveText(["Looks right", "Send back"]);
++  await expect(keys(page)).toHaveText(["Where", "Do", "Expect"]);
++  await expect(vals(page)).toHaveText(["Desk settings", "pick a machine, close and reopen", "it's still picked"]);
++  await expect(btns(page)).toHaveText(["Looks right", "Send back"]);
+ });
+ 
+ test("no line from its session: its You'll see to try, else that nothing said what to try (#526)", async ({ page, cue }) => {
+   const { row } = await openChecked(page, cue, {});
+   await row.click();
+-  await expect(see(page)).toHaveText("Try: Quick phrases sit at the right of Send; More opens the rest.");
++  await expect(keys(page)).toHaveText(["Try"]);
++  await expect(vals(page)).toHaveText(["Quick phrases sit at the right of Send; More opens the rest."]);
+   // No You'll see either.
+   await patchItem(cue, "d2", { see: "" });
+-  await expect(see(page)).toHaveText("Nothing said what to try: Send back to ask its session");
+-  await expect(bar(page).locator(".dkn-ibacts button")).toHaveText(["Looks right", "Send back"]);
++  await expect(line(page).locator("b")).toHaveText("Ready to check · Nothing said what to try");
++  await expect(line(page).locator("b + span")).toHaveText("Send back to ask its session");
++  await expect(btns(page)).toHaveText(["Looks right", "Send back"]);
+ });
+diff --git a/tests/ui/specs/desk-check-still.spec.mjs b/tests/ui/specs/desk-check-still.spec.mjs
+index 151c6d7ad3..3e62b5b006 100644
+--- a/tests/ui/specs/desk-check-still.spec.mjs
++++ b/tests/ui/specs/desk-check-still.spec.mjs
+@@ -3,12 +3,13 @@
+ // Looks right's moment its row folds shut and the rows under it slide up, never jump.
+ import { test, expect, openDesk } from "./cue.mjs";
+ 
+-/** Where everything round item `id` sits: every other row in Items and Done today, the item's bar's height, and the
+- *  chat under it (its top edge and its last message). */
++/** Where everything round item `id` sits: every other row in Items and Done today, the item's head's height (its bar
++ *  is its head since #865, 8bdfd866d7: Looks right and Send back in the How to check bar at the chat's foot, f722440dec
++ *  #883, Done · Undo at the head's right), and the chat under it (its top edge and its last message). */
+ const around = (page, id) => page.evaluate((id) => {
+   const top = (el) => Math.round(el.getBoundingClientRect().top);
+   const rows = [...document.querySelectorAll(".dkn-items .dk-it[data-desk-item], .dkn-items .dkn-nx[data-desk-item]")].filter((el) => el.dataset.deskItem !== id).map((el) => `${el.dataset.deskItem}@${top(el)}`);
+-  const bar = document.querySelector(".dk-right .dkn-sp .dkn-ib"), chat = document.querySelector(".dk-right .dkn-sp .dk-chat");
++  const bar = document.querySelector(".dk-right .dkn-sp .dkh"), chat = document.querySelector(".dk-right .dkn-sp .dk-chat");
+   return { rows, bar: bar && Math.round(bar.getBoundingClientRect().height), chat: chat && top(chat), last: chat?.lastElementChild && top(chat.lastElementChild) };
+ }, id);
+ 
+@@ -40,12 +41,12 @@ test("Looks right on an opened item: Done · Undo for 1.2 s with nothing round i
+   await pause(page);
+   const row = page.locator('.dkn-items .dkn-row[data-desk-item="d2"]'), under = page.locator('.dkn-items .dkn-row[data-desk-item="d1"]');
+   await row.locator(".dkn-tt").click();
+-  const bar = page.locator(".dk-right .dkn-sp .dkn-ib");
+-  await expect(bar).toHaveClass(/\bcheck\b/);
++  const bar = page.locator(".dk-right .dkn-sp .dkh"), how = page.locator(".dk-right .dkn-sp .dkn-hc");
++  await expect(how).toBeVisible();
+   const opened = await around(page, "d2"), h = (await row.boundingBox()).height, below = (await under.boundingBox()).y;
+   const tall = below - (await row.boundingBox()).y;   // the row with what's between it and the next
+ 
+-  await bar.locator('[data-desk-act="looks_right"]').click();
++  await how.locator('[data-desk-act="looks_right"]').click();
+   await expect(bar.locator(".dk-soon")).toHaveText("Done · Undo · back to check");
+   await page.clock.runFor(1100);
+   expect(await around(page, "d2")).toEqual(opened);
+@@ -71,7 +72,7 @@ test("Looks right on an opened item: Done · Undo for 1.2 s with nothing round i
+   await expect(row).toHaveCount(0);
+   expect((await under.boundingBox()).y).toBeCloseTo(below - tall, 0);
+   // The opened item's bar kept its height as it turned done; how it went is where what to try was.
+-  await expect(bar.locator(".dkn-ibsee")).toHaveText("Looked right · Undo · back to check");
++  await expect(page.locator(".dk-right .dkn-sp .dkn-ibsee")).toHaveText("Looked right · Undo · back to check");
+   expect((await around(page, "d2")).bar).toBe(opened.bar);
+ });
+ 
+@@ -139,10 +140,11 @@ test("Send back on an opened item moves no row in Items or Done today", async ({
+   await cue.open("desk");
+   await openDesk(page);
+   await page.locator('.dkn-items .dkn-row[data-desk-item="d2"] .dkn-tt').click();
+-  const bar = page.locator(".dk-right .dkn-sp .dkn-ib");
+-  await expect(bar).toHaveClass(/\bcheck\b/);
++  // Send back is in the How to check bar at the chat's foot (f722440dec, #883).
++  const how = page.locator(".dk-right .dkn-sp .dkn-hc");
++  await expect(how).toBeVisible();
+   const { rows } = await around(page, "d2");
+-  await bar.locator('[data-desk-act="send_back"]').click();
++  await how.locator('[data-desk-act="send_back"]').click();
+   await expect(page.locator(".dk-right .dkn-ibback textarea")).toHaveCount(1);
+   expect((await around(page, "d2")).rows).toEqual(rows);
+   await page.locator(".dk-right .dkn-ibback textarea").fill("The arrows still skip one");
+diff --git a/tests/ui/specs/desk-crew-small.spec.mjs b/tests/ui/specs/desk-crew-small.spec.mjs
+index 48d58f1d54..8b13e45b03 100644
+--- a/tests/ui/specs/desk-crew-small.spec.mjs
++++ b/tests/ui/specs/desk-crew-small.spec.mjs
+@@ -6,7 +6,8 @@ import { test, expect, openDesk } from "./cue.mjs";
+ const fit = (page) => page.evaluate(() => {
+   const r = (el) => { const b = el.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom) }; };
+   const card = document.querySelector(".dk-right"), box = card.querySelector(".dkn-crew .composer");
+-  const send = [...box.querySelectorAll("button")].find((b) => b.textContent.trim() === "Send");
++  // Its Send (button.send): it reads Queue while the lead it writes to works (f7f2492614, every box gains Queue).
++  const send = box.querySelector("button.send");
+   return { card: r(card), box: r(box), send: r(send), scrolled: document.documentElement.scrollTop };
+ });
+ 
+diff --git a/tests/ui/specs/desk-earlier-leads.spec.mjs b/tests/ui/specs/desk-earlier-leads.spec.mjs
+index 702eeefa00..ff06ae6f27 100644
+--- a/tests/ui/specs/desk-earlier-leads.spec.mjs
++++ b/tests/ui/specs/desk-earlier-leads.spec.mjs
+@@ -65,15 +65,16 @@ test("the new lead's first reply, to the hand-off that started it, stays in its
+   await cue.override("session_log_page", () => []);
+   await cue.override("transcript_page", () => []);
+   await cue.override("session_log", () => []);
+-  await cue.override("desk_lead_before", ({ sid }) => (sid === "lead" ? { sid: "l23", name: "cue-desk-lead-23", at_ms: t - 2e3, handoff: true, count: 0, first_ms: 0, last_ms: 0, note: "HANDOFF-865e2bf4.md", cwd: "/tmp" } : null));
+-  await cue.change((st) => {
++  await cue.override("desk_lead_before", ({ sid }, t) => (sid === "lead" ? { sid: "l23", name: "cue-desk-lead-23", at_ms: t - 2e3, handoff: true, count: 0, first_ms: 0, last_ms: 0, note: "HANDOFF-865e2bf4.md", cwd: "/tmp" } : null), t);
++  // `t` goes in as the page's argument: these functions run in the page, not here.
++  await cue.change((st, t) => {
+     st.sessions.find((s) => s.session_id === "lead").thread = [
+       { role: "you", text: "Carry on from the previous session's hand-off.\n\nRead its hand-off note at /tmp/HANDOFF-865e2bf4.md. Check it against git status, the branch and the files it names, and say briefly what still matches and what doesn't.", cue: true, kind: "handoff", at_ms: t },
+       { role: "agent", text: "The hand-off note still matches what's here: main is at the installed commit, and three items wait for your check.", at_ms: t + 15e3 },
+       { role: "you", text: "Why did the hand-off happen?", at_ms: t + 3600e3 },
+       { role: "agent", text: "Cue asked for it: the old lead had grown past the Desk's mark.", at_ms: t + 3600e3 + 20e3 },
+     ];
+-  });
++  }, t);
+   await openDesk(page);
+   const chat = page.locator(".dk-chat");
+   const band = chat.locator(".dk-hoff");
+diff --git a/tests/ui/specs/desk-item-pause.spec.mjs b/tests/ui/specs/desk-item-pause.spec.mjs
+index 85b43b3040..3cc6f3fb70 100644
+--- a/tests/ui/specs/desk-item-pause.spec.mjs
++++ b/tests/ui/specs/desk-item-pause.spec.mjs
+@@ -40,7 +40,7 @@ test("its page's ⋯: Pause while at work, Resume while paused, and it says you
+   await items.first().click();
+   await cue.called("desk_item_act", { id: "d5", act: "pause" });
+   await expect(band(page, "paused")).toContainText(TITLE);
+-  await expect(side.locator(".dkn-smeta")).toContainText("Paused");
++  await expect(side.locator(".dkh-st")).toHaveText("Paused");   // where it stands, in the header since #865 (a1c241a979); its quiet line says who has it
+   await openMore(side);
+   await expect(items).toHaveText(["Resume"]);
+   await items.first().click();
+diff --git a/tests/ui/specs/desk-lead-acts-lines.spec.mjs b/tests/ui/specs/desk-lead-acts-lines.spec.mjs
+index 0caa470f68..fd03b80a3b 100644
+--- a/tests/ui/specs/desk-lead-acts-lines.spec.mjs
++++ b/tests/ui/specs/desk-lead-acts-lines.spec.mjs
+@@ -34,7 +34,8 @@ test("START, CLOSE, PARK, UNPARK and a whole-Desk PAUSE show as short lines, no
+   await expect(act.locator(".dk-ln.open .mg-full")).toContainText("the owner sent it back and is waiting; it's a Desk reliability bug");
+   await expect(page.locator(".dk-board [title]")).toHaveCount(0);
+   await act.locator('.dk-ln [data-desk-chk-item="d2"]').first().click();
+-  await expect(page.locator(".dk-right .dkn-sp .dkn-ib")).toBeVisible();
++  // Its head over its chat, since #865 (a1c241a979) the item's bar.
++  await expect(page.locator(".dk-right .dkn-sp .dkh-k")).toHaveText("Feature #d2");
+   await expect(page.locator('.dkn-card .dkn-row.on[data-desk-item="d2"]')).toHaveCount(1);
+ });
+ 
+diff --git a/tests/ui/specs/desk-lead-note.spec.mjs b/tests/ui/specs/desk-lead-note.spec.mjs
+index a47647cec8..ad8bb8eaad 100644
+--- a/tests/ui/specs/desk-lead-note.spec.mjs
++++ b/tests/ui/specs/desk-lead-note.spec.mjs
+@@ -34,7 +34,8 @@ test("a NOTE is a small card: who it went to and which item, the message under i
+   if (process.env.SHOT_DIR) await card.screenshot({ path: `${process.env.SHOT_DIR}/note-card.png` });
+   // Its item number opens the item.
+   await card.locator('[data-desk-chk-item="d2"]').click();
+-  await expect(page.locator(".dk-right .dkn-sp .dkn-ib")).toBeVisible();
++  // Its head over its chat, since #865 (a1c241a979) the item's bar.
++  await expect(page.locator(".dk-right .dkn-sp .dkh-k")).toHaveText("Feature #d2");
+   await expect(page.locator('.dkn-card .dkn-row.on[data-desk-item="d2"]')).toHaveCount(1);
+ });
+ 
+diff --git a/tests/ui/specs/desk-quick.spec.mjs b/tests/ui/specs/desk-quick.spec.mjs
+index 6639638513..34014b3640 100644
+--- a/tests/ui/specs/desk-quick.spec.mjs
++++ b/tests/ui/specs/desk-quick.spec.mjs
+@@ -2,10 +2,6 @@
+ // message, the way the page's Send would; what you'd typed stays in the box, and a double click sends it once (#477).
+ import { test, expect, openDesk } from "./cue.mjs";
+ 
+-/** What the item page's Send sent, by any of its ways (a note to its holder, sent back, or to the lead). */
+-const sentTexts = async (cue) => [...await cue.calls("desk_item_act"), ...await cue.calls("desk_send")]
+-  .map((c) => c.args.text || "").filter((t) => t && !/^(seen|open)$/.test(t));
+-
+ async function openItem(cue, page, kind = "task") {
+   await cue.open("desk");
+   await cue.change((st, type) => {
+@@ -17,58 +13,18 @@ async function openItem(cue, page, kind = "task") {
+   await page.locator('[data-desk-item="d2"]').click();
+ }
+ 
++// An item's page has no quick phrases over its box since #883 (f0e9c8e088): its box is for words about the item, Looks
++// right and Send back are in its How to check bar. The lead's box keeps them.
+ for (const [kind, scheme] of [["task", "light"], ["feature", "dark"], ["bug", "light"]]) {
+-  test(`a ${kind} page's quick phrase sends at once, on its own (${scheme})`, async ({ cue, page }) => {
++  test(`a ${kind} page's box has no quick phrases; the lead's box keeps them (${scheme})`, async ({ cue, page }) => {
+     await page.emulateMedia({ colorScheme: scheme });
+     await openItem(cue, page, kind);
+-    const quick = page.locator(".dk-right .foot:not(.held) .composer .quick .qp");
+-    await expect(quick).toHaveText(["go ahead", "show me"]);
+-    // Over the box, not under it.
+-    // (Both measured at one moment: the page can redraw between two separate reads.)
+-    const gap = () => page.evaluate(() => {
+-      const q = document.querySelector(".dk-right .foot:not(.held) .composer .quick"), row = document.querySelector(".dk-right .foot:not(.held) .composer .field-row");
+-      return q && row ? row.getBoundingClientRect().top + 1 - q.getBoundingClientRect().bottom : null;
+-    });
+-    await expect.poll(gap).not.toBeNull();
+-    expect(await gap()).toBeGreaterThanOrEqual(0);
+-    // Its words readable on the page in either theme.
+-    const colors = () => page.evaluate(() => { const b = document.querySelector(".dk-right .foot:not(.held) .composer .quick .qp"), c = b && getComputedStyle(b); return c?.color ? [c.color, c.backgroundColor] : null; });
+-    await expect.poll(colors).not.toBeNull();
+-    const [fg, bg] = await colors();
+-    expect(fg).toBeTruthy();
+-    expect(fg).not.toBe(bg);
+-    await quick.nth(1).click();
+-    await expect.poll(() => sentTexts(cue)).toEqual(["show me"]);
+-    await expect(page.locator(".dk-right .foot:not(.held) .composer textarea")).toHaveValue("");
++    await expect(page.locator(".dk-right .dkn-sp .dkh")).toHaveCount(1);
++    await expect(page.locator(".dk-right .foot:not(.held) .composer textarea")).toBeVisible();
++    await expect(page.locator(".dk-right .foot:not(.held) .composer .quick .qp")).toHaveCount(0);
+   });
+ }
+ 
+-test("an item page's quick phrase, double clicked: sent once, nothing in the box", async ({ cue, page }) => {
+-  await openItem(cue, page);
+-  await page.locator('.dk-right .foot:not(.held) .composer .qp[data-phrase="go ahead"]').dblclick();
+-  await expect.poll(() => sentTexts(cue)).toEqual(["go ahead"]);
+-  await page.waitForTimeout(300);
+-  expect(await sentTexts(cue)).toEqual(["go ahead"]);
+-  await expect(page.locator(".dk-right .foot:not(.held) .composer textarea")).toHaveValue("");
+-});
+-
+-test("an item page's quick phrase with words typed in the box: only the phrase goes, the words stay as they were", async ({ cue, page }) => {
+-  await openItem(cue, page);
+-  const box = page.locator(".dk-right .foot:not(.held) .composer textarea");
+-  await box.fill("the header, and");
+-  await page.locator('.dk-right .foot:not(.held) .composer .qp[data-phrase="show me"]').click();
+-  await expect.poll(() => sentTexts(cue)).toEqual(["show me"]);
+-  await expect(box).toHaveValue("the header, and");
+-  // Clicked again later: sent again on its own, never stacked in the box.
+-  await page.waitForTimeout(1600);
+-  await page.locator('.dk-right .foot:not(.held) .composer .qp[data-phrase="show me"]').click();
+-  await expect.poll(() => sentTexts(cue)).toEqual(["show me", "show me"]);
+-  await expect(box).toHaveValue("the header, and");
+-  // Its own Send still sends what's typed.
+-  await page.locator(".dk-right .foot:not(.held) .composer [data-desk-send]").click();
+-  await expect.poll(() => sentTexts(cue)).toEqual(["show me", "show me", "the header, and"]);
+-});
+-
+ test("the lead's box still sends a quick phrase at once", async ({ cue, page }) => {
+   await cue.open("desk");
+   await cue.change((st) => { st.settings.quick = { phrases: ["go ahead"] }; st.items = []; });
+@@ -79,17 +35,11 @@ test("the lead's box still sends a quick phrase at once", async ({ cue, page })
+   await cue.called("desk_send", { project: "cue" });
+ });
+ 
+-// #488: on an item to check, a quick phrase reaches its holder as a note and the item stays to check; what you type and
+-// send still sends it back as not done.
+-test("a quick phrase on an item to check is a note to its holder; typed words still send it back", async ({ cue, page }) => {
++// #488: on an item to check, what you type and send sends it back as not done (its page has no quick phrases, #883).
++test("typed words on an item to check send it back", async ({ cue, page }) => {
+   await openItem(cue, page);
+   const state = () => page.evaluate(() => state.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d2").state);
+   expect(await state()).toBe("to_check");
+-  await page.locator('.dk-right .foot:not(.held) .composer .qp[data-phrase="go ahead"]').click();
+-  await cue.called("desk_item_act", { id: "d2", act: "phrase", text: "go ahead" });
+-  await page.waitForTimeout(300);
+-  expect((await cue.calls("desk_item_act")).filter((c) => c.args.act === "send_back")).toEqual([]);
+-  expect(await state()).toBe("to_check");
+   const box = page.locator(".dk-right .foot:not(.held) .composer textarea");
+   await box.fill("still 6px on the left");
+   await box.press("Enter");
+diff --git a/tests/ui/specs/desk-sent-back-settles.spec.mjs b/tests/ui/specs/desk-sent-back-settles.spec.mjs
+index 0d923645d9..27a7da82cf 100644
+--- a/tests/ui/specs/desk-sent-back-settles.spec.mjs
++++ b/tests/ui/specs/desk-sent-back-settles.spec.mjs
+@@ -13,7 +13,7 @@ test("a send-back that went stays sent once its holder's chat has moved past it
+   await openDesk(page);
+   await page.locator('[data-desk-item="d2"]').click();
+   // Send back on its bar opens the box for why.
+-  await page.locator('.dk-right .dkn-ib [data-desk-act="send_back"][data-id="d2"]').click();
++  await page.locator('.dk-right .dkn-hc [data-desk-act="send_back"][data-id="d2"]').click();
+   const box = page.locator(".dk-right .dkn-ibback textarea");
+   const words = "which one you think is good for users.. I cna't tell there are a lot";
+   await box.fill(words);
+@@ -62,7 +62,7 @@ test("a send-back the hub is still sending stays Sending on the item's chat", as
+     return null;
+   });
+   await page.locator('[data-desk-item="d2"]').click();
+-  await page.locator('.dk-right .dkn-ib [data-desk-act="send_back"][data-id="d2"]').click();
++  await page.locator('.dk-right .dkn-hc [data-desk-act="send_back"][data-id="d2"]').click();
+   const box = page.locator(".dk-right .dkn-ibback textarea");
+   await box.fill("Still on its way");
+   await box.press("Enter");
+diff --git a/tests/ui/specs/desk-spec-quick.spec.mjs b/tests/ui/specs/desk-spec-quick.spec.mjs
+index 660c27ab16..7d95d8e8b8 100644
+--- a/tests/ui/specs/desk-spec-quick.spec.mjs
++++ b/tests/ui/specs/desk-spec-quick.spec.mjs
+@@ -45,31 +45,16 @@ test("a session's page: a phrase goes to that session at once, the draft stays,
+   await expect(box(page)).toHaveValue("the canvas, then");
+ });
+ 
+-// #477 + #437 on an item its holder is working on: the phrase is a note to its holder, kept while it's busy and shown
+-// as waiting on the item's page; the draft stays.
+-test("an item its holder is working on: a phrase is a note to the holder, shown as waiting, the draft untouched", async ({ page, cue }) => {
++// #477/#437/#488 on an item's page: none since #883 (f0e9c8e088), its box is for words about the item and Looks right and
++// Send back are in its How to check bar; an item at work or to check alike, whatever is typed stays.
++test("an item's page has no quick phrases, at work or to check; the draft stays", async ({ page, cue }) => {
+   await cue.open("desk");
+   await openDesk(page);
+-  await page.locator('.dkn-items [data-desk-item="d5"]').click();
+-  await box(page).fill("the port is");
+-  await phrase(page, "Think hard").click();
+-  await cue.called("desk_item_act", { id: "d5", act: "note", text: "Think hard" });
+-  await expect(page.locator('.dk-right [data-desk-chat="host"] .cv-you', { hasText: "Think hard" }).locator(".msg-line")).toContainText("Not sent yet · Cue sends it when its turn ends");
+-  await expect(box(page)).toHaveValue("the port is");
+-  expect((await cue.calls("desk_item_act")).filter((c) => c.args.act === "send_back")).toEqual([]);
+-});
+-
+-// #488 with a draft: on an item to check the phrase is a note ("phrase", never send_back), the item stays to check,
+-// and what you typed stays in the box.
+-test("an item to check: a phrase with a draft typed goes as a note, the item stays to check, the draft stays", async ({ page, cue }) => {
+-  await cue.open("desk");
+-  await openDesk(page);
+-  await page.locator('.dkn-items [data-desk-item="d2"]').click();
+-  await box(page).fill("still 6px");
+-  await phrase(page, "Commit").click();
+-  await cue.called("desk_item_act", { id: "d2", act: "phrase", text: "Commit" });
+-  await page.waitForTimeout(300);
+-  expect((await cue.calls("desk_item_act")).filter((c) => c.args.act === "send_back")).toEqual([]);
+-  expect(await page.evaluate(() => deskItem("cue", "d2").state)).toBe("to_check");
+-  await expect(box(page)).toHaveValue("still 6px");
++  for (const id of ["d5", "d2"]) {
++    await page.locator(`.dkn-items [data-desk-item="${id}"]`).click();
++    await expect.poll(() => page.evaluate(() => deskOpen && deskOpen.id)).toBe(id);
++    await box(page).fill("the port is");
++    await expect(page.locator(".dk-right :is(.dkn-spm, .foot:not(.held) .composer) .quick .qp")).toHaveCount(0);
++    await expect(box(page)).toHaveValue("the port is");
++  }
+ });
+diff --git a/tests/ui/specs/desk-spec-waiting.spec.mjs b/tests/ui/specs/desk-spec-waiting.spec.mjs
+index 53e504b167..0ce0a251a0 100644
+--- a/tests/ui/specs/desk-spec-waiting.spec.mjs
++++ b/tests/ui/specs/desk-spec-waiting.spec.mjs
+@@ -3,7 +3,7 @@
+ // the Dispatcher panel's "Waits on you" (#200, #392: what waits on you, each opening its item), held steps (a tool
+ // approval on an item's session waits on you as the item's ask, #299/#431), and answered asks leave the list.
+ import { test, expect, openDesk } from "./cue.mjs";
+-import { listOrder, statusOf } from "./desk.mjs";
++import { listOrder, statusOf, sinceOf } from "./desk.mjs";
+ 
+ // Wide enough that the Dispatcher's panel stands beside its chat (narrower, it folds into the Now line).
+ test.use({ viewport: { width: 1728, height: 1000 } });
+@@ -34,7 +34,7 @@ test("a tool approval on an item's session waits on you as that item, and leaves
+   });
+   await openDesk(page);
+   await expect.poll(() => waitingIds(page)).toEqual(["d1", "d2", "d5"]);
+-  await expect(statusOf(page, "d5")).toHaveText("Needs your OK");
++  await expect(statusOf(page, "d5")).toHaveText("Asks: Allow npm test?" + await sinceOf(page, "d5"));   // one sentence since #896 (688d38d0ad)
+   // B2: rows carry no answer buttons (asserted gone); Allow is on the item's page.
+   await expect(page.locator('.dkn-card [data-desk-item="d5"] [data-desk-decision]')).toHaveCount(0);
+   await page.locator('.dkn-card [data-desk-item="d5"] .dkn-tt').click();
+diff --git a/ui/app/clicks_board.js b/ui/app/clicks_board.js
+index 0216c15bf1..2c21616dde 100644
+--- a/ui/app/clicks_board.js
++++ b/ui/app/clicks_board.js
+@@ -62,8 +62,9 @@ const DRAWER_CLICKS = [
+ function renameSession(rn) {
+   renaming = rn.dataset.rename;
+   draft(`rename:${renaming}`).text = sessionOf(renaming)?.name || "";
++  const inHead = !!rn.closest?.(".dkh");   // ✎ in a Desk page's header: its box there gets the cursor, not its row's
+   renderMain();
+-  const el = document.querySelector(".rename-in");
++  const el = document.querySelector(inHead ? ".dkh .rename-in" : ".rename-in");
+   el?.focus(); el?.select();
+ }
+ const CARD_CLICKS = [
+diff --git a/ui/chat/head.js b/ui/chat/head.js
+index 92ba4d70ed..99ebebbf35 100644
+--- a/ui/chat/head.js
++++ b/ui/chat/head.js
+@@ -24,9 +24,13 @@ function chatHeadBoard(a) {
+  *  (`state`, the turning mark with `turn`), its buttons at the right; then one quiet line (`meta`: what it's on, whose
+  *  crew, who has the item). A session's page passes `sid` and its session `s` for the session's own buttons (as the
+  *  Board has them); the others pass theirs as `acts`. `side`: quiet words at that line's right end, as the Board's folder
+- *  sits under its buttons (the Desk lead's role and counts, #1030); on a narrow window they give way first. */
+-function deskHead({ board, kind, mark, name, state = "", turn = false, meta = "", side = "", acts = "", sid = null, s = null }) {
++ *  sits under its buttons (the Desk lead's role and counts, #1030); on a narrow window they give way first. `item`: an
++ *  item's page, whose buttons sit on their own line under the title. */
++function deskHead({ board, kind, mark, name, state = "", turn = false, meta = "", side = "", acts = "", sid = null, s = null, item = false }) {
+   if (board) return chatHeadBoard(board);
+   if (sid) acts = chatHeadActs(sid, s, svClosable({ sid, st: s?.state || "idle" })) + acts;
+-  return `<div class="dkh" data-desk-head="${esc(kind)}"><div class="dkh-r"><h1 class="dkh-t">${deskKindIcon(kind)}<span class="dkh-k">${mark}</span><span class="dkh-sep">·</span><span class="dkh-n">${name}</span>${state ? `<span class="dkh-st">${esc(state)}${turn ? DESK_TURN : ""}</span>` : ""}</h1><div class="dkh-acts">${acts}</div></div>${side ? `<div class="dkh-m dkh-m2"><span class="dkh-ml">${meta}</span><span class="dkh-side">${side}</span></div>` : `<div class="dkh-m">${meta || "&nbsp;"}</div>`}</div>`;
++  // A session's page: ✎ by its name renames it, as its row's does (#200); renaming, its name is the box.
++  const ren = !sid ? "" : renaming === sid ? `<input class="rename-in dk-ren-in" data-text="rename:${esc(sid)}" maxlength="60" placeholder="Name this session" aria-label="Rename this session" spellcheck="false" value="${esc(draft(`rename:${sid}`).text)}"/>`
++    : `<button class="rename-btn" data-rename="${esc(sid)}" aria-label="Rename this session">✎</button>`;
++  return `<div class="dkh${item ? " dkh-item" : ""}" data-desk-head="${esc(kind)}"><div class="dkh-r"><h1 class="dkh-t">${deskKindIcon(kind)}<span class="dkh-k">${mark}</span><span class="dkh-sep">·</span>${renaming === sid && sid ? "" : `<span class="dkh-n">${name}</span>`}${ren}${state ? `<span class="dkh-st">${esc(state)}${turn ? DESK_TURN : ""}</span>` : ""}</h1><div class="dkh-acts">${acts}</div></div>${side ? `<div class="dkh-m dkh-m2"><span class="dkh-ml">${meta}</span><span class="dkh-side">${side}</span></div>` : `<div class="dkh-m">${meta || "&nbsp;"}</div>`}</div>`;
+ }
+diff --git a/ui/desk/c.js b/ui/desk/c.js
+index 31d3597dab..74121df512 100644
+--- a/ui/desk/c.js
++++ b/ui/desk/c.js
+@@ -633,7 +633,7 @@ function deskCItemBar(i, bare = false) {
+   const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)} · ${esc(deskHeadWord(hs).toLowerCase())}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
+   const stop = hs?.state === "working" && !bare ? `<button class="btn small deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "";
+   // Its way to land after that, on a Desk with more than one (#954).
+-  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskFromLoop(i), meta, deskCRepoTag(i), deskWayTag(i)].filter(Boolean).join(" · ")), side: done ? "" : deskCWorksIn(i), acts: acts + stop });
++  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskFromLoop(i), meta, deskCRepoTag(i), deskWayTag(i)].filter(Boolean).join(" · ")), side: done ? "" : deskCWorksIn(i), acts: acts + stop, item: true });
+   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
+   // box, what it waits for before it starts, a failed build's output. Its words and you'll-see aren't here: what to try
+   // is the bar at the chat's foot (deskCHowTo), what it was added with in its Activity.
+@@ -668,12 +668,16 @@ const deskCHowFolded = (id) => deskCHowFold.get(id) ?? (typeof matchMedia !== "u
+  *  its session gave them, else its one line to try; folds to a line (Fold / Open). Nothing to try: one line, why. Pick
+  *  one: each option with what it is and Pick. "" when there's nothing to say. */
+ function deskCHowTo(i) {
+-  if (!i || deskBackFor === i.id || deskLooksSoon.has(i.id)) return "";
++  if (!i || deskBackFor === i.id) return "";
++  // Looks right's moment (#791): the bar keeps its place, with Done · Undo where its buttons were, so the chat over it
++  // doesn't move; it goes once the item is done.
++  const soon = deskLooksSoon.has(i.id);
+   const id = esc(i.id), opts = deskPickOptions(i), folded = deskCHowFolded(i.id);
+   const fold = (open) => `<button class="dkn-hcf" data-desk-c-how="${id}" aria-expanded="${open}">${open ? "Fold ▾" : "Open ▴"}</button>`;
+   // The whole bar's line (folded) or heading row (open) folds or opens it (#888); a button in it is its own click.
+   const line = (cap, rest, btn = true) => `<div class="dkn-hc fold" data-desk-how="${id}"${btn ? ` data-desk-c-how="${id}"` : ""}><span class="dkn-hcw"><b>${cap}</b><span>${rest}</span></span>${btn ? fold(false) : ""}</div>`;
+   if (opts.length) {
++    if (soon) return "";
+     if (folded) return line("Pick one", esc(opts.join(", ")));
+     const words = deskOptionWords(i), named = (o) => (i.next || []).find((n) => String(n.option) === o)?.title || "";
+     const row = (o) => `<li><b class="dk-optk">${esc(o)}</b><span class="dk-optw">${esc(words.get(o) || named(o) || `Option ${o}`)}</span><button class="btn small" data-desk-act="pick" data-id="${id}" data-on="${esc(o)}" aria-label="Pick ${esc(o)}">Pick</button></li>`;
+@@ -683,7 +687,7 @@ function deskCHowTo(i) {
+   const kept = deskCHowKeep.has(i.id) && ["working", "finishing", "needs_you"].includes(i.state);
+   if ((i.state !== "to_check" && !kept) || deskInstallWait(i)) return "";
+   // Ready to check (#883): the bar says so and carries Looks right and Send back, out of the header.
+-  const btns = `<span class="dkn-hcb"><button class="btn small dkn-hok" data-desk-act="looks_right" data-id="${id}">${deskUncommitted(i) ? "Commit to main" : "Looks right"}</button><button class="btn small dkn-hsb" data-desk-act="send_back" data-id="${id}">Send back</button></span>`;
++  const btns = soon ? `<span class="dkn-hcb">${deskLooksSoonHtml(i.id)}</span>` : `<span class="dkn-hcb"><button class="btn small dkn-hok" data-desk-act="looks_right" data-id="${id}">${deskUncommitted(i) ? "Commit to main" : "Looks right"}</button><button class="btn small dkn-hsb" data-desk-act="send_back" data-id="${id}">Send back</button></span>`;
+   // Folded: one slim line, "How to check ▸" opening it, what to try, then Looks right and Send back.
+   const chk = (cap, rest, btn = true) => `<div class="dkn-hc fold" data-desk-how="${id}"${btn ? ` data-desk-c-how="${id}"` : ""}>${btn ? `<button class="dkn-hcw dkn-hco2" data-desk-c-how="${id}" aria-expanded="false"><b>${cap} ▸</b><span>${rest}</span></button>` : `<span class="dkn-hcw"><b>${cap}</b><span>${rest}</span></span>`}${btns}</div>`;
+   const cl = deskToCheckLine(i);
+diff --git a/ui/loops/list.js b/ui/loops/list.js
+index 699ca70d58..aadd5a5bed 100644
+--- a/ui/loops/list.js
++++ b/ui/loops/list.js
+@@ -235,6 +235,8 @@ const lpStopHead = (r) => {
+ 
+ /** When a run ran, as a person says it: "Today 14:02", "Last night", "Yesterday", "Mon". */
+ function lpRanWhen(r) {
++  // No time on it yet (a run only just sent the window): no when, rather than an Invalid Date's undefined day.
++  if (!(r.ended_ms || r.created_ms)) return "";
+   const t = new Date(r.ended_ms || r.created_ms), n = new Date(now());
+   const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+   const days = Math.round((day(n) - day(t)) / 86400000);
+@@ -273,7 +275,7 @@ const lpAskWords = (r) => (r.status === "green" ? "result waiting" : r.stop ===
+ function lpRowWords(e) {
+   const r = e.r, l = e.loop;
+   const where = !r ? (l ? lpWhen(l) || "once" : "once") : lpNeeds(r) ? lpAskWords(r) : lpLive(r) ? lpDoing(r)
+-    : l?.schedule?.every ? lpNextWords(l) || lpWhen(l) : `${lpRanWhen(r).toLowerCase()} · ${lpOutcome(r)}`;
++    : l?.schedule?.every ? lpNextWords(l) || lpWhen(l) : [lpRanWhen(r).toLowerCase(), lpOutcome(r)].filter(Boolean).join(" · ");
+   return [e.project ? projLabel(e.project) : "", where].filter(Boolean).join(" · ");
+ }
+ /** The left column, as the new Desk's sessions (#739, desk-c.css .dkn-side): right on the green, light text. Its head
+diff --git a/ui/styles/desk-c.css b/ui/styles/desk-c.css
+index ae2b7a110b..9956d4bdea 100644
+--- a/ui/styles/desk-c.css
++++ b/ui/styles/desk-c.css
+@@ -444,8 +444,9 @@
+    Waiting on you on the card's grey. Its heading: a dot in the kind's colour, the name, the count, a plain line. */
+ /* A band boxes nothing (display: contents), so its heading sticks within the whole list, not just its band, and the
+    headings stack one under the other as you scroll (desk/c.js deskCFitLists sets each one's top). Its rows sit in
+-   .dkn-bb, which carries the band's colour. */
+-.dkn-band { display: contents; }
++   .dkn-bb, which carries the band's colour. Only the group's band: an added row's moss band (desk/lead.js deskQaPendingRow)
++   shares the class name and keeps its box. */
++.dkn-band:not(.dk-it) { display: contents; }
+ .dkn-bb { padding-bottom: 6px; }
+ .dkn-band + .dkn-band > .dkn-gh { box-shadow: inset 0 1px 0 var(--line); }
+ .dkn-band.dkn-b-blocked > .dkn-bb { background: color-mix(in srgb, var(--deny) 9%, var(--panel)); }
+@@ -502,15 +503,22 @@
+    (the kind muted, the name in ink), where it stands in small muted words, its buttons at the right; one quiet line
+    under it. The same height, padding and type sizes on all four. */
+ .dkh { flex: none; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 16px 16px 0; }
+-.dkh-r { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px; }
+-.dkh-t { flex: 1 1 auto; min-width: 0; margin: 0; display: flex; align-items: center; gap: 7px; font: 600 var(--type-page)/var(--type-page-lh) var(--sans); letter-spacing: -.01em; color: var(--muted); white-space: nowrap; overflow: hidden; }
++/* Squeezed under 240px by its buttons, the title keeps the row and the buttons go under it (#327). */
++.dkh-r { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; min-height: 30px; }
++.dkh-t { flex: 1 1 240px; min-width: 0; margin: 0; display: flex; align-items: center; gap: 7px; font: 600 var(--type-page)/var(--type-page-lh) var(--sans); letter-spacing: -.01em; color: var(--muted); white-space: nowrap; overflow: hidden; }
+ .dkh-t > .dk-kic { flex: none; width: 18px; height: 18px; color: var(--muted); }
+ .dkh-k, .dkh-sep { flex: none; }
+ .dkh-n { min-width: 0; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
++.dkh-t > .rename-btn { flex: none; font-weight: 400; }
++.dkh-t > .rename-in { flex: 0 1 240px; min-width: 0; font: inherit; color: var(--ink); }
+ .dkh-st { flex: none; margin-left: 4px; font: 500 var(--type-small)/var(--type-small-lh) var(--sans); letter-spacing: 0; color: var(--muted); }
+ .dkh-acts { flex: none; display: flex; align-items: center; gap: 8px; }
+ .dkh-acts:empty { display: none; }
+ .dkh-acts .dk-acts { padding: 0; margin: 0; display: flex; align-items: center; gap: 8px; }
++/* An item's header: its title keeps the row less room for a short set of buttons (one or two, like Open the mocks ↗,
++   which stays on the title's row, #928), never under 140px; more buttons than that go to their own line under the
++   title, so a long title keeps its width (#327). */
++.dkh-item .dkh-t { flex-basis: 0; min-width: clamp(140px, calc(100% - 220px), 60%); }
+ .dkh-m { min-height: var(--type-small-lh); font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+ .dkh-m b, .dkh-m .dk-sch-t, .dkh-m .dk-pwa { color: var(--ink); font-weight: 600; }
+ .dkh-m .dk-sch-t .dk-kic { vertical-align: -2px; margin-right: 2px; }
+@@ -539,6 +547,8 @@
+ /* Looks right and Send back in the Try bar (#883): on its green, Looks right filled light, Send back outlined; the
+    item's header keeps its width for the title. */
+ .dkn-hcb { flex: none; display: flex; align-items: center; gap: 8px; margin-left: auto; }
++/* Done · Undo in the buttons' place for Looks right's moment: a button's height, so the bar and the chat over it don't move (#791). */
++.dkn-hcb > .dk-soon { line-height: 28px; margin-left: 0; }
+ .dkn-hct > .dkn-hcb + .dkn-hcf, .dkn-hc.fold > .dkn-hcb + .dkn-hcf { margin-left: 4px; }
+ .dkn-hc .dkn-hok { background: var(--sel); color: var(--on-sel); border-color: transparent; box-shadow: none; }
+ .dkn-hc .dkn-hsb { background: transparent; color: var(--on-bg); border-color: transparent; box-shadow: inset 0 0 0 1px var(--on-bg-muted); }
+diff --git a/ui/styles/head.css b/ui/styles/head.css
+index fb4a15ea3b..8f830e37e0 100644
+--- a/ui/styles/head.css
++++ b/ui/styles/head.css
+@@ -25,7 +25,7 @@ button.tm-chip:hover { background: var(--panel-2); }
+ 
+ /* Renaming a session: ✎ beside its name (on hover), and the name as an input while you edit it. */
+ .rename-btn { width: 22px; height: 22px; border-radius: var(--radius-qp); font-size: var(--type-body); color: var(--muted); opacity: 0; transition: opacity 0.12s; }
+-.ap-head:hover .rename-btn, .rename-btn:focus-visible { opacity: 1; }
++.ap-head:hover .rename-btn, .dkh:hover .rename-btn, .rename-btn:focus-visible { opacity: 1; }
+ .rename-btn:hover { background: var(--panel-2); color: var(--ink); }
+ .rename-in { width: 240px; padding: 4px 8px; border-radius: var(--radius-qp); border: 1.5px solid var(--accent); background: var(--panel); color: var(--ink); font: 600 var(--type-body) var(--sans); outline: none; }
+ 
+diff --git a/ui/styles/loops.css b/ui/styles/loops.css
+index b11d00a592..422e5e2736 100644
+--- a/ui/styles/loops.css
++++ b/ui/styles/loops.css
+@@ -464,7 +464,8 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
+ .lp-rec { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); margin: 8px 0; overflow: hidden; font-size: var(--type-small); }
+ .lp-rec.lp-rec-top { margin: 6px 16px; }
+ /* In the Desk lead's chat (#970): the drafted loop's rows read at the chat's own size. */
+-.dk-act .lp-rec, .dk-act .lp-rec .lp-kv-k { font-size: var(--type-body); }
++/* .lp-kv itself is small (a loop's page, above): its rows here take the chat's size too. */
++.dk-act .lp-rec, .dk-act .lp-rec .lp-kv, .dk-act .lp-rec .lp-kv-k { font-size: var(--type-body); }
+ .dk-act .lp-rec span.lp-mono { font-size: var(--type-small); }
+ .lp-rec-h { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
+ .lp-rec-h > * { flex: none; }
