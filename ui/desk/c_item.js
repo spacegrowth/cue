@@ -43,10 +43,11 @@ function deskCItemBar(i, bare = false) {
   const log = deskFinLog(i), ns = bare ? "" : deskNotStarted(i);
   const kept = i.kept ? `<div class="dkn-ibkept">Its work is kept in ${esc(i.kept.path)} on ${esc(i.kept.branch)}. Reopen puts it back on the Desk with this copy, for ${esc(deskLeadName(deskOf(i.project)) || "the lead")} to give out.</div>` : "";
   const kind = ["bug", "feature", "task"].includes(i.kind) ? `${i.kind[0].toUpperCase()}${i.kind.slice(1)} ` : "";
-  // Who has it, on the header's quiet line; its session's Stop with the item's own buttons while it works.
+  // Who has it, on the header's quiet line; its session's Stop with the item's own buttons, faded while it isn't working
+  // (#1200: always in its place, as every chat header's Stop is).
   const sid = deskHolderSid(i), hs = sid && sessionOf(sid), d = deskOf(i.project);
   const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)}${deskItemNow(i) ? "" : ` · ${esc(deskHeadWord(hs).toLowerCase())}`}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
-  const stop = hs?.state === "working" && !bare ? `<button class="btn small deny" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "";
+  const stop = hs && !bare && !done ? chatHeadStop(sid, hs, "small") : "";
   // Its way to land after that, on a Desk with more than one (#954).
   const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskFromLoop(i), meta, deskCRepoTag(i), deskWayTag(i), deskLandsTag(i)].filter(Boolean).join(" · ")), side: done ? "" : deskCWorksIn(i), acts: acts + stop, item: true });
   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's

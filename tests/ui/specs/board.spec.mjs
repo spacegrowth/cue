@@ -420,6 +420,8 @@ test.describe("a hosted lead's crew on its own page", () => {
     // What the pane's title line has isn't repeated in the head: its ⋯, btw, Stop and folder are the pane's.
     await expect(head.locator("[data-act=btw], [data-act=interrupt], .cp-proj")).toHaveCount(0);
     await expect(pane.locator(".ap-head [data-act=btw]")).toHaveText("btw");
+    // Stop is always in its place (#1200): faded and not pressable while the lead isn't working.
+    await expect(pane.locator(".ap-head [data-act=interrupt]")).toBeDisabled();
     await expect(pane.locator(".ap-chat .cv-status"), "the chat's waiting line").toContainText("Waiting on you");
     await expect(pane.locator(".crew-tray"), "the crew is in the list, not the tray").toHaveCount(0);
     // btw opens its panel in the pane, as on the board.
@@ -438,6 +440,7 @@ test.describe("a hosted lead's crew on its own page", () => {
     });
     await expect(head.locator(".cp-pill")).toHaveText("working");
     await expect(pane.locator(".ap-head [data-act=interrupt]")).toHaveText("Stop");
+    await expect(pane.locator(".ap-head [data-act=interrupt]")).toBeEnabled();
   });
 
   test("its left is the lead's pane whatever the board has open: nothing, or a Quiet session", async ({ page }) => {
