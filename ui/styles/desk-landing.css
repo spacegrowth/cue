@@ -58,17 +58,16 @@
 .nd-l { margin-top: 8px; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; }
 .nd-f { box-sizing: border-box; width: 100%; height: 38px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: var(--radius-btn); background: var(--panel); color: var(--ink); font: var(--type-body) var(--sans); }
 .nd-f:focus { border-color: var(--ink); outline: none; }
-/* Project: Cue's own dropdown (New session's list), not the system's menu; the name first, its folder muted. */
-.nd-pickwrap { position: relative; }
-.nd-pick { display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; }
+/* Folder's suggestions (#1183): Cue's own list under the box (New session's), your recent folders and the folders under
+   the path typed; the name first, its folder muted. */
+.nd-fwrap { position: relative; }
 .nd-pn { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-/* No recent folder is the one in Folder (#1145): the picker asks for one, muted. */
-.nd-pn.nd-ph { max-width: none; font-weight: 400; color: var(--muted); }
-.nd-pick .nd-pp, .nd-drop .nd-pp { flex: 1; min-width: 0; font-size: var(--type-small); line-height: var(--type-small-lh); }
-.nd-car { flex: none; margin-left: auto; color: var(--muted); font-size: var(--type-body); line-height: 1; }
+.nd-drop .nd-pp { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--type-small); line-height: var(--type-small-lh); }
 .nd-drop { max-height: 240px; border-radius: var(--radius-tray); }
 .nd-drop .nf-dopt { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font: var(--type-body) var(--sans); }
 .nd-drop .nf-dopt.on .nd-pp { color: inherit; opacity: .75; }
+/* The one Folder holds now. */
+.nd-drop .nf-dopt[aria-selected="true"]:not(.on) { background: var(--panel-2); }
 .nd-hint { margin-top: 8px; color: var(--muted); font-size: var(--type-body); }
 .nd-acts { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 12px; }
 /* The look at the folder (#927, the picked mock DS924A): a box under Agent, its lines ticked as each part answers, then

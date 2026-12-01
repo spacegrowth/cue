@@ -278,7 +278,7 @@ test("closing and opening the sheet again leaves nothing of the last look behind
 
 // #1146: the sheet stays still as the folder changes. The note under Agent keeps what it said (dimmed) until typing
 // pauses, then looks again; the sheet hangs from a fixed top and the note is one height whatever it says, so neither
-// typing, the look going, what it found, why it couldn't, nor a folder picked from Recent folders moves anything.
+// typing, the look going, what it found, why it couldn't, nor a folder picked from Folder's suggestions moves anything.
 test("typing a folder letter by letter keeps the sheet still; the look waits until typing pauses", async ({ page, cue }) => {
   const sheet = await openSheet(page, cue, { wait: { files: 20, github: 1200, history: 20, sessions: 20 }, fail: { github: "gh didn't answer in 6 seconds" } });
   const folder = sheet.locator("#nd-folder");
@@ -310,8 +310,8 @@ test("typing a folder letter by letter keeps the sheet still; the look waits unt
   await folder.pressSequentially("-2", { delay: 60 });
   await expect(sheet.locator(".nd-looking")).toBeVisible();
   await expect(sheet.locator(".nd-look-found .nd-lk-sum")).toHaveText("4 found · 1 to pick");
-  // A folder picked from Recent folders, and the folder cleared: still in the same place.
-  await sheet.locator("[data-nd-pick]").click();
+  // A folder picked from Folder's suggestions, and the folder cleared: still in the same place.
+  await folder.fill("");
   await sheet.locator('[data-nd-at="0"]').click();
   await expect(sheet.locator(".nd-looking")).toBeVisible();
   await expect(sheet.locator(".nd-look-found")).toBeVisible();

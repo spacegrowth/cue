@@ -788,35 +788,34 @@ test("+ New is a menu: New session as before, New Desk asks a project and a name
   await page.locator(".nw-pop [data-desk-new-desk]").click();
   const sheet = page.locator(".nd");
   // On: the machine the folder is on, when Cue has machines (#1020, 364d44e11d).
-  await expect(sheet.locator(".nd-l")).toHaveText(["Recent folders", "On", "Folder", "Name", "Agent"]);
+  await expect(sheet.locator(".nd-l")).toHaveText(["On", "Folder", "Name", "Agent"]);
   await expect(sheet.locator("#nd-name")).toBeFocused();
-  // Project is Cue's own dropdown, no system menu: the name first, its folder muted beside it.
   await expect(sheet.locator(".nd-agent .seg button")).toHaveText(["Claude Code", "Codex", "Pi"]);
   await expect(sheet.locator('[data-nd-agent="claude"]')).toHaveAttribute("aria-pressed", "true");
-  const pick = sheet.locator("#nd-proj"), opts = sheet.locator(".nd-drop [role=option]");
-  await pick.click();
+  // Folder suggests your recent folders, Cue's own list (#1183): the name first, its folder muted beside it.
+  const folder = sheet.locator("#nd-folder"), opts = sheet.locator(".nd-drop [role=option]");
+  await folder.click();
   await expect(opts.filter({ hasText: "/work/notes" })).toHaveCount(1);
   await expect(opts.filter({ hasText: "/work/blog" })).toHaveCount(1);
-  await opts.filter({ hasText: "/work/notes" }).click();
+  const notes = opts.filter({ hasText: "/work/notes" });
+  expect(await notes.locator(".nd-pp").evaluate((el) => getComputedStyle(el).color)).not.toBe(await notes.locator(".nd-pn").evaluate((el) => getComputedStyle(el).color));
+  await notes.click();
   await expect(sheet.locator(".nd-drop")).toHaveCount(0);
-  await expect(pick.locator(".nd-pn")).toHaveText("notes");
-  await expect(pick.locator(".nd-pp")).toHaveText("/work/notes");
+  await expect(folder).toHaveValue("/work/notes");
   await expect(sheet.locator("#nd-name")).toHaveValue("notes");
-  expect(await pick.locator(".nd-pp").evaluate((el) => getComputedStyle(el).color)).not.toBe(await pick.locator(".nd-pn").evaluate((el) => getComputedStyle(el).color));
-  // Keys: ↓ on it opens its list, Esc closes just the list, the sheet stays.
-  await pick.focus();
+  // Keys: ↓ in Folder opens its list, Esc closes just the list, the sheet stays.
   await page.keyboard.press("ArrowDown");
   await expect(opts.filter({ hasText: "/work/notes" })).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(sheet.locator(".nd-drop")).toHaveCount(0);
   await expect(sheet).toHaveCount(1);
-  await expect(pick).toBeFocused();
+  await expect(folder).toBeFocused();
   // Esc closes it with nothing started.
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   // From Desk home's foot too; the name typed is the Desk's.
   await page.locator(".dh-add").click();
-  await pick.click();
+  await folder.click();
   await opts.filter({ hasText: "/work/notes" }).click();
   await sheet.locator("#nd-name").fill("Notes app");
   await sheet.locator('[data-nd-agent="codex"]').click();
@@ -836,7 +835,7 @@ test("+ New is a menu: New session as before, New Desk asks a project and a name
   await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top [data-hv-desk-home]").click();
   await expect(page.locator(".dk-desks .dk-desk")).toHaveCount(3);
   await page.locator(".dh-add").click();
-  await pick.click();
+  await folder.click();
   await expect(opts.filter({ hasText: "/work/notes" })).toHaveCount(1);
   await expect(opts.filter({ hasText: "/work/blog" })).toHaveCount(1);
   await sheet.locator(".btn[data-nd-close]").click();

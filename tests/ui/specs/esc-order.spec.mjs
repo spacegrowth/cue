@@ -53,11 +53,12 @@ test("the file viewer over a Desk item: Esc closes the viewer only", async ({ pa
   expect(await cue.calls("interrupt_session")).toHaveLength(0);
 });
 
-test("+ New Desk's sheet: Esc closes its Project list first, then the sheet; the item under it stays", async ({ page, cue }) => {
+test("+ New Desk's sheet: Esc closes its Folder suggestions first, then the sheet; the item under it stays", async ({ page, cue }) => {
   await deskItem(page, cue);
   await page.evaluate(() => deskNewOpen());
   await expect.poll(() => get(page, () => !!ndEl?.isConnected)).toBe(true);
-  await page.evaluate(() => { ndDrop = true; ndPickDraw(); });
+  await page.locator("#nd-folder").click();
+  await expect(page.locator(".nd-drop")).toHaveCount(1);
   await esc(page);
   expect(await get(page, () => [ndDrop, !!ndEl?.isConnected])).toEqual([false, true]);
   await esc(page);

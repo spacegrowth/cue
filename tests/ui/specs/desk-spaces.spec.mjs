@@ -163,9 +163,9 @@ test("a deleted Desk and the sessions it closed are gone as the delete comes bac
   expect(await page.evaluate(() => state.sessions.some((s) => s.session_id === "lead-desk-1"))).toBe(false);
 });
 
-// #1145: New Desk's Recent folders are your projects' own folders, never Cue's copies of them (a Desk item's under
-// .claude/worktrees, a landing's inside .git); a project worked on only in copies shows once, as its own folder.
-test("New Desk's Recent folders list each project's own folder once, never Cue's copies", async ({ cue, page }) => {
+// #1145, #1183: clicking into New Desk's Folder suggests your projects' own folders, never Cue's copies of them (a Desk
+// item's under .claude/worktrees, a landing's inside .git); a project worked on only in copies shows once, as its own.
+test("New Desk's Folder suggests each project's own folder once, never Cue's copies", async ({ cue, page }) => {
   await cue.open("world-one-ask");
   await cue.change((st) => {
     const base = st.sessions[0];
@@ -182,15 +182,20 @@ test("New Desk's Recent folders list each project's own folder once, never Cue's
   await page.locator("[data-new-menu]").click();
   await page.locator(".nw-pop [data-desk-new-desk]").click();
   await expect(page.locator("#nd-folder")).toHaveValue("/work/app");
-  await page.locator("[data-nd-pick]").click();
+  // One Folder box, no separate Recent folders.
+  await expect(page.locator(".nd .nd-l", { hasText: "Recent folders" })).toHaveCount(0);
+  await expect(page.locator("[data-nd-pick]")).toHaveCount(0);
+  await page.locator("#nd-folder").click();
   const rows = page.locator(".nd-drop .nd-pp");
   await expect(rows).toHaveText(["/work/app", "/work/site", "/work/api-server"]);
   await expect(page.locator(".nd-drop")).not.toContainText("worktrees");
+  // The one Folder holds is marked as it.
+  await expect(page.locator('.nd-drop [aria-selected="true"] .nd-pp')).toHaveText("/work/app");
 });
 
-// #1145: Recent folders always says which folder is used. Typed in Folder: the recent one it is (in full, from ~, with
-// a slash at its end), else "Pick a recent folder", never another; picking one fills Folder.
-test("New Desk's Recent folders follow what Folder holds; picking one fills Folder", async ({ cue, page }) => {
+// #1183: Folder suggests as you type: your recent folders holding what's typed, then the folders under the path typed.
+// Clicking one, or Tab, fills the box; what the box holds is the folder used, and Name follows it until you type one.
+test("New Desk's Folder filters as you type, completes paths with Tab, and the box is the folder used", async ({ cue, page }) => {
   await cue.open("world-one-ask");
   await cue.change((st) => {
     const base = st.sessions[0];
@@ -198,27 +203,51 @@ test("New Desk's Recent folders follow what Folder holds; picking one fills Fold
   });
   await page.locator("[data-new-menu]").click();
   await page.locator(".nw-pop [data-desk-new-desk]").click();
-  const folder = page.locator("#nd-folder"), pick = page.locator("[data-nd-pick]");
+  const folder = page.locator("#nd-folder"), name = page.locator("#nd-name"), opts = page.locator(".nd-drop [role=option]");
   await expect(folder).toHaveValue("/work/app");
-  await expect(pick.locator(".nd-pp")).toHaveText("/work/app");
-  // Another folder typed: no recent one is it, so none shows as picked.
-  await folder.fill("");
-  await folder.pressSequentially("/work/elsewhere");
-  await expect(pick.locator(".nd-ph")).toHaveText("Pick a recent folder");
-  await expect(pick.locator(".nd-pp")).toHaveCount(0);
-  // A recent one typed: that one shows, from ~ and with a slash at its end too.
-  await folder.fill("/work/api-server");
-  await expect(pick.locator(".nd-pp")).toHaveText("/work/api-server");
-  await folder.fill("~/code/site/");
-  await expect(pick.locator(".nd-pp")).toHaveText("~/code/site");
-  // Part of one isn't it.
-  await folder.fill("/work/ap");
-  await expect(pick.locator(".nd-ph")).toHaveText("Pick a recent folder");
-  // Picking one fills Folder, and the picker says it.
-  await pick.click();
-  await expect(page.locator('.nd-drop [aria-selected="true"]')).toHaveCount(0);
-  await page.locator('.nd-drop [data-nd-at="2"]').click();
+  await expect(name).toHaveValue("app");
+  await expect(page.locator(".nd-drop")).toHaveCount(0);
+  // Clicking in: all your recent folders; typing narrows them.
+  await folder.click();
+  await expect(opts.locator(".nd-pp")).toHaveText(["/work/app", "~/code/site", "/work/api-server"]);
+  await folder.fill("api");
+  await expect(opts.locator(".nd-pp")).toHaveText(["/work/api-server"]);
+  // Clicking one fills the box, closes the list, and Name follows.
+  await opts.first().click();
   await expect(folder).toHaveValue("/work/api-server");
-  await expect(page.locator("[data-nd-pick] .nd-pp")).toHaveText("/work/api-server");
-  await expect(page.locator("#nd-name")).toHaveValue("api-server");
+  await expect(page.locator(".nd-drop")).toHaveCount(0);
+  await expect(name).toHaveValue("api-server");
+  await expect(folder).toBeFocused();
+  // A path typed: the folders under it (on this Mac). Tab fills the first, with a slash, and suggests its own.
+  await folder.fill("~/code/api");
+  await expect(opts.locator(".nd-pp")).toHaveText(["~/code/api-server", "~/code/api-tools"]);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Tab");
+  await expect(folder).toHaveValue("~/code/api-tools/");
+  await expect(folder).toBeFocused();
+  await expect(opts.locator(".nd-pp")).toHaveText(["~/code/api-tools/cli", "~/code/api-tools/lib"]);
+  await expect(name).toHaveValue("api-tools");
+  // Enter on a highlighted one takes it; Esc closes just the list.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(folder).toHaveValue("~/code/api-tools/cli");
+  await expect(page.locator(".nd .nd-prog-t")).toContainText("Step 1 of 4");
+  await expect(name).toHaveValue("cli");
+  await folder.press("ArrowDown");
+  await expect(page.locator(".nd-drop")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".nd-drop")).toHaveCount(0);
+  await expect(page.locator(".nd")).toHaveCount(1);
+  // A Name of your own stays when the folder changes.
+  await name.fill("My tools");
+  await folder.fill("/work/app");
+  await expect(name).toHaveValue("My tools");
+  // The folder typed in full suggests nothing more; a click in the box shows your recent folders again, and a click
+  // elsewhere closes them.
+  await expect(page.locator(".nd-drop")).toHaveCount(0);
+  await folder.click();
+  await expect(page.locator(".nd-drop")).toHaveCount(1);
+  await page.locator(".nd-head b").click();
+  await expect(page.locator(".nd-drop")).toHaveCount(0);
 });
