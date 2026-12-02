@@ -85,8 +85,9 @@ fn the_window_claude_code_reports_sets_the_context_share() {
     std::fs::create_dir_all(&dir).unwrap();
     let sid = format!("win-{}", std::process::id());
     let path = dir.join(format!("{sid}.jsonl"));
-    // 174k tokens on a model whose name doesn't say its window is 1M.
-    std::fs::write(&path, "{\"type\":\"user\",\"timestamp\":\"2026-10-04T10:00:00.000Z\",\"message\":{\"content\":\"hi\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-10-04T10:00:02.000Z\",\"message\":{\"model\":\"claude-opus-5-5\",\"content\":[{\"type\":\"text\",\"text\":\"Hello.\"}],\"usage\":{\"input_tokens\":2,\"cache_read_input_tokens\":173376,\"cache_creation_input_tokens\":710}}}\n").unwrap();
+    // 174k tokens on a model whose name doesn't say its window is 1M: a name of the test's own, as the window it
+    // reports for its model is kept for the whole test run, and another test's model would start on it.
+    std::fs::write(&path, "{\"type\":\"user\",\"timestamp\":\"2026-10-04T10:00:00.000Z\",\"message\":{\"content\":\"hi\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-10-04T10:00:02.000Z\",\"message\":{\"model\":\"claude-test-model-v\",\"content\":[{\"type\":\"text\",\"text\":\"Hello.\"}],\"usage\":{\"input_tokens\":2,\"cache_read_input_tokens\":173376,\"cache_creation_input_tokens\":710}}}\n").unwrap();
     let p = path.to_str().unwrap();
     assert_eq!(context_pct(p), None, "without word from Claude Code: no share (a 200k guess is 5x off on a 1M window)");
     let before = steps(p, 0)["version"].as_u64().unwrap();
@@ -96,9 +97,9 @@ fn the_window_claude_code_reports_sets_the_context_share() {
     assert!(after["version"].as_u64().unwrap() > before && after["meta"]["window"] == 1_000_000, "the window redraws: {after}");
     // Another session on that model, before its own status line has run: the model's window, not the guess.
     let other = dir.join("win-other.jsonl");
-    std::fs::write(&other, std::fs::read_to_string(&path).unwrap().replace("claude-opus-5-5", "claude-test-model-w")).unwrap();
+    std::fs::write(&other, std::fs::read_to_string(&path).unwrap().replace("claude-test-model-v", "claude-test-model-w")).unwrap();
     let path2 = dir.join(format!("{sid}-2.jsonl"));
-    std::fs::write(&path2, std::fs::read_to_string(&path).unwrap().replace("claude-opus-5-5", "claude-test-model-w")).unwrap();
+    std::fs::write(&path2, std::fs::read_to_string(&path).unwrap().replace("claude-test-model-v", "claude-test-model-w")).unwrap();
     assert_eq!(context_pct(path2.to_str().unwrap()), None, "a model nobody has reported yet: no share");
     set_window(&format!("{sid}-2"), 1_000_000, true);
     assert_eq!(context_pct(other.to_str().unwrap()), Some(17), "the window another session on its model reported");
