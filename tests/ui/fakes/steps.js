@@ -83,6 +83,8 @@ CueBridge.area("steps", (w) => {
 
   return {
     session_steps: ({ sessionId }) => STEPS[sessionId]?.() || { version: 0, turns: [] },
+    // Turns older than the feed keeps, from the whole log: none in these sessions.
+    session_steps_before: () => [],
     step_detail: ({ ids }) => Object.fromEntries(ids.map((id) => [id, id === "b3" ? failedRun : ["b1", "b2", "b5"].includes(id) ? edit : { full: "/Users/me/code/agent-relay/test/board.test.ts" }])),
     // Earlier background agents (not in the live feed): the finished ones, and one of them in full.
     session_bg_history: ({ sessionId }) => helpersOf(sessionId).filter((h) => !h.running).map(({ items, output, ...h }) => h),

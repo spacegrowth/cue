@@ -314,13 +314,54 @@ async function loadSteps(sid) {
   const f = stepFeeds.get(sid);
   try {
     const r = await invoke("session_steps", { sessionId: sid, version: f?.version || 0 });
-    // Its first feed: what was already there when the chat opened, not steps landing while you watch.
-    stepFeeds.set(sid, { version: r.version, turns: r.turns ?? f?.turns ?? [], meta: r.turns ? r.meta : f?.meta, helpers: (r.turns ? r.helpers : f?.helpers) || [], at: Date.now(), fresh: !f });
+    // Its first feed: what was already there when the chat opened, not steps landing while you watch. `live`: the
+    // feed's own turns (its last few); `past`: older ones the chat asked for (loadPastSteps); `turns`: both, drawn.
+    const live = r.turns ?? f?.live ?? [];
+    const g = { version: r.version, live, partial: r.turns ? !!r.partial : !!f?.partial, past: f?.past || [], pastFrom: f?.pastFrom, pastTo: f?.pastTo,
+      meta: r.turns ? r.meta : f?.meta, helpers: (r.turns ? r.helpers : f?.helpers) || [], at: Date.now(), fresh: !f };
+    g.turns = stepsWithPast(g.past, live);
+    stepFeeds.set(sid, g);
     // Nothing to draw when it's still empty: a session with no steps of its own answers "none" at version 0 every
     // time, and redrawing the whole window for that, twice a second, rebuilt everything on it while you used it.
     const same = f && r.version === f.version && !r.turns?.length && !f.turns.length;
     if (r.turns && !same) { renderMain(); wantDetails(sid); }
   } catch {} finally { stepsBusy = false; }
+}
+/** A session's older turns (`past`, oldest first) before its feed's own (`live`). The feed can start inside the newest
+ *  of them (it reads only the end of the log): that turn is drawn once, whole. */
+function stepsWithPast(past, live) {
+  if (!past?.length) return live;
+  const head = live[0];
+  if (!head) return past;
+  const older = past.filter((t) => t.at_ms < head.at_ms), last = older.at(-1);
+  const inside = !!last && (last.items.at(-1)?.at_ms ?? last.at_ms) >= head.at_ms;
+  if (!inside) return [...older, ...live];
+  // The feed's part of it is newer while it's still the turn at work (its only turn): that part stays.
+  return live.length > 1 ? [...older, ...live.slice(1)] : [...older.slice(0, -1), ...live];
+}
+const pastStepsBusy = new Set();
+/** A chat showing replies from before the turns its session's feed keeps (it keeps its last few; a restart, or a
+ *  busy Desk lead, pushes the earlier ones out): their steps, read from the session's whole log, from `from` (the
+ *  chat's first message) up to the feed's first turn. Asked again only when the chat reaches further back or the
+ *  feed lets more turns go. */
+async function loadPastSteps(sid, from) {
+  const f = stepFeeds.get(sid), before = f?.live?.[0]?.at_ms;
+  if (!f?.partial || !before || from >= before || pastStepsBusy.has(sid)) return;
+  if (f.pastTo === before && f.pastFrom <= from) return;
+  const lo = Math.floor(Math.min(from, f.pastFrom ?? from));
+  pastStepsBusy.add(sid);
+  let got = null;
+  try { got = await invoke("session_steps_before", { sessionId: sid, fromMs: lo, beforeMs: before }); } catch {}
+  pastStepsBusy.delete(sid);
+  const g = stepFeeds.get(sid);
+  if (!g) return;
+  // Not read (a failed call): not asked again for the same span.
+  Object.assign(g, { pastFrom: lo, pastTo: before });
+  if (!Array.isArray(got)) return;
+  g.past = got;
+  g.turns = stepsWithPast(got, g.live);
+  renderMain();
+  wantDetails(sid);
 }
 /** Fetch the output / diff of every step that's open and not fetched yet (one call). */
 async function wantDetails(sid) {

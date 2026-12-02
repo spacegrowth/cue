@@ -25,16 +25,28 @@ fn clip_lines(text: &str) -> (Vec<String>, usize) {
 }
 
 /// Opened steps: for each id, its full subject (the whole command, path, pattern), and its output
-/// lines or diff. Read from the transcript on demand, never kept.
+/// lines or diff. Read from the transcript on demand, never kept: its last START_BYTES first, and the whole of it
+/// only for a step older than that (one from a turn the chat asked for from the whole log, history.rs `steps_before`).
 pub fn detail(path: &str, ids: &[String]) -> Value {
-    let kind = kind_of(path);
-    let mut patches = HashMap::new();
     let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     let from = len.saturating_sub(START_BYTES);
-    let Ok(mut file) = std::fs::File::open(path) else { return json!({}) };
+    let mut out = read_details(path, from, ids);
+    let older: Vec<String> = ids.iter().filter(|id| !out.contains_key(id.as_str())).cloned().collect();
+    if from > 0 && !older.is_empty() {
+        out.extend(read_details(path, 0, &older));
+    }
+    Value::Object(out)
+}
+
+/// `detail` for the steps `ids` found in the transcript from byte `from` on (a step not there is left out).
+fn read_details(path: &str, from: u64, ids: &[String]) -> serde_json::Map<String, Value> {
+    let kind = kind_of(path);
+    let mut patches = HashMap::new();
+    let mut out = serde_json::Map::new();
+    let Ok(mut file) = std::fs::File::open(path) else { return out };
     let mut buf = Vec::new();
     if file.seek(SeekFrom::Start(from)).is_err() || file.read_to_end(&mut buf).is_err() {
-        return json!({});
+        return out;
     }
     let text = String::from_utf8_lossy(&buf);
     let mut calls: HashMap<&str, (String, Value)> = HashMap::new();
@@ -56,13 +68,12 @@ pub fn detail(path: &str, ids: &[String]) -> Value {
         }
         }
     }
-    let mut out = serde_json::Map::new();
     for id in ids {
         let Some((tool, input)) = calls.get(id.as_str()) else { continue };
         let (block, extra) = results.get(id.as_str()).cloned().unwrap_or((Value::Null, Value::Null));
         out.insert(id.clone(), one_detail(tool, input, &block, &extra));
     }
-    Value::Object(out)
+    out
 }
 
 fn one_detail(tool: &str, input: &Value, block: &Value, extra: &Value) -> Value {

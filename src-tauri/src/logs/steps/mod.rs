@@ -13,8 +13,9 @@
 //! SHORTCUT: viewers poll (every 0.5 s while the session works) rather than being
 //! pushed new steps. Fine for a few viewers, since a poll with nothing new reads no file and answers
 //! with just a version; push new steps instead if many viewers watch at once.
-//! SHORTCUT: only the last 4 MB of a transcript is read, so very old turns of a huge session aren't
-//! there. That's past anything the chat shows; read further back on demand if that changes.
+//! A feed reads only the last 4 MB of a transcript and keeps its last MAX_TURNS turns: a chat showing replies
+//! older than that (a Desk lead takes a turn every few seconds, so after a restart its earlier replies are) asks
+//! for them from the whole log (`history::steps_before`), and an opened step older than that is read from it too.
 //!
 //! Where things live: the feed and its reading of new lines (`feed`), what it makes of each line
 //! (`observe`, `take`), its background work (`background`, `helper`), the open feeds and what's asked of
@@ -47,7 +48,7 @@ pub use edits::{agent_logs, edited_between, edited_between_named, edited_files_b
 pub(crate) use edits::script_writes_in;
 #[cfg(test)]
 pub use helper::helper_path_for_test;
-pub use history::{history, history_helper};
+pub use history::{history, history_helper, steps_before};
 pub use kind::harness_of;
 pub use model::Usage;
 pub use queries::{agent_count, background_heard_ms, agent_name, context_pct, handoff_note, insight_state, last_prompt, last_say, model_of, running_background, running_helpers, running_scripts, set_window, steps, take_task_failures};

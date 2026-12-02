@@ -3,6 +3,7 @@
 mod agents;
 mod codex;
 mod concurrent;
+mod earlier;
 mod hooks;
 mod reading;
 mod scripts;

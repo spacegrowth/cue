@@ -123,7 +123,8 @@ pub fn steps(path: &str, known: u64) -> Value {
         // Each helper with whether it's still at work, and stuck (read from its log and the clock, not fields).
         let now = crate::model::now_ms();
         let helpers: Vec<Value> = feed.helpers.iter().map(|h| helper_json(h, now)).collect();
-        json!({ "version": feed.version, "turns": turns, "meta": meta, "helpers": helpers })
+        // `partial`: older turns than these may be in the log (steps_before reads them when the chat shows that far back).
+        json!({ "version": feed.version, "turns": turns, "meta": meta, "helpers": helpers, "partial": feed.partial })
     })
 }
 

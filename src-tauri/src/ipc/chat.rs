@@ -184,6 +184,14 @@ pub(crate) async fn session_steps(hub: State<'_, Arc<Hub>>, session_id: String, 
     with_hub(&hub, move |h| steps_for(&h, &session_id, version.unwrap_or(0))).await
 }
 
+/// A session's turns older than its steps feed keeps (`session_steps` said `partial`): those that started before
+/// `before_ms` (the feed's first turn) and went on at or after `from_ms` (the first message its chat shows), read
+/// from its whole log. A chat showing replies from before a restart gets their steps back this way.
+#[tauri::command]
+pub(crate) async fn session_steps_before(hub: State<'_, Arc<Hub>>, session_id: String, from_ms: u64, before_ms: u64) -> Result<serde_json::Value, String> {
+    with_hub(&hub, move |h| steps_path(&h, &session_id).map(|p| steps::steps_before(&p, from_ms, before_ms)).unwrap_or_else(|| serde_json::json!([]))).await
+}
+
 /// A session's background work, all of it (the Background tab's Show earlier): read from its whole
 /// transcript, each without its steps or output.
 #[tauri::command]

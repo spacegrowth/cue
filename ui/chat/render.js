@@ -141,6 +141,8 @@ function withSteps(sid, s, ex, rows, extra = [], hides = null, say = null) {
   const o = s?.session_id && typeof older !== "undefined" ? older.get(s.session_id) : null, atStart = !!(o?.done || o?.tdone);
   const turns = f?.turns || [];
   const lastTurn = turns.at(-1);
+  // Replies older than the turns its feed keeps (from before a restart, say): their steps come from its whole log.
+  if (f?.partial && ex.length && first < (f.live?.[0]?.at_ms ?? 0)) queueMicrotask(() => loadPastSteps(sid, first));
   // Its replies, already in the chat: a Stop hook that made it carry on leaves the answer mid-turn.
   const said = new Set(ex.filter((e) => e.role === "agent").map((e) => e.text.trim()));
   // A turn you wrote into while it ran is split at your messages, so the chat stays in time order. The turn a

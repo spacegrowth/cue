@@ -28,6 +28,11 @@ pub(super) struct Feed {
     /// Started mid-file: the first (partial) line still has to be skipped.
     pub(super) align: bool,
     pub(super) turns: Vec<Turn>,
+    /// How many turns it keeps (the oldest go first): MAX_TURNS, or all for a session's history.
+    pub(super) max_turns: usize,
+    /// Earlier turns may be missing from `turns`: it started mid-file, or let its oldest turns go. The window then
+    /// asks for them from the whole log (history.rs `steps_before`) when its chat shows replies that old.
+    pub(super) partial: bool,
     pub(super) version: u64,
     /// How many reads were put in: a read planned before the latest went in is dropped (`reading`).
     pub(super) generation: u64,
@@ -119,7 +124,7 @@ impl Feed {
 
     /// A feed reading `kind`'s log from `offset`, with nothing read yet. No file is touched.
     pub(super) fn blank(path: &str, kind: Kind, version: u64, offset: u64) -> Feed {
-        Feed { path: path.to_string(), meta: Meta::default(), kind, patches: HashMap::new(), offset, align: offset > 0, turns: Vec::new(), version, generation: 0, used: Instant::now(), helper: false, ended_ms: 0, last_line: (0, crate::sessions::quiet::Last::Result), helpers: Vec::new(), tokens: 0, failures: Vec::new(), last_reply: String::new(), codex_total: 0, note_calls: HashMap::new(), note: None, prompted: (0, false), max_helpers: MAX_HELPERS }
+        Feed { path: path.to_string(), meta: Meta::default(), kind, patches: HashMap::new(), offset, align: offset > 0, turns: Vec::new(), max_turns: MAX_TURNS, partial: offset > 0, version, generation: 0, used: Instant::now(), helper: false, ended_ms: 0, last_line: (0, crate::sessions::quiet::Last::Result), helpers: Vec::new(), tokens: 0, failures: Vec::new(), last_reply: String::new(), codex_total: 0, note_calls: HashMap::new(), note: None, prompted: (0, false), max_helpers: MAX_HELPERS }
     }
 
     /// A background agent's log, read from its start (it's small: one task).
@@ -131,8 +136,9 @@ impl Feed {
     pub(super) fn changed(&mut self) {
         self.meta.cold_x = crate::logs::prices::cold_x(&self.meta.model, self.meta.cache_ttl_s);
         self.meta.cold_cents = crate::logs::prices::cold_cents(&self.meta.model, self.meta.cache_ttl_s, self.meta.context);
-        if self.turns.len() > MAX_TURNS {
-            self.turns.drain(..self.turns.len() - MAX_TURNS);
+        if self.turns.len() > self.max_turns {
+            self.turns.drain(..self.turns.len() - self.max_turns);
+            self.partial = true;
         }
         self.version += 1;
     }
