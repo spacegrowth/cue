@@ -277,6 +277,21 @@ pub(crate) fn not_theirs(folder: &str, path: &str, their: &Sent, mine: &Sent) ->
     crate::desk::hub::theirs::by_hunk::holds_every_hunk(&head, &now, &diff, mine) && !by_hunk(&head, &now, &diff, mine, their)
 }
 
+/// Whether `path` in `folder`, named only by the text of a script the item's session ran (`How::Guess`), has a change
+/// since HEAD the item's own words (`mine`) hold some of (#1271): a path the script only names, as a string in test
+/// code it wrote elsewhere or a file it read, isn't the item's. A new file: a line of it in their words. Where git
+/// can't say (no repository), it counts.
+pub(crate) fn script_changed(folder: &str, path: &str, mine: &Sent) -> bool {
+    let git = |args: &[&str]| crate::desk::hub::landing::git::git("", folder, &[], args);
+    let rel = path.trim_start_matches("./");
+    let Ok(now) = std::fs::read_to_string(format!("{}/{rel}", folder.trim_end_matches('/'))) else { return true };
+    let Some(diff) = git(&["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", rel]) else { return true };
+    match git(&["show", &format!("HEAD:./{rel}")]) {
+        Some(head) => crate::desk::hub::theirs::by_hunk::holds_a_hunk(&head, &now, &diff, mine),
+        None => now.lines().map(str::trim).filter(|l| crate::desk::hub::theirs::by_hunk::telling(l)).any(|l| mine.holds(l)),
+    }
+}
+
 impl Hub {
     /// Of `files` (relative to `folder`), those another session (not `it`'s own) has a change in now: (path, who), who
     /// "someone else" when Cue only guesses it. Read under each spelling of `folder` a session uses (a link like /var

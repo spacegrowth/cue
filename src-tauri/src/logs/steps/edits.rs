@@ -89,11 +89,26 @@ pub fn edited_between(path: &str, from: u64, until: u64) -> Vec<String> {
 /// `edited_between`, each file with whether the session's own tool call named it (Edit, MultiEdit, Write,
 /// NotebookEdit: true) or it's read from a shell command or script (a guess: false). Once named, a file stays so.
 pub fn edited_between_named(path: &str, from: u64, until: u64) -> Vec<(String, bool)> {
+    edited_between_how(path, from, until).into_iter().map(|(f, how)| (f, how == How::Named)).collect()
+}
+
+/// How a file came to be in `edited_between`, weakest last: an edit tool named it, a shell command writes it
+/// (`> f`, `sed -i`, `cp`), or only an inline script's text names it (`script_writes`: maybe only read, or a string in
+/// test code the script wrote elsewhere, #1271).
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+pub enum How {
+    Named,
+    Shell,
+    Guess,
+}
+
+/// `edited_between`, each file with how its strongest mention came (`How`).
+pub fn edited_between_how(path: &str, from: u64, until: u64) -> Vec<(String, How)> {
     if kind_of(path) != Kind::Claude {
         return vec![];
     }
     let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
-    let mut out: Vec<(String, bool)> = vec![];
+    let mut out: Vec<(String, How)> = vec![];
     for line in text.lines() {
         let Ok(e) = serde_json::from_str::<Value>(line) else { continue };
         let at = crate::logs::transcript::stamp(&e);
@@ -105,19 +120,24 @@ pub fn edited_between_named(path: &str, from: u64, until: u64) -> Vec<(String, b
         let here = e.get("cwd").and_then(Value::as_str).filter(|c| c.starts_with('/')).map(|c| c.trim_end_matches('/').to_string());
         for b in e.pointer("/message/content").and_then(Value::as_array).into_iter().flatten().filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_use")) {
             let input = &b["input"];
-            let (files, named) = match b.get("name").and_then(Value::as_str).unwrap_or("") {
-                "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => (input.get("file_path").or_else(|| input.get("notebook_path")).and_then(Value::as_str).map(str::to_string).into_iter().collect(), true),
-                "Bash" => (input.get("command").and_then(Value::as_str).map(|c| [crate::logs::shell_writes::writes(c), script_writes_in(c)].concat()).unwrap_or_default(), false),
-                _ => (vec![], false),
+            let files: Vec<(String, How)> = match b.get("name").and_then(Value::as_str).unwrap_or("") {
+                "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => input.get("file_path").or_else(|| input.get("notebook_path")).and_then(Value::as_str).map(|f| (f.to_string(), How::Named)).into_iter().collect(),
+                "Bash" => input.get("command").and_then(Value::as_str).map(|c| {
+                    let shell = crate::logs::shell_writes::writes(c);
+                    let guess: Vec<(String, How)> = script_writes_in(c).into_iter().filter(|f| !shell.contains(f)).map(|f| (f, How::Guess)).collect();
+                    shell.into_iter().map(|f| (f, How::Shell)).chain(guess).collect()
+                }).unwrap_or_default(),
+                _ => vec![],
             };
-            let files = files.into_iter().map(|f| match &here {
-                Some(dir) if !f.starts_with('/') => format!("{dir}/{}", f.trim_start_matches("./")),
-                _ => f,
+            let files = files.into_iter().map(|(f, how)| match &here {
+                Some(dir) if !f.starts_with('/') => (format!("{dir}/{}", f.trim_start_matches("./")), how),
+                _ => (f, how),
             });
-            for f in files.filter(|f| !f.trim().is_empty()) {
+            for (f, how) in files.filter(|(f, _)| !f.trim().is_empty()) {
                 match out.iter_mut().find(|(o, _)| *o == f) {
-                    Some(o) => o.1 |= named,
-                    None => out.push((f, named)),
+                    Some(o) if how < o.1 => o.1 = how,
+                    Some(_) => {}
+                    None => out.push((f, how)),
                 }
             }
         }
@@ -203,8 +223,9 @@ pub(crate) fn script_writes_in(command: &str) -> Vec<String> {
 
 /// The paths an inline script (a Python heredoc, say) may write: when it opens a file to write (`open(…, 'w')`,
 /// `write_text`), each quoted string in it that reads as a file path (a name with an extension, no spaces).
-/// SHORTCUT: what it names, not what it wrote: a path it only read is in too. Looks right's sheet keeps only files git
-/// says changed (desk/hub/landing/commit.rs) and you untick the rest; a real reader would follow the script's variables.
+/// SHORTCUT: what it names, not what it wrote: a path it only read, or one named in the text it writes, is in too
+/// (`How::Guess`). An item's own files keep one only when its change since HEAD is in the session's words
+/// (desk/hub/landing/commit.rs `written_in`, #1271); a real reader would follow the script's variables.
 fn script_writes(command: &str) -> Vec<String> {
     let writes = ["'w')", "\"w\")", "'a')", "\"a\")", "write_text(", "write_bytes("].iter().any(|m| command.contains(m));
     if !writes {
@@ -253,6 +274,22 @@ mod tests {
         std::fs::write(&log, [line(Some("/r/src-tauri/src"), script), line(Some("/r"), "echo x > ./top.txt"), line(None, "echo y > bare.txt")].join("\n") + "\n").unwrap();
         let got: Vec<String> = super::edited_between(&log.to_string_lossy(), 0, u64::MAX);
         assert_eq!(got, ["/r/src-tauri/src/desk/lands.rs", "/r/top.txt", "bare.txt"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What a script's text only names is a guess; a shell write or an edit tool is surer, and the surest mention wins
+    /// (#1271).
+    #[test]
+    fn how_a_file_was_named_keeps_the_surest() {
+        let dir = std::env::temp_dir().join(format!("cue-edits-how-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let log = dir.join("s.jsonl");
+        let line = |name: &str, input: serde_json::Value| serde_json::json!({ "type": "assistant", "timestamp": "2026-12-02T11:17:06Z", "message": { "content": [{ "type": "tool_use", "name": name, "input": input }] } }).to_string();
+        let script = "python3 - <<'E'\nopen('t.rs','w').write(\"x = 'named.rs'; y = 'both.rs'\")\nE";
+        std::fs::write(&log, [line("Bash", serde_json::json!({ "command": script })), line("Bash", serde_json::json!({ "command": "echo x > out.txt" })), line("Edit", serde_json::json!({ "file_path": "both.rs" }))].join("\n") + "\n").unwrap();
+        let got = super::edited_between_how(&log.to_string_lossy(), 0, u64::MAX);
+        use super::How::*;
+        assert_eq!(got, [("t.rs".to_string(), Guess), ("named.rs".to_string(), Guess), ("both.rs".to_string(), Named), ("out.txt".to_string(), Shell)]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

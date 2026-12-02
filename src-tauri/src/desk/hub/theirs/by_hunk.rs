@@ -196,6 +196,16 @@ pub(crate) fn holds_every_hunk(head: &str, now: &str, diff: &str, sent: &Sent) -
     told > 0
 }
 
+/// Whether `sent` holds a line (one worth telling by, whole or either half) of some hunk of the change from `head` to
+/// `now` (`diff`, `-U0`): some of the change is in their words (#1271).
+pub(crate) fn holds_a_hunk(head: &str, now: &str, diff: &str, sent: &Sent) -> bool {
+    let (old, new): (Vec<&str>, Vec<&str>) = (head.split_inclusive('\n').collect(), now.split_inclusive('\n').collect());
+    hunk_heads(diff).into_iter().any(|(o, b, n, d)| {
+        let (gone, added) = (old.get(o..o + b).unwrap_or_default(), new.get(n..n + d).unwrap_or_default());
+        gone.iter().chain(added).map(|l| l.trim()).filter(|l| telling(l)).any(|l| sent.last_of(l, false).is_some() || sent.last_of(l, true).is_some())
+    })
+}
+
 /// Each string in `v`, and those of a string that's JSON itself (a Codex call's arguments), appended to `out`.
 fn strings(v: &Value, out: &mut String) {
     match v {

@@ -87,8 +87,7 @@ impl Hub {
         let ended: Vec<(String, crate::sessions::Session)> = ended.collect();
         let former = former.into_iter().filter_map(|(sid, o)| o.or_else(|| ended.iter().find(|(e, _)| *e == sid).and_then(|(_, s)| former_of(s, &it, &sid))));
         for o in own.into_iter().chain(former.flatten()) {
-            let files = in_folder(crate::logs::steps::edited_between(&o.log, o.from, o.until), &o.folder);
-            add_sources(&mut sources, &o.folder, files);
+            add_sources(&mut sources, &o.folder, written_in(&o.log, o.from, o.until, &o.folder));
         }
         Ok((it, machine, sources))
     }
@@ -487,6 +486,25 @@ fn former_of(s: &crate::sessions::Session, it: &DeskItem, sid: &str) -> Option<V
     }
     let o = &s.origin;
     Some(it.held_before.iter().filter(|(b, _, _)| b == sid).map(|(_, from, until)| OwnLog { log: o.transcript_path.clone(), folder: o.cwd.clone(), from: *from, until: *until }).collect())
+}
+
+/// The files (relative to `folder`) the session of `log` changed between `from` and `until`: each an edit tool or a
+/// shell command wrote, and one only a script's text names when the file's change since HEAD is in that session's
+/// words (#1271: #1253's scripts named desk/lands.rs inside test code, and its landing asked again and again to
+/// commit another item's change in it).
+fn written_in(log: &str, from: u64, until: u64, folder: &str) -> Vec<String> {
+    use crate::logs::steps::How;
+    let found = crate::logs::steps::edited_between_how(log, from, until);
+    let of = |guess: bool| in_folder(found.iter().filter(|(_, how)| (*how == How::Guess) == guess).map(|(f, _)| f.clone()).collect(), folder);
+    let (sure, guessed) = (of(false), of(true));
+    // A file both written and named (spelled two ways) is written.
+    let guessed: Vec<String> = guessed.into_iter().filter(|f| !sure.contains(f)).collect();
+    let files = in_folder(found.into_iter().map(|(f, _)| f).collect(), folder);
+    if guessed.is_empty() {
+        return files;
+    }
+    let mine = crate::desk::hub::theirs::by_hunk::sent_by(&[log.to_string()], from);
+    files.into_iter().filter(|f| !guessed.contains(f) || crate::desk::hub::theirs::theirs::script_changed(folder, f, &mine)).collect()
 }
 
 /// Of `files` (absolute, or relative to `folder`), those inside `folder` and not git's own, relative to it.

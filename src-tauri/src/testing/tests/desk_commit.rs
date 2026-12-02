@@ -383,6 +383,33 @@ fn files_changed_from_a_folder_inside_the_project_land_and_another_sessions_stay
     assert!(shown["finish"]["without"].as_array().is_none_or(|a| a.is_empty()), "nothing of its own left out: {shown}");
 }
 
+/// A script of the item's session that names a path only in the text it writes (a test naming other.txt) doesn't make
+/// that file the item's (#1271: #1253's landing kept asking it to commit two other items' files its test code named):
+/// another's change in other.txt stays out of the item's commit and the item lands; the file the script wrote does.
+#[test]
+fn a_path_a_script_only_names_isnt_the_items() {
+    let w = World::new();
+    let (dir, project, _) = done_with(&w, |_, _, _| {}, |w, h, dir| {
+        let ignore = std::fs::read_to_string(dir.join(".gitignore")).unwrap();
+        std::fs::write(dir.join(".gitignore"), format!("{ignore}!src/\n!src/**\n!other.txt\n")).unwrap();
+        std::fs::write(dir.join("other.txt"), "as committed\n").unwrap();
+        git(dir, &["add", ".gitignore", "other.txt"]);
+        git(dir, &["commit", "-qm", "src and other.txt are seen"]);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("a.txt"), "edited at the top\n").unwrap();
+        std::fs::write(dir.join("src/check.rs"), "fn names_it() { let p = 'other.txt'; }\n").unwrap();
+        let script = "python3 - <<'E'\nopen('src/check.rs','w').write(\"fn names_it() { let p = 'other.txt'; }\\n\")\nE";
+        log(w, h).tool_use("toolu_1", "Edit", json!({ "file_path": dir.join("a.txt") }))
+            .entry(json!({ "type": "assistant", "cwd": dir.to_string_lossy(), "message": { "content": [{ "type": "tool_use", "id": "toolu_2", "name": "Bash", "input": { "command": script } }] } }));
+        // Another item's change to other.txt, uncommitted in the same folder.
+        std::fs::write(dir.join("other.txt"), "another item's half-done change\n").unwrap();
+    });
+    let shown = item(&w, &project, "Header jumps");
+    assert_eq!(shown["state"], "to_check", "{shown}");
+    assert_eq!(git(&dir, &["show", "--name-only", "--format=", "HEAD"]).trim(), "a.txt\nsrc/check.rs", "its own files only: {shown}");
+    assert!(git(&dir, &["status", "--porcelain"]).contains("other.txt"), "the other change stays, uncommitted");
+}
+
 #[test]
 fn undo_on_a_done_item_puts_it_back_to_check_and_its_commit_stays() {
     let w = World::new();
