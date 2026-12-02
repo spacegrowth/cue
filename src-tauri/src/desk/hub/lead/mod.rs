@@ -138,6 +138,8 @@ fn first_lands(h: &Hub, id: &str, lands: Option<&serde_json::Value>) -> Result<(
     if set.get("push").is_none() && !stored {
         set["push"] = serde_json::json!("never");
     }
+    // What New Desk shows is what you start it with, push too (desk_lands_set keeps push unless it's chosen).
+    set["chosen"] = serde_json::json!(["push"]);
     h.desk_lands_set(id, &set).map(drop)
 }
 

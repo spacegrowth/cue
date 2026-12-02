@@ -748,7 +748,11 @@ function landsSave(stay = false) {
   if (landsSetChanged(a)) {
     // Its ways to land go with it: the ways you added, the Desk's own way's name, and which one items use.
     const set = { ...landsOut(a.set, a.steps), ...ldwOut(a.ways) }, steps = { ...a.steps }, ways = ldwCopy(a.ways);
-    jobs.push(invoke("desk_lands_set", { desk: a.desk, lands: set }).then(
+    // The parts you changed here (#1273): Cue changes push only when it's one of them, never from a screen that
+    // merely shows it.
+    const was = landsOut(a.was.set, a.was.steps);
+    const chosen = Object.keys(set).filter((k) => JSON.stringify(set[k]) !== JSON.stringify(was[k]));
+    jobs.push(invoke("desk_lands_set", { desk: a.desk, lands: { ...set, chosen } }).then(
       (view) => { a.was.set = { ...a.set }; a.was.steps = steps; a.was.ways = ways; if (view?.set) landsKeep(a.desk, "lands", view); },
       (e) => { throw `how work lands: ${e}`; },
     ));

@@ -19,7 +19,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 355 |
 | Lock-graph edges | 69 |
 | Spawn sites | 102 |
-| External calls: fs / db / process / notify / login / socket | 661 / 478 / 83 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 662 / 478 / 83 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -574,7 +574,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (661)
+### fs (662)
 
 | In | Call | Times |
 |---|---|---|
@@ -754,6 +754,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/theirs/theirs.rs::change_left` | read_to_string | 1 |
 | `desk/hub/theirs/theirs.rs::not_theirs` | read_to_string | 1 |
 | `desk/hub/theirs/theirs.rs::own_part` | read_to_string | 1 |
+| `desk/hub/theirs/theirs.rs::script_changed` | read_to_string | 1 |
 | `desk/hub/theirs/theirs_log.rs::read_edits` | File::open | 1 |
 | `desk/hub/theirs/theirs_log.rs::read_edits` | Path::metadata | 1 |
 | `desk/lands_plan.rs::plan_in` | read_to_string | 1 |
@@ -1014,7 +1015,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/steps/detail.rs::read_details` | File::open | 1 |
 | `logs/steps/edits.rs::agent_logs` | metadata | 1 |
 | `logs/steps/edits.rs::agent_logs` | read_dir | 1 |
-| `logs/steps/edits.rs::edited_between_named` | read_to_string | 1 |
+| `logs/steps/edits.rs::edited_between_how` | read_to_string | 1 |
 | `logs/steps/edits.rs::edited_files_by` | read_to_string | 2 |
 | `logs/steps/edits.rs::worked_between` | read_to_string | 1 |
 | `logs/steps/edits.rs::writes_between` | read_to_string | 1 |
@@ -1713,6 +1714,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 | `src-tauri/src/testing/tests/desk_lands.rs::the_leads_change_to_any_desk_setting_applies_at_once` | test |  |
 | `src-tauri/src/testing/tests/desk_pause.rs::a_paused_desk_holds_its_sessions_and_queue_and_resume_picks_them_up` | test |  |
 | `src-tauri/src/testing/tests/loops/loops_fixes.rs::a_result_waiting_for_review_lets_the_next_scheduled_run_go_but_a_question_holds_it` | test |  |
+| `ui/lands.js::landsSave` |  |  |
 
 Files over 1000 lines: .
 

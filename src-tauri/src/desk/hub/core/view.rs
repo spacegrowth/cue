@@ -394,10 +394,14 @@ impl Hub {
     }
 
     /// With `machine` (and `machine_folder`) in it, where the Desk's new sessions start is saved first (#597,
-    /// desk/machine_pref.rs); sent with nothing else, how work lands is left as it is.
+    /// desk/machine_pref.rs); sent with nothing else, how work lands is left as it is. Sending to GitHub changes only
+    /// when `chosen` (the parts you changed on the screen) names push (#1273): any other save keeps it as saved, so a
+    /// screen showing an old value, or a save of other parts, never turns it on.
     pub(crate) fn desk_lands_set(&self, desk: &str, lands: &Value) -> Result<Value, String> {
         let folder = self.read(|st| desk_folder(st, desk));
         let mut lands = lands.clone();
+        let chosen = lands.as_object_mut().and_then(|o| o.remove("chosen"));
+        let push_chosen = chosen.as_ref().and_then(Value::as_array).is_some_and(|a| a.iter().any(|k| k.as_str() == Some("push")));
         if let Some(o) = lands.as_object_mut() {
             let machine = o.remove("machine");
             let at = o.remove("machine_folder");
@@ -438,6 +442,13 @@ impl Hub {
                     return Ok(self.desk_lands_view(desk, &folder));
                 }
             }
+        }
+        // Push as saved unless it was chosen: none saved, none sent, so its default stays.
+        if let (Some(o), false) = (lands.as_object_mut(), push_chosen) {
+            match crate::desk::lands::stored(&crate::config::load(), desk).and_then(|s| s.get("push")).cloned() {
+                Some(push) => o.insert("push".into(), push),
+                None => o.remove("push"),
+            };
         }
         crate::desk::lands::save(desk, crate::desk::lands::place_of(&folder), &lands)?;
         self.changed();

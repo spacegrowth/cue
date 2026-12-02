@@ -301,7 +301,8 @@ impl Lands {
             "crew_split" => self.crew.split,
             "crew_back" => self.crew.back,
             "crew_review" => self.crew.review,
-            _ => self.push,
+            "push" => self.push,
+            _ => "",
         }
     }
 
@@ -317,7 +318,9 @@ impl Lands {
             "crew_split" => self.crew.split = key,
             "crew_back" => self.crew.back = key,
             "crew_review" => self.crew.review = key,
-            _ => self.push = key,
+            // Named, never a catch-all (#1273): a part added to PARTS but not here must not land in push.
+            "push" => self.push = key,
+            _ => {}
         }
     }
 

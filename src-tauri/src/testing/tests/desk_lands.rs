@@ -79,6 +79,37 @@ fn a_new_project_shows_the_defaults_and_what_cant_be_picked_says_why() {
     assert_eq!(desk(&w, &project)["lands"]["set"]["where"], "shared", "kept in Cue's settings");
 }
 
+/// Sending to GitHub changes only when push itself was chosen (#1273): a Desk set to Never kept pushing off through
+/// a save of other settings, a screen showing an old push, or one of Settings' plain questions answered.
+#[test]
+fn push_changes_only_when_push_itself_was_chosen() {
+    let w = World::new();
+    let (_, project, _, _) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
+    let push = |w: &World| desk(w, &project)["lands"]["set"]["push"].clone();
+    w.hub().desk_lands_set(&project, &json!({ "push": "never", "chosen": ["push"] })).unwrap();
+    assert_eq!(push(&w), "never", "chosen: saved");
+    // Opened and saved with nothing changed: the screen's own values sent back.
+    let shown = desk(&w, &project)["lands"]["set"].clone();
+    w.hub().desk_lands_set(&project, &json!({ "where": shown["where"], "how": shown["how"], "push": shown["push"], "chosen": [] })).unwrap();
+    assert_eq!(push(&w), "never", "opened and saved");
+    // A plain question answered (items at the same time) from a screen that shows push as Right away.
+    w.hub().desk_lands_set(&project, &json!({ "where": "copy", "how": "squash", "at_once": 2, "push": "after", "chosen": ["at_once"] })).unwrap();
+    assert_eq!((push(&w), desk(&w, &project)["lands"]["set"]["at_once"].clone()), (json!("never"), json!(2)), "the answer saved, push kept");
+    // A save that doesn't say what changed (an older screen), with push, or without it (no default slips in).
+    w.hub().desk_lands_set(&project, &json!({ "where": "copy", "push": "after" })).unwrap();
+    assert_eq!(push(&w), "never", "not named: kept");
+    w.hub().desk_lands_set(&project, &json!({ "where": "copy", "at_once": 3 })).unwrap();
+    assert_eq!(push(&w), "never", "left out: kept, not the default");
+    // Machines or where it lands alone leave how work lands as it is.
+    w.hub().desk_lands_set(&project, &json!({ "lands_on": "" })).unwrap();
+    assert_eq!(push(&w), "never");
+    // Push chosen: it changes, either way.
+    w.hub().desk_lands_set(&project, &json!({ "where": "copy", "push": "ask", "chosen": ["push"] })).unwrap();
+    assert_eq!(push(&w), "ask", "chosen: changed");
+    w.hub().desk_lands_set(&project, &json!({ "where": "copy", "push": "never", "chosen": ["where", "push"] })).unwrap();
+    assert_eq!(push(&w), "never");
+}
+
 #[test]
 fn a_folder_that_isnt_a_git_repository_works_in_place_and_says_why() {
     let _w = World::new();
@@ -375,7 +406,7 @@ fn the_leads_change_to_any_desk_setting_applies_at_once() {
     w.hub().desk_lands_set(&project, &json!({ "where": "shared" })).unwrap();
     ends(&w, &l, "LANDS: branch -> web | why: the user asked");
     assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: branch -> web") && t.contains("its own copy")));
-    w.hub().desk_lands_set(&project, &json!({ "where": "copy", "how": "squash", "push": "never" })).unwrap();
+    w.hub().desk_lands_set(&project, &json!({ "where": "copy", "how": "squash", "push": "never", "chosen": ["push"] })).unwrap();
     ends(&w, &l, "LANDS: branch -> web | why: the user asked");
     assert_eq!(view(&w)["lands"]["set"]["onto"], "web");
     assert_eq!(view(&w)["lands"]["set"]["where"], "copy", "the rest of how work lands kept");

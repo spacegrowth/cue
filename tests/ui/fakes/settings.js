@@ -161,7 +161,9 @@ CueBridge.area("settings", (w) => {
       for (const [part] of LANDS_PARTS) if (lands[part] && landsWhy(part, lands[part], place)) throw `${part}: ${lands[part]} can't be picked (${landsWhy(part, lands[part], place)})`;
       // Its ways to land (#954): the ones added come as `ways`, with the own way's name and the default's; at most 5
       // added, each name 1 to 24 characters and used once. The view has the own way first, its steps the Desk's own.
-      const { ways, way_name, way_default, ...rest } = lands, was = d.lands;
+      const { ways, way_name, way_default, chosen, ...rest } = lands, was = d.lands;
+      // Push changes only when it's among the parts you changed (#1273): otherwise it stays as saved.
+      if (!(chosen || []).includes("push")) { if (was.set?.push) rest.push = was.set.push; else delete rest.push; }
       const own = (way_name ?? was.ways?.find((x) => x.base)?.name ?? "Standard").trim() || "Standard";
       const added = ways ?? (was.ways || []).filter((x) => !x.base);
       if (added.length > 5) throw "a Desk holds at most 5 more ways to land";
