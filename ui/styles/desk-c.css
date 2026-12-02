@@ -283,6 +283,11 @@
 .dkn-nx { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 7px 28px 7px 8px; border-radius: var(--radius-tray); cursor: pointer; }
 .dkn-nx:hover { background: color-mix(in srgb, var(--on-bg) 10%, transparent); }
 .dkn-nx.on { background: var(--sel); color: var(--on-sel); }
+/* Dragged (#1276): solid, over the rows it passes (its hover tint alone let them show through it); the rows it passes
+   don't light up under it. */
+.dkn-nx.dk-drag, .dkn-nx.dk-drag:hover { background: color-mix(in srgb, var(--on-bg) 10%, var(--bg)); }
+.dkn-nx.dk-drag.on { background: var(--sel); }
+body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 /* Just added, on its way (#940): its words, "Adding…" breathing under them; not a button yet. Failed: why, in red. */
 .dkn-nx.dkn-adding { cursor: default; }
 .dkn-nx.dkn-adding:hover { background: none; }

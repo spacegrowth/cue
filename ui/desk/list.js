@@ -439,14 +439,23 @@ function deskQSort(project, queued) {
 /** A press on a queued row: past a few pixels up or down it's a drag, the others making room as it passes, the list
  *  scrolling when you hold it at its top or bottom edge; let go, it takes its place (desk_item_act "reorder"), or
  *  snaps back with why. A press that doesn't move is a click. Pressing doesn't select the window's text. */
+/** The drag under way, if any: { row, missed }. While it is, a draw leaves its list exactly as it is (deskListPatch):
+ *  the list is redrawn several times a second while items are at work, and a row changed or moved in it mid-drag
+ *  lost its offset, so rows sat on top of each other or left a gap (#1276). `missed`: a draw was held back, so the
+ *  list is drawn once the drag is over. */
+let deskQDrag = null;
 function deskQPress(e) {
   if (e.button !== 0) return;
+  deskQDrag?.settle?.();
+  if (deskQDrag) return;
   const row = e.target.closest?.(".dk-it[data-desk-q]");
   if (!row || e.target.closest("button, a, input, textarea")) return;
   const rows = [...row.parentElement.querySelectorAll(":scope > .dk-it[data-desk-qg]")];
   const scroller = row.closest(".dk-scroll, .dkn-dl"), st0 = scroller?.scrollTop || 0;
   const from = rows.indexOf(row), y0 = e.clientY, rects = rows.map((r) => r.getBoundingClientRect());
-  const h = rects[from].height + 2;
+  // How far the others move to make room: its height and the space between two rows.
+  const gap = rows.length < 2 ? 0 : from > 0 ? rects[from].top - rects[from - 1].bottom : rects[1].top - rects[0].bottom;
+  const h = rects[from].height + Math.max(0, gap);
   let on = false, to = from, y = y0, edge = 0, tick = 0;
   // How far it has gone: the pointer's move plus the list's scroll since the press (rects are as at the press).
   const place = () => {
@@ -469,26 +478,46 @@ function deskQPress(e) {
   };
   const move = (ev) => {
     y = ev.clientY;
+    // The list was drawn anew around it after all (another page, the Desk closed): the drag is over.
+    if (on && !row.isConnected) return end(false);
     if (!on && Math.abs(y - y0) < 5) return;
-    if (!on) { on = true; getSelection().removeAllRanges(); row.classList.add("dk-drag"); document.body.classList.add("dk-dragging"); }
+    if (!on) { on = true; deskQDrag = { row, missed: false }; getSelection().removeAllRanges(); row.classList.add("dk-drag"); document.body.classList.add("dk-dragging"); }
     const box = scroller?.getBoundingClientRect(), zone = 36;
     const by = (d) => Math.min(16, Math.ceil(d / 3));
     edge = !box ? 0 : y < box.top + zone ? -by(box.top + zone - y) : y > box.bottom - zone ? by(y - (box.bottom - zone)) : 0;
     if (edge && !tick) tick = requestAnimationFrame(roll);
     place();
   };
-  const up = () => {
-    window.removeEventListener("pointermove", move);
+  // Let go (drop), or called off: Esc, the window losing focus, the system taking the pointer (back where it was).
+  const end = (drop) => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", up);
+    removeEventListener("pointercancel", off);
+    removeEventListener("keydown", onKey, true);
+    removeEventListener("blur", off);
     if (tick) cancelAnimationFrame(tick);
+    tick = 0;
     document.body.classList.remove("dk-dragging");
     if (!on) return;
-    deskQDrop(row, rows, from, to);
+    if (!row.isConnected) { deskQDragDone(); return; }
+    deskQDrop(row, rows, from, drop ? to : from);
   };
-  window.addEventListener("pointermove", move);
-  window.addEventListener("pointerup", up, { once: true });
+  const up = () => end(true), off = () => end(false);
+  const onKey = (k) => { if (k.key !== "Escape" || !on) return; k.preventDefault(); k.stopPropagation(); end(false); };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", up);
+  addEventListener("pointercancel", off);
+  addEventListener("keydown", onKey, true);
+  addEventListener("blur", off);
+}
+/** The drag over: a draw held back while it was on happens now. */
+function deskQDragDone() {
+  const missed = deskQDrag?.missed;
+  deskQDrag = null;
+  if (missed) renderMain();
 }
 /** A queued row's drag let go (deskQPress): `row`, at `from` among `rows`, dropped at `to`. It takes its place
- *  (desk_item_act "reorder"), or snaps back with why. */
+ *  (desk_item_act "reorder"), or slides back with why. */
 function deskQDrop(row, rows, from, to) {
   // The click that ends a drag doesn't open the item (none may come: then it's let go of soon after).
   const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
@@ -499,15 +528,34 @@ function deskQDrop(row, rows, from, to) {
   const project = deskSelection(), items = deskOf(project)?.items || [];
   const fixed = rows.findIndex((r, k) => !r.dataset.deskQ && (k - from) * (k - to) <= 0 && k !== from);
   const why = to === from ? "" : fixed >= 0 ? "Items already started keep their place" : deskQWhyNot(ids, items);
-  const back = () => { rows.forEach((r) => { r.style.transition = "transform .15s ease"; r.style.transform = ""; }); setTimeout(() => { rows.forEach((r) => { r.style.transition = ""; }); row.classList.remove("dk-drag"); }, 160); };
-  if (to === from || why) { back(); if (why) toast(why, 4000); return; }
-  // It stays where you let go (the rows keep their places till the list is drawn again, in your order), and Cue
-  // saves it, or says why it won't.
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (to === from || why) {
+    // Back to where they were, sliding; the list is held still till they're there.
+    rows.forEach((r) => { r.style.transition = reduce ? "" : "transform .15s ease"; r.style.transform = ""; });
+    // A press meanwhile settles it at once (deskQPress).
+    const settle = () => { if (deskQDrag?.settle !== settle) return; rows.forEach((r) => { r.style.transition = ""; }); row.classList.remove("dk-drag"); deskQDragDone(); };
+    deskQDrag.settle = settle;
+    setTimeout(settle, reduce ? 0 : 160);
+    if (why) toast(why, 4000);
+    return;
+  }
+  // It takes its place in the list now: the rows lose their offsets and the row is moved there, in one go, so nothing
+  // is drawn twice over or leaves a gap; then it glides the last bit from where you let go into its place.
+  const was = row.getBoundingClientRect().top;
+  rows.forEach((r) => { r.style.transition = ""; r.style.transform = ""; });
+  const others = rows.filter((r) => r !== row);
+  if (to < others.length) others[to].before(row); else others.at(-1).after(row);
+  // Cue saves it, or says why it won't (then the list goes back to Cue's order); till it has, the list keeps yours.
   const moved = ids.filter((id) => rows.find((r) => (r.dataset.deskQ || r.dataset.deskItem) === id)?.dataset.deskQ);
   deskQDropped.set(project, { ids: moved, until: Date.now() + 5000 });
+  deskQDrag = null;
   invoke("desk_item_act", { id: row.dataset.deskQ, act: "reorder", text: moved.join(" ") })
     .catch((err) => { deskQDropped.delete(project); toast(String(err), 4000); renderMain(); });
+  // Drawn with the rows already in place (nothing for the draw to move), then the glide.
   renderMain();
+  if (!row.isConnected) return;
+  const glide = reduce ? null : row.animate([{ transform: `translateY(${was - row.getBoundingClientRect().top}px)` }, { transform: "none" }], { duration: 150, easing: "cubic-bezier(.2,.8,.2,1)" });
+  if (glide) glide.onfinish = glide.oncancel = () => row.classList.remove("dk-drag"); else row.classList.remove("dk-drag");
 }
 // The press that may become a drag selects no text (the window's text would light up as you drag, and be copied).
 document.addEventListener("mousedown", (e) => { if (e.button === 0 && e.target.closest?.(".dk-it[data-desk-q]") && !e.target.closest("button, a, input, textarea")) e.preventDefault(); });
@@ -622,6 +670,8 @@ function deskKeepPatch(live, fresh, pool, spare) {
  *  (WebKit) that took every row out of the page and back several times a second while items were at work, so the
  *  row under the pointer lost its hover, its buttons blinked and every pulse started over. */
 function deskListPatch(el, fresh) {
+  // A row in it is being dragged: left as it is till the drag is over (deskQDrag).
+  if (deskQDrag && el.contains(deskQDrag.row)) { deskQDrag.missed = true; return; }
   const pool = new Map();
   for (const r of el.querySelectorAll(".dk-it[data-desk-item]")) { const k = `i:${r.dataset.deskItem}`; pool.set(k, [...(pool.get(k) || []), r]); }
   for (const c of el.querySelectorAll("*")) c._deskUsed = false;

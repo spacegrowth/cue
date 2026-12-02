@@ -128,3 +128,117 @@ test("each queued item shows a grip with a grab hand, only on queued rows, and d
     await expect.poll(async () => (await order(page))[0], { timeout: 2000 }).toBe(id);
   }).toPass({ timeout: 15000 });
 });
+
+// #1276: rows sat on top of each other while dragging, and a big empty gap was left after a drop. At every stage of a
+// drag (picked up, moved past rows, the list refreshed mid-drag, dropped, saved, called off with Esc) the rows tile:
+// nothing overlaps, and the only gap bigger than the list's spacing is the one slot the dragged row will drop into.
+/** Up next's rows as they're seen now (offsets taken in): { id, top, bottom, drag } top to bottom, the dragged row's
+ *  background, and the list's spacing between two rows at rest. */
+const seen = (page) => page.evaluate(() => {
+  const list = document.querySelector('.dk-items [data-dkn-list="next"]');
+  const rows = [...list.querySelectorAll(":scope > .dk-it[data-desk-qg]")].map((r) => {
+    const b = r.getBoundingClientRect();
+    return { id: r.dataset.deskItem, top: b.top, bottom: b.bottom, drag: r.classList.contains("dk-drag") };
+  });
+  const d = list.querySelector(".dk-drag");
+  // The spacing at rest: from where the first two rows are laid out, offsets not counted.
+  const [a, b] = list.querySelectorAll(":scope > .dk-it[data-desk-qg]");
+  return { rows, bg: d ? getComputedStyle(d).backgroundColor : null, gap: b.offsetTop - a.offsetTop - a.offsetHeight };
+});
+/** The rows other than the dragged one tile with the list's spacing: no overlap, and at most `holes` gaps (the slot
+ *  being made) as big as the dragged row. Returns the order they're seen in. */
+const tiles = (s, holes) => {
+  const still = s.rows.filter((r) => !r.drag).sort((a, b) => a.top - b.top);
+  const drag = s.rows.find((r) => r.drag), h = drag ? drag.bottom - drag.top : 0;
+  let big = 0;
+  for (let k = 1; k < still.length; k++) {
+    const space = still[k].top - still[k - 1].bottom;
+    expect(space, `${still[k - 1].id} → ${still[k].id}`).toBeGreaterThan(s.gap - 1);
+    if (space > s.gap + 1) { big++; expect(Math.abs(space - (h + 2 * s.gap)), `slot ${still[k - 1].id} → ${still[k].id}`).toBeLessThan(1.5); }
+  }
+  expect(big).toBeLessThanOrEqual(holes);
+  return still.map((r) => r.id);
+};
+/** A background nothing shows through: rgb(…), color(srgb …) with no alpha, or an alpha of 1. */
+const solid = (bg) => {
+  const slash = bg.match(/\/\s*([\d.]+)\s*\)$/), rgba = bg.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/);
+  return Number((slash || rgba)?.[1] ?? 1) === 1 && bg !== "transparent";
+};
+
+for (const scheme of ["light", "dark"]) {
+  test(`dragging Up next: rows never overlap or leave a gap, at every stage (#1276, ${scheme})`, async ({ page, cue }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    // Tall enough that every row of Up next is in view in its list.
+    await page.setViewportSize({ width: 1280, height: 1100 });
+    await cue.open("desk");
+    await cue.change((st) => {
+      const d = st.desk.projects.find((x) => x.project === "cue"), d6 = d.items.find((i) => i.id === "d6"), t = Math.max(...d.items.map((i) => i.created));
+      for (let k = 1; k <= 1; k++) d.items.push({ ...d6, id: `q${k}`, title: `Queued thing ${k}`, created: t + k });
+    });
+    await openSettled(page);
+    expect(await order(page)).toEqual(["d4", "d6", "q1"]);
+    const list = await page.locator('.dk-items [data-dkn-list="next"]').boundingBox();
+    const at = await seen(page);
+    expect(at.rows.at(-1).bottom).toBeLessThanOrEqual(list.y + list.height + 1);
+    tiles(at, 0);
+    const box = (id) => at.rows.find((r) => r.id === id), mid = (r) => (r.top + r.bottom) / 2;
+    const x = (await page.locator('.dk-items [data-desk-item="q1"]').boundingBox()).x + 60;
+    // Picked up: q1 lifted and solid, the others where they were, its slot open where it was.
+    const y0 = mid(box("q1"));
+    await page.mouse.move(x, y0);
+    await page.mouse.down();
+    await page.mouse.move(x, y0 - 8, { steps: 2 });
+    let s = await seen(page);
+    expect(s.rows.find((r) => r.drag)?.id).toBe("q1");
+    expect(solid(s.bg), s.bg).toBe(true);
+    expect(tiles(s, 1)).toEqual(["d4", "d6"]);
+    // Moved up past d6: they slide down for it, the slot above d6; the row follows the pointer.
+    const y1 = mid(box("d6")) - 4;
+    await page.mouse.move(x, y1, { steps: 6 });
+    s = await seen(page);
+    tiles(s, 1);
+    const q1 = s.rows.find((r) => r.drag), d4 = s.rows.find((r) => r.id === "d4"), d6 = s.rows.find((r) => r.id === "d6");
+    expect(Math.abs(mid(q1) - (y0 + (y1 - y0)))).toBeLessThan(2);
+    expect(Math.abs(d6.top - d4.bottom - (q1.bottom - q1.top + 2 * s.gap))).toBeLessThan(1.5);
+    // The list refreshes mid-drag (a row's words change, a new item comes): the drag carries on untouched.
+    await cue.change((st) => {
+      const d = st.desk.projects.find((x) => x.project === "cue"), d6 = d.items.find((i) => i.id === "d6");
+      d6.title = "Tidy the Settings copy, renamed";
+      d.items.push({ ...d6, id: "q3", title: "Queued thing 3", created: Math.max(...d.items.map((i) => i.created)) + 1 });
+    });
+    await page.waitForTimeout(150);
+    expect((await seen(page)).rows).toEqual(s.rows);
+    await page.mouse.move(x, y1 - 1, { steps: 1 });
+    tiles(await seen(page), 1);
+    // Dropped: it's in the slot, nothing overlapping, no gap; the refresh shows now; the order is saved.
+    await page.mouse.up();
+    await cue.called("desk_item_act", { id: "q1", act: "reorder", text: "d4 q1 d6" });
+    await expect.poll(() => order(page)).toEqual(["d4", "q1", "d6", "q3"]);
+    await page.waitForTimeout(400);
+    s = await seen(page);
+    expect(s.rows.some((r) => r.drag)).toBe(false);
+    expect(tiles(s, 0)).toEqual(["d4", "q1", "d6", "q3"]);
+    await expect(page.locator('.dk-items [data-desk-item="d6"]')).toContainText("renamed");
+    // Another refresh after the save keeps it so, still tiled.
+    await cue.change(() => {});
+    await page.waitForTimeout(200);
+    expect(tiles(await seen(page), 0)).toEqual(["d4", "q1", "d6", "q3"]);
+    // Called off with Esc: back where it was, nothing saved, nothing opened.
+    const before = (await cue.calls("desk_item_act")).length;
+    const a = (await seen(page)).rows.find((r) => r.id === "d6");
+    await page.mouse.move(x, mid(a));
+    await page.mouse.down();
+    await page.mouse.move(x, a.top - 40, { steps: 5 });
+    s = await seen(page);
+    expect(s.rows.find((r) => r.drag)?.id).toBe("d6");
+    tiles(s, 1);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    s = await seen(page);
+    expect(s.rows.some((r) => r.drag)).toBe(false);
+    expect(tiles(s, 0)).toEqual(["d4", "q1", "d6", "q3"]);
+    expect((await cue.calls("desk_item_act")).length).toBe(before);
+    await expect(page.locator(".dk-it.on")).toHaveCount(0);
+  });
+}
