@@ -442,3 +442,40 @@ fn an_item_in_another_repo_routed_to_a_machine_with_no_clone_known_there_is_refu
     let said = told(&w, &d).join("\n");
     assert!(said.contains("Cue doesn't know where its clone is on box") && said.contains("| in: <the folder of"), "{said}");
 }
+
+/// #1270: a session on a machine working an item routed to another repository is checked by its Desk's Ask me before,
+/// as its instructions say, not by that repository's own (which asked about every file deleted there). A session in
+/// that repository on no Desk item still goes by the repository's.
+#[test]
+fn an_item_in_another_repo_on_a_machine_is_checked_by_its_desks_ask_me_before_not_that_repos() {
+    let w = World::new();
+    let dir = main_repo(&w);
+    let second = second_repo(&dir);
+    // Its clone on box named as it is here, as a machine's usually is: the folder's name there is that repository's.
+    let ssh = crate::testing::FakeSsh::new();
+    ssh.host("box", crate::testing::RUNS_IT);
+    crate::machines::add("box", "").unwrap();
+    let there = dir.join("box").join(second.file_name().unwrap());
+    std::fs::create_dir_all(there.parent().unwrap()).unwrap();
+    git(&second, &["clone", "-q", &second.to_string_lossy(), &there.to_string_lossy()]);
+    let route = format!("ROUTE: #new -> new | repo: {{repo}} | on: box | in: {} | why: its code is there", there.display());
+    let (_, second, project, _, _) = desk_routing_in(&w, &dir, &second, &route);
+    let (id, h, cwd) = holder_in(&w, &project, "Login screen");
+    // The second repository has a Desk of its own that asks before deleting files; the item's Desk doesn't.
+    let other = crate::model::project_at(&second.to_string_lossy(), "");
+    assert_ne!(other, project);
+    w.hub().write(|st| st.desk.lead.insert(other.clone(), crate::desk::Lead { sid: "other-lead".into(), name: "other".into() }));
+    w.hub().ask_before_set(&project, Some(&["main".into(), "release".into()])).unwrap();
+    w.hub().ask_before_set(&other, Some(&["main".into(), "release".into(), "data".into()])).unwrap();
+    w.settle();
+    let s = w.session(&h).on_machine("box").in_folder(&cwd);
+    let branch = format!("desk/{id}");
+    for plain in ["rm -rf ./build ./.last_build", "npm ci >| .npmci.log 2>&1; tail -3 .npmci.log; rm .npmci.log"] {
+        assert!(s.guard_bash(plain, &branch).is_none(), "its Desk doesn't ask before deleting: {plain}");
+    }
+    assert!(s.guard_bash("git push origin main", &branch).is_some(), "a push to main still waits");
+    assert!(s.guard_bash("scripts/release.sh 1.0 \"notes\"", &branch).is_some(), "a release still waits");
+    // A session of the second repository's own, holding nothing: that repository's setting.
+    let own = w.session("own-session").in_folder(&second);
+    assert!(own.guard_bash("rm -rf ./app", "main").is_some(), "the repository's own Desk asks before deleting");
+}

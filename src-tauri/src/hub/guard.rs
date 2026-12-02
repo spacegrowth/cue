@@ -67,7 +67,7 @@ impl Hub {
     /// and the kinds it is, when it's asked first about; None when it isn't.
     fn guarded(&self, origin: Origin, tool_input: &Value, hits: &[String], branch: &str) -> Option<(Origin, Vec<String>)> {
         let origin = self.read(|st| st.sessions.get(&origin.session_id).map(|s| s.origin.clone()).filter(|o| o.hosted)).unwrap_or(origin);
-        let project = super::crew_log::project_shown_for(&origin);
+        let project = self.guard_project(&origin);
         // On another machine a push to main always waits on your yes, Desk or not, ticked or not: only Cue pushes
         // there, after its check (desk/hub/landing/push_check.rs).
         let on_machine = !origin.machine.is_empty();
@@ -86,6 +86,18 @@ impl Hub {
             kinds.push("main");
         }
         asked_about(&kinds, &hits).then(|| (origin, hits.iter().filter(|h| kinds.contains(h)).map(|h| h.to_string()).collect()))
+    }
+
+    /// The project whose Ask me before a session's tool call is checked by (#1270): the Desk's it leads, or the Desk's
+    /// of the item it holds, as its instructions say, even when the item was routed to another repository (its folder
+    /// that repository's, whose own setting may ask about more); a session on no Desk, its folder's project.
+    fn guard_project(&self, origin: &Origin) -> String {
+        let sid = origin.session_id.as_str();
+        let desk = self.read(|st| {
+            let held = || st.desk.items.iter().find(|i| i.state != "done" && i.holder.as_ref().is_some_and(|h| h.is(sid))).map(|i| i.project.clone());
+            st.desk.lead_of(sid).or_else(held).map(|d| st.desk.project_of(&d).to_string())
+        });
+        desk.unwrap_or_else(|| super::crew_log::project_shown_for(origin))
     }
 
     /// The same for a hosted Pi's ask (its extension can't count on reaching Cue's socket), keyed by its request:
