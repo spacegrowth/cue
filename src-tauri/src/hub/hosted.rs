@@ -27,8 +27,9 @@ pub struct HostedStart {
 pub(crate) const WAKE_LIMIT_MS: u64 = 50_000;
 
 /// How long a running, idle hosted session has to take a message handed to it before Cue takes its agent as hung
-/// and starts it again (`take_check`). Claude echoes a message back within a second or two of reading it.
-pub(crate) const TAKE_LIMIT_MS: u64 = 45_000;
+/// and starts it again (`take_check`). Claude echoes a message back within a second or two of reading it; a hung one
+/// (Claude Code stopped reading its input after sitting idle: its debug log goes silent) never does.
+pub(crate) const TAKE_LIMIT_MS: u64 = 15_000;
 
 /// Claude Code's flag that starts it in fast mode.
 pub(crate) fn fast_mode() -> [String; 2] {
