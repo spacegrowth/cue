@@ -16,10 +16,10 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 |---|---|
 | `#[tauri::command]` | 207 (3 sync) |
 | Lock declarations (static or field) | 142 |
-| Lock acquisitions | 354 |
+| Lock acquisitions | 355 |
 | Lock-graph edges | 69 |
 | Spawn sites | 102 |
-| External calls: fs / db / process / notify / login / socket | 655 / 478 / 83 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 661 / 478 / 83 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -387,7 +387,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (6 sites), "desk: new Desk hellos" (2 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (9 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (6 sites), "desk: new Desk hellos" (2 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (10 sites), "watchers" (2 sites).
 
 ## Lock graph
 
@@ -573,7 +573,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (655)
+### fs (661)
 
 | In | Call | Times |
 |---|---|---|
@@ -641,6 +641,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/commit.rs::put_parts` | metadata | 1 |
 | `desk/hub/landing/commit.rs::put_parts` | remove_file | 1 |
 | `desk/hub/landing/commit.rs::put_parts` | write | 1 |
+| `desk/hub/landing/commit.rs::trial_commit` | remove_file | 1 |
 | `desk/hub/landing/copies.rs::Hub::desk_clear_helpers` | Path::exists | 1 |
 | `desk/hub/landing/copies.rs::Hub::desk_clear_helpers` | Path::is_dir | 1 |
 | `desk/hub/landing/copies.rs::Hub::desk_old_copies_answer` | Path::exists | 1 |
@@ -697,6 +698,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/own_work.rs::on_others_branch` | Path::is_dir | 1 |
 | `desk/hub/landing/own_work.rs::rel_in` | canonicalize | 2 |
 | `desk/hub/landing/own_work.rs::worked_in` | Path::is_dir | 1 |
+| `desk/hub/landing/partial_build.rs::cue_buildable` | read_dir | 1 |
 | `desk/hub/landing/pr.rs::gh_bin` | Path::is_file | 1 |
 | `desk/hub/landing/remote_item.rs::Hub::remote_copy` | Path::exists | 1 |
 | `desk/hub/landing/stale_index.rs::stale_files` | Path::exists | 1 |
@@ -809,6 +811,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hosted/host_key.rs::store` | OpenOptions::new | 1 |
 | `hosted/host_key.rs::store` | remove_file | 1 |
 | `hosted/host_key.rs::store` | rename | 1 |
+| `hosted/launch.rs::debug_file` | Path::metadata | 1 |
+| `hosted/launch.rs::debug_file` | create_dir_all | 1 |
+| `hosted/launch.rs::debug_file` | read_dir | 1 |
+| `hosted/launch.rs::debug_file` | remove_file | 1 |
 | `hosted/machine_host.rs::carried` | Path::is_dir | 1 |
 | `hosted/machine_host.rs::expected_sum` | read_to_string | 2 |
 | `hosted/machine_host.rs::put` | read | 1 |
@@ -1692,6 +1698,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 
 | Function |  |  |
 |---|---|---|
+| `src-tauri/src/desk/hub/landing/finish.rs::finish_after` |  |  |
 | `src-tauri/src/extensions.rs::git_read_runs_only_fixed_read_only_git_and_checks_every_argument` | test |  |
 | `src-tauri/src/hosted/compat_tests.rs::compat_a_two_part_request_becomes_a_team_of_two_on_its_own_and_one_is_committed` | test |  |
 | `src-tauri/src/hosted/machine_tests.rs::live_on_a_real_machine_claude_code_asks_runs_a_command_past_a_dropped_connection_and_is_picked_up_after_a_restart` | test |  |
@@ -1707,7 +1714,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 | `src-tauri/src/testing/tests/desk_pause.rs::a_paused_desk_holds_its_sessions_and_queue_and_resume_picks_them_up` | test |  |
 | `src-tauri/src/testing/tests/loops/loops_fixes.rs::a_result_waiting_for_review_lets_the_next_scheduled_run_go_but_a_question_holds_it` | test |  |
 
-Files over 1000 lines: .
+Files over 1000 lines: `src-tauri/src/desk/lands.rs`.
 
 ## What this can't see
 

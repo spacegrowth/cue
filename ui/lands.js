@@ -590,10 +590,10 @@ function landsHtml() {
   // (#1263, option A of #1262), a box to tell the lead anything else, and All settings, quiet, under it.
   if (!lands.all) {
     const key = landsTellKey(lands.desk);
-    const rows = (l.qa || []).length ? `<div class="ld-intro-calm">How this Desk handles each item you add.</div><div class="ld-qas">${l.qa.map(landsQaRow).join("")}</div>`
+    const rowsHtml = (l.qa || []).length ? `<div class="ld-intro-calm">How this Desk handles each item you add.</div><div class="ld-qas">${l.qa.map(landsQaRowHtml).join("")}</div>`
       : `<div class="ld-lines">${(l.lines || []).map((t) => `<div class="ld-ln">${esc(t)}</div>`).join("")}</div>`;
     return `<div class="scrim ld-scrim" data-ld="scrim"><div class="sheet ld-dialog ld-calm" role="dialog" aria-labelledby="ld-title">${headHtml}
-      ${rows}
+      ${rowsHtml}
       <div class="ld-tell"><textarea class="ld-tell-box" data-text="${esc(key)}" rows="2" placeholder="Something else? Tell the lead…" aria-label="Tell the lead what to change">${esc(draft(key).text)}</textarea><button class="btn primary" data-ld="tell">Send</button></div>
       <div class="ld-all-row"><button class="ld-all" data-ld="all">All settings</button></div></div></div>`;
   }
@@ -620,14 +620,14 @@ function landsHtml() {
 }
 /** One of the calm view's rows (#1263): its subject, its answer, and Change; opened, its choices under the answer and
  *  Done, which saves them. A choice that sends work off this Mac (to GitHub, or a deploy) asks Yes first, in the row. */
-function landsQaRow(r) {
+function landsQaRowHtml(r) {
   const open = lands.open === r.key;
-  const yes = open && lands.confirm ? `<div class="ld-qa-yes" role="alertdialog" aria-label="Send work off this Mac?"><span class="ld-qa-yes-t">${esc(lands.confirm)} Save this?</span><span class="grow"></span><button type="button" class="btn" data-ld="qa-no">No</button><button type="button" class="btn primary" data-ld="qa-yes">Yes</button></div>` : "";
-  const btn = lands.busy && open ? `<span class="ld-lk ld-qa-busy">Saving…</span>` : `<button type="button" class="ld-lk" data-ld-qa="${esc(r.key)}">${open ? "Done" : "Change"}</button>`;
-  return `<div class="ld-qa${open ? " open" : ""}" data-ld-qa-row="${esc(r.key)}"><div class="ld-qa-q">${esc(r.q)}</div><div class="ld-qa-a"><div class="ld-qa-t">${esc(r.a)}</div>${open ? `<div class="ld-qa-ch">${landsQaChoices(r.key)}</div>${yes}` : ""}</div>${btn}</div>`;
+  const yesHtml = open && lands.confirm ? `<div class="ld-qa-yes" role="alertdialog" aria-label="Send work off this Mac?"><span class="ld-qa-yes-t">${esc(lands.confirm)} Save this?</span><span class="grow"></span><button type="button" class="btn" data-ld="qa-no">No</button><button type="button" class="btn primary" data-ld="qa-yes">Yes</button></div>` : "";
+  const btnHtml = lands.busy && open ? `<span class="ld-lk ld-qa-busy">Saving…</span>` : `<button type="button" class="ld-lk" data-ld-qa="${esc(r.key)}">${open ? "Done" : "Change"}</button>`;
+  return `<div class="ld-qa${open ? " open" : ""}" data-ld-qa-row="${esc(r.key)}"><div class="ld-qa-q">${esc(r.q)}</div><div class="ld-qa-a"><div class="ld-qa-t">${esc(r.a)}</div>${open ? `<div class="ld-qa-ch">${landsQaChoicesHtml(r.key)}</div>${yesHtml}` : ""}</div>${btnHtml}</div>`;
 }
 /** Row `key`'s choices, as All settings has them. */
-function landsQaChoices(key) {
+function landsQaChoicesHtml(key) {
   const m = lands, hint = (k) => { const h = LDF[k][2][ldfNow(m, k)]; return h ? `<div class="ld-hint">${esc(h)}</div>` : ""; };
   if (key === "check") return ldfSeg(m, "check") + hint("check") + (m.set.check === "command" ? ldfSteps(m, "check") : "");
   if (key === "done") {
