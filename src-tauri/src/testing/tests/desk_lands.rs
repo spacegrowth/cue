@@ -86,7 +86,7 @@ fn a_folder_that_isnt_a_git_repository_works_in_place_and_says_why() {
     std::fs::create_dir_all(&dir).unwrap();
     let folder = dir.to_string_lossy().to_string();
     crate::logs::repos::known_now(&folder);
-    let v = crate::desk::lands::desk_view("plain", &folder);
+    let v = crate::desk::lands::desk_view("plain", &folder, "plain", ", here on this Mac");
     assert_eq!((v["place"].as_str(), v["summary"].as_str()), (Some("folder"), Some("shared folder, not checked, you commit")), "{v}");
     assert!(v["why"].as_str().unwrap().contains("isn't a git repository"), "{v}");
     let err = crate::desk::lands::save("plain", crate::desk::lands::place_of(&folder), &json!({ "where": "copy" })).unwrap_err();
@@ -542,7 +542,8 @@ fn merge_stops_on_your_name_in_one_of_its_commits() {
 }
 
 /// #1258: a new Desk is ready at once. New Desk's setting is saved before its lead starts, nothing going to GitHub
-/// unless it says so, and the lead is told to open with Cue's two sentences on how it runs, word for word.
+/// unless it says so, and the lead is told to open with Cue's hello on how it runs, word for word; the window shows
+/// that hello in the lead's chat at once (#1263).
 #[test]
 fn a_new_desk_saves_its_setting_first_and_its_lead_opens_with_how_it_runs() {
     let w = World::new();
@@ -553,14 +554,20 @@ fn a_new_desk_saves_its_setting_first_and_its_lead_opens_with_how_it_runs() {
     let id = r["id"].as_str().unwrap().to_string();
     let set = desk_of(&w, &id)["lands"]["set"].clone();
     assert_eq!((set["push"].clone(), set["check"].clone()), (json!("never"), json!("command")), "{set}");
-    let first = "Ready. I check each item with build, then put it into the project here on this Mac. Nothing goes to GitHub.";
+    let first = "Hi, I run this Desk. Here's how I'll handle each item you add:\n\n- Before it counts as done, Cue runs your build.\n- Then its changes are added to your project.\n- Nothing goes to GitHub.";
     let sent: Vec<String> = w.hosted.sent().into_iter().map(|(_, t)| t).collect();
-    assert!(sent.iter().any(|t| t.contains(first) && t.contains("Want it different? Just tell me.") && t.contains("word for word")), "{sent:?}");
+    assert!(sent.iter().any(|t| t.contains(first) && t.contains("Add your first item on the right, or tell me what to change.") && t.contains("word for word")), "{sent:?}");
     // Its first reply is those words alone: no setting named as the settings screen or a LANDS: line names it, and
     // it's told to add nothing about them.
     let told = sent.iter().find(|t| t.contains(first)).unwrap();
     let said = told.split("nothing before or after them:\n\n").nth(1).and_then(|r| r.split("\n\nThey already say").next()).unwrap();
-    assert_eq!(said, format!("{first}\n\nWant it different? Just tell me."), "{told}");
+    assert!(said.starts_with(first) && said.ends_with("\n\nAdd your first item on the right, or tell me what to change."), "{told}");
+    // The window has those words at once, as the lead's hello, before the lead says anything.
+    assert_eq!(desk_of(&w, &id)["hello"].as_str(), Some(said), "the new Desk's hello isn't in its view");
+    // Its Settings: five rows, each a subject and a full-sentence answer.
+    let qa: Vec<String> = desk_of(&w, &id)["lands"]["qa"].as_array().unwrap().iter().map(|r| r["q"].as_str().unwrap().to_string()).collect();
+    assert_eq!(qa, ["Before an item counts as done", "When an item is done", "Sent to GitHub", "Asks you first before", "Items at the same time"]);
+    assert_eq!(desk_of(&w, &id)["lands"]["qa"][0]["a"], "Cue runs your build. If it fails, the item goes back to be fixed.");
     for raw in ["push", "never", "at once", "at_once", "check_steps", "after_steps", "command", "where", "LANDS", "->", "copy"] {
         assert!(!said.to_lowercase().contains(&raw.to_lowercase()), "the new lead's first reply names {raw:?}: {said}");
     }

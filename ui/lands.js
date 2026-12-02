@@ -57,7 +57,7 @@ function landsChange(desk, tab) {
   // The machine its work lands on (#1020): "" for This Mac.
   const landsOn = d.machines?.lands_on ?? "";
   // Ask me first is on When it's done now (#943), opened in place.
-  lands = ldfInit({ desk, all: !!tab || !(l.lines || []).length, tab: tab === "ask" ? "done" : tab || landsTabLast, askOpen: tab === "ask", edit: {}, set: { ...l.set }, steps, ab, mach, model, landsOn });
+  lands = ldfInit({ desk, all: !!tab || !(l.qa || l.lines || []).length, open: null, confirm: "", tab: tab === "ask" ? "done" : tab || landsTabLast, askOpen: tab === "ask", edit: {}, set: { ...l.set }, steps, ab, mach, model, landsOn });
   lands.ways = ldwInit(l);
   landsPlanRead(lands);
   lands.was = { ways: ldwCopy(lands.ways), set: { ...lands.set }, steps: { ...steps }, ticks: ab ? [...ab.stored] : null, mach: mach ? { list: [...mach.list], folders: { ...mach.folders }, at: { ...mach.at } } : null, model, landsOn };
@@ -361,16 +361,17 @@ function ldfOnto(m) {
 }
 /** Stop and ask you before: one line of what's on, Change opening a switch per kind in place (ask_before.js has the
  *  kinds and their words). Pushing to main isn't one: Send it to GitHub says what happens (#692). */
-function ldfAsk(m) {
+function ldfAsk(m, bare = false) {
   if (!m.ab) return "";
   const kinds = askBeforeKinds().filter((k) => k.key !== "main"), offered = kinds.filter((k) => k.offered), unchecked = kinds.filter((k) => !k.offered);
-  const head = `<div class="ld-label">Stop and ask you before</div>`;
+  // Settings' own row (#1263) names it already: only its switches.
+  const head = bare ? "" : `<div class="ld-label">Stop and ask you before</div>`;
   if (!m.askOpen) {
     const on = offered.filter((k) => m.ab.ticks.includes(k.key)).map((k) => esc(k.label)).join(" · ") || "Nothing";
     return `<div class="ld-q" data-ld-sec="ask">${head}<div class="ld-steps ld-ask-line"><span class="ld-steps-t">${on}</span><span class="grow"></span><button type="button" class="ld-lk" data-ld-ask-open>Change</button></div></div>`;
   }
   const row = (k) => { const on = m.ab.ticks.includes(k.key); return `<div class="ld-ask-row"><span>${esc(k.label)}</span><span class="grow"></span><button type="button" class="toggle${on ? " on" : ""}" role="switch" aria-checked="${on}" aria-label="${esc(k.label)}" data-ab-kind="${esc(k.key)}"><span></span></button></div>`; };
-  return `<div class="ld-q" data-ld-sec="ask">${head}<div class="ld-hint">The lead and its sessions stop and ask you first.</div>${offered.map(row).join("")}
+  return `<div class="ld-q" data-ld-sec="ask">${head}${bare ? "" : `<div class="ld-hint">The lead and its sessions stop and ask you first.</div>`}${offered.map(row).join("")}
     ${unchecked.length ? `<div class="ld-hint ld-unchecked">Not offered, as Cue can't check them: ${unchecked.map((k) => `${esc(k.label.toLowerCase())} (${esc(k.why)})`).join("; ")}. Sessions on another machine are told, not stopped.</div>` : ""}</div>`;
 }
 /** Crew: the rows under a Never are left out. */
@@ -575,12 +576,15 @@ function landsHtml() {
   // Named as the Desk is: its settings are its own (#460).
   const name = d.name || (typeof projLabel === "function" ? projLabel(l.project) : l.project);
   const headHtml = `<div class="sheet-head"><h3 class="move-title" id="ld-title">Settings for ${esc(name)}</h3><span class="grow"></span><kbd class="ld-esc" data-ld="close" role="button" aria-label="Close">Esc</kbd></div>`;
-  // The calm view (#1258): three plain lines, a box to tell the lead what to change, and All settings, quiet, under it.
+  // The calm view (#1258): a row per subject, its answer in a full sentence and Change opening its choices in place
+  // (#1263, option A of #1262), a box to tell the lead anything else, and All settings, quiet, under it.
   if (!lands.all) {
     const key = landsTellKey(lands.desk);
+    const rows = (l.qa || []).length ? `<div class="ld-intro-calm">How this Desk handles each item you add.</div><div class="ld-qas">${l.qa.map(landsQaRow).join("")}</div>`
+      : `<div class="ld-lines">${(l.lines || []).map((t) => `<div class="ld-ln">${esc(t)}</div>`).join("")}</div>`;
     return `<div class="scrim ld-scrim" data-ld="scrim"><div class="sheet ld-dialog ld-calm" role="dialog" aria-labelledby="ld-title">${headHtml}
-      <div class="ld-lines">${(l.lines || []).map((t) => `<div class="ld-ln">${esc(t)}</div>`).join("")}</div>
-      <div class="ld-tell"><textarea class="ld-tell-box" data-text="${esc(key)}" rows="2" placeholder="Tell the lead what to change…" aria-label="Tell the lead what to change">${esc(draft(key).text)}</textarea><button class="btn primary" data-ld="tell">Send</button></div>
+      ${rows}
+      <div class="ld-tell"><textarea class="ld-tell-box" data-text="${esc(key)}" rows="2" placeholder="Something else? Tell the lead…" aria-label="Tell the lead what to change">${esc(draft(key).text)}</textarea><button class="btn primary" data-ld="tell">Send</button></div>
       <div class="ld-all-row"><button class="ld-all" data-ld="all">All settings</button></div></div></div>`;
   }
   const part = (k) => { const p = l.parts.find((x) => x.key === k); return p ? landsPart(p) : ""; };
@@ -603,6 +607,68 @@ function landsHtml() {
     <div class="set-tabs seg ld-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" class="${tab === k ? "on" : ""}" aria-selected="${tab === k}" data-ld-tab="${k}">${t}</button>`).join("")}</div>
     <div class="ld-hint ld-intro">Kept in Cue, not in the project. Save keeps what you changed on every tab.</div>
     <div class="sheet-body" data-ld-pane="${tab}">${landsPlanWarn()}${pane}</div>${landsFoot()}</div></div>`;
+}
+/** One of the calm view's rows (#1263): its subject, its answer, and Change; opened, its choices under the answer and
+ *  Done, which saves them. A choice that sends work off this Mac (to GitHub, or a deploy) asks Yes first, in the row. */
+function landsQaRow(r) {
+  const open = lands.open === r.key;
+  const yes = open && lands.confirm ? `<div class="ld-qa-yes" role="alertdialog" aria-label="Send work off this Mac?"><span class="ld-qa-yes-t">${esc(lands.confirm)} Save this?</span><span class="grow"></span><button type="button" class="btn" data-ld="qa-no">No</button><button type="button" class="btn primary" data-ld="qa-yes">Yes</button></div>` : "";
+  const btn = lands.busy && open ? `<span class="ld-lk ld-qa-busy">Saving…</span>` : `<button type="button" class="ld-lk" data-ld-qa="${esc(r.key)}">${open ? "Done" : "Change"}</button>`;
+  return `<div class="ld-qa${open ? " open" : ""}" data-ld-qa-row="${esc(r.key)}"><div class="ld-qa-q">${esc(r.q)}</div><div class="ld-qa-a"><div class="ld-qa-t">${esc(r.a)}</div>${open ? `<div class="ld-qa-ch">${landsQaChoices(r.key)}</div>${yes}` : ""}</div>${btn}</div>`;
+}
+/** Row `key`'s choices, as All settings has them. */
+function landsQaChoices(key) {
+  const m = lands, hint = (k) => { const h = LDF[k][2][ldfNow(m, k)]; return h ? `<div class="ld-hint">${esc(h)}</div>` : ""; };
+  if (key === "check") return ldfSeg(m, "check") + hint("check") + (m.set.check === "command" ? ldfSteps(m, "check") : "");
+  if (key === "done") {
+    const now = ldfNow(m, "after");
+    const extra = m.set.after === "install" && now !== "nothing" ? `<div class="ld-hint">Builds, installs and restarts Cue from main.</div>` : now === "deploy" ? ldfDeploy(m) : now === "command" ? ldfSteps(m, "after") : "";
+    return ldfQ(m, "how") + ldfQ(m, "after", extra);
+  }
+  if (key === "push") return ldfSeg(m, "push") + hint("push");
+  if (key === "ask") return ldfAsk(m, true) || `<div class="ld-hint">This Desk has no project to ask about.</div>`;
+  if (key === "at_once") return m.mach ? `<div class="ld-hint">Each machine has its own number, under All settings, Where it works.</div>` : ldfNum(m, "at_once", "Up to", "at the same time; more wait in Up next.");
+  return "";
+}
+/** How far model `m`'s finished work goes beyond this Mac, as desk/plain.rs github counts it: 0 nowhere, 1 to GitHub
+ *  once you say yes, 2 on its own. */
+const landsGithub = (m) => (ldfOntoOn(m) ? 0 : m.set.how === "pr" || m.set.push === "after" ? 2 : m.set.push === "ask" && m.set.how !== "owner" ? 1 : 0);
+/** Whether model `m`'s steps after landing deploy (desk/plain.rs deploys). */
+const landsDeploys = (set, steps) => { const o = landsOut(set, steps); return o.after === "command" && (o.after_steps || []).some((x) => /deploy/i.test(x)); };
+/** What a change sends off this Mac that it didn't before, in a sentence, else "". */
+function landsSendsOff(a) {
+  const now = landsGithub(a), was = landsGithub({ ...a, set: a.was.set });
+  if (now > was) return now === 2 ? (a.set.how === "pr" ? "Each item then goes to GitHub as a pull request." : "Finished work then goes to GitHub on its own.") : "Finished work can then go to GitHub, each time you say yes.";
+  if (landsDeploys(a.set, a.steps) && !landsDeploys(a.was.set, a.was.steps)) return "Each finished item is then deployed.";
+  return "";
+}
+/** The calm view's Change (open `key`) or Done (save what changed, closing the row). Opening another row saves the
+ *  open one first. Nothing changed: it just closes. */
+function landsQaToggle(key) {
+  const a = lands;
+  if (!a || a.busy) return;
+  if (a.open && landsChanged(a)) {
+    const off = landsSendsOff(a);
+    if (off && !a.confirm) { a.confirm = off; return renderMain(); }
+    a.next = a.open === key ? null : key;
+    return landsSave(true);
+  }
+  a.open = a.open === key ? null : key;
+  a.confirm = "";
+  if (a.open === "ask") a.askOpen = true;
+  renderMain();
+}
+/** No to a change that sends work off this Mac: the row's choices go back to what's saved. */
+function landsQaUndo() {
+  const a = lands, w = a.was;
+  a.set = { ...w.set }; a.steps = { ...w.steps }; a.ways = ldwCopy(w.ways); a.model = w.model; a.landsOn = w.landsOn;
+  if (a.ab) a.ab.ticks = [...w.ticks];
+  if (a.mach) a.mach = { list: [...w.mach.list], folders: { ...w.mach.folders }, at: { ...w.mach.at } };
+  a.afterMode = ldfOneDeploy(a.steps.after) != null ? "deploy" : "command";
+  a.ontoOpen = !!a.set.onto;
+  a.edit = {};
+  a.confirm = "";
+  renderMain();
 }
 /** The calm view's box, one per Desk: what you typed stays while the sheet is open again. */
 const landsTellKey = (desk) => `ld-tell:${desk}`;
@@ -665,7 +731,7 @@ function landsHeldApply(s) {
 }
 /** Save: what you changed, applied together, then the screen closes. A part that couldn't be saved says so and
  *  stays on the screen, changed; one that was saved counts as saved. */
-function landsSave() {
+function landsSave(stay = false) {
   const a = lands;
   if (!a || a.busy || !landsChanged(a)) return;
   const jobs = [];
@@ -719,6 +785,8 @@ function landsSave() {
     a.busy = false;
     const bad = rs.filter((r) => r.status === "rejected").map((r) => r.reason);
     if (bad.length) toast(`Couldn't save ${bad.join("; ")}`, 6000);
+    // Done on one of the calm view's rows (#1263): the sheet stays, that row closes, the next one opened.
+    else if (stay) { a.open = a.next || null; a.next = null; a.confirm = ""; a.edit = {}; if (a.open === "ask") a.askOpen = true; }
     else if (lands === a) lands = null;
     renderMain();
   });
@@ -757,6 +825,12 @@ document.addEventListener("click", (e) => {
     lands.leaving = false;
     return renderMain();
   }
+  // A calm row's Change or Done (#1263).
+  const qa = e.target.closest?.("[data-ld-qa]");
+  if (lands && qa) {
+    e.stopPropagation();
+    return landsQaToggle(qa.dataset.ldQa);
+  }
   // A tab, kept for next time as Settings keeps its own.
   const tb = e.target.closest?.("[data-ld-tab]");
   if (lands && tb) {
@@ -780,6 +854,8 @@ document.addEventListener("click", (e) => {
   else if (act === "close" || act === "scrim") return landsLeave();
   else if (act === "save") return landsSave();
   else if (act === "tell") return landsTell();
+  else if (act === "qa-yes") { lands.confirm = lands.confirm || "yes"; return landsQaToggle(lands.open); }
+  else if (act === "qa-no") return landsQaUndo();
   else if (act === "all") lands.all = true;
   else if (act === "cancel" || act === "discard") { if (!lands.busy) lands = null; }
   else if (act === "stay") lands.leaving = false;

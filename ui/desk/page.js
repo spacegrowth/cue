@@ -228,13 +228,25 @@ function deskChat(d) {
   const sending = pending.some((p) => !p.failed);
   // Handing off to a new lead (#841): that, in its place, till the new lead is ready.
   const handing = deskHanding(d);
-  const where = handing ? deskHandingLine(d, handing) : s && sessionOf(s.session_id) && !sending ? whereNow(null, s, false) : "";
+  const hello = deskHelloRow(d, s);
+  const where = hello ? "" : handing ? deskHandingLine(d, handing) : s && sessionOf(s.session_id) && !sending ? whereNow(null, s, false) : "";
   // Each part keyed: the chat is kept in place across draws, brought up to date by key (chat/patch.js drawAround).
-  const empty = (!rows || rows === top) && !where ? `<div class="dk-empty" data-key="empty">Tell ${esc(deskLeadName(d))} about a bug, a feature or a task. It adds them here, hands each to a session, and says why.</div>` : "";
+  const empty = (!rows || rows === top) && !where && !hello ? `<div class="dk-empty" data-key="empty">Tell ${esc(deskLeadName(d))} about a bug, a feature or a task. It adds them here, hands each to a session, and says why.</div>` : "";
   // By the way's panel over the chat, as in a session's chat.
   // Under it, Cue updating itself as a row of the lead's tray (#867, chat/helpers.js cueInstallRow).
   const tray = s ? cueInstallTray(s.session_id) : "";
-  return `${s ? btwPanel(s.session_id) : ""}<div class="dk-chat" data-desk-chat="${esc(d.project)}">${top}${empty}${rows.slice(top.length)}${where ? keyed(where, "where") : ""}${tray}</div>`;
+  return `${s ? btwPanel(s.session_id) : ""}<div class="dk-chat" data-desk-chat="${esc(d.project)}">${top}${empty}${hello}${rows.slice(top.length)}${where ? keyed(where, "where") : ""}${tray}</div>`;
+}
+/** A new Desk's hello (#1263, option A of #1262): how it handles each item, in its lead's chat the moment the Desk
+ *  opens, as the lead's, with "Getting ready · you can type now" under it. Gone once the lead's own first reply (the
+ *  same words, desk/plain.rs first_message) is in its chat; the hub forgets it when another lead takes the Desk on. */
+function deskHelloRow(d, s) {
+  if (!d?.hello) return "";
+  const said = (e) => e.role === "agent";
+  if ((s?.thread || []).some(said) || (s && older.get(s.session_id)?.msgs.some(said))) return "";
+  return `<div class="cv-agent mg-agent last dk-hello" data-key="hello"><div class="mg-h">${mgAgentHead(s?.harness || "claude", s?.machine, s?.since_ms || Date.now())}</div>
+    <div class="msg mg-text cv-text">${md(d.hello, { refs: deskRefs })}</div>
+    <div class="mg-status cv-status dk-hello-wait"><span class="dot-live"></span>Getting ready · you can type now</div></div>`;
 }
 /** How long the chat holds its box for a hand-off before it opens again (#841). */
 const DESK_HANDOFF_WAIT = 3 * 60000;
