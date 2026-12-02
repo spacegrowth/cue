@@ -47,8 +47,8 @@ function activePill(it, s, pending, ch) {
  *  into its prompt. `key`: the box that holds what you were typing (the Desk's own box, desk.js). */
 function askFoot(it, sid, harness, key = `s:${sid}`, denyLabel = "Deny") {
   // A question names who asks and how long ago (option C, #450: the Desk lead's too), not which agent it runs on.
-  const head = it.kind === "question" && !inTerminal(it) ? `<span class="act-who">${esc(nameOf(sid, it.project))}</span> asks you · ${esc(ago(it.created_ms))}${machTag(it.machine)}`
-    : (inTerminal(it) ? esc(it.message || `${agentName(harness)} ${verb(it)}`) : `${esc(agentName(harness))} ${esc(verb(it))}`) + machTag(it.machine);
+  const head = it.kind === "question" && !inTerminal(it) ? `<span class="act-who">${esc(nameOf(sid, it.project))}</span> asks you · ${esc(ago(it.created_ms))}`
+    : (inTerminal(it) ? esc(it.message || `${agentName(harness)} ${verb(it)}`) : `${esc(agentName(harness))} ${esc(verb(it))}`);
   let foot = `<div class="act-card">${askHead(it, "act-head", head, denyLabel)}${inTerminal(it) && !it.tool_name ? "" : requestBody(it)}${it.kind !== "question" ? whyLine(it) : ""}${decisionButtons(it, denyLabel)}</div>`;
   if (document.activeElement?.dataset?.text === key || draft(key).text.trim() || draft(key).images.length) {
     foot += `<div class="foot held">${box_(key, "Answer above first; your message waits here…", "Answer first", `data-held="1" disabled`)}</div>`;
@@ -115,7 +115,7 @@ function openPane(a, full, crew = null) {
   return `<div class="active-pane ${s?.state === "working" || s?.compacting_ms ? "busy" : ""}">${sweep(sid, s)}
     ${deskHead({ board: a })}
     ${btwPanel(sid)}
-    ${subHead(s?.cwd || a.it?.cwd, sid)}
+    ${subHead(s?.cwd || a.it?.cwd, sid, sid, s?.machine || a.it?.machine)}
     ${sid ? addOn.chatTop(sid, { crew: !!crew }) : ""}
     ${sid ? `<div class="ap-bar">${barLabels(sid)}${bar(sid)}${barKey(sid)}</div>` : ""}
     ${tabs.row}
@@ -142,7 +142,7 @@ function paneArgs(cur) {
   const ch = pending && it.kind === "waiting" && !it.interrupted ? s?.changes : null;
   const pill = activePill(it, s, pending, ch);
   const foot = activeFoot(it, s, pending, harness, project, sid, cur.quick !== false);
-  return { it, s, sid, harness, project, pending, ch, pill, foot, onMachine: machTag(s?.machine || it?.machine) };
+  return { it, s, sid, harness, project, pending, ch, pill, foot };
 }
 /** The Active pane for what's open. `crew` (the crew's page, team_page.js, the same pane on its left): { sid: its lead,
  *  it: the item it stands on, extra: rows placed in its chat by time, needs: its Needs you, in the crew tray's place }:
@@ -158,13 +158,13 @@ function activePane(crew = null) {
   const a = paneArgs(cur);
   // The crew's page's own foot, when it has one (its box held while the lead asks, or with ↪'s chip).
   if (crew?.foot) a.foot = crew.foot;
-  const { it, s, sid, harness, project, foot, onMachine } = a;
+  const { it, s, sid, harness, project, foot } = a;
   const { full, reading } = fullView(sid, it, s, harness);
   // Restarting (after an MCP change): covered until it's back, with nothing to press meanwhile.
   const rs = sid && state.restarting?.[sid];
   if (rs) return `<div class="active-pane restarting">
-    <div class="ap-head">${agentBadge(harness)}${nameHead(sid, project)}${onMachine}<span class="pill soft">restarting</span><span class="grow"></span></div>
-    ${subHead(s?.cwd || it?.cwd, sid)}
+    <div class="ap-head">${agentBadge(harness)}${nameHead(sid, project)}<span class="pill soft">restarting</span><span class="grow"></span></div>
+    ${subHead(s?.cwd || it?.cwd, sid, sid, s?.machine || it?.machine)}
     ${chatBox(`m|${sid}`, chatHtml(it, s, harness, true))}${foot}${restartCover(rs, nameOf(sid, project))}</div>`;
   // A reply in the reader: the pane is the reader's (its bar names the session), the box out of the way.
   if (reading) return `<div class="active-pane reading ${s?.state === "working" || s?.compacting_ms ? "busy" : ""}">${sweep(sid, s)}

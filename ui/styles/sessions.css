@@ -272,6 +272,10 @@
    shares it): the path gives way first, then the numbers shrink with … from their end. */
 .ap-meta { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ap-meta b { color: var(--ink); font-weight: 600; }
+/* The machine a remote chat runs on (core/helpers.js machMeta, #1268): the line's own words, its icon (board.css .mach's)
+   sitting on the text's baseline. */
+.mi-mach { white-space: nowrap; }
+.mi-mach::before { content: ""; display: inline-block; width: 8px; height: 6px; margin: 0 5px 0 1px; border: 1.3px solid currentColor; border-radius: 1.5px; /* thin: below the smallest token */ box-shadow: 0 2.6px 0 -1.3px currentColor; opacity: 0.75; vertical-align: 1.5px; }
 .ap-meta .mi-fast { color: var(--accent); font-weight: 600; }
 .mi-compact, .mi-act { flex: none; padding: 1px 9px; border-radius: var(--radius-pill); border: 1px solid var(--amber); color: var(--amber); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; background: transparent; }
 .mi-compact:hover, .mi-act:hover { background: color-mix(in srgb, var(--amber) 12%, transparent); }

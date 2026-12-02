@@ -519,8 +519,9 @@ function fwdMark(key, text, from, fromSid) {
   fwdMsgs.set(key, { text: addOn.plain(text), from, fromSid });
   return ` data-fwd-msg="${esc(key)}"`;
 }
-/** The head row over an agent's words (#501, messages.css .mg-h): "Claude Code · 6m ago", its machine beside the name. */
-const mgAgentHead = (harness, machine, at) => `<span class="mg-who">${esc(agentName(harness))}</span>${machTag(machine)} · ${ago(at)} ago`;
+/** The head row over an agent's words (#501, messages.css .mg-h): "Claude Code · 6m ago". The machine it runs on is
+ *  once in the chat's title, on its meta line (#1268), not on every message. */
+const mgAgentHead = (harness, machine, at) => `<span class="mg-who">${esc(agentName(harness))}</span> · ${ago(at)} ago`;
 /** Sent while it worked: kept in Cue till the turn ends (yours to take back, Edit or Esc; to drop, Cancel; or to send
  *  now), or queued in its agent. Each stays at the foot of the chat, under its steps, till it goes; once sent it's the
  *  thread's copy, where it went (thread.js), not where you wrote it. `at: WAITS_AT`: after everything, and the turn's steps
@@ -836,8 +837,8 @@ const ctxPct = (m) => (m?.window ? Math.min(100, Math.round((m.context / m.windo
 const justCompacted = (s) => !!s?.compacted_ms && s.state !== "working";
 /** The open session's model, how full its context is, how far it has grown, its cache and its cost so far (where
  *  the agent logs it), on the line under the chat's title; context as a small gauge. From its log. */
-function metaInline(sid) {
-  const parts = metaParts(sid, true);
+function metaInline(sid, machine = sessionOf(sid)?.machine) {
+  const parts = [machMeta(machine), ...metaParts(sid, true)].filter(Boolean);
   return parts.length ? `<span class="ap-meta">${parts.join(" · ")}</span>` : "";
 }
 /** metaInline's pieces in order (model, context, growth, cache, then the cost when `cost`); [] until its log says. */
@@ -863,7 +864,8 @@ function metaParts(sid, cost) {
 /** A Desk or loop chat's quiet line (#1007, picked A on #1004): the Board's model · context · cache first, without the
  *  cost (that's on the Board only), then `rest` (what it's on), as html. The line cuts from the right (desk-c.css
  *  .dkh-m), so on a narrow window `rest` gives way first. Just `rest` until the session's log says its model. */
-function chatMetaLine(sid, rest = "", parts = metaParts(sid, false)) {
+function chatMetaLine(sid, rest = "", parts = metaParts(sid, false), machine = sessionOf(sid)?.machine) {
+  parts = [machMeta(machine), ...parts].filter(Boolean);
   return parts.length ? `<span class="ap-meta">${parts.join(" · ")}</span>${rest ? ` · ${rest}` : ""}` : rest;
 }
 /** A crew member's own pieces for chatMetaLine (#1027): it isn't a session of its own, so its model (its lead's when it

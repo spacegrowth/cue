@@ -108,7 +108,7 @@ function deskHolderPane(sid, d, foot = "") {
     ${deskSec(`Decided by ${esc(name)} · ${decs.length}`, decHtml)}
     ${deskSec(`Latest from ${esc(name)}`, latest ? `<p class="dk-quiet">${latest}</p>` : "")}</div>`;
   return deskPage({ page: kind === "lead" ? "lead" : kind === "desk" ? "dispatcher" : "session", kind, back: deskBack(deskLeadName(d) || "Back"),
-    acts: s ? `<button class="btn small" ${deskChatAttrs(sid, d)}>Open its chat</button>` : "", mark: `${DESK_MARKS[kind]} · `, title: esc(name), meta: esc(head) + machTag(s?.machine), now, panel: who + deskSessFiles(sid), main, foot });
+    acts: s ? `<button class="btn small" ${deskChatAttrs(sid, d)}>Open its chat</button>` : "", mark: `${DESK_MARKS[kind]} · `, title: esc(name), meta: [machMeta(s?.machine), esc(head)].filter(Boolean).join(" · "), now, panel: who + deskSessFiles(sid), main, foot });
 }
 /** Under a crew member's chat in the new layout: where it is now, as a session's chat says it (chat/render.js
  *  sessionStatus): at work, its step with a live dot; asking you, said so; else its state, its last word, and when. */

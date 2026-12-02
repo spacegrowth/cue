@@ -49,7 +49,7 @@ function deskCItemBar(i, bare = false) {
   const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)}${deskItemNow(i) ? "" : ` · ${esc(deskHeadWord(hs).toLowerCase())}`}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
   const stop = hs && !bare && !done ? chatHeadStop(sid, hs, "small") : "";
   // Its way to land after that, on a Desk with more than one (#954).
-  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskFromLoop(i), meta, deskCRepoTag(i), deskWayTag(i), deskLandsTag(i)].filter(Boolean).join(" · ")), side: done ? "" : deskCWorksIn(i), acts: acts + stop, item: true });
+  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskFromLoop(i), meta, deskCRepoTag(i), deskWayTag(i), deskLandsTag(i)].filter(Boolean).join(" · "), undefined, i.machine ?? sessionOf(sid)?.machine), side: done ? "" : deskCWorksIn(i), acts: acts + stop, item: true });
   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
   // box, what it waits for before it starts, a failed build's output. Its words and you'll-see aren't here: what to try
   // is the bar at the chat's foot (deskCHowTo), what it was added with in its Activity.
@@ -209,7 +209,7 @@ function deskCCrewPage({ lead, key, t, it, leadName, back, word, dot, acts, h, m
   const body = page();
   // The Desk's one header (deskHead, #865), its quiet line as every chat's (chatMetaLine, #1007): model and tokens first.
   const head = deskHead({ kind: "crew", mark: "Crew", name: esc(t.name), state: word, acts,
-    meta: chatMetaLine(null, `in <b>${esc(leadName)}</b>'s crew${it ? ` · on ${deskItemLink(it)} · ${esc(it.title)}` : t.what ? ` · on ${esc(t.what)}` : ""}`, crewMetaParts(lead, h)) });
+    meta: chatMetaLine(null, `in <b>${esc(leadName)}</b>'s crew${it ? ` · on ${deskItemLink(it)} · ${esc(it.title)}` : t.what ? ` · on ${esc(t.what)}` : ""}`, crewMetaParts(lead, h), sessionOf(lead)?.machine) });
   return `<div class="dkn-sp dkn-crew" data-desk-page="crew"><div class="dkn-sback">${back}</div>${head}${tabs}<div class="dkn-spm">${body}${foot}</div></div>`;
 }
 /** The items session `sid` worked on, newest first: a section each in its Files tab (chat/tabs.js chatTabFilesFor). */

@@ -616,10 +616,11 @@ function cwdTag(cwd) {
   const path = homeless(cwd), cutAt = Math.max(path.lastIndexOf("/"), 0);
   return `<span class="ap-cwd sel"><span class="cwd-head">${esc(path.slice(0, cutAt))}</span><span class="cwd-tail">${esc(path.slice(cutAt))}</span></span>`;
 }
-function subHead(cwd, sid, titleOf = sid) {
+function subHead(cwd, sid, titleOf = sid, machine = sessionOf(sid)?.machine) {
   // The star sits after the folder: the title row is full.
   const folder = cwd ? `${cwdTag(cwd)}${sid ? starBtn(sid) : ""}` : "";
-  const meta = titleOf ? metaInline(titleOf) : "";
+  // The machine it runs on leads the meta line (#1268), the chat's one mention of it.
+  const meta = titleOf || machine ? metaInline(titleOf, machine) : "";
   return folder || meta ? `<div class="ap-sub">${meta}${folder}</div>` : "";
 }
 function nameHead(sid, project) {
