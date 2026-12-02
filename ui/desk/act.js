@@ -81,6 +81,16 @@ async function deskSendItem(to, key, text, sendNow = false) {
   const phrase = phraseSending && it.state === "to_check";
   const asks = phrase || (["to_check", "done"].includes(it.state) && /\?\s*$/.test(text || ""));
   const hs = deskHolderSid(it), live = hs && (sessionOf(hs) || it.state === "to_check" || asks);
+  // Nobody holds it yet (#1260): kept on it, marked waiting on its chat, and sent to the session that takes it.
+  if (deskKeepsYours(it)) {
+    return boxSend({}, key, {
+      save: true,
+      pending: (t, images) => deskPend(it.id, t || "(a picture)", "note", images.length, { key, images, act: "note" }),
+      call: (t, images, p) => invoke("desk_item_act", { id: it.id, act: "note", text: p.text, images: p.images }),
+      sent: () => renderMain(),
+      failed: (e, p) => { p.failed = e; renderMain(); return true; },
+    });
+  }
   if (!it.holder || !live || (!asks && ["done", "dropped"].includes(it.state))) return deskSendLead({ project, item: it.id }, key, text, sendNow);
   if (it.state === "to_check" && !asks) {
     await deskSendBack(it.id, key);

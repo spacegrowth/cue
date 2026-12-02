@@ -1389,7 +1389,7 @@
  "ui/desk/view.js btn": 1,
  "ui/desk/view.js card": 2,
  "ui/desk/view.js chatSendBox({ key, send: \"lead\", placeholder: say, label: busy ? \"Queue\" : \"Send\", held })": 1,
- "ui/desk/view.js chatSendBox({ key, send: to.mate ? \"crew\" : to.item ? \"item\" : \"desk\", pre, placeholder: boxPlaceholder(), sug, sugSid }": 1,
+ "ui/desk/view.js chatSendBox({ key, send: to.mate ? \"crew\" : to.item ? \"item\" : \"desk\", pre, placeholder: ph || boxPlaceholder(), sug, su": 1,
  "ui/desk/view.js deskAskLeave(f, \"foot\")": 1,
  "ui/desk/view.js deskAwayBackIn(deskCList(project, taskApprovals))": 1,
  "ui/desk/view.js deskAwayBackIn(deskRight(project, taskApprovals))": 1,

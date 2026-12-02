@@ -130,12 +130,17 @@ fn desk_project(w: &World, id: &str) -> String {
         .find(|p| p["items"].as_array().unwrap().iter().any(|i| i["id"] == id)).unwrap()["project"].as_str().unwrap().to_string()
 }
 
+/// With no holder, a note is kept for whoever takes it (#1260), except on an item that's closed or waiting on your
+/// answer to the lead: refused, so the window sends it to the lead.
 #[test]
-fn a_note_with_no_holder_is_refused_for_the_lead() {
+fn a_note_with_no_holder_on_a_closed_or_asking_item_is_refused_for_the_lead() {
     let w = World::new();
     let (_, project) = holder(&w);
-    let it = w.hub().desk_add(&project, "bug", "Spacing", "", None).unwrap();
-    assert!(w.hub().desk_item_act(&it.id, "note", "Use 8px").is_err());
+    for state in ["done", "needs_you"] {
+        let it = w.hub().desk_add(&project, "bug", "Spacing", "", None).unwrap();
+        w.hub().desk_set_state(&it.id, state);
+        assert!(w.hub().desk_item_act(&it.id, "note", "Use 8px").is_err(), "{state}");
+    }
 }
 
 /// #861: ⌘↵ in an item's box. With its holder at work, a plain note is kept in Cue for its turn's end; one sent now
@@ -253,4 +258,31 @@ fn the_leads_note_on_a_done_item_nobody_holds_is_refused() {
     super::desk::ends(&w, &lead, &format!("NOTE: #{} | Use 8px", a.id));
     w.settle();
     assert!(sent_to(&w, &lead).iter().any(|t| t.contains(&format!("#{} note not sent: it's done", a.id))), "{:?}", sent_to(&w, &lead));
+}
+
+/// #1260: what you type into the chat of an item nobody holds yet is kept on it, its step marked waiting, not sent to
+/// the lead; once a session takes the item, it reaches that session once and the step says where it went.
+#[test]
+fn your_words_on_an_item_nobody_holds_wait_and_reach_whoever_takes_it() {
+    let w = World::new();
+    let (_, project) = holder(&w);
+    let lead = super::desk::new_lead(&w, &project);
+    let a = w.hub().desk_add(&project, "bug", "Spacing", "", None).unwrap();
+    w.hub().desk_item_act(&a.id, "note", "Use 8px, not 6").unwrap();
+    w.settle();
+    let s = step(&w, &project, &a.id, "to whoever");
+    assert_eq!((s["text"].as_str(), s["delivery"]["went"].as_str()), (Some("Use 8px, not 6"), Some("waiting")), "{s}");
+    let it = super::desk::item(&desk(&w, &project), "Spacing").clone();
+    assert_eq!(it["notes_waiting"][0]["words"], "Use 8px, not 6", "kept on it: {it}");
+    assert!(!sent_to(&w, &lead).iter().any(|t| t.contains("Use 8px, not 6")), "not to the lead: {:?}", sent_to(&w, &lead));
+    super::desk::ends(&w, &lead, &format!("ROUTE: #{} -> new | why: nobody's near it", a.id));
+    w.advance(1000);
+    w.settle();
+    let it = super::desk::item(&desk(&w, &project), "Spacing").clone();
+    let took = it["holder"]["sid"].as_str().unwrap_or_else(|| panic!("a new session took it: {it}")).to_string();
+    assert_eq!(reached(&w, &took, &format!("About #{} (Spacing): Use 8px, not 6", a.id)), 1, "{:?}", sent_to(&w, &took));
+    assert!(it["notes_waiting"].is_null(), "nothing left waiting: {it}");
+    let s = step(&w, &project, &a.id, "to ");
+    assert_eq!(s["delivery"]["session_id"], took.as_str(), "{s}");
+    assert!(!["waiting", "sending"].contains(&s["delivery"]["went"].as_str().unwrap_or("")), "{s}");
 }

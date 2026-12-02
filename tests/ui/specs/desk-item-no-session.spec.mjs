@@ -99,3 +99,35 @@ test("a dropped item's kept copy with its session ended: the same page, Reopen a
   await right.locator('.dk-closed [data-desk-act="pickup_kept"]').click();
   await cue.called("desk_item_act", { id: "k1", act: "pickup_kept" });
 });
+
+test("#1260: an item nobody holds keeps what you type, marked waiting, till a session takes it", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await page.locator('.dkn-items [data-desk-item="d6"]').first().click();
+  const right = page.locator(".dk-right .dkn-sp[data-desk-page=\"item\"]");
+  const box = right.locator(".composer textarea");
+  await expect(box).toHaveAttribute("placeholder", "No session yet. Your message goes to whoever takes this item");
+  await box.fill("Use 8px, not 6");
+  await box.press("Enter");
+  await cue.called("desk_item_act", { id: "d6", act: "note", text: "Use 8px, not 6" });
+  expect(await cue.calls("desk_send")).toHaveLength(0);
+  // Kept on the item, with its waiting mark, after a redraw too.
+  const waiting = right.locator(".dk-chat [data-desk-waiting]");
+  await expect(waiting).toHaveCount(1);
+  await expect(waiting).toContainText("Use 8px, not 6");
+  await expect(waiting.locator(".ml-words")).toHaveText("Waiting · goes to the session that takes this item");
+  await expect(box).toHaveValue("");
+  // A session takes it, and the hub hands your words over (route.rs deliver_kept_notes): the mark goes, its chat has them.
+  await cue.change((st) => {
+    const d = st.desk.projects.find((x) => x.project === "cue"), it = d.items.find((i) => i.id === "d6");
+    const step = d.decisions.find((c) => c.item_id === "d6" && c.delivery?.went === "waiting");
+    const message = `About #d6 (${it.title}): Use 8px, not 6`;
+    Object.assign(step.delivery, { session_id: "site", text: message, went: "sent" });
+    step.why = "to site";
+    Object.assign(it, { holder: { kind: "session", sid: "site", name: "site" }, state: "working", notes_waiting: [] });
+    const s = st.sessions.find((x) => x.session_id === "site");
+    s.thread = [...(s.thread || []), { role: "you", text: message, at_ms: Date.now() }];
+  });
+  await expect(page.locator(".dk-right [data-desk-waiting]")).toHaveCount(0);
+  await expect(page.locator(".dk-right .dk-chat")).toContainText("Use 8px, not 6");
+});

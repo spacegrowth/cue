@@ -451,12 +451,16 @@ pub(crate) fn reopen_handoff(it: &DeskItem, h: &Holder, why: &str, words: &str, 
 // it first, then sent as about the item ("About #12 (…): …"), kept in Cue while that session works, and how
 // it went kept on its step, so the page says when it didn't go and offers Retry.
 fn note_to_holder(st: &mut Store, id: &str, holder: Option<Holder>, text: &str, now: u64, fx: &mut Effects) -> Result<bool, String> {
-    let it = item_of(st, id)?;
-    let h = holder.filter(|_| !matches!(it.state.as_str(), "done" | "dropped")).ok_or("nobody holds it: it goes to the lead")?;
     let words = text.trim().to_string();
     if words.is_empty() {
         return Err("nothing written".into());
     }
+    // Nobody holds it yet (#1260): kept on it, waiting, for whoever takes it.
+    if holder.is_none() && keeps_yours(item_of(st, id)?) {
+        return keep_yours(st, id, &words, now, fx);
+    }
+    let it = item_of(st, id)?;
+    let h = holder.filter(|_| !matches!(it.state.as_str(), "done" | "dropped")).ok_or("nobody holds it: it goes to the lead")?;
     // Its holder asked you something as its turn ended: the answer goes where that ask came from.
     let ask = it.ask.as_ref().and_then(|a| a.get("sid")).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(str::to_string);
     let to = ask.unwrap_or_else(|| h.to().to_string());
@@ -471,6 +475,48 @@ fn note_to_holder(st: &mut Store, id: &str, holder: Option<Holder>, text: &str, 
     send_step(st, id, &to, message, now, fx);
     fx.items.push(id.to_string());
     Ok(false)
+}
+
+/// Whether what you type into item `it`'s chat while nobody holds it is kept for whoever takes it (#1260): not once
+/// it's closed, nor while it waits on your answer to the lead (that goes to the lead).
+pub(crate) fn keeps_yours(it: &DeskItem) -> bool {
+    it.holder.is_none() && !matches!(it.state.as_str(), "done" | "dropped" | "needs_you")
+}
+
+/// Your words in item `id`'s chat, nobody holding it (#1260): a step on its Thread marked waiting, kept on the item,
+/// and sent to the first session that takes it (route.rs `deliver_kept_notes`, `deliver_yours`).
+fn keep_yours(st: &mut Store, id: &str, words: &str, now: u64, fx: &mut Effects) -> Result<bool, String> {
+    let project = item_of(st, id)?.project.clone();
+    you_wrote(st, &project, id, crate::desk::your_words(words).0.trim(), "to whoever takes it", now, fx);
+    let step = st.desk.decisions.last_mut().map(|d| {
+        d.delivery = Some(crate::desk::model::DeskDelivery { session_id: String::new(), text: words.to_string(), at_ms: now, went: "waiting".into() });
+        d.id.clone()
+    }).unwrap_or_default();
+    let it = item_of(st, id)?;
+    it.notes_waiting.push(crate::desk::model::KeptNote { from: project, by_name: "You".into(), by_sid: String::new(), words: words.to_string(), step });
+    fx.items.push(id.to_string());
+    Ok(false)
+}
+
+/// Your note `n`, kept on item `id` while nobody held it (#1260), sent now to the session that took it, as a note from
+/// its chat goes ("About #12 (…): …"), on the step that said it was waiting.
+pub(crate) fn deliver_yours(st: &mut Store, id: &str, n: &crate::desk::model::KeptNote, now: u64, fx: &mut Effects) {
+    let Some(it) = st.desk.item(id) else { return };
+    let Some(h) = it.holder.clone() else { return };
+    let mate = if h.kind == "crew" { format!(", for {}", h.name) } else { String::new() };
+    let message = format!("About #{id} ({}){mate}: {}", it.title, crate::desk::with_your_pictures(&n.words));
+    let (to, project) = (h.to().to_string(), it.project.clone());
+    let Some(step) = st.desk.decisions.iter_mut().find(|d| d.id == n.step) else {
+        // Its step is gone (aged off the Thread): a new one, so it still goes.
+        you_wrote(st, &project, id, crate::desk::your_words(&n.words).0.trim(), &format!("to {}", h.name), now, fx);
+        send_step(st, id, &to, message, now, fx);
+        return;
+    };
+    step.why = format!("to {}", h.name);
+    step.delivery = Some(crate::desk::model::DeskDelivery { session_id: to.clone(), text: message.clone(), at_ms: now, went: "sending".into() });
+    fx.went.push((step.id.clone(), to.clone(), id.to_string()));
+    fx.decisions.push(step.id.clone());
+    fx.sends.push(crate::desk::hub::core::desk::kinded((to, message), crate::sessions::Kind::Note));
 }
 
 fn start_now(st: &mut Store, id: &str, holder: Option<Holder>, busy: Option<String>, rule: &str, now: u64, fx: &mut Effects) -> Result<bool, String> {

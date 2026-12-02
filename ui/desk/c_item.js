@@ -143,6 +143,17 @@ function deskCItemAdded(i) {
   const at = i.created ? ` · ${esc(deskEarlierHm(i.created * 1000))}` : "";
   return `<div class="cv-you mg-you dkn-iadded" data-key="added:${esc(i.id)}"><div class="cv-you-text mg-text"><div class="dk-md">${deskMd(i.words || i.title)}</div>${see}</div>${pics ? `<div class="dk-tpics">${pics}</div>` : ""}<div class="mg-f"><span class="mg-st">Added it${at}</span></div></div>`;
 }
+/** What you wrote in item `i`'s chat while nobody held it (#1260), kept on it for the session that takes it: your
+ *  words with a waiting mark, which goes once that session has them (its chat shows them then). */
+function deskCItemWaitingHtml(i, d) {
+  const steps = (d?.decisions || []).filter((c) => c.item_id === i.id && c.by === "You" && c.delivery?.went === "waiting");
+  const headHtml = deskAboutBtn(i.id, i, i.title);
+  return steps.map((c) => {
+    const wordsHtml = esc(c.text || "").replace(/\n/g, "<br>");
+    return msgRow({ st: "held", say: "<b>Waiting</b> · goes to the session that takes this item" },
+      `<div class="cv-you-text mg-text">${headHtml}${wordsHtml}</div>`, "", ` data-key="wait:${esc(c.id)}" data-desk-waiting="${esc(c.id)}"`);
+  }).join("");
+}
 /** An item no session has now (Up next, parked, paused with its session closed, a dropped one's kept copy, or one
  *  whose session has ended): the same page as an item with one (deskCSessChat): back, the item's header (deskCItemBar)
  *  with what's under it (what it waits for, couldn't start, couldn't give it out), the one tab row, the box at the
@@ -153,7 +164,9 @@ function deskCItemNoSess(i, d, foot) {
   const { before } = deskItemHeldBefore(i, null), lastSid = before.at(-1)?.sid || "";
   // What you sent about it from this box, on its way to the lead (or that couldn't go): as a chat's outbox rows.
   const ls = deskLead(d) && !deskLeadEnded(d) ? deskLeadSession(d) : null;
-  const sent = ls ? deskCItemPending(i, ls).map((o) => outboxRow(o, ls, o.key)).join("") : "";
+  // Kept on it for whoever takes it (#1260): with no lead too, as it doesn't go to the lead.
+  const sent = ls || deskKeepsYours(i) ? deskCItemPending(i, ls || {}).map((o) => outboxRow(o, ls, o.key)).join("") : "";
+  const waitingHtml = deskCItemWaitingHtml(i, d);
   // Under the header, as a live item's bar has them: what it waits for, and why it didn't start or go out.
   const fail = (h, t) => `<div class="dkn-ibfail"><b>${h}</b> ${t}</div>`;
   const under = `${i.state === "needs_you" ? deskChain(i) : ""}${deskNotStarted(i)}${!i.holder && i.start_failed ? fail("Couldn't start.", `Cue couldn't start a new session for it: ${esc(i.start_failed)}`) : ""}${i.route_failed && !i.holder && !String(deskB2Status(i)[0] || "").includes(esc(i.route_failed)) ? fail("Couldn't give it out.", esc(i.route_failed)) : ""}`;
@@ -164,7 +177,7 @@ function deskCItemNoSess(i, d, foot) {
     // Notes on it from another Desk (#1123) and the lead's questions about it you answered (#1124), oldest first.
     const notes = deskItemNotes(d, i).concat(deskItemAsked(d, i)).sort((a, b) => (a.at || 0) - (b.at || 0)).map((n) => n.html).join("");
     const now = before.length ? `<div class="dk-quiet dkn-inow" data-key="inow">${esc(deskCHeadState(i) || "Paused")} · no session on it now</div>` : "";
-    return `<div class="dk-chat dkn-inosess" data-desk-chat="item:${esc(i.id)}">${said ? "" : deskCItemAdded(i)}${held}${notes}${now}${sent}</div>`;
+    return `<div class="dk-chat dkn-inosess" data-desk-chat="item:${esc(i.id)}">${said ? "" : deskCItemAdded(i)}${held}${notes}${now}${waitingHtml}${sent}</div>`;
   };
   // Its files, by name (no session to read what it changed from).
   const names = deskCFilesOn(i);

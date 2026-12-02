@@ -62,6 +62,10 @@ pub struct KeptNote {
     pub by_name: String,
     pub by_sid: String,
     pub words: String,
+    /// Yours, typed into the item's chat while nobody held it (#1260): the step on its Thread it's kept as, marked
+    /// waiting till it goes. "" for the lead's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub step: String,
 }
 
 /// A bug, feature or task on a project's Desk.

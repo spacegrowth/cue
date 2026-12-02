@@ -525,7 +525,7 @@ fn keep_note(st: &mut Store, from: &str, by: &By, id: &str, words: &str) -> Resu
         return Err(format!("#{id} note not sent: it's done and nobody holds it"));
     }
     if !it.notes_waiting.iter().any(|n| n.words.trim() == words) {
-        it.notes_waiting.push(crate::desk::model::KeptNote { from: from.to_string(), by_name: by.name.to_string(), by_sid: by.sid.to_string(), words: words.to_string() });
+        it.notes_waiting.push(crate::desk::model::KeptNote { from: from.to_string(), by_name: by.name.to_string(), by_sid: by.sid.to_string(), words: words.to_string(), step: String::new() });
     }
     Ok(())
 }
@@ -540,6 +540,11 @@ pub(crate) fn deliver_kept_notes(st: &mut Store, now: u64, fx: &mut Effects) {
         .collect();
     for (id, notes) in due {
         for n in notes {
+            // Yours, from its chat (#1260): to its holder as a note from you, on the step marked waiting till now.
+            if !n.step.is_empty() {
+                crate::desk::hub::turn::act::deliver_yours(st, &id, &n, now, fx);
+                continue;
+            }
             let by = By { name: &n.by_name, sid: &n.by_sid };
             // Refused only when its holder has these words already: nothing more to send.
             let _ = note(st, &n.from, &by, &id, &n.words, now, fx);

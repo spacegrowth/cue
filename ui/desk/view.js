@@ -13,6 +13,11 @@ function deskBoxKey(to) {
 const deskToLine = (who, i) => ({ pre: [`To ${who || "the lead"}`, i ? `#${i.id}` : "Lead"], ph: i ? `${deskShort(i.title)}…` : "" });
 // The old one-line tag (away.js): the two lines side by side.
 const deskPreHtml = (pre) => (pre ? `<span class="dk-pre" data-desk-pre="">${esc([].concat(pre).join(" · "))}</span>` : "");
+/** Whether what you type into item `i`'s chat is kept on it for whoever takes it (#1260): nobody holds it, and it isn't
+ *  closed or waiting on your answer to the lead (the hub's act.rs keeps_yours). */
+function deskKeepsYours(i) { return !!i && !i.holder && !i.kept && !["done", "dropped", "needs_you"].includes(i.state); }
+/** An item chat's empty box when nobody holds it (#1260). */
+const DESK_NO_SESS_PH = "No session yet. Your message goes to whoever takes this item";
 /** deskBox for an open item: who gets what you type (its holder, its lead or a kept copy's old session), the tag over
  *  the box, its placeholder, and whose suggested reply it shows. `ph`: the lead's placeholder, kept when nothing else fits. */
 function deskBoxItem(d, o, lead, ph) {
@@ -36,6 +41,8 @@ function deskBoxItem(d, o, lead, ph) {
     pre = [`To ${it.holder.name}`, `#${it.id}`];
     ph = "Write to it here…";
   }
+  // Nobody holds it yet (#1260): kept on it, waiting, for the session that takes it; the empty box says so.
+  else if (deskKeepsYours(it)) return { to, pre: ["To whoever takes it", `#${it.id}`], ph, sugItem, hint: DESK_NO_SESS_PH };
   else {
     ({ pre, ph } = deskToLine(it?.state === "to_check" && it.holder ? it.holder.name : lead, it));
     // Ready to check, it goes back to its holder: that session's suggested reply.
@@ -51,9 +58,11 @@ function deskBox(d, o = deskOpen) {
   if (d.closed) return "";
   const lead = deskLeadName(d);
   // No lead, or one that has ended: no box to it (a holder's own box stays).
-  if ((!deskLead(d) || deskLeadEnded(d)) && (!o || o.kind === "item" || o.kind === "addon")) return "";
-  let to = { project: d.project }, ph = `Tell ${lead}: a bug, a feature, or a question…`, pre = "", sugItem = "";
-  if (o?.kind === "item") ({ to, pre, ph, sugItem } = deskBoxItem(d, o, lead, ph));
+  // An item nobody holds keeps its box (#1260): what you type waits on it, not for the lead.
+  const keeps = o?.kind === "item" && deskKeepsYours(deskItem(d.project, o.id));
+  if ((!deskLead(d) || deskLeadEnded(d)) && (!o || (o.kind === "item" && !keeps) || o.kind === "addon")) return "";
+  let to = { project: d.project }, ph = `Tell ${lead}: a bug, a feature, or a question…`, pre = "", sugItem = "", hint = "";
+  if (o?.kind === "item") ({ to, pre, ph, sugItem, hint = "" } = deskBoxItem(d, o, lead, ph));
   else if (o?.kind === "holder" || o?.kind === "crew" || o?.kind === "chat") {
     const sid = o.kind === "crew" ? o.lead : o.sid;
     if (!sessionOf(sid)) return `<div class="dk-ended">Its session has ended.</div>`;
@@ -82,14 +91,14 @@ function deskBox(d, o = deskOpen) {
   // quick phrases over the text, and Claude's suggested reply in the empty box (Tab types it in) from the session it
   // talks to: the lead, the open holder, or the holder of the open item (not a crew member: those words are Cue's).
   const sugSid = to.mate ? "" : to.item ? sugItem : to.sid || deskLead(d)?.sid || "";
-  return deskChatBox(key, to, pre, suggestionFor(sugSid), sugSid);
+  return deskChatBox(key, to, pre, suggestionFor(sugSid), sugSid, hint);
 }
 /** A Desk box to anyone but the lead: every chat's box (chat/compose.js chatSendBox: the "/" menu, Send at, Queue while the
  *  session it writes to works), with who it goes to ("To cue-744", "Lead") in a tag at the left of where you type. Its
  *  Send is the Desk's, by `to`: a note on the item, through a crew member's lead, or to the session. Its quick phrases
  *  are its chat kind's (QUICK_BY_CHAT): none to a crew member. Its empty text is every chat's (box/send.js
  *  boxPlaceholder): "Reply…". */
-const deskChatBox = (key, to, pre, sug = "", sugSid = "") => `<div class="foot">${chatSendBox({ key, send: to.mate ? "crew" : to.item ? "item" : "desk", pre, placeholder: boxPlaceholder(), sug, sugSid })}</div>`;
+const deskChatBox = (key, to, pre, sug = "", sugSid = "", ph = "") => `<div class="foot">${chatSendBox({ key, send: to.mate ? "crew" : to.item ? "item" : "desk", pre, placeholder: ph || boxPlaceholder(), sug, sugSid })}</div>`;
 /** Box `to` is the lead's own: about no item, crew member, kept copy or other session. */
 const deskLeadBoxTo = (to) => !!to && !to.item && !to.sid && !to.mate && !to.kept;
 // Every Desk box writes to a session (chat/compose.js sidOfKey, deskBoxSid): the lead's, an item's holder, a session's,

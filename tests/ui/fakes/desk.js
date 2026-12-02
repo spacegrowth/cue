@@ -262,6 +262,14 @@ CueBridge.area("desk", (w) => {
       if (act === "phrase") act = "note";
       // Your note to its holder (#437): on its Thread, how it went with it; to the session as about the item.
       if (act === "note") {
+        // Nobody holds it yet (#1260, act.rs keep_yours): a step marked waiting, kept on it for whoever takes it.
+        if (!it.holder && !["done", "dropped", "needs_you"].includes(it.state)) {
+          const step = `w${++n}`;
+          deskOf(it.project).decisions.unshift({ id: step, project: it.project, item_id: id, by: "You", sid: "", text: text.trim(), why: "to whoever takes it", at: t, undo: "none", call: false, delivery: { session_id: "", text, at_ms: w.now(), went: "waiting" } });
+          it.notes_waiting = [...(it.notes_waiting || []), { from: it.project, by_name: "You", by_sid: "", words: text, step }];
+          w.changed();
+          return it;
+        }
         if (!it.holder || ["done", "dropped"].includes(it.state)) throw "nobody holds it: it goes to the lead";
         const sid = it.ask?.sid || it.holder.lead_sid || it.holder.sid, s = w.session(sid);
         const message = `About #${id} (${it.title})${it.holder.kind === "crew" ? `, for ${it.holder.name}` : ""}: ${text}`;
