@@ -724,11 +724,13 @@ fn short(part: &str, key: &str) -> &'static str {
 }
 
 /// What a Desk on `project` (its folder `folder`) shows of it (desk/hub/core/desk.rs desk_view): the setting now, its words for
-/// the header, the parts with what can be picked (and why not), and why when the folder decides it.
-pub fn desk_view(project: &str, folder: &str) -> Value {
+/// the header and Settings' rows (Ask me before read under `asks_project`, the folder's project; `here` where it is:
+/// ", here on this Mac"), the parts with what can be picked (and why not), and why when the folder decides it.
+pub fn desk_view(project: &str, folder: &str, asks_project: &str, here: &str) -> Value {
     let place = place_of(folder);
     let l = of_in(&crate::config::load(), project, place);
     let summary = format!("{}, {}, {}", short("where", l.at), short("check", l.check), short("how", l.how));
+    let asks = crate::desk::one_way::kinds(asks_project);
     // Its branch for finished work (#1190) with the rest of the setting: "" for main.
     let mut set = l.to_json();
     set[ONTO] = json!(onto_of(project));
@@ -749,7 +751,9 @@ pub fn desk_view(project: &str, folder: &str) -> Value {
     json!({
         "project": project, "place": place.key(), "set": set, "summary": summary, "parts": parts,
         // The three plain lines Settings shows (#1258, desk/plain.rs).
-        "lines": crate::desk::plain::lines(&l, &onto_of(project), &crate::desk::one_way::kinds(project)),
+        "lines": crate::desk::plain::lines(&l, &onto_of(project), &asks),
+        // Settings' five rows (#1263): what each is about and its answer, Change opening its choices.
+        "qa": crate::desk::plain::answers(&l, &onto_of(project), &asks, here).into_iter().map(|(k, q, a)| json!({ "key": k, "q": q, "a": a })).collect::<Vec<_>>(),
         "at_once": { "min": AT_ONCE.0, "max": AT_ONCE.1 },
         "crew_at_once": { "min": CREW_AT_ONCE.0, "max": CREW_AT_ONCE.1 },
         "crew_rounds": { "min": CREW_ROUNDS.0, "max": CREW_ROUNDS.1 },

@@ -68,6 +68,26 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-lines { display: flex; flex-direction: column; padding: 6px 22px 4px; }
 .ld-ln { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: var(--type-body); line-height: 1.45; color: var(--ink); }
 .ld-ln:last-child { border-bottom: 0; }
+/* Settings' rows (#1263, option A of #1262): the subject on the left, its answer in a full sentence, Change on the
+   right; opened, its choices under the answer and Done. */
+.ld-calm:has(.ld-qas) { width: min(580px, calc(100vw - 32px)); }
+.ld-intro-calm { padding: 2px 22px 4px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
+.ld-qas { display: flex; flex-direction: column; padding: 2px 22px 4px; max-height: min(62vh, 560px); overflow-y: auto; }
+.ld-qa { display: flex; align-items: flex-start; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.ld-qa:last-child { border-bottom: 0; }
+.ld-qa-q { flex: none; width: 150px; font-size: var(--type-small); line-height: 1.55; font-weight: 600; color: var(--muted); }
+.ld-qa-a { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ld-qa-t { font-size: var(--type-body); line-height: 1.45; color: var(--ink); }
+.ld-qa-ch { display: flex; flex-direction: column; gap: 6px; }
+.ld-qa-ch .ld-q { padding: 0; border: 0; }
+.ld-qa-ch > .ld-seg { align-self: flex-start; max-width: 100%; }
+.ld-qa .ld-lk { border: 0; background: none; padding: 2px 0; font-family: inherit; cursor: pointer; line-height: 1.55; }
+.ld-qa .ld-qa-busy { color: var(--muted); cursor: default; }
+.ld-qa-yes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
+.ld-qa-yes-t { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--ink); }
+@media (max-width: 520px) { .ld-qa { flex-wrap: wrap; } .ld-qa-q { width: 100%; } }
+/* A new Desk's hello in its lead's chat (#1263), "Getting ready" under it until the lead is up. */
+.dk-hello-wait { margin-top: 6px; }
 .ld-tell { display: flex; align-items: flex-end; gap: 8px; margin: 6px 22px 0; padding: 8px 8px 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
 .ld-tell:focus-within { border-color: var(--accent); }
 .ld-tell-box { flex: 1; min-width: 0; min-height: 44px; padding: 4px 0; border: 0; outline: 0; resize: none; background: none; color: var(--ink); font: inherit; font-size: var(--type-body); line-height: 1.45; }

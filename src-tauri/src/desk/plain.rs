@@ -1,6 +1,6 @@
-//! A Desk's settings said plainly (#1258, option A6 of #1252): the three lines its Settings shows (how an item is
-//! checked, where finished work goes, what it asks you about first), the lead's two-sentence first message on a new
-//! Desk, and which changes send work off this Mac (to GitHub, or a deploy) and so wait for your yes. Every other
+//! A Desk's settings said plainly (#1258, option A6 of #1252): its lines (how an item is checked, where finished work
+//! goes, what it asks you about first; the second is the Desk's header line), the five rows Settings shows, each a
+//! subject and a full-sentence answer (#1263), the lead's hello on a new Desk, and which changes send work off this Mac (to GitHub, or a deploy) and so wait for your yes. Every other
 //! change the lead makes for you applies at once, with Undo.
 
 use crate::desk::lands::{step_name, Lands};
@@ -58,22 +58,22 @@ pub fn sends_off(before: &Lands, after: &Lands) -> bool {
 }
 
 /// What follows the item going in, after landing's steps: ", then runs tidy and docs, deploys, and builds and installs
-/// Cue", or "". `me`: in the lead's own voice ("run", "deploy", "build and install").
-fn then_words(l: &Lands, me: bool) -> String {
+/// Cue", or "".
+fn then_words(l: &Lands) -> String {
     if l.after != "command" {
         return String::new();
     }
     let mut parts: Vec<String> = vec![];
     let own: Vec<String> = l.plain_after().iter().filter(|s| !s.to_ascii_lowercase().contains("deploy")).map(|s| step_name(s).to_string()).collect();
     if !own.is_empty() {
-        parts.push(format!("{} {}", if me { "run" } else { "runs" }, and_list(&own, "and")));
+        parts.push(format!("runs {}", and_list(&own, "and")));
     }
     if deploys(l) {
-        parts.push(if me { "deploy it" } else { "deploys" }.into());
+        parts.push("deploys".into());
     }
     // The app's own build, install and restart (#1258): they wait, gathered, for the next install.
     if l.updates_app() {
-        parts.push(if me { "build and install Cue" } else { "builds and installs Cue" }.into());
+        parts.push("builds and installs Cue".into());
     }
     if parts.is_empty() { String::new() } else { format!(", then {}", and_list(&parts, "and")) }
 }
@@ -92,7 +92,7 @@ pub fn goes_line(l: &Lands, onto: &str) -> String {
         "owner" => "Then it waits for you to commit it".to_string(),
         _ => format!("Then {into}"),
     };
-    let then = then_words(l, false);
+    let then = then_words(l);
     let github = match (l.how, l.push) {
         ("pr", _) => String::new(),
         ("owner", _) => " Nothing goes to GitHub.".into(),
@@ -131,20 +131,105 @@ pub fn lines(l: &Lands, onto: &str, asks: &[&str]) -> [String; 3] {
     [check_line(l), goes_line(l, onto), asks_line(asks)]
 }
 
-/// The lead's first message on a new Desk: how it runs, in its own voice, then "Want it different? Just tell me."
+/// The five rows Settings shows (#1263, option A of #1262): what each is about, and its answer in a full sentence, as
+/// (key, subject, answer). `here`: where the project is, ", here on this Mac" or ", on <machine>". The keys name the
+/// choices Change opens: check, done, push, ask, at_once.
+pub fn answers(l: &Lands, onto: &str, asks: &[&str], here: &str) -> Vec<(&'static str, &'static str, String)> {
+    vec![
+        ("check", "Before an item counts as done", check_answer(l)),
+        ("done", "When an item is done", done_answer(l, onto, here)),
+        ("push", "Sent to GitHub", push_answer(l, onto)),
+        ("ask", "Asks you first before", ask_answer(asks)),
+        ("at_once", "Items at the same time", if l.at_once <= 1 { "One at a time.".into() } else { format!("Up to {}.", l.at_once) }),
+    ]
+}
+
+/// The check's step names as a list, and "it", "either" or "any" for "If … fails".
+fn check_list(l: &Lands) -> (String, &'static str) {
+    let n = if l.check == "command" { l.check_steps.iter().filter(|s| !step_name(s).is_empty()).count() } else { 0 };
+    (check_names(l), match n { 1 => "it", 2 => "either", _ => "any" })
+}
+
+fn check_answer(l: &Lands) -> String {
+    match check_list(l) {
+        (names, _) if names.is_empty() => "Nothing is run. It counts as done as its session leaves it.".into(),
+        (names, which) => format!("Cue runs your {names}. If {which} fails, the item goes back to be fixed."),
+    }
+}
+
+/// What follows the item going in, as its own sentence: " Then Cue runs tidy, deploys it and builds and installs
+/// Cue." or "".
+fn then_sentence(l: &Lands) -> String {
+    let w = then_words(l);
+    match w.strip_prefix(", then ") {
+        Some(rest) => format!(" Then Cue {}.", rest.replacen("deploys", "deploys it", 1)),
+        None => String::new(),
+    }
+}
+
+fn done_answer(l: &Lands, onto: &str, here: &str) -> String {
+    let into = if onto.is_empty() { "your project".to_string() } else { format!("your project's {onto} branch") };
+    match l.how {
+        "pr" => "It goes to GitHub as a pull request, and counts as done once that's merged.".into(),
+        "owner" => format!("Its changes wait in your project{here}, for you to look over and commit."),
+        _ => format!("Its changes are added to {into}{here}.{} You check it under Waiting on you.", then_sentence(l)),
+    }
+}
+
+fn push_answer(l: &Lands, onto: &str) -> String {
+    if !onto.is_empty() && l.how != "pr" && l.how != "owner" {
+        return format!("Never. Finished work stays on {onto}.");
+    }
+    match (l.how, l.push) {
+        ("pr", _) => "Each item, as a pull request.".into(),
+        ("owner", _) => "Never. You commit and push it yourself.".into(),
+        (_, "after") => "Right away, as soon as an item is in.".into(),
+        (_, "ask") => "Only once you say yes, each time.".into(),
+        _ => "Never.".into(),
+    }
+}
+
+fn ask_answer(asks: &[&str]) -> String {
+    let words: Vec<String> = asks.iter().filter(|k| **k != "main").map(|k| ask_word(k).to_string()).collect();
+    if words.is_empty() {
+        return "Nothing. It doesn't stop to ask.".into();
+    }
+    let s = and_list(&words, "or");
+    let mut c = s.chars();
+    c.next().map(|f| format!("{}{}.", f.to_uppercase(), c.as_str())).unwrap_or_default()
+}
+
+/// The lead's first message on a new Desk (#1263): Cue shows it in the chat the moment the Desk opens, and the lead's
+/// first reply is these words. How it handles each item, as a short list of Settings' rows, then where to start.
 pub fn first_message(l: &Lands, onto: &str, asks: &[&str]) -> String {
-    let names = check_names(l);
-    let check = if names.is_empty() { "I don't check items before they go in".to_string() } else { format!("I check each item with {names}") };
-    let goes = goes_line(l, onto).replacen(&then_words(l, false), &then_words(l, true), 1);
-    // "Then into the project. Nothing goes to GitHub." → "then put it into the project here on this Mac. Nothing…"
-    let goes = goes.strip_prefix("Then ").unwrap_or(&goes);
-    let goes = match goes.strip_prefix("into ") {
-        Some(rest) => format!("put it into {}", rest.replacen("the project", "the project here on this Mac", 1)),
-        None => goes.to_string(),
+    let mut rows: Vec<String> = vec![];
+    rows.push(match check_list(l).0 {
+        n if n.is_empty() => "Nothing is run before it counts as done.".into(),
+        n => format!("Before it counts as done, Cue runs your {n}."),
+    });
+    let into = if onto.is_empty() { "your project".to_string() } else { format!("your project's {onto} branch") };
+    rows.push(match l.how {
+        "pr" => "Then it goes to GitHub as a pull request.".into(),
+        "owner" => "Then its changes wait for you to commit them.".into(),
+        _ => format!("Then its changes are added to {into}.{}", then_sentence(l)),
+    });
+    let github = match (l.how, l.push) {
+        ("pr", _) => "",
+        _ if !onto.is_empty() => "Nothing goes to GitHub.",
+        ("owner", _) => "Nothing goes to GitHub.",
+        (_, "after") => "It goes to GitHub right away.",
+        (_, "ask") => "It goes to GitHub only once you say yes.",
+        _ => "Nothing goes to GitHub.",
     };
+    if !github.is_empty() {
+        rows.push(github.into());
+    }
     let asks: Vec<String> = asks.iter().filter(|k| **k != "main").map(|k| ask_word(k).to_string()).collect();
-    let ask = if asks.is_empty() { String::new() } else { format!(" I'll ask you before {}.", and_list(&asks, "or")) };
-    format!("Ready. {check}, then {goes}{ask}\n\nWant it different? Just tell me.")
+    if !asks.is_empty() {
+        rows.push(format!("I ask you before {}.", and_list(&asks, "or")));
+    }
+    let list: Vec<String> = rows.iter().map(|r| format!("- {r}")).collect();
+    format!("Hi, I run this Desk. Here's how I'll handle each item you add:\n\n{}\n\nAdd your first item on the right, or tell me what to change.", list.join("\n"))
 }
 
 #[cfg(test)]
@@ -177,9 +262,33 @@ mod tests {
     }
 
     #[test]
-    fn first_message_is_two_sentences_then_tell_me() {
+    fn first_message_lists_how_each_item_is_handled() {
         let m = first_message(&repo(), "", &["main", "release", "data"]);
-        assert_eq!(m, "Ready. I check each item with build and lint, then put it into the project here on this Mac. Nothing goes to GitHub. I'll ask you before a release or deleting anything.\n\nWant it different? Just tell me.");
+        assert_eq!(m, "Hi, I run this Desk. Here's how I'll handle each item you add:\n\n- Before it counts as done, Cue runs your build and lint.\n- Then its changes are added to your project.\n- Nothing goes to GitHub.\n- I ask you before a release or deleting anything.\n\nAdd your first item on the right, or tell me what to change.");
+    }
+
+    #[test]
+    fn five_rows_answer_in_full_sentences() {
+        let a = answers(&repo(), "", &["main", "release", "data"], ", here on this Mac");
+        let said: Vec<(&str, String)> = a.iter().map(|(k, _, t)| (*k, t.clone())).collect();
+        assert_eq!(said, vec![
+            ("check", "Cue runs your build and lint. If either fails, the item goes back to be fixed.".to_string()),
+            ("done", "Its changes are added to your project, here on this Mac. You check it under Waiting on you.".into()),
+            ("push", "Never.".into()),
+            ("ask", "A release or deleting anything.".into()),
+            ("at_once", format!("Up to {}.", repo().at_once)),
+        ]);
+        let mut g = repo();
+        g.push = "ask";
+        g.after = "command";
+        g.after_steps = vec!["[Deploy] ./deploy.sh".into()];
+        g.check_steps.truncate(1);
+        let a = answers(&g, "", &["main"], ", on box");
+        assert_eq!(a[0].2, "Cue runs your build. If it fails, the item goes back to be fixed.");
+        assert_eq!(a[1].2, "Its changes are added to your project, on box. Then Cue deploys it. You check it under Waiting on you.");
+        assert_eq!(a[2].2, "Only once you say yes, each time.");
+        assert_eq!(a[3].2, "Nothing. It doesn't stop to ask.");
+        assert_eq!(answers(&repo(), "next", &[], "")[2].2, "Never. Finished work stays on next.");
     }
 
     #[test]
@@ -188,7 +297,7 @@ mod tests {
         let mut l2 = defaults(Place::Cue);
         l2.push = "never";
         assert_eq!(goes_line(&l2, ""), "Then into the project, then builds and installs Cue. Nothing goes to GitHub.");
-        assert!(first_message(&l2, "", &["main"]).contains("then put it into the project here on this Mac, then build and install Cue. Nothing goes to GitHub."));
+        assert!(first_message(&l2, "", &["main"]).contains("- Then its changes are added to your project. Then Cue builds and installs Cue.\n- Nothing goes to GitHub."));
         assert!(sends_off(&l2, &l), "asking before GitHub is still more GitHub");
     }
 

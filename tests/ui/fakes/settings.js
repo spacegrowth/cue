@@ -182,6 +182,9 @@ CueBridge.area("settings", (w) => {
       const view = d.lands, steps = (k) => (view.set[k] === "command" ? view.set[`${k}_steps`] || [] : []);
       view.ways = [{ name: own, when: "", check_steps: steps("check"), after_steps: steps("after"), base: true }, ...added.map((x) => ({ name: x.name.trim(), when: x.when || "", check_steps: x.check_steps || [], after_steps: x.after_steps || [], base: false }))];
       view.way_default = def === own ? "" : def;
+      // Its plain words (desk/plain.rs: the header's lines, Settings' rows) are the hub's; kept as they were here.
+      if (was.lines) view.lines = was.lines;
+      if (was.qa) view.qa = was.qa;
       w.changed(10);
       return view;
     },

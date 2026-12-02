@@ -22,6 +22,7 @@ use std::sync::Arc;
 /// `project`'s lead handed off (desk/hub/lead/handoff.rs): session `sid`, which carries on from its note, leads the Desk
 /// from now, and is sent it with how a lead works (kept in Cue while it reads the note).
 pub(crate) fn lead_carried_on(h: &Arc<Hub>, project: &str, sid: &str, name: &str) -> Result<(), String> {
+    hello_keep(project, None);
     h.desk_put_lead(project, sid, name);
     let words = h.desk_handoff_words(project, sid, name);
     let (summary, failed) = h.desk_block(project, sid, &words, true, true);
@@ -30,13 +31,35 @@ pub(crate) fn lead_carried_on(h: &Arc<Hub>, project: &str, sid: &str, name: &str
     Ok(())
 }
 
+/// A new Desk's hello (#1263), kept from the moment its first lead is told it: the window shows it in the lead's chat
+/// at once, as the lead's, until the lead's own first reply (the same words) is there. Forgotten when another lead
+/// takes the Desk on.
+fn hellos() -> &'static std::sync::Mutex<std::collections::HashMap<String, String>> {
+    static HELLOS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, String>>> = std::sync::OnceLock::new();
+    HELLOS.get_or_init(Default::default)
+}
+
+/// Desk `project`'s hello while its first lead hasn't been replaced (desk_view's `hello`), else None.
+pub(crate) fn hello_shown(project: &str) -> Option<String> {
+    crate::locking::lock(hellos(), "desk: new Desk hellos").get(project).cloned()
+}
+
+fn hello_keep(project: &str, said: Option<String>) {
+    let mut m = crate::locking::lock(hellos(), "desk: new Desk hellos");
+    match said {
+        Some(s) => m.insert(project.to_string(), s),
+        None => m.remove(project),
+    };
+}
+
 /// What a lead is told when it takes the Desk on.
 fn hello(project: &str) -> String {
     format!("You run {project}'s Desk now. Say so in one line, then hand out anything not given out yet.")
 }
 
-/// What a brand-new Desk's first lead is told (#1258): to open with Cue's two sentences on how the Desk runs
-/// (desk/plain.rs first_message), word for word, so you see how it runs before anything else.
+/// What a brand-new Desk's first lead is told (#1258): to open with Cue's hello on how the Desk runs (desk/plain.rs
+/// first_message), word for word. The window shows those words in its chat at once (#1263, `hellos`), so you see how
+/// it runs before the lead is up.
 fn first_hello(h: &Hub, project: &str) -> String {
     let (name, workspace, remote) = h.read(|st| (st.desk.name_of(project).to_string(), st.desk.project_of(project).to_string(), st.desk.spaces.get(project).is_some_and(|d| !d.machine.is_empty())));
     // A Desk on another machine is a repository there; its folder is never looked at here.
@@ -45,6 +68,7 @@ fn first_hello(h: &Hub, project: &str) -> String {
     let lands = crate::desk::lands::of_in(&c, project, place);
     let onto = crate::desk::lands::stored(&c, project).and_then(|s| s.get("onto")).and_then(serde_json::Value::as_str).unwrap_or("").trim().to_string();
     let first = crate::desk::plain::first_message(&lands, &onto, &crate::desk::one_way::kinds_in(&c, &workspace));
+    hello_keep(project, Some(first.clone()));
     // What New Desk's look found runs after a change lands here (a deploy, #1258): the lead sets it itself at start, so
     // every machine's sessions get the same queue instead of improvising, and it waits for the user's yes as any change
     // that sends work off this Mac does.
@@ -79,6 +103,9 @@ fn first_lands_or_back(h: &Hub, id: &str, lands: Option<&serde_json::Value>) -> 
 
 /// What a lead is told as it starts: a brand-new Desk's `first_hello`, else `hello`.
 fn hello_for(h: &Hub, project: &str, fresh: bool) -> String {
+    if !fresh {
+        hello_keep(project, None);
+    }
     if fresh { first_hello(h, project) } else { hello(&h.desk_name(project)) }
 }
 
@@ -325,6 +352,7 @@ fn set_lead(h: &Arc<Hub>, project: &str, sid: Option<&str>, trust: bool, dir: Op
 /// Session `sid` (`name`, `state`: live, parked or ended) made `project`'s lead and sent the Desk with how a lead
 /// works; a parked or ended one is resumed with it.
 fn take_on(h: &Arc<Hub>, project: &str, sid: &str, name: &str, state: &str) -> Result<(), String> {
+    hello_keep(project, None);
     h.desk_put_lead(project, sid, name);
     let hi = hello(&h.desk_name(project));
     let (summary, failed) = h.desk_block(project, sid, &hi, true, true);

@@ -278,7 +278,7 @@ fn the_crew_parts_are_on_the_settings_screen_with_their_words_and_ranges() {
     assert_eq!(parts("crew_split"), [("off", "Never"), ("auto", "When the lead decides"), ("on", "Always")]);
     assert_eq!(parts("crew_back"), [("auto", "The lead handles it"), ("wait", "Ask me")]);
     assert_eq!(parts("crew_review"), [("code", "If it changed files"), ("always", "Always"), ("never", "Never"), ("commit", "Never, just commit")]);
-    let v = desk_view("crew-view-test-desk", "");
+    let v = desk_view("crew-view-test-desk", "", "crew-view-test-desk", "");
     assert_eq!(v["crew_at_once"], json!({ "min": 1, "max": 9 }));
     assert_eq!(v["crew_rounds"], json!({ "min": 0, "max": 5 }));
     let split = v["parts"].as_array().unwrap().iter().find(|p| p["key"] == "crew_split").unwrap();
