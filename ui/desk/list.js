@@ -436,14 +436,14 @@ function deskQSort(project, queued) {
   const at = (i) => mine?.get(i.id) ?? i.queue_order ?? Infinity;
   return queued.sort((a, b) => at(a) - at(b));
 }
-/** A press on a queued row: past a few pixels up or down it's a drag, the others making room as it passes, the list
- *  scrolling when you hold it at its top or bottom edge; let go, it takes its place (desk_item_act "reorder"), or
- *  snaps back with why. A press that doesn't move is a click. Pressing doesn't select the window's text. */
 /** The drag under way, if any: { row, missed }. While it is, a draw leaves its list exactly as it is (deskListPatch):
  *  the list is redrawn several times a second while items are at work, and a row changed or moved in it mid-drag
  *  lost its offset, so rows sat on top of each other or left a gap (#1276). `missed`: a draw was held back, so the
  *  list is drawn once the drag is over. */
 let deskQDrag = null;
+/** A press on a queued row: past a few pixels up or down it's a drag, the others making room as it passes, the list
+ *  scrolling when you hold it at its top or bottom edge; let go, it takes its place (desk_item_act "reorder"), or
+ *  slides back with why; Esc calls it off. A press that doesn't move is a click. Pressing doesn't select text. */
 function deskQPress(e) {
   if (e.button !== 0) return;
   deskQDrag?.settle?.();
