@@ -14,7 +14,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 207 (3 sync) |
+| `#[tauri::command]` | 208 (3 sync) |
 | Lock declarations (static or field) | 142 |
 | Lock acquisitions | 355 |
 | Lock-graph edges | 69 |
@@ -48,6 +48,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `interrupt_session` | async | `ipc/chat.rs::interrupt_session` | ipc::with_hub |
 | `search` | async | `ipc/chat.rs::search` | ipc::blocking |
 | `session_steps` | async | `ipc/chat.rs::session_steps` | ipc::with_hub |
+| `session_steps_before` | async | `ipc/chat.rs::session_steps_before` | ipc::with_hub |
 | `session_bg_history` | async | `ipc/chat.rs::session_bg_history` | ipc::with_hub |
 | `session_bg_helper` | async | `ipc/chat.rs::session_bg_helper` | ipc::with_hub |
 | `step_detail` | async | `ipc/chat.rs::step_detail` | ipc::with_hub |
@@ -1009,8 +1010,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/repos.rs::head_file` | Path::is_file | 1 |
 | `logs/repos.rs::linked_gitdir` | read_to_string | 1 |
 | `logs/repos.rs::look_on_disk` | Path::exists | 1 |
-| `logs/steps/detail.rs::detail` | File::open | 1 |
 | `logs/steps/detail.rs::detail` | metadata | 1 |
+| `logs/steps/detail.rs::read_details` | File::open | 1 |
 | `logs/steps/edits.rs::agent_logs` | metadata | 1 |
 | `logs/steps/edits.rs::agent_logs` | read_dir | 1 |
 | `logs/steps/edits.rs::edited_between_named` | read_to_string | 1 |
@@ -1698,7 +1699,6 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 
 | Function |  |  |
 |---|---|---|
-| `src-tauri/src/desk/hub/landing/finish.rs::finish_after` |  |  |
 | `src-tauri/src/extensions.rs::git_read_runs_only_fixed_read_only_git_and_checks_every_argument` | test |  |
 | `src-tauri/src/hosted/compat_tests.rs::compat_a_two_part_request_becomes_a_team_of_two_on_its_own_and_one_is_committed` | test |  |
 | `src-tauri/src/hosted/machine_tests.rs::live_on_a_real_machine_claude_code_asks_runs_a_command_past_a_dropped_connection_and_is_picked_up_after_a_restart` | test |  |
@@ -1714,7 +1714,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 | `src-tauri/src/testing/tests/desk_pause.rs::a_paused_desk_holds_its_sessions_and_queue_and_resume_picks_them_up` | test |  |
 | `src-tauri/src/testing/tests/loops/loops_fixes.rs::a_result_waiting_for_review_lets_the_next_scheduled_run_go_but_a_question_holds_it` | test |  |
 
-Files over 1000 lines: `src-tauri/src/desk/lands.rs`.
+Files over 1000 lines: .
 
 ## What this can't see
 
