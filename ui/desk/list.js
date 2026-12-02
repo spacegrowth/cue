@@ -245,11 +245,12 @@ const DESK_STATE_SVG = {
 };
 const deskStateIcon = (i) => `<svg class="dk-si" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${DESK_STATE_SVG[deskStateOf(i)]}</svg>`;
 /** Who holds an item, in a few words: "web-lead → search-centre" for its crew member. */
-/** Where item `i`'s holder runs when it isn't this Mac: the machine label beside its name (core/helpers.js machTag),
- *  "" on this Mac. The hub's `machine` (its display name) first, else its holder session's own. */
+/** Where item `i`'s holder runs when it isn't this Mac: the machine's plain label (core/helpers.js machWords), "" on
+ *  this Mac; the caller puts the " · " before it. The hub's `machine` (its display name) first, else its holder session's own. */
 function deskMachTag(i) {
-  if (i?.machine) return `<span class="mach"><span>${esc(i.machine.length > 10 ? `${i.machine.slice(0, 5)}…${i.machine.slice(-5)}` : i.machine)}</span></span>`;
-  return i?.machine === undefined ? machTag(sessionOf(deskHolderSid(i))?.machine) : "";
+  if (i?.machine) return machWords(i.machine.length > 10 ? `${i.machine.slice(0, 5)}…${i.machine.slice(-5)}` : i.machine);
+  const m = i?.machine === undefined ? sessionOf(deskHolderSid(i))?.machine : "";
+  return m ? machWords(machShort(m)) : "";
 }
 /** Item `i` worked on another machine (`i.remote`), in one plain line: the machine not answering, what it waits for,
  *  when its work was last pushed (pushed at each of its holder's stops, #598), or that none of it was while the machine

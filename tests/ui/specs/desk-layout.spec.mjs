@@ -190,7 +190,7 @@ test("a machine pill only when it isn't This Mac, at the end of the line; Up nex
   });
   const card = page.locator(".dkn-card");
   await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-sub')).toHaveText("#d3 · web-lead → search-centre · studio");
-  await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-sub > :last-child')).toHaveClass("mach");
+  await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-sub > :last-child')).toHaveClass("mach mi-mach");
   await expect(card.locator('.dkn-row[data-desk-item="d2"] .dkn-sub .mach')).toHaveCount(0);
   await expect(card.locator('.dkn-row[data-desk-item="d2"] .dkn-sub')).not.toContainText("This Mac");
   const d4 = page.locator('[data-dkn-drawer="next"] .dkn-nx[data-desk-item="d4"]');

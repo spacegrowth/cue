@@ -40,13 +40,14 @@ body.col-sizing, body.col-sizing * { cursor: col-resize !important; user-select:
 .card { background: var(--panel); border-radius: var(--radius-pane); box-shadow: var(--shadow); color: var(--ink); }
 .card-head { display: flex; align-items: center; gap: 8px; font-size: var(--type-body); }
 .badge { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-tag); background: var(--accent); color: var(--on-accent); font: 700 var(--type-label)/var(--type-label-lh) var(--sans); flex: none; font-variant-numeric: tabular-nums; }
-/* Where a session runs when it isn't this Mac: one small outlined label in the theme's accent (moss in light, lime in dark): border and text only.
-   On a selected row (lime) or a working card (drawn on the background) it takes their text color. */
-.mach { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px 0 5px; margin-left: 4px; border-radius: var(--radius-pill); font: 600 var(--type-label)/var(--type-label-lh) var(--sans); white-space: nowrap; vertical-align: middle; flex: none;
-  color: var(--accent); background: transparent; border: 1px solid var(--accent); }
-.nrow.on .mach, .tl.on .mach { color: var(--on-sel); border-color: var(--on-sel); }
-.working .mach { color: var(--on-bg); border-color: var(--on-bg); }
-.mach::before { content: ""; width: 8px; height: 6px; border: 1.3px solid currentColor; border-radius: 1.5px; /* thin: below the smallest token */ margin-bottom: 2px; box-shadow: 0 2.6px 0 -1.3px currentColor; opacity: 0.75; }
+/* Where a session runs when it isn't this Mac (#1275): plain words in its line's own size and colour, with the small
+   computer icon (sessions.css .mi-mach); no border, fill or pill. A card's top line spaces it from the name with its
+   gap (a dot there would be left hanging when it wraps under the name); a Desk row's line puts " · " before it.
+   Lit rows and working cards recolour it through their own text colour. */
+.mach { display: inline-flex; align-items: center; white-space: nowrap; flex: none; }
+.mach.mi-mach::before { flex: none; vertical-align: 0; }
+/* A Desk row's dot (desk/c.js deskCLow), in a flex line: pulled in so it sits as close as in running text. */
+.dkn-a2 > .mach-dot { margin: 0 -3px; flex: none; }
 /* On a card: at the head of its text line, in full (core/helpers.js machLead). */
 .mach.lead { margin: 0 6px 0 0; vertical-align: 1px; }
 :is(.doing, .tl-said) > .mach.lead { margin-right: 0; align-self: center; }

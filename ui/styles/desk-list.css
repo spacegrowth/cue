@@ -139,8 +139,6 @@
 .dk-it.on .req-more { color: var(--on-sel); text-decoration: underline; }
 /* Selected: its words in the selected ink, as the Board's selected card. */
 .dk-it.on .dk-id, .dk-it.on .dk-age { color: var(--on-sel); }
-/* A holder on another machine: its label (board.css .mach) takes a lit row's text color, as the board's does. */
-:is(.dk-it, .dk-srow, .dk-lcard).on .mach { color: var(--on-sel); border-color: var(--on-sel); }
 
 /* Items' header: Run by <lead> · Change. */
 .dk-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }

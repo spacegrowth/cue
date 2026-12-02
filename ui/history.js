@@ -8,7 +8,7 @@ function histDetail(i) {
   let ask = "";
   if (i.kind === "question") ask = questions(i).map((q) => `<div class="qtext">${linkify(esc(q.question), sessBase(i.session_id))}</div><ul class="hopts">${(q.options || []).map((o) => `<li>${esc(o.label)}${o.description ? `<span class="dim">: ${esc(o.description)}</span>` : ""}</li>`).join("")}</ul>`).join("");
   else if (i.kind !== "waiting" && !(inTerminal(i) && !i.tool_name)) ask = requestBody(i);
-  return chat + (ask ? `<div class="hask"><div class="act-head">${esc(agentName(i.harness))} ${esc(verb(i))}${machTag(i.machine)}</div>${ask}</div>` : "");
+  return chat + (ask ? `<div class="hask"><div class="act-head">${esc(agentName(i.harness))} ${esc(verb(i))}${i.machine ? " · " : ""}${machTag(i.machine)}</div>${ask}</div>` : "");
 }
 /** What you replied, in full: from the live session's own log when it's still there (the stored outcome
  *  keeps only the first line), else the outcome's quote. */

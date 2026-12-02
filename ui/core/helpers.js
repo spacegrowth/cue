@@ -75,13 +75,15 @@ const machName = (m) => {
 /** Short enough for a line that has little room: past 10 characters, its first 5 and last 5. */
 const machShort = (m) => { const n = machName(m); return n.length > 10 ? `${n.slice(0, 5)}…${n.slice(-5)}` : n; };
 /** The label on everything about a session that runs on another machine (none for this Mac); on a card,
- *  in its top line, by the name. */
-const machTag = (m) => m ? `<span class="mach"><span>${esc(machShort(m))}</span></span>` : "";
+ *  in its top line, by the name (#1275): plain words with the small computer icon (sessions.css .mi-mach), no border
+ *  or fill. A card's top line spaces it from the name; a line of text puts " · " before it. */
+const machWords = (n) => `<span class="mach mi-mach"><span>${esc(n)}</span></span>`;
+const machTag = (m) => m ? machWords(machShort(m)) : "";
 /** The machine a chat's session runs on, once, at the head of its title's meta line (#1268): plain words in that
  *  line's size and colour with the small computer icon, no border or fill. Nothing for this Mac. */
 const machMeta = (m) => m ? `<span class="mi-mach">${esc(machShort(m))}</span>` : "";
 /** The same label in full, at the head of a line of text (Parked's rows). */
-const machLead = (m) => m ? `<span class="mach lead">${esc(machName(m))}</span>` : "";
+const machLead = (m) => m ? `<span class="mach mi-mach lead">${esc(machName(m))}</span>` : "";
 /** What Cue calls a session: the name you gave it, else its folder's name, else its project. */
 // A session that has stopped (parked or closed) keeps its name: its record as it was.
 const recordOf = (sid) => sessionOf(sid) || parkedOf(sid) || closedOf(sid);

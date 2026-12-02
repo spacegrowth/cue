@@ -27,9 +27,9 @@ test("a holder on any other machine shows that machine in every section; this Ma
   for (const id of ["d2"]) await expect(card.locator(`.dkn-row[data-desk-item="${id}"] .mach`)).toHaveCount(0);
   await expect(page.locator('[data-dkn-drawer="done"] .dkn-nx[data-desk-item="d8"] .mach')).toHaveCount(0);
   await expect(page.locator(".dkn-items")).not.toContainText("This Mac");
-  // Outlined, no fill; no hover text.
-  const pill = card.locator('.dkn-row[data-desk-item="d3"] .mach');
-  expect(await pill.evaluate((e) => getComputedStyle(e).backgroundColor)).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-  expect(await pill.evaluate((e) => parseFloat(getComputedStyle(e).borderTopWidth))).toBeGreaterThan(0);
+  // Plain words (#1275): no border, no fill; no hover text.
+  const tag = card.locator('.dkn-row[data-desk-item="d3"] .mach');
+  expect(await tag.evaluate((e) => getComputedStyle(e).backgroundColor)).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  expect(await tag.evaluate((e) => parseFloat(getComputedStyle(e).borderTopWidth) || 0)).toBe(0);
   await expect(page.locator(".dkn-items [title]")).toHaveCount(0);
 });

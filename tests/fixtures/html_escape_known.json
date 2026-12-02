@@ -1149,8 +1149,6 @@
  "ui/desk/list.js cls": 1,
  "ui/desk/list.js deskFeatDone(f)": 1,
  "ui/desk/list.js folder": 1,
- "ui/desk/list.js i.machine.slice(-5)": 1,
- "ui/desk/list.js i.machine.slice(0, 5)": 1,
  "ui/desk/list.js key": 2,
  "ui/desk/list.js link.replace(/^<a /, '<a class=\"dk-fchip\" ')": 1,
  "ui/desk/list.js off": 2,

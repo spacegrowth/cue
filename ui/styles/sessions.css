@@ -329,7 +329,6 @@
 .prow b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 /* An agent other than your usual one (core/helpers.js oddAgent): its mark, small, after the name. */
 .tl-top .badge, .prow .badge, .card-head .badge { width: 16px; height: 16px; border-radius: var(--radius-tag); font-size: var(--type-label); line-height: var(--type-label-lh); }
-.prow .mach { color: inherit; border-color: currentColor; margin-left: 0; }
 .prow-age { margin-left: auto; font: var(--type-label)/var(--type-label-lh) var(--sans); opacity: 0.8; white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; }
 .prow-go { width: 24px; height: 24px; border-radius: var(--radius-qp); display: grid; place-items: center; font-size: var(--type-body); font-weight: 700; flex: none; opacity: 0; }
 .prow:hover .prow-go, .prow.on .prow-go, .prow-go:focus-visible { opacity: 1; }
