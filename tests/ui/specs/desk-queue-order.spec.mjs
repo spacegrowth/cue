@@ -159,6 +159,12 @@ const tiles = (s, holes) => {
   expect(big).toBeLessThanOrEqual(holes);
   return still.map((r) => r.id);
 };
+/** Up next at rest after a drop or a call-off: no row held, none offset, nothing in the list still gliding or sliding. */
+const settled = (page) => expect.poll(() => page.evaluate(() => {
+  const list = document.querySelector('.dk-items [data-dkn-list="next"]');
+  const rows = [...list.querySelectorAll(":scope > .dk-it[data-desk-qg]")];
+  return !list.querySelector(".dk-drag") && !document.body.classList.contains("dk-dragging") && rows.every((r) => !r.style.transform && !r.style.transition) && list.getAnimations({ subtree: true }).every((a) => a.effect?.getTiming().iterations === Infinity);
+})).toBe(true);
 /** A background nothing shows through: rgb(…), color(srgb …) with no alpha, or an alpha of 1. */
 const solid = (bg) => {
   const slash = bg.match(/\/\s*([\d.]+)\s*\)$/), rgba = bg.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/);
@@ -206,7 +212,8 @@ for (const scheme of ["light", "dark"]) {
       d6.title = "Tidy the Settings copy, renamed";
       d.items.push({ ...d6, id: "q3", title: "Queued thing 3", created: Math.max(...d.items.map((i) => i.created)) + 1 });
     });
-    await page.waitForTimeout(150);
+    // It has reached the window (whose draws wait while a row is held down, the list's too): the rows haven't moved.
+    await expect.poll(() => page.evaluate(() => state.desk.projects.find((x) => x.project === "cue").items.some((i) => i.id === "q3"))).toBe(true);
     expect((await seen(page)).rows).toEqual(s.rows);
     await page.mouse.move(x, y1 - 1, { steps: 1 });
     tiles(await seen(page), 1);
@@ -214,14 +221,15 @@ for (const scheme of ["light", "dark"]) {
     await page.mouse.up();
     await cue.called("desk_item_act", { id: "q1", act: "reorder", text: "d4 q1 d6" });
     await expect.poll(() => order(page)).toEqual(["d4", "q1", "d6", "q3"]);
-    await page.waitForTimeout(400);
+    await settled(page);
     s = await seen(page);
     expect(s.rows.some((r) => r.drag)).toBe(false);
     expect(tiles(s, 0)).toEqual(["d4", "q1", "d6", "q3"]);
     await expect(page.locator('.dk-items [data-desk-item="d6"]')).toContainText("renamed");
-    // Another refresh after the save keeps it so, still tiled.
-    await cue.change(() => {});
-    await page.waitForTimeout(200);
+    // Another refresh after the save (a row's words change again) keeps it so, still tiled.
+    await cue.change((st) => { st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d4").title += " again"; });
+    await expect(page.locator('.dk-items [data-desk-item="d4"]')).toContainText("again");
+    await settled(page);
     expect(tiles(await seen(page), 0)).toEqual(["d4", "q1", "d6", "q3"]);
     // Called off with Esc: back where it was, nothing saved, nothing opened.
     const before = (await cue.calls("desk_item_act")).length;
@@ -234,7 +242,7 @@ for (const scheme of ["light", "dark"]) {
     tiles(s, 1);
     await page.keyboard.press("Escape");
     await page.mouse.up();
-    await page.waitForTimeout(300);
+    await settled(page);
     s = await seen(page);
     expect(s.rows.some((r) => r.drag)).toBe(false);
     expect(tiles(s, 0)).toEqual(["d4", "q1", "d6", "q3"]);

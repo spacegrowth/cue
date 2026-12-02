@@ -267,9 +267,19 @@ test("Not now fades the card and folds it shut before putting it away", async ({
   await openWithReply(cue, page, block(DRAFT));
   const c = card(page), reply = page.locator(".active-pane .cv-agent").last();
   const h0 = await c.evaluate((e) => e.offsetHeight);
-  await page.locator(".lp-rec [data-lp-dhide]").click();
-  // Mid-fold: still there, fading and shrinking, its Not now not clickable twice.
-  const mid = await c.evaluate((e) => new Promise((r) => setTimeout(() => r({ h: e.getBoundingClientRect().height, o: +getComputedStyle(e).opacity, folding: e.dataset.folding }), 260)));
+  // Mid-fold: still there, fading and shrinking, its Not now not clickable twice. Clicked and looked at in one step, the
+  // fold held at 260ms of its 360 while looked at, then let go: a busy machine can't have ended it first.
+  const mid = await c.evaluate((e) => {
+    e.querySelector("[data-lp-dhide]").click();
+    const fold = e.getAnimations().find((a) => a.effect?.getTiming().duration === 360);
+    if (!fold) return { folding: e.dataset.folding, fold: false };
+    fold.pause();
+    fold.currentTime = 260;
+    const r = { h: e.getBoundingClientRect().height, o: +getComputedStyle(e).opacity, folding: e.dataset.folding, fold: true };
+    fold.play();
+    return r;
+  });
+  expect(mid.fold).toBe(true);
   expect(mid.folding).toBe("1");
   expect(mid.o).toBeLessThan(0.05);
   expect(mid.h).toBeGreaterThan(0);
