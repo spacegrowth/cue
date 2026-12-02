@@ -42,6 +42,9 @@ pub(crate) struct StartOpts {
     /// The Claude Code session it starts as a fork of (Fork): its conversation copied under the new id
     /// (`--resume <it> --fork-session`), its MCP selection with it. "" for a new conversation.
     pub fork_of: String,
+    /// The folder on this Mac of the project a session on a machine works for (a Desk item's, #1257), whose allowed
+    /// commands go with it (machine_rules.rs). "": found from the session (its Desk), as on a restart.
+    pub rules_from: String,
 }
 
 pub(crate) fn start_session_with(h: &Arc<Hub>, agent: &str, cwd: &str, message: &str, name: &str, opts: &StartOpts) -> Result<serde_json::Value, String> {
@@ -71,6 +74,9 @@ pub(crate) fn start_hosted(h: &Arc<Hub>, agent: Agent, dir: &str, message: &str,
     trusted_or_asked(agent, opts, &dir)?;
     let origin = Origin { session_id: sid.clone(), harness: agent.program().into(), cwd: dir, transcript_path, hosted: true, machine: opts.machine.clone(), ..Default::default() };
     let fork_from = name_and_fork(agent, &origin, opts, name, &mut args);
+    if agent == Agent::Claude && !opts.machine.is_empty() && !opts.rules_from.is_empty() {
+        super::machine_rules::add_settings(&mut args, &super::machine_rules::for_machine(Some(std::path::Path::new(&opts.rules_from))).allow);
+    }
     let origin = run_started(h, &origin, start, opts, HostedStart { permissions: opts.perm.clone(), args, model }, fork_from.as_deref(), name)?;
     let sid = origin.session_id.clone();
     let on_machine = (agent == Agent::Claude && !opts.machine.is_empty()).then(|| origin.clone());

@@ -181,14 +181,23 @@ impl Hub {
         // per machine and set of them, so it can tell you.
         if let (Some(o), Ok(v)) = (&on, &started) {
             let sid = v["session_id"].as_str().unwrap_or_default();
-            if let Some(origin) = self.session_origin(sid).filter(|o| o.harness == "claude") {
-                self.desk_rules_note(&s.project, &s.id, &o.machine, &self.machine_rules(&origin));
+            if self.session_origin(sid).is_some_and(|o| o.harness == "claude") {
+                let folder = self.item_rules_folder(s);
+                let shared = crate::hub::machine_rules::for_machine((!folder.is_empty()).then(|| std::path::Path::new(&folder)));
+                self.desk_rules_note(&s.project, &s.id, &o.machine, &shared);
             }
         }
         let sid = started.and_then(|v| v["session_id"].as_str().filter(|s| !s.is_empty()).map(str::to_string).ok_or_else(|| "it started without a session id".to_string()));
         let now = now_ms();
         let fx = self.write(|st| new_start_given(st, s, sid, &model, (&note, &last), now));
         self.desk_done(fx);
+    }
+
+    /// The folder on this Mac whose allowed commands go with new start `s` on a machine (#1257): the repository it was
+    /// routed to, else its Desk's folder ("" when this Mac has none), whatever the folder is called there.
+    fn item_rules_folder(&self, s: &crate::desk::hub::core::desk::NewStart) -> String {
+        let repo = self.read(|st| st.desk.item(&s.id).and_then(|i| i.in_repo.as_ref()).map(|r| r.repo.clone()));
+        repo.or_else(|| self.desk_folder(&s.project)).unwrap_or_default()
     }
 
     /// Item `id` started on `machine` with `shared` (#1246): what was kept back on this Mac, said to `project`'s lead, the
@@ -253,7 +262,8 @@ impl Hub {
         let asked = self.read(|st| st.desk.item(&s.id).map(|i| i.model.clone()).unwrap_or_default());
         let agent = self.session_origin(&s.by_sid).and_then(|o| crate::hosted::Agent::named(&o.harness)).unwrap_or(crate::hosted::Agent::Claude);
         let model = if agent == crate::hosted::Agent::Claude { self.desk_start_model(&s.project, &asked) } else if asked.is_empty() { crate::desk::model_pick::default_of(&s.project) } else { asked };
-        let opts = crate::hub::StartOpts { trust: true, machine: on.as_ref().map(|o| o.machine.clone()).unwrap_or_default(), extra: crate::desk::model_pick::flag(&model), ..Default::default() };
+        let rules_from = if on.is_some() { self.item_rules_folder(s) } else { String::new() };
+        let opts = crate::hub::StartOpts { trust: true, machine: on.as_ref().map(|o| o.machine.clone()).unwrap_or_default(), extra: crate::desk::model_pick::flag(&model), rules_from, ..Default::default() };
         let started = dir.and_then(|dir| crate::hub::start_hosted(self, agent, &dir, "", name, &opts, &[]));
         (started, model)
     }

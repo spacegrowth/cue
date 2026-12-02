@@ -147,3 +147,36 @@ fn a_session_on_a_machine_starts_with_the_commands_you_allowed_here_without_priv
     assert_eq!(allowed(&there), Some(json!(["Bash(cargo test *)", "Bash(git status *)"])), "{there:?}");
     assert_eq!(allowed(&here), None, "{here:?}");
 }
+
+/// #1257: the project's allowed commands follow a Desk's session to a machine whose folder for it has another name than
+/// this Mac's: found by the item's Desk, on a start Cue passes them to (`rules_from`) and on a restart alike.
+#[test]
+fn a_desk_items_session_gets_its_projects_allowed_commands_where_the_folder_is_named_otherwise() {
+    let (w, ssh, _) = on_machine("renamebox");
+    let (_, project) = super::desk::holder(&w);
+    let here = w.hub().desk_folder(&project).expect("the Desk's folder here");
+    std::fs::create_dir_all(std::path::Path::new(&here).join(".claude")).unwrap();
+    let local = std::path::Path::new(&here).join(".claude/settings.local.json");
+    std::fs::write(&local, json!({ "permissions": { "allow": ["Bash(make check)", "Read(//Users/someone/**)"] } }).to_string()).unwrap();
+    let there = ssh.dir().join("renamed-elsewhere");
+    std::fs::create_dir_all(&there).unwrap();
+    assert_ne!(there.file_name(), std::path::Path::new(&here).file_name());
+    let allowed = |args: &[String]| -> Value {
+        let i = args.iter().position(|a| a == "--settings").unwrap_or_else(|| panic!("no settings in {args:?}"));
+        serde_json::from_str::<Value>(&args[i + 1]).unwrap()["permissions"]["allow"].clone()
+    };
+    // A start for the item, as the Desk makes it: its Desk's folder named.
+    let opts = crate::hub::StartOpts { machine: "renamebox".into(), trust: true, rules_from: here.clone(), ..Default::default() };
+    let r = crate::hub::start_hosted(w.hub(), crate::hosted::Agent::Claude, &there.to_string_lossy(), "", "renamed", &opts, &[]).unwrap();
+    let sid = r["session_id"].as_str().unwrap().to_string();
+    w.settle();
+    assert_eq!(allowed(&w.hosted.launched().last().unwrap().args), json!(["Bash(make check)"]));
+    // Started again once it holds the item: found by the item's Desk, not the folder's name there.
+    let item = w.hub().desk_add(&project, "bug", "Header", "", None).unwrap();
+    w.hub().write(|st| st.desk.item_mut(&item.id).unwrap().holder = Some(crate::desk::Holder { kind: "session".into(), sid: sid.clone(), name: "renamed".into(), ..Default::default() }));
+    let o = w.hub().session_origin(&sid).unwrap();
+    assert_eq!(w.hub().rules_folder(&o).as_deref(), Some(here.as_str()));
+    w.hub().resume_hosted_as(&o).unwrap();
+    let _ = std::fs::remove_file(&local);
+    assert_eq!(allowed(&w.hosted.launched().last().unwrap().args), json!(["Bash(make check)"]));
+}

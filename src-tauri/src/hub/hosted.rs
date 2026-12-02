@@ -150,10 +150,22 @@ impl Hub {
     }
 
     /// The allowed commands a Claude Code session on a machine gets from this Mac (machine_rules.rs): yours, and its
-    /// project's here when this Mac has the project's folder (its Desk's, or a session's of it here).
+    /// project's here when this Mac has the project's folder (`rules_folder`).
     pub(crate) fn machine_rules(&self, origin: &Origin) -> super::machine_rules::Shared {
-        let project = self.desk_folder(&super::crew_log::project_shown_for(origin));
-        super::machine_rules::for_machine(project.as_deref().map(std::path::Path::new))
+        super::machine_rules::for_machine(self.rules_folder(origin).as_deref().map(std::path::Path::new))
+    }
+
+    /// The folder on this Mac of the project a session works for (#1257): by its Desk (the one it leads, or the item it
+    /// holds: its repository's when routed to another, else the Desk's folder), never by its folder's name on the
+    /// machine, which can differ from this Mac's; a session on no Desk, by its folder's name.
+    pub(crate) fn rules_folder(&self, origin: &Origin) -> Option<String> {
+        let sid = origin.session_id.as_str();
+        let (desk, repo) = self.read(|st| {
+            let held = st.desk.items.iter().find(|i| i.holder.as_ref().is_some_and(|h| h.sid == sid));
+            let repo = held.and_then(|i| i.in_repo.as_ref()).map(|r| r.repo.clone());
+            (st.desk.lead_of(sid).or_else(|| held.map(|i| i.project.clone())), repo)
+        });
+        repo.or_else(|| self.desk_folder(&desk.unwrap_or_else(|| super::crew_log::project_shown_for(origin))))
     }
 
     /// `origin`'s conversation resumed hosted: on the model its log says it last used, with its MCP selection.
