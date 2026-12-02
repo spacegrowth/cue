@@ -40,14 +40,21 @@ test("Settings has a Ways to land tab: the Desk's own way, Add a way starting as
   await expect(quick.locator('[data-ld-way-f="name"]')).toHaveValue("Quick");
   await expect(quick.locator('[data-ld-way-f="name"]')).toBeFocused();
   await expect(quick.locator(".ld-way-f .ld-label")).toHaveText(["When to use it", "Before it goes in", "After it's in"]);
-  await expect(quick.locator('[data-ld-way-f="check"]')).toHaveValue("[Tests] npm test");
-  await expect(quick.locator('[data-ld-way-f="after"]')).toHaveValue("[Build] npm run build\n[Restart] ./restart.sh");
+  // Its steps a short line each, as the Desk's own are (#1274).
+  await expect(quick.locator('[data-ld-step="way:0:check"] .ld-step-t')).toHaveText(["Tests"]);
+  await expect(quick.locator('[data-ld-step="way:0:after"] .ld-step-t')).toHaveText(["Build", "Restart"]);
   await expect(dlg.locator('[data-ld="save"]')).toBeEnabled();
   await expect(dlg.locator(".ld-foot-t")).toHaveText("Unsaved changes");
-  // Typing keeps the box and the caret; an empty box runs nothing.
+  // Typing keeps the box and the caret; a step opened and removed runs no more, its editor named after the way.
   await quick.locator('[data-ld-way-f="when"]').fill("Notes and small text fixes.");
-  await quick.locator('[data-ld-way-f="check"]').fill("");
-  await quick.locator('[data-ld-way-f="after"]').fill("[Build] npm run build");
+  const ed = page.locator(".ld-step-ed");
+  await quick.locator('[data-ld-step="way:0:check"]').click();
+  await expect(ed.locator(".move-title")).toHaveText("Quick: a step before it goes in");
+  await ed.locator('[data-ld-step-act="remove"]').click();
+  await expect(quick.locator('[data-ld-steps-list="way:0:check"] .ld-step-none')).toHaveText("No steps yet.");
+  await quick.locator('[data-ld-step="way:0:after"][data-ld-i="1"]').click();
+  await expect(ed.locator(".ld-step-of")).toHaveText("Step 2 of 2");
+  await ed.locator('[data-ld-step-act="remove"]').click();
   await quick.getByRole("button", { name: "Make default" }).click();
   await expect(quick.locator(".ld-way-def")).toHaveText("Default");
   await expect(ways.first().getByRole("button", { name: "Make default" })).toBeVisible();

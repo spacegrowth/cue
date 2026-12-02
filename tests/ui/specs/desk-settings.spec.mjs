@@ -102,12 +102,19 @@ test("your own check: steps one per line, saved in order with a tick by one Save
   await dlg.locator('[data-ld-tab="tests"]').click();
   const check = qRow(dlg, "check");
   await check.locator('[data-ld-pick="command"]').click();
-  await check.locator('[data-ld-edit="check"]').click();
-  await check.locator("textarea.ld-cmd").fill("npm test\n\n npm run lint ");
-  await check.locator("textarea.ld-cmd").blur();
-  // Under the open box, what your steps do in full.
-  await expect(check.locator(".ld-steps-help")).toContainText("The first that fails stops the rest");
-  await expect(check.locator(".ld-steps-help")).toContainText("Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background");
+  // Each step changed or added in the step editor (#1274), what your steps do in full under its box; Done puts it in
+  // the list. The window's check becomes npm test, then npm run lint is added after it.
+  const ed = page.locator(".ld-step-ed");
+  await check.locator('[data-ld-step="check"]').click();
+  await expect(ed.locator(".ld-steps-help")).toContainText("The first that fails stops the rest");
+  await expect(ed.locator(".ld-steps-help")).toContainText("Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background");
+  await ed.locator('[data-ld-step-f="name"]').fill("");
+  await ed.locator('[data-ld-step-f="cmd"]').fill("npm test");
+  await ed.locator('[data-ld-step-act="done"]').click();
+  await check.locator('[data-ld-step-add="check"]').click();
+  await ed.locator('[data-ld-step-f="cmd"]').fill(" npm run lint ");
+  await ed.locator('[data-ld-step-act="done"]').click();
+  await expect(check.locator("[data-ld-step] .ld-step-t")).toHaveText(["npm test", "npm run lint"]);
   await openAsk(dlg);
   await dlg.locator('[data-ab-kind="release"]').click();
   // Nothing saved yet: the foot says so.
@@ -206,14 +213,12 @@ test("the settings screen is short: every tab fits a 900-high window without scr
   // Every tab of option F (a4d48475bb), Ways to land (152ab077f3) and What runs (a0f2fe0a14).
   for (const tab of ["tests", "done", "ways", "runs", "crew", "where", "more"]) {
     await dlg.locator(`[data-ld-tab="${tab}"]`).click();
-    // Your steps show as one line until you edit them; the box open still fits (#902). The check's steps are on Tests and
+    // Your steps show as a short line each, no command box on the screen (#1274). The check's steps are on Tests and
     // checks, the steps after landing on When it's done.
     const k = { tests: "check", done: "after" }[tab];
     if (k) {
-      await expect(qRow(dlg, k).locator(".ld-steps")).toHaveCount(1);
-      await expect(dlg.locator("[data-ld-steps]")).toHaveCount(0);
-      await dlg.locator(`[data-ld-edit="${k}"]`).click();
-      await expect(dlg.locator(`[data-ld-steps="${k}"]`)).toHaveCount(1);
+      await expect(qRow(dlg, k).locator("[data-ld-steps-list]")).toHaveCount(1);
+      await expect(dlg.locator("textarea")).toHaveCount(0);
     }
     await fits(tab);
   }

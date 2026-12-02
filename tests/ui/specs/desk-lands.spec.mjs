@@ -27,9 +27,14 @@ test("the app's own Desk says how its work lands, and Change opens the setting w
   // The same choices as any Desk; its window's check is a step of its own (#902), shown as one line until you edit it.
   await expect(seg("check").locator("button")).toHaveText(["No, land it", "Yes, run my checks"]);
   await expect(seg("check").locator("button.on")).toHaveText("Yes, run my checks");
-  await expect(dlg.locator(".ld-steps").first()).toHaveText(/1 step: Window loads\s*Edit steps/);
-  await dlg.locator('[data-ld-edit="check"]').click();
-  await expect(dlg.locator('[data-ld-steps="check"]')).toHaveValue("[Window loads] test ! -e scripts/check-window.mjs || node scripts/check-window.mjs .");
+  // A line per step, its name, the command folded away (#1274); a tap opens it in the step editor, Esc goes back.
+  await expect(dlg.locator('[data-ld-step="check"] .ld-step-t')).toHaveText(["Window loads"]);
+  await dlg.locator('[data-ld-step="check"]').click();
+  const ed = page.locator(".ld-step-ed");
+  await expect(ed.locator('[data-ld-step-f="name"]')).toHaveValue("Window loads");
+  await expect(ed.locator('[data-ld-step-f="cmd"]')).toHaveValue("test ! -e scripts/check-window.mjs || node scripts/check-window.mjs .");
+  await page.keyboard.press("Escape");
+  await expect(ed).toHaveCount(0);
   await expect(dlg.getByText(/Rust tests|Cue's own/)).toHaveCount(0);
   await dlg.locator('[data-ld-tab="where"]').click();
   await expect(dlg.locator(".ld-label")).toHaveText(["Each item works in", "At once", "New sessions start on"]);
@@ -45,9 +50,10 @@ test("the app's own Desk says how its work lands, and Change opens the setting w
   await expect(dlg.locator(".ld-label")).toHaveText(["Which branch does finished work go on?", "Once it's on main?", "Send it to GitHub?", "Stop and ask you before"]);
   // Its build, install and restart are named steps after landing, as any project's own (#796).
   await expect(seg("after").locator("button.on")).toHaveText("Run my steps");
-  await expect(dlg.locator('[data-ld-key="after"] .ld-steps')).toHaveText(/3 steps: Build · Install · Restart\s*Edit steps/);
-  await dlg.locator('[data-ld-edit="after"]').click();
-  await expect(dlg.locator('[data-ld-steps="after"]')).toHaveValue("[Build] app:build\n[Install] app:install\n[Restart] app:restart");
+  await expect(dlg.locator('[data-ld-key="after"] [data-ld-step] .ld-step-t')).toHaveText(["Build", "Install", "Restart"]);
+  await dlg.locator('[data-ld-step="after"][data-ld-i="1"]').click();
+  await expect(page.locator('.ld-step-ed [data-ld-step-f="cmd"]')).toHaveValue("app:install");
+  await page.keyboard.press("Escape");
   await expect(seg("push").locator("button.on")).toHaveText("Ask me");
   // Built: merge, a pull request, and every push choice.
   for (const [key, name] of [["how", "A merge"], ["how", "A pull request"], ["push", "Never"], ["push", "Right away"], ["check", "Yes, run my checks"], ["after", "Run my steps"]]) {
@@ -82,7 +88,7 @@ test("a change saved shows on the screen next time; you commit means the shared 
   await expect(dlg.locator(".ld-row", { hasText: "At once" }).locator(".ld-hint")).toHaveText("More than two wait for a free copy.");
   await dlg.locator('[data-ld-tab="tests"]').click();
   await dlg.locator('[data-ld-part="check"][data-ld-pick="none"]').click();
-  await expect(dlg.locator('[data-ld-steps="check"], [data-ld-edit="check"]')).toHaveCount(0);
+  await expect(dlg.locator('[data-ld-steps-list="check"]')).toHaveCount(0);
   await dlg.locator('[data-ld-part="how"][data-ld-pick="owner"]').click();
   await dlg.locator('[data-ld-tab="where"]').click();
   await expect(dlg.locator('[data-ld-part="where"].on')).toHaveText("Shared folder");
@@ -183,16 +189,21 @@ test("a Desk on another project offers the same choices, and keeps its own apart
   await expect(dlg.locator("[title]")).toHaveCount(0);
   // Its own steps saved for it alone.
   await seg("after").filter({ hasText: "Run my steps" }).click();
-  // Saved when you leave the box, not while you type in it. A redraw on the way (anything changing) keeps the cursor
-  // where it was: without that, the box lost it mid-word and, gone, counted as left.
-  const box = dlg.locator('[data-ld-steps="after"]');
-  await box.click();
+  // None yet: Add a step opens the step editor, its command box ready to type in (#1274). A redraw on the way (anything
+  // changing) keeps the cursor where it was: without that, the box lost it mid-word.
+  await expect(dlg.locator('[data-ld-steps-list="after"] .ld-step-none')).toHaveText("No steps yet.");
+  await dlg.locator('[data-ld-step-add="after"]').click();
+  const box = page.locator('.ld-step-ed [data-ld-step-f="cmd"]');
+  await expect(box).toBeFocused();
   await page.keyboard.type("npm run");
   await page.evaluate(() => renderMain());
   await expect(box).toBeFocused();
   await page.keyboard.type(" deploy");
   await expect(box).toHaveValue("npm run deploy");
-  await page.keyboard.press("Tab");
+  // Enter is Done: back on the settings, the step a line of its own, shown by its command as it has no name.
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".ld-step-ed")).toHaveCount(0);
+  await expect(dlg.locator('[data-ld-step="after"] .ld-step-t')).toHaveText(["npm run deploy"]);
   await dlg.locator('[data-ld="save"]').click();
   await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args).toMatchObject({ desk: "desk-web", lands: { after: "command", after_steps: ["npm run deploy"] } });
   // The app's own Desk keeps its own steps: its window's check, and its build, install and restart.
@@ -202,8 +213,7 @@ test("a Desk on another project offers the same choices, and keeps its own apart
   await expect(dlg.locator(".move-title")).toHaveText("Settings for cue");
   await dlg.locator('[data-ld-tab="tests"]').click();
   await expect(seg("check").and(page.locator(".on"))).toHaveText("Yes, run my checks");
-  await dlg.locator('[data-ld-edit="check"]').click();
-  await expect(dlg.locator('[data-ld-steps="check"]')).toHaveValue("[Window loads] test ! -e scripts/check-window.mjs || node scripts/check-window.mjs .");
+  await expect(dlg.locator('[data-ld-step="check"] .ld-step-t')).toHaveText(["Window loads"]);
   await dlg.locator('[data-ld-tab="done"]').click();
   await expect(seg("after").and(page.locator(".on"))).toHaveText("Run my steps");
   await expect(seg("after")).toHaveText(["Nothing", "Deploy it", "Run my steps"]);

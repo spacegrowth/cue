@@ -141,6 +141,25 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-foot { display: flex; align-items: center; gap: 8px; padding: 10px 22px 14px; border-top: 1px solid var(--line); }
 .ld-foot-t { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .ld-leaving .ld-foot-t { color: var(--ink); font-weight: 600; }
+/* Your steps (#1274): a short line per step, its command folded away; a tap opens the step editor. */
+/* Add a step sits beside the list, by its first line, so the tabs stay short enough for a 900-high window (#447). */
+.ld-steplist { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.ld-step-rows { flex: 1; display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-qp); overflow: hidden; }
+.ld-step-row { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 20px; padding: 1px 10px; border: 0; background: transparent; color: var(--ink); text-align: left; font-size: var(--type-small); line-height: var(--type-small-lh); cursor: pointer; }
+.ld-step-row + .ld-step-row { border-top: 1px solid var(--line); }
+.ld-step-row:hover { background: var(--panel-2); }
+.ld-step-i { flex: none; min-width: 12px; font-size: var(--type-small); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ld-step-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-step-go { flex: none; font-size: var(--type-small); font-weight: 600; color: var(--accent); }
+.ld-step-add { margin-top: 3px; }
+.ld-step-none { flex: 1; padding: 2px 0; }
+/* The step editor: one step, roomy, its whole command wrapping in a large box. */
+.ld-step-ed { width: min(880px, calc(100vw - 32px)); }
+.ld-step-ed .sheet-body { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; padding-bottom: 14px; }
+.ld-step-of { margin-left: 10px; }
+.ld-step-f { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.ld-step-f > .ld-label { font-size: var(--type-small); line-height: var(--type-small-lh); }
+.ld-step-cmd { min-height: 220px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ld-move { margin-top: 2px; font-size: var(--type-small); line-height: 1.45; color: var(--ink); }
 /* An add-on row's choice of many (sheets.js extPick): a button, and the choices listed under its row. */
 .xp-btn { flex: none; display: inline-flex; align-items: center; gap: 8px; max-width: 280px; padding: 6px 10px; border-radius: var(--radius-btn); background: var(--panel-2); color: var(--ink); font-size: var(--type-body); font-weight: 600; }
