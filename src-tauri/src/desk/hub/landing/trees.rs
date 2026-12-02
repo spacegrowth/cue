@@ -597,6 +597,10 @@ impl Hub {
                 Ok(merged) => merged,
                 Err(landed) => return landed,
             };
+            // Cue's code inventory as exactly this tree makes it, in the same commit (#1281). Not for one in the
+            // project's own folder: going back to main keeps that folder's files as they are, its old inventory then
+            // an uncommitted change there.
+            let merged = if t.in_place { merged } else { crate::desk::hub::landing::inventory::fresh_tree(&t.repo, &merged, &main).unwrap_or(merged) };
             let diff = git("", &t.repo, &[], &["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", &main, &merged]).unwrap_or_default();
             if let Some((w, at)) = word_in(&diff, words) {
                 self.finish_ask(id, "word", &format!("Not landed: \"{w}\" is in {at}"), "");

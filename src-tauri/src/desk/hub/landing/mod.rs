@@ -38,5 +38,6 @@ pub(crate) mod clear_land;
 pub(crate) mod full_run;
 pub(crate) mod full_run_kit;
 pub(crate) mod full_run_script;
+pub(crate) mod inventory;
 pub(crate) mod now_line;
 pub(crate) mod steps_queue;

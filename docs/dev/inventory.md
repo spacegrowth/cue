@@ -19,7 +19,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 355 |
 | Lock-graph edges | 69 |
 | Spawn sites | 102 |
-| External calls: fs / db / process / notify / login / socket | 662 / 478 / 83 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 671 / 478 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -574,7 +574,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (662)
+### fs (671)
 
 | In | Call | Times |
 |---|---|---|
@@ -671,6 +671,14 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/in_place.rs::maybe_recorded` | canonicalize | 1 |
 | `desk/hub/landing/in_place.rs::maybe_recorded` | read_to_string | 1 |
 | `desk/hub/landing/in_place.rs::prepare_in_place_for` | Path::exists | 1 |
+| `desk/hub/landing/inventory.rs::copy_of` | create_dir_all | 1 |
+| `desk/hub/landing/inventory.rs::copy_of` | remove_file | 1 |
+| `desk/hub/landing/inventory.rs::fresh_with` | read | 1 |
+| `desk/hub/landing/inventory.rs::fresh_with` | remove_dir_all | 1 |
+| `desk/hub/landing/inventory.rs::put_in` | read | 1 |
+| `desk/hub/landing/inventory.rs::with_files` | remove_file | 2 |
+| `desk/hub/landing/inventory.rs::with_files` | write | 1 |
+| `desk/hub/landing/inventory.rs::write_back` | write | 1 |
 | `desk/hub/landing/land_keep.rs::fast_forward_keeping_edits` | Path::exists | 1 |
 | `desk/hub/landing/land_keep.rs::fast_forward_keeping_edits` | remove_file | 1 |
 | `desk/hub/landing/land_keep.rs::merge` | create_dir_all | 1 |
@@ -1585,7 +1593,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (83)
+### process (84)
 
 | In | Call | Times |
 |---|---|---|
@@ -1600,6 +1608,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/found_words.rs::gh_public` | (program computed) | 1 |
 | `desk/hub/landing/found_words.rs::mac_full_name` | /usr/bin/id | 1 |
 | `desk/hub/landing/full_run_script.rs::here` | (program computed) | 1 |
+| `desk/hub/landing/inventory.rs::blob` | git | 1 |
 | `desk/hub/landing/lands_on.rs::Hub::link_git` | (program computed) | 1 |
 | `desk/hub/landing/lands_on.rs::run_at` | /bin/sh | 1 |
 | `desk/hub/landing/pr.rs::Hub::gh` | (program computed) | 1 |

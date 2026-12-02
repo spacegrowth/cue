@@ -404,8 +404,18 @@ pub(crate) fn words_checked(project: &str, machine: &str, todo: &[(String, Vec<S
 }
 
 /// Each folder's `paths` committed (words already checked; a file in `parts` with its part only): the commits made,
-/// kept when a later one failed, and what stopped it.
+/// kept when a later one failed, and what stopped it. Cue's code inventory goes in as exactly these commits make it,
+/// and into the folder after (#1281).
 pub(crate) fn commit_each(machine: &str, todo: &[(String, Vec<String>)], parts: &[Part], message: &str) -> (Vec<(String, String)>, Option<String>) {
+    let (todo, parts, back) = crate::desk::hub::landing::inventory::with_fresh(machine, todo, parts);
+    let made = commit_all(machine, &todo, &parts, message);
+    if made.1.is_none() {
+        crate::desk::hub::landing::inventory::write_back(&back);
+    }
+    made
+}
+
+fn commit_all(machine: &str, todo: &[(String, Vec<String>)], parts: &[Part], message: &str) -> (Vec<(String, String)>, Option<String>) {
     let mut shas: Vec<(String, String)> = Vec::new();
     let mut done: Vec<String> = Vec::new();
     for (folder, paths) in todo {
