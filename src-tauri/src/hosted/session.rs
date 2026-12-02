@@ -46,7 +46,7 @@ impl Session {
     /// Start the agent for `spec`; everything it does goes to `sink`, ending with `Exited`.
     pub fn start(spec: &Spec, sink: impl Fn(&str, HostedEvent) + Send + Sync + 'static) -> Result<Session, String> {
         let name = spec.agent.name();
-        let mut child = launch::command(spec)?.spawn().map_err(|e| format!("couldn't start {name}: {e}"))?;
+        let mut child = cue_host::child::spawn_piped(&mut launch::command(spec)?).map_err(|e| format!("couldn't start {name}: {e}"))?;
         let (Some(input), Some(output), Some(errors)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
             return Err(format!("{name} started without its input and output"));
         };

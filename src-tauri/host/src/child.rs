@@ -169,10 +169,10 @@ struct Spawned {
 fn spawn(argv: &[String], env: &[(String, String)], cwd: &str) -> std::io::Result<Spawned> {
     use std::os::fd::OwnedFd;
     use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
+    use std::process::Command;
     let mut c = Command::new(&argv[0]);
-    c.args(&argv[1..]).current_dir(cwd).env_clear().envs(env.iter().map(|(k, v)| (k, v))).process_group(0).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = c.spawn()?;
+    c.args(&argv[1..]).current_dir(cwd).env_clear().envs(env.iter().map(|(k, v)| (k, v))).process_group(0);
+    let mut child = spawn_piped(&mut c)?;
     let piped = |o: Option<OwnedFd>| o.map(File::from).ok_or_else(|| std::io::Error::other("a stream wasn't piped"));
     Ok(Spawned {
         pid: child.id() as i32,
@@ -187,7 +187,6 @@ fn spawn(argv: &[String], env: &[(String, String)], cwd: &str) -> std::io::Resul
 #[cfg(target_os = "macos")]
 fn spawn(argv: &[String], env: &[(String, String)], cwd: &str) -> std::io::Result<Spawned> {
     use std::ffi::CString;
-    use std::os::fd::{FromRawFd, OwnedFd};
     extern "C" {
         // libSystem (macOS 10.14+): the child is its own responsible process, not charged to whoever started it.
         fn responsibility_spawnattrs_setdisclaim(attr: *mut libc::posix_spawnattr_t, disclaim: libc::c_int) -> libc::c_int;
@@ -202,19 +201,7 @@ fn spawn(argv: &[String], env: &[(String, String)], cwd: &str) -> std::io::Resul
     arg_ptrs.push(std::ptr::null_mut());
     let mut var_ptrs: Vec<*mut libc::c_char> = vars.iter().map(|a| a.as_ptr() as *mut _).collect();
     var_ptrs.push(std::ptr::null_mut());
-    // Each pipe as (read end, write end), both closed on exec; the child's end is dup2'd onto 0, 1 or 2.
-    let pipe = || -> std::io::Result<(OwnedFd, OwnedFd)> {
-        let mut fds = [0; 2];
-        // SAFETY: pipe fills two descriptors we then own; fcntl only sets a flag on them.
-        unsafe {
-            if libc::pipe(fds.as_mut_ptr()) != 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            libc::fcntl(fds[0], libc::F_SETFD, libc::FD_CLOEXEC);
-            libc::fcntl(fds[1], libc::F_SETFD, libc::FD_CLOEXEC);
-            Ok((OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])))
-        }
-    };
+    // Each pipe closed on exec from the moment it exists; the child's end is dup2'd onto 0, 1 or 2.
     let (in_r, in_w) = pipe()?;
     let (out_r, out_w) = pipe()?;
     let (err_r, err_w) = pipe()?;
@@ -255,6 +242,84 @@ fn spawn(argv: &[String], env: &[(String, String)], cwd: &str) -> std::io::Resul
     }
     drop((in_r, out_w, err_w));
     Ok(Spawned { pid, input: File::from(in_w), output: File::from(out_r), errors: File::from(err_r) })
+}
+
+/// A pipe, (read end, write end), closed on exec from the moment it exists, so no child another thread starts can
+/// keep an end. macOS has no `pipe2`: Rust makes a pipe and only then sets the flag, and a
+/// child started in between kept a copy for its whole life, so an agent's input never read as closed (Cue waited its
+/// grace and ended it) or its output never ended. On macOS it's a FIFO opened with `O_CLOEXEC`, its name removed at
+/// once (only this user can open it meanwhile); it reads and writes as a pipe does.
+pub fn pipe() -> std::io::Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
+    use std::os::fd::{FromRawFd, OwnedFd};
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+        let mut tries = 0;
+        let path = loop {
+            let path = std::env::temp_dir().join(format!("cue-pipe-{}-{}-{stamp}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+            let c = CString::new(path.as_os_str().as_bytes()).map_err(|_| std::io::Error::other("a NUL in the temp folder"))?;
+            // SAFETY: mkfifo takes a NUL-terminated path alive for the call.
+            if unsafe { libc::mkfifo(c.as_ptr(), 0o600) } == 0 {
+                break c;
+            }
+            let e = std::io::Error::last_os_error();
+            tries += 1;
+            if e.raw_os_error() != Some(libc::EEXIST) || tries > 8 {
+                return Err(e);
+            }
+        };
+        // SAFETY: open/unlink take a NUL-terminated path alive for the call; each descriptor open returns is ours
+        // alone and owned at once; fcntl only reads or changes flags on one of them.
+        unsafe {
+            // The read end first, not waiting for a writer (a FIFO's open would); then the write end, which finds it.
+            let r = libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC);
+            let w = if r >= 0 { libc::open(path.as_ptr(), libc::O_WRONLY | libc::O_NONBLOCK | libc::O_CLOEXEC) } else { -1 };
+            let e = std::io::Error::last_os_error();
+            libc::unlink(path.as_ptr());
+            let r = (r >= 0).then(|| OwnedFd::from_raw_fd(r));
+            let w = (w >= 0).then(|| OwnedFd::from_raw_fd(w));
+            let (Some(r), Some(w)) = (r, w) else { return Err(e) };
+            // Blocking from here on, as a pipe is.
+            use std::os::fd::AsRawFd;
+            for fd in [r.as_raw_fd(), w.as_raw_fd()] {
+                let flags = libc::fcntl(fd, libc::F_GETFL);
+                if flags < 0 || libc::fcntl(fd, libc::F_SETFL, flags & !libc::O_NONBLOCK) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+            }
+            Ok((r, w))
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let mut fds = [0; 2];
+        // SAFETY: pipe2 fills two descriptors we then own.
+        unsafe {
+            if libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok((OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])))
+        }
+    }
+}
+
+/// `c` started with its input, output and error output on pipes from `pipe` (closed on exec from the start), in the
+/// returned Child's `stdin`, `stdout` and `stderr` as `Stdio::piped()` would leave them. The child's own ends are let
+/// go here (`c`'s streams are null after), so only the child holds them.
+pub fn spawn_piped(c: &mut std::process::Command) -> std::io::Result<std::process::Child> {
+    use std::process::{ChildStderr, ChildStdin, ChildStdout, Stdio};
+    let ((in_r, in_w), (out_r, out_w), (err_r, err_w)) = (pipe()?, pipe()?, pipe()?);
+    c.stdin(Stdio::from(in_r)).stdout(Stdio::from(out_w)).stderr(Stdio::from(err_w));
+    let spawned = c.spawn();
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut child = spawned?;
+    child.stdin = Some(ChildStdin::from(in_w));
+    child.stdout = Some(ChildStdout::from(out_r));
+    child.stderr = Some(ChildStderr::from(err_r));
+    Ok(child)
 }
 
 /// Where `program` is: as given when it has a `/` (a relative one taken from `cwd`), else the first executable of

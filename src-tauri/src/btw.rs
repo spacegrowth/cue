@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 // A loop's reviewer (btw_loops.rs).
@@ -49,12 +49,7 @@ pub fn ask_copy(origin: &crate::model::Origin, prompt: &str) -> Result<Answer, S
     let line = claude_line(&origin.session_id, model.as_deref())?;
     let cd = if origin.cwd.trim().is_empty() { String::new() } else { format!("cd {} 2>/dev/null || {{ echo NODIR; exit 0; }}\n", crate::machines::remote_dir(&origin.cwd)) };
     let script = format!("{cd}{line}");
-    let child = crate::machines::ssh_command_err(&m.host, &script)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("couldn't start ssh: {e}"))?;
+    let child = cue_host::child::spawn_piped(&mut crate::machines::ssh_command_err(&m.host, &script)).map_err(|e| format!("couldn't start ssh: {e}"))?;
     let out = asked(child, prompt)?;
     if String::from_utf8_lossy(&out.stdout).trim() == "NODIR" {
         return Err(format!("{} isn't a folder on {}", origin.cwd, m.name));
@@ -102,14 +97,8 @@ fn claude_line(session_id: &str, model: Option<&str>) -> Result<String, String> 
 /// `prompt` on its stdin (no quoting): the answer and what it cost, or why there isn't one.
 fn run_full(line: &str, cwd: &std::path::Path, prompt: &str) -> Result<Answer, String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let child = Command::new(shell)
-        .args(["-lic", line])
-        .current_dir(cwd)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("couldn't start Claude Code: {e}"))?;
+    // Its pipes closed on exec from the start: an end another child kept would hold its input open.
+    let child = cue_host::child::spawn_piped(Command::new(shell).args(["-lic", line]).current_dir(cwd)).map_err(|e| format!("couldn't start Claude Code: {e}"))?;
     reply_full(&asked(child, prompt)?)
 }
 

@@ -5,7 +5,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -60,7 +60,7 @@ impl Dial {
 /// host say on their error output is logged (why a machine can't be reached, say). Ended by a signal to ssh, never
 /// once it has exited (its pid could be another process's by then).
 fn machine(home: &std::path::Path, mut c: Command) -> std::io::Result<Conn> {
-    let mut child = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let mut child = cue_host::child::spawn_piped(&mut c)?;
     let (Some(write), Some(read), Some(err)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
         let _ = child.kill();
         return Err(std::io::Error::other("ssh gave no input or output"));
