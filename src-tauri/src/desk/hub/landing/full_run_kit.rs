@@ -62,7 +62,9 @@ pub(crate) struct FullRunResult {
     pub ended: u64,
 }
 
-/// One step of a run as its result file says: its name, whether it passed, and its log's path where it ran.
+/// One step of a run as its result file says: its name, whether it passed, and its log's path where it ran. An
+/// advisory step (desk e2e, docs/dev/desk-e2e.md) never fails the run: it names what failed in it (`failed`) and why
+/// it didn't run (`note`, "skipped: …").
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct StepResult {
     #[serde(default)]
@@ -71,12 +73,18 @@ pub(crate) struct StepResult {
     pub ok: bool,
     #[serde(default)]
     pub log: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub advisory: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed: Vec<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 impl FullRunResult {
-    /// The first failed step's log ("" for none): where the whole of what failed is.
+    /// The first failed step's log ("" for none): where the whole of what failed is. An advisory step's isn't.
     pub(crate) fn failed_log(&self) -> &str {
-        self.steps.iter().find(|s| !s.ok && !s.log.is_empty()).map_or("", |s| s.log.as_str())
+        self.steps.iter().find(|s| !s.ok && !s.advisory && !s.log.is_empty()).map_or("", |s| s.log.as_str())
     }
 }
 
@@ -268,6 +276,17 @@ fn utc(ms: u64) -> String {
     format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
 }
 
+/// A step as `result_file()` shows it: its name and whether it passed; an advisory one also says so, what failed in
+/// it and its note.
+fn step_summary(st: &StepResult) -> serde_json::Value {
+    use serde_json::json;
+    if st.advisory {
+        json!({ "name": st.name, "ok": st.ok, "advisory": true, "failed": st.failed, "note": st.note })
+    } else {
+        json!({ "name": st.name, "ok": st.ok })
+    }
+}
+
 /// What `result_file()` holds for `repo` in state `s`, written at `now`.
 pub(crate) fn result_summary(repo: &str, s: &FullRunState, now: u64) -> serde_json::Value {
     use serde_json::json;
@@ -284,13 +303,13 @@ pub(crate) fn result_summary(repo: &str, s: &FullRunState, now: u64) -> serde_js
             "flaky": r.flaky,
             "culprit": r.culprit.as_ref().filter(|c| !c.commit.is_empty()),
             "culprit_note": r.culprit_note,
-            "steps": r.steps.iter().map(|st| json!({ "name": st.name, "ok": st.ok })).collect::<Vec<_>>(),
+            "steps": r.steps.iter().map(step_summary).collect::<Vec<_>>(),
             "tail": r.tail,
         })
     });
     let running = s.running.as_ref().map(|r| json!({ "commit": r.at, "since": if r.since.is_empty() { None } else { Some(&r.since) }, "began": when(r.began) }));
     json!({
-        "about": "Cue's last full run of every test of this project, in a clean copy, after each landing on the main line. Read-only: Cue rewrites it. `latest` is the last run that finished; `failed` names Rust tests, node test files, window spec files or a step; `flaky` are those that passed when run once more; `culprit` is the commit that broke the rest (null with `culprit_note` saying why). Compare `latest.commit` and `running.commit` with the main line's head: a newer head hasn't finished a run yet.",
+        "about": "Cue's last full run of every test of this project, in a clean copy, after each landing on the main line. Read-only: Cue rewrites it. `latest` is the last run that finished; `failed` names Rust tests, node test files, window spec files or a step; `flaky` are those that passed when run once more; `culprit` is the commit that broke the rest (null with `culprit_note` saying why). A step marked `advisory` (desk e2e) never fails the run: its own `failed` and `note` say what it found. Compare `latest.commit` and `running.commit` with the main line's head: a newer head hasn't finished a run yet.",
         "repo": repo,
         "written": utc(now),
         "last_passed": last_passed,
@@ -405,6 +424,20 @@ mod tests {
         assert!(ok.passed && ok.culprit.is_none());
         assert_eq!(parse("ssh: connection refused"), None);
         assert_eq!(parse(r#"{"failed":[]}"#), None, "no word on whether it passed");
+    }
+
+    #[test]
+    fn an_advisory_step_is_read_and_shown_but_its_log_isnt_the_failures() {
+        let r = parse(r##"{"at":"a1","passed":true,"failed":[],"steps":[{"name":"build","ok":true,"secs":3,"log":"b"},{"name":"desk e2e","ok":false,"advisory":true,"secs":9,"log":"d","failed":["#1240 desk_e2e::bug_1240_x","#1246 no check"],"note":""}]}"##).unwrap();
+        assert!(r.passed);
+        assert_eq!((r.steps[1].advisory, r.steps[1].failed.len()), (true, 2));
+        assert_eq!(r.failed_log(), "", "an advisory step's failure isn't where the run's failure is");
+        let state = FullRunState { last: Some(r), ..Default::default() };
+        let shown = result_summary("/r", &state, 0);
+        assert_eq!(shown["latest"]["steps"][0], serde_json::json!({ "name": "build", "ok": true }));
+        assert_eq!(shown["latest"]["steps"][1], serde_json::json!({ "name": "desk e2e", "ok": false, "advisory": true, "failed": ["#1240 desk_e2e::bug_1240_x", "#1246 no check"], "note": "" }));
+        let skipped = parse(r#"{"passed":true,"steps":[{"name":"desk e2e","ok":false,"advisory":true,"failed":[],"note":"skipped: Docker not running"}]}"#).unwrap();
+        assert_eq!(skipped.steps[0].note, "skipped: Docker not running");
     }
 
     #[test]

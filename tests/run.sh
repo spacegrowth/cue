@@ -1,6 +1,6 @@
 #!/bin/bash
 # Cue's tests, headless, never touching your real Cue or stealing the window's focus.
-#   tests/run.sh [card|unit|ui|e2e|soak [minutes]|all]      (all when none is named)
+#   tests/run.sh [card|unit|ui|e2e|desk-e2e [--machine <ssh alias>]|soak [minutes]|all]      (all when none is named)
 #   card  what a Desk item's session runs before it says done: only the tests for the files this checkout changed
 #         against main (its branch's commits, plus what isn't committed yet). It says first which sets it picked and
 #         why, by the map in tests/card-tests.map (tests/card-pick.js reads it; docs/dev/test-speed.md). Documents
@@ -13,11 +13,14 @@
 #   unit  Rust tests (the app and src-tauri/xtask), then the protocol tests against a private, silent Cue: its own socket (CUE_HOME), no
 #         notifications, no windows (CUE_QUIET). Your real Cue keeps running untouched. Then scripts/release.sh's
 #         gates against stand-ins (tests/release/gates.test.sh): nothing built or published.
-#         And scripts/full-run.sh against stand-in steps (tests/release/full_run.test.sh), and scripts/test-runner.sh
+#         And scripts/full-run.sh against stand-in steps (tests/release/full_run.test.sh), scripts/test-desk-e2e.sh
+#         against stand-ins (tests/release/desk_e2e.test.sh), and scripts/test-runner.sh
 #         waiting its turn (tests/release/test_runner_lock.test.sh).
 #   ui    every node test (tests/*.test.js, tests/ui/*.test.js), then the real UI in headless Chromium on the fake
 #         bridge (tests/ui: screens against their baselines, and interactions). Needs `npm ci` once.
 #   e2e   the real app driven over WebDriver, a private Cue per journey (tests/e2e/run.sh, docs/dev/e2e.md).
+#   desk-e2e  the Desk bugs #1238–#1246 end to end on a Linux machine in Docker, one PASS/FAIL line per bug
+#         (scripts/test-desk-e2e.sh, docs/dev/desk-e2e.md). Not in `all`: it needs Docker.
 #   soak  the long stress run (docs/dev/soak.md), 10 minutes unless told: the World soak (src-tauri/src/testing/soak)
 #         and the e2e soak against the real debug app (tests/e2e/soak) side by side, then both judged on one page.
 #         The last line out is the page's path; any detector's failure is a non-zero exit. CUE_SOAK_DIR: where the
@@ -59,6 +62,7 @@ unit() {
   python3 "$ROOT/tests/test_protocol.py"
   "$ROOT/tests/release/gates.test.sh"
   "$ROOT/tests/release/full_run.test.sh"
+  "$ROOT/tests/release/desk_e2e.test.sh"
   "$ROOT/tests/release/test_runner_lock.test.sh"
   "$ROOT/tests/release/debug_only.test.sh"
 }
@@ -200,7 +204,8 @@ case "${1:-all}" in
   unit) unit ;;
   ui) ui ;;
   e2e) e2e ;;
+  desk-e2e) shift; "$ROOT/scripts/test-desk-e2e.sh" "$@" ;;
   soak) soak "$2" ;;
   all) ui; unit; e2e; soak ;;
-  *) echo "usage: tests/run.sh [card|unit|ui|e2e|soak [minutes]|all]"; exit 2 ;;
+  *) echo "usage: tests/run.sh [card|unit|ui|e2e|desk-e2e [--machine <ssh alias>]|soak [minutes]|all]"; exit 2 ;;
 esac

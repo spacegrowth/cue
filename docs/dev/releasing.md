@@ -36,7 +36,9 @@ Run in this order. The first one that fails stops the release, and its log is in
 5. **swift helpers:** cue-listen (`swiftc`), and cue-speak and cue-voice (`swift build`), each built into a new
    scratch folder, so a half-purged build cache can't hide a broken build.
 6. **unit, ui, e2e tests:** `tests/run.sh unit`, `ui`, `e2e`, one gate each.
-7. **soak 10 min:** `tests/run.sh soak 10` (docs/dev/soak.md).
+7. **desk e2e:** `tests/run.sh desk-e2e`, the Desk's bugs on a Linux machine in Docker (docs/dev/desk-e2e.md): any bug
+   that fails, or no Docker, stops the release.
+8. **soak 10 min:** `tests/run.sh soak 10` (docs/dev/soak.md).
 
 Before the gates and before anything in `dist/` is removed, every build (dry or not, published or not)
 checks that its version isn't tagged here or released on GitHub: a released version's `dist/v<version>` holds
@@ -77,11 +79,12 @@ An example (the timings left out):
   passed  unit tests (… s)
   passed  ui tests (… s)
   passed  e2e tests (… s)
+  passed  desk e2e (… s)
   passed  soak 10 min (… s)
   dry run: Cue 0.1.90 (beta) would be built now; nothing built, nothing published
     Cue 0.1.90 (beta), 2026-11-08 09:12 PST
     commit: …
-    gates passed: clean tree, xtask check, inventory current, swift helpers, unit tests, ui tests, e2e tests, soak 10 min
+    gates passed: clean tree, xtask check, inventory current, swift helpers, unit tests, ui tests, e2e tests, desk e2e, soak 10 min
     …
 ```
 

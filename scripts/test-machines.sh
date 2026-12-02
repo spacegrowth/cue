@@ -12,27 +12,12 @@ PLATFORMS="linux/$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')"
 
 "$ROOT/scripts/build-host.sh"
 
-# Docker as it's set up here, without a credential helper that may not be installed.
-DOCKER_HOST="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"
-DOCKER_CONFIG="$(mktemp -d)"
-export DOCKER_HOST DOCKER_CONFIG
+# Docker, and each platform's machine image (scripts/machine-images.sh).
+# shellcheck disable=SC1091
+. "$ROOT/scripts/machine-images.sh"
+docker_here
 trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-echo '{}' >"$DOCKER_CONFIG/config.json"
-
-# Each platform's machine image, made by running tests/machines/setup.sh in a plain Ubuntu container of that platform
-# and saving the result (not a Dockerfile: Docker's classic builder can't build for another platform here). Made
-# again only when setup.sh or start.sh change (their checksum is the image's label).
-SETUP="$(cat "$ROOT/tests/machines/setup.sh" "$ROOT/tests/machines/start.sh" | shasum -a 256 | cut -c1-16)"
-for p in $PLATFORMS; do
-  arch="${p#linux/}"
-  tag="cue-test-machine:$arch"
-  [ "$(docker image inspect --format '{{index .Config.Labels "cue.setup"}}' "$tag" 2>/dev/null)" = "$SETUP" ] && continue
-  echo "  making $tag (a minute or two; longer for a platform that's emulated)"
-  docker rm -f "cue-test-setup-$arch" >/dev/null 2>&1 || true
-  docker run --platform "$p" --name "cue-test-setup-$arch" -v "$ROOT/tests/machines:/setup:ro" ubuntu:24.04 sh /setup/setup.sh
-  docker commit --change 'CMD ["/start.sh"]' --change "LABEL cue.setup=$SETUP" "cue-test-setup-$arch" "$tag" >/dev/null
-  docker rm "cue-test-setup-$arch" >/dev/null
-done
+machine_images "$PLATFORMS"
 
 cd "$ROOT/src-tauri"
 # One test at a time: they share the ssh stand-in (testing::FakeSsh), and each starts its own container.

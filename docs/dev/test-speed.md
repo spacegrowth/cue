@@ -112,8 +112,9 @@ Cue runs the script as it is at the commit (`git show <commit>:scripts/full-run.
 and on another one alike.
 
 Steps, in order, each timed, each with a log in `<work folder>/logs`: build, code check (`xtask check`), rust tests
-(`cargo test --lib`, all of them), node tests, window tests (Playwright). A failed build stops the rest; any other
-failure doesn't, so one run reports everything that fails.
+(`cargo test --lib`, all of them), node tests, window tests (Playwright), desk e2e. A failed build stops the rest; any other
+failure doesn't, so one run reports everything that fails. desk e2e is advisory (docs/dev/desk-e2e.md): its step
+names what failed in it, but it never fails the run and is never traced to a commit.
 
 With `--since`, a failure is traced:
 
@@ -145,7 +146,7 @@ The result file (`<work folder>/result.json`, or `--out`), whose path is the las
 | `at`, `since` | the commits, in full (`since` is null when not given) |
 | `passed` | true when every step passed |
 | `started`, `ended` | milliseconds since 1970 |
-| `steps` | `[{name, ok, secs, log}]`, one for each step that ran |
+| `steps` | `[{name, ok, secs, log}]`, one for each step that ran; desk e2e's also has `advisory: true`, `failed`, `note` |
 | `failed` | names: Rust tests, node test files, spec files, or a step's name (`build`, `code check`) |
 | `culprit` | `{commit, subject}`, or null |
 | `culprit_note` | why there is no culprit, or what else to know about it |

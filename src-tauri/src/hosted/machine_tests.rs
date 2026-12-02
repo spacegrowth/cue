@@ -14,100 +14,35 @@ use crate::machines;
 use crate::testing::{until, FakeClaude, FakeSsh, World};
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::OnceLock;
+
 use std::time::Duration;
 
-/// The platforms the script built images for ("linux/arm64 linux/amd64").
-fn platforms() -> Vec<String> {
-    let set = std::env::var("CUE_TEST_MACHINES").expect("run these with scripts/test-machines.sh (it builds the image and cue-host for Linux)");
-    set.split_whitespace().map(str::to_string).collect()
-}
+use crate::testing::docker_machine::{platforms, DockerMachine};
 
-fn docker(args: &[&str]) -> String {
-    let out = Command::new("docker").args(args).output().expect("docker");
-    assert!(out.status.success(), "docker {args:?}: {}", String::from_utf8_lossy(&out.stderr));
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
-}
-
-/// A key of the test process's own, for the containers' user (never yours).
-fn key() -> &'static (PathBuf, String) {
-    static K: OnceLock<(PathBuf, String)> = OnceLock::new();
-    K.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("cue-mkey-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("id");
-        let ok = Command::new("ssh-keygen").args(["-q", "-t", "ed25519", "-N", "", "-f"]).arg(&path).status().unwrap();
-        assert!(ok.success());
-        let public = std::fs::read_to_string(path.with_extension("pub")).unwrap().trim().to_string();
-        (path, public)
-    })
-}
-
-/// A Linux machine in a container, added to Cue (in a World of the test's own) and reached through real ssh.
+/// A Linux machine in a container (testing::DockerMachine), added to Cue in a World of the test's own.
 struct Box_ {
-    id: String,
-    alias: String,
-    config: PathBuf,
-    name: String,
+    m: DockerMachine,
     _ssh: FakeSsh,
     _w: World,
+}
+
+impl std::ops::Deref for Box_ {
+    type Target = DockerMachine;
+    fn deref(&self) -> &DockerMachine {
+        &self.m
+    }
 }
 
 impl Box_ {
     fn start(platform: &str) -> Box_ {
         let w = World::new();
         let ssh = FakeSsh::new();
-        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let (key, public) = key();
-        let tag = format!("cue-test-machine:{}", platform.trim_start_matches("linux/"));
-        let id = docker(&["run", "-d", "--rm", "--platform", platform, "-e", &format!("AUTHORIZED_KEY={public}"), &tag]);
-        let alias = format!("cue-docker-{}-{n}", std::process::id());
-        let config = ssh.dir().join("config");
-        // Reached through `docker exec` (nc to the container's own sshd), not a published port: no network between
-        // this Mac and the container is needed, and none is opened.
-        let docker_bin = String::from_utf8_lossy(&Command::new("/bin/sh").args(["-c", "command -v docker"]).output().unwrap().stdout).trim().to_string();
-        std::fs::write(&config, format!("Host {alias}\n  User dev\n  ProxyCommand {docker_bin} exec -i {id} nc 127.0.0.1 22\n  IdentityFile {}\n  IdentitiesOnly yes\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n", key.display())).unwrap();
-        ssh.through(&format!("#!/bin/sh\nexec /usr/bin/ssh -F {} \"$@\"\n", machines::shq(&config.to_string_lossy())));
-        let m = machines::add(&alias, "").unwrap();
-        let b = Box_ { id, alias, config, name: m.name, _ssh: ssh, _w: w };
-        let end = std::time::Instant::now() + Duration::from_secs(30);
-        while machines::run(&b.alias, "true").is_err() {
-            assert!(std::time::Instant::now() < end, "sshd in {} never answered", b.id);
-            std::thread::sleep(Duration::from_millis(300));
-        }
-        b
-    }
-
-    fn run(&self, script: &str) -> String {
-        machines::run(&self.alias, script).unwrap_or_else(|e| panic!("{script}: {e}"))
+        Box_ { m: DockerMachine::start(platform, &ssh), _ssh: ssh, _w: w }
     }
 
     /// `fake` as `claude` on the machine's PATH (~/bin), keeping what it hears in a folder there.
     fn agent(&self, fake: &FakeClaude) -> Agent_<'_> {
-        let dir = format!("/home/dev/fake-{}", fake.program().parent().unwrap().file_name().unwrap().to_string_lossy());
-        let script = fake.script();
-        let script = script.lines().map(|l| if l.starts_with("DIR=") { format!("DIR={}", machines::shq(&dir)) } else { l.to_string() }).collect::<Vec<_>>().join("\n") + "\n";
-        machines::run_with_input(&self.alias, &format!("mkdir -p \"$HOME/bin\" {d} && cat >\"$HOME/bin/claude\" && chmod 755 \"$HOME/bin/claude\"", d = machines::shq(&dir)), &script).unwrap();
-        Agent_ { on: self, dir }
-    }
-
-    /// The shared SSH connection to it ended, every session over it with it (as a network drop would).
-    fn drop_connection(&self) {
-        let _ = Command::new("/usr/bin/ssh").arg("-F").arg(&self.config).args(["-o", "ControlPath=~/.ssh/cue-%C", "-O", "exit", &self.alias]).output();
-    }
-
-    /// Something run in the container as root (what the machine does on its own).
-    fn exec(&self, cmd: &str) -> String {
-        docker(&["exec", &self.id, "sh", "-c", cmd])
-    }
-}
-
-impl Drop for Box_ {
-    fn drop(&mut self) {
-        self.drop_connection();
-        let _ = Command::new("docker").args(["rm", "-f", &self.id]).output();
+        Agent_ { on: self, dir: self.m.place_agent(fake, false) }
     }
 }
 

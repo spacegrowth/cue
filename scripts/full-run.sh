@@ -25,7 +25,11 @@
 # --again makes the run anyway.
 # The checkout it was started from is never touched beyond having that worktree added to it.
 #
-# The steps, in order, each timed, each with its own log: build, code check, rust tests, node tests, window tests.
+# The steps, in order, each timed, each with its own log: build, code check, rust tests, node tests, window tests, desk e2e.
+# desk e2e (scripts/test-desk-e2e.sh: the Desk's bugs on a Linux machine in Docker, docs/dev/desk-e2e.md) is advisory:
+# its step says what failed, but it never makes the run fail, is never in `failed` or `tail`, and is never searched
+# for a culprit. Without Docker it is skipped, and its step's note says why. However it ends (stopped at the step
+# limit too), the test containers it left are removed after it (end_desk_e2e).
 # A test step that runs past CUE_FULL_RUN_STEP_LIMIT seconds (30 minutes) is stopped, and what never ended fails;
 # one Rust test or node test file that runs past CUE_FULL_RUN_TEST_LIMIT seconds (5 minutes) is stopped and fails,
 # and the rest of its step runs on without it.
@@ -44,7 +48,9 @@
 #   at, since       the commits, in full (since: null when not given)
 #   passed          true when every step passed
 #   started, ended  milliseconds since 1970
-#   steps           [{name, ok, secs, log}] for each step that ran
+#   steps           [{name, ok, secs, log}] for each step that ran; an advisory one (desk e2e) also has advisory: true,
+#                   failed (what failed in it, "#<bug> <test's name, or no check>") and note ("skipped: <why>",
+#                   "failed: <why>" when it failed naming no bug, "stopped after <n> minutes", or "")
 #   failed          names: Rust tests, node test files, spec files, or a step's name when it names nothing
 #   culprit         {commit, subject}, or null
 #   culprit_note    why there is no culprit, or what else to know about it
@@ -54,7 +60,8 @@
 # Exit: 0 passed, 1 something failed, 2 the run couldn't be made (a bad commit, no copy): then there is no result file.
 #
 # CUE_FULL_RUN_STEPS names a file sourced after the steps below are defined: it may replace any of make_buildable,
-# step_build, step_check, step_rust, step_node, step_window (tests/release/full_run.test.sh does, with stand-ins).
+# step_build, step_check, step_rust, step_node, step_window, step_desk_e2e, end_desk_e2e (tests/release/full_run.test.sh
+# does, with stand-ins).
 # Each runs in the copy's top folder, its output in the step's log; the last three take the names to run, none for all.
 set -uo pipefail
 unset TMUX TMUX_PANE
@@ -224,6 +231,25 @@ step_node() {
 # one, and then every run's window tests failed before any started ("is already used").
 free_port() { node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })'; }
 step_window() { CUE_UI_PORT="${CUE_UI_PORT:-$(free_port)}" npx playwright test -c tests/ui/playwright.config.mjs "$@"; }
+# The Desk's bugs end to end (advisory). Status 3, with a last line "desk e2e: not run: <why>": it couldn't run here.
+step_desk_e2e() {
+  [ -x scripts/test-desk-e2e.sh ] || { echo "desk e2e: not run: no scripts/test-desk-e2e.sh at this commit"; return 3; }
+  login_path
+  scripts/test-desk-e2e.sh
+}
+# After the desk e2e step, however it ended (stopped at the step limit too): the test containers whose test process
+# is gone (label cue.desk-e2e=<pid>) removed; those of a test still running elsewhere are never touched.
+end_desk_e2e() {
+  [ -f scripts/machine-images.sh ] || return 0
+  login_path
+  (
+    # shellcheck disable=SC1091
+    . scripts/machine-images.sh
+    docker_here >/dev/null 2>&1 || exit 0
+    remove_orphan_containers
+    rm -rf "$DOCKER_CONFIG"
+  )
+}
 
 if [ -n "${CUE_FULL_RUN_STEPS:-}" ]; then
   [ -f "$CUE_FULL_RUN_STEPS" ] || die "no steps file $CUE_FULL_RUN_STEPS"
@@ -422,7 +448,7 @@ run_limited() {
   local log="$1" t0=$SECONDS status stopped=0
   shift
   case "$1" in
-    step_rust|step_node|step_window) ;;
+    step_rust|step_node|step_window|step_desk_e2e) ;;
     *) (cd "$TREE" && "$@") >"$log" 2>&1 9>&- </dev/null; return ;;
   esac
   : >"$log"; : >"$log.skip"
@@ -459,6 +485,35 @@ run_step() {
 names_rust() { LC_ALL=C sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1" | LC_ALL=C sed 's/ - should panic$//' | sort -u; }
 names_node() { LC_ALL=C sed -n 's/^node test \(.*\) \.\.\. FAILED$/\1/p' "$1" | sort -u; }
 names_spec() { LC_ALL=C grep -E '^ +[0-9]+\) ' "$1" | LC_ALL=C grep -oE '[^ ]+\.spec\.mjs:[0-9]+:[0-9]+' | LC_ALL=C sed 's/:[0-9]*:[0-9]*$//' | sort -u; }
+# What the desk e2e table says failed (scripts/test-desk-e2e.sh's "  #<bug>  FAIL  <what>"), one a line: "#<bug> <what>".
+names_desk_e2e() { LC_ALL=C sed -n 's/^  #\([0-9]*\)  FAIL  \(.*\)$/#\1 \2/p' "$1"; }
+
+# An advisory step: run and recorded as run_step does, with what failed in it and a note, but never counted as the
+# run failing. `$1` its name, `$2` its log's name, then its function. Its status 3: it couldn't run here (skipped).
+run_advisory() {
+  local name="$1" log="$LOGS/$2.log" t0=$SECONDS status ok=false note="" why="" failed="" n
+  shift 2
+  stop_if_stale
+  echo "full-run: ${name}…" >&2
+  # The step knows it is the full run's own (scripts/test-desk-e2e.sh refuses to run beside a full run otherwise).
+  export CUE_FULL_RUN_STEP=desk-e2e
+  run_limited "$log" "$@"
+  status=$?
+  unset CUE_FULL_RUN_STEP
+  (cd "$TREE" && end_desk_e2e) >>"$log" 2>&1 9>&- </dev/null
+  case "$status" in
+    0) ok=true ;;
+    3) why="$(LC_ALL=C sed -n 's/^desk e2e: not run: //p' "$log" | tail -n 1)"; note="skipped${why:+: $why}" ;;
+    124) note="stopped after $((STEP_LIMIT / 60)) minutes" ;;
+  esac
+  while IFS= read -r n; do [ -n "$n" ] && failed="$failed${failed:+,}$(json "$n")"; done < <(names_desk_e2e "$log")
+  # Failed with no bug named (cue-host or the image didn't build, cargo test failed): its "failed: <why>" line.
+  if [ "$status" = 1 ] && [ -z "$failed" ]; then
+    why="$(LC_ALL=C sed -n 's/^desk e2e: failed: //p' "$log" | tail -n 1)"; note="failed${why:+: $why}"
+  fi
+  STEPS_JSON="$STEPS_JSON${STEPS_JSON:+,}{\"name\":$(json "$name"),\"ok\":$ok,\"advisory\":true,\"secs\":$((SECONDS - t0)),\"log\":$(json "$log"),\"failed\":[$failed],\"note\":$(json "$note")}"
+  [ "$ok" = true ] || echo "full-run: $name ${note:-FAILED} (advisory: the run doesn't fail for it; see $log)" >&2
+}
 
 FLAKY=()           # what failed and then passed when run once more
 write_result() {  # passed culprit-json note
@@ -491,6 +546,7 @@ if run_step "build" build step_build; then
     while IFS= read -r n; do [ -n "$n" ] && F_SPEC+=("$n"); done < <(names_spec "$LOGS/window.log")
     [ ${#F_SPEC[@]} -gt 0 ] || F_STEPS+=("window tests")
   fi
+  run_advisory "desk e2e" desk-e2e step_desk_e2e
 else
   BUILD_OK=0
   F_STEPS+=("build")

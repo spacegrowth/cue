@@ -8,6 +8,8 @@ freeze.
     tests/e2e/run.sh                          # build, then every journey (about 1 minute once built)
     tests/e2e/run.sh journeys/terminal.test.js   # one file; any `node --test` arguments
 
+The Desk's bugs end to end on a Linux machine in Docker are a separate run: [desk-e2e.md](desk-e2e.md).
+
 Needs Rust, Node 22, tmux. Runs unattended and headless: each Cue is quiet (`CUE_QUIET`), so its window is
 hidden; WebDriver still clicks, types, evaluates and takes screenshots of it.
 
@@ -48,7 +50,7 @@ Cue looks with that TMUX_TMPDIR), and `Tmux` refuses a socket that is the defaul
 processes running this worktree's e2e binary (Cue and its hooks). A failed journey keeps its folder with
 `cue.log` and `window.png`; the run prints where.
 
-## Journeys (11)
+## Journeys (12)
 
 | File | Journey |
 |---|---|
@@ -56,6 +58,7 @@ processes running this worktree's e2e binary (Cue and its hooks). A failed journ
 | sessions | reply on a finished card typed into its tmux pane, exactly · a setting survives a relaunch · Park from ⋯ ends the pane and stays parked across a relaunch |
 | terminal | open, type, close the built-in terminal · 1,000 keys while Cue's tmux client is SIGSTOPped · 1,000 keys while the pane's program is stopped · **freeze regression**: terminal nobody reads (tmux server SIGSTOPped), 2,000 keys, window answers < 500 ms throughout, "isn't responding" line, Resume after SIGCONT, typing goes in again |
 | load | 1,000 hook events at 100/s across 20 sessions while typing 1,000 keys: window < 500 ms throughout, every key and event lands |
+| desk-settings-close | a Desk made with New Desk → Start Desk: its settings box, opened from the Desk's Settings button, the Desks menu and the side list's gear, closes on Esc, a click outside and Close · the same on a project whose Ask me before was saved before #1258 without a push to main |
 
 Timing (M-series Mac, built): whole suite ~60 s, launch ~1.5 s per journey, the longest journey (load) ~12 s.
 The first `run.sh` builds the e2e target (~4 min cold, seconds after).

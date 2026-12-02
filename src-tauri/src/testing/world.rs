@@ -71,6 +71,8 @@ pub struct World {
     pub terminal: Arc<FakeTerminal>,
     pub launcher: Arc<FakeLauncher>,
     pub hosted: Arc<FakeHosted>,
+    /// With `with_machines`: the hub's hosted port, sessions on a machine started there for real.
+    pub machines: Option<Arc<super::OnMachines>>,
     pub notes: Arc<FakeNotes>,
     pub window: Arc<FakeWindow>,
     later: Arc<Deferred>,
@@ -93,7 +95,17 @@ impl World {
         Self::with_clock(Fake::frozen(start_ms))
     }
 
+    /// A World whose sessions on a machine run there for real, through `there` (Cue's own `Hosts`); those on this
+    /// Mac are the World's `FakeHosted`, as in any World.
+    pub fn with_machines(there: Arc<dyn crate::hosted::Hosted>) -> Self {
+        Self::build(Fake::default(), Some(there))
+    }
+
     fn with_clock(clock: Fake) -> Self {
+        Self::build(clock, None)
+    }
+
+    fn build(clock: Fake, there: Option<Arc<dyn crate::hosted::Hosted>>) -> Self {
         let db = crate::db::test_turn();
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -104,11 +116,15 @@ impl World {
         crate::db::reset();
         crate::live::set_claude(vec![]);
         clock.install();
-        let fakes = Fakes::default();
+        let mut fakes = Fakes::default();
+        fakes.machines = there.map(|t| Arc::new(super::OnMachines::new(fakes.hosted.clone(), t)));
         let later = Arc::default();
         let hub = Arc::new(Hub::with_ports(None, fakes.ports(&later)));
-        let Fakes { terminal, launcher, hosted, notes, window } = fakes;
-        let w = Self { client: Client { hub, clock }, terminal, launcher, hosted, notes, window, later, home, thinking_ms: Default::default(), _db: db };
+        if let Some(m) = &fakes.machines {
+            m.bind(&hub);
+        }
+        let Fakes { terminal, launcher, hosted, machines, notes, window } = fakes;
+        let w = Self { client: Client { hub, clock }, terminal, launcher, hosted, machines, notes, window, later, home, thinking_ms: Default::default(), _db: db };
         w.agents_take_what_is_typed();
         w
     }
@@ -144,8 +160,11 @@ impl World {
         let later = Arc::new(Deferred::default());
         // Its hosted sessions' Claudes ended with it.
         crate::hosted::Hosted::close_all(&*self.hosted);
-        let fakes = Fakes { terminal: self.terminal.clone(), launcher: self.launcher.clone(), hosted: self.hosted.clone(), notes: self.notes.clone(), window: self.window.clone() };
+        let fakes = Fakes { terminal: self.terminal.clone(), launcher: self.launcher.clone(), hosted: self.hosted.clone(), machines: self.machines.clone(), notes: self.notes.clone(), window: self.window.clone() };
         self.client.hub = Arc::new(Hub::with_ports(None, fakes.ports(&later)));
+        if let Some(m) = &self.machines {
+            m.bind(&self.client.hub);
+        }
         self.later = later;
     }
 
@@ -299,6 +318,7 @@ struct Fakes {
     terminal: Arc<FakeTerminal>,
     launcher: Arc<FakeLauncher>,
     hosted: Arc<FakeHosted>,
+    machines: Option<Arc<super::OnMachines>>,
     notes: Arc<FakeNotes>,
     window: Arc<FakeWindow>,
 }
@@ -306,7 +326,11 @@ struct Fakes {
 impl Fakes {
     /// The hub's ports: these, and its follow-up work held for the World to run.
     fn ports(&self, later: &Arc<Deferred>) -> Ports {
-        Ports { keys: self.terminal.clone(), launcher: self.launcher.clone(), hosted: self.hosted.clone(), notes: self.notes.clone(), window: self.window.clone(), later: Later::Deferred(later.clone()) }
+        let hosted: Arc<dyn crate::hosted::Hosted> = match &self.machines {
+            Some(m) => m.clone(),
+            None => self.hosted.clone(),
+        };
+        Ports { keys: self.terminal.clone(), launcher: self.launcher.clone(), hosted, notes: self.notes.clone(), window: self.window.clone(), later: Later::Deferred(later.clone()) }
     }
 }
 

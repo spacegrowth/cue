@@ -18,7 +18,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUGS="1238 1239 1240 1241 1242 1243 1244 1245 1246 1258 1270"
 # Checks that fail for a bug still open in Cue ("<bug> <why>", one a line): still FAIL (never counted as passing), the
 # line says it's known. Take a line out once its bug's fix lands.
-KNOWN_OPEN="1258 a lead on another machine: its reply to your second message never reaches Cue while a Yes/No card is open"
+KNOWN_OPEN=""
 MACHINE=""
 while [ $# -gt 0 ]; do
   case "$1" in

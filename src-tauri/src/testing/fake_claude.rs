@@ -60,6 +60,52 @@ impl FakeClaude {
         self.step("trap '' TERM".into())
     }
 
+    /// Say Claude's first line (`init`) for the conversation it was started on (`--session-id` or `--resume`).
+    pub fn say_init(self) -> Self {
+        self.step(r#"sid=$(awk 'p{print;exit} /^--session-id$|^--resume$/{p=1}' "$DIR/args"); printf '{"type":"system","subtype":"init","session_id":"%s","model":"claude-haiku-5-5"}\n' "$sid""#.into())
+    }
+
+    /// Wait for Cue's next message and take it, echoing it back as Claude does (`--replay-user-messages`).
+    pub fn take(self) -> Self {
+        self.step(r#"upto '"type":"user"'; printf '%s\n' "$l" | sed 's/^{/{"isReplay":true,/'"#.into())
+    }
+
+    /// Run `cmd` (sh) in the folder it was started in, as a tool call would; what it printed kept in `$DIR/ran`.
+    pub fn run(self, cmd: &str) -> Self {
+        self.step(format!("( {cmd} ) >>\"$DIR/ran\" 2>&1"))
+    }
+
+    /// End the turn saying `text`, which the shell expands inside double quotes first (so `$(git rev-parse HEAD)`
+    /// names the commit just made); `\n` in it is a JSON newline. No `"` or `'` in it.
+    pub fn finish_sh(self, text: &str) -> Self {
+        let said = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"@T@"}]}}"#;
+        let result = r#"{"type":"result","subtype":"success","result":"@T@","total_cost_usd":0.01}"#;
+        // Each line single-quoted for sh, the text spliced in double-quoted (expanded).
+        let line = |l: &str| format!("'{}'", l.replace("@T@", "'\"$t\"'"));
+        self.step(format!("t=\"{text}\"; printf '%s\\n' {} {}", line(said), line(result)))
+    }
+
+    /// About to run Bash `cmd`: asks Cue first (a `can_use_tool` request `id`, then waits for the answer) unless what
+    /// Claude Code goes by says not to ask: `--permission-mode` or `--dangerously-skip-permissions` on its line,
+    /// else `permissions.defaultMode` from --settings or the settings files (bypassPermissions or dontAsk: no ask), or an allow
+    /// entry `Bash(<cmd>…)` in the user's or the folder's settings. Whether it asked: `$DIR/asked` ("yes"/"no").
+    pub fn bash_unless_settings_allow(self, id: &str, cmd: &str) -> Self {
+        let ask = serde_json::json!({ "type": "control_request", "request_id": id, "request": { "subtype": "can_use_tool", "tool_name": "Bash", "input": { "command": cmd }, "tool_use_id": format!("t-{id}") } });
+        // Claude Code's order: the launch line (--permission-mode, --settings as JSON or a file, --allowedTools) over
+        // the folder's local and shared settings over the user's.
+        let script = r#"flagset=$(awk 'p{print;exit} /^--settings$/{p=1}' "$DIR/args"); case "$flagset" in "{"*) printf '%s\n' "$flagset" > "$DIR/flag-settings" ;; "") : > "$DIR/flag-settings" ;; *) cat "$flagset" > "$DIR/flag-settings" 2>/dev/null ;; esac
+awk 'p&&/^--/{exit} p{print} /^--allowedTools$|^--allowed-tools$/{p=1}' "$DIR/args" > "$DIR/allowed-tools"
+modeof() { grep -o '"defaultMode"[^,}]*' "$1" 2>/dev/null | head -1 | sed 's/.*: *"//; s/".*//'; }
+mode=$(awk 'p{print;exit} /^--permission-mode$/{p=1}' "$DIR/args"); grep -qx -- --dangerously-skip-permissions "$DIR/args" && mode=bypassPermissions
+for f in "$DIR/flag-settings" .claude/settings.local.json .claude/settings.json "$HOME/.claude/settings.json"; do [ -n "$mode" ] || mode=$(modeof "$f"); done
+echo "$mode" > "$DIR/mode"
+allowed=no; cat "$DIR/flag-settings" "$DIR/allowed-tools" .claude/settings.local.json .claude/settings.json "$HOME/.claude/settings.json" 2>/dev/null | grep -qF @PAT@ && allowed=yes
+grep -qF @BARE@ "$DIR/allowed-tools" && allowed=yes
+case "$mode" in bypassPermissions|dontAsk) allowed=yes ;; esac
+if [ "$allowed" = yes ]; then echo no > "$DIR/asked"; else echo yes > "$DIR/asked"; printf '%s\n' @ASK@; upto control_response; fi"#;
+        self.step(script.replace("@PAT@", &q(&format!("\"Bash({cmd}"))).replace("@BARE@", &q(&format!("Bash({cmd}"))).replace("@ASK@", &q(&ask.to_string())))
+    }
+
     /// Exit with `code` there and then, input still open.
     pub fn exit(self, code: i32) -> Self {
         self.step(format!("exit {code}"))
@@ -68,6 +114,11 @@ impl FakeClaude {
     fn step(mut self, s: String) -> Self {
         self.steps.push(s);
         self
+    }
+
+    /// Its folder here (what it hears is kept in it when it runs here).
+    pub fn dir(&self) -> &std::path::Path {
+        &self.dir
     }
 
     /// The script, written: the program to start in Claude's place. Not a new program of its own each time: macOS
@@ -87,12 +138,15 @@ impl FakeClaude {
     /// The stand-in as one script of its own (for a machine, where it's copied as `claude`).
     pub fn script(&self) -> String {
         format!(
-            "#!/bin/sh\nDIR={dir}\nprintf '%s\\n' \"$@\" > \"$DIR/args\"\nprintf '%s\\n' \"${{CUE_HOSTED:-}}\" \"${{TMUX:-}}\" > \"$DIR/env\"\n: > \"$DIR/input\"\n\
+            "#!/bin/sh\n{asked}\nDIR={dir}\nprintf '%s\\n' \"$@\" > \"$DIR/args\"\nprintf '%s\\n' \"${{CUE_HOSTED:-}}\" \"${{TMUX:-}}\" > \"$DIR/env\"\n: > \"$DIR/input\"\n\
              one() {{ IFS= read -r l || exit 0; printf '%s\\n' \"$l\" >> \"$DIR/input\"; }}\n\
              upto() {{ while one; do case \"$l\" in *\"$1\"*) return ;; esac; done; }}\n\
              {steps}\nwhile one; do :; done\n",
             dir = q(&self.dir.to_string_lossy()),
             steps = self.steps.join("\n"),
+            // Asked what it is before a session starts on a machine (hosted/agent_check.rs): a version, and help
+            // naming the options Cue starts Claude Code with.
+            asked = "case \"${1:-}\" in --version) echo '2.1.999 (Claude Code)'; exit 0 ;; --help) echo '  --input-format --output-format --verbose --replay-user-messages --permission-prompts --permission-prompt-tool --session-id -r, --resume --permission-mode --model --settings'; exit 0 ;; esac",
         )
     }
 

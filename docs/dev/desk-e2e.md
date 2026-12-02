@@ -26,9 +26,9 @@ Linux machine reached with real ssh, real git, real branches. The tests are igno
   note listing what's missing; a secret in this Mac's settings never reaches the machine.
 - **#1258** a new Desk starts calm (no questions, the lead's two-sentence summary of how it runs); a change that
   stays on this Mac applies at once with Undo; one that sends work to GitHub or a deploy waits for your yes.
-  Known open (Dec 2026): its later steps fail on a Cue bug still being fixed (a lead on another machine: its reply to
-  your second message never reaches Cue while a Yes/No card is open). Its table line says "known open bug"; it is
-  still a FAIL, never counted as passing. `KNOWN_OPEN` in the script lists such checks; take the line out once it lands.
+  Includes a lead on another machine: its reply to your second message reaches Cue while a Yes/No card is open (#1282).
+  `KNOWN_OPEN` in the script lists checks that fail on a Cue bug still open: their table line says "known open bug" and
+  they still FAIL, never counted as passing. It is empty now; take a line out once its bug's fix lands.
 - **#1270** an item routed to another repository on the machine is checked by its own Desk's Ask me before, not that
   repository's: a delete its Desk doesn't ask about runs, a push to main still waits.
 

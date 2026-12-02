@@ -129,8 +129,8 @@ make_stubs
 
 start "a dry run with every gate green stops before building"
 release 0.2.0 "Notes." --beta --dry-run
-passed; says "dry run: Cue 0.2.0 (beta) would be built now"; says "gates passed: clean tree, private words, xtask check, inventory current, swift helpers, unit tests, ui tests, e2e tests, soak 10 min"
-called "tests/run.sh unit"; called "tests/run.sh ui"; called "tests/run.sh e2e"; called "tests/run.sh soak 10"; called "swift build -c release"
+passed; says "dry run: Cue 0.2.0 (beta) would be built now"; says "gates passed: clean tree, private words, xtask check, inventory current, swift helpers, unit tests, ui tests, e2e tests, desk e2e, soak 10 min"
+called "tests/run.sh unit"; called "tests/run.sh ui"; called "tests/run.sh e2e"; called "tests/run.sh desk-e2e"; called "tests/run.sh soak 10"; called "swift build -c release"
 not_called "security"; not_called "gh release create"
 [ -z "$(cd "$REPO" && git status --porcelain)" ] || fail "the dry run changed the tree (a version bumped?)"
 done_case
@@ -139,6 +139,12 @@ start "a failing suite stops the release at that gate"
 export STUB_FAILS=ui
 release 0.2.0 "Notes." --publish --dry-run
 refused; says "the ui tests gate failed: not releasing"; not_called "tests/run.sh e2e"
+done_case
+
+start "a Desk bug failing end to end stops the release (strict here, advisory only in the full run)"
+export STUB_FAILS=desk-e2e
+release 0.2.0 "Notes." --beta --dry-run
+refused; says "FAILED  desk e2e"; says "the desk e2e gate failed: not releasing"; not_called "tests/run.sh soak"
 done_case
 
 start "a dirty tree is refused before anything runs"
