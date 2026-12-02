@@ -72,44 +72,12 @@
 .nd-drop .nf-dopt[aria-selected="true"]:not(.on) { background: var(--panel-2); }
 .nd-hint { margin-top: 8px; color: var(--muted); font-size: var(--type-body); }
 .nd-acts { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 12px; }
-/* The look at the folder (#927, the picked mock DS924A): a box under Agent, its lines ticked as each part answers, then
-   what it found as rows like Desk settings' (label and tag, the value or its choices, Change, where it came from). */
+/* Why the folder can't be used, under Agent (#927, #1192). */
 .nd-look { margin-top: 10px; padding: 12px 14px; border-radius: var(--radius-tray); background: var(--panel-2); display: flex; flex-direction: column; gap: 8px; }
-/* The sheet stays still as the folder changes (#1146): it hangs from a fixed top rather than centred, and the box under
-   Agent is one height whatever it says (the hint, the look going, what it found, why it couldn't), scrolling inside when
-   what it found is longer. While a folder is typed it keeps what it said, dimmed. */
-.nd-look-at { height: 220px; overflow-y: auto; }
-.nd-look-at.nd-stale { opacity: 0.55; }
+/* The box under Agent: a line about the Desk, or why the folder can't be used (#1258: the look runs quietly). */
+.nd-look-at { min-height: 44px; }
 .nd-lk-hd { display: flex; align-items: center; gap: 8px; font-size: var(--type-body); font-weight: 600; color: var(--ink); }
-.nd-lk-sum { flex: none; font-weight: 500; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
-.nd-lk-lines { display: flex; flex-direction: column; gap: 5px; font-size: var(--type-small); line-height: var(--type-small-lh); }
-.nd-lk-ln { display: flex; align-items: center; gap: 8px; color: var(--ink); }
-.nd-lk-ln.nd-wait { color: var(--muted); }
-.nd-lk-ln .nd-mono { color: var(--muted); }
-.nd-ic { flex: none; width: 14px; height: 14px; display: block; box-sizing: border-box; }
-.nd-tick { color: var(--accent); }
-.nd-spin { border-radius: 50%; border: 1.5px solid var(--line); border-top-color: var(--muted); animation: dkAwSpin 1.1s linear infinite; }
-.nd-mono { font-family: var(--mono); font-size: var(--type-small); }
-.nd-rows { display: flex; flex-direction: column; }
-.nd-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; }
-.nd-row + .nd-row { border-top: 1px solid var(--line); }
-.nd-ln { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.nd-val.nd-open { align-items: flex-start; }
-.nd-vbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--type-body); }
-.nd-rl { font-size: var(--type-body); font-weight: 600; }
-.nd-chip { flex: none; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font: 700 var(--type-label)/var(--type-label-lh) var(--sans); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
-.nd-chip.nd-chip-unsure { border-color: var(--amber); color: var(--ink); }
-.nd-val-t.nd-mono { font-size: var(--type-small); color: var(--ink); }
-.nd-muted, .nd-steps { color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
-.nd-steps b { color: var(--ink); font-weight: 600; }
-.nd-seg { align-self: flex-start; flex-wrap: wrap; background: var(--panel); }
-.nd-cmd { min-height: 0; }
 .nd-src { color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
-.nd-src .nd-mono { color: var(--ink); }
-.nd-lk { all: unset; flex: none; cursor: pointer; color: var(--accent); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; white-space: nowrap; }
-.nd-lk:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.nd-lk:disabled { opacity: .5; cursor: default; }
-.nd-foot-t { color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
 .nd-acts .btn:disabled { opacity: .5; cursor: default; }
 /* The Sessions head (pick B2): one lime strip set 8px in from the card's sides, 12px round, so in light it never runs
    into the window's dark green: ‹ Desks and ⋯ (hand the Desk on), the Desk's name with ✎ on hover, its meta line; then
@@ -227,25 +195,13 @@
   .dk-sth { display: none; }
   .dk-sessions :is(.dk-srow, .dk-lcard) .dk-st { flex: 0 1 auto; }
 }
-/* New Desk in steps (#943 option F): a progress line of four bars, then the step's rows (Desk settings' own, sheets.css
-   .ld-q), Ready's lines, Back and Next in the foot. */
-.nd-prog { display: flex; align-items: center; gap: 6px; margin: -2px 0 4px; color: var(--muted); font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 600; }
-.nd-bar { flex: none; width: 22px; height: 4px; border-radius: 2px; background: var(--line); }
-.nd-bar.on { background: var(--accent); }
-.nd-prog-t { margin-left: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* New Desk (#1258): one page, Cancel and Start Desk in the foot. */
 .nd-s1 { display: flex; flex-direction: column; gap: 6px; }
-.nd-s1[hidden], .nd-sn[hidden] { display: none; }
 /* Model under Agent (#1192): its label over its choices, as Agent has. */
 .nd-model { display: flex; flex-direction: column; gap: 6px; }
 .nd-model:empty { display: none; }
 .nd-models { align-self: flex-start; flex-wrap: wrap; }
-.nd-sn { display: flex; flex-direction: column; min-width: 0; }
-.nd-who { color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); overflow-wrap: anywhere; }
-.nd-grp { padding: 14px 0 2px; color: var(--muted); font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.nd-kv { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); min-width: 0; }
-.nd-kv b { flex: none; width: 120px; color: var(--ink); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; }
-.nd-kv-t { flex: 1; min-width: 0; color: var(--ink); font-size: var(--type-body); overflow-wrap: anywhere; }
-/* Back and Next stay in sight while a tall step scrolls in a small window. */
+/* Cancel and Start Desk stay in sight while the sheet scrolls in a small window. */
 .nd > .nd-acts { position: sticky; bottom: -20px; z-index: 1; margin: 12px -22px -20px; padding: 10px 22px 20px; background: var(--panel); border-top: 1px solid var(--line); }
 /* All Desks' closed Desks (#1144): folded under "Closed · N" after the open ones and + New Desk. */
 .dh-closed { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; width: 100%; padding: 12px 18px; border-top: 1px solid var(--line); color: var(--muted); font-weight: 600; font-size: var(--type-body); cursor: pointer; }

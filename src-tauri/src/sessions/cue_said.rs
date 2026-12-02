@@ -40,10 +40,12 @@ pub enum Kind {
     Peer,
     /// Anything else of Cue's.
     Notice,
+    /// To a lead: a change of its LANDS: saved at once for you (#1258), with Undo: it stays in the lead's chat.
+    Saved,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 12] = [Kind::Brief, Kind::Route, Kind::Note, Kind::Nudge, Kind::FollowUp, Kind::Desk, Kind::Question, Kind::Answer, Kind::Crew, Kind::HandOff, Kind::Peer, Kind::Notice];
+    pub const ALL: [Kind; 13] = [Kind::Brief, Kind::Route, Kind::Note, Kind::Nudge, Kind::FollowUp, Kind::Desk, Kind::Question, Kind::Answer, Kind::Crew, Kind::HandOff, Kind::Peer, Kind::Notice, Kind::Saved];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -59,6 +61,7 @@ impl Kind {
             Kind::HandOff => "handoff",
             Kind::Peer => "peer",
             Kind::Notice => "notice",
+            Kind::Saved => "saved",
         }
     }
 

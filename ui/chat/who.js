@@ -17,8 +17,9 @@ function chatFrom(e) {
   if (e && (e.role === "you" || e.role == null)) return e.cue || e.kind ? "cue" : "you";
   return "ai";
 }
-/** Cue's reply to the lead's own lines (a refusal, SHOW, Queued, a route's result: kind "answer"): it starts no turn. */
-const chatCueAnswer = (e) => chatFrom(e) === "cue" && e.kind === "answer";
+/** Cue's reply to the lead's own lines (a refusal, SHOW, Queued, a route's result: kind "answer"), or a change it saved
+ *  for you at once (kind "saved", #1258): it starts no turn. */
+const chatCueAnswer = (e) => chatFrom(e) === "cue" && (e.kind === "answer" || e.kind === "saved");
 /** The turn reply `n` of thread `ex` answers (#837): the messages before its run of replies, back to the reply before
  *  them, their indexes oldest first. Cue's replies to the lead's lines (chatCueAnswer) are no part of a turn: a reply
  *  after one goes on with the turn before it. [] for a reply with no turn before it. */
@@ -52,6 +53,8 @@ function chatPlace(e, chat) {
   // Another Desk's band: Activity's in the lead's chat (that chat holds only your words and the lead's answers to
   // them), its band anywhere else.
   if (kind === "peer") return chat === "lead" ? "activity" : "card";
+  // A change the lead saved at once for you (#1258), and its undo: the lead's chat, its line with Undo.
+  if (kind === "saved" && chat === "lead") return "line";
   if (CHAT_DESK_CHATS.has(chat)) return "activity";
   return CHAT_CUE_CARDS.has(kind) ? "card" : "line";
 }

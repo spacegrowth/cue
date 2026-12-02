@@ -52,7 +52,7 @@ test("the Desk is in the header after Board, and lists Waiting on you, then a gr
   // No Change for the lead (⋯ hands it over): the one Change is the settings line's, at the end of the counts' line (#417, #415).
   await expect(page.locator(".dk-board button:not(.dk-ab-change)", { hasText: "Change" })).toHaveCount(0);
   await expect(page.locator(".dk-strip .dk-ab")).toHaveCount(1);
-  await expect(page.locator(".dk-strip .dk-sh > .dk-ab .dk-ab-change")).toHaveText("Change");
+  await expect(page.locator(".dk-strip .dk-sh > .dk-ab .dk-ab-change")).toHaveText("Settings");
   await expect(page.locator("[data-desk-new]")).toHaveCount(0);
 });
 
@@ -822,13 +822,11 @@ test("+ New is a menu: New session as before, New Desk asks a project and a name
   await sheet.locator("#nd-name").fill("Notes app");
   await sheet.locator('[data-nd-agent="codex"]').click();
   await expect(sheet.locator('[data-nd-agent="codex"]')).toHaveAttribute("aria-pressed", "true");
-  // Enter is Next: the sheet walks its settings, four steps, then Start Desk starts it (option F, b19698047d).
+  // Enter is Start Desk: one page, no questions (#1258).
   const go = sheet.locator(".nd-acts [type=submit]");
-  await expect(go).toBeEnabled();   // Next waits for the folder's look (b19698047d)
-  await sheet.locator("#nd-name").press("Enter");
-  for (const n of [2, 3, 4]) { await expect(sheet.locator(".nd-prog-t")).toContainText(`Step ${n} of 4`); await go.click(); }
   await expect(go).toHaveText("Start Desk");
-  await go.click();
+  await expect(go).toBeEnabled();
+  await sheet.locator("#nd-name").press("Enter");
   await cue.called("desk_start", { folder: "/work/notes", agent: "codex" });
   await expect(sheet).toHaveCount(0);
   await openSessions(page);

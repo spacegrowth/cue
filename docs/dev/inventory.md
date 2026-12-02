@@ -1691,7 +1691,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 | `src-tauri/src/machines/hooks/tests.rs::a_checked_tool_call_on_a_machine_waits_for_cue_or_is_stopped_once_cue_had_it` | test |  |
 | `src-tauri/src/testing/tests/desk_away.rs::each_away_stretch_is_kept_with_what_moved_the_calls_and_what_was_held` | test |  |
 | `src-tauri/src/testing/tests/desk_feed.rs::every_desk_change_names_you_to_the_lead` | test |  |
-| `src-tauri/src/testing/tests/desk_lands.rs::the_leads_change_to_any_desk_setting_waits_for_your_yes` | test |  |
+| `src-tauri/src/testing/tests/desk_lands.rs::the_leads_change_to_any_desk_setting_applies_at_once` | test |  |
 | `src-tauri/src/testing/tests/desk_pause.rs::a_paused_desk_holds_its_sessions_and_queue_and_resume_picks_them_up` | test |  |
 | `src-tauri/src/testing/tests/loops/loops_fixes.rs::a_result_waiting_for_review_lets_the_next_scheduled_run_go_but_a_question_holds_it` | test |  |
 

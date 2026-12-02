@@ -95,7 +95,7 @@ function dkNoticeReply(s, ex, n, page) {
   // In a lead's chat, a turn with any message marked Cue's is decided by the tags (chat/who.js chatTurnOf, #837): one
   // Cue started is Activity's whole, every reply in it under its last notice, whatever the reply does (its Desk lines
   // are Activity's rows of their own; lines for you, pictures and buttons drawn there in full, dkNoticeAnswer). Cue's
-  // replies to the lead's own lines ("answer") start no turn: a reply after one goes on with the turn before it.
+  // replies to the lead's own lines ("answer", and "saved": a change saved at once) start no turn: a reply after one goes on with the turn before it.
   if (page?.you === deskLeadNote) {
     const turn = chatTurnOf(ex, n);
     // From the reply before its turn up to it: any of Cue's there (its turn's, or Cue's answers among the replies).

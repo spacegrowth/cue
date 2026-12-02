@@ -495,6 +495,16 @@ pub fn of_in(c: &Value, project: &str, place: Place) -> Lands {
     l
 }
 
+/// The setting a saved object `set` gives (as `stored` holds it, or a change proposed to it), its folder in `place`:
+/// `of_in` for a setting not saved yet (#1258: a change before and after, desk/plain.rs sends_off).
+pub fn of_value(set: &Value, place: Place) -> Lands {
+    let mut l = defaults(place);
+    read_saved(&mut l, set, place);
+    settle_steps(&mut l, place);
+    settle_ways(&mut l, place);
+    l
+}
+
 /// `of_in`'s saved setting `s` read into `l`: each choice that can still be picked in `place`, its numbers, its steps
 /// and its other ways to land.
 fn read_saved(l: &mut Lands, s: &Value, place: Place) {
@@ -748,6 +758,8 @@ pub fn desk_view(project: &str, folder: &str) -> Value {
         .collect();
     json!({
         "project": project, "place": place.key(), "set": set, "summary": summary, "parts": parts,
+        // The three plain lines Settings shows (#1258, desk/plain.rs).
+        "lines": crate::desk::plain::lines(&l, &onto_of(project), &crate::desk::one_way::kinds(project)),
         "at_once": { "min": AT_ONCE.0, "max": AT_ONCE.1 },
         "crew_at_once": { "min": CREW_AT_ONCE.0, "max": CREW_AT_ONCE.1 },
         "crew_rounds": { "min": CREW_ROUNDS.0, "max": CREW_ROUNDS.1 },

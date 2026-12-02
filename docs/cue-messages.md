@@ -109,6 +109,8 @@ it (a ROUTE, NOTE, START…, or a line for you) stays in the chat, the messages 
 | Route: you said no | The same, and you said no: “Cue asked … before routing #id to Y … The answer: …” | desk_members.rs | Told lead · #id not routed to Y: answer “No” |
 | Route: yes, but it failed | You said yes, but Cue couldn't route it: “… said yes, but Cue couldn't route #id to Y. …” | desk_members.rs | Told lead · #id not routed to Y: “why” |
 | Lands change answered | You answered its LANDS: change, or it was refused | desk_lands.rs | Told lead · its first line |
+| Lands change done | Its LANDS: change keeps work on this Mac, so it's saved at once (#1258) | desk/hub/lead/lands.rs `desk_lands_apply` | Told lead · Done: items at once → 2 · Undo (kind `saved`: one quiet line that stays in the lead's chat, not Activity; nothing waits on you) |
+| Lands change undone | You pressed Undo on that line (`desk_lands_undo`) | desk/hub/lead/lands.rs `desk_lands_undo` | Told lead · Undone: items at once → 2 |
 | Decide the open ASKs | Away came on with its ASKs still open | desk_away.rs `sent_back_words` | Asked lead · decide the open ASKs yourself (away) · 2 ASKs |
 
 Decide the open ASKs is not always a message of its own: desk_said.rs adds it to the replies to the lead's commands,

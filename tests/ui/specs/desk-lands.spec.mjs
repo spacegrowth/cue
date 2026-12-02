@@ -12,7 +12,7 @@ test("the app's own Desk says how its work lands, and Change opens the setting w
   await cue.open("desk");
   await openDesk(page);
   await deskAllSessions(page);
-  await expect(line(page).locator(".dk-ab-change")).toHaveText("Change");
+  await expect(line(page).locator(".dk-ab-change")).toHaveText("Settings");
   await expect(line(page).locator(".dk-ab-words")).toContainText("lands in");
   await deskAllSessions(page);
   await line(page).locator("[data-lands-change]").click();
@@ -144,7 +144,7 @@ test("a folder that isn't a git repository works in place and its settings say w
   await deskAllSessions(page);
   // Why is on the settings screen; the header has its one line, with one Change (#417).
   await expect(line(page).locator(".dk-ab-words")).toContainText("lands in shared folder, not checked, you commit");
-  await expect(line(page).locator(".dk-ab-change")).toHaveText("Change");
+  await expect(line(page).locator(".dk-ab-change")).toHaveText("Settings");
   await expect(page.locator(".dk-strip .dk-ab")).toHaveCount(1);
   await deskAllSessions(page);
   await line(page).locator("[data-lands-change]").click();

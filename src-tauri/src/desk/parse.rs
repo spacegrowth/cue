@@ -77,8 +77,8 @@ pub enum Line {
     /// Cue asks you; only your yes saves it (desk/hub/lead/lands.rs).
     Lands { part: String, to: String, steps: Vec<String>, why: String },
     /// The lead proposing a change to the Desk's ways to land (desk/ways.rs): `LANDS: way <Name> -> add | when: … |
-    /// before: <a> ;; <b> | after: <c> | why: …`, `LANDS: way <Name> -> remove`, `LANDS: way <Name> -> default`. Asked of
-    /// you as the other LANDS: is.
+    /// before: <a> ;; <b> | after: <c> | why: …`, `LANDS: way <Name> -> remove`, `LANDS: way <Name> -> default`. Saved at
+    /// once as the other LANDS: is, asked of you only when the way deploys (#1258).
     LandsWay { change: crate::desk::ways::Change, why: String },
     /// The lead picking the way item `id` lands by (desk/ways.rs): `WAY: #<id> -> <name>` ("new": the reply's last
     /// ITEM; `way` "default" or empty: back on the Desk's default).

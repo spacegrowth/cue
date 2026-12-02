@@ -128,13 +128,9 @@ let ndEl = null, ndBusy = false, ndBack = null, ndAgent = "claude";
 let ndModel = "default";
 /** The machine the new Desk's folder is on (#1020): "" for This Mac. A Desk made there lands there. */
 let ndMachine = "";
-/** Option F of #943: four steps, then Ready. Step 1 is the folder, its name, the agent and the look at the folder;
- *  steps 2 to 4 are Desk settings' Tests and checks, When it's done and Crew (lands.js draws their rows from `ndF`,
- *  filled from what the look found); 5 is Ready, what the Desk will do, each line going back to its step. */
-let ndStep = 1, ndF = null;
-const ND_STEPS = ["Folder and name", "Tests and checks", "When it's done", "Crew"];
-/** The usual settings, as a Desk in a git repository starts with (desk/lands.rs) when the look found nothing. */
-const ND_USUAL = { where: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3 };
+/** One page, no questions (#1258): the folder, its name, the agent, its model and machine, then Start Desk. The Desk
+ *  starts with the safe settings (finished work stays on this Mac, nothing goes to GitHub), checked with the steps the
+ *  look at the folder found when it finished in time; the lead says how it works, and you tell it what to change. */
 /** Folder's suggestions, Cue's own list under the box (#1183): your recent folders, whether the list is open, what
  *  it was opened for, the row the arrow keys are on (-1 none), and whether you typed a Name of your own. */
 let ndCs = [], ndDrop = false, ndQ = "", ndSel = -1, ndRefocus = false;
@@ -173,12 +169,10 @@ function deskNewOpen() {
   ndModel = "default";
   ndMachine = "";
   if (typeof machinesList !== "undefined" && machinesList === null && typeof loadMachines === "function") loadMachines();
-  ndStep = 1; ndF = null;
   ndBack = document.activeElement;
   ndEl ||= Object.assign(document.createElement("div"), { className: "move-scrim nd-scrim" });
   ndEl.innerHTML = `<form class="move-dialog nd" role="dialog" aria-modal="true" aria-labelledby="nd-title">
     <div class="nd-head"><b id="nd-title">New Desk</b><span class="grow"></span><button type="button" class="nd-x" data-nd-close aria-label="Close">×</button></div>
-    <div class="nd-prog"></div>
     <div class="nd-s1"><div class="nd-mach"></div>
     <label class="nd-l" for="nd-folder">Folder</label><div class="nd-fwrap"><input class="nd-f" id="nd-folder" required spellcheck="false" autocomplete="off" placeholder="~/path/to/folder" role="combobox" aria-autocomplete="list" aria-controls="nd-sugs" aria-expanded="false" value="${esc(cs[0] ? homeless(cs[0].folder) : "")}"/></div>
     <div class="nd-reopen"></div>
@@ -186,14 +180,12 @@ function deskNewOpen() {
     <span class="nd-l" id="nd-agent-label">Agent</span><div class="nd-agent" role="group" aria-labelledby="nd-agent-label"></div>
     <div class="nd-model"></div>
     <div class="nd-look-at"></div></div>
-    <div class="nd-sn" hidden></div>
     <div class="nd-acts"></div></form>`;
   document.body.append(ndEl);
   ndAgentDraw();
   ndMachDraw();
   ndReopenDraw();
   ndLookStart(cs[0] ? homeless(cs[0].folder) : "");
-  ndDraw();
   ndDropGone();
   if (!agentsAvail) invoke("agents_installed").then((a) => { agentsAvail = a?.length ? a : ["claude"]; if (ndEl?.isConnected) ndAgentDraw(); }, () => {});
   renderMain();
@@ -271,7 +263,7 @@ function ndNameHint(folder) {
   return last && last !== "~" ? `${last}-feature` : "my-feature";
 }
 /** The closed Desks on the folder in the box, on the machine picked (#1183): each one's Reopen, the only way New Desk
- *  opens a closed Desk again; Next always makes a new one. */
+ *  opens a closed Desk again; Start Desk always makes a new one. */
 function ndClosedHere() {
   const f = ndFolder() && ndNorm(ndFolder());
   return f ? (state.desk?.projects || []).filter((d) => d.closed && d.folder && ndNorm(d.folder) === f && (d.machine || "") === ndMachine) : [];
@@ -280,7 +272,7 @@ function ndReopenDraw() {
   const box = ndEl?.querySelector(".nd-reopen");
   if (!box) return;
   const ds = ndClosedHere();
-  box.innerHTML = ds.length ? `<span class="nd-ro-t">${ds.length === 1 ? "A closed Desk is on this folder." : "Closed Desks are on this folder."} Next starts a new one.</span>${ds.map((d) => `<button type="button" class="btn small" data-nd-reopen="${esc(d.project)}"${ndBusy ? " disabled" : ""}>Reopen ${esc(deskName(d))}</button>`).join("")}` : "";
+  box.innerHTML = ds.length ? `<span class="nd-ro-t">${ds.length === 1 ? "A closed Desk is on this folder." : "Closed Desks are on this folder."} Start Desk starts a new one.</span>${ds.map((d) => `<button type="button" class="btn small" data-nd-reopen="${esc(d.project)}"${ndBusy ? " disabled" : ""}>Reopen ${esc(deskName(d))}</button>`).join("")}` : "";
 }
 /** Reopen: that closed Desk opens again as it was, its name kept, its lead back. */
 async function ndReopen(id) {
@@ -371,7 +363,7 @@ function ndComplete() {
 }
 function deskNewClose() {
   if (!ndEl?.isConnected) return;
-  ndLookGen++; clearTimeout(ndLookTimer); ndLook = null; ndF = null; ndStep = 1;
+  ndLookGen++; clearTimeout(ndLookTimer); ndLook = null;
   ndEl.remove();
   if (ndBack?.isConnected) ndBack.focus({ preventScroll: true });
 }
@@ -384,116 +376,50 @@ function ndMachDraw() {
   const opts = [["", "This Mac"], ...ms.map((m) => [m.name, m.label || m.name])];
   box.innerHTML = `<span class="nd-l">On</span>${cueSelect(`class="nf-in nf-sel nd-f" id="nd-machine" aria-label="Machine the folder is on"`, opts, ndMachine, { cls: "nf-csel" })}`;
 }
-/** Start a separate named Desk in the chosen folder: with every choice of steps 2 to 4, or with the usual settings
- *  (`usual`: Skip). Skip ends a look still going: the box goes back to its hint. With no look to go by, only what you
- *  changed is sent, so the folder's own usual settings stay. Then what it stops and asks you before. */
-async function deskNewStart(usual = false) {
+/** Start a separate named Desk in the chosen folder, with the safe settings sent in the start itself (#1258): nothing
+ *  goes to GitHub; checked with the steps the look found, when it has finished, and its after-landing steps kept
+ *  (a deploy found is set by the lead, on your yes). Then what it stops and asks you before, the usual ticks. */
+async function deskNewStart() {
   const name = ndEl?.querySelector("#nd-name")?.value.trim().replace(/\s+/g, " ").slice(0, 80) || "";
   const folder = ndFolder();
   if (!folder || !name || ndBusy) return;
-  const m = usual ? null : ndF;
-  let lands = null;
-  if (m) {
-    const out = landsOut(m.set, m.steps);
-    lands = m.look ? out : Object.fromEntries(Object.entries(out).filter(([k]) => m.touched.has(k.replace(/_steps$/, ""))));
-    if (!Object.keys(lands).length) lands = null;
+  // After landing isn't sent unless the look found steps: the Desk's own (on Cue's source, its build, install and
+  // restart, and their waiting-to-install queue) stay. Steps found here go too: a deploy among them isn't saved at
+  // once but set by the lead at start, on your yes.
+  const lands = { push: "never" };
+  if (ndLook?.look && ndLook.folder === folder) {
+    const found = ndLookLands();
+    lands.check = found.check || "none";
+    if (found.check === "command") lands.check_steps = found.check_steps;
+    if (found.after === "command" && found.after_steps?.length) Object.assign(lands, { after: "command", after_steps: found.after_steps });
   }
-  if (usual) { ndLookGen++; clearTimeout(ndLookTimer); ndLook = null; }
+  ndLookGen++; clearTimeout(ndLookTimer);
   ndBusy = true;
-  ndLookDraw();
-  const r = await deskStartIn(folder, name, ndAgent, ndMachine, ndModel);
-  if (r && lands) {
-    try { await invoke("desk_lands_set", { desk: r.id || r.project, lands }); }
-    catch (e) { toast(`The Desk started with the usual settings: ${e}`); }
-  }
-  if (r && m?.ab) {
-    const kinds = askBeforeKinds().map((k) => k.key).filter((k) => k === "main" || m.ab.ticks.includes(k));
+  ndLookFoot();
+  const r = await deskStartIn(folder, name, ndAgent, ndMachine, ndModel, lands);
+  const ow = state.settings?.project?.oneway, ticks = ow?.ask_default || ow?.default || ["main"];
+  if (r && askBeforeKinds().length) {
+    const kinds = askBeforeKinds().map((k) => k.key).filter((k) => k === "main" || ticks.includes(k));
     try { await invoke("ask_before_set", { project: r.project, kinds }); } catch (e) { toast(`Couldn't save Ask me before: ${e}`); }
   }
   ndBusy = false;
   if (!r) return ndLookFoot();
   deskNewClose();
 }
-/** Steps 2 to 4 filled from the look at the folder (its rows' choices and steps, where each came from under its row),
- *  else the usual; once per look, so Back and Next keep what you changed. */
-function ndPrefill() {
-  const folder = ndFolder();
-  const L = ndLook?.look && ndLook.folder === folder ? ndLook : null, from = L ? `look ${L.gen}` : `usual ${folder}`;
-  if (ndF?.from === from) return;
-  const row = (p) => L?.rows.find((r) => r.part === p), text = (r) => (r ? ndStepsOf(r.text) : []);
-  const set = L ? ndLookLands() : { ...ND_USUAL };
-  const steps = L ? { check: [...text(row("build")), ...(row("check")?.choice === "command" ? text(row("check")) : [])].join("\n"), after: row("after")?.choice === "command" ? text(row("after")).join("\n") : "" } : { check: "", after: "" };
-  if (L && steps.check && set.check === "none") set.check = "command";
-  const src = {};
-  if (L) {
-    const said = (...rs) => rs.filter(Boolean).map((r) => `${r.tag === "unsure" ? "Couldn't tell. " : ""}${ndLookSrc(r)}`).filter((x) => x.trim()).join(" ");
-    Object.assign(src, { check: said(row("build"), row("check")), how: said(row("how")), after: said(row("after")), push: said(row("push")) });
-  }
-  const ow = state.settings?.project?.oneway;
-  const ab = askBeforeKinds().length ? { ticks: [...(ow?.ask_default || ow?.default || ["main"])] } : null;
-  ndF = ldfInit({ from, look: !!L, set, steps, edit: {}, src, ab, touched: new Set(), l: null });
-}
-/** Ready: what this Desk will do, a line per choice, each Change going back to its step. */
-function ndReady() {
-  const m = ndF, s = m.set, name = ndEl.querySelector("#nd-name")?.value.trim() || "", folder = ndFolder();
-  // Steps with nothing typed are saved as Nothing (landsOut), so Ready says so.
-  const run = (k) => { const ns = landsStepNames(m.steps[k]); return ns.length ? `Run ${ns.join(" · ")}` : k === "after" ? "Nothing" : "Run my steps"; };
-  const line = (k, t, step) => `<div class="nd-kv" data-nd-kv="${esc(k)}"><b>${esc(k)}</b><span class="nd-kv-t">${esc(t)}</span>${step ? `<button type="button" class="nd-lk" data-nd-goto="${step}">Change</button>` : ""}</div>`;
-  const tests = { none: "Write none; Cue stops test runs", changed: "What they change; Cue stops whole-suite runs", changed_full: "What they change, then all before done", all: "All of them before done" }[s.tests] || ldfLabel(m, "tests");
-  const after = ldfNow(m, "after"), then = s.after === "install" ? "Build, install and restart Cue" : after === "deploy" ? (ldfOneDeploy(m.steps.after) ? `Deploy: ${ldfOneDeploy(m.steps.after)}` : "Nothing") : after === "command" ? run("after") : "Nothing";
-  const where = `${{ copy: "Its own copy", shared: "The project's own folder", branch: "Its own branch" }[s.where] || s.where}, ${s.at_once} at once`;
-  const crew = s.crew_split === "off" ? line("Crew members", "Never", 4) : [
-    line("Crew members", `${ldfLabel(m, "crew_split")}, up to ${s.crew_at_once}`, 4),
-    line("Comes back", ldfLabel(m, "crew_back"), 4),
-    line("Review", ldfNow(m, "crew_review") === "never" ? "Never" : `${ldfLabel(m, "crew_review")}, fixes up to ${s.crew_rounds} ${s.crew_rounds === 1 ? "time" : "times"}`, 4),
-    line("Commits", ldfLabel(m, "crew_commit"), 4)].join("");
-  return `<div class="nd-who">${esc(name)} · ${esc(homeless(folder))} · ${esc(agentName(ndAgent))}${ndModel !== "default" ? ` · ${esc(ndEl?.querySelector(`[data-nd-model="${CSS.escape(ndModel)}"]`)?.textContent || ndModel)}` : ""}</div><div class="nd-grp">This Desk will</div>
-    ${line("Tests", tests, 2)}${line("Before it lands", s.check === "none" ? "Check nothing" : s.check === "command" ? run("check") : "Cue's own check", 2)}${line("Onto main as", ldfLabel(m, "how"), 2)}
-    ${line("Then", then, 3)}${line("GitHub", { after: "Send right away", ask: "Ask me first", never: "Never send" }[s.push] || s.push, 3)}${line("Works in", where)}
-    <div class="nd-grp">Its crew</div>${crew}`;
-}
-/** The sheet as step `ndStep` has it: the progress line, step 1's fields or a later step's rows, the foot. */
-function ndDraw() {
-  if (!ndEl?.isConnected) return;
-  const s1 = ndEl.querySelector(".nd-s1"), sn = ndEl.querySelector(".nd-sn"), name = ndEl.querySelector("#nd-name")?.value.trim() || "";
-  s1.hidden = ndStep !== 1; sn.hidden = ndStep === 1;
-  ndEl.querySelector("#nd-title").textContent = ndStep > 1 && name ? `New Desk: ${name}` : "New Desk";
-  ndEl.querySelector(".nd-prog").innerHTML = `${[1, 2, 3, 4].map((i) => `<span class="nd-bar${i <= ndStep ? " on" : ""}"></span>`).join("")}<span class="nd-prog-t">${ndStep > 4 ? "Ready" : `Step ${ndStep} of 4 · ${ND_STEPS[ndStep - 1]}`}</span>`;
-  if (ndStep > 1 && ndF) sn.innerHTML = [ldfTests, ldfDone, ldfCrew, ndReady][ndStep - 2](ndF);
-  ndLookFoot();
-}
-/** Go to step `n` (Next, Back, a Ready line's Change). */
-function ndGo(n) {
-  if (n > 1) ndPrefill();
-  ndStep = Math.max(1, Math.min(5, n));
-  ndDraw();
-  const f = ndEl?.querySelector("form.nd, .nd");
-  if (f) f.scrollTop = 0;
-  ndEl?.querySelector(ndStep === 1 ? "#nd-name" : ".nd-acts [type=submit]")?.focus({ preventScroll: true });
-}
 
 // ---------- New Desk: how the folder builds, checks and lands (#927) ----------
 
 /** The look at the folder picked: Cue reads its files, asks GitHub, counts how its last changes came in and reads its
- *  past sessions, each part ticked as it answers; then what it found as rows you can change. A newer look (another
- *  folder) throws an older one's answers away by its `gen`. */
+ *  past sessions, quietly (#1258): Start Desk doesn't wait for it, and only the check steps it found are used. A newer
+ *  look (another folder) throws an older one's answers away by its `gen`. */
 let ndLook = null, ndLookGen = 0, ndLookTimer = 0;
-const ND_LOOK_PARTS = [
-  ["files", "Reading the project's files…"],
-  ["github", "Asking GitHub whether main needs a pull request…"],
-  ["history", "Your last 30 changes on main: how they came in"],
-  ["sessions", "Reading past sessions here…"],
-];
-const ndIcTick = `<svg class="nd-ic nd-tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const ndIcSpin = `<span class="nd-ic nd-spin" aria-hidden="true"></span>`;
-/** The folder typed: the look waits until you stop typing (half a second), and Start waits for it. Until then the box
- *  under Agent keeps what it said, dimmed, so the sheet doesn't jump with each key (#1146). */
+const ND_LOOK_PARTS = ["files", "github", "history", "sessions"];
+/** The folder typed: the look waits until you stop typing (half a second). */
 function ndLookSoon() {
   const folder = ndFolder();
   clearTimeout(ndLookTimer);
   const gen = ++ndLookGen;
-  ndLook = folder ? { gen, folder, parts: {}, found: {}, look: null, err: "", rows: [] } : null;
-  ndEl?.querySelector(".nd-look-at")?.classList.add("nd-stale");
+  ndLook = folder ? { gen, folder, found: {}, look: null, err: "", rows: [] } : null;
   ndLookFoot();
   ndLookTimer = setTimeout(() => { if (ndLookGen === gen) ndLookStart(folder); }, 500);
 }
@@ -502,90 +428,53 @@ function ndLookStart(folder) {
   if (ndMachine) folder = "";
   clearTimeout(ndLookTimer);
   const gen = ++ndLookGen;
-  ndLook = folder ? { gen, folder, parts: {}, found: {}, look: null, err: "", rows: [] } : null;
+  ndLook = folder ? { gen, folder, found: {}, look: null, err: "", rows: [] } : null;
   ndLookDraw();
   if (!folder) return;
   const mine = () => ndLook?.gen === gen && ndLookGen === gen;
   const part = (p) => invoke("desk_look", { folder, part: p }).then((r) => {
     if (!mine() || ndLook.err) return;
-    ndLook.parts[p] = r?.lines || [];
     ndLook.found[p] = r?.found ?? null;
-    ndLookDraw();
   });
-  Promise.all(ND_LOOK_PARTS.map(([p]) => part(p)))
+  Promise.all(ND_LOOK_PARTS.map(part))
     .then(() => mine() ? invoke("desk_look_rows", { folder, found: ndLook.found }) : null)
     .then((look) => {
       if (!mine() || !look) return;
       ndLook.look = look;
-      ndLook.rows = (look.rows || []).map((r) => ({ ...r, text: (r.steps || []).join("\n"), mine: false, open: r.tag === "unsure" }));
+      ndLook.rows = (look.rows || []).map((r) => ({ ...r, text: (r.steps || []).join("\n") }));
     }, (e) => { if (mine()) ndLook.err = String(e?.message || e); })
     .then(() => { if (mine()) ndLookDraw(); });
 }
-/** A line of the ticked list: the file it names in mono. */
-function ndLookLine(l) {
-  const t = esc(l?.text || ""), f = l?.file ? esc(l.file) : "";
-  return f && t.includes(f) ? t.replace(f, `<span class="nd-mono">${f}</span>`) : t;
-}
-/** A step as shown: its label ("[Lint] npm run lint" → Lint), else the command in mono. */
-const ndStepLabel = (s) => { const m = /^\[([^\s\]][^\]]*)\]\s+/.exec(s); return m ? esc(m[1]) : `<span class="nd-mono">${esc(s)}</span>`; };
-/** A step without its "[Word] " name, as desk/lands.rs reads one: a command that starts with "[ " (a test) keeps it. */
-const ndStepPlain = (s) => s.replace(/^\[[^\s\]][^\]]*\]\s+/, "");
-const ndStepsOf = (text) => (text || "").split("\n").map((x) => x.trim()).filter(Boolean);
-/** Where a row's answer came from: its words, the files in them in mono, and the past sessions it went by. */
-function ndLookSrc(r) {
-  const files = (r.sources || []).filter((s) => s.kind === "file" && s.file).map((s) => s.file);
-  let why = esc(r.why || "");
-  if (!why && files.length) why = `From ${files.map(esc).join(", ")}.`;
-  for (const f of [...new Set(files)].sort((a, b) => b.length - a.length)) why = why.split(esc(f)).join(`\u0000${esc(f)}\u0001`);
-  why = why.replace(/\u0000/g, '<span class="nd-mono">').replace(/\u0001/g, "</span>");
-  const ss = (r.sources || []).find((s) => s.kind === "sessions");
-  if (ss && !/past session/.test(r.why || "")) {
-    const names = ss.names || [], n = ss.count || names.length, shown = names.slice(0, 2);
-    const more = n - shown.length;
-    why += `${why ? " " : ""}From ${n} past session${n === 1 ? "" : "s"}${shown.length ? `: ${shown.map(esc).join(", ")}${more > 0 ? `, +${more}` : ""}` : ""}.`;
-  }
-  return why;
-}
-/** The look's name for the folder: the Desk's name as typed, else the folder's last part. */
-const ndLookName = () => ndEl?.querySelector("#nd-name")?.value.trim() || (ndLook?.folder || "").replace(/\/+$/, "").split("/").pop() || "this folder";
 /** Why the look couldn't, in plain words (#1192): the folder gone, a folder that isn't a project, or anything else. */
-const ND_GONE = "That folder isn't there anymore. Pick another one.", ND_NOT_PROJECT = "That folder isn't a project (no git repository).";
+const ND_GONE = "That folder isn't there anymore. Pick another one.";
 function ndLookWhy(err) {
   const e = String(err || "");
   if (/^No folder at |no such folder/i.test(e)) return { head: ND_GONE, sub: "", gone: true };
-  if (/not a git repository|isn't a copy of a project/i.test(e)) return { head: ND_NOT_PROJECT, sub: "The Desk starts with the usual settings; you can change them in Desk settings." };
-  return { head: "Couldn't read how this project builds; it starts with the usual settings.", sub: "You can change them in Desk settings." };
+  if (/not a git repository|isn't a copy of a project/i.test(e)) return { head: "That folder isn't a project (no git repository).", sub: "The Desk starts anyway; tell its lead how to check work." };
+  return null;
 }
-/** The box under Agent: the look going (its lines ticking), what it found, or why it couldn't. */
+/** The box under Agent: a line about the Desk, or why the folder can't be used. A look that just couldn't read the
+ *  folder says nothing: the Desk starts all the same. */
 function ndLookDraw() {
   const at = ndEl?.querySelector(".nd-look-at");
   if (!at) return;
-  const L = ndLook, name = esc(ndLookName());
-  at.classList.remove("nd-stale");
-  if (!L) at.innerHTML = `<div class="nd-hint">Cue starts a lead in this folder. Several Desks can share a folder.</div>`;
-  else if (L.err) { const w = ndLookWhy(L.err); at.innerHTML = `<div class="nd-look nd-look-err" role="status"><div class="nd-lk-hd"><span>${esc(w.head)}</span></div>${w.sub ? `<div class="nd-src">${esc(w.sub)}</div>` : ""}</div>`; }
-  // What it found is in steps 2 to 4, each row with where it came from (#943); here the lines it ticked stay.
-  else if (L.look) at.innerHTML = `<div class="nd-look nd-look-found"><div class="nd-lk-hd">${ndIcTick}<span>${L.look.place === "folder" ? ND_NOT_PROJECT : `How ${name} builds, checks and lands`}</span><span class="grow"></span><span class="nd-lk-sum">${esc(L.look.summary || "")}</span></div>
-    <div class="nd-lk-lines">${ND_LOOK_PARTS.map(([p]) => (L.parts[p] || []).map((l) => `<div class="nd-lk-ln nd-done" data-nd-part="${p}">${ndIcTick}<span>${ndLookLine(l)}</span></div>`).join("")).join("")}</div></div>`;
-  else at.innerHTML = `<div class="nd-look nd-looking" aria-live="polite"><div class="nd-lk-hd">${ndIcSpin}<span>Working out how ${name} builds, checks and lands…</span></div>
-    <div class="nd-lk-lines">${ND_LOOK_PARTS.map(([p, wait]) => L.parts[p]
-      ? L.parts[p].map((l) => `<div class="nd-lk-ln nd-done" data-nd-part="${p}">${ndIcTick}<span>${ndLookLine(l)}</span></div>`).join("")
-      : `<div class="nd-lk-ln nd-wait" data-nd-part="${p}">${ndIcSpin}<span>${wait}</span></div>`).join("")}</div></div>`;
+  const w = ndLook?.err ? ndLookWhy(ndLook.err) : null;
+  at.innerHTML = w ? `<div class="nd-look nd-look-err" role="status"><div class="nd-lk-hd"><span>${esc(w.head)}</span></div>${w.sub ? `<div class="nd-src">${esc(w.sub)}</div>` : ""}</div>`
+    : `<div class="nd-hint">Cue starts a lead in this folder. Finished work stays on this Mac and nothing goes to GitHub until you tell the lead.</div>`;
   ndLookFoot();
 }
-/** The sheet's foot: on step 1 Skip while the look goes (Next waits for it), Cancel and Next; then Back and Next, and
- *  Start Desk on Ready. */
+/** The sheet's foot: Cancel and Start Desk, which waits for a name and a folder that's there. */
 function ndLookFoot() {
   const f = ndEl?.querySelector(".nd-acts");
   if (!f) return;
-  const L = ndLook, looking = !!L && !L.look && !L.err;
-  if (ndStep === 1) {
-    const left = looking ? `<button type="button" class="nd-lk" data-nd-skip${ndBusy ? " disabled" : ""}>Skip, use the usual settings</button>` : "";
-    f.innerHTML = `${left}<span class="grow"></span><button type="button" class="btn" data-nd-close>Cancel</button><button class="btn primary" type="submit"${looking || ndBusy || !ndNameTyped() || (L?.err && ndLookWhy(L.err).gone) ? " disabled" : ""}>${ndBusy ? "Starting…" : "Next"}</button>`;
-  } else f.innerHTML = `<button type="button" class="btn" data-nd-back${ndBusy ? " disabled" : ""}>Back</button><span class="grow"></span><button class="btn primary" type="submit"${ndBusy ? " disabled" : ""}>${ndStep > 4 ? (ndBusy ? "Starting…" : "Start Desk") : "Next"}</button>`;
+  const gone = !!ndLook?.err && !!ndLookWhy(ndLook.err)?.gone;
+  f.innerHTML = `<span class="grow"></span><button type="button" class="btn" data-nd-close>Cancel</button><button class="btn primary" type="submit"${ndBusy || !ndNameTyped() || gone ? " disabled" : ""}>${ndBusy ? "Starting…" : "Start Desk"}</button>`;
 }
-/** The settings to start with: the look's, with each row's current choice and steps folded in. A step's "[Lint] "
- *  is only for showing: lands steps are plain commands. */
+/** A step without its "[Word] " name, as desk/lands.rs reads one: a command that starts with "[ " (a test) keeps it. */
+const ndStepPlain = (s) => s.replace(/^\[[^\s\]][^\]]*\]\s+/, "");
+const ndStepsOf = (text) => (text || "").split("\n").map((x) => x.trim()).filter(Boolean);
+/** The settings the look found, each row's choice and steps folded in. A step's "[Lint] " is only for showing:
+ *  lands steps are plain commands. */
 function ndLookLands() {
   const L = ndLook.look, out = { ...L.lands }, row = (p) => ndLook.rows.find((r) => r.part === p);
   const plain = (r) => ndStepsOf(r?.text).map(ndStepPlain).filter(Boolean);
@@ -607,12 +496,12 @@ function ndLookLands() {
 
 let deskStarting = false;   // a Desk starting, until Cue answers
 /** Start a Desk in `folder`, then open it. Cue's answer ({ project, sid }), or null when it couldn't. */
-async function deskStartIn(folder, name = undefined, agent = undefined, machine = "", model = "default") {
+async function deskStartIn(folder, name = undefined, agent = undefined, machine = "", model = "default", lands = undefined) {
   if (!folder || deskStarting) return null;
   deskStarting = true;
   let r = null;
   try {
-    r = await invoke("desk_start", { folder, ...(name && { name }), ...(agent && { agent }), ...(machine && { machine }), ...(model && model !== "default" && { model }) });
+    r = await invoke("desk_start", { folder, ...(name && { name }), ...(agent && { agent }), ...(machine && { machine }), ...(model && model !== "default" && { model }), ...(lands && { lands }) });
     if (r?.project) { view = "desk"; deskSelect(r.id || r.project); deskOpen = null; deskTab = "lead"; deskChatEnd = true; }
   } catch (e) { toast(`Couldn't start the Desk: ${e}`); }
   deskStarting = false; renderMain();
@@ -631,11 +520,8 @@ if (typeof window !== "undefined") {
       if (agent) { if (ndAgent !== agent.dataset.ndAgent) ndModel = "default"; ndAgent = agent.dataset.ndAgent; ndAgentDraw(); return; }
       const model = e.target.closest("[data-nd-model]");
       if (model) { ndModel = model.dataset.ndModel; ndModelDraw(); return; }
-      if (e.target.closest("[data-nd-skip]")) return deskNewStart(true);
       const ro = e.target.closest("[data-nd-reopen]");
       if (ro) return ndReopen(ro.dataset.ndReopen);
-      const go = e.target.closest("[data-nd-goto], [data-nd-back]");
-      if (go) return ndGo(go.dataset.ndGoto ? +go.dataset.ndGoto : ndStep - 1);
       const at = e.target.closest("[data-nd-at]");
       if (at) return ndPick(+at.dataset.ndAt);
       if (ndDrop && !e.target.closest(".nd-fwrap")) ndSugClose();
@@ -651,7 +537,7 @@ if (typeof window !== "undefined") {
     if (!input) return;
     if (input.checked) deskCloseSelected.add(input.dataset.deskCloseSession); else deskCloseSelected.delete(input.dataset.deskCloseSession);
   });
-  // Typing a folder starts a new look once you stop; the name typed is the Desk's, and Next waits for one.
+  // Typing a folder starts a new look once you stop; the name typed is the Desk's, and Start Desk waits for one.
   document.addEventListener("input", (e) => {
     if (!ndEl?.isConnected || !ndEl.contains(e.target)) return;
     if (e.target.id === "nd-folder") {
@@ -661,7 +547,8 @@ if (typeof window !== "undefined") {
     } else if (e.target.id === "nd-model-typed") {
       ndModel = e.target.value.trim() || "default";
     } else if (e.target.id === "nd-name") {
-      ndLookFoot(); const hd = ndEl.querySelector(".nd-look:not(.nd-look-err) .nd-lk-hd span:not(.nd-ic)"); if (hd && ndLook) hd.textContent = ndLook.look ? `How ${ndLookName()} builds, checks and lands` : `Working out how ${ndLookName()} builds, checks and lands…`; }
+      ndLookFoot();
+    }
   });
   document.addEventListener("change", (e) => {
     if (!ndEl?.isConnected || e.target.id !== "nd-machine") return;
@@ -673,14 +560,14 @@ if (typeof window !== "undefined") {
   // Clicking into Folder: your recent folders under it. Clicking a suggestion leaves the cursor in Folder.
   document.addEventListener("focusin", (e) => { if (ndEl?.isConnected && e.target.id === "nd-folder" && !ndDrop && !ndRefocus) ndSugOpen(""); });
   document.addEventListener("mousedown", (e) => { if (ndEl?.isConnected && e.target.closest?.(".nd-drop")) e.preventDefault(); }, true);
-  document.addEventListener("submit", (e) => { if (ndEl?.contains(e.target)) { e.preventDefault(); ndStep > 4 ? deskNewStart() : ndGo(ndStep + 1); } }, true);
+  document.addEventListener("submit", (e) => { if (ndEl?.contains(e.target)) { e.preventDefault(); deskNewStart(); } }, true);
 }
 /** The sheet's keys, and Esc for the menu, before the window's (app/keys.js KEY_FIRST): while the sheet is open it
  *  takes every key (typing in its fields goes on as usual: only these keys are kept from their default). */
 function deskHomeKey(e) {
   if (ndEl?.isConnected) {
     // In Folder: ↓ ↑ open its suggestions and move through them, Tab completes, Enter takes the highlighted one
-    // (with none highlighted it's Next, as ever), Esc closes just the list.
+    // (with none highlighted it's Start Desk), Esc closes just the list.
     if (e.target.id === "nd-folder") {
       const open = ndDrop && !!ndEl.querySelector(".nd-drop");
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {

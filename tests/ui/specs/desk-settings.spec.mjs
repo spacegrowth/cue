@@ -40,11 +40,11 @@ test("the screen has its parts, no Away, Ask me before on one line, and Esc at i
   await expect(dlg.locator("[title]")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
-  // One line (#417, #447) under the counts: what it asks before and how work lands, then one Change.
+  // One line (#417, #447) under the counts: what it asks before and how work lands, then one Settings (#1258).
   await expect(lands(page)).toHaveCount(1);
   await expect(lands(page).locator(".dk-ab-words")).toContainText(/^Asks .* · lands in /);
   await expect(page.locator(".dk-strip [data-ab-change]")).toHaveCount(0);
-  await expect(page.locator(".dk-strip button", { hasText: "Change" })).toHaveCount(1);
+  await expect(page.locator(".dk-strip button", { hasText: "Settings" })).toHaveCount(1);
   await deskAllSessions(page);
   await lands(page).locator("[data-lands-change]").click();
   await expect(dlg.locator(".move-title")).toHaveText("Settings for cue");
@@ -169,13 +169,13 @@ test("the lead's proposed change is its ask; it shows on the screen only after y
   await expect(qRow(page.locator(".ld-dialog"), "check").locator("button.on")).toHaveText("No, land it");
 });
 
-test("the settings line is under the counts at the top left, its words then one Change; narrow, the words shorten and Change stays (#417, #447)", async ({ page, cue }) => {
+test("the settings line is under the counts at the top left, its words then one Settings; narrow, the words shorten and Settings stays (#417, #447)", async ({ page, cue }) => {
   await page.setViewportSize({ width: 520, height: 800 });
   await cue.open("desk");
   await openDesk(page);
   await deskAllSessions(page);
   const link = lands(page).locator("[data-lands-change]"), sub = page.locator(".dk-strip .dk-sub"), words = lands(page).locator(".dk-ab-words");
-  await expect(link).toHaveText("Change");
+  await expect(link).toHaveText("Settings");
   await expect(words).toHaveText("Asks before sending to GitHub · lands in own copy, checked, one commit per item");
   // Narrow, the words shorten (once laid out at this width).
   await expect.poll(() => words.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);

@@ -1,0 +1,201 @@
+//! A Desk's settings said plainly (#1258, option A6 of #1252): the three lines its Settings shows (how an item is
+//! checked, where finished work goes, what it asks you about first), the lead's two-sentence first message on a new
+//! Desk, and which changes send work off this Mac (to GitHub, or a deploy) and so wait for your yes. Every other
+//! change the lead makes for you applies at once, with Undo.
+
+use crate::desk::lands::{step_name, Lands};
+
+/// The check's step names, joined plainly: "build, lint and npm test". "" when it checks nothing.
+fn check_names(l: &Lands) -> String {
+    if l.check != "command" {
+        return String::new();
+    }
+    let names: Vec<String> = l.check_steps.iter().map(|s| step_name(s).to_string()).filter(|s| !s.is_empty()).collect();
+    and_list(&names, "and")
+}
+
+/// `items` as "a, b and c" (`or` for "a, b or c").
+fn and_list(items: &[String], join: &str) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} {join} {last}", rest.join(", ")),
+    }
+}
+
+/// Whether after landing deploys: a step named or running "deploy" (the app's own build and install don't count).
+pub fn deploys(l: &Lands) -> bool {
+    l.plain_after().iter().any(|s| s.to_ascii_lowercase().contains("deploy"))
+}
+
+/// How far finished work goes beyond this Mac: 0 nowhere, 1 to GitHub once you say yes, 2 to GitHub on its own (a
+/// push right away, or a pull request).
+pub fn github(l: &Lands) -> u8 {
+    if l.how == "pr" || l.push == "after" {
+        2
+    } else if l.push == "ask" && l.how != "owner" {
+        1
+    } else {
+        0
+    }
+}
+
+/// Whether going from `before` to `after` sends work off this Mac where it didn't: to GitHub more than before, or a
+/// deploy it didn't have. Such a change waits for your yes; any other applies at once.
+pub fn sends_off(before: &Lands, after: &Lands) -> bool {
+    github(after) > github(before) || (deploys(after) && !deploys(before))
+}
+
+/// What follows the item going in, after landing's steps: ", then runs tidy and docs, deploys, and builds and installs
+/// Cue", or "". `me`: in the lead's own voice ("run", "deploy", "build and install").
+fn then_words(l: &Lands, me: bool) -> String {
+    if l.after != "command" {
+        return String::new();
+    }
+    let mut parts: Vec<String> = vec![];
+    let own: Vec<String> = l.plain_after().iter().filter(|s| !s.to_ascii_lowercase().contains("deploy")).map(|s| step_name(s).to_string()).collect();
+    if !own.is_empty() {
+        parts.push(format!("{} {}", if me { "run" } else { "runs" }, and_list(&own, "and")));
+    }
+    if deploys(l) {
+        parts.push(if me { "deploy it" } else { "deploys" }.into());
+    }
+    // The app's own build, install and restart (#1258): they wait, gathered, for the next install.
+    if l.updates_app() {
+        parts.push(if me { "build and install Cue" } else { "builds and installs Cue" }.into());
+    }
+    if parts.is_empty() { String::new() } else { format!(", then {}", and_list(&parts, "and")) }
+}
+
+/// Line one: how an item is checked before it goes in.
+pub fn check_line(l: &Lands) -> String {
+    let names = check_names(l);
+    if names.is_empty() { "Not checked before it goes in.".into() } else { format!("Checked with {names}.") }
+}
+
+/// Line two: where finished work goes (`onto`: the branch it goes on, "" for main).
+pub fn goes_line(l: &Lands, onto: &str) -> String {
+    let into = if onto.is_empty() { "into the project".to_string() } else { format!("into the project's {onto} branch") };
+    let base = match l.how {
+        "pr" => "Then to GitHub as a pull request".to_string(),
+        "owner" => "Then it waits for you to commit it".to_string(),
+        _ => format!("Then {into}"),
+    };
+    let then = then_words(l, false);
+    let github = match (l.how, l.push) {
+        ("pr", _) => String::new(),
+        ("owner", _) => " Nothing goes to GitHub.".into(),
+        (_, "after") => ", and to GitHub.".into(),
+        (_, "ask") => ", and to GitHub once you say yes.".into(),
+        _ => ". Nothing goes to GitHub.".into(),
+    };
+    match github.as_str() {
+        "" => format!("{base}{then}."),
+        g if g.starts_with(' ') => format!("{base}{then}.{g}"),
+        g => format!("{base}{then}{g}"),
+    }
+}
+
+/// What each Ask me before kind is called in a plain line.
+fn ask_word(kind: &str) -> &'static str {
+    match kind {
+        "main" => "a push to main",
+        "push" => "any push",
+        "release" => "a release",
+        "deploy" => "a deploy",
+        "data" => "deleting anything",
+        _ => "changing files outside the project",
+    }
+}
+
+/// Line three: what it asks you about first (`asks`: its Ask me before kinds, desk/one_way.rs). A push to main is
+/// said by line two when work goes to GitHub at all, so it's left out here.
+pub fn asks_line(asks: &[&str]) -> String {
+    let words: Vec<String> = asks.iter().filter(|k| **k != "main").map(|k| ask_word(k).to_string()).collect();
+    if words.is_empty() { "Doesn't stop to ask you first.".into() } else { format!("Asks you before {}.", and_list(&words, "or")) }
+}
+
+/// The three lines Settings shows.
+pub fn lines(l: &Lands, onto: &str, asks: &[&str]) -> [String; 3] {
+    [check_line(l), goes_line(l, onto), asks_line(asks)]
+}
+
+/// The lead's first message on a new Desk: how it runs, in its own voice, then "Want it different? Just tell me."
+pub fn first_message(l: &Lands, onto: &str, asks: &[&str]) -> String {
+    let names = check_names(l);
+    let check = if names.is_empty() { "I don't check items before they go in".to_string() } else { format!("I check each item with {names}") };
+    let goes = goes_line(l, onto).replacen(&then_words(l, false), &then_words(l, true), 1);
+    // "Then into the project. Nothing goes to GitHub." → "then put it into the project here on this Mac. Nothing…"
+    let goes = goes.strip_prefix("Then ").unwrap_or(&goes);
+    let goes = match goes.strip_prefix("into ") {
+        Some(rest) => format!("put it into {}", rest.replacen("the project", "the project here on this Mac", 1)),
+        None => goes.to_string(),
+    };
+    let asks: Vec<String> = asks.iter().filter(|k| **k != "main").map(|k| ask_word(k).to_string()).collect();
+    let ask = if asks.is_empty() { String::new() } else { format!(" I'll ask you before {}.", and_list(&asks, "or")) };
+    format!("Ready. {check}, then {goes}{ask}\n\nWant it different? Just tell me.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::desk::lands::{defaults, Place};
+
+    fn repo() -> Lands {
+        let mut l = defaults(Place::Repo);
+        l.push = "never";
+        l.check = "command";
+        l.check_steps = vec!["[build] npm run build".into(), "[lint] npm run lint".into()];
+        l
+    }
+
+    #[test]
+    fn three_lines_say_check_where_and_asks() {
+        let l = repo();
+        assert_eq!(lines(&l, "", &["main", "release", "data"]), ["Checked with build and lint.".to_string(), "Then into the project. Nothing goes to GitHub.".into(), "Asks you before a release or deleting anything.".into()]);
+        let mut g = repo();
+        g.push = "after";
+        assert_eq!(goes_line(&g, ""), "Then into the project, and to GitHub.");
+        g.after = "command";
+        g.after_steps = vec!["[Deploy] ./deploy.sh".into()];
+        assert_eq!(goes_line(&g, "web"), "Then into the project's web branch, then deploys, and to GitHub.");
+        let mut n = defaults(Place::Repo);
+        n.push = "never";
+        assert_eq!(check_line(&n), "Not checked before it goes in.");
+        assert_eq!(asks_line(&["main"]), "Doesn't stop to ask you first.");
+    }
+
+    #[test]
+    fn first_message_is_two_sentences_then_tell_me() {
+        let m = first_message(&repo(), "", &["main", "release", "data"]);
+        assert_eq!(m, "Ready. I check each item with build and lint, then put it into the project here on this Mac. Nothing goes to GitHub. I'll ask you before a release or deleting anything.\n\nWant it different? Just tell me.");
+    }
+
+    #[test]
+    fn cues_own_install_is_said() {
+        let l = defaults(Place::Cue);
+        let mut l2 = defaults(Place::Cue);
+        l2.push = "never";
+        assert_eq!(goes_line(&l2, ""), "Then into the project, then builds and installs Cue. Nothing goes to GitHub.");
+        assert!(first_message(&l2, "", &["main"]).contains("then put it into the project here on this Mac, then build and install Cue. Nothing goes to GitHub."));
+        assert!(sends_off(&l2, &l), "asking before GitHub is still more GitHub");
+    }
+
+    #[test]
+    fn github_or_deploy_waits_others_dont() {
+        let before = repo();
+        let mut after = repo();
+        after.at_once = 2;
+        assert!(!sends_off(&before, &after));
+        after.push = "ask";
+        assert!(sends_off(&before, &after));
+        let mut pr = repo();
+        pr.how = "pr";
+        assert!(sends_off(&before, &pr));
+        assert!(!sends_off(&pr, &before), "stopping GitHub applies at once");
+        let mut dep = repo();
+        dep.after = "command";
+        dep.after_steps = vec!["[Deploy] fly deploy".into()];
+        assert!(sends_off(&before, &dep));
+    }
+}

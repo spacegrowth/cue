@@ -192,6 +192,21 @@ async function deskSendBack(id, key) {
 }
 /** Reopen on a closed item's page (#955): back on the Desk with one press, with the session that held it (a fresh
  *  one when that's closed or busy); what to change is written in its box once it's back. */
+/** Undo on a change the lead saved at once (#1258, "Done: … Undo" in its chat): what was there put back (desk_lands_undo
+ *  on the Desk shown), its line saying Undone. */
+const deskLandsUndone = new Set();
+/** The Desk whose change `id` Cue can still undo (its `lands_undo`), or undefined. */
+const deskLandsUndoDesk = (id) => (state.desk?.projects || []).find((d) => (d.lands_undo || []).includes(id))?.project;
+async function deskLandsUndo(id) {
+  const desk = deskLandsUndoDesk(id);
+  if (!id || !desk || deskLandsUndone.has(id)) return;
+  try {
+    await invoke("desk_lands_undo", { desk, id });
+    deskLandsUndone.add(id);
+    renderMain();
+  } catch (e) { toast(String(e)); }
+}
+
 async function deskReopenClosed(id) {
   deskCHowKeep.delete(id);
   try {
@@ -438,6 +453,7 @@ deskClicks({
   // Opened from All sessions (B2), its ‹ goes back there, its row lit, as a session's chat does.
   deskCrew: (el) => deskShow({ kind: "crew", lead: el.dataset.lead, agent: el.dataset.deskCrew, ...(deskOpen?.kind === "sessions" ? { from: { kind: "sessions", crew: [el.dataset.lead, el.dataset.deskCrew] } } : {}) }),
   deskBack: (el) => deskShow(el.dataset.deskBack ? { kind: "holder", sid: el.dataset.deskBack } : null),
+  deskLandsUndo: (el) => deskLandsUndo(el.dataset.deskLandsUndo),
   deskTab: (el) => { deskTab = el.dataset.deskTab; helperView = null; deskChatEnd = true; renderMain(); },
   // The lead chat's Show earlier and Hand-off note (#792, desk/earlier.js).
   deskEarlier: (el) => deskEarlierShow(el.closest("[data-desk-chat]")?.dataset.deskChat || deskSelection(), el.dataset.deskEarlier),

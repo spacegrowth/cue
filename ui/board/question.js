@@ -101,7 +101,10 @@ function questionHtml(it, attr = "data-pick") {
     // A Desk lead's change to how work lands with your own steps: its plain question, each step in a code block (#1217).
     const qtextHtml = it.desk && /→ your own steps: /.test(q.question || "") ? `<div class="qtext">${askQHtml(q.question)}</div>`
       : `<div class="qtext">${linkify(esc(q.question), sessBase(it.session_id))}${q.multiSelect && !head ? `<span class="dim"> · pick any</span>` : ""}</div>`;
-    return `<div class="qc-sec" role="${many ? "tabpanel" : "group"}">${head}${qtextHtml}<div class="qc-opts">${rows}</div>${yours}</div>`;
+    // A change that sends work off this Mac (#1258): how finished work goes now and after it, above its Yes and No.
+    const dl = it.desk && it.tool_input?.desk_lands, nowAfterHtml = dl?.now && dl?.after
+      ? `<div class="qc-d qc-now"><b>Now</b> ${esc(dl.now)}</div><div class="qc-d qc-after"><b>After</b> ${esc(dl.after)}</div>` : "";
+    return `<div class="qc-sec" role="${many ? "tabpanel" : "group"}">${head}${qtextHtml}${nowAfterHtml}<div class="qc-opts">${rows}</div>${yours}</div>`;
   };
   return `<div class="qc">${tabs}${qs.length ? sec(qs[lit], lit) : ""}</div>`;
 }

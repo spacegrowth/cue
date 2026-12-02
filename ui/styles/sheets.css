@@ -63,6 +63,19 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 /* A Desk's settings (lands.js). A choice not built yet is shown greyed, saying so. */
 .ld-scrim { z-index: 30; }
 .ld-dialog { width: min(760px, calc(100vw - 32px)); }
+/* The calm view (#1258): three plain lines, a box to tell the lead what to change, All settings quiet under it. */
+.ld-calm { width: min(520px, calc(100vw - 32px)); }
+.ld-lines { display: flex; flex-direction: column; padding: 6px 22px 4px; }
+.ld-ln { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: var(--type-body); line-height: 1.45; color: var(--ink); }
+.ld-ln:last-child { border-bottom: 0; }
+.ld-tell { display: flex; align-items: flex-end; gap: 8px; margin: 6px 22px 0; padding: 8px 8px 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
+.ld-tell:focus-within { border-color: var(--accent); }
+.ld-tell-box { flex: 1; min-width: 0; min-height: 44px; padding: 4px 0; border: 0; outline: 0; resize: none; background: none; color: var(--ink); font: inherit; font-size: var(--type-body); line-height: 1.45; }
+.ld-tell-box::placeholder { color: var(--muted); }
+.ld-tell .btn { min-height: 32px; }
+.ld-all-row { display: flex; justify-content: center; padding: 8px 22px 12px; }
+.ld-all { min-height: 32px; padding: 4px 10px; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--type-small); cursor: pointer; }
+.ld-all:hover, .ld-all:focus-visible { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 /* Option A of #904 (#913): tabs as Settings has, and rows as its rows are: a bold name and one line of help on the
    left, the choice on the right, a hairline between; narrow, the choice goes under its words. */
 .ld-tabs { margin-top: 0; flex-wrap: wrap; }
@@ -164,7 +177,7 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
    same rows are New Desk's steps (desk-landing.css). */
 .ld-q { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); min-width: 0; }
 .ld-q > .ld-seg { align-self: flex-start; max-width: 100%; }
-[data-ld-pane] > :last-child > .ld-q:last-child, .nd-sn .ld-q:last-child { border-bottom: 0; }
+[data-ld-pane] > :last-child > .ld-q:last-child { border-bottom: 0; }
 .ld-q > .ld-label { font-size: var(--type-body); line-height: 1.45; }
 .ld-rule { display: inline-block; margin-left: 8px; padding: 0 8px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 600; vertical-align: 1px; white-space: nowrap; }
 .ld-q > .ld-steps { border: 1px solid var(--line); border-radius: var(--radius-qp); padding: 5px 10px; }

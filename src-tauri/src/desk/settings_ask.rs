@@ -1,8 +1,8 @@
 //! The lead proposing a change to the Desk's other settings (#1227), as it does for how work lands (desk/lands.rs
 //! propose): the model new sessions start on, the machines they start on and how many items at once on each, the
 //! branch finished work goes on, and Away. Written as `LANDS: <part> -> <choice>` too, so the lead has one form and the
-//! lead chat hides it already (#1203). Nothing is saved here: the change is asked of you with the same Yes / No card,
-//! and only your yes saves it (desk/hub/lead/lands.rs), as the settings screen would.
+//! lead chat hides it already (#1203). Nothing is saved here: desk/hub/lead/lands.rs saves the change at once, as the
+//! settings screen would, with Undo (#1258); none of these sends work off this Mac, so none waits for your yes.
 
 use crate::desk::lands::Place;
 use serde_json::{json, Value};

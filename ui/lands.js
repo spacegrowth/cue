@@ -11,11 +11,16 @@ let lands = null;   // { desk, set: { where, how, check, after, push, at_once, c
 // Remove old working folders (#397, desk/hub/landing/copies.rs): looked at when you press it, listed with their size, removed
 // on a second press. `old`: null, { looking }, { list: { copies, kb } }, or { removing }.
 
-/** A Desk's one settings line (#417, #447), under its counts at the top left: what it asks before and how its work
- *  lands, then one "Change" that opens this screen. Only on a Desk run by a lead. */
+/** A Desk's one settings line (#417, #447), under its counts at the top left: where its finished work goes (#1258, the
+ *  second of its three lines), then one "Settings" that opens this screen. Without the lines, what it asks before and
+ *  how its work lands, as before. Only on a Desk run by a lead. */
 function deskSettingsLine(d) {
   if (!d?.lead || !(d.lands || d.ask_before?.project)) return "";
   const l = d.lands, ab = d.ask_before;
+  const open = l ? `data-lands-change="${esc(d.id || d.project)}"` : `data-ab-change="${esc(ab.project)}"`;
+  const btnHtml = `<button class="dk-ab-change" ${open}>Settings</button>`;
+  const goes = l?.lines?.[1];
+  if (goes) return `<span class="dk-ab"><span class="dk-ab-words">${esc(goes)}</span><span class="dk-ab-sep"> · </span>${btnHtml}</span>`;
   // Pushing to main is said once, by the push choice, when the Desk has one (#692).
   const push = l?.set?.push, skip = push ? ["main"] : [];
   const asks = ab?.project ? askBeforeWords(ab, skip) : "";
@@ -24,13 +29,14 @@ function deskSettingsLine(d) {
   // Landing on another machine (#1020) is said; This Mac, the usual, isn't.
   const on = d.machines?.lands_on ? `lands on ${d.machines.lands_on_label || d.machines.lands_on}` : "";
   const words = [sends, askWords, l?.summary ? `lands in ${l.summary}` : "", on].filter(Boolean).join(" · ");
-  const open = l ? `data-lands-change="${esc(d.id || d.project)}"` : `data-ab-change="${esc(ab.project)}"`;
   const said = words ? `<span class="dk-ab-words">${esc(words[0].toUpperCase() + words.slice(1))}</span><span class="dk-ab-sep"> · </span>` : "";
-  return `<span class="dk-ab">${said}<button class="dk-ab-change" ${open}>Change</button></span>`;
+  return `<span class="dk-ab">${said}${btnHtml}</span>`;
 }
 /** The push choice in a Desk's header line (#692). */
 const LANDS_PUSH_WORDS = { after: "Sends to GitHub right away", ask: "Asks before sending to GitHub", never: "Doesn't send to GitHub" };
-/** Open Desk `desk`'s settings, on tab `tab` (else the last one looked at). */
+/** Open Desk `desk`'s settings (#1258): its three lines and a box to tell its lead what to change, with All settings
+ *  under them for every tab. On tab `tab` (else the last one looked at), every tab at once; so too on a Desk without
+ *  its lines. */
 function landsChange(desk, tab) {
   const d = deskOf(desk), l = d?.lands;
   if (!l) return;
@@ -50,7 +56,7 @@ function landsChange(desk, tab) {
   // The machine its work lands on (#1020): "" for This Mac.
   const landsOn = d.machines?.lands_on ?? "";
   // Ask me first is on When it's done now (#943), opened in place.
-  lands = ldfInit({ desk, tab: tab === "ask" ? "done" : tab || landsTabLast, askOpen: tab === "ask", edit: {}, set: { ...l.set }, steps, ab, mach, model, landsOn });
+  lands = ldfInit({ desk, all: !!tab || !(l.lines || []).length, tab: tab === "ask" ? "done" : tab || landsTabLast, askOpen: tab === "ask", edit: {}, set: { ...l.set }, steps, ab, mach, model, landsOn });
   lands.ways = ldwInit(l);
   landsPlanRead(lands);
   lands.was = { ways: ldwCopy(lands.ways), set: { ...lands.set }, steps: { ...steps }, ticks: ab ? [...ab.stored] : null, mach: mach ? { list: [...mach.list], folders: { ...mach.folders }, at: { ...mach.at } } : null, model, landsOn };
@@ -217,9 +223,8 @@ document.addEventListener("change", (e) => {
   const f = document.querySelector(".ld-dialog .ld-foot");
   if (f) f.outerHTML = landsFoot();
 }, true);
-/** Option F of #943: each row a question, its choice, and one line of help for the choice picked. The same rows are
- *  New Desk's steps 2 to 4 (desk/home.js), so they draw from a model `m`: this screen's `lands`, or New Desk's `ndF`
- *  ({ set, steps, edit, ab, l, src }). Where it works and More keep their own words. */
+/** Option F of #943: each row a question, its choice, and one line of help for the choice picked. They draw from a
+ *  model `m`, this screen's `lands` ({ set, steps, edit, ab, l, src }). Where it works and More keep their own words. */
 const LD_TITLES = { where: "Each item works in", waits: "Items waiting on another start" };
 const LD_HELP = {
   where: { shared: "The project's own folder. The Desk commits only the item's own files.", copy: "Its own copy of the project, cut from main when it starts.", branch: "Its own branch in the project's folder, one item at a time." },
@@ -403,10 +408,10 @@ function ldfPick(m, part, key) {
   // Another branch for finished work needs copies Cue lands (#1190): back to main otherwise.
   if (!ldfOntoCan(m)) { s.onto = ""; m.ontoOpen = false; }
 }
-/** The model a click or a key in `t` is on: New Desk's while it's open around it, else this screen's. */
-const ldfOf = (t) => (typeof ndF !== "undefined" && ndF && t.closest?.(".nd")) ? ndF : lands && t.closest?.(".ld-dialog") ? lands : null;
+/** The model a click or a key in `t` is on: this screen's. */
+const ldfOf = (t) => (lands && t.closest?.(".ld-dialog") ? lands : null);
 /** Draw model `m` again after a change. */
-const ldfDraw = (m) => { if (m === lands) { lands.leaving = false; renderMain(); } else if (typeof ndDraw === "function") ndDraw(); };
+const ldfDraw = (m) => { if (m === lands) { lands.leaving = false; renderMain(); } };
 document.addEventListener("click", (e) => {
   const t = e.target, m = ldfOf(t);
   if (!m) return;
@@ -568,6 +573,15 @@ function landsHtml() {
   if (!l) { lands = null; return ""; }
   // Named as the Desk is: its settings are its own (#460).
   const name = d.name || (typeof projLabel === "function" ? projLabel(l.project) : l.project);
+  const headHtml = `<div class="sheet-head"><h3 class="move-title" id="ld-title">Settings for ${esc(name)}</h3><span class="grow"></span><kbd class="ld-esc" data-ld="close" role="button" aria-label="Close">Esc</kbd></div>`;
+  // The calm view (#1258): three plain lines, a box to tell the lead what to change, and All settings, quiet, under it.
+  if (!lands.all) {
+    const key = landsTellKey(lands.desk);
+    return `<div class="scrim ld-scrim" data-ld="scrim"><div class="sheet ld-dialog ld-calm" role="dialog" aria-labelledby="ld-title">${headHtml}
+      <div class="ld-lines">${(l.lines || []).map((t) => `<div class="ld-ln">${esc(t)}</div>`).join("")}</div>
+      <div class="ld-tell"><textarea class="ld-tell-box" data-text="${esc(key)}" rows="2" placeholder="Tell the lead what to change…" aria-label="Tell the lead what to change">${esc(draft(key).text)}</textarea><button class="btn primary" data-ld="tell">Send</button></div>
+      <div class="ld-all-row"><button class="ld-all" data-ld="all">All settings</button></div></div></div>`;
+  }
   const part = (k) => { const p = l.parts.find((x) => x.key === k); return p ? landsPart(p) : ""; };
   const tabs = LD_TABS;
   const tab = tabs.some(([k]) => k === lands.tab) ? lands.tab : "tests";
@@ -584,11 +598,23 @@ function landsHtml() {
   // As Settings is (sheets.js settingsSheet): a sheet, its title and Esc on one line, its tabs under it; a click
   // outside or Esc closes it (#447). Option A of #904 (#913).
   return `<div class="scrim ld-scrim" data-ld="scrim"><div class="sheet ld-dialog" role="dialog" aria-labelledby="ld-title">
-    <div class="sheet-head"><h3 class="move-title" id="ld-title">Settings for ${esc(name)}</h3><span class="grow"></span><kbd class="ld-esc" data-ld="close" role="button" aria-label="Close">Esc</kbd></div>
+    ${headHtml}
     <div class="set-tabs seg ld-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" class="${tab === k ? "on" : ""}" aria-selected="${tab === k}" data-ld-tab="${k}">${t}</button>`).join("")}</div>
     <div class="ld-hint ld-intro">Kept in Cue, not in the project. Save keeps what you changed on every tab.</div>
     <div class="sheet-body" data-ld-pane="${tab}">${landsPlanWarn()}${pane}</div>${landsFoot()}</div></div>`;
 }
+/** The calm view's box, one per Desk: what you typed stays while the sheet is open again. */
+const landsTellKey = (desk) => `ld-tell:${desk}`;
+/** Send what's in the box to the Desk's lead, as the lead's own box sends it; the sheet closes on the lead's chat. */
+function landsTell() {
+  const a = lands, d = a && deskOf(a.desk), key = a && landsTellKey(a.desk);
+  if (!d || !draft(key).text.trim()) return;
+  lands = null;
+  view = "desk"; deskSelect(d.id || d.project); deskOpen = null; deskPick = null; deskTab = "lead"; deskChatEnd = true;
+  deskSendLead({ project: d.project }, key, draft(key).text.trim());
+}
+// Enter in the box sends it, as in the lead's own box; ⇧↵ a new line.
+BOX_OWNERS.push({ owns: (key) => key.startsWith("ld-tell:"), send: () => landsTell() });
 /** Save and Cancel under the screen; leaving with changes unsaved asks there first. */
 function landsFoot() {
   const a = lands, changed = landsChanged(a);
@@ -751,6 +777,8 @@ document.addEventListener("click", (e) => {
   else if (act === "old-no") lands.old = null;
   else if (act === "close" || act === "scrim") return landsLeave();
   else if (act === "save") return landsSave();
+  else if (act === "tell") return landsTell();
+  else if (act === "all") lands.all = true;
   else if (act === "cancel" || act === "discard") { if (!lands.busy) lands = null; }
   else if (act === "stay") lands.leaving = false;
   renderMain();

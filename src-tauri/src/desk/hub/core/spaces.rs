@@ -85,6 +85,8 @@ impl Hub {
             });
             Ok(eligible)
         })?;
+        // Its lead's changes kept for Undo (#1258) go with it.
+        crate::desk::hub::lead::lands::undo_forget(id);
         self.changed();
         Ok(eligible)
     }

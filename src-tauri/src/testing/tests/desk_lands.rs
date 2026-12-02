@@ -265,10 +265,18 @@ fn a_check_of_your_own_sees_main_moved_since_the_item_started() {
     assert!(!git(&dir, &["worktree", "list"]).contains("/checks/"), "its copy removed after");
 }
 
-/// The lead changes how work lands only through you (#381): its LANDS line is a Yes / No ask naming the change, nothing
-/// is saved before your yes, a no leaves it, a yes saves it; and it can never turn off the push ask.
+/// The id of the last change the lead saved at once (#1258), from Cue's "Done: …" to it: its Undo's.
+fn done_id(w: &World, lead: &str, words: &str) -> String {
+    let said = super::desk::sent_to(w, lead).into_iter().rev().find(|t| t.starts_with(&format!("Done: {words}"))).unwrap_or_else(|| panic!("not done: {words}: {:?}", super::desk::sent_to(w, lead)));
+    said.split("(change ").nth(1).and_then(|r| r.split(')').next()).unwrap().to_string()
+}
+
+/// The lead changes how work lands for you (#381, #1258): a change that keeps work on this Mac is saved at once, the
+/// lead told it's done, and Undo puts back exactly what was there (once, and not after it changed again); one that
+/// sends work off it (a deploy) is a Yes / No card naming it, with how finished work goes now and after, nothing saved
+/// before your yes; and the lead can never turn off the push ask.
 #[test]
-fn the_leads_change_waits_for_your_yes() {
+fn the_leads_change_applies_at_once_unless_it_sends_work_off_this_mac() {
     let w = World::new();
     crate::logs::repos::known_now(&w.home().to_string_lossy());
     let (_h, project) = super::desk::holder(&w);
@@ -285,37 +293,55 @@ fn the_leads_change_waits_for_your_yes() {
         w.settle();
         w.advance(1000);
     };
-    // No: nothing changes.
-    ends(&w, &l, "Sure, I'll ask.\nLANDS: after -> command | steps: make deploy | why: the user asked");
+    // A deploy after landing waits: asked, with how finished work goes now and after. No: nothing changes.
+    ends(&w, &l, "Sure.\nLANDS: after -> command | steps: make deploy | why: the user asked");
     let ask = card(&w).expect("asked");
     assert!(ask.to_string().contains(&format!("Change how work lands on {project}: after landing → your own steps: make deploy?")), "{ask}");
+    let lands = &ask["tool_input"]["desk_lands"];
+    assert_eq!(lands["now"], "Then it waits for you to commit it. Nothing goes to GitHub.", "{lands}");
+    assert_eq!(lands["after"], "Then it waits for you to commit it, then deploys. Nothing goes to GitHub.", "{lands}");
     assert_eq!(now(&w)["after"], "nothing", "nothing saved before your answer");
     answer(&w, ask["id"].as_str().unwrap(), "No");
     assert_eq!(now(&w)["after"], "nothing");
     assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.contains("The user said no")));
-    // Yes: saved, and the Desk shows it.
+    // A check of your own keeps work here: saved at once, nothing asked, the lead told it's done.
     ends(&w, &l, "LANDS: check -> command | steps: npm test | tail -5 ;; cd web; npm run lint | why: the user asked");
-    let ask = card(&w).expect("asked");
-    answer(&w, ask["id"].as_str().unwrap(), "Yes");
+    assert!(card(&w).is_none(), "not asked");
     assert_eq!((now(&w)["check"].clone(), now(&w)["check_steps"].clone()), (json!("command"), json!(["npm test | tail -5", "cd web; npm run lint"])));
-    // Steps that push are never asked: a push always asks first.
+    let id = done_id(&w, &l, "check → your own steps");
+    // Undo: back as it was, the lead told; a second Undo is refused.
+    w.hub().desk_lands_undo(&project, &id).unwrap();
+    assert_eq!((now(&w)["check"].clone(), now(&w)["check_steps"].clone()), (json!("none"), json!([])));
+    assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("The user undid: check → your own steps") && t.contains(&id)));
+    assert!(w.hub().desk_lands_undo(&project, &id).is_err(), "undone once");
+    // Changed again since on the settings screen: its Undo is refused, the newer setting kept.
+    ends(&w, &l, "LANDS: at once -> 2 | why: the user asked");
+    assert_eq!(now(&w)["at_once"], 2);
+    let id = done_id(&w, &l, "items at once → 2");
+    let live = |w: &World| super::desk::desk(w, &project)["lands_undo"].clone();
+    assert_eq!(live(&w), json!([id.clone()]), "the window offers its Undo");
+    w.hub().desk_lands_set(&project, &json!({ "at_once": 4 })).unwrap();
+    assert_eq!(live(&w), json!([]), "no Undo offered once it changed since");
+    assert!(w.hub().desk_lands_undo(&project, &id).is_err());
+    assert_eq!(now(&w)["at_once"], 4);
+
+    // Steps that push are never saved: a push always asks first.
     ends(&w, &l, "LANDS: after -> command | steps: npm run build ;; git push origin main | why: faster");
     assert!(card(&w).is_none(), "not asked");
     assert_eq!(now(&w)["after"], "nothing");
     assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: after -> command") && t.contains("Steps can't push; a push always asks you first")));
-    assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.contains("The user said yes")));
-    // A push after each landing is never asked: the lead is told why.
+    // A push after each landing is never the lead's: it's told why.
     ends(&w, &l, "LANDS: push -> after | why: faster");
     assert!(card(&w).is_none(), "not asked");
     assert_eq!(now(&w)["push"], "ask");
     assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: push -> after") && t.contains("keeps asking")));
 }
 
-/// The lead changes any Desk setting only through you (#1227): the model for new sessions, where they start, how many
-/// at once on a machine, the branch finished work goes on, and Away, each on the same Yes / No card, saved on your yes
-/// where the settings screen saves it and shown there; a no leaves it. Two changes in one reply are both asked.
+/// The lead changes any Desk setting for you (#1227, #1258): the model for new sessions, where they start, how many at
+/// once on a machine, the branch finished work goes on, and Away, each saved at once where the settings screen saves
+/// it, with Undo; two in one reply are both saved. Work going to GitHub where it didn't still waits for your yes.
 #[test]
-fn the_leads_change_to_any_desk_setting_waits_for_your_yes() {
+fn the_leads_change_to_any_desk_setting_applies_at_once() {
     let w = World::new();
     // A git project: items working in copies of their own (the branch change below) need one.
     super::team::main_repo(&w);
@@ -326,55 +352,56 @@ fn the_leads_change_to_any_desk_setting_waits_for_your_yes() {
     crate::desk::machine_pref::save(&project, "box", Some("~/code/cue")).unwrap();
     crate::desk::machine_pref::save(&project, "", None).unwrap();
     let cards = |w: &World| -> Vec<Value> { w.snapshot().cards_of(&l).into_iter().filter(|c| !c["tool_input"]["desk_lands"].is_null()).cloned().collect() };
-    let asked = |w: &World, q: &str| cards(w).into_iter().find(|c| c.to_string().contains(q)).unwrap_or_else(|| panic!("not asked: {q}: {:?}", cards(w)));
-    let answer = |w: &World, card: &Value, a: &str| {
-        w.hub().respond(card["id"].as_str().unwrap(), crate::model::Decision { behavior: "allow".into(), answers: Some(json!({ "q": a })), ..Default::default() });
-        w.settle();
-        w.advance(1000);
-    };
     let view = |w: &World| super::desk::desk(w, &project);
     let pref = || crate::desk::machine_pref::of(&project);
 
-    // Model and machines in one reply: both asked, neither saved before your answer.
-    ends(&w, &l, "I'll ask.\nLANDS: model -> opus | why: the user asked\nLANDS: machines -> this Mac, box | why: the user asked");
-    let model = asked(&w, &format!("Change {project}'s Desk settings: model for new sessions → Opus?"));
-    let machines = asked(&w, &format!("Change {project}'s Desk settings: new sessions start on → this Mac, box"));
-    assert_eq!(view(&w)["model"], "", "nothing saved before your answer");
-    assert!(pref().machines.is_empty());
-    answer(&w, &model, "Yes");
+    // Model and machines in one reply: both saved, nothing asked.
+    ends(&w, &l, "On it.\nLANDS: model -> opus | why: the user asked\nLANDS: machines -> this Mac, box | why: the user asked");
+    assert!(cards(&w).is_empty(), "nothing asked: {:?}", cards(&w));
     assert_eq!(view(&w)["model"], "opus", "shown on the settings screen");
-    answer(&w, &machines, "No");
-    assert!(pref().machines.is_empty(), "a no leaves it");
-    assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.contains("The user said no to changing") && t.contains("Desk settings")));
-    ends(&w, &l, "LANDS: machines -> this Mac, box | why: asked again");
-    answer(&w, &asked(&w, "new sessions start on → this Mac, box"), "Yes");
     assert_eq!(pref().machines, vec![String::new(), "box".to_string()]);
+    let model = done_id(&w, &l, "model for new sessions → Opus");
+    let machines = done_id(&w, &l, "new sessions start on → this Mac, box");
+    w.hub().desk_lands_undo(&project, &model).unwrap();
+    assert_eq!(view(&w)["model"], "", "undone: Claude Code's pick again");
+    w.hub().desk_lands_undo(&project, &machines).unwrap();
+    assert!(pref().machines.is_empty(), "undone: as it was");
 
     // How many at once on a machine.
     ends(&w, &l, "LANDS: at once on box -> 5 | why: the user asked");
-    answer(&w, &asked(&w, "items at once on box → 5"), "Yes");
     assert_eq!(pref().at_once("box"), 5);
 
-    // The branch finished work goes on: refused while items work in the shared folder, asked once they have copies.
+    // The branch finished work goes on: refused while items work in the shared folder, saved once they have copies.
     w.hub().desk_lands_set(&project, &json!({ "where": "shared" })).unwrap();
     ends(&w, &l, "LANDS: branch -> web | why: the user asked");
     assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: branch -> web") && t.contains("its own copy")));
-    w.hub().desk_lands_set(&project, &json!({ "where": "copy", "how": "squash" })).unwrap();
+    w.hub().desk_lands_set(&project, &json!({ "where": "copy", "how": "squash", "push": "never" })).unwrap();
     ends(&w, &l, "LANDS: branch -> web | why: the user asked");
-    let card = asked(&w, &format!("Change how work lands on {project}: finished work goes on → the web branch?"));
-    assert_eq!(view(&w)["lands"]["set"]["onto"], "", "main until your yes");
-    answer(&w, &card, "Yes");
     assert_eq!(view(&w)["lands"]["set"]["onto"], "web");
     assert_eq!(view(&w)["lands"]["set"]["where"], "copy", "the rest of how work lands kept");
 
-    // Away, with a spending limit.
+    // Away, with a spending limit; its Undo turns it off again.
     ends(&w, &l, "LANDS: away -> on $20 | why: the user is going out");
-    let card = asked(&w, "Away → on, until $20 is spent");
-    assert_eq!(view(&w)["away"]["on"], false);
-    answer(&w, &card, "Yes");
     assert_eq!((view(&w)["away"]["on"].clone(), view(&w)["away"]["budget"].clone()), (json!(true), json!(20.0)));
+    w.hub().desk_lands_undo(&project, &done_id(&w, &l, "Away → on")).unwrap();
+    assert_eq!(view(&w)["away"]["on"], false);
 
-    // A machine Cue doesn't have is never asked: the lead is told why.
+    // Sending finished work to GitHub where nothing went: a Yes / No card, now and after in plain words.
+    ends(&w, &l, "LANDS: push -> ask | why: the user asked");
+    let card = cards(&w).into_iter().next().expect("asked");
+    assert!(card.to_string().contains(&format!("Change how work lands on {project}: send finished work to GitHub → ask me first?")), "{card}");
+    assert_eq!(card["tool_input"]["desk_lands"]["now"], "Then into the project's web branch. Nothing goes to GitHub.");
+    assert_eq!(card["tool_input"]["desk_lands"]["after"], "Then into the project's web branch, and to GitHub once you say yes.");
+    assert_eq!(view(&w)["lands"]["set"]["push"], "never", "not before your yes");
+    // A change saved at once while it waits is kept by its yes: only the part asked changes.
+    ends(&w, &l, "LANDS: at once -> 2 | why: the user asked");
+    assert_eq!(view(&w)["lands"]["set"]["at_once"], 2);
+    w.hub().respond(card["id"].as_str().unwrap(), crate::model::Decision { behavior: "allow".into(), answers: Some(json!({ "q": "Yes" })), ..Default::default() });
+    w.settle();
+    assert_eq!(view(&w)["lands"]["set"]["push"], "ask");
+    assert_eq!(view(&w)["lands"]["set"]["at_once"], 2, "the change saved meanwhile kept");
+
+    // A machine Cue doesn't have is never saved: the lead is told why.
     ends(&w, &l, "LANDS: machines -> nowhere | why: x");
     assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: machines -> nowhere") && t.contains("no machine called nowhere")));
 }
@@ -512,4 +539,39 @@ fn merge_stops_on_your_name_in_one_of_its_commits() {
     let it = item(&w, &project, "Header jumps");
     assert_eq!(it["finish"]["step"], "word", "{it}");
     assert!(it["latest"].as_str().unwrap_or_default().contains("\"Zorvan\""), "{it}");
+}
+
+/// #1258: a new Desk is ready at once. New Desk's setting is saved before its lead starts, nothing going to GitHub
+/// unless it says so, and the lead is told to open with Cue's two sentences on how it runs, word for word.
+#[test]
+fn a_new_desk_saves_its_setting_first_and_its_lead_opens_with_how_it_runs() {
+    let w = World::new();
+    super::team::main_repo(&w);
+    crate::logs::repos::known_now(&w.home().to_string_lossy());
+    let home = w.home().to_string_lossy().to_string();
+    let r = crate::desk::hub::lead::desk_start_on_lands(w.hub(), "", &home, true, Some("Fresh"), crate::hosted::Agent::Claude, None, Some(&json!({ "check": "command", "check_steps": ["[build] make"] }))).unwrap();
+    let id = r["id"].as_str().unwrap().to_string();
+    let set = desk_of(&w, &id)["lands"]["set"].clone();
+    assert_eq!((set["push"].clone(), set["check"].clone()), (json!("never"), json!("command")), "{set}");
+    let first = "Ready. I check each item with build, then put it into the project here on this Mac. Nothing goes to GitHub.";
+    let sent: Vec<String> = w.hosted.sent().into_iter().map(|(_, t)| t).collect();
+    assert!(sent.iter().any(|t| t.contains(first) && t.contains("Want it different? Just tell me.") && t.contains("word for word")), "{sent:?}");
+    // Deleted, its changes kept for Undo go with it.
+    let lead = r["sid"].as_str().unwrap().to_string();
+    ends(&w, &lead, "LANDS: at once -> 2 | why: the user asked");
+    let undo = done_id(&w, &lead, "items at once → 2");
+    assert_eq!(crate::desk::hub::lead::lands::undo_ids(&id), vec![undo]);
+    w.hub().desk_delete(&id).unwrap();
+    assert!(crate::desk::hub::lead::lands::undo_ids(&id).is_empty());
+    // Given a push, it's kept.
+    let r = crate::desk::hub::lead::desk_start_on_lands(w.hub(), "", &home, true, Some("Pushes"), crate::hosted::Agent::Claude, None, Some(&json!({ "push": "ask" }))).unwrap();
+    assert_eq!(desk_of(&w, r["id"].as_str().unwrap())["lands"]["set"]["push"], "ask");
+    // A deploy the look found isn't saved at once: the lead sets it in its first turn, on your yes (#1258).
+    let r = crate::desk::hub::lead::desk_start_on_lands(w.hub(), "", &home, true, Some("Deploys"), crate::hosted::Agent::Claude, None, Some(&json!({ "after": "command", "after_steps": ["fly deploy"] }))).unwrap();
+    assert_eq!(desk_of(&w, r["id"].as_str().unwrap())["lands"]["set"]["after"], "nothing");
+    let sent: Vec<String> = w.hosted.sent().into_iter().map(|(_, t)| t).collect();
+    assert!(sent.iter().any(|t| t.contains("LANDS: after -> command | steps: fly deploy")), "{sent:?}");
+    // A setting that can't be saved: no Desk is left behind without a lead.
+    assert!(crate::desk::hub::lead::desk_start_on_lands(w.hub(), "", &home, true, Some("Refused"), crate::hosted::Agent::Claude, None, Some(&json!({ "at_once": 99 }))).is_err());
+    assert!(!w.hub().read(|st| st.desk.spaces.values().any(|d| d.name == "Refused")), "taken back out");
 }

@@ -37,16 +37,20 @@ pub(crate) async fn desk_lead_before(hub: State<'_, Arc<Hub>>, project: String, 
 }
 
 /// A new Desk in `folder` (Desk home's + New Desk, + New's Start a Desk), on `machine` when given (#1020): the folder's project, its lead a new
-/// session Cue starts there. Every call creates an independent Desk. Returns { id, project: id, sid }.
+/// session Cue starts there. Every call creates an independent Desk. `lands`: New Desk's setting (#1258), as
+/// desk_lands_set takes it, saved before the lead starts; push is "never" unless it says otherwise. Returns
+/// { id, project: id, sid }.
 #[tauri::command]
-pub(crate) async fn desk_start(hub: State<'_, Arc<Hub>>, folder: String, trust: Option<bool>, name: Option<String>, agent: Option<String>, machine: Option<String>, model: Option<String>) -> Result<serde_json::Value, String> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn desk_start(hub: State<'_, Arc<Hub>>, folder: String, trust: Option<bool>, name: Option<String>, agent: Option<String>, machine: Option<String>, model: Option<String>, lands: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
     let agent = match agent.as_deref() {
         None => crate::hosted::Agent::Claude,
         Some(a) => crate::hosted::Agent::named(a).ok_or_else(|| format!("unknown agent: {a}"))?,
     };
     // On another machine (#1020): the Desk is made for that folder there, and lands there.
     let machine = machine.unwrap_or_default();
-    with_hub(&hub, move |h| crate::desk::hub::lead::desk_start_on_model(h, &machine, &folder, trust.unwrap_or(false), name.as_deref(), agent, model.as_deref())).await?
+    let lands = lands.unwrap_or_else(|| serde_json::json!({}));
+    with_hub(&hub, move |h| crate::desk::hub::lead::desk_start_on_lands(h, &machine, &folder, trust.unwrap_or(false), name.as_deref(), agent, model.as_deref(), Some(&lands))).await?
 }
 
 /// Closed Desk `id` opened again (New Desk's "Reopen <name>", #1183): its lead back, here or on its machine.
@@ -327,4 +331,11 @@ pub(crate) async fn desk_calls_keep(hub: State<'_, Arc<Hub>>, ids: Vec<String>) 
 #[tauri::command]
 pub(crate) async fn desk_undo(hub: State<'_, Arc<Hub>>, decision_id: String, answer: Option<String>) -> Result<String, String> {
     with_hub(&hub, move |h| h.desk_undo_with(&decision_id, answer.as_deref().unwrap_or(""))).await?
+}
+
+/// Undo on a change the Desk's lead saved at once (#1258; its line "Done: … Undo" in the lead's chat): what was there
+/// put back. `id`: the change's ("lands-…"). Returns the change's words.
+#[tauri::command]
+pub(crate) async fn desk_lands_undo(hub: State<'_, Arc<Hub>>, desk: String, id: String) -> Result<String, String> {
+    with_hub(&hub, move |h| h.desk_lands_undo(&desk, &id)).await?
 }

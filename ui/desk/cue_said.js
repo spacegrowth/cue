@@ -61,6 +61,9 @@ const CUE_MSGS = [
   [cueRe(String.raw`^Cue asked .+? before routing #ID to (.+?), which isn't on the Desk\. The answer: (.*?)\. #`), (m) => ({ verb: "Told", id: m[1], what: `not routed to ${m[2]}: answer ${cueQ(m[3], 60)}` }), "Routed"],
   [cueRe(String.raw`^.+? said yes: (.+?) is on the Desk now, and Cue routed #ID`), (m) => ({ verb: "Told", id: m[2], what: `routed to ${m[1]} (a yes)` }), "Routed"],
   [cueRe(String.raw`^.+? said yes, but Cue couldn't route #ID to (.+?)\. ([^\n]*)`), (m) => ({ verb: "Told", id: m[1], what: `not routed to ${m[2]}: ${cueQ(m[3], 70)}` }), "Not routed"],
+  // A change the lead saved at once (#1258, desk/hub/lead/lands.rs desk_lands_apply): Undo on its line; and its undo.
+  [/^Done: (.+?)\. Saved at once, as the user asked[^\n]*\(change ([\w-]+)\)/, (m) => ({ verb: "Told", what: `Done: ${m[1]}`, undo: m[2], next: "Saved now; Undo puts back what was there" }), "Done"],
+  [/^The user undid: (.+?)\. It's back as it was/, (m) => ({ verb: "Told", what: `Undone: ${m[1]}`, by: "You", next: "Back as it was" }), "Undone"],
   [/^(?:Not asked: LANDS: .+|.+? said (?:no to changing how|yes: how|yes, but how) work lands on .+)/, (m, t) => ({ verb: "Told", what: cueCut(t.split("\n")[0], 90) }), "Landing"],
   [/^The owner is away: Cue didn't show them (this ASK|these ASKs)|^.+? is away: Cue didn't show them (this ASK|these ASKs)/, (m, t) => ({ verb: "Asked", what: "decide the open ASKs yourself (away)", more: cueMore(cueLines(t).filter((l) => l.startsWith("- ")).length, "ASK"), said: cueLines(t).filter((l) => l.startsWith("- ")).map((l) => l.slice(2)).join("\n"), label: "Its ASKs", next: "The lead decides them itself while you're away" }), "Away"],
   // A later pass before Away (#612): only what changed since the last one.

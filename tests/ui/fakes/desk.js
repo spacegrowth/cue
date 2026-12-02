@@ -75,6 +75,15 @@ CueBridge.area("desk", (w) => {
     desk_old_copies_list: ({ desk: id }) => deskOf(id).old_copies || { copies: [], kb: 0 },
     // What runs (desk/lands_plan.rs, #1128): a Desk's `lands_plan` in the world, as the hub resolves it; else its own
     // way's steps from its setting, each from this Desk's settings, nothing missing.
+    // Undo on a change the lead saved at once (#1258, desk/hub/lead/lands.rs desk_lands_undo): the change's words.
+    // Only one its Desk still has (`lands_undo`), which then has it no more.
+    desk_lands_undo: ({ desk: id, id: change }) => {
+      const d = deskOf(id);
+      if (!(d.lands_undo || []).includes(change)) throw "That change can't be undone any more.";
+      d.lands_undo = d.lands_undo.filter((x) => x !== change);
+      w.changed();
+      return "undone";
+    },
     desk_lands_plan: ({ desk: id }) => {
       const d = deskOf(id), set = d.lands?.set || {};
       if (d.lands_plan) return d.lands_plan;

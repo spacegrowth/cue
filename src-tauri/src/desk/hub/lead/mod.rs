@@ -35,8 +35,84 @@ fn hello(project: &str) -> String {
     format!("You run {project}'s Desk now. Say so in one line, then hand out anything not given out yet.")
 }
 
+/// What a brand-new Desk's first lead is told (#1258): to open with Cue's two sentences on how the Desk runs
+/// (desk/plain.rs first_message), word for word, so you see how it runs before anything else.
+fn first_hello(h: &Hub, project: &str) -> String {
+    let (name, workspace, remote) = h.read(|st| (st.desk.name_of(project).to_string(), st.desk.project_of(project).to_string(), st.desk.spaces.get(project).is_some_and(|d| !d.machine.is_empty())));
+    // A Desk on another machine is a repository there; its folder is never looked at here.
+    let place = if remote { crate::desk::lands::Place::Repo } else { crate::desk::lands::place_of(&h.desk_folder(project).unwrap_or_default()) };
+    let c = crate::config::load();
+    let lands = crate::desk::lands::of_in(&c, project, place);
+    let onto = crate::desk::lands::stored(&c, project).and_then(|s| s.get("onto")).and_then(serde_json::Value::as_str).unwrap_or("").trim().to_string();
+    let first = crate::desk::plain::first_message(&lands, &onto, &crate::desk::one_way::kinds_in(&c, &workspace));
+    // What New Desk's look found runs after a change lands here (a deploy, #1258): the lead sets it itself at start, so
+    // every machine's sessions get the same queue instead of improvising, and it waits for the user's yes as any change
+    // that sends work off this Mac does.
+    let found = found_after().lock().map(|mut m| m.remove(project)).ok().flatten().unwrap_or_default();
+    let set_found = if found.is_empty() {
+        String::new()
+    } else {
+        let steps = found.join(crate::desk::lands::STEP_SEP);
+        format!("\n\nThis project runs these after each change lands: {}. Right after that message, set them as this Desk's after landing on its own line, so they run for every item wherever it works (the user is asked Yes / No, as for any deploy):\nLANDS: after -> command | steps: {steps} | why: found in this project; runs after each change lands", found.join(", "))
+    };
+    format!("You run {name}'s Desk now, a new one. Your first message is exactly these words, word for word, nothing before or after them:\n\n{first}{set_found}\n\nThen hand out anything not given out yet.")
+}
+
+/// After-landing steps New Desk's look found that send work off this Mac (a deploy), per new Desk: kept out of what's
+/// saved at once and handed to its lead's first turn to set (`first_hello`), so they wait for your yes.
+fn found_after() -> &'static std::sync::Mutex<std::collections::HashMap<String, Vec<String>>> {
+    static FOUND: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>> = std::sync::OnceLock::new();
+    FOUND.get_or_init(Default::default)
+}
+
+/// `first_lands`, the new Desk `id` taken back out when its setting can't be saved: no Desk left without a lead.
+fn first_lands_or_back(h: &Hub, id: &str, lands: Option<&serde_json::Value>) -> Result<(), String> {
+    first_lands(h, id, lands).inspect_err(|_| {
+        if let Err(e) = h.desk_delete(id) {
+            eprintln!("cue: desk: a new Desk whose setting wasn't saved stays: {e}");
+        }
+    })
+}
+
+/// What a lead is told as it starts: a brand-new Desk's `first_hello`, else `hello`.
+fn hello_for(h: &Hub, project: &str, fresh: bool) -> String {
+    if fresh { first_hello(h, project) } else { hello(&h.desk_name(project)) }
+}
+
+/// A new Desk's setting from New Desk (`lands`, as desk_lands_set takes it), saved before its lead starts so its first
+/// message says how it really runs. Nothing goes to GitHub on a new Desk until you say so: push is "never" unless
+/// given.
+fn first_lands(h: &Hub, id: &str, lands: Option<&serde_json::Value>) -> Result<(), String> {
+    let Some(given) = lands else { return Ok(()) };
+    let mut set = given.clone();
+    if !set.is_object() {
+        set = serde_json::json!({});
+    }
+    // After-landing steps found that aren't the app's own install (#1258): a deploy, set by the lead at start on your
+    // yes, not here. The app's own build and install stay, so the install queue keeps working.
+    if set.get("after").and_then(serde_json::Value::as_str) == Some("command") {
+        let steps: Vec<String> = set.get("after_steps").and_then(serde_json::Value::as_array).map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        let (own, found): (Vec<String>, Vec<String>) = steps.into_iter().partition(|s| crate::desk::lands::app_step(s));
+        if !found.is_empty() {
+            if let Ok(mut m) = found_after().lock() {
+                m.insert(id.to_string(), found);
+            }
+            if own.is_empty() {
+                set.as_object_mut().map(|o| (o.remove("after"), o.remove("after_steps")));
+            } else {
+                set["after_steps"] = serde_json::json!(own);
+            }
+        }
+    }
+    let stored = crate::desk::lands::stored(&crate::config::load(), id).is_some_and(|s| s.get("push").is_some());
+    if set.get("push").is_none() && !stored {
+        set["push"] = serde_json::json!("never");
+    }
+    h.desk_lands_set(id, &set).map(drop)
+}
+
 pub(crate) fn desk_set_lead_with(h: &Arc<Hub>, project: &str, sid: Option<&str>, trust: bool) -> Result<serde_json::Value, String> {
-    set_lead(h, project, sid, trust, None, crate::hosted::Agent::Claude)
+    set_lead(h, project, sid, trust, None, crate::hosted::Agent::Claude, false)
 }
 
 pub(crate) fn desk_start_named(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>) -> Result<serde_json::Value, String> {
@@ -68,9 +144,16 @@ pub(crate) fn desk_start_on(h: &Arc<Hub>, machine: &str, folder: &str, trust: bo
 /// `desk_start_on` with the model picked in New Desk (#1192), None for none: the lead starts on it and the Desk keeps
 /// it as its default.
 pub(crate) fn desk_start_on_model(h: &Arc<Hub>, machine: &str, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>) -> Result<serde_json::Value, String> {
+    desk_start_on_lands(h, machine, folder, trust, name, agent, model, None)
+}
+
+/// `desk_start_on_model` with New Desk's setting (#1258): `lands` saved before the lead starts (desk_lands_set's
+/// shape), push "never" unless it's given; None leaves the defaults.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn desk_start_on_lands(h: &Arc<Hub>, machine: &str, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>, lands: Option<&serde_json::Value>) -> Result<serde_json::Value, String> {
     let machine = machine.trim();
     if machine.is_empty() {
-        return desk_start_with_agent_model(h, folder, trust, name, agent, model);
+        return desk_start_here(h, folder, trust, name, agent, model, lands);
     }
     let m = crate::machines::get(machine).ok_or_else(|| format!("Cue has no machine called {machine}"))?;
     let shown = crate::machines::display_name(&m.name);
@@ -90,17 +173,18 @@ pub(crate) fn desk_start_on_model(h: &Arc<Hub>, machine: &str, folder: &str, tru
     // Its sessions there start in that folder too.
     crate::desk::machine_pref::remember(&id, &m.name, &dir);
     pick_model(&id, model)?;
-    let r = start_lead_on(h, &id, trust, &m.name, dir, agent)?;
+    first_lands_or_back(h, &id, lands)?;
+    let r = start_lead_on(h, &id, trust, &m.name, dir, agent, true)?;
     Ok(serde_json::json!({ "id": id, "project": id, "sid": r }))
 }
 
 /// A new lead for Desk `project` started in `dir` on `machine`, as `set_lead` starts one here.
-fn start_lead_on(h: &Arc<Hub>, project: &str, trust: bool, machine: &str, dir: String, agent: crate::hosted::Agent) -> Result<String, String> {
+fn start_lead_on(h: &Arc<Hub>, project: &str, trust: bool, machine: &str, dir: String, agent: crate::hosted::Agent, fresh: bool) -> Result<String, String> {
     h.desk_claim_start(project)?;
     let claim = DeskStart::new(h, project);
     let name = h.desk_lead_name(project);
     let (summary, _) = h.desk_summary(project, "", agent != crate::hosted::Agent::Claude);
-    let message = desk_message(&summary, &hello(&h.desk_name(project)));
+    let message = desk_message(&summary, &hello_for(h, project, fresh));
     let opts = StartOpts { trust, desk_lead: project.to_string(), machine: machine.to_string(), extra: lead_model_flag(h, project, agent), ..Default::default() };
     h.cue_says(&message, crate::sessions::Kind::HandOff);
     let started = crate::hub::start_hosted(h, agent, &dir, &message, &name, &opts, &[]).and_then(|v| v["session_id"].as_str().filter(|s| !s.is_empty()).map(str::to_string).ok_or_else(|| "it started without a session id".into()));
@@ -117,6 +201,11 @@ pub(crate) fn desk_start_with_agent(h: &Arc<Hub>, folder: &str, trust: bool, nam
 
 /// `desk_start_with_agent` with the model picked in New Desk (#1192), None for none.
 pub(crate) fn desk_start_with_agent_model(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>) -> Result<serde_json::Value, String> {
+    desk_start_here(h, folder, trust, name, agent, model, None)
+}
+
+/// A new Desk on this Mac, with New Desk's model and setting (`desk_start_on_lands`).
+fn desk_start_here(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, agent: crate::hosted::Agent, model: Option<&str>, lands: Option<&serde_json::Value>) -> Result<serde_json::Value, String> {
     let dir = expand_home(folder);
     if dir.is_empty() || !std::path::Path::new(&dir).is_dir() {
         return Err(format!("no such folder: {}", folder.trim()));
@@ -132,7 +221,8 @@ pub(crate) fn desk_start_with_agent_model(h: &Arc<Hub>, folder: &str, trust: boo
     let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace, folder: dir.clone(), machine_folders: Default::default(), machine: String::new() };
     h.desk_put_space(space)?;
     pick_model(&id, model)?;
-    let result = set_lead(h, &id, None, trust, Some(dir), agent);
+    first_lands_or_back(h, &id, lands)?;
+    let result = set_lead(h, &id, None, trust, Some(dir), agent, true);
     let r = result?;
     Ok(serde_json::json!({ "id": id, "project": id, "sid": r["sid"] }))
 }
@@ -155,7 +245,7 @@ pub(crate) fn desk_reopen_closed_model(h: &Arc<Hub>, id: &str, trust: bool, agen
         return reopen(h, id, trust, (!folder.is_empty()).then_some(folder), agent);
     }
     h.desk_reopen(id)?;
-    let r = start_lead_on(h, id, trust, &machine, folder, agent)?;
+    let r = start_lead_on(h, id, trust, &machine, folder, agent, false)?;
     Ok(serde_json::json!({ "id": id, "project": id, "sid": r }))
 }
 
@@ -165,8 +255,8 @@ fn reopen(h: &Arc<Hub>, id: &str, trust: bool, dir: Option<String>, agent: crate
     h.desk_reopen(id)?;
     let last = h.desk_lead_sid(id).filter(|sid| h.desk_lead_candidate(id, sid).is_ok());
     let r = match last.as_deref() {
-        Some(sid) => set_lead(h, id, Some(sid), trust, None, agent).or_else(|_| set_lead(h, id, None, trust, dir, agent)),
-        None => set_lead(h, id, None, trust, dir, agent),
+        Some(sid) => set_lead(h, id, Some(sid), trust, None, agent, false).or_else(|_| set_lead(h, id, None, trust, dir, agent, false)),
+        None => set_lead(h, id, None, trust, dir, agent, false),
     }?;
     Ok(serde_json::json!({ "id": id, "project": id, "sid": r["sid"] }))
 }
@@ -179,8 +269,9 @@ fn expand_home(p: &str) -> String {
     }
 }
 
-/// `desk_set_lead_with`, a new lead started in `dir` when given (else in a folder of the project's sessions).
-fn set_lead(h: &Arc<Hub>, project: &str, sid: Option<&str>, trust: bool, dir: Option<String>, agent: crate::hosted::Agent) -> Result<serde_json::Value, String> {
+/// `desk_set_lead_with`, a new lead started in `dir` when given (else in a folder of the project's sessions). `fresh`:
+/// the Desk is brand new, its lead opening with how it runs (`first_hello`).
+fn set_lead(h: &Arc<Hub>, project: &str, sid: Option<&str>, trust: bool, dir: Option<String>, agent: crate::hosted::Agent, fresh: bool) -> Result<serde_json::Value, String> {
     if project.trim().is_empty() {
         return Err("no project".into());
     }
@@ -205,7 +296,7 @@ fn set_lead(h: &Arc<Hub>, project: &str, sid: Option<&str>, trust: bool, dir: Op
     let made = match &picked {
         None => {
             let name = h.desk_lead_name(project);
-            start(h, project, &name, trust, dir.clone(), agent).map(|sid| (sid, name))
+            start(h, project, &name, trust, dir.clone(), agent, fresh).map(|sid| (sid, name))
         }
         Some((sid, name, state)) => take_on(h, project, sid, name, state).map(|_| (sid.to_string(), name.clone())),
     };
@@ -265,11 +356,11 @@ pub(super) fn resume(h: &Arc<Hub>, sid: &str, message: &str) -> Result<String, S
 
 /// A new hosted lead for `project` named `name`, started in the project's folder with the Desk and a hello
 /// (its instructions come with its system prompt): its id.
-fn start(h: &Arc<Hub>, project: &str, name: &str, trust: bool, dir: Option<String>, agent: crate::hosted::Agent) -> Result<String, String> {
+fn start(h: &Arc<Hub>, project: &str, name: &str, trust: bool, dir: Option<String>, agent: crate::hosted::Agent, fresh: bool) -> Result<String, String> {
     let dir = dir.or_else(|| h.desk_folder(project)).ok_or_else(|| format!("no folder known for {project}: start a session there first"))?;
     // Claude receives the Desk instructions as a system prompt; other agents need them in the first message.
     let (summary, _) = h.desk_summary(project, "", agent != crate::hosted::Agent::Claude);
-    let message = desk_message(&summary, &hello(&h.desk_name(project)));
+    let message = desk_message(&summary, &hello_for(h, project, fresh));
     // On the Desk's default model (#1192), as its new sessions start.
     let opts = StartOpts { trust, desk_lead: project.to_string(), extra: lead_model_flag(h, project, agent), ..Default::default() };
     h.cue_says(&message, crate::sessions::Kind::HandOff);

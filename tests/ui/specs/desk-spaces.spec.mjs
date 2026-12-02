@@ -3,13 +3,9 @@ import { test, expect, deskAllSessions } from "./cue.mjs";
 // The Desk's name: since 692dc421 the lead's chat has no Desk name over it, so the open Desk is named in the top bar's
 // Desks chip (the one lit as open, pinned or not); its sessions list (All N sessions) heads with it too.
 const deskTitle = (page) => page.locator(".top .hv-chip.hot .hv-cn");
-// Since b19698047d the new-Desk sheet is four steps and a Ready page: Next on each, then Start Desk on Ready.
+// Since #1258 the new-Desk sheet is one page: Start Desk starts it.
 async function startDesk(page) {
-  const sheet = page.locator(".nd"), go = sheet.locator('[type="submit"]');
-  for (const step of ["Step 2 of 4 · Tests and checks", "Step 3 of 4 · When it's done", "Step 4 of 4 · Crew", "Ready"]) {
-    await go.click();
-    await expect(sheet.locator(".nd-prog-t")).toHaveText(step);
-  }
+  const go = page.locator(".nd").locator('[type="submit"]');
   await expect(go).toHaveText("Start Desk");
   await go.click();
 }
@@ -234,7 +230,6 @@ test("New Desk's Folder filters as you type, completes paths with Tab, and the b
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(folder).toHaveValue("~/code/api-tools/cli");
-  await expect(page.locator(".nd .nd-prog-t")).toContainText("Step 1 of 4");
   await expect(name).toHaveAttribute("placeholder", "cli-feature");
   await expect(name).toHaveValue("");
   await folder.press("ArrowDown");
@@ -255,9 +250,9 @@ test("New Desk's Folder filters as you type, completes paths with Tab, and the b
   await expect(page.locator(".nd-drop")).toHaveCount(0);
 });
 
-// #1183: the name typed in New Desk's step 1 is the Desk's, through all four steps: what Start Desk sends, the top bar,
-// the Desks menu and its lead. Changing the folder afterwards keeps it.
-test("the name typed in New Desk is the created Desk's name, after every step", async ({ cue, page }) => {
+// #1183: the name typed in New Desk is the Desk's: what Start Desk sends, the top bar, the Desks menu and its lead.
+// Changing the folder afterwards keeps it.
+test("the name typed in New Desk is the created Desk's name", async ({ cue, page }) => {
   await cue.open("desk");
   await page.locator('.switch-view [data-view="desk"]').click();
   await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
@@ -269,11 +264,8 @@ test("the name typed in New Desk is the created Desk's name, after every step", 
   await page.locator(".nd-drop [data-nd-at]").first().click();
   await folder.fill("/work/cue");
   await expect(name).toHaveValue("my-desk");
-  // Every step, then Ready says it, and Start Desk sends it.
+  // Start Desk sends it.
   const go = page.locator(".nd-acts [type=submit]");
-  for (const n of [1, 2, 3, 4]) { await expect(page.locator(".nd-prog-t")).toContainText(n === 1 ? "Step 1 of 4" : `Step ${n} of 4`); await go.click(); }
-  await expect(page.locator(".nd-who")).toContainText("my-desk ·");
-  await expect(page.locator("#nd-title")).toHaveText("New Desk: my-desk");
   await expect(go).toHaveText("Start Desk");
   await go.click();
   await cue.called("desk_start", { folder: "/work/cue", name: "my-desk" });
@@ -285,9 +277,9 @@ test("the name typed in New Desk is the created Desk's name, after every step", 
   expect(await page.evaluate((p) => state.desk.projects.find((d) => d.project === p)?.lead?.name, id)).toBe("my-desk-lead");
 });
 
-// #1183: Name starts empty, never filled in from the folder; its hint is "<folder's last part>-feature", and Next waits
+// #1183: Name starts empty, never filled in from the folder; its hint is "<folder's last part>-feature", and Start Desk waits
 // for a name. Folder's suggestions are paths, never a Desk or its name.
-test("New Desk's Name starts empty with a hint from the folder, and Next waits for a name", async ({ cue, page }) => {
+test("New Desk's Name starts empty with a hint from the folder, and Start Desk waits for a name", async ({ cue, page }) => {
   await cue.open("desk");
   await page.locator('.switch-view [data-view="desk"]').click();
   await page.locator('.top [data-hv-menu="desks"]').click(); await page.locator(".top .hv-menu [data-hv-desk-home]").click();
@@ -335,8 +327,8 @@ test("two New Desks on one folder are two Desks", async ({ cue, page }) => {
   expect(open).toEqual([["my-desk", "/work/cue", false], ["my-other-desk", "/work/cue", false]]);
 });
 
-// #1183: a closed Desk on the folder isn't reused: Next makes a new Desk, and only its Reopen opens it again, as it was.
-test("a closed Desk on the folder: Next makes a new Desk, Reopen opens the closed one", async ({ cue, page }) => {
+// #1183: a closed Desk on the folder isn't reused: Start Desk makes a new Desk, and only its Reopen opens it again, as it was.
+test("a closed Desk on the folder: Start Desk makes a new Desk, Reopen opens the closed one", async ({ cue, page }) => {
   await cue.open("desk");
   await page.locator('.switch-view [data-view="desk"]').click();
   await cue.change((st) => { const d = st.desk.projects[0]; d.name = "Old desk"; d.folder = "/work/cue"; d.closed = true; });
@@ -348,7 +340,7 @@ test("a closed Desk on the folder: Next makes a new Desk, Reopen opens the close
   await expect(reopen).toHaveCount(0);
   await folder.fill("/work/cue");
   await expect(reopen).toHaveText("Reopen Old desk");
-  await expect(page.locator(".nd-reopen")).toContainText("Next starts a new one");
+  await expect(page.locator(".nd-reopen")).toContainText("Start Desk starts a new one");
   await page.locator("#nd-name").fill("my-desk");
   await startDesk(page);
   await cue.called("desk_start", { folder: "/work/cue", name: "my-desk" });
@@ -391,15 +383,13 @@ test("New Desk's Model: the Desk starts on the model picked, and its settings' N
   await page.locator("#nd-folder").fill("/work/cue");
   await page.locator("#nd-name").fill("on-sonnet");
   const go = sheet.locator('[type="submit"]');
-  for (const n of [1, 2, 3, 4]) { await expect(sheet.locator(".nd-prog-t")).toContainText(`Step ${n} of 4`); await go.click(); }
-  // Ready names it after the agent.
-  await expect(sheet.locator(".nd-who")).toHaveText("on-sonnet · /work/cue · Claude Code · sonnet");
   await go.click();
   await cue.called("desk_start", { folder: "/work/cue", name: "on-sonnet", agent: "claude", model: "sonnet" });
   await expect(sheet).toHaveCount(0);
   await deskAllSessions(page);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
+  if (await dlg.locator("[data-ld=all]").count()) await dlg.locator("[data-ld=all]").click();
   await dlg.locator('[data-ld-tab="where"]').click();
   await expect(dlg.locator('[data-ld-sec="model"] .ld-label')).toHaveText("New sessions start on");
   await expect(dlg.locator("[data-ld-model]")).toHaveValue("sonnet");
