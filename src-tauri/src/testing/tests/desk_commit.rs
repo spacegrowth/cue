@@ -270,6 +270,78 @@ fn a_file_another_session_is_editing_is_left_out_and_the_rest_lands_at_once() {
     assert!(shown["finish"]["without"].as_array().unwrap().iter().any(|p| p.as_str().unwrap().ends_with("b.txt")), "{shown}");
 }
 
+/// An item whose crew wrote a.txt and b.txt, said DONE while "tidier" is at work running `commands` (each with b.txt's
+/// path for `{b}`, notes.txt's for `{n}`), after `change` was done to b.txt: (repo, project).
+fn done_while_tidier_runs(w: &World, commands: &[&str], change: impl Fn(&std::path::Path)) -> (std::path::PathBuf, String) {
+    let (dir, project, _) = done_with(w, |_, _, _| {}, |w, h, dir| {
+        let f = |n: &str| dir.join(n).to_string_lossy().to_string();
+        says(w, h, writes("toolu_A", "agentA", "fixer", &[f("a.txt"), f("b.txt")]));
+        // What the item's session wrote, in its words.
+        log(w, h).tool_use("toolu_wb", "Write", json!({ "file_path": f("b.txt"), "content": "fixer wrote this\n" }));
+        let opts = StartOpts { hosted: true, perm: "auto".into(), ..Default::default() };
+        let r = start_session_with(w.hub(), "claude", &w.home().to_string_lossy(), "tidy b", "tidier", &opts).unwrap();
+        let o = r["session_id"].as_str().unwrap().to_string();
+        w.hosted_says(&o, HostedEvent::Taken { text: "tidy b".into() });
+        w.advance(1000);
+        for (n, c) in commands.iter().enumerate() {
+            log(w, &o).tool_use(&format!("toolu_t{n}"), "Bash", json!({ "command": c.replace("{b}", &f("b.txt")).replace("{n}", &f("notes.txt")) }));
+        }
+        change(dir);
+        w.settle();
+    });
+    (dir, project)
+}
+
+/// A session at work that only read a file the item changed (`sed -n`, `git show`, a copy of it to another file)
+/// doesn't keep it out of the item's commit (#1253: #1251's left out four of its files).
+#[test]
+fn a_file_another_session_only_read_lands_with_the_item() {
+    let w = World::new();
+    let reads = ["sed -n 1,5p {b}", "git show HEAD:{b} | head", "cat {b} > {n}"];
+    let (dir, project) = done_while_tidier_runs(&w, &reads, |_| {});
+    let shown = item(&w, &project, "Header jumps");
+    assert_eq!(git(&dir, &["show", "--name-only", "--format=", "HEAD"]).trim(), "a.txt\nb.txt", "read only: b.txt lands with it: {shown}");
+    assert!(shown["finish"]["without"].as_array().is_none_or(|a| a.is_empty()), "{shown}");
+}
+
+/// One whose own change (a shell command's, its text in its words) is still in the file keeps it out (#1253).
+#[test]
+fn a_file_another_session_still_changes_is_left_out() {
+    let w = World::new();
+    let (dir, project) = done_while_tidier_runs(&w, &["sed -i '' 's/fixer wrote this/tidied by hand/' {b}"], |dir| std::fs::write(dir.join("b.txt"), "tidied by hand\n").unwrap());
+    let shown = item(&w, &project, "Header jumps");
+    assert_eq!(git(&dir, &["show", "--name-only", "--format=", "HEAD"]).trim(), "a.txt", "tidier's change is in b.txt: {shown}");
+    assert!(shown["finish"]["without"].as_array().unwrap().iter().any(|p| p.as_str().unwrap().ends_with("b.txt")), "{shown}");
+}
+
+/// The item's session runs its scripts from a folder inside the project (`cd src` and a relative path, as #1258's
+/// did in src-tauri/src) while another session's own changes sit uncommitted in the shared folder: every file the
+/// item changed lands, the other session's stay where they are and aren't named as left out (#1253).
+#[test]
+fn files_changed_from_a_folder_inside_the_project_land_and_another_sessions_stay() {
+    let w = World::new();
+    let (dir, project, _) = done_with(&w, |_, _, _| {}, |w, h, dir| {
+        // The test repository ignores what it doesn't list: src/ and other.txt are listed here.
+        let ignore = std::fs::read_to_string(dir.join(".gitignore")).unwrap();
+        std::fs::write(dir.join(".gitignore"), format!("{ignore}!src/\n!src/**\n!other.txt\n")).unwrap();
+        git(dir, &["commit", "-qam", "src and other.txt are seen"]);
+        std::fs::create_dir_all(dir.join("src/desk")).unwrap();
+        std::fs::write(dir.join("a.txt"), "edited at the top\n").unwrap();
+        std::fs::write(dir.join("src/desk/lands.rs"), "fn saved_under_its_project() {}\n").unwrap();
+        let sub = dir.join("src").to_string_lossy().to_string();
+        log(w, h).tool_use("toolu_1", "Edit", json!({ "file_path": dir.join("a.txt") }))
+            .entry(json!({ "type": "assistant", "cwd": sub, "message": { "content": [{ "type": "tool_use", "id": "toolu_2", "name": "Bash",
+                "input": { "command": "python3 - <<'E'\np='desk/lands.rs'; s=open(p).read()\nopen(p,'w').write('fn saved_under_its_project() {}\\n')\nE" } }] } }));
+        // Another session's own work, uncommitted in the same folder.
+        std::fs::write(dir.join("other.txt"), "someone else's half-done work\n").unwrap();
+    });
+    let shown = item(&w, &project, "Header jumps");
+    assert_eq!(shown["state"], "to_check", "{shown}");
+    assert_eq!(git(&dir, &["show", "--name-only", "--format=", "HEAD"]).trim(), "a.txt\nsrc/desk/lands.rs", "both of its files: {shown}");
+    assert!(git(&dir, &["status", "--porcelain"]).contains("other.txt"), "the other session's file stays, uncommitted");
+    assert!(shown["finish"]["without"].as_array().is_none_or(|a| a.is_empty()), "nothing of its own left out: {shown}");
+}
+
 #[test]
 fn undo_on_a_done_item_puts_it_back_to_check_and_its_commit_stays() {
     let w = World::new();

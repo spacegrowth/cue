@@ -100,6 +100,9 @@ pub fn edited_between_named(path: &str, from: u64, until: u64) -> Vec<(String, b
         if at < from || at >= until {
             continue;
         }
+        // A relative path is taken in the folder this line ran in, when it says (#1253: #1258's holder ran its
+        // scripts in src-tauri/src, and desk/lands.rs read as the project's own desk/lands.rs left three files out).
+        let here = e.get("cwd").and_then(Value::as_str).filter(|c| c.starts_with('/')).map(|c| c.trim_end_matches('/').to_string());
         for b in e.pointer("/message/content").and_then(Value::as_array).into_iter().flatten().filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_use")) {
             let input = &b["input"];
             let (files, named) = match b.get("name").and_then(Value::as_str).unwrap_or("") {
@@ -107,7 +110,11 @@ pub fn edited_between_named(path: &str, from: u64, until: u64) -> Vec<(String, b
                 "Bash" => (input.get("command").and_then(Value::as_str).map(|c| [crate::logs::shell_writes::writes(c), script_writes_in(c)].concat()).unwrap_or_default(), false),
                 _ => (vec![], false),
             };
-            for f in files.into_iter().filter(|f| !f.trim().is_empty()) {
+            let files = files.into_iter().map(|f| match &here {
+                Some(dir) if !f.starts_with('/') => format!("{dir}/{}", f.trim_start_matches("./")),
+                _ => f,
+            });
+            for f in files.filter(|f| !f.trim().is_empty()) {
                 match out.iter_mut().find(|(o, _)| *o == f) {
                     Some(o) => o.1 |= named,
                     None => out.push((f, named)),
@@ -226,6 +233,27 @@ mod tests {
         let edit = "python3 - <<'EOF'\np='src/hub/desk.rs'\ns=open(p).read()\nopen(p,'w').write(s.replace('a b', 'x'))\nopen(\"ui/desk.js\", \"w\")\nEOF";
         assert_eq!(script_writes(edit), ["src/hub/desk.rs", "ui/desk.js"]);
         assert!(script_writes("python3 -c \"print(open('src/hub/desk.rs').read())\"").is_empty());
+    }
+
+    /// A relative path a command names is taken in the folder its log line ran in (#1253: #1258's holder ran its
+    /// scripts in src-tauri/src); without one, as the command said it.
+    #[test]
+    fn a_shell_write_is_taken_in_the_folder_its_line_ran_in() {
+        let dir = std::env::temp_dir().join(format!("cue-edits-cwd-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let log = dir.join("s.jsonl");
+        let line = |cwd: Option<&str>, cmd: &str| {
+            let mut e = serde_json::json!({ "type": "assistant", "timestamp": "2026-12-02T11:17:06Z", "message": { "content": [{ "type": "tool_use", "name": "Bash", "input": { "command": cmd } }] } });
+            if let Some(c) = cwd {
+                e["cwd"] = c.into();
+            }
+            e.to_string()
+        };
+        let script = "python3 - <<'E'\np='desk/lands.rs'; s=open(p).read()\nopen(p,'w').write(s)\nE";
+        std::fs::write(&log, [line(Some("/r/src-tauri/src"), script), line(Some("/r"), "echo x > ./top.txt"), line(None, "echo y > bare.txt")].join("\n") + "\n").unwrap();
+        let got: Vec<String> = super::edited_between(&log.to_string_lossy(), 0, u64::MAX);
+        assert_eq!(got, ["/r/src-tauri/src/desk/lands.rs", "/r/top.txt", "bare.txt"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

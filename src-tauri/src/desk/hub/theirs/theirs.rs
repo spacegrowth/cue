@@ -10,6 +10,7 @@
 use crate::desk::hub::prelude::*;
 use crate::desk::DeskItem;
 use crate::desk::hub::landing::commit::SOMEONE_ELSE as SOMEONE;
+use crate::desk::hub::theirs::by_hunk::{sent_by, Sent};
 use crate::desk::hub::theirs::theirs_log::{read_edits, so_far_kept};
 
 /// One change a session made to a file: when, who (as the Desk shows it), and what. `old`/`new` are an Edit's
@@ -116,7 +117,7 @@ fn known_of(s: &crate::sessions::Session) -> Known {
 }
 
 /// The agent logs of `log`, as paths.
-fn agents_of(log: &str) -> Vec<String> {
+pub(crate) fn agents_of(log: &str) -> Vec<String> {
     crate::logs::steps::agent_logs(log).into_iter().map(|p| p.to_string_lossy().into_owned()).collect()
 }
 
@@ -155,12 +156,7 @@ impl Hub {
         if wanted.is_empty() {
             return Theirs::default();
         }
-        let mut mine_ids: Vec<String> = it.former_holders.clone();
-        if let Some(h) = it.holder.as_ref() {
-            mine_ids.push(h.sid.clone());
-            mine_ids.push(h.to().to_string());
-        }
-        mine_ids.retain(|i| !i.is_empty());
+        let mine_ids = mine_ids(it);
         // Live first, then ended.
         let mut known: Vec<Known> = self.read(|st| {
             st.sessions.iter().map(known_of)
@@ -234,6 +230,51 @@ impl Hub {
         }
         (keep, parts, mixed)
     }
+}
+
+/// The ids of `it`'s own sessions: its holder (and the lead of a crew member holding it) and its former holders.
+pub(crate) fn mine_ids(it: &DeskItem) -> Vec<String> {
+    let mut ids: Vec<String> = it.former_holders.clone();
+    ids.extend(it.held_before.iter().map(|(sid, _, _)| sid.clone()));
+    if let Some(h) = it.holder.as_ref() {
+        ids.push(h.sid.clone());
+        ids.push(h.to().to_string());
+    }
+    ids.retain(|i| !i.is_empty());
+    ids.dedup();
+    ids
+}
+
+/// Whether `path` in `folder` still has a change of the sessions that sent `their` (#1253), the item's own sessions
+/// having sent `mine` (`by_hunk::theirs_left`): a file they only read (`sed -n`, `git show`, a script that names it), or
+/// changed and undid, has none. None when git can't say (no repository).
+pub(crate) fn change_left(folder: &str, path: &str, their: &Sent, mine: &Sent) -> Option<bool> {
+    let git = |args: &[&str]| crate::desk::hub::landing::git::git("", folder, &[], args);
+    let diff = git(&["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", path])?;
+    if diff.trim().is_empty() {
+        return Some(false);
+    }
+    let rel = path.trim_start_matches("./");
+    let head = git(&["show", &format!("HEAD:./{rel}")]).unwrap_or_default();
+    let now = std::fs::read_to_string(format!("{}/{rel}", folder.trim_end_matches('/'))).unwrap_or_default();
+    Some(crate::desk::hub::theirs::by_hunk::theirs_left(&head, &now, &diff, mine, their))
+}
+
+/// Whether a change of theirs Cue only guessed (from a shell command's words) is surely not in `path` (#1253): the
+/// item's own words (`mine`) hold every part of the file's change since HEAD, and theirs hold none of it that the
+/// item's sessions didn't send after them. A file they only read, or changed and put back, then isn't theirs. When
+/// their words can't be read or the change can't be told by its lines, it stays theirs.
+pub(crate) fn not_theirs(folder: &str, path: &str, their: &Sent, mine: &Sent) -> bool {
+    let git = |args: &[&str]| crate::desk::hub::landing::git::git("", folder, &[], args);
+    let Some(diff) = git(&["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", path]) else { return false };
+    if diff.trim().is_empty() {
+        return true;
+    }
+    let rel = path.trim_start_matches("./");
+    let head = git(&["show", &format!("HEAD:./{rel}")]).unwrap_or_default();
+    let Ok(now) = std::fs::read_to_string(format!("{}/{rel}", folder.trim_end_matches('/'))) else { return false };
+    let by_hunk = crate::desk::hub::theirs::by_hunk::theirs_left;
+    crate::desk::hub::theirs::by_hunk::holds_every_hunk(&head, &now, &diff, mine) && !by_hunk(&head, &now, &diff, mine, their)
 }
 
 impl Hub {
@@ -329,21 +370,11 @@ pub(crate) fn hunk_since(theirs: &Theirs, folder: &str, path: &str) -> u64 {
 }
 
 /// Whether what the other sessions that changed `path` sent from `since` on holds a line (one worth telling by) of
-/// its change since HEAD.
+/// its change since HEAD that the item's own sessions didn't send after them (`change_left`).
 fn their_lines_left(theirs: &Theirs, folder: &str, path: &str, since: u64) -> bool {
     let abs = format!("{}/{path}", folder.trim_end_matches('/'));
-    let Some(diff) = crate::desk::hub::landing::git::git("", folder, &[], &["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", path]) else { return false };
-    let lines: Vec<&str> = diff.lines()
-        .filter(|l| !l.starts_with("+++") && !l.starts_with("---"))
-        .filter_map(|l| l.strip_prefix('+').or_else(|| l.strip_prefix('-')))
-        .map(str::trim)
-        .filter(|l| crate::desk::hub::theirs::by_hunk::telling(l))
-        .collect();
-    if lines.is_empty() {
-        return false;
-    }
-    let sent = crate::desk::hub::theirs::by_hunk::sent_text(&theirs.logs_of(&abs), since);
-    lines.iter().any(|l| sent.contains(l))
+    let their = sent_by(&theirs.logs_of(&abs), since);
+    change_left(folder, path, &their, &sent_by(&theirs.mine_logs, since)).unwrap_or(false)
 }
 
 /// `now` with `edits` (newest first) taken out: None when none of them is in it, Err(who) when one can't be.
@@ -412,6 +443,90 @@ mod tests {
         let write = TheirEdit { blind: true, ..edit(5, "", "") };
         assert_eq!(take_out("z", "", &[&write], 1), Err("tidier".into()));
         assert_eq!(take_out("z", "", &[&write], 9), Ok(None), "written before its last commit");
+    }
+
+    /// A Claude Code log of shell commands, each (time, command), in `dir`.
+    fn log_of(dir: &std::path::Path, name: &str, cmds: &[(&str, &str)]) -> String {
+        let lines: Vec<String> = cmds.iter().map(|(at, c)| serde_json::json!({
+            "type": "assistant",
+            "timestamp": at,
+            "message": { "role": "assistant", "content": [{ "type": "tool_use", "name": "Bash", "input": { "command": c } }] },
+        }).to_string()).collect();
+        let path = dir.join(name);
+        std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    /// Another session's claim on a file counts only while a change of theirs is still in it (#1253: #1251's commit
+    /// left out four of its files): not when they only read it, nor when they changed it and undid that and the
+    /// item's session wrote the same lines after; a change of theirs still there does count.
+    #[test]
+    fn only_a_change_still_there_is_another_sessions() {
+        let dir = std::env::temp_dir().join(format!("cue-theirs-left-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let git = |args: &[&str]| assert!(std::process::Command::new(crate::safe_git::git_bin()).arg("-C").arg(&dir).args(args).output().unwrap().status.success(), "{args:?}");
+        git(&["init", "-q"]);
+        git(&["config", "user.email", "t@example.com"]);
+        git(&["config", "user.name", "T"]);
+        std::fs::write(dir.join("a.rs"), "fn a() {\n    one();\n}\n\nfn b() {\n    two();\n}\n").unwrap();
+        git(&["add", "a.rs"]);
+        git(&["commit", "-q", "-m", "a"]);
+        let folder = dir.to_string_lossy().into_owned();
+        let sent = |log: &str| super::sent_by(&[log.to_string()], 0);
+        let (t1, t1b, t2, t3) = ("2026-12-01T10:00:00Z", "2026-12-01T10:00:01Z", "2026-12-01T10:01:00Z", "2026-12-01T10:02:00Z");
+        // The item's session adds a line to fn a.
+        std::fs::write(dir.join("a.rs"), "fn a() {\n    one();\n    pipe_made_closed();\n}\n\nfn b() {\n    two();\n}\n").unwrap();
+        let mine = log_of(&dir, "mine.jsonl", &[(t2, "python3 - <<'E'\np='a.rs'; s=open(p).read()\nopen(p,'w').write(s.replace('one();\\n', 'one();\\n    pipe_made_closed();\\n'))\nE")]);
+        let left = |theirs: &str| Some(!super::not_theirs(&folder, "a.rs", &sent(theirs), &sent(&mine)));
+        // Only read: sed -n, git show, cat.
+        let reader = log_of(&dir, "reader.jsonl", &[(t1, "sed -n 1,20p a.rs"), (t1, "git show HEAD:a.rs | grep one"), (t3, "cat a.rs")]);
+        assert_eq!(left(&reader), Some(false), "a file only read isn't theirs");
+        // Wrote the same line first, then put the file back; the item's session wrote it after.
+        let undone = log_of(&dir, "undone.jsonl", &[(t1, "python3 - <<'E'\np='a.rs'; s=open(p).read()\nopen(p,'w').write(s.replace('one();\\n', 'one();\\n    pipe_made_closed();\\n'))\nE"), (t1b, "git show HEAD:a.rs > a.rs")]);
+        assert_eq!(left(&undone), Some(false), "a change undone and written again by the item's session isn't theirs");
+        // A change of theirs still there: fn b's line.
+        std::fs::write(dir.join("a.rs"), "fn a() {\n    one();\n    pipe_made_closed();\n}\n\nfn b() {\n    two_by_them();\n}\n").unwrap();
+        let other = log_of(&dir, "other.jsonl", &[(t3, "sed -i '' 's/two();/two_by_them();/' a.rs")]);
+        assert_eq!(left(&other), Some(true), "their change is still in it");
+        // Back as it was committed: nobody's change is in it.
+        git(&["checkout", "-q", "--", "a.rs"]);
+        assert_eq!(left(&other), Some(false), "unchanged since HEAD");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// #1263's case (334b9ea left out core/view.rs and main stopped building): another session's shell change made
+    /// before the file's last commit, its words holding a line the item's session wrote again after, isn't still in
+    /// the file: the file is the item's. Had the item's session never sent that line, it would still count.
+    #[test]
+    fn an_older_change_whose_lines_the_items_session_wrote_after_isnt_theirs() {
+        let dir = std::env::temp_dir().join(format!("cue-theirs-older-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let git = |args: &[&str]| assert!(std::process::Command::new(crate::safe_git::git_bin()).arg("-C").arg(&dir).args(args)
+            .env("GIT_COMMITTER_DATE", "@2000 +0000").env("GIT_AUTHOR_DATE", "@2000 +0000").output().unwrap().status.success(), "{args:?}");
+        git(&["init", "-q"]);
+        git(&["config", "user.email", "t@example.com"]);
+        git(&["config", "user.name", "T"]);
+        std::fs::write(dir.join("view.rs"), "fn view() {\n    rows();\n}\n").unwrap();
+        git(&["add", "view.rs"]);
+        git(&["commit", "-q", "-m", "view"]);
+        std::fs::write(dir.join("view.rs"), "fn view() {\n    rows();\n    settings_as_questions();\n}\n").unwrap();
+        let folder = dir.to_string_lossy().into_owned();
+        let script = "python3 - <<'E'\np='view.rs'; s=open(p).read()\nopen(p,'w').write(s.replace('rows();\\n', 'rows();\\n    settings_as_questions();\\n'))\nE";
+        // Theirs at 00:25 (before the commit at 00:33:20), the item's at 00:50.
+        let their = log_of(&dir, "their.jsonl", &[("1970-01-01T00:25:00Z", script)]);
+        let mine = log_of(&dir, "mine.jsonl", &[("1970-01-01T00:50:00Z", script)]);
+        let theirs = |mine_logs: Vec<String>| super::Theirs {
+            edits: vec![(format!("{folder}/view.rs"), TheirEdit { blind: true, guess: true, ..edit(1_500_000, "", "") })],
+            changed_by: vec![(format!("{folder}/view.rs"), their.clone())],
+            mine_logs,
+            ..Default::default()
+        };
+        assert_eq!(super::own_part(&theirs(vec![mine.clone()]), &folder, "view.rs"), super::Own::Whole, "the item's session wrote it after");
+        let silent = log_of(&dir, "silent.jsonl", &[("1970-01-01T00:50:00Z", "cargo build")]);
+        assert!(matches!(super::own_part(&theirs(vec![silent]), &folder, "view.rs"), super::Own::Mixed(_)), "only theirs hold it: still theirs");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A file gone (or not text) names only a change made since its last commit: an older edit of theirs isn't
