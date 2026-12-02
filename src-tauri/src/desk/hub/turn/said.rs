@@ -718,6 +718,12 @@ fn done_one(st: &mut Store, project: &str, by: &By, id: String, now: u64, fx: &m
         fx.items.push(id);
         return None;
     }
+    // Its session stopped on it with no DONE (#1244): closed as CLOSE closes one, once Cue finds its work committed
+    // (its commit, or one naming it since it went to work); else the lead is told how to settle it.
+    if crate::desk::hub::stall::unstick::stopped_holder(st, &id) {
+        fx.on_main.extend(crate::desk::hub::stall::unstick::stopped_close(st, project, by, &id, "", "you said it's done"));
+        return None;
+    }
     if matches!(it.state.as_str(), "to_check" | "finishing") {
         let first = !it.close_on_check;
         closed_by_lead(st, project, by, id, first, now, fx);

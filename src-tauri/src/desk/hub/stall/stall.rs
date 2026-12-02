@@ -295,7 +295,8 @@ fn stop_words(it: &DeskItem, holder: &str, last: &str) -> String {
             "#{id} ({title}) stopped, not committed: {holder} ended its turn on it with no DONE, and its work isn't \
              committed ({files}), so it isn't in the owner's app. Its last line: {last}\n\
              Settle it: ROUTE #{id} to {holder} again with what's left as the why (Cue commits its work when it says \
-             DONE: #{id}), or route it on; only if the owner must decide, ASK: #{id} | <question> | choices: … Until \
+             DONE: #{id}), or route it on (ROUTE: #{id} -> <session or new> | why: what's left); DROP: #{id} | why: … \
+             if it's no longer wanted; only if the owner must decide, ASK: #{id} | <question> | choices: … Until \
              then it isn't shown as waiting on the owner.",
             id = it.id,
             title = it.title,
@@ -304,8 +305,11 @@ fn stop_words(it: &DeskItem, holder: &str, last: &str) -> String {
     }
     format!(
         "#{id} ({title}) stopped: {holder} ended its turn on it with no DONE and no question for the owner. Its last line: {last}\n\
-         Settle it: ROUTE #{id} to {holder} again with what to do next as the why, or route it on; only if the owner must \
-         decide, ASK: #{id} | <question> | choices: … Until then it isn't shown as waiting on the owner.",
+         Settle it: ROUTE #{id} to {holder} again with what to do next as the why, or route it on (ROUTE: #{id} -> \
+         <session or new> | why: what's left). If its work is done and committed, DONE: #{id} closes it (CLOSE: #{id} | \
+         commit: <sha> | why: … names the commit); DROP: #{id} | why: … if it's no longer wanted. {holder} is told to stop \
+         either way. Only if the owner must decide, ASK: #{id} | <question> | choices: … Until then it isn't shown as \
+         waiting on the owner.",
         id = it.id,
         title = it.title,
     )

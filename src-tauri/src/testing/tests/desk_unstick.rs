@@ -516,3 +516,70 @@ fn the_lead_closes_an_item_with_no_code_without_a_commit() {
 fn no_code(w: &World, id: &str) {
     w.hub().write(|st| st.desk.item_mut(id).unwrap().done_when = "mock D on the canvas; no code".into());
 }
+
+/// Holder `h` takes item "Header jumps" and ends two turns on it with no DONE (the second answers Cue's "Done?"): a
+/// stop, told to the lead `d`.
+fn stops_with_no_done(w: &World, h: &str, d: &str, id: &str) {
+    for _ in 0..2 {
+        w.advance(1000);
+        w.hosted_says(h, crate::hosted::HostedEvent::Taken { text: "Header jumps".into() });
+        w.advance(1000);
+        ends(w, h, "I looked at the header.");
+    }
+    w.advance(1000);
+    w.settle();
+    assert!(sent_to(w, d).iter().any(|t| t.contains(&format!("#{id} (Header jumps) stopped")) && t.contains(&format!("DROP: #{id}"))), "the lead hears of the stop, with every way on: {:?}", sent_to(w, d));
+}
+
+/// #1244: an item whose session stopped partway with no DONE, its work committed naming it: the lead's DONE closes it
+/// (no need for that session to say it), and the stopped session is told to stop work on it.
+#[test]
+fn the_leads_done_closes_an_item_whose_session_stopped_with_its_work_committed() {
+    let w = World::new();
+    let (dir, project, id, h) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
+    let d = lead_of(&w, &project);
+    stops_with_no_done(&w, &h, &d, &id);
+    let created = w.hub().read(|st| st.desk.item(&id).unwrap().created);
+    std::fs::write(dir.join("a.txt"), "a\n").unwrap();
+    git(&dir, &["add", "a.txt"]);
+    let o = std::process::Command::new(crate::safe_git::git_bin())
+        .arg("-C")
+        .arg(&dir)
+        .args(["commit", "-q", "-m", &format!("Header stays put (#{id})")])
+        .env("GIT_COMMITTER_DATE", format!("@{} +0000", created + 60))
+        .env("GIT_AUTHOR_DATE", format!("@{} +0000", created + 60))
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    ends(&w, &d, &format!("Its work is in.\nDONE: #{id}"));
+    w.advance(1000);
+    w.settle();
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!(it["state"], "done", "{it}");
+    assert!(sent_to(&w, &h).iter().any(|t| t.contains(&format!("Desk item #{id} is closed"))), "the stopped session is told: {:?}", sent_to(&w, &h));
+    assert!(!sent_to(&w, &d).iter().any(|t| t.contains(&format!("#{id} not closed"))), "{:?}", sent_to(&w, &d));
+}
+
+/// #1244: the same with nothing of it committed: the lead's DONE leaves it as it is and says how to settle it (name
+/// the commit, route it on, drop it); its DROP then takes it off, and the stopped session is told to stop.
+#[test]
+fn the_leads_done_on_a_stopped_item_with_nothing_committed_says_how_to_settle_it_and_drop_releases_its_session() {
+    let w = World::new();
+    let (_, project, id, h) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
+    let d = lead_of(&w, &project);
+    stops_with_no_done(&w, &h, &d, &id);
+    ends(&w, &d, &format!("DONE: #{id}"));
+    w.advance(1000);
+    w.settle();
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "working");
+    let told = sent_to(&w, &d);
+    assert!(
+        told.iter().any(|t| t.contains(&format!("Desk item #{id} not closed")) && t.contains(&format!("ROUTE: #{id} -> <session or new>")) && t.contains(&format!("DROP: #{id} | why:"))),
+        "{told:?}"
+    );
+    ends(&w, &d, &format!("DROP: #{id} | why: no longer needed"));
+    w.advance(1000);
+    w.settle();
+    assert!(desk(&w, &project)["items"].as_array().unwrap().iter().all(|i| i["id"] != id.as_str()), "dropped");
+    assert!(sent_to(&w, &h).iter().any(|t| t.contains(&format!("Desk item #{id} was dropped: stop work on it."))), "{:?}", sent_to(&w, &h));
+}

@@ -101,9 +101,32 @@ fn close(st: &mut Store, project: &str, by: &By, id: &str, commit: &str, why: &s
         }
         return Err(format!("#{id} not closed: it's being committed or installed right now; wait for that to end"));
     }
-    let o = on_main_of(st, project, by, id, commit, why).ok_or_else(|| format!("#{id} not closed: this Desk has no item #{id}"))?;
+    let o = if stopped_holder(st, id) { stopped_close(st, project, by, id, commit, why) } else { on_main_of(st, project, by, id, commit, why) };
+    let o = o.ok_or_else(|| format!("#{id} not closed: this Desk has no item #{id}"))?;
     fx.on_main.push(o);
     Ok(())
+}
+
+/// Item `id` still at work with a session that stopped on it with no DONE (#1244): its stop told to the lead, its
+/// session idle since it last went to it, or its session gone. The lead may close it (DONE, CLOSE), drop it or route
+/// it on without that session's word.
+pub(crate) fn stopped_holder(st: &Store, id: &str) -> bool {
+    let Some(it) = st.desk.item(id).filter(|i| i.state == "working") else { return false };
+    let Some(h) = it.holder.as_ref().filter(|h| h.lead_sid.is_empty() && !at_work(st, h)) else { return false };
+    it.stop.is_some_and(|(u, _)| u == it.updated) || st.sessions.get(&h.sid).is_none() || crate::desk::hub::stall::stall::stalled(st, it, h).is_some()
+}
+
+/// Where Cue looks for stopped item `id`'s work as the lead closes it (#1244): as CLOSE looks, and also for a commit
+/// naming it made since it went to work, as its holder's own commit would be.
+pub(crate) fn stopped_close(st: &Store, project: &str, by: &By, id: &str, commit: &str, why: &str) -> Option<OnMain> {
+    let it = st.desk.item(id)?;
+    let since = it.reopened.map(|(ms, _)| ms / 1000).unwrap_or(0).max(it.created);
+    on_main_of(st, project, by, id, commit, why).map(|o| OnMain { named_since: since.max(1), ..o })
+}
+
+/// What the lead can do instead with item `id`, whose session stopped on it (#1244), when Cue can't close it.
+fn stopped_ways(id: &str) -> String {
+    format!(" Its session stopped on it: name the commit (CLOSE: #{id} | commit: <sha> | why: …), route it on (ROUTE: #{id} -> <session or new> | why: what's left), or drop it (DROP: #{id} | why: …).")
 }
 
 /// Where Cue looks for item `id`'s work as it closes it (CLOSE, or the lead's DONE on one stuck landing: #1223): the
@@ -465,16 +488,21 @@ impl Hub {
     /// CLOSE's item closed once its commit is on the main line, as Looks right closes one; its copy goes (kept when
     /// it holds work that isn't on main). Not found there: the lead is told where Cue looked.
     pub(crate) fn desk_close_on_main(&self, o: OnMain) {
+        // Its session stopped on it (#1244): a commit naming it, made since it went to work, holds its work too.
+        let lines = desk_lines(&o);
+        if let Some((repo, branch, full, tip)) = named_on_line(&o, &lines).filter(|_| o.commit.is_empty() || commit_on_main(&o, &lines).is_err()) {
+            return self.desk_close_found(o, repo, branch, full, tip);
+        }
         if o.commit.is_empty() {
             return self.desk_close_no_code(o);
         }
-        let lines = desk_lines(&o);
         let (repo, branch, full, tip) = match commit_on_main(&o, &lines) {
             Ok(found) => found,
             Err(not) => {
                 let where_ = if !not.is_empty() { not.join("; ") } else { "Cue found no repository to look in".to_string() };
                 let on = if lines.is_empty() { "main".to_string() } else { format!("main or {}", lines.join(" or ")) };
-                let fx = Effects { sends: vec![crate::desk::hub::core::desk::kinded((o.by_sid.clone(), format!("Desk item #{} not closed: {where_}. Say the commit on {on} that holds its work: CLOSE: #{} | commit: <sha> | why: …", o.id, o.id)), crate::sessions::Kind::Answer)], ..Default::default() };
+                let more = if o.named_since > 0 { stopped_ways(&o.id) } else { String::new() };
+                let fx = Effects { sends: vec![crate::desk::hub::core::desk::kinded((o.by_sid.clone(), format!("Desk item #{} not closed: {where_}. Say the commit on {on} that holds its work: CLOSE: #{} | commit: <sha> | why: …{more}", o.id, o.id)), crate::sessions::Kind::Answer)], ..Default::default() };
                 self.desk_done(fx);
                 return;
             }
@@ -532,7 +560,8 @@ impl Hub {
         let Some(it) = it else { return };
         if !self.desk_no_code(&it) {
             let id = &o.id;
-            let fx = Effects { sends: vec![crate::desk::hub::core::desk::kinded((o.by_sid.clone(), format!("Desk item #{id} not closed: Cue doesn't know which commit holds its work. Say it: CLOSE: #{id} | commit: <sha> | why: …")), crate::sessions::Kind::Answer)], ..Default::default() };
+            let more = if o.named_since > 0 { stopped_ways(id) } else { String::new() };
+            let fx = Effects { sends: vec![crate::desk::hub::core::desk::kinded((o.by_sid.clone(), format!("Desk item #{id} not closed: Cue doesn't know which commit holds its work. Say it: CLOSE: #{id} | commit: <sha> | why: …{more}")), crate::sessions::Kind::Answer)], ..Default::default() };
             self.desk_done(fx);
             return;
         }
