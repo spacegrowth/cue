@@ -31,10 +31,10 @@ fn a_route_to_a_session_with_an_open_item_queues_it_for_that_session() {
     assert!(sent.last().unwrap().starts_with(&format!("Queued: #{id} is next for cue-teams (busy with #{one}); it goes to a fresh session at ")), "{sent:?}");
 }
 
-/// One item per session (#576): an item waiting for your check keeps its session (it keeps the item until Looks
-/// right), so a route to it queues; Looks right frees it and the queued item starts there.
+/// One item per session (#576), but an item waiting for your check doesn't hold up new work (#1243): it keeps its
+/// session until Looks right, and a route to that session starts at once in a fresh session with a hand-off.
 #[test]
-fn an_item_waiting_for_your_check_keeps_its_session_until_looks_right() {
+fn an_item_waiting_for_your_check_doesnt_hold_up_a_route_to_its_session() {
     let w = World::new();
     let (h, project) = holder(&w);
     let d = new_lead(&w, &project);
@@ -43,13 +43,13 @@ fn an_item_waiting_for_your_check_keeps_its_session_until_looks_right() {
     ends(&w, &h, &format!("Fixed.\nDONE: #{one}"));
     assert_eq!(item(&desk(&w, &project), "Header jumps")["state"], "to_check");
     ends(&w, &d, "ITEM: bug | Footer is cut off | done when: it shows\nROUTE: #new -> cue-teams | why: it knows the page");
-    let two = id_of(&w, &project, "Footer is cut off");
-    assert_eq!(item(&desk(&w, &project), "Footer is cut off")["state"], "queued");
-    w.hub().desk_item_act(&one, "looks_right", "").unwrap();
     w.settle();
+    let two = id_of(&w, &project, "Footer is cut off");
     let it = item(&desk(&w, &project), "Footer is cut off").clone();
-    assert_eq!((it["state"].as_str(), it["holder"]["sid"].as_str()), (Some("working"), Some(h.as_str())), "{it}");
-    assert!(sent_to(&w, &h).iter().any(|t| t.starts_with(&format!("Desk item #{two}"))), "{:?}", sent_to(&w, &h));
+    assert_eq!(it["state"].as_str(), Some("working"), "{it}");
+    assert!(it["holder"]["sid"].as_str().is_some_and(|s| s != h), "a fresh session: {it}");
+    assert!(!sent_to(&w, &h).iter().any(|t| t.starts_with(&format!("Desk item #{two}"))), "{:?}", sent_to(&w, &h));
+    assert_eq!(item(&desk(&w, &project), "Header jumps")["holder"]["sid"].as_str(), Some(h.as_str()), "it keeps its own");
 }
 
 /// Merged rule 6 counts open items, not routes: one the session holds already, sent back to it with what's left,

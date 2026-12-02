@@ -78,13 +78,14 @@ fn a_queued_item_starts_when_the_one_before_it_is_done() {
     assert_eq!(footer["state"], "queued", "{now}");
     assert!(footer["after"].is_null() && footer["holder"].is_null(), "{now}");
     assert_eq!(footer["next_for"]["sid"], h.as_str(), "{now}");
+    // Sidebar done too: cue-teams only waits for your check, so a fresh session takes Footer at once (#1243).
     ends(&w, &h, &format!("DONE: #{}", resumed.id));
-    w.hub().desk_item_act(&resumed.id, "looks_right", "").unwrap();
     w.settle();
     let now = desk(&w, &project);
-    assert_eq!(item(&now, "Footer")["state"], "working", "{now}");
-    let started = sent_to(&w, &h).into_iter().find(|t| t.contains(&format!("Desk item #{b}"))).unwrap();
-    assert!(!started.contains("same file"), "why it was queued isn't why it starts: {started}");
+    let footer = item(&now, "Footer");
+    assert_eq!(footer["state"], "working", "{now}");
+    assert!(footer["holder"]["sid"].as_str().is_some_and(|s| s != h), "{now}");
+    assert!(!sent_to(&w, &h).iter().any(|t| t.contains(&format!("Desk item #{b}"))), "not to cue-teams");
 }
 
 #[test]
@@ -223,23 +224,55 @@ fn a_route_to_a_busy_session_queues_the_item_for_it_with_no_holder() {
     assert!(summary(&w, &project).lines().any(|l| l.starts_with(&format!("- #{b} ")) && l.contains("| next for cue-teams")), "{}", summary(&w, &project));
 }
 
-/// #576: a session keeps its item through DONE until Looks right; then its next item starts in it at once.
+/// #1243: an item queued for a session that then only waits for your check goes to a fresh session at once, with a
+/// hand-off, instead of waiting 20 minutes for your Looks right.
 #[test]
-fn looks_right_on_the_sessions_item_starts_the_one_queued_for_it() {
+fn a_queued_item_goes_fresh_at_once_when_its_session_only_waits_for_your_check() {
     let w = World::new();
     let (h, project, _, a, b) = busy_route(&w);
+    let launches = w.hosted.launched().len();
     ends(&w, &h, &format!("DONE: #{a}"));
+    w.settle();
     let view = desk(&w, &project);
     assert_eq!(item(&view, "Header")["state"], "to_check");
-    assert_eq!(item(&view, "Footer")["state"], "queued", "still busy with #{a} to check: {view}");
-    assert!(item(&view, "Footer")["holder"].is_null());
-    w.hub().desk_item_act(&a, "looks_right", "").unwrap();
+    let it = item(&view, "Footer");
+    let to = it["holder"]["sid"].as_str().unwrap_or_default().to_string();
+    assert_eq!(w.hosted.launched().len(), launches + 1, "{view}");
+    assert!(!to.is_empty() && to != h, "a fresh session took it: {it}");
+    assert!(it["next_for"].is_null(), "{it}");
+    let sent = sent_to(&w, &to).into_iter().find(|t| t.contains(&format!("Desk item #{b}"))).unwrap_or_default();
+    assert!(sent.contains(&format!("Hand-off: #{b} was next for cue-teams, which knows this area, but it only waits for the user's check on #{a}")), "{sent}");
+    assert!(!sent_to(&w, &h).iter().any(|t| t.contains(&format!("Desk item #{b}"))), "not to the session waiting for your check");
+    assert_eq!(item(&desk(&w, &project), "Header")["holder"]["sid"], h.as_str(), "its own item stays with it");
+}
+
+/// #1243: a route to a session whose only item waits for your check starts at once in a fresh session, with a
+/// hand-off, and the lead is told so; never queued for 20 minutes.
+#[test]
+fn a_route_to_a_session_only_waiting_for_your_check_starts_a_fresh_session_at_once() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let d = new_lead(&w, &project);
+    ends(&w, &d, "ITEM: Header\nROUTE: #new -> cue-teams | why: first");
+    let a = item(&desk(&w, &project), "Header")["id"].as_str().unwrap().to_string();
+    ends(&w, &h, &format!("DONE: #{a}"));
+    assert_eq!(item(&desk(&w, &project), "Header")["state"], "to_check");
+    let launches = w.hosted.launched().len();
+    ends(&w, &d, "ITEM: Footer\nROUTE: #new -> cue-teams | why: knows the page");
     w.settle();
     let view = desk(&w, &project);
     let it = item(&view, "Footer");
-    assert_eq!((it["state"].as_str(), it["holder"]["sid"].as_str()), (Some("working"), Some(h.as_str())), "{it}");
-    assert!(it["next_for"].is_null() && it["fresh_at"].is_null(), "{it}");
-    assert!(sent_to(&w, &h).iter().any(|t| t.contains(&format!("Desk item #{b}"))), "{:?}", sent_to(&w, &h));
+    let b = it["id"].as_str().unwrap().to_string();
+    let to = it["holder"]["sid"].as_str().unwrap_or_default().to_string();
+    assert_eq!(w.hosted.launched().len(), launches + 1, "{view}");
+    assert!(!to.is_empty() && to != h, "{it}");
+    assert_eq!(it["state"], "working", "{it}");
+    assert!(it["next_for"].is_null() && it["fresh_at"].is_null(), "no 20-minute wait: {it}");
+    let told = format!("Started: #{b} goes to a fresh session now, with a hand-off from cue-teams: cue-teams only waits for the user's check on #{a}");
+    assert!(sent_to(&w, &d).iter().any(|t| t.contains(&told)), "{:?}", sent_to(&w, &d));
+    let sent = sent_to(&w, &to).into_iter().find(|t| t.contains(&format!("Desk item #{b}"))).unwrap_or_default();
+    assert!(sent.contains(&format!("Hand-off: #{b} was next for cue-teams, which knows this area, but it only waits for the user's check on #{a}")), "{sent}");
+    assert!(!sent_to(&w, &h).iter().any(|t| t.contains(&format!("Desk item #{b}"))));
 }
 
 /// #576: an item after another starts when that one gets Looks right, not at its DONE.

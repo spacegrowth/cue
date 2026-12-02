@@ -17,6 +17,9 @@ fn every_item_a_handed_off_session_holds_moves_to_the_session_that_took_over() {
     ends(&w, &d, "ITEM: bug | Header jumps | done when: it stays put\nROUTE: #new -> cue-teams | why: it made the header");
     let one = item(&desk(&w, &project), "Header jumps")["id"].as_str().unwrap().to_string();
     ends(&w, &h, &format!("Fixed.\nDONE: #{one}"));
+    // At work on another too, so new routes to it wait for it (one only waiting for your check wouldn't, #1243).
+    w.hub().desk_add(&project, "task", "Sidebar", "", Some(&h)).unwrap();
+    w.settle();
     ends(&w, &d, "ITEM: bug | Footer is cut off | done when: it shows\nROUTE: #new -> cue-teams | why: it knows the page");
     let two = item(&desk(&w, &project), "Footer is cut off")["id"].as_str().unwrap().to_string();
     ends(&w, &d, &format!("ITEM: bug | Menu flickers | done when: it doesn't\nROUTE: #new -> cue-teams | after: #{two} | why: same files"));

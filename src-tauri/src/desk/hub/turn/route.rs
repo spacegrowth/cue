@@ -251,7 +251,12 @@ fn waits_instead(st: &mut Store, project: &str, by: &By, id: &str, h: &Holder, a
     if queues(st, h, id) {
         let refused = after.as_deref().and_then(|a| after_refused(st, a, id)).unwrap_or_default();
         let waits = after.clone().filter(|_| refused.is_empty());
-        let q = crate::desk::hub::turn::queue::busy_with(st, h, id).is_some() || crate::desk::hub::turn::queue::ahead_for(st, h, id);
+        let ahead = crate::desk::hub::turn::queue::ahead_for(st, h, id);
+        // Its session only waits for your check (#1243): a fresh session takes it now, with a hand-off, not in 20 minutes.
+        if let Some(x) = crate::desk::hub::turn::queue::only_checks(st, h, id).filter(|_| waits.is_none() && !ahead) {
+            return Some(Some(crate::desk::hub::turn::queue::fresh_instead(st, project, by, id, h, &x, refused, why, now, fx)));
+        }
+        let q = crate::desk::hub::turn::queue::busy_with(st, h, id).is_some() || ahead;
         if waits.is_some() || q {
             return Some(crate::desk::hub::turn::queue::queue_for(st, project, by, id, h, waits, refused, why, now, fx));
         }

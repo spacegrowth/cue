@@ -24,6 +24,55 @@ pub(crate) fn busy_with(st: &Store, h: &Holder, id: &str) -> Option<String> {
     open.iter().find(|i| i.state == "working").or(open.first()).map(|i| i.id.clone())
 }
 
+/// The item keeping `h` busy when every one it holds (but `id`) only waits for your check (#1243): none at work,
+/// queued, finishing or paused. None when it holds nothing or is at work on something.
+pub(crate) fn only_checks(st: &Store, h: &Holder, id: &str) -> Option<String> {
+    let open: Vec<&DeskItem> = st.desk.items.iter()
+        .filter(|i| i.id != id && holds(i, h) && !matches!(i.state.as_str(), "done" | "held" | "new"))
+        .collect();
+    open.iter().all(|i| i.state == "to_check").then(|| open.first().map(|i| i.id.clone())).flatten()
+}
+
+/// The machine session `h` runs on, or ran on once closed ("" for this Mac).
+fn machine_of_session(st: &Store, h: &Holder) -> String {
+    st.sessions.get(h.to()).map(|s| s.origin.machine.clone())
+        .or_else(|| st.ended.iter().rev().find(|(_, s)| s.origin.session_id == h.to()).map(|(_, s)| s.origin.machine.clone()))
+        .unwrap_or_default()
+}
+
+/// Item `id`'s fresh session in place of `h`, the session it was for (#1240, #1243): it starts on `h`'s machine, not
+/// wherever its Desk shares out new items. Where you or the lead chose for it, or another repository, wins; so does
+/// the Desk's spread when Cue doesn't know its clone's folder on that machine.
+fn fresh_where_session_is(st: &mut Store, id: &str, h: &Holder) {
+    let m = machine_of_session(st, h);
+    let Some(it) = st.desk.item(id).filter(|i| i.start_on.is_none() && i.on_machine.is_none() && i.in_repo.is_none()) else { return };
+    let folder = if m.is_empty() {
+        Some(String::new())
+    } else {
+        crate::desk::hub::landing::remote_place::desk_folder_on(st, &it.project, &m).or_else(|| crate::desk::hub::landing::lands_on::folder_on(st, &it.project, &m))
+    };
+    if let (Some(folder), Some(it)) = (folder, st.desk.item_mut(id)) {
+        it.on_machine = Some(crate::desk::copies::OnMachine { machine: m, folder });
+    }
+}
+
+/// Item `id` routed to `h`, which only waits for your check on item `x` (#1243): a fresh session takes it at once,
+/// on `h`'s machine, with a hand-off naming what `h` knows, instead of queuing for 20 minutes. A holder at work on it
+/// stops, as for the queue. What the lead is told.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn fresh_instead(st: &mut Store, project: &str, by: &crate::desk::hub::turn::route::By, id: &str, h: &Holder, x: &str, refused: String, why: &str, now: u64, fx: &mut Effects) -> String {
+    queue_for(st, project, by, id, h, None, refused, why, now, fx);
+    let Some(it) = st.desk.item(id) else { return format!("#{id} not found") };
+    let handoff = handoff(st, it, h, &format!("it only waits for the user's check on #{x}"));
+    let why = [it.after_why.trim(), handoff.as_str()].iter().filter(|w| !w.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
+    fresh_where_session_is(st, id, h);
+    let Some(it) = st.desk.item_mut(id) else { return format!("#{id} not found") };
+    (it.next_for, it.after, it.state, it.updated) = (None, None, "new".into(), secs(now));
+    fx.items.push(id.to_string());
+    fx.starts.push(NewStart { project: project.into(), id: id.into(), why, by: by.name.into(), by_sid: by.sid.into() });
+    format!("Started: #{id} goes to a fresh session now, with a hand-off from {0}: {0} only waits for the user's check on #{x}, so it isn't kept waiting.", h.name)
+}
+
 /// Whether an item other than `id` already waits in the queue for `h` with nothing ahead of it: `h` takes that one
 /// first. Only for a moment on a running Desk (the sweep starts it); a paused Desk's for as long as it's paused.
 pub(crate) fn ahead_for(st: &Store, h: &Holder, id: &str) -> bool {
@@ -102,6 +151,18 @@ fn closed(st: &Store, h: &Holder) -> bool {
     st.sessions.get(h.to()).is_none() && st.ended.iter().any(|(_, s)| s.origin.session_id == h.to())
 }
 
+/// Why item `it`, next for `h`, goes to a fresh session now; None while it waits on. `WAIT_MS` waited, `h` closed, or
+/// `h` only waits for your check (#1243; not one sent back to `h` itself, which goes back to it once it's free).
+fn fresh_because(st: &Store, it: &DeskItem, h: &Holder, alive: bool, now: u64) -> Option<String> {
+    if !alive && closed(st, h) {
+        return Some("it closed".into());
+    }
+    if let Some(x) = only_checks(st, h, &it.id).filter(|_| alive && it.back_message.is_empty()) {
+        return Some(format!("it only waits for the user's check on #{x}"));
+    }
+    (now >= it.queued_at + WAIT_MS).then(|| if alive { format!("it was busy for {} minutes", WAIT_MS / 60_000) } else { "it closed".into() })
+}
+
 /// Items in the queue for a session: each starts in that session once it's free (one item per freed session, in
 /// queue order), or in a fresh session once it has waited `WAIT_MS`. A paused Desk's wait.
 pub(crate) fn sweep(st: &mut Store, now: u64, fx: &mut Effects) {
@@ -126,11 +187,11 @@ pub(crate) fn sweep(st: &mut Store, now: u64, fx: &mut Effects) {
         if alive && !taken.contains(&h.to().to_string()) && busy_with(st, &h, &id).is_none() {
             taken.push(h.to().to_string());
             start_in(st, &project, &id, &h, now, fx);
-        } else if now >= it.queued_at + WAIT_MS || closed(st, &h) {
-            let mins = WAIT_MS / 60_000;
-            let handoff = handoff(st, it, &h, &if alive { format!("it was busy for {mins} minutes") } else { "it closed".into() });
+        } else if let Some(because) = fresh_because(st, it, &h, alive, now) {
+            let handoff = handoff(st, it, &h, &because);
             let why = [it.after_why.trim(), handoff.as_str()].iter().filter(|w| !w.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
             let lead = st.desk.lead.get(&project).cloned();
+            fresh_where_session_is(st, &id, &h);
             let Some(it) = st.desk.item_mut(&id) else { continue };
             (it.next_for, it.state, it.updated) = (None, "new".into(), secs(now));
             fx.items.push(id.clone());
@@ -266,6 +327,7 @@ pub(crate) fn start_next_now(st: &mut Store, project: &str, id: &str, why: &str,
     }
     let handoff = handoff(st, it, &h, if alive { "it was busy when the item was started now" } else { "it closed" });
     let why = [why.trim(), handoff.as_str()].iter().filter(|w| !w.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
+    fresh_where_session_is(st, id, &h);
     let Some(it) = st.desk.item_mut(id) else { return false };
     (it.next_for, it.after, it.state, it.updated) = (None, None, "new".into(), secs(now));
     // Started now: with every copy in use it works where its session is, in line for the next free one (#548).

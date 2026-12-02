@@ -201,8 +201,8 @@ fn the_waits_list_names_what_each_queued_item_waits_on_and_since_when() {
 }
 
 /// The Waits list (#250): you clear a wait by cutting its link ("Cut this link" on the item); a link that isn't there
-/// is refused. With the link cut it waits only for its session (#576), busy with the item it was after, and starts
-/// there once that one gets Looks right.
+/// is refused. With the link cut it waits only for its session (#576), busy with the item it was after; once that one
+/// only waits for your check, a fresh session takes it (#1243).
 #[test]
 fn you_cut_a_queued_items_wait_and_it_waits_only_for_its_session() {
     let w = World::new();
@@ -214,10 +214,12 @@ fn you_cut_a_queued_items_wait_and_it_waits_only_for_its_session() {
     assert_eq!((it["state"].as_str(), it["after"].as_str(), it["next_for"]["sid"].as_str()), (Some("queued"), None, Some(h.as_str())), "{it}");
     assert!(it["fresh_at"].as_u64().is_some(), "{it}");
     assert!(!handed(&w, &h, &b));
-    done_and_checked(&w, &h, &a);
+    ends(&w, &h, &format!("DONE: #{a}"));
+    w.settle();
     let it = item(&desk(&w, &project), "Footer").clone();
     assert_eq!((it["state"].as_str(), it["after"].as_str()), (Some("working"), None), "{it}");
-    assert!(handed(&w, &h, &b));
+    assert!(it["holder"]["sid"].as_str().is_some_and(|s| s != h), "{it}");
+    assert!(!handed(&w, &h, &b));
 }
 
 /// A chain moves one step at a time: when the first gets Looks right (#576) the second starts, and the third still waits on the second.

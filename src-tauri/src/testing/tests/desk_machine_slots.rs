@@ -240,6 +240,40 @@ fn an_item_routed_on_a_named_machine_waits_for_room_there_only() {
     assert_eq!(it["machine_wait"].as_str(), Some("box"), "{it}");
 }
 
+// A fresh session in place of a session named for an item (#1243, #1240) starts on that session's machine, not where
+// the Desk shares out its new items: at once when it only waits for your check, and after its 20 minutes busy.
+
+#[test]
+fn a_fresh_session_for_a_named_session_starts_on_its_machine() {
+    let w = World::new();
+    let ssh = crate::testing::FakeSsh::new();
+    ssh.host("box", crate::testing::RUNS_IT);
+    crate::machines::add("box", "").unwrap();
+    // Header jumps, routed to cue-teams on this Mac, waits for your check; box is ticked first, with room.
+    let (_, project, header, h) = super::desk_commit::routed_with(&w, |_, _, dir| { with_remote(dir); }, |_, _, _| {});
+    w.hub().write(|st| st.desk.item_mut(&header).unwrap().state = "to_check".into());
+    w.hub().desk_lands_set(&project, &serde_json::json!({ "machines": ["box", ""], "machine_folders": { "box": "~/code/app" }, "machine_at_once": { "box": 2 } })).unwrap();
+    let lead = w.hub().desk_lead_sid(&project).unwrap();
+    let here = |t: &str| {
+        let it = item(&w, &project, t);
+        assert!(it["holder"]["sid"].as_str().is_some_and(|s| s != h), "a fresh session took it: {it}");
+        assert!(it["machine"].as_str().unwrap_or("").is_empty() || it["machine"] == "This Mac", "on cue-teams' machine, not box: {it}");
+    };
+    // At once: its session only waits for your check.
+    ends(&w, &lead, "ITEM: bug | Footer jumps | done when: it stays put\nROUTE: #new -> cue-teams | why: knows the page");
+    w.advance(1000);
+    here("Footer jumps");
+    // After 20 minutes: its session is at work on another.
+    w.hub().write(|st| st.desk.item_mut(&header).unwrap().state = "working".into());
+    ends(&w, &lead, "ITEM: bug | Menu jumps | done when: it stays put\nROUTE: #new -> cue-teams | why: knows the page");
+    w.advance(1000);
+    assert_eq!(item(&w, &project, "Menu jumps")["state"].as_str(), Some("queued"));
+    w.advance(20 * 60_000 + 1000);
+    w.hub().desk_queue_tick();
+    w.advance(1000);
+    here("Menu jumps");
+}
+
 /// Box, one at once there, takes a new item (Menu jumps): full.
 fn fill_box(w: &World, project: &str, lead: &str) {
     ends(w, lead, "ITEM: bug | Menu jumps | done when: it stays put\nROUTE: #new -> new | why: fill box");
