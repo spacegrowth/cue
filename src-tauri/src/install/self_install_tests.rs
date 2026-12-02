@@ -122,9 +122,13 @@ impl Fixture {
         git(&repo, &["init", "-q"]);
         let f = Fixture { home: root.join("home"), apps: root.join("apps"), built: root.join("built/Cue.app"), root, repo, started: vec![] };
         std::fs::create_dir_all(f.home.join("install")).unwrap();
-        // The installed app, "old".
+        // The installed app, "old". Its program is a link to the one waiter, never a copy: macOS scans an unsigned
+        // program at each new path it's run from (Gatekeeper), and one stopped mid-scan inside a folder named Cue.app
+        // had that path guarded by app protection a moment longer, so the helper's copy of the new app there was
+        // refused ("cp: … Operation not permitted"). Run through the link, only the waiter's own path is scanned,
+        // once; ps still names the program by the link's path, as the helper looks for it.
         std::fs::create_dir_all(f.apps.join("Cue.app/Contents/MacOS")).unwrap();
-        std::fs::copy(waiter(), f.exe()).unwrap();
+        std::os::unix::fs::symlink(waiter(), f.exe()).unwrap();
         std::fs::write(f.apps.join("Cue.app/Contents/version"), "old").unwrap();
         f
     }
@@ -157,12 +161,13 @@ impl Fixture {
     }
 
     /// The helper's environment: every path in the fixture, the build making a fake app that holds the commit built
-    /// (`build_ok`) or failing, and the launcher as `launcher` says. Quitting stops the PIDs the helper names.
+    /// (`build_ok`; its program a link to the waiter, as in `new`) or failing, and the launcher as `launcher` says.
+    /// Quitting stops the PIDs the helper names.
     fn env(&self, build_ok: bool, launcher: Launcher) -> Vec<(String, String)> {
         let (r, l) = (self.root.display().to_string(), self.root.join("calls").display().to_string());
         let build = if build_ok {
             format!(
-                "echo \"$CUE_INSTALL_EXT_ARGS\" > '{r}/ext_args'; pwd -P > '{r}/built_in'; mkdir -p \"$CUE_INSTALL_BUILT_APP/Contents/MacOS\" && cp '{w}' \"$CUE_INSTALL_BUILT_APP/Contents/MacOS/cue\" && git rev-parse HEAD > \"$CUE_INSTALL_BUILT_APP/Contents/version\"; echo build >> '{l}'",
+                "echo \"$CUE_INSTALL_EXT_ARGS\" > '{r}/ext_args'; pwd -P > '{r}/built_in'; mkdir -p \"$CUE_INSTALL_BUILT_APP/Contents/MacOS\" && ln -s '{w}' \"$CUE_INSTALL_BUILT_APP/Contents/MacOS/cue\" && git rev-parse HEAD > \"$CUE_INSTALL_BUILT_APP/Contents/version\"; echo build >> '{l}'",
                 w = waiter().display()
             )
         } else {
