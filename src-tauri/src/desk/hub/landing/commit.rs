@@ -283,43 +283,97 @@ impl Hub {
     }
 
     /// Files sessions at work now are editing (absolute), and who: each session's own edits since its turn began
-    /// (read from its log), and its working teammates'. Not the holder of `it`. Who is "someone else" when Cue only
-    /// guesses it (a file read from a shell command, not named by an edit): never a name it doesn't know (#250).
+    /// (read from its log), and its working teammates'. Never `it`'s own sessions' (its holder, its lead, its former
+    /// holders), and only a file that still has a change of theirs: a line of its change since HEAD is in their words
+    /// and `it`'s own sessions didn't send it after them (#1253: a file they only read, or changed and undid, isn't
+    /// theirs). Who is "someone else" when Cue only guesses it (a file read from a shell command, not named by an
+    /// edit): never a name it doesn't know (#250).
     pub(crate) fn busy_files(&self, it: &DeskItem) -> Vec<(String, String)> {
         self.busy_by(it).into_iter().map(|(f, name, _)| (f, if name.is_empty() { SOMEONE_ELSE.to_string() } else { name })).collect()
     }
 
     /// `busy_files`, each with its session's name and id: both "" when Cue only guesses it.
     pub(crate) fn busy_by(&self, it: &DeskItem) -> Vec<(String, String, String)> {
-        let holder = it.holder.as_ref().map(|h| h.to().to_string()).unwrap_or_default();
-        let (logs, mut out) = self.read(|st| {
+        let mine = crate::desk::hub::theirs::theirs::mine_ids(it);
+        // Each file with who, where their words are, and whether an edit tool of theirs named it: (file, name, sid,
+        // logs, since, named).
+        type Busy = (String, String, String, Vec<String>, u64, bool);
+        let (logs, mut found, mine_logs) = self.read(|st| {
             let mut logs: Vec<(String, String, String, String, u64)> = Vec::new();
-            let mut out: Vec<(String, String, String)> = Vec::new();
-            for s in st.sessions.iter().filter(|s| s.origin.session_id != holder && s.origin.machine.is_empty()) {
-                let name = crate::desk::hub::core::desk::shown_name(s);
+            let mut found: Vec<Busy> = Vec::new();
+            // The item's own sessions' logs: never another's, whatever session lists them (#1253).
+            let mine_logs: Vec<String> = st.sessions.iter().filter(|s| mine.contains(&s.origin.session_id) && !s.origin.transcript_path.is_empty()).map(|s| s.origin.transcript_path.clone()).collect();
+            for s in st.sessions.iter().filter(|s| s.origin.machine.is_empty()) {
                 let sid = s.origin.session_id.clone();
+                let log = s.origin.transcript_path.clone();
+                if mine.contains(&sid) || mine_logs.contains(&log) {
+                    continue;
+                }
+                let name = crate::desk::hub::core::desk::shown_name(s);
                 for t in s.team.iter().filter(|t| t.working()) {
                     let dir = t.folder(&s.origin.cwd).trim_end_matches('/').to_string();
-                    out.extend(t.files.iter().map(|f| (if f.starts_with('/') { f.clone() } else { format!("{dir}/{f}") }, name.clone(), sid.clone())));
+                    // A teammate's words are in its lead's agent logs.
+                    let theirs: Vec<String> = std::iter::once(log.clone()).filter(|l| !l.is_empty()).collect();
+                    found.extend(t.files.iter().map(|f| (if f.starts_with('/') { f.clone() } else { format!("{dir}/{f}") }, name.clone(), sid.clone(), theirs.clone(), 0, false)));
                 }
-                if matches!(s.state.as_str(), "working" | "deciding" | "agent") && !s.origin.transcript_path.is_empty() {
+                if matches!(s.state.as_str(), "working" | "deciding" | "agent") && !log.is_empty() {
                     let asked = s.thread.iter().rev().find(|e| e.role == "you").map_or(s.since_ms, |e| e.at_ms.min(s.since_ms));
-                    logs.push((s.origin.transcript_path.clone(), s.origin.cwd.clone(), name, sid, asked));
+                    logs.push((log, s.origin.cwd.clone(), name, sid, asked));
                 }
             }
-            (logs, out)
+            (logs, found, mine_logs)
         });
+        // Their agents' logs, read with the store let go.
+        for (_, _, _, l, _, _) in found.iter_mut() {
+            if let Some(lead) = l.first().cloned() {
+                l.extend(crate::desk::hub::theirs::theirs::agents_of(&lead));
+            }
+        }
+        let mine_logs: Vec<String> = mine_logs.iter().flat_map(|l| std::iter::once(l.clone()).chain(crate::desk::hub::theirs::theirs::agents_of(l))).collect();
         for (log, cwd, name, sid, from) in logs {
             let dir = cwd.trim_end_matches('/').to_string();
             for (f, named) in crate::logs::steps::edited_between_named(&log, from, u64::MAX) {
                 let (name, sid) = if named { (name.clone(), sid.clone()) } else { (String::new(), String::new()) };
-                out.push((if f.starts_with('/') { f } else { format!("{dir}/{f}") }, name, sid));
+                found.push((if f.starts_with('/') { f } else { format!("{dir}/{f}") }, name, sid, vec![log.clone()], from, named));
             }
         }
+        let mine_said = crate::desk::hub::theirs::by_hunk::sent_by(&mine_logs, 0);
+        let mut out: Vec<(String, String, String)> = found
+            .into_iter()
+            .filter(|(f, _, _, logs, since, named)| (*named && edit_still_in(f, logs, *since)) || still_theirs(f, logs, *since, &mine_said))
+            .map(|(f, name, sid, _, _, _)| (f, name, sid))
+            .collect();
         // A file both named and guessed: the name stands.
         out.sort_by_key(|(_, name, _)| name.is_empty());
         out
     }
+}
+
+/// Whether an edit tool call of the session of `logs` (Edit, MultiEdit, Write) from `since` on still has what it put in
+/// `file` (absolute), not committed since: one with no text to go by counts (at work on it, its change unknown).
+fn edit_still_in(file: &str, logs: &[String], since: u64) -> bool {
+    let Some(log) = logs.first() else { return false };
+    let wrote: Vec<crate::logs::steps::Wrote> = crate::logs::steps::writes_between(log, since, u64::MAX).into_iter().filter(|w| w.file == file).collect();
+    if wrote.iter().any(|w| w.new.is_empty() && w.old.is_empty()) {
+        return true;
+    }
+    let Ok(now) = std::fs::read_to_string(file) else { return !wrote.is_empty() };
+    let path = std::path::Path::new(file);
+    let head = match (path.parent().and_then(|d| d.to_str()), path.file_name().and_then(|n| n.to_str())) {
+        (Some(dir), Some(name)) => git("", dir, &[], &["show", &format!("HEAD:./{name}")]).unwrap_or_default(),
+        _ => String::new(),
+    };
+    // Still in it and not what HEAD has already (an edit committed, or undone).
+    wrote.iter().any(|w| w.still_in(&now) && !w.still_in(&head))
+}
+
+/// Whether `file` (absolute) may still have a change of the session whose words are in `logs` from `since` on, `mine`
+/// the item's own sessions' (`not_theirs`). Where git can't say (no repository), it counts.
+fn still_theirs(file: &str, logs: &[String], since: u64, mine: &crate::desk::hub::theirs::by_hunk::Sent) -> bool {
+    let path = std::path::Path::new(file);
+    let (Some(dir), Some(name)) = (path.parent().and_then(|d| d.to_str()), path.file_name().and_then(|n| n.to_str())) else { return true };
+    let their = crate::desk::hub::theirs::by_hunk::sent_by(logs, since);
+    !crate::desk::hub::theirs::theirs::not_theirs(dir, &format!("./{name}"), &their, mine)
 }
 
 /// Who a wait names when Cue doesn't know whose edits they are (#250).
@@ -438,8 +492,22 @@ fn former_of(s: &crate::sessions::Session, it: &DeskItem, sid: &str) -> Option<V
 /// Of `files` (absolute, or relative to `folder`), those inside `folder` and not git's own, relative to it.
 fn in_folder(files: Vec<String>, folder: &str) -> Vec<String> {
     let base = format!("{}/", folder.trim_end_matches('/'));
+    // The folder as its real path too: a log line's folder can be spelled through a link (/var for /private/var).
+    let real = std::fs::canonicalize(folder).ok().map(|p| format!("{}/", p.to_string_lossy().trim_end_matches('/')));
+    let real_of = |f: &str| {
+        let p = std::path::Path::new(f);
+        let parent = std::fs::canonicalize(p.parent()?).ok()?;
+        Some(format!("{}/{}", parent.to_string_lossy().trim_end_matches('/'), p.file_name()?.to_string_lossy()))
+    };
     files.into_iter().filter_map(|f| {
-        let rel = if f.starts_with('/') { f.strip_prefix(&base)?.to_string() } else { f.trim_start_matches("./").to_string() };
+        let rel = if f.starts_with('/') {
+            match f.strip_prefix(&base) {
+                Some(r) => r.to_string(),
+                None => real_of(&f).and_then(|r| Some(r.strip_prefix(real.as_deref()?)?.to_string()))?,
+            }
+        } else {
+            f.trim_start_matches("./").to_string()
+        };
         let ok = !rel.is_empty() && !rel.starts_with('~') && rel != ".git" && !rel.starts_with(".git/") && !std::path::Path::new(&rel).components().any(|c| c == std::path::Component::ParentDir);
         ok.then_some(rel)
     }).collect()
