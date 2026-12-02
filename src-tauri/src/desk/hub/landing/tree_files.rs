@@ -38,10 +38,20 @@ pub(crate) fn land_base(t: &crate::desk::ItemTree, id: &str, onto: &str) -> Opti
     // Its Desk's branch changed after its copy was made (#1221): where it meets the new line isn't where it started, and
     // measured from there the old line's own changes would land as its.
     // Cut from the branch as its remote has it (#1222): the branch here may have gone its own way since.
-    if crate::desk::hub::landing::remote_item::is_remote_copy(t, id) || ((t.line_changed || t.from_remote) && !t.base.is_empty()) {
+    if crate::desk::hub::landing::remote_item::is_remote_copy(t, id) {
         return Some(base);
     }
+    // Unless its copy was brought up to the line since (#1245): where they meet now is past where it started, and
+    // measured from the start, the line's later work it merged in reads as its own and clashes again and again.
+    if (t.line_changed || t.from_remote) && !t.base.is_empty() {
+        return Some(moved_base_of(&t.repo, &t.path, onto, &base).filter(|meet| past(&t.repo, &base, meet)).unwrap_or(base));
+    }
     Some(moved_base_of(&t.repo, &t.path, onto, &base).unwrap_or(base))
+}
+
+/// Commit `meet` is past `base` in `repo`: `base` is in its history.
+fn past(repo: &str, base: &str, meet: &str) -> bool {
+    matches!(crate::safe_git::run("", repo, &[], &["merge-base", "--is-ancestor", base, meet]), Ok((_, 0)))
 }
 
 /// The full commit `what` names in `repo`.

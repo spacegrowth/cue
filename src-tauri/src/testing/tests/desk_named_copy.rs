@@ -516,6 +516,47 @@ fn a_desks_branch_behind_its_remote_is_brought_up_to_it_before_a_copy_is_cut() {
     assert!(it["tree"]["from_remote"].is_null(), "the branch here, up to date, is where it starts: {it}");
 }
 
+/// #1245: an item whose copy was cut from its Desk's branch as the remote had it (#1222), whose holder then brought its
+/// copy up to the branch as it is now (a later pushed change to a file it also changes, merged in here), and changed
+/// that file on top: it's one clean commit on top of the branch, so it lands as that, measured from the branch tip its
+/// work now sits on, not from the old starting point (where the later change reads as its own and clashes).
+#[test]
+fn an_item_brought_up_to_its_desks_branch_lands_from_where_it_now_sits() {
+    let w = World::new();
+    let (dir, theirs, ours) = branch_on_remote(&w, true);
+    let (_, project, h) = desk_on_branch(&w, "my-work");
+    let it = item(&w, &project, "Loops band");
+    let id = it["id"].as_str().unwrap().to_string();
+    let copy = copy_of(&it);
+    assert_eq!(git(&copy, &["rev-parse", "HEAD"]), theirs, "cut from the remote's branch: {it}");
+    assert_eq!(it["tree"]["from_remote"], true, "{it}");
+    // Later: a change to shared.txt pushed, and merged into the branch here alongside its unpushed commit.
+    let side = dir.join("side");
+    git(&dir, &["worktree", "add", "-q", "--detach", side.to_str().unwrap(), theirs.trim()]);
+    std::fs::write(side.join("shared.txt"), "a newer line\n").unwrap();
+    git(&side, &["add", "-f", "shared.txt"]);
+    git(&side, &["commit", "-q", "-m", "a later pushed change"]);
+    git(&side, &["push", "-q", "origin", "HEAD:my-work"]);
+    git(&side, &["merge", "-q", "--no-edit", ours.trim()]);
+    let tip = git(&side, &["rev-parse", "HEAD"]);
+    git(&dir, &["worktree", "remove", "--force", side.to_str().unwrap()]);
+    git(&dir, &["branch", "-f", "my-work", tip.trim()]);
+    // Its holder brings its copy up to the branch, then changes the same file on top.
+    git(&copy, &["merge", "-q", "--ff-only", "my-work"]);
+    std::fs::write(copy.join("shared.txt"), "a newer line\nand its own\n").unwrap();
+    ends(&w, &h, &format!("Built.\nDONE: #{id}"));
+    for _ in 0..5 {
+        w.advance(2000);
+        tick(&w);
+    }
+    let it = item(&w, &project, "Loops band");
+    assert_eq!(it["state"], "to_check", "landed, no clash with the change it already has: {it}");
+    assert_eq!(it["committed_on"], "my-work", "{it}");
+    assert_eq!(git(&dir, &["rev-parse", "my-work~1"]), tip, "one commit on top of the branch: {it}");
+    assert_eq!(git(&dir, &["diff", "--name-only", "my-work~1", "my-work"]).trim(), "shared.txt", "only its own change: {it}");
+    assert_eq!(git(&dir, &["show", "my-work:shared.txt"]), "a newer line\nand its own\n");
+}
+
 /// The branch is checked as git checks a branch name, and isn't main or one of Cue's own; "" is main.
 #[test]
 fn the_desks_branch_name_is_checked() {
