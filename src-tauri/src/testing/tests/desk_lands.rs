@@ -624,3 +624,60 @@ fn a_new_desk_saves_its_setting_first_and_its_lead_opens_with_how_it_runs() {
     assert!(crate::desk::hub::lead::desk_start_on_lands(w.hub(), "", &home, true, Some("Refused"), crate::hosted::Agent::Claude, None, Some(&json!({ "at_once": 99 }))).is_err());
     assert!(!w.hub().read(|st| st.desk.spaces.values().any(|d| d.name == "Refused")), "taken back out");
 }
+
+/// #1282: a lead on another machine goes on answering while its Yes / No card waits for you. Its replies reach its
+/// chat, it's back at its prompt each time (not left "working"), and your next message goes straight to it; the card
+/// stays open until you answer it.
+#[test]
+fn a_leads_replies_come_in_and_your_messages_go_straight_while_its_yes_no_card_waits() {
+    use crate::hosted::HostedEvent;
+    let w = World::new();
+    super::team::main_repo(&w);
+    crate::logs::repos::known_now(&w.home().to_string_lossy());
+    let ssh = crate::testing::FakeSsh::new();
+    ssh.host("box", crate::testing::RUNS_IT);
+    crate::machines::add("box", "").unwrap();
+    let home = w.home().to_string_lossy().to_string();
+    let r = crate::desk::hub::lead::desk_start_on_lands(w.hub(), "", &home, true, Some("Away"), crate::hosted::Agent::Claude, None, Some(&json!({ "after": "command", "after_steps": ["fly deploy"] }))).unwrap();
+    let (project, lead) = (r["id"].as_str().unwrap().to_string(), r["sid"].as_str().unwrap().to_string());
+    // The lead runs on "box".
+    w.hub().write(|st| {
+        if let Some(s) = st.sessions.get_mut(&lead) {
+            s.origin.machine = "box".into();
+        }
+    });
+    let card = |w: &World| w.snapshot().cards_of(&lead).into_iter().find(|c| !c["tool_input"]["desk_lands"].is_null()).cloned();
+    let replies = |w: &World| -> Vec<String> { w.snapshot().thread(&lead).into_iter().filter(|(role, _)| role == "agent").map(|(_, t)| t).collect() };
+    let sent = |w: &World| -> Vec<String> { w.hosted.sent().into_iter().filter(|(s, _)| s == &lead).map(|(_, t)| t).collect() };
+    let turn = |w: &World, text: &str, reply: &str| {
+        w.hosted_says(&lead, HostedEvent::TurnStarted);
+        w.hosted_says(&lead, HostedEvent::Taken { text: text.into() });
+        ends(w, &lead, reply);
+        w.advance(1000);
+    };
+    // Its first turn sets the deploy New Desk found: a Yes / No card for you.
+    w.hosted_says(&lead, HostedEvent::TurnStarted);
+    ends(&w, &lead, "Hi, I run this Desk.\nLANDS: after -> command | steps: fly deploy | why: New Desk found it");
+    w.advance(1000);
+    let ask = card(&w).expect("the deploy asked");
+    // You write while it's open: it goes to the lead at once, and its reply comes in.
+    crate::ipc::desk_send_with(w.hub(), &project, "What are these").unwrap();
+    w.settle();
+    assert!(sent(&w).iter().any(|t| t.contains("What are these")), "held while the card is open: {:?}", sent(&w));
+    turn(&w, "What are these", "They are how this Desk runs.");
+    assert!(replies(&w).iter().any(|t| t.contains("They are how this Desk runs.")), "its reply isn't in its chat: {:?}", w.snapshot().thread(&lead));
+    assert_ne!(w.snapshot().state(&lead), "working", "left working after its turn ended");
+    assert_eq!(card(&w).map(|c| c["id"].clone()), Some(ask["id"].clone()), "the Yes / No card closed by the reply");
+    // And the next one too.
+    crate::ipc::desk_send_with(w.hub(), &project, "Run two at once").unwrap();
+    w.settle();
+    assert!(sent(&w).iter().any(|t| t.contains("Run two at once")), "the next message held: {:?}\nstate: {}", sent(&w), w.snapshot().state(&lead));
+    turn(&w, "Run two at once", "Done.");
+    assert!(replies(&w).iter().any(|t| t == "Done."), "{:?}", w.snapshot().thread(&lead));
+    assert_ne!(w.snapshot().state(&lead), "working");
+    // Your yes still applies the deploy, and the lead's at its prompt.
+    w.hub().respond(ask["id"].as_str().unwrap(), crate::model::Decision { behavior: "allow".into(), answers: Some(json!({ "q": "Yes" })), ..Default::default() });
+    w.settle();
+    assert_eq!(super::desk::desk(&w, &project)["lands"]["set"]["after"], "command");
+    assert!(card(&w).is_none());
+}

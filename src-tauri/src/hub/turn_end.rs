@@ -39,6 +39,16 @@ struct EndedCard {
     again: bool,
 }
 
+/// How a turn that waits for you ended in the store (`waiting_for_you`).
+enum Ended {
+    /// Its own card put up.
+    Card(EndedCard),
+    /// Its reply in its chat under a Desk lead's own Yes / No card, still open.
+    DeskCardOpen,
+    /// A decision of its own still open: that card is the one that counts.
+    Asking,
+}
+
 impl Hub {
     /// Your message queued during the turn that just ended, unless the turn read it (absorbed between
     /// steps) or it's this turn's own prompt (taken from the queue a while ago).
@@ -152,21 +162,42 @@ impl Hub {
         } else {
             vec![]
         };
-        let Some(card) = self.write(|st| Self::waiting_for_you(st, origin, end, context)) else { return };
-        self.after_turn_ended(&sid, &path);
-        self.tell_turn_ended(&sid, &path, card);
+        match self.write(|st| Self::waiting_for_you(st, origin, end, context)) {
+            Ended::Card(card) => {
+                self.after_turn_ended(&sid, &path);
+                self.tell_turn_ended(&sid, &path, card);
+            }
+            // Its Yes / No card already called you: no second notification for the reply under it.
+            Ended::DeskCardOpen => self.after_turn_ended(&sid, &path),
+            Ended::Asking => {}
+        }
     }
 
     /// The finished turn's card, put up in the store, with the session marked waiting and its reply in its
-    /// chat. None when the session has a decision open already: that card is the one in the queue (its turn
+    /// chat. Asking when the session has a decision open already: that card is the one in the queue (its turn
     /// can end with one still open: a background agent of it asking), and a "Tell me" stays for the turn end
-    /// that does count.
-    fn waiting_for_you(st: &mut Store, origin: Origin, end: TurnEnd, context: Vec<Ctx>) -> Option<EndedCard> {
+    /// that does count. A Desk lead's own Yes / No card (desk_ask) is no such decision: nobody waits on it and the
+    /// lead goes on answering while it's open (#1282), so its reply goes in its chat and it's at its prompt, still
+    /// showing as asking you (DeskCardOpen, no card of its own: the open one is).
+    fn waiting_for_you(st: &mut Store, origin: Origin, end: TurnEnd, context: Vec<Ctx>) -> Ended {
         let sid = origin.session_id.clone();
         // Counted even with a decision open (its turn ended all the same).
         st.sessions.turn_ended(&sid);
-        if st.items.iter().any(|i| i.kind != "waiting" && i.origin.session_id == sid) {
-            return None;
+        let open: Vec<bool> = st.items.iter().filter(|i| i.kind != "waiting" && i.origin.session_id == sid).map(|i| i.desk).collect();
+        if open.iter().any(|desk| !desk) {
+            return Ended::Asking;
+        }
+        if !open.is_empty() {
+            st.sessions.mark(&origin, "deciding", None);
+            st.sessions.set_queued(&sid, None);
+            st.sessions.note_teammates(&sid, &end.heard, crate::config::context_keep());
+            if !(end.ended_before && st.sessions.last_reply_is(&sid, &end.message)) {
+                st.sessions.note(&sid, "agent", &end.message, crate::config::context_keep());
+            }
+            if let Some(q) = &end.unread {
+                st.sessions.below_reply(&sid, q);
+            }
+            return Ended::DeskCardOpen;
         }
         // A message you kept for it goes now and the turn carries on: a "Tell me" waits for that to end too.
         let watched = st.sessions.held(&sid).is_none() && st.sessions.take_watch(&sid);
@@ -194,7 +225,7 @@ impl Hub {
         let title = notify_title(&it);
         let id = it.id.clone();
         st.items.push(it);
-        Some(EndedCard { id, title, watched, took, again })
+        Ended::Card(EndedCard { id, title, watched, took, again })
     }
 
     /// What follows a turn's end: its card's numbers, what it changed, the status lists it was asked for, its
