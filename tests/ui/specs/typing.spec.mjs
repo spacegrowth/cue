@@ -252,6 +252,23 @@ test("⋯ → MCP servers is there for a hosted session on another machine too",
   await expect(page.locator(".active-pane [data-mcp-ask]")).toContainText("MCP servers");
 });
 
+test("A session on another machine with many servers shows every one of them, and how many", async ({ cue, page }) => {
+  // #1277: eight servers on the machine, and only the first five showed (the rest hidden below a short list).
+  const names = ["box-only-db", "claude.ai Claude Docs", "claude.ai TradingView", "claude.ai Microsoft 365", "claude.ai Linear", "claude.ai Gmail", "claude.ai Google Calendar", "claude.ai Google Drive"];
+  const servers = names.map((name, i) => ({ name, title: null, status: i === 0 ? "disabled" : i < 3 ? "connected" : "needs-auth", scope: "claudeai", error: null, tools: i && i < 3 ? ["read", "update"] : [], can_sign_out: false }));
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.evaluate((s) => CueBridge.override("mcp_live", () => ({ servers: s, pinned: false })), servers);
+  await cue.change((st) => { st.sessions.find((x) => x.session_id === "relay").machine = "build-box"; });
+  await openMcpOf(cue, page);
+  await expect(page.locator(".mcp-pick .mcpl-it")).toHaveCount(8);
+  await expect(page.locator(".mcp-pick .pm-title")).toContainText("MCP servers8");
+  const list = await page.locator(".mcp-pick .mcp-list").boundingBox();
+  for (const n of names) {
+    const r = await row(page, n).boundingBox();
+    expect(r.y + r.height, `${n} shows without scrolling`).toBeLessThanOrEqual(list.y + list.height);
+  }
+});
+
 test("A session that runs only servers picked for it says so, and can have all of its folder's again", async ({ cue, page }) => {
   await cue.open("board-waiting", { flags: "pinned=1" });
   await openMcpOf(cue, page);

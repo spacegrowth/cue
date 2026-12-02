@@ -377,6 +377,39 @@ fn mcp_in_a_hosted_session_asks_its_claude_code_directly_and_a_paused_one_says_s
 }
 
 #[test]
+fn a_session_on_another_machine_lists_every_server_its_own_claude_code_has_and_nothing_of_this_macs() {
+    let w = World::new();
+    let sid = running(&w, "go");
+    // It runs on "box", whose Claude Code has servers this Mac doesn't: a server of its own (off) and seven claude.ai
+    // connectors, some connected, the rest waiting for a sign-in (#1277: only the first five were seen).
+    w.hub().write(|st| {
+        if let Some(s) = st.sessions.get_mut(&sid) {
+            s.origin.machine = "box".into();
+        }
+    });
+    let there = [
+        ("box-only-db", "disabled", "stdio"),
+        ("claude.ai Claude Docs", "connected", "claudeai-proxy"),
+        ("claude.ai TradingView", "connected", "claudeai-proxy"),
+        ("claude.ai Microsoft 365", "needs-auth", "claudeai-proxy"),
+        ("claude.ai Linear", "needs-auth", "claudeai-proxy"),
+        ("claude.ai Gmail", "needs-auth", "claudeai-proxy"),
+        ("claude.ai Google Calendar", "needs-auth", "claudeai-proxy"),
+        ("claude.ai Google Drive", "needs-auth", "claudeai-proxy"),
+    ];
+    let status: Vec<Value> = there.iter().map(|(n, s, t)| json!({ "name": n, "status": s, "config": { "type": t }, "tools": if *s == "connected" { json!([{ "name": "read" }]) } else { json!([]) } })).collect();
+    w.hosted.answers_control("mcp_status", Ok(json!({ "mcpServers": status })));
+    let live = crate::ipc::mcp_live_of(w.hub(), &sid).unwrap();
+    let got: Vec<(String, String)> = live["servers"].as_array().unwrap().iter().map(|s| (s["name"].as_str().unwrap().to_string(), s["status"].as_str().unwrap().to_string())).collect();
+    let want: Vec<(String, String)> = there.iter().map(|(n, s, _)| (n.to_string(), s.to_string())).collect();
+    assert_eq!(got, want, "every server the machine's Claude Code has, in its order and state, and nothing added");
+    // Asked of the session there, every time the same: nothing comes from this Mac's settings or its folders.
+    assert_eq!(crate::ipc::mcp_live_of(w.hub(), &sid).unwrap()["servers"], live["servers"]);
+    assert!(w.hosted.controls().iter().all(|(s, b)| s == &sid && b["subtype"] == "mcp_status"));
+    assert_eq!(crate::ipc::mcp_for_session(w.hub(), &sid).unwrap_err(), "on another machine: change it there", "this Mac's list is never read for it");
+}
+
+#[test]
 fn a_hosted_session_picked_to_run_some_servers_gets_its_folders_back_and_resumes_hosted_with_them() {
     let w = World::new();
     let sid = running(&w, "go");

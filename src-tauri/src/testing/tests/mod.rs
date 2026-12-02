@@ -11,6 +11,7 @@ mod db_history;
 mod desk;
 mod desk_away;
 mod desk_block;
+mod desk_e2e;
 mod desk_isolation;
 mod desk_feed;
 mod desk_check_line;

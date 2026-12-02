@@ -118,6 +118,10 @@
 .mcpl-paste input { flex: 1; min-width: 0; font: var(--type-small)/var(--type-small-lh) var(--mono); padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius-qp); background: var(--panel); color: var(--ink); }
 .mcp-pick .pm-title { display: flex; align-items: center; }
 .mcp-pick .pm-title .grow { flex: 1; }
+/* A hosted session's list (Claude Code's own): as tall as the window leaves under the title, notes and buttons, so
+   every server shows; it scrolls only when the window is too short, and the count beside the title says how many. */
+.mcp-list.live { max-height: max(240px, calc(100vh - 336px)); }
+.mcpl-count { margin-left: 6px; color: var(--muted); font-weight: 600; }
 .mcp-sub { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); padding: 8px 8px 2px; }
 .mcp-none { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); padding: 6px 10px 8px; }
 .mcp-note { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); padding: 6px 10px 0; }
