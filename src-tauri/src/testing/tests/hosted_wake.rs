@@ -141,3 +141,30 @@ fn a_message_queued_mid_turn_is_never_taken_for_a_hang() {
     w.advance(crate::hub::hosted::TAKE_LIMIT_MS + 1000);
     assert!(w.hosted.closed().is_empty(), "it reads it at its next step");
 }
+
+#[test]
+fn a_claude_idle_five_minutes_is_started_afresh_before_a_message_goes_to_it() {
+    let w = World::new();
+    let sid = idle(&w);
+    let launches = w.hosted.launched().len();
+    w.advance(crate::hub::hosted::LONG_IDLE_MS + 1000);
+    w.send_to(&sid, "back again");
+    assert_eq!(w.hosted.closed(), vec![sid.clone()], "the idle process is ended first");
+    assert_eq!(w.hosted.launched().len(), launches + 1, "and started again on its conversation");
+    assert_eq!(w.hosted.launched().last().map(|l| l.start.clone()), Some(Start::Resume(sid.clone())));
+    let sent: Vec<String> = w.hosted.sent().into_iter().filter(|(s, _)| *s == sid).map(|(_, t)| t).collect();
+    assert_eq!(sent.iter().filter(|t| *t == "back again").count(), 1, "handed over once: {sent:?}");
+    w.hosted_says(&sid, HostedEvent::Taken { text: "back again".into() });
+    assert_eq!(w.snapshot().state(&sid), "working");
+}
+
+#[test]
+fn a_claude_idle_a_little_while_gets_the_message_as_it_is() {
+    let w = World::new();
+    let sid = idle(&w);
+    let launches = w.hosted.launched().len();
+    w.advance(crate::hub::hosted::LONG_IDLE_MS - 60_000);
+    w.send_to(&sid, "quick one");
+    assert!(w.hosted.closed().is_empty());
+    assert_eq!(w.hosted.launched().len(), launches);
+}

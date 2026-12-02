@@ -31,6 +31,9 @@ pub(crate) const WAKE_LIMIT_MS: u64 = 50_000;
 /// (Claude Code stopped reading its input after sitting idle: its debug log goes silent) never does.
 pub(crate) const TAKE_LIMIT_MS: u64 = 15_000;
 
+/// How long a hosted Claude sits idle before a message to it starts it afresh first (`fresh_if_long_idle`).
+pub(crate) const LONG_IDLE_MS: u64 = 5 * 60 * 1000;
+
 /// Claude Code's flag that starts it in fast mode.
 pub(crate) fn fast_mode() -> [String; 2] {
     ["--settings".to_string(), r#"{"fastMode":true}"#.to_string()]
@@ -257,6 +260,7 @@ impl Hub {
         let mut wake_failed = false;
         let mut woke = None;
         let handed = self.hosted_origin(sid).ok_or_else(|| "that session is gone".to_string()).and_then(|o| {
+            let o = self.fresh_if_long_idle(o);
             woke = self.wake_hosted(&o).inspect_err(|_| wake_failed = true)?;
             // On a machine, its images copied there first, so the paths in the message open there.
             let there = crate::uploads::on_machine(&o.machine, saved, &|_, _| {})?;
@@ -280,6 +284,7 @@ impl Hub {
         let gate = self.typing_gate(sid);
         let _typing = super::send::wait_turn(&gate).map_err(|e| (false, e))?;
         let o = self.hosted_origin(sid).ok_or((false, "that session is gone".to_string()))?;
+        let o = self.fresh_if_long_idle(o);
         let woke = self.wake_hosted(&o).map_err(|e| (true, e))?;
         // Started again for this, or still waking from a start for another message: until it takes one, it isn't put
         // back to rest (rest.rs), and it ending first or not taking it by WAKE_LIMIT (peer_sends.rs peer_wake_check)
@@ -352,6 +357,34 @@ impl Hub {
         if wake_failed {
             self.later(0, |h| h.desk_feed_watch());
         }
+    }
+
+    /// A hosted Claude idle for LONG_IDLE_MS, before a message goes to it: closed, so the message wakes a fresh process
+    /// on its conversation (`wake_hosted`). After sitting idle a while Claude Code can stop reading its input (its debug
+    /// log goes silent, the message is never taken: `take_check`); starting again first costs a few seconds instead of
+    /// that wait. Not while it works, asks you something or compacts. The origin the message then goes by.
+    /// SHORTCUT: works around a hang in Claude Code whose cause is unknown; drop it once Claude Code no longer hangs.
+    fn fresh_if_long_idle(&self, origin: Origin) -> Origin {
+        let sid = origin.session_id.clone();
+        let long_idle = origin.harness == "claude"
+            && self.read(|st| {
+                let idle_since = st.sessions.get(&sid).filter(|s| matches!(s.state.as_str(), "waiting" | "stopped")).map(|s| s.since_ms);
+                idle_since.is_some_and(|t| now_ms().saturating_sub(t) >= LONG_IDLE_MS)
+                    && st.sessions.compacting_since(&sid) == 0
+                    && !st.hosted_waking.contains_key(&sid)
+                    && !st.items.iter().any(|i| i.origin.session_id == sid && i.kind != "waiting")
+            })
+            && self.hosted_for(&sid).hangs_watched()
+            && self.hosted_for(&sid).running(&sid);
+        if !long_idle {
+            return origin;
+        }
+        self.hosted_for(&sid).close(&sid);
+        self.write(|st| {
+            st.sessions.set_pid(&sid, None);
+            st.sessions.team_process_ended(&sid, crate::clock::now_ms());
+        });
+        Origin { agent_pid: None, ..origin }
     }
 
     /// A paused hosted session started again on its conversation, with the model it last used and its MCP
