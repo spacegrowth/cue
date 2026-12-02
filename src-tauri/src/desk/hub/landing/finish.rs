@@ -346,6 +346,10 @@ impl Hub {
             return;
         }
         let (todo, parts, left) = self.to_commit(&it, &sources);
+        // Files of it left out: what's committed is built first, and goes back to its holder when it doesn't (#1254).
+        if self.partial_unbuilt(&it, &todo, &parts, &left) {
+            return;
+        }
         if !left.is_empty() {
             self.finish_fin(id, |f| {
                 for p in left {

@@ -150,6 +150,32 @@ fn a_run_that_failed_on_no_item_doesnt_hold_the_install() {
     assert_eq!(crate::desk::hub::landing::full_run::last_passed(&s.runner.asks()[0].repo), Some(s.footer.clone()));
 }
 
+/// A run whose build failed, its culprit no item's commit (#1254: 7ed3b52, named by its title alone): that commit is
+/// never installed; the install stays on what passed, and takes the later commit that builds once its run passes.
+#[test]
+fn a_commit_that_doesnt_build_is_never_installed_and_the_later_one_that_builds_is() {
+    let w = World::new();
+    let s = footer_passed(&w);
+    let culprit = crate::desk::hub::landing::full_run_kit::Culprit { commit: s.rail.clone(), subject: "A session sometimes takes 3 seconds to close".into() };
+    s.runner.ends_with(crate::desk::hub::landing::full_run_kit::FullRunEnd::Result(crate::desk::hub::landing::full_run_kit::FullRunResult { passed: false, failed: vec!["build".into()], culprit: Some(culprit), ..Default::default() }));
+    looks(&w);
+    assert_eq!(said(&w, &s.project, "doesn't build, so the app isn't updated to it"), 1);
+    assert_eq!(said(&w, &s.project, "the app still updates"), 0);
+    w.advance(31 * 60_000);
+    tick(&w);
+    assert_eq!(built(&s.fake), vec![s.footer.clone()], "what passed, not {} that doesn't build", s.rail);
+    assert_eq!(at(&w, &s.project, "Rail"), ("queued".into(), FULL_RUN_WAIT.into(), s.rail.clone()));
+    installed(&w, &s.fake, &s.footer);
+    // The rest of it lands, and that commit builds and passes: the install takes it, Rail with it.
+    let (_, _, rest) = one_more(&w, &s.dir, &s.project, "Rail, the rest", "by_builder.txt");
+    s.runner.ends_with(passed());
+    looks(&w);
+    w.advance(31 * 60_000);
+    tick(&w);
+    assert_eq!(built(&s.fake), vec![s.footer.clone(), rest.clone()]);
+    assert_eq!(at(&w, &s.project, "Rail"), ("building".into(), String::new(), rest.clone()));
+}
+
 #[test]
 fn a_run_that_failed_on_an_item_holds_the_install_for_four_hours_and_no_longer() {
     let w = World::new();

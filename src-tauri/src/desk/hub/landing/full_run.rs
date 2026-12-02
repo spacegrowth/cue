@@ -101,18 +101,29 @@ fn failure_key(res: &FullRunResult) -> String {
 }
 
 /// Run `r` failed with no item to blame (no commit found, or one that is no item's landed commit): nothing holds the
-/// install, its commit is built as one that passed, and that its tests failed is kept apart.
+/// install, its commit is built as one that passed, and that its tests failed is kept apart. One whose build failed
+/// is no commit to install (#1254: 7ed3b52 didn't build, a run on it blamed no item, and the install built it): the
+/// install stays on what it had till a later commit builds and passes, or main stands two hours with none.
 /// `docs_only`: its culprit changed only documents, so it can't have broken anything.
 fn failed_on_nobody(s: &mut FullRunState, r: &Running, res: &FullRunResult, docs_only: bool) -> Told {
-    (s.good, s.failing, s.unrun_since) = (r.at.clone(), r.at.clone(), 0);
-    (s.held_since, s.held_item) = (0, String::new());
+    let unbuilt = unbuilt(res);
+    if !unbuilt {
+        (s.good, s.failing, s.unrun_since) = (r.at.clone(), r.at.clone(), 0);
+        (s.held_since, s.held_item) = (0, String::new());
+    }
     let why = match res.culprit.as_ref().filter(|c| !c.commit.is_empty()) {
         Some(c) if docs_only => format!("the search ended on commit {} ({}), which changed only documents, so what failed fails only sometimes", short(&c.commit), c.subject),
         Some(c) => format!("commit {} ({}) broke it, which is no item's landed commit on this Desk", short(&c.commit), c.subject),
         None => res.culprit_note.as_deref().map(str::trim).filter(|n| !n.is_empty()).unwrap_or("the commit that broke it wasn't found").to_string(),
     };
-    let words = format!("Full run failed on main, on tests no item in this batch caused: {}. Why: {why}. No item was reopened and the app still updates.{}{}", kit::failed_words(&res.failed), instead_words(r), row_tail(res, r));
+    let after = if unbuilt { format!("No item was reopened; main at {} doesn't build, so the app isn't updated to it.", short(&r.at)) } else { "No item was reopened and the app still updates.".to_string() };
+    let words = format!("Full run failed on main, on tests no item in this batch caused: {}. Why: {why}. {after}{}{}", kit::failed_words(&res.failed), instead_words(r), row_tail(res, r));
     Told::line(ChangeKind::FullRunFailed, words)
+}
+
+/// Whether run result `res` failed at its build: its commit doesn't build (scripts/full-run.sh names the step "build").
+fn unbuilt(res: &FullRunResult) -> bool {
+    !res.passed && res.failed.iter().any(|f| f == "build")
 }
 
 /// Whether item `it` has landed with commit `commit` and isn't at work again: checked or to check, or finishing with

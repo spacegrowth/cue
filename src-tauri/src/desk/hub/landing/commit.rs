@@ -613,7 +613,7 @@ fn commit_only(machine: &str, folder: &str, paths: &[String], message: &str) -> 
 
 /// `parts` (files here) put in the index `env` names, as they're to be committed: each a blob of its own, the
 /// file's mode kept. Some(()) when all went in.
-fn put_parts(folder: &str, git_dir: &str, env: &[(&str, &str)], parts: &[&Part]) -> Option<()> {
+pub(crate) fn put_parts(folder: &str, git_dir: &str, env: &[(&str, &str)], parts: &[&Part]) -> Option<()> {
     for p in parts {
         let tmp = format!("{}/cue-desk-part-{}", git_dir.trim().trim_end_matches('/'), crate::clock::now_ms());
         std::fs::write(&tmp, &p.content).ok()?;
@@ -628,6 +628,33 @@ fn put_parts(folder: &str, git_dir: &str, env: &[(&str, &str)], parts: &[&Part])
         git("", folder, env, &["update-index", "--add", "--cacheinfo", &format!("{mode},{blob},{}", p.path)])?;
     }
     Some(())
+}
+
+/// What `paths` (relative to `folder`, here) committed with `parts` would make, made as a commit on no branch (#1254): HEAD's
+/// tree, `paths` from the folder (hand-off notes never), `parts` as given. Nothing in the folder, its index or its
+/// branch changes; the commit is left for git to clear away. Its full hash.
+pub(crate) fn trial_commit(folder: &str, paths: &[String], parts: &[&Part]) -> Result<String, String> {
+    let fail = |what: &str| format!("git couldn't {what} in {}", crate::model::folder_of(folder));
+    let git_dir = git("", folder, &[], &["rev-parse", "--absolute-git-dir"]).ok_or_else(|| fail("find its repository"))?;
+    let head = git("", folder, &[], &["rev-parse", "-q", "--verify", "HEAD^{commit}"]).map(|h| h.trim().to_string()).ok_or_else(|| fail("read HEAD"))?;
+    let index = format!("{}/cue-desk-trial-{}", git_dir.trim().trim_end_matches('/'), crate::clock::now_ms());
+    let env = [("GIT_INDEX_FILE", index.as_str())];
+    let made = (|| {
+        git("", folder, &env, &["read-tree", &head]).ok_or_else(|| fail("read HEAD"))?;
+        let whole: Vec<&str> = paths.iter().filter(|p| !is_handoff_file(p) && !parts.iter().any(|x| x.path == **p)).map(String::as_str).collect();
+        // Only those git knows (in HEAD or new in the folder): one already gone from both has nothing to add.
+        let known = git("", folder, &env, &[&["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"][..], &whole].concat()).unwrap_or_default();
+        let known: Vec<&str> = known.split('\0').collect();
+        let whole: Vec<&str> = whole.into_iter().filter(|f| known.contains(f)).collect();
+        if !whole.is_empty() {
+            git("", folder, &env, &[&["add", "-A", "--"][..], &whole].concat()).ok_or_else(|| fail("add the files"))?;
+        }
+        put_parts(folder, &git_dir, &env, parts).ok_or_else(|| fail("add the item's part of a file"))?;
+        let tree = git("", folder, &env, &["write-tree"]).ok_or_else(|| fail("write its tree"))?;
+        git("", folder, &[], &["commit-tree", tree.trim(), "-p", &head, "-m", "Cue: the item's commit, built before it lands"]).map(|c| c.trim().to_string()).ok_or_else(|| fail("make the commit"))
+    })();
+    let _ = std::fs::remove_file(&index);
+    made
 }
 
 /// `paths` (relative to `folder`, here) committed with `parts` holding only the item's part of theirs: the commit is

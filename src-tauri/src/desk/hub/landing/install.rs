@@ -36,6 +36,13 @@ impl Installer for AppInstaller {
         crate::install::self_install::has_addon(repo, commit)
     }
 
+    /// Cue's own source: its Rust compiled (`cargo check`, tests too) in a clean copy of the commit, the build folder
+    /// shared with the other copies. Others: None (their build steps, if any, run from partial_build.rs).
+    fn builds(&self, repo: &str, commit: &str) -> Option<Result<(), String>> {
+        let steps = [crate::desk::hub::landing::partial_build::cue_build(repo)];
+        (crate::desk::hub::lead::checks::builds_this_cue(repo) && crate::desk::hub::landing::partial_build::cue_buildable(repo)).then(|| crate::desk::hub::landing::tree_files::check_steps_on(repo, commit, &steps, &|_| {}).map_err(|e| format!("{}\n{}", e.why, e.said).trim().to_string()))
+    }
+
     /// Cue's own repository is checked before a landing (the step 1 check, docs/desk-landing-design.md part 7): its
     /// window loaded from a clean copy of the commit, failing on a name missing or declared twice. Others have none.
     fn check(&self, repo: &str, commit: &str) -> Option<Result<(), String>> {

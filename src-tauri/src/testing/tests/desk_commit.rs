@@ -270,6 +270,47 @@ fn a_file_another_session_is_editing_is_left_out_and_the_rest_lands_at_once() {
     assert!(shown["finish"]["without"].as_array().unwrap().iter().any(|p| p.as_str().unwrap().ends_with("b.txt")), "{shown}");
 }
 
+/// A fake installer for the tests of #1254 whose build of any commit says `build`.
+fn builds_saying(w: &World, build: Option<Result<(), String>>) -> std::sync::Arc<super::desk_finish::Fake> {
+    let fake = std::sync::Arc::new(super::desk_finish::Fake::default());
+    *crate::locking::lock(&fake.build, "fake installer build") = build;
+    w.hub().desk_set_installer(fake.clone());
+    fake
+}
+
+/// Its commit with b.txt left out doesn't build (#1254: #1251's first commit broke main): nothing is committed, and
+/// it goes back to its holder naming b.txt and the build's error.
+#[test]
+fn a_commit_with_a_file_left_out_that_doesnt_build_goes_back_uncommitted() {
+    let w = World::new();
+    let fake = builds_saying(&w, Some(Err("error[E0425]: cannot find function `pipe_cloexec` in module `child`".into())));
+    let (dir, project, _) = done_while_tidier_edits(&w);
+    let shown = item(&w, &project, "Header jumps");
+    assert_eq!(shown["state"], "working", "back with its holder: {shown}");
+    assert_eq!(commits(&dir), "1", "nothing reached main");
+    let status = git(&dir, &["status", "--porcelain"]);
+    assert!(status.contains("a.txt") && status.contains("b.txt"), "both stay in the folder: {status}");
+    // What was built is the commit as it would have been: a.txt, not b.txt, on main's head.
+    let built = crate::locking::lock(&fake.built, "fake installer built").clone();
+    assert_eq!(built.len(), 1, "{built:?}");
+    assert_eq!(git(&dir, &["show", "--name-only", "--format=%P", &built[0]]).trim(), format!("{}\n\na.txt", git(&dir, &["rev-parse", "HEAD"]).trim()));
+    let h = shown["holder"]["sid"].as_str().unwrap().to_string();
+    let told = super::desk_spec_copies::sent_to(&w, &h);
+    let told = told.last().cloned().unwrap_or_default();
+    assert!(told.contains(crate::desk::hub::landing::partial_build::PARTIAL_UNBUILT) && told.contains("Left out: b.txt") && told.contains("cannot find function `pipe_cloexec`"), "{told}");
+}
+
+/// One that builds lands at once as before, b.txt left out.
+#[test]
+fn a_commit_with_a_file_left_out_that_builds_lands() {
+    let w = World::new();
+    let fake = builds_saying(&w, Some(Ok(())));
+    let (dir, project, _) = done_while_tidier_edits(&w);
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
+    assert_eq!(git(&dir, &["show", "--name-only", "--format=%s", "HEAD"]).trim(), "Header jumps\n\na.txt");
+    assert_eq!(crate::locking::lock(&fake.built, "fake installer built").len(), 1);
+}
+
 /// An item whose crew wrote a.txt and b.txt, said DONE while "tidier" is at work running `commands` (each with b.txt's
 /// path for `{b}`, notes.txt's for `{n}`), after `change` was done to b.txt: (repo, project).
 fn done_while_tidier_runs(w: &World, commands: &[&str], change: impl Fn(&std::path::Path)) -> (std::path::PathBuf, String) {

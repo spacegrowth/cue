@@ -4,6 +4,7 @@ pub(crate) mod finish;
 pub(crate) mod follow_up;
 pub(crate) mod commit;
 pub(crate) mod committed;
+pub(crate) mod partial_build;
 pub(crate) mod trees;
 pub(crate) mod land_check;
 pub(crate) mod copies;

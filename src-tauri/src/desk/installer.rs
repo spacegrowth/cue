@@ -29,6 +29,11 @@ pub trait Installer: Send + Sync {
     fn check(&self, _repo: &str, _commit: &str) -> Option<Result<(), String>> {
         None
     }
+    /// Whether `commit` of `repo` builds, in a clean copy of it (#1254: an item's commit with files of it left out, before
+    /// it lands): None when Cue knows no build for the repository, else what the build said (an error with its log).
+    fn builds(&self, _repo: &str, _commit: &str) -> Option<Result<(), String>> {
+        None
+    }
     /// Whether `of` of `repo` has `commit`: it is that commit or one after it.
     fn contains(&self, repo: &str, commit: &str, of: &str) -> bool;
     /// Whether the running Cue was built with `commit` of its add-on (`repo`, the add-on's repository), or one after
