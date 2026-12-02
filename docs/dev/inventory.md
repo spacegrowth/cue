@@ -19,7 +19,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 344 |
 | Lock-graph edges | 65 |
 | Spawn sites | 102 |
-| External calls: fs / db / process / notify / login / socket | 649 / 478 / 83 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 650 / 478 / 83 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -565,7 +565,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (649)
+### fs (650)
 
 | In | Call | Times |
 |---|---|---|
@@ -841,6 +841,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/loops/loop_spend.rs::tokens_since` | File::open | 1 |
 | `hub/loops/loop_spend.rs::tokens_since` | Path::metadata | 1 |
 | `hub/loops/runner.rs::Hub::loop_begin` | metadata | 1 |
+| `hub/machine_rules.rs::for_machine` | read_to_string | 1 |
 | `hub/ports.rs::hosts` | Path::is_file | 1 |
 | `hub/resuming.rs::find_conversation` | Path::is_dir | 2 |
 | `hub/resuming.rs::find_conversation` | Path::is_file | 3 |
