@@ -102,8 +102,6 @@ impl World {
         std::fs::create_dir_all(&home).unwrap();
         std::env::set_var("CUE_HOME", &home);
         crate::db::reset();
-        // What another World's status lines said of a model's window (kept for the process) isn't this one's.
-        crate::logs::steps::forget_windows();
         crate::live::set_claude(vec![]);
         clock.install();
         let fakes = Fakes::default();

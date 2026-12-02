@@ -57,8 +57,6 @@ pub use queries::{is_handoff_note, HANDOFF_ASK_START};
 pub(crate) use reading::slow_disk;
 pub use turn_rows::{turn_rows, TurnRow};
 pub use windows::InsightState;
-#[cfg(test)]
-pub(crate) use windows::forget_windows;
 
 use std::time::Duration;
 

@@ -33,12 +33,6 @@ pub(super) fn load_windows() {
     crate::locking::lock(&WINDOWS, "WINDOWS").get_or_insert(read);
 }
 
-/// Tests: no window known, as in a Cue that has never seen a status line (each World starts so).
-#[cfg(test)]
-pub(crate) fn forget_windows() {
-    *crate::locking::lock(&WINDOWS, "WINDOWS") = None;
-}
-
 fn with_windows<R>(f: impl FnOnce(&mut Windows) -> R) -> R {
     load_windows();
     f(crate::locking::lock(&WINDOWS, "WINDOWS").get_or_insert_with(Windows::default))
