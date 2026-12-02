@@ -149,7 +149,7 @@ pub(crate) fn install_at(st: &Store) -> u64 {
 /// It's when the half hour is up: tests, a session mid-turn or another install can still hold it past then.
 pub(crate) fn install_due(st: &Store) -> serde_json::Map<String, serde_json::Value> {
     let mut due = serde_json::Map::new();
-    let queued = st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued"));
+    let queued = st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued" && !f.steps_wait));
     for it in queued.filter(|i| !crate::desk::hub::away::pause::landing_held(i)) {
         let Some(f) = it.finish.as_ref() else { continue };
         let at = f.at + INSTALL_EVERY_MS;
@@ -200,6 +200,8 @@ impl Hub {
         self.finish_tick_steps(&items);
         self.finish_release_on_main();
         self.finish_tick_installs(&items);
+        // A run of a Desk's own steps after landing lost to a restart (#1264): waiting again.
+        self.steps_tick();
     }
 
     /// Items queued after one whose commit is on main start now where its Desk starts them once it lands (#1215):
@@ -255,7 +257,8 @@ impl Hub {
         for it in items {
             // Stopped on a failed install too: a later install (main fixed, another item's) brought its work into the
             // running Cue, so nothing of its is left to install (#343).
-            let Some(f) = it.finish.as_ref().filter(|f| f.step == "queued" || installing(&f.step) || stopped_install(&f.step)) else { continue };
+            // Waiting for its Desk's own steps after landing (#1264, steps_queue.rs): not the app's to install.
+            let Some(f) = it.finish.as_ref().filter(|f| !f.steps_wait && (f.step == "queued" || installing(&f.step) || stopped_install(&f.step))) else { continue };
             if !f.commit.is_empty() && inst.has(&f.repo, &f.commit) && (f.addon.is_empty() || inst.has_addon(&f.addon_repo, &f.addon)) {
                 self.finish_checked(&it.id);
                 if !f.repo.is_empty() && !installed.iter().any(|(_, r)| *r == f.repo) {
@@ -279,7 +282,7 @@ impl Hub {
             self.later(0, move |h| h.desk_push_offer(&desk, &repo));
         }
         // Still building one of ours (or anything): the next waits for it.
-        running = running || self.read(|st| st.desk.items.iter().any(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| installing(&f.step))));
+        running = running || self.read(|st| st.desk.items.iter().any(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| installing(&f.step) && !f.steps_wait)));
         if !running {
             self.finish_install_due(now);
         }
@@ -340,7 +343,7 @@ impl Hub {
         // Install now and Cue's tick both start installs: one at a time.
         let Some(_claim) = Claim::take(self, "install") else { return };
         // A paused Desk's (#969) wait for its Resume.
-        let queued: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued") && !crate::desk::hub::away::pause::landing_held(i)).cloned().collect());
+        let queued: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued" && !f.steps_wait) && !crate::desk::hub::away::pause::landing_held(i)).cloned().collect());
         // Held on a failed full run no longer: they say so (#1158).
         let held: std::collections::BTreeSet<String> = queued.iter().filter_map(|i| i.finish.as_ref()).filter(|f| f.wait == crate::desk::hub::landing::install_pick::HELD_WAIT).map(|f| f.repo.clone()).collect();
         for repo in held {
@@ -440,6 +443,11 @@ impl Hub {
         });
         // Started here, not through Cue's tick (#641): a tick already running (a landing's check, a pull request
         // read) turned that one away, and nothing happened until the next. An install under way: it says so, and
+        // Waiting for its Desk's own steps after landing (#1264): they run now, for every item waiting with it.
+        if let Some(desk) = self.read(|st| st.desk.item(id).filter(|i| i.finish.as_ref().is_some_and(|f| f.steps_wait)).map(|i| i.project.clone())) {
+            self.desk_steps_now(&desk).unwrap_or_else(|| Err("It isn't waiting for an install".into()))?;
+            return self.item_shown(id).ok_or_else(|| "no such item".into());
+        }
         // starts the moment that one ends.
         self.install_now_start(now_ms());
         let it = self.item_shown(id);
@@ -451,13 +459,13 @@ impl Hub {
     pub(crate) fn install_now_start(&self, now: u64) {
         let inst = self.installer();
         let status = inst.status();
-        let ours = self.read(|st| st.desk.items.iter().any(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| installing(&f.step))));
+        let ours = self.read(|st| st.desk.items.iter().any(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| installing(&f.step) && !f.steps_wait)));
         let running = status.as_ref().is_some_and(|s| installing(&s.step));
         if !running && !ours {
             self.finish_install_due(now);
             return;
         }
-        let queued: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued")).cloned().collect());
+        let queued: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued" && !f.steps_wait)).cloned().collect());
         for it in queued.into_iter().filter(|i| !crate::desk::hub::away::pause::landing_held(i)) {
             let Some(f) = it.finish.as_ref() else { continue };
             if running && self.finish_join(&it.id, f, status.as_ref(), now) {

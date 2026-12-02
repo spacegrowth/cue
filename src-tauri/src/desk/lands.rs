@@ -69,6 +69,17 @@ pub const PARTS: &[Part] = &[
             c("command", "Your own steps", "Once the item is on main, your steps run in order in the project's main folder, as in your terminal. Start a line with [Name] to name its step. The first that fails stops the rest, and the item waits for you. Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background.", true),
         ],
     },
+    // When after landing's own steps run (#1264): as each item lands, or gathered, every item waiting to install,
+    // till you say Install now (or the lead's INSTALL: main), on whichever machine the Desk lands on. Cue's own
+    // source keeps its built-in install, which waits for its own (desk/hub/landing/install.rs).
+    Part {
+        key: "after_when",
+        label: "When after landing's steps run",
+        choices: &[
+            c("each", "As each item lands", "Your steps after landing run as soon as an item is on main.", true),
+            c("queue", "When you say install", "Items on main wait under Waiting to install. Your steps run once for all of them when you tap Install now, or tell the lead to install.", true),
+        ],
+    },
     Part {
         key: "push",
         label: "Send finished work to GitHub",
@@ -254,6 +265,8 @@ pub struct Lands {
     pub how: &'static str,
     pub check: &'static str,
     pub after: &'static str,
+    /// When after landing's own steps run (#1264): "each" (as each item lands) or "queue" (gathered for Install now).
+    pub after_when: &'static str,
     pub push: &'static str,
     /// What its sessions test (#780): "all", "changed", "changed_full" or "none" (#942: kept, desk/test_runs.rs).
     pub tests: &'static str,
@@ -282,6 +295,7 @@ impl Lands {
             "how" => self.how,
             "check" => self.check,
             "after" => self.after,
+            "after_when" => self.after_when,
             "tests" => self.tests,
             "waits" => self.waits,
             "crew_split" => self.crew.split,
@@ -297,6 +311,7 @@ impl Lands {
             "how" => self.how = key,
             "check" => self.check = key,
             "after" => self.after = key,
+            "after_when" => self.after_when = key,
             "tests" => self.tests = key,
             "waits" => self.waits = key,
             "crew_split" => self.crew.split = key,
@@ -307,8 +322,8 @@ impl Lands {
     }
 
     pub fn to_json(&self) -> Value {
-        let names: Map<String, Value> = APP_STEPS.iter().filter_map(|(_, _, word)| self.app_step_name(word).map(|n| (word.to_string(), json!(n)))).collect();
-        json!({ "where": self.at, "how": self.how, "check": self.check, "after": self.after, "push": self.push, "tests": self.tests, "waits": self.waits, "at_once": self.at_once,
+        let names = if self.queues_steps() { self.queued_names() } else { APP_STEPS.iter().filter_map(|(_, _, word)| self.app_step_name(word).map(|n| (word.to_string(), json!(n)))).collect() };
+        json!({ "where": self.at, "how": self.how, "check": self.check, "after": self.after, "after_when": self.after_when, "push": self.push, "tests": self.tests, "waits": self.waits, "at_once": self.at_once,
             "crew_split": self.crew.split, "crew_at_once": self.crew.at_once, "crew_back": self.crew.back, "crew_review": self.crew.review, "crew_rounds": self.crew.rounds,
             "check_steps": self.check_steps, "after_steps": self.after_steps, "after_names": names, "ways": self.ways_json(), "way_default": self.way_default })
     }
@@ -316,6 +331,26 @@ impl Lands {
     /// Whether after landing updates the app you're running (its built-in steps are among the steps).
     pub fn updates_app(&self) -> bool {
         self.after == "command" && self.after_steps.iter().any(|s| app_step(s))
+    }
+
+    /// Whether after landing's own steps wait, gathered, for Install now (#1264): picked, with steps to run, and not
+    /// the app's own source's built-in install (that one already waits for its own).
+    pub fn queues_steps(&self) -> bool {
+        self.after_when == "queue" && !self.updates_app() && !self.plain_after().is_empty()
+    }
+
+    /// The names the window gives a Desk whose steps wait for Install now (#1264), in their order: each step's,
+    /// the last under "installing" (the button's "<name> now" and the group's "Waiting for <name>"); a last step
+    /// with no name of its own is "Install", so the group reads Waiting to install.
+    fn queued_names(&self) -> Map<String, Value> {
+        let steps = self.plain_after();
+        let mut out = Map::new();
+        for (k, s) in steps.iter().enumerate() {
+            let last = k + 1 == steps.len();
+            let name = if named(s).is_some() { step_name(s).to_string() } else if last { "Install".to_string() } else { step_name(s).to_string() };
+            out.insert(if last { "installing".to_string() } else { format!("step{}", k + 1) }, json!(name));
+        }
+        out
     }
 
     /// After landing's own commands, run as each item lands (the app's built-in steps left out: they run together
@@ -340,9 +375,9 @@ impl Lands {
 pub fn defaults(place: Place) -> Lands {
     const BASE: &str = crate::desk::ways::BASE_NAME;
     match place {
-        Place::Cue => Lands { at: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
-        Place::Repo => Lands { at: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
-        Place::NoRepo => Lands { at: "shared", how: "owner", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
+        Place::Cue => Lands { at: "copy", how: "squash", check: "command", after: "command", after_when: "each", push: "ask", tests: "changed", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
+        Place::Repo => Lands { at: "copy", how: "squash", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
+        Place::NoRepo => Lands { at: "shared", how: "owner", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
     }
 }
 
@@ -871,8 +906,8 @@ pub fn lead_line(l: &Lands) -> String {
     let steps = |key: &str, steps: &[String]| if key == "command" { format!(" ({})", steps.join(STEP_SEP)) } else { String::new() };
     let ways = crate::desk::ways::lead_line(l);
     format!(
-        "How work lands now (LANDS: to propose a change): where: {} · how: {} · check: {}{} · after: {}{} · push: {} · tests: {} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n{ways}",
-        label("where", l.at), label("how", l.how), label("check", l.check), steps(l.check, &l.check_steps), label("after", l.after), steps(l.after, &l.after_steps), label("push", l.push), label("tests", l.tests), label("waits", l.waits),
+        "How work lands now (LANDS: to propose a change): where: {} · how: {} · check: {}{} · after: {}{} · after when: {} · push: {} · tests: {} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n{ways}",
+        label("where", l.at), label("how", l.how), label("check", l.check), steps(l.check, &l.check_steps), label("after", l.after), steps(l.after, &l.after_steps), label("after_when", l.after_when), label("push", l.push), label("tests", l.tests), label("waits", l.waits),
         label("crew_split", l.crew.split), l.crew.at_once, label("crew_back", l.crew.back), label("crew_review", l.crew.review), l.crew.rounds, l.at_once
     )
 }
@@ -884,6 +919,7 @@ fn part_words(part: &str) -> &'static str {
         "how" => "how it lands",
         "check" => "check",
         "after" => "after landing",
+        "after_when" => "when after landing's steps run",
         "push" => "send finished work to GitHub",
         "tests" => "tests",
         "waits" => "items waiting on another start",
@@ -912,7 +948,7 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
         format!("{} → {n}", label.to_lowercase())
     } else {
         let p = PARTS.iter().find(|p| p.key.replace('_', " ") == part)
-            .ok_or(format!("{part} isn't a part: where, how, check, after, push, tests, waits, at once, crew split, crew back, crew review, crew at once or crew rounds"))?;
+            .ok_or(format!("{part} isn't a part: where, how, check, after, after when, push, tests, waits, at once, crew split, crew back, crew review, crew at once or crew rounds"))?;
         let ch = p.choices.iter().find(|c| c.key == to || c.label.eq_ignore_ascii_case(&to)).ok_or(format!("{to} isn't a choice for {part}"))?;
         if p.key == "push" && ch.key == "after" {
             return Err("a push after each landing is only picked by the user on the settings screen; a push to main keeps asking".into());

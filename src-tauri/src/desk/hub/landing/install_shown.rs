@@ -170,6 +170,10 @@ impl Hub {
     /// now does; with none, main's tip is installed as the lead's. What the lead is told: Ok when one started, Err when
     /// not (one under way, nothing to install from).
     pub(crate) fn desk_lead_install(&self, desk: &str) -> Result<String, String> {
+        // A Desk whose own steps after landing wait to install (#1264): they run now, for every item waiting.
+        if let Some(said) = self.desk_steps_now(desk) {
+            return said;
+        }
         let inst = self.installer();
         let now = now_ms();
         if let Some(s) = inst.status().filter(|s| installing(&s.step)) {
@@ -189,7 +193,8 @@ impl Hub {
     /// wait for an install.
     fn lead_install_waiting(&self) -> (bool, Vec<String>) {
         let (ours, waiting) = self.read(|st| {
-            let finishing = || st.desk.items.iter().filter(|i| i.state == "finishing").filter_map(|i| i.finish.as_ref().map(|f| (i, f)));
+            // Items waiting for their Desk's own steps after landing (#1264) aren't the app's to install.
+            let finishing = || st.desk.items.iter().filter(|i| i.state == "finishing").filter_map(|i| i.finish.as_ref().filter(|f| !f.steps_wait).map(|f| (i, f)));
             let ours = finishing().any(|(_, f)| installing(&f.step));
             let waiting: Vec<(String, String)> = finishing().filter(|(_, f)| f.step == "queued").map(|(i, f)| (i.id.clone(), f.repo.clone())).collect();
             (ours, waiting)

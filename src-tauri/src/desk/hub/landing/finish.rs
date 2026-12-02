@@ -568,6 +568,10 @@ impl Hub {
         // the first that fails stops the rest, and the item waits for you, saying which. No lock is held here. The app's
         // built-in steps after them go with the next update (below).
         if !top.is_empty() && self.finish_after_steps(id, &project, &top, &head) {
+        // Its Desk's steps after landing wait for Install now (#1264): under Waiting to install, run once for all.
+        if !top.is_empty() && cue.is_none() && self.finish_steps_queue(id, &project, &way, &top, &head) {
+            return;
+        }
             return;
         }
         // Landed in the add-on of the Cue it's built into (another repository the app builds from, #1063): waits for
@@ -859,7 +863,7 @@ impl Hub {
     /// (live_ui::check), what's wrong said; nothing is served.
     fn ui_in_place(&self, repo: &str, head: &str) -> Result<bool, String> {
         let Some(running) = crate::install::live_ui::running() else { return Ok(false) };
-        let busy = self.read(|st| st.desk.items.iter().any(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued" || installing(&f.step))));
+        let busy = self.read(|st| st.desk.items.iter().any(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| !f.steps_wait && (f.step == "queued" || installing(&f.step)))));
         if busy {
             return Ok(false);
         }

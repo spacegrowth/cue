@@ -274,7 +274,10 @@ exit 0"#,
                         (f.repo, f.commit) = (String::new(), sha.clone());
                     }
                 });
-                self.finish_checked(id);
+                // Its steps after landing wait for Install now (#1264): run there then, for every item waiting.
+                if !self.finish_steps_queue(id, &it.project, &it.way, "", &sha) {
+                    self.finish_checked(id);
+                }
             }
             Ok(Landed::Nothing) => self.finish_checked(id),
             Ok(Landed::Back(question)) => self.finish_back(it, &question, "remote", "", true),
@@ -312,7 +315,8 @@ exit 0"#,
         let l = crate::desk::lands::lands_of_way(&it.project, "", &it.way);
         let plain = |on: bool, steps: &[String]| -> Vec<String> { if on { steps.iter().filter(|s| !crate::desk::lands::app_step(s)).cloned().collect() } else { vec![] } };
         let check = plain(l.check == "command", &l.check_steps);
-        let after = plain(l.after == "command", &l.after_steps);
+        // Gathered for Install now (#1264): none run as it lands.
+        let after = plain(l.after == "command" && !l.queues_steps(), &l.after_steps);
         let script = land_script(&p.folder, &p.onto, id, &format!("{} (#{id})", it.title), &check, &after);
         let said = run_at(&p.machine, &script, LAND_LIMIT).map_err(|e| format!("{} didn't answer ({e})", shown(&p.machine)))?;
         Ok(read_landed(&said, &p.machine, &p.onto))

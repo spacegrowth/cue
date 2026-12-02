@@ -75,7 +75,12 @@ fn then_words(l: &Lands) -> String {
     if l.updates_app() {
         parts.push("builds and installs Cue".into());
     }
-    if parts.is_empty() { String::new() } else { format!(", then {}", and_list(&parts, "and")) }
+    if parts.is_empty() {
+        return String::new();
+    }
+    // Gathered till you say install (#1264): they run then, once for every item waiting.
+    let when = if l.queues_steps() { "once you say install, " } else { "" };
+    format!(", then {when}{}", and_list(&parts, "and"))
 }
 
 /// Line one: how an item is checked before it goes in.
@@ -162,7 +167,10 @@ fn check_answer(l: &Lands) -> String {
 fn then_sentence(l: &Lands) -> String {
     let w = then_words(l);
     match w.strip_prefix(", then ") {
-        Some(rest) => format!(" Then Cue {}.", rest.replacen("deploys", "deploys it", 1)),
+        Some(rest) => match rest.strip_prefix("once you say install, ") {
+            Some(rest) => format!(" Once you say install, Cue {}.", rest.replacen("deploys", "deploys it", 1)),
+            None => format!(" Then Cue {}.", rest.replacen("deploys", "deploys it", 1)),
+        },
         None => String::new(),
     }
 }

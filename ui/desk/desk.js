@@ -177,6 +177,8 @@ function deskFinStep(i) {
   const what = app ? `On main · ${esc(app)}` : { checking: "Checking before it lands", check_failed: "Check failed" }[f.step] || "Committing";
   return `${what}${since}`;
 }
+/** The button that runs item `i`'s Desk's steps after landing (#1264): "Install now", or "<its last step's name> now". */
+const deskStepsNowName = (i) => `${deskOf(i.project)?.lands?.set?.after_names?.installing || "Install"} now`;
 /** What a queued item waits on when its batch's turn came and the install took only what a full run passed
  *  (install_pick.rs FULL_RUN_WAIT). */
 const DESK_FULL_RUN_WAIT = "waiting for the full run";
@@ -193,7 +195,10 @@ const deskInstallWhen = (due) => (due > now() ? `installs at ${clockAt(due)} · 
  *  holds the install: tests (only what a full run passed goes in, install_pick.rs) or a session mid-turn (an install
  *  restarts Cue, finish_install_due). */
 function deskQueuedLine(i, live) {
-  const f = i.finish || {}, due = deskInstallDue(i), when = deskInstallWhen(due);
+  const f = i.finish || {};
+  // Waiting for its Desk's own steps after landing (#1264): nothing runs by itself, only on Install now.
+  if (f.steps_wait) return `On main · waits for ${esc(deskStepsNowName(i))}`;
+  const due = deskInstallDue(i), when = deskInstallWhen(due);
   const tests = /^On main · being tested\b/.test(live || "") ? live : "";
   if (f.wait === DESK_FULL_RUN_WAIT) return tests ? `${tests} · installs once it passes` : "On main · waiting on tests · installs once a full run on main passes";
   if (when) return `On main · ${when}${tests ? ` · ${tests.slice("On main · ".length)}` : ""}`;

@@ -341,7 +341,9 @@ function deskCFinShort(i) {
   if (f.step === "landing") return "Not on main yet";
   if (f.step === "queued") {
     // Install now with nothing ahead of it: the words its install's first step will have, so the line changes once.
-    if (f.now) return f.wait ? "Installs next" : esc(deskCInstallStep(deskOf(i.project), "building"));
+    if (f.now) return f.wait ? (f.steps_wait ? esc(f.wait) : "Installs next") : esc(deskCInstallStep(deskOf(i.project), f.steps_wait ? "installing" : "building"));
+    // Waiting for its Desk's own steps after landing (#1264): only Install now runs them.
+    if (f.steps_wait) return esc(deskStepsNowName(i));
     if (f.wait === DESK_FULL_RUN_WAIT) return "Tests on main";
     if (f.wait === DESK_HELD_WAIT) return "Held: a check fails";
     return "On main · waits";
@@ -645,7 +647,9 @@ function deskCInstallRun(d, inst) {
 function deskCInstallGoing(d, inst) {
   const x = cueInstallNow();
   // An install for another Desk isn't this one's; one Cue didn't start (./install.sh) is every Cue Desk's.
-  const run = x && (!x.project || x.project === d.project) ? x : null;
+  // A Desk whose own steps after landing wait to install (#1264) has no app install of its own.
+  const own = inst.some((i) => i.finish?.steps_wait);
+  const run = x && !own && (!x.project || x.project === d.project) ? x : null;
   const f = inst.map((i) => i.finish).find((f) => ["building", "installing", "starting"].includes(f?.step));
   const asked = deskCInstalling === d.project || inst.some((i) => i.finish?.now && !i.finish.wait);
   // Once the Desk says it's going, the Desk's word is the line's: Install now's own stands in only till then.

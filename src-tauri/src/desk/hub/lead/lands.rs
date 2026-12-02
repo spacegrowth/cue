@@ -272,7 +272,8 @@ fn sends_off(c: &Value, project: &str, place: crate::desk::lands::Place, set: &V
     let off = match way {
         // A way that deploys, added or made the one items land by.
         Some(ch) => (way_deploys(&after, &ch.name) && !way_deploys(&before, &ch.name)) || (way_deploys(&after, &after.way_default) && !way_deploys(&before, &before.way_default)),
-        None => plain::sends_off(&before, &after),
+        // When the steps after landing run (#1264) is asked of you too: it changes when work goes out.
+        None => plain::sends_off(&before, &after) || before.queues_steps() != after.queues_steps(),
     };
     let onto = lands::stored(c, project).and_then(|s| s.get("onto")).and_then(Value::as_str).unwrap_or("").trim().to_string();
     let onto_after = set.get("onto").and_then(Value::as_str).map_or(onto.clone(), |o| o.trim().to_string());
