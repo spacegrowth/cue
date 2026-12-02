@@ -556,6 +556,17 @@ fn a_new_desk_saves_its_setting_first_and_its_lead_opens_with_how_it_runs() {
     let first = "Ready. I check each item with build, then put it into the project here on this Mac. Nothing goes to GitHub.";
     let sent: Vec<String> = w.hosted.sent().into_iter().map(|(_, t)| t).collect();
     assert!(sent.iter().any(|t| t.contains(first) && t.contains("Want it different? Just tell me.") && t.contains("word for word")), "{sent:?}");
+    // Its first reply is those words alone: no setting named as the settings screen or a LANDS: line names it, and
+    // it's told to add nothing about them.
+    let told = sent.iter().find(|t| t.contains(first)).unwrap();
+    let said = told.split("nothing before or after them:\n\n").nth(1).and_then(|r| r.split("\n\nThey already say").next()).unwrap();
+    assert_eq!(said, format!("{first}\n\nWant it different? Just tell me."), "{told}");
+    for raw in ["push", "never", "at once", "at_once", "check_steps", "after_steps", "command", "where", "LANDS", "->", "copy"] {
+        assert!(!said.to_lowercase().contains(&raw.to_lowercase()), "the new lead's first reply names {raw:?}: {said}");
+    }
+    assert!(told.contains("add nothing about its settings: never name them"), "{told}");
+    // Ask me before is the folder's project's, not the new Desk's (#1258): New Desk saves it there.
+    assert_eq!(r["workspace_project"], desk_of(&w, &id)["ask_before"]["project"], "{r}");
     // Deleted, its changes kept for Undo go with it.
     let lead = r["sid"].as_str().unwrap().to_string();
     ends(&w, &lead, "LANDS: at once -> 2 | why: the user asked");

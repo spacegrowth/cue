@@ -44,9 +44,10 @@ function landsChange(desk, tab) {
   // Your own steps, one per line while you edit them.
   const steps = { check: (l.set.check_steps || []).join("\n"), after: (l.set.after_steps || []).join("\n") };
   // Pushing to main isn't an Ask me before row here: the push row says what happens (#692). Sessions never push main
-  // themselves, so it stays asked; saving the screen keeps it so.
+  // themselves, so it stays asked; saving the screen keeps it so (landsSave adds it). Not added here: opening the
+  // screen on a project asked without it would count as a change, and leaving would ask first (#1258).
   const now = project && askBeforeKinds().length ? [...askBeforeNow(project)] : null;
-  const ab = now ? { project, ticks: now.includes("main") ? now : [...now, "main"], more: false, stored: now } : null;
+  const ab = now ? { project, ticks: now, more: false, stored: now } : null;
   // Where its new sessions start (#597): this Mac and the machines you ticked (#661, its new items spread over them),
   // each machine with the folder of the Desk's clone there and how many of its items may work there at once (#711).
   const ms = d.machines?.machines || [];
@@ -624,10 +625,11 @@ function landsFoot() {
   return `<div class="ld-foot"><span class="ld-foot-t" aria-live="polite">${changed ? "Unsaved changes" : ""}</span><span class="grow"></span>
     <button class="btn" data-ld="cancel">Cancel</button>${save}</div>`;
 }
-/** Leave the screen (Esc, its Esc, a click outside): at once with nothing changed, else it asks first. */
+/** Leave the screen (Esc, its Esc, a click outside): at once with nothing changed, else it asks first. The calm view
+ *  (#1258) changes nothing itself and has nowhere to ask, so it always closes; what you typed for the lead stays. */
 function landsLeave() {
   if (!lands) return;
-  if (landsChanged(lands) && !lands.busy) lands.leaving = true;
+  if (lands.all && landsChanged(lands) && !lands.busy) lands.leaving = true;
   else if (!lands.busy) lands = null;
   renderMain();
 }
@@ -700,7 +702,7 @@ function landsSave() {
     ));
   }
   if (landsAskChanged(a)) {
-    const ticks = [...a.ab.ticks], kinds = askBeforeKinds().map((x) => x.key).filter((x) => ticks.includes(x));
+    const ticks = [...a.ab.ticks], kinds = askBeforeKinds().map((x) => x.key).filter((x) => x === "main" || ticks.includes(x));
     jobs.push(invoke("ask_before_set", { project: a.ab.project, kinds }).then(
       (kept) => {
         a.was.ticks = ticks;
