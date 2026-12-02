@@ -6,7 +6,7 @@
 //! path or a model name can't run as more shell.
 
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 /// What a session is started with.
 #[derive(Clone, Debug)]
@@ -140,7 +140,7 @@ const HEADLESS: [&str; 11] = [
 /// Claude Code renames it, hosted sessions are simply without artifacts again. Your own values win.
 const ARTIFACT_ENV: [(&str, &str); 2] = [("CLAUDE_CODE_ARTIFACT", "1"), ("CLAUDE_CODE_ARTIFACT_AUTO_OPEN", "0")];
 
-/// The command for `spec`, its input and output piped, in a process group of its own (so closing it reaches
+/// The command for `spec` (started with `cue_host::child::spawn_piped`, its input and output piped), in a process group of its own (so closing it reaches
 /// everything it started), with the environment a hosted session needs.
 pub(super) fn command(spec: &Spec) -> Result<Command, String> {
     let args = arguments(spec)?;
@@ -163,7 +163,7 @@ pub(super) fn command(spec: &Spec) -> Result<Command, String> {
     };
     environment(&mut c, spec);
     use std::os::unix::process::CommandExt;
-    c.current_dir(&spec.cwd).process_group(0).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.current_dir(&spec.cwd).process_group(0);
     Ok(c)
 }
 
