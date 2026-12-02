@@ -561,6 +561,48 @@ fn an_item_nobody_has_shows_the_desks_machine_and_your_choice_beats_the_leads() 
     assert!(w.hub().desk_start_on(&header, "").unwrap_err().contains("started"));
 }
 
+/// #1259: an item Cue just started a session for, in the wrong place: the lead's route to new naming another place
+/// moves it at once (that session's turn stopped, as #1241 does), not once its first turn ends. The same route said
+/// again, naming where it already is, still starts nothing (#656).
+#[test]
+fn an_item_just_started_in_the_wrong_place_moves_when_the_lead_routes_it_elsewhere() {
+    let w = World::new();
+    let ((_, _, there, project, _, _), _ssh) = routed_there(&w);
+    let lead = w.hub().desk_lead_sid(&project).unwrap();
+    let there = there.to_string_lossy().to_string();
+    crate::desk::machine_pref::remember(&project, "box", &there);
+    let launches = w.hosted.launched().len();
+    ends(&w, &lead, "ITEM: bug | Footer jumps | done when: it stays put\nROUTE: #new -> new | on: this Mac | why: here");
+    w.advance(1000);
+    let it = item(&w, &project, "Footer jumps");
+    let id = it["id"].as_str().unwrap().to_string();
+    let first = it["holder"]["sid"].as_str().unwrap_or_else(|| panic!("started: {it}")).to_string();
+    assert_eq!(w.hosted.launched().len(), launches + 1);
+    // It takes its brief and is at work, in its first turn.
+    let brief = w.hosted.sent().into_iter().filter(|(s, t)| *s == first && t.contains(&format!("Desk item #{id}"))).map(|(_, t)| t).last().unwrap();
+    w.hosted_says(&first, HostedEvent::Taken { text: brief });
+    w.settle();
+    // Said again where it already is: it stays, and nothing is stopped.
+    ends(&w, &lead, &format!("ROUTE: #{id} -> new | on: this Mac | why: here, again"));
+    w.advance(1000);
+    assert!(told_lead(&w, &lead, "is in a new session already").contains("on: a machine"));
+    assert_eq!(w.hosted.launched().len(), launches + 1);
+    assert_eq!(item(&w, &project, "Footer jumps")["holder"]["sid"].as_str(), Some(first.as_str()));
+    assert!(!w.hosted.interrupted().contains(&first));
+    // Elsewhere: moved now, its turn stopped and it told so, and a new session starts there.
+    ends(&w, &lead, &format!("ROUTE: #{id} -> new | on: box | why: its code is on box"));
+    w.advance(1000);
+    assert!(w.hosted.interrupted().contains(&first), "its turn is stopped now");
+    // Its stopped turn ends: the word that the item moved is what it reads next; what it wrote stays.
+    ends(&w, &first, "Stopped.");
+    let told = w.hosted.sent().into_iter().filter(|(s, t)| *s == first && t.contains(&format!("Desk item #{id} (Footer jumps) has moved to"))).count();
+    assert_eq!(told, 1);
+    let it = item(&w, &project, "Footer jumps");
+    assert_ne!(it["holder"]["sid"].as_str(), Some(first.as_str()), "{it}");
+    assert_eq!((it["on_machine"]["machine"].as_str(), it["on_machine"]["folder"].as_str()), (Some("box"), Some(there.as_str())), "{it}");
+    assert_eq!(w.hosted.launched().len(), launches + 2, "{it}");
+}
+
 #[test]
 fn on_this_mac_starts_it_here_whatever_the_desk_starts_on() {
     let w = World::new();

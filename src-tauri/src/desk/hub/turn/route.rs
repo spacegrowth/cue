@@ -2,7 +2,7 @@
 //! decisions made on the way.
 
 use crate::desk::hub::prelude::*;
-use crate::desk::{DeskDecision, DeskItem, Holder};
+use crate::desk::{DeskDecision, DeskItem, Holder, OnMachine};
 use crate::desk::hub::core::members::{ask_first, join, may_route, UseAsk};
 use crate::desk::hub::core::desk::{Effects, NewStart, ask_of, at_work, holder_of, resolve, rule_of, secs};
 
@@ -186,6 +186,13 @@ pub(crate) struct By<'a> {
 /// from the Desk block); a new session that can't start (at once, from desk/hub/lead/run.rs).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn route(st: &mut Store, project: &str, by: &By, id: &str, to: &str, after: Option<String>, why: &str, now: u64, fx: &mut Effects) -> Option<String> {
+    route_placed(st, project, by, id, to, after, why, false, now, fx)
+}
+
+/// `route`, `elsewhere` when the lead's route to new names another place (machine, folder or repository) than where
+/// the item's session runs (#1259): a session Cue just started for it in the wrong place is moved then, not kept.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn route_placed(st: &mut Store, project: &str, by: &By, id: &str, to: &str, after: Option<String>, why: &str, elsewhere: bool, now: u64, fx: &mut Effects) -> Option<String> {
     let rule = rule_of(st, project);
     if let Some(no) = unroutable(st, project, id) {
         return Some(no);
@@ -229,7 +236,7 @@ pub(crate) fn route(st: &mut Store, project: &str, by: &By, id: &str, to: &str, 
         }
     }
     if to_new {
-        if let Some(taken) = fresh_already(st, id, now, fx) {
+        if let Some(taken) = fresh_already(st, id, elsewhere && to.eq_ignore_ascii_case("new"), now, fx) {
             return Some(taken);
         }
         if to.eq_ignore_ascii_case("new") {
@@ -609,15 +616,31 @@ const JUST_STARTED_MS: u64 = 10 * 60_000;
 /// Item `id` has a new session already, or one on its way (#656): Cue is starting one for it (from this turn's
 /// lines, or one before), or the session it holds is the one Cue started for it, in its first turn and its first `JUST_STARTED_MS`. A
 /// route to new then starts no second session and moves nothing: what the lead is told. (It read as waiting in a Desk
-/// block made while the session was starting, and #655 ended up at work in two.)
-fn fresh_already(st: &Store, id: &str, now: u64, fx: &Effects) -> Option<String> {
+/// block made while the session was starting, and #655 ended up at work in two.) `elsewhere`: the route names another
+/// place than where that session runs (#1259): it started in the wrong place, so it's moved (`move_off` stops its turn).
+fn fresh_already(st: &Store, id: &str, elsewhere: bool, now: u64, fx: &Effects) -> Option<String> {
     if st.desk.run.new_starts.contains(id) || fx.starts.iter().any(|s| s.id == id) {
         return Some(format!("Refused: #{id} has a new session starting for it already; Cue starts no second one. Nothing to do: it is on its way."));
     }
     let it = st.desk.item(id)?;
     let just = st.desk.run.started_for.get(id).filter(|(_, at)| now.saturating_sub(*at) < JUST_STARTED_MS);
-    let h = it.holder.as_ref().filter(|h| just.is_some_and(|(sid, _)| *sid == h.sid) && it.state == "working")?;
-    Some(format!("Refused: #{id} is in a new session already: {}, which Cue started for it just now; it stays there. Route it to new again once that session has had its first turn, if it still should move.", h.name))
+    let h = it.holder.as_ref().filter(|h| !elsewhere && just.is_some_and(|(sid, _)| *sid == h.sid) && it.state == "working")?;
+    Some(format!("Refused: #{id} is in a new session already: {}, which Cue started for it just now; it stays there. To move it, route it to new with where it should be instead (on: a machine, in: a folder, or repo:).", h.name))
+}
+
+/// Whether a route to new of item `id` names another place than where its session runs now (#1259): another
+/// repository than the one it works in, another machine, or a folder its session isn't in (`set`: the place the
+/// route gives, from `route_on`). Only by the names Cue has: nothing on another machine is looked up here.
+pub(crate) fn names_elsewhere(st: &Store, id: &str, set: Option<&OnMachine>, repo: Option<&crate::desk::InRepo>) -> bool {
+    let Some(it) = st.desk.item(id) else { return false };
+    if repo.is_some_and(|r| it.in_repo.as_ref() != Some(r)) {
+        return true;
+    }
+    let Some(o) = set else { return false };
+    let Some(s) = it.holder.as_ref().and_then(|h| st.sessions.get(h.to())) else { return it.on_machine.as_ref() != Some(o) };
+    let folder = o.folder.trim_end_matches('/');
+    let inside = |cwd: &str| cwd.trim_end_matches('/') == folder || cwd.starts_with(&format!("{folder}/"));
+    s.origin.machine != o.machine || (!folder.is_empty() && !inside(&s.origin.cwd))
 }
 
 /// The lead routed item `id` to a new session while another session (or a teammate) holds it, at work or queued

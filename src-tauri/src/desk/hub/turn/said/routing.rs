@@ -37,8 +37,10 @@ pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (la
         Err(no) => return answers.push(no),
         Ok(m) => m,
     };
+    // Another place than where its session runs (#1259): one just started for it in the wrong place moves.
+    let elsewhere = fresh && crate::desk::hub::turn::route::names_elsewhere(st, &canon, set.as_ref().and_then(|s| s.as_ref()), works_in.as_ref().filter(|_| in_repo.is_some()));
     let before = answers.len();
-    route_said(st, project, by, (id, to, after, why, kind), last_new, now, fx, answers);
+    route_said(st, project, by, (id, to, after, why, kind), last_new, elsewhere, now, fx, answers);
     let made = answers.len() == before;
     if made && fresh {
         if let Some(it) = st.desk.item_mut(&canon).filter(|i| i.project == project) {
@@ -142,7 +144,7 @@ pub(super) fn copy_line(st: &mut Store, project: &str, by: &By, (id, repo, branc
 /// The lead's ROUTE line (`id`, `to`, `after`, `why`, `kind`), `#new` naming the reply's last ITEM (`last_new`); what
 /// it's told of it into `answers`.
 #[allow(clippy::too_many_arguments)]
-fn route_said(st: &mut Store, project: &str, by: &By, line: (String, String, Option<String>, String, Option<String>), last_new: Option<&str>, now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
+fn route_said(st: &mut Store, project: &str, by: &By, line: (String, String, Option<String>, String, Option<String>), last_new: Option<&str>, elsewhere: bool, now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
     let (id, to, after, why, kind) = line;
     // An old tag ("#d7k2") names the item by its number from now.
     let id = if id == "new" { last_new.map(str::to_string) } else { Some(st.desk.canon(&id)) };
@@ -169,7 +171,7 @@ fn route_said(st: &mut Store, project: &str, by: &By, line: (String, String, Opt
         fx.items.push(id.clone());
     }
     // A route made isn't answered: the lead knows what it said, and each answer costs it a turn.
-    if let Some(said) = route(st, project, by, &id, &to, after, &why, now, fx).filter(|s| !s.starts_with("Taken:")) {
+    if let Some(said) = crate::desk::hub::turn::route::route_placed(st, project, by, &id, &to, after, &why, elsewhere, now, fx).filter(|s| !s.starts_with("Taken:")) {
         answers.push(said);
     }
 }
