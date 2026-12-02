@@ -15,8 +15,12 @@ const layout = (card) => card.evaluate((c) => {
   const chat = c.querySelector(".ap-chat, .dk-chat"), msg = [...c.querySelectorAll(".cv-agent .msg")].pop().getBoundingClientRect();
   chat.scrollTop = chat.scrollHeight;
   const ls2 = [...c.querySelectorAll("[data-listen]")].pop().getBoundingClientRect();
+  // What sits on the box: its agents and crew when it has any (agents.js boardAgents, every chat's, #1285), else the box.
+  // Its outer edge: the list's own top margin (chat.css .bg-rows.ag-board) is its, on the Board as here.
+  const onBoxEl = c.querySelector(".ag-board") || [...c.querySelectorAll(".foot")].pop();
+  const onBox = { top: onBoxEl.getBoundingClientRect().top - parseFloat(getComputedStyle(onBoxEl).marginTop) };
   return { footH: Math.round(foot.height), footFromBottom: Math.round(cr.bottom - foot.bottom), footLeft: Math.round(foot.left - cr.left), rows: +ta.getAttribute("rows"),
-    listenLeft: Math.round(ls.left - cr.left), listenUnderMsg: Math.round(ls.top - msg.bottom), listenAtEndAboveFoot: Math.round(foot.top - ls2.bottom), field: !!r(".foot .composer .field") };
+    listenLeft: Math.round(ls.left - cr.left), listenUnderMsg: Math.round(ls.top - msg.bottom), listenAtEndAboveBox: Math.round(onBox.top - ls2.bottom), field: !!r(".foot .composer .field") };
 });
 const boardCard = (page) => page.locator(".active-pane");
 const deskCard = (page) => page.locator(".dk2b-chat");
