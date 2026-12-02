@@ -80,12 +80,38 @@ fn an_item_queued_after_another_desks_item_starts_when_it_is_done() {
     assert_eq!(wb["on_desk"].as_str(), Some(a_name.as_str()), "{wb}");
     let wa = desk(&w, &pa)["waits"].as_array().unwrap().iter().find(|x| x["item"] == b.as_str()).cloned().unwrap_or_default();
     assert_eq!((wa["on"].as_str(), wa["item_desk"].as_str()), (Some(a.as_str()), Some("Loops")), "the Desk waited on sees it too: {}", desk(&w, &pa)["waits"]);
+    // Header changes a file: what waits on it waits for that work (one that changes nothing: below, #1242).
+    let file = w.home().join("header.txt");
+    std::fs::write(&file, "header\n").unwrap();
+    super::desk_commit::log_edit(&w, &h, &file);
     ends(&w, &h, &format!("DONE: #{a}"));
     assert_eq!(item(&desk(&w, &pb), "Footer")["after"], a.as_str(), "DONE isn't enough");
     w.hub().desk_item_act(&a, "looks_right", "").unwrap();
     w.settle();
     let it = item(&desk(&w, &pb), "Footer").clone();
     assert!(it["state"] != "queued" && it["after"].is_null(), "{it}");
+}
+
+/// Across Desks, an item queued after another Desk's item that changes nothing (a check, mocks, a plan, #1242) starts by
+/// the setting of the Desk it waits on: once that one is to check where waiting items start when the one before lands
+/// (it never lands), at its Looks right where they start then.
+#[test]
+fn an_item_queued_after_another_desks_check_only_item_starts_by_that_desks_setting() {
+    for waits in ["landed", "checked"] {
+        let w = World::new();
+        let (h, pa, pb, _, a, _) = queued_across(&w, |a| format!("#{a}"));
+        w.hub().desk_lands_set(&pa, &serde_json::json!({ "waits": waits })).unwrap();
+        ends(&w, &h, &format!("Checked it: nothing to change.\nDONE: #{a}"));
+        assert_eq!(item(&desk(&w, &pa), "Header")["state"], "to_check", "{waits}");
+        let it = item(&desk(&w, &pb), "Footer").clone();
+        if waits == "checked" {
+            assert_eq!((it["state"].as_str(), it["after"].as_str()), (Some("queued"), Some(a.as_str())), "waits for Looks right: {it}");
+            w.hub().desk_item_act(&a, "looks_right", "").unwrap();
+            w.settle();
+        }
+        let it = item(&desk(&w, &pb), "Footer").clone();
+        assert!(it["state"] != "queued" && it["after"].is_null(), "{waits}: {it}");
+    }
 }
 
 /// Refused for a Desk on another repository, and for a Desk's name that isn't the item's: plainly, with what to do.
