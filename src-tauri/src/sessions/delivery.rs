@@ -100,6 +100,11 @@ impl Sessions {
         self.0.get(session_id)?.thread.iter().find(|e| e.role == "you" && e.pending).map(|e| e.text.clone())
     }
 
+    /// Every message of yours Cue is still waiting to see taken, oldest first.
+    pub fn all_pending(&self, session_id: &str) -> Vec<String> {
+        self.0.get(session_id).map(|s| s.thread.iter().filter(|e| e.role == "you" && e.pending).map(|e| e.text.clone()).collect()).unwrap_or_default()
+    }
+
     /// One more step in your message's way to the agent ("Enter again: it was still in its box").
     pub fn note_delivery(&mut self, session_id: &str, text: &str, what: &str) {
         if let Some(e) = self.0.get_mut(session_id).and_then(|s| yours_mut(s, text)) {

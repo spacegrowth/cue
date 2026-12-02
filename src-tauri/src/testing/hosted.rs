@@ -51,12 +51,20 @@ pub struct FakeHosted {
     hung: std::sync::atomic::AtomicUsize,
     /// The next send (only that one) whose text has the first in it fails with the second.
     send_refusal: Mutex<Option<(String, String)>>,
+    /// Whether Cue watches for an idle agent that never takes a message (`watch_hangs`): off, as this stand-in
+    /// never echoes a message back unless a test says it took it.
+    hangs_watched: std::sync::atomic::AtomicBool,
 }
 
 /// The process ids the stand-in hands out: none a real process has (they're past the system's largest).
 const FIRST_PID: i32 = 9_000_000;
 
 impl FakeHosted {
+    /// Cue watches for an idle agent that never takes what it's handed (hub/hosted.rs take_check).
+    pub fn watch_hangs(&self) {
+        self.hangs_watched.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// The next send (only that one) is held up (a message on its way, not yet handed over) until `release` is set.
     pub fn hang_next_send(&self, release: std::sync::Arc<std::sync::atomic::AtomicBool>) {
         *crate::locking::lock(&self.hang, "fake hosted hang") = Some(release);
@@ -162,6 +170,10 @@ impl FakeHosted {
 }
 
 impl Hosted for FakeHosted {
+    fn hangs_watched(&self) -> bool {
+        self.hangs_watched.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     /// Codex picks a new conversation's id: the stand-in's is `codex-<n>`, its rollout file named by it.
     fn start(&self, spec: &Spec, _report: Report) -> Result<Started, String> {
         if let Some(why) = crate::locking::lock(&self.refusal, "fake hosted refusal").clone() {

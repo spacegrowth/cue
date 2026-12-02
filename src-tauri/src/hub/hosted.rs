@@ -26,6 +26,10 @@ pub struct HostedStart {
 /// minute, so you hear within one.
 pub(crate) const WAKE_LIMIT_MS: u64 = 50_000;
 
+/// How long a running, idle hosted session has to take a message handed to it before Cue takes its agent as hung
+/// and starts it again (`take_check`). Claude echoes a message back within a second or two of reading it.
+pub(crate) const TAKE_LIMIT_MS: u64 = 45_000;
+
 /// Claude Code's flag that starts it in fast mode.
 pub(crate) fn fast_mode() -> [String; 2] {
     ["--settings".to_string(), r#"{"fastMode":true}"#.to_string()]
@@ -335,6 +339,14 @@ impl Hub {
             let (sid, text) = (sid.to_string(), text.to_string());
             self.later(WAKE_LIMIT_MS, move |h| h.wake_check(&sid, &text, pid));
         }
+        // Handed to one already running: it has TAKE_LIMIT to take it (`take_check`).
+        // Only Claude's hang was seen, and only a message: a command of its own may never come back as one.
+        if let (Ok(()), None, false, true) = (handed, woke, text.starts_with('/'), self.hosted_for(sid).hangs_watched()) {
+            if let Some(pid) = self.hosted_origin(sid).filter(|o| o.harness == "claude").and_then(|o| o.agent_pid) {
+                let (sid, text) = (sid.to_string(), text.to_string());
+                self.later(TAKE_LIMIT_MS, move |h| h.take_check(&sid, &text, pid));
+            }
+        }
         // Its Desk item's lead hears it (feed.rs holder_gone), off this send's typing gate.
         if wake_failed {
             self.later(0, |h| h.desk_feed_watch());
@@ -388,6 +400,65 @@ impl Hub {
         });
         self.changed();
         self.desk_feed_watch();
+    }
+
+    /// TAKE_LIMIT after `text` was handed to hosted session `sid`, running as process `pid` and idle: still not
+    /// taken, no turn under way, nothing asked of you, not compacting and the same process: its agent stopped reading
+    /// what Cue writes it. It is closed and started again on its conversation, and what it hadn't taken goes to the new
+    /// process, which then has WAKE_LIMIT to take it, as any wake (`wake_check`).
+    /// SHORTCUT: this restarts around the hang without knowing its cause. Seen once (a Desk lead, alive at no CPU,
+    /// its turn over, two messages unread in its input); `"agent_debug": true` in config.json keeps Claude Code's
+    /// debug log of each start (launch.rs debug_file) so the next one can be read. The real fix is that cause's.
+    pub(crate) fn take_check(&self, sid: &str, text: &str, pid: i32) {
+        let stuck = self.read(|st| {
+            st.sessions.is_pending(sid, text)
+                && st.sessions.state(sid).as_deref() != Some("working")
+                && st.sessions.compacting_since(sid) == 0
+                && !st.hosted_waking.contains_key(sid)
+                && !st.items.iter().any(|i| i.origin.session_id == sid && i.kind != "waiting")
+                && st.sessions.pids().iter().any(|(s, p)| s == sid && *p == pid)
+        });
+        if !stuck || !self.hosted_for(sid).running(sid) {
+            return;
+        }
+        let gate = self.typing_gate(sid);
+        let Ok(_typing) = super::send::wait_turn(&gate) else { return };
+        let Some(origin) = self.hosted_origin(sid) else { return };
+        let secs = TAKE_LIMIT_MS / 1000;
+        eprintln!("cue: hosted session {sid} (pid {pid}) took nothing in {secs}s while idle: starting it again");
+        self.hosted_for(sid).close(sid);
+        let pending = self.write(|st| {
+            st.sessions.set_pid(sid, None);
+            st.sessions.team_process_ended(sid, crate::clock::now_ms());
+            let pending = st.sessions.all_pending(sid);
+            for t in &pending {
+                st.sessions.note_delivery(sid, t, &format!("it took nothing in {secs}s though idle: Cue started it again"));
+            }
+            pending
+        });
+        self.changed();
+        let woke = match self.wake_hosted(&Origin { agent_pid: None, ..origin }) {
+            Ok(w) => w,
+            Err(e) => {
+                self.write(|st| {
+                    st.sessions.no_wake_pending(sid, &format!("it didn't wake: {e}"));
+                    st.sessions.set_queued(sid, None);
+                });
+                self.changed();
+                return self.desk_feed_watch();
+            }
+        };
+        for t in &pending {
+            if let Err(e) = self.hosted_for(sid).send(sid, t) {
+                self.write(|st| st.sessions.mark_unsent(sid, t, &e));
+            }
+        }
+        self.changed();
+        if let (Some(pid), Some(first)) = (woke, pending.first().cloned()) {
+            self.write(|st| st.hosted_waking.insert(sid.to_string(), pid));
+            let sid = sid.to_string();
+            self.later(WAKE_LIMIT_MS, move |h| h.wake_check(&sid, &first, pid));
+        }
     }
 
     /// Hosted sessions an earlier Cue left running under cue-host, picked up (at launch): each gets its process

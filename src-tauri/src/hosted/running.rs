@@ -44,6 +44,11 @@ pub trait Hosted: Send + Sync {
     fn close(&self, session_id: &str);
     /// Whether its process runs.
     fn running(&self, session_id: &str) -> bool;
+    /// Whether a running agent's messages are watched for being taken (hub/hosted.rs take_check): a real agent
+    /// echoes each back as it reads it.
+    fn hangs_watched(&self) -> bool {
+        true
+    }
     /// Close every one (Cue quitting).
     fn close_all(&self);
     /// The processes hosted sessions ran as under a Cue that's gone, ended if they still run on their own (that

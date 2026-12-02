@@ -143,7 +143,10 @@ const ARTIFACT_ENV: [(&str, &str); 2] = [("CLAUDE_CODE_ARTIFACT", "1"), ("CLAUDE
 /// The command for `spec` (started with `cue_host::child::spawn_piped`, its input and output piped), in a process group of its own (so closing it reaches
 /// everything it started), with the environment a hosted session needs.
 pub(super) fn command(spec: &Spec) -> Result<Command, String> {
-    let args = arguments(spec)?;
+    let mut args = arguments(spec)?;
+    if spec.agent == Agent::Claude {
+        args.extend(debug_file(spec.start.session_id()).map(|f| ["--debug-file".to_string(), f.to_string_lossy().into_owned()]).into_iter().flatten());
+    }
     let mut c = match &spec.program {
         Program::Agent => {
             let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
@@ -165,6 +168,27 @@ pub(super) fn command(spec: &Spec) -> Result<Command, String> {
     use std::os::unix::process::CommandExt;
     c.current_dir(&spec.cwd).process_group(0);
     Ok(c)
+}
+
+/// How long a hosted Claude's debug log is kept.
+const DEBUG_KEEP: std::time::Duration = std::time::Duration::from_secs(3 * 24 * 3600);
+
+/// Where a hosted Claude on this Mac writes Claude Code's debug log, when config.json says `"agent_debug": true`
+/// (no setting shows it: it's for finding out why an agent hung, its log there when it did). Logs older than
+/// DEBUG_KEEP go as one starts. None when it's off.
+fn debug_file(session_id: &str) -> Option<PathBuf> {
+    if crate::config::load().pointer("/agent_debug").and_then(serde_json::Value::as_bool) != Some(true) {
+        return None;
+    }
+    let dir = crate::server::cue_dir().join("agent-debug");
+    std::fs::create_dir_all(&dir).ok()?;
+    for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        if f.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age > DEBUG_KEEP)) {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+    // One per start: the start after a hang mustn't write over the log of the one that hung.
+    Some(dir.join(format!("{session_id}-{}.log", crate::model::now_ms())))
 }
 
 /// A command as cue-host runs it: the program and its arguments, the whole environment it gets, and its folder.

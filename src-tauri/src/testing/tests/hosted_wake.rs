@@ -90,3 +90,54 @@ fn send_to_a_fresh_session_starts_one_from_its_last_reply_with_the_message_and_c
     assert!(first.contains("and the docs?") && first.contains("Carry on from an earlier session"), "{first}");
     assert!(w.hub().session_origin(&sid).is_none(), "the old one is closed (Closed keeps it)");
 }
+
+/// A hosted session whose Claude runs, its turn over: idle, its process still there.
+fn idle(w: &World) -> String {
+    w.hosted.watch_hangs();
+    let sid = running(w, "go");
+    turn_ends(w, &sid, "Done.");
+    assert!(w.hub().session_origin(&sid).unwrap().agent_pid.is_some(), "still running");
+    sid
+}
+
+#[test]
+fn an_idle_claude_that_never_takes_a_message_is_started_again_and_handed_it() {
+    let w = World::new();
+    let sid = idle(&w);
+    let launches = w.hosted.launched().len();
+    w.send_to(&sid, "can you hear me");
+    w.send_to(&sid, "hello?");
+    w.advance(crate::hub::hosted::TAKE_LIMIT_MS - 1000);
+    assert!(w.hosted.closed().is_empty(), "not before the limit");
+    w.advance(2000);
+    assert_eq!(w.hosted.closed(), vec![sid.clone()], "the hung one is ended");
+    assert_eq!(w.hosted.launched().len(), launches + 1, "and started again");
+    assert_eq!(w.hosted.launched().last().map(|l| l.start.clone()), Some(Start::Resume(sid.clone())), "on its conversation");
+    let sent: Vec<String> = w.hosted.sent().into_iter().filter(|(s, _)| *s == sid).map(|(_, t)| t).collect();
+    assert_eq!(sent.iter().rev().take(2).rev().cloned().collect::<Vec<_>>(), vec!["can you hear me".to_string(), "hello?".to_string()], "both handed to the new one, in order: {sent:?}");
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert_eq!(last["pending"], true, "still on its way: {last}");
+    assert!(last["delivery"].to_string().contains("Cue started it again"), "{last}");
+    w.hosted_says(&sid, HostedEvent::Taken { text: "can you hear me".into() });
+    assert_eq!(w.snapshot().state(&sid), "working");
+}
+
+#[test]
+fn an_idle_claude_that_takes_the_message_in_time_is_left_alone() {
+    let w = World::new();
+    let sid = idle(&w);
+    w.send_to(&sid, "next");
+    w.hosted_says(&sid, HostedEvent::Taken { text: "next".into() });
+    w.advance(crate::hub::hosted::TAKE_LIMIT_MS + 1000);
+    assert!(w.hosted.closed().is_empty());
+}
+
+#[test]
+fn a_message_queued_mid_turn_is_never_taken_for_a_hang() {
+    let w = World::new();
+    w.hosted.watch_hangs();
+    let sid = running(&w, "go");
+    w.send_to(&sid, "also this");
+    w.advance(crate::hub::hosted::TAKE_LIMIT_MS + 1000);
+    assert!(w.hosted.closed().is_empty(), "it reads it at its next step");
+}
