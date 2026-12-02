@@ -198,6 +198,11 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
    colour (darker in light, lighter in dark), and the keyboard's focus gets a ring. On the selected colour (a
    hit, a highlighted reply) a link takes that surface's own text colour. */
 a, a:visited { color: var(--link, var(--accent)); text-decoration: underline; text-underline-offset: 2px; }
+/* Names of items, sessions, crew and the Desk lead, where they are links (#1265): a light dotted line under them,
+   never an underline, in either theme (the line is the text's own colour, faded). Always shown in a chat's words
+   (.dk-ref); in lists, under the pointer only, with the room kept so nothing moves. */
+:root { --name-dots: 1px dotted color-mix(in srgb, currentColor 45%, transparent); }
+a.dk-ref, a.dk-ref:visited, a.dk-ref:hover { text-decoration: none; border-bottom: var(--name-dots); }
 /* Checkboxes, radios and switches, everywhere (Read's and the chat's Skip code box, settings, the Desk): ticked in
    the theme's accent, read where the box is (a project's Color, dark or light), never the system blue (#1086). */
 input[type=checkbox], input[type=radio], input[switch] { accent-color: var(--accent); }
