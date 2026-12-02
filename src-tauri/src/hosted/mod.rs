@@ -63,6 +63,12 @@ pub(crate) fn fixture_events(lines: &str) -> Vec<Vec<HostedEvent>> {
     lines.lines().map(|l| t.step(&wire::parse(l))).collect()
 }
 
+/// Tests: Cue forgets which machines have cue-host (a test machine's home there was made again).
+#[cfg(test)]
+pub(crate) fn forget_machine_hosts() {
+    machine_host::forget_placed();
+}
+
 pub use launch::{Agent, Program, Spec, Start};
 pub use hosts::Hosts;
 pub use running::{end_leftovers, Hosted, Reattached, Report, Running, Started};
