@@ -564,18 +564,7 @@ impl Hub {
         if self.finish_folder_taken(id, (&project, &way), &top, &head, cue.is_some()) {
             return;
         }
-        // On main: pushed now when its project pushes after each landing (desk/hub/landing/pr.rs).
-        if !top.is_empty() {
-            self.desk_push_after(id, &project, &top);
-        }
-        // After landing, your own steps (desk/lands.rs): in order in the project's main folder, each stopped past its cap;
-        // the first that fails stops the rest, and the item waits for you, saying which. No lock is held here. The app's
-        // built-in steps after them go with the next update (below).
-        if !top.is_empty() && self.finish_after_steps(id, &project, &top, &head) {
-        // Its Desk's steps after landing wait for Install now (#1264): under Waiting to install, run once for all.
-        if !top.is_empty() && cue.is_none() && self.finish_steps_queue(id, &project, &way, &top, &head) {
-            return;
-        }
+        if self.finish_on_main(id, (&project, &way), &top, &head, cue.is_some()) {
             return;
         }
         // Landed in the add-on of the Cue it's built into (another repository the app builds from, #1063): waits for
@@ -587,6 +576,25 @@ impl Hub {
             return;
         }
         self.finish_queue_or_check(id, top, head, cue.is_some(), now);
+    }
+
+    /// Item `id` on main at `top` (`head`; `cue`: this Cue's source): pushed when its project pushes after each
+    /// landing, then its Desk's own steps after landing, waiting for Install now (#1264) or run now. True when it
+    /// stops there (waiting, or a step failed).
+    fn finish_on_main(&self, id: &str, (project, way): (&str, &str), top: &str, head: &str, cue: bool) -> bool {
+        if top.is_empty() {
+            return false;
+        }
+        // Pushed now when its project pushes after each landing (desk/hub/landing/pr.rs).
+        self.desk_push_after(id, project, top);
+        // Its Desk's steps after landing wait for Install now (#1264): under Waiting to install, run once for all.
+        if !cue && self.finish_steps_queue(id, project, way, top, head) {
+            return true;
+        }
+        // Else in order in the project's main folder, each stopped past its cap; the first that fails stops the rest,
+        // and the item waits for you, saying which. No lock is held here. The app's built-in steps after them go with
+        // the next update.
+        self.finish_after_steps(id, project, top, head)
     }
 
     /// Nothing new landed this round for item `id` on `top` and the running Cue has all its earlier work (#967): no
