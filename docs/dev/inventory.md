@@ -14,10 +14,10 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 206 (3 sync) |
-| Lock declarations (static or field) | 139 |
-| Lock acquisitions | 344 |
-| Lock-graph edges | 65 |
+| `#[tauri::command]` | 207 (3 sync) |
+| Lock declarations (static or field) | 141 |
+| Lock acquisitions | 352 |
+| Lock-graph edges | 67 |
 | Spawn sites | 102 |
 | External calls: fs / db / process / notify / login / socket | 650 / 478 / 83 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
@@ -105,6 +105,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `desk_moves_clear` | async | `ipc/desk.rs::desk_moves_clear` | ipc::with_hub |
 | `desk_calls_keep` | async | `ipc/desk.rs::desk_calls_keep` | ipc::with_hub |
 | `desk_undo` | async | `ipc/desk.rs::desk_undo` | ipc::with_hub |
+| `desk_lands_undo` | async | `ipc/desk.rs::desk_lands_undo` | ipc::with_hub |
 | `read_doc` | async | `ipc/docs.rs::read_doc` | ipc::blocking |
 | `peek_file` | async | `ipc/docs.rs::peek_file` | ipc::blocking |
 | `recent_docs` | async | `ipc/docs.rs::recent_docs` | ipc::blocking |
@@ -267,6 +268,8 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `desk/hub/landing/full_run_script.rs::ONE` | `std::sync::OnceLock<Arc<ScriptRunner>>` | — |
 | `desk/hub/landing/now_line.rs::LIVE` | `std::sync::Mutex<Vec<Live>>` | "landing now" (3 sites) |
 | `desk/hub/landing/now_line.rs::FULL` | `std::sync::Mutex<Vec<(String,Line)>>` | "landing full run" (2 sites) |
+| `desk/hub/lead/lands.rs::U` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,Applied>>>` | — |
+| `desk/hub/lead/mod.rs::FOUND` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,Vec<String>>>>` | — |
 | `desk/hub/theirs/theirs.rs::SAVED` | `std::sync::OnceLock<std::sync::Mutex<Option<(u64,Vec<Known>)>>>` | — |
 | `desk/hub/theirs/theirs_log.rs::SO_FAR` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,SoFar>>>` | — |
 | `desk/lead_skills.rs::W` | `OnceLock<Mutex<HashSet<String>>>` | — |
@@ -383,7 +386,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (9 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (6 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (9 sites), "watchers" (2 sites).
 
 ## Lock graph
 
@@ -422,6 +425,7 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "review queue saves" | "folder facts" |  | `hub/saves.rs::Hub::save_queued_review` → `db/drafts.rs::queue_review` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "review queue saves" | "the hub's store" |  | `hub/saves.rs::Hub::save_queued_review` → `hub/store_access.rs::Hub::read`, takes it |
 | "the hub's store" | "config in memory" |  | `desk/hub/away/away.rs::Hub::desk_away_set` in a closure hub::store_access::Hub::read runs holding the lock → `desk/hub/away/away.rs::Away::read` → `desk/hub/away/away.rs::saved` → `config.rs::load` → `config/cache.rs::current`, takes it |
+| "the hub's store" | "desk: lands undos" |  | `hub/mod.rs::Hub::build_snapshot` in a closure hub::store_access::Hub::write runs holding the lock → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/lead/lands.rs::undo_ids`, takes it |
 | "the hub's store" | "folder facts" |  | `desk/escalate.rs::Hub::desk_to_user_tick` in a closure hub::store_access::Hub::write runs holding the lock → `desk/escalate.rs::due` → `desk/tell.rs::others_on_repo` → `desk/holds.rs::repo_key` → `logs/repos.rs::repo_root` → `logs/repos.rs::facts` → `logs/repos.rs::Folders::facts`, takes it |
 | "the hub's store" | "landing full run" |  | `hub/mod.rs::Hub::build_snapshot` in a closure hub::store_access::Hub::write runs holding the lock → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/landing/now_line.rs::view`, takes it |
 | "the hub's store" | "landing now" |  | `hub/mod.rs::Hub::build_snapshot` in a closure hub::store_access::Hub::write runs holding the lock → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/landing/now_line.rs::view`, takes it |
@@ -439,6 +443,7 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "typing gate" | "db writer's marks" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand` → `hub/live_writes.rs::LiveWrites::write`, takes it |
 | "typing gate" | "db writes" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand`, takes it |
 | "typing gate" | "desk skills plugin" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `desk/lead_skills.rs::mark`, takes it |
+| "typing gate" | "desk: lands undos" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/mod.rs::Hub::snapshot` → `hub/mod.rs::Hub::build_snapshot` → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/lead/lands.rs::undo_ids`, takes it |
 | "typing gate" | "folder facts" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand` → `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "typing gate" | "hosted pickup" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::hosted_for` → `hub/picking_up.rs::PickingUp::wait_for` → `hub/picking_up.rs::PickingUp::wait_until`, takes it |
 | "typing gate" | "landing full run" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/hosted.rs::Hub::resume_hosted_as` → `hub/hosted.rs::Hub::run_hosted` → `hub/peer_sends.rs::Hub::peer_sends_stopped` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/mod.rs::Hub::snapshot` → `hub/mod.rs::Hub::build_snapshot` → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/landing/now_line.rs::view`, takes it |
@@ -732,8 +737,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/lead/checks.rs::builds_this_cue` | Path::exists | 1 |
 | `desk/hub/lead/checks.rs::builds_this_cue` | read_to_string | 1 |
 | `desk/hub/lead/checks.rs::note_installed` | metadata | 1 |
-| `desk/hub/lead/mod.rs::desk_start_with_agent_model` | Path::is_dir | 1 |
-| `desk/hub/lead/mod.rs::desk_start_with_agent_model` | canonicalize | 1 |
+| `desk/hub/lead/mod.rs::desk_start_here` | Path::is_dir | 1 |
+| `desk/hub/lead/mod.rs::desk_start_here` | canonicalize | 1 |
 | `desk/hub/lead/run.rs::Hub::loop_folder` | Path::is_dir | 1 |
 | `desk/hub/lead/stop_lead.rs::Hub::spellings_of` | canonicalize | 2 |
 | `desk/hub/theirs/by_hunk.rs::own_by_hunk` | read_to_string | 1 |

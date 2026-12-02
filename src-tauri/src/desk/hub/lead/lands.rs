@@ -138,7 +138,9 @@ impl Hub {
                 self.changed();
                 let id = format!("lands-{}", crate::focus::new_session_id());
                 let after = key.look(&project);
-                undos().lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), Applied { desk: project, lsid: lsid.to_string(), words: words.clone(), key, before, after });
+                let mut all = crate::locking::lock(undos(), "desk: lands undos");
+                all.insert(id.clone(), Applied { desk: project, lsid: lsid.to_string(), words: words.clone(), key, before, after });
+                drop(all);
                 format!("Done: {words}. Saved at once, as the user asked, and shown on the settings screen; they can undo it in their chat (change {id}).")
             }
             Err(e) => return self.desk_lands_tell(lsid, format!("Couldn't change {what} ({words}): {e}. Nothing changed.")),
@@ -152,7 +154,7 @@ impl Hub {
         // Taken out under the lock, which is never held across a config or store call (the Desk view reads it under
         // the store's lock): a second Undo meanwhile finds nothing.
         let a = {
-            let mut all = undos().lock().unwrap_or_else(|e| e.into_inner());
+            let mut all = crate::locking::lock(undos(), "desk: lands undos");
             if all.get(id).is_none_or(|a| a.desk != desk) {
                 return Err("That change can't be undone any more.".into());
             }
@@ -163,7 +165,8 @@ impl Hub {
             return Err("That setting has changed since: change it again instead.".into());
         }
         if let Err(e) = a.key.put_back(self, &a.desk, &a.before) {
-            undos().lock().unwrap_or_else(|e| e.into_inner()).insert(id.to_string(), a);
+            let mut all = crate::locking::lock(undos(), "desk: lands undos");
+            all.insert(id.to_string(), a);
             return Err(e);
         }
         self.changed();
@@ -265,7 +268,7 @@ fn sends_off(c: &Value, project: &str, place: crate::desk::lands::Place, set: &V
         return None;
     }
     let before = lands::of_in(c, project, place);
-    let after = lands::of_value(set, place);
+    let after = crate::desk::plain::of_value(set, place);
     let off = match way {
         // A way that deploys, added or made the one items land by.
         Some(ch) => (way_deploys(&after, &ch.name) && !way_deploys(&before, &ch.name)) || (way_deploys(&after, &after.way_default) && !way_deploys(&before, &before.way_default)),
@@ -353,10 +356,12 @@ struct Applied {
 /// One whose setting has changed since (its Undo would be refused) is dropped. The lock is held only to copy and to
 /// drop, never across the config read.
 pub(crate) fn undo_ids(desk: &str) -> Vec<String> {
-    let mine: Vec<(String, Kept, Value)> = undos().lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(_, a)| a.desk == desk).map(|(id, a)| (id.clone(), a.key, a.after.clone())).collect();
+    let all = crate::locking::lock(undos(), "desk: lands undos");
+    let mine: Vec<(String, Kept, Value)> = all.iter().filter(|(_, a)| a.desk == desk).map(|(id, a)| (id.clone(), a.key, a.after.clone())).collect();
+    drop(all);
     let (live, gone): (Vec<_>, Vec<_>) = mine.into_iter().partition(|(_, key, after)| key.look(desk) == *after);
     if !gone.is_empty() {
-        let mut all = undos().lock().unwrap_or_else(|e| e.into_inner());
+        let mut all = crate::locking::lock(undos(), "desk: lands undos");
         for (id, _, _) in &gone {
             all.remove(id);
         }
@@ -366,7 +371,8 @@ pub(crate) fn undo_ids(desk: &str) -> Vec<String> {
 
 /// Desk `desk`'s changes kept for Undo dropped: it's deleted.
 pub(crate) fn undo_forget(desk: &str) {
-    undos().lock().unwrap_or_else(|e| e.into_inner()).retain(|_, a| a.desk != desk);
+    let mut all = crate::locking::lock(undos(), "desk: lands undos");
+    all.retain(|_, a| a.desk != desk);
 }
 
 /// The changes saved at once that can still be undone, by id.

@@ -495,19 +495,9 @@ pub fn of_in(c: &Value, project: &str, place: Place) -> Lands {
     l
 }
 
-/// The setting a saved object `set` gives (as `stored` holds it, or a change proposed to it), its folder in `place`:
-/// `of_in` for a setting not saved yet (#1258: a change before and after, desk/plain.rs sends_off).
-pub fn of_value(set: &Value, place: Place) -> Lands {
-    let mut l = defaults(place);
-    read_saved(&mut l, set, place);
-    settle_steps(&mut l, place);
-    settle_ways(&mut l, place);
-    l
-}
-
 /// `of_in`'s saved setting `s` read into `l`: each choice that can still be picked in `place`, its numbers, its steps
 /// and its other ways to land.
-fn read_saved(l: &mut Lands, s: &Value, place: Place) {
+pub(super) fn read_saved(l: &mut Lands, s: &Value, place: Place) {
     for p in PARTS {
         if let Some(k) = s.get(p.key).and_then(Value::as_str).and_then(|k| allowed(p.key, k, place).ok()) {
             l.set(p.key, k);
@@ -547,7 +537,7 @@ fn read_saved(l: &mut Lands, s: &Value, place: Place) {
 
 /// `of_in`'s steps made to fit their choice: your own steps with none kept are as if not picked, and a choice that
 /// isn't your own steps keeps none.
-fn settle_steps(l: &mut Lands, place: Place) {
+pub(super) fn settle_steps(l: &mut Lands, place: Place) {
     // Your own steps with none saved: as if not picked.
     if l.check == "command" && l.check_steps.is_empty() {
         (l.check, l.check_steps) = (defaults(place).check, defaults(place).check_steps);
@@ -566,7 +556,7 @@ fn settle_steps(l: &mut Lands, place: Place) {
 }
 
 /// `of_in`'s where and how made to fit each other: a way to land that can't work where its items are is the default.
-fn settle_ways(l: &mut Lands, place: Place) {
+pub(super) fn settle_ways(l: &mut Lands, place: Place) {
     // You commit: there's no copy for it to land from.
     if l.how == "owner" {
         l.at = "shared";

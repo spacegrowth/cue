@@ -33,6 +33,7 @@ digraph locks {
   "review queue saves" -> "folder facts";
   "review queue saves" -> "the hub's store";
   "the hub's store" -> "config in memory";
+  "the hub's store" -> "desk: lands undos";
   "the hub's store" -> "folder facts";
   "the hub's store" -> "landing full run";
   "the hub's store" -> "landing now";
@@ -50,6 +51,7 @@ digraph locks {
   "typing gate" -> "db writer's marks";
   "typing gate" -> "db writes";
   "typing gate" -> "desk skills plugin";
+  "typing gate" -> "desk: lands undos";
   "typing gate" -> "folder facts";
   "typing gate" -> "hosted pickup";
   "typing gate" -> "landing full run";

@@ -48,14 +48,17 @@ fn first_hello(h: &Hub, project: &str) -> String {
     // What New Desk's look found runs after a change lands here (a deploy, #1258): the lead sets it itself at start, so
     // every machine's sessions get the same queue instead of improvising, and it waits for the user's yes as any change
     // that sends work off this Mac does.
-    let found = found_after().lock().map(|mut m| m.remove(project)).ok().flatten().unwrap_or_default();
+    let found = {
+        let mut m = crate::locking::lock(found_after(), "desk: found after-landing steps");
+        m.remove(project).unwrap_or_default()
+    };
     let set_found = if found.is_empty() {
         String::new()
     } else {
         let steps = found.join(crate::desk::lands::STEP_SEP);
         format!("\n\nThis project runs these after each change lands: {}. Right after that message, set them as this Desk's after landing on its own line, so they run for every item wherever it works (the user is asked Yes / No, as for any deploy):\nLANDS: after -> command | steps: {steps} | why: found in this project; runs after each change lands", found.join(", "))
     };
-    format!("You run {name}'s Desk now, a new one. Your first message is exactly these words, word for word, nothing before or after them:\n\n{first}{set_found}\n\nThen hand out anything not given out yet.")
+    format!("You run {name}'s Desk now, a new one. Your first message is exactly these words, word for word, nothing before or after them:\n\n{first}{set_found}\n\nThey already say how this Desk runs, so add nothing about its settings: never name them (where, how, check, after, push, at once) or their choices, now or later; say what they do in plain words, as these do. Then hand out anything not given out yet.")
 }
 
 /// After-landing steps New Desk's look found that send work off this Mac (a deploy), per new Desk: kept out of what's
@@ -94,9 +97,9 @@ fn first_lands(h: &Hub, id: &str, lands: Option<&serde_json::Value>) -> Result<(
         let steps: Vec<String> = set.get("after_steps").and_then(serde_json::Value::as_array).map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default();
         let (own, found): (Vec<String>, Vec<String>) = steps.into_iter().partition(|s| crate::desk::lands::app_step(s));
         if !found.is_empty() {
-            if let Ok(mut m) = found_after().lock() {
-                m.insert(id.to_string(), found);
-            }
+            let mut m = crate::locking::lock(found_after(), "desk: found after-landing steps");
+            m.insert(id.to_string(), found);
+            drop(m);
             if own.is_empty() {
                 set.as_object_mut().map(|o| (o.remove("after"), o.remove("after_steps")));
             } else {
@@ -168,14 +171,14 @@ pub(crate) fn desk_start_on_lands(h: &Arc<Hub>, machine: &str, folder: &str, tru
         return Err("a Desk needs a name of 1–80 characters".into());
     }
     let id = format!("desk-{}", crate::focus::new_session_id());
-    let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace, folder: dir.clone(), machine_folders: Default::default(), machine: m.name.clone() };
+    let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace.clone(), folder: dir.clone(), machine_folders: Default::default(), machine: m.name.clone() };
     h.desk_put_space(space)?;
     // Its sessions there start in that folder too.
     crate::desk::machine_pref::remember(&id, &m.name, &dir);
     pick_model(&id, model)?;
     first_lands_or_back(h, &id, lands)?;
     let r = start_lead_on(h, &id, trust, &m.name, dir, agent, true)?;
-    Ok(serde_json::json!({ "id": id, "project": id, "sid": r }))
+    Ok(serde_json::json!({ "id": id, "project": id, "workspace_project": workspace, "sid": r }))
 }
 
 /// A new lead for Desk `project` started in `dir` on `machine`, as `set_lead` starts one here.
@@ -218,13 +221,13 @@ fn desk_start_here(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>, 
         return Err("a Desk needs a name of 1–80 characters".into());
     }
     let id = format!("desk-{}", crate::focus::new_session_id());
-    let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace, folder: dir.clone(), machine_folders: Default::default(), machine: String::new() };
+    let space = crate::desk::model::DeskSpace { id: id.clone(), name, project: workspace.clone(), folder: dir.clone(), machine_folders: Default::default(), machine: String::new() };
     h.desk_put_space(space)?;
     pick_model(&id, model)?;
     first_lands_or_back(h, &id, lands)?;
     let result = set_lead(h, &id, None, trust, Some(dir), agent, true);
     let r = result?;
-    Ok(serde_json::json!({ "id": id, "project": id, "sid": r["sid"] }))
+    Ok(serde_json::json!({ "id": id, "project": id, "workspace_project": workspace, "sid": r["sid"] }))
 }
 
 /// Closed Desk `id` opened again (#1144), by New Desk's "Reopen <name>" on its folder (#1183): its items, chats and

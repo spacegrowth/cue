@@ -23,6 +23,17 @@ fn and_list(items: &[String], join: &str) -> String {
     }
 }
 
+/// The setting a saved object `set` gives (as `stored` holds it, or a change proposed to it), its folder in `place`:
+/// `of_in` for a setting not saved yet (#1258: a change before and after, `sends_off`).
+pub fn of_value(set: &serde_json::Value, place: crate::desk::lands::Place) -> Lands {
+    use crate::desk::lands::{defaults, read_saved, settle_steps, settle_ways};
+    let mut l = defaults(place);
+    read_saved(&mut l, set, place);
+    settle_steps(&mut l, place);
+    settle_ways(&mut l, place);
+    l
+}
+
 /// Whether after landing deploys: a step named or running "deploy" (the app's own build and install don't count).
 pub fn deploys(l: &Lands) -> bool {
     l.plain_after().iter().any(|s| s.to_ascii_lowercase().contains("deploy"))
