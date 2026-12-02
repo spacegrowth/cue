@@ -228,6 +228,17 @@ impl Hosts {
     #[cfg(test)]
     pub(super) fn read_ahead(&self, sid: &str, ahead: u64) {
         let r = self.remote(sid).unwrap();
+        // Only once Cue has handled every record the host has (#1248): one still being handled sets Cue's place to its
+        // own number when it's done, after this, and the exit that follows is then read after all.
+        let end = Instant::now() + Duration::from_secs(10);
+        loop {
+            let last = older_builds::hello(&r.link).ok().and_then(|h| h.sessions.into_iter().find(|s| s.session == r.host_id)).map(|s| s.last_seq);
+            if last == Some(r.seq()) {
+                break;
+            }
+            assert!(Instant::now() < end, "Cue read {} of {sid}'s records, the host has {last:?}", r.seq());
+            std::thread::sleep(Duration::from_millis(10));
+        }
         r.set_cursor(r.seq() + ahead);
     }
 

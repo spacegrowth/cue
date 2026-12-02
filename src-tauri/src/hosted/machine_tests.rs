@@ -87,7 +87,7 @@ impl Box_ {
     /// `fake` as `claude` on the machine's PATH (~/bin), keeping what it hears in a folder there.
     fn agent(&self, fake: &FakeClaude) -> Agent_<'_> {
         let dir = format!("/home/dev/fake-{}", fake.program().parent().unwrap().file_name().unwrap().to_string_lossy());
-        let script = std::fs::read_to_string(fake.program()).unwrap();
+        let script = fake.script();
         let script = script.lines().map(|l| if l.starts_with("DIR=") { format!("DIR={}", machines::shq(&dir)) } else { l.to_string() }).collect::<Vec<_>>().join("\n") + "\n";
         machines::run_with_input(&self.alias, &format!("mkdir -p \"$HOME/bin\" {d} && cat >\"$HOME/bin/claude\" && chmod 755 \"$HOME/bin/claude\"", d = machines::shq(&dir)), &script).unwrap();
         Agent_ { on: self, dir }

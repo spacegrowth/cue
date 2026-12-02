@@ -105,6 +105,7 @@ fn a_request_cue_cant_answer_is_refused_and_lines_that_arent_json_are_skipped() 
 #[test]
 fn dying_mid_turn_says_so_with_its_last_words() {
     let fake = FakeClaude::new()
+        .wait_for("initialize")
         .say(json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": "working on it" }] } }))
         .complain("fatal: out of memory")
         .exit(3);
@@ -152,7 +153,7 @@ fn closing_one_that_wont_end_ends_its_whole_group() {
 
 #[test]
 fn a_child_holding_its_output_open_doesnt_keep_the_session_going_after_it_exits() {
-    let fake = FakeClaude::new().start_child().exit(0);
+    let fake = FakeClaude::new().wait_for("initialize").start_child().exit(0);
     let (s, rx) = start(&fake);
     assert!(matches!(exited(&rx), HostedEvent::Exited { code: Some(0), .. }));
     assert!(s.gone());
@@ -209,7 +210,7 @@ fn a_request_of_cues_is_told_at_once_when_claude_exits_without_answering_it() {
 
 #[test]
 fn a_line_that_isnt_utf8_doesnt_stop_it_being_read() {
-    let fake = FakeClaude::new().say_not_utf8().say(json!({ "type": "result", "subtype": "success", "result": "done", "total_cost_usd": 0.0 })).exit(0);
+    let fake = FakeClaude::new().wait_for("initialize").say_not_utf8().say(json!({ "type": "result", "subtype": "success", "result": "done", "total_cost_usd": 0.0 })).exit(0);
     let (_s, rx) = start(&fake);
     let seen = until_event(&rx, |e| matches!(e, HostedEvent::Exited { .. }));
     assert!(seen.iter().any(|e| matches!(e, HostedEvent::TurnEnded { .. })), "the line after it was read: {seen:?}");
@@ -220,6 +221,7 @@ fn a_line_that_isnt_utf8_doesnt_stop_it_being_read() {
 #[test]
 fn a_panic_on_a_line_still_reports_the_exit() {
     let fake = FakeClaude::new()
+        .wait_for("initialize")
         .say(json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": "working on it" }] } }))
         .complain("a line on its error output")
         .exit(3);

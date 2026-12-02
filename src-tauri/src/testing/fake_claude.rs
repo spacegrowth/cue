@@ -70,21 +70,30 @@ impl FakeClaude {
         self
     }
 
-    /// The script, written: the program to start in Claude's place.
+    /// The script, written: the program to start in Claude's place. Not a new program of its own each time: macOS
+    /// checks every program it hasn't run before, one at a time, and with the whole suite starting stand-ins at
+    /// once a fresh one waited seconds before its first line ran (#1248: one closed at once outlived Cue's grace).
+    /// So it's a link to one program, checked once, that runs this stand-in's steps (a file it reads, never runs).
+    /// Started at once, it can also be gone before Cue writes its set-up line: one that exits should first wait for
+    /// "initialize", as Claude reads that before anything.
     pub fn program(&self) -> PathBuf {
+        std::fs::write(self.dir.join("steps"), self.script()).unwrap();
         let path = self.dir.join("claude");
-        let script = format!(
+        let _ = std::fs::remove_file(&path);
+        std::os::unix::fs::symlink(runner(), &path).unwrap();
+        path
+    }
+
+    /// The stand-in as one script of its own (for a machine, where it's copied as `claude`).
+    pub fn script(&self) -> String {
+        format!(
             "#!/bin/sh\nDIR={dir}\nprintf '%s\\n' \"$@\" > \"$DIR/args\"\nprintf '%s\\n' \"${{CUE_HOSTED:-}}\" \"${{TMUX:-}}\" > \"$DIR/env\"\n: > \"$DIR/input\"\n\
              one() {{ IFS= read -r l || exit 0; printf '%s\\n' \"$l\" >> \"$DIR/input\"; }}\n\
              upto() {{ while one; do case \"$l\" in *\"$1\"*) return ;; esac; done; }}\n\
              {steps}\nwhile one; do :; done\n",
             dir = q(&self.dir.to_string_lossy()),
             steps = self.steps.join("\n"),
-        );
-        std::fs::write(&path, script).unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
+        )
     }
 
     /// The arguments it was started with.
@@ -114,6 +123,28 @@ impl Drop for FakeClaude {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+/// The one program every stand-in links to: it runs the steps beside the link it was started by (`$0`). Kept in the
+/// temp folder under a fixed name (a new one if its text changes), so every run, and every copy of the tests at once, starts the same
+/// program macOS has already checked. Written whole, then renamed into place, so it's never seen half written.
+fn runner() -> PathBuf {
+    static RUNNER: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    RUNNER
+        .get_or_init(|| {
+            let text = "#!/bin/sh\nexec /bin/sh \"${0%/*}/steps\" \"$@\"\n";
+            let path = std::env::temp_dir().join("cue-fake-claude-run").join("claude-1");
+            if !path.exists() {
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                let part = path.with_extension(format!("part-{}", std::process::id()));
+                std::fs::write(&part, text).unwrap();
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755)).unwrap();
+                std::fs::rename(&part, &path).unwrap();
+            }
+            path
+        })
+        .clone()
 }
 
 /// Single-quoted for sh.
