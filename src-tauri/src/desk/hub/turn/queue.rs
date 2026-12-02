@@ -115,6 +115,7 @@ pub(crate) fn queue_for(st: &mut Store, project: &str, by: &crate::desk::hub::tu
         (it.holder, it.state, it.paused, it.done_at) = (None, "queued".into(), None, None);
         it.crew.clear();
         (it.next_for, it.queued_at, it.after) = (Some(h.clone()), now, waits.clone());
+        it.chained = false;
         (it.tree_wait, it.no_copy_wait) = (false, false);
         it.tree_wait_repo.clear();
         it.after_why = why.to_string();
@@ -152,12 +153,13 @@ fn closed(st: &Store, h: &Holder) -> bool {
 }
 
 /// Why item `it`, next for `h`, goes to a fresh session now; None while it waits on. `WAIT_MS` waited, `h` closed, or
-/// `h` only waits for your check (#1243; not one sent back to `h` itself, which goes back to it once it's free).
+/// `h` only waits for your check (#1243; not one sent back to `h` itself, nor one the lead put after another for `h`:
+/// both go to `h` once it's free).
 fn fresh_because(st: &Store, it: &DeskItem, h: &Holder, alive: bool, now: u64) -> Option<String> {
     if !alive && closed(st, h) {
         return Some("it closed".into());
     }
-    if let Some(x) = only_checks(st, h, &it.id).filter(|_| alive && it.back_message.is_empty()) {
+    if let Some(x) = only_checks(st, h, &it.id).filter(|_| alive && it.back_message.is_empty() && !it.chained) {
         return Some(format!("it only waits for the user's check on #{x}"));
     }
     (now >= it.queued_at + WAIT_MS).then(|| if alive { format!("it was busy for {} minutes", WAIT_MS / 60_000) } else { "it closed".into() })

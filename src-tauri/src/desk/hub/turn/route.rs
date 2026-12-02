@@ -52,6 +52,8 @@ pub(crate) fn release(st: &mut Store, id: &str, now: u64, fx: &mut Effects) {
         let room = crate::desk::hub::turn::slots::free(st, &project, &wid);
         let Some(it) = st.desk.item_mut(&wid) else { continue };
         it.after = None;
+        // Put after another for its session by the lead (#1243): it stays for that session, not a fresh one.
+        it.chained = it.next_for.is_some();
         it.updated = secs(now);
         if !crate::desk::hub::turn::slots::hold_released(it, room, now) {
             start_released(it, &rule, lead.as_ref(), now, fx);
@@ -644,6 +646,7 @@ pub(crate) fn held_by(it: &mut DeskItem, h: &Holder, refused: String, waits: Opt
     it.holder = Some(h.clone());
     // To this session by name (#1240): it stays with it.
     it.named = true;
+    it.chained = false;
     (it.moved_from, it.next_for, it.queued_at) = (None, None, 0);
     it.reopen_note.clear();
     it.back_message.clear();

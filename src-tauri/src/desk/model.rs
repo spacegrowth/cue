@@ -312,6 +312,10 @@ pub struct DeskItem {
     /// for it. In line for a folder on this Mac it stays with that session; it's never moved to a new one elsewhere.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub named: bool,
+    /// Next for a session after the item the lead put it after was done (#1243): it waits for that session, as the
+    /// lead chained it, even while that session only waits for your check. Cleared when it's routed again or taken.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chained: bool,
     /// Waiting for a copy (`tree_wait`): the items using its repository's copies now, as its row says (#401). Only
     /// on what the window is shown (desk/hub/core/view.rs `shown`), never saved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

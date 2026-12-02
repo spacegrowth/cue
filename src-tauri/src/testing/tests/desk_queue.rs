@@ -87,14 +87,13 @@ fn a_queued_item_starts_when_the_one_before_it_is_done() {
     assert_eq!(footer["state"], "queued", "{now}");
     assert!(footer["after"].is_null() && footer["holder"].is_null(), "{now}");
     assert_eq!(footer["next_for"]["sid"], h.as_str(), "{now}");
-    // Sidebar done too: cue-teams only waits for your check, so a fresh session takes Footer at once (#1243).
     ends(&w, &h, &format!("DONE: #{}", resumed.id));
+    w.hub().desk_item_act(&resumed.id, "looks_right", "").unwrap();
     w.settle();
     let now = desk(&w, &project);
-    let footer = item(&now, "Footer");
-    assert_eq!(footer["state"], "working", "{now}");
-    assert!(footer["holder"]["sid"].as_str().is_some_and(|s| s != h), "{now}");
-    assert!(!sent_to(&w, &h).iter().any(|t| t.contains(&format!("Desk item #{b}"))), "not to cue-teams");
+    assert_eq!(item(&now, "Footer")["state"], "working", "{now}");
+    let started = sent_to(&w, &h).into_iter().find(|t| t.contains(&format!("Desk item #{b}"))).unwrap();
+    assert!(!started.contains("same file"), "why it was queued isn't why it starts: {started}");
 }
 
 #[test]
