@@ -67,6 +67,8 @@ test("mini: the chat's buttons work as in Cue's window", async ({ cue, page }) =
   await openLead(cue, page, "rail");
   await page.locator('.m-chat .ag-board .ag-row.need [data-act="allow"]').click();
   await cue.called("respond", { id: "n1793984390004" });
+  // The box sends once the answer is back (till then it says the lead is asking you first), as it would for you.
+  await page.waitForFunction(() => sessionOf("lead")?.state !== "deciding");
   // Cue's review request (its review folded in) is Activity's, not the chat's (#872 4a46bf0b98, #993 ff41f51471).
   await expect(page.locator(".m-chat .cue-you")).toHaveCount(0);
   await page.locator('.m-chat .quick .qp[data-phrase="Go ahead"]').click();
