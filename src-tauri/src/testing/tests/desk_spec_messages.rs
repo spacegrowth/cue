@@ -42,8 +42,39 @@ fn a_moved_item_tells_its_old_holder_where_it_went_and_to_stop() {
     let other = second(&w, "second");
     ends(&w, &l, &format!("ROUTE: #{id} -> second | why: it has the footer too"));
     w.settle();
-    assert!(sent_to(&w, &h).iter().any(|t| t == &format!("Desk item #{id} (Header) has moved to second: stop work on it.")), "{:?}", sent_to(&w, &h));
+    assert!(sent_to(&w, &h).iter().any(|t| t == &format!("Desk item #{id} (Header) has moved to second: stop work on it. Cue stopped your turn for this: leave its files as they are and don't go on with it.")), "{:?}", sent_to(&w, &h));
     assert!(sent_to(&w, &other).iter().any(|t| t.starts_with(&format!("Desk item #{id}"))), "{:?}", sent_to(&w, &other));
+}
+
+/// #1241: an item moves off a session mid-turn on it (to another session, or to a new one): that session's turn is
+/// stopped at once and it's told the item moved, so it never works on alongside the one that has it now. (Seen: four
+/// sessions at work on one item in one folder, each told only when its own turn ended.)
+#[test]
+fn an_item_moved_off_a_session_at_work_on_it_stops_that_sessions_turn_at_once() {
+    for to in ["second", "new"] {
+        let w = World::new();
+        let (h, project) = holder(&w);
+        let l = new_lead(&w, &project);
+        ends(&w, &l, "ITEM: Header\nROUTE: #new -> cue-teams | why: it knows");
+        let id = item(&desk(&w, &project), "Header")["id"].as_str().unwrap().to_string();
+        // It takes its brief and is at work on it.
+        let brief = sent_to(&w, &h).into_iter().rfind(|t| t.contains(&format!("Desk item #{id}"))).unwrap();
+        w.hosted_says(&h, crate::hosted::HostedEvent::Taken { text: brief });
+        w.settle();
+        assert_eq!(w.snapshot().session(&h)["state"], "working", "{to}");
+        assert!(!w.hosted.interrupted().contains(&h), "{to}");
+        if to == "second" {
+            second(&w, "second");
+        }
+        ends(&w, &l, &format!("ROUTE: #{id} -> {to} | why: it has the footer too"));
+        w.settle();
+        assert!(w.hosted.interrupted().contains(&h), "{to}: its turn is stopped now, not left to run on");
+        // Its stopped turn ends: the word that the item moved is what it reads next.
+        ends(&w, &h, "Stopped.");
+        let told = sent_to(&w, &h);
+        assert!(told.last().is_some_and(|t| t.starts_with(&format!("Desk item #{id} (Header) has moved to")) && t.contains("stop work on it. Cue stopped your turn for this")), "{to}: {told:?}");
+        assert_ne!(item(&desk(&w, &project), "Header")["holder"]["sid"], h.as_str(), "{to}");
+    }
 }
 
 /// cue-messages "Parked": PARK on a queued item tells the session it was queued for that it's off its list.

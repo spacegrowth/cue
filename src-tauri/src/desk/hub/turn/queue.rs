@@ -57,7 +57,8 @@ pub(crate) fn queue_for(st: &mut Store, project: &str, by: &crate::desk::hub::tu
         if let Some(b) = it.holder.clone() {
             if it.state == "working" {
                 let crew = if b.kind == "crew" { format!("For your teammate {}: ", b.name) } else { String::new() };
-                fx.sends.push(crate::desk::hub::core::desk::kinded((b.to().to_string(), format!("{crew}Desk item #{} ({}) has moved to {}: stop work on it.", it.id, it.title, h.name)), crate::sessions::Kind::Route));
+                let words = format!("{crew}Desk item #{} ({}) has moved to {}: stop work on it.{}", it.id, it.title, h.name, crate::desk::hub::turn::route::stopped_words(&b));
+                crate::desk::hub::turn::route::tell_moved(&b, (b.to().to_string(), words), fx);
             }
             it.remember_holder();
             it.moved_from = Some(b);

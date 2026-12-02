@@ -393,7 +393,7 @@ fn route_to_holder(st: &mut Store, project: &str, by: &By, id: &str, to: &str, h
     let was_working = it.state == "working" && !unfinished;
     // Moved from a holder at work on it: that one stops.
     if let Some(b) = before.filter(|_| !same && it.state == "working") {
-        fx.sends.push(crate::desk::hub::core::desk::kinded(moved_words(&b, it, &h), crate::sessions::Kind::Route));
+        tell_moved(&b, moved_words(&b, it, &h), fx);
     }
     fx.items.push(it.id.clone());
     held_by(it, &h, refused, waits.clone(), why, now);
@@ -615,7 +615,7 @@ fn move_off(st: &mut Store, by: &By, id: &str, why: &str, now: u64, fx: &mut Eff
     }
     if it.state == "working" {
         let to = Holder { kind: "session".into(), sid: String::new(), name: "a new session".into(), lead_sid: String::new() };
-        fx.sends.push(crate::desk::hub::core::desk::kinded(moved_words(&b, it, &to), crate::sessions::Kind::Route));
+        tell_moved(&b, moved_words(&b, it, &to), fx);
     }
     it.remember_holder();
     it.moved_from = Some(b);
@@ -740,7 +740,22 @@ fn reopen_refusal(it: &DeskItem, before: Option<&Holder>, to_it: bool, why: &str
 /// What holder `b`, at work on `it`, is told when it moves to `to`: (its session, the words).
 fn moved_words(b: &Holder, it: &DeskItem, to: &Holder) -> (String, String) {
     let crew = if b.kind == "crew" { format!("For your teammate {}: ", b.name) } else { String::new() };
-    (b.to().to_string(), format!("{crew}Desk item #{} ({}) has moved to {}: stop work on it.", it.id, it.title, to.name))
+    (b.to().to_string(), format!("{crew}Desk item #{} ({}) has moved to {}: stop work on it.{}", it.id, it.title, to.name, stopped_words(b)))
+}
+
+/// What a holder whose turn Cue stopped for a move is told after "stop work on it" (#1241); nothing for a teammate.
+pub(crate) fn stopped_words(b: &Holder) -> &'static str {
+    if b.kind == "crew" { "" } else { " Cue stopped your turn for this: leave its files as they are and don't go on with it." }
+}
+
+/// Holder `b`, at work on an item that moved off it, is sent `words` (to, text) saying so (#1241): now, its turn
+/// stopped first, so it never works on alongside the session that has it now. A teammate's lead isn't stopped (that
+/// would stop its other teammates too); it hears when its turn ends, as before.
+pub(crate) fn tell_moved(b: &Holder, words: (String, String), fx: &mut Effects) {
+    if b.kind != "crew" && !fx.now.iter().any(|s| s == b.to()) {
+        fx.now.push(b.to().to_string());
+    }
+    fx.sends.push(crate::desk::hub::core::desk::kinded(words, crate::sessions::Kind::Route));
 }
 
 /// You gave item `id` to live session `sid` (of its project): it holds it now, at work on it, and is sent it.
@@ -811,7 +826,7 @@ fn give_to(st: &mut Store, id: &str, sid: &str, by: (&str, &str, &str), started:
     }
     (it.held, it.asks) = (None, None);
     if let Some(b) = it.holder.clone().filter(|b| it.state == "working" && !(b.sid == h.sid && b.lead_sid.is_empty())) {
-        fx.sends.push(crate::desk::hub::core::desk::kinded(moved_words(&b, it, &h), crate::sessions::Kind::Route));
+        tell_moved(&b, moved_words(&b, it, &h), fx);
     }
     if it.holder.as_ref().is_some_and(|old| old.to() != h.to()) {
         it.remember_holder();

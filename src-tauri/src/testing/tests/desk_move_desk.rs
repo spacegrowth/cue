@@ -66,7 +66,7 @@ fn an_item_at_work_moves_to_another_desk_with_its_branch_and_its_sessions_hand_o
     assert_eq!(it["moved_from"]["sid"], by.as_str(), "kept for its hand-off: {it}");
     assert!(it["said"].as_array().is_some_and(|s| s.iter().any(|x| x["text"].as_str().unwrap_or("").contains("Half of it is built"))), "its notes go with it: {it}");
     let stop = sent_to(&w, &by);
-    assert!(stop.iter().any(|t| t.contains(&format!("Desk item #{id} (Login screen) has moved to the Feature B Desk: stop work on it. Write your hand-off note"))), "{stop:?}");
+    assert!(stop.iter().any(|t| t.contains(&format!("Desk item #{id} (Login screen) has moved to the Feature B Desk: stop work on it. Cue stopped your turn for this: leave its files as they are and don't go on with it. Write your hand-off note"))), "{stop:?}");
     let band: Vec<String> = sent_to(&w, &lead_b).into_iter().filter(|t| t.contains("[From another Desk: Feature A")).collect();
     assert!(band.len() == 1 && band[0].contains(&format!("#{id} (Login screen) moved to your Desk from Feature A, with its notes and its branch {branch}.")) && band[0].contains("Why: the user wants Feature B to own logins"), "{band:?}");
     let decisions = |d: &str| desk(&w, d)["decisions"].as_array().unwrap().iter().map(|x| x["text"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
