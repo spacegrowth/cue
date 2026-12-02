@@ -836,24 +836,37 @@ function landsHeldApply(s) {
     if (!("model" in h) && !("lands" in h) && !("machines" in h)) landsHeld.delete(desk);
   }
 }
+/** landsSave's how-work-lands part: the set with its ways to land (the ways you added, the Desk's own way's name, and
+ *  which one items use), and which parts you changed here (#1273): Cue changes push only when it's one of them, never
+ *  from a screen that merely shows it. */
+function landsSaveSet(a) {
+  const set = { ...landsOut(a.set, a.steps), ...ldwOut(a.ways) }, steps = { ...a.steps }, ways = ldwCopy(a.ways);
+  const was = landsOut(a.was.set, a.was.steps);
+  const chosen = Object.keys(set).filter((k) => JSON.stringify(set[k]) !== JSON.stringify(was[k]));
+  return invoke("desk_lands_set", { desk: a.desk, lands: { ...set, chosen } }).then(
+    (view) => { a.was.set = { ...a.set }; a.was.steps = steps; a.was.ways = ways; if (view?.set) landsKeep(a.desk, "lands", view); },
+    (e) => { throw `how work lands: ${e}`; },
+  );
+}
+/** landsSave's Ask me before part: the kinds ticked (main always), kept in the window's settings once saved. */
+function landsSaveAsk(a) {
+  const ticks = [...a.ab.ticks], kinds = askBeforeKinds().map((x) => x.key).filter((x) => x === "main" || ticks.includes(x));
+  return invoke("ask_before_set", { project: a.ab.project, kinds }).then(
+    (kept) => {
+      a.was.ticks = ticks;
+      const ow = state.settings?.project?.oneway;
+      if (ow && Array.isArray(kept)) ow.set = { ...ow.set, [a.ab.project]: kept };
+    },
+    (e) => { throw `Ask me before: ${e}`; },
+  );
+}
 /** Save: what you changed, applied together, then the screen closes. A part that couldn't be saved says so and
  *  stays on the screen, changed; one that was saved counts as saved. */
 function landsSave(stay = false) {
   const a = lands;
   if (!a || a.busy || !landsChanged(a)) return;
   const jobs = [];
-  if (landsSetChanged(a)) {
-    // Its ways to land go with it: the ways you added, the Desk's own way's name, and which one items use.
-    const set = { ...landsOut(a.set, a.steps), ...ldwOut(a.ways) }, steps = { ...a.steps }, ways = ldwCopy(a.ways);
-    // The parts you changed here (#1273): Cue changes push only when it's one of them, never from a screen that
-    // merely shows it.
-    const was = landsOut(a.was.set, a.was.steps);
-    const chosen = Object.keys(set).filter((k) => JSON.stringify(set[k]) !== JSON.stringify(was[k]));
-    jobs.push(invoke("desk_lands_set", { desk: a.desk, lands: { ...set, chosen } }).then(
-      (view) => { a.was.set = { ...a.set }; a.was.steps = steps; a.was.ways = ways; if (view?.set) landsKeep(a.desk, "lands", view); },
-      (e) => { throw `how work lands: ${e}`; },
-    ));
-  }
+  if (landsSetChanged(a)) jobs.push(landsSaveSet(a));
   if (landsModelChanged(a)) {
     const model = a.model;
     jobs.push(invoke("desk_model_set", { desk: a.desk, model }).then(
@@ -878,17 +891,7 @@ function landsSave(stay = false) {
       (e) => { throw `where its work lands: ${e}`; },
     ));
   }
-  if (landsAskChanged(a)) {
-    const ticks = [...a.ab.ticks], kinds = askBeforeKinds().map((x) => x.key).filter((x) => x === "main" || ticks.includes(x));
-    jobs.push(invoke("ask_before_set", { project: a.ab.project, kinds }).then(
-      (kept) => {
-        a.was.ticks = ticks;
-        const ow = state.settings?.project?.oneway;
-        if (ow && Array.isArray(kept)) ow.set = { ...ow.set, [a.ab.project]: kept };
-      },
-      (e) => { throw `Ask me before: ${e}`; },
-    ));
-  }
+  if (landsAskChanged(a)) jobs.push(landsSaveAsk(a));
   a.busy = true;
   a.leaving = false;
   renderMain();

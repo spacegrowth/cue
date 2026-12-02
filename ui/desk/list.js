@@ -450,12 +450,7 @@ function deskQPress(e) {
   if (deskQDrag) return;
   const row = e.target.closest?.(".dk-it[data-desk-q]");
   if (!row || e.target.closest("button, a, input, textarea")) return;
-  const rows = [...row.parentElement.querySelectorAll(":scope > .dk-it[data-desk-qg]")];
-  const scroller = row.closest(".dk-scroll, .dkn-dl"), st0 = scroller?.scrollTop || 0;
-  const from = rows.indexOf(row), y0 = e.clientY, rects = rows.map((r) => r.getBoundingClientRect());
-  // How far the others move to make room: its height and the space between two rows.
-  const gap = rows.length < 2 ? 0 : from > 0 ? rects[from].top - rects[from - 1].bottom : rects[1].top - rects[0].bottom;
-  const h = rects[from].height + Math.max(0, gap);
+  const { rows, scroller, st0, from, rects, h } = deskQMeasure(row), y0 = e.clientY;
   let on = false, to = from, y = y0, edge = 0, tick = 0;
   // How far it has gone: the pointer's move plus the list's scroll since the press (rects are as at the press).
   const place = () => {
@@ -482,19 +477,13 @@ function deskQPress(e) {
     if (on && !row.isConnected) return end(false);
     if (!on && Math.abs(y - y0) < 5) return;
     if (!on) { on = true; deskQDrag = { row, missed: false }; getSelection().removeAllRanges(); row.classList.add("dk-drag"); document.body.classList.add("dk-dragging"); }
-    const box = scroller?.getBoundingClientRect(), zone = 36;
-    const by = (d) => Math.min(16, Math.ceil(d / 3));
-    edge = !box ? 0 : y < box.top + zone ? -by(box.top + zone - y) : y > box.bottom - zone ? by(y - (box.bottom - zone)) : 0;
+    edge = deskQEdge(scroller, y);
     if (edge && !tick) tick = requestAnimationFrame(roll);
     place();
   };
   // Let go (drop), or called off: Esc, the window losing focus, the system taking the pointer (back where it was).
   const end = (drop) => {
-    removeEventListener("pointermove", move);
-    removeEventListener("pointerup", up);
-    removeEventListener("pointercancel", off);
-    removeEventListener("keydown", onKey, true);
-    removeEventListener("blur", off);
+    deskQListen(removeEventListener, move, up, off, onKey);
     if (tick) cancelAnimationFrame(tick);
     tick = 0;
     document.body.classList.remove("dk-dragging");
@@ -504,11 +493,30 @@ function deskQPress(e) {
   };
   const up = () => end(true), off = () => end(false);
   const onKey = (k) => { if (k.key !== "Escape" || !on) return; k.preventDefault(); k.stopPropagation(); end(false); };
-  addEventListener("pointermove", move);
-  addEventListener("pointerup", up);
-  addEventListener("pointercancel", off);
-  addEventListener("keydown", onKey, true);
-  addEventListener("blur", off);
+  deskQListen(addEventListener, move, up, off, onKey);
+}
+/** A pressed queued row's list as at the press: its rows and their boxes, the row's place among them, the list's
+ *  scroller and its scroll, and how far the others move to make room (its height and the space between two rows). */
+function deskQMeasure(row) {
+  const rows = [...row.parentElement.querySelectorAll(":scope > .dk-it[data-desk-qg]")];
+  const scroller = row.closest(".dk-scroll, .dkn-dl"), st0 = scroller?.scrollTop || 0;
+  const from = rows.indexOf(row), rects = rows.map((r) => r.getBoundingClientRect());
+  const gap = rows.length < 2 ? 0 : from > 0 ? rects[from].top - rects[from - 1].bottom : rects[1].top - rects[0].bottom;
+  return { rows, scroller, st0, from, rects, h: rects[from].height + Math.max(0, gap) };
+}
+/** How fast to scroll the list while a drag is held at `y`: up or down near its top or bottom edge, faster nearer it. */
+function deskQEdge(scroller, y) {
+  const box = scroller?.getBoundingClientRect(), zone = 36;
+  const by = (d) => Math.min(16, Math.ceil(d / 3));
+  return !box ? 0 : y < box.top + zone ? -by(box.top + zone - y) : y > box.bottom - zone ? by(y - (box.bottom - zone)) : 0;
+}
+/** A drag's listeners on the window, added or taken off by `how` (addEventListener or removeEventListener). */
+function deskQListen(how, move, up, off, onKey) {
+  how("pointermove", move);
+  how("pointerup", up);
+  how("pointercancel", off);
+  how("keydown", onKey, true);
+  how("blur", off);
 }
 /** The drag over: a draw held back while it was on happens now. */
 function deskQDragDone() {
