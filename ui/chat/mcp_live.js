@@ -82,10 +82,10 @@ function mcpLivePanel(sid) {
     : !servers.length ? `<div class="mcp-none">No MCP servers are set up in Claude Code</div>`
     : `<div class="mcp-list live" data-mcp-key="live:${esc(sid)}">${servers.map((m) => mcplRow(sid, m)).join("")}</div>`;
   // How many it has, so a list taller than the window (it scrolls) never reads as all of them.
-  const count = servers.length ? `<span class="mcpl-count">${servers.length}</span>` : "";
+  const count = servers.length ? String(servers.length) : "";
   // Picked for it alone (--strict-mcp-config): the folder's others and Claude Code's own aren't in it at all.
   const pinned = c?.data?.pinned ? `<div class="mcp-note">It runs only the servers picked for it, so others (the claude.ai ones too) aren't listed. <button class="mcp-back" data-mcpl="unpin" data-sid="${esc(sid)}" ${sessionOf(sid)?.state === "working" ? "disabled" : ""}>Use all of the folder's servers</button> (it restarts)</div>` : "";
-  return `<div class="more-menu mcp-pick"><div class="pm-title">MCP servers${count}<span class="grow"></span><button class="mcpl-act" data-mcpl="refresh" data-sid="${esc(sid)}" ${c?.loading ? "disabled" : ""}>Refresh</button></div>${body}${pinned}
+  return `<div class="more-menu mcp-pick"><div class="pm-title">MCP servers${count ? `<span class="mcpl-count">${esc(count)}</span>` : ""}<span class="grow"></span><button class="mcpl-act" data-mcpl="refresh" data-sid="${esc(sid)}" ${c?.loading ? "disabled" : ""}>Refresh</button></div>${body}${pinned}
     <div class="mcp-note">Changes apply now; nothing restarts. A server added to Claude Code's settings since it started needs a restart.</div>
     <div class="mcp-acts"><button class="mcp-back" data-mcpl="restart" data-sid="${esc(sid)}" ${sessionOf(sid)?.state === "working" ? "disabled" : ""}>Restart session</button><span class="grow"></span><button class="btn small" data-mcp="cancel">Close</button></div></div>`;
 }
