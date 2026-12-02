@@ -177,9 +177,51 @@ impl Hub {
             let key = self.read(|st| st.desk.item(&s.id).and_then(|i| i.in_repo.as_ref().map(|r| r.project.clone()))).unwrap_or_else(|| s.project.clone());
             crate::desk::machine_pref::remember(&key, &o.machine, &o.folder);
         }
+        // Your allowed commands went with it (hub/machine_rules.rs, #1246); those kept back are named to its lead once
+        // per machine and set of them, so it can tell you.
+        if let (Some(o), Ok(v)) = (&on, &started) {
+            let sid = v["session_id"].as_str().unwrap_or_default();
+            if let Some(origin) = self.session_origin(sid).filter(|o| o.harness == "claude") {
+                self.desk_rules_note(&s.project, &s.id, &o.machine, &self.machine_rules(&origin));
+            }
+        }
         let sid = started.and_then(|v| v["session_id"].as_str().filter(|s| !s.is_empty()).map(str::to_string).ok_or_else(|| "it started without a session id".to_string()));
         let now = now_ms();
         let fx = self.write(|st| new_start_given(st, s, sid, &model, (&note, &last), now));
+        self.desk_done(fx);
+    }
+
+    /// Item `id` started on `machine` with `shared` (#1246): what was kept back on this Mac, said to `project`'s lead, the
+    /// first time that machine starts a session without those (kept in Settings, `hosted.rules_noted`).
+    fn desk_rules_note(&self, project: &str, id: &str, machine: &str, shared: &crate::hub::machine_rules::Shared) {
+        if shared.left_out.is_empty() {
+            return;
+        }
+        let set = shared.left_out.iter().map(|(r, _)| r.as_str()).collect::<Vec<_>>().join("\n");
+        let new = crate::config::update_with("hosted.rules_noted", |c| {
+            let mut all = c.pointer("/hosted/rules_noted").and_then(Value::as_object).cloned().unwrap_or_default();
+            if all.get(machine).and_then(Value::as_str) == Some(set.as_str()) {
+                return Ok((None, false));
+            }
+            all.insert(machine.to_string(), Value::String(set.clone()));
+            Ok((Some(Value::Object(all)), true))
+        });
+        if !matches!(new, Ok(true)) {
+            return;
+        }
+        let shown = crate::machines::display_name(machine);
+        let words = format!(
+            "#{id} started on {shown} with the commands the owner allowed on this Mac, except {} kept here, so its sessions there ask before them: {}. Tell the owner; to allow them there, they add them to the project's .claude/settings.local.json on {shown}.",
+            shared.left_out.len(),
+            crate::hub::machine_rules::left_out_words(&shared.left_out, 8)
+        );
+        let fx = self.write(|st| {
+            let mut fx = crate::desk::hub::core::desk::Effects::default();
+            if crate::desk::hub::lead::feed::note(st, project, id, crate::desk::feed::ChangeKind::Machine, words, &format!("rules:{machine}"), now_ms()) {
+                fx.items.push(id.to_string());
+            }
+            fx
+        });
         self.desk_done(fx);
     }
 

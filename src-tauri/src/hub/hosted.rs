@@ -142,7 +142,18 @@ impl Hub {
         if let Some(dir) = desk_skills {
             args.extend(["--plugin-dir".to_string(), dir.to_string_lossy().into_owned()]);
         }
+        // On another machine (#1246): the commands you allowed on this Mac (yours and the project's), safe ones only.
+        if agent == Agent::Claude && !origin.machine.is_empty() {
+            super::machine_rules::add_settings(&mut args, &self.machine_rules(origin).allow);
+        }
         args
+    }
+
+    /// The allowed commands a Claude Code session on a machine gets from this Mac (machine_rules.rs): yours, and its
+    /// project's here when this Mac has the project's folder (its Desk's, or a session's of it here).
+    pub(crate) fn machine_rules(&self, origin: &Origin) -> super::machine_rules::Shared {
+        let project = self.desk_folder(&super::crew_log::project_shown_for(origin));
+        super::machine_rules::for_machine(project.as_deref().map(std::path::Path::new))
     }
 
     /// `origin`'s conversation resumed hosted: on the model its log says it last used, with its MCP selection.

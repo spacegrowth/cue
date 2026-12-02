@@ -74,6 +74,7 @@ mod shown;
 mod state_since;
 mod starting;
 mod machine_trust;
+pub(crate) mod machine_rules;
 pub(crate) use starting::{start_hosted, start_session, start_session_with, StartOpts, UNTRUSTED};
 pub(crate) mod team;
 // Moved into team/ (refactor step 1c); Loops (loops/) still names it here.

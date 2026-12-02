@@ -119,3 +119,31 @@ fn a_desk_copys_trust_is_its_projects_main_folders() {
     start(&w, "copybox", "c3", &copy);
     assert!(trust_card(&w, "c3").is_none(), "trusted where Claude Code looks: not asked again");
 }
+
+/// #1246: a Claude Code session on a machine starts with the commands you allowed on this Mac (here, your own
+/// ~/.claude/settings.json), safe ones only; one on this Mac gets nothing extra (its settings are read there already).
+#[test]
+fn a_session_on_a_machine_starts_with_the_commands_you_allowed_here_without_private_paths() {
+    let (w, _ssh, app) = on_machine("rulesbox");
+    let mine = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".claude");
+    std::fs::create_dir_all(&mine).unwrap();
+    let file = mine.join("settings.json");
+    std::fs::write(&file, json!({ "permissions": { "allow": ["Bash(cargo test *)", "Read(//Users/someone/**)", "Bash(git status *)"] } }).to_string()).unwrap();
+    let allowed = |args: &[String]| -> Option<Value> {
+        let i = args.iter().position(|a| a == "--settings")?;
+        serde_json::from_str::<Value>(&args[i + 1]).ok().map(|v| v["permissions"]["allow"].clone())
+    };
+    w.session("R1").claude().hosted().on_machine("rulesbox").in_folder(&app).started();
+    let o = w.hub().session_origin("R1").unwrap();
+    w.hub().resume_hosted_as(&o).unwrap();
+    let there = w.hosted.launched().last().unwrap().args.clone();
+    let here_dir = w.home().join("here");
+    std::fs::create_dir_all(&here_dir).unwrap();
+    w.session("R2").claude().hosted().in_folder(&here_dir).started();
+    let o = w.hub().session_origin("R2").unwrap();
+    w.hub().resume_hosted_as(&o).unwrap();
+    let here = w.hosted.launched().last().unwrap().args.clone();
+    let _ = std::fs::remove_file(&file);
+    assert_eq!(allowed(&there), Some(json!(["Bash(cargo test *)", "Bash(git status *)"])), "{there:?}");
+    assert_eq!(allowed(&here), None, "{here:?}");
+}
