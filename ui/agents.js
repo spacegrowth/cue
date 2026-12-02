@@ -137,12 +137,24 @@ function boardAgents(sid) {
   const g = agentGroups(agentsOf(sid));
   const run = helpersOf(sid).filter((h) => h.script && helperRunning(h)).sort((a, b) => a.started_ms - b.started_ms);
   const scripts = [...run, ...bgFailedScripts(sid)];
+  // Its crew that finished in the last hour stays on the box under one quiet "N done ›" line (the old crew tray's,
+  // #1285), so a crew doesn't vanish from the chat the moment its last member ends; the line opens them in place.
+  const crewDoneHtml = boardCrewDoneHtml(sid, g.done);
   const live = g.needs.length + g.ready.length + g.working.length + scripts.length;
-  if (!live) return cueInstallRow(sid) ? `<div class="bg-rows ag-board" data-key="bg-rows">${cueInstallRow(sid)}</div>` : "";
+  if (!live && !crewDoneHtml) return cueInstallRow(sid) ? `<div class="bg-rows ag-board" data-key="bg-rows">${cueInstallRow(sid)}</div>` : "";
   // No group headings: the order (asking, reviewed, at work) and each row's own words and live dot say which it is.
-  // Finished ones aren't listed here: the Agents tab has them.
+  // Other finished agents aren't listed here: the Agents tab has them.
   const rows = [...g.needs, ...g.ready, ...g.working].map((a) => agentListRow(sid, a)).join("");
-  return `<div class="bg-rows ag-board" data-key="bg-rows">${rows}${scripts.map((h) => agentOneLine(bgRow(sid, h))).join("")}${cueInstallRow(sid)}</div>`;
+  return `<div class="bg-rows ag-board" data-key="bg-rows">${rows}${scripts.map((h) => agentOneLine(bgRow(sid, h))).join("")}${crewDoneHtml}${cueInstallRow(sid)}</div>`;
+}
+/** The box's "N done ›" for session `sid`'s crew members that finished in the last hour (`done`: its agents' done
+ *  group), folded until clicked (the Agents tab's fold, key "<sid>|box"); "" when none did. */
+function boardCrewDoneHtml(sid, done) {
+  const list = done.filter((a) => a.kind === "crew" && now() - (a.ended_ms || 0) < DONE_SHOWN_MS);
+  if (!list.length) return "";
+  const k = `${sid}|box`, open = agentsDoneOpen.has(k);
+  const fold = `<button class="ag-fold" data-ag-done="${esc(k)}" aria-expanded="${open ? "true" : "false"}">${open ? `Hide ${list.length} done` : `${list.length} done ›`}</button>`;
+  return fold + (open ? list.map((a) => agentListRow(sid, a)).join("") : "");
 }
 /** Which of the Agents tab's groups show their done ones: "sid|crew" | "sid|own" | "sid|scripts". */
 const agentsDoneOpen = new Set();

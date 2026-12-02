@@ -229,7 +229,9 @@ function deskRightChat(d, taskApprovals) {
   const meta = ["The Desk lead", `${open} ${open === 1 ? "item" : "items"}`, working.length ? `${working.length} working` : ""].filter(Boolean).join(" · ");
   // What Items' WAITING ON YOU holds (questions, then what's ready to check), so the strip matches it.
   const waits = (({ asks, check }) => [...asks, ...check])(deskGroups(d.project, taskApprovals));
-  const foot = d.closed ? (deskTab === "lead" ? deskClosedLine(d) : "") : ended || deskTab !== "lead" ? "" : ask ? `<div class="dk-ask">${askFoot(ask, ask.session_id, ask.harness || "claude", deskBoxKey({ project: d.project }))}</div>` : deskBox(d, null);
+  // Its agents and crew on the box, as every chat has them (agents.js boardAgents, #1285); not while Agents or Scripts lists them.
+  const agentsOnBox = ls && deskTab === "lead" ? boardAgents(ls.session_id) : "";
+  const foot = d.closed ? (deskTab === "lead" ? deskClosedLine(d) : "") : ended || deskTab !== "lead" ? "" : agentsOnBox + (ask ? `<div class="dk-ask">${askFoot(ask, ask.session_id, ask.harness || "claude", deskBoxKey({ project: d.project }))}</div>` : deskBox(d, null));
   // B2: with the panel hidden (Hide panel; it opens shown), Now and Waits on you are the strip over the chat (deskB2Strip).
   const strip = deskPanelHidden("dispatcher");
   // Activity at the panel's foot (#688): its last 3 rows, the rest a click away.
