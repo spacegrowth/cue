@@ -44,27 +44,8 @@ pub(crate) fn only_makes_in_copy(command: &str, cwd: &str, sid: &str, copies: &[
             }
         } else {
             let (&cmd, args) = words.split_first().unwrap();
-            match cmd {
-                "cd" => {
-                    let [dir] = args else { return false };
-                    let Some(to) = resolve(dir, Some(&here)).filter(|d| in_copy(d) || in_scratch(d)) else { return false };
-                    here = to;
-                }
-                "mkdir" => {
-                    let dirs: Vec<&str> = args.iter().copied().filter(|a| !a.starts_with('-')).collect();
-                    let ok = only_flags(args, "pv") && !dirs.is_empty() && dirs.iter().all(|d| resolve(d, Some(&here)).is_some_and(|p| in_copy(&p) || in_scratch(&p)));
-                    if !ok {
-                        return false;
-                    }
-                }
-                "git" => {
-                    let names_ok = matches!(args, ["branch", _] | ["branch", _, _]) && args[1..].iter().all(|a| !a.starts_with('-') && !a.is_empty());
-                    if !names_ok || !in_copy(&here) {
-                        return false;
-                    }
-                }
-                _ => return false,
-            }
+            let Some(to) = one_command(cmd, args, &here, &in_copy, &in_scratch) else { return false };
+            here = to;
             any = true;
         }
         match op.as_str() {
@@ -78,6 +59,26 @@ pub(crate) fn only_makes_in_copy(command: &str, cwd: &str, sid: &str, copies: &[
         }
     }
     any
+}
+
+/// One command of the line, run in `here`: the folder it leaves the line in, or `None` when it isn't one that counts.
+fn one_command(cmd: &str, args: &[&str], here: &str, in_copy: &dyn Fn(&str) -> bool, in_scratch: &dyn Fn(&str) -> bool) -> Option<String> {
+    match cmd {
+        "cd" => {
+            let [dir] = args else { return None };
+            resolve(dir, Some(here)).filter(|d| in_copy(d) || in_scratch(d))
+        }
+        "mkdir" => {
+            let dirs: Vec<&str> = args.iter().copied().filter(|a| !a.starts_with('-')).collect();
+            let ok = only_flags(args, "pv") && !dirs.is_empty() && dirs.iter().all(|d| resolve(d, Some(here)).is_some_and(|p| in_copy(&p) || in_scratch(&p)));
+            ok.then(|| here.to_string())
+        }
+        "git" => {
+            let names_ok = matches!(args, ["branch", _] | ["branch", _, _]) && args[1..].iter().all(|a| !a.starts_with('-') && !a.is_empty());
+            (names_ok && in_copy(here)).then(|| here.to_string())
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]

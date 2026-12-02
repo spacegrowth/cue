@@ -216,12 +216,17 @@ mod tests {
     #[test]
     fn a_piece_written_only_in_part_is_cut_back_to_the_last_whole_line_and_asked_for_again_from_there() {
         let p = scratch("partial", "{\"a\":1}\n");
+        // Half of this piece is its first line, whole: that is kept, and the rest asked for from after it.
         let again = write_at(&p, 8, "{\"b\":2}\n{\"c\":3}\n", half_then_full);
-        assert_eq!(again, Some(8));
-        assert_eq!(std::fs::read_to_string(&p).unwrap(), "{\"a\":1}\n");
-        // The piece asked for again lands where the copy now ends, whole.
-        assert_eq!(write_at(&p, 8, "{\"b\":2}\n{\"c\":3}\n", |f, b| f.write_all(b)), None);
+        assert_eq!(again, Some(16));
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "{\"a\":1}\n{\"b\":2}\n");
+        // Half of this one ends inside its second line: that torn line is cut off.
+        let again = write_at(&p, 16, "{\"c\":3}\n{\"d\":4}\n{\"e\":5}\n", half_then_full);
+        assert_eq!(again, Some(24));
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "{\"a\":1}\n{\"b\":2}\n{\"c\":3}\n");
+        // The piece asked for again lands where the copy now ends, whole.
+        assert_eq!(write_at(&p, 24, "{\"d\":4}\n{\"e\":5}\n", |f, b| f.write_all(b)), None);
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "{\"a\":1}\n{\"b\":2}\n{\"c\":3}\n{\"d\":4}\n{\"e\":5}\n");
     }
 
     #[test]

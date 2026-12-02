@@ -291,6 +291,8 @@ fn the_leads_change_waits_for_your_yes() {
 #[test]
 fn the_leads_change_to_any_desk_setting_waits_for_your_yes() {
     let w = World::new();
+    // A git project: items working in copies of their own (the branch change below) need one.
+    super::team::main_repo(&w);
     crate::logs::repos::known_now(&w.home().to_string_lossy());
     let (_h, project) = super::desk::holder(&w);
     let l = super::desk::new_lead(&w, &project);
@@ -328,6 +330,7 @@ fn the_leads_change_to_any_desk_setting_waits_for_your_yes() {
     assert_eq!(pref().at_once("box"), 5);
 
     // The branch finished work goes on: refused while items work in the shared folder, asked once they have copies.
+    w.hub().desk_lands_set(&project, &json!({ "where": "shared" })).unwrap();
     ends(&w, &l, "LANDS: branch -> web | why: the user asked");
     assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: branch -> web") && t.contains("its own copy")));
     w.hub().desk_lands_set(&project, &json!({ "where": "copy", "how": "squash" })).unwrap();

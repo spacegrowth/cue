@@ -215,13 +215,13 @@ impl Remote {
             return;
         }
         let seq = record.seq;
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.apply(record.what))).is_err() {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.take_record(record.what))).is_err() {
             eprintln!("cue: record {seq} of {} couldn't be handled (it panicked): passed over", self.host_id);
         }
         self.set_cursor(seq);
     }
 
-    fn apply(&self, what: What) {
+    fn take_record(&self, what: What) {
         match what {
             What::Out(line) => {
                 let replies = self.driver.read(&line);

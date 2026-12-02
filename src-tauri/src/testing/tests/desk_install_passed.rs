@@ -186,13 +186,13 @@ fn a_run_that_failed_on_an_item_holds_the_install_for_four_hours_and_no_longer()
 }
 
 #[test]
-fn with_no_run_finished_two_hours_after_main_moved_the_install_takes_the_tip_and_says_so() {
+fn with_no_run_finished_45_minutes_after_main_moved_the_install_takes_the_tip_and_says_so() {
     let w = World::new();
     let s = footer_passed(&w);
     // The run of Rail never ends.
-    w.advance(119 * 60_000);
+    w.advance(44 * 60_000);
     tick(&w);
-    assert_eq!(built(&s.fake), vec![s.footer.clone()], "not two hours yet: the commit that passed");
+    assert_eq!(built(&s.fake), vec![s.footer.clone()], "not 45 minutes yet (#1215): the commit that passed");
     installed(&w, &s.fake, &s.footer);
     assert_eq!(at(&w, &s.project, "Rail"), ("queued".into(), FULL_RUN_WAIT.into(), s.rail.clone()));
     assert_eq!(told_unrun(&w, &s.project), 0);

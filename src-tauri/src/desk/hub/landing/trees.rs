@@ -556,15 +556,20 @@ impl Hub {
             self.land_wait(id, &why);
             return Landed::Held;
         }
+        self.land_titled(id, &it, &t, &onto, &base, &work)
+    }
+
+    /// Item `id`'s work landed under its title, once no word that never goes out is in that title.
+    fn land_titled(&self, id: &str, it: &DeskItem, t: &ItemTree, onto: &str, base: &str, work: &str) -> Landed {
         let project = self.read(|st| st.desk.project_of(&it.project).to_string());
         // The same words as before a push (#650), and the other repository's when routed to one (#635).
-        let words = crate::desk::hub::landing::other_repo::never_words(&project, &it);
+        let words = crate::desk::hub::landing::other_repo::never_words(&project, it);
         let message = format!("{} (#{id})", it.title);
         if let Some(w) = words.iter().find(|w| message.to_lowercase().contains(&w.to_lowercase())) {
             self.finish_ask(id, "word", &format!("Not landed: \"{w}\" is in its title"), "");
             return Landed::Done;
         }
-        self.land_tries(id, &it, &t, &onto, &base, &work, &words, &message)
+        self.land_tries(id, it, t, onto, base, work, &words, &message)
     }
 
     /// The line item `id` lands on: its Desk's finished work goes on another branch (#1190), made from `main` (the main

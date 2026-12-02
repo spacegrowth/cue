@@ -61,7 +61,9 @@ test("A hosted Claude lead's crew settings are in its head once it has a crew (C
   expect((await cue.called("crew_commit", { sessionId: "relay" })).args.mode).toBe("wait");
   await expect(page.locator(".more-menu [data-crew-menu]")).toContainText("Cue Crew: Ask me");
   await expect(page.locator(".more-menu .crew-menu"), "it stays open while you pick").toBeVisible();
-  await page.locator(".ap-chat").first().click({ position: { x: 20, y: 20 } });
+  // A click in the chat beside the menu (it opens leftwards from ⋯, over the chat's left side) closes it.
+  const chat = page.locator(".ap-chat").first();
+  await chat.click({ position: { x: (await chat.boundingBox()).width - 20, y: 20 } });
   await expect(page.locator(".more-menu")).toHaveCount(0);
   await cue.change((st) => { st.sessions.find((s) => s.session_id === "relay").team = [{ call: "c1", agent_id: "a1", name: "docs", state: "working", started_ms: st.now_ms, files: [] }]; });
   await expect(page.locator(".active-pane .foot .team-sw, .active-pane .foot [data-crew-menu]"), "nothing of the crew's on the box").toHaveCount(0);

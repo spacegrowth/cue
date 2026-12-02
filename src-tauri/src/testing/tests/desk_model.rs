@@ -14,6 +14,11 @@ fn last_start(w: &World) -> (Option<String>, String) {
     (model, l.machine)
 }
 
+/// A reply's token counts: Claude Code names a reply's model on the line that carries them, and Cue reads it there.
+fn usage() -> serde_json::Value {
+    json!({"input_tokens": 10, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 0, "output_tokens": 5})
+}
+
 /// Session `sid`'s log says it runs on `model`, as Claude Code logs a reply (a log of its own first, if it has none).
 fn logs_model(w: &World, sid: &str, model: &str) {
     let mut path = w.hub().session_origin(sid).unwrap().transcript_path;
@@ -22,7 +27,7 @@ fn logs_model(w: &World, sid: &str, model: &str) {
         let p = path.clone();
         w.hub().write(|st| st.sessions.get_mut(sid).unwrap().origin.transcript_path = p);
     }
-    Transcript::at(&path).prompt("go").entry(json!({"type": "assistant", "message": {"id": format!("m-{model}"), "model": model, "content": [{"type": "text", "text": "Done."}]}}));
+    Transcript::at(&path).prompt("go").entry(json!({"type": "assistant", "message": {"id": format!("m-{model}"), "model": model, "content": [{"type": "text", "text": "Done."}], "usage": usage()}}));
 }
 
 #[test]
@@ -69,7 +74,7 @@ fn a_desk_session_started_again_goes_on_on_the_desks_model_not_the_one_its_log_s
     let elsewhere = w.home().join("elsewhere");
     std::fs::create_dir_all(&elsewhere).unwrap();
     let a = w.session("solo").in_folder(&elsewhere);
-    a.transcript().prompt("go").entry(json!({"type": "assistant", "message": {"id": "s1", "model": "claude-sonnet-4-5", "content": [{"type": "text", "text": "Done."}]}}));
+    a.transcript().prompt("go").entry(json!({"type": "assistant", "message": {"id": "s1", "model": "claude-sonnet-4-5", "content": [{"type": "text", "text": "Done."}], "usage": usage()}}));
     a.prompt("go").stop("Done.");
     let o = w.hub().session_origin("solo").unwrap();
     w.hub().resume_hosted_as(&o).unwrap();

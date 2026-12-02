@@ -45,7 +45,6 @@
  "ui/app/head_view.js menu": 1,
  "ui/app/head_view.js nameDot(\"desk\", d.project)": 2,
  "ui/app/head_view.js nameDot(\"desk\", loose.project)": 1,
- "ui/app/head_view.js now && !deskOf(now).closed && typeof deskCloseDialog === \"function\" ? hvCloseRow(now) : \"\"": 1,
  "ui/app/head_view.js on": 1,
  "ui/app/head_view.js open": 1,
  "ui/app/head_view.js p": 1,
