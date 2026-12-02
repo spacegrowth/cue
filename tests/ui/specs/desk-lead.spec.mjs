@@ -132,8 +132,11 @@ test("an item opens in the middle, its row lit in place in the Items list; ‹ I
   await expect(page.locator(".dk-it.on")).toHaveCount(0);
 });
 
-test("written about an item no session holds, the box goes to the lead naming it (one held goes to its holder, #276)", async ({ page, cue }) => {
+test("written about an item no session holds that waits on your answer, the box goes to the lead naming it (one held goes to its holder, #276)", async ({ page, cue }) => {
   await cue.open("desk");
+  // Nobody holds it and it waits on your answer to the lead: what you write goes to the lead (one with no session
+  // that doesn't ask you waits for whoever takes it instead, #1260).
+  await cue.change((st) => { st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d6").state = "needs_you"; });
   await openDesk(page);
   await page.locator('[data-desk-item="d6"]').click();
   await page.locator(".dk-right .foot:not(.held) .composer textarea").fill("The More menu is cut off");
@@ -198,6 +201,9 @@ test("the lead at work shows it in its chat: the working line, live, but not its
 
 test("a send from an item that doesn't go keeps the item open; the lead's chat has it red with why, and the board's Send again (#422, #688)", async ({ page, cue }) => {
   await cue.open("desk");
+  // Nobody holds it and it waits on your answer to the lead: what you write goes to the lead (one with no session
+  // that doesn't ask you waits for whoever takes it instead, #1260).
+  await cue.change((st) => { st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d6").state = "needs_you"; });
   await openDesk(page);
   await page.locator('[data-desk-item="d6"]').click();
   await cue.override("desk_send", () => { throw "offline"; });
@@ -219,6 +225,9 @@ test("a send from an item that doesn't go keeps the item open; the lead's chat h
 
 test("an item's message that didn't go has no Edit, only Send again; the lead's chat shows it red with Send again (#422, #688)", async ({ page, cue }) => {
   await cue.open("desk");
+  // Nobody holds it and it waits on your answer to the lead: what you write goes to the lead (one with no session
+  // that doesn't ask you waits for whoever takes it instead, #1260).
+  await cue.change((st) => { st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d6").state = "needs_you"; });
   await openDesk(page);
   await page.locator('[data-desk-item="d6"]').click();
   await cue.override("desk_send", () => { throw "offline"; });

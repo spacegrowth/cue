@@ -82,7 +82,8 @@ test("a Desk item's box: opening it puts the cursor there; composing Enter never
   await page.locator('[data-desk-item="d6"]').click();
   const box = page.locator(".dk-right .foot:not(.held) .composer textarea");
   await expect(box).toBeFocused();
-  await enterKeys(page, cue, box, "desk_send", { project: "cue", text: "About #d6 (Tidy the Settings copy): keep the old one" });
+  // Nobody holds it: kept on it for whoever takes it (#1260).
+  await enterKeys(page, cue, box, "desk_item_act", { id: "d6", act: "note", text: "keep the old one" });
 });
 
 // The item opens in the lead chat's place and the list stays, its row lit: the keys stay on that row, not the box.

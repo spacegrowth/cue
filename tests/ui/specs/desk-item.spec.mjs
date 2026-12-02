@@ -381,13 +381,14 @@ test("an open item's box keeps the cursor: through redraws, and after Enter send
   expect(await box.boundingBox()).toEqual(at);
   await expect(box).toBeFocused();
   await expect(box).toHaveValue("half a thought more");
-  // Enter sends it; the send takes a moment, and you go on typing meanwhile: it all stays in this item's box.
-  await cue.override("desk_send", () => new Promise((r) => { window.sendGoes = () => r({ sid: "lead" }); }));
+  // Enter sends it (nobody holds it: kept on it for whoever takes it, #1260); the send takes a moment, and you go on
+  // typing meanwhile: it all stays in this item's box.
+  await cue.override("desk_item_act", () => new Promise((r) => { window.sendGoes = () => r(null); }));
   await page.keyboard.press("Enter");
   await expect(box).toHaveValue("");
   await page.keyboard.type("and then");
   await page.evaluate(() => window.sendGoes());
-  await expect(page.locator(".toast").last()).toContainText("Sent to");
+  await cue.called("desk_item_act", { id: "d6", act: "note", text: "half a thought more" });
   await page.keyboard.type(" more");
   await expect(itemPage(page).locator(".dkh-n")).toHaveText("Tidy the Settings copy...");   // its title with the three dots added above
   await expect(box).toBeFocused();
@@ -591,8 +592,11 @@ test("a reply that asks for set words (Reply \"…\") offers them as the suggest
   await expect(ghost).toBeHidden();
 });
 
-test("what you write on the page of an item no session has goes to the lead about it; its page stays open (#136)", async ({ page, cue }) => {
+test("what you write on the page of an item no session has that waits on your answer goes to the lead about it; its page stays open (#136)", async ({ page, cue }) => {
   await cue.open("desk");
+  // Nobody holds it and it waits on your answer to the lead: what you write goes to the lead (one with no session
+  // that doesn't ask you waits for whoever takes it instead, #1260).
+  await cue.change((st) => { st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d6").state = "needs_you"; });
   await openDesk(page);
   await page.locator('[data-desk-item="d6"]').click();
   const box = page.locator(".dk-right .foot:not(.held) .composer textarea");

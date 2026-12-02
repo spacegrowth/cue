@@ -121,8 +121,9 @@ ctx.dictating = null;
 ctx.leadS = { session_id: "L", state: "working" };
 assert.strictEqual(ctx.deskBox(deskD), leadBox("Reply…", "Queue"), "lead at work: Queue");
 ctx.leadS = { session_id: "L", state: "waiting" };
-// An item's box, to the lead: the "To …" line over it; then Claude's suggestion for the item.
-ctx.items[7] = { id: 7, title: "Remove the actions row", state: "doing" };
+// An item's box, to the lead (nobody holds it, and it waits on your answer to the lead): the "To …" line over it; then
+// Claude's suggestion for the item.
+ctx.items[7] = { id: 7, title: "Remove the actions row", state: "needs_you" };
 ctx.deskOpen = { kind: "item", id: 7 };
 key = ctx.deskBoxKey({ project: "P", item: 7 });
 D(key, "why & how");
@@ -135,8 +136,12 @@ ctx.sessions.H = { session_id: "H" };
 ctx.items[7] = { ...ctx.items[7], state: "to_check", holder: { kind: "session", sid: "H", name: "lead-1" } };
 sameC("itemSug", ctx.deskBox(deskD), false);
 delete ctx.sessions.H;
+// Nobody holds it and it doesn't ask you (#1260): kept for whoever takes it, which the tag and the empty box say.
 ctx.items[7] = { id: 7, title: "Remove the actions row", state: "doing" };
 ctx.suggestionFor = () => "";
+html = ctx.deskBox(deskD);
+assert.ok(/field-to1">To whoever takes it<\/span><span class="field-to2">#7</.test(html), "an item nobody holds: who gets it");
+assert.ok(html.includes('placeholder="No session yet. Your message goes to whoever takes this item"'), "an item nobody holds: its empty box");
 // An item a live crew member holds: to it, through its lead.
 ctx.sessions.H = { session_id: "H" };
 ctx.items[8] = { id: 8, title: "Fix the thing now", state: "doing", holder: { kind: "crew", sid: "H", lead_sid: "H", name: "mate-1" } };
@@ -395,9 +400,18 @@ assert.strictEqual(c._pinTop, 1000);
   await ctx.deskSendBox(itemKey);
   eq([calls.length, pends.length, ctx.drafts[itemKey].text, toasts, ctx.deskAnswers.has(20)], [0, 0, "now?", ["It's restarting. Send once it's back."], false], "the holder restarting");
   delete ctx.state.restarting.H;
-  // Held by no one: to the lead, named "About #…"; the box empties, saved once it went.
+  // Held by no one, and it doesn't ask you (#1260): a note kept on it for whoever takes it, not to the lead; the box
+  // empties, saved once the hub has it.
   reset(); pends.length = 0;
-  ctx.items[21] = { id: 21, title: "New", state: "new" };
+  ctx.items[22] = { id: 22, title: "Later", state: "new" };
+  const k22 = 'desk:["P",22]'; ctx.deskBoxes.set(k22, { project: "P", item: 22 });
+  D(k22, "use 8px");
+  answer = async () => null;
+  await ctx.deskSendBox(k22);
+  eq([calls, pends.map((p) => [p.why, p.text, p.act]), ctx.drafts[k22], saves, toasts], [[["desk_item_act", { id: 22, act: "note", text: "use 8px", images: [] }]], [["note", "use 8px", "note"]], undefined, 1, []], "a note on an item nobody holds");
+  // Held by no one and it asks you: to the lead, named "About #…"; the box empties, saved once it went.
+  reset(); pends.length = 0;
+  ctx.items[21] = { id: 21, title: "New", state: "needs_you" };
   const k21 = 'desk:["P",21]'; ctx.deskBoxes.set(k21, { project: "P", item: 21 });
   D(k21, "do it");
   answer = async () => "";
