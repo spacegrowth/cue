@@ -26,7 +26,9 @@
 # The checkout it was started from is never touched beyond having that worktree added to it.
 #
 # The steps, in order, each timed, each with its own log: build, code check, rust tests, node tests, window tests.
-# A test step that runs past CUE_FULL_RUN_STEP_LIMIT seconds (30 minutes) is stopped, and what never ended fails.
+# A test step that runs past CUE_FULL_RUN_STEP_LIMIT seconds (30 minutes) is stopped, and what never ended fails;
+# one Rust test or node test file that runs past CUE_FULL_RUN_TEST_LIMIT seconds (5 minutes) is stopped and fails,
+# and the rest of its step runs on without it.
 # A failed build stops the rest; any other failure doesn't, so one run reports everything that fails.
 #
 # With --since, when something failed: what failed is first run once more at <commit>. What passes that time fails
@@ -192,15 +194,26 @@ step_build() { cd src-tauri && cargo build; }
 step_check() { cd src-tauri && cargo run -p xtask -- check; }
 # Every test, or the ones named (in full, as cargo's "test … FAILED" lines name them). CUE_FULL_RUN: this is the
 # run scripts/test-runner.sh leaves the full suite to. Never CUE_QUIET here: the tests set what they need.
+# The tests named in file CUE_FULL_RUN_SKIP (one a line, run_round's) are skipped.
 step_rust() {
   cd src-tauri || return 1
-  if [ $# -gt 0 ]; then CUE_FULL_RUN=1 cargo test --lib -- --exact "$@"; else CUE_FULL_RUN=1 cargo test --lib; fi
+  local skip=() n
+  if [ -s "${CUE_FULL_RUN_SKIP:-}" ]; then
+    while IFS= read -r n; do [ -z "$n" ] || skip+=(--skip "$n"); done <"$CUE_FULL_RUN_SKIP"
+  fi
+  if [ $# -gt 0 ] || [ ${#skip[@]} -gt 0 ]; then
+    CUE_FULL_RUN=1 cargo test --lib -- --exact "$@" ${skip[@]+"${skip[@]}"}
+  else
+    CUE_FULL_RUN=1 cargo test --lib
+  fi
 }
 # Every node test file, or the ones named; each that fails is said on a line of its own, and the rest still run.
+# The files named in file CUE_FULL_RUN_SKIP are skipped.
 step_node() {
   local t bad=0 files=("$@")
   [ $# -gt 0 ] || files=(tests/*.test.js tests/ui/*.test.js)
   for t in "${files[@]}"; do
+    if [ -s "${CUE_FULL_RUN_SKIP:-}" ] && grep -qxF -- "$t" "$CUE_FULL_RUN_SKIP"; then continue; fi
     [ -f "$t" ] || { echo "full-run: no $t at this commit"; continue; }
     echo "full-run: node test $t"
     node "$t" || { echo "node test $t ... FAILED"; bad=1; }
@@ -262,9 +275,14 @@ stop_if_stale() {
 }
 
 # The longest a test step may run, in seconds (CUE_FULL_RUN_STEP_LIMIT, 30 minutes): one whose test never ends is
-# stopped there, the whole of what it started with it, and what was still running is named as failed (#1216), so the
-# run still ends and says what failed. The build and the code check have no limit.
+# stopped there, everything it started with it, and what was still running is named as failed (#1216), so the run
+# still ends and says what failed. The build and the code check have no limit.
 STEP_LIMIT="${CUE_FULL_RUN_STEP_LIMIT:-1800}"
+# The longest one test may run, in seconds (CUE_FULL_RUN_TEST_LIMIT, 5 minutes): a Rust test, or a node test file.
+# One past it is stopped and named as failed, and the rest of its step runs again without it (#1236). One Rust test
+# that never ended used to hold all the others: World tests take turns (db::test_turn), so every one after it waited
+# behind it, and the step ran until its own limit, or, before that, for hours.
+TEST_LIMIT="${CUE_FULL_RUN_TEST_LIMIT:-300}"
 
 # The Rust tests a stopped log says ran for long and never finished ("test <name> has been running for over 60
 # seconds", with no "test <name> ... <result>" after it), one a line.
@@ -275,38 +293,148 @@ hung_rust() {
     END { for (n in slow) print n }' "$1" | sort -u
 }
 
+# The Rust tests libtest said are slow (it says so once, at <n> seconds) and that haven't finished, in the order it
+# said so, which is the order they started: "<n><tab><name>" a line. Read from byte `$2` of log `$1` on.
+slow_rust() {
+  tail -c "+$(($2 + 1))" "$1" | LC_ALL=C awk '
+    /^test .* has been running for over [0-9]+ seconds$/ {
+      n = $0; sub(/^test /, "", n); sub(/ has been running for over [0-9]+ seconds$/, "", n)
+      s = $0; sub(/.* for over /, "", s); sub(/ seconds$/, "", s)
+      if (!(n in done) && !(n in at)) { at[n] = ++k; name[k] = n; secs[k] = s }
+      next
+    }
+    /^test .* \.\.\. / { n = $0; sub(/^test /, "", n); sub(/ \.\.\. .*$/, "", n); sub(/ - should panic$/, "", n); done[n] = 1 }
+    END { for (i = 1; i <= k; i++) if (!(name[i] in done)) printf "%s\t%s\n", secs[i], name[i] }'
+}
+
+# The first Rust test of this round (log `$1` from byte `$2`) past TEST_LIMIT, if any. File `$3` keeps when each
+# slow one was first seen here. Only the first: the ones that started after it may only be waiting for it.
+overdue_rust() {
+  local n name at now=$SECONDS
+  while IFS=$'\t' read -r n name; do
+    [ -n "$name" ] || continue
+    at="$(LC_ALL=C awk -F'\t' -v k="$name" '$2 == k { print $1; exit }' "$3")"
+    if [ -z "$at" ]; then at=$now; printf '%s\t%s\n' "$now" "$name" >>"$3"; fi
+    if [ $((at + TEST_LIMIT - n)) -le "$now" ]; then echo "$name"; fi
+    return 0
+  done < <(slow_rust "$1" "$2")
+}
+
+# The node test file this round (log `$1` from byte `$2`) is on, when it has been on it past TEST_LIMIT. File `$3`
+# keeps which file it was on when first seen, and since when.
+overdue_node() {
+  local name was at now=$SECONDS
+  name="$(tail -c "+$(($2 + 1))" "$1" | LC_ALL=C sed -n 's/^full-run: node test \(.*\)$/\1/p' | tail -n 1)"
+  [ -n "$name" ] || return 0
+  IFS=$'\t' read -r at was <"$3" 2>/dev/null || true
+  if [ "$was" != "$name" ]; then printf '%s\t%s\n' "$now" "$name" >"$3"; return 0; fi
+  [ $((at + TEST_LIMIT)) -gt "$now" ] || echo "$name"
+}
+
+# What a step's log `$2` says was run, for its next round to skip: the Rust tests with a result, the node test files
+# started.
+ran_names() {
+  case "$1" in
+    step_rust) LC_ALL=C sed -n 's/^test \(.*\) \.\.\. .*$/\1/p' "$2" | LC_ALL=C sed 's/ - should panic$//' ;;
+    step_node) LC_ALL=C sed -n 's/^full-run: node test \(.*\)$/\1/p' "$2" ;;
+  esac
+}
+
+# Every process under `$1` (its children, theirs…), `$1` last. Fake machines and agents a test starts make process
+# groups of their own, so stopping the step's group alone left them running: a fake machine waiting for a file that
+# never came ran on for hours after its test was gone.
+tree_pids() {
+  ps -axo pid=,ppid= | LC_ALL=C awk -v top="$1" '
+    function walk(p,   n, i, k) { n = split(kids[p], k, " "); for (i = 1; i <= n; i++) walk(k[i]); print p }
+    { kids[$2] = kids[$2] " " $1 }
+    END { walk(top) }'
+}
+
+# Step process `$1` stopped, with everything it started: asked to end, then made to.
+stop_tree() {
+  local pids
+  pids="$(tree_pids "$1")"
+  # shellcheck disable=SC2086
+  kill -TERM -- "-$1" $pids 2>/dev/null
+  sleep 3
+  # shellcheck disable=SC2086
+  kill -KILL -- "-$1" $pids 2>/dev/null
+  wait "$1" 2>/dev/null
+}
+
+# One round of a test step: its function (`$4` on) run in the copy as a process group of its own, its output added
+# to log `$1`, skipping the names in file `$2` (CUE_FULL_RUN_SKIP: step_rust and step_node read it). `$3` is when the
+# step began. Its status, or 124 when the step ran past STEP_LIMIT (its log then names what never ended as failed,
+# as its runner names a failure: cargo's "test <name> ... FAILED", step_node's "node test <file> ... FAILED"), or 125
+# when one test ran past TEST_LIMIT (named failed the same way, and added to `$2` with all that ran).
+run_round() {
+  local log="$1" skip="$2" t0="$3" pid from name seen="$1.seen"
+  shift 3
+  from=$(wc -c <"$log" | tr -d ' ')
+  : >"$seen"
+  set -m
+  (cd "$TREE" && CUE_FULL_RUN_SKIP="$skip" "$@") >>"$log" 2>&1 9>&- </dev/null &
+  pid=$!
+  set +m
+  while kill -0 "$pid" 2>/dev/null; do
+    sleep 2
+    kill -0 "$pid" 2>/dev/null || break
+    # Its Cue gone and a later commit waiting: stopped now, not once this step ends (a step that never ended kept
+    # such a run, and every run waiting behind it, going for hours).
+    if caller_gone && newer_waiting >/dev/null; then stop_tree "$pid"; stop_if_stale; fi
+    if [ $((SECONDS - t0)) -ge "$STEP_LIMIT" ]; then
+      stop_tree "$pid"
+      {
+        echo
+        echo "full-run: stopped after $((STEP_LIMIT / 60)) minutes: something in it never ended"
+        case "$1" in
+          step_rust) hung_rust "$log" | LC_ALL=C sed 's/.*/test & ... FAILED/' ;;
+          step_node) tail -c "+$((from + 1))" "$log" | LC_ALL=C sed -n 's/^full-run: node test \(.*\)$/node test \1 ... FAILED/p' | tail -n 1 ;;
+        esac
+      } >>"$log"
+      return 124
+    fi
+    case "$1" in
+      step_rust) name="$(overdue_rust "$log" "$from" "$seen")" ;;
+      step_node) name="$(overdue_node "$log" "$from" "$seen")" ;;
+      *) name="" ;;
+    esac
+    [ -n "$name" ] || continue
+    stop_tree "$pid"
+    {
+      echo
+      echo "full-run: $name ran past $TEST_LIMIT seconds and was stopped; the rest runs again without it"
+      case "$1" in
+        step_rust) echo "test $name ... FAILED" ;;
+        step_node) echo "node test $name ... FAILED" ;;
+      esac
+    } >>"$log"
+    { cat "$skip"; ran_names "$1" "$log"; echo "$name"; } | LC_ALL=C sort -u >"$skip.new" && mv -f "$skip.new" "$skip"
+    return 125
+  done
+  wait "$pid"
+}
+
 # A step's function run in the copy, its output in log `$1`, then the function and its arguments; its status. A test
-# step runs as a process group of its own, stopped past STEP_LIMIT (status 124): its log then names what never
-# ended as failed, as its runner names a failure (cargo's "test <name> ... FAILED", step_node's "node test <file> ...
-# FAILED").
+# step runs in rounds (run_round): one test past TEST_LIMIT ends a round, and the next runs what hadn't run yet. A
+# step with a test stopped so fails, whatever its last round says.
 run_limited() {
-  local log="$1" pid t0=$SECONDS
+  local log="$1" t0=$SECONDS status stopped=0
   shift
   case "$1" in
     step_rust|step_node|step_window) ;;
     *) (cd "$TREE" && "$@") >"$log" 2>&1 9>&- </dev/null; return ;;
   esac
-  set -m
-  (cd "$TREE" && "$@") >"$log" 2>&1 9>&- </dev/null &
-  pid=$!
-  set +m
-  while kill -0 "$pid" 2>/dev/null && [ $((SECONDS - t0)) -lt "$STEP_LIMIT" ]; do sleep 2; done
-  if kill -0 "$pid" 2>/dev/null; then
-    kill -TERM -- "-$pid" 2>/dev/null
-    sleep 5
-    kill -KILL -- "-$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
-    {
-      echo
-      echo "full-run: stopped after $((STEP_LIMIT / 60)) minutes: something in it never ended"
-      case "$1" in
-        step_rust) hung_rust "$log" | LC_ALL=C sed 's/.*/test & ... FAILED/' ;;
-        step_node) LC_ALL=C sed -n 's/^full-run: node test \(.*\)$/node test \1 ... FAILED/p' "$log" | tail -n 1 ;;
-      esac
-    } >>"$log"
-    return 124
-  fi
-  wait "$pid"
+  : >"$log"; : >"$log.skip"
+  while :; do
+    run_round "$log" "$log.skip" "$t0" "$@"
+    status=$?
+    [ "$status" = 125 ] || break
+    stopped=1
+  done
+  rm -f "$log.skip" "$log.seen"
+  [ "$status" != 0 ] || [ "$stopped" = 0 ] || status=1
+  return "$status"
 }
 
 # One step: `$1` its name, `$2` its log's name, then its function and arguments. Timed, recorded; its status returned.

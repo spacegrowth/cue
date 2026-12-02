@@ -113,6 +113,15 @@ fn a_slow_machine_holds_up_only_its_own_calls() {
     let (_w, ssh, slow) = with_machine("slowpoke");
     let fast = machines::add("quick", "").unwrap();
     let go = ssh.dir().join("go");
+    // Let go on the way out too, should an assert fail first: the slow machine otherwise waits for `go` for good, and
+    // its call with it (#1236: the full run hung on such a wait, every World test after it waiting for its turn).
+    struct LetGo(std::path::PathBuf);
+    impl Drop for LetGo {
+        fn drop(&mut self) {
+            let _ = std::fs::write(&self.0, "");
+        }
+    }
+    let _let_go = LetGo(go.clone());
     ssh.host("slowpoke", &format!("while [ ! -e '{}' ]; do sleep 0.05; done; echo late", go.display()));
     ssh.host("quick", "echo here");
     let host = slow.host.clone();

@@ -40,11 +40,25 @@ step_check() {
   [ ! -f flaky-check ] || ! grep -qx "$n" flaky-check || { echo "check: timed out"; return 1; }
   [ ! -f broken-check ] || { echo "check: a lock taken inside a longer expression"; return 1; }
 }
+# hang-rust: Rust tests that never end (each says it is slow, as libtest does, and starts a process in a group of
+# its own); waits-rust: tests that are slow only while a hang-rust test runs, and pass otherwise. Both skip the names in
+# CUE_FULL_RUN_SKIP, as the real steps do. hang-node: a node test file that never ends; hang-window: the window step
+# never ends.
+skipped() { [ -s "${CUE_FULL_RUN_SKIP:-}" ] && grep -qxF -- "$1" "$CUE_FULL_RUN_SKIP"; }
+hang() { perl -e 'setpgrp(0, 0); sleep 600' & echo "$!" >>"$CALLS.started"; sleep 600; }
 step_rust() {
   called rust "$*"
+  [ ! -s "${CUE_FULL_RUN_SKIP:-}" ] || called rust-skipping "$(LC_ALL=C sort "$CUE_FULL_RUN_SKIP" | tr '\n' ' ')"
   echo "running 3 tests"
-  echo "test desk::lands::tests::it_passes ... ok"
-  local n bad=1
+  skipped desk::lands::tests::it_passes || echo "test desk::lands::tests::it_passes ... ok"
+  local n bad=1 hung=0
+  if [ -f hang-rust ]; then
+    while IFS= read -r n; do skipped "$n" || { echo "test $n has been running for over 1 seconds"; hung=1; }; done <hang-rust
+  fi
+  if [ -f waits-rust ]; then
+    while IFS= read -r n; do if [ "$hung" = 1 ]; then echo "test $n has been running for over 1 seconds"; else echo "test $n ... ok"; fi; done <waits-rust
+  fi
+  [ "$hung" = 0 ] || hang
   if [ -f flaky-rust ] && [ ! -f "$CALLS.flaked" ]; then
     touch "$CALLS.flaked"
     while IFS= read -r n; do echo "test $n ... FAILED"; done <flaky-rust
@@ -57,6 +71,16 @@ step_rust() {
 }
 step_node() {
   called node "$*"
+  if [ -f hang-node ]; then
+    local t
+    for t in tests/box.test.js tests/other.test.js; do
+      skipped "$t" && continue
+      echo "full-run: node test $t"
+      if grep -qxF -- "$t" hang-node; then hang; fi
+      called node-file "$t"
+    done
+    return 0
+  fi
   [ -f broken-node ] || return 0
   local n
   while IFS= read -r n; do echo "node test $n ... FAILED"; done <broken-node
@@ -64,6 +88,7 @@ step_node() {
 }
 step_window() {
   called window "$*"
+  [ ! -f hang-window ] || hang
   [ -f broken-window ] || { echo "  12 passed"; return 0; }
   local n i=0
   while IFS= read -r n; do i=$((i + 1)); echo "  $i) [cue] › $n:12:3 › a row stays put ────"; echo "    Error: expected 1, got 2"; done <broken-window
@@ -88,7 +113,7 @@ start() {
   mkdir -p "$REPO"
   (cd "$REPO" && git init -q && echo "cue" >README.md && mkdir -p tests/ui && touch tests/box.test.js tests/ui/desk-list.spec.mjs)
   BASE="$(commit base)"
-  : >"$CALLS"; rm -f "$CALLS.flaked" "$CALLS.lock" "$CALLS.checks"
+  : >"$CALLS"; rm -f "$CALLS.flaked" "$CALLS.lock" "$CALLS.checks" "$CALLS.started"
 }
 
 full_run() {
@@ -427,6 +452,70 @@ wait "$FIRST" || fail "the first call failed: $(cat "$WORK/first.out")"
 [ "$(grep -E "^(build-start|build|window) " "$CALLS" | tr '\n' ',')" = "build-start slow,build slow,window slow,build-start base,build base,window base," ] || fail "the two runs' steps were mixed: $(tr '\n' ',' <"$CALLS")"
 RESULT="$WORK/first.json"; is passed true; is at "\"$SLOW\""
 RESULT="$WORK/second.json"; is passed true; is at "\"$BASE\""
+done_case
+
+# Whether every process a hanging stand-in started in a group of its own was stopped with its step.
+all_stopped() {
+  local p
+  [ -s "$CALLS.started" ] || { fail "no hanging test started anything"; return; }
+  while IFS= read -r p; do if kill -0 "$p" 2>/dev/null; then fail "process $p a stopped test started still runs"; kill "$p"; fi; done <"$CALLS.started"
+}
+
+start "a Rust test past its limit is stopped and fails by name; the rest runs again without it, and the run ends"
+AT="$(commit "one hangs" 'echo testing::tests::machines::hangs >hang-rust; echo testing::tests::parking::waits_its_turn >waits-rust')"
+T0=$SECONDS
+CUE_FULL_RUN_TEST_LIMIT=2 full_run --at "$AT"
+exits 1; is failed '["testing::tests::machines::hangs"]'; is steps.2.ok false; is steps.3.ok true; is steps.4.ok true
+[ $((SECONDS - T0)) -lt 60 ] || fail "the run took $((SECONDS - T0)) seconds"
+grep -qF "testing::tests::machines::hangs ran past 2 seconds and was stopped" "$RUN/logs/rust.log" || fail "the log doesn't say which test ran past its limit"
+grep -qxF "test testing::tests::parking::waits_its_turn ... ok" "$RUN/logs/rust.log" || fail "the test waiting behind the stopped one didn't run again"
+called "rust-skipping one hangs desk::lands::tests::it_passes testing::tests::machines::hangs "
+called "window one hangs"
+all_stopped
+done_case
+
+start "two Rust tests that never end are each stopped in turn and both fail"
+AT="$(commit "two hang" 'printf "a::first\nb::second\n" >hang-rust')"
+CUE_FULL_RUN_TEST_LIMIT=2 full_run --at "$AT"
+exits 1; is failed '["a::first","b::second"]'
+[ "$(grep -c "^rust two hang" "$CALLS" | tr -d ' ')" = 3 ] || fail "the step didn't run three rounds: $(tr '\n' ',' <"$CALLS")"
+all_stopped
+done_case
+
+start "a node test file past its limit is stopped and fails by name; the files after it still run"
+AT="$(commit "node hangs" 'echo tests/box.test.js >hang-node')"
+CUE_FULL_RUN_TEST_LIMIT=2 full_run --at "$AT"
+exits 1; is failed '["tests/box.test.js"]'; is steps.3.ok false
+called "node-file node hangs tests/other.test.js"; not_called "node-file node hangs tests/box.test.js"
+all_stopped
+done_case
+
+start "a step past its limit is stopped with everything it started, and fails by its name"
+AT="$(commit "window hangs" 'touch hang-window')"
+T0=$SECONDS
+CUE_FULL_RUN_STEP_LIMIT=3 full_run --at "$AT"
+exits 1; is failed '["window tests"]'; is steps.4.ok false
+[ $((SECONDS - T0)) -lt 60 ] || fail "the run took $((SECONDS - T0)) seconds"
+all_stopped
+done_case
+
+start "a run whose Cue quit stops mid-step, not once the step ends, when a later commit waits"
+HUNG="$(commit "hung" 'echo a::hangs >hang-rust')"
+NEW="$(commit "new" 'git rm -q hang-rust')"
+sleep 60 & ASKER=$!
+(cd "$REPO" && CUE_FULL_RUN_CALLER=$ASKER CUE_FULL_RUN_STEPS="$WORK/steps.sh" "$ROOT/scripts/full-run.sh" --dir "$RUN" --at "$HUNG" --out "$WORK/first.json" >"$WORK/first.out" 2>&1) &
+FIRST=$!
+for _ in $(seq 1 100); do [ -s "$CALLS.started" ] && break; sleep 0.1; done
+kill "$ASKER"; wait "$ASKER" 2>/dev/null
+T0=$SECONDS
+full_run --at "$NEW" --out "$WORK/new.json"
+exits 0
+[ $((SECONDS - T0)) -lt 60 ] || fail "the later run waited $((SECONDS - T0)) seconds"
+wait "$FIRST"; FIRST_STATUS=$?
+[ "$FIRST_STATUS" = 2 ] || fail "the run whose Cue quit exited $FIRST_STATUS, not 2: $(cat "$WORK/first.out")"
+[ ! -e "$WORK/first.json" ] || fail "the stopped run wrote a result"
+not_called "node hung"; called "build new"
+all_stopped
 done_case
 
 if [ "$FAILED" = 0 ]; then echo "full run: all cases passed"; else echo "full run: FAILED"; exit 1; fi
