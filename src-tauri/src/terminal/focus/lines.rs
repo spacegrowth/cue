@@ -21,7 +21,7 @@ pub fn new_session_id() -> String {
 /// flags. "ask": asks before anything it isn't allowed, whatever your own default mode is (Claude's
 /// `defaultMode` in your settings could be "auto"); empty: as it normally does (a resume). Pi asks through Cue's own gate (Settings → Pi), so "skip" turns
 /// that off for this session alone.
-/// (A session Cue hosts takes the same flags: hosted::launch.)
+/// (A session Cue hosts takes the same flags: hosted::launch, but for Ask on another machine, which is that machine's own.)
 pub fn permission_flags(agent: &str, perm: &str) -> Result<(Option<(&'static str, &'static str)>, &'static [&'static str]), String> {
     // (a variable set for the program, flags after it)
     Ok(match (agent, perm) {

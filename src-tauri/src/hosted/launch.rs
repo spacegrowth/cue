@@ -27,6 +27,20 @@ pub struct Spec {
     pub machine: String,
 }
 
+impl Spec {
+    /// Its permission mode as the agent is started with it. + New's Ask on another machine is that machine's own
+    /// settings (#1239): Ask here means "ask, whatever your default mode is", but a machine you set to not ask (its
+    /// Claude Code `defaultMode`, Codex's config) keeps its say there, and with none set it asks anyway. A mode you
+    /// pick (Auto, Edits, Plan, Skip) is passed as picked. Ask me before is Cue's own check (the machine's hook), so
+    /// it stops what it lists either way.
+    pub fn mode(&self) -> &str {
+        match self.permissions.as_str() {
+            "ask" if !self.machine.is_empty() => "",
+            p => p,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Start {
     /// A new conversation with this id (Cue picks it, so it knows the session before Claude says anything).
@@ -204,7 +218,7 @@ pub(super) fn for_machine(spec: &Spec) -> Result<HostCommand, String> {
     if spec.agent == Agent::Pi {
         env.push(("CUE_PI_EXTENSION".into(), super::machine_host::PI_EXTENSION.into()));
     }
-    if let Ok((Some((k, v)), _)) = crate::focus::permission_flags(spec.agent.program(), &spec.permissions) {
+    if let Ok((Some((k, v)), _)) = crate::focus::permission_flags(spec.agent.program(), spec.mode()) {
         env.push((k.to_string(), v.to_string()));
     }
     // The machine's own `.cue/env.sh` is read after these, so it can still set them otherwise.
@@ -227,7 +241,7 @@ pub(super) fn arguments(spec: &Spec) -> Result<Vec<String>, String> {
         Agent::Codex => return Ok(std::iter::once("app-server".to_string()).chain(spec.args.iter().cloned()).collect()),
         Agent::Claude => {}
     }
-    let (_, permission) = crate::focus::permission_flags("claude", &spec.permissions)?;
+    let (_, permission) = crate::focus::permission_flags("claude", spec.mode())?;
     let mut a: Vec<String> = HEADLESS.iter().chain(permission).map(|s| s.to_string()).collect();
     a.extend(match &spec.start {
         Start::New(_) => ["--session-id".to_string(), id.to_string()],
@@ -243,7 +257,7 @@ pub(super) fn arguments(spec: &Spec) -> Result<Vec<String>, String> {
 /// Pi's: its RPC mode on the session `id` (Pi starts it if it's new and picks it up if not, so a resume needs
 /// nothing more). Its permissions are its gate's (Cue's Pi extension), set by a variable (`environment`).
 fn pi_arguments(spec: &Spec, id: &str) -> Result<Vec<String>, String> {
-    crate::focus::permission_flags("pi", &spec.permissions)?;
+    crate::focus::permission_flags("pi", spec.mode())?;
     let mut a = vec!["--mode".to_string(), "rpc".to_string(), "--session-id".to_string(), id.to_string()];
     if let Some(m) = spec.model.as_deref().filter(|m| !m.is_empty()) {
         a.extend(["--model".to_string(), m.to_string()]);
@@ -259,7 +273,7 @@ fn environment(c: &mut Command, spec: &Spec) {
         c.env_remove(k);
     }
     c.env(super::HOSTED_ENV, "1").env("CUE_CWD", &spec.cwd).env("CUE_AGENT_PATH", crate::focus::AGENT_PATH).env("SHELL_SESSIONS_DISABLE", "1");
-    if let Ok((Some((k, v)), _)) = crate::focus::permission_flags(spec.agent.program(), &spec.permissions) {
+    if let Ok((Some((k, v)), _)) = crate::focus::permission_flags(spec.agent.program(), spec.mode()) {
         c.env(k, v);
     }
     if spec.agent == Agent::Claude {
@@ -295,6 +309,23 @@ mod tests {
         let after = |f: &str| a.windows(2).find(|w| w[0] == f).map(|w| w[1].clone());
         assert_eq!((after("--resume"), after("--permission-mode"), after("--model")), (Some("abc".into()), Some("plan".into()), Some("haiku".into())));
         assert_eq!(a.last().map(String::as_str), Some("--strict-mcp-config"));
+    }
+
+    /// #1239: + New's Ask on this Mac asks whatever your default mode is; on another machine it leaves Claude Code there
+    /// on that machine's own settings (its `defaultMode`, say "auto" or "bypassPermissions"), so no mode is passed. A mode
+    /// picked is passed there as here.
+    #[test]
+    fn ask_on_another_machine_leaves_its_own_default_mode_in_charge() {
+        let mode = |s: &Spec| { let a = arguments(s).unwrap(); a.windows(2).find(|w| w[0] == "--permission-mode").map(|w| w[1].clone()) };
+        let ask = Spec { permissions: "ask".into(), ..spec(Start::fresh()) };
+        assert_eq!(mode(&ask), Some("default".into()), "this Mac: Ask asks");
+        let there = Spec { machine: "box".into(), ..ask.clone() };
+        assert_eq!(mode(&there), None, "a machine: its own settings");
+        assert!(!for_machine(&there).unwrap().argv.iter().any(|a| a == "--permission-mode" || a == "--dangerously-skip-permissions"));
+        assert_eq!(mode(&Spec { permissions: "auto".into(), ..there.clone() }), Some("auto".into()));
+        assert_eq!(mode(&Spec { permissions: "plan".into(), ..there.clone() }), Some("plan".into()));
+        let skip = arguments(&Spec { permissions: "skip".into(), ..there }).unwrap();
+        assert!(skip.contains(&"--dangerously-skip-permissions".to_string()));
     }
 
     #[test]

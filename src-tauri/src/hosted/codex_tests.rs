@@ -110,6 +110,8 @@ fn it_sets_up_then_opens_the_conversation_with_the_permissions_chosen() {
     assert_eq!((open[1]["method"].as_str(), open[1]["params"]["approvalPolicy"].as_str(), open[1]["params"]["sandbox"].as_str()), (Some("thread/start"), Some("never"), Some("danger-full-access")));
     let ask = Codex::new(&spec(Start::New("x".into()), "ask")).open;
     assert_eq!(ask["params"]["approvalPolicy"], "untrusted", "Ask asks, whatever Codex's config says");
+    let there = Codex::new(&Spec { machine: "box".into(), ..spec(Start::New("x".into()), "ask") }).open;
+    assert!(there["params"].get("approvalPolicy").is_none(), "Ask on another machine is its own config's (#1239)");
     let resume = Codex::new(&spec(Start::Resume("T1".into()), "")).open;
     assert_eq!((resume["method"].as_str(), resume["params"]["threadId"].as_str()), (Some("thread/resume"), Some("T1")));
     assert!(resume["params"].get("approvalPolicy").is_none(), "Codex's own default");

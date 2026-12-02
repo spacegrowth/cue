@@ -59,7 +59,7 @@ impl Codex {
     pub(super) fn new(spec: &Spec) -> Codex {
         let mut params = serde_json::Map::new();
         params.insert("cwd".into(), json!(spec.cwd));
-        let (approval, sandbox) = permissions(&spec.permissions);
+        let (approval, sandbox) = permissions(spec.mode());
         if let Some(a) = approval {
             params.insert("approvalPolicy".into(), json!(a));
         }
