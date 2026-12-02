@@ -112,3 +112,35 @@ fn a_send_back_holds_a_follower_that_hasnt_started_until_the_fix_lands() {
     w.settle();
     assert_eq!(item(&desk(&w, &project), "Footer")["after"], a.as_str(), "after #{a} again");
 }
+
+/// An item filed after one already to check with nothing to land (#1256: a check, mocks, a plan) starts at once on a
+/// Desk whose waiting items start once the one before lands: nothing more will let it go. Where they start at Looks
+/// right, it waits for that.
+#[test]
+fn an_item_filed_after_one_already_to_check_with_nothing_to_land_starts_by_the_desks_setting() {
+    for (waits, to) in [("landed", "cue-two"), ("landed", "new"), ("checked", "cue-two")] {
+        let w = World::new();
+        let (h, project) = holder(&w);
+        w.hub().desk_lands_set(&project, &json!({ "waits": waits })).unwrap();
+        let d = new_lead(&w, &project);
+        let two = second(&w, "cue-two");
+        ends(&w, &d, "ITEM: Header\nROUTE: #new -> cue-teams | why: first");
+        let a = item(&desk(&w, &project), "Header")["id"].as_str().unwrap().to_string();
+        ends(&w, &h, &format!("Checked it: nothing to change.\nDONE: #{a}"));
+        assert_eq!(item(&desk(&w, &project), "Header")["state"], "to_check", "{waits}");
+        ends(&w, &d, &format!("ITEM: Footer\nROUTE: #new -> {to} | after: #{a} | why: after its check"));
+        if to == "new" {
+            let it = item(&desk(&w, &project), "Footer").clone();
+            assert!(it["state"] != "queued" && it["after"].is_null(), "a new session starts for it now: {it}");
+            continue;
+        }
+        let it = item(&desk(&w, &project), "Footer").clone();
+        if waits == "checked" {
+            assert_eq!((it["state"].as_str(), it["after"].as_str()), (Some("queued"), Some(a.as_str())), "waits for Looks right: {it}");
+            w.hub().desk_item_act(&a, "looks_right", "").unwrap();
+            w.settle();
+        }
+        let it = item(&desk(&w, &project), "Footer").clone();
+        assert_eq!((it["state"].as_str(), it["holder"]["sid"].as_str(), it["after"].is_null()), (Some("working"), Some(two.as_str()), true), "{waits}: {it}");
+    }
+}

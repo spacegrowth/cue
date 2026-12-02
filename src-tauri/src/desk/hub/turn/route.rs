@@ -194,6 +194,11 @@ pub(crate) fn route(st: &mut Store, project: &str, by: &By, id: &str, to: &str, 
     // Its holder by the name or id its item saved, though not on the Desk's routes list (#784): left, or another Desk's.
     let holder = if fresh { None } else { resolve(st, project, to).or_else(|| saved_holder(st, id, to)) };
     let to_new = fresh || holder.as_ref().is_some_and(|h| h.sid == by.sid && h.lead_sid.is_empty());
+    // After an item already past where what waits on it starts (#1256: landed, or to check with nothing to land, where
+    // its Desk starts them then): nothing more will let it go, so it goes now. One done is refused (`after_refused`).
+    // Routed to that item's own session it still waits for it there, till Looks right (#576, #1243).
+    let its_session = |w: &DeskItem| w.holder.as_ref().zip(holder.as_ref()).is_some_and(|(x, h)| !to_new && x.sid == h.sid && x.lead_sid == h.lead_sid);
+    let after = after.filter(|a| !st.desk.item(a).is_some_and(|w| w.state != "done" && !its_session(w) && let_go(st, a)));
     // Finishing (its commit and install): the lead may take it off its finish only once it stopped on a question;
     // while its commit or install is under way, it's refused before anything else (the user isn't asked either).
     // A route back to its holder with a why is never dropped (#338): the why goes to it as a note, the item as it is.
