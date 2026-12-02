@@ -164,6 +164,32 @@ fn you_commit_means_the_desk_commits_nothing() {
     assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "its work\n", "its work left for you");
 }
 
+/// Where you commit (or on another machine) an item goes to check with nothing landed (#1242): one queued after it
+/// starts then when it changed nothing (a check, mocks, a plan), as it never lands; one that changed files waits for
+/// your Looks right, which lands them.
+#[test]
+fn you_commit_an_item_waiting_on_one_that_changed_nothing_starts_once_that_one_is_to_check() {
+    for changed in [false, true] {
+        let w = World::new();
+        let (_, project, id, h) = routed_with(&w, |w, h, _| set(w, h, json!({ "where": "shared", "how": "owner" })), |w, h, dir| if changed { edits(w, h, dir) });
+        let d = w.hub().read(|st| st.desk.lead.get(&project).map(|l| l.sid.clone())).unwrap();
+        let two = super::desk::second(&w, "cue-two");
+        ends(&w, &d, &format!("ITEM: Footer\nROUTE: #new -> cue-two | after: #{id} | why: after its check"));
+        assert_eq!(item(&w, &project, "Footer")["state"], "queued", "changed {changed}");
+        ends(&w, &h, &format!("Checked it.\nDONE: #{id}"));
+        let it = item(&w, &project, "Header jumps");
+        assert_eq!((it["state"].as_str(), it["finish"].is_null()), (Some("to_check"), true), "changed {changed}: {it}");
+        let f = item(&w, &project, "Footer");
+        if changed {
+            assert_eq!(f["state"], "queued", "its files aren't landed till Looks right: {f}");
+            w.hub().desk_looks_right(&id).unwrap();
+            w.settle();
+        }
+        let f = item(&w, &project, "Footer");
+        assert_eq!((f["state"].as_str(), f["holder"]["sid"].as_str()), (Some("working"), Some(two.as_str())), "changed {changed}: {f}");
+    }
+}
+
 #[test]
 fn a_folder_that_isnt_a_git_repository_with_nothing_saved_gets_no_copy_and_you_commit() {
     // As routed_with, with no repository: the session works in a plain folder.

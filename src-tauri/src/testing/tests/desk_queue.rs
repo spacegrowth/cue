@@ -5,6 +5,14 @@ use super::desk::{desk, ends, holder, item, new_lead, second, sent_to, summary};
 use crate::hosted::HostedEvent;
 use crate::testing::World;
 
+/// Session `sid` edits a file in its folder: its item has work to land, so what waits on it waits for that, not its DONE
+/// (one that changes nothing starts what waits on it at DONE, #1242).
+fn edited(w: &World, sid: &str) {
+    let file = w.home().join(format!("work-{}.txt", crate::clock::now_ms()));
+    std::fs::write(&file, "work\n").unwrap();
+    super::desk_commit::log_edit(w, sid, &file);
+}
+
 #[test]
 fn the_dispatcher_sees_idle_routes_first_and_can_queue_overlapping_work_for_a_new_session() {
     let w = World::new();
@@ -30,6 +38,7 @@ fn the_dispatcher_sees_idle_routes_first_and_can_queue_overlapping_work_for_a_ne
     let links = item(&view, "Header links");
     assert_eq!((links["state"].as_str(), links["after"].as_str()), (Some("queued"), Some(head.as_str())));
     assert_eq!(w.hosted.launched().len(), launches);
+    edited(&w, &busy);
     ends(&w, &busy, &format!("DONE: #{head}"));
     // Done isn't enough: it waits for the user's Looks right (#576).
     assert_eq!(item(&desk(&w, &project), "Header links")["state"], "queued");
@@ -108,6 +117,7 @@ fn a_route_to_a_new_session_after_another_waits_for_it_to_land() {
     ends(&w, &d, &format!("ROUTE: #{b} -> new | after: #{a} | why: same file"));
     assert_eq!(w.hosted.launched().len(), launches);
     // #a is done, then gets Looks right (#576): the new session starts now, and takes it.
+    edited(&w, &h);
     ends(&w, &h, &format!("DONE: #{a}"));
     assert_eq!(item(&desk(&w, &project), "Footer")["state"], "queued");
     assert_eq!(w.hosted.launched().len(), launches);
@@ -184,6 +194,7 @@ fn put_before_takes_the_others_place_in_the_queue() {
     assert_eq!(item(&now, "Footer")["after"], c.as_str());
     assert_eq!(item(&now, "Menu")["after"], b.as_str());
     assert!(!sent_to(&w, &t).iter().any(|m| m.contains(&format!("Desk item #{c}"))), "Logo still waits on Header");
+    edited(&w, &h);
     ends(&w, &h, &format!("DONE: #{a}"));
     assert_eq!(item(&desk(&w, &project), "Logo")["state"], "queued");
     w.hub().desk_item_act(&a, "looks_right", "").unwrap();
@@ -290,6 +301,7 @@ fn an_item_after_another_waits_for_its_looks_right_not_its_done() {
     assert_eq!((it["state"].as_str(), it["after"].as_str(), it["next_for"]["sid"].as_str()), (Some("queued"), Some(a.as_str()), Some(two.as_str())), "{it}");
     assert!(it["holder"].is_null() && it["fresh_at"].is_null(), "no clock while #{a} is ahead: {it}");
     assert!(sent_to(&w, &d).iter().any(|t| t.contains(&format!("Queued: #{b} is next for cue-two, after #{a} lands"))), "{:?}", sent_to(&w, &d));
+    edited(&w, &h);
     ends(&w, &h, &format!("DONE: #{a}"));
     let it = item(&desk(&w, &project), "Footer").clone();
     assert_eq!(it["state"], "queued", "DONE isn't enough: {it}");
@@ -406,6 +418,7 @@ fn undo_of_looks_right_puts_items_that_havent_started_back_after_it() {
     ends(&w, &d, "ITEM: Header\nROUTE: #new -> cue-teams | why: first");
     let a = item(&desk(&w, &project), "Header")["id"].as_str().unwrap().to_string();
     ends(&w, &d, &format!("ITEM: Footer\nROUTE: #new -> cue-two | after: #{a} | why: same file"));
+    edited(&w, &h);
     ends(&w, &h, &format!("DONE: #{a}"));
     w.hub().desk_item_act(&a, "looks_right", "").unwrap();
     w.settle();

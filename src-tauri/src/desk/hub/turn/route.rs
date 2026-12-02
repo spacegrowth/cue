@@ -13,9 +13,10 @@ pub(crate) fn waits_point(st: &Store, it: &DeskItem) -> &'static str {
 
 /// Whether item `id` has landed: to check after its landing, its steps after landing done (#808), or its commit on
 /// main and only its install left (#1215: waiting items started only once the app was installed, half an hour on or
-/// more, though nothing of theirs needs that install).
+/// more, though nothing of theirs needs that install). One to check with nothing to land (#1242: a check, mocks or a
+/// plan, worked on another machine or on a Desk whose work you commit yourself) never lands: it counts as landed there.
 pub(crate) fn landed(it: &DeskItem) -> bool {
-    (it.state == "to_check" && it.finish.as_ref().is_some_and(|f| f.step == "checked")) || on_main(it)
+    (it.state == "to_check" && (it.finish.as_ref().is_some_and(|f| f.step == "checked") || (it.finish.is_none() && it.mocks_only))) || on_main(it)
 }
 
 /// Whether finishing item `it`'s work is on main with only the app's install left: waiting for it, in it, or stopped

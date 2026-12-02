@@ -329,8 +329,18 @@ impl Hub {
         // commit yourself (desk/lands.rs) goes the same way, and Looks right then commits nothing.
         if !machine.is_empty() || self.item_lands(&it).how == "owner" {
             let now = now_ms();
-            if self.finish_set(id, |i| (i.state, i.finish, i.updated) = ("to_check".into(), None, crate::desk::hub::core::desk::secs(now))).is_some() {
+            // Nothing of it to commit (a check, mocks, a plan; on another machine, nothing past its main line): it will
+            // never land, so it counts as landed now and what waits on it starts by its Desk's setting (#1242).
+            // In a folder that isn't a repository, any file it edited counts.
+            let nothing = sources.iter().all(|(f, p)| crate::desk::hub::landing::commit::changed_of(&machine, f, p).map_or(p.is_empty(), |c| c.is_empty()));
+            if self.finish_set(id, |i| (i.state, i.finish, i.updated, i.mocks_only) = ("to_check".into(), None, crate::desk::hub::core::desk::secs(now), nothing)).is_some() {
                 self.desk_finished(id, "check");
+                let fx = self.write(|st| {
+                    let mut fx = crate::desk::hub::core::desk::Effects::default();
+                    crate::desk::hub::turn::route::release_landed(st, id, now, &mut fx);
+                    fx
+                });
+                self.desk_done(fx);
             }
             self.desk_close_on_check(id);
             return;

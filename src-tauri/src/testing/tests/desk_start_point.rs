@@ -14,6 +14,10 @@ fn two_in_a_row(w: &World, project: &str, h: &str) -> (String, String, String, S
     let a = item(&desk(w, project), "Header")["id"].as_str().unwrap().to_string();
     ends(w, &d, &format!("ITEM: Footer\nROUTE: #new -> cue-two | after: #{a} | why: same file"));
     let b = item(&desk(w, project), "Footer")["id"].as_str().unwrap().to_string();
+    // Header changes a file: one that changes nothing starts what waits on it at DONE (#1242, desk_lands.rs).
+    let file = w.home().join("header.txt");
+    std::fs::write(&file, "header\n").unwrap();
+    super::desk_commit::log_edit(w, h, &file);
     ends(w, h, &format!("DONE: #{a}"));
     (d, two, a, b)
 }
