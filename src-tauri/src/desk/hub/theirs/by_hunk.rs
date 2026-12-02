@@ -203,6 +203,25 @@ pub(crate) fn holds_a_hunk(head: &str, now: &str, diff: &str, sent: &Sent) -> bo
     hunk_heads(diff).into_iter().any(|(o, b, n, d)| {
         let (gone, added) = (old.get(o..o + b).unwrap_or_default(), new.get(n..n + d).unwrap_or_default());
         gone.iter().chain(added).map(|l| l.trim()).filter(|l| telling(l)).any(|l| sent.last_of(l, false).is_some() || sent.last_of(l, true).is_some())
+            || middle_sent(&gone.concat(), &added.concat(), sent)
+    })
+}
+
+/// Whether `sent` holds what changed inside the lines from `gone` to `added` (their common start and end taken off):
+/// a replace of part of a line (`'land() +'` to `'land() + more() +'`) sends neither line whole. Some run of its
+/// words, at least half of it, must be in their words.
+fn middle_sent(gone: &str, added: &str, sent: &Sent) -> bool {
+    let start = gone.chars().zip(added.chars()).take_while(|(a, b)| a == b).map(|(c, _)| c.len_utf8()).sum::<usize>();
+    let (g, a) = (&gone[start..], &added[start..]);
+    let end = g.chars().rev().zip(a.chars().rev()).take_while(|(x, y)| x == y).map(|(c, _)| c.len_utf8()).sum::<usize>();
+    let alnum = |t: &str| t.chars().filter(|c| c.is_alphanumeric()).count();
+    [&g[..g.len() - end], &a[..a.len() - end]].into_iter().any(|mid| {
+        let words: Vec<(usize, usize)> = mid.split_whitespace().map(|w| (w.as_ptr() as usize - mid.as_ptr() as usize, w.len())).take(40).collect();
+        let need = (alnum(mid) + 1) / 2;
+        (0..words.len()).any(|i| (i..words.len()).any(|j| {
+            let run = &mid[words[i].0..words[j].0 + words[j].1];
+            alnum(run) >= need.max(3) && sent.holds(run)
+        }))
     })
 }
 
@@ -269,7 +288,7 @@ pub(crate) fn own_by_hunk(theirs: &Theirs, folder: &str, path: &str, since: u64)
 
 #[cfg(test)]
 mod tests {
-    use super::{split, Sent};
+    use super::{holds_a_hunk, split, Sent};
 
     fn split_by(head: &str, now: &str, diff: &str, mine: &str, theirs: &str) -> Option<String> {
         split(head, now, diff, &Sent::from(mine), &Sent::from(theirs))
@@ -297,6 +316,21 @@ mod tests {
         let theirs = "sed -i '' 's/two();/two_changed_by_them();/' x.rs";
         assert_eq!(split_by(HEAD, now, &d, mine, theirs).as_deref(), Some("fn a() {\n    one();\n    mine_added();\n}\n\nfn b() {\n    two();\n}\n"));
         assert_eq!(split_by(HEAD, now, &d, theirs, mine).as_deref(), Some("fn a() {\n    one();\n}\n\nfn b() {\n    two_changed_by_them();\n}\n"));
+    }
+
+    /// A script that changed the file holds some of its change, whole lines or the part it replaced inside a line; one
+    /// that only names the file, or sends a common word of the change, doesn't (#1271).
+    #[test]
+    fn a_hunk_is_held_by_its_lines_or_the_part_replaced_inside_one() {
+        let head = "fn main() {\n    println!(\"{}\", land() + tidy());\n}\n";
+        let now = "fn main() {\n    println!(\"{}\", land() + land_more() + tidy());\n}\n";
+        let d = diff_of(head, now);
+        let held = |sent: &str| holds_a_hunk(head, now, &d, &Sent::from(sent));
+        assert!(held("s.replace('land() +', 'land() + land_more() +')"), "the part replaced inside the line");
+        assert!(held("open('m.rs','w').write('    println!(\"{}\", land() + land_more() + tidy());')"), "the whole line");
+        assert!(!held("let p = 'm.rs'; // more land, tidy"), "only names the file");
+        let (h2, n2) = ("note = 'as committed'\n", "note = 'another half-done change'\n");
+        assert!(!holds_a_hunk(h2, n2, &diff_of(h2, n2), &Sent::from("a change to another file")), "a word or two of it");
     }
 
     #[test]
