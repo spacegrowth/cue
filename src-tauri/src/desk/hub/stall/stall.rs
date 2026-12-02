@@ -308,7 +308,7 @@ fn stop_words(it: &DeskItem, holder: &str, last: &str) -> String {
          Settle it: ROUTE #{id} to {holder} again with what to do next as the why, or route it on (ROUTE: #{id} -> \
          <session or new> | why: what's left). If its work is done and committed, DONE: #{id} closes it (CLOSE: #{id} | \
          commit: <sha> | why: … names the commit); DROP: #{id} | why: … if it's no longer wanted. {holder} is told to stop \
-         either way. Only if the owner must decide, ASK: #{id} | <question> | choices: … Until then it isn't shown as \
+         either way; only if the owner must decide, ASK: #{id} | <question> | choices: … Until then it isn't shown as \
          waiting on the owner.",
         id = it.id,
         title = it.title,
