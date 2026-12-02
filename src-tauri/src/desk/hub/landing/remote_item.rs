@@ -818,7 +818,8 @@ pub(crate) fn is_remote_copy(t: &ItemTree, id: &str) -> bool {
 
 /// What `it` shows of its machine: the machine its holder is on, and its remote work's quiet time (`since`, ms).
 pub(crate) fn shown_machine(st: &Store, it: &mut DeskItem) {
-    let machine = it.holder.as_ref().and_then(|h| st.sessions.get(h.to())).map(|s| s.origin.machine.clone()).filter(|m| !m.is_empty());
+    // Its session as Cue holds it, else (closed since, #1255) the machine saved with its holder.
+    let machine = it.holder.as_ref().map(|h| st.sessions.get(h.to()).map_or_else(|| h.machine.clone(), |s| s.origin.machine.clone())).filter(|m| !m.is_empty());
     let machine = machine.or_else(|| it.remote.as_ref().map(|r| r.machine.clone()));
     // Not started yet (#597): the machine its session will start on, only once that's settled (#776): named for it,
     // its start under way, or the one place its Desk has. With several, it's picked as the item starts, by room then.

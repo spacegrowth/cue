@@ -193,7 +193,7 @@ mod tests {
         let project = |sid: &str| hub.read(|st| st.sessions.get(sid).map(|s| s.project.clone())).unwrap();
         // An item of `sid`'s project it holds, in `state`.
         let holds = |sid: &str, state: &str| {
-            let it = DeskItem { id: format!("i{sid}"), project: project(sid), kind: "task".into(), title: sid.into(), state: state.into(), holder: Some(Holder { kind: "session".into(), sid: sid.into(), name: sid.into(), lead_sid: String::new() }), ..Default::default() };
+            let it = DeskItem { id: format!("i{sid}"), project: project(sid), kind: "task".into(), title: sid.into(), state: state.into(), holder: Some(Holder { kind: "session".into(), sid: sid.into(), name: sid.into(), ..Default::default() }), ..Default::default() };
             hub.write(|st| st.desk.items.push(it));
         };
         let events = |sid: &str| crate::db::insight_events_of(sid).into_iter().filter(|(r, ..)| r == "ahead").map(|(_, a, d)| format!("{a}:{d}")).collect::<Vec<_>>();

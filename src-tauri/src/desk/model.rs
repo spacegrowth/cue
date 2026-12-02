@@ -22,6 +22,10 @@ pub struct Holder {
     /// A crew member's lead.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub lead_sid: String,
+    /// The machine its session runs on as Cue last saw it ("" this Mac), kept so a done item still says where it ran
+    /// once that session has closed (#1255). Saved.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub machine: String,
 }
 
 impl Holder {

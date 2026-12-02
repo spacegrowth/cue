@@ -622,7 +622,7 @@ fn move_off(st: &mut Store, by: &By, id: &str, why: &str, now: u64, fx: &mut Eff
         return;
     }
     if it.state == "working" {
-        let to = Holder { kind: "session".into(), sid: String::new(), name: "a new session".into(), lead_sid: String::new() };
+        let to = Holder { kind: "session".into(), sid: String::new(), name: "a new session".into(), ..Default::default() };
         tell_moved(&b, moved_words(&b, it, &to), fx);
     }
     it.remember_holder();

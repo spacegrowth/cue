@@ -222,6 +222,22 @@ fn a_holder_no_longer_on_that_machine_finishes_its_item_here_and_nothing_is_push
 }
 
 #[test]
+fn an_items_machine_still_shows_once_its_session_on_that_machine_has_closed() {
+    let w = World::new();
+    let ((_, _, _, project, _, h), _ssh) = routed_there(&w);
+    assert_eq!(item(&w, &project, "Header jumps")["machine"].as_str(), Some("box"));
+    // Its session closed and nothing of its work was fetched: the machine saved with its holder says where it ran.
+    w.hub().write(|st| {
+        st.sessions.remove(&h);
+        if let Some(it) = st.desk.items.iter_mut().find(|i| i.title == "Header jumps") {
+            it.remote = None;
+        }
+    });
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!(it["machine"].as_str(), Some("box"), "{it}");
+}
+
+#[test]
 fn a_done_that_names_no_commit_is_handed_back_with_the_line_to_say() {
     let w = World::new();
     let ((dir, bare, there, project, id, h), _ssh) = routed_there(&w);
