@@ -383,8 +383,18 @@ impl Hub {
     }
 
     /// How `project` lands and where its new sessions start, for its lead's block ("" for one not started yet).
+    /// A Desk that builds this Cue also gets OWN_CONTROLS (#1238): no other project's lead is told to file items for
+    /// Cue's own controls.
     fn lands_for(&self, project: &str, lead: &str) -> String {
-        if lead.is_empty() { String::new() } else { format!("{}\n{}", self.desk_lands_line(project).trim_end(), crate::desk::model_pick::lead_line(project)) }
+        if lead.is_empty() {
+            return String::new();
+        }
+        let mut out = format!("{}\n{}", self.desk_lands_line(project).trim_end(), crate::desk::model_pick::lead_line(project));
+        if self.desk_folder(project).is_some_and(|f| crate::desk::hub::lead::checks::builds_this_cue(&f)) {
+            out.push('\n');
+            out.push_str(OWN_CONTROLS);
+        }
+        out
     }
 
     /// The short, visible hand-off for the successor. The full routing context travels separately in the Desk block.
@@ -615,6 +625,9 @@ const BLOCK_GUIDE: &str = "Your Desk block gives items being routed, at work, fi
 nothing are counted, not listed. Between whole blocks, a block marked changes=\"only\" carries only the lines that changed; anything it \
 doesn't name stands as in the block before, and an item whose details stand is one short line. A message with no block: nothing changed. To see more, write a line of its own: SHOW: #<id> #<id> (those items in full, told at once) \
 or SHOW: desk (the whole block, sent at once).";
+
+/// Said only to the lead of a Desk that builds this Cue (#1238): a control it lacked to steer the Desk is Cue's to add.
+pub(crate) const OWN_CONTROLS: &str = "This Desk builds Cue itself: when you lack a control to unstick the Desk, add an ITEM for that control.";
 
 /// The parts of a Desk block (#818): its lines (compared from block to block), and what goes with each message
 /// apart from them (`notes`: routes it couldn't make, and items the message is about in full), with those routes.

@@ -1,4 +1,4 @@
-# Picks, designs and big features (Cue Desk)
+# Picks, designs and big features
 Write these lines on a line of their own, outside code blocks, exactly in the form given; the rest of your Desk rules still apply.
 
 FEATURE: <name> | #<id> #<id> …      (items that are pieces of one big feature: Cue adds a feature item of that name and the Desk lists the pieces under it, with how many are done; it's done once they all are. Route the pieces, not the feature. FEATURE: #<id> | #<id> … puts them under an item that's there already; #new is the ITEM you added in this reply; say it again to add more pieces)

@@ -60,16 +60,16 @@ fn extra(m: &Moment) -> Vec<(&'static str, &'static str)> {
     add(m.to_check, "looks_right", "LOOKS RIGHT: #<id> | why: <reason>      (only when the owner says so in the message you're answering)");
     add(m.asks, "answer", "ANSWER: #<id> | <a choice's number, or your words>      (a holder's question you can answer: it goes to the holder as the owner's answer)");
     add(m.asks, "pass", "PASS: #<id> | why: <reason>      (a holder's question only the owner can decide)");
-    add(m.stuck || m.copy_wait, "take_copy", "TAKE COPY: #<id> | why: <reason>      (take back the copy of a stuck or finished item: its work stays on its branch, the item waiting longest for a copy gets it; more in cue-desk:landing)");
+    add(m.stuck || m.copy_wait, "take_copy", "TAKE COPY: #<id> | why: <reason>      (take back the copy of a stuck or finished item: its work stays on its branch, the item waiting longest for a copy gets it; more in desk:landing)");
     add(m.copy_wait, "copy_first", "COPY FIRST: #<id> | why: <reason>      (move an item waiting for a free copy to the front of that line)");
     add(m.copy_wait || m.waiting_after, "start", "START: #<id> | why: <reason>      (start a waiting item now: not after the item it waits on, nor for a free copy)");
     add(m.landing_line, "land_first", "LAND FIRST: #<id> | why: <reason>      (move an item waiting in the landing line up, so it lands next)");
-    add(m.paused, "resume", "RESUME: #<id> | why: <reason>      (a paused item carries on; RESUME: why: … with no #<id> picks a paused Desk back up; more in cue-desk:pause-park)");
+    add(m.paused, "resume", "RESUME: #<id> | why: <reason>      (a paused item carries on; RESUME: why: … with no #<id> picks a paused Desk back up; more in desk:pause-park)");
     add(m.parked, "unpark", "UNPARK: #<id> — why: <reason>      (only when the owner asks in the message you're answering: a parked item is new again, to route)");
-    add(m.picks, "picked", "PICKED: #<id> | <option> | add: <anything more they asked for>      (the owner picked an option of an item in words, in your chat; more in cue-desk:picks)");
-    add(m.other_desks, "hold", "HOLD: #<id> | area: <files or globs> | till: <it lands, or a time> | why: <reason>      (an item will move or rewrite that part of the code another Desk on this repository may touch; UNHOLD: #<id> lifts it; more in cue-desk:other-desks)");
+    add(m.picks, "picked", "PICKED: #<id> | <option> | add: <anything more they asked for>      (the owner picked an option of an item in words, in your chat; more in desk:picks)");
+    add(m.other_desks, "hold", "HOLD: #<id> | area: <files or globs> | till: <it lands, or a time> | why: <reason>      (an item will move or rewrite that part of the code another Desk on this repository may touch; UNHOLD: #<id> lifts it; more in desk:other-desks)");
     add(m.other_desks, "tell_desk", "TELL DESK: <Desk's name> | <words>      (to another Desk's lead, on any repository; TELL DESKS: <words> to all on this one)");
-    add(m.machines, "on_machine", "ROUTE: #<id> -> new | on: <machine> | in: <folder there> | why: <reason>      (a new session on another of the owner's machines; ask the owner before a Desk's first item there; more in cue-desk:machines)");
+    add(m.machines, "on_machine", "ROUTE: #<id> -> new | on: <machine> | in: <folder there> | why: <reason>      (a new session on another of the owner's machines; ask the owner before a Desk's first item there; more in desk:machines)");
     out
 }
 

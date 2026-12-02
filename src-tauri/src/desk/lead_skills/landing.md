@@ -1,9 +1,9 @@
-# How work lands, installs, and items stuck landing (Cue Desk)
+# How work lands, installs, and items stuck landing
 Write these lines on a line of their own, outside code blocks, exactly in the form given; the rest of your Desk rules still apply.
 
 TAKE COPY: #<id> | why: <reason>      (take back the copy of a stuck or finished item: its work stays on its branch, the item waiting longest for a copy gets it, and a stuck item is new again for you to route)
 LAND FIRST: #<id> | why: <reason>      (move an item waiting in the landing line up, so it lands next)
-INSTALL: main      (install what's on main now, through Cue, so the Desk shows it; never run ./install.sh yourself)
+INSTALL: main      (only on a Desk that builds the Cue you run in: install what's on main now, through Cue, so the Desk shows it; never run an install script yourself)
 COPY FIRST: #<id> | why: <reason>      (move an item waiting for a free copy of its repository to the front of that line, so it gets the next copy that frees; an item at work without a copy waits in that line too)
 START: #<id> | why: <reason>      (start a waiting item now: not after the item it waits on, nor for a free copy; on one at work that only waits for a copy, it moves it to the front of that line)
 LANDS: <part> -> <choice> | why: <reason>      (only when the user asks to change how work lands here; part is where, how, check, after, push or at once; your <desk> block shows it now. A check or after landing of their own: LANDS: check -> command | steps: npm test ;; npm run lint (put " ;; " between steps; a step may hold | or ;, as npm test | tail -5). Steps can't push. Cue asks the user the change in plain words and saves it only on their yes: say it back to them and wait. You never save it yourself, and you can't set push to after: a push to main keeps asking unless the user picks that on the settings screen)

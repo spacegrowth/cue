@@ -7,15 +7,16 @@
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
 
-/// One skill: its name (cue-desk:<name>), when to open it, and its text.
+/// One skill: its name (desk:<name>), when to open it, and its text.
 pub(crate) struct Skill {
     pub name: &'static str,
     pub about: &'static str,
     pub body: &'static str,
 }
 
-/// The plugin's name: the lead opens a skill as cue-desk:<name>.
-pub(crate) const PLUGIN: &str = "cue-desk";
+/// The plugin's name: the lead opens a skill as desk:<name>. Not "cue-desk" (#1238): a lead of another project read
+/// that as Cue's own Desk and talked about it there.
+pub(crate) const PLUGIN: &str = "desk";
 
 pub(crate) const SKILLS: &[Skill] = &[
     Skill { name: "landing", about: "Use before changing how work lands on the Desk or any Desk setting (model, machines, branch, Away), or installing (LANDS:, WAY:, INSTALL:), or to unstick an item finishing, landing or waiting for a copy (LAND FIRST:, COPY FIRST:, TAKE COPY:, START:).", body: include_str!("lead_skills/landing.md") },
@@ -26,10 +27,10 @@ pub(crate) const SKILLS: &[Skill] = &[
     Skill { name: "loops", about: "Use before drafting a loop the user asks for (LOOP:).", body: include_str!("lead_skills/loops.md") },
 ];
 
-/// Skill `name`'s text (with or without cue-desk:), for SHOW: rules.
+/// Skill `name`'s text (with or without desk:, or the cue-desk: a lead started before #1238 knows), for SHOW: rules.
 pub(crate) fn body(name: &str) -> Option<&'static str> {
     let n = name.trim().trim_matches(['`', '*', '.', ',']).to_ascii_lowercase();
-    let n = n.strip_prefix("cue-desk:").unwrap_or(&n).replace('_', "-");
+    let n = n.strip_prefix("cue-desk:").or_else(|| n.strip_prefix("desk:")).unwrap_or(&n).replace('_', "-");
     SKILLS.iter().find(|s| s.name == n).map(|s| s.body)
 }
 
@@ -48,7 +49,7 @@ pub(crate) fn plugin_in(root: &std::path::Path) -> Result<std::path::PathBuf, St
     let dir = root.join("desk-skills");
     let mut files = vec![(dir.join(".claude-plugin/plugin.json"), serde_json::json!({
         "name": PLUGIN,
-        "description": "How a Cue Desk lead works in rarer situations",
+        "description": "How a Desk lead works in rarer situations",
     }).to_string())];
     for s in SKILLS {
         files.push((dir.join("skills").join(s.name).join("SKILL.md"), format!("---\nname: {}\ndescription: {}\n---\n\n{}", s.name, s.about, s.body)));
@@ -100,7 +101,8 @@ mod tests {
         for s in SKILLS {
             assert!(crate::desk::LEAD_SKILL.contains(&format!("- {}: ", s.name)), "{} isn't named in the core", s.name);
             assert_eq!(body(s.name), Some(s.body));
-            assert_eq!(body(&format!("cue-desk:{}", s.name)), Some(s.body));
+            assert_eq!(body(&format!("desk:{}", s.name)), Some(s.body));
+            assert_eq!(body(&format!("cue-desk:{}", s.name)), Some(s.body), "a lead started before the rename");
             assert!(s.body.starts_with("# "), "{}", s.name);
         }
         assert!(body("nothing").is_none());
@@ -114,7 +116,7 @@ mod tests {
         let skill = dir.join("skills/loops/SKILL.md");
         let text = std::fs::read_to_string(&skill).unwrap();
         assert!(text.starts_with("---\nname: loops\ndescription: ") && text.contains("LOOP: <project>"), "{text}");
-        assert!(std::fs::read_to_string(dir.join(".claude-plugin/plugin.json")).unwrap().contains("\"cue-desk\""));
+        assert!(std::fs::read_to_string(dir.join(".claude-plugin/plugin.json")).unwrap().contains("\"name\":\"desk\""));
         std::fs::write(&skill, "old").unwrap();
         plugin_in(&root).unwrap();
         assert_eq!(std::fs::read_to_string(&skill).unwrap(), text);

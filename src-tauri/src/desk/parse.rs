@@ -121,7 +121,7 @@ pub enum Line {
     /// The lead asking to see more of its Desk (#818): `SHOW: #<id> #<id>` (those items in full) or `SHOW: desk` (`desk`:
     /// the whole Desk block).
     Show { ids: Vec<String>, desk: bool },
-    /// The lead asking for Cue's Desk skills' text (#1031): `SHOW: rules <name> <name>` (cue-desk:<name> too), for a
+    /// The lead asking for Cue's Desk skills' text (#1031): `SHOW: rules <name> <name>` (desk:<name> too), for a
     /// lead that can't open them as skills.
     Rules { names: Vec<String> },
     /// The Desk lead installing what's on main now, through Cue so the Desk shows it (#867): `INSTALL: main`, or a

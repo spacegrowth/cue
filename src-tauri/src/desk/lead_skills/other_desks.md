@@ -1,4 +1,4 @@
-# Other Desks on this repository (Cue Desk)
+# Other Desks on this repository
 Write these lines on a line of their own, outside code blocks, exactly in the form given; the rest of your Desk rules still apply.
 
 after: and LAND FIRST may name another Desk's item on this repository too, as #<id> or <Desk's name>#<id>: the item then waits for it, or it lands next, as within this Desk.

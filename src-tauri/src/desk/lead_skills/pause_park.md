@@ -1,4 +1,4 @@
-# Pausing, parking and keeping context (Cue Desk)
+# Pausing, parking and keeping context
 Write these lines on a line of their own, outside code blocks, exactly in the form given; the rest of your Desk rules still apply.
 
 PAUSE: #<id> | why: <reason>      (an item at work stops at a clean point and keeps its place and copy, e.g. to save tokens for an urgent item; it shows as paused and its holder isn't asked if it's done)
