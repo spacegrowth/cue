@@ -308,6 +308,10 @@ pub struct DeskItem {
     /// once one is free (desk/hub/landing/trees.rs).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub back_waiting: String,
+    /// Given to its holder by name (#1240): the lead's ROUTE to a session, or your Give, not a new session Cue started
+    /// for it. In line for a folder on this Mac it stays with that session; it's never moved to a new one elsewhere.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
     /// Waiting for a copy (`tree_wait`): the items using its repository's copies now, as its row says (#401). Only
     /// on what the window is shown (desk/hub/core/view.rs `shown`), never saved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

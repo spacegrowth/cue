@@ -204,12 +204,13 @@ pub(crate) fn machine_sweep(st: &mut Store, now: u64, fx: &mut Effects) {
 
 /// Items given to a session on this Mac and waiting in line for a folder of their own there, not begun (#711): with a
 /// machine ticked for the Desk that has room, each goes to a new session there instead (its session told to leave
-/// it), one per free slot. One you chose to start on this Mac, or sent back with your words, stays in line.
+/// it), one per free slot. One you chose to start on this Mac, or sent back with your words, stays in line; so does one
+/// given to its session by name (#1240: the lead's ROUTE to it, or your Give), which waits there for a folder.
 fn move_off_full_mac(st: &mut Store, now: u64, fx: &mut Effects) {
     use crate::desk::hub::landing::remote_item::{has_room, machine_cap, machine_load};
     let mut line: Vec<(u32, u64, String)> = st.desk.items.iter()
         .filter(|i| i.state == "queued" && i.tree.is_none() && i.remote.is_none() && crate::desk::hub::landing::trees::in_line(i) && i.back_waiting.is_empty())
-        .filter(|i| i.start_on.is_none() && i.on_machine.is_none() && i.in_repo.is_none() && i.copy_on.is_none())
+        .filter(|i| !i.named && i.start_on.is_none() && i.on_machine.is_none() && i.in_repo.is_none() && i.copy_on.is_none())
         .filter(|i| i.holder.as_ref().is_some_and(|h| h.kind == "session" && st.sessions.get(h.to()).is_some_and(|s| s.origin.machine.is_empty())))
         .map(|i| (i.queue_order.unwrap_or(u32::MAX), i.updated, i.id.clone())).collect();
     line.sort();

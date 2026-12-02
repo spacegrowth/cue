@@ -76,8 +76,9 @@ fn a_full_machine_sends_the_next_item_to_another_place_ticked() {
     assert_eq!(on.iter().filter(|m| *m == "box").count(), 1, "one on box, the rest here: {on:?}");
 }
 
-// This Mac's slots are its folders for items of their own (#711): an item given to a session here waits in line for
-// one; with a machine ticked for the Desk that has room, it goes to a new session there instead.
+// This Mac's slots are its folders for items of their own (#711): an item a new session took here waits in line for
+// one; with a machine ticked for the Desk that has room, it goes to a new session there instead. One the lead routed
+// to a session by name stays with it and waits there (#1240).
 
 #[test]
 fn an_item_waiting_for_a_folder_on_this_mac_moves_to_a_ticked_machine_with_room() {
@@ -89,7 +90,7 @@ fn an_item_waiting_for_a_folder_on_this_mac_moves_to_a_ticked_machine_with_room(
         let out = String::from_utf8(std::process::Command::new(crate::safe_git::git_bin()).arg("-C").arg(w.home()).args(["worktree", "list", "--porcelain"]).output().unwrap().stdout).unwrap();
         out.lines().next().and_then(|l| l.strip_prefix("worktree ")).unwrap().to_string()
     };
-    // This Mac's 3 folders all held: Header jumps, given to cue-teams here, waits in line for one.
+    // This Mac's 3 folders all held: Header jumps, routed by name to cue-teams here, waits in line for one.
     let (_, project, id, h) = super::desk_commit::routed_with(&w, |w, _, dir| {
         with_remote(dir);
         w.hub().desk_hold_copies(&top(w), &[1, 2, 3]);
@@ -98,30 +99,36 @@ fn an_item_waiting_for_a_folder_on_this_mac_moves_to_a_ticked_machine_with_room(
     assert_eq!((it["state"].as_str(), it["tree_wait"].as_bool()), (Some("queued"), Some(true)), "{it}");
     let summary = w.hub().desk_summary(&project, "", false).0;
     assert!(summary.contains("waiting for a free copy of its repository on this Mac (3 of 3 held"), "the line names the machine: {summary}");
-    // box ticked, one at once there: Header jumps moves to a new session on box, cue-teams told to leave it.
+    // box ticked, one at once there: Header jumps still stays with cue-teams, in line here (#1240), and the lead's
+    // Desk says why it waits; cue-teams isn't told to leave it.
     w.hub().desk_lands_set(&project, &serde_json::json!({ "machines": ["", "box"], "machine_folders": { "box": "~/code/app" }, "machine_at_once": { "box": 1 } })).unwrap();
-    w.hub().desk_queue_tick();
-    w.advance(1000);
+    for _ in 0..4 {
+        w.hub().desk_queue_tick();
+        w.advance(1000);
+    }
     let it = item(&w, &project, "Header jumps");
-    assert!(it["holder"]["sid"].as_str().is_some_and(|s| s != h), "a new session took it: {it}");
-    assert_eq!(it["machine"].as_str(), Some("box"), "{it}");
-    assert!(it["tree_wait"].is_null() || it["tree_wait"] == false, "{it}");
-    assert!(w.hosted.sent().iter().any(|(s, t)| *s == h && t.contains(&format!("Desk item #{id}")) && t.contains("moved to a new session on box")), "cue-teams told");
-    // Both full now (this Mac's folders, box's one): the next new item waits for room, and starts nowhere.
+    assert_eq!(it["holder"]["sid"].as_str(), Some(h.as_str()), "a route by name stays with that session: {it}");
+    assert_eq!((it["state"].as_str(), it["tree_wait"].as_bool()), (Some("queued"), Some(true)), "{it}");
+    assert!(!w.hosted.sent().iter().any(|(s, t)| *s == h && t.contains(&format!("Desk item #{id}")) && t.contains("moved to a new session")), "cue-teams not moved off it");
+    let summary = w.hub().desk_summary(&project, "", false).0;
+    assert!(summary.contains("waiting for a free copy of its repository on this Mac"), "the lead sees why it waits: {summary}");
+    // A new item Cue starts a session for here (box not ticked) waits in line too; ticking box moves it there.
+    w.hub().desk_lands_set(&project, &serde_json::json!({ "machines": [""] })).unwrap();
     let lead = w.hub().desk_lead_sid(&project).unwrap();
     ends(&w, &lead, "ITEM: bug | Footer jumps | done when: it stays put\nROUTE: #new -> new | why: next");
     w.advance(1000);
     let it = item(&w, &project, "Footer jumps");
-    assert!(it["holder"].is_null(), "no room anywhere: {it}");
-    assert_eq!(it["state"].as_str(), Some("queued"), "{it}");
-    assert!(!it["machine_wait"].as_str().unwrap_or("").is_empty(), "{it}");
-    // A folder here is let go of: Footer jumps starts on this Mac.
-    w.hub().desk_let_go_copy_quietly(2);
+    let started = it["holder"]["sid"].as_str().map(str::to_string);
+    assert!(started.is_some() && it["tree_wait"] == true, "started here, in line for a folder: {it}");
+    w.hub().desk_lands_set(&project, &serde_json::json!({ "machines": ["", "box"] })).unwrap();
     w.hub().desk_queue_tick();
     w.advance(1000);
     let it = item(&w, &project, "Footer jumps");
-    assert!(it["holder"]["sid"].as_str().is_some(), "started once this Mac had room: {it}");
-    assert!(it["machine"].as_str().unwrap_or("").is_empty() || it["machine"] == "This Mac", "{it}");
+    assert!(it["holder"]["sid"].as_str().is_some() && it["holder"]["sid"].as_str() != started.as_deref(), "a new session took it: {it}");
+    assert_eq!(it["machine"].as_str(), Some("box"), "{it}");
+    let first = started.unwrap();
+    assert!(w.hosted.sent().iter().any(|(s, t)| *s == first && t.contains("moved to a new session on box")), "its first session told");
+    assert_eq!(item(&w, &project, "Header jumps")["holder"]["sid"].as_str(), Some(h.as_str()), "the named one still stays");
 }
 
 // Start now on an item waiting for room on a machine (#712): never past its number there unless you raise it first.
@@ -167,16 +174,16 @@ fn an_item_queued_while_its_first_machine_is_full_starts_on_another_that_frees_u
         let out = String::from_utf8(std::process::Command::new(crate::safe_git::git_bin()).arg("-C").arg(w.home()).args(["worktree", "list", "--porcelain"]).output().unwrap().stdout).unwrap();
         out.lines().next().and_then(|l| l.strip_prefix("worktree ")).unwrap().to_string()
     };
-    // This Mac's 3 folders held; box (ticked first, one at once) takes Header jumps: both full.
-    let (_, project, _, _) = super::desk_commit::routed_with(&w, |w, _, dir| {
+    // This Mac's 3 folders held; box (ticked first, one at once) takes Menu jumps: both full. (Header jumps, routed
+    // to cue-teams by name, would stay with it first in line here, #1240: it's done.)
+    let (_, project, header, _) = super::desk_commit::routed_with(&w, |w, _, dir| {
         with_remote(dir);
         w.hub().desk_hold_copies(&top(w), &[1, 2, 3]);
     }, |_, _, _| {});
+    w.hub().write(|st| st.desk.item_mut(&header).unwrap().state = "done".into());
     w.hub().desk_lands_set(&project, &serde_json::json!({ "machines": ["box", ""], "machine_folders": { "box": "~/code/app" }, "machine_at_once": { "box": 1 } })).unwrap();
-    w.hub().desk_queue_tick();
-    w.advance(1000);
-    assert_eq!(item(&w, &project, "Header jumps")["machine"].as_str(), Some("box"));
     let lead = w.hub().desk_lead_sid(&project).unwrap();
+    fill_box(&w, &project, &lead);
     ends(&w, &lead, "ITEM: bug | Footer jumps | done when: it stays put\nROUTE: #new -> new | why: next");
     w.advance(1000);
     let it = item(&w, &project, "Footer jumps");
@@ -218,9 +225,8 @@ fn an_item_routed_on_a_named_machine_waits_for_room_there_only() {
         w.hub().desk_hold_copies(&top(w), &[1, 2, 3]);
     }, |_, _, _| {});
     w.hub().desk_lands_set(&project, &serde_json::json!({ "machines": ["box", ""], "machine_folders": { "box": "~/code/app" }, "machine_at_once": { "box": 1 } })).unwrap();
-    w.hub().desk_queue_tick();
-    w.advance(1000);
     let lead = w.hub().desk_lead_sid(&project).unwrap();
+    fill_box(&w, &project, &lead);
     ends(&w, &lead, "ITEM: bug | Footer jumps | done when: it stays put\nROUTE: #new -> new | on: box | why: there");
     w.advance(1000);
     let it = item(&w, &project, "Footer jumps");
@@ -232,4 +238,15 @@ fn an_item_routed_on_a_named_machine_waits_for_room_there_only() {
     let it = item(&w, &project, "Footer jumps");
     assert!(it["holder"].is_null(), "still waits for box: {it}");
     assert_eq!(it["machine_wait"].as_str(), Some("box"), "{it}");
+}
+
+/// Box, one at once there, takes a new item (Menu jumps): full.
+fn fill_box(w: &World, project: &str, lead: &str) {
+    ends(w, lead, "ITEM: bug | Menu jumps | done when: it stays put\nROUTE: #new -> new | why: fill box");
+    w.advance(1000);
+    let it = item(w, project, "Menu jumps");
+    assert_eq!(it["machine"].as_str(), Some("box"), "{it}");
+    // Its one slot there taken (asking to trust the folder there or at work alike).
+    let taken = w.hub().read(|st| crate::desk::hub::turn::slots::load(st, project, "box", ""));
+    assert_eq!(taken, 1, "box full: {it}");
 }

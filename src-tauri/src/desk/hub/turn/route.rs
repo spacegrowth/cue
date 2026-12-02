@@ -636,6 +636,8 @@ pub(crate) fn held_by(it: &mut DeskItem, h: &Holder, refused: String, waits: Opt
         it.remember_holder();
     }
     it.holder = Some(h.clone());
+    // To this session by name (#1240): it stays with it.
+    it.named = true;
     (it.moved_from, it.next_for, it.queued_at) = (None, None, 0);
     it.reopen_note.clear();
     it.back_message.clear();
@@ -815,6 +817,8 @@ fn give_to(st: &mut Store, id: &str, sid: &str, by: (&str, &str, &str), started:
         it.remember_holder();
     }
     it.holder = Some(h.clone());
+    // Your Give names its session (#1240); a session Cue started for it doesn't.
+    it.named = !started;
     (it.moved_from, it.next_for, it.queued_at) = (None, None, 0);
     it.reopen_note.clear();
     it.back_message.clear();
