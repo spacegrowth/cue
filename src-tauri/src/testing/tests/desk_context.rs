@@ -238,7 +238,7 @@ fn a_desk_session_over_the_mark_is_asked_for_its_note_and_goes_on_in_a_fresh_ses
     let a = w.session("webui1").in_folder(&shop_dir(&w)).in_tmux("%webui1");
     a.prompt(&ask);
     let t = a.transcript();
-    t.prompt(&ask).tool_use("w1", "Write", json!({"file_path": "/r/HANDOFF-webui1.md", "content": "note"})).tool_result("w1");
+    t.prompt(&ask).tool_use("w1", "Write", json!({"file_path": "/r/HANDOFF-webui1.md", "content": "note"})).tool_result("w1").final_reply("Note in HANDOFF-webui1.md.");
     a.stop("Note in HANDOFF-webui1.md.");
     w.advance(2_000);
     let k = crate::db::handoff("webui1").unwrap();
@@ -252,6 +252,60 @@ fn a_desk_session_over_the_mark_is_asked_for_its_note_and_goes_on_in_a_fresh_ses
     assert_eq!((handed[0]["call"].as_bool(), handed[0]["undo"].as_str()), (Some(true), Some("none")));
 }
 
+/// #1290, as on 12-02 at 10:48: the turn before Cue's ask ended just as the ask was typed, and that stop was taken for the
+/// ask's own. A fresh session started while the old one was still writing its note; the lead then routed the item back
+/// to the old one by name, which made it the holder again, and once its turn ended it was handed off a second time.
+/// Now: only the ask's own turn's end hands it on, once; a route naming the old session goes to the one that took
+/// over; and the old one, its later note aside, is never asked again.
+#[test]
+fn a_session_handed_off_is_handed_off_once_and_routes_to_it_go_to_its_successor() {
+    let w = World::new();
+    shop_session(&w, "lead01", 20 * 60_000, 90_000);
+    shop_session(&w, "webui1", 40 * 60_000, 185_000);
+    let project = shop_desk(&w);
+    let id = desk(&w, &project)["items"][0]["id"].as_str().unwrap().to_string();
+    let handed = |w: &World| decisions(w, &project).into_iter().filter(|d| d["text"].as_str().is_some_and(|t| t.starts_with("Handed shop off to"))).count();
+    let asks = |w: &World| w.terminal.typed("webui1").iter().filter(|t| t.contains("Hand off: write a short note")).count();
+    w.tick(true);
+    let ask = asked_for_a_note(&w, "webui1").expect("over the mark: asked");
+
+    // The ask is in its log, and the stop of the turn before lands now: not the ask's turn, nothing is handed on.
+    let a = w.session("webui1").in_folder(&shop_dir(&w)).in_tmux("%webui1");
+    let t = a.transcript();
+    t.prompt(&ask);
+    a.stop("Review of the rig: commit.");
+    w.advance(2_000);
+    assert!(crate::db::handoff("webui1").is_some_and(|k| k.next.is_empty()), "still writing its note: no fresh session yet");
+    assert_eq!(handed(&w), 0, "{:?}", decisions(&w, &project));
+    assert_eq!(desk(&w, &project)["items"][0]["holder"]["sid"], "webui1");
+
+    // The ask's own turn ends, its note written (a background agent of its still at work keeps it open): it goes on in
+    // one fresh session, which holds the item.
+    t.background_agent("ag1", "review the rig").tool_use("w1", "Write", json!({"file_path": "/r/HANDOFF-webui1.md", "content": "note"})).tool_result("w1").final_reply("Note in HANDOFF-webui1.md.");
+    a.stop("Note in HANDOFF-webui1.md.");
+    w.advance(2_000);
+    let next = crate::db::handoff("webui1").map(|k| k.next).unwrap_or_default();
+    assert!(!next.is_empty(), "went on in a fresh session: {:?}", decisions(&w, &project));
+    assert_eq!(handed(&w), 1);
+    assert_eq!(desk(&w, &project)["items"][0]["holder"]["sid"], next.as_str());
+    assert!(w.snapshot().find("webui1").is_some(), "the old one is still open, as it was that day");
+
+    // The lead routes the item to the old session by its id: it goes to the one that took over.
+    shop_lead_says(&w, &format!("ROUTE: #{id} -> sid:webui1 | why: commit now"));
+    w.settle();
+    assert_eq!(desk(&w, &project)["items"][0]["holder"]["sid"], next.as_str(), "{}", desk(&w, &project)["items"][0]);
+
+    // The old session goes on in its own chat, writes its note again and its turn ends: not handed off a second time.
+    t.prompt("Note from the Desk lead: thanks.").tool_use("w2", "Write", json!({"file_path": "/r/HANDOFF-webui1.md", "content": "note 2"})).tool_result("w2").final_reply("Note updated.");
+    a.stop("Note updated.");
+    w.advance(2_000);
+    w.tick(true);
+    w.settle();
+    assert_eq!(asks(&w), 1, "asked once: {:?}", w.terminal.typed("webui1"));
+    assert_eq!(handed(&w), 1, "{:?}", decisions(&w, &project));
+    assert_eq!(crate::db::handoff("webui1").map(|k| k.next), Some(next), "still linked to the one that took over");
+}
+
 #[test]
 fn a_lead_over_the_mark_hands_its_desk_to_the_session_it_goes_on_in() {
     let w = World::new();
@@ -263,7 +317,7 @@ fn a_lead_over_the_mark_hands_its_desk_to_the_session_it_goes_on_in() {
     assert!(asked_for_a_note(&w, "webui1").is_none(), "under the mark");
     let a = w.session("lead01").in_folder(&shop_dir(&w)).in_tmux("%lead01");
     a.prompt(&ask);
-    a.transcript().prompt(&ask);
+    a.transcript().prompt(&ask).final_reply("I couldn't write it.");
     a.stop("I couldn't write it.");
     w.advance(2_000);
     let next = crate::db::handoff("lead01").map(|k| k.next).unwrap_or_default();

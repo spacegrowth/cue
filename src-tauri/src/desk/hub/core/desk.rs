@@ -153,7 +153,7 @@ pub(crate) fn resolve(st: &Store, project: &str, to: &str) -> Option<Holder> {
     let want = to.trim().trim_start_matches('@').to_lowercase();
     let id = want.strip_prefix("sid:").unwrap_or(&want).trim().to_string();
     let all = routable(st, project);
-    let session = |s: &Session| holder_of(st, &s.origin.session_id).unwrap_or_default();
+    let session = |s: &Session| holder_of(st, &successor(st, &s.origin.session_id)).unwrap_or_default();
     if let Some(s) = all.iter().find(|s| s.name.to_lowercase() == want || s.claude_name.as_deref().is_some_and(|n| n.to_lowercase() == want)) {
         return Some(session(s));
     }
@@ -170,6 +170,20 @@ pub(crate) fn resolve(st: &Store, project: &str, to: &str) -> Option<Holder> {
         let agent = if t.agent_id.is_empty() { &t.call } else { &t.agent_id };
         Some(Holder { kind: "crew".into(), sid: agent.clone(), name: t.name.clone(), lead_sid: s.origin.session_id.clone(), machine: s.origin.machine.clone() })
     })
+}
+
+/// The session that now carries on for `sid`: the one its hand-off continued in (and on, a few hand-offs deep), while
+/// that one is open; else `sid` itself. A session handed off but not yet closed still has its name, so a route or a
+/// message naming it goes to the one that took over, not back to the old one (#1290).
+pub(crate) fn successor(st: &Store, sid: &str) -> String {
+    let mut at = sid.to_string();
+    for _ in 0..8 {
+        match st.desk.run.carried_to.get(&at).filter(|n| *n != &at && st.sessions.get(n).is_some()) {
+            Some(next) => at = next.clone(),
+            None => break,
+        }
+    }
+    at
 }
 
 /// Holder `h` at work: its session mid-turn (or asking, or driven by its agents), or for a crew member, that teammate.

@@ -66,6 +66,11 @@ impl Transcript {
         self.entry(json!({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}))
     }
 
+    /// The agent's last words of a turn, as Claude Code logs them ("end_turn": the turn's reply is over).
+    pub fn final_reply(&self, text: &str) -> &Self {
+        self.entry(json!({"type": "assistant", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": text}]}}))
+    }
+
     pub fn tool_use(&self, id: &str, name: &str, input: Value) -> &Self {
         self.entry(json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": id, "name": name, "input": input}]}}))
     }

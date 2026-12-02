@@ -54,6 +54,9 @@ pub(crate) fn notice_handoff_in(session_id: &str, log: &str) -> bool {
 fn note_is_new(kept: Option<&db::Handoff>, at_ms: u64) -> Option<bool> {
     match kept {
         None => Some(true),
+        // The Desk handed it off and a fresh session took over: what it writes after isn't a hand-off of its own. Kept
+        // as one, the link to the new session would go and the Desk would hand it off a second time (#1290).
+        Some(k) if k.ahead == AHEAD_FULL && !k.next.is_empty() => None,
         Some(k) if at_ms <= k.note_ms || at_ms <= k.sent_ms.max(k.continued_ms) => None,
         Some(k) => Some(!k.next.is_empty()),
     }

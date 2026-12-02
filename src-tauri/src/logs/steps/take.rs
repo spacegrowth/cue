@@ -41,6 +41,9 @@ impl Feed {
                 self.last_line = (at, last);
             }
         }
+        if e.get("type").and_then(Value::as_str) == Some("assistant") && e.pointer("/message/stop_reason").and_then(Value::as_str) == Some("end_turn") {
+            self.answered = true;
+        }
         match e.get("type").and_then(Value::as_str) {
             Some("attachment") => self.take_attachment(e, at),
             Some("user") => self.take_user(e, at),
@@ -118,6 +121,7 @@ impl Feed {
             self.note = None;
             self.note_calls.clear();
             self.prompted = (at, prompt.starts_with(HANDOFF_ASK_START));
+            self.answered = false;
         }
         self.turns.push(Turn::starting(at, prompt));
         ended // an empty turn isn't shown until something happens in it; a task that ended is

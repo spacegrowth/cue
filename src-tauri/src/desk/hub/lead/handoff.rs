@@ -12,8 +12,10 @@ impl Hub {
     /// in a fresh session a moment later (desk_hand_on_now).
     pub(crate) fn desk_hand_on(&self, sid: &str, path: &str) {
         let Some(k) = crate::db::handoff(sid).filter(|k| k.ahead == crate::hub::AHEAD_FULL && k.next.is_empty()) else { return };
-        // The ask's own turn: the latest prompt in its log is Cue's ask.
-        if path.is_empty() || !crate::steps::last_prompt(path).1 {
+        // The ask's own turn, ended: the latest prompt in its log is Cue's ask, and a reply ended after it. A stop that
+        // lands just after the ask is typed is the turn before's: going on then started a fresh session while the old
+        // one was still writing its note, and it was handed off again once it ended (#1290).
+        if path.is_empty() || !crate::steps::ask_answered(path) {
             return;
         }
         let (sid, noted) = (sid.to_string(), !k.note.is_empty());
@@ -91,7 +93,7 @@ impl Hub {
         let now = now_ms();
         let (fx, lead) = self.write(|st| {
             let mut fx = Effects::default();
-            st.desk.run.compact_failed.remove(old);
+            carried(st, old, new);
             let Some(s) = st.sessions.get(old) else { return (fx, None) };
             let (project, old_name) = (s.project.clone(), shown_name(s));
             let name = if name.is_empty() { st.sessions.get(new).map(shown_name).unwrap_or_else(|| new.chars().take(8).collect()) } else { name.to_string() };
@@ -147,6 +149,12 @@ impl Hub {
             }
         }
     }
+}
+
+/// Session `old` went on as `new`: its failed compacting is behind it, and a route naming it goes to `new` (#1290).
+fn carried(st: &mut Store, old: &str, new: &str) {
+    st.desk.run.compact_failed.remove(old);
+    st.desk.run.carried_to.insert(old.to_string(), new.to_string());
 }
 
 /// Items in `project`'s queue for session `old` (#576) wait for `new` (named `name`), the one that carries on,

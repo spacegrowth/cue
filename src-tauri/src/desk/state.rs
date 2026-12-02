@@ -25,6 +25,10 @@ pub struct DeskRun {
     /// Sessions whose compacting failed (an error, or no end in 15 minutes), and when: a session on a Desk with a live
     /// lead is asked for a hand-off note instead, and goes on fresh from it (hub/cache_tick.rs full_due). Not saved.
     pub compact_failed: HashMap<String, u64>,
+    /// Sessions handed off on a Desk → the session that took over (desk_carry): a route naming the old one goes to the
+    /// one now carrying on (core/desk.rs successor, #1290). Not saved: an old session left open past a restart is rare,
+    /// and it holds nothing by then.
+    pub carried_to: HashMap<String, String>,
     /// Desks whose lead is handing off (#841, desk/hub/lead/handoff.rs): project → (the old lead, the new one once it
     /// started, "" till then; since when, ms). From the old lead's note turn's end until the new lead's first turn
     /// ends: the lead chat says so and holds its box. Not saved.

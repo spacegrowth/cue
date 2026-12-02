@@ -237,6 +237,12 @@ pub fn last_prompt(path: &str) -> (u64, bool) {
     })
 }
 
+/// Whether the session's latest prompt was Cue's hand-off ask and the turn it started has ended (its reply's end
+/// came after it): a stop that arrives just after the ask is typed is the turn before's, not the ask's (#1290).
+pub fn ask_answered(path: &str) -> bool {
+    caught_up(path, |feed, _| feed.prompted.1 && feed.answered)
+}
+
 /// The hand-off note the session wrote itself, if its last work did: its newest Write of a hand-off note
 /// (`is_handoff_note`) that went through, with no prompt of yours after it. Its path as the log names it
 /// (on the session's machine: a string to pass on, never looked up here), and when, by the log's clock.
