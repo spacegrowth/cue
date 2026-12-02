@@ -200,6 +200,8 @@ impl Hub {
             self.finish_fin(&id, |f| (f.step, f.wait) = ("commit".into(), String::new()));
         }
         self.desk_remote_quiet();
+        // A run of a Desk's own steps after landing lost to a restart (#1264): waiting again.
+        self.steps_tick();
         let items: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.is_some()).cloned().collect());
         if items.is_empty() {
             return;
@@ -207,8 +209,6 @@ impl Hub {
         self.finish_tick_steps(&items);
         self.finish_release_on_main();
         self.finish_tick_installs(&items);
-        // A run of a Desk's own steps after landing lost to a restart (#1264): waiting again.
-        self.steps_tick();
     }
 
     /// Items queued after one whose commit is on main start now where its Desk starts them once it lands (#1215):
@@ -443,6 +443,11 @@ impl Hub {
         if self.read(|st| st.desk.item(id).is_some_and(crate::desk::hub::away::pause::landing_held)) {
             return Err("Its Desk is paused: it installs once you resume".into());
         }
+        // Waiting for its Desk's own steps after landing (#1264): they run now, for every item waiting with it.
+        if let Some(desk) = self.read(|st| st.desk.item(id).filter(|i| i.finish.as_ref().is_some_and(|f| f.steps_wait)).map(|i| i.project.clone())) {
+            self.desk_steps_now(&desk).unwrap_or_else(|| Err("It isn't waiting for an install".into()))?;
+            return self.item_shown(id).ok_or_else(|| "no such item".into());
+        }
         self.finish_set(id, |i| {
             if let Some(f) = i.finish.as_mut() {
                 f.now = true;
@@ -450,11 +455,6 @@ impl Hub {
         });
         // Started here, not through Cue's tick (#641): a tick already running (a landing's check, a pull request
         // read) turned that one away, and nothing happened until the next. An install under way: it says so, and
-        // Waiting for its Desk's own steps after landing (#1264): they run now, for every item waiting with it.
-        if let Some(desk) = self.read(|st| st.desk.item(id).filter(|i| i.finish.as_ref().is_some_and(|f| f.steps_wait)).map(|i| i.project.clone())) {
-            self.desk_steps_now(&desk).unwrap_or_else(|| Err("It isn't waiting for an install".into()))?;
-            return self.item_shown(id).ok_or_else(|| "no such item".into());
-        }
         // starts the moment that one ends.
         self.install_now_start(now_ms());
         let it = self.item_shown(id);
