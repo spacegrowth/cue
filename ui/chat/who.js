@@ -53,8 +53,8 @@ function chatPlace(e, chat) {
   // Another Desk's band: Activity's in the lead's chat (that chat holds only your words and the lead's answers to
   // them), its band anywhere else.
   if (kind === "peer") return chat === "lead" ? "activity" : "card";
-  // A change the lead saved at once for you (#1258), and its undo: the lead's chat, its line with Undo.
-  if (kind === "saved" && chat === "lead") return "line";
+  // A change the lead saved at once for you (#1258), with its Undo, is Activity's too (#1286): the lead's chat holds
+  // only messages between Desks (#1199).
   if (CHAT_DESK_CHATS.has(chat)) return "activity";
   return CHAT_CUE_CARDS.has(kind) ? "card" : "line";
 }

@@ -80,33 +80,42 @@ test("words typed on the push card go to the lead and the card stays open for it
   await expect(page.locator(".dk-right .dk-ask")).toHaveCount(0);
 });
 
-// #1258: a change the lead saved at once is one quiet line from Cue, "Done: …", with Undo; nothing waits on you. Undo
+// #1258, moved by #1286: a change the lead saved at once is one quiet line from Cue, "Done: …", with Undo, in the Desk's
+// Activity, never in the lead's chat (that chat holds only messages between Desks, #1199); nothing waits on you. Undo
 // puts it back (desk_lands_undo) and the line says Undone. A line whose change Cue no longer has (undone, or Cue
-// restarted) offers no Undo. The lead's reply after it stays in its chat: it starts no turn of Cue's.
-test("a change saved at once shows Done with Undo, and Undo puts it back (#1258)", async ({ page, cue }) => {
-  await cue.open("desk");
-  await openDesk(page);
-  const desk = await page.evaluate(() => state.desk.projects.find((d) => d.lead?.sid === "lead")?.project);
-  const done = (n, id) => ({ role: "you", text: `Done: items at once → ${n}. Saved at once, as the user asked, and shown on the settings screen; they can undo it in their chat (change ${id}).`, cue: true, kind: "saved" });
-  // In the world's state, so they stay when Undo redraws it.
-  await cue.change((st, [desk, es]) => {
-    st.desk.projects.find((d) => d.project === desk).lands_undo = ["lands-ab12"];
-    const th = st.sessions.find((s) => s.session_id === "lead").thread, t = Date.now();
-    es.forEach((e, n) => th.push({ at_ms: t + n, ...e }));
-  }, [desk, [done(5, "lands-old1"), { role: "agent", text: "Set to five." }, done(2, "lands-ab12"), { role: "agent", text: "Done, two at once now." }]]);
-  const chat = page.locator(".dk-chat");
-  await expect(chat.locator(".cv-agent").last().locator(".cv-text")).toHaveText("Done, two at once now.");
-  const old = chat.locator(".dk-cue", { hasText: "Done: items at once → 5" });
-  await expect(old).toHaveCount(1);
-  await expect(old.locator("[data-desk-lands-undo]")).toHaveCount(0);
-  const line = chat.locator(".dk-cue", { hasText: "Done: items at once → 2" });
-  await expect(line).toHaveCount(1);
-  await line.locator("[data-desk-lands-undo]").click();
-  await cue.called("desk_lands_undo", { desk, id: "lands-ab12" });
-  await expect(line.locator("[data-desk-lands-undo]")).toHaveCount(0);
-  await expect(line).toContainText("Undone");
-  await expect(page.locator(".dk-right .dk-ask")).toHaveCount(0);
-});
+// restarted) offers no Undo. The lead's replies after them stay in its chat: they start no turn of Cue's.
+for (const scheme of ["light", "dark"]) {
+  test(`a change saved at once shows Done with Undo in Activity, not the lead's chat, and Undo puts it back (${scheme}) (#1286)`, async ({ page, cue }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await cue.open("desk");
+    await openDesk(page);
+    const desk = await page.evaluate(() => state.desk.projects.find((d) => d.lead?.sid === "lead")?.project);
+    const done = (n, id) => ({ role: "you", text: `Done: items at once → ${n}. Saved at once, as the user asked, and shown on the settings screen; they can undo it in the Desk's Activity (change ${id}).`, cue: true, kind: "saved" });
+    // In the world's state, so they stay when Undo redraws it.
+    await cue.change((st, [desk, es]) => {
+      st.desk.projects.find((d) => d.project === desk).lands_undo = ["lands-ab12"];
+      const th = st.sessions.find((s) => s.session_id === "lead").thread, t = Date.now();
+      es.forEach((e, n) => th.push({ at_ms: t + n, ...e }));
+    }, [desk, [done(5, "lands-old1"), { role: "agent", text: "Set to five." }, done(2, "lands-ab12"), { role: "agent", text: "Done, two at once now." }]]);
+    const chat = page.locator(".dk-chat");
+    await expect(chat.locator(".cv-agent").last().locator(".cv-text")).toHaveText("Done, two at once now.");
+    await expect(chat).toContainText("Set to five.");
+    await expect(chat).not.toContainText("Done: items at once");
+    await page.evaluate(() => deskOpenActivity());
+    const moves = page.locator(".dk-moves");
+    const old = moves.locator(".dk-cue", { hasText: "Done: items at once → 5" });
+    await expect(old).toHaveCount(1);
+    await expect(old.locator("[data-desk-lands-undo]")).toHaveCount(0);
+    const line = moves.locator(".dk-cue", { hasText: "Done: items at once → 2" });
+    await expect(line).toHaveCount(1);
+    await line.locator("[data-desk-lands-undo]").click();
+    await cue.called("desk_lands_undo", { desk, id: "lands-ab12" });
+    await expect(line.locator("[data-desk-lands-undo]")).toHaveCount(0);
+    await expect(line).toContainText("Undone");
+    await expect(page.locator(".dk-right .dk-ask")).toHaveCount(0);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/lands-undo-activity-${scheme}.png` });
+  });
+}
 
 // #1258: a change that sends work off this Mac stays a Yes / No card, saying how finished work goes now and after.
 test("a change that sends work to GitHub shows Now and After above its Yes and No (#1258)", async ({ page, cue }) => {

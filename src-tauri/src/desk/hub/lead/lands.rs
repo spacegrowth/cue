@@ -3,7 +3,7 @@
 //! sends_off) is asked of you with the change in plain words ("Change how work lands on cue: push → ask me first?"),
 //! with how finished work goes now and after it; only your yes saves it (desk/lands.rs save), as the settings screen
 //! would, and a no leaves it. Any other change is saved at once (#1258), the lead told it's done, and its line in the
-//! lead's chat has Undo, which puts back what was there (`desk_lands_undo`). The lead can't set a push to main to stop
+//! Desk's Activity (#1286) has Undo, which puts back what was there (`desk_lands_undo`). The lead can't set a push to main to stop
 //! asking (desk/lands.rs propose). A way to land added, removed or made the default (`LANDS: way <name> -> …`,
 //! desk/ways.rs) goes the same way, asked only when the way deploys. So do the Desk's other settings (#1227,
 //! desk/settings_ask.rs): the model for new sessions, its machines and how many at once on each, the branch finished
@@ -126,7 +126,8 @@ impl Hub {
     }
 
     /// A change that keeps work on this Mac saved at once (#1258), what was there kept for its Undo, and the lead told
-    /// it's done: its line in the lead's chat shows "Done: … Undo" (ui/desk/cue_said.js). Nothing waits on you.
+    /// it's done: its line in the Desk's Activity shows "Done: … Undo" (ui/desk/cue_said.js; out of the lead's chat
+    /// since #1286). Nothing waits on you.
     fn desk_lands_apply(&self, lsid: &str, lands: &Value) {
         let project = lands["project"].as_str().unwrap_or_default().to_string();
         let words = lands["words"].as_str().unwrap_or_default().to_string();
@@ -141,7 +142,7 @@ impl Hub {
                 let mut all = crate::locking::lock(undos(), "desk: lands undos");
                 all.insert(id.clone(), Applied { desk: project, lsid: lsid.to_string(), words: words.clone(), key, before, after });
                 drop(all);
-                format!("Done: {words}. Saved at once, as the user asked, and shown on the settings screen; they can undo it in their chat (change {id}).")
+                format!("Done: {words}. Saved at once, as the user asked, and shown on the settings screen; they can undo it in the Desk's Activity (change {id}).")
             }
             Err(e) => return self.desk_lands_tell(lsid, format!("Couldn't change {what} ({words}): {e}. Nothing changed.")),
         };
