@@ -3,8 +3,10 @@
 //! long functions it lists) never ran the Rust test that checks it, and a session that did regenerate it in the
 //! shared folder took in other sessions' uncommitted code. Now what lands is regenerated in a clean copy of exactly
 //! what lands (HEAD plus the item, or main plus the item's copy) and put in the same commit; nothing else changes.
-//! Any other repository, or a change nothing of the inventory reads, lands as before. When the inventory can't be
-//! made (no cargo, xtask fails), it lands as before too and the Rust test still says so.
+//! Every landing in Cue's repository does it, whatever the item changed: a commit made by hand that left it stale
+//! (3250bd6, regenerated in the shared folder) is put right by the next landing. A hand commit gets it right with
+//! scripts/inventory.sh. Any other repository lands as before. When the inventory can't be made (no cargo, xtask
+//! fails), it lands as before too and the Rust test still says so.
 
 use crate::desk::hub::landing::git::git;
 use crate::desk::hub::landing::main_line::{main_checkout, same_dir};
@@ -15,12 +17,6 @@ use std::path::{Path, PathBuf};
 
 /// The files xtask writes, from the repository's top (xtask's INVENTORY and LOCK_GRAPH).
 pub(crate) const FILES: [&str; 2] = ["docs/dev/inventory.md", "docs/dev/lock-graph.dot"];
-
-/// Whether a change to `path` (from the repository's top) can change the inventory: Cue's Rust and xtask, the
-/// window's code (its sizes), the lint's allow list, or the inventory itself.
-pub(crate) fn feeds(path: &str) -> bool {
-    path.starts_with("src-tauri/") || path.starts_with("ui/") || path == "docs/dev/lint-allow.toml" || FILES.contains(&path)
-}
 
 /// The inventory as `tree` (a commit or tree) of `repo` makes it: each of `FILES` whose regenerated text differs
 /// from that tree's own, with the regenerated text. Empty when it's current, `repo` isn't Cue's, or it couldn't be
@@ -84,16 +80,8 @@ fn blob(repo: &str, tree: &str, path: &str) -> Option<Vec<u8>> {
 }
 
 /// `tree` of `repo` with the inventory regenerated in it (`fresh`): the new tree, or None when it's current.
-pub(crate) fn fresh_tree(repo: &str, tree: &str, base: &str) -> Option<String> {
-    if !changes_feed(repo, base, tree) {
-        return None;
-    }
+pub(crate) fn fresh_tree(repo: &str, tree: &str) -> Option<String> {
     with_files(repo, tree, &fresh(repo, tree))
-}
-
-/// Whether anything between `base` and `tree` of `repo` is something the inventory reads.
-fn changes_feed(repo: &str, base: &str, tree: &str) -> bool {
-    git("", repo, &[], &["diff", "--name-only", "--no-renames", base, tree]).is_some_and(|d| d.lines().any(feeds))
 }
 
 /// `tree` of `repo` with `files` (path from the top, content) put in it: the new tree, None when there are none.
@@ -135,7 +123,7 @@ fn add_fresh(todo: &mut [(String, Vec<String>)], parts: &mut Vec<Part>) -> Vec<(
     let mut back = Vec::new();
     for (folder, paths) in todo.iter_mut() {
         let Some((top, _)) = main_checkout(folder) else { continue };
-        if !same_dir(&top, folder) || !paths.iter().any(|p| feeds(p)) || !crate::desk::hub::lead::checks::builds_this_cue(folder) {
+        if !same_dir(&top, folder) || paths.is_empty() || !crate::desk::hub::lead::checks::builds_this_cue(folder) {
             continue;
         }
         let mine: Vec<&Part> = parts.iter().filter(|p| p.folder == *folder && paths.contains(&p.path)).collect();
@@ -256,18 +244,30 @@ mod tests {
     }
 
     #[test]
-    fn a_copys_tree_gets_the_regenerated_files_and_only_when_it_changes_what_the_inventory_reads() {
+    fn a_copys_tree_gets_the_regenerated_files() {
         let dir = repo("inv-tree");
         let r = dir.to_string_lossy().to_string();
         let base = g(&dir, &["rev-parse", "HEAD^{tree}"]);
-        assert!(!changes_feed(&r, &base, &base));
         let files = vec![(FILES[0].to_string(), b"new\n".to_vec())];
         let tree = with_files(&r, &base, &files).unwrap();
         assert_eq!(blob(&r, &tree, FILES[0]).unwrap(), b"new\n");
         assert_eq!(blob(&r, &tree, FILES[1]).unwrap(), b"graph\n");
-        assert!(changes_feed(&r, &base, &tree), "the inventory itself counts");
         assert!(with_files(&r, &base, &[]).is_none());
-        assert!(feeds("ui/desk/list.js") && feeds("docs/dev/lint-allow.toml") && !feeds("docs/plan.md") && !feeds("tests/run.sh"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_list_a_hand_commit_left_stale_is_put_right_by_the_next_landing_whatever_it_changes() {
+        let dir = repo("inv-stale");
+        let r = dir.to_string_lossy().to_string();
+        // A commit by hand adds b.rs and leaves the list as it was (3250bd6's kind).
+        std::fs::write(dir.join("src-tauri/src/b.rs"), "fn b() {}\n").unwrap();
+        g(&dir, &["add", "-A"]);
+        g(&dir, &["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "by hand"]);
+        // The next item changes only a plan: its commit still gets the list main makes.
+        std::fs::write(dir.join("plan.md"), "a plan\n").unwrap();
+        let trial = crate::desk::hub::landing::commit::trial_commit(&r, &["plan.md".into()], &[]).unwrap();
+        assert_eq!(fresh_with(&r, &trial, &lists_sources), vec![(FILES[0].to_string(), b"inventory of a\ninventory of b\n".to_vec())]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

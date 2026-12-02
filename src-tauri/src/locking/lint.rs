@@ -27,6 +27,6 @@ fn the_source_passes_the_xtask_check() {
 fn the_inventory_is_current() {
     for (path, generated) in [(xtask::INVENTORY, &outcome().inventory), (xtask::LOCK_GRAPH, &outcome().lock_graph)] {
         let on_disk = std::fs::read_to_string(repo().join(path)).unwrap_or_default();
-        assert!(on_disk == *generated, "{path} is out of date: run `cargo run -p xtask -- inventory` in src-tauri and commit it");
+        assert!(on_disk == *generated, "{path} is out of date: run scripts/inventory.sh <the files you're committing> (HEAD plus those, never the shared folder's other edits) and commit it with them");
     }
 }
