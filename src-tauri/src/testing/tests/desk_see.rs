@@ -54,6 +54,9 @@ fn every_brief_says_what_to_test_as_its_desk_is_set() {
     // A new Desk: every test (#780).
     let told = crate::desk::handed_words(&it, "", "");
     assert!(told.contains("\nTests: run the tests for what you change as you work, and the full suite before you say done.\n"), "{told}");
+    // How to run commands so they don't stop on an Allow prompt (#1272): right after the tests line, once.
+    assert!(told.contains("\nCommands: run one plain command at a time, and the project's own scripts, rather than chains"), "{told}");
+    assert_eq!(told.matches("Commands:").count(), 1, "said once: {told}");
     // Only what changed (#778's rule), then with a full run before it lands: as the Desk's Tests setting is saved.
     crate::desk::lands::save("p780", crate::desk::lands::Place::Repo, &serde_json::json!({ "tests": "changed" })).unwrap();
     let told = crate::desk::handed_words(&it, "", "");

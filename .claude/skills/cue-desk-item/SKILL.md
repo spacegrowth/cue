@@ -34,5 +34,9 @@ The brief lists them (DONE:, CHECK:, DECIDED:, ITEM:, TO LEAD:). Follow its word
 last, ending in "?". Write for someone who sees the app, not the code.
 
 ## Shell
+- One plain command per call, no chains (`&&`, `;`), `NAME=…` variables, heredocs or `>` into files: each part is checked
+  against `.claude/settings.json` on its own, so one unlisted part pops an Allow prompt the owner has to answer. Use the
+  project's scripts (`tests/run.sh`, `scripts/check-private-words.sh`), the Edit tool instead of `sed -i`, the Write tool
+  for scratch files, and a separate call for an `rm` (deletes are meant to ask). A pipe into `tail`/`grep`/`head` is fine.
 - zsh: quote globs (`--include='*.rs'`), no `mapfile`. No foreground `sleep`; use Monitor or a background run.
 - Scratch files go in your scratchpad, not `/tmp` and never in the repo.

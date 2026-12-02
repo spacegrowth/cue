@@ -242,6 +242,13 @@ Run the full suite once, just before your DONE: your work lands from there.",
     }
 }
 
+/// How a session runs shell commands, in every item's brief (#1272): each part of a chain is checked against the
+/// project's allowed commands (.claude/settings.json) on its own, so a chain with one unlisted part, a NAME=… variable,
+/// a heredoc or a redirect into a file stops on an Allow prompt; one plain command or a project script runs without one.
+pub const COMMANDS_RULE: &str = "Commands: run one plain command at a time, and the project's own scripts, rather than chains \
+(&&, ;), NAME=… variables, heredocs or > into a file; edit files with the Edit tool, not sed -i. Those run without an Allow \
+prompt; only deletes, pushes and releases should ask.";
+
 /// How a holder asks you to pick, and reports a pick you type in its chat (#864), in item `id`'s brief.
 fn pick_words(id: &str) -> String {
     format!(
@@ -297,6 +304,7 @@ pub fn handed_words(it: &DeskItem, why: &str, rule: &str) -> String {
     // Its Desk's Tests setting (#780): config is held in memory, so this never reads a file under the store's lock.
     let tests = it.tree.as_ref().map_or_else(|| crate::desk::lands::tests_of(&it.project, "", false), |t| crate::desk::lands::tests_of(&it.project, &t.repo, t.card_tests));
     out.push_str(&format!("\n{}", tests_rule(tests)));
+    out.push_str(&format!("\n{COMMANDS_RULE}"));
     out.push_str(&format!("\nSay DONE: #{} on a line of its own when it's done.", it.id));
     out.push_str(&format!("\n{}", check_words(&it.id)));
     out.push_str("\nTo ask the owner something (a pick, a yes or no, something only they can tell you), end your reply with that question as its last line, ending in \"?\".");
