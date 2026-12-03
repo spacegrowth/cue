@@ -3,6 +3,7 @@
 //! release it" and the lead passes it on to that item (an ANSWER or NOTE naming it), the step goes ahead: you aren't
 //! asked a second time. Only on your own words: the lead's turn must answer a message of yours that says yes to that
 //! kind of step. The lead's own judgment, or a session asking for it, never lets one through.
+//! A yes to a release stands for that release's push and publish still to come, for an hour (#1296, hub/said_yes.rs).
 
 use crate::desk::hub::prelude::*;
 
@@ -23,7 +24,12 @@ pub(crate) fn allows(said: &str) -> Option<Vec<&'static str>> {
     if words.iter().any(|w| NO.contains(w)) {
         return None;
     }
-    let named: Vec<&'static str> = NAMED.iter().filter(|(_, ws)| ws.iter().any(|n| words.iter().any(|w| w == n || w.strip_suffix('s') == Some(n)))).map(|(k, _)| *k).collect();
+    let mut named: Vec<&'static str> = NAMED.iter().filter(|(_, ws)| ws.iter().any(|n| words.iter().any(|w| w == n || w.strip_suffix('s') == Some(n)))).map(|(k, _)| *k).collect();
+    // A release pushes what it ships before it publishes: a yes to it is a yes to that push too (#1296).
+    if named.contains(&"release") {
+        named.extend(crate::hub::said_yes::RELEASE_STEPS.iter().filter(|k| !named.contains(k)).collect::<Vec<_>>());
+        named.sort_by_key(|k| NAMED.iter().position(|(n, _)| n == k));
+    }
     if !named.is_empty() {
         return Some(named);
     }
@@ -36,27 +42,44 @@ pub(crate) struct Allowed {
     pub(crate) said: String,
     pub(crate) cards: Vec<String>,
     pub(crate) held: Vec<String>,
+    /// The holder's sessions your yes to its release stands for (#1296): its push and publish, asked yet or not.
+    pub(crate) release: Vec<String>,
 }
 
-/// Lead `lsid` named item `id` in an ANSWER or NOTE: the Ask me before steps of its holder your message this turn
-/// answers says yes to. None: no message of yours, it doesn't say yes, or nothing of that kind waits.
-pub(crate) fn allowed_by_you(st: &Store, lsid: &str, id: &str) -> Option<Allowed> {
+/// Lead `lsid` named item `id` in an ANSWER or NOTE (`passed`, its words): the Ask me before steps of its holder your
+/// message this turn answers says yes to. A yes to a release (you named it, or a plain yes to an item, step or
+/// passed-on question that's a release) also stands for the steps it hasn't asked yet: a session asks before a
+/// release and ends its turn, so its push and publish come after. None: no message of yours, it doesn't say yes, or
+/// nothing of that kind waits.
+pub(crate) fn allowed_by_you(st: &Store, lsid: &str, id: &str, passed: &str) -> Option<Allowed> {
+    use crate::hub::said_yes::names_release;
     let said = crate::desk::hub::stall::unstick::yours_answered(st, lsid)?;
     let kinds = allows(&said)?;
-    let holder = st.desk.item(id)?.holder.clone()?;
+    let item = st.desk.item(id)?;
+    let (title, holder) = (item.title.clone(), item.holder.clone()?);
     let sids: Vec<&str> = [holder.sid.as_str(), holder.lead_sid.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
     let fits = |of: &[&str]| of.iter().any(|k| kinds.contains(k));
+    let mut waits_release = false;
     let cards: Vec<String> = crate::hub::said_yes::open_cards_of(st, &sids)
         .into_iter()
-        .filter(|(_, input)| fits(&crate::desk::one_way::call_hits(input, &|_| None)))
+        .filter(|(_, input)| {
+            let of = crate::desk::one_way::call_hits(input, &|_| None);
+            waits_release |= of.contains(&"release");
+            fits(&of)
+        })
         .map(|(card, _)| card)
         .collect();
     let held: Vec<String> = crate::desk::hub::away::away_holds::unanswered_of(&sids)
         .into_iter()
-        .filter(|(_, of)| fits(&of.iter().map(String::as_str).collect::<Vec<_>>()))
+        .filter(|(_, of)| {
+            waits_release |= of.iter().any(|k| k == "release");
+            fits(&of.iter().map(String::as_str).collect::<Vec<_>>())
+        })
         .map(|(h, _)| h)
         .collect();
-    (!cards.is_empty() || !held.is_empty()).then_some(Allowed { said, cards, held })
+    let releasing = kinds.contains(&"release") && (names_release(&said) || names_release(passed) || names_release(&title) || waits_release);
+    let release: Vec<String> = if releasing { sids.iter().map(|s| s.to_string()).collect() } else { vec![] };
+    (!cards.is_empty() || !held.is_empty() || !release.is_empty()).then_some(Allowed { said, cards, held, release })
 }
 
 impl Hub {
@@ -82,7 +105,7 @@ mod tests {
 
     #[test]
     fn your_words_say_which_steps_go() {
-        assert_eq!(allows("ok can we release now"), Some(vec!["release"]));
+        assert_eq!(allows("ok can we release now"), Some(vec!["release", "push", "main"]), "a release's push comes with it");
         assert_eq!(allows("yes, delete it"), Some(vec!["data"]));
         assert_eq!(allows("push"), Some(vec!["push", "main"]));
         assert_eq!(allows("yes go ahead").map(|k| k.len()), Some(4), "a plain yes: every kind");

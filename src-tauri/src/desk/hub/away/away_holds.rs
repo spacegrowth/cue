@@ -103,6 +103,11 @@ impl Hub {
     pub(crate) fn held_guard(&self, origin: &Origin, tool_name: &str, tool_input: &Value, kinds: &[String]) -> Option<(String, oneshot::Receiver<Reply>)> {
         let sid = origin.session_id.clone();
         let command = command_of(tool_input);
+        // You said yes to this session's release: its push and publish (and a run again) go ahead (#1296).
+        if self.write(|st| crate::hub::said_yes::stands(st, &sid, kinds)) {
+            self.write(|st| crate::hub::said_yes::note(st, &sid, tool_name, tool_input));
+            return Some((format!("release-yes-{}", now_ms()), given("allow", None)));
+        }
         // You allowed it and the session was told to run it: this run is it.
         let allowed = update(|list| {
             let pos = list.iter().position(|h| str_of(h, "sid") == sid && str_of(h, "command") == command && str_of(h, "answer") == "allow" && h.get("sent").and_then(Value::as_bool).unwrap_or(false))?;
@@ -160,6 +165,15 @@ impl Hub {
         let h = found.ok_or("that step was already answered or isn't held any more")?;
         crate::desk::hub::away::away_log::note_held(&h, "");
         let sid = str_of(&h, "sid").to_string();
+        // A yes to a release's step stands for the rest of that release (#1296).
+        let kinds: Vec<String> = h.get("kinds").and_then(Value::as_array).map(|a| a.iter().filter_map(|k| k.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        if allow {
+            self.write(|st| {
+                if crate::hub::said_yes::releasing(st, &sid, &kinds) {
+                    crate::hub::said_yes::stand(st, &sid);
+                }
+            });
+        }
         self.held_release(&sid);
         self.changed();
         Ok(())

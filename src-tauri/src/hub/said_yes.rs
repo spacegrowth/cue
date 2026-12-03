@@ -27,7 +27,8 @@ fn command_of(input: &Value) -> String {
     input.get("command").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| input.to_string())
 }
 
-/// Ask me before's card `id` answered with `d`: a yes is kept for the agent's own ask about the call.
+/// Ask me before's card `id` answered with `d`: a yes is kept for the agent's own ask about the call, and a yes to a
+/// release's step stands for the rest of that release (#1296).
 pub(super) fn answered(st: &mut Store, id: &str, d: &Decision) {
     if !st.guard_cards.remove(id) || !matches!(d.behavior.as_str(), "allow" | "allow_always") {
         return;
@@ -35,6 +36,52 @@ pub(super) fn answered(st: &mut Store, id: &str, d: &Decision) {
     let Some(it) = st.items.iter().find(|i| i.id == id) else { return };
     let (sid, tool, input) = (it.origin.session_id.clone(), it.tool_name.clone(), it.tool_input.clone());
     note(st, &sid, &tool, &input);
+    let kinds = crate::desk::one_way::call_hits(&input, &|_| None);
+    if releasing(st, &sid, &kinds) {
+        stand(st, &sid);
+    }
+}
+
+/// How long your yes to a release stands for its steps: the build and notarizing take a while, and a step that
+/// failed is run again.
+const RELEASE_STANDS_MS: u64 = 60 * 60_000;
+
+/// The steps one release takes: pushing what it ships (to main) and publishing it.
+pub(crate) const RELEASE_STEPS: &[&str] = &["main", "push", "release"];
+
+/// Your yes to session `sid`'s release, given `at`: its release steps go ahead without another ask (#1296).
+pub(crate) struct Standing {
+    sid: String,
+    at: u64,
+}
+
+/// Whether a yes to session `sid`'s step of `kinds` is a yes to a release: the step is the publish itself, or a push
+/// by a session whose Desk item is a release (its title says release or publish).
+pub(crate) fn releasing<S: AsRef<str>>(st: &Store, sid: &str, kinds: &[S]) -> bool {
+    let has = |k: &str| kinds.iter().any(|x| x.as_ref() == k);
+    if has("release") {
+        return true;
+    }
+    (has("push") || has("main")) && st.desk.items.iter().any(|i| i.state != "done" && i.holder.as_ref().is_some_and(|h| h.is(sid)) && names_release(&i.title))
+}
+
+/// Whether `text` speaks of a release: the word release or publish.
+pub(crate) fn names_release(text: &str) -> bool {
+    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| matches!(w, "release" | "releases" | "releasing" | "publish" | "publishes" | "publishing"))
+}
+
+/// Your yes to session `sid`'s release: its release steps go ahead for the next hour.
+pub(crate) fn stand(st: &mut Store, sid: &str) {
+    let at = now_ms();
+    st.release_yes.retain(|y| y.sid != sid && at.saturating_sub(y.at) <= RELEASE_STANDS_MS);
+    st.release_yes.push(Standing { sid: sid.to_string(), at });
+}
+
+/// Whether your yes to session `sid`'s release covers its step of `kinds`: each is a release step (a delete never is).
+pub(crate) fn stands(st: &mut Store, sid: &str, kinds: &[String]) -> bool {
+    let now = now_ms();
+    st.release_yes.retain(|y| now.saturating_sub(y.at) <= RELEASE_STANDS_MS);
+    !kinds.is_empty() && kinds.iter().all(|k| RELEASE_STEPS.contains(&k.as_str())) && st.release_yes.iter().any(|y| y.sid == sid)
 }
 
 /// The Ask me before cards open now for sessions `sids`: (card, its call's input), for your yes said to the Desk's
