@@ -45,6 +45,8 @@ pub(crate) struct Allowed {
     pub(crate) held: Vec<String>,
     /// The holder's sessions your yes to its release stands for (#1296): its push and publish, asked yet or not.
     pub(crate) release: Vec<String>,
+    /// It's a yes to this item's release: kept on the item too, for whoever holds it then (#1305).
+    pub(crate) releasing: bool,
 }
 
 /// Lead `lsid` named item `id` in an ANSWER or NOTE (`passed`, its words): the Ask me before steps of its holder your
@@ -57,7 +59,8 @@ pub(crate) fn allowed_by_you(st: &Store, lsid: &str, id: &str, passed: &str) -> 
     let said = crate::desk::hub::stall::unstick::yours_answered(st, lsid)?;
     let kinds = allows(&said)?;
     let item = st.desk.item(id)?;
-    let (title, holder) = (item.title.clone(), item.holder.clone()?);
+    // Nobody holds it yet (#1305): nothing waits, but a yes to its release is kept on it for whoever takes it.
+    let (title, holder) = (item.title.clone(), item.holder.clone().unwrap_or_default());
     let sids: Vec<&str> = [holder.sid.as_str(), holder.lead_sid.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
     let fits = |of: &[&str]| of.iter().any(|k| kinds.contains(k));
     let mut waits_release = false;
@@ -80,7 +83,18 @@ pub(crate) fn allowed_by_you(st: &Store, lsid: &str, id: &str, passed: &str) -> 
         .collect();
     let releasing = kinds.contains(&"release") && (names_release(&said) || names_release(passed) || names_release(&title) || waits_release);
     let release: Vec<String> = if releasing { sids.iter().map(|s| s.to_string()).collect() } else { vec![] };
-    (!cards.is_empty() || !held.is_empty() || !release.is_empty()).then_some(Allowed { said, cards, held, release })
+    (!cards.is_empty() || !held.is_empty() || releasing).then_some(Allowed { said, cards, held, release, releasing })
+}
+
+/// The lead filed release item `title` (ITEM) in a turn that answers a message of yours asking for that release
+/// ("ok lets do a release finally!", #1305): your words, which then stand for its push and publish whoever takes it.
+/// Your own words must speak of a release, not just say yes: a plain "go ahead" answered with a new item whose title
+/// happens to say release isn't one.
+pub(crate) fn release_asked_for(st: &Store, lsid: &str, title: &str) -> Option<String> {
+    use crate::hub::said_yes::names_release;
+    let said = crate::desk::hub::stall::unstick::yours_answered(st, lsid)?;
+    let kinds = allows(&said)?;
+    (kinds.contains(&"release") && names_release(&said) && names_release(title)).then_some(said)
 }
 
 impl Hub {

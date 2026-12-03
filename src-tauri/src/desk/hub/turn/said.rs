@@ -190,6 +190,10 @@ fn new_item_said(st: &mut Store, r: &mut Reading<'_>, (kind, title, see, done_wh
     if !follows.is_empty() {
         r.answers.extend(follow_on(st, project, &id, follows, picked, now, fx).err());
     }
+    // Filed because you asked for a release (#1305): your yes stands for its push and publish, whoever takes it.
+    if let Some(said) = crate::desk::hub::away::yes_by_lead::release_asked_for(st, r.lsid, title) {
+        release_yes_on_item(st, project, r.name, r.lsid, &id, &said, now, fx);
+    }
     r.last_new = Some(id);
 }
 
@@ -477,6 +481,21 @@ fn lead_calls(st: &mut Store, project: &str, by: &By, text: &str, back: Vec<(Str
     }
 }
 
+/// Your yes (`said`) to release item `id`, kept on it (#1305): its holder, now or once it's routed, runs its push and
+/// publish without asking you again (hub/said_yes.rs `stands`); a step on the item quoting you.
+#[allow(clippy::too_many_arguments)]
+fn release_yes_on_item(st: &mut Store, project: &str, name: &str, lsid: &str, id: &str, said: &str, now: u64, fx: &mut Effects) {
+    let Some(it) = st.desk.item_mut(id) else { return };
+    it.release_yes_ms = now;
+    fx.items.push(id.to_string());
+    let what = format!("#{id} may release on your word, its push and publish not asked again while it's at work on it: {}", crate::desk::hub::stall::unstick::quoted(said));
+    decide(st, project, Some(id.to_string()), name, lsid, &what, "", now, fx);
+    if let Some(d) = st.desk.decisions.last_mut() {
+        d.undo = "none".into();
+        d.act = "allow".into();
+    }
+}
+
 /// The lead passed your message on to item `id` (ANSWER or NOTE): the Ask me before steps its holder waits on that your
 /// words say yes to go ahead, a step on the item quoting you (#1293, desk/hub/away/yes_by_lead.rs); a yes to its
 /// release stands for that release's push and publish still to come (#1296). Whether any did. `passed`: the lead's words.
@@ -489,6 +508,11 @@ fn allow_on_your_word(st: &mut Store, project: &str, by: &By, id: &str, passed: 
     let quoted = crate::desk::hub::stall::unstick::quoted(&a.said);
     for sid in &a.release {
         crate::hub::said_yes::stand(st, sid);
+    }
+    if a.releasing {
+        if let Some(it) = st.desk.item_mut(id) {
+            it.release_yes_ms = now;
+        }
     }
     let what = if a.cards.is_empty() && a.held.is_empty() {
         format!("#{id} may release on your word, its push and publish not asked again while it's at work on it: {quoted}")

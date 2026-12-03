@@ -81,16 +81,27 @@ pub(crate) fn stand(st: &mut Store, sid: &str) {
 
 /// Whether your yes to session `sid`'s release covers its step of `kinds`: each is a release step (a delete never is).
 pub(crate) fn stands(st: &mut Store, sid: &str, kinds: &[String]) -> bool {
+    if kinds.is_empty() || !kinds.iter().all(|k| RELEASE_STEPS.contains(&k.as_str())) {
+        return false;
+    }
     let at = st.sessions.release_yes(sid);
-    if at == 0 {
-        return false;
-    }
-    let lasts = if holds_release(st, sid) { RELEASE_ITEM_STANDS_MS } else { RELEASE_STANDS_MS };
-    if now_ms().saturating_sub(at) > lasts {
+    if at != 0 {
+        let lasts = if holds_release(st, sid) { RELEASE_ITEM_STANDS_MS } else { RELEASE_STANDS_MS };
+        if now_ms().saturating_sub(at) <= lasts {
+            return true;
+        }
         st.sessions.set_release_yes(sid, 0);
-        return false;
     }
-    !kinds.is_empty() && kinds.iter().all(|k| RELEASE_STEPS.contains(&k.as_str()))
+    holds_release_you_said_yes_to(st, sid)
+}
+
+/// Whether session `sid` holds a release item you said yes to in the lead's chat (#1305), within the hours a release
+/// may take: a yes given as the lead filed the release, before any session held it.
+fn holds_release_you_said_yes_to(st: &Store, sid: &str) -> bool {
+    let now = now_ms();
+    st.desk.items.iter().any(|i| {
+        i.state != "done" && i.release_yes_ms > 0 && now.saturating_sub(i.release_yes_ms) <= RELEASE_ITEM_STANDS_MS && i.holder.as_ref().is_some_and(|h| h.is(sid)) && names_release(&i.title)
+    })
 }
 
 /// The Ask me before cards open now for sessions `sids`: (card, its call's input), for your yes said to the Desk's

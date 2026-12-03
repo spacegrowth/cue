@@ -238,6 +238,10 @@ pub struct DeskItem {
     /// That loop's name as it was filed ("Pre-release test sweep"): what its "from loop:" says.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub from_loop_name: String,
+    /// When you said yes to this release in the lead's chat (#1305): whoever holds it, now or once it's routed, runs
+    /// its push and publish without asking you again (hub/said_yes.rs `stands`). 0: no yes given.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub release_yes_ms: u64,
     /// The commit Looks right made of its files (short; one per repository, space apart), once it did
     /// (desk/hub/landing/commit.rs).
     #[serde(default, skip_serializing_if = "String::is_empty")]

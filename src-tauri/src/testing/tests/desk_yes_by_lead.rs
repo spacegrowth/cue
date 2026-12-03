@@ -144,6 +144,72 @@ fn a_push_allowed_elsewhere_is_no_yes_to_a_release() {
     assert!(!goes(&s, PUSH), "and so does the next push");
 }
 
+/// #1305: you ask the lead for a release ("ok lets do a release finally!") and it files the release as a new item,
+/// routed in the same reply: your yes is kept on the item, so the session that takes it pushes and publishes
+/// without a card. A delete still asks, and so does another session.
+#[test]
+fn a_release_you_asked_the_lead_for_goes_out_without_an_allow() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    w.hub().ask_before_set(&project, Some(&["main".into(), "release".into(), "data".into()])).unwrap();
+    w.settle();
+    you_write(&w, &project, &l, "ok lets do a release finally!");
+    ends(&w, &l, "ITEM: task | Release Cue 0.2.0 | done when: it's on GitHub\nROUTE: #new -> cue-teams | why: it made the build");
+    w.advance(1000);
+    let id = item(&desk(&w, &project), "Release Cue 0.2.0")["id"].as_str().unwrap().to_string();
+    let steps: Vec<String> = desk(&w, &project)["decisions"].as_array().unwrap().iter().filter(|d| d["item_id"] == id.as_str()).map(|d| d["text"].as_str().unwrap_or("").to_string()).collect();
+    assert!(steps.iter().any(|t| t.starts_with(&format!("#{id} may release on your word")) && t.contains("ok lets do a release finally!")), "{steps:?}");
+
+    let s = w.session(&h).in_folder(w.home());
+    assert!(goes(&s, "git push origin main"), "its push goes ahead");
+    assert!(goes(&s, RELEASE), "then its publish");
+    assert!(w.snapshot().cards_of(&h).iter().all(|c| c["kind"] != "permission"), "no Allow card");
+    assert!(!goes(&s, "rm -rf dist"), "a delete still asks");
+    let other = w.session("other-session").in_folder(w.home());
+    assert!(!goes(&other, "git push origin main"), "only for the session holding the release");
+}
+
+/// #1305: a plain yes answered with a new item that happens to say release isn't a yes to releasing; nor is a release
+/// item the lead files with no message of yours.
+#[test]
+fn a_new_release_item_without_your_ask_for_it_still_asks() {
+    for (yours, title) in [(Some("yes go ahead"), "Release notes page is blank"), (None, "Release Cue 0.2.0")] {
+        let w = World::new();
+        let (h, project) = holder(&w);
+        let l = new_lead(&w, &project);
+        w.hub().ask_before_set(&project, Some(&["main".into(), "release".into(), "data".into()])).unwrap();
+        w.settle();
+        if let Some(m) = yours {
+            you_write(&w, &project, &l, m);
+        }
+        ends(&w, &l, &format!("ITEM: task | {title} | done when: done\nROUTE: #new -> cue-teams | why: it made the build"));
+        w.advance(1000);
+        let s = w.session(&h).in_folder(w.home());
+        assert!(!goes(&s, "git push origin main"), "{title}: the push asks");
+        assert!(!goes(&s, RELEASE), "{title}: and the publish");
+    }
+}
+
+/// #1305: a yes passed on with a NOTE to a release item nobody holds yet stands for whoever takes it.
+#[test]
+fn a_yes_noted_on_an_unheld_release_stands_for_whoever_takes_it() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    w.hub().ask_before_set(&project, Some(&["main".into(), "release".into(), "data".into()])).unwrap();
+    w.settle();
+    ends(&w, &l, "ITEM: task | Release Cue 0.2.0 | done when: it's on GitHub");
+    w.advance(1000);
+    let id = item(&desk(&w, &project), "Release Cue 0.2.0")["id"].as_str().unwrap().to_string();
+    you_write(&w, &project, &l, &format!("yes, release #{id}"));
+    ends(&w, &l, &format!("NOTE: #{id} | the user says release\nROUTE: #{id} -> cue-teams | why: it made the build"));
+    w.advance(1000);
+    let s = w.session(&h).in_folder(w.home());
+    assert!(goes(&s, "git push origin main"), "its push goes ahead");
+    assert!(goes(&s, RELEASE), "then its publish");
+}
+
 fn cards(w: &World, h: &str) -> usize {
     w.snapshot().cards_of(h).len()
 }
