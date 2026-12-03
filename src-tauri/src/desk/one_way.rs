@@ -9,6 +9,7 @@
 //! aren't offered; one carried over from before still reaches the sessions as words. A crew commit on main is still
 //! marked one-way on its crew log (sessions/crew_log.rs; its Undo says "Make a revert").
 
+use super::shell_words::{tokens, without_redirects, Tok, Word};
 use serde_json::{json, Value};
 
 /// One kind of step: its key in config, its words in the window, and as the sessions' instructions say it.
@@ -102,18 +103,199 @@ pub fn call_hits(tool_input: &Value, branch: &dyn Fn(Option<&str>) -> Option<Str
 
 /// The kinds a shell command is: a git push (`push`), one to main or master (`main`), a release (`release`), or one
 /// that deletes files or data (`data`). Each part of it (split at `&&`, `||`, `;`, `|` and new lines) is read alone.
+///
+/// Read as a shell reads it (#1297): text in quotes is one word, never commands of its own (a commit message, a
+/// pattern searched for), unless a shell is handed it (`bash -c "…"`, `ssh box "…"`, `"$(…)"`). A delete asks about
+/// nothing when all it deletes is scratch (also named through a variable the command set, or after a `cd` there)
+/// or a file this very command wrote first.
 pub fn hits(command: &str, branch: &dyn Fn(Option<&str>) -> Option<String>) -> Vec<&'static str> {
+    in_order(read(command, branch, 0))
+}
+
+/// How deep a script inside a script is still read.
+const DEPTH: usize = 4;
+
+fn read(command: &str, branch: &dyn Fn(Option<&str>) -> Option<String>, depth: usize) -> Vec<&'static str> {
+    let command = without_written_text(command);
+    // A quote that never closes: read without quotes, every word a possible command, as before.
+    let toks = tokens(&command, true).or_else(|| tokens(&command, false)).unwrap_or_default();
+    let mut seen = Seen::default();
     let mut out: Vec<&'static str> = vec![];
-    let command = &without_written_text(command);
-    for part in command.split(['&', '|', ';', '\n', '(', ')', '`']).map(str::trim).filter(|p| !p.is_empty()) {
-        let w: Vec<&str> = part.split_whitespace().map(|x| x.trim_matches(|c| c == '"' || c == '\'' || c == '{' || c == '}')).filter(|x| !x.is_empty()).collect();
-        for k in part_hits(part, &w, branch) {
-            if !out.contains(&k) {
-                out.push(k);
+    let mut part: Vec<Word> = vec![];
+    let mut before = String::new();
+    for t in toks.into_iter().chain([Tok::Op(String::new())]) {
+        match t {
+            Tok::W(w) => part.push(w),
+            Tok::Op(op) => {
+                if !seen.strict && part.iter().any(|w| !w.quoted && BLOCK.contains(&w.text.as_str())) {
+                    seen = Seen { strict: true, ..Default::default() };
+                }
+                let words: Vec<Word> = std::mem::take(&mut part).into_iter().filter(|w| w.quoted || !w.text.chars().all(|c| c == '{' || c == '}')).collect();
+                if !words.is_empty() {
+                    for k in seen.part(&words, &before, &op, branch, depth) {
+                        if !out.contains(&k) {
+                            out.push(k);
+                        }
+                    }
+                }
+                seen.after(&op);
+                before = op;
             }
         }
     }
-    in_order(out)
+    out
+}
+
+/// Words that open or close a block (`if … fi`, a loop, a `{ … }` group or function): what runs in one depends on
+/// more than the order of the words, so from the first of them on a command is read strictly (`Seen::strict`).
+const BLOCK: &[&str] = &["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "function", "select", "{", "}"];
+
+/// What a command's earlier parts tell about a later delete: the variables it set to a plain path, the folder a
+/// `cd` moved it to, the files it wrote from scratch. Each only where it's sure: nothing from inside a block, a
+/// subshell or a pipe, nor from a part that an earlier one failing would skip.
+#[derive(Default)]
+struct Seen {
+    /// A block has begun (`BLOCK`): what was learnt is dropped and nothing more is (a loop runs its lines again,
+    /// after later ones), so from there a delete is read from its own words.
+    strict: bool,
+    vars: std::collections::HashMap<String, String>,
+    /// The folder a `cd … &&` moved to, for the rest of that `&&` chain.
+    here: Option<String>,
+    /// `here` as it was outside each open `(`.
+    outer: Vec<Option<String>>,
+    /// The files written anew (`> file`) in the folder the command is still in.
+    written: Vec<String>,
+    /// An earlier part of this chain may have failed (it's joined by `&&`, `||` or a pipe): this one may not run.
+    unsure: bool,
+}
+
+impl Seen {
+    /// A part is over, `op` after it.
+    fn after(&mut self, op: &str) {
+        match op {
+            "&&" | "" => {}
+            "(" => self.outer.push(self.here.clone()),
+            ")" => {
+                self.here = self.outer.pop().flatten();
+                self.written.clear();
+            }
+            ";" | "\n" => {
+                self.here = None;
+                self.unsure = !self.outer.is_empty();
+            }
+            "`" => {
+                self.here = None;
+                self.written.clear();
+            }
+            _ => self.here = None,
+        }
+    }
+
+    /// `word` with a variable the command set at its start filled in (`$S/x`, `${S}/x`).
+    fn expand(&self, word: &str) -> String {
+        let Some(rest) = word.strip_prefix('$') else { return word.to_string() };
+        let (name, tail) = match rest.strip_prefix('{') {
+            Some(r) => match r.split_once('}') {
+                Some(x) => x,
+                None => return word.to_string(),
+            },
+            None => rest.split_at(rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len())),
+        };
+        match self.vars.get(name) {
+            Some(v) => format!("{v}{tail}"),
+            None => word.to_string(),
+        }
+    }
+
+    /// Where `path` is: as written when absolute (or a variable's), else in the folder a `cd` moved to.
+    fn place(&self, path: &str) -> String {
+        match &self.here {
+            Some(h) if !path.starts_with(['/', '$', '~']) => format!("{h}/{path}"),
+            _ => path.to_string(),
+        }
+    }
+
+    /// Whether the part `all` is only settings (`S=/tmp/x`): each kept when sure to have run here, with a plain
+    /// value, else forgotten. In any other part, a name it may set some other way (`read S`, `for S in …`,
+    /// `export S=…`) is forgotten.
+    fn settings(&mut self, all: &[&str], before: &str, after: &str) -> bool {
+        let set: Vec<Option<(&str, &str)>> = all.iter().map(|t| t.split_once('=').filter(|(n, _)| is_name(n))).collect();
+        if !set.iter().all(Option::is_some) {
+            for t in all {
+                self.vars.remove(t.split('=').next().unwrap_or(t));
+            }
+            return false;
+        }
+        let sure = !self.strict && !self.unsure && self.outer.is_empty() && before != "|" && matches!(after, ";" | "\n" | "&&" | "");
+        for (name, value) in set.into_iter().flatten() {
+            if sure && !value.contains(['$', '`', '~', '*', '?']) {
+                self.vars.insert(name.to_string(), value.to_string());
+            } else {
+                self.vars.remove(name);
+            }
+        }
+        true
+    }
+
+    /// A part that changes folder (`w`, then `after`): where it is now when that's sure (`cd /tmp/x &&`), else
+    /// unknown; the files written before it are no longer named from here.
+    fn moved(&mut self, w: &[&str], after: &str) {
+        if !matches!(w[0], "cd" | "pushd" | "popd") {
+            return;
+        }
+        self.here = match w {
+            ["cd", to] if !self.strict && after == "&&" && plain_path(to) => Some(self.place(to)).filter(|p| p.starts_with('/')),
+            _ => None,
+        };
+        self.written.clear();
+    }
+
+    /// The kinds one part is. `before` and `after`: the operators around it.
+    fn part(&mut self, words: &[Word], before: &str, after: &str, branch: &dyn Fn(Option<&str>) -> Option<String>, depth: usize) -> Vec<&'static str> {
+        let mut out = vec![];
+        let texts: Vec<String> = words.iter().map(|w| self.expand(&w.text)).collect();
+        let all: Vec<&str> = texts.iter().map(String::as_str).collect();
+        // A script handed to a shell, or a command run inside double quotes: read as commands too.
+        let shell = all.iter().any(|x| {
+            let name = x.rsplit('/').next().unwrap_or(x);
+            SHELLS.contains(&name) || matches!(name, "ssh" | "eval")
+        });
+        if depth < DEPTH {
+            for w in words.iter().filter(|w| w.subst || (shell && w.quoted && w.text.contains(char::is_whitespace))) {
+                out.extend(read(&w.text, branch, depth + 1));
+            }
+        }
+        if self.settings(&all, before, after) {
+            return out;
+        }
+        let (w, wrote) = without_redirects(words, &all);
+        if w.is_empty() {
+            return out;
+        }
+        self.moved(&w, after);
+        let safe = |t: &str| {
+            let at = self.place(t);
+            scratch(&at) || self.written.contains(&at)
+        };
+        let said = texts.join(" ").to_lowercase();
+        out.extend(part_hits(&said, &w, &safe, branch));
+        if !self.strict && !self.unsure {
+            let wrote: Vec<String> = wrote.iter().filter(|t| !t.contains(['$', '`', '*', '?'])).map(|t| self.place(t)).collect();
+            self.written.extend(wrote);
+        }
+        self.unsure |= matches!(after, "&&" | "||" | "|" | "&");
+        out
+    }
+}
+
+/// A variable's name.
+fn is_name(n: &str) -> bool {
+    !n.is_empty() && !n.starts_with(|c: char| c.is_ascii_digit()) && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// A folder named in full by its words: no variable, home, wildcard, option or step up.
+fn plain_path(p: &str) -> bool {
+    !p.is_empty() && !p.starts_with('-') && !p.contains(['$', '`', '~', '*', '?']) && !p.split('/').any(|c| c == "..")
 }
 
 /// `command` without the text it hands a program to read (a here-document: `python3 - <<'EOF'` … `EOF`, or
@@ -175,25 +357,30 @@ const SHELLS: &[&str] = &["sh", "bash", "zsh"];
 /// Whether word `i` of a command is where a command starts: first, or after a prefix (sudo, xargs, find's -exec),
 /// settings (`FOO=1`) and options.
 fn at_start(w: &[&str], i: usize) -> bool {
-    i == 0 || PREFIX.contains(&w[i - 1]) || w[..i].iter().all(|y| y.contains('=') || PREFIX.contains(y) || y.starts_with('-'))
+    i == 0 || PREFIX.contains(&w[i - 1]) || STARTS.contains(&w[i - 1]) || w[..i].iter().all(|y| y.contains('=') || PREFIX.contains(y) || y.starts_with('-'))
 }
+
+/// The shell's own words a command comes right after (`then rm x`, `do git push`).
+const STARTS: &[&str] = &["if", "then", "else", "elif", "do", "while", "until", "!"];
 
 /// The commands that delete files.
 const DELETERS: &[&str] = &["rm", "rmdir", "unlink", "shred", "trash", "srm"];
 
-/// Where a deleted file is only scratch: never asked about.
+/// Where a deleted file is only scratch: never asked about. (A path that steps up, `/tmp/../x`, is wherever it ends.)
 fn scratch(path: &str) -> bool {
-    ["/tmp/", "/private/tmp/", "/var/folders/", "$TMPDIR", "${TMPDIR"].iter().any(|p| path.starts_with(p))
+    ["/tmp/", "/private/tmp/", "/var/folders/", "$TMPDIR", "${TMPDIR"].iter().any(|p| path.starts_with(p)) && !path.split('/').any(|c| c == "..")
 }
 
-fn part_hits(part: &str, w: &[&str], branch: &dyn Fn(Option<&str>) -> Option<String>) -> Vec<&'static str> {
+/// One part's kinds. `said`: its text in small letters; `w`: its words (redirects left out); `safe`: whether
+/// deleting a path loses nothing (scratch, or a file this command wrote first).
+fn part_hits(said: &str, w: &[&str], safe: &dyn Fn(&str) -> bool, branch: &dyn Fn(Option<&str>) -> Option<String>) -> Vec<&'static str> {
     let mut out = vec![];
     // Deleting: a deleter where a command starts (after sudo, env's settings, xargs, find's -exec), not of scratch.
     for (i, x) in w.iter().enumerate() {
         let name = x.rsplit('/').next().unwrap_or(x);
         if at_start(w, i) && DELETERS.contains(&name) {
             let targets: Vec<&&str> = w[i + 1..].iter().take_while(|y| !PREFIX.contains(y)).filter(|y| !y.starts_with('-')).collect();
-            if targets.is_empty() || !targets.iter().all(|t| scratch(t)) {
+            if targets.is_empty() || !targets.iter().all(|t| safe(t)) {
                 out.push("data");
             }
         }
@@ -201,14 +388,15 @@ fn part_hits(part: &str, w: &[&str], branch: &dyn Fn(Option<&str>) -> Option<Str
     if w.contains(&"find") && w.contains(&"-delete") {
         out.push("data");
     }
-    let lower = part.to_lowercase();
-    if ["drop table", "drop database", "drop schema", "truncate table", "delete from"].iter().any(|s| lower.contains(s)) {
+    if ["drop table", "drop database", "drop schema", "truncate table", "delete from"].iter().any(|s| said.contains(s)) {
         out.push("data");
     }
+    // A run that only shows what it would do (`release.sh … --dry-run`, `npm publish --dry-run`) releases nothing.
+    let dry = w.contains(&"--dry-run");
     // A release: the project's release script, a GitHub release, a package published.
     // The script run, itself or by a shell (`bash scripts/release.sh`), not named (`cat scripts/release.sh`).
     let run = |i: usize| at_start(w, i) || (i > 0 && SHELLS.contains(&w[i - 1]) && at_start(w, i - 1));
-    if w.iter().enumerate().any(|(i, x)| x.rsplit('/').next() == Some("release.sh") && run(i)) {
+    if !dry && w.iter().enumerate().any(|(i, x)| x.rsplit('/').next() == Some("release.sh") && run(i)) {
         out.push("release");
     }
     if w.windows(3).any(|p| p[0] == "gh" && p[1] == "release" && matches!(p[2], "create" | "upload" | "edit" | "delete")) {
@@ -218,7 +406,7 @@ fn part_hits(part: &str, w: &[&str], branch: &dyn Fn(Option<&str>) -> Option<Str
     if w.windows(3).any(|p| p[0] == "gh" && p[1] == "pr" && p[2] == "merge") {
         out.extend(["push", "main"]);
     }
-    if w.windows(2).any(|p| matches!(p[0], "npm" | "pnpm" | "yarn" | "cargo" | "twine" | "gem" | "poetry" | "flit") && matches!(p[1], "publish" | "upload")) {
+    if !dry && w.windows(2).any(|p| matches!(p[0], "npm" | "pnpm" | "yarn" | "cargo" | "twine" | "gem" | "poetry" | "flit") && matches!(p[1], "publish" | "upload")) {
         out.push("release");
     }
     if let Some(g) = w.iter().position(|x| *x == "git" || x.ends_with("/git")) {
@@ -269,6 +457,8 @@ fn git_hits(git: &[&str], branch: &dyn Fn(Option<&str>) -> Option<String>) -> Ve
         out
     };
     match *sub {
+        // A push that only shows what it would send.
+        "push" if opt(&["-n", "--dry-run"]) => vec![],
         "push" => {
             // The branch checked out, when the push names none: unknown (a detached head, git can't say) counts as main.
             let here_main = || branch(dir).is_none_or(|b| matches!(b.as_str(), "main" | "master"));
@@ -540,6 +730,97 @@ mod tests {
         assert_eq!(call_hits(&json!({ "command": ["bash", "-lc", "rm -rf dist"] }), &none), ["data"], "Codex's argument list");
         assert_eq!(call_hits(&json!({ "input": "*** Begin Patch\n*** Delete File: a.rs\n*** End Patch" }), &none), ["data"], "a patch that deletes");
         assert!(call_hits(&json!({ "file_path": "a.rs", "content": "rm -rf" }), &none).is_empty(), "a file's text isn't a command");
+    }
+
+    /// #1297: words in quotes are text, not commands: a commit message, a pattern searched for, a script for
+    /// another language. A shell handed the text still runs it.
+    #[test]
+    fn words_in_quotes_are_not_commands_unless_a_shell_runs_them() {
+        for c in [
+            "git commit -m \"Tidy up; rm old files && git push origin main\"",
+            "grep -l '\"git push origin main' */*.jsonl 2>/dev/null | xargs ls -t",
+            "grep -n \"own check\\|release.sh\" src/a.js | head; grep -rln 'old working\\|release script' docs",
+            "python3 -I -c '\nimport re\nif re.search(r\"git push( origin)? (main|HEAD:main)\", c): print(1)\n'",
+            "echo \"to undo: git rm ui/old.js; git clean -fdx\"",
+            "rg 'npm publish|cargo publish' docs # then rm nothing, it's only a note",
+        ] {
+            assert!(hits(c, &none).is_empty(), "{c}: {:?}", hits(c, &none));
+        }
+        assert_eq!(hits("bash -c \"cd web && rm -rf dist\"", &none), ["data"]);
+        assert_eq!(hits("ssh box 'git push origin main'", &none), ["main", "push"]);
+        assert_eq!(hits("echo \"$(rm -rf build)\"", &none), ["data"], "a command run inside double quotes");
+        assert_eq!(hits("echo \"it's\" && rm x", &none), ["data"], "what follows the quotes is read");
+        assert_eq!(hits("echo 'never closed && rm x", &none), ["data"], "a quote that never closes hides nothing");
+        assert_eq!(hits("\"rm\" -rf src", &none), ["data"], "a command's own name in quotes is still its name");
+        assert_eq!(hits("if true; then rm -rf src; fi", &none), ["data"]);
+    }
+
+    /// #1297: deleting scratch never asks, also when the scratch folder is named through a variable the command set
+    /// first or reached with `cd … &&` (the real commands that asked, shortened).
+    #[test]
+    fn deleting_scratch_through_a_variable_or_a_cd_is_not_asked_about() {
+        let s = "/private/tmp/claude-501/-proj/1f99eb4e/scratchpad";
+        for c in [
+            format!("S={s}; ls ~/.cache 2>&1 | head; df -h $S | tail -1; rm -rf $S/fresh; mkdir -p $S/fresh/main && for f in a b; do cp $f $S/; done"),
+            format!("S={s}; P=$(pgrep -x cue|head -1); cat > $S/run.sh <<EOF\nkill \\$NT\nEOF\nchmod +x $S/run.sh; rm -f $S/b1 $S/b1.t; $S/run.sh $S/b1"),
+            format!("S={s}/c && rm -rf $S && mkdir -p $S && cp -r ui tests $S/ 2>/dev/null; cd $S && node --test tests/a.test.js"),
+            format!("SP={s} && rm -rf \"${{SP}}/head0\" && mkdir -p $SP/head0"),
+            format!("cd {s}/cue/src-tauri && rm -rf target-clean337 && CARGO_TARGET_DIR=$PWD/target-wt cargo check 2>&1 | head -20"),
+            "rm /tmp/x 2>/dev/null; rm -f /tmp/y > /dev/null 2>&1".to_string(),
+        ] {
+            assert!(hits(&c, &none).is_empty(), "{c}: {:?}", hits(&c, &none));
+        }
+        // Not sure where it is: asked about, as before.
+        for c in [
+            format!("S={s}; rm -rf $S/../../src"),
+            format!("S={s}; S=$(pwd); rm -rf $S/x"),
+            format!("S={s}; read S; rm -rf $S/x"),
+            format!("false && S={s}; rm -rf $S/x"),
+            format!("(S={s}); rm -rf $S/x"),
+            format!("S={s}; for i in 1 2; do rm -rf $S/x; S=/Users/me; done"),
+            format!("cd {s}; rm -rf build"),
+            format!("cd {s} && ls; rm -rf build"),
+            format!("(cd {s} && ls) && rm -rf build"),
+            format!("cd {s} && cd ../../.. && rm -rf build"),
+            format!("cd {s} | rm -rf build"),
+            "S=src; rm -rf $S".to_string(),
+            "rm -rf /tmp/../Users/me/x".to_string(),
+            "rm -rf $UNSET/x".to_string(),
+        ] {
+            assert_eq!(hits(&c, &none), ["data"], "{c}");
+        }
+    }
+
+    /// #1297: a file the command itself wrote from scratch (`> file`) and then deletes loses nothing: not asked
+    /// about. Anything else it deletes still is.
+    #[test]
+    fn deleting_a_file_the_command_just_wrote_is_not_asked_about() {
+        let spec = "SP=/private/tmp/c/s/scratchpad && cat >| tests/ui/specs/zz-1258.spec.mjs <<'EOF'\nimport { test } from \"./cue.mjs\";\ntest(\"zz look\", async () => { /* rm -rf x */ });\nEOF\nOUT=$SP npx playwright test -c tests/ui/playwright.config.mjs zz-1258 --reporter=line 2>&1 | tail -2; rm tests/ui/specs/zz-1258.spec.mjs";
+        assert!(hits(spec, &none).is_empty(), "{:?}", hits(spec, &none));
+        assert!(hits("npm ci > .npmci.log 2>&1; tail -3 .npmci.log; rm .npmci.log", &none).is_empty());
+        for c in [
+            "echo x >> notes.md; rm notes.md",
+            "echo x > a.txt; rm a.txt b.txt",
+            "echo x > a.txt; cd sub; rm a.txt",
+            "cd sub && echo x > a.txt; rm a.txt",
+            "false && echo x > a.txt; rm a.txt",
+            "if false; then echo x > a.txt; fi; rm a.txt",
+            "(cd sub; echo x > a.txt); rm a.txt",
+            "echo x > a.txt; for d in . sub; do rm a.txt; cd sub; done",
+            "echo x > \"$F\"; rm \"$F\"",
+        ] {
+            assert_eq!(hits(c, &none), ["data"], "{c}");
+        }
+    }
+
+    /// #1297: a run that only shows what it would do publishes nothing.
+    #[test]
+    fn a_dry_run_is_no_release_and_no_push() {
+        for c in ["scripts/release.sh 0.2.0 \"notes\" --beta --dry-run", "npm publish --dry-run", "cargo publish --dry-run", "git push --dry-run origin main", "git push -n"] {
+            assert!(hits(c, &none).is_empty(), "{c}: {:?}", hits(c, &none));
+        }
+        assert_eq!(hits("scripts/release.sh 0.2.0 \"try --dry-run first\" --publish", &none), ["release"], "the notes' words aren't the option");
+        assert_eq!(hits("scripts/release.sh 0.2.0 n --dry-run && scripts/release.sh 0.2.0 n --publish", &none), ["release"]);
     }
 
     #[test]

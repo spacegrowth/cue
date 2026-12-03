@@ -57,8 +57,67 @@ fn your_yes_to_the_lead_covers_the_releases_push_then_publish() {
     assert!(!goes(&s, "rm -rf dist"), "a delete still asks");
     let other = w.session("other-session").in_folder(w.home());
     assert!(!goes(&other, RELEASE), "only for the session releasing");
-    w.advance(61 * 60_000);
-    assert!(!goes(&s, PUSH), "an hour on, it asks again");
+    // #1297: a release that's fixed and run again takes hours: the yes stands while it holds its release item.
+    w.advance(3 * 60 * 60_000);
+    assert!(goes(&s, PUSH), "three hours on, still the same release");
+    w.advance(10 * 60 * 60_000);
+    assert!(!goes(&s, PUSH), "half a day on, it asks again");
+}
+
+/// #1297: a whole release as 0.1.91 went (2 Dec), replayed with nothing pushed or published: its push, the release
+/// run, two runs again after failed tests, a push of the fixes, the release from a fresh copy, the version's push and
+/// the notes edited. One Allow, the first push's; before, every one of them asked. A dry run asks nothing at all.
+#[test]
+fn a_whole_release_with_its_reruns_takes_one_allow() {
+    let w = World::new();
+    let (h, _project, _l, _id) = at_work_on(&w, "Publish Cue 0.2.0 on GitHub");
+    let s = w.session(&h).in_folder(w.home());
+    let dry = "scripts/release.sh 0.2.0 \"notes\" --publish --dry-run";
+    assert!(s.guard_bash(dry, "main").is_none(), "a dry run is no release: nothing to ask");
+    assert!(s.guard_bash("S=/private/tmp/claude-501/-p/s1/scratchpad; rm -rf $S/rel-0.2.0; git clone -q . $S/rel-0.2.0", "main").is_none(), "nor is clearing its own scratch copy");
+
+    let mut allows = 0;
+    let rel = "/private/tmp/claude-501/-p/s1/scratchpad/rel-0.2.0/scripts/release.sh 0.2.0 \"notes; no more rm or git push asks\" --publish";
+    let steps = [
+        "git push origin main",
+        rel,
+        rel,
+        rel,
+        "git push origin 072c998c390:main",
+        "/private/tmp/claude-501/-p/s1/scratchpad/rel-0.2.0b/scripts/release.sh 0.2.0 \"notes\" --publish",
+        "git push origin 013f097ea10:main",
+        "gh release edit v0.2.0 --repo o/r --notes-file /tmp/notes.md",
+    ];
+    for step in steps {
+        let ask = s.guard_bash(step, "main").expect("a release step is checked");
+        // What its hook is told at once (read once: it's taken), else after your Allow on its card.
+        let told = ask.told().or_else(|| {
+            w.answer(&ask.id, json!({"behavior": "allow"}));
+            allows += 1;
+            ask.told()
+        });
+        assert_eq!(told.unwrap_or_else(|| panic!("no answer to {step}"))["behavior"], "allow", "{step}");
+        w.advance(20 * 60_000);
+    }
+    assert_eq!(allows, 1, "one Allow for the whole release");
+    assert!(!goes(&s, "rm -rf dist"), "a delete is no part of it: still asks");
+}
+
+/// #1297: your yes to a release is kept with its session, so Cue restarted mid-release (an update installed)
+/// doesn't ask again.
+#[test]
+fn a_release_yes_outlives_a_restart() {
+    let mut w = World::new();
+    let (h, _project, _l, _id) = at_work(&w);
+    {
+        let s = w.session(&h).in_folder(w.home());
+        let push = s.guard_bash(PUSH, "main").expect("the push asks first");
+        w.answer(&push.id, json!({"behavior": "allow"}));
+    }
+    w.relaunch();
+    let s = w.session(&h).in_folder(w.home());
+    assert!(goes(&s, RELEASE), "the publish goes ahead after the restart");
+    assert!(!goes(&s, "rm -rf dist"), "a delete still asks");
 }
 
 /// #1296: your Allow on a release item's push card stands for the publish that follows: one tap, not two.

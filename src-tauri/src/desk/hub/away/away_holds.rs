@@ -34,6 +34,14 @@ fn str_of<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
 }
 
+/// How long a step you allowed waits for its session to run it.
+const PASS_LASTS_MS: u64 = 24 * 60 * 60_000;
+
+/// When held step `h` was answered (one answered before that was noted: when it was asked).
+fn answered_at(h: &Value) -> u64 {
+    h.get("answered_at").or_else(|| h.get("at")).and_then(Value::as_u64).unwrap_or(0)
+}
+
 /// What a held step does, in plain words.
 pub(crate) fn plain(kinds: &[String]) -> String {
     let mut out: Vec<&str> = vec![];
@@ -110,6 +118,10 @@ impl Hub {
         }
         // You allowed it and the session was told to run it: this run is it.
         let allowed = update(|list| {
+            // A pass never used (the session ran something else, or ended) doesn't wait for ever (#1297): a day on,
+            // the same command asks again.
+            let now = now_ms();
+            list.retain(|h| !(str_of(h, "answer") == "allow" && now.saturating_sub(answered_at(h)) > PASS_LASTS_MS));
             let pos = list.iter().position(|h| str_of(h, "sid") == sid && str_of(h, "command") == command && str_of(h, "answer") == "allow" && h.get("sent").and_then(Value::as_bool).unwrap_or(false))?;
             Some(list.remove(pos))
         });
@@ -160,6 +172,7 @@ impl Hub {
         let found = update(|list| {
             let h = list.iter_mut().find(|h| str_of(h, "id") == id && str_of(h, "answer").is_empty())?;
             h["answer"] = json!(if allow { "allow" } else { "no" });
+            h["answered_at"] = json!(now_ms());
             Some(h.clone())
         })?;
         let h = found.ok_or("that step was already answered or isn't held any more")?;

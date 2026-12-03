@@ -3,7 +3,8 @@
 //! release it" and the lead passes it on to that item (an ANSWER or NOTE naming it), the step goes ahead: you aren't
 //! asked a second time. Only on your own words: the lead's turn must answer a message of yours that says yes to that
 //! kind of step. The lead's own judgment, or a session asking for it, never lets one through.
-//! A yes to a release stands for that release's push and publish still to come, for an hour (#1296, hub/said_yes.rs).
+//! A yes to a release stands for that release's push and publish still to come, while its session holds the release
+//! item (#1296, #1297, hub/said_yes.rs).
 
 use crate::desk::hub::prelude::*;
 

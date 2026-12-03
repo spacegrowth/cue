@@ -491,7 +491,7 @@ fn allow_on_your_word(st: &mut Store, project: &str, by: &By, id: &str, passed: 
         crate::hub::said_yes::stand(st, sid);
     }
     let what = if a.cards.is_empty() && a.held.is_empty() {
-        format!("#{id} may release on your word, its push and publish not asked again for an hour: {quoted}")
+        format!("#{id} may release on your word, its push and publish not asked again while it's at work on it: {quoted}")
     } else {
         format!("Allowed #{id}'s held step on your word: {quoted}")
     };

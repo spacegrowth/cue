@@ -83,6 +83,18 @@ impl Sessions {
         }
     }
 
+    /// Your yes to its release, given at `at_ms` (0: none, or used up): hub/said_yes.rs.
+    pub fn set_release_yes(&mut self, session_id: &str, at_ms: u64) {
+        if let Some(s) = self.0.get_mut(session_id) {
+            s.release_yes_ms = at_ms;
+        }
+    }
+
+    /// When you said yes to its release; 0 = you didn't.
+    pub fn release_yes(&self, session_id: &str) -> u64 {
+        self.0.get(session_id).map_or(0, |s| s.release_yes_ms)
+    }
+
     pub fn is_later(&self, session_id: &str) -> bool {
         self.0.get(session_id).is_some_and(|s| s.later_ms > 0)
     }

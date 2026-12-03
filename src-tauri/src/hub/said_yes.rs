@@ -46,14 +46,12 @@ pub(super) fn answered(st: &mut Store, id: &str, d: &Decision) {
 /// failed is run again.
 const RELEASE_STANDS_MS: u64 = 60 * 60_000;
 
+/// And while the session still holds its release item (#1297): a release whose tests fail is fixed and run again,
+/// and its fixes pushed, over hours (0.1.91 took three, and asked seven times). Never longer than this.
+const RELEASE_ITEM_STANDS_MS: u64 = 12 * 60 * 60_000;
+
 /// The steps one release takes: pushing what it ships (to main) and publishing it.
 pub(crate) const RELEASE_STEPS: &[&str] = &["main", "push", "release"];
-
-/// Your yes to session `sid`'s release, given `at`: its release steps go ahead without another ask (#1296).
-pub(crate) struct Standing {
-    sid: String,
-    at: u64,
-}
 
 /// Whether a yes to session `sid`'s step of `kinds` is a yes to a release: the step is the publish itself, or a push
 /// by a session whose Desk item is a release (its title says release or publish).
@@ -62,7 +60,12 @@ pub(crate) fn releasing<S: AsRef<str>>(st: &Store, sid: &str, kinds: &[S]) -> bo
     if has("release") {
         return true;
     }
-    (has("push") || has("main")) && st.desk.items.iter().any(|i| i.state != "done" && i.holder.as_ref().is_some_and(|h| h.is(sid)) && names_release(&i.title))
+    (has("push") || has("main")) && holds_release(st, sid)
+}
+
+/// Whether session `sid` holds a Desk item that is a release, not done yet.
+fn holds_release(st: &Store, sid: &str) -> bool {
+    st.desk.items.iter().any(|i| i.state != "done" && i.holder.as_ref().is_some_and(|h| h.is(sid)) && names_release(&i.title))
 }
 
 /// Whether `text` speaks of a release: the word release or publish.
@@ -70,18 +73,24 @@ pub(crate) fn names_release(text: &str) -> bool {
     text.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| matches!(w, "release" | "releases" | "releasing" | "publish" | "publishes" | "publishing"))
 }
 
-/// Your yes to session `sid`'s release: its release steps go ahead for the next hour.
+/// Your yes to session `sid`'s release: its release steps go ahead from now, for an hour, or for as long as it holds
+/// its release item. Kept with the session (#1297), so restarting or updating Cue mid-release doesn't ask again.
 pub(crate) fn stand(st: &mut Store, sid: &str) {
-    let at = now_ms();
-    st.release_yes.retain(|y| y.sid != sid && at.saturating_sub(y.at) <= RELEASE_STANDS_MS);
-    st.release_yes.push(Standing { sid: sid.to_string(), at });
+    st.sessions.set_release_yes(sid, now_ms());
 }
 
 /// Whether your yes to session `sid`'s release covers its step of `kinds`: each is a release step (a delete never is).
 pub(crate) fn stands(st: &mut Store, sid: &str, kinds: &[String]) -> bool {
-    let now = now_ms();
-    st.release_yes.retain(|y| now.saturating_sub(y.at) <= RELEASE_STANDS_MS);
-    !kinds.is_empty() && kinds.iter().all(|k| RELEASE_STEPS.contains(&k.as_str())) && st.release_yes.iter().any(|y| y.sid == sid)
+    let at = st.sessions.release_yes(sid);
+    if at == 0 {
+        return false;
+    }
+    let lasts = if holds_release(st, sid) { RELEASE_ITEM_STANDS_MS } else { RELEASE_STANDS_MS };
+    if now_ms().saturating_sub(at) > lasts {
+        st.sessions.set_release_yes(sid, 0);
+        return false;
+    }
+    !kinds.is_empty() && kinds.iter().all(|k| RELEASE_STEPS.contains(&k.as_str()))
 }
 
 /// The Ask me before cards open now for sessions `sids`: (card, its call's input), for your yes said to the Desk's

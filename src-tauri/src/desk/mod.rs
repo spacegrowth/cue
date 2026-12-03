@@ -26,6 +26,7 @@ pub(crate) mod machine_pref;
 pub(crate) mod settings_ask;
 pub(crate) mod plain;
 pub(crate) mod one_way;
+mod shell_words;
 pub(crate) mod test_runs;
 pub mod model;
 pub mod copies;

@@ -90,6 +90,10 @@ An example (the timings left out):
 
 `--promote <version> --dry-run` makes every check a promote makes and changes nothing on GitHub.
 
+Run by a session, a dry run isn't held by Ask me before (it's no release), and neither is `git push --dry-run`. A
+real release asks once: your yes to its first step (the push, or the script) stands for its push, its publish and
+any run again, for as long as that session holds the release item (docs/allow-prompts-2026-12-02.md).
+
 ## One ship a day
 
 A run that ships (`--publish`, `--beta`, `--promote`) reads the releases on GitHub (`gh api …/releases`) and

@@ -62,3 +62,54 @@ fn away_holds_deletes_and_pushes_and_runs_only_what_you_allow_in_order() {
     assert!(ask.told().is_none(), "waits on a card");
     assert_eq!(held(&w, &project).len(), 2, "rm and push held earlier, not answered yet");
 }
+
+/// #1297: a step you allowed that its session never ran doesn't stay a pass for ever: a day on, the same command
+/// is held again. (Dozens of week-old passes sat in the real list.)
+#[test]
+fn an_allowed_step_never_run_stops_being_a_pass_after_a_day() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    new_lead(&w, &project);
+    w.hub().ask_before_set(&project, Some(&["main".into(), "release".into(), "data".into()])).unwrap();
+    let s = w.session(&h).in_folder(w.home());
+    w.hub().desk_away_set(&project, &json!({ "on": true, "until": null, "budget": null, "rules": {} })).unwrap();
+    w.settle();
+    for command in ["rm -rf build", "rm -rf dist"] {
+        assert_eq!(s.guard_bash(command, "main").unwrap().told().unwrap()["behavior"], "deny", "held");
+    }
+    for x in held(&w, &project) {
+        w.hub().desk_held_answer(x["id"].as_str().unwrap(), true).unwrap();
+    }
+    w.settle();
+    w.advance(23 * 60 * 60_000);
+    assert_eq!(s.guard_bash("rm -rf build", "main").unwrap().told().unwrap()["behavior"], "allow", "within the day: its run goes through");
+    w.advance(2 * 60 * 60_000);
+    assert_eq!(s.guard_bash("rm -rf dist", "main").unwrap().told().unwrap()["behavior"], "deny", "a day on: held again");
+}
+
+/// #1297: while you're away a release's first step is held; your Allow there is the one for the whole release.
+#[test]
+fn while_away_one_allow_under_waiting_on_you_covers_the_release() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    w.hub().ask_before_set(&project, Some(&["main".into(), "release".into(), "data".into()])).unwrap();
+    w.settle();
+    super::desk::ends(&w, &l, "ITEM: task | Publish 0.2.0 | done when: it's out\nROUTE: #new -> cue-teams | why: it made the build");
+    w.advance(1000);
+    let s = w.session(&h).in_folder(w.home());
+    w.hub().desk_away_set(&project, &json!({ "on": true, "until": null, "budget": null, "rules": {} })).unwrap();
+    w.settle();
+    assert_eq!(s.guard_bash("git push origin main", "main").unwrap().told().unwrap()["behavior"], "deny", "held");
+    let list = held(&w, &project);
+    assert_eq!(list.len(), 1);
+    w.hub().desk_held_answer(list[0]["id"].as_str().unwrap(), true).unwrap();
+    w.settle();
+    let release = "scripts/release.sh 0.2.0 \"notes\" --publish";
+    for step in ["git push origin main", release, release, "git push origin abc123:main", release] {
+        assert_eq!(s.guard_bash(step, "main").unwrap().told().unwrap()["behavior"], "allow", "{step}");
+        w.advance(20 * 60_000);
+    }
+    assert!(held(&w, &project).is_empty(), "nothing more under Waiting on you");
+    assert_eq!(s.guard_bash("rm -rf dist", "main").unwrap().told().unwrap()["behavior"], "deny", "a delete is still held");
+}

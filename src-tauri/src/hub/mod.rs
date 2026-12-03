@@ -224,8 +224,6 @@ pub(crate) struct Store {
     /// own ask about that same call (said_yes.rs, #1219).
     guard_cards: HashSet<String>,
     said_yes: Vec<said_yes::SaidYes>,
-    /// Your yes to a session's release, standing for its push and publish a while (said_yes.rs, #1296).
-    release_yes: Vec<said_yes::Standing>,
 }
 
 /// The store's part of the window's state, copied out under its lock: the cards and sessions as they are,

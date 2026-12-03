@@ -183,6 +183,10 @@ pub struct Session {
     /// wherever Cue lists them.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub starred_ms: u64,
+    /// You said yes to its release: when; 0 = you didn't. Its push and publish go ahead without another ask for a
+    /// while (hub/said_yes.rs); kept, so a restart of Cue mid-release doesn't ask again.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub release_yes_ms: u64,
     /// You pinned it to the top of a list: since when; 0 = it isn't. Kept, like a star.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub pinned_ms: u64,
