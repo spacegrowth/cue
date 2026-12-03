@@ -1,10 +1,12 @@
 // Settings → Chat → "Bullets with a clock" (#931), off unless you turn it on: a turn's words as bullets, each with
 // when it started on the left; the live one pulses with its running step under it; "N steps ›"
-// opens a bullet's steps as rows. The turn's count sits in a bar at the top while it works, a "Worked …" chip after.
+// opens a bullet's steps as rows. The turn's count sits in a bar at the top while it works; once done, one grey
+// sentence of what it did opens and closes the bullets (#1299), and a one-step reply shows just that step.
 import { test, expect, openDesk } from "./cue.mjs";
 
-/** host-lead at work on #d5: two steps (one failed), what it found, two steps, then one running now. */
-const open = async (page, cue, { bullets = true, working = true, extra = 0, mid = false } = {}) => {
+/** host-lead at work on #d5: two steps (one failed), what it found, two steps, then one running now. `one`: done,
+ *  after a single step. */
+const open = async (page, cue, { bullets = true, working = true, extra = 0, mid = false, one = false } = {}) => {
   await cue.open("desk");
   await cue.override("session_steps", ({ sessionId }, working) => {
     const at = (window.__t0 ||= Date.now());
@@ -19,12 +21,13 @@ const open = async (page, cue, { bullets = true, working = true, extra = 0, mid 
       working ? step("s5", "run", "Running", "cargo test --lib", "", 60, { done: false }) : step("s5", "run", "Ran", "cargo test --lib", "ok", 60),
       ...(working ? [] : [{ t: "say", text: "Fixed: the header centres on its own box now.", at_ms: at - 30000 }]),
     ];
-    return sessionId !== "host" ? { version: 1, turns: [] } : { version: 1, turns: [{ at_ms: at - 120000, prompt: "About #d5 (x): go on", more: 0, items }] };
+    const only = [step("p1", "read", "Read", "shot-0.png", "image", 50), { t: "say", text: "Fixed: the header centres on its own box now.", at_ms: at - 30000 }];
+    return sessionId !== "host" ? { version: 1, turns: [] } : { version: 1, turns: [{ at_ms: at - 120000, prompt: "About #d5 (x): go on", more: 0, items: window.__one ? only : items }] };
   }, working);
   await cue.override("step_detail", ({ ids }) => Object.fromEntries(ids.map((id) => [id, id === "s3"
     ? { full: "/repo/ui/header.js", diff: [["-", "  return box.parent;"], ["+", "  return box;"]], skipped: 0 }
     : { full: `full ${id}`, output: [`out ${id}`], skipped: 0 }])));
-  await page.evaluate(([e, m]) => { window.__t0 ||= Date.now(); window.__extra = e; window.__mid = m; }, [extra, mid]);
+  await page.evaluate(([e, m, o]) => { window.__t0 ||= Date.now(); window.__extra = e; window.__mid = m; window.__one = o; }, [extra, mid, one]);
   await cue.change((st, [bullets, working, mid]) => {
     st.settings = { ...(st.settings || {}), steps: { ...(st.settings?.steps || {}), mode: "line", bullets } };
     Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d5"), { state: working ? "working" : "review", now_on: working, said: [] });
@@ -49,7 +52,7 @@ test("while it works: a bar with the count, a bullet per thing it said, times an
   await expect(bar).toContainText(/Working · \d+:\d\d/);
   await expect(bar).toContainText("5 steps · read 1 file · 1 edit · 3 commands");
   await expect(bar.locator(".bul-bad")).toHaveText("· 1 failed");
-  await expect(bar.locator(".stx-all")).toHaveText("Show all steps");
+  await expect(bar.locator(".stx-all")).toHaveCount(0);
   const rows = turn.locator(".bul-row");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText("First steps");
@@ -85,7 +88,7 @@ test("a click anywhere on a bullet's line opens its steps and closes them again;
   await expect(first.locator(".stx-line")).toHaveCount(0);
 });
 
-test("a bullet's steps open under it, a step opens its diff, and close again; Show all steps opens every bullet", async ({ page, cue }) => {
+test("a bullet's steps open under it, a step opens its diff, and close again", async ({ page, cue }) => {
   const turn = await open(page, cue);
   const live = turn.locator(".bul-row").nth(1);
   await live.locator(".bul-n").click();
@@ -98,19 +101,15 @@ test("a bullet's steps open under it, a step opens its diff, and close again; Sh
   await live.locator(".bul-n").click();
   await expect(live.locator(".stx-line")).toHaveCount(0);
   await expect(live.locator(".bul-run")).toHaveCount(1);
-  await turn.locator(".bul-pin .stx-all").click();
-  await expect(turn.locator(".bul-pin .stx-all")).toHaveText("Hide steps");
-  await expect(turn.locator(".stx-line")).toHaveCount(5);
-  // Rows only: the one step you opened stays open, the rest show no output until clicked.
-  await expect(turn.locator(".stx-detail")).toHaveCount(1);
-  await expect(turn.locator(".stx-diff")).toHaveCount(1);
 });
 
-test("once it's done: a Worked chip with its steps and updates; the reply once; folding leaves only the chip", async ({ page, cue }) => {
+test("once it's done: one grey sentence of what it did; the reply once; a click folds the bullets away and back", async ({ page, cue }) => {
   const turn = await open(page, cue, { working: false });
   const chip = turn.locator(".stx-fold");
-  await expect(chip).toContainText(/Worked 1m 30s · 5 steps · 1 update/);
-  await expect(chip.locator(".bul-bad")).toHaveText("· 1 failed");
+  await expect(chip).toHaveText("Read 1 file, edited 1, ran the tests twice, ran 1 command · 1 failed ⌄");
+  await expect(chip.locator(".bul-bad")).toHaveText("1 failed");
+  await expect(turn.locator(".stx-all")).toHaveCount(0);
+  await expect(turn.getByText(/Worked/)).toHaveCount(0);
   await expect(turn.locator(".bul-pin")).toHaveCount(0);
   await expect(turn.locator(".bul-row")).toHaveCount(2);
   await expect(turn.locator(".bul-row.now")).toHaveCount(0);
@@ -118,6 +117,17 @@ test("once it's done: a Worked chip with its steps and updates; the reply once; 
   await chip.click();
   await expect(turn.locator(".bul-row")).toHaveCount(0);
   await expect(chip).toHaveAttribute("aria-expanded", "false");
+  await expect(chip).toHaveText(/ ›$/);
+  await chip.click();
+  await expect(turn.locator(".bul-row")).toHaveCount(2);
+});
+
+test("a reply of one step shows just that step: no sentence, no bullet", async ({ page, cue }) => {
+  const turn = await open(page, cue, { working: false, one: true });
+  await expect(turn.locator(".stx-line")).toHaveCount(1);
+  await expect(turn.locator(".stx-line")).toContainText("Read shot-0.png");
+  await expect(turn.locator(".stx-fold")).toHaveCount(0);
+  await expect(turn.locator(".bul-row")).toHaveCount(0);
 });
 
 test("opening a bullet's steps low in the chat glides them up into view", async ({ page, cue }) => {

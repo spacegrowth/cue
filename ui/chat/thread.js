@@ -391,6 +391,32 @@ function turnSummary(steps) {
   return [[n("read"), "read %", "file"], [n("search"), "%", "search", "searches"], [n("edit"), "%", "edit"], [n("run"), "%", "command"], [bad, "% failed"]]
     .filter(([c]) => c).map(([c, f, one, many]) => f.replace("%", one ? `${c} ${c === 1 ? one : many || one + "s"}` : c)).join(" · ");
 }
+/** "Read 4 files, edited 3, ran the tests 3 times": what a finished turn did, in one sentence (#1299, option J). A file
+ *  read or edited twice counts once; a run that tests is "the tests", other runs are commands. Failures aren't in it:
+ *  the caller adds them in red. */
+const TEST_RUN = /\b(test|tests|spec|pytest|jest|vitest|playwright|mocha|rspec)\b|run\.sh|cargo t\b|\bcheck\b/i;
+function didSentence(steps) {
+  const of = (k) => steps.filter((x) => x.kind === k);
+  const files = (xs) => new Set(xs.map((x, i) => x.subject || `#${i}`)).size;
+  const n = (c, one, many = `${one}s`) => `${c} ${c === 1 ? one : many}`;
+  const times = (c) => (c === 1 ? "once" : c === 2 ? "twice" : `${c} times`);
+  const runs = of("run"), tests = runs.filter((x) => TEST_RUN.test(`${x.verb} ${x.subject}`)).length;
+  const reads = files(of("read")), edits = files(of("edit"));
+  const parts = [];
+  if (reads) parts.push(`read ${n(reads, "file")}`);
+  // "edited 3" right after "read 4 files": the word files said once.
+  if (edits) parts.push(reads ? `edited ${edits}` : `edited ${n(edits, "file")}`);
+  if (of("search").length) parts.push(`searched ${times(of("search").length)}`);
+  if (tests) parts.push(`ran the tests ${times(tests)}`);
+  if (runs.length - tests) parts.push(`ran ${n(runs.length - tests, "command")}`);
+  if (of("web").length) parts.push(`looked at ${n(of("web").length, "web page")}`);
+  if (of("agent").length) parts.push(`started ${n(of("agent").length, "helper")}`);
+  if (of("ask").length) parts.push(`asked you ${times(of("ask").length)}`);
+  const rest = steps.length - steps.filter((x) => ["read", "edit", "search", "run", "web", "agent", "ask"].includes(x.kind)).length;
+  if (rest) parts.push(parts.length ? `${n(rest, "other step")}` : `took ${n(rest, "step")}`);
+  const s = parts.join(", ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 function stepResult(x) {
   if (!x.done) return `<span class="dot-live"></span>`;
   const m = /^\+(\d+) −(\d+)$/.exec(x.result);

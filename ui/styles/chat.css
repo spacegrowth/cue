@@ -565,6 +565,9 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .bul-pin .bul-sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bul-bad { color: var(--deny); font-weight: 650; }
 .stx-head .bul-bad { margin-left: 4px; flex: none; }
+/* A finished turn's one grey sentence (#1299, option J): "Read 4 files, edited 3, ran the tests 3 times ⌄". */
+.stx-fold.stx-did { font-size: 13px; line-height: 18px; padding: 3px 0; }
+.stx-did .bul-bad { margin-left: 0; font-weight: 500; }
 .bul-row { display: flex; gap: 10px; border-radius: 10px; }
 /* An opened bullet keeps the chat's ground: its steps open under it as rows, as they did before bullets. */
 .bul-l[data-bul-line] { cursor: pointer; }

@@ -49,12 +49,11 @@ function stepsBlock(sid, turn, live, latest, part = { from: -Infinity, to: Infin
  *  it said with the steps that followed it. On the left, when that bullet started (the live one counts up); a bullet
  *  with a failed step gets a red ring; the live bullet pulses with its running step under it. "N steps ›" opens a
  *  bullet's steps as rows (a row opens its output, as ever). The turn's count sits in a bar at the top that stays
- *  in view while it works ("Working · 4:12 · 17 steps · … · 1 failed", Show all steps); once it's done the bar is a
- *  chip ("Worked 6m 18s · 22 steps · 9 updates"), and a folded turn keeps only that chip. */
+ *  in view while it works ("Working · 4:12 · 17 steps · … · 1 failed"); once it's done it's one grey sentence of what
+ *  it did ("Read 4 files, edited 3, ran the tests 3 times ⌄", #1299) that opens and closes the bullets, and a turn of
+ *  one step is just that step. */
 const stepsBullets = () => !!state.settings?.steps?.bullets;
-const bulletOpen = new Map();   // "sid|turn|bullet" -> open? (your choice over the turn's Show all steps)
-/** "6m 18s", "40s": how long a finished turn worked. */
-const workedFor = (ms) => { const s = Math.max(0, Math.round(ms / 1000)), m = Math.floor(s / 60); return m ? (s % 60 ? `${m}m ${s % 60}s` : `${m}m`) : `${s}s`; };
+const bulletOpen = new Map();   // "sid|turn|bullet" -> open? (your choice over Settings → Steps "Everything")
 /** A turn's items as bullets: each thing it said starts one, its steps follow; steps before it said anything are a
  *  bullet of their own ("First steps"). */
 function bulletGroups(items) {
@@ -71,12 +70,19 @@ function bulletsBlock(sid, turn, { live, open, all, key, bk, items, steps, first
   const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const stepsWord = `${steps.length}${turn.more ? "+" : ""} step${steps.length === 1 ? "" : "s"}`;
   const failed = bad ? `<span class="bul-bad">· ${bad} failed</span>` : "";
-  const allBtn = `<button class="stx-all" data-turn-all="${esc(key)}">${all ? "Hide steps" : "Show all steps"}</button>`;
   const rest = turnSummary(steps).replace(/(^| · )\d+ failed$/, "");
-  const end = turn.items.at(-1)?.at_ms ?? turn.at_ms;
+  // A finished turn of one step (#1299, option J): just that step, no line over it; what it said stays in view.
+  if (!live && steps.length === 1 && !turn.more) {
+    const body = items.map(([x, i]) => (x.t === "say"
+      ? `<div class="stx-say msg" data-key="${esc(itemKey(turn, x, i))}">${md(say ? say(x.text) : x.text)}</div>`
+      : `<div class="stx-steps" data-key="run:${esc(x.id)}">${stepLine(sid, x, all, plain)}</div>`)).join("");
+    return body || fold ? `<div class="stx bul" data-key="${esc(bk)}">${body}${fold}</div>` : "";
+  }
+  // Done: one grey sentence of what it did (#1299, option J); a click opens or closes its bullets. No "Show all steps":
+  // each bullet's "N steps" opens its own.
   const head = !first ? "" : live
-    ? `<div class="stx-head bul-pin" data-key="head"><span class="dot-live"></span><b>Working · <span data-clock="${turn.at_ms}">${clockText(now() - turn.at_ms)}</span></b><span class="bul-sum">· ${stepsWord}${rest ? ` · ${esc(rest)}` : ""}</span>${failed}${allBtn}</div>`
-    : `<div class="stx-head" data-key="head"><button class="stx-fold" data-turn-fold="${esc(key)}" data-open="${open ? 1 : 0}" aria-expanded="${open}"><span class="stx-tri">${open ? "▾" : "▸"}</span><b>Worked ${esc(workedFor(end - turn.at_ms))}</b><span class="stx-sum"> · ${stepsWord} · ${many(groups.filter((g) => g.say).length, "update")}</span>${failed}</button>${open ? allBtn : ""}</div>`;
+    ? `<div class="stx-head bul-pin" data-key="head"><span class="dot-live"></span><b>Working · <span data-clock="${turn.at_ms}">${clockText(now() - turn.at_ms)}</span></b><span class="bul-sum">· ${stepsWord}${rest ? ` · ${esc(rest)}` : ""}</span>${failed}</div>`
+    : `<div class="stx-head" data-key="head"><button class="stx-fold stx-did" data-turn-fold="${esc(key)}" data-open="${open ? 1 : 0}" aria-expanded="${open}"><span class="stx-sum">${esc(didSentence(steps))}${bad ? ` · <span class="bul-bad">${bad} failed</span>` : ""} ${open ? "⌄" : "›"}</span></button></div>`;
   if (!live && !open) return head || fold ? `<div class="stx bul" data-key="${esc(bk)}">${head}${fold}</div>` : "";
   const rows = groups.map((g, n) => {
     const gk = `${key}|${g.say ? g.say[0].at_ms : g.steps[0]?.id ?? n}`;
