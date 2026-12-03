@@ -37,6 +37,12 @@ pub(super) fn answered(st: &mut Store, id: &str, d: &Decision) {
     note(st, &sid, &tool, &input);
 }
 
+/// The Ask me before cards open now for sessions `sids`: (card, its call's input), for your yes said to the Desk's
+/// lead (desk/hub/away/yes_by_lead.rs, #1293).
+pub(crate) fn open_cards_of(st: &Store, sids: &[&str]) -> Vec<(String, Value)> {
+    st.items.iter().filter(|i| st.guard_cards.contains(&i.id) && sids.contains(&i.origin.session_id.as_str())).map(|i| (i.id.clone(), i.tool_input.clone())).collect()
+}
+
 /// Your yes to session `sid`'s call (`tool`, `input`), kept a little while.
 pub(crate) fn note(st: &mut Store, sid: &str, tool: &str, input: &Value) {
     let at = now_ms();

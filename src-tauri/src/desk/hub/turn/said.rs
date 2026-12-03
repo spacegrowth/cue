@@ -153,6 +153,7 @@ fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(Str
         Line::Note { id, text } => {
             let id = st.desk.canon(&id);
             if crate::desk::hub::turn::heard::sent_once(st, r.lsid, &format!("note|{id}|{}", text.trim())) {
+                allow_on_your_word(st, project, &by, &id, now, fx);
                 r.answers.extend(note(st, project, &by, &id, &text, now, fx).err());
             }
         }
@@ -235,7 +236,17 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
         }
         Line::Finding { aim, text } => r.answers.push(crate::desk::tell::finding_said(st, project, name, lsid, &aim, &text, now, fx)),
         Line::Disagree { to, item, text } => r.answers.push(crate::desk::escalate::disagree_said(st, project, name, lsid, &to, item, &text, now, fx)),
-        Line::Answer { id, text } => cleanup_said(st, project, &by, &id, Some(text), now, fx, &mut r.answers),
+        Line::Answer { id, text } => {
+            let canon = st.desk.canon(&id);
+            if allow_on_your_word(st, project, &by, &canon, now, fx) {
+                // Your yes was what it answered: no "nothing to answer" for it when no other question waits.
+                let mut told = Vec::new();
+                cleanup_said(st, project, &by, &id, Some(text), now, fx, &mut told);
+                r.answers.extend(told.into_iter().filter(|t| !t.starts_with("No question from")));
+            } else {
+                cleanup_said(st, project, &by, &id, Some(text), now, fx, &mut r.answers);
+            }
+        }
         Line::Lands { part, to, steps, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part, to, steps, why, way: None }),
         Line::LandsWay { change, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part: format!("way {}", change.name), to: change.what.clone(), steps: vec![], why, way: Some(change) }),
         Line::Install => fx.install.push((project.to_string(), lsid.to_string())),
@@ -464,6 +475,24 @@ fn lead_calls(st: &mut Store, project: &str, by: &By, text: &str, back: Vec<(Str
     if !back.is_empty() {
         st.desk.run.away_asked.entry(by.sid.to_string()).or_default().extend(back);
     }
+}
+
+/// The lead passed your message on to item `id` (ANSWER or NOTE): the Ask me before steps its holder waits on that your
+/// words say yes to go ahead, a step on the item quoting you (#1293, desk/hub/away/yes_by_lead.rs). Whether any did.
+fn allow_on_your_word(st: &mut Store, project: &str, by: &By, id: &str, now: u64, fx: &mut Effects) -> bool {
+    if st.desk.item(id).is_none_or(|i| i.project != project) {
+        return false;
+    }
+    let Some(a) = crate::desk::hub::away::yes_by_lead::allowed_by_you(st, by.sid, id) else { return false };
+    let quoted = crate::desk::hub::stall::unstick::quoted(&a.said);
+    decide(st, project, Some(id.to_string()), by.name, by.sid, &format!("Allowed #{id}'s held step on your word: {quoted}"), "", now, fx);
+    if let Some(d) = st.desk.decisions.last_mut() {
+        d.undo = "none".into();
+        d.act = "allow".into();
+    }
+    fx.items.push(id.to_string());
+    fx.allowed.push((a.cards, a.held));
+    true
 }
 
 /// The lead's ANSWER (Some) or PASS (None) on item `id`'s landing clean-up question (desk/hub/lead/cleanup.rs); told when

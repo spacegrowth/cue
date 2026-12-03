@@ -4,3 +4,4 @@ pub(crate) mod away;
 pub(crate) mod away_log;
 pub(crate) mod pause;
 pub(crate) mod away_holds;
+pub(crate) mod yes_by_lead;

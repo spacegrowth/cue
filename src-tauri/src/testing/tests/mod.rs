@@ -16,6 +16,7 @@ mod desk_isolation;
 mod desk_feed;
 mod desk_check_line;
 mod desk_held;
+mod desk_yes_by_lead;
 mod desk_pause;
 mod desk_delivery;
 mod desk_sending_restart;

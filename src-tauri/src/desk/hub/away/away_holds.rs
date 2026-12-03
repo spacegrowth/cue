@@ -85,6 +85,18 @@ pub(crate) fn held_view(st: &Store, desk: &str) -> Value {
     Value::Array(list)
 }
 
+/// Steps held for sessions `sids` not answered yet: (id, its kinds), oldest first (#1293).
+pub(crate) fn unanswered_of(sids: &[&str]) -> Vec<(String, Vec<String>)> {
+    all()
+        .into_iter()
+        .filter(|h| sids.contains(&str_of(h, "sid")) && str_of(h, "answer").is_empty())
+        .map(|h| {
+            let kinds = h.get("kinds").and_then(Value::as_array).map(|a| a.iter().filter_map(|k| k.as_str().map(str::to_string)).collect()).unwrap_or_default();
+            (str_of(&h, "id").to_string(), kinds)
+        })
+        .collect()
+}
+
 impl Hub {
     /// Ask me before's step from `origin`, held instead of asked: let through when you allowed this very command
     /// (once), held when its Desk is away. None: asked as usual on a card.

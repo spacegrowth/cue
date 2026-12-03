@@ -80,6 +80,8 @@ pub(crate) struct Effects {
     pub(crate) bands: Vec<crate::desk::tell::Band>,
     /// Questions to the user when Desks' leads can't settle it (#540, desk/escalate.rs), each on all its Desks.
     pub(crate) to_user: Vec<crate::desk::escalate::ToUser>,
+    /// Ask me before steps your yes to the lead allows (#1293, desk/hub/away/yes_by_lead.rs): (cards, steps held away).
+    pub(crate) allowed: Vec<(Vec<String>, Vec<String>)>,
 }
 
 
@@ -736,6 +738,9 @@ impl Hub {
             self.later(0, move |h| crate::desk::hub::landing::install_shown::lead_install(h, &desk));
         }
         self.desk_pause_and_cleanup(fx.pause, fx.cleanup);
+        for (cards, held) in fx.allowed {
+            self.desk_allow_on_your_word(cards, held);
+        }
     }
 
     /// `desk_done`'s words between sessions and leads, each sent a moment later: `to_lead`, a session's TO LEAD lines,
@@ -894,7 +899,7 @@ impl Hub {
 
 /// Whether a change left nothing for `desk_done` to do.
 fn left_nothing(fx: &Effects) -> bool {
-    fx.items.is_empty() && fx.said.is_empty() && fx.dropped.is_empty() && fx.decisions.is_empty() && fx.sends.is_empty() && fx.asks.is_empty() && fx.lands.is_empty() && fx.news.is_empty() && fx.starts.is_empty() && fx.joined.is_empty() && fx.uses.is_empty() && fx.stopped.is_empty() && fx.trees_gone.is_empty() && fx.closes.is_empty() && fx.on_main.is_empty() && fx.cleanup.is_empty() && !fx.land && fx.pause.is_empty() && fx.install.is_empty() && fx.to_lead.is_empty() && fx.holds.is_empty() && fx.tells.is_empty() && fx.bands.is_empty() && fx.to_user.is_empty()
+    fx.items.is_empty() && fx.said.is_empty() && fx.dropped.is_empty() && fx.decisions.is_empty() && fx.sends.is_empty() && fx.asks.is_empty() && fx.lands.is_empty() && fx.news.is_empty() && fx.starts.is_empty() && fx.joined.is_empty() && fx.uses.is_empty() && fx.stopped.is_empty() && fx.trees_gone.is_empty() && fx.closes.is_empty() && fx.on_main.is_empty() && fx.cleanup.is_empty() && !fx.land && fx.pause.is_empty() && fx.install.is_empty() && fx.to_lead.is_empty() && fx.holds.is_empty() && fx.tells.is_empty() && fx.bands.is_empty() && fx.to_user.is_empty() && fx.allowed.is_empty()
 }
 
 /// Steps whose message goes now, by the send that carries it; the rest Cue keeps (a paused Desk, an item waiting
