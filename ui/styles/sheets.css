@@ -78,6 +78,10 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-qa-q { flex: none; width: 150px; font-size: var(--type-small); line-height: 1.55; font-weight: 600; color: var(--muted); }
 .ld-qa-a { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .ld-qa-t { font-size: var(--type-body); line-height: 1.45; color: var(--ink); }
+/* The commands a row's sentence names (#1274): a code block, a line each cut to it; tapped, each shown whole. */
+.ld-qa-code { display: flex; flex-direction: column; gap: 2px; align-self: stretch; box-sizing: border-box; min-width: 0; width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-qp); background: var(--panel-2); color: var(--ink); text-align: left; cursor: pointer; }
+.ld-qa-cmd { display: block; min-width: 0; font: var(--type-small)/1.5 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ld-qa-code.open .ld-qa-cmd { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ld-qa-ch { display: flex; flex-direction: column; gap: 6px; }
 .ld-qa-ch .ld-q { padding: 0; border: 0; }
 .ld-qa-ch > .ld-seg { align-self: flex-start; max-width: 100%; }

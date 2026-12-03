@@ -108,6 +108,7 @@ tests/release/test_runner_lock.test.sh run tests/release/test_runner_lock.test.s
 set desk-window = desk-* screens
 ui/desk/**                           window @desk-window
 ui/lands.js                          window @desk-window
+ui/lands_steps.js                    window @desk-window
 ui/styles/desk-*.css                 window @desk-window
 tests/ui/specs/desk.mjs              window desk-*
 ui/mini.js                           window mini screens
@@ -152,6 +153,7 @@ src-tauri/src/desk/hub/landing/push_check.rs   rust @land
 src-tauri/src/desk/hub/landing/push_main.rs    rust @land
 src-tauri/src/desk/hub/landing/clear_land.rs   rust desk_clear_land desk_land
 src-tauri/src/desk/lands.rs                    rust @land
+src-tauri/src/desk/plain.rs                    rust desk_lands desk_lands_on
 # landing: the install after it
 src-tauri/src/desk/hub/landing/install.rs      rust @install
 src-tauri/src/desk/hub/landing/install_pick.rs rust @install desk_full_run

@@ -3,14 +3,67 @@
 //! subject and a full-sentence answer (#1263), the lead's hello on a new Desk, and which changes send work off this Mac (to GitHub, or a deploy) and so wait for your yes. Every other
 //! change the lead makes for you applies at once, with Undo.
 
-use crate::desk::lands::{step_name, Lands};
+use crate::desk::lands::{step_name, step_run, Lands};
+
+/// A command short enough to say as it is in a sentence ("npm test"); a longer one is named by the scripts it runs.
+const SAY_AS_IS: usize = 24;
+
+/// A step as a sentence names it (#1274): its own name; else a short command as it is; else the scripts it runs,
+/// "node scripts/check-window.mjs … tests/html_escape.test.js" as "check window and html escape"; else "your command".
+/// Never a long command: that shows under the sentence, folded (ui/lands.js).
+pub fn step_plain(step: &str) -> String {
+    let run = step_run(step);
+    if step_name(step) != run {
+        return step_name(step).to_string();
+    }
+    if run.chars().count() <= SAY_AS_IS {
+        return run.to_string();
+    }
+    let scripts = step_scripts(run);
+    if scripts.is_empty() { step_program(run) } else { and_list(&scripts, "and") }
+}
+
+/// A long command with no script named: the program it starts, and its first plain word ("cargo test --workspace …"
+/// as "cargo test", "./node_modules/.bin/esbuild ui/app.js" as "esbuild"). Settings set first (`A=1 make`) are skipped.
+fn step_program(run: &str) -> String {
+    let mut words = run.split_whitespace().skip_while(|w| w.contains('='));
+    let prog = words.next().map(|w| w.rsplit('/').next().unwrap_or(w)).unwrap_or("").trim_matches(|c: char| !c.is_alphanumeric());
+    if prog.is_empty() {
+        return "command".into();
+    }
+    match words.next() {
+        Some(w) if w.chars().all(|c| c.is_ascii_lowercase() || c == ':' || c == '-') && w.starts_with(|c: char| c.is_ascii_lowercase()) => format!("{prog} {w}"),
+        _ => prog.to_string(),
+    }
+}
+
+/// The scripts a command runs, by name, in order and once each: a word with scripts/, tests/ or bin/ in its path,
+/// named by its file up to the first dot, its dashes and underscores as spaces ("check-window.mjs": "check window").
+/// ui/lands.js landsStepGuess reads them the same way.
+fn step_scripts(run: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for word in run.split(|c: char| c.is_whitespace() || "\"'=;&|()".contains(c)) {
+        let parts: Vec<&str> = word.split('/').collect();
+        let Some(at) = parts.iter().position(|p| matches!(*p, "scripts" | "tests" | "bin")) else { continue };
+        let Some(file) = parts.last().filter(|_| at + 1 < parts.len()) else { continue };
+        let stem = file.split('.').next().unwrap_or("");
+        if !stem.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        let name = stem.replace(['-', '_'], " ").split_whitespace().collect::<Vec<_>>().join(" ");
+        if !name.is_empty() && !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    out
+}
 
 /// The check's step names, joined plainly: "build, lint and npm test". "" when it checks nothing.
 fn check_names(l: &Lands) -> String {
     if l.check != "command" {
         return String::new();
     }
-    let names: Vec<String> = l.check_steps.iter().map(|s| step_name(s).to_string()).filter(|s| !s.is_empty()).collect();
+    let names: Vec<String> = l.check_steps.iter().map(|s| step_plain(s)).filter(|s| !s.is_empty()).collect();
     and_list(&names, "and")
 }
 
@@ -64,7 +117,7 @@ fn then_words(l: &Lands) -> String {
         return String::new();
     }
     let mut parts: Vec<String> = vec![];
-    let own: Vec<String> = l.plain_after().iter().filter(|s| !s.to_ascii_lowercase().contains("deploy")).map(|s| step_name(s).to_string()).collect();
+    let own: Vec<String> = l.plain_after().iter().filter(|s| !s.to_ascii_lowercase().contains("deploy")).map(|s| step_plain(s)).collect();
     if !own.is_empty() {
         parts.push(format!("runs {}", and_list(&own, "and")));
     }
@@ -297,6 +350,21 @@ mod tests {
         assert_eq!(a[2].2, "Only once you say yes, each time.");
         assert_eq!(a[3].2, "Nothing. It doesn't stop to ask.");
         assert_eq!(answers(&repo(), "next", &[], "")[2].2, "Never. Finished work stays on next.");
+    }
+
+    #[test]
+    fn a_long_command_is_named_by_its_scripts_never_said_whole() {
+        // This repository's own window check, saved with no name (#1274).
+        let long = r#"d="$TMPDIR/cue-landcheck"; git worktree remove --force "$d" 2>/dev/null; git worktree add --detach "$d" HEAD && ln -s "$PWD/node_modules" "$d/node_modules" && node scripts/check-window.mjs "$d" && sh -c 'cd "$1" && node tests/html_escape.test.js' _ "$d"; rc=$?; git worktree remove --force "$d"; exit $rc"#;
+        let mut l = repo();
+        l.check_steps = vec![long.into()];
+        assert_eq!(answers(&l, "", &[], "")[0].2, "Cue runs your check window and html escape. If it fails, the item goes back to be fixed.");
+        assert_eq!(step_plain("[Window loads] node scripts/check-window.mjs ."), "Window loads");
+        assert_eq!(step_plain("npm test"), "npm test");
+        assert_eq!(step_plain("cargo test --workspace --all-features -- --nocapture"), "cargo test");
+        l.after = "command";
+        l.after_steps = vec!["./node_modules/.bin/esbuild ui/app.js --bundle --minify --outfile=dist/app.js".into()];
+        assert_eq!(answers(&l, "", &[], "")[1].2, "Its changes are added to your project. Then Cue runs esbuild. You check it under Waiting on you.");
     }
 
     #[test]

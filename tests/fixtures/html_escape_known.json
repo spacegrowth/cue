@@ -1635,7 +1635,7 @@
  "ui/lands.js mac": 1,
  "ui/lands.js miss": 1,
  "ui/lands.js more": 1,
- "ui/lands.js n": 7,
+ "ui/lands.js n": 6,
  "ui/lands.js name(-1, w.base)": 1,
  "ui/lands.js name(n, x.name)": 1,
  "ui/lands.js now === k": 1,
