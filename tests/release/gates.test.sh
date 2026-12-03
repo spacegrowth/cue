@@ -141,7 +141,7 @@ release 0.2.0 "Notes." --publish --dry-run
 refused; says "the ui tests gate failed: not releasing"; not_called "tests/run.sh e2e"
 done_case
 
-start "a Desk bug failing end to end stops the release (strict here, advisory only in the full run)"
+start "a Desk bug failing end to end stops the release (no Docker stops it too, unlike in the full run)"
 export STUB_FAILS=desk-e2e
 release 0.2.0 "Notes." --beta --dry-run
 refused; says "FAILED  desk e2e"; says "the desk e2e gate failed: not releasing"; not_called "tests/run.sh soak"

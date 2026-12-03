@@ -79,7 +79,7 @@ run_gates() {
   run_gate "ui tests" tests/run.sh ui
   run_gate "e2e tests" tests/run.sh e2e
   # The Desk's bugs end to end on a Linux machine in Docker (docs/dev/desk-e2e.md): strict here, any bug that fails
-  # (or no Docker) stops the release. In the full run it's only advisory.
+  # (or no Docker) stops the release. In the full run a failing bug fails the run too, but no Docker only skips it.
   run_gate "desk e2e" tests/run.sh desk-e2e
   run_gate "soak $SOAK_MINUTES min" tests/run.sh soak "$SOAK_MINUTES"
 }

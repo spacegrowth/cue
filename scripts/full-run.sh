@@ -26,10 +26,11 @@
 # The checkout it was started from is never touched beyond having that worktree added to it.
 #
 # The steps, in order, each timed, each with its own log: build, code check, rust tests, node tests, window tests, desk e2e.
-# desk e2e (scripts/test-desk-e2e.sh: the Desk's bugs on a Linux machine in Docker, docs/dev/desk-e2e.md) is advisory:
-# its step says what failed, but it never makes the run fail, is never in `failed` or `tail`, and is never searched
-# for a culprit. Without Docker it is skipped, and its step's note says why. However it ends (stopped at the step
-# limit too), the test containers it left are removed after it (end_desk_e2e).
+# desk e2e (scripts/test-desk-e2e.sh: the Desk's bugs on a Linux machine in Docker, docs/dev/desk-e2e.md) fails the
+# run as any step does: each failing check is in `failed` as "#<bug> <test's name, or no check>" (the step's name when
+# it failed naming none), run once more and searched for a culprit like a test. Without Docker it is skipped, which
+# doesn't fail the run, and its step's note says why. However it ends (stopped at the step limit too), the test
+# containers it left are removed after it (end_desk_e2e).
 # A test step that runs past CUE_FULL_RUN_STEP_LIMIT seconds (30 minutes) is stopped, and what never ended fails;
 # one Rust test or node test file that runs past CUE_FULL_RUN_TEST_LIMIT seconds (5 minutes) is stopped and fails,
 # and the rest of its step runs on without it.
@@ -48,10 +49,11 @@
 #   at, since       the commits, in full (since: null when not given)
 #   passed          true when every step passed
 #   started, ended  milliseconds since 1970
-#   steps           [{name, ok, secs, log}] for each step that ran; an advisory one (desk e2e) also has advisory: true,
-#                   failed (what failed in it, "#<bug> <test's name, or no check>") and note ("skipped: <why>",
-#                   "failed: <why>" when it failed naming no bug, "stopped after <n> minutes", or "")
-#   failed          names: Rust tests, node test files, spec files, or a step's name when it names nothing
+#   steps           [{name, ok, secs, log}] for each step that ran; desk e2e's also has failed (what failed in it,
+#                   "#<bug> <test's name, or no check>"), note ("skipped: <why>", "failed: <why>" when it failed naming
+#                   no bug, "stopped after <n> minutes", or "") and, when it couldn't run here, skipped: true
+#   failed          names: Rust tests, node test files, spec files, desk e2e checks ("#<bug> <test's name>"), or a
+#                   step's name when it names nothing
 #   culprit         {commit, subject}, or null
 #   culprit_note    why there is no culprit, or what else to know about it
 #   flaky           the names of `failed` that passed when run once more: they fail only sometimes
@@ -231,7 +233,7 @@ step_node() {
 # one, and then every run's window tests failed before any started ("is already used").
 free_port() { node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })'; }
 step_window() { CUE_UI_PORT="${CUE_UI_PORT:-$(free_port)}" npx playwright test -c tests/ui/playwright.config.mjs "$@"; }
-# The Desk's bugs end to end (advisory). Status 3, with a last line "desk e2e: not run: <why>": it couldn't run here.
+# The Desk's bugs end to end. Status 3, with a last line "desk e2e: not run: <why>": it couldn't run here.
 step_desk_e2e() {
   [ -x scripts/test-desk-e2e.sh ] || { echo "desk e2e: not run: no scripts/test-desk-e2e.sh at this commit"; return 3; }
   login_path
@@ -287,7 +289,7 @@ STEPS_JSON=""      # the result's steps, as they end
 FIRST_FAILED_LOG=""
 BUILD_OK=1
 FAILED=()          # every name that failed, as the result lists them
-F_RUST=() F_NODE=() F_SPEC=() F_STEPS=()   # the same, by how each is run again
+F_RUST=() F_NODE=() F_SPEC=() F_DESK=() F_STEPS=()   # the same, by how each is run again
 
 # Before each step: a run whose caller is gone, with a call for a later commit of its line waiting, stops there
 # (no result file, exit 2): nobody would read its result and the later one covers it.
@@ -443,8 +445,21 @@ run_round() {
 
 # A step's function run in the copy, its output in log `$1`, then the function and its arguments; its status. A test
 # step runs in rounds (run_round): one test past TEST_LIMIT ends a round, and the next runs what hadn't run yet. A
-# step with a test stopped so fails, whatever its last round says.
+# step with a test stopped so fails, whatever its last round says. The desk e2e step is told it is the full run's own
+# (scripts/test-desk-e2e.sh refuses to run beside a full run otherwise), and its left containers go after it.
 run_limited() {
+  local status
+  if [ "$2" = step_desk_e2e ]; then
+    export CUE_FULL_RUN_STEP=desk-e2e
+    run_limited_rounds "$@"
+    status=$?
+    unset CUE_FULL_RUN_STEP
+    (cd "$TREE" && end_desk_e2e) >>"$1" 2>&1 9>&- </dev/null
+    return "$status"
+  fi
+  run_limited_rounds "$@"
+}
+run_limited_rounds() {
   local log="$1" t0=$SECONDS status stopped=0
   shift
   case "$1" in
@@ -488,31 +503,36 @@ names_spec() { LC_ALL=C grep -E '^ +[0-9]+\) ' "$1" | LC_ALL=C grep -oE '[^ ]+\.
 # What the desk e2e table says failed (scripts/test-desk-e2e.sh's "  #<bug>  FAIL  <what>"), one a line: "#<bug> <what>".
 names_desk_e2e() { LC_ALL=C sed -n 's/^  #\([0-9]*\)  FAIL  \(.*\)$/#\1 \2/p' "$1"; }
 
-# An advisory step: run and recorded as run_step does, with what failed in it and a note, but never counted as the
-# run failing. `$1` its name, `$2` its log's name, then its function. Its status 3: it couldn't run here (skipped).
-run_advisory() {
-  local name="$1" log="$LOGS/$2.log" t0=$SECONDS status ok=false note="" why="" failed="" n
-  shift 2
+# The desk e2e step: run and recorded as run_step does, with what failed in it and a note. What fails in it fails the
+# run: its checks go to F_DESK ("#<bug> <test's name, or no check>"), or the step's name to F_STEPS when it failed
+# naming none. Its status 3: it couldn't run here (no Docker): skipped, which doesn't fail the run.
+run_desk_e2e() {
+  local name="desk e2e" log="$LOGS/desk-e2e.log" t0=$SECONDS status ok=false skipped="" note="" why="" failed="" n
   stop_if_stale
   echo "full-run: ${name}…" >&2
-  # The step knows it is the full run's own (scripts/test-desk-e2e.sh refuses to run beside a full run otherwise).
-  export CUE_FULL_RUN_STEP=desk-e2e
-  run_limited "$log" "$@"
+  run_limited "$log" step_desk_e2e
   status=$?
-  unset CUE_FULL_RUN_STEP
-  (cd "$TREE" && end_desk_e2e) >>"$log" 2>&1 9>&- </dev/null
   case "$status" in
     0) ok=true ;;
-    3) why="$(LC_ALL=C sed -n 's/^desk e2e: not run: //p' "$log" | tail -n 1)"; note="skipped${why:+: $why}" ;;
+    3) why="$(LC_ALL=C sed -n 's/^desk e2e: not run: //p' "$log" | tail -n 1)"; note="skipped${why:+: $why}"; skipped=',"skipped":true' ;;
     124) note="stopped after $((STEP_LIMIT / 60)) minutes" ;;
   esac
-  while IFS= read -r n; do [ -n "$n" ] && failed="$failed${failed:+,}$(json "$n")"; done < <(names_desk_e2e "$log")
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    failed="$failed${failed:+,}$(json "$n")"; F_DESK+=("$n")
+  done < <(names_desk_e2e "$log")
   # Failed with no bug named (cue-host or the image didn't build, cargo test failed): its "failed: <why>" line.
   if [ "$status" = 1 ] && [ -z "$failed" ]; then
     why="$(LC_ALL=C sed -n 's/^desk e2e: failed: //p' "$log" | tail -n 1)"; note="failed${why:+: $why}"
   fi
-  STEPS_JSON="$STEPS_JSON${STEPS_JSON:+,}{\"name\":$(json "$name"),\"ok\":$ok,\"advisory\":true,\"secs\":$((SECONDS - t0)),\"log\":$(json "$log"),\"failed\":[$failed],\"note\":$(json "$note")}"
-  [ "$ok" = true ] || echo "full-run: $name ${note:-FAILED} (advisory: the run doesn't fail for it; see $log)" >&2
+  if [ "$status" != 0 ] && [ "$status" != 3 ] && [ -z "$failed" ]; then F_STEPS+=("$name"); fi
+  STEPS_JSON="$STEPS_JSON${STEPS_JSON:+,}{\"name\":$(json "$name"),\"ok\":$ok$skipped,\"secs\":$((SECONDS - t0)),\"log\":$(json "$log"),\"failed\":[$failed],\"note\":$(json "$note")}"
+  if [ "$status" = 3 ]; then
+    echo "full-run: $name $note (the run doesn't fail for it; see $log)" >&2
+  elif [ "$ok" != true ]; then
+    echo "full-run: $name FAILED${note:+ ($note)} (see $log)" >&2
+    [ -n "$FIRST_FAILED_LOG" ] || FIRST_FAILED_LOG="$log"
+  fi
 }
 
 FLAKY=()           # what failed and then passed when run once more
@@ -546,12 +566,12 @@ if run_step "build" build step_build; then
     while IFS= read -r n; do [ -n "$n" ] && F_SPEC+=("$n"); done < <(names_spec "$LOGS/window.log")
     [ ${#F_SPEC[@]} -gt 0 ] || F_STEPS+=("window tests")
   fi
-  run_advisory "desk e2e" desk-e2e step_desk_e2e
+  run_desk_e2e
 else
   BUILD_OK=0
   F_STEPS+=("build")
 fi
-FAILED=(${F_STEPS[@]+"${F_STEPS[@]}"} ${F_RUST[@]+"${F_RUST[@]}"} ${F_NODE[@]+"${F_NODE[@]}"} ${F_SPEC[@]+"${F_SPEC[@]}"})
+FAILED=(${F_STEPS[@]+"${F_STEPS[@]}"} ${F_RUST[@]+"${F_RUST[@]}"} ${F_NODE[@]+"${F_NODE[@]}"} ${F_SPEC[@]+"${F_SPEC[@]}"} ${F_DESK[@]+"${F_DESK[@]}"})
 
 if [ ${#FAILED[@]} -eq 0 ]; then
   write_result true null "" || die "couldn't write $OUT"
@@ -568,11 +588,19 @@ run_in_copy() {
   stop_if_stale
   run_limited "$log" "$@"
 }
+# run_in_copy at another commit than --at: a desk e2e that couldn't run there (status 3: that commit has no
+# scripts/test-desk-e2e.sh) doesn't fail there.
+run_in_copy_there() {
+  run_in_copy "$@"
+  local status=$?
+  if [ "$status" = 3 ] && [ "$2" = step_desk_e2e ]; then return 0; fi
+  return "$status"
+}
 
 step_fn() {
   case "$1" in
     build) echo step_build ;; "code check") echo step_check ;; "rust tests") echo step_rust ;;
-    "node tests") echo step_node ;; "window tests") echo step_window ;;
+    "node tests") echo step_node ;; "window tests") echo step_window ;; "desk e2e") echo step_desk_e2e ;;
   esac
 }
 
@@ -590,13 +618,14 @@ fails_at() {
   log="$LOGS/find-$short"
   move_copy "$1" >"$log-copy.log" 2>&1 || return 2
   for s in ${F_STEPS[@]+"${F_STEPS[@]}"}; do
-    run_in_copy "$log-${s%% *}.log" "$(step_fn "$s")" || bad=1
+    run_in_copy_there "$log-${s%% *}.log" "$(step_fn "$s")" || bad=1
   done
   for n in ${F_NODE[@]+"${F_NODE[@]}"}; do if in_commit "$1" "$n"; then node+=("$n"); fi; done
   for n in ${F_SPEC[@]+"${F_SPEC[@]}"}; do if in_commit "$1" "$n"; then spec+=("$n"); fi; done
   if [ ${#F_RUST[@]} -gt 0 ]; then run_in_copy "$log-rust.log" step_rust "${F_RUST[@]}" || bad=1; fi
   if [ ${#node[@]} -gt 0 ]; then run_in_copy "$log-node.log" step_node "${node[@]}" || bad=1; fi
   if [ ${#spec[@]} -gt 0 ]; then run_in_copy "$log-window.log" step_window "${spec[@]}" || bad=1; fi
+  if [ ${#F_DESK[@]} -gt 0 ]; then run_in_copy_there "$log-desk-e2e.log" step_desk_e2e || bad=1; fi
   [ "$bad" = 1 ]
 }
 
@@ -635,6 +664,11 @@ run_again() {
     run_in_copy "$LOGS/again-window.log" step_window "${F_SPEC[@]}"; status=$?
     STILL=("${F_SPEC[@]}"); still_failing "$status" "$LOGS/again-window.log" names_spec; F_SPEC=(${STILL[@]+"${STILL[@]}"}); FLAKY+=(${PASSED[@]+"${PASSED[@]}"})
   fi
+  # The whole desk e2e once more (its checks can't be run one by one): the checks that pass now fail only sometimes.
+  if [ ${#F_DESK[@]} -gt 0 ]; then
+    run_in_copy "$LOGS/again-desk-e2e.log" step_desk_e2e; status=$?
+    STILL=("${F_DESK[@]}"); still_failing "$status" "$LOGS/again-desk-e2e.log" names_desk_e2e; F_DESK=(${STILL[@]+"${STILL[@]}"}); FLAKY+=(${PASSED[@]+"${PASSED[@]}"})
+  fi
 }
 
 # What still fails, run at --since: what fails there too failed before this batch, goes to BEFORE and is searched
@@ -646,7 +680,7 @@ drop_failing_before() {
   log="$LOGS/since"
   move_copy "$SINCE_FULL" >"$log-copy.log" 2>&1 || return 2
   for s in ${F_STEPS[@]+"${F_STEPS[@]}"}; do
-    if run_in_copy "$log-${s%% *}.log" "$(step_fn "$s")"; then keep+=("$s"); else BEFORE+=("$s"); fi
+    if run_in_copy_there "$log-${s%% *}.log" "$(step_fn "$s")"; then keep+=("$s"); else BEFORE+=("$s"); fi
   done
   F_STEPS=(${keep[@]+"${keep[@]}"})
   if [ ${#F_RUST[@]} -gt 0 ]; then
@@ -666,6 +700,11 @@ drop_failing_before() {
     run_in_copy "$log-window.log" step_window "${have[@]}"; status=$?
     STILL=("${have[@]}"); still_failing "$status" "$log-window.log" names_spec
     BEFORE+=(${STILL[@]+"${STILL[@]}"}); F_SPEC=(${rest[@]+"${rest[@]}"} ${PASSED[@]+"${PASSED[@]}"})
+  fi
+  if [ ${#F_DESK[@]} -gt 0 ]; then
+    run_in_copy_there "$log-desk-e2e.log" step_desk_e2e; status=$?
+    STILL=("${F_DESK[@]}"); still_failing "$status" "$log-desk-e2e.log" names_desk_e2e
+    BEFORE+=(${STILL[@]+"${STILL[@]}"}); F_DESK=(${PASSED[@]+"${PASSED[@]}"})
   fi
   return 0
 }
@@ -694,12 +733,12 @@ find_culprit() {
     NOTE="--since ($(git -C "$REPO" rev-parse --short "$SINCE_FULL")) isn't an earlier commit of this one's line: not searched"; return
   fi
   run_again
-  left=$(( ${#F_STEPS[@]} + ${#F_RUST[@]} + ${#F_NODE[@]} + ${#F_SPEC[@]} ))
+  left=$(( ${#F_STEPS[@]} + ${#F_RUST[@]} + ${#F_NODE[@]} + ${#F_SPEC[@]} + ${#F_DESK[@]} ))
   if [ "$left" = 0 ]; then NOTE="culprit unknown: what failed passed when run once more, so it fails only sometimes"; return; fi
   echo "full-run: looking for the commit that broke it…" >&2
   drop_failing_before; status=$?
   if [ "$status" = 2 ]; then NOTE="couldn't put the copy at --since ($(git -C "$REPO" rev-parse --short "$SINCE_FULL")): not searched"; return; fi
-  left=$(( ${#F_STEPS[@]} + ${#F_RUST[@]} + ${#F_NODE[@]} + ${#F_SPEC[@]} ))
+  left=$(( ${#F_STEPS[@]} + ${#F_RUST[@]} + ${#F_NODE[@]} + ${#F_SPEC[@]} + ${#F_DESK[@]} ))
   if [ "$left" = 0 ]; then NOTE="culprit unknown: it already fails at --since ($(git -C "$REPO" rev-parse --short "$SINCE_FULL")), before this batch"; return; fi
   while IFS= read -r c; do [ -n "$c" ] && commits+=("$c"); done < <(git -C "$REPO" rev-list --first-parent --reverse "$SINCE_FULL..$AT_FULL")
   # By halving: it passes before commits[lo+1] (at --since) and fails at commits[hi] (the last one, --at).

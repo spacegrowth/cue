@@ -95,17 +95,21 @@ step_window() {
   echo "  $i failed"
   return 1
 }
-# As scripts/test-desk-e2e.sh ends: "not run" without Docker (no-docker), else its table, the bugs in broken-desk-e2e failing.
+# As scripts/test-desk-e2e.sh ends: "not run" without Docker (no-docker) or at a commit without it (no-desk-script),
+# else its table, the bugs in broken-desk-e2e failing, and those in flaky-desk-e2e the first time it runs in a case.
 step_desk_e2e() {
   called desk-e2e
   echo "step ${CUE_FULL_RUN_STEP:-}" >>"$CALLS.desk"
   [ ! -f hang-desk-e2e ] || sleep 60
+  [ ! -f no-desk-script ] || { echo "desk e2e: not run: no scripts/test-desk-e2e.sh at this commit"; return 3; }
   [ ! -f no-docker ] || { echo "desk e2e: Docker isn't running. Start it with: colima start …"; echo "desk e2e: not run: Docker not running"; return 3; }
   [ ! -f broken-host ] || { echo "error: linking failed"; echo "desk e2e: failed: cue-host's build failed (see above)"; return 1; }
-  local n bad=0
+  local n bad=0 flaked=1
+  [ ! -f flaky-desk-e2e ] || [ -f "$CALLS.desk-flaked" ] || { touch "$CALLS.desk-flaked"; flaked=0; }
   echo "desk e2e: 2 bugs"
   for n in 1238 1240; do
     if [ -f broken-desk-e2e ] && grep -qx "$n" broken-desk-e2e; then echo "  #$n  FAIL  desk_e2e::bug_${n}_it_holds"; bad=1
+    elif [ "$flaked" = 0 ] && grep -qx "$n" flaky-desk-e2e; then echo "  #$n  FAIL  desk_e2e::bug_${n}_it_holds"; bad=1
     else echo "  #$n  PASS  desk_e2e::bug_${n}_it_holds"; fi
   done
   [ ! -f missing-desk-e2e ] || { echo "  #1246  FAIL  no check"; bad=1; }
@@ -131,7 +135,7 @@ start() {
   mkdir -p "$REPO"
   (cd "$REPO" && git init -q && echo "cue" >README.md && mkdir -p tests/ui && touch tests/box.test.js tests/ui/desk-list.spec.mjs)
   BASE="$(commit base)"
-  : >"$CALLS"; rm -f "$CALLS.flaked" "$CALLS.lock" "$CALLS.checks" "$CALLS.started" "$CALLS.desk"
+  : >"$CALLS"; rm -f "$CALLS.flaked" "$CALLS.lock" "$CALLS.checks" "$CALLS.started" "$CALLS.desk" "$CALLS.desk-flaked"
 }
 
 full_run() {
@@ -154,7 +158,7 @@ start "a passing run says passed, with every step, and its last line is the resu
 full_run --at "$BASE"
 exits 0; is passed true; is at "\"$BASE\""; is since null; is failed "[]"; is culprit null; is tail '""'
 is steps.0.name '"build"'; is steps.1.name '"code check"'; is steps.2.name '"rust tests"'; is steps.3.name '"node tests"'; is steps.4.name '"window tests"'
-is steps.5.name '"desk e2e"'; is steps.5.advisory true; is steps.5.failed "[]"; is steps.5.note '""'
+is steps.5.name '"desk e2e"'; is steps.5.advisory undefined; is steps.5.skipped undefined; is steps.5.failed "[]"; is steps.5.note '""'
 is steps.4.ok true; is steps.5.ok true; is steps.2.log "\"$RUN/logs/rust.log\""; is steps.0.advisory undefined
 [ "$(tail -n 1 <<<"$OUT")" = "$RESULT" ] || fail "the last line isn't the result file"
 [ "$(field started)" -le "$(field ended)" ] 2>/dev/null || fail "started isn't before ended"
@@ -185,43 +189,61 @@ full_run --at "$AT"
 exits 1; is failed '["code check"]'; is steps.length 6; called "rust builds, check finds"; called "desk-e2e builds, check finds"
 done_case
 
-start "desk e2e is advisory: what fails in it is in its step, and the run still passes"
+start "desk e2e failing fails the run, names its failing checks, and is traced like a test"
 AT="$(commit "two bugs open" 'echo 1240 >broken-desk-e2e; touch missing-desk-e2e')"
 full_run --at "$AT" --since "$BASE"
-exits 0; is passed true; is failed "[]"; is culprit null; is tail '""'
-is steps.5.name '"desk e2e"'; is steps.5.ok false; is steps.5.advisory true; is steps.5.note '""'
+exits 1; is passed false; is failed '["#1240 desk_e2e::bug_1240_it_holds","#1246 no check"]'; is culprit.commit "\"$AT\""
+is steps.5.name '"desk e2e"'; is steps.5.ok false; is steps.5.advisory undefined; is steps.5.note '""'
 is steps.5.failed '["#1240 desk_e2e::bug_1240_it_holds","#1246 no check"]'; is steps.5.log "\"$RUN/logs/desk-e2e.log\""
-says "desk e2e FAILED (advisory"
-[ "$(grep -c "^desk-e2e " "$CALLS" | tr -d ' ')" = 1 ] || fail "desk e2e was run again or searched: $(grep "^desk-e2e " "$CALLS" | tr '\n' ',')"
+grep -qF "#1240  FAIL" <<<"$(field tail)" || fail "the tail isn't the desk e2e's log"
+says "desk e2e FAILED"
+called "desk-e2e two bugs open"; called "desk-e2e base"
+[ "$(grep -c "^desk-e2e two bugs open" "$CALLS" | tr -d ' ')" = 2 ] || fail "desk e2e wasn't run once more at --at, once"
 done_case
 
-start "desk e2e failing beside a real failure: only the real one fails the run and is traced"
+start "desk e2e failing beside another failure: both fail the run, each traced to its own commit"
 C1="$(commit "one: a check breaks" 'touch broken-check')"
 C2="$(commit "two: a bug open" 'echo 1238 >broken-desk-e2e')"
 full_run --at "$C2" --since "$BASE"
-exits 1; is failed '["code check"]'; is culprit.commit "\"$C1\""; is steps.5.failed '["#1238 desk_e2e::bug_1238_it_holds"]'
-grep -qF "check: a lock taken" <<<"$(field tail)" || fail "the tail isn't the check's log"
-not_called "desk-e2e one"; not_called "desk-e2e base"
+exits 1; is failed '["code check","#1238 desk_e2e::bug_1238_it_holds"]'; is steps.5.failed '["#1238 desk_e2e::bug_1238_it_holds"]'
+grep -qF "check: a lock taken" <<<"$(field tail)" || fail "the tail isn't the first failing step's log"
+called "desk-e2e one: a check breaks"
+done_case
+
+start "a desk e2e check that passes when run once more fails only sometimes: flaky, blamed on no commit"
+AT="$(commit "a bug sometimes" 'echo 1240 >flaky-desk-e2e')"
+full_run --at "$AT" --since "$BASE"
+exits 1; is failed '["#1240 desk_e2e::bug_1240_it_holds"]'; is flaky '["#1240 desk_e2e::bug_1240_it_holds"]'; is culprit null
+not_called "desk-e2e base"
+done_case
+
+start "a commit without the desk e2e doesn't fail it: the commit that broke it is still found"
+C1="$(commit "one: before the desk e2e" 'touch no-desk-script')"
+C2="$(commit "two: a bug open" 'git rm -q no-desk-script; echo 1240 >broken-desk-e2e')"
+full_run --at "$C2" --since "$C1"
+exits 1; is failed '["#1240 desk_e2e::bug_1240_it_holds"]'; is culprit.commit "\"$C2\""
+called "desk-e2e one: before the desk e2e"
 done_case
 
 start "without Docker, desk e2e is skipped and says why; the run still passes"
 AT="$(commit "no docker" 'touch no-docker')"
 full_run --at "$AT"
-exits 0; is passed true; is steps.5.ok false; is steps.5.failed "[]"; is steps.5.note '"skipped: Docker not running"'
-says "desk e2e skipped: Docker not running (advisory"
+exits 0; is passed true; is steps.5.ok false; is steps.5.skipped true; is steps.5.failed "[]"; is steps.5.note '"skipped: Docker not running"'
+says "desk e2e skipped: Docker not running (the run doesn't fail for it"
 done_case
 
-start "desk e2e failing before any bug ran says why in its note; the run still passes"
+start "desk e2e failing before any bug ran fails the run by its step's name and says why in its note"
 AT="$(commit "no host" 'touch broken-host')"
 full_run --at "$AT"
-exits 0; is passed true; is steps.5.ok false; is steps.5.failed "[]"
+exits 1; is passed false; is failed '["desk e2e"]'; is steps.5.ok false; is steps.5.failed "[]"
 is steps.5.note "\"failed: cue-host's build failed (see above)\""
+grep -qF "linking failed" <<<"$(field tail)" || fail "the tail isn't the desk e2e's log"
 done_case
 
-start "desk e2e stopped at the step limit still has its left containers removed, and the run goes on"
+start "desk e2e stopped at the step limit fails the run and still has its left containers removed"
 AT="$(commit "hangs" 'touch hang-desk-e2e')"
 CUE_FULL_RUN_STEP_LIMIT=2 full_run --at "$AT"
-exits 0; is passed true; is steps.5.ok false; is steps.5.note '"stopped after 0 minutes"'
+exits 1; is failed '["desk e2e"]'; is steps.5.ok false; is steps.5.note '"stopped after 0 minutes"'
 [ "$(tr '\n' ',' <"$CALLS.desk" 2>/dev/null)" = "step desk-e2e,end," ] || fail "not told it's the full run's step, then its containers removed: $(tr '\n' ',' <"$CALLS.desk" 2>/dev/null)"
 done_case
 

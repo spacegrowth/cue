@@ -53,6 +53,40 @@ fn one_container_at_a_time() {
     }
 }
 
+/// A container started with `docker <args>` whose sshd answers (its "SSH-" greeting) within 30 seconds: its id. Else
+/// why not, the container removed.
+fn start_container(args: &[&str]) -> Result<String, String> {
+    let out = Command::new("docker").args(args).output().map_err(|e| format!("docker: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("docker run: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    let id = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let end = std::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        let greeting = Command::new("docker").args(["exec", &id, "sh", "-c", "nc -w 2 127.0.0.1 22 </dev/null"]).output();
+        if greeting.is_ok_and(|g| String::from_utf8_lossy(&g.stdout).starts_with("SSH-")) {
+            return Ok(id);
+        }
+        if std::time::Instant::now() >= end {
+            let _ = Command::new("docker").args(["rm", "-f", &id]).output();
+            return Err(format!("sshd in container {id} never answered in 30 seconds"));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
+/// `start` tried, and once more when it fails (a container that sometimes starts slowly or not at all): what it
+/// started. Failing twice panics with both reasons.
+fn started_once_more<T>(mut start: impl FnMut() -> Result<T, String>) -> T {
+    match start() {
+        Ok(v) => v,
+        Err(first) => {
+            eprintln!("desk e2e: the test machine didn't start ({first}); trying once more");
+            start().unwrap_or_else(|again| panic!("the test machine didn't start, twice: {first}; then: {again}"))
+        }
+    }
+}
+
 /// A Linux machine added to Cue (in the caller's World) and reached through real ssh.
 pub struct DockerMachine {
     /// The container ("" for a machine of your own).
@@ -80,7 +114,7 @@ impl DockerMachine {
         let tag = format!("cue-test-machine:{}", platform.trim_start_matches("linux/"));
         let label = format!("{LABEL}={}", std::process::id());
         one_container_at_a_time();
-        let id = docker(&["run", "-d", "--rm", "--label", &label, "--platform", platform, "-e", &format!("AUTHORIZED_KEY={public}"), &tag]);
+        let id = started_once_more(|| start_container(&["run", "-d", "--rm", "--label", &label, "--platform", platform, "-e", &format!("AUTHORIZED_KEY={public}"), &tag]));
         let alias = format!("cue-docker-{}-{n}", std::process::id());
         let config = ssh.dir().join("config");
         // Reached through `docker exec` (nc to the container's own sshd), not a published port: no network between
@@ -382,5 +416,27 @@ impl Hosted for OnMachines {
     }
     fn host_status(&self) -> serde_json::Value {
         self.there.host_status()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::started_once_more;
+
+    #[test]
+    fn a_machine_that_fails_to_start_once_is_started_once_more() {
+        let mut tries = 0;
+        let got = started_once_more(|| {
+            tries += 1;
+            if tries == 1 { Err("sshd never answered".to_string()) } else { Ok(tries) }
+        });
+        assert_eq!(got, 2);
+    }
+
+    #[test]
+    #[should_panic(expected = "didn't start, twice: first; then: second")]
+    fn a_machine_that_fails_to_start_twice_fails_with_both_reasons() {
+        let mut why = vec!["second", "first"];
+        let _: u32 = started_once_more(|| Err(why.pop().unwrap().to_string()));
     }
 }

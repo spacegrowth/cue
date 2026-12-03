@@ -66,14 +66,22 @@ it the containers see those folders empty):
 
 The script checks both before building anything and says this command when either is missing.
 
-## In the full run: advisory
+## In the full run: it blocks
 
-`scripts/full-run.sh` runs it as its last step, `desk e2e`. It never makes the run fail: a failed full run holds every
-install, and most of these bugs are still open. Its step in the result file has `advisory: true`, `failed` (each
-failing bug as `#<n> <test's name, or no check>`) and `note`. It is not in the run's `failed` or `tail`, and is never
-searched for a culprit. Without Docker the step is skipped: `note` says `skipped: Docker not running` (or why else).
-Stopped at the step limit, it still has its leftover containers removed when the step ends.
-Cue's `result_file()` shows the same fields for the step.
+`scripts/full-run.sh` runs it as its last step, `desk e2e`, and its failure fails the run like any other step's: a
+failed full run holds every install until it is fixed. Each failing check is in the run's `failed` as
+`#<n> <test's name, or no check>` (the step's name, `desk e2e`, when it failed naming no bug: cue-host or the image
+didn't build, or it was stopped at the step limit), and its log is the run's `tail` when it is the first to fail. Like
+a test, what failed is run once more (the whole step: its checks can't be run one by one); a check that passes then
+is listed in `flaky` and blamed on no commit, and the rest are searched for the commit that broke them. A commit
+without `scripts/test-desk-e2e.sh` doesn't fail it. Its step in the result file also has `failed` and `note`.
+
+Without Docker the step is skipped, which doesn't fail the run: it has `skipped: true` and `note` says
+`skipped: Docker not running` (or why else). Stopped at the step limit, it still has its leftover containers removed
+when the step ends. Cue's `result_file()` shows the same fields for the step.
+
+A test machine that doesn't start (`docker run` fails, or its sshd doesn't answer within 30 seconds) is removed and
+started once more before the test fails, so one slow container start doesn't fail the run.
 
 ## In a release: a gate
 
