@@ -233,8 +233,10 @@ function deskChat(d) {
   // Each part keyed: the chat is kept in place across draws, brought up to date by key (chat/patch.js drawAround).
   const empty = (!rows || rows === top) && !where && !helloHtml ? `<div class="dk-empty" data-key="empty">Tell ${esc(deskLeadName(d))} about a bug, a feature or a task. It adds them here, hands each to a session, and says why.</div>` : "";
   // By the way's panel over the chat, as in a session's chat.
-  // Under it, Cue updating itself as a row of the lead's tray (#867, chat/helpers.js cueInstallRow).
-  const tray = s ? cueInstallTray(s.session_id) : "";
+  // Under it, Cue updating itself as a row of the lead's tray (#867, chat/helpers.js cueInstallRow): only on a closed
+  // Desk, whose box has no agents list. An open one's box lists it (desk/view.js agentsOnBox, agents.js boardAgents),
+  // and both drew it as two identical rows (#1301).
+  const tray = s && d.closed ? cueInstallTray(s.session_id) : "";
   return `${s ? btwPanel(s.session_id) : ""}<div class="dk-chat" data-desk-chat="${esc(d.project)}">${top}${empty}${helloHtml}${rows.slice(top.length)}${where ? keyed(where, "where") : ""}${tray}</div>`;
 }
 /** A new Desk's hello (#1263, option A of #1262): how it handles each item, in its lead's chat the moment the Desk

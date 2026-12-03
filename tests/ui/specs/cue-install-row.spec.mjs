@@ -46,6 +46,20 @@ test("a Desk session that isn't the lead shows Cue's update as a script row; a c
   await expect(sp.locator('[data-key="cue-install"]')).toHaveCount(0);
 });
 
+// The Desk lead's chat drew the update in its own tray, and the agents list on its box (#1285) drew it again: two
+// identical "Cue update · Building" rows for one install (#1301). Now the box's list has it, once.
+test("the Desk lead's chat shows one Cue update row while it builds, on its box (#1301)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await install(cue, { step: "building", items: ["d3"], line: "Compiling cue v0.1.90", log: "Compiling cue v0.1.90" });
+  const right = page.locator(".dk-right");
+  await expect(right.locator('.ag-board [data-key="cue-install"]')).toHaveCount(1);
+  await expect(right.locator('[data-key="cue-install"]'), "one row in the whole page, none in the chat").toHaveCount(1);
+  await expect(right.locator('.dk-chat [data-key="cue-install"]')).toHaveCount(0);
+  await install(cue, null);
+  await expect(right.locator('[data-key="cue-install"]')).toHaveCount(0);
+});
+
 test("a failed Cue update's row still has Show why, which opens its log (#963)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
