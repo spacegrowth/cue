@@ -113,6 +113,7 @@ impl Hub {
     /// (`unstick`). Runs git: call it off the hub's threads. Whether it changed anything (drawn when it did).
     pub(crate) fn team_tidy(&self) -> bool {
         let mut changed = self.write(|st| unstick(st, now_ms()));
+        changed |= self.write(|st| st.sessions.drop_carried_without_work());
         // The "not committed" marks (drawn as they change): not a tidy of the crew, so not in its return.
         self.mark_uncommitted();
         let leads: Vec<(Origin, Vec<Teammate>)> = self.read(|st| {

@@ -69,7 +69,7 @@ function helperViewed(sid) {
   }
   // Not in the live feed: an earlier one opened from the Agents tab, once it's read.
   if (helperView.id === CUE_INSTALL_ID) return cueInstallHelper(true);
-  return helpersOf(sid).find((h) => h.id === helperView.id) || bgFull(sid, helperView.id);
+  return helpersOf(sid).find((h) => h.id === helperView.id) || bgFull(sid, helperView.id, helperView.from);
 }
 /** The line Claude Code ends a background command's output file on: "[exited with code N]", or
  *  "[killed]" when it was stopped. */

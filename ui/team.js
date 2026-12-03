@@ -17,11 +17,17 @@ let mateShow = null;             // "sid|agent": what just opened under its row,
 /** The leads whose finished members are unfolded, one line each. */
 const mateDoneOpen = new Set();
 
+/** A lead's crew as shown: not one carried over a handoff that changed nothing Cue can see (this lead never started it
+ *  and has nothing of it to commit; Cue's crew tidy drops those too, sessions/team.rs drop_carried_without_work). */
+const crewTeam = (sid) => (sessionOf(sid)?.team || []).filter((t) => !t.from || (t.files || []).length || t.worktree || t.stat);
 /** A lead's teammates still in its team (not committed or set aside). */
-const mateList = (sid) => (sessionOf(sid)?.team || []).filter((t) => t.state !== "committed" && t.state !== "aside");
+const mateList = (sid) => crewTeam(sid).filter((t) => t.state !== "committed" && t.state !== "aside");
 /** What a teammate asks you, if it does: the lead's pending ask from inside it. */
 const mateAsk = (sid, t) => !!t.agent_id && (state.items || []).find((i) => i.session_id === sid && i.kind !== "waiting" && i.agent_id === t.agent_id) || null;
 const mateKey = (sid, t) => `${sid}|${t.agent_id || t.call}`;
+/** What opens its chat (its steps, as any agent's: data-helper): its lead and id, and for one carried over a handoff the
+ *  old lead whose transcript has its steps (#1302). */
+const mateOpen = (sid, t) => `${sid}|${t.agent_id}${t.from ? `|${t.from}` : ""}`;
 
 /** Needs you: it asks you something, or the hub says what it needs (`needs`: its lead didn't say it committed it). */
 const mateNeeds = (sid, t) => !!mateAsk(sid, t) || !!t.needs;
@@ -36,12 +42,12 @@ const mateOnLead = (t) => mateLeadCommits(t) || mateFixesKept(t);
 /** The teammates of a lead that wait on you: ready (reviewed, its verdict waiting for your Commit or Send fixes), or
  *  asking or needing you. One whose files Cue never saw doesn't: Cue handles it (its review runs, then Handle it asks
  *  its lead to commit). */
-const mateWaits = (sid) => mateList(sid).filter((t) => (t.state === "reviewed" && !mateOnLead(t) && !mateCueHandles(sid, t)) || mateNeeds(sid, t));
+const mateWaits = (sid) => mateList(sid).filter((t) => (t.state === "reviewed" && !mateOnLead(t) && !mateNothing(t) && !mateCueHandles(sid, t)) || mateNeeds(sid, t));
 /** Handle it (team_send.js crewCommit): a reviewed member Cue settles by itself, its fixes sent back (while a round is
  *  left) or its clean work committed to its crew/ branch. Not one whose last button didn't go through (its reason
  *  waits for you), nor one out of fix rounds: those wait on you with their buttons. */
 function mateCueHandles(sid, t) {
-  if (t.state !== "reviewed" || mateOnLead(t) || mateNeeds(sid, t) || mateNotes.has(mateKey(sid, t))) return false;
+  if (t.state !== "reviewed" || mateOnLead(t) || mateNothing(t) || mateNeeds(sid, t) || mateNotes.has(mateKey(sid, t))) return false;
   if ((typeof crewCommit === "function" ? crewCommit(sid) : "auto") === "wait") return false;
   return mateReadyAct(t) !== "fixes" || (t.fix_rounds || 0) < AUTO_FIX_ROUNDS;
 }
@@ -115,16 +121,16 @@ function mateLine(t) {
   else if (t.commit_wait_ms) parts.push("Cue asks its lead to commit it when it's free");
   else if (t.commit_asked_ms) parts.push("its lead commits it");
   else if (t.state === "committed") parts.push(t.commit ? `committed ${t.commit.slice(0, 7)}` : "committed");
+  // Changed nothing Cue can see: no files line, nor why it wasn't reviewed; its own words when it has some, else "done".
+  else if (mateNothing(t)) { const said = [/^Not reviewed:/.test(t.step || "") ? "" : t.step, crewLastWords(t)].filter(Boolean); parts.push(...(said.length ? said : ["done"])); }
   // Finished: why it's back here when the hub says ("Its review didn't come back"), then its last words and size.
   else { if (t.step) parts.push(t.step); if (crewLastWords(t)) parts.push(crewLastWords(t)); if (t.stat) parts.push(t.stat); else if (files) parts.push(`${files} file${files === 1 ? "" : "s"}${via}`); }
-  if (mateUnknownFiles(t)) parts.push(UNKNOWN_FILES);
   return parts.map(esc).join(" · ");
 }
 
-/** Finished, and Cue never saw which files it changed (it wrote them with shell commands outside its lead's folder):
- *  nothing Cue can diff; its Commit asks its lead to commit them (hub/team/mod.rs). */
-const mateUnknownFiles = (t) => ["done", "reviewed"].includes(t.state) && !(t.files || []).length && !t.worktree && !t.stat && !mateLeadCommits(t);
-const UNKNOWN_FILES = "Cue doesn't know which files it changed: Commit asks its lead to commit them";
+/** Finished, and changed nothing Cue can see (no files, no worktree of its own, no size): nothing to commit, review
+ *  or diff, so it's just done: no Commit, nothing waiting on you (#1302). Not one its lead is already committing. */
+const mateNothing = (t) => ["done", "reviewed"].includes(t.state) && !(t.files || []).length && !t.worktree && !t.stat && !mateLeadCommits(t);
 /** One button of a member's: `look` "primary" (filled) or "" (outlined), both one fixed width so a group's line up, or
  *  "link" (a plain word, on one-line rows). Diff only for one with files Cue knows (or a worktree of its own). */
 const mateBtn = (sid, t, act, label, look = "", held = false) => act === "diff" && !(t.files || []).length && !t.worktree ? "" :
@@ -197,21 +203,20 @@ function mateReadyRow(sid, t) {
     // A commit whose findings are only notes is ready to commit too: its notes say so.
     line = `${!verdictKind(t.recommendation) ? "no verdict, nothing found" : n ? plural(n, "note") : "clean review"} · ${after}`;
     btn = mateCommit(sid, t);
-    under = files.length ? `<div class="mt-l">${esc(`${t.stat || plural(files.length, "file")} · ${files.slice(0, 3).join(", ")}${files.length > 3 ? ", …" : ""}`)}</div>`
-      : mateUnknownFiles(t) ? `<div class="mt-l">${esc(UNKNOWN_FILES)}</div>` : "";
+    under = files.length ? `<div class="mt-l">${esc(`${t.stat || plural(files.length, "file")} · ${files.slice(0, 3).join(", ")}${files.length > 3 ? ", …" : ""}`)}</div>` : "";
   }
   return `<div class="mt-row" data-key="mt:${esc(k)}"><div class="mt-n">${mateName(sid, t)}<i>${esc(line)}</i></div><div class="mt-btns">${btn}</div>${under}${mateUnderHtml(sid, t)}</div>`;
 }
 
 /** The one action a working or finished member has, as `look`: Stop at work (Resume first when it looks stuck), Skip
- *  while its review waits for the lead, nothing while its lead commits it, Diff while its review runs or once it's done,
- *  Commit when Cue never saw its files. */
+ *  while its review waits for the lead, nothing while its lead commits it, Diff while its review runs or once it's done
+ *  (none when it changed nothing Cue can see). */
 function mateOneAct(sid, t, look = "link") {
   switch (t.state) {
     case "working": return (t.quiet === "stuck" ? mateBtn(sid, t, "resume", "Resume", look) : "") + mateBtn(sid, t, "stop", "Stop", look);
     case "queued": return `<button class="mt-lk" data-act="unqueue-review" data-exec="${esc(`team:${sid}:${t.agent_id}`)}">Skip</button>`;
     case "stopped": return mateBtn(sid, t, "diff", "Diff", look);
-    default: return mateUnknownFiles(t) ? mateCommit(sid, t, look) : mateBtn(sid, t, "diff", "Diff", look);
+    default: return mateBtn(sid, t, "diff", "Diff", look);
   }
 }
 /** Working (or its review running), or finished: one line, its name, how long and what it's on, one plain action. */
@@ -225,6 +230,7 @@ const mateCueRow = (sid, t) => mateOneRow(sid, t, esc(`${mateSpan(t)} · reviewe
  *  itself), "done". */
 function mateGroup(sid, t) {
   if (mateNeeds(sid, t)) return "need";
+  if (mateNothing(t)) return "done";
   if (mateCueHandles(sid, t)) return "cue";
   if (t.state === "working") return "working";
   if (["queued", "reviewing"].includes(t.state) || mateOnLead(t)) return "lead";
@@ -248,7 +254,7 @@ function mateDoneHtml(sid, done) {
  *  its full review, what it was asked. */
 function mateMenuHtml(sid, t) {
   const a = esc(t.agent_id || t.call), s = esc(sid), k = esc(mateKey(sid, t));
-  const steps = t.agent_id ? `<button data-helper="${esc(`${sid}|${t.agent_id}`)}">Its steps</button>` : "";
+  const steps = t.agent_id ? `<button data-helper="${esc(mateOpen(sid, t))}">Its steps</button>` : "";
   const review = t.state === "done" || t.state === "stopped" ? `<button data-mt-act="review" data-mt-sid="${s}" data-mt-agent="${a}">Review</button>` : "";
   // Reviewed: the button its row doesn't show.
   const act = t.state === "reviewed" && !mateNeeds(sid, t) ? mateReadyAct(t) : "";
@@ -277,6 +283,7 @@ function crewMark(sid, t) {
   } else if (["queued", "reviewing"].includes(t.state)) { at = 2; look = "now"; }
   else if (t.state === "reviewed") at = 2;
   else if (t.state === "committed") at = 4;
+  if (mateNothing(t)) word = "done";
   if (mateNeeds(sid, t)) { look = "need"; word = "needs you"; }
   return { word, look, at };
 }
@@ -344,8 +351,6 @@ function crewRow(sid, a) {
     // No button on the row, only "Review" at its end saying a click opens it (its findings, with Send fixes, Commit,
     // Set aside); the row stays as tall as every other, its one › its menu.
     acts = `<span class="ag-fx-lk">${fx ? "Hide review" : "Review"}</span>`;
-    // Files Cue never saw: its Commit asks the lead to commit them; the row says so, on its one line.
-    if (!fixes && mateUnknownFiles(t)) meta += " · files Cue doesn't know";
   } else {
     // One that looks stuck says so on its one line (with Resume and Stop); a long run is just its live dot.
     const stuck = t.state === "working" && t.quiet === "stuck" ? ` · quiet for ${mateQuietMins(t)}m — looks stuck` : "";
@@ -357,7 +362,7 @@ function crewRow(sid, a) {
     if (mateGroup(sid, t) === "cue") meta = esc(`reviewed · ${mateReadyAct(t) === "fixes" ? "Cue sends its fixes back" : "Cue commits it to its branch"}`);
     else if (mateGroup(sid, t) !== "working") { const waits = mateLine(t).split(" · ").slice(1).join(" · "); if (waits) meta = `${esc(mateSpan(t))} · ${waits}`; }
     // Its one plain action on its row: Resume and Stop when it looks stuck (a working one's Stop is in its menu), Skip
-    // while its review waits for the lead, Diff once it's done, Commit when Cue never saw its files.
+    // while its review waits for the lead, Diff once it's done (none when it changed nothing Cue can see).
     acts = t.state === "working" && t.quiet !== "stuck" ? "" : mateOneAct(sid, t);
   }
   // The live dot only for one at work itself: one waiting on its lead (its review queued, its fixes kept) runs nothing.
@@ -365,9 +370,9 @@ function crewRow(sid, a) {
   // Asking: a click opens its ask, as any agent's asking row does (its Deny / Allow are their own).
   // Its › goes where every agent's does, into its own view (its steps, what it was asked, Diff and Stop at its foot);
   // only one not started yet keeps the menu.
-  const go = a.state === "ready" ? `data-mt-fx="${esc(k)}"` : ask ? `data-big="${esc(ask.id)}"` : t.agent_id ? `data-helper="${esc(`${sid}|${t.agent_id}`)}"` : `data-mt-more="${esc(k)}"`;
-  const row = `<div class="stx-line bg-row ag-row ag-two ${a.state === "needs" ? "need" : ""}" role="button" ${go}>${agentMark(a)}<span class="bg-name">${esc(a.name)}</span><span class="bg-meta">· crew · ${meta}</span>${dot}`
-    + `${line ? `<span class="bg-tail ag-sl">${line}</span>` : ""}${acts ? `<span class="ag-acts">${acts}</span>` : ""}${t.agent_id ? `<button class="ag-chev" data-helper="${esc(`${sid}|${t.agent_id}`)}" aria-label="Open ${esc(a.name)}">›</button>` : `<button class="ag-chev ${menu ? "on" : ""}" data-mt-more="${esc(k)}" aria-expanded="${menu}" aria-label="More for ${esc(a.name)}">›</button>`}</div>`;
+  const go = a.state === "ready" ? `data-mt-fx="${esc(k)}"` : ask ? `data-big="${esc(ask.id)}"` : t.agent_id ? `data-helper="${esc(mateOpen(sid, t))}"` : `data-mt-more="${esc(k)}"`;
+  const row = `<div class="stx-line bg-row ag-row ag-two ${a.state === "needs" ? "need" : ""}" role="button" ${go}>${agentMark(a)}<span class="bg-name">${esc(a.name)}</span><span class="bg-meta"><span class="ag-lead">· </span>crew · ${meta}</span>${dot}`
+    + `${line ? `<span class="bg-tail ag-sl">${line}</span>` : ""}${acts ? `<span class="ag-acts">${acts}</span>` : ""}${t.agent_id ? `<button class="ag-chev" data-helper="${esc(mateOpen(sid, t))}" aria-label="Open ${esc(a.name)}">›</button>` : `<button class="ag-chev ${menu ? "on" : ""}" data-mt-more="${esc(k)}" aria-expanded="${menu}" aria-label="More for ${esc(a.name)}">›</button>`}</div>`;
   const stop = ["working", "queued", "reviewing"].includes(t.state) ? `<button data-mt-act="stop" data-mt-sid="${esc(sid)}" data-mt-agent="${esc(t.agent_id || t.call)}">Stop</button>` : "";
   const more = menu ? mateMenuHtml(sid, t).replace(/<\/div>$/, `${stop}</div>`) : "";
   const open = fx ? `<div class="ag-fx" data-mt-for="${esc(k)}"><ol class="mt-fx">${t.findings.map(mateFinding).join("")}</ol><div class="ag-fx-acts">${mateBtn(sid, t, "fixes", "Send fixes", "primary small")}${mateCommit(sid, t, "small")}${mateBtn(sid, t, "aside", "Set aside", "small")}</div></div>` : "";

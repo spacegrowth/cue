@@ -141,6 +141,12 @@ impl Teammate {
         !matches!(self.state.as_str(), "committed" | "aside")
     }
 
+    /// Changed something Cue can see (files, a worktree of its own, a size): there's work to commit. One without
+    /// changed nothing Cue can commit, so nothing of it is carried over a handoff (#1302).
+    pub fn has_work(&self) -> bool {
+        !self.files.is_empty() || !self.worktree.is_empty() || !self.stat.is_empty()
+    }
+
     /// At work, by the stream.
     pub fn working(&self) -> bool {
         self.state == "working"
@@ -403,7 +409,8 @@ pub fn mark_shared(team: &mut [Teammate]) {
     }
 }
 
-/// `team` as the lead that carries on from its lead after a handoff gets it: every teammate still in the team, marked
+/// `team` as the lead that carries on from its lead after a handoff gets it: every teammate still in the team with work
+/// to commit (`has_work`: one that changed nothing has nothing for the new lead to do), marked
 /// as carried `from` that lead. Its process ended with that lead: one at work then is stopped (its files stay), and a
 /// review that was on its way goes with it (the teammate waits for a Review again).
 /// SHORTCUT: one still at work is marked stopped even when its old lead stays open (handoff keeps a lead whose
@@ -412,7 +419,7 @@ pub fn mark_shared(team: &mut [Teammate]) {
 /// follow it there until then.
 pub fn carried(team: &[Teammate], from: &str) -> Vec<Teammate> {
     team.iter()
-        .filter(|t| t.in_team())
+        .filter(|t| t.in_team() && t.has_work())
         .cloned()
         .map(|mut t| {
             t.from = from.to_string();
@@ -581,7 +588,8 @@ impl Sessions {
         }
         let took = self.0.get(from).map(|s| carried(&s.team, from)).unwrap_or_default();
         if let Some(old) = self.0.get_mut(from) {
-            old.team.retain(|t| !t.in_team());
+            // The ones carried leave; one with nothing to commit stays with the lead that started it (#1302).
+            old.team.retain(|t| !t.in_team() || !t.has_work());
             mark_shared(&mut old.team);
         }
         let Some(s) = self.0.get_mut(to) else { return vec![] };
@@ -589,6 +597,22 @@ impl Sessions {
         s.team.extend(took.iter().cloned());
         mark_shared(&mut s.team);
         took
+    }
+
+    /// Every lead's teammates carried over a handoff that changed nothing Cue can see dropped (#1302): the lead never
+    /// started them and has nothing of theirs to commit, open or review (handoffs before `carried` left them out).
+    /// Whether any was.
+    pub fn drop_carried_without_work(&mut self) -> bool {
+        let mut any = false;
+        for s in self.0.values_mut() {
+            let before = s.team.len();
+            s.team.retain(|t| t.from.is_empty() || t.has_work());
+            if s.team.len() != before {
+                mark_shared(&mut s.team);
+                any = true;
+            }
+        }
+        any
     }
 
     /// `sid`'s Claude process ended (it exited, or a new one starts on its conversation): its background teammates

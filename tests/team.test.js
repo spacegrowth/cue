@@ -77,21 +77,21 @@ assert.equal(ctx.crewAgentsOf("L", [], true).length, 7, "the Agents tab: every m
 for (const r of crewRows()) {
   assert.doesNotMatch(r, /title="/, "no hover text");
   assert.doesNotMatch(r, /border-left|left:/, "no stripes");
-  assert.match(r, /<span class="bg-meta">· crew · /, "its kind in grey, plain");
+  assert.match(r, /<span class="bg-meta"><span class="ag-lead">· <\/span>crew · /, "its kind in grey, plain");
 }
 // hub asks: what it asks in one grey line under it, Deny and Allow on the row, a click on it opens its ask.
 let r = crewRowOf("hub");
-assert.match(r, /role="button" data-big="a1">.*<span class="bg-name">hub<\/span><span class="bg-meta">· crew · <span class="ag-need">needs you<\/span><\/span>/s);
+assert.match(r, /role="button" data-big="a1">.*<span class="bg-name">hub<\/span><span class="bg-meta"><span class="ag-lead">· <\/span>crew · <span class="ag-need">needs you<\/span><\/span>/s);
 assert.match(r, /<span class="bg-tail ag-sl">Allow <span class="mono">cargo test --features ext<\/span><\/span><span class="ag-acts"><button class="btn small deny" data-act="deny" data-id="a1">Deny<\/button><button class="btn small primary" data-act="allow" data-id="a1">Allow<\/button><\/span>/);
 // rows works: one line, how long in grey and its live dot (no step under it); the row and its › open its own view, as
 // every agent's do (no menu).
 r = crewRowOf("rows");
-assert.match(r, /data-helper="L\|id-rows">.*· crew · 9m<\/span><span class="dot-live "><\/span><button class="ag-chev" data-helper="L\|id-rows" aria-label="Open rows">›<\/button><\/div>/s);
+assert.match(r, /data-helper="L\|id-rows">.*· <\/span>crew · 9m<\/span><span class="dot-live "><\/span><button class="ag-chev" data-helper="L\|id-rows" aria-label="Open rows">›<\/button><\/div>/s);
 assert.doesNotMatch(r, /data-mt-more/);
 // handoff is reviewed: its review says commit but lists a should-fix, so it goes back: "2 findings · round 1"; a click
 // opens them (no button on the row: Send fixes is in its findings).
 r = crewRowOf("handoff");
-assert.match(r, /data-mt-fx="L\|id-handoff">.*· crew · 2 findings · round 1<\/span>(?![^]*data-mt-act="fixes")/s);
+assert.match(r, /data-mt-fx="L\|id-handoff">.*· <\/span>crew · 2 findings · round 1<\/span>(?![^]*data-mt-act="fixes")/s);
 assert.doesNotMatch(r, /mt-fx"|<ol/, "its findings folded until you click it");
 ctx.mateFxOpen.set("L", "L|id-handoff");
 r = crewRowOf("handoff");
@@ -102,7 +102,7 @@ ctx.mateFxOpen.clear();
 // A clean review: Commit.
 world.sessions.L.team.find((t) => t.name === "handoff").findings = [];
 world.sessions.L.team.find((t) => t.name === "handoff").also = [];
-assert.match(crewRowOf("handoff"), /· crew · clean review<\/span>(?![^]*data-mt-act="commit")/s);
+assert.match(crewRowOf("handoff"), /· <\/span>crew · clean review<\/span>(?![^]*data-mt-act="commit")/s);
 // › opens its menu under its row: its steps, Diff, what it was asked, and Stop while it works.
 ctx.mateMenu = "L|id-rows";
 assert.match(crewRowOf("rows"), /mt-menu" data-mt-menu="L\|id-rows"><button data-helper="L\|id-rows">Its steps<\/button><button data-mt-act="diff"[^>]*>Diff<\/button><button data-mt-asked="L\|id-rows">What it was asked<\/button><button data-mt-act="stop" data-mt-sid="L" data-mt-agent="id-rows">Stop<\/button><\/div>/);
@@ -176,14 +176,16 @@ const statesIn = (sid) => Object.fromEntries(ctx.crewAgentsOf(sid, []).map((x) =
   assert.deepEqual(ctx.mateWaits("V"), []);
   assert.equal(ctx.crewWaitLine("V"), "");
   delete world.sessions.V;
-  assert.deepEqual(statesIn("U"), { board: "ready", mock: "done", fixer: "ready", quiet: "stopped", lint: "needs" });
-  assert.match(rowIn("U", "board"), /· crew · clean review · files Cue doesn't know<\/span><span class="ag-acts"><span class="ag-fx-lk">Review<\/span><\/span><button class="ag-chev/, "reviewed, files unknown: it says so on its one line; its Commit (its lead commits them) is in its review");
-  assert.match(rowIn("U", "mock"), /· crew · [^<]* · Cue doesn't know which files it changed: Commit asks its lead to commit them<\/span><span class="ag-acts"><button class="mt-lk "[^>]*data-mt-act="commit"[^>]*>Commit</, "done, files unknown: Commit, not Diff");
-  assert.doesNotMatch(rowIn("U", "mock"), /data-mt-act="diff"/);
-  assert.match(rowIn("U", "fixer"), /· crew · 1 finding · round 1<\/span>/, "its review asks for fixes: a click opens them, Send fixes inside");
-  assert.equal((rowIn("U", "fixer").match(/data-mt-act=/g) || []).length, 0, "no button on its row");
+  // Changed nothing Cue can see (#1302): just done, reviewed or not; no Commit, no Diff, nothing about files.
+  assert.deepEqual(statesIn("U"), { board: "done", mock: "done", fixer: "done", quiet: "stopped", lint: "needs" });
+  for (const n of ["board", "mock", "fixer"]) {
+    assert.match(rowIn("U", n), /· <\/span>crew · [^<]*done<\/span><button class="ag-chev" data-helper="U\|u\d"/, `${n}: just done, its › opens its chat`);
+    assert.doesNotMatch(rowIn("U", n), /data-mt-act=|Cue doesn't know|Not reviewed/, `${n}: no Commit, no files line`);
+  }
+  assert.match(rowIn("U", "mock"), /role="button" data-helper="U\|u2"/, "a click on the row opens its chat");
+  assert.deepEqual(ctx.mateWaits("U").map((t) => t.name), ["lint"], "only lint waits on you");
   assert.doesNotMatch(rowIn("U", "quiet"), /data-mt-act=/, "stopped having written nothing: no button (Cue clears it)");
-  assert.match(rowIn("U", "lint"), /class="stx-line bg-row ag-row ag-two need"[^]*>lint<\/span><span class="bg-meta">· crew · <span class="ag-need">needs you<\/span><\/span><span class="bg-tail ag-sl">Its lead didn't say it committed it<\/span>/, "the hub's needs: needs you, what it needs under it");
+  assert.match(rowIn("U", "lint"), /class="stx-line bg-row ag-row ag-two need"[^]*>lint<\/span><span class="bg-meta"><span class="ag-lead">· <\/span>crew · <span class="ag-need">needs you<\/span><\/span><span class="bg-tail ag-sl">Its lead didn't say it committed it<\/span>/, "the hub's needs: needs you, what it needs under it");
   assert.match(rowIn("U", "lint"), /data-mt-act="diff"[^>]*>Diff</, "its files known: Diff");
   assert.doesNotMatch(ctx.crewAgentsOf("U", []).map((x) => ctx.crewRow("U", x)).join(""), /aside/i, "no Set aside on any row (only in a review opened)");
   delete world.sessions.U;
@@ -205,8 +207,8 @@ const statesIn = (sid) => Object.fromEntries(ctx.crewAgentsOf(sid, []).map((x) =
   const st = statesIn("W");
   assert.deepEqual([st.queue, st.board, st.site], ["working", "working", "working"], "all three wait on the lead, not on you");
   for (const n of ["queue", "board", "site"]) assert.doesNotMatch(rowIn("W", n), /dot-live/, `${n}: not at work itself, a still row`);
-  assert.match(rowIn("W", "lost"), /<span class="bg-meta">· crew · [^<]* · Its review didn't come back · Board columns/, "a review that never came: its one line says so");
-  assert.match(rowIn("W", "notes"), /· crew · 1 note<\/span>/, "a commit with only a note: a click opens it, Commit inside");
+  assert.match(rowIn("W", "lost"), /<span class="bg-meta"><span class="ag-lead">· <\/span>crew · [^<]* · Its review didn't come back · Board columns/, "a review that never came: its one line says so");
+  assert.match(rowIn("W", "notes"), /· <\/span>crew · 1 note<\/span>/, "a commit with only a note: a click opens it, Commit inside");
   assert.deepEqual(ctx.mateWaits("W").map((t) => t.name), ["notes"], "only the reviewed one Cue isn't committing waits on you");
   delete world.sessions.W;
 }
@@ -246,9 +248,9 @@ const statesIn = (sid) => Object.fromEntries(ctx.crewAgentsOf(sid, []).map((x) =
   assert.match(d, /<div class="crew-goal"><div class="cg-box"><div class="cg-l">The job<\/div><div class="cg-t">Rate limits on the public API, per key<\/div>.*May do alone<\/div><div class="cg-t">Review, send fixes, commit to crew\/ branches<\/div>/s, "the goal on top: the job, and what Cue may do alone");
   assert.doesNotMatch(rows(), /data-mt-act="fixes" data-mt-sid="H" data-mt-agent="id-auth"|data-mt-act="commit" data-mt-sid="H" data-mt-agent="id-docs"/, "Handle it: no Send fixes or Commit for the ones Cue handles");
   assert.deepEqual(statesIn("H"), { auth: "working", docs: "working", keys: "ready" }, "Cue settles auth and docs; keys is left to you");
-  assert.match(rowIn("H", "keys"), /· crew · 1 finding · round 2<\/span>/, "out of fix rounds: it waits on you, its findings a click away");
-  assert.match(rowIn("H", "auth"), /· crew · reviewed · Cue sends its fixes back<\/span>/, "Cue handles auth: one line");
-  assert.match(rowIn("H", "docs"), /· crew · reviewed · Cue commits it to its branch<\/span>/);
+  assert.match(rowIn("H", "keys"), /· <\/span>crew · 1 finding · round 2<\/span>/, "out of fix rounds: it waits on you, its findings a click away");
+  assert.match(rowIn("H", "auth"), /· <\/span>crew · reviewed · Cue sends its fixes back<\/span>/, "Cue handles auth: one line");
+  assert.match(rowIn("H", "docs"), /· <\/span>crew · reviewed · Cue commits it to its branch<\/span>/);
   assert.deepEqual(ctx.mateWaits("H").map((t) => t.name), ["keys"], "only keys waits on you");
   assert.match(d, /Asks you first<\/div><div class="cg-t">Pushing to main, real choices<\/div>/, "asks first: its project's one-way kinds (never set: the default)");
   assert.match(d, /Decisions and steps · 5<\/div><div class="cd-row[^"]*"[^>]*><b class="cd-who">lead<\/b><span class="cd-what">Merged auth into main <span class="cd-why">· you said yes<\/span><\/span><span class="cd-at">1m<\/span><span class="cd-one">one-way ·<\/span><button class="mt-lk" data-act="crew-back" data-sid="H" data-id="d3-0">Make a revert<\/button>/, "newest first; one-way offers a revert");
@@ -278,7 +280,7 @@ const statesIn = (sid) => Object.fromEntries(ctx.crewAgentsOf(sid, []).map((x) =
   d = tray();
   assert.match(d, /May do alone<\/div><div class="cg-t">Nothing: it asks you first/, "Ask me: it does nothing alone");
   assert.deepEqual(statesIn("H"), { auth: "ready", docs: "ready", keys: "ready" }, "Ask me: every review waits on you");
-  assert.match(rowIn("H", "auth"), /data-mt-fx="H\|id-auth">.*· crew · [^<]*<\/span>/s, "Ask me: Ready, its findings (with their buttons) a click away");
+  assert.match(rowIn("H", "auth"), /data-mt-fx="H\|id-auth">.*· <\/span>crew · [^<]*<\/span>/s, "Ask me: Ready, its findings (with their buttons) a click away");
   assert.match(d, /Decisions and steps · 5/);
   delete world.commit;
   delete world.sessions.H;
@@ -292,7 +294,7 @@ const statesIn = (sid) => Object.fromEntries(ctx.crewAgentsOf(sid, []).map((x) =
     mate("web", "working", { step: "Editing ui/keys/usage.tsx", step_ms: NOW - M }),
     mate("docs", "working", { fix_rounds: 1, step: "Editing docs/limits.md", findings: ["1. docs/limits.md:12 — should-fix — Retry-After is in seconds, not ms", "2. docs/limits.md:30 — note — link the Keys page"] }),
     mate("cli", "committed", { commit: "3f2a9c1e", recommendation: "commit", ended_ms: NOW - 6 * M }),
-    mate("hub", "reviewed", { findings: ["1. a.rs:1 — note — fine"], recommendation: "commit" }),
+    mate("hub", "reviewed", { findings: ["1. a.rs:1 — note — fine"], recommendation: "commit", files: ["a.rs"] }),
     mate("quiet", "working", { step: "", step_ms: 0 }),
     mate("gone", "done", { summary: "Wrote it; 3 tests pass" }),
     mate("held", "done", { needs: "Its review didn't come back" }),

@@ -554,6 +554,34 @@ fn a_carried_teammate_leaves_its_old_lead_so_it_shows_once_and_one_lead_commits_
 }
 
 #[test]
+fn a_teammate_that_changed_nothing_isnt_carried_over_a_handoff() {
+    let w = World::new();
+    let dir = repo(&w);
+    let old = lead(&w, "two parts");
+    let f = |n: &str| dir.join(n).to_string_lossy().to_string();
+    says(&w, &old, writes("toolu_A", "agentA", "rows", &[f("a.txt")]));
+    // look: only read and reported, no files.
+    says(&w, &old, writes("toolu_L", "agentL", "look", &[]));
+    let next = lead(&w, "carry on");
+    w.hub().carry_team(&old, &next);
+    w.settle();
+    let names = |sid: &str| team(&w, sid).iter().map(|t| t["name"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
+    assert_eq!(names(&next), ["rows"], "the new lead gets only work to commit");
+    assert_eq!(names(&old), ["look"], "one that changed nothing stays with the lead that started it");
+    // One carried by an earlier handoff, before this rule (set aside since, say): the tidy drops it; rows stays.
+    w.hub().write(|st| {
+        let mut look = st.sessions.team(&old).into_iter().find(|t| t.name == "look").unwrap();
+        look.from = old.clone();
+        look.state = "aside".into();
+        st.sessions.get_mut(&next).unwrap().team.push(look);
+        assert_eq!(st.sessions.team(&next).len(), 2, "carried in as an older handoff left it");
+    });
+    w.hub().team_tidy();
+    assert_eq!(names(&next), ["rows"], "a carried one with nothing to commit leaves");
+    assert_eq!(names(&old), ["look"], "its own lead's is left alone");
+}
+
+#[test]
 fn a_handoff_carries_the_team_and_the_successor_commits_an_earlier_teammates_work() {
     let w = World::new();
     let dir = repo(&w);

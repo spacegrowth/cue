@@ -621,8 +621,18 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 :is(.ag-board, .ag-list) > .bg-row { margin: 2px 0; }
 :is(.ag-board, .ag-list) .bg-row:not(.need) { min-height: 28px; box-sizing: border-box; align-items: center; }
 .ag-w.open { background: var(--panel-2); border-radius: 6px; }
-.ag-two { flex-wrap: wrap; row-gap: 0; }
-.ag-two .bg-tail { order: 9; flex: 1 0 100%; padding-left: 28px; text-align: left; font: var(--type-small)/var(--type-small-lh) var(--sans); color: var(--muted); }
+/* A two-line row (a crew member's, one asking you, #1302): its mark, name, live dot and its one action with › on the
+   first line; on the second, under its name, one grey detail (its meta, then what it asks), cut short with … so every
+   row is the same two lines. The ::after is the break between them. */
+.ag-two { flex-wrap: wrap; row-gap: 0; --ag-indent: 25px; }
+.ag-two::after { content: ""; order: 8; flex: 1 0 100%; height: 0; }
+.ag-two .bg-meta { order: 9; flex: 0 1 auto; min-width: 0; padding-left: var(--ag-indent); overflow: hidden; text-overflow: ellipsis; font: var(--type-small)/var(--type-small-lh) var(--sans); }
+.ag-two .ag-lead { display: none; }
+.ag-two .bg-tail { order: 10; flex: 1 1 0; min-width: 0; padding-left: 4px; text-align: left; font: var(--type-small)/var(--type-small-lh) var(--sans); color: var(--muted); }
+.ag-two .bg-meta:empty + .bg-tail { padding-left: var(--ag-indent); }
+/* Its first line one height whatever is on it (a name alone, Review, Deny / Allow): every row the same. */
+.ag-two > .bg-name { line-height: 22px; }
+.ag-two > .ag-acts { height: 22px; align-items: center; }
 .ag-two .bg-tail .mono { font-family: var(--mono); }
 .ag-two .ag-acts { margin-left: auto; align-items: center; }
 .ag-two > .stx-chev, .ag-two > .ag-chev { margin-left: auto; }

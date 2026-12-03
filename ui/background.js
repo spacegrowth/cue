@@ -55,15 +55,18 @@ function bgPage(sid, tab) {
   return `<div class="bg-page">${rows || `<div class="bg-empty">No ${tab === "scripts" ? "scripts" : "agents"} in this session yet.</div>`}${more}</div>`;
 }
 
-/** An earlier one (not in the live feed) for its full view: read once, when it's opened. */
-function bgFull(sid, id) {
-  if (!(bgEarlier.get(sid)?.list || []).some((h) => h.id === id)) return null;
+/** An earlier one (not in the live feed) for its full view: read once from the session's transcript, when it's opened,
+ *  whether or not Show earlier listed it (a finished crew member's row opens it straight away, #1302). `from`: the
+ *  session whose transcript has it, when that's another (a crew member carried over a handoff ran in its old lead).
+ *  Not found (or not yet: the live feed may still bring it): remembered as false, so it isn't read again on every draw. */
+function bgFull(sid, id, from = "") {
   const k = `${sid}|${id}`;
-  if (bgOpened.has(k)) return bgOpened.get(k);
+  if (bgOpened.has(k)) return bgOpened.get(k) || null;
   bgOpened.set(k, null);
-  invoke("session_bg_helper", { sessionId: sid, id })
-    .then((h) => { if (h) { bgOpened.set(k, h); renderMain(); } else bgOpened.delete(k); })
-    .catch(() => bgOpened.delete(k));
+  const miss = () => bgOpened.set(k, false);
+  invoke("session_bg_helper", { sessionId: from || sid, id })
+    .then((h) => { if (h) { bgOpened.set(k, h); renderMain(); } else miss(); })
+    .catch(miss);
   return null;
 }
 

@@ -96,7 +96,7 @@ fn fixes_kept_for_a_lead_that_comes_back_on_a_new_terminal_never_went_and_the_me
 
 #[test]
 fn fixes_kept_for_the_old_lead_dont_carry_over_a_handoff() {
-    let rows = crate::sessions::team::Teammate { call: "c".into(), name: "rows".into(), state: "reviewed".into(), fixes_kept_ms: 5, findings: vec!["1. x".into()], ..Default::default() };
+    let rows = crate::sessions::team::Teammate { call: "c".into(), name: "rows".into(), state: "reviewed".into(), fixes_kept_ms: 5, findings: vec!["1. x".into()], files: vec!["a.rs".into()], ..Default::default() };
     let t = &crate::sessions::team::carried(&[rows], "old")[0];
     assert_eq!((t.state.as_str(), t.fixes_kept_ms, t.step.as_str()), ("reviewed", 0, "Its fixes weren't sent before the handoff"));
 }

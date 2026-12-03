@@ -33,7 +33,7 @@ function agentsOf(sid, helpers = helpersOf(sid), all = false) {
 /** A hosted lead's crew members as agents (team.js has their states): the ones still in play, and those committed in
  *  the last hour; `all` (the Agents tab): every one, set aside and committed too. */
 function crewAgentsOf(sid, helpers = helpersOf(sid), all = false) {
-  const team = sessionOf(sid)?.team || [], live = new Set(mateList(sid));
+  const team = crewTeam(sid), live = new Set(mateList(sid));
   const shown = all ? team : team.filter((t) => live.has(t) || (t.state === "committed" && now() - (t.ended_ms || 0) < DONE_SHOWN_MS));
   return shown.map((t) => crewAgent(sid, t, helpers.find((h) => h.id === t.agent_id)));
 }
@@ -76,7 +76,7 @@ const helperNeeds = (sid) => helperAsks(sid).map((i) => i.agent_name || "an agen
 function agentCount(sid) {
   // Its crew is counted from its team, every member, as the Agents tab lists them (agentsOf, all), not from the hub's
   // count, which has only the members it saw start.
-  const s = sessionOf(sid), team = s?.team || [];
+  const s = sessionOf(sid), team = crewTeam(sid);
   return { n: Math.max(0, (s?.agents || 0) - team.filter((t) => t.agent_id).length) + team.length, needs: helperNeeds(sid) };
 }
 
@@ -104,7 +104,7 @@ function agentRow(a, times = false) {
     const ask = a.ask;
     const what = ask ? `${esc(verb(ask))} <span class="${isBash(ask) ? "mono" : ""}">${esc(plain(summary(ask)))}</span>` : esc("needs you");
     const acts = ask?.kind === "permission" ? `<span class="ag-acts"><button class="btn small deny" data-act="deny" data-id="${esc(ask.id)}">Deny</button><button class="btn small primary" data-act="allow" data-id="${esc(ask.id)}">Allow</button></span>` : `<span class="stx-chev">›</span>`;
-    return `<div class="stx-line bg-row ag-row need" data-key="${esc(a.key)}" role="button" ${ask ? `data-big="${esc(ask.id)}"` : agentGo(a)}>${head}<span class="bg-meta">· ${esc(a.type)} · <span class="ag-need">${esc(AGENT_WORDS.needs)}</span></span><span class="bg-tail ag-ask">${what}</span>${acts}</div>`;
+    return `<div class="stx-line bg-row ag-row need" data-key="${esc(a.key)}" role="button" ${ask ? `data-big="${esc(ask.id)}"` : agentGo(a)}>${head}<span class="bg-meta"><span class="ag-lead">· </span>${esc(a.type)} · <span class="ag-need">${esc(AGENT_WORDS.needs)}</span></span><span class="bg-tail ag-ask">${what}</span>${acts}</div>`;
   }
   // Stuck: its session is asked to wake it (Resume) or stop it, as you'd type it there.
   const wake = a.state === "stuck" ? `<span class="ag-acts">${["resume", "stop"].map((w) => `<button class="btn small ${w === "stop" ? "deny" : ""}" data-ag-wake="${w}" data-ag-sid="${esc(a.sid)}" data-ag-id="${esc(a.id)}" data-ag-name="${esc(a.name)}">${w === "stop" ? "Stop" : "Resume"}</button>`).join("")}</span>` : "";
