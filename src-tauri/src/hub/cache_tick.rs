@@ -48,11 +48,24 @@ fn ahead_by(ticked: bool, all: bool, desk: Option<&DeskRole>, tokens: u64, start
     }
 }
 
-/// The Desk's rule's bands: from DESK_LEAVE Claude Code compacts a waiting session itself (config::idle_compacts);
-/// from DESK_HELD a note pays for a session holding an item not done, or the lead; below it only for one holding
-/// an item at work; below COLD_MIN_TOKENS never.
-const DESK_LEAVE: u64 = 200_000;
-const DESK_HELD: u64 = 100_000;
+/// The Desk's rule (#1291, work/handoff-numbers.md): from DESK_COMPACT a session holding an item not done, or the lead,
+/// is compacted in place as its cache runs out (waking it whole would cost more than a fresh session's first turn);
+/// under it nothing: it's simply woken when there's work. No note is asked: Claude Code's own idle compaction was
+/// not happening, and the notes under 200k were never used. A failed compaction hands off from FAILED_MIN.
+const DESK_COMPACT: u64 = 200_000;
+const FAILED_MIN: u64 = 100_000;
+
+/// What the Desk does with a session now, whatever its cache (desk_now).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DeskNow {
+    /// Over its mark: compacted in place at its next pause.
+    Compact,
+    /// Its compacting failed: handed off to a fresh session from a note.
+    HandOff,
+}
+
+/// The one-line instructions Cue's compaction goes with: what a hand-off note would keep (hand_off_note.rs HANDOFF_ASK).
+pub(crate) const COMPACT_ASK: &str = "/compact Keep: the goal; where it stands and how it was checked; uncommitted work and where it is; the changes that matter, by file; the very next step; open decisions with the options; the user's own words and rules; what went wrong and commands that must or mustn't be run.";
 
 /// A session's part on its project's Desk, which has a live lead (`desk_role`): the lead itself, holding an item
 /// not done (`open`), one at work (`working`), and when the lead last said to keep its context (0: it didn't;
@@ -75,24 +88,32 @@ impl DeskRole {
     }
 }
 
-/// Whether the Desk's rule asks a session with `tokens` of context for a note ahead of its cache running out.
+/// Whether the Desk's rule compacts a session with `tokens` of context in place ahead of its cache running out.
 pub(super) fn desk_due(role: &DeskRole, tokens: u64) -> bool {
-    match tokens {
-        t if t >= DESK_LEAVE || t < COLD_MIN_TOKENS => false,
-        t if t >= DESK_HELD => role.open || role.lead,
-        _ => role.working,
-    }
+    tokens >= DESK_COMPACT && (role.open || role.lead)
 }
 
-/// Whether the Desk hands a session off now, whatever its cache (`mark`: config::desk_handoff_tokens, 0: off): the
-/// lead, or one holding an item not done, whose compacting failed with enough context to be worth a note, or whose
-/// context reached the mark, unless the lead said to keep it for this idle stretch (`last`). One holding nothing (on
-/// the Desk's list only, or its items done) is never handed off: there's no work to carry on (#1132).
-pub(super) fn full_due(role: &DeskRole, tokens: u64, last: u64, mark: u64) -> bool {
-    let part = role.lead || role.open;
-    let failed = role.compact_failed && tokens >= DESK_HELD;
-    let over = mark > 0 && tokens >= mark && !role.kept(last);
-    part && (failed || over)
+/// The Desk's mark for a session (`marks`: the workers', the lead's; config::desk_handoff_tokens and
+/// desk_lead_handoff_tokens, 0: off).
+pub(super) fn desk_mark(role: &DeskRole, (worker, lead): (u64, u64)) -> u64 {
+    if role.lead { lead } else { worker }
+}
+
+/// What the Desk does with a session now, whatever its cache, if anything: the lead, or one holding an item not done,
+/// whose compacting failed with enough context to be worth a note is handed off; one whose context reached its mark
+/// (desk_mark) is compacted in place, unless the lead said to keep it for this idle stretch (`last`). One holding
+/// nothing (on the Desk's list only, or its items done) is never touched: there's no work to carry on (#1132).
+pub(super) fn desk_now(role: &DeskRole, tokens: u64, last: u64, marks: (u64, u64)) -> Option<DeskNow> {
+    let mark = desk_mark(role, marks);
+    if !(role.lead || role.open) {
+        None
+    } else if role.compact_failed && tokens >= FAILED_MIN {
+        Some(DeskNow::HandOff)
+    } else if mark > 0 && tokens >= mark && !role.kept(last) {
+        Some(DeskNow::Compact)
+    } else {
+        None
+    }
 }
 
 /// Session `sid`'s part on its project's Desk, when that Desk's lead is live (not parked, not ended); None else,
@@ -134,6 +155,8 @@ pub(super) struct Ahead {
     until: u64,
     pub(super) tokens: u64,
     pub(super) by: u8,
+    /// The Desk compacts it in place instead (#1291), with this why on its Desk ("412k, over the 400k mark").
+    pub(super) compact: Option<String>,
 }
 
 /// What the waiting cards' logs say (see `Hub::cache_tick`): each card's numbers, the cards whose cache runs
@@ -192,21 +215,21 @@ impl Hub {
         (cold, ahead)
     }
 
-    /// Ask for each due note off this tick's thread (typing waits for the session to take it); a hub without
-    /// the app (tests) does it here.
+    /// Ask for each due note, or compact in place, off this tick's thread (typing waits for the session to take it);
+    /// a hub without the app (tests) does it here.
     fn hand_off_due(&self, ahead: Vec<Ahead>) {
         match self.shared() {
             Some(h) if !ahead.is_empty() => {
                 std::thread::spawn(move || {
                     for a in ahead {
-                        h.hand_off_ahead(&a.origin, a.tokens, a.by);
+                        h.hand_off_ahead(&a.origin, a.tokens, a.by, a.compact.as_deref());
                     }
                 });
             }
             Some(_) => {}
             None => {
                 for a in ahead {
-                    self.hand_off_ahead(&a.origin, a.tokens, a.by);
+                    self.hand_off_ahead(&a.origin, a.tokens, a.by, a.compact.as_deref());
                 }
             }
         }
@@ -254,7 +277,9 @@ fn scan_caches(waiting: Vec<Waiting>, now: u64) -> CacheScan {
             continue;
         }
         if let Some(by) = ahead_wanted(&it, &state, desk, now, &mut watched) {
-            scan.ahead.push(Ahead { origin: it.origin.clone(), until: state.until_ms, tokens: state.tokens, by });
+            // The Desk's rule compacts in place; a note is for your tick or Insights.
+            let compact = (by == crate::hub::AHEAD_DESK).then(|| format!("{}, cache ending", crate::desk::hub::lead::run::context_k(state.tokens)));
+            scan.ahead.push(Ahead { origin: it.origin.clone(), until: state.until_ms, tokens: state.tokens, by, compact });
         }
         if cold_soon(&it.origin.session_id, &state, later, now) {
             scan.cold.push((it, state.until_ms));
@@ -263,17 +288,22 @@ fn scan_caches(waiting: Vec<Waiting>, now: u64) -> CacheScan {
     scan
 }
 
-/// The Desk's hand-off of this card's session now (full_due), if it's due: a waiting Claude Code card, no hand-off on
+/// What the Desk does with this card's session now (desk_now), if it's due: a waiting Claude Code card, no hand-off on
 /// its way or written this idle stretch. Tried once per idle stretch (its key, `until`, is its last reply's time plus
-/// a day: not_told_yet keeps it that long), so one held (a draft of yours, its box not empty) waits for its next turn.
+/// a day: not_told_yet keeps it that long; a hand-off after a failed compaction a millisecond on, so it isn't taken
+/// for the compaction tried), so one held (a draft of yours, its box not empty) waits for its next turn.
 fn full_wanted(it: &Item, state: &InsightState, role: &DeskRole, now: u64) -> Option<Ahead> {
     let sid = &it.origin.session_id;
-    if it.kind != "waiting" || it.origin.harness != "claude" || !full_due(role, state.tokens, state.last_ms, crate::config::desk_handoff_tokens()) {
+    if it.kind != "waiting" || it.origin.harness != "claude" {
         return None;
     }
+    let marks = (crate::config::desk_handoff_tokens(), crate::config::desk_lead_handoff_tokens());
+    let step = desk_now(role, state.tokens, state.last_ms, marks)?;
     let handing = crate::db::handoff(sid).is_some_and(|k| !k.next.is_empty() || k.ahead > 0 || k.sent_ms >= state.last_ms);
-    let until = state.last_ms.max(1) + 24 * 3_600_000;
-    (!handing && until > now).then(|| Ahead { origin: it.origin.clone(), until, tokens: state.tokens, by: crate::hub::AHEAD_FULL })
+    let until = state.last_ms.max(1) + 24 * 3_600_000 + u64::from(step == DeskNow::HandOff);
+    let k = crate::desk::hub::lead::run::context_k(state.tokens);
+    let compact = (step == DeskNow::Compact).then(|| format!("{k}, over the {}k mark", desk_mark(role, marks) / 1000));
+    (!handing && until > now).then(|| Ahead { origin: it.origin.clone(), until, tokens: state.tokens, by: crate::hub::AHEAD_FULL, compact })
 }
 
 /// Who a note ahead of this card's cache running out is due by, if one is. Put off for later too: leaving it for
@@ -302,9 +332,11 @@ fn ahead_would(it: &Item, state: &InsightState, desk: Option<DeskRole>, now: u64
     }
     // Not when a hand-off is already on its way or written (ahead, or one you sent this stretch), nor
     // once it has continued in a fresh session (a second note would write over that link), nor when
-    // Claude Code compacts it itself before the cache runs out (config::idle_compacts).
+    // Claude Code compacts it itself before the cache runs out (config::idle_compacts). The Desk's rule compacts
+    // it itself: Claude Code's idle compaction was seen not to happen (#1291).
     let handing = crate::db::handoff(sid).is_some_and(|k| !k.next.is_empty() || k.ahead > 0 || k.sent_ms >= last);
-    (!handing && !crate::config::idle_compacts(state.tokens)).then_some(by)
+    let self_compacts = by != crate::hub::AHEAD_DESK && crate::config::idle_compacts(state.tokens);
+    (!handing && !self_compacts).then_some(by)
 }
 
 /// Whether a card's cache is in its last minutes, big enough to warn about: an hour's cache (a 5-minute one
@@ -348,17 +380,14 @@ mod tests {
         let working = DeskRole { open: true, working: true, ..none };
         let lead = DeskRole { lead: true, ..none };
         let by = |r: &DeskRole, tokens: u64| ahead_by(false, false, Some(r), tokens, 0, 0);
-        // 200k and up: Claude Code compacts it itself.
+        // Under 200k: nothing, whatever it holds (#1291: it's simply woken for work).
         for r in [&none, &open, &working, &lead] {
-            assert_eq!(by(r, 200_000), 0);
-            assert_eq!(by(r, 450_000), 0);
+            for t in [49_000, 80_000, 150_000, 199_000] {
+                assert_eq!(by(r, t), 0, "{r:?} {t}");
+            }
         }
-        // 100k–200k: holding an item not done, or the lead.
-        assert_eq!((by(&none, 150_000), by(&open, 150_000), by(&working, 100_000), by(&lead, 199_000)), (0, AHEAD_DESK, AHEAD_DESK, AHEAD_DESK));
-        // 50k–100k: only holding one at work.
-        assert_eq!((by(&none, 80_000), by(&open, 80_000), by(&lead, 80_000), by(&working, 50_000)), (0, 0, 0, AHEAD_DESK));
-        // Under 50k: never.
-        assert_eq!(by(&working, 49_000), 0);
+        // 200k and up: compacted in place as its cache runs out, holding an item not done, or the lead.
+        assert_eq!((by(&none, 200_000), by(&open, 200_000), by(&working, 450_000), by(&lead, 230_000)), (0, AHEAD_DESK, AHEAD_DESK, AHEAD_DESK));
         // No lead (None): as before; your tick still comes first.
         assert_eq!(ahead_by(false, false, None, 150_000, 0, 0), 0);
         assert_eq!(ahead_by(true, false, Some(&working), 80_000, 0, 0), AHEAD_SESSION);
@@ -368,18 +397,37 @@ mod tests {
     }
 
     #[test]
-    fn a_keep_holds_off_the_mark_but_a_failed_compaction_still_hands_off() {
-        use super::{full_due, DeskRole};
+    fn over_its_mark_a_session_compacts_in_place_and_hands_off_only_when_compacting_failed() {
+        use super::{desk_now, DeskNow, DeskRole};
+        let marks = (400_000, 200_000);
         let role = |keep: bool, failed: bool| DeskRole { open: true, compact_failed: failed, kept_at: if keep { 20 } else { 0 }, ..Default::default() };
-        assert!(full_due(&role(false, false), 185_000, 10, 180_000));
-        assert!(!full_due(&role(false, false), 170_000, 10, 180_000));
-        assert!(!full_due(&role(false, false), 185_000, 10, 0), "0: no mark");
-        assert!(!full_due(&role(true, false), 185_000, 10, 180_000), "the lead said keep");
-        assert!(full_due(&role(true, true), 120_000, 10, 180_000), "its compacting failed: kept or not");
-        assert!(!full_due(&role(false, true), 20_000, 10, 180_000), "too small to matter");
-        assert!(!full_due(&DeskRole { compact_failed: true, ..Default::default() }, 185_000, 10, 180_000), "not on a Desk");
+        // A worker: compacted in place from 400k, not before.
+        assert_eq!(desk_now(&role(false, false), 400_000, 10, marks), Some(DeskNow::Compact));
+        assert_eq!(desk_now(&role(false, false), 390_000, 10, marks), None);
+        assert_eq!(desk_now(&role(false, false), 450_000, 10, (0, 0)), None, "0: no mark");
+        assert_eq!(desk_now(&role(true, false), 450_000, 10, marks), None, "the lead said keep");
+        // Its compacting failed: handed off, kept or not.
+        assert_eq!(desk_now(&role(true, true), 120_000, 10, marks), Some(DeskNow::HandOff));
+        assert_eq!(desk_now(&role(false, true), 450_000, 10, marks), Some(DeskNow::HandOff));
+        assert_eq!(desk_now(&role(false, true), 20_000, 10, marks), None, "too small to matter");
+        // The lead: its own mark, 200k.
+        let lead = DeskRole { lead: true, ..Default::default() };
+        assert_eq!(desk_now(&lead, 200_000, 10, marks), Some(DeskNow::Compact));
+        assert_eq!(desk_now(&lead, 199_000, 10, marks), None);
+        assert_eq!(desk_now(&DeskRole { compact_failed: true, ..lead }, 210_000, 10, marks), Some(DeskNow::HandOff));
+        // Holding nothing: never touched (#1132).
+        assert_eq!(desk_now(&DeskRole { compact_failed: true, ..Default::default() }, 450_000, 10, marks), None, "not on a Desk");
         let member = DeskRole { member: true, ..Default::default() };
-        assert!(!full_due(&member, 185_000, 10, 180_000), "on the Desk's list, holding nothing (#1132)");
-        assert!(!full_due(&DeskRole { compact_failed: true, ..member }, 185_000, 10, 180_000), "holding nothing, its compacting failed");
+        assert_eq!(desk_now(&member, 450_000, 10, marks), None, "on the Desk's list, holding nothing (#1132)");
+        assert_eq!(desk_now(&DeskRole { compact_failed: true, ..member }, 450_000, 10, marks), None, "holding nothing, its compacting failed");
+    }
+
+    #[test]
+    fn the_desks_compaction_keeps_what_a_hand_off_note_would() {
+        let ask = super::COMPACT_ASK;
+        assert!(ask.starts_with("/compact ") && !ask.contains('\n'), "one line, typed as Claude Code's own command");
+        for kept in ["goal", "next step", "open decisions", "by file"] {
+            assert!(ask.contains(kept), "{kept}");
+        }
     }
 }

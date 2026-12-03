@@ -59,32 +59,32 @@ fn decisions(w: &World, project: &str) -> Vec<Value> {
 fn the_lead_sees_context_for_pending_handoffs_and_can_say_keep() {
     let w = World::new();
     shop_session(&w, "lead01", 20 * 60_000, 90_000);
-    shop_session(&w, "webui1", 12 * 60_000, 142_000);
-    shop_session(&w, "idle01", 30 * 60_000, 160_000);
+    shop_session(&w, "webui1", 12 * 60_000, 242_000);
+    shop_session(&w, "idle01", 30 * 60_000, 260_000);
     let project = shop_desk(&w);
     let lead_summary = || w.hub().desk_summary(&project, "lead01", false).0;
     w.tick(true);
     let s = lead_summary();
-    assert!(s.contains("sid:webui1, idle, 142k, Cue will hand off when its cache runs out)"), "{s}");
-    assert!(s.contains("sid:idle01, idle, 160k)"), "{s}");
+    assert!(s.contains("sid:webui1, idle, 242k, Cue will compact it when its cache runs out)"), "{s}");
+    assert!(s.contains("sid:idle01, idle, 260k)"), "{s}");
     assert!(!s.contains("90k"), "{s}");
 
     // The lead says keep: Cue won't, and the lead's call can be undone.
     shop_lead_says(&w, "Leave it.\nCONTEXT: webui1 -> keep | why: its next item needs the detail");
     let d = decisions(&w, &project);
     assert_eq!((d[0]["by"].as_str(), d[0]["text"].as_str(), d[0]["why"].as_str(), d[0]["undo"].as_str()), (Some("shop"), Some("Kept shop's context as it is"), Some("its next item needs the detail"), Some("can")), "{d:?}");
-    assert!(lead_summary().contains("sid:webui1, idle, 142k)"), "{}", lead_summary());
+    assert!(lead_summary().contains("sid:webui1, idle, 242k)"), "{}", lead_summary());
     w.hub().desk_undo(d[0]["id"].as_str().unwrap()).unwrap();
     w.settle();
-    assert!(lead_summary().contains("142k, Cue will hand off when its cache runs out)"), "undone: Cue's rule again");
+    assert!(lead_summary().contains("242k, Cue will compact it when its cache runs out)"), "undone: Cue's rule again");
 
     // Kept again while it waits: for this wait only; its next turn ends it.
     shop_lead_says(&w, "CONTEXT: webui1 -> keep");
-    assert!(lead_summary().contains("sid:webui1, idle, 142k)"), "{}", lead_summary());
+    assert!(lead_summary().contains("sid:webui1, idle, 242k)"), "{}", lead_summary());
     w.advance(50 * 60_000); // (its reply is dated 48 minutes back: after the keep)
-    next_turn(&w, "webui1", "m2", 12 * 60_000, 142_000);
+    next_turn(&w, "webui1", "m2", 12 * 60_000, 242_000);
     w.tick(true);
-    assert!(lead_summary().contains("142k, Cue will hand off when its cache runs out)"), "{}", lead_summary());
+    assert!(lead_summary().contains("242k, Cue will compact it when its cache runs out)"), "{}", lead_summary());
 }
 
 /// Session `sid` works a turn and ends it with reply `id`, `left_ms` before its hour's cache runs out.
@@ -99,7 +99,7 @@ fn next_turn(w: &World, sid: &str, id: &str, left_ms: u64, context: u64) {
 fn a_keep_said_while_a_session_works_covers_its_wait_after_that_turn() {
     let w = World::new();
     shop_session(&w, "lead01", 20 * 60_000, 90_000);
-    shop_session(&w, "webui1", 12 * 60_000, 142_000);
+    shop_session(&w, "webui1", 12 * 60_000, 242_000);
     let project = shop_desk(&w);
     let lead_summary = || w.hub().desk_summary(&project, "lead01", false).0;
     w.session("webui1").in_folder(&shop_dir(&w)).in_tmux("%webui1").prompt("go on");
@@ -108,38 +108,33 @@ fn a_keep_said_while_a_session_works_covers_its_wait_after_that_turn() {
     assert_eq!(decisions(&w, &project)[0]["undo"], "can");
     // Its turn ends after the keep: the wait that follows is the one kept.
     w.advance(50 * 60_000); // (its reply is dated 48 minutes back: after the keep)
-    next_turn(&w, "webui1", "m2", 12 * 60_000, 142_000);
+    next_turn(&w, "webui1", "m2", 12 * 60_000, 242_000);
     w.tick(true);
-    assert!(lead_summary().contains("sid:webui1, idle, 142k)"), "{}", lead_summary());
+    assert!(lead_summary().contains("sid:webui1, idle, 242k)"), "{}", lead_summary());
     // The turn after that ends it.
     w.advance(50 * 60_000); // (its reply is dated 48 minutes back: after the keep)
-    next_turn(&w, "webui1", "m3", 12 * 60_000, 142_000);
+    next_turn(&w, "webui1", "m3", 12 * 60_000, 242_000);
     w.tick(true);
-    assert!(lead_summary().contains("sid:webui1, idle, 142k, Cue will hand off when its cache runs out)"), "{}", lead_summary());
+    assert!(lead_summary().contains("sid:webui1, idle, 242k, Cue will compact it when its cache runs out)"), "{}", lead_summary());
 }
 
 #[test]
-fn cue_asks_a_session_holding_an_item_for_its_note_and_its_desk_says_so() {
+fn cue_compacts_a_session_holding_an_item_in_place_as_its_cache_runs_out_and_its_desk_says_so() {
     let w = World::new();
     shop_session(&w, "lead01", 20 * 60_000, 90_000);
-    shop_session(&w, "webui1", 60_000, 142_000);
-    shop_session(&w, "idle01", 60_000, 160_000);
+    shop_session(&w, "webui1", 60_000, 242_000);
+    shop_session(&w, "idle01", 60_000, 260_000);
     let project = shop_desk(&w);
     w.tick(true);
-    let asked = |sid: &str| w.terminal.typed(sid).iter().any(|t| t.contains("Hand off: write a short note"));
-    // The ask is typed off the tick's thread.
-    let t0 = std::time::Instant::now();
-    while !asked("webui1") && t0.elapsed().as_secs() < 5 {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    w.settle();
-    assert!(asked("webui1"), "{:?}", w.terminal.typed("webui1"));
-    assert!(!asked("idle01"), "it holds nothing");
-    assert_eq!(crate::db::handoff("webui1").map(|k| k.ahead), Some(crate::ipc::AHEAD_DESK));
+    assert!(compacted(&w, "webui1").is_some(), "{:?}", w.terminal.typed("webui1"));
+    assert!(compacted(&w, "idle01").is_none(), "it holds nothing");
+    assert!(w.terminal.typed("webui1").iter().all(|t| !t.contains("Hand off:")), "no note asked");
+    assert!(crate::db::handoff("webui1").is_none());
+    assert!(w.hub().read(|st| st.sessions.compacting_since("webui1")) > 0, "shown as compacting");
     let by_cue = |w: &World| decisions(w, &project).into_iter().filter(|d| d["by"] == "Cue").collect::<Vec<_>>();
     let cue = by_cue(&w);
     assert_eq!(cue.len(), 1, "{cue:?}");
-    assert_eq!((cue[0]["text"].as_str(), cue[0]["why"].as_str(), cue[0]["undo"].as_str()), (Some("Asked shop for a hand-off note"), Some("142k, cache ending"), Some("none")));
+    assert_eq!((cue[0]["text"].as_str(), cue[0]["why"].as_str(), cue[0]["undo"].as_str()), (Some("Compacted shop in place"), Some("242k, cache ending"), Some("none")));
     w.tick(true);
     assert_eq!(by_cue(&w).len(), 1, "once per idle stretch");
     // Asked: its lead isn't told Cue will ask (again).
@@ -151,7 +146,7 @@ fn cue_asks_a_session_holding_an_item_for_its_note_and_its_desk_says_so() {
 fn once_cue_has_tried_this_expiry_the_lead_is_not_told_it_will() {
     let w = World::new();
     shop_session(&w, "lead01", 20 * 60_000, 90_000);
-    shop_session(&w, "webui1", 60_000, 142_000);
+    shop_session(&w, "webui1", 60_000, 242_000);
     let project = shop_desk(&w);
     // A draft of yours in Cue's box for it: the ask is held, and not tried again before its cache runs out.
     crate::db::set_draft("s:webui1", "half a thought", &json!([]));
@@ -159,32 +154,60 @@ fn once_cue_has_tried_this_expiry_the_lead_is_not_told_it_will() {
     w.settle();
     assert!(w.terminal.typed("webui1").is_empty());
     let s = w.hub().desk_summary(&project, "lead01", false).0;
-    assert!(s.contains("sid:webui1, idle, 142k)"), "{s}");
+    assert!(s.contains("sid:webui1, idle, 242k)"), "{s}");
 }
 
 #[test]
 fn once_a_hand_off_was_sent_this_wait_the_lead_is_not_told_cue_will() {
     let w = World::new();
     shop_session(&w, "lead01", 20 * 60_000, 90_000);
-    shop_session(&w, "webui1", 12 * 60_000, 142_000);
+    shop_session(&w, "webui1", 12 * 60_000, 242_000);
     let project = shop_desk(&w);
     w.tick(true);
-    assert!(w.hub().desk_summary(&project, "lead01", false).0.contains("142k, Cue will hand off when its cache runs out"));
+    assert!(w.hub().desk_summary(&project, "lead01", false).0.contains("242k, Cue will compact it when its cache runs out"));
     crate::db::handoff_sent("webui1", "", false, 0);
     w.tick(true);
     let s = w.hub().desk_summary(&project, "lead01", false).0;
-    assert!(s.contains("sid:webui1, idle, 142k)"), "{s}");
+    assert!(s.contains("sid:webui1, idle, 242k)"), "{s}");
 }
 
 #[test]
 fn without_a_lead_a_session_holding_an_item_is_left_as_before() {
     let w = World::new();
-    shop_session(&w, "webui1", 60_000, 142_000);
+    shop_session(&w, "webui1", 60_000, 242_000);
     let project = w.snapshot().session("webui1")["project"].as_str().unwrap().to_string();
     w.hub().desk_add(&project, "bug", "Header", "", Some("webui1")).unwrap();
     w.tick(true);
     w.settle();
     assert!(w.terminal.typed("webui1").is_empty() && crate::db::handoff("webui1").is_none());
+}
+
+/// Waits (up to 5s) for Cue's compaction (cache_tick COMPACT_ASK) typed into `sid`'s pane, off the tick's thread.
+fn compacted(w: &World, sid: &str) -> Option<String> {
+    let t0 = std::time::Instant::now();
+    loop {
+        let typed = w.terminal.typed(sid).into_iter().find(|t| t.starts_with("/compact Keep:"));
+        if typed.is_some() || t0.elapsed().as_secs() >= 5 {
+            w.settle();
+            return typed;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// Session `sid`'s compaction fails as Claude Code writes it (its command, then an error), and Cue sees it.
+fn compaction_fails(w: &World, sid: &str) {
+    let t = w.session(sid).in_folder(&shop_dir(w)).in_tmux(&format!("%{sid}")).transcript();
+    t.prompt("<command-name>/compact</command-name>").prompt("<local-command-stderr>Error: Conversation too long to compact.</local-command-stderr>");
+    w.advance(2_000);
+    w.tick(true);
+    assert!(w.hub().read(|st| st.desk.run.compact_failed.contains_key(sid)), "Cue saw it fail");
+    w.tick(true);
+}
+
+/// Claude Code's own /compact fires no prompt hook: what's typed into `sid`'s pane is taken without one.
+fn no_prompt_hook(w: &World, sid: &str) {
+    w.terminal.pane(sid, |p| p.takes = crate::testing::terminal::Takes::Nothing);
 }
 
 /// Waits (up to 5s) for Cue's ask for a note typed into `sid`'s pane, off the tick's thread.
@@ -200,39 +223,53 @@ fn asked_for_a_note(w: &World, sid: &str) -> Option<String> {
     }
 }
 
-/// No hand-off for a session holding no work (#1132): one only on the Desk's list, and one whose item is done, are
-/// left alone over the mark; the one holding an item not done is asked.
+/// Nothing for a session holding no work (#1132): one only on the Desk's list, and one whose item is done, are
+/// left alone over the mark; the one holding an item not done is compacted.
 #[test]
-fn a_desk_session_holding_nothing_or_only_done_items_is_never_handed_off() {
+fn a_desk_session_holding_nothing_or_only_done_items_is_never_compacted_or_handed_off() {
     let w = World::new();
     shop_session(&w, "lead01", 20 * 60_000, 90_000);
-    shop_session(&w, "webui1", 40 * 60_000, 185_000);
-    shop_session(&w, "idle01", 40 * 60_000, 190_000);
-    shop_session(&w, "done01", 40 * 60_000, 190_000);
+    shop_session(&w, "webui1", 40 * 60_000, 405_000);
+    shop_session(&w, "idle01", 40 * 60_000, 410_000);
+    shop_session(&w, "done01", 40 * 60_000, 410_000);
     let project = shop_desk(&w);
     let id = w.hub().desk_add(&project, "bug", "Footer", "", Some("done01")).unwrap().id;
     w.hub().write(|st| st.desk.item_mut(&id).unwrap().state = "done".into());
     w.tick(true);
-    assert!(asked_for_a_note(&w, "webui1").is_some(), "it holds an item not done");
+    assert!(compacted(&w, "webui1").is_some(), "it holds an item not done");
     for sid in ["idle01", "done01"] {
-        assert!(!w.terminal.typed(sid).iter().any(|t| t.contains("Hand off: write a short note")), "{sid}: {:?}", w.terminal.typed(sid));
+        assert!(w.terminal.typed(sid).is_empty(), "{sid}: {:?}", w.terminal.typed(sid));
         assert!(crate::db::handoff(sid).is_none(), "{sid}");
     }
 }
 
+/// #1291: under the worker's mark (400k) with its cache far from ending, nothing; over it, compacted in place, not
+/// handed off; only once that compaction fails is it asked for a note and handed to a fresh session holding its item.
 #[test]
-fn a_desk_session_over_the_mark_is_asked_for_its_note_and_goes_on_in_a_fresh_session_holding_its_item() {
+fn a_desk_session_over_the_mark_compacts_in_place_and_is_handed_off_only_when_that_fails() {
     let w = World::new();
     shop_session(&w, "lead01", 20 * 60_000, 90_000);
-    shop_session(&w, "webui1", 40 * 60_000, 185_000);
+    shop_session(&w, "webui1", 40 * 60_000, 405_000);
+    shop_session(&w, "near01", 40 * 60_000, 390_000);
     let project = shop_desk(&w);
+    w.hub().desk_add(&project, "bug", "Footer", "", Some("near01")).unwrap();
+    no_prompt_hook(&w, "webui1");
     w.tick(true);
-    let ask = asked_for_a_note(&w, "webui1").expect("asked: its context is over the mark, its cache far from ending");
+    assert!(compacted(&w, "webui1").is_some(), "over the mark: compacted in place");
+    assert!(w.terminal.typed("near01").is_empty(), "390k, its cache warm: left as it is");
+    assert!(crate::db::handoff("webui1").is_none(), "no note asked");
+    let cue: Vec<Value> = decisions(&w, &project).into_iter().filter(|d| d["by"] == "Cue").collect();
+    assert_eq!((cue[0]["text"].as_str(), cue[0]["why"].as_str(), cue[0]["item_id"].is_string()), (Some("Compacted shop in place"), Some("405k, over the 400k mark"), true), "{cue:?}");
+    w.tick(true);
+    w.settle();
+    assert_eq!(w.terminal.typed("webui1").len(), 1, "compacted once");
+
+    // Its compaction fails: now it's asked for a note, as Cue's fallback.
+    compaction_fails(&w, "webui1");
+    let ask = asked_for_a_note(&w, "webui1").expect("asked: its compacting failed");
     assert_eq!(crate::db::handoff("webui1").map(|k| k.ahead), Some(crate::ipc::AHEAD_FULL));
     let cue: Vec<Value> = decisions(&w, &project).into_iter().filter(|d| d["by"] == "Cue").collect();
-    assert_eq!((cue[0]["text"].as_str(), cue[0]["why"].as_str(), cue[0]["item_id"].is_string()), (Some("Asked shop for a hand-off note"), Some("185k, over the 180k mark"), true), "{cue:?}");
-    w.tick(true);
-    assert_eq!(w.terminal.typed("webui1").len(), 1, "asked once");
+    assert_eq!((cue[0]["text"].as_str(), cue[0]["why"].as_str()), (Some("Asked shop for a hand-off note"), Some("405k, compacting failed")), "{cue:?} (newest first)");
 
     // Its ask's turn: it writes the note, and its turn ends.
     let a = w.session("webui1").in_folder(&shop_dir(&w)).in_tmux("%webui1");
@@ -263,6 +300,8 @@ fn a_session_handed_off_is_handed_off_once_and_routes_to_it_go_to_its_successor(
     shop_session(&w, "lead01", 20 * 60_000, 90_000);
     shop_session(&w, "webui1", 40 * 60_000, 185_000);
     let project = shop_desk(&w);
+    // Its compacting failed (#1291: the only way a worker is handed off now).
+    w.hub().write(|st| st.desk.run.compact_failed.insert("webui1".into(), 1));
     let id = desk(&w, &project)["items"][0]["id"].as_str().unwrap().to_string();
     let handed = |w: &World| decisions(w, &project).into_iter().filter(|d| d["text"].as_str().is_some_and(|t| t.starts_with("Handed shop off to"))).count();
     let asks = |w: &World| w.terminal.typed("webui1").iter().filter(|t| t.contains("Hand off: write a short note")).count();
@@ -307,14 +346,18 @@ fn a_session_handed_off_is_handed_off_once_and_routes_to_it_go_to_its_successor(
 }
 
 #[test]
-fn a_lead_over_the_mark_hands_its_desk_to_the_session_it_goes_on_in() {
+fn the_lead_compacts_in_place_at_200k_and_hands_its_desk_on_only_when_that_fails() {
     let w = World::new();
-    shop_session(&w, "lead01", 40 * 60_000, 190_000);
+    shop_session(&w, "lead01", 40 * 60_000, 205_000);
     shop_session(&w, "webui1", 40 * 60_000, 90_000);
     let project = shop_desk(&w);
+    no_prompt_hook(&w, "lead01");
     w.tick(true);
-    let ask = asked_for_a_note(&w, "lead01").expect("the lead is asked too");
-    assert!(asked_for_a_note(&w, "webui1").is_none(), "under the mark");
+    assert!(compacted(&w, "lead01").is_some(), "the lead's own mark, 200k: compacted in place");
+    assert!(compacted(&w, "webui1").is_none(), "under the mark");
+    assert!(crate::db::handoff("lead01").is_none(), "no note asked");
+    compaction_fails(&w, "lead01");
+    let ask = asked_for_a_note(&w, "lead01").expect("its compacting failed: asked for a note");
     let a = w.session("lead01").in_folder(&shop_dir(&w)).in_tmux("%lead01");
     a.prompt(&ask);
     a.transcript().prompt(&ask).final_reply("I couldn't write it.");
@@ -326,15 +369,15 @@ fn a_lead_over_the_mark_hands_its_desk_to_the_session_it_goes_on_in() {
 }
 
 
-/// A session whose cache ran out over 60k is marked so the lead gives it no new work; a cold small one and a warm big
-/// one (webui1, its hand-off pending) are not (docs/desk-routing-merged.md, rule 17).
+/// A session whose cache ran out at 200k or more is marked so the lead gives it no new work; a cold one under 200k
+/// (#1291: it was 60k) and a warm big one are not (docs/desk-routing-merged.md, rule 17).
 #[test]
 fn a_big_cold_session_is_marked_for_no_new_work() {
     let w = World::new();
     shop_session(&w, "lead01", 20 * 60_000, 90_000);
-    shop_session(&w, "webui1", 30 * 60_000, 142_000);
+    shop_session(&w, "webui1", 30 * 60_000, 242_000);
     let d = shop_dir(&w);
-    for (sid, context) in [("idle01", 95_000), ("small1", 40_000)] {
+    for (sid, context) in [("idle01", 205_000), ("small1", 195_000)] {
         let a = w.session(sid).in_folder(&d).in_tmux(&format!("%{sid}"));
         a.transcript().cached_reply(2 * 3_600_000, context, 3600);
         a.stop("Done.");
@@ -353,6 +396,6 @@ fn a_big_cold_session_is_marked_for_no_new_work() {
     w.hub().desk_add(&project, "bug", "Footer", "", Some("idle01")).unwrap();
     let s = w.hub().desk_summary(&project, "lead01", false).0;
     let line = |sid: &str| s.lines().find(|l| l.contains(&format!("sid:{sid}"))).unwrap_or_default().to_string();
-    assert!(line("idle01").ends_with("sid:idle01, idle, 95k, cold: no new work)"), "{s}");
+    assert!(line("idle01").ends_with("sid:idle01, idle, 205k, cold: no new work)"), "{s}");
     assert!(crate::desk::LEAD_SKILL.contains("A session marked cold takes no new work"), "the lead's rules say what the mark means");
 }

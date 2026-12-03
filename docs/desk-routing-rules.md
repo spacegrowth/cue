@@ -6,7 +6,9 @@ is a Cue setting today.
 
 **The sizes here are superseded.** The 150k limit and the 180k hand-off in rules 3 and 4 and in
 "Fit with the context bands" are replaced by the sizes in docs/desk-routing-merged.md (its
-rule 17). Since 2026-11-21 sessions compact near 500k and the hand-off mark is 400k (#687).
+rule 17). Since 2026-11-21 sessions compact near 500k (#687). Since 2026-12-02 (#1291) a cold
+session takes new work in its own area under 200k, and Cue compacts sessions in place (from 200k as
+the cache runs out, a worker at 400k, the lead at 200k), handing off only when compacting fails.
 
 **Open** means at work or waiting in line. An item waiting for your check does not count toward
 the cap of two below: Cue won't queue anything behind it either. If you send it back, it is at

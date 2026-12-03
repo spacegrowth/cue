@@ -235,10 +235,21 @@ fn zoom_step(z: f64) -> Option<f64> {
 }
 
 /// How many earlier exchanges each session keeps for context (Settings → Context; default 5).
-/// The context (tokens) from which a session on a Desk with a live lead hands off to a fresh one instead of growing
-/// on (hub/cache_tick.rs full_due): config.json's desk.handoff_k, in thousands, 180 by default; 0 turns it off.
+/// The context (tokens) from which a session holding work on a Desk with a live lead is compacted in place at its next
+/// pause, whatever its cache (hub/cache_tick.rs desk_now; handed off to a fresh session only when compacting fails):
+/// config.json's desk.handoff_k, in thousands, 400 by default (#1291); 0 turns it off.
 pub fn desk_handoff_tokens() -> u64 {
-    load().pointer("/desk/handoff_k").and_then(Value::as_u64).unwrap_or(180).min(2_000) * 1000
+    desk_mark_in(&load(), "handoff_k", 400)
+}
+
+/// desk_handoff_tokens for the Desk's lead: desk.lead_handoff_k, 200 by default (#1291). The lead takes the most turns,
+/// so its size costs the most, and Cue sends it the whole Desk again after a compaction.
+pub fn desk_lead_handoff_tokens() -> u64 {
+    desk_mark_in(&load(), "lead_handoff_k", 200)
+}
+
+fn desk_mark_in(c: &Value, key: &str, default_k: u64) -> u64 {
+    c.pointer(&format!("/desk/{key}")).and_then(Value::as_u64).unwrap_or(default_k).min(2_000) * 1000
 }
 
 /// How many minutes a session Cue runs sits idle before its agent's process is ended (hub/rest.rs; its next message
@@ -772,6 +783,15 @@ mod tests {
         assert!(idle_compacts_in(None, Some("120000"), 120_000), "the variable lowers it");
         assert!(!idle_compacts_in(None, Some("50000"), 90_000), "never under 100k");
         assert!(!idle_compacts_in(Some(&off), None, 500_000), "turned off: Cue's note ahead is back");
+    }
+
+    #[test]
+    fn the_desks_marks_are_400k_for_workers_and_200k_for_the_lead_unless_set() {
+        use super::desk_mark_in;
+        let none = serde_json::json!({});
+        assert_eq!((desk_mark_in(&none, "handoff_k", 400), desk_mark_in(&none, "lead_handoff_k", 200)), (400_000, 200_000));
+        let set = serde_json::json!({ "desk": { "handoff_k": 300, "lead_handoff_k": 0 } });
+        assert_eq!((desk_mark_in(&set, "handoff_k", 400), desk_mark_in(&set, "lead_handoff_k", 200)), (300_000, 0), "0: off");
     }
 
     use super::*;

@@ -65,9 +65,9 @@ fn a_busy_desk_of_forty_items_and_seventy_sessions_fits_in_twelve_thousand_chara
         sids.push(second(&w, &format!("cue-s{i}")));
     }
     let d = new_lead(&w, &project);
-    // 47 cold and too big for new work, 23 warm.
+    // 47 cold and too big for new work (200k and up, #1291), 23 warm.
     for (i, s) in sids.iter().enumerate() {
-        cache(&w, s, i < 47, 120_000 + i as u64 * 1000);
+        cache(&w, s, i < 47, 220_000 + i as u64 * 1000);
     }
     // 40 items: 2 to route, 3 at work, 15 queued, 20 to check; the ones held go to the first sessions, 12 of them cold.
     let mut ids = vec![];
@@ -115,9 +115,10 @@ fn a_cold_session_small_enough_to_wake_stays_listed() {
     let (h, project) = holder(&w);
     let d = new_lead(&w, &project);
     let id: String = h.chars().take(8).collect();
-    cache(&w, &h, true, 40_000);
+    // Under 200k a cold session is small enough to wake for new work (#1291: it was 60k).
+    cache(&w, &h, true, 150_000);
     assert!(block(&say(&w, &project, &d, "hi")).contains(&format!("sid:{id}")));
-    cache(&w, &h, true, 90_000);
+    cache(&w, &h, true, 205_000);
     let m = say(&w, &project, &d, "hi");
     assert!(!m.contains(&format!("sid:{id}")) && m.contains("Also 1 cold sessions"), "{m}");
 }

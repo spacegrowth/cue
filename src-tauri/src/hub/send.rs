@@ -648,14 +648,20 @@ impl Hub {
     /// Type one of the agent's own commands into its session (Compact: `/compact`). Not mid-turn: typed
     /// then, it would land in the middle of its work.
     pub fn session_command(&self, session_id: &str, action: &str) -> Result<String, String> {
-        let (origin, state) = self.read(|st| st.sessions.all().into_iter().find(|s| s.origin.session_id == session_id).map(|s| (s.origin, s.state))).ok_or("that session is gone")?;
-        if state == "working" {
-            return Err("It's working: do this when its turn ends".into());
-        }
         let line = match action {
             "compact" => "/compact",
             _ => return Err(format!("Cue doesn't know \"{action}\"")),
         };
+        self.session_command_line(session_id, line)
+    }
+
+    /// session_command's typing of `line` ("/compact", or the Desk's "/compact Keep: …", cache_tick::COMPACT_ASK),
+    /// shown as compacting once it's taken.
+    pub(crate) fn session_command_line(&self, session_id: &str, line: &str) -> Result<String, String> {
+        let (origin, state) = self.read(|st| st.sessions.all().into_iter().find(|s| s.origin.session_id == session_id).map(|s| (s.origin, s.state))).ok_or("that session is gone")?;
+        if state == "working" {
+            return Err("It's working: do this when its turn ends".into());
+        }
         self.type_command(&origin, line)?;
         // Still in its box after a moment (it was busy drawing, or held the text): one more Enter, and if
         // it's still there, say so rather than show "Compacting" for the 15 minutes until Cue gives up,

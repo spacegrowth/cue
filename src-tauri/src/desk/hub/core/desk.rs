@@ -384,6 +384,17 @@ impl Hub {
     /// Desk's mark, its compacting failed), by the Desk's rules (cache_tick): a step by Cue, nothing to undo, on each
     /// item it holds (on its project's Desk when it holds none).
     pub(crate) fn desk_cue_asked(&self, sid: &str, why: &str) {
+        self.desk_cue_step(sid, "Asked {name} for a hand-off note", why);
+    }
+
+    /// Cue compacted session `sid` in place (#1291), `why` ("412k, over the 400k mark"): a step on each item it holds.
+    pub(crate) fn desk_cue_compacted(&self, sid: &str, why: &str) {
+        self.desk_cue_step(sid, "Compacted {name} in place", why);
+    }
+
+    /// A step by Cue on session `sid` (`text`'s "{name}": its name), on each item it holds, on the Desk itself when it
+    /// holds none: nothing to undo.
+    fn desk_cue_step(&self, sid: &str, text: &str, why: &str) {
         let now = now_ms();
         let fx = self.write(|st| {
             let mut fx = Effects::default();
@@ -392,7 +403,7 @@ impl Hub {
                 let held: Vec<String> = st.desk.items.iter().filter(|i| i.project == project && i.state != "done" && i.holder.as_ref().is_some_and(|h| h.is(sid))).map(|i| i.id.clone()).collect();
                 let on: Vec<Option<String>> = if held.is_empty() { vec![None] } else { held.into_iter().map(Some).collect() };
                 for item in on {
-                    decide(st, &project, item, "Cue", "", &format!("Asked {name} for a hand-off note"), why, now, &mut fx);
+                    decide(st, &project, item, "Cue", "", &text.replace("{name}", &name), why, now, &mut fx);
                     if let Some(d) = st.desk.decisions.last_mut() {
                         d.undo = "none".into();
                     }

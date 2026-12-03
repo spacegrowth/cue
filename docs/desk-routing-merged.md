@@ -102,15 +102,16 @@ The lead picks among sessions on the Desk. For any other session, Cue asks you f
    from memory. If that session was handed off, the session that took over has its record.
 2. When two sessions both have a record: the one with nothing open; then the one that finished
    there most recently; then a warm one over a cold one; then the smaller one.
-3. A session takes new work only under 340 thousand while its cache is warm, and only under 60
-   thousand once it is cold: waking a cold session writes its whole context to the cache again,
-   and on 2026-11-18 such wakes were about a fifth of the tokens spent (docs/token-burn-2026-11-18.md).
-   Cue marks a session "cold: no new work" in the lead's list. A session Cue handed off (rule 17)
-   is not woken. The session that took over has its record and takes the work.
+3. A session takes new work only under 340 thousand while its cache is warm, and only under 200
+   thousand once it is cold (#1291): waking a cold session writes its whole context to the cache
+   again, and from 200 thousand that costs more than a fresh session's first turn
+   (work/handoff-numbers.md). Under 200 a session is never too big. Cue marks a session
+   "cold: no new work" in the lead's list. A session Cue handed off (rule 17) is not woken. The
+   session that took over has its record and takes the work.
 4. A send-back, or a direct follow-on to an item it just finished, stays with the session up to
    370 thousand.
-5. A session over 340 thousand finishes its item, writes a note, and a fresh session with that
-   note takes the next item in that area.
+5. A session over 340 thousand finishes its item; the next item in that area goes to it once Cue
+   has compacted it (rule 17), or to a fresh session if it is cold and over 200.
 6. A session holds at most two open items: one at work, one waiting. If the best fit has two,
    take the next session with a record. Cue refuses a third and tells the lead to route it again.
 7. Start a new session when no session passes rules 1 to 6, when you ask, or when the work
@@ -136,24 +137,23 @@ The lead picks among sessions on the Desk. For any other session, Cue asks you f
     items finish. After a stop, it wakes only sessions holding an open item, nearest to done
     first. This one does make items wait.
 14. Cue wakes the lead only for what it acts on: a new item, your message, an ask, a DONE, a
-    send-back, a crew report. The lead hands itself off at 80 thousand, once its list shows the
-    record.
+    send-back, a crew report. Cue compacts the lead in place at 200 thousand (desk.lead_handoff_k,
+    #1291) and sends it the whole Desk again; it is handed off only if compacting fails.
 15. One review and one re-check per crew, then it comes to you. "Done?" is sent once per item.
     No second crew for work a crew already holds. A Fable review only when you ask for one.
 16. Cue pings a session to keep it warm only when work is promised to it: an item queued behind
     another session's item, or an item waiting for your check. Only if the session is over 60
     thousand and idle. Up to four times. Never during a limit stop.
-17. The sizes, in one place. Under 50 thousand, nothing happens: wake it, cold or warm. From
-    50 to 100, Cue asks for a hand-off note when the cache runs out only if the session has an
-    item at work; that is how Cue works today. From 100 up to 200, it asks if the session
-    holds any item not done, one waiting for your check included, or is the lead, which is
-    asked even holding no item. From 200 Cue asks for no note: Claude Code compacts a session that size itself when it is left idle.
-    When a note is written, a fresh session takes over with
-    its record; a ping from rule 16 puts that off, and Cue never asks during a limit stop. A
-    session that was not handed off takes new work up to 340 while warm, up to 60 once cold. Over 340 it
-    takes only its own send-backs and follow-ons, and hands off when its item is done. At 400
-    Cue hands it off whatever it is doing. So rule 4 holds only while the session is still
-    there; once it is handed off, the send-back goes to the session that took over.
+17. The sizes, in one place (#1291, work/handoff-numbers.md). Under 200 thousand, nothing
+    happens: no note, no compaction; wake it for work in its area, cold or warm. From 200, a
+    session holding an item not done, or the lead, is compacted in place as its cache runs out,
+    with the checklist a hand-off note would follow; it keeps its name, chat and item. A worker
+    at 400 (desk.handoff_k) and the lead at 200 (desk.lead_handoff_k) are compacted in place at
+    their next pause, whatever the cache. Only when compacting fails does Cue ask for a hand-off
+    note and start a fresh session with its record. Claude Code's own compaction at 500 stays as
+    the backstop. A session takes new work up to 340 while warm, up to 200 once cold. Over 340 it
+    takes only its own send-backs and follow-ons. Rule 4 holds while the session is there; once
+    it is handed off, the send-back goes to the session that took over.
 
 ## Build order
 

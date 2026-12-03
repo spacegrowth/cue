@@ -1,6 +1,6 @@
-//! The Desk's hand-off of a session grown too big: one with a part on a Desk with a live lead whose context reached
-//! the Desk's mark (config::desk_handoff_tokens), or whose compacting failed, is asked for a hand-off note
-//! (cache_tick.rs full_due, hand_off.rs). Once the ask's turn ends it goes on in a fresh session, started from the
+//! The Desk's hand-off of a session grown too big: one with a part on a Desk with a live lead is compacted in place
+//! over its mark (config::desk_handoff_tokens, the lead's desk_lead_handoff_tokens), and only when that compacting
+//! fails is it asked for a hand-off note (cache_tick.rs desk_now, hand_off.rs; #1291). Once the ask's turn ends it goes on in a fresh session, started from the
 //! note (from its last reply when it wrote none), which takes its place on the Desk: the lead, the items it holds,
 //! the Desk's list. Each step is on the Desk, so nothing is handed off silently.
 

@@ -497,8 +497,9 @@ pub(crate) fn context_k(tokens: u64) -> String {
 }
 
 /// A session whose cache ran out takes no new work from this size up (docs/desk-routing-merged.md, rule 17): waking it
-/// writes its whole context to the cache again.
-pub(crate) const COLD_NEW_WORK_MAX: u64 = 60_000;
+/// writes its whole context to the cache again, and from 200k that costs more than a fresh session's first turn
+/// (#1291, work/handoff-numbers.md). Under it, the session that knows the code costs no more to wake.
+pub(crate) const COLD_NEW_WORK_MAX: u64 = 200_000;
 
 /// Show the size when a pending hand-off could affect a routing decision, or (`route`: a session the lead routes
 /// to) when it is too big to wake cold for new work. No minutes counting down (#818): they changed every block.
@@ -518,6 +519,10 @@ fn context_note(st: &Store, sid: &str, route: bool, idle: bool, now: u64) -> Str
             u if u > 0 && u <= now => format!(", {}, cache expired", context_k(tokens)),
             _ => format!(", {}", context_k(tokens)),
         };
+    }
+    // The Desk's rule compacts it in place, keeping the session (#1291); your tick or Insights ask for a note.
+    if v["ahead_by"].as_u64() == Some(crate::hub::AHEAD_DESK as u64) {
+        return format!(", {}, Cue will compact it when its cache runs out", context_k(tokens));
     }
     format!(", {}, Cue will hand off when its cache runs out", context_k(tokens))
 }

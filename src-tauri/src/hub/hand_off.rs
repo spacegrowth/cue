@@ -8,7 +8,8 @@ impl Hub {
     /// typing now could land on something of yours: a draft in Cue's box, anything typed in its terminal's
     /// box (or a box Cue can't see: only a tmux pane's screen can be read), or a turn under way. Nor while its
     /// background agents work: the note would be stale in minutes. What held it is counted (insight_events).
-    pub(super) fn hand_off_ahead(&self, o: &Origin, tokens: u64, by: u8) {
+    /// `compact`: the Desk compacts it in place instead (#1291), with this why on its Desk; held by the same rules.
+    pub(super) fn hand_off_ahead(&self, o: &Origin, tokens: u64, by: u8, compact: Option<&str>) {
         let sid = &o.session_id;
         let held = |why: &str| crate::hub::record_insight(sid, "ahead", "held", why, tokens);
         // A message of yours kept in Cue for it counts too: the ask would go in its place.
@@ -31,16 +32,20 @@ impl Hub {
                 None => return held("unseen"),
             }
         }
+        if let Some(why) = compact {
+            return match self.session_command_line(sid, crate::hub::cache_tick::COMPACT_ASK) {
+                Err(e) => held(&e),
+                Ok(_) => {
+                    crate::hub::record_insight(sid, "compact", "typed", if by == crate::hub::AHEAD_DESK { "desk" } else { "full" }, tokens);
+                    self.desk_cue_compacted(sid, why);
+                }
+            };
+        }
         let k = crate::desk::hub::lead::run::context_k(tokens);
         match crate::hub::handoff_cue_ahead(self, sid, by) {
             Err(e) => held(&e),
-            // Asked by the Desk's rules: its Desk says so.
-            Ok(_) if by == crate::hub::AHEAD_DESK => self.desk_cue_asked(sid, &format!("{k}, cache ending")),
-            Ok(_) if by == crate::hub::AHEAD_FULL => {
-                let failed = self.read(|st| st.desk.run.compact_failed.contains_key(sid));
-                let why = if failed { format!("{k}, compacting failed") } else { format!("{k}, over the {}k mark", crate::config::desk_handoff_tokens() / 1000) };
-                self.desk_cue_asked(sid, &why);
-            }
+            // Asked by the Desk's rules (only once its compacting failed, #1291): its Desk says so.
+            Ok(_) if by == crate::hub::AHEAD_DESK || by == crate::hub::AHEAD_FULL => self.desk_cue_asked(sid, &format!("{k}, compacting failed")),
             Ok(_) => {}
         }
     }
@@ -200,46 +205,46 @@ mod tests {
         // "held:unseen" below: the rule asked, and only Cue not seeing its box (no tmux pane) held it.
         let asked = |sid: &str| events(sid) == ["held:unseen"];
 
-        let lead = waiting("dl", "/x/shop", 150_000);
+        // (#1291) From 200k a session holding work, or the lead, is compacted in place as its cache runs out; under
+        // it, nothing. "Asked" here: the compaction was due, and only Cue not seeing its box held it.
+        let lead = waiting("dl", "/x/shop", 230_000);
         let p = project("dl");
         hub.desk_put_lead(&p, "dl", "shop-lead");
-        // 100k–200k: holding an item not done (at work, or with you to check), or the lead: asked.
-        waiting("d150w", "/x/shop", 150_000);
-        holds("d150w", "working");
-        waiting("d150c", "/x/shop", 150_000);
-        holds("d150c", "to_check");
-        // …holding nothing, or only what's done: not.
-        waiting("d150n", "/x/shop", 150_000);
-        waiting("d150d", "/x/shop", 150_000);
-        holds("d150d", "done");
-        // 50k–100k: only holding one at work.
-        waiting("d80w", "/x/shop", 80_000);
-        holds("d80w", "working");
-        waiting("d80q", "/x/shop", 80_000);
-        holds("d80q", "queued");
-        // Under 50k never; over the Desk's mark (180k) asked whatever its cache, to go on in a fresh session.
-        waiting("d40w", "/x/shop", 40_000);
-        holds("d40w", "working");
+        // 200k and up: holding an item not done (at work, or with you to check), or the lead: compacted.
         waiting("d250w", "/x/shop", 250_000);
         holds("d250w", "working");
+        waiting("d250c", "/x/shop", 250_000);
+        holds("d250c", "to_check");
+        // …holding nothing, or only what's done: not.
+        waiting("d250n", "/x/shop", 250_000);
+        waiting("d250d", "/x/shop", 250_000);
+        holds("d250d", "done");
+        // Under 200k nothing, even at work: it's simply woken (no note, as Cue asked from 50k before).
+        waiting("d150w", "/x/shop", 150_000);
+        holds("d150w", "working");
+        waiting("d80w", "/x/shop", 80_000);
+        holds("d80w", "working");
+        // Over the worker's mark (400k): compacted whatever its cache.
+        waiting("d450w", "/x/shop", 450_000);
+        holds("d450w", "working");
         // The lead said to keep this one's context: left be for this idle stretch.
-        waiting("dkeep", "/x/shop", 150_000);
+        waiting("dkeep", "/x/shop", 250_000);
         holds("dkeep", "working");
         hub.write(|st| st.desk.run.keep.insert("dkeep".into(), (now_ms(), "k1".into(), false)));
         // Every hold still applies: busy, compacting, a message of yours kept for it, a draft, a note already asked.
-        let busy = waiting("dbusy", "/x/shop", 150_000);
+        let busy = waiting("dbusy", "/x/shop", 250_000);
         holds("dbusy", "working");
         hub.write(|st| st.sessions.mark(&busy, "deciding", None));
-        waiting("dcomp", "/x/shop", 150_000);
+        waiting("dcomp", "/x/shop", 250_000);
         holds("dcomp", "working");
         hub.write(|st| st.sessions.set_compacting("dcomp", now_ms()));
-        waiting("dheld", "/x/shop", 150_000);
+        waiting("dheld", "/x/shop", 250_000);
         holds("dheld", "working");
         hub.write(|st| st.sessions.hold("dheld", "later, please", vec![]));
-        waiting("ddraft", "/x/shop", 150_000);
+        waiting("ddraft", "/x/shop", 250_000);
         holds("ddraft", "working");
         crate::db::set_draft("s:ddraft", "half a thought", &serde_json::json!([]));
-        waiting("dnote", "/x/shop", 150_000);
+        waiting("dnote", "/x/shop", 250_000);
         holds("dnote", "working");
         crate::db::handoff_sent("dnote", crate::hub::CUE_HANDOFF, false, crate::hub::AHEAD_DESK);
         // No lead in its project: as before (not ticked, Settings off: nothing).
@@ -251,22 +256,23 @@ mod tests {
         hub.desk_put_lead(&project("dgone"), "nobody", "gone-lead");
         hub.cache_tick();
 
-        for sid in ["dl", "d150w", "d150c", "d80w", "d250w"] {
+        for sid in ["dl", "d250w", "d250c", "d450w"] {
             assert!(asked(sid), "{sid}: {:?}", events(sid));
         }
-        for sid in ["d150n", "d150d", "d80q", "d40w", "dkeep", "dnote", "dnolead", "dgone"] {
+        for sid in ["d250n", "d250d", "d150w", "d80w", "dkeep", "dnote", "dnolead", "dgone"] {
             assert!(events(sid).is_empty(), "{sid}: {:?}", events(sid));
         }
         assert_eq!((events("dbusy"), events("dcomp"), events("dheld"), events("ddraft")), (vec!["held:busy".to_string()], vec!["held:busy".to_string()], vec!["held:busy".to_string()], vec!["held:draft".to_string()]));
         hub.cache_tick();
-        assert!(asked("d80w"), "once per idle stretch: {:?}", events("d80w"));
-        assert!(hub.read(|st| st.desk.decisions.is_empty()), "nothing was asked for: no decision");
+        assert!(asked("d250w"), "once per idle stretch: {:?}", events("d250w"));
+        assert!(hub.read(|st| st.desk.decisions.is_empty()), "nothing was done: no decision");
+        assert!(crate::db::handoff("d250w").is_none() && crate::db::handoff("d450w").is_none(), "no note asked");
         let _ = lead;
 
-        // Asked: its Desk notes it, by Cue, with nothing to undo.
-        hub.desk_cue_asked("d150w", "142k, cache ending");
+        // Compacted: its Desk notes it, by Cue, with nothing to undo.
+        hub.desk_cue_compacted("d250w", "250k, cache ending");
         let d = hub.read(|st| st.desk.decisions.last().cloned()).unwrap();
-        assert_eq!((d.by.as_str(), d.undo.as_str(), d.text.as_str(), d.why.as_str(), d.project.as_str()), ("Cue", "none", "Asked shop for a hand-off note", "142k, cache ending", p.as_str()));
+        assert_eq!((d.by.as_str(), d.undo.as_str(), d.text.as_str(), d.why.as_str(), d.project.as_str()), ("Cue", "none", "Compacted shop in place", "250k, cache ending", p.as_str()));
         std::env::remove_var("CUE_HOME");
         crate::db::reset();
         let _ = std::fs::remove_dir_all(&dir);
