@@ -96,10 +96,23 @@ function patchKids(live, fresh, reveal) {
     else live.insertBefore(node, cursor);   // out of order (rare: rows sort by time)
     if (node._html === h) continue;
     node._html = h;
-    if (node.matches(PATCH_INSIDE) && f.matches(PATCH_INSIDE)) { morphAttrs(node, f); landed += patchKids(node, f, reveal); }
-    else morph(node, f);
+    if (node.matches(PATCH_INSIDE) && f.matches(PATCH_INSIDE)) {
+      // A turn that just finished (#1306): its height glides to the finished one.
+      const was = node.dataset.live && !f.dataset.live ? node.offsetHeight : null;
+      morphAttrs(node, f); landed += patchKids(node, f, reveal);
+      if (was != null) settleHeight(node, was);
+    } else morph(node, f);
   }
   return landed;
+}
+/** `el` drawn at a new height: it glides there from `from` px over 220 ms, what doesn't fit yet hidden. Instant with
+ *  reduced motion. */
+function settleHeight(el, from) {
+  const to = el.offsetHeight;
+  if (Math.abs(to - from) < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  el.style.overflow = "hidden";
+  const a = el.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 220, easing: "cubic-bezier(.3,0,.2,1)" });
+  a.finished.then(() => el.style.removeProperty("overflow"), () => el.style.removeProperty("overflow"));
 }
 /** `a` made to match `b` in place where their shapes agree (same tags, same number of children: the text
  *  and attributes are set), replaced where they don't. A line mid-fade-in keeps its `reveal`. */

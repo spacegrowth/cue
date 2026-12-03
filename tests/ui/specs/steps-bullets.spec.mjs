@@ -3,12 +3,14 @@
 // opens a bullet's steps as rows. The turn's count sits in a bar at the top while it works; once done, one grey
 // sentence of what it did opens and closes the bullets (#1299), and a one-step reply shows just that step.
 import { test, expect, openDesk } from "./cue.mjs";
+import { compareShot } from "./shots.mjs";
 
-/** host-lead at work on #d5: two steps (one failed), what it found, two steps, then one running now. `one`: done,
- *  after a single step. */
-const open = async (page, cue, { bullets = true, working = true, extra = 0, mid = false, one = false } = {}) => {
-  await cue.open("desk");
-  await cue.override("session_steps", ({ sessionId }, working) => {
+/** host-lead at work on #d5: two steps (one failed), what it found, two steps, then one running now. `one`: a single
+ *  step. `finish(page, cue)` (below) turns a working one done, as when its reply lands. */
+const open = async (page, cue, { bullets = true, working = true, extra = 0, mid = false, one = false, short = 0, frozen = false } = {}) => {
+  await cue.open("desk", { frozen });
+  await cue.override("session_steps", ({ sessionId }, working0) => {
+    const working = working0 && !window.__done;
     const at = (window.__t0 ||= Date.now());
     const step = (id, kind, verb, subject, result, ago, o = {}) => ({ t: "step", id, kind, verb, subject, mono: true, result, bad: false, done: true, at_ms: at - ago * 1000, ...o });
     const items = [
@@ -21,13 +23,21 @@ const open = async (page, cue, { bullets = true, working = true, extra = 0, mid 
       working ? step("s5", "run", "Running", "cargo test --lib", "", 60, { done: false }) : step("s5", "run", "Ran", "cargo test --lib", "ok", 60),
       ...(working ? [] : [{ t: "say", text: "Fixed: the header centres on its own box now.", at_ms: at - 30000 }]),
     ];
-    const only = [step("p1", "read", "Read", "shot-0.png", "image", 50), { t: "say", text: "Fixed: the header centres on its own box now.", at_ms: at - 30000 }];
+    // `short`: that many reads, no words between them; the last one running while it works.
+    if (window.__short) {
+      const reads = Array.from({ length: window.__short }, (_, n) => step(`r${n}`, "read", "Read", `part${n}.js`, "10 lines", 50 - n));
+      if (working) Object.assign(reads.at(-1), { verb: "Reading", result: "", done: false });
+      return { version: 1, turns: sessionId !== "host" ? [] : [{ at_ms: at - 120000, prompt: "About #d5 (x): go on", more: 0, items: working ? reads : [...reads, { t: "say", text: "Fixed: the header centres on its own box now.", at_ms: at - 30000 }] }] };
+    }
+    const only = working ? [step("p1", "run", "Running", "xcrun notarytool history", "", 50, { done: false })]
+      : window.__oneRun ? [step("p1", "run", "Ran", "xcrun notarytool history", "done", 50), { t: "say", text: "Fixed: the header centres on its own box now.", at_ms: at - 30000 }]
+      : [step("p1", "read", "Read", "shot-0.png", "image", 50), { t: "say", text: "Fixed: the header centres on its own box now.", at_ms: at - 30000 }];
     return sessionId !== "host" ? { version: 1, turns: [] } : { version: 1, turns: [{ at_ms: at - 120000, prompt: "About #d5 (x): go on", more: 0, items: window.__one ? only : items }] };
   }, working);
   await cue.override("step_detail", ({ ids }) => Object.fromEntries(ids.map((id) => [id, id === "s3"
     ? { full: "/repo/ui/header.js", diff: [["-", "  return box.parent;"], ["+", "  return box;"]], skipped: 0 }
     : { full: `full ${id}`, output: [`out ${id}`], skipped: 0 }])));
-  await page.evaluate(([e, m, o]) => { window.__t0 ||= Date.now(); window.__extra = e; window.__mid = m; window.__one = o; }, [extra, mid, one]);
+  await page.evaluate(([e, m, o, s]) => { window.__t0 ||= Date.now(); window.__extra = e; window.__mid = m; window.__one = o; window.__short = s; }, [extra, mid, one, short]);
   await cue.change((st, [bullets, working, mid]) => {
     st.settings = { ...(st.settings || {}), steps: { ...(st.settings?.steps || {}), mode: "line", bullets } };
     Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d5"), { state: working ? "working" : "review", now_on: working, said: [] });
@@ -38,6 +48,104 @@ const open = async (page, cue, { bullets = true, working = true, extra = 0, mid 
   await page.locator('[data-desk-item="d5"]').first().click();
   return page.locator(".dk-right .dkn-sp[data-desk-page='session'] .stx");
 };
+/** Its reply lands: the steps done, the session idle with the reply in its chat. */
+const finish = async (page, cue) => {
+  await page.evaluate(() => { window.__done = 1; window.__oneRun = 1; });
+  await cue.change((st) => {
+    const s = st.sessions.find((x) => x.session_id === "host");
+    Object.assign(s, { state: "idle", thread: [...s.thread, { role: "agent", text: "Fixed: the header centres on its own box now.", at_ms: window.__t0 - 30000 }] });
+  });
+};
+/** Every height animation a turn's block starts, from where to where (chat/patch.js settleHeight). */
+const watchGlides = (page) => page.evaluate(() => {
+  window.__glides = [];
+  const was = Element.prototype.animate;
+  Element.prototype.animate = function (frames, o) {
+    if (this.matches?.(".stx") && frames?.[0]?.height) window.__glides.push([parseFloat(frames[0].height), parseFloat(frames.at(-1).height)]);
+    return was.call(this, frames, o);
+  };
+});
+/** A turn's look saved as shot `name` and compared with its baseline. */
+const turnShot = async (page, turn, name) => {
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));
+  const r = compareShot(name, await turn.screenshot({ animations: "disabled", caret: "hide" }));
+  expect(r.baseline, `baseline for ${name}`).not.toBe("missing");
+  expect(r.differ, `${name}: pixels that differ from tests/ui/baseline/${name}.png`).toBe(0);
+};
+
+for (const scheme of ["light", "dark"]) {
+  test(`working settles into its finished line in place: the same line, its clock turned into ⌄, nothing redrawn (${scheme})`, async ({ page, cue }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    const turn = await open(page, cue, { frozen: true });
+    const head = turn.locator(".stx-head");
+    await expect(head).toHaveText(/^Read 1 file, edited 1, ran the tests twice, ran 1 command · 1 failed · \d+:\d\d$/);
+    await expect(head).toHaveClass(/bul-pin/);
+    await expect(turn.locator(".bul-run")).toHaveCount(1);
+    await turnShot(page, turn, `steps-settle-working-${scheme}`);
+    const lineH = (await head.boundingBox()).height;
+    await turn.evaluate((el) => { el.__kept = 1; el.querySelector(".stx-head").__kept = 1; el.querySelector(".stx-did").__kept = 1; el.querySelectorAll(".bul-row").forEach((r) => { r.__kept = 1; }); });
+    const was = await turn.evaluate((el) => el.offsetHeight);
+    await watchGlides(page);
+    await finish(page, cue);
+    await expect(head).toHaveText("Read 1 file, edited 1, ran the tests twice, ran 1 command · 1 failed ⌄");
+    // The same elements, changed in place: no row went away and came back.
+    expect(await turn.evaluate((el) => [el.__kept, el.querySelector(".stx-head").__kept, el.querySelector(".stx-did").__kept, ...[...el.querySelectorAll(".bul-row")].map((r) => r.__kept)])).toEqual([1, 1, 1, 1, 1]);
+    await expect(head).not.toHaveClass(/bul-pin/);
+    expect((await head.boundingBox()).height).toBe(lineH);
+    // Its running line under the bullet goes: the block glides from its working height to its finished one.
+    await expect.poll(() => page.evaluate(() => window.__glides.length)).toBe(1);
+    const [[from, to]] = await page.evaluate(() => window.__glides);
+    expect(from).toBe(was);
+    expect(to).toBeLessThan(was);
+    await expect.poll(() => turn.evaluate((el) => el.offsetHeight)).toBe(to);
+    await turnShot(page, turn, `steps-settle-done-${scheme}`);
+  });
+}
+
+test("a short reply, no words between its steps: the same rows while it works and once done, no Working line, no First steps", async ({ page, cue }) => {
+  const turn = await open(page, cue, { short: 3 });
+  const rows = turn.locator(".stx-line");
+  await expect(rows).toHaveText([/Read part0\.js/, /Read part1\.js/, /Reading part2\.js/]);
+  await expect(rows.nth(2).locator(".dot-live")).toHaveCount(1);
+  await expect(turn.locator(".stx-head, .bul-row")).toHaveCount(0);
+  await rows.evaluateAll((els) => els.forEach((el) => { el.__kept = 1; }));
+  await finish(page, cue);
+  await expect(rows.nth(2)).toContainText("Read part2.js");
+  await expect(rows.locator(".dot-live")).toHaveCount(0);
+  expect(await rows.evaluateAll((els) => els.map((el) => el.__kept))).toEqual([1, 1, 1]);
+  await expect(turn.locator(".stx-head, .bul-row")).toHaveCount(0);
+});
+
+test("a longer one with no words between: the sentence over its rows, its clock turning into ⌄ when done", async ({ page, cue }) => {
+  const turn = await open(page, cue, { short: 5 });
+  const head = turn.locator(".stx-head");
+  await expect(head).toHaveText(/^Read 5 files · \d+:\d\d$/);
+  await expect(turn.locator(".stx-line")).toHaveCount(5);
+  await expect(turn.locator(".bul-row")).toHaveCount(0);
+  await head.evaluate((el) => { el.__kept = 1; });
+  await finish(page, cue);
+  await expect(head).toHaveText("Read 5 files ⌄");
+  expect(await head.evaluate((el) => el.__kept)).toBe(1);
+  await expect(turn.locator(".stx-line")).toHaveCount(5);
+  await head.locator(".stx-did").click();
+  await expect(turn.locator(".stx-line")).toHaveCount(0);
+});
+
+test("a one-step reply: the running step is the row it keeps once done, changed in place", async ({ page, cue }) => {
+  const turn = await open(page, cue, { one: true });
+  const row = turn.locator(".stx-line");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Running xcrun notarytool history");
+  await expect(row.locator(".dot-live")).toHaveCount(1);
+  await expect(turn.locator(".stx-head, .bul-row")).toHaveCount(0);
+  await row.evaluate((el) => { el.__kept = 1; });
+  await finish(page, cue);
+  await expect(row).toContainText("Ran xcrun notarytool history");
+  await expect(row.locator(".stx-res")).toHaveText("done");
+  expect(await row.evaluate((el) => el.__kept)).toBe(1);
+  await expect(turn.locator(".stx-head, .bul-row")).toHaveCount(0);
+});
 
 test("off by default: the steps as rows under Working · N steps, no bullets", async ({ page, cue }) => {
   const turn = await open(page, cue, { bullets: false });
@@ -46,12 +154,12 @@ test("off by default: the steps as rows under Working · N steps, no bullets", a
   await expect(turn.locator(".bul-row")).toHaveCount(0);
 });
 
-test("while it works: a bar with the count, a bullet per thing it said, times and marks, the live one with its running step", async ({ page, cue }) => {
+test("while it works: a bar with what it did so far and its clock, a bullet per thing it said, times and marks, the live one with its running step", async ({ page, cue }) => {
   const turn = await open(page, cue);
   const bar = turn.locator(".bul-pin");
-  await expect(bar).toContainText(/Working · \d+:\d\d/);
-  await expect(bar).toContainText("5 steps · read 1 file · 1 edit · 3 commands");
-  await expect(bar.locator(".bul-bad")).toHaveText("· 1 failed");
+  await expect(bar).toHaveText(/^Read 1 file, edited 1, ran the tests twice, ran 1 command · 1 failed · \d+:\d\d$/);
+  await expect(bar.locator(".dot-live")).toHaveCount(1);
+  await expect(bar.locator(".bul-bad")).toHaveText("1 failed");
   await expect(bar.locator(".stx-all")).toHaveCount(0);
   const rows = turn.locator(".bul-row");
   await expect(rows).toHaveCount(2);

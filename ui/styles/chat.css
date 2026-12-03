@@ -560,14 +560,17 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
    marks and the dot carry the colour. */
 .stx.bul { gap: 10px; }
 /* Pinned while it works: the chat's own ground (it covers what scrolls under it), so it reads as no fill. */
-.stx-head.bul-pin { position: sticky; top: 0; z-index: 4; gap: 8px; padding: 6px 0; border-radius: 0; background: var(--panel); font-size: 12px; color: var(--muted); white-space: nowrap; min-width: 0; font-variant-numeric: tabular-nums; }
-.bul-pin b { color: var(--ink); font-weight: 650; }
-.bul-pin .bul-sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Same size and place as the finished line it turns into (#1306): no padding of its own, the sentence's carries it. */
+.stx-head.bul-pin { position: sticky; top: 0; z-index: 4; padding: 0; border-radius: 0; background: var(--panel); min-width: 0; }
 .bul-bad { color: var(--deny); font-weight: 650; }
 .stx-head .bul-bad { margin-left: 4px; flex: none; }
-/* A finished turn's one grey sentence (#1299, option J): "Read 4 files, edited 3, ran the tests 3 times ⌄". */
-.stx-fold.stx-did { font-size: 13px; line-height: 18px; padding: 3px 0; }
+/* A turn's one grey sentence (#1299, option J): "Read 4 files, edited 3, ran the tests 3 times ⌄"; while it works,
+   its clock after it ("· ● 1:12"), which turns into the ⌄ when it's done (#1306). */
+.stx-fold.stx-did { font-size: 13px; line-height: 18px; padding: 3px 0; min-width: 0; font-variant-numeric: tabular-nums; }
 .stx-did .bul-bad { margin-left: 0; font-weight: 500; }
+.stx-did .stx-live .dot-live { display: inline-block; margin: 0 5px 0 1px; vertical-align: 1px; }
+.bul-pin .stx-did { cursor: default; }
+.bul-pin .stx-did:hover { color: var(--muted); }
 .bul-row { display: flex; gap: 10px; border-radius: 10px; }
 /* An opened bullet keeps the chat's ground: its steps open under it as rows, as they did before bullets. */
 .bul-l[data-bul-line] { cursor: pointer; }

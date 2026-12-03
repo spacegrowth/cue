@@ -49,10 +49,12 @@ function stepsBlock(sid, turn, live, latest, part = { from: -Infinity, to: Infin
  *  it said with the steps that followed it. On the left, when that bullet started (the live one counts up); a bullet
  *  with a failed step gets a red ring; the live bullet pulses with its running step under it. "N steps ›" opens a
  *  bullet's steps as rows (a row opens its output, as ever). The turn's count sits in a bar at the top that stays
- *  in view while it works ("Working · 4:12 · 17 steps · … · 1 failed"); once it's done it's one grey sentence of what
- *  it did ("Read 4 files, edited 3, ran the tests 3 times ⌄", #1299) that opens and closes the bullets, and a turn of
- *  one step is just that step. */
+ *  in view while it works ("Read 4 files, edited 3 · ● 4:12"); once it's done the same line, the clock turned into
+ *  a ⌄ ("Read 4 files, edited 3, ran the tests 3 times ⌄", #1299, #1306), opens and closes the bullets. A turn of one
+ *  step is just that step, running and done. */
 const stepsBullets = () => !!state.settings?.steps?.bullets;
+/** Up to this many steps with no words between them, a reply shows just its step rows, no sentence over them (#1306). */
+const SHORT_STEPS = 3;
 const bulletOpen = new Map();   // "sid|turn|bullet" -> open? (your choice over Settings → Steps "Everything")
 /** A turn's items as bullets: each thing it said starts one, its steps follow; steps before it said anything are a
  *  bullet of their own ("First steps"). */
@@ -68,21 +70,33 @@ function bulletsBlock(sid, turn, { live, open, all, key, bk, items, steps, first
   const bad = steps.filter((x) => x.bad).length;
   const groups = bulletGroups(items);
   const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  const stepsWord = `${steps.length}${turn.more ? "+" : ""} step${steps.length === 1 ? "" : "s"}`;
-  const failed = bad ? `<span class="bul-bad">· ${bad} failed</span>` : "";
-  const rest = turnSummary(steps).replace(/(^| · )\d+ failed$/, "");
-  // A finished turn of one step (#1299, option J): just that step, no line over it; what it said stays in view.
-  if (!live && steps.length === 1 && !turn.more) {
-    const body = items.map(([x, i]) => (x.t === "say"
-      ? `<div class="stx-say msg" data-key="${esc(itemKey(turn, x, i))}">${md(say ? say(x.text) : x.text)}</div>`
-      : `<div class="stx-steps" data-key="run:${esc(x.id)}">${stepLine(sid, x, all, plain)}</div>`)).join("");
-    return body || fold ? `<div class="stx bul" data-key="${esc(bk)}">${body}${fold}</div>` : "";
+  // While it works and once it's done the turn is drawn with the same parts, so it settles into its finished line in
+  // place (#1306): nothing goes away and comes back, the block's height glides (chat/patch.js settleHeight).
+  const liveMark = live ? ` data-live="1"` : "";
+  // One grey sentence of what it did (#1299, option J). While it works, the clock after it ("· ● 1:12"); once done,
+  // that turns into ⌄ and a click opens or closes its steps. Each bullet's "N steps" opens its own.
+  const tail = live ? `<span class="stx-live"> · <span class="dot-live"></span><span data-clock="${turn.at_ms}">${clockText(now() - turn.at_ms)}</span></span>` : ` ${open ? "⌄" : "›"}`;
+  const head = !first ? "" : `<div class="stx-head${live ? " bul-pin" : ""}" data-key="head"><button class="stx-fold stx-did"${live ? "" : ` data-turn-fold="${esc(key)}"`} data-open="${open || live ? 1 : 0}" aria-expanded="${open || live}"><span class="stx-sum">${esc(didSentence(steps))}${bad ? ` · <span class="bul-bad">${bad} failed</span>` : ""}${tail}</span></button></div>`;
+  // Steps with no words between them (#1306): the steps themselves as rows, running and done alike, the running one's
+  // dot its only live mark; no "First steps" bullet. Its words at the end (the reply being written) don't count.
+  // Over SHORT_STEPS, the sentence over them; one step, just that step (#1299), whatever it said around it.
+  // The whole turn's, not this part's: a turn you wrote into is drawn in parts, all the same way.
+  const lastStep = turn.items.findLastIndex((x) => x.t !== "say");
+  const talked = turn.items.some((x, n) => x.t === "say" && n < lastStep);
+  if (!turn.more && (steps.length === 1 || !talked)) {
+    const top = steps.length > SHORT_STEPS ? head : "";
+    if (top && !live && !open) return `<div class="stx bul" data-key="${esc(bk)}">${top}${fold}</div>`;
+    // A run of steps is one list, keyed by its first step, so a step landing only adds its own row.
+    let body = "", run = [], runKey = "";
+    const flush = () => { if (run.length) body += `<div class="stx-steps" data-key="run:${esc(runKey)}">${run.join("")}</div>`; run = []; };
+    for (const [x, i] of items) {
+      if (x.t !== "say") { if (!run.length) runKey = x.id; run.push(stepLine(sid, x, all, plain)); continue; }
+      flush();
+      body += `<div class="stx-say msg" data-key="${esc(itemKey(turn, x, i))}">${md(say ? say(x.text) : x.text)}</div>`;
+    }
+    flush();
+    return top || body || fold ? `<div class="stx bul"${liveMark} data-key="${esc(bk)}">${top}${body}${fold}</div>` : "";
   }
-  // Done: one grey sentence of what it did (#1299, option J); a click opens or closes its bullets. No "Show all steps":
-  // each bullet's "N steps" opens its own.
-  const head = !first ? "" : live
-    ? `<div class="stx-head bul-pin" data-key="head"><span class="dot-live"></span><b>Working · <span data-clock="${turn.at_ms}">${clockText(now() - turn.at_ms)}</span></b><span class="bul-sum">· ${stepsWord}${rest ? ` · ${esc(rest)}` : ""}</span>${failed}</div>`
-    : `<div class="stx-head" data-key="head"><button class="stx-fold stx-did" data-turn-fold="${esc(key)}" data-open="${open ? 1 : 0}" aria-expanded="${open}"><span class="stx-sum">${esc(didSentence(steps))}${bad ? ` · <span class="bul-bad">${bad} failed</span>` : ""} ${open ? "⌄" : "›"}</span></button></div>`;
   if (!live && !open) return head || fold ? `<div class="stx bul" data-key="${esc(bk)}">${head}${fold}</div>` : "";
   const rows = groups.map((g, n) => {
     const gk = `${key}|${g.say ? g.say[0].at_ms : g.steps[0]?.id ?? n}`;
@@ -100,7 +114,7 @@ function bulletsBlock(sid, turn, { live, open, all, key, bk, items, steps, first
     const rowsHtml = opened && g.steps.length ? `<div class="stx-steps">${g.steps.map((x) => stepLine(sid, x, false, plain)).join("")}</div>` : "";
     return `<div class="bul-row ${isNow ? "now" : "done"}${gbad ? " fail" : ""}${opened ? " open" : ""}" data-key="g:${esc(gk)}"><div class="bul-c">${time}</div><i class="bul-dot"></i><div class="bul-b"><div class="bul-l"${g.steps.length ? ` data-bul-line="${esc(gk)}"` : ""}><div class="bul-x msg">${text}</div>${count}</div>${run}${rowsHtml}</div></div>`;
   }).join("");
-  return `<div class="stx bul" data-key="${esc(bk)}">${head}${rows}${fold}</div>`;
+  return `<div class="stx bul"${liveMark} data-key="${esc(bk)}">${head}${rows}${fold}</div>`;
 }
 /** Whether a turn's steps are open: your choice, else open for the newest turn (`fresh`), or every turn with
  *  Settings → Steps "Everything"; "Hidden" draws none. */
