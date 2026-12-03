@@ -115,6 +115,18 @@ step_desk_e2e() {
   [ ! -f missing-desk-e2e ] || { echo "  #1246  FAIL  no check"; bad=1; }
   return $bad
 }
+# As tests/e2e/run.sh ends under node's spec reporter: "not run" without tmux (no-tmux), else the journeys in
+# broken-app-e2e failing, each said twice (where it ran, and again under "failing tests:").
+step_app_e2e() {
+  called app-e2e
+  [ ! -f no-tmux ] || { echo "app e2e: not run: no tmux on this machine"; return 3; }
+  [ -f broken-app-e2e ] || { echo "✔ a journey passes (812.4ms)"; return 0; }
+  local n
+  while IFS= read -r n; do echo "✖ $n (1520.7ms)"; done <broken-app-e2e
+  echo "✖ failing tests:"
+  while IFS= read -r n; do echo "test at journeys/x.test.js:13:1"; echo "✖ $n (1520.7ms)"; done <broken-app-e2e
+  return 1
+}
 # Its left containers removed (and whether the step is still said to be the full run's).
 end_desk_e2e() { echo "end${CUE_FULL_RUN_STEP:+ still told $CUE_FULL_RUN_STEP}" >>"$CALLS.desk"; }
 STEPS
@@ -160,6 +172,7 @@ exits 0; is passed true; is at "\"$BASE\""; is since null; is failed "[]"; is cu
 is steps.0.name '"build"'; is steps.1.name '"code check"'; is steps.2.name '"rust tests"'; is steps.3.name '"node tests"'; is steps.4.name '"window tests"'
 is steps.5.name '"desk e2e"'; is steps.5.advisory undefined; is steps.5.skipped undefined; is steps.5.failed "[]"; is steps.5.note '""'
 is steps.4.ok true; is steps.5.ok true; is steps.2.log "\"$RUN/logs/rust.log\""; is steps.0.advisory undefined
+is steps.6.name '"app e2e"'; is steps.6.ok true; is steps.6.skipped undefined; is steps.6.failed "[]"; is steps.6.log "\"$RUN/logs/app-e2e.log\""
 [ "$(tail -n 1 <<<"$OUT")" = "$RESULT" ] || fail "the last line isn't the result file"
 [ "$(field started)" -le "$(field ended)" ] 2>/dev/null || fail "started isn't before ended"
 [ "$(git -C "$RUN/tree" rev-parse HEAD)" = "$BASE" ] || fail "the copy isn't at the commit"
@@ -186,7 +199,26 @@ grep -qF "mismatched types" <<<"$(field tail)" || fail "the tail isn't the build
 AT="$(commit "builds, check finds" 'git rm -q broken-build; touch broken-check')"
 : >"$CALLS"
 full_run --at "$AT"
-exits 1; is failed '["code check"]'; is steps.length 6; called "rust builds, check finds"; called "desk-e2e builds, check finds"
+exits 1; is failed '["code check"]'; is steps.length 7; called "rust builds, check finds"; called "desk-e2e builds, check finds"
+called "app-e2e builds, check finds"
+done_case
+
+start "app e2e failing fails the run by its step's name, names its journeys, and is traced to the commit that broke it"
+C1="$(commit "one: fine" 'echo a >a')"
+C2="$(commit "two: a journey breaks" 'printf "parking a session keeps it\nthe reply box takes a reply\n" >broken-app-e2e')"
+full_run --at "$C2" --since "$BASE"
+exits 1; is passed false; is failed '["app e2e"]'; is culprit.commit "\"$C2\""
+is steps.6.name '"app e2e"'; is steps.6.ok false; is steps.6.failed '["parking a session keeps it","the reply box takes a reply"]'
+grep -qF "✖ parking a session keeps it" <<<"$(field tail)" || fail "the tail isn't the app e2e's log"
+says "app e2e FAILED"
+called "app-e2e one: fine"
+done_case
+
+start "without tmux, app e2e is skipped and says why; the run still passes"
+AT="$(commit "no tmux" 'touch no-tmux')"
+full_run --at "$AT"
+exits 0; is passed true; is steps.6.ok false; is steps.6.skipped true; is steps.6.failed "[]"; is steps.6.note '"skipped: no tmux on this machine"'
+says "app e2e skipped: no tmux on this machine (the run doesn't fail for it"
 done_case
 
 start "desk e2e failing fails the run, names its failing checks, and is traced like a test"

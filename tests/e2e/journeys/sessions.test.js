@@ -52,7 +52,9 @@ journey("parking a session from its ⋯ menu ends its terminal and keeps it unde
 });
 
 
-journey("a Codex Desk handoff stays clean in the native chat and Up Arrow recall", async (world) => {
+// The hand-off is Cue's message, so its card is in the session's Activity tab, not its Chat (#837, #872): Chat has the
+// reply, Activity the hand-off's card (More opens what follows it), and neither shows Cue's Desk block.
+journey("a Codex Desk handoff stays clean in the native chat, its Activity and Up Arrow recall", async (world) => {
   const sid = "e2e-desk-handoff";
   const note = "Successor now runs Smoke Test's Desk. Please route Fix the header.";
   const context = '<desk id="desk-smoke" name="Smoke Test" project="cue-e2e-project">\nDesk routes: other (sid:abcdef, 142k)\n</desk>\n\n';
@@ -60,10 +62,16 @@ journey("a Codex Desk handoff stays clean in the native chat and Up Arrow recall
   await world.tell({ ...stopped(sid, { message: "I’ll route it." }), harness: "codex" });
   await world.ui.waitUntil((id) => state.sessions.some((s) => s.session_id === id), "the Codex session", 10_000, sid);
   await world.ui.run((id) => openSession(id), sid);
-  await world.ui.waitText(note);
+  await world.ui.waitText("I’ll route it.");
   const chat = await world.ui.run(() => document.querySelector("[data-chat]").textContent);
-  assert.ok(chat.includes(note));
   assert.doesNotMatch(chat, /<desk|abcdef|142k/);
+  await world.ui.click('[data-bg-tab="activity"]');
+  await world.ui.click(".bg-slot [data-ask-open]");
+  await world.ui.waitText("Successor now runs Smoke Test's Desk");
+  await world.ui.waitText("The new lead carries on with the Desk");
+  const activity = await world.ui.run(() => document.querySelector(".bg-slot").textContent);
+  assert.doesNotMatch(activity, /<desk|abcdef|142k/);
+  await world.ui.click('[data-stab=""]');
   const composer = await world.ui.find(`textarea[data-text="s:${sid}"]`);
   await composer.click();
   await world.ui.b.keys("ArrowUp");

@@ -1,15 +1,18 @@
 // Under load: hook events pouring in while you type, the window keeps answering and nothing is lost.
 import assert from "node:assert/strict";
-import { agentInTmux, openTerminal, typingSink } from "../lib/agents.js";
+import { agentInTmux } from "../lib/agents.js";
 import { journey } from "../lib/journey.js";
 import { waitFor } from "../lib/poll.js";
 import { startStorm } from "../lib/storm.js";
 import { assertResponsive, typeWatched } from "../lib/window.js";
 
+// Typed into the session's reply box: Cue's own terminal for a session, which this typed into, left the window (#892).
 journey("1,000 hook events at 100 a second while typing 1,000 keys: the window keeps answering, every key and event lands", async (world) => {
-  const sink = typingSink(world);
-  await agentInTmux(world, "e2e-typist", sink.command);
-  const keys = await openTerminal(world, "e2e-typist");
+  const sid = "e2e-typist";
+  await agentInTmux(world, sid, "exec sleep 600");
+  await world.ui.run((id) => openSession(id), sid);
+  const keys = await world.ui.find(`textarea[data-text="s:${sid}"]`);
+  await keys.click();
   const storm = startStorm(world, { perSecond: 100, sessions: 20 });
   let samples, delivered;
   try {
@@ -20,7 +23,7 @@ journey("1,000 hook events at 100 a second while typing 1,000 keys: the window k
   }
   assertResponsive(samples);
   assert.equal(delivered.failed, 0, `every event reached Cue (${delivered.sent} sent)`);
-  await waitFor(() => sink.got() === "y".repeat(1000), "all 1,000 keys in the pane");
+  await waitFor(async () => (await keys.getValue()) === "y".repeat(1000), "all 1,000 keys in the reply box");
   const storming = async () => (await world.list()).sessions.filter((s) => s.session_id.startsWith("e2e-storm-")).length;
   await waitFor(async () => (await storming()) === 20, "every stormed session on the board");
 }, { timeout: 180_000 });

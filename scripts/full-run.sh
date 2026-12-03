@@ -25,12 +25,16 @@
 # --again makes the run anyway.
 # The checkout it was started from is never touched beyond having that worktree added to it.
 #
-# The steps, in order, each timed, each with its own log: build, code check, rust tests, node tests, window tests, desk e2e.
+# The steps, in order, each timed, each with its own log: build, code check, rust tests, node tests, window tests, desk e2e,
+# app e2e.
 # desk e2e (scripts/test-desk-e2e.sh: the Desk's bugs on a Linux machine in Docker, docs/dev/desk-e2e.md) fails the
 # run as any step does: each failing check is in `failed` as "#<bug> <test's name, or no check>" (the step's name when
 # it failed naming none), run once more and searched for a culprit like a test. Without Docker it is skipped, which
 # doesn't fail the run, and its step's note says why. However it ends (stopped at the step limit too), the test
 # containers it left are removed after it (end_desk_e2e).
+# app e2e (tests/e2e/run.sh: the real app driven over WebDriver, docs/dev/e2e.md) comes last. It fails the run by its
+# step's name and is searched for as a whole; its step's `failed` names the journeys that failed. Without tmux it is
+# skipped, as desk e2e is without Docker.
 # A test step that runs past CUE_FULL_RUN_STEP_LIMIT seconds (30 minutes) is stopped, and what never ended fails;
 # one Rust test or node test file that runs past CUE_FULL_RUN_TEST_LIMIT seconds (5 minutes) is stopped and fails,
 # and the rest of its step runs on without it.
@@ -51,7 +55,8 @@
 #   started, ended  milliseconds since 1970
 #   steps           [{name, ok, secs, log}] for each step that ran; desk e2e's also has failed (what failed in it,
 #                   "#<bug> <test's name, or no check>"), note ("skipped: <why>", "failed: <why>" when it failed naming
-#                   no bug, "stopped after <n> minutes", or "") and, when it couldn't run here, skipped: true
+#                   no bug, "stopped after <n> minutes", or "") and, when it couldn't run here, skipped: true;
+#                   app e2e's has failed (the journeys that failed), note and skipped the same way
 #   failed          names: Rust tests, node test files, spec files, desk e2e checks ("#<bug> <test's name>"), or a
 #                   step's name when it names nothing
 #   culprit         {commit, subject}, or null
@@ -62,7 +67,7 @@
 # Exit: 0 passed, 1 something failed, 2 the run couldn't be made (a bad commit, no copy): then there is no result file.
 #
 # CUE_FULL_RUN_STEPS names a file sourced after the steps below are defined: it may replace any of make_buildable,
-# step_build, step_check, step_rust, step_node, step_window, step_desk_e2e, end_desk_e2e (tests/release/full_run.test.sh
+# step_build, step_check, step_rust, step_node, step_window, step_desk_e2e, end_desk_e2e, step_app_e2e (tests/release/full_run.test.sh
 # does, with stand-ins).
 # Each runs in the copy's top folder, its output in the step's log; the last three take the names to run, none for all.
 set -uo pipefail
@@ -238,6 +243,14 @@ step_desk_e2e() {
   [ -x scripts/test-desk-e2e.sh ] || { echo "desk e2e: not run: no scripts/test-desk-e2e.sh at this commit"; return 3; }
   login_path
   scripts/test-desk-e2e.sh
+}
+# The real app driven over WebDriver, each journey on a private Cue and tmux server of its own (tests/e2e/run.sh,
+# docs/dev/e2e.md). Status 3, with a last line "app e2e: not run: <why>": it couldn't run here.
+step_app_e2e() {
+  [ -x tests/e2e/run.sh ] || { echo "app e2e: not run: no tests/e2e/run.sh at this commit"; return 3; }
+  login_path
+  command -v tmux >/dev/null || { echo "app e2e: not run: no tmux on this machine"; return 3; }
+  tests/e2e/run.sh
 }
 # After the desk e2e step, however it ended (stopped at the step limit too): the test containers whose test process
 # is gone (label cue.desk-e2e=<pid>) removed; those of a test still running elsewhere are never touched.
@@ -535,6 +548,33 @@ run_desk_e2e() {
   fi
 }
 
+# What the app e2e's log says failed: node's spec reporter's "✖ <journey> (<time>)" lines, each journey once.
+names_app_e2e() { LC_ALL=C sed -n 's/^✖ \(.*\) ([0-9.]*m\{0,1\}s)$/\1/p' "$1" | sort -u; }
+
+# The app e2e step: run and recorded as run_step does, with the journeys that failed in it. It fails the run by its
+# step's name ("app e2e", searched for as a whole), and its status 3 (it couldn't run here: no tmux) is skipped,
+# which doesn't fail the run.
+run_app_e2e() {
+  local name="app e2e" log="$LOGS/app-e2e.log" t0=$SECONDS status ok=false skipped="" note="" failed="" n
+  stop_if_stale
+  echo "full-run: ${name}…" >&2
+  run_limited "$log" step_app_e2e
+  status=$?
+  case "$status" in
+    0) ok=true ;;
+    3) note="skipped: $(LC_ALL=C sed -n 's/^app e2e: not run: //p' "$log" | tail -n 1)"; skipped=',"skipped":true' ;;
+    *) F_STEPS+=("$name")
+       while IFS= read -r n; do [ -n "$n" ] && failed="$failed${failed:+,}$(json "$n")"; done < <(names_app_e2e "$log") ;;
+  esac
+  STEPS_JSON="$STEPS_JSON${STEPS_JSON:+,}{\"name\":$(json "$name"),\"ok\":$ok$skipped,\"secs\":$((SECONDS - t0)),\"log\":$(json "$log"),\"failed\":[$failed],\"note\":$(json "$note")}"
+  if [ "$status" = 3 ]; then
+    echo "full-run: $name $note (the run doesn't fail for it; see $log)" >&2
+  elif [ "$ok" != true ]; then
+    echo "full-run: $name FAILED (see $log)" >&2
+    [ -n "$FIRST_FAILED_LOG" ] || FIRST_FAILED_LOG="$log"
+  fi
+}
+
 FLAKY=()           # what failed and then passed when run once more
 write_result() {  # passed culprit-json note
   local failed="" flaky="" n tail=""
@@ -567,6 +607,7 @@ if run_step "build" build step_build; then
     [ ${#F_SPEC[@]} -gt 0 ] || F_STEPS+=("window tests")
   fi
   run_desk_e2e
+  run_app_e2e
 else
   BUILD_OK=0
   F_STEPS+=("build")
@@ -593,7 +634,7 @@ run_in_copy() {
 run_in_copy_there() {
   run_in_copy "$@"
   local status=$?
-  if [ "$status" = 3 ] && [ "$2" = step_desk_e2e ]; then return 0; fi
+  if [ "$status" = 3 ] && { [ "$2" = step_desk_e2e ] || [ "$2" = step_app_e2e ]; }; then return 0; fi
   return "$status"
 }
 
@@ -601,6 +642,7 @@ step_fn() {
   case "$1" in
     build) echo step_build ;; "code check") echo step_check ;; "rust tests") echo step_rust ;;
     "node tests") echo step_node ;; "window tests") echo step_window ;; "desk e2e") echo step_desk_e2e ;;
+    "app e2e") echo step_app_e2e ;;
   esac
 }
 

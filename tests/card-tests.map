@@ -102,6 +102,7 @@ scripts/release.sh                   run tests/release/gates.test.sh
 scripts/release/**                   run tests/release/gates.test.sh
 scripts/full-run.sh                  run tests/release/full_run.test.sh
 tests/release/full_run.test.sh       run tests/release/full_run.test.sh
+tests/e2e/**                         run tests/e2e/run.sh
 scripts/test-runner.sh               run tests/release/test_runner_lock.test.sh
 tests/release/test_runner_lock.test.sh run tests/release/test_runner_lock.test.sh
 
