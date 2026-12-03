@@ -65,9 +65,14 @@ pub(crate) async fn desk_reopen(hub: State<'_, Arc<Hub>>, id: String, trust: Opt
 }
 
 /// Your answer to Ask me before for `project` (a workspace project): `kinds` ticked, or None for "Not now".
+/// `unasked`: only if the project was never asked (a new Desk's usual ticks); one you already answered is kept.
 #[tauri::command]
-pub(crate) async fn ask_before_set(hub: State<'_, Arc<Hub>>, project: String, kinds: Option<Vec<String>>) -> Result<Vec<&'static str>, String> {
-    with_hub(&hub, move |h| h.ask_before_set(&project, kinds.as_deref())).await?
+pub(crate) async fn ask_before_set(hub: State<'_, Arc<Hub>>, project: String, kinds: Option<Vec<String>>, unasked: Option<bool>) -> Result<Vec<&'static str>, String> {
+    with_hub(&hub, move |h| match unasked {
+        Some(true) => h.ask_before_start(&project, kinds.as_deref().unwrap_or_default()),
+        _ => h.ask_before_set(&project, kinds.as_deref()),
+    })
+    .await?
 }
 
 /// How work lands on Desk `desk`'s project, from its setting: each part's choice, and `at_once`.

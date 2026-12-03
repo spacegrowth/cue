@@ -103,9 +103,11 @@ CueBridge.area("settings", (w) => {
       return null;
     },
     // Ask me before (hub/guard.rs ask_before_set): the kinds saved, the project asked; null keeps them.
-    ask_before_set: ({ project, kinds }) => {
+    // `unasked` (a new Desk's usual ticks): a project already asked keeps what it has.
+    ask_before_set: ({ project, kinds, unasked }) => {
       oneWayFill();
       const ow = w.state.settings.project.oneway;
+      if (unasked && ow.asked.includes(project)) return ow.set[project] || [];
       if (kinds) ow.set = { ...ow.set, [project]: kinds };
       if (!ow.asked.includes(project)) ow.asked = [...ow.asked, project];
       for (const d of w.state.desk?.projects || []) if (d.ask_before?.project === project) d.ask_before.asked = true;

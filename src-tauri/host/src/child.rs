@@ -1,8 +1,9 @@
 //! A session's child: started in a process group of its own (so ending it reaches everything it started), its
 //! output and error output read line by line on threads of their own, and its exit waited for. Each goes to the
 //! function it was started with; the child's input is written on a thread of its own too, so a child that stops
-//! reading (its input pipe full) holds up only its own lines, never the caller: the host answers every session's
-//! requests on one thread per client, and a blocked write there once made all of them time out.
+//! reading (its input pipe full) holds up only its own lines, never the caller: the host once answered every
+//! session's requests on one thread per client, and a blocked write there made all of them time out (each session's
+//! requests have a lane of their own now: server.rs `in_lane`).
 //!
 //! Closing it closes its input (an agent finishes and exits), then, if it's still there after a grace, ends its
 //! group. When it exits by itself while something it started still holds its output open (a background command),

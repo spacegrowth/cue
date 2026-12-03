@@ -86,13 +86,19 @@ impl Client {
         Client { out, lines, next: 1, events: vec![] }
     }
 
-    /// A request and its response (events meanwhile are kept for `records`).
-    fn ask(&mut self, op: Value) -> Result<Value, String> {
+    /// A request sent, its response not waited for: its id (the response is kept with the events when it comes).
+    fn send(&mut self, op: Value) -> u64 {
         let id = self.next;
         self.next += 1;
         let mut req = op;
         req["id"] = json!(id);
         writeln!(self.out, "{req}").unwrap();
+        id
+    }
+
+    /// A request and its response (events meanwhile are kept for `records`).
+    fn ask(&mut self, op: Value) -> Result<Value, String> {
+        let id = self.send(op);
         loop {
             match self.lines.recv_timeout(Duration::from_secs(10)).expect("an answer") {
                 FromHost::Response { id: got, ok, result, error } if got == id => return if ok { Ok(result) } else { Err(error.unwrap_or_default()) },
@@ -396,6 +402,41 @@ fn a_tailed_file_comes_over_as_it_is_written_whole_lines_only_and_again_when_wri
     std::io::Write::write_all(&mut f, b"unseen\n").unwrap();
     std::thread::sleep(Duration::from_millis(600));
     assert!(c.lines.try_iter().all(|e| !matches!(e, FromHost::Event { event: cue_host::proto::Event::Tail { .. }, .. })), "untailed: nothing comes");
+}
+
+/// One session slow to answer for (its close waits out a child that ignores its input closing: seconds) holds up
+/// nobody else: on the same connection, a line to another session is written and answered within a second, its
+/// answer coming before the slow one's. A hundred sessions closed one after another on a connection once kept every
+/// message to any other session waiting for minutes. Each session's own requests are still answered in order.
+#[test]
+fn a_session_slow_to_close_holds_up_no_other_sessions_requests() {
+    let h = home("lanes");
+    serve(&h, Duration::from_secs(600));
+    let mut c = Client::new(&h);
+    start(&mut c, "stuck", "trap '' TERM; echo up; while :; do sleep 1; done").unwrap();
+    start(&mut c, "other", "cat").unwrap();
+    for s in ["stuck", "other"] {
+        c.ask(json!({ "op": "attach", "session": s, "after": 0 })).unwrap();
+    }
+    c.records_until("stuck", |rs| !outs(rs).is_empty());
+    // The close, not waited for; then a line for the same session behind it, which is answered after it.
+    let closing = c.send(json!({ "op": "close", "session": "stuck" }));
+    let behind = c.send(json!({ "op": "write", "session": "stuck", "line": "too late", "msg": "m0" }));
+    let t = Instant::now();
+    assert_eq!(c.ask(json!({ "op": "write", "session": "other", "line": "hello", "msg": "m1" })).unwrap()["written"], true);
+    assert_eq!(outs(&c.records_until("other", |rs| !outs(rs).is_empty())), ["hello"]);
+    let took = t.elapsed();
+    assert!(took < Duration::from_secs(1), "a line to another session took {took:?} behind a close");
+    assert!(c.hello().sessions.iter().any(|s| s.session == "stuck" && s.running), "the close is still under way: the host answers meanwhile");
+    // The slow session's own answers: the close first, then the line behind it (refused: it has ended by then).
+    let answers = |c: &mut Client| -> Vec<u64> { c.events.iter().filter_map(|e| if let FromHost::Response { id, .. } = e { Some(*id) } else { None }).filter(|id| *id == closing || *id == behind).collect() };
+    let until = Instant::now() + Duration::from_secs(15);
+    while answers(&mut c).len() < 2 {
+        let e = c.lines.recv_timeout(until.saturating_duration_since(Instant::now())).expect("the slow session's answers");
+        c.events.push(e);
+    }
+    assert_eq!(answers(&mut c), [closing, behind], "one session's requests are answered in the order they came");
+    c.ask(json!({ "op": "close", "session": "other" })).unwrap();
 }
 
 #[test]

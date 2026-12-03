@@ -401,7 +401,8 @@ async function deskNewStart() {
   if (r && askBeforeKinds().length) {
     const kinds = askBeforeKinds().map((k) => k.key).filter((k) => k === "main" || ticks.includes(k));
     // Under the folder's project, where the Desk's settings read it (desk_view's ask_before), not the new Desk's id.
-    try { await invoke("ask_before_set", { project: r.workspace_project || r.project, kinds }); } catch (e) { toast(`Couldn't save Ask me before: ${e}`); }
+    // Only for a project never asked (`unasked`): one with a Desk already keeps the answer you gave it.
+    try { await invoke("ask_before_set", { project: r.workspace_project || r.project, kinds, unasked: true }); } catch (e) { toast(`Couldn't save Ask me before: ${e}`); }
   }
   ndBusy = false;
   if (!r) return ndLookFoot();

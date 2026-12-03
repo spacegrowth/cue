@@ -302,6 +302,38 @@ fn running_session(hosts: &Hosts, fake: &FakeClaude) -> (String, Spec, Receiver<
     (sid, s, rx)
 }
 
+/// One session stuck (its agent reads nothing and won't end: closing it takes the host its full graces, seconds)
+/// holds up no other: a message to another session, sent while the first is still being closed, is taken within a
+/// second. Over a hundred sessions being started and closed one after another on the one connection once kept every
+/// message to a Desk lead waiting for minutes.
+#[test]
+fn a_session_stuck_closing_holds_up_no_message_to_another() {
+    let p = host("stuck");
+    let hosts = std::sync::Arc::new(cue(&p));
+    let stuck = FakeClaude::new().ignore_term().pause_ms(60_000);
+    let (stuck_sid, _, _stuck_rx) = running_session(&hosts, &stuck);
+    let start = Start::fresh();
+    let sid = start.session_id().to_string();
+    let fake = FakeClaude::new().wait_for("go").say(init(&sid)).say(echo("go")).say(result("done"));
+    let (r, rx) = report();
+    hosts.start(&spec(&fake, start), r).unwrap();
+    let closing = {
+        let (hosts, stuck_sid) = (hosts.clone(), stuck_sid.clone());
+        std::thread::spawn(move || hosts.close(&stuck_sid))
+    };
+    // The close is with the host by now, and waits there for an agent that won't go.
+    std::thread::sleep(Duration::from_millis(300));
+    let sent = Instant::now();
+    hosts.send(&sid, "go").unwrap();
+    until_event(&rx, |e| matches!(e, HostedEvent::Taken { .. }));
+    let took = sent.elapsed();
+    assert!(!closing.is_finished(), "the stuck session is still being closed");
+    assert!(took < Duration::from_secs(1), "a message to another session took {took:?} behind the close");
+    closing.join().unwrap();
+    until("the stuck one is ended", || !hosts.running(&stuck_sid));
+    hosts.close(&sid);
+}
+
 fn sessions_in(dir: &Path) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(dir.join("sessions")).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
     v.sort();

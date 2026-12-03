@@ -111,6 +111,16 @@ impl Hub {
         Some(self.add_guard_ask(origin, Some(request_id), ask))
     }
 
+    /// A new Desk's usual ticks for `project` (New Desk's Start): saved only for a project never asked. One you
+    /// already answered keeps your answer, and nobody is told anything: a second Desk started on a project once put
+    /// its usual ticks over your own, and every session on the project's other Desks was told a rule had changed.
+    pub(crate) fn ask_before_start(&self, project: &str, kinds: &[String]) -> Result<Vec<&'static str>, String> {
+        if crate::desk::one_way::asked_in(&crate::config::load(), project) {
+            return Ok(crate::desk::one_way::kinds(project));
+        }
+        self.ask_before_set(project, Some(kinds))
+    }
+
     /// Your answer to Ask me before for `project`: saved (asked from then on), and when it changed, every session on
     /// the project's Desks told the new rule (it replaces what their instructions said). `kinds` None: not now (the
     /// setting kept as it is, never asked again). Returns the kinds as saved.

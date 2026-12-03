@@ -34,7 +34,10 @@ test("New Desk is one page: Start Desk starts at once, without waiting for the l
   expect(started.args.lands).toEqual({ push: "never" });
   await expect(sheet).toHaveCount(0);
   // Ask me before has the usual ticks; nothing saved after the start.
-  expect((await cue.called("ask_before_set", { project: started.result.project })).args.kinds).toContain("main");
+  // Only for a project never asked: one with a Desk already keeps the answer you gave it (#1311).
+  const asked = await cue.called("ask_before_set", { project: started.result.project });
+  expect(asked.args.kinds).toContain("main");
+  expect(asked.args.unasked).toBe(true);
   await answered(page, "/work/shop-web", "github");
   expect(await cue.calls("desk_lands_set")).toEqual([]);
 });

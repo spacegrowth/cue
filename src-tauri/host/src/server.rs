@@ -70,6 +70,10 @@ struct State {
     msgs: VecDeque<String>,
 }
 
+/// One client's requests still to answer, by the session each is about (`Host::in_lane`): a session is in it while
+/// one of its requests is being answered, with those that came after it.
+type Lanes = Arc<Mutex<HashMap<String, VecDeque<Envelope>>>>;
+
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -133,7 +137,7 @@ impl Host {
 
     /// One request, answered: what goes back to the client. `client`/`to` say where its attached sessions' records go;
     /// `authed`: whether this connection has given the host's key.
-    pub fn handle(self: &Arc<Self>, e: Envelope, client: u64, to: &Sender<String>, authed: &mut bool) -> FromHost {
+    pub fn handle(self: &Arc<Self>, e: Envelope, client: u64, to: &Sender<String>, authed: &AtomicBool) -> FromHost {
         let id = e.id;
         match self.apply(e.req, client, to, authed) {
             Ok(v) => FromHost::ok(id, v),
@@ -141,15 +145,49 @@ impl Host {
         }
     }
 
-    fn apply(self: &Arc<Self>, req: Request, client: u64, to: &Sender<String>, authed: &mut bool) -> Result<Value, String> {
+    /// A request about a session, answered on that session's own lane: after the client's earlier requests for the
+    /// same session, in the order they came, and beside every other session's. One that takes long (a close waits
+    /// out its child's graces, an attach reads a long log back) holds up only its own session: answered one after
+    /// another on the client's single thread, a hundred closes once kept every other session's messages waiting for
+    /// minutes. The lane's thread lives only while it has something to answer.
+    fn in_lane(self: &Arc<Self>, lanes: &Lanes, e: Envelope, client: u64, to: &Sender<String>, authed: &Arc<AtomicBool>) {
+        let session = e.req.session().unwrap_or_default().to_string();
+        let first = {
+            let mut all = lock(lanes);
+            if let Some(waiting) = all.get_mut(&session) {
+                waiting.push_back(e);
+                return;
+            }
+            all.insert(session.clone(), VecDeque::new());
+            e
+        };
+        let (host, lanes, to, authed) = (self.clone(), lanes.clone(), to.clone(), authed.clone());
+        std::thread::spawn(move || {
+            let mut next = Some(first);
+            while let Some(e) = next {
+                let id = e.id;
+                // One that can't be handled (a panic) is said so, and the lane goes on: left there, it would hold
+                // every later request for its session for good.
+                let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| host.handle(e, client, &to, &authed))).unwrap_or_else(|_| FromHost::err(id, "cue-host couldn't handle that request"));
+                let _ = to.send(answer.line());
+                let mut all = lock(&lanes);
+                next = all.get_mut(&session).and_then(VecDeque::pop_front);
+                if next.is_none() {
+                    all.remove(&session);
+                }
+            }
+        });
+    }
+
+    fn apply(self: &Arc<Self>, req: Request, client: u64, to: &Sender<String>, authed: &AtomicBool) -> Result<Value, String> {
         // Only Cue, which holds the key, may change what runs or what it's told.
         let changes = matches!(req, Request::Start { .. } | Request::Write { .. } | Request::Close { .. } | Request::Forget { .. });
-        if changes && !*authed {
+        if changes && !authed.load(Ordering::SeqCst) {
             return Err("refused: only Cue may start, write to, close or forget a session".into());
         }
         match req {
             Request::Key { key } => {
-                *authed = self.take_key(&key, client)?;
+                authed.store(self.take_key(&key, client)?, Ordering::SeqCst);
                 Ok(Value::Null)
             }
             Request::Hello { .. } => Ok(serde_json::to_value(self.hello()).unwrap_or_default()),
@@ -317,7 +355,8 @@ impl Host {
         }
     }
 
-    /// One client: its requests answered in order, its attached sessions' records sent as they come.
+    /// One client: its requests for each session answered in order (`in_lane`), those about the host itself as they
+    /// are read; its attached sessions' records sent as they come.
     pub fn client(self: &Arc<Self>, stream: UnixStream) {
         let n = self.next_client.fetch_add(1, Ordering::SeqCst);
         self.clients.fetch_add(1, Ordering::SeqCst);
@@ -336,10 +375,16 @@ impl Host {
         let mut reader = BufReader::new(stream);
         let mut buf = Vec::new();
         // Whether this connection has given the host's key.
-        let mut authed = false;
+        let authed = Arc::new(AtomicBool::new(false));
+        let lanes: Lanes = Arc::default();
         while reader.read_until(b'\n', &mut buf).is_ok_and(|n| n > 0) {
             let answer = match serde_json::from_slice::<Envelope>(&buf) {
-                Ok(e) => self.handle(e, n, &to, &mut authed),
+                Ok(e) if e.req.session().is_some() => {
+                    self.in_lane(&lanes, e, n, &to, &authed);
+                    buf.clear();
+                    continue;
+                }
+                Ok(e) => self.handle(e, n, &to, &authed),
                 Err(e) => FromHost::err(serde_json::from_slice::<Value>(&buf).ok().and_then(|v| v["id"].as_u64()).unwrap_or(0), format!("not a request: {e}")),
             };
             buf.clear();

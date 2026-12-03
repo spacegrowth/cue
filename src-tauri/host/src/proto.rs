@@ -63,6 +63,22 @@ pub enum Request {
     Key { key: String },
 }
 
+impl Request {
+    /// The session it's about; None for one about the host itself or a file being copied.
+    pub fn session(&self) -> Option<&str> {
+        match self {
+            Request::Start { session, .. }
+            | Request::Write { session, .. }
+            | Request::Attach { session, .. }
+            | Request::Read { session, .. }
+            | Request::Detach { session }
+            | Request::Close { session }
+            | Request::Forget { session } => Some(session),
+            Request::Hello { .. } | Request::Tail { .. } | Request::Untail { .. } | Request::Key { .. } => None,
+        }
+    }
+}
+
 /// A session, as `hello` lists it.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct SessionInfo {

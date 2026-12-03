@@ -19,7 +19,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock declarations (static or field) | 142 |
 | Lock acquisitions | 355 |
 | Lock-graph edges | 69 |
-| Spawn sites | 102 |
+| Spawn sites | 103 |
 | External calls: fs / db / process / notify / login / socket | 671 / 478 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
@@ -281,7 +281,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hosted/driver.rs::Driver.protocol` | `Mutex<Box<dynProtocol>>` | "hosted session: protocol" (1 sites) |
 | `hosted/driver.rs::Driver.last_words` | `Mutex<VecDeque<String>>` | "hosted session: last words" (2 sites) |
 | `hosted/driver.rs::Driver.asked` | `Mutex<HashMap<String,Sender<Result<Value,String>>>>` | "hosted session: asked" (3 sites) |
-| `hosted/host_link.rs::HostLink.out` | `Mutex<Option<Box<dynWrite+Send>>>` | "cue-host link: out" (3 sites) |
+| `hosted/host_link.rs::HostLink.out` | `Mutex<Option<Sender<String>>>` | "cue-host link: out" (3 sites) |
 | `hosted/host_link.rs::HostLink.end` | `Mutex<Option<Box<dynFn()+Send+Sync>>>` | "cue-host link: end" (2 sites) |
 | `hosted/host_link.rs::HostLink.waiting` | `Mutex<HashMap<u64,Sender<Result<Value,Failed>>>>` | "cue-host link: waiting" (5 sites) |
 | `hosted/host_link.rs::HostLink.routes` | `Mutex<HashMap<String,Route>>` | "cue-host link: routes" (3 sites) |
@@ -494,7 +494,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `extensions.rs::run_program` | thread::spawn | 1 |
 | `hosted/conn.rs::machine` | thread::spawn | 2 |
 | `hosted/host_link.rs::HostLink::lost` | thread::spawn | 1 |
-| `hosted/host_link.rs::HostLink::open` | thread::spawn | 1 |
+| `hosted/host_link.rs::HostLink::open` | thread::spawn | 2 |
 | `hosted/hosts.rs::Hosts::listen` | thread::spawn | 1 |
 | `hosted/hosts.rs::Hosts::restart_host` | thread::spawn | 1 |
 | `hosted/hosts.rs::Hosts::watch_old` | thread::spawn | 1 |

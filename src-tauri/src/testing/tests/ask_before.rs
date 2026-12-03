@@ -201,6 +201,31 @@ fn your_yes_on_cues_push_card_answers_the_agents_own_ask_for_that_push() {
     assert!(after_no.told().is_none() && carded(&after_no.id), "a no isn't a yes");
 }
 
+/// A new Desk's usual ticks are for a project never asked: started on a project you already answered for (a second
+/// Desk in a folder filed under it), your answer stays and nobody is told a rule changed. It once put the usual ticks
+/// over your own, and every session on the project's other Desks, hundreds, was told.
+#[test]
+fn a_new_desks_usual_ticks_never_replace_an_answer_you_gave() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let d = new_lead(&w, &project);
+    // Never asked: the new Desk's ticks are saved, as your answer would be.
+    assert_eq!(w.hub().ask_before_start(&project, &["main".to_string(), "release".to_string(), "data".to_string()]).unwrap(), vec!["main", "release", "data"]);
+    assert_eq!(ask_before(&w, &project)["asked"], json!(true));
+    // Your own answer since.
+    w.hub().ask_before_set(&project, Some(&["main".to_string()])).unwrap();
+    ends(&w, &d, "Noted.");
+    w.settle();
+    let told = |sid: &str| sent_to(&w, sid).iter().filter(|t| t.starts_with("Ask me before, changed")).count();
+    let before = (told(&h), told(&d));
+    // Another Desk started on the project: its usual ticks change nothing, and nobody hears of it.
+    assert_eq!(w.hub().ask_before_start(&project, &["main".to_string(), "release".to_string(), "data".to_string()]).unwrap(), vec!["main"]);
+    ends(&w, &d, "Noted.");
+    w.settle();
+    assert_eq!(crate::desk::one_way::kinds(&project), vec!["main"], "your answer, as it was");
+    assert_eq!((told(&h), told(&d)), before, "nobody was told");
+}
+
 #[test]
 fn a_change_wakes_no_paused_session_and_reaches_the_running_ones() {
     let w = World::new();

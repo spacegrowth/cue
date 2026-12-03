@@ -1,5 +1,6 @@
 //! Cue's connection to cue-host (crates host/: the program that keeps hosted agents running across Cue restarts):
-//! requests answered in order of their ids, and each attached session's records handed to its route as they come.
+//! each request answered under its own id (one session's in the order they were sent; another session's never waits
+//! behind them), and each attached session's records handed to its route as they come.
 //! A connection that drops is made again (the host started again if it's gone), with a pause that grows from 1 s
 //! to 30 s; `on_back` is told, so the sessions attach again after what they've read and send what was held for them
 //! (remote.rs). A request that fails says whether the host refused it or it never got an answer (`Failed`). A link
@@ -12,7 +13,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
@@ -46,8 +47,12 @@ impl std::fmt::Display for Failed {
 pub struct HostLink {
     /// Where the host is, and how a connection to it is made.
     dial: Dial,
-    /// The connection's writing half, while there is one.
-    out: Mutex<Option<Box<dyn Write + Send>>>,
+    /// To the thread that writes the connection's lines, while there is one (`write_lines`). No request writes the
+    /// connection itself: a write waits when the host is slow to read, and the lock a request held over it once kept
+    /// every other session's requests behind it for minutes.
+    out: Mutex<Option<Sender<String>>>,
+    /// How many connections it has made.
+    opened: AtomicU64,
     /// Ends the connection there is.
     end: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     waiting: Mutex<HashMap<u64, Sender<Result<Value, Failed>>>>,
@@ -72,7 +77,7 @@ impl HostLink {
 
     /// A link to the host `dial` reaches, connected now.
     pub fn over(dial: Dial) -> Result<Arc<HostLink>, String> {
-        let link = Arc::new(HostLink { dial, out: Mutex::new(None), end: Mutex::new(None), waiting: Mutex::default(), routes: Mutex::default(), next: AtomicU64::new(1), connected: AtomicBool::new(false), retrying: AtomicBool::new(false), shut: AtomicBool::new(false), on_back: Mutex::new(None), key: Mutex::new(None) });
+        let link = Arc::new(HostLink { dial, out: Mutex::new(None), opened: AtomicU64::new(0), end: Mutex::new(None), waiting: Mutex::default(), routes: Mutex::default(), next: AtomicU64::new(1), connected: AtomicBool::new(false), retrying: AtomicBool::new(false), shut: AtomicBool::new(false), on_back: Mutex::new(None), key: Mutex::new(None) });
         link.open().map_err(|e| format!("couldn't reach cue-host: {e}"))?;
         Ok(link)
     }
@@ -121,9 +126,13 @@ impl HostLink {
 
     fn open(self: &Arc<Self>) -> std::io::Result<()> {
         let Conn { read: input, write, end } = self.dial.open()?;
-        *crate::locking::lock(&self.out, "cue-host link: out") = Some(write);
+        let (lines, to_write) = channel::<String>();
+        *crate::locking::lock(&self.out, "cue-host link: out") = Some(lines);
         *crate::locking::lock(&self.end, "cue-host link: end") = Some(end);
         self.connected.store(true, Ordering::SeqCst);
+        let me = Arc::downgrade(self);
+        let nth = self.opened.fetch_add(1, Ordering::SeqCst) + 1;
+        std::thread::spawn(move || write_lines(me, nth, write, to_write));
         let me = Arc::downgrade(self);
         std::thread::spawn(move || read(me, input));
         self.give_key();
@@ -197,10 +206,11 @@ impl HostLink {
         crate::locking::lock(&self.waiting, "cue-host link: waiting").insert(id, tx);
         let mut req = op;
         req["id"] = json!(id);
+        // Handed to the connection's writer, never written here: this returns at once however slow the host reads.
         let sent = {
-            let mut out = crate::locking::lock(&self.out, "cue-host link: out");
-            match out.as_mut() {
-                Some(s) => writeln!(s, "{req}").map_err(|e| e.to_string()),
+            let out = crate::locking::lock(&self.out, "cue-host link: out");
+            match out.as_ref() {
+                Some(lines) => lines.send(req.to_string()).map_err(|_| "Cue is reconnecting to cue-host".to_string()),
                 None => Err("Cue is reconnecting to cue-host".to_string()),
             }
         };
@@ -263,6 +273,21 @@ impl HostLink {
                 pause = (pause * 2).min(RETRY_MOST);
             }
         });
+    }
+}
+
+/// Each request's line written to the connection, in the order they were handed over, until the connection is let go
+/// (`lost` drops the sender) or a write fails. A failed write ends the connection, so its reader sees the end and
+/// every request waiting is told (`lost`), instead of each waiting out its own time.
+/// `nth`: which of the link's connections this one is; one made since is never ended for this one's failure.
+fn write_lines(link: Weak<HostLink>, nth: u64, mut write: Box<dyn Write + Send>, lines: Receiver<String>) {
+    for line in lines {
+        if writeln!(write, "{line}").and_then(|()| write.flush()).is_err() {
+            if let Some(l) = link.upgrade().filter(|l| l.opened.load(Ordering::SeqCst) == nth) {
+                l.end_connection();
+            }
+            return;
+        }
     }
 }
 
