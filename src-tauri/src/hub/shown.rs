@@ -137,6 +137,13 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// How long a test waits for a rebuild before calling the timer broken. Not a measure of the timer: when
+    /// it fires is the time it was given, and how much later the Mac wakes its thread is up to the load on the
+    /// Mac (a full release run held it past a 700 ms bound, #1295). Each check below is on what the timer
+    /// decides (the moment it fired against the times sent, and when they were sent), never on how fast the
+    /// Mac runs a thread.
+    const BROKEN: Duration = Duration::from_secs(10);
+
     /// The timer runs the rebuild at the time it was last given, not before; a new time replaces the old one,
     /// and None calls it off.
     #[test]
@@ -146,21 +153,23 @@ mod tests {
         let at = |ms: u64| Some(crate::model::now_ms() + ms);
         let t0 = Instant::now();
         s.rebuild_at(at(300), move || Box::new(move || { let _ = ran.send(Instant::now()); }));
-        assert!(runs.recv_timeout(Duration::from_millis(200)).is_err(), "not before its time");
-        let fired = runs.recv_timeout(Duration::from_millis(1000)).expect("at its time");
-        assert!(fired - t0 >= Duration::from_millis(299) && fired - t0 < Duration::from_millis(700), "{:?}", fired - t0);
+        let fired = runs.recv_timeout(BROKEN).expect("at its time");
+        assert!(fired - t0 >= Duration::from_millis(299), "not before its time: {:?}", fired - t0);
         assert!(runs.recv_timeout(Duration::from_millis(300)).is_err(), "once");
-        // A later build moves it: the first time passes with nothing, the new one fires.
+        // A later build moves it: the first time passes with nothing, the new one fires. The first time can
+        // only fire if the second came after it (this thread held up between the two).
         let t1 = Instant::now();
         s.rebuild_at(at(200), || unreachable!("the thread is running already"));
         s.rebuild_at(at(500), || unreachable!());
-        assert!(runs.recv_timeout(Duration::from_millis(400)).is_err(), "the replaced time doesn't fire");
-        let fired = runs.recv_timeout(Duration::from_millis(1000)).expect("the new time fires");
-        assert!(fired - t1 >= Duration::from_millis(499), "{:?}", fired - t1);
-        // Nothing time-based ahead any more: called off.
-        s.rebuild_at(at(150), || unreachable!());
+        let moved = t1.elapsed();
+        let fired = runs.recv_timeout(BROKEN).expect("the new time fires");
+        assert!(fired - t1 >= Duration::from_millis(499) || moved >= Duration::from_millis(199), "the replaced time doesn't fire: fired {:?} in, moved {:?} in", fired - t1, moved);
+        // Nothing time-based ahead any more: called off (unless the call-off came after the time).
+        let t2 = Instant::now();
+        s.rebuild_at(at(300), || unreachable!());
         s.rebuild_at(None, || unreachable!());
-        assert!(runs.recv_timeout(Duration::from_millis(400)).is_err(), "called off");
+        let off = t2.elapsed();
+        assert!(runs.recv_timeout(Duration::from_millis(600)).is_err() || off >= Duration::from_millis(299), "called off {:?} in", off);
     }
 
     /// A rebuild that panics doesn't end the timer (#1208): the next time it's given still fires.
@@ -180,7 +189,7 @@ mod tests {
         });
         assert!(runs.recv_timeout(Duration::from_millis(400)).is_err(), "the first rebuild panicked");
         s.rebuild_at(at(50), || unreachable!("the thread is running still"));
-        runs.recv_timeout(Duration::from_millis(1000)).expect("the timer fired again after the panic");
+        runs.recv_timeout(BROKEN).expect("the timer fired again after the panic");
     }
 
     /// The hub's rules together: a session that just ended shows as live again JUST_ENDED_MS after, a lead
