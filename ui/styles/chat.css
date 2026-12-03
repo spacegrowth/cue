@@ -602,7 +602,9 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 /* On the box (chat/pane.js paneFoot; the Desk's session and item chats, desk/c.js deskCSessChat), not in the chat's scroll: it stays put. Not clipped, so a row's menu can open
    up over the chat. */
 .bg-rows.ag-board { flex: none; max-height: none; overflow: visible; margin: 6px 0 0; padding: 4px 18px 6px; }
-.m-chat .bg-rows.ag-board { padding: 4px 16px 6px; }
+/* The mini window is short: its agents list takes at most two fifths of it and scrolls inside past that, so the chat
+   above keeps a few lines and the reply box with Send stays in view (#1307; its two-line crew rows, #1302). */
+.m-chat .bg-rows.ag-board { padding: 4px 16px 6px; max-height: calc(var(--cap, 440px) * 0.4); overflow-y: auto; overscroll-behavior: contain; }
 /* Each row's › at its right edge, whatever the row (a script's button, an agent's, a crew member's). */
 :is(.ag-board, .ag-list) .bg-row > .stx-chev, :is(.ag-board, .ag-list) .bg-row > .ag-chev { margin-left: auto; }
 :is(.ag-board, .ag-list) .bg-row > .ag-acts + .stx-chev, :is(.ag-board, .ag-list) .bg-row > .ag-acts + .ag-chev { margin-left: 0; }
