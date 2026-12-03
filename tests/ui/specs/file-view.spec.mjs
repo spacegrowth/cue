@@ -40,6 +40,24 @@ test("a path in an ask's question links, and opens in the viewer", async ({ cue,
   await expect(page.locator(".fv .dov-title")).toHaveText("clicks_chat.js");
 });
 
+test("an .html file in a reply opens in your browser; a .md one still opens in Read", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  await cue.override("read_doc", ({ path, cwd }) => ({ path: path.startsWith("/") ? path : `${cwd}/${path}`, text: "# Plan\n", modified_ms: 0 }));
+  await cue.change((s) => { s.sessions.find((x) => x.session_id === "relay").thread.at(-1).text = "The mock is in work/mock.html, the report at file:///tmp/Report.HTM and the plan in docs/plan.md."; });
+  await page.locator('.nrow[data-big="n1"]').click();
+  await page.locator('.active-pane a[data-path$="work/mock.html"]').click();
+  await cue.called("open_link", { url: "/Users/me/code/agent-relay/work/mock.html" });
+  await expect(page.locator(".fv")).toHaveCount(0);
+  await page.locator('.active-pane a[data-href="file:///tmp/Report.HTM"], .active-pane a[data-path="/tmp/Report.HTM"]').first().click();
+  await cue.called("open_link", { url: "/tmp/Report.HTM" });
+  await expect(page.locator(".fv")).toHaveCount(0);
+  expect((await cue.calls("open_link")).length).toBe(2);
+  await page.locator('.active-pane a[data-path$="docs/plan.md"]').click();
+  await cue.called("read_doc");
+  await expect(page.locator('[data-view="read"]')).toHaveClass(/on/);
+  expect((await cue.calls("open_link")).length, "the .md link didn't go to the browser").toBe(2);
+});
+
 test("a folder opens where it did before, not in the viewer", async ({ cue, page }) => {
   await cue.open("board-waiting");
   await page.evaluate(() => fileView("/Users/me/code/agent-relay/"));

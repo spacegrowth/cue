@@ -1,5 +1,6 @@
 // Cue UI — the file viewer: a file clicked anywhere in Cue (a path in a reply, in an ask, on a Desk item…) opens in a
-// pop-up over the page (a markdown file opens in Read instead, with Listen: chat/reader.js openPathOrDoc): text and code with its line numbers, markdown set for reading, a picture at full size. Its
+// pop-up over the page (a markdown file opens in Read instead, with Listen: chat/reader.js openPathOrDoc; a web page
+// in your browser): text and code with its line numbers, markdown set for reading, a picture at full size. Its
 // head has Read (a markdown file, in Read with Listen), Open in app (settings.rs how_to_open: its app, or as text) and
 // Copy path; Esc, a click outside or × closes it, and you're where you were. A folder, a binary file or one too big
 // opens where it did before (open_link). Drawn on its own element over the window, apart from renderMain, as the diff
@@ -10,13 +11,15 @@
  *  cursor back to); or null. */
 let fv = null;
 let fvEl = null;
+const isWebPage = (p) => /\.html?$/i.test(p || "");
 
 /** Opens file `path` (as session `sid` named it: found from its folder, or from `cwd` when given — a Desk card's own
  *  working folder — ipc/docs.rs peek_file) in the viewer. */
 function fileView(path, sid = null, cwd = null) {
   const s = sid ? sessionOf(sid) : null;
   return invoke("peek_file", { path, cwd: cwd || s?.cwd || null, sid }).then((f) => {
-    if (f.kind !== "text" && f.kind !== "image") return invoke("open_link", { url: f.path }).catch((err) => toast(`Couldn't open: ${err}`));
+    // A web page (a mock, a report) opens in your browser, not as its source here; a folder or a binary in its app.
+    if ((f.kind !== "text" && f.kind !== "image") || isWebPage(f.path)) return invoke("open_link", { url: f.path }).catch((err) => toast(`Couldn't open: ${err}`));
     fv = { ...f, sid, img: null, back: fv?.back || document.activeElement };
     fvDraw();
     fvEl.querySelector(".fv-body")?.focus({ preventScroll: true });
