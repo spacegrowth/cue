@@ -350,11 +350,11 @@ fn behind(hub: &Hub, peer: Option<i32>) -> Behind {
 /// or type into another session's terminal, itself, through a check or step Cue runs from its project's
 /// files, or through a process it left running detached. A Desk card (a landing, a push, old copies, a
 /// lead's question) is answered in Cue's window only, never here.
-/// Why such a message is refused, if it is. (Not by the private test Cue, CUE_QUIET: its tests answer
-/// their own asks, and run under an agent when an agent runs them.)
+/// Why such a message is refused, if it is. (The private test Cue, CUE_QUIET, takes the rest from anyone: its tests
+/// answer their own asks, and run under an agent when an agent runs them. Never a Desk card, even there (#1294).)
 async fn refused_control(hub: &Arc<Hub>, msg: &ClientMsg, peer: Option<i32>) -> Option<String> {
     let control = matches!(msg, ClientMsg::Respond { .. } | ClientMsg::Reply { .. } | ClientMsg::SendTo { .. } | ClientMsg::Interrupt { .. } | ClientMsg::Focus { .. });
-    if !control || std::env::var_os("CUE_QUIET").is_some() {
+    if !control {
         return None;
     }
     if let ClientMsg::Respond { id, .. } = msg {
@@ -362,6 +362,9 @@ async fn refused_control(hub: &Arc<Hub>, msg: &ClientMsg, peer: Option<i32>) -> 
         if on_hub(hub, move |h| h.get(&id).is_some_and(|i| i.desk)).await.unwrap_or(true) {
             return Some("a Desk card is answered in Cue's window".to_string());
         }
+    }
+    if std::env::var_os("CUE_QUIET").is_some() {
+        return None;
     }
     match on_hub(hub, move |h| behind(h, peer)).await.unwrap_or(Behind::Detached) {
         Behind::You | Behind::Cue => None,
