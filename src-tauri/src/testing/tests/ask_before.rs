@@ -200,3 +200,22 @@ fn your_yes_on_cues_push_card_answers_the_agents_own_ask_for_that_push() {
     let after_no = s.ask_bash(PUSH);
     assert!(after_no.told().is_none() && carded(&after_no.id), "a no isn't a yes");
 }
+
+#[test]
+fn a_change_wakes_no_paused_session_and_reaches_the_running_ones() {
+    let w = World::new();
+    let (resting, project) = holder(&w);
+    let d = new_lead(&w, &project);
+    // One holder's Claude ended with its turn: paused, as most of a long-lived Desk's sessions are.
+    w.hosted.exits(&resting);
+    w.hosted_says(&resting, HostedEvent::Exited { code: Some(0), during_turn: false, last_words: String::new() });
+    w.settle();
+    let launches = w.hosted.launched().len();
+    w.hub().ask_before_set(&project, Some(&["main".to_string(), "release".to_string()])).unwrap();
+    w.settle();
+    assert_eq!(w.hosted.launched().len(), launches, "nothing started again just to be told");
+    assert!(!sent_to(&w, &resting).iter().any(|t| t.starts_with("Ask me before, changed")), "{:?}", sent_to(&w, &resting));
+    // The lead, running (busy with that news, it hears this once its turn ends), is told.
+    ends(&w, &d, "Noted.");
+    assert!(sent_to(&w, &d).iter().any(|t| t.contains("Ask me before, changed by the user just now")), "the running lead is told: {:?}", sent_to(&w, &d));
+}

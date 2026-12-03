@@ -124,7 +124,10 @@ impl Hub {
         let saved = crate::desk::one_way::answer(project, kinds)?;
         if saved != before {
             let words = crate::desk::one_way::changed_words(&saved);
-            for sid in self.read(|st| desk_sessions(st, project)) {
+            // A paused hosted session isn't woken for it: it starts with the setting as it is then (hosted_skill).
+            // Waking every one (over a hundred on a long-lived Desk) held your next message behind all their starts.
+            let resting = |sid: &str| self.hosted_origin(sid).is_some() && !self.hosted_for(sid).running(sid);
+            for sid in self.read(|st| desk_sessions(st, project)).into_iter().filter(|sid| !resting(sid)) {
                 if let Err(e) = self.tell(&sid, &words, crate::sessions::Kind::Desk) {
                     eprintln!("cue: couldn't tell {sid} the new Ask me before: {e}");
                 }
