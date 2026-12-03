@@ -3,7 +3,7 @@
 
 # What signs it: sets IDENTITY, KEY_PASSWORD, NOTARY_AUTH and NOTARIZE (0: signed only, never published).
 signing_prerequisites() {
-  local profile="${NOTARY_PROFILE:-cue-notary}" notary_check
+  local profile="${NOTARY_PROFILE:-cue-notary}" keychain="${NOTARY_KEYCHAIN:-$HOME/Library/Keychains/login.keychain-db}" notary_check store
   IDENTITY="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
   [ -n "$IDENTITY" ] || die "no Developer ID Application certificate in your keychain"
   [ -f "$HOME/.tauri/cue.key" ] || die "no update key at ~/.tauri/cue.key"
@@ -13,13 +13,17 @@ signing_prerequisites() {
   if [ -n "${NOTARY_APPLE_ID:-}${NOTARY_TEAM_ID:-}" ]; then
     say "NOTARY_APPLE_ID and NOTARY_TEAM_ID are no longer used: notarytool signs in with the keychain profile '$profile'"
   fi
-  NOTARY_AUTH=(--keychain-profile "$profile")
+  # Read from the login keychain's file, by name. A profile saved without --keychain goes to the store macOS locks
+  # with the screen: notarytool then says "No Keychain password item found" for as long as the screen is locked, so
+  # a release left running stopped there and the profile looked deleted. The file stays open while you're logged in.
+  NOTARY_AUTH=(--keychain-profile "$profile" --keychain "$keychain")
   NOTARIZE=1
   if ! notary_check="$(xcrun notarytool history "${NOTARY_AUTH[@]}" 2>&1)"; then
     printf '%s\n' "$notary_check" | head -5 >&2   # what notarytool said (a missing profile, or Apple unreachable)
-    [ "$CHANNEL" = none ] || die "can't publish without notarizing: no working notarytool profile '$profile' (see docs/dev/releasing.md)"
+    store="xcrun notarytool store-credentials $profile --apple-id <you@example.com> --team-id <TEAM> --keychain $keychain"
+    [ "$CHANNEL" = none ] || die "can't publish without notarizing: no working notarytool profile '$profile' in $keychain. If notarytool said no item was found, save it there once, with --keychain (one saved without it can't be read while the screen is locked): $store"
     NOTARIZE=0
-    say "no notarytool profile '$profile': signing only, not notarizing"
+    say "no notarytool profile '$profile' in $keychain: signing only, not notarizing (to save it: $store)"
   fi
 }
 

@@ -48,6 +48,13 @@ the one-ship rule (below). A real run (not a dry run) also
 checks the signing key, the update key and notarytool before the gates, so a missing key doesn't wait
 out a soak.
 
+The notarytool profile is read from the login keychain's file (`--keychain`, `NOTARY_KEYCHAIN` names another), so
+save it there: `xcrun notarytool store-credentials cue-notary --apple-id … --team-id … --keychain
+~/Library/Keychains/login.keychain-db`. A profile saved without `--keychain` goes to the store macOS locks with
+the screen: it works while you're at the Mac and reads as "No Keychain password item found" once the screen
+locks, which looks like the profile was deleted. It wasn't; the system log says so (`log show --predicate
+'process == "secd"'` around the failure: "Access to item attempted while keychain is locked").
+
 `--skip-gates "<why>"` runs only the clean-tree gate. The reason is required and recorded.
 
 The build is the commit plus the version written into `package.json`, `tauri.conf.json`, `Cargo.toml` and

@@ -352,6 +352,10 @@ export STUB_BUILD_FAILS=1 STUB_NO_NOTARY=1
 release 0.2.0 "Notes."
 refused; says "error: the build failed"
 called "security find-identity -v -p codesigning"; called "xcrun notarytool history"; called "npx tauri build"
+# The profile is read from the login keychain's file, by name: one in the default store can't be read while the
+# screen is locked, and a release left running stopped on it.
+called "xcrun notarytool history --keychain-profile cue-notary --keychain $WORK/home/Library/Keychains/login.keychain-db"
+says "store-credentials cue-notary --apple-id <you@example.com> --team-id <TEAM> --keychain $WORK/home/Library/Keychains/login.keychain-db"
 not_called "gh release create"
 done_case
 
