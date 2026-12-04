@@ -222,11 +222,9 @@ function deskChat(d) {
   const band = s && deskHandoffBand(d, s);
   const top = deskEarlierTop(d, s, !!band);
   const helloHtml = deskHelloRowHtml(d, s);
-  // The new Desk's settings card (#1314): under the hello while that's drawn, then under the lead's own first reply.
+  // The Desk's settings (#1320, option L of #1316): pinned at the top of its chat, however long it gets.
   const cardHtml = deskCardHtml(d, s);
-  const firstSaid = cardHtml && !helloHtml ? deskFirstSaid(s) : null;
-  const cardRow = firstSaid ? [{ at: firstSaid.at_ms + 0.5, html: cardHtml }] : [];
-  const rows = top + (s ? deskChatRows(s, { extra: [...deskActRows(d, s), ...deskAwcRows(d), ...cardRow], you: deskLeadNote, pending: mine, noOlder: !!top, band })
+  const rows = top + (s ? deskChatRows(s, { extra: [...deskActRows(d, s), ...deskAwcRows(d)], you: deskLeadNote, pending: mine, noOlder: !!top, band })
     : mine.map((o) => outboxRow(o, null, o.key)).join(""));
   // Where the lead is now (working on what, its latest step, stuck, compacting), as under any session's chat. Not while
   // a message of yours is on its way: "Waiting on you for your reply" under it would be wrong (#587).
@@ -241,8 +239,7 @@ function deskChat(d) {
   // Desk, whose box has no agents list. An open one's box lists it (desk/view.js agentsOnBox, agents.js boardAgents),
   // and both drew it as two identical rows (#1301).
   const tray = s && d.closed ? cueInstallTray(s.session_id) : "";
-  const cardTopHtml = cardHtml && !firstSaid ? cardHtml : "";
-  return `${s ? btwPanel(s.session_id) : ""}<div class="dk-chat" data-desk-chat="${esc(d.project)}">${top}${empty}${helloHtml}${cardTopHtml}${rows.slice(top.length)}${where ? keyed(where, "where") : ""}${tray}</div>`;
+  return `${s ? btwPanel(s.session_id) : ""}<div class="dk-chat" data-desk-chat="${esc(d.project)}">${cardHtml}${top}${empty}${helloHtml}${rows.slice(top.length)}${where ? keyed(where, "where") : ""}${tray}</div>`;
 }
 /** A new Desk's hello (#1263, option A of #1262): how it handles each item, in its lead's chat the moment the Desk
  *  opens, as the lead's, with "Getting ready · you can type now" under it. Gone once the lead's own first reply (the
@@ -262,11 +259,20 @@ function deskFirstSaid(s) {
   const all = [...(s?.thread || []), ...((s && older.get(s.session_id)?.msgs) || [])].filter(said);
   return all.sort((a, b) => a.at_ms - b.at_ms)[0];
 }
-/** A new Desk's settings card (#1314, option E of #1313): under its hello, each of the Desk's settings in a few words
- *  (desk/plain.rs card), "Getting ready" till the lead's first turn is over, then "Ready". A row you changed by
- *  telling the lead says "you said", with Undo while Cue can put it back; a change that would send work off this Mac
- *  waits on its row, was and to, for your Yes or No (the lead's card for it, answered from here). "" when the Desk has
- *  no card (no hello: another lead took it on, or Cue restarted). */
+/** Whether each Desk's settings block is open (#1320), as you left it; none yet: open till the Desk has an item. */
+const deskCardOpen = new Map();
+/** The newest settings change you've seen on each Desk (ms): one newer puts a dot on the closed block's icon. */
+const deskCardSeen = new Map();
+/** A change opens the closed block this long, its row lit, then it closes again. */
+const DESK_CARD_FLASH = 5000;
+let deskCardTimer = 0;
+/** A Desk's settings (#1314, option E of #1313; pinned since #1320, option L of #1316): at the top of its lead's chat,
+ *  each setting in a few words (desk/plain.rs card), the ones its buttons set as buttons. "Getting ready" till the
+ *  lead's first turn is over, then "Ready". A row you changed says how and when ("you said 10:42", "you set Mon
+ *  10:42"), lit with Undo while Cue can put it back; a change that would send work off this Mac waits on its row,
+ *  was and to, for your Yes or No (the lead's card for it, answered from here). Once the Desk has items it closes to
+ *  a small icon at the top right, a dot on it when something changed since you looked; a change opens it a moment,
+ *  its row lit. "" when the Desk has no card. */
 function deskCardHtml(d, s) {
   const rows = d?.card?.rows;
   if (!rows?.length) return "";
@@ -277,20 +283,38 @@ function deskCardHtml(d, s) {
     const dl = it.desk && it.tool_input?.desk_id === d.project && it.tool_input?.desk_lands;
     for (const c of (dl && dl.card) || []) asked.set(c.key, { it, c });
   }
+  const newest = Math.max(0, ...rows.map((r) => r.at || 0));
+  if (!deskCardSeen.has(d.project)) deskCardSeen.set(d.project, newest);
+  const fresh = newest > deskCardSeen.get(d.project) && Date.now() - newest < DESK_CARD_FLASH;
+  if (fresh && !deskCardTimer) deskCardTimer = setTimeout(() => { deskCardTimer = 0; renderMain(); }, newest + DESK_CARD_FLASH - Date.now() + 50);
+  const open = deskCardOpen.get(d.project) ?? !(d.items || []).length;
+  const unseen = newest > deskCardSeen.get(d.project);
+  const gearHtml = `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+  const downHtml = `<svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  if (!open && !fresh && !asked.size) {
+    return `<div class="dk-setpin shut" data-key="card"><button class="dk-setpin-btn" data-desk-card-fold="open" data-desk="${esc(d.project)}" aria-label="${unseen ? "Desk settings, changed" : "Desk settings"}">${gearHtml}${downHtml}${unseen ? `<span class="dk-setpin-dot"></span>` : ""}</button></div>`;
+  }
+  if (open) deskCardSeen.set(d.project, Math.max(newest, deskCardSeen.get(d.project)));
   const tickHtml = `<svg class="dk-setcard-tick" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const headHtml = `<div class="dk-setcard-h">${esc(d.name || d.project)}'s Desk<span class="dk-setcard-st">${ready ? `${tickHtml}Ready` : `<span class="dk-setcard-spin" aria-hidden="true"></span>Getting ready`}</span></div>`;
+  const foldHtml = open ? `<button class="dk-setcard-fold" data-desk-card-fold="shut" data-desk="${esc(d.project)}" aria-label="Close the settings">${gearHtml}<svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : "";
+  const headHtml = `<div class="dk-setcard-h">${esc(d.name || d.project)}'s Desk<span class="dk-setcard-st">${ready ? `${tickHtml}Ready` : `<span class="dk-setcard-spin" aria-hidden="true"></span>Getting ready`}</span>${foldHtml}</div>`;
   const rowHtml = (r) => {
     const a = asked.get(r.key);
     if (a) {
       return `<div class="dk-setcard-r hl" data-card-row="${esc(r.key)}"><span class="dk-setcard-k">${esc(r.k)}</span><span class="dk-setcard-v"><span class="dk-setcard-was">${esc(a.c.was)}</span> → ${esc(a.c.to)}
         <span class="dk-setcard-yn"><button class="btn primary" data-desk-card-ans="yes" data-id="${esc(a.it.id)}">Yes</button><button class="btn" data-desk-card-ans="no" data-id="${esc(a.it.id)}">No</button></span></span></div>`;
     }
-    const said = r.said && (d.lands_undo || []).includes(r.said) && !deskLandsUndone.has(r.said);
-    return `<div class="dk-setcard-r${said ? " hl" : ""}" data-card-row="${esc(r.key)}"><span class="dk-setcard-k">${esc(r.k)}</span><span class="dk-setcard-v">${esc(r.v)}${said
-      ? `<span class="dk-setcard-tag">you said</span><button class="dk-setcard-undo" data-desk-lands-undo="${esc(r.said)}">Undo</button>` : ""}</span></div>`;
+    const undo = r.said && (d.lands_undo || []).includes(r.said) && !deskLandsUndone.has(r.said);
+    const lit = undo || (fresh && r.at === newest);
+    const whenHtml = r.at ? `<span class="dk-setcard-when">${r.how === "set" ? "you set" : "you said"} ${esc(bgClock(r.at))}</span>` : "";
+    const undoHtml = undo ? `<button class="dk-setcard-undo" data-desk-lands-undo="${esc(r.said)}">Undo</button>` : "";
+    const valHtml = r.pick ? `<span class="dk-setcard-seg" role="group" aria-label="${esc(r.k)}">${r.pick.of.map(([v, label]) => `<button class="${v === r.pick.on ? "on" : ""}" aria-pressed="${v === r.pick.on ? "true" : "false"}" data-desk-card-set="${esc(v)}" data-key="${esc(r.key)}" data-desk="${esc(d.project)}">${esc(label)}</button>`).join("")}</span>` : esc(r.v);
+    // Only the rows lit while it's closed: the block opens a moment with just what changed.
+    if (!open && !lit) return "";
+    return `<div class="dk-setcard-r${lit ? " hl" : ""}" data-card-row="${esc(r.key)}"><span class="dk-setcard-k">${esc(r.k)}</span><span class="dk-setcard-v">${valHtml}</span>${whenHtml || undoHtml ? `<span class="dk-setcard-m">${whenHtml}${undoHtml}</span>` : ""}</div>`;
   };
   const rowsHtml = rows.map(rowHtml).join("");
-  return `<div class="dk-setcard" data-key="card">${headHtml}${rowsHtml}</div>`;
+  return `<div class="dk-setpin" data-key="card"><div class="dk-setcard">${headHtml}${rowsHtml}</div></div>`;
 }
 /** How long the chat holds its box for a hand-off before it opens again (#841). */
 const DESK_HANDOFF_WAIT = 3 * 60000;

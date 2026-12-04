@@ -459,6 +459,11 @@ deskClicks({
     const it = findItem(el.dataset.id), q = it && questions(it)[0];
     if (q) respond(it, { behavior: "allow", answers: { [q.question]: el.dataset.deskCardAns === "yes" ? "Yes" : "No" } });
   },
+  // The Desk's settings block (#1320): a button sets its row (saved at once, or asked on its row); the icon opens it.
+  deskCardSet: async (el) => {
+    try { await invoke("desk_card_set", { desk: el.dataset.desk, key: el.dataset.key, to: el.dataset.deskCardSet }); } catch (e) { toast(String(e)); }
+  },
+  deskCardFold: (el) => { deskCardOpen.set(el.dataset.desk, el.dataset.deskCardFold === "open"); renderMain(); },
   deskTab: (el) => { deskTab = el.dataset.deskTab; helperView = null; deskChatEnd = true; renderMain(); },
   // The lead chat's Show earlier and Hand-off note (#792, desk/earlier.js).
   deskEarlier: (el) => deskEarlierShow(el.closest("[data-desk-chat]")?.dataset.deskChat || deskSelection(), el.dataset.deskEarlier),

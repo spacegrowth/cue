@@ -338,6 +338,13 @@ pub(crate) async fn desk_undo(hub: State<'_, Arc<Hub>>, decision_id: String, ans
     with_hub(&hub, move |h| h.desk_undo_with(&decision_id, answer.as_deref().unwrap_or(""))).await?
 }
 
+/// A button on a Desk's settings card (#1320): row `key` ("model", "push", "at_once") set to `to`, saved at once or
+/// asked on its row when it sends work off this Mac; the lead is told.
+#[tauri::command]
+pub(crate) async fn desk_card_set(hub: State<'_, Arc<Hub>>, desk: String, key: String, to: String) -> Result<(), String> {
+    with_hub(&hub, move |h| h.desk_card_set(&desk, &key, &to)).await?
+}
+
 /// Undo on a change the Desk's lead saved at once (#1258; its line "Done: … Undo" in the lead's chat): what was there
 /// put back. `id`: the change's ("lands-…"). Returns the change's words.
 #[tauri::command]

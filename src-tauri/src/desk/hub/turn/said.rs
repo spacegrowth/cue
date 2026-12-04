@@ -251,8 +251,8 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
                 cleanup_said(st, project, &by, &id, Some(text), now, fx, &mut r.answers);
             }
         }
-        Line::Lands { part, to, steps, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part, to, steps, why, way: None }),
-        Line::LandsWay { change, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part: format!("way {}", change.name), to: change.what.clone(), steps: vec![], why, way: Some(change) }),
+        Line::Lands { part, to, steps, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part, to, steps, why, way: None, tap: false }),
+        Line::LandsWay { change, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part: format!("way {}", change.name), to: change.what.clone(), steps: vec![], why, way: Some(change), tap: false }),
         Line::Install => fx.install.push((project.to_string(), lsid.to_string())),
         Line::Pause { on, why } => fx.pause.push((project.to_string(), on, name.to_string(), lsid.to_string(), why)),
         Line::Pass { id, .. } => cleanup_said(st, project, &by, &id, None, now, fx, &mut r.answers),

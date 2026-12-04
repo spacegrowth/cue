@@ -560,16 +560,34 @@ pub(crate) fn card_rows(st: &Store, desk: &str, lands: Option<&crate::desk::land
     crate::desk::plain::card(l, &onto, &asks, &here_of(st, desk), &model, &machines)
 }
 
-/// A new Desk's settings card for the window (#1314): null once it has no hello (another lead took it on, or Cue
-/// restarted). Each row: key, name, value, and the change of yours that set it while it can still be undone.
+/// Desk `desk`'s settings card for the window (#1314; pinned at the top of its lead's chat since #1320, option L of
+/// #1316). Each row: key, name, value, the change of yours that set it while it can still be undone (`said`), when
+/// and how it last changed (`at` ms, `how` "said" to the lead or "set" on its buttons), and for the rows its buttons
+/// set, `pick`: the choice on now and each choice as [value, label].
 fn card_view(st: &Store, desk: &str) -> Value {
-    if crate::desk::hub::lead::hello_shown(desk).is_none() {
-        return Value::Null;
-    }
     let said = crate::desk::hub::lead::lands::undo_rows(desk);
-    let rows: Vec<Value> = card_rows(st, desk, None, None)
+    let c = crate::config::load();
+    let changed = c.pointer(&format!("/project/card_changed/{}", desk.replace('~', "~0").replace('/', "~1"))).cloned().unwrap_or(Value::Null);
+    let l = crate::desk::lands::of_in(&c, desk, crate::desk::lands::place_of(&desk_folder(st, desk)));
+    let onto = crate::desk::lands::onto_of(desk);
+    let pick = |key: &str| -> Value {
+        match key {
+            "model" => {
+                let m = crate::desk::model_pick::default_of(desk).to_ascii_lowercase();
+                json!({ "on": if m.is_empty() { "default".to_string() } else { m }, "of": [["default", "Default"], ["sonnet", "Sonnet"], ["opus", "Opus"]] })
+            }
+            // Only where GitHub is a choice of its own: not a pull request, your own commit, or another branch.
+            "push" if onto.is_empty() && l.how != "pr" && l.how != "owner" => json!({ "on": l.push, "of": [["never", "Never"], ["ask", "Ask me"], ["after", "Always"]] }),
+            "at_once" => json!({ "on": l.at_once.to_string(), "of": (1..=4.max(l.at_once)).map(|n| [n.to_string(), n.to_string()]).collect::<Vec<_>>() }),
+            _ => Value::Null,
+        }
+    };
+    let rows: Vec<Value> = card_rows(st, desk, Some(&l), Some(&onto))
         .into_iter()
-        .map(|(key, k, v)| json!({ "key": key, "k": k, "v": v, "said": said.iter().find(|(_, rows)| rows.iter().any(|r| r == key)).map(|(id, _)| id) }))
+        .map(|(key, k, v)| {
+            let ch = &changed[key];
+            json!({ "key": key, "k": k, "v": v, "said": said.iter().find(|(_, rows)| rows.iter().any(|r| r == key)).map(|(id, _)| id), "at": ch["at"], "how": ch["how"], "pick": pick(key) })
+        })
         .collect();
     json!({ "rows": rows })
 }

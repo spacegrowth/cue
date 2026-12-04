@@ -90,8 +90,23 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-qa-yes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
 .ld-qa-yes-t { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--ink); }
 @media (max-width: 520px) { .ld-qa { flex-wrap: wrap; } .ld-qa-q { width: 100%; } }
-/* A new Desk's settings card under its hello (#1314, option E of #1313): a row per setting, the ones you changed lit,
-   one that sends work off this Mac with Yes and No on it. */
+/* A Desk's settings (#1314, option E of #1313), pinned at the top of its lead's chat (#1320, option L of #1316): a row
+   per setting, buttons where they can be set, the ones you changed lit, one that sends work off this Mac with Yes and
+   No on it. Closed, a small icon floating at the top right over the chat, no strip. */
+.dk-setpin { position: sticky; top: 0; z-index: 3; flex: none; margin: -14px -20px 0; padding: 8px 20px 0; background: var(--panel); }
+.dk-setpin .dk-setcard { margin: 0; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06); }
+.dk-setpin.shut { height: 0; padding: 0; margin: -14px -20px -14px; background: none; }
+.dk-setpin-btn { position: absolute; top: 6px; right: 12px; display: flex; align-items: center; gap: 2px; min-height: 28px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.dk-setpin-btn:hover { color: var(--ink); }
+.dk-setpin-dot { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.dk-setcard-fold { display: flex; align-items: center; gap: 2px; margin-left: 4px; padding: 2px 4px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.dk-setcard-fold:hover { color: var(--ink); background: var(--panel); }
+.dk-setcard-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.dk-setcard-seg button { padding: 1px 9px; border: 0; border-left: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; line-height: 18px; cursor: pointer; }
+.dk-setcard-seg button:first-child { border-left: 0; }
+.dk-setcard-seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+.dk-setcard-m { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.dk-setcard-r.hl .dk-setcard-when { color: var(--accent); font-weight: 600; }
 .dk-setcard { display: flex; flex-direction: column; flex: none; overflow: hidden; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
 .dk-setcard-h { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--panel-2); font-weight: 600; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--ink); }
 .dk-setcard-st { display: flex; align-items: center; gap: 6px; margin-left: auto; font-weight: 500; color: var(--muted); }
@@ -104,7 +119,7 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .dk-setcard-k { width: 112px; flex: none; font-weight: 600; color: var(--muted); }
 .dk-setcard-v { flex: 1; min-width: 0; color: var(--ink); }
 .dk-setcard-tag { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: 12px; font-weight: 600; line-height: 16px; }
-.dk-setcard-undo { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.dk-setcard-undo { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 .dk-setcard-was { text-decoration: line-through; color: var(--muted); }
 .dk-setcard-yn { display: flex; gap: 6px; padding-top: 6px; }
 .ld-tell { display: flex; align-items: flex-end; gap: 8px; margin: 6px 22px 0; padding: 8px 8px 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }

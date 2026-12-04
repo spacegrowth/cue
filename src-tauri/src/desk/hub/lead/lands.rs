@@ -23,6 +23,9 @@ pub(crate) struct Proposal {
     pub(crate) why: String,
     /// A change to the Desk's ways to land (`LANDS: way <name> -> …`, desk/ways.rs), when it's one: asked the same way.
     pub(crate) way: Option<crate::desk::ways::Change>,
+    /// Set by you on the settings card's buttons (#1320), not said to the lead: its row says "you set", and the lead
+    /// is told you changed it.
+    pub(crate) tap: bool,
 }
 
 impl Hub {
@@ -48,7 +51,7 @@ impl Hub {
         // What it changes, so a newer change to the same thing replaces this one and a change to another stays asked.
         let about = set.get("kind").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| p.part.trim().to_ascii_lowercase());
         let about = if about == "machine_at_once" { format!("{about} {}", set["machine"].as_str().unwrap_or_default()) } else { about };
-        let lands = json!({ "project": project, "name": name, "folder": folder, "set": set, "words": words, "why": p.why, "about": about });
+        let lands = json!({ "project": project, "name": name, "folder": folder, "set": set, "words": words, "why": p.why, "about": about, "tap": p.tap });
         // Only a change that sends work off this Mac waits for your yes (#1258); any other is saved now, with Undo.
         let Some((now, after)) = sends_off(&c, &project, place, &set, p.way.as_ref()) else {
             return self.desk_lands_apply(&p.lsid, &lands);
@@ -82,8 +85,11 @@ impl Hub {
         let said = if !yes {
             format!("The user said no to changing {what} ({words}). Nothing changed.")
         } else {
+            let project = lands["project"].as_str().unwrap_or_default().to_string();
+            let rows_before = self.card_now(&project);
             match self.desk_lands_again(lands).and_then(|lands| self.desk_lands_save(&lands)) {
                 Ok(()) => {
+                    self.card_mark(&project, &rows_before, lands["tap"].as_bool() == Some(true));
                     self.changed();
                     format!("The user said yes: {what} changed ({words}). It shows on the settings screen.")
                 }
@@ -137,19 +143,23 @@ impl Hub {
         let key = Kept::of(&lands["set"]);
         let before = key.look(&project);
         // The settings card's rows before and after (#1314): the ones it changed say "you said", with Undo.
-        let card = |h: &Self| h.read(|st| crate::desk::hub::core::view::card_rows(st, &project, None, None));
-        let rows_before = card(self);
+        let rows_before = self.card_now(&project);
+        let tap = lands["tap"].as_bool() == Some(true);
         let said = match self.desk_lands_save(lands) {
             Ok(()) => {
+                let rows = self.card_mark(&project, &rows_before, tap);
                 self.changed();
                 let id = format!("lands-{}", crate::focus::new_session_id());
                 let after = key.look(&project);
-                let rows: Vec<String> = card(self).into_iter().filter(|(k, _, v)| !rows_before.iter().any(|(k0, _, v0)| k0 == k && v0 == v)).map(|(k, _, _)| k.to_string()).collect();
                 let at = crate::clock::now_ms();
                 let mut all = crate::locking::lock(undos(), "desk: lands undos");
                 all.insert(id.clone(), Applied { desk: project, lsid: lsid.to_string(), words: words.clone(), key, before, after, rows, at });
                 drop(all);
-                format!("Done: {words}. Saved at once, as the user asked, and shown on the settings screen; they can undo it in the Desk's Activity (change {id}).")
+                if tap {
+                    format!("The user changed it themselves, on the settings card at the top of this chat: {words}. Saved and shown there; nothing for you to do (change {id}).")
+                } else {
+                    format!("Done: {words}. Saved at once, as the user asked, and shown on the settings screen; they can undo it in the Desk's Activity (change {id}).")
+                }
             }
             Err(e) => return self.desk_lands_tell(lsid, format!("Couldn't change {what} ({words}): {e}. Nothing changed.")),
         };
@@ -180,6 +190,51 @@ impl Hub {
         self.changed();
         self.desk_lands_tell_as(&a.lsid, format!("The user undid: {}. It's back as it was (change {id}). Don't change it again unless they ask.", a.words), crate::sessions::Kind::Saved);
         Ok(a.words)
+    }
+
+    /// A button on the settings card (#1320, option L of #1316): row `key` set to `to`, as if you'd told the lead
+    /// (`LANDS: <part> -> <to>`): saved at once with Undo, or, when it sends work off this Mac, Yes and No on its row.
+    /// The lead is told either way.
+    pub(crate) fn desk_card_set(&self, desk: &str, key: &str, to: &str) -> Result<(), String> {
+        let part = match key {
+            "model" => "model",
+            "push" => "push",
+            "at_once" => "at once",
+            k => return Err(format!("{k} can't be set from the card")),
+        };
+        let lsid = self.read(|st| st.desk.lead.get(desk).map(|l| l.sid.clone())).ok_or("This Desk has no lead to change it with.")?;
+        self.desk_lands_ask(Proposal { lsid, desk: desk.to_string(), part: part.into(), to: to.into(), steps: vec![], why: "set on the settings card".into(), way: None, tap: true });
+        Ok(())
+    }
+
+    /// Desk `desk`'s settings card rows as saved now.
+    fn card_now(&self, desk: &str) -> Vec<(&'static str, &'static str, String)> {
+        self.read(|st| crate::desk::hub::core::view::card_rows(st, desk, None, None))
+    }
+
+    /// The settings card's rows that changed since `before` (#1320): each kept with when and how ("set" on its
+    /// buttons, else "said" to the lead), so the card says it however long after. Their keys.
+    fn card_mark(&self, desk: &str, before: &[(&'static str, &'static str, String)], tap: bool) -> Vec<String> {
+        let rows: Vec<String> = self.card_now(desk).into_iter().filter(|(k, _, v)| !before.iter().any(|(k0, _, v0)| k0 == k && v0 == v)).map(|(k, _, _)| k.to_string()).collect();
+        if rows.is_empty() {
+            return rows;
+        }
+        let at = crate::clock::now_ms();
+        let how = if tap { "set" } else { "said" };
+        let saved = crate::config::update_with("project.card_changed", |c| {
+            let mut map = c.pointer("/project/card_changed").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
+            if !map[desk].is_object() {
+                map[desk] = json!({});
+            }
+            for r in &rows {
+                map[desk][r] = json!({ "at": at, "how": how });
+            }
+            Ok((Some(map), ()))
+        });
+        if let Err(e) = saved {
+            eprintln!("cue: desk: settings card change times not saved: {e}");
+        }
+        rows
     }
 
     /// One of the Desk's other settings (#1227, desk/settings_ask.rs) saved on your yes, as its screen saves it.

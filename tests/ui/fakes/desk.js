@@ -84,6 +84,15 @@ CueBridge.area("desk", (w) => {
       w.changed();
       return "undone";
     },
+    // A button on the settings card (#1320, desk/hub/lead/lands.rs desk_card_set): the row says its new choice, set by you now.
+    desk_card_set: ({ desk: id, key, to }) => {
+      const r = (deskOf(id).card?.rows || []).find((x) => x.key === key);
+      if (!r?.pick) throw `${key} can't be set from the card`;
+      r.pick.on = to;
+      r.v = (r.pick.of.find(([v]) => v === to) || [to, to])[1];
+      Object.assign(r, { at: Date.now(), how: "set" });
+      w.changed();
+    },
     desk_lands_plan: ({ desk: id }) => {
       const d = deskOf(id), set = d.lands?.set || {};
       if (d.lands_plan) return d.lands_plan;

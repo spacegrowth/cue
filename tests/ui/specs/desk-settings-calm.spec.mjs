@@ -104,7 +104,7 @@ const CARD = [
   { key: "at_once", k: "At the same time", v: "3 items" },
 ];
 
-test("a new Desk's chat shows the hello and its settings card at once, Getting ready till the lead's first reply, then Ready", async ({ page, cue }) => {
+test("a new Desk's chat shows the hello and its settings pinned at the top, Getting ready till the lead's first reply, then Ready", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const hello = "Hi, I'm setting up cue's Desk. This is how it runs; it changes as you tell me. You can talk to me now.";
@@ -114,6 +114,7 @@ test("a new Desk's chat shows the hello and its settings card at once, Getting r
     const d = st.desk.projects.find((x) => x.lead?.sid);
     d.hello = hello;
     d.card = { rows };
+    d.items = [];
     const s = st.sessions.find((x) => x.session_id === d.lead.sid);
     s.thread = [];
     s.state = "working";
@@ -124,9 +125,10 @@ test("a new Desk's chat shows the hello and its settings card at once, Getting r
   await expect(card.locator(".dk-setcard-st")).toHaveText("Getting ready");
   await expect(card.locator(".dk-setcard-k")).toHaveText(CARD.map((r) => r.k));
   await expect(card.locator(".dk-setcard-v")).toHaveText(CARD.map((r) => r.v));
-  // The card sits right under the hello.
-  await expect(chat.locator(".dk-hello + .dk-setcard")).toHaveCount(1);
-  // The lead's first reply is there and its turn is over: the hello is that reply, drawn once, the card under it, Ready.
+  // Pinned at the top of the chat (#1320), above the hello, open while the Desk has no items.
+  await expect(chat.locator(":scope > .dk-setpin:first-child .dk-setcard")).toHaveCount(1);
+  await expect(chat.locator(".dk-setpin")).toHaveCSS("position", "sticky");
+  // The lead's first reply is there and its turn is over: the hello is that reply, drawn once, Ready.
   await cue.change((st, hello) => {
     const d = st.desk.projects.find((x) => x.lead?.sid);
     const s = st.sessions.find((x) => x.session_id === d.lead.sid);
@@ -146,17 +148,20 @@ test("what you tell the lead changes the card's row at once, marked you said, wi
   await cue.change((st, rows) => {
     const d = st.desk.projects.find((x) => x.lead?.sid);
     d.hello = "Hi, I'm setting up cue's Desk. This is how it runs; it changes as you tell me. You can talk to me now.";
-    d.card = { rows: rows.map((r) => (r.key === "at_once" ? { ...r, v: "2 items", said: "lands-1" } : r)) };
+    d.card = { rows: rows.map((r) => (r.key === "at_once" ? { ...r, v: "2 items", said: "lands-1", at: Date.now() - 60000, how: "said" } : r)) };
     d.lands_undo = ["lands-1"];
+    d.items = [];
     st.sessions.find((x) => x.session_id === d.lead.sid).thread = [];
   }, CARD);
   const card = page.locator(".dk-chat .dk-setcard");
   const atOnce = card.locator('[data-card-row="at_once"]');
-  await expect(atOnce.locator(".dk-setcard-v")).toHaveText("2 itemsyou saidUndo");
+  await expect(atOnce.locator(".dk-setcard-v")).toHaveText("2 items");
+  await expect(atOnce.locator(".dk-setcard-when")).toHaveText(/^you said \d{1,2}:\d\d[ap]m$/);
   await expect(card.locator(".dk-setcard-r.hl")).toHaveCount(1);
   await atOnce.locator(".dk-setcard-undo").click();
   await cue.called("desk_lands_undo", { id: "lands-1" });
-  await expect(atOnce.locator(".dk-setcard-tag")).toHaveCount(0);
+  await expect(atOnce.locator(".dk-setcard-undo")).toHaveCount(0);
+  await expect(card.locator(".dk-setcard-r.hl")).toHaveCount(0);
   // "send finished work to GitHub too": the lead's card for it waits on you, shown on the GitHub row.
   await cue.change((st) => {
     const d = st.desk.projects.find((x) => x.lead?.sid);
@@ -169,6 +174,47 @@ test("what you tell the lead changes the card's row at once, marked you said, wi
   await expect(gh).toContainText("→ Once you say yes");
   await gh.locator('[data-desk-card-ans="yes"]').click();
   await cue.called("respond", { id: "ask-gh", decision: { behavior: "allow", answers: { "Change how work lands on cue: push → ask me first?": "Yes" } } });
+});
+
+test("once the Desk has items its settings close to an icon; open, its buttons set a row; a change opens it a moment, then a dot stays", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const picks = { model: { on: "default", of: [["default", "Default"], ["sonnet", "Sonnet"], ["opus", "Opus"]] }, at_once: { on: "3", of: ["1", "2", "3", "4"].map((n) => [n, n]) } };
+  await cue.change((st, [rows, picks]) => {
+    const d = st.desk.projects.find((x) => x.lead?.sid);
+    d.card = { rows: rows.map((r) => ({ ...r, pick: picks[r.key] || null })) };
+  }, [CARD, picks]);
+  const chat = page.locator(".dk-chat");
+  expect(await page.evaluate(() => deskOf(deskSelection()).items.length)).toBeGreaterThan(0);
+  // Closed: the icon alone, no strip, no dot.
+  const icon = chat.locator(".dk-setpin.shut .dk-setpin-btn");
+  await expect(icon).toBeVisible();
+  await expect(chat.locator(".dk-setcard")).toHaveCount(0);
+  await expect(icon.locator(".dk-setpin-dot")).toHaveCount(0);
+  await icon.click();
+  const model = chat.locator('[data-card-row="model"]');
+  await expect(model.locator(".dk-setcard-seg button")).toHaveText(["Default", "Sonnet", "Opus"]);
+  await expect(model.locator("button.on")).toHaveText("Default");
+  await model.locator('[data-desk-card-set="sonnet"]').click();
+  await cue.called("desk_card_set", { key: "model", to: "sonnet" });
+  await expect(model.locator("button.on")).toHaveText("Sonnet");
+  await expect(model.locator(".dk-setcard-when")).toHaveText(/^you set /);
+  await chat.locator(".dk-setcard-fold").click();
+  await expect(chat.locator(".dk-setcard")).toHaveCount(0);
+  // The lead saves "two at a time": the block opens with just that row lit, then closes again, a dot on its icon.
+  await cue.change((st) => {
+    const d = st.desk.projects.find((x) => x.lead?.sid);
+    Object.assign(d.card.rows.find((r) => r.key === "at_once"), { v: "2 items", at: Date.now(), how: "said" });
+    d.card.rows.find((r) => r.key === "at_once").pick.on = "2";
+  });
+  await expect(chat.locator(".dk-setcard-r.hl")).toHaveCount(1);
+  await expect(chat.locator(".dk-setcard-r")).toHaveCount(1);
+  await expect(chat.locator('.dk-setcard-r.hl[data-card-row="at_once"] button.on')).toHaveText("2");
+  await expect(chat.locator(".dk-setcard")).toHaveCount(0, { timeout: 9000 });
+  await expect(icon.locator(".dk-setpin-dot")).toHaveCount(1);
+  await icon.click();
+  await chat.locator(".dk-setcard-fold").click();
+  await expect(icon.locator(".dk-setpin-dot")).toHaveCount(0);
 });
 
 test("what you tell the lead goes to it as a message; the sheet closes on the lead's chat", async ({ page, cue }) => {

@@ -15,7 +15,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 208 (3 sync) |
+| `#[tauri::command]` | 209 (3 sync) |
 | Lock declarations (static or field) | 142 |
 | Lock acquisitions | 356 |
 | Lock-graph edges | 69 |
@@ -107,6 +107,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `desk_moves_clear` | async | `ipc/desk.rs::desk_moves_clear` | ipc::with_hub |
 | `desk_calls_keep` | async | `ipc/desk.rs::desk_calls_keep` | ipc::with_hub |
 | `desk_undo` | async | `ipc/desk.rs::desk_undo` | ipc::with_hub |
+| `desk_card_set` | async | `ipc/desk.rs::desk_card_set` | ipc::with_hub |
 | `desk_lands_undo` | async | `ipc/desk.rs::desk_lands_undo` | ipc::with_hub |
 | `read_doc` | async | `ipc/docs.rs::read_doc` | ipc::blocking |
 | `peek_file` | async | `ipc/docs.rs::peek_file` | ipc::blocking |
@@ -1724,6 +1725,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 | `src-tauri/src/testing/tests/desk_e2e/mod.rs::bug_1258_a_new_desk_starts_calm_a_mac_only_change_applies_with_undo_and_one_that_sends_work_off_waits_for_yes` | test |  |
 | `src-tauri/src/testing/tests/desk_e2e/mod.rs::bug_1270_an_item_routed_to_another_repository_on_the_machine_follows_its_desks_ask_me_before` | test |  |
 | `src-tauri/src/testing/tests/desk_feed.rs::every_desk_change_names_you_to_the_lead` | test |  |
+| `src-tauri/src/testing/tests/desk_lands.rs::a_new_desk_saves_its_setting_first_and_its_lead_opens_with_how_it_runs` | test |  |
 | `src-tauri/src/testing/tests/desk_lands.rs::the_leads_change_to_any_desk_setting_applies_at_once` | test |  |
 | `src-tauri/src/testing/tests/desk_pause.rs::a_paused_desk_holds_its_sessions_and_queue_and_resume_picks_them_up` | test |  |
 | `src-tauri/src/testing/tests/loops/loops_fixes.rs::a_result_waiting_for_review_lets_the_next_scheduled_run_go_but_a_question_holds_it` | test |  |

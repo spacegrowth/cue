@@ -620,6 +620,21 @@ fn a_new_desk_saves_its_setting_first_and_its_lead_opens_with_how_it_runs() {
     let at_once = rows.iter().find(|r| r["key"] == "at_once").unwrap();
     assert_eq!((at_once["v"].as_str(), at_once["said"].as_str()), (Some("2 items"), Some(undo.as_str())), "{rows:?}");
     assert!(rows.iter().filter(|r| r["key"] != "at_once").all(|r| r["said"].is_null()), "{rows:?}");
+    // It keeps when and how (#1320): said to the lead. The rows its buttons set say their choices.
+    assert_eq!(at_once["how"], "said", "{rows:?}");
+    assert!(at_once["at"].as_u64().is_some_and(|t| t > 0), "{rows:?}");
+    assert_eq!(at_once["pick"]["on"], "2", "{rows:?}");
+    assert!(rows.iter().find(|r| r["key"] == "check").unwrap()["pick"].is_null(), "{rows:?}");
+    // A button on the card (#1320): set at once, "you set", the lead told you changed it.
+    w.hub().desk_card_set(&id, "model", "sonnet").unwrap();
+    let rows = desk_of(&w, &id)["card"]["rows"].as_array().unwrap().clone();
+    let model = rows.iter().find(|r| r["key"] == "model").unwrap();
+    assert_eq!((model["v"].as_str(), model["how"].as_str(), model["pick"]["on"].as_str()), (Some("Sonnet"), Some("set"), Some("sonnet")), "{rows:?}");
+    assert!(super::desk::sent_to(&w, &lead).iter().any(|t| t.contains("changed it themselves, on the settings card")), "the lead isn't told of your tap");
+    // One that sends work off this Mac waits on its row for your yes, as when you tell the lead.
+    w.hub().desk_card_set(&id, "push", "ask").unwrap();
+    assert_eq!(desk_of(&w, &id)["card"]["rows"].as_array().unwrap().iter().find(|r| r["key"] == "push").unwrap()["v"], "Never");
+    assert!(w.hub().desk_card_set(&id, "check", "x").is_err());
     w.hub().desk_delete(&id).unwrap();
     assert!(crate::desk::hub::lead::lands::undo_ids(&id).is_empty());
     // Given a push, it's kept.
