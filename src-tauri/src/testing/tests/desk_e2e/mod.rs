@@ -458,7 +458,7 @@ fn bug_1258_a_new_desk_starts_calm_a_mac_only_change_applies_with_undo_and_one_t
     let mut fake = FakeClaude::new()
         .say_init()
         .take()
-        .run(&format!(r#"grep -o 'nothing before or after them:\\n\\n[^"]*' "$DIR/input" | head -1 | sed -e 's/^nothing before or after them:\\n\\n//' -e 's/\\n\\nThis project runs .*//' -e 's/\\n\\nLANDS: .*//' -e 's/\\n\\nThey .*//' > "$DIR/first"; grep -o 'LANDS: after -> command | steps: {deploy}[^\\"]*' "$DIR/input" | head -1 > "$DIR/lands""#))
+        .run(&format!(r#"grep -o 'nothing before or after them:\\n\\n[^"]*' "$DIR/input" | head -1 | sed -e 's/^nothing before or after them:\\n\\n//' -e 's/\\n\\nThis project runs .*//' -e 's/\\n\\nLANDS: .*//' -e 's/\\n\\nThey .*//' -e 's/\\n\\nCue shows a card .*//' > "$DIR/first"; grep -o 'LANDS: after -> command | steps: {deploy}[^\\"]*' "$DIR/input" | head -1 > "$DIR/lands""#))
         .finish_sh(r"$(cat $DIR/first)\n$(cat $DIR/lands)")
         .take()
         .finish_sh("They are how this Desk runs.")
@@ -501,10 +501,10 @@ fn bug_1258_a_new_desk_starts_calm_a_mac_only_change_applies_with_undo_and_one_t
     let set = view(w)["lands"]["set"].clone();
     assert_eq!((set["check"].clone(), set["check_steps"].clone()), (json!("command"), json!(["[build] make build"])), "New Desk's check not saved before the lead started: {set}");
     assert_eq!((set["push"].clone(), set["after"].clone()), (json!("never"), json!("nothing")), "a new Desk sends work off this Mac before you said so: {set}");
-    let c = crate::config::load();
-    let workspace = w.hub().read(|st| st.desk.project_of(&project).to_string());
-    let first = crate::desk::plain::first_message(&crate::desk::lands::of_in(&c, &project, crate::desk::lands::Place::Repo), "", &crate::desk::one_way::kinds_in(&c, &workspace));
-    assert!(first.contains("Nothing goes to GitHub."), "rig: the Desk's own lines: {first}");
+    let first = crate::desk::plain::first_message(&w.hub().read(|st| st.desk.name_of(&project).to_string()));
+    // How it runs is the settings card under those words (#1314), from the setting saved.
+    let card = view(w)["card"]["rows"].clone();
+    assert!(card.as_array().is_some_and(|r| r.iter().any(|r| r["key"] == "push" && r["v"] == "Never")), "the new Desk's card doesn't say nothing goes to GitHub: {card}");
     let heard_first = r.wait(60, |_| !texts_there(&r, &fake).is_empty());
     let hello = texts_there(&r, &fake).into_iter().next().unwrap_or_default();
     assert!(heard_first, "the lead on the machine heard nothing");
@@ -522,7 +522,7 @@ fn bug_1258_a_new_desk_starts_calm_a_mac_only_change_applies_with_undo_and_one_t
     let reply = replies.first().cloned().unwrap_or_else(|| panic!("rig: no reply of the lead's in its chat: {:?}", w.snapshot().thread(&lead)));
     assert!(reply.contains('\n') && !reply.contains("\\n"), "rig: the stand-in's reply has no real line breaks: {reply:?}");
     let shown = as_the_desk_shows(&reply);
-    assert!(shown.contains(&first), "the new lead's first message, as the Desk shows it, isn't Cue's two sentences on how the Desk runs, whole:\nwanted: {first:?}\nshown: {shown:?}");
+    assert!(shown.contains(&first), "the new lead's first message, as the Desk shows it, isn't Cue's hello, whole:\nwanted: {first:?}\nshown: {shown:?}");
     let raw = raw_setting_names(&shown);
     assert!(raw.is_empty(), "the new Desk's first lead reply shows raw setting names {raw:?}:\n{shown}");
 
@@ -540,6 +540,7 @@ fn bug_1258_a_new_desk_starts_calm_a_mac_only_change_applies_with_undo_and_one_t
     let given: String = upto.lines().filter(|l| !l.trim_start().starts_with("LANDS:")).collect::<Vec<_>>().join("\n");
     let start = r.left_there(&fake, "args");
     let c = crate::config::load();
+    let workspace = w.hub().read(|st| st.desk.project_of(&project).to_string());
     let plain = crate::desk::plain::lines(&crate::desk::lands::of_in(&c, &project, crate::desk::lands::Place::Repo), "", &crate::desk::one_way::kinds_in(&c, &workspace));
     let start_given: String = start.lines().filter(|l| !l.trim_start().starts_with("LANDS:")).collect::<Vec<_>>().join("\n");
     let mut raw_given = setting_lines_given(&given);

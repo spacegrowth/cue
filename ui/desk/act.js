@@ -454,6 +454,11 @@ deskClicks({
   deskCrew: (el) => deskShow({ kind: "crew", lead: el.dataset.lead, agent: el.dataset.deskCrew, ...(deskOpen?.kind === "sessions" ? { from: { kind: "sessions", crew: [el.dataset.lead, el.dataset.deskCrew] } } : {}) }),
   deskBack: (el) => deskShow(el.dataset.deskBack ? { kind: "holder", sid: el.dataset.deskBack } : null),
   deskLandsUndo: (el) => deskLandsUndo(el.dataset.deskLandsUndo),
+  // Yes or No on a new Desk's settings card row (#1314): the lead's card for that change, answered.
+  deskCardAns: (el) => {
+    const it = findItem(el.dataset.id), q = it && questions(it)[0];
+    if (q) respond(it, { behavior: "allow", answers: { [q.question]: el.dataset.deskCardAns === "yes" ? "Yes" : "No" } });
+  },
   deskTab: (el) => { deskTab = el.dataset.deskTab; helperView = null; deskChatEnd = true; renderMain(); },
   // The lead chat's Show earlier and Hand-off note (#792, desk/earlier.js).
   deskEarlier: (el) => deskEarlierShow(el.closest("[data-desk-chat]")?.dataset.deskChat || deskSelection(), el.dataset.deskEarlier),

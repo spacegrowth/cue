@@ -585,16 +585,21 @@ fn a_new_desk_saves_its_setting_first_and_its_lead_opens_with_how_it_runs() {
     let id = r["id"].as_str().unwrap().to_string();
     let set = desk_of(&w, &id)["lands"]["set"].clone();
     assert_eq!((set["push"].clone(), set["check"].clone()), (json!("never"), json!("command")), "{set}");
-    let first = "Hi, I run this Desk. Here's how I'll handle each item you add:\n\n- Before it counts as done, Cue runs your build.\n- Then its changes are added to your project.\n- Nothing goes to GitHub.";
+    let first = "Hi, I'm setting up Fresh's Desk. This is how it runs; it changes as you tell me. You can talk to me now.";
     let sent: Vec<String> = w.hosted.sent().into_iter().map(|(_, t)| t).collect();
-    assert!(sent.iter().any(|t| t.contains(first) && t.contains("Add your first item on the right, or tell me what to change.") && t.contains("word for word")), "{sent:?}");
+    assert!(sent.iter().any(|t| t.contains(first) && t.contains("word for word")), "{sent:?}");
     // Its first reply is those words alone: no setting named as the settings screen or a LANDS: line names it, and
     // it's told to add nothing about them.
     let told = sent.iter().find(|t| t.contains(first)).unwrap();
-    let said = told.split("nothing before or after them:\n\n").nth(1).and_then(|r| r.split("\n\nThey already say").next()).unwrap();
-    assert!(said.starts_with(first) && said.ends_with("\n\nAdd your first item on the right, or tell me what to change."), "{told}");
+    let said = told.split("nothing before or after them:\n\n").nth(1).and_then(|r| r.split("\n\nCue shows a card").next()).unwrap();
+    assert_eq!(said, first, "{told}");
     // The window has those words at once, as the lead's hello, before the lead says anything.
     assert_eq!(desk_of(&w, &id)["hello"].as_str(), Some(said), "the new Desk's hello isn't in its view");
+    // Under it, the settings card (#1314): its rows from the Desk's real settings.
+    let card: Vec<(String, String)> = desk_of(&w, &id)["card"]["rows"].as_array().unwrap().iter().map(|r| (r["k"].as_str().unwrap().to_string(), r["v"].as_str().unwrap().to_string())).collect();
+    assert_eq!(card[2], ("Checks before done".to_string(), "Your build".to_string()), "{card:?}");
+    assert_eq!(card[4], ("GitHub".to_string(), "Never".to_string()), "{card:?}");
+    assert_eq!(card.len(), 7, "{card:?}");
     // Its Settings: five rows, each a subject and a full-sentence answer.
     let qa: Vec<String> = desk_of(&w, &id)["lands"]["qa"].as_array().unwrap().iter().map(|r| r["q"].as_str().unwrap().to_string()).collect();
     assert_eq!(qa, ["Before an item counts as done", "When an item is done", "Sent to GitHub", "Asks you first before", "Items at the same time"]);
@@ -609,7 +614,12 @@ fn a_new_desk_saves_its_setting_first_and_its_lead_opens_with_how_it_runs() {
     let lead = r["sid"].as_str().unwrap().to_string();
     ends(&w, &lead, "LANDS: at once -> 2 | why: the user asked");
     let undo = done_id(&w, &lead, "items at once → 2");
-    assert_eq!(crate::desk::hub::lead::lands::undo_ids(&id), vec![undo]);
+    assert_eq!(crate::desk::hub::lead::lands::undo_ids(&id), vec![undo.clone()]);
+    // The card's row changes at once, and only it says it was yours, with that change's Undo (#1314).
+    let rows = desk_of(&w, &id)["card"]["rows"].as_array().unwrap().clone();
+    let at_once = rows.iter().find(|r| r["key"] == "at_once").unwrap();
+    assert_eq!((at_once["v"].as_str(), at_once["said"].as_str()), (Some("2 items"), Some(undo.as_str())), "{rows:?}");
+    assert!(rows.iter().filter(|r| r["key"] != "at_once").all(|r| r["said"].is_null()), "{rows:?}");
     w.hub().desk_delete(&id).unwrap();
     assert!(crate::desk::hub::lead::lands::undo_ids(&id).is_empty());
     // Given a push, it's kept.
@@ -660,6 +670,9 @@ fn a_leads_replies_come_in_and_your_messages_go_straight_while_its_yes_no_card_w
     ends(&w, &lead, "Hi, I run this Desk.\nLANDS: after -> command | steps: fly deploy | why: New Desk found it");
     w.advance(1000);
     let ask = card(&w).expect("the deploy asked");
+    // The settings card's row it changes shows it, was and to, for its Yes and No (#1314).
+    let row = &ask["tool_input"]["desk_lands"]["card"];
+    assert_eq!(row, &json!([{ "key": "done", "was": "Added to your project here", "to": "Added to your project here, then deployed" }]), "{ask}");
     // You write while it's open: it goes to the lead at once, and its reply comes in.
     crate::ipc::desk_send_with(w.hub(), &project, "What are these").unwrap();
     w.settle();

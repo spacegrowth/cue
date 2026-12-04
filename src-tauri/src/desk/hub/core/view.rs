@@ -529,11 +529,49 @@ impl Hub {
                 // The sessions its lists show (#363); the rest fold into one "older" line. Its bands with other Desks
                 // (sent or got, the last day's) go too: its lead's chat says whether each was answered (#640).
                 let with_work = crate::desk::hub::core::members::with_work(st, p, now);
-                json!({ "with_work": with_work, "work_history": work_history, "worked": worked, "id": p, "project": p, "name": st.desk.spaces.get(p).map(|d| &d.name), "independent": st.desk.spaces.contains_key(p), "workspace_project": st.desk.project_of(p), "folder": st.desk.spaces.get(p).map(|d| &d.folder), "machine": st.desk.spaces.get(p).map(|d| &d.machine), "lead": Self::desk_lead_view(st, p), "items": items, "decisions": decisions, "older": older, "moves_cleared": st.desk.moves_cleared.get(p).copied().unwrap_or(0), "members": members, "checks": crate::desk::hub::lead::checks::checks_view(st, p), "kept": st.desk.kept.iter().filter(|k| &k.project == p).collect::<Vec<_>>(), "waits": crate::desk::hub::core::waits::waits_view(st, p), "circles": crate::desk::hub::core::waits::circles_view(st, p), "ask_before": crate::desk::one_way::desk_view(st.desk.project_of(p)), "away": crate::desk::hub::away::away::away_view(st, p), "held": crate::desk::hub::away::away_holds::held_view(st, p), "away_log": crate::desk::hub::away::away_log::log_view(st, p), "paused": crate::desk::hub::away::pause::pause_view(st, p), "closed": crate::desk::hub::core::close::is_closed(p), "closed_at": crate::desk::hub::core::close::closed_at(p), "lands": crate::desk::lands::desk_view(p, &desk_folder(st, p), st.desk.project_of(p), &here_of(st, p)), "hello": crate::desk::hub::lead::hello_shown(p), "landing_now": crate::desk::hub::landing::now_line::view(p), "machines": crate::desk::machine_pref::desk_view_landing(p, &st.desk.spaces.get(p).map(|d| d.machine_folders.clone()).unwrap_or_default(), &crate::desk::hub::landing::lands_on::lands_on(st, p), &crate::desk::hub::landing::lands_on::default_lands_on(st, p)), "model": crate::desk::model_pick::default_of(p), "lands_undo": crate::desk::hub::lead::lands::undo_ids(p), "holds": crate::desk::holds::holds_view(st, p), "bands": st.desk.bands.iter().filter(|b| &b.from == p || &b.to == p).collect::<Vec<_>>() })
+                json!({ "with_work": with_work, "work_history": work_history, "worked": worked, "id": p, "project": p, "name": st.desk.spaces.get(p).map(|d| &d.name), "independent": st.desk.spaces.contains_key(p), "workspace_project": st.desk.project_of(p), "folder": st.desk.spaces.get(p).map(|d| &d.folder), "machine": st.desk.spaces.get(p).map(|d| &d.machine), "lead": Self::desk_lead_view(st, p), "items": items, "decisions": decisions, "older": older, "moves_cleared": st.desk.moves_cleared.get(p).copied().unwrap_or(0), "members": members, "checks": crate::desk::hub::lead::checks::checks_view(st, p), "kept": st.desk.kept.iter().filter(|k| &k.project == p).collect::<Vec<_>>(), "waits": crate::desk::hub::core::waits::waits_view(st, p), "circles": crate::desk::hub::core::waits::circles_view(st, p), "ask_before": crate::desk::one_way::desk_view(st.desk.project_of(p)), "away": crate::desk::hub::away::away::away_view(st, p), "held": crate::desk::hub::away::away_holds::held_view(st, p), "away_log": crate::desk::hub::away::away_log::log_view(st, p), "paused": crate::desk::hub::away::pause::pause_view(st, p), "closed": crate::desk::hub::core::close::is_closed(p), "closed_at": crate::desk::hub::core::close::closed_at(p), "lands": crate::desk::lands::desk_view(p, &desk_folder(st, p), st.desk.project_of(p), &here_of(st, p)), "hello": crate::desk::hub::lead::hello_shown(p), "card": card_view(st, p), "landing_now": crate::desk::hub::landing::now_line::view(p), "machines": crate::desk::machine_pref::desk_view_landing(p, &st.desk.spaces.get(p).map(|d| d.machine_folders.clone()).unwrap_or_default(), &crate::desk::hub::landing::lands_on::lands_on(st, p), &crate::desk::hub::landing::lands_on::default_lands_on(st, p)), "model": crate::desk::model_pick::default_of(p), "lands_undo": crate::desk::hub::lead::lands::undo_ids(p), "holds": crate::desk::holds::holds_view(st, p), "bands": st.desk.bands.iter().filter(|b| &b.from == p || &b.to == p).collect::<Vec<_>>() })
             })
             .collect();
         json!({ "projects": list, "installed_ms": crate::desk::hub::lead::checks::installed_ms(), "install_at": crate::desk::hub::landing::install::install_at(st), "install_due": crate::desk::hub::landing::install::install_due(st), "install": st.desk.run.install_shown })
     }
+}
+
+/// Desk `desk`'s settings card (#1314, desk/plain.rs card): its rows from the Desk's real settings, `lands` and `onto`
+/// (a change not saved yet) in place of how work lands and its branch when given.
+pub(crate) fn card_rows(st: &Store, desk: &str, lands: Option<&crate::desk::lands::Lands>, onto: Option<&str>) -> Vec<(&'static str, &'static str, String)> {
+    let saved;
+    let l = match lands {
+        Some(l) => l,
+        None => {
+            saved = crate::desk::lands::of_in(&crate::config::load(), desk, crate::desk::lands::place_of(&desk_folder(st, desk)));
+            &saved
+        }
+    };
+    let onto = onto.map_or_else(|| crate::desk::lands::onto_of(desk), str::to_string);
+    let asks = crate::desk::one_way::kinds(st.desk.project_of(desk));
+    // A Desk made for a folder on another machine works there; else where its new sessions start.
+    let remote = st.desk.spaces.get(desk).map(|d| d.machine.clone()).unwrap_or_default();
+    let machines: Vec<String> = if remote.is_empty() {
+        crate::desk::machine_pref::of(desk).spread().iter().map(|m| if m.is_empty() { "this Mac".to_string() } else { crate::machines::display_name(m) }).collect()
+    } else {
+        vec![crate::machines::display_name(&remote)]
+    };
+    let model = crate::desk::model_pick::label(&crate::desk::model_pick::default_of(desk));
+    crate::desk::plain::card(l, &onto, &asks, &here_of(st, desk), &model, &machines)
+}
+
+/// A new Desk's settings card for the window (#1314): null once it has no hello (another lead took it on, or Cue
+/// restarted). Each row: key, name, value, and the change of yours that set it while it can still be undone.
+fn card_view(st: &Store, desk: &str) -> Value {
+    if crate::desk::hub::lead::hello_shown(desk).is_none() {
+        return Value::Null;
+    }
+    let said = crate::desk::hub::lead::lands::undo_rows(desk);
+    let rows: Vec<Value> = card_rows(st, desk, None, None)
+        .into_iter()
+        .map(|(key, k, v)| json!({ "key": key, "k": k, "v": v, "said": said.iter().find(|(_, rows)| rows.iter().any(|r| r == key)).map(|(id, _)| id) }))
+        .collect();
+    json!({ "rows": rows })
 }
 
 /// Where Desk `desk`'s finished work goes, as Settings' rows say it (#1263): ", here on this Mac", or ", on <machine>".

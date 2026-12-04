@@ -221,14 +221,18 @@ function deskChat(d) {
   // The band itself sits where the new lead took over, in place of Cue's message that started it, its reply under it (#962).
   const band = s && deskHandoffBand(d, s);
   const top = deskEarlierTop(d, s, !!band);
-  const rows = top + (s ? deskChatRows(s, { extra: [...deskActRows(d, s), ...deskAwcRows(d)], you: deskLeadNote, pending: mine, noOlder: !!top, band })
+  const helloHtml = deskHelloRowHtml(d, s);
+  // The new Desk's settings card (#1314): under the hello while that's drawn, then under the lead's own first reply.
+  const cardHtml = deskCardHtml(d, s);
+  const firstSaid = cardHtml && !helloHtml ? deskFirstSaid(s) : null;
+  const cardRow = firstSaid ? [{ at: firstSaid.at_ms + 0.5, html: cardHtml }] : [];
+  const rows = top + (s ? deskChatRows(s, { extra: [...deskActRows(d, s), ...deskAwcRows(d), ...cardRow], you: deskLeadNote, pending: mine, noOlder: !!top, band })
     : mine.map((o) => outboxRow(o, null, o.key)).join(""));
   // Where the lead is now (working on what, its latest step, stuck, compacting), as under any session's chat. Not while
   // a message of yours is on its way: "Waiting on you for your reply" under it would be wrong (#587).
   const sending = pending.some((p) => !p.failed);
   // Handing off to a new lead (#841): that, in its place, till the new lead is ready.
   const handing = deskHanding(d);
-  const helloHtml = deskHelloRowHtml(d, s);
   const where = helloHtml ? "" : handing ? deskHandingLine(d, handing) : s && sessionOf(s.session_id) && !sending ? whereNow(null, s, false) : "";
   // Each part keyed: the chat is kept in place across draws, brought up to date by key (chat/patch.js drawAround).
   const empty = (!rows || rows === top) && !where && !helloHtml ? `<div class="dk-empty" data-key="empty">Tell ${esc(deskLeadName(d))} about a bug, a feature or a task. It adds them here, hands each to a session, and says why.</div>` : "";
@@ -237,7 +241,8 @@ function deskChat(d) {
   // Desk, whose box has no agents list. An open one's box lists it (desk/view.js agentsOnBox, agents.js boardAgents),
   // and both drew it as two identical rows (#1301).
   const tray = s && d.closed ? cueInstallTray(s.session_id) : "";
-  return `${s ? btwPanel(s.session_id) : ""}<div class="dk-chat" data-desk-chat="${esc(d.project)}">${top}${empty}${helloHtml}${rows.slice(top.length)}${where ? keyed(where, "where") : ""}${tray}</div>`;
+  const cardTopHtml = cardHtml && !firstSaid ? cardHtml : "";
+  return `${s ? btwPanel(s.session_id) : ""}<div class="dk-chat" data-desk-chat="${esc(d.project)}">${top}${empty}${helloHtml}${cardTopHtml}${rows.slice(top.length)}${where ? keyed(where, "where") : ""}${tray}</div>`;
 }
 /** A new Desk's hello (#1263, option A of #1262): how it handles each item, in its lead's chat the moment the Desk
  *  opens, as the lead's, with "Getting ready · you can type now" under it. Gone once the lead's own first reply (the
@@ -249,8 +254,43 @@ function deskHelloRowHtml(d, s) {
   // As the lead's own replies are headed (chat/render.js mgAgentHead: its words escaped there).
   const headHtml = mgAgentHead(s?.harness || "claude", s?.machine, s?.since_ms || Date.now());
   return `<div class="cv-agent mg-agent last dk-hello" data-key="hello"><div class="mg-h">${headHtml}</div>
-    <div class="msg mg-text cv-text">${md(d.hello, { refs: deskRefs })}</div>
-    <div class="mg-status cv-status dk-hello-wait"><span class="dot-live"></span>Getting ready · you can type now</div></div>`;
+    <div class="msg mg-text cv-text">${md(d.hello, { refs: deskRefs })}</div></div>`;
+}
+/** The lead's first reply in chat `s` (its thread or what's loaded before it), or undefined. */
+function deskFirstSaid(s) {
+  const said = (e) => e.role === "agent";
+  const all = [...(s?.thread || []), ...((s && older.get(s.session_id)?.msgs) || [])].filter(said);
+  return all.sort((a, b) => a.at_ms - b.at_ms)[0];
+}
+/** A new Desk's settings card (#1314, option E of #1313): under its hello, each of the Desk's settings in a few words
+ *  (desk/plain.rs card), "Getting ready" till the lead's first turn is over, then "Ready". A row you changed by
+ *  telling the lead says "you said", with Undo while Cue can put it back; a change that would send work off this Mac
+ *  waits on its row, was and to, for your Yes or No (the lead's card for it, answered from here). "" when the Desk has
+ *  no card (no hello: another lead took it on, or Cue restarted). */
+function deskCardHtml(d, s) {
+  const rows = d?.card?.rows;
+  if (!rows?.length) return "";
+  const ready = !!deskFirstSaid(s) && s?.state !== "working";
+  // Asked of you, by the row each changes.
+  const asked = new Map();
+  for (const it of state.items || []) {
+    const dl = it.desk && it.tool_input?.desk_id === d.project && it.tool_input?.desk_lands;
+    for (const c of (dl && dl.card) || []) asked.set(c.key, { it, c });
+  }
+  const tickHtml = `<svg class="dk-card-tick" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const headHtml = `<div class="dk-card-h">${esc(d.name || d.project)}'s Desk<span class="dk-card-st">${ready ? `${tickHtml}Ready` : `<span class="dk-card-spin" aria-hidden="true"></span>Getting ready`}</span></div>`;
+  const rowHtml = (r) => {
+    const a = asked.get(r.key);
+    if (a) {
+      return `<div class="dk-card-r hl" data-card-row="${esc(r.key)}"><span class="dk-card-k">${esc(r.k)}</span><span class="dk-card-v"><span class="dk-card-was">${esc(a.c.was)}</span> → ${esc(a.c.to)}
+        <span class="dk-card-yn"><button class="btn primary" data-desk-card-ans="yes" data-id="${esc(a.it.id)}">Yes</button><button class="btn" data-desk-card-ans="no" data-id="${esc(a.it.id)}">No</button></span></span></div>`;
+    }
+    const said = r.said && (d.lands_undo || []).includes(r.said) && !deskLandsUndone.has(r.said);
+    return `<div class="dk-card-r${said ? " hl" : ""}" data-card-row="${esc(r.key)}"><span class="dk-card-k">${esc(r.k)}</span><span class="dk-card-v">${esc(r.v)}${said
+      ? `<span class="dk-card-tag">you said</span><button class="dk-card-undo" data-desk-lands-undo="${esc(r.said)}">Undo</button>` : ""}</span></div>`;
+  };
+  const rowsHtml = rows.map(rowHtml).join("");
+  return `<div class="dk-card" data-key="card">${headHtml}${rowsHtml}</div>`;
 }
 /** How long the chat holds its box for a hand-off before it opens again (#841). */
 const DESK_HANDOFF_WAIT = 3 * 60000;

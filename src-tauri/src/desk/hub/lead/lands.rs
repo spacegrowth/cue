@@ -60,6 +60,8 @@ impl Hub {
         let mut lands = lands;
         lands["now"] = json!(now);
         lands["after"] = json!(after);
+        // The settings card's rows it changes, as they are and as they'd be (#1314): each shows Yes and No on its row.
+        lands["card"] = json!(card_change(self, &c, &project, place, &lands["set"]));
         // What was asked, so your yes applies it to the setting as it is then (another change may be saved meanwhile).
         let way = p.way.as_ref().map(|w| json!({ "name": w.name, "what": w.what, "when": w.when, "before": w.before, "after": w.after }));
         lands["asked"] = json!({ "part": p.part, "to": p.to, "steps": p.steps, "way": way });
@@ -134,13 +136,18 @@ impl Hub {
         let what = what_of(lands);
         let key = Kept::of(&lands["set"]);
         let before = key.look(&project);
+        // The settings card's rows before and after (#1314): the ones it changed say "you said", with Undo.
+        let card = |h: &Self| h.read(|st| crate::desk::hub::core::view::card_rows(st, &project, None, None));
+        let rows_before = card(self);
         let said = match self.desk_lands_save(lands) {
             Ok(()) => {
                 self.changed();
                 let id = format!("lands-{}", crate::focus::new_session_id());
                 let after = key.look(&project);
+                let rows: Vec<String> = card(self).into_iter().filter(|(k, _, v)| !rows_before.iter().any(|(k0, _, v0)| k0 == k && v0 == v)).map(|(k, _, _)| k.to_string()).collect();
+                let at = crate::clock::now_ms();
                 let mut all = crate::locking::lock(undos(), "desk: lands undos");
-                all.insert(id.clone(), Applied { desk: project, lsid: lsid.to_string(), words: words.clone(), key, before, after });
+                all.insert(id.clone(), Applied { desk: project, lsid: lsid.to_string(), words: words.clone(), key, before, after, rows, at });
                 drop(all);
                 format!("Done: {words}. Saved at once, as the user asked, and shown on the settings screen; they can undo it in the Desk's Activity (change {id}).")
             }
@@ -281,6 +288,16 @@ fn sends_off(c: &Value, project: &str, place: crate::desk::lands::Place, set: &V
     off.then(|| (plain::goes_line(&before, &onto), plain::goes_line(&after, &onto_after)))
 }
 
+/// The settings card's rows change `set` to `project`'s setting (in config `c`, its folder in `place`) would change
+/// (#1314): each { key, was, to }.
+fn card_change(h: &Hub, c: &Value, project: &str, place: crate::desk::lands::Place, set: &Value) -> Vec<Value> {
+    let after = crate::desk::plain::of_value(set, place);
+    let onto = crate::desk::lands::stored(c, project).and_then(|s| s.get("onto")).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let onto = set.get("onto").and_then(Value::as_str).map_or(onto, |o| o.trim().to_string());
+    let (was, to) = h.read(|st| (crate::desk::hub::core::view::card_rows(st, project, None, None), crate::desk::hub::core::view::card_rows(st, project, Some(&after), Some(&onto))));
+    was.into_iter().zip(to).filter(|((_, _, a), (_, _, b))| a != b).map(|((key, _, a), (_, _, b))| json!({ "key": key, "was": a, "to": b })).collect()
+}
+
 /// Whether way `name` of setting `l` deploys after landing (its own way: desk/plain.rs deploys).
 fn way_deploys(l: &crate::desk::lands::Lands, name: &str) -> bool {
     if name.trim().eq_ignore_ascii_case(l.way_name.trim()) {
@@ -351,6 +368,20 @@ struct Applied {
     key: Kept,
     before: Value,
     after: Value,
+    /// The settings card's rows it changed (#1314: their "you said" and Undo), and when it was saved (ms).
+    rows: Vec<String>,
+    at: u64,
+}
+
+/// Desk `desk`'s changes saved at once that can still be undone, newest first, each with the settings card's rows it
+/// changed (#1314).
+pub(crate) fn undo_rows(desk: &str) -> Vec<(String, Vec<String>)> {
+    let live = undo_ids(desk);
+    let all = crate::locking::lock(undos(), "desk: lands undos");
+    let mut mine: Vec<(u64, String, Vec<String>)> = live.into_iter().filter_map(|id| all.get(&id).map(|a| (a.at, id.clone(), a.rows.clone()))).collect();
+    drop(all);
+    mine.sort_by(|a, b| b.0.cmp(&a.0));
+    mine.into_iter().map(|(_, id, rows)| (id, rows)).collect()
 }
 
 /// Desk `desk`'s changes saved at once that can still be undone (their ids), for the window: a "Done: …" line offers

@@ -93,28 +93,82 @@ test("a choice that sends work to GitHub asks Yes in its row; No puts it back", 
   await expect(row.locator("[data-ld-qa]")).toHaveText("Change");
 });
 
-test("a new Desk's chat shows the lead's hello at once, Getting ready under it, until the lead's own reply", async ({ page, cue }) => {
+// The settings card's rows as desk_view's `card` gives them (desk/plain.rs card).
+const CARD = [
+  { key: "model", k: "Model", v: "Claude Code's default" },
+  { key: "works_on", k: "Works on", v: "This Mac" },
+  { key: "check", k: "Checks before done", v: "Your build and lint" },
+  { key: "done", k: "When it's done", v: "Added to your project here" },
+  { key: "push", k: "GitHub", v: "Never" },
+  { key: "ask", k: "Asks you first", v: "Before a release or deleting anything" },
+  { key: "at_once", k: "At the same time", v: "3 items" },
+];
+
+test("a new Desk's chat shows the hello and its settings card at once, Getting ready till the lead's first reply, then Ready", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  const hello = "Hi, I run this Desk. Here's how I'll handle each item you add:\n\n- Before it counts as done, Cue runs your build and lint.\n- Nothing goes to GitHub.\n\nAdd your first item on the right, or tell me what to change.";
+  const hello = "Hi, I'm setting up cue's Desk. This is how it runs; it changes as you tell me. You can talk to me now.";
   // A lead just started: nothing in its chat yet, and no earlier messages to load.
   await page.evaluate(() => older.set(deskOf(deskSelection()).lead.sid, { msgs: [], anchor: 0, done: true, tdone: true, busy: false }));
-  await cue.change((st, hello) => {
+  await cue.change((st, [hello, rows]) => {
     const d = st.desk.projects.find((x) => x.lead?.sid);
     d.hello = hello;
-    st.sessions.find((x) => x.session_id === d.lead.sid).thread = [];
-  }, hello);
+    d.card = { rows };
+    const s = st.sessions.find((x) => x.session_id === d.lead.sid);
+    s.thread = [];
+    s.state = "working";
+  }, [hello, CARD]);
   const chat = page.locator(".dk-chat");
-  await expect(chat.locator(".dk-hello")).toContainText("Hi, I run this Desk.");
-  await expect(chat.locator(".dk-hello li")).toHaveText(["Before it counts as done, Cue runs your build and lint.", "Nothing goes to GitHub."]);
-  await expect(chat.locator(".dk-hello-wait")).toHaveText("Getting ready · you can type now");
-  // The lead's first reply is there: the hello is that reply, drawn once.
+  await expect(chat.locator(".dk-hello")).toContainText("Hi, I'm setting up");
+  const card = chat.locator(".dk-card");
+  await expect(card.locator(".dk-card-st")).toHaveText("Getting ready");
+  await expect(card.locator(".dk-card-k")).toHaveText(CARD.map((r) => r.k));
+  await expect(card.locator(".dk-card-v")).toHaveText(CARD.map((r) => r.v));
+  // The card sits right under the hello.
+  await expect(chat.locator(".dk-hello + .dk-card")).toHaveCount(1);
+  // The lead's first reply is there and its turn is over: the hello is that reply, drawn once, the card under it, Ready.
   await cue.change((st, hello) => {
     const d = st.desk.projects.find((x) => x.lead?.sid);
     const s = st.sessions.find((x) => x.session_id === d.lead.sid);
     s.thread = [...(s.thread || []), { role: "agent", text: hello, at_ms: Date.now() }];
+    s.state = "waiting";
   }, hello);
   await expect(chat.locator(".dk-hello")).toHaveCount(0);
+  await expect(card.locator(".dk-card-st")).toHaveText("Ready");
+  await expect(chat.locator(".dk-card")).toHaveCount(1);
+});
+
+test("what you tell the lead changes the card's row at once, marked you said, with Undo; a change off this Mac asks Yes or No on its row", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await page.evaluate(() => older.set(deskOf(deskSelection()).lead.sid, { msgs: [], anchor: 0, done: true, tdone: true, busy: false }));
+  // "only two at a time": the lead saved it at once (change lands-1, undoable).
+  await cue.change((st, rows) => {
+    const d = st.desk.projects.find((x) => x.lead?.sid);
+    d.hello = "Hi, I'm setting up cue's Desk. This is how it runs; it changes as you tell me. You can talk to me now.";
+    d.card = { rows: rows.map((r) => (r.key === "at_once" ? { ...r, v: "2 items", said: "lands-1" } : r)) };
+    d.lands_undo = ["lands-1"];
+    st.sessions.find((x) => x.session_id === d.lead.sid).thread = [];
+  }, CARD);
+  const card = page.locator(".dk-chat .dk-card");
+  const atOnce = card.locator('[data-card-row="at_once"]');
+  await expect(atOnce.locator(".dk-card-v")).toHaveText("2 itemsyou saidUndo");
+  await expect(card.locator(".dk-card-r.hl")).toHaveCount(1);
+  await atOnce.locator(".dk-card-undo").click();
+  await cue.called("desk_lands_undo", { id: "lands-1" });
+  await expect(atOnce.locator(".dk-card-tag")).toHaveCount(0);
+  // "send finished work to GitHub too": the lead's card for it waits on you, shown on the GitHub row.
+  await cue.change((st) => {
+    const d = st.desk.projects.find((x) => x.lead?.sid);
+    st.items.push({ id: "ask-gh", kind: "question", desk: true, session_id: d.lead.sid, project: d.project, at: Date.now(), tool_name: "AskUserQuestion",
+      tool_input: { desk_id: d.project, questions: [{ question: "Change how work lands on cue: push → ask me first?", header: "", options: [{ label: "Yes" }, { label: "No" }], multiSelect: false }],
+        desk_lands: { now: "Then into the project. Nothing goes to GitHub.", after: "Then into the project, and to GitHub once you say yes.", card: [{ key: "push", was: "Never", to: "Once you say yes" }] } } });
+  });
+  const gh = card.locator('[data-card-row="push"]');
+  await expect(gh.locator(".dk-card-was")).toHaveText("Never");
+  await expect(gh).toContainText("→ Once you say yes");
+  await gh.locator('[data-desk-card-ans="yes"]').click();
+  await cue.called("respond", { id: "ask-gh", decision: { behavior: "allow", answers: { "Change how work lands on cue: push → ask me first?": "Yes" } } });
 });
 
 test("what you tell the lead goes to it as a message; the sheet closes on the lead's chat", async ({ page, cue }) => {

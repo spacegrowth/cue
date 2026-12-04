@@ -202,6 +202,57 @@ pub fn answers(l: &Lands, onto: &str, asks: &[&str], here: &str) -> Vec<(&'stati
     ]
 }
 
+/// The settings card in a new Desk's chat (#1314, option E of #1313): each row's key, name and value in a few words,
+/// from the Desk's real settings. `model`: the model's name ("" for Claude Code's default); `machines`: where new
+/// sessions start, by name ("this Mac" for here); `here` as `answers` takes it. Its keys are the ones a change is
+/// matched by: model, works_on, check, done, push, ask, at_once.
+pub fn card(l: &Lands, onto: &str, asks: &[&str], here: &str, model: &str, machines: &[String]) -> Vec<(&'static str, &'static str, String)> {
+    let names = check_names(l);
+    let check = if names.is_empty() { "Nothing is run".to_string() } else { format!("Your {names}") };
+    let place = match here.strip_prefix(", ") {
+        Some(h) if h.starts_with("here") => " here".to_string(),
+        Some(h) => format!(" {h}"),
+        None => String::new(),
+    };
+    let into = if onto.is_empty() { format!("Added to your project{place}") } else { format!("Added to the {onto} branch{place}") };
+    let mut done = match l.how {
+        "pr" => "A pull request on GitHub".to_string(),
+        "owner" => format!("Waits in your project{place} for you to commit"),
+        _ => into,
+    };
+    if l.after == "command" && deploys(l) {
+        done.push_str(", then deployed");
+    }
+    if l.after == "command" && l.updates_app() {
+        done.push_str(", then Cue is installed");
+    }
+    let push = if !onto.is_empty() && l.how != "pr" && l.how != "owner" {
+        format!("Never, it stays on {onto}")
+    } else {
+        match (l.how, l.push) {
+            ("pr", _) => "Each item, as a pull request".into(),
+            ("owner", _) => "Never, you push it yourself".into(),
+            (_, "after") => "Right away".into(),
+            (_, "ask") => "Once you say yes".into(),
+            _ => "Never".into(),
+        }
+    };
+    let words: Vec<String> = asks.iter().filter(|k| **k != "main").map(|k| ask_word(k).to_string()).collect();
+    let ask = if words.is_empty() { "Never stops to ask".to_string() } else { format!("Before {}", and_list(&words, "or")) };
+    let works = and_list(machines, "and");
+    let mut works_on = works.chars();
+    let works_on = works_on.next().map(|f| format!("{}{}", f.to_uppercase(), works_on.as_str())).unwrap_or_else(|| "This Mac".into());
+    vec![
+        ("model", "Model", if model.trim().is_empty() { "Claude Code's default".into() } else { model.trim().to_string() }),
+        ("works_on", "Works on", works_on),
+        ("check", "Checks before done", check),
+        ("done", "When it's done", done),
+        ("push", "GitHub", push),
+        ("ask", "Asks you first", ask),
+        ("at_once", "At the same time", if l.at_once <= 1 { "One item".into() } else { format!("{} items", l.at_once) }),
+    ]
+}
+
 /// The check's step names as a list, and "it", "either" or "any" for "If … fails".
 fn check_list(l: &Lands) -> (String, &'static str) {
     let n = if l.check == "command" { l.check_steps.iter().filter(|s| !step_name(s).is_empty()).count() } else { 0 };
@@ -261,36 +312,10 @@ fn ask_answer(asks: &[&str]) -> String {
 }
 
 /// The lead's first message on a new Desk (#1263): Cue shows it in the chat the moment the Desk opens, and the lead's
-/// first reply is these words. How it handles each item, as a short list of Settings' rows, then where to start.
-pub fn first_message(l: &Lands, onto: &str, asks: &[&str]) -> String {
-    let mut rows: Vec<String> = vec![];
-    rows.push(match check_list(l).0 {
-        n if n.is_empty() => "Nothing is run before it counts as done.".into(),
-        n => format!("Before it counts as done, Cue runs your {n}."),
-    });
-    let into = if onto.is_empty() { "your project".to_string() } else { format!("your project's {onto} branch") };
-    rows.push(match l.how {
-        "pr" => "Then it goes to GitHub as a pull request.".into(),
-        "owner" => "Then its changes wait for you to commit them.".into(),
-        _ => format!("Then its changes are added to {into}.{}", then_sentence(l)),
-    });
-    let github = match (l.how, l.push) {
-        ("pr", _) => "",
-        _ if !onto.is_empty() => "Nothing goes to GitHub.",
-        ("owner", _) => "Nothing goes to GitHub.",
-        (_, "after") => "It goes to GitHub right away.",
-        (_, "ask") => "It goes to GitHub only once you say yes.",
-        _ => "Nothing goes to GitHub.",
-    };
-    if !github.is_empty() {
-        rows.push(github.into());
-    }
-    let asks: Vec<String> = asks.iter().filter(|k| **k != "main").map(|k| ask_word(k).to_string()).collect();
-    if !asks.is_empty() {
-        rows.push(format!("I ask you before {}.", and_list(&asks, "or")));
-    }
-    let list: Vec<String> = rows.iter().map(|r| format!("- {r}")).collect();
-    format!("Hi, I run this Desk. Here's how I'll handle each item you add:\n\n{}\n\nAdd your first item on the right, or tell me what to change.", list.join("\n"))
+/// first reply is these words. How the Desk runs is the settings card under it (#1314, `card`), so it only says
+/// that, and that you can talk to it now.
+pub fn first_message(name: &str) -> String {
+    format!("Hi, I'm setting up {name}'s Desk. This is how it runs; it changes as you tell me. You can talk to me now.")
 }
 
 #[cfg(test)]
@@ -323,9 +348,32 @@ mod tests {
     }
 
     #[test]
-    fn first_message_lists_how_each_item_is_handled() {
-        let m = first_message(&repo(), "", &["main", "release", "data"]);
-        assert_eq!(m, "Hi, I run this Desk. Here's how I'll handle each item you add:\n\n- Before it counts as done, Cue runs your build and lint.\n- Then its changes are added to your project.\n- Nothing goes to GitHub.\n- I ask you before a release or deleting anything.\n\nAdd your first item on the right, or tell me what to change.");
+    fn the_card_says_each_setting_in_a_few_words() {
+        let c = card(&repo(), "", &["main", "release", "data"], ", here on this Mac", "", &["this Mac".into()]);
+        let said: Vec<(&str, String)> = c.iter().map(|(k, _, v)| (*k, v.clone())).collect();
+        assert_eq!(said, vec![
+            ("model", "Claude Code's default".to_string()),
+            ("works_on", "This Mac".into()),
+            ("check", "Your build and lint".into()),
+            ("done", "Added to your project here".into()),
+            ("push", "Never".into()),
+            ("ask", "Before a release or deleting anything".into()),
+            ("at_once", format!("{} items", repo().at_once)),
+        ]);
+        let mut g = repo();
+        g.push = "ask";
+        g.after = "command";
+        g.after_steps = vec!["[Deploy] ./deploy.sh".into()];
+        g.at_once = 1;
+        let c = card(&g, "", &["main"], ", on box", "Sonnet", &["this Mac".into(), "box".into()]);
+        let v: Vec<&str> = c.iter().map(|(_, _, v)| v.as_str()).collect();
+        assert_eq!(v, ["Sonnet", "This Mac and box", "Your build and lint", "Added to your project on box, then deployed", "Once you say yes", "Never stops to ask", "One item"]);
+        assert_eq!(card(&repo(), "next", &[], "", "", &[])[4].2, "Never, it stays on next");
+    }
+
+    #[test]
+    fn first_message_points_at_the_card() {
+        assert_eq!(first_message("shop-web"), "Hi, I'm setting up shop-web's Desk. This is how it runs; it changes as you tell me. You can talk to me now.");
     }
 
     #[test]
@@ -373,7 +421,8 @@ mod tests {
         let mut l2 = defaults(Place::Cue);
         l2.push = "never";
         assert_eq!(goes_line(&l2, ""), "Then into the project, then builds and installs Cue. Nothing goes to GitHub.");
-        assert!(first_message(&l2, "", &["main"]).contains("- Then its changes are added to your project. Then Cue builds and installs Cue.\n- Nothing goes to GitHub."));
+        assert_eq!(done_answer(&l2, "", ""), "Its changes are added to your project. Then Cue builds and installs Cue. You check it under Waiting on you.");
+        assert_eq!(card(&l2, "", &[], "", "", &[])[3].2, "Added to your project, then Cue is installed");
         assert!(sends_off(&l2, &l), "asking before GitHub is still more GitHub");
     }
 

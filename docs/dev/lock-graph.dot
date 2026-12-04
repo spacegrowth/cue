@@ -32,6 +32,9 @@ digraph locks {
   "review queue saves" -> "DB";
   "review queue saves" -> "folder facts";
   "review queue saves" -> "the hub's store";
+  "the hub's store" -> "DB";
+  "the hub's store" -> "LISTS";
+  "the hub's store" -> "READING";
   "the hub's store" -> "config in memory";
   "the hub's store" -> "desk: lands undos";
   "the hub's store" -> "desk: new Desk hellos";
@@ -42,6 +45,8 @@ digraph locks {
   "typing gate" -> "CLAUDE";
   "typing gate" -> "DB";
   "typing gate" -> "FEEDS";
+  "typing gate" -> "LISTS";
+  "typing gate" -> "READING";
   "typing gate" -> "WINDOWS";
   "typing gate" -> "a session's feed";
   "typing gate" -> "caches";
