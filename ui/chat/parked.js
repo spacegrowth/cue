@@ -97,10 +97,9 @@ function parkedPane(p) {
   const hidden = thread.length - shown.length;
   const more = hidden > 0 ? `<button class="park-more" data-key="more" data-park-all="${esc(sid)}">▴ ${hidden} earlier message${hidden === 1 ? "" : "s"}</button>`
     : parkedAll === sid && lastTurns(thread, 2).length < thread.length ? `<button class="park-more" data-key="more" data-park-all="${esc(sid)}">▾ Just the last two turns</button>` : "";
-  const K = keyer();
-  const rows = shown.map((e) => keyed(e.role === "you"
-    ? `<div class="cv-you mg-you"><div class="cv-you-text mg-text">${linkify(esc(e.text)).replace(/\n/g, "<br>")}</div>${thumbs(e.images)}<div class="mg-f"><span class="mg-st">You · ${ago(e.at_ms)} ago</span></div></div>`
-    : `<div class="cv-agent mg-agent"${fwdMark(`${sid}:${e.at_ms}`, e.text, name, sid)}><div class="mg-h"><span class="mg-who">${esc(e.role === "peer" ? e.from || "another agent" : agentName(harness))}</span> · ${ago(e.at_ms)} ago</div><div class="msg mg-text cv-text">${md(addOn.plain(e.text))}</div></div>`, K(`${e.role[0]}:${e.at_ms}`))).join("");
+  // Its messages drawn as every chat draws them (chat/render.js chatHtml, as the Board's chat with deskChatPage, #1319):
+  // its turn heads, your bubbles, Cue's messages and your send-backs, Listen, Read, Show all and Send to.
+  const rows = shown.length ? chatHtml(null, { session_id: sid, thread: shown, harness, project: p.project, machine: p.machine, cwd: p.cwd }, harness, false, { ...deskChatPage(sid), noOlder: true }) : "";
   const where = p.machine ? ` on ${esc(machShort(p.machine))}` : "";
   const line = w
     ? `<div class="mg-status" data-key="line"><span class="dot-live"></span>Resuming${where}…</div>`

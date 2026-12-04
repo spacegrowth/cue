@@ -213,7 +213,7 @@ function dkActivityRows(s) {
   });
   return out;
 }
-/** How session `sid`'s Desk chat draws Cue's messages: the lead's with its short lines (deskChat, deskSessChat). */
+/** How session `sid`'s Desk chat draws Cue's messages: the lead's with its short lines (deskChat, deskCSessChat). */
 const dkActivityPage = (sid) => ({ lines: deskLineHtml, you: (state.desk?.projects || []).some((x) => deskLead(x)?.sid === sid) ? deskLeadNote : deskCueNote });
 /** dkActivityRows by session, kept till its messages change: { sig, rows }. */
 const dkActivity = new Map();

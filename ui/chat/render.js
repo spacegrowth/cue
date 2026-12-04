@@ -681,8 +681,10 @@ function restartLine(sid, r, latest) {
 /** Under the chat: where the session is now. Its background agents are on the box, out of the chat's scroll (agents.js
  *  boardAgents: chat/pane.js paneFoot on the Board, desk/c.js deskCSessChat on the Desk). */
 function statusLine(it, s) {
-  // A hand-off on its way, a note written ahead, a cache gone (insights.js): lines here, never a bar on the box.
-  return (s?.session_id ? handoffStatus(s.session_id, s) : "") + whereNow(it, s);
+  // A name the agent didn't take (board.js renameNotice), a hand-off on its way, a note written ahead, a cache gone
+  // (insights.js): lines here, never a bar on the box. The one line every chat has under it (#1319): the Board's, the
+  // mini window's, the Desk lead's, a session's and an item's.
+  return renameNotice(s) + (s?.session_id ? handoffStatus(s.session_id, s) : "") + whereNow(it, s);
 }
 /** "Tell me" on the turn that just ended: on its reply's meta line (no line of its own under the chat), the
  *  tada and how long it took, until the next turn starts. While it runs, the tada in place of the title's dot
