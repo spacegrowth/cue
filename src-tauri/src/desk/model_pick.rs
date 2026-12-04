@@ -44,15 +44,13 @@ pub(crate) fn default_of(desk: &str) -> String {
     default_in(&crate::config::load(), desk)
 }
 
-/// Model `model` as a person names it (#1314, the new Desk's settings card): Claude Code's own label for it when its
-/// list is in ("sonnet" as "Sonnet"), else the name with a capital; "" for Claude Code's default.
+/// Model `model` as a person names it (#1314, the new Desk's settings card): the name with a capital ("sonnet" as
+/// "Sonnet"); "" for Claude Code's default. Never Claude Code's list: the card is drawn holding the hub's store, and
+/// that list is read from the database and disk.
 pub(crate) fn label(model: &str) -> String {
     let model = model.trim();
     if model.is_empty() || model.eq_ignore_ascii_case(DEFAULT) {
         return String::new();
-    }
-    if let Some((_, l)) = listed().unwrap_or_default().into_iter().find(|(v, _)| v.eq_ignore_ascii_case(model)) {
-        return l;
     }
     let mut c = model.chars();
     c.next().map(|f| format!("{}{}", f.to_uppercase(), c.as_str())).unwrap_or_default()

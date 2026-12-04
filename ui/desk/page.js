@@ -277,20 +277,20 @@ function deskCardHtml(d, s) {
     const dl = it.desk && it.tool_input?.desk_id === d.project && it.tool_input?.desk_lands;
     for (const c of (dl && dl.card) || []) asked.set(c.key, { it, c });
   }
-  const tickHtml = `<svg class="dk-card-tick" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const headHtml = `<div class="dk-card-h">${esc(d.name || d.project)}'s Desk<span class="dk-card-st">${ready ? `${tickHtml}Ready` : `<span class="dk-card-spin" aria-hidden="true"></span>Getting ready`}</span></div>`;
+  const tickHtml = `<svg class="dk-setcard-tick" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const headHtml = `<div class="dk-setcard-h">${esc(d.name || d.project)}'s Desk<span class="dk-setcard-st">${ready ? `${tickHtml}Ready` : `<span class="dk-setcard-spin" aria-hidden="true"></span>Getting ready`}</span></div>`;
   const rowHtml = (r) => {
     const a = asked.get(r.key);
     if (a) {
-      return `<div class="dk-card-r hl" data-card-row="${esc(r.key)}"><span class="dk-card-k">${esc(r.k)}</span><span class="dk-card-v"><span class="dk-card-was">${esc(a.c.was)}</span> → ${esc(a.c.to)}
-        <span class="dk-card-yn"><button class="btn primary" data-desk-card-ans="yes" data-id="${esc(a.it.id)}">Yes</button><button class="btn" data-desk-card-ans="no" data-id="${esc(a.it.id)}">No</button></span></span></div>`;
+      return `<div class="dk-setcard-r hl" data-card-row="${esc(r.key)}"><span class="dk-setcard-k">${esc(r.k)}</span><span class="dk-setcard-v"><span class="dk-setcard-was">${esc(a.c.was)}</span> → ${esc(a.c.to)}
+        <span class="dk-setcard-yn"><button class="btn primary" data-desk-card-ans="yes" data-id="${esc(a.it.id)}">Yes</button><button class="btn" data-desk-card-ans="no" data-id="${esc(a.it.id)}">No</button></span></span></div>`;
     }
     const said = r.said && (d.lands_undo || []).includes(r.said) && !deskLandsUndone.has(r.said);
-    return `<div class="dk-card-r${said ? " hl" : ""}" data-card-row="${esc(r.key)}"><span class="dk-card-k">${esc(r.k)}</span><span class="dk-card-v">${esc(r.v)}${said
-      ? `<span class="dk-card-tag">you said</span><button class="dk-card-undo" data-desk-lands-undo="${esc(r.said)}">Undo</button>` : ""}</span></div>`;
+    return `<div class="dk-setcard-r${said ? " hl" : ""}" data-card-row="${esc(r.key)}"><span class="dk-setcard-k">${esc(r.k)}</span><span class="dk-setcard-v">${esc(r.v)}${said
+      ? `<span class="dk-setcard-tag">you said</span><button class="dk-setcard-undo" data-desk-lands-undo="${esc(r.said)}">Undo</button>` : ""}</span></div>`;
   };
   const rowsHtml = rows.map(rowHtml).join("");
-  return `<div class="dk-card" data-key="card">${headHtml}${rowsHtml}</div>`;
+  return `<div class="dk-setcard" data-key="card">${headHtml}${rowsHtml}</div>`;
 }
 /** How long the chat holds its box for a hand-off before it opens again (#841). */
 const DESK_HANDOFF_WAIT = 3 * 60000;

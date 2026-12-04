@@ -92,21 +92,21 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 @media (max-width: 520px) { .ld-qa { flex-wrap: wrap; } .ld-qa-q { width: 100%; } }
 /* A new Desk's settings card under its hello (#1314, option E of #1313): a row per setting, the ones you changed lit,
    one that sends work off this Mac with Yes and No on it. */
-.dk-card { display: flex; flex-direction: column; flex: none; overflow: hidden; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
-.dk-card-h { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--panel-2); font-weight: 600; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--ink); }
-.dk-card-st { display: flex; align-items: center; gap: 6px; margin-left: auto; font-weight: 500; color: var(--muted); }
-.dk-card-tick { color: var(--accent); }
-.dk-card-spin { width: 10px; height: 10px; flex: none; box-sizing: border-box; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: dk-card-spin 0.9s linear infinite; }
-@keyframes dk-card-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .dk-card-spin { animation: none; } }
-.dk-card-r { display: flex; align-items: flex-start; gap: 10px; padding: 4px 12px; border-top: 1px solid var(--line); font-size: var(--type-small); line-height: var(--type-small-lh); }
-.dk-card-r.hl { background: var(--sel); }
-.dk-card-k { width: 112px; flex: none; font-weight: 600; color: var(--muted); }
-.dk-card-v { flex: 1; min-width: 0; color: var(--ink); }
-.dk-card-tag { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: 12px; font-weight: 600; line-height: 16px; }
-.dk-card-undo { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
-.dk-card-was { text-decoration: line-through; color: var(--muted); }
-.dk-card-yn { display: flex; gap: 6px; padding-top: 6px; }
+.dk-setcard { display: flex; flex-direction: column; flex: none; overflow: hidden; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
+.dk-setcard-h { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--panel-2); font-weight: 600; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--ink); }
+.dk-setcard-st { display: flex; align-items: center; gap: 6px; margin-left: auto; font-weight: 500; color: var(--muted); }
+.dk-setcard-tick { color: var(--accent); }
+.dk-setcard-spin { width: 10px; height: 10px; flex: none; box-sizing: border-box; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: dk-setcard-spin 0.9s linear infinite; }
+@keyframes dk-setcard-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dk-setcard-spin { animation: none; } }
+.dk-setcard-r { display: flex; align-items: flex-start; gap: 10px; padding: 4px 12px; border-top: 1px solid var(--line); font-size: var(--type-small); line-height: var(--type-small-lh); }
+.dk-setcard-r.hl { background: var(--sel); }
+.dk-setcard-k { width: 112px; flex: none; font-weight: 600; color: var(--muted); }
+.dk-setcard-v { flex: 1; min-width: 0; color: var(--ink); }
+.dk-setcard-tag { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid var(--accent); border-radius: 999px; color: var(--accent); font-size: 12px; font-weight: 600; line-height: 16px; }
+.dk-setcard-undo { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.dk-setcard-was { text-decoration: line-through; color: var(--muted); }
+.dk-setcard-yn { display: flex; gap: 6px; padding-top: 6px; }
 .ld-tell { display: flex; align-items: flex-end; gap: 8px; margin: 6px 22px 0; padding: 8px 8px 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
 .ld-tell:focus-within { border-color: var(--accent); }
 .ld-tell-box { flex: 1; min-width: 0; min-height: 44px; padding: 4px 0; border: 0; outline: 0; resize: none; background: none; color: var(--ink); font: inherit; font-size: var(--type-body); line-height: 1.45; }

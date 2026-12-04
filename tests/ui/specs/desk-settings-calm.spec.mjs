@@ -120,12 +120,12 @@ test("a new Desk's chat shows the hello and its settings card at once, Getting r
   }, [hello, CARD]);
   const chat = page.locator(".dk-chat");
   await expect(chat.locator(".dk-hello")).toContainText("Hi, I'm setting up");
-  const card = chat.locator(".dk-card");
-  await expect(card.locator(".dk-card-st")).toHaveText("Getting ready");
-  await expect(card.locator(".dk-card-k")).toHaveText(CARD.map((r) => r.k));
-  await expect(card.locator(".dk-card-v")).toHaveText(CARD.map((r) => r.v));
+  const card = chat.locator(".dk-setcard");
+  await expect(card.locator(".dk-setcard-st")).toHaveText("Getting ready");
+  await expect(card.locator(".dk-setcard-k")).toHaveText(CARD.map((r) => r.k));
+  await expect(card.locator(".dk-setcard-v")).toHaveText(CARD.map((r) => r.v));
   // The card sits right under the hello.
-  await expect(chat.locator(".dk-hello + .dk-card")).toHaveCount(1);
+  await expect(chat.locator(".dk-hello + .dk-setcard")).toHaveCount(1);
   // The lead's first reply is there and its turn is over: the hello is that reply, drawn once, the card under it, Ready.
   await cue.change((st, hello) => {
     const d = st.desk.projects.find((x) => x.lead?.sid);
@@ -134,8 +134,8 @@ test("a new Desk's chat shows the hello and its settings card at once, Getting r
     s.state = "waiting";
   }, hello);
   await expect(chat.locator(".dk-hello")).toHaveCount(0);
-  await expect(card.locator(".dk-card-st")).toHaveText("Ready");
-  await expect(chat.locator(".dk-card")).toHaveCount(1);
+  await expect(card.locator(".dk-setcard-st")).toHaveText("Ready");
+  await expect(chat.locator(".dk-setcard")).toHaveCount(1);
 });
 
 test("what you tell the lead changes the card's row at once, marked you said, with Undo; a change off this Mac asks Yes or No on its row", async ({ page, cue }) => {
@@ -150,13 +150,13 @@ test("what you tell the lead changes the card's row at once, marked you said, wi
     d.lands_undo = ["lands-1"];
     st.sessions.find((x) => x.session_id === d.lead.sid).thread = [];
   }, CARD);
-  const card = page.locator(".dk-chat .dk-card");
+  const card = page.locator(".dk-chat .dk-setcard");
   const atOnce = card.locator('[data-card-row="at_once"]');
-  await expect(atOnce.locator(".dk-card-v")).toHaveText("2 itemsyou saidUndo");
-  await expect(card.locator(".dk-card-r.hl")).toHaveCount(1);
-  await atOnce.locator(".dk-card-undo").click();
+  await expect(atOnce.locator(".dk-setcard-v")).toHaveText("2 itemsyou saidUndo");
+  await expect(card.locator(".dk-setcard-r.hl")).toHaveCount(1);
+  await atOnce.locator(".dk-setcard-undo").click();
   await cue.called("desk_lands_undo", { id: "lands-1" });
-  await expect(atOnce.locator(".dk-card-tag")).toHaveCount(0);
+  await expect(atOnce.locator(".dk-setcard-tag")).toHaveCount(0);
   // "send finished work to GitHub too": the lead's card for it waits on you, shown on the GitHub row.
   await cue.change((st) => {
     const d = st.desk.projects.find((x) => x.lead?.sid);
@@ -165,7 +165,7 @@ test("what you tell the lead changes the card's row at once, marked you said, wi
         desk_lands: { now: "Then into the project. Nothing goes to GitHub.", after: "Then into the project, and to GitHub once you say yes.", card: [{ key: "push", was: "Never", to: "Once you say yes" }] } } });
   });
   const gh = card.locator('[data-card-row="push"]');
-  await expect(gh.locator(".dk-card-was")).toHaveText("Never");
+  await expect(gh.locator(".dk-setcard-was")).toHaveText("Never");
   await expect(gh).toContainText("→ Once you say yes");
   await gh.locator('[data-desk-card-ans="yes"]').click();
   await cue.called("respond", { id: "ask-gh", decision: { behavior: "allow", answers: { "Change how work lands on cue: push → ask me first?": "Yes" } } });
