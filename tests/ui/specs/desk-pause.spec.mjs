@@ -18,11 +18,11 @@ test("Pause pauses the Desk; while paused it shows Paused and Resume", async ({ 
   await cue.called("desk_pause", { desk: "cue", on: false });
 });
 
-// #969: while paused, only what the Pause stopped or held moves to a PAUSED group: an item whose session it stopped,
-// and landings that hadn't begun (its commit, the landing line, waiting to install). What it doesn't touch stays in
-// its own group: the install already building, what's ready for you to check, what's queued. A line under the Items
-// head says what's paused and held; on Resume each goes back to the group it came from.
-test("A paused Desk groups only what it stopped or held, and says what's held", async ({ page, cue }) => {
+// #969: while paused, only paused items move to a PAUSED group (here one whose session the Pause stopped). A finishing
+// item stays with the finishing work even when the Pause holds its landing (its commit, the landing line, waiting to
+// install), its row saying "Held till you press Resume" (#1322); the install already building and what's ready for you to
+// check keep their groups. A line under the Items head says what's paused and held; Resume takes the line away.
+test("A paused Desk groups only paused items; finishing ones stay finishing", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const roles = { stopped: "paused", commit: "commit", line: "line", queued: "queued", building: "building", check: "check" };
@@ -57,9 +57,13 @@ test("A paused Desk groups only what it stopped or held, and says what's held", 
   await expect(line).toContainText("Paused 12m · 1 item stopped · 3 landings held · 1 waiting to start");
   await expect(line).not.toContainText("message");
   await expect(band("paused").locator(".dkn-gh")).toContainText("PAUSED");
-  for (const role of ["stopped", "commit", "line", "queued"]) {
-    await expect(band("paused")).toContainText(titles[role]);
-    await expect(band("working")).not.toContainText(titles[role]);
+  await expect(band("paused")).toContainText(titles.stopped);
+  await expect(band("working")).not.toContainText(titles.stopped);
+  // Finishing, held for Resume (#1322): still in its own group, never under Paused, and its row says it's held.
+  for (const role of ["commit", "line", "queued"]) {
+    await expect(band("paused")).not.toContainText(titles[role]);
+    expect(await where(titles[role])).toBe(before[role]);
+    await expect(page.locator(".dkn-row").filter({ hasText: titles[role] }).first()).toContainText("Held till you press Resume");
   }
   // Untouched: the install building and what's ready to check keep their groups.
   for (const role of ["building", "check"]) {
