@@ -88,10 +88,10 @@ function fullView(sid, it, s, harness) {
   const full = hvp ? { ...hvp, forKey: `h|${sid}|${hv.id}` } : rvp ? { ...rvp, forKey: `r|${sid}|${rv.all[rv.at].key}` } : null;
   return { full, reading: !!rvp };
 }
-/** The chat's body: its messages (chatHtml, `page` as it takes it), the rename notice and its status line.
+/** The chat's body: its messages (chatHtml, `page` as it takes it) and its status line (with the rename notice).
  *  The crew's page draws the same body on its left (team_page.js). */
 function chatBody(it, s, harness, sid, page = null) {
-  return chatHtml(it, s, harness, true, page) + keyed(renameNotice(s), "rename") + keyed(statusLine(it, s), "status");
+  return chatHtml(it, s, harness, true, page) + keyed(statusLine(it, s), "status");
 }
 /** The chat area: the full view in its place, or the chat's body (with `crew.extra`, the crew's page's rows placed in
  *  it by time: chatHtml's `page`). Drawn as the Desk draws it (desk/page.js deskChatPage, #872): what you and the AI
@@ -160,12 +160,16 @@ function activePane(crew = null) {
   if (crew?.foot) a.foot = crew.foot;
   const { it, s, sid, harness, project, foot } = a;
   const { full, reading } = fullView(sid, it, s, harness);
-  // Restarting (after an MCP change): covered until it's back, with nothing to press meanwhile.
+  // Restarting (after an MCP change): covered until it's back, with nothing to press meanwhile. Its chat under the cover
+  // is the one it has the rest of the time (activeChat), so nothing in it changes as the cover comes and goes (#1319).
   const rs = sid && state.restarting?.[sid];
-  if (rs) return `<div class="active-pane restarting">
+  if (rs) {
+    const restartChatHtml = activeChat(a, null);
+    return `<div class="active-pane restarting">
     <div class="ap-head">${agentBadge(harness)}${nameHead(sid, project)}<span class="pill soft">restarting</span><span class="grow"></span></div>
     ${subHead(s?.cwd || it?.cwd, sid, sid, s?.machine || it?.machine)}
-    ${chatBox(`m|${sid}`, chatHtml(it, s, harness, true))}${foot}${restartCover(rs, nameOf(sid, project))}</div>`;
+    ${restartChatHtml}${foot}${restartCover(rs, nameOf(sid, project))}</div>`;
+  }
   // A reply in the reader: the pane is the reader's (its bar names the session), the box out of the way.
   if (reading) return `<div class="active-pane reading ${s?.state === "working" || s?.compacting_ms ? "busy" : ""}">${sweep(sid, s)}
     ${full.bar + (full.page || chatBox(full.forKey, full.body))}${extSlot(sid)}${diffSlot(sid)}${full.foot}${continueCover(sid)}</div>`;

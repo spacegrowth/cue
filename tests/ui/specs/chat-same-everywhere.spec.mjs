@@ -180,6 +180,35 @@ test("a parked session's chat: Send to… on its reply opens the same menu", asy
   await expect(page.locator(".fwd-pop")).toBeVisible();
 });
 
+// A parked session's chat is drawn as every chat is (#1319): its turn's head line, and your send-back of an item with the
+// item's head over your words, not Cue's wrapper around them.
+test("a parked session's chat: a turn head over its reply, and a send-back reads as yours under the item's head", async ({ page, cue }) => {
+  await cue.open("parked-ended");
+  await cue.change((st) => {
+    const p = st.parked.find((x) => x.session_id === "guide"), at = p.parked_ms;
+    p.thread = [{ role: "you", text: "Desk item #d4 (Rail dot) isn't done: the dot still blinks for every session.", at_ms: at - 120000 },
+      { role: "agent", text: "Fixed: it blinks only for a session you wrote to.", at_ms: at - 60000 }];
+  });
+  await page.evaluate(() => { setActive(null, "guide"); renderMain(); });
+  const pane = page.locator(".active-pane.parked");
+  await expect(pane.locator(".mg-th")).toContainText("Claude Code");
+  const you = pane.locator(".cv-you").first();
+  await expect(you.locator(".dk-about")).toContainText("#d4");
+  await expect(you).toContainText("the dot still blinks");
+  await expect(you).not.toContainText("isn't done");
+});
+
+// One status line under every chat (#1319): a name the agent didn't take shows under the Desk lead's chat too, as on the
+// Board.
+test("the lead's chat: a rename the agent didn't take shows on its status line, as on the Board", async ({ page, cue }) => {
+  await cue.open("desk");
+  await cue.change((st) => { Object.assign(st.sessions.find((x) => x.session_id === "lead"), { rename_error: "Claude Code didn't take the name" }); });
+  await openDesk(page);
+  await expect(page.locator(".dk-chat [data-act=\"rename-again\"][data-sid=\"lead\"]")).toHaveCount(1);
+  await page.evaluate(() => { view = "board"; setActive(null, "lead"); renderMain(); });
+  await expect(page.locator(".active-pane [data-act=\"rename-again\"][data-sid=\"lead\"]")).toHaveCount(1);
+});
+
 // A background script or agent clicked under a Desk chat opens in full in the chat's place, as on the Board; ‹ Chat
 // at its head comes back (#854).
 test("an item's page: a background script under its chat opens in full, and ‹ Chat comes back", async ({ page, cue }) => {

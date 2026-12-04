@@ -231,7 +231,8 @@ function deskChat(d) {
   const sending = pending.some((p) => !p.failed);
   // Handing off to a new lead (#841): that, in its place, till the new lead is ready.
   const handing = deskHanding(d);
-  const where = helloHtml ? "" : handing ? deskHandingLine(d, handing) : s && sessionOf(s.session_id) && !sending ? whereNow(null, s, false) : "";
+  // The same status line as every other chat (chat/render.js statusLine, #1319): a hand-off, a cache gone, a rename.
+  const where = helloHtml ? "" : handing ? deskHandingLine(d, handing) : s && sessionOf(s.session_id) && !sending ? statusLine(null, s) : "";
   // Each part keyed: the chat is kept in place across draws, brought up to date by key (chat/patch.js drawAround).
   const empty = (!rows || rows === top) && !where && !helloHtml ? `<div class="dk-empty" data-key="empty">Tell ${esc(deskLeadName(d))} about a bug, a feature or a task. It adds them here, hands each to a session, and says why.</div>` : "";
   // By the way's panel over the chat, as in a session's chat.
@@ -436,28 +437,6 @@ function deskChatBack(from, d) {
   // Opened from the sessions on the left, there's nothing to go back to: Items are in view beside it.
   if (!from) return "";
   return `<button class="dk-back" data-desk-chat-back>‹ ${esc(label)}</button>`;
-}
-function deskSessChat(sid, from, d, foot = "", top = "") {
-  const s = sessionOf(sid);
-  if (!s) return null;
-  // A Desk's lead opened as a session: Cue's messages to it folded to a line, as in the Desk's chat (#616).
-  const rows = deskChatRows(s, (state.desk?.projects || []).some((x) => deskLead(x)?.sid === sid) ? { you: deskLeadNote } : undefined);
-  const where = whereNow(null, s);
-  const empty = !rows && !where ? `<div class="dk-empty" data-key="empty">Nothing said yet.</div>` : "";
-  const open = `<button class="btn small" data-desk-session="${esc(sid)}">Open its session</button>`;
-  // One page (#200): back, Open its session; "Session · " (or Lead, Dispatcher: what the session is, never an item's
-  // kind) and its name; quiet, the item it's on ("on #191 · its title", the number opening it). Its chat at the left,
-  // its state, step and Stop in the panel, with every item it holds.
-  const its = deskSessItems(d, sid), kind = deskSessKind(sid, d), on = its[0];
-  const meta = on ? `on ${deskItemLink(on)} · ${esc(on.title)}${its.length > 1 ? ` · +${its.length - 1} more` : ""}` : s.since_ms ? `nothing on the Desk · since ${esc(clockAt(s.since_ms))}` : "nothing on the Desk";
-  const [dot, word] = deskPstate(s);
-  const say = dot === "ask" ? "It asks you something: answer under its chat." : dot === "work" ? (s.doing ? esc(s.doing) : "At work.") : "At its prompt: tell it what's next under its chat.";
-  const stop = dot === "work" ? `<button class="btn small" data-act="interrupt" data-sid="${esc(sid)}">Stop</button>` : "";
-  return deskPage({ page: kind === "desk" ? "dispatcher" : kind === "lead" ? "lead" : "session", kind, back: deskChatBack(from, d), acts: open,
-    mark: `${DESK_MARKS[kind]} · `, title: deskSessName(sid, deskHolderName(sid), "dk-shn"), meta: chatMetaLine(sid, meta), side: s?.cwd ? cwdTag(s.cwd) : "",
-    now: deskPnow({ dot, word, say, acts: stop, fold: on ? `on #${esc(on.id)}` : "" }),
-    panel: deskPsec("Who", deskPwho("On", its.length ? its.map(deskItemLink).join(", ") : "nothing yet")) + deskSessFiles(sid),
-    main: `${top}<div class="dk-chat" data-desk-chat="${esc(sid)}">${empty}${rows}${where ? keyed(where, "where") : ""}${cueInstallTray(sid)}</div>`, foot });
 }
 /** The session whose steps the Desk follows live (chat/thread.js followSteps): its lead's, while its chat shows, or
  *  the session's whose chat is open. */

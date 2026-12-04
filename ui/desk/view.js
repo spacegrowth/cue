@@ -189,7 +189,7 @@ function deskOpenCard(project, taskApprovals) {
   }
   else if (o?.kind === "holder") body = deskHolderPane(o.sid, d, foot());
   // A reply open in Read: read-only, as in a session's chat, so no box under it (Reply brings it back).
-  else if (o?.kind === "chat") { const rd = deskReader(sessionOf(o.sid)); body = rd || deskCSessChat(o.sid, o.from, d, foot()) || deskSessChat(o.sid, o.from, d, foot()); }
+  else if (o?.kind === "chat") { const rd = deskReader(sessionOf(o.sid)); body = rd || deskCSessChat(o.sid, o.from, d, foot()); }
   else if (o?.kind === "crew") body = deskCrewPane(o.lead, o.agent, d, foot());
   else if (o?.kind === "addon") {
     const h = deskGroups(project).extra.find((x) => (x.key || x.name) === o.key);
