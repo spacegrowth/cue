@@ -96,7 +96,8 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .dk-setpin { position: sticky; top: 0; z-index: 3; flex: none; margin: -14px -20px 0; padding: 8px 20px 0; background: var(--panel); }
 .dk-setpin .dk-setcard { margin: 0; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06); }
 .dk-setpin.shut { height: 0; padding: 0; margin: -14px -20px -14px; background: none; }
-.dk-setpin-btn { position: absolute; top: 6px; right: 12px; display: flex; align-items: center; gap: 2px; min-height: 28px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.dk-setpin-btn { position: absolute; top: 4px; right: 12px; display: flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 0; border: none; background: none; color: var(--muted); opacity: 0.7; cursor: pointer; box-shadow: none; }
+.dk-setpin-btn:hover { opacity: 1; }
 .dk-setpin-btn:hover { color: var(--ink); }
 .dk-setpin-dot { position: absolute; top: 2px; right: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .dk-setcard-fold { display: flex; align-items: center; gap: 2px; margin-left: 4px; padding: 2px 4px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }

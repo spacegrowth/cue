@@ -191,6 +191,11 @@ test("once the Desk has items its settings close to an icon; open, its buttons s
   await expect(icon).toBeVisible();
   await expect(chat.locator(".dk-setcard")).toHaveCount(0);
   await expect(icon.locator(".dk-setpin-dot")).toHaveCount(0);
+  // Just a mild down arrow: one icon, no border, fill or shadow.
+  await expect(icon.locator("svg")).toHaveCount(1);
+  await expect(icon).toHaveCSS("border-top-style", "none");
+  await expect(icon).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(icon).toHaveCSS("box-shadow", "none");
   await icon.click();
   const model = chat.locator('[data-card-row="model"]');
   await expect(model.locator(".dk-setcard-seg button")).toHaveText(["Default", "Sonnet", "Opus"]);
