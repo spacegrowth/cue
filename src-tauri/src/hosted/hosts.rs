@@ -496,6 +496,17 @@ impl Hosted for Hosts {
         }
     }
 
+    /// A session a host runs keeps what's sent to it in the host's inbox until it's read; Cue's own children don't.
+    fn keeps_inbox(&self, session_id: &str) -> bool {
+        self.remote(session_id).is_some()
+    }
+
+    fn took(&self, session_id: &str, text: Option<&str>) {
+        if let Some(r) = self.remote(session_id) {
+            r.took(text);
+        }
+    }
+
     /// Whether its agent runs. While the host can't be reached that isn't known: it's taken as running, so
     /// nothing starts a second one beside it (a message to it is refused, saying why, until the host is back).
     fn running(&self, session_id: &str) -> bool {

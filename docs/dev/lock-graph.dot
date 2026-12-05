@@ -21,6 +21,7 @@ digraph locks {
   "desk saves" -> "the hub's store";
   "hosts: a session's outbox" -> "cue-host link: out";
   "hosts: a session's outbox" -> "cue-host link: waiting";
+  "hosts: a session's outbox" -> "hosts: messages sent";
   "loop run writes" -> "DB";
   "loop run writes" -> "folder facts";
   "open_terms" -> "pty master";

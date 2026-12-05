@@ -90,22 +90,35 @@ test("A message the session didn't wake for says so and offers Try again and Sen
   expect((await cue.called("handoff_fresh", { sessionId: "relay" })).args).toMatchObject({ message: text });
 });
 
-test("A message a session is slow to start for or read says so, with Stop and Send again, and nothing else", async ({ cue, page }) => {
+test("A message on its way says where it is, with Stop and Send again once it has waited a while, and nothing else", async ({ cue, page }) => {
   await openCard(page, "n1");
-  await markLastYours(cue, "relay", { pending: true, slow: "starting" });
+  await markLastYours(cue, "relay", { pending: true, step: "starting" });
   const row = page.locator(".active-pane .cv-you.pending").last();
-  await expect(row).toContainText("Still starting · it hasn't read this yet; Cue keeps waiting");
+  await expect(row).toContainText("Starting it · your message goes in once it's up");
   await expect(row).not.toContainText("didn't wake");
   await expect(row.locator('button[data-act="fresh-send"]')).toHaveCount(0);
-  await row.locator('button[data-act="slow-again"]').click();
+  // Stop and Send again are there, shown only once it has been on its way a while (a message read at once never shows them).
+  await expect(row.locator('button[data-act="slow-again"]')).toBeHidden();
+  await markLastYours(cue, "relay", { pending: true, step: "received" });
+  await expect(row).toContainText("Received · on its way into the session");
+  await markLastYours(cue, "relay", { pending: true, step: "delivered" });
+  await expect(row).toContainText("Delivered · waiting for it to read it");
+  await row.locator('button[data-act="slow-again"]').dispatchEvent("click");
   expect((await cue.called("slow_send", { sessionId: "relay" })).args).toMatchObject({ again: true });
-  await markLastYours(cue, "relay", { pending: true, slow: "unread" });
-  await expect(row).toContainText("Hasn't read it yet · Cue keeps waiting");
-  await row.locator('button[data-act="slow-stop"]').click();
+  await markLastYours(cue, "relay", { pending: true, step: "delivered" });
+  await row.locator('button[data-act="slow-stop"]').dispatchEvent("click");
   expect((await cue.calls("slow_send")).at(-1).args).toMatchObject({ sessionId: "relay", again: false });
   const stopped = page.locator(".active-pane .cv-you.unsent").last();
   await expect(stopped).toContainText("you stopped it before it read this");
   await expect(stopped.locator('button[data-act="resend"]')).toHaveText("Send again");
+});
+
+test("A message waiting its turn to start says so, with nothing to stop yet", async ({ cue, page }) => {
+  await openCard(page, "n1");
+  await markLastYours(cue, "relay", { pending: true, step: "waiting" });
+  const row = page.locator(".active-pane .cv-you.pending").last();
+  await expect(row).toContainText("Waiting to start · Cue starts a few sessions at a time");
+  await expect(row.locator('button[data-act="slow-stop"]')).toHaveCount(0);
 });
 
 test("A message the session didn't wake for says why in plain words", async ({ cue, page }) => {

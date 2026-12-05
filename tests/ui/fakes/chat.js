@@ -86,7 +86,7 @@ CueBridge.area("chat", (w) => {
       return now ? "stopped via tmux pane %1" : "via tmux pane %1";
     },
     send_queued_now: ({ sessionId }) => { const s = w.session(sessionId); if (s) delete s.queued; w.changed(); return "sent now"; },
-    slow_send: ({ sessionId, again }) => { const s = w.session(sessionId); for (const e of (s?.thread || []).filter((x) => x.role === "you" && x.pending && x.slow)) { delete e.slow; if (!again) { e.pending = false; e.unsent = true; e.delivery = [...(e.delivery || []), { at_ms: w.now(), what: "not taken: you stopped it before it read this" }]; } } w.changed(); return null; },
+    slow_send: ({ sessionId, again }) => { const s = w.session(sessionId); for (const e of (s?.thread || []).filter((x) => x.role === "you" && x.pending)) { delete e.step; if (!again) { e.pending = false; e.unsent = true; e.delivery = [...(e.delivery || []), { at_ms: w.now(), what: "not taken: you stopped it before it read this" }]; } } w.changed(); return null; },
     interrupt_session: ({ sessionId }) => { const s = w.session(sessionId); if (s) { s.state = "waiting"; s.since_ms = w.now(); } w.changed(); return "Pressed Esc in its terminal"; },
     session_command: ({ action }) => `Sent /${action}`,
     session_commands: () => ({ list: menu(), reading: false }),

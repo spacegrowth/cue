@@ -178,6 +178,37 @@ fn a_cue_that_quits_mid_turn_and_starts_again_carries_the_turn_on_and_asks_again
     again.close(&sid);
 }
 
+/// A message through the host is said delivered once all of it is in the agent's input, then taken as the agent reads
+/// it (#1345). One whose agent exits without reading it waits in the host's inbox, and the agent started again on the
+/// conversation gets it from the host: Cue sends it once.
+#[test]
+fn a_message_is_said_delivered_then_taken_and_one_its_agent_died_before_reading_goes_to_the_next() {
+    let p = host("inbox");
+    let start = Start::fresh();
+    let sid = start.session_id().to_string();
+    let hosts = cue(&p);
+    assert!(hosts.keeps_inbox(&sid) || !hosts.running(&sid), "nothing yet");
+    // This one never reads its input, and exits.
+    let deaf = FakeClaude::new().say(init(&sid)).pause_ms(600).exit(1);
+    let (r, rx) = report();
+    hosts.start(&spec(&deaf, start), r).unwrap();
+    assert!(hosts.keeps_inbox(&sid));
+    hosts.send(&sid, "hello").unwrap();
+    let seen = until_event(&rx, |e| matches!(e, HostedEvent::Exited { .. }));
+    assert!(seen.contains(&HostedEvent::Delivered { text: "hello".into() }), "in its input: {seen:?}");
+    assert!(!seen.iter().any(|e| matches!(e, HostedEvent::Taken { .. })), "never read: {seen:?}");
+    // Started again on its conversation: the host hands it what it hadn't read.
+    let reads = FakeClaude::new().wait_for("hello").say(init(&sid)).say(echo("hello")).say(result("hi"));
+    let (r2, rx2) = report();
+    hosts.start(&spec(&reads, Start::Resume(sid.clone())), r2).unwrap();
+    let seen = until_event(&rx2, |e| matches!(e, HostedEvent::TurnEnded { .. }));
+    assert!(seen.contains(&HostedEvent::Delivered { text: "hello".into() }), "{seen:?}");
+    assert!(seen.contains(&HostedEvent::Taken { text: "hello".into() }), "{seen:?}");
+    hosts.took(&sid, Some("hello"));
+    hosts.close(&sid);
+    until_logged(&p, &sid, r#""delivered""#);
+}
+
 #[test]
 fn what_it_said_while_no_cue_was_there_comes_in_once_cue_is_back_and_an_answered_ask_isnt_asked_again() {
     let p = host("away");

@@ -71,6 +71,12 @@ button.mg-id:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
 .mg-st b, .mg-st .mg-mark { color: var(--accent); font-weight: 700; }
 .mg-st.failed b, .mg-st.failed .mg-mark { color: var(--deny); }
 .mg-acts { margin-left: auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* Stop and Send again on a message still on its way (#1345): shown once it has been on its way a while, so a message
+   read at once never flashes them. Only what shows: Cue itself waits and closes nothing. */
+.ml-late { visibility: hidden; animation: ml-late-show 0s linear 15s forwards; }
+/* Delivered: all of it is in the session's input, and a slow one reads it when its turn starts. */
+.ml-late.in { animation-delay: 180s; }
+@keyframes ml-late-show { to { visibility: visible; } }
 /* A quiet link (More, Less, Answer in words, Check it ›). */
 .mg-lk { all: unset; cursor: pointer; color: var(--accent); font: 600 var(--type-button) var(--sans); white-space: nowrap; }
 .mg-lk:focus-visible, .mg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-tag); }

@@ -462,15 +462,24 @@ const sendAgainBtn = (attrs) => `<button class="q-now" ${attrs}>Send again</butt
 /** Your message (`text`) that session `sid` didn't wake for (#857): Try again wakes it once more; Send to a fresh session
  *  starts one in its place, from its last reply, with this message (the old one closes, Closed keeps it). */
 const noWakeActs = (sid, text) => sid ? `${sendAgainBtn(`data-act="resend" data-sid="${esc(sid)}" data-resend="${esc(text)}"`).replace(">Send again<", ">Try again<")} <button class="q-now" data-act="fresh-send" data-sid="${esc(sid)}" data-text="${esc(text)}">Send to a fresh session</button>` : "";
-/** Your message `e` on its way to session `sid`, which is slow to take it (#1343: still starting, or running and
- *  hasn't read it): Cue keeps waiting and closes nothing. Stop closes it and keeps the message (Send again then);
- *  Send again starts it afresh with it. Its line, as msgLine takes it; null when it isn't slow. */
+/** Your message `e` on its way to session `sid`: where it is, from what the session's host said (#1345), not a
+ *  guess: waiting its turn to start, starting, received, delivered (all of it in the session's input). Read is it
+ *  being taken. Cue keeps waiting and closes nothing. Stop closes it and keeps the message (Send again then); Send
+ *  again starts it afresh with it: offered once it has been on its way a while (messages.css .ml-late). Its line, as
+ *  msgLine takes it; null when nothing has said where it is. */
 function slowSending(sid, e) {
-  const words = { starting: "<b>Still starting</b> · it hasn't read this yet; Cue keeps waiting", unread: "<b>Hasn't read it yet</b> · Cue keeps waiting", waiting: "<b>Waiting to start</b> · Cue starts a few sessions at a time" }[e?.slow];
+  const words = {
+    waiting: "<b>Waiting to start</b> · Cue starts a few sessions at a time",
+    starting: "<b>Starting it</b> · your message goes in once it's up",
+    received: "<b>Received</b> · on its way into the session",
+    delivered: "<b>Delivered</b> · waiting for it to read it",
+  }[e?.step];
   if (!words) return null;
   // Waiting its turn to start (#1344): nothing to stop or send again yet.
-  if (e.slow === "waiting") return { st: "sending", note: words };
-  const acts = sid ?`<button class="q-now" data-act="slow-stop" data-sid="${esc(sid)}">Stop</button> <button class="q-now" data-act="slow-again" data-sid="${esc(sid)}">Send again</button>` : "";
+  if (e.step === "waiting") return { st: "sending", note: words };
+  // Delivered: all of it is in its input, so a slow session (a long chat to read back) reads it when its turn starts:
+  // Stop and Send again wait much longer there than for one the session hasn't taken in yet.
+  const acts = sid ? `<span class="ml-late${e.step === "delivered" ? " in" : ""}"><button class="q-now" data-act="slow-stop" data-sid="${esc(sid)}">Stop</button> <button class="q-now" data-act="slow-again" data-sid="${esc(sid)}">Send again</button></span>` : "";
   return { st: "sending", note: words, acts };
 }
 /** Why a session didn't wake for your message `e`, in plain words, from what Cue saw (its delivery record, #922): it

@@ -44,11 +44,14 @@ pub trait Hosted: Send + Sync {
     fn close(&self, session_id: &str);
     /// Whether its process runs.
     fn running(&self, session_id: &str) -> bool;
-    /// Whether a running agent's messages are watched for being taken (hub/hosted.rs take_check): a real agent
-    /// echoes each back as it reads it.
-    fn hangs_watched(&self) -> bool {
-        true
+    /// Whether what's sent to it waits in an inbox beside it (cue-host's) until it's read: one whose agent exits
+    /// before reading gets it again when it's started again, so Cue starts it again rather than saying it didn't go.
+    fn keeps_inbox(&self, _session_id: &str) -> bool {
+        false
     }
+    /// Messages sent to it have been read: the one Claude took as `text` (and any before it), or, None, every one
+    /// waiting (Cue said they didn't go). Nothing for a session with no inbox.
+    fn took(&self, _session_id: &str, _text: Option<&str>) {}
     /// Close every one (Cue quitting).
     fn close_all(&self);
     /// The processes hosted sessions ran as under a Cue that's gone, ended if they still run on their own (that

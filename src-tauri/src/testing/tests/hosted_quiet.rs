@@ -72,12 +72,12 @@ fn only_a_few_resting_sessions_start_at_once_the_rest_wait_their_turn() {
     let last = sids[most].clone();
     let to = last.clone();
     let send = w.client().spawn(move |c| c.hub.send_to_session(&to, "next", &[], false));
-    crate::testing::ssh::until("the last waits to start", || w.snapshot().last_yours(&last)["slow"] == "waiting");
+    crate::testing::ssh::until("the last waits to start", || w.snapshot().last_yours(&last)["step"] == "waiting");
     assert_eq!(launches(&w, &last), 0, "not started while the others start");
     // One reads its message: its place goes to the one waiting.
     w.hosted_says(&sids[0], HostedEvent::Taken { text: "next".into() });
     assert!(send.join().unwrap().is_ok());
     assert_eq!(launches(&w, &last), 1, "started once a place was free");
-    assert!(w.snapshot().last_yours(&last)["slow"].is_null(), "no longer waiting");
+    assert_ne!(w.snapshot().last_yours(&last)["step"], "waiting", "no longer waiting");
     assert_eq!(sent_to(&w, &last).last().map(String::as_str), Some("next"));
 }

@@ -68,6 +68,19 @@ struct State {
     /// The clients attached, by their number, each with where its lines go.
     subs: Vec<(u64, Sender<String>)>,
     msgs: VecDeque<String>,
+    /// Messages of yours not yet read, oldest first (`Request::Write` with a text): kept across the child's exit, so
+    /// the next start hands them over again; dropped once read (`took`) or when Cue closes the session.
+    inbox: VecDeque<Kept>,
+}
+
+/// A message of yours in a session's inbox: Cue's id and label for it, the line itself, and whether all of it is in
+/// the current child's input.
+#[derive(Clone)]
+struct Kept {
+    msg: String,
+    text: String,
+    line: String,
+    delivered: bool,
 }
 
 /// One client's requests still to answer, by the session each is about (`Host::in_lane`): a session is in it while
@@ -181,7 +194,7 @@ impl Host {
 
     fn apply(self: &Arc<Self>, req: Request, client: u64, to: &Sender<String>, authed: &AtomicBool) -> Result<Value, String> {
         // Only Cue, which holds the key, may change what runs or what it's told.
-        let changes = matches!(req, Request::Start { .. } | Request::Write { .. } | Request::Close { .. } | Request::Forget { .. });
+        let changes = matches!(req, Request::Start { .. } | Request::Write { .. } | Request::Took { .. } | Request::Close { .. } | Request::Forget { .. });
         if changes && !authed.load(Ordering::SeqCst) {
             return Err("refused: only Cue may start, write to, close or forget a session".into());
         }
@@ -195,7 +208,8 @@ impl Host {
                 let env = if inherit { inherited(&env) } else { env };
                 self.start(&session, &argv, &env, &cwd, meta).map(|(pid, after)| json!({ "pid": pid, "after": after }))
             }
-            Request::Write { session, line, msg } => self.session(&session)?.write(&line, msg).map(|wrote| json!({ "written": wrote })),
+            Request::Write { session, line, msg, text } => self.session(&session)?.write(&line, msg, text).map(|wrote| json!({ "written": wrote })),
+            Request::Took { session, text } => Ok(json!({ "read": self.session(&session)?.took(text.as_deref()) })),
             Request::Attach { session, after } => {
                 self.session(&session)?.attach(after, client, to.clone());
                 Ok(Value::Null)
@@ -294,6 +308,10 @@ impl Host {
         let child = Child::start(argv, env, cwd, move |said| match said {
             Said::Out(l) => said_to.append(What::Out(l)),
             Said::Err(l) => said_to.append(What::Err(l)),
+            Said::Slow { bytes } => {
+                crate::note!("cue-host: {}: a line of {bytes} bytes to its input isn't all in after {} ms", said_to.id, crate::child::WRITE_WAIT.as_millis());
+                said_to.append(What::Note(format!("a line of {bytes} bytes to its input isn't all in after {} ms: it isn't reading its input", crate::child::WRITE_WAIT.as_millis())));
+            }
             Said::Exited(code) => {
                 said_to.exited_run(run, code);
                 if let Some(h) = host.upgrade() {
@@ -308,7 +326,21 @@ impl Host {
                 let mut st = lock(&s.state);
                 if st.running {
                     st.pid = Some(pid);
-                    *lock(&s.child) = Some(Arc::new(c));
+                    let c = Arc::new(c);
+                    *lock(&s.child) = Some(c.clone());
+                    // What its last run didn't read (it exited first), or what came while it wasn't running: handed
+                    // to this one, in order, before anything written from now on.
+                    let kept: Vec<Kept> = st.inbox.iter_mut().map(|k| {
+                        k.delivered = false;
+                        k.clone()
+                    }).collect();
+                    drop(st);
+                    if !kept.is_empty() {
+                        s.append(What::Note(format!("{} message(s) it hadn't read handed to it as it starts", kept.len())));
+                    }
+                    for k in kept {
+                        s.hand(&c, &k.line, Some(k.msg), None);
+                    }
                 }
                 Ok((pid, after))
             }
@@ -412,7 +444,7 @@ impl Session {
         let next_seq = log.last().map_or(1, |l| l + 1);
         let records = log.records();
         let code = records.last().and_then(|r| if let What::Exited(c) = r.what { c } else { None });
-        let state = State { log, next_seq, running: false, pid: None, code, run_first: run_first(&records), dead_since: None, subs: vec![], msgs: VecDeque::new() };
+        let state = State { log, next_seq, running: false, pid: None, code, run_first: run_first(&records), dead_since: None, subs: vec![], msgs: VecDeque::new(), inbox: VecDeque::new() };
         Ok(Session { id: id.to_string(), dir: dir.to_path_buf(), meta: Mutex::new(meta), state: Mutex::new(state), child: Mutex::new(None) })
     }
 
@@ -476,10 +508,13 @@ impl Session {
         lock(&self.child).take();
     }
 
-    /// `line` to its child, and kept. A `msg` written before isn't written again: Ok(false).
-    fn write(&self, line: &str, msg: Option<String>) -> Result<bool, String> {
+    /// `line` to its child, queued behind what it hasn't read yet: Ok(true) once the host has it (received). A `msg`
+    /// written before isn't written again: Ok(false). With `text` it's a message of yours, kept in the inbox: one for
+    /// a session not running waits there for its next start. Its `In` record (and `Delivered`, for a message) is
+    /// kept once all of it is in the child's input, not before (#1349).
+    fn write(self: &Arc<Self>, line: &str, msg: Option<String>, text: Option<String>) -> Result<bool, String> {
+        let mut st = lock(&self.state);
         if let Some(m) = &msg {
-            let mut st = lock(&self.state);
             if st.msgs.contains(m) {
                 return Ok(false);
             }
@@ -488,10 +523,89 @@ impl Session {
             }
             st.msgs.push_back(m.clone());
         }
-        let child = lock(&self.child).clone().ok_or_else(|| format!("{} isn't running", self.id))?;
-        child.write(line).map_err(|e| format!("it isn't taking input: {e}"))?;
-        self.append(What::In(line.to_string()));
+        let child = lock(&self.child).clone().filter(|_| st.running);
+        let kept = match text {
+            Some(text) => {
+                let msg = msg.clone().unwrap_or_else(|| format!("host-{}", st.next_seq));
+                st.inbox.push_back(Kept { msg: msg.clone(), text, line: line.to_string(), delivered: false });
+                Some(msg)
+            }
+            None => None,
+        };
+        drop(st);
+        let Some(child) = child else {
+            return match kept {
+                Some(_) => Ok(true),
+                None => Err(format!("{} isn't running", self.id)),
+            };
+        };
+        // Answered once it's in, or after WRITE_WAIT at most (it waits its turn in the child's input meanwhile): a line
+        // that goes in at once has its record kept before the answer, as Cue reading the log back after a restart
+        // expects (an answer it gave is in the log before anything after it).
+        let (went, wait) = std::sync::mpsc::channel();
+        if !self.hand(&child, line, kept.clone(), Some(went)) && kept.is_none() {
+            return Err("it isn't taking input: its input is closed".into());
+        }
+        if let Ok(Err(e)) = wait.recv_timeout(crate::child::WRITE_WAIT) {
+            if kept.is_none() {
+                return Err(format!("it isn't taking input: {e}"));
+            }
+        }
         Ok(true)
+    }
+
+    /// `line` to `child` (`msg`: the inbox message it is): once all of it is in, its `In` record, the message marked
+    /// delivered with its `Delivered` record, and, if that took past WRITE_WAIT, a note of how long. One that failed is
+    /// noted; a message stays in the inbox for the next start. False when the child's input is already closed.
+    /// `went` hears how it went, once its records are kept.
+    fn hand(self: &Arc<Self>, child: &Child, line: &str, msg: Option<String>, went: Option<Sender<Result<(), String>>>) -> bool {
+        let (me, owned) = (Arc::downgrade(self), line.to_string());
+        let done: crate::child::Done = Box::new(move |r, took| {
+            let Some(me) = me.upgrade() else { return };
+            let said = r.as_ref().map(|_| ()).map_err(|e| e.to_string());
+            match r {
+                Ok(()) => {
+                    me.append(What::In(owned));
+                    if took >= crate::child::WRITE_WAIT {
+                        me.append(What::Note(format!("a line to its input went in after {} ms", took.as_millis())));
+                    }
+                    if let Some(m) = msg {
+                        let known = {
+                            let mut st = lock(&me.state);
+                            st.inbox.iter_mut().find(|k| k.msg == m).map(|k| k.delivered = true).is_some()
+                        };
+                        if known {
+                            me.append(What::Delivered(m));
+                        }
+                    }
+                }
+                Err(e) => me.append(What::Note(format!("a line to its input didn't go in: {e}"))),
+            }
+            if let Some(w) = went {
+                let _ = w.send(said);
+            }
+        });
+        child.write(line, done).is_ok()
+    }
+
+    /// Messages read (`Request::Took`): the first delivered one labelled `text` and those before it, or the oldest
+    /// delivered when none is; None: the whole inbox. How many went.
+    fn took(&self, text: Option<&str>) -> usize {
+        let mut st = lock(&self.state);
+        let Some(text) = text else {
+            let n = st.inbox.len();
+            st.inbox.clear();
+            return n;
+        };
+        let text = text.trim();
+        let upto = st.inbox.iter().position(|k| k.delivered && k.text.trim() == text).or_else(|| st.inbox.iter().position(|k| k.delivered));
+        let Some(i) = upto else { return 0 };
+        // A message written as several lines is one: they all go with it.
+        let mut end = i;
+        while st.inbox.get(end + 1).is_some_and(|k| k.delivered && k.text == st.inbox[i].text) {
+            end += 1;
+        }
+        st.inbox.drain(..=end).count()
     }
 
     /// Everything after `after`, then what comes: under the state's lock, so nothing is missed or sent twice.
@@ -517,8 +631,14 @@ impl Session {
         lock(&self.state).subs.retain(|(c, _)| *c != client);
     }
 
+    /// Closed by Cue: a child running goes, and what's in its inbox with it (Cue says those messages didn't go, or sends
+    /// them again itself). Not running, the inbox stays: Cue closes what it had before every start, and a start hands
+    /// over what's waiting; it lets the inbox go itself (`took` with no text) when it says those messages didn't go.
     fn close(&self) {
         let child = lock(&self.child).clone();
+        if child.is_some() {
+            lock(&self.state).inbox.clear();
+        }
         if let Some(c) = child {
             c.close();
         }

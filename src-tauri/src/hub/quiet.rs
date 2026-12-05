@@ -11,7 +11,7 @@ use crate::sessions::Kind;
 pub(crate) const MOST_STARTS: usize = 3;
 
 /// A start holds its place this long at most: one that hasn't taken its message by then no longer holds up others.
-const START_SLOT_MS: u64 = hosted::WAKE_LIMIT_MS;
+const START_SLOT_MS: u64 = 50_000;
 
 /// From starting a session to handing it its message, before it's marked as waking for one (`hosted_waking`).
 const HAND_GRACE_MS: u64 = 10_000;
@@ -80,13 +80,13 @@ impl Hub {
         while !self.write(|st| take_start_slot(st, sid, crate::clock::now_mono_ms())) {
             if !waited {
                 waited = true;
-                if self.write(|st| st.sessions.mark_slow(sid, "waiting", "waiting to start: Cue starts a few sessions at a time")) {
+                if self.write(|st| st.sessions.step_all(sid, "waiting", "waiting to start: Cue starts a few sessions at a time")) {
                     self.changed();
                 }
             }
             crate::clock::sleep_ms(250);
         }
-        if waited && self.write(|st| st.sessions.mark_slow(sid, "", "its turn to start")) {
+        if waited && self.write(|st| st.sessions.step_all(sid, "starting", "its turn to start")) {
             self.changed();
         }
     }

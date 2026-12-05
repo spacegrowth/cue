@@ -347,6 +347,22 @@ In order, each step usable on its own:
    each step as a fact: received, starting, delivered, read. If the session has truly died it restarts it with the
    inbox intact, so nothing is lost or sent twice. The stopwatches from step 1 are then deleted (cause 1's 20 second
    waits, cause 3).
+   *Done (#1345, with #1349 folded in):* cue-host keeps an inbox per session (`host/src/server.rs`: a `write` with a
+   `text` is a message of yours). It answers once it has the message (received), records `delivered` only once the
+   last byte is in the session's input, and notes in the session's log any line still not all in after 500 ms and
+   when it finally went (`host/src/child.rs`), so the next hang says whether Claude stopped reading its input. A
+   message stays in the inbox until Cue says it was read (`took`): a session whose agent exits first gets it again
+   when it starts, and Cue starts it again for it (`hub/hosted.rs restart_for_kept`); ending again before reading
+   it says it didn't wake. A close of a running session empties its inbox; Cue empties it too whenever it says a
+   message didn't go, so Try again and Send again send it once. The bubble says where the message is
+   (`Exchange.step`: waiting, starting, received, delivered; read is taken). The 15 and 50 second watches are gone;
+   Stop and Send again show on a message still on its way after 15 seconds, by the window alone; on one delivered
+   (all of it in the session's input, so a slow session reads it when its turn starts) only after 3 minutes.
+   Seen live the same day: a 41 KB Desk summary to the lead was answered "written" after the old 500 ms wait without
+   all of it going in, and nothing came back until Send again started it afresh; with receipts that message stays at
+   "received", the host's log notes it isn't all in, and Send again is offered, which is right for it. Cue's own children
+   (when cue-host can't be reached) have no inbox: theirs say delivered once written, and an exit before reading
+   says it didn't go, as before. The inbox lives in the host's memory: a host that dies takes it with its sessions.
 4. **The same on another machine.** The inbox lives beside the session there. A dropped connection only changes what
    you see ("waiting for the connection"); the message is safe and goes once (cause 6).
 5. **A record of every send.** Each step of each message, and every connection drop, written to a log, in every

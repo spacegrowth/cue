@@ -39,8 +39,22 @@ pub enum Request {
         inherit: bool,
     },
     /// A line to the child's input. `msg`: Cue's own id for it, so a line sent again after a reconnect isn't
-    /// written twice (the last few are remembered).
-    Write { session: String, line: String, msg: Option<String> },
+    /// written twice (the last few are remembered). `text`: set for a message of yours (Cue's label for it; the line
+    /// itself is never read): the line is kept in the session's inbox until Cue says it was read (`Took`) or closes
+    /// the session. Answered once the host has it (received); `What::Delivered` follows once all of it is in the
+    /// child's input. One for a session not running waits in the inbox for its next start; a child that exits before
+    /// reading it gets it again when it's started again, so nothing is lost or written to one process twice.
+    Write {
+        session: String,
+        line: String,
+        msg: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
+    /// Messages in the session's inbox read: the first delivered one whose `text` is this, with any delivered before
+    /// it (a child reads its input in order), or, when none has it, the oldest delivered. None: the whole inbox
+    /// dropped (Cue said those messages didn't go).
+    Took { session: String, text: Option<String> },
     /// Everything the session's log has after `after`, then each new record as it comes, until `detach` or this
     /// connection ends.
     Attach { session: String, after: u64 },
@@ -69,6 +83,7 @@ impl Request {
         match self {
             Request::Start { session, .. }
             | Request::Write { session, .. }
+            | Request::Took { session, .. }
             | Request::Attach { session, .. }
             | Request::Read { session, .. }
             | Request::Detach { session }
@@ -129,6 +144,11 @@ pub enum What {
     In(String),
     /// It exited: its code, None for a signal.
     Exited(Option<i32>),
+    /// A message of yours (`Request::Write` with a `text`), by Cue's id for it, is now wholly in the child's input.
+    Delivered(String),
+    /// Something the host noticed about the session, for whoever reads its log: a line to its input still not all in
+    /// after half a second (it isn't reading its input), when it finally went, messages handed to it again.
+    Note(String),
 }
 
 /// What the host sends: a response to a request, or an event for an attached session.
@@ -172,7 +192,7 @@ mod tests {
     #[test]
     fn a_request_reads_as_its_op_with_its_id() {
         let e: Envelope = serde_json::from_value(json!({ "id": 7, "op": "write", "session": "s", "line": "{}", "msg": "m1" })).unwrap();
-        assert_eq!((e.id, e.req), (7, Request::Write { session: "s".into(), line: "{}".into(), msg: Some("m1".into()) }));
+        assert_eq!((e.id, e.req), (7, Request::Write { session: "s".into(), line: "{}".into(), msg: Some("m1".into()), text: None }));
     }
 
     #[test]

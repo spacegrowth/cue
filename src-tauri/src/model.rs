@@ -61,12 +61,12 @@ pub struct Exchange {
     /// The bubble says the session didn't wake, with Try again and Send to a fresh session.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_wake: bool,
-    /// Yours, still on its way (`pending`) and slow to be taken (#1343): "starting" (Cue started its agent for it and
-    /// it hasn't read it in `hub::hosted::WAKE_LIMIT_MS`) or "unread" (handed to one running and not read in
-    /// `hub::hosted::TAKE_LIMIT_MS`). Only what the bubble says: Cue keeps waiting and closes nothing; you can Stop
-    /// it or Send again. Empty once it's taken or settled otherwise.
+    /// Yours, still on its way (`pending`): where it is, from facts, not a stopwatch (#1345): "waiting" (to start: Cue
+    /// starts a few sessions at a time), "starting" (Cue is starting its agent for it), "received" (cue-host has it in
+    /// the session's inbox), "delivered" (all of it is in the agent's input). Read is it being taken (`pending` off).
+    /// Cue keeps waiting and closes nothing; you can Stop it or Send again. Empty once it's taken or settled otherwise.
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub slow: String,
+    pub step: String,
     /// Yours, sent now (⌘↵) right after the one above, before it was answered: stopping its turn put that
     /// one back into Claude Code's box and this was typed after it, so the agent got both as one message.
     /// The text is what you typed; the bubble says it went with the one above (sessions/thread.rs note_with).
