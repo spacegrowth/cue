@@ -1,0 +1,246 @@
+//! One item's whole story, finish to closed, for each supported combination of a Desk's settings (#1332, step 4 of
+//! docs/reviews/desk-settings-review.md): its holder's DONE, the check, the landing, the steps after landing, Looks
+//! right, closed. Each row of `ROWS` is one test, named after it. On an ordinary project nothing of Cue's own install
+//! shows or starts.
+//!
+//! Columns: whose source it is (an ordinary project, or Cue's own), where it works (its own copy: the only choice any
+//! Desk uses), how it lands (one commit per item: likewise), the line it lands on (main, or the Desk's branch for
+//! finished work), its check (none, or a step of its own) and its steps after landing (none, each as it lands, a
+//! batch, or, on Cue's own source only, the app's build, install and restart).
+//!
+//! The rule from here on (docs/dev/desk-settings.md): a new setting isn't done until it has a column here, and a
+//! choice of it a row.
+
+use super::desk::desk;
+use super::desk_commit::{ends, item, routed_with, tick};
+use super::desk_finish::{as_this_cue, Fake};
+use super::desk_lands::set;
+use super::team::git;
+use crate::testing::World;
+use serde_json::{json, Value};
+use std::path::Path;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Source {
+    /// A repository that isn't Cue.
+    Other,
+    /// Cue's own source (its tauri.conf.json).
+    Cue,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum After {
+    Nothing,
+    /// Its own step, run as each item lands.
+    Each,
+    /// Its own step, run once for all waiting, half an hour after the first (#1264, #1326).
+    Batch,
+    /// The app's build, install and restart (Cue's own source only), by its installer.
+    App,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Row {
+    source: Source,
+    /// The branch finished work goes on; "" for main.
+    onto: &'static str,
+    /// A check step of its own, or none.
+    check: bool,
+    after: After,
+    /// Its holder committed its work itself, in its copy, as sessions often do; else left it uncommitted.
+    commits: bool,
+}
+
+/// The Desk's branch for finished work, in the rows that have one.
+const BRANCH: &str = "web";
+
+/// The story for one row.
+fn story(row: Row) {
+    let w = World::new();
+    let fake = Arc::new(Fake::default());
+    w.hub().desk_set_installer(fake.clone());
+    let home = w.home().to_path_buf();
+    let (checked, after) = (home.join("checked").to_string_lossy().to_string(), home.join("after").to_string_lossy().to_string());
+    let mut lands = json!({ "where": "copy", "how": "squash", "onto": row.onto });
+    lands["check"] = if row.check { json!("command") } else { json!("none") };
+    if row.check {
+        lands["check_steps"] = json!([format!("[Check] echo c >> {checked}")]);
+    }
+    match row.after {
+        After::Nothing => lands["after"] = json!("nothing"),
+        After::Each | After::Batch => {
+            lands["after"] = json!("command");
+            lands["after_steps"] = json!([format!("[Install] echo a >> {after}")]);
+            lands["after_when"] = json!(if row.after == After::Batch { "queue" } else { "each" });
+        }
+        After::App => {
+            lands["after"] = json!("command");
+            lands["after_steps"] = json!(["[Build] app:build", "[Install] app:install", "[Restart] app:restart"]);
+        }
+    }
+    let (dir, project, id, h) = routed_with(
+        &w,
+        |w, h, dir| {
+            if !row.onto.is_empty() {
+                git(dir, &["branch", row.onto]);
+            }
+            if row.source == Source::Cue {
+                as_this_cue(dir);
+                // Saved as the Desk's settings save on Cue's own source: the app's own steps are allowed there only.
+                let project = w.snapshot().session(h)["project"].as_str().unwrap().to_string();
+                crate::desk::lands::save(&project, crate::desk::lands::Place::Cue, &lands).unwrap();
+            } else {
+                set(w, h, lands.clone());
+            }
+        },
+        |_, _, _| {},
+    );
+    assert_eq!(crate::desk::hub::lead::checks::builds_this_cue(&dir.to_string_lossy()), row.source == Source::Cue, "{row:?}");
+    let main = git(&dir, &["rev-parse", "main"]);
+    let line = if row.onto.is_empty() { "main" } else { row.onto };
+
+    // Its holder's work, in its own copy, and its DONE.
+    let it = item(&w, &project, "Header jumps");
+    let copy = it["tree"]["path"].as_str().unwrap_or_else(|| panic!("{row:?}: no copy of its own: {it}")).to_string();
+    std::fs::write(Path::new(&copy).join("a.txt"), "its work\n").unwrap();
+    let mut own = String::new();
+    if row.commits {
+        let copy = Path::new(&copy);
+        git(copy, &["add", "-f", "a.txt"]);
+        git(copy, &["-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", "wip"]);
+        own = git(copy, &["rev-parse", "HEAD"]).trim().to_string();
+    }
+    ends(&w, &h, &format!("Fixed.\nDONE: #{id}"));
+    for _ in 0..5 {
+        w.advance(2000);
+        tick(&w);
+    }
+    if row.commits {
+        // Its own branch, as its holder's worktree leaves it: holding its commit, which main never gets as such.
+        git(&dir, &["branch", "-f", &format!("desk/{id}"), &own]);
+    }
+
+    // Checked, and landed as one commit on its line, never on main when that's another branch.
+    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+    assert_eq!(read(&checked), if row.check { "c\n" } else { "" }, "{row:?}: its check ran once, or not at all");
+    assert_eq!(git(&dir, &["log", "-1", "--format=%s", line]).trim(), format!("Header jumps (#{id})"), "{row:?}: landed on {line}");
+    assert_eq!(git(&dir, &["show", &format!("{line}:a.txt")]), "its work\n", "{row:?}");
+    if !row.onto.is_empty() {
+        assert_eq!(git(&dir, &["rev-parse", "main"]), main, "{row:?}: main untouched");
+    }
+
+    // Its steps after landing. On another branch none run, of either kind: main isn't touched, so nothing runs after
+    // landing and nothing is installed (#1190, desk/hub/landing/named_copy.rs); it goes straight to check.
+    let it = item(&w, &project, "Header jumps");
+    let after_runs = if row.onto.is_empty() { row.after } else { After::Nothing };
+    if !row.onto.is_empty() {
+        w.advance(31 * 60_000);
+        tick(&w);
+        w.settle();
+        assert_eq!(read(&after), "", "{row:?}: no step after landing on another branch");
+        assert!(fake.started().is_empty(), "{row:?}: no install of the app from another branch");
+    }
+    match after_runs {
+        After::Nothing => {}
+        After::Each => assert_eq!(read(&after), "a\n", "{row:?}: its step ran as it landed: {it}"),
+        After::Batch => {
+            let f = &it["finish"];
+            assert_eq!((it["state"].as_str(), f["step"].as_str(), f["steps_wait"].as_bool()), (Some("finishing"), Some("queued"), Some(true)), "{row:?}: waits in the batch: {it}");
+            assert_eq!(read(&after), "", "{row:?}: nothing ran as it landed");
+            w.advance(31 * 60_000);
+            tick(&w);
+            w.settle();
+            w.advance(1000);
+            assert_eq!(read(&after), "a\n", "{row:?}: the batch ran once, by itself");
+        }
+        After::App => {
+            assert_eq!((it["state"].as_str(), it["finish"]["step"].as_str()), (Some("finishing"), Some("queued")), "{row:?}: waits for the app's install: {it}");
+            let commit = it["finish"]["commit"].as_str().unwrap_or("").to_string();
+            w.advance(31 * 60_000);
+            tick(&w);
+            assert_eq!(fake.started().len(), 1, "{row:?}: the app's install started by itself: {}", item(&w, &project, "Header jumps"));
+            fake.runs(&commit);
+            tick(&w);
+        }
+    }
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!(it["state"], "to_check", "{row:?}: {it}");
+    if !row.onto.is_empty() {
+        assert_eq!(it["committed_on"], row.onto, "{row:?}: {it}");
+    }
+    tick(&w);
+    w.settle();
+    if matches!(after_runs, After::Each | After::Batch) {
+        assert_eq!(read(&after), "a\n", "{row:?}: its steps ran once, never again");
+    }
+
+    // Nothing of Cue's own install, on another project's Desk.
+    if row.source == Source::Other {
+        nothing_of_cues_own(&w, &project, &fake, row);
+    }
+
+    // Looks right closes it.
+    w.hub().desk_looks_right(&id).unwrap_or_else(|e| panic!("{row:?}: Looks right refused: {e}"));
+    w.settle();
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!(it["state"], "done", "{row:?}: {it}");
+    assert!(!Path::new(&copy).exists(), "{row:?}: its copy is gone");
+    if !row.onto.is_empty() {
+        assert_eq!(git(&dir, &["rev-parse", "main"]), main, "{row:?}: main untouched to the end");
+    }
+}
+
+/// On an ordinary project's Desk: no app install started, due or shown, and none of the app's own steps on its
+/// screen or in what it runs.
+fn nothing_of_cues_own(w: &World, project: &str, fake: &Fake, row: Row) {
+    assert!(fake.started().is_empty(), "{row:?}: the app's install never started: {:?}", fake.started());
+    let snap = w.snapshot().0;
+    assert_eq!(snap["desk"]["install_at"].as_u64().unwrap_or(0), 0, "{row:?}: no app install due");
+    assert!(snap["desk"]["install_due"].as_object().is_none_or(|m| m.is_empty()), "{row:?}: {}", snap["desk"]["install_due"]);
+    let d = desk(w, project);
+    let shown: Value = d["lands"].clone();
+    assert!(!shown.to_string().contains("app:"), "{row:?}: the app's own steps on its screen: {shown}");
+    let plan = w.hub().desk_lands_plan(project).unwrap_or_default();
+    assert!(!plan.to_string().contains("app:"), "{row:?}: the app's own steps in what it runs: {plan}");
+}
+
+/// One test per row, named after it.
+macro_rules! rows {
+    ($($name:ident: $source:ident, $onto:expr, $check:expr, $after:ident, $commits:expr;)*) => {
+        $(
+            #[test]
+            fn $name() {
+                story(Row { source: Source::$source, onto: $onto, check: $check, after: After::$after, commits: $commits });
+            }
+        )*
+    };
+}
+
+// name:                          source  line    check  after    holder commits
+rows! {
+    other_main_nothing:               Other, "",     false, Nothing, false;
+    other_main_check_nothing:         Other, "",     true,  Nothing, false;
+    other_main_each:                  Other, "",     false, Each,    false;
+    other_main_check_each:            Other, "",     true,  Each,    false;
+    other_main_batch:                 Other, "",     false, Batch,   false;
+    other_main_check_batch:           Other, "",     true,  Batch,   false;
+    other_main_committed_each:        Other, "",     false, Each,    true;
+    other_branch_nothing:             Other, BRANCH, false, Nothing, false;
+    other_branch_check_nothing:       Other, BRANCH, true,  Nothing, false;
+    other_branch_each:                Other, BRANCH, false, Each,    false;
+    other_branch_batch:               Other, BRANCH, false, Batch,   false;
+    other_branch_committed_nothing:   Other, BRANCH, false, Nothing, true;
+    other_branch_committed_batch:     Other, BRANCH, true,  Batch,   true;
+    cue_main_nothing:                 Cue,   "",     false, Nothing, false;
+    cue_main_check_nothing:           Cue,   "",     true,  Nothing, false;
+    cue_main_each:                    Cue,   "",     false, Each,    false;
+    cue_main_batch:                   Cue,   "",     false, Batch,   false;
+    cue_main_app:                     Cue,   "",     false, App,     false;
+    cue_main_check_app:               Cue,   "",     true,  App,     false;
+    cue_main_committed_app:           Cue,   "",     false, App,     true;
+    cue_branch_nothing:               Cue,   BRANCH, false, Nothing, false;
+    cue_branch_each:                  Cue,   BRANCH, false, Each,    false;
+    cue_branch_app:                   Cue,   BRANCH, false, App,     false;
+    cue_branch_committed_nothing:     Cue,   BRANCH, true,  Nothing, true;
+}
