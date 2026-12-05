@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 361 |
 | Lock-graph edges | 72 |
 | Spawn sites | 104 |
-| External calls: fs / db / process / notify / login / socket | 677 / 478 / 84 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 684 / 478 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -583,7 +583,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (677)
+### fs (684)
 
 | In | Call | Times |
 |---|---|---|
@@ -723,6 +723,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/stale_index.rs::stale_files` | Path::is_file | 1 |
 | `desk/hub/landing/tree_files.rs::check_steps_on` | create_dir_all | 1 |
 | `desk/hub/landing/tree_files.rs::check_steps_on` | remove_dir_all | 1 |
+| `desk/hub/landing/tree_files.rs::clear_build_folders` | read_dir | 1 |
+| `desk/hub/landing/tree_files.rs::clear_build_folders` | remove_dir_all | 1 |
+| `desk/hub/landing/tree_files.rs::clear_build_folders` | symlink_metadata | 1 |
 | `desk/hub/landing/tree_files.rs::clear_build_leftovers` | File::open | 1 |
 | `desk/hub/landing/tree_files.rs::clear_build_leftovers` | File::try_lock | 1 |
 | `desk/hub/landing/tree_files.rs::clear_build_leftovers` | Path::is_dir | 1 |
@@ -745,9 +748,13 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/tree_files.rs::link_addon` | symlink_metadata | 1 |
 | `desk/hub/landing/tree_files.rs::link_shared` | Path::exists | 1 |
 | `desk/hub/landing/tree_files.rs::link_shared` | create_dir_all | 1 |
+| `desk/hub/landing/tree_files.rs::link_shared` | read_link | 1 |
+| `desk/hub/landing/tree_files.rs::link_shared` | remove_file | 1 |
 | `desk/hub/landing/tree_files.rs::link_shared` | symlink_metadata | 1 |
 | `desk/hub/landing/tree_files.rs::not_its_own` | Path::exists | 1 |
 | `desk/hub/landing/tree_files.rs::prepare` | create_dir_all | 1 |
+| `desk/hub/landing/tree_files.rs::remove` | read_link | 1 |
+| `desk/hub/landing/tree_files.rs::remove` | remove_dir_all | 1 |
 | `desk/hub/landing/tree_files.rs::snapshot` | remove_file | 1 |
 | `desk/hub/landing/tree_files.rs::take_away` | Path::exists | 1 |
 | `desk/hub/landing/tree_files.rs::take_away` | remove_dir_all | 1 |
