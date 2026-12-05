@@ -26,9 +26,13 @@ fn reply_busy(st: &Store, sid: &str) -> bool {
 #[derive(Default)]
 pub(crate) struct Gate {
     lock: Mutex<()>,
-    /// Tickets of the messages waiting, in the order they came; the first in line is the one that may take the lock.
-    line: Mutex<std::collections::VecDeque<u64>>,
+    /// Tickets of the messages waiting, each with whether it's yours, in the order they go: yours in the order they
+    /// came, ahead of Cue's (#1344); the first in line is the one that may take the lock.
+    line: Mutex<std::collections::VecDeque<(u64, bool)>>,
     next: std::sync::atomic::AtomicU64,
+    /// The one holding it is starting its session again (hosted.rs `wake_hosted`), which may wait its turn among
+    /// other starts: those behind it wait on, never failing for the time that takes (#1344).
+    starting: std::sync::atomic::AtomicBool,
 }
 
 impl std::ops::Deref for Gate {
@@ -40,22 +44,41 @@ impl std::ops::Deref for Gate {
 
 impl Gate {
     /// Its line, changed by `f`, the line's lock let go before this returns (never held while the gate is waited on).
-    fn in_line<R>(&self, f: impl FnOnce(&mut std::collections::VecDeque<u64>) -> R) -> R {
+    fn in_line<R>(&self, f: impl FnOnce(&mut std::collections::VecDeque<(u64, bool)>) -> R) -> R {
         let mut line = crate::locking::lock(&self.line, "typing gate line");
         f(&mut line)
     }
+
+    /// Marks it as starting its session again until what this returns is dropped (see `starting`).
+    pub(super) fn starting(&self) -> Starting<'_> {
+        self.starting.store(true, std::sync::atomic::Ordering::SeqCst);
+        Starting(self)
+    }
 }
 
-/// This session's typing turn (see Hub::typing), in the order the messages came, or an error once the one before has
-/// held it for TURN_WAIT.
-pub(super) fn wait_turn(gate: &Gate) -> Result<std::sync::MutexGuard<'_, ()>, String> {
+/// A gate's holder starting its session again (Gate::starting), until dropped.
+pub(super) struct Starting<'a>(&'a Gate);
+
+impl Drop for Starting<'_> {
+    fn drop(&mut self) {
+        self.0.starting.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// This session's typing turn (see Hub::typing), or an error once the one before has held it for TURN_WAIT. `yours`:
+/// a message of yours, which goes in the order yours came and ahead of Cue's (or another session's) waiting (#1344).
+pub(super) fn wait_turn(gate: &Gate, yours: bool) -> Result<std::sync::MutexGuard<'_, ()>, String> {
     let ticket = gate.next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    gate.in_line(|l| l.push_back(ticket));
+    gate.in_line(|l| {
+        // Yours goes after the last of yours waiting, ahead of Cue's; Cue's at the end.
+        let at = if yours { l.iter().rposition(|(_, y)| *y).map_or(0, |i| i + 1) } else { l.len() };
+        l.insert(at, (ticket, yours));
+    });
     // A loop of its own rather than clock::within: the lock lint follows the gate out of a plain return.
-    let until = mono_ms() + TURN_WAIT_MS;
+    let mut until = mono_ms() + TURN_WAIT_MS;
     loop {
         // Only the first in line tries: a later message never slips in ahead of one that waits.
-        let first = gate.in_line(|l| l.front() == Some(&ticket));
+        let first = gate.in_line(|l| l.front().map(|(t, _)| *t) == Some(ticket));
         if first {
             match gate.try_lock() {
                 Ok(g) => {
@@ -69,9 +92,14 @@ pub(super) fn wait_turn(gate: &Gate) -> Result<std::sync::MutexGuard<'_, ()>, St
                 Err(std::sync::TryLockError::WouldBlock) => {}
             }
         }
+        // The one before is starting the session again (perhaps waiting its turn among other starts): that's
+        // progress, not a stuck message, so the wait goes on.
+        if gate.starting.load(std::sync::atomic::Ordering::SeqCst) {
+            until = mono_ms() + TURN_WAIT_MS;
+        }
         if mono_ms() >= until {
-            gate.in_line(|l| l.retain(|t| *t != ticket));
-            return Err("the message before this one is still being typed into its terminal (stuck?): try again in a moment".into());
+            gate.in_line(|l| l.retain(|(t, _)| *t != ticket));
+            return Err("the message before this one is still on its way to it (stuck?): try again in a moment".into());
         }
         crate::clock::sleep_ms(if first { 100 } else { 20 });
     }
@@ -134,7 +162,7 @@ impl Hub {
         }
         // One message at a time into a session: another being typed into it goes first (see Hub::typing).
         let gate = self.typing_gate(&sid);
-        let _typing = wait_turn(&gate)?;
+        let _typing = wait_turn(&gate, true)?;
         self.set_later(&sid, false); // you replied: decided
         let t0 = now_ms();
         let saved = crate::uploads::save(images)?;
@@ -339,8 +367,13 @@ impl Hub {
         });
         // One message at a time into a session: another being typed into it goes first (see Hub::typing).
         let gate = self.typing_gate(session_id);
-        let sent = wait_turn(&gate).and_then(|_typing| {
+        // Yours goes ahead of Cue's waiting (#1344).
+        let sent = wait_turn(&gate, matches!(said, Said::You)).and_then(|_typing| {
             crate::send_timing::step(session_id, "gate");
+            // Cue's notice to a resting session doesn't start it: it reads it when it next starts (#1344).
+            if let Some(held) = match said { Said::Cue(kind) if !now => self.hold_notice(session_id, typed, kind), _ => None } {
+                return Ok(held);
+            }
             self.send_in_turn(session_id, typed, saved, now, None)
         });
         crate::send_timing::returned(session_id, &sent);
@@ -360,7 +393,7 @@ impl Hub {
     #[cfg(test)]
     pub(crate) fn send_with_meanwhile(&self, session_id: &str, typed: &str, meanwhile: impl FnOnce()) -> Result<String, String> {
         let gate = self.typing_gate(session_id);
-        let _typing = wait_turn(&gate)?;
+        let _typing = wait_turn(&gate, true)?;
         let seen = self.read(|st| Self::send_state(st, session_id))?;
         meanwhile();
         self.send_as_seen(session_id, typed, vec![], false, seen, None)
@@ -554,7 +587,7 @@ impl Hub {
 
     fn send_held_gated(&self, session_id: &str, now: bool, failed: &mut Vec<(String, String)>) -> Result<String, String> {
         let gate = self.typing_gate(session_id);
-        let _typing = wait_turn(&gate)?;
+        let _typing = wait_turn(&gate, true)?;
         *failed = self.desk_fresh_held(session_id);
         let h = self.write(|st| crate::desk::hub::lead::held_yours_first(st, session_id)).ok_or("nothing kept for it")?;
         let saved = h.images.iter().map(|p| crate::uploads::Saved { path: p.clone(), mime: crate::uploads::mime_of(p).into() }).collect();
@@ -788,13 +821,13 @@ mod tests {
     #[test]
     fn a_message_waits_its_turn_but_not_for_good() {
         let gate = std::sync::Arc::new(Gate::default());
-        assert!(wait_turn(&gate).is_ok(), "free: at once");
+        assert!(wait_turn(&gate, true).is_ok(), "free: at once");
         // Held a moment by the one before: it gets its turn.
         let g2 = gate.clone();
-        let held = std::thread::spawn(move || { let _g = wait_turn(&g2).unwrap(); std::thread::sleep(std::time::Duration::from_millis(300)); });
+        let held = std::thread::spawn(move || { let _g = wait_turn(&g2, true).unwrap(); std::thread::sleep(std::time::Duration::from_millis(300)); });
         std::thread::sleep(std::time::Duration::from_millis(50));
         let t = std::time::Instant::now();
-        assert!(wait_turn(&gate).is_ok());
+        assert!(wait_turn(&gate, true).is_ok());
         assert!(t.elapsed() >= std::time::Duration::from_millis(200));
         held.join().unwrap();
     }
@@ -805,12 +838,12 @@ mod tests {
     fn messages_waiting_their_turn_go_in_the_order_they_came() {
         let gate = std::sync::Arc::new(Gate::default());
         let order = std::sync::Arc::new(Mutex::new(Vec::new()));
-        let first = wait_turn(&gate).unwrap();
+        let first = wait_turn(&gate, true).unwrap();
         let mut waiting = vec![];
         for n in 0..6 {
             let (g, o) = (gate.clone(), order.clone());
             waiting.push(std::thread::spawn(move || {
-                let _turn = wait_turn(&g).unwrap();
+                let _turn = wait_turn(&g, true).unwrap();
                 o.lock().unwrap().push(n);
                 std::thread::sleep(std::time::Duration::from_millis(30));
             }));
@@ -824,6 +857,59 @@ mod tests {
         }
         assert_eq!(*order.lock().unwrap(), [0, 1, 2, 3, 4, 5]);
         assert!(turn_if_free(&gate).is_some(), "free again once all went");
+    }
+
+    /// #1344: a message of yours waiting goes ahead of Cue's waiting, and yours keep their order among themselves.
+    #[test]
+    fn yours_go_ahead_of_cues_waiting() {
+        let gate = std::sync::Arc::new(Gate::default());
+        let order = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let first = wait_turn(&gate, true).unwrap();
+        let mut waiting = vec![];
+        for (n, yours) in [("cue1", false), ("cue2", false), ("you1", true), ("cue3", false), ("you2", true)] {
+            let (g, o) = (gate.clone(), order.clone());
+            waiting.push(std::thread::spawn(move || {
+                let _turn = wait_turn(&g, yours).unwrap();
+                o.lock().unwrap().push(n);
+            }));
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        drop(first);
+        for t in waiting {
+            t.join().unwrap();
+        }
+        assert_eq!(*order.lock().unwrap(), ["you1", "you2", "cue1", "cue2", "cue3"]);
+    }
+
+    /// #1344: a message behind one that is starting its session again waits on, past TURN_WAIT; behind one that
+    /// isn't, it fails as before. Both threads read one frozen fake clock, which the holder moves past TURN_WAIT.
+    #[test]
+    fn a_message_behind_a_start_waits_on() {
+        let held_for = |starting: bool| {
+            let gate = std::sync::Arc::new(Gate::default());
+            let fake = crate::clock::fake::Fake::frozen(1_000_000);
+            let (g2, f2) = (gate.clone(), fake.clone());
+            let (held, release) = std::sync::mpsc::channel::<()>();
+            let holder = std::thread::spawn(move || {
+                let _turn = wait_turn(&g2, true).unwrap();
+                let _starting = starting.then(|| g2.starting());
+                held.send(()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                f2.advance(TURN_WAIT_MS + 15_000);
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            });
+            release.recv().unwrap();
+            fake.install();
+            let got = wait_turn(&gate, true).is_ok();
+            let waited = mono_ms();
+            crate::clock::fake::Fake::uninstall();
+            holder.join().unwrap();
+            assert!(!gate.starting.load(std::sync::atomic::Ordering::SeqCst), "no longer starting once dropped");
+            (got, waited)
+        };
+        let (got, waited) = held_for(true);
+        assert!(got && waited > TURN_WAIT_MS, "waited {waited}ms and got its turn");
+        assert!(!held_for(false).0, "behind a stuck one (not starting) it still fails");
     }
 
     #[test]

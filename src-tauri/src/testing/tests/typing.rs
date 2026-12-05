@@ -266,7 +266,7 @@ fn a_message_behind_one_stuck_typing_gives_up_after_the_gate_wait() {
     w.terminal.wait_hung();
     let r = w.send_to("a", "second");
     assert_eq!(r["ok"], false);
-    assert!(detail(&r).starts_with("the message before this one is still being typed"), "{r}");
+    assert!(detail(&r).starts_with("the message before this one is still on its way"), "{r}");
     release.store(true, Ordering::SeqCst);
     assert_eq!(first.join().unwrap()["ok"], true);
 }

@@ -49,6 +49,11 @@ to = "send timing"
 reason = "send_timing.rs notes each step of a send (handed to a hosted session) while the send holds its typing gate; send timing is a leaf, held only to note a time or take an entry out, never across a write to its log"
 
 [[lock_order]]
+from = "typing gate"
+to = "typing gates"
+reason = "hub/hosted.rs wake_hosted, under a send's typing gate, looks up that session's gate (Hub::typing_gate) to mark it starting (#1344); typing gates is a leaf, held only to find or add one entry, and no gate is ever taken while it's held"
+
+[[lock_order]]
 from = "the hub's store"
 to = "desk: lands undos"
 reason = "desk/hub/lead/lands.rs undo_ids lists a Desk's changes that can still be undone while desk_view reads the store; desk: lands undos is a leaf, held only to copy or drop entries, never across a config read"

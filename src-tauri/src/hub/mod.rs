@@ -55,6 +55,7 @@ mod peer_sends;
 mod picking_up;
 pub(crate) mod ports;
 mod projects;
+pub(crate) mod quiet;
 mod quitting;
 mod redraw;
 mod resuming;
@@ -130,6 +131,11 @@ pub(crate) struct Store {
     /// A paused hosted session Cue started again for a message (`wake_hosted`), until it takes it: the process it
     /// started. It ending, or not taking the message within `hosted::WAKE_LIMIT_MS`, means it didn't wake (#857).
     hosted_waking: HashMap<String, i32>,
+    /// Hosted sessions Cue is starting again for a message, and when it began (quiet.rs): only a few at once.
+    start_slots: HashMap<String, u64>,
+    /// Cue's notices to a resting hosted session, in order, with their kind (quiet.rs): it isn't woken for them;
+    /// they go after the next message that reaches it.
+    notices_later: HashMap<String, Vec<(String, crate::sessions::Kind)>>,
     /// A resting hosted session Cue started again for another session's message (peer_sends.rs), until it takes it:
     /// each message handed it meanwhile, whose (the sender's id, its SendMessage call) and what it said. Not taken in
     /// time, or its process ending first, none of them went.
