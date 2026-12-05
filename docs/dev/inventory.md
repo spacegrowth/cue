@@ -16,7 +16,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 210 (3 sync) |
-| Lock declarations (static or field) | 144 |
+| Lock declarations (static or field) | 145 |
 | Lock acquisitions | 361 |
 | Lock-graph edges | 72 |
 | Spawn sites | 104 |
@@ -270,6 +270,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `desk/hub/landing/full_run_kit.rs::LOOKS` | `std::sync::Mutex<Vec<(String,u64,bool)>>` | "full run looks" (2 sites) |
 | `desk/hub/landing/full_run_script.rs::ScriptRunner.runs` | `Mutex<HashMap<String,Run>>` | "full runs" (6 sites) |
 | `desk/hub/landing/full_run_script.rs::ONE` | `std::sync::OnceLock<Arc<ScriptRunner>>` | — |
+| `desk/hub/landing/lands_on.rs::HELD` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,std::sync::Arc<std::sync::Mutex<()>>>>>` | — |
 | `desk/hub/landing/now_line.rs::LIVE` | `std::sync::Mutex<Vec<Live>>` | "landing now" (3 sites) |
 | `desk/hub/landing/now_line.rs::FULL` | `std::sync::Mutex<Vec<(String,Line)>>` | "landing full run" (2 sites) |
 | `desk/hub/lead/lands.rs::U` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,Applied>>>` | — |
@@ -698,8 +699,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/land_keep.rs::no_link` | symlink_metadata | 1 |
 | `desk/hub/landing/land_keep.rs::read_own` | OpenOptions::new | 1 |
 | `desk/hub/landing/land_keep.rs::write_own` | OpenOptions::new | 1 |
-| `desk/hub/landing/lands_on.rs::relay` | Path::exists | 1 |
-| `desk/hub/landing/lands_on.rs::relay` | create_dir_all | 1 |
+| `desk/hub/landing/lands_on.rs::with_relay` | Path::exists | 1 |
+| `desk/hub/landing/lands_on.rs::with_relay` | create_dir_all | 1 |
 | `desk/hub/landing/main_line.rs::in_progress` | Path::exists | 1 |
 | `desk/hub/landing/main_line.rs::same_dir` | canonicalize | 2 |
 | `desk/hub/landing/named_copy.rs::cue_of_addon` | canonicalize | 2 |

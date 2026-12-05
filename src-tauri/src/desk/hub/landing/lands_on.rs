@@ -104,17 +104,22 @@ pub(crate) fn link_env(cmd: &mut std::process::Command) {
     cmd.env("GIT_SSH_COMMAND", ssh).env("GIT_SSH_VARIANT", "simple");
 }
 
-/// The copy of Desk `desk`'s project kept in Cue's folder here, that work goes through between machines: made bare the
-/// first time.
-fn relay(desk: &str) -> Result<String, String> {
+/// The copy of Desk `desk`'s project kept in Cue's folder here, that work goes through between machines (made bare the
+/// first time), given to `f` while it's held: one start or landing at a time passes refs through it, so sessions
+/// starting at once and an item landing queue up instead of failing on `refs/cue/landed/<main>` moving under them
+/// (#1356). Each holds it only to fetch and send refs, never while a landing's steps run.
+fn with_relay<T>(desk: &str, f: impl FnOnce(&str) -> Result<T, String>) -> Result<T, String> {
+    static HELD: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<std::sync::Mutex<()>>>>> = std::sync::OnceLock::new();
     let name: String = desk.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
     let dir = crate::server::cue_dir().join("relay").join(format!("{name}.git"));
     let path = dir.to_string_lossy().to_string();
+    let one = HELD.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()).entry(path.clone()).or_default().clone();
+    let _held = one.lock().unwrap_or_else(|e| e.into_inner());
     if !dir.join("HEAD").exists() {
         std::fs::create_dir_all(&dir).map_err(|e| format!("Cue couldn't make its copy for sending work between machines: {e}"))?;
         crate::desk::hub::landing::git::git_said("", &path, &[], &["init", "-q", "--bare"])?;
     }
-    Ok(path)
+    f(&path)
 }
 
 impl Hub {
@@ -177,12 +182,13 @@ impl Hub {
         if p.machine == machine {
             return Ok(None);
         }
-        let relay = relay(repo.map_or(desk, |r| r.project.as_str()))?;
         let landed = landed_ref(&p.onto);
         let from = url_of(&p.machine, &p.folder)?;
-        self.link_git(&relay, &["fetch", "-q", "--no-tags", &from, &format!("+refs/heads/{}:{landed}", p.onto)]).map_err(|e| format!("Cue couldn't read main on {}: {e}", shown(&p.machine)))?;
         let to = url_of(machine, folder)?;
-        self.link_git(&relay, &["push", "-q", "--no-verify", &to, &format!("+{landed}:{landed}")]).map_err(|e| format!("Cue couldn't send main to {}: {e}", shown(machine)))?;
+        with_relay(repo.map_or(desk, |r| r.project.as_str()), |relay| {
+            self.link_git(relay, &["fetch", "-q", "--no-tags", &from, &format!("+refs/heads/{}:{landed}", p.onto)]).map_err(|e| format!("Cue couldn't read main on {}: {e}", shown(&p.machine)))?;
+            self.link_git(relay, &["push", "-q", "--no-verify", &to, &format!("+{landed}:{landed}")]).map_err(|e| format!("Cue couldn't send main to {}: {e}", shown(machine)))
+        })?;
         // Its own main moves up too, only when that's a plain step forward that touches nobody's work: not checked out
         // (the ref alone), or checked out with nothing changed in the folder.
         let d = if machine.is_empty() { crate::safe_git::sh_quote(folder) } else { crate::machines::remote_dir(folder) };
@@ -307,12 +313,13 @@ exit 0"#,
     /// The landing itself: the work sent to the landing machine, then the script there.
     fn land_there_run(&self, it: &DeskItem, r: &RemoteWork, p: &Place) -> Result<Landed, String> {
         let id = it.id.as_str();
-        let relay = relay(&it.project)?;
         let from = url_of(&r.machine, &r.folder)?;
         let kept = format!("refs/cue/item/{id}");
-        self.link_git(&relay, &["fetch", "-q", "--no-tags", &from, &format!("+refs/heads/{}:{kept}", r.branch)]).map_err(|e| format!("Cue couldn't read {} on {}: {e}", r.branch, shown(&r.machine)))?;
         let to = url_of(&p.machine, &p.folder)?;
-        self.link_git(&relay, &["push", "-q", "--no-verify", &to, &format!("+{kept}:{}", item_ref(id))]).map_err(|e| format!("Cue couldn't send its work to {}: {e}", shown(&p.machine)))?;
+        with_relay(&it.project, |relay| {
+            self.link_git(relay, &["fetch", "-q", "--no-tags", &from, &format!("+refs/heads/{}:{kept}", r.branch)]).map_err(|e| format!("Cue couldn't read {} on {}: {e}", r.branch, shown(&r.machine)))?;
+            self.link_git(relay, &["push", "-q", "--no-verify", &to, &format!("+{kept}:{}", item_ref(id))]).map_err(|e| format!("Cue couldn't send its work to {}: {e}", shown(&p.machine)))
+        })?;
         // As its answer at DONE says (#1333).
         let l = self.item_landing(id, &it.project, "", &it.way);
         let plain = |on: bool, steps: &[String]| -> Vec<String> { if on { steps.iter().filter(|s| !crate::desk::lands::app_step(s)).cloned().collect() } else { vec![] } };
