@@ -332,14 +332,19 @@ impl Hub {
     /// Send `typed` (and images already saved) to a session, as `said` says whose it is. Mid-turn, to an agent Cue
     /// types into: Cue keeps it and sends it when the turn ends (see `held`), unless `now`.
     pub(crate) fn send_saved(&self, session_id: &str, typed: &str, saved: Vec<crate::uploads::Saved>, now: bool, said: Said) -> Result<String, String> {
+        crate::send_timing::begin(session_id, if matches!(said, Said::You) { "you" } else { "cue" });
         self.write(|st| match said {
             Said::Cue(kind) => st.sessions.cue_says(typed, kind),
             Said::You => st.sessions.you_say(typed),
         });
         // One message at a time into a session: another being typed into it goes first (see Hub::typing).
         let gate = self.typing_gate(session_id);
-        let _typing = wait_turn(&gate)?;
-        self.send_in_turn(session_id, typed, saved, now, None)
+        let sent = wait_turn(&gate).and_then(|_typing| {
+            crate::send_timing::step(session_id, "gate");
+            self.send_in_turn(session_id, typed, saved, now, None)
+        });
+        crate::send_timing::returned(session_id, &sent);
+        sent
     }
 
     /// `send_saved` once it holds the session's typing gate. `held`: the kept message this is (send_held), which
@@ -415,6 +420,7 @@ impl Hub {
         let t0 = reply.unwrap_or_else(now_ms);
         let direct = self.send_direct(session_id, text, saved, now);
         let via = if direct { "the session directly".to_string() } else { self.keys().type_into(&origin, &format!("{apart}{}", crate::uploads::with_paths(typed, &self.images_there(session_id, &origin, saved)?)))? };
+        crate::send_timing::step(session_id, "handed");
         // At its prompt it should take this (the agent reports a new turn once it submits: Claude's
         // UserPromptSubmit, Pi's agent_start); if not, Enter once more, then flag it.
         let mut submitted = busy || (direct && reply.is_none()) || self.took(session_id, &origin, typed, cmd_before, t0);

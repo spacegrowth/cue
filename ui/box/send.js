@@ -79,7 +79,7 @@ async function boxHeldImages(paths) {
 const boxToSession = (sid, o = {}) => (typed, images) => {
   const said = o.about ? `${o.about}${typed || "(a picture)"}` : typed;
   insSent(sid, said, !!o.now);
-  return invoke("send_to_session", { sessionId: sid, text: said, images, now: !!o.now });
+  return invoke("send_to_session", { sessionId: sid, text: said, images, now: !!o.now, pressedMs: Date.now() });
 };
 /**
  * Send what's in box `key` to `target` ({ sid } for a session, so the guards look at it; {} for the Desk's lead or an
