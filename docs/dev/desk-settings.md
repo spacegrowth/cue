@@ -68,3 +68,15 @@ its proposed changes ("once it's on main → run my steps: make docs") and the D
 message prints the copy to paste), `settings_the_lead_and_the_header_name_every_choice_the_same` when the lead says a
 choice differently, and `desk-setting-words.spec.mjs` when the window does. A new setting or choice gets its words
 there and nowhere else.
+
+## When a saved choice can't run (#1336)
+
+Reading a Desk's setting (`lands::of_in`) puts the default in place of a saved choice that can't run there: one the
+folder rules out (an own copy where there's no git repository), a pair that can't go together (Merge in the shared
+folder, a pull request off an own copy, "I commit it" anywhere but the shared folder), your own steps picked with none
+saved, or Cue's build, install and restart on a Desk that isn't Cue's own source. `lands::kept_off`
+(`desk/lands_kept.rs`) says each in one line: what was saved, what runs instead, and why. Settings shows the lines
+above its rows and on every tab (`desk_view`'s `kept`, ui/lands.js `landsKeptHtml`), and the lead's `<desk>` block
+reads them as "Not as saved: …". A new quiet replacement in `of_in` gets its reason in `why_not` there. The
+combinations table's row `other_main_cues_install_saved_says_it_cant_run_and_lands_without_it` follows such a Desk to
+closed; `desk-setting-kept.spec.mjs` checks the window.

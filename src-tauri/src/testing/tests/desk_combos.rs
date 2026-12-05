@@ -347,6 +347,51 @@ fn the_apps_install_changed_off_while_it_waits_still_installs_it() {
     assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
 }
 
+/// A saved choice that can't run where the Desk is (#1336, step 7 of docs/reviews/desk-settings-review.md): Cue's own
+/// build, install and restart saved after landing on an ordinary project (as an old build or a hand-edited settings
+/// file could leave it; Settings refuses it). Settings and the lead say in one line what was saved, what runs instead
+/// and why, and the item lands as the rest of the setting says: nothing after it, nothing of Cue's own.
+#[test]
+fn other_main_cues_install_saved_says_it_cant_run_and_lands_without_it() {
+    let row = Row { source: Source::Other, onto: "", check: false, after: After::Nothing, commits: false };
+    let w = World::new();
+    let fake = Arc::new(Fake::default());
+    w.hub().desk_set_installer(fake.clone());
+    let home = w.home().to_path_buf();
+    let (checked, after) = (home.join("checked").to_string_lossy().to_string(), home.join("after").to_string_lossy().to_string());
+    let (dir, project, id, h) = set_up(&w, row, lands_of(row, &checked, &after));
+    crate::config::update("project.lands", |c| {
+        let mut map = c.pointer("/project/lands").cloned()?;
+        map[&project]["after"] = json!("command");
+        map[&project]["after_steps"] = json!(["[Build] app:build", "[Install] app:install", "[Restart] app:restart"]);
+        Some(map)
+    })
+    .unwrap();
+    w.advance(3000);
+    tick(&w);
+    w.settle();
+
+    // Settings: one line, what was saved, what runs instead, and why.
+    let kept = desk(&w, &project)["lands"]["kept"].clone();
+    let lines: Vec<&str> = kept.as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    assert_eq!(lines.len(), 1, "one line for what can't run: {kept}");
+    assert!(lines[0].contains("You saved Cue's build, install and restart after landing") && lines[0].contains("this folder isn't Cue's own source"), "{}", lines[0]);
+    // The lead reads the same line.
+    let lead = w.hub().desk_lands_line(&project);
+    assert!(lead.contains(&format!("Not as saved: {}", lines[0])), "the lead is told: {lead}");
+
+    // It lands as the rest says: nothing after it, and nothing of Cue's own.
+    let copy = done_in_copy(&w, row, &dir, &project, &id, &h);
+    answer_says(&item(&w, &project, "Header jumps"), row);
+    assert_eq!(git(&dir, &["log", "-1", "--format=%s", "main"]).trim(), format!("Header jumps (#{id})"), "landed on main");
+    after_landing(&w, &fake, &project, row, &after);
+    nothing_of_cues_own(&w, &project, &fake, row);
+    w.hub().desk_looks_right(&id).unwrap();
+    w.settle();
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "done");
+    assert!(!Path::new(&copy).exists(), "its copy is gone");
+}
+
 /// One test per row, named after it.
 macro_rules! rows {
     ($($name:ident: $source:ident, $onto:expr, $check:expr, $after:ident, $commits:expr;)*) => {

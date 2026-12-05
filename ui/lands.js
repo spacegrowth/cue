@@ -511,6 +511,12 @@ const LDP_KIND = { production: "Deploys to production", preview: "Dev or preview
 /** The steps of a Desk's landing that run a script its repository doesn't have. */
 const landsPlanMissing = (v) => (v?.ways || []).flatMap((w) => (w.steps || []).filter((s) => s.missing?.length).map((s) => ({ way: w.name, many: v.ways.length > 1, ...s })));
 /** Over every tab while a step runs a script that isn't there: items won't land till it's changed. */
+/** A saved choice that can't run where this Desk is (#1336): one line each, what was saved, what runs instead and
+ *  why, worded by the Desk (desk/lands_kept.rs). Shown in the calm view and on every tab. */
+function landsKeptHtml(l) {
+  const kept = l?.kept || [];
+  return kept.length ? `<div class="ld-kept" role="status" data-ld-kept>${kept.map((t) => `<div>${esc(t)}</div>`).join("")}</div>` : "";
+}
 function landsPlanWarn() {
   const ms = landsPlanMissing(lands.plan?.v);
   if (!ms.length) return "";
@@ -560,7 +566,7 @@ function landsHtml() {
     const rowsHtml = (l.qa || []).length ? `<div class="ld-intro-calm">How this Desk handles each item you add.</div><div class="ld-qas">${l.qa.map(landsQaRowHtml).join("")}</div>`
       : `<div class="ld-lines">${(l.lines || []).map((t) => `<div class="ld-ln">${esc(t)}</div>`).join("")}</div>`;
     return `<div class="scrim ld-scrim" data-ld="scrim"><div class="sheet ld-dialog ld-calm" role="dialog" aria-labelledby="ld-title">${headHtml}
-      ${rowsHtml}
+      ${landsKeptHtml(l)}${rowsHtml}
       <div class="ld-tell"><textarea class="ld-tell-box" data-text="${esc(key)}" rows="2" placeholder="Something else? Tell the lead…" aria-label="Tell the lead what to change">${esc(draft(key).text)}</textarea><button class="btn primary" data-ld="tell">Send</button></div>
       <div class="ld-all-row"><button class="ld-all" data-ld="all">All settings</button></div></div></div>`;
   }
@@ -583,7 +589,7 @@ function landsHtml() {
     ${headHtml}
     <div class="set-tabs seg ld-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" class="${tab === k ? "on" : ""}" aria-selected="${tab === k}" data-ld-tab="${k}">${t}</button>`).join("")}</div>
     <div class="ld-hint ld-intro">Kept in Cue, not in the project. Save keeps what you changed on every tab.</div>
-    <div class="sheet-body" data-ld-pane="${tab}">${landsPlanWarn()}${pane}</div>${landsFoot()}</div></div>`;
+    <div class="sheet-body" data-ld-pane="${tab}">${landsPlanWarn()}${landsKeptHtml(l)}${pane}</div>${landsFoot()}</div></div>`;
 }
 /** One of the calm view's rows (#1263): its subject, its answer, and Change; opened, its choices under the answer and
  *  Done, which saves them. A choice that sends work off this Mac (to GitHub, or a deploy) asks Yes first, in the row. */

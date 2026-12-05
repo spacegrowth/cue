@@ -159,6 +159,7 @@ src-tauri/src/desk/hub/landing/push_main.rs    rust @land
 src-tauri/src/desk/hub/landing/clear_land.rs   rust desk_clear_land desk_land
 src-tauri/src/desk/lands.rs                    rust @land
 src-tauri/src/desk/lands_lead.rs               rust @land @lead
+src-tauri/src/desk/lands_kept.rs               rust @land @lead
 src-tauri/src/desk/lands_words.rs              rust @land @lead
 src-tauri/src/desk/lands_tests.rs              rust @land
 src-tauri/src/desk/plain.rs                    rust desk_lands desk_lands_on

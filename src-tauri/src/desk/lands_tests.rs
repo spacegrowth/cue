@@ -21,6 +21,34 @@ fn a_new_project_gets_the_defaults_and_a_folder_with_no_repository_works_in_plac
 }
 
 #[test]
+fn a_saved_choice_that_cant_run_here_says_what_runs_instead_and_why() {
+    let saved = |s: Value| json!({ "project": { "lands": { "p": s } } });
+    // All of it runs as saved, or nothing saved: no line.
+    assert!(kept_off(&json!({}), "p", Place::Repo).is_empty());
+    assert!(kept_off(&saved(json!({ "where": "copy", "how": "squash", "check": "none" })), "p", Place::Repo).is_empty());
+    // A pair that can't go together.
+    assert_eq!(kept_off(&saved(json!({ "where": "shared", "how": "merge" })), "p", Place::Repo), vec!["You saved how it gets onto main: a merge. One commit runs instead: \"A merge\" needs each item in its own copy or on a branch."]);
+    assert_eq!(kept_off(&saved(json!({ "where": "branch", "how": "pr" })), "p", Place::Repo), vec!["You saved how it gets onto main: a pull request. One commit runs instead: \"A pull request\" needs each item in its own copy."]);
+    assert_eq!(kept_off(&saved(json!({ "where": "copy", "how": "owner" })), "p", Place::Repo), vec!["You saved where an item works: own copy. Shared folder runs instead: \"I commit it\" works only in the shared folder."]);
+    // The wrong kind of folder.
+    assert_eq!(
+        kept_off(&saved(json!({ "where": "copy", "how": "squash" })), "p", Place::NoRepo),
+        vec![
+            "You saved where an item works: own copy. Shared folder runs instead: this folder isn't a git repository.",
+            "You saved how it gets onto main: one commit. I commit it runs instead: this folder isn't a git repository.",
+        ]
+    );
+    let app = json!({ "after": "command", "after_steps": app_steps() });
+    assert!(kept_off(&saved(app.clone()), "p", Place::Cue).is_empty(), "Cue's own source runs them");
+    assert_eq!(kept_off(&saved(app), "p", Place::Repo), vec!["You saved Cue's build, install and restart after landing. Nothing runs after landing: this folder isn't Cue's own source."]);
+    let mut steps = vec!["make docs".to_string()];
+    steps.extend(app_steps());
+    assert_eq!(kept_off(&saved(json!({ "after": "command", "after_steps": steps })), "p", Place::Repo), vec!["You saved Cue's build, install and restart after landing. Only your other steps run: this folder isn't Cue's own source."]);
+    // Your own steps picked with none saved.
+    assert_eq!(kept_off(&saved(json!({ "check": "command" })), "p", Place::Repo), vec!["You saved check before it lands: yes, run my checks. No, land it runs instead: no steps are saved with it."]);
+}
+
+#[test]
 fn what_cant_be_picked_says_why_in_plain_words() {
     assert_eq!(allowed("where", "branch", Place::Repo), Ok("branch"));
     assert_eq!(allowed("where", "branch", Place::NoRepo), Err("needs a git repository"));
