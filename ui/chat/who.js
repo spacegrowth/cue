@@ -30,6 +30,56 @@ function chatTurnOf(ex, n) {
   for (; i >= 0 && chatFrom(ex[i]) !== "ai"; i--) if (!chatCueAnswer(ex[i])) turn.unshift(i);
   return turn;
 }
+/** The Desk lead's turns (#1338), by thread `ex` (kept while it's the same array): what each reply took in, paired
+ *  first in, first out, as the lead takes them. A message waits in the lead's queue till it's free, so the thread's
+ *  order isn't the lead's: Cue's answer to the lead's lines ("Queued #1332", "#1332 in full") is stamped as the lead's
+ *  turn ends, while a message of yours sent during that turn is taken first. As Claude Code takes them: everything
+ *  that was waiting when its last turn ended, as one; else (it was free) the first to come. Any message its delivery
+ *  record says was taken a while before the reply (mid-turn) goes with that reply too. A reply with nothing waiting
+ *  goes on with the turn before it. Your answers to its asks and messages that never went take no turn.
+ *  { at: reply index → { turn: indexes oldest first, waiting: a message of yours was still waiting behind it },
+ *  next: what its next turn takes }. */
+const chatLeadMemo = new WeakMap();
+/** How long a message waits, with no reply since, before Cue takes it that its turn had nothing to say (the lead's
+ *  turns take seconds; a message of yours kept while it works goes the moment the turn ends). */
+const LEAD_TURN_GAP_MS = 120_000;
+function chatLeadTurns(ex) {
+  const hit = chatLeadMemo.get(ex);
+  if (hit) return hit;
+  const asks = typeof chatAsks === "function" ? chatAsks(ex).asks : new Set();
+  const takenAt = (e) => (e.delivery || []).find((d) => /^taken/.test(d.what || ""))?.at_ms ?? 0;
+  const q = [], at = new Map(), together = new Set();
+  // `prev`: the reply before, by its place in the thread (the thread is in the order Cue saw them).
+  let last = { turn: [], waiting: false }, prev = -1;
+  ex.forEach((e, n) => {
+    if (e.role === "agent") {
+      if (asks.has(n)) return;
+      if (q.length) {
+        // Waiting when its last turn ended (sent before that reply), or taken mid-turn: all of them; else the first.
+        const took = (i) => i < prev || (takenAt(ex[i]) && takenAt(ex[i]) < e.at_ms - 1000);
+        let k = q.findLastIndex(took) + 1;
+        if (!k) k = 1;
+        while (k < q.length && together.has(q[k])) k++;
+        const turn = q.splice(0, k);
+        last = { turn, waiting: q.some((i) => chatFrom(ex[i]) === "you") };
+      }
+      prev = n;
+      at.set(n, last);
+      return;
+    }
+    if (e.decision || e.unsent) return;
+    // A message that got no reply (a turn with nothing to say, or stopped) would pair every reply after it with the
+    // message before its own. One that waited long with no reply since it, and something else comes: whichever turn
+    // took it, it's the one that takes this too, so they go as one (`together`).
+    const before = q.at(-1);
+    if (before > prev && e.at_ms - ex[before].at_ms > LEAD_TURN_GAP_MS) together.add(n);
+    q.push(n);
+  });
+  const waited = q.filter((i) => i < prev);
+  const out = { at, next: waited.length ? waited : q.slice(0, 1) };
+  chatLeadMemo.set(ex, out);
+  return out;
+}
 /** Whether reply `n` of thread `ex` answers a turn Cue started: its turn (chatTurnOf) is all Cue's, by the tags (a
  *  notice, a session's question, another Desk's band…). Such a turn goes to the lead's Activity whole, every reply in
  *  it with it; a turn with any message of yours stays in the chat. */

@@ -88,37 +88,27 @@ function dkNotice(s, e, n, page) {
 function dkNoticeReply(s, ex, n, page) {
   const e = ex[n];
   if (e?.role !== "agent") return null;
+  // What the reply took in, paired as the lead took it (chat/who.js chatLeadTurns, #1338): a message of the thread's
+  // order isn't the lead's. A reply with a message of yours still waiting behind it stays: it may be the one that
+  // answers it.
+  const t = chatLeadTurns(ex).at.get(n), turn = t?.turn || [];
+  if (!turn.length || t.waiting) return null;
   // An answer to a message from another Desk (#1143): the chat's, under that message's band.
-  if (chatTurnOf(ex, n).some((k) => dkFromDesk(s.session_id, ex[k]))) return null;
+  if (turn.some((k) => dkFromDesk(s.session_id, ex[k]))) return null;
   // A new lead's answer to the hand-off that started it (#962): the chat's, under the band, like any reply to you.
-  if (page?.band && chatTurnOf(ex, n).some((k) => page.band(ex[k]))) return null;
-  // In a lead's chat, a turn with any message marked Cue's is decided by the tags (chat/who.js chatTurnOf, #837): one
-  // Cue started is Activity's whole, every reply in it under its last notice, whatever the reply does (its Desk lines
-  // are Activity's rows of their own; lines for you, pictures and buttons drawn there in full, dkNoticeAnswer). Cue's
-  // replies to the lead's own lines ("answer", and "saved": a change saved at once) start no turn: a reply after one goes on with the turn before it.
-  if (page?.you === deskLeadNote) {
-    const turn = chatTurnOf(ex, n);
-    // From the reply before its turn up to it: any of Cue's there (its turn's, or Cue's answers among the replies).
-    let j = n - 1;
-    while (j >= 0 && (chatFrom(ex[j]) === "ai" || chatCueAnswer(ex[j]))) j--;
-    while (j >= 0 && chatFrom(ex[j]) !== "ai") j--;
-    const tagged = ex.slice(j + 1, n).some((x) => chatFrom(x) === "cue");
-    if (tagged) return turn.length && turn.every((k) => chatFrom(ex[k]) === "cue") ? { turn, stays: false, tagged: true } : null;
-  }
-  let i = n - 1;
-  while (i >= 0 && ex[i].role === "agent") i--;
-  const turn = [];
-  for (; i >= 0 && ex[i].role !== "agent"; i--) {
-    if (!dkNotice(s, ex[i], i, page)) return null;
-    turn.unshift(i);
-  }
-  if (!turn.length) return null;
+  if (page?.band && turn.some((k) => page.band(ex[k]))) return null;
+  // A turn of only messages marked Cue's (#837, #1338): Activity's whole, every reply in it under its last notice,
+  // whatever the reply does (its Desk lines are Activity's rows of their own; lines for you, pictures and buttons drawn
+  // there in full, dkNoticeAnswer). The lead's chat holds only your words and its answers to them.
+  if (turn.every((k) => chatFrom(ex[k]) === "cue")) return { turn, stays: false, tagged: true };
+  // Unmarked notices (saved before Cue marked its messages, #836): read by their words, as #816 had them.
+  if (!turn.every((k) => dkNotice(s, ex[k], k, page))) return null;
   // An answer to a session's question (#831): Activity's with the question, whatever it does; your chat holds only
   // your words and the lead's answers to them.
   if (turn.some((i) => typeof deskRelaySplit === "function" && deskRelaySplit(ex[i].text))) return { turn, stays: false };
   const sid = s.session_id, said = addOn.reply(sid, e.text, e.at_ms);
-  const t = dkReplyTake((run) => md(said.text, { runIn: sid, lines: page?.lines || deskLineHtml, run }));
-  return { turn, stays: !!(t.acts || t.forYou || said.after || e.images?.length) };
+  const took = dkReplyTake((run) => md(said.text, { runIn: sid, lines: page?.lines || deskLineHtml, run }));
+  return { turn, stays: !!(took.acts || took.forYou || said.after || e.images?.length) };
 }
 /** The notices of a turn (`turn`: their indexes in `ex`) as one quiet line over the lead's reply that acted on them
  *  (#816): "Cue · Stuck #815 · Queued #812". */
@@ -143,10 +133,15 @@ function dkPlainWords(text) {
     return !k || DK_FOR_YOU.has(k);
   }).map((l) => l.replace(MD_JOIN_G, "\n")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
+/** Lead session `s`'s name, as its Desk shows it (an earlier lead's: its session's name). "" with no session. */
+function dkLeadWho(s) {
+  if (!s) return "";
+  const d = (state.desk?.projects || []).find((x) => deskLead(x)?.sid === s.session_id);
+  return d ? deskLeadName(d) : nameOf(s.session_id, s.project);
+}
 /** The lead's reply `e` to a notice-only turn, under its last notice in Activity (#816): its name, then its words, folded. */
 function dkNoticeAnswer(s, e) {
-  const text = dkPlainWords(addOn.plain(e.text)), d = (state.desk?.projects || []).find((x) => deskLead(x)?.sid === s.session_id);
-  const who = d ? deskLeadName(d) : nameOf(s.session_id, s.project);
+  const text = dkPlainWords(addOn.plain(e.text)), who = dkLeadWho(s);
   // One with more than words (#837: lines for you with their buttons, pictures, an add-on's part): drawn in full as the
   // chat would, its Desk lines left out (they're Activity's rows of their own).
   const said = addOn.reply(s.session_id, e.text, e.at_ms);

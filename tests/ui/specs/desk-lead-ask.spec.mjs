@@ -83,7 +83,8 @@ test("words typed on the push card go to the lead and the card stays open for it
 // #1258, moved by #1286: a change the lead saved at once is one quiet line from Cue, "Done: …", with Undo, in the Desk's
 // Activity, never in the lead's chat (that chat holds only messages between Desks, #1199); nothing waits on you. Undo
 // puts it back (desk_lands_undo) and the line says Undone. A line whose change Cue no longer has (undone, or Cue
-// restarted) offers no Undo. The lead's replies after them stay in its chat: they start no turn of Cue's.
+// restarted) offers no Undo. The lead's replies to your asks for those changes stay in its chat (#1338: one that took
+// only Cue's lines would be Activity's, desk-lead-turns.spec.mjs).
 for (const scheme of ["light", "dark"]) {
   test(`a change saved at once shows Done with Undo in Activity, not the lead's chat, and Undo puts it back (${scheme}) (#1286)`, async ({ page, cue }) => {
     await page.emulateMedia({ colorScheme: scheme });
@@ -96,7 +97,8 @@ for (const scheme of ["light", "dark"]) {
       st.desk.projects.find((d) => d.project === desk).lands_undo = ["lands-ab12"];
       const th = st.sessions.find((s) => s.session_id === "lead").thread, t = Date.now();
       es.forEach((e, n) => th.push({ at_ms: t + n, ...e }));
-    }, [desk, [done(5, "lands-old1"), { role: "agent", text: "Set to five." }, done(2, "lands-ab12"), { role: "agent", text: "Done, two at once now." }]]);
+    }, [desk, [{ role: "you", text: "five at once please" }, { role: "agent", text: "Set to five." }, done(5, "lands-old1"),
+      { role: "you", text: "make it two" }, { role: "agent", text: "Done, two at once now." }, done(2, "lands-ab12")]]);
     const chat = page.locator(".dk-chat");
     await expect(chat.locator(".cv-agent").last().locator(".cv-text")).toHaveText("Done, two at once now.");
     await expect(chat).toContainText("Set to five.");
