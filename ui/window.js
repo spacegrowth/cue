@@ -297,19 +297,23 @@ function askLnOf(e) {
   if (mcp) return { tool, what: tool, head: `Asked to use ${mcp[2].replace(/_/g, " ")} (${mcp[1].replace(/_/g, " ")})`, code: "" };
   return { tool, what: tool, head: ASKLN_HEADS[tool] || `Asked to use ${tool}`, code: "" };
 }
-/** What the lead asks, as a card draws it after "Asked:". A change to how work lands with your
- *  own steps (desk/lands.rs propose: "Change how work lands on cue: check → your own steps: <one> ;; <two>?") is its
- *  plain question ("Change the check step to:") with each step in a code block under it (#1217), a named step's name
+/** A lead's change to how work lands with your own steps, as desk/lands_lead.rs propose words it: the choice named
+ *  as Settings names it (#1335: "yes, run my checks", "run my steps"), or "your own steps" on a card from before. */
+const ASK_STEPS_RE = / → (your own steps|yes, run my checks|run my steps): /;
+/** What the lead asks, as a card draws it after "Asked:". A change to how work lands with your own steps
+ *  ("Change how work lands on cue: check before it lands → yes, run my checks: <one> ;; <two>?") is its plain
+ *  question ("Change the checks to:") with each step in a code block under it (#1217), a named step's name
  *  ("[Build] …") above its command; any other question is its words. */
 function askQHtml(q) {
-  const m = /^Change how work lands on .+?: (.+?) → your own steps: ([\s\S]+?)\??$/.exec(String(q || "").trim());
+  const m = /^Change how work lands on .+?: (.+?) → (your own steps|yes, run my checks|run my steps): ([\s\S]+?)\??$/.exec(String(q || "").trim());
   if (!m) return `<span class="ask-q">${esc(q)}</span>`;
-  const steps = m[2].split(" ;; ").map((s) => s.trim()).filter(Boolean);
+  const steps = m[3].split(" ;; ").map((s) => s.trim()).filter(Boolean);
+  const what = m[2] === "yes, run my checks" ? "checks" : m[2] === "run my steps" ? "steps once it's on main" : `${m[1]} step${steps.length > 1 ? "s" : ""}`;
   const stepHtml = (s) => {
     const n = /^\[([^\]\s][^\]]*)\]\s*([\s\S]*)$/.exec(s);
     return `<div class="ask-step">${n ? `<span class="ask-step-name">${esc(n[1])}</span>` : ""}<pre class="mg-code">${esc(n ? n[2] : s)}</pre></div>`;
   };
-  return `<span class="ask-q">Change the ${esc(m[1])} step${steps.length > 1 ? "s" : ""} to:</span><div class="ask-steps">${steps.map(stepHtml).join("")}</div>`;
+  return `<span class="ask-q">Change the ${esc(what)} to:</span><div class="ask-steps">${steps.map(stepHtml).join("")}</div>`;
 }
 /** An agent entry that's its own words, not an ask line the hub noted. */
 const askLnSaid = (e) => e?.role === "agent" && !askLnOf(e);

@@ -14,7 +14,7 @@ const STEPS = [
   `d="$TMPDIR/cue-landcheck"; git worktree remove --force "$d" 2>/dev/null; git worktree add --detach "$d" HEAD && ln -s "$PWD/node_modules" "$d/node_modules" && node scripts/check-window.mjs "$d"`,
   `[Escape] sh -c 'cd "$1" && node tests/html_escape.test.js' _ "$d" <b>bold</b>; rc=$?; git worktree remove --force "$d"; exit $rc`,
 ];
-const Q = `Change how work lands on cue: check → your own steps: ${STEPS.join(" ;; ")}?`;
+const Q = `Change how work lands on cue: check before it lands → yes, run my checks: ${STEPS.join(" ;; ")}?`;
 
 test("a landing change's steps each sit in a code block under the plain question, asked and answered", async ({ page, cue }) => {
   await cue.open("desk");
@@ -23,7 +23,7 @@ test("a landing change's steps each sit in a code block under the plain question
   await push(page, [{ role: "agent", text: `asked: ${Q}` }]);
   const card = chat.locator(".cv-ask").last();
   const look = async () => {
-    await expect(card.locator(".ask-q")).toHaveText("Change the check steps to:");
+    await expect(card.locator(".ask-q")).toHaveText("Change the checks to:");
     await expect(card.locator(".ask-steps .mg-code")).toHaveText([STEPS[0], STEPS[1].replace("[Escape] ", "")]);
     await expect(card.locator(".ask-step-name")).toHaveText(["Escape"]);
     // Escaped like any card text: the step's <b> is its words, not bold.

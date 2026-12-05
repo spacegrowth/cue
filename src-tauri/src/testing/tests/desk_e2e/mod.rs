@@ -514,7 +514,7 @@ fn bug_1258_a_new_desk_starts_calm_a_mac_only_change_applies_with_undo_and_one_t
     let asked = r.wait(60, |w| card_with(w, deploy).is_some());
     assert!(asked, "the found deploy, set by the lead, isn't asked of you: {:?}\nthe lead heard: {:?}", lands_cards(w), texts_there(&r, &fake));
     let deploy_card = card_with(w, deploy).unwrap();
-    assert!(deploy_card.to_string().contains(&format!("after landing → your own steps: {deploy}?")), "{deploy_card}");
+    assert!(deploy_card.to_string().contains(&format!("once it's on main → run my steps: {deploy}?")), "{deploy_card}");
     assert_eq!(w.snapshot().cards().len(), 1, "a new Desk asked you more than the deploy: {:?}", w.snapshot().cards());
     assert_eq!(view(w)["lands"]["set"]["after"], "nothing", "the deploy saved before your yes");
     // The lead's first reply, as the Desk shows it, is in plain words: no setting's raw name or value.
@@ -587,9 +587,9 @@ fn bug_1258_a_new_desk_starts_calm_a_mac_only_change_applies_with_undo_and_one_t
 
     // 3. Changes that send work off this Mac wait for your Yes, then apply: the push the lead was asked for, and the
     // deploy New Desk found.
-    let push_asked = r.wait(60, |w| card_with(w, "send finished work to GitHub → ask me first?").is_some());
+    let push_asked = r.wait(60, |w| card_with(w, "send it to GitHub → ask me?").is_some());
     assert!(push_asked, "sending work to GitHub wasn't asked: {:?}\nthe lead heard: {:?}", lands_cards(w), texts_there(&r, &fake));
-    let push_card = card_with(w, "send finished work to GitHub → ask me first?").unwrap();
+    let push_card = card_with(w, "send it to GitHub → ask me?").unwrap();
     assert_eq!(push_card["tool_input"]["desk_lands"]["now"], "Then into the project. Nothing goes to GitHub.", "{push_card}");
     assert_eq!(view(w)["lands"]["set"]["push"], "never", "the push saved before your yes");
     yes(w, &push_card);

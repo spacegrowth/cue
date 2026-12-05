@@ -56,3 +56,15 @@ the setting mid-landing.
 "works on Cue's Desk, not on others" (or "on main, not on another branch") gets its row here with its fix.
 
 The table runs with the related tests: `tests/card-tests.map` puts `desk_combos` in the `land` and `install` sets.
+
+## One set of words (#1335)
+
+Each setting's name, its question in Settings, and each choice's label and help live once, in `PARTS` in
+`desk/lands_words.rs` (with `CREW_COMMIT` and `DEPLOY`, the two rows Settings draws from other choices). Settings (`ui/lands.js`
+`ldfPart`) keeps no words of its own: it draws every row from the `parts` `desk_view` sends. The lead's `<desk>` block,
+its proposed changes ("once it's on main → run my steps: make docs") and the Desk's header use the same labels
+(`lands::said`, `choice_said`). The UI harness's fake keeps a copy of the table between markers in
+`tests/ui/fakes/settings.js`; `the_ui_harness_fake_names_every_choice_as_the_table_does` fails when it differs (its
+message prints the copy to paste), `settings_the_lead_and_the_header_name_every_choice_the_same` when the lead says a
+choice differently, and `desk-setting-words.spec.mjs` when the window does. A new setting or choice gets its words
+there and nowhere else.

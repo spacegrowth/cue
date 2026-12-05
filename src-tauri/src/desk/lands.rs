@@ -13,135 +13,9 @@
 
 use serde_json::{json, Map, Value};
 
-/// One choice of a part: its key in config, its words in the window, what it means there, and whether Cue can do it.
-pub struct Choice {
-    pub key: &'static str,
-    pub label: &'static str,
-    pub hint: &'static str,
-    pub ready: bool,
-}
-
-/// One part of the setting: its key, its words, its choices in the order the window shows them.
-pub struct Part {
-    pub key: &'static str,
-    pub label: &'static str,
-    pub choices: &'static [Choice],
-}
-
-const fn c(key: &'static str, label: &'static str, hint: &'static str, ready: bool) -> Choice {
-    Choice { key, label, hint, ready }
-}
-
-/// The parts with choices (items at once is a number: `AT_ONCE`).
-pub const PARTS: &[Part] = &[
-    Part {
-        key: "where",
-        label: "Where an item works",
-        choices: &[
-            c("shared", "Shared folder", "Every session works in the project's own folder. The Desk commits only the item's own files.", true),
-            c("copy", "Own copy", "Each item gets its own copy of the project, cut from main when it starts. Cue makes it and removes it once the item is on main.", true),
-            c("branch", "A branch", "Each item works on its own branch in the project's own folder, one item at a time. Cue makes the branch when the item starts and removes it once the item is on main.", true),
-        ],
-    },
-    Part {
-        key: "how",
-        label: "How it lands",
-        choices: &[
-            c("squash", "One commit per item", "The Desk puts each item on main as one commit, named after the item. One at a time.", true),
-            c("merge", "Merge", "The Desk puts each item on main as a merge commit, named after the item, with the item's own commits kept under it. One at a time.", true),
-            c("pr", "Pull request", "The Desk checks each item, pushes its branch and opens a pull request. It lands once the pull request is merged.", true),
-            c("owner", "You commit", "The Desk commits nothing. A finished item shows its changed files and waits for you.", true),
-        ],
-    },
-    Part {
-        key: "check",
-        label: "Check before landing",
-        choices: &[
-            c("none", "None", "Nothing is run. An item lands and says \"landed, not checked\".", true),
-            c("command", "Your own steps", "Your steps run in order in a clean copy of main plus the item, as in your terminal. The first that fails stops the rest, and nothing reaches main. Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background.", true),
-        ],
-    },
-    Part {
-        key: "after",
-        label: "After landing",
-        choices: &[
-            c("nothing", "Nothing", "Landed is the last step: an item is done when it's on main.", true),
-            c("command", "Your own steps", "Once the item is on main, your steps run in order in the project's main folder, as in your terminal. Start a line with [Name] to name its step. The first that fails stops the rest, and the item waits for you. Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background.", true),
-        ],
-    },
-    // When after landing's own steps run (#1264): as each item lands, or gathered, every item waiting to install,
-    // till you say Install now (or the lead's INSTALL: main), on whichever machine the Desk lands on. Cue's own
-    // source keeps its built-in install, which waits for its own (desk/hub/landing/install.rs).
-    Part {
-        key: "after_when",
-        label: "When after landing's steps run",
-        choices: &[
-            c("each", "As each item lands", "Your steps after landing run as soon as an item is on main.", true),
-            c("queue", "When you say install", "Items on main wait under Waiting to install. Your steps run once for all of them when you tap Install now, or tell the lead to install.", true),
-        ],
-    },
-    Part {
-        key: "push",
-        label: "Send finished work to GitHub",
-        choices: &[
-            c("after", "Right away", "Each finished item goes to GitHub as soon as it lands, without asking, so GitHub and your other computers stay current. Nothing there is ever overwritten.", true),
-            c("ask", "Ask me first", "You're asked first. Sending keeps GitHub and your other computers current.", true),
-            c("never", "Never", "Nothing is sent. GitHub and your other computers get the work only when you push it yourself.", true),
-        ],
-    },
-    // What the Desk's sessions are told of testing in every item's brief (#780; desk/mod.rs `tests_rule`). No words
-    // under it: the labels say it, and the screen stays short enough not to scroll (#447).
-    Part {
-        key: "tests",
-        label: "Tests",
-        choices: &[
-            c("all", "All tests", "", true),
-            c("changed", "Only what changed", "", true),
-            c("changed_full", "Changed, all before done", "", true),
-            c("none", "None", "", true),
-        ],
-    },
-    // When an item queued after another (after:) starts (#808; desk/hub/turn/route.rs `release`): once the one before
-    // has landed (on main, its steps after landing done) or once you've said Looks right on it. No words under it, as
-    // Tests (#447).
-    Part {
-        key: "waits",
-        label: "Items waiting on another start",
-        choices: &[
-            c("landed", "When it lands", "", true),
-            c("checked", "When you've checked it", "", true),
-        ],
-    },
-    // The Desk's crew choices (#943): what its lead and every session it starts do with a crew, unless a session picks
-    // its own in its Crew settings (hub/team/crew_set.rs). Not about landing: the folder never decides them.
-    Part {
-        key: "crew_split",
-        label: "Split work into a crew",
-        choices: &[
-            c("off", "Never", "Each session does its work itself and starts no teammates.", true),
-            c("auto", "When the lead decides", "A session hands a task with independent parts to teammates, one per part, and does small ones itself.", true),
-            c("on", "Always", "Each message to a session is split into its parts, each handed to a teammate of its own.", true),
-        ],
-    },
-    Part {
-        key: "crew_back",
-        label: "When a teammate's work comes back",
-        choices: &[
-            c("auto", "The lead handles it", "A clean review is committed to the teammate's own branch, and findings go back to it by themselves.", true),
-            c("wait", "Ask me", "Every review waits for you.", true),
-        ],
-    },
-    Part {
-        key: "crew_review",
-        label: "Review a teammate's work",
-        choices: &[
-            c("code", "If it changed files", "Only a teammate whose changes Cue sees in a git repository is reviewed.", true),
-            c("always", "Always", "Every finished teammate is reviewed.", true),
-            c("never", "Never", "No review by itself: you review by hand.", true),
-            c("commit", "Never, just commit", "No review: each finished teammate's work is committed to its own branch.", true),
-        ],
-    },
-];
+#[path = "lands_words.rs"]
+mod words;
+pub use words::{choice_said, said, Choice, Part, CREW_COMMIT, DEPLOY, PARTS};
 
 #[path = "lands_crew.rs"]
 mod crew;
@@ -762,17 +636,12 @@ pub fn place_of(folder: &str) -> Place {
     }
 }
 
-/// The short words for each choice in a Desk's header ("Lands: own copy, checked, one commit per item").
-fn short(part: &str, key: &str) -> &'static str {
+/// The short words for each choice in a Desk's header ("Lands: own copy, checked, one commit").
+fn short(part: &str, key: &str) -> String {
     match (part, key) {
-        ("where", "shared") => "shared folder",
-        ("where", "copy") => "own copy",
-        ("how", "squash") => "one commit per item",
-        ("how", "owner") => "you commit",
-        ("how", "pr") => "pull request",
-        ("how", "merge") => "merge",
-        ("check", "none") => "not checked",
-        _ => "checked",
+        ("check", "none") => "not checked".into(),
+        ("check", _) => "checked".into(),
+        _ => choice_said(part, key),
     }
 }
 
@@ -787,22 +656,12 @@ pub fn desk_view(project: &str, folder: &str, asks_project: &str, here: &str) ->
     // Its branch for finished work (#1190) with the rest of the setting: "" for main.
     let mut set = l.to_json();
     set[ONTO] = json!(onto_of(project));
-    let parts: Vec<Value> = PARTS
-        .iter()
-        .map(|p| {
-            let choices: Vec<Value> = p
-                .choices
-                .iter()
-                .map(|c| {
-                    let why = allowed(p.key, c.key, place).err().unwrap_or("");
-                    json!({ "key": c.key, "label": c.label, "hint": c.hint, "ok": why.is_empty(), "why": why })
-                })
-                .collect();
-            json!({ "key": p.key, "label": p.label, "choices": choices, "now": l.get(p.key) })
-        })
-        .collect();
+    let parts: Vec<Value> = PARTS.iter().map(|p| part_json(p, place, l.get(p.key))).collect();
     json!({
         "project": project, "place": place.key(), "set": set, "summary": summary, "parts": parts,
+        // Settings' rows that show saved choices again, in the same table's words (#1335): Who commits crew work, and
+        // Deploy it among Once it's on main's choices.
+        "crew_commit": part_json(&CREW_COMMIT, place, ""), "deploy": { "key": DEPLOY.key, "label": DEPLOY.label, "help": DEPLOY.help },
         // The three plain lines Settings shows (#1258, desk/plain.rs).
         "lines": crate::desk::plain::lines(&l, &onto_of(project), &asks),
         // Settings' five rows (#1263): what each is about and its answer, Change opening its choices.
@@ -812,6 +671,21 @@ pub fn desk_view(project: &str, folder: &str, asks_project: &str, here: &str) ->
         "crew_rounds": { "min": CREW_ROUNDS.0, "max": CREW_ROUNDS.1 },
         "why": if place == Place::NoRepo { NO_REPO_WHY } else { "" },
     })
+}
+
+/// Part `p` as Settings draws it (`desk_view`): its words from the one table, each choice with whether it can be
+/// picked in `place` and why not, and the choice saved now (`now`).
+fn part_json(p: &Part, place: Place, now: &str) -> Value {
+    let choices: Vec<Value> = p
+        .choices
+        .iter()
+        .map(|c| {
+            // Who commits crew work is Review's choices again: what can be picked is Review's to say.
+            let why = if p.key == CREW_COMMIT.key { "" } else { allowed(p.key, c.key, place).err().unwrap_or("") };
+            json!({ "key": c.key, "label": c.label, "help": c.help, "hint": c.hint, "ok": why.is_empty(), "why": why })
+        })
+        .collect();
+    json!({ "key": p.key, "label": p.label, "ask": p.ask, "choices": choices, "now": now })
 }
 
 /// Project `project`'s setting saved from `value` (each part's key, and `at_once`), for its folder in `place`. A choice

@@ -137,11 +137,11 @@ test("a folder that isn't a git repository works in place and its settings say w
   await cue.change((st, why) => {
     const c = (key, label, ok, w = "") => ({ key, label, hint: "", ok, why: w });
     st.desk.projects.find((x) => x.project === "cue").lands = {
-      project: "cue", place: "folder", why, summary: "shared folder, not checked, you commit",
+      project: "cue", place: "folder", why, summary: "shared folder, not checked, I commit it",
       set: { where: "shared", how: "owner", check: "none", after: "nothing", push: "ask", at_once: 3 },
       parts: [
-        { key: "where", label: "Where an item works", now: "shared", choices: [c("shared", "Shared folder", true), c("copy", "Own copy", false, "needs a git repository"), c("branch", "A branch", false, "not yet")] },
-        { key: "how", label: "How it lands", now: "owner", choices: [c("squash", "One commit per item", false, "needs a git repository"), c("pr", "Pull request", false, "not yet"), c("owner", "You commit", true)] },
+        { key: "where", label: "Where an item works", ask: "Each item works in", now: "shared", choices: [c("shared", "Shared folder", true), c("copy", "Own copy", false, "needs a git repository"), c("branch", "A branch", false, "not yet")] },
+        { key: "how", label: "How it gets onto main", ask: "How does it get onto main?", now: "owner", choices: [c("squash", "One commit", false, "needs a git repository"), c("pr", "A pull request", false, "not yet"), c("owner", "I commit it", true)] },
       ],
       at_once: { min: 1, max: 9 }, steps: [],
     };
@@ -149,7 +149,7 @@ test("a folder that isn't a git repository works in place and its settings say w
   await openDesk(page);
   await deskAllSessions(page);
   // Why is on the settings screen; the header has its one line, with one Change (#417).
-  await expect(line(page).locator(".dk-ab-words")).toContainText("lands in shared folder, not checked, you commit");
+  await expect(line(page).locator(".dk-ab-words")).toContainText("lands in shared folder, not checked, I commit it");
   await expect(line(page).locator(".dk-ab-change")).toHaveText("Settings");
   await expect(page.locator(".dk-strip .dk-ab")).toHaveCount(1);
   await deskAllSessions(page);
