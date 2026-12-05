@@ -208,7 +208,7 @@ test("an item that went A, B, then back to A shows A's first stretch once, above
   await expect(chat).not.toContainText("Host before it came back");
   // Each band's time: when the item passed to the next holder.
   const hm = await page.evaluate(() => [5, 2].map((h) => new Date(globalThis.__t - h * 3600e3).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })));
-  await expect(chat.locator(".dk-hoff .dk-hoff-b")).toHaveText([`${hm[0]} · the item passed to a fresh session`, `${hm[1]} · the item passed to a fresh session`]);
+  await expect(chat.locator(".dk-hoff .dk-hoff-b")).toHaveText([`${hm[0]} · the item passed to a fresh session`, `${hm[1]} · the item passed to a fresh session · what you write here goes to it now`]);
   await expect(chat).not.toContainText("Start of the conversation");
 });
 
@@ -228,4 +228,29 @@ test("a Codex holder's chat has no Start of the conversation under the band", as
   await page.waitForTimeout(300);
   await expect(chat.locator(".cv-older")).toHaveCount(0);
   await expect(chat).not.toContainText("Start of the conversation");
+});
+
+// #1339: an item that moved to a fresh session. Its page says where it went and links there, a question asked on it
+// goes to the session that has it now, and the old session's own chat says where the item went.
+test("a moved item's page links to the session that has it now, and your question goes there", async ({ page, cue }) => {
+  const chat = await handedOn(cue, page);
+  const band = chat.locator(".dk-hoff");
+  await expect(band.locator(".dk-hoff-b")).toContainText("what you write here goes to it now");
+  await expect(band.locator('.dk-hoff-a [data-desk-chat-of="fresh"]')).toHaveText("cue-d5-2");
+  await page.locator(".dk-right .foot:not(.held) .composer textarea").fill("Does it open on the second try too?");
+  await page.locator(".dk-right [data-desk-send]").click();
+  await cue.called("desk_item_act", { id: "d5", act: "note", text: "Does it open on the second try too?" });
+  await expect.poll(() => page.evaluate(() => deskOf("cue").decisions.find((c) => c.item_id === "d5" && c.delivery)?.delivery.session_id)).toBe("fresh");
+});
+
+test("the session an item moved off says in its own chat where the item went", async ({ page, cue }) => {
+  await handedOn(cue, page);
+  await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
+  const old = page.locator('.dk-right [data-desk-chat="host"]');
+  const moved = old.locator('.dk-moved[data-moved="d5"]');
+  await expect(moved).toHaveCount(1);
+  await expect(moved.locator(".dk-hoff-a")).toContainText("moved to cue-d5-2");
+  await expect(moved.locator(".dk-hoff-b")).toContainText("what you write on its page goes there now");
+  await moved.locator('[data-desk-chat-of="fresh"]').click();
+  await expect(page.locator('.dk-right [data-desk-chat="fresh"]')).toHaveCount(1);
 });

@@ -38,12 +38,14 @@ const deskEarlierName = (m) => m.name || "The earlier lead";
 
 /** The moss band where the Desk passed from lead `m` to `to` (#962: "Handed off from cue-desk-lead-23 to
  *  cue-desk-lead-24"); its hand-off note a quiet link at its right. */
-function deskEarlierBand(m, to, passed = "") {
-  const a = `${m.handoff ? "Handed off" : "Passed"} from ${deskEarlierName(m)} to ${to}`;
+function deskEarlierBand(m, to, passed = "", toSid = "") {
+  // On an item's page (#1339), the session it went to is a click away.
+  const toHtml = toSid && sessionOf(toSid) ? `<button class="dk-ref" data-desk-chat-of="${esc(toSid)}">${esc(to)}</button>` : esc(to);
+  const aHtml = esc(`${m.handoff ? "Handed off" : "Passed"} from ${deskEarlierName(m)} to `) + toHtml;
   // An item's band (#1147) says the item passed, not the Desk; no time when Cue sent none.
   const say = [m.at_ms ? deskEarlierHm(m.at_ms) : "", passed || `the Desk passed to ${m.handoff ? "a fresh" : "a new"} lead`].filter(Boolean).join(" · ");
   const note = m.note ? `<button class="dk-hoff-note" data-desk-earlier-note="${esc(m.sid)}">Hand-off note</button>` : "";
-  return `<div class="dk-hoff" data-key="hoff:${esc(m.sid)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13"/><path d="m13 7 5 5-5 5"/><path d="M20 5v14"/></svg><div class="dk-hoff-w"><div class="dk-hoff-a">${esc(a)}</div><div class="dk-hoff-b">${esc(say)}</div></div>${note}</div>`;
+  return `<div class="dk-hoff" data-key="hoff:${esc(m.sid)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13"/><path d="m13 7 5 5-5 5"/><path d="M20 5v14"/></svg><div class="dk-hoff-w"><div class="dk-hoff-a">${aHtml}</div><div class="dk-hoff-b">${esc(say)}</div></div>${note}</div>`;
 }
 
 /** How near the Desk passing to a lead Cue's hand-off message to it is (#962): the one that started it. */
@@ -219,6 +221,27 @@ function deskItemOwnFrom(i, sid) {
   return before.length ? deskItemHeldStart(own, before.at(-1)) : 0;
 }
 
+/** Session `sid`'s chat (#1339): where each item it held went on to, at the moment it went: "#12 Header jumps moved
+ *  to cue-12-2", the item and the session that has it now a click away. Cue's own word of the move goes to Activity
+ *  like its other messages, so without this the old chat never says where the item, and your words on its page, went.
+ *  [{ at, html }] for the chat's `extra` rows. */
+function deskMovedOff(d, sid) {
+  const rows = [];
+  for (const i of d?.items || []) {
+    const st = (i.stints || []).filter((x) => x?.sid);
+    st.forEach((x, n) => {
+      const to = st[n + 1];
+      if (x.sid !== sid || x.until == null || !to || to.sid === sid) return;
+      const name = to.sid === i.holder?.sid ? i.holder?.name || nameOf(to.sid, "") : deskItemHeldName(i, to.sid);
+      const whoHtml = sessionOf(to.sid) ? `<button class="dk-ref" data-desk-chat-of="${esc(to.sid)}">${esc(name || "a fresh session")}</button>` : esc(name || "a fresh session");
+      const headHtml = deskAboutBtn(i.id, i, i.title);
+      const html = `<div class="dk-hoff dk-moved" data-key="moved:${esc(i.id)}:${esc(String(x.until))}" data-moved="${esc(i.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13"/><path d="m13 7 5 5-5 5"/><path d="M20 5v14"/></svg><div class="dk-hoff-w"><div class="dk-hoff-a">${headHtml} moved to ${whoHtml}</div><div class="dk-hoff-b">${esc(deskEarlierHm(x.until))} · what you write on its page goes there now</div></div></div>`;
+      rows.push({ at: x.until, html });
+    });
+  }
+  return rows;
+}
+
 /** What goes over item `i`'s holder's (`sid`) own messages in its chat: each earlier holder's messages on it, oldest
  *  first, a band where it passed to the next ("Handed off from cue-1069 to cue-1069-2"). "" with none before. */
 function deskItemEarlierTop(i, sid) {
@@ -236,6 +259,9 @@ function deskItemEarlierTop(i, sid) {
     const rows = msgs.length ? chatHtml(null, s, "claude", false, { refs: deskRefs, dkOut: true, you: deskCueNote, youHead: deskAboutHead, chat: "item", noActs: true }) : "";
     const wait = all ? "" : `<div class="cv-older">Loading ${esc(deskItemHeldName(i, x.sid))}'s messages…</div>`;
     const m = { sid: `${x.sid}:${x.from}`, name: deskItemHeldName(i, x.sid), handoff: true, at_ms: to.from || x.until || 0 };
-    return `<div class="dk-earlier dk-held" data-key="held:${esc(x.sid)}:${x.from}">${wait}${rows}</div>${last ? "" : deskEarlierBand(m, toName, "the item passed to a fresh session")}`;
+    // The band into its holder now (#1339): what you write on the page goes to that session.
+    const passed = to.sid === sid && sid ? "the item passed to a fresh session · what you write here goes to it now" : "the item passed to a fresh session";
+    const bandHtml = last ? "" : deskEarlierBand(m, toName, passed, to.sid);
+    return `<div class="dk-earlier dk-held" data-key="held:${esc(x.sid)}:${x.from}">${wait}${rows}</div>${bandHtml}`;
   }).join("");
 }
