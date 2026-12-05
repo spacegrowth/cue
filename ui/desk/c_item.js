@@ -83,13 +83,13 @@ const deskCHowFolded = (id) => deskCHowFold.get(id) ?? (typeof matchMedia !== "u
  *  #851's D3): it stays there as the chat goes on until you answer. How to check: Where, Do (its steps) and Expect as
  *  its session gave them, else its one line to try; folds to a line (Fold / Open). Nothing to try: one line, why. Pick
  *  one: each option with what it is and Pick. "" when there's nothing to say. */
-function deskCHowTo(i) {
+function deskCHowTo(i, s = null) {
   if (!i || deskBackFor === i.id) return "";
   // A stopped landing (#1142): its bar here, one line and one button that opens to its steps; every step passed, a quiet
   // "Landed ✓" line over whatever else the foot shows.
   const wo = deskWaitsOn(i);
   if (wo.includes("dk-landbar")) return wo;
-  return deskLandedLine(i) + deskCHowBar(i);
+  return deskLandedLine(i, s) + deskCHowBar(i);
 }
 /** deskCHowTo's bar: what to try, or the options to pick. */
 function deskCHowBar(i) {
@@ -289,7 +289,7 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
   // opened from the left has no back (deskChatBack).
   // An item's page: the item's head first, then its session's (#865); what to try at the chat's foot, over the box.
   return item
-    ? `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${deskBack("")}</div>${itemHead}${track}${tabs}<div class="dkn-spm">${main}${tab === "chat" ? deskCHowTo(item) : ""}${strip}${foot}</div></div>`
+    ? `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${deskBack("")}</div>${itemHead}${track}${tabs}<div class="dkn-spm">${main}${tab === "chat" ? deskCHowTo(item, s) : ""}${strip}${foot}</div></div>`
     // Opened from an item (#865): no ‹ back to it, the item list beside it is the way back.
     : `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${from?.kind === "item" ? "" : deskChatBack(from, d)}</div>${head}${track}${tabs}<div class="dkn-spm">${main}${strip}${foot}</div></div>`;
 }

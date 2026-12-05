@@ -980,7 +980,7 @@
  "ui/desk/c_item.js sent": 1,
  "ui/desk/c_item.js strip": 2,
  "ui/desk/c_item.js t": 1,
- "ui/desk/c_item.js tab === \"chat\" ? deskCHowTo(item) : \"\"": 1,
+ "ui/desk/c_item.js tab === \"chat\" ? deskCHowTo(item, s) : \"\"": 1,
  "ui/desk/c_item.js tabs": 4,
  "ui/desk/c_item.js track": 2,
  "ui/desk/c_item.js under": 1,

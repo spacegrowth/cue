@@ -825,15 +825,22 @@ function deskLandBar(i, f, landed, acts, more = "") {
   const links = rest.map(([a, l]) => `<button class="dk-landlnk" data-desk-act="${a}" data-id="${id}">${esc(l)}</button>`).join('<span aria-hidden="true">·</span>');
   return `<div class="dkn-hc dk-landbar" data-desk-land="${id}"><div class="dkn-hct"><span class="dkn-hcc">${esc(cap)}</span>${one}<button class="dkn-hcf" data-desk-act="land_fold" data-id="${id}" aria-expanded="true">Fold ▾</button></div>${deskRanHtml(f)}${links || more ? `<div class="dk-landlnks">${links}${more}</div>` : ""}</div>`;
 }
-/** The quiet line in an item's chat once every step of its landing passed (#1142): "Landed ✓ · checks, commit and push
- *  all passed · 9:06pm"; "" otherwise. */
-function deskLandedLine(i) {
+/** The quiet line in an item's chat once every step of its landing passed (#1142), in plain words (#1328): "Done: on
+ *  main, sent to GitHub and installed · 9:06pm"; "" otherwise. It's news only till the chat moves on: gone once you
+ *  write to its session `s` (sent or on its way) or the session's next turn starts. */
+function deskLandedLine(i, s = null) {
   const ran = i?.finish?.ran || [];
   if (!ran.length || ran.some((r) => !r.ok) || !ran.some((r) => r.step === "commit")) return "";
-  const parts = [...new Set(ran.map((r) => r.step))].map((st) => ({ check: "checks", commit: "commit", push: "push", after: "steps after it", install: "install", review: "review" })[st] || st);
-  const all = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
   const at = Math.max(...ran.map((r) => r.at || 0));
-  return `<div class="dk-landok"><i aria-hidden="true"></i><b>Landed ✓</b><span> · ${esc(all)} ${parts.length > 1 ? "all " : ""}passed${at ? ` · ${esc(clockAt(at))}` : ""}</span></div>`;
+  if (s && at) {
+    if ((s.thread || []).some((e) => e.role === "you" && (e.at_ms || 0) > at)) return "";
+    if (s.state === "working" && (s.since_ms || 0) > at) return "";
+  }
+  if ((deskPending.get(i.id) || []).some((p) => (p.at || 0) > at)) return "";
+  const steps = new Set(ran.map((r) => r.step));
+  const parts = ["on main", steps.has("push") && "sent to GitHub", steps.has("install") && "installed"].filter(Boolean);
+  const all = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  return `<div class="dk-landok"><i aria-hidden="true"></i><b>Done:</b><span> ${esc(all)}${at ? ` · ${esc(clockAt(at))}` : ""}</span></div>`;
 }
 /** Item finish `f`'s landing steps as they ran (#1127), one line each in order: ✓ passed, ✗ failed with the command it
  *  ran and its first error lines. "" when none were kept. */

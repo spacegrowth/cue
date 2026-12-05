@@ -152,7 +152,7 @@ test("a landing stopped on leftover edits already on its branch says so and offe
 test("a stopped landing is a bar at the foot of its chat: one line and one button, opening in place to its steps, the failed command and its error; all passed, a quiet Landed line (#1127, #1142)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  const at = Date.now();
+  const at = Date.now(), since = await page.evaluate((t) => clockAt(t), at);
   const ran = [
     { step: "check", name: "Lint", cmd: "npm run lint", ok: true, at },
     { step: "commit", ok: true, at },
@@ -200,5 +200,16 @@ test("a stopped landing is a bar at the foot of its chat: one line and one butto
   // Every step passed and nothing waits: no bar, a quiet line in the chat.
   await patchItem(cue, "d5", { state: "working", finish: { step: "", at, ran: [{ step: "check", name: "Unit", ok: true, at }, { step: "commit", ok: true, at }, { step: "push", ok: true, at }] } });
   await expect(pane.locator(".dk-landbar")).toHaveCount(0);
-  await expect(pane.locator(".dk-landok")).toContainText("Landed ✓ · checks, commit and push all passed");
+  await expect(pane.locator(".dk-landok")).toHaveText(`Done: on main and sent to GitHub · ${since}`);
+  // In plain words with what else happened (#1328): installed too.
+  await patchItem(cue, "d5", { finish: { step: "", at, ran: [{ step: "commit", ok: true, at }, { step: "install", ok: true, at }] } });
+  await expect(pane.locator(".dk-landok")).toHaveText(`Done: on main and installed · ${since}`);
+  // It goes once you write to its session again...
+  await cue.change((st, t) => { st.sessions.find((x) => x.session_id === "host").thread.push({ at_ms: t + 1000, role: "you", text: "One more thing" }); }, at);
+  await expect(pane.locator(".dk-landok")).toHaveCount(0);
+  await cue.change((st) => { const s = st.sessions.find((x) => x.session_id === "host"); s.thread = s.thread.filter((e) => e.text !== "One more thing"); });
+  await expect(pane.locator(".dk-landok")).toHaveCount(1);
+  // ...or once its session starts working again, and it doesn't come back under its status line.
+  await cue.change((st, t) => { Object.assign(st.sessions.find((x) => x.session_id === "host"), { state: "working", since_ms: t + 2000 }); }, at);
+  await expect(pane.locator(".dk-landok")).toHaveCount(0);
 });
