@@ -66,10 +66,11 @@ impl Sessions {
 
     /// Your message `text` to it, still on its way, has got as far as `step` (#1345: "starting", "received",
     /// "delivered"; #1346: "connection", held while the connection to its machine is down; "queued": handed to it
-    /// mid-turn, which stays whatever the host says after): only ever forward, as the facts come in whatever order (the
-    /// host can say it's delivered before Cue has heard it received it). True when its bubble changed.
+    /// mid-turn, which stays whatever the host says after; #1361: "not_reading", its host says the agent isn't reading
+    /// its input, until all of it goes in): only ever forward, as the facts come in whatever order (the host can say
+    /// it's delivered before Cue has heard it received it). True when its bubble changed.
     pub fn step_to(&mut self, session_id: &str, text: &str, step: &str, what: &str) -> bool {
-        let rank = |s: &str| ["", "waiting", "starting", "connection", "received", "delivered", "queued"].iter().position(|x| *x == s).unwrap_or(0);
+        let rank = |s: &str| ["", "waiting", "starting", "connection", "received", "not_reading", "delivered", "queued"].iter().position(|x| *x == s).unwrap_or(0);
         let Some(s) = self.0.get_mut(session_id) else { return false };
         // As the agent got it (its pictures' paths after the words, a Desk's block before them): the oldest one on its
         // way it is, as `taken` matches it.
@@ -140,6 +141,11 @@ impl Sessions {
     /// The oldest message of yours Cue is still waiting to see taken.
     pub fn first_pending(&self, session_id: &str) -> Option<String> {
         self.0.get(session_id)?.thread.iter().find(|e| e.role == "you" && e.pending).map(|e| e.text.clone())
+    }
+
+    /// Whether a message of yours to it, still on its way, is at `step` (#1361: "not_reading").
+    pub fn pending_at(&self, session_id: &str, step: &str) -> bool {
+        self.0.get(session_id).is_some_and(|s| s.thread.iter().any(|e| e.role == "you" && e.pending && e.step == step))
     }
 
     /// Every message of yours Cue is still waiting to see taken, oldest first.

@@ -187,6 +187,11 @@ impl Driver {
         (self.sink)(&self.session_id(), HostedEvent::Delivered { text: text.to_string() });
     }
 
+    /// Its host says a line to the agent's input isn't going in: the agent isn't reading its input (#1361).
+    pub fn not_reading(&self) {
+        (self.sink)(&self.session_id(), HostedEvent::NotReading);
+    }
+
     pub fn message(&self, text: &str) -> Vec<String> {
         self.speak(|p| p.message(text))
     }

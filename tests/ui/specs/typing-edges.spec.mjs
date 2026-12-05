@@ -117,6 +117,29 @@ test("A message handed to a busy session says Queued and never offers Send again
   await expect(row.locator(".ml-sep")).toHaveCount(0);
 });
 
+test("A message to a session that isn't reading says Cue starts it again, with nothing to press (#1361)", async ({ cue, page }) => {
+  await openCard(page, "n1");
+  await markLastYours(cue, "relay", { pending: true, step: "not_reading" });
+  const row = page.locator(".active-pane .cv-you.pending").last();
+  await expect(row).toContainText("Not reading · Cue starts it again if it stays idle");
+  await expect(row.locator("button")).toHaveCount(0);
+});
+
+test("A message to a session compacting says Compacting · reads it after, and never offers Send again (#1361)", async ({ cue, page }) => {
+  await openCard(page, "n1");
+  await cue.change((st) => { st.sessions.find((x) => x.session_id === "relay").compacting_ms = Date.now(); });
+  const row = page.locator(".active-pane .cv-you.pending").last();
+  for (const step of ["received", "not_reading", "delivered"]) {
+    await markLastYours(cue, "relay", { pending: true, step });
+    await expect(row).toContainText("Compacting · reads it after");
+    await expect(row).not.toContainText("Received");
+    await expect(row.locator("button")).toHaveCount(0);
+  }
+  // Done compacting: where it is again.
+  await cue.change((st) => { st.sessions.find((x) => x.session_id === "relay").compacting_ms = 0; });
+  await expect(row).toContainText("Delivered · waiting for it to read it");
+});
+
 test("A message waiting its turn to start says so, with nothing to stop yet", async ({ cue, page }) => {
   await openCard(page, "n1");
   await markLastYours(cue, "relay", { pending: true, step: "waiting" });

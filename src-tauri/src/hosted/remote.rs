@@ -289,7 +289,12 @@ impl Remote {
                 Some(text) => self.driver.delivered(&text),
                 None => eprintln!("cue: cue-host delivered {msg} to {}, a message Cue no longer knows", self.host_id),
             },
-            What::Note(n) => eprintln!("cue: cue-host on {}: {n}", self.host_id),
+            What::Note(n) => {
+                eprintln!("cue: cue-host on {}: {n}", self.host_id);
+                if not_reading_note(&n) {
+                    self.driver.not_reading();
+                }
+            }
             What::Exited(code) => {
                 self.running.store(false, Ordering::SeqCst);
                 if !self.closing.load(Ordering::SeqCst) {
@@ -298,6 +303,12 @@ impl Remote {
             }
         }
     }
+}
+
+/// Whether a host's note says the agent isn't reading its input (cue-host's server.rs, `Said::Slow`): hosts from
+/// #1345 on write it in these words, so an older host on another machine is understood too.
+fn not_reading_note(note: &str) -> bool {
+    note.ends_with("it isn't reading its input")
 }
 
 /// The messages of yours among `lines`, each once.
@@ -382,5 +393,16 @@ impl Cursor {
         for (host_id, _, _) in Self::claiming(dir, &self.session).into_iter().filter(|(h, _, _)| *h != own) {
             let _ = std::fs::remove_file(dir.join(format!("{host_id}.json")));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The host's own words for a line that isn't going in are read as "not reading"; its other notes aren't (#1361).
+    #[test]
+    fn the_hosts_not_reading_note_is_known() {
+        assert!(super::not_reading_note("a line of 40829 bytes to its input isn't all in after 500 ms: it isn't reading its input"));
+        assert!(!super::not_reading_note("a line to its input went in after 2100 ms"));
+        assert!(!super::not_reading_note("1 message(s) it hadn't read handed to it as it starts"));
     }
 }

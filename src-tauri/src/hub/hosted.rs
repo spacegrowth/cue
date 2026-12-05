@@ -413,6 +413,14 @@ impl Hub {
         let _typing = super::send::wait_turn(&gate, true)?;
         let origin = self.hosted_origin(sid).ok_or("that session is gone")?;
         eprintln!("cue: hosted session {sid}: Send again on a message it was slow to take: starting it again");
+        self.start_again_with_unread(sid, origin, "Send again: Cue started it again")
+    }
+
+    /// Session `sid`'s process closed (its host's inbox with it) and started again on its conversation, what it hadn't
+    /// taken going to the new one, in order, once each, still on its way (the same bubbles); `what`: why, for their
+    /// records. Under its typing gate (the caller holds it). Send again (#1343) and a session that stopped reading its
+    /// input (#1361). Err: it wouldn't start.
+    pub(super) fn start_again_with_unread(&self, sid: &str, origin: Origin, what: &str) -> Result<(), String> {
         self.hosted_for(sid).close(sid);
         // Cue sends them again itself: none left in its host's inbox to go a second time.
         self.ports.hosted.took(sid, None);
@@ -420,7 +428,7 @@ impl Hub {
             st.hosted_waking.remove(sid);
             st.sessions.set_pid(sid, None);
             st.sessions.team_process_ended(sid, crate::clock::now_ms());
-            st.sessions.step_all(sid, "starting", "Send again: Cue started it again");
+            st.sessions.step_all(sid, "starting", what);
             st.sessions.all_pending(sid)
         });
         self.changed();
@@ -552,6 +560,7 @@ impl Hub {
             HostedEvent::Taken { text } => self.hosted_taken(origin, text),
             HostedEvent::Received { text } => self.message_step(&origin.session_id, &text, "received"),
             HostedEvent::Delivered { text } => self.message_step(&origin.session_id, &text, "delivered"),
+            HostedEvent::NotReading => self.not_reading(&origin.session_id),
             HostedEvent::ExternalInput { text } => {
                 if !text.trim().is_empty() {
                     self.hosted_at_work(origin.clone());

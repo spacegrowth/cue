@@ -467,7 +467,8 @@ const noWakeActs = (sid, text) => sid ? `${sendAgainBtn(`data-act="resend" data-
  *  (handed to it mid-turn: it reads it at its next step). Read is it being taken. Cue keeps waiting and closes nothing,
  *  and offers nothing to press meanwhile: Send again is only for a session that has really ended (the message then
  *  says it didn't go, or that the session didn't wake). Its line, as msgLine takes it; null when nothing has said where
- *  it is. */
+ *  it is. Not reading: its host says it isn't taking its input in, and Cue starts it again itself once it's idle a few
+ *  seconds (#1361). A session compacting says so first (thread.js typedQueued). */
 function slowSending(sid, e) {
   // No faint mark before these words (#1345): it read as a gap, and the words say it all.
   if (e?.step === "queued") return { st: "queued", say: "<b>Queued</b> · goes in when it's free", bare: true };
@@ -476,6 +477,7 @@ function slowSending(sid, e) {
     starting: "<b>Starting it</b> · your message goes in once it's up",
     connection: "<b>Waiting for the connection</b> · it goes once, when the connection to its machine is back",
     received: "<b>Received</b> · on its way into the session",
+    not_reading: "<b>Not reading</b> · Cue starts it again if it stays idle",
     delivered: "<b>Delivered</b> · waiting for it to read it",
   }[e?.step];
   return words ? { st: "sending", note: words, bare: true } : null;

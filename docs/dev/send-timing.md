@@ -28,6 +28,8 @@ Each step is timed from the one before it:
 | cue     | Cue took it                                                                     |
 | gate    | its turn to type into that session (another message to it goes first)          |
 | handed  | typed into its terminal, or handed to a session that listens or is hosted      |
+| stuck   | only sometimes: its host said the session isn't reading its input (#1361)      |
+| restarted | only sometimes: Cue started that session again by itself, idle ~10 s after stuck (#1361) |
 | taken   | the session said it took it (its turn began)                                   |
 
 - `from=` is `you` (your box) or `cue` (Cue's own words to a session).

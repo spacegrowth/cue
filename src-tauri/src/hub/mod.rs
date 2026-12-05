@@ -47,6 +47,7 @@ pub(crate) use hand_off_note::{handoff_continue_now, handoff_cue_ahead, handoff_
 mod history;
 pub(crate) mod hosted;
 mod message_step;
+mod not_reading;
 mod kept_history;
 mod live_writes;
 mod log_paths;
@@ -132,6 +133,9 @@ pub(crate) struct Store {
     /// A paused hosted session Cue started again for a message (`wake_hosted`), until it takes it: the process it
     /// started. It ending before it takes the message means it didn't wake (#857); a slow one is waited for (#1345).
     hosted_waking: HashMap<String, i32>,
+    /// When Cue last started a hosted session again by itself because it wasn't reading its input (#1361,
+    /// not_reading.rs): once in a while at most, so one that won't read is never started over and over.
+    not_reading_restarted: HashMap<String, u64>,
     /// Hosted sessions Cue is starting again for a message, and when it began (quiet.rs): only a few at once.
     start_slots: HashMap<String, u64>,
     /// Cue's notices to a resting hosted session, in order, with their kind (quiet.rs): it isn't woken for them;
