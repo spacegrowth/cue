@@ -259,7 +259,19 @@ function deskRemoteLine(i) {
   const r = i?.remote;
   if (!r) return "";
   const mins = (ms) => { const m = Math.max(1, Math.round((now() - ms) / 60000)); return m < 60 ? `${m} min` : ago(ms); };
-  return [r.quiet_since > 0 ? `machine not answering for ${mins(r.quiet_since)}` : "", r.wait ? firstLine(r.wait) : "", r.pushed_at > 0 ? `last pushed ${mins(r.pushed_at)} ago` : r.quiet_since > 0 && !r.wait ? "its work is on the machine, not pushed" : ""].filter(Boolean).join(" · ");
+  const busy = !(r.quiet_since > 0) && r.busy_since > 0 ? `${i.machine || machShort(r.machine) || "its machine"} is busy — can't check right now` : "";
+  return [r.quiet_since > 0 ? `machine not answering for ${mins(r.quiet_since)}` : busy, r.wait ? firstLine(r.wait) : "", r.pushed_at > 0 ? `last pushed ${mins(r.pushed_at)} ago` : r.quiet_since > 0 && !r.wait ? "its work is on the machine, not pushed" : ""].filter(Boolean).join(" · ");
+}
+/** How long a session on a busy machine (#1358) still counts as working with nothing new from it. */
+const DESK_BUSY_STALE_MS = 10 * 60000;
+/** Item `i`'s machine answers but can't run Cue's check (#1358), and its session has shown nothing for a while: Cue
+ *  can't tell how it's doing, and says the machine is busy. While its session shows work, its progress shows as usual. */
+function deskBusyUnseen(i) {
+  if (!(i?.remote?.busy_since > 0) || i.remote.quiet_since > 0) return false;
+  const s = sessionOf(deskHolderSid(i));
+  if (s?.running) return false;
+  const at = Math.max(s?.compacting_ms || 0, s?.doing_ms || 0, s?.since_ms || 0, i.act?.at_ms || 0);
+  return now() - at >= DESK_BUSY_STALE_MS;
 }
 const deskHolderOf = (i) => (!i.holder ? "" : i.holder.kind === "crew" ? `${deskHolderName(i.holder.lead_sid)} → ${i.holder.name}` : i.crew ? `${i.holder.name} → ${i.crew}` : i.holder.name);
 /** A permission's two buttons on the Desk (#426): No, then Allow, side by side on one line. */

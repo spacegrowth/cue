@@ -3,19 +3,63 @@
 
 use std::collections::HashSet;
 
-/// What runs on a machine: the Claude sessions open in a live process there.
+/// What runs on a machine: the Claude sessions open in a live process there. Only the shell's own commands, never
+/// a new process (#1358): on a machine out of processes, a `sed` or `$(…)` that can't start would leave a live
+/// session out of the list, and it would be taken for ended.
 pub(crate) const LIST: &str = r#"c="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 echo "__CUE_LIVE__"
 for f in "$c"/sessions/*.json; do
-  # Claude Code writes these without a final newline, and sed then prints none: one id per line regardless.
-  [ -f "$f" ] && kill -0 "$(basename "$f" .json)" 2>/dev/null && { sed -n 's/.*"sessionId": *"\([^"]*\)".*/\1/p' "$f"; echo; }
+  [ -f "$f" ] || continue
+  p=${f##*/}
+  kill -0 "${p%.json}" 2>/dev/null || continue
+  # Claude Code writes these without a final newline: its last line is read all the same.
+  while IFS= read -r l || [ -n "$l" ]; do
+    case $l in *'"sessionId"'*) i=${l#*'"sessionId"'}; i=${i#*\"}; echo "${i%%\"*}" ;; esac
+  done < "$f"
 done
 exit 0"#;
 
-/// Re-read one machine (blocking: an SSH round trip): the Claude sessions running there (None: it couldn't be
-/// reached).
-pub fn refresh(host: &str) -> Option<HashSet<String>> {
-    crate::machines::run(host, LIST).ok().map(|out| live_of(&out))
+/// What one read of a machine found.
+#[derive(Debug, PartialEq)]
+pub enum Reach {
+    /// It answered: the Claude sessions running there.
+    Live(HashSet<String>),
+    /// It answered but couldn't run the check (out of processes or sessions, #1358): what ssh said.
+    Busy(String),
+    /// It couldn't be reached: the connection refused, the host down or not found, a login it wants.
+    Down,
+}
+
+/// Read one machine (blocking: an SSH round trip): what runs there, or why that couldn't be told.
+pub fn read(host: &str) -> Reach {
+    match crate::machines::run(host, LIST) {
+        Ok(out) => Reach::Live(live_of(&out)),
+        Err(e) if busy(&e) => Reach::Busy(e),
+        Err(_) => Reach::Down,
+    }
+}
+
+/// ssh's words (or the exit code) for a machine that was reached but couldn't start the check: the connection was
+/// there, the session or the process it needed wasn't. Anything else, a refusal or a timeout, is out of reach.
+pub(crate) fn busy(err: &str) -> bool {
+    const BUSY: [&str; 13] = [
+        "administratively prohibited",
+        "open failed",
+        "open refused",
+        "session request failed",
+        "resource temporarily unavailable",
+        "cannot fork",
+        "can't fork",
+        "fork:",
+        "fork failed",
+        "too many",
+        "cannot allocate memory",
+        "kex_exchange_identification",
+        "connection reset by peer",
+    ];
+    let e = err.to_ascii_lowercase();
+    // ssh itself fails with 255; any other code was the machine's shell, so the machine was reached.
+    BUSY.iter().any(|w| e.contains(w)) || e.strip_prefix("exit ").is_some_and(|c| c != "255" && c != "-1")
 }
 
 /// The Claude sessions LIST found running.
@@ -42,4 +86,26 @@ mod tests {
         std::fs::remove_dir_all(&home).ok();
     }
 
+    #[test]
+    fn a_machine_out_of_processes_is_busy_and_one_that_refuses_is_down() {
+        for busy_words in [
+            "channel 0: open failed: administratively prohibited: open failed",
+            "mux_client_request_session: session request failed: Session open refused by peer",
+            "bash: fork: retry: Resource temporarily unavailable",
+            "kex_exchange_identification: read: Connection reset by peer",
+            "exit 1",
+        ] {
+            assert!(busy(busy_words), "{busy_words}");
+        }
+        for down_words in [
+            "ssh: connect to host box port 22: Connection refused",
+            "ssh: connect to host box port 22: Operation timed out",
+            "ssh: connect to host box port 22: Host is down",
+            "ssh: Could not resolve hostname box: nodename nor servname provided, or not known",
+            "box: Permission denied (publickey).",
+            "exit 255",
+        ] {
+            assert!(!busy(down_words), "{down_words}");
+        }
+    }
 }

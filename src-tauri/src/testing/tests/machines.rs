@@ -2,6 +2,7 @@
 //! for a login, answer with garbage, hang, or answer well, played by `FakeSsh`; and when each is read
 //! (remote_poll::Schedule). Hosts are named per test: what Cue keeps about a host lives as long as the process.
 
+use crate::machines::listing::Reach;
 use crate::machines::{self, Machine};
 use crate::remote_poll::Schedule;
 use crate::testing::{FakeSsh, World, RUNS_IT};
@@ -137,19 +138,26 @@ fn a_slow_machine_holds_up_only_its_own_calls() {
 #[test]
 fn an_unreachable_machine_lists_nothing_live_there() {
     let (_w, _ssh, m) = with_machine("unreached");
-    let live = crate::machines::listing::refresh(&m.host);
-    assert_eq!(live, None, "not reached: the sweep must not take its sessions for ended");
+    let live = crate::machines::listing::read(&m.host);
+    assert_eq!(live, Reach::Down, "not reached: the sweep must not take its sessions for ended");
+}
+
+#[test]
+fn a_machine_out_of_sessions_is_busy_not_unreachable() {
+    let (_w, ssh, m) = with_machine("crowded");
+    ssh.host("crowded", "echo 'channel 2: open failed: administratively prohibited: open failed' >&2; exit 255");
+    assert!(matches!(crate::machines::listing::read(&m.host), Reach::Busy(_)), "reached, the check couldn't start there");
 }
 
 #[test]
 fn a_machine_that_answers_says_which_of_its_sessions_are_live_and_garbage_says_none() {
     let (_w, ssh, m) = with_machine("answers");
     ssh.host("answers", "printf '__CUE_LIVE__\\nsess-1\\n\\nsess-2\\n'");
-    let live = crate::machines::listing::refresh(&m.host);
-    assert_eq!(live.unwrap(), ["sess-1".to_string(), "sess-2".to_string()].into_iter().collect());
+    let live = crate::machines::listing::read(&m.host);
+    assert_eq!(live, Reach::Live(["sess-1".to_string(), "sess-2".to_string()].into_iter().collect()));
     ssh.host("answers", "printf '\\001garbage{\\n'");
-    let live = crate::machines::listing::refresh(&m.host);
-    assert_eq!(live, Some(Default::default()), "reached, with nothing live it can name");
+    let live = crate::machines::listing::read(&m.host);
+    assert_eq!(live, Reach::Live(Default::default()), "reached, with nothing live it can name");
 }
 
 /// The times (seconds from the start) `machines` are read over `secs` of 10-second ticks, each read
@@ -208,8 +216,8 @@ fn a_machine_answering_slowly_is_waited_for_then_read_again_on_time() {
     let t0 = Instant::now();
     let ms = vec![(m.name.clone(), true)];
     assert_eq!(s.due(&ms, t0), vec![m.name.clone()]);
-    let live = crate::machines::listing::refresh(&m.host);
-    assert_eq!(live, Some(["slow-1".to_string()].into_iter().collect()));
-    assert_eq!(s.done(&m.name, live.is_some()), None, "a slow answer is still an answer: no change to log");
+    let live = crate::machines::listing::read(&m.host);
+    assert_eq!(live, Reach::Live(["slow-1".to_string()].into_iter().collect()));
+    assert_eq!(s.done(&m.name, live != Reach::Down), None, "a slow answer is still an answer: no change to log");
     assert_eq!(s.due(&ms, t0 + Duration::from_secs(10)).len(), 1, "on its 10 s pace");
 }

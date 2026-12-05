@@ -848,6 +848,7 @@ pub(crate) fn shown_machine(st: &Store, it: &mut DeskItem) {
     }
     if let Some(r) = it.remote.as_mut() {
         r.quiet_since = crate::hub::machine_quiet_since(st, &r.machine).unwrap_or(0);
+        r.busy_since = crate::hub::machine_busy_since(st, &r.machine).unwrap_or(0);
     }
 }
 

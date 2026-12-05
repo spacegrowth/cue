@@ -653,6 +653,35 @@ fn a_holder_on_another_machine_has_its_branch_fetched_here_at_each_stop() {
 }
 
 #[test]
+fn a_machine_too_busy_for_the_check_keeps_its_working_session_and_isnt_called_quiet() {
+    let w = World::new();
+    let ((_, _, _, project, _, h), ssh) = routed_there(&w);
+    let lead = w.hub().desk_lead_sid(&project).unwrap();
+    let before = w.snapshot().session(&h)["state"].clone();
+    // The machine is there, but out of sessions: the check can't start (#1358).
+    ssh.host("box", "echo 'channel 3: open failed: administratively prohibited: open failed' >&2; exit 255");
+    for _ in 0..4 {
+        w.hub().machine_read("box", crate::machines::listing::read("box"));
+        w.advance(10 * 60_000);
+        super::desk_commit::tick(&w);
+    }
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!(it["remote"]["quiet_since"].as_u64(), Some(0), "busy isn't quiet: {it}");
+    assert!(it["remote"]["busy_since"].as_u64().unwrap_or(0) > 0, "{it}");
+    assert_eq!(it["state"].as_str(), Some("working"), "{it}");
+    let s = w.snapshot();
+    assert_eq!(s.session(&h)["state"], before, "its session as Cue last saw it");
+    assert_eq!(s.0["unreachable"], serde_json::json!([]));
+    assert!(told_lead(&w, &lead, "hasn't answered").is_empty(), "40 minutes busy: no ask to wait or move it");
+    // Now really out of reach: not answering, and no longer busy.
+    ssh.unplug("box");
+    w.hub().machine_read("box", crate::machines::listing::read("box"));
+    let it = item(&w, &project, "Header jumps");
+    assert!(it["remote"]["quiet_since"].as_u64().unwrap_or(0) > 0, "{it}");
+    assert_eq!(it["remote"]["busy_since"].as_u64(), Some(0), "{it}");
+}
+
+#[test]
 fn a_machine_quiet_for_half_an_hour_has_the_lead_ask_you_to_wait_or_move_it() {
     let w = World::new();
     let ((_, _, there, project, id, h), ssh) = routed_there(&w);
