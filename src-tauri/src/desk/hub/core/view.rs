@@ -617,12 +617,11 @@ pub(crate) fn holder_folder(st: &Store, it: &DeskItem) -> String {
 }
 
 impl Hub {
-    /// How work lands for item `it`, its holder's folder looked at first if Cue hasn't yet (a short wait, once).
-    /// Call with no lock held.
+    /// How work lands for item `it`: as its answer at DONE says (#1334); with none, its Desk's setting now, its
+    /// holder's folder looked at first if Cue hasn't yet (a short wait, once). Call with no lock held.
     pub(crate) fn item_lands(&self, it: &DeskItem) -> crate::desk::lands::Lands {
         let folder = self.read(|st| holder_folder(st, it));
-        crate::logs::repos::first_look(&folder);
-        crate::desk::lands::lands_of(&it.project, &folder)
+        crate::desk::hub::answer::lands_for(it, &folder)
     }
 }
 

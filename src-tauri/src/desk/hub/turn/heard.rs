@@ -301,7 +301,7 @@ fn dones(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) -> O
     // How each lands, worked out once now and saved on it (#1333): a change to the Desk's settings from here on is
     // for items that finish afterwards.
     for id in &said_done {
-        crate::desk::hub::landing::answer::save_on(st, id, now);
+        crate::desk::hub::answer::save_on(st, id, now);
     }
     checks(st, sid, text, now, fx);
     for id in said_done {

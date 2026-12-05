@@ -129,7 +129,7 @@ impl Hub {
         asked
             .into_iter()
             .filter_map(|(id, project, folder, to, given)| {
-                let l = crate::desk::lands::lands_of(&project, &folder);
+                let l = crate::desk::hub::answer::desk_lands(&project, &folder);
                 if given {
                     return Some((id, folder, to, l.at_once.max(1), false));
                 }
@@ -246,7 +246,7 @@ impl Hub {
         if let Some(it) = it.as_ref().filter(|_| t.in_place) {
             crate::desk::hub::landing::in_place::save_owners(&t.repo, it);
         }
-        let tests = it.as_ref().map_or("all", |i| crate::desk::lands::tests_of(&i.project, &t.repo, t.card_tests));
+        let tests = it.as_ref().map_or("all", |i| crate::desk::hub::answer::desk_tests(&i.project, &t.repo, t.card_tests));
         let mut line = tree_line(&t, tests);
         if kept {
             line.push_str(" It holds this item's work from before it was dropped: read it first (git status, git log).");
@@ -395,7 +395,7 @@ impl Hub {
         // A project set to a branch in the folder itself has one at a time, apart from the copies.
         // Nor while the folder is still on an item's branch nobody works on (put back by the tick first).
         let folder_off = crate::desk::hub::landing::in_place::folder_busy(self, repo);
-        let at_once: HashMap<String, (u32, bool)> = projects.into_iter().map(|p| { let l = crate::desk::lands::lands_of(&p, repo); let n = if l.at == "branch" { (1, true) } else { (l.at_once, false) }; (p, n) }).collect();
+        let at_once: HashMap<String, (u32, bool)> = projects.into_iter().map(|p| { let l = crate::desk::hub::answer::desk_lands(&p, repo); let n = if l.at == "branch" { (1, true) } else { (l.at_once, false) }; (p, n) }).collect();
         let fx = self.write(|st| {
             let mut fx = Effects::default();
             // The oldest waiting whose own project's pool (desk/lands.rs) has room among the repository's copies.
@@ -409,7 +409,7 @@ impl Hub {
             let room = |i: &DeskItem| match at_once.get(crate::desk::hub::landing::other_repo::lands_project(i)).copied() {
                 Some((n, true)) => used_in_place < n && !folder_off,
                 Some((n, false)) => used < n,
-                None => used < crate::desk::lands::lands_known(&i.project, repo).at_once,
+                None => used < crate::desk::hub::answer::desk_lands_known(&i.project, repo).at_once,
             };
             let Some(id) = waiting.into_iter().find(|i| room(i)).map(|i| i.id.clone()) else { return fx };
             let rule = st.desk.item(&id).map(|i| crate::desk::hub::core::desk::rule_of(st, &i.project)).unwrap_or_default();
@@ -704,7 +704,8 @@ impl Hub {
         }
         // Its project lands by pull request: checked, its branch pushed and a pull request opened; it lands when that's
         // merged (desk/hub/landing/pr.rs). Main isn't touched here.
-        if crate::desk::lands::lands_of(crate::desk::hub::landing::other_repo::lands_project(it), &t.repo).how == "pr" {
+        // As its answer at DONE says (#1334).
+        if self.item_landing(id, crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &it.way).how == "pr" {
             self.desk_open_pr(it, t, onto, squash, message);
             return Landed::Done;
         }
@@ -827,7 +828,7 @@ pub(crate) fn copy_wait_line(st: &Store, it: &DeskItem) -> String {
 pub(crate) fn copy_wait(st: &Store, project: &str, repo: &str) -> String {
     let mut held: Vec<String> = st.desk.items.iter().filter(|i| i.tree.as_ref().is_some_and(|t| t.repo == repo)).map(|i| format!("#{}", i.id)).collect();
     held.sort();
-    let at_once = crate::desk::lands::lands_known(project, repo).at_once;
+    let at_once = crate::desk::hub::answer::desk_lands_known(project, repo).at_once;
     format!(
         "waiting for a free copy of its repository on this Mac ({} of {at_once} held, by {}): it starts by itself once one lands or is dropped, or on a new session on another machine ticked for this Desk once one has room",
         held.len(),
@@ -881,7 +882,7 @@ fn claim_tree(st: &mut Store, id: &str, main: &str, at_once: u32, in_place: bool
     // Its copy taken back earlier (TAKE COPY, #347) is kept on its branch: this one's is another.
     let again = if st.desk.kept.iter().any(|k| k.id == id) { "-again" } else { "" };
     // The branch its Desk's finished work goes on (#1190): config is read from memory, fine under the store's lock.
-    let desk_onto = st.desk.item(id).filter(|i| i.remote.is_none()).map(|i| crate::desk::lands::onto_of(crate::desk::hub::landing::other_repo::lands_project(i))).unwrap_or_default();
+    let desk_onto = st.desk.item(id).filter(|i| i.remote.is_none()).map(|i| crate::desk::hub::answer::desk_onto(crate::desk::hub::landing::other_repo::lands_project(i))).unwrap_or_default();
     let it = st.desk.item_mut(id).filter(|i| i.state == "working" && i.tree.is_none())?;
     // A branch the lead named (COPY, #557): that one, kept.
     let (branch, keep, addon_of) = match &it.copy_on {

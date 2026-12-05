@@ -104,26 +104,28 @@ impl Hub {
     /// machine the Desk lands on.
     fn steps_run(&self, desk: &str, ids: &[String]) {
         let items: Vec<DeskItem> = self.read(|st| ids.iter().filter_map(|id| st.desk.item(id)).filter(|i| i.finish.as_ref().is_some_and(|f| f.steps_wait && f.step == "installing")).cloned().collect());
-        let mut groups: Vec<((String, Vec<String>), Vec<String>)> = vec![];
+        let mut groups: Vec<((String, String, Vec<String>), Vec<String>)> = vec![];
         for it in &items {
             let repo = it.finish.as_ref().map(|f| f.repo.clone()).unwrap_or_default();
             let steps = self.item_landing(&it.id, desk, &repo, &it.way).plain_after();
-            let key = (repo, steps);
+            // Landed on another machine: the one its answer names (#1334).
+            let machine = if repo.is_empty() { self.item_machine(&it.id, desk) } else { String::new() };
+            let key = (repo, machine, steps);
             match groups.iter_mut().find(|(k, _)| *k == key) {
                 Some((_, g)) => g.push(it.id.clone()),
                 None => groups.push((key, vec![it.id.clone()])),
             }
         }
-        for ((repo, steps), group) in groups {
-            self.steps_run_group(desk, &repo, &steps, &group);
+        for ((repo, machine, steps), group) in groups {
+            self.steps_run_group(desk, (&repo, &machine), &steps, &group);
         }
     }
 
-    /// One group's run of `steps`: in `repo` on this Mac, or ("" repo) in the project's folder on the machine `desk`
-    /// lands on.
-    fn steps_run_group(&self, desk: &str, repo: &str, steps: &[String], ids: &[String]) {
+    /// One group's run of `steps`: in `repo` on this Mac, or ("" repo) in the project's folder on `machine`, the one
+    /// its items landed on.
+    fn steps_run_group(&self, desk: &str, (repo, machine): (&str, &str), steps: &[String], ids: &[String]) {
         if repo.is_empty() {
-            let ran = match self.landing_place(desk) {
+            let ran = match self.landing_place_on(desk, machine) {
                 Ok(p) if !p.machine.is_empty() => run_there(&p.machine, &p.folder, steps),
                 Ok(_) => Err("Cue can't tell which folder its steps run in".to_string()),
                 Err(e) => Err(e),

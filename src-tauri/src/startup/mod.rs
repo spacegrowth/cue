@@ -89,7 +89,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     crate::chaos::start();
     // The words Cue keeps out of pushes by itself, worked out ahead on a thread of their own, so no commit or push
     // waits on GitHub for them (desk/hub/landing/found_words.rs).
-    crate::desk::hub::landing::found_words::keep_warm();
+    crate::desk::found_words::keep_warm();
     let hub = Arc::new(Hub::new(Some(app.handle().clone())));
     app.manage(hub.clone());
     quit::on_signals(app.handle().clone());

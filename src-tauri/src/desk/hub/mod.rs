@@ -1,6 +1,8 @@
 //! The Desk's work in the hub: what Cue does for a Desk, by area. Each area adds to `Hub` or works with it; the
 //! window's commands stay in ipc/desk.rs and call in here.
 
+/// How each item lands, worked out once and saved on it: the one place landing reads the Desk's settings (#1333, #1334).
+pub(crate) mod answer;
 pub(crate) mod away;
 pub(crate) mod core;
 pub(crate) mod landing;

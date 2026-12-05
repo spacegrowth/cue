@@ -55,7 +55,7 @@ pub(crate) fn learn(st: &mut Store, desk: &str, machine: &str, f: Fit) {
 /// What item work on Desk `project` runs by way `way`: (to build it, to test it, after landing), as commands. Only
 /// the steps of your own (a command), not the app's built-in ones.
 fn steps(project: &str, way: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
-    let l = crate::desk::lands::lands_of_way(project, "", way);
+    let l = crate::desk::hub::answer::desk_lands_way(project, "", way);
     let own = |on: bool, list: &[String]| -> Vec<String> { if on { list.iter().filter(|s| !crate::desk::lands::app_step(s)).map(|s| crate::desk::lands::step_run(s).to_string()).collect() } else { vec![] } };
     let check = own(l.check == "command", &l.check_steps);
     let (tests, build): (Vec<String>, Vec<String>) = check.into_iter().partition(|c| crate::desk::test_runs::looks_like_tests(c));
@@ -76,7 +76,7 @@ fn programs(commands: &[String]) -> Vec<String> {
 
 /// Every program Desk `desk`'s items may need, by any of its ways: what each place is asked about.
 fn all_programs(desk: &str) -> Vec<String> {
-    let l = crate::desk::lands::lands_of_way(desk, "", "");
+    let l = crate::desk::hub::answer::desk_lands_way(desk, "", "");
     let mut ways = vec![String::new()];
     ways.extend(l.ways.iter().map(|w| w.name.clone()));
     let mut all = Vec::new();
@@ -91,7 +91,7 @@ fn all_programs(desk: &str) -> Vec<String> {
 
 /// Where Desk `desk`'s new items may start ("" for this Mac), in the order you ticked them.
 fn spread(desk: &str) -> Vec<String> {
-    crate::desk::machine_pref::of(desk).spread()
+    crate::desk::hub::answer::desk_machines(desk).spread()
 }
 
 /// Whether Desk `desk` has a choice of places at all: more than one to start on, or a landing machine that isn't

@@ -36,6 +36,11 @@ pub struct Landing {
     pub after_steps: Vec<String>,
     /// When its own steps after landing run: "each" (as it lands) or "queue" (in a batch, #1264).
     pub after_when: String,
+    /// Whether, landed in the app's own source, its steps after landing update the app (its build, install and
+    /// restart among them), as the Desk's settings for the app's source said: work in an add-on is built into the app
+    /// though its folder is another repository (#1334). None: worked out before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updates_app: Option<bool>,
     /// Sent to GitHub: "after" (right away), "ask" or "never".
     pub push: String,
     /// What its page says of it, in plain words.

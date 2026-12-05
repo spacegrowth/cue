@@ -38,11 +38,8 @@ pub(crate) fn default_lands_on(st: &Store, desk: &str) -> String {
     st.desk.spaces.get(desk).map(|d| d.machine.clone()).unwrap_or_default()
 }
 
-/// The machine Desk `desk`'s work lands on ("" for this Mac): yours, when it's still one Cue has, else its folder's.
-pub(crate) fn lands_on(st: &Store, desk: &str) -> String {
-    let picked = crate::desk::machine_pref::of(desk).lands_on.filter(|m| m.is_empty() || crate::machines::get(m).is_some());
-    picked.unwrap_or_else(|| default_lands_on(st, desk))
-}
+/// The machine Desk `desk`'s work lands on now: read through the one answer (desk/hub/answer.rs, #1334).
+pub(crate) use crate::desk::hub::answer::lands_on;
 
 /// Whether Desk `desk`'s work lands on another machine, not this Mac.
 pub(crate) fn lands_elsewhere(st: &Store, desk: &str) -> bool {
@@ -124,11 +121,14 @@ impl Hub {
     /// Where Desk `desk` lands: its landing machine, the project's folder there and its main line. Err: why Cue can't
     /// tell, in plain words. Reads the landing machine when it's another one.
     pub(crate) fn landing_place(&self, desk: &str) -> Result<Place, String> {
-        let (machine, folder) = self.read(|st| {
-            let m = lands_on(st, desk);
-            let f = folder_on(st, desk, &m);
-            (m, f)
-        });
+        let machine = self.read(|st| lands_on(st, desk));
+        self.landing_place_on(desk, &machine)
+    }
+
+    /// `landing_place` on `machine` ("" for this Mac): an item's answer names the machine it lands on (#1334).
+    pub(crate) fn landing_place_on(&self, desk: &str, machine: &str) -> Result<Place, String> {
+        let machine = machine.to_string();
+        let folder = self.read(|st| folder_on(st, desk, &machine));
         if machine.is_empty() {
             let local = folder.or_else(|| self.desk_folder(desk)).ok_or("Cue can't find this Desk's folder here")?;
             let (repo, onto) = main_checkout(&local).filter(|(_, b)| !b.is_empty()).ok_or("this Desk's folder here isn't on a branch")?;
@@ -246,8 +246,9 @@ exit 0"#,
         if it.in_repo.is_some() {
             return false;
         }
-        let Ok(p) = self.landing_place(&it.project) else {
-            if !self.read(|st| lands_elsewhere(st, &it.project)) {
+        // The machine its answer at DONE names (#1334).
+        let Ok(p) = self.item_landing_place(&it.id, &it.project) else {
+            if self.item_machine(&it.id, &it.project).is_empty() {
                 return false;
             }
             self.land_there_stuck(&it.id, "Cue can't read the project on the machine it lands on");

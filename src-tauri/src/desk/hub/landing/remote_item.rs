@@ -249,9 +249,22 @@ impl Hub {
     /// `remote_branch_of`, for an item routed to another repository on this Mac (`repo`, #1182): that repository's main
     /// line here, landed as its own project lands.
     pub(crate) fn remote_branch_for(&self, project: &str, repo: Option<&crate::desk::InRepo>) -> Option<(String, String, String)> {
-        let p = self.landing_place_for(project, repo).ok()?;
+        self.remote_branch_by(project, repo, None)
+    }
+
+    /// `remote_branch_for` for item `id` that said DONE: how it lands and on which machine, as its answer says (#1334).
+    fn remote_branch_by(&self, project: &str, repo: Option<&crate::desk::InRepo>, id: Option<&str>) -> Option<(String, String, String)> {
+        let p = match (id, repo) {
+            (Some(id), None) => self.item_landing_place(id, project).ok()?,
+            _ => self.landing_place_for(project, repo).ok()?,
+        };
         let here = p.machine.is_empty();
-        let l = crate::desk::lands::lands_of(repo.map_or(project, |r| r.project.as_str()), if here { &p.folder } else { "" });
+        let lands_project = repo.map_or(project, |r| r.project.as_str());
+        let folder = if here { p.folder.as_str() } else { "" };
+        let l = match id {
+            Some(id) => self.item_landing(id, lands_project, folder, ""),
+            None => crate::desk::hub::answer::desk_lands(lands_project, folder),
+        };
         if l.how == "owner" || l.how == "pr" {
             return None;
         }
@@ -295,7 +308,7 @@ impl Hub {
         let Some(local) = repo.as_ref().map(|r| r.repo.clone()).or_else(|| self.desk_folder(project)) else { return Ok(folder.to_string()) };
         let lands_project = repo.as_ref().map_or(project, |r| r.project.as_str());
         let Some((repo, onto)) = main_checkout(&local).filter(|(_, b)| !b.is_empty()) else { return Ok(folder.to_string()) };
-        if crate::desk::lands::lands_of(lands_project, &repo).at != "copy" {
+        if crate::desk::hub::answer::desk_lands(lands_project, &repo).at != "copy" {
             return Ok(folder.to_string());
         }
         let Some(there) = remote_of(machine, folder, &onto).or_else(|| remote_of("", &repo, &onto)) else { return Ok(folder.to_string()) };
@@ -317,7 +330,8 @@ impl Hub {
             Some((it.project.clone(), it.in_repo.clone(), s.origin.machine.clone(), s.origin.cwd.clone(), said))
         });
         let Some((project, repo, machine, folder, (said_branch, said_commit))) = found else { return };
-        let Some((onto, remote, _)) = self.remote_branch_for(&project, repo.as_ref()) else { return };
+        // It said DONE: as its answer says (#1334).
+        let Some((onto, remote, _)) = self.remote_branch_by(&project, repo.as_ref(), Some(id)) else { return };
         let r = RemoteWork { machine, folder, branch: format!("desk/{id}"), remote, onto, said_branch, said_commit, ..Default::default() };
         let it = self.desk_saving(|| {
             let it = self.write(|st| {
@@ -829,7 +843,7 @@ pub(crate) fn shown_machine(st: &Store, it: &mut DeskItem) {
     let machine = machine.or_else(|| (unstarted && settled(st, it)).then(|| start_place(st, it).ok().flatten().map(|o| o.machine)).flatten());
     it.machine = machine.as_deref().map(crate::machines::display_name).unwrap_or_default();
     // A Desk spreading its items over several computers (#661): one on this Mac says so too, while it's open.
-    if it.machine.is_empty() && open && (!unstarted || settled(st, it)) && crate::desk::machine_pref::of(&it.project).spread().len() > 1 {
+    if it.machine.is_empty() && open && (!unstarted || settled(st, it)) && crate::desk::hub::answer::desk_machines(&it.project).spread().len() > 1 {
         it.machine = "This Mac".into();
     }
     if let Some(r) = it.remote.as_mut() {

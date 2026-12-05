@@ -30,7 +30,7 @@ pub(crate) async fn connect_agent(app: tauri::AppHandle, hub: State<'_, Arc<Hub>
 #[tauri::command]
 pub(crate) async fn push_words_found() -> Result<serde_json::Value, String> {
     blocking(|| {
-        let f = crate::desk::hub::landing::found_words::found();
+        let f = crate::desk::found_words::found();
         serde_json::json!({ "mine": f.mine, "projects": f.private_names() })
     })
     .await

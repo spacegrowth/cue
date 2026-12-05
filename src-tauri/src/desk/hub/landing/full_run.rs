@@ -372,7 +372,7 @@ impl Hub {
         }
         // Since the last commit that passed, or that failed on tests no item caused: what fails after it is this batch's.
         let mut ask = FullRunAsk { repo: repo.to_string(), at: head.clone(), since: s.good().to_string(), ..Default::default() };
-        let machine = if s.instead.is_empty() { crate::desk::lands::full_run_on(desk) } else { String::new() };
+        let machine = if s.instead.is_empty() { crate::desk::hub::answer::desk_full_run_on(desk) } else { String::new() };
         if !machine.is_empty() {
             let there = self.full_run_place(desk, &machine).and_then(|(host, folder)| {
                 let on = FullRunAsk { machine: machine.clone(), host, folder, ..ask.clone() };
@@ -411,7 +411,7 @@ impl Hub {
     fn full_run_place(&self, desk: &str, machine: &str) -> Result<(String, String), String> {
         let m = crate::machines::get(machine).ok_or(format!("Cue knows no machine named {machine}"))?;
         // What you picked for the Desk first (a file of Cue's, read with the store let go), then its space's.
-        let picked = crate::desk::machine_pref::of(desk).folder(machine).map(str::to_string);
+        let picked = crate::desk::hub::answer::desk_machines(desk).folder(machine).map(str::to_string);
         let folder = picked.or_else(|| self.read(|st| st.desk.spaces.get(desk).and_then(|d| d.machine_folders.get(machine).cloned())));
         let folder = folder.filter(|f| !f.trim().is_empty()).ok_or(format!("the project has no folder on {}", crate::machines::display_name(machine)))?;
         Ok((m.host, folder))

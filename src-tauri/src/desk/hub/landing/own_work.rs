@@ -65,7 +65,8 @@ fn short(sha: &str) -> &str {
 struct Skip {
     copy: Option<(String, String)>,
     others: Vec<(String, String)>,
-    project: String,
+    /// The item, whose answer at DONE says how it lands (#1334).
+    item: DeskItem,
     /// Its lines besides main (`unlanded::item_lines`, #1329): work on them is landed, never merged again.
     lines: Vec<String>,
 }
@@ -77,7 +78,7 @@ impl Skip {
         self.copy.as_ref().is_some_and(is) || self.others.iter().any(is)
     }
     fn by_pr(&self, main: &str) -> bool {
-        crate::desk::lands::lands_of(&self.project, main).how == "pr"
+        crate::desk::hub::answer::lands_for(&self.item, main).how == "pr"
     }
 }
 
@@ -124,7 +125,7 @@ impl Hub {
         let Some(own) = self.read(|st| own_log(st, it)) else { return out };
         let worked = crate::logs::steps::worked_between(&own.log, own.from, own.until);
         let others = self.read(|st| other_copies(st, it));
-        let skip = Skip { copy: it.tree.as_ref().map(|t| (t.path.clone(), t.branch.clone())), others, project: it.project.clone(), lines: crate::desk::hub::landing::unlanded::item_lines(it) };
+        let skip = Skip { copy: it.tree.as_ref().map(|t| (t.path.clone(), t.branch.clone())), others, item: it.clone(), lines: crate::desk::hub::landing::unlanded::item_lines(it) };
         let mut repos: Vec<String> = Vec::new();
         for f in worked.folders.iter().chain(std::iter::once(&own.folder)) {
             worked_in(f, &skip, &mut repos, &mut out);

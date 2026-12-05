@@ -132,7 +132,8 @@ impl Hub {
     /// card in the lead's chat, not while one about this project is open (one push question per project). Not for a
     /// project whose work lands by pull request (main comes from the remote). Run off the install tick's thread.
     pub(crate) fn desk_push_offer(&self, desk: &str, top: &str) {
-        let l = crate::desk::lands::lands_of(desk, top);
+        // A whole Desk's install, not one item's: its setting now.
+        let l = crate::desk::hub::answer::desk_lands(desk, top);
         if l.push == "never" || l.how == "pr" {
             return;
         }
@@ -195,7 +196,7 @@ impl Hub {
             let item = if starts.len() == 1 { starts[0]["item"].as_str().map(str::to_string) } else { None };
             let pushed = if !yes {
                 Err(String::new())
-            } else if crate::desk::lands::lands_of(&desk, &top).push == "never" {
+            } else if crate::desk::hub::answer::desk_lands(&desk, &top).push == "never" {
                 Err("Not pushed: this project is set to never push".to_string())
             } else {
                 h.desk_push_main(&desk, &top)

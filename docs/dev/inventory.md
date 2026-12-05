@@ -261,12 +261,12 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `db/loop_runs.rs::RUN_WRITES` | `std::sync::Mutex<()>` | "loop run writes" (4 sites) |
 | `db/loop_runs.rs::N` | `std::sync::OnceLock<tokio::sync::Notify>` | — |
 | `db/mod.rs::DB` | `Mutex<Option<Connection>>` | "DB" (1 sites) |
+| `desk/found_words.rs::KEPT` | `Mutex<Option<Found>>` | "found words" (3 sites) |
+| `desk/found_words.rs::WORKING` | `Mutex<()>` | "working out found words" (1 sites) |
+| `desk/found_words.rs::EVERYDAY` | `LazyLock<std::collections::HashSet<String>>` | — |
+| `desk/found_words.rs::SEEN` | `LazyLock<Mutex<HashMap<String,(Instant,Option<bool>)>>>` | "repo visibility" (2 sites) |
 | `desk/hub/away/away.rs::SWEEPING` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,u8>>>` | — |
 | `desk/hub/landing/follow_up.rs::SEEN` | `Mutex<Option<HashMap<String,String>>>` | "follow-up tips" (1 sites) |
-| `desk/hub/landing/found_words.rs::KEPT` | `Mutex<Option<Found>>` | "found words" (3 sites) |
-| `desk/hub/landing/found_words.rs::WORKING` | `Mutex<()>` | "working out found words" (1 sites) |
-| `desk/hub/landing/found_words.rs::EVERYDAY` | `LazyLock<std::collections::HashSet<String>>` | — |
-| `desk/hub/landing/found_words.rs::SEEN` | `LazyLock<Mutex<HashMap<String,(Instant,Option<bool>)>>>` | "repo visibility" (2 sites) |
 | `desk/hub/landing/full_run_kit.rs::LOOKS` | `std::sync::Mutex<Vec<(String,u64,bool)>>` | "full run looks" (2 sites) |
 | `desk/hub/landing/full_run_script.rs::ScriptRunner.runs` | `Mutex<HashMap<String,Run>>` | "full runs" (6 sites) |
 | `desk/hub/landing/full_run_script.rs::ONE` | `std::sync::OnceLock<Arc<ScriptRunner>>` | — |
@@ -430,7 +430,7 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "review queue saves" | "DB" |  | `hub/saves.rs::Hub::save_queued_review` → `db/drafts.rs::queue_review` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
 | "review queue saves" | "folder facts" |  | `hub/saves.rs::Hub::save_queued_review` → `db/drafts.rs::queue_review` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "review queue saves" | "the hub's store" |  | `hub/saves.rs::Hub::save_queued_review` → `hub/store_access.rs::Hub::read`, takes it |
-| "the hub's store" | "config in memory" |  | `desk/hub/away/away.rs::Hub::desk_away_set` in a closure hub::store_access::Hub::read runs holding the lock → `desk/hub/away/away.rs::Away::read` → `desk/hub/away/away.rs::saved` → `config.rs::load` → `config/cache.rs::current`, takes it |
+| "the hub's store" | "config in memory" |  | `desk/hub/answer.rs::Hub::landing_work_out` in a closure hub::store_access::Hub::write runs holding the lock → `desk/hub/answer.rs::save_on` → `desk/hub/answer.rs::work_out` → `config.rs::load` → `config/cache.rs::current`, takes it |
 | "the hub's store" | "desk: lands undos" |  | `hub/mod.rs::Hub::build_snapshot` in a closure hub::store_access::Hub::write runs holding the lock → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/core/view.rs::card_view` → `desk/hub/lead/lands.rs::undo_rows` → `desk/hub/lead/lands.rs::undo_ids`, takes it |
 | "the hub's store" | "desk: new Desk hellos" |  | `hub/mod.rs::Hub::build_snapshot` in a closure hub::store_access::Hub::write runs holding the lock → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/lead/mod.rs::hello_shown`, takes it |
 | "the hub's store" | "folder facts" |  | `desk/escalate.rs::Hub::desk_to_user_tick` in a closure hub::store_access::Hub::write runs holding the lock → `desk/escalate.rs::due` → `desk/tell.rs::others_on_repo` → `desk/holds.rs::repo_key` → `logs/repos.rs::repo_root` → `logs/repos.rs::facts` → `logs/repos.rs::Folders::facts`, takes it |
@@ -470,7 +470,7 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "typing gate" | "the hub's store" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/hosted.rs::Hub::hosted_origin` → `hub/store_access.rs::Hub::read`, takes it |
 | "typing gate" | "typing gate line" |  | `hub/send.rs::wait_turn` → `hub/send.rs::Gate::in_line`, takes it |
 | "typing gate" | "typing gates" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/mod.rs::Hub::typing_gate`, takes it |
-| "working out found words" | "found words" |  | `desk/hub/landing/found_words.rs::work_out`, takes it |
+| "working out found words" | "found words" |  | `desk/found_words.rs::work_out`, takes it |
 
 ## External calls under the hub's store
 
@@ -490,8 +490,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `commands.rs::read_folder` | thread::spawn | 1 |
 | `config.rs::watch` | thread::spawn | 1 |
 | `config/mac.rs::Kept::refresh_soon` | thread::spawn | 1 |
-| `desk/hub/landing/found_words.rs::keep_warm` | thread::spawn | 1 |
-| `desk/hub/landing/found_words.rs::visibility` | thread::spawn | 1 |
+| `desk/found_words.rs::keep_warm` | thread::spawn | 1 |
+| `desk/found_words.rs::visibility` | thread::spawn | 1 |
 | `desk/hub/landing/full_run_script.rs::ScriptRunner::start` | thread::spawn | 1 |
 | `desk/hub/landing/lands_on.rs::run_at` | thread::spawn | 1 |
 | `desk/hub/landing/remote_setup.rs::ensure` | thread::spawn | 1 |
@@ -637,6 +637,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/schema.rs::import_old_files` | read_to_string | 2 |
 | `db/schema.rs::import_old_files` | rename | 2 |
 | `db/schema.rs::keep_aside` | rename | 2 |
+| `desk/found_words.rs::claude_account` | read_to_string | 1 |
 | `desk/hub/landing/clear_land.rs::Hub::desk_clear_and_land` | create_dir_all | 1 |
 | `desk/hub/landing/clear_land.rs::Hub::desk_clear_and_land` | write | 1 |
 | `desk/hub/landing/clear_land.rs::same_as_branch` | Path::exists | 1 |
@@ -660,7 +661,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/copies.rs::work_on_main` | Path::exists | 1 |
 | `desk/hub/landing/copy_guard.rs::canon` | canonicalize | 1 |
 | `desk/hub/landing/copy_guard.rs::existing` | Path::is_dir | 1 |
-| `desk/hub/landing/found_words.rs::claude_account` | read_to_string | 1 |
 | `desk/hub/landing/full_run.rs::Hub::full_run_step` | Path::exists | 1 |
 | `desk/hub/landing/full_run_kit.rs::checkout_of` | Path::is_dir | 1 |
 | `desk/hub/landing/full_run_kit.rs::checkout_of` | read_to_string | 1 |
@@ -1615,10 +1615,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `chaos/ssh.rs::end_ssh_children` | /bin/ps | 1 |
 | `chaos/ssh.rs::refused` | /bin/sh | 1 |
 | `commands.rs::read_folder` | (program computed) | 1 |
+| `desk/found_words.rs::gh_public` | (program computed) | 1 |
+| `desk/found_words.rs::mac_full_name` | /usr/bin/id | 1 |
 | `desk/hub/landing/copies.rs::size_kb` | du | 1 |
 | `desk/hub/landing/fit.rs::remotes_here` | git | 1 |
-| `desk/hub/landing/found_words.rs::gh_public` | (program computed) | 1 |
-| `desk/hub/landing/found_words.rs::mac_full_name` | /usr/bin/id | 1 |
 | `desk/hub/landing/full_run_script.rs::here` | (program computed) | 1 |
 | `desk/hub/landing/inventory.rs::blob` | git | 1 |
 | `desk/hub/landing/lands_on.rs::Hub::link_git` | (program computed) | 1 |

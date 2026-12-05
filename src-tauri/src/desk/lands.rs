@@ -653,6 +653,10 @@ pub fn onto_of(project: &str) -> String {
     stored(&crate::config::load(), project).and_then(|s| s.get(ONTO)).and_then(Value::as_str).unwrap_or("").trim().to_string()
 }
 
+/// The names a repository's main line goes by, in the order looked for. The only place they're written: landing
+/// (desk/hub/landing/) asks the repository which it has (`main_line::main_ref`) and never names one itself (#1334).
+pub(crate) const MAIN_NAMES: [&str; 2] = ["main", "master"];
+
 /// `name` as a branch finished work can go on (#1190): git takes it (`git check-ref-format --branch`), it isn't the
 /// main line, and it isn't one of Cue's own item branches (`desk/…`). The name trimmed ("" for main), or why not.
 pub fn onto_ok(name: &str) -> Result<String, String> {
@@ -660,7 +664,7 @@ pub fn onto_ok(name: &str) -> Result<String, String> {
     if name.is_empty() {
         return Ok(String::new());
     }
-    if name == "main" || name == "master" {
+    if MAIN_NAMES.contains(&name) {
         return Err(format!("\"{name}\" is the main line: pick main instead"));
     }
     if name.starts_with("desk/") || name.starts_with("held/") {
@@ -706,12 +710,6 @@ pub enum Check {
     Repo,
     /// Nothing: you picked None, and it lands "not checked".
     Off,
-}
-
-/// The check a landing of `project` in `repo` runs.
-pub fn check_of(project: &str, repo: &str) -> Check {
-    crate::logs::repos::first_look(repo);
-    check_in(&crate::config::load(), project, place_of(repo))
 }
 
 /// The check a landing of `project` in `repo` runs for an item on `way` (desk/ways.rs; "": the Desk's default way).
