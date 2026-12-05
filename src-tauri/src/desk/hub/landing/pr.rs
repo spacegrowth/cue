@@ -224,7 +224,8 @@ impl Hub {
     /// whose pull request was merged: that's on the remote already), once the check before a push passes
     /// (push_check.rs). What happened is kept on the item, a refusal naming each find.
     pub(crate) fn desk_push_after(&self, id: &str, project: &str, top: &str) {
-        let l = crate::desk::lands::lands_of(project, top);
+        // As its answer at DONE says (#1333).
+        let l = self.item_landing(id, project, top, "");
         if l.push != "after" || l.how == "pr" {
             return;
         }

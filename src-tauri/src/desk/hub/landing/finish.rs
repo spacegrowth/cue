@@ -154,7 +154,7 @@ impl Hub {
             return false;
         }
         let project = crate::desk::hub::landing::other_repo::lands_project(&it).to_string();
-        if !(crate::desk::hub::lead::checks::builds_this_cue(&f.repo) && crate::desk::lands::app_source_lands(&project).for_way(&it.way).updates_app()) {
+        if !(crate::desk::hub::lead::checks::builds_this_cue(&f.repo) && self.item_updates_app(id, &project, &it.way)) {
             return false;
         }
         let inst = self.installer();
@@ -542,7 +542,7 @@ impl Hub {
         let (project, way) = self.read(|st| st.desk.item(id).map(|i| (crate::desk::hub::landing::other_repo::lands_project(i).to_string(), i.way.clone()))).unwrap_or_default();
         self.finish_way(id);
         // After landing updates the running app (its built-in steps, desk/lands.rs APP_STEPS) from a main line that's its source.
-        let cue = tops.iter().find(|t| crate::desk::hub::lead::checks::builds_this_cue(t) && crate::desk::lands::app_source_lands(&project).for_way(&way).updates_app());
+        let cue = tops.iter().find(|t| crate::desk::hub::lead::checks::builds_this_cue(t)).filter(|_| self.item_updates_app(id, &project, &way));
         let top = cue.or(tops.first()).cloned().unwrap_or_default();
         // The main line's tip: the folder's HEAD, or, while another item works on its own branch there, the main line it
         // came from (desk/hub/landing/in_place.rs).
@@ -620,7 +620,7 @@ impl Hub {
     /// item's half-done files while that item works on its own branch there. True when it waits, saying so, till the
     /// folder is back. `cue`: `top` is this Cue's source; `way`: the way it lands by, whose steps may run a command.
     fn finish_folder_taken(&self, id: &str, (project, way): (&str, &str), top: &str, head: &str, cue: bool) -> bool {
-        if top.is_empty() || !(cue || crate::desk::lands::lands_of_way(project, top, way).after == "command") {
+        if top.is_empty() || !(cue || self.item_landing(id, project, top, way).after == "command") {
             return false;
         }
         let Some((b, line)) = crate::desk::hub::landing::in_place::on_item_branch(top) else { return false };
@@ -662,7 +662,7 @@ impl Hub {
     fn finish_after_steps(&self, id: &str, project: &str, top: &str, head: &str) -> bool {
         // Those of the way it lands by (desk/ways.rs).
         let way = self.read(|st| st.desk.item(id).map(|i| i.way.clone())).unwrap_or_default();
-        let steps = crate::desk::lands::lands_of_way(project, top, &way).plain_after();
+        let steps = self.item_landing(id, project, top, &way).plain_after();
         if !steps.is_empty() {
             // Beside no placement: checked holding the landing line's claim, and marked running before it's let go.
             let Ok(guard) = Claim::landing(self) else {

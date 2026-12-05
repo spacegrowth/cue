@@ -26,6 +26,22 @@ On another branch no step after landing runs and nothing is installed (#1190): t
 checks the words: Settings' "When an item is done" answer and the settings card promise steps or an install only
 where they run (#1340).
 
+## One answer per item (#1333)
+
+How an item lands is worked out once, as it says DONE (and again on Run again), and saved on it as `landing`
+(`src-tauri/src/desk/model/landing.rs`): whose settings, the app's own source or not, where it works, how it lands,
+the line it lands on, the machine, its way, its check and steps after landing and when they run, and sending to
+GitHub, with the plain words its page shows under "How it lands". `desk/hub/landing/answer.rs` works it out
+(`work_out`, safe under the store's lock) and reads it back (`Hub::item_landing`, `item_check`, `item_updates_app`,
+`item_onto`). A change to the Desk's settings applies to items that finish afterwards.
+
+Read from it so far: the check, the steps after landing (each, in a batch, on another machine), the app's install,
+sending to GitHub after landing, and the line its copy lands on. An item with no answer (it said DONE before answers
+were kept) reads the Desk's setting now, as before. The other look-ups move to it in step 3.
+
+Every row of the table checks the answer (`answer_says`), and `steps_changed_while_it_waits_in_its_batch_…` changes
+the setting mid-landing.
+
 ## The rule
 
 **A new setting isn't done until it has a column in this table, and each of its choices a row.** A bug of the kind

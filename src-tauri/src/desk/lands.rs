@@ -246,11 +246,20 @@ pub enum Place {
 }
 
 impl Place {
-    fn key(self) -> &'static str {
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Place::Cue => "cue",
             Place::Repo => "repo",
             Place::NoRepo => "folder",
+        }
+    }
+
+    /// The place `key` names (`key`'s other way); anything else is a repository.
+    pub(crate) fn of_key(key: &str) -> Place {
+        match key {
+            "cue" => Place::Cue,
+            "folder" => Place::NoRepo,
+            _ => Place::Repo,
         }
     }
 }
@@ -303,6 +312,14 @@ impl Lands {
             "crew_review" => self.crew.review,
             "push" => self.push,
             _ => "",
+        }
+    }
+
+    /// Part `part` set to choice `key` when it's one of the part's choices (desk/hub/landing/answer.rs reads a saved
+    /// answer back so); else left as it is.
+    pub(crate) fn set_named(&mut self, part: &str, key: &str) {
+        if let Some(k) = PARTS.iter().find(|p| p.key == part).and_then(|p| p.choices.iter().find(|c| c.key == key)).map(|c| c.key) {
+            self.set(part, k);
         }
     }
 

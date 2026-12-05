@@ -38,6 +38,8 @@ function deskCItemBar(i, bare = false) {
     // Ready to check: Looks right and Send back are in the Try bar at the chat's foot (#883), so the title has the width.
     : "";
   const see = done ? `<div class="dkn-ibsee">${deskCommitLine(i)}</div>` : "";
+  // How it lands, as worked out when it said done (#1333): kept for it, whatever the Desk's settings say since.
+  const lands = i.landing?.words && ["finishing", "to_check"].includes(i.state) && !backing ? `<div class="dkn-iblands"><b>How it lands</b>${esc(i.landing.words)}</div>` : "";
   const back = backing ? `<div class="dkn-ibback">${deskBackHtml(i.id)}</div>` : "";
   // Queued for its session, which is still on something else: what it waits for and Start now, over that chat.
   const log = deskFinLog(i), ns = bare ? "" : deskNotStarted(i);
@@ -53,7 +55,7 @@ function deskCItemBar(i, bare = false) {
   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
   // box, what it waits for before it starts, a failed build's output. Its words and you'll-see aren't here: what to try
   // is the bar at the chat's foot (deskCHowTo), what it was added with in its Activity.
-  const more = `${see}${kept}${back}${ns}${log ? `<div class="dkn-iblog">${log}</div>` : ""}`;
+  const more = `${see}${lands}${kept}${back}${ns}${log ? `<div class="dkn-iblog">${log}</div>` : ""}`;
   return head + (more ? `<div class="dkn-ib${check ? " check" : ""}">${more}</div>` : "");
 }
 /** Items whose How to check you folded (true) or opened (false) at the chat's foot; unset, it's open, folded at the

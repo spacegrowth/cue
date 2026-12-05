@@ -20,6 +20,8 @@ impl Hub {
             // Its files read for its card before its commit (desk/hub/landing/finish.rs) takes them.
             self.later(0, move |h| {
                 h.desk_check_files(&id);
+                // How it lands, made sure of on disk now the store is let go (#1333).
+                h.landing_settle(&id);
                 h.desk_finish_commit(&id);
             });
         }

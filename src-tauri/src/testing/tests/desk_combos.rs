@@ -71,6 +71,7 @@ fn story(row: Row) {
 
     // Its holder's work, in its own copy, and its DONE.
     let copy = done_in_copy(&w, row, &dir, &project, &id, &h);
+    answer_says(&item(&w, &project, "Header jumps"), row);
 
     // Checked, and landed as one commit on its line, never on main when that's another branch.
     let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
@@ -265,6 +266,85 @@ fn nothing_of_cues_own(w: &World, project: &str, fake: &Fake, row: Row) {
     assert!(!shown.to_string().contains("app:"), "{row:?}: the app's own steps on its screen: {shown}");
     let plan = w.hub().desk_lands_plan(project).unwrap_or_default();
     assert!(!plan.to_string().contains("app:"), "{row:?}: the app's own steps in what it runs: {plan}");
+}
+
+/// Its answer, worked out once at its DONE (#1333): how row `row` lands, saved on the item and said on its page.
+fn answer_says(it: &Value, row: Row) {
+    let a = &it["landing"];
+    assert!(a.is_object(), "{row:?}: no answer saved at its DONE: {it}");
+    assert_eq!(a["app"].as_bool().unwrap_or(false), row.source == Source::Cue, "{row:?}: whose source: {a}");
+    assert_eq!((a["where"].as_str(), a["how"].as_str()), (Some("copy"), Some("squash")), "{row:?}: {a}");
+    assert_eq!(a["onto"].as_str().unwrap_or(""), row.onto, "{row:?}: its line: {a}");
+    assert_eq!(a["check"] == "steps", row.check, "{row:?}: its check: {a}");
+    let after: Vec<&str> = a["after_steps"].as_array().map(|s| s.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    let want: &[&str] = match row.after {
+        After::Nothing => &[],
+        After::Each | After::Batch => &["[Install] echo"],
+        After::App => &["[Build] app:build", "[Install] app:install", "[Restart] app:restart"],
+    };
+    assert_eq!(after.len(), want.len(), "{row:?}: its steps after landing: {a}");
+    assert!(after.iter().zip(want).all(|(s, w)| s.starts_with(w)), "{row:?}: its steps after landing: {a}");
+    assert_eq!(a["after_when"] == "queue", row.after == After::Batch, "{row:?}: {a}");
+    let words = a["words"].as_str().unwrap_or("");
+    assert!(words.starts_with(if row.check { "Checked with " } else { "Not checked" }), "{row:?}: its page says: {words}");
+    if !row.onto.is_empty() {
+        assert!(words.contains(&format!("{} branch", row.onto)), "{row:?}: its page names its line: {words}");
+    }
+}
+
+/// Row `row`'s Desk set up and its item said DONE, a few ticks of its landing in: the World, its installer, its
+/// project and the file its own steps after landing write to.
+fn begun(row: Row) -> (World, Arc<Fake>, String, String) {
+    let w = World::new();
+    let fake = Arc::new(Fake::default());
+    w.hub().desk_set_installer(fake.clone());
+    let home = w.home().to_path_buf();
+    let (checked, after) = (home.join("checked").to_string_lossy().to_string(), home.join("after").to_string_lossy().to_string());
+    let (dir, project, id, h) = set_up(&w, row, lands_of(row, &checked, &after));
+    done_in_copy(&w, row, &dir, &project, &id, &h);
+    (w, fake, project, after)
+}
+
+/// A change to the Desk's settings while an item lands is for items that finish afterwards (#1333): one waiting in its
+/// batch runs the steps its answer at DONE has, in the batch, and its page still says so.
+#[test]
+fn steps_changed_while_it_waits_in_its_batch_leave_it_as_it_was() {
+    let row = Row { source: Source::Other, onto: "", check: false, after: After::Batch, commits: false };
+    let (w, _, project, after) = begun(row);
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!((it["finish"]["step"].as_str(), it["finish"]["steps_wait"].as_bool()), (Some("queued"), Some(true)), "waits in the batch: {it}");
+    let changed = json!({ "where": "copy", "how": "squash", "check": "none", "after": "command", "after_steps": [format!("[Install] echo b >> {after}")], "after_when": "each" });
+    crate::desk::lands::save(&project, crate::desk::lands::Place::Repo, &changed).unwrap();
+    tick(&w);
+    let it = item(&w, &project, "Header jumps");
+    answer_says(&it, row);
+    assert!(it["landing"]["words"].as_str().unwrap_or("").contains("in a batch"), "its page says it as it was: {}", it["landing"]);
+    w.advance(31 * 60_000);
+    tick(&w);
+    w.settle();
+    w.advance(1000);
+    assert_eq!(std::fs::read_to_string(&after).unwrap_or_default(), "a\n", "its batch ran the steps it had at its DONE");
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
+}
+
+/// The app's own install, its after landing changed to nothing while the item waits for it: it's still installed, and
+/// its answer still says so. (A guard: the installer reads no setting once an item waits for it; when the install
+/// becomes an ordinary step after landing, step 3 of docs/reviews/desk-settings-review.md, it must keep this.)
+#[test]
+fn the_apps_install_changed_off_while_it_waits_still_installs_it() {
+    let row = Row { source: Source::Cue, onto: "", check: false, after: After::App, commits: false };
+    let (w, fake, project, _) = begun(row);
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!((it["state"].as_str(), it["finish"]["step"].as_str()), (Some("finishing"), Some("queued")), "waits for the app's install: {it}");
+    let commit = it["finish"]["commit"].as_str().unwrap_or("").to_string();
+    crate::desk::lands::save(&project, crate::desk::lands::Place::Cue, &json!({ "where": "copy", "how": "squash", "check": "none", "after": "nothing" })).unwrap();
+    answer_says(&item(&w, &project, "Header jumps"), row);
+    w.advance(31 * 60_000);
+    tick(&w);
+    assert_eq!(fake.started().len(), 1, "the app's install started all the same: {}", item(&w, &project, "Header jumps"));
+    fake.runs(&commit);
+    tick(&w);
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
 }
 
 /// One test per row, named after it.

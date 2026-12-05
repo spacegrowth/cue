@@ -372,6 +372,9 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 .dkn-ids { font-size: var(--type-body); line-height: var(--type-body-lh); color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dkn-ibsee { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--ink); }
 .dkn-ibsee b { font-weight: 600; margin-right: 4px; }
+/* How a finishing item lands, as worked out at its done (#1333): a quiet line, its label as Done's. */
+.dkn-iblands { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
+.dkn-iblands b { font-weight: 600; margin-right: 4px; color: var(--ink); }
 /* The item's session's head under it: a little closer, the item's head being its heading. */
 .dkn-ib + .ap-head { padding-top: 10px; }
 /* The smallest window: the head a size down, what it is on one line, the bar's times and key left out. */
