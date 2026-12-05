@@ -31,19 +31,308 @@ CueBridge.area("settings", (w) => {
     if (p && !p.oneway) p.oneway ={ set: {}, asked: [], kinds: ONE_WAY_KINDS.map(([key, label, offered]) => ({ key, label, offered, why: offered ? "" : "Cue can't check it" })), default: ["main"], ask_default: ["main", "release", "data"] };
   };
   /** How work lands as lands.rs desk_view gives it, for `place` (cue, repo or folder) and what's saved. */
-  const LANDS_PARTS = [
-    ["where", "Where an item works", [["shared", "Shared folder", "Every session works in the project's own folder."], ["copy", "Own copy", "Each item gets its own copy of the project."], ["branch", "A branch"]]],
-    ["how", "How it lands", [["squash", "One commit per item", "The Desk puts each item on main as one commit, named after the item. One at a time."], ["merge", "Merge", "The Desk puts each item on main as a merge commit, named after the item, with the item's own commits kept under it. One at a time."], ["pr", "Pull request", "The Desk checks each item, pushes its branch and opens a pull request."], ["owner", "You commit", "The Desk commits nothing."]]],
-    ["check", "Check before landing", [["none", "None", "Nothing is run."], ["command", "Your own steps", "Your steps run in order in a clean copy of main plus the item, as in your terminal. The first that fails stops the rest, and nothing reaches main. Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background."]]],
-    ["after", "After landing", [["nothing", "Nothing", "Landed is the last step."], ["command", "Your own steps", "Once the item is on main, your steps run in order in the project's main folder, as in your terminal. Start a line with [Name] to name its step. The first that fails stops the rest, and the item waits for you. Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background."]]],
-    ["push", "Send finished work to GitHub", [["after", "Right away", "Each finished item goes to GitHub as soon as it lands, without asking, so GitHub and your other computers stay current. Nothing there is ever overwritten."], ["ask", "Ask me first", "You're asked first. Sending keeps GitHub and your other computers current."], ["never", "Never", "Nothing is sent. GitHub and your other computers get the work only when you push it yourself."]]],
-    ["tests", "Tests", [["all", "All tests", ""], ["changed", "Only what changed", ""], ["changed_full", "Changed, all before done", ""], ["none", "None", ""]]],
-    ["waits", "Items waiting on another start", [["landed", "When it lands", ""], ["checked", "When you've checked it", ""]]],
-    // Crew (#943): whether a session starts crew members, what happens as their work comes back, its review.
-    ["crew_split", "Crew members", [["off", "Never", ""], ["auto", "When the lead decides", ""], ["on", "Always", ""]]],
-    ["crew_back", "When crew work comes back", [["auto", "The lead handles it", ""], ["wait", "Ask me", ""]]],
-    ["crew_review", "Review crew work", [["code", "If it changed files", ""], ["always", "Always", ""], ["never", "Never", ""], ["commit", "Never, just commit", ""]]],
-  ];
+  // The Desk's one table of words (desk/lands_words.rs PARTS, #1335): a copy, as plain JSON between the markers, that
+  // desk/lands_tests.rs holds to the table itself, so the window's specs see the words the app sends.
+  const WORDS = /* words: desk/lands_words.rs PARTS */ {
+    "parts": [
+      {
+        "key": "where",
+        "label": "Where an item works",
+        "ask": "Each item works in",
+        "choices": [
+          {
+            "key": "shared",
+            "label": "Shared folder",
+            "help": "The project's own folder. The Desk commits only the item's own files.",
+            "hint": "Every session works in the project's own folder. The Desk commits only the item's own files."
+          },
+          {
+            "key": "copy",
+            "label": "Own copy",
+            "help": "Its own copy of the project, cut from main when it starts.",
+            "hint": "Each item gets its own copy of the project, cut from main when it starts. Cue makes it and removes it once the item is on main."
+          },
+          {
+            "key": "branch",
+            "label": "A branch",
+            "help": "Its own branch in the project's folder, one item at a time.",
+            "hint": "Each item works on its own branch in the project's own folder, one item at a time. Cue makes the branch when the item starts and removes it once the item is on main."
+          }
+        ]
+      },
+      {
+        "key": "how",
+        "label": "How it gets onto main",
+        "ask": "How does it get onto main?",
+        "choices": [
+          {
+            "key": "squash",
+            "label": "One commit",
+            "help": "One commit, named after the item.",
+            "hint": "The Desk puts each item on main as one commit, named after the item. One at a time."
+          },
+          {
+            "key": "merge",
+            "label": "A merge",
+            "help": "A merge commit, the item's commits under it.",
+            "hint": "The Desk puts each item on main as a merge commit, named after the item, with the item's own commits kept under it. One at a time."
+          },
+          {
+            "key": "pr",
+            "label": "A pull request",
+            "help": "A pull request per item. It lands once that's merged.",
+            "hint": "The Desk checks each item, pushes its branch and opens a pull request. It lands once the pull request is merged."
+          },
+          {
+            "key": "owner",
+            "label": "I commit it",
+            "help": "Nothing is committed. You look and commit.",
+            "hint": "The Desk commits nothing. A finished item shows its changed files and waits for you."
+          }
+        ]
+      },
+      {
+        "key": "check",
+        "label": "Check before it lands",
+        "ask": "Check it before it lands?",
+        "choices": [
+          {
+            "key": "none",
+            "label": "No, land it",
+            "help": "Nothing is run. It lands as not checked.",
+            "hint": "Nothing is run. An item lands and says \"landed, not checked\"."
+          },
+          {
+            "key": "command",
+            "label": "Yes, run my checks",
+            "help": "Your steps run on main plus the item. One fails, nothing lands.",
+            "hint": "Your steps run in order in a clean copy of main plus the item, as in your terminal. The first that fails stops the rest, and nothing reaches main. Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background."
+          }
+        ]
+      },
+      {
+        "key": "after",
+        "label": "Once it's on main",
+        "ask": "Once it's on main?",
+        "choices": [
+          {
+            "key": "nothing",
+            "label": "Nothing",
+            "help": "An item is done once it's on main.",
+            "hint": "Landed is the last step: an item is done when it's on main."
+          },
+          {
+            "key": "command",
+            "label": "Run my steps",
+            "help": "Your steps, in the main folder, once it's on main.",
+            "hint": "Once the item is on main, your steps run in order in the project's main folder, as in your terminal. Start a line with [Name] to name its step. The first that fails stops the rest, and the item waits for you. Up to 15 minutes a step and 30 in all, counting anything a step leaves running in the background."
+          }
+        ]
+      },
+      {
+        "key": "after_when",
+        "label": "When my steps run",
+        "ask": "When do they run?",
+        "choices": [
+          {
+            "key": "each",
+            "label": "As each item lands",
+            "help": "Right after each item is on main.",
+            "hint": "Your steps after landing run as soon as an item is on main."
+          },
+          {
+            "key": "queue",
+            "label": "Together, in a batch",
+            "help": "Items wait under Waiting to install. Your steps run once for all of them half an hour after the first one waits, or at once when you tap Install now or tell the lead.",
+            "hint": "Items on main wait under Waiting to install. Your steps run once for all of them half an hour after the first one waits, or at once when you tap Install now or tell the lead to install."
+          }
+        ]
+      },
+      {
+        "key": "push",
+        "label": "Send it to GitHub",
+        "ask": "Send it to GitHub?",
+        "choices": [
+          {
+            "key": "after",
+            "label": "Right away",
+            "help": "As soon as it lands. Nothing there is ever overwritten.",
+            "hint": "Each finished item goes to GitHub as soon as it lands, without asking, so GitHub and your other computers stay current. Nothing there is ever overwritten."
+          },
+          {
+            "key": "ask",
+            "label": "Ask me",
+            "help": "You're asked each time.",
+            "hint": "You're asked first. Sending keeps GitHub and your other computers current."
+          },
+          {
+            "key": "never",
+            "label": "Never",
+            "help": "You push it yourself.",
+            "hint": "Nothing is sent. GitHub and your other computers get the work only when you push it yourself."
+          }
+        ]
+      },
+      {
+        "key": "tests",
+        "label": "Tests",
+        "ask": "Should sessions write tests?",
+        "choices": [
+          {
+            "key": "none",
+            "label": "No tests",
+            "help": "Cue stops any test a session starts. Nothing is tested.",
+            "hint": ""
+          },
+          {
+            "key": "changed",
+            "label": "What they change",
+            "help": "Cue stops a run of the whole suite; tests for what changed run.",
+            "hint": ""
+          },
+          {
+            "key": "changed_full",
+            "label": "Changed, then all",
+            "help": "The tests for what changed as they work, all of them before done.",
+            "hint": ""
+          },
+          {
+            "key": "all",
+            "label": "All of them",
+            "help": "Every test before they say done.",
+            "hint": ""
+          }
+        ]
+      },
+      {
+        "key": "waits",
+        "label": "Items waiting on another start",
+        "ask": "Items waiting on another start",
+        "choices": [
+          {
+            "key": "landed",
+            "label": "When it lands",
+            "help": "An item queued after another starts once that one is on main.",
+            "hint": ""
+          },
+          {
+            "key": "checked",
+            "label": "When you've checked it",
+            "help": "An item queued after another starts once you've said that one looks right.",
+            "hint": ""
+          }
+        ]
+      },
+      {
+        "key": "crew_split",
+        "label": "Crew members",
+        "ask": "May a session start crew members?",
+        "choices": [
+          {
+            "key": "off",
+            "label": "Never",
+            "help": "Sessions do the work themselves, one at a time.",
+            "hint": "Each session does its work itself and starts no teammates."
+          },
+          {
+            "key": "auto",
+            "label": "When the lead decides",
+            "help": "",
+            "hint": "A session hands a task with independent parts to teammates, one per part, and does small ones itself."
+          },
+          {
+            "key": "on",
+            "label": "Always",
+            "help": "",
+            "hint": "Each message to a session is split into its parts, each handed to a teammate of its own."
+          }
+        ]
+      },
+      {
+        "key": "crew_back",
+        "label": "When crew work comes back",
+        "ask": "When crew work comes back?",
+        "choices": [
+          {
+            "key": "auto",
+            "label": "The lead handles it",
+            "help": "The lead sends fixes back or takes it; you're asked only after that.",
+            "hint": "A clean review is committed to the teammate's own branch, and findings go back to it by themselves."
+          },
+          {
+            "key": "wait",
+            "label": "Ask me",
+            "help": "Each piece waits for your Commit or Send fixes.",
+            "hint": "Every review waits for you."
+          }
+        ]
+      },
+      {
+        "key": "crew_review",
+        "label": "Review crew work",
+        "ask": "Review crew work?",
+        "choices": [
+          {
+            "key": "code",
+            "label": "If it changed files",
+            "help": "",
+            "hint": "Only a teammate whose changes Cue sees in a git repository is reviewed."
+          },
+          {
+            "key": "always",
+            "label": "Always",
+            "help": "",
+            "hint": "Every finished teammate is reviewed."
+          },
+          {
+            "key": "never",
+            "label": "Never",
+            "help": "",
+            "hint": "No review by itself: you review by hand."
+          },
+          {
+            "key": "commit",
+            "label": "Never, Cue commits right away",
+            "help": "",
+            "hint": "No review: each finished teammate's work is committed to its own branch."
+          }
+        ]
+      }
+    ],
+    "crew_commit": {
+      "key": "crew_commit",
+      "label": "Who commits crew work",
+      "ask": "Who commits crew work?",
+      "choices": [
+        {
+          "key": "review",
+          "label": "Cue, after a clean review",
+          "help": "Onto the crew member's branch, once its review is clean.",
+          "hint": ""
+        },
+        {
+          "key": "commit",
+          "label": "Cue, right away",
+          "help": "Onto its branch as it finishes, with no review.",
+          "hint": ""
+        },
+        {
+          "key": "never",
+          "label": "I do",
+          "help": "Nothing is committed by itself.",
+          "hint": ""
+        }
+      ]
+    },
+    "deploy": {
+      "key": "deploy",
+      "label": "Deploy it",
+      "help": ""
+    }
+  } /* end words */;
+  /** Choices the fake shows as not built yet, to test how such a choice looks. */
+  const NOT_YET = { where: ["branch"] };
+  const LANDS_PARTS = (WORDS.parts || []).map((p) => [p.key, p.label, p.choices.map((c) => [c.key, c.label, NOT_YET[p.key]?.includes(c.key) ? null : c.hint, c.help]), p.ask]);
   const CREW_DEFAULT = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1 };
   const LANDS_DEFAULT = {
     cue: { where: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: 3, check_steps: ["[Window loads] test ! -e scripts/check-window.mjs || node scripts/check-window.mjs ."], after_steps: ["[Build] app:build", "[Install] app:install", "[Restart] app:restart"], after_names: { building: "Build", installing: "Install", starting: "Restart" } },
@@ -58,10 +347,14 @@ CueBridge.area("settings", (w) => {
   };
   const landsView = (project, place, saved) => {
     const set = { ...LANDS_DEFAULT[place], ...CREW_DEFAULT, onto: "", ...saved };
-    const short = { shared: "shared folder", copy: "own copy", squash: "one commit per item", owner: "you commit", pr: "pull request", merge: "merge" };
+    // As lands.rs `short`: a choice's label, its first letter small ("I" stays I).
+    const said = (l) => (/^I( |$)/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1));
+    const short = (part, k) => said(LANDS_PARTS.find((p) => p[0] === part)[2].find((c) => c[0] === k)[1]);
+    const words = (p) => ({ ...p, choices: p.choices.map((c) => ({ ...c, ok: true, why: "" })) });
     return {
-      project, place, set, summary: `${short[set.where]}, ${set.check === "none" ? "not checked" : "checked"}, ${short[set.how]}`,
-      parts: LANDS_PARTS.map(([key, label, cs]) => ({ key, label, now: set[key], choices: cs.map(([k, l, hint]) => { const why = landsWhy(key, k, place); return { key: k, label: l, hint: hint || "", ok: !why, why }; }) })),
+      project, place, set, summary: `${short("where", set.where)}, ${set.check === "none" ? "not checked" : "checked"}, ${short("how", set.how)}`,
+      parts: LANDS_PARTS.map(([key, label, cs, ask]) => ({ key, label, ask, now: set[key], choices: cs.map(([k, l, hint, help]) => { const why = landsWhy(key, k, place); return { key: k, label: l, help: help || "", hint: hint || "", ok: !why, why }; }) })),
+      crew_commit: WORDS.crew_commit && words(WORDS.crew_commit), deploy: WORDS.deploy,
       at_once: { min: 1, max: 9 }, crew_at_once: { min: 1, max: 9 }, crew_rounds: { min: 0, max: 5 },
       why: place === "folder" ? "This folder isn't a git repository, so items work in it directly, nothing is checked, and you commit their work yourself." : "",
     };

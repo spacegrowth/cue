@@ -5,7 +5,7 @@ use super::*;
 
 /// The setting as the Desk's lead reads it in its <desk> block, with how to change it.
 pub fn lead_line(l: &Lands) -> String {
-    let label = |part: &str, key: &str| PARTS.iter().find(|p| p.key == part).and_then(|p| p.choices.iter().find(|c| c.key == key)).map_or(key.to_string(), |c| c.label.to_lowercase());
+    let label = choice_said;
     let steps = |key: &str, steps: &[String]| if key == "command" { format!(" ({})", steps.join(STEP_SEP)) } else { String::new() };
     let ways = crate::desk::ways::lead_line(l);
     format!(
@@ -15,26 +15,14 @@ pub fn lead_line(l: &Lands) -> String {
     )
 }
 
-/// The words a part goes by when the lead proposes a change to it, and in its question to you.
-fn part_words(part: &str) -> &'static str {
-    match part {
-        "where" => "where an item works",
-        "how" => "how it lands",
-        "check" => "check",
-        "after" => "after landing",
-        "after_when" => "when after landing's steps run",
-        "push" => "send finished work to GitHub",
-        "tests" => "tests",
-        "waits" => "items waiting on another start",
-        "crew_split" => "split work into a crew",
-        "crew_back" => "when a teammate's work comes back",
-        "crew_review" => "review a teammate's work",
-        _ => "items at once",
-    }
+/// The words a part goes by when the lead proposes a change to it, and in its question to you: its name in the one
+/// table of words (`PARTS`), as Settings names it.
+fn part_words(part: &str) -> String {
+    PARTS.iter().find(|p| p.key == part).map_or("items at once".into(), |p| said(p.label))
 }
 
 /// The lead's proposed change to `project`'s setting (`LANDS: <part> -> <choice>`, desk/parse.rs), its folder in
-/// `place`: what would be saved (what you saved, with the change) and the change in plain words ("check → none").
+/// `place`: what would be saved (what you saved, with the change) and the change in plain words ("check before it lands → no, land it").
 /// Nothing is saved here: only your yes saves it (desk/hub/lead/lands.rs). A push after each landing is never the lead's to
 /// pick: a push to main keeps asking unless you pick that yourself on the settings screen.
 pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, steps: &[String]) -> Result<(Value, String), String> {
@@ -58,7 +46,7 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
         }
         allowed(p.key, ch.key, place).map_err(|why| format!("{part}: {to} can't be picked ({why})"))?;
         set[p.key] = json!(ch.key);
-        let mut w = format!("{} → {}", part_words(p.key), ch.label.to_lowercase());
+        let mut w = format!("{} → {}", part_words(p.key), said(ch.label));
         if ch.key == "command" {
             if steps.is_empty() {
                 return Err(format!("{part}: give its steps (steps: <one>{STEP_SEP}<two>)"));
@@ -74,7 +62,8 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
             }
             set[format!("{}_steps", p.key)] = json!(steps);
             // Each step whole, as the window draws it in its own code block (#1217, ui/window.js askQHtml).
-            w = format!("{} → your own steps: {}", part_words(p.key), steps.iter().map(|s| s.trim()).collect::<Vec<_>>().join(STEP_SEP));
+            // Named as Settings names the choice (#1335): "once it's on main → run my steps: make deploy".
+            w = format!("{} → {}: {}", part_words(p.key), said(ch.label), steps.iter().map(|s| s.trim()).collect::<Vec<_>>().join(STEP_SEP));
         }
         // You commit, a pull request and merge decide where an item works, as on the screen.
         match (p.key, ch.key) {

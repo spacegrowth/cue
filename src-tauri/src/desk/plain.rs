@@ -288,7 +288,8 @@ fn then_sentence(l: &Lands, onto: &str) -> String {
     let w = then_words(l, onto);
     match w.strip_prefix(", then ") {
         Some(rest) => match rest.strip_prefix("in a batch, ") {
-            Some(rest) => format!(" Half an hour after the first item lands (or when you say install), Cue {} once for all of them.", rest.replacen("deploys", "deploys it", 1)),
+            // The batch choice's own words (desk/lands_words.rs PARTS, "Together, in a batch"), as Settings says them.
+            Some(rest) => format!(" Together, in a batch: half an hour after the first item lands (or when you tap Install now), Cue {} once for all of them.", rest.replacen("deploys", "deploys it", 1)),
             None => format!(" Then Cue {}.", rest.replacen("deploys", "deploys it", 1)),
         },
         None => String::new(),

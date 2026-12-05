@@ -183,7 +183,7 @@ test("the settings line is under the counts at the top left, its words then one 
   await deskAllSessions(page);
   const link = lands(page).locator("[data-lands-change]"), sub = page.locator(".dk-strip .dk-sub"), words = lands(page).locator(".dk-ab-words");
   await expect(link).toHaveText("Settings");
-  await expect(words).toHaveText("Asks before sending to GitHub · lands in own copy, checked, one commit per item");
+  await expect(words).toHaveText("Asks before sending to GitHub · lands in own copy, checked, one commit");
   // Narrow, the words shorten (once laid out at this width).
   await expect.poll(() => words.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
   const [s, w, b, strip] = await Promise.all([sub.boundingBox(), words.boundingBox(), link.boundingBox(), page.locator(".dk-strip").boundingBox()]);

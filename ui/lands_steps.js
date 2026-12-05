@@ -63,7 +63,7 @@ function landsStepEdHtml() {
   const [title, part] = ldfStepsWhat(m, e.k);
   const help = (ldfL(m)?.parts || []).find((p) => p.key === part)?.choices.find((c) => c.key === "command")?.hint || "";
   // Where your steps run, the help the row shows for its choice when it has no list (ldfStepsShown).
-  const where = ldfStepsWay(e.k) ? "" : LDF[part][2].command || "";
+  const where = ldfStepsWay(e.k) ? "" : ldfHelp(m, part, "command");
   return `<div class="scrim ld-scrim ld-step-scrim"><div class="sheet ld-dialog ld-step-ed" role="dialog" aria-labelledby="ld-title">
     <div class="sheet-head"><h3 class="move-title" id="ld-title">${esc(title)}</h3><span class="ld-hint ld-step-of">${e.i < 0 ? "New step" : `Step ${e.i + 1} of ${esc(String(n))}`}</span><span class="grow"></span><kbd class="ld-esc" data-ld-step-act="cancel" role="button" aria-label="Back without changing it">Esc</kbd></div>
     <div class="sheet-body">

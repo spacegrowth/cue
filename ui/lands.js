@@ -103,7 +103,7 @@ let landsTabLast = "tests";
  *  folder rules out isn't shown: the Desk's `why` says why. */
 function landsSeg(p) {
   const shown = p.choices.filter((c) => c.ok || c.why === "not yet");
-  return `<div class="seg ld-seg" role="radiogroup" aria-label="${esc(LD_TITLES[p.key] || p.label)}">${shown.map((c) => {
+  return `<div class="seg ld-seg" role="radiogroup" aria-label="${esc(p.ask || p.label)}">${shown.map((c) => {
     const on = lands.set[p.key] === c.key;
     return c.ok
       ? `<button type="button" role="radio" aria-checked="${on}" class="${on ? "on" : ""}" data-ld-part="${esc(p.key)}" data-ld-pick="${esc(c.key)}">${esc(c.label)}</button>`
@@ -113,7 +113,7 @@ function landsSeg(p) {
 /** One row as Settings' rows are: its name and a line of help on the left, its choice on the right. */
 const landsRow = (title, help, control, extra = "", attrs = "") => `<div class="ld-row${extra ? " stack" : ""}"${attrs}><div class="ld-line"><div class="ld-text"><div class="ld-label">${esc(title)}</div>${help ? `<div class="ld-hint">${help}</div>` : ""}</div><div class="ld-ct">${control}</div></div>${extra}</div>`;
 /** Where an item works, or when an item waiting on another starts: a row as the others are. */
-const landsPart = (p) => ldfRow(LD_TITLES[p.key] || p.label, landsSeg(p), LD_HELP[p.key]?.[lands.set[p.key]] || "", p.key === "where" ? landsWhereNote() : "", ` data-ld-key="${esc(p.key)}"`);
+const landsPart = (p) => ldfRow(p.ask || p.label, landsSeg(p), p.choices.find((c) => c.key === lands.set[p.key])?.help || "", p.key === "where" ? landsWhereNote() : "", ` data-ld-key="${esc(p.key)}"`);
 /** At once: the most of this Desk's items at work on This Mac together, however they work there (#798: in the
  *  shared folder and on a branch too; in their own copies it's also the most copies). With machines it's theirs too
  *  (landsMach). */
@@ -220,41 +220,28 @@ document.addEventListener("change", (e) => {
   if (f) f.outerHTML = landsFoot();
 }, true);
 /** Option F of #943: each row a question, its choice, and one line of help for the choice picked. They draw from a
- *  model `m`, this screen's `lands` ({ set, steps, edit, ab, l, src }). Where it works and More keep their own words. */
-const LD_TITLES = { where: "Each item works in", waits: "Items waiting on another start" };
-const LD_HELP = {
-  where: { shared: "The project's own folder. The Desk commits only the item's own files.", copy: "Its own copy of the project, cut from main when it starts.", branch: "Its own branch in the project's folder, one item at a time." },
-  waits: { landed: "An item queued after another starts once that one is on main.", checked: "An item queued after another starts once you've said that one looks right." },
-};
+ *  model `m`, this screen's `lands` ({ set, steps, edit, ab, l, src }). Every row's question, choices and help are
+ *  the Desk's one table of words (#1335, desk/lands_words.rs PARTS), as its `parts` bring them: the lead and the Desk's
+ *  header say the same. The window keeps none of its own. */
 /** Crew as a Desk has it before you change it (an older Cue's Desk has none of these). */
 const LDF_CREW = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1 };
 const LDF_RANGE = { crew_at_once: { min: 1, max: 9 }, crew_rounds: { min: 0, max: 5 } };
-/** A row's question, its choices and the help for each. Tests' help says what Cue stops (desk/test_runs.rs, #942):
- *  with No tests any test run, with What they change a run of the whole suite; the other two it only asks for. */
-const LDF = {
-  tests: ["Should sessions write tests?", [["none", "No tests"], ["changed", "What they change"], ["changed_full", "Changed, then all"], ["all", "All of them"]],
-    { none: "Cue stops any test a session starts. Nothing is tested.", changed: "Cue stops a run of the whole suite; tests for what changed run.", changed_full: "The tests for what changed as they work, all of them before done.", all: "Every test before they say done." }],
-  check: ["Check it before it lands?", [["none", "No, land it"], ["command", "Yes, run my checks"]],
-    { none: "Nothing is run. It lands as not checked.", command: "Your steps run on main plus the item. One fails, nothing lands." }],
-  how: ["How does it get onto main?", [["squash", "One commit"], ["merge", "A merge"], ["pr", "A pull request"], ["owner", "I commit it"]],
-    { squash: "One commit, named after the item.", merge: "A merge commit, the item's commits under it.", pr: "A pull request per item. It lands once that's merged.", owner: "Nothing is committed. You look and commit." }],
-  after: ["Once it's on main?", [["nothing", "Nothing"], ["deploy", "Deploy it"], ["command", "Run my steps"]],
-    { nothing: "An item is done once it's on main.", command: "Your steps, in the main folder, once it's on main." }],
-  // When the steps after landing run (#1264): as each item lands, or gathered under Waiting to install till Install now.
-  after_when: ["When do they run?", [["each", "As each item lands"], ["queue", "Together, in a batch"]],
-    { each: "Right after each item is on main.", queue: "Items wait under Waiting to install. Your steps run once for all of them half an hour after the first one waits, or at once when you tap Install now or tell the lead." }],
-  push: ["Send it to GitHub?", [["after", "Right away"], ["ask", "Ask me"], ["never", "Never"]],
-    { after: "As soon as it lands. Nothing there is ever overwritten.", ask: "You're asked each time.", never: "You push it yourself." }],
-  crew_split: ["May a session start crew members?", [["off", "Never"], ["auto", "When the lead decides"], ["on", "Always"]],
-    { off: "Sessions do the work themselves, one at a time." }],
-  crew_back: ["When crew work comes back?", [["auto", "The lead handles it"], ["wait", "Ask me"]],
-    { auto: "The lead sends fixes back or takes it; you're asked only after that.", wait: "Each piece waits for your Commit or Send fixes." }],
-  crew_review: ["Review crew work?", [["code", "If it changed files"], ["always", "Always"], ["never", "Never"]], {}],
-  crew_commit: ["Who commits crew work?", [["review", "Cue, after a clean review"], ["commit", "Cue, right away"], ["never", "I do"]],
-    { review: "Onto the crew member's branch, once its review is clean.", commit: "Onto its branch as it finishes, with no review.", never: "Nothing is committed by itself." }],
-};
 /** The Desk's view of how work lands that model `m` draws from (its parts and ranges). */
 const ldfL = (m) => (m === lands ? deskOf(lands.desk)?.lands : m.l) || null;
+/** Row `key`'s words from the table: { ask, choices: [{ key, label, help, ok, why }] }. Who commits crew work is
+ *  Review's choices again (`crew_commit`), so Review shows its own without "commit"; Deploy it sits between Nothing
+ *  and Run my steps. */
+function ldfPart(m, key) {
+  const l = ldfL(m) || {};
+  const p = key === "crew_commit" ? l.crew_commit : (l.parts || []).find((x) => x.key === key);
+  if (!p) return { ask: "", choices: [] };
+  let cs = p.choices;
+  if (key === "crew_review") cs = cs.filter((c) => c.key !== "commit");
+  if (key === "after" && l.deploy) { const cmd = cs.find((c) => c.key === "command"); cs = [...cs.filter((c) => c.key !== "command"), { ...l.deploy, ok: cmd?.ok ?? true, why: cmd?.why || "" }, ...(cmd ? [cmd] : [])]; }
+  return { ...p, choices: cs };
+}
+/** The help under row `key` for choice `k`, from the table. */
+const ldfHelp = (m, key, k) => ldfPart(m, key).choices.find((c) => c.key === k)?.help || "";
 /** Steps that are one step named [Deploy]: its command, else null. */
 const ldfOneDeploy = (text) => { const ss = (text || "").split("\n").map((x) => x.trim()).filter(Boolean); const c = ss.length === 1 && /^\[Deploy\]\s*(.*)$/.exec(ss[0]); return c ? c[1] : null; };
 /** A model made ready: crew as the Desk has it (else the usual), and whether its steps after landing are a Deploy. */
@@ -280,16 +267,15 @@ function ldfNow(m, key) {
   if (key === "crew_commit") return s.crew_review === "commit" ? "commit" : s.crew_review === "never" ? "never" : "review";
   return s[key];
 }
-const ldfLabel = (m, key) => LDF[key][1].find(([k]) => k === ldfNow(m, key))?.[1] || "";
 /** A row's choices: one the folder rules out isn't shown, one not built yet is, saying so. */
 function ldfSeg(m, key) {
-  const [q, cs] = LDF[key], now = ldfNow(m, key), part = (ldfL(m)?.parts || []).find((p) => p.key === key);
+  const { ask: q, choices: cs } = ldfPart(m, key), now = ldfNow(m, key);
   const off = ldfOntoOff(m, key);
-  const choicesHtml = cs.map(([k, label]) => {
+  const choicesHtml = cs.map((c) => {
+    const { key: k, label } = c;
     if (off[k]) return `<button type="button" role="radio" aria-checked="false" disabled>${esc(label)} <span class="ld-not">${esc(off[k])}</span></button>`;
-    const c = part?.choices.find((x) => x.key === (k === "deploy" ? "command" : k));
-    if (c && !c.ok && c.why !== "not yet") return "";
-    if (c && !c.ok) return `<button type="button" role="radio" aria-checked="false" disabled>${esc(label)} <span class="ld-not">${esc(c.why)}</span></button>`;
+    if (!c.ok && c.why !== "not yet") return "";
+    if (!c.ok) return `<button type="button" role="radio" aria-checked="false" disabled>${esc(label)} <span class="ld-not">${esc(c.why)}</span></button>`;
     return `<button type="button" role="radio" aria-checked="${now === k}" class="${now === k ? "on" : ""}" data-ld-part="${key}" data-ld-pick="${k}">${esc(label)}</button>`;
   }).join("");
   return `<div class="seg ld-seg" role="radiogroup" aria-label="${esc(q)}">${choicesHtml}</div>`;
@@ -298,10 +284,10 @@ function ldfSeg(m, key) {
 const ldfRow = (q, seg, help, extra = "", attrs = "", tag = "") => `<div class="ld-q"${attrs}><div class="ld-label">${esc(q)}${tag}</div>${seg}${help ? `<div class="ld-hint">${esc(help)}</div>` : ""}${extra}</div>`;
 /** A question's row; in New Desk, where the look found its answer under it (`m.src`). */
 function ldfQ(m, key, extra = "", tag = "") {
-  const [q, , help] = LDF[key], src = m.src?.[key];
+  const q = ldfPart(m, key).ask, src = m.src?.[key];
   // Its words name the branch finished work goes on (#1190): "Once it's on next?", "An item is done once it's on next."
   const on = (t) => (ldfOntoOn(m) ? t.replace(/\bmain\b/g, m.set.onto.trim()) : t);
-  return ldfRow(on(q), ldfSeg(m, key), on(ldfStepsShown(m, key) ? "" : help[ldfNow(m, key)] || ""), `${extra}${src ? `<div class="nd-src ld-src">${src}</div>` : ""}`, ` data-ld-key="${key}"`, tag);
+  return ldfRow(on(q), ldfSeg(m, key), on(ldfStepsShown(m, key) ? "" : ldfHelp(m, key, ldfNow(m, key))), `${extra}${src ? `<div class="nd-src ld-src">${src}</div>` : ""}`, ` data-ld-key="${key}"`, tag);
 }
 /** Deploy it: its one command, saved as the step "[Deploy] <command>"; none yet opens a one-line box. */
 function ldfDeploy(m) {
@@ -609,7 +595,7 @@ function landsQaRowHtml(r) {
 }
 /** Row `key`'s choices, as All settings has them. */
 function landsQaChoicesHtml(key) {
-  const m = lands, hint = (k) => { const h = !ldfStepsShown(m, k) && LDF[k][2][ldfNow(m, k)]; return h ? `<div class="ld-hint">${esc(h)}</div>` : ""; };
+  const m = lands, hint = (k) => { const h = !ldfStepsShown(m, k) && ldfHelp(m, k, ldfNow(m, k)); return h ? `<div class="ld-hint">${esc(h)}</div>` : ""; };
   if (key === "check") return ldfSeg(m, "check") + hint("check") + (m.set.check === "command" ? ldfStepsHtml(m, "check") : "");
   if (key === "done") {
     const now = ldfNow(m, "after");

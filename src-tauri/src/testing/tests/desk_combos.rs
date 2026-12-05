@@ -236,14 +236,14 @@ fn words_match(w: &World, project: &str, dir: &Path, row: Row) {
     };
     let done = of(&d["lands"]["qa"], "done", "a");
     let card = of(&d["card"]["rows"], "done", "v");
-    let says_steps = done.contains("Then Cue") || done.contains("Half an hour");
+    let says_steps = done.contains("Then Cue") || done.contains("Together, in a batch");
     let says_install = done.contains("installs Cue") || card.contains("Cue is installed");
     let runs = if row.onto.is_empty() { row.after } else { After::Nothing };
     assert_eq!(says_steps, runs != After::Nothing, "{row:?}: Settings says steps after landing run: {done}");
     assert_eq!(says_install, runs == After::App, "{row:?}: Settings or the card says Cue is installed: {done} / {card}");
     match runs {
         After::Each => assert!(done.contains("Then Cue runs Install."), "{row:?}: {done}"),
-        After::Batch => assert!(done.contains("Half an hour after the first item lands"), "{row:?}: {done}"),
+        After::Batch => assert!(done.contains("Together, in a batch: half an hour after the first item lands"), "{row:?}: {done}"),
         After::App => assert!(done.contains("builds and installs Cue") && card.contains("then Cue is installed"), "{row:?}: {done} / {card}"),
         After::Nothing => {}
     }

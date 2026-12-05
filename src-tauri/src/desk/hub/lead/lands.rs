@@ -1,6 +1,6 @@
 //! The lead changing how work lands (#381), when you ask it in plain words: its `LANDS: <part> -> <choice>` line
 //! (desk/parse.rs). A change that sends work off this Mac where it didn't (to GitHub, or a deploy: desk/plain.rs
-//! sends_off) is asked of you with the change in plain words ("Change how work lands on cue: push → ask me first?"),
+//! sends_off) is asked of you with the change in plain words ("Change how work lands on cue: send it to GitHub → ask me?"),
 //! with how finished work goes now and after it; only your yes saves it (desk/lands.rs save), as the settings screen
 //! would, and a no leaves it. Any other change is saved at once (#1258), the lead told it's done, and its line in the
 //! Desk's Activity (#1286) has Undo, which puts back what was there (`desk_lands_undo`). The lead can't set a push to main to stop

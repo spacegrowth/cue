@@ -175,17 +175,17 @@ fn one_way_decides_the_check() {
 fn the_leads_proposal_says_the_change_and_never_turns_off_the_push_ask() {
     let c = json!({ "project": { "lands": { "cue": { "at_once": 4 } } } });
     let (set, words) = propose(&c, "cue", Place::Cue, "check", "none", &[]).unwrap();
-    assert_eq!(words, "check → none");
+    assert_eq!(words, "check before it lands → no, land it");
     assert_eq!(set, json!({ "at_once": 4, "check": "none" }), "what you saved stays, with the change");
     let (set, words) = propose(&c, "web", Place::Repo, "after", "command", &["make deploy".into()]).unwrap();
-    assert_eq!(words, "after landing → your own steps: make deploy");
+    assert_eq!(words, "once it's on main → run my steps: make deploy");
     assert_eq!(set["after_steps"], json!(["make deploy"]));
     assert!(propose(&c, "cue", Place::Cue, "push", "after", &[]).unwrap_err().contains("keeps asking"));
     assert!(propose(&c, "cue", Place::Cue, "check", "command", &[]).is_err(), "your own steps need steps");
     assert!(propose(&c, "web", Place::Repo, "after", "install", &[]).is_err(), "not a choice");
     assert!(propose(&c, "web", Place::Repo, "after", "command", &app_steps()).is_err(), "the app's own steps, on its own source only");
     let (set, words) = propose(&c, "cue", Place::Cue, "after", "command", &["[Docs] make docs".into(), "[Build] app:build".into(), "[Install] app:install".into(), "[Restart] app:restart".into()]).unwrap();
-    assert_eq!(words, "after landing → your own steps: [Docs] make docs ;; [Build] app:build ;; [Install] app:install ;; [Restart] app:restart");
+    assert_eq!(words, "once it's on main → run my steps: [Docs] make docs ;; [Build] app:build ;; [Install] app:install ;; [Restart] app:restart");
     assert_eq!(set["after_steps"][0], "[Docs] make docs");
     assert_eq!(propose(&c, "cue", Place::Cue, "at once", "2", &[]).unwrap().1, "items at once → 2");
 }
@@ -277,7 +277,7 @@ fn the_crew_parts_are_on_the_settings_screen_with_their_words_and_ranges() {
     let parts = |k: &str| PARTS.iter().find(|p| p.key == k).unwrap().choices.iter().map(|c| (c.key, c.label)).collect::<Vec<_>>();
     assert_eq!(parts("crew_split"), [("off", "Never"), ("auto", "When the lead decides"), ("on", "Always")]);
     assert_eq!(parts("crew_back"), [("auto", "The lead handles it"), ("wait", "Ask me")]);
-    assert_eq!(parts("crew_review"), [("code", "If it changed files"), ("always", "Always"), ("never", "Never"), ("commit", "Never, just commit")]);
+    assert_eq!(parts("crew_review"), [("code", "If it changed files"), ("always", "Always"), ("never", "Never"), ("commit", "Never, Cue commits right away")]);
     let v = desk_view("crew-view-test-desk", "", "crew-view-test-desk", "");
     assert_eq!(v["crew_at_once"], json!({ "min": 1, "max": 9 }));
     assert_eq!(v["crew_rounds"], json!({ "min": 0, "max": 5 }));
@@ -295,9 +295,9 @@ fn crew_choices_are_checked_and_the_lead_can_propose_them() {
     assert!(checked(&json!({ "p": { "crew_at_once": 0 } })).is_err());
     assert!(checked(&json!({ "p": { "crew_rounds": 6 } })).is_err());
     let (set, words) = propose(&json!({}), "p", Place::Repo, "crew_split", "never", &[]).unwrap();
-    assert_eq!((set["crew_split"].as_str(), words.as_str()), (Some("off"), "split work into a crew → never"));
+    assert_eq!((set["crew_split"].as_str(), words.as_str()), (Some("off"), "crew members → never"));
     let (set, words) = propose(&json!({}), "p", Place::Repo, "crew review", "commit", &[]).unwrap();
-    assert_eq!((set["crew_review"].as_str(), words.as_str()), (Some("commit"), "review a teammate's work → never, just commit"));
+    assert_eq!((set["crew_review"].as_str(), words.as_str()), (Some("commit"), "review crew work → never, Cue commits right away"));
     let (set, words) = propose(&json!({}), "p", Place::Repo, "crew rounds", "2", &[]).unwrap();
     assert_eq!((set["crew_rounds"].as_u64(), words.as_str()), (Some(2), "rounds of fixes → 2"));
     assert!(propose(&json!({}), "p", Place::Repo, "crew at once", "10", &[]).is_err());
@@ -334,7 +334,78 @@ fn crew_choices_are_saved_with_the_rest_and_bad_ones_refused() {
     assert_eq!(saved.unwrap().crew, want);
     assert_eq!(after, want);
     let why: Vec<String> = refused.into_iter().map(|r| r.unwrap_err()).collect();
-    assert_eq!(why, ["Split work into a crew: sometimes can't be picked (not a choice)", "Crew members at once is 1 to 9", "Rounds of fixes is 0 to 5", "Rounds of fixes is 0 to 5"]);
+    assert_eq!(why, ["Crew members: sometimes can't be picked (not a choice)", "Crew members at once is 1 to 9", "Rounds of fixes is 0 to 5", "Rounds of fixes is 0 to 5"]);
     assert_eq!(kept, want, "a refused save changes nothing");
     assert_eq!(round, Ok(want), "the setting as shown saves back as it was");
+}
+
+/// The one table of words (#1335) as Settings gets it: each part's key, name, question, and each choice's key, label,
+/// help and hint, then Who commits crew work and Deploy it. Whether a choice can be picked is the folder's, not a word.
+fn words_of(parts: &[Value], crew_commit: &Value, deploy: &Value) -> Value {
+    let part = |p: &Value| json!({ "key": p["key"], "label": p["label"], "ask": p["ask"], "choices": p["choices"].as_array().unwrap().iter().map(|c| json!({ "key": c["key"], "label": c["label"], "help": c["help"], "hint": c["hint"] })).collect::<Vec<_>>() });
+    json!({ "parts": parts.iter().map(part).collect::<Vec<_>>(), "crew_commit": part(crew_commit), "deploy": { "key": deploy["key"], "label": deploy["label"], "help": deploy["help"] } })
+}
+
+#[test]
+fn settings_the_lead_and_the_header_name_every_choice_the_same() {
+    // What Settings draws (ui/lands.js reads every label, question and help from these, keeping none of its own).
+    let v = desk_view("words-test-desk", "", "words-test-desk", "");
+    let shown = |part: &str, key: &str| v["parts"].as_array().unwrap().iter().find(|p| p["key"] == part).and_then(|p| p["choices"].as_array().unwrap().iter().find(|c| c["key"] == key)).map(|c| c["label"].as_str().unwrap().to_string());
+    for p in PARTS {
+        let row = v["parts"].as_array().unwrap().iter().find(|x| x["key"] == p.key).unwrap_or_else(|| panic!("{} isn't in Settings", p.key));
+        assert_eq!((row["label"].as_str(), row["ask"].as_str()), (Some(p.label), Some(p.ask)));
+        for c in p.choices {
+            let window = shown(p.key, c.key).unwrap();
+            // The lead's <desk> block names the choice saved with the same words.
+            let mut l = defaults(Place::Repo);
+            l.set(p.key, c.key);
+            let lead = lead_line(&l);
+            // The lead's own name for each part in that block: the key it proposes changes by.
+            let key_words = match p.key {
+                "waits" => "waiting items start".to_string(),
+                "crew_back" => "crew work back".to_string(),
+                k => k.replace('_', " "),
+            };
+            let said_there = format!("{key_words}: {}", said(&window));
+            assert!(lead.contains(&said_there), "{}/{}: Settings says {window:?}, the lead reads: {lead}", p.key, c.key);
+            // A change the lead proposes says the part's name and the choice as Settings does.
+            if (p.key, c.key) == ("push", "after") {
+                continue;
+            }
+            let steps: Vec<String> = if c.key == "command" { vec!["make".into()] } else { vec![] };
+            let (_, words) = propose(&json!({}), "words-test-desk", Place::Repo, p.key, c.key, &steps).unwrap();
+            let want = if c.key == "command" { format!("{} → {}: make", said(p.label), said(&window)) } else { format!("{} → {}", said(p.label), said(&window)) };
+            assert_eq!(words, want, "{}/{}", p.key, c.key);
+            // And the lead may name the choice by Settings' words as well as by its key.
+            if c.key != "command" {
+                assert_eq!(propose(&json!({}), "words-test-desk", Place::Repo, p.key, &window, &steps).map(|(s, _)| s[p.key].clone()), Ok(json!(c.key)), "{}: {window}", p.key);
+            }
+        }
+    }
+    // The Desk's header names where and how with the same words.
+    let mut l = defaults(Place::Repo);
+    l.how = "pr";
+    assert_eq!(format!("{}, {}", short("where", l.at), short("how", l.how)), format!("{}, {}", said(&shown("where", "copy").unwrap()), said(&shown("how", "pr").unwrap())));
+}
+
+#[test]
+fn the_ui_harness_fake_names_every_choice_as_the_table_does() {
+    // The UI harness's fake bridge (tests/ui/fakes/settings.js) keeps a copy of the table between its markers, so the
+    // window's specs see what the app sends. Any word changed on one side and not the other fails here.
+    let fake = include_str!("../../../tests/ui/fakes/settings.js");
+    let (start, end) = ("/* words: desk/lands_words.rs PARTS */", "/* end words */");
+    let json_text = fake.split(start).nth(1).and_then(|s| s.split(end).next()).expect("the fake's words between its markers");
+    let fake: Value = serde_json::from_str(json_text.trim()).expect("the fake's words are plain JSON");
+    let v = desk_view("words-fake-desk", "", "words-fake-desk", "");
+    let want = words_of(v["parts"].as_array().unwrap(), &v["crew_commit"], &v["deploy"]);
+    let got = fake["parts"].as_array().map(|ps| words_of(ps, &fake["crew_commit"], &fake["deploy"]));
+    assert!(got.as_ref() == Some(&want), "the fake's words differ from the table; paste this between its markers:\n{}", serde_json::to_string(&want).unwrap());
+}
+
+#[test]
+fn a_choice_reads_small_inside_a_line_but_i_stays_i() {
+    assert_eq!(said("One commit"), "one commit");
+    assert_eq!(said("I commit it"), "I commit it");
+    assert_eq!(said("I do"), "I do");
+    assert_eq!(said("Ask me"), "ask me");
 }

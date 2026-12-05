@@ -63,7 +63,7 @@ fn a_new_project_shows_the_defaults_and_what_cant_be_picked_says_why() {
     let (_, project, _, _) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
     let l = &desk(&w, &project)["lands"];
     assert_eq!(l["set"], json!({ "where": "copy", "how": "squash", "check": "none", "after": "nothing", "after_when": "each", "push": "ask", "tests": "all", "waits": "landed", "at_once": 3, "crew_split": "auto", "crew_at_once": 3, "crew_back": "auto", "crew_review": "code", "crew_rounds": 1, "check_steps": [], "after_steps": [], "after_names": {}, "ways": [{ "name": "Standard", "when": "", "check_steps": [], "after_steps": [], "base": true }], "way_default": "Standard", "onto": "" }), "{l}");
-    assert_eq!(l["summary"], "own copy, not checked, one commit per item");
+    assert_eq!(l["summary"], "own copy, not checked, one commit");
     let choice = |part: &str, key: &str| l["parts"].as_array().unwrap().iter().find(|p| p["key"] == part).unwrap()["choices"].as_array().unwrap().iter().find(|c| c["key"] == key).cloned().unwrap();
     assert_eq!(choice("how", "merge")["ok"], true, "merge can be picked in a repository");
     assert_eq!(choice("where", "branch")["ok"], true, "a branch can be picked in a repository");
@@ -75,7 +75,7 @@ fn a_new_project_shows_the_defaults_and_what_cant_be_picked_says_why() {
     let err = w.hub().desk_lands_set(&project, &json!({ "where": "shared", "how": "merge" })).unwrap_err();
     assert!(err.contains("Merge needs"), "{err}");
     let saved = w.hub().desk_lands_set(&project, &json!({ "where": "shared", "at_once": 2 })).unwrap();
-    assert_eq!((saved["set"]["where"].as_str(), saved["set"]["at_once"].as_u64(), saved["summary"].as_str()), (Some("shared"), Some(2), Some("shared folder, not checked, one commit per item")));
+    assert_eq!((saved["set"]["where"].as_str(), saved["set"]["at_once"].as_u64(), saved["summary"].as_str()), (Some("shared"), Some(2), Some("shared folder, not checked, one commit")));
     assert_eq!(desk(&w, &project)["lands"]["set"]["where"], "shared", "kept in Cue's settings");
 }
 
@@ -118,7 +118,7 @@ fn a_folder_that_isnt_a_git_repository_works_in_place_and_says_why() {
     let folder = dir.to_string_lossy().to_string();
     crate::logs::repos::known_now(&folder);
     let v = crate::desk::lands::desk_view("plain", &folder, "plain", ", here on this Mac");
-    assert_eq!((v["place"].as_str(), v["summary"].as_str()), (Some("folder"), Some("shared folder, not checked, you commit")), "{v}");
+    assert_eq!((v["place"].as_str(), v["summary"].as_str()), (Some("folder"), Some("shared folder, not checked, I commit it")), "{v}");
     assert!(v["why"].as_str().unwrap().contains("isn't a git repository"), "{v}");
     let err = crate::desk::lands::save("plain", crate::desk::lands::place_of(&folder), &json!({ "where": "copy" })).unwrap_err();
     assert!(err.contains("needs a git repository"), "{err}");
@@ -242,7 +242,7 @@ fn a_folder_that_isnt_a_git_repository_with_nothing_saved_gets_no_copy_and_you_c
     edits(&w, &h, &dir);
     let id = item(&w, &project, "Header jumps")["id"].as_str().unwrap().to_string();
     assert!(item(&w, &project, "Header jumps")["tree"].is_null(), "no copy");
-    assert_eq!(desk(&w, &project)["lands"]["summary"], "shared folder, not checked, you commit");
+    assert_eq!(desk(&w, &project)["lands"]["summary"], "shared folder, not checked, I commit it");
     ends(&w, &h, &format!("Fixed.\nDONE: #{id}"));
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["state"].as_str(), it["finish"].is_null()), (Some("to_check"), true), "yours to commit: {it}");
@@ -314,7 +314,7 @@ fn the_leads_change_applies_at_once_unless_it_sends_work_off_this_mac() {
     let l = super::desk::new_lead(&w, &project);
     let now = |w: &World| super::desk::desk(w, &project)["lands"]["set"].clone();
     let block = w.hub().desk_summary(&project, &l, false).0;
-    assert!(block.contains("How work lands now (LANDS: to propose a change): where: shared folder · how: you commit"), "the lead reads it in its Desk block: {block}");
+    assert!(block.contains("How work lands now (LANDS: to propose a change): where: shared folder · how: I commit it"), "the lead reads it in its Desk block: {block}");
     let card = |w: &World| {
         let snap = w.snapshot();
         snap.cards_of(&l).into_iter().find(|c| !c["tool_input"]["desk_lands"].is_null()).cloned()
@@ -327,7 +327,7 @@ fn the_leads_change_applies_at_once_unless_it_sends_work_off_this_mac() {
     // A deploy after landing waits: asked, with how finished work goes now and after. No: nothing changes.
     ends(&w, &l, "Sure.\nLANDS: after -> command | steps: make deploy | why: the user asked");
     let ask = card(&w).expect("asked");
-    assert!(ask.to_string().contains(&format!("Change how work lands on {project}: after landing → your own steps: make deploy?")), "{ask}");
+    assert!(ask.to_string().contains(&format!("Change how work lands on {project}: once it's on main → run my steps: make deploy?")), "{ask}");
     let lands = &ask["tool_input"]["desk_lands"];
     assert_eq!(lands["now"], "Then it waits for you to commit it. Nothing goes to GitHub.", "{lands}");
     assert_eq!(lands["after"], "Then it waits for you to commit it, then deploys. Nothing goes to GitHub.", "{lands}");
@@ -339,11 +339,11 @@ fn the_leads_change_applies_at_once_unless_it_sends_work_off_this_mac() {
     ends(&w, &l, "LANDS: check -> command | steps: npm test | tail -5 ;; cd web; npm run lint | why: the user asked");
     assert!(card(&w).is_none(), "not asked");
     assert_eq!((now(&w)["check"].clone(), now(&w)["check_steps"].clone()), (json!("command"), json!(["npm test | tail -5", "cd web; npm run lint"])));
-    let id = done_id(&w, &l, "check → your own steps");
+    let id = done_id(&w, &l, "check before it lands → yes, run my checks");
     // Undo: back as it was, the lead told; a second Undo is refused.
     w.hub().desk_lands_undo(&project, &id).unwrap();
     assert_eq!((now(&w)["check"].clone(), now(&w)["check_steps"].clone()), (json!("none"), json!([])));
-    assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("The user undid: check → your own steps") && t.contains(&id)));
+    assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("The user undid: check before it lands → yes, run my checks") && t.contains(&id)));
     assert!(w.hub().desk_lands_undo(&project, &id).is_err(), "undone once");
     // Changed again since on the settings screen: its Undo is refused, the newer setting kept.
     ends(&w, &l, "LANDS: at once -> 2 | why: the user asked");
@@ -420,7 +420,7 @@ fn the_leads_change_to_any_desk_setting_applies_at_once() {
     // Sending finished work to GitHub where nothing went: a Yes / No card, now and after in plain words.
     ends(&w, &l, "LANDS: push -> ask | why: the user asked");
     let card = cards(&w).into_iter().next().expect("asked");
-    assert!(card.to_string().contains(&format!("Change how work lands on {project}: send finished work to GitHub → ask me first?")), "{card}");
+    assert!(card.to_string().contains(&format!("Change how work lands on {project}: send it to GitHub → ask me?")), "{card}");
     assert_eq!(card["tool_input"]["desk_lands"]["now"], "Then into the project's web branch. Nothing goes to GitHub.");
     // Only main is ever pushed: on the web branch nothing goes to GitHub either way (#1340).
     assert_eq!(card["tool_input"]["desk_lands"]["after"], "Then into the project's web branch. Nothing goes to GitHub.");
@@ -519,7 +519,7 @@ fn commit_in(path: &std::path::Path, commits: &[(&str, &str)]) {
 fn merge_lands_a_merge_commit_with_the_items_own_commits_under_it() {
     let w = World::new();
     let (dir, project, id, h) = routed_with(&w, |w, h, _| set(w, h, json!({ "how": "merge" })), |_, _, _| {});
-    assert_eq!(desk(&w, &project)["lands"]["summary"], "own copy, not checked, merge");
+    assert_eq!(desk(&w, &project)["lands"]["summary"], "own copy, not checked, a merge");
     let path = std::path::PathBuf::from(item(&w, &project, "Header jumps")["tree"]["path"].as_str().unwrap());
     let main = git(&dir, &["rev-parse", "HEAD"]).trim().to_string();
     commit_in(&path, &[("First step", "one\n"), ("Second step", "two\n")]);
