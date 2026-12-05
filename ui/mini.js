@@ -486,6 +486,8 @@
   function escKey() {
     if (helperView && helperViewed(m.open)) return closeHelperView();
     if (readerShown()) return closeReader();
+    // A message Cue kept for it comes back into its box, as in every chat (#1349), before the chat folds away.
+    if (sessionOf(m.open)?.held && escSession(m.open)) return;
     closeChat();
   }
   /** The rail dragged anywhere, the tab or the panel by its bar (the window itself moves, mini_drag): let go, it

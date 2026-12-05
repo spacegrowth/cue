@@ -44,6 +44,11 @@ docs/chat-surfaces-inventory.md.
      in it to draw differently.
 8. **A parked session's box is a reduced one** (no pictures, no "/" menu).
    - **Waiting:** step 3 of docs/chat-compare.md (one box).
+9. **Cancel and Esc on a message that hasn't gone yet did different things in different chats** (#1349).
+   - The differences: Cancel dropped it; Edit on an item's page or in a loop's chat put it in a box that wasn't on
+     screen; Esc did nothing for it in a loop's chat, on a crew lead's page or in the mini window.
+   - **Fixed:** Edit, Cancel and Esc all go through `chatTakeBack` (chat/compose.js): the words back in the box under
+     that chat, the cursor at their end. tests/ui/specs/take-back-everywhere.spec.mjs does Cancel and Esc in each chat.
 
 Tests: tests/ui/specs/chat-same-everywhere.spec.mjs covers a parked chat's turn head and send-back, and the rename
 notice under the lead's chat and the Board's.

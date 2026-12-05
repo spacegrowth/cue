@@ -73,10 +73,16 @@ test("mini: the chat's buttons work as in Cue's window", async ({ cue, page }) =
   await expect(page.locator(".m-chat .cue-you")).toHaveCount(0);
   await page.locator('.m-chat .quick .qp[data-phrase="Go ahead"]').click();
   await cue.called("send_to_session", { sessionId: "lead", text: "Go ahead" });
-  // Its box is Cue's: Enter sends what's typed; Esc folds the chat back into the rail's tab.
-  await page.locator('.m-chat textarea[data-text="s:lead"]').fill("and run the tests");
+  // Its box is Cue's: Enter sends what's typed. The lead is at work, so Cue keeps it till its turn ends: Esc brings it
+  // back into the box, the cursor there, as in every chat (#1349); with nothing kept, Esc folds the chat into the rail's tab.
+  const box = page.locator('.m-chat textarea[data-text="s:lead"]');
+  await box.fill("and run the tests");
   await page.keyboard.press("Enter");
   await cue.called("send_to_session", { sessionId: "lead", text: "and run the tests" });
+  await expect(page.locator(".m-chat .cv-you.held")).toContainText("and run the tests");
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveValue("and run the tests");
+  await expect(box).toBeFocused();
   await page.keyboard.press("Escape");
   await page.locator("#mini .m-tuck").waitFor();
 });

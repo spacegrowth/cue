@@ -157,7 +157,7 @@ test("Your kept message says it isn't sent yet", async ({ cue, page }) => {
   await expect(page.locator(".active-pane .cv-you.held")).toContainText("◌ Not sent yet · Cue sends it when its turn ends");
 });
 
-test("Cancel on a kept message drops it without sending it", async ({ cue, page }) => {
+test("Cancel on a kept message puts it back in the box, cursor there, without sending it (#1349)", async ({ cue, page }) => {
   await openWorking(page, "eng");
   await cue.change((st) => {
     st.sessions.find((x) => x.session_id === "eng").held = { role: "you", text: "use the new pool", at_ms: Date.now(), images: [] };
@@ -167,9 +167,9 @@ test("Cancel on a kept message drops it without sending it", async ({ cue, page 
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/chat-held-cancel.png` });
   await held.locator('button[data-act="held-x"]').click();
   await cue.called("unhold_message", { sessionId: "eng" });
-  await expect(page.locator(".toast")).toContainText("It won't be sent");
   await expect(held).toHaveCount(0);
-  await expect(box(page, "eng")).toHaveValue("");
+  await expect(box(page, "eng")).toHaveValue("use the new pool");
+  await expect(box(page, "eng")).toBeFocused();
   expect(await cue.calls("send_held_now")).toHaveLength(0);
 });
 

@@ -571,7 +571,7 @@ function fwdMark(key, text, from, fromSid) {
 /** The head row over an agent's words (#501, messages.css .mg-h): "Claude Code · 6m ago". The machine it runs on is
  *  once in the chat's title, on its meta line (#1268), not on every message. */
 const mgAgentHead = (harness, machine, at) => `<span class="mg-who">${esc(agentName(harness))}</span> · ${ago(at)} ago`;
-/** Sent while it worked: kept in Cue till the turn ends (yours to take back, Edit or Esc; to drop, Cancel; or to send
+/** Sent while it worked: kept in Cue till the turn ends (yours to take back into the box, Edit, Cancel or Esc; or to send
  *  now), or queued in its agent. Each stays at the foot of the chat, under its steps, till it goes; once sent it's the
  *  thread's copy, where it went (thread.js), not where you wrote it. `at: WAITS_AT`: after everything, and the turn's steps
  *  aren't split at it. (What Cue itself will send its crew's lead once it's free waits on the
