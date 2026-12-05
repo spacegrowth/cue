@@ -116,30 +116,33 @@ function keyLightbox(e) {
 
 /** Esc twice on a working session stops it (once only arms it, so a stray Esc can't); a message Cue kept for it
  *  (sent while it worked) comes back into the box first. Stopping it is a pause to say something else, so the
- *  cursor stays in (or goes to) its box. The open session, `sid`: the Board's, or the one the Desk has open, with its
- *  box `key` there and how that box takes a kept message back, `pull` (desk/act.js deskEscSession). False when that
- *  session has neither. */
-function escSession(sid = active?.sid, key = undefined, pull = pullHeld) {
+ *  cursor stays in (or goes to) its box. The open session, `sid`: the chat shown (escSid: the Board's, a loop's lead),
+ *  or the one the Desk has open with its box `key` there (desk/act.js deskEscSession). A kept message comes back as
+ *  its Edit and Cancel bring it (chat/compose.js chatTakeBack, #1349). False when that session has neither. */
+function escSession(sid = escSid(), key = undefined) {
   const s = !sheet && !menuFor && !redirectFor ? sessionOf(sid) : null;
   // Taken back: gone here at once, as it is from the hub, so an Esc before the hub's next update arms Stop rather
   // than taking it back again ("Too late") and stopping nothing.
-  if (s?.held) { escArmed = 0; s.held = null; pull(s.session_id, key); return true; }
+  if (s?.held) { escArmed = 0; s.held = null; chatTakeBack(s.session_id, "held", key); return true; }
   if (s?.state !== "working") return false;
   const armed = !(Date.now() - escArmed < 1500);
   // Stopped before it answered: a hosted session gives nothing back, so what you sent comes back into the box (#832).
   if (!armed) {
     escArmed = 0;
-    const words = stoppedWords(s), to = key || `s:${s.session_id}`;
-    interrupt(s.session_id).then((ok) => { if (ok && words) boxPutBack(to, words, [], { focus: true }); });
+    const words = stoppedWords(s);
+    interrupt(s.session_id).then((ok) => { if (ok && words) chatPutBack(s.session_id, words, [], key); });
   }
   else toast(`Esc again to stop ${s.project}`);
   renderMain();
-  focusComposer(key);
+  chatFocusBox(key || chatBoxFor(s.session_id));
   // The second Esc's 1.5 s run from when "Esc again" shows, after the window is drawn: on a busy Mac that draw can
   // take most of them, and an Esc pressed during it would only arm Stop again.
   if (armed) escArmed = Date.now();
   return true;
 }
+/** The session whose chat Esc acts on outside the Desk: a view's own chat (a loop's lead on Loops, addOn.shownChatSid),
+ *  else the Board's open one. */
+const escSid = () => addOn.shownChatSid?.() || active?.sid;
 /** Esc: the side question's panel, a background agent's view, the reader, History's open row, the open session
  *  (escSession), full screen; else whatever sheet or menu is open, and the cursor leaves its box. */
 function keyEscape(e) {

@@ -31,13 +31,13 @@ const QUEUE_CLICKS = [
     renderMain();
     invoke("crew_go_back", { sessionId: cb.dataset.sid, id: cb.dataset.id }).then((m) => toast(m), (e) => { crewBackAsked.delete(k); renderMain(); toast(`Couldn't: ${e}`); });
   }),
-  // On the Desk (the lead's chat, a session's page) back into the Desk's box it went from (#498), not the Board's.
-  rule("[data-act=held-edit]", (he) => pullHeld(he.dataset.sid, boxViewOwner(view)?.keptBox?.(he.dataset.sid) || undefined)),
+  // Edit and Cancel on a message that hasn't gone: back in the box under the chat it's in, ready to change (#1349).
+  rule("[data-act=held-edit]", (he) => chatTakeBack(he.dataset.sid, "held")),
   rule("[data-act=held-now]", (hn) => sendHeldNow(hn.dataset.sid)),
-  rule("[data-act=held-x]", (hx) => cancelHeld(hx.dataset.sid)),
-  // A message for later: back to the box, dropped, or sent now.
-  rule("[data-act=send-at-edit]", (se) => sendAtEdit(se.dataset.sid)),
-  rule("[data-act=send-at-x]", (sx) => invoke("send_at_drop", { sessionId: sx.dataset.sid }).then(() => toast("It won't be sent"))),
+  rule("[data-act=held-x]", (hx) => chatTakeBack(hx.dataset.sid, "held")),
+  // A message for later: back to the box (Edit or Cancel), or sent now.
+  rule("[data-act=send-at-edit]", (se) => chatTakeBack(se.dataset.sid, "later")),
+  rule("[data-act=send-at-x]", (sx) => chatTakeBack(sx.dataset.sid, "later")),
   rule("[data-act=send-at-now]", (sn) => invoke("send_at_now", { sessionId: sn.dataset.sid }).then((m) => toast(m), (e) => toast(`Couldn't send it: ${e}`))),
 ];
 

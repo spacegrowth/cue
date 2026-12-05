@@ -1,7 +1,7 @@
 // Cue UI box — sending what's in a box, and putting words back in one. One path for every box: the guards ("It's
 // restarting", "It's asking you something first"), pictures cut down to what goes (name, mime, data), the box emptied,
 // and, when it doesn't go, the words back in the box ahead of what's typed there since. Its callers: chat/send.js deliver
-// and askBtw, chat/compose.js sendTo, pullHeld and sendAtEdit, desk/act.js's senders, mini.js's answer and sheets.js
+// and askBtw, chat/compose.js sendTo and chatPutBack, desk/act.js's senders, mini.js's answer and sheets.js
 // sendForward (docs/refactor-plan.md, Phase 3).
 
 /** Boxes a part of the window owns, asked before the shared code's own (the Desk's, desk/act.js; the mini window's Desk
@@ -14,7 +14,9 @@
  *    "/" menu, Send at, Queue); null for none. Asked of every entry, as suggestion is (desk/view.js's lead box).
  *  - suggestion(sugSid): the suggested reply for a box's `sugSid` that's its own ("item:…"); null when it isn't.
  *  - view: the view whose chat the entry keeps, for chatEnd(atEnd) (whether that chat sits at its end at the next draw:
- *    the reader closing, or Reply from it) and keptBox(sid) (the box there a message Cue kept for `sid` comes back to). */
+ *    the reader closing, or Reply from it) and keptBox(sid) (the box there a message Cue kept for `sid` comes back to).
+ *  - writesTo(key): the session box `key` sends to, for taking a message back into the box drawn for it
+ *    (chat/compose.js chatBoxFor); null for none. */
 const BOX_OWNERS = [];
 /** The entry that owns box `key` (its textarea `el`), or null. */
 const boxOwner = (key, el) => (key && BOX_OWNERS.find((o) => o.owns(key, el))) || null;

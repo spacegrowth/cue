@@ -280,23 +280,6 @@ function deskLeadFailed(project, at) {
 }
 /** The box on item `id`'s page, as drawn now ("" for none). */
 const deskItemBox = (id) => [...deskBoxes].filter(([, to]) => to.item === id).map(([k]) => k).find((k) => document.querySelector(`textarea[data-text="${CSS.escape(k)}"]`)) || "";
-/** Edit on a message Cue keeps for session `sid` (sent from item `id`'s page): taken back, as the session's chat's Edit
- *  does (chat/compose.js pullHeld), into this page's box, as your words alone (deskYourWords, #422, #605). */
-async function deskHeldEdit(id, sid) {
-  const key = deskItemBox(id);
-  if (!key) return pullHeld(sid);
-  forgetSent(sid);
-  const h = await invoke("unhold_message", { sessionId: sid }).catch(() => null);
-  if (!h) { toast("Too late: it had already gone"); return renderMain(); }
-  boxPutBack(key, deskYourWords(h.text)?.words ?? h.text, await boxHeldImages(h.images), { focus: true });
-}
-/** Cancel on a message Cue keeps for session `sid`: taken back and dropped (#422). */
-async function deskHeldCancel(sid) {
-  forgetSent(sid);
-  const h = await invoke("unhold_message", { sessionId: sid }).catch(() => null);
-  toast(h ? "It won't be sent" : "Too late: it had already gone");
-  renderMain();
-}
 /** Item `id` of the project picked, open in the chat card (openInDesk). */
 function deskOpenItem(id) {
   deskSeeItem(id);
@@ -318,8 +301,8 @@ async function deskAct(id, act, el = null) {
   if (act === "reopen") return deskReopen(id);
   if (act === "reopen_closed") return deskReopenClosed(id);
   if (act === "msg_retry") return el?.dataset.step ? deskRetry(id, el.dataset.step) : deskMsgRetry(id, el?.dataset.at);
-  if (act === "held_edit") return deskHeldEdit(id, el?.dataset.sid);
-  if (act === "held_cancel") return deskHeldCancel(el?.dataset.sid);
+  // Edit or Cancel on a message Cue keeps for its holder: back in this page's box, as in every chat (#1349).
+  if (act === "held_edit" || act === "held_cancel") return chatTakeBack(el?.dataset.sid, "held", deskItemBox(id));
   if (act === "lead_retry") return deskLeadFailed(id, el?.dataset.at);
   if (act === "land_fold") { if (!deskLandOpen.delete(id)) deskLandOpen.add(id); return renderMain(); }
   if (act === "log_all") { if (!deskFinLogOpen.delete(id)) deskFinLogOpen.add(id); return renderMain(); }
@@ -651,6 +634,7 @@ BOX_OWNERS.push({
   view: "desk",
   chatEnd: (atEnd) => { deskChatEnd = atEnd; },
   keptBox: (sid) => deskKeptBox(sid),
+  writesTo: (key) => (deskBoxes.has(key) ? deskBoxSid(key) : null),
 });
 /** What Send at keeps for box `key` (`text`: what's typed): to a crew member's lead "About <name>: …", about an item
  *  "About #<id> (<title>): …", as the lead hears what you write about one; "/" and "!" lines, and anything else, as typed. */
@@ -666,14 +650,14 @@ BOX_OWNERS.push({ owns: (key) => key === "goback", send: () => deskGoBackSend() 
 /** Esc's session on the Desk (#494), as the Board's open session: the lead's in its chat, the session on a session's or
  *  holder's page (a crew member's: its lead), the item's holder on an item's page (its page is its holder's chat, #418).
  *  Handed to the Board's Esc (app/keys.js escSession) with the box at the foot: a message Cue kept for it comes back
- *  there (on an item's page as its Edit does, deskHeldEdit), and Esc twice stops it. */
+ *  there (chat/compose.js chatTakeBack, as its Edit and Cancel do), and Esc twice stops it. */
 function deskEscSession() {
   const d = deskOf(deskSelection()), o = deskOpen;
   if (!d) return false;
   // The open card's box (.dk-right).
   const boxIn = (q) => [...document.querySelectorAll(q)].map((t) => t.dataset.text).find((k) => deskBoxes.has(k));
   const key = boxIn(".dk-right textarea[data-text]") || boxIn("textarea[data-text]");
-  if (o?.kind === "item") return escSession(deskHolderSid(deskItem(d.project, o.id)), key, (sid) => deskHeldEdit(o.id, sid));
+  if (o?.kind === "item") return escSession(deskHolderSid(deskItem(d.project, o.id)), key || deskItemBox(o.id));
   const lead = !o && deskTab === "lead" && deskPick !== d.project && deskLead(d) && !deskLeadEnded(d) ? deskLead(d).sid : "";
   return escSession(o?.kind === "crew" ? o.lead : o?.kind === "chat" || o?.kind === "holder" ? o.sid : lead, key);
 }

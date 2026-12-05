@@ -94,20 +94,54 @@ function sendWaitingNow(sid) {
 }
 /** `key`: the draft that goes (the session's box, or one of its own). */
 const sendTo = (sid, now = false, key = `s:${sid}`) => deliver(sid, key, boxToSession(sid, { now }), true);
-/** The message Cue kept for a working session, back into its box to change (before anything you've typed
- *  there since), images and all. Your words only: the Desk's summary Cue put before a message to a Desk's lead
- *  (desk/hub/lead/send.rs desk_message) isn't yours, and would go twice if sent again (#498). */
-async function pullHeld(sid, key = `s:${sid}`) {
+// ---------- Taking back a message that hasn't gone yet: one way for every chat (#1349) ----------
+// Edit, Cancel and Esc on your message that waits (kept in Cue till the turn ends, or kept for later) all come here,
+// in every chat: a session's on the Board, the mini window, the Desk's lead, a session's or an item's page, a loop's
+// lead, a crew's lead. The words go back in the box under that chat, ahead of what's typed there, the cursor at their end.
+/** The box on screen that writes to session `sid`: the one you're typing in when it does, else the one the view keeps
+ *  for it (box/send.js keptBox: the Desk's), else any box drawn that writes to it (a loop's, an item's), else its own. */
+function chatBoxFor(sid) {
+  const writes = (k) => k === `s:${sid}` || boxOwner(k)?.writesTo?.(k) === sid;
+  const typing = document.activeElement?.matches?.("textarea[data-text]") ? document.activeElement.dataset.text : "";
+  if (typing && writes(typing)) return typing;
+  const kept = boxViewOwner(view)?.keptBox?.(sid);
+  if (kept) return kept;
+  const drawn = [...document.querySelectorAll("textarea[data-text]")].map((t) => t.dataset.text).find(writes);
+  return drawn || `s:${sid}`;
+}
+/** The cursor in box `key`, after its words: the box itself when it's drawn, else the open chat's (focusComposer). */
+function chatFocusBox(key) {
+  const el = document.querySelector(`textarea[data-text="${CSS.escape(key)}"]`);
+  if (!el) return focusComposer(key);
+  el.focus();
+  el.selectionStart = el.selectionEnd = el.value.length;
+  return true;
+}
+/** Words you sent session `sid` back in a box (`key`, else its chat's, chatBoxFor), pictures after the box's own, ready
+ *  to change. Your words only: not the Desk's summary Cue put before a message to its lead (#498, deskSaid), nor the
+ *  "About #12 (…): " an item's page put before them (#422, #605, deskYourWords): they'd go twice if sent again. */
+function chatPutBack(sid, text, images = [], key = "") {
+  const words = (typeof deskYourWords === "function" && deskYourWords(text)?.words) ?? deskSaid(text);
+  return boxPutBack(key || chatBoxFor(sid), words, images, { imagesLast: true, focus: chatFocusBox });
+}
+/** Take back what waits for session `sid` (Edit, Cancel, Esc): the message Cue kept till its turn ends (`what`
+ *  "held"), or the one kept for later ("later"); back in the chat's box (`key`, else chatBoxFor). Too late (it went
+ *  already): a toast says so. */
+async function chatTakeBack(sid, what = "held", key = "") {
+  if (!sid) return;
+  if (what === "later") {
+    const text = await invoke("send_at_drop", { sessionId: sid }).catch(() => null);
+    if (text) chatPutBack(sid, text, [], key);
+    return;
+  }
   forgetSent(sid);
   const h = await invoke("unhold_message", { sessionId: sid }).catch(() => null);
-  if (!h) return;
+  if (!h) { toast("Too late: it had already gone"); return renderMain(); }
   // Taken back: this window's copy says so now, so an Esc before Cue's next update arms Stop rather than pulling again.
   const s = sessionOf(sid);
   if (s) delete s.held;
-  boxPutBack(key, deskSaid(h.text), await boxHeldImages(h.images), { imagesLast: true, focus: focusComposer });
+  chatPutBack(sid, h.text, await boxHeldImages(h.images), key);
 }
-/** Cancel on the message Cue kept for a working session: dropped, never sent (taken back as Edit does, not into the box). */
-const cancelHeld = (sid) => forgetSent(sid) || invoke("unhold_message", { sessionId: sid }).then((h) => toast(h ? "It won't be sent" : "Too late: it had already gone")).catch((e) => toast(`Couldn't cancel it: ${e}`));
 /** Stop a working session mid-turn (Esc in its terminal; Pi aborts directly). */
 async function interrupt(sid) {
   try { toast(`Stopped ${sessionOf(sid)?.project || "it"}: ${(await invoke("interrupt_session", { sessionId: sid })).replace(/^stopped via /, "via ")}`); return true; }
@@ -571,9 +605,4 @@ function sendAtKeep(key) {
   invoke("send_at", { sessionId: sid, text, atMs: when.ms }).then(() => {
     d.text = ""; sendAtFor = null; saveDrafts(); renderMain(); toast(`Cue sends it ${when.words}`);
   }, (e) => toast(`Couldn't keep it: ${e}`));
-}
-/** The message for later: back into the box to change (Edit), dropped (Cancel), or sent now. */
-async function sendAtEdit(sid) {
-  const text = await invoke("send_at_drop", { sessionId: sid }).catch(() => null);
-  if (text) boxPutBack(`s:${sid}`, text, [], { focus: false });
 }

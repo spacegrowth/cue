@@ -25,7 +25,8 @@ const ctx = {
   dictating: null,
   drafts: {},
   CSS: { escape: (s) => s },
-  document: { addEventListener() {}, querySelector: () => null }, addEventListener() {},
+  document: { addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] }, addEventListener() {},
+  view: "board",
   requestAnimationFrame: (f) => setTimeout(f, 0),
   setTimeout, Date, Promise, JSON, Map, Set,
 };
@@ -241,7 +242,7 @@ ctx.boxPutBack("k", "again", [], { focus: (k) => { focused = k; } });
 assert.strictEqual(focused, "k", "a focus function gets the key");
 const pic = { name: "b.png" }; D("k3", "", [pic]);
 ctx.boxPutBack("k3", "x", [{ name: "a.png" }], { imagesLast: true });
-eq(ctx.drafts.k3.images.map((i) => i.name), ["b.png", "a.png"], "imagesLast: after the box's own (pullHeld)");
+eq(ctx.drafts.k3.images.map((i) => i.name), ["b.png", "a.png"], "imagesLast: after the box's own (chatTakeBack)");
 
 // ---- the end of a chat ----
 const el = (scrollHeight, scrollTop, clientHeight) => ({ scrollHeight, scrollTop, clientHeight, isConnected: true });
@@ -328,11 +329,11 @@ assert.strictEqual(c._pinTop, 1000);
   reset(); D("s:S", "boom");
   eq(await ctx.boxSend({ sid: "S" }, "s:S", { call: () => { throw new Error("bad"); } }), { error: "Error: bad" });
   assert.strictEqual(ctx.drafts["s:S"].text, "boom");
-  // The held message's pictures read back (pullHeld, deskHeldEdit).
+  // The held message's pictures read back (chatTakeBack).
   reset(); answer = async (cmd, a) => (a.path.endsWith("bad") ? null : "data:image/jpeg;base64,ZZ");
   eq(await ctx.boxHeldImages(["/x/a.jpg", "/x/bad"]), [{ name: "a.jpg", mime: "image/jpeg", data: "data:image/jpeg;base64,ZZ" }]);
 
-  // ---- the chat box on it (chat/send.js deliver, chat/compose.js sendTo, pullHeld, sendAtEdit) ----
+  // ---- the chat box on it (chat/send.js deliver, chat/compose.js sendTo, chatTakeBack) ----
   const did = [];
   Object.assign(ctx, {
     isParked: () => false, setParked() {}, isHostedClaude: () => true, cmdOf: (k) => (ctx.drafts[k]?.text.trim() === "/nope" ? null : "x"),
@@ -365,16 +366,21 @@ assert.strictEqual(c._pinTop, 1000);
   D("s:S", " /x");
   await ctx.sendTo("S");
   eq(calls.at(-1)[1].text, " /x", "a leading space: a message");
-  // pullHeld: the kept message back in the box, its pictures after the box's own, the cursor in it.
+  // chatTakeBack (Edit, Cancel and Esc in every chat, #1349): the kept message back in the box, its pictures after the
+  // box's own, the cursor in it.
   reset(); did.length = 0;
   D("s:S", "mine", [PIC]);
   answer = async (cmd) => (cmd === "unhold_message" ? { text: "kept", images: ["/x/b.png"] } : "data:image/png;base64,BB");
-  await ctx.pullHeld("S");
-  eq([ctx.drafts["s:S"].text, ctx.drafts["s:S"].images.map((i) => i.name), did, saves > 0], ["kept\n\nmine", ["a.png", "b.png"], [["focus", "s:S"]], true], "pullHeld");
-  // sendAtEdit: the message for later back in the box.
-  reset(); answer = async () => "later"; D("s:S", "");
-  await ctx.sendAtEdit("S");
-  eq([ctx.drafts["s:S"].text, saves, draws], ["later", 1, 1], "sendAtEdit");
+  await ctx.chatTakeBack("S", "held");
+  eq([ctx.drafts["s:S"].text, ctx.drafts["s:S"].images.map((i) => i.name), did, saves > 0], ["kept\n\nmine", ["a.png", "b.png"], [["focus", "s:S"]], true], "held, taken back");
+  // The message for later: back in the box the same way, the cursor in it.
+  reset(); did.length = 0; answer = async () => "later"; D("s:S", "");
+  await ctx.chatTakeBack("S", "later");
+  eq([ctx.drafts["s:S"].text, saves, draws, did], ["later", 1, 1, [["focus", "s:S"]]], "later, taken back");
+  // Gone already: nothing comes back, and a toast says so.
+  reset(); answer = async () => null; D("s:S", "mine");
+  await ctx.chatTakeBack("S", "held");
+  eq([ctx.drafts["s:S"].text, toasts], ["mine", ["Too late: it had already gone"]], "too late");
 
   // ---- the Desk's boxes on it (desk/act.js deskSendBox, deskSendItem, deskSendLead, deskSendBack, the retries) ----
   const pends = [];

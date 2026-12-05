@@ -387,6 +387,8 @@ function crewPageEsc(e) {
   else if (btwFor && !["needs", "mate"].includes(crewLeftOf(sid)?.kind)) btwFor = null;
   // The add-on's own step (an edit it has open, then its page on the left back to the chat).
   else if (addOn.crewPageEsc?.(sid)) { /* it took it */ }
+  // A message Cue kept for the lead comes back into its box, as in every chat (#1349; never a Stop here).
+  else if (sessionOf(sid)?.held && escSession(sid)) return true;
   else if (f?.matches?.("textarea, input") && f.value) { f.blur(); return true; }
   else if (crewChip?.sid === sid) crewChip = null;
   // (A record's left is all it has: Esc leaves the page.)
