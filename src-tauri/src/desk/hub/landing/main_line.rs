@@ -6,10 +6,11 @@ use crate::desk::hub::prelude::*;
 use crate::desk::DeskItem;
 use crate::desk::hub::landing::finish::never_in;
 
-/// The branch that is main in `top`'s repository: "main", else "master", else the branch its main checkout is on.
-/// None when there's none of those (a detached main checkout in a repository with neither).
+/// The branch that is main in `top`'s repository: the first of the main line's names it has (`lands::MAIN_NAMES`), else
+/// the branch its main checkout is on. None when there's none of those (a detached main checkout in a repository with
+/// neither).
 pub(crate) fn main_ref(top: &str) -> Option<String> {
-    for b in ["main", "master"] {
+    for b in crate::desk::lands::MAIN_NAMES {
         if git("", top, &[], &["rev-parse", "--verify", "-q", &format!("refs/heads/{b}")]).is_some() {
             return Some(b.to_string());
         }

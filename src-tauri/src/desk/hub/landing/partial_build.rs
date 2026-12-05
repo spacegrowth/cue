@@ -64,7 +64,8 @@ impl Hub {
         if let Some(r) = self.installer().builds(top, commit) {
             return Some(r);
         }
-        let crate::desk::lands::Check::Steps(steps) = crate::desk::lands::check_of(crate::desk::hub::landing::other_repo::lands_project(it), top) else { return None };
+        // Its check as its answer at DONE says (#1334).
+        let crate::desk::lands::Check::Steps(steps) = self.item_check(&it.id, crate::desk::hub::landing::other_repo::lands_project(it), top, &it.way) else { return None };
         let builds: Vec<String> = steps.into_iter().filter(|s| crate::desk::look::kind_of(crate::desk::lands::step_run(s)) == Some("build")).collect();
         if builds.is_empty() {
             return None;

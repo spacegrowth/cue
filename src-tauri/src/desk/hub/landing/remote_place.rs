@@ -14,13 +14,13 @@ fn this_mac(on: &str) -> bool {
 /// The folder of Desk `desk`'s clone on `machine`, if the Desk has used it (desk/machine_pref.rs, then what it knew
 /// before that setting).
 pub(crate) fn desk_folder_on(st: &Store, desk: &str, machine: &str) -> Option<String> {
-    crate::desk::machine_pref::of(desk).folder(machine).map(str::to_string).or_else(|| st.desk.spaces.get(desk).and_then(|d| d.machine_folders.get(machine).cloned()))
+    crate::desk::hub::answer::desk_machines(desk).folder(machine).map(str::to_string).or_else(|| st.desk.spaces.get(desk).and_then(|d| d.machine_folders.get(machine).cloned()))
 }
 
 /// The folder of repository `r`'s clone on `machine` (#1182), as a route to it there last named it (`in:`) or a session
 /// of it last started there: kept per repository, apart from its Desk's own clone there.
 pub(crate) fn repo_folder_on(r: &crate::desk::InRepo, machine: &str) -> Option<String> {
-    crate::desk::machine_pref::of(&r.project).folder(machine).map(str::to_string)
+    crate::desk::hub::answer::desk_machines(&r.project).folder(machine).map(str::to_string)
 }
 
 /// Where a new session for item `it` starts (#597): None on this Mac, else the machine and its clone's folder there.
@@ -40,7 +40,7 @@ pub(crate) fn start_place(st: &Store, it: &DeskItem) -> Result<Option<OnMachine>
         // Starting already: where its start went.
         (None, Some(m)) => m.clone(),
         // Of them, only those that can do it (#1021): none can, and it starts where the Desk's work lands.
-        (None, None) => spread_pick(st, &it.project, &crate::desk::hub::landing::fit::able(st, it, crate::desk::machine_pref::of(&it.project).spread())),
+        (None, None) => spread_pick(st, &it.project, &crate::desk::hub::landing::fit::able(st, it, crate::desk::hub::answer::desk_machines(&it.project).spread())),
     };
     if m.is_empty() {
         return Ok(None);
@@ -95,7 +95,7 @@ pub(crate) fn machine_load(st: &Store, project: &str, machine: &str) -> usize {
 /// Whether Desk `project`'s items work in folders of their own on this Mac (How work lands: Own copy).
 pub(crate) fn copies_here(st: &Store, project: &str) -> bool {
     let folder = crate::desk::hub::core::view::desk_folder(st, project);
-    crate::desk::lands::lands_known(project, &folder).at == "copy"
+    crate::desk::hub::answer::desk_lands_known(project, &folder).at == "copy"
 }
 
 /// The most of Desk `project`'s items at work on `machine` at once (#711): another machine's number in Desk settings;
@@ -103,10 +103,10 @@ pub(crate) fn copies_here(st: &Store, project: &str) -> bool {
 /// copies of their own it's also the most copies held). Always a number now; kept an Option for its callers.
 pub(crate) fn machine_cap(st: &Store, project: &str, machine: &str) -> Option<usize> {
     if !machine.is_empty() {
-        return Some(crate::desk::machine_pref::of(project).at_once(machine) as usize);
+        return Some(crate::desk::hub::answer::desk_machines(project).at_once(machine) as usize);
     }
     let folder = crate::desk::hub::core::view::desk_folder(st, project);
-    Some(crate::desk::lands::lands_known(project, &folder).at_once.max(1) as usize)
+    Some(crate::desk::hub::answer::desk_lands_known(project, &folder).at_once.max(1) as usize)
 }
 
 /// This Mac, as a place an item waits for room on is named.
@@ -122,7 +122,7 @@ pub(crate) fn start_places(st: &Store, it: &DeskItem) -> Vec<String> {
     if let Some(m) = it.start_on.as_ref().or_else(|| st.desk.run.start_machine.get(&it.id)) {
         return vec![m.clone()];
     }
-    crate::desk::hub::landing::fit::able(st, it, crate::desk::machine_pref::of(&it.project).spread())
+    crate::desk::hub::landing::fit::able(st, it, crate::desk::hub::answer::desk_machines(&it.project).spread())
 }
 
 /// Item `it`, waiting for room, said where (#776): "box", "box or This Mac".
@@ -142,7 +142,7 @@ pub(crate) fn takes_slot(it: &DeskItem, machine: &str) -> bool {
     if !machine.is_empty() {
         return true;
     }
-    let elsewhere = crate::desk::machine_pref::of(&it.project).spread().iter().any(|m| !m.is_empty());
+    let elsewhere = crate::desk::hub::answer::desk_machines(&it.project).spread().iter().any(|m| !m.is_empty());
     elsewhere && !(it.no_copy_wait || it.in_repo.is_some() || (it.copy_on.is_none() && crate::desk::hub::landing::unlanded::rules_out_code(&it.done_when)))
 }
 

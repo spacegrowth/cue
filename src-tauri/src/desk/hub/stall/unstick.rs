@@ -489,7 +489,7 @@ impl Hub {
     /// it holds work that isn't on main). Not found there: the lead is told where Cue looked.
     pub(crate) fn desk_close_on_main(&self, o: OnMain) {
         // Its session stopped on it (#1244): a commit naming it, made since it went to work, holds its work too.
-        let lines = desk_lines(&o);
+        let lines = desk_lines(self, &o);
         if let Some((repo, branch, full, tip)) = named_on_line(&o, &lines).filter(|_| o.commit.is_empty() || commit_on_main(&o, &lines).is_err()) {
             return self.desk_close_found(o, repo, branch, full, tip);
         }
@@ -524,7 +524,7 @@ impl Hub {
             on_main_of(st, &project, &by, id, "", "its work is landed already").map(|o| OnMain { named_since: since.max(1), ..o })
         });
         let Some(o) = o else { return false };
-        let lines = desk_lines(&o);
+        let lines = desk_lines(self, &o);
         let found = commit_on_main(&o, &lines).ok().or_else(|| named_on_line(&o, &lines));
         let Some((repo, branch, full, tip)) = found else { return false };
         self.desk_close_found(o, repo, branch, full, tip);
@@ -594,10 +594,11 @@ impl Hub {
     }
 }
 
-/// The branches besides the main line that item `o`'s finished work goes on (#1190, #1223): its Desk's branch for
-/// finished work as set now, and the one its copy was set to land on when that's another (`unlanded::lines_of`).
-pub(crate) fn desk_lines(o: &OnMain) -> Vec<String> {
-    let desk = crate::desk::lands::onto_of(&o.project);
+/// The branches besides the main line that item `o`'s finished work goes on (#1190, #1223): the one its answer at
+/// DONE named (#1334; with none, its Desk's branch for finished work as set now), and the one its copy was set to land
+/// on when that's another (`unlanded::lines_of`).
+pub(crate) fn desk_lines(h: &Hub, o: &OnMain) -> Vec<String> {
+    let desk = h.read(|st| st.desk.item(&o.id).map(crate::desk::hub::answer::onto_in)).unwrap_or_else(|| crate::desk::hub::answer::desk_onto(&o.project));
     crate::desk::hub::landing::unlanded::lines_of([desk.as_str(), o.onto.as_str()])
 }
 

@@ -143,7 +143,7 @@ set holds   = desk_hold_check desk_code_holds desk_held
 src-tauri/src/desk/hub/landing/mod.rs          rust @land @install @copies
 src-tauri/src/desk/hub/landing/git.rs          rust @land @install @copies
 src-tauri/src/desk/hub/landing/finish.rs       rust @land
-src-tauri/src/desk/hub/landing/answer.rs       rust @land @install
+src-tauri/src/desk/hub/answer.rs               rust @land @install @copies desk_lands_on desk_named_copy desk_steps_queue desk_reopen
 src-tauri/src/desk/model/landing.rs            rust @land @install
 src-tauri/src/desk/hub/landing/full_run.rs     rust desk_full_run desk_install_passed
 src-tauri/src/desk/hub/landing/full_run_kit.rs rust desk_full_run desk_install_passed
@@ -153,7 +153,7 @@ src-tauri/src/desk/hub/landing/land_keep.rs    rust @land
 src-tauri/src/desk/hub/landing/main_line.rs    rust @land
 src-tauri/src/desk/hub/landing/unlanded.rs     rust @land desk_reopen
 src-tauri/src/desk/hub/landing/diff.rs         rust @land
-src-tauri/src/desk/hub/landing/found_words.rs  rust @land
+src-tauri/src/desk/found_words.rs              rust @land
 src-tauri/src/desk/hub/landing/push_check.rs   rust @land
 src-tauri/src/desk/hub/landing/push_main.rs    rust @land
 src-tauri/src/desk/hub/landing/clear_land.rs   rust desk_clear_land desk_land

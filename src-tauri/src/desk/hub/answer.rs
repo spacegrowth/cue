@@ -3,6 +3,11 @@
 //! answer (`Hub::item_landing`, `Hub::item_check`), never the Desk's setting as it is by then, so a change to the
 //! settings applies to items that finish afterwards. An item that said DONE before answers were kept has none: its
 //! steps read the Desk's setting now, as they always did.
+//!
+//! This is the one door from landing to the Desk's settings (#1334, step 2 of the review): files under
+//! desk/hub/landing/ never look a setting up themselves, nor name the main line, and `xtask check` fails the build if
+//! one does. A step for an item that said DONE reads its answer (`item_*`, `*_in`); a step before any item has one
+//! (making copies, placing work on machines, a whole Desk's batch or push) reads the Desk's setting now (`desk_*`).
 
 use crate::desk::hub::prelude::*;
 use crate::desk::lands::{Check, Lands, Place};
@@ -44,7 +49,8 @@ pub(crate) fn work_out(st: &Store, it: &DeskItem, now: u64, cue_seen: bool) -> L
     };
     // Work on another machine lands there on its main line (desk/hub/landing/trees.rs `claim_tree`).
     let onto = if it.remote.is_some() { String::new() } else { crate::desk::lands::onto_of(&desk) };
-    let machine = crate::desk::hub::landing::lands_on::lands_on(st, &it.project);
+    let machine = lands_on(st, &it.project);
+    let updates_app = Some(crate::desk::lands::of_in(&c, &desk, Place::Cue).for_way(&it.way).updates_app());
     let mut a = Landing {
         desk,
         app,
@@ -59,6 +65,7 @@ pub(crate) fn work_out(st: &Store, it: &DeskItem, now: u64, cue_seen: bool) -> L
         after_steps: after.after_steps.clone(),
         after_when: after.after_when.into(),
         push: l.push.into(),
+        updates_app,
         words: String::new(),
         at_ms: now,
     };
@@ -150,10 +157,12 @@ impl Hub {
         }
     }
 
-    /// Whether item `id`'s steps after landing update the app (the app's build, install and restart among them): its
-    /// saved answer's; with none, Desk `project`'s setting now on the app's source, on `way`.
+    /// Whether item `id`'s steps after landing update the app (the app's build, install and restart among them), its
+    /// work landed in the app's own source (the caller looked on disk): its saved answer's; with none, Desk
+    /// `project`'s setting now on the app's source, on `way`.
     pub(crate) fn item_updates_app(&self, id: &str, project: &str, way: &str) -> bool {
         match self.read(|st| st.desk.item(id).and_then(|i| i.landing.clone())) {
+            Some(Landing { updates_app: Some(u), .. }) => u,
             Some(a) => a.app && lands_of(&a).updates_app(),
             None => crate::desk::lands::app_source_lands(project).for_way(way).updates_app(),
         }
@@ -166,4 +175,93 @@ impl Hub {
             None => crate::desk::lands::onto_of(project),
         }
     }
+
+    /// The machine item `id` lands on ("" for this Mac): its saved answer's; with none, Desk `project`'s now.
+    pub(crate) fn item_machine(&self, id: &str, project: &str) -> String {
+        self.read(|st| st.desk.item(id).map_or_else(|| lands_on(st, project), |i| machine_in(st, i)))
+    }
+
+    /// Where item `id` of Desk `desk` lands: the machine its answer names, the project's folder there and its main line.
+    pub(crate) fn item_landing_place(&self, id: &str, desk: &str) -> Result<crate::desk::hub::landing::lands_on::Place, String> {
+        let machine = self.item_machine(id, desk);
+        self.landing_place_on(desk, &machine)
+    }
+}
+
+/// Item `it`'s answer as the Desk's setting it was (`lands_of`); with none, its Desk's setting now for `folder` on its
+/// way, from what's known of the folder (never a wait): safe under the store's lock.
+pub(crate) fn lands_in(it: &DeskItem, folder: &str) -> Lands {
+    match &it.landing {
+        Some(a) => lands_of(a),
+        None => crate::desk::lands::lands_known(crate::desk::hub::landing::other_repo::lands_project(it), folder).for_way(&it.way),
+    }
+}
+
+/// `lands_in`, a folder not looked at yet looked at first (a short wait, once): call with no lock held.
+pub(crate) fn lands_for(it: &DeskItem, folder: &str) -> Lands {
+    if it.landing.is_none() {
+        crate::logs::repos::first_look(folder);
+    }
+    lands_in(it, folder)
+}
+
+/// The line item `it` lands on ("" for main): its answer's; with none, its Desk's branch for finished work now.
+pub(crate) fn onto_in(it: &DeskItem) -> String {
+    match &it.landing {
+        Some(a) => a.onto.clone(),
+        None => crate::desk::lands::onto_of(crate::desk::hub::landing::other_repo::lands_project(it)),
+    }
+}
+
+/// The machine item `it` lands on ("" for this Mac): its answer's; with none, its Desk's now.
+pub(crate) fn machine_in(st: &Store, it: &DeskItem) -> String {
+    match &it.landing {
+        Some(a) => a.machine.clone(),
+        None => lands_on(st, &it.project),
+    }
+}
+
+// Before an item has its answer (its copy made, its machine picked), or for a whole Desk at once (a batch of steps,
+// a push, the full test run): the Desk's setting as it is now.
+
+/// The machine Desk `desk`'s work lands on now ("" for this Mac): yours, when it's still one Cue has, else its folder's.
+pub(crate) fn lands_on(st: &Store, desk: &str) -> String {
+    let picked = crate::desk::machine_pref::of(desk).lands_on.filter(|m| m.is_empty() || crate::machines::get(m).is_some());
+    picked.unwrap_or_else(|| crate::desk::hub::landing::lands_on::default_lands_on(st, desk))
+}
+
+/// How Desk `project`'s work lands now, its items in `folder` (`lands::lands_of`: may wait a moment on a folder not
+/// looked at yet, so no lock held).
+pub(crate) fn desk_lands(project: &str, folder: &str) -> Lands {
+    crate::desk::lands::lands_of(project, folder)
+}
+
+/// `desk_lands` from what's known of `folder` now, never waiting: under the store's lock.
+pub(crate) fn desk_lands_known(project: &str, folder: &str) -> Lands {
+    crate::desk::lands::lands_known(project, folder)
+}
+
+/// `desk_lands` as an item on `way` would land by it.
+pub(crate) fn desk_lands_way(project: &str, folder: &str, way: &str) -> Lands {
+    crate::desk::lands::lands_of_way(project, folder, way)
+}
+
+/// What Desk `project`'s sessions test, an item working in `folder` (`cue`: a copy of the app's own source).
+pub(crate) fn desk_tests(project: &str, folder: &str, cue: bool) -> &'static str {
+    crate::desk::lands::tests_of(project, folder, cue)
+}
+
+/// Desk `project`'s branch for finished work now ("" for main): where a new copy is cut from.
+pub(crate) fn desk_onto(project: &str) -> String {
+    crate::desk::lands::onto_of(project)
+}
+
+/// The machine Desk `project`'s full test run goes on ("" for this one).
+pub(crate) fn desk_full_run_on(project: &str) -> String {
+    crate::desk::lands::full_run_on(project)
+}
+
+/// Desk `desk`'s machines as set now: where its items start, how many at once there, its folders on each.
+pub(crate) fn desk_machines(desk: &str) -> crate::desk::machine_pref::Pref {
+    crate::desk::machine_pref::of(desk)
 }

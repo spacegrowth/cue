@@ -134,7 +134,7 @@ pub(crate) fn kept_base(k: &KeptTree) -> String {
     if !k.base.is_empty() {
         return k.base.clone();
     }
-    let onto = main_checkout(&k.repo).map(|(_, b)| b).unwrap_or_else(|| "main".into());
+    let onto = main_checkout(&k.repo).map(|(_, b)| b).filter(|b| !b.is_empty()).or_else(|| crate::desk::hub::landing::main_line::main_ref(&k.repo)).unwrap_or_default();
     git("", &k.repo, &[], &["merge-base", &k.branch, &onto]).map(|s| s.trim().to_string()).unwrap_or_default()
 }
 

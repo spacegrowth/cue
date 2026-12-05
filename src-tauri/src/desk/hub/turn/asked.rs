@@ -101,7 +101,7 @@ pub(crate) fn answered(st: &mut Store, sid: &str, text: &str, loose: &[(String, 
         it.state = "finishing".into();
         it.finish = Some(crate::desk::hub::landing::finish::begun(now, it.finish.as_ref()));
         // How it lands, worked out once now (#1333).
-        crate::desk::hub::landing::answer::save_on(st, &id, now);
+        crate::desk::hub::answer::save_on(st, &id, now);
     }
 }
 

@@ -23,7 +23,7 @@ const SHOWN: usize = 8;
 /// public), any case.
 pub(crate) fn words_for(project: &str) -> Vec<String> {
     let mut words = crate::config::never_words(project);
-    for n in crate::config::owner_names().into_iter().chain(crate::desk::hub::landing::found_words::words_for(project)) {
+    for n in crate::config::owner_names().into_iter().chain(crate::desk::found_words::words_for(project)) {
         if !words.iter().any(|w| w.eq_ignore_ascii_case(&n)) {
             words.push(n);
         }

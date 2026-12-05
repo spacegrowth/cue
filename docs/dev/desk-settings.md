@@ -31,13 +31,21 @@ where they run (#1340).
 How an item lands is worked out once, as it says DONE (and again on Run again), and saved on it as `landing`
 (`src-tauri/src/desk/model/landing.rs`): whose settings, the app's own source or not, where it works, how it lands,
 the line it lands on, the machine, its way, its check and steps after landing and when they run, and sending to
-GitHub, with the plain words its page shows under "How it lands". `desk/hub/landing/answer.rs` works it out
+GitHub, with the plain words its page shows under "How it lands". `desk/hub/answer.rs` works it out
 (`work_out`, safe under the store's lock) and reads it back (`Hub::item_landing`, `item_check`, `item_updates_app`,
-`item_onto`). A change to the Desk's settings applies to items that finish afterwards.
+`item_onto`, `item_machine`, `item_landing_place`; under the lock `lands_in`, `onto_in`, `machine_in`). A change to the
+Desk's settings applies to items that finish afterwards. An item with no answer (it said DONE before answers were kept)
+reads the Desk's setting now, as before.
 
-Read from it so far: the check, the steps after landing (each, in a batch, on another machine), the app's install,
-sending to GitHub after landing, and the line its copy lands on. An item with no answer (it said DONE before answers
-were kept) reads the Desk's setting now, as before. The other look-ups move to it in step 3.
+**Every landing step reads it (#1334).** `desk/hub/answer.rs` is the one door from landing to the settings: no file
+under `desk/hub/landing/` looks a setting up itself (`lands::lands_of`, `check_of_way`, `onto_of`, `tests_of`,
+`config::load`, `machine_pref::of`…) or names the main line (`"main"`, `"master"`); `xtask check` fails the build if one
+does, with no exceptions listed (`xtask/src/check/landing.rs`). A step for an item that said DONE reads its answer; a
+step before any item has one (making its copy, picking its machine, items at once) or for a whole Desk at once (a
+push after an install, the full test run) reads the Desk's setting now through `desk_*` there. The main line's names
+live in `lands::MAIN_NAMES`; landing asks the repository which it has (`main_line::main_ref`). The shared "has it
+landed?" check (#1329, `unlanded::item_lines`) and the lead's CLOSE (`stall/unstick.rs desk_lines`) look on the
+answer's line.
 
 Every row of the table checks the answer (`answer_says`), and `steps_changed_while_it_waits_in_its_batch_…` changes
 the setting mid-landing.

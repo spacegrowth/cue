@@ -56,12 +56,11 @@ pub(crate) fn lines_of<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<Stri
     out
 }
 
-/// Item `it`'s lines besides main (`lines_of`): its Desk's branch for finished work as set now, the one its answer at
-/// DONE named (#1333), the one its copy lands on, and the one it says it was committed on.
+/// Item `it`'s lines besides main (`lines_of`): the one its answer at DONE named (#1333, #1334; with none, its Desk's
+/// branch for finished work as set now), the one its copy lands on, and the one it says it was committed on.
 pub(crate) fn item_lines(it: &DeskItem) -> Vec<String> {
-    let desk = crate::desk::lands::onto_of(crate::desk::hub::landing::other_repo::lands_project(it));
-    let answer = it.landing.as_ref().map_or("", |a| a.onto.as_str());
-    lines_of([desk.as_str(), answer, it.tree.as_ref().map_or("", |t| t.onto.as_str()), it.committed_on.as_str()])
+    let answer = crate::desk::hub::answer::onto_in(it);
+    lines_of([answer.as_str(), it.tree.as_ref().map_or("", |t| t.onto.as_str()), it.committed_on.as_str()])
 }
 
 /// Where landed work of `repo` can be: its main line (as `main_ref` names it: a main checkout switched to a side
@@ -335,7 +334,7 @@ impl Hub {
         let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return 0 };
         let keep: Vec<String> = self.read(|st| st.desk.kept.iter().filter(|k| k.id == id).map(|k| k.branch.clone()).collect());
         let lines = item_lines(&it);
-        let n: usize = self.item_repos(&it).iter().filter(|r| crate::desk::lands::lands_of(&it.project, r).how != "pr").map(|r| unlanded_in(r, id, &keep, &lines)).sum();
+        let n: usize = self.item_repos(&it).iter().filter(|r| crate::desk::hub::answer::lands_for(&it, r).how != "pr").map(|r| unlanded_in(r, id, &keep, &lines)).sum();
         let was = it.finish.as_ref().map(|f| f.unlanded);
         if was.is_some_and(|w| w != n) {
             let saved = self.desk_saving(|| {

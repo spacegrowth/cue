@@ -326,7 +326,8 @@ impl Hub {
         let Some((main, _)) = main_checkout(repo) else { return self.finish_checked(id) };
         let head = rev(&main, "HEAD").unwrap_or_default();
         let (project, way) = self.read(|st| st.desk.item(id).map(|i| (i.project.clone(), i.way.clone()))).unwrap_or_default();
-        let installs = crate::desk::hub::lead::checks::builds_this_cue(&cue) && crate::desk::lands::app_source_lands(&project).for_way(&way).updates_app();
+        // As its answer at DONE says (#1334).
+        let installs = crate::desk::hub::lead::checks::builds_this_cue(&cue) && self.item_updates_app(id, &project, &way);
         if !installs || head.is_empty() || !in_app(&cue, &main, before, &head) {
             self.finish_set(id, |i| {
                 if let Some(f) = i.finish.as_mut() {
@@ -377,7 +378,7 @@ impl Hub {
         let project = self.read(|st| st.desk.project_of(&it.project).to_string());
         for repo in self.item_repos(&it) {
             let cue = self.addon_cue(&it, &repo);
-            if cue.is_empty() || crate::desk::lands::lands_of(&it.project, &repo).how == "pr" {
+            if cue.is_empty() || crate::desk::hub::answer::lands_for(&it, &repo).how == "pr" {
                 continue;
             }
             let left = left_off(&repo, &it, &keep);
