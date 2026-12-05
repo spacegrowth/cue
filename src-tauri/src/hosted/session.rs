@@ -67,6 +67,11 @@ impl Session {
         self.shared.driver.session_id()
     }
 
+    /// Whether the agent is in the middle of a turn, by its own lines.
+    pub fn in_turn(&self) -> bool {
+        self.shared.driver.in_turn()
+    }
+
     /// Where the agent keeps the conversation, when it says so.
     pub fn transcript(&self) -> Option<String> {
         self.shared.driver.transcript()

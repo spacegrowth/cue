@@ -205,13 +205,13 @@ function yourBubble(e, key, style = "", later = false, head = "") {
  *  thread all draw it with this. `m`: { st: "sending" | "held" | "queued" | "delivered" | "failed", to:
  *  who it's for, from: who wrote it when not you, at: when it was delivered (ms), why: why it couldn't send (html),
  *  by: who wrote it on a delivered line ("You" unless given; "" on Cue's own messages, whose head names it),
- *  note: Sending's own words when it says more (html), say: a held or queued line's own words (html, an item's page's
+ *  note: Sending's own words when it says more (html), bare: no mark before the words (a message's step, #1345), say: a held or queued line's own words (html, an item's page's
  *  "Waiting: …", #419), acts: its controls (html), extra: after it all (html), sid: the
  *  session it goes to (a copy's progress updates the line in place, chat/send.js onUpload) }. */
 function msgLine(m) {
   const to = esc(m.to || "it"), from = m.from ? `From <b>${esc(m.from)}</b> · ` : "";
   // Delivered reads as it did before #422: "You · 2m ago" (who wrote it, how long ago), no mark.
-  const mark = { delivered: "", failed: "!" }[m.st] ?? "◌";
+  const mark = m.bare ? "" : { delivered: "", failed: "!" }[m.st] ?? "◌";
   let words = {
     sending: m.note || "Sending…",
     held: "<b>Not sent yet</b> · Cue sends it when its turn ends",
