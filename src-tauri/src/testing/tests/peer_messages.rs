@@ -245,7 +245,7 @@ fn a_resting_session_that_wont_start_again_leaves_the_message_failed_saying_why(
 }
 
 #[test]
-fn a_resting_session_woken_for_a_message_that_takes_nothing_is_closed_again_and_the_message_says_it_didnt_go() {
+fn a_resting_session_woken_for_a_message_slow_to_take_it_is_waited_for() {
     let w = World::new();
     let b = resting(&w, "helper");
     let a = running(&w, "ask the helper");
@@ -254,15 +254,15 @@ fn a_resting_session_woken_for_a_message_that_takes_nothing_is_closed_again_and_
     w.settle();
     assert!(w.hub().session_origin(&b).unwrap().agent_pid.is_some(), "woken");
     assert_eq!(peers(&w, &a)[0]["sent"], "waiting");
-    // Not yet: a woken session has as long to take it as any wake.
-    w.advance(crate::hub::hosted::WAKE_LIMIT_MS - 1000);
+    // Slow to start (#1343): waited for, never closed on a stopwatch, the message still on its way.
+    w.advance(5 * 60 * 1000);
     assert_eq!(peers(&w, &a)[0]["sent"], "waiting");
-    w.advance(2000);
-    assert_eq!(w.hosted.closed(), vec![b.clone(), b.clone()], "its process closed again");
-    assert!(w.hub().session_origin(&b).unwrap().agent_pid.is_none());
-    let p = peers(&w, &a);
-    assert_eq!((p[0]["sent"].as_str(), p[0]["why"].as_str()), (Some("failed"), Some("It was resting: Cue started it again, but it took nothing in 50s.")), "{p:?}");
-    assert!(peers(&w, &b).iter().all(|e| e["text"] != "Are you there?"), "it never got it: {:?}", peers(&w, &b));
+    assert_eq!(w.hosted.closed(), vec![b.clone()], "only the rest that came before");
+    assert!(w.hub().session_origin(&b).unwrap().agent_pid.is_some());
+    // It reads it in the end.
+    let words = w.hosted.sent().last().unwrap().1.clone();
+    w.hosted_says(&b, HostedEvent::Taken { text: words });
+    assert_eq!(peers(&w, &b).iter().filter(|e| e["text"] == "Are you there?").count(), 1);
 }
 
 #[test]
@@ -286,7 +286,7 @@ fn a_resting_session_woken_for_a_message_that_exits_before_taking_it_leaves_the_
 }
 
 #[test]
-fn a_message_of_yours_sent_to_a_session_woken_for_another_ones_that_takes_nothing_says_it_didnt_wake() {
+fn a_message_of_yours_sent_to_a_session_woken_for_another_ones_that_is_slow_says_still_starting() {
     let w = World::new();
     let b = resting(&w, "helper");
     let a = running(&w, "ask the helper");
@@ -295,14 +295,15 @@ fn a_message_of_yours_sent_to_a_session_woken_for_another_ones_that_takes_nothin
     w.settle();
     w.send_to(&b, "and the docs?");
     w.advance(crate::hub::hosted::WAKE_LIMIT_MS + 1000);
-    assert_eq!(w.hosted.closed(), vec![b.clone(), b.clone()], "closed again");
+    assert_eq!(w.hosted.closed(), vec![b.clone()], "not closed again");
     let last = w.snapshot().last_yours(&b);
-    assert_eq!((last["text"].as_str(), last["unsent"].as_bool(), last["no_wake"].as_bool()), (Some("and the docs?"), Some(true), Some(true)), "not left waiting on a process that's gone: {last}");
-    assert_eq!(peers(&w, &a)[0]["sent"], "failed");
+    assert_eq!((last["text"].as_str(), last["pending"].as_bool(), last["slow"].as_str()), (Some("and the docs?"), Some(true), Some("starting")), "{last}");
+    assert!(last["unsent"].is_null() && last["no_wake"].is_null(), "{last}");
+    assert_eq!(peers(&w, &a)[0]["sent"], "waiting");
 }
 
 #[test]
-fn two_sessions_messages_to_one_resting_session_both_say_they_didnt_go_when_it_exits_or_stalls_before_taking_them() {
+fn two_sessions_messages_to_one_resting_session_both_say_they_didnt_go_when_it_exits_and_wait_while_it_is_slow() {
     for exits in [true, false] {
         let w = World::new();
         let b = resting(&w, "helper");
@@ -324,6 +325,8 @@ fn two_sessions_messages_to_one_resting_session_both_say_they_didnt_go_when_it_e
             w.settle();
         } else {
             w.advance(crate::hub::hosted::WAKE_LIMIT_MS + 1000);
+            assert_eq!((peers(&w, &a)[0]["sent"].as_str(), peers(&w, &c)[0]["sent"].as_str()), (Some("waiting"), Some("waiting")), "slow: waited for");
+            continue;
         }
         for (sid, text) in [(&a, "Are you there?"), (&c, "And for me?")] {
             let p = peers(&w, sid);
@@ -335,7 +338,7 @@ fn two_sessions_messages_to_one_resting_session_both_say_they_didnt_go_when_it_e
 }
 
 #[test]
-fn a_second_message_sent_while_the_session_is_still_waking_joins_that_wake_and_has_its_own_time_to_be_taken() {
+fn a_second_message_sent_while_the_session_is_still_waking_joins_that_wake() {
     let w = World::new();
     let b = resting(&w, "helper");
     let a = running(&w, "ask the helper");
@@ -353,16 +356,10 @@ fn a_second_message_sent_while_the_session_is_still_waking_joins_that_wake_and_h
     assert_eq!(w.hosted.launched().len(), starts + 1, "one wake");
     assert_eq!(peers(&w, &c)[0]["sent"], "waiting", "{:?}", peers(&w, &c));
     assert!(w.hosted.sent().iter().any(|(s, t)| *s == b && t.contains("And for me?")), "handed over");
-    // The first's time is up; the second, handed over 30s later, still has its own.
-    w.advance(crate::hub::hosted::WAKE_LIMIT_MS - 30_000 + 1000);
-    assert_eq!(peers(&w, &a)[0]["sent"], "failed", "{:?}", peers(&w, &a));
-    assert_eq!(peers(&w, &c)[0]["sent"], "waiting", "{:?}", peers(&w, &c));
-    assert!(w.hub().session_origin(&b).unwrap().agent_pid.is_some(), "kept for the second");
-    w.advance(30_000);
-    let p = peers(&w, &c);
-    assert_eq!((p[0]["sent"].as_str(), p[0]["why"].as_str()), (Some("failed"), Some("It was resting: Cue started it again, but it took nothing in 50s.")), "{p:?}");
-    assert!(w.hub().session_origin(&b).unwrap().agent_pid.is_none(), "closed again");
-    assert!(peers(&w, &b).iter().all(|e| e["text"] != "Are you there?" && e["text"] != "And for me?"), "{:?}", peers(&w, &b));
+    // Slow (#1343): both wait, however long, and the process is kept.
+    w.advance(5 * 60 * 1000);
+    assert_eq!((peers(&w, &a)[0]["sent"].as_str(), peers(&w, &c)[0]["sent"].as_str()), (Some("waiting"), Some("waiting")));
+    assert!(w.hub().session_origin(&b).unwrap().agent_pid.is_some(), "kept");
 }
 
 #[test]
@@ -381,9 +378,8 @@ fn one_hand_over_that_fails_leaves_the_other_messages_waiting_on_the_same_wake_s
     assert_eq!(peers(&w, &c)[0]["why"], "It was resting and Cue couldn't hand it over: its pipe is closed");
     assert_eq!(peers(&w, &a)[0]["sent"], "waiting");
     w.advance(crate::hub::hosted::WAKE_LIMIT_MS + 1000);
-    let p = peers(&w, &a);
-    assert_eq!((p[0]["sent"].as_str(), p[0]["why"].as_str()), (Some("failed"), Some("It was resting: Cue started it again, but it took nothing in 50s.")), "{p:?}");
-    assert_eq!(w.hosted.closed(), vec![b.clone(), b.clone()], "closed when the wake it waited on stalled");
+    assert_eq!(peers(&w, &a)[0]["sent"], "waiting", "still waited for");
+    assert_eq!(w.hosted.closed(), vec![b.clone()], "not closed on a stopwatch");
     // One World at a time: the next takes the test lock this one holds.
     drop(w);
 

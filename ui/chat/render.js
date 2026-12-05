@@ -447,7 +447,7 @@ function chatCueRow(page, s, sid, e, n, reviewAt) {
   if (cue) return dk(cueSaidLine(cue, `${sid}:${e.at_ms}`, e.text, { st: "delivered", to: msgTo(s), at: msgTaken(e) }, reviewAt.get(n)));
   // Cue's own message to the session (a send-back, a reopen, a refusal…, #478): one short plain line, its full text
   // folded under it (desk/cue_said.js).
-  const cm = e.role === "you" && typeof cueMsgHtml === "function" && cueMsgHtml(e, s, `${sid}:${e.at_ms}:cue`, e.unsent ? { st: "failed", why: e.no_wake ? esc(noWakeWhy(e) || "it didn't wake for this") : esc(unsentWhy(e)), to: msgTo(s) } : e.pending ? { ...(typedQueued(s) || { st: "sending" }), to: msgTo(s) } : { st: "delivered", to: msgTo(s), at: msgTaken(e) });
+  const cm = e.role === "you" && typeof cueMsgHtml === "function" && cueMsgHtml(e, s, `${sid}:${e.at_ms}:cue`, e.unsent ? { st: "failed", why: e.no_wake ? esc(noWakeWhy(e) || "it didn't wake for this") : esc(unsentWhy(e)), to: msgTo(s) } : e.pending ? { ...(typedQueued(s) || slowSending(sid, e) || { st: "sending" }), to: msgTo(s) } : { st: "delivered", to: msgTo(s), at: msgTaken(e) });
   if (cm) return dk(cm);
   // Any other message Cue sent it, marked Cue's by the hub as it went (#836): one quiet line of Cue's, never your bubble.
   return chatFrom(e) === "cue" && typeof cueQuietHtml === "function" ? dk(cueQuietHtml(e, s, `${sid}:${e.at_ms}:cueq`)) : "";
@@ -462,6 +462,15 @@ const sendAgainBtn = (attrs) => `<button class="q-now" ${attrs}>Send again</butt
 /** Your message (`text`) that session `sid` didn't wake for (#857): Try again wakes it once more; Send to a fresh session
  *  starts one in its place, from its last reply, with this message (the old one closes, Closed keeps it). */
 const noWakeActs = (sid, text) => sid ? `${sendAgainBtn(`data-act="resend" data-sid="${esc(sid)}" data-resend="${esc(text)}"`).replace(">Send again<", ">Try again<")} <button class="q-now" data-act="fresh-send" data-sid="${esc(sid)}" data-text="${esc(text)}">Send to a fresh session</button>` : "";
+/** Your message `e` on its way to session `sid`, which is slow to take it (#1343: still starting, or running and
+ *  hasn't read it): Cue keeps waiting and closes nothing. Stop closes it and keeps the message (Send again then);
+ *  Send again starts it afresh with it. Its line, as msgLine takes it; null when it isn't slow. */
+function slowSending(sid, e) {
+  const words = { starting: "<b>Still starting</b> · it hasn't read this yet; Cue keeps waiting", unread: "<b>Hasn't read it yet</b> · Cue keeps waiting" }[e?.slow];
+  if (!words) return null;
+  const acts = sid ? `<button class="q-now" data-act="slow-stop" data-sid="${esc(sid)}">Stop</button> <button class="q-now" data-act="slow-again" data-sid="${esc(sid)}">Send again</button>` : "";
+  return { st: "sending", note: words, acts };
+}
 /** Why a session didn't wake for your message `e`, in plain words, from what Cue saw (its delivery record, #922): it
  *  stopped before reading it, never picked it up in time, or couldn't be started (what starting it said). */
 function noWakeWhy(e) {
@@ -492,7 +501,7 @@ function chatYouHtml(c, e, n) {
   // Cue started it again for this, and it ended or never took it (#857): said plainly, the message kept.
   const m = e.unsent && e.no_wake ? { st: "failed", head: `${esc(msgTo(s) || "It")} didn't wake`, why: [noWakeWhy(e), "your message is kept here"].filter(Boolean).map(esc).join(" · "), acts: noWakeActs(sid, original[n].text) }
     : e.unsent ? { st: "failed", why: esc(unsentWhy(e)), acts: resend }
-    : e.pending ? typedQueued(s) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }
+    : e.pending ? typedQueued(s) || slowSending(sid, e) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }
     // Queued by how it went out, until Cue has seen it taken (mid-turn too, #990): then sent, while the turn goes on.
     : { st: queued && !(e.delivery || []).some((d) => /^taken: /.test(d.what || "")) && typedQueued(s) ? "queued" : "delivered", at: msgTaken(e) };
   // Sent now right after the one above, before it answered: the agent got both as one (sessions.rs note_with).

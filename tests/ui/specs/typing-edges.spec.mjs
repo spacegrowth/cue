@@ -90,6 +90,24 @@ test("A message the session didn't wake for says so and offers Try again and Sen
   expect((await cue.called("handoff_fresh", { sessionId: "relay" })).args).toMatchObject({ message: text });
 });
 
+test("A message a session is slow to start for or read says so, with Stop and Send again, and nothing else", async ({ cue, page }) => {
+  await openCard(page, "n1");
+  await markLastYours(cue, "relay", { pending: true, slow: "starting" });
+  const row = page.locator(".active-pane .cv-you.pending").last();
+  await expect(row).toContainText("Still starting · it hasn't read this yet; Cue keeps waiting");
+  await expect(row).not.toContainText("didn't wake");
+  await expect(row.locator('button[data-act="fresh-send"]')).toHaveCount(0);
+  await row.locator('button[data-act="slow-again"]').click();
+  expect((await cue.called("slow_send", { sessionId: "relay" })).args).toMatchObject({ again: true });
+  await markLastYours(cue, "relay", { pending: true, slow: "unread" });
+  await expect(row).toContainText("Hasn't read it yet · Cue keeps waiting");
+  await row.locator('button[data-act="slow-stop"]').click();
+  expect((await cue.calls("slow_send")).at(-1).args).toMatchObject({ sessionId: "relay", again: false });
+  const stopped = page.locator(".active-pane .cv-you.unsent").last();
+  await expect(stopped).toContainText("you stopped it before it read this");
+  await expect(stopped.locator('button[data-act="resend"]')).toHaveText("Send again");
+});
+
 test("A message the session didn't wake for says why in plain words", async ({ cue, page }) => {
   await openCard(page, "n1");
   const t = Date.now();

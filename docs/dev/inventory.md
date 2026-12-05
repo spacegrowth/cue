@@ -15,9 +15,9 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 209 (3 sync) |
+| `#[tauri::command]` | 210 (3 sync) |
 | Lock declarations (static or field) | 143 |
-| Lock acquisitions | 357 |
+| Lock acquisitions | 358 |
 | Lock-graph edges | 70 |
 | Spawn sites | 104 |
 | External calls: fs / db / process / notify / login / socket | 676 / 478 / 84 / 4 / 1 / 5 |
@@ -46,6 +46,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `focus_session` | async | `ipc/chat.rs::focus_session` | ipc::with_hub |
 | `send_to_session` | async | `ipc/chat.rs::send_to_session` | ipc::with_hub |
 | `send_queued_now` | async | `ipc/chat.rs::send_queued_now` | ipc::with_hub |
+| `slow_send` | async | `ipc/chat.rs::slow_send` | ipc::with_hub |
 | `interrupt_session` | async | `ipc/chat.rs::interrupt_session` | ipc::with_hub |
 | `search` | async | `ipc/chat.rs::search` | ipc::blocking |
 | `session_steps` | async | `ipc/chat.rs::session_steps` | ipc::with_hub |
@@ -391,7 +392,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (10 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (11 sites), "watchers" (2 sites).
 
 ## Lock graph
 
