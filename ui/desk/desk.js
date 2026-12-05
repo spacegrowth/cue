@@ -196,8 +196,13 @@ const deskInstallWhen = (due) => (due > now() ? `installs at ${clockAt(due)} · 
  *  restarts Cue, finish_install_due). */
 function deskQueuedLine(i, live) {
   const f = i.finish || {};
-  // Waiting for its Desk's own steps after landing (#1264): nothing runs by itself, only on Install now.
-  if (f.steps_wait) return `On main · waits for ${esc(deskStepsNowName(i))}`;
+  // Waiting for its Desk's own steps after landing (#1264): they run together half an hour after the first item waited
+  // (#1326, steps_queue.rs steps_due), counting down, or at once on Install now; a paused Desk's only on Install now.
+  if (f.steps_wait) {
+    const due = state.desk?.steps_due?.[i.project] || 0;
+    if (due > now()) return `On main · runs together at ${esc(clockAt(due))} · <span data-until="${esc(due)}">${esc(untilIn(due))}</span>`;
+    return due ? "On main · runs together now" : `On main · waits for ${esc(deskStepsNowName(i))}`;
+  }
   const due = deskInstallDue(i), when = deskInstallWhen(due);
   const tests = /^On main · being tested\b/.test(live || "") ? live : "";
   if (f.wait === DESK_FULL_RUN_WAIT) return tests ? `${tests} · installs once it passes` : "On main · waiting on tests · installs once a full run on main passes";

@@ -342,8 +342,9 @@ function deskCFinShort(i) {
   if (f.step === "queued") {
     // Install now with nothing ahead of it: the words its install's first step will have, so the line changes once.
     if (f.now) return f.wait ? (f.steps_wait ? esc(f.wait) : "Installs next") : esc(deskCInstallStep(deskOf(i.project), f.steps_wait ? "installing" : "building"));
-    // Waiting for its Desk's own steps after landing (#1264): only Install now runs them.
-    if (f.steps_wait) return esc(deskStepsNowName(i));
+    // Waiting for its Desk's own steps after landing (#1264): run together once their half hour is up (#1326), or on
+    // Install now.
+    if (f.steps_wait) { const due = state.desk?.steps_due?.[i.project] || 0; return due > now() ? `Runs ${clockAt(due)}` : esc(deskStepsNowName(i)); }
     if (f.wait === DESK_FULL_RUN_WAIT) return "Tests on main";
     if (f.wait === DESK_HELD_WAIT) return "Held: a check fails";
     return "On main · waits";

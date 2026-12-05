@@ -22,7 +22,7 @@ test("How work lands asks when the steps after landing run, only for steps of yo
   await dlg.locator("[data-ld-deploy]").fill("fly deploy");
   const when = qRow(dlg, "after_when");
   await expect(when.locator(".ld-label")).toHaveText("When do they run?");
-  await expect(when.locator(".ld-seg button")).toHaveText(["As each item lands", "When I say install"]);
+  await expect(when.locator(".ld-seg button")).toHaveText(["As each item lands", "Together, in a batch"]);
   await expect(when.locator('[aria-checked="true"]')).toHaveText("As each item lands");
   await when.locator('[data-ld-pick="queue"]').click();
   await expect(when.locator(".ld-hint")).toContainText("Waiting to install");
@@ -51,6 +51,9 @@ test("a Desk whose steps wait shows its items under WAITING TO INSTALL with Inst
   // Cue's own install due elsewhere doesn't show on it.
   await cue.change((st) => { st.desk.install_at = Date.now() + 10 * 60_000; });
   await expect(statusOf(page, "d3")).toHaveText(/^On main · waits for Install now/);
+  // Its own batch's time (#1326): it runs by itself then, counting down.
+  await cue.change((st) => { st.desk.steps_due = { cue: Date.now() + 20 * 60_000 }; });
+  await expect(statusOf(page, "d3")).toHaveText(/^On main · runs together at .+ · in (19|20)m/);
   await expect(page.locator(".dkn-b-install [title]")).toHaveCount(0);
   await go.click();
   await cue.called("desk_install_now", { project: "cue" });
