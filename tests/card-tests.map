@@ -126,8 +126,9 @@ tests/ui/specs/shots.mjs             window screens
 tests/ui/baseline/**                 window screens
 
 # ---- the Desk's Rust, by what it does (src-tauri/src/testing/tests/desk_*.rs)
-set land    = desk_land desk_land_moved desk_lands desk_finish desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run
-set install = desk_install desk_install_passed desk_served
+# desk_combos: one item's story across the supported setting combinations (docs/dev/desk-settings.md); with every landing change
+set land    = desk_land desk_land_moved desk_lands desk_finish desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos
+set install = desk_install desk_install_passed desk_served desk_combos
 set copies  = desk_copies desk_copy_guard desk_copy_wait desk_spec_copies desk_branch desk_main_left desk_cleanup
 set routing = desk_routing desk_routes desk_spec_routing desk_pick
 set queue   = desk_queue desk_spec_queue desk_start_after desk_wait_list desk_waits
@@ -169,7 +170,8 @@ src-tauri/src/desk/hub/landing/copy_guard.rs   rust @copies
 src-tauri/src/desk/hub/landing/in_place.rs     rust @copies
 src-tauri/src/desk/hub/landing/merge_land.rs   rust desk_lands @copies
 src-tauri/src/desk/copies.rs                   rust @copies
-src-tauri/src/desk/hub/landing/named_copy.rs   rust desk_named_copy desk_copies
+src-tauri/src/desk/hub/landing/named_copy.rs   rust desk_named_copy desk_copies desk_combos
+src-tauri/src/desk/hub/landing/steps_queue.rs  rust desk_steps_queue desk_combos
 src-tauri/src/desk/hub/landing/other_repo.rs   rust desk_other_repo
 src-tauri/src/desk/hub/landing/own_work.rs     rust desk_own_work
 src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr
