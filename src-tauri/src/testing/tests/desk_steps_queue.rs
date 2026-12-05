@@ -1,7 +1,7 @@
-//! A Desk's steps after landing gathered till you say install (#1264, desk/hub/landing/steps_queue.rs): with "When
-//! you say install" picked, a finished item waits on main under Waiting to install, nothing runs by itself, and
-//! Install now (or the lead's INSTALL: main) runs the steps once, here or on the machine the Desk lands on ("box",
-//! a stand-in whose commands run in place). The app's own installer never takes them.
+//! A Desk's steps after landing gathered into a batch (#1264, desk/hub/landing/steps_queue.rs): with "Together, in a
+//! batch" picked, a finished item waits on main under Waiting to install; half an hour after the first (#1326), or at
+//! once on Install now (or the lead's INSTALL: main), the steps run once for all, here or on the machine the Desk
+//! lands on ("box", a stand-in whose commands run in place). The app's own installer never takes them.
 
 use super::desk_commit::{ends, item, routed_with, tick};
 use super::desk_lands::{set, Checker};
@@ -11,6 +11,29 @@ use crate::testing::World;
 use serde_json::json;
 use std::path::Path;
 use std::sync::Arc;
+
+/// An installer that notes every install of the app started: none should, on another project's Desk.
+#[derive(Default)]
+struct Starts(std::sync::Mutex<Vec<String>>);
+
+impl crate::desk::Installer for Starts {
+    fn has(&self, _repo: &str, _commit: &str) -> bool {
+        false
+    }
+
+    fn start(&self, repo: &str, _commit: &str, _tag: &str) -> Result<(), String> {
+        crate::locking::lock(&self.0, "starts").push(repo.to_string());
+        Ok(())
+    }
+
+    fn status(&self) -> Option<crate::desk::InstallStatus> {
+        None
+    }
+
+    fn contains(&self, repo: &str, commit: &str, of: &str) -> bool {
+        crate::install::self_install::is_ancestor(repo, commit, of)
+    }
+}
 
 /// The holder's work in its copy, and its DONE.
 fn done_here(w: &World, project: &str, id: &str, h: &str) {
@@ -33,8 +56,8 @@ fn a_desks_steps_after_landing_wait_to_install_and_run_on_install_now() {
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["state"].as_str(), it["finish"]["step"].as_str(), it["finish"]["steps_wait"].as_bool()), (Some("finishing"), Some("queued"), Some(true)), "waiting to install: {it}");
     assert!(!Path::new(&ran).exists(), "its step didn't run as it landed");
-    // Nothing runs by itself, however long it waits; the app's installer never takes it.
-    w.advance(31 * 60_000);
+    // Nothing runs before its batch's half hour is up (#1326); the app's installer never takes it.
+    w.advance(10 * 60_000);
     tick(&w);
     assert_eq!(item(&w, &project, "Header jumps")["finish"]["step"], "queued");
     assert!(!Path::new(&ran).exists());
@@ -48,6 +71,54 @@ fn a_desks_steps_after_landing_wait_to_install_and_run_on_install_now() {
     let it = item(&w, &project, "Header jumps");
     assert_eq!(it["state"].as_str(), Some("to_check"), "{it}");
     assert!(w.hub().desk_lead_install(&project).is_err(), "nothing waits now");
+}
+
+#[test]
+fn on_another_projects_desk_a_batch_of_two_runs_its_steps_once_by_itself_half_an_hour_after_the_first() {
+    // #1326: a Desk for a throwaway repository (not Cue's) whose steps after landing run in a batch: both items wait,
+    // then the steps run once on their own and both go on to check. Nothing of Cue's own install is touched.
+    let w = World::new();
+    let starts = Arc::new(Starts::default());
+    w.hub().desk_set_installer(starts.clone());
+    let ran = w.home().join("installed").to_string_lossy().to_string();
+    let (dir, project, a, h) = routed_with(&w, |w, h, _| set(w, h, json!({ "after": "command", "after_steps": [format!("[Install] echo in >> {ran}")], "after_when": "queue" })), |_, _, _| {});
+    assert!(!crate::desk::hub::lead::checks::builds_this_cue(&dir.to_string_lossy()), "not Cue's own repository");
+    let lead = super::desk::desk(&w, &project)["lead"]["sid"].as_str().unwrap().to_string();
+    let two = super::desk::second(&w, "cue-two");
+    super::desk::ends(&w, &lead, "ITEM: Footer\nROUTE: #new -> cue-two | why: footer");
+    w.advance(1000);
+    let b = item(&w, &project, "Footer")["id"].as_str().unwrap().to_string();
+    done_here(&w, &project, &a, &h);
+    w.advance(5 * 60_000);
+    let path = item(&w, &project, "Footer")["tree"]["path"].as_str().unwrap().to_string();
+    std::fs::write(Path::new(&path).join("b.txt"), "b\n").unwrap();
+    ends(&w, &two, &format!("Fixed.\nDONE: #{b}"));
+    let log = git(&dir, &["log", "-2", "--format=%s"]);
+    assert!(log.contains(&format!("Header jumps (#{a})")) && log.contains(&format!("Footer (#{b})")), "both landed: {log}");
+    for t in ["Header jumps", "Footer"] {
+        let it = item(&w, &project, t);
+        assert_eq!((it["state"].as_str(), it["finish"]["step"].as_str(), it["finish"]["steps_wait"].as_bool()), (Some("finishing"), Some("queued"), Some(true)), "{t} waits in the batch: {it}");
+    }
+    let snap = w.snapshot().0;
+    let due = snap["desk"]["steps_due"][&project].as_u64().unwrap_or(0);
+    assert!(due > 0, "the batch says when it runs: {}", snap["desk"]["steps_due"]);
+    assert_eq!(snap["desk"]["install_at"].as_u64().unwrap_or(0), 0, "no app install due for them");
+    assert!(!Path::new(&ran).exists(), "nothing ran as they landed");
+    // Half an hour after the first: the steps run once, for both.
+    w.advance(26 * 60_000);
+    tick(&w);
+    w.settle();
+    w.advance(1000);
+    assert_eq!(std::fs::read_to_string(&ran).unwrap_or_default(), "in\n", "run once, by itself");
+    for t in ["Header jumps", "Footer"] {
+        let it = item(&w, &project, t);
+        assert_eq!(it["state"].as_str(), Some("to_check"), "{t} moved on: {it}");
+    }
+    tick(&w);
+    w.settle();
+    assert_eq!(std::fs::read_to_string(&ran).unwrap_or_default(), "in\n", "not again");
+    assert!(w.snapshot().0["desk"]["steps_due"].get(&project).is_none(), "nothing waits now");
+    assert!(crate::locking::lock(&starts.0, "starts").is_empty(), "Cue's own install never started");
 }
 
 #[test]
@@ -107,7 +178,7 @@ fn the_lead_sets_it_with_a_lands_line_you_confirm() {
     assert_eq!(now(&w), "each");
     ends(&w, &l, "Sure.\nLANDS: after when -> queue | why: the user wants to install by hand");
     let card = w.snapshot().cards_of(&l).into_iter().find(|c| !c["tool_input"]["desk_lands"].is_null()).cloned().expect("asked");
-    assert!(card["tool_input"]["desk_lands"]["after"].as_str().unwrap_or("").contains("once you say install"), "{card}");
+    assert!(card["tool_input"]["desk_lands"]["after"].as_str().unwrap_or("").contains("in a batch"), "{card}");
     assert_eq!(now(&w), "each", "nothing saved before your yes");
     w.hub().respond(card["id"].as_str().unwrap(), crate::model::Decision { behavior: "allow".into(), answers: Some(json!({ "q": "Yes" })), ..Default::default() });
     w.settle();

@@ -131,8 +131,8 @@ fn then_words(l: &Lands) -> String {
     if parts.is_empty() {
         return String::new();
     }
-    // Gathered till you say install (#1264): they run then, once for every item waiting.
-    let when = if l.queues_steps() { "once you say install, " } else { "" };
+    // Gathered into a batch (#1264, #1326): run once for every item waiting, half an hour after the first, or on Install now.
+    let when = if l.queues_steps() { "in a batch, " } else { "" };
     format!(", then {when}{}", and_list(&parts, "and"))
 }
 
@@ -271,8 +271,8 @@ fn check_answer(l: &Lands) -> String {
 fn then_sentence(l: &Lands) -> String {
     let w = then_words(l);
     match w.strip_prefix(", then ") {
-        Some(rest) => match rest.strip_prefix("once you say install, ") {
-            Some(rest) => format!(" Once you say install, Cue {}.", rest.replacen("deploys", "deploys it", 1)),
+        Some(rest) => match rest.strip_prefix("in a batch, ") {
+            Some(rest) => format!(" Half an hour after the first item lands (or when you say install), Cue {} once for all of them.", rest.replacen("deploys", "deploys it", 1)),
             None => format!(" Then Cue {}.", rest.replacen("deploys", "deploys it", 1)),
         },
         None => String::new(),

@@ -241,8 +241,8 @@ const LDF = {
   after: ["Once it's on main?", [["nothing", "Nothing"], ["deploy", "Deploy it"], ["command", "Run my steps"]],
     { nothing: "An item is done once it's on main.", command: "Your steps, in the main folder, once it's on main." }],
   // When the steps after landing run (#1264): as each item lands, or gathered under Waiting to install till Install now.
-  after_when: ["When do they run?", [["each", "As each item lands"], ["queue", "When I say install"]],
-    { each: "Right after each item is on main.", queue: "Items wait under Waiting to install. Your steps run once for all of them when you tap Install now or tell the lead." }],
+  after_when: ["When do they run?", [["each", "As each item lands"], ["queue", "Together, in a batch"]],
+    { each: "Right after each item is on main.", queue: "Items wait under Waiting to install. Your steps run once for all of them half an hour after the first one waits, or at once when you tap Install now or tell the lead." }],
   push: ["Send it to GitHub?", [["after", "Right away"], ["ask", "Ask me"], ["never", "Never"]],
     { after: "As soon as it lands. Nothing there is ever overwritten.", ask: "You're asked each time.", never: "You push it yourself." }],
   crew_split: ["May a session start crew members?", [["off", "Never"], ["auto", "When the lead decides"], ["on", "Always"]],

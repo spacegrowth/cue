@@ -1,7 +1,8 @@
-//! A Desk's steps after landing gathered till you say install (#1264): with "When you say install" picked (desk/lands.rs
+//! A Desk's steps after landing gathered into a batch (#1264): with "Together, in a batch" picked (desk/lands.rs
 //! `after_when`), an item on main doesn't run them; it waits under Waiting to install ("queued", `Finish::steps_wait`).
-//! Install now on that group, Install now on one of its items, or the lead's INSTALL: main runs them once for every
-//! item waiting, in the project's main folder: here, or on the machine the Desk lands on (#1020), over Cue's link.
+//! Half an hour after the first item waited (#1326, `steps_due`), or at once on Install now on that group, Install now
+//! on one of its items, or the lead's INSTALL: main, they run once for every item waiting, in the project's main
+//! folder: here, or on the machine the Desk lands on (#1020), over Cue's link.
 //! Each item is to check once they pass; one that fails stops them all on a question, as a step after landing does.
 //! The app's own installer never takes these items (desk/hub/landing/install.rs leaves them out), and Cue's own
 //! source keeps its built-in install, which waits for its own.
@@ -42,6 +43,8 @@ impl Hub {
                 (f.step, f.at, f.wait, f.wait_from, f.question, f.tag, f.now, f.steps_wait) = ("queued".into(), now, String::new(), 0, String::new(), String::new(), false, true);
             }
         });
+        // The batch runs by itself half an hour after its first item waited (#1326); the tick looks too.
+        self.later(crate::desk::hub::landing::finish::INSTALL_EVERY_MS, |h| h.desk_finish_tick());
         true
     }
 
@@ -75,7 +78,8 @@ impl Hub {
         Some(Ok(format!("Running the steps after landing now for {ids}: the Desk shows them.")))
     }
 
-    /// Cue's tick: items whose run was lost (Cue quit while it ran) back under Waiting to install, saying so.
+    /// Cue's tick: items whose run was lost (Cue quit while it ran) back under Waiting to install, saying so; then each
+    /// Desk's batch that's due run.
     pub(crate) fn steps_tick(&self) {
         let now = now_ms();
         let lost: Vec<String> = self.read(|st| {
@@ -83,6 +87,15 @@ impl Hub {
         });
         for id in lost {
             self.finish_fin(&id, |f| (f.step, f.now, f.wait) = ("queued".into(), false, String::new()));
+        }
+        // A batch whose half hour is up runs now, once for every item waiting on its Desk (#1326). One already told
+        // to try again (its folder busy) keeps its own retry.
+        let due: Vec<String> = self.read(|st| {
+            let busy = |d: &str| st.desk.items.iter().any(|i| i.project == d && i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.steps_wait && (f.step == "installing" || !f.wait.is_empty())));
+            steps_due(st).into_iter().filter(|(d, at)| at.as_u64().is_some_and(|at| at <= now) && !busy(d)).map(|(d, _)| d).collect()
+        });
+        for desk in due {
+            drop(self.desk_steps_now(&desk));
         }
     }
 
@@ -183,6 +196,22 @@ impl Hub {
             }
         }
     }
+}
+
+/// When each Desk's batch of items waiting for its own steps after landing runs by itself (ms), keyed by Desk: its
+/// first item waiting that a paused Desk doesn't hold, plus half an hour (#1326). The app's own installs are
+/// install.rs `install_due`'s, never these.
+pub(crate) fn steps_due(st: &Store) -> serde_json::Map<String, serde_json::Value> {
+    let mut due = serde_json::Map::new();
+    let queued = st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.steps_wait && f.step == "queued"));
+    for it in queued.filter(|i| !crate::desk::hub::away::pause::landing_held(i)) {
+        let Some(f) = it.finish.as_ref() else { continue };
+        let at = f.at + crate::desk::hub::landing::finish::INSTALL_EVERY_MS;
+        if due.get(&it.project).and_then(|v| v.as_u64()).is_none_or(|d| at < d) {
+            due.insert(it.project.clone(), at.into());
+        }
+    }
+    due
 }
 
 /// `steps` run in order in `folder` on `machine`, the first that fails stopping the rest.
