@@ -149,6 +149,9 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-not { font-weight: 500; font-size: var(--type-small); line-height: var(--type-small-lh); }
 .ld-hint, .ld-why { font-size: var(--type-small); line-height: 1.45; color: var(--muted); }
 .ld-why { margin: 10px 0 0; color: var(--ink); }
+/* A saved choice that can't run here (#1336): what was saved, what runs instead, and why. */
+.ld-kept { margin: 10px 0 0; padding: 8px 10px; border-left: 2px solid var(--muted); font-size: var(--type-small); line-height: 1.45; color: var(--ink); }
+.ld-kept > div + div { margin-top: 4px; }
 .ld-tabnote { padding: 10px 0 2px; }
 .ld-steps { display: flex; align-items: center; gap: 8px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .ld-steps b { color: var(--ink); font-weight: 600; }

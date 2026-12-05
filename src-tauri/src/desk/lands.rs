@@ -670,6 +670,8 @@ pub fn desk_view(project: &str, folder: &str, asks_project: &str, here: &str) ->
         "crew_at_once": { "min": CREW_AT_ONCE.0, "max": CREW_AT_ONCE.1 },
         "crew_rounds": { "min": CREW_ROUNDS.0, "max": CREW_ROUNDS.1 },
         "why": if place == Place::NoRepo { NO_REPO_WHY } else { "" },
+        // A saved choice that can't run here (#1336): one line each, what you saved, what runs instead and why.
+        "kept": kept_off(&crate::config::load(), project, place),
     })
 }
 
@@ -791,6 +793,10 @@ fn refused_pairs(out: &Map<String, Value>) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[path = "lands_kept.rs"]
+mod kept;
+pub use kept::kept_off;
 
 #[path = "lands_lead.rs"]
 mod lead;

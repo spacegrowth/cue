@@ -259,6 +259,10 @@ impl Hub {
     pub(crate) fn desk_lands_line(&self, desk: &str) -> String {
         let folder = self.read(|st| desk_folder(st, desk));
         let mut line = crate::desk::lands::lead_line(&crate::desk::lands::lands_of(desk, &folder));
+        // A saved choice that can't run here, as Settings says it (#1336).
+        for kept in crate::desk::lands::kept_off(&crate::config::load(), desk, crate::desk::lands::place_of(&folder)) {
+            line.push_str(&format!("Not as saved: {kept}\n"));
+        }
         // Where new sessions start, and the machines this Desk has used (#597).
         let p = crate::desk::machine_pref::of(desk);
         let used: Vec<String> = self.read(|st| {
