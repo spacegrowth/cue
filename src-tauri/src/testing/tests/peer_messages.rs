@@ -281,12 +281,12 @@ fn a_resting_session_woken_for_a_message_that_exits_before_taking_it_leaves_the_
     assert_eq!((p[0]["sent"].as_str(), p[0]["why"].as_str()), (Some("failed"), Some("It was resting: Cue started it again, but Claude Code exited (code 1) before taking it.")), "{p:?}");
     assert!(peers(&w, &b).iter().all(|e| e["text"] != "Are you there?"), "it never got it: {:?}", peers(&w, &b));
     // Its limit passing later changes nothing more.
-    w.advance(crate::hub::hosted::WAKE_LIMIT_MS + 1000);
+    w.advance(60_000 + 1000);
     assert_eq!(w.hosted.closed(), vec![b.clone()], "only the rest that came before");
 }
 
 #[test]
-fn a_message_of_yours_sent_to_a_session_woken_for_another_ones_that_is_slow_says_still_starting() {
+fn a_message_of_yours_sent_to_a_session_woken_for_another_ones_that_is_slow_is_waited_for_and_says_where_it_is() {
     let w = World::new();
     let b = resting(&w, "helper");
     let a = running(&w, "ask the helper");
@@ -294,10 +294,10 @@ fn a_message_of_yours_sent_to_a_session_woken_for_another_ones_that_is_slow_says
     comes_back(&w, &a, "s1", unreachable("helper"));
     w.settle();
     w.send_to(&b, "and the docs?");
-    w.advance(crate::hub::hosted::WAKE_LIMIT_MS + 1000);
+    w.advance(60_000 + 1000);
     assert_eq!(w.hosted.closed(), vec![b.clone()], "not closed again");
     let last = w.snapshot().last_yours(&b);
-    assert_eq!((last["text"].as_str(), last["pending"].as_bool(), last["slow"].as_str()), (Some("and the docs?"), Some(true), Some("starting")), "{last}");
+    assert_eq!((last["text"].as_str(), last["pending"].as_bool(), last["step"].as_str()), (Some("and the docs?"), Some(true), Some("received")), "{last}");
     assert!(last["unsent"].is_null() && last["no_wake"].is_null(), "{last}");
     assert_eq!(peers(&w, &a)[0]["sent"], "waiting");
 }
@@ -324,7 +324,7 @@ fn two_sessions_messages_to_one_resting_session_both_say_they_didnt_go_when_it_e
             w.hosted_says(&b, HostedEvent::Exited { code: Some(1), during_turn: false, last_words: String::new() });
             w.settle();
         } else {
-            w.advance(crate::hub::hosted::WAKE_LIMIT_MS + 1000);
+            w.advance(60_000 + 1000);
             assert_eq!((peers(&w, &a)[0]["sent"].as_str(), peers(&w, &c)[0]["sent"].as_str()), (Some("waiting"), Some("waiting")), "slow: waited for");
             continue;
         }
@@ -377,7 +377,7 @@ fn one_hand_over_that_fails_leaves_the_other_messages_waiting_on_the_same_wake_s
     w.settle();
     assert_eq!(peers(&w, &c)[0]["why"], "It was resting and Cue couldn't hand it over: its pipe is closed");
     assert_eq!(peers(&w, &a)[0]["sent"], "waiting");
-    w.advance(crate::hub::hosted::WAKE_LIMIT_MS + 1000);
+    w.advance(60_000 + 1000);
     assert_eq!(peers(&w, &a)[0]["sent"], "waiting", "still waited for");
     assert_eq!(w.hosted.closed(), vec![b.clone()], "not closed on a stopwatch");
     // One World at a time: the next takes the test lock this one holds.
@@ -407,7 +407,7 @@ fn a_woken_session_that_takes_the_message_in_time_isnt_closed() {
     w.settle();
     let words = w.hosted.sent().last().unwrap().1.clone();
     w.hosted_says(&b, HostedEvent::Taken { text: words });
-    w.advance(crate::hub::hosted::WAKE_LIMIT_MS + 1000);
+    w.advance(60_000 + 1000);
     assert_eq!(w.hosted.closed(), vec![b.clone()], "only the rest that came before");
     assert_eq!(peers(&w, &a)[0]["sent"], "waiting");
     assert_eq!(peers(&w, &b).iter().filter(|e| e["text"] == "Are you there?").count(), 1);

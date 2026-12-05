@@ -226,6 +226,54 @@ fn a_write_reaches_the_child_is_kept_and_isnt_written_twice_under_one_message_id
     assert!(!c.hello().sessions[0].running);
 }
 
+fn delivered(rs: &[Record]) -> Vec<String> {
+    rs.iter().filter_map(|r| if let What::Delivered(m) = &r.what { Some(m.clone()) } else { None }).collect()
+}
+
+/// A message of yours waits in the session's inbox until it's read (step 3 of docs/reviews/send-reliability-review.md):
+/// said delivered once all of it is in the child's input, kept for a session not running, and handed again to the next
+/// child when the one it went to exited without reading it; once read, or once Cue closes it, it goes.
+#[test]
+fn a_message_waits_in_the_inbox_until_read_and_a_child_that_died_first_gets_it_again() {
+    let h = home("inbox");
+    serve(&h, Duration::from_secs(600));
+    let mut c = Client::new(&h);
+    let one = "read x; echo got $x";
+    start(&mut c, "s1", one).unwrap();
+    c.ask(json!({ "op": "attach", "session": "s1", "after": 0 })).unwrap();
+    assert_eq!(c.ask(json!({ "op": "write", "session": "s1", "line": "a", "msg": "m1", "text": "a" })).unwrap()["written"], true);
+    let rs = c.records_until("s1", exited);
+    assert_eq!((outs(&rs), delivered(&rs)), (vec!["got a".to_string()], vec!["m1".to_string()]));
+    assert_eq!(c.ask(json!({ "op": "took", "session": "s1", "text": "a" })).unwrap()["read"], 1, "read: it goes");
+
+    // Not running: received, and kept for its next start.
+    assert_eq!(c.ask(json!({ "op": "write", "session": "s1", "line": "b", "msg": "m2", "text": "b" })).unwrap()["written"], true);
+    c.ask(json!({ "op": "write", "session": "s1", "line": "x", "msg": null })).expect_err("a line that isn't a message needs it running");
+    let before = c.hello().sessions[0].last_seq;
+    start(&mut c, "s1", one).unwrap();
+    let rs: Vec<Record> = c.records_until("s1", |rs| rs.iter().filter(|r| r.seq > before).any(|r| matches!(r.what, What::Exited(_)))).into_iter().filter(|r| r.seq > before).collect();
+    assert_eq!((outs(&rs), delivered(&rs)), (vec!["got b".to_string()], vec!["m2".to_string()]), "{rs:?}");
+
+    // It wasn't said read: this one exits without reading, and the next gets it again (once).
+    let before = c.hello().sessions[0].last_seq;
+    start(&mut c, "s1", "sleep 0.3; exit 0").unwrap();
+    let _ = c.records_until("s1", |rs| rs.iter().filter(|r| r.seq > before).any(|r| matches!(r.what, What::Exited(_))));
+    let before = c.hello().sessions[0].last_seq;
+    start(&mut c, "s1", "while read x; do echo got $x; done").unwrap();
+    let rs: Vec<Record> = c.records_until("s1", |rs| outs(&rs.iter().filter(|r| r.seq > before).cloned().collect::<Vec<_>>()).len() == 1).into_iter().filter(|r| r.seq > before).collect();
+    assert_eq!(outs(&rs), ["got b"], "handed again to the new one: {rs:?}");
+    assert_eq!(c.ask(json!({ "op": "took", "session": "s1", "text": "b" })).unwrap()["read"], 1);
+
+    // Closed by Cue while it runs: what's waiting goes with it.
+    c.ask(json!({ "op": "write", "session": "s1", "line": "c", "msg": "m3", "text": "c" })).unwrap();
+    c.ask(json!({ "op": "close", "session": "s1" })).unwrap();
+    assert_eq!(c.ask(json!({ "op": "took", "session": "s1", "text": null })).unwrap()["read"], 0, "nothing left");
+    // Not running, a close keeps it (Cue closes the last run before each start); Cue lets it go itself.
+    c.ask(json!({ "op": "write", "session": "s1", "line": "d", "msg": "m4", "text": "d" })).unwrap();
+    c.ask(json!({ "op": "close", "session": "s1" })).unwrap();
+    assert_eq!(c.ask(json!({ "op": "took", "session": "s1", "text": null })).unwrap()["read"], 1, "kept, then let go");
+}
+
 #[test]
 fn close_ends_a_child_that_ignores_its_input_closing_and_everything_it_started() {
     let h = home("close");

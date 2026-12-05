@@ -26,17 +26,22 @@ pub const END_GRACE: Duration = Duration::from_secs(2);
 /// How long its output may stay open after the child exited (its last lines on their way) before whatever of its
 /// group holds it is ended.
 const DRAIN_GRACE: Duration = Duration::from_secs(1);
-/// How long `write` waits to hear a line went in (so a child that has exited is said at once). Longer, and the line
-/// is left queued for when the child reads again; a line behind one still queued isn't waited for at all.
-const WRITE_WAIT: Duration = Duration::from_millis(500);
+/// A line to the child's input not all in after this long is said (`Said::Slow`): the child isn't reading its input.
+pub const WRITE_WAIT: Duration = Duration::from_millis(500);
 
-/// A line for the child's input, and where to say how writing it went.
-type Line = (String, Sender<std::io::Result<()>>);
+/// How writing a line went, once all of it (with its newline) is in the child's input or it failed: with how long that
+/// took from when it was handed over.
+pub type Done = Box<dyn FnOnce(std::io::Result<()>, Duration) + Send>;
 
-/// What a child says: a line of output or of error output, then (once, last) its exit.
+/// A line for the child's input, when it was handed over, and where to say how writing it went.
+type Line = (String, Instant, Done);
+
+/// What a child says: a line of output or of error output, a line to its input still not all in after `WRITE_WAIT`
+/// (`bytes` long), then (once, last) its exit.
 pub enum Said {
     Out(String),
     Err(String),
+    Slow { bytes: usize },
     Exited(Option<i32>),
 }
 
@@ -60,13 +65,14 @@ impl Child {
         let Spawned { pid, input, output, errors } = spawn(argv, env, cwd)?;
         let (output, errors) = (Some(output), Some(errors));
         let queued = Arc::new(AtomicUsize::new(0));
+        let said = Arc::new(said);
         let input = {
             let (to, lines) = channel::<Line>();
             let queued = queued.clone();
-            std::thread::spawn(move || write_lines(input, lines, &queued));
+            let said = said.clone();
+            std::thread::spawn(move || write_lines(input, lines, &queued, move |bytes| said(Said::Slow { bytes })));
             Some(to)
         };
-        let said = Arc::new(said);
         let gone = Arc::new(AtomicBool::new(false));
         let ended = Arc::new(AtomicBool::new(false));
         let errors = errors.map(|mut e| {
@@ -115,26 +121,20 @@ impl Child {
         Ok(Child { pid, input: Mutex::new(input), queued, gone })
     }
 
-    /// A line to its input. Ok once it's written, or queued behind input the child hasn't read yet (it goes when the
-    /// child reads again, in order); Err when its input is closed or the child is gone. Never blocks for longer than
-    /// `WRITE_WAIT`, however full the child's input is.
-    pub fn write(&self, line: &str) -> std::io::Result<()> {
+    /// A line to its input, queued behind any the child hasn't read yet (each goes in order, as the child reads).
+    /// Returns at once: Err only when its input is closed. `done` hears how it went once all of the line is in the
+    /// child's input (#1349: not before, so "written" is never said of a line still sitting in a full pipe), or that it
+    /// failed (the child gone, or closed with it still queued).
+    pub fn write(&self, line: &str, done: Done) -> std::io::Result<()> {
         let closed = || std::io::Error::new(std::io::ErrorKind::BrokenPipe, "its input is closed");
-        let to = self.input.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(closed)?;
-        let behind = self.queued.fetch_add(1, Ordering::SeqCst) > 0;
-        let (done, result) = channel();
-        if to.send((line.to_string(), done)).is_err() {
+        let Some(to) = self.input.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return Err(closed()) };
+        self.queued.fetch_add(1, Ordering::SeqCst);
+        if let Err(std::sync::mpsc::SendError((_, _, done))) = to.send((line.to_string(), Instant::now(), done)) {
             self.queued.fetch_sub(1, Ordering::SeqCst);
+            done(Err(closed()), Duration::ZERO);
             return Err(closed());
         }
-        if behind {
-            return Ok(());
-        }
-        match result.recv_timeout(WRITE_WAIT) {
-            Ok(r) => r,
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(()),
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(closed()),
-        }
+        Ok(())
     }
 
     pub fn gone(&self) -> bool {
@@ -356,17 +356,33 @@ fn wait(pid: i32) -> Option<i32> {
 }
 
 /// Each line from `lines` to `input`, in order, until the first that fails (the child gone) or the sender is dropped
-/// (closed): `input` is dropped then, which closes the child's input. Lines after a failure are dropped unwritten,
-/// and whoever waits on them hears so.
-fn write_lines(mut input: File, lines: Receiver<Line>, queued: &AtomicUsize) {
-    for (line, done) in lines {
-        let r = input.write_all(line.as_bytes()).and_then(|_| input.write_all(b"\n")).and_then(|_| input.flush());
+/// (closed): `input` is dropped then, which closes the child's input. Lines after a failure aren't written, and each
+/// one's `done` hears so. A line still not all in after `WRITE_WAIT` is told to `slow` (its length), once.
+fn write_lines(mut input: File, lines: Receiver<Line>, queued: &AtomicUsize, slow: impl Fn(usize) + Send + Sync + 'static) {
+    let slow: Arc<dyn Fn(usize) + Send + Sync> = Arc::new(slow);
+    let mut failed = false;
+    for (line, handed, done) in lines {
         queued.fetch_sub(1, Ordering::SeqCst);
-        let failed = r.is_err();
-        let _ = done.send(r);
         if failed {
-            return;
+            done(Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "an earlier line didn't go in")), handed.elapsed());
+            continue;
         }
+        // Watched while it goes in: still going after WRITE_WAIT (from when it was handed over), it's said.
+        let going = Arc::new(AtomicBool::new(true));
+        {
+            let (going, slow, bytes) = (going.clone(), slow.clone(), line.len() + 1);
+            let wait = WRITE_WAIT.saturating_sub(handed.elapsed());
+            std::thread::spawn(move || {
+                std::thread::sleep(wait);
+                if going.load(Ordering::SeqCst) {
+                    slow(bytes);
+                }
+            });
+        }
+        let r = input.write_all(line.as_bytes()).and_then(|_| input.write_all(b"\n")).and_then(|_| input.flush());
+        going.store(false, Ordering::SeqCst);
+        failed = r.is_err();
+        done(r, handed.elapsed());
     }
 }
 
@@ -466,7 +482,7 @@ mod input_tests {
                 // About 400 KB: several times what a pipe holds.
                 let line = "x".repeat(4096);
                 let started = Instant::now();
-                let wrote = (0..100).all(|_| child.write(&line).is_ok());
+                let wrote = (0..100).all(|_| child.write(&line, Box::new(|_, _| {})).is_ok());
                 let _ = to.send((wrote, started.elapsed()));
             });
         }
@@ -484,6 +500,57 @@ mod input_tests {
         }
         from.recv_timeout(CLOSE_GRACE + END_GRACE * 2 + Duration::from_secs(5)).expect("close waited behind a stuck write");
         assert!(child.gone());
-        assert!(child.write("after").is_err(), "a closed child took more input");
+        assert!(child.write("after", Box::new(|_, _| {})).is_err(), "a closed child took more input");
+    }
+
+    /// A line is said to have gone in only once all of it is in the child's input (#1349), and one still waiting after
+    /// WRITE_WAIT is said as slow: a child that doesn't read leaves a long line half in its pipe, never "written".
+    #[test]
+    fn a_line_is_done_only_once_all_of_it_is_in_and_a_slow_one_is_said() {
+        // Reads nothing for a second, then everything.
+        let (slow_to, slow_from) = channel();
+        let slow_to = Mutex::new(slow_to);
+        let argv = ["sh".into(), "-c".into(), "sleep 1; exec cat >/dev/null".into()];
+        let child = Child::start(&argv, &[("PATH".into(), "/bin:/usr/bin".into())], "/", move |said| {
+            if let Said::Slow { bytes } = said {
+                let _ = slow_to.lock().unwrap_or_else(|e| e.into_inner()).send(bytes);
+            }
+        })
+        .unwrap();
+        let (done_to, done_from) = channel();
+        // Several times what a pipe holds: it can't all go in until the child reads.
+        let line = "y".repeat(256 * 1024);
+        let handed = Instant::now();
+        child.write(&line, Box::new(move |r, took| {
+            let _ = done_to.send((r.is_ok(), took));
+        }))
+        .unwrap();
+        assert!(handed.elapsed() < Duration::from_millis(200), "write waited for the child");
+        assert!(done_from.recv_timeout(Duration::from_millis(700)).is_err(), "said done while it still sat in the pipe");
+        assert_eq!(slow_from.recv_timeout(Duration::from_secs(2)).ok(), Some(line.len() + 1), "a slow line is said");
+        let (ok, took) = done_from.recv_timeout(Duration::from_secs(10)).expect("it went in once the child read");
+        assert!(ok && took >= Duration::from_millis(800), "{ok} {took:?}");
+        child.close();
+    }
+
+    /// A line taken at once is done with no slow word.
+    #[test]
+    fn a_line_read_at_once_is_done_and_not_slow() {
+        let (slow_to, slow_from) = channel::<usize>();
+        let slow_to = Mutex::new(slow_to);
+        let child = Child::start(&["cat".into()], &[("PATH".into(), "/bin:/usr/bin".into())], "/", move |said| {
+            if let Said::Slow { bytes } = said {
+                let _ = slow_to.lock().unwrap_or_else(|e| e.into_inner()).send(bytes);
+            }
+        })
+        .unwrap();
+        let (done_to, done_from) = channel();
+        child.write("hello", Box::new(move |r, _| {
+            let _ = done_to.send(r.is_ok());
+        }))
+        .unwrap();
+        assert_eq!(done_from.recv_timeout(Duration::from_secs(5)).ok(), Some(true));
+        assert!(slow_from.recv_timeout(WRITE_WAIT + Duration::from_millis(300)).is_err(), "not slow");
+        child.close();
     }
 }

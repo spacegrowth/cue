@@ -23,7 +23,7 @@ impl Sessions {
         if let Some(e) = self.0.get_mut(session_id).and_then(|s| yours_mut(s, text)) {
             e.unsent = true;
             e.pending = false;
-            e.slow.clear();
+            e.step.clear();
             record(e, format!("not taken: {why}"));
         }
     }
@@ -34,7 +34,7 @@ impl Sessions {
         for e in self.0.get_mut(session_id).into_iter().flat_map(|s| s.thread.iter_mut()).filter(|e| e.role == "you" && e.pending) {
             e.unsent = true;
             e.pending = false;
-            e.slow.clear();
+            e.step.clear();
             record(e, format!("not taken: {why}"));
         }
     }
@@ -46,27 +46,47 @@ impl Sessions {
             e.unsent = true;
             e.pending = false;
             e.no_wake = true;
-            e.slow.clear();
+            e.step.clear();
             record(e, format!("not taken: {why}"));
         }
     }
 
-    /// Every message of yours it hadn't taken yet is slow to be (#1343): `slow` is "starting" (Cue started it for
-    /// them and it hasn't read them yet) or "unread" (it runs and hasn't read them). Only the bubble changes: they stay
-    /// on their way, and nothing is closed. True when a bubble changed.
-    pub fn mark_slow(&mut self, session_id: &str, slow: &str, what: &str) -> bool {
+    /// Every message of yours it hadn't taken yet is at `step` (#1345: "waiting" or "starting" to start, empty to
+    /// clear), `what` added to each one's record. Only the bubble changes: they stay on their way, and nothing is
+    /// closed. True when a bubble changed.
+    pub fn step_all(&mut self, session_id: &str, step: &str, what: &str) -> bool {
         let mut changed = false;
-        for e in self.0.get_mut(session_id).into_iter().flat_map(|s| s.thread.iter_mut()).filter(|e| e.role == "you" && e.pending && e.slow != slow) {
-            e.slow = slow.to_string();
+        for e in self.0.get_mut(session_id).into_iter().flat_map(|s| s.thread.iter_mut()).filter(|e| e.role == "you" && e.pending && e.step != step) {
+            e.step = step.to_string();
             record(e, what.to_string());
             changed = true;
         }
         changed
     }
 
-    /// Whether a message of yours to it is on its way and slow to be taken (`mark_slow`).
-    pub fn has_slow(&self, session_id: &str) -> bool {
-        self.0.get(session_id).is_some_and(|s| s.thread.iter().any(|e| e.role == "you" && e.pending && !e.slow.is_empty()))
+    /// Your message `text` to it, still on its way, has got as far as `step` (#1345: "starting", "received",
+    /// "delivered"): only ever forward, as the facts come in whatever order (the host can say it's delivered before
+    /// Cue has heard it received it). True when its bubble changed.
+    pub fn step_to(&mut self, session_id: &str, text: &str, step: &str, what: &str) -> bool {
+        let rank = |s: &str| ["", "waiting", "starting", "received", "delivered"].iter().position(|x| *x == s).unwrap_or(0);
+        let Some(s) = self.0.get_mut(session_id) else { return false };
+        // As the agent got it (its pictures' paths after the words, a Desk's block before them): the oldest one on its
+        // way it is, as `taken` matches it.
+        let got = unwrap_pasted(text);
+        let i = s.thread.iter().rposition(|e| e.role == "you" && e.pending && is_yours(e, text))
+            .or_else(|| s.thread.iter().position(|e| e.role == "you" && e.pending && crate::logs::transcript::is_message(got.trim(), &e.text)));
+        let Some(e) = i.and_then(|i| s.thread.get_mut(i)) else { return false };
+        if !e.pending || rank(step) <= rank(&e.step) {
+            return false;
+        }
+        e.step = step.to_string();
+        record(e, what.to_string());
+        true
+    }
+
+    /// Whether a message of yours to it is still on its way, not read yet: Stop and Send again have something to do.
+    pub fn has_unread(&self, session_id: &str) -> bool {
+        self.0.get(session_id).is_some_and(|s| s.thread.iter().any(|e| e.role == "you" && e.pending))
     }
 
     /// Whether the last message you (or Cue) sent it is one it didn't wake for (#857): its Desk item's lead hears so.
@@ -200,7 +220,7 @@ pub(super) fn taken(s: &mut Session, received: &str, witness: &str) -> bool {
         if at.is_some() || (e.joined && glued_after(received, &e.text, &[])) || image_got(e) {
             e.unsent = false;
             e.pending = false;
-            e.slow.clear();
+            e.step.clear();
             record(e, format!("taken: {witness}"));
             any = true;
         }

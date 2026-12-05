@@ -144,7 +144,7 @@ fn one_just_woken_for_a_message_is_never_ended_before_it_takes_it() {
     assert_eq!(w.hosted.closed().len(), 1, "not ended again while your message is on its way");
     w.hosted_says(&sid, HostedEvent::Taken { text: "remove the counts from the nav".into() });
     w.settle();
-    w.advance(crate::hub::hosted::WAKE_LIMIT_MS);
+    w.advance(60_000);
     let last = w.snapshot().last_yours(&sid).clone();
     assert!(last["no_wake"].is_null() && last["unsent"].is_null(), "it woke and took it: {last}");
     assert_eq!(w.snapshot().state(&sid), "working");

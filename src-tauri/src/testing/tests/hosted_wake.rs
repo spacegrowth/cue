@@ -1,7 +1,8 @@
 //! A paused hosted session woken for a message that doesn't wake (#857): its Claude ends before taking it, or won't
 //! start. The message is kept, marked as not woken for, with Try again and Send to a fresh session. One only slow to
-//! start or read its message (#1343) is waited for: its bubble says so, nothing is closed, and Stop and Send again
-//! are yours.
+//! start or read its message (#1343) is waited for with no stopwatch (#1345): its bubble says where the message is
+//! (starting, received, delivered, read), nothing is closed, and Stop and Send again are yours. One whose agent dies
+//! before reading what waits in its host's inbox is started again with it, sent once.
 
 use super::hosted::{running, turn_ends};
 use crate::hosted::{HostedEvent, Start};
@@ -36,41 +37,49 @@ fn a_message_whose_wake_exits_before_taking_it_says_it_didnt_wake_and_keeps_it()
     assert_eq!(w.hosted.sent().last(), Some(&(sid.clone(), "and the docs?".to_string())));
     w.hosted_says(&sid, HostedEvent::Taken { text: "and the docs?".into() });
     assert!(w.snapshot().last_yours(&sid)["no_wake"].is_null());
+    assert!(w.hosted.took_back().contains(&(sid.clone(), None)), "said not sent: nothing of it left waiting in its inbox");
 }
 
 #[test]
-fn a_wake_slow_to_take_the_message_says_still_starting_and_closes_nothing() {
+fn a_message_to_a_resting_session_says_where_it_is_and_is_waited_for_with_no_stopwatch() {
     let w = World::new();
     let sid = paused(&w);
     w.send_to(&sid, "next");
-    w.advance(crate::hub::hosted::WAKE_LIMIT_MS - 1000);
-    assert_eq!(w.snapshot().last_yours(&sid)["pending"], true, "still on its way before the limit");
-    assert!(w.snapshot().last_yours(&sid)["slow"].is_null());
-    w.advance(2000);
     let last = w.snapshot().last_yours(&sid).clone();
-    assert_eq!((last["pending"].as_bool(), last["slow"].as_str()), (Some(true), Some("starting")), "{last}");
+    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("received")), "{last}");
+    assert!(last["delivery"].to_string().contains("starting it"), "started for it first: {last}");
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "next".into() });
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "delivered");
+    // A late word that the host has it doesn't move it back.
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "next".into() });
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "delivered");
+    w.advance(10 * 60 * 1000);
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("delivered")), "still waited for: {last}");
     assert!(last["unsent"].is_null() && last["no_wake"].is_null(), "never marked failed: {last}");
     assert!(w.hosted.closed().is_empty(), "nothing closed");
     assert!(!w.hub().read(|st| st.sessions.last_no_wake(&sid)), "a Desk lead isn't told to move its item");
-    // It reads it minutes later: taken, the bubble as any sent one.
-    w.advance(3 * 60 * 1000);
+    // It reads it: taken, the bubble as any sent one, and its host told so.
     w.hosted_says(&sid, HostedEvent::Taken { text: "next".into() });
     let last = w.snapshot().last_yours(&sid).clone();
-    assert!(last["pending"].is_null() && last["slow"].is_null(), "{last}");
+    assert!(last["pending"].is_null() && last["step"].is_null(), "{last}");
     assert_eq!(w.snapshot().state(&sid), "working");
+    assert!(w.hosted.took_back().contains(&(sid.clone(), Some("next".to_string()))));
 }
 
 #[test]
 fn a_slow_wake_that_then_exits_before_reading_says_it_didnt_wake() {
     let w = World::new();
     let sid = paused(&w);
+    w.hosted.keep_inbox();
     w.send_to(&sid, "next");
-    w.advance(crate::hub::hosted::WAKE_LIMIT_MS + 1000);
+    w.advance(60_000);
     w.hosted.exits(&sid);
     w.hosted_says(&sid, HostedEvent::Exited { code: Some(1), during_turn: false, last_words: String::new() });
     let last = w.snapshot().last_yours(&sid).clone();
     assert_eq!((last["unsent"].as_bool(), last["no_wake"].as_bool()), (Some(true), Some(true)), "{last}");
-    assert!(last["slow"].is_null(), "{last}");
+    assert!(last["step"].is_null(), "{last}");
+    assert_eq!(w.hosted.launched().iter().filter(|l| l.start == Start::Resume(sid.clone())).count(), 1, "started for it once, not again in a loop");
     assert!(w.hub().read(|st| st.sessions.last_no_wake(&sid)), "it really ended: the Desk hears it");
 }
 
@@ -81,7 +90,7 @@ fn a_wake_that_takes_the_message_in_time_is_left_alone() {
     w.send_to(&sid, "next");
     w.advance(5000);
     w.hosted_says(&sid, HostedEvent::Taken { text: "next".into() });
-    w.advance(crate::hub::hosted::WAKE_LIMIT_MS);
+    w.advance(60_000);
     assert!(w.hosted.closed().is_empty());
     assert!(w.snapshot().last_yours(&sid)["unsent"].is_null());
     assert_eq!(w.snapshot().state(&sid), "working");
@@ -115,7 +124,6 @@ fn send_to_a_fresh_session_starts_one_from_its_last_reply_with_the_message_and_c
 
 /// A hosted session whose Claude runs, its turn over: idle, its process still there.
 fn idle(w: &World) -> String {
-    w.hosted.watch_hangs();
     let sid = running(w, "go");
     turn_ends(w, &sid, "Done.");
     assert!(w.hub().session_origin(&sid).unwrap().agent_pid.is_some(), "still running");
@@ -123,49 +131,93 @@ fn idle(w: &World) -> String {
 }
 
 #[test]
-fn an_idle_claude_that_doesnt_read_a_message_says_so_and_send_again_starts_it_afresh() {
+fn an_idle_claude_that_doesnt_read_a_message_is_waited_for_and_send_again_starts_it_afresh() {
     let w = World::new();
     let sid = idle(&w);
     let launches = w.hosted.launched().len();
     w.send_to(&sid, "can you hear me");
     w.send_to(&sid, "hello?");
-    w.advance(crate::hub::hosted::TAKE_LIMIT_MS - 1000);
-    assert!(w.snapshot().last_yours(&sid)["slow"].is_null(), "not before the limit");
-    w.advance(2000);
-    let last = w.snapshot().last_yours(&sid).clone();
-    assert_eq!((last["pending"].as_bool(), last["slow"].as_str()), (Some(true), Some("unread")), "{last}");
-    assert!(w.hosted.closed().is_empty(), "nothing closed on its own");
-    assert_eq!(w.hosted.launched().len(), launches, "nor started again");
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "can you hear me".into() });
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "hello?".into() });
     w.advance(10 * 60 * 1000);
-    assert!(w.hosted.closed().is_empty(), "however long it waits");
-    // Send again: started afresh on its conversation, both handed to it in order, the same bubbles.
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("delivered")), "{last}");
+    assert!(w.hosted.closed().is_empty(), "nothing closed on its own, however long it waits");
+    assert_eq!(w.hosted.launched().len(), launches, "nor started again");
+    // Send again: started afresh on its conversation, both handed to it in order, once each, the same bubbles.
     w.hub().send_slow_again(&sid).unwrap();
     assert_eq!(w.hosted.closed(), vec![sid.clone()]);
     assert_eq!(w.hosted.launched().len(), launches + 1, "started again");
     assert_eq!(w.hosted.launched().last().map(|l| l.start.clone()), Some(Start::Resume(sid.clone())), "on its conversation");
     let sent: Vec<String> = w.hosted.sent().into_iter().filter(|(s, _)| *s == sid).map(|(_, t)| t).collect();
     assert_eq!(sent.iter().rev().take(2).rev().cloned().collect::<Vec<_>>(), vec!["can you hear me".to_string(), "hello?".to_string()], "both handed to the new one, in order: {sent:?}");
+    assert_eq!(sent.iter().filter(|t| *t == "hello?").count(), 2, "once to each process: {sent:?}");
     let last = w.snapshot().last_yours(&sid).clone();
-    assert_eq!(last["pending"], true, "still on its way: {last}");
-    assert!(last["slow"].is_null(), "{last}");
+    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("received")), "still on its way: {last}");
     assert!(last["delivery"].to_string().contains("Send again"), "{last}");
     w.hosted_says(&sid, HostedEvent::Taken { text: "can you hear me".into() });
     assert_eq!(w.snapshot().state(&sid), "working");
+}
+
+/// Its agent dies before reading what waits in its host's inbox (#1345): started again on its conversation, the host
+/// hands it the message again (Cue doesn't send it a second time), and its bubble says so. Dying again before reading
+/// says it didn't wake.
+#[test]
+fn an_agent_that_dies_before_reading_is_started_again_with_the_message_kept_and_sent_once() {
+    let w = World::new();
+    w.hosted.keep_inbox();
+    let sid = idle(&w);
+    let launches = w.hosted.launched().len();
+    w.send_to(&sid, "next");
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "next".into() });
+    w.hosted.exits(&sid);
+    w.hosted_says(&sid, HostedEvent::Exited { code: Some(1), during_turn: false, last_words: String::new() });
+    w.settle();
+    assert_eq!(w.hosted.launched().len(), launches + 1, "started again for it");
+    assert_eq!(w.hosted.launched().last().map(|l| l.start.clone()), Some(Start::Resume(sid.clone())));
+    let sent = w.hosted.sent().into_iter().filter(|(s, t)| *s == sid && t == "next").count();
+    assert_eq!(sent, 1, "its host hands it over again, Cue doesn't send it twice");
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("starting")), "{last}");
+    assert!(last["delivery"].to_string().contains("before reading it"), "{last}");
+    assert!(last["unsent"].is_null(), "{last}");
+    // It dies again before reading it: it didn't wake, the message kept for Try again.
+    w.hosted.exits(&sid);
+    w.hosted_says(&sid, HostedEvent::Exited { code: Some(1), during_turn: false, last_words: String::new() });
+    w.settle();
+    assert_eq!(w.hosted.launched().len(), launches + 1, "not started again in a loop");
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert_eq!((last["unsent"].as_bool(), last["no_wake"].as_bool()), (Some(true), Some(true)), "{last}");
+    assert!(w.hosted.took_back().contains(&(sid.clone(), None)), "its inbox let go: Try again sends it once");
+}
+
+/// Without an inbox beside it (Cue's own child), an agent that dies first leaves the message said not sent, as before.
+#[test]
+fn an_agent_with_no_inbox_that_dies_before_reading_says_it_didnt_go() {
+    let w = World::new();
+    let sid = idle(&w);
+    let launches = w.hosted.launched().len();
+    w.send_to(&sid, "next");
+    w.hosted.exits(&sid);
+    w.hosted_says(&sid, HostedEvent::Exited { code: Some(1), during_turn: false, last_words: String::new() });
+    w.settle();
+    assert_eq!(w.hosted.launched().len(), launches, "not started again");
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert_eq!(last["unsent"].as_bool(), Some(true), "{last}");
 }
 
 #[test]
 fn stop_on_a_message_it_hasnt_read_closes_it_and_keeps_the_message() {
     let w = World::new();
     let sid = idle(&w);
-    assert!(w.hub().stop_slow(&sid).is_err(), "nothing slow yet");
+    assert!(w.hub().stop_slow(&sid).is_err(), "nothing unread yet");
     w.send_to(&sid, "can you hear me");
-    w.advance(crate::hub::hosted::TAKE_LIMIT_MS + 1000);
     w.hub().stop_slow(&sid).unwrap();
     assert_eq!(w.hosted.closed(), vec![sid.clone()]);
     assert_eq!(w.hub().session_origin(&sid).unwrap().agent_pid, None, "paused: Send again starts it");
     let last = w.snapshot().last_yours(&sid).clone();
     assert_eq!((last["text"].as_str(), last["unsent"].as_bool()), (Some("can you hear me"), Some(true)), "{last}");
-    assert!(last["no_wake"].is_null() && last["slow"].is_null(), "{last}");
+    assert!(last["no_wake"].is_null() && last["step"].is_null(), "{last}");
     assert!(last["delivery"].to_string().contains("you stopped it"), "{last}");
 }
 
@@ -175,17 +227,16 @@ fn an_idle_claude_that_takes_the_message_in_time_is_left_alone() {
     let sid = idle(&w);
     w.send_to(&sid, "next");
     w.hosted_says(&sid, HostedEvent::Taken { text: "next".into() });
-    w.advance(crate::hub::hosted::TAKE_LIMIT_MS + 1000);
+    w.advance(60_000);
     assert!(w.hosted.closed().is_empty());
 }
 
 #[test]
 fn a_message_queued_mid_turn_is_never_taken_for_a_hang() {
     let w = World::new();
-    w.hosted.watch_hangs();
     let sid = running(&w, "go");
     w.send_to(&sid, "also this");
-    w.advance(crate::hub::hosted::TAKE_LIMIT_MS + 1000);
+    w.advance(60_000);
     assert!(w.hosted.closed().is_empty(), "it reads it at its next step");
 }
 

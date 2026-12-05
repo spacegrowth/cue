@@ -91,6 +91,9 @@ pub enum HostedEvent {
     TurnStarted,
     /// A message of yours Claude has now taken: at once when it's idle, at its next step when it's busy.
     Taken { text: String },
+    /// A message of yours is now wholly in its agent's input (cue-host says so once the last byte is in, #1345): it
+    /// reads it when it next reads its input. Not yet read: that's `Taken`.
+    Delivered { text: String },
     /// Input submitted by another Codex client, identified by a client ID Cue did not supply.
     ExternalInput { text: String },
     /// A message of yours it turned down, and why (Pi with no key for its model, say): it won't read it.

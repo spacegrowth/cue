@@ -16,9 +16,9 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 210 (3 sync) |
-| Lock declarations (static or field) | 143 |
-| Lock acquisitions | 358 |
-| Lock-graph edges | 71 |
+| Lock declarations (static or field) | 144 |
+| Lock acquisitions | 361 |
+| Lock-graph edges | 72 |
 | Spawn sites | 104 |
 | External calls: fs / db / process / notify / login / socket | 676 / 478 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
@@ -294,6 +294,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hosted/machine_host.rs::P` | `OnceLock<Mutex<HashSet<String>>>` | — |
 | `hosted/on_machines.rs::OnMachines.links` | `Mutex<HashMap<String,Arc<HostLink>>>` | "machine hosts: links" (4 sites), "machine tails: links" (2 sites) |
 | `hosted/on_machines.rs::OnMachines.looked` | `Mutex<HashSet<String>>` | "machine hosts: looked" (1 sites) |
+| `hosted/remote.rs::SENT` | `std::sync::Mutex<VecDeque<(String,String)>>` | "hosts: messages sent" (2 sites) |
 | `hosted/remote.rs::RUN` | `std::sync::OnceLock<u128>` | — |
 | `hosted/remote.rs::Remote.cursor` | `Mutex<Cursor>` | "hosts: a session's cursor" (4 sites) |
 | `hosted/remote.rs::Remote.queue` | `Mutex<Option<Sender<Event>>>` | — |
@@ -392,7 +393,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (11 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (12 sites), "watchers" (2 sites).
 
 ## Lock graph
 
@@ -419,6 +420,7 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "desk saves" | "the hub's store" |  | `desk/hub/core/desk.rs::Hub::desk_lead_to` → `hub/store_access.rs::Hub::write`, takes it |
 | "hosts: a session's outbox" | "cue-host link: out" |  | `hosted/remote.rs::Remote::put` → `hosted/remote.rs::Remote::flush_locked` → `hosted/host_link.rs::HostLink::try_request`, takes it |
 | "hosts: a session's outbox" | "cue-host link: waiting" |  | `hosted/remote.rs::Remote::put` → `hosted/remote.rs::Remote::flush_locked` → `hosted/host_link.rs::HostLink::try_request`, takes it |
+| "hosts: a session's outbox" | "hosts: messages sent" |  | `hosted/remote.rs::Remote::put` → `hosted/remote.rs::Remote::flush_locked` → `hosted/remote.rs::sent_as`, takes it |
 | "loop run writes" | "DB" |  | `db/loop_runs.rs::save_run` → `db/loop_runs.rs::run` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |
 | "loop run writes" | "folder facts" |  | `db/loop_runs.rs::save_run` → `db/loop_runs.rs::run` → `db/mod.rs::with` → `db/mod.rs::attempt` → `db/schema.rs::open` → `db/schema.rs::set_up` → `db/schema.rs::migrate` → `db/schema.rs::regroup_projects` → `logs/repos.rs::first_look` → `logs/repos.rs::Folders::first_look`, takes it |
 | "open_terms" | "pty master" |  | `terminal/term.rs::foreground`, takes it |

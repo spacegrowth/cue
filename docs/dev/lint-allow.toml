@@ -49,6 +49,11 @@ to = "send timing"
 reason = "send_timing.rs notes each step of a send (handed to a hosted session) while the send holds its typing gate; send timing is a leaf, held only to note a time or take an entry out, never across a write to its log"
 
 [[lock_order]]
+from = "hosts: a session's outbox"
+to = "hosts: messages sent"
+reason = "hosted/remote.rs flush_locked remembers each message's words by its id (sent_as, #1345) as it hands it to the host, in order under the outbox; messages sent is a leaf, held only to add or find one entry"
+
+[[lock_order]]
 from = "typing gate"
 to = "typing gates"
 reason = "hub/hosted.rs wake_hosted, under a send's typing gate, looks up that session's gate (Hub::typing_gate) to mark it starting (#1344); typing gates is a leaf, held only to find or add one entry, and no gate is ever taken while it's held"

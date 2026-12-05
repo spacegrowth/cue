@@ -129,7 +129,7 @@ pub(crate) struct Store {
     /// end is then that error (a usage limit: stopped on the limit, with Cue's carry-on), not a reply.
     hosted_api_error: HashMap<String, (String, String)>,
     /// A paused hosted session Cue started again for a message (`wake_hosted`), until it takes it: the process it
-    /// started. It ending, or not taking the message within `hosted::WAKE_LIMIT_MS`, means it didn't wake (#857).
+    /// started. It ending before it takes the message means it didn't wake (#857); a slow one is waited for (#1345).
     hosted_waking: HashMap<String, i32>,
     /// Hosted sessions Cue is starting again for a message, and when it began (quiet.rs): only a few at once.
     start_slots: HashMap<String, u64>,

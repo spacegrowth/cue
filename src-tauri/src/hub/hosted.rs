@@ -21,16 +21,6 @@ pub struct HostedStart {
     pub model: Option<String>,
 }
 
-/// How long a paused hosted session Cue started again for a message has to take it before its bubble says it is
-/// still starting (#857, #1343: `wake_check`). A resume can be slow (a very large chat to read back, a busy Mac); Cue
-/// keeps waiting and closes nothing; you can Stop it or Send again.
-pub(crate) const WAKE_LIMIT_MS: u64 = 50_000;
-
-/// How long a running, idle hosted session has to take a message handed to it before its bubble says it hasn't read
-/// it yet (`take_check`). Claude echoes a message back within a second or two of reading it; one that stopped reading
-/// its input never does, but neither does one that is only slow, so Cue closes nothing: Send again starts it afresh.
-pub(crate) const TAKE_LIMIT_MS: u64 = 15_000;
-
 /// Claude Code's flag that starts it in fast mode.
 pub(crate) fn fast_mode() -> [String; 2] {
     ["--settings".to_string(), r#"{"fastMode":true}"#.to_string()]
@@ -257,6 +247,10 @@ impl Hub {
         let mut wake_failed = false;
         let mut woke = None;
         let handed = self.hosted_origin(sid).ok_or_else(|| "that session is gone".to_string()).and_then(|o| {
+            // Resting: its bubble says Cue is starting it, until the host has the message.
+            if !self.hosted_for(sid).running(sid) && self.write(|st| st.sessions.step_to(sid, text, "starting", "starting it: it was resting")) {
+                self.changed();
+            }
             woke = self.wake_hosted(&o).inspect_err(|_| wake_failed = true)?;
             // On a machine, its images copied there first, so the paths in the message open there.
             let there = crate::uploads::on_machine(&o.machine, saved, &|_, _| {})?;
@@ -327,12 +321,17 @@ impl Hub {
         handed.map(|()| waking).map_err(|e| (false, e))
     }
 
-    /// How the hand-over of `text` to session `sid` went, in its chat: handed (`woke`: started again for it, as that
-    /// process, which then has WAKE_LIMIT to take it, `wake_check`), not woken for (`wake_failed`: its agent wouldn't
-    /// start again, #857), or not sent.
+    /// How the hand-over of `text` to session `sid` went, in its chat: received (`woke`: started again for it, as
+    /// that process; its agent then says delivered and read as each happens, #1345), not woken for (`wake_failed`: its
+    /// agent wouldn't start again, #857), or not sent. No stopwatch: however long it takes, Cue waits and closes nothing.
     fn handed_over(&self, sid: &str, text: &str, handed: &Result<(), String>, woke: Option<i32>, wake_failed: bool) {
         self.write(|st| match handed {
-            Ok(()) => st.sessions.note_delivery(sid, text, if woke.is_some() { "handed to it directly, once started again" } else { "handed to it directly" }),
+            Ok(()) => {
+                let what = if woke.is_some() { "received: handed over, once started again" } else { "received: handed over" };
+                if !st.sessions.step_to(sid, text, "received", what) {
+                    st.sessions.note_delivery(sid, text, what);
+                }
+            }
             Err(e) if wake_failed => {
                 st.sessions.set_pending(sid, text, true);
                 st.sessions.no_wake_pending(sid, &format!("it didn't wake: {e}"));
@@ -344,27 +343,9 @@ impl Hub {
             }
         });
         self.changed();
-        // Started again for this, or still starting from a wake for an earlier message (another session's, say): it
-        // has WAKE_LIMIT to take it before its bubble says it is still starting (`wake_check`).
-        let waking = match (handed, woke) {
-            (Ok(()), Some(pid)) => {
-                self.write(|st| st.hosted_waking.insert(sid.to_string(), pid));
-                Some(pid)
-            }
-            (Ok(()), None) => self.read(|st| st.hosted_waking.get(sid).copied()),
-            _ => None,
-        };
-        if let Some(pid) = waking {
-            let (sid, text) = (sid.to_string(), text.to_string());
-            self.later(WAKE_LIMIT_MS, move |h| h.wake_check(&sid, &text, pid));
-        }
-        // Handed to one already running: it has TAKE_LIMIT to take it (`take_check`).
-        // Only Claude's hang was seen, and only a message: a command of its own may never come back as one.
-        if let (Ok(()), None, false, true) = (handed, woke, text.starts_with('/'), self.hosted_for(sid).hangs_watched()) {
-            if let Some(pid) = self.hosted_origin(sid).filter(|o| o.harness == "claude").and_then(|o| o.agent_pid) {
-                let (sid, text) = (sid.to_string(), text.to_string());
-                self.later(TAKE_LIMIT_MS, move |h| h.take_check(&sid, &text, pid));
-            }
+        // Started again for this: marked as waking, so its ending before it reads anything says it didn't wake.
+        if let (Ok(()), Some(pid)) = (handed, woke) {
+            self.write(|st| st.hosted_waking.insert(sid.to_string(), pid));
         }
         // Its Desk item's lead hears it (feed.rs holder_gone), off this send's typing gate.
         if wake_failed {
@@ -393,58 +374,17 @@ impl Hub {
         Ok(woken.agent_pid)
     }
 
-    /// WAKE_LIMIT after Cue started session `sid` again (as process `pid`) for `text`: still not taken, and no turn
-    /// under way, its bubble says it is still starting (#1343). Nothing is closed and the message stays on its way: it
-    /// reads it when it's up, and only its process ending first means it didn't wake (`hosted_exited`), which is when a
-    /// Desk item's lead hears it. Stop and Send again are yours (`stop_slow`, `send_slow_again`).
-    pub(crate) fn wake_check(&self, sid: &str, text: &str, pid: i32) {
-        let secs = WAKE_LIMIT_MS / 1000;
-        let changed = self.write(|st| {
-            if st.hosted_waking.get(sid) != Some(&pid) {
-                return false;
-            }
-            let working = st.sessions.state(sid).as_deref() == Some("working");
-            if working || !st.sessions.is_pending(sid, text) {
-                st.hosted_waking.remove(sid);
-                return false;
-            }
-            st.sessions.mark_slow(sid, "starting", &format!("still starting: it hasn't read this in {secs}s; Cue keeps waiting"))
-        });
-        if changed {
-            self.changed();
-        }
-    }
-
-    /// TAKE_LIMIT after `text` was handed to hosted session `sid`, running as process `pid` and idle: still not
-    /// taken, no turn under way, nothing asked of you, not compacting and the same process: its bubble says it hasn't
-    /// read it yet (#1343). Nothing is closed: a slow session and one that stopped reading its input (seen on Claude
-    /// Code just after a turn ends, cause unknown) look the same from here, and closing a slow one lost its work. Send
-    /// again starts it afresh with what it hadn't taken (`send_slow_again`).
-    pub(crate) fn take_check(&self, sid: &str, text: &str, pid: i32) {
-        let secs = TAKE_LIMIT_MS / 1000;
-        let changed = self.write(|st| {
-            let stuck = st.sessions.is_pending(sid, text)
-                && st.sessions.state(sid).as_deref() != Some("working")
-                && st.sessions.compacting_since(sid) == 0
-                && !st.hosted_waking.contains_key(sid)
-                && !st.items.iter().any(|i| i.origin.session_id == sid && i.kind != "waiting")
-                && st.sessions.pids().iter().any(|(s, p)| s == sid && *p == pid);
-            stuck && st.sessions.mark_slow(sid, "unread", &format!("hasn't read it yet: nothing in {secs}s though idle; Cue keeps waiting"))
-        });
-        if changed {
-            self.changed();
-        }
-    }
-
-    /// Stop on a message session `sid` is slow to take (#1343): its process is closed, by you, and what it hadn't taken
-    /// is marked not sent, each with Send again (which starts it afresh). Nothing slow: nothing to do (Err says so).
+    /// Stop on a message session `sid` hasn't read (#1343): its process is closed, by you, and what it hadn't taken
+    /// is marked not sent, each with Send again (which starts it afresh). Nothing unread: nothing to do (Err says so).
     pub(crate) fn stop_slow(&self, sid: &str) -> Result<(), String> {
-        if !self.read(|st| st.sessions.has_slow(sid)) {
+        if !self.read(|st| st.sessions.has_unread(sid)) {
             return Err("it has already read it".into());
         }
         let gate = self.typing_gate(sid);
         let _typing = super::send::wait_turn(&gate, true)?;
         self.hosted_for(sid).close(sid);
+        // Nothing of it left waiting in its host's inbox for a later start.
+        self.ports.hosted.took(sid, None);
         self.write(|st| {
             st.hosted_waking.remove(sid);
             st.sessions.set_pid(sid, None);
@@ -456,11 +396,11 @@ impl Hub {
         Ok(())
     }
 
-    /// Send again on a message session `sid` is slow to take (#1343): its process is closed and started again on its
-    /// conversation, and what it hadn't taken goes to the new one, in order, each still on its way (the same bubbles).
-    /// What the 15 second watch once did on its own, now only when you ask. Err: it had read it, or wouldn't start.
+    /// Send again on a message session `sid` hasn't read (#1343): its process is closed (its host's inbox with it) and
+    /// started again on its conversation, and what it hadn't taken goes to the new one, in order, once each, still on
+    /// its way (the same bubbles). Only when you ask. Err: it had read it, or wouldn't start.
     pub(crate) fn send_slow_again(&self, sid: &str) -> Result<(), String> {
-        if !self.read(|st| st.sessions.has_slow(sid)) {
+        if !self.read(|st| st.sessions.has_unread(sid)) {
             return Err("it has already read it".into());
         }
         let gate = self.typing_gate(sid);
@@ -468,11 +408,13 @@ impl Hub {
         let origin = self.hosted_origin(sid).ok_or("that session is gone")?;
         eprintln!("cue: hosted session {sid}: Send again on a message it was slow to take: starting it again");
         self.hosted_for(sid).close(sid);
+        // Cue sends them again itself: none left in its host's inbox to go a second time.
+        self.ports.hosted.took(sid, None);
         let pending = self.write(|st| {
             st.hosted_waking.remove(sid);
             st.sessions.set_pid(sid, None);
             st.sessions.team_process_ended(sid, crate::clock::now_ms());
-            st.sessions.mark_slow(sid, "", "Send again: Cue started it again");
+            st.sessions.step_all(sid, "starting", "Send again: Cue started it again");
             st.sessions.all_pending(sid)
         });
         self.changed();
@@ -490,17 +432,48 @@ impl Hub {
             }
         };
         for t in &pending {
-            if let Err(e) = self.hosted_for(sid).send(sid, t) {
-                self.write(|st| st.sessions.mark_unsent(sid, t, &e));
+            let sent = self.hosted_for(sid).send(sid, t);
+            self.write(|st| match &sent {
+                Ok(()) => {
+                    st.sessions.step_to(sid, t, "received", "received: handed over, once started again");
+                }
+                Err(e) => st.sessions.mark_unsent(sid, t, e),
+            });
+        }
+        if let (Some(pid), false) = (woke, pending.is_empty()) {
+            self.write(|st| st.hosted_waking.insert(sid.to_string(), pid));
+        }
+        self.changed();
+        Ok(())
+    }
+
+    /// Session `sid`'s agent exited before reading what was sent to it, which waits in its host's inbox (#1345): started
+    /// again on its conversation, it gets those messages again from the host, in order, once each. Under its typing
+    /// gate, so a message of yours sent meanwhile goes after them. Read meanwhile, or started already (a message of
+    /// yours did that, and it has them): nothing to do. Its agent ending again before reading them says it didn't wake.
+    pub(crate) fn restart_for_kept(&self, sid: &str) {
+        let gate = self.typing_gate(sid);
+        let Ok(_typing) = super::send::wait_turn(&gate, true) else { return };
+        let Some(origin) = self.hosted_origin(sid) else { return };
+        if !self.read(|st| st.sessions.has_unread(sid)) {
+            return;
+        }
+        eprintln!("cue: hosted session {sid}: its agent exited before reading what it was sent: started again with it");
+        match self.wake_hosted(&Origin { agent_pid: None, ..origin }) {
+            Ok(Some(pid)) => {
+                self.write(|st| st.hosted_waking.insert(sid.to_string(), pid));
+            }
+            Ok(None) => {}
+            Err(e) => {
+                self.write(|st| {
+                    st.sessions.no_wake_pending(sid, &format!("it didn't wake: {e}"));
+                    st.sessions.set_queued(sid, None);
+                });
+                self.ports.hosted.took(sid, None);
+                self.later(0, |h| h.desk_feed_watch());
             }
         }
         self.changed();
-        if let (Some(pid), Some(first)) = (woke, pending.first().cloned()) {
-            self.write(|st| st.hosted_waking.insert(sid.to_string(), pid));
-            let sid = sid.to_string();
-            self.later(WAKE_LIMIT_MS, move |h| h.wake_check(&sid, &first, pid));
-        }
-        Ok(())
     }
 
     /// Hosted sessions an earlier Cue left running under cue-host, picked up (at launch): each gets its process
@@ -571,6 +544,11 @@ impl Hub {
         match e {
             HostedEvent::TurnStarted => self.hosted_turn_started(origin),
             HostedEvent::Taken { text } => self.hosted_taken(origin, text),
+            HostedEvent::Delivered { text } => {
+                if self.write(|st| st.sessions.step_to(&origin.session_id, &text, "delivered", "delivered: all of it is in its input")) {
+                    self.changed();
+                }
+            }
             HostedEvent::ExternalInput { text } => {
                 if !text.trim().is_empty() {
                     self.hosted_at_work(origin.clone());
@@ -720,6 +698,8 @@ impl Hub {
     /// (as it's sent, which may be just after this): nothing to note here, only the message to settle.
     fn hosted_taken(&self, origin: Origin, text: String) {
         let sid = origin.session_id.clone();
+        // Read: its host lets it go from the session's inbox.
+        self.ports.hosted.took(&sid, Some(&text));
         // A fork's first message taken: its own conversation is written now, so it resumes as itself from here on.
         if origin.machine.is_empty() && fork_entry(&sid).is_some() && written_as(&origin, &sid) == Some(true) {
             forget_fork(&sid);
@@ -761,6 +741,7 @@ impl Hub {
         if !working {
             return self.hosted_taken(origin, text);
         }
+        self.ports.hosted.took(&sid, Some(&text));
         self.write(|st| {
             st.sessions.got_message(&sid, &text, "it started a turn with it");
             st.sessions.set_queued(&sid, None);
@@ -835,9 +816,13 @@ impl Hub {
             self.finish(&id, "gone", "Claude Code exited");
         }
         let paused = Origin { agent_pid: None, ..origin };
+        // What it hadn't read waits in its host's inbox (#1345): it's started again with it, unless it was just
+        // started for it and ended again before reading anything.
+        let keeps = self.ports.hosted.keeps_inbox(&sid);
         // Started again for a message and gone before taking it: it didn't wake (#857).
-        let waking = self.write(|st| {
+        let (waking, again) = self.write(|st| {
             let waking = st.hosted_waking.remove(&sid).is_some() && st.sessions.first_pending(&sid).is_some();
+            let again = keeps && !waking && st.sessions.first_pending(&sid).is_some();
             // Started again for other sessions' messages and gone before taking them: none of them went.
             for w in st.peer_waking.remove(&sid).unwrap_or_default() {
                 let code = code.map_or("a signal".to_string(), |c| format!("code {c}"));
@@ -845,15 +830,25 @@ impl Hub {
             }
             st.sessions.set_pid(&sid, None);
             st.sessions.team_process_ended(&sid, crate::clock::now_ms());
-            if waking {
+            if again {
+                let code = code.map_or("a signal".to_string(), |c| format!("code {c}"));
+                st.sessions.step_all(&sid, "starting", &format!("Claude Code exited ({code}) before reading it: Cue starts it again, the message kept"));
+            } else if waking {
                 let code = code.map_or("a signal".to_string(), |c| format!("code {c}"));
                 st.sessions.no_wake_pending(&sid, &format!("it didn't wake: Claude Code exited ({code}) before taking it"));
             } else {
                 st.sessions.unsend_pending(&sid, "Claude Code exited first");
             }
             st.sessions.set_queued(&sid, None);
-            waking
+            (waking, again)
         });
+        if again {
+            let sid = sid.clone();
+            self.later(0, move |h| h.restart_for_kept(&sid));
+        } else {
+            // Said not sent: nothing of it waits in its host's inbox to go to a later start as well.
+            self.ports.hosted.took(&sid, None);
+        }
         if waking {
             self.desk_feed_watch();
         }

@@ -78,12 +78,17 @@ impl Session {
     }
 
     /// Your message. Taken at once when the agent is idle, at its next step when it's busy (`Taken` says when).
+    /// Said delivered once written: the write returns only once all of it is in the agent's input.
     pub fn send(&self, text: &str) -> Result<(), String> {
-        self.shared.write_lines(&self.shared.driver.message(text))
+        self.shared.write_lines(&self.shared.driver.message(text))?;
+        self.shared.driver.delivered(text);
+        Ok(())
     }
 
     pub fn send_with_model(&self, text: &str, model: &str) -> Result<(), String> {
-        self.shared.write_lines(&self.shared.driver.message_with_model(text, model))
+        self.shared.write_lines(&self.shared.driver.message_with_model(text, model))?;
+        self.shared.driver.delivered(text);
+        Ok(())
     }
 
     /// Your answer to the request `request_id` (an `Ask`'s).

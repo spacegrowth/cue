@@ -51,18 +51,25 @@ pub struct FakeHosted {
     hung: std::sync::atomic::AtomicUsize,
     /// The next send (only that one) whose text has the first in it fails with the second.
     send_refusal: Mutex<Option<(String, String)>>,
-    /// Whether Cue watches for an idle agent that never takes a message (`watch_hangs`): off, as this stand-in
-    /// never echoes a message back unless a test says it took it.
-    hangs_watched: std::sync::atomic::AtomicBool,
+    /// Whether what's sent waits in an inbox beside the session until read, as cue-host's does (`keep_inbox`): off,
+    /// as for Cue's own children.
+    inbox: std::sync::atomic::AtomicBool,
+    /// What Cue said was read (`Hosted::took`): (session, the words, or None for all of it).
+    took: Mutex<Vec<(String, Option<String>)>>,
 }
 
 /// The process ids the stand-in hands out: none a real process has (they're past the system's largest).
 const FIRST_PID: i32 = 9_000_000;
 
 impl FakeHosted {
-    /// Cue watches for an idle agent that never takes what it's handed (hub/hosted.rs take_check).
-    pub fn watch_hangs(&self) {
-        self.hangs_watched.store(true, std::sync::atomic::Ordering::SeqCst);
+    /// Sessions keep what's sent to them in an inbox until it's read, as under cue-host (#1345).
+    pub fn keep_inbox(&self) {
+        self.inbox.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// What Cue said each session read: (session, the words, or None for everything waiting).
+    pub fn took_back(&self) -> Vec<(String, Option<String>)> {
+        crate::locking::lock(&self.took, "fake hosted took").clone()
     }
 
     /// The next send (only that one) is held up (a message on its way, not yet handed over) until `release` is set.
@@ -170,8 +177,12 @@ impl FakeHosted {
 }
 
 impl Hosted for FakeHosted {
-    fn hangs_watched(&self) -> bool {
-        self.hangs_watched.load(std::sync::atomic::Ordering::SeqCst)
+    fn keeps_inbox(&self, _session_id: &str) -> bool {
+        self.inbox.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn took(&self, session_id: &str, text: Option<&str>) {
+        crate::locking::lock(&self.took, "fake hosted took").push((session_id.into(), text.map(str::to_string)));
     }
 
     /// Codex picks a new conversation's id: the stand-in's is `codex-<n>`, its rollout file named by it.

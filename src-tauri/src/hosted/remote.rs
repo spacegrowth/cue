@@ -29,8 +29,27 @@ pub(super) fn logged(w: What) -> Option<Logged> {
         What::Out(l) => Some(Logged::Out(l)),
         What::Err(l) => Some(Logged::Err(l)),
         What::In(l) => Some(Logged::In(l)),
-        What::Exited(_) => None,
+        What::Exited(_) | What::Delivered(_) | What::Note(_) => None,
     }
+}
+
+/// How many of the latest messages' ids Cue remembers the words of, to say which one the host delivered.
+const SENT_KEPT: usize = 256;
+
+/// The words of each message of yours handed to a host, by Cue's id for it (newest last): its `Delivered` record
+/// names only the id, and may come to a `Remote` made after the one that sent it (it started again).
+static SENT: std::sync::Mutex<VecDeque<(String, String)>> = std::sync::Mutex::new(VecDeque::new());
+
+fn sent_as(msg: &str, text: &str) {
+    let mut all = crate::locking::lock(&SENT, "hosts: messages sent");
+    if all.len() >= SENT_KEPT {
+        all.pop_front();
+    }
+    all.push_back((msg.to_string(), text.to_string()));
+}
+
+fn sent_words(msg: &str) -> Option<String> {
+    crate::locking::lock(&SENT, "hosts: messages sent").iter().find(|(m, _)| m == msg).map(|(_, t)| t.clone())
 }
 
 /// A line on its way to the host: Cue's id for it, and the message of yours it carries, if any (said not taken
@@ -152,7 +171,13 @@ impl Remote {
     /// why and the messages that were waiting, all dropped, when the host refused one or won't be reached again.
     fn flush_locked(&self, out: &mut VecDeque<Pending>) -> Result<(), (String, Vec<String>)> {
         while let Some(p) = out.front() {
-            match self.link.try_request(json!({ "op": "write", "session": self.host_id, "line": p.line, "msg": p.msg })) {
+            // A message of yours goes with its words: the host keeps it in the session's inbox until it's read.
+            let mut req = json!({ "op": "write", "session": self.host_id, "line": p.line, "msg": p.msg });
+            if let Some(t) = &p.text {
+                req["text"] = json!(t);
+                sent_as(&p.msg, t);
+            }
+            match self.link.try_request(req) {
                 Ok(_) => {
                     out.pop_front();
                 }
@@ -164,6 +189,13 @@ impl Remote {
             }
         }
         Ok(())
+    }
+
+    /// Messages it read: the host lets them go from its inbox (`Hosted::took`).
+    pub(super) fn took(&self, text: Option<&str>) {
+        if let Err(e) = self.link.try_request(json!({ "op": "took", "session": self.host_id, "text": text })) {
+            eprintln!("cue: couldn't tell cue-host {} read a message: {e}", self.host_id);
+        }
     }
 
     pub(super) fn close(&self) {
@@ -231,6 +263,11 @@ impl Remote {
             }
             What::Err(line) => self.driver.error_line(line),
             What::In(line) => self.driver.wrote(&line),
+            What::Delivered(msg) => match sent_words(&msg) {
+                Some(text) => self.driver.delivered(&text),
+                None => eprintln!("cue: cue-host delivered {msg} to {}, a message Cue no longer knows", self.host_id),
+            },
+            What::Note(n) => eprintln!("cue: cue-host on {}: {n}", self.host_id),
             What::Exited(code) => {
                 self.running.store(false, Ordering::SeqCst);
                 if !self.closing.load(Ordering::SeqCst) {
