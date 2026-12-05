@@ -2,6 +2,52 @@
 
 Review for Desk item #1342, 2026-12-05. Investigation only: no code was changed, nothing was sent to a real session.
 
+## What is wrong, in plain words
+
+You are right: the Board's chat never did this, and it started when the Desk lead, item chats and loops came in.
+
+- **Before**, a session was a program running in your own terminal window. It was always on. Cue typed your message
+  into it and waited. If it was slow, Cue kept waiting and said so. Nothing was ever shut down.
+- **Now**, Cue runs every session itself, out of sight, so the Desk and loops can start and use sessions without you.
+  That switch was made for all sessions at once, the Board's too. Since then:
+  1. Sessions are put to sleep when idle, so your message often has to start one first.
+  2. Cue can't tell for sure that a session read your message. It guesses with a stopwatch. When the stopwatch runs
+     out, it shuts the session down and tells you the message didn't go. Often the session was fine, just slow.
+  3. Cue itself now sends sessions more messages than you do. Yours wait in the same line as Cue's. One Cue
+     announcement once woke about 250 sessions together; the Mac choked and 188 messages were marked failed.
+  4. On the Desk, a session marked "didn't wake" makes the lead move its item to a fresh session. That is the "sent
+     to a fresh session" you see, and the work the old session had in its head is lost.
+- Every repair so far added another stopwatch. That is why it keeps coming back.
+
+**The one fix:** sending goes back to how the Board's chat worked, for every chat: hand the message over once, show
+honestly where it is, keep waiting, and never shut a session down on a stopwatch. The steps are at the end.
+
+## The old Board chat against each newer chat
+
+All of them still enter the same code (see "One path for everything"). What differs is what happens to the session.
+
+| | Old Board chat (terminal) | Session chat now | Item chat | Desk lead chat | Loop chat |
+|---|---|---|---|---|---|
+| Is the session running when you send? | Always | Asleep after 30 idle minutes; restarted after 5 idle minutes | Same | Same | Same |
+| How the message goes in | Typed into its terminal | Written to a hidden program Cue started | Same | Same, after a Desk summary is put in front; a parked lead is started first | Same |
+| How Cue knows it was read | Watches for up to 10 minutes; says "hasn't seen it take this yet" | 15 or 50 second stopwatch | Same | Same | Same |
+| When the watch runs out | Nothing is shut down; your message stays, with Send again | Session shut down, message marked failed | Same, then the lead is told to move the item to another or a fresh session | Same | Same; the round stalls |
+| Who else writes to it | Almost nobody | Cue's notices now and then | Cue: routes, send-backs, notes, settings changes | Cue: every Desk change | Cue: every round |
+
+Where each row is in the code:
+
+- Old path: `hub/send.rs:417-453` (typing), `hub/typed_watch.rs:10-18` (30 s then a 10 minute watch, no closing).
+- Sleep and restart: `hub/rest.rs`, `config.rs:257` (30 minutes), `hub/hosted.rs:35, 370` (5 minutes).
+- Stopwatches and shutdown: `hub/hosted.rs:27, 32, 414-499`.
+- Desk moving the item: `desk/hub/lead/feed.rs:128-129` ("didn't wake… ROUTE it to another session, or to new").
+- Desk lead extras: `desk/hub/lead/send.rs:53-72` (summary in front, start if parked, messages held while it starts).
+- Loops: `hub/loops/runner.rs:339-344`.
+- Cue as sender: of messages still on record about 940 are Cue's and about 670 yours.
+
+So the newer chats did not add a different way to send. They added: sessions that sleep, a guess in place of
+waiting, a shutdown when the guess says no, an automatic move to a fresh session on the Desk, and a lot of Cue's own
+traffic in the same line.
+
 ## The short answer
 
 Every message, from every place in the app, goes down one path. That path now has three timers on it that **kill the
@@ -175,31 +221,37 @@ Each says what is proven and what is a guess.
 | Dec 3 08:15 | Settings notice to ~185 sessions | The 188-failure burst |
 | Dec 3 19:10 | 0.1.91 released with all three stopgaps | |
 
-## Plan, in order
-
-1. **See it first.** Install a build with send timing in it. Also write Cue's own error lines and every connection
-   drop and return to a log file. Without this each next step is a guess.
-2. **Timers stop killing.** When 15 or 50 seconds pass, ask the host whether the process is alive and what it last
-   printed. Alive and starting, compacting or working: keep waiting and say "still starting". Connection down: say
-   "waiting for the connection to <machine>" and do nothing else. Close a process only when it is alive, idle and
-   provably has the message unread.
-3. **Start the 50 seconds when Claude is up**, not when it is launched.
-4. **Remove the 5-minute restart.** Cause 1 does not look like long idling, and step 2 handles a real hang.
-5. **Never wake sleeping sessions for a broadcast.** They get the current rules when they next start. Limit how many
-   sessions Cue starts at once (a handful), with the rest shown as waiting.
-6. **Find cause 1.** Reproduce it off the live app: hand a message to a hosted Claude within a second of its turn
-   ending, with and without background turn-end hooks. If it reproduces, hold a message until the turn-end hooks are
-   done, and report it to Claude Code.
-7. **Other machine.** Short limits on the ssh calls before a send, with their step named in the bubble; keep the held
-   message across a reconnect; send again under the same id so it can't arrive twice.
-8. **Clean up.** Clear the 17 stale "didn't wake" bubbles when a message was in fact taken; fix the gate's wording.
-
-Steps 2 to 5 remove nearly every failure on record. Step 6 removes the 20-second waits. Step 7 is the one that needs
-step 1's logs to confirm.
-
 ## What this review could not see
 
 - Any other computer's own Cue data. If "a different machine" means Cue running on another Mac, none of its records
   were read.
 - What happened to messages already dropped from chats.
 - Whether cause 1 also happens on the other machine.
+
+## The one structural fix: every chat sends the way the old Board chat did
+
+The rule: **hand the message over once, show where it really is, keep waiting, never shut a session down on a
+stopwatch.** One piece of code does this for every chat, on this Mac and on another machine. Nothing is built yet.
+
+In order, each step usable on its own:
+
+1. **Take the shutdowns out.** Remove the 5-minute restart and make the 15 and 50 second watches only change what the
+   bubble says ("still starting", "hasn't read it yet", with Stop and Send again). They close nothing. On the Desk, a
+   slow session no longer makes the lead move its item to a fresh one; only a session that has really ended does.
+   This alone removes almost every failure on record (causes 2, 3, and the Desk's fresh-session moves).
+   Cost until step 3: the rare real hang (cause 1) waits for you to press Send again instead of restarting itself.
+2. **Cue's own messages stop competing with yours.** A notice to a sleeping session waits and is read when that
+   session next starts; it never wakes one. Yours go ahead of Cue's in the line. Cue starts at most a few sessions
+   at a time, the rest shown as waiting (causes 4, 5, 7).
+3. **A receipt in place of the guess.** The small program that runs each session keeps an inbox for it. Cue hands
+   the message over and gets "received" back; that program starts the session if needed, delivers it, and reports
+   each step as a fact: received, starting, delivered, read. If the session has truly died it restarts it with the
+   inbox intact, so nothing is lost or sent twice. The stopwatches from step 1 are then deleted (cause 1's 20 second
+   waits, cause 3).
+4. **The same on another machine.** The inbox lives beside the session there. A dropped connection only changes what
+   you see ("waiting for the connection"); the message is safe and goes once (cause 6).
+5. **A record of every send.** Each step of each message, and every connection drop, written to a log, in every
+   build. The next problem is read from the log, not guessed (cause 8). Clear the 17 stale "didn't wake" bubbles.
+6. **Find the real hang** (cause 1) off the live app: hand a message to a session within a second of its turn
+   ending, with and without turn-end helpers running. Fix it or report it to Claude Code. With step 3 in place this
+   no longer costs you anything while it is looked for.
