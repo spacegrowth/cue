@@ -44,6 +44,11 @@ to = "leads sweeping for Away"
 reason = "a redraw (snapshot → desk_view → away_view) can run under a send's typing gate; leads sweeping for Away is a leaf, held only to look up or change one entry"
 
 [[lock_order]]
+from = "typing gate"
+to = "send timing"
+reason = "send_timing.rs notes each step of a send (handed to a hosted session) while the send holds its typing gate; send timing is a leaf, held only to note a time or take an entry out, never across a write to its log"
+
+[[lock_order]]
 from = "the hub's store"
 to = "desk: lands undos"
 reason = "desk/hub/lead/lands.rs undo_ids lists a Desk's changes that can still be undone while desk_view reads the store; desk: lands undos is a leaf, held only to copy or drop entries, never across a config read"

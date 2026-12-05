@@ -48,7 +48,8 @@ struct Open {
 static OPEN: Mutex<Option<Open>> = Mutex::new(None);
 
 fn with_open<T>(f: impl FnOnce(&mut Open) -> T) -> T {
-    f(OPEN.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Open::default))
+    let mut open = crate::locking::lock(&OPEN, "send timing");
+    f(open.get_or_insert_with(Open::default))
 }
 
 /// Whether timing is on: the environment variable, or the file in Cue's own folder. Looked at each send, so the file
