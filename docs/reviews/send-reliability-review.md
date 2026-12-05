@@ -44,6 +44,25 @@ Where each row is in the code:
 - Loops: `hub/loops/runner.rs:339-344`.
 - Cue as sender: of messages still on record about 940 are Cue's and about 670 yours.
 
+### Why the old Board chat never got stuck
+
+It did almost nothing, so there was almost nothing to go wrong:
+
+- **The session was always on.** Your terminal kept it alive. No message ever had to start one.
+- **Sending was typing.** Cue typed your words into the terminal and pressed Enter, as you would by hand. Claude
+  Code's own box took it from there, and queued it itself when the session was busy.
+- **Cue only watched.** No sign of a turn starting: Enter once more, then a 10 minute watch with "Cue hasn't seen it
+  take this yet" on the bubble.
+- **Nothing was shut down, ever.** The worst case was a bubble saying it may not have gone, with Send again. The
+  session, and what it had in its head, stayed.
+- **Only you wrote to it.** No Desk, so no routes, notices or announcements from Cue in the same line.
+- **No sleeping.** Cue didn't own the program, so it couldn't end it to save memory.
+
+It was not flawless: a message could now and then stay in the terminal's box, or run as a command. Those failures
+were visible and cost nothing. It had no safeguards and needed none, because the terminal and Claude Code did the
+hard parts. Once Cue ran sessions itself it took on three jobs it had never had: starting them, keeping them alive,
+and knowing whether a message was read. Every stuck message on record comes from how it does those three.
+
 So the newer chats did not add a different way to send. They added: sessions that sleep, a guess in place of
 waiting, a shutdown when the guess says no, an automatic move to a fresh session on the Desk, and a lot of Cue's own
 traffic in the same line.
