@@ -216,7 +216,8 @@ impl Hub {
             }
         };
         let words = release_words(&ready);
-        if let Err(e) = self.tell(sid, &words, crate::sessions::Kind::Desk) {
+        // Answers it waits on: work, so it's started for them if it rests (a Desk notice wouldn't be, #1344).
+        if let Err(e) = self.tell(sid, &words, crate::sessions::Kind::Answer) {
             eprintln!("cue: couldn't tell {sid} the owner's answers to its held steps: {e}");
         }
     }

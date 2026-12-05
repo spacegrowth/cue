@@ -219,7 +219,7 @@ impl Hub {
     pub(crate) fn send_to_hosted(&self, sid: &str, typed: &str, saved: &[crate::uploads::Saved], busy: bool) -> Result<String, String> {
         // One message at a time into a session: another being sent to it goes first (see Hub::typing).
         let gate = self.typing_gate(sid);
-        let _typing = super::send::wait_turn(&gate)?;
+        let _typing = super::send::wait_turn(&gate, true)?;
         self.send_to_hosted_held(sid, typed, saved, busy, None)
     }
 
@@ -271,6 +271,10 @@ impl Hub {
             crate::send_timing::step(sid, "handed");
         }
         self.handed_over(sid, text, &handed, woke, wake_failed);
+        // Cue's notices held while it rested go after this one, read once it has read this (#1344).
+        if handed.is_ok() {
+            self.notices_after(sid);
+        }
         handed.map(|()| if busy { "queued: it reads this at its next step".into() } else { "sent".into() })
     }
 
@@ -281,7 +285,8 @@ impl Hub {
     /// for an earlier one it hasn't taken yet), if it is. Err says why it didn't go, and whether it was the wake.
     pub(crate) fn hand_peer_to_hosted(&self, sid: &str, sender: &crate::sessions::peers::Sender, from_name: &str, send_id: &str, body: &str) -> Result<Option<i32>, (bool, String)> {
         let gate = self.typing_gate(sid);
-        let _typing = super::send::wait_turn(&gate).map_err(|e| (false, e))?;
+        // Another session's message waits behind yours (#1344).
+        let _typing = super::send::wait_turn(&gate, false).map_err(|e| (false, e))?;
         let o = self.hosted_origin(sid).ok_or((false, "that session is gone".to_string()))?;
         let woke = self.wake_hosted(&o).map_err(|e| (true, e))?;
         // Started again for this, or still waking from a start for another message: until it takes one, it isn't put
@@ -297,6 +302,9 @@ impl Hub {
         });
         let message = peer_words(from_name, body);
         let handed = self.hosted_for(sid).send(sid, &message);
+        if handed.is_ok() {
+            self.notices_after(sid);
+        }
         let keep = crate::config::context_keep();
         self.write(|st| match &handed {
             Ok(()) => st.sessions.note_peer_from(sid, sender, body, keep),
@@ -366,12 +374,16 @@ impl Hub {
 
     /// A paused hosted session started again on its conversation, with the model it last used and its MCP
     /// selection, before a message goes to it: the process it now runs as. Nothing to do for one that runs (None).
+    /// Only a few start at once (quiet.rs `start_slot`); meanwhile messages behind this one wait on, not failing.
     pub(crate) fn wake_hosted(&self, origin: &Origin) -> Result<Option<i32>, String> {
         let sid = origin.session_id.as_str();
         if self.hosted_for(sid).running(sid) {
             return Ok(None);
         }
-        let woken = self.resume_hosted_as(origin)?;
+        let gate = self.typing_gate(sid);
+        let _starting = gate.starting();
+        self.start_slot(sid);
+        let woken = self.resume_hosted_as(origin).inspect_err(|_| self.start_slot_free(sid))?;
         // A new process: teammates of the one before ended with it, however that one went.
         self.write(|st| {
             st.sessions.set_pid(sid, woken.agent_pid);
@@ -431,7 +443,7 @@ impl Hub {
             return Err("it has already read it".into());
         }
         let gate = self.typing_gate(sid);
-        let _typing = super::send::wait_turn(&gate)?;
+        let _typing = super::send::wait_turn(&gate, true)?;
         self.hosted_for(sid).close(sid);
         self.write(|st| {
             st.hosted_waking.remove(sid);
@@ -452,7 +464,7 @@ impl Hub {
             return Err("it has already read it".into());
         }
         let gate = self.typing_gate(sid);
-        let _typing = super::send::wait_turn(&gate)?;
+        let _typing = super::send::wait_turn(&gate, true)?;
         let origin = self.hosted_origin(sid).ok_or("that session is gone")?;
         eprintln!("cue: hosted session {sid}: Send again on a message it was slow to take: starting it again");
         self.hosted_for(sid).close(sid);

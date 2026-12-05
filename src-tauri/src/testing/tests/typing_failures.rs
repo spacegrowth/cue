@@ -82,7 +82,7 @@ fn a_reply_behind_a_stuck_typing_gives_up_after_the_gate_wait_and_its_card_stays
     let stuck = Stuck::sending(&w, "a", "first");
     let r = w.reply(&id, "an answer");
     assert_eq!(r["ok"], false);
-    assert!(detail(&r).starts_with("the message before this one is still being typed"), "{r}");
+    assert!(detail(&r).starts_with("the message before this one is still on its way"), "{r}");
     assert_eq!(w.snapshot().card("a")["id"], id.as_str(), "the card is still there to answer");
     stuck.release();
 }

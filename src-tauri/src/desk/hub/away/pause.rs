@@ -228,7 +228,7 @@ impl Hub {
                 }
                 let ids: Vec<String> = st.desk.items.iter().filter(|i| i.project == desk && i.state == "working" && i.paused.is_none() && i.holder.as_ref().is_some_and(|h| h.to() == sid)).map(|i| format!("#{}", i.id)).collect();
                 if !ids.is_empty() {
-                    fx.sends.push(crate::desk::hub::core::desk::kinded((sid, format!("The Desk is resumed: carry on with {} from where you stopped.", ids.join(", "))), crate::sessions::Kind::Desk));
+                    fx.sends.push(crate::desk::hub::core::desk::kinded((sid, format!("The Desk is resumed: carry on with {} from where you stopped.", ids.join(", "))), crate::sessions::Kind::Route));
                 }
             }
             // Items held from starting: still waiting for a session (nobody took them meanwhile).

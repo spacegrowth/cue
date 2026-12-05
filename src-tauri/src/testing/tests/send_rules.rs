@@ -14,7 +14,7 @@ use std::path::Path;
 const PRIMITIVES: [&str; 7] = ["type_into(", "send_direct(", "send_saved_hosted(", "send_to_hosted(", "send_to_hosted_held(", "hosted().send(", "send_to_session("];
 /// The lines that may call them, as (file, the call as written there). A file named with "*" may call `what` on any
 /// line: where the primitive is made (the terminal's keys, the hosted connections), or where your words are sent.
-const ALLOWED: [(&str, &str); 22] = [
+const ALLOWED: [(&str, &str); 23] = [
     // deliver itself, and typing a command
     ("hub/send.rs", "self.send_saved_hosted(session_id, typed, saved, busy, now, held)"),
     ("hub/send.rs", "self.send_direct(session_id, text, saved, now)"),
@@ -27,6 +27,8 @@ const ALLOWED: [(&str, &str); 22] = [
     ("hub/hosted.rs", "self.send_to_hosted_held(sid, typed, saved, busy, None)"),
     ("hub/hosted.rs", "self.send_to_hosted(sid, text, &[], busy)"),
     ("hub/hosted.rs", "self.hosted().send(sid, &message)"),
+    // Cue's notices held while it rested, after the message that reached it (#1344)
+    ("hub/quiet.rs", "self.send_to_hosted_held(sid, &text, &[], true, None)"),
     // a session's first message, started or resumed with it (its sender said whose it is first)
     ("hub/starting.rs", "h.send_to_hosted(&sid, message, saved, false)"),
     ("hub/resuming.rs", "h.hosted().send(&sid, message.trim())"),

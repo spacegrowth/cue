@@ -335,6 +335,13 @@ In order, each step usable on its own:
 2. **Cue's own messages stop competing with yours.** A notice to a sleeping session waits and is read when that
    session next starts; it never wakes one. Yours go ahead of Cue's in the line. Cue starts at most a few sessions
    at a time, the rest shown as waiting (causes 4, 5, 7).
+   *Done (#1344):* `hub/quiet.rs`. A notice (kinds Notice and Saved, and Desk news to a session that isn't a lead)
+   to a resting hosted session is held and handed over right after the next message that reaches it. Work for it
+   (briefs, routes, answers, nudges…) still starts it; two Desk-kind messages that ask for work ("the Desk is
+   resumed: carry on", answers to held steps) were re-kinded so they still do. A session's line puts yours ahead of
+   Cue's and other sessions' (`send.rs wait_turn_cue`). At most 3 resting sessions start at once for messages; a place
+   is held until the session takes its message, 50 s at most; the rest say "Waiting to start". A message behind
+   one that is starting the session waits on instead of failing after 45 s.
 3. **A receipt in place of the guess.** The small program that runs each session keeps an inbox for it. Cue hands
    the message over and gets "received" back; that program starts the session if needed, delivers it, and reports
    each step as a fact: received, starting, delivered, read. If the session has truly died it restarts it with the

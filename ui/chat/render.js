@@ -466,9 +466,11 @@ const noWakeActs = (sid, text) => sid ? `${sendAgainBtn(`data-act="resend" data-
  *  hasn't read it): Cue keeps waiting and closes nothing. Stop closes it and keeps the message (Send again then);
  *  Send again starts it afresh with it. Its line, as msgLine takes it; null when it isn't slow. */
 function slowSending(sid, e) {
-  const words = { starting: "<b>Still starting</b> · it hasn't read this yet; Cue keeps waiting", unread: "<b>Hasn't read it yet</b> · Cue keeps waiting" }[e?.slow];
+  const words = { starting: "<b>Still starting</b> · it hasn't read this yet; Cue keeps waiting", unread: "<b>Hasn't read it yet</b> · Cue keeps waiting", waiting: "<b>Waiting to start</b> · Cue starts a few sessions at a time" }[e?.slow];
   if (!words) return null;
-  const acts = sid ? `<button class="q-now" data-act="slow-stop" data-sid="${esc(sid)}">Stop</button> <button class="q-now" data-act="slow-again" data-sid="${esc(sid)}">Send again</button>` : "";
+  // Waiting its turn to start (#1344): nothing to stop or send again yet.
+  if (e.slow === "waiting") return { st: "sending", note: words };
+  const acts = sid ?`<button class="q-now" data-act="slow-stop" data-sid="${esc(sid)}">Stop</button> <button class="q-now" data-act="slow-again" data-sid="${esc(sid)}">Send again</button>` : "";
   return { st: "sending", note: words, acts };
 }
 /** Why a session didn't wake for your message `e`, in plain words, from what Cue saw (its delivery record, #922): it
