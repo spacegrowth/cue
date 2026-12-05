@@ -22,7 +22,9 @@ Cue's own install starts, falls due or shows.
 | Steps after landing | none, each as it lands, a batch, the app's build/install/restart (Cue's own only) |
 | Holder commits its work itself | no, yes |
 
-On another branch no step after landing runs and nothing is installed (#1190): the rows say so.
+On another branch no step after landing runs and nothing is installed (#1190): the rows say so. Every row also
+checks the words: Settings' "When an item is done" answer and the settings card promise steps or an install only
+where they run (#1340).
 
 ## The rule
 

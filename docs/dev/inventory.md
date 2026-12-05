@@ -1729,7 +1729,6 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 | `src-tauri/src/logs/steps/tests/agents.rs::a_background_agent_shows_at_work_under_its_step_until_its_session_hears_it_finished` | test |  |
 | `src-tauri/src/machines/hooks/tests.rs::a_checked_tool_call_on_a_machine_waits_for_cue_or_is_stopped_once_cue_had_it` | test |  |
 | `src-tauri/src/testing/tests/desk_away.rs::each_away_stretch_is_kept_with_what_moved_the_calls_and_what_was_held` | test |  |
-| `src-tauri/src/testing/tests/desk_combos.rs::story` |  |  |
 | `src-tauri/src/testing/tests/desk_e2e/mod.rs::bug_1242_an_item_after_a_check_only_item_starts_once_that_one_is_done` | test |  |
 | `src-tauri/src/testing/tests/desk_e2e/mod.rs::bug_1258_a_new_desk_starts_calm_a_mac_only_change_applies_with_undo_and_one_that_sends_work_off_waits_for_yes` | test |  |
 | `src-tauri/src/testing/tests/desk_e2e/mod.rs::bug_1270_an_item_routed_to_another_repository_on_the_machine_follows_its_desks_ask_me_before` | test |  |
