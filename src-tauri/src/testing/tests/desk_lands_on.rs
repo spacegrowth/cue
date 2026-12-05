@@ -132,3 +132,53 @@ fn this_mac_gets_the_landing_machines_main_straight_from_it() {
     assert_eq!(git(&dir, &["rev-parse", "main"]).trim(), main, "main here moved up: nothing was changed here");
     assert_ne!(git(&bare, &["rev-parse", "main"]).trim(), main, "the shared remote never saw it");
 }
+
+#[test]
+fn two_starts_and_a_landing_at_once_queue_up_and_none_fails() {
+    let w = World::new();
+    let ((dir, _, there, project, id, h), _ssh) = routed_there_with(&w, |w, project, dir| {
+        let there = dir.join("there");
+        w.hub().desk_lands_set(project, &serde_json::json!({ "machine": "box", "machine_folder": there.to_string_lossy() })).unwrap();
+        w.hub().desk_lands_set(project, &serde_json::json!({ "lands_on": "box" })).unwrap();
+    });
+    works_on(&there, &id, "main", "fix.txt", "fixed\n");
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // Two sessions starting here at once, each bringing this Mac up to box's main, again and again while main there
+    // moves and an item lands there: every one goes through the one copy their refs pass through.
+    let starts: Vec<_> = (0..2)
+        .map(|_| {
+            let (hub, project, folder, stop) = (w.hub().clone(), project.clone(), dir.to_string_lossy().to_string(), stop.clone());
+            std::thread::spawn(move || {
+                let mut failed = Vec::new();
+                let mut n = 0;
+                while !stop.load(std::sync::atomic::Ordering::SeqCst) || n < 3 {
+                    if let Err(e) = hub.desk_sync_to(&project, "", &folder) {
+                        failed.push(e);
+                    }
+                    n += 1;
+                }
+                failed
+            })
+        })
+        .collect();
+    // Main moves on box meanwhile (other items landed there), its folder there left on the item's branch.
+    for n in 0..6 {
+        let tip = git(&there, &["rev-parse", "main"]).trim().to_string();
+        let tree = git(&there, &["rev-parse", "main^{tree}"]).trim().to_string();
+        let c = git(&there, &["commit-tree", &tree, "-p", &tip, "-m", &format!("landed {n}")]).trim().to_string();
+        git(&there, &["update-ref", "refs/heads/main", &c, &tip]);
+    }
+    git(&there, &["checkout", "-q", &format!("desk/{id}")]);
+    git(&there, &["merge", "-q", "--no-edit", "main"]);
+    // And the item lands there while they run.
+    ends(&w, &h, &done_on(&there, &id));
+    w.advance(1000);
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    let failed: Vec<String> = starts.into_iter().flat_map(|t| t.join().unwrap()).collect();
+    assert!(failed.is_empty(), "every start brought this Mac up to main: {failed:?}");
+    assert_eq!(item(&w, &project, "Header jumps")["state"].as_str(), Some("to_check"), "and the item landed");
+    let main = git(&there, &["rev-parse", "main"]).trim().to_string();
+    assert_eq!(git(&there, &["log", "-1", "--format=%s", "main"]).trim(), format!("Header jumps (#{id})"));
+    w.hub().desk_sync_to(&project, "", &dir.to_string_lossy()).unwrap();
+    assert_eq!(git(&dir, &["rev-parse", "refs/cue/landed/main"]).trim(), main, "this Mac has box's latest main");
+}
