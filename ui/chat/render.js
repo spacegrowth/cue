@@ -462,12 +462,15 @@ const sendAgainBtn = (attrs) => `<button class="q-now" ${attrs}>Send again</butt
 /** Your message (`text`) that session `sid` didn't wake for (#857): Try again wakes it once more; Send to a fresh session
  *  starts one in its place, from its last reply, with this message (the old one closes, Closed keeps it). */
 const noWakeActs = (sid, text) => sid ? `${sendAgainBtn(`data-act="resend" data-sid="${esc(sid)}" data-resend="${esc(text)}"`).replace(">Send again<", ">Try again<")} <button class="q-now" data-act="fresh-send" data-sid="${esc(sid)}" data-text="${esc(text)}">Send to a fresh session</button>` : "";
-/** Your message `e` on its way to session `sid`: where it is, from what the session's host said (#1345), not a
- *  guess: waiting its turn to start, starting, received, delivered (all of it in the session's input). Read is it
- *  being taken. Cue keeps waiting and closes nothing. Stop closes it and keeps the message (Send again then); Send
- *  again starts it afresh with it: offered once it has been on its way a while (messages.css .ml-late). Its line, as
- *  msgLine takes it; null when nothing has said where it is. */
+/** Your message `e` on its way to session `sid`: where it is, from what Cue and the session's host said (#1345),
+ *  not a guess: waiting its turn to start, starting, received, delivered (all of it in the session's input), or queued
+ *  (handed to it mid-turn: it reads it at its next step). Read is it being taken. Cue keeps waiting and closes nothing,
+ *  and offers nothing to press meanwhile: Send again is only for a session that has really ended (the message then
+ *  says it didn't go, or that the session didn't wake). Its line, as msgLine takes it; null when nothing has said where
+ *  it is. */
 function slowSending(sid, e) {
+  // No faint mark before these words (#1345): it read as a gap, and the words say it all.
+  if (e?.step === "queued") return { st: "queued", say: "<b>Queued</b> · goes in when it's free", bare: true };
   const words = {
     waiting: "<b>Waiting to start</b> · Cue starts a few sessions at a time",
     starting: "<b>Starting it</b> · your message goes in once it's up",
@@ -475,14 +478,7 @@ function slowSending(sid, e) {
     received: "<b>Received</b> · on its way into the session",
     delivered: "<b>Delivered</b> · waiting for it to read it",
   }[e?.step];
-  if (!words) return null;
-  // Waiting its turn to start (#1344), or for the connection to its machine (#1346): nothing to stop or send again
-  // yet; it goes once on its own.
-  if (e.step === "waiting" || e.step === "connection") return { st: "sending", note: words };
-  // Delivered: all of it is in its input, so a slow session (a long chat to read back) reads it when its turn starts:
-  // Stop and Send again wait much longer there than for one the session hasn't taken in yet.
-  const acts = sid ? `<span class="ml-late${e.step === "delivered" ? " in" : ""}"><button class="q-now" data-act="slow-stop" data-sid="${esc(sid)}">Stop</button> <button class="q-now" data-act="slow-again" data-sid="${esc(sid)}">Send again</button></span>` : "";
-  return { st: "sending", note: words, acts };
+  return words ? { st: "sending", note: words, bare: true } : null;
 }
 /** Why a session didn't wake for your message `e`, in plain words, from what Cue saw (its delivery record, #922): it
  *  stopped before reading it, never picked it up in time, or couldn't be started (what starting it said). */

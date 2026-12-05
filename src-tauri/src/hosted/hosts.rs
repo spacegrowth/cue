@@ -507,6 +507,13 @@ impl Hosted for Hosts {
         }
     }
 
+    fn in_turn(&self, session_id: &str) -> bool {
+        match self.remote(session_id) {
+            Some(r) => r.running.load(Ordering::SeqCst) && r.driver.in_turn(),
+            None => self.direct.in_turn(session_id),
+        }
+    }
+
     fn holding(&self, session_id: &str) -> bool {
         self.remote(session_id).is_some_and(|r| r.holding())
     }

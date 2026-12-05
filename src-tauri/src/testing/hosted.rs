@@ -56,6 +56,8 @@ pub struct FakeHosted {
     inbox: std::sync::atomic::AtomicBool,
     /// What Cue said was read (`Hosted::took`): (session, the words, or None for all of it).
     took: Mutex<Vec<(String, Option<String>)>>,
+    /// Sessions whose agent says it's mid-turn (`mid_turn`), whatever Cue shows.
+    turns: Mutex<HashSet<String>>,
     /// The connection to the sessions' host is down (`connection_down`): what's sent is held for it (#1346).
     held: std::sync::atomic::AtomicBool,
 }
@@ -67,6 +69,16 @@ impl FakeHosted {
     /// Sessions keep what's sent to them in an inbox until it's read, as under cue-host (#1345).
     pub fn keep_inbox(&self) {
         self.inbox.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Session `id`'s agent says it's mid-turn (`on`) or not, whatever Cue shows.
+    pub fn mid_turn(&self, id: &str, on: bool) {
+        let mut t = crate::locking::lock(&self.turns, "fake hosted turns");
+        if on {
+            t.insert(id.into());
+        } else {
+            t.remove(id);
+        }
     }
 
     /// The connection to the sessions' host drops (`true`) or is back (`false`): while it's down, what's sent to them
@@ -196,6 +208,10 @@ impl Hosted for FakeHosted {
 
     fn took(&self, session_id: &str, text: Option<&str>) {
         crate::locking::lock(&self.took, "fake hosted took").push((session_id.into(), text.map(str::to_string)));
+    }
+
+    fn in_turn(&self, session_id: &str) -> bool {
+        crate::locking::lock(&self.turns, "fake hosted turns").contains(session_id)
     }
 
     /// Codex picks a new conversation's id: the stand-in's is `codex-<n>`, its rollout file named by it.

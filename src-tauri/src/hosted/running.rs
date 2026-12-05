@@ -52,6 +52,11 @@ pub trait Hosted: Send + Sync {
     /// Messages sent to it have been read: the one Claude took as `text` (and any before it), or, None, every one
     /// waiting (Cue said they didn't go). Nothing for a session with no inbox.
     fn took(&self, _session_id: &str, _text: Option<&str>) {}
+    /// Whether its agent says it's in the middle of a turn (its own lines say so, whatever Cue shows): a message
+    /// handed to it now is queued, read at its next step.
+    fn in_turn(&self, _session_id: &str) -> bool {
+        false
+    }
     /// Whether what's sent to it now is held for a connection to its host that is down (#1346): it goes once, when
     /// the connection is back (the host skips a line it already has), and `HostedEvent::Received` says when.
     fn holding(&self, _session_id: &str) -> bool {
@@ -159,6 +164,10 @@ impl Hosted for Running {
 
     fn running(&self, session_id: &str) -> bool {
         self.get(session_id).is_ok()
+    }
+
+    fn in_turn(&self, session_id: &str) -> bool {
+        self.get(session_id).is_ok_and(|e| e.session.in_turn())
     }
 
     fn in_cue(&self) -> Vec<String> {

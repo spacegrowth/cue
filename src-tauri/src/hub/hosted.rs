@@ -245,13 +245,15 @@ impl Hub {
         self.changed();
         // A wake that failed (its agent wouldn't start again) is the session not waking, not the message refused.
         let mut wake_failed = false;
-        let mut woke = None;
+        let (mut woke, mut mid_turn) = (None, false);
         let handed = self.hosted_origin(sid).ok_or_else(|| "that session is gone".to_string()).and_then(|o| {
-            // Resting: its bubble says Cue is starting it, until the host has the message.
+            // Resting: its bubble says Cue is starting it.
             if !self.hosted_for(sid).running(sid) && self.write(|st| st.sessions.step_to(sid, text, "starting", "starting it: it was resting")) {
                 self.changed();
             }
             woke = self.wake_hosted(&o).inspect_err(|_| wake_failed = true)?;
+            // Its agent says it's mid-turn (a turn Cue's message started may show nothing yet): read at its next step.
+            mid_turn = woke.is_none() && self.hosted_for(sid).in_turn(sid);
             // On a machine, its images copied there first, so the paths in the message open there.
             let there = crate::uploads::on_machine(&o.machine, saved, &|_, _| {})?;
             let message = crate::uploads::with_paths(typed, &there);
@@ -265,6 +267,10 @@ impl Hub {
             crate::send_timing::step(sid, "handed");
         }
         self.handed_over(sid, text, &handed, woke, wake_failed);
+        // Handed to it mid-turn: queued (#1345).
+        if handed.is_ok() && (busy || mid_turn) && self.write(|st| st.sessions.step_to(sid, text, "queued", "queued: it's mid-turn, and reads this at its next step")) {
+            self.changed();
+        }
         // Cue's notices held while it rested go after this one, read once it has read this (#1344).
         if handed.is_ok() {
             self.notices_after(sid);
@@ -813,8 +819,7 @@ impl Hub {
             self.finish(&id, "gone", "Claude Code exited");
         }
         let paused = Origin { agent_pid: None, ..origin };
-        // What it hadn't read waits in its host's inbox (#1345): it's started again with it, unless it was just
-        // started for it and ended again before reading anything.
+        // What it hadn't read waits in its host's inbox (#1345): started again with it, unless just started for it.
         let keeps = self.ports.hosted.keeps_inbox(&sid);
         // Started again for a message and gone before taking it: it didn't wake (#857).
         let (waking, again) = self.write(|st| {

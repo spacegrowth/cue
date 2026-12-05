@@ -65,10 +65,11 @@ impl Sessions {
     }
 
     /// Your message `text` to it, still on its way, has got as far as `step` (#1345: "starting", "received",
-    /// "delivered"; #1346: "connection", held while the connection to its machine is down): only ever forward, as the facts come in whatever order (the host can say it's delivered before
-    /// Cue has heard it received it). True when its bubble changed.
+    /// "delivered"; #1346: "connection", held while the connection to its machine is down; "queued": handed to it
+    /// mid-turn, which stays whatever the host says after): only ever forward, as the facts come in whatever order (the
+    /// host can say it's delivered before Cue has heard it received it). True when its bubble changed.
     pub fn step_to(&mut self, session_id: &str, text: &str, step: &str, what: &str) -> bool {
-        let rank = |s: &str| ["", "waiting", "starting", "connection", "received", "delivered"].iter().position(|x| *x == s).unwrap_or(0);
+        let rank = |s: &str| ["", "waiting", "starting", "connection", "received", "delivered", "queued"].iter().position(|x| *x == s).unwrap_or(0);
         let Some(s) = self.0.get_mut(session_id) else { return false };
         // As the agent got it (its pictures' paths after the words, a Desk's block before them): the oldest one on its
         // way it is, as `taken` matches it.

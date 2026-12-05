@@ -269,6 +269,35 @@ fn a_message_queued_mid_turn_is_never_taken_for_a_hang() {
     assert!(w.hosted.closed().is_empty(), "it reads it at its next step");
 }
 
+/// Handed to a session whose agent is mid-turn while Cue shows it idle (a turn Cue's own message started, still
+/// thinking, has said nothing yet): the message says it's queued, and stays so whatever the host says after; it's
+/// read at its next step. Nothing is closed or offered again (#1345).
+#[test]
+fn a_message_handed_to_an_agent_mid_turn_says_queued_until_it_reads_it() {
+    let w = World::new();
+    let sid = idle(&w);
+    w.hosted.mid_turn(&sid, true);
+    w.send_to(&sid, "ayla-mac is up");
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("queued")), "{last}");
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "ayla-mac is up".into() });
+    w.advance(60_000);
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "queued", "still queued, not delivered and waiting");
+    assert!(w.hosted.closed().is_empty());
+    w.hosted.mid_turn(&sid, false);
+    w.hosted_says(&sid, HostedEvent::Taken { text: "ayla-mac is up".into() });
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert!(last["pending"].is_null() && last["step"].is_null(), "read: {last}");
+}
+
+#[test]
+fn a_message_handed_to_an_idle_agent_isnt_queued() {
+    let w = World::new();
+    let sid = idle(&w);
+    w.send_to(&sid, "next");
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "received");
+}
+
 
 #[test]
 fn a_claude_idle_a_long_while_gets_the_message_as_it_is() {
