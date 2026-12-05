@@ -89,8 +89,10 @@ fn read_due_machines(a: &Arc<Hub>, s: &Arc<Mutex<Schedule>>) {
 /// One machine read, its schedule told whether it answered, and (where Cue has sessions there)
 /// the ones that ended while Cue wasn't looking swept.
 fn read_machine(a: &Arc<Hub>, s: &Mutex<Schedule>, m: &Machine, has_sessions: bool) {
-    let live = machines::listing::refresh(&m.host);
-    let change = crate::locking::lock(s, "remote poll schedule").done(&m.name, live.is_some());
+    use machines::listing::Reach;
+    let reach = machines::listing::read(&m.host);
+    // Busy (#1358) answered: read at its usual pace.
+    let change = crate::locking::lock(s, "remote poll schedule").done(&m.name, !matches!(reach, Reach::Down));
     match change {
         Some(false) => eprintln!("cue: can't reach {}; trying less often until it answers", m.name),
         Some(true) => eprintln!("cue: reached {} again", m.name),
@@ -98,7 +100,7 @@ fn read_machine(a: &Arc<Hub>, s: &Mutex<Schedule>, m: &Machine, has_sessions: bo
     }
     // ...and its sessions that ended there while Cue wasn't looking.
     if has_sessions {
-        a.sweep(&m.name, live.as_ref());
+        a.machine_read(&m.name, reach);
     }
 }
 

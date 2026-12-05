@@ -36,6 +36,27 @@ test("a holder on another machine shows the machine, and its item says how that 
   await expect(page.locator(".dkn-items [title]")).toHaveCount(0);
 });
 
+// A machine that answers but can't run Cue's check (out of processes, #1358): its item keeps its session's progress
+// while that session shows work; once it has shown nothing for 10 minutes, it says the machine is busy, never "not answering".
+test("an item on a machine too busy for Cue's check keeps its progress, then says the machine is busy", async ({ page, cue }) => {
+  await cue.open("desk");
+  const busy = (doingAgo) => cue.change((st, ago) => {
+    const s = st.sessions.find((x) => x.session_id === "host");
+    Object.assign(s, { machine: "remote-1", state: "working", doing: "Editing list.js", doing_ms: Date.now() - ago, since_ms: Date.now() - ago, running: "" });
+    Object.assign(st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d5"), {
+      machine: "remote-1", state: "working", waiting: null,
+      remote: { machine: "remote-1", folder: "~/code/cue", branch: "desk/d5", quiet_since: 0, busy_since: Date.now() - 15 * 60000, wait: "" },
+    });
+  }, doingAgo);
+  await busy(60000);
+  await openDesk(page);
+  await expect(statusOf(page, "d5")).not.toContainText("busy");
+  await expect(statusOf(page, "d5")).not.toContainText("not answering");
+  await busy(12 * 60000);
+  await expect(fullOf(page, "d5")).toHaveText("remote-1 is busy — can't check right now");
+  await expect(statusOf(page, "d5")).not.toContainText("not answering");
+});
+
 // Where an item's session starts (#597): the Desk's own setting on its settings screen.
 // build-box's whole name is longer than its short label: the settings show it whole (#938).
 const machines = { machine: "build-box", machines: [{ name: "build-box", label: "build…buntu", full: "build-box-ubuntu", folder: "~/code/cue" }, { name: "gpu-1", label: "gpu-1", folder: "" }] };

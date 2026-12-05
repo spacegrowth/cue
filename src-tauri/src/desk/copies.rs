@@ -96,6 +96,10 @@ pub struct RemoteWork {
     /// Since when its machine hasn't answered (ms): worked out as it's shown, never saved.
     #[serde(default)]
     pub quiet_since: u64,
+    /// Since when its machine has answered without being able to run Cue's check (ms, #1358): busy, not quiet. Worked
+    /// out as it's shown, never saved.
+    #[serde(default)]
+    pub busy_since: u64,
     /// The lead was told its machine is quiet (once per quiet spell). Saved.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet_told: bool,

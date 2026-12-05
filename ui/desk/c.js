@@ -373,6 +373,7 @@ function deskCShort(i) {
   if (i.state === "working") {
     if (i.waiting) return ["Waiting", ""];
     if (i.remote?.quiet_since > 0) return amber("Machine not answering");
+    if (deskBusyUnseen(i)) return amber("Machine busy");
     if (i.remote?.wait) return [`Waits on ${esc(machShort(i.machine || "") || "its machine")}`, ""];
     const s = sessionOf(deskHolderSid(i));
     // Its session is back at its prompt while the item still works: quiet, amber after 5 minutes.
@@ -405,7 +406,7 @@ function deskCSays(i) {
   // A big feature at work or waiting (#282): how many of its pieces are done, and its thin bar; its pieces are on its page.
   if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && i.state !== "to_check" && i.state !== "needs_you") return [deskFeatBar(i), ""];
   const st = deskCWhy(i) || deskB2Status(i)[0];
-  const moving = !deskItemNow(i) && (i.state === "working" && !i.waiting && !i.remote?.wait && !(i.remote?.quiet_since > 0)) || deskFinishing(i);
+  const moving = !deskItemNow(i) && (i.state === "working" && !i.waiting && !i.remote?.wait && !(i.remote?.quiet_since > 0) && !deskBusyUnseen(i)) || deskFinishing(i);
   return [st, moving ? DESK_C_NEXT[deskCAt(i)] || "" : ""];
 }
 /** What item `i`'s session is doing on it now in its own plain words (#1350): its latest step's description or the last

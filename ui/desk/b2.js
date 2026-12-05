@@ -136,6 +136,8 @@ function deskB2Status(i) {
   if (i.state === "working") {
     if (i.waiting) return [`Waits: ${esc(firstLine(i.waiting))}`, false];
     // On another machine that isn't answering, or waits for something there: that, over its last step.
+    // Busy (#1358): it starts with the machine's own name, left as it's written.
+    if (deskBusyUnseen(i)) return [esc(deskRemoteLine(i)), false];
     if (i.remote?.quiet_since > 0 || i.remote?.wait) return [esc(cap(deskRemoteLine(i))), false];
     const s = sessionOf(deskHolderSid(i));
     const doing = s?.compacting_ms ? "Compacting…" : s?.running ? `Running: ${s.running}` : s?.doing || i.act?.now || "Thinking…";

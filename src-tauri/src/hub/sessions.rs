@@ -340,11 +340,44 @@ impl Hub {
         }
     }
 
+    /// What a read of `machine` found (machines::listing::read), taken in: its sessions swept, or kept as they were
+    /// while it's busy.
+    pub fn machine_read(&self, machine: &str, reach: crate::machines::listing::Reach) {
+        use crate::machines::listing::Reach;
+        match reach {
+            Reach::Live(live) => self.sweep(machine, Some(&live)),
+            Reach::Busy(why) => {
+                if self.sweep_busy(machine) {
+                    eprintln!("cue: {machine} is busy, its check didn't run ({why}); its sessions kept as they were");
+                }
+            }
+            Reach::Down => self.sweep(machine, None),
+        }
+    }
+
+    /// `machine` answered but couldn't run Cue's check (out of processes or sessions, #1358): it isn't out of reach,
+    /// and none of its sessions is judged missing: each stays as Cue last saw it. Since when it's been so is kept.
+    /// True when it has only now become busy.
+    fn sweep_busy(&self, machine: &str) -> bool {
+        let now = now_ms();
+        let (new, changed) = self.write(|st| {
+            let new = !st.busy_since.contains_key(machine);
+            st.busy_since.entry(machine.to_string()).or_insert(now);
+            st.unreachable_since.remove(machine);
+            (new, st.unreachable.remove(machine) | new)
+        });
+        if changed {
+            self.changed();
+        }
+        new
+    }
+
     /// `sweep`'s bookkeeping: whether `machine` is reachable now (true when that changed), and how long each of
     /// its sessions (`judged`: each with whether its conversation was written to lately) has been missing from
     /// `live`; the ones missing too long, to end.
     fn missing_now(st: &mut Store, machine: &str, live: Option<&HashSet<String>>, judged: &[(String, bool)], now: u64) -> (Vec<String>, bool) {
-        let reach_changed = match live {
+        let was_busy = st.busy_since.remove(machine).is_some();
+        let reach_changed = was_busy | match live {
             None => {
                 st.unreachable_since.entry(machine.to_string()).or_insert(now);
                 st.unreachable.insert(machine.to_string())
