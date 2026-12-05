@@ -97,6 +97,9 @@ pub enum HostedEvent {
     /// A message of yours held while the connection to its host was down is with that host now (#1346): in the
     /// session's inbox there, on its way into the session.
     Received { text: String },
+    /// cue-host says a line to its agent's input isn't all in after half a second: the agent isn't reading its input
+    /// (#1361). The line isn't named: it's the oldest message of yours on its way. `Delivered` says when it went in.
+    NotReading,
     /// Input submitted by another Codex client, identified by a client ID Cue did not supply.
     ExternalInput { text: String },
     /// A message of yours it turned down, and why (Pi with no key for its model, say): it won't read it.

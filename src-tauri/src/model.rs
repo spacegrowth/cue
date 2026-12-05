@@ -63,10 +63,11 @@ pub struct Exchange {
     pub no_wake: bool,
     /// Yours, still on its way (`pending`): where it is, from facts, not a stopwatch (#1345): "waiting" (to start: Cue
     /// starts a few sessions at a time), "starting" (Cue is starting its agent for it), "connection" (held while the
-    /// connection to its machine is down, #1346), "received" (cue-host has it in the session's inbox), "delivered" (all
-    /// of it is in the agent's input), "queued" (handed to it mid-turn: it reads it at its next step). Read is it being
-    /// taken (`pending` off).
-    /// Cue keeps waiting and closes nothing; you can Stop it or Send again. Empty once it's taken or settled otherwise.
+    /// connection to its machine is down, #1346), "received" (cue-host has it in the session's inbox), "not_reading"
+    /// (cue-host says the agent isn't reading its input: Cue starts it again once it's idle a while, #1361), "delivered"
+    /// (all of it is in the agent's input), "queued" (handed to it mid-turn: it reads it at its next step). Read is it
+    /// being taken (`pending` off).
+    /// Cue keeps waiting and closes nothing at work. Empty once it's taken or settled otherwise.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub step: String,
     /// Yours, sent now (⌘↵) right after the one above, before it was answered: stopping its turn put that

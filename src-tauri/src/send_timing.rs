@@ -8,6 +8,8 @@
 //! - cue: Cue took it (the hub's send began)
 //! - gate: its turn to type into that session (another message to it goes first)
 //! - handed: typed into its terminal, or handed to a session that listens or is hosted
+//! - stuck: a hosted session's host said it isn't reading its input (#1361); only when that happened
+//! - restarted: Cue started that session again by itself, once it had been idle a while (#1361); only when it did
 //! - taken: the session said it took it (its turn began)
 //!
 //! A send slower than SLOW_MS ends with "SLOW: stalled at <step>", the step that took longest (or the one it never
@@ -27,12 +29,16 @@ const PRESS_KEPT_MS: u64 = 30_000;
 const CAP: u64 = 1 << 20;
 
 /// The steps in order, as the log names them.
-const STEPS: [&str; 5] = ["pressed", "cue", "gate", "handed", "taken"];
+const STEPS: [&str; 7] = ["pressed", "cue", "gate", "handed", "stuck", "restarted", "taken"];
+/// Where "taken" is in STEPS: the send's end.
+const TAKEN: usize = STEPS.len() - 1;
+/// Where "handed" is: the steps after it until taken happen only sometimes, so one never reached is "taken".
+const HANDED: usize = 3;
 
 /// One send under way: when it reached each step (wall ms), whose it is, and what came of it.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Send {
-    at: [Option<u64>; 5],
+    at: [Option<u64>; STEPS.len()],
     from: &'static str,
     /// The hub's send returned (its answer: "sent", "kept", "failed").
     returned: Option<&'static str>,
@@ -117,7 +123,7 @@ pub fn step(sid: &str, step: &str) {
         if s.at[i].is_none() {
             s.at[i] = Some(t);
         }
-        (s.at[4].is_some() && s.returned.is_some()).then(|| o.sends.remove(sid)).flatten()
+        (s.at[TAKEN].is_some() && s.returned.is_some()).then(|| o.sends.remove(sid)).flatten()
     });
     if let Some(s) = done {
         write(&line(sid, &s, t, None));
@@ -139,7 +145,7 @@ pub fn returned(sid: &str, answer: &Result<String, String>) {
     let done = with_open(|o| {
         let s = o.sends.get_mut(sid)?;
         s.returned = Some(how);
-        (how != "sent" || s.at[4].is_some()).then(|| o.sends.remove(sid)).flatten()
+        (how != "sent" || s.at[TAKEN].is_some()).then(|| o.sends.remove(sid)).flatten()
     });
     if let Some(s) = done {
         write(&line(sid, &s, t, None));
@@ -165,7 +171,8 @@ fn stalled(s: &Send, unfinished: bool) -> Option<(&'static str, u64)> {
     let reached: Vec<(usize, u64)> = s.at.iter().enumerate().filter_map(|(i, t)| t.map(|t| (i, t))).collect();
     if unfinished {
         let last = reached.last()?;
-        return STEPS.get(last.0 + 1).map(|n| (*n, 0));
+        let next = if last.0 >= HANDED { TAKEN } else { last.0 + 1 };
+        return STEPS.get(next).filter(|_| last.0 < TAKEN).map(|n| (*n, 0));
     }
     reached.windows(2).map(|w| (STEPS[w[1].0], w[1].1.saturating_sub(w[0].1))).max_by_key(|(_, ms)| *ms)
 }
@@ -251,8 +258,20 @@ fn write(line: &str) {
 mod tests {
     use super::*;
 
+    /// A send by its five usual steps (pressed, cue, gate, handed, taken): never stuck or started again.
     fn send(at: [Option<u64>; 5]) -> Send {
-        Send { at, from: "you", returned: Some("sent") }
+        let [p, c, g, h, t] = at;
+        Send { at: [p, c, g, h, None, None, t], from: "you", returned: Some("sent") }
+    }
+
+    #[test]
+    fn a_session_cue_started_again_for_not_reading_says_so_in_its_line() {
+        let s = Send { at: [Some(0), Some(10), Some(10), Some(600), Some(1100), Some(21_100), Some(23_200)], from: "you", returned: Some("sent") };
+        let l = line("s1", &s, 23_200, None);
+        assert!(l.ends_with("handed=+590ms stuck=+500ms restarted=+20000ms taken=+2100ms SLOW: stalled at restarted (20000ms)"), "{l}");
+        // Stuck and never taken: it's taken it never reached, not the restart.
+        let s = Send { at: [None, Some(0), Some(0), Some(100), Some(600), None, None], from: "you", returned: Some("sent") };
+        assert!(line("s1", &s, 60_000, Some("never taken")).ends_with("SLOW: stalled before taken"));
     }
 
     #[test]
