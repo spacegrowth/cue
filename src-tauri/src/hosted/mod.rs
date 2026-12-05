@@ -94,6 +94,9 @@ pub enum HostedEvent {
     /// A message of yours is now wholly in its agent's input (cue-host says so once the last byte is in, #1345): it
     /// reads it when it next reads its input. Not yet read: that's `Taken`.
     Delivered { text: String },
+    /// A message of yours held while the connection to its host was down is with that host now (#1346): in the
+    /// session's inbox there, on its way into the session.
+    Received { text: String },
     /// Input submitted by another Codex client, identified by a client ID Cue did not supply.
     ExternalInput { text: String },
     /// A message of yours it turned down, and why (Pi with no key for its model, say): it won't read it.

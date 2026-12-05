@@ -471,12 +471,14 @@ function slowSending(sid, e) {
   const words = {
     waiting: "<b>Waiting to start</b> · Cue starts a few sessions at a time",
     starting: "<b>Starting it</b> · your message goes in once it's up",
+    connection: "<b>Waiting for the connection</b> · it goes once, when the connection to its machine is back",
     received: "<b>Received</b> · on its way into the session",
     delivered: "<b>Delivered</b> · waiting for it to read it",
   }[e?.step];
   if (!words) return null;
-  // Waiting its turn to start (#1344): nothing to stop or send again yet.
-  if (e.step === "waiting") return { st: "sending", note: words };
+  // Waiting its turn to start (#1344), or for the connection to its machine (#1346): nothing to stop or send again
+  // yet; it goes once on its own.
+  if (e.step === "waiting" || e.step === "connection") return { st: "sending", note: words };
   // Delivered: all of it is in its input, so a slow session (a long chat to read back) reads it when its turn starts:
   // Stop and Send again wait much longer there than for one the session hasn't taken in yet.
   const acts = sid ? `<span class="ml-late${e.step === "delivered" ? " in" : ""}"><button class="q-now" data-act="slow-stop" data-sid="${esc(sid)}">Stop</button> <button class="q-now" data-act="slow-again" data-sid="${esc(sid)}">Send again</button></span>` : "";

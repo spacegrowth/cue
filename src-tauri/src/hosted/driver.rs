@@ -177,6 +177,11 @@ impl Driver {
         (self.sink)(&self.session_id(), HostedEvent::NotTaken { text: text.to_string(), why: why.to_string() });
     }
 
+    /// A message of yours held for a connection that was down is with the host now (#1346).
+    pub fn received(&self, text: &str) {
+        (self.sink)(&self.session_id(), HostedEvent::Received { text: text.to_string() });
+    }
+
     /// A message of yours is wholly in the agent's input now: it reads it when it next reads its input.
     pub fn delivered(&self, text: &str) {
         (self.sink)(&self.session_id(), HostedEvent::Delivered { text: text.to_string() });

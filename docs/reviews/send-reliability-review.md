@@ -365,6 +365,16 @@ In order, each step usable on its own:
    says it didn't go, as before. The inbox lives in the host's memory: a host that dies takes it with its sessions.
 4. **The same on another machine.** The inbox lives beside the session there. A dropped connection only changes what
    you see ("waiting for the connection"); the message is safe and goes once (cause 6).
+   *Done (#1346):* the other machine's cue-host is the same program, so step 3's inbox already lives beside its
+   sessions. What was left was the gap before a message reaches it: with the connection down, Cue holds the message
+   in the session's outbox (`hosted/remote.rs`) and now says so (`Exchange.step` "connection": "Waiting for the
+   connection", no Stop or Send again, since it goes on its own). When the connection is back the outbox goes in
+   order, under the same ids (the host skips a line it already has, so it goes once), and each message the host took
+   is said received (`HostedEvent::Received`), then delivered and read as in step 3. No stopwatch looks at it, so a
+   drop no longer reads as a hung session or closes it (step 1 took those out). Still open: the outbox lives in Cue's
+   memory, so a Cue that quits while the connection is down loses what it held (said on its next launch as any
+   unsettled message), and a silently dead connection still takes about 45 s to notice (cause 6's other points;
+   step 5's log will show how often).
 5. **A record of every send.** Each step of each message, and every connection drop, written to a log, in every
    build. The next problem is read from the log, not guessed (cause 8). Clear the 17 stale "didn't wake" bubbles.
 6. **Find the real hang** (cause 1) off the live app: hand a message to a session within a second of its turn

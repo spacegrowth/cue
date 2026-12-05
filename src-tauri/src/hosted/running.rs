@@ -52,6 +52,11 @@ pub trait Hosted: Send + Sync {
     /// Messages sent to it have been read: the one Claude took as `text` (and any before it), or, None, every one
     /// waiting (Cue said they didn't go). Nothing for a session with no inbox.
     fn took(&self, _session_id: &str, _text: Option<&str>) {}
+    /// Whether what's sent to it now is held for a connection to its host that is down (#1346): it goes once, when
+    /// the connection is back (the host skips a line it already has), and `HostedEvent::Received` says when.
+    fn holding(&self, _session_id: &str) -> bool {
+        false
+    }
     /// Close every one (Cue quitting).
     fn close_all(&self);
     /// The processes hosted sessions ran as under a Cue that's gone, ended if they still run on their own (that

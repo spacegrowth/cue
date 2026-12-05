@@ -62,7 +62,8 @@ pub struct Exchange {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_wake: bool,
     /// Yours, still on its way (`pending`): where it is, from facts, not a stopwatch (#1345): "waiting" (to start: Cue
-    /// starts a few sessions at a time), "starting" (Cue is starting its agent for it), "received" (cue-host has it in
+    /// starts a few sessions at a time), "starting" (Cue is starting its agent for it), "connection" (held while the connection to its machine is down,
+    /// #1346), "received" (cue-host has it in
     /// the session's inbox), "delivered" (all of it is in the agent's input). Read is it being taken (`pending` off).
     /// Cue keeps waiting and closes nothing; you can Stop it or Send again. Empty once it's taken or settled otherwise.
     #[serde(default, skip_serializing_if = "String::is_empty")]
