@@ -252,6 +252,11 @@ Each says what is proven and what is a guess.
 The rule: **hand the message over once, show where it really is, keep waiting, never shut a session down on a
 stopwatch.** One piece of code does this for every chat, on this Mac and on another machine. Nothing is built yet.
 
+**This is not a move away from sessions that Cue runs itself.** They stay: the Desk, loops, sessions on another
+machine and sessions that keep going while Cue restarts all depend on them, and terminals can't do any of that. What
+comes back from the old Board chat is only its manners: wait, say where the message is, never shut a session down.
+Cue keeps running the sessions; it stops guessing about them.
+
 In order, each step usable on its own:
 
 1. **Take the shutdowns out.** Remove the 5-minute restart and make the 15 and 50 second watches only change what the
