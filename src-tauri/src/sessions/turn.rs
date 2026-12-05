@@ -124,6 +124,17 @@ impl Sessions {
         }
     }
 
+    /// What working session `session_id` is doing now in its own words (#1350); true when that changed.
+    pub fn set_gist(&mut self, session_id: &str, gist: &str) -> bool {
+        match self.0.get_mut(session_id) {
+            Some(s) if s.state == "working" && s.gist != gist => {
+                s.gist = gist.to_string();
+                true
+            }
+            _ => false,
+        }
+    }
+
     pub fn set_limit(&mut self, session_id: &str, limit: Option<crate::logs::usage::Limit>) {
         if let Some(s) = self.0.get_mut(session_id) {
             s.limit = limit;

@@ -23,6 +23,8 @@ const LOG_LAG_MS: u64 = 10_000;
 struct Reads {
     /// What each working session is doing now, and since when.
     doing: Vec<(String, (String, u64))>,
+    /// What each working session is doing now in its own words (#1350), "" when it hasn't said this turn.
+    gist: Vec<(String, String)>,
     /// Each session's agents, as its chat lists them (its card says the same count).
     agents: Vec<(String, u64)>,
     /// Each working session's queued message: session, harness, log, the message.
@@ -91,9 +93,10 @@ impl Hub {
             let queued = working.iter().filter_map(|(sid, h, path)| st.sessions.queued(sid).map(|q| (sid.clone(), h.clone(), path.clone(), q))).collect();
             (working, st.sessions.agent_transcripts(), queued)
         });
+        let gist = working.iter().map(|(sid, harness, path)| (sid.clone(), crate::transcript::gist_of(harness, path).unwrap_or_default())).collect();
         let doing = working.into_iter().filter_map(|(sid, harness, path)| crate::transcript::activity_of(&harness, &path).map(|a| (sid, a))).collect();
         let agents = agent_logs.into_iter().filter_map(|(sid, path, at_work)| crate::steps::agent_count(&path, at_work).map(|n| (sid, n as u64))).collect();
-        Reads { doing, agents, queued }
+        Reads { doing, gist, agents, queued }
     }
 
     /// Interrupted (Esc, on purpose or not) a few seconds ago with nothing since: no Stop comes for
@@ -327,6 +330,7 @@ impl Hub {
                 st.sessions.set_queued(sid, None);
             }
             let any = reads.agents.iter().fold(!taken.is_empty(), |any, (sid, n)| st.sessions.set_agents(sid, *n) || any);
+            let any = reads.gist.iter().fold(any, |any, (sid, g)| st.sessions.set_gist(sid, g) || any);
             reads.doing.iter().fold(any, |any, (sid, (a, at))| st.sessions.set_doing(sid, a, *at) || any)
         });
         if changed {
