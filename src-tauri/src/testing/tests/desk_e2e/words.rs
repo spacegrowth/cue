@@ -106,11 +106,11 @@ pub(super) fn raw_setting_names(text: &str) -> Vec<String> {
 }
 
 /// The raw `name: value` setting lines in `text` (what Cue gave a lead): a setting's name (setting_names) first in
-/// its clause, then `:` and a value that is one of the setting's own choices (a key or a label from desk/lands.rs's
+/// its clause, then `:` and a value that is one of the setting's own choices (a key or a label from desk/lands_words.rs's
 /// PARTS, as "own copy", "never", "all tests", "when it lands") or a number; for the model, any value. Each as
 /// "name: value", as the lead would repeat it to you.
 pub(super) fn setting_lines_given(text: &str) -> Vec<String> {
-    let src = include_str!("../../../desk/lands.rs");
+    let src = include_str!("../../../desk/lands_words.rs");
     let mut values: Vec<String> = src.split(" c(\"").skip(1).filter_map(|r| {
         let mut q = r.split('"');
         let key = q.next()?;
@@ -137,6 +137,16 @@ pub(super) fn setting_lines_given(text: &str) -> Vec<String> {
     found.sort();
     found.dedup();
     found
+}
+
+/// #1258's word readers still find the settings' names and choices where Cue keeps them (#1357: #1335 moved the
+/// choices to desk/lands_words.rs and the Docker-only test broke unseen). Runs without Docker.
+#[test]
+fn the_settings_words_the_desk_e2e_reads_are_where_cue_keeps_them() {
+    assert!(setting_names().iter().any(|k| k == "push"));
+    let found = setting_lines_given("Where items work: own copy\npush: never · at_once: 3 · push: sometimes");
+    assert!(found.iter().any(|l| l == "push: never") && found.iter().any(|l| l == "at_once: 3"), "{found:?}");
+    assert!(!found.iter().any(|l| l == "push: sometimes"), "{found:?}");
 }
 
 // Before #1258 the first to fail: "a new Desk sends work off this Mac before you said so" (push "ask", not "never").
