@@ -363,7 +363,9 @@ impl Hub {
         if !head.is_empty() {
             shas.push(head.to_string());
         }
-        let off = shas.iter().find(|s| !on_main(top, s, &main))?;
+        // On its Desk's branch for finished work (#1329) is landed too.
+        let lines = crate::desk::hub::landing::unlanded::item_lines(&it);
+        let off = shas.iter().find(|s| !on_main(top, s, &main) && crate::desk::hub::landing::unlanded::landed_on(top, s, &lines).is_none())?;
         let on = git("", top, &[], &["branch", "--contains", off, "--format=%(refname:short)"]).unwrap_or_default();
         let branch = on.lines().map(str::trim).find(|b| !b.is_empty() && *b != main).map(str::to_string);
         Some(match branch {

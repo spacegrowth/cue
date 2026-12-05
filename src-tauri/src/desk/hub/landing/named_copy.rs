@@ -191,7 +191,8 @@ fn left_off(repo: &str, it: &DeskItem, keep: &[String]) -> Vec<(String, String)>
         let branch = on.lines().map(str::trim).find(|b| !b.is_empty()).map_or_else(|| format!("desk/{}", it.id), str::to_string);
         out.push((branch, sha));
     }
-    out.retain(|(_, sha)| crate::desk::hub::landing::unlanded::rev_left(repo, sha) > 0);
+    let lines = crate::desk::hub::landing::unlanded::item_lines(it);
+    out.retain(|(_, sha)| crate::desk::hub::landing::unlanded::rev_left(repo, sha, &lines) > 0);
     out
 }
 

@@ -166,7 +166,7 @@ pub(crate) fn prepare_in_place(t: &ItemTree) -> Result<(String, String), String>
     }
     // Its branch still has work main doesn't (a round that never landed, or kept when it was dropped): it starts from
     // it, not over it, so that work lands with this round's.
-    let switched = if crate::desk::hub::landing::unlanded::left_on(repo, &t.branch) > 0 {
+    let switched = if crate::desk::hub::landing::unlanded::left_on(repo, &t.branch, &crate::desk::hub::landing::unlanded::lines_of([t.onto.as_str()])) > 0 {
         git_said("", repo, &[], &["switch", "-q", &t.branch])
             .map(|_| git("", repo, &[], &["merge-base", &t.branch, &base]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or(base.clone()))
             .map_err(|e| crate::desk::hub::landing::git::because(format!("git couldn't switch to {}", t.branch), &e))
@@ -262,7 +262,7 @@ pub(crate) fn leave(t: &ItemTree, landed: bool, expect: Option<&str>) -> Result<
         if recorded(repo).is_some_and(|(b, _)| b == t.branch) {
             forget(repo);
         }
-        if landed || crate::desk::hub::landing::unlanded::left_on(repo, &t.branch) == 0 {
+        if landed || crate::desk::hub::landing::unlanded::left_on(repo, &t.branch, &crate::desk::hub::landing::unlanded::lines_of([t.onto.as_str()])) == 0 {
             let _ = git("", repo, &[], &["branch", "-q", "-D", &t.branch]);
         }
         return Ok(());
@@ -273,7 +273,7 @@ pub(crate) fn leave(t: &ItemTree, landed: bool, expect: Option<&str>) -> Result<
     }
     let base = if t.base.is_empty() { None } else { rev(repo, &format!("{}^{{tree}}", t.base)) };
     let mut keep = false;
-    if !landed && (base.as_deref() != Some(work.as_str()) || crate::desk::hub::landing::unlanded::left_on(repo, &on) > 0) {
+    if !landed && (base.as_deref() != Some(work.as_str()) || crate::desk::hub::landing::unlanded::left_on(repo, &on, &crate::desk::hub::landing::unlanded::lines_of([t.onto.as_str()])) > 0) {
         keep = true;
         // Not committed yet: committed on its branch, so it's kept there.
         let head = rev(repo, "HEAD").unwrap_or_default();
