@@ -162,6 +162,13 @@ pub(crate) async fn send_queued_now(hub: State<'_, Arc<Hub>>, session_id: String
     with_hub(&hub, move |h| h.send_queued_now(&session_id)).await?
 }
 
+/// Stop or Send again on a message a hosted session is slow to start for or read (#1343): `again` closes it and starts
+/// it afresh with what it hadn't read; otherwise it is closed and those messages are marked not sent.
+#[tauri::command]
+pub(crate) async fn slow_send(hub: State<'_, Arc<Hub>>, session_id: String, again: bool) -> Result<(), String> {
+    with_hub(&hub, move |h| if again { h.send_slow_again(&session_id) } else { h.stop_slow(&session_id) }).await?
+}
+
 /// Stop a working session mid-turn (the Stop button, Esc twice).
 #[tauri::command]
 pub(crate) async fn interrupt_session(hub: State<'_, Arc<Hub>>, session_id: String) -> Result<String, String> {

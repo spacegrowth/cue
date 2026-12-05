@@ -23,6 +23,7 @@ impl Sessions {
         if let Some(e) = self.0.get_mut(session_id).and_then(|s| yours_mut(s, text)) {
             e.unsent = true;
             e.pending = false;
+            e.slow.clear();
             record(e, format!("not taken: {why}"));
         }
     }
@@ -33,6 +34,7 @@ impl Sessions {
         for e in self.0.get_mut(session_id).into_iter().flat_map(|s| s.thread.iter_mut()).filter(|e| e.role == "you" && e.pending) {
             e.unsent = true;
             e.pending = false;
+            e.slow.clear();
             record(e, format!("not taken: {why}"));
         }
     }
@@ -44,8 +46,27 @@ impl Sessions {
             e.unsent = true;
             e.pending = false;
             e.no_wake = true;
+            e.slow.clear();
             record(e, format!("not taken: {why}"));
         }
+    }
+
+    /// Every message of yours it hadn't taken yet is slow to be (#1343): `slow` is "starting" (Cue started it for
+    /// them and it hasn't read them yet) or "unread" (it runs and hasn't read them). Only the bubble changes: they stay
+    /// on their way, and nothing is closed. True when a bubble changed.
+    pub fn mark_slow(&mut self, session_id: &str, slow: &str, what: &str) -> bool {
+        let mut changed = false;
+        for e in self.0.get_mut(session_id).into_iter().flat_map(|s| s.thread.iter_mut()).filter(|e| e.role == "you" && e.pending && e.slow != slow) {
+            e.slow = slow.to_string();
+            record(e, what.to_string());
+            changed = true;
+        }
+        changed
+    }
+
+    /// Whether a message of yours to it is on its way and slow to be taken (`mark_slow`).
+    pub fn has_slow(&self, session_id: &str) -> bool {
+        self.0.get(session_id).is_some_and(|s| s.thread.iter().any(|e| e.role == "you" && e.pending && !e.slow.is_empty()))
     }
 
     /// Whether the last message you (or Cue) sent it is one it didn't wake for (#857): its Desk item's lead hears so.
@@ -179,6 +200,7 @@ pub(super) fn taken(s: &mut Session, received: &str, witness: &str) -> bool {
         if at.is_some() || (e.joined && glued_after(received, &e.text, &[])) || image_got(e) {
             e.unsent = false;
             e.pending = false;
+            e.slow.clear();
             record(e, format!("taken: {witness}"));
             any = true;
         }
