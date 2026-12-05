@@ -109,7 +109,7 @@ in `ui/`.
 | `landing/pr.rs` | Landing by pull request (push the item's branch, open and watch the PR), and the push-to-main choices |
 | `lead/lands.rs` | The lead's `LANDS:` line: a change to how work lands, asked of you; only your yes saves it |
 | `landing/trees.rs` | Each item in its own copy (a git worktree), landed as one squash |
-| `landing/tree_files.rs` | An item's copy on disk: made from its branch, linked to the shared build folder, checked, removed |
+| `landing/tree_files.rs` | An item's copy on disk: made from its branch, linked to its own build folder, checked, removed |
 | `landing/copy_guard.rs` | Sessions stay in their own copy: the edit and git guard stops one that leaves it |
 | `landing/copies.rs` | Copies cleared away once their work is in the app, and old copies found once a launch and offered to remove |
 | `landing/commit.rs` | Looks right with a commit: only the item's files, the word check, never pushed |
@@ -174,3 +174,18 @@ key time (`desk/view.js`), then the Desk's clicks and keys (`desk/act.js`).
 | `desk_holders.rs` | A holder at work: its DONE and what it made, its asks, its crew, replies and steps kept on the item. |
 | `desk_stops.rs` | A turn that ends without DONE: asked once then the Desk lead, stalls, Restart, a stop-hook follow-up. |
 | `away/away.rs`, `landing/finish.rs`, `desk_land*.rs`, `landing/commit.rs`, `core/waits.rs`, `desk_wait_list.rs`, `desk_pick.rs`, `core/members.rs`, `theirs/theirs.rs`, `stall/unstick.rs`, … | One topic each, named after the hub file they test. |
+
+## Each copy's build folder
+
+Every item copy (`.claude/worktrees/desk-<n>`) builds into a folder of its own,
+`.claude/worktrees/desk-targets/<copy name>`: its `src-tauri/target` is a link to it, made or fixed whenever Cue
+makes, reuses or moves the copy back (`link_shared` in `landing/tree_files.rs`). Before #1352 every copy shared one
+folder, and cargo decides what to rebuild by file times, not by which copy built it: a test run in one copy could
+use another copy's build of its half-done files and fail on code that wasn't its own.
+
+- A slot's folder (`desk-3`) stays when its copy goes, so the next item in that slot starts warm. Any other copy's
+  (`desk-3-1352`, `kept-12`) goes with it, and one whose copy is gone is cleared as an item lands
+  (`clear_build_folders`).
+- The clean copies a landing check or the code inventory builds in still share `.claude/worktrees/desk-target`:
+  a new folder each time, so a folder of their own would mean a build from nothing every check.
+- Downloaded crates stay shared in cargo's own cache (`~/.cargo`); only the built output is per copy.

@@ -229,13 +229,43 @@ pub(crate) fn clear_old_checks(checks: &std::path::Path) {
     }
 }
 
-/// The links a copy of Cue's repository shares: its main checkout's `node_modules`, and one build folder for all
-/// its copies.
+/// The build folders of Cue's item copies, one each, under `TREES` (#1352).
+pub(crate) const COPY_TARGETS: &str = "desk-targets";
+
+/// The build folder copy `path` of `repo` builds into: one of its own, named after its folder (`desk-3`), so cargo
+/// never takes another copy's build of its half-done sources as up to date for this one's (#1352: one shared folder
+/// did, since cargo tells a rebuild by file times, not by which copy built). A check's copy (`checks/<pid>-<n>`, a
+/// new folder each time) uses the shared one instead, so each check isn't a build from nothing. Downloads stay
+/// shared either way (cargo's own cache, not here).
+pub(crate) fn copy_target(repo: &str, path: &str) -> std::path::PathBuf {
+    let trees = std::path::Path::new(repo).join(TREES);
+    let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let item_copy = std::path::Path::new(path).parent().is_some_and(|p| same_dir(&p.to_string_lossy(), &trees.to_string_lossy()));
+    if item_copy && !name.is_empty() {
+        trees.join(COPY_TARGETS).join(name)
+    } else {
+        trees.join(SHARED_TARGET)
+    }
+}
+
+/// Whether copy folder name `name` is a working slot's (`desk-<n>`): the next item in that slot builds on what this
+/// one built, so its build folder stays when the copy goes. Any other copy's (`desk-3-1352`, `kept-12`) goes with it.
+fn slot_name(name: &str) -> bool {
+    name.strip_prefix("desk-").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The links a copy of Cue's repository shares: its main checkout's `node_modules`, and its build folder
+/// (`copy_target`). A build link left pointing at another folder (the one build folder all copies shared before
+/// #1352) is pointed at its own.
 pub(crate) fn link_shared(repo: &str, path: &str) {
     let modules = std::path::Path::new(repo).join("node_modules");
-    let target = std::path::Path::new(repo).join(TREES).join(SHARED_TARGET);
+    let target = copy_target(repo, path);
     let _ = std::fs::create_dir_all(&target);
-    let links = [(modules, std::path::Path::new(path).join("node_modules")), (target, std::path::Path::new(path).join("src-tauri/target"))];
+    let build_link = std::path::Path::new(path).join("src-tauri/target");
+    if std::fs::read_link(&build_link).is_ok_and(|was| was != target) {
+        let _ = std::fs::remove_file(&build_link);
+    }
+    let links = [(modules, std::path::Path::new(path).join("node_modules")), (target, build_link)];
     for (from, at) in links {
         if from.exists() && std::fs::symlink_metadata(&at).is_err() {
             #[cfg(unix)]
@@ -244,6 +274,22 @@ pub(crate) fn link_shared(repo: &str, path: &str) {
             }
         }
     }
+}
+
+/// Every build folder of `repo`'s copies tidied as an item lands: a copy's own (`COPY_TARGETS/<name>`) whose copy is
+/// gone and isn't a slot's removed (a copy moved aside or cut off by a crash left it), and in the rest what builds
+/// left that no build reads again (`clear_build_leftovers`).
+pub(crate) fn clear_build_folders(repo: &str) {
+    let trees = std::path::Path::new(repo).join(TREES);
+    for e in std::fs::read_dir(trees.join(COPY_TARGETS)).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !slot_name(&name) && std::fs::symlink_metadata(trees.join(&name)).is_err() {
+            let _ = std::fs::remove_dir_all(e.path());
+        } else {
+            clear_build_leftovers(&e.path());
+        }
+    }
+    clear_build_leftovers(&trees.join(SHARED_TARGET));
 }
 
 /// What builds left in shared build folder `target` that no build reads again, cleared as an item lands (#377): the
@@ -317,8 +363,15 @@ pub(crate) fn remove(t: &ItemTree) {
         }
         return;
     }
+    let build = std::fs::read_link(std::path::Path::new(&t.path).join("src-tauri/target")).ok();
     unlink_shared(&t.path);
     take_away(&t.repo, &t.path);
+    // Its own build folder goes with it, unless it's a slot's the next item there builds on (#1352).
+    if let Some(build) = build.filter(|b| b.parent().and_then(|p| p.file_name()).is_some_and(|n| n == COPY_TARGETS)) {
+        if !build.file_name().is_some_and(|n| slot_name(&n.to_string_lossy())) {
+            let _ = std::fs::remove_dir_all(&build);
+        }
+    }
     if !t.branch.is_empty() && !t.keep {
         let _ = git("", &t.repo, &[], &["branch", "-q", "-D", &t.branch]);
     }
@@ -643,6 +696,44 @@ mod tests {
         super::clear_build_leftovers(&dir);
         assert!(!left.exists(), "cleared once it's free");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Each item copy builds in a folder of its own (#1352), a link to the old shared one is moved onto it, a check's
+    /// copy uses the shared one, and a copy's own folder goes with it unless it's a slot's.
+    #[test]
+    fn each_copy_builds_in_its_own_folder_and_a_slots_stays_for_the_next_item() {
+        let repo = std::env::temp_dir().join(format!("cue-test-targets-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        let trees = repo.join(super::TREES);
+        let r = repo.to_string_lossy().to_string();
+        let copy = |name: &str| {
+            let p = trees.join(name);
+            std::fs::create_dir_all(p.join("src-tauri")).unwrap();
+            p.to_string_lossy().to_string()
+        };
+        let (slot, other) = (copy("desk-3"), copy("desk-3-1352"));
+        // desk-3 linked to the one folder every copy shared before.
+        std::fs::create_dir_all(trees.join(super::SHARED_TARGET)).unwrap();
+        std::os::unix::fs::symlink(trees.join(super::SHARED_TARGET), Path::new(&slot).join("src-tauri/target")).unwrap();
+        for p in [&slot, &other] {
+            super::link_shared(&r, p);
+        }
+        let own = |p: &str| std::fs::read_link(Path::new(p).join("src-tauri/target")).unwrap();
+        assert_eq!(own(&slot), trees.join(super::COPY_TARGETS).join("desk-3"), "moved off the shared folder");
+        assert_eq!(own(&other), trees.join(super::COPY_TARGETS).join("desk-3-1352"));
+        assert!(own(&slot).is_dir() && own(&other).is_dir());
+        assert_eq!(super::copy_target(&r, "/x/cue/checks/123-0"), trees.join(super::SHARED_TARGET), "a check's copy shares one");
+        let (slot_build, other_build) = (own(&slot), own(&other));
+        for p in [&slot, &other] {
+            super::remove(&ItemTree { repo: r.clone(), path: p.clone(), ..Default::default() });
+        }
+        assert!(slot_build.is_dir(), "a slot's build folder stays for its next item");
+        assert!(!other_build.exists(), "any other copy's goes with it");
+        // One left by a copy that's gone (moved aside, a crash) is cleared as an item lands; a slot's stays.
+        std::fs::create_dir_all(trees.join(super::COPY_TARGETS).join("kept-9")).unwrap();
+        super::clear_build_folders(&r);
+        assert!(!trees.join(super::COPY_TARGETS).join("kept-9").exists() && slot_build.is_dir());
+        let _ = std::fs::remove_dir_all(&repo);
     }
 
     #[test]

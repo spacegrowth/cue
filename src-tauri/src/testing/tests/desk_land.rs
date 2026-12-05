@@ -334,7 +334,7 @@ fn a_dropped_items_copy_with_nothing_in_it_is_removed() {
 }
 
 #[test]
-fn cues_own_copies_share_its_node_modules_and_one_build_folder_and_removing_one_leaves_them() {
+fn cues_own_copies_share_its_node_modules_and_each_builds_in_its_own_folder_and_removing_one_leaves_them() {
     let w = World::new();
     let (dir, _, id, h, path) = routed_with(
         &w,
@@ -357,7 +357,9 @@ fn cues_own_copies_share_its_node_modules_and_one_build_folder_and_removing_one_
     let modules = std::fs::read_link(path.join("node_modules")).expect("node_modules linked");
     assert!(modules.ends_with("node_modules") && modules.join("x/index.js").is_file());
     let target = std::fs::read_link(path.join("src-tauri/target")).expect("the build folder linked");
-    assert!(target.ends_with(".claude/worktrees/desk-target"), "{}", target.display());
+    // Its own build folder (#1352), named after its slot, never the one another copy builds in.
+    let slot = path.file_name().unwrap().to_string_lossy().to_string();
+    assert!(target.ends_with(format!(".claude/worktrees/desk-targets/{slot}")), "{}", target.display());
     std::fs::write(target.join("built"), "1\n").unwrap();
     // What earlier builds left in it (#377): object files no build reads again, beside what builds use.
     let deps = target.join("debug/deps");
