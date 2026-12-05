@@ -256,8 +256,9 @@ fn slot_name(name: &str) -> bool {
 
 /// The links a copy of Cue's repository shares: its main checkout's `node_modules`, and its build folder
 /// (`copy_target`). A build link left pointing at another folder (the one build folder all copies shared before
-/// #1352) is pointed at its own.
+/// #1352) is pointed at its own. And cue-host's program, which git ignores and the build needs (`bring_host`).
 pub(crate) fn link_shared(repo: &str, path: &str) {
+    bring_host(repo, path);
     let modules = std::path::Path::new(repo).join("node_modules");
     let target = copy_target(repo, path);
     let _ = std::fs::create_dir_all(&target);
@@ -272,6 +273,37 @@ pub(crate) fn link_shared(repo: &str, path: &str) {
             if let Err(e) = std::os::unix::fs::symlink(&from, &at) {
                 eprintln!("cue: desk: couldn't link {}: {e}", at.display());
             }
+        }
+    }
+}
+
+/// cue-host's program (`src-tauri/binaries/cue-host-<triple>`, git-ignored, made by scripts/build-host.sh) put in copy
+/// `path` when it has none, so `cargo build` there finds what tauri.conf.json's externalBin names (#1355): from the
+/// main checkout `repo`, else from the first other copy git lists that has one. Copied, not linked: build-host.sh in
+/// the copy then writes its own, never into another checkout's. A copy's own is never replaced.
+pub(crate) fn bring_host(repo: &str, path: &str) {
+    let host_files = |dir: &std::path::Path| -> Vec<std::path::PathBuf> {
+        std::fs::read_dir(dir.join("src-tauri/binaries")).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("cue-host-") && e.path().is_file()).map(|e| e.path()).collect()
+    };
+    let to = std::path::Path::new(path).join("src-tauri/binaries");
+    if same_dir(repo, path) || !host_files(std::path::Path::new(path)).is_empty() || !std::path::Path::new(path).join("src-tauri").is_dir() {
+        return;
+    }
+    let others = git("", repo, &[], &["worktree", "list", "--porcelain"]).unwrap_or_default();
+    let from = std::iter::once(repo)
+        .chain(others.lines().filter_map(|l| l.strip_prefix("worktree ")))
+        .filter(|d| !same_dir(d, path))
+        .map(|d| host_files(std::path::Path::new(d)))
+        .find(|files| !files.is_empty());
+    let Some(files) = from else { return };
+    if let Err(e) = std::fs::create_dir_all(&to) {
+        eprintln!("cue: desk: couldn't make {}: {e}", to.display());
+        return;
+    }
+    for f in files {
+        let Some(name) = f.file_name() else { continue };
+        if let Err(e) = std::fs::copy(&f, to.join(name)) {
+            eprintln!("cue: desk: couldn't copy {} into {}: {e}", f.display(), to.display());
         }
     }
 }
@@ -734,6 +766,39 @@ mod tests {
         super::clear_build_folders(&r);
         assert!(!trees.join(super::COPY_TARGETS).join("kept-9").exists() && slot_build.is_dir());
         let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    /// #1355: a new copy gets cue-host's program (git-ignored) so it builds: the main checkout's, else another copy's
+    /// when the main checkout has none; copied, not linked, and a copy's own is never replaced.
+    #[test]
+    fn a_new_copy_gets_cue_hosts_program_so_it_builds() {
+        let (dir, t) = repo_and_copy("host");
+        let (repo, copy) = (Path::new(&t.repo), Path::new(&t.path));
+        let host = |at: &Path| at.join("src-tauri/binaries/cue-host-aarch64-apple-darwin");
+        std::fs::create_dir_all(copy.join("src-tauri")).unwrap();
+        // None anywhere: nothing made.
+        super::bring_host(&t.repo, &t.path);
+        assert!(!copy.join("src-tauri/binaries").exists());
+        // The main checkout's, copied.
+        std::fs::create_dir_all(repo.join("src-tauri/binaries")).unwrap();
+        std::fs::write(host(repo), "main's").unwrap();
+        std::fs::write(repo.join("src-tauri/binaries/cue-speak-aarch64-apple-darwin"), "voice").unwrap();
+        super::bring_host(&t.repo, &t.path);
+        assert_eq!(std::fs::read_to_string(host(copy)).unwrap(), "main's");
+        assert!(!std::fs::symlink_metadata(host(copy)).unwrap().file_type().is_symlink(), "copied, not linked");
+        assert!(!copy.join("src-tauri/binaries/cue-speak-aarch64-apple-darwin").exists(), "only cue-host's");
+        // The copy's own stays as it is.
+        std::fs::write(host(copy), "its own").unwrap();
+        super::bring_host(&t.repo, &t.path);
+        assert_eq!(std::fs::read_to_string(host(copy)).unwrap(), "its own");
+        // The main checkout without one: another copy's is taken.
+        std::fs::remove_file(host(repo)).unwrap();
+        let second = repo.join(".claude/worktrees/desk-2");
+        git(repo, &["worktree", "add", "-q", "-b", "desk/2", second.to_str().unwrap()]);
+        std::fs::create_dir_all(second.join("src-tauri")).unwrap();
+        super::bring_host(&t.repo, &second.to_string_lossy());
+        assert_eq!(std::fs::read_to_string(host(&second)).unwrap(), "its own");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

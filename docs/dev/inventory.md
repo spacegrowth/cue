@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 361 |
 | Lock-graph edges | 72 |
 | Spawn sites | 104 |
-| External calls: fs / db / process / notify / login / socket | 684 / 478 / 84 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 691 / 478 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -583,7 +583,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (684)
+### fs (691)
 
 | In | Call | Times |
 |---|---|---|
@@ -721,6 +721,11 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/remote_item.rs::Hub::remote_copy` | Path::exists | 1 |
 | `desk/hub/landing/stale_index.rs::stale_files` | Path::exists | 1 |
 | `desk/hub/landing/stale_index.rs::stale_files` | Path::is_file | 1 |
+| `desk/hub/landing/tree_files.rs::bring_host` | Path::is_dir | 1 |
+| `desk/hub/landing/tree_files.rs::bring_host` | Path::is_file | 2 |
+| `desk/hub/landing/tree_files.rs::bring_host` | copy | 1 |
+| `desk/hub/landing/tree_files.rs::bring_host` | create_dir_all | 1 |
+| `desk/hub/landing/tree_files.rs::bring_host` | read_dir | 2 |
 | `desk/hub/landing/tree_files.rs::check_steps_on` | create_dir_all | 1 |
 | `desk/hub/landing/tree_files.rs::check_steps_on` | remove_dir_all | 1 |
 | `desk/hub/landing/tree_files.rs::clear_build_folders` | read_dir | 1 |
