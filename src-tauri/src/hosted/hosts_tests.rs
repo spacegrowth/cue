@@ -464,8 +464,11 @@ fn a_message_sent_while_the_connection_to_the_host_is_down_is_held_and_gets_ther
     until("the connection is down", || !hosts.connected());
     assert!(hosts.running(&sid), "not known while it's down: taken as running, so nothing starts a second one");
     hosts.send(&sid, "go").expect("held, not refused");
+    assert!(hosts.holding(&sid), "held for the connection: its bubble says so (#1346)");
     assert_eq!(heard_times(&fake, "go"), 0, "not there yet");
     let seen = until_event(&rx, |e| matches!(e, HostedEvent::TurnEnded { .. }));
+    assert!(seen.contains(&HostedEvent::Received { text: "go".into() }), "said received once with the host: {seen:?}");
+    assert!(!hosts.holding(&sid), "nothing held now");
     assert!(seen.contains(&HostedEvent::Taken { text: "go".into() }), "{seen:?}");
     assert!(hosts.connected(), "made again");
     assert_eq!(heard_times(&fake, "go"), 1, "once");

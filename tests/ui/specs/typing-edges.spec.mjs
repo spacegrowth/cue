@@ -121,6 +121,17 @@ test("A message waiting its turn to start says so, with nothing to stop yet", as
   await expect(row.locator('button[data-act="slow-stop"]')).toHaveCount(0);
 });
 
+test("A message held while the connection to its machine is down says it waits for the connection, with nothing to stop or send again (#1346)", async ({ cue, page }) => {
+  await openCard(page, "n1");
+  await markLastYours(cue, "relay", { pending: true, step: "connection", at_ms: Date.now() - 10 * 60_000 });
+  const row = page.locator(".active-pane .cv-you.pending").last();
+  await expect(row).toContainText("Waiting for the connection · it goes once, when the connection to its machine is back");
+  await expect(row.locator('button[data-act="slow-stop"]')).toHaveCount(0);
+  await expect(row.locator('button[data-act="slow-again"]')).toHaveCount(0);
+  await markLastYours(cue, "relay", { pending: true, step: "received" });
+  await expect(row).toContainText("Received · on its way into the session");
+});
+
 test("A message the session didn't wake for says why in plain words", async ({ cue, page }) => {
   await openCard(page, "n1");
   const t = Date.now();

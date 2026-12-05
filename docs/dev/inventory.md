@@ -17,7 +17,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 |---|---|
 | `#[tauri::command]` | 210 (3 sync) |
 | Lock declarations (static or field) | 145 |
-| Lock acquisitions | 361 |
+| Lock acquisitions | 362 |
 | Lock-graph edges | 72 |
 | Spawn sites | 104 |
 | External calls: fs / db / process / notify / login / socket | 691 / 478 / 84 / 4 / 1 / 5 |
@@ -299,7 +299,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hosted/remote.rs::RUN` | `std::sync::OnceLock<u128>` | — |
 | `hosted/remote.rs::Remote.cursor` | `Mutex<Cursor>` | "hosts: a session's cursor" (4 sites) |
 | `hosted/remote.rs::Remote.queue` | `Mutex<Option<Sender<Event>>>` | — |
-| `hosted/remote.rs::Remote.outbox` | `Mutex<VecDeque<Pending>>` | "hosts: a session's outbox" (3 sites) |
+| `hosted/remote.rs::Remote.outbox` | `Mutex<VecDeque<Pending>>` | "hosts: a session's outbox" (4 sites) |
 | `hosted/running.rs::Running.sessions` | `Mutex<HashMap<String,Arc<Entry>>>` | "hosted sessions" (5 sites) |
 | `hosted/session.rs::Shared.input` | `Mutex<Option<ChildStdin>>` | "hosted session: input" (2 sites) |
 | `hosted/tails.rs::L` | `OnceLock<Mutex<HashMap<String,Weak<HostLink>>>>` | — |

@@ -56,6 +56,8 @@ pub struct FakeHosted {
     inbox: std::sync::atomic::AtomicBool,
     /// What Cue said was read (`Hosted::took`): (session, the words, or None for all of it).
     took: Mutex<Vec<(String, Option<String>)>>,
+    /// The connection to the sessions' host is down (`connection_down`): what's sent is held for it (#1346).
+    held: std::sync::atomic::AtomicBool,
 }
 
 /// The process ids the stand-in hands out: none a real process has (they're past the system's largest).
@@ -65,6 +67,13 @@ impl FakeHosted {
     /// Sessions keep what's sent to them in an inbox until it's read, as under cue-host (#1345).
     pub fn keep_inbox(&self) {
         self.inbox.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// The connection to the sessions' host drops (`true`) or is back (`false`): while it's down, what's sent to them
+    /// is held for it, as `Hosts` holds it (#1346). Back, the test says each held message received
+    /// (`HostedEvent::Received`), as the real one does.
+    pub fn connection_down(&self, down: bool) {
+        self.held.store(down, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// What Cue said each session read: (session, the words, or None for everything waiting).
@@ -179,6 +188,10 @@ impl FakeHosted {
 impl Hosted for FakeHosted {
     fn keeps_inbox(&self, _session_id: &str) -> bool {
         self.inbox.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn holding(&self, _session_id: &str) -> bool {
+        self.held.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn took(&self, session_id: &str, text: Option<&str>) {

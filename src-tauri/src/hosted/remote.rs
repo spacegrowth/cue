@@ -134,22 +134,41 @@ impl Remote {
     /// `lines` after any still waiting, then as many sent as can be. Err when the host refused them (or can't be
     /// reached and won't be again): what was waiting before them is said not taken, and these are the caller's to say.
     fn put(&self, lines: &[String], text: Option<&str>) -> Result<(), String> {
+        let mut got = Vec::new();
         let sent = {
             let mut out = crate::locking::lock(&self.outbox, "hosts: a session's outbox");
             out.extend(lines.iter().map(|l| Pending { msg: next_msg(), line: l.clone(), text: text.map(str::to_string) }));
-            self.flush_locked(&mut out)
+            self.flush_locked(&mut out, &mut got)
         };
+        // Earlier messages held for the connection went with these: each is with the host now. This one's hand-over
+        // is its sender's to say.
+        self.received(got.into_iter().filter(|t| Some(t.as_str()) != text));
         let Err((why, dropped)) = sent else { return Ok(()) };
         self.not_taken(dropped.into_iter().filter(|t| Some(t.as_str()) != text), &why);
         Err(why)
     }
 
-    /// What's waiting sent, now the connection is back. Any the host refuses are said not taken.
+    /// What's waiting sent, now the connection is back: each message of yours with the host said received, any the
+    /// host refuses said not taken.
     pub(super) fn flush(&self) {
-        let sent = self.flush_locked(&mut crate::locking::lock(&self.outbox, "hosts: a session's outbox"));
+        let mut got = Vec::new();
+        let sent = self.flush_locked(&mut crate::locking::lock(&self.outbox, "hosts: a session's outbox"), &mut got);
+        self.received(got);
         if let Err((why, dropped)) = sent {
             eprintln!("cue: couldn't hand {} what was waiting for it: {why}", self.host_id);
             self.not_taken(dropped, &why);
+        }
+    }
+
+    /// Whether lines for it are held for a connection that is down (#1346): a message given it now waits with them.
+    pub(super) fn holding(&self) -> bool {
+        !crate::locking::lock(&self.outbox, "hosts: a session's outbox").is_empty()
+    }
+
+    /// Messages of yours now with the host, said so with the outbox let go.
+    fn received(&self, texts: impl IntoIterator<Item = String>) {
+        for t in texts {
+            self.driver.received(&t);
         }
     }
 
@@ -169,7 +188,8 @@ impl Remote {
     /// The lines waiting, sent in order. Ok when they're all with the host, or held for a connection that's coming
     /// back (the first one sent again then, under the same id: if it got there before, the host skips it). Err with
     /// why and the messages that were waiting, all dropped, when the host refused one or won't be reached again.
-    fn flush_locked(&self, out: &mut VecDeque<Pending>) -> Result<(), (String, Vec<String>)> {
+    /// `got`: the messages of yours the host took, in order.
+    fn flush_locked(&self, out: &mut VecDeque<Pending>, got: &mut Vec<String>) -> Result<(), (String, Vec<String>)> {
         while let Some(p) = out.front() {
             // A message of yours goes with its words: the host keeps it in the session's inbox until it's read.
             let mut req = json!({ "op": "write", "session": self.host_id, "line": p.line, "msg": p.msg });
@@ -179,7 +199,9 @@ impl Remote {
             }
             match self.link.try_request(req) {
                 Ok(_) => {
-                    out.pop_front();
+                    if let Some(t) = out.pop_front().and_then(|p| p.text) {
+                        got.push(t);
+                    }
                 }
                 Err(Failed::Unreachable(e)) if self.link.comes_back() => {
                     eprintln!("cue: {} line(s) for {} held until cue-host is back ({e})", out.len(), self.host_id);

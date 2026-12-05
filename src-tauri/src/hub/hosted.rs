@@ -325,10 +325,10 @@ impl Hub {
     /// that process; its agent then says delivered and read as each happens, #1345), not woken for (`wake_failed`: its
     /// agent wouldn't start again, #857), or not sent. No stopwatch: however long it takes, Cue waits and closes nothing.
     fn handed_over(&self, sid: &str, text: &str, handed: &Result<(), String>, woke: Option<i32>, wake_failed: bool) {
+        let (step, what) = self.handed_step(sid, woke);
         self.write(|st| match handed {
             Ok(()) => {
-                let what = if woke.is_some() { "received: handed over, once started again" } else { "received: handed over" };
-                if !st.sessions.step_to(sid, text, "received", what) {
+                if !st.sessions.step_to(sid, text, step, what) {
                     st.sessions.note_delivery(sid, text, what);
                 }
             }
@@ -544,11 +544,8 @@ impl Hub {
         match e {
             HostedEvent::TurnStarted => self.hosted_turn_started(origin),
             HostedEvent::Taken { text } => self.hosted_taken(origin, text),
-            HostedEvent::Delivered { text } => {
-                if self.write(|st| st.sessions.step_to(&origin.session_id, &text, "delivered", "delivered: all of it is in its input")) {
-                    self.changed();
-                }
-            }
+            HostedEvent::Received { text } => self.message_step(&origin.session_id, &text, "received"),
+            HostedEvent::Delivered { text } => self.message_step(&origin.session_id, &text, "delivered"),
             HostedEvent::ExternalInput { text } => {
                 if !text.trim().is_empty() {
                     self.hosted_at_work(origin.clone());

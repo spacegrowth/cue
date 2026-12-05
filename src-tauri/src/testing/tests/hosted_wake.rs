@@ -159,6 +159,35 @@ fn an_idle_claude_that_doesnt_read_a_message_is_waited_for_and_send_again_starts
     assert_eq!(w.snapshot().state(&sid), "working");
 }
 
+/// The connection to its machine is down when you send (#1346): the message says it waits for the connection, is
+/// never said failed or closed for however long that takes, and goes on through received and read once it's back.
+#[test]
+fn a_message_sent_while_the_connection_to_its_machine_is_down_waits_for_it_and_goes_once() {
+    let w = World::new();
+    w.hosted.keep_inbox();
+    let sid = idle(&w);
+    let launches = w.hosted.launched().len();
+    w.hosted.connection_down(true);
+    w.send_to(&sid, "are you there");
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("connection")), "{last}");
+    w.advance(20 * 60 * 1000);
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("connection")), "still waiting: {last}");
+    assert!(last["unsent"].is_null() && last["no_wake"].is_null(), "never said failed: {last}");
+    assert!(w.hosted.closed().is_empty(), "not taken for hung, nothing closed");
+    assert_eq!(w.hosted.launched().len(), launches, "nor started again");
+    // Back: its host has it, then the session reads it. Handed over once.
+    w.hosted.connection_down(false);
+    w.hosted_says(&sid, HostedEvent::Received { text: "are you there".into() });
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "received");
+    w.hosted_says(&sid, HostedEvent::Taken { text: "are you there".into() });
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert!(last["pending"].is_null(), "read: {last}");
+    let sent = w.hosted.sent().into_iter().filter(|(s, t)| *s == sid && t == "are you there").count();
+    assert_eq!(sent, 1, "handed over once");
+}
+
 /// Its agent dies before reading what waits in its host's inbox (#1345): started again on its conversation, the host
 /// hands it the message again (Cue doesn't send it a second time), and its bubble says so. Dying again before reading
 /// says it didn't wake.
