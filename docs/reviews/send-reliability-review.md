@@ -19,6 +19,11 @@ You are right: the Board's chat never did this, and it started when the Desk lea
      to a fresh session" you see, and the work the old session had in its head is lost.
 - Every repair so far added another stopwatch. That is why it keeps coming back.
 
+**Sessions with no terminal are not the problem.** The Board chat ran them from Nov 7 and they sent fine. Back then
+there was no 50-second rule (added Nov 24), no 15-second or 5-minute rule (Dec 2), and Cue wrote to them hardly at
+all. What broke sending is what was piled on top since, not running Claude without a terminal. The fix gets that
+Board chat back, for every chat.
+
 **The one fix:** sending goes back to how the Board's chat worked, for every chat: hand the message over once, show
 honestly where it is, keep waiting, and never shut a session down on a stopwatch. The steps are at the end.
 
