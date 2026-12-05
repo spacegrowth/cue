@@ -456,7 +456,7 @@ test("a reply of only routing lines is short lines at the left: TITLE and ROUTE,
   await expect.poll(() => page.evaluate(() => deskOpen && [deskOpen.kind, deskOpen.id])).toEqual(["item", "d2"]);
 });
 
-test("a reply with little to read has no Listen or Read: a lone ROUTE line, a short answer; a long one (#988: a list, a heading or over 120 words) has both", async ({ page, cue }) => {
+test("a reply with little to read has no Listen or Read: a lone ROUTE line, a short answer; a long one (#988: a list, a heading or over 30 words) has both", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const say = (text) => page.evaluate((t) => { sessionOf("lead").thread.push({ at_ms: Date.now(), role: "agent", text: t }); renderMain(); }, text);
@@ -474,10 +474,14 @@ test("a reply with little to read has no Listen or Read: a lone ROUTE line, a sh
   await page.evaluate(() => { deskTab = "lead"; renderMain(); });
   await say("Sent it to web-lead.");
   await expect(last.locator("[data-listen]")).toHaveCount(0);
-  // A few sentences are still a short answer (#988).
+  // 30 words are still a short answer (#988, #1353)…
   await say("Sent it to web-lead, who has the header code warm from the last change; it can start right away and should be done within the hour, then you check it.");
   await expect(last.locator("[data-listen]")).toHaveCount(0);
   await expect(last.locator(".cv-acts")).toHaveCount(0);
+  // …one more word makes it long.
+  await say("Sent it to web-lead, who has the header code warm from the last change; it can start right away and should be done within the hour, then you check it, please.");
+  await expect(last.locator("[data-listen]")).toHaveCount(1);
+  await expect(last.locator("[data-read]")).toHaveCount(1);
   await say("Sent it to web-lead. What it will do:\n\n- make the quick mocks on the Desk picks canvas\n- post the link here\n- wait for your pick");
   await expect(last.locator("[data-listen]")).toHaveCount(1);
   await expect(last.locator("[data-read]")).toHaveCount(1);
