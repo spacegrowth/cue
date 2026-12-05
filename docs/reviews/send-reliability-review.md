@@ -151,6 +151,69 @@ Each says what is proven and what is a guess.
 - **Guess:** hooks that run in the background at turn end may be involved; the lead's log shows one being put in the
   background 0.7 seconds before the message arrived. Not tested.
 
+#### What step 6 found (#1348, 2026-12-05)
+
+Investigation only; nothing in Cue changed. Cue's host program keeps a record of every line it writes into a
+session and everything the session prints (`host/<id>/sessions/<session>/log.jsonl`), and hosted Claudes keep a
+debug log (`agent-debug/`). Both were read, not changed. The tests ran throwaway Claudes in a scratch folder, never
+through Cue and with no Cue hooks.
+
+**It is almost only the Desk lead.** Every message written into a session right after its turn's result, before it
+printed anything else, across all host records (Nov 20 – Dec 5):
+
+| Session | Taken | Never taken before Cue closed it |
+|---|---|---|
+| This project's Desk lead | 256 | 24 (about 1 in 12) |
+| The loops Desk's lead | 149 | 4 |
+| Every other session together | about 4,950 | 8 |
+
+Slash commands, which Claude never echoes, are left out. The lead's lost lines run from 87 bytes to 64 KB; most are
+the full Desk summary (12 to 64 KB).
+
+**What the stuck moments have in common** (Dec 4 02:07, Dec 4 14:06, today 16:36, 17:50, 18:44 UTC):
+- The lead had been started again (resumed on its long conversation) seconds to a few minutes before.
+- Often it went: started with a message; a second message came in right at that turn's end and ran a short turn;
+  a third came in right at that short turn's end and was never read (Dec 4 02:07 and today 17:50 exactly).
+- Claude's debug log shows the turn ending, its Stop hooks finishing, then nothing about the new message: no
+  UserPromptSubmit hook, no new turn, until Cue closes it about 19 seconds later. A fresh start takes the same line
+  in about a second.
+- After a normal turn end Claude starts a small "prompt suggestion" request (Cue turns suggestions on), and a
+  message that comes in cancels it. In two hangs that request never started; in the other two it ran to its end
+  instead of being cancelled. So Claude wasn't reading its input during that time.
+
+**Ruled out by tests** (a throwaway Claude, each next message written 0 to 1 second after the turn's result; every
+one taken in 0.8 to 1.8 seconds, about 150 hand-overs in all):
+- no turn-end hooks; a normal Stop hook; a background (`async`) Stop hook; the relay plugin's kind of background
+  hook (`asyncRewake`), both one that ends at once and one that keeps polling;
+- prompt suggestions on, as Cue starts sessions;
+- fast mode on while it's refused for credits (the lead runs with `{"fastMode":true}`; every one of its requests
+  now gets that refusal and a retry; the same refusal shows in turns that went fine, so it isn't the cause);
+- a resumed conversation of about 75k tokens, several messages per process, as the lead gets them;
+- your own Claude settings, plugins, connectors and Cue's Desk skills folder, with hooks off;
+- 42 KB messages written the way Cue's host writes them (the line, then its newline as a second write).
+
+**Not tested, so still open:** a conversation as big as the lead's (160k to 360k tokens, 1M window), the live
+hooks (they report to the running Cue), and Cue's host program itself in place of the test's direct pipe.
+
+**One thing in Cue makes the record weaker than it looks:** the host notes a line as written once it's queued, not
+once Claude has read it. `host/src/child.rs:118-135` returns "written" after 500 ms even when the line still sits in
+the pipe because Claude isn't reading, and at once when a line is queued behind another (`write_lines`, line 361).
+So "the host wrote it" doesn't yet prove Claude received the bytes. A 12 to 64 KB Desk summary doesn't fit in a pipe
+at once, so if Claude stops reading, the lead's line is exactly the one left half in the pipe.
+
+**What follows:**
+- Cue side (filed as its own item): the host records a line as written only once all of it is in the pipe, and
+  logs any write still waiting after 500 ms. The next hang then says whether Claude stopped reading its input
+  (its side) or read the line and dropped it (also its side, but a different bug).
+- Report for Claude Code, ready to send once the next hang is caught with that log: "In `-p --input-format
+  stream-json` mode with prompt suggestions on, a resumed session with a large conversation sometimes doesn't read
+  a user line written within a second of its `result`. The debug log shows Stop hooks finishing, then no
+  UserPromptSubmit and no new turn for 19+ seconds; the prompt-suggestion request after that turn either doesn't
+  start or isn't cancelled. A fresh process given the same line takes it at once. About 1 in 12 such lines on one
+  long-running session, almost never on others." Include one debug log and the matching host record.
+- Until then, step 1 of the fix (stop closing sessions on a stopwatch) leaves the line in the pipe; whether Claude
+  then reads it late or never is the question the new log answers.
+
 ### 2. The 5-minute rule turns most of your messages into a full restart
 
 **Proven in code; cost partly measured.**
