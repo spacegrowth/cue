@@ -352,6 +352,41 @@ fn a_desk_set_to_another_branch_lands_its_items_there_and_never_on_main() {
     assert!(it["tree"].is_null() && !copy.exists(), "its copy is gone: {it}");
 }
 
+/// #1329: on a Desk whose finished work goes on another branch, Looks right on an item landed there closes it, as the
+/// lead's CLOSE and DONE do (#1223): its work is on its Desk's branch, not main, and that counts as landed. Its holder
+/// committed in its copy, and was sent back once, so its own branches hold commits main never has.
+#[test]
+fn looks_right_closes_an_item_landed_on_the_desks_branch() {
+    let w = World::new();
+    let (dir, project, h) = desk_on_branch(&w, "my-work");
+    let it = item(&w, &project, "Loops band");
+    let id = it["id"].as_str().unwrap().to_string();
+    let copy = copy_of(&it);
+    let main = git(&dir, &["rev-parse", "main"]);
+    std::fs::write(copy.join("a.txt"), "on a branch\n").unwrap();
+    git(&copy, &["add", "-f", "a.txt"]);
+    git(&copy, &["-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", "wip"]);
+    // Its own branch left as its holder's worktree would leave it: a commit of its work main doesn't have.
+    let branch = git(&copy, &["rev-parse", "HEAD"]).trim().to_string();
+    ends(&w, &h, &format!("Built.\nDONE: #{id}"));
+    for _ in 0..5 {
+        w.advance(2000);
+        tick(&w);
+    }
+    let it = item(&w, &project, "Loops band");
+    assert_eq!(it["state"], "to_check", "{it}");
+    assert_eq!(it["committed_on"], "my-work", "{it}");
+    git(&dir, &["branch", "-f", &format!("desk/{id}"), &branch]);
+    let (repo, own) = (dir.to_string_lossy().to_string(), format!("desk/{id}"));
+    assert_eq!(crate::desk::hub::landing::unlanded::left_on(&repo, &own, &[]), 1, "main hasn't it");
+    assert_eq!(crate::desk::hub::landing::unlanded::left_on(&repo, &own, &["my-work".to_string()]), 0, "my-work has it");
+    w.hub().desk_looks_right(&id).unwrap_or_else(|e| panic!("Looks right refused: {e}"));
+    w.settle();
+    let it = item(&w, &project, "Loops band");
+    assert_eq!(it["state"], "done", "{it}");
+    assert_eq!(git(&dir, &["rev-parse", "main"]), main, "main untouched");
+}
+
 /// A Desk landing on `onto` (#1190) with one item, "Loops band", routed and in its copy: the main checkout, the
 /// project, and the session holding it.
 fn desk_on_branch(w: &World, onto: &str) -> (PathBuf, String, String) {

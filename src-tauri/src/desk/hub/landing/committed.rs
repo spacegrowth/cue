@@ -11,7 +11,6 @@
 //! and it needed no change in the repository. Files still uncommitted send it back every time.
 
 use crate::desk::hub::landing::git::git;
-use crate::desk::hub::landing::main_line::main_ref;
 use crate::desk::hub::prelude::*;
 use crate::desk::DeskItem;
 
@@ -30,19 +29,26 @@ pub(crate) fn not_committed_words(id: &str, uncommitted: &[String]) -> String {
     format!("Its changes aren't all committed: {}{more} still uncommitted. {}", shown.join(", "), how[..1].to_uppercase() + &how[1..])
 }
 
-/// Whether a commit on `top`'s main line names item `id` (#830, not #8300) in its message.
-pub(crate) fn named_on_main(top: &str, id: &str) -> bool {
-    let Some(main) = main_ref(top) else { return false };
-    let grep = format!("--grep=#{id}([^0-9]|$)");
-    git("", top, &[], &["log", "-1", "-E", "--format=%H", &grep, &main, "--"]).is_some_and(|o| !o.trim().is_empty())
+/// Whether a landed commit of `top` (on its main line or one of `lines`, #1329) names item `id` (#830, not #8300) in
+/// its message.
+pub(crate) fn named_on_main(top: &str, id: &str, lines: &[String]) -> bool {
+    named_landed(top, id, lines, None)
 }
 
-/// Whether a commit on `top`'s main line that names item `id` changed `file` (absolute, in `top`'s repository).
-fn named_on_main_in(top: &str, id: &str, file: &str) -> bool {
-    let Some(main) = main_ref(top) else { return false };
+/// Whether a landed commit of `top` (as `named_on_main`) that names item `id` changed `file` (absolute, in `top`'s
+/// repository).
+fn named_on_main_in(top: &str, id: &str, file: &str, lines: &[String]) -> bool {
     let Some(rel) = std::path::Path::new(file).strip_prefix(top).ok().map(|r| r.to_string_lossy().to_string()) else { return false };
+    named_landed(top, id, lines, Some(&rel))
+}
+
+fn named_landed(top: &str, id: &str, lines: &[String], rel: Option<&str>) -> bool {
     let grep = format!("--grep=#{id}([^0-9]|$)");
-    git("", top, &[], &["log", "-1", "-E", "--format=%H", &grep, &main, "--", &rel]).is_some_and(|o| !o.trim().is_empty())
+    crate::desk::hub::landing::unlanded::line_tips(top, lines).iter().any(|(_, tip)| {
+        let mut args = vec!["log", "-1", "-E", "--format=%H", grep.as_str(), tip.as_str(), "--"];
+        args.extend(rel);
+        git("", top, &[], &args).is_some_and(|o| !o.trim().is_empty())
+    })
 }
 
 /// Whether item `it`'s round before this one was sent back by Cue for no commit alone.
@@ -104,8 +110,9 @@ impl Hub {
         let merged = it.finish.as_ref().is_some_and(|f| !f.merges.is_empty());
         let left: Vec<String> = it.finish.as_ref().map(|f| f.without.clone()).unwrap_or_default();
         let repos = if tops.is_empty() { self.item_repos(&it) } else { tops.to_vec() };
+        let lines = crate::desk::hub::landing::unlanded::item_lines(&it);
         // Its own lines in a file another session changed too: none committed, none named in a commit of its own.
-        if !made && !merged && !left.is_empty() && !repos.iter().any(|t| left.iter().any(|f| named_on_main_in(t, id, f))) {
+        if !made && !merged && !left.is_empty() && !repos.iter().any(|t| left.iter().any(|f| named_on_main_in(t, id, f, &lines))) {
             self.finish_back(&it, &not_committed_words(id, &left), "uncommitted", "", true);
             return true;
         }
@@ -117,7 +124,7 @@ impl Hub {
             return false;
         }
         let (uncommitted, landed, all_ignored) = self.own_uncommitted(&it);
-        if uncommitted.is_empty() && (made || merged || landed || all_ignored || told_no_commit(&it) || repos.iter().any(|t| named_on_main(t, id))) {
+        if uncommitted.is_empty() && (made || merged || landed || all_ignored || told_no_commit(&it) || repos.iter().any(|t| named_on_main(t, id, &lines))) {
             return false;
         }
         self.finish_back(&it, &not_committed_words(id, &uncommitted), "uncommitted", "", true);

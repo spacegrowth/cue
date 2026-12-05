@@ -595,27 +595,10 @@ impl Hub {
 }
 
 /// The branches besides the main line that item `o`'s finished work goes on (#1190, #1223): its Desk's branch for
-/// finished work as set now, and the one its copy was set to land on when that's another.
+/// finished work as set now, and the one its copy was set to land on when that's another (`unlanded::lines_of`).
 pub(crate) fn desk_lines(o: &OnMain) -> Vec<String> {
-    let mut lines = vec![crate::desk::lands::onto_of(&o.project), o.onto.clone()];
-    lines.retain(|l| !l.is_empty());
-    lines.dedup();
-    lines
-}
-
-/// Where each of `repo`'s lines for finished work is: its main line, then each branch of `lines` (#1223) here and as
-/// its remote has it, as (name shown, tip). A branch that's the main line already is looked at once.
-fn line_tips(repo: &str, lines: &[String]) -> Vec<(String, String)> {
-    let mut tips = Vec::new();
-    let main = crate::desk::hub::landing::main_line::main_checkout(repo).map(|(_, b)| b).unwrap_or_default();
-    if let Some(tip) = Some(&main).filter(|b| !b.is_empty()).and_then(|b| rev(repo, b)) {
-        tips.push((main.clone(), tip));
-    }
-    for line in lines.iter().filter(|l| **l != main) {
-        tips.extend(rev(repo, &format!("refs/heads/{line}")).map(|t| (line.clone(), t)));
-        tips.extend(crate::desk::hub::landing::item_branch::remote_tip(repo, line).map(|t| (line.clone(), t)));
-    }
-    tips
+    let desk = crate::desk::lands::onto_of(&o.project);
+    crate::desk::hub::landing::unlanded::lines_of([desk.as_str(), o.onto.as_str()])
 }
 
 /// CLOSE's commit, looked for on the main line of each repository its folders are in, and on its Desk's branch for
@@ -629,7 +612,7 @@ fn commit_on_main(o: &OnMain, lines: &[String]) -> Result<(String, String, Strin
     let mut repos: Vec<String> = o.folders.iter().filter_map(|f| tree_repo(f)).collect();
     repos.dedup();
     for repo in &repos {
-        let tips = line_tips(repo, lines);
+        let tips = crate::desk::hub::landing::unlanded::line_tips(repo, lines);
         if tips.is_empty() {
             continue;
         }
@@ -637,8 +620,8 @@ fn commit_on_main(o: &OnMain, lines: &[String]) -> Result<(String, String, Strin
             not.push(format!("{repo} has no commit {}", o.commit));
             continue;
         };
-        if let Some((branch, tip)) = tips.iter().find(|(_, tip)| crate::self_install::is_ancestor(repo, &full, tip)) {
-            return Ok((repo.clone(), branch.clone(), full, tip.clone()));
+        if let Some((branch, tip)) = crate::desk::hub::landing::unlanded::landed_on(repo, &full, lines) {
+            return Ok((repo.clone(), branch, full, tip));
         }
         let mut names: Vec<&str> = tips.iter().map(|(b, _)| b.as_str()).collect();
         names.dedup();
@@ -658,7 +641,7 @@ fn named_on_line(o: &OnMain, lines: &[String]) -> Option<(String, String, String
     let grep = format!("--grep=#{}([^0-9]|$)", o.id);
     let since = format!("--since=@{}", o.named_since);
     for repo in &repos {
-        for (branch, tip) in line_tips(repo, lines) {
+        for (branch, tip) in crate::desk::hub::landing::unlanded::line_tips(repo, lines) {
             let found = crate::desk::hub::landing::git::git("", repo, &[], &["log", "-1", "-E", "--format=%H", &grep, &since, &tip, "--"]);
             if let Some(full) = found.map(|f| f.trim().to_string()).filter(|f| !f.is_empty()) {
                 return Some((repo.clone(), branch, full, tip));

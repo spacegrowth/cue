@@ -66,6 +66,8 @@ struct Skip {
     copy: Option<(String, String)>,
     others: Vec<(String, String)>,
     project: String,
+    /// Its lines besides main (`unlanded::item_lines`, #1329): work on them is landed, never merged again.
+    lines: Vec<String>,
 }
 
 impl Skip {
@@ -122,7 +124,7 @@ impl Hub {
         let Some(own) = self.read(|st| own_log(st, it)) else { return out };
         let worked = crate::logs::steps::worked_between(&own.log, own.from, own.until);
         let others = self.read(|st| other_copies(st, it));
-        let skip = Skip { copy: it.tree.as_ref().map(|t| (t.path.clone(), t.branch.clone())), others, project: it.project.clone() };
+        let skip = Skip { copy: it.tree.as_ref().map(|t| (t.path.clone(), t.branch.clone())), others, project: it.project.clone(), lines: crate::desk::hub::landing::unlanded::item_lines(it) };
         let mut repos: Vec<String> = Vec::new();
         for f in worked.folders.iter().chain(std::iter::once(&own.folder)) {
             worked_in(f, &skip, &mut repos, &mut out);
@@ -151,7 +153,7 @@ fn worked_in(f: &str, skip: &Skip, repos: &mut Vec<String>, out: &mut OwnWork) {
     if same_dir(&top, &m) || skip.in_copy(&top, &branch) || skip.by_pr(&m) || out.folders.iter().any(|o| same_dir(o, &top)) {
         return;
     }
-    if git("", &top, &[], &["rev-parse", "HEAD"]).is_some_and(|h| rev_left(&m, h.trim()) > 0) {
+    if git("", &top, &[], &["rev-parse", "HEAD"]).is_some_and(|h| rev_left(&m, h.trim(), &skip.lines) > 0) {
         out.folders.push(top);
     }
 }
@@ -161,7 +163,7 @@ fn committed(at: &str, said_branch: &str, sha: &str, skip: &Skip, repos: &mut Ve
     let Some((m, _)) = main_checkout(at) else { return };
     let Some(full) = git("", &m, &[], &["rev-parse", "-q", "--verify", &format!("{sha}^{{commit}}")]).map(|s| s.trim().to_string()) else { return };
     add_repo(&m, repos);
-    if skip.by_pr(&m) || rev_left(&m, &full) == 0 {
+    if skip.by_pr(&m) || rev_left(&m, &full, &skip.lines) == 0 {
         return;
     }
     if let Some(t) = trees(&m).into_iter().find(|t| contains(&m, &t.head, &full)) {
@@ -199,7 +201,7 @@ fn own_branch_left(m: &str, id: &str, keep: &[String], skip: &Skip, out: &mut Ow
         if keep.contains(&b) || skip.in_copy("", &b) || all.iter().any(|t| t.branch == b) || out.refs.iter().any(|(_, r, _)| *r == b) {
             continue;
         }
-        if crate::desk::hub::landing::unlanded::left_on(m, &b) == 0 {
+        if crate::desk::hub::landing::unlanded::left_on(m, &b, &skip.lines) == 0 {
             continue;
         }
         if let Some(tip) = git("", m, &[], &["rev-parse", &format!("refs/heads/{b}")]).map(|t| t.trim().to_string()) {
