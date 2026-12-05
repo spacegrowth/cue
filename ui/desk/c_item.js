@@ -55,7 +55,10 @@ function deskCItemBar(i, bare = false) {
   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
   // box, what it waits for before it starts, a failed build's output. Its words and you'll-see aren't here: what to try
   // is the bar at the chat's foot (deskCHowTo), what it was added with in its Activity.
-  const more = `${see}${lands}${kept}${back}${ns}${log ? `<div class="dkn-iblog">${log}</div>` : ""}`;
+  // What its session is doing on it right now, in its own words (#1350), read from its log.
+  const nw = backing ? "" : deskCNowWords(i);
+  const now = nw ? `<div class="dkn-ibnow"><b>Doing now</b>${esc(nw)}</div>` : "";
+  const more = `${now}${see}${lands}${kept}${back}${ns}${log ? `<div class="dkn-iblog">${log}</div>` : ""}`;
   return head + (more ? `<div class="dkn-ib${check ? " check" : ""}">${more}</div>` : "");
 }
 /** Items whose How to check you folded (true) or opened (false) at the chat's foot; unset, it's open, folded at the

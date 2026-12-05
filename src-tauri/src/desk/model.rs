@@ -162,6 +162,10 @@ pub struct DeskItem {
     /// Its holder's latest, in one line, while its holder is on it: worked out as it's shown.
     #[serde(default)]
     pub latest: String,
+    /// What its holder is doing on it now in its own plain words (#1350, its session's `gist`; a teammate's step), while
+    /// it's at work on it: worked out as it's shown, read from its log, never asked of it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub now_words: String,
     /// Its holder is at work on this one of the items it holds (desk/hub/stall/stall.rs `now_on`): worked out as it's shown.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub now_on: bool,

@@ -193,6 +193,9 @@
 .dkn-full.amber { color: color-mix(in srgb, var(--amber) 72%, var(--ink)); font-weight: 500; }
 .dkn-full.ok { font-weight: 500; }
 .dkn-fl > .dk-soon { flex: none; }
+/* What its session is doing now in its own words (#1350), under the sentence: one quiet line, cut with …. */
+.dkn-now { min-width: 0; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dkn-row.on:not(.dkn-b-blocked *) .dkn-now { color: var(--on-sel); }
 /* Done · Undo takes the sentence's place, one line as tall as it, so the row keeps its size (#791). */
 .dkn-fl > .dk-soon { margin-left: 0; font-size: var(--type-small); line-height: var(--type-small-lh); }
 .dkn-row.on:not(.dkn-b-blocked *) .dkn-full { color: var(--on-sel); }
@@ -375,6 +378,9 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 /* How a finishing item lands, as worked out at its done (#1333): a quiet line, its label as Done's. */
 .dkn-iblands { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .dkn-iblands b { font-weight: 600; margin-right: 4px; color: var(--ink); }
+/* What its session is doing now, in its own words (#1350): the same quiet line, its label as How it lands'. */
+.dkn-ibnow { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
+.dkn-ibnow b { font-weight: 600; margin-right: 4px; color: var(--ink); }
 /* The item's session's head under it: a little closer, the item's head being its heading. */
 .dkn-ib + .ap-head { padding-top: 10px; }
 /* The smallest window: the head a size down, what it is on one line, the bar's times and key left out. */

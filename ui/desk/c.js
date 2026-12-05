@@ -408,6 +408,9 @@ function deskCSays(i) {
   const moving = !deskItemNow(i) && (i.state === "working" && !i.waiting && !i.remote?.wait && !(i.remote?.quiet_since > 0)) || deskFinishing(i);
   return [st, moving ? DESK_C_NEXT[deskCAt(i)] || "" : ""];
 }
+/** What item `i`'s session is doing on it now in its own plain words (#1350): its latest step's description or the last
+ *  thing it wrote, read by Cue from its log, never asked of it. "" unless it's at work on this item right now. */
+const deskCNowWords = (i) => (i.state === "working" && !i.waiting && !deskItemNow(i) ? i.now_words || "" : "");
 /** A row's sentence under its title (#810 option B, #896; the Desk's only look, no Now column): where it stands and what's next, in full; what it asks in the asking
  *  colour; Done · Undo right after you press the row's ✓ (deskCOk). */
 function deskCLine(i) {
@@ -420,7 +423,8 @@ function deskCLine(i) {
   // its own, so the row keeps its height as the step's words change ("being tested · Rust tests…").
   const has = st.includes(DESK_TURN), turn = has || deskLandMoves(i);
   const words = `${has ? st.replace(DESK_TURN, "") : st}${next ? `. Next: ${next}` : ""}`;
-  return `<div class="dkn-fl"><span class="dkn-full${look ? ` ${look}` : ""}${turn ? " turning" : ""}">${turn ? `<span class="dkn-fw">${words}</span>${DESK_TURN}` : words}</span></div>`;
+  const nw = deskCNowWords(i);
+  return `<div class="dkn-fl"><span class="dkn-full${look ? ` ${look}` : ""}${turn ? " turning" : ""}">${turn ? `<span class="dkn-fw">${words}</span>${DESK_TURN}` : words}</span></div>${nw ? `<div class="dkn-now">${esc(nw)}</div>` : ""}`;
 }
 /** A row's ✓ cell (#915): its own column right of the strip, so every row's ✓ sits in one spot however
  *  long the sentence is; empty on rows not ready to check, and while Done · Undo shows. */

@@ -27,6 +27,10 @@ pub(super) fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec
             out.push_str(&format!(" → {} (crew)", it.crew));
         }
     }
+    // What its session is doing on it now, in its own words (#1350): read from its log, the same line its row shows.
+    if it.state == "working" && !it.now_words.is_empty() {
+        out.push_str(&format!(" | doing now: \"{}\"", it.now_words));
+    }
     if let Some(n) = it.next_for.as_ref().filter(|_| it.holder.is_none()) {
         out.push_str(&format!(" | next for {}", n.name));
     }

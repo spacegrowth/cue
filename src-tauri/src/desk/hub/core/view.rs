@@ -83,6 +83,7 @@ fn holder_view(st: &Store, it: &DeskItem, h: &mut Holder, out: &mut DeskItem) {
         // Its words and its work are the item's only while it's on this one (#176): it can hold several.
         out.now_on = it.state == "working" && crate::desk::hub::stall::stall::now_on(st, &h.sid).as_deref() == Some(it.id.as_str());
         out.latest = if !out.now_on { String::new() } else if s.doing.is_empty() { last_words(s) } else { s.doing.clone() };
+        out.now_words = if out.now_on && s.state == "working" { s.gist.clone() } else { String::new() };
         // Given to a teammate of its (ROUTE: … -> me | crew: <name>): that teammate's own latest and files, once it's
         // there (none till then: no guess by time).
         if it.crew.is_empty() {

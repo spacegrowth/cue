@@ -42,6 +42,86 @@ pub fn activity(path: &str) -> Option<(String, u64)> {
     None
 }
 
+/// What a working session is doing now in its own plain words (#1350), read from this turn's newest entries
+/// without asking it anything: the description of its latest step that has one ("Run the sending tests"), or the
+/// last sentence it wrote ("Now wiring the receipts into the chat bubble"), whichever is newer. Steps with no words
+/// of their own (an edit, a read) keep the words before them. None before it has said anything this turn.
+pub fn gist_of(harness: &str, path: &str) -> Option<String> {
+    let len = std::fs::metadata(path).ok()?.len();
+    let text = read_from(path, len.saturating_sub(256 * 1024))?;
+    let entries: Vec<Value> = lines(&text).collect();
+    match harness {
+        "codex" => codex_gist(&entries),
+        _ => claude_gist(&entries),
+    }
+}
+
+fn claude_gist(entries: &[Value]) -> Option<String> {
+    for e in entries.iter().rev() {
+        if e.get("isSidechain").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        let kind = e.get("type").and_then(Value::as_str);
+        let blocks = content_blocks(e);
+        let tool_result = blocks.iter().any(|b| b.get("type").and_then(Value::as_str) == Some("tool_result"));
+        if kind == Some("user") && !tool_result && e.get("isMeta").and_then(Value::as_bool) != Some(true) {
+            return None; // this turn only
+        }
+        if kind != Some("assistant") {
+            continue;
+        }
+        for b in blocks.iter().rev() {
+            let said = match b.get("type").and_then(Value::as_str) {
+                Some("tool_use") => b.pointer("/input/description").and_then(Value::as_str).map(plain_said),
+                Some("text") => b.get("text").and_then(Value::as_str).map(last_sentence),
+                _ => None,
+            };
+            if let Some(s) = said.filter(|s| !s.is_empty()) {
+                return Some(s);
+            }
+        }
+    }
+    None
+}
+
+fn codex_gist(entries: &[Value]) -> Option<String> {
+    for e in entries.iter().rev() {
+        let p = e.get("payload").cloned().unwrap_or(Value::Null);
+        let ptype = p.get("type").and_then(Value::as_str).unwrap_or("");
+        match e.get("type").and_then(Value::as_str) {
+            Some("event_msg") if ptype == "user_message" || ptype == "task_started" => return None,
+            Some("response_item") if ptype == "message" && p.get("role").and_then(Value::as_str) == Some("assistant") => {
+                let text: Vec<&str> = p.get("content").and_then(Value::as_array).map(|c| c.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).collect()).unwrap_or_default();
+                let s = last_sentence(&text.join("\n"));
+                if !s.is_empty() {
+                    return Some(s);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// One line of its words, plain: no markdown marks, one space between words, short, no full stop or colon at its end.
+fn plain_said(s: &str) -> String {
+    let s: String = s.chars().filter(|c| !matches!(c, '`' | '*' | '#')).collect();
+    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let s = s.trim_end_matches(['.', ':', '…', ',', ';']).trim().to_string();
+    cut(&s, 110)
+}
+
+/// The last sentence of text it wrote: what it says it's about to do is at the end ("…so I'll add the test next.").
+/// A last sentence of a word or two ("Done.") takes the line it ends.
+fn last_sentence(text: &str) -> String {
+    let line = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("```") && !l.starts_with('|')).last().unwrap_or("");
+    let line = line.trim_start_matches(['-', '*', '>', ' ']);
+    let body = line.trim_end_matches(['.', '!', '?', ':', ' ']);
+    let start = body.rmatch_indices(['.', '!', '?']).find(|(i, _)| body[i + 1..].starts_with(' ')).map(|(i, _)| i + 1).unwrap_or(0);
+    let last = body[start..].trim();
+    plain_said(if last.split_whitespace().count() < 3 { line } else { last })
+}
+
 /// The same for any agent Cue reads a log for: Claude Code's transcript, or Codex's rollout log.
 pub fn activity_of(harness: &str, path: &str) -> Option<(String, u64)> {
     match harness {

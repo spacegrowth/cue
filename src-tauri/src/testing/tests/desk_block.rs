@@ -189,6 +189,30 @@ fn a_change_shows_in_the_very_next_message_and_nothing_else_does() {
 }
 
 #[test]
+fn an_item_at_work_says_what_its_session_is_doing_now_in_its_own_words() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let d = new_lead(&w, &project);
+    let a = w.hub().desk_add_with(&project, "bug", "Header jumps", SEE, DONE_WHEN, None, &[]).unwrap().id;
+    set_item(&w, &a, "working", Some(&h));
+    // Read from its log by Cue (hub/activity.rs): nothing is sent to the session for it.
+    let to_holder = sent_to(&w, &h).len();
+    w.hub().write(|st| {
+        let s = st.sessions.get_mut(&h).unwrap();
+        s.state = "working".into();
+        s.gist = "Run the sending tests".into();
+    });
+    let m = say(&w, &project, &d, "how's it going?");
+    let line = block(&m).lines().find(|l| l.starts_with(&format!("- #{a} bug: Header jumps | working | held by "))).unwrap_or_default();
+    assert!(line.contains(" | doing now: \"Run the sending tests\""), "{m}");
+    // Its session moves on: the line changes with it.
+    w.hub().write(|st| st.sessions.get_mut(&h).unwrap().gist = "Now wiring the receipts into the chat bubble".into());
+    let m = say(&w, &project, &d, "and now?");
+    assert!(block(&m).contains("doing now: \"Now wiring the receipts into the chat bubble\""), "{m}");
+    assert_eq!(sent_to(&w, &h).len(), to_holder, "nothing went to its session");
+}
+
+#[test]
 fn the_item_a_message_is_about_comes_in_full() {
     let w = World::new();
     let (h, project) = holder(&w);

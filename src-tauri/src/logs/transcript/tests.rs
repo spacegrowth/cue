@@ -456,6 +456,32 @@ fn says_what_a_working_session_is_doing() {
 }
 
 #[test]
+fn says_in_its_own_words_what_a_working_session_is_doing() {
+    let tool = |name: &str, input: Value| json!({"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":name,"input":input}]}});
+    let said = |t: &str| json!({"type":"assistant","message":{"content":[{"type":"text","text":t}]}});
+    let result = json!({"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"ok"}]}});
+    let gist = |lines: &[Value]| gist_of("claude", &write_transcript(lines).0);
+    // Its latest step's own description.
+    assert_eq!(gist(&[json!({"type":"user","message":{"content":"fix it"}}), tool("Bash", json!({"command":"cargo test send","description":"Run the sending tests"}))]).as_deref(), Some("Run the sending tests"));
+    // The last sentence it wrote, kept through steps with no words of their own; markdown marks and its full stop gone.
+    let t = [said("The feed is there already. Now wiring the **receipts** into the `chat` bubble."), tool("Edit", json!({"file_path":"/x/a.js"})), result.clone(), tool("Read", json!({"file_path":"/x/b.js"}))];
+    assert_eq!(gist(&t).as_deref(), Some("Now wiring the receipts into the chat bubble"));
+    // Newer words win over an older description.
+    assert_eq!(gist(&[tool("Bash", json!({"command":"ls","description":"List files"})), result.clone(), said("Found it: the row needs a second line.")]).as_deref(), Some("Found it: the row needs a second line"));
+    // A last sentence of a word or two takes its whole line.
+    assert_eq!(gist(&[said("Tests pass. Done.")]).as_deref(), Some("Tests pass. Done"));
+    // Only this turn: nothing yet after a new prompt.
+    assert_eq!(gist(&[said("Old words here."), json!({"type":"user","message":{"content":"next task"}})]), None);
+    // Codex: its last message's words.
+    let codex = write_transcript(&[
+        json!({"type":"event_msg","payload":{"type":"user_message","message":"go"}}),
+        json!({"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Looking at the menu code."}]}}),
+        json!({"type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{}"}}),
+    ]);
+    assert_eq!(gist_of("codex", &codex.0).as_deref(), Some("Looking at the menu code"));
+}
+
+#[test]
 fn says_what_a_codex_session_is_doing() {
     let call = |name: &str, args: Value| json!({"type":"response_item","payload":{"type":"function_call","name":name,"arguments":args.to_string()}});
     let t = write_transcript(&[
