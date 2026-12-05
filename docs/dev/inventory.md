@@ -16,11 +16,11 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 209 (3 sync) |
-| Lock declarations (static or field) | 142 |
+| Lock declarations (static or field) | 143 |
 | Lock acquisitions | 356 |
 | Lock-graph edges | 69 |
-| Spawn sites | 103 |
-| External calls: fs / db / process / notify / login / socket | 671 / 478 / 84 / 4 / 1 / 5 |
+| Spawn sites | 104 |
+| External calls: fs / db / process / notify / login / socket | 676 / 478 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -372,6 +372,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `notify/mod.rs::APP` | `OnceLock<AppHandle>` | — |
 | `notify/sounds.rs::PLAYING` | `std::sync::Mutex<Option<std::process::Child>>` | "PLAYING" (1 sites) |
 | `safe_git.rs::BIN` | `std::sync::OnceLock<PathBuf>` | — |
+| `send_timing.rs::OPEN` | `Mutex<Option<Open>>` | — |
 | `startup/edit.rs::LOADED` | `Mutex<Option<HashSet<String>>>` | "edit.loaded" (2 sites) |
 | `terminal/dictation.rs::Dictation.0` | `Mutex<Option<ChildStdin>>` | "dictation" (3 sites) |
 | `terminal/focus/agents.rs::FOUND` | `std::sync::OnceLock<Vec<String>>` | — |
@@ -544,6 +545,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `quit.rs::on_signals` | async_runtime::spawn | 2 |
 | `safe_git.rs::on_machine` | thread::spawn | 1 |
 | `self_watch.rs::start` | Builder::spawn | 1 |
+| `send_timing.rs::watch` | Builder::spawn | 1 |
 | `server/mod.rs::handle` | tokio::spawn | 1 |
 | `server/mod.rs::serve` | tokio::spawn | 1 |
 | `startup/mod.rs::setup` | async_runtime::spawn | 1 |
@@ -576,7 +578,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (671)
+### fs (676)
 
 | In | Call | Times |
 |---|---|---|
@@ -1110,6 +1112,11 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `notify/sounds.rs::install_in` | write | 1 |
 | `safe_git.rs::developer_git` | Path::is_file | 1 |
 | `safe_git.rs::git_bin` | Path::is_file | 1 |
+| `send_timing.rs::on` | Path::exists | 1 |
+| `send_timing.rs::write` | OpenOptions::new | 1 |
+| `send_timing.rs::write` | create_dir_all | 1 |
+| `send_timing.rs::write` | metadata | 1 |
+| `send_timing.rs::write` | rename | 1 |
 | `server/mod.rs::move_from_old_folder` | Path::exists | 1 |
 | `server/mod.rs::move_from_old_folder` | Path::is_dir | 2 |
 | `server/mod.rs::move_from_old_folder` | create_dir_all | 1 |

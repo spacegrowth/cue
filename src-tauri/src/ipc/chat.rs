@@ -139,7 +139,11 @@ pub(crate) async fn focus_session(hub: State<'_, Arc<Hub>>, id: String) -> Resul
 }
 
 #[tauri::command]
-pub(crate) async fn send_to_session(hub: State<'_, Arc<Hub>>, session_id: String, text: String, images: Option<Vec<model::Upload>>, now: Option<bool>, kind: Option<String>) -> Result<String, String> {
+pub(crate) async fn send_to_session(hub: State<'_, Arc<Hub>>, session_id: String, text: String, images: Option<Vec<model::Upload>>, now: Option<bool>, kind: Option<String>, pressed_ms: Option<u64>) -> Result<String, String> {
+    // When Send was pressed, for timing sends on a Mac that turned it on (send_timing.rs).
+    if let Some(ms) = pressed_ms {
+        crate::send_timing::pressed(&session_id, ms);
+    }
     let images = images.unwrap_or_default();
     let now = now.unwrap_or(false);
     // Words Cue wrote for a click of yours (a background agent's Resume or Stop: "nudge"): Cue's, of the kind the

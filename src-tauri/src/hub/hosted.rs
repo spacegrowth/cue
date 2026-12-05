@@ -271,6 +271,9 @@ impl Hub {
                 None => self.hosted_for(sid).send(sid, &message),
             }
         });
+        if handed.is_ok() {
+            crate::send_timing::step(sid, "handed");
+        }
         self.handed_over(sid, text, &handed, woke, wake_failed);
         handed.map(|()| if busy { "queued: it reads this at its next step".into() } else { "sent".into() })
     }
@@ -745,6 +748,7 @@ impl Hub {
     /// one Cue sent, and the turn is about it.
     fn hosted_turn_started(&self, origin: Origin) {
         let sid = origin.session_id.clone();
+        crate::send_timing::step(&sid, "taken");
         // An API error from a turn whose end never came is that turn's, not this one's.
         self.write(|st| st.hosted_api_error.remove(&sid));
         let (first, working) = self.read(|st| (st.sessions.first_pending(&sid), st.sessions.state(&sid).as_deref() == Some("working")));

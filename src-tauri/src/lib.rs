@@ -32,6 +32,8 @@ mod extensions;
 mod loop_awake;
 mod loop_check;
 mod server;
+// How long each message send took, step by step: off unless this Mac turns it on (docs/dev/send-timing.md).
+mod send_timing;
 mod sessions;
 mod startup;
 mod uploads;
