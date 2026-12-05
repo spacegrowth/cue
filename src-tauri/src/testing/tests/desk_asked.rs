@@ -247,3 +247,38 @@ fn what_a_turn_asks_you_is_read_from_its_words() {
     assert_eq!(question_for_you("Next I'll check the Waiting on you list."), None);
     assert_eq!(question_for_you("Waiting on your pick of A or B."), Some("Waiting on your pick of A or B.".into()));
 }
+
+/// Session `sid`'s chat as the window gets it (#1339): (role, marked as Cue's, text) for each message. A Desk chat
+/// moves what's marked Cue's to Activity, so your words on an item's page must reach it unmarked.
+fn chat_of(w: &World, sid: &str) -> Vec<(String, bool, String)> {
+    let s = w.snapshot().session(sid).clone();
+    s["thread"].as_array().cloned().unwrap_or_default().iter()
+        .map(|e| (e["role"].as_str().unwrap_or("").to_string(), e["cue"].as_bool().unwrap_or(false) || e["kind"].as_str().is_some_and(|k| !k.is_empty()), e["text"].as_str().unwrap_or("").to_string()))
+        .collect()
+}
+
+fn yours_in_chat(w: &World, sid: &str, words: &str) -> bool {
+    chat_of(w, sid).iter().any(|(role, cue, text)| role == "you" && !cue && text.contains(words))
+}
+
+#[test]
+fn a_question_on_an_item_to_check_shows_in_its_holders_chat_as_yours() {
+    let w = World::new();
+    let (_, _, id, h) = to_check(&w);
+    w.hub().desk_item_act(&id, "note", "Why does it stay put now?").unwrap();
+    w.settle();
+    assert!(sent_to(&w, &h).last().is_some_and(|t| t.starts_with(&format!("A question about Desk item #{id} (Header jumps)"))));
+    assert!(yours_in_chat(&w, &h, "Why does it stay put now?"), "{:#?}", chat_of(&w, &h));
+}
+
+#[test]
+fn a_note_on_an_item_at_work_shows_in_its_holders_chat_as_yours() {
+    let w = World::new();
+    let (_, project, id, h) = to_check(&w);
+    w.hub().desk_item_act(&id, "send_back", "It still jumps").unwrap();
+    w.settle();
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "working");
+    w.hub().desk_item_act(&id, "note", "Is the footer the same?").unwrap();
+    w.settle();
+    assert!(yours_in_chat(&w, &h, &format!("About #{id} (Header jumps): Is the footer the same?")), "{:#?}", chat_of(&w, &h));
+}

@@ -266,7 +266,8 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
     const notYet = item && deskNotStarted(item), asks = ["waiting", "deciding"].includes(s.state) && waitingFor(null, s) !== "your reply";
     // Notes on the item from another Desk (#1123): bands in its chat, at the time each came.
     // The lead's questions about it that you answered (#1124): each stays in its chat, with your answer.
-    const notes = item ? deskItemNotes(d, item).concat(deskItemAsked(d, item)) : [];
+    // A session's own chat (#1339): each item it held that moved on to another session, where it went, at the time.
+    const notes = item ? deskItemNotes(d, item).concat(deskItemAsked(d, item)) : lead ? [] : deskMovedOff(d, sid);
     // Its earlier holders' work on it (#1147), each over a hand-off band, then its holder's own: the item's whole story.
     // Its holder's own chat from its current stint on (A, B, then back to A: A's first stretch is above B, once), and no
     // "Start of the conversation" row over it once all of that is in (whatever runs it: the band says where it began).

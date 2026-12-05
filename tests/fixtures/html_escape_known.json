@@ -1021,7 +1021,6 @@
  "ui/desk/desk.js due": 1,
  "ui/desk/desk.js untilIn(due)": 1,
  "ui/desk/earlier.js inner": 1,
- "ui/desk/earlier.js last ? \"\" : deskEarlierBand(m, toName, \"the item passed to a fresh session\")": 1,
  "ui/desk/earlier.js note": 1,
  "ui/desk/earlier.js rows": 3,
  "ui/desk/earlier.js wait": 1,
