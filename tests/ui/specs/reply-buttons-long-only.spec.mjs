@@ -1,5 +1,5 @@
 // Buttons under a reply only when it's long (#988), by the one rule every chat uses (chat/render.js replyLong): a
-// heading, a list or a table, or more than 120 words. A short answer has nothing under it; a long one keeps Listen and
+// heading, a list or a table, or more than 30 words (#1353). A short answer has nothing under it; a long one keeps Listen and
 // Read. Send to… is in no row: a right-click on any reply opens its menu, and Send to another session… there opens
 // the same Send to as before. Board, Desk and loop chats alike; no hover text.
 import { test, expect, openDesk } from "./cue.mjs";
@@ -65,11 +65,16 @@ test("a loop's chat: buttons only under the long reply, Send to… on the right-
   await check(page, page.locator(".lpv-mid .lpv-chat"));
 });
 
-test("a heading, a table or over 120 words makes a reply long; a list in a code block doesn't", async ({ page }) => {
-  await page.goto("about:blank").catch(() => {});
-  const words = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
-  const cases = await page.evaluate(() => null);
-  expect(cases).toBeNull();
-  // The rule itself, in the app's own page.
-  void words;
+test("a heading, a list, a table or over 30 words makes a reply long; 30 words or a list in a code block doesn't", async ({ page, cue }) => {
+  await cue.open("desk");
+  // The rule itself, in the app's own page (#1353: 30 words, was 120).
+  const got = await page.evaluate(() => {
+    const words = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
+    return {
+      w30: replyLong(words(30)), w31: replyLong(words(31)), short: replyLong("Done, the tests pass."),
+      heading: replyLong("## Footer\nIt wraps now."), list: replyLong("Changed:\n- the grid"), table: replyLong("| a | b |\n| - | - |"),
+      codeList: replyLong("Run it:\n```\n- not a list\n```"),
+    };
+  });
+  expect(got).toEqual({ w30: false, w31: true, short: false, heading: true, list: true, table: true, codeList: false });
 });

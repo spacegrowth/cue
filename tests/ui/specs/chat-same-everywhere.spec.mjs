@@ -4,7 +4,7 @@
 // Activity is its item's moves. Esc twice on a hosted session that hasn't answered yet gives back what you sent.
 import { test, expect, openDesk } from "./cue.mjs";
 
-// Long enough for Listen and Read (render.js replyLong: more than 120 words).
+// Long enough for Listen and Read (render.js replyLong: more than 30 words).
 const LONG = ["Fixed the rail dot so it only blinks for a session you wrote to, and #d4 is ready to check now; the narrow window was fine as it was, nothing else changed there.",
   "The dot used to blink for every session that finished a turn, even one you never wrote to, which made it hard to tell which reply was waiting for you.",
   "Now Cue keeps the time you last sent each session a message and blinks only when a reply comes back after it, so a session working on its own stays quiet.",

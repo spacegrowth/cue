@@ -962,8 +962,8 @@ function quietTurn(sid, t, live, latest, harness = "claude") {
 }
 
 /** A reply long enough for Listen and Read under it (#988), the one rule every chat uses: a heading, a list or a table
- *  in its own words, or more than LONG_WORDS of them. A short answer has no buttons under it. */
-const LONG_WORDS = 120;
+ *  in its own words, or more than LONG_WORDS of them (30 since #1353, was 120). A short answer has no buttons under it. */
+const LONG_WORDS = 30;
 function replyLong(text, lines) {
   const kept = String(text || "").split("\n").filter((l) => l.trim() && !cueLineOf(l) && !(lines && lines(l, (x) => x)));
   let code = false;   // a list or a heading inside a code block is only code
