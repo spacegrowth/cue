@@ -62,6 +62,46 @@ fn story(row: Row) {
     w.hub().desk_set_installer(fake.clone());
     let home = w.home().to_path_buf();
     let (checked, after) = (home.join("checked").to_string_lossy().to_string(), home.join("after").to_string_lossy().to_string());
+    let (dir, project, id, h) = set_up(&w, row, lands_of(row, &checked, &after));
+    let main = git(&dir, &["rev-parse", "main"]);
+    let line = if row.onto.is_empty() { "main" } else { row.onto };
+
+    // What Settings and the settings card say runs after landing is what runs below (#1340).
+    words_match(&w, &project, &dir, row);
+
+    // Its holder's work, in its own copy, and its DONE.
+    let copy = done_in_copy(&w, row, &dir, &project, &id, &h);
+
+    // Checked, and landed as one commit on its line, never on main when that's another branch.
+    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+    assert_eq!(read(&checked), if row.check { "c\n" } else { "" }, "{row:?}: its check ran once, or not at all");
+    assert_eq!(git(&dir, &["log", "-1", "--format=%s", line]).trim(), format!("Header jumps (#{id})"), "{row:?}: landed on {line}");
+    assert_eq!(git(&dir, &["show", &format!("{line}:a.txt")]), "its work\n", "{row:?}");
+    if !row.onto.is_empty() {
+        assert_eq!(git(&dir, &["rev-parse", "main"]), main, "{row:?}: main untouched");
+    }
+
+    // Its steps after landing, then to check.
+    after_landing(&w, &fake, &project, row, &after);
+
+    // Nothing of Cue's own install, on another project's Desk.
+    if row.source == Source::Other {
+        nothing_of_cues_own(&w, &project, &fake, row);
+    }
+
+    // Looks right closes it.
+    w.hub().desk_looks_right(&id).unwrap_or_else(|e| panic!("{row:?}: Looks right refused: {e}"));
+    w.settle();
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!(it["state"], "done", "{row:?}: {it}");
+    assert!(!Path::new(&copy).exists(), "{row:?}: its copy is gone");
+    if !row.onto.is_empty() {
+        assert_eq!(git(&dir, &["rev-parse", "main"]), main, "{row:?}: main untouched to the end");
+    }
+}
+
+/// The row's settings as saved: its line, its check writing to `checked`, its steps after landing writing to `after`.
+fn lands_of(row: Row, checked: &str, after: &str) -> Value {
     let mut lands = json!({ "where": "copy", "how": "squash", "onto": row.onto });
     lands["check"] = if row.check { json!("command") } else { json!("none") };
     if row.check {
@@ -79,8 +119,13 @@ fn story(row: Row) {
             lands["after_steps"] = json!(["[Build] app:build", "[Install] app:install", "[Restart] app:restart"]);
         }
     }
+    lands
+}
+
+/// A Desk with settings `lands` and one item routed: (its repository, project, item id, holder).
+fn set_up(w: &World, row: Row, lands: Value) -> (std::path::PathBuf, String, String, String) {
     let (dir, project, id, h) = routed_with(
-        &w,
+        w,
         |w, h, dir| {
             if !row.onto.is_empty() {
                 git(dir, &["branch", row.onto]);
@@ -97,11 +142,12 @@ fn story(row: Row) {
         |_, _, _| {},
     );
     assert_eq!(crate::desk::hub::lead::checks::builds_this_cue(&dir.to_string_lossy()), row.source == Source::Cue, "{row:?}");
-    let main = git(&dir, &["rev-parse", "main"]);
-    let line = if row.onto.is_empty() { "main" } else { row.onto };
+    (dir, project, id, h)
+}
 
-    // Its holder's work, in its own copy, and its DONE.
-    let it = item(&w, &project, "Header jumps");
+/// Its holder's work written in its own copy (committed there when the row says so), and its DONE: the copy's path.
+fn done_in_copy(w: &World, row: Row, dir: &Path, project: &str, id: &str, h: &str) -> String {
+    let it = item(w, project, "Header jumps");
     let copy = it["tree"]["path"].as_str().unwrap_or_else(|| panic!("{row:?}: no copy of its own: {it}")).to_string();
     std::fs::write(Path::new(&copy).join("a.txt"), "its work\n").unwrap();
     let mut own = String::new();
@@ -111,83 +157,99 @@ fn story(row: Row) {
         git(copy, &["-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", "wip"]);
         own = git(copy, &["rev-parse", "HEAD"]).trim().to_string();
     }
-    ends(&w, &h, &format!("Fixed.\nDONE: #{id}"));
+    ends(w, h, &format!("Fixed.\nDONE: #{id}"));
     for _ in 0..5 {
         w.advance(2000);
-        tick(&w);
+        tick(w);
     }
     if row.commits {
         // Its own branch, as its holder's worktree leaves it: holding its commit, which main never gets as such.
-        git(&dir, &["branch", "-f", &format!("desk/{id}"), &own]);
+        git(dir, &["branch", "-f", &format!("desk/{id}"), &own]);
     }
+    copy
+}
 
-    // Checked, and landed as one commit on its line, never on main when that's another branch.
+/// Its steps after landing (writing to `after`), and the item to check. On another branch none run, of either kind:
+/// main isn't touched, so nothing runs after landing and nothing is installed (#1190, desk/hub/landing/named_copy.rs);
+/// it goes straight to check.
+fn after_landing(w: &World, fake: &Fake, project: &str, row: Row, after: &str) {
     let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
-    assert_eq!(read(&checked), if row.check { "c\n" } else { "" }, "{row:?}: its check ran once, or not at all");
-    assert_eq!(git(&dir, &["log", "-1", "--format=%s", line]).trim(), format!("Header jumps (#{id})"), "{row:?}: landed on {line}");
-    assert_eq!(git(&dir, &["show", &format!("{line}:a.txt")]), "its work\n", "{row:?}");
-    if !row.onto.is_empty() {
-        assert_eq!(git(&dir, &["rev-parse", "main"]), main, "{row:?}: main untouched");
-    }
-
-    // Its steps after landing. On another branch none run, of either kind: main isn't touched, so nothing runs after
-    // landing and nothing is installed (#1190, desk/hub/landing/named_copy.rs); it goes straight to check.
-    let it = item(&w, &project, "Header jumps");
+    let it = item(w, project, "Header jumps");
     let after_runs = if row.onto.is_empty() { row.after } else { After::Nothing };
     if !row.onto.is_empty() {
         w.advance(31 * 60_000);
-        tick(&w);
+        tick(w);
         w.settle();
-        assert_eq!(read(&after), "", "{row:?}: no step after landing on another branch");
+        assert_eq!(read(after), "", "{row:?}: no step after landing on another branch");
         assert!(fake.started().is_empty(), "{row:?}: no install of the app from another branch");
     }
     match after_runs {
         After::Nothing => {}
-        After::Each => assert_eq!(read(&after), "a\n", "{row:?}: its step ran as it landed: {it}"),
+        After::Each => assert_eq!(read(after), "a\n", "{row:?}: its step ran as it landed: {it}"),
         After::Batch => {
             let f = &it["finish"];
             assert_eq!((it["state"].as_str(), f["step"].as_str(), f["steps_wait"].as_bool()), (Some("finishing"), Some("queued"), Some(true)), "{row:?}: waits in the batch: {it}");
-            assert_eq!(read(&after), "", "{row:?}: nothing ran as it landed");
+            assert_eq!(read(after), "", "{row:?}: nothing ran as it landed");
             w.advance(31 * 60_000);
-            tick(&w);
+            tick(w);
             w.settle();
             w.advance(1000);
-            assert_eq!(read(&after), "a\n", "{row:?}: the batch ran once, by itself");
+            assert_eq!(read(after), "a\n", "{row:?}: the batch ran once, by itself");
         }
         After::App => {
             assert_eq!((it["state"].as_str(), it["finish"]["step"].as_str()), (Some("finishing"), Some("queued")), "{row:?}: waits for the app's install: {it}");
             let commit = it["finish"]["commit"].as_str().unwrap_or("").to_string();
             w.advance(31 * 60_000);
-            tick(&w);
-            assert_eq!(fake.started().len(), 1, "{row:?}: the app's install started by itself: {}", item(&w, &project, "Header jumps"));
+            tick(w);
+            assert_eq!(fake.started().len(), 1, "{row:?}: the app's install started by itself: {}", item(w, project, "Header jumps"));
             fake.runs(&commit);
-            tick(&w);
+            tick(w);
         }
     }
-    let it = item(&w, &project, "Header jumps");
+    let it = item(w, project, "Header jumps");
     assert_eq!(it["state"], "to_check", "{row:?}: {it}");
     if !row.onto.is_empty() {
         assert_eq!(it["committed_on"], row.onto, "{row:?}: {it}");
     }
-    tick(&w);
+    tick(w);
     w.settle();
     if matches!(after_runs, After::Each | After::Batch) {
-        assert_eq!(read(&after), "a\n", "{row:?}: its steps ran once, never again");
+        assert_eq!(read(after), "a\n", "{row:?}: its steps ran once, never again");
     }
+}
 
-    // Nothing of Cue's own install, on another project's Desk.
-    if row.source == Source::Other {
-        nothing_of_cues_own(&w, &project, &fake, row);
-    }
-
-    // Looks right closes it.
-    w.hub().desk_looks_right(&id).unwrap_or_else(|e| panic!("{row:?}: Looks right refused: {e}"));
+/// Settings' "When an item is done" answer and the settings card's (what the lead is shown too) promise steps after
+/// landing, or Cue's install, only where they run: on main. On another branch they say nothing runs after it.
+fn words_match(w: &World, project: &str, dir: &Path, row: Row) {
+    // Whether the folder is Cue's own source, as Settings reads it: looked up again since as_this_cue made it so.
+    let folder = dir.to_string_lossy();
+    // Looked up again since as_this_cue made it so, as the app's 3-second tick does, and the window's view redone.
+    crate::logs::repos::refresh();
+    assert_eq!(crate::logs::repos::known_now(&folder).cue, row.source == Source::Cue, "{row:?}");
+    w.advance(3000);
+    tick(w);
     w.settle();
-    let it = item(&w, &project, "Header jumps");
-    assert_eq!(it["state"], "done", "{row:?}: {it}");
-    assert!(!Path::new(&copy).exists(), "{row:?}: its copy is gone");
+    let d = desk(w, project);
+    let of = |list: &Value, key: &str, field: &str| -> String {
+        list.as_array().and_then(|a| a.iter().find(|r| r["key"] == key)).map(|r| r[field].as_str().unwrap_or("").to_string()).unwrap_or_else(|| panic!("{row:?}: no {key} row: {list}"))
+    };
+    let done = of(&d["lands"]["qa"], "done", "a");
+    let card = of(&d["card"]["rows"], "done", "v");
+    let says_steps = done.contains("Then Cue") || done.contains("Half an hour");
+    let says_install = done.contains("installs Cue") || card.contains("Cue is installed");
+    let runs = if row.onto.is_empty() { row.after } else { After::Nothing };
+    assert_eq!(says_steps, runs != After::Nothing, "{row:?}: Settings says steps after landing run: {done}");
+    assert_eq!(says_install, runs == After::App, "{row:?}: Settings or the card says Cue is installed: {done} / {card}");
+    match runs {
+        After::Each => assert!(done.contains("Then Cue runs Install."), "{row:?}: {done}"),
+        After::Batch => assert!(done.contains("Half an hour after the first item lands"), "{row:?}: {done}"),
+        After::App => assert!(done.contains("builds and installs Cue") && card.contains("then Cue is installed"), "{row:?}: {done} / {card}"),
+        After::Nothing => {}
+    }
+    let skipped = !row.onto.is_empty() && row.after != After::Nothing;
+    assert_eq!(done.contains(&format!("Nothing runs after it on {}", row.onto)), skipped, "{row:?}: says its steps don't run there: {done}");
     if !row.onto.is_empty() {
-        assert_eq!(git(&dir, &["rev-parse", "main"]), main, "{row:?}: main untouched to the end");
+        assert!(!card.contains("then"), "{row:?}: the card promises something after landing: {card}");
     }
 }
 

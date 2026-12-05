@@ -110,10 +110,21 @@ pub fn sends_off(before: &Lands, after: &Lands) -> bool {
     github(after) > github(before) || (deploys(after) && !deploys(before))
 }
 
+/// Whether landing's steps after it run: they're set, and finished work goes onto main. On another branch (`onto`)
+/// main isn't touched, so none run and nothing is installed (#1190, #1340: desk/hub/landing/named_copy.rs).
+fn steps_run(l: &Lands, onto: &str) -> bool {
+    l.after == "command" && onto.is_empty()
+}
+
+/// Whether steps after landing are set but don't run, as work goes onto another branch (`onto`).
+fn steps_skipped(l: &Lands, onto: &str) -> bool {
+    l.after == "command" && !onto.is_empty() && l.how != "pr" && l.how != "owner" && !l.after_steps.is_empty()
+}
+
 /// What follows the item going in, after landing's steps: ", then runs tidy and docs, deploys, and builds and installs
-/// Cue", or "".
-fn then_words(l: &Lands) -> String {
-    if l.after != "command" {
+/// Cue", or "" (none set, or work goes onto another branch, `onto`).
+fn then_words(l: &Lands, onto: &str) -> String {
+    if !steps_run(l, onto) {
         return String::new();
     }
     let mut parts: Vec<String> = vec![];
@@ -150,10 +161,12 @@ pub fn goes_line(l: &Lands, onto: &str) -> String {
         "owner" => "Then it waits for you to commit it".to_string(),
         _ => format!("Then {into}"),
     };
-    let then = then_words(l);
+    let then = then_words(l, onto);
+    // Only main is ever pushed: work on another branch stays on this Mac, as push_answer says.
     let github = match (l.how, l.push) {
         ("pr", _) => String::new(),
         ("owner", _) => " Nothing goes to GitHub.".into(),
+        _ if !onto.is_empty() => ". Nothing goes to GitHub.".into(),
         (_, "after") => ", and to GitHub.".into(),
         (_, "ask") => ", and to GitHub once you say yes.".into(),
         _ => ". Nothing goes to GitHub.".into(),
@@ -220,10 +233,10 @@ pub fn card(l: &Lands, onto: &str, asks: &[&str], here: &str, model: &str, machi
         "owner" => format!("Waits in your project{place} for you to commit"),
         _ => into,
     };
-    if l.after == "command" && deploys(l) {
+    if steps_run(l, onto) && deploys(l) {
         done.push_str(", then deployed");
     }
-    if l.after == "command" && l.updates_app() {
+    if steps_run(l, onto) && l.updates_app() {
         done.push_str(", then Cue is installed");
     }
     let push = if !onto.is_empty() && l.how != "pr" && l.how != "owner" {
@@ -268,8 +281,11 @@ fn check_answer(l: &Lands) -> String {
 
 /// What follows the item going in, as its own sentence: " Then Cue runs tidy, deploys it and builds and installs
 /// Cue." or "".
-fn then_sentence(l: &Lands) -> String {
-    let w = then_words(l);
+fn then_sentence(l: &Lands, onto: &str) -> String {
+    if steps_skipped(l, onto) {
+        return format!(" Nothing runs after it on {onto}: steps after landing run only for work added to main.");
+    }
+    let w = then_words(l, onto);
     match w.strip_prefix(", then ") {
         Some(rest) => match rest.strip_prefix("in a batch, ") {
             Some(rest) => format!(" Half an hour after the first item lands (or when you say install), Cue {} once for all of them.", rest.replacen("deploys", "deploys it", 1)),
@@ -284,7 +300,7 @@ fn done_answer(l: &Lands, onto: &str, here: &str) -> String {
     match l.how {
         "pr" => "It goes to GitHub as a pull request, and counts as done once that's merged.".into(),
         "owner" => format!("Its changes wait in your project{here}, for you to look over and commit."),
-        _ => format!("Its changes are added to {into}{here}.{} You check it under Waiting on you.", then_sentence(l)),
+        _ => format!("Its changes are added to {into}{here}.{} You check it under Waiting on you.", then_sentence(l, onto)),
     }
 }
 
@@ -340,7 +356,10 @@ mod tests {
         assert_eq!(goes_line(&g, ""), "Then into the project, and to GitHub.");
         g.after = "command";
         g.after_steps = vec!["[Deploy] ./deploy.sh".into()];
-        assert_eq!(goes_line(&g, "web"), "Then into the project's web branch, then deploys, and to GitHub.");
+        assert_eq!(goes_line(&g, ""), "Then into the project, then deploys, and to GitHub.");
+        // On another branch nothing after landing runs and nothing is pushed (#1340).
+        assert_eq!(goes_line(&g, "web"), "Then into the project's web branch. Nothing goes to GitHub.");
+        assert_eq!(done_answer(&g, "web", ""), "Its changes are added to your project's web branch. Nothing runs after it on web: steps after landing run only for work added to main. You check it under Waiting on you.");
         let mut n = defaults(Place::Repo);
         n.push = "never";
         assert_eq!(check_line(&n), "Not checked before it goes in.");
