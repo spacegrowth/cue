@@ -48,6 +48,14 @@ Object.assign(ctx, {
 const plain = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
 const eq = (a, b, why) => assert.deepStrictEqual(plain(a), plain(b), why);
 const noTitle = (html) => html.replace(/ title="[^"]*"/g, "");
+// A send to a session says when Send was pressed (the timing log's first step, src-tauri/src/send_timing.rs): `f` runs
+// with the window's clock held at PRESSED, so the call it makes has that time.
+const PRESSED = 1700000000123;
+async function pressedAt(f) {
+  const real = ctx.Date;
+  ctx.Date = class extends real { static now() { return PRESSED; } };
+  try { return await f(); } finally { ctx.Date = real; }
+}
 const D = (key, text, images = []) => { ctx.drafts[key] = { text, choices: {}, images }; };
 const PIC = { name: "a.png", mime: "image/png", data: "data:image/png;base64,AA", path: "/tmp/a.png" };
 
@@ -269,10 +277,10 @@ assert.strictEqual(c._pinTop, 1000);
   reset();
   D("s:S", "  look  ", [PIC]);
   let seen = null;
-  const r = await ctx.boxSend({ sid: "S" }, "s:S", { call: (t, im) => { seen = ctx.drafts["s:S"]; return ctx.boxToSession("S", { about: "About #7 (x): ", now: true })(t, im); } });
+  const r = await pressedAt(() => ctx.boxSend({ sid: "S" }, "s:S", { call: (t, im) => { seen = ctx.drafts["s:S"]; return ctx.boxToSession("S", { about: "About #7 (x): ", now: true })(t, im); } }));
   eq(r, { ok: true, result: "sent via tmux" });
   assert.strictEqual(seen, undefined, "the box is empty while it goes");
-  eq(calls, [["send_to_session", { sessionId: "S", text: "About #7 (x): look", images: [{ name: PIC.name, mime: PIC.mime, data: PIC.data }], now: true }]]);
+  eq(calls, [["send_to_session", { sessionId: "S", text: "About #7 (x): look", images: [{ name: PIC.name, mime: PIC.mime, data: PIC.data }], now: true, pressedMs: PRESSED }]]);
   assert.strictEqual(draws, 1, "drawn once before it goes");
 
   // Didn't go: back in the box, ahead of what was typed since; a toast says why.
@@ -336,8 +344,8 @@ assert.strictEqual(c._pinTop, 1000);
   // Sent: shown in the chat while it goes, at the chat's end; "via" once it went.
   reset(); did.length = 0;
   D("s:S", "hello", [PIC]);
-  eq(await ctx.sendTo("S", true), { ok: true, result: "sent via tmux" });
-  eq([calls[0], ctx.outbox.at(-1).via, did, ctx.drafts["s:S"]], [["send_to_session", { sessionId: "S", text: "hello", images: [{ name: PIC.name, mime: PIC.mime, data: PIC.data }], now: true }], "tmux", [["end", 1], ["sent", "hello", 1, "sent via tmux"]], undefined], "sendTo");
+  eq(await pressedAt(() => ctx.sendTo("S", true)), { ok: true, result: "sent via tmux" });
+  eq([calls[0], ctx.outbox.at(-1).via, did, ctx.drafts["s:S"]], [["send_to_session", { sessionId: "S", text: "hello", images: [{ name: PIC.name, mime: PIC.mime, data: PIC.data }], now: true, pressedMs: PRESSED }], "tmux", [["end", 1], ["sent", "hello", 1, "sent via tmux"]], undefined], "sendTo");
   // Didn't go: out of the chat, back in the box with its pictures, ahead of what's typed since.
   reset(); ctx.outbox.length = 0;
   D("s:S", "again", [PIC]);
@@ -454,8 +462,8 @@ assert.strictEqual(c._pinTop, 1000);
   eq([hp.failed, calls.length, toasts], ["x", 0, ["It's asking you something first. Answer that, then send."]], "a holder retry held");
   ctx.sessions.H.state = "working";
   D(itemKey, "mine");
-  await ctx.deskMsgRetry(20, 5);
-  eq([hp.failed, calls[0], ctx.drafts[itemKey].text, ctx.drafts["retry:20:5"]], [null, ["send_to_session", { sessionId: "H", text: "About #20 (Tidy): hi", images: [], now: false }], "mine", undefined], "a holder retry");
+  await pressedAt(() => ctx.deskMsgRetry(20, 5));
+  eq([hp.failed, calls[0], ctx.drafts[itemKey].text, ctx.drafts["retry:20:5"]], [null, ["send_to_session", { sessionId: "H", text: "About #20 (Tidy): hi", images: [], now: false, pressedMs: PRESSED }], "mine", undefined], "a holder retry");
 
   // ---- btw and a forward (chat/send.js askBtw, sheets.js sendForward, on boxSend since step 3d) ----
   // btw: asked at once in its panel (the box emptied), then its answer; no guards, the session is never written to.

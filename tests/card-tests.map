@@ -209,4 +209,5 @@ src-tauri/src/terminal/**                      rust typing typing_edges typing_f
 src-tauri/src/machines/**                      rust machines machine_stream
 src-tauri/src/notify/**                        rust notifications
 src-tauri/src/uploads.rs                       rust uploads
+src-tauri/src/send_timing.rs                   rust hub::send:: locking::lint::
 src-tauri/src/voice/**                         rust
