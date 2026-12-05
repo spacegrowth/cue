@@ -31,6 +31,8 @@ impl Copier {
         match self {
             Copier::Host(id) => crate::hosted::tail_stop(&id),
             Copier::Ssh(mut ch) => {
+                // Its input closed first: the machine's end of it sees that and ends its `tail` (see `follow_script`).
+                drop(ch.stdin.take());
                 let _ = ch.kill();
                 let _ = ch.wait();
             }
@@ -231,8 +233,27 @@ fn start(m: &Machine, remote: &str, path: &PathBuf) -> Result<Copier, String> {
         return Ok(Copier::Host(id));
     }
     let out = std::fs::File::create(path).map_err(|e| e.to_string())?;
-    let script = format!("{MARK}\nexec tail -c +1 -F {}", machines::shq(remote));
-    machines::stream_command(&m.host, &script).stdout(out).spawn().map(Copier::Ssh).map_err(|e| e.to_string())
+    spawn_follow(m, remote, 1, out)
+}
+
+/// What a copy over SSH runs on the machine: `remote` from byte `from` (counted from 1) as it's written, for as long
+/// as Cue's end of the connection is there. A plain `tail -F` lived on after it: ssh without a terminal sends the
+/// machine nothing when it's ended or its connection drops, and a `tail` on a file nobody writes to again never
+/// finds out (thousands were left to launchd that way, a few days' worth). So the `tail` runs beside a `cat` of the
+/// input Cue holds open, which ends when that input closes (the copy ended, Cue quit or crashed, or the connection
+/// went), and the `tail` is ended with it; a hangup or kill of the script ends it too (the `cat` waited on, not run in
+/// front: a shell holds a signal's trap until what runs in front ends).
+fn follow_script(remote: &str, from: u64) -> String {
+    format!(
+        "{MARK}\ntail -c +{from} -F {} </dev/null & t=$!\ncat <&0 >/dev/null & c=$!\ntrap 'kill $t $c 2>/dev/null' EXIT\ntrap 'exit 0' HUP INT TERM PIPE\nwait $c\n",
+        machines::shq(remote)
+    )
+}
+
+/// A copy over an SSH session of its own: `remote` from byte `from` into `out`, its input held open by Cue for as
+/// long as the copy should run (see `follow_script`).
+fn spawn_follow(m: &Machine, remote: &str, from: u64, out: std::fs::File) -> Result<Copier, String> {
+    machines::stream_command(&m.host, &follow_script(remote, from)).stdin(std::process::Stdio::piped()).stdout(out).spawn().map(Copier::Ssh).map_err(|e| e.to_string())
 }
 
 /// Like `start`, but keeps what an earlier copy of `remote` got and copies on from there: a background agent its
@@ -247,8 +268,7 @@ fn start_after(m: &Machine, remote: &str, path: &PathBuf) -> Result<Copier, Stri
         return Ok(Copier::Host(id));
     }
     let out = std::fs::OpenOptions::new().append(true).open(path).map_err(|e| e.to_string())?;
-    let script = format!("{MARK}\nexec tail -c +{} -F {}", have + 1, machines::shq(remote));
-    machines::stream_command(&m.host, &script).stdout(out).spawn().map(Copier::Ssh).map_err(|e| e.to_string())
+    spawn_follow(m, remote, have + 1, out)
 }
 
 /// Machine `m`'s host can be reached now (Cue connected to it): its copies running over SSH sessions of their own
@@ -351,6 +371,101 @@ mod tests {
         assert!(task_paths("/nowhere/abc.jsonl", "b1").is_none(), "a log on this Mac: nothing to copy");
         assert!(task_paths("/nowhere/abc.jsonl", "../x").is_none());
         assert!(copy_task("/nowhere/abc.jsonl", "b1", "/tmp/x.output").is_none());
+    }
+
+    /// The pids of `tail`s following `file`, on this Mac.
+    fn tails_of(file: &Path) -> Vec<i32> {
+        let out = std::process::Command::new("/bin/ps").args(["-axo", "pid=,ppid=,command="]).output().unwrap();
+        let f = file.to_string_lossy();
+        String::from_utf8_lossy(&out.stdout).lines().filter_map(machines::ps_line).filter(|(_, _, c)| c.starts_with("tail ") && c.contains(&*f)).map(|(p, _, _)| p).collect()
+    }
+
+    fn until_no_tail(file: &Path, what: &str) {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !tails_of(file).is_empty() {
+            assert!(std::time::Instant::now() < end, "{what}: a tail still follows {file:?}");
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+
+    fn until_text(file: &Path, want: &str) {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while std::fs::read_to_string(file).unwrap_or_default() != want {
+            assert!(std::time::Instant::now() < end, "never got {want:?} in {file:?}");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("cue-follow-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// #1363: what a copy runs on the machine, run as sshd runs it there (no terminal, nothing signalled when the
+    /// connection goes, only its input closed): the `tail` ends with it instead of being left to launchd.
+    #[test]
+    fn a_copy_on_the_machine_ends_its_tail_when_the_connection_goes() {
+        use std::process::{Command, Stdio};
+        let dir = scratch("drop");
+        let (remote, out) = (dir.join("there.output"), dir.join("here.output"));
+        std::fs::write(&remote, "one\n").unwrap();
+        let mut sh = Command::new("/bin/sh").args(["-c", &follow_script(remote.to_str().unwrap(), 1)]).stdin(Stdio::piped()).stdout(std::fs::File::create(&out).unwrap()).spawn().unwrap();
+        until_text(&out, "one\n");
+        assert_eq!(tails_of(&remote).len(), 1, "it follows the file while connected");
+        // The connection drops (or Cue ends the copy): sshd closes the script's input, and that's all.
+        drop(sh.stdin.take());
+        until_no_tail(&remote, "connection gone");
+        let _ = sh.wait();
+
+        // Hung up or ended instead (a server that does signal): the same.
+        let remote2 = dir.join("there2.output");
+        std::fs::write(&remote2, "x\n").unwrap();
+        let mut sh = Command::new("/bin/sh").args(["-c", &follow_script(remote2.to_str().unwrap(), 1)]).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while tails_of(&remote2).is_empty() {
+            assert!(std::time::Instant::now() < end, "never started");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        unsafe { libc::kill(sh.id() as i32, libc::SIGHUP) };
+        until_no_tail(&remote2, "hung up");
+        let _ = sh.wait();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// #1363, through Cue's own copy: started, copying as the file is written, then ended (its session or task done):
+    /// no `tail` is left on the machine, though ssh (as the real one does) passes the machine no signal when it's
+    /// killed. The stand-in ssh runs the script apart from itself, its input the one ssh was given, as sshd would.
+    #[test]
+    fn an_ended_copy_leaves_no_tail_on_the_machine() {
+        let ssh = crate::testing::FakeSsh::new();
+        ssh.through("#!/bin/sh\nwhile [ $# -gt 0 ] && [ \"$1\" != -T ]; do shift; done\nHOME=\"$(dirname \"$0\")\" SHELL=/bin/sh /bin/sh -c \"$3\" <&0 &\nwait\n");
+        let dir = scratch("end");
+        let (remote, local) = (dir.join("task.output"), dir.join("copy").join("task.output"));
+        std::fs::write(&remote, "one\n").unwrap();
+        let m = Machine { name: "box".into(), host: "box".into(), label: String::new() };
+        let copier = start(&m, remote.to_str().unwrap(), &local).unwrap();
+        until_text(&local, "one\n");
+        std::io::Write::write_all(&mut std::fs::OpenOptions::new().append(true).open(&remote).unwrap(), b"two\n").unwrap();
+        until_text(&local, "one\ntwo\n");
+        assert_eq!(tails_of(&remote).len(), 1);
+        copier.end();
+        until_no_tail(&remote, "copy ended");
+
+        // Gone on from where it was (a background agent messaged again), then its ssh gone for good with Cue holding
+        // on to nothing: the same.
+        let copier = start_after(&m, remote.to_str().unwrap(), &local).unwrap();
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while tails_of(&remote).is_empty() {
+            assert!(std::time::Instant::now() < end, "never went on");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        drop(copier);
+        until_no_tail(&remote, "copy dropped");
+        assert_eq!(std::fs::read_to_string(&local).unwrap(), "one\ntwo\n", "nothing doubled going on");
+        drop(ssh);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
