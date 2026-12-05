@@ -8,6 +8,8 @@ mod calls;
 pub use calls::{call_words, dispatch_call};
 mod finish;
 pub use finish::{first_error_lines, BusyFile, CommitWait, Finish, Ran};
+mod landing;
+pub use landing::Landing;
 
 pub use super::copies::{CopyOn, InRepo, ItemTree, KeptTree, OnMachine, RemoteWork, StartFull};
 
@@ -254,6 +256,10 @@ pub struct DeskItem {
     /// built and installed with it (desk/hub/landing/finish.rs). Kept once it's to check, so Looks right only closes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finish: Option<Finish>,
+    /// How it lands, worked out once as it said DONE (#1333, desk/hub/landing/answer.rs): its landing's steps read
+    /// this, so a change to its Desk's settings meanwhile applies to items that finish afterwards. Saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landing: Option<Landing>,
     /// The Desk lead said DONE on it for you (you told it it's done) while it was finishing or to check: closed as
     /// Looks right would, at once when it's to check, else as soon as its finishing brings it there (desk/hub/turn/said.rs
     /// lead_done, #337). Saved, so an install's restart keeps it.

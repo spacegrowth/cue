@@ -87,6 +87,8 @@ impl Hub {
         let Some(fin) = at else { return Err("It isn't stopped on a question".into()) };
         let now = now_ms();
         let install = stopped_install(&fin.step) && !fin.repo.is_empty();
+        // How it lands, worked out again (#1333): a retry is often after you changed the step that stopped it.
+        self.landing_work_out(id);
         // Landed already and stopped after (its push or a step after landing, #1127): it carries on from there, its
         // commit not made again and the steps that passed not run again.
         if !install && !fin.repo.is_empty() && fin.step == "after_failed" {

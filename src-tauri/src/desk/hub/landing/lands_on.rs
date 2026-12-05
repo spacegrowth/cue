@@ -312,7 +312,8 @@ exit 0"#,
         self.link_git(&relay, &["fetch", "-q", "--no-tags", &from, &format!("+refs/heads/{}:{kept}", r.branch)]).map_err(|e| format!("Cue couldn't read {} on {}: {e}", r.branch, shown(&r.machine)))?;
         let to = url_of(&p.machine, &p.folder)?;
         self.link_git(&relay, &["push", "-q", "--no-verify", &to, &format!("+{kept}:{}", item_ref(id))]).map_err(|e| format!("Cue couldn't send its work to {}: {e}", shown(&p.machine)))?;
-        let l = crate::desk::lands::lands_of_way(&it.project, "", &it.way);
+        // As its answer at DONE says (#1333).
+        let l = self.item_landing(id, &it.project, "", &it.way);
         let plain = |on: bool, steps: &[String]| -> Vec<String> { if on { steps.iter().filter(|s| !crate::desk::lands::app_step(s)).cloned().collect() } else { vec![] } };
         let check = plain(l.check == "command", &l.check_steps);
         // Gathered for Install now (#1264): none run as it lands.

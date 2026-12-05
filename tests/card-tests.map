@@ -143,6 +143,8 @@ set holds   = desk_hold_check desk_code_holds desk_held
 src-tauri/src/desk/hub/landing/mod.rs          rust @land @install @copies
 src-tauri/src/desk/hub/landing/git.rs          rust @land @install @copies
 src-tauri/src/desk/hub/landing/finish.rs       rust @land
+src-tauri/src/desk/hub/landing/answer.rs       rust @land @install
+src-tauri/src/desk/model/landing.rs            rust @land @install
 src-tauri/src/desk/hub/landing/full_run.rs     rust desk_full_run desk_install_passed
 src-tauri/src/desk/hub/landing/full_run_kit.rs rust desk_full_run desk_install_passed
 src-tauri/src/desk/hub/landing/full_run_script.rs rust

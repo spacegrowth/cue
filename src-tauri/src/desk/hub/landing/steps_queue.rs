@@ -32,7 +32,7 @@ impl Hub {
     /// Item `id`, on main at `head` in `top` ("" when its Desk lands on another machine), its project `project` and
     /// way `way`: waiting under Waiting to install when its Desk's steps after landing wait for Install now. True when so.
     pub(crate) fn finish_steps_queue(&self, id: &str, project: &str, way: &str, top: &str, head: &str) -> bool {
-        if !crate::desk::lands::lands_of_way(project, top, way).queues_steps() {
+        if !self.item_landing(id, project, top, way).queues_steps() {
             return false;
         }
         let now = now_ms();
@@ -99,34 +99,37 @@ impl Hub {
         }
     }
 
-    /// The run itself: items `ids` of Desk `desk` (marked running), grouped by their folder and way, each group's
-    /// steps run once, here or on the machine the Desk lands on.
+    /// The run itself: items `ids` of Desk `desk` (marked running), grouped by their folder and the steps each item's
+    /// answer at its DONE says (#1333; else its way's, as set now), each group's steps run once, here or on the
+    /// machine the Desk lands on.
     fn steps_run(&self, desk: &str, ids: &[String]) {
         let items: Vec<DeskItem> = self.read(|st| ids.iter().filter_map(|id| st.desk.item(id)).filter(|i| i.finish.as_ref().is_some_and(|f| f.steps_wait && f.step == "installing")).cloned().collect());
-        let mut groups: Vec<((String, String), Vec<String>)> = vec![];
+        let mut groups: Vec<((String, Vec<String>), Vec<String>)> = vec![];
         for it in &items {
-            let key = (it.finish.as_ref().map(|f| f.repo.clone()).unwrap_or_default(), it.way.clone());
+            let repo = it.finish.as_ref().map(|f| f.repo.clone()).unwrap_or_default();
+            let steps = self.item_landing(&it.id, desk, &repo, &it.way).plain_after();
+            let key = (repo, steps);
             match groups.iter_mut().find(|(k, _)| *k == key) {
                 Some((_, g)) => g.push(it.id.clone()),
                 None => groups.push((key, vec![it.id.clone()])),
             }
         }
-        for ((repo, way), group) in groups {
-            self.steps_run_group(desk, &repo, &way, &group);
+        for ((repo, steps), group) in groups {
+            self.steps_run_group(desk, &repo, &steps, &group);
         }
     }
 
-    /// One group's run: in `repo` on this Mac, or ("" repo) in the project's folder on the machine `desk` lands on.
-    fn steps_run_group(&self, desk: &str, repo: &str, way: &str, ids: &[String]) {
-        let steps = crate::desk::lands::lands_of_way(desk, repo, way).plain_after();
+    /// One group's run of `steps`: in `repo` on this Mac, or ("" repo) in the project's folder on the machine `desk`
+    /// lands on.
+    fn steps_run_group(&self, desk: &str, repo: &str, steps: &[String], ids: &[String]) {
         if repo.is_empty() {
             let ran = match self.landing_place(desk) {
-                Ok(p) if !p.machine.is_empty() => run_there(&p.machine, &p.folder, &steps),
+                Ok(p) if !p.machine.is_empty() => run_there(&p.machine, &p.folder, steps),
                 Ok(_) => Err("Cue can't tell which folder its steps run in".to_string()),
                 Err(e) => Err(e),
             };
             return match ran {
-                Ok(r) => self.steps_ran(ids, &steps, r, "after"),
+                Ok(r) => self.steps_ran(ids, steps, r, "after"),
                 Err(e) => {
                     for id in ids {
                         self.finish_ask(id, "after", &format!("It's on main, but its steps after landing didn't run: {e}"), "");
@@ -143,13 +146,13 @@ impl Hub {
         let running = Claim::take(self, &crate::desk::hub::landing::in_place::steps_key(repo));
         drop(guard);
         let live: Vec<_> = ids.iter().map(|id| crate::desk::hub::landing::now_line::Steps::begin(self, desk, id, "after", steps.first().map(String::as_str).unwrap_or(""))).collect();
-        let ran = crate::desk::lands::run_steps_seen(repo, &steps, &|s| live.iter().for_each(|l| l.at(s)));
+        let ran = crate::desk::lands::run_steps_seen(repo, steps, &|s| live.iter().for_each(|l| l.at(s)));
         drop(live);
         let r = match ran {
             Ok(()) => Ran::Passed,
             Err(e) => Ran::Failed { name: e.step, cmd: e.cmd, why: e.why, said: e.said },
         };
-        self.steps_ran(ids, &steps, r, "after_failed");
+        self.steps_ran(ids, steps, r, "after_failed");
         if running.is_some() {
             drop(running);
             let _ = self.desk_trees_free(repo);

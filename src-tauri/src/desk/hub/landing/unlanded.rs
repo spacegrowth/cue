@@ -56,11 +56,12 @@ pub(crate) fn lines_of<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<Stri
     out
 }
 
-/// Item `it`'s lines besides main (`lines_of`): its Desk's branch for finished work as set now, the one its copy lands
-/// on, and the one it says it was committed on.
+/// Item `it`'s lines besides main (`lines_of`): its Desk's branch for finished work as set now, the one its answer at
+/// DONE named (#1333), the one its copy lands on, and the one it says it was committed on.
 pub(crate) fn item_lines(it: &DeskItem) -> Vec<String> {
     let desk = crate::desk::lands::onto_of(crate::desk::hub::landing::other_repo::lands_project(it));
-    lines_of([desk.as_str(), it.tree.as_ref().map_or("", |t| t.onto.as_str()), it.committed_on.as_str()])
+    let answer = it.landing.as_ref().map_or("", |a| a.onto.as_str());
+    lines_of([desk.as_str(), answer, it.tree.as_ref().map_or("", |t| t.onto.as_str()), it.committed_on.as_str()])
 }
 
 /// Where landed work of `repo` can be: its main line (as `main_ref` names it: a main checkout switched to a side

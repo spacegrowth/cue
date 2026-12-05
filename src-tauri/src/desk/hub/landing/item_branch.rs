@@ -88,15 +88,17 @@ impl Hub {
         }
     }
 
-    /// Item `id`'s copy `t` as it lands: on its Desk's branch for finished work as set now (#1221). The setting changed
-    /// after its copy was made (main to a branch, a branch to main or another), so it goes where the Desk says now,
+    /// Item `id`'s copy `t` as it lands: on its Desk's branch for finished work as its DONE found it (#1221, #1333). The
+    /// setting changed after its copy was made (main to a branch, a branch to main or another), so it goes where the
+    /// Desk said then,
     /// brought up to that line from where it started, as any landing is; saved, so a landing tried again goes there too.
     /// A copy on a branch the lead named, in the project's own folder, on another machine, or of the add-on keeps its own.
     pub(super) fn land_follows_desk(&self, id: &str, it: &DeskItem, t: ItemTree) -> ItemTree {
         if t.keep || t.in_place || it.remote.is_some() || !t.addon_of.is_empty() {
             return t;
         }
-        let now = crate::desk::lands::onto_of(crate::desk::hub::landing::other_repo::lands_project(it));
+        // Where its answer at DONE says (#1333), else the Desk's branch as set now.
+        let now = self.item_onto(id, crate::desk::hub::landing::other_repo::lands_project(it));
         if now == t.onto {
             return t;
         }

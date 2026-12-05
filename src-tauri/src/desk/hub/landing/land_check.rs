@@ -46,7 +46,7 @@ impl Hub {
     /// its holder before anything is run or reaches main (true).
     fn land_scripts_missing(&self, id: &str, it: &DeskItem, t: &ItemTree, squash: &str) -> bool {
         let way = self.read(|st| st.desk.item(id).map(|i| i.way.clone())).unwrap_or_default();
-        let l = crate::desk::lands::lands_of_way(crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &way);
+        let l = self.item_landing(id, crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &way);
         let Some(why) = crate::desk::lands_plan::missing_on(&l, &t.repo, squash) else { return false };
         self.desk_land_back(it, &why, "check_failed", &why);
         true
@@ -58,7 +58,7 @@ impl Hub {
         // The check of the way it lands by (desk/ways.rs), kept on its finish so the item says which.
         self.finish_way(id);
         let way = self.read(|st| st.desk.item(id).map(|i| i.way.clone())).unwrap_or_default();
-        let kind = crate::desk::lands::check_of_way(crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &way);
+        let kind = self.item_check(id, crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &way);
         let first = match &kind {
             Check::Steps(steps) => steps.first().cloned().unwrap_or_default(),
             _ => String::new(),

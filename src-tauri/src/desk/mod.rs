@@ -38,7 +38,7 @@ pub mod state;
 pub(crate) mod unpark_said;
 
 pub use installer::{InstallStatus, Installer};
-pub use model::{first_error_lines, Act, BusyFile, CommitWait, Desk, DeskDecision, DeskItem, Finish, Ran, Holder, ItemTree, CopyOn, InRepo, KeptTree, OnMachine, RemoteWork, Lead, StartFull, Stint, Waiting};
+pub use model::{first_error_lines, Act, BusyFile, CommitWait, Desk, DeskDecision, DeskItem, Finish, Landing, Ran, Holder, ItemTree, CopyOn, InRepo, KeptTree, OnMachine, RemoteWork, Lead, StartFull, Stint, Waiting};
 
 /// `text` without the `<desk …>…</desk>` block a message to a lead starts with (lead/send.rs `desk_message`): the words
 /// you sent it. `text` itself when it has none.
