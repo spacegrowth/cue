@@ -415,7 +415,9 @@ const leadThread = (cue, msgs) => cue.change((st, msgs) => {
 }, msgs);
 const leadActivity = (page) => page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
 
-test("Cue's reply to the lead's own line (answer) between two of the lead's answers: Activity's; neither answer gets it as a header or leaves", async ({ page, cue }) => {
+// #1338: the lead takes Cue's answer to its line as a turn of its own, so the reply after it answers Cue, not you:
+// Activity's, under that answer. Its answer to you stays, with no quiet line of Cue's over it.
+test("Cue's reply to the lead's own line (answer) between two of the lead's replies: Activity's, with the reply that took it; the answer to you stays", async ({ page, cue }) => {
   await cue.open("desk");
   await noEarlier(cue);
   const refused = "Reply #869: note not sent: nobody holds it yet; route it first.";
@@ -428,13 +430,13 @@ test("Cue's reply to the lead's own line (answer) between two of the lead's answ
   await openDesk(page);
   const chat = page.locator(".dk-chat");
   await expect(chat.locator(".cv-agent", { hasText: "#869 needs a holder" })).toHaveCount(1);
-  await expect(chat.locator(".cv-agent", { hasText: "#d3 goes once #d2 lands" })).toHaveCount(1);
+  await expect(chat.locator(".cv-agent", { hasText: "#d3 goes once #d2 lands" })).toHaveCount(0);
   await expect(chat).not.toContainText("note not sent");
   await expect(chat.locator(".dk-quiet, .cue-quiet, .dk-cue")).toHaveCount(0);
   await leadActivity(page);
   const row = page.locator(".dk-moves .dk-mv", { hasText: "#869" }).filter({ hasText: "Cue" });
   await expect(row.first()).toBeVisible();
-  await expect(page.locator(".dk-moves .dk-ans", { hasText: "#d3 goes once" })).toHaveCount(0);
+  await expect(page.locator(".dk-moves .dk-mv", { hasText: "note not sent" }).locator(".dk-ans", { hasText: "#d3 goes once" })).toHaveCount(1);
 });
 
 test("two lead replies to one Cue notice: both in Activity under it, in order; nothing in the chat", async ({ page, cue }) => {
@@ -513,8 +515,8 @@ for (const kind of ["answer", "peer"]) {
     ]);
     await openDesk(page);
     const chat = page.locator(".dk-chat");
-    // An answer starts no turn: the lead's next reply stays (an old band-marked one started a turn of Cue's, Activity's).
-    await expect(chat.locator(".cv-agent", { hasText: "#d3 goes once #d2 lands" })).toHaveCount(kind === "answer" ? 1 : 0);
+    // The lead's reply after it took only Cue's message (#1338), an answer or an old band-marked one: Activity's.
+    await expect(chat.locator(".cv-agent", { hasText: "#d3 goes once #d2 lands" })).toHaveCount(0);
     await expect(chat.locator(".cv-agent", { hasText: "Let me see the whole Desk" })).toHaveCount(1);
     await expect(chat).not.toContainText("Your whole Desk block");
     await expect(chat.locator(".cue-quiet, .dk-cue")).toHaveCount(0);

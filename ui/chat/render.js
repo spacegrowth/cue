@@ -212,7 +212,8 @@ function dkTurnLeft(sid, ex, rows, t, lead) {
   if (!replies.length && !lead) return false;
   // Its turn by its first reply (the thread's copy of what started it can be stamped a moment after the step feed's);
   // no reply yet, the newest messages.
-  const from = chatTurnOf(ex, replies[0] ?? ex.length);
+  // The lead's, paired as it takes them (chat/who.js chatLeadTurns, #1338): a reply's own turn, or what it takes next.
+  const from = lead ? (replies.length ? chatLeadTurns(ex).at.get(replies[0])?.turn || [] : chatLeadTurns(ex).next) : chatTurnOf(ex, replies[0] ?? ex.length);
   const left = (n) => !rows[n] || dkRow(rows[n]);
   return from.length > 0 && from.every(left) && replies.every(left);
 }
@@ -288,7 +289,9 @@ function chatHtml(it, s, harness, paged = false, page = null) {
   const hides = !dkChat ? fold?.hides : (at, t) => !!fold?.hides?.(at) || (!!t && dkTurnLeft(sid, ex, msgRows, t, !!page?.lines));
   const drawn = withSteps(stepsOf, s, ex, msgRows, chose.concat(ran, restarts, page?.extra || [], fold?.rows || [], chatWaitRows(s, page, K)), hides, page?.say);
   const folded = dkChat ? dkFoldRows(drawn) : drawn;
-  const rows = turnHeads(pickLast(folded), harness, it?.machine || s?.machine);
+  // The Desk lead's chat (#1338): its replies with nothing of yours between them under one head, which names the lead.
+  const lead = !!page?.lines && typeof dkLeadWho === "function" ? dkLeadWho(s) : "";
+  const rows = turnHeads(pickLast(folded), harness, it?.machine || s?.machine, lead);
   // …so a page of Cue's log can be all the Desk's (a run of its updates and the lead's answers to them, as after an
   // install, #869) and draw nothing: the chat loads the next page by itself until enough of the conversation shows,
   // and says Loading earlier messages… meanwhile, never "No messages yet" over messages still in the log.
@@ -303,8 +306,11 @@ function chatHtml(it, s, harness, paged = false, page = null) {
  *  turn). A turn: the first block of its steps (data-key "t:<ms>:-Infinity"), or steps or a reply after anything else,
  *  and the steps and replies right after it; a reply straight after a reply starts one too (no steps drawn). The line
  *  says its first reply's head (with how long the turn took, from whichever reply has it), else when its steps began.
- *  `rows`: chatHtml's, in order; anything else (your bubble, an ask, Cue's line) ends a turn. */
-function turnHeads(rows, harness, machine) {
+ *  `rows`: chatHtml's, in order; anything else (your bubble, an ask, Cue's line) ends a turn.
+ *  `lead`: the Desk lead's name, in its chat (#1338): the head says it, not "Claude Code", and its replies and steps
+ *  run on under one head until something else in the chat (your message) comes between them: its turns on Cue's
+ *  notices are in Activity, so the replies left are one conversation with you. */
+function turnHeads(rows, harness, machine, lead = "") {
   const tag = (h) => /^\s*<div\b[^>]*>/.exec(h || "")?.[0] || "";
   const kind = (h) => { const t = tag(h); return /\bclass="stx\b/.test(t) ? "steps" : /\bclass="[^"]*\bmg-agent\b/.test(t) ? "reply" : ""; };
   const HEAD = /<div class="mg-h">([\s\S]*?)<\/div>/;
@@ -318,6 +324,7 @@ function turnHeads(rows, harness, machine) {
     const told = inners.map((x) => x.indexOf(' · <span class="told-meta">')).findIndex((i) => i >= 0);
     let inner = inners.length ? inners[0] : mgAgentHead(harness, machine, run.at);
     if (told > 0) inner += inners[told].slice(inners[told].indexOf(' · <span class="told-meta">'));
+    if (lead) inner = inner.replace(/<span class="mg-who">[^<]*<\/span>/, `<span class="mg-who">${esc(lead)}</span>`);
     const k = /\bdata-key="([^"]*)"/.exec(tag(run.rows[0]))?.[1] || String(run.at);
     out.push(`<div class="mg-th" data-key="th:${esc(k)}">${inner}</div>`, ...body);
     run = null;
@@ -327,7 +334,7 @@ function turnHeads(rows, harness, machine) {
     const k = kind(h);
     if (!k) { flush(); out.push(h); continue; }
     const first = k === "steps" && /\bdata-key="t:\d+:-Infinity"/.test(tag(h));
-    if (run && !first && !(k === "reply" && run.last === "reply")) { run.rows.push(h); run.last = k; continue; }
+    if (run && (lead || (!first && !(k === "reply" && run.last === "reply")))) { run.rows.push(h); run.last = k; continue; }
     flush();
     run = { rows: [h], last: k, at: Number(/\bdata-(?:key="t:|at=")(\d+)/.exec(tag(h))?.[1]) || now() };
   }
