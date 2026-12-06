@@ -166,8 +166,17 @@ fn a_commit_that_doesnt_build_is_never_installed_and_the_later_one_that_builds_i
     assert_eq!(built(&s.fake), vec![s.footer.clone()], "what passed, not {} that doesn't build", s.rail);
     assert_eq!(at(&w, &s.project, "Rail"), ("queued".into(), FULL_RUN_WAIT.into(), s.rail.clone()));
     installed(&w, &s.fake, &s.footer);
-    // The rest of it lands, and that commit builds and passes: the install takes it, Rail with it.
-    let (_, _, rest) = one_more(&w, &s.dir, &s.project, "Rail, the rest", "by_builder.txt");
+    // The rest of it lands, and that commit builds and passes: the install takes it, Rail with it. Main is closed
+    // while it doesn't build (#1380): the fix waits till the lead puts it first.
+    let (fix, fh) = super::desk_spec_copies::another(&w, &s.project, "Rail, the rest");
+    std::fs::write(super::desk_spec_copies::copy_of(&w, &s.project, "Rail, the rest").join("by_builder.txt"), "x\n").unwrap();
+    super::desk_commit::ends(&w, &fh, &format!("Fixed.\nDONE: #{fix}"));
+    let wait = item(&w, &s.project, "Rail, the rest")["finish"]["wait"].as_str().unwrap_or_default().to_string();
+    assert!(wait.starts_with(crate::desk::hub::landing::main_closed::MAIN_CLOSED), "{wait}");
+    w.hub().write(|st| st.desk.item_mut(&fix).unwrap().finish.as_mut().unwrap().first = 1);
+    tick(&w);
+    assert_eq!(super::desk_spec_copies::subject(&s.dir, "HEAD"), format!("Rail, the rest (#{fix})"));
+    let rest = super::desk_spec_copies::head(&s.dir);
     s.runner.ends_with(passed());
     looks(&w);
     w.advance(31 * 60_000);

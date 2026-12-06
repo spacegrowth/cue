@@ -8,6 +8,9 @@ use crate::desk::{DeskItem, Finish, InstallStatus, Installer};
 /// How much of an install's log an item keeps (lines, from its end).
 const LOG_LINES: usize = 40;
 
+/// Cue's code check as a step of a landing's check, as scripts/full-run.sh runs it.
+pub(crate) const CODE_CHECK: &str = "[Code check] cd src-tauri && cargo run -q -p xtask -- check";
+
 /// The app's own installer: self_install.rs.
 struct AppInstaller;
 
@@ -41,6 +44,16 @@ impl Installer for AppInstaller {
     fn builds(&self, repo: &str, commit: &str) -> Option<Result<(), String>> {
         let steps = [crate::desk::hub::landing::partial_build::cue_build(repo)];
         (crate::desk::hub::lead::checks::builds_this_cue(repo) && crate::desk::hub::landing::partial_build::cue_buildable(repo)).then(|| crate::desk::hub::landing::tree_files::check_steps_on(repo, commit, &steps, &|_| {}).map_err(|e| format!("{}\n{}", e.why, e.said).trim().to_string()))
+    }
+
+    /// Cue's own source (#1380): its Rust built and its code check (the code inventory, the size limits, the rules
+    /// scripts/full-run.sh's "code check" step runs), so a landing never leaves main unbuilt or failing that check.
+    fn quick(&self, repo: &str) -> Vec<String> {
+        if !(crate::desk::hub::lead::checks::builds_this_cue(repo) && crate::desk::hub::landing::partial_build::cue_buildable(repo)) {
+            return Vec::new();
+        }
+        // Named apart from a project step called "Build": a step that passed on this tree isn't run again (#1127).
+        vec![crate::desk::hub::landing::partial_build::cue_build(repo).replacen("[Build]", "[Build check]", 1), CODE_CHECK.to_string()]
     }
 
     /// Cue's own repository is checked before a landing (the step 1 check, docs/desk-landing-design.md part 7): its

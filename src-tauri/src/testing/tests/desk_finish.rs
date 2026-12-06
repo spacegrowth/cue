@@ -25,6 +25,8 @@ pub(super) struct Fake {
     /// What a build of a commit says (#1254; None: no build known), and the commits it was asked to build.
     pub(super) build: Mutex<Option<Result<(), String>>>,
     pub(super) built: Mutex<Vec<String>>,
+    /// The quick checks every landing runs after its project's own (#1380; none unless a test sets them).
+    pub(super) quick: Mutex<Vec<String>>,
 }
 
 impl Installer for Fake {
@@ -54,6 +56,10 @@ impl Installer for Fake {
     fn builds(&self, _repo: &str, commit: &str) -> Option<Result<(), String>> {
         crate::locking::lock(&self.built, "fake installer built").push(commit.into());
         crate::locking::lock(&self.build, "fake installer build").clone()
+    }
+
+    fn quick(&self, _repo: &str) -> Vec<String> {
+        crate::locking::lock(&self.quick, "fake installer quick").clone()
     }
 }
 

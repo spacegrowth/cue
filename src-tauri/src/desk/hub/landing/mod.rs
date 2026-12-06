@@ -36,6 +36,7 @@ pub(crate) mod in_place;
 pub(crate) mod merge_land;
 pub(crate) mod clear_land;
 pub(crate) mod full_run;
+pub(crate) mod main_closed;
 pub(crate) mod full_run_kit;
 pub(crate) mod full_run_script;
 pub(crate) mod inventory;

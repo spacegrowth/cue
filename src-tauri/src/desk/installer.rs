@@ -34,6 +34,11 @@ pub trait Installer: Send + Sync {
     fn builds(&self, _repo: &str, _commit: &str) -> Option<Result<(), String>> {
         None
     }
+    /// The quick checks every landing of `repo` runs after its project's own, on the very commit main moves to (#1380):
+    /// steps as a check's are written ("[Name] command"). None for a repository Cue knows none for.
+    fn quick(&self, _repo: &str) -> Vec<String> {
+        Vec::new()
+    }
     /// Whether `of` of `repo` has `commit`: it is that commit or one after it.
     fn contains(&self, repo: &str, commit: &str, of: &str) -> bool;
     /// Whether the running Cue was built with `commit` of its add-on (`repo`, the add-on's repository), or one after

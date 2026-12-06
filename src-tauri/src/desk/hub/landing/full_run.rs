@@ -38,7 +38,7 @@ pub(crate) fn held(repo: &str, now: u64) -> bool {
 }
 
 /// What makes the runs: the app's own; a test's World its own, and none at all unless it gave one.
-fn full_runner() -> Option<Arc<dyn FullRunner>> {
+pub(crate) fn full_runner() -> Option<Arc<dyn FullRunner>> {
     #[cfg(test)]
     return kit::fake();
     #[cfg(not(test))]
@@ -117,7 +117,8 @@ fn failed_on_nobody(s: &mut FullRunState, r: &Running, res: &FullRunResult, docs
         None => res.culprit_note.as_deref().map(str::trim).filter(|n| !n.is_empty()).unwrap_or("the commit that broke it wasn't found").to_string(),
     };
     let after = if unbuilt { format!("No item was reopened; main at {} doesn't build, so the app isn't updated to it.", short(&r.at)) } else { "No item was reopened and the app still updates.".to_string() };
-    let words = format!("Full run failed on main, on tests no item in this batch caused: {}. Why: {why}. {after}{}{}", kit::failed_words(&res.failed), instead_words(r), row_tail(res, r));
+    let shut = if crate::desk::hub::landing::main_closed::shuts(res, &|_| docs_only) { crate::desk::hub::landing::main_closed::closed_words(None) } else { String::new() };
+    let words = format!("Full run failed on main, on tests no item in this batch caused: {}. Why: {why}. {after}{shut}{}{}", kit::failed_words(&res.failed), instead_words(r), row_tail(res, r));
     Told::line(ChangeKind::FullRunFailed, words)
 }
 
@@ -158,7 +159,7 @@ fn failed_on_item(s: &mut FullRunState, r: &Running, res: &FullRunResult, c: &Cu
         told.note = it.holder.as_ref().map(|h| (h.to().to_string(), words));
         format!("#{id} is at work already, so it wasn't reopened; its holder was told")
     };
-    told.words = format!("Full run failed on main: {failed}. Commit {} ({}) broke it: {did}. The app stays on the last version that passed, for 4 hours at most.{}", short(&c.commit), c.subject, instead_words(r));
+    told.words = format!("Full run failed on main: {failed}. Commit {} ({}) broke it: {did}. The app stays on the last version that passed, for 4 hours at most.{}{}", short(&c.commit), c.subject, instead_words(r), if crate::desk::hub::landing::main_closed::shuts(res, &|_| false) { crate::desk::hub::landing::main_closed::closed_words(Some(id)) } else { String::new() });
     told
 }
 
