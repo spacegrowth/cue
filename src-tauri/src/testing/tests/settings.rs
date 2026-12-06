@@ -45,7 +45,9 @@ fn round_trips() -> Vec<(&'static str, Value, Value)> {
         ("project.asked", json!(["api", "api", ""]), json!(["api"])),
         ("owner.names", json!([" Pat Example ", "pat example", "", "pat@example.com"]), json!(["Pat Example", "pat@example.com"])),
         same("project.machine", json!({"api": {"machine": "box", "folders": {"box": "~/code/api"}}})),
-        same("project.lands", json!({"api": {"where": "shared", "how": "owner", "at_once": 2, "check_steps": ["make test"]}, "web": {}})),
+        // A Desk's build folders (desk/build_files.rs, #1426): each path trimmed, its last slash gone, kept once.
+        ("project.build", json!({"web": {"clear": [" node_modules/ ", "node_modules", "{repo}/slots/{copy}"], "trim": [".next", "~/c/x/*"]}}), json!({"web": {"clear": ["node_modules", "{repo}/slots/{copy}"], "trim": [".next", "~/c/x/*"]}})),
+        same("project.lands",json!({"api": {"where": "shared", "how": "owner", "at_once": 2, "check_steps": ["make test"]}, "web": {}})),
         same("insights.on", json!(true)),
         same("insights.queue", json!(false)),
         same("insights.snooze", json!(1_800_000_000_000u64)),
