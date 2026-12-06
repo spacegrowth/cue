@@ -25,6 +25,10 @@ fn panic_message(r: std::thread::Result<()>) -> String {
 fn a_lock_taken_twice_on_one_thread_fails_by_name_at_once_instead_of_hanging() {
     static M: Mutex<u32> = Mutex::new(0);
     let held = lock(&M, "reentry test lock");
+    // The report writes a backtrace, and the first one a test program resolves loads its debug symbols: seconds when
+    // it's the program's first (which it may be, run as one of several programs side by side, #1421). That's once per
+    // program, not waiting for the lock, so it's done before the clock starts.
+    let _ = std::backtrace::Backtrace::force_capture().to_string();
     let t0 = Instant::now();
     let again = std::panic::catch_unwind(|| drop(lock(&M, "reentry test lock")));
     assert!(panic_message(again).contains("LOCK REENTRY reentry test lock"));

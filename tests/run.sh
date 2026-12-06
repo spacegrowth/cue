@@ -15,7 +15,8 @@
 #         gates against stand-ins (tests/release/gates.test.sh): nothing built or published.
 #         And scripts/full-run.sh against stand-in steps (tests/release/full_run.test.sh), scripts/test-desk-e2e.sh
 #         against stand-ins (tests/release/desk_e2e.test.sh), and scripts/test-runner.sh
-#         waiting its turn (tests/release/test_runner_lock.test.sh).
+#         waiting its turn (tests/release/test_runner_lock.test.sh), and scripts/rust-tests.sh dealing the Rust tests
+#         out to programs side by side (tests/release/rust_tests.test.sh).
 #   ui    every node test (tests/*.test.js, tests/ui/*.test.js), then the real UI in headless Chromium on the fake
 #         bridge (tests/ui: screens against their baselines, and interactions). Needs `npm ci` once.
 #   e2e   the real app driven over WebDriver, a private Cue per journey (tests/e2e/run.sh, docs/dev/e2e.md).
@@ -64,6 +65,7 @@ unit() {
   "$ROOT/tests/release/full_run.test.sh"
   "$ROOT/tests/release/desk_e2e.test.sh"
   "$ROOT/tests/release/test_runner_lock.test.sh"
+  "$ROOT/tests/release/rust_tests.test.sh"
   "$ROOT/tests/release/debug_only.test.sh"
 }
 

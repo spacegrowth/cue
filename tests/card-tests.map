@@ -107,6 +107,10 @@ tests/e2e/**                         run tests/e2e/run.sh
 tests/real/*.mjs                     run node --check tests/real/loops.mjs
 tests/real/run.sh                    run bash -n tests/real/run.sh
 scripts/test-runner.sh               run tests/release/test_runner_lock.test.sh
+scripts/test-runner.sh               run tests/release/rust_tests.test.sh
+scripts/rust-tests.sh                run tests/release/rust_tests.test.sh
+scripts/rust-tests.sh                run tests/release/full_run.test.sh
+tests/release/rust_tests.test.sh     run tests/release/rust_tests.test.sh
 tests/release/test_runner_lock.test.sh run tests/release/test_runner_lock.test.sh
 
 # ---- the window, by area
