@@ -114,21 +114,31 @@ pub(crate) fn designs_said(st: &mut Store, sid: &str, text: &str, fx: &mut Effec
 /// Session `sid`'s turn ended saying `text` (#1172): kept as the turn its messages are sent from. Cue reads a turn
 /// whole each time it stops (hook/mod.rs `final_turn`: all it wrote since its last prompt), and a session woken by a
 /// teammate finishing or a background task gets no prompt: its turn grows, its old lines read again. Words that go on
-/// from the last read (or that it holds) are that turn; anything else is a new one, which starts with nothing sent.
+/// from one read (or that it holds) are that turn, the last read or an older one (#1415: a lead's turn of days ago,
+/// looked up again after it had ended other turns, sent its NOTE again); anything else is a new one, which starts with
+/// nothing sent. The turn read is the one `sent_once` notes on.
 pub(crate) fn turn_read(st: &mut Store, sid: &str, text: &str) {
     let text = text.trim();
-    let same = st.desk.run.turn_sent.get(sid).is_some_and(|(was, _)| text.starts_with(was.as_str()) || was.starts_with(text));
-    let e = st.desk.run.turn_sent.entry(sid.to_string()).or_default();
-    if !same {
-        e.1.clear();
-    }
-    e.0 = text.to_string();
+    let turns = st.desk.run.turn_sent.entry(sid.to_string()).or_default();
+    let same = turns.iter().rposition(|(was, _)| text.starts_with(was.as_str()) || was.starts_with(text));
+    let mut turn = same.map(|i| turns.remove(i)).unwrap_or_default();
+    turn.0 = text.to_string();
+    turns.push(turn);
+    let over = turns.len().saturating_sub(TURNS_KEPT);
+    turns.drain(..over);
 }
+
+/// How many of a session's last turns Cue remembers what they sent (`turn_read`).
+const TURNS_KEPT: usize = 32;
 
 /// Message `id` (what it is, who or what it's to, and its words) goes from session `sid`'s turn for the first time
 /// (#1172): true, and it's noted as sent; false when this turn sent it already.
 pub(crate) fn sent_once(st: &mut Store, sid: &str, id: &str) -> bool {
-    st.desk.run.turn_sent.entry(sid.to_string()).or_default().1.insert(id.to_string())
+    let turns = st.desk.run.turn_sent.entry(sid.to_string()).or_default();
+    if turns.is_empty() {
+        turns.push(Default::default());
+    }
+    turns.last_mut().is_some_and(|t| t.1.insert(id.to_string()))
 }
 
 /// Session `sid` (not a lead) wrote TO LEAD: lines (#474): each goes to the lead of its item's Desk, as from it and

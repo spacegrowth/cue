@@ -504,6 +504,11 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
     // Nobody holds it yet (#1225): routed to a new session in this same reply, queued, or not routed yet. Kept on
     // it, and sent to whoever takes it once it does (deliver_kept_notes).
     let Some(h) = it.holder.clone() else { return keep_note(st, from, by, id, words) };
+    // Done (#1415): its holder finished it; a note now would only start it again on finished work (an old turn of the
+    // lead's read again sent one days later). Refused as one nobody holds is.
+    if it.state == "done" {
+        return Err(format!("#{id} note not sent: it's done. To have more done on it, add a new item."));
+    }
     // The same words to the same holder, its turn not ended since (#1147): it has them already, unanswered.
     let sent_key = format!("{}|{id}", h.to());
     if st.desk.run.notes_sent.get(&sent_key).is_some_and(|w| w.trim() == words) {
@@ -516,7 +521,6 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
         },
         "to_check" => ", with the user to check",
         "queued" => ", queued",
-        "done" => ", done",
         _ => "",
     };
     let crew = if h.kind == "crew" { format!("For your teammate {}: ", h.name) } else { String::new() };
