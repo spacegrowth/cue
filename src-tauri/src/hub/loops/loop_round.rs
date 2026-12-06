@@ -34,6 +34,8 @@ impl Hub {
         // No check command (you chose the reviewer): nothing runs in a shell; the reviewer is the gate.
         let judged = run.check_cmd.is_empty();
         let checked = if judged { crate::loop_check::Checked { exit: Some(0), ..Default::default() } } else { crate::loop_check::run(&run.cwd, &run.check_cmd) };
+        // Fail twice (#1406): a report run's failing check is run once more; passing then, it's told as flaky.
+        let (checked, flaky) = if run.report && !judged { super::loop_twice::check_again(&run, checked) } else { (checked, None) };
         // Its teammates' own worktrees as git has them now: a shell command's file there left no edit call.
         self.team_rescan(&run.session_id);
         // Read again: Stop may have come while it ran. The result is the round's either way.
@@ -53,7 +55,7 @@ impl Hub {
             // folder's files hit doesn't stop that (#994): it changes nothing itself, so they're often another
             // session's in the same folder; the lead is told of them beside what it found.
             let changed = self.loop_gate(&run, &files).map(|g| g.why);
-            self.loop_report(run, &checked, judged, changed.as_deref());
+            self.loop_report(run, &checked, flaky.as_ref(), judged, changed.as_deref());
         } else if let Some(g) = self.loop_gate(&run, &files) {
             self.loop_gate_stop(run, g);
         } else if checked.pass() {

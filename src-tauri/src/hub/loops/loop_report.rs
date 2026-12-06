@@ -14,7 +14,7 @@ impl Hub {
     /// The round of a run that only reports is over (`checked`, or `judged`: no check command ran): nothing failed, it
     /// ends there; else what failed goes to the Desk lead and it ends. No Desk to tell (or several) stops it.
     /// `changed`: what a gate said of the files changed in its folder meanwhile (#994), told beside what it found.
-    pub(super) fn loop_report(self: &std::sync::Arc<Self>, mut run: Run, checked: &crate::loop_check::Checked, judged: bool, changed: Option<&str>) {
+    pub(super) fn loop_report(self: &std::sync::Arc<Self>, mut run: Run, checked: &crate::loop_check::Checked, flaky: Option<&crate::loop_check::Checked>, judged: bool, changed: Option<&str>) {
         // Its log watcher (#1407): what its rules flag since the last run joins the lead's own lines; the place in the
         // log is kept only once the Desk lead has them (or nothing failed), so a run that couldn't tell reads them again.
         let (log, watched) = (super::loop_watch::log_of(&run), super::loop_watch::watch(&run));
@@ -24,8 +24,13 @@ impl Hub {
         }
         let found: Vec<String> = run.rounds.iter().flat_map(|r| r.found.iter().cloned()).collect();
         let failed = !judged && !checked.pass();
-        if found.is_empty() && !failed {
+        // Its check command failed once and passed when Cue ran it again (`flaky`, #1406): told, as flaky.
+        if found.is_empty() && !failed && flaky.is_none() {
             let why = changed.map_or("Nothing failed.".to_string(), |c| format!("Nothing failed. {c}"));
+            // Pass twice (#1406): a clean run counts toward each fixed item's "passes again".
+            if let Ok(desk) = self.loop_desk(&run) {
+                self.loop_good_run(&run, &desk, true);
+            }
             super::loop_watch::keep_place(&run, watched.place, &log);
             return self.loop_reported(run, &why);
         }
@@ -35,12 +40,13 @@ impl Hub {
         };
         let head = crate::changes::loops::branch_and_head(&run.cwd).1;
         let held = self.loop_failed_again(&run, &desk);
-        let mut text = report_message(&run, &found, &held, failed.then_some(checked), short(&head));
+        self.loop_good_run(&run, &desk, !failed && flaky.is_none());
+        let mut text = report_message(&run, &found, &held, failed.then_some(checked), flaky, short(&head));
         if let Some(c) = changed {
             text.push_str(&format!("\n\nWhile it ran: {c} It was told to change nothing, so this may be another session's work in {}.", run.cwd));
         }
         // A FOUND line often is the check's failure in words: the check counts only when its lead found nothing.
-        let n = if found.is_empty() { checked.failing.len().max(1) } else { found.len() };
+        let n = if !found.is_empty() { found.len() } else if failed { checked.failing.len().max(1) } else { 1 };
         match crate::desk::hub::lead::desk_send_cue(self, &desk, &text, crate::sessions::Kind::Question) {
             Ok(_) => {
                 super::loop_watch::keep_place(&run, watched.place, &log);
@@ -84,19 +90,16 @@ impl Hub {
     /// desk/one_cause.rs `repeat`). Each as (check, what the lead's message says of it).
     fn loop_failed_again(&self, run: &Run, desk: &str) -> Vec<Held> {
         use crate::desk::one_cause;
-        let mut checks: Vec<String> = vec![];
-        for (c, _) in super::loop_checks::run_found(run) {
-            if c != super::loop_checks::NEW && !checks.contains(&c) {
-                checks.push(c);
-            }
-        }
+        // A check whose every problem was flaky (#1406) neither fails again nor repeats: the lead is told so.
+        let (checks, flaky) = super::loop_twice::checks_of(run);
+        let mut held: Vec<Held> = flaky.into_iter().map(|c| (c, super::loop_twice::FLAKY_HELD.to_string())).collect();
         if checks.is_empty() {
-            return vec![];
+            return held;
         }
         let now = now_ms();
         let name = loop_name(run);
         let seen = one_cause::RunSeen { id: &run.id, name: &name, started: run.created_ms };
-        let (fx, held) = self.write(|st| {
+        let (fx, more) = self.write(|st| {
             let mut fx = crate::desk::hub::core::desk::Effects::default();
             let mut held = vec![];
             for c in &checks {
@@ -115,6 +118,7 @@ impl Hub {
             (fx, held)
         });
         self.desk_done(fx);
+        held.extend(more);
         held
     }
 
@@ -170,7 +174,7 @@ impl Hub {
 
 /// How a report run's lead writes each problem (#1061): how bad, then one short plain line anyone can read, then
 /// where and a guess at the fix (#1403: a guess, never a fix brief), which Cue folds under that line. Read back by `finding`.
-pub(super) const FOUND_FORMAT: &str = "FOUND: <high, medium or low> | <what's wrong, in plain words anyone can read, under 12 words, no file names or code> | where: <file, page, test or command> | guess: <what you think might fix it>\n(A FOUND line is one problem only: never a heading, a list's title or a summary.)";
+pub(super) const FOUND_FORMAT: &str = "FOUND: <high, medium or low> | <what's wrong, in plain words anyone can read, under 12 words, no file names or code> | where: <file, page, test or command> | guess: <what you think might fix it>\n(A FOUND line is one problem only: never a heading, a list's title or a summary. Before you write one, try what failed once more: one that passed the second time still gets its line, ending `| flaky`.)";
 
 /// `FOUND_FORMAT` for run `run`: with a checks page (#1402), each line also names the check it breaks.
 pub(super) fn found_format(run: &Run) -> String {
@@ -343,10 +347,12 @@ pub(super) fn found_lines(said: &str) -> Vec<String> {
 /// One FOUND line read as its parts (#1061, `FOUND_FORMAT`): how bad ("high", "medium", "low", or "" when its lead
 /// didn't say), the short plain line, and the rest ("where: …", "guess: …") as written; a "fix: …" is told as the
 /// "guess: …" it is (#1403), since the tester only saw the fault. A line in the older free form is all title.
+/// `flaky` (#1406): it failed, then passed when its lead tried it once more (a `| flaky` part, taken out of `more`).
 pub(crate) struct Finding {
     pub sev: &'static str,
     pub title: String,
     pub more: Vec<String>,
+    pub flaky: bool,
 }
 
 pub(crate) fn finding(f: &str) -> Finding {
@@ -363,7 +369,8 @@ pub(crate) fn finding(f: &str) -> Finding {
         Some((k, v)) if k.trim().eq_ignore_ascii_case("fix") => format!("guess:{v}"),
         _ => p.to_string(),
     };
-    Finding { sev, title, more: parts.map(guess).collect() }
+    let (flaky, more): (Vec<&str>, Vec<&str>) = parts.partition(|p| super::loop_twice::is_flaky_part(p));
+    Finding { sev, title, more: more.into_iter().map(guess).collect(), flaky: !flaky.is_empty() }
 }
 
 fn plural_n(n: usize, word: &str) -> String {
@@ -373,15 +380,17 @@ fn plural_n(n: usize, word: &str) -> String {
 /// How bad `found` is, in a few words (": 1 high, 2 low"), "" when none of its lines says.
 fn how_bad(found: &[String]) -> String {
     let sevs: Vec<&str> = found.iter().map(|f| finding(f).sev).collect();
+    let flaky = super::loop_twice::flaky_words(found);
     if sevs.iter().all(|s| s.is_empty()) {
-        return String::new();
+        return if flaky.is_empty() { String::new() } else { format!(": {flaky}") };
     }
     let mut parts: Vec<String> = ["high", "medium", "low"].iter().map(|k| (k, sevs.iter().filter(|s| *s == k).count())).filter(|(_, n)| *n > 0).map(|(k, n)| format!("{n} {k}")).collect();
     let other = sevs.iter().filter(|s| s.is_empty()).count();
     if other > 0 {
         parts.push(format!("{other} not rated"));
     }
-    format!(": {}", parts.join(", "))
+    let flaky = if flaky.is_empty() { flaky } else { format!("; {flaky}") };
+    format!(": {}{flaky}", parts.join(", "))
 }
 
 /// `found` as the Desk lead reads it: worst first, one short line each with how bad it is, and where and the fix
@@ -392,7 +401,13 @@ fn found_list(found: &[String]) -> String {
     list.sort_by_key(|f| rank(f.sev));
     list.iter()
         .map(|f| {
-            let sev = if f.sev.is_empty() { String::new() } else { format!(" ({})", f.sev) };
+            // Flaky (#1406): it passed when tried again, said beside how bad it is.
+            let sev = match (f.sev, f.flaky) {
+                ("", false) => String::new(),
+                ("", true) => " (flaky)".to_string(),
+                (s, true) => format!(" ({s}, flaky)"),
+                (s, false) => format!(" ({s})"),
+            };
             let more = if f.more.is_empty() { String::new() } else { format!("\n  {}", f.more.join(" · ")) };
             format!("- {}{sev}{more}", f.title)
         })
@@ -417,7 +432,7 @@ fn found_under_checks(run: &Run, found: &[String], held: &[Held]) -> String {
     for f in found {
         let mut parts = finding(f);
         let check = check_of(&mut parts, &names);
-        let line = std::iter::once(if parts.sev.is_empty() { String::new() } else { parts.sev.to_string() }).chain(std::iter::once(parts.title)).chain(parts.more).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" | ");
+        let line = std::iter::once(if parts.sev.is_empty() { String::new() } else { parts.sev.to_string() }).chain(std::iter::once(parts.title)).chain(parts.more).chain(parts.flaky.then(|| "flaky".to_string())).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" | ");
         match groups.iter_mut().find(|(c, _)| *c == check) {
             Some((_, g)) => g.push(line),
             None => groups.push((check, vec![line])),
@@ -434,9 +449,11 @@ fn found_under_checks(run: &Run, found: &[String], held: &[Held]) -> String {
 }
 
 /// What the Desk lead is told: which loop, what it found, and (its check failed) the failing tests, the end of the
-/// output and the HEAD it ran on.
-pub(super) fn report_message(run: &Run, found: &[String], held: &[Held], failed: Option<&crate::loop_check::Checked>, head: &str) -> String {
-    let what = if found.is_empty() { "Its check failed".to_string() } else { format!("It found {}{}", plural_n(found.len(), "problem"), how_bad(found)) };
+/// output and the HEAD it ran on; or (#1406) that it failed once and passed when Cue ran it again (`flaky`, its first try).
+pub(super) fn report_message(run: &Run, found: &[String], held: &[Held], failed: Option<&crate::loop_check::Checked>, flaky: Option<&crate::loop_check::Checked>, head: &str) -> String {
+    let what = if found.is_empty() && failed.is_none() && flaky.is_some() {
+        "Its check was flaky".to_string()
+    } else if found.is_empty() { "Its check failed".to_string() } else { format!("It found {}{}", plural_n(found.len(), "problem"), how_bad(found)) };
     let mut text = format!("{} {what}. Add, update or drop items as you see fit; it doesn't fix them.{}", header(run), loop_tag(run));
     if !found.is_empty() {
         text.push_str("\n\n");
@@ -454,6 +471,9 @@ pub(super) fn report_message(run: &Run, found: &[String], held: &[Held], failed:
         if !tail.trim().is_empty() {
             text.push_str(&format!(" The end of its output:\n\n```\n{tail}\n```"));
         }
+    }
+    if let Some(first) = flaky {
+        text.push_str(&super::loop_twice::cmd_flaky_words(run, first, head));
     }
     text
 }
@@ -494,7 +514,7 @@ mod tests {
             "low | Long ones are slow | check: send-long".to_string(),
         ];
         let run = Run { id: "r7".into(), goal: "Sweep".into(), report: true, cwd: cwd.clone(), checks: "checks.md".into(), ..Default::default() };
-        let text = report_message(&run, &found, &[], None, "");
+        let text = report_message(&run, &found, &[], None, None, "");
         let page = dir.join("checks.md").display().to_string();
         let want = format!("Each problem is under the check it breaks, from the checks page {page}; those under \"new\" match no check on it, and may be checks to add.\n\n**send-long**\n- Long messages are never read (high)\n  where: send log · guess: x\n- Long ones are slow (low)\n\n**lead-chat**\n- A reply shows twice (medium)\n\n**new**\n- Search drops a letter (low)\n  where: board");
         assert!(text.ends_with(&want), "{text}");
@@ -502,18 +522,18 @@ mod tests {
         assert!(text.contains("Add `| check: <the problem's check>` too") && text.contains("`check: a, b`"), "{text}");
         // A check an open item holds says so: Cue noted it there, nothing to file (#1404).
         let held = vec![("send-long".to_string(), again_words("12", "Find why long sends are lost"))];
-        let text = report_message(&run, &found, &held, None, "");
+        let text = report_message(&run, &found, &held, None, None, "");
         assert!(text.contains("**send-long** · failed again: already #12 (Find why long sends are lost), and Cue noted it there; file nothing for it\n- Long messages are never read (high)") && text.contains("\n\n**lead-chat**\n- A reply"), "{text}");
         // Its lead is told the page and its names, and to name a check on each line.
         let first = first_message(&run);
         assert!(first.contains("| check: <its check's name on the checks page, or new>") && first.contains("one of: send-long, lead-chat."), "{first}");
         // A page that's gone: every problem is new, and the lead is told why.
         let gone = Run { checks: "gone.md".into(), ..run.clone() };
-        let text = report_message(&gone, &found[..1], &[], None, "");
+        let text = report_message(&gone, &found[..1], &[], None, None, "");
         assert!(text.contains("but Cue couldn't read it") && text.ends_with("**new**\n- Search drops a letter (low)\n  where: board"), "{text}");
         // No page: as before.
         let none = Run { checks: String::new(), ..run };
-        assert!(report_message(&none, &found[..1], &[], None, "").ends_with("\n\n- Search drops a letter (low)\n  where: board · check: search"));
+        assert!(report_message(&none, &found[..1], &[], None, None, "").ends_with("\n\n- Search drops a letter (low)\n  where: board · check: search"));
         assert!(!first_message(&none).contains("check:"));
         std::fs::remove_dir_all(&dir).ok();
     }

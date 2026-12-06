@@ -416,3 +416,58 @@ fn a_report_loops_first_message_points_to_its_projects_full_run_result() {
     let in_other = first(&other);
     assert!(in_other.contains("find problems and report them") && !in_other.contains(&file), "{in_other}");
 }
+
+/// Fail twice, pass twice (#1406): after a check's item has landed its fix, a run whose lead saw it fail and then
+/// pass on its second try tells the Desk lead "flaky" and marks nothing Repeated; the item shows "passes again" (two
+/// good runs kept) only after two clean runs in a row, the flaky one having started its count again.
+#[test]
+fn a_flaky_check_is_told_as_flaky_and_an_item_passes_again_only_after_two_good_runs() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let lead = new_lead(&w, &project);
+    let sweep = std::fs::canonicalize({
+        let o = w.home().join("sweep");
+        std::fs::create_dir_all(&o).unwrap();
+        o
+    })
+    .unwrap();
+    std::fs::write(sweep.join("checks.md"), "# Checks\n\n- send-long: a long message is read | real | session\n").unwrap();
+    for args in [&["init", "-q", "-b", "main"][..], &["config", "user.email", "t@example.com"], &["config", "user.name", "T"], &["add", "."], &["commit", "-q", "-m", "start"]] {
+        git(&sweep, args);
+    }
+    let folder = sweep.to_string_lossy().to_string();
+    ends(&w, &lead, &format!("LOOP: sweep | name: Send sweep | goal: Try long sends and report what fails | done when: told | check: none | rounds: 1 | decisions: none | folder: {folder} | report: yes | checks: checks.md"));
+    let draft = drafted(&w, &project)[0]["draft"].clone();
+    let item = |w: &World, id: &str| desk(w, &project)["items"].as_array().unwrap().iter().find(|i| i["id"] == json!(id)).unwrap().clone();
+    let run = |w: &World, said: &str| {
+        let r = w.hub().loop_start_draft("chat", &draft, false).unwrap().run;
+        takes(w, &r.session_id);
+        ends(w, &r.session_id, said);
+        r
+    };
+    // Run 1 fails it; the item filed for it lands its fix.
+    let one = run(&w, "FOUND: high | Long messages are never read | check: send-long");
+    ends(&w, &lead, &format!("ITEM: bug | Long messages are never read | loop: {}\nROUTE: #new -> cue-teams | why: it knows sending", one.id));
+    let id = desk(&w, &project)["items"].as_array().unwrap().iter().find(|i| i["loop_checks"] == json!(["send-long"])).unwrap()["id"].as_str().unwrap().to_string();
+    w.advance(1000);
+    ends(&w, &h, &format!("Fixed: long messages were cut at the socket.\nDONE: #{id}"));
+    w.advance(1000);
+    let good = |w: &World| item(w, &id).get("good_runs").and_then(Value::as_array).map_or(0, Vec::len);
+    // One clean run: not yet passing again.
+    run(&w, "Sent long messages; all were read.");
+    assert_eq!(good(&w), 1);
+    // A flaky one: told as flaky, no repeat, and the count starts again.
+    let before = sent_to(&w, &lead).len();
+    run(&w, "FOUND: high | Long messages are never read | check: send-long | flaky");
+    let told = sent_to(&w, &lead)[before..].join("\n");
+    assert!(told.contains("flaky: it passed when tried again") && told.contains("- Long messages are never read (high, flaky)"), "{told}");
+    assert!(!told.contains("repeated after its fix"), "{told}");
+    let it = item(&w, &id);
+    assert!(it.get("repeated").is_none() && it.get("failed_again").is_none(), "{it}");
+    assert_eq!(good(&w), 0);
+    // Two clean runs in a row: it passes again.
+    run(&w, "All long messages were read.");
+    assert_eq!(good(&w), 1);
+    run(&w, "All long messages were read.");
+    assert_eq!(good(&w), 2, "{}", item(&w, &id));
+}

@@ -385,6 +385,8 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 .dkn-ibagain { margin-top: 2px; }
 /* A check failed again after its item's fix landed (#1405): a quiet word beside its number, in the warning colour. */
 .dkn-repeat { flex: none; margin-left: 6px; font-weight: 600; color: var(--amber); }
+/* Its checks passed on two loop runs in a row since its fix (#1406): the same quiet word, in the ink colour. */
+.dkn-passes { flex: none; margin-left: 6px; font-weight: 600; color: var(--accent); }
 /* What its session is doing now, in its own words (#1350): the same quiet line, its label as How it lands'. */
 .dkn-ibnow { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .dkn-ibnow b { font-weight: 600; margin-right: 4px; color: var(--ink); }
