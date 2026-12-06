@@ -215,6 +215,7 @@ fn looks_right(st: &mut Store, id: &str, now: u64, fx: &mut Effects) -> Result<b
     it.after = None;
     it.close_on_check = false;
     it.done_at = Some(secs(now));
+    crate::desk::hub::landing::left_over::let_go_closed(it, fx);
     release_kept(st, id, now, fx);
     Ok(true)
 }
@@ -230,6 +231,7 @@ fn skip_install(st: &mut Store, id: &str, holder: Option<Holder>, now: u64, fx: 
         (f.step, f.at, f.now, f.question, f.wait) = ("checked".into(), now, false, String::new(), String::new());
     }
     (it.state, it.after, it.close_on_check, it.done_at) = ("done".into(), None, false, Some(secs(now)));
+    crate::desk::hub::landing::left_over::let_go_closed(it, fx);
     let (title, project) = (it.title.clone(), it.project.clone());
     release_kept(st, id, now, fx);
     you_wrote(st, &project, id, "Skip", "closed without an install", now, fx);

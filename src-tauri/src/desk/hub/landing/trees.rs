@@ -83,6 +83,10 @@ impl Hub {
             return;
         }
         let wanted = self.desk_trees_wanted(fx);
+        if !wanted.is_empty() {
+            // Records left over from items gone hold no copy (#1414, left_over.rs).
+            self.desk_left_over_copies();
+        }
         for (id, folder, to, at_once, in_place) in wanted {
             let Some(main) = tree_repo(&folder) else { continue };
             // On a branch in the folder itself: switched there holding the landing line's claim, and never while the
@@ -366,6 +370,7 @@ impl Hub {
 
     /// One of `repo`'s copies is free: the top one you dragged up (#387), else the item queued longest for one, starts in it. Whether one started.
     pub(crate) fn desk_trees_free(&self, repo: &str) -> bool {
+        self.desk_left_over_copies();
         let now = now_ms();
         // How many copies of it each project waiting for one may have at once, read before the store is taken.
         let projects: Vec<String> = self.read(|st| st.desk.items.iter().filter(|i| in_line(i) && i.tree_wait_repo == repo).map(|i| crate::desk::hub::landing::other_repo::lands_project(i).to_string()).collect());
@@ -415,6 +420,7 @@ impl Hub {
     /// Items waiting for a copy of a repository with one free start (#340): a copy let go of by any way that
     /// doesn't hand it on left them waiting for good. Run by the finishing tick (~10 s), so one starts within a minute.
     pub(crate) fn desk_trees_catch_up(&self) {
+        self.desk_left_over_copies();
         self.desk_trees_line_up();
         let mut repos: Vec<String> = self.read(|st| st.desk.items.iter().filter(|i| in_line(i)).map(|i| i.tree_wait_repo.clone()).collect());
         repos.sort();
