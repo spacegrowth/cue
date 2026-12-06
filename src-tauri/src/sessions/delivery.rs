@@ -268,6 +268,23 @@ fn newest_yours_mut<'a>(s: &'a mut Session, text: &str) -> Option<&'a mut Exchan
 /// Keep the last few steps of a message's delivery record (enough for one send with its retries).
 pub(super) const DELIVERY_STEPS: usize = 8;
 
+/// What the stopwatch #1343 took out wrote on a message it gave up on: a session started for it that took nothing in
+/// 50 seconds "didn't wake". Mostly slow starts that read it after all (send-reliability-review.md cause 3).
+const STOPWATCH_NO_WAKE: &str = "it didn't wake: started again, it took nothing in ";
+
+/// Messages of `s`'s still marked "didn't wake" by that stopwatch, cleared (#1347): the rule is gone, and its verdict
+/// was a guess. The bubble shows as an ordinary message, its record saying why. True when one was.
+pub(super) fn clear_stopwatch_no_wake(s: &mut Session) -> bool {
+    let mut any = false;
+    for e in s.thread.iter_mut().filter(|e| e.role == "you" && e.no_wake && e.delivery.iter().any(|d| d.what.contains(STOPWATCH_NO_WAKE))) {
+        e.no_wake = false;
+        e.unsent = false;
+        record(e, "cleared: the 50-second rule that marked this didn't wake is gone (#1347)".into());
+        any = true;
+    }
+    any
+}
+
 pub(super) fn record(e: &mut Exchange, what: String) {
     e.delivery.push(crate::model::Delivery { at_ms: now_ms(), what });
     let excess = e.delivery.len().saturating_sub(DELIVERY_STEPS);

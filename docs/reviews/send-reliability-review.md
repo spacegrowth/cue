@@ -377,6 +377,14 @@ In order, each step usable on its own:
    step 5's log will show how often).
 5. **A record of every send.** Each step of each message, and every connection drop, written to a log, in every
    build. The next problem is read from the log, not guessed (cause 8). Clear the 17 stale "didn't wake" bubbles.
+   *Done (#1347), development only as #1331 was:* #1331's `sends.log` (`send_timing.rs`, docs/dev/send-timing.md) now
+   lists each send's steps in the order they came, with steps 2 to 4's facts (waiting, starting, connection, received,
+   delivered, queued) beside handed, stuck, restarted and taken, and how one that wasn't taken ended (didn't wake, not
+   sent, stopped). Each cue-host connection that drops, on this Mac or a machine, is a line, and another when it's
+   back with how long it was down (`hosted/host_link.rs lost`). On launch, a message still marked "didn't wake" by the
+   50-second stopwatch #1343 took out is cleared to an ordinary message, its record saying why
+   (`sessions/delivery.rs clear_stopwatch_no_wake`); one that really didn't wake (its agent exited, or wouldn't start)
+   stays.
 6. **Find the real hang** (cause 1) off the live app: hand a message to a session within a second of its turn
    ending, with and without turn-end helpers running. Fix it or report it to Claude Code. With step 3 in place this
    no longer costs you anything while it is looked for.

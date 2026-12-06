@@ -80,11 +80,15 @@ impl Hub {
         while !self.write(|st| take_start_slot(st, sid, crate::clock::now_mono_ms())) {
             if !waited {
                 waited = true;
+                crate::send_timing::step(sid, "waiting");
                 if self.write(|st| st.sessions.step_all(sid, "waiting", "waiting to start: Cue starts a few sessions at a time")) {
                     self.changed();
                 }
             }
             crate::clock::sleep_ms(250);
+        }
+        if waited {
+            crate::send_timing::step(sid, "starting");
         }
         if waited && self.write(|st| st.sessions.step_all(sid, "starting", "its turn to start")) {
             self.changed();

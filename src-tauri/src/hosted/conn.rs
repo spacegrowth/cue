@@ -35,6 +35,14 @@ impl Dial {
         }
     }
 
+    /// Where its host is, for the send log: "this Mac", or the machine's (by its host's folder there).
+    pub fn label(&self) -> String {
+        match self {
+            Dial::Local { .. } => "this Mac".to_string(),
+            Dial::Machine { home, .. } => format!("a machine ({})", home.display()),
+        }
+    }
+
     /// Whether a connection that drops is made again: not to an older host on this Mac.
     pub fn comes_back(&self) -> bool {
         match self {

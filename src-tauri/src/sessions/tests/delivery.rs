@@ -272,3 +272,22 @@ fn the_same_words_sent_twice_have_the_newest_copy_looked_out_for() {
     let pending: Vec<bool> = s.thread("t").iter().filter(|e| e.role == "you").map(|e| e.pending).collect();
     assert_eq!(pending, [true, true], "both copies are looked out for");
 }
+
+#[test]
+fn stale_didnt_wake_marks_from_the_old_50_second_rule_are_cleared_on_restore() {
+    let mut s = Sessions::default();
+    named(&mut s, "a", "claude", "");
+    for (text, why) in [("old", "it didn't wake: started again, it took nothing in 50s"), ("real", "it didn't wake: Claude Code exited (code 1) before taking it")] {
+        s.note_sent("a", text, &[], 0, 50);
+        s.set_pending("a", text, true);
+        s.no_wake_pending("a", why);
+    }
+    let mut back = Sessions::default();
+    back.restore(s.all());
+    let t = back.thread("a");
+    let old = t.iter().find(|e| e.text == "old").unwrap();
+    assert!(!old.no_wake && !old.unsent, "the stopwatch's guess is gone: an ordinary message");
+    assert!(old.delivery.last().unwrap().what.starts_with("cleared: "));
+    let real = t.iter().find(|e| e.text == "real").unwrap();
+    assert!(real.no_wake && real.unsent, "one that really didn't wake stays");
+}
