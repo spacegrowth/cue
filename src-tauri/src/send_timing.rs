@@ -75,6 +75,8 @@ struct Open {
     pressed: HashMap<String, u64>,
     /// Every send open to each session, oldest first.
     sends: HashMap<String, VecDeque<Send>>,
+    /// What each session's agent said it read lately (#1411): the words' hash and when, newest last.
+    read: HashMap<String, VecDeque<(u64, u64)>>,
 }
 
 impl Open {
@@ -244,6 +246,56 @@ fn returned_in(o: &mut Open, sid: &str, how: &'static str) -> Vec<Send> {
     let Some(s) = o.sends.get_mut(sid).and_then(|q| q.iter_mut().find(|s| s.returned.is_none())) else { return vec![] };
     s.returned = Some(how);
     o.take_done(sid)
+}
+
+/// Session `sid`'s host noted `note` in its record (#1411: "a line of N bytes to its input isn't all in…", "…went in
+/// after N ms", "…didn't go in"): one line, so a watcher over this log sees what the host's record alone shows, with
+/// the time, whatever Cue made of the message.
+pub fn host_note(sid: &str, note: &str) {
+    if on() {
+        write(&format!("{} {} host: {}", stamp(now()), short(sid), note.replace('\n', " ")));
+    }
+}
+
+/// Words shorter than this are said twice on purpose ("yes"): reading them again isn't "read again".
+const READ_AGAIN_CHARS: usize = 20;
+/// How long words a session read are kept to see whether it reads them again.
+const READ_AGAIN_MS: u64 = 10 * 60_000;
+/// The most kept per session.
+const READ_KEPT: usize = 20;
+
+/// Session `sid`'s agent says it read `text` (its stream's own echo, once per message it reads). The same words read
+/// again within READ_AGAIN_MS are one line, "read again": a message that went in twice (#1411).
+pub fn read(sid: &str, text: &str) {
+    if !on() {
+        return;
+    }
+    let t = now();
+    if with_open(|o| read_in(o, sid, text, t)) {
+        write(&format!("{} {} read again: the same message, {} characters, went in a second time", stamp(t), short(sid), text.trim().chars().count()));
+    }
+}
+
+/// `read` at `t`: whether it read those words already.
+fn read_in(o: &mut Open, sid: &str, text: &str, t: u64) -> bool {
+    let words = text.trim();
+    if words.chars().count() < READ_AGAIN_CHARS {
+        return false;
+    }
+    let h = {
+        use std::hash::{Hash, Hasher};
+        let mut s = std::collections::hash_map::DefaultHasher::new();
+        words.hash(&mut s);
+        s.finish()
+    };
+    let q = o.read.entry(sid.to_string()).or_default();
+    q.retain(|(_, at)| t.saturating_sub(*at) < READ_AGAIN_MS);
+    let again = q.iter().any(|(x, _)| *x == h);
+    q.push_back((h, t));
+    while q.len() > READ_KEPT {
+        q.pop_front();
+    }
+    again
 }
 
 /// The connection to the cue-host `to` names ("this Mac", or a machine's) dropped (`why`): one line, whether or not a
@@ -515,6 +567,17 @@ mod tests {
         assert_eq!(refused.from, "you");
         assert_eq!(o.sends["s1"].len(), 1, "the one before it is still on its way");
         assert_eq!(o.sends["s1"][0].from, "cue");
+    }
+
+    #[test]
+    fn the_same_words_read_twice_by_a_session_are_read_again_but_short_ones_and_old_ones_are_not() {
+        let mut o = Open::default();
+        let long = "Desk item #1 (task): the same brief, long enough to count";
+        assert!(!read_in(&mut o, "s1", long, 0), "first read");
+        assert!(read_in(&mut o, "s1", &format!("  {long}\n"), 5_000), "read again");
+        assert!(!read_in(&mut o, "s2", long, 5_000), "another session's is its own");
+        assert!(!read_in(&mut o, "s1", "yes", 0) && !read_in(&mut o, "s1", "yes", 1), "a short one is said twice on purpose");
+        assert!(!read_in(&mut o, "s1", long, 5_000 + READ_AGAIN_MS), "long after, it's a new message");
     }
 
     #[test]

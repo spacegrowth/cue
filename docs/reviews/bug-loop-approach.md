@@ -125,6 +125,14 @@ a large message written to a session with nothing back. The send log alone can't
 marked such a message read (16:45 on 5 December shows as read in 663 ms).
 *Done when:* run over 5 December, it flags 18:06 and 18:30 from the send log and 16:45 from the host's record, at most
 one problem per rule, and each other thing it flags is real when checked by hand.
+*Done (#1411):* six rules on docs/checks.md, run by a test over 5 December's send log
+(`hub/loops/loop_watch_cue.rs`). The host's record can't be watched as it is: it has no times, and it goes with its
+host at each install (16:45's went at 18:33). So Cue now writes each host note into the send log with its time
+(`send_timing::host_note`), and the rule reads that; 16:45 is tested from its note as Cue now writes it. "Shown twice"
+had no honest signal (a line with two "delivered" was the log's own bookkeeping each time it was checked), so the log
+now says "read again" when a session's own stream reads the same words twice. Each problem lists the times it
+flagged. Checked by hand: all real but one never-taken (22:22:44, read in 7 s; the log missed a take by a session
+already shown working, now fixed).
 
 **B4. The loops themselves** (setup, no code). Two report loops on the cue project's Desk, because a loop's check
 command is cut off at 20 minutes:

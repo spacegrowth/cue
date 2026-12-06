@@ -297,6 +297,7 @@ impl Remote {
             },
             What::Note(n) => {
                 eprintln!("cue: cue-host on {}: {n}", self.host_id);
+                crate::send_timing::host_note(&self.host_id, &n);
                 if not_reading_note(&n) {
                     self.driver.not_reading();
                 }

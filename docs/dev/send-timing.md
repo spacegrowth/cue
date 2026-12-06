@@ -63,3 +63,22 @@ Every connection to a cue-host that drops (unless Cue let it go itself) is a lin
 ```
 
 `grep connection ~/Library/Logs/Cue/sends.log` lists them; a send's `connection=` step sits between the two.
+
+## The host's notes, and a message read twice (#1411)
+
+Each note a session's host writes in its own record is a line, with the time (the record has none, and goes when
+its host is replaced at an install). A note is written whatever Cue made of the message, so a line Cue wrongly marked
+read still shows here:
+
+```
+2026-12-05 16:45:40.900 937b2bc1 host: a line of 42284 bytes to its input isn't all in after 500 ms: it isn't reading its input
+```
+
+When a session reads the same words twice within 10 minutes (20 characters or more; its own stream says what it
+reads), that's a line too: the message went in twice.
+
+```
+2026-12-06 09:12:03.120 937b2bc1 read again: the same message, 4421 characters, went in a second time
+```
+
+The log watcher's rules for this log are on docs/checks.md ("Watcher rules").

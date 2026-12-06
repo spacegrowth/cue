@@ -60,7 +60,12 @@ pub(crate) struct Hit {
     pub last: String,
     pub highest: Option<f64>,
     pub sample: String,
+    /// Each flagged line's time, in order (#1411: what to look up by hand), up to TIMES_KEPT.
+    pub times: Vec<String>,
 }
+
+/// The most times a problem lists; more say how many more.
+const TIMES_KEPT: usize = 12;
 
 /// The lines of `text` each rule flags, one `Hit` per rule that flagged any, in the rules' order.
 pub(crate) fn scan(text: &str, rules: &[Rule]) -> Vec<Hit> {
@@ -69,11 +74,14 @@ pub(crate) fn scan(text: &str, rules: &[Rule]) -> Vec<Hit> {
         for (rule, hit) in rules.iter().zip(hits.iter_mut()) {
             let Some(n) = flags(rule, line) else { continue };
             let at = time_of(line);
-            let h = hit.get_or_insert_with(|| Hit { rule: rule.name.clone(), count: 0, first: at.clone(), last: String::new(), highest: None, sample: line.trim().chars().take(200).collect() });
+            let h = hit.get_or_insert_with(|| Hit { rule: rule.name.clone(), count: 0, first: at.clone(), last: String::new(), highest: None, sample: line.trim().chars().take(200).collect(), times: vec![] });
             h.count += 1;
             if !at.is_empty() {
                 if h.first.is_empty() {
                     h.first = at.clone();
+                }
+                if h.times.len() < TIMES_KEPT {
+                    h.times.push(at.clone());
                 }
                 h.last = at;
             }
@@ -174,6 +182,11 @@ pub(crate) fn watch_log(path: &std::path::Path, rules_text: &str, place: (u64, u
         if !h.first.is_empty() {
             line.push_str(&format!(" | first: {} | last: {}", h.first, h.last));
         }
+        // More than two: each one's time, to look them up by hand.
+        if h.times.len() > 2 {
+            let more = h.count.saturating_sub(h.times.len());
+            line.push_str(&format!(" | at: {}{}", h.times.iter().map(|t| clock_part(t)).collect::<Vec<_>>().join(", "), if more > 0 { format!(" and {more} more") } else { String::new() }));
+        }
         if let Some(n) = h.highest {
             line.push_str(&format!(" | highest: {}", num(n)));
         }
@@ -184,6 +197,11 @@ pub(crate) fn watch_log(path: &std::path::Path, rules_text: &str, place: (u64, u
         found.push(line);
     }
     Watched { found, place: Some((at, ino)) }
+}
+
+/// A time as `time_of` gives it, without its date (`18:06:05`): the problem's first and last carry the dates.
+fn clock_part(t: &str) -> &str {
+    t.rsplit(' ').next().unwrap_or(t)
 }
 
 fn num(n: f64) -> String {
@@ -246,7 +264,7 @@ mod tests {
         let shown = log.display().to_string();
         assert_eq!(w.found, [
             "low | Some log watch rules can't be used | where: X | guess: rule line 5 isn't `name: pattern` (a name with no spaces, then the pattern); rule broken's pattern can't be read (unclosed group)".replace('X', &shown),
-            "medium | Log rule slow-send matched 3 lines over 10000 | where: X | first: 2026-12-05 16:45:03 | last: 2026-12-05 19:00:00 | highest: 41210 | sample: 2026-12-05 16:45:03.000 a2 from=cue total=12000ms taken=+663ms | check: slow-send".replace('X', &shown),
+            "medium | Log rule slow-send matched 3 lines over 10000 | where: X | first: 2026-12-05 16:45:03 | last: 2026-12-05 19:00:00 | at: 16:45:03, 18:06:40, 19:00:00 | highest: 41210 | sample: 2026-12-05 16:45:03.000 a2 from=cue total=12000ms taken=+663ms | check: slow-send".replace('X', &shown),
             "medium | Log rule never-taken matched 2 lines | where: X | first: 2026-12-05 18:06:40 | last: 2026-12-05 18:30:00 | sample: 2026-12-05 18:06:40.500 a3 from=cue total=41210ms taken=never | check: never-taken".replace('X', &shown),
         ]);
         // The half-written last line isn't read yet.
@@ -272,7 +290,7 @@ mod tests {
     fn a_line_with_no_time_still_counts_and_a_limit_needs_a_number() {
         let (r, _) = rules("err: ERROR\nslow: took > 5");
         let hits = scan("ERROR one\nok\nERROR two took 9 s\ntook a while\n", &r);
-        assert_eq!(hits[0], Hit { rule: "err".into(), count: 2, first: String::new(), last: String::new(), highest: None, sample: "ERROR one".into() });
+        assert_eq!(hits[0], Hit { rule: "err".into(), count: 2, first: String::new(), last: String::new(), highest: None, sample: "ERROR one".into(), times: vec![] });
         assert_eq!((hits[1].count, hits[1].highest), (1, Some(9.0)));
     }
 }

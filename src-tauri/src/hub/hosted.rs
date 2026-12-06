@@ -631,6 +631,8 @@ impl Hub {
     /// (as it's sent, which may be just after this): nothing to note here, only the message to settle.
     fn hosted_taken(&self, origin: Origin, text: String) {
         let sid = origin.session_id.clone();
+        // In the send log: the same words read twice went in twice (#1411).
+        crate::send_timing::read(&sid, &text);
         // Read: its host lets it go from the session's inbox.
         self.ports.hosted.took(&sid, Some(&text));
         // A fork's first message taken: its own conversation is written now, so it resumes as itself from here on.
@@ -644,6 +646,8 @@ impl Hub {
         if self.read(|st| st.sessions.state(&sid).as_deref() == Some("working")) {
             // Nothing settled: the message that started this turn, already taken when the turn started.
             if self.write(|st| st.sessions.got_message(&sid, &text, "it took it mid-turn")) {
+                // Taken, for the send log too (#1411: a session started for a message shows working as it takes it).
+                crate::send_timing::step(&sid, "taken");
                 self.write(|st| st.sessions.set_queued(&sid, None));
                 self.changed();
             }

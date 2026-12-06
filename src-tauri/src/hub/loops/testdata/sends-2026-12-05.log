@@ -1,0 +1,631 @@
+2026-12-05 11:05:25.483 937b2bc1 from=you total=5677ms cue gate=+0ms handed=+4334ms taken=+1343ms SLOW: stalled at handed (4334ms)
+2026-12-05 11:10:37.418 937b2bc1 from=cue total=20982ms cue gate=+0ms handed=+571ms taken=+20411ms SLOW: stalled at taken (20411ms)
+2026-12-05 11:11:17.295 937b2bc1 from=you total=975ms cue gate=+0ms handed=+23ms taken=+952ms
+2026-12-05 11:11:23.008 5078244e from=cue total=3612ms cue gate=+6ms handed=+18ms taken=+3588ms SLOW: stalled at taken (3588ms)
+2026-12-05 11:16:58.935 eea7b9dd from=cue total=86ms cue gate=+0ms handed=+0ms taken=+86ms
+2026-12-05 11:17:31.155 3d0f11f6 from=cue total=6ms cue gate=+6ms (another send to it began) SLOW: stalled before handed
+2026-12-05 11:17:31.161 3d0f11f6 from=cue total=1387ms cue gate=+123ms handed=+0ms taken=+1367ms
+2026-12-05 11:59:45.959 937b2bc1 from=you total=60050ms cue gate=+0ms handed=+562ms (never taken) SLOW: stalled before taken
+2026-12-05 12:10:59.131 91c3f523 from=cue total=7ms cue gate=+7ms (another send to it began) SLOW: stalled before handed
+2026-12-05 12:10:59.138 91c3f523 from=cue total=875ms cue gate=+125ms handed=+0ms taken=+854ms
+2026-12-05 12:12:21.410 937b2bc1 from=you total=133ms cue gate=+0ms handed=+1ms taken=+132ms
+2026-12-05 12:30:04.234 3d0f11f6 from=cue total=107ms cue gate=+0ms handed=+1ms taken=+106ms
+2026-12-05 12:30:04.818 3d0f11f6 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 12:30:05.978 3d0f11f6 from=cue total=70ms cue gate=+0ms handed=+0ms taken=+70ms
+2026-12-05 12:33:50.202 937b2bc1 from=you total=64235ms cue gate=+0ms handed=+576ms (never taken) SLOW: stalled before taken
+2026-12-05 12:35:06.805 eedbd12f from=cue total=5ms cue gate=+5ms (another send to it began) SLOW: stalled before handed
+2026-12-05 12:35:06.810 eedbd12f from=cue total=6089ms cue gate=+123ms handed=+0ms taken=+6071ms SLOW: stalled at taken (6071ms)
+2026-12-05 12:36:48.082 937b2bc1 from=you total=77ms cue gate=+0ms handed=+1ms taken=+76ms
+2026-12-05 12:36:54.253 91c3f523 from=cue total=152ms cue gate=+0ms handed=+3ms taken=+149ms
+2026-12-05 12:37:13.766 937b2bc1 from=you total=88ms cue gate=+0ms handed=+0ms taken=+88ms
+2026-12-05 12:37:24.230 937b2bc1 from=cue total=88ms cue gate=+0ms handed=+0ms taken=+88ms
+2026-12-05 12:42:06.943 937b2bc1 from=you total=88ms cue gate=+0ms handed=+1ms taken=+87ms
+2026-12-05 12:42:20.958 937b2bc1 from=cue total=141ms cue gate=+6ms handed=+19ms taken=+116ms
+2026-12-05 12:43:23.416 937b2bc1 from=you total=131ms cue gate=+0ms handed=+2ms taken=+129ms
+2026-12-05 12:44:32.194 937b2bc1 from=you total=88ms cue gate=+0ms handed=+1ms taken=+87ms
+2026-12-05 12:44:52.905 937b2bc1 from=you total=139ms cue gate=+0ms handed=+1ms taken=+138ms
+2026-12-05 12:45:10.432 937b2bc1 from=you total=146ms cue gate=+0ms handed=+0ms taken=+146ms
+2026-12-05 12:45:23.600 937b2bc1 from=cue total=57ms cue gate=+0ms handed=+2ms taken=+55ms
+2026-12-05 12:45:26.944 937b2bc1 from=cue total=83ms cue gate=+6ms handed=+20ms taken=+57ms
+2026-12-05 12:46:18.032 937b2bc1 from=you total=123ms cue gate=+0ms handed=+22ms taken=+101ms
+2026-12-05 12:46:33.345 937b2bc1 from=you total=57ms cue gate=+0ms handed=+0ms taken=+57ms
+2026-12-05 12:47:16.501 937b2bc1 from=cue total=70ms cue gate=+0ms handed=+1ms taken=+69ms
+2026-12-05 12:47:22.449 937b2bc1 from=cue total=95ms cue gate=+0ms handed=+0ms taken=+95ms
+2026-12-05 12:47:30.635 937b2bc1 from=you total=0ms cue gate=+0ms (kept)
+2026-12-05 12:50:31.503 937b2bc1 from=you total=389ms cue gate=+0ms handed=+10ms taken=+379ms
+2026-12-05 12:50:37.280 937b2bc1 from=cue total=164ms cue gate=+0ms handed=+4ms taken=+160ms
+2026-12-05 12:52:04.420 937b2bc1 from=you total=1879ms cue gate=+0ms handed=+107ms taken=+1772ms
+2026-12-05 12:52:32.288 937b2bc1 from=you total=3418ms cue gate=+0ms handed=+171ms taken=+3247ms SLOW: stalled at taken (3247ms)
+2026-12-05 12:54:22.674 937b2bc1 from=you total=34979ms cue gate=+0ms handed=+619ms taken=+34360ms SLOW: stalled at taken (34360ms)
+2026-12-05 12:55:04.426 937b2bc1 from=you total=271ms cue gate=+0ms handed=+0ms taken=+271ms
+2026-12-05 12:55:33.179 937b2bc1 from=you total=410ms cue gate=+0ms handed=+3ms taken=+407ms
+2026-12-05 12:56:39.166 937b2bc1 from=you total=294ms cue gate=+0ms handed=+3ms taken=+291ms
+2026-12-05 12:57:31.125 937b2bc1 from=you total=215ms cue gate=+0ms handed=+3ms taken=+212ms
+2026-12-05 13:08:05.619 91c3f523 from=you total=269ms cue gate=+6ms handed=+38ms taken=+225ms
+2026-12-05 13:17:29.013 e3224f73 from=cue total=1505ms cue gate=+24ms handed=+164ms taken=+1317ms
+2026-12-05 13:23:57.005 937b2bc1 from=you total=131ms cue gate=+0ms handed=+0ms taken=+131ms
+2026-12-05 13:27:30.436 06795db9 from=cue total=24282ms cue gate=+20139ms handed=+114ms taken=+4029ms SLOW: stalled at gate (20139ms)
+2026-12-05 13:30:37.171 937b2bc1 from=cue total=4218ms cue gate=+0ms handed=+834ms taken=+3384ms SLOW: stalled at taken (3384ms)
+2026-12-05 13:30:48.583 eedbd12f from=cue total=325ms cue gate=+0ms handed=+1ms taken=+324ms
+2026-12-05 13:30:58.081 d76118a2 from=cue total=455ms cue gate=+24ms handed=+24ms taken=+407ms
+2026-12-05 13:33:01.705 de90cf3a from=cue total=1425ms cue gate=+0ms handed=+1ms taken=+1424ms
+2026-12-05 13:33:22.583 676a3817 from=cue total=1435ms cue gate=+7ms handed=+113ms taken=+1315ms
+2026-12-05 13:34:01.678 937b2bc1 from=you total=102ms cue gate=+0ms handed=+1ms taken=+101ms
+2026-12-05 13:34:31.286 937b2bc1 from=you total=116ms cue gate=+0ms handed=+1ms taken=+115ms
+2026-12-05 13:35:49.221 937b2bc1 from=you total=91ms cue gate=+0ms handed=+1ms taken=+90ms
+2026-12-05 13:37:01.905 937b2bc1 from=you total=91ms cue gate=+0ms handed=+20ms taken=+71ms
+2026-12-05 13:41:54.664 de90cf3a from=you total=271ms cue gate=+6ms handed=+36ms taken=+229ms
+2026-12-05 13:42:00.472 de90cf3a from=cue total=371ms cue gate=+9ms handed=+29ms taken=+333ms
+2026-12-05 13:44:56.051 66f6fb78 from=cue total=607ms cue gate=+23ms handed=+11ms taken=+573ms
+2026-12-05 13:51:09.218 f5048275 from=cue total=2226ms cue gate=+0ms handed=+0ms taken=+2226ms
+2026-12-05 13:51:30.208 b4e70cc4 from=cue total=427ms cue gate=+6ms handed=+21ms taken=+400ms
+2026-12-05 13:51:08.982 937b2bc1 from=cue total=62646ms cue gate=+0ms handed=+639ms (never taken) SLOW: stalled before taken
+2026-12-05 14:00:05.397 937b2bc1 from=you total=52659ms cue gate=+0ms handed=+575ms taken=+52084ms SLOW: stalled at taken (52084ms)
+2026-12-05 14:01:17.692 937b2bc1 from=cue total=253ms cue gate=+0ms handed=+1ms taken=+252ms
+2026-12-05 14:01:19.684 937b2bc1 from=cue total=232ms cue gate=+0ms handed=+8ms taken=+224ms
+2026-12-05 14:01:34.082 937b2bc1 from=cue total=112ms cue gate=+27ms handed=+1ms taken=+84ms
+2026-12-05 14:01:35.600 781aeb26 from=cue total=983ms cue gate=+0ms handed=+15ms taken=+968ms
+2026-12-05 14:01:35.106 3390d3bc from=cue total=1892ms cue gate=+0ms handed=+20ms taken=+1872ms
+2026-12-05 14:01:35.104 dfc31248 from=cue total=1942ms cue gate=+0ms handed=+22ms taken=+1920ms
+2026-12-05 14:02:06.553 937b2bc1 from=you total=139ms cue gate=+0ms handed=+1ms taken=+138ms
+2026-12-05 14:02:26.500 937b2bc1 from=cue total=155ms cue gate=+0ms handed=+1ms taken=+154ms
+2026-12-05 14:02:26.500 91c3f523 from=cue total=635ms cue gate=+0ms handed=+2ms taken=+633ms
+2026-12-05 14:04:27.009 937b2bc1 from=you total=89ms cue gate=+0ms handed=+2ms taken=+87ms
+2026-12-05 14:04:47.023 91c3f523 from=cue total=178ms cue gate=+26ms handed=+49ms taken=+103ms
+2026-12-05 14:06:06.924 e6aca8df from=cue total=119ms cue gate=+0ms handed=+20ms taken=+99ms
+2026-12-05 14:08:14.085 dfc31248 from=cue total=59ms cue gate=+0ms handed=+15ms taken=+44ms
+2026-12-05 14:10:14.368 937b2bc1 from=you total=136ms cue gate=+0ms handed=+2ms taken=+134ms
+2026-12-05 14:10:16.269 937b2bc1 from=you total=0ms cue gate=+0ms (kept)
+2026-12-05 14:12:43.158 591de8d5 from=cue total=120ms cue gate=+26ms handed=+19ms taken=+75ms
+2026-12-05 14:13:41.314 eedbd12f from=cue total=99ms cue gate=+0ms handed=+2ms taken=+97ms
+2026-12-05 14:13:41.315 937b2bc1 from=cue total=124ms cue gate=+1ms handed=+17ms taken=+106ms
+2026-12-05 14:14:05.998 937b2bc1 from=cue total=179ms cue gate=+0ms handed=+1ms taken=+178ms
+2026-12-05 14:14:10.684 eedbd12f from=cue total=0ms cue gate=+0ms (another send to it began) SLOW: stalled before handed
+2026-12-05 14:14:10.684 937b2bc1 from=cue total=1953ms cue gate=+0ms handed=+37ms taken=+1916ms
+2026-12-05 14:14:10.684 eedbd12f from=cue total=3335ms cue gate=+104ms handed=+0ms taken=+3307ms SLOW: stalled at taken (3307ms)
+2026-12-05 14:14:23.564 79395df9 from=cue total=77ms cue gate=+0ms handed=+19ms taken=+58ms
+2026-12-05 14:14:23.620 937b2bc1 from=cue total=171ms cue gate=+0ms handed=+3ms taken=+168ms
+2026-12-05 14:14:26.841 eedbd12f from=cue total=173ms cue gate=+0ms handed=+0ms taken=+173ms
+2026-12-05 14:17:56.496 676a3817 from=cue total=312ms cue gate=+0ms handed=+0ms taken=+312ms
+2026-12-05 14:18:06.505 937b2bc1 from=cue total=6ms cue gate=+0ms handed=+1ms (another send to it began) SLOW: stalled before taken
+2026-12-05 14:18:06.511 937b2bc1 from=cue total=381ms cue gate=+0ms handed=+103ms taken=+278ms
+2026-12-05 14:18:10.244 79395df9 from=cue total=74ms cue gate=+0ms handed=+14ms taken=+60ms
+2026-12-05 14:18:17.139 79395df9 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 14:19:07.151 937b2bc1 from=you total=206ms cue gate=+0ms handed=+1ms taken=+205ms
+2026-12-05 14:19:10.146 937b2bc1 from=you total=0ms cue gate=+0ms (kept)
+2026-12-05 14:20:46.411 937b2bc1 from=you total=198ms cue gate=+0ms handed=+1ms taken=+197ms
+2026-12-05 14:21:14.901 937b2bc1 from=cue total=81ms cue gate=+0ms handed=+0ms taken=+81ms
+2026-12-05 14:21:21.334 937b2bc1 from=cue total=79ms cue gate=+0ms handed=+1ms taken=+78ms
+2026-12-05 14:21:21.334 dfc31248 from=cue total=97ms cue gate=+0ms handed=+15ms taken=+82ms
+2026-12-05 14:21:36.547 50f590f3 from=cue total=0ms cue gate=+0ms (another send to it began) SLOW: stalled before handed
+2026-12-05 14:21:36.547 50f590f3 from=cue total=6306ms cue gate=+105ms handed=+0ms taken=+6305ms SLOW: stalled at taken (6305ms)
+2026-12-05 14:21:51.306 937b2bc1 from=cue total=155ms cue gate=+0ms handed=+1ms taken=+154ms
+2026-12-05 14:22:42.988 dfc31248 from=cue total=96ms cue gate=+0ms handed=+15ms taken=+81ms
+2026-12-05 14:29:41.976 3390d3bc from=cue total=120ms cue gate=+26ms handed=+17ms taken=+77ms
+2026-12-05 14:31:51.992 3390d3bc from=cue total=12811ms cue gate=+7ms handed=+36ms taken=+12768ms SLOW: stalled at taken (12768ms)
+2026-12-05 14:34:22.041 3390d3bc from=cue total=3108ms cue gate=+0ms handed=+28ms taken=+3080ms SLOW: stalled at taken (3080ms)
+2026-12-05 14:34:41.995 3390d3bc from=cue total=103ms cue gate=+26ms handed=+17ms taken=+60ms
+2026-12-05 14:34:55.721 3390d3bc from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 14:35:12.915 3390d3bc from=cue total=123ms cue gate=+0ms handed=+42ms taken=+81ms
+2026-12-05 14:37:40.305 937b2bc1 from=you total=37634ms cue gate=+0ms handed=+575ms taken=+37059ms SLOW: stalled at taken (37059ms)
+2026-12-05 14:38:47.045 937b2bc1 from=cue total=96ms cue gate=+0ms handed=+2ms taken=+94ms
+2026-12-05 14:38:51.930 3390d3bc from=cue total=73ms cue gate=+0ms handed=+14ms (another send to it began) SLOW: stalled before taken
+2026-12-05 14:38:52.003 3390d3bc from=cue total=11ms cue gate=+0ms handed=+14ms taken=+0ms
+2026-12-05 14:39:02.821 937b2bc1 from=you total=234ms cue gate=+0ms handed=+2ms taken=+232ms
+2026-12-05 14:39:22.381 4f29e702 from=cue total=2965ms cue gate=+0ms handed=+174ms taken=+2791ms
+2026-12-05 14:39:43.381 91c3f523 from=cue total=97ms cue gate=+0ms handed=+1ms taken=+96ms
+2026-12-05 14:40:32.648 937b2bc1 from=cue total=66ms cue gate=+0ms handed=+0ms taken=+66ms
+2026-12-05 14:40:38.533 3390d3bc from=cue total=3696ms cue gate=+0ms handed=+15ms taken=+3681ms SLOW: stalled at taken (3681ms)
+2026-12-05 14:41:07.085 937b2bc1 from=cue total=112ms cue gate=+0ms handed=+1ms taken=+111ms
+2026-12-05 14:41:19.904 3390d3bc from=cue total=88ms cue gate=+0ms handed=+25ms taken=+63ms
+2026-12-05 14:41:40.515 937b2bc1 from=cue total=75ms cue gate=+0ms handed=+0ms taken=+75ms
+2026-12-05 14:41:42.451 dfc31248 from=cue total=113ms cue gate=+0ms handed=+17ms taken=+96ms
+2026-12-05 14:42:25.217 937b2bc1 from=cue total=62ms cue gate=+0ms handed=+1ms taken=+61ms
+2026-12-05 14:42:48.183 937b2bc1 from=cue total=80ms cue gate=+0ms handed=+1ms taken=+79ms
+2026-12-05 14:43:09.453 91c3f523 from=cue total=114ms cue gate=+7ms handed=+21ms taken=+86ms
+2026-12-05 14:43:09.460 4f29e702 from=cue total=117ms cue gate=+21ms handed=+1ms taken=+95ms
+2026-12-05 14:43:12.815 937b2bc1 from=cue total=109ms cue gate=+27ms handed=+1ms taken=+81ms
+2026-12-05 14:47:29.485 937b2bc1 from=cue total=126ms cue gate=+0ms handed=+1ms taken=+125ms
+2026-12-05 14:47:36.535 937b2bc1 from=cue total=108ms cue gate=+0ms handed=+1ms taken=+107ms
+2026-12-05 14:47:37.447 591de8d5 from=cue total=100ms cue gate=+0ms handed=+14ms taken=+86ms
+2026-12-05 14:47:40.388 e03c6b20 from=cue total=2208ms cue gate=+0ms handed=+1ms taken=+2207ms
+2026-12-05 14:50:00.328 937b2bc1 from=cue total=192ms cue gate=+0ms handed=+5ms taken=+187ms
+2026-12-05 14:58:00.615 937b2bc1 from=you total=84ms cue gate=+0ms handed=+1ms taken=+83ms
+2026-12-05 14:58:14.268 50f590f3 from=cue total=142ms cue gate=+0ms handed=+2ms taken=+140ms
+2026-12-05 14:58:28.254 937b2bc1 from=cue total=79ms cue gate=+0ms handed=+1ms taken=+78ms
+2026-12-05 14:58:30.219 50f590f3 from=cue total=81ms cue gate=+0ms handed=+1ms taken=+80ms
+2026-12-05 14:59:23.780 937b2bc1 from=cue total=75ms cue gate=+0ms handed=+1ms taken=+74ms
+2026-12-05 14:59:31.596 591de8d5 from=cue total=67ms cue gate=+0ms handed=+14ms taken=+53ms
+2026-12-05 14:59:35.637 d75318c2 from=cue total=98ms cue gate=+1ms handed=+22ms taken=+75ms
+2026-12-05 15:05:46.631 d75318c2 from=cue total=90ms cue gate=+0ms handed=+17ms taken=+73ms
+2026-12-05 15:07:08.611 937b2bc1 from=cue total=387ms cue gate=+0ms handed=+4ms taken=+383ms
+2026-12-05 15:10:46.209 937b2bc1 from=you total=699ms cue gate=+0ms handed=+22ms taken=+677ms
+2026-12-05 15:10:56.634 c4793a89 from=cue total=76ms cue gate=+0ms handed=+17ms taken=+59ms
+2026-12-05 15:13:08.633 937b2bc1 from=cue total=713ms cue gate=+0ms handed=+27ms taken=+686ms
+2026-12-05 15:13:12.498 591de8d5 from=cue total=61ms cue gate=+0ms handed=+14ms taken=+47ms
+2026-12-05 15:15:11.580 937b2bc1 from=you total=217ms cue gate=+0ms handed=+23ms taken=+194ms
+2026-12-05 15:15:50.180 937b2bc1 from=you total=56ms cue gate=+0ms handed=+0ms taken=+56ms
+2026-12-05 15:20:40.309 937b2bc1 from=you total=711ms cue gate=+0ms handed=+1ms taken=+710ms
+2026-12-05 15:21:01.025 937b2bc1 from=you total=124ms cue gate=+0ms handed=+6ms taken=+118ms
+2026-12-05 15:22:39.002 6f3b48df from=cue total=3360ms cue gate=+0ms handed=+0ms taken=+3360ms SLOW: stalled at taken (3360ms)
+2026-12-05 15:26:08.787 937b2bc1 from=cue total=74ms cue gate=+0ms handed=+1ms taken=+73ms
+2026-12-05 15:26:11.984 591de8d5 from=cue total=147ms cue gate=+10ms handed=+55ms taken=+82ms
+2026-12-05 15:26:16.662 591de8d5 from=cue total=104ms cue gate=+0ms handed=+21ms taken=+83ms
+2026-12-05 15:26:24.429 937b2bc1 from=cue total=57ms cue gate=+0ms handed=+1ms taken=+56ms
+2026-12-05 15:31:15.019 937b2bc1 from=you total=246ms cue gate=+0ms handed=+17ms taken=+229ms
+2026-12-05 15:32:33.492 937b2bc1 from=you total=2230ms cue gate=+0ms handed=+138ms taken=+2092ms
+2026-12-05 15:32:43.738 937b2bc1 from=cue total=125ms cue gate=+0ms handed=+2ms taken=+123ms
+2026-12-05 15:32:44.803 a6cf6212 from=cue total=4604ms cue gate=+0ms handed=+1ms taken=+4603ms SLOW: stalled at taken (4603ms)
+2026-12-05 15:34:35.341 e03c6b20 from=cue total=97ms cue gate=+0ms handed=+1ms taken=+96ms
+2026-12-05 15:34:37.766 a6cf6212 from=cue total=633ms cue gate=+0ms handed=+0ms taken=+633ms
+2026-12-05 15:34:57.978 937b2bc1 from=you total=18554ms cue gate=+0ms handed=+570ms stuck=+11ms restarted=+10032ms taken=+7941ms SLOW: stalled at restarted (10032ms)
+2026-12-05 15:35:23.919 3628f0dc from=cue total=25ms cue gate=+25ms (another send to it began) SLOW: stalled before handed
+2026-12-05 15:35:23.945 3628f0dc from=cue total=0ms cue (another send to it began) SLOW: stalled before gate2026-12-05 15:35:23.944 3628f0dc from=cue total=1ms cue (another send to it began) SLOW: stalled before gate
+2026-12-05 15:35:23.945 3628f0dc from=cue total=2705ms cue gate=+105ms handed=+0ms stuck=+658ms taken=+2044ms
+2026-12-05 15:35:48.955 937b2bc1 from=you total=230ms cue gate=+0ms handed=+26ms taken=+204ms
+2026-12-05 15:39:39.312 937b2bc1 from=cue total=339ms cue gate=+9ms handed=+14ms taken=+316ms
+2026-12-05 15:45:50.778 937b2bc1 from=you total=82ms cue gate=+0ms handed=+2ms taken=+80ms
+2026-12-05 15:50:34.010 937b2bc1 from=you total=117ms cue gate=+0ms handed=+1ms taken=+116ms
+2026-12-05 15:54:09.420 937b2bc1 from=cue total=102ms cue gate=+21ms handed=+0ms taken=+81ms
+2026-12-05 15:54:24.056 937b2bc1 from=cue total=128ms cue gate=+0ms handed=+1ms taken=+127ms
+2026-12-05 15:54:24.029 6f3b48df from=cue total=220ms cue gate=+7ms handed=+22ms taken=+191ms
+2026-12-05 15:54:24.036 50f590f3 from=cue total=428ms cue gate=+20ms handed=+2ms taken=+406ms
+2026-12-05 15:54:36.589 937b2bc1 from=cue total=74ms cue gate=+0ms handed=+20ms taken=+54ms
+2026-12-05 15:54:38.575 50f590f3 from=cue total=67ms cue gate=+0ms handed=+0ms taken=+67ms
+2026-12-05 16:03:10.651 3628f0dc from=cue total=58ms cue gate=+0ms handed=+1ms taken=+57ms
+2026-12-05 16:04:50.387 591de8d5 from=cue total=119ms cue gate=+0ms handed=+18ms taken=+101ms
+2026-12-05 16:08:19.339 937b2bc1 from=cue total=143ms cue gate=+15ms handed=+1ms taken=+127ms
+2026-12-05 16:12:30.126 f9f9d374 from=cue total=25921ms cue gate=+27ms handed=+1ms taken=+25893ms SLOW: stalled at taken (25893ms)
+2026-12-05 16:18:20.718 937b2bc1 from=cue total=17235ms cue gate=+0ms handed=+647ms stuck=+2ms restarted=+10001ms taken=+6585ms SLOW: stalled at restarted (10001ms)
+2026-12-05 16:18:42.371 591de8d5 from=cue total=100ms cue gate=+0ms handed=+16ms taken=+84ms
+2026-12-05 16:20:30.686 937b2bc1 from=you total=92ms cue gate=+0ms handed=+8ms taken=+84ms
+2026-12-05 16:20:46.863 6a77d2d8 from=cue total=97ms cue gate=+0ms handed=+15ms taken=+82ms
+2026-12-05 16:23:56.718 32af4a71 from=cue total=139ms cue gate=+6ms handed=+27ms taken=+106ms
+2026-12-05 16:25:49.827 937b2bc1 from=cue total=7ms cue gate=+0ms handed=+1ms (another send to it began) SLOW: stalled before taken
+2026-12-05 16:25:49.834 937b2bc1 from=cue total=138ms cue gate=+8ms handed=+0ms taken=+130ms
+2026-12-05 16:26:02.737 6a77d2d8 from=cue total=1ms cue gate=+0ms (another send to it began) SLOW: stalled before handed
+2026-12-05 16:26:02.738 32af4a71 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 16:26:02.738 937b2bc1 from=cue total=57ms cue gate=+0ms handed=+0ms taken=+57ms
+2026-12-05 16:26:02.738 6a77d2d8 from=cue total=99ms cue handed=+30ms taken=+69ms
+2026-12-05 16:26:20.141 32af4a71 from=cue total=69ms cue gate=+0ms handed=+11ms taken=+58ms
+2026-12-05 16:30:04.446 937b2bc1 from=cue total=115ms cue gate=+0ms handed=+2ms taken=+113ms
+2026-12-05 16:30:05.436 dfc31248 from=cue total=87ms cue gate=+0ms handed=+21ms taken=+66ms
+2026-12-05 16:30:29.804 6f3b48df from=cue total=177ms cue gate=+0ms handed=+1ms taken=+176ms
+2026-12-05 16:30:30.529 dfc31248 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 16:30:38.281 937b2bc1 from=cue total=60ms cue gate=+0ms handed=+1ms taken=+59ms
+2026-12-05 16:30:42.460 6f3b48df from=cue total=80ms cue gate=+0ms handed=+1ms taken=+79ms
+2026-12-05 16:32:58.484 6f3b48df from=cue total=105ms cue gate=+6ms handed=+21ms taken=+78ms
+2026-12-05 16:33:06.837 8d2a280c from=cue total=1343ms cue gate=+7ms handed=+20ms taken=+1316ms
+2026-12-05 16:34:24.321 937b2bc1 from=cue total=92ms cue gate=+0ms handed=+1ms taken=+91ms
+2026-12-05 16:34:27.722 dfc31248 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 16:34:27.722 6f3b48df from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 16:35:13.243 937b2bc1 from=cue total=92ms cue gate=+0ms handed=+1ms taken=+91ms
+2026-12-05 16:35:15.397 dfc31248 from=cue total=53ms cue gate=+1ms handed=+16ms taken=+36ms
+2026-12-05 16:37:22.474 937b2bc1 from=cue total=294ms cue gate=+1ms handed=+33ms taken=+260ms
+2026-12-05 16:37:27.487 6f3b48df from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 16:37:27.487 937b2bc1 from=cue total=195ms cue gate=+0ms handed=+0ms taken=+195ms
+2026-12-05 16:37:27.487 3628f0dc from=cue total=875ms cue gate=+0ms handed=+1ms taken=+874ms
+2026-12-05 16:37:33.923 3628f0dc from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 16:37:37.904 6d989b2f from=cue total=90ms cue gate=+0ms handed=+17ms taken=+73ms
+2026-12-05 16:37:45.814 50f590f3 from=cue total=238ms cue gate=+8ms handed=+23ms taken=+207ms
+2026-12-05 16:37:55.451 937b2bc1 from=cue total=226ms cue gate=+0ms handed=+5ms taken=+221ms
+2026-12-05 16:38:01.333 6d989b2f from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 16:38:01.333 6f3b48df from=cue total=1ms cue gate=+1ms (kept)
+2026-12-05 16:38:01.333 3628f0dc from=cue total=72ms cue gate=+0ms handed=+1ms taken=+71ms
+2026-12-05 16:38:02.160 591de8d5 from=cue total=84ms cue gate=+0ms handed=+18ms taken=+66ms
+2026-12-05 16:39:47.354 937b2bc1 from=cue total=55ms cue gate=+0ms handed=+1ms taken=+54ms
+2026-12-05 16:39:53.458 6f3b48df from=cue total=64ms cue gate=+0ms handed=+0ms taken=+64ms
+2026-12-05 16:39:57.409 d0d17c93 from=cue total=118ms cue gate=+0ms handed=+17ms taken=+101ms
+2026-12-05 16:45:40.235 937b2bc1 from=cue total=663ms cue gate=+0ms handed=+641ms taken=+22ms
+2026-12-05 16:55:45.623 8d2a280c from=cue total=63ms cue gate=+0ms handed=+1ms taken=+62ms
+2026-12-05 16:55:45.630 937b2bc1 from=cue total=60536ms cue gate=+0ms handed=+568ms (never taken) SLOW: stalled before taken
+2026-12-05 17:09:08.406 937b2bc1 from=cue total=63895ms cue gate=+0ms handed=+649ms (never taken) SLOW: stalled before taken
+2026-12-05 17:12:18.713 937b2bc1 from=you total=63819ms cue gate=+0ms handed=+658ms (never taken) SLOW: stalled before taken
+2026-12-05 17:18:39.409 937b2bc1 from=cue total=63754ms cue gate=+0ms handed=+645ms (never taken) SLOW: stalled before taken
+2026-12-05 17:26:21.296 937b2bc1 from=cue total=60043ms cue gate=+0ms handed=+649ms received=+0ms (never taken) SLOW: stalled before taken
+2026-12-05 17:38:06.500 937b2bc1 from=you total=30150ms cue gate=+0ms handed=+575ms received=+0ms (another send to it began) SLOW: stalled before taken
+2026-12-05 17:38:36.650 937b2bc1 from=you total=693ms cue gate=+1ms handed=+0ms received=+0ms delivered=+6ms taken=+686ms
+2026-12-05 17:38:42.262 937b2bc1 from=cue total=15809ms cue gate=+0ms handed=+570ms received=+0ms stuck=+24ms restarted=+10002ms starting=+3444ms stuck=+774ms delivered=+828ms stuck=+0ms delivered=+11ms taken=+156ms SLOW: stalled at restarted (10002ms)
+2026-12-05 17:39:10.896 591de8d5 from=cue total=516ms cue gate=+14ms handed=+22ms received=+0ms delivered=+4ms taken=+476ms
+2026-12-05 17:40:22.633 906f60f9 from=cue total=5652ms cue gate=+7ms starting=+19ms handed=+157ms received=+0ms delivered=+0ms taken=+5469ms SLOW: stalled at taken (5469ms)
+2026-12-05 17:41:24.642 937b2bc1 from=you total=100ms cue gate=+0ms handed=+9ms received=+0ms delivered=+5ms taken=+86ms
+2026-12-05 17:41:28.817 906f60f9 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 17:42:31.868 937b2bc1 from=you total=163ms cue gate=+0ms handed=+31ms received=+0ms delivered=+2ms taken=+130ms
+2026-12-05 17:42:41.992 937b2bc1 from=you total=0ms cue gate=+0ms (kept)
+2026-12-05 17:42:46.542 c4793a89 from=cue total=111ms cue gate=+0ms handed=+14ms received=+0ms delivered=+14ms taken=+83ms
+2026-12-05 17:42:57.454 c4793a89 from=cue total=1ms cue gate=+1ms (kept)
+2026-12-05 17:43:01.955 937b2bc1 from=you total=71ms cue gate=+0ms handed=+8ms received=+0ms delivered=+6ms taken=+57ms
+2026-12-05 17:43:12.594 e945fb14 from=cue total=1854ms cue gate=+0ms handed=+3ms received=+0ms delivered=+0ms taken=+1851ms
+2026-12-05 17:45:59.273 937b2bc1 from=cue total=171ms cue gate=+12ms handed=+40ms received=+1ms delivered=+5ms taken=+113ms
+2026-12-05 17:46:14.803 591de8d5 from=cue total=194ms cue gate=+8ms handed=+91ms received=+0ms delivered=+22ms taken=+73ms
+2026-12-05 17:47:21.423 937b2bc1 from=you total=159ms cue gate=+0ms handed=+9ms received=+0ms delivered=+5ms taken=+145ms
+2026-12-05 17:47:36.114 937b2bc1 from=you total=69ms cue gate=+0ms handed=+8ms received=+0ms delivered=+29ms taken=+32ms
+2026-12-05 17:48:55.653 c4793a89 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 17:50:08.214 937b2bc1 from=cue total=56ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+55ms
+2026-12-05 17:50:10.341 591de8d5 from=cue total=80ms cue gate=+15ms handed=+9ms received=+0ms delivered=+18ms taken=+38ms
+2026-12-05 17:50:55.270 937b2bc1 from=cue total=61ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+60ms
+2026-12-05 17:50:55.263 e945fb14 from=cue total=72ms cue gate=+0ms handed=+2ms received=+0ms delivered=+0ms taken=+70ms
+2026-12-05 17:51:17.783 937b2bc1 from=cue total=61ms cue gate=+0ms handed=+1ms received=+0ms delivered=+2ms taken=+58ms
+2026-12-05 17:51:18.398 c4793a89 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 17:51:18.414 0b61c072 from=cue total=1404ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+1403ms
+2026-12-05 17:51:47.959 937b2bc1 from=cue total=73ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+72ms
+2026-12-05 17:51:50.194 906f60f9 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 17:51:54.153 937b2bc1 from=you total=72ms cue gate=+0ms delivered=+1ms handed=+0ms received=+0ms taken=+71ms
+2026-12-05 17:52:04.541 937b2bc1 from=cue total=53ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+52ms
+2026-12-05 17:52:08.434 bcd27963 from=cue total=124ms cue gate=+0ms handed=+14ms received=+0ms delivered=+11ms taken=+99ms
+2026-12-05 17:52:44.620 937b2bc1 from=you total=86ms cue gate=+0ms handed=+2ms received=+0ms delivered=+4ms taken=+80ms
+2026-12-05 17:52:53.543 906f60f9 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 17:53:22.108 937b2bc1 from=you total=206ms cue gate=+0ms handed=+1ms received=+0ms delivered=+7ms taken=+198ms
+2026-12-05 17:53:59.262 937b2bc1 from=cue total=71ms cue gate=+14ms handed=+1ms received=+0ms delivered=+0ms taken=+56ms
+2026-12-05 17:54:07.481 bcd27963 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 17:56:13.283 937b2bc1 from=you total=221ms cue gate=+0ms handed=+2ms received=+0ms delivered=+28ms taken=+191ms
+2026-12-05 17:56:30.494 937b2bc1 from=you total=140ms cue gate=+0ms handed=+1ms received=+0ms delivered=+6ms taken=+133ms
+2026-12-05 17:56:45.956 937b2bc1 from=you total=131ms cue gate=+0ms handed=+1ms received=+0ms delivered=+24ms taken=+106ms
+2026-12-05 17:57:01.517 937b2bc1 from=you total=104ms cue gate=+0ms handed=+1ms received=+0ms delivered=+6ms taken=+97ms
+2026-12-05 18:01:26.678 937b2bc1 from=cue total=18732ms cue gate=+0ms handed=+578ms received=+0ms stuck=+24ms restarted=+10004ms starting=+3583ms stuck=+893ms delivered=+3349ms taken=+301ms SLOW: stalled at restarted (10004ms)
+2026-12-05 18:01:48.149 0b61c072 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 18:05:21.711 937b2bc1 from=cue total=43923ms cue gate=+0ms handed=+514ms received=+0ms stuck=+64ms (another send to it began) SLOW: stalled before taken
+2026-12-05 18:06:05.634 937b2bc1 from=you total=61057ms cue gate=+0ms handed=+570ms received=+0ms (never taken) SLOW: stalled before taken
+2026-12-05 18:07:07.948 937b2bc1 from=you total=115ms cue gate=+0ms handed=+1ms received=+0ms delivered=+26ms taken=+88ms
+2026-12-05 18:07:27.982 937b2bc1 from=cue total=183ms cue gate=+0ms handed=+1ms received=+0ms delivered=+2ms taken=+180ms
+2026-12-05 18:07:32.468 5304a22c from=cue total=75ms cue gate=+0ms handed=+14ms received=+0ms delivered=+16ms taken=+45ms
+2026-12-05 18:07:51.386 937b2bc1 from=you total=185ms cue gate=+0ms handed=+14ms received=+0ms delivered=+18ms taken=+153ms
+2026-12-05 18:08:00.812 e945fb14 from=cue total=538ms cue gate=+0ms handed=+2ms received=+0ms delivered=+0ms taken=+536ms
+2026-12-05 18:13:28.293 937b2bc1 from=you total=228ms cue gate=+0ms delivered=+23ms handed=+5ms received=+0ms taken=+200ms
+2026-12-05 18:13:39.107 e945fb14 from=cue total=448ms cue gate=+0ms delivered=+46ms handed=+1ms received=+0ms taken=+401ms
+2026-12-05 18:14:10.595 937b2bc1 from=you total=21882ms cue gate=+0ms stuck=+574ms handed=+3ms received=+0ms restarted=+10002ms starting=+3619ms stuck=+1017ms delivered=+6159ms taken=+508ms SLOW: stalled at restarted (10002ms)
+2026-12-05 18:14:39.877 e945fb14 from=cue total=295ms cue gate=+25ms handed=+11ms received=+0ms delivered=+20ms taken=+239ms
+2026-12-05 18:14:39.884 937b2bc1 from=cue total=327ms cue gate=+18ms handed=+3ms received=+0ms delivered=+28ms taken=+278ms
+2026-12-05 18:19:19.461 937b2bc1 from=cue total=117ms cue gate=+1ms handed=+2ms received=+0ms delivered=+33ms taken=+81ms
+2026-12-05 18:19:42.503 937b2bc1 from=cue total=188ms cue gate=+0ms handed=+7ms received=+0ms delivered=+24ms taken=+157ms
+2026-12-05 18:19:43.593 591de8d5 from=cue total=189ms cue gate=+0ms handed=+12ms received=+0ms delivered=+15ms taken=+162ms
+2026-12-05 18:19:48.127 a9f35df3 from=cue total=84ms cue gate=+0ms handed=+14ms received=+0ms delivered=+16ms taken=+54ms
+2026-12-05 18:21:17.183 937b2bc1 from=you total=196ms cue gate=+0ms handed=+1ms received=+0ms delivered=+6ms taken=+189ms
+2026-12-05 18:21:32.020 e945fb14 from=cue total=96ms cue gate=+0ms handed=+2ms received=+0ms delivered=+1ms taken=+93ms
+2026-12-05 18:22:35.753 937b2bc1 from=cue total=106ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+105ms
+2026-12-05 18:22:37.519 0b61c072 from=cue total=68ms cue gate=+0ms handed=+0ms received=+0ms delivered=+0ms taken=+68ms
+2026-12-05 18:22:57.182 b76419b5 from=cue total=1302ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+1301ms
+2026-12-05 18:26:56.380 937b2bc1 from=you total=97ms cue gate=+0ms handed=+1ms received=+0ms delivered=+7ms taken=+89ms
+2026-12-05 18:27:56.183 937b2bc1 from=cue total=578ms cue gate=+0ms handed=+576ms received=+0ms queued=+0ms taken=+2ms
+2026-12-05 18:28:59.029 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) (made again)
+2026-12-05 18:29:07.817 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) (made again)
+2026-12-05 18:29:17.640 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) (made again)
+2026-12-05 18:29:29.431 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) (made again)
+2026-12-05 18:29:45.443 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) (made again)
+2026-12-05 18:30:09.460 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) (made again)
+2026-12-05 18:30:39.718 connection back: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) after 100689ms down, 5 failed tries
+2026-12-05 18:31:41.758 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) (made again)
+2026-12-05 18:31:50.777 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) (made again)
+2026-12-05 18:30:50.131 937b2bc1 from=you total=62745ms cue gate=+1ms handed=+550ms received=+0ms (never taken) SLOW: stalled before taken
+2026-12-05 18:32:00.791 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) (made again)
+2026-12-05 18:32:12.803 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) (made again)
+2026-12-05 18:32:28.871 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) (made again)
+2026-12-05 18:32:52.887 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-1f987a9a2cc2dfdb) (made again)
+2026-12-05 18:33:10.933 937b2bc1 from=you total=4718ms cue gate=+0ms starting=+0ms handed=+732ms received=+0ms (didn't wake: Claude Code exited (code 143) before taking it) SLOW: stalled before taken
+2026-12-05 18:33:15.405 faa258dd from=cue total=5165ms cue gate=+0ms starting=+0ms handed=+86ms received=+0ms delivered=+0ms taken=+5079ms SLOW: stalled at taken (5079ms)
+2026-12-05 18:33:15.389 1c1572ad from=cue total=5515ms cue gate=+0ms starting=+0ms delivered=+73ms handed=+1ms received=+0ms taken=+5441ms SLOW: stalled at taken (5441ms)
+2026-12-05 18:33:15.647 06795db9 from=cue total=10111ms cue taken=+10111ms SLOW: stalled at taken (10111ms)
+2026-12-05 18:33:33.350 937b2bc1 from=cue total=17885ms cue gate=+0ms handed=+507ms received=+0ms stuck=+10003ms restarted=+0ms starting=+3745ms delivered=+129ms taken=+3501ms SLOW: stalled at stuck (10003ms)
+2026-12-05 18:33:58.010 937b2bc1 from=you total=0ms cue gate=+0ms (kept)
+2026-12-05 18:34:01.491 b76419b5 from=cue total=570ms cue gate=+0ms delivered=+1ms handed=+0ms received=+0ms taken=+569ms
+2026-12-05 18:34:01.491 e945fb14 from=cue total=698ms cue gate=+0ms delivered=+2ms handed=+0ms received=+0ms taken=+696ms
+2026-12-05 18:34:03.585 1c1572ad from=cue total=32ms cue gate=+0ms handed=+1ms received=+0ms queued=+0ms taken=+31ms
+2026-12-05 18:34:08.014 faa258dd from=cue total=1ms cue gate=+0ms handed=+1ms taken=+0ms
+2026-12-05 18:34:14.020 0ebda10d from=cue total=4897ms cue gate=+0ms starting=+0ms handed=+149ms received=+0ms delivered=+1ms taken=+4747ms SLOW: stalled at taken (4747ms)
+2026-12-05 18:34:26.852 937b2bc1 from=you total=0ms cue gate=+0ms (kept)
+2026-12-05 18:34:30.984 e945fb14 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 18:35:19.858 937b2bc1 from=cue total=168ms cue gate=+0ms handed=+22ms received=+0ms delivered=+0ms taken=+146ms
+2026-12-05 18:35:28.853 937b2bc1 from=you total=213ms cue gate=+0ms handed=+1ms received=+0ms delivered=+5ms taken=+207ms
+2026-12-05 18:36:02.441 937b2bc1 from=cue total=154ms cue gate=+26ms handed=+1ms received=+0ms delivered=+0ms taken=+127ms
+2026-12-05 18:36:56.523 937b2bc1 from=cue total=6ms cue gate=+0ms handed=+3ms received=+0ms (another send to it began) SLOW: stalled before taken
+2026-12-05 18:36:56.529 937b2bc1 from=cue total=115ms cue delivered=+0ms gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+114ms
+2026-12-05 18:36:59.200 937b2bc1 from=cue total=5ms cue gate=+0ms handed=+4ms received=+0ms taken=+1ms
+2026-12-05 18:37:03.002 b76419b5 from=cue total=110ms cue gate=+0ms handed=+3ms received=+0ms delivered=+0ms taken=+107ms
+2026-12-05 18:37:17.290 937b2bc1 from=cue total=88ms cue gate=+0ms handed=+2ms received=+0ms delivered=+1ms taken=+85ms
+2026-12-05 18:41:18.681 937b2bc1 from=you total=165ms cue gate=+0ms handed=+4ms received=+0ms delivered=+24ms taken=+137ms
+2026-12-05 18:49:40.875 937b2bc1 from=cue total=95ms cue gate=+26ms handed=+1ms received=+0ms delivered=+0ms taken=+68ms
+2026-12-05 18:49:47.805 937b2bc1 from=cue total=57ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+56ms
+2026-12-05 18:49:51.788 a9f35df3 from=cue total=61821ms cue (never taken) SLOW: stalled before gate
+2026-12-05 18:54:13.032 937b2bc1 from=you total=137ms cue gate=+0ms handed=+1ms received=+0ms delivered=+27ms taken=+109ms
+2026-12-05 18:55:02.110 e59cb6e6 from=cue total=0ms cue (another send to it began) SLOW: stalled before gate
+2026-12-05 18:55:02.110 21f43b88 from=cue total=0ms cue gate=+0ms (another send to it began) SLOW: stalled before handed
+2026-12-05 18:55:01.258 056c045a from=cue total=1909ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+1908ms
+2026-12-05 18:55:02.110 21f43b88 from=cue total=1121ms cue handed=+1ms received=+0ms delivered=+0ms gate=+104ms handed=+1ms received=+0ms delivered=+0ms taken=+1015ms
+2026-12-05 18:55:02.110 e59cb6e6 from=cue total=1151ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms gate=+104ms handed=+1ms received=+0ms delivered=+0ms taken=+1045ms
+2026-12-05 18:55:01.907 8397635e from=cue total=1385ms cue gate=+0ms handed=+0ms received=+0ms delivered=+0ms taken=+1385ms
+2026-12-05 18:55:08.328 937b2bc1 from=cue total=56ms cue gate=+0ms handed=+0ms received=+0ms delivered=+0ms taken=+56ms
+2026-12-05 18:55:22.632 e59cb6e6 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 18:56:14.598 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 18:56:23.615 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 18:56:33.630 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 18:56:45.644 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 18:57:01.659 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 18:57:25.674 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 18:57:55.936 connection back: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) after 101338ms down, 5 failed tries
+2026-12-05 18:59:40.210 faa258dd from=cue total=123ms cue gate=+0ms handed=+1ms received=+0ms delivered=+2ms taken=+120ms
+2026-12-05 18:59:43.791 760f0c3e from=cue total=1614ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+1613ms
+2026-12-05 19:00:01.309 937b2bc1 from=you total=161ms cue gate=+0ms handed=+22ms received=+0ms delivered=+6ms taken=+133ms
+2026-12-05 19:00:08.100 937b2bc1 from=cue total=181ms cue gate=+0ms handed=+14ms received=+0ms delivered=+0ms taken=+167ms
+2026-12-05 19:00:08.100 a9f35df3 from=cue total=193ms cue gate=+0ms handed=+49ms received=+0ms delivered=+1ms taken=+143ms
+2026-12-05 19:00:37.116 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:00:36.901 937b2bc1 from=you total=289ms cue gate=+0ms handed=+2ms received=+0ms delivered=+94ms taken=+193ms
+2026-12-05 19:00:43.830 a9f35df3 from=cue total=8ms cue gate=+8ms (kept)
+2026-12-05 19:00:46.137 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:00:56.147 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:01:08.159 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:01:13.675 937b2bc1 from=you total=260ms cue gate=+0ms handed=+12ms received=+0ms delivered=+17ms taken=+231ms
+2026-12-05 19:01:24.170 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:01:48.186 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:02:26.201 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:03:04.218 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:03:42.238 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:04:20.256 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:04:42.278 faa258dd from=cue total=431ms cue gate=+14ms handed=+5ms received=+0ms delivered=+2ms taken=+410ms
+2026-12-05 19:04:58.271 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:05:36.299 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:06:14.331 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:06:52.362 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:07:30.398 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:08:08.441 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:08:46.557 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:09:24.665 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:10:02.704 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:10:14.043 937b2bc1 from=cue total=1508ms cue gate=+0ms handed=+334ms received=+0ms delivered=+115ms taken=+1059ms
+2026-12-05 19:10:21.363 e59cb6e6 from=cue total=2418ms cue gate=+0ms handed=+12ms received=+0ms delivered=+29ms taken=+2377ms
+2026-12-05 19:10:40.843 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:11:18.895 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-e9e667214ee912af) (made again)
+2026-12-05 19:16:06.931 937b2bc1 from=you total=142ms cue gate=+0ms handed=+2ms received=+0ms delivered=+30ms taken=+110ms
+2026-12-05 19:16:13.884 a9f35df3 from=cue total=63091ms cue (never taken) SLOW: stalled before gate
+2026-12-05 19:17:21.680 faa258dd from=cue total=91ms cue gate=+0ms handed=+3ms received=+0ms delivered=+1ms taken=+87ms
+2026-12-05 19:17:40.987 937b2bc1 from=cue total=158ms cue gate=+14ms handed=+3ms received=+0ms delivered=+3ms taken=+138ms
+2026-12-05 19:19:18.051 faa258dd from=you total=143ms cue gate=+0ms handed=+1ms received=+0ms delivered=+27ms taken=+115ms
+2026-12-05 19:19:46.941 faa258dd from=cue total=112ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+111ms
+2026-12-05 19:19:46.947 937b2bc1 from=cue total=164ms cue gate=+0ms handed=+0ms received=+0ms delivered=+0ms taken=+164ms
+2026-12-05 19:19:56.239 faa258dd from=cue total=95ms cue gate=+0ms delivered=+2ms handed=+0ms received=+0ms taken=+93ms
+2026-12-05 19:19:56.239 937b2bc1 from=cue total=215ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+214ms
+2026-12-05 19:22:16.539 faa258dd from=you total=124ms cue gate=+0ms handed=+2ms received=+0ms delivered=+24ms taken=+98ms
+2026-12-05 19:22:31.036 faa258dd from=cue total=151ms cue gate=+16ms handed=+1ms received=+0ms delivered=+6ms taken=+128ms
+2026-12-05 19:26:51.638 937b2bc1 from=cue total=97ms cue gate=+22ms handed=+23ms received=+0ms delivered=+0ms taken=+52ms
+2026-12-05 19:31:34.386 937b2bc1 from=cue total=58ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+57ms
+2026-12-05 19:31:39.060 a9f35df3 from=cue total=5767ms cue gate=+0ms starting=+0ms (didn't wake: Broken pipe (os error 32)) SLOW: stalled before handed
+2026-12-05 19:33:38.979 7ecb2c22 from=cue total=2292ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+2291ms
+2026-12-05 19:33:38.868 981bc1be from=cue total=2494ms cue gate=+0ms handed=+4ms received=+0ms delivered=+27ms taken=+2463ms
+2026-12-05 19:33:39.355 53902084 from=cue total=2007ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+2006ms
+2026-12-05 19:35:23.885 f2669149 from=cue total=1573ms cue gate=+0ms handed=+0ms received=+0ms delivered=+0ms taken=+1573ms
+2026-12-05 19:35:23.885 f2669149 from=cue total=1574ms cue gate=+105ms handed=+0ms received=+0ms delivered=+0ms taken=+1469ms
+2026-12-05 19:35:40.480 937b2bc1 from=cue total=65ms cue gate=+0ms handed=+8ms received=+0ms delivered=+24ms taken=+33ms
+2026-12-05 19:35:42.265 8397635e from=cue total=56ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+55ms
+2026-12-05 19:39:07.881 f2669149 from=cue total=78ms cue gate=+1ms handed=+2ms received=+0ms delivered=+15ms taken=+60ms
+2026-12-05 19:39:19.360 937b2bc1 from=cue total=69ms cue gate=+0ms handed=+2ms received=+0ms delivered=+0ms taken=+67ms
+2026-12-05 19:39:19.356 faa258dd from=cue total=75ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+74ms
+2026-12-05 19:39:21.829 937b2bc1 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 19:39:21.823 faa258dd from=cue total=59ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+58ms
+2026-12-05 19:39:32.105 937b2bc1 from=cue total=19ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+18ms
+2026-12-05 19:39:32.106 faa258dd from=cue total=33ms cue gate=+0ms handed=+0ms received=+0ms delivered=+0ms taken=+33ms
+2026-12-05 19:39:33.922 937b2bc1 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 19:39:33.907 faa258dd from=cue total=54ms cue gate=+10ms handed=+1ms received=+0ms delivered=+0ms taken=+43ms
+2026-12-05 19:39:40.254 6fe13aea from=cue total=1363ms cue gate=+28ms handed=+1ms received=+0ms delivered=+0ms taken=+1334ms
+2026-12-05 19:40:01.062 faa258dd from=cue total=69ms cue gate=+16ms delivered=+1ms handed=+0ms received=+0ms taken=+52ms
+2026-12-05 19:41:31.197 937b2bc1 from=you total=62ms cue gate=+0ms handed=+1ms received=+0ms delivered=+5ms taken=+56ms
+2026-12-05 19:41:47.216 937b2bc1 from=cue total=160ms cue gate=+25ms handed=+1ms received=+0ms delivered=+133ms taken=+1ms
+2026-12-05 19:52:01.632 937b2bc1 from=cue total=864ms cue gate=+13ms handed=+3ms received=+0ms delivered=+4ms taken=+844ms
+2026-12-05 19:53:48.221 937b2bc1 from=cue total=111ms cue gate=+0ms handed=+3ms received=+0ms delivered=+0ms taken=+108ms
+2026-12-05 19:53:57.464 906f60f9 from=cue total=89ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+88ms
+2026-12-05 19:58:57.969 f7549fcb from=cue total=1523ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+1522ms
+2026-12-05 19:58:57.969 f7549fcb from=cue total=1525ms cue gate=+105ms handed=+20ms received=+0ms delivered=+7ms taken=+1393ms
+2026-12-05 20:04:01.592 937b2bc1 from=cue total=101ms cue gate=+13ms handed=+2ms received=+0ms delivered=+23ms taken=+63ms
+2026-12-05 20:04:04.538 937b2bc1 from=cue total=65ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+64ms
+2026-12-05 20:04:16.890 937b2bc1 from=cue total=59ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+58ms
+2026-12-05 20:04:20.250 f7549fcb from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 20:08:16.603 937b2bc1 from=cue total=106ms cue gate=+0ms handed=+4ms received=+0ms delivered=+0ms taken=+102ms
+2026-12-05 20:08:20.467 f7549fcb from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 20:24:51.555 6fe13aea from=cue total=118ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+117ms
+2026-12-05 20:25:18.541 abdb2b51 from=cue total=694ms cue gate=+26ms handed=+1ms received=+0ms delivered=+0ms taken=+667ms
+2026-12-05 20:25:23.415 c218a210 from=cue total=296ms cue gate=+0ms handed=+15ms received=+0ms delivered=+30ms taken=+251ms
+2026-12-05 20:39:10.353 faa258dd from=cue total=69ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+68ms
+2026-12-05 20:39:11.664 faa258dd from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 20:39:11.664 af6aeadc from=cue total=1148ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+1147ms
+2026-12-05 20:39:16.939 af6aeadc from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 20:39:16.939 af6aeadc from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 20:44:11.689 faa258dd from=cue total=113ms cue gate=+13ms handed=+1ms received=+0ms delivered=+23ms taken=+76ms
+2026-12-05 20:45:28.410 f7549fcb from=cue total=190ms cue gate=+0ms delivered=+3ms handed=+1ms received=+0ms taken=+186ms
+2026-12-05 20:46:39.201 faa258dd from=cue total=73ms cue gate=+0ms delivered=+2ms handed=+0ms received=+0ms taken=+71ms
+2026-12-05 20:46:46.505 af6aeadc from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 20:46:46.505 0ebda10d from=cue total=78ms cue gate=+0ms handed=+2ms received=+0ms delivered=+0ms taken=+76ms
+2026-12-05 20:47:08.452 faa258dd from=cue total=101ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+100ms
+2026-12-05 20:47:15.814 faa258dd from=cue total=72ms cue gate=+0ms handed=+0ms received=+0ms delivered=+2ms taken=+70ms
+2026-12-05 20:47:15.814 0ebda10d from=cue total=85ms cue gate=+0ms delivered=+3ms handed=+0ms received=+0ms taken=+82ms
+2026-12-05 20:47:19.579 faa258dd from=cue total=101ms cue gate=+0ms handed=+1ms received=+0ms delivered=+20ms taken=+80ms
+2026-12-05 20:47:21.988 0ebda10d from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 20:47:24.911 faa258dd from=cue total=74ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+73ms
+2026-12-05 20:47:28.664 0ebda10d from=cue total=114ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+113ms
+2026-12-05 20:47:28.664 faa258dd from=cue total=114ms cue gate=+0ms handed=+1ms received=+0ms delivered=+1ms taken=+112ms
+2026-12-05 20:47:32.186 0ebda10d from=cue total=126ms cue gate=+8ms handed=+1ms received=+0ms delivered=+17ms taken=+100ms
+2026-12-05 20:47:32.194 0ebda10d from=cue total=119ms cue taken=+119ms (kept)
+2026-12-05 20:47:32.212 faa258dd from=cue total=124ms cue gate=+0ms handed=+1ms received=+0ms delivered=+30ms taken=+93ms
+2026-12-05 20:47:54.003 af6aeadc from=cue total=1ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+0ms
+2026-12-05 20:47:56.327 faa258dd from=cue total=75ms cue gate=+0ms handed=+2ms received=+0ms delivered=+1ms taken=+72ms
+2026-12-05 20:47:58.460 faa258dd from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 20:47:58.782 af6aeadc from=cue total=119ms cue gate=+0ms handed=+0ms received=+0ms delivered=+0ms taken=+119ms
+2026-12-05 20:48:00.939 af6aeadc from=cue total=78ms cue gate=+0ms delivered=+0ms handed=+1ms received=+0ms taken=+77ms
+2026-12-05 20:50:31.638 937b2bc1 from=cue total=111ms cue gate=+0ms handed=+18ms received=+0ms delivered=+26ms taken=+67ms
+2026-12-05 20:51:13.055 c218a210 from=cue total=96ms cue gate=+0ms handed=+17ms received=+0ms delivered=+0ms taken=+79ms
+2026-12-05 20:53:11.685 faa258dd from=cue total=234ms cue gate=+19ms handed=+2ms received=+0ms delivered=+7ms taken=+206ms
+2026-12-05 20:53:14.784 af6aeadc from=cue total=91ms cue gate=+0ms handed=+1ms received=+0ms delivered=+1ms taken=+89ms
+2026-12-05 20:53:15.767 af6aeadc from=cue total=74ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+73ms
+2026-12-05 20:53:20.977 faa258dd from=cue total=65ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+64ms
+2026-12-05 20:59:16.694 abdb2b51 from=cue total=199ms cue gate=+0ms handed=+4ms received=+0ms delivered=+0ms taken=+195ms
+2026-12-05 21:08:01.966 937b2bc1 from=you total=175ms cue gate=+0ms handed=+2ms received=+0ms delivered=+25ms taken=+148ms
+2026-12-05 21:10:18.410 faa258dd from=cue total=182ms cue gate=+15ms handed=+1ms received=+0ms delivered=+27ms taken=+139ms
+2026-12-05 21:12:23.566 937b2bc1 from=you total=110ms cue gate=+0ms handed=+1ms received=+0ms delivered=+24ms taken=+85ms
+2026-12-05 21:12:33.568 937b2bc1 from=cue total=109ms cue gate=+1ms handed=+0ms received=+0ms delivered=+108ms taken=+0ms
+2026-12-05 21:12:33.676 937b2bc1 from=cue total=1ms cue taken=+1ms (kept)
+2026-12-05 21:12:33.676 faa258dd from=cue total=53ms cue gate=+0ms handed=+3ms received=+0ms delivered=+0ms taken=+50ms
+2026-12-05 21:12:42.598 faa258dd from=cue total=44ms cue gate=+0ms handed=+1ms received=+0ms delivered=+1ms taken=+42ms
+2026-12-05 21:12:42.603 937b2bc1 from=cue total=65ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+64ms
+2026-12-05 21:18:07.671 937b2bc1 from=you total=90ms cue gate=+0ms handed=+1ms received=+0ms delivered=+25ms taken=+64ms
+2026-12-05 21:18:20.210 591de8d5 from=cue total=779ms cue gate=+0ms starting=+0ms handed=+431ms received=+0ms delivered=+0ms taken=+348ms
+2026-12-05 21:19:06.068 937b2bc1 from=you total=83ms cue gate=+0ms handed=+1ms received=+0ms delivered=+22ms taken=+60ms
+2026-12-05 21:19:13.843 e945fb14 from=cue total=2297ms cue gate=+24ms starting=+0ms handed=+192ms received=+0ms delivered=+0ms taken=+2081ms
+2026-12-05 21:19:28.431 937b2bc1 from=cue total=132ms cue gate=+19ms handed=+42ms received=+0ms delivered=+0ms taken=+71ms
+2026-12-05 21:19:34.905 c218a210 from=cue total=81ms cue gate=+0ms handed=+18ms received=+0ms delivered=+0ms taken=+63ms
+2026-12-05 21:19:35.834 937b2bc1 from=you total=70ms cue gate=+0ms delivered=+2ms handed=+0ms received=+0ms taken=+68ms
+2026-12-05 21:19:43.171 937b2bc1 from=cue total=67ms cue gate=+0ms handed=+1ms received=+0ms delivered=+66ms taken=+0ms
+2026-12-05 21:19:45.931 937b2bc1 from=cue total=70ms cue gate=+0ms handed=+0ms received=+0ms delivered=+46ms taken=+24ms
+2026-12-05 21:20:27.269 937b2bc1 from=cue total=106ms cue gate=+23ms handed=+2ms received=+0ms delivered=+28ms taken=+53ms
+2026-12-05 21:20:34.172 937b2bc1 from=you total=0ms cue gate=+0ms (kept)
+2026-12-05 21:20:37.822 937b2bc1 from=cue total=33ms cue gate=+0ms handed=+1ms received=+0ms delivered=+1ms taken=+31ms
+2026-12-05 21:23:18.810 937b2bc1 from=cue total=105ms cue gate=+0ms handed=+4ms received=+0ms delivered=+1ms taken=+100ms
+2026-12-05 21:23:18.815 937b2bc1 from=cue total=100ms cue taken=+100ms (kept)
+2026-12-05 21:23:24.851 c218a210 from=cue total=93ms cue gate=+24ms handed=+12ms received=+0ms delivered=+19ms taken=+38ms
+2026-12-05 21:23:24.876 6fe13aea from=cue total=153ms cue gate=+0ms handed=+2ms received=+0ms delivered=+28ms taken=+123ms
+2026-12-05 21:23:24.876 6fe13aea from=cue total=154ms cue gate=+104ms handed=+0ms received=+0ms delivered=+0ms taken=+50ms
+2026-12-05 21:23:35.563 6fe13aea from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 21:24:31.086 937b2bc1 from=cue total=121ms cue gate=+25ms handed=+24ms received=+0ms delivered=+7ms taken=+65ms
+2026-12-05 21:24:31.086 e945fb14 from=you total=186ms cue gate=+25ms handed=+24ms received=+0ms delivered=+7ms taken=+130ms
+2026-12-05 21:31:18.063 e945fb14 from=you total=188ms cue gate=+30ms handed=+24ms received=+0ms delivered=+24ms taken=+110ms
+2026-12-05 21:33:31.655 e945fb14 from=you total=141ms cue gate=+31ms handed=+0ms received=+0ms delivered=+1ms taken=+109ms
+2026-12-05 21:34:00.857 e945fb14 from=you total=64ms cue gate=+7ms handed=+1ms received=+0ms delivered=+20ms taken=+36ms
+2026-12-05 21:34:22.575 e945fb14 from=you total=28ms cue gate=+28ms (kept)
+2026-12-05 21:34:24.702 e945fb14 from=you total=8ms cue gate=+8ms (kept)
+2026-12-05 21:37:12.419 937b2bc1 from=you total=120ms cue gate=+0ms handed=+2ms received=+0ms delivered=+24ms taken=+94ms
+2026-12-05 21:37:23.086 937b2bc1 from=cue total=102ms cue gate=+0ms handed=+0ms received=+0ms delivered=+36ms taken=+66ms
+2026-12-05 21:37:23.059 e945fb14 from=cue total=305ms cue gate=+27ms handed=+0ms received=+0ms delivered=+0ms taken=+278ms
+2026-12-05 21:37:50.713 937b2bc1 from=you total=78ms cue gate=+0ms handed=+1ms received=+0ms delivered=+6ms taken=+71ms
+2026-12-05 21:37:57.911 591de8d5 from=cue total=84ms cue gate=+0ms handed=+14ms received=+0ms delivered=+1ms taken=+69ms
+2026-12-05 21:38:21.636 937b2bc1 from=cue total=81ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+80ms
+2026-12-05 21:38:22.261 591de8d5 from=cue total=68ms cue gate=+2ms handed=+11ms received=+0ms delivered=+16ms taken=+39ms
+2026-12-05 21:38:24.444 937b2bc1 from=cue total=53ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+52ms
+2026-12-05 21:38:24.712 591de8d5 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 21:38:29.254 591de8d5 from=cue total=40ms cue gate=+40ms (kept)
+2026-12-05 21:39:33.013 937b2bc1 from=you total=80ms cue gate=+0ms handed=+2ms received=+0ms delivered=+25ms taken=+53ms
+2026-12-05 21:39:35.541 591de8d5 from=cue total=186ms cue gate=+0ms handed=+92ms delivered=+0ms received=+0ms taken=+94ms
+2026-12-05 21:44:08.379 937b2bc1 from=cue total=156ms cue gate=+13ms handed=+1ms received=+0ms delivered=+23ms taken=+119ms
+2026-12-05 22:03:23.207 937b2bc1 from=cue total=141ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+140ms
+2026-12-05 22:03:28.448 6fe13aea from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 22:04:54.435 7a20fa13 from=cue total=10587ms cue gate=+23ms starting=+0ms handed=+243ms received=+0ms delivered=+19ms taken=+10302ms SLOW: stalled at taken (10302ms)
+2026-12-05 22:05:38.029 937b2bc1 from=cue total=93ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+92ms
+2026-12-05 22:08:09.931 937b2bc1 from=you total=132ms cue gate=+0ms handed=+1ms received=+0ms delivered=+5ms taken=+126ms
+2026-12-05 22:08:11.958 7a20fa13 from=cue total=105ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+104ms
+2026-12-05 22:08:58.268 937b2bc1 from=you total=79ms cue gate=+0ms handed=+2ms received=+0ms delivered=+23ms taken=+54ms
+2026-12-05 22:11:10.658 937b2bc1 from=you total=1533ms cue gate=+0ms handed=+44ms received=+0ms delivered=+65ms taken=+1424ms
+2026-12-05 22:15:17.977 937b2bc1 from=you total=484ms cue gate=+0ms handed=+4ms received=+0ms delivered=+28ms taken=+452ms
+2026-12-05 22:17:12.976 937b2bc1 from=you total=167ms cue gate=+0ms handed=+2ms received=+0ms delivered=+5ms taken=+160ms
+2026-12-05 22:17:42.024 937b2bc1 from=cue total=137ms cue gate=+21ms handed=+1ms received=+0ms delivered=+5ms taken=+110ms
+2026-12-05 22:21:32.116 7a20fa13 from=cue total=87ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+86ms
+2026-12-05 22:22:44.115 c7e59365 from=cue total=7362ms cue gate=+8ms handed=+52ms received=+0ms delivered=+30ms taken=+7272ms SLOW: stalled at taken (7272ms)
+2026-12-05 22:22:44.123 c7e59365 from=cue total=7355ms cue gate=+144ms handed=+0ms received=+0ms delivered=+1ms taken=+7210ms SLOW: stalled at taken (7210ms)
+2026-12-05 22:22:44.123 c7e59365 from=cue total=64255ms cue gate=+168ms handed=+0ms received=+0ms delivered=+0ms (never taken) SLOW: stalled before taken
+2026-12-05 22:29:03.359 c7e59365 from=cue total=155ms cue gate=+1ms handed=+0ms received=+0ms delivered=+0ms taken=+154ms
+2026-12-05 22:29:46.355 937b2bc1 from=you total=132ms cue gate=+0ms handed=+2ms received=+0ms delivered=+4ms taken=+126ms
+2026-12-05 22:29:53.522 7a20fa13 from=cue total=118ms cue gate=+1ms handed=+1ms received=+0ms delivered=+2ms taken=+114ms
+2026-12-05 22:29:54.152 641e71bf from=cue total=1228ms cue gate=+0ms handed=+0ms received=+0ms delivered=+0ms taken=+1228ms
+2026-12-05 22:31:55.622 641e71bf from=cue total=101ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+100ms
+2026-12-05 22:33:00.085 dd55a580 from=cue total=3317ms cue gate=+6ms handed=+27ms received=+0ms delivered=+0ms taken=+3284ms SLOW: stalled at taken (3284ms)
+2026-12-05 22:33:56.115 641e71bf from=you total=111ms cue gate=+23ms handed=+1ms received=+0ms delivered=+1ms taken=+86ms
+2026-12-05 22:34:29.303 937b2bc1 from=cue total=78ms cue gate=+0ms handed=+2ms received=+0ms delivered=+0ms taken=+76ms
+2026-12-05 22:34:29.310 937b2bc1 from=cue total=71ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+70ms
+2026-12-05 22:34:31.066 641e71bf from=cue total=79ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+78ms
+2026-12-05 22:34:51.666 937b2bc1 from=cue total=1ms cue gate=+0ms handed=+1ms received=+0ms taken=+0ms
+2026-12-05 22:34:52.124 bcd27963 from=cue total=1376ms cue gate=+0ms starting=+0ms handed=+305ms received=+0ms delivered=+11ms taken=+1060ms
+2026-12-05 22:35:02.277 937b2bc1 from=cue total=1ms cue gate=+0ms handed=+1ms received=+0ms taken=+0ms
+2026-12-05 22:35:02.277 641e71bf from=cue total=76ms cue gate=+0ms handed=+3ms received=+0ms delivered=+0ms taken=+73ms
+2026-12-05 22:36:03.474 937b2bc1 from=cue total=632ms cue gate=+0ms handed=+4ms received=+0ms delivered=+0ms taken=+628ms
+2026-12-05 22:36:36.080 937b2bc1 from=you total=1267ms cue gate=+0ms delivered=+79ms handed=+77ms received=+0ms taken=+1111ms
+2026-12-05 22:36:51.740 bcd27963 from=cue total=16ms cue gate=+16ms (kept)
+2026-12-05 22:36:51.473 6fe13aea from=cue total=365ms cue gate=+0ms handed=+3ms received=+0ms delivered=+5ms taken=+357ms
+2026-12-05 22:36:51.473 f2669149 from=cue total=2581ms cue gate=+0ms starting=+0ms handed=+284ms received=+0ms delivered=+0ms taken=+2297ms
+2026-12-05 22:36:51.473 b76419b5 from=cue total=2599ms cue gate=+0ms starting=+0ms handed=+284ms received=+0ms delivered=+0ms taken=+2315ms
+2026-12-05 22:36:51.473 0b61c072 from=cue total=2632ms cue gate=+0ms starting=+0ms handed=+284ms received=+0ms delivered=+0ms taken=+2348ms
+2026-12-05 22:37:00.013 937b2bc1 from=cue total=67ms cue gate=+0ms handed=+0ms received=+0ms delivered=+0ms taken=+67ms
+2026-12-05 22:37:00.807 937b2bc1 from=cue total=8ms cue gate=+8ms (kept)
+2026-12-05 22:37:01.064 937b2bc1 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 22:37:03.086 f2669149 from=cue total=98ms cue gate=+0ms handed=+0ms received=+0ms delivered=+0ms taken=+98ms
+2026-12-05 22:37:04.436 937b2bc1 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 22:37:16.480 937b2bc1 from=cue total=168ms cue handed=+1ms received=+0ms delivered=+1ms gate=+103ms taken=+63ms
+2026-12-05 22:37:16.480 0b61c072 from=cue total=187ms cue gate=+0ms handed=+2ms received=+0ms delivered=+0ms taken=+185ms
+2026-12-05 22:37:23.559 937b2bc1 from=cue total=1ms cue gate=+0ms handed=+1ms received=+0ms taken=+0ms
+2026-12-05 22:37:23.559 b76419b5 from=cue total=149ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+148ms
+2026-12-05 22:37:29.637 937b2bc1 from=cue total=54ms cue gate=+0ms handed=+0ms received=+0ms delivered=+3ms taken=+51ms
+2026-12-05 22:37:29.640 1c1572ad from=cue total=1720ms cue gate=+0ms starting=+0ms handed=+95ms received=+0ms delivered=+0ms taken=+1625ms
+2026-12-05 22:37:34.008 1c1572ad from=cue total=83ms cue gate=+0ms handed=+1ms received=+0ms delivered=+82ms taken=+0ms
+2026-12-05 22:37:26.587 bcd27963 from=cue total=8115ms cue gate=+8115ms (kept) SLOW: stalled at gate (8115ms)
+2026-12-05 22:37:39.942 1c1572ad from=cue total=61ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+60ms
+2026-12-05 22:37:39.948 937b2bc1 from=cue total=72ms cue gate=+0ms handed=+2ms received=+0ms delivered=+0ms taken=+70ms
+2026-12-05 22:37:52.631 0c6e5916 from=cue total=170ms cue gate=+0ms handed=+15ms received=+0ms delivered=+16ms taken=+139ms
+2026-12-05 22:39:38.266 937b2bc1 from=cue total=100ms cue gate=+14ms handed=+1ms received=+0ms delivered=+23ms taken=+62ms
+2026-12-05 22:48:15.603 0c6e5916 from=cue total=82ms cue gate=+0ms handed=+11ms received=+0ms delivered=+1ms taken=+70ms
+2026-12-05 22:49:20.047 937b2bc1 from=cue total=106ms cue gate=+0ms handed=+11ms received=+0ms delivered=+26ms taken=+69ms
+2026-12-05 22:49:20.047 0c6e5916 from=cue total=211ms cue gate=+0ms handed=+79ms received=+0ms delivered=+11ms taken=+121ms
+2026-12-05 22:49:23.316 0c6e5916 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 22:52:59.540 937b2bc1 from=cue total=88ms cue gate=+0ms handed=+1ms received=+0ms delivered=+1ms taken=+86ms
+2026-12-05 22:53:02.371 0c6e5916 from=cue total=120ms cue gate=+0ms handed=+69ms received=+0ms delivered=+0ms taken=+51ms
+2026-12-05 23:00:15.245 937b2bc1 from=cue total=160ms cue gate=+14ms handed=+0ms received=+0ms delivered=+25ms taken=+121ms
+2026-12-05 23:01:06.167 dd55a580 from=cue total=114ms cue gate=+0ms handed=+8ms received=+0ms delivered=+1ms taken=+105ms
+2026-12-05 23:01:57.533 bcd27963 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 23:01:57.533 937b2bc1 from=cue total=82ms cue gate=+0ms handed=+3ms received=+0ms delivered=+0ms taken=+79ms
+2026-12-05 23:02:00.289 bcd27963 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 23:02:00.290 937b2bc1 from=cue total=80ms cue gate=+0ms handed=+2ms received=+0ms delivered=+0ms taken=+78ms
+2026-12-05 23:03:04.837 f2669149 from=cue total=215ms cue gate=+35ms handed=+5ms received=+0ms delivered=+32ms taken=+143ms
+2026-12-05 23:04:39.365 bcd27963 from=cue total=1ms cue gate=+1ms (kept)
+2026-12-05 23:04:39.364 937b2bc1 from=cue total=105ms cue gate=+0ms handed=+1ms received=+0ms delivered=+1ms taken=+103ms
+2026-12-05 23:04:39.366 937b2bc1 from=cue total=103ms cue gate=+101ms handed=+2ms taken=+0ms
+2026-12-05 23:04:42.876 bcd27963 from=cue total=0ms cue gate=+0ms (kept)
+2026-12-05 23:25:09.970 dd55a580 from=you total=111ms cue gate=+39ms handed=+22ms received=+0ms delivered=+21ms taken=+29ms
+2026-12-05 23:25:09.970 937b2bc1 from=cue total=197ms cue gate=+39ms handed=+27ms received=+0ms delivered=+16ms taken=+115ms
+2026-12-05 23:25:22.718 dd55a580 from=you total=6ms cue gate=+6ms (kept)
+2026-12-05 23:26:02.331 937b2bc1 from=you total=148ms cue gate=+0ms handed=+3ms received=+0ms delivered=+29ms taken=+116ms
+2026-12-05 23:26:16.456 937b2bc1 from=cue total=104ms cue gate=+0ms handed=+2ms received=+0ms delivered=+0ms taken=+102ms
+2026-12-05 23:26:16.456 0c6e5916 from=cue total=145ms cue gate=+0ms handed=+41ms received=+0ms delivered=+1ms taken=+103ms
+2026-12-05 23:26:19.011 d92be573 from=cue total=85ms cue gate=+0ms handed=+16ms received=+0ms delivered=+0ms taken=+69ms
+2026-12-05 23:26:19.217 cec27791 from=cue total=82ms cue gate=+0ms handed=+25ms received=+0ms delivered=+0ms taken=+57ms
+2026-12-05 23:27:32.475 937b2bc1 from=cue total=129ms cue gate=+0ms handed=+1ms received=+0ms delivered=+1ms taken=+127ms
+2026-12-05 23:27:56.594 0c6e5916 from=cue total=58ms cue gate=+0ms handed=+13ms received=+0ms delivered=+1ms taken=+44ms
+2026-12-05 23:27:56.595 937b2bc1 from=cue total=118ms cue gate=+0ms handed=+0ms received=+0ms delivered=+1ms taken=+117ms
+2026-12-05 23:27:56.595 faa258dd from=cue total=2631ms cue gate=+0ms starting=+0ms handed=+205ms received=+0ms delivered=+0ms taken=+2426ms
+2026-12-05 23:28:04.970 faa258dd from=cue total=85ms cue gate=+0ms handed=+0ms received=+0ms delivered=+49ms taken=+36ms
+2026-12-05 23:28:05.019 937b2bc1 from=cue total=171ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+170ms
+2026-12-05 23:28:04.942 0b61c072 from=cue total=375ms cue gate=+7ms handed=+21ms received=+0ms delivered=+8ms taken=+339ms
+2026-12-05 23:28:04.970 af6aeadc from=cue total=2033ms cue gate=+0ms starting=+0ms handed=+231ms received=+0ms delivered=+1ms taken=+1801ms
+2026-12-05 23:28:55.845 937b2bc1 from=cue total=320ms cue gate=+1ms handed=+4ms received=+0ms delivered=+2ms taken=+313ms
+2026-12-05 23:28:55.852 937b2bc1 from=cue total=321ms cue gate=+104ms handed=+2ms received=+0ms delivered=+0ms taken=+215ms
+2026-12-05 23:29:15.567 cec27791 from=cue total=74ms cue gate=+0ms handed=+13ms received=+0ms delivered=+0ms taken=+61ms
+2026-12-05 23:38:55.570 937b2bc1 from=cue total=1024ms cue gate=+17ms handed=+19ms received=+0ms delivered=+34ms taken=+954ms
+2026-12-05 23:39:16.031 937b2bc1 from=cue total=75ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+74ms
+2026-12-05 23:39:21.521 0c6e5916 from=cue total=64ms cue gate=+0ms handed=+19ms received=+0ms delivered=+0ms taken=+45ms
+2026-12-05 23:39:37.106 d72764ed from=cue total=109ms cue gate=+0ms handed=+18ms received=+0ms delivered=+1ms taken=+90ms
+2026-12-05 23:41:12.647 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:41:21.665 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:41:31.685 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:41:43.709 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:41:59.731 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:42:23.753 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:43:01.770 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:43:39.791 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:44:17.805 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:44:55.832 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:45:33.855 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:46:11.881 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:46:49.905 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:47:27.921 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:48:05.932 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:48:43.941 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:49:21.958 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:49:59.973 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:50:37.987 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:50:53.828 937b2bc1 from=cue total=113ms cue gate=+0ms handed=+1ms received=+0ms delivered=+1ms taken=+111ms
+2026-12-05 23:51:00.584 0b61c072 from=cue total=70ms cue gate=+0ms handed=+1ms received=+0ms delivered=+0ms taken=+69ms
+2026-12-05 23:51:16.007 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:51:54.017 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:52:32.041 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:53:10.052 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:53:48.074 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:54:05.464 dd55a580 from=cue total=732ms cue gate=+6ms handed=+45ms received=+0ms delivered=+26ms taken=+655ms
+2026-12-05 23:54:26.089 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:55:04.115 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:55:42.145 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:56:20.166 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:56:58.191 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:57:36.208 connection lost: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) (made again)
+2026-12-05 23:58:06.273 connection back: cue-host on a machine (other-mac:~/.cue/host/b-110db0030907a638) after 1013626ms down, 29 failed tries
+2026-12-05 23:59:30.194 0c6e5916 from=cue total=62ms cue gate=+0ms handed=+16ms received=+0ms delivered=+46ms taken=+0ms
