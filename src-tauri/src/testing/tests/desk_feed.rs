@@ -412,8 +412,13 @@ fn away_turning_on_or_off_reaches_the_lead_in_order_with_the_rest() {
     ends(&w, &l, "Routing it.");
     w.hub().desk_away_set(&project, &json!({ "on": false, "until": null, "budget": null, "rules": {} })).unwrap();
     w.settle();
-    pass(&w, 6 * MIN);
-    assert_eq!(told(&w, &l, "Away mode is off").len(), 1, "alone after five minutes: {:?}", sent_to(&w, &l));
+    // It needs nothing from the lead (#1400): no turn of its own, however long it waits, but with the next that does.
+    pass(&w, 30 * MIN);
+    assert!(told(&w, &l, "Away mode is off").is_empty(), "never alone: {:?}", sent_to(&w, &l));
+    let b = w.hub().desk_add(&project, "bug", "Footer", "", None).unwrap();
+    w.settle();
+    let t = told(&w, &l, "Away mode is off");
+    assert!(t.len() == 1 && t[0].contains(&format!("New item #{}", b.id)), "with the next wake: {:?}", sent_to(&w, &l));
 }
 
 #[test]
@@ -431,10 +436,37 @@ fn a_clash_handed_back_to_its_holder_reaches_the_lead() {
     w.hub().finish_clash(&it, "a.txt clashed with the main line");
     w.settle();
     assert_eq!(item(&desk(&w, &project), "Header")["state"], "working", "back with its holder");
-    pass(&w, 6 * MIN);
-    let t = told(&w, &l, &format!("#{id} (Header) clashed with the main line"));
-    assert_eq!(t.len(), 1, "{:?}", sent_to(&w, &l));
+    // Its holder settles it: nothing for the lead, so no turn of its own (#1400), but it hears it with its next message.
+    pass(&w, 30 * MIN);
+    let clash = format!("#{id} (Header) clashed with the main line");
+    assert!(told(&w, &l, &clash).is_empty(), "never alone: {:?}", sent_to(&w, &l));
+    let b = w.hub().desk_add(&project, "task", "Footer", "", None).unwrap();
+    w.settle();
+    let t = told(&w, &l, &clash);
+    assert!(t.len() == 1 && t[0].contains(&format!("New item #{}", b.id)), "with the next wake: {:?}", sent_to(&w, &l));
     assert!(crate::db::desk_get_item(&id).is_some_and(|i| i.fed.contains_key("clash")), "saved with the item");
+}
+
+/// An item at work whose session sits waiting at its prompt: the lead's line for it carries that session's last reply,
+/// cut short (#1400), so a question asked in its own chat reaches the lead without digging. Not while it works.
+#[test]
+fn a_waiting_holders_last_reply_is_on_its_items_line_only_while_it_waits() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    let id = at_work(&w, &h, &l, &project);
+    let line = |w: &World| w.hub().read(|st| crate::desk::hub::lead::run::item_in_full(st, &project, &id)).expect("its line");
+    assert!(!line(&w).contains("its last reply"), "at work, nothing said yet: {}", line(&w));
+    let long = format!("I looked at the header. Should it stay blue or turn green? {}Leaving it there for now.", "More about the header. ".repeat(30));
+    ends(&w, &h, &long);
+    assert_eq!(item(&desk(&w, &project), "Header")["state"], "working");
+    let waits = line(&w);
+    assert!(waits.contains("| its session waits at its prompt; its last reply: \"I looked at the header. Should it stay blue or turn green? More about"), "{waits}");
+    assert!(waits.contains("…\"") && !waits.contains("Leaving it there for now."), "cut short: {waits}");
+    // At work again: no reply on its line.
+    w.hosted_says(&h, HostedEvent::Taken { text: "carry on".into() });
+    w.settle();
+    assert!(!line(&w).contains("its last reply"), "working: {}", line(&w));
 }
 
 #[test]

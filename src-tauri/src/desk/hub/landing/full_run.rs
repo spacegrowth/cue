@@ -93,6 +93,34 @@ fn cut(line: &str, n: usize) -> String {
     s
 }
 
+/// How many failed tests a failed run's row names one by one with their item (#1400); the rest are counted.
+const ROW_TESTS: usize = 15;
+
+/// "\nFailed tests, each with the item it was traced to:\n- <test>: #<id> (<title>)" for run `res`, its commits
+/// `found`; a test traced to no item says "not traced" and why (#1400), so the lead needn't read the log to know whose
+/// each is. Empty when it didn't say what failed.
+fn traced_words(res: &FullRunResult, found: &[Found]) -> String {
+    if res.failed.is_empty() {
+        return String::new();
+    }
+    let whose = |name: &str| {
+        // Each test is blamed on one commit (#1381); a result from an older script blames all on its one culprit.
+        let hit = found.iter().find(|(c, ..)| c.failed.iter().any(|f| f == name)).or_else(|| found.iter().find(|(c, ..)| c.failed.is_empty()));
+        let flaky = if res.flaky.iter().any(|f| f == name) { " (it passed when run once more)" } else { "" };
+        match hit {
+            Some((_, Some(it), _)) => format!("#{} ({}){flaky}", it.id, it.title),
+            Some((c, None, true)) => format!("not traced: the search ended on commit {}, which changed only documents{flaky}", short(&c.commit)),
+            Some((c, None, false)) => format!("not traced: commit {} broke it, which is no item's{flaky}", short(&c.commit)),
+            None => format!("not traced{flaky}"),
+        }
+    };
+    let mut lines: Vec<String> = res.failed.iter().take(ROW_TESTS).map(|t| format!("- {}: {}", cut(t, 160), whose(t))).collect();
+    if res.failed.len() > ROW_TESTS {
+        lines.push(format!("- and {} more (in its log)", res.failed.len() - ROW_TESTS));
+    }
+    format!("\nFailed tests, each with the item it was traced to:\n{}", lines.join("\n"))
+}
+
 /// What makes two failed runs the same failure for the lead: what failed, and the commits blamed.
 fn failure_key(res: &FullRunResult) -> String {
     let mut failed = res.failed.clone();
@@ -105,8 +133,10 @@ fn failure_key(res: &FullRunResult) -> String {
 /// install, its commit is built as one that passed, and that its tests failed is kept apart. One whose build failed
 /// is no commit to install (#1254: 7ed3b52 didn't build, a run on it blamed no item, and the install built it): the
 /// install stays on what it had till a later commit builds and passes, or main stands two hours with none.
-/// `docs_only`: its culprit changed only documents, so it can't have broken anything.
-fn failed_on_nobody(s: &mut FullRunState, r: &Running, res: &FullRunResult, docs_only: bool) -> Told {
+/// `found`: the commits it was traced to, none an item's; the last changing only documents means it can't have broken
+/// anything.
+fn failed_on_nobody(s: &mut FullRunState, r: &Running, res: &FullRunResult, found: &[Found]) -> Told {
+    let docs_only = found.last().is_some_and(|(_, _, docs)| *docs);
     let unbuilt = unbuilt(res);
     if !unbuilt {
         (s.good, s.failing, s.unrun_since) = (r.at.clone(), r.at.clone(), 0);
@@ -119,7 +149,7 @@ fn failed_on_nobody(s: &mut FullRunState, r: &Running, res: &FullRunResult, docs
     };
     let after = if unbuilt { format!("No item was reopened; main at {} doesn't build, so the app isn't updated to it.", short(&r.at)) } else { "No item was reopened and the app still updates.".to_string() };
     let shut = if crate::desk::hub::landing::main_closed::shuts(res, &|_| docs_only) { crate::desk::hub::landing::main_closed::closed_words(None) } else { String::new() };
-    let words = format!("Full run failed on main, on tests no item in this batch caused: {}. Why: {why}. {after}{shut}{}{}", kit::failed_words(&res.failed), instead_words(r), row_tail(res, r));
+    let words = format!("Full run failed on main, on tests no item in this batch caused: {}. Why: {why}. {after}{shut}{}{}{}", kit::failed_words(&res.failed), instead_words(r), traced_words(res, found), row_tail(res, r));
     Told::line(ChangeKind::FullRunFailed, words)
 }
 
@@ -180,7 +210,7 @@ fn failed_on_items(s: &mut FullRunState, r: &Running, res: &FullRunResult, found
     }
     s.held_item = newest.clone();
     let shut = if crate::desk::hub::landing::main_closed::shuts(res, &|_| false) { crate::desk::hub::landing::main_closed::closed_words(Some(newest.as_str())) } else { String::new() };
-    told.words = format!("Full run failed on main: {}. {}. The app stays on the last version that passed, for 4 hours at most.{}{shut}", kit::failed_words(&res.failed), said.join("; "), instead_words(r));
+    told.words = format!("Full run failed on main: {}. {}. The app stays on the last version that passed, for 4 hours at most.{}{shut}{}", kit::failed_words(&res.failed), said.join("; "), instead_words(r), traced_words(res, found));
     told
 }
 
@@ -354,7 +384,7 @@ impl Hub {
         let mut told = if found.iter().any(|(_, it, _)| it.is_some()) {
             failed_on_items(s, r, &res, &found, now)
         } else {
-            failed_on_nobody(s, r, &res, found.last().is_some_and(|(_, _, docs)| *docs))
+            failed_on_nobody(s, r, &res, &found)
         };
         // The same failure as the last the lead heard of (a run on the next commit failing the same way): said once.
         let key = failure_key(&res);

@@ -343,11 +343,11 @@ impl Hub {
         // Back (#416): what happened while away kept for the dispatcher's Away tab.
         let back = if was_on && !on { self.desk_away_back(desk, &before, &pre, now) } else { String::new() };
         if on != was_on || (on && rules_changed) {
-            let words = self.read(|st| {
+            let (words, off) = self.read(|st| {
                 let a = Away::read(st, desk);
-                if a.on { block(&a) } else { back_words(&back) }
+                if a.on { (block(&a), false) } else { (back_words(&back), true) }
             });
-            self.tell_lead_away(desk, &words);
+            self.tell_lead_away(desk, &words, off);
         }
         self.desk_away_asks(desk, on);
         self.changed();
@@ -465,7 +465,7 @@ impl Hub {
         });
         match saved {
             Ok(true) => {
-                self.tell_lead_away(desk, &block(&a));
+                self.tell_lead_away(desk, &block(&a), false);
                 self.changed();
             }
             Ok(false) => {}
@@ -545,7 +545,8 @@ impl Hub {
 
     /// `words` to Desk `desk`'s lead: a row on its Desk's change feed, so it hears it in order with the rest (the
     /// sender holds it while a usage limit has the lead stopped; the Desk's summary carries Away's words then too).
-    fn tell_lead_away(&self, desk: &str, words: &str) {
-        self.desk_feed_away(desk, words);
+    /// `off`: Away turned off, which never wakes the lead by itself (#1400).
+    fn tell_lead_away(&self, desk: &str, words: &str, off: bool) {
+        self.desk_feed_away(desk, words, off);
     }
 }

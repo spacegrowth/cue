@@ -61,6 +61,9 @@ pub enum Wake {
 /// What every message of rows ends with, before their numbers: how a kept message is known to carry them.
 pub const NUMBERS: &str = "(Desk changes ";
 
+/// What the key of an Away row turning it off starts with (silent: `Change::wake_in`).
+pub const AWAY_OFF: &str = "off:";
+
 /// How long a grouped row waits for a wake before it goes on its own.
 pub const GROUPED_ALONE_MS: u64 = 5 * 60_000;
 
@@ -100,11 +103,13 @@ impl ChangeKind {
             | ChangeKind::WordsWait
             | ChangeKind::Machine
             | ChangeKind::FullRunFailed => Wake::AtOnce,
-            ChangeKind::NeedsYou | ChangeKind::Clash | ChangeKind::Away => Wake::Grouped,
+            ChangeKind::NeedsYou | ChangeKind::Away => Wake::Grouped,
             // Finished, landed, installed: nothing for the lead to do, so no turn of its own (#820). They go with
             // its next message; a stuck or failed one raises its own row, which wakes it. Ready for your check is
-            // the exception (`Change::wake_in`, #1374).
-            ChangeKind::YouDid | ChangeKind::FullRunPassed | ChangeKind::Finished | ChangeKind::Installed => Wake::Silent,
+            // the exception (`Change::wake_in`, #1374). A clash back with its holder needs nothing from the lead
+            // either, nor does Away turning off (`Change::wake_in`), #1400: alone, each started a turn whose only
+            // reply was filler in its chat (docs/rules/README.md, rule 1).
+            ChangeKind::YouDid | ChangeKind::FullRunPassed | ChangeKind::Finished | ChangeKind::Installed | ChangeKind::Clash => Wake::Silent,
         }
     }
 
@@ -158,8 +163,16 @@ impl Change {
     /// How this row wakes the lead (`ChangeKind::wake_in`), but an item now ready for your check (a Finished row keyed
     /// "check:…", lead/feed.rs `finished`) is grouped, not silent (#1374): the lead always hears it, even when nothing
     /// else wakes it (a holder's TO LEAD note or your words to it never carry the feed), so it can tell you.
+    /// Away turning off (keyed "off:…", lead/feed.rs `desk_feed_away`) is silent (#1400): the lead has nothing to do for
+    /// it, and alone it only drew a welcome-back in its chat. Away turning on brings the rules it decides by: grouped.
     pub fn wake_in(&self, away: bool) -> Wake {
-        if self.kind == ChangeKind::Finished && self.key.starts_with("check:") { Wake::Grouped } else { self.kind.wake_in(away) }
+        if self.kind == ChangeKind::Finished && self.key.starts_with("check:") {
+            Wake::Grouped
+        } else if self.kind == ChangeKind::Away && self.key.starts_with(AWAY_OFF) {
+            Wake::Silent
+        } else {
+            self.kind.wake_in(away)
+        }
     }
 }
 
@@ -338,13 +351,18 @@ mod tests {
     fn grouped_rows_wait_for_a_wake_or_five_minutes() {
         let r = Change { desk: "d".into(), n: 1, item: "a".into(), kind: ChangeKind::NewItem, words: String::new(), key: String::new(), created_ms: 0 };
         assert!(wakes(&[&r], 0, false));
-        let g = Change { kind: ChangeKind::Clash, created_ms: 1_000, ..r.clone() };
+        let g = Change { kind: ChangeKind::NeedsYou, created_ms: 1_000, ..r.clone() };
         assert!(!wakes(&[&g], 1_000 + GROUPED_ALONE_MS - 1, false), "a grouped row alone waits");
         assert!(wakes(&[&g], 1_000 + GROUPED_ALONE_MS, false), "then goes on its own");
-        for kind in [ChangeKind::YouDid, ChangeKind::Finished, ChangeKind::Installed] {
+        for kind in [ChangeKind::YouDid, ChangeKind::Finished, ChangeKind::Installed, ChangeKind::Clash] {
             let s = Change { kind, ..r.clone() };
             assert!(!wakes(&[&s], u64::MAX, false), "a silent row never wakes: {kind:?}");
         }
+        // Away turning off needs nothing from the lead (#1400); turning on brings the rules it decides by.
+        let off = Change { kind: ChangeKind::Away, key: format!("{AWAY_OFF}1"), ..g.clone() };
+        assert!(!wakes(&[&off], u64::MAX, false), "Away off never wakes");
+        let on = Change { kind: ChangeKind::Away, key: "1".into(), ..g.clone() };
+        assert!(wakes(&[&on], 1_000 + GROUPED_ALONE_MS, false), "Away on goes on its own");
         // Its holder said DONE, or it landed: silent. Ready for your check: grouped, so the lead always hears it (#1374).
         for key in ["said:1", "landed:1"] {
             let s = Change { kind: ChangeKind::Finished, key: key.into(), ..g.clone() };

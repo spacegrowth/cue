@@ -68,6 +68,28 @@ pub(crate) fn last_line(s: &Session) -> String {
     s.thread.iter().rev().find(|e| e.role == "agent" && e.at_ms >= from).and_then(|e| e.text.lines().map(str::trim).rfind(|l| !l.is_empty())).unwrap_or("").chars().take(160).collect()
 }
 
+/// How much of a waiting holder's last reply its item's line carries for the lead (#1400).
+pub(crate) const REPLY_SHOWN: usize = 300;
+
+/// Item `it`, at work with a holder of its own (not crew, not a lead) whose session sits waiting at its prompt, its
+/// tests not running: that session's last reply on one line, cut to `REPLY_SHOWN` characters (#1400). Such an item
+/// often hides a question asked in the session's own chat, which the lead had to dig out of its files. None otherwise.
+pub(crate) fn waiting_reply(st: &Store, it: &DeskItem) -> Option<String> {
+    let h = it.holder.as_ref().filter(|h| it.state == "working" && h.lead_sid.is_empty() && crew_parts(h).is_none())?;
+    st.sessions.get(&h.sid).filter(|s| s.state == "waiting" && s.running.is_empty()).and_then(last_reply)
+}
+
+/// Session `s`'s last reply on one line, cut to `REPLY_SHOWN` characters; None when it has said nothing.
+pub(crate) fn last_reply(s: &Session) -> Option<String> {
+    let text = s.thread.iter().rev().find(|e| e.role == "agent" && !e.text.trim().is_empty())?.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut c = text.chars();
+    let mut out: String = c.by_ref().take(REPLY_SHOWN).collect();
+    if c.next().is_some() {
+        out.push('…');
+    }
+    Some(out)
+}
+
 /// The item session `sid` (itself, not a crew member of it) is on now, of the ones at work with it (#176): the one the
 /// last message it was sent names first. A message naming no item at all, to a session at work on just one: that one
 /// (#395: typed in its own chat, it can only be about it). No message to it kept at all: the one it was given last.
@@ -293,7 +315,7 @@ fn stop_words(it: &DeskItem, holder: &str, last: &str) -> String {
     if !it.loose.is_empty() {
         return format!(
             "#{id} ({title}) stopped, not committed: {holder} ended its turn on it with no DONE, and its work isn't \
-             committed ({files}), so it isn't in the owner's app. Its last line: {last}\n\
+             committed ({files}), so it isn't in the owner's app. Its last reply: \"{last}\"\n\
              Settle it: ROUTE #{id} to {holder} again with what's left as the why (Cue commits its work when it says \
              DONE: #{id}), or route it on (ROUTE: #{id} -> <session or new> | why: what's left); DROP: #{id} | why: … \
              if it's no longer wanted; only if the owner must decide, ASK: #{id} | <question> | choices: … Until \
@@ -304,7 +326,7 @@ fn stop_words(it: &DeskItem, holder: &str, last: &str) -> String {
         );
     }
     format!(
-        "#{id} ({title}) stopped: {holder} ended its turn on it with no DONE and no question for the owner. Its last line: {last}\n\
+        "#{id} ({title}) stopped: {holder} ended its turn on it with no DONE and no question for the owner. Its last reply: \"{last}\"\n\
          Settle it: ROUTE #{id} to {holder} again with what to do next as the why, or route it on (ROUTE: #{id} -> \
          <session or new> | why: what's left). If its work is done and committed, DONE: #{id} closes it (CLOSE: #{id} | \
          commit: <sha> | why: … names the commit); DROP: #{id} | why: … if it's no longer wanted. {holder} is told to stop \
@@ -472,7 +494,8 @@ fn to_lead(st: &mut Store, sid: &str, id: &str, now: u64, fx: &mut Effects) {
         return;
     }
     let project = it.project.clone();
-    let last = st.sessions.get(sid).map(last_line).unwrap_or_default();
+    // Its whole last reply, cut short (#1400): a question in the middle of it is the lead's to see without digging.
+    let last = st.sessions.get(sid).and_then(last_reply).unwrap_or_default();
     let holder = st.sessions.get(sid).map(crate::desk::hub::core::desk::shown_name).unwrap_or_else(|| sid.to_string());
     let words = stop_words(it, &holder, &last);
     let updated = it.updated;

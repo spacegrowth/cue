@@ -375,10 +375,11 @@ impl Hub {
         }
     }
 
-    /// Away turned on or off on Desk `desk` (`words`, what its lead is to know): a row of the Desk's own, in order with
-    /// the rest, while it has a lead.
-    pub(crate) fn desk_feed_away(&self, desk: &str, words: &str) {
-        self.desk_feed_line(desk, ChangeKind::Away, words, &now_ms().to_string());
+    /// Away turned on or off (`off`) on Desk `desk` (`words`, what its lead is to know): a row of the Desk's own, in
+    /// order with the rest, while it has a lead. Off is keyed so it never wakes the lead by itself (#1400).
+    pub(crate) fn desk_feed_away(&self, desk: &str, words: &str, off: bool) {
+        let key = if off { format!("{}{}", feed::AWAY_OFF, now_ms()) } else { now_ms().to_string() };
+        self.desk_feed_line(desk, ChangeKind::Away, words, &key);
     }
 
     /// A row of Desk `desk`'s own (about no item), in order with the rest, while it has a lead; `key`: what makes a
