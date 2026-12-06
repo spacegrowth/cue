@@ -452,6 +452,34 @@ fn a_done_goes_with_the_next_wake() {
     assert!(t.len() == 1 && t[0].contains(&format!("New item #{}", b.id)), "with the new item's wake: {:?}", sent_to(&w, &l));
 }
 
+/// An item ready for your check always reaches its lead (#1374), even when its holder's last words were a note to the
+/// lead about another item: that note goes alone, never with the feed, and nothing else wakes the lead after it.
+#[test]
+fn ready_for_check_reaches_the_lead_after_a_note_about_another_item() {
+    let w = World::new();
+    let (_, project, id, h) = super::desk_commit::routed_with(&w, |_, _, _| {}, |w, h, dir| {
+        let f = |n: &str| dir.join(n).to_string_lossy().to_string();
+        super::team::says(w, h, super::team::writes("toolu_A", "agentA", "fixer", &[f("a.txt")]));
+    });
+    let l = w.hub().read(|st| st.desk.lead_sid(&project).map(str::to_string)).expect("its Desk's lead");
+    let other = w.hub().desk_add(&project, "task", "Footer", "", None).unwrap();
+    w.settle();
+    // The lead hears the new item, and its turn on it ends: nothing is waiting for it.
+    w.hosted_says(&l, HostedEvent::Taken { text: "New item".into() });
+    w.settle();
+    ends(&w, &l, "Leaving it for now.");
+    let done = format!("#{id} (Header jumps) finished: it's ready for");
+    ends(&w, &h, &format!("Fixed.\nTO LEAD: #{} | the footer needs the same fix\nDONE: #{id}", other.id));
+    assert_eq!(item(&desk(&w, &project), "Header jumps")["state"], "to_check");
+    // The lead takes the note, and its turn on it ends.
+    w.hosted_says(&l, HostedEvent::Taken { text: "the footer needs the same fix".into() });
+    w.settle();
+    ends(&w, &l, "Noted for the footer.");
+    pass(&w, 6 * MIN);
+    let t = told(&w, &l, &done);
+    assert_eq!(t.len(), 1, "told once that it's ready for the check: {:?}", sent_to(&w, &l));
+}
+
 #[test]
 fn what_you_did_never_wakes_the_lead_but_goes_with_its_next_message() {
     let w = World::new();

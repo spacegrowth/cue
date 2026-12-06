@@ -102,7 +102,8 @@ impl ChangeKind {
             | ChangeKind::FullRunFailed => Wake::AtOnce,
             ChangeKind::NeedsYou | ChangeKind::Clash | ChangeKind::Away => Wake::Grouped,
             // Finished, landed, installed: nothing for the lead to do, so no turn of its own (#820). They go with
-            // its next message; a stuck or failed one raises its own row, which wakes it.
+            // its next message; a stuck or failed one raises its own row, which wakes it. Ready for your check is
+            // the exception (`Change::wake_in`, #1374).
             ChangeKind::YouDid | ChangeKind::FullRunPassed | ChangeKind::Finished | ChangeKind::Installed => Wake::Silent,
         }
     }
@@ -151,6 +152,15 @@ pub struct Change {
     pub words: String,
     pub key: String,
     pub created_ms: u64,
+}
+
+impl Change {
+    /// How this row wakes the lead (`ChangeKind::wake_in`), but an item now ready for your check (a Finished row keyed
+    /// "check:…", lead/feed.rs `finished`) is grouped, not silent (#1374): the lead always hears it, even when nothing
+    /// else wakes it (a holder's TO LEAD note or your words to it never carry the feed), so it can tell you.
+    pub fn wake_in(&self, away: bool) -> Wake {
+        if self.kind == ChangeKind::Finished && self.key.starts_with("check:") { Wake::Grouped } else { self.kind.wake_in(away) }
+    }
 }
 
 /// A mark: up to row `n`, for lead `lead`.
@@ -242,7 +252,7 @@ pub fn still_apply<'a>(rows: &'a [Change], applies: impl Fn(&Change) -> bool) ->
 /// Whether `rows` (those that still apply) should go now: one wakes at once, or a grouped one has waited long enough.
 /// `away`: Away is in force on their Desk.
 pub fn wakes(rows: &[&Change], now: u64, away: bool) -> bool {
-    rows.iter().any(|r| match r.kind.wake_in(away) {
+    rows.iter().any(|r| match r.wake_in(away) {
         Wake::AtOnce => true,
         Wake::Grouped => now >= r.created_ms + GROUPED_ALONE_MS,
         Wake::Silent => false,
@@ -335,6 +345,13 @@ mod tests {
             let s = Change { kind, ..r.clone() };
             assert!(!wakes(&[&s], u64::MAX, false), "a silent row never wakes: {kind:?}");
         }
+        // Its holder said DONE, or it landed: silent. Ready for your check: grouped, so the lead always hears it (#1374).
+        for key in ["said:1", "landed:1"] {
+            let s = Change { kind: ChangeKind::Finished, key: key.into(), ..g.clone() };
+            assert!(!wakes(&[&s], u64::MAX, false), "{key}");
+        }
+        let check = Change { kind: ChangeKind::Finished, key: "check:1".into(), ..g.clone() };
+        assert!(!wakes(&[&check], 1_000 + GROUPED_ALONE_MS - 1, false) && wakes(&[&check], 1_000 + GROUPED_ALONE_MS, false), "ready for your check goes on its own");
         let ask = Change { kind: ChangeKind::NeedsYou, ..g.clone() };
         assert!(!wakes(&[&ask], 1_000, false) && wakes(&[&ask], 1_000, true), "a holder's ask wakes at once under Away");
         assert!(ChangeKind::ALL.iter().all(|k| ChangeKind::parse(k.as_str()) == Some(*k)));
