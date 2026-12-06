@@ -16,6 +16,7 @@
 //! output and the agent carries on with its normal terminal prompt.
 
 pub(crate) mod scratch;
+pub(crate) mod slow;
 
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
@@ -32,18 +33,28 @@ const RETRY_MS: u64 = 2_000;
 fn reconnect_for_ms() -> u64 {
     std::env::var("CUE_HOOK_RECONNECT_FOR").ok().and_then(|s| s.trim().parse::<u64>().ok()).map_or(RECONNECT_FOR_MS, |secs| secs * 1000)
 }
-/// Entry point for `cue hook …`. Always returns normally; the caller exits 0.
+/// Entry point for `cue hook …`. Always returns normally; the caller exits 0. A run over a second is written to
+/// hooks.log, step by step (slow.rs).
 pub fn main(args: &[String]) {
+    run(args);
+    slow::finish();
+}
+
+fn run(args: &[String]) {
     let event = args.first().map(String::as_str).unwrap_or("permission");
     let harness = args.get(1).map(String::as_str).unwrap_or("claude");
     let mut input = String::new();
     if std::io::stdin().read_to_string(&mut input).is_err() {
         return;
     }
+    slow::step("reading its input");
     let Ok(p) = serde_json::from_str::<Value>(&input) else { return };
+    let hosted = std::env::var_os(crate::hosted::HOSTED_ENV).is_some();
+    slow::about(&s(&p, "session_id"), hosted);
     // Something you said by voice: the line asking for a short answer goes with it, read by the agent only (the
     // chat shows just your words). Claude Code takes it as the prompt hook's added context.
     let voice_ask = if event == "prompt" && harness == "claude" { crate::voice::talk::hook_context(&s(&p, "prompt")) } else { None };
+    slow::step("the voice note");
     let voice = voice_ask.is_some();
     if let Some(context) = voice_ask {
         println!("{}", json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": context } }));
@@ -57,7 +68,7 @@ pub fn main(args: &[String]) {
     // A session Cue started itself (hosted/): Cue hears all of this from the session directly, its asks
     // included, so telling it here too would show everything twice. What's above (a voice message's context) is
     // added to the session's own prompts, so it still runs.
-    if std::env::var_os(crate::hosted::HOSTED_ENV).is_some() {
+    if hosted {
         return;
     }
     let _ = match event {
@@ -66,7 +77,11 @@ pub fn main(args: &[String]) {
         // ("notice": a permission prompt has sat in its terminal a few seconds, one Cue can't answer, a
         // sandboxed command's network access, or one that never came through Cue's permission hook.)
         "stop" | "prompt" | "end" | "compact" | "notice" => match event_for(event, &p) {
-            Some(("stopped", last)) => send_event(&p, harness, "stopped", &last, Some(final_turn(&p)), &driven_by(), false),
+            Some(("stopped", last)) => {
+                let turn = final_turn(&p);
+                slow::step("reading the transcript");
+                send_event(&p, harness, "stopped", &last, Some(turn), &driven_by(), false)
+            }
             Some((name, message)) => send_event(&p, harness, name, &message, None, "", voice),
             None => None,
         },
@@ -172,6 +187,7 @@ fn in_pane(pane_tty: &Option<String>, agent_tty: &str) -> bool {
 fn origin(p: &Value, harness: &str) -> Map<String, Value> {
     let pid = agent_pid(harness);
     let tty = ps(&["-o", "tty=", "-p", &pid.to_string()]);
+    slow::step("finding its process");
     let env = |k: &str| std::env::var(k).unwrap_or_default();
     let mut m = Map::new();
     m.insert("harness".into(), json!(harness));
@@ -185,6 +201,7 @@ fn origin(p: &Value, harness: &str) -> Map<String, Value> {
     let tty = if tty.is_empty() || tty == "??" { String::new() } else { format!("/dev/{tty}") };
     m.insert("tmux_pane".into(), json!(if pane.is_empty() || in_pane(&pane_tty(&pane), &tty) { pane } else { String::new() }));
     m.insert("tty".into(), json!(tty));
+    slow::step("asking its terminal");
     m.insert("wezterm_pane".into(), json!(env("WEZTERM_PANE")));
     m.insert("kitty_window_id".into(), json!(env("KITTY_WINDOW_ID")));
     m.insert("kitty_listen_on".into(), json!(env("KITTY_LISTEN_ON")));
@@ -199,7 +216,9 @@ pub(crate) fn connect(timeout: Duration) -> Option<UnixStream> {
 }
 
 fn send_event(p: &Value, harness: &str, event: &str, message: &str, turn: Option<Vec<Value>>, driver: &str, voice: bool) -> Option<()> {
-    let mut s = connect(Duration::from_millis(500))?;
+    let s = connect(Duration::from_millis(500));
+    slow::step("connecting to Cue");
+    let mut s = s?;
     let mut msg = origin(p, harness);
     msg.insert("type".into(), json!("event"));
     msg.insert("event".into(), json!(event));
@@ -216,13 +235,17 @@ fn send_event(p: &Value, harness: &str, event: &str, message: &str, turn: Option
     if voice {
         msg.insert("voice".into(), json!(true));
     }
-    s.write_all(format!("{}\n", Value::Object(msg)).as_bytes()).ok()
+    let sent = s.write_all(format!("{}\n", Value::Object(msg)).as_bytes()).ok();
+    slow::step("telling Cue");
+    sent
 }
 
 fn send_failure(p: &Value, harness: &str) -> Option<()> {
     let details = s_or(p, "error_details", "last_assistant_message");
     let kind = Some(s(p, "error_type")).filter(|k| !k.trim().is_empty()).unwrap_or_else(|| "error".into());
-    let mut sock = connect(Duration::from_millis(500))?;
+    let sock = connect(Duration::from_millis(500));
+    slow::step("connecting to Cue");
+    let mut sock = sock?;
     let mut msg = origin(p, harness);
     msg.insert("type".into(), json!("event"));
     msg.insert("event".into(), json!("failed"));

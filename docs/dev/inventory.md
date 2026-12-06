@@ -16,11 +16,11 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 212 (3 sync) |
-| Lock declarations (static or field) | 149 |
-| Lock acquisitions | 366 |
+| Lock declarations (static or field) | 150 |
+| Lock acquisitions | 367 |
 | Lock-graph edges | 72 |
-| Spawn sites | 104 |
-| External calls: fs / db / process / notify / login / socket | 709 / 494 / 84 / 4 / 1 / 5 |
+| Spawn sites | 105 |
+| External calls: fs / db / process / notify / login / socket | 713 / 494 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -283,6 +283,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `desk/hub/theirs/theirs_log.rs::SO_FAR` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,SoFar>>>` | — |
 | `desk/lead_skills.rs::W` | `OnceLock<Mutex<HashSet<String>>>` | — |
 | `extensions.rs::ONE` | `std::sync::Mutex<()>` | "extensions log" (1 sites) |
+| `hook/slow.rs::RUN` | `Mutex<Option<Run>>` | "hook run timing" (1 sites) |
 | `hosted/agent_check.rs::P` | `OnceLock<Mutex<HashSet<(String,&'staticstr)>>>` | — |
 | `hosted/driver.rs::Driver.protocol` | `Mutex<Box<dynProtocol>>` | "hosted session: protocol" (1 sites) |
 | `hosted/driver.rs::Driver.last_words` | `Mutex<VecDeque<String>>` | "hosted session: last words" (2 sites) |
@@ -506,6 +507,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/remote_setup.rs::ensure` | thread::spawn | 1 |
 | `desk/look.rs::github` | thread::spawn | 2 |
 | `extensions.rs::run_program` | thread::spawn | 1 |
+| `hook/slow.rs::start` | thread::spawn | 1 |
 | `hosted/conn.rs::machine` | thread::spawn | 2 |
 | `hosted/host_link.rs::HostLink::lost` | thread::spawn | 1 |
 | `hosted/host_link.rs::HostLink::open` | thread::spawn | 2 |
@@ -590,7 +592,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (709)
+### fs (713)
 
 | In | Call | Times |
 |---|---|---|
@@ -852,6 +854,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hook/scratch.rs::tree_clean` | Path::is_dir | 1 |
 | `hook/scratch.rs::tree_clean` | read_dir | 1 |
 | `hook/scratch.rs::tree_clean` | symlink_metadata | 1 |
+| `hook/slow.rs::keep` | OpenOptions::new | 1 |
+| `hook/slow.rs::keep` | create_dir_all | 1 |
+| `hook/slow.rs::keep` | metadata | 1 |
+| `hook/slow.rs::keep` | rename | 1 |
 | `hosted/host_key.rs::load` | read_to_string | 1 |
 | `hosted/host_key.rs::random` | File::open | 1 |
 | `hosted/host_key.rs::store` | DirBuilder::new | 1 |

@@ -82,3 +82,18 @@ reads), that's a line too: the message went in twice.
 ```
 
 The log watcher's rules for this log are on docs/checks.md ("Watcher rules").
+
+## Cue's hook, when it runs slow (#1469)
+
+The step between a session having a message and its turn starting is where its prompt hooks run (#1466). When Cue's
+own hook (`cue hook prompt`, and stop, end, compact, notice, failure) takes over a second, it writes a line to
+`hooks.log` beside sends.log, always on: each step and how long it took, the one it waited on, and the Mac's load
+average (1, 5, 15 minutes). One still going 4 s after it started is written then, as STILL GOING, since its agent
+cancels it at 5 s and it would otherwise leave nothing. Runs under a second write nothing.
+
+```
+2026-12-06 07:52:35.000 prompt (claude, hosted, session 937b2bc1) took 7128 ms, waited on the voice note (7100 ms) · the program starting 20 ms, reading settings 5 ms, reading its input 3 ms, the voice note 7100 ms · load 12.0 6.5 3.0
+```
+
+"the program starting" is from the process starting to Cue's first line running (loading the program). No line at
+all for a hook the agent says was slow means Cue's hook wasn't: another hook, or the agent itself, took the time.

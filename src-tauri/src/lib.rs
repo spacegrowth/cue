@@ -90,8 +90,11 @@ fn activate_app() {
 
 /// The agents' hook (see hook.rs): runs and returns; the caller exits.
 pub fn hook_main(args: &[String]) {
+    // Timed from here: a run over a second is written to hooks.log, step by step (hook/slow.rs).
+    hook::slow::start(args.first().map_or("permission", String::as_str), args.get(1).map_or("claude", String::as_str));
     // Settings into memory once, as the app does at launch (config.rs load reads only memory).
     config::refresh();
+    hook::slow::step("reading settings");
     hook::main(args)
 }
 

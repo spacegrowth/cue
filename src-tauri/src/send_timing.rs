@@ -401,7 +401,7 @@ fn short(sid: &str) -> &str {
 }
 
 /// `ms` as this Mac's local time ("2026-12-05 10:11:12.345").
-fn stamp(ms: u64) -> String {
+pub(crate) fn stamp(ms: u64) -> String {
     let secs = (ms / 1000) as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     unsafe { libc::localtime_r(&secs, &mut tm) };
