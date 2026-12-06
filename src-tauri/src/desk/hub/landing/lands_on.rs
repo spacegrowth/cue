@@ -173,7 +173,8 @@ impl Hub {
     /// Desk `desk`'s copy in `folder` on `machine` brought up to its landing machine's main (#1020), straight over
     /// Cue's link, before one of its sessions starts or wakes there. Ok(Some(ref)): the ref there holding that main,
     /// which work there starts from; Ok(None): it's the landing machine, nothing to send. Err: why it couldn't, in
-    /// plain words (the session still starts, told so).
+    /// plain words (the session still starts, told so). The app calls `sync_to` with the item's repository (#1454).
+    #[cfg(test)]
     pub(crate) fn desk_sync_to(&self, desk: &str, machine: &str, folder: &str) -> Result<Option<String>, String> {
         self.sync_to(desk, None, machine, folder)
     }

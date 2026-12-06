@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// A second repository beside the Desk's (its main line `main`, one commit): its main checkout.
-fn second_repo(dir: &Path) -> PathBuf {
+pub(super) fn second_repo(dir: &Path) -> PathBuf {
     let repo = dir.join("second-repo");
     std::fs::create_dir_all(repo.join("app")).unwrap();
     git(&repo, &["init", "-q", "-b", "main"]);
@@ -35,7 +35,7 @@ fn desk_routing(w: &World, route: &str) -> (PathBuf, PathBuf, String, String, St
 }
 
 /// `desk_routing`, its repositories made already.
-fn desk_routing_in(w: &World, dir: &Path, second: &Path, route: &str) -> (PathBuf, PathBuf, String, String, String) {
+pub(super) fn desk_routing_in(w: &World, dir: &Path, second: &Path, route: &str) -> (PathBuf, PathBuf, String, String, String) {
     let (dir, second) = (dir.to_path_buf(), second.to_path_buf());
     let h = lead(w, "hello");
     ends(w, &h, "Hi.");
@@ -350,7 +350,7 @@ fn a_copy_that_cant_be_made_is_said_to_the_lead() {
 // repository, not the Desk, and a later route of the item to the machine needs no `repo:` again.
 
 /// Machine "box" (its git run in place) with a clone of `second` in it: the clone.
-fn second_on_box(w: &World, second: &Path) -> (PathBuf, crate::testing::FakeSsh) {
+pub(super) fn second_on_box(w: &World, second: &Path) -> (PathBuf, crate::testing::FakeSsh) {
     let ssh = crate::testing::FakeSsh::new();
     ssh.host("box", crate::testing::RUNS_IT);
     crate::machines::add("box", "").unwrap();
@@ -362,7 +362,7 @@ fn second_on_box(w: &World, second: &Path) -> (PathBuf, crate::testing::FakeSsh)
 }
 
 /// Item `id`'s holder and the folder it works in.
-fn holder_in(w: &World, project: &str, title: &str) -> (String, String, PathBuf) {
+pub(super) fn holder_in(w: &World, project: &str, title: &str) -> (String, String, PathBuf) {
     let it = item(w, project, title);
     let id = it["id"].as_str().unwrap().to_string();
     let h = it["holder"]["sid"].as_str().unwrap_or_else(|| panic!("nobody took it: {it}")).to_string();
