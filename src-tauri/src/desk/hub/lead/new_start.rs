@@ -16,6 +16,15 @@ pub(super) fn claim_place(st: &mut Store, s: &crate::desk::hub::core::desk::NewS
     // Every slot taken where it would start (#798, that machine's at once): it waits for one. Your own Start now
     // asked first already (#712).
     let at = place.as_ref().ok().map(|p| p.as_ref().map(|o| o.machine.clone()).unwrap_or_default());
+    // A machine taking no work now (#1398), yours or the lead's pick too: it waits for it, its row saying why.
+    if at.as_deref().is_some_and(|m| crate::desk::hub::landing::health::off(st, m).is_some()) {
+        let mut fx = crate::desk::hub::core::desk::Effects::default();
+        st.desk.run.new_starts.remove(&s.id);
+        if start_ready(st, s) {
+            room_wait(st, s, now_ms(), &mut fx);
+        }
+        return (place, Some(fx));
+    }
     if s.by != "You" && at.is_some_and(|m| !crate::desk::hub::turn::slots::free_on(st, &s.project, &m, &s.id)) {
         let mut fx = crate::desk::hub::core::desk::Effects::default();
         st.desk.run.new_starts.remove(&s.id);
@@ -50,7 +59,10 @@ pub(super) fn new_start_given(st: &mut Store, s: &crate::desk::hub::core::desk::
     // Held by its session from here (or not started): the claim goes in the same step, so the item never
     // reads as neither (#656).
     st.desk.run.new_starts.remove(&s.id);
-    st.desk.run.start_machine.remove(&s.id);
+    let machine = st.desk.run.start_machine.remove(&s.id).unwrap_or_default();
+    // Whether the machine took it (#1398): a failed start takes it off new work till it answers again. Its rows go
+    // out with the feed's tick, as a failed start's own does.
+    crate::desk::hub::landing::health::started(st, &machine, sid.as_ref().err().map(String::as_str), now);
     if !start_ready(st, s) { return fx; }
     // Kept off a place that can't do it (#1021): the lead hears why, unless its route said so.
     if crate::desk::hub::landing::fit::start_note(st, &s.id, now) {

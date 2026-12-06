@@ -148,7 +148,16 @@ pub(crate) fn takes_slot(it: &DeskItem, machine: &str) -> bool {
 
 /// Whether one more of Desk `project`'s items may start on `machine` (#711): fewer than its number are at work there.
 pub(crate) fn has_room(st: &Store, project: &str, machine: &str) -> bool {
-    machine_cap(st, project, machine).is_none_or(|n| machine_load(st, project, machine) < n)
+    // A machine taking no work now (#1398) has none, however few are at work there.
+    crate::desk::hub::landing::health::off(st, machine).is_none() && machine_cap(st, project, machine).is_none_or(|n| machine_load(st, project, machine) < n)
+}
+
+/// Item `it`, waiting to start, when every place it may start takes no work now (#1398): why, in words for its row
+/// ("box isn't taking work: only 0.1 GB free…"). "" when one of them may take it.
+pub(crate) fn off_words(st: &Store, it: &DeskItem) -> String {
+    let places = start_places(st, it);
+    let offs: Vec<String> = places.iter().filter_map(|m| crate::desk::hub::landing::health::off(st, m).map(|o| crate::desk::hub::landing::health::words(m, o))).collect();
+    if places.is_empty() || offs.len() < places.len() { String::new() } else { offs.join("; ") }
 }
 
 /// Where item `it`, waiting its turn, would go past its Desk's limit on items at once if started now (#712): one

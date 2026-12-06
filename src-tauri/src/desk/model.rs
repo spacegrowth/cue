@@ -410,6 +410,10 @@ pub struct DeskItem {
     /// Those places in words ("box or This Mac"): only as shown (view.rs `shown`); an older save's is read as `room_wait`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub machine_wait: String,
+    /// Waiting because every place it may start takes no work now (#1398): why, in words ("box isn't taking work:
+    /// only 0.1 GB free…"). Only as shown (view.rs `shown`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub machine_off: String,
     /// Its lead is giving it out right now (#948): new, nobody holds it, the row saying it's new went to the lead and
     /// the lead's turn with it is under way. Only as shown (view.rs `shown`), never saved true.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

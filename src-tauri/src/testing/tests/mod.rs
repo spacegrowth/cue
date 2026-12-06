@@ -45,6 +45,7 @@ mod desk_main_left;
 mod desk_remote;
 mod desk_lands_on;
 mod desk_fit;
+mod desk_health;
 mod desk_steps_queue;
 mod desk_combos;
 mod desk_machine_slots;
