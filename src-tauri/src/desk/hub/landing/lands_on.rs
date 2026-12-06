@@ -113,8 +113,11 @@ fn with_relay<T>(desk: &str, f: impl FnOnce(&str) -> Result<T, String>) -> Resul
     let name: String = desk.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
     let dir = crate::server::cue_dir().join("relay").join(format!("{name}.git"));
     let path = dir.to_string_lossy().to_string();
-    let one = HELD.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()).entry(path.clone()).or_default().clone();
-    let _held = one.lock().unwrap_or_else(|e| e.into_inner());
+    let one = {
+        let mut all = crate::locking::lock(HELD.get_or_init(Default::default), "relay copies by path");
+        all.entry(path.clone()).or_default().clone()
+    };
+    let _held = crate::locking::lock(&one, "relay copy");
     if !dir.join("HEAD").exists() {
         std::fs::create_dir_all(&dir).map_err(|e| format!("Cue couldn't make its copy for sending work between machines: {e}"))?;
         crate::desk::hub::landing::git::git_said("", &path, &[], &["init", "-q", "--bare"])?;

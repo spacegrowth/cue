@@ -51,6 +51,7 @@ mod hand_off_note;
 pub(crate) use hand_off_note::{handoff_continue_now, handoff_cue_ahead, handoff_cue_now, handoff_fresh_now, handoff_fresh_with, handoff_keep_now, local_log, notice_handoff, notice_handoff_in, record_insight, AHEAD_ALL, AHEAD_DESK, AHEAD_FULL, AHEAD_SESSION, AHEAD_YOU, CUE_HANDOFF};
 mod history;
 pub(crate) mod hosted;
+mod hosted_fork;
 mod message_step;
 mod not_reading;
 mod kept_history;
