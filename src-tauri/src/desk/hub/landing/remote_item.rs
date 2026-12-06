@@ -368,6 +368,11 @@ impl Hub {
             self.remote_drop(id);
             return false;
         }
+        // Fetched, its check here cut short (a quit): run again on what was fetched (#1434), not fetched again.
+        if crate::desk::hub::landing::code_first::remote_check_left(&it) {
+            self.desk_code_first(id);
+            return true;
+        }
         if it.state != "finishing" || !it.finish.as_ref().is_some_and(|f| f.step == "commit") {
             return true;
         }
@@ -530,12 +535,17 @@ impl Hub {
             if let Some(r) = i.remote.as_mut() {
                 (r.wait, r.fails) = (String::new(), 0);
             }
+            // Cue's own source: the Desk's landing check on this copy first, as for an item worked here (#1434).
+            let first = crate::desk::hub::landing::code_first::code_first(i);
             if let Some(f) = i.finish.as_mut() {
-                (f.step, f.wait) = ("line".into(), String::new());
+                f.wait = String::new();
+                if !first {
+                    f.step = "line".into();
+                }
             }
         });
         if landed.is_some() {
-            self.desk_land_line();
+            self.desk_code_first(id);
         }
     }
 
@@ -558,7 +568,9 @@ impl Hub {
             take_away(repo, &path);
         }
         git_said("", repo, &[], &["worktree", "add", "-q", "-B", &branch, &path, sha])?;
-        Ok(ItemTree { repo: repo.to_string(), path, branch, base: base.to_string(), slot: 0, keep: false, addon_of: String::new(), in_place: false, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests: false, onto: String::new(), line_changed: false, from_remote: false })
+        // In Cue's own source, its work is checked here before the landing line, as an item worked here is (#1434).
+        let card_tests = crate::desk::hub::lead::checks::builds_this_cue(repo);
+        Ok(ItemTree { repo: repo.to_string(), path, branch, base: base.to_string(), slot: 0, keep: false, addon_of: String::new(), in_place: false, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests, onto: String::new(), line_changed: false, from_remote: false })
     }
 
     /// Item `id`'s remote work forgotten (its holder moved): its copy here of that work goes, and what was fetched.
