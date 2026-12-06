@@ -692,8 +692,8 @@ impl Hub {
 
     /// `notify_about` for session `sid`: a click opens that session's item or chat.
     pub(super) fn notify_about_session(&self, key: &str, sid: &str, title: &str, body: &str) {
-        // Its chat open at its newest: you're reading it already (#799).
-        if crate::notify::is_read(sid) {
+        // Its chat open at its newest: you're reading it already (#799). And none of these is a permission prompt.
+        if !notifies("", false) || crate::notify::is_read(sid) {
             return;
         }
         crate::notify::note_about(key, sid);
@@ -714,7 +714,10 @@ impl Hub {
     fn notify_card(&self, id: &str, title: &str, body: &str, category: &str, watched: bool, mutable: bool) {
         // A finished turn of a session something else is telling you about already (notify::quiet): not twice.
         // Anything that needs you (a permission, a question) and a turn you asked to be told about still come.
-        let sid = self.read(|st| st.items.iter().find(|i| i.id == id).map(|i| i.origin.session_id.clone()));
+        let (sid, kind) = self.read(|st| st.items.iter().find(|i| i.id == id).map(|i| (i.origin.session_id.clone(), i.kind.clone()))).unzip();
+        if !notifies(kind.as_deref().unwrap_or(""), watched) {
+            return;
+        }
         if mutable && !watched && category.starts_with("turn") && sid.as_deref().is_some_and(crate::notify::is_quiet) {
             return;
         }
@@ -731,6 +734,14 @@ impl Hub {
             self.ports.notes.show(note);
         });
     }
+}
+
+/// The Mac notifies you only when a session waits on a permission prompt (#1436): a tool call asking for your yes
+/// (`kind` "permission"), or a prompt in its terminal ("terminal"). A turn you asked to be told about ("Tell me",
+/// `watched`) too: you asked. Finished turns, questions, heads-ups (cache, quiet session, failed task, usage) and
+/// loops' news stay in Cue's window and post nothing.
+pub(crate) fn notifies(kind: &str, watched: bool) -> bool {
+    watched || matches!(kind, "permission" | "terminal")
 }
 
 /// The snapshot's live sessions Cue hasn't heard from, and what their folders and transcripts say: each

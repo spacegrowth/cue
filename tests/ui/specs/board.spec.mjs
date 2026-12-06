@@ -82,9 +82,9 @@ test.describe("Settings", () => {
   test.beforeEach(async ({ cue, page }) => { await cue.open("board-waiting"); await page.keyboard.press(","); });
 
   test("a switch saves its setting", async ({ cue, page }) => {
-    await page.locator('.sheet [data-set="notify.cold"]').click();
-    await cue.called("set_setting", { key: "notify.cold", value: false });
-    await expect(page.locator('.sheet [data-set="notify.cold"]')).toHaveAttribute("aria-checked", "false");
+    await page.locator('.sheet [data-set="notify.decisions"]').click();
+    await cue.called("set_setting", { key: "notify.decisions", value: false });
+    await expect(page.locator('.sheet [data-set="notify.decisions"]')).toHaveAttribute("aria-checked", "false");
   });
 
   test("Dark saves the appearance and the window turns dark", async ({ cue, page }) => {

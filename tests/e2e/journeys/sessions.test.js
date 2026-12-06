@@ -28,13 +28,13 @@ journey("a reply written on a finished turn's card is typed into its tmux pane, 
 });
 
 journey("a setting changed in the window is still set after Cue restarts", async (world) => {
-  const toggle = '[data-set="notify.cold"]';
+  const toggle = '[data-set="notify.decisions"]';
   await world.ui.click("[data-act=open-settings]");
   assert.equal(await (await world.ui.find(toggle)).getAttribute("aria-checked"), "true");
   await world.ui.click(toggle);
-  await world.ui.waitUntil(() => state.settings.notify?.cold === false, "the setting saved");
+  await world.ui.waitUntil(() => state.settings.notify?.decisions === false, "the setting saved");
   await world.relaunch();
-  assert.equal(await world.ui.run(() => state.settings.notify?.cold), false, "Cue read it back");
+  assert.equal(await world.ui.run(() => state.settings.notify?.decisions), false, "Cue read it back");
   await world.ui.click("[data-act=open-settings]");
   assert.equal(await (await world.ui.find(toggle)).getAttribute("aria-checked"), "false", "the window shows it off");
 });

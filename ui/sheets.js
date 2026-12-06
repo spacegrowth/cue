@@ -655,9 +655,7 @@ function setGeneralPane(st) {
     ${setRow("Text size", "Everything in the window, bigger or smaller. ⌘+ and ⌘− step through these, ⌘0 goes back to Default.", seg("appearance.zoom", st.appearance?.zoom ?? 1, ZOOMS))}
     <div class="set-group">Notifications</div>
     ${setRow("Test", "Cue waits a minute: still waiting then, the notification comes (never while you're looking at it, here or in the mini window). This sends one now: if nothing appears, check System Settings → Notifications → Cue.", `<button class="btn" data-act="test-notify">Send a test notification</button>`)}
-    ${setRow("Finished", "A session finished its turn and is waiting on you.", toggle("notify.finished", st.notify?.finished ?? true))}
-    ${setRow("Asks me", "A permission or a question.", toggle("notify.decisions", st.notify?.decisions ?? true))}
-    ${setRow("Heads-ups", "A cache about to run out, a session with no new output, a background task that failed, a usage limit.", toggle("notify.cold", st.notify?.cold ?? true))}
+    ${setRow("Permission prompts", "A session waiting on your yes to a tool call: the only thing the Mac notifies you of. Finished turns and everything else stay here in Cue (Tell me on a turn still notifies you when it's done).", toggle("notify.decisions", st.notify?.decisions ?? true))}
     ${setRow("Sound", "What every notification plays. Click one to hear it.", seg("notify.sound", st.notify?.sound ?? "pluck", SOUNDS))}
     <div class="set-group">Mac</div>
     ${setRow("Mini window", "Cue at the edge of your screen while you work in another app: what needs you, newest first, and its whole chat with a box to answer it. It steps aside while this window is in front.", seg("mini.mode", st.mini?.mode ?? "off", [["off", "Off"], ["rail", "Right edge"], ["notch", "Notch"]]))}

@@ -123,9 +123,8 @@ fn a_turn_too_short_for_the_tick_still_warns_at_80_percent_once() {
     let run = start(&w, &dir, |l| l.more.spend_usd = 0.12);
     // Its turn ends having used $0.10 of $0.12, before any tick saw it.
     turn_ends_saying(&w, &run.session_id, "Done with round 1.");
-    let shown = w.notes.shown().iter().filter(|n| **n == format!("loop-spend:{}", run.id)).count();
-    assert_eq!(shown, 1, "{:?}", w.notes.shown());
-    assert!(now(&run.id).spend_warned);
+    assert!(now(&run.id).spend_warned, "marked once at 80%");
+    assert!(w.notes.shown().is_empty(), "a loop's news posts nothing on the Mac (#1436): {:?}", w.notes.shown());
 }
 
 #[test]
@@ -173,7 +172,8 @@ fn spend_is_watched_while_a_turn_runs_warned_at_80_percent_and_stopped_past_its_
     w.settle();
     let r = now(&run.id);
     assert_eq!(r.status, "working", "under its limit it carries on");
-    assert!(w.notes.shown().contains(&format!("loop-spend:{}", run.id)), "{:?}", w.notes.shown());
+    assert!(r.spend_warned, "marked at 80%");
+    assert!(w.notes.shown().is_empty(), "a loop's news posts nothing on the Mac (#1436): {:?}", w.notes.shown());
     assert!(!w.hosted.interrupted().contains(&sid));
     replies(&w, &sid, "m2", 50_000); // $5.20 in all
     w.clock().advance(10_000);
