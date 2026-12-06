@@ -212,18 +212,10 @@ step_build() { cd src-tauri && cargo build; }
 step_check() { cd src-tauri && cargo run -p xtask -- check; }
 # Every test, or the ones named (in full, as cargo's "test … FAILED" lines name them). CUE_FULL_RUN: this is the
 # run scripts/test-runner.sh leaves the full suite to. Never CUE_QUIET here: the tests set what they need.
-# The tests named in file CUE_FULL_RUN_SKIP (one a line, run_round's) are skipped.
+# The tests named in file CUE_FULL_RUN_SKIP (one a line, run_round's) are skipped. Several test programs side by side
+# (scripts/rust-tests.sh, #1421), each saying its tests as cargo test does.
 step_rust() {
-  cd src-tauri || return 1
-  local skip=() n
-  if [ -s "${CUE_FULL_RUN_SKIP:-}" ]; then
-    while IFS= read -r n; do [ -z "$n" ] || skip+=(--skip "$n"); done <"$CUE_FULL_RUN_SKIP"
-  fi
-  if [ $# -gt 0 ] || [ ${#skip[@]} -gt 0 ]; then
-    CUE_FULL_RUN=1 cargo test --lib -- --exact "$@" ${skip[@]+"${skip[@]}"}
-  else
-    CUE_FULL_RUN=1 cargo test --lib
-  fi
+  CUE_FULL_RUN=1 scripts/rust-tests.sh --skip-file "${CUE_FULL_RUN_SKIP:-}" "$@"
 }
 # The Rust tests step process `$1`'s test programs are in now, each "running<tab><name>", or "waiting<tab><name>" for
 # one that only waits for its turn (World tests take turns, db::test_turn): each program sampled for a second, its

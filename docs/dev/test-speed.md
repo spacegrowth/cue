@@ -27,6 +27,25 @@ and the times before and after.
 - A failure the speed-up showed, fixed: a reopened item's own earlier landing commit, made in the same
   second as the reopen, was counted as new work (`unlanded.rs`; `git log --since` counts whole seconds).
 
+## Side by side (#1421)
+
+The World tests take turns inside one test program, but nothing stops two programs from running at once: each has
+its own CUE_HOME, clock and database. `scripts/rust-tests.sh` builds the test program once, lists its tests, deals
+them out in turn over the sorted names to `CUE_RUST_SHARDS` programs (6 unless said) and runs those side by side,
+each through `scripts/test-runner.sh` and writing libtest's usual lines to the same output. The full run's rust tests
+step uses it, also for the names it reruns and searches with.
+
+What that asks of a test: anything it puts outside its World's CUE_HOME (a temp folder, a socket, a port) is named
+for its own program (`std::process::id()`) or made fresh (`mktemp`, port 0), never a fixed name another program may
+be using at the same moment. A test that trips over another is fixed there, never retried.
+
+Measured on 6 December 2026, the main Mac busy with other runs: all 2,818 tests as one program took 1,026 s; as six,
+the slowest program took 375 s, and 244 s on a quieter pass (the review's 626 s for one program was on a quiet Mac).
+Two things the first runs showed, fixed at their cause: the programs started outside cargo lacked the settings cargo
+gives a test program (RUSTUP_TOOLCHAIN among them), so `scripts/test-runner.sh` writes those down when cargo lists the
+tests and each program runs with them; and the lock re-entry test timed the program's first backtrace, which loads
+its debug symbols (seconds, when it's the program's first), so that load now happens before its clock starts.
+
 ## Times
 
 Each file alone, nothing else of ours running (`--report-time`):
@@ -112,7 +131,7 @@ Cue runs the script as it is at the commit (`git show <commit>:scripts/full-run.
 and on another one alike.
 
 Steps, in order, each timed, each with a log in `<work folder>/logs`: build, code check (`xtask check`), rust tests
-(`cargo test --lib`, all of them), node tests, window tests (Playwright), desk e2e. A failed build stops the rest; any other
+(`scripts/rust-tests.sh`: all of them, as six test programs side by side, see below), node tests, window tests (Playwright), desk e2e. A failed build stops the rest; any other
 failure doesn't, so one run reports everything that fails. The window tests start together with the rust tests and run
 beside them and the node tests (#1422): they build nothing and serve the page on a port of their own, so the run no
 longer waits minutes for them after the rest. Each keeps its own log, limits and line in the result. desk e2e is advisory (docs/dev/desk-e2e.md): its step

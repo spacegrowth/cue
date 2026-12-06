@@ -9,6 +9,12 @@
 set -e
 bin="$1"
 shift
+# Asked by scripts/rust-tests.sh (#1421): the program and the settings cargo runs it with (RUSTUP_TOOLCHAIN, CARGO_*,
+# the library path), written to that file, so the programs it starts side by side run as cargo test would run them.
+if [ -n "${CUE_TEST_ENV_TO:-}" ]; then
+  { export -p | grep -v '^declare -x CUE_TEST_ENV_TO='; printf 'lib=%q\n' "$bin"; } >"$CUE_TEST_ENV_TO"
+  unset CUE_TEST_ENV_TO
+fi
 case "$bin" in
   */deps/*) ;;
   *) exec "$bin" "$@" ;;
@@ -52,7 +58,8 @@ if [ "$full" = 1 ] && [ "$listing" = 0 ] && [ "${CUE_FULL_RUN:-}" != 1 ]; then
     exit 1
   fi
 fi
-if [ "$full" = 1 ]; then
+# Naming the tests (--list) takes no turn either: it runs nothing.
+if [ "$full" = 1 ] && [ "$listing" = 0 ]; then
   shared="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || shared=""
   [ -d "$shared" ] || shared="$dir"
   lock="$shared/cue-full-test-run.lock"
