@@ -168,7 +168,9 @@ fn compacting_is_said_as_it_starts_and_once_it_is_done() {
     let start = t.step(&wire::parse(r#"{"type":"system","subtype":"status","status":"compacting","session_id":"d1"}"#));
     assert_eq!(start, vec![HostedEvent::Compacting { done: false }]);
     let done = t.step(&wire::parse(r#"{"type":"system","subtype":"status","status":null,"compact_result":"success","session_id":"d1"}"#));
-    assert_eq!(done, vec![HostedEvent::Compacting { done: true }]);
+    assert_eq!(done, vec![], "between turns: done once its closing lines are out");
+    let closed = t.step(&wire::parse(r#"{"type":"result","subtype":"success","is_error":false,"result":"","total_cost_usd":0.5,"session_id":"d1"}"#));
+    assert_eq!(closed.last(), Some(&HostedEvent::Compacting { done: true }), "{closed:?}");
     assert_eq!(t.step(&wire::parse(r#"{"type":"system","subtype":"status","status":null,"session_id":"d1"}"#)), vec![], "another status says nothing");
     let failed = t.step(&wire::parse(r#"{"type":"system","subtype":"status","status":null,"compact_result":"failed","session_id":"d1"}"#));
     assert_eq!(failed, vec![HostedEvent::CompactFailed], "any other result: it failed");
@@ -222,4 +224,41 @@ fn a_turn_that_fails_before_saying_anything_says_why() {
     let line = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation found with session ID: x"],"total_cost_usd":0}"#;
     let e = t.step(&crate::hosted::wire::parse(line));
     assert!(matches!(&e[..], [HostedEvent::TurnEnded { text, failed: true, .. }] if text == "No conversation found with session ID: x"), "{e:?}");
+}
+
+/// `/compact` between turns as Claude Code 2.1.x sent it to the Desk lead on 5 Dec 2026 at 16:45 (the host's record,
+/// trimmed): done, then a start line, the summary it goes on with, its own command repeated back and a result. Those
+/// closing lines are no turn of a message (#1384): no turn starts, nothing is taken, and it's said done only with the
+/// result, so what Cue sends it after is never settled by them.
+#[test]
+fn a_compaction_between_turns_is_done_only_after_its_closing_lines_and_starts_no_turn() {
+    let mut t = Translator::default();
+    let mut seen = vec![];
+    for line in [
+        r#"{"type":"system","subtype":"status","status":"compacting","session_id":"d1"}"#,
+        r#"{"type":"system","subtype":"status","status":null,"compact_result":"success","session_id":"d1"}"#,
+        r#"{"type":"system","subtype":"init","cwd":"/w","session_id":"d1","model":"opus"}"#,
+        r#"{"type":"system","subtype":"compact_boundary","session_id":"d1"}"#,
+        r#"{"type":"user","message":{"role":"user","content":"This session is being continued from a previous conversation"},"session_id":"d1","isReplay":false,"isSynthetic":true}"#,
+        r#"{"type":"user","message":{"role":"user","content":"<local-command-stdout>Compacted</local-command-stdout>"},"session_id":"d1","isReplay":true,"local_command_run":{"command":"compact","args":""}}"#,
+    ] {
+        seen.extend(t.step(&wire::parse(line)));
+    }
+    assert!(!seen.iter().any(|e| matches!(e, HostedEvent::TurnStarted | HostedEvent::Taken { .. } | HostedEvent::Compacting { done: true })), "{seen:?}");
+    let closed = t.step(&wire::parse(r#"{"type":"result","subtype":"success","is_error":false,"num_turns":0,"result":"","total_cost_usd":1.0,"session_id":"d1"}"#));
+    assert!(matches!(closed.as_slice(), [HostedEvent::TurnEnded { .. }, HostedEvent::Compacting { done: true }]), "{closed:?}");
+    assert!(!t.in_turn());
+    // The next start line is a turn of its own again: the message it reads.
+    let next = t.step(&wire::parse(r#"{"type":"system","subtype":"init","cwd":"/w","session_id":"d1","model":"opus"}"#));
+    assert!(next.contains(&HostedEvent::TurnStarted), "{next:?}");
+}
+
+/// Compacting mid-turn (its context ran out while it worked): done at once, its turn going on.
+#[test]
+fn a_compaction_mid_turn_is_done_at_once() {
+    let mut t = Translator::default();
+    t.step(&wire::parse(r#"{"type":"user","isReplay":true,"message":{"role":"user","content":"go"}}"#));
+    t.step(&wire::parse(r#"{"type":"system","subtype":"status","status":"compacting","session_id":"d1"}"#));
+    let done = t.step(&wire::parse(r#"{"type":"system","subtype":"status","status":null,"compact_result":"success","session_id":"d1"}"#));
+    assert_eq!(done, vec![HostedEvent::Compacting { done: true }]);
 }

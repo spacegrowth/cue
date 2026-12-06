@@ -37,7 +37,7 @@ fn a_message_to_the_lead_right_after_a_restart_waits_only_for_the_lead_and_is_ta
     let mine = w.snapshot().last_yours(&l);
     assert!(mine["text"].as_str().unwrap().ends_with("Asking about the footer.") && mine["pending"] == true, "in its chat, on its way: {mine}");
     // Its turn starts with it: taken, no longer Sending….
-    w.hosted_says(&l, HostedEvent::TurnStarted);
+    w.turn_starts(&l);
     let mine = w.snapshot().last_yours(&l);
     assert!(mine["pending"].is_null() && mine["unsent"].is_null(), "taken as its turn starts: {mine}");
     picking.join().unwrap();

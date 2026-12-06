@@ -174,6 +174,15 @@ impl World {
         self.hub().on_hosted(&origin, 0.0, e);
     }
 
+    /// Its agent starts a turn with what's on its way to it, as a host has it happen: its host says each message all
+    /// in its input first (#1384: only then does a turn starting settle one), then the agent's turn starts.
+    pub fn turn_starts(&self, sid: &str) {
+        for text in self.hub().read(|st| st.sessions.all_pending(sid)) {
+            self.hosted_says(sid, crate::hosted::HostedEvent::Delivered { text });
+        }
+        self.hosted_says(sid, crate::hosted::HostedEvent::TurnStarted);
+    }
+
     /// Agents take `ms` to answer from here on: each reply, ask or error an Agent reports comes that long after
     /// what came before it, as a person sees them (the UI fixtures: a card "answered 40s after you", not 0s).
     pub fn agents_think(&self, ms: u64) {

@@ -227,7 +227,7 @@ fn a_message_to_an_idle_one_is_taken_when_its_turn_starts() {
     let w = World::new();
     let sid = started(&w, "");
     w.send_to(&sid, "add a test");
-    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    w.turn_starts(&sid);
     let s = w.snapshot();
     assert_eq!(s.state(&sid), "working");
     let last = s.last_yours(&sid);
@@ -322,7 +322,7 @@ fn send_now_on_a_kept_message_stops_the_turn_and_it_goes_as_that_ends() {
     assert_eq!(w.hosted.sent().last(), Some(&(sid.clone(), "do this instead".to_string())));
     let s = w.snapshot();
     assert!(s.session(&sid)["held"].is_null() && s.session(&sid)["queued"].is_null(), "it's reading it now: {}", s.session(&sid));
-    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    w.turn_starts(&sid);
     let s = w.snapshot();
     let last = s.last_yours(&sid);
     assert!(last["pending"].is_null(), "taken as its turn started: {last}");
@@ -401,7 +401,7 @@ fn send_now_on_a_hosted_session_is_no_interrupted_card() {
     // The message goes as the stopped turn ends (#1125), and its turn starts with it.
     w.settle();
     assert_eq!(w.hosted.sent().iter().filter(|(_, t)| t == "do this instead").count(), 1);
-    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    w.turn_starts(&sid);
     // Past the moments a message reaching it vouches for it at work (activity.rs LOG_LAG_MS).
     w.advance(15_000);
     w.tick(false);
