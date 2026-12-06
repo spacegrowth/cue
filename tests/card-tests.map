@@ -139,6 +139,9 @@ set theirs  = desk_theirs desk_theirs_hunks
 set lead    = desk_lead desk_spec_lead_lines desk_to_lead desk_spec_handoff desk_check_line desk_spec_check desk_feed desk_lands desk_cleanup
 set holds   = desk_hold_check desk_code_holds desk_held
 
+# the lead's skills (its own tests check them)
+src-tauri/src/desk/lead_skills.rs              rust
+
 # landing: what every landing goes through
 src-tauri/src/desk/hub/landing/mod.rs          rust @land @install @copies
 src-tauri/src/desk/hub/landing/git.rs          rust @land @install @copies

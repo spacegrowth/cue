@@ -479,6 +479,7 @@ impl Hub {
             HostedEvent::Said { .. } | HostedEvent::ToolCall { .. } | HostedEvent::ToolResult { .. } | HostedEvent::Task { .. } => {}
             HostedEvent::Rates(rl) => self.set_rates(&rl),
             e @ (HostedEvent::Compacting { .. } | HostedEvent::CompactFailed) => self.hosted_compacted(&origin.session_id, &e),
+            HostedEvent::CommandRan { text } => self.hosted_command_ran(&origin.session_id, &text),
             HostedEvent::Suggested { text } => self.hosted_suggested(&origin, &text),
             HostedEvent::Ask(a) => self.hosted_ask(origin, a),
             HostedEvent::ApiError { error, text } => {
@@ -573,6 +574,16 @@ impl Hub {
             // A Desk's lead compacted between turns: its Desk's summary goes now, while nobody waits (#1362).
             let sid = sid.to_string();
             self.later(0, move |h| h.desk_lead_compacted(&sid));
+        }
+    }
+
+    /// It ran one of its own commands between turns (`/compact`, #1389): a "/compact" you sent is taken, and that's
+    /// all. No turn started or ended, so no reply: the one read at its end was the reply from before the compaction.
+    fn hosted_command_ran(&self, sid: &str, text: &str) {
+        if self.read(|st| st.sessions.first_pending(sid)).is_some_and(|p| p.trim() == text.trim()) {
+            self.ports.hosted.took(sid, Some(text));
+            self.write(|st| st.sessions.got_message(sid, text, "it ran it"));
+            self.changed();
         }
     }
 

@@ -54,8 +54,13 @@ pub struct Translator {
     prompted: bool,
     /// A compaction between turns is done and its closing lines are coming (#1384): a start line, the summary it
     /// carries on with and a result. Not a turn of a message: its start reads nothing of yours, and it is said done
-    /// only with that result, so nothing is sent to it before its closing lines are out.
+    /// only with that result, so nothing is sent to it before its closing lines are out. Its result is no turn's end
+    /// either (#1389): an empty one, read by Cue as the end of a reply turn, brought the reply from before the
+    /// compaction back as a new one.
     closing: bool,
+    /// The closing lines went on to do something more (a step of its own): a turn after all, said to have started,
+    /// and its result ends it.
+    closing_turn: bool,
 }
 
 impl Translator {
@@ -85,15 +90,26 @@ impl Translator {
             },
             Inbound::Assistant(v) => {
                 // Its own lines only: a background agent's go on after its turn has ended (#787).
+                let mut es = vec![];
                 if parent(v).is_none() {
                     self.in_turn = true;
+                    es.extend(self.a_turn_after_all());
                 }
-                api_error(v).into_iter().chain(assistant(v)).collect()
+                es.extend(api_error(v).into_iter().chain(assistant(v)));
+                es
             }
             Inbound::User(v) => self.user(v),
-            Inbound::Result(v) if std::mem::take(&mut self.closing) => vec![self.turn_ended(v), HostedEvent::Compacting { done: true }],
+            // The compaction's own result: done now, and no turn ended (#1389), unless its closing lines did more.
+            Inbound::Result(v) if std::mem::take(&mut self.closing) => {
+                if std::mem::take(&mut self.closing_turn) {
+                    return vec![self.turn_ended(v), HostedEvent::Compacting { done: true }];
+                }
+                self.in_turn = false;
+                self.prompted = false;
+                vec![HostedEvent::Compacting { done: true }]
+            }
             Inbound::Result(v) => vec![self.turn_ended(v)],
-            Inbound::Request { id, request } => vec![ask(id, request)],
+            Inbound::Request { id, request } => self.a_turn_after_all().into_iter().chain([ask(id, request)]).collect(),
             Inbound::Other(v) => rates(v).or_else(|| suggested(v)).into_iter().collect(),
             Inbound::Response(_) | Inbound::Text(_) => vec![],
         }
@@ -111,22 +127,33 @@ impl Translator {
         }]
     }
 
+    /// A compaction's closing lines that now do something more: a turn after all, said to have started now.
+    fn a_turn_after_all(&mut self) -> Option<HostedEvent> {
+        (self.closing && !std::mem::replace(&mut self.closing_turn, true)).then_some(HostedEvent::TurnStarted)
+    }
+
     fn user(&mut self, v: &Value) -> Vec<HostedEvent> {
         let agent = parent(v);
         let content = v.pointer("/message/content").unwrap_or(&Value::Null);
         if v.get("isReplay").and_then(Value::as_bool) == Some(true) {
-            // A compaction's closing lines repeat its own command back: nothing of yours taken (#1384).
-            if self.closing {
-                return vec![];
+            // A compaction's closing lines repeat its own command back: nothing of yours taken (#1384), only the
+            // command, run (a "/compact" you sent is settled by it, #1389).
+            if self.closing && !self.closing_turn {
+                return v.get("local_command_run").map(|run| {
+                    let args = text(run, "args");
+                    HostedEvent::CommandRan { text: format!("/{}{}{}", text(run, "command"), if args.is_empty() { "" } else { " " }, args) }
+                }).into_iter().collect();
             }
+            let mut es: Vec<HostedEvent> = vec![];
             self.in_turn = true;
             self.prompted = true;
             // A background task's finish notice comes back the same way, but nobody wrote it: no message taken
             // (a loop took one for yours and paused mid-round, #700).
             if v.pointer("/origin/kind").and_then(Value::as_str) == Some("task-notification") {
-                return vec![];
+                return es;
             }
-            return vec![HostedEvent::Taken { text: plain_text(content) }];
+            es.push(HostedEvent::Taken { text: plain_text(content) });
+            return es;
         }
         blocks(content)
             .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_result"))

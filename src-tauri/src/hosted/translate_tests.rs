@@ -176,6 +176,53 @@ fn compacting_is_said_as_it_starts_and_once_it_is_done() {
     assert_eq!(failed, vec![HostedEvent::CompactFailed], "any other result: it failed");
 }
 
+/// `/compact` between turns (#1389): Claude reports its run as a turn of its own (a start, its "Compacted" output
+/// handed back, an empty result). That's no turn for Cue: no start, no end (its empty end had Cue read the reply from
+/// before the compaction as a new one), only the command, run. The next message's turn is said as ever.
+#[test]
+fn a_compact_between_turns_is_no_turn_of_its_own() {
+    // Claude Code 2.1.337's lines for a turn, `/compact`, and the next turn (trimmed).
+    let es = super::fixture_events(include_str!("fixtures/compact_between_turns.jsonl"));
+    let started = |e: &[HostedEvent]| e.iter().any(|e| *e == HostedEvent::TurnStarted);
+    let ended = |e: &[HostedEvent]| e.iter().find_map(|e| if let HostedEvent::TurnEnded { text, .. } = e { Some(text.clone()) } else { None });
+    assert!(started(&es[0]) && ended(&es[3]).as_deref() == Some("PINEAPPLE READY"), "the turn before: {es:?}");
+    assert_eq!(es[5], vec![], "done only once its closing lines are out (#1384)");
+    assert!(!started(&es[6]), "the compact's own start isn't a turn's: {:?}", es[6]);
+    assert_eq!(es[10], vec![HostedEvent::CommandRan { text: "/compact".into() }], "its output: the command run, no message taken");
+    assert_eq!(es[11], vec![HostedEvent::Compacting { done: true }], "its empty end: done, and no turn's end");
+    assert!(started(&es[12]), "the next message's turn starts: {:?}", es[12]);
+    assert_eq!(es[13], vec![HostedEvent::Taken { text: "anything new?".into() }]);
+    assert_eq!(ended(&es[15]).as_deref(), Some("Nothing new."));
+}
+
+/// A compaction followed by a turn that does something (a message folded into it): a turn after all, said to start
+/// as its first step comes.
+#[test]
+fn a_compact_turn_that_goes_on_to_say_something_is_a_turn_after_all() {
+    let mut t = Translator::default();
+    t.step(&wire::parse(r#"{"type":"system","subtype":"status","status":"compacting","session_id":"d1"}"#));
+    t.step(&wire::parse(r#"{"type":"system","subtype":"status","status":null,"compact_result":"success","session_id":"d1"}"#));
+    let init = t.step(&wire::parse(r#"{"type":"system","subtype":"init","session_id":"d1","model":"m"}"#));
+    assert!(!init.contains(&HostedEvent::TurnStarted));
+    let said = t.step(&wire::parse(r#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"On it."}]},"parent_tool_use_id":null}"#));
+    assert_eq!(said, vec![HostedEvent::TurnStarted, HostedEvent::Said { text: "On it.".into(), agent: None }]);
+    let end = t.step(&wire::parse(r#"{"type":"result","subtype":"success","result":"On it.","total_cost_usd":0.01}"#));
+    assert!(matches!(end.as_slice(), [HostedEvent::TurnEnded { text, .. }, HostedEvent::Compacting { done: true }] if text == "On it."), "{end:?}");
+}
+
+/// Compacting mid-turn (its context filled up while it worked): the turn goes on as it was, its end said.
+#[test]
+fn a_compaction_mid_turn_leaves_the_turn_as_it_was() {
+    let mut t = Translator::default();
+    t.step(&wire::parse(r#"{"type":"system","subtype":"init","session_id":"d1","model":"m"}"#));
+    t.step(&wire::parse(r#"{"type":"system","subtype":"status","status":"compacting","session_id":"d1"}"#));
+    t.step(&wire::parse(r#"{"type":"system","subtype":"status","status":null,"compact_result":"success","session_id":"d1"}"#));
+    let end = t.step(&wire::parse(r#"{"type":"result","subtype":"success","result":"Done.","total_cost_usd":0.01}"#));
+    assert!(matches!(end.as_slice(), [HostedEvent::TurnEnded { text, .. }] if text == "Done."), "{end:?}");
+    let next = t.step(&wire::parse(r#"{"type":"system","subtype":"init","session_id":"d1","model":"m"}"#));
+    assert!(next.contains(&HostedEvent::TurnStarted), "the next turn starts as ever");
+}
+
 #[test]
 fn a_prompt_suggestion_says_what_you_d_likely_type_next() {
     // The line as Claude Code 2.1.319 sends it after the turn's result (initialize asked for them).
@@ -246,7 +293,8 @@ fn a_compaction_between_turns_is_done_only_after_its_closing_lines_and_starts_no
     }
     assert!(!seen.iter().any(|e| matches!(e, HostedEvent::TurnStarted | HostedEvent::Taken { .. } | HostedEvent::Compacting { done: true })), "{seen:?}");
     let closed = t.step(&wire::parse(r#"{"type":"result","subtype":"success","is_error":false,"num_turns":0,"result":"","total_cost_usd":1.0,"session_id":"d1"}"#));
-    assert!(matches!(closed.as_slice(), [HostedEvent::TurnEnded { .. }, HostedEvent::Compacting { done: true }]), "{closed:?}");
+    // Done, and no turn's end (#1389): an empty one had Cue read the reply from before the compaction as a new one.
+    assert_eq!(closed, vec![HostedEvent::Compacting { done: true }]);
     assert!(!t.in_turn());
     // The next start line is a turn of its own again: the message it reads.
     let next = t.step(&wire::parse(r#"{"type":"system","subtype":"init","cwd":"/w","session_id":"d1","model":"opus"}"#));

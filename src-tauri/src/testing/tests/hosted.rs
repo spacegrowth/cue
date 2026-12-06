@@ -291,6 +291,32 @@ fn compacting_shows_as_such_and_what_you_send_meanwhile_goes_when_it_is_done() {
     assert_eq!(w.hosted.sent().last(), Some(&(sid.clone(), "yes".to_string())), "sent once it's done");
 }
 
+/// A session (a Desk's lead) compacted between turns, a message kept for it going in once it's done (#1389): Claude
+/// reports the compact's run as a turn with an empty result. Its last reply shows once, not again as the compact's
+/// (read back from its log), and the message's own turn is the one that ends with the next reply.
+#[test]
+fn a_compaction_between_turns_shows_the_last_reply_once() {
+    let w = World::new();
+    let sid = running(&w, "is it ready?");
+    let last = "Bug #759 is ready for you to check.";
+    Transcript::at(w.hub().session_origin(&sid).unwrap().transcript_path).assistant(last);
+    turn_ends(&w, &sid, last);
+    // Claude Code 2.1.337's lines for `/compact` and the turn after (fixtures/compact_between_turns.jsonl), as Cue reads them.
+    let es = crate::hosted::fixture_events(include_str!("../../hosted/fixtures/compact_between_turns.jsonl"));
+    let says = |from: usize, to: usize| es[from..to].iter().flatten().filter(|e| !matches!(e, HostedEvent::Started { .. })).for_each(|e| w.hosted_says(&sid, e.clone()));
+    says(4, 5);
+    w.send_to(&sid, "anything new?");
+    says(5, 12);
+    w.settle();
+    assert_eq!(w.hosted.sent().last(), Some(&(sid.clone(), "anything new?".to_string())), "the kept message goes once it's done");
+    let replies = |w: &World| w.snapshot().thread(&sid).into_iter().filter(|(r, _)| r == "agent").map(|(_, t)| t).collect::<Vec<_>>();
+    assert_eq!(replies(&w), vec![last.to_string()], "its last reply once, not again after the compaction");
+    Transcript::at(w.hub().session_origin(&sid).unwrap().transcript_path).prompt("anything new?").assistant("Nothing new.");
+    says(12, 16);
+    w.settle();
+    assert_eq!(replies(&w), vec![last.to_string(), "Nothing new.".to_string()], "the next reply is the message's");
+}
+
 #[test]
 fn a_message_kept_mid_turn_can_be_taken_back() {
     let w = World::new();
