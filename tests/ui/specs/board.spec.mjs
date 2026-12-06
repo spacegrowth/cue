@@ -359,7 +359,7 @@ test.describe("a hosted lead's crew on its own page", () => {
     await expect(chat.locator('.cp-dec[data-key="cd:old-0"]'), "not drawn till its time is loaded").toHaveCount(0);
   });
 
-  test("replies fold as the chat folds them: the 3 newest whole however long, no Show all on them; an older long one folds with the chat's own button", async ({ cue, page }) => {
+  test("every reply whole however long or old, with no Show all (#1467)", async ({ cue, page }) => {
     const rowsMd = Array.from({ length: 30 }, (_, i) => `| part ${i} | done |`).join("\n");
     const long = (w, n = 12) => Array.from({ length: n }, (_, i) => `${w} paragraph ${i}, long enough that the chat would fold it.`).join("\n\n");
     await cue.change((st, [rowsMd, texts]) => {
@@ -371,28 +371,15 @@ test.describe("a hosted lead's crew on its own page", () => {
     await expect(reply("Where the crew is")).toBeVisible();
     // The chat sits at its end, as it was: the newest reply's end in view.
     await expect.poll(() => page.evaluate(() => { const c = document.querySelector(".cp-left .active-pane > .ap-chat"); return c.scrollHeight - c.scrollTop - c.clientHeight; })).toBeLessThan(30);
-    // The three newest, every one long: whole, nothing to Show all.
-    for (const w of ["Second paragraph 0", "Third paragraph 0", "Where the crew is"]) {
+    // Every one, the oldest too: whole, nothing to Show all.
+    for (const [w, last] of [["Oldest paragraph 0", "Oldest paragraph 11"], ["Second paragraph 0", "Second paragraph 11"], ["Third paragraph 0", "Third paragraph 11"], ["Ten lines paragraph 0", "Ten lines paragraph 9"]]) {
       await expect(reply(w), w).not.toHaveClass(/folded/);
-      await expect(reply(w).locator(".cv-more, .cp-more"), `${w}: no Show all`).toHaveCount(0);
+      await expect(reply(w).locator(".cv-text")).toContainText(last);
     }
     await expect(reply("Where the crew is").locator(".cv-text tbody tr"), "the table whole").toHaveCount(30);
     await expect(reply("Where the crew is").locator(".cv-text")).toContainText("That's all.");
-    await expect(reply("Second paragraph 0").locator(".cv-text")).toContainText("Second paragraph 11");
-    // The fourth newest, long: folded, as in the chat, by the chat's own button; it opens in place.
-    const oldest = reply("Oldest paragraph 0");
-    await expect(oldest).toHaveClass(/folded/);
-    await expect(oldest.locator(".cv-more")).toHaveText("Show all");
+    await expect(chat.getByRole("button", { name: /^(Show all|Show less|Fold)$/ })).toHaveCount(0);
     await expect(chat.locator(".cp-more"), "no cut of the page's own").toHaveCount(0);
-    await oldest.locator(".cv-more").click();
-    await expect(oldest).not.toHaveClass(/folded/);
-    // Opened, it stays open: no Show less, no Fold (#1009).
-    await expect(oldest.locator(".cv-more")).toHaveCount(0);
-    await expect(oldest.getByRole("button", { name: /^(Show less|Fold)$/ })).toHaveCount(0);
-    // Ten lines is not long (#1009: it folded too soon): an older one of ten shows whole, with no Show all.
-    const ten = reply("Ten lines paragraph 0");
-    await expect(ten).not.toHaveClass(/folded/);
-    await expect(ten.locator(".cv-more")).toHaveCount(0);
   });
 
   test("with the board's columns folded, or full screen, the chat keeps the width it has beside them and the list its room", async ({ page }) => {

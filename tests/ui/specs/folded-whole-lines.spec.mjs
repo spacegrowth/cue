@@ -1,5 +1,5 @@
-// Folded text cuts at whole lines (#609): an older reply folded to its first lines, a NOTE folded to two, a forwarded
-// message's original folded to six. None shows any part of the line after its last, light and dark.
+// Folded text cuts at whole lines (#609): a NOTE folded to two, a forwarded message's original folded to six (replies
+// themselves never fold, #1467). None shows any part of the line after its last, light and dark.
 // The folds are set by line count (-webkit-line-clamp), never a fixed height, which at some sizes ended mid-line.
 import { test, expect, openDesk } from "./cue.mjs";
 
@@ -27,16 +27,14 @@ for (const scheme of ["light", "dark"]) {
     await openDesk(page);
     await push(page, "you", `keep the old one\n\n[Forwarded from the api session]\n${LONG}\n\n${LONG}\n\n${LONG}`);
     await push(page, "agent", `Sent a note.\n\n- **NOTE:** #d2 | ${LONG}`);
-    // Five long replies: the older ones fold (the newest three stay open).
-    for (let i = 0; i < 5; i++) await push(page, "agent", `Reply ${i}. ${LONG}\n\n- one point that runs long enough to wrap onto a second line in the chat\n- two\n\nA closing paragraph. ${LONG}\n\nOne more. ${LONG}`);
-    await expect(page.locator(".dk-chat .cv-agent.folded")).not.toHaveCount(0);
+    // Replies never fold (#1467): every one shows whole.
     // The NOTE is the Desk's own (#688): its fold is in Activity.
     const got = await folds(page);
     await page.evaluate(() => deskOpenActivity());
     await expect(page.locator(".dk-moves .req-t")).not.toHaveCount(0);
     got.push(...(await folds(page, ".dk-moves")));
     const kinds = (re) => got.filter((f) => re.test(f.cls));
-    for (const re of [/cv-text/, /req-t/, /mg-full/]) {
+    for (const re of [/req-t/, /mg-full/]) {
       expect(kinds(re).length, `a ${re.source} fold`).toBeGreaterThan(0);
       // Really folded (more under it), by line count, not a height.
       for (const f of kinds(re)) { expect(f.more, f.cls).toBe(true); expect(f.clamp, f.cls).not.toBe("none"); expect(f.maxHeight, f.cls).toBe("none"); }

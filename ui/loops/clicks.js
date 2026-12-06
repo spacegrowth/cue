@@ -179,8 +179,6 @@ function lpClickView(on) {
   if (stab) { lpvSTab.set(stab.dataset.sid, stab.dataset.lpvStab); renderMain(); return true; }
   const goto = on("[data-lpv-goto]");
   if (goto) { lpTab = goto.dataset.lpvGoto; renderMain(); return true; }
-  const brief = on("[data-lpv-brief]");
-  if (brief) { const k = brief.dataset.lpvBrief; lpvBriefOpen.has(k) ? lpvBriefOpen.delete(k) : lpvBriefOpen.add(k); renderMain(); return true; }
   const sent = on("[data-lpv-sent]");
   if (sent) { const k = sent.dataset.lpvSent; lpvSentOpen.has(k) ? lpvSentOpen.delete(k) : lpvSentOpen.add(k); renderMain(); return true; }
   const runPick = on("[data-lpv-run]");

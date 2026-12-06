@@ -340,7 +340,6 @@ function listenNext() {
 }
 function listenPlay(sid, key, reader = false, from = 0) {
   if (!window.speechSynthesis && !kokoroOn()) return toast("This Mac can't read it out");
-  openMsgs.add(key);   // a folded reply opens to be read
   const cur = current();
   listening = { sid, key, i: from, n: 0, playing: true, reader, all: cur ? readerReplies(cur.it, cur.s) : [], follow: true };
   invoke("music_hold").catch(() => {});   // what was playing (a video, music) pauses while it reads, and plays again at Stop

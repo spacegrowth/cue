@@ -647,10 +647,7 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-chat .lpv-brief .msg > :last-child { margin-bottom: 0; }
 .lpv-chat .lpv-brief-s { font-weight: 600; }
 .lpv-chat .lpv-brief-b { margin-top: 6px; }
-.lpv-chat .lpv-brief-b.folded { max-height: 7.5em; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
 .lpv-chat .lpv-brief code { background: var(--panel); overflow-wrap: anywhere; }
-.lpv-chat .lpv-brief-more { margin-top: 4px; padding: 0; border: 0; background: none; color: var(--muted); font: var(--type-small) var(--sans); cursor: pointer; }
-.lpv-chat .lpv-brief-more:hover { color: var(--ink); }
 
 /* The ask (#987, option C of #975): with no loop open, the middle asks what a loop should do; Draft it starts a chat
    that drafts it. A column of its own, centred in the card. */

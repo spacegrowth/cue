@@ -304,9 +304,6 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 @keyframes stxUnroll { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
 @keyframes stxIn { from { opacity: 0; transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .stx-say.reveal, .stx-line.reveal, .cv-result.reveal { animation: none; } }
-/* A folded reply: its first three lines, cut at whole lines (#609: by line count, never a height, which at some text
-   sizes cut through a line); "…" ends the last, Show all opens the rest. */
-.cv-agent.folded .cv-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 /* The meta line of markup not yet on the family (chat/parked.js, chat/send.js's "You ran"): the family's meta size. */
 /* Under a long agent message (.mg-f, render.js replyLong): Listen, Read and fold; Send to… is on its right-click (#988). */
 .cv-acts { margin-top: 4px; }
@@ -377,13 +374,12 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .ls-fill { display: block; height: 100%; background: var(--accent); border-radius: var(--radius-pill); }
 .ls-then { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 
-/* Listen, Read, then Fold / Show all after them. */
+/* Listen, then Read. */
 .cv-acts { gap: 2px; }
 /* A reply's right-click menu (sheets.js msgMenuOpen, #988): Send to another session…, Copy when words are selected. */
 .msg-menu { position: fixed; z-index: 27; min-width: 200px; display: flex; flex-direction: column; padding: 4px; background: var(--panel); color: var(--ink); border-radius: var(--radius-card); box-shadow: 0 18px 50px -12px color-mix(in srgb, var(--shade) 45%, transparent), 0 0 0 1px var(--line); }
 .msg-menu button { font: inherit; font-size: var(--type-small); text-align: left; color: inherit; background: none; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
 .msg-menu button:hover, .msg-menu button:focus-visible { background: var(--panel-2); outline: none; }
-.cv-acts .cv-more { margin-left: 8px; }
 .ag-acts { font: var(--mg-meta); font-weight: 600; }
 /* A message from another session (.mg with its chip, thread.js peerBubble): a forward's original under it, as text. */
 /* Its first six lines, cut at whole lines (#609). The bottom padding is a border in the card's colour: a clamped box

@@ -20,12 +20,6 @@ const answering = new Map(); // id -> when you answered it here: it fades at onc
 const unresolvedCard = (it) => it?.status === "pending" && !answering.has(it.id);
 /** A live decision can be answered now. Finished-turn cards are evaluated separately. */
 const actionableRequest = (it) => unresolvedCard(it) && it.kind !== "waiting";
-const openMsgs = new Set(); // older agent messages unfolded in the Active chat
-/** A long message or brief folds under Show all past this many lines (#1009: it folded too soon at 4-6). One rule
- *  for every chat's replies (chat/render.js) and a loop's start brief (loops/view.js). */
-const FOLD_LINES = 10;
-/** About how many lines `text` draws: each line, wrapped at ~70 characters; blank lines left out. */
-const foldLineCount = (text) => String(text || "").split("\n").filter((l) => l.trim()).reduce((n, l) => n + Math.ceil(l.length / 70), 0);
 const openAsks = new Set(); // messages whose added note (voice line, status ask) is open, word for word
 const openFollow = new Set();  // cards whose "After a stop hook" is expanded
 let dictating = null;       // { key, base, stopping } — the text box you're dictating into, and what it held before

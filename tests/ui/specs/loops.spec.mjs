@@ -1194,7 +1194,7 @@ test("Cue's own messages in the lead's chat: the first shows only your goal, as 
   expect(out.other).toBe(null);
 });
 
-test("the start message reads as a brief: the first sentence on top, inline steps as a list, commands and paths as code, a long one folded under Show all; the goal sent is unchanged", async ({ cue, page }) => {
+test("the start message reads as a brief: the first sentence on top, inline steps as a list, commands and paths as code, a long one whole with no Show all (#1467); the goal sent is unchanged", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
   await toLoops(page);
   const goal = "Fix the flaky login tests in the web app. Steps: 1) run npm test in web/ and note which tests fail 2) read src/auth/login.ts and tests/login.spec.ts to find the race 3) fix the cause, not the test 4) run cargo test --workspace and make sure nothing else broke 5) write what you changed in docs/notes/login-fix.md so the next run can pick it up. Keep each change small, and say in a line why each test was flaky before you change it, so a reviewer can follow the reasoning without reading the whole diff. When a round ends, list the tests that still fail and the ones that now pass, so the next round starts from where this one stopped and doesn't run the same checks again.";
@@ -1206,11 +1206,9 @@ test("the start message reads as a brief: the first sentence on top, inline step
     const got = { head: b.querySelector(".lpv-brief-s").textContent, steps: [...b.querySelectorAll(".lpv-brief-b ol > li")].length,
       code: [...b.querySelectorAll("code")].map((c) => c.textContent), folded: !!b.querySelector(".lpv-brief-b.folded"),
       more: b.querySelector("[data-lpv-brief]")?.textContent, foot: d.querySelector(".mg-st").textContent, title: d.querySelectorAll("[title]").length };
+    got.text = b.textContent; got.buttons = [...b.querySelectorAll("button")].map((x) => x.textContent);
     d.remove();
-    lpvBriefOpen.add("r-brief");
-    const o = draw(); got.openFolded = !!o.querySelector(".lpv-brief-b.folded"); got.openMore = o.querySelector("[data-lpv-brief]")?.textContent ?? null; o.remove();
-    lpvBriefOpen.delete("r-brief");
-    // A brief of ten lines or fewer shows whole, with no Show all (#1009: it folded too soon).
+    // A short brief shows whole too.
     const short = { id: "r-short", goal: "Tidy the docs. Steps: 1) read docs/ 2) fix the broken links 3) say what you changed.", max_rounds: 3, rounds: [] };
     const sd = document.createElement("div"); sd.innerHTML = lpvCueSaid(short, { text: `${short.goal}\n\nThis is a loop Cue runs, up to 3 rounds.`, at_ms: 0 }) || ""; document.body.append(sd);
     got.shortFolded = !!sd.querySelector(".lpv-brief-b.folded"); got.shortMore = sd.querySelector("[data-lpv-brief]")?.textContent ?? null; sd.remove();
@@ -1220,10 +1218,11 @@ test("the start message reads as a brief: the first sentence on top, inline step
   expect(out.head).toBe("Fix the flaky login tests in the web app.");
   expect(out.steps).toBe(5);
   expect(out.code).toEqual(expect.arrayContaining(["npm test", "web/", "src/auth/login.ts", "tests/login.spec.ts", "cargo test --workspace", "docs/notes/login-fix.md"]));
-  expect(out.folded).toBe(true);
-  expect(out.more).toBe("Show all");
-  expect(out.openFolded).toBe(false);
-  expect(out.openMore, "opened, it stays open: no Show less (#1009)").toBe(null);
+  // Long, and whole all the same: nothing folded, no Show all (#1467).
+  expect(out.folded).toBe(false);
+  expect(out.more).toBeUndefined();
+  expect(out.buttons).toEqual([]);
+  expect(out.text).toContain("doesn't run the same checks again.");
   expect(out.shortFolded).toBe(false);
   expect(out.shortMore).toBe(null);
   expect(out.foot).toBe("You · started the loop");

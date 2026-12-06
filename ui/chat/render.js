@@ -218,10 +218,8 @@ function dkTurnLeft(sid, ex, rows, t, lead) {
   const left = (n) => !rows[n] || dkRow(rows[n]);
   return from.length > 0 && from.every(left) && replies.every(left);
 }
-/** Agent replies left open: the newest few, so the one you were reading doesn't fold the moment the next lands. */
-const OPEN_REPLIES = 3;
-/** Agent: full-width prose. You: a compact tinted bubble on the right. Older agent turns fold to 3 lines.
- *  Another session: a striped bubble saying which one (sent by its agent, or forwarded by you). */
+/** Agent: full-width prose, every reply whole, however long or old (#1467: no fold, no Show all). You: a compact
+ *  tinted bubble on the right. Another session: a striped bubble saying which one (sent by its agent, or forwarded by you). */
 /** `paged`: the Active pane's chat, which loads earlier messages as you scroll up. */
 /** "Not sent" for one of the agent's own screens, which Cue says to run in a terminal: a button that does, in Cue's
  *  own terminal in the session's folder (on this Mac only: one on a machine is run there). */
@@ -262,8 +260,6 @@ function chatHtml(it, s, harness, paged = false, page = null) {
   // An ask the hub noted ("Bash: …") is drawn as an ask with your answer beside it, not as its words (chatAsks).
   const { asks, answers, decided, hidden } = chatAsks(ex, asksUp(s?.session_id || it?.session_id));
   const lastAgent = ex.findLastIndex((e, n) => e.role === "agent" && !asks.has(n));
-  const agentAt = ex.flatMap((e, n) => (e.role === "agent" && !asks.has(n) ? [n] : []));
-  const recent = new Set(agentAt.slice(-OPEN_REPLIES));
   const project = s?.project || it?.project || "";
   const sid = s?.session_id || it?.session_id;
   // What you chose on a decision sits in the chat when you chose it (later steps come below it).
@@ -281,7 +277,7 @@ function chatHtml(it, s, harness, paged = false, page = null) {
   const stepsOf = stepsMode() === "hidden" ? null : sid;
   // Which chat this is (chat/who.js chatPlace): the Desk's lead, session or item chat, else the Board's.
   const chat = page?.chat || (page?.lines ? "lead" : page?.dkOut ? "session" : "board");
-  const c = { it, s, harness, paged, page, original, ex, asks, answers, decided, hidden, lastAgent, recent, project, sid, near,
+  const c = { it, s, harness, paged, page, original, ex, asks, answers, decided, hidden, lastAgent, project, sid, near,
     chose, reviews, reviewAt, fold, chat };
   const msgRows = ex.map((e, n) => keyed(chatRowHtml(c, e, n), K(`${e.role[0]}:${e.at_ms}`)));
   // A Desk chat (#688, #789, desk/runs.js): the Desk's own rows leave it; Activity has them, and a turn's steps go with
@@ -524,14 +520,10 @@ function chatYouHtml(c, e, n) {
   return msgRow({ ...m, to: msgTo(s), extra: via + joined }, yourBubble(hd ? { ...e, text: hd.text } : e, `${sid}:${e.at_ms}`, "", false, hd?.html || "") + thumbs(e.images), `${e.unsent ? "unsent" : ""} ${e.pending ? "pending" : ""}`.trim());
 }
 /** The agent's reply `e` (the `n`th) in chatHtml's thread: its words; Listen and Read under a long one (replyLong),
- *  Show all under one that folds (opened, it stays open: no Show less, #1009); Send to… on a right-click (fwdMark, #988). */
+ *  always whole (#1467: no fold, no Show all); Send to… on a right-click (fwdMark, #988). */
 function chatAgentHtml(c, e, n) {
-  const { it, s, harness, paged, page, ex, lastAgent, recent, project, sid } = c;
+  const { it, s, harness, paged, page, ex, lastAgent, project, sid } = c;
   const key = `${s?.session_id || it?.id}:${e.at_ms}`;
-  // Long by what it shows: Cue's lines in it (core/md.js cueLineOf) are left out of it.
-  const shown = e.text.split("\n").filter((l) => !cueLineOf(l));
-  const long = foldLineCount(shown.join("\n")) > FOLD_LINES;
-  const foldable = !recent.has(n) && long, folded = foldable && !openMsgs.has(key);
   const follow = it?.followup && e.text === it.message && !hookInChat(sid, ex.findLast((y) => y.role === "you" && y.at_ms < e.at_ms)?.at_ms ?? 0) ? followHtml(it) : "";
   // Listen and Read go together: a reply worth hearing is worth reading set larger (Read shows wherever Listen does).
   // A page's own split of a reply (the Desk's item chat: its own lines out, a stop hook's checklist folded under it).
@@ -551,8 +543,8 @@ function chatAgentHtml(c, e, n) {
   // Its pictures: Activity's with the rest of a reply that only addresses you here (#1439).
   const picsHtml = addressed ? "" : thumbs(e.images) + localImages(e.text);
   const out = (talk?.all && !split?.after && !said.after && !e.images?.length) || (talk && notice && !notice.stays);
-  const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}${folded ? `<button class="mg-lk cv-more" data-msg="${esc(key)}">Show all</button>` : ""}`;
-  return `<div class="cv-agent mg-agent ${folded ? "folded" : ""} ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms, chatLeadWho(page))}${n === lastAgent ? toldMeta(s) : ""}</div>
+  const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}`;
+  return `<div class="cv-agent mg-agent ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms, chatLeadWho(page))}${n === lastAgent ? toldMeta(s) : ""}</div>
       <div class="msg mg-text cv-text">${body}</div>${split?.after || ""}${said.after}${picsHtml}
       ${acts ? `<div class="mg-f cv-acts">${acts}</div>` : ""}${follow}</div>`;
 }

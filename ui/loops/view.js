@@ -530,8 +530,6 @@ function lpvDoneBand(rd, review = false) {
   const cost = [rd.work_ms ? lpDur(rd.work_ms) : "", (rd.usd || 0) + (rd.review_usd || 0) ? lpUsd((rd.usd || 0) + (rd.review_usd || 0)) : ""].filter(Boolean).map(esc);
   return `<div class="lpv-div"><span>Round ${rd.n} done${[check, ...cost].filter(Boolean).map((x) => ` · ${x}`).join("")}</span></div>`;
 }
-/** Briefs (a run's id) opened in full with Show all. */
-const lpvBriefOpen = new Set();
 /** Inline "1) … 2) … 3) …" steps (in order, from 1, at least two) each on a line of their own, so they draw as a list. */
 function lpvBriefSteps(s) {
   const at = [];
@@ -549,9 +547,9 @@ function lpvBriefCode(s) {
   return wrap(wrap(wrap(s, LPV_CMD), LPV_PATH), /(^|\s)(--[\w-]+(?:=[^\s,;)]+)?)/gm);
 }
 /** A loop's goal as the brief that started it (#972): its first sentence as one line on top, the rest as Markdown
- *  (inline steps a list, commands and paths as code), folded past FOLD_LINES (10) lines under Show all (opened, it stays open, #1009). Only how it's drawn: the
- *  goal Cue sent is as you wrote it. `key`: the run, for Show all. */
-function lpvBrief(goal, key) {
+ *  (inline steps a list, commands and paths as code), always whole (#1467: no fold, no Show all). Only how it's drawn:
+ *  the goal Cue sent is as you wrote it. */
+function lpvBriefHtml(goal) {
   const g = String(goal || "").replace(/\r/g, "").trim(), stepsAt = lpvBriefSteps(g).indexOf("\n1) ");
   const para = g.split(/\n\s*\n/)[0], first = para.split("\n")[0];
   let head = /^[-*•]|^\d+[.)]\s|^#/.test(first) ? "" : (/^(.+?[.!?])(?=\s+[A-Z0-9"'(`]|\s*$)/s.exec(first)?.[1] || first);
@@ -561,10 +559,7 @@ function lpvBrief(goal, key) {
   const top = head ? `<div class="lpv-brief-s msg">${md(lpvBriefCode(head.replace(/\n/g, " ")), { cue: false })}</div>` : "";
   if (!rest) return `<div class="cv-you-text lpv-brief">${top}</div>`;
   const body = lpvBriefCode(lpvBriefSteps(rest));
-  // About how many lines it draws, with the summary line; long past the chats' one rule (core/state.js FOLD_LINES).
-  const long = 1 + foldLineCount(body) > FOLD_LINES, open = long && lpvBriefOpen.has(key);
-  const more = long && !open ? `<button class="mg-lk lpv-brief-more" data-lpv-brief="${esc(key)}">Show all</button>` : "";
-  return `<div class="cv-you-text lpv-brief">${top}<div class="lpv-brief-b msg${long && !open ? " folded" : ""}">${md(body, { cue: false })}</div>${more}</div>`;
+  return `<div class="cv-you-text lpv-brief">${top}<div class="lpv-brief-b msg">${md(body, { cue: false })}</div></div>`;
 }
 /** Whether `t` is one of Cue's messages that start the loop: its goal, then Cue's rules for it. Two can come: the
  *  ask for a check before round 1 (src-tauri/src/hub/loops/runner.rs, "Before any work, Cue needs a shell command"),
@@ -581,7 +576,7 @@ function lpvCueSaid(r, e) {
   if (lpvIsStart(r, t) && lpvStartAt != null && e.at_ms !== lpvStartAt) return `<div class="lpv-div"><span><b>Round 1</b> started</span></div>`;
   if (lpvIsStart(r, t)) {
     const foot = `<div class="mg-f"><span class="mg-st">You · started the loop${e.at_ms ? ` · ${ago(e.at_ms)} ago` : ""}</span></div>`;
-    return `<div class="cv-you lpv-you">${lpvBrief(r.goal, r.id || r.session_id || "")}${foot}</div>`;
+    return `<div class="cv-you lpv-you">${lpvBriefHtml(r.goal)}${foot}</div>`;
   }
   const got = lpvRoundMsg(r, t) || lpvRoundAt(r, t, e.at_ms);
   if (!got) return null;

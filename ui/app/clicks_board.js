@@ -137,9 +137,8 @@ const PARKED_CLICKS = [
   rule("[data-park-all]", (pka) => { parkedAll = parkedAll === pka.dataset.parkAll ? null : pka.dataset.parkAll; renderMain(); }),
 ];
 
-/** A long reply's Show all / Fold, and a review folded into Cue's bubble: the chat's own, in both windows (clicks.js CHAT_CLICKS). */
+/** A review folded into Cue's bubble: the chat's own, in both windows (clicks.js CHAT_CLICKS). */
 const FOLD_CLICKS = [
-  rule("[data-msg]", (mo) => { flipIn(openMsgs, mo.dataset.msg); renderMain(); }),
   rule("[data-ask-open]", (va) => { flipIn(openAsks, va.dataset.askOpen); renderMain(); }),
 ];
 /** An ask's answers on its card: a question's steps and choices, a terminal's numbered choice, Always…. */
