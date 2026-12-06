@@ -423,7 +423,9 @@ function deskCLine(i) {
   // mark the sentence is one line (#997): its words cut short with … and the mark right after them, never a line of
   // its own, so the row keeps its height as the step's words change ("being tested · Rust tests…").
   const has = st.includes(DESK_TURN), turn = has || deskLandMoves(i);
-  const words = `${has ? st.replace(DESK_TURN, "") : st}${next ? `. Next: ${next}` : ""}`;
+  // The lead's LAND FIRST while it's still worked on (#1397): it says it lands next once it finishes.
+  const first = i.land_next && ["new", "queued", "working", "needs_you"].includes(i.state) ? " · Lands next when it finishes" : "";
+  const words = `${has ? st.replace(DESK_TURN, "") : st}${next ? `. Next: ${next}` : ""}${first}`;
   const nw = deskCNowWords(i);
   return `<div class="dkn-fl"><span class="dkn-full${look ? ` ${look}` : ""}${turn ? " turning" : ""}">${turn ? `<span class="dkn-fw">${words}</span>${DESK_TURN}` : words}</span></div>${nw ? `<div class="dkn-now">${esc(nw)}</div>` : ""}`;
 }

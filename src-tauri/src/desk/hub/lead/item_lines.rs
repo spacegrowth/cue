@@ -148,6 +148,9 @@ fn item_details(it: &DeskItem, out: &mut String) {
     if !it.start_failed.is_empty() {
         out.push_str(&format!(" | couldn't start a new session: {}", it.start_failed));
     }
+    if it.land_next > 0 {
+        out.push_str(" | lands next when it finishes");
+    }
 }
 
 /// The routes, queues and reopens Cue couldn't make for item `it` (into `failed`), and what the lead is told of them.

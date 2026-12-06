@@ -657,6 +657,10 @@ impl Hub {
         if !saved.is_empty() {
             self.changed();
         }
+        // A lead's line whose message couldn't reach its session (#1397): the lead hears why, and what works instead.
+        if let Err(e) = sent {
+            self.desk_tell_undelivered(&saved, e);
+        }
     }
 
     /// What a change left to do, with the store let go: its saves, then its messages and questions, and new items
@@ -856,11 +860,8 @@ impl Hub {
     /// The lead's PAUSE and RESUME, and cleanup cards answered or brought to you, each a moment later.
     fn desk_pause_and_cleanup(&self, pause: Vec<(String, bool, String, String, String)>, cleanup: Vec<(String, Option<String>)>) {
         for (desk, on, name, sid, why) in pause {
-            self.later(0, move |h| {
-                if let Err(e) = h.desk_pause_set(&desk, on, (&name, &sid), &why) {
-                    eprintln!("cue: desk: the lead's {} of {desk}: {e}", if on { "PAUSE" } else { "RESUME" });
-                }
-            });
+            // Every refused line is answered (#1397): one that failed, and one with nothing to do.
+            self.later(0, move |h| super::lead_told::lead_pause(h, &desk, on, (&name, &sid), &why));
         }
         for (card, answer) in cleanup {
             self.later(0, move |h| match answer {

@@ -290,6 +290,13 @@ fn dones(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) -> O
             // A new DONE: last round's CHECK line is gone; this turn's (`checks`, after) is the one shown (#526).
             (it.paused, it.asks, it.check, it.check_back) = (None, None, None, false);
             it.finish = Some(crate::desk::hub::landing::finish::begun(now, it.finish.as_ref()));
+            // The lead's LAND FIRST while it was at work (#1397): it lands next, as one moved up in the line does.
+            if it.land_next > 0 {
+                if let Some(f) = it.finish.as_mut() {
+                    f.first = it.land_next;
+                }
+                it.land_next = 0;
+            }
             it.after = None;
             it.updated = secs(now);
             fx.items.push(id.clone());

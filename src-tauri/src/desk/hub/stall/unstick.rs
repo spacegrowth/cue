@@ -183,13 +183,28 @@ fn take_copy(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u
     Ok(())
 }
 
-/// LAND FIRST: an item in the landing line lands next, before those the lead didn't move up.
+/// LAND FIRST: an item in the landing line lands next, before those the lead didn't move up. One still being worked
+/// on (#1397) is marked to land next once it finishes (`DeskItem::land_next`).
 fn land_first(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
     let was = shown_state(st, id);
     let it = st.desk.item_mut(id).ok_or_else(|| format!("#{id} not moved up: this Desk has no item #{id}"))?;
+    if matches!(it.state.as_str(), "new" | "queued" | "working") {
+        it.land_next = now;
+        it.updated = secs(now);
+        let of = it.project.clone();
+        fx.items.push(id.to_string());
+        let text = format!("Marked #{id} to land next when it finishes");
+        if of != project {
+            let mine = st.desk.name_of(project).to_string();
+            step(st, &of, by, "land_first", id, &format!("{mine}'s lead marked #{id} to land next when it finishes"), why, now, fx);
+            return Ok(());
+        }
+        step(st, project, by, "land_first", id, &text, why, now, fx);
+        return Ok(());
+    }
     let in_line = it.state == "finishing" && it.tree.is_some();
     let Some(f) = it.finish.as_mut().filter(|f| in_line && matches!(f.step.as_str(), "commit" | "line")) else {
-        return Err(format!("#{id} not moved up: it isn't waiting in the landing line (it's {was})"));
+        return Err(format!("#{id} not moved up: it isn't waiting in the landing line, and isn't being worked on either (it's {was}). LAND FIRST moves up an item in the landing line, or marks one still being worked on to land next"));
     };
     f.first = now;
     it.updated = secs(now);

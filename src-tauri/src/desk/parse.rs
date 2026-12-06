@@ -217,6 +217,21 @@ pub fn unread_routes(text: &str) -> Vec<String> {
     read(text).filter(|t| route_like(t) && !matches!(one(t), Some(Line::Route { .. }))).map(str::to_string).collect()
 }
 
+/// The lines of `text` that start with a Desk line's word (the Desk's words, and WAY) but Cue couldn't read as one
+/// (#1397), as written: a lead is told each, so no line it writes does nothing without a word. Not ROUTE (its own,
+/// `unread_routes`) or INSTALL (prose after it isn't one), nor the forms shown with their blanks (`<id>`).
+pub fn unread_lines(text: &str) -> Vec<String> {
+    let desk_word = |w: &str| (w == "WAY" || crate::desk::hub::turn::heard::DESK_WORDS.contains(&w)) && !matches!(w, "ROUTE" | "INSTALL");
+    read(text)
+        .filter(|t| {
+            let Some((word, body)) = unmarked(t).split_once(':') else { return false };
+            let body = body.trim().trim_start_matches("**").trim();
+            desk_word(word.trim_end_matches('*').trim()) && !body.is_empty() && !body.trim_start_matches('#').starts_with('<') && one(t).is_none()
+        })
+        .map(str::to_string)
+        .collect()
+}
+
 /// Whether `line` is meant as a route (#248): its first word is "route" (any case), then a colon, or an item (#…)
 /// and an arrow, a dash or "to" ("ROUTE #12 -> web", "route #12 to web"). Prose that starts so ("Route #3 is
 /// blocked") isn't; nor one in backticks, nor the form shown with its blanks (`ROUTE: #<id> -> …`).
@@ -711,7 +726,8 @@ fn merge(body: &str) -> Option<Line> {
     }
     let (id, into) = (id_of(a)?, id_of(b)?);
     let why = p[1..].iter().find_map(|s| labelled(s, "why")).unwrap_or("").to_string();
-    (id != into).then_some(Line::Merge { id, into, why })
+    // Into itself too: read, so the lead is told why it isn't merged (#1397), not left unanswered.
+    Some(Line::Merge { id, into, why })
 }
 
 /// "<name> | #a #b, #c" or "#id | #a #b": a feature and its pieces, two or more (#282). The name may be bold or quoted.
