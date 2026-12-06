@@ -54,8 +54,9 @@ journey("parking a session from its ⋯ menu ends its terminal and keeps it unde
 
 
 // The hand-off is Cue's message, so its card is in the session's Activity tab, not its Chat (#837, #872): Chat has the
-// reply, Activity the hand-off's card (More opens what follows it), and neither shows Cue's Desk block.
-journey("a Codex Desk handoff stays clean in the native chat, its Activity and Up Arrow recall", async (world) => {
+// reply, Activity the hand-off's card (More opens what follows it), and neither shows Cue's Desk block. Being Cue's, ↑ in
+// the box never brings it back: ↑ steps only through what you typed (#1453).
+journey("a Codex Desk handoff stays clean in the native chat, its Activity, and out of Up Arrow recall", async (world) => {
   const sid = "e2e-desk-handoff";
   const note = "Successor now runs Smoke Test's Desk. Please route Fix the header.";
   const context = '<desk id="desk-smoke" name="Smoke Test" project="cue-e2e-project">\nDesk routes: other (sid:abcdef, 142k)\n</desk>\n\n';
@@ -76,5 +77,5 @@ journey("a Codex Desk handoff stays clean in the native chat, its Activity and U
   const composer = await world.ui.find(`textarea[data-text="s:${sid}"]`);
   await composer.click();
   await world.ui.b.keys("ArrowUp");
-  assert.equal(await composer.getValue(), note);
+  assert.equal(await composer.getValue(), "", "nothing of yours to bring back: the hand-off is Cue's");
 });

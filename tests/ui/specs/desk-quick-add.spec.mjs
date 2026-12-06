@@ -743,10 +743,8 @@ test("Desk handoff shows only the routing note in Desk and session chat", async 
   await expect(chat.locator(".cv-you-text", { hasText: "now runs Feature A's Desk" })).toHaveCount(0);
   await expect(chat).toContainText("Earlier handoff");
   await expect(chat).not.toContainText(/<desk|#193|abcdef|142k/);
+  // ↑ brings back only what you typed (#1453): your earlier message, never the new lead's hello, which is Cue's.
   const deskComposer = page.locator(".dk-right .foot:not(.held) .composer textarea");
-  await deskComposer.press("ArrowUp");
-  await expect(deskComposer).toHaveValue(note);
-  await deskComposer.evaluate((el) => el.setSelectionRange(0, 0));
   await deskComposer.press("ArrowUp");
   await expect(deskComposer).toHaveValue("Earlier handoff");
   await page.evaluate(() => openSession("lead"));
@@ -757,9 +755,6 @@ test("Desk handoff shows only the routing note in Desk and session chat", async 
   await expect(sessionChat).toContainText("Earlier handoff");
   await expect(sessionChat).not.toContainText(/<desk|#193|abcdef|142k/);
   const sessionComposer = page.locator('textarea[data-text="s:lead"]');
-  await sessionComposer.press("ArrowUp");
-  await expect(sessionComposer).toHaveValue(note);
-  await sessionComposer.evaluate((el) => el.setSelectionRange(0, 0));
   await sessionComposer.press("ArrowUp");
   await expect(sessionComposer).toHaveValue("Earlier handoff");
   await page.locator('[data-bg-tab="activity"][data-sid="lead"]').click();
