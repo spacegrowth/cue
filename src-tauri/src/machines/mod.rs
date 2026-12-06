@@ -674,7 +674,9 @@ mod tests {
 
     #[test]
     fn a_machine_that_cant_be_reached_says_so_not_that_its_pane_is_gone() {
-        // ssh can't get there (no such name): exit 255, as when a login in front of the machine expired.
+        // ssh can't get there (a machine the stand-in doesn't play): exit 255, as when a login in front of the machine
+        // expired. Its own stand-in, so it waits its turn: another test's may run every call on this Mac (#1358).
+        let _ssh = crate::testing::FakeSsh::new();
         let e = tmux("cue-test-nowhere.invalid", &["display-message", "-p", "-t", "%104", "#{pane_id}"]).unwrap_err();
         assert!(e.starts_with("Can't connect to cue-test-nowhere.invalid."), "{e}");
         assert!(!e.contains("gone"), "{e}");
