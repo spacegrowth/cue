@@ -30,6 +30,7 @@ fn loop_lines_are_read_with_their_limits_and_a_check_that_holds_a_pipe() {
             decisions: "every".into(),
             folder: String::new(),
             report: false,
+            checks: String::new(),
         })]
     );
     // A check of none is no check (the loop's lead proposes one); limits and decisions left out stay unsaid.
@@ -38,7 +39,10 @@ fn loop_lines_are_read_with_their_limits_and_a_check_that_holds_a_pipe() {
     let Line::Loop(d) = &lines("LOOP: web | goal: g | done when: d | folder: `~/development/web`")[0] else { panic!() };
     assert_eq!(d.folder, "~/development/web");
     let Line::Loop(d) = &lines("LOOP: cue | goal: g | done when: d | check: none | report: yes")[0] else { panic!() };
-    assert!(d.report && d.check.is_empty());
+    assert!(d.report && d.check.is_empty() && d.checks.is_empty());
+    // Its checks page (#1402): told apart from check:.
+    let Line::Loop(d) = &lines("LOOP: cue | goal: g | done when: d | check: npm test | report: yes | checks: `docs/checks.md`")[0] else { panic!() };
+    assert_eq!((d.check.as_str(), d.checks.as_str()), ("npm test", "docs/checks.md"));
     // An ITEM line's loop: is the run it came from (#994), not part of its title; a title "Loop …" stays the title.
     let Line::Item { title, from_loop, .. } = &lines("ITEM: bug | Export fails | you'll see: it saves | loop: `r17-0`")[0] else { panic!() };
     assert_eq!((title.as_str(), from_loop.as_str()), ("Export fails", "r17-0"));

@@ -149,6 +149,8 @@ function lpClickForm(on) {
     lpPickFolder(`Choose the folder for ${f.project || "this loop"}`).then((d) => { if (d && lp === f) { f.cwd = d; f.cwdTyped = true; renderMain(); } });
     return true;
   }
+  if (on("[data-lp-checks-pick]") && lp) { lpPickChecks(lp); return true; }
+  if (on("[data-lp-checks-copy]")) { invoke("copy_text", { text: LP_CHECKS_TEMPLATE }).then(() => toast("Copied the checks page template"), (e) => toast(`Couldn't copy it: ${e}`)); return true; }
   const sched = on("[data-lp-sched]");
   if (sched) { lpPauseSchedule(sched.dataset.lpSched); return true; }
   if (on("[data-lp-close]")) { if (lp?.pop) lpPopClose(); else { lp = null; renderMain(); } return true; }

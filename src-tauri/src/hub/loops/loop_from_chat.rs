@@ -225,6 +225,8 @@ fn loop_of(draft: &Value, project: String, folder: &str) -> Loop {
     let mut more = More { name: text(draft, "name"), summary: text(draft, "summary"), plan, done_when: text(draft, "done_when"), decide: decide.into(), cwd: folder.to_string(), schedule: schedule_of(draft), ..Default::default() };
     // `"report": true`: it finds and reports to the Desk lead instead of fixing (loop_report.rs).
     more.report = draft.get("report").and_then(Value::as_bool).unwrap_or(false);
+    // `"checks": "docs/checks.md"`: its checks page, each problem reported under a check's name (loop_checks.rs).
+    more.checks = text(draft, "checks");
     // Drafted by a Desk's lead (its LOOP line): what it finds goes back to that Desk (#994).
     more.desk = text(draft, "desk");
     if let Some(t) = num("time_min") {

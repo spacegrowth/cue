@@ -44,7 +44,7 @@ function lpForm() {
       </div><div class="lp-line"><label class="lp-hint" for="lp-cwd">Folder</label><input id="lp-cwd" class="lp-f lp-mono lp-cwd" data-lp="cwd" value="${esc(cwd)}" placeholder="Found when it starts (or choose it)" autocomplete="off" spellcheck="false"/><button class="btn small" data-lp-cwd-pick="1">Choose…</button></div>${lpSetupNote(f)}`)}
     ${lpSec("How it checks", "lp-check", `<div class="lp-hint">Optional: a command that proves it (exit 0 means done). Left empty, its lead proposes one when it starts and you choose.${found.length ? " Found in this project:" : ""}${found.map((c) => ` <button class="lp-pick" data-lp-pick="${esc(c.cmd)}">${esc(c.cmd)}</button><span class="lp-src">${esc(c.from)}</span>`).join("")}</div>
       <input id="lp-check" class="lp-f lp-mono ${lpBad(f, "check")}" data-lp="check" placeholder="e.g. npm test" value="${esc(f.check)}" autocomplete="off" spellcheck="false"/>${lpFrom(f, "check")}${lpErr(f, "check")}`)}
-    ${lpSec("When something fails", "", `${seg("report", LP_REPORT)}<div class="lp-hint">${f.report === "tell" ? "It tests and changes nothing; what fails goes to the Desk lead of its project, with no reviewer and no commit." : "Its lead fixes it, round after round, until the check passes."}</div>`)}
+    ${lpSec("When something fails", "", `${seg("report", LP_REPORT)}<div class="lp-hint">${f.report === "tell" ? "It tests and changes nothing; what fails goes to the Desk lead of its project, with no reviewer and no commit." : "Its lead fixes it, round after round, until the check passes."}</div>${f.report === "tell" ? lpChecksPageHtml(f) : ""}`)}
     ${lpSec("Reviewer", "", `${seg("reviewer", [["", "The lead's model"], ["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"], ["off", "None"]])}<div class="lp-hint">A fresh agent reads the whole diff once the check passes; a blocking finding is one more round.</div>`)}
     ${lpSec("Crew", "", `${mates}<div class="lp-line"><button class="btn small" data-lp-mate-add="1">+ Add to crew</button><span class="lp-hint">${f.mates.length ? "Each owns its files; no two share one. The round's check waits for all of them." : "None: the lead does the work itself."}</span>${lpFrom(f, "mates")}</div>${lpErr(f, "mates")}`)}
     ${lpSec("What it may touch", "lp-scope", `<div class="lp-fence"><label class="lp-hint" for="lp-scope">Scope: the files it may change. A change outside it stops the run.</label><input id="lp-scope" class="lp-f lp-mono" data-lp="scope" placeholder="Anywhere in its folder (or paths: src/**, docs/*.md)" value="${esc(f.scope)}" autocomplete="off" spellcheck="false"/>${lpFrom(f, "scope")}</div>
@@ -90,6 +90,27 @@ async function lpStart(id, chosen = "") {
 }
 
 /** The Mac's folder picker; the folder chosen, or "" when cancelled. */
+/** The page a page of checks follows (loop_checks.rs TEMPLATE; a test holds them equal): Copy template puts it on your
+ *  clipboard. */
+const LP_CHECKS_TEMPLATE = "# Checks\n\nWhat must work, one check a line: its short name, then what must work in one plain sentence, whether it's tested\nagainst the real thing or a stand-in, and whether a command can test it or it needs a session.\n\n- send-long: a message over 8,000 characters to an idle session is read within a few seconds | real | session\n- tests-pass: the fast tests pass | stand-in | command\n";
+
+/** A loop that tells the Desk lead (#1402): its checks page, a file in its folder listing what must work; each problem
+ *  then comes to the Desk lead under its check's name, or "new". */
+function lpChecksPageHtml(f) {
+  return `<div class="lp-line"><label class="lp-hint" for="lp-checks">Checks page</label><input id="lp-checks" class="lp-f lp-mono lp-cwd" data-lp="checks" value="${esc(f.checks || "")}" placeholder="None (or a file in its folder: docs/checks.md)" autocomplete="off" spellcheck="false"/><button class="btn small" data-lp-checks-pick="1">Choose…</button><button class="btn small" data-lp-checks-copy="1">Copy template</button></div>
+    <div class="lp-hint">${f.checks?.trim() ? "Each problem goes to the Desk lead under the name of the check it breaks; one that fits no check comes as new." : "Optional: a page in its folder listing what must work, one check a line (- send-long: what must work). Each problem then comes under its check's name."}</div>`;
+}
+
+/** Choose… for the checks page: a file, kept as its path from the loop's folder when it's inside it. */
+async function lpPickChecks(f) {
+  let path = "";
+  try { path = (await invoke("pick_file", { prompt: "Choose the loop's checks page" })) || ""; } catch (e) { return toast(`Couldn't open the file picker: ${e}`); }
+  if (!path || lp !== f) return;
+  const cwd = (f.cwd || lpCwd(f.project) || "").replace(/\/+$/, "");
+  f.checks = cwd && path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : path;
+  renderMain();
+}
+
 async function lpPickFolder(prompt) {
   try { return (await invoke("pick_folder", { prompt })) || ""; } catch (e) { toast(`Couldn't open the folder picker: ${e}`); return ""; }
 }
@@ -572,7 +593,7 @@ async function lpDraftStart(d) {
 }
 
 /** A draft as the form takes a loop. */
-const lpDraftLoop = (x) => ({ name: x.name || "", summary: x.summary || "", plan: Array.isArray(x.plan) ? x.plan : [], project: x.project || "", goal: x.goal || "", done_when: x.done_when || "", check_cmd: x.check || "", max_rounds: lpNum(x.rounds, LP_ROUNDS), time_min: lpNum(x.time_min, LP_TIME), spend_usd: lpNum(x.spend_usd, LP_SPEND), cwd: x.folder || "", decide: lpDraftDecide(x.decisions), report: x.report === true, sources: { goal: "drafted in the chat" }, schedule: lpDraftSchedule(x),
+const lpDraftLoop = (x) => ({ name: x.name || "", summary: x.summary || "", plan: Array.isArray(x.plan) ? x.plan : [], project: x.project || "", goal: x.goal || "", done_when: x.done_when || "", check_cmd: x.check || "", max_rounds: lpNum(x.rounds, LP_ROUNDS), time_min: lpNum(x.time_min, LP_TIME), spend_usd: lpNum(x.spend_usd, LP_SPEND), cwd: x.folder || "", decide: lpDraftDecide(x.decisions), report: x.report === true, checks: x.checks || "", sources: { goal: "drafted in the chat" }, schedule: lpDraftSchedule(x),
   scope: Array.isArray(x.scope) ? x.scope : String(x.scope || "").split(",").map((v) => v.trim()).filter(Boolean), on_green: x.on_green === "commit" ? "commit" : "wait",
   setup: (Array.isArray(x.setup) ? x.setup : []).map((st) => st?.run).filter(Boolean) });
 
@@ -628,7 +649,7 @@ function lpDraftSaveForm(f) {
   if (!d) return;
   const x = d.draft;
   d.draft = { ...x, name: f.name.trim(), summary: f.summary.trim(), goal: f.goal.trim(), done_when: f.done.trim(), check: f.check.trim(), rounds: Number(f.rounds), time_min: Number(f.time),
-    spend_usd: Number(f.spend.replace(/^\$/, "")), decisions: { oneway: "one-way", every: "every", none: "none" }[f.decide] || "one-way", folder: f.cwd || x.folder || "", project: f.project, report: f.report === "tell",
+    spend_usd: Number(f.spend.replace(/^\$/, "")), decisions: { oneway: "one-way", every: "every", none: "none" }[f.decide] || "one-way", folder: f.cwd || x.folder || "", project: f.project, report: f.report === "tell", checks: f.report === "tell" ? (f.checks || "").trim() : "",
     scope: lpList(f.scope), on_green: f.green, schedule: ["once", "daily", "weekly", "head"].includes(f.every) ? { every: f.every, at: f.at, day: Number(f.day) } : null };
   // Changed, it's a new draft to Start: Start runs its setup and check again, so what stopped it before is cleared.
   d.error = ""; d.ready = "";
