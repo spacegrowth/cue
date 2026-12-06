@@ -13,6 +13,7 @@ pub(crate) mod copies;
 pub(crate) mod copy_guard;
 pub(crate) mod stale_index;
 pub(crate) mod install;
+pub(crate) mod install_back;
 pub(crate) mod install_pick;
 pub(crate) mod install_shown;
 pub(crate) mod pr;

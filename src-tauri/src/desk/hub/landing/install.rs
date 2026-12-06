@@ -197,6 +197,8 @@ impl Hub {
             self.finish_fin(&id, |f| (f.step, f.wait) = ("commit".into(), String::new()));
         }
         self.desk_remote_quiet();
+        // Sent back or asked while its install was under way (#1420): back to work once that install is over.
+        self.desk_back_after_install();
         let items: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.is_some()).cloned().collect());
         if items.is_empty() {
             return;
@@ -204,6 +206,8 @@ impl Hub {
         self.finish_tick_steps(&items);
         self.finish_release_on_main();
         self.finish_tick_installs(&items);
+        // One whose install just ended: at once, not a tick on.
+        self.desk_back_after_install();
         // The batch runner, every Desk's (#1337): a run lost to a restart waiting again, then each Desk's batch that's
         // due started, its own steps and the app's. After the installs above, so one that just ended frees the next.
         self.steps_tick();

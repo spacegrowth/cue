@@ -370,6 +370,13 @@ fn route_under_way(st: &mut Store, project: &str, by: &By, id: &str, holder: Opt
     let busy = crate::desk::hub::landing::finish::under_way(st, id)?;
     let held = st.desk.item(id).and_then(|i| i.holder.clone());
     let back = held.filter(|b| holder.is_some_and(|h| h.sid == b.sid && h.lead_sid == b.lead_sid));
+    // Back to its holder with a why while it only waits for an install that hasn't started (#1420): taken off it as
+    // any finishing item is, back to work, its install waiting for its next DONE. Never a note that leaves it waiting
+    // to install while its session works on it.
+    let waits = !st.desk.run.finish_claims.contains(id) && st.desk.item(id).is_some_and(crate::desk::hub::landing::install_back::waits_to_install);
+    if waits && back.is_some() && !why.trim().is_empty() {
+        return None;
+    }
     if let Some(b) = back.filter(|_| !why.trim().is_empty()) {
         return Some(match note(st, project, by, id, why, now, fx) {
             Ok(()) => format!("Noted: #{id} {busy}, so it stays as it is; your why went to {} as a note.", b.name),

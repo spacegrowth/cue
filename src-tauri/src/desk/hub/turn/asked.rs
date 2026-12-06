@@ -24,7 +24,12 @@ pub(crate) fn ask(st: &mut Store, id: &str, text: &str, now: u64) -> Result<Effe
     let words = text.trim().to_string();
     let it = st.desk.item_mut(id).ok_or("no such item")?;
     let h = it.holder.clone().ok_or("nobody holds it: it goes to the lead")?;
-    let stage = if it.state == "done" { "done" } else { "with the user to check" };
+    let stage = match it.state.as_str() {
+        "done" => "done",
+        // Only waiting for its install (#1420): that waits for this answer, and for its next DONE if code changes.
+        "finishing" => "landed and waiting to install",
+        _ => "with the user to check",
+    };
     let question = crate::desk::your_words(&words).0.trim().to_string();
     // Asked again before it answered: still where it first was.
     let was = it.asked.as_ref().map_or_else(|| it.state.clone(), |(was, _)| was.clone());

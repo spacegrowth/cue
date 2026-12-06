@@ -163,22 +163,23 @@ pub(super) fn lead_of(w: &World, project: &str) -> String {
     desk(w, project)["lead"]["sid"].as_str().unwrap().to_string()
 }
 
-/// A route back to its holder while its finish is under way: it stays in the install, and the why goes to its holder
-/// as a note (#338), the lead told so; with no why, it's refused.
+/// A route back to its holder while it only waits for an install that hasn't started (#1420): back to work, off its
+/// install till its next DONE, never a note that leaves it waiting. With no why, it's refused (#338).
 #[test]
-fn a_route_of_a_finishing_item_under_way_goes_to_its_holder_as_a_note_and_it_stays_in_the_install() {
+fn a_route_back_of_an_item_waiting_to_install_puts_it_to_work_and_one_with_no_why_is_refused() {
     let w = World::new();
     let (_fake, _dir, project, id) = done_in_cue(&w);
     let (h, d) = (holder(&w, &project), lead_of(&w, &project));
-    ends(&w, &d, &format!("ROUTE: #{id} -> cue-teams | why: one more thing"));
-    let told = sent_to(&w, &d).last().cloned().unwrap();
-    assert_eq!(told, format!("Noted: #{id} is committed and waiting for the next install, so it stays as it is; your why went to cue-teams as a note."));
-    assert!(sent_to(&w, &h).last().unwrap().ends_with(": one more thing"), "{:?}", sent_to(&w, &h));
     ends(&w, &d, &format!("ROUTE: #{id} -> cue-teams"));
     let told = sent_to(&w, &d).last().cloned().unwrap();
     assert_eq!(told, format!("Refused: #{id} is committed and waiting for the next install. You can wait for it, tell its holder something (NOTE: #{id} | …), or ask the user (ASK: #{id} | …)."));
+    assert_eq!(step(&w, &project), "queued");
+    ends(&w, &d, &format!("ROUTE: #{id} -> cue-teams | why: one more thing"));
+    assert!(!sent_to(&w, &d).iter().any(|t| t.starts_with(&format!("Noted: #{id}"))), "not a note: {:?}", sent_to(&w, &d));
+    assert!(sent_to(&w, &h).last().unwrap().contains("one more thing"), "{:?}", sent_to(&w, &h));
     let shown = item(&w, &project, "Header jumps");
-    assert_eq!((shown["state"].as_str(), shown["finish"]["step"].as_str()), (Some("finishing"), Some("queued")), "{shown}");
+    assert_eq!(shown["state"], "working", "{shown}");
+    assert!(shown["finish"].is_null(), "off its install: {shown}");
 }
 
 /// Its finish under way, a route to a session off the Desk is refused at once: the user isn't asked (#248).
@@ -642,16 +643,13 @@ fn the_lead_can_send_a_note_to_the_holder_of_a_finishing_item() {
     assert_eq!(step["delivery"]["session_id"], holder.as_str());
     let told = to(&w, &lead, "#zz9 note not sent");
     assert_eq!(told.len(), 1, "{told:?}");
-    // A route back to it while it waits for its install: not refused, not dropped: its why goes to it as a note.
+    // A route back to it while it waits for its install (#1420): not refused, not a note: back to work with its why.
     ends(&w, &lead, &format!("ROUTE: #{id} -> {name} | why: also the footer"));
     w.settle();
     let got = to(&w, &holder, "also the footer");
     assert_eq!(got.len(), 1, "{got:?}");
-    assert!(got[0].starts_with(&format!("Note from the Desk lead on Desk item #{id}")), "{}", got[0]);
-    let told = to(&w, &lead, &format!("Noted: #{id}"));
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0].contains(&format!("went to {name} as a note")), "{}", told[0]);
-    assert_eq!(item(&w, &project, "Header jumps")["state"], "finishing");
+    assert!(to(&w, &lead, &format!("Noted: #{id}")).is_empty());
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "working");
 }
 
 /// A project that installs nothing: on main is the last step, and the item is to check as soon as it lands there.
