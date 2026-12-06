@@ -164,17 +164,22 @@ class Real {
   /** Each message of yours with `markers` settled (read, or not taken: Send again), the session at rest, up to `ms`:
    *  meanwhile, how long each was said read while Claude's conversation didn't hold it yet. */
   async settle(markers, what, ms = 6 * MIN) {
+    // Looked at every 100 ms (#1417: a 1 s look missed most of a gap under a second): each look that shows it read
+    // while Claude's conversation doesn't have it yet counts, and the first such look notes how Cue marked it read.
     const readNotIn = {};
     const end = Date.now() + ms;
     for (;;) {
       const s = await this.session();
       const es = markers.map((m) => this.mine(s, m).at(-1));
       for (const [i, m] of markers.entries()) {
-        if (es[i] && !es[i].pending && !es[i].unsent && !this.heard(m)) readNotIn[m] = (readNotIn[m] || 0) + 1;
+        if (es[i] && !es[i].pending && !es[i].unsent && !this.heard(m)) {
+          if (!readNotIn[m]) this.notes.push(`· ${m} shown read before Claude's conversation had it; how Cue marked it: ${(es[i].delivery || []).map((d) => d.what).join(" → ")}`);
+          readNotIn[m] = (readNotIn[m] || 0) + 1;
+        }
       }
       if (s && s.state !== "working" && es.every((e) => e && !e.pending)) return { s, es, readNotIn };
       if (Date.now() > end) throw new Error(`${what}: still ${s?.state}; ${markers.map((m, i) => `${m} ${es[i] ? (es[i].pending ? "Sending…" : es[i].unsent ? "not sent" : "read") : "not in the thread"}`).join(", ")}`);
-      await wait(1000);
+      await wait(100);
     }
   }
 
@@ -214,8 +219,31 @@ class Real {
       this.check(n === 0, `${marker}: shown not sent, with Send again${n ? `, but Claude has it ${n} time(s)` : ", and Claude never had it"}`);
       return "unsent";
     }
-    this.check(n === 1, `${marker}: read, and Claude's conversation has it ${n} time(s)${readNotIn ? ` (said read ${readNotIn} s before it was there)` : ""}`);
+    this.check(n === 1, `${marker}: read, and Claude's conversation has it ${n} time(s)`);
+    // Strict (#1417): Cue marks it read no earlier than the moment Claude itself stamped the message, to the ms (its
+    // own timestamp on it in its conversation). Claude writes that file a moment after (#1417 measured up to ~100 ms),
+    // so a look at the file alone can find it not there yet while Claude has it: noted, not the check.
+    const took = [...(e.delivery || [])].reverse().find((d) => d.what.startsWith("taken"));
+    const had = this.heardAt(marker);
+    this.check(took && had && took.at_ms >= had, `${marker}: never marked read before Claude had it (Claude stamped it ${had ? new Date(had).toISOString() : "never"}, Cue marked it read ${took ? `${took.at_ms - had} ms after, by ${took.what.replace(/^taken: /, "")}` : "with no record of how"})`);
+    if (readNotIn) this.notes.push(`· ${marker}: Claude's conversation file had it up to ${readNotIn * 100} ms after Cue showed it read (the file is written after Claude stamps the message)`);
     return "read";
+  }
+
+  /** When Claude stamped the message of yours with `marker` in its own conversation (ms; 0: not there). */
+  heardAt(marker) {
+    let at = 0;
+    for (const f of walk(path.join(this.world.home, ".claude/projects")).filter((p) => p.endsWith(".jsonl"))) {
+      for (const line of fs.readFileSync(f, "utf8").split("\n")) {
+        if (!line.includes(marker)) continue;
+        let v;
+        try { v = JSON.parse(line); } catch { continue; }
+        if (v.type !== "user" || v.isCompactSummary || v.isMeta || v.toolUseResult || !v.timestamp) continue;
+        const t = Date.parse(v.timestamp);
+        if (t && (!at || t < at)) at = t;
+      }
+    }
+    return at;
   }
 
   /** What its sessions cost: each run of Claude's last total (a run's total grows; a new run starts at 0), from the

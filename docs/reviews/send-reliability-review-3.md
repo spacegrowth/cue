@@ -180,3 +180,27 @@ a look, not noise.
 - Which control ended the lead at 17:38, and what each of the lost messages showed afterwards beyond the screenshots.
 - Whether any stuck send on record was not this. Every "isn't reading" note the host has written is a line over 32 KB;
   the first review's lost small lines fit "queued behind a big one", but that was not checked line by line.
+
+## Later: "shown read a second before Claude had it" (#1417)
+
+Scenario 17 of the real-Claude send tests (`tests/real/loops.mjs`, a 39 KB message sent during a `/compact`) sometimes
+said a message was read about a second before Claude's conversation file held it. It is not Cue marking it early.
+
+- **Shown on purpose:** the scenario now looks every 100 ms instead of every second. In 5 runs, 3 showed it read for one
+  look (≤100 ms) while the file didn't have it yet. Each time Cue had marked it read through Claude's prompt hook.
+- **The order, to the ms, from each kept run** (the host's record, Cue's record of the message, Claude's own timestamp
+  on the message in its conversation):
+
+  | Run | All in Claude's input | Claude stamps the message | Cue marks it read (prompt hook) | In Claude's file |
+  |---|---|---|---|---|
+  | 1 | 08:23:03.298 | 08:23:03.303 | 08:23:03.314 (+11 ms) | within 100 ms after |
+  | 2 | — | 08:24:43.411 | 08:24:43.424 (+13 ms) | within 100 ms after |
+  | 4 | — | 08:25:20.321 | +11 ms | — |
+  | 5 | — | 08:25:42.514 | +12 ms | within 100 ms after |
+
+- **Cause:** Claude Code stamps the message when it takes it, runs its prompt hook (which tells Cue), and writes its
+  conversation file a little later. Cue's mark always came 11 to 13 ms after Claude had the message. The old 1 s look
+  read the file alone, so the file's write delay showed up as a whole second.
+- **Fix:** none needed in Cue. The scenario's check is now exact and strict: a read message must be in Claude's
+  conversation exactly once, and Cue's "read" must come no earlier than Claude's own timestamp on it, to the ms. The
+  file's delay is kept as a note on the run.
