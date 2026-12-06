@@ -20,17 +20,25 @@ one before (`sends.log.1`). No message words are written: the session shows as t
 2026-12-05 10:11:12.345 abcdef12 from=you total=4300ms pressed cue=+5ms gate=+4000ms handed=+95ms taken=+200ms SLOW: stalled at gate (4000ms)
 ```
 
-Each step is timed from the one before it:
+Steps are listed in the order they happened (a session's host can say delivered before Cue hears received), each timed
+from the one before it. Only `cue` and `taken` happen to every send; a step can come back (started again after it
+ended before reading):
 
-| step    | reached when                                                                   |
-|---------|--------------------------------------------------------------------------------|
-| pressed | Send pressed in the window (a message Cue sends itself has none)               |
-| cue     | Cue took it                                                                     |
-| gate    | its turn to type into that session (another message to it goes first)          |
-| handed  | typed into its terminal, or handed to a session that listens or is hosted      |
-| stuck   | only sometimes: its host said the session isn't reading its input (#1361)      |
-| restarted | only sometimes: Cue started that session again by itself, idle ~10 s after stuck (#1361) |
-| taken   | the session said it took it (its turn began)                                   |
+| step       | reached when                                                                   |
+|------------|--------------------------------------------------------------------------------|
+| pressed    | Send pressed in the window (a message Cue sends itself has none)               |
+| cue        | Cue took it                                                                     |
+| gate       | its turn to type into that session (another message to it goes first)          |
+| waiting    | a resting session waits for a place to start (Cue starts a few at a time)      |
+| starting   | Cue is starting the session for it (or again, after it ended before reading it) |
+| handed     | typed into its terminal, or handed to a session that listens or is hosted      |
+| connection | held: the connection to its machine is down; it goes once that's back          |
+| received   | its host has it                                                                |
+| stuck      | its host said the session isn't reading its input (#1361)                       |
+| restarted  | Cue started that session again by itself, idle ~10 s after stuck (#1361)        |
+| delivered  | all of it is in the session's input                                            |
+| queued     | handed to it mid-turn: it reads it at its next step                            |
+| taken      | the session said it took it (its turn began)                                   |
 
 - `from=` is `you` (your box) or `cue` (Cue's own words to a session).
 - `(kept)`: the session was busy, so Cue kept it until its turn ends; the line stops there.
@@ -40,4 +48,17 @@ Each step is timed from the one before it:
 - `SLOW: stalled at <step> (<ms>)`: the send took over 3 s; the step named is the one that took longest.
   `SLOW: stalled before <step>`: it never reached that step.
 
+- `(didn't wake: …)`, `(not sent: …)`, `(you stopped it before it read this)`: it ended without being taken, and why.
+
 `grep SLOW ~/Library/Logs/Cue/sends.log` lists the stuck ones.
+
+## Connections
+
+Every connection to a cue-host that drops (unless Cue let it go itself) is a line, and another when it's back:
+
+```
+2026-12-05 10:11:12.345 connection lost: cue-host on a machine (/home/x/.cue-host) (made again)
+2026-12-05 10:11:58.001 connection back: cue-host on a machine (/home/x/.cue-host) after 45656ms down, 4 failed tries
+```
+
+`grep connection ~/Library/Logs/Cue/sends.log` lists them; a send's `connection=` step sits between the two.

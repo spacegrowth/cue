@@ -252,6 +252,7 @@ impl Hub {
         let handed = self.hosted_origin(sid).ok_or_else(|| "that session is gone".to_string()).and_then(|o| {
             // Resting: its bubble says Cue is starting it.
             if !self.hosted_for(sid).running(sid) && self.write(|st| st.sessions.step_to(sid, text, "starting", "starting it: it was resting")) {
+                crate::send_timing::step(sid, "starting");
                 self.changed();
             }
             woke = self.wake_hosted(&o).inspect_err(|_| wake_failed = true)?;
@@ -272,6 +273,7 @@ impl Hub {
         self.handed_over(sid, text, &handed, woke, wake_failed);
         // Handed to it mid-turn: queued (#1345).
         if handed.is_ok() && (busy || mid_turn) && self.write(|st| st.sessions.step_to(sid, text, "queued", "queued: it's mid-turn, and reads this at its next step")) {
+            crate::send_timing::step(sid, "queued");
             self.changed();
         }
         // Cue's notices held while it rested go after this one, read once it has read this (#1344).
@@ -335,6 +337,11 @@ impl Hub {
     /// agent wouldn't start again, #857), or not sent. No stopwatch: however long it takes, Cue waits and closes nothing.
     fn handed_over(&self, sid: &str, text: &str, handed: &Result<(), String>, woke: Option<i32>, wake_failed: bool) {
         let (step, what) = self.handed_step(sid, woke);
+        match handed {
+            Ok(()) => crate::send_timing::step(sid, step),
+            Err(e) if wake_failed => crate::send_timing::ended(sid, &format!("didn't wake: {e}")),
+            Err(e) => crate::send_timing::ended(sid, &format!("not sent: {e}")),
+        }
         self.write(|st| match handed {
             Ok(()) => {
                 if !st.sessions.step_to(sid, text, step, what) {
@@ -401,6 +408,7 @@ impl Hub {
             st.sessions.unsend_pending(sid, "you stopped it before it read this");
             st.sessions.set_queued(sid, None);
         });
+        crate::send_timing::ended(sid, "you stopped it before it read this");
         self.changed();
         Ok(())
     }
@@ -434,6 +442,7 @@ impl Hub {
             st.sessions.step_all(sid, "starting", what);
             st.sessions.all_pending(sid)
         });
+        crate::send_timing::step(sid, "starting");
         self.changed();
         let woke = match self.wake_hosted(&Origin { agent_pid: None, ..origin }) {
             Ok(w) => w,
@@ -442,6 +451,7 @@ impl Hub {
                     st.sessions.no_wake_pending(sid, &format!("it didn't wake: {e}"));
                     st.sessions.set_queued(sid, None);
                 });
+                crate::send_timing::ended(sid, &format!("didn't wake: {e}"));
                 self.changed();
                 // Its Desk item's lead hears it (feed.rs holder_gone), off this send's typing gate.
                 self.later(0, |h| h.desk_feed_watch());
@@ -486,6 +496,7 @@ impl Hub {
                     st.sessions.no_wake_pending(sid, &format!("it didn't wake: {e}"));
                     st.sessions.set_queued(sid, None);
                 });
+                crate::send_timing::ended(sid, &format!("didn't wake: {e}"));
                 self.ports.hosted.took(sid, None);
                 self.later(0, |h| h.desk_feed_watch());
             }
@@ -682,6 +693,7 @@ impl Hub {
             st.sessions.mark_unsent(&origin.session_id, text, why);
             st.sessions.set_queued(&origin.session_id, None);
         });
+        crate::send_timing::ended(&origin.session_id, &format!("not sent: {why}"));
         self.changed();
     }
 
@@ -862,6 +874,14 @@ impl Hub {
             st.sessions.set_queued(&sid, None);
             (waking, again)
         });
+        let code_said = code.map_or("a signal".to_string(), |c| format!("code {c}"));
+        if again {
+            crate::send_timing::step(&sid, "starting");
+        } else if waking {
+            crate::send_timing::ended(&sid, &format!("didn't wake: Claude Code exited ({code_said}) before taking it"));
+        } else {
+            crate::send_timing::ended(&sid, &format!("not sent: Claude Code exited ({code_said}) first"));
+        }
         if again {
             let sid = sid.clone();
             self.later(0, move |h| h.restart_for_kept(&sid));

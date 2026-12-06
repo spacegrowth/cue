@@ -527,6 +527,7 @@ impl Sessions {
                 // Its messages to other sessions still going out: their calls' results ended with it.
                 peers::unsettled(&mut s);
             }
+            delivery::clear_stopwatch_no_wake(&mut s);
             if !s.origin.session_id.is_empty() {
                 self.0.insert(s.origin.session_id.clone(), s);
             }

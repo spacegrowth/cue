@@ -22,6 +22,7 @@ impl Hub {
             "received" => "received: the connection is back, and its host has it",
             _ => "delivered: all of it is in its input",
         };
+        crate::send_timing::step(sid, step);
         if self.write(|st| st.sessions.step_to(sid, text, step, what)) {
             self.changed();
         }

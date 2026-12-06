@@ -246,6 +246,9 @@ impl HostLink {
         for tx in waiting {
             let _ = tx.send(Err(Failed::Unreachable("Cue lost its connection to cue-host".into())));
         }
+        // In the send log (development only, #1347): when it dropped, unless Cue let it go, and when it's back.
+        let shut = self.shut.load(Ordering::SeqCst);
+        let mut down = (!shut).then(|| crate::send_timing::connection_lost(&self.dial.label(), if self.comes_back() { "made again" } else { "not made again" }));
         // Done with, or an older host Cue only lets finish: not made again (its sessions are let go: hosts.rs drain).
         if !self.comes_back() {
             return;
@@ -263,12 +266,20 @@ impl HostLink {
                     Ok(()) => {
                         link.retrying.store(false, Ordering::SeqCst);
                         eprintln!("cue: reconnected to cue-host");
+                        if let Some(d) = down.take() {
+                            d.back();
+                        }
                         if let Some(f) = crate::locking::lock(&link.on_back, "cue-host link: on back").as_ref() {
                             f();
                         }
                         return;
                     }
-                    Err(e) => eprintln!("cue: cue-host still unreachable ({e}); trying again in {}s", pause.as_secs()),
+                    Err(e) => {
+                        if let Some(d) = down.as_mut() {
+                            d.failed_try();
+                        }
+                        eprintln!("cue: cue-host still unreachable ({e}); trying again in {}s", pause.as_secs());
+                    }
                 }
                 pause = (pause * 2).min(RETRY_MOST);
             }
