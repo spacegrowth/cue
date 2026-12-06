@@ -118,6 +118,30 @@ Two different things share that wording:
   ordinary sent messages (third screenshot). What exactly happens to "on its way" messages across an app restart was
   not traced.
 
+## 18:06: a short message stuck too. Same cause.
+
+A one-line message of yours at 18:06:05 sat at "Received · on its way into the session" and never went in. It was not
+over 8 KB, and it did not need to be: it was waiting behind a line that was. From the host's record of the lead
+(seq 1379 to 1419) and the send log:
+
+| When | What |
+|---|---|
+| 18:01:26 | Cue sends the lead a Desk update carrying the whole summary: 33,540 bytes. Stuck. #1361 restarts the lead 10 s later and the line goes in while it starts (3.9 s). |
+| 18:05:21 | Cue sends the next Desk update, again with the whole summary: 33,431 bytes, to the lead now running. Host: "isn't all in after 500 ms". Stuck. |
+| 18:05:31 | #1361 looks, and leaves it: it restarted this session under 5 minutes ago and will not do so twice in that time (`hub/not_reading.rs`, `AGAIN_AFTER_MS`). |
+| 18:06:05 | Your message (about 100 bytes). The host has it ("received") and queues it behind the stuck line. |
+| ~18:07 | Restarted by hand. The host notes the 33 KB line "didn't go in", and two lines behind it "an earlier line didn't go in". One of those two is yours. |
+| 18:07:07 | Your next message goes into the fresh process in 0.1 s. |
+
+- The host writes a session's lines strictly in order through one writer. One big line that cannot go in holds every
+  line after it, whatever its size. That is the "short message stuck" every time so far.
+- The restart at 18:01 did not "bring back" anything: every start makes a new input the same 8 KB way, so each new
+  process has the same limit from its first second.
+- **The restart feeds the next stuck send.** After a start, Cue's next Desk update to the lead carries the whole
+  summary again (seen at 18:01 and 18:05, and at 17:38:42 after the hand restart). That is another 33 to 43 KB line into
+  a running session, so it sticks, and this time inside the 5 minutes in which #1361 will not restart again. Recovery by
+  restart cannot settle; only the pipe fix ends it.
+
 ## Why the earlier fixes did not catch it
 
 - All of them (#1343 to #1346, #1361) took "Claude sometimes stops reading" as given and worked on waiting better,
