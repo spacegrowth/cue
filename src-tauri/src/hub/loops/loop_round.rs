@@ -24,6 +24,10 @@ impl Hub {
     /// stop, the reviewer (green), or the next round (red).
     pub(crate) fn loop_check(self: &std::sync::Arc<Self>, id: &str) {
         let Some(run) = db::run(id).filter(|r| r.status == "checking") else { return };
+        // No session yet: its checks run first, before one starts (loop_free.rs, #1408).
+        if run.session_id.is_empty() {
+            return self.loop_check_first(id);
+        }
         // One check per round: a second trigger while it runs does nothing.
         let Some(_checking) = super::loop_decisions::Claim::take(format!("check:{id}:{}", run.round)) else { return };
         // A decision still waits for you (a teammate's, or one that came as its turn ended): nothing is checked past it.

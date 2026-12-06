@@ -15,7 +15,13 @@ pub(crate) const TEMPLATE: &str = "# Checks\n\nWhat must work, one check a line:
 /// The check names on page `text`: a list line (`- name: …`, the name may be in backticks or bold) or a table row
 /// (`| name | … |`) whose first word is a short name (letters, digits, `-`, `_`, `.`), each once, in order.
 pub(crate) fn names(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = vec![];
+    checks(text).into_iter().map(|(n, _)| n).collect()
+}
+
+/// The checks on page `text` as `names` finds them, each with whether it needs a session to try (a part of its line,
+/// between `|`s, that says `session`; the page's other checks a command tests).
+fn checks(text: &str) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = vec![];
     let mut in_code = false;
     for line in text.lines() {
         let l = line.trim();
@@ -34,11 +40,20 @@ pub(crate) fn names(text: &str) -> Vec<String> {
             None
         };
         let Some(n) = name.map(|n| n.trim().trim_matches(['`', '*']).trim()) else { continue };
-        if is_name(n) && !out.iter().any(|o| o == n) {
-            out.push(n.to_string());
+        if is_name(n) && !out.iter().any(|(o, _)| o == n) {
+            let session = l.split('|').skip(1).any(|p| p.trim().trim_matches(['`', '*']).eq_ignore_ascii_case("session"));
+            out.push((n.to_string(), session));
         }
     }
     out
+}
+
+/// The checks on the page `path` names (for a run in `cwd`) that need a session to try, or why it couldn't be read.
+pub(crate) fn needing_a_session(cwd: &str, path: &str) -> Result<Vec<String>, String> {
+    let (at, names) = read(cwd, path);
+    names.map_err(|why| format!("{at}: {why}"))?;
+    let text = std::fs::read_to_string(&at).map_err(|e| e.to_string())?;
+    Ok(checks(&text).into_iter().filter(|(_, s)| *s).map(|(n, _)| n).collect())
 }
 
 /// A check's short name: no spaces, starts with a letter or digit, only letters, digits, `-`, `_`, `.`; not a table's
@@ -112,6 +127,14 @@ mod tests {
         let page = "# Checks\n\nIntro: not a check.\n\n- send-long: a long message is read | real | session\n- `lead-chat`: no message twice\n* **route.cap**: two open at most\n- not a name: has spaces\n\n| name | what |\n|---|---|\n| landing | lands as one commit |\n\n```\n- in-code: skipped\n```\n- send-long: again\n";
         assert_eq!(names(page), ["send-long", "lead-chat", "route.cap", "landing"]);
         assert_eq!(names(TEMPLATE), ["send-long", "tests-pass"]);
+    }
+
+    #[test]
+    fn a_check_needs_a_session_when_its_line_says_so() {
+        let page = "- send-long: a long message is read | real | session\n- tests-pass: the fast tests pass | stand-in | command\n- quick: a session answers fast | real | `Session`\n| landing | lands as one commit | real | session |\n| search | finds | stand-in | command |\n";
+        let marked: Vec<(String, bool)> = checks(page);
+        assert_eq!(marked.iter().filter(|(_, s)| *s).map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["send-long", "quick", "landing"]);
+        assert_eq!(checks(TEMPLATE), [("send-long".to_string(), true), ("tests-pass".to_string(), false)]);
     }
 
     #[test]

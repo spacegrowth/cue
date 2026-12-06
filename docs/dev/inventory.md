@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 366 |
 | Lock-graph edges | 72 |
 | Spawn sites | 104 |
-| External calls: fs / db / process / notify / login / socket | 707 / 483 / 84 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 709 / 486 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -590,7 +590,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (707)
+### fs (709)
 
 | In | Call | Times |
 |---|---|---|
@@ -894,7 +894,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/log_paths.rs::codex_log` | read_dir | 4 |
 | `hub/log_paths.rs::pi_log` | Path::is_file | 1 |
 | `hub/log_paths.rs::pi_log` | read_dir | 2 |
+| `hub/loops/loop_checks.rs::needing_a_session` | read_to_string | 1 |
 | `hub/loops/loop_checks.rs::read` | read_to_string | 1 |
+| `hub/loops/loop_free.rs::Hub::loop_lead_for` | metadata | 1 |
 | `hub/loops/loop_from_chat.rs::Hub::loop_start_draft` | Path::is_dir | 1 |
 | `hub/loops/loop_from_chat.rs::check_waits_for_setup` | Path::is_dir | 1 |
 | `hub/loops/loop_from_chat.rs::made_already` | Path::is_dir | 1 |
@@ -1199,7 +1201,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (483)
+### db (486)
 
 | In | Call | Times |
 |---|---|---|
@@ -1511,6 +1513,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/loops/loop_decisions.rs::Hub::loop_take_changes` | db::update_run | 1 |
 | `hub/loops/loop_decisions.rs::Hub::loop_take_edit` | db::update_run | 1 |
 | `hub/loops/loop_decisions.rs::cue_one_way` | db::glob_match | 1 |
+| `hub/loops/loop_free.rs::Hub::loop_check_first` | db::run | 2 |
+| `hub/loops/loop_free.rs::Hub::loop_lead_for` | db::loops | 1 |
 | `hub/loops/loop_from_chat.rs::Hub::lead_here` | db::live | 1 |
 | `hub/loops/loop_from_chat.rs::Hub::lead_here` | db::runs | 1 |
 | `hub/loops/loop_from_chat.rs::Hub::lead_here` | db::waits_on_you | 1 |

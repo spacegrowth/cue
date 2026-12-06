@@ -99,6 +99,9 @@ flag the same lines again.
 Cue, with no session. A session starts only when one fails, or for checks on the page that need a session to try.
 *You'll see:* on a green day the run ends "Nothing failed" within minutes, with no session started. *Done when:* a test
 where every command check passes and none needs a session starts no session.
+*Done (#1408):* `hub/loops/loop_free.rs`. Only for a loop that starts a new session each run, with a checks page whose
+every check says `command`; with no page Cue can't tell whether the goal needs a session, so one starts as before.
+Flaky, or only the watcher flagged lines: the Desk lead is told with no session, since Cue's own lines are whole.
 
 **Left out: a cap on what a loop files.** The Desk's three-at-work rule, one message a run and A3's grouping should be
 enough. Add one only if Cue's first days (B4) show a flood.
