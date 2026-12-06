@@ -68,5 +68,26 @@ The fast tests (tests/run.sh unit and ui) test every check marked stand-in and c
 (tests/real/run.sh send) test the first seven sending checks, send-short to send-read-is-true. The Desk's end-to-end run (tests/run.sh desk-e2e) tests
 route-named-stays, route-one-holder and route-own-desk. A build and code check of main tests land-main-builds.
 
-Not testable yet: send-day-clean waits for the log watcher (A6 and B3 in the plan). Until it is built a loop can
-only try it by reading the send log in a session.
+send-day-clean is tested by the log watcher over Cue's send log (`~/Library/Logs/Cue/sends.log`, written while the
+send log is on), with the rules below (B3 in the plan). Each rule is one problem a run at most, listing when it
+happened; its name is a kind of send-day-clean failure.
+
+## Watcher rules
+
+Paste these into a report loop's Log rules, with `~/Library/Logs/Cue/sends.log` as its log. A test runs them over
+5 December's send log (`src-tauri/src/hub/loops/loop_watch_cue.rs`).
+
+```text
+# A message the session never took (60 s, then given up on).
+never-taken: \(never taken\)
+# One taken, but more than 10 seconds after Cue began sending it.
+taken-late: total=(\d+)ms .*taken=\+ > 10000 ms
+# The same message read twice by the session: it went in twice.
+read-again: read again:
+# Cue restarted a session by itself because it wasn't reading its input.
+self-restart: restarted=
+# A send left at "Sending…" over 10 s with no answer, when the next one to that session began (logs before #1373).
+left-sending: total=(\d+)ms .*\(another send to it began\) > 10000 ms
+# The host's own record: a large line written to a session that isn't going in (Cue may have marked it read).
+host-big-line-stuck: host: a line of (\d+) bytes to its input isn't all in > 8192 bytes
+```

@@ -19,6 +19,8 @@ mod loop_round;
 mod loop_sched;
 mod loop_spend;
 pub(crate) mod loop_watch;
+#[cfg(test)]
+mod loop_watch_cue;
 mod runner;
 
 pub(crate) use loop_decisions::Claim;
