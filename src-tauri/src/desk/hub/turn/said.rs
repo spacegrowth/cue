@@ -105,7 +105,9 @@ type Read<'a> = (&'a [(String, Result<(String, String), String>)], &'a [(String,
 #[allow(clippy::too_many_arguments)]
 fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, read: Read<'_>, changes: &crate::desk::hold_check::Changes, now: u64, fx: &mut Effects) {
     let name = st.sessions.get(lsid).map(shown_name).or_else(|| st.desk.lead.get(project).map(|l| l.name.clone())).unwrap_or_default();
-    let away = crate::desk::hub::away::away::away_in_force(st, project);
+    // While you're away its ASKs go back to it (#471), except in its reply to a message you just wrote (#1401): you're
+    // plainly here, so that reply shows in full, its question with it.
+    let away = crate::desk::hub::away::away::away_in_force(st, project) && crate::desk::hub::stall::unstick::yours_answered(st, lsid).is_none();
     let mut r = Reading { project, lsid, name: &name, last_new: None, answers: Vec::new(), away, back: Vec::new(), now };
     for line in parse::lines(text) {
         // "#new" means the reply's last ITEM in every line (#1397): resolved here, once, before any line is read.
@@ -156,7 +158,7 @@ fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(Str
         Line::Title { id, title } => r.answers.extend(retitle(st, project, &by, &id, &title, now, fx)),
         Line::See { id, see, done_when } => {
             let id = st.desk.canon(&id);
-            r.answers.extend(see_said(st, project, &id, &see, &done_when, now, fx).err());
+            r.answers.extend(see_said(st, project, &by, &id, &see, &done_when, now, fx).err());
         }
         Line::Split { id, titles } => split(st, project, &by, &id, &titles, now, fx, &mut r.answers),
         Line::Cut { id, on, why } => cut(st, project, &by, &id, &on, &why, now, fx, &mut r.answers),
@@ -677,24 +679,21 @@ fn retitle(st: &mut Store, project: &str, by: &By, id: &str, title: &str, now: u
 }
 
 /// The lead gave item `id` its two lines (SEE:, #382): what you'll see when it's done, and the check its session runs.
-/// Either may be left out to keep what it has. Told when there's no such item.
-fn see_said(st: &mut Store, project: &str, id: &str, see: &str, done_when: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
+/// Either may be left out to keep what it has. Told when there's no such item. A done when it has already is yours
+/// (#1401, turn/done_when.rs).
+#[allow(clippy::too_many_arguments)]
+fn see_said(st: &mut Store, project: &str, by: &By, id: &str, see: &str, done_when: &str, now: u64, fx: &mut Effects) -> Result<(), String> {
     let it = st.desk.item_mut(id).filter(|i| i.project == project).ok_or_else(|| format!("Refused: SEE #{id}: this Desk has no item #{id}."))?;
     let (see, done_when) = (see.trim(), done_when.trim());
-    let mut changed = false;
     if !see.is_empty() && it.see != see {
         it.see = see.into();
-        changed = true;
-    }
-    if !done_when.is_empty() && it.done_when != done_when {
-        it.done_when = done_when.into();
-        changed = true;
-    }
-    if changed {
         it.updated = secs(now);
         fx.items.push(id.to_string());
     }
-    Ok(())
+    if done_when.is_empty() || it.done_when == done_when {
+        return Ok(());
+    }
+    crate::desk::hub::turn::done_when::done_when_said(st, project, by, id, done_when, now, fx)
 }
 
 /// The lead split item `id` (SPLIT:): it takes the first title, and each of the rest becomes a new item of the same

@@ -963,6 +963,9 @@ impl Hub {
 
     /// Undo decision `id`, telling whoever made it the user's new `answer` (when given) to take instead.
     pub(crate) fn desk_undo_with(&self, id: &str, answer: &str) -> Result<String, String> {
+        if let Some(r) = self.desk_undo_done_when(id) {
+            return r;
+        }
         let d = self.write(|st| -> Result<DeskDecision, String> {
             let d = st.desk.decisions.iter_mut().find(|d| d.id == id).ok_or("no such decision")?;
             match d.undo.as_str() {

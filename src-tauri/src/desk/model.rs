@@ -109,6 +109,10 @@ pub struct DeskItem {
     /// The technical check of it being done: told only to the session doing it (#382), not shown to you.
     #[serde(default)]
     pub done_when: String,
+    /// Its done when before the lead last changed it on your word (#1401): kept, shown with the change, put back by
+    /// that change's Undo.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub done_when_was: String,
     /// Why it's its own item, when a session on another item added it (`ITEM: … | why: …`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub why: String,

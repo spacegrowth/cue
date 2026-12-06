@@ -256,6 +256,24 @@ function deskAwayWaiting(d, taskApprovals) {
   return out(held.n + open.length, rows, (other.length ? `<div class="dk-prows dk-aw-asks">${other.map(askRow).join("")}</div>` : "") + quiet);
 }
 
+/** While Away is on, the lead's reply to the message you wrote last shows in full, its question to you with it
+ *  (desk/hub/turn/said.rs, #1401); everything else stays held. One line under that reply says how many: for the lead's
+ *  chat (desk/page.js deskChat's extra rows), just after the reply. [] when Away is off or the lead hasn't replied. */
+function deskAwayReplyRows(d, s) {
+  if (!d?.away?.on || !d.away.active) return [];
+  const thread = s?.thread || [];
+  // The last message to the lead must be yours, not Cue's (its notes show as Cue's lines, deskLeadNote).
+  const you = thread.findLastIndex((e) => e.role === "you");
+  const reply = you < 0 || deskLeadNote(thread[you]) ? null :thread.slice(you + 1).find((e) => e.role === "agent");
+  if (!reply || (d.away.since && reply.at_ms < d.away.since)) return [];
+  // The lead's own questions are the ones its reply shows; the rest still wait.
+  const lead = deskLead(d)?.sid;
+  const mine = deskAwayNeeds(d).asks.filter((it) => it.session_id === lead).length;
+  const n = Math.max(0, deskAwayWaiting(d).n - mine);
+  const words = `Away is on · ${n ? `${n} question${n === 1 ? "" : "s"} waiting` : "no other questions waiting"}`;
+  return [{ at: reply.at_ms + 0.1, html: keyed(`<div class="dk-awc-cl dk-aw-reply"><i></i><span>${esc(words)}</span><i></i></div>`, `awr:${reply.at_ms}`) }];
+}
+
 /** Desk `d`'s held steps (desk/hub/away/away_holds.rs): who, what it wants to do in plain words, the exact command, Allow and No.
  *  Only what you allow runs, in the order the session asked. { n, rows: [[at, html]] }, oldest first. */
 function deskHeldRows(d) {

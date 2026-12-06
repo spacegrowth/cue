@@ -519,6 +519,9 @@ impl Hub {
             return true;
         }
         let mut words = format!("Your ASK{about}: {question}\nThe answer: {answer}");
+        if d.behavior != "deny" {
+            words.push_str(&self.desk_unpark_on_yes(&sid, &question, &answer));
+        }
         if let Some(u) = using {
             words = self.desk_use_answered(&u, d.behavior != "deny", &answer);
         }
