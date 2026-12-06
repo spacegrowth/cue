@@ -37,6 +37,7 @@ pub(crate) fn save_checked(mut l: Loop) -> Result<Loop, String> {
         if db::runs().iter().any(|r| r.loop_id == l.id && r.live()) {
             return Err("It's running: stop it or let it finish before editing it.".to_string());
         }
+        keep_watch_place(&mut l, &was);
         l.more.fired_ms = was.more.fired_ms;
         l.more.seen_head = was.more.seen_head;
         // Its rules in your words are the band's (`loop_rules`): the form doesn't have them.
@@ -224,9 +225,18 @@ pub(crate) fn apply_rule(mut l: Loop, key: &str, text: &str) -> Result<Loop, Str
 /// that read the loop earlier never writes back marks the scheduler moved meanwhile, so it doesn't set it off again.
 fn keep_marks(l: &mut Loop) {
     if let Some(now) = db::loops().into_iter().find(|k| k.id == l.id) {
+        keep_watch_place(l, &now);
         l.more.fired_ms = now.more.fired_ms;
         l.more.seen_head = now.more.seen_head;
     }
+}
+
+/// Cue's place in the log a loop watches (#1407), which the form never sees: kept while the log stays the same, from
+/// its start for another log.
+fn keep_watch_place(l: &mut Loop, was: &Loop) {
+    let same = l.more.watch_log.trim() == was.more.watch_log.trim();
+    l.more.watch_at = if same { was.more.watch_at } else { 0 };
+    l.more.watch_ino = if same { was.more.watch_ino } else { 0 };
 }
 
 /// A note of yours kept on loop `loop_id` (a new one with no `id`; else that one's words changed), for its next runs.

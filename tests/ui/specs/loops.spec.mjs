@@ -67,6 +67,24 @@ test("a loop that tells the Desk lead has a Checks page box: Choose… keeps the
   expect((await cue.called("loop_save")).args.l).toMatchObject({ report: true, checks: "docs/checks.md", cwd: "/Users/me/web" });
 });
 
+test("a loop that tells the Desk lead can watch a log: Choose… keeps the log's path, its rules are saved with it (#1407)", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true });
+  await openNewLoop(page);
+  await expect(page.locator("#lp-watch-log")).toHaveCount(0);
+  await page.locator('[data-lp-set="report:tell"]').click();
+  await page.locator("#lp-cwd").fill("/Users/me/web");
+  await cue.override("pick_file", () => "/Users/me/web/logs/sends.log");
+  await page.locator("[data-lp-watch-pick]").click();
+  await expect(page.locator("#lp-watch-log")).toHaveValue("logs/sends.log");
+  await page.locator("#lp-watch-rules").fill("slow-send: total=(\\d+)ms > 10000\nnever-taken: taken=never");
+  await expect(page.locator(".lp-form")).toContainText("Each rule's lines come to the Desk lead as one problem");
+  if (process.env.OUT) await page.locator(".lp-form").screenshot({ path: `${process.env.OUT}/watch-log.png` });
+  await page.locator("#lp-goal").fill("Read the send log; change nothing");
+  await page.locator("#lp-done").fill("The log was read");
+  await page.locator("[data-lp-save]").click();
+  expect((await cue.called("loop_save")).args.l).toMatchObject({ report: true, watch_log: "logs/sends.log", watch_rules: "slow-send: total=(\\d+)ms > 10000\nnever-taken: taken=never" });
+});
+
 test("a loop written in the form is saved with its check and shown as a row under Not run; its page has Start and its rules", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true });
   await openNewLoop(page);

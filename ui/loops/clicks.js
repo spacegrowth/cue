@@ -150,6 +150,7 @@ function lpClickForm(on) {
     return true;
   }
   if (on("[data-lp-checks-pick]") && lp) { lpPickChecks(lp); return true; }
+  if (on("[data-lp-watch-pick]") && lp) { lpPickWatchLog(lp); return true; }
   if (on("[data-lp-checks-copy]")) { invoke("copy_text", { text: LP_CHECKS_TEMPLATE }).then(() => toast("Copied the checks page template"), (e) => toast(`Couldn't copy it: ${e}`)); return true; }
   const sched = on("[data-lp-sched]");
   if (sched) { lpPauseSchedule(sched.dataset.lpSched); return true; }

@@ -28,6 +28,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros", "rt-multi-thread", "signal"] }
 libc = "0.2"
+# A loop's log watcher (hub/loops/loop_watch.rs): its rules are patterns; already in the build through other crates.
+regex = "1"
 # The host that keeps hosted agents running across Cue restarts (host/; Cue runs it as `cue host …`).
 cue-host = { path = "host" }
 base64 = "0.22"
