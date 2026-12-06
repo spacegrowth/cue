@@ -29,7 +29,31 @@ fn main() {
     println!("cargo:rerun-if-changed=ext");
     stamp_commit();
     stamp_addon_commit();
+    own_host_in_debug();
     tauri_build::build()
+}
+
+/// A debug build (cargo build, the tests, tauri dev) leaves cue-host out of the programs tauri-build copies next to
+/// Cue's: it would copy binaries/cue-host-<triple> (scripts/build-host.sh's, days old, or the main checkout's put in a
+/// new copy, #1355) to target/debug/cue-host, over the cue-host cargo builds there from this source, and the host's
+/// tests and a dev Cue then ran that old host (#1376). A release (Cue.app) carries it as before. Done through
+/// TAURI_CONFIG, which tauri-build merges over tauri.conf.json, on top of any the build was given (tauri --config).
+fn own_host_in_debug() {
+    if std::env::var("PROFILE").as_deref() != Ok("debug") {
+        return;
+    }
+    let given = std::env::var("TAURI_CONFIG").ok();
+    let Ok(mut patch) = given.as_deref().map_or(Ok(serde_json::json!({})), serde_json::from_str::<serde_json::Value>) else {
+        return;
+    };
+    let file: serde_json::Value = serde_json::from_str(&std::fs::read_to_string("tauri.conf.json").expect("tauri.conf.json")).expect("tauri.conf.json is JSON");
+    let bins = patch.pointer("/bundle/externalBin").or_else(|| file.pointer("/bundle/externalBin")).and_then(|b| b.as_array()).cloned().unwrap_or_default();
+    let kept: Vec<serde_json::Value> = bins.into_iter().filter(|b| b != "binaries/cue-host").collect();
+    if !patch.is_object() || patch.get("bundle").is_some_and(|b| !b.is_object()) {
+        return;
+    }
+    patch["bundle"]["externalBin"] = kept.into();
+    std::env::set_var("TAURI_CONFIG", patch.to_string());
 }
 
 /// CUE_COMMIT: the commit this source was checked out at (`git rev-parse HEAD`), empty when it isn't a git tree. A
