@@ -224,6 +224,36 @@ function deskGroups(project, taskApprovals) {
   return { d, waiting, review, asks, check, working: rest.filter(going), landing, install, resume, paused, queued, held, extra, done, all: items };
 }
 
+/** What's at work on Desk `d` right now (#1444), the one source for every "working" the Desk shows: Items' Working,
+ *  the "N working" over its sessions, the Dispatcher's header and its Working strip. A row per item a holder is at
+ *  now: one of the Desk's sessions (its lead too, on an item of its own) at work itself or through its helpers, on its
+ *  item that's working (not landing, not waiting on you); or a crew member at work on its item. [{ sid, name, on }]. */
+function deskAtWork(d) {
+  if (!d) return [];
+  const out = [];
+  // Working, or finishing but back with its work (a failed check, a stop: out of the landing line).
+  const going = (i) => !!i && (i.state === "working" || deskFinishing(i)) && !deskLane(i) && !deskWaits(i);
+  for (const sid of new Set(d.members || [])) {
+    const s = sessionOf(sid), on = s && deskSessWithHelpers(s)[0] === "" && deskSessItem(d, sid);
+    if (going(on)) out.push({ sid, name: deskHolderName(sid), on });
+  }
+  for (const i of d.items) {
+    const h = i.holder, t = h?.kind === "crew" && going(i) ? deskMate(h.lead_sid, h.sid) || deskMate(h.lead_sid, h.name) : null;
+    if (t && deskMateBusy(t)) out.push({ sid: h.sid, name: h.name, on: i });
+  }
+  return out;
+}
+/** The rows of Items' Working (#1444): the items at work, a feature's piece as its feature (listed in its place). */
+function deskAtWorkItems(d) {
+  const listed = new Set((d?.items || []).map((i) => i.id)), byId = new Map();
+  for (const { on } of deskAtWork(d)) {
+    const i = on.part_of && listed.has(on.part_of) ? d.items.find((x) => x.id === on.part_of) : on;
+    byId.set(i.id, i);
+  }
+  // In the Desk's own order (oldest first), as the rest of the list.
+  return [...byId.values()].sort((a, b) => deskMs(a.created) - deskMs(b.created));
+}
+
 /** When item `i` began waiting on you (ms, #1437): the ask's own time (a question, a pick, a tool to allow), the
  *  question its holder's turn ended on, the stop its lead didn't settle, the time it went to check; else its last change. */
 function deskWaitSince(i) {

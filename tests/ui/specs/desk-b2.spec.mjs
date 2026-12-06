@@ -29,14 +29,16 @@ test("the Working pill unfolds the sessions at work and folds them again", async
   await noWaits(cue);
   await deskShowStrip(page);
   const pill = strip(page).locator("[data-desk2b-work]");
-  // One session at work in this Desk (host-lead on #d5).
-  await expect(pill).toHaveText(/Working 1/);
+  // At work in this Desk (#1444, as Items' Working has it): host-lead on #d5, and the lead's crew member
+  // search-centre on #d3.
+  await expect(pill).toHaveText(/Working 2/);
   await expect(pill).toHaveAttribute("aria-expanded", "false");
   await expect(strip(page).locator(".dk2b-wlist")).toHaveCount(0);
   await pill.click();
   await expect(pill).toHaveAttribute("aria-expanded", "true");
   const rows = strip(page).locator(".dk2b-wrow");
-  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "search-centre" })).toContainText("#d3");
   await expect(rows.filter({ hasText: "host-lead" })).toContainText("#d5");
   await expect(rows.filter({ hasText: "host-lead" }).locator(".dk2b-trk i")).toHaveCount(6);
   await expect(strip(page).locator(".dk2b-alls")).toHaveText(/^All \d+ sessions? ›$/);

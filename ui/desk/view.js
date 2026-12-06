@@ -224,9 +224,10 @@ function deskRightChat(d, taskApprovals) {
   // Decisions at the left, the box (or the lead's ask) under them; in the panel its state and Activity (the columns
   // either side show what waits and who works).
   const open = d.items.filter((i) => i.state !== "done" && i.state !== "dropped").length;
-  const working = deskWorkingFor(d);
-  // At the quiet line's right end (#1030), leaving its start to the model, context and cache.
-  const meta = ["The Desk lead", `${open} ${open === 1 ? "item" : "items"}`, working.length ? `${working.length} working` : ""].filter(Boolean).join(" · ");
+  const working = deskWorkingFor(d), atWork = deskAtWorkItems(d).length;
+  // At the quiet line's right end (#1030), leaving its start to the model, context and cache. Its count is Items'
+  // Working's (#1444).
+  const meta = ["The Desk lead", `${open} ${open === 1 ? "item" : "items"}`, atWork ? `${atWork} working` : ""].filter(Boolean).join(" · ");
   // What Items' WAITING ON YOU holds (questions, then what's ready to check), so the strip matches it.
   const waits = (({ asks, check }) => deskWaitSorted([...asks, ...check]))(deskGroups(d.project, taskApprovals));
   // Its agents and crew on the box, as every chat has them (agents.js boardAgents, #1285); not while Agents or Scripts lists them.
@@ -242,9 +243,10 @@ function deskRightChat(d, taskApprovals) {
   return `<div class="${card}">${deskPage({ page: "dispatcher", kind: "desk", activity, back: "", mark: "Dispatcher · ", title: esc(deskLeadName(d)), meta: chatMetaLine(deskLead(d)?.sid), side: esc(meta), ...deskLeadHeadState(d),
     now: strip ? deskB2Strip(d, waits, working, ask, taskApprovals) : deskLeadNow(d, waits, working, ask), panel: "", acts, main: `${tabs.row}${main}`, foot })}</div>`;
 }
-/** The sessions at work for Desk `d` (not its lead): [{ sid, name, on }], `on` the item each is on. Not one whose turn
- *  is over with only its background work left: its row says "your turn" (#867). */
-const deskWorkingFor = (d) => deskSessionsOf(d.project, d).filter((r) => deskHasSession(d, r.sid) && r.sid !== deskLead(d)?.sid && deskSessBusy(sessionOf(r.sid)) && deskSessWithHelpers(sessionOf(r.sid))[0] === "").map((r) => ({ ...r, on: deskSessItem(d, r.sid) }));
+/** What's at work for Desk `d`: [{ sid, name, on }], `on` the item each is on (list.js deskAtWork, #1444, so the strip,
+ *  the header and Items' Working agree). Not a session whose turn is over with only its background work left: its row
+ *  says "your turn" (#867). */
+const deskWorkingFor = (d) => deskAtWork(d);
 /** The Dispatcher's NOW (Lead chats pick 1 + D, as a panel since #200): its state's dot and word; a sentence: what it
  *  routes ("Routing #125"), what waits on you, how many items are with sessions; Check #131 opening the first that
  *  waits on you. Folded: "· 4 items · 6 sessions working". */

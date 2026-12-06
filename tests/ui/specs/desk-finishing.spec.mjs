@@ -7,7 +7,7 @@ import { listOrder, boxOf, groupOf, statusOf, openDone, openMore, fullOf, backTo
 /** Item `id` of the cue Desk changed by `patch` (merged in). */
 const patchItem = (cue, id, patch) => cue.change((st, [k, p]) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === k), p); }, [id, patch]);
 
-test("a finishing item: in WORKING at Landing, then waiting to install with the install's time counting down on its row and Install now in its bar; not waiting on you (#181, #190, #346, #666)", async ({ page, cue }) => {
+test("a finishing item: in LANDING at Landing, then waiting to install with the install's time counting down on its row and Install now in its bar; not waiting on you (#181, #190, #346, #666)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const began = (await page.evaluate(() => now())) - 3 * 60_000;
@@ -15,9 +15,9 @@ test("a finishing item: in WORKING at Landing, then waiting to install with the 
   await patchItem(cue, "d5", { state: "finishing", finish: { step: "line", wait: "The main checkout is in the middle of a merge", at: began } });
   const row = page.locator('.dkn-items [data-desk-item="d5"]');
   const st = fullOf(page, "d5");
-  // At work, in WORKING; its row says what it waits on, its strip at Landing (#346).
+  // In the landing line, under LANDING (#1444); its row says what it waits on, its strip at Landing (#346).
   await expect(fullOf(page, "d5")).toHaveText(`In the landing line · waits: The main checkout is in the middle of a merge · since ${since}. Next: it's yours to check`);
-  expect(await groupOf(page, "d5")).toBe("WORKING");
+  expect(await groupOf(page, "d5")).toBe("LANDING");
   await expect(row.locator(".dkn-ks")).toHaveAttribute("aria-label", "Step 5 of 6, Landing");
   await expect(row).not.toHaveClass(/\bask\b/);
   await expect(row.locator("[data-desk-act]")).toHaveCount(0);
@@ -92,7 +92,7 @@ test("a finishing item: in WORKING at Landing, then waiting to install with the 
   expect(await groupOf(page, "d5")).toBe("WAITING FOR PUT IN PLACE");
 });
 
-test("the landing line: the one being checked first, then the one moved up, then the oldest DONE, each saying where it is in WORKING; a failed check stays in WORKING, out of the line (#346, #666)", async ({ page, cue }) => {
+test("the landing line: the one being checked first, then the one moved up, then the oldest DONE, each saying where it is in LANDING; a failed check goes back to WORKING, out of the line (#346, #666, #1444)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const t = (await page.evaluate(() => now())) - 10 * 60_000;
@@ -100,10 +100,10 @@ test("the landing line: the one being checked first, then the one moved up, then
   await patchItem(cue, "d6", { state: "finishing", finish: { step: "line", at: t + 60_000, first: t + 5 * 60_000 } });
   await patchItem(cue, "d5", { state: "finishing", finish: { step: "checking", at: t + 120_000 } });
   await patchItem(cue, "d3", { state: "finishing", finish: { step: "queued", commit: "c71e0b4feed", at: t } });
-  const working = async () => { const o = await listOrder(page), k = o.indexOf("# WORKING"); return o.slice(k + 1, o.findIndex((x, j) => j > k && x.startsWith("# ")) >>> 0); };
-  // The landing line in its order; what waits to install is in its own group (#824).
-  expect(await working()).toEqual(["d5", "d6", "d4"]);
-  await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="working"] > span:not(.dkn-fa)')).toHaveText("3");
+  const landing = async () => { const o = await listOrder(page), k = o.indexOf("# LANDING"); return k < 0 ? [] : o.slice(k + 1, o.findIndex((x, j) => j > k && x.startsWith("# ")) >>> 0); };
+  // The landing line in its order, under LANDING (#1444); what waits to install is in its own group (#824).
+  expect(await landing()).toEqual(["d5", "d6", "d4"]);
+  await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="landing"] > span:not(.dkn-fa)')).toHaveText("3");
   expect(await groupOf(page, "d3")).toBe("WAITING TO INSTALL");
   const st = (id) => fullOf(page, id);
   const hm = (ms) => page.evaluate((x) => clockAt(x), ms);
@@ -111,9 +111,9 @@ test("the landing line: the one being checked first, then the one moved up, then
   await expect(st("d6")).toHaveText(`In the landing line · since ${await hm(t + 60_000)}. Next: it's yours to check`);
   await expect(st("d4")).toHaveText(`In the landing line · since ${await hm(t)}. Next: it's yours to check`);
   await expect(st("d3")).toHaveText(/^On main · /);
-  // Its check failed: back with the work, still at work, out of the line; the next one up is first.
+  // Its check failed: back with the work, its session at it (WORKING), out of the line; the next one up is first.
   await patchItem(cue, "d5", { finish: { step: "check_failed", at: Date.now(), question: "Its check failed" } });
-  expect((await working()).slice(0, 2)).toEqual(["d6", "d4"]);
+  expect(await landing()).toEqual(["d6", "d4"]);
   expect(await groupOf(page, "d5")).toBe("WORKING");
   await expect(st("d5")).toHaveText(/^Check failed · since /);
   for (const theme of ["light", "dark"]) {

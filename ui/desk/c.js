@@ -148,7 +148,8 @@ function deskCSessions(project) {
   // at the foot, folded till you open it (kept as Older's fold is); one that wakes is back with the rest next update.
   const closed = mine.filter((s) => !busy(s) && deskSessClosed(d, s)).sort((a, b) => (b.since_ms || 0) - (a.since_ms || 0));
   const shown = mine.filter((s) => !closed.includes(s) && (busy(s) || !deskSessOlder(d, s)));
-  const working = mine.filter(busy).length;
+  // The head's count is Items' Working's, from the same list (#1444): they can't disagree.
+  const working = deskAtWorkItems(d).length;
   const machines = [...new Set(all.map((s) => s.machine || ""))];
   const lit = (sid) => ((o?.kind === "chat" || o?.kind === "holder") && o.sid === sid) || (o?.kind === "item" && deskHolderSid(deskItem(project, o.id)) === sid);
   // The lead (#878): its name, Lead at the right end, how it stands on a small line under; lit while its chat is what's in the middle.
@@ -723,7 +724,7 @@ function deskCList(project, taskApprovals) {
   const s = deskCSorted(g, d, taskApprovals);
   // Working next: it's what's live, and it stays short (the Desk runs only so many at once); Waiting on you under it.
   const w = deskCWaitBands(d, s);
-  const body = w.blocked + deskCBand("working", "WORKING", s.working) + deskCBand("paused", "PAUSED", s.pausedRows) + w.you + deskCOtherBands(project, d, s);
+  const body = w.blocked + deskCBand("working", "WORKING", s.working, "", s.working.length, "", s.working.length + s.landing.length + s.idle.length) +deskCBand("landing", "LANDING", s.landing) + deskCBand("idle", "NOT AT WORK", s.idle) + deskCBand("paused", "PAUSED", s.pausedRows) + w.you + deskCOtherBands(project, d, s);
   const head = `<div class="dkn-th" aria-hidden="true"><span>Item and now</span><span>Progress</span><span></span><span></span></div>`;
   const low = deskCLowCols(project, d, g, s.heldIds);
   requestAnimationFrame(deskCFitLists);
@@ -747,27 +748,34 @@ function deskCSorted(g, d, taskApprovals) {
   // Paused (#969): only items paused (by you, the Desk's Pause or its lead), apart from Working so nothing paused
   // reads as at work. A finishing item stays where finishing goes, even when the Desk's Pause holds its landing
   // (#1322): its own line says "Held till Resume".
-  const working = [...g.landing, ...(instHead ? [] : g.install), ...g.working, ...g.resume].filter((i) => !heldIds.has(i.id));
-  const pausedRows = g.paused.filter((i) => !heldIds.has(i.id));
-  return { aw, heldIds, waits, instHead, inst, working, pausedRows };
+  // Working (#1444): only what a holder is at right now, from the list the "N working" counts use (list.js
+  // deskAtWork). Finished and on its way in is Landing: the landing line, and on main waiting for an install when the
+  // Desk has no group of its own for that. What's open with nobody at it now (idle, stopped, to resume) is apart.
+  const free = (i) => !heldIds.has(i.id);
+  const working = deskAtWorkItems(d).filter(free), atWork = new Set(working.map((i) => i.id));
+  const landing = [...g.landing, ...(instHead ? [] : g.install)].filter(free);
+  const idle = [...g.working, ...g.resume].filter((i) => free(i) && !atWork.has(i.id));
+  const pausedRows = g.paused.filter(free);
+  return { aw, heldIds, waits, instHead, inst, working, landing, idle, pausedRows };
 }
 
 // Each group folds to its heading with a click on it, as Up next and Done today do (remembered with them).
 // Option A ("Items: working, waiting, asking", picked 23 Nov): each kind in its own band, the heading with a dot,
 // its count and a plain line saying what it means for you; asking you on the soft red, Working on white, the rest on
 // the card's grey.
-const DESK_C_GRP_SAY = { blocked: "nothing moves till you answer", working: "at work · nothing for you", paused: "stopped at a safe point · Resume picks them up", you: "done · ready for you to check", kept: "copies of dropped work", install: "on main · nothing for you", away: "what the lead decided while you were away" };
+const DESK_C_GRP_SAY = { blocked: "nothing moves till you answer", working: "at work · nothing for you", landing: "finished · waiting its turn or landing", idle: "open · nobody at it right now", paused: "stopped at a safe point · Resume picks them up", you: "done · ready for you to check", kept: "copies of dropped work", install: "on main · nothing for you", away: "what the lead decided while you were away" };
 
 // One band of the list: its heading (folds it) and its rows, `extra` after them and `first` before; `n` its count.
-function deskCBand(key, label, list, extra = "", n = list.length, first = "") {
+function deskCBand(key, label, list, extra = "", n = list.length, first = "", shown = n) {
   if (!list.length && !extra && !first) return "";
   const open = !deskCFolds.has(key);
   const rows = first + list.map(deskCRow).join("") + extra;
   // Working holds at most DESK_C_WORK_ROWS rows and scrolls within, with its own "↓ N more", so Waiting on you stays in sight.
   const body = key === "working" && list.length > DESK_C_WORK_ROWS ? `<div class="dkn-wl" data-dkn-list="working" data-dkn-cap${deskCWorkCap ? ` style="max-height:${deskCWorkCap}px"` : ""}>${rows}</div><button class="dkn-more dkn-wmore" data-desk-c-all="working"></button>` : rows;
   const say = DESK_C_GRP_SAY[key] ? `<em class="dkn-gsay">${DESK_C_GRP_SAY[key]}</em>` : "";
-  // Waiting on you and Working end with the line into All items, filtered to them (desk/all.js).
-  const all = key === "you" || key === "working" ? allItemsLine(deskSelection(), key, n) : "";
+  // Waiting on you and Working end with the line into All items, filtered to them (desk/all.js); `shown`, how many of
+  // those the card shows (in progress there is Working, Landing and Not at work together, #1444).
+  const all = key === "you" || key === "working" ? allItemsLine(deskSelection(), key, shown) : "";
   // Waiting on you's heading holds its order's arrow (#1437), a button of its own, so that heading is a row-button.
   const tagHtml = key === "you" ? "div" : "button", roleHtml = key === "you" ? ' role="button" tabindex="0"' : "";
   const orderHtml = key === "you" ? deskCOrderArrowHtml() : "";
