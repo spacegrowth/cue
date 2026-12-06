@@ -64,6 +64,12 @@ step_rust() {
     while IFS= read -r n; do if [ "$hung" = 1 ]; then echo "test $n has been running for over 1 seconds"; else echo "test $n ... ok"; fi; done <waits-rust
   fi
   [ "$hung" = 0 ] || hang
+  # slow-rust: a test that is slow (seconds in the file) and then passes.
+  if [ -f slow-rust ]; then
+    echo "test testing::tests::desk_x::slow has been running for over 1 seconds"
+    sleep "$(cat slow-rust)"
+    echo "test testing::tests::desk_x::slow ... ok"
+  fi
   # silent-hang: a test never ends and libtest says nothing of it (it ran on libtest's main thread, #1393).
   [ ! -f silent-hang ] || hang
   if [ -f flaky-rust ] && [ ! -f "$CALLS.flaked" ]; then
@@ -639,6 +645,10 @@ CUE_FULL_RUN_TEST_LIMIT=2 full_run --at "$AT"
 exits 1; is failed '["testing::tests::machines::hangs"]'; is steps.2.ok false; is steps.3.ok true; is steps.4.ok true
 [ $((SECONDS - T0)) -lt 60 ] || fail "the run took $((SECONDS - T0)) seconds"
 grep -qF "testing::tests::machines::hangs ran past 2 seconds and was stopped" "$RUN/logs/rust.log" || fail "the log doesn't say which test ran past its limit"
+grep -qE "^full-run: the step ran [0-9]+ seconds on the clock, [0-9]+ awake \(the test program's own time\), and 0 seconds asleep were left out$" "$RUN/logs/rust.log" || fail "the log doesn't say how long the step ran by each clock: $(tail -5 "$RUN/logs/rust.log")"
+if sysctl -n kern.waketime >/dev/null 2>&1; then
+  grep -qE "^full-run: the Mac (slept|didn't sleep) during the step" "$RUN/logs/rust.log" || fail "the log doesn't say whether the Mac slept during the step"
+fi
 grep -qxF "test testing::tests::parking::waits_its_turn ... ok" "$RUN/logs/rust.log" || fail "the test waiting behind the stopped one didn't run again"
 called "rust-skipping one hangs desk::lands::tests::it_passes testing::tests::machines::hangs "
 called "window one hangs"
@@ -660,6 +670,7 @@ printf "%s\n" testing::tests::desk_x::it_hangs testing::tests::desk_x::it_waits 
 CUE_FULL_RUN_STEP_LIMIT=3 full_run --at "$AT"
 exits 1; is failed '["testing::tests::desk_x::it_hangs"]'; is steps.2.ok false
 grep -qxF "full-run: still running when it was stopped: testing::tests::desk_x::it_hangs; 1 more waiting for their turn" "$RUN/logs/rust.log" || fail "the log doesn't name what was still running: $(tail -5 "$RUN/logs/rust.log")"
+grep -qE "^full-run: the step ran [0-9]+ seconds on the clock, [0-9]+ awake" "$RUN/logs/rust.log" || fail "the stopped step's log doesn't say how long it ran by each clock"
 # Its logs outlast the next run's: kept under the commit it ran.
 full_run --at "$BASE"
 grep -qF "still running when it was stopped" "$RUN/logs/failed-$(git -C "$REPO" rev-parse --short "$AT")/rust.log" 2>/dev/null || fail "the stopped run's log wasn't kept: $(ls "$RUN/logs")"
@@ -689,6 +700,26 @@ CUE_FULL_RUN_STEP_LIMIT=3 full_run --at "$AT"
 exits 1; is failed '["window tests"]'; is steps.4.ok false
 [ $((SECONDS - T0)) -lt 60 ] || fail "the run took $((SECONDS - T0)) seconds"
 all_stopped
+done_case
+
+start "time the Mac sleeps mid-step counts toward neither limit: a slow test that ends by itself passes"
+AT="$(commit "sleeps" 'echo 2 >slow-rust')"
+(cd "$REPO" && CUE_FULL_RUN_STEP_LIMIT=6 CUE_FULL_RUN_TEST_LIMIT=5 CUE_FULL_RUN_SLEPT_GAP=4 CUE_FULL_RUN_STEPS="$WORK/steps.sh" "$ROOT/scripts/full-run.sh" --dir "$RUN" --at "$AT" --out "$WORK/slept.json" >"$WORK/slept.out" 2>&1) &
+RUNNER=$!
+for _ in $(seq 1 100); do grep -q "^rust sleeps" "$CALLS" && break; sleep 0.1; done
+# Asleep for 10 seconds: every process of the run stands still while the clock goes on.
+ASLEEP="$(ps -axo pid=,ppid= | LC_ALL=C awk -v top="$RUNNER" '
+  function walk(p,   n, i, k) { n = split(kids[p], k, " "); for (i = 1; i <= n; i++) walk(k[i]); print p }
+  { kids[$2] = kids[$2] " " $1 }
+  END { walk(top) }')"
+# shellcheck disable=SC2086
+kill -STOP $ASLEEP
+sleep 10
+# shellcheck disable=SC2086
+kill -CONT $ASLEEP
+wait "$RUNNER"; STATUS=$?; OUT="$(cat "$WORK/slept.out")"; RESULT="$WORK/slept.json"
+exits 0; is passed true
+grep -qxF "test testing::tests::desk_x::slow ... ok" "$RUN/logs/rust.log" || fail "the slow test was stopped: $(tail -5 "$RUN/logs/rust.log")"
 done_case
 
 start "a run whose Cue quit stops mid-step, not once the step ends, when a later commit waits"
