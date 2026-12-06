@@ -397,7 +397,8 @@ fn settings_the_lead_and_the_header_name_every_choice_the_same() {
             let said_there = format!("{key_words}: {}", said(&window));
             assert!(lead.contains(&said_there), "{}/{}: Settings says {window:?}, the lead reads: {lead}", p.key, c.key);
             // A change the lead proposes says the part's name and the choice as Settings does.
-            if (p.key, c.key) == ("push", "after") {
+            // Never the lead's to pick (#1457 too): tested in lands_lead's refusal.
+            if p.key == "push" && matches!(c.key, "after" | "passed") {
                 continue;
             }
             let steps: Vec<String> = if c.key == "command" { vec!["make".into()] } else { vec![] };

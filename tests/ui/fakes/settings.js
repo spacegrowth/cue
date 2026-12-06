@@ -160,6 +160,12 @@ CueBridge.area("settings", (w) => {
             "hint": "Each finished item goes to GitHub as soon as it lands, without asking, so GitHub and your other computers stay current. Nothing there is ever overwritten."
           },
           {
+            "key": "passed",
+            "label": "Once my steps pass",
+            "help": "After your steps after landing succeed. One fails, nothing is sent.",
+            "hint": "Each finished item goes to GitHub without asking, but only once your steps after landing (an install, a deploy) have passed. If one fails, nothing is sent and the item goes back to its session with why. Nothing there is ever overwritten."
+          },
+          {
             "key": "ask",
             "label": "Ask me",
             "help": "You're asked each time.",

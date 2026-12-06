@@ -340,9 +340,9 @@ function ldfInit(m) {
  *  both crew_review (Never on Review for "commit" and "never"). */
 function ldfNow(m, key) {
   const s = m.set;
-  // On another branch (#1190) nothing runs after it lands and nothing is sent: shown so, whatever is saved.
+  // On another branch (#1190) nothing runs after it lands: shown so, whatever is saved. GitHub then sends that
+  // branch (#1457).
   if (ldfOntoOn(m) && key === "after") return "nothing";
-  if (ldfOntoOn(m) && key === "push") return "never";
   if (key === "check") return s.check === "none" ? "none" : "command";
   if (key === "after") return s.after === "nothing" ? "nothing" : s.after === "command" && m.afterMode === "deploy" ? "deploy" : "command";
   if (key === "after_when") return s.after_when || "each";
@@ -405,7 +405,7 @@ const ldfOntoCan = (m) => (m.set.where || "copy") === "copy" && m.set.how !== "p
 /** Whether model `m`'s finished work goes on another branch, named. */
 const ldfOntoOn = (m) => ldfOntoCan(m) && !!(m.set.onto || "").trim();
 /** The choices of row `key` that don't apply with finished work on another branch, each with why in a few words. */
-const ldfOntoOff = (m, key) => (!ldfOntoOn(m) ? {} : key === "after" ? { deploy: "only on main", command: "only on main" } : key === "push" ? { after: "only from main", ask: "only from main" } : {});
+const ldfOntoOff = (m, key) => (!ldfOntoOn(m) ? {} : key === "after" ? { deploy: "only on main", command: "only on main" } : key === "push" ? { passed: "only on main" } : {});
 /** Which branch finished work goes on (#1190): main, or Another branch with a box for its name. Each item still works
  *  in its own copy, cut from that branch; main isn't touched. Only where Cue lands items from copies of their own. */
 function ldfOnto(m) {
@@ -713,7 +713,7 @@ function landsUndoHtml() {
 }
 /** How far model `m`'s finished work goes beyond this Mac, as desk/plain.rs github counts it: 0 nowhere, 1 to GitHub
  *  once you say yes, 2 on its own. */
-const landsGithub = (m) => (ldfOntoOn(m) ? 0 : m.set.how === "pr" || m.set.push === "after" ? 2 : m.set.push === "ask" && m.set.how !== "owner" ? 1 : 0);
+const landsGithub = (m) => (m.set.how === "pr" || m.set.push === "after" || m.set.push === "passed" ? 2 : m.set.push === "ask" && m.set.how !== "owner" ? 1 : 0);
 /** Whether model `m`'s steps after landing deploy (desk/plain.rs deploys). */
 const landsDeploys = (set, steps) => { const o = landsOut(set, steps); return o.after === "command" && (o.after_steps || []).some((x) => /deploy/i.test(x)); };
 /** What a change sends off this Mac that it didn't before, in a sentence, else "". */

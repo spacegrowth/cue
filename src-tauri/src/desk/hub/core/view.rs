@@ -579,8 +579,15 @@ fn card_view(st: &Store, desk: &str) -> Value {
                 let m = crate::desk::model_pick::default_of(desk).to_ascii_lowercase();
                 json!({ "on": if m.is_empty() { "default".to_string() } else { m }, "of": [["default", "Default"], ["sonnet", "Sonnet"], ["opus", "Opus"]] })
             }
-            // Only where GitHub is a choice of its own: not a pull request, your own commit, or another branch.
-            "push" if onto.is_empty() && l.how != "pr" && l.how != "owner" => json!({ "on": l.push, "of": [["never", "Never"], ["ask", "Ask me"], ["after", "Always"]] }),
+            // Only where GitHub is a choice of its own: not a pull request or your own commit. On another branch that
+            // branch is sent (#1457), and nothing runs after it there, so Once my steps pass is only on main.
+            "push" if l.how != "pr" && l.how != "owner" => {
+                let mut of = vec![json!(["never", "Never"]), json!(["ask", "Ask me"]), json!(["after", "Always"])];
+                if onto.is_empty() || l.push == "passed" {
+                    of.push(json!(["passed", "Once steps pass"]));
+                }
+                json!({ "on": l.push, "of": of })
+            }
             "at_once" => json!({ "on": l.at_once.to_string(), "of": (1..=4.max(l.at_once)).map(|n| [n.to_string(), n.to_string()]).collect::<Vec<_>>() }),
             _ => Value::Null,
         }

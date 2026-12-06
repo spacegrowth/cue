@@ -281,10 +281,15 @@ pub fn plan_in(c: &Value, project: &str, place: Place, top: &str, cue_check: boo
         "owner" => "Nothing is committed: you look and commit.",
         _ => "One commit onto main, named after the item.",
     };
+    // The Desk's branch for finished work is what's pushed when it has one (#1457), never main.
+    let branch = saved.and_then(|s| s.get("onto")).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let line = if branch.is_empty() { "main".to_string() } else { branch.clone() };
     let push = match l.push {
-        "after" => "git push origin main, right after each item lands, without asking.",
-        "never" => "Never: nothing is sent; you push it yourself.",
-        _ => "git push origin main, once you say yes; you're asked each time.",
+        "after" => format!("git push origin {line}, right after each item lands, without asking. Never forced."),
+        "passed" if !branch.is_empty() => format!("git push origin {line}, right after each item lands (nothing runs after it there), without asking. Never forced."),
+        "passed" => "git push origin main, once each item's steps after landing pass, without asking; a step fails, nothing is sent. Never forced.".to_string(),
+        "never" => "Never: nothing is sent; you push it yourself.".to_string(),
+        _ => format!("git push origin {line}, once you say yes; you're asked each time."),
     };
     let push_from = if saved.and_then(|s| s.get("push")).is_some() { "this Desk's settings" } else { usual };
     let releases: Vec<String> = ways.iter().flat_map(|w| w["steps"].as_array().cloned().unwrap_or_default()).filter(|s| s["kind"] == "release").map(|s| s["name"].as_str().unwrap_or("").to_string()).collect();

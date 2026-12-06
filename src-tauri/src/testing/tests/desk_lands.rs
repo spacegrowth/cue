@@ -422,8 +422,8 @@ fn the_leads_change_to_any_desk_setting_applies_at_once() {
     let card = cards(&w).into_iter().next().expect("asked");
     assert!(card.to_string().contains(&format!("Change how work lands on {project}: send it to GitHub → ask me?")), "{card}");
     assert_eq!(card["tool_input"]["desk_lands"]["now"], "Then into the project's web branch. Nothing goes to GitHub.");
-    // Only main is ever pushed: on the web branch nothing goes to GitHub either way (#1340).
-    assert_eq!(card["tool_input"]["desk_lands"]["after"], "Then into the project's web branch. Nothing goes to GitHub.");
+    // On the Desk's own branch that branch is what's sent (#1457).
+    assert_eq!(card["tool_input"]["desk_lands"]["after"], "Then into the project's web branch, and to GitHub once you say yes.");
     assert_eq!(view(&w)["lands"]["set"]["push"], "never", "not before your yes");
     // A change saved at once while it waits is kept by its yes: only the part asked changes.
     ends(&w, &l, "LANDS: at once -> 2 | why: the user asked");

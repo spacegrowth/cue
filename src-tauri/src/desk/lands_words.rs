@@ -88,6 +88,9 @@ pub const PARTS: &[Part] = &[
         ask: "Send it to GitHub?",
         choices: &[
             c("after", "Right away", "As soon as it lands. Nothing there is ever overwritten.", "Each finished item goes to GitHub as soon as it lands, without asking, so GitHub and your other computers stay current. Nothing there is ever overwritten."),
+            // Once its steps after landing pass (#1457): its install or deploy first; a step that fails sends
+            // nothing and the item back to its session with why (desk/hub/landing/finish.rs `after_steps_failed`).
+            c("passed", "Once my steps pass", "After your steps after landing succeed. One fails, nothing is sent.", "Each finished item goes to GitHub without asking, but only once your steps after landing (an install, a deploy) have passed. If one fails, nothing is sent and the item goes back to its session with why. Nothing there is ever overwritten."),
             c("ask", "Ask me", "You're asked each time.", "You're asked first. Sending keeps GitHub and your other computers current."),
             c("never", "Never", "You push it yourself.", "Nothing is sent. GitHub and your other computers get the work only when you push it yourself."),
         ],
