@@ -829,7 +829,7 @@ impl Hub {
             let sync = self.read(|st| crate::desk::hub::landing::remote_item::resync_of(st, &sid));
             // Off this thread: typing into a terminal session waits for it to take the message.
             self.later(0, move |h| {
-                let text = match sync.map(|(desk, machine, folder)| h.desk_sync_to(&desk, &machine, &folder)) {
+                let text = match sync.map(|s| h.sync_to(&s.desk, s.repo.as_ref(), &s.machine, &s.folder)) {
                     Some(Err(e)) => format!("{text}\nNote: {e}, so the latest main there may be older than this Desk's; Cue tries again before it lands."),
                     _ => text,
                 };

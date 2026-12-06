@@ -822,13 +822,23 @@ fn short(sha: &str) -> &str {
 /// The Desk, machine and folder of the item session `sid` works on from its Desk's latest main as sent to its machine
 /// (#1020): that machine's copy of it is brought up to date again before anything more goes to `sid` (sent back, a
 /// clash to settle, a note or a tweak), as at its start, so it never catches up to an old main (#1159). None: it works
-/// on no such item.
-pub(crate) fn resync_of(st: &Store, sid: &str) -> Option<(String, String, String)> {
+/// on no such item. With it, the repository the item is routed to (#1454): that repository's main goes there, never
+/// the Desk's.
+pub(crate) fn resync_of(st: &Store, sid: &str) -> Option<Resync> {
     st.desk.items.iter().find_map(|it| {
         let r = it.remote.as_ref().filter(|r| r.base.starts_with("refs/cue/landed/"))?;
         let held = it.state == "working" && it.holder.as_ref().is_some_and(|h| h.to() == sid) && holder_has(st, it);
-        held.then(|| (it.project.clone(), r.machine.clone(), r.folder.clone()))
+        held.then(|| Resync { desk: it.project.clone(), repo: it.in_repo.clone(), machine: r.machine.clone(), folder: r.folder.clone() })
     })
+}
+
+/// What `resync_of` brings up to date: Desk `desk`'s main (or `repo`'s, for an item routed to another repository) in
+/// `folder` on `machine`.
+pub(crate) struct Resync {
+    pub desk: String,
+    pub repo: Option<crate::desk::InRepo>,
+    pub machine: String,
+    pub folder: String,
 }
 
 /// Briefs in `fx` for items its holder already works on another machine (sent back or routed to it again, #1429):

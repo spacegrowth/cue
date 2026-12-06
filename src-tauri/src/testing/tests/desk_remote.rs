@@ -423,7 +423,7 @@ fn a_machine_whose_main_has_changes_keeps_them_and_still_gets_the_latest_main_to
 }
 
 /// The Desk's lead tells item `id`'s holder something, and it's sent.
-fn note_from_lead(w: &World, id: &str) {
+pub(super) fn note_from_lead(w: &World, id: &str) {
     let project = w.hub().read(|st| st.desk.item(id).map(|i| i.project.clone())).unwrap();
     let lead = w.hub().desk_lead_sid(&project).unwrap();
     ends(w, &lead, &format!("Telling it.\nNOTE: #{id} | check the header once more"));
