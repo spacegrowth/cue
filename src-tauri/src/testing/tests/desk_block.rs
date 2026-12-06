@@ -97,10 +97,13 @@ fn a_busy_desk_of_forty_items_and_seventy_sessions_fits_in_twelve_thousand_chara
     }
     // Cold sessions holding an item stay listed; cold ones holding nothing are a count.
     assert!(b.contains("Also 35 cold sessions too big for new work, holding nothing"), "{b}");
-    for s in &sids[35..70] {
+    for s in &sids[35..55] {
         let id: String = s.chars().take(8).collect();
         assert!(b.contains(&format!("sid:{id}")), "{id} listed: {b}");
     }
+    // The 15 warm ones holding nothing: the latest 5 listed, the rest a count (#1378).
+    assert_eq!(sids[55..70].iter().filter(|s| b.contains(&format!("sid:{}", &s[..8]))).count(), 5, "{b}");
+    assert!(b.contains("Also 10 older idle sessions: not listed (SHOW: desk lists them all)."), "{b}");
     for s in &sids[..35] {
         let id: String = s.chars().take(8).collect();
         assert!(!b.contains(&format!("sid:{id}")), "{id} counted, not listed");

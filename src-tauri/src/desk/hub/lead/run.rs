@@ -914,12 +914,7 @@ fn holds_open(st: &Store, project: &str, sid: &str) -> bool {
 /// new work that holds nothing open is only counted (#818): the lead can't route new work to it (rule 17,
 /// docs/desk-routing-merged.md); warm ones, small cold ones and ones holding an item stay listed.
 fn block_routes(st: &Store, project: &str, lead: &str, out: &mut Out, now: u64) {
-    // Sessions with work (#363) get a line each; the rest of the Desk's, idle with no recent item, under their own heading.
-    let work = crate::desk::hub::core::members::with_work(st, project, now);
-    let (listed, cold): (Vec<_>, Vec<_>) = routable(st, project).into_iter()
-        .filter(|s| s.origin.session_id != lead && st.desk.on_desk(project, &s.origin.session_id))
-        .partition(|s| !cold_no_new_work(st, &s.origin.session_id, now) || holds_open(st, project, &s.origin.session_id));
-    let (on, older): (Vec<_>, Vec<_>) = listed.into_iter().partition(|s| work.contains(&s.origin.session_id));
+    let (on, older, cold) = route_groups(st, project, lead, now);
     let mut on: Vec<_> = on.into_iter().map(|s| (idle_route(st, s), s)).collect();
     on.sort_by_key(|(idle, _)| !idle);
     out.gap();
@@ -931,15 +926,53 @@ fn block_routes(st: &Store, project: &str, lead: &str, out: &mut Out, now: u64) 
     for (_, s) in on {
         out.line(format!("s|{}", s.origin.session_id), format!("- {}", route_of(st, project, s, now)));
     }
+    // Only the latest few of these (#1378): a Desk with hundreds of old sessions kept every block and every "Route it
+    // now" notice hundreds of lines long. The rest are counted; SHOW: desk tells them all (`older_routes`).
     if !older.is_empty() {
         out.heading("older", "Older, idle with no recent item:");
-        for s in older {
+        let rest = older.len().saturating_sub(OLDER_SHOWN);
+        for s in latest_first(older).into_iter().take(OLDER_SHOWN) {
             out.line(format!("s|{}", s.origin.session_id), format!("- {}", route_of(st, project, s, now)));
+        }
+        if rest > 0 {
+            out.line("older|count".into(), format!("Also {rest} older idle sessions: not listed (SHOW: desk lists them all)."));
         }
     }
     if !cold.is_empty() {
         out.line("cold|count".into(), format!("Also {} cold sessions too big for new work, holding nothing: not listed (no new work for them).", cold.len()));
     }
+}
+
+/// The Desk's sessions other than its lead, as its routes: with work (#363), the rest idle with no recent item, and
+/// those too big to wake cold that hold nothing (only counted).
+type Groups<'a> = (Vec<&'a crate::sessions::Session>, Vec<&'a crate::sessions::Session>, Vec<&'a crate::sessions::Session>);
+fn route_groups<'a>(st: &'a Store, project: &str, lead: &str, now: u64) -> Groups<'a> {
+    let work = crate::desk::hub::core::members::with_work(st, project, now);
+    let (listed, cold): (Vec<_>, Vec<_>) = routable(st, project).into_iter()
+        .filter(|s| s.origin.session_id != lead && st.desk.on_desk(project, &s.origin.session_id))
+        .partition(|s| !cold_no_new_work(st, &s.origin.session_id, now) || holds_open(st, project, &s.origin.session_id));
+    let (on, older): (Vec<_>, Vec<_>) = listed.into_iter().partition(|s| work.contains(&s.origin.session_id));
+    (on, older, cold)
+}
+
+/// How many of the Desk's older idle sessions (no recent item) its block lists by name (#1378).
+const OLDER_SHOWN: usize = 5;
+
+/// Sessions, the one active last first.
+fn latest_first(mut v: Vec<&crate::sessions::Session>) -> Vec<&crate::sessions::Session> {
+    v.sort_by_key(|s| std::cmp::Reverse(s.since_ms));
+    v
+}
+
+/// Every older idle session of `project` the block only counts, as SHOW: desk tells the lead (#1378); None when the
+/// block lists them all already.
+pub(crate) fn older_routes(st: &Store, project: &str, lead: &str, now: u64) -> Option<String> {
+    let (_, older, _) = route_groups(st, project, lead, now);
+    if older.len() <= OLDER_SHOWN {
+        return None;
+    }
+    let lines: Vec<String> = latest_first(older).into_iter().map(|s| format!("- {}", route_of(st, project, s, now))).collect();
+    Some(format!("All {} older sessions, idle with no recent item, as you asked:\n{}", lines.len(), lines.join("\n")))
 }
 
 /// The block's routes as plain lines (#995): the feed's new-item messages carry them, so a short message routes by

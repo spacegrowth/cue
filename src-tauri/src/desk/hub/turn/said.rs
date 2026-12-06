@@ -166,7 +166,7 @@ fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(Str
                 Err(no) => r.answers.push(format!("WAY: #{id} -> {way} wasn't done: {no}.")),
             }
         }
-        Line::Show { ids, desk } => show_said(st, project, r.lsid, &ids, desk, fx, &mut r.answers),
+        Line::Show { ids, desk } => show_said(st, project, r.lsid, &ids, desk, now, fx, &mut r.answers),
         Line::Rules { names } => r.answers.push(rules_said(&names)),
         other => return Some(other),
     }
@@ -271,7 +271,7 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
 /// sent at once as Cue's own message, which carries it whole: an answer like the others (#909), so the lead's chat
 /// leaves it for Activity, not another Desk's band.
 #[allow(clippy::too_many_arguments)]
-fn show_said(st: &mut Store, project: &str, lsid: &str, ids: &[String], desk: bool, fx: &mut Effects, answers: &mut Vec<String>) {
+fn show_said(st: &mut Store, project: &str, lsid: &str, ids: &[String], desk: bool, now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
     for id in ids {
         let id = st.desk.canon(id);
         match crate::desk::hub::lead::run::item_in_full(st, project, &id) {
@@ -280,6 +280,8 @@ fn show_said(st: &mut Store, project: &str, lsid: &str, ids: &[String], desk: bo
         }
     }
     if desk {
+        // The older idle sessions the block only counts (#1378), all of them.
+        answers.extend(crate::desk::hub::lead::run::older_routes(st, project, lsid, now));
         Hub::desk_block_whole_next(st, project);
         fx.tells.push((project.to_string(), "Your whole Desk block, as you asked (SHOW: desk).".to_string(), lsid.to_string(), crate::sessions::Kind::Answer));
     }

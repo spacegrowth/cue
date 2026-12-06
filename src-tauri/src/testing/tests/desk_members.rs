@@ -240,3 +240,29 @@ fn a_desk_shows_sessions_with_work_and_takes_off_one_closed_a_day() {
     assert!(members(&w, &project).contains(&d), "the lead stays");
     assert!(!asks(&w, &d).iter().any(|(_, q)| q.contains("cue-teams")), "no card asks about it: {:?}", asks(&w, &d));
 }
+
+/// A Desk with hundreds of old idle sessions (#1378): its block and the routes "Route it now" carries list the latest
+/// few and count the rest, so they stay short; SHOW: desk tells the lead them all.
+#[test]
+fn a_desk_with_300_old_sessions_keeps_its_block_short() {
+    let w = World::new();
+    let (h, project, d) = off_desk(&w);
+    w.hub().desk_set_member(&project, &h, true).unwrap();
+    for i in 0..299 {
+        super::desk::second(&w, &format!("old-{i}"));
+    }
+    let block = w.hub().desk_summary(&project, &d, false).0;
+    let (_, routes) = block.split_once("Older, idle with no recent item:\n").expect(&block);
+    assert_eq!(routes.lines().take_while(|l| l.starts_with("- ")).count(), 5, "{routes}");
+    assert!(routes.contains("Also 295 older idle sessions: not listed (SHOW: desk lists them all)."), "{routes}");
+    assert!(block.len() < 8 * 1024, "{} bytes", block.len());
+    let mut notice = String::new();
+    w.hub().read(|st| crate::desk::hub::lead::run::summary_routes(st, &project, &d, &mut notice, crate::clock::now_ms()));
+    assert!(notice.len() < 2 * 1024, "{notice}");
+
+    ends(&w, &d, "SHOW: desk");
+    let head = "All 300 older sessions, idle with no recent item, as you asked:\n";
+    let told = sent_to(&w, &d).into_iter().rev().find(|t| t.contains(head)).expect("the whole list");
+    let (_, all) = told.split_once(head).unwrap();
+    assert_eq!(all.lines().take_while(|l| l.starts_with("- ")).count(), 300, "{told}");
+}
