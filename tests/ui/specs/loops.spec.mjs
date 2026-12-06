@@ -46,6 +46,27 @@ const openLoopChat = async (page, key, sid) => {
   await page.locator(`.active-pane .lp-rec.lp-rec-top`).waitFor();
 };
 
+test("a loop that tells the Desk lead has a Checks page box: Choose… keeps the file's path from its folder, Copy template copies one, Save keeps it (#1402)", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true });
+  await openNewLoop(page);
+  // Only for a loop that tells the Desk lead.
+  await expect(page.locator("#lp-checks")).toHaveCount(0);
+  await page.locator('[data-lp-set="report:tell"]').click();
+  await expect(page.locator("#lp-checks")).toHaveValue("");
+  await page.locator("#lp-cwd").fill("/Users/me/web");
+  await cue.override("pick_file", () => "/Users/me/web/docs/checks.md");
+  await page.locator("[data-lp-checks-pick]").click();
+  await expect(page.locator("#lp-checks")).toHaveValue("docs/checks.md");
+  await expect(page.locator(".lp-form")).toContainText("Each problem goes to the Desk lead under the name of the check it breaks");
+  if (process.env.OUT) await page.locator(".lp-form").screenshot({ path: `${process.env.OUT}/checks-page.png` });
+  await page.locator("[data-lp-checks-copy]").click();
+  expect((await cue.called("copy_text")).args.text).toContain("- send-long: ");
+  await page.locator("#lp-goal").fill("Test what the page lists; change nothing");
+  await page.locator("#lp-done").fill("Every check was tried");
+  await page.locator("[data-lp-save]").click();
+  expect((await cue.called("loop_save")).args.l).toMatchObject({ report: true, checks: "docs/checks.md", cwd: "/Users/me/web" });
+});
+
 test("a loop written in the form is saved with its check and shown as a row under Not run; its page has Start and its rules", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true });
   await openNewLoop(page);

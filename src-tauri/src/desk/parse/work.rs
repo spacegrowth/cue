@@ -49,9 +49,9 @@ pub(super) fn install(body: &str) -> Option<Line> {
 }
 
 /// `LOOP: <project> | name: … | goal: … | done when: … | check: … | rounds: … | time: … | spend: … | decisions: …
-/// | report: yes` (#583): None without a project.
+/// | report: yes | checks: <page>` (#583, #1402): None without a project.
 fn loop_line(body: &str) -> Option<Line> {
-    const LABELS: [&str; 10] = ["name", "goal", "done when", "check", "rounds", "time", "spend", "decisions", "folder", "report"];
+    const LABELS: [&str; 11] = ["name", "goal", "done when", "check", "rounds", "time", "spend", "decisions", "folder", "report", "checks"];
     let ps = parts(body);
     let project = ps.first()?.trim_matches(['`', '*', '"']).trim();
     if project.is_empty() || project.contains(':') {
@@ -82,6 +82,7 @@ fn loop_line(body: &str) -> Option<Line> {
         decisions: if ["one-way", "every", "none"].contains(&decisions.as_str()) { decisions } else { String::new() },
         folder: said("folder").trim_matches('`').to_string(),
         report: ["yes", "true", "on", "tell", "report", "report only"].contains(&said("report").to_ascii_lowercase().trim_end_matches('.')),
+        checks: said("checks").trim_matches('`').to_string(),
     }))
 }
 

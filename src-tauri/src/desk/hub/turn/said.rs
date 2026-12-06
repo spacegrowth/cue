@@ -416,6 +416,10 @@ fn loop_said(st: &mut Store, project: &str, by: &By, d: crate::desk::parse::Loop
         draft["report"] = Value::Bool(true);
         // The Desk whose lead drafted it, which hears what it finds (#994): a project can have several Desks.
         draft["desk"] = Value::from(project);
+        // Its checks page: each problem it finds comes under a check's name (#1402).
+        if !d.checks.is_empty() {
+            draft["checks"] = Value::from(d.checks.as_str());
+        }
     }
     // Said again in a later reply: the card is there already.
     if st.desk.decisions.iter().any(|x| x.project == project && x.act == "loop" && x.draft.as_ref() == Some(&draft)) {

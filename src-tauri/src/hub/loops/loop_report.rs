@@ -119,6 +119,14 @@ impl Hub {
 /// where and the fix, which Cue folds under that line. Read back by `finding`.
 pub(super) const FOUND_FORMAT: &str = "FOUND: <high, medium or low> | <what's wrong, in plain words anyone can read, under 12 words, no file names or code> | where: <file, page, test or command> | fix: <what would fix it>\n(A FOUND line is one problem only: never a heading, a list's title or a summary.)";
 
+/// `FOUND_FORMAT` for run `run`: with a checks page (#1402), each line also names the check it breaks.
+pub(super) fn found_format(run: &Run) -> String {
+    if run.checks.is_empty() {
+        return FOUND_FORMAT.to_string();
+    }
+    FOUND_FORMAT.replacen("| fix: <what would fix it>", "| fix: <what would fix it> | check: <its check's name on the checks page, or new>", 1)
+}
+
 /// Round 1 of a run that only reports: the goal, and that it tests, changes nothing and writes a FOUND line per problem.
 pub(super) fn first_message(run: &Run) -> String {
     let check = if run.check_cmd.is_empty() {
@@ -127,9 +135,10 @@ pub(super) fn first_message(run: &Run) -> String {
         format!(" When you end your turn, Cue also runs `{}` in {} itself, and reports what it says failed beside your lines.", run.check_cmd, run.cwd)
     };
     let mut text = format!(
-        "{}\n\nThis is a loop Cue runs, in {}, to find problems and report them, not to fix them. Do the testing the goal asks for. Don't fix anything and don't change files: no edits, no new files, no commits. For each problem you find, write a line of its own:\n{FOUND_FORMAT}\nThen end your turn.{check} Cue sends what was found to the Desk lead, who decides what to do about it.",
-        run.goal, run.cwd, FOUND_FORMAT = FOUND_FORMAT
+        "{}\n\nThis is a loop Cue runs, in {}, to find problems and report them, not to fix them. Do the testing the goal asks for. Don't fix anything and don't change files: no edits, no new files, no commits. For each problem you find, write a line of its own:\n{}\nThen end your turn.{check} Cue sends what was found to the Desk lead, who decides what to do about it.",
+        run.goal, run.cwd, found_format(run)
     );
+    text.push_str(&super::loop_checks::lead_words(&run.cwd, &run.checks));
     text.push_str(&full_run_words(&run.cwd));
     text.push_str("\n\n");
     text.push_str(ASK_RULE);
@@ -192,7 +201,7 @@ pub(super) fn stopped_message(run: &Run, found: &[String]) -> String {
         text.push_str(" It hadn't written a FOUND line by then, so nothing it was asked to test is known to pass or fail.");
     } else {
         text.push_str(&format!(" These are the problems it found by then, not a full pass{}. Add, update or drop items as you see fit; it doesn't fix them.{}\n\n", how_bad(found), loop_tag(run)));
-        text.push_str(&found_list(found));
+        text.push_str(&found_under_checks(run, found));
     }
     text
 }
@@ -308,6 +317,37 @@ fn found_list(found: &[String]) -> String {
         .join("\n")
 }
 
+/// `found` as the Desk lead reads it for run `run`: with no checks page, `found_list`; with one (#1402), each problem
+/// under its check's name, in the page's order, then those under "new" (a name the page doesn't have, or none).
+fn found_under_checks(run: &Run, found: &[String]) -> String {
+    use super::loop_checks::{check_of, read, NEW};
+    if run.checks.is_empty() {
+        return found_list(found);
+    }
+    let (at, known) = read(&run.cwd, &run.checks);
+    let (names, note) = match known {
+        Ok(n) => (n, format!("Each problem is under the check it breaks, from the checks page {at}; those under \"{NEW}\" match no check on it, and may be checks to add.")),
+        Err(why) => (vec![], format!("The checks page is {at}, but Cue {why}, so every problem is under \"{NEW}\".")),
+    };
+    let mut groups: Vec<(String, Vec<String>)> = vec![];
+    for f in found {
+        let mut parts = finding(f);
+        let check = check_of(&mut parts, &names);
+        let line = std::iter::once(if parts.sev.is_empty() { String::new() } else { parts.sev.to_string() }).chain(std::iter::once(parts.title)).chain(parts.more).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" | ");
+        match groups.iter_mut().find(|(c, _)| *c == check) {
+            Some((_, g)) => g.push(line),
+            None => groups.push((check, vec![line])),
+        }
+    }
+    let rank = |c: &str| names.iter().position(|n| n == c).unwrap_or(usize::MAX);
+    groups.sort_by_key(|(c, _)| rank(c));
+    let mut text = note;
+    for (check, list) in groups {
+        text.push_str(&format!("\n\n**{check}**\n{}", found_list(&list)));
+    }
+    text
+}
+
 /// What the Desk lead is told: which loop, what it found, and (its check failed) the failing tests, the end of the
 /// output and the HEAD it ran on.
 pub(super) fn report_message(run: &Run, found: &[String], failed: Option<&crate::loop_check::Checked>, head: &str) -> String {
@@ -315,7 +355,7 @@ pub(super) fn report_message(run: &Run, found: &[String], failed: Option<&crate:
     let mut text = format!("{} {what}. Add, update or drop items as you see fit; it doesn't fix them.{}", header(run), loop_tag(run));
     if !found.is_empty() {
         text.push_str("\n\n");
-        text.push_str(&found_list(found));
+        text.push_str(&found_under_checks(run, found));
     }
     if let Some(c) = failed {
         let exit = c.exit.map_or("it was ended".to_string(), |e| format!("exit {e}"));
@@ -352,6 +392,37 @@ mod tests {
         let found = vec!["low | Search drops a letter | where: board".to_string(), "high | Login breaks | where: src/login.rs | fix: x".to_string(), "free form".to_string()];
         assert_eq!(how_bad(&found), ": 1 high, 1 low, 1 not rated");
         assert_eq!(found_list(&found), "- Login breaks (high)\n  where: src/login.rs · fix: x\n- Search drops a letter (low)\n  where: board\n- free form");
+    }
+
+    #[test]
+    fn with_a_checks_page_each_problem_is_told_under_its_checks_name_or_new() {
+        let dir = std::env::temp_dir().join(format!("cue-report-checks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("checks.md"), "- send-long: a long message is read\n- lead-chat: no message twice\n").unwrap();
+        let cwd = dir.to_string_lossy().to_string();
+        let found = vec![
+            "low | Search drops a letter | where: board | check: search".to_string(),
+            "high | Long messages are never read | where: send log | fix: x | check: send-long".to_string(),
+            "medium | A reply shows twice | check: lead-chat".to_string(),
+            "low | Long ones are slow | check: send-long".to_string(),
+        ];
+        let run = Run { id: "r7".into(), goal: "Sweep".into(), report: true, cwd: cwd.clone(), checks: "checks.md".into(), ..Default::default() };
+        let text = report_message(&run, &found, None, "");
+        let page = dir.join("checks.md").display().to_string();
+        let want = format!("Each problem is under the check it breaks, from the checks page {page}; those under \"new\" match no check on it, and may be checks to add.\n\n**send-long**\n- Long messages are never read (high)\n  where: send log · fix: x\n- Long ones are slow (low)\n\n**lead-chat**\n- A reply shows twice (medium)\n\n**new**\n- Search drops a letter (low)\n  where: board");
+        assert!(text.ends_with(&want), "{text}");
+        // Its lead is told the page and its names, and to name a check on each line.
+        let first = first_message(&run);
+        assert!(first.contains("| check: <its check's name on the checks page, or new>") && first.contains("one of: send-long, lead-chat."), "{first}");
+        // A page that's gone: every problem is new, and the lead is told why.
+        let gone = Run { checks: "gone.md".into(), ..run.clone() };
+        let text = report_message(&gone, &found[..1], None, "");
+        assert!(text.contains("but Cue couldn't read it") && text.ends_with("**new**\n- Search drops a letter (low)\n  where: board"), "{text}");
+        // No page: as before.
+        let none = Run { checks: String::new(), ..run };
+        assert!(report_message(&none, &found[..1], None, "").ends_with("\n\n- Search drops a letter (low)\n  where: board · check: search"));
+        assert!(!first_message(&none).contains("check:"));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

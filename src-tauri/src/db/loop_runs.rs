@@ -169,6 +169,9 @@ pub struct Run {
     /// The loop's "when something fails" as it was when started (More `report`): true, it finds and reports to the
     /// Desk lead, never fixes, reviews or commits.
     pub report: bool,
+    /// Its loop's checks page as it was when started (More `checks`): "" none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub checks: String,
     /// While its lead's turn is under way: the background command it has been waiting on longest, in its own words
     /// ("cargo test"), and when that started; "" and 0 otherwise. Set as runs are read for the window
     /// (hub/loops/runner.rs `loop_runs`), from what Claude Code says it runs (hub/loops/loop_jobs.rs).

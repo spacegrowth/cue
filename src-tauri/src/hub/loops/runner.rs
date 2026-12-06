@@ -75,6 +75,8 @@ impl Hub {
             alone: l.more.alone.clone(), asks: l.more.asks.clone(), notes: db::notes(&l.id),
             // It finds and reports to the Desk lead, never fixes (loop_report.rs).
             report: l.more.report,
+            // Its checks page: each problem it finds is reported under one of its checks (loop_checks.rs).
+            checks: if l.more.report { l.more.checks.trim().to_string() } else { String::new() },
             // It keeps per-round work time and spend, and its waits on you (db `Run.books`).
             books: 1,
             own_kept: true,
@@ -506,7 +508,7 @@ pub(super) fn carry_on(run: &Run) -> String {
 /// once it has tested and written what it found, having changed nothing.
 pub(super) fn end_turn(run: &Run) -> String {
     if run.report {
-        format!("Carry on testing; don't fix or change anything. Write a line of its own for each problem:\n{}\nThen end your turn.", super::loop_report::FOUND_FORMAT)
+        format!("Carry on testing; don't fix or change anything. Write a line of its own for each problem:\n{}\nThen end your turn.", super::loop_report::found_format(run))
     } else {
         format!("End your turn when you think {}.", passes(run))
     }

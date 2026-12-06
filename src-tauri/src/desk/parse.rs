@@ -149,6 +149,8 @@ pub struct LoopDraft {
     /// `report: yes`: it only tests and tells the Desk lead what fails, changing nothing (loop_report.rs); with no
     /// check it starts testing at once, never asking for one.
     pub report: bool,
+    /// `checks: docs/checks.md`: a report loop's checks page (#1402), "" none.
+    pub checks: String,
 }
 
 /// The Desk lines in `text`, in order. A message's words (TO LEAD, NOTE, ANSWER, TELL DESK, TELL DESKS) go on over
