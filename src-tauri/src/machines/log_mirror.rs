@@ -242,10 +242,12 @@ fn start(m: &Machine, remote: &str, path: &PathBuf) -> Result<Copier, String> {
 /// finds out (thousands were left to launchd that way, a few days' worth). So the `tail` runs beside a `cat` of the
 /// input Cue holds open, which ends when that input closes (the copy ended, Cue quit or crashed, or the connection
 /// went), and the `tail` is ended with it; a hangup or kill of the script ends it too (the `cat` waited on, not run in
-/// front: a shell holds a signal's trap until what runs in front ends).
+/// front: a shell holds a signal's trap until what runs in front ends). The `cat` reads that input through a copy of
+/// it (fd 3): dash, the `sh` of Ubuntu and Debian, gives whatever runs in the background /dev/null as its input
+/// before `<&0` is applied, so a `cat <&0 &` there read nothing and ended at once, and the copy with it (#1431).
 fn follow_script(remote: &str, from: u64) -> String {
     format!(
-        "{MARK}\ntail -c +{from} -F {} </dev/null & t=$!\ncat <&0 >/dev/null & c=$!\ntrap 'kill $t $c 2>/dev/null' EXIT\ntrap 'exit 0' HUP INT TERM PIPE\nwait $c\n",
+        "{MARK}\nexec 3<&0\ntail -c +{from} -F {} </dev/null 3<&- & t=$!\ncat <&3 >/dev/null & c=$!\nexec 3<&-\ntrap 'kill $t $c 2>/dev/null' EXIT\ntrap 'exit 0' HUP INT TERM PIPE\nwait $c\n",
         machines::shq(remote)
     )
 }
@@ -407,13 +409,33 @@ mod tests {
     /// connection goes, only its input closed): the `tail` ends with it instead of being left to launchd.
     #[test]
     fn a_copy_on_the_machine_ends_its_tail_when_the_connection_goes() {
+        a_copy_follows_while_connected_and_ends_with_the_connection("/bin/sh");
+    }
+
+    /// #1431: the same under dash, the `sh` of Ubuntu and Debian, which gives a background command /dev/null as its
+    /// input: the copy keeps going for as long as the connection is there, and ends when it goes.
+    #[test]
+    fn a_copy_on_an_ubuntu_machine_keeps_going_while_connected() {
+        if !Path::new("/bin/dash").exists() {
+            eprintln!("no /bin/dash here: skipped");
+            return;
+        }
+        a_copy_follows_while_connected_and_ends_with_the_connection("/bin/dash");
+    }
+
+    fn a_copy_follows_while_connected_and_ends_with_the_connection(shell: &str) {
         use std::process::{Command, Stdio};
-        let dir = scratch("drop");
+        let dir = scratch(&format!("drop-{}", shell.rsplit('/').next().unwrap()));
         let (remote, out) = (dir.join("there.output"), dir.join("here.output"));
         std::fs::write(&remote, "one\n").unwrap();
-        let mut sh = Command::new("/bin/sh").args(["-c", &follow_script(remote.to_str().unwrap(), 1)]).stdin(Stdio::piped()).stdout(std::fs::File::create(&out).unwrap()).spawn().unwrap();
+        let mut sh = Command::new(shell).args(["-c", &follow_script(remote.to_str().unwrap(), 1)]).stdin(Stdio::piped()).stdout(std::fs::File::create(&out).unwrap()).spawn().unwrap();
         until_text(&out, "one\n");
         assert_eq!(tails_of(&remote).len(), 1, "it follows the file while connected");
+        // Still connected a while later, and copying what's written since.
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(sh.try_wait().unwrap().is_none(), "{shell}: the copy ended while still connected");
+        std::io::Write::write_all(&mut std::fs::OpenOptions::new().append(true).open(&remote).unwrap(), b"two\n").unwrap();
+        until_text(&out, "one\ntwo\n");
         // The connection drops (or Cue ends the copy): sshd closes the script's input, and that's all.
         drop(sh.stdin.take());
         until_no_tail(&remote, "connection gone");
@@ -422,7 +444,7 @@ mod tests {
         // Hung up or ended instead (a server that does signal): the same.
         let remote2 = dir.join("there2.output");
         std::fs::write(&remote2, "x\n").unwrap();
-        let mut sh = Command::new("/bin/sh").args(["-c", &follow_script(remote2.to_str().unwrap(), 1)]).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+        let mut sh = Command::new(shell).args(["-c", &follow_script(remote2.to_str().unwrap(), 1)]).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
         let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while tails_of(&remote2).is_empty() {
             assert!(std::time::Instant::now() < end, "never started");
