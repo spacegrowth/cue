@@ -240,6 +240,7 @@ full_run --at "$C2" --since "$BASE"
 exits 1; is failed '["code check","#1238 desk_e2e::bug_1238_it_holds"]'; is steps.5.failed '["#1238 desk_e2e::bug_1238_it_holds"]'
 grep -qF "check: a lock taken" <<<"$(field tail)" || fail "the tail isn't the first failing step's log"
 called "desk-e2e one: a check breaks"
+is culprit.commit "\"$C2\""; is culprits.0.commit "\"$C1\""; is culprits.0.failed '["code check"]'; is culprits.1.failed '["#1238 desk_e2e::bug_1238_it_holds"]'
 done_case
 
 start "a desk e2e check that passes when run once more fails only sometimes: flaky, blamed on no commit"
@@ -337,6 +338,31 @@ is culprit.commit "\"$C3\""; is culprit.subject '"three: a Rust test breaks"'
 grep -qF "already failing before this batch and blamed on no commit: tests/box.test.js" <<<"$(field culprit_note)" || fail "the note doesn't name what failed before"
 called "node one: a node test broken from the start tests/box.test.js"; not_called "node two tests/box.test.js"; not_called "node three"
 called "rust two desk::lands::tests::new_one"
+done_case
+
+start "two things broken by two commits are each blamed on the first commit where it fails, not both on the older (#1381)"
+C1="$(commit "one: a node test breaks (#10)" 'echo tests/box.test.js >broken-node')"
+C2="$(commit "two" 'echo b >b')"
+C3="$(commit "three: a Rust test breaks too (#12)" 'echo desk::lands::tests::new_one >broken-rust')"
+C4="$(commit "four" 'echo d >d')"
+full_run --at "$C4" --since "$BASE"
+exits 1; is failed '["desk::lands::tests::new_one","tests/box.test.js"]'
+is culprit.commit "\"$C3\""; is culprit.subject '"three: a Rust test breaks too (#12)"'
+is culprits "[{\"commit\":\"$C1\",\"subject\":\"one: a node test breaks (#10)\",\"failed\":[\"tests/box.test.js\"]},{\"commit\":\"$C3\",\"subject\":\"three: a Rust test breaks too (#12)\",\"failed\":[\"desk::lands::tests::new_one\"]}]"
+grep -qF "each thing that failed is blamed on the first commit since --since where it fails" <<<"$(field culprit_note)" || fail "the note doesn't say each is blamed on its own"
+# One halving at c2 splits them: the node test fails there, the Rust test passes; each is then searched in its half.
+called "rust two desk::lands::tests::new_one"; called "node two tests/box.test.js"
+called "rust three: a Rust test breaks too (#12) desk::lands::tests::new_one"; called "node one: a node test breaks (#10) tests/box.test.js"
+not_called "rust one: a node test breaks"; not_called "node three"
+done_case
+
+start "a single culprit lists what it broke in culprits too"
+C1="$(commit "one: breaks two tests" 'printf "a::one\na::two\n" >broken-rust')"
+C2="$(commit "two" 'echo b >b')"
+full_run --at "$C2" --since "$BASE"
+exits 1; is culprit.commit "\"$C1\""
+is culprits "[{\"commit\":\"$C1\",\"subject\":\"one: breaks two tests\",\"failed\":[\"a::one\",\"a::two\"]}]"
+is culprit_note '"the first commit since --since where what failed fails"'
 done_case
 
 start "what passes when run once more fails only sometimes: listed as flaky, blamed on no commit"

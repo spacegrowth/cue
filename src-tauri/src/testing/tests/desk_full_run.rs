@@ -6,7 +6,7 @@ use super::desk_commit::{ends, item, routed_with};
 use super::desk_finish::{as_this_cue, Fake};
 use super::desk_spec_copies::{another, copy_of, head, lead_of, sent_to};
 use crate::desk::hub::landing::full_run::last_passed;
-use crate::desk::hub::landing::full_run_kit::{set_fake, Culprit, FullRunAsk, FullRunEnd, FullRunResult, FullRunner};
+use crate::desk::hub::landing::full_run_kit::{set_fake, Culprit, FullRunAsk, FullRunEnd, FullRunResult, FullRunner, Traced};
 use crate::testing::World;
 use serde_json::json;
 use std::path::PathBuf;
@@ -261,6 +261,51 @@ fn a_failure_traced_to_an_items_commit_opens_that_item_again_and_leaves_the_othe
     assert_eq!(last_passed(&runner.asks()[0].repo).as_deref(), Some(runner.asks()[0].at.as_str()), "what passed before still did");
     looks(&w);
     assert_eq!(runner.asks().len(), 2, "not run again on the same commit");
+}
+
+/// A failed run whose tests were each traced to their own commit (#1381): `traced` is (commit, subject, what it broke).
+fn failed_each(traced: &[(&str, &str, &[&str])]) -> FullRunEnd {
+    let culprits: Vec<Traced> = traced.iter().map(|(c, s, f)| Traced { commit: c.to_string(), subject: s.to_string(), failed: f.iter().map(|n| n.to_string()).collect() }).collect();
+    let failed = culprits.iter().flat_map(|t| t.failed.clone()).collect();
+    let culprit = culprits.last().map(Traced::culprit);
+    FullRunEnd::Result(FullRunResult { passed: false, failed, culprit, culprits, tail: Some("assertion failed".into()), ..Default::default() })
+}
+
+#[test]
+fn each_failing_test_reopens_the_item_whose_commit_broke_it_not_only_the_older_one() {
+    let w = World::new();
+    let (runner, dir, project, id, h, _) = in_cue_passed(&w);
+    let at_a = lands(&w, &dir, &project, "Header jumps", &id, &h, "a.txt");
+    let (b, bh, at_b) = one_more(&w, &dir, &project, "Footer", "b.txt");
+    runner.ends_with(passed());
+    looks(&w);
+    // As before #1381: the run blamed only the older commit, Header's, for everything; Header went back to work.
+    runner.ends_with(failed(Some(Culprit { commit: at_a.clone(), subject: format!("Header jumps (#{id})") }), None));
+    looks(&w);
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "working", "{}", item(&w, &project, "Header jumps"));
+    assert_ne!(item(&w, &project, "Footer")["state"], "working", "{}", item(&w, &project, "Footer"));
+    w.hub().write(|st| st.desk.item_mut(&id).unwrap().state = "done".into());
+    // The next run traces each test to the first commit where it fails: the header test to Header's, the rail test
+    // to Footer's. Footer is opened again for its own test; Header, already sent back for its commit, isn't.
+    std::fs::write(dir.join("yours.txt"), "yours\n").unwrap();
+    super::team::git(&dir, &["add", "-f", "yours.txt"]);
+    super::team::git(&dir, &["commit", "-qm", "Yours"]);
+    looks(&w);
+    let (n_a, n_b) = (sent_to(&w, &h).len(), sent_to(&w, &bh).len());
+    runner.ends_with(failed_each(&[(&at_a, &format!("Header jumps (#{id})"), &["hub::tests::header_stays"]), (&at_b, &format!("Footer (#{b})"), &["tests/rail.test.js"])]));
+    looks(&w);
+    assert_eq!(item(&w, &project, "Footer")["state"], "working", "Footer broke the rail test: {}", item(&w, &project, "Footer"));
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "done", "not twice for one commit");
+    let heard = sent_to(&w, &bh)[n_b..].join("\n");
+    assert!(heard.contains(&format!("Desk item #{b} (Footer) is open again: the full run of main failed after it landed (tests/rail.test.js).")), "only its own test: {heard}");
+    assert!(!sent_to(&w, &h)[n_a..].iter().any(|t| t.contains("open again")), "{:?}", &sent_to(&w, &h)[n_a..]);
+    let line = told(&w, &project);
+    assert!(line.contains(&format!("Commit {} (Header jumps (#{id})) broke hub::tests::header_stays: #{id} was already sent back for that commit", &at_a[..7])), "{line}");
+    assert!(line.contains(&format!("Commit {} (Footer (#{b})) broke tests/rail.test.js: #{b} is open again with its holder", &at_b[..7])), "{line}");
+    // Main stays shut to all but what mends it: the newer item first, the older too.
+    let repo = runner.asks()[0].repo.clone();
+    let shut = crate::desk::hub::landing::main_closed::closed_by(&crate::desk::hub::landing::full_run_kit::load_known(&repo).unwrap(), |_| false).expect("shut");
+    assert_eq!(shut.fixers, vec![b.clone(), id.clone()], "{shut:?}");
 }
 
 #[test]

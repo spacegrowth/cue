@@ -35,6 +35,23 @@ pub(crate) struct Culprit {
     pub subject: String,
 }
 
+/// A commit a failed run was traced to, with the names of its `failed` that first fail there.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Traced {
+    #[serde(default)]
+    pub commit: String,
+    #[serde(default)]
+    pub subject: String,
+    #[serde(default)]
+    pub failed: Vec<String>,
+}
+
+impl Traced {
+    pub(crate) fn culprit(&self) -> Culprit {
+        Culprit { commit: self.commit.clone(), subject: self.subject.clone() }
+    }
+}
+
 /// What a run found, as its result file says (the fields Cue acts on, and those a session reads in `result_file()`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct FullRunResult {
@@ -44,8 +61,13 @@ pub(crate) struct FullRunResult {
     pub passed: bool,
     #[serde(default)]
     pub failed: Vec<String>,
+    /// The newest of `culprits`: the commit that broke main last.
     #[serde(default)]
     pub culprit: Option<Culprit>,
+    /// Every commit the run's failures were traced to, oldest first, each with what it broke (#1381): each failing
+    /// test is blamed on the first commit where it fails. Empty from a script older than that: `culprit` broke all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub culprits: Vec<Traced>,
     #[serde(default)]
     pub culprit_note: Option<String>,
     #[serde(default)]
@@ -88,6 +110,15 @@ impl FullRunResult {
     /// The first failed step's log ("" for none): where the whole of what failed is. A skipped or advisory step's isn't.
     pub(crate) fn failed_log(&self) -> &str {
         self.steps.iter().find(|s| !s.ok && !s.advisory && !s.skipped && !s.log.is_empty()).map_or("", |s| s.log.as_str())
+    }
+
+    /// Every commit its failures were traced to, oldest first, each with what it broke: `culprits`, or from a result
+    /// without them, `culprit` with all of `failed`.
+    pub(crate) fn traced(&self) -> Vec<Traced> {
+        if !self.culprits.is_empty() {
+            return self.culprits.iter().filter(|t| !t.commit.is_empty()).cloned().collect();
+        }
+        self.culprit.iter().filter(|c| !c.commit.is_empty()).map(|c| Traced { commit: c.commit.clone(), subject: c.subject.clone(), failed: self.failed.clone() }).collect()
     }
 }
 
@@ -311,6 +342,7 @@ pub(crate) fn result_summary(repo: &str, s: &FullRunState, now: u64) -> serde_js
             "failed": r.failed,
             "flaky": r.flaky,
             "culprit": r.culprit.as_ref().filter(|c| !c.commit.is_empty()),
+            "culprits": r.culprits,
             "culprit_note": r.culprit_note,
             "steps": r.steps.iter().map(step_summary).collect::<Vec<_>>(),
             "tail": r.tail,
@@ -318,7 +350,7 @@ pub(crate) fn result_summary(repo: &str, s: &FullRunState, now: u64) -> serde_js
     });
     let running = s.running.as_ref().map(|r| json!({ "commit": r.at, "since": if r.since.is_empty() { None } else { Some(&r.since) }, "began": when(r.began) }));
     json!({
-        "about": "Cue's last full run of every test of this project, in a clean copy, after each landing on the main line. Read-only: Cue rewrites it. `latest` is the last run that finished; `failed` names Rust tests, node test files, window spec files or a step; `flaky` are those that passed when run once more; `culprit` is the commit that broke the rest (null with `culprit_note` saying why). The desk e2e step fails the run as any step does (its checks in `failed` as \"#<bug> <test>\"); its own `failed` and `note` say what it found, and `skipped` means it couldn't run (no Docker), which doesn't fail the run. Compare `latest.commit` and `running.commit` with the main line's head: a newer head hasn't finished a run yet.",
+        "about": "Cue's last full run of every test of this project, in a clean copy, after each landing on the main line. Read-only: Cue rewrites it. `latest` is the last run that finished; `failed` names Rust tests, node test files, window spec files or a step; `flaky` are those that passed when run once more; `culprit` is the newest commit that broke something (null with `culprit_note` saying why), and `culprits` each commit that did, with what of `failed` it broke: every failing test is blamed on the first commit where it fails. The desk e2e step fails the run as any step does (its checks in `failed` as \"#<bug> <test>\"); its own `failed` and `note` say what it found, and `skipped` means it couldn't run (no Docker), which doesn't fail the run. Compare `latest.commit` and `running.commit` with the main line's head: a newer head hasn't finished a run yet.",
         "repo": repo,
         "written": utc(now),
         "last_passed": last_passed,

@@ -37,7 +37,9 @@ pub(crate) fn closed_by(s: &FullRunState, docs_only: impl Fn(&str) -> bool) -> O
         return None;
     }
     let mut fixers: Vec<String> = Some(s.held_item.clone()).filter(|h| !h.is_empty()).into_iter().collect();
-    for id in kit::ids_in(res.culprit.iter().map(|c| c.subject.as_str())) {
+    // Every item a failure was traced to mends its part (#1381), the newest first.
+    let traced = res.traced();
+    for id in kit::ids_in(traced.iter().rev().map(|c| c.subject.as_str())) {
         if !fixers.contains(&id) {
             fixers.push(id);
         }
@@ -50,7 +52,8 @@ pub(crate) fn shuts(res: &kit::FullRunResult, docs_only: &dyn Fn(&str) -> bool) 
     if res.passed {
         return false;
     }
-    if res.culprit.as_ref().is_some_and(|c| !c.commit.is_empty() && docs_only(&c.commit)) {
+    let traced = res.traced();
+    if !traced.is_empty() && traced.iter().all(|c| docs_only(&c.commit)) {
         return false;
     }
     // Nothing named (its build or a whole step failed without names): it failed all the same.

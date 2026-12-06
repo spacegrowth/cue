@@ -43,7 +43,9 @@
 # With --since, when something failed: what failed is first run once more at <commit>. What passes that time fails
 # only sometimes: it is listed in `flaky` and blamed on no commit. For what still fails, the first-parent commits of
 # since..at are searched by halving, in the same copy, running only that (those Rust tests, those node test files,
-# those specs, or that step); the first commit where it fails is the culprit. A node test file or spec that isn't in
+# those specs, or that step). Each thing that failed is searched on its own (#1381): the first commit where it fails
+# is its culprit, so two things broken by two commits are each blamed on their own one, never both on the older. One
+# search covers them all while they agree, and splits where they don't. A node test file or spec that isn't in
 # a commit doesn't fail there (so one added failing is blamed on the commit that added it), as a Rust test's name
 # that matches no test doesn't. Failing at <since> itself: no culprit, it failed before this batch. A search that ends
 # on a commit that changed only documents: no culprit either, what failed fails only sometimes. The copy is put
@@ -59,7 +61,8 @@
 #                   app e2e's has failed (the journeys that failed), note and skipped the same way
 #   failed          names: Rust tests, node test files, spec files, desk e2e checks ("#<bug> <test's name>"), or a
 #                   step's name when it names nothing
-#   culprit         {commit, subject}, or null
+#   culprit         {commit, subject} of the newest culprit (the one that broke main last), or null
+#   culprits        [{commit, subject, failed}] every culprit, oldest first, with the names of `failed` it broke
 #   culprit_note    why there is no culprit, or what else to know about it
 #   flaky           the names of `failed` that passed when run once more: they fail only sometimes
 #   tail            the last 60 lines of the first failing step's log
@@ -576,6 +579,7 @@ run_app_e2e() {
 }
 
 FLAKY=()           # what failed and then passed when run once more
+CULPRITS=""        # every culprit found, as JSON objects joined by commas (see find_culprit)
 write_result() {  # passed culprit-json note
   local failed="" flaky="" n tail=""
   for n in ${FAILED[@]+"${FAILED[@]}"}; do failed="$failed${failed:+,}$(json "$n")"; done
@@ -583,8 +587,8 @@ write_result() {  # passed culprit-json note
   [ -z "$FIRST_FAILED_LOG" ] || tail="$(tail -n 60 "$FIRST_FAILED_LOG" 2>/dev/null)"
   local since=null; [ -z "$SINCE_FULL" ] || since="$(json "$SINCE_FULL")"
   mkdir -p "$(dirname "$OUT")"
-  printf '{"at":%s,"since":%s,"passed":%s,"started":%s,"ended":%s,"steps":[%s],"failed":[%s],"culprit":%s,"culprit_note":%s,"flaky":[%s],"tail":%s}\n' \
-    "$(json "$AT_FULL")" "$since" "$1" "$STARTED" "$(now_ms)" "$STEPS_JSON" "$failed" "$2" "$(json "$3")" "$flaky" "$(json "$tail")" >"$OUT.tmp" \
+  printf '{"at":%s,"since":%s,"passed":%s,"started":%s,"ended":%s,"steps":[%s],"failed":[%s],"culprit":%s,"culprits":[%s],"culprit_note":%s,"flaky":[%s],"tail":%s}\n' \
+    "$(json "$AT_FULL")" "$since" "$1" "$STARTED" "$(now_ms)" "$STEPS_JSON" "$failed" "$2" "$CULPRITS" "$(json "$3")" "$flaky" "$(json "$tail")" >"$OUT.tmp" \
     && mv -f "$OUT.tmp" "$OUT"
 }
 
@@ -651,24 +655,72 @@ in_commit() {
   git -C "$REPO" ls-tree -r --name-only "$1" | awk -v n="$2" '$0 == n || (length($0) > length(n) && substr($0, length($0) - length(n)) == "/" n) { f = 1 } END { exit !f }'
 }
 
-# Only what failed, run again in the copy at commit `$1`. 0: it fails there. 1: it passes. 2: the copy couldn't be
-# put there. A node test file or a spec the commit doesn't have isn't run and doesn't fail there (run all the same,
-# its runner would say there is no such test and fail); a Rust test's name that matches no test passes by itself.
-fails_at() {
-  local short log bad=0 s n node=() spec=()
-  short="$(git -C "$REPO" rev-parse --short "$1")"
-  log="$LOGS/find-$short"
+# What failed, as lines "<kind><tab><name>" (kind: s a step, r a Rust test, n a node test file, w a spec, d a desk
+# e2e check), so a search can carry some of it apart from the rest (#1381).
+TAB=$'\t'
+tagged() {
+  local n
+  for n in ${F_STEPS[@]+"${F_STEPS[@]}"}; do printf 's\t%s\n' "$n"; done
+  for n in ${F_RUST[@]+"${F_RUST[@]}"}; do printf 'r\t%s\n' "$n"; done
+  for n in ${F_NODE[@]+"${F_NODE[@]}"}; do printf 'n\t%s\n' "$n"; done
+  for n in ${F_SPEC[@]+"${F_SPEC[@]}"}; do printf 'w\t%s\n' "$n"; done
+  for n in ${F_DESK[@]+"${F_DESK[@]}"}; do printf 'd\t%s\n' "$n"; done
+}
+# F_STEPS, F_RUST, F_NODE, F_SPEC and F_DESK made from tagged lines `$1`.
+set_from() {
+  local tag n
+  F_STEPS=(); F_RUST=(); F_NODE=(); F_SPEC=(); F_DESK=()
+  while IFS="$TAB" read -r tag n; do
+    case "$tag" in s) F_STEPS+=("$n") ;; r) F_RUST+=("$n") ;; n) F_NODE+=("$n") ;; w) F_SPEC+=("$n") ;; d) F_DESK+=("$n") ;; esac
+  done <<<"$1"
+}
+
+# STILL (of kind `$1`) added to FAILS, PASSED to PASSES, as tagged lines.
+FAILS=""
+PASSES=""
+sort_out() {
+  local n
+  for n in ${STILL[@]+"${STILL[@]}"}; do FAILS="$FAILS$1$TAB$n"$'\n'; done
+  for n in ${PASSED[@]+"${PASSED[@]}"}; do PASSES="$PASSES$1$TAB$n"$'\n'; done
+}
+# Node test files or specs `$6…` (kind `$1`) at commit `$2`, run by `$4` (its log `$3`, names read by `$5`): sorted out.
+# One the commit doesn't have isn't run and doesn't fail there (run all the same, its runner would say there is no
+# such test and fail).
+split_files() {
+  local kind="$1" at="$2" log="$3" step="$4" names="$5" n status have=() gone=()
+  shift 5
+  for n in "$@"; do if in_commit "$at" "$n"; then have+=("$n"); else gone+=("$n"); fi; done
+  STILL=(); PASSED=()
+  if [ ${#have[@]} -gt 0 ]; then
+    run_in_copy "$log" "$step" "${have[@]}"; status=$?
+    STILL=("${have[@]}"); still_failing "$status" "$log" "$names"
+  fi
+  PASSED=(${PASSED[@]+"${PASSED[@]}"} ${gone[@]+"${gone[@]}"})
+  sort_out "$kind"
+}
+
+# Only what failed (F_*), run again in the copy at commit `$1` (logs named from `$2`), each thing judged on its own:
+# what fails there goes to FAILS, what passes to PASSES (tagged lines). 2: the copy couldn't be put there. A Rust test's
+# name that matches no test passes by itself; a desk e2e that couldn't run there passes (run_in_copy_there).
+split_at() {
+  local log="$2" s status keep=() gone=()
+  FAILS=""; PASSES=""
   move_copy "$1" >"$log-copy.log" 2>&1 || return 2
   for s in ${F_STEPS[@]+"${F_STEPS[@]}"}; do
-    run_in_copy_there "$log-${s%% *}.log" "$(step_fn "$s")" || bad=1
+    if run_in_copy_there "$log-${s%% *}.log" "$(step_fn "$s")"; then gone+=("$s"); else keep+=("$s"); fi
   done
-  for n in ${F_NODE[@]+"${F_NODE[@]}"}; do if in_commit "$1" "$n"; then node+=("$n"); fi; done
-  for n in ${F_SPEC[@]+"${F_SPEC[@]}"}; do if in_commit "$1" "$n"; then spec+=("$n"); fi; done
-  if [ ${#F_RUST[@]} -gt 0 ]; then run_in_copy "$log-rust.log" step_rust "${F_RUST[@]}" || bad=1; fi
-  if [ ${#node[@]} -gt 0 ]; then run_in_copy "$log-node.log" step_node "${node[@]}" || bad=1; fi
-  if [ ${#spec[@]} -gt 0 ]; then run_in_copy "$log-window.log" step_window "${spec[@]}" || bad=1; fi
-  if [ ${#F_DESK[@]} -gt 0 ]; then run_in_copy_there "$log-desk-e2e.log" step_desk_e2e || bad=1; fi
-  [ "$bad" = 1 ]
+  STILL=(${keep[@]+"${keep[@]}"}); PASSED=(${gone[@]+"${gone[@]}"}); sort_out s
+  if [ ${#F_RUST[@]} -gt 0 ]; then
+    run_in_copy "$log-rust.log" step_rust "${F_RUST[@]}"; status=$?
+    STILL=("${F_RUST[@]}"); still_failing "$status" "$log-rust.log" names_rust; sort_out r
+  fi
+  split_files n "$1" "$log-node.log" step_node names_node ${F_NODE[@]+"${F_NODE[@]}"}
+  split_files w "$1" "$log-window.log" step_window names_spec ${F_SPEC[@]+"${F_SPEC[@]}"}
+  if [ ${#F_DESK[@]} -gt 0 ]; then
+    run_in_copy_there "$log-desk-e2e.log" step_desk_e2e; status=$?
+    STILL=("${F_DESK[@]}"); still_failing "$status" "$log-desk-e2e.log" names_desk_e2e; sort_out d
+  fi
+  return 0
 }
 
 # The names in STILL (what failed, of one kind) that still fail after being run once more with status `$1`: those
@@ -718,36 +770,10 @@ run_again() {
 # be put there. A node test file or a spec --since doesn't have doesn't fail there (see fails_at).
 BEFORE=()
 drop_failing_before() {
-  local log s n status keep=() have=() rest=()
-  log="$LOGS/since"
-  move_copy "$SINCE_FULL" >"$log-copy.log" 2>&1 || return 2
-  for s in ${F_STEPS[@]+"${F_STEPS[@]}"}; do
-    if run_in_copy_there "$log-${s%% *}.log" "$(step_fn "$s")"; then keep+=("$s"); else BEFORE+=("$s"); fi
-  done
-  F_STEPS=(${keep[@]+"${keep[@]}"})
-  if [ ${#F_RUST[@]} -gt 0 ]; then
-    run_in_copy "$log-rust.log" step_rust "${F_RUST[@]}"; status=$?
-    STILL=("${F_RUST[@]}"); still_failing "$status" "$log-rust.log" names_rust
-    BEFORE+=(${STILL[@]+"${STILL[@]}"}); F_RUST=(${PASSED[@]+"${PASSED[@]}"})
-  fi
-  for n in ${F_NODE[@]+"${F_NODE[@]}"}; do if in_commit "$SINCE_FULL" "$n"; then have+=("$n"); else rest+=("$n"); fi; done
-  if [ ${#have[@]} -gt 0 ]; then
-    run_in_copy "$log-node.log" step_node "${have[@]}"; status=$?
-    STILL=("${have[@]}"); still_failing "$status" "$log-node.log" names_node
-    BEFORE+=(${STILL[@]+"${STILL[@]}"}); F_NODE=(${rest[@]+"${rest[@]}"} ${PASSED[@]+"${PASSED[@]}"})
-  fi
-  have=(); rest=()
-  for n in ${F_SPEC[@]+"${F_SPEC[@]}"}; do if in_commit "$SINCE_FULL" "$n"; then have+=("$n"); else rest+=("$n"); fi; done
-  if [ ${#have[@]} -gt 0 ]; then
-    run_in_copy "$log-window.log" step_window "${have[@]}"; status=$?
-    STILL=("${have[@]}"); still_failing "$status" "$log-window.log" names_spec
-    BEFORE+=(${STILL[@]+"${STILL[@]}"}); F_SPEC=(${rest[@]+"${rest[@]}"} ${PASSED[@]+"${PASSED[@]}"})
-  fi
-  if [ ${#F_DESK[@]} -gt 0 ]; then
-    run_in_copy_there "$log-desk-e2e.log" step_desk_e2e; status=$?
-    STILL=("${F_DESK[@]}"); still_failing "$status" "$log-desk-e2e.log" names_desk_e2e
-    BEFORE+=(${STILL[@]+"${STILL[@]}"}); F_DESK=(${PASSED[@]+"${PASSED[@]}"})
-  fi
+  local tag n
+  split_at "$SINCE_FULL" "$LOGS/since" || return 2
+  while IFS="$TAB" read -r tag n; do [ -z "$tag" ] || BEFORE+=("$n"); done <<<"$FAILS"
+  set_from "$PASSES"
   return 0
 }
 
@@ -769,7 +795,7 @@ only_documents() {
 CULPRIT=null
 NOTE="no --since given: nothing to search"
 find_culprit() {
-  local c status subject commits=() lo hi mid left
+  local c status subject commits=() lo hi mid left set i k tag n names jlo=() jhi=() jset=() j=0 found=() fset=() said="" docs="" list many=0
   if [ "$SINCE_FULL" = "$AT_FULL" ]; then NOTE="--since is the commit that was run: no commits to search"; return; fi
   if ! git -C "$REPO" merge-base --is-ancestor "$SINCE_FULL" "$AT_FULL" 2>/dev/null; then
     NOTE="--since ($(git -C "$REPO" rev-parse --short "$SINCE_FULL")) isn't an earlier commit of this one's line: not searched"; return
@@ -783,24 +809,52 @@ find_culprit() {
   left=$(( ${#F_STEPS[@]} + ${#F_RUST[@]} + ${#F_NODE[@]} + ${#F_SPEC[@]} + ${#F_DESK[@]} ))
   if [ "$left" = 0 ]; then NOTE="culprit unknown: it already fails at --since ($(git -C "$REPO" rev-parse --short "$SINCE_FULL")), before this batch"; return; fi
   while IFS= read -r c; do [ -n "$c" ] && commits+=("$c"); done < <(git -C "$REPO" rev-list --first-parent --reverse "$SINCE_FULL..$AT_FULL")
-  # By halving: it passes before commits[lo+1] (at --since) and fails at commits[hi] (the last one, --at).
-  lo=-1; hi=$(( ${#commits[@]} - 1 ))
+  # By halving, each thing that failed on its own (#1381): a job is a set that passes before commits[lo+1] (at
+  # --since) and fails at commits[hi] (at first the last one, --at). Run at the middle, what fails there is searched
+  # in the first half and what passes in the second, so two things broken by two commits are each blamed on their
+  # own, and one thing costs no more runs than a search of everything together.
+  hi=$(( ${#commits[@]} - 1 ))
   if [ "$hi" -lt 0 ]; then NOTE="no commits between --since and the commit that was run: not searched"; return; fi
-  while [ $((hi - lo)) -gt 1 ]; do
+  jlo=(-1); jhi=("$hi"); jset=("$(tagged)")
+  while [ "$j" -lt ${#jlo[@]} ]; do
+    lo="${jlo[$j]}"; hi="${jhi[$j]}"; set="${jset[$j]}"; j=$((j + 1))
+    if [ $((hi - lo)) -le 1 ]; then found+=("$hi"); fset+=("$set"); continue; fi
     mid=$(( (lo + hi) / 2 ))
-    fails_at "${commits[$mid]}"; status=$?
+    set_from "$set"
+    split_at "${commits[$mid]}" "$LOGS/find-$(git -C "$REPO" rev-parse --short "${commits[$mid]}")"; status=$?
     if [ "$status" = 2 ]; then NOTE="couldn't put the copy at $(git -C "$REPO" rev-parse --short "${commits[$mid]}"): the search stopped there"; return; fi
-    if [ "$status" = 0 ]; then hi=$mid; else lo=$mid; fi
+    if [ -n "$FAILS" ]; then jlo+=("$lo"); jhi+=("$mid"); jset+=("$FAILS"); fi
+    if [ -n "$PASSES" ]; then jlo+=("$mid"); jhi+=("$hi"); jset+=("$PASSES"); fi
   done
-  c="${commits[$hi]}"
-  subject="$(git -C "$REPO" log -1 --format=%s "$c")"
-  if only_documents "$c"; then
-    NOTE="culprit unknown: the search ended on $(git -C "$REPO" rev-parse --short "$c") ($subject), which changed only documents, so what failed fails only sometimes"
+  # The commits found, oldest first, each with what it broke. One that changed only documents broke nothing: what
+  # the search led there fails only sometimes.
+  for i in "${!commits[@]}"; do
+    names=()
+    for k in "${!found[@]}"; do
+      [ "${found[$k]}" = "$i" ] || continue
+      while IFS="$TAB" read -r tag n; do [ -z "$tag" ] || names+=("$n"); done <<<"${fset[$k]}"
+    done
+    [ ${#names[@]} -gt 0 ] || continue
+    c="${commits[$i]}"
+    subject="$(git -C "$REPO" log -1 --format=%s "$c")"
+    if only_documents "$c"; then
+      docs="$docs${docs:+; }the search for ${names[*]} ended on $(git -C "$REPO" rev-parse --short "$c") ($subject), which changed only documents"
+      continue
+    fi
+    list=""; many=$((many + 1))
+    for n in "${names[@]}"; do list="$list${list:+,}$(json "$n")"; done
+    CULPRIT="{\"commit\":$(json "$c"),\"subject\":$(json "$subject")}"
+    CULPRITS="$CULPRITS${CULPRITS:+,}{\"commit\":$(json "$c"),\"subject\":$(json "$subject"),\"failed\":[$list]}"
+    said="$said${said:+; }$(git -C "$REPO" rev-parse --short "$c") ($subject) broke ${names[*]}"
+  done
+  if [ "$CULPRIT" = null ]; then
+    NOTE="culprit unknown: $docs, so what failed fails only sometimes"
     return
   fi
-  CULPRIT="{\"commit\":$(json "$c"),\"subject\":$(json "$subject")}"
+  # `culprit` is the newest commit found: the one that broke main last.
   NOTE="the first commit since --since where what failed fails"
-  [ "$left" -le 1 ] || NOTE="$NOTE (several things failed: a later commit may have broken some of them)"
+  [ "$many" -le 1 ] || NOTE="each thing that failed is blamed on the first commit since --since where it fails: $said"
+  [ -z "$docs" ] || NOTE="$NOTE; $docs, so that fails only sometimes"
   [ ${#FLAKY[@]} -eq 0 ] || NOTE="$NOTE; some of it passed when run once more and is blamed on no commit"
   [ ${#BEFORE[@]} -eq 0 ] || NOTE="$NOTE; already failing before this batch and blamed on no commit: ${BEFORE[*]}"
 }
