@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 365 |
 | Lock-graph edges | 72 |
 | Spawn sites | 104 |
-| External calls: fs / db / process / notify / login / socket | 692 / 480 / 84 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 693 / 480 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -584,7 +584,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (692)
+### fs (693)
 
 | In | Call | Times |
 |---|---|---|
@@ -701,6 +701,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/land_keep.rs::write_own` | OpenOptions::new | 1 |
 | `desk/hub/landing/lands_on.rs::with_relay` | Path::exists | 1 |
 | `desk/hub/landing/lands_on.rs::with_relay` | create_dir_all | 1 |
+| `desk/hub/landing/left_over.rs::Hub::desk_left_over_copies` | Path::exists | 1 |
 | `desk/hub/landing/main_line.rs::in_progress` | Path::exists | 1 |
 | `desk/hub/landing/main_line.rs::same_dir` | canonicalize | 2 |
 | `desk/hub/landing/named_copy.rs::cue_of_addon` | canonicalize | 2 |

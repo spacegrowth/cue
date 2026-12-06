@@ -202,9 +202,14 @@ pub(crate) fn picked_in_chat(st: &mut Store, id: &str, build: &str, option: &str
 /// to check), and what waited on it let go.
 fn close_picked(st: &mut Store, it: &DeskItem, option: &str, follows: &[String], now: u64, fx: &mut Effects) {
     let id = &it.id;
+    // Its copy goes with it (#1414), unless it's being landed from it right now: the landing lets it go as it ends.
+    let landing = crate::desk::hub::landing::finish::under_way(st, id).is_some() || st.desk.run.finish_claims.contains(id);
     if let Some(m) = st.desk.item_mut(id) {
         (m.state, m.after, m.close_on_check, m.done_at, m.updated) = ("done".into(), None, false, Some(secs(now)), secs(now));
         (m.paused, m.asks) = (None, None);
+        if !landing {
+            crate::desk::hub::landing::left_over::let_go_closed(m, fx);
+        }
     }
     fx.items.push(id.clone());
     you_wrote(st, &it.project, id, &format!("Picked option {option}"), &follows_words(follows), now, fx);
