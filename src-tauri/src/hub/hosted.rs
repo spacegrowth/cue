@@ -461,7 +461,7 @@ impl Hub {
             HostedEvent::TurnStarted => self.hosted_turn_started(origin),
             HostedEvent::Taken { text } => self.hosted_taken(origin, text),
             HostedEvent::Received { text } => self.message_step(&origin.session_id, &text, "received"),
-            HostedEvent::Delivered { text } => self.message_step(&origin.session_id, &text, "delivered"),
+            HostedEvent::Delivered { text } => self.hosted_delivered(origin, &text),
             HostedEvent::NotReading => self.not_reading(&origin.session_id),
             HostedEvent::ExternalInput { text } => {
                 if !text.trim().is_empty() {
@@ -502,6 +502,7 @@ impl Hub {
     fn hosted_turn_ended(&self, origin: Origin, cost: f64, text: String, failed: bool, unprompted: bool) {
         // A message to another session still going out as its turn ends: its call's result never came.
         self.peer_sends_stopped(&origin.session_id);
+        self.write(|st| st.turn_start_unsettled.remove(&origin.session_id));
         self.set_cost(&origin.session_id, cost);
         let (stopped, api_error) = self.write(|st| (st.hosted_stopped.remove(&origin.session_id), st.hosted_api_error.remove(&origin.session_id)));
         if let Some((error, said)) = api_error {
@@ -652,12 +653,42 @@ impl Hub {
     /// later. A turn a background task started finds none, and goes to work with its first step.
     /// Still working to Cue, it's the turn after one Cue stopped for Send now: the message it reads now is the
     /// one Cue sent, and the turn is about it.
+    /// Only a message all in its input counts (#1384): one still going in when the turn started (a compaction's own
+    /// closing lines, say) is settled once its host says it's in, if this turn is still on then, else at its own turn
+    /// or when Claude repeats it back (`Taken`).
     fn hosted_turn_started(&self, origin: Origin) {
         let sid = origin.session_id.clone();
-        crate::send_timing::step(&sid, "taken");
         // An API error from a turn whose end never came is that turn's, not this one's.
-        self.write(|st| st.hosted_api_error.remove(&sid));
-        let (first, working) = self.read(|st| (st.sessions.first_pending(&sid), st.sessions.state(&sid).as_deref() == Some("working")));
+        self.write(|st| {
+            st.hosted_api_error.remove(&sid);
+            st.turn_start_unsettled.remove(&sid);
+        });
+        let (first, any) = self.read(|st| (st.sessions.first_pending_in(&sid), st.sessions.first_pending(&sid).is_some()));
+        if first.is_none() && any {
+            self.write(|st| st.turn_start_unsettled.insert(sid.clone()));
+            return;
+        }
+        self.turn_start_settles(origin, first);
+    }
+
+    /// Session `sid`'s host says message `text` is all in its input: a turn that started before it was settles it
+    /// now (#1384).
+    fn hosted_delivered(&self, origin: Origin, text: &str) {
+        let sid = origin.session_id.clone();
+        self.message_step(&sid, text, "delivered");
+        if !self.read(|st| st.turn_start_unsettled.contains(&sid)) {
+            return;
+        }
+        let Some(first) = self.read(|st| st.sessions.first_pending_in(&sid)) else { return };
+        self.write(|st| st.turn_start_unsettled.remove(&sid));
+        self.turn_start_settles(origin, Some(first));
+    }
+
+    /// A turn started with message `first` (all in its input), taken now.
+    fn turn_start_settles(&self, origin: Origin, first: Option<String>) {
+        let sid = origin.session_id.clone();
+        crate::send_timing::step(&sid, "taken");
+        let working = self.read(|st| st.sessions.state(&sid).as_deref() == Some("working"));
         let Some(text) = first else { return };
         if !working {
             return self.hosted_taken(origin, text);
@@ -741,6 +772,7 @@ impl Hub {
         let keeps = self.ports.hosted.keeps_inbox(&sid);
         // Started again for a message and gone before taking it: it didn't wake (#857).
         let (waking, again) = self.write(|st| {
+            st.turn_start_unsettled.remove(&sid);
             let waking = st.hosted_waking.remove(&sid).is_some() && st.sessions.first_pending(&sid).is_some();
             let again = keeps && !waking && st.sessions.first_pending(&sid).is_some();
             // Started again for other sessions' messages and gone before taking them: none of them went.

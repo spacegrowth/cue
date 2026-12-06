@@ -143,7 +143,7 @@ fn pi_starts_hosted_with_its_gate_as_chosen_and_takes_its_first_message() {
     assert_eq!(w.hosted.sent().last(), Some(&(sid.clone(), "add a test".to_string())));
     let s = w.snapshot();
     assert_eq!(s.session(&sid)["harness"], "pi");
-    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    w.turn_starts(&sid);
     assert_eq!(w.snapshot().state(&sid), "working");
     w.hosted_says(&sid, HostedEvent::TurnEnded { text: "Added it.".into(), failed: false, cost_usd: 0.002, unprompted: false });
     w.settle();
@@ -436,7 +436,7 @@ fn a_prompt_suggestion_waits_with_the_session_and_goes_when_it_works_again() {
     let s = w.snapshot();
     assert_eq!(s.session(&sid)["suggestion"], "yes, add tests", "{}", s.session(&sid));
     w.send_to(&sid, "no, commit it");
-    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    w.turn_starts(&sid);
     let s = w.snapshot();
     assert_eq!(s.state(&sid), "working");
     assert!(s.session(&sid)["suggestion"].is_null(), "{}", s.session(&sid));

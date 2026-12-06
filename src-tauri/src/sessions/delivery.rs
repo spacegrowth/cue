@@ -70,6 +70,12 @@ impl Sessions {
     /// closed. True when a bubble changed.
     pub fn step_all(&mut self, session_id: &str, step: &str, what: &str) -> bool {
         let mut changed = false;
+        // Starting (again): its new process has none of them in its input yet (#1384).
+        if matches!(step, "starting" | "waiting") {
+            for e in self.0.get_mut(session_id).into_iter().flat_map(|s| s.thread.iter_mut()).filter(|e| e.role == "you" && e.pending) {
+                e.all_in = false;
+            }
+        }
         for e in self.0.get_mut(session_id).into_iter().flat_map(|s| s.thread.iter_mut()).filter(|e| e.role == "you" && e.pending && e.step != step) {
             e.step = step.to_string();
             record(e, what.to_string());
@@ -92,6 +98,10 @@ impl Sessions {
         let i = s.thread.iter().rposition(|e| e.role == "you" && e.pending && is_yours(e, text))
             .or_else(|| s.thread.iter().position(|e| e.role == "you" && e.pending && crate::logs::transcript::is_message(got.trim(), &e.text)));
         let Some(e) = i.and_then(|i| s.thread.get_mut(i)) else { return false };
+        // All in, whatever step it shows (one handed mid-turn stays "queued"): a turn starting may settle it now.
+        if e.pending && step == "delivered" {
+            e.all_in = true;
+        }
         if !e.pending || rank(step) <= rank(&e.step) {
             return false;
         }
@@ -155,6 +165,12 @@ impl Sessions {
     /// The oldest message of yours Cue is still waiting to see taken.
     pub fn first_pending(&self, session_id: &str) -> Option<String> {
         self.0.get(session_id)?.thread.iter().find(|e| e.role == "you" && e.pending).map(|e| e.text.clone())
+    }
+
+    /// The oldest message of yours Cue is still waiting to see taken, if its host said all of it is in the agent's
+    /// input (#1384): the only one a turn starting can have read. None too while the oldest isn't all in yet.
+    pub fn first_pending_in(&self, session_id: &str) -> Option<String> {
+        self.0.get(session_id)?.thread.iter().find(|e| e.role == "you" && e.pending).filter(|e| e.all_in).map(|e| e.text.clone())
     }
 
     /// Whether a message of yours to it, still on its way, is at `step` (#1361: "not_reading").

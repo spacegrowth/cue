@@ -411,7 +411,7 @@ fn a_send_handed_to_an_idle_session_but_never_taken_starts_it_again() {
     w.send_to(&sid, "hello?");
     w.advance(60_000);
     assert_eq!(w.hosted.launched().len(), launches + 1);
-    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    w.turn_starts(&sid);
     assert_eq!(w.snapshot().state(&sid), "working");
 }
 
@@ -429,7 +429,7 @@ fn a_message_queued_mid_turn_is_only_looked_at_once_the_turn_is_over() {
     assert!(w.hosted.closed().is_empty(), "mid-turn: never closed");
     w.hosted.mid_turn(&sid, false);
     w.advance(5_000);
-    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    w.turn_starts(&sid);
     w.advance(60_000);
     assert!(w.hosted.closed().is_empty(), "it read it at the turn's end");
 }
@@ -472,7 +472,7 @@ fn two_sends_close_together_to_a_session_not_reading_both_go_in_order() {
     assert_eq!(sent_since(&w, &sid, before), ["see these", "are you working", "see these", "are you working"], "both again, in order, once each");
     w.advance(60_000);
     assert_eq!(w.hosted.launched().len(), launches + 1, "the second one's look starts nothing more");
-    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    w.turn_starts(&sid);
     assert!(!on_its_way(&w, &sid, "see these"), "the older one is the one read first");
     assert!(on_its_way(&w, &sid, "are you working"), "the newer one is still on its way, never dropped");
 }
@@ -497,7 +497,7 @@ fn restart_session_sends_what_it_hadnt_read_again_in_order_before_anything_newer
     for t in ["see these", "don't just hack it", "are you working"] {
         assert!(on_its_way(&w, &sid, t), "{t} on its way");
     }
-    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    w.turn_starts(&sid);
     assert!(!on_its_way(&w, &sid, "see these"));
     assert!(on_its_way(&w, &sid, "don't just hack it") && on_its_way(&w, &sid, "are you working"), "the rest still on their way");
 }
@@ -548,4 +548,58 @@ fn a_restart_after_cue_started_again_says_what_the_host_still_held_didnt_go() {
     crate::ipc::resume_parked_session(w.hub(), &sid, "").unwrap();
     let last = w.snapshot().last_yours(&sid).clone();
     assert_eq!((last["text"].as_str(), last["unsent"].as_bool()), (Some("are you working"), Some(true)), "{last}");
+}
+
+/// The Desk lead at 16:45 and 18:27 (#1384): Cue compacts it between turns, and what it sends once that's done (the
+/// whole Desk summary) doesn't go in. A turn start that comes meanwhile (a compaction's own closing lines carry one)
+/// never counts it as read: it stays on its way, its host's "isn't reading" marks it, and Cue starts the session again
+/// with it a few seconds on, instead of leaving it at "received" behind everything sent after it.
+#[test]
+fn a_message_sent_after_a_compaction_that_doesnt_go_in_stays_unread_and_is_started_again() {
+    let w = World::new();
+    w.hosted.keep_inbox();
+    let sid = idle(&w);
+    let launches = w.hosted.launched().len();
+    w.hosted_says(&sid, HostedEvent::Compacting { done: false });
+    w.send_to(&sid, "the whole Desk summary");
+    assert_eq!(w.snapshot().session(&sid)["held"]["text"], "the whole Desk summary", "kept while it compacts");
+    // Its closing lines end with a result, and only then is it done (translate.rs): what was kept goes.
+    w.hosted_says(&sid, HostedEvent::TurnEnded { text: "Compacted".into(), failed: false, cost_usd: 0.0, unprompted: true });
+    w.hosted_says(&sid, HostedEvent::Compacting { done: true });
+    w.settle();
+    assert_eq!(handed(&w, &sid, "the whole Desk summary"), 1, "sent once it's done");
+    // A turn starts before any of it is in: not read.
+    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    assert!(on_its_way(&w, &sid, "the whole Desk summary"), "a turn that started before it was in didn't read it");
+    w.hosted_says(&sid, HostedEvent::TurnEnded { text: String::new(), failed: false, cost_usd: 0.0, unprompted: true });
+    w.hosted_says(&sid, HostedEvent::NotReading);
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "not_reading", "its host's word lands on it");
+    w.advance(11_000);
+    assert_eq!(w.hosted.closed(), vec![sid.clone()], "not read, idle: started again with it");
+    assert_eq!(w.hosted.launched().len(), launches + 1);
+    assert_eq!(handed(&w, &sid, "the whole Desk summary"), 2, "and it goes to the new process");
+    assert!(on_its_way(&w, &sid, "the whole Desk summary"), "still on its way until the new process reads it");
+    w.turn_starts(&sid);
+    assert!(!on_its_way(&w, &sid, "the whole Desk summary"), "read once it's all in and a turn starts");
+}
+
+/// A turn can start a moment before its host's word that the message is all in arrives (they come on different
+/// lines): the message is settled as that turn's once the word comes, while the turn is on (#1384).
+#[test]
+fn a_turn_that_starts_just_before_its_message_is_said_all_in_takes_it_when_that_comes() {
+    let w = World::new();
+    let sid = idle(&w);
+    w.send_to(&sid, "add a test");
+    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    assert!(on_its_way(&w, &sid, "add a test"), "not in yet: not read");
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "add a test".into() });
+    assert!(!on_its_way(&w, &sid, "add a test"), "all in, its turn on: read");
+    assert_eq!(w.snapshot().state(&sid), "working");
+    // Said all in only after that turn ended: not that turn's.
+    turn_ends(&w, &sid, "Done.");
+    w.send_to(&sid, "and the docs");
+    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    w.hosted_says(&sid, HostedEvent::TurnEnded { text: String::new(), failed: false, cost_usd: 0.0, unprompted: true });
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "and the docs".into() });
+    assert!(on_its_way(&w, &sid, "and the docs"), "the turn it started before was over: still on its way");
 }

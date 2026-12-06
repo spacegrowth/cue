@@ -52,6 +52,10 @@ pub struct Translator {
     in_turn: bool,
     /// A message of yours was taken since the last turn ended.
     prompted: bool,
+    /// A compaction between turns is done and its closing lines are coming (#1384): a start line, the summary it
+    /// carries on with and a result. Not a turn of a message: its start reads nothing of yours, and it is said done
+    /// only with that result, so nothing is sent to it before its closing lines are out.
+    closing: bool,
 }
 
 impl Translator {
@@ -66,12 +70,19 @@ impl Translator {
                 // Claude says it's starting a turn (it repeats this line every turn) as soon as it reads a
                 // message while idle: never mid-turn, where a message is folded into the turn going on.
                 let mut es = self.started(v);
-                if !std::mem::replace(&mut self.in_turn, true) {
+                if !std::mem::replace(&mut self.in_turn, true) && !self.closing {
                     es.push(HostedEvent::TurnStarted);
                 }
                 es
             }
-            Inbound::System(v) => task(v).or_else(|| compacting(v)).into_iter().collect(),
+            Inbound::System(v) => match task(v).or_else(|| compacting(v)) {
+                // Done between turns: said with the result that closes it.
+                Some(HostedEvent::Compacting { done: true }) if !self.in_turn => {
+                    self.closing = true;
+                    vec![]
+                }
+                e => e.into_iter().collect(),
+            },
             Inbound::Assistant(v) => {
                 // Its own lines only: a background agent's go on after its turn has ended (#787).
                 if parent(v).is_none() {
@@ -80,6 +91,7 @@ impl Translator {
                 api_error(v).into_iter().chain(assistant(v)).collect()
             }
             Inbound::User(v) => self.user(v),
+            Inbound::Result(v) if std::mem::take(&mut self.closing) => vec![self.turn_ended(v), HostedEvent::Compacting { done: true }],
             Inbound::Result(v) => vec![self.turn_ended(v)],
             Inbound::Request { id, request } => vec![ask(id, request)],
             Inbound::Other(v) => rates(v).or_else(|| suggested(v)).into_iter().collect(),
@@ -103,6 +115,10 @@ impl Translator {
         let agent = parent(v);
         let content = v.pointer("/message/content").unwrap_or(&Value::Null);
         if v.get("isReplay").and_then(Value::as_bool) == Some(true) {
+            // A compaction's closing lines repeat its own command back: nothing of yours taken (#1384).
+            if self.closing {
+                return vec![];
+            }
             self.in_turn = true;
             self.prompted = true;
             // A background task's finish notice comes back the same way, but nobody wrote it: no message taken

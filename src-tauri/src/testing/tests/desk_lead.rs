@@ -402,7 +402,7 @@ fn a_message_to_an_idle_lead_is_handed_over_at_once_and_taken_when_its_turn_star
         let mine = s.last_yours(&l);
         assert!(mine["text"].as_str().unwrap().ends_with(words), "in its chat at once: {mine}");
         assert_eq!(mine["pending"], true, "handed over, not yet taken");
-        w.hosted_says(&l, crate::hosted::HostedEvent::TurnStarted);
+        w.turn_starts(&l);
         let s = w.snapshot();
         assert_eq!(s.state(&l), "working");
         let mine = s.last_yours(&l);
@@ -444,7 +444,7 @@ fn a_message_sent_now_to_a_lead_at_work_goes_at_once() {
     let (_, project) = holder(&w);
     let l = new_lead(&w, &project);
     crate::ipc::desk_send_with(w.hub(), &project, "look at the board").unwrap();
-    w.hosted_says(&l, crate::hosted::HostedEvent::TurnStarted);
+    w.turn_starts(&l);
     assert_eq!(w.snapshot().state(&l), "working");
     let before = sent_to(&w, &l).len();
     crate::ipc::desk_send_now(w.hub(), &project, "and the footer", &[], false).unwrap();
