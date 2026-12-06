@@ -107,17 +107,25 @@ pub(crate) fn link_env(cmd: &mut std::process::Command) {
 /// The copy of Desk `desk`'s project kept in Cue's folder here, that work goes through between machines (made bare the
 /// first time), given to `f` while it's held: one start or landing at a time passes refs through it, so sessions
 /// starting at once and an item landing queue up instead of failing on `refs/cue/landed/<main>` moving under them
-/// (#1356). Each holds it only to fetch and send refs, never while a landing's steps run.
+/// (#1356). Each holds it only to fetch and send refs, never while a landing's steps run. Held as a name in a busy
+/// list, not a lock: sending over the network can take longer than any lock in Cue may be held, so a turn waited for
+/// is looked for again every little while instead.
 fn with_relay<T>(desk: &str, f: impl FnOnce(&str) -> Result<T, String>) -> Result<T, String> {
-    static HELD: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<std::sync::Mutex<()>>>>> = std::sync::OnceLock::new();
+    static BUSY: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+    /// Its turn, given back however `f` ends.
+    struct Turn(String);
+    impl Drop for Turn {
+        fn drop(&mut self) {
+            crate::locking::lock(&BUSY, "relay copies in use").remove(&self.0);
+        }
+    }
     let name: String = desk.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
     let dir = crate::server::cue_dir().join("relay").join(format!("{name}.git"));
     let path = dir.to_string_lossy().to_string();
-    let one = {
-        let mut all = crate::locking::lock(HELD.get_or_init(Default::default), "relay copies by path");
-        all.entry(path.clone()).or_default().clone()
-    };
-    let _held = crate::locking::lock(&one, "relay copy");
+    while !crate::locking::lock(&BUSY, "relay copies in use").insert(path.clone()) {
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let _turn = Turn(path.clone());
     if !dir.join("HEAD").exists() {
         std::fs::create_dir_all(&dir).map_err(|e| format!("Cue couldn't make its copy for sending work between machines: {e}"))?;
         crate::desk::hub::landing::git::git_said("", &path, &[], &["init", "-q", "--bare"])?;

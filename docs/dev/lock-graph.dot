@@ -30,8 +30,6 @@ digraph locks {
   "parked saves" -> "db writes";
   "parked saves" -> "folder facts";
   "parked saves" -> "the hub's store";
-  "relay copy" -> "config in memory";
-  "relay copy" -> "the hub's store";
   "review queue saves" -> "DB";
   "review queue saves" -> "folder facts";
   "review queue saves" -> "the hub's store";
