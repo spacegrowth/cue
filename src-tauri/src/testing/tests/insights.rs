@@ -177,49 +177,19 @@ fn posted(w: &World, id: &str) -> usize {
     w.notes.shown().iter().filter(|n| *n == id).count()
 }
 
-/// The heads-up that a waiting session's hour-long cache runs out comes once in its last ten minutes, however
-/// many ticks follow; a new reply's cache is a new expiry, warned about again.
+/// A waiting session's hour-long cache running out posts nothing on the Mac (#1436): only a permission prompt does.
+/// Its numbers are still read for the card, so Cue's window shows when it runs out.
 #[test]
-fn a_cache_running_out_is_warned_about_once_per_expiry() {
+fn a_cache_running_out_posts_no_notification() {
     let w = World::new();
     let id = waiting_with_cache(&w, "a", 120_000, "1h");
-    let before = posted(&w, &id);
-    w.advance(45 * 60_000);
-    w.tick(true);
-    assert_eq!(posted(&w, &id), before, "not before its last ten minutes");
-    w.advance(6 * 60_000);
+    w.advance(51 * 60_000);
     for _ in 0..5 {
         w.tick(true);
         w.advance(30_000);
     }
-    assert_eq!(posted(&w, &id), before + 1, "once in its last ten minutes");
-    let t = w.session("a").transcript();
-    reply(&t, "a-r2", "claude-opus-5-5", [1, 119_999, 0, 1, 10]);
-    w.advance(51 * 60_000);
-    w.tick(true);
-    w.tick(true);
-    assert_eq!(posted(&w, &id), before + 2, "the renewed cache's own heads-up, once");
-}
-
-/// No heads-up where it's no use: a 5-minute cache (it runs out while you read), a small context (cheap to
-/// write again), or with Settings → Notifications → cache off.
-#[test]
-fn no_cache_heads_up_for_a_short_cache_a_small_context_or_with_it_turned_off() {
-    let w = World::new();
-    let short = waiting_with_cache(&w, "short", 120_000, "5m");
-    let small = waiting_with_cache(&w, "small", 20_000, "1h");
-    std::fs::write(w.home().join("config.json"), r#"{"notify": {"cold": false}}"#).unwrap();
-    crate::config::refresh();
-    let off = waiting_with_cache(&w, "off", 120_000, "1h");
-    let before: Vec<usize> = [&short, &small, &off].iter().map(|id| posted(&w, id)).collect();
-    w.advance(3 * 60_000);
-    w.tick(true);
-    w.advance(50 * 60_000);
-    w.tick(true);
-    let after: Vec<usize> = [&short, &small, &off].iter().map(|id| posted(&w, id)).collect();
-    assert_eq!(after, before);
-    let card = w.snapshot().card("off").clone();
-    assert!(card_insight(&w, "off").is_some_and(|i| i["tokens"] == 120_000), "its numbers are still read for the card: {card}");
+    assert_eq!(posted(&w, &id), 0, "{:?}", w.notes.shown());
+    assert!(card_insight(&w, "a").is_some_and(|i| i["tokens"] == 120_000), "its numbers are still read for the card");
 }
 
 /// The insight numbers the window gets for session `sid`'s card.
