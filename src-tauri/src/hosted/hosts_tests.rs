@@ -408,6 +408,57 @@ fn after_an_update_a_session_on_the_older_host_is_picked_up_new_ones_go_to_the_n
     after.close(&new_sid);
 }
 
+/// #1383: an older host still keeps a session's ended run (a NOTE and a TO LEAD line in it), the session ran again on
+/// a later build's host, and Cue starts with a newer build still. Where Cue read to was kept for the later host's run,
+/// which numbers its records on its own: used against the older host's run, every old turn past it came again.
+/// Now a place is kept with the host it was read on, and never used for another's: nothing is sent again.
+#[test]
+fn starting_with_a_new_build_never_replays_an_older_hosts_ended_run() {
+    let p = host("replay");
+    let old_home = p.root.join("b-old");
+    serve_at(&old_home);
+    let start = Start::fresh();
+    let sid = start.session_id().to_string();
+    // On the old build's host: a long run, read to its end, then over.
+    let mut fake = FakeClaude::new().wait_for("go").say(init(&sid)).say(echo("go"));
+    for i in 0..20 {
+        fake = fake.say(said(&format!("line {i}")));
+    }
+    let fake = fake.say(said("NOTE: an old note")).say(result("TO LEAD: an old line")).exit(0);
+    let s = spec(&fake, start);
+    let before = cue_at(&p, &old_home);
+    let (r, rx) = report();
+    before.start(&s, r).unwrap();
+    before.send(&sid, "go").unwrap();
+    until_event(&rx, |e| matches!(e, HostedEvent::Exited { .. }));
+    let old_log = std::fs::read_to_string(old_home.join("sessions").join(&sid).join("log.jsonl")).unwrap().lines().count() as u64;
+    let read_to = || std::fs::read_to_string(p.seen.join(format!("{sid}.json"))).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()).and_then(|v| v["seq"].as_u64());
+    until("the old run read to its end", || read_to() == Some(old_log));
+    before.close_all();
+    drop(before);
+    // The next build's Cue: the session resumed on its own host (a short run there), then closed.
+    let mid_home = p.root.join("b-mid");
+    serve_at(&mid_home);
+    let mid = cue_at(&p, &mid_home);
+    let fake2 = FakeClaude::new();
+    let (r2, _rx2) = report();
+    let s2 = Spec { start: Start::Resume(sid.clone()), ..spec(&fake2, Start::fresh()) };
+    mid.start(&s2, r2).unwrap();
+    mid.close(&sid);
+    mid.close_all();
+    drop(mid);
+    let mark = read_to().expect("a place kept for the later run");
+    assert!(mark < old_log, "the later host's place ({mark}) is short of the old run's end ({old_log})");
+    // That build's host is gone by the time Cue starts again (it ran nothing, so it was stopped and cleared).
+    std::fs::remove_dir_all(&mid_home).unwrap();
+    // A newer build's Cue: the old host still answers, with the ended run under the same id.
+    let now = cue(&p);
+    let (r3, rx3) = report();
+    let back = now.reattach(&Spec { start: Start::Resume(sid.clone()), ..s }, r3);
+    assert!(back.is_none(), "the old host's ended run isn't the one Cue's place was kept for: nothing to pick up");
+    assert!(rx3.recv_timeout(Duration::from_millis(500)).is_err(), "nothing from the old run is sent again");
+}
+
 #[test]
 fn the_first_host_from_before_builds_is_let_go_too_its_files_cleared_and_the_newer_folders_left() {
     let p = host("legacy");

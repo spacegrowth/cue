@@ -18,7 +18,7 @@ use super::driver::Driver;
 use super::host_link::{Failed, HostLink};
 use super::older_builds::{self, OldHost};
 use super::on_machines::OnMachines;
-use super::remote::{logged, sink, Cursor, Remote};
+use super::remote::{host_key, logged, sink, Cursor, Mark, Remote};
 use super::running::{Hosted, Reattached, Report, Running, Started};
 use super::session::wait_open;
 use super::{launch, Answer, Spec};
@@ -170,8 +170,16 @@ impl Hosts {
     fn pick_up(&self, link: &Arc<HostLink>, info: SessionInfo, spec: &Spec, report: Report) -> Option<Reattached> {
         let sid = spec.start.session_id().to_string();
         let host_id = info.session.clone();
-        // Where Cue read this run to: only a cursor kept for this run (another one of the conversation's is no measure).
-        let cursor = Cursor::find(&self.seen, &sid).filter(|(h, _)| *h == host_id).map_or(0, |(_, c)| c);
+        // Where Cue read this run to: only a mark kept for this run on this host. Another host numbers its records on
+        // its own, so a mark read there is no measure here (#1383): an older host's ended run under the same id, read
+        // from another host's place, had every old turn after it (its NOTE and TO LEAD lines) sent again.
+        let cursor = match Cursor::find(&self.seen, &sid).filter(|m| m.host_id == host_id && self.fits(m, link, &info)) {
+            Some(m) => m.seq,
+            // None for this host: an ended run is nothing to pick up; a running one is taken as read up to now, so
+            // nothing from before comes again (what it says from here on is reported).
+            None if info.running => info.last_seq,
+            None => return None,
+        };
         if !info.running && cursor >= info.last_seq {
             return None;
         }
@@ -200,6 +208,16 @@ impl Hosts {
             }
         });
         Some(Reattached { started, go })
+    }
+
+    /// Whether mark `m` is for session `info` on `link`: read on that host. A mark kept before marks said their host
+    /// counts for this build's host here, or for a run still going (one conversation runs once, and its latest run
+    /// is the one its mark was kept for); never for an older host's ended run.
+    fn fits(&self, m: &Mark, link: &HostLink, info: &SessionInfo) -> bool {
+        match &m.host {
+            Some(_) => m.on(&host_key(link)),
+            None => info.running || link.home() == self.home,
+        }
     }
 
     /// The hosts on machine `name` that may run a session of Cue's: its host of Cue's build (none if it can't be
@@ -559,18 +577,29 @@ impl Hosted for Hosts {
     /// A session a host ran for an earlier Cue (this build's host or an older one), picked up: its current run's
     /// records up to where that Cue had read, read again with nothing reported. Then (`go`) each ask it still waits
     /// on reported again, and what came after, as it comes. None when no host has anything for it.
+    /// Which host: the one Cue last read it on (its mark says), else one where it runs. Never an older host's ended
+    /// run that the mark isn't for (#1383).
     fn reattach(&self, spec: &Spec, report: Report) -> Option<Reattached> {
-        let (host_id, _) = Cursor::find(&self.seen, spec.start.session_id())?;
+        let mark = Cursor::find(&self.seen, spec.start.session_id())?;
         let links = if spec.machine.is_empty() {
             self.link();
             self.links()
         } else {
             self.links_on(&spec.machine)
         };
-        let (link, info) = links.into_iter().find_map(|l| {
-            let info = older_builds::hello(&l).ok()?.sessions.into_iter().find(|s| s.session == host_id)?;
-            Some((l, info))
-        })?;
+        let mut found: Vec<(Arc<HostLink>, SessionInfo)> = links
+            .into_iter()
+            .filter_map(|l| {
+                let info = older_builds::hello(&l).ok()?.sessions.into_iter().find(|s| s.session == mark.host_id)?;
+                Some((l, info))
+            })
+            .collect();
+        let at = found
+            .iter()
+            .position(|(l, _)| mark.on(&host_key(l)))
+            .or_else(|| found.iter().position(|(l, i)| self.fits(&mark, l, i)))
+            .or_else(|| found.iter().position(|(_, i)| i.running))?;
+        let (link, info) = found.swap_remove(at);
         self.pick_up(&link, info, spec, report)
     }
 

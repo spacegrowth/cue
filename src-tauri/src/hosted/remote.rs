@@ -87,7 +87,7 @@ pub(super) struct Remote {
 
 impl Remote {
     pub(super) fn new(host_id: &str, driver: Driver, link: Arc<HostLink>, seen: &Path) -> Remote {
-        let cursor = Cursor { path: seen.join(format!("{host_id}.json")), session: host_id.to_string(), seq: 0 };
+        let cursor = Cursor { path: seen.join(format!("{host_id}.json")), session: host_id.to_string(), host: host_key(&link), seq: 0 };
         Remote { host_id: host_id.to_string(), driver, link, cursor: Mutex::new(cursor), running: AtomicBool::new(false), pid: AtomicI32::new(0), closing: AtomicBool::new(false), queue: Mutex::new(None), outbox: Mutex::default() }
     }
 
@@ -328,12 +328,37 @@ fn texts(lines: impl Iterator<Item = Pending>) -> Vec<String> {
     seen
 }
 
-/// The last record Cue handled of a session the host runs, kept on disk with the conversation's id, so a Cue that
-/// starts again knows where it was. Written as each record is handled (a small file, rewritten whole).
+/// Which host a mark is for: where it lives (a build's folder on this Mac, or on a machine). Each host numbers a
+/// session's records on its own, so a place read on one host is no measure of another's (#1383).
+pub(super) fn host_key(link: &HostLink) -> String {
+    link.home().display().to_string()
+}
+
+/// Where Cue last read a session to, as kept: the host's id for it, the last record read, and the host it was read
+/// on (None for a mark kept before marks said, #1383).
+#[derive(Debug, Clone)]
+pub(super) struct Mark {
+    pub host_id: String,
+    pub seq: u64,
+    pub host: Option<String>,
+}
+
+impl Mark {
+    /// Whether it was read on the host at `key`.
+    pub(super) fn on(&self, key: &str) -> bool {
+        self.host.as_deref() == Some(key)
+    }
+}
+
+/// The last record Cue handled of a session the host runs, kept on disk with the conversation's id and the host it
+/// was read on, so a Cue that starts again knows where it was, and on which host. Written as each record is handled
+/// (a small file, rewritten whole).
 pub(super) struct Cursor {
     path: PathBuf,
     /// The conversation's id (what Cue knows it by).
     session: String,
+    /// The host this place was read on (`host_key`).
+    host: String,
     seq: u64,
 }
 
@@ -344,7 +369,7 @@ impl Cursor {
     }
 
     fn save(&self) {
-        let body = json!({ "session": self.session, "seq": self.seq }).to_string();
+        let body = json!({ "session": self.session, "seq": self.seq, "host": self.host }).to_string();
         let tmp = self.path.with_extension("tmp");
         if let Some(dir) = self.path.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -369,15 +394,15 @@ impl Cursor {
     /// More than one can claim it: a Codex session is started under an id of Cue's and named once Codex picks its
     /// own, so resumed later (under that own id) it has a second, and the first's run is over. The one under the
     /// conversation's own id wins, then the one written last.
-    pub(super) fn find(dir: &Path, session: &str) -> Option<(String, u64)> {
+    pub(super) fn find(dir: &Path, session: &str) -> Option<Mark> {
         Self::claiming(dir, session)
             .into_iter()
-            .max_by_key(|(host_id, _, written)| (host_id == session, *written))
-            .map(|(host_id, seq, _)| (host_id, seq))
+            .max_by_key(|(m, written)| (m.host_id == session, *written))
+            .map(|(m, _)| m)
     }
 
-    /// Every file in `dir` that claims conversation `session`: its host id, where it was read to, when written.
-    fn claiming(dir: &Path, session: &str) -> Vec<(String, u64, std::time::SystemTime)> {
+    /// Every file in `dir` that claims conversation `session`: its mark, and when it was written.
+    fn claiming(dir: &Path, session: &str) -> Vec<(Mark, std::time::SystemTime)> {
         let Ok(files) = std::fs::read_dir(dir) else { return vec![] };
         files
             .flatten()
@@ -386,7 +411,8 @@ impl Cursor {
                 let v: Value = serde_json::from_slice(&std::fs::read(f.path()).ok()?).ok()?;
                 let host_id = f.path().file_stem()?.to_string_lossy().into_owned();
                 let written = f.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
-                (v["session"].as_str() == Some(session)).then(|| (host_id, v["seq"].as_u64().unwrap_or(0), written))
+                let host = v["host"].as_str().map(str::to_string);
+                (v["session"].as_str() == Some(session)).then(|| (Mark { host_id, seq: v["seq"].as_u64().unwrap_or(0), host }, written))
             })
             .collect()
     }
@@ -396,8 +422,8 @@ impl Cursor {
     fn forget_others(&self) {
         let (Some(dir), Some(own)) = (self.path.parent(), self.path.file_stem()) else { return };
         let own = own.to_string_lossy();
-        for (host_id, _, _) in Self::claiming(dir, &self.session).into_iter().filter(|(h, _, _)| *h != own) {
-            let _ = std::fs::remove_file(dir.join(format!("{host_id}.json")));
+        for (m, _) in Self::claiming(dir, &self.session).into_iter().filter(|(m, _)| m.host_id != own) {
+            let _ = std::fs::remove_file(dir.join(format!("{}.json", m.host_id)));
         }
     }
 }

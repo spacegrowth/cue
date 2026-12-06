@@ -243,7 +243,10 @@ it never saw answered is resent on reconnect with the same `msg`; the host refus
   reported. The protocol ends as it was (`hosted/replay_tests.rs` checks this against each agent's recorded run);
   asks it still waits on (`waits_on`) are cards again. No per-agent serialisation to keep in step.
 - **No `rekey`.** Cue keeps, per host session, its cursor and the conversation's id (`host-seen/<host id>.json`), so a
-  Codex session known by its thread id is found under the id it was started with.
+  Codex session known by its thread id is found under the id it was started with. The cursor also names the host it was
+  read on (its folder, `host`): each host numbers a session's records on its own, so a session is picked up on that
+  host, or on one where it runs (then read up to now, silently); an older host's ended run under the same id is never
+  read from another host's place (#1383: every old turn after it was sent again).
 - **Reattach in two steps** (`Hosted::reattach` → `Reattached { started, go }`): the catch-up is silent, the hub notes
   the process (and "working" if mid-turn), then `go` raises the waiting asks and attaches for what came after, so
   nothing reported finds the session without its process.
