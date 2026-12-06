@@ -39,6 +39,9 @@ function deskNotStarted(i) {
     const files = first?.state === "working" ? deskFilesShort(first.files) : "";
     sub = [held, first?.state === "working" && first.latest ? esc(firstLine(first.latest)) : "", files ? `has ${esc(files)} open` : ""].filter(Boolean).join(" · ");
     next = `It starts by itself when that's done${i.after_why ? `: ${esc(i.after_why)}` : ""}.`;
+  } else if (!i.holder && i.machine_off) {
+    t = `It waits: ${esc(i.machine_off)}.`;
+    next = "It starts by itself once that machine takes work again; Cue asks it every minute.";
   } else if (!i.holder && i.machine_wait) {
     t = `It waits for room on ${esc(i.machine_wait)}.`;
     next = "It starts by itself as an item there finishes.";

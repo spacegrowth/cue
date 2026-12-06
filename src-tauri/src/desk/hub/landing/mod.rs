@@ -31,6 +31,7 @@ pub(crate) mod remote_place;
 pub(crate) mod remote_setup;
 pub(crate) mod lands_on;
 pub(crate) mod fit;
+pub(crate) mod health;
 pub(crate) mod push_check;
 pub(crate) mod push_main;
 pub(crate) mod in_place;

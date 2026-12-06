@@ -11,6 +11,7 @@
 //! Your own choice of a machine for an item, and the lead's `on:`, stay as they are; a place Cue hasn't asked yet, or
 //! couldn't reach, is taken as able, as before.
 
+use crate::desk::hub::landing::health;
 use crate::desk::hub::landing::lands_on::{folder_on, lands_on, run_at};
 use crate::desk::hub::prelude::*;
 use crate::desk::DeskItem;
@@ -40,6 +41,8 @@ pub struct Fit {
     /// Whether its folder is a clone of the Desk's own repository, by their remotes in whatever form each is written
     /// (`same_repo`). None: not known (either side has no remote, or it isn't a checkout).
     pub same: Option<bool>,
+    /// Free space where its folder is (or its home, before the folder is there), in KB (#1398). None: not said.
+    pub free_kb: Option<u64>,
 }
 
 /// The key of Desk `desk`'s fit on `machine` ("" for this Mac).
@@ -143,12 +146,22 @@ fn clone_lacks(f: &Fit) -> Option<String> {
 }
 
 /// Of `list` (where item `it` may start), the places that can do it; with none that can, its Desk's landing machine.
+/// A place taking no work now (#1398, health.rs) is left out; with every one of them off, they're kept and the item
+/// waits for one to take work again (`remote_place::has_room`).
 pub(crate) fn able(st: &Store, it: &DeskItem, list: Vec<String>) -> Vec<String> {
-    if list.is_empty() || !has_choice(st, &it.project) {
+    let on: Vec<String> = list.iter().filter(|m| health::off(st, m).is_none()).cloned().collect();
+    if on.is_empty() {
         return list;
     }
-    let ok: Vec<String> = list.iter().filter(|m| lacks(st, it, m).is_none()).cloned().collect();
-    if ok.is_empty() { vec![lands_on(st, &it.project)] } else { ok }
+    if !has_choice(st, &it.project) {
+        return on;
+    }
+    let ok: Vec<String> = on.iter().filter(|m| lacks(st, it, m).is_none()).cloned().collect();
+    if !ok.is_empty() {
+        return ok;
+    }
+    let landing = lands_on(st, &it.project);
+    if health::off(st, &landing).is_some() { on } else { vec![landing] }
 }
 
 /// The name a place goes by in what the lead is told.
@@ -163,13 +176,18 @@ fn skipped(st: &Store, it: &DeskItem) -> Option<(String, String)> {
         return None;
     }
     let list = spread(&it.project);
-    let off: Vec<(String, String)> = list.iter().filter_map(|m| lacks(st, it, m).map(|w| (m.clone(), w))).collect();
-    if off.is_empty() {
+    // Taking no work now (#1398): said as that, not as something it lacks.
+    let off: Vec<(String, String)> = list.iter().filter_map(|m| match health::off(st, m) {
+        Some(o) => Some((m.clone(), health::words(m, o))),
+        None => lacks(st, it, m).map(|w| (m.clone(), format!("{} lacks {w}", shown(m)))),
+    }).collect();
+    if off.is_empty() || off.len() == list.len() && list.iter().all(|m| health::off(st, m).is_some()) {
+        // All of them off: the item waits, and its row says why (`room_words`).
         return None;
     }
     let ok = able(st, it, list.clone());
     let landing = lands_on(st, &it.project);
-    let whys = off.iter().map(|(m, w)| format!("{} lacks {w}", shown(m))).collect::<Vec<_>>().join("; ");
+    let whys = off.iter().map(|(_, w)| w.clone()).collect::<Vec<_>>().join("; ");
     let names = off.iter().map(|(m, _)| shown(m)).collect::<Vec<_>>().join(" or ");
     let fell_back = ok == [landing.clone()] && (off.iter().any(|(m, _)| *m == landing) || !list.contains(&landing));
     let to = if fell_back {
@@ -256,7 +274,9 @@ pub(crate) fn ask_script(folder: Option<&str>, programs: &[String]) -> String {
         None => String::new(),
     };
     let progs: String = programs.iter().map(|p| format!("command -v {} >/dev/null 2>&1 && echo CUEFIT:has:{}\n", q(p), q(p))).collect();
-    format!("{LOGIN_PATH}command -v git >/dev/null 2>&1 && echo CUEFIT:git\n{cd}{progs}true\n")
+    // Free space where the folder is (or home), in KB (#1398).
+    let free = "df -Pk . 2>/dev/null </dev/null | awk 'NR==2 {print \"CUEFIT:free:\" $4}'\n";
+    format!("{LOGIN_PATH}command -v git >/dev/null 2>&1 && echo CUEFIT:git\n{cd}{progs}{free}true\n")
 }
 
 /// What a place said to `ask_script`, as its fit. A script by its path (`./build.sh`) is only asked about in the
@@ -273,7 +293,8 @@ pub(crate) fn read_said(said: &str, programs: &[String], now: u64) -> Fit {
             urls.push(u.to_string());
         }
     }
-    Fit { at: now, git: marks.contains(&"git"), folder, repo: marks.contains(&"repo"), has, asked, why, urls, same: None }
+    let free_kb = marks.iter().filter_map(|m| m.strip_prefix("free:")).filter_map(|n| n.trim().parse().ok()).last();
+    Fit { at: now, git: marks.contains(&"git"), folder, repo: marks.contains(&"repo"), has, asked, why, urls, same: None, free_kb }
 }
 
 /// A repository's address as one key, whatever form it's written in (#1234): `git@github.com:o/r.git`,
@@ -344,7 +365,9 @@ impl Hub {
         let (asks, here): (Vec<(String, Option<String>)>, String) = self.read(|st| {
             let here = crate::desk::hub::core::view::desk_folder(st, desk);
             let landing = lands_on(st, desk);
-            if !has_choice(st, desk) && extra.is_none_or(|m| m == landing) {
+            // A place taking no work (#1398) is asked again even with no choice of places: so it comes back.
+            let any_off = spread(desk).iter().chain([&landing]).any(|m| health::off(st, m).is_some());
+            if !has_choice(st, desk) && extra.is_none_or(|m| m == landing) && !any_off {
                 return (vec![], here);
             }
             let mut places = spread(desk);
@@ -370,13 +393,29 @@ impl Hub {
         let progs = all_programs(desk);
         // The Desk's own repository, by its remotes here: a folder there of another repository isn't its clone.
         let home = remotes_here(&here);
+        let mut said_any = false;
         for (m, folder) in asks {
-            let Ok(said) = run_at(&m, &ask_script(folder.as_deref(), &progs), ASK_LIMIT) else { continue };
+            // Not answering takes it off new work (#1398); the finishing tick asks it again a minute on
+            // (`desk_health_tick`), and it's back once it answers.
+            let said = match run_at(&m, &ask_script(folder.as_deref(), &progs), ASK_LIMIT) {
+                Ok(s) => s,
+                Err(e) => {
+                    said_any |= self.write(|st| health::no_answer(st, &m, &e, now));
+                    continue;
+                }
+            };
             let mut f = read_said(&said, &progs, now);
             if f.repo {
                 f.same = same_repo(&home, &f.urls);
             }
-            self.write(|st| learn(st, desk, &m, f));
+            let free = f.free_kb;
+            said_any |= self.write(|st| {
+                learn(st, desk, &m, f);
+                health::answered(st, &m, free, now)
+            });
+        }
+        if said_any {
+            self.desk_health_said();
         }
     }
 

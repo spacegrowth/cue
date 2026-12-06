@@ -239,7 +239,8 @@ pub(crate) fn machine_sweep(st: &mut Store, now: u64, fx: &mut Effects) {
         // A free slot there (#798: its items at work, every machine and this Mac alike), and on this Mac, when it takes
         // one, a free folder of its own too (#711: one that doesn't starts there and waits in line for a folder).
         let slot = |m: &str| machine_cap(st, &project, m).is_none_or(|n| crate::desk::hub::turn::slots::load(st, &project, m, &id) + mine(m) < n);
-        let room = |m: &str| slot(m) && (!crate::desk::hub::landing::remote_item::takes_slot(it, m) || machine_cap(st, &project, m).is_none_or(|n| machine_load(st, &project, m) + mine(m) < n));
+        // Never a machine taking no work now (#1398): it waits for it to come back.
+        let room = |m: &str| slot(m) && crate::desk::hub::landing::health::off(st, m).is_none() && (!crate::desk::hub::landing::remote_item::takes_slot(it, m) || machine_cap(st, &project, m).is_none_or(|n| machine_load(st, &project, m) + mine(m) < n));
         let places = start_places(st, it);
         // A place named for it that can't be used (no folder known there): it starts, and its start says why.
         let place = match start_place(st, it) {

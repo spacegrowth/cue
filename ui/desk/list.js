@@ -412,6 +412,8 @@ function deskQueueLine(i) {
   }
   // Every place it may start has its number of the Desk's items at work (#711): it starts on whichever has room
   // first, picked then (#776), so the row names the places, not one machine.
+  // Every one of those places takes no work now (#1398): why, from Cue's own words.
+  if (i.machine_off) return `waits: ${i.machine_off}`;
   if (i.machine_wait) return `waits for room on ${i.machine_wait}`;
   if (nf) return `next for ${nf}${i.fresh_at ? ` · goes to a fresh session at ${deskQHm(i.fresh_at)}` : ""}`;
   return "any free session";

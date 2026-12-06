@@ -27,6 +27,8 @@ pub(crate) fn shown(st: &Store, it: &DeskItem) -> DeskItem {
     }
     // Waiting for room (#776): where it may start, in words; the machine is picked as it starts.
     out.machine_wait = if it.room_wait && it.holder.is_none() && it.state == "queued" { crate::desk::hub::landing::remote_item::room_words(st, it) } else { String::new() };
+    // Every one of those places takes no work now (#1398): why, in place of "waits for room".
+    out.machine_off = if out.machine_wait.is_empty() { String::new() } else { crate::desk::hub::landing::remote_item::off_words(st, it) };
     out.giving_out = giving_out(st, it);
     // Waiting for a free slot (#798): the row says so first, not when a fresh session takes it.
     out.slot_wait = crate::desk::hub::turn::slots::waits(st, it);

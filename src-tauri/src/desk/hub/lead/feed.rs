@@ -156,6 +156,10 @@ fn applies(st: &Store, r: &Change) -> bool {
     if matches!(r.kind, ChangeKind::YouDid | ChangeKind::Away | ChangeKind::Picked | ChangeKind::FullRunPassed | ChangeKind::FullRunFailed | ChangeKind::Installed) {
         return true;
     }
+    // A machine taking no work, or back (#1398): said once each way; a later one folds the earlier.
+    if r.kind == ChangeKind::Machine && r.key.starts_with("health:") {
+        return true;
+    }
     let Some(it) = st.desk.item(&r.item) else { return false };
     match r.kind {
         ChangeKind::NewItem => it.state == "new" && it.holder.is_none(),
@@ -254,7 +258,7 @@ impl Hub {
     }
 
     /// Rows numbered but not saved yet (none, once every change goes through `desk_done`): saved now, in order.
-    fn desk_feed_flush(&self) {
+    pub(crate) fn desk_feed_flush(&self) {
         self.desk_saving(|| {
             let rows = self.write(unsaved);
             if let Err(e) = crate::db::desk_save(&[], &[], &rows) {
@@ -395,6 +399,8 @@ impl Hub {
         if !items.is_empty() {
             self.desk_done(crate::desk::hub::core::desk::Effects { items, ..Default::default() });
         }
+        // Machines taking no work asked again a minute on, so they come back by themselves (#1398).
+        self.desk_health_tick();
     }
 
     /// The finishing tick's backstop: rows past "sent" anywhere, so a missed wake-up costs at most a tick.
