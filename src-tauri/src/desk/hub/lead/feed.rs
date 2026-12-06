@@ -402,6 +402,8 @@ impl Hub {
         }
         // Machines taking no work asked again a minute on, so they come back by themselves (#1398).
         self.desk_health_tick();
+        // Build files kept from filling the disk (#1426): looked at, and trimmed when nothing builds.
+        self.desk_disk_tick();
     }
 
     /// The finishing tick's backstop: rows past "sent" anywhere, so a missed wake-up costs at most a tick.

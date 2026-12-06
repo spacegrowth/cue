@@ -73,6 +73,14 @@ CueBridge.area("desk", (w) => {
     // Old working folders (desk_copies.rs): How work lands lists them (a Desk's `old_copies` in the world, as the
     // hub finds them); yes removes them.
     desk_old_copies_list: ({ desk: id }) => deskOf(id).old_copies || { copies: [], kb: 0 },
+    // Build folders (desk/build_files.rs, #1426): a Desk's `build_files` in the world ({ clear, trim, set, suggested }),
+    // else nothing suggested; saving sets them, Use the suggested ones puts the suggested back.
+    desk_build_files: ({ desk: id }) => deskOf(id).build_files || { clear: [], trim: [], set: false, suggested: { clear: [], trim: [] } },
+    desk_build_files_set: ({ desk: id, clear, trim, reset }) => {
+      const d = deskOf(id), now = d.build_files || { suggested: { clear: [], trim: [] } };
+      d.build_files = reset ? { ...now, clear: [...now.suggested.clear], trim: [...now.suggested.trim], set: false } : { ...now, clear, trim, set: true };
+      return d.build_files;
+    },
     // What runs (desk/lands_plan.rs, #1128): a Desk's `lands_plan` in the world, as the hub resolves it; else its own
     // way's steps from its setting, each from this Desk's settings, nothing missing.
     // Undo on a change the lead saved at once (#1258, desk/hub/lead/lands.rs desk_lands_undo): the change's words.

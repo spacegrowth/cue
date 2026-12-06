@@ -646,8 +646,9 @@ function landsHtml() {
   const headHtml = `<div class="sheet-head">${backHtml}<h3 class="move-title" id="ld-title">Settings for ${esc(name)}</h3><span class="grow"></span><kbd class="ld-esc" data-ld="close" role="button" aria-label="Close">Esc</kbd></div>`;
   const qHtml = ([k, q]) => `<button type="button" class="ld-side-q${a.q === k ? " on" : ""}" data-ld-q="${k}"${a.q === k ? ' aria-current="true"' : ""}><span class="ld-side-t">${esc(q)}</span><span class="ld-side-a">${esc(landsAnswer(a, k))}</span><span class="ld-side-go" aria-hidden="true">›</span></button>`;
   const oldHtml = `<button type="button" class="ld-side-old${a.q === "old" ? " on" : ""}" data-ld-q="old"${a.q === "old" ? ' aria-current="true"' : ""}>Old working folders</button>`;
-  const sideHtml = `<nav class="ld-side" aria-label="Questions">${LD_QS.map(qHtml).join("")}<span class="grow"></span>${oldHtml}<div class="ld-hint ld-side-note">Kept in Cue, not in the project. Each change saves at once, with Undo.</div></nav>`;
-  const title = a.q === "old" ? "Old working folders" : LD_QS.find(([k]) => k === a.q)?.[1] || "";
+  const diskHtml = `<button type="button" class="ld-side-disk${a.q === "disk" ? " on" : ""}" data-ld-q="disk"${a.q === "disk" ? ' aria-current="true"' : ""}>Disk space</button>`;
+  const sideHtml = `<nav class="ld-side" aria-label="Questions">${LD_QS.map(qHtml).join("")}<span class="grow"></span>${diskHtml}${oldHtml}<div class="ld-hint ld-side-note">Kept in Cue, not in the project. Each change saves at once, with Undo.</div></nav>`;
+  const title = a.q === "old" ? "Old working folders" : a.q === "disk" ? "Disk space" : LD_QS.find(([k]) => k === a.q)?.[1] || "";
   const paneHtml = `<section class="ld-pane sheet-body" data-ld-pane="${esc(a.q)}" aria-labelledby="ld-pane-h"><h4 class="ld-pane-h" id="ld-pane-h">${esc(title)}</h4>${landsConfirmHtml()}${landsUndoHtml()}${landsPlanWarn()}${landsKeptHtml(l)}${landsPaneHtml(a, l)}</section>`;
   const key = landsTellKey(a.desk);
   const toldHtml = a.told ? `<div class="ld-hint ld-told" role="status">Sent to the lead. What it changes opens here, lit, with Undo.</div>` : "";
@@ -666,6 +667,7 @@ function landsPaneHtml(a, l) {
   if (a.q === "stop") return `${ldfAsk(a) || `<div class="ld-q"><div class="ld-hint">This Desk has no project to ask about.</div></div>`}${landsAwayRow()}`;
   if (a.q === "crew") return `<div data-ld-sec="crew">${ldfCrew(a)}</div>`;
   if (a.q === "old") return landsOld();
+  if (a.q === "disk") return landsDisk();
   return "";
 }
 /** Question `k`'s answer in a few words, under it down the side: what's picked now. */
@@ -963,6 +965,7 @@ document.addEventListener("click", (e) => {
   else if (act === "old") return landsOldLook();
   else if (act === "old-yes") return landsOldRemove();
   else if (act === "old-no") lands.old = null;
+  else if (act.startsWith("build-")) return landsBuildAct(act);
   else if (act === "close" || act === "scrim") return landsLeave();
   else if (act === "tell") return landsTell();
   else if (act === "undo") return landsUndo();

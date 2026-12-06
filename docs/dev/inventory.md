@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 210 (3 sync) |
-| Lock declarations (static or field) | 148 |
-| Lock acquisitions | 365 |
+| `#[tauri::command]` | 212 (3 sync) |
+| Lock declarations (static or field) | 149 |
+| Lock acquisitions | 366 |
 | Lock-graph edges | 72 |
 | Spawn sites | 104 |
-| External calls: fs / db / process / notify / login / socket | 699 / 483 / 84 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 707 / 483 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -82,6 +82,8 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `desk_look_rows` | async | `ipc/desk.rs::desk_look_rows` | ipc::blocking |
 | `desk_model_set` | async | `ipc/desk.rs::desk_model_set` | ipc::with_hub |
 | `desk_lands_plan` | async | `ipc/desk.rs::desk_lands_plan` | ipc::with_hub |
+| `desk_build_files` | async | `ipc/desk.rs::desk_build_files` | ipc::with_hub |
+| `desk_build_files_set` | async | `ipc/desk.rs::desk_build_files_set` | ipc::with_hub |
 | `desk_old_copies_list` | async | `ipc/desk.rs::desk_old_copies_list` | ipc::with_hub |
 | `desk_old_copies` | async | `ipc/desk.rs::desk_old_copies` | ipc::with_hub |
 | `desk_give_finding` | async | `ipc/desk.rs::desk_give_finding` | ipc::with_hub |
@@ -266,6 +268,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `desk/found_words.rs::EVERYDAY` | `LazyLock<std::collections::HashSet<String>>` | — |
 | `desk/found_words.rs::SEEN` | `LazyLock<Mutex<HashMap<String,(Instant,Option<bool>)>>>` | "repo visibility" (2 sites) |
 | `desk/hub/away/away.rs::SWEEPING` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,u8>>>` | — |
+| `desk/hub/landing/disk.rs::ONE` | `std::sync::OnceLock<OkList>` | — |
 | `desk/hub/landing/follow_up.rs::SEEN` | `Mutex<Option<HashMap<String,String>>>` | "follow-up tips" (1 sites) |
 | `desk/hub/landing/full_run_kit.rs::LOOKS` | `std::sync::Mutex<Vec<(String,u64,bool)>>` | "full run looks" (2 sites) |
 | `desk/hub/landing/full_run_script.rs::ScriptRunner.runs` | `Mutex<HashMap<String,Run>>` | "full runs" (6 sites) |
@@ -397,7 +400,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (14 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (14 sites), "watchers" (2 sites).
 
 ## Lock graph
 
@@ -587,7 +590,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (699)
+### fs (707)
 
 | In | Call | Times |
 |---|---|---|
@@ -643,6 +646,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/schema.rs::import_old_files` | read_to_string | 2 |
 | `db/schema.rs::import_old_files` | rename | 2 |
 | `db/schema.rs::keep_aside` | rename | 2 |
+| `desk/build_files.rs::suggest` | Path::is_dir | 2 |
+| `desk/build_files.rs::suggest` | Path::is_file | 1 |
+| `desk/build_files.rs::suggest` | read_dir | 2 |
 | `desk/found_words.rs::claude_account` | read_to_string | 1 |
 | `desk/hub/landing/clear_land.rs::Hub::desk_clear_and_land` | create_dir_all | 1 |
 | `desk/hub/landing/clear_land.rs::Hub::desk_clear_and_land` | write | 1 |
@@ -667,6 +673,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/copies.rs::work_on_main` | Path::exists | 1 |
 | `desk/hub/landing/copy_guard.rs::canon` | canonicalize | 1 |
 | `desk/hub/landing/copy_guard.rs::existing` | Path::is_dir | 1 |
+| `desk/hub/landing/disk.rs::Hub::desk_disk_landed` | Path::exists | 1 |
+| `desk/hub/landing/disk.rs::allow` | write | 1 |
+| `desk/hub/landing/disk.rs::with_ok` | read_to_string | 1 |
 | `desk/hub/landing/full_run.rs::Hub::full_run_step` | Path::exists | 1 |
 | `desk/hub/landing/full_run_kit.rs::checkout_of` | Path::is_dir | 1 |
 | `desk/hub/landing/full_run_kit.rs::checkout_of` | read_to_string | 1 |

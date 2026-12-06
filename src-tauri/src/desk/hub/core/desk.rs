@@ -475,24 +475,26 @@ impl Hub {
 
     /// Card `id` answered with `d`: a lead's ASK is filed and its answer sent to the lead. False for any other.
     pub(crate) fn desk_answered(&self, id: &str, d: &Decision) -> bool {
-        let Some((sid, question, using, about, old, lands, push)) = self.read(|st| {
+        let Some((sid, question, using, about, old, lands, push, disk)) = self.read(|st| {
             st.items.iter().find(|i| i.id == id && i.desk).map(|i| {
                 let old = i.tool_input["desk_old"].as_str().map(str::to_string);
+                let disk = i.tool_input["desk_disk"].as_str().map(str::to_string);
                 let push = i.tool_input.get("desk_push").filter(|v| v.is_object()).cloned();
                 let lands = i.tool_input.get("desk_lands").filter(|v| v.is_object()).cloned();
                 let using = serde_json::from_value::<UseAsk>(i.tool_input["desk_use"].clone()).ok();
                 let about = i.tool_input["desk_item"].as_str().map(|x| format!(" about #{x}")).unwrap_or_default();
-                (i.origin.session_id.clone(), i.tool_input.pointer("/questions/0/question").and_then(Value::as_str).unwrap_or("").to_string(), using, about, old, lands, push)
+                (i.origin.session_id.clone(), i.tool_input.pointer("/questions/0/question").and_then(Value::as_str).unwrap_or("").to_string(), using, about, old, lands, push, disk)
             })
         }) else { return false };
         let answer = d.answers.as_ref().and_then(|a| a.as_object()).and_then(|a| a.values().next()).map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()));
         let answer = answer.or_else(|| d.message.clone()).unwrap_or_else(|| if d.behavior == "deny" { "no".into() } else { "yes".into() });
         let answer = crate::desk::parse::plain_choice(&answer).to_string();
         // A plain no typed on Cue's Yes / No card is its No (#880).
-        let answer = if (push.is_some() || old.is_some() || lands.is_some()) && plain_no(&answer) { "No".to_string() } else { answer };
+        let cue_card = push.is_some() || old.is_some() || lands.is_some() || disk.is_some();
+        let answer = if cue_card && plain_no(&answer) { "No".to_string() } else { answer };
         // Your own words on Cue's Yes / No card (a push, old copies, a change to how work lands) aren't a yes (#651):
         // they go to the lead, the card open still for a question of yours, else closed with nothing changed (#880).
-        if d.behavior != "deny" && (push.is_some() || old.is_some() || lands.is_some()) && !["Yes", "No"].iter().any(|c| answer.eq_ignore_ascii_case(c)) {
+        if d.behavior != "deny" && cue_card && !["Yes", "No"].iter().any(|c| answer.eq_ignore_ascii_case(c)) {
             return self.desk_card_words(id, &answer);
         }
         // Cue's question when Desks' leads can't settle it (desk/escalate.rs): read before the card is filed.
@@ -503,19 +505,8 @@ impl Hub {
             self.desk_to_user_answered(id, q, &answer);
             return true;
         }
-        // The lead's proposed change to how work lands (desk/hub/lead/lands.rs): saved only on your yes, the lead told.
-        if let Some(lands) = lands {
-            self.desk_lands_answered(&sid, &lands, d.behavior != "deny" && answer == "Yes");
-            return true;
-        }
-        // Cue's own question, put in the lead's chat (desk/hub/landing/copies.rs): answered here, nothing sent to the lead.
-        if let Some(desk) = old {
-            self.desk_old_copies_answered(desk, d.behavior != "deny" && answer == "Yes");
-            return true;
-        }
-        // Cue's push of main (desk/hub/landing/push_main.rs): pushed only on your yes, a held start sent either way.
-        if let Some(push) = push {
-            self.desk_push_answered(push, d.behavior != "deny" && answer == "Yes");
+        if cue_card {
+            self.desk_cue_card_answered(&sid, (lands, old, disk, push), d.behavior != "deny" && answer == "Yes");
             return true;
         }
         let mut words = format!("Your ASK{about}: {question}\nThe answer: {answer}");
@@ -544,7 +535,7 @@ impl Hub {
         let text = text.trim();
         let now = now_ms();
         let Some((lead, question, push)) = self.read(|st| {
-            let it = st.items.iter().find(|i| i.id == id && i.desk && i.status == "pending" && ["desk_push", "desk_old", "desk_lands"].iter().any(|k| i.tool_input.get(*k).is_some_and(|v| !v.is_null())))?;
+            let it = st.items.iter().find(|i| i.id == id && i.desk && i.status == "pending" && ["desk_push", "desk_old", "desk_lands", "desk_disk"].iter().any(|k| i.tool_input.get(*k).is_some_and(|v| !v.is_null())))?;
             Some((it.origin.session_id.clone(), it.tool_input.pointer("/questions/0/question").and_then(Value::as_str).unwrap_or("").to_string(), it.tool_input.get("desk_push").cloned()))
         }) else { return false };
         if text.is_empty() {

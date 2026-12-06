@@ -24,6 +24,7 @@ pub(crate) mod look_sessions;
 mod look_tests;
 pub(crate) mod model_pick;
 pub(crate) mod machine_pref;
+pub(crate) mod build_files;
 pub(crate) mod settings_ask;
 pub(crate) mod plain;
 pub(crate) mod one_way;

@@ -788,8 +788,10 @@ impl Hub {
         self.save_made(id, &made);
         // Its helpers' copies whose work is on the main line now go too; any other is moved out of its copy (#376).
         self.desk_clear_helpers(id, &t.repo, (!t.in_place).then_some(t.path.as_str()));
-        // Never removed with edits its session made past what landed (#1369): kept, back in its next copy.
+        // Never removed with edits its session made past what landed (#1369): kept, back in its next copy. Its Desk's
+        // build folders for it cleared now, whether its copy stays or went (#1426).
         let kept = self.landed_copy_gone(id, t);
+        self.desk_disk_landed(id, t);
         self.write(|st| {
             if let Some(i) = st.desk.item_mut(id) {
                 i.tree = None;

@@ -118,6 +118,25 @@ pub(crate) async fn desk_lands_plan(hub: State<'_, Arc<Hub>>, desk: String) -> R
     with_hub(&hub, move |h| h.desk_lands_plan(&desk)).await?
 }
 
+/// Desk settings' Disk space (#1426): the Desk's build folders cleared in a finished item's copy and shared caches
+/// trimmed when idle, whether you set them, and what Cue suggests from its project.
+#[tauri::command]
+pub(crate) async fn desk_build_files(hub: State<'_, Arc<Hub>>, desk: String) -> Result<serde_json::Value, String> {
+    with_hub(&hub, move |h| h.desk_build_files(&desk)).await
+}
+
+/// Desk `desk`'s build files set to `clear` and `trim` (each a list of paths), or back to the suggested ones (`reset`).
+#[tauri::command]
+pub(crate) async fn desk_build_files_set(hub: State<'_, Arc<Hub>>, desk: String, clear: Vec<String>, trim: Vec<String>, reset: Option<bool>) -> Result<serde_json::Value, String> {
+    with_hub(&hub, move |h| {
+        let b = crate::desk::build_files::BuildFiles { clear, trim };
+        crate::desk::build_files::set(&desk, (!reset.unwrap_or(false)).then_some(&b))?;
+        h.changed();
+        Ok(h.desk_build_files(&desk))
+    })
+    .await?
+}
+
 /// How work lands' Remove old working folders: the Desk's repository looked at now, its old copies and their size.
 #[tauri::command]
 pub(crate) async fn desk_old_copies_list(hub: State<'_, Arc<Hub>>, desk: String) -> Result<crate::hub::OldCopies, String> {

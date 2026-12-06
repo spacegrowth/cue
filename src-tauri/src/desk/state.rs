@@ -111,6 +111,9 @@ pub struct DeskRun {
     /// Machines taking no new session now, and why (#1398, desk/hub/landing/health.rs): machine → why ("" for this
     /// Mac). Not saved: asked again as Cue starts.
     pub machine_off: HashMap<String, crate::desk::hub::landing::health::Off>,
+    /// Each machine's disk as Cue last looked, and its build files' trim (#1426, desk/hub/landing/disk.rs): machine →
+    /// what was seen ("" for this Mac). Not saved.
+    pub disk: HashMap<String, crate::desk::hub::landing::disk::Seen>,
     /// Each item's session Cue started for it, until that session's first turn ends (#656): item → (session, when).
     /// The lead routing it to new in its first minutes (it read as waiting in a Desk block made before the session
     /// was up) is told it's in one already, and it isn't moved off the session that just began on it. Not saved.
