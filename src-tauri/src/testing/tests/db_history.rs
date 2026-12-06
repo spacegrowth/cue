@@ -7,7 +7,7 @@ use rusqlite::{params, Connection};
 use serde_json::json;
 
 /// The columns each version added (db/schema.rs `migrate`), as (version, table, column).
-const ADDED: [(i64, &str, &str); 22] = [
+const ADDED: [(i64, &str, &str); 23] = [
     (3, "turns", "looks"),
     (3, "turns", "agents"),
     (3, "turns", "relay"),
@@ -30,8 +30,9 @@ const ADDED: [(i64, &str, &str); 22] = [
     (16, "exchanges", "answered_ms"),
     (17, "exchanges", "answers"),
     (17, "exchanges", "took"),
+    (18, "exchanges", "decision"),
 ];
-const LATEST: i64 = 17;
+const LATEST: i64 = 18;
 
 /// The World's database file, opened beside Cue's (Cue's own connection let go first).
 fn outside(w: &World) -> Connection {
@@ -253,5 +254,29 @@ fn a_cue_message_keeps_its_kind_in_the_saved_chat_and_an_older_database_has_none
     let page = crate::db::session_log_page("k", 20, 5);
     assert_eq!(page.len(), 1, "{page:?}");
     assert_eq!(page[0]["kind"], "route", "{page:?}");
+    drop(w);
+}
+
+/// Your answer to an ask, saved and read back on an older page of the chat (the earlier messages a chat
+/// loads as you scroll up): still marked as an answer, so it pairs with its ask instead of showing as a message of yours and
+/// leaving the ask "Not answered here". A message of yours worded the same stays yours.
+#[test]
+fn an_answer_to_an_ask_stays_an_answer_on_an_older_page_of_the_chat() {
+    let w = World::new();
+    crate::db::reset();
+    let mut s: crate::sessions::Session = serde_json::from_value(json!({
+        "session_id": "a", "harness": "claude", "cwd": "/x/proj", "project": "proj", "state": "waiting",
+        "driven_by": "", "queued": null, "since_ms": 1, "prompt": "", "segments": [], "thread": []
+    }))
+    .unwrap();
+    let e = |at: u64, role: &str, text: &str, decision: bool| crate::model::Exchange { role: role.into(), text: text.into(), at_ms: at, decision, ..Default::default() };
+    s.thread = vec![e(10, "agent", "Bash: git log", false), e(20, "you", "allowed", true), e(30, "you", "allowed", false)];
+    crate::db::save_ended(&[(40, s)]);
+    let log = crate::db::session_log("a");
+    assert_eq!(log[1]["decision"], json!(true), "{log:?}");
+    assert!(log[0].get("decision").is_none() && log[2].get("decision").is_none(), "{log:?}");
+    let page = crate::db::session_log_page("a", 30, 5);
+    assert_eq!(page.len(), 2, "{page:?}");
+    assert_eq!(page[1]["decision"], json!(true), "{page:?}");
     drop(w);
 }

@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS exchanges (
   answered_ms INTEGER NOT NULL DEFAULT 0,  -- when it was answered
   answers     TEXT NOT NULL DEFAULT '',    -- a turn's reply: who its turn answers, 'you' or 'cue' (#1439)
   took        TEXT NOT NULL DEFAULT '[]',  -- and the moments of the messages that turn took in (JSON)
+  decision    INTEGER NOT NULL DEFAULT 0, -- yours: how you answered an ask (Allow, an option), not a message you wrote
   PRIMARY KEY (session_id, at_ms, role)
 );
 
@@ -443,15 +444,9 @@ fn migrate_on(c: &Connection, version: i64) -> rusqlite::Result<()> {
         c.pragma_update(None, "user_version", 6)?;
     }
     // A message of yours said by voice: the column. A new database has it already.
-    if version < 7 {
-        let _ = c.execute("ALTER TABLE exchanges ADD COLUMN voice INTEGER NOT NULL DEFAULT 0", []);
-        c.pragma_update(None, "user_version", 7)?;
-    }
+    add_columns(c, version, 7, "exchanges", &["voice INTEGER NOT NULL DEFAULT 0"])?;
     // The status list a prompt hook asked for with a message of yours: the column. A new database has it already.
-    if version < 8 {
-        let _ = c.execute("ALTER TABLE exchanges ADD COLUMN status_ask TEXT NOT NULL DEFAULT ''", []);
-        c.pragma_update(None, "user_version", 8)?;
-    }
+    add_columns(c, version, 8, "exchanges", &["status_ask TEXT NOT NULL DEFAULT ''"])?;
     // The Desk's tables (in SCHEMA, so a database of any version has them by now): the version marks them.
     if version < 9 {
         c.pragma_update(None, "user_version", 9)?;
@@ -462,36 +457,31 @@ fn migrate_on(c: &Connection, version: i64) -> rusqlite::Result<()> {
     seed_desk_members(c, version)?;
     // Who sent another session's message: the columns, so an older page of a chat keeps its sender (#513). A new
     // database has them already.
-    if version < 12 {
-        let _ = c.execute("ALTER TABLE exchanges ADD COLUMN from_name TEXT NOT NULL DEFAULT ''", []);
-        let _ = c.execute("ALTER TABLE exchanges ADD COLUMN from_sid TEXT NOT NULL DEFAULT ''", []);
-        c.pragma_update(None, "user_version", 12)?;
-    }
+    add_columns(c, version, 12, "exchanges", &["from_name TEXT NOT NULL DEFAULT ''", "from_sid TEXT NOT NULL DEFAULT ''"])?;
     // Cue's own messages to a session (#836): marked, so an older page of a chat never shows them as yours.
-    if version < 13 {
-        let _ = c.execute("ALTER TABLE exchanges ADD COLUMN by_cue INTEGER NOT NULL DEFAULT 0", []);
-        c.pragma_update(None, "user_version", 13)?;
-    }
+    add_columns(c, version, 13, "exchanges", &["by_cue INTEGER NOT NULL DEFAULT 0"])?;
     // What kind of message of Cue's each is (#837), as it was sent.
-    if version < 14 {
-        let _ = c.execute("ALTER TABLE exchanges ADD COLUMN cue_kind TEXT NOT NULL DEFAULT ''", []);
-        c.pragma_update(None, "user_version", 14)?;
-    }
+    add_columns(c, version, 14, "exchanges", &["cue_kind TEXT NOT NULL DEFAULT ''"])?;
     seed_desk_worked(c, version)?;
     // A message it sent another session (who to, how it did) and the sender's project on one it got: the columns,
     // so an older page of a chat keeps them. A new database has them already.
-    if version < 16 {
-        for col in ["project TEXT NOT NULL DEFAULT ''", "to_name TEXT NOT NULL DEFAULT ''", "to_sid TEXT NOT NULL DEFAULT ''", "sent TEXT NOT NULL DEFAULT ''", "why TEXT NOT NULL DEFAULT ''", "answered_ms INTEGER NOT NULL DEFAULT 0"] {
-            let _ = c.execute(&format!("ALTER TABLE exchanges ADD COLUMN {col}"), []);
-        }
-        c.pragma_update(None, "user_version", 16)?;
-    }
+    let sent = ["project TEXT NOT NULL DEFAULT ''", "to_name TEXT NOT NULL DEFAULT ''", "to_sid TEXT NOT NULL DEFAULT ''", "sent TEXT NOT NULL DEFAULT ''", "why TEXT NOT NULL DEFAULT ''", "answered_ms INTEGER NOT NULL DEFAULT 0"];
+    add_columns(c, version, 16, "exchanges", &sent)?;
     // Who a turn's reply answers and what its turn took in (#1439): the columns, so an older page of a chat keeps them.
-    if version < 17 {
-        for col in ["answers TEXT NOT NULL DEFAULT ''", "took TEXT NOT NULL DEFAULT '[]'"] {
-            let _ = c.execute(&format!("ALTER TABLE exchanges ADD COLUMN {col}"), []);
+    add_columns(c, version, 17, "exchanges", &["answers TEXT NOT NULL DEFAULT ''", "took TEXT NOT NULL DEFAULT '[]'"])?;
+    // How you answered an ask, marked as no message of yours (#1460): the column, so an older page of a chat keeps
+    // its answers paired with their asks. A new database has it already.
+    add_columns(c, version, 18, "exchanges", &["decision INTEGER NOT NULL DEFAULT 0"])?;
+    Ok(())
+}
+
+/// A database older than `to`: `table`'s new columns added (one already there is left as it is) and the version marked.
+fn add_columns(c: &Connection, version: i64, to: i64, table: &str, cols: &[&str]) -> rusqlite::Result<()> {
+    if version < to {
+        for col in cols {
+            let _ = c.execute(&format!("ALTER TABLE {table} ADD COLUMN {col}"), []);
         }
-        c.pragma_update(None, "user_version", 17)?;
+        c.pragma_update(None, "user_version", to)?;
     }
     Ok(())
 }

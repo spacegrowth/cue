@@ -130,11 +130,15 @@ fn log_row(r: &rusqlite::Row) -> rusqlite::Result<Value> {
         let took: Vec<u64> = serde_json::from_str(&r.get::<_, String>(17)?).unwrap_or_default();
         row["took"] = json!(took);
     }
+    // How you answered an ask (#1460): an answer, as the live thread marks it, so it pairs with its ask.
+    if r.get::<_, bool>(18)? {
+        row["decision"] = json!(true);
+    }
     Ok(row)
 }
 
 /// The columns a chat's saved message is read with (log_row), in its order.
-const LOG_COLUMNS: &str = "at_ms, role, text, images, voice, status_ask, from_name, from_sid, by_cue, cue_kind, project, to_name, to_sid, sent, why, answered_ms, answers, took";
+const LOG_COLUMNS: &str = "at_ms, role, text, images, voice, status_ask, from_name, from_sid, by_cue, cue_kind, project, to_name, to_sid, sent, why, answered_ms, answers, took, decision";
 
 /// A line of context around the first (case-insensitive) match: ~60 characters before, ~140 after.
 pub(super) fn snippet(text: &str, q: &str) -> String {
