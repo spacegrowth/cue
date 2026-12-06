@@ -224,7 +224,7 @@ function deskChat(d) {
   const helloHtml = deskHelloRowHtml(d, s);
   // The Desk's settings (#1320, option L of #1316): pinned at the top of its chat, however long it gets.
   const cardHtml = deskCardHtml(d, s);
-  const rows = top + (s ? deskChatRows(s, { extra: [...deskActRows(d, s), ...deskAwcRows(d)], you: deskLeadNote, pending: mine, noOlder: !!top, band })
+  const rows = top + (s ? deskChatRows(s, { extra: [...deskActRows(d, s), ...deskAwcRows(d), ...deskAwayReplyRows(d, s)], you: deskLeadNote, pending: mine, noOlder: !!top, band })
     : mine.map((o) => outboxRow(o, null, o.key)).join(""));
   // Where the lead is now (working on what, its latest step, stuck, compacting), as under any session's chat. Not while
   // a message of yours is on its way: "Waiting on you for your reply" under it would be wrong (#587).

@@ -15,6 +15,10 @@ const POINTERS: &[&str] = &["it", "that", "this"];
 /// Whether `message` asks for item `id` back. `before`: the lead's reply your message answers, if any (for "it").
 /// `parked`: the ids of every parked item, so "it" counts only when that reply was about this one parked item.
 pub(crate) fn asks_to_unpark(message: &str, id: &str, before: Option<&str>, parked: &[String]) -> bool {
+    // Your yes to the lead asking "Unpark #810?" (#1401): one rule in place of guessing from more words.
+    if is_yes(message) && before.is_some_and(|b| asked_to_unpark(b, id, parked)) {
+        return true;
+    }
     let words = words(message);
     if !asks(&words) {
         return false;
@@ -30,6 +34,30 @@ pub(crate) fn asks_to_unpark(message: &str, id: &str, before: Option<&str>, park
             let about: Vec<String> = mentioned(b).into_iter().filter(|m| parked.contains(m)).collect();
             !about.is_empty() && about.iter().all(|m| m == id)
         })
+}
+
+/// Your words are a plain yes, typed, said or picked on a card: "yes", "Yes, please.", "yep", "sure", "go ahead".
+pub(crate) fn is_yes(text: &str) -> bool {
+    let t = text.trim().trim_end_matches(['.', '!']).trim().to_lowercase();
+    let t = t.strip_suffix(" please").or_else(|| t.strip_suffix(", please")).unwrap_or(&t).trim_end_matches(',').trim();
+    matches!(t, "yes" | "y" | "yep" | "yeah" | "yup" | "sure" | "ok" | "okay" | "go ahead" | "do it" | "yes do it" | "yes, do it" | "unpark it" | "bring it back")
+}
+
+/// Whether `text` (the lead's words) asks you whether to unpark item `id` (#1401): a question ("Unpark #810?") that
+/// asks for it back and names it, and no other parked item.
+pub(crate) fn asked_to_unpark(text: &str, id: &str, parked: &[String]) -> bool {
+    let mut rest = text;
+    while let Some(q) = rest.find('?') {
+        // The question: from the end of the sentence before it to its "?".
+        let start = rest[..q].rfind(['.', '!', '\n']).map_or(0, |k| k + 1);
+        let words = words(&rest[start..q]);
+        let named = numbers(&words);
+        if asks(&words) && named.iter().any(|n| n == id) && !named.iter().any(|n| n != id && parked.contains(n)) {
+            return true;
+        }
+        rest = &rest[q + 1..];
+    }
+    false
 }
 
 /// `text` in lower-case words: letters and digits, "#810" kept as "810", "un-park" split as "un" "park".
@@ -193,6 +221,20 @@ mod tests {
         assert!(!asks_to_unpark("unpark it", "810", Some("#810 and #812 are parked."), &parked));
         assert!(!asks_to_unpark("unpark it", "810", Some("#812 is parked."), &parked));
         assert!(!asks_to_unpark("unpark it", "810", None, &parked));
+    }
+
+    #[test]
+    fn your_yes_to_the_leads_unpark_question() {
+        let parked = ["810".to_string(), "812".to_string()];
+        let asked = "You named #810, which is parked. Unpark #810?";
+        assert!(asks_to_unpark("yes", "810", Some(asked), &parked));
+        assert!(asks_to_unpark("Yes, please.", "810", Some(asked), &parked));
+        // A yes to anything else, or no question asked, isn't one.
+        assert!(!asks_to_unpark("yes", "810", Some("#810 is parked. Want a summary?"), &parked));
+        assert!(!asks_to_unpark("yes", "810", Some("Unpark #810 and #812?"), &parked));
+        assert!(!asks_to_unpark("yes", "810", Some("I could unpark #810."), &parked));
+        assert!(!asks_to_unpark("no", "810", Some(asked), &parked));
+        assert!(!asks_to_unpark("yes", "810", None, &parked));
     }
 
     #[test]

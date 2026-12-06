@@ -410,12 +410,26 @@ fn unpark(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u64,
     }
     if !you_asked(st, by.sid, id) {
         return Err(format!(
-            "#{id} not unparked: the user didn't ask for it in the message you're answering. Only they unpark an item: they press its Start, or ask you to in their message (ASK: #{id} | … if you think it should come back)"
+            "#{id} not unparked: the user didn't ask for it in the message you're answering. Only they unpark an item: they press its Start, or ask you to in their message. If you think they want it back, ask them: ASK: #{id} | Unpark #{id}? (their yes brings it back)"
         ));
     }
     unhold(st, id, now, fx)?;
     step(st, project, by, "unpark", id, &format!("Unparked #{id}, as you asked: it's new again, to route"), why, now, fx);
     Ok(())
+}
+
+/// Your yes to lead `lsid`'s question `question`, when it asks you whether to unpark one parked item of its Desk
+/// ("Unpark #810?", #1401): that item new again, as your Start makes it, a step on it saying it was your yes. The item
+/// and what to do next; None when the question isn't one of those.
+pub(crate) fn unpark_on_your_yes(st: &mut Store, lsid: &str, question: &str, now: u64) -> Option<(String, Effects)> {
+    let project = st.desk.lead_of(lsid)?;
+    let parked: Vec<String> = st.desk.items.iter().filter(|i| i.state == "held").map(|i| i.id.clone()).collect();
+    let id = parked.iter().find(|id| st.desk.item(id).is_some_and(|i| i.project == project) && crate::desk::unpark_said::asked_to_unpark(question, id, &parked))?.clone();
+    let mut fx = Effects::default();
+    unhold(st, &id, now, &mut fx).ok()?;
+    let you = By { name: "You", sid: "" };
+    step(st, &project, &you, "unpark", &id, &format!("Unparked #{id} on your yes to {}", quoted(question)), "", now, &mut fx);
+    Some((id, fx))
 }
 
 /// DROP (#544): item `id` gone in whatever state it's in, as its Drop in the window does: whoever holds it or has it
@@ -500,6 +514,17 @@ fn step(st: &mut Store, project: &str, by: &By, what: &str, id: &str, text: &str
 }
 
 impl Hub {
+    /// Your `answer` to lead `lsid`'s ASK `question` (#1401): a yes to its "Unpark #810?" brings that item back at once,
+    /// as your Start would. What to add to the lead's answer: that Cue unparked it, or nothing.
+    pub(crate) fn desk_unpark_on_yes(&self, lsid: &str, question: &str, answer: &str) -> String {
+        if !crate::desk::unpark_said::is_yes(answer) {
+            return String::new();
+        }
+        let Some((id, fx)) = self.write(|st| unpark_on_your_yes(st, lsid, question, now_ms())) else { return String::new() };
+        self.desk_done(fx);
+        format!("\nCue unparked #{id} on that yes: it's new again, so route it as any new item.")
+    }
+
     /// CLOSE's item closed once its commit is on the main line, as Looks right closes one; its copy goes (kept when
     /// it holds work that isn't on main). Not found there: the lead is told where Cue looked.
     pub(crate) fn desk_close_on_main(&self, o: OnMain) {

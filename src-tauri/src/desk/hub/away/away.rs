@@ -241,7 +241,7 @@ fn block(a: &Away) -> String {
             out.push_str(&format!("- {words}\n"));
         }
     }
-    out.push_str("Don't write ASK: lines while the owner is away: Cue doesn't show them to the owner, it sends each back to you to decide yourself. Decide it and write a DECIDED line for it; pick what's easiest to change later.\n");
+    out.push_str("Don't write ASK: lines while the owner is away: Cue doesn't show them to the owner, it sends each back to you to decide yourself. Decide it and write a DECIDED line for it; pick what's easiest to change later. Only in your reply to a message the owner just wrote you are they plainly here: an ASK there reaches them (#1401).\n");
     if !waits.is_empty() {
         out.push_str("These stay the owner's: don't do them while they're away. Leave that item as it is and write DECIDED: Leave #<id> until the owner is back — <why>:\n");
         for (_, _, words) in &waits {
