@@ -72,6 +72,23 @@ send-day-clean is tested by the log watcher over Cue's send log (`~/Library/Logs
 send log is on), with the rules below (B3 in the plan). Each rule is one problem a run at most, listing when it
 happened; its name is a kind of send-day-clean failure.
 
+## The two loops
+
+Two report loops on the cue project's Desk read this page (B4 in the plan). Each works in a detached worktree of its
+own beside the checkout, which `scripts/loop-checks.sh` moves to local main before each check, so it tests what
+landed last:
+
+- **Cue daily checks** (`cue-loop-daily`, every day at 06:00): check `scripts/loop-checks.sh daily`, the fast tests
+  (build, code check, Rust, node and window tests; about 10 minutes warm), plus the watcher rules below over the send
+  log. Its session reads the day's send log problems and the check's failures and tells the Desk lead.
+- **Cue nightly real sends** (`cue-loop-nightly`, every day at 02:00): check `scripts/loop-checks.sh nightly`, the
+  real-Claude send scenarios (`tests/real/run.sh send`), each scenario capped at 2 dollars (`CUE_REAL_CAP`), so at
+  most 10 dollars a night, twice that when a failure is run again. That spend is the tests' own: the loop's spend
+  limit covers only its session.
+
+A check command is cut off at 20 minutes. Each loop's setup warms its worktree (`--warm`: packages and the build) so
+the first check, which Start runs once, isn't cut off by a cold build.
+
 ## Watcher rules
 
 Paste these into a report loop's Log rules, with `~/Library/Logs/Cue/sends.log` as its log. A test runs them over

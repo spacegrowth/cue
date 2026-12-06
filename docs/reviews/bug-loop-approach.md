@@ -142,6 +142,9 @@ command is cut off at 20 minutes:
 Cost: free on a green day once A7 is built; about $1 on a red day, plus 60 to 80 cents when the lead has gone cold.
 *Done when:* it has run three days including one where a check failed again, and that failure went onto its open item,
 not a new one.
+*Set up (#1412):* both check commands are `scripts/loop-checks.sh` (daily or nightly), each in a detached worktree it
+moves to local main first; the loops themselves are drafted in #1412's chat for you to Start. How they run is on
+docs/checks.md, "The two loops". A7 isn't built, so a green day still starts the loop's session.
 
 ### Order
 
