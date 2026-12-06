@@ -34,16 +34,6 @@ reason = "the tests' own tmux seam: takes down the servers of test runs that hav
 # Lock order today: B may be taken while A is held. A new edge fails the check until it's added here.
 
 [[lock_order]]
-from = "relay copy"
-to = "config in memory"
-reason = "desk/hub/landing/lands_on.rs with_relay holds one Desk's relay copy while git runs on it (#1356), and git reads the machines list from config; relay copy is outermost, never taken under another lock, and config in memory is held only to copy it"
-
-[[lock_order]]
-from = "relay copy"
-to = "the hub's store"
-reason = "desk/hub/landing/lands_on.rs sync_to reads where the Desk lands (net_run → Hub::read) while with_relay holds the relay copy (#1356); relay copy is outermost, never taken under the store or any other lock, so no cycle"
-
-[[lock_order]]
 from = "the hub's store"
 to = "leads sweeping for Away"
 reason = "desk/hub/away/away.rs away_view asks whether a Desk's lead is still sweeping while desk_view reads the store; leads sweeping for Away is a leaf, held only to look up or change one entry"
