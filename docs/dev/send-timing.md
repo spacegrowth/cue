@@ -34,7 +34,7 @@ ended before reading):
 | handed     | typed into its terminal, or handed to a session that listens or is hosted      |
 | connection | held: the connection to its machine is down; it goes once that's back          |
 | received   | its host has it                                                                |
-| stuck      | its host said the session isn't reading its input (#1361)                       |
+| stuck      | the session isn't reading its input: its host said so, or it sat idle ~10 s without taking it (#1361) |
 | restarted  | Cue started that session again by itself, idle ~10 s after stuck (#1361)        |
 | delivered  | all of it is in the session's input                                            |
 | queued     | handed to it mid-turn: it reads it at its next step                            |

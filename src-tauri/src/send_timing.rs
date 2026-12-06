@@ -13,7 +13,7 @@
 //! - handed: typed into its terminal, or handed to a session that listens or is hosted
 //! - connection: held for the connection to its machine, which is down
 //! - received: its host has it
-//! - stuck: its host said the session isn't reading its input (#1361)
+//! - stuck: the session isn't reading its input (#1361): its host said so, or it sat idle ~10 s without taking it
 //! - restarted: Cue started that session again by itself, once it had been idle a while (#1361)
 //! - delivered: all of it is in the session's input
 //! - queued: handed to it mid-turn; it reads it at its next step

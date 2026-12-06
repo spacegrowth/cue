@@ -279,6 +279,8 @@ impl Hub {
         // Cue's notices held while it rested go after this one, read once it has read this (#1344).
         if handed.is_ok() {
             self.notices_after(sid);
+            // Not taken while it's idle, it isn't reading: started again by itself (#1361, not_reading.rs).
+            self.look_for_not_reading(sid);
         }
         handed.map(|()| if busy { "queued: it reads this at its next step".into() } else { "sent".into() })
     }
@@ -425,6 +427,31 @@ impl Hub {
         let origin = self.hosted_origin(sid).ok_or("that session is gone")?;
         eprintln!("cue: hosted session {sid}: Send again on a message it was slow to take: starting it again");
         self.start_again_with_unread(sid, origin, "Send again: Cue started it again")
+    }
+
+    /// Messages of yours (`unread`, oldest first) session `sid` hadn't read when Cue ended its agent and started it
+    /// again (⋯ → Restart session parks and resumes it, #1361): its host let them go with the agent, so each is handed
+    /// to the new one, in order, once, still on its way (the same bubbles). Under its typing gate, so a message sent
+    /// meanwhile goes after them. One its host refuses says it didn't go, with Send again.
+    pub(crate) fn send_unread_again(&self, sid: &str, unread: &[String]) {
+        if unread.is_empty() {
+            return;
+        }
+        let gate = self.typing_gate(sid);
+        let Ok(_typing) = super::send::wait_turn(&gate, true) else { return };
+        eprintln!("cue: hosted session {sid}: started again with {} message(s) it hadn't read: sent again, in order", unread.len());
+        self.write(|st| st.sessions.step_all(sid, "starting", "Cue started it again: what it hadn't read goes again"));
+        for t in unread {
+            let sent = self.hosted_for(sid).send(sid, t);
+            self.write(|st| match &sent {
+                Ok(()) => {
+                    st.sessions.step_to(sid, t, "received", "received: handed over again, once started again");
+                }
+                Err(e) => st.sessions.mark_unsent(sid, t, e),
+            });
+        }
+        self.changed();
+        self.look_for_not_reading(sid);
     }
 
     /// Session `sid`'s process closed (its host's inbox with it) and started again on its conversation, what it hadn't

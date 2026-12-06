@@ -322,6 +322,7 @@ fn handed(w: &World, sid: &str, text: &str) -> usize {
 #[test]
 fn an_idle_session_that_isnt_reading_is_started_again_by_itself_once() {
     let w = World::new();
+    w.hosted.keep_inbox();
     let sid = idle(&w);
     let launches = w.hosted.launched().len();
     w.send_to(&sid, "the handoff?");
@@ -350,6 +351,7 @@ fn an_idle_session_that_isnt_reading_is_started_again_by_itself_once() {
 #[test]
 fn a_session_at_work_or_compacting_is_never_started_again_for_not_reading() {
     let w = World::new();
+    w.hosted.keep_inbox();
     let sid = idle(&w);
     let launches = w.hosted.launched().len();
     w.send_to(&sid, "next");
@@ -370,15 +372,132 @@ fn a_session_at_work_or_compacting_is_never_started_again_for_not_reading() {
     assert_eq!(w.hosted.launched().len(), launches + 1);
 }
 
-/// Not reading, then all of it goes in (or it's read): nothing more to do (#1361).
+/// Not reading, then all of it goes in and it's read: nothing more to do (#1361).
 #[test]
-fn a_message_that_goes_in_after_all_needs_no_restart() {
+fn a_message_that_goes_in_and_is_read_after_all_needs_no_restart() {
     let w = World::new();
+    w.hosted.keep_inbox();
     let sid = idle(&w);
     w.send_to(&sid, "slow line");
     w.hosted_says(&sid, HostedEvent::NotReading);
     w.hosted_says(&sid, HostedEvent::Delivered { text: "slow line".into() });
     assert_eq!(w.snapshot().last_yours(&sid)["step"], "delivered");
+    w.advance(3_000);
+    w.hosted_says(&sid, HostedEvent::TurnStarted);
     w.advance(60_000);
     assert!(w.hosted.closed().is_empty());
+}
+
+/// A message handed to an idle session and never taken, with no word from its host that it isn't reading (#1361):
+/// what happened to the Desk lead after a compaction, every message waiting in the host behind a line already stuck,
+/// or a short line that went all in and was never read. The first such message gets it started again, about 10 s on,
+/// and goes in once; nothing waits for it to be given up on.
+#[test]
+fn a_send_handed_to_an_idle_session_but_never_taken_starts_it_again() {
+    let w = World::new();
+    w.hosted.keep_inbox();
+    let sid = idle(&w);
+    let launches = w.hosted.launched().len();
+    w.send_to(&sid, "you never answered me");
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "you never answered me".into() });
+    w.advance(9_000);
+    assert!(w.hosted.closed().is_empty(), "an idle Claude gets its few seconds to read it");
+    w.advance(2_000);
+    assert_eq!(w.hosted.closed(), vec![sid.clone()], "not taken, idle: started again");
+    assert_eq!(w.hosted.launched().len(), launches + 1);
+    assert_eq!(w.hosted.launched().last().map(|l| l.start.clone()), Some(Start::Resume(sid.clone())));
+    assert_eq!(handed(&w, &sid, "you never answered me"), 2, "once to each process");
+    // A second message meanwhile doesn't start it a second time.
+    w.send_to(&sid, "hello?");
+    w.advance(60_000);
+    assert_eq!(w.hosted.launched().len(), launches + 1);
+    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    assert_eq!(w.snapshot().state(&sid), "working");
+}
+
+/// A message handed mid-turn waits for the turn, however long; only once it's idle and still hasn't taken it is the
+/// session started again (#1361). One taken at the turn's end is left alone.
+#[test]
+fn a_message_queued_mid_turn_is_only_looked_at_once_the_turn_is_over() {
+    let w = World::new();
+    w.hosted.keep_inbox();
+    let sid = idle(&w);
+    w.hosted.mid_turn(&sid, true);
+    w.send_to(&sid, "after this");
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "queued");
+    w.advance(20 * 60_000);
+    assert!(w.hosted.closed().is_empty(), "mid-turn: never closed");
+    w.hosted.mid_turn(&sid, false);
+    w.advance(5_000);
+    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    w.advance(60_000);
+    assert!(w.hosted.closed().is_empty(), "it read it at the turn's end");
+}
+
+/// A session with no inbox beside it (not run by a host) is never started again for this: nothing says it reads
+/// (#1361).
+#[test]
+fn a_session_with_no_host_inbox_is_never_started_again_for_not_reading() {
+    let w = World::new();
+    let sid = idle(&w);
+    w.send_to(&sid, "anyone?");
+    w.advance(10 * 60_000);
+    assert!(w.hosted.closed().is_empty());
+}
+
+/// What was handed to session `sid` from the `from`th send on, in order.
+fn sent_since(w: &World, sid: &str, from: usize) -> Vec<String> {
+    w.hosted.sent()[from..].iter().filter(|(s, _)| s == sid).map(|(_, t)| t.clone()).collect()
+}
+
+/// Whether your message `text` to `sid` is still on its way (not read).
+fn on_its_way(w: &World, sid: &str, text: &str) -> bool {
+    w.snapshot().session(sid)["thread"].as_array().unwrap().iter().any(|e| e["role"] == "you" && e["text"] == text && e["pending"] == true)
+}
+
+/// Two sends close together to a session that isn't reading (#1361): Cue starts it again once, and both go to the new
+/// one, in order, once each. The newer one never takes the older one's place.
+#[test]
+fn two_sends_close_together_to_a_session_not_reading_both_go_in_order() {
+    let w = World::new();
+    w.hosted.keep_inbox();
+    let sid = idle(&w);
+    let launches = w.hosted.launched().len();
+    let before = w.hosted.sent().len();
+    w.send_to(&sid, "see these");
+    w.advance(3_000);
+    w.send_to(&sid, "are you working");
+    w.advance(8_000);
+    assert_eq!(w.hosted.launched().len(), launches + 1, "started again once");
+    assert_eq!(sent_since(&w, &sid, before), ["see these", "are you working", "see these", "are you working"], "both again, in order, once each");
+    w.advance(60_000);
+    assert_eq!(w.hosted.launched().len(), launches + 1, "the second one's look starts nothing more");
+    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    assert!(!on_its_way(&w, &sid, "see these"), "the older one is the one read first");
+    assert!(on_its_way(&w, &sid, "are you working"), "the newer one is still on its way, never dropped");
+}
+
+/// Two messages on their way to a session that isn't reading, then ⋯ → Restart session (it parks and resumes it, which
+/// lets its host's inbox go), then one more (#1361: what happened to the Desk lead at 17:38). The two go to the new
+/// process again first, in order, once each, then the new one; the first turn it starts is the oldest's, so none is
+/// taken for read without it.
+#[test]
+fn restart_session_sends_what_it_hadnt_read_again_in_order_before_anything_newer() {
+    let w = World::new();
+    w.hosted.keep_inbox();
+    let sid = idle(&w);
+    w.send_to(&sid, "see these");
+    w.send_to(&sid, "don't just hack it");
+    w.hosted_says(&sid, HostedEvent::NotReading);
+    let before = w.hosted.sent().len();
+    crate::ipc::park(w.hub(), &sid).unwrap();
+    crate::ipc::resume_parked_session(w.hub(), &sid, "").unwrap();
+    w.send_to(&sid, "are you working");
+    assert_eq!(sent_since(&w, &sid, before), ["see these", "don't just hack it", "are you working"]);
+    for t in ["see these", "don't just hack it", "are you working"] {
+        assert!(on_its_way(&w, &sid, t), "{t} on its way");
+    }
+    w.hosted_says(&sid, HostedEvent::TurnStarted);
+    assert!(!on_its_way(&w, &sid, "see these"));
+    assert!(on_its_way(&w, &sid, "don't just hack it") && on_its_way(&w, &sid, "are you working"), "the rest still on their way");
 }

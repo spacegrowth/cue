@@ -1,11 +1,17 @@
-//! A hosted session that stopped reading its input (#1361, fix 1 of docs/reviews/send-reliability-review-2.md): its
-//! host says a line to it isn't going in, and once Cue has seen it idle (no turn, not compacting) about IDLE_MS more,
-//! Cue does what Send again does: starts it again, and what it hadn't read goes in once. Set off by the host's fact and
-//! the session being idle, never by a stopwatch on a session at work: one busy is looked at again later, never closed.
+//! A hosted Claude that stopped reading its input (#1361, fix 1 of docs/reviews/send-reliability-review-2.md): a
+//! message of yours handed to it while it's idle isn't taken, and once Cue has seen it idle (no turn, not compacting,
+//! not waiting on you) about IDLE_MS, Cue does what Send again does: starts it again, and what it hadn't read goes in
+//! once. Never a stopwatch on a session at work: one busy is looked at again later, never closed.
+//!
+//! Two things set the look off. Its host saying a line to it isn't going in (`HostedEvent::NotReading`): only ever the
+//! first line that sticks, since every line after waits behind it in the host with nothing more said, and that first
+//! one is often Cue's own (the Desk's summary after a compaction), not a message of yours. And each message of yours
+//! handed to it: an idle Claude takes a message in a second or two, so one still not taken IDLE_MS later, with nothing
+//! else going on, is one it isn't reading, whatever the host said (a short line goes all in, read or not).
 
 use super::*;
 
-/// How long a session that isn't reading its input is seen idle before Cue starts it again.
+/// How long a session not reading its input is seen idle before Cue starts it again.
 pub(super) const IDLE_MS: u64 = 10_000;
 /// Started again for this within this long, it isn't again: one that won't read even fresh is left as it is (its
 /// bubble says it isn't reading), so it's never started over and over.
@@ -23,15 +29,25 @@ impl Hub {
         if changed {
             self.changed();
         }
-        let sid = sid.to_string();
-        self.later(IDLE_MS, move |h| h.restart_if_not_reading(&sid, false));
+        self.look_for_not_reading(sid);
     }
 
-    /// IDLE_MS after its host said it isn't reading (or after Cue last looked): its message still not in and the
-    /// session idle at this look and the one before, Cue starts it again with what it hadn't read. At work, compacting
-    /// or just back from either: looked at again later. Gone in, read, or ended: nothing to do.
+    /// A message of yours was just handed to session `sid` (#1361): looked at again in IDLE_MS, to see it was taken.
+    /// Busy now, it's looked at once more after that, so a turn just ending gets its moment to read it.
+    pub(super) fn look_for_not_reading(&self, sid: &str) {
+        if !self.reads_messages_at_once(sid) {
+            return;
+        }
+        let (sid, busy) = (sid.to_string(), self.at_work(sid));
+        self.later(IDLE_MS, move |h| h.restart_if_not_reading(&sid, busy));
+    }
+
+    /// IDLE_MS after a message was handed to it or its host said it isn't reading (or after Cue last looked): a
+    /// message of yours still not taken, and the session idle at this look and the one before, Cue starts it again
+    /// with what it hadn't read. At work, compacting, waiting on you, or just back from any: looked at again later.
+    /// Read, ended, or being started (a wake's own watch has it): nothing to do.
     fn restart_if_not_reading(&self, sid: &str, busy_before: bool) {
-        if !self.read(|st| st.sessions.pending_at(sid, "not_reading")) || !self.hosted_for(sid).running(sid) {
+        if !self.unread_by_running(sid) {
             return;
         }
         if self.at_work(sid) || busy_before {
@@ -48,11 +64,12 @@ impl Hub {
         let gate = self.typing_gate(sid);
         let Ok(_typing) = super::send::wait_turn(&gate, true) else { return };
         // Looked at again under its gate: it may have read it, or started a turn, meanwhile.
-        if !self.read(|st| st.sessions.pending_at(sid, "not_reading")) || self.at_work(sid) {
+        if !self.unread_by_running(sid) || self.at_work(sid) {
             return;
         }
         let Some(origin) = self.hosted_origin(sid) else { return };
-        eprintln!("cue: hosted session {sid}: it isn't reading its input and has been idle {IDLE_MS} ms: starting it again");
+        eprintln!("cue: hosted session {sid}: a message of yours not taken and it idle {IDLE_MS} ms: it isn't reading its input, starting it again");
+        crate::send_timing::step(sid, "stuck");
         crate::send_timing::step(sid, "restarted");
         self.write(|st| st.not_reading_restarted.insert(sid.to_string(), now));
         if let Err(e) = self.start_again_with_unread(sid, origin, "Cue started it again: it wasn't reading its input") {
@@ -60,8 +77,23 @@ impl Hub {
         }
     }
 
-    /// Whether session `sid` is doing something: a turn (as Cue shows it, or as its agent says), or compacting.
+    /// Whether session `sid` runs, isn't being started (a wake has its own watch: a long chat can take a while to load,
+    /// #1345), and hasn't taken a message of yours, which is with it (not held for a connection that's down, #1346).
+    fn unread_by_running(&self, sid: &str) -> bool {
+        self.hosted_for(sid).running(sid) && !self.hosted_for(sid).holding(sid) && self.read(|st| !st.hosted_waking.contains_key(sid) && st.sessions.has_unread(sid))
+    }
+
+    /// Whether `sid` is a Claude its host runs: one that says at once when it reads a message (its turn starts), with
+    /// an inbox there (#1345), the one a host's "isn't reading" comes from. Codex and Pi say they read their own ways,
+    /// and aren't looked at.
+    fn reads_messages_at_once(&self, sid: &str) -> bool {
+        self.ports.hosted.keeps_inbox(sid) && self.hosted_origin(sid).is_some_and(|o| o.harness.is_empty() || o.harness == "claude")
+    }
+
+    /// Whether session `sid` is doing something: a turn (as Cue shows it, or as its agent says), waiting on your answer,
+    /// or compacting.
     fn at_work(&self, sid: &str) -> bool {
-        self.read(|st| st.sessions.state(sid).as_deref() == Some("working") || st.sessions.compacting_since(sid) > 0) || self.hosted_for(sid).in_turn(sid)
+        self.read(|st| matches!(st.sessions.state(sid).as_deref(), Some("working" | "deciding")) || st.sessions.compacting_since(sid) > 0)
+            || self.hosted_for(sid).in_turn(sid)
     }
 }
