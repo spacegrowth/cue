@@ -543,30 +543,39 @@ fn done(body: &str) -> Option<Line> {
 
 /// What a DONE line for item `id` in `text` names of its work on another machine (#596): its branch and its last
 /// commit, from "DONE: #<id> | branch: <branch> | commit: <sha>" (labels in any case; either may be missing, then "").
-/// None: no DONE line names `id`.
+/// None: no DONE line names `id`. A reply often says a bare "DONE: #<id>" and the full line both (#1425): the first
+/// line naming a branch or commit wins over a bare one, whichever comes first.
 pub fn done_names(text: &str, id: &str) -> Option<(String, String)> {
-    read(text).find_map(|t| {
-        let (word, body) = unmarked(t).split_once(':')?;
-        if word.trim_end_matches('*').trim() != "DONE" {
-            return None;
+    let mut said = read(text).filter_map(|t| done_line_names(t, id));
+    let first = said.next()?;
+    if !first.0.is_empty() || !first.1.is_empty() {
+        return Some(first);
+    }
+    Some(said.find(|(b, c)| !b.is_empty() || !c.is_empty()).unwrap_or(first))
+}
+
+/// What one DONE line `t` names for item `id`: its branch and commit ("" each when not said); None: not a DONE for `id`.
+fn done_line_names(t: &str, id: &str) -> Option<(String, String)> {
+    let (word, body) = unmarked(t).split_once(':')?;
+    if word.trim_end_matches('*').trim() != "DONE" {
+        return None;
+    }
+    let mut p = body.split('|');
+    let ids = p.next()?;
+    if !ids.split([',', ' ']).filter(|w| w.trim().starts_with('#')).filter_map(id_of).any(|i| i == id) {
+        return None;
+    }
+    let (mut branch, mut commit) = (String::new(), String::new());
+    for part in p {
+        let Some((label, v)) = part.split_once(':') else { continue };
+        let v = v.trim().trim_matches(['`', '*', '"', '.']).trim().to_string();
+        match label.trim().to_ascii_lowercase().as_str() {
+            "branch" => branch = v,
+            "commit" => commit = v.to_ascii_lowercase(),
+            _ => {}
         }
-        let mut p = body.split('|');
-        let ids = p.next()?;
-        if !ids.split([',', ' ']).filter(|w| w.trim().starts_with('#')).filter_map(id_of).any(|i| i == id) {
-            return None;
-        }
-        let (mut branch, mut commit) = (String::new(), String::new());
-        for part in p {
-            let Some((label, v)) = part.split_once(':') else { continue };
-            let v = v.trim().trim_matches(['`', '*', '"', '.']).trim().to_string();
-            match label.trim().to_ascii_lowercase().as_str() {
-                "branch" => branch = v,
-                "commit" => commit = v.to_ascii_lowercase(),
-                _ => {}
-            }
-        }
-        Some((branch, commit))
-    })
+    }
+    Some((branch, commit))
 }
 
 /// "#627 | <what's left>" (or "#627 — …", "#627: …", or "#627" alone): Line::NotDone.
@@ -869,5 +878,19 @@ mod tests {
         assert_eq!(done_names("DONE: #a1 | Branch: b", "b2"), None);
         assert_eq!(done_names("```\nDONE: #a1 | commit: abc\n```", "a1"), None);
         assert!(matches!(&lines("DONE: #a1 | branch: desk/a1 | commit: abc")[..], [Line::Done { ids }] if ids == &["a1".to_string()]));
+    }
+    #[test]
+    fn a_bare_done_before_the_full_one_still_names_its_commit() {
+        // As sent on #1337 and #1419 (#1425): the brief asks for "DONE: #<id>" on its own line and the line naming
+        // branch and commit, so a reply says both, the bare one first. The full line is the one that names them.
+        let sha = "7db75de3bf47181feec2cbc662cd1be544ab851c";
+        let text = format!("DONE: #1337\n\nDONE: #1337 | branch: desk/1337 | commit: {sha}\n\nI merged the latest main.");
+        assert_eq!(done_names(&text, "1337"), Some(("desk/1337".into(), sha.into())));
+        let sha = "be4e7de7229943341dbc347be5ed7c2824eaf827";
+        let text = format!("DONE: #1419\n\nDONE: #1419 | branch: desk/1419 | commit: {sha}\n\nWhen the lead says it, Cue finds it.");
+        assert_eq!(done_names(&text, "1419"), Some(("desk/1419".into(), sha.into())));
+        // Either order, and a DONE for another item between them changes nothing.
+        let text = format!("DONE: #1419 | branch: desk/1419 | commit: {sha}\nDONE: #77\nDONE: #1419");
+        assert_eq!(done_names(&text, "1419"), Some(("desk/1419".into(), sha.into())));
     }
 }
