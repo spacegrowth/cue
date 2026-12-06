@@ -18,6 +18,7 @@ pub(crate) mod loop_review;
 mod loop_round;
 mod loop_sched;
 mod loop_spend;
+mod loop_twice;
 pub(crate) mod loop_watch;
 #[cfg(test)]
 mod loop_watch_cue;

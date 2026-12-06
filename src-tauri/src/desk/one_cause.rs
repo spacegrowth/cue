@@ -170,6 +170,35 @@ pub(crate) fn repeat(desk: &mut crate::desk::Desk, project: &str, run: &RunSeen<
     Some(Repeat { fixed: fixed_id, title, review: id, filed: true, before_fix: false })
 }
 
+/// Pass twice (#1406): loop run `run` ended on Desk `project`, its checks page naming `known`, the checks in `bad`
+/// failing (or flaky), its check command passing the first time when `clean`. Each item whose fix landed before the
+/// run started, with all its checks on that page, gets a good run when none of them is bad and the run is clean; else
+/// its count starts again. Runs kept from before a newer landing of its fix are dropped. Two in a row: it counts as
+/// fixed, and its page shows "Passes again" (ui/desk/c.js `deskRepeatedHtml`). The items changed.
+pub(crate) fn good_run(desk: &mut crate::desk::Desk, project: &str, run: &RunSeen<'_>, known: &[String], bad: &[String], clean: bool, now: u64) -> Vec<String> {
+    let has = |list: &[String], c: &str| list.iter().any(|k| k.eq_ignore_ascii_case(c));
+    let mut changed = vec![];
+    for it in desk.items.iter_mut().filter(|i| i.project == project && fixed(i) && !i.loop_checks.is_empty()) {
+        let landed = fixed_at(it);
+        let before_fix = run.started > 0 && landed > 0 && run.started < landed;
+        if run.id.is_empty() || it.from_loop == run.id || before_fix || !it.loop_checks.iter().all(|c| has(known, c)) {
+            continue;
+        }
+        let was = it.good_runs.clone();
+        it.good_runs.retain(|g| g.at >= landed);
+        if !clean || it.loop_checks.iter().any(|c| has(bad, c)) {
+            it.good_runs.clear();
+        } else if !it.good_runs.iter().any(|g| g.run == run.id) {
+            it.good_runs.push(crate::desk::model::GoodRun { at: now, run: run.id.to_string() });
+        }
+        if it.good_runs != was {
+            it.updated = now / 1000;
+            changed.push(it.id.clone());
+        }
+    }
+    changed
+}
+
 /// Why session `sid` may not take item `it` (#1405): it built the item `it` reviews. None when it may.
 pub(crate) fn built_it(it: &DeskItem, sid: &str) -> Option<String> {
     (!it.review_of.is_empty() && !sid.is_empty() && it.not_by.iter().any(|b| b == sid)).then(|| it.review_of.clone())
@@ -233,6 +262,44 @@ mod tests {
         assert!(built_it(review, "s2").is_none());
         // An open item holding the check is "failed again" ground, never a repeat.
         assert!(holder(&desk.items, "p", &["send-long".into()]).is_some_and(|i| i.id == r.review));
+    }
+
+    #[test]
+    fn an_item_passes_again_only_after_two_good_runs_in_a_row() {
+        let mut desk = crate::desk::Desk::default();
+        let mut fixed = item("7", "to_check", &["send-long", "lead-chat"]);
+        fixed.steps = vec![1, 2, 3, 4, 5, 1_000];
+        desk.items.push(fixed);
+        desk.items.push(item("8", "working", &["send-long"]));
+        let known: Vec<String> = ["send-long", "lead-chat", "search"].map(String::from).to_vec();
+        let run = |id: &'static str| RunSeen { id, name: "Sweep", started: 2_000 };
+        let good = |d: &mut crate::desk::Desk, id: &'static str, bad: &[&str], clean: bool| {
+            let bad: Vec<String> = bad.iter().map(|b| b.to_string()).collect();
+            good_run(d, "p", &run(id), &known, &bad, clean, 3_000)
+        };
+        let runs = |d: &crate::desk::Desk| d.items[0].good_runs.iter().map(|g| g.run.clone()).collect::<Vec<_>>();
+        // Its own run, one before its fix, and one whose page lacks a check of it count for nothing.
+        assert!(good_run(&mut desk, "p", &RunSeen { id: "r1", name: "", started: 2_000 }, &known, &[], true, 3_000).is_empty());
+        assert!(good_run(&mut desk, "p", &RunSeen { id: "r2", name: "", started: 500 }, &known, &[], true, 3_000).is_empty());
+        assert!(good_run(&mut desk, "p", &run("r2"), &known[..1], &[], true, 3_000).is_empty());
+        // One good run: not yet. Another check failing doesn't touch it; the open item is never counted.
+        assert_eq!(good(&mut desk, "r3", &["search"], true), ["7"]);
+        assert_eq!(runs(&desk), ["r3"]);
+        assert!(good(&mut desk, "r3", &[], true).is_empty(), "once per run");
+        // One of its checks failing (or flaky), or the command flaky: the count starts again.
+        assert_eq!(good(&mut desk, "r4", &["lead-chat"], true), ["7"]);
+        assert!(runs(&desk).is_empty());
+        good(&mut desk, "r5", &[], true);
+        good(&mut desk, "r6", &[], false);
+        assert!(runs(&desk).is_empty(), "a run whose command wasn't clean isn't good");
+        good(&mut desk, "r7", &[], true);
+        good(&mut desk, "r8", &[], true);
+        assert_eq!(runs(&desk), ["r7", "r8"]);
+        assert!(desk.items[1].good_runs.is_empty(), "an open item's runs aren't counted");
+        // Its fix landed again later: runs from before that don't count.
+        desk.items[0].steps[crate::desk::hub::core::steps::TO_CHECK] = 5_000;
+        assert_eq!(good_run(&mut desk, "p", &RunSeen { id: "r9", name: "", started: 6_000 }, &known, &[], true, 7_000), ["7"]);
+        assert_eq!(runs(&desk), ["r9"]);
     }
 
     #[test]

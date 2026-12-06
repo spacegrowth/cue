@@ -69,8 +69,19 @@ function deskCChecks(i) {
   const day = (ms) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const againHtml = (i.failed_again || []).map((f) => `<div class="dkn-ibagain">${esc(f.check)} failed again on ${esc(day(f.at))}</div>`).join("")
     // After its fix landed (#1405): a repeat, reviewed before anything is fixed again.
-    + (i.repeated || []).map((f) => `<div class="dkn-ibagain">${esc(f.check)} failed again after its fix, on ${esc(day(f.at))}</div>`).join("");
+    + (i.repeated || []).map((f) => `<div class="dkn-ibagain">${esc(f.check)} failed again after its fix, on ${esc(day(f.at))}</div>`).join("")
+    // Pass twice (#1406): one good run since its fix is said as such; two in a row, it passes again.
+    + deskCGoodRuns(i, day);
   return `<div class="dkn-iblands dkn-ibchecks"><b>${checks.length > 1 ? "Checks" : "Check"}</b>${esc(checks.join(", "))}${againHtml}</div>`;
+}
+/** The loop runs since its fix in which all its checks passed (#1406): "" for none. */
+function deskCGoodRuns(i, day) {
+  const good = i.good_runs || [];
+  if (!good.length) return "";
+  const last = day(good[good.length - 1].at);
+  return good.length >= 2
+    ? `<div class="dkn-ibagain">Passes again: passed on ${good.length} runs in a row since its fix, last on ${esc(last)}</div>`
+    : `<div class="dkn-ibagain">Passed once since its fix, on ${esc(last)}: one more good run and it passes again</div>`;
 }
 /** Items whose How to check you folded (true) or opened (false) at the chat's foot; unset, it's open, folded at the
  *  smallest window. */

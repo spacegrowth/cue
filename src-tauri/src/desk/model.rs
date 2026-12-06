@@ -261,6 +261,11 @@ pub struct DeskItem {
     /// "Repeated", and the line stops: a review, not another fix. Once per run and check.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repeated: Vec<FailedAgain>,
+    /// Pass twice (#1406, desk/one_cause.rs `good_run`): the loop runs in a row since its fix landed in which all its
+    /// checks passed the first time. Two: it shows "Passes again" (counts as fixed); a run where one failed, or was
+    /// flaky, empties it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub good_runs: Vec<GoodRun>,
     /// The item whose repeat this one reviews (#1405): filed by Cue when a check of that item failed after its fix.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub review_of: String,
@@ -520,6 +525,14 @@ pub struct FailedAgain {
     /// The run it failed in, and the check.
     pub run: String,
     pub check: String,
+}
+
+/// A loop run in which all of a fixed item's checks passed (#1406, `DeskItem::good_runs`).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct GoodRun {
+    /// When Cue saw it (ms), and the run.
+    pub at: u64,
+    pub run: String,
 }
 
 /// One time item went back to be redone (#421, desk/hub/core/steps.rs): the step it was at, why (as its DONE's card keeps
