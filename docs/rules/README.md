@@ -32,6 +32,10 @@ The rule (the full version is docs/cue-messages.md, "Where they show"):
    off, a full run that passed, what you did yourself) never starts a turn of its own: it goes with the next notice
    that needs the lead. So line 3 never puts a filler reply ("Noted.") in the chat. Ready for your check is not one of
    these (#1374): the lead tells you.
+5. The other screens keep the same rule (#1440, fix 6 of docs/reviews/notice-flow-review.md): a loop's chat and a
+   crew member's chat show no message of Cue's, whatever its kind (a loop's Activity tab has them; a crew member's lead
+   has them). Only the loop's own start and round lines stay. A session's card, its starred and later rows and the
+   line under a chat while it works never quote Cue's message as the session's prompt.
 
 How it flipped: Cue's notices left the chat (#816, 24 Nov); settings' "Done … Undo" lines left it too (#1286, 2 Dec);
 then everything that wasn't a reply to you was hidden (#1338, 5 Dec), which hid some of the lead's answers to you; #1370
@@ -48,6 +52,9 @@ Tests:
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `a reply the hub stamped as answering you is the chat's, never Activity's, wherever it sits`
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `the lead's chat: no kind of Cue's message shows in the chat, each is in Activity`
 - `src-tauri/src/testing/tests/sessions.rs` · `a_reply_is_stamped_with_who_its_turn_answers`
+- `tests/ui/specs/chat-every-kind.spec.mjs` · `a loop's chat: no kind of Cue's message shows in the chat, each is in its Activity tab; its round line stays`
+- `tests/ui/specs/chat-every-kind.spec.mjs` · `a crew member's chat: no kind of Cue's message shows in it; its words, yours and its answer do`
+- `tests/ui/specs/chat-every-kind.spec.mjs` · `a session's card, its starred and later rows and the line under its chat never quote Cue's message as its prompt`
 - `tests/ui/specs/desk-lead-turns.spec.mjs` · `a reply to a message of yours that reached the lead late stays in the chat, though a Desk answer came with it`
 - `tests/ui/specs/desk-lead-turns.spec.mjs` · `a reply with a message of yours still waiting behind it stays in the chat`
 - `tests/ui/specs/desk-lead-ask.spec.mjs` · `a change saved at once shows Done with Undo in Activity, not the lead's chat, and Undo puts it back`

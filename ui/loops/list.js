@@ -416,7 +416,8 @@ function lpvAskMid(a) {
     if (t.startsWith(LP_ASK_HEAD) && at > 0) return `<div class="cv-you lpv-you"><div class="cv-you-text">${esc(t.slice(LP_ASK_HEAD.length, at)).replace(/\n/g, "<br>")}</div><div class="mg-f"><span class="mg-st">You${m.at_ms ? ` · ${ago(m.at_ms)} ago` : ""}</span></div></div>`;
     return typeof deskCueNote === "function" ? deskCueNote(m, n) : null;
   };
-  const rows = deskChatRows(s, { dkOut: false, cueOut: lpvCueOut, you }), where = whereNow(null, s);
+  const out = lpvCueOut(), cueOut = (m) => !String(m?.text ?? "").startsWith(LP_ASK_HEAD) && out(m);
+  const rows = deskChatRows(s, { dkOut: false, cueOut, you }), where = whereNow(null, s);
   const foot = asking ? `<div class="dk-ask">${askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }))}</div>` : lpvBox(sid, s, "Answer it, or say what to change…", []);
   return `<div class="dk-card dk-right lpv-mid" data-loop-ask="${esc(sid)}"><div class="dkn-sp lpv-sp" data-desk-page="session">${head}<div class="dkn-spm"><div class="dk-chat lpv-chat" data-scroll-key="lpv-chat:${esc(sid)}">${rows || where ? `${rows}${where}` : `<div class="dk-empty">Starting…</div>`}</div>${foot}</div></div></div>`;
 }

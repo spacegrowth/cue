@@ -394,7 +394,10 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   const end = h && !running && over ? helperTail(h) : items.length;
   // Its answer is only its own words (chat/who.js): anything else in its last run is drawn among its runs below.
   const own = (x) => chatPlace({ role: "agent", ...x }, "crew") === "reply";
-  const tail = h ? items.slice(end) : [], words = tail.filter(own);
+  // Cue's messages to it are no part of its chat (#1440, docs/reviews/notice-flow-review.md fix 6): it has no Activity
+  // tab, and its lead's has them. Only its words, its steps and yours.
+  const notCue = (x) => x.t === "step" || chatFrom({ role: "agent", ...x }) !== "cue";
+  const tail = h ? items.slice(end).filter(notCue) : [], words = tail.filter(own), before = items.slice(0, end).filter(notCue);
   // Its own last words; else the report it handed back by message (h.report, from its lead's log, #1149); else what Cue kept.
   const reply = !over ? "" : h ? words.map((x) => x.text).join("\n\n").trim() || (h.report || "").trim() || answer : answer;
   // Anything else in that last run, by its time: what came before its answer among its runs, what came after it under
@@ -412,19 +415,15 @@ function agentChatHtml(sid, h, { ask = "", by = "", answer = "", steps = [], key
   const th = h ? `<div class="mg-th ag-th" data-key="th"><span class="mg-who">${esc(bgName(h))}</span> · ${ago(h.started_ms || h.last_ms || now())} ago</div>` : "";
   // Its steps and words, a run of steps at a time between its words.
   const runs = [];
-  if (h) items.slice(0, end).concat(sooner).forEach((x) => (x.t === "step" ? (runs.at(-1)?.steps || runs[runs.push({ steps: [] }) - 1].steps).push(x) : runs.push({ say: x })));
+  if (h) before.concat(sooner).forEach((x) => (x.t === "step" ? (runs.at(-1)?.steps || runs[runs.push({ steps: [] }) - 1].steps).push(x) : runs.push({ say: x })));
   else if (steps.length) runs.push({ lines: steps });
-  // Who said it, from its tags (chat/who.js, #837): its own words (no role: the agent's), yours as your bubble, Cue's
-  // as Cue's quiet line, never your bubble. "" for its own words.
-  const notOwn = (x) => {
-    const place = chatPlace({ role: "agent", ...x }, "crew");
-    if (place === "bubble") return `<div class="cv-you mg-you" data-key="${esc(x.id || `y:${x.at_ms}`)}">${yourBubble(x, `${sid}:ag:${key}:${x.at_ms}`)}</div>`;
-    return place !== "reply" && typeof cueQuietHtml === "function" ? keyed(cueQuietHtml(x, sessionOf(sid), `${sid}:ag:${key}:${x.at_ms}:cueq`), x.id || `c:${x.at_ms}`) : "";
-  };
+  // Who said it, from its tags (chat/who.js, #837): its own words (no role: the agent's), or yours as your bubble (Cue's
+  // were taken out above). "" for its own words.
+  const notOwn = (x) => (chatPlace({ role: "agent", ...x }, "crew") === "bubble" ? `<div class="cv-you mg-you" data-key="${esc(x.id || `y:${x.at_ms}`)}">${yourBubble(x, `${sid}:ag:${key}:${x.at_ms}`)}</div>` : "");
   // Settings → Chat → "Bullets with a clock" (#1027): its steps as every chat's bullets (render.js bulletsBlock), one
   // for each thing it said with the steps after it; your and Cue's words between them, in place.
-  const bul = !!h && stepsBullets() && items.slice(0, end).concat(sooner).length > 0;
-  if (bul) out.push(...agentBullets(sid, h, key, items.slice(0, end).concat(sooner), running, notOwn));
+  const bul = !!h && stepsBullets() && before.concat(sooner).length > 0;
+  if (bul) out.push(...agentBullets(sid, h, key, before.concat(sooner), running, notOwn));
   if (!bul) runs.forEach((r, n) => {
     const theirs = r.say && notOwn(r.say);
     if (theirs) { out.push(theirs); return; }

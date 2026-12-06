@@ -69,6 +69,61 @@ test("the Board's chat: no kind of Cue's message shows in the chat, each is in i
   for (const k of ALL) if (!BAND_KINDS.has(k)) await expect(act, `kind ${k} in Activity`).toContainText(mark(k));
 });
 
+// #1440 (fix 6 of the review): the loop's chat, a crew member's chat and the one-line places come under the same rule.
+test("a loop's chat: no kind of Cue's message shows in the chat, each is in its Activity tab; its round line stays", async ({ page, cue }) => {
+  await cue.open("world-team", { flags: "runs=crew" });
+  await everyKind(cue, "lead");
+  await cue.change((st) => {
+    const s = st.sessions.find((x) => x.session_id === "lead");
+    s.thread.push({ role: "you", text: "Round 2 of 5: `npm test` failed.", cue: true, kind: "nudge", at_ms: Date.now() - 60000, images: [] });
+  });
+  await page.locator('[data-view="loops"]').click();
+  await page.locator('.lpv-left [data-lp-sel="lcrew"]').click();
+  const chat = page.locator(".lpv-mid .lpv-chat");
+  await expect(chat.locator(".cv-agent", { hasText: "Working on it." })).toHaveCount(1);
+  await expect(chat).toContainText("Round 2 of 5");
+  for (const k of ALL) if (!BAND_KINDS.has(k)) await expect(chat, `kind ${k}`).not.toContainText(mark(k));
+  await page.locator('.lpv-mid [data-lpv-stab="activity"]').click();
+  const act = page.locator(".lpv-mid .bg-acts");
+  for (const k of ALL) if (!BAND_KINDS.has(k)) await expect(act, `kind ${k} in Activity`).toContainText(mark(k));
+});
+
+test("a crew member's chat: no kind of Cue's message shows in it; its words, yours and its answer do", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await cue.override("session_steps", ({ sessionId }, [now, ALL]) => {
+    if (sessionId !== "lead") return { version: 0, turns: [] };
+    const say = (text, m, more = {}) => ({ t: "say", text, at_ms: now - m * 60000, ...more });
+    const step = { t: "step", id: "s1", kind: "read", verb: "Read", subject: "ui/header.js", mono: true, result: "", bad: false, done: true, at_ms: now - 90 * 60000 };
+    const cues = ALL.map((k, n) => say(`Cue says marker${k}word to it.`, 80 - n, { role: "you", cue: true, kind: k }));
+    return { version: 7, turns: [], helpers: [{ id: "id-search", desc: "search-centre", kind: "general-purpose", model: "", teammate: true, name: "search-centre", step: "", started_ms: now - 99 * 60000, finished_ms: now - 60000, last_ms: now - 60000, tokens: 0, running: false, more: 0,
+      items: [say("Looking at the header.", 95), step, ...cues, say("How is it going?", 5, { role: "you" }), say("Centred the header.", 1)] }] };
+  }, [Date.now(), ALL]);
+  await page.evaluate(() => deskShow({ kind: "holder", sid: "lead" }));
+  await page.locator('.dk-right .dk-pg [data-desk-crew="id-search"]').click();
+  const chat = page.locator('.dk-right .dkn-crew[data-desk-page="crew"] .dk-crewpg .ag-chat');
+  await expect(chat.locator(".bg-view-reply:not(.ag-ask) .msg")).toHaveText("Centred the header.");
+  await expect(chat.locator(".cv-you-text")).toHaveText(["How is it going?"]);
+  await expect(chat).toContainText("Looking at the header.");
+  for (const k of ALL) await expect(chat, `kind ${k}`).not.toContainText(mark(k));
+});
+
+test("a session's card, its starred and later rows and the line under its chat never quote Cue's message as its prompt", async ({ page, cue }) => {
+  await cue.open("desk");
+  const drawn = (prompt, msg) => page.evaluate(([prompt, msg]) => {
+    const s = { ...sessionOf("site"), session_id: "one-line", prompt, state: "working", doing: "", spinner: "", stuck_ms: 0, retry: null, compacting_ms: 0, queued: null, held: null,
+      thread: [{ images: [], at_ms: Date.now() - 60000, ...msg }] };
+    return [sessionCard(s, false), starEntry(s, false), laterRow({ sid: s.session_id, s, it: null }), whereNow(null, s)].join("\n");
+  }, [prompt, msg]);
+  for (const k of ALL) {
+    const text = `Cue says ${mark(k)} about #d2.`;
+    expect(await drawn(text, { role: "you", text, cue: true, kind: k }), `kind ${k}`).not.toContain(mark(k));
+  }
+  // Your own words are still its prompt there.
+  const mine = "Centre the header on narrow windows.";
+  expect(await drawn(mine, { role: "you", text: mine })).toContain(mine);
+});
+
 /** The lead's thread gets `msgs` (each { role, text, … }; `at` minutes before now). */
 const leadThread = async (cue, msgs) => {
   await cue.override("session_log_page", () => []);

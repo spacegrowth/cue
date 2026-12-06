@@ -139,7 +139,7 @@ const crew = (cue) => cue.override("session_steps", ({ sessionId }, [now, ANSWER
       say(NOTICE, 4, { role: "you", cue: true }), say(MINE, 3, { role: "you" }), step, say(AI, 1)] }] };
 }, [Date.now(), ANSWER, NUDGE, NOTICE, MINE, AI]);
 
-test("a crew member's chat: your bubble, its words and answer, and each of Cue's a quiet line of Cue's", async ({ page, cue }) => {
+test("a crew member's chat: your bubble, its words and answer, and none of Cue's", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await crew(cue);
@@ -147,16 +147,13 @@ test("a crew member's chat: your bubble, its words and answer, and each of Cue's
   await page.locator('.dk-right .dk-pg [data-desk-crew="id-search"]').click();
   const chat = page.locator('.dk-right .dkn-crew[data-desk-page="crew"] .dk-crewpg .ag-chat');
   await expect(chat.locator(".cv-you-text")).toHaveText([MINE]);
-  await expect(chat.locator(".cue-quiet")).toHaveCount(3);
-  await expect(chat.locator(".cue-quiet .dk-cue-t .mg-who")).toHaveText(["Cue", "Cue", "Cue"]);
+  // Cue's three are no part of it (#1440): it has no Activity, and its lead's has them.
+  await expect(chat.locator(".cue-quiet")).toHaveCount(0);
   // Its own words (with their Send to…), only them.
   await expect(chat.locator(".stx-say")).toHaveCount(1);
   await expect(chat.locator(".stx-say")).toContainText("Looking at the header.");
   await expect(chat.locator(".bg-view-reply:not(.ag-ask) .msg")).toHaveText(AI);
-  for (const w of CUE_WORDS) {
-    await expect(chat.locator(".cv-you", { hasText: w })).toHaveCount(0);
-    await expect(chat.locator(".stx-say, .bg-view-reply", { hasText: w })).toHaveCount(0);
-  }
+  for (const w of CUE_WORDS) await expect(chat, w).not.toContainText(w);
 });
 
 test("a stuck background agent's Resume goes to its session as Cue's nudge: Cue's line in its chat, never yours", async ({ page, cue }) => {
@@ -227,18 +224,13 @@ for (const scheme of ["light", "dark"]) {
       await oneRule(item);
       await noneInChat(item);
       await shot(page.locator(".dk-right"), "item");
-      // A crew member's chat: your bubble, Cue's three its quiet lines (no stripe, no hover text, inside the chat).
+      // A crew member's chat: your bubble and its words; none of Cue's (#1440: it has no Activity, its lead's has them).
       await page.evaluate(() => deskShow({ kind: "holder", sid: "lead" }));
       await page.locator('.dk-right .dk-pg [data-desk-crew="id-search"]').click();
       const crewChat = page.locator('.dk-right .dkn-crew[data-desk-page="crew"] .dk-crewpg .ag-chat');
       await expect(crewChat.locator(".cv-you-text")).toHaveText([MINE]);
-      await expect(crewChat.locator(".cue-quiet")).toHaveCount(3);
-      for (const w of CUE_WORDS) await expect(crewChat.locator(".cv-you", { hasText: w })).toHaveCount(0);
-      const look = await page.evaluate(() => [...document.querySelectorAll(".dk-crewpg .cue-quiet")].map((el) => ({
-        border: getComputedStyle(el).borderLeftWidth, titled: !!el.querySelector("[title]") || el.hasAttribute("title"),
-        fits: el.getBoundingClientRect().right <= el.closest(".dk-crewpg").getBoundingClientRect().right + 0.5,
-      })));
-      for (const l of look) expect(l).toEqual({ border: "0px", titled: false, fits: true });
+      await expect(crewChat.locator(".cue-quiet")).toHaveCount(0);
+      for (const w of CUE_WORDS) await expect(crewChat, w).not.toContainText(w);
       await shot(page.locator(".dk-right"), "crew");
     });
   }
@@ -397,7 +389,7 @@ for (const where of ["the Board", "a Desk session's chat"]) {
   });
 }
 
-test("a crew member's chat: Cue's line after its answer sits under the answer, one before it above, by their time", async ({ page, cue }) => {
+test("a crew member's chat: Cue's messages before and after its answer are no part of it; the answer stays", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await cue.override("session_steps", ({ sessionId }, [now, NOTICE, NUDGE, AI]) => {
@@ -411,8 +403,10 @@ test("a crew member's chat: Cue's line after its answer sits under the answer, o
   await page.locator('.dk-right .dk-pg [data-desk-crew="id-search"]').click();
   const chat = page.locator('.dk-right .dkn-crew[data-desk-page="crew"] .dk-crewpg .ag-chat');
   await expect(chat.locator(".bg-view-reply:not(.ag-ask) .msg")).toHaveText(AI);
-  const order = await chat.evaluate((el) => [...el.children].map((c) => (c.classList.contains("cue-quiet") ? `cue:${c.querySelector(".dk-cue-w")?.textContent}` : c.classList.contains("bg-view-reply") && !c.classList.contains("ag-ask") ? "answer" : "")).filter(Boolean));
-  expect(order).toEqual(["cue:Asked it to wake its background agent docs", "answer", "cue:Main moved on while you worked: 3 new commits."]);
+  // Neither of Cue's is in it (#1440), and its answer is still the last thing in it.
+  const order = await chat.evaluate((el) => [...el.children].map((c) => (c.classList.contains("cue-quiet") ? "cue" : c.classList.contains("bg-view-reply") && !c.classList.contains("ag-ask") ? "answer" : "")).filter(Boolean));
+  expect(order).toEqual(["answer"]);
+  for (const w of ["gone quiet", "Main moved on"]) await expect(chat).not.toContainText(w);
 });
 
 /** The lead's thread gets `msgs` (each { role, text, cue?, kind? }), a minute apart, ending two minutes ago. */
