@@ -59,10 +59,13 @@ impl FakeSsh {
         let dir = std::env::temp_dir().join(format!("cue-ssh-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("hosts")).unwrap();
+        // Not a new program of its own: macOS checks each program it hasn't run before, one at a time, and with the
+        // tests in several programs side by side (#1421) a fresh one could wait seconds before its first line ran, a
+        // wait that landed on whichever call started it first (#1432: the quick machine's, in a test that times it).
+        // So it's a link to the one program the stand-ins share, checked once, that runs the `steps` beside it.
+        std::fs::write(dir.join("steps"), SHIM.replacen("#!/bin/sh\n", &format!("#!/bin/sh\nWATCH={}\n", crate::machines::shq(WATCH)), 1)).unwrap();
         let program = dir.join("ssh");
-        std::fs::write(&program, SHIM.replacen("#!/bin/sh\n", &format!("#!/bin/sh\nWATCH={}\n", crate::machines::shq(WATCH)), 1)).unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::os::unix::fs::symlink(super::fake_claude::runner(), &program).unwrap();
         *PROGRAM.lock().unwrap_or_else(|e| e.into_inner()) = Some(program);
         FakeSsh { dir, _turn: turn }
     }
@@ -78,10 +81,10 @@ impl FakeSsh {
         self
     }
 
-    /// Every ssh Cue runs is `program` instead (a script), until this FakeSsh goes: real ssh with a config of the
-    /// test's own, say, to reach a test's container (hosted/machine_tests.rs).
+    /// Every ssh Cue runs is `program` instead (a script, run by /bin/sh), until this FakeSsh goes: real ssh with a
+    /// config of the test's own, say, to reach a test's container (hosted/machine_tests.rs).
     pub fn through(&self, program: &str) -> &Self {
-        std::fs::write(self.dir.join("ssh"), program).unwrap();
+        std::fs::write(self.dir.join("steps"), program).unwrap();
         self
     }
 
