@@ -579,14 +579,14 @@ impl Hub {
     }
 
     /// Item `id` on main at `top` (`head`): pushed when its project pushes after each landing, then its Desk's own
-    /// steps after landing, waiting in its Desk's batch (#1264) or run now. True when it stops there (waiting, or a
-    /// step failed).
+    /// steps after landing, waiting in its Desk's batch (#1264) or run now, then pushed when its project pushes once
+    /// they pass (#1457). True when it stops there (waiting, or a step failed).
     fn finish_on_main(&self, id: &str, (project, way): (&str, &str), top: &str, head: &str) -> bool {
         if top.is_empty() {
             return false;
         }
         // Pushed now when its project pushes after each landing (desk/hub/landing/pr.rs).
-        self.desk_push_after(id, project, top);
+        self.desk_push_after(id, project, top, "after");
         // Its Desk's steps after landing wait in its batch (#1264), on the app's own source too, the app's after (#1337).
         if self.finish_steps_queue(id, project, way, top, head) {
             return true;
@@ -594,7 +594,11 @@ impl Hub {
         // Else in order in the project's main folder, each stopped past its cap; the first that fails stops the rest,
         // and the item waits for you, saying which. No lock is held here. The app's built-in steps after them go with
         // the next update. None when only documents landed (documents.rs; the batch above takes none of those either).
-        !self.landed_only_documents(id, top) && self.finish_after_steps(id, project, top, head)
+        if !self.landed_only_documents(id, top) && self.finish_after_steps(id, project, top, head) {
+            return true;
+        }
+        self.push_once_passed(id, project, way, top);
+        false
     }
 
     /// Nothing new landed this round for item `id` on `top` and the running Cue has all its earlier work (#967): no
@@ -613,19 +617,6 @@ impl Hub {
             }
         });
         self.finish_checked(id);
-        true
-    }
-
-    /// Item `id`'s steps after landing, and the window's files, run in the project's folder `top`: never on another
-    /// item's half-done files while that item works on its own branch there. True when it waits, saying so, till the
-    /// folder is back. `cue`: `top` is this Cue's source; `way`: the way it lands by, whose steps may run a command.
-    fn finish_folder_taken(&self, id: &str, (project, way): (&str, &str), top: &str, head: &str, cue: bool) -> bool {
-        if top.is_empty() || !(cue || self.item_landing(id, project, top, way).after == "command") {
-            return false;
-        }
-        let Some((b, line)) = crate::desk::hub::landing::in_place::on_item_branch(top) else { return false };
-        let why = format!("it's on {line}; its steps after landing wait till the project's folder is back on {line} (it's on {b}, another item's own branch, now)");
-        self.finish_wait_folder(id, top, head, why);
         true
     }
 
@@ -708,7 +699,7 @@ impl Hub {
                 let cmd = if e.cmd.is_empty() || e.cmd == e.step { String::new() } else { format!(" ({})", e.cmd) };
                 let first = crate::desk::first_error_lines(&e.said, 1);
                 let first = if first.is_empty() { String::new() } else { format!(": {first}") };
-                self.finish_ask(id, "after_failed", &format!("It landed, but after landing \"{}\"{cmd} {}{first}", e.step, e.why), &e.said);
+                self.after_steps_failed(id, "after_failed", &format!("It landed, but after landing \"{}\"{cmd} {}{first}", e.step, e.why), &e.said);
                 return true;
             }
         }
@@ -852,7 +843,7 @@ impl Hub {
 
     /// Item `id`, on main at `top` (`head`), waits for the project's folder (`why`): never asked of you, it goes on by
     /// itself once the folder is back (the tick looks again, as for "landing").
-    fn finish_wait_folder(&self, id: &str, top: &str, head: &str, why: String) {
+    pub(crate) fn finish_wait_folder(&self, id: &str, top: &str, head: &str, why: String) {
         let now = now_ms();
         let same = self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).is_some_and(|f| f.step == "landing" && f.wait == why && f.commit == head));
         if same {

@@ -24,7 +24,7 @@ fn part_words(part: &str) -> String {
 /// The lead's proposed change to `project`'s setting (`LANDS: <part> -> <choice>`, desk/parse.rs), its folder in
 /// `place`: what would be saved (what you saved, with the change) and the change in plain words ("check before it lands → no, land it").
 /// Nothing is saved here: only your yes saves it (desk/hub/lead/lands.rs). A push after each landing is never the lead's to
-/// pick: a push to main keeps asking unless you pick that yourself on the settings screen.
+/// pick, nor one once its steps pass (#1457): a push to main keeps asking unless you pick that yourself on the settings screen.
 pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, steps: &[String]) -> Result<(Value, String), String> {
     let part = part.trim().to_ascii_lowercase().replace(['_', '-'], " ");
     let to = to.trim().to_ascii_lowercase();
@@ -41,8 +41,9 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
         let p = PARTS.iter().find(|p| p.key.replace('_', " ") == part)
             .ok_or(format!("{part} isn't a part: where, how, check, after, after when, push, tests, waits, at once, crew split, crew back, crew review, crew at once or crew rounds"))?;
         let ch = p.choices.iter().find(|c| c.key == to || c.label.eq_ignore_ascii_case(&to)).ok_or(format!("{to} isn't a choice for {part}"))?;
-        if p.key == "push" && ch.key == "after" {
-            return Err("a push after each landing is only picked by the user on the settings screen; a push to main keeps asking".into());
+        // Nor once its steps pass (#1457): that pushes without asking too.
+        if p.key == "push" && matches!(ch.key, "after" | "passed") {
+            return Err("a push after each landing, or once its steps pass, is only picked by the user on the settings screen; a push to main keeps asking".into());
         }
         allowed(p.key, ch.key, place).map_err(|why| format!("{part}: {to} can't be picked ({why})"))?;
         set[p.key] = json!(ch.key);

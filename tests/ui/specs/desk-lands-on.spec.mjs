@@ -40,22 +40,20 @@ test("How does it land? asks which branch finished work goes on: main, or anothe
   await openLand(page);
   await expect(row.locator('[data-ld-onto-pick="other"]')).toHaveAttribute("aria-checked", "true");
   await expect(row.locator("[data-ld-onto]")).toHaveValue("next");
-  // What happens after? names the branch: nothing runs after it and nothing goes to GitHub there.
+  // What happens after? names the branch: nothing runs after it there; GitHub sends that branch as set (#1457), only
+  // Once my steps pass is for main.
   await dlg.locator('[data-ld-q="after"]').click();
   const after = dlg.locator('[data-ld-key="after"]'), push = dlg.locator('[data-ld-key="push"]');
   await expect(after.locator(".ld-label")).toHaveText("Once it's on next?");
   await expect(after.locator(".ld-hint").first()).toHaveText("An item is done once it's on next.");
   await expect(after.locator("button[disabled]")).toHaveText(["Deploy it only on main", "Run my steps only on main"]);
   await expect(after.locator('[data-ld-pick="nothing"]')).toHaveAttribute("aria-checked", "true");
-  await expect(push.locator("button[disabled]")).toHaveText(["Right away only from main", "Ask me only from main"]);
-  await expect(push.locator('[data-ld-pick="never"]')).toHaveAttribute("aria-checked", "true");
-  // Main puts it back. Its push is Ask me again, so work can go to GitHub: Yes first, then it's saved.
+  await expect(push.locator("button[disabled]")).toHaveText(["Once my steps pass only on main"]);
+  await expect(push.locator('[data-ld-pick="ask"]')).toHaveAttribute("aria-checked", "true");
+  // Main puts it back. GitHub was Ask me on next too, so nothing goes further than before: saved at once.
   await dlg.locator('[data-ld-q="land"]').click();
   await row.locator('[data-ld-onto-pick="main"]').click();
   await expect(row.locator("[data-ld-onto]")).toHaveCount(0);
-  await expect(dlg.locator(".ld-qa-yes")).toContainText("Finished work can then go to GitHub, each time you say yes.");
-  expect(await ontoOf(cue)).toBe("next");
-  await dlg.locator('[data-ld="qa-yes"]').click();
   await expect.poll(() => ontoOf(cue)).toBe("");
   await expect(dlg.locator(".ld-qa-yes")).toHaveCount(0);
 });

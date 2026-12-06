@@ -224,13 +224,14 @@ impl Hub {
         crate::desk::hub::landing::land_keep::fast_forward_keeping_edits(repo, &main, oid).map_err(|e| Onto::Wait(because(format!("{waiting}: git wouldn't move {base} in the main checkout"), &e)))
     }
 
-    /// Item `id` landed on `top`'s main line: pushed there now when its project pushes after each landing (not one
-    /// whose pull request was merged: that's on the remote already), once the check before a push passes
-    /// (push_check.rs). What happened is kept on the item, a refusal naming each find.
-    pub(crate) fn desk_push_after(&self, id: &str, project: &str, top: &str) {
+    /// Item `id` landed on `top`'s main line: pushed there now when its project pushes at `when` ("after": as soon as
+    /// it lands; "passed": once its steps after landing passed, #1457), not one whose pull request was merged (that's on
+    /// the remote already), once the check before a push passes (push_check.rs). What happened is kept on the item, a
+    /// refusal naming each find.
+    pub(crate) fn desk_push_after(&self, id: &str, project: &str, top: &str, when: &str) {
         // As its answer at DONE says (#1333).
         let l = self.item_landing(id, project, top, "");
-        if l.push != "after" || l.how == "pr" {
+        if l.push != when || l.how == "pr" {
             return;
         }
         if main_checkout(top).filter(|(_, b)| !b.is_empty()).is_none() {
@@ -242,6 +243,11 @@ impl Hub {
             return;
         }
         let pushed = self.desk_push_main(project, top);
+        self.push_record(id, pushed);
+    }
+
+    /// What a push for item `id` came to, kept on it: Pushed, or why not in plain words with git's.
+    pub(crate) fn push_record(&self, id: &str, pushed: Result<String, String>) {
         let now = now_ms();
         let ran = match &pushed {
             Ok(_) => crate::desk::Ran { step: "push".into(), cmd: "git push".into(), ok: true, at: now, ..Default::default() },

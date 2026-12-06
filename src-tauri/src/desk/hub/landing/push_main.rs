@@ -127,6 +127,81 @@ impl Hub {
         }
     }
 
+    /// Item `id`'s steps after landing on `top` passed (or it has none): pushed now when its project pushes once they
+    /// pass (#1457). Not while the app's own build, install and restart are still to come: the push follows the
+    /// install (push_main.rs desk_push_offer).
+    pub(crate) fn push_once_passed(&self, id: &str, project: &str, way: &str, top: &str) {
+        if crate::desk::hub::lead::checks::builds_this_cue(top) && self.item_updates_app(id, project, way) {
+            return;
+        }
+        self.desk_push_after(id, project, top, "passed");
+    }
+
+    /// Item `id`'s step after landing failed (`question`, at `step`, its log `said`): with its project pushing once
+    /// they pass (#1457) nothing was sent, and it goes back to its session with why; else it waits for you.
+    pub(crate) fn after_steps_failed(&self, id: &str, step: &str, question: &str, said: &str) {
+        let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return };
+        let project = crate::desk::hub::landing::other_repo::lands_project(&it).to_string();
+        let top = it.finish.as_ref().map(|f| f.repo.clone()).unwrap_or_default();
+        if self.item_landing(id, &project, &top, &it.way).push == "passed" {
+            let question = format!("{question}. Nothing was sent to GitHub");
+            self.finish_failed(&it, &question, step, said);
+        } else {
+            self.finish_ask(id, step, question, said);
+        }
+    }
+
+    /// Branch `branch` of `repo` pushed to its remote (#1457: a Desk whose finished work goes on its own branch), once
+    /// the word check of every commit the remote doesn't have passes. Never forced, nor rebased: when the remote's
+    /// branch has commits this one doesn't, nothing is sent and it says so. What was done, or why not.
+    pub(crate) fn desk_push_branch(&self, project: &str, repo: &str, branch: &str) -> Result<String, String> {
+        let r = remote_of("", repo, branch).ok_or("Not pushed: this project has no remote")?;
+        let theirs = format!("refs/remotes/{r}/{branch}");
+        if let Err(e) = self.net_git(repo, &["fetch", "-q", &r, &format!("+refs/heads/{branch}:{theirs}")]) {
+            // A remote without the branch yet: the push makes it.
+            if !e.contains("couldn't find remote ref") {
+                return Err(because(format!("Not pushed: couldn't update from {r}"), &e));
+            }
+        }
+        let ours = format!("refs/heads/{branch}");
+        if git("", repo, &[], &["rev-parse", "--verify", "-q", &theirs]).is_some() && git_said("", repo, &[], &["merge-base", "--is-ancestor", &theirs, &ours]).is_err() {
+            return Err(format!("Not pushed: {r} has commits on {branch} that this Mac doesn't, so nothing was sent and nothing there was overwritten. Bring them into {branch}, then push"));
+        }
+        crate::desk::hub::landing::push_check::push_allowed("", repo, project, &r, &ours)?;
+        match self.net_git(repo, &["push", "-q", &r, &format!("{ours}:{ours}")]) {
+            Ok(_) => Ok(format!("Pushed {branch} to {r}")),
+            Err(e) => Err(because(format!("Not pushed to {r}"), &e)),
+        }
+    }
+
+    /// Item `id` landed on its Desk's own branch `branch` of `repo` (#1457): pushed there now when its project pushes
+    /// right away or once its steps pass (nothing runs after it there), or asked of you on the lead's chat when it
+    /// asks first (one push question per project at a time). Nothing when it never pushes.
+    pub(crate) fn desk_push_desk_branch(&self, id: &str, repo: &str, branch: &str) {
+        let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return };
+        let desk = crate::desk::hub::landing::other_repo::lands_project(&it).to_string();
+        let l = self.item_landing(id, &desk, repo, &it.way);
+        if l.how == "pr" || l.how == "owner" {
+            return;
+        }
+        match l.push {
+            "after" | "passed" => {
+                let pushed = self.desk_push_branch(&desk, repo, branch);
+                self.push_record(id, pushed);
+            }
+            "ask" => {
+                let Some(lead) = self.read(|st| st.desk.lead_sid(&desk).map(str::to_string)) else { return };
+                if self.read(|st| open_push_card(st, &desk).is_some()) {
+                    return;
+                }
+                let r = remote_of("", repo, branch).unwrap_or_else(|| "origin".into());
+                let q = format!("Upload {branch} to {}? Yes checks what's new on it for private words, then pushes. Nothing there is overwritten: if {branch} there has work this Mac doesn't, nothing is sent.", place_of(repo, &r));
+                self.desk_push_ask(&lead, &desk, &q, json!({ "desk": desk, "top": repo, "branch": branch, "item": id, "starts": [] }));
+            }
+            _ => {}
+        }
+    }
+
     /// An install of Desk `desk`'s work (main line `top`) is in the running Cue: main offered for a push when it's
     /// ahead of its remote, or when Cue couldn't tell. "never": nothing. "after": pushed now, no ask. "ask": a Yes / No
     /// card in the lead's chat, not while one about this project is open (one push question per project). Not for a
@@ -141,7 +216,8 @@ impl Hub {
         if n == Some(0) {
             return;
         }
-        if l.push == "after" {
+        // Right away, or once its steps pass (#1457): the install was the last of them.
+        if matches!(l.push, "after" | "passed") {
             let said = self.desk_push_main(desk, top).unwrap_or_else(|e| e);
             self.desk_push_note(desk, None, said);
             return;
@@ -198,9 +274,13 @@ impl Hub {
                 Err(String::new())
             } else if crate::desk::hub::answer::desk_lands(&desk, &top).push == "never" {
                 Err("Not pushed: this project is set to never push".to_string())
+            } else if let Some(branch) = push["branch"].as_str().filter(|b| !b.is_empty()) {
+                // Its own branch (#1457), never main.
+                h.desk_push_branch(&desk, &top, branch)
             } else {
                 h.desk_push_main(&desk, &top)
             };
+            let item = item.or_else(|| push["item"].as_str().map(str::to_string));
             match &pushed {
                 Ok(said) => h.desk_push_note(&desk, item.clone(), said.clone()),
                 Err(said) if !said.is_empty() => h.desk_push_note(&desk, item.clone(), said.clone()),

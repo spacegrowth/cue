@@ -21,10 +21,13 @@ Cue's own install starts, falls due or shows.
 | Check | none, a step of its own |
 | Steps after landing | none, each as it lands, a batch, the app's build/install/restart (Cue's own only) |
 | Holder commits its work itself | no, yes |
+| Sent to GitHub | ask first (no remote: nothing sent), right away, once its steps pass (#1457), against a bare remote |
 
 On another branch no step after landing runs and nothing is installed (#1190): the rows say so. Every row also
 checks the words: Settings' "When an item is done" answer and the settings card promise steps or an install only
-where they run (#1340).
+where they run (#1340). A row that pushes checks its line reached the remote, and on another branch that main never did; on another
+branch that branch is what's pushed, never forced (`desk_push_passed.rs` holds the rest: the order against the steps,
+a failed step sending nothing, asking first, a remote that moved).
 
 ## One answer per item (#1333)
 

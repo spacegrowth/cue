@@ -6,7 +6,8 @@
 //! Columns: whose source it is (an ordinary project, or Cue's own), where it works (its own copy: the only choice any
 //! Desk uses), how it lands (one commit per item: likewise), the line it lands on (main, or the Desk's branch for
 //! finished work), its check (none, or a step of its own) and its steps after landing (none, each as it lands, a
-//! batch, or, on Cue's own source only, the app's build, install and restart).
+//! batch, or, on Cue's own source only, the app's build, install and restart) and when it's sent to GitHub (ask
+//! first, with no remote, as most rows; right away; or once its steps pass, #1457, against a bare remote here).
 //!
 //! The rule from here on (docs/dev/desk-settings.md): a new setting isn't done until it has a column here, and a
 //! choice of it a row.
@@ -53,6 +54,9 @@ struct Row {
     after: After,
     /// Its holder committed its work itself, in its copy, as sessions often do; else left it uncommitted.
     commits: bool,
+    /// When it's sent to GitHub: "ask" (the usual; these rows have no remote, so nothing is sent), "after" (right
+    /// away) or "passed" (once its steps after landing pass, #1457), the last two against a bare `origin`.
+    push: &'static str,
 }
 
 /// The Desk's branch for finished work, in the rows that have one.
@@ -68,6 +72,7 @@ fn story(row: Row) {
     let (dir, project, id, h) = set_up(&w, row, lands_of(row, &checked, &after));
     let main = git(&dir, &["rev-parse", "main"]);
     let line = if row.onto.is_empty() { "main" } else { row.onto };
+    let bare = (row.push != "ask").then(|| origin(&dir));
 
     // What Settings and the settings card say runs after landing is what runs below (#1340).
     words_match(&w, &project, &dir, row);
@@ -88,6 +93,14 @@ fn story(row: Row) {
     // Its steps after landing, then to check.
     after_landing(&w, &fake, &project, row, &after);
 
+    // Sent to GitHub as set: its own line only, never main from another branch (#1457).
+    if let Some(bare) = &bare {
+        assert_eq!(git(bare, &["rev-parse", line]), git(&dir, &["rev-parse", line]), "{row:?}: {line} sent");
+        if !row.onto.is_empty() {
+            assert_eq!(git(bare, &["rev-parse", "main"]), main, "{row:?}: main never sent from another branch");
+        }
+    }
+
     // Nothing of Cue's own install, on another project's Desk.
     if row.source == Source::Other {
         nothing_of_cues_own(&w, &project, &fake, row);
@@ -104,10 +117,20 @@ fn story(row: Row) {
     }
 }
 
+/// A bare repository as `dir`'s origin, main pushed to it as it is now: where a pushing row sends its work.
+fn origin(dir: &Path) -> std::path::PathBuf {
+    let bare = dir.parent().unwrap().join(format!("{}-origin.git", dir.file_name().unwrap().to_string_lossy()));
+    git(dir.parent().unwrap(), &["init", "-q", "--bare", "-b", "main", &bare.to_string_lossy()]);
+    git(dir, &["remote", "add", "origin", &bare.to_string_lossy()]);
+    git(dir, &["push", "-q", "origin", "main"]);
+    bare
+}
+
 /// The row's settings as saved: its line, its check writing to `checked`, its steps after landing writing to `after`.
 fn lands_of(row: Row, checked: &str, after: &str) -> Value {
     let mut lands = json!({ "where": "copy", "how": "squash", "onto": row.onto });
     lands["check"] = if row.check { json!("command") } else { json!("none") };
+    lands["push"] = json!(row.push);
     if row.check {
         lands["check_steps"] = json!([format!("[Check] echo c >> {checked}")]);
     }
@@ -340,7 +363,7 @@ fn begun(row: Row) -> (World, Arc<Fake>, String, String) {
 /// batch runs the steps its answer at DONE has, in the batch, and its page still says so.
 #[test]
 fn steps_changed_while_it_waits_in_its_batch_leave_it_as_it_was() {
-    let row = Row { source: Source::Other, onto: "", check: false, after: After::Batch, commits: false };
+    let row = Row { source: Source::Other, onto: "", check: false, after: After::Batch, commits: false, push: "ask" };
     let (w, _, project, after) = begun(row);
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["finish"]["step"].as_str(), it["finish"]["steps_wait"].as_bool()), (Some("queued"), Some(true)), "waits in the batch: {it}");
@@ -363,7 +386,7 @@ fn steps_changed_while_it_waits_in_its_batch_leave_it_as_it_was() {
 /// docs/reviews/desk-settings-review.md).
 #[test]
 fn the_apps_install_changed_off_while_it_waits_still_installs_it() {
-    let row = Row { source: Source::Cue, onto: "", check: false, after: After::App, commits: false };
+    let row = Row { source: Source::Cue, onto: "", check: false, after: After::App, commits: false, push: "ask" };
     let (w, fake, project, _) = begun(row);
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["state"].as_str(), it["finish"]["step"].as_str()), (Some("finishing"), Some("queued")), "waits for the app's install: {it}");
@@ -382,7 +405,7 @@ fn the_apps_install_changed_off_while_it_waits_still_installs_it() {
 /// own step and then the app's build, install and restart, without waiting for the half hour.
 #[test]
 fn install_now_on_cues_own_batch_runs_its_steps_then_the_apps() {
-    let row = Row { source: Source::Cue, onto: "", check: false, after: After::BatchApp, commits: false };
+    let row = Row { source: Source::Cue, onto: "", check: false, after: After::BatchApp, commits: false, push: "ask" };
     let (w, fake, project, after) = begun(row);
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["finish"]["step"].as_str(), it["finish"]["steps_wait"].as_bool()), (Some("queued"), Some(true)), "waits in the batch: {it}");
@@ -405,7 +428,7 @@ fn install_now_on_cues_own_batch_runs_its_steps_then_the_apps() {
 /// and why, and the item lands as the rest of the setting says: nothing after it, nothing of Cue's own.
 #[test]
 fn other_main_cues_install_saved_says_it_cant_run_and_lands_without_it() {
-    let row = Row { source: Source::Other, onto: "", check: false, after: After::Nothing, commits: false };
+    let row = Row { source: Source::Other, onto: "", check: false, after: After::Nothing, commits: false, push: "ask" };
     let w = World::new();
     let fake = Arc::new(Fake::default());
     w.hub().desk_set_installer(fake.clone());
@@ -446,41 +469,48 @@ fn other_main_cues_install_saved_says_it_cant_run_and_lands_without_it() {
 
 /// One test per row, named after it.
 macro_rules! rows {
-    ($($name:ident: $source:ident, $onto:expr, $check:expr, $after:ident, $commits:expr;)*) => {
+    ($($name:ident: $source:ident, $onto:expr, $check:expr, $after:ident, $commits:expr, $push:expr;)*) => {
         $(
             #[test]
             fn $name() {
-                story(Row { source: Source::$source, onto: $onto, check: $check, after: After::$after, commits: $commits });
+                story(Row { source: Source::$source, onto: $onto, check: $check, after: After::$after, commits: $commits, push: $push });
             }
         )*
     };
 }
 
-// name:                          source  line    check  after    holder commits
+// name:                          source  line    check  after    holder commits  push
 rows! {
-    other_main_nothing:               Other, "",     false, Nothing, false;
-    other_main_check_nothing:         Other, "",     true,  Nothing, false;
-    other_main_each:                  Other, "",     false, Each,    false;
-    other_main_check_each:            Other, "",     true,  Each,    false;
-    other_main_batch:                 Other, "",     false, Batch,   false;
-    other_main_check_batch:           Other, "",     true,  Batch,   false;
-    other_main_committed_each:        Other, "",     false, Each,    true;
-    other_branch_nothing:             Other, BRANCH, false, Nothing, false;
-    other_branch_check_nothing:       Other, BRANCH, true,  Nothing, false;
-    other_branch_each:                Other, BRANCH, false, Each,    false;
-    other_branch_batch:               Other, BRANCH, false, Batch,   false;
-    other_branch_committed_nothing:   Other, BRANCH, false, Nothing, true;
-    other_branch_committed_batch:     Other, BRANCH, true,  Batch,   true;
-    cue_main_nothing:                 Cue,   "",     false, Nothing, false;
-    cue_main_check_nothing:           Cue,   "",     true,  Nothing, false;
-    cue_main_each:                    Cue,   "",     false, Each,    false;
-    cue_main_batch:                   Cue,   "",     false, Batch,   false;
-    cue_main_app:                     Cue,   "",     false, App,     false;
-    cue_main_batch_app:               Cue,   "",     false, BatchApp, false;
-    cue_main_check_app:               Cue,   "",     true,  App,     false;
-    cue_main_committed_app:           Cue,   "",     false, App,     true;
-    cue_branch_nothing:               Cue,   BRANCH, false, Nothing, false;
-    cue_branch_each:                  Cue,   BRANCH, false, Each,    false;
-    cue_branch_app:                   Cue,   BRANCH, false, App,     false;
-    cue_branch_committed_nothing:     Cue,   BRANCH, true,  Nothing, true;
+    other_main_nothing:               Other, "",     false, Nothing, false, "ask";
+    other_main_check_nothing:         Other, "",     true,  Nothing, false, "ask";
+    other_main_each:                  Other, "",     false, Each,    false, "ask";
+    other_main_check_each:            Other, "",     true,  Each,    false, "ask";
+    other_main_batch:                 Other, "",     false, Batch,   false, "ask";
+    other_main_check_batch:           Other, "",     true,  Batch,   false, "ask";
+    other_main_committed_each:        Other, "",     false, Each,    true, "ask";
+    other_branch_nothing:             Other, BRANCH, false, Nothing, false, "ask";
+    other_branch_check_nothing:       Other, BRANCH, true,  Nothing, false, "ask";
+    other_branch_each:                Other, BRANCH, false, Each,    false, "ask";
+    other_branch_batch:               Other, BRANCH, false, Batch,   false, "ask";
+    other_branch_committed_nothing:   Other, BRANCH, false, Nothing, true, "ask";
+    other_branch_committed_batch:     Other, BRANCH, true,  Batch,   true, "ask";
+    cue_main_nothing:                 Cue,   "",     false, Nothing, false, "ask";
+    cue_main_check_nothing:           Cue,   "",     true,  Nothing, false, "ask";
+    cue_main_each:                    Cue,   "",     false, Each,    false, "ask";
+    cue_main_batch:                   Cue,   "",     false, Batch,   false, "ask";
+    cue_main_app:                     Cue,   "",     false, App,     false, "ask";
+    cue_main_batch_app:               Cue,   "",     false, BatchApp, false, "ask";
+    cue_main_check_app:               Cue,   "",     true,  App,     false, "ask";
+    cue_main_committed_app:           Cue,   "",     false, App,     true, "ask";
+    cue_branch_nothing:               Cue,   BRANCH, false, Nothing, false, "ask";
+    cue_branch_each:                  Cue,   BRANCH, false, Each,    false, "ask";
+    cue_branch_app:                   Cue,   BRANCH, false, App,     false, "ask";
+    cue_branch_committed_nothing:     Cue,   BRANCH, true,  Nothing, true, "ask";
+    other_main_each_pushed_right_away: Other, "",     false, Each,    false, "after";
+    other_main_each_pushed_once_passed: Other, "",    false, Each,    false, "passed";
+    other_main_batch_pushed_once_passed: Other, "",   false, Batch,   false, "passed";
+    other_branch_nothing_pushed:      Other, BRANCH, false, Nothing, false, "after";
+    other_branch_each_pushed_once_passed: Other, BRANCH, false, Each, false, "passed";
+    cue_main_each_pushed_once_passed: Cue,   "",     false, Each,    false, "passed";
+    cue_branch_nothing_pushed:        Cue,   BRANCH, false, Nothing, false, "after";
 }

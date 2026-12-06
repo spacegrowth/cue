@@ -93,9 +93,9 @@ pub fn deploys(l: &Lands) -> bool {
 }
 
 /// How far finished work goes beyond this Mac: 0 nowhere, 1 to GitHub once you say yes, 2 to GitHub on its own (a
-/// push right away, or a pull request).
+/// push right away or once its steps pass, or a pull request).
 pub fn github(l: &Lands) -> u8 {
-    if l.how == "pr" || l.push == "after" {
+    if l.how == "pr" || matches!(l.push, "after" | "passed") {
         2
     } else if l.push == "ask" && l.how != "owner" {
         1
@@ -162,12 +162,13 @@ pub fn goes_line(l: &Lands, onto: &str) -> String {
         _ => format!("Then {into}"),
     };
     let then = then_words(l, onto);
-    // Only main is ever pushed: work on another branch stays on this Mac, as push_answer says.
+    // On another branch that branch is pushed (#1457); nothing runs after it there, so once its steps pass is at once.
     let github = match (l.how, l.push) {
         ("pr", _) => String::new(),
         ("owner", _) => " Nothing goes to GitHub.".into(),
-        _ if !onto.is_empty() => ". Nothing goes to GitHub.".into(),
         (_, "after") => ", and to GitHub.".into(),
+        (_, "passed") if !onto.is_empty() => ", and to GitHub.".into(),
+        (_, "passed") => ", and to GitHub once its steps pass.".into(),
         (_, "ask") => ", and to GitHub once you say yes.".into(),
         _ => ". Nothing goes to GitHub.".into(),
     };
@@ -239,16 +240,17 @@ pub fn card(l: &Lands, onto: &str, asks: &[&str], here: &str, model: &str, machi
     if steps_run(l, onto) && l.updates_app() {
         done.push_str(", then Cue is installed");
     }
-    let push = if !onto.is_empty() && l.how != "pr" && l.how != "owner" {
-        format!("Never, it stays on {onto}")
-    } else {
-        match (l.how, l.push) {
-            ("pr", _) => "Each item, as a pull request".into(),
-            ("owner", _) => "Never, you push it yourself".into(),
-            (_, "after") => "Right away".into(),
-            (_, "ask") => "Once you say yes".into(),
-            _ => "Never".into(),
-        }
+    // On another branch, that branch is what's sent (#1457).
+    let of = if onto.is_empty() { String::new() } else { format!(", {onto}") };
+    let push = match (l.how, l.push) {
+        ("pr", _) => "Each item, as a pull request".into(),
+        ("owner", _) => "Never, you push it yourself".into(),
+        (_, "after") => format!("Right away{of}"),
+        (_, "passed") if !onto.is_empty() => format!("Right away{of}"),
+        (_, "passed") => "Once its steps pass".into(),
+        (_, "ask") => format!("Once you say yes{of}"),
+        _ if !onto.is_empty() => format!("Never, it stays on {onto}"),
+        _ => "Never".into(),
     };
     let words: Vec<String> = asks.iter().filter(|k| **k != "main").map(|k| ask_word(k).to_string()).collect();
     let ask = if words.is_empty() { "Never stops to ask".to_string() } else { format!("Before {}", and_list(&words, "or")) };
@@ -305,15 +307,18 @@ fn done_answer(l: &Lands, onto: &str, here: &str) -> String {
     }
 }
 
+/// On another branch (`onto`) that branch is what's sent (#1457), never main; nothing runs after an item there, so
+/// once its steps pass is as soon as it's in.
 fn push_answer(l: &Lands, onto: &str) -> String {
-    if !onto.is_empty() && l.how != "pr" && l.how != "owner" {
-        return format!("Never. Finished work stays on {onto}.");
-    }
+    let branch = if onto.is_empty() { String::new() } else { format!(" The {onto} branch is what's sent.") };
     match (l.how, l.push) {
         ("pr", _) => "Each item, as a pull request.".into(),
         ("owner", _) => "Never. You commit and push it yourself.".into(),
-        (_, "after") => "Right away, as soon as an item is in.".into(),
-        (_, "ask") => "Only once you say yes, each time.".into(),
+        (_, "after") => format!("Right away, as soon as an item is in.{branch}"),
+        (_, "passed") if !onto.is_empty() => format!("Right away, as soon as an item is in: nothing runs after it on {onto}.{branch}"),
+        (_, "passed") => "Once its steps after landing pass. If one fails, nothing is sent and the item goes back to its session.".into(),
+        (_, "ask") => format!("Only once you say yes, each time.{branch}"),
+        _ if !onto.is_empty() => format!("Never. Finished work stays on {onto}."),
         _ => "Never.".into(),
     }
 }
@@ -358,7 +363,12 @@ mod tests {
         g.after = "command";
         g.after_steps = vec!["[Deploy] ./deploy.sh".into()];
         assert_eq!(goes_line(&g, ""), "Then into the project, then deploys, and to GitHub.");
-        // On another branch nothing after landing runs and nothing is pushed (#1340).
+        // On another branch nothing after landing runs (#1340); that branch is pushed (#1457).
+        assert_eq!(goes_line(&g, "web"), "Then into the project's web branch, and to GitHub.");
+        g.push = "passed";
+        assert_eq!(goes_line(&g, ""), "Then into the project, then deploys, and to GitHub once its steps pass.");
+        assert_eq!(goes_line(&g, "web"), "Then into the project's web branch, and to GitHub.");
+        g.push = "never";
         assert_eq!(goes_line(&g, "web"), "Then into the project's web branch. Nothing goes to GitHub.");
         assert_eq!(done_answer(&g, "web", ""), "Its changes are added to your project's web branch. Nothing runs after it on web: steps after landing run only for work added to main. You check it under Waiting on you.");
         let mut n = defaults(Place::Repo);
@@ -389,6 +399,12 @@ mod tests {
         let v: Vec<&str> = c.iter().map(|(_, _, v)| v.as_str()).collect();
         assert_eq!(v, ["Sonnet", "This Mac and box", "Your build and lint", "Added to your project on box, then deployed", "Once you say yes", "Never stops to ask", "One item"]);
         assert_eq!(card(&repo(), "next", &[], "", "", &[])[4].2, "Never, it stays on next");
+        // Once its steps pass (#1457); on another branch, that branch is sent (nothing runs after it there).
+        g.push = "passed";
+        assert_eq!(card(&g, "", &[], "", "", &[])[4].2, "Once its steps pass");
+        assert_eq!(card(&g, "next", &[], "", "", &[])[4].2, "Right away, next");
+        g.push = "ask";
+        assert_eq!(card(&g, "next", &[], "", "", &[])[4].2, "Once you say yes, next");
     }
 
     #[test]
@@ -418,6 +434,9 @@ mod tests {
         assert_eq!(a[2].2, "Only once you say yes, each time.");
         assert_eq!(a[3].2, "Nothing. It doesn't stop to ask.");
         assert_eq!(answers(&repo(), "next", &[], "")[2].2, "Never. Finished work stays on next.");
+        assert_eq!(answers(&g, "next", &[], "")[2].2, "Only once you say yes, each time. The next branch is what's sent.");
+        g.push = "passed";
+        assert_eq!(answers(&g, "", &[], "")[2].2, "Once its steps after landing pass. If one fails, nothing is sent and the item goes back to its session.");
     }
 
     #[test]

@@ -256,7 +256,7 @@ impl Hub {
                     let cmd = if cmd.is_empty() || cmd == name { String::new() } else { format!(" ({cmd})") };
                     let first = crate::desk::first_error_lines(said, 1);
                     let first = if first.is_empty() { String::new() } else { format!(": {first}") };
-                    self.finish_ask(id, failed_step, &format!("It landed, but after landing \"{name}\"{cmd} {why}{first}"), said);
+                    self.after_steps_failed(id, failed_step, &format!("It landed, but after landing \"{name}\"{cmd} {why}{first}"), said);
                 }
             }
         }
@@ -280,6 +280,8 @@ impl Hub {
             return false;
         }
         if !self.app_lacks(id) {
+            // Its steps passed: pushed now when its project pushes once they pass (#1457).
+            self.push_once_passed(id, &project, &it.way, &f.repo);
             self.finish_checked(id);
             return false;
         }

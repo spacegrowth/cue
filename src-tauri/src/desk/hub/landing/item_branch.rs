@@ -1,7 +1,8 @@
 //! A Desk whose finished work goes on another branch, not main (#1190): its "Which branch does finished work go on?"
 //! setting (desk/lands.rs `onto_of`). Each item still works in its own copy, cut from that branch (made from main when
 //! it's new), and lands as every copy does (checked, brought up to date, one commit), only onto that branch: main is
-//! never touched, so nothing runs after landing and nothing is pushed. The item then says "Committed on <branch>".
+//! never touched, so nothing runs after landing. The branch is pushed as the Desk's push setting says (#1457,
+//! push_main.rs desk_push_desk_branch), never main and never forced. The item then says "Committed on <branch>".
 //! When the main checkout itself is on that branch, it lands there as any item lands on its main checkout's branch.
 
 use crate::desk::hub::landing::git::{git, git_said};
@@ -143,7 +144,9 @@ impl Hub {
         });
         let _ = self.desk_trees_free(&t.repo);
         self.save_made(id, &[(t.repo.clone(), short)]);
-        // Main untouched: nothing to run after it or install. To check.
+        // Main untouched: nothing to run after it or install. Its branch sent to GitHub as the Desk pushes (#1457),
+        // then to check.
+        self.desk_push_desk_branch(id, &t.repo, &t.onto);
         self.finish_after(id, &[]);
         Landed::Done
     }

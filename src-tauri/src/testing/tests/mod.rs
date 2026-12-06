@@ -65,6 +65,7 @@ mod desk_lands;
 mod desk_land_steps;
 mod desk_branch;
 mod desk_pr;
+mod desk_push_passed;
 mod desk_land_moved;
 mod desk_move_desk;
 mod desk_moves;

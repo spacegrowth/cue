@@ -37,7 +37,7 @@ fn remote(w: &World, dir: &Path) -> (PathBuf, PathBuf) {
 
 /// An item of a project set to `lands`, its copy holding a.txt, said DONE (checked by `Checker`): (main checkout,
 /// project, item, its holder, the bare origin and the fake gh's folder; None for both without a remote).
-fn done(w: &World, lands: Value, with_remote: bool, fail: &str) -> (PathBuf, String, String, String, Option<(PathBuf, PathBuf)>) {
+pub(super) fn done(w: &World, lands: Value, with_remote: bool, fail: &str) -> (PathBuf, String, String, String, Option<(PathBuf, PathBuf)>) {
     w.hub().desk_set_installer(Arc::new(Checker::default()));
     let made = std::sync::Mutex::new(None);
     let (dir, project, id, h) = routed_with(
@@ -61,7 +61,7 @@ fn done(w: &World, lands: Value, with_remote: bool, fail: &str) -> (PathBuf, Str
     (dir, project, id, h, made)
 }
 
-fn fin(w: &World, project: &str) -> Value {
+pub(super) fn fin(w: &World, project: &str) -> Value {
     item(w, project, "Header jumps")["finish"].clone()
 }
 
