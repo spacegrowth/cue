@@ -224,6 +224,26 @@ function deskGroups(project, taskApprovals) {
   return { d, waiting, review, asks, check, working: rest.filter(going), landing, install, resume, paused, queued, held, extra, done, all: items };
 }
 
+/** When item `i` began waiting on you (ms, #1437): the ask's own time (a question, a pick, a tool to allow), the
+ *  question its holder's turn ended on, the stop its lead didn't settle, the time it went to check; else its last change. */
+function deskWaitSince(i) {
+  const r = deskItemRequest(i), f = i.finish;
+  const check = i.state === "to_check" ? (f?.step === "checked" && f.at) || deskMs(deskLatestCheck(i)?.at) : 0;
+  return r?.created_ms || i.asks?.[1] || check || i.stop?.[1] || deskMs(i.updated);
+}
+/** Waiting on you's order (#1437): newest first unless you flipped it to oldest first; kept across restarts. */
+let deskWaitOld = (() => { try { return localStorage.getItem("cue.deskWaitOrder") === "oldest"; } catch { return false; } })();
+const deskWaitOldest = () => deskWaitOld;
+function deskWaitFlip() {
+  deskWaitOld = !deskWaitOld;
+  try { localStorage.setItem("cue.deskWaitOrder", deskWaitOld ? "oldest" : "newest"); } catch { /* this window only */ }
+}
+/** `list` (what waits on you) in that order: by when each began waiting, ties by id. */
+function deskWaitSorted(list) {
+  const at = new Map(list.map((i) => [i.id, deskWaitSince(i)])), dir = deskWaitOldest() ? 1 : -1;
+  return [...list].sort((a, b) => dir * (at.get(a.id) - at.get(b.id)) || (a.id < b.id ? -dir : a.id > b.id ? dir : 0));
+}
+
 // ---------- the list ----------
 
 /** Where an item stands, as its row's icon: waiting on you (an ask, or back to check), in progress, queued (also

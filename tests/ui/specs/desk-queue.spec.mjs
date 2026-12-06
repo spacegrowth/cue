@@ -34,7 +34,7 @@ test("the list's groups in order: Waiting on you, Working, Up next, Done today; 
     await park(cue);
     await expect.poll(() => heads(page)).toEqual(ORDER);
     // Each one's rows under it: the question before the finished one; the queue in your order, then Parked's.
-    await expect.poll(async () => (await listOrder(page)).slice(0, 12)).toEqual(["# WORKING", "d3", "d5", "# WAITING ON YOU", "d1", "d2", "# UP NEXT", "d4", "d6", "# PARKED", "p1", "# DONE TODAY"]);
+    await expect.poll(async () => (await listOrder(page)).slice(0, 12)).toEqual(["# WORKING", "d3", "d5", "# WAITING ON YOU", "d2", "d1", "# UP NEXT", "d4", "d6", "# PARKED", "p1", "# DONE TODAY"]);
     // Up next says in full why it waits (desk-live, 8fa85063b8).
     await expect(statusOf(page, "p1")).toHaveText("Parked: press Start to begin it");
     // Done today starts open, its rows after its head.

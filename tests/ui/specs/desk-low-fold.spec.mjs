@@ -38,9 +38,11 @@ const slide = (page, key, redrawMidway = false) => page.evaluate(async ([key, re
   return { calls, frames };
 }, [key, redrawMidway]);
 
-/** Nothing is drawn afresh while it slides: a redraw that comes in meanwhile is held till it has landed. */
+/** Nothing is drawn afresh while it slides: a redraw that comes in meanwhile is held till it has landed. Landed is
+ *  the slide's own length (board.js DRAWER_SLIDE, 220ms): a redraw held mid-slide is drawn right then, so a bar past
+ *  it failed whenever the chat's steps (a 0.5 s tick) happened to land mid-slide (#1437). */
 const drawnOnlyAfter = (r) => {
-  for (const c of r.calls) expect(c.at, JSON.stringify(r.calls)).toBeGreaterThan(250);
+  for (const c of r.calls) expect(c.at, JSON.stringify(r.calls)).toBeGreaterThanOrEqual(220);
 };
 /** Each height moves one way only, from its start to its end: no frame flicks back or past it. */
 const oneWay = (frames) => {

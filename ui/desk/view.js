@@ -228,7 +228,7 @@ function deskRightChat(d, taskApprovals) {
   // At the quiet line's right end (#1030), leaving its start to the model, context and cache.
   const meta = ["The Desk lead", `${open} ${open === 1 ? "item" : "items"}`, working.length ? `${working.length} working` : ""].filter(Boolean).join(" · ");
   // What Items' WAITING ON YOU holds (questions, then what's ready to check), so the strip matches it.
-  const waits = (({ asks, check }) => [...asks, ...check])(deskGroups(d.project, taskApprovals));
+  const waits = (({ asks, check }) => deskWaitSorted([...asks, ...check]))(deskGroups(d.project, taskApprovals));
   // Its agents and crew on the box, as every chat has them (agents.js boardAgents, #1285); not while Agents or Scripts lists them.
   const agentsOnBox = ls && deskTab === "lead" ? boardAgents(ls.session_id) : "";
   const foot = d.closed ? (deskTab === "lead" ? deskClosedLine(d) : "") : ended || deskTab !== "lead" ? "" : agentsOnBox + (ask ? `<div class="dk-ask">${askFoot(ask, ask.session_id, ask.harness || "claude", deskBoxKey({ project: d.project }))}</div>` : deskBox(d, null));
