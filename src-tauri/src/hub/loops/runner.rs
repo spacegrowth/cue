@@ -39,9 +39,10 @@ pub(super) const LIMIT_RETRY_MS: u64 = 30 * 60_000;
 pub(super) const TICK_MS: u64 = 30_000;
 
 impl Hub {
-    /// A run of loop `l` started in hosted session `sid` (running, in `cwd`): round 1's message sent to it.
+    /// A run of loop `l` started in hosted session `sid` (running, in `cwd`): round 1's message sent to it. With no
+    /// session (`sid` ""), Cue runs its checks first and starts one only if they fail (loop_free.rs).
     pub(crate) fn loop_begin(&self, l: &db::Loop, sid: &str, cwd: &str) -> Result<Run, String> {
-        if let Some(busy) = db::runs().into_iter().find(|r| r.session_id == sid && r.live()) {
+        if let Some(busy) = db::runs().into_iter().find(|r| !sid.is_empty() && r.session_id == sid && r.live()) {
             return Err(format!("that session already runs a loop ({})", busy.goal));
         }
         // Its check: a command Cue can run, or none by your choice (the reviewer judges from "done when"); else its
@@ -83,6 +84,9 @@ impl Hub {
             ..Default::default()
         };
         let run = db::save_run(&run).ok_or("couldn't keep the run in Cue's database")?;
+        if sid.is_empty() {
+            return Ok(self.loop_checks_first(run));
+        }
         let text = if proposing { propose_message(&run, &crate::ipc::checks_in(std::path::Path::new(cwd))) } else { first_message(&run) };
         self.loop_send(&run, &text, crate::sessions::Kind::Brief)?;
         self.loops_changed();

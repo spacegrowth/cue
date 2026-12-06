@@ -490,6 +490,17 @@ fn start_with(h: &Arc<Hub>, id: &str, cwd: &str, fresh: bool) -> Result<Run, Str
         db::save_loop(&kept);
     }
     let dir = dir.as_str();
+    // Free days (#1408): a loop that only reports, whose checks a command tests, runs them first with no session.
+    if crate::hub::loops::loop_free::checks_first(&l, dir) {
+        return h.loop_begin(&l, "", dir);
+    }
+    let sid = start_lead(h, &l, dir)?;
+    h.loop_begin(&l, &sid, dir)
+}
+
+/// A new hosted Claude Code session in `dir` to lead a run of loop `l`, in auto mode (it works with nobody there to
+/// answer), named after the loop: its id.
+pub(crate) fn start_lead(h: &Arc<Hub>, l: &db::Loop, dir: &str) -> Result<String, String> {
     let opts = StartOpts { hosted: true, perm: "auto".into(), ..Default::default() };
     // Its lead is named as the loop is (the window marks it with the loop icon: ui/loops/clicks.js addOn.nameMark).
     let called = if l.more.name.trim().is_empty() { l.goal.trim() } else { l.more.name.trim() };
@@ -498,8 +509,7 @@ fn start_with(h: &Arc<Hub>, id: &str, cwd: &str, fresh: bool) -> Result<Run, Str
         Some(d) => format!("Claude Code hasn't been trusted in {d}: start a session there once (+ New) and trust it"),
         None => e,
     })?;
-    let sid = started["session_id"].as_str().ok_or("the session didn't start")?.to_string();
-    h.loop_begin(&l, &sid, dir)
+    Ok(started["session_id"].as_str().ok_or("the session didn't start")?.to_string())
 }
 
 /// The check commands a folder on this Mac suggests, as [{ cmd, from }]. The window asks only for a folder of

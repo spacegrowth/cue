@@ -5,6 +5,7 @@
 mod loop_acts;
 pub(crate) mod loop_checks;
 mod loop_decisions;
+pub(crate) mod loop_free;
 mod loop_from_chat;
 pub(crate) mod loop_jobs;
 mod loop_ready;
