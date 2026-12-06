@@ -44,12 +44,14 @@ pub(crate) fn resume_record(h: &Arc<Hub>, mut p: crate::sessions::Parked, messag
     // A closed Desk's lead brought back opens its Desk again (#1218).
     h.desk_reopen_led_by(&p.session.origin.session_id);
     let o = &p.session.origin;
+    // A hosted one's messages it hadn't read when it was ended: its host let them go with it, so they go again (#1361).
+    let unread: Vec<String> = if o.hosted { p.session.thread.iter().filter(|e| e.role == "you" && e.pending).map(|e| e.text.clone()).collect() } else { vec![] };
     if !o.hosted {
         p.session.origin = Origin { session_id: o.session_id.clone(), harness: o.harness.clone(), cwd: o.cwd.clone(), transcript_path: o.transcript_path.clone(), machine: o.machine.clone(), hosted: true, ..Default::default() };
         let had_chat = !p.session.thread.is_empty();
         find_conversation(&mut p.session.origin, had_chat)?;
     }
-    resume_hosted(h, p, message)
+    resume_hosted(h, p, &unread, message)
 }
 
 /// A terminal session's Claude Code conversation on this Mac, where it really is: its saved path when that's there, else found by its
@@ -133,12 +135,15 @@ pub(crate) fn close_hosted(h: &Hub, origin: Origin) -> Result<String, String> {
 }
 
 /// Resume a parked or closed hosted session: hosted again, on the model it last used and its MCP
-/// selection, its record back; `message` (Resume & send) goes to it once it's up.
-pub(crate) fn resume_hosted(h: &Arc<Hub>, p: crate::sessions::Parked, message: &str) -> Result<String, String> {
+/// selection, its record back. `unread`, the messages of yours it hadn't read when it was ended (⋯ → Restart session
+/// parks and resumes it), go to it first, in order, once each: ending it let its host's inbox go, so nothing else
+/// brings them, and the first turn it starts would be taken for theirs (#1361). Then `message` (Resume & send).
+pub(crate) fn resume_hosted(h: &Arc<Hub>, p: crate::sessions::Parked, unread: &[String], message: &str) -> Result<String, String> {
     let o = Origin { agent_pid: None, ..p.session.origin.clone() };
     let sid = o.session_id.clone();
     let woken = h.resume_hosted_as(&o)?;
     h.unparked(p, woken, message.trim());
+    h.send_unread_again(&sid, unread);
     if !message.trim().is_empty() {
         h.hosted_for(&sid).send(&sid, message.trim())?;
     }
