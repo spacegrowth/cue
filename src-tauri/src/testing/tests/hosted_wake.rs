@@ -501,3 +501,51 @@ fn restart_session_sends_what_it_hadnt_read_again_in_order_before_anything_newer
     assert!(!on_its_way(&w, &sid, "see these"));
     assert!(on_its_way(&w, &sid, "don't just hack it") && on_its_way(&w, &sid, "are you working"), "the rest still on their way");
 }
+
+/// A message its host still held, not all in, when Cue closed its agent never reached it (#1373): it says it didn't go,
+/// with Send again, even one Cue had already taken for read. One still on its way here goes again as before, once.
+#[test]
+fn send_again_says_a_message_the_host_still_held_that_cue_took_for_read_didnt_go() {
+    let w = World::new();
+    w.hosted.keep_inbox();
+    let sid = idle(&w);
+    w.send_to(&sid, "the whole summary");
+    // Taken for read too early (a compaction's own turn start and end, as it was sent): its bubble looks sent.
+    w.hosted_says(&sid, HostedEvent::Taken { text: "the whole summary".into() });
+    turn_ends(&w, &sid, "Compacted.");
+    assert!(w.snapshot().last_yours(&sid)["pending"].is_null());
+    w.send_to(&sid, "hello?");
+    // Neither went in: the first is stuck, the second waits behind it.
+    w.hosted.holds(&sid, &["the whole summary", "hello?"]);
+    w.hub().send_slow_again(&sid).unwrap();
+    let snap = w.snapshot();
+    let yours: Vec<serde_json::Value> = snap.session(&sid)["thread"].as_array().unwrap().iter().filter(|e| e["role"] == "you").cloned().collect();
+    let summary = yours.iter().find(|e| e["text"] == "the whole summary").unwrap();
+    assert_eq!(summary["unsent"], true, "says it didn't go, with Send again: {summary}");
+    assert!(summary["delivery"].to_string().contains("closed before this went in"), "{summary}");
+    let hello = yours.iter().find(|e| e["text"] == "hello?").unwrap();
+    assert_eq!((hello["pending"].as_bool(), hello["unsent"].as_bool()), (Some(true), None), "still on its way, sent again: {hello}");
+    let sent: Vec<String> = w.hosted.sent().into_iter().filter(|(s, _)| *s == sid).map(|(_, t)| t).collect();
+    assert_eq!(sent.iter().filter(|t| *t == "hello?").count(), 2, "once to each process: {sent:?}");
+    assert_eq!(sent.iter().filter(|t| *t == "the whole summary").count(), 1, "not sent again on its own: you choose: {sent:?}");
+}
+
+/// Across Cue starting again (the host kept the agent running), then ⋯ Restart: what the host still held comes back
+/// as didn't go in the chat the session is resumed with, though this Cue never had it on its way.
+#[test]
+fn a_restart_after_cue_started_again_says_what_the_host_still_held_didnt_go() {
+    let mut w = World::new();
+    w.hosted.keep_inbox();
+    let sid = idle(&w);
+    w.hosted.under_host(&sid);
+    w.send_to(&sid, "are you working");
+    w.hosted_says(&sid, HostedEvent::Taken { text: "are you working".into() });
+    turn_ends(&w, &sid, "Compacted.");
+    w.relaunch();
+    assert!(w.snapshot().last_yours(&sid)["pending"].is_null(), "this Cue has nothing on its way");
+    w.hosted.holds(&sid, &["are you working"]);
+    crate::ipc::park(w.hub(), &sid).unwrap();
+    crate::ipc::resume_parked_session(w.hub(), &sid, "").unwrap();
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert_eq!((last["text"].as_str(), last["unsent"].as_bool()), (Some("are you working"), Some(true)), "{last}");
+}

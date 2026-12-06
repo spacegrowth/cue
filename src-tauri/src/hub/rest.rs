@@ -57,7 +57,7 @@ impl Hub {
         if !still || !self.hosted().running(sid) {
             return;
         }
-        self.hosted().close(sid);
+        self.close_agent(sid);
         self.write(|st| {
             st.sessions.set_pid(sid, None);
             st.sessions.team_process_ended(sid, now_ms());

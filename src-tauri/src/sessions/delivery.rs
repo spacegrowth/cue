@@ -28,6 +28,20 @@ impl Sessions {
         }
     }
 
+    /// Your message `text` never reached its agent: its host still held it, not all in, when the agent was closed
+    /// (#1373). The newest of yours with those words that isn't said so already, however long ago and however it
+    /// looked (Cue may have taken it for read, or started again since it was sent): it says it didn't go (`why`), with
+    /// Send again. True when one did.
+    pub fn mark_dropped(&mut self, session_id: &str, text: &str, why: &str) -> bool {
+        let Some(s) = self.0.get_mut(session_id) else { return false };
+        let Some(e) = s.thread.iter_mut().rev().find(|e| e.role == "you" && !e.unsent && is_yours(e, text)) else { return false };
+        e.unsent = true;
+        e.pending = false;
+        e.step.clear();
+        record(e, format!("not taken: {why}"));
+        true
+    }
+
     /// Every message of yours it hadn't taken yet, marked not sent (`why`): its agent is gone (a hosted session's
     /// Claude exited), so none of them will be. Each bubble then offers Send again.
     pub fn unsend_pending(&mut self, session_id: &str, why: &str) {

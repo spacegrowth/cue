@@ -342,7 +342,7 @@ impl Hub {
         match handed {
             Ok(()) => crate::send_timing::step(sid, step),
             Err(e) if wake_failed => crate::send_timing::ended(sid, &format!("didn't wake: {e}")),
-            Err(e) => crate::send_timing::ended(sid, &format!("not sent: {e}")),
+            Err(e) => crate::send_timing::ended_one(sid, &format!("not sent: {e}")),
         }
         self.write(|st| match handed {
             Ok(()) => {
@@ -400,7 +400,7 @@ impl Hub {
         }
         let gate = self.typing_gate(sid);
         let _typing = super::send::wait_turn(&gate, true)?;
-        self.hosted_for(sid).close(sid);
+        self.close_agent(sid);
         // Nothing of it left waiting in its host's inbox for a later start.
         self.ports.hosted.took(sid, None);
         self.write(|st| {
@@ -413,6 +413,21 @@ impl Hub {
         crate::send_timing::ended(sid, "you stopped it before it read this");
         self.changed();
         Ok(())
+    }
+
+    /// Session `sid`'s agent closed in its host (its inbox with it). What the host still held that wasn't all in its
+    /// input never reached it (#1373): each such message of yours Cue isn't settling itself (one still on its way
+    /// here, which the caller sends again or says didn't go) says it didn't go, with Send again. That covers one Cue
+    /// took for read too early and one from before Cue last started, which it no longer counts as on its way.
+    pub(crate) fn close_agent(&self, sid: &str) {
+        let dropped = self.hosted_for(sid).close_dropping(sid);
+        let lost: Vec<String> = self.read(|st| dropped.into_iter().filter(|t| !st.sessions.is_pending(sid, t)).collect());
+        if lost.is_empty() {
+            return;
+        }
+        let marked = self.write(|st| lost.iter().filter(|t| st.sessions.mark_dropped(sid, t, "it was closed before this went in")).count());
+        eprintln!("cue: hosted session {sid}: closed with {} message(s) of yours its host still held, not in yet: {marked} now say they didn't go", lost.len());
+        self.changed();
     }
 
     /// Send again on a message session `sid` hasn't read (#1343): its process is closed (its host's inbox with it) and
@@ -459,7 +474,7 @@ impl Hub {
     /// records. Under its typing gate (the caller holds it). Send again (#1343) and a session that stopped reading its
     /// input (#1361). Err: it wouldn't start.
     pub(super) fn start_again_with_unread(&self, sid: &str, origin: Origin, what: &str) -> Result<(), String> {
-        self.hosted_for(sid).close(sid);
+        self.close_agent(sid);
         // Cue sends them again itself: none left in its host's inbox to go a second time.
         self.ports.hosted.took(sid, None);
         let pending = self.write(|st| {
@@ -720,7 +735,7 @@ impl Hub {
             st.sessions.mark_unsent(&origin.session_id, text, why);
             st.sessions.set_queued(&origin.session_id, None);
         });
-        crate::send_timing::ended(&origin.session_id, &format!("not sent: {why}"));
+        crate::send_timing::ended_one(&origin.session_id, &format!("not sent: {why}"));
         self.changed();
     }
 

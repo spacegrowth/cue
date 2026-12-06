@@ -274,6 +274,28 @@ fn a_message_waits_in_the_inbox_until_read_and_a_child_that_died_first_gets_it_a
     assert_eq!(c.ask(json!({ "op": "took", "session": "s1", "text": null })).unwrap()["read"], 1, "kept, then let go");
 }
 
+/// Closed while it runs, what it held that wasn't all in yet comes back to Cue (#1373): a line bigger than its input
+/// holds, written to a child that never reads, and a short one waiting behind it. One all in already isn't returned.
+#[test]
+fn close_returns_the_messages_still_waiting_to_go_in() {
+    let h = home("dropped");
+    serve(&h, Duration::from_secs(600));
+    let mut c = Client::new(&h);
+    start(&mut c, "s1", "echo up; while :; do sleep 1; done").unwrap();
+    c.ask(json!({ "op": "attach", "session": "s1", "after": 0 })).unwrap();
+    c.records_until("s1", |rs| !outs(rs).is_empty());
+    c.ask(json!({ "op": "write", "session": "s1", "line": "small", "msg": "m1", "text": "small" })).unwrap();
+    c.records_until("s1", |rs| delivered(rs) == ["m1"]);
+    let big = "x".repeat(300_000);
+    assert_eq!(c.ask(json!({ "op": "write", "session": "s1", "line": big, "msg": "m2", "text": "the summary" })).unwrap()["written"], true);
+    assert_eq!(c.ask(json!({ "op": "write", "session": "s1", "line": "hello", "msg": "m3", "text": "hello" })).unwrap()["written"], true);
+    let closed = c.ask(json!({ "op": "close", "session": "s1" })).unwrap();
+    assert_eq!(closed["dropped"], json!(["the summary", "hello"]), "{closed}");
+    // Not running: nothing to return, what's sent now waits for its next start.
+    c.ask(json!({ "op": "write", "session": "s1", "line": "later", "msg": "m4", "text": "later" })).unwrap();
+    assert_eq!(c.ask(json!({ "op": "close", "session": "s1" })).unwrap()["dropped"], json!([]));
+}
+
 #[test]
 fn close_ends_a_child_that_ignores_its_input_closing_and_everything_it_started() {
     let h = home("close");

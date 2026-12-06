@@ -219,10 +219,7 @@ impl Host {
                 self.session(&session)?.detach(client);
                 Ok(Value::Null)
             }
-            Request::Close { session } => {
-                self.session(&session)?.close();
-                Ok(Value::Null)
-            }
+            Request::Close { session } => Ok(json!({ "dropped": self.session(&session)?.close() })),
             Request::Tail { tail, path, from } => {
                 let stop = Arc::new(AtomicBool::new(false));
                 if let Some(was) = lock(&self.tails).insert((client, tail.clone()), stop.clone()) {
@@ -631,17 +628,28 @@ impl Session {
         lock(&self.state).subs.retain(|(c, _)| *c != client);
     }
 
-    /// Closed by Cue: a child running goes, and what's in its inbox with it (Cue says those messages didn't go, or sends
-    /// them again itself). Not running, the inbox stays: Cue closes what it had before every start, and a start hands
-    /// over what's waiting; it lets the inbox go itself (`took` with no text) when it says those messages didn't go.
-    fn close(&self) {
+    /// Closed by Cue: a child running goes, and what's in its inbox with it. The messages of those not all in its input
+    /// yet (stuck behind a line it wasn't reading, say) are returned, by `text`, oldest first: they never reached it,
+    /// and Cue says so with Send again unless it sends them again itself (#1373), whatever it remembers of them (it may
+    /// have started again since they were sent). Not running, the inbox stays (nothing returned): Cue closes what it
+    /// had before every start, and a start hands over what's waiting; it lets the inbox go itself (`took` with no
+    /// text) when it says those messages didn't go.
+    fn close(&self) -> Vec<String> {
         let child = lock(&self.child).clone();
+        let mut dropped = vec![];
         if child.is_some() {
-            lock(&self.state).inbox.clear();
+            let mut st = lock(&self.state);
+            for k in st.inbox.drain(..).filter(|k| !k.delivered) {
+                // A message written as several lines is one.
+                if dropped.last() != Some(&k.text) {
+                    dropped.push(k.text);
+                }
+            }
         }
         if let Some(c) = child {
             c.close();
         }
+        dropped
     }
 }
 

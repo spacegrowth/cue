@@ -58,6 +58,14 @@ pub(crate) fn park(h: &Arc<Hub>, session_id: &str) -> Result<String, String> {
     // Only one Cue can bring back: checked before anything is ended.
     focus::resume_line_for(&s.origin.harness, &s.origin.cwd, session_id)?;
     h.closable(session_id)?;
+    // A hosted one's agent closed first, so what its host still held, not in yet, says it didn't go in the chat it's
+    // parked with (#1373).
+    let s = if s.origin.hosted {
+        h.close_agent(session_id);
+        h.session_record(session_id).ok_or("Cue has no record of that session")?
+    } else {
+        s
+    };
     // Its finished turn leaves Waiting before its end, which would file it as "session ended", and comes back
     // as it was if its agent can't be stopped after all. (Only a finished turn can be here: closable refuses
     // one that asks you something.)
