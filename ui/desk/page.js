@@ -130,7 +130,8 @@ function deskChatRows(s, page) {
  *  Desk lines go only to Activity (#789); a lead's own lines are its short lines. Item numbers and session names are
  *  links in all of them (#832), and Send to… is on every one, the lead's too (#854). chat/render.js chatHtml's `page`. */
 function deskChatPage(sid) {
-  const lead = (state.desk?.projects || []).some((x) => deskLead(x)?.sid === sid);
+  // Either side of a hand-off too (#1461): the old lead's chat and the new one's before the Desk names it.
+  const lead = isDeskLead(sid);
   return { lines: lead ? deskLineHtml : undefined, refs: deskRefs, dkOut: true, you: lead ? deskLeadNote : deskCueNote, youHead: deskAboutHead };
 }
 /** Session `sid`'s Activity, newest first, as its Activity tab lists it on the Desk and the Board (#872): its Desk's
@@ -255,7 +256,7 @@ function deskHelloRowHtml(d, s) {
   const said = (e) => e.role === "agent";
   if ((s?.thread || []).some(said) || (s && older.get(s.session_id)?.msgs.some(said))) return "";
   // As the lead's own replies are headed (chat/render.js mgAgentHead: its words escaped there).
-  const headHtml = mgAgentHead(s?.harness || "claude", s?.machine, s?.since_ms || Date.now());
+  const headHtml = mgAgentHead(s?.harness || "claude", s?.machine, s?.since_ms || Date.now(), DESK_LEAD_WHO);
   return `<div class="cv-agent mg-agent last dk-hello" data-key="hello"><div class="mg-h">${headHtml}</div>
     <div class="msg mg-text cv-text">${md(d.hello, { refs: deskRefs })}</div></div>`;
 }

@@ -3,7 +3,7 @@
 // the lead's own lines is stamped as the lead's turn ends, while your message sent during that turn is taken first.
 // A reply is decided by what it says (#1370): one with words for you stays in the chat, whatever it took; one of only
 // Desk lines, or nothing, goes to Activity under Cue's message it took. Replies with nothing of yours between them share
-// one head line, and it names the lead, not "Claude Code".
+// one head line, and it says "Desk lead" (#1461), not "Claude Code".
 import { test, expect, openDesk } from "./cue.mjs";
 
 const SUMMARY = '<desk project="cue">\nDesk lead: web-lead (you)\nNeeds routing:\nNone.\n</desk>';
@@ -27,7 +27,7 @@ const replay = (page) => page.evaluate(([summary, queued, shown]) => {
   renderMain();
 }, [SUMMARY, QUEUED, SHOWN]);
 
-test("the lead's replies in words stay, under one head with its name; one of only Desk lines is in Activity under Cue's answer", async ({ page, cue }) => {
+test("the lead's replies in words stay, under one head saying Desk lead; one of only Desk lines is in Activity under Cue's answer", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await replay(page);
@@ -38,16 +38,14 @@ test("the lead's replies in words stay, under one head with its name; one of onl
   for (const words of ["step 3", "#d4"]) await expect(chat).not.toContainText(words);
   for (const words of ["Queued", "in full, as you asked"]) await expect(chat.locator(".cv-you", { hasText: words })).toHaveCount(0);
 
-  // The two answers to you, nothing of yours between them: one head line, the lead's name on it.
-  const name = await page.evaluate(() => deskLeadName(deskOf("cue")));
-  expect(name).toBeTruthy();
+  // The two answers to you, nothing of yours between them: one head line, "Desk lead" on it (#1461).
   const heads = await chat.evaluate((el) => {
     const you = [...el.querySelectorAll(".mg-you")].filter((x) => /lets be thorough/.test(x.textContent)).pop();
     const all = [...el.querySelectorAll(".mg-th")];
     return all.filter((h) => you && you.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING).map((h) => h.textContent);
   });
   expect(heads).toHaveLength(1);
-  expect(heads[0].startsWith(`${name} · `)).toBe(true);
+  expect(heads[0].startsWith("Desk lead · ")).toBe(true);
   await expect(chat.locator(".mg-th", { hasText: "Claude Code" })).toHaveCount(0);
 
   // Cue's answers are Activity's; the reply of only a Desk line is there too, its route a row of its own.
@@ -130,4 +128,41 @@ test("a reply with a message of yours still waiting behind it stays in the chat"
     renderMain();
   }, [SUMMARY, QUEUED]);
   await expect(page.locator(".dk-chat")).toContainText("About twenty minutes");
+});
+
+test("every message from the lead in its chat says Desk lead: replies, a question card, after a compaction and a hand-off; a session's chat still says Claude Code (#1461)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await page.evaluate((summary) => {
+    const lead = sessionOf("lead"), t = Date.now() - 300000;
+    lead.thread.push(
+      { at_ms: t, role: "you", text: `${summary}\n\nwhere are we?` },
+      { at_ms: t + 5000, role: "agent", text: "Two items are at work." },
+      { at_ms: t + 9000, role: "agent", text: "One choice for you.\n\nASK: Phrases left or right of Send? | choices: Left / Right" },
+      { at_ms: t + 9001, role: "agent", text: "asked: Phrases left or right of Send?" },
+    );
+    // Compacted in place, then it answers you again.
+    lead.compacted_ms = t + 20000;
+    lead.thread.push({ at_ms: t + 30000, role: "you", text: `${summary}\n\nand now?` }, { at_ms: t + 40000, role: "agent", text: "Still two at work." });
+    renderMain();
+  }, SUMMARY);
+  const chat = page.locator(".dk-chat");
+  await expect(chat).toContainText("Still two at work.");
+  await expect(chat.locator(".cv-ask")).toHaveCount(1);
+  await expect(chat.locator(".cv-ask .mg-who")).toHaveText("Desk lead");
+  const whos = () => chat.locator(".mg-who").allTextContents();
+  const lead = (await whos()).filter((w) => w !== "Cue");
+  expect(lead.length).toBeGreaterThan(2);
+  expect(new Set(lead)).toEqual(new Set(["Desk lead"]));
+  await expect(chat).not.toContainText("Claude Code");
+
+  // A hand-off under way: the Desk's lead is another session's, and this one is its old side; an earlier lead's
+  // messages, its session gone, are drawn the same way.
+  await page.evaluate(() => { const d = deskOf("cue"); d.lead = { ...d.lead, sid: "lead-next", handoff: { from: "lead", to: "lead-next" } }; });
+  const handoff = await page.evaluate(() => [chatHtml(null, sessionOf("lead"), "claude", false, deskChatPage("lead")), deskEarlierRows("gone", [{ at_ms: Date.now() - 1000, role: "agent", text: "From before." }])]);
+  for (const html of handoff) { expect(html).toContain('<span class="mg-who">Desk lead</span>'); expect(html).not.toContain("Claude Code"); }
+
+  // Any other session's chat keeps its tool's name.
+  const other = await page.evaluate(() => chatHtml(null, { session_id: "x", harness: "claude", thread: [{ at_ms: Date.now() - 1000, role: "agent", text: "Done." }], team: [] }, "claude", false, {}));
+  expect(other).toContain('<span class="mg-who">Claude Code</span>');
 });

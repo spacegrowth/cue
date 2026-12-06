@@ -290,8 +290,9 @@ function chatHtml(it, s, harness, paged = false, page = null) {
   const hides = !dkChat ? fold?.hides : (at, t) => !!fold?.hides?.(at) || (!!t && dkTurnLeft(sid, ex, msgRows, t, !!page?.lines));
   const drawn = withSteps(stepsOf, s, ex, msgRows, chose.concat(ran, restarts, page?.extra || [], fold?.rows || [], chatWaitRows(s, page, K)), hides, page?.say);
   const folded = dkChat ? dkFoldRows(drawn) : drawn;
-  // The Desk lead's chat (#1338): its replies with nothing of yours between them under one head, which names the lead.
-  const lead = !!page?.lines && typeof dkLeadWho === "function" ? dkLeadWho(s) : "";
+  // The Desk lead's chat (#1338): its replies with nothing of yours between them under one head, which says "Desk lead"
+  // (#1461), whichever session runs it now (after a compaction, a hand-off, an earlier lead's messages).
+  const lead = chatLeadWho(page);
   const rows = turnHeads(pickLast(folded), harness, it?.machine || s?.machine, lead);
   // …so a page of Cue's log can be all the Desk's (a run of its updates and the lead's answers to them, as after an
   // install, #869) and draw nothing: the chat loads the next page by itself until enough of the conversation shows,
@@ -308,7 +309,7 @@ function chatHtml(it, s, harness, paged = false, page = null) {
  *  and the steps and replies right after it; a reply straight after a reply starts one too (no steps drawn). The line
  *  says its first reply's head (with how long the turn took, from whichever reply has it), else when its steps began.
  *  `rows`: chatHtml's, in order; anything else (your bubble, an ask, Cue's line) ends a turn.
- *  `lead`: the Desk lead's name, in its chat (#1338): the head says it, not "Claude Code", and its replies and steps
+ *  `lead`: "Desk lead", in its chat (#1338, #1461): the head says it, not "Claude Code", and its replies and steps
  *  run on under one head until something else in the chat (your message) comes between them: its turns on Cue's
  *  notices are in Activity, so the replies left are one conversation with you. */
 function turnHeads(rows, harness, machine, lead = "") {
@@ -388,7 +389,7 @@ function chatRowHtml(c, e, n) {
   }
   if (answers.has(n)) return "";
   if (decided.has(n)) return chose.length && near(e.at_ms) ? "" : chatDecisionLine(decided.get(n), e.at_ms);
-  if (asks.has(n)) return chatAskHtml(`${s?.session_id || it?.id}:${e.at_ms}`, e, asks.get(n), harness, it?.machine || s?.machine);
+  if (asks.has(n)) return chatAskHtml(`${s?.session_id || it?.id}:${e.at_ms}`, e, asks.get(n), harness, it?.machine || s?.machine, chatLeadWho(page));
   // Another Desk's lead, through Cue (TELL DESK, TELL DESKS, a HOLD, #540): the same band (desk/lead.js), in the chat
   // however Cue marked it (#1143: not Activity's).
   const told = e.role === "you" && typeof deskToldBand === "function" && deskToldBand(sid, e);
@@ -551,7 +552,7 @@ function chatAgentHtml(c, e, n) {
   const picsHtml = addressed ? "" : thumbs(e.images) + localImages(e.text);
   const out = (talk?.all && !split?.after && !said.after && !e.images?.length) || (talk && notice && !notice.stays);
   const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}${folded ? `<button class="mg-lk cv-more" data-msg="${esc(key)}">Show all</button>` : ""}`;
-  return `<div class="cv-agent mg-agent ${folded ? "folded" : ""} ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms)}${n === lastAgent ? toldMeta(s) : ""}</div>
+  return `<div class="cv-agent mg-agent ${folded ? "folded" : ""} ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms, chatLeadWho(page))}${n === lastAgent ? toldMeta(s) : ""}</div>
       <div class="msg mg-text cv-text">${body}</div>${split?.after || ""}${said.after}${picsHtml}
       ${acts ? `<div class="mg-f cv-acts">${acts}</div>` : ""}${follow}</div>`;
 }
@@ -575,7 +576,11 @@ function fwdMark(key, text, from, fromSid) {
 }
 /** The head row over an agent's words (#501, messages.css .mg-h): "Claude Code · 6m ago". The machine it runs on is
  *  once in the chat's title, on its meta line (#1268), not on every message. */
-const mgAgentHead = (harness, machine, at) => `<span class="mg-who">${esc(agentName(harness))}</span> · ${ago(at)} ago`;
+const mgAgentHead = (harness, machine, at, who = "") => `<span class="mg-who">${esc(who || agentName(harness))}</span> · ${ago(at)} ago`;
+/** Who heads the agent's messages in a chat drawn with `page` (#1461): "Desk lead" in the lead's chat (the only one that
+ *  draws Desk lines, desk/page.js deskChatPage, desk/earlier.js), whichever session runs it; "" elsewhere (its tool's name). */
+const DESK_LEAD_WHO = "Desk lead";
+const chatLeadWho = (page) => (page?.lines ? DESK_LEAD_WHO : "");
 /** Sent while it worked: kept in Cue till the turn ends (yours to take back into the box, Edit, Cancel or Esc; or to send
  *  now), or queued in its agent. Each stays at the foot of the chat, under its steps, till it goes; once sent it's the
  *  thread's copy, where it went (thread.js), not where you wrote it. `at: WAITS_AT`: after everything, and the turn's steps
@@ -859,9 +864,9 @@ const chatDecisionLine = ({ text, no }, at, cls = no ? "no" : "") => `<div class
 /** An ask the agent made, as the chat draws it. A tool's ask (#801) is one quiet line once it's settled: how you answered
  *  ("✓ Allowed", "✕ Denied", or "Not answered here" when it went unanswered in Cue), what it asked and the command's first
  *  line; while it waits, the card under the chat is that ask and the chat draws none (chatAsks). A question (#501,
- *  messages.css .mg.ask) stays a card, its words whole: "Claude Code · ASKS YOU · 6m ago", what it asked, and your
+ *  messages.css .mg.ask) stays a card, its words whole: "Claude Code · ASKS YOU · 6m ago" ("Desk lead" in its chat, `who`), what it asked, and your
  *  answer as its foot's status, the card back to plain. */
-function chatAskHtml(key, e, { ask, answer }, harness, machine) {
+function chatAskHtml(key, e, { ask, answer }, harness, machine, who = "") {
   if (ask.tool) {
     const mark = answer ? `<span class="sent-check">${answer.no ? "✕" : "✓"}</span>` : `<span class="sent-check none" aria-hidden="true">–</span>`;
     const line = String(ask.code || "").split("\n").find((l) => l.trim()) || "";
@@ -870,7 +875,7 @@ function chatAskHtml(key, e, { ask, answer }, harness, machine) {
   }
   const what = ` ${askQHtml(ask.what)}`;
   const st = answer ? askAnsweredFoot(answer.text, answer.no, answer.at_ms) : "";
-  return `<div class="cv-ask mg ask${answer ? " answered" : ""}"><div class="mg-h">${mgAgentHead(harness, machine, e.at_ms).replace(/ · (.*)$/, `<span class="mg-tag">${answer ? "Asked you" : "Asks you"}</span><span class="mg-age">$1</span>`)}</div>
+  return `<div class="cv-ask mg ask${answer ? " answered" : ""}"><div class="mg-h">${mgAgentHead(harness, machine, e.at_ms, who).replace(/ · (.*)$/, `<span class="mg-tag">${answer ? "Asked you" : "Asks you"}</span><span class="mg-age">$1</span>`)}</div>
     <div class="mg-t whole"><b class="ask-head">${esc(ask.head)}:</b>${what}</div>${st ? `<div class="mg-f">${st}</div>` : ""}</div>`;
 }
 /** An answered question's foot (#1124): what was answered ("✓ Compact", "✕ Denied"), then by whom and when. */
