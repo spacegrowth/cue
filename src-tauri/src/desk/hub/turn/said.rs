@@ -8,6 +8,7 @@ use crate::desk::hub::core::desk::{Effects, resolve, secs, shown_name};
 use crate::desk::hub::turn::route::{By, decide, decide_call, note, route, waits_on};
 use crate::desk::hub::turn::heard::{designs_said, desk_line_start, holder_said, kind_of, new_item, replied, session_items};
 
+mod cause_first;
 mod new_ids;
 mod routing;
 mod show;
@@ -191,6 +192,10 @@ fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(Str
 /// from when the line said them; the item a later line without an id means.
 fn new_item_said(st: &mut Store, r: &mut Reading<'_>, (kind, title, see, done_when): (&str, &str, &str, &str), (follows, picked, way): (&str, &str, &str), (from_loop, loops): (&str, &[(String, Option<String>)]), fx: &mut Effects) {
     let (project, now) = (r.project, r.now);
+    // From a loop's problem (#1403): it starts as "find the cause", since the tester only saw the fault.
+    let from_run = !from_loop.is_empty() && loops.iter().any(|(k, f)| *k == run_key(from_loop) && f.is_some());
+    let (title, done_when) = if from_run { (cause_first::title(title), cause_first::done_when(done_when)) } else { (title.to_string(), done_when.to_string()) };
+    let (title, done_when) = (title.as_str(), done_when.as_str());
     let (id, _) = item_said(st, project, kind, title, see, done_when, r.name, now, fx);
     // Filed from a loop's findings (#994): it links back to that run.
     from_loop_said(st, r, &id, title, from_loop, loops, fx);

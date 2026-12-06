@@ -220,11 +220,19 @@ fn a_report_loops_findings_reach_its_desk_and_items_filed_from_them_link_back_to
     assert!(told.contains(&format!("[From loop Test sweep, run {}]", run.id)) && told.contains(&format!("add `| loop: {}`", run.id)), "{told}");
     assert!(told.contains("- the export button does nothing (ui/export.js, click Export)") && told.contains("- the login page 500s on submit"), "{told}");
     assert!(told.contains("While it ran: It edited the file tests/app.test.js") && told.contains("may be another session's work"), "{told}");
-    // The lead files one of them with the run's id: the item says which loop it came from.
+    // Its lead is told an item filed from them starts as "find the cause" (#1403).
+    assert!(told.contains("starts as \"find the cause\"") && told.contains("Find why <the problem>"), "{told}");
+    // The lead files one of them with the run's id: the item says which loop it came from, and starts as "find the
+    // cause" (#1403): "Find why …", done when the fault is made to happen on purpose, the lead's done-when after it.
     ends(&w, &lead, &format!("Filing it.\nITEM: bug | Export button does nothing | you'll see: Export saves the file | done when: export test passes | loop: {}", run.id));
     let d = desk(&w, &project);
-    let it = d["items"].as_array().unwrap().iter().find(|i| i["title"] == "Export button does nothing").unwrap_or_else(|| panic!("{d}"));
+    let it = d["items"].as_array().unwrap().iter().find(|i| i["title"] == "Find why export button does nothing").unwrap_or_else(|| panic!("{d}"));
     assert_eq!((it["from_loop"].as_str(), it["from_loop_name"].as_str()), (Some(run.id.as_str()), Some("Test sweep")));
+    assert_eq!(it["done_when"].as_str(), Some("the fault is made to happen on purpose and its cause is shown; then the fix: export test passes"));
+    // Said again as the lead first wrote it: the same item, not a second one.
+    ends(&w, &lead, &format!("ITEM: bug | Export button does nothing | loop: {}", run.id));
+    let d = desk(&w, &project);
+    assert_eq!(d["items"].as_array().unwrap().iter().filter(|i| i["title"].as_str().is_some_and(|t| t.contains("xport button"))).count(), 1, "{d}");
     // A run that isn't there: the item is filed, linked to nothing, and the lead is told why.
     ends(&w, &lead, "ITEM: bug | Login page 500s | loop: r0-0");
     let d = desk(&w, &project);
