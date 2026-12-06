@@ -669,7 +669,11 @@ impl Hub {
         } else if done {
             self.write(|st| st.desk.run.compact_failed.remove(sid));
         }
-        self.hosted_compacting(sid, done);
+        if self.hosted_compacting(sid, done) && !failed {
+            // A Desk's lead compacted between turns: its Desk's summary goes now, while nobody waits (#1362).
+            let sid = sid.to_string();
+            self.later(0, move |h| h.desk_lead_compacted(&sid));
+        }
     }
 
     /// Claude didn't take a message: it shows as unsent, and nothing waits queued for it.
@@ -684,22 +688,24 @@ impl Hub {
     /// Claude's guess at what you'd type next. Only for a session back at its prompt: a turn already under way has
     /// moved past it.
     /// Compacting: not waiting on you meanwhile, and what you send is kept for when it's done. Done: noted, and
-    /// a message kept for it goes now (unless a turn has started).
-    fn hosted_compacting(&self, sid: &str, done: bool) {
+    /// a message kept for it goes now (unless a turn has started). True when it was compacting and is done now.
+    fn hosted_compacting(&self, sid: &str, done: bool) -> bool {
         if !done {
-            return self.on_compacting(sid);
+            self.on_compacting(sid);
+            return false;
         }
-        let send_kept = self.write(|st| {
+        let ended = self.write(|st| {
             if st.sessions.compacting_since(sid) == 0 {
-                return false;
+                return None;
             }
             st.sessions.set_compacted(sid, now_ms());
-            st.sessions.held(sid).is_some() && st.sessions.state(sid).as_deref() != Some("working")
+            Some(st.sessions.held(sid).is_some() && st.sessions.state(sid).as_deref() != Some("working"))
         });
         self.changed();
-        if send_kept {
+        if ended == Some(true) {
             self.send_held_soon(sid, 0);
         }
+        ended.is_some()
     }
 
     fn hosted_suggested(&self, origin: &Origin, text: &str) {

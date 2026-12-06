@@ -3,6 +3,9 @@
 
 use super::*;
 
+/// How long since a draft was last written to that it still counts as being typed, and holds an ask or a compaction.
+const DRAFT_TYPING_MS: u64 = 10 * 60_000;
+
 impl Hub {
     /// Ask a waiting session for its hand-off note before its cache runs out (cache_tick found it due), unless
     /// typing now could land on something of yours: a draft in Cue's box, anything typed in its terminal's
@@ -12,15 +15,21 @@ impl Hub {
     pub(super) fn hand_off_ahead(&self, o: &Origin, tokens: u64, by: u8, compact: Option<&str>) {
         let sid = &o.session_id;
         let held = |why: &str| crate::hub::record_insight(sid, "ahead", "held", why, tokens);
-        // A message of yours kept in Cue for it counts too: the ask would go in its place.
-        let busy = self.read(|st| st.sessions.state(sid).as_deref() != Some("waiting") || st.sessions.compacting_since(sid) > 0 || st.sessions.held(sid).is_some());
+        // A message of yours on its way counts too (kept in Cue for it, queued, or sent and not taken yet): the ask
+        // would go in its place, or your message would wait on it (#1362).
+        let busy = self.read(|st| {
+            let on_its_way = st.sessions.get(sid).is_some_and(|s| s.queued.is_some()) || st.sessions.has_unread(sid);
+            st.sessions.state(sid).as_deref() != Some("waiting") || st.sessions.compacting_since(sid) > 0 || st.sessions.held(sid).is_some() || on_its_way
+        });
         if busy {
             return held("busy");
         }
         if crate::steps::running_background(&o.transcript_path) > 0 {
             return held("agents");
         }
-        if !crate::db::draft_text(&format!("s:{sid}")).trim().is_empty() {
+        // A draft you're typing in Cue's box. One left untouched for a while isn't on its way: it held the Desk lead's
+        // compaction for days while the lead grew to 467k (#1362).
+        if crate::db::draft_typed_since(&format!("s:{sid}"), now_ms().saturating_sub(DRAFT_TYPING_MS)) {
             return held("draft");
         }
         // A hosted session has no terminal box to land on: Cue's box (the draft) is all there is. One in a terminal:
@@ -244,6 +253,18 @@ mod tests {
         waiting("ddraft", "/x/shop", 250_000);
         holds("ddraft", "working");
         crate::db::set_draft("s:ddraft", "half a thought", &serde_json::json!([]));
+        // (#1362) A draft left days ago isn't being typed: it doesn't hold (it held the lead's compaction until 467k).
+        waiting("dold", "/x/shop", 250_000);
+        holds("dold", "working");
+        crate::db::set_draft("s:dold", "I can", &serde_json::json!([]));
+        crate::db::draft_aged("s:dold", 4 * 24 * hour);
+        // A message of yours sent and not taken yet, or queued: it would wait on the compaction.
+        waiting("dunread", "/x/shop", 250_000);
+        holds("dunread", "working");
+        hub.write(|st| st.sessions.get_mut("dunread").unwrap().thread.push(crate::model::Exchange { role: "you".into(), text: "are you there?".into(), pending: true, ..Default::default() }));
+        waiting("dqueued", "/x/shop", 250_000);
+        holds("dqueued", "working");
+        hub.write(|st| st.sessions.set_queued("dqueued", Some(crate::model::Exchange { role: "you".into(), text: "next".into(), ..Default::default() })));
         waiting("dnote", "/x/shop", 250_000);
         holds("dnote", "working");
         crate::db::handoff_sent("dnote", crate::hub::CUE_HANDOFF, false, crate::hub::AHEAD_DESK);
@@ -256,7 +277,8 @@ mod tests {
         hub.desk_put_lead(&project("dgone"), "nobody", "gone-lead");
         hub.cache_tick();
 
-        for sid in ["dl", "d250w", "d250c", "d450w"] {
+        assert_eq!((events("dunread"), events("dqueued")), (vec!["held:busy".to_string()], vec!["held:busy".to_string()]));
+        for sid in ["dl", "d250w", "d250c", "d450w", "dold"] {
             assert!(asked(sid), "{sid}: {:?}", events(sid));
         }
         for sid in ["d250n", "d250d", "d150w", "d80w", "dkeep", "dnote", "dnolead", "dgone"] {

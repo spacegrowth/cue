@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 365 |
 | Lock-graph edges | 74 |
 | Spawn sites | 104 |
-| External calls: fs / db / process / notify / login / socket | 691 / 478 / 84 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 691 / 479 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1183,7 +1183,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (478)
+### db (479)
 
 | In | Call | Times |
 |---|---|---|
@@ -1242,6 +1242,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/desk.rs::session_log_span` | db::with | 1 |
 | `db/desk.rs::session_names` | db::with | 1 |
 | `db/drafts.rs::draft_text` | db::with | 1 |
+| `db/drafts.rs::draft_typed_since` | db::with | 1 |
 | `db/drafts.rs::drafts` | db::with | 1 |
 | `db/drafts.rs::queue_review` | db::with | 1 |
 | `db/drafts.rs::review_queue` | db::with | 1 |
@@ -1432,7 +1433,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/cache_tick.rs::ahead_would` | db::handoff | 1 |
 | `hub/cache_tick.rs::cold_soon` | db::handoff | 1 |
 | `hub/cache_tick.rs::full_wanted` | db::handoff | 1 |
-| `hub/hand_off.rs::Hub::hand_off_ahead` | db::draft_text | 1 |
+| `hub/hand_off.rs::Hub::hand_off_ahead` | db::draft_typed_since | 1 |
 | `hub/hand_off_note.rs::handoff_continue_now` | db::handoff | 2 |
 | `hub/hand_off_note.rs::handoff_continue_now` | db::handoff_continued | 1 |
 | `hub/hand_off_note.rs::handoff_cue_ahead` | db::handoff_sent | 1 |

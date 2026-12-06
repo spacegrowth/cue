@@ -11,6 +11,19 @@ pub fn draft_text(key: &str) -> String {
     with(|c| c.query_row("SELECT text FROM drafts WHERE key = ?1", params![key], |r| r.get::<_, String>(0)).optional()).flatten().unwrap_or_default()
 }
 
+/// A draft for `key` last written to `ago_ms` ago (tests: one left days ago).
+#[cfg(test)]
+pub fn draft_aged(key: &str, ago_ms: u64) {
+    with(|c| c.execute("UPDATE drafts SET updated_ms = ?2 WHERE key = ?1", params![key, now_ms().saturating_sub(ago_ms) as i64]));
+}
+
+/// Whether there's a draft for `key` with text, written to since `since_ms`: one being typed, not one left days ago.
+pub fn draft_typed_since(key: &str, since_ms: u64) -> bool {
+    use rusqlite::OptionalExtension;
+    let row = with(|c| c.query_row("SELECT text, updated_ms FROM drafts WHERE key = ?1", params![key], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).optional()).flatten();
+    row.is_some_and(|(text, at)| !text.trim().is_empty() && at.max(0) as u64 >= since_ms)
+}
+
 pub fn drafts() -> Value {
     with(|c| {
         let mut q = c.prepare("SELECT key, text, images FROM drafts")?;
