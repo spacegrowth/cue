@@ -772,7 +772,9 @@ function whereNow(it, s, steps = true) {
   if (s?.state === "working" && s.doing) return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">${esc(doingWords(s))}</span><span class="dim"> · <span data-ago="${s.doing_ms}">${ago(s.doing_ms)}</span></span>${tipFor(it, s, "working")}</div>`;
   // Nothing in its transcript yet (it's thinking; Claude Code writes a message once it's whole): a live
   // count since the turn started, so a long think doesn't look stuck.
-  const prompt = (typeof cueMsgPlain === "function" && cueMsgPlain(s?.prompt, msgTo(s))) || deskSaid(s?.prompt);
+  // Its prompt, unless the turn is on a message of Cue's (#1440, chat/who.js chatPromptOf): then only "Working".
+  const own = s ? chatPromptOf(s) : "";
+  const prompt = own && ((typeof cueMsgPlain === "function" && cueMsgPlain(own, msgTo(s))) || deskSaid(own));
   if (s?.state === "working") return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">Working${prompt ? ` on: ${esc(prompt.length > 120 ? prompt.slice(0, 120) + "…" : prompt)}` : ""}</span><span class="dim"> · <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span></span>${tipFor(it, s, "working")}</div>`;
   // Its turn over while its scripts (or, for a Desk lead, Cue's update) run on, or one failed since (#867).
   const bgWait = bgWaitLine(it, s);

@@ -1,7 +1,9 @@
 # One rule for every chat
 
-Item #837. Cue has five chats: the lead's chat on a Desk, a session's chat on a Desk, an item's page, the Board's open
-card, and a crew member's chat. All five follow this rule.
+Item #837. Cue has six chats: the lead's chat on a Desk, a session's chat on a Desk, an item's page, the Board's open
+card, a loop's chat, and a crew member's chat. All six follow this rule, and so do the one-line places that say what a
+session is on (#1440): its card, its starred and later rows, and the line under a chat while it works never quote a
+message of Cue's as its prompt.
 
 ## The rule
 
@@ -33,22 +35,24 @@ Who a message is from is set where it is sent, never guessed from its words. The
 ## Cue's kinds and where each shows
 
 "Activity" means the chat's Activity tab, under Cue, by its item. The lead's, a Desk session's and an item's chat move
-Cue's messages there; the Board and a crew member's chat show the quiet line in place.
+Cue's messages there; the Board shows the quiet line in place. A loop's chat leaves every kind out for its Activity
+tab, all but its own start and round lines and another Desk's band (#1440). A crew member's chat has no Activity tab:
+it leaves every kind out (its lead's chat and Activity have them, #1440).
 
 | Kind | What Cue sent | Lead | Desk session, item | Board | Crew member |
 | --- | --- | --- | --- | --- | --- |
 | brief | an item handed to a session | n/a | the hand-off card | the hand-off card | n/a |
-| route | where an item went, or its new state (moved, parked, paused, resumed, closed, copy given or taken back) | Activity | Activity | quiet line | quiet line |
-| note | the lead's NOTE, an option you picked, one item folded into another | Activity | Activity | quiet line | quiet line |
-| nudge | done?, stuck, a quiet teammate, carry on, Resume or Stop of a background agent | Activity | Activity | quiet line | quiet line |
-| followup | DONE and CHECK follow-ups: not done, write the check line again, not a new item | Activity | Activity | quiet line | quiet line |
-| desk | Desk changes, the Desk paused or resumed, Away | Activity | Activity | quiet line | quiet line |
-| question | a session's TO LEAD, a landing question, a wait circle, your answer for several leads | Activity, with the lead's answer under it | Activity | quiet line | quiet line |
+| route | where an item went, or its new state (moved, parked, paused, resumed, closed, copy given or taken back) | Activity | Activity | quiet line | left out |
+| note | the lead's NOTE, an option you picked, one item folded into another | Activity | Activity | quiet line | left out |
+| nudge | done?, stuck, a quiet teammate, carry on, Resume or Stop of a background agent | Activity | Activity | quiet line | left out |
+| followup | DONE and CHECK follow-ups: not done, write the check line again, not a new item | Activity | Activity | quiet line | left out |
+| desk | Desk changes, the Desk paused or resumed, Away | Activity | Activity | quiet line | left out |
+| question | a session's TO LEAD, a landing question, a wait circle, your answer for several leads | Activity, with the lead's answer under it | Activity | quiet line | left out |
 | answer | Cue's answers to the lead's own lines: SHOW ("#852 in full, as you asked:"), refusals, Queued, route results, your Yes or No on its ask | Activity | n/a | quiet line | n/a |
-| crew | review, Send fixes, Stop, Commit, hand out a task, crew carried over | Activity | Activity | the CREW card | quiet line |
-| handoff | write a hand-off note, a new lead's hello | Activity | Activity | quiet line | quiet line |
+| crew | review, Send fixes, Stop, Commit, hand out a task, crew carried over | Activity | Activity | the CREW card | left out |
+| handoff | write a hand-off note, a new lead's hello | Activity | Activity | quiet line | left out |
 | peer | another Desk's lead, through Cue | Activity, as the band from that Desk with the lead's answer under it | n/a | quiet line | n/a |
-| notice | anything else, and any kind added later | Activity | Activity | quiet line | quiet line |
+| notice | anything else, and any kind added later | Activity | Activity | quiet line | left out |
 
 A message from another session (not a Desk's) shows as Cue's FROM A SESSION card in every chat; in the lead's chat it
 goes to Activity.

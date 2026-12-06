@@ -340,7 +340,9 @@ function starEntry(s, open) {
   const sid = s.session_id, it = state.items.find((i) => i.session_id === sid);
   const stuck = s.state === "working" && s.stuck_ms && !s.compacting_ms;
   const dot = stuck ? "stuck" : it ? (it.kind === "waiting" ? "ok" : "no") : s.state === "working" || s.compacting_ms ? "live" : "";
-  const what = it ? plain(summary(it)) : s.compacting_ms ? "Compacting…" : s.state === "working" ? s.doing || (s.prompt ? `› ${s.prompt}` : "Thinking") : s.prompt ? `› ${s.prompt}` : plain(firstLine(lastSaid(s)));
+  // Its prompt unless it was Cue's message (#1440, chat/who.js chatPromptOf).
+  const p = chatPromptOf(s);
+  const what = it ? plain(summary(it)) : s.compacting_ms ? "Compacting…" : s.state === "working" ? s.doing || (p ? `› ${p}` : "Thinking") : p ? `› ${p}` : plain(firstLine(lastSaid(s)));
   const st = stuck ? `no new output for ${ago(s.stuck_ms)}` : it ? (it.kind === "waiting" ? (it.interrupted ? "interrupted" : "your turn") : `asks you · ${verb(it)}`) : s.state === "working" ? "working" : idleNote(s) || "idle";
   return `<div class="tl star-tl ${dot} ${open ? "on" : ""}" data-session="${esc(sid)}">
     <div class="tl-top">${nameSpan(sid, s.project, "tl-name")}${oddAgent(s.harness)}${machTag(s.machine)}<span style="margin-left:auto">${ago(it?.created_ms ?? s.since_ms)}</span>${starBtn(sid)}</div>
@@ -430,7 +432,7 @@ const parkBtn = (sid) => `<button class="park-btn" data-park="${esc(sid)}:1">Lat
 function laterRow({ sid, s, it }) {
   const on = active?.sid === sid ? "on" : "";
   const what = it ? "" : s.state === "working" ? "working" : "idle";
-  const text = it ? plain(summary(it)) : s.prompt ? `› ${s.prompt}` : "";
+  const p = chatPromptOf(s), text = it ? plain(summary(it)) : p ? `› ${p}` : "";
   return `<div class="nrow later ${on}" ${it ? `data-big="${esc(it.id)}"` : `data-session="${esc(sid)}"`}>
     ${cardTop(`${badge(it?.harness || s.harness)}${nameSpan(sid, it?.project || s.project)}${machTag(it?.machine || s.machine)}${what ? `<span class="dim">${what}</span>` : ""}${bgPill(s)}`,
       `<span class="age">${ago(it?.created_ms ?? s.since_ms)}</span>${starBtn(sid)}<button class="park-btn back" data-park="${esc(sid)}:0">↩ Waiting</button>`)}
@@ -506,7 +508,8 @@ function sessionCard(s, open) {
   const go = `data-session="${esc(s.session_id)}"`;
   const doing = s.compacting_ms ? "Compacting…" : s.state === "working" && s.doing ? s.doing : "";
   const desk = deskCardLine(s.session_id);
-  const words = deskSaid(s.prompt);
+  // Its prompt, unless the turn is on a message of Cue's (#1440): the card says what it does, never quotes Cue.
+  const words = deskSaid(chatPromptOf(s));
   const to = nameOf(s.session_id, s.project), cue = desk && /^Desk item #/i.test(words) ? null : cueMsgPlainHtml(words, to);
   const preview = desk && /^Desk item #/i.test(words) ? "" : cue ?? esc(deskAboutHead({ text: words })?.text ?? words);
   return `<div class="working click ${idleNote(s) ? "on-agent" : ""} ${open ? "on" : ""}" ${go}>

@@ -101,6 +101,19 @@ function chatCueTurn(ex, n) {
   const turn = chatTurnOf(ex, n);
   return turn.length > 0 && turn.every((i) => chatFrom(ex[i]) === "cue");
 }
+/** Session `s`'s prompt, as a one-line place shows it (a card, a starred or later row, the line under a chat while it
+ *  works): "" when the turn's prompt is a message of Cue's (#1440, docs/reviews/notice-flow-review.md fix 6). Those
+ *  places say what the session does, never quote Cue's notice as if you had asked it. Whose it is comes from the
+ *  thread's copy of it, by its tags (chatFrom): the newest your-side message with the same words. */
+function chatPromptOf(s) {
+  const p = String(s?.prompt ?? "");
+  const words = (t) => deskSaid(t).replace(/\s+/g, " ").trim();
+  const w = words(p);
+  if (!w) return "";
+  const same = (t) => { const x = words(t); return x === w || (Math.min(x.length, w.length) >= 20 && (x.startsWith(w) || w.startsWith(x))); };
+  const m = (s.thread || []).findLast((e) => e && e.role !== "agent" && same(e.text));
+  return m && chatFrom(m) === "cue" ? "" : p;
+}
 /** The kind of Cue's message `e` (the hub's `kind`); a marked one saved before kinds is a "notice". "" for one that
  *  isn't Cue's. */
 const chatCueKind = (e) => (chatFrom(e) !== "cue" ? "" : e.role === "peer" ? "peer" : e.kind || "notice");
