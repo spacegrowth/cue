@@ -210,6 +210,42 @@ fn the_leads_same_note_goes_once_until_its_holder_answers() {
     assert_eq!(notes(&w), 2, "{}", desk(&w, &project)["decisions"]);
 }
 
+/// #1399: a lead's old turn read again (its reply looked up from the transcript after a compaction, a restart or a
+/// replay: hook `final_turn`) sends its NOTE again, days later, to the finished item's old holder, with ", done" in the
+/// title. Both guards against a second send are gone by then: the turn's sent list (`turn_read` starts a new turn,
+/// with nothing sent, for any text that doesn't go on from the last one read with a Desk line) and the note's own (`notes_sent`,
+/// cleared once the holder's turn ends); both live only in memory too, so a restart clears them as well. And `note`
+/// sends to a done item's holder. Shows the repeat; ignored until #1399's fix makes it pass.
+#[test]
+#[ignore = "#1399: shows the repeat; passes once it's fixed"]
+fn a_leads_old_turn_read_again_doesnt_send_its_note_again() {
+    let w = World::new();
+    let (sid, project) = holder(&w);
+    let lead = super::desk::new_lead(&w, &project);
+    let it = w.hub().desk_add(&project, "bug", "Spacing", "", None).unwrap();
+    w.hub().desk_give(&it.id, &sid).unwrap();
+    w.settle();
+    let hand = sent_to(&w, &sid).last().cloned().unwrap();
+    w.hosted_says(&sid, HostedEvent::Taken { text: hand });
+    w.settle();
+    // The lead's NOTE while it's at work: it goes, once.
+    let old_turn = format!("Passing on what the owner said.\nNOTE: #{} | The trouble began with the new setting", it.id);
+    super::desk::ends(&w, &lead, &old_turn);
+    let words = "The trouble began with the new setting";
+    let went = |w: &World| sent_to(w, &sid).into_iter().filter(|t| t.contains(words)).collect::<Vec<_>>();
+    assert_eq!(reached(&w, &sid, words), 1, "sent once: {:?}", went(&w));
+    // Its holder answers, the lead goes on to other things, and the item is finished.
+    super::desk::ends(&w, &sid, "Noted.");
+    // A later turn of the lead's with a Desk line of its own (a turn with none is never read as one).
+    super::desk::ends(&w, &lead, "Filing it.\nITEM: task | Something else | you'll see: it | done when: it's there");
+    w.hub().desk_set_state(&it.id, "done");
+    w.settle();
+    // Days later the lead's old turn is read again as if it had just ended.
+    super::desk::ends(&w, &lead, &old_turn);
+    // Today: a second note, "(Spacing, done): The trouble began…".
+    assert_eq!(reached(&w, &sid, words), 1, "the old turn's note went again: {:#?}", went(&w));
+}
+
 /// What session `sid` has of `words`: sent to it, or kept in Cue for its turn's end.
 fn reached(w: &World, sid: &str, words: &str) -> usize {
     let held = w.snapshot().session(sid)["held"]["text"].as_str().unwrap_or("").matches(words).count();
