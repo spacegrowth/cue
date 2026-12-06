@@ -201,6 +201,9 @@ pub(crate) fn route_placed(st: &mut Store, project: &str, by: &By, id: &str, to:
     // Its holder by the name or id its item saved, though not on the Desk's routes list (#784): left, or another Desk's.
     let holder = if fresh { None } else { resolve(st, project, to).or_else(|| saved_holder(st, id, to)) };
     let to_new = fresh || holder.as_ref().is_some_and(|h| h.sid == by.sid && h.lead_sid.is_empty());
+    if let Some(no) = holder.as_ref().filter(|_| !to_new).and_then(|h| built_refusal(st, id, h)) {
+        return Some(no);
+    }
     let after = after.filter(|a| still_waits(st, a, holder.as_ref().filter(|_| !to_new)));
     // Finishing (its commit and install): the lead may take it off its finish only once it stopped on a question;
     // while its commit or install is under way, it's refused before anything else (the user isn't asked either).
@@ -248,6 +251,14 @@ pub(crate) fn route_placed(st: &mut Store, project: &str, by: &By, id: &str, to:
         return said;
     }
     route_to_holder(st, project, by, id, to, holder, after, unfinished, &rule, why, now, fx)
+}
+
+/// A review of a repeat (#1405) goes to a session that built none of what it reviews: what the lead is told when `h`
+/// built it; None when it may take it.
+fn built_refusal(st: &Store, id: &str, h: &Holder) -> Option<String> {
+    let it = st.desk.item(id)?;
+    let of = crate::desk::one_cause::built_it(it, h.to()).or_else(|| crate::desk::one_cause::built_it(it, &h.sid))?;
+    Some(format!("Refused: #{id} reviews why #{of}'s fix didn't hold, and {} worked on #{of}; a session that built none of it takes it: ROUTE: #{id} -> new", h.name))
 }
 
 /// Whether an item routed to `to` (None: a new session) after item `a` waits on it. Not when `a` is already past where

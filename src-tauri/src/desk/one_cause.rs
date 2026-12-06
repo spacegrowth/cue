@@ -19,9 +19,14 @@ pub(crate) fn names(said: &str) -> Vec<String> {
     out
 }
 
-/// Still being dealt with: an item a check that fails again belongs on. A done one is not (A4 tells that apart).
+/// Its fix landed (#1405): with you to check, or done. A check of it that fails now is a repeat, not "failed again".
+fn fixed(i: &DeskItem) -> bool {
+    matches!(i.state.as_str(), "to_check" | "done")
+}
+
+/// Still being dealt with: an item a check that fails again belongs on.
 fn open(i: &DeskItem) -> bool {
-    i.state != "done"
+    !fixed(i)
 }
 
 /// The open item of Desk `project` that holds any of `checks`.
@@ -73,6 +78,103 @@ pub(crate) fn checks_for_title(found: &[(String, String)], title: &str) -> Vec<S
     out
 }
 
+/// When item `i`'s fix landed (ms): as it reached "to check", else when it was done; 0 when Cue never saw either.
+fn fixed_at(i: &DeskItem) -> u64 {
+    let to_check = i.steps.get(crate::desk::hub::core::steps::TO_CHECK).copied().unwrap_or(0);
+    if to_check > 0 { to_check } else { i.done_at.map_or(0, |s| s * 1000) }
+}
+
+/// The item of Desk `project` holding `check` whose fix landed, the latest to land: a later failure of it is a repeat.
+fn fixed_holder<'a>(items: &'a [DeskItem], project: &str, check: &str) -> Option<&'a DeskItem> {
+    items.iter().filter(|i| i.project == project && fixed(i) && i.loop_checks.iter().any(|c| c.eq_ignore_ascii_case(check))).max_by_key(|i| (fixed_at(i), i.updated))
+}
+
+/// A check that failed after its item's fix landed (#1405, docs/reviews/bug-loop-approach.md A4).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Repeat {
+    /// The item whose fix it was, and its title.
+    pub fixed: String,
+    pub title: String,
+    /// The open item reviewing it (filed now, or earlier for another check or run); "" when the run is older than
+    /// the fix (`before_fix`), which is no repeat.
+    pub review: String,
+    /// Whether that review was filed just now.
+    pub filed: bool,
+    /// The run started before the fix landed: it tested the old code, so nothing is marked.
+    pub before_fix: bool,
+}
+
+/// The loop run a failure was seen in: its id, its loop's name, when it started (ms; 0: not known).
+pub(crate) struct RunSeen<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub started: u64,
+}
+
+/// A repeat stops the line (#1405): `check` failed in run `run` while no open item holds it, but an item whose fix
+/// landed does. That item is marked "Repeated" (once per run and check), and the whole problem goes to a review by a
+/// session that built none of it: an open review of that item takes the check, else Cue files one now (a task whose
+/// builders' sessions may not take it, route.rs). No fix item: one comes only after you say yes to the review's
+/// findings. None when no fixed item holds the check, or the run is the one the item was filed from.
+pub(crate) fn repeat(desk: &mut crate::desk::Desk, project: &str, run: &RunSeen<'_>, check: &str, now: u64) -> Option<Repeat> {
+    let it = fixed_holder(&desk.items, project, check)?;
+    if run.id.is_empty() || it.from_loop == run.id {
+        return None;
+    }
+    let (fixed_id, title) = (it.id.clone(), it.title.clone());
+    let landed = fixed_at(it);
+    if run.started > 0 && landed > 0 && run.started < landed {
+        return Some(Repeat { fixed: fixed_id, title, review: String::new(), filed: false, before_fix: true });
+    }
+    let mut built: Vec<String> = vec![];
+    for sid in it.former_holders.iter().map(String::as_str).chain(it.holder.as_ref().map(|h| h.to())).chain(it.not_by.iter().map(String::as_str)) {
+        if !sid.is_empty() && !built.iter().any(|b| b == sid) {
+            built.push(sid.to_string());
+        }
+    }
+    let checks = it.loop_checks.clone();
+    if let Some(it) = desk.item_mut(&fixed_id) {
+        if !it.repeated.iter().any(|f| f.run == run.id && f.check.eq_ignore_ascii_case(check)) {
+            it.repeated.push(FailedAgain { at: now, run: run.id.to_string(), check: check.to_string() });
+            it.updated = now / 1000;
+        }
+    }
+    // Its review, while one is open: it takes this check too.
+    if let Some(r) = desk.items.iter_mut().find(|i| i.project == project && i.review_of == fixed_id && open(i)) {
+        add_checks(r, &[check.to_string()]);
+        return Some(Repeat { fixed: fixed_id, title, review: r.id.clone(), filed: false, before_fix: false });
+    }
+    let core = title.trim();
+    let core = core.strip_prefix("Find why ").or_else(|| core.strip_prefix("find why ")).unwrap_or(core).trim_end_matches('.');
+    let mut review = DeskItem {
+        id: desk.new_id(),
+        project: project.into(),
+        kind: "task".into(),
+        title: format!("Review why #{fixed_id}'s fix didn't hold: {core}"),
+        words: format!("Check {check} failed again in loop run {} after #{fixed_id} ({title}) landed its fix. A repeat stops the line: go over the whole problem (what was first found, what #{fixed_id} changed, and this failure), find why the fix didn't hold, and say what you'd do. Fix nothing yet.", run.id),
+        done_when: format!("a session that built none of #{fixed_id} has shown why its fix didn't hold and said what it would do; nothing is fixed until you say yes"),
+        state: "new".into(),
+        created: now / 1000,
+        updated: now / 1000,
+        from: "Cue".into(),
+        from_loop: run.id.to_string(),
+        from_loop_name: run.name.to_string(),
+        review_of: fixed_id.clone(),
+        not_by: built,
+        ..Default::default()
+    };
+    add_checks(&mut review, &checks);
+    add_checks(&mut review, &[check.to_string()]);
+    let id = review.id.clone();
+    desk.items.push(review);
+    Some(Repeat { fixed: fixed_id, title, review: id, filed: true, before_fix: false })
+}
+
+/// Why session `sid` may not take item `it` (#1405): it built the item `it` reviews. None when it may.
+pub(crate) fn built_it(it: &DeskItem, sid: &str) -> Option<String> {
+    (!it.review_of.is_empty() && !sid.is_empty() && it.not_by.iter().any(|b| b == sid)).then(|| it.review_of.clone())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,6 +206,33 @@ mod tests {
         assert!(failed_again(&mut it, "r2", "send-slow", 8));
         assert_eq!(it.loop_checks, ["send-long", "send-slow"]);
         assert_eq!(it.failed_again.len(), 2);
+    }
+
+    #[test]
+    fn a_check_failing_after_its_fix_landed_is_a_repeat_with_one_review_its_builders_cant_take() {
+        let mut desk = crate::desk::Desk::default();
+        let mut fixed = item("7", "to_check", &["send-long"]);
+        fixed.title = "Find why long sends are lost".into();
+        fixed.former_holders = vec!["s1".into()];
+        fixed.steps = vec![1, 2, 3, 4, 5, 1_000];
+        desk.items.push(fixed);
+        // Its own run, or one that started before the fix landed: no repeat marked.
+        assert!(repeat(&mut desk, "p", &RunSeen { id: "r1", name: "Sweep", started: 0 }, "send-long", 9).is_none());
+        let old = repeat(&mut desk, "p", &RunSeen { id: "r2", name: "Sweep", started: 500 }, "send-long", 9).unwrap();
+        assert!(old.before_fix && old.review.is_empty() && desk.items[0].repeated.is_empty());
+        // A later run: marked once, one review filed, then reused.
+        let r = repeat(&mut desk, "p", &RunSeen { id: "r3", name: "Sweep", started: 2_000 }, "send-long", 9).unwrap();
+        assert!(r.filed && !r.before_fix);
+        let again = repeat(&mut desk, "p", &RunSeen { id: "r3", name: "Sweep", started: 2_000 }, "send-long", 10).unwrap();
+        assert_eq!((again.review.as_str(), again.filed), (r.review.as_str(), false));
+        assert_eq!(desk.items[0].repeated.len(), 1);
+        let review = desk.items.iter().find(|i| i.id == r.review).unwrap();
+        assert_eq!((review.review_of.as_str(), review.kind.as_str(), review.not_by.clone()), ("7", "task", vec!["s1".to_string()]));
+        assert_eq!(review.title, "Review why #7's fix didn't hold: long sends are lost");
+        assert_eq!(built_it(review, "s1").as_deref(), Some("7"));
+        assert!(built_it(review, "s2").is_none());
+        // An open item holding the check is "failed again" ground, never a repeat.
+        assert!(holder(&desk.items, "p", &["send-long".into()]).is_some_and(|i| i.id == r.review));
     }
 
     #[test]

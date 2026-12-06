@@ -257,6 +257,16 @@ pub struct DeskItem {
     /// "failed again on <date>". Once per run and check.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub failed_again: Vec<FailedAgain>,
+    /// Each later loop run in which one of its checks failed after its fix landed (#1405, desk/one_cause.rs): it shows
+    /// "Repeated", and the line stops: a review, not another fix. Once per run and check.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repeated: Vec<FailedAgain>,
+    /// The item whose repeat this one reviews (#1405): filed by Cue when a check of that item failed after its fix.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub review_of: String,
+    /// The sessions that may not take it (#1405): those that built the item it reviews. A route to one is refused.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_by: Vec<String>,
     /// When you said yes to this release in the lead's chat (#1305): whoever holds it, now or once it's routed, runs
     /// its push and publish without asking you again (hub/said_yes.rs `stands`). 0: no yes given.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
