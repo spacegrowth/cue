@@ -1,7 +1,8 @@
 // Cue's notices to the Desk's lead (#816): an item finished, looks stuck, is queued, a line was refused… are Cue's, never
 // your words. None shows in the lead's chat, and none as "You": each is in Activity under Cue, for its item. The lead's
-// answer to a turn of only notices goes to Activity under that notice; one that acts (a ROUTE, a NOTE…) stays in the chat
-// with the notices one quiet line over it. A turn with your words in it stays as it is (#812).
+// answer to a turn of only notices is decided by what it says (#1370): one with words for you stays in the chat, by
+// itself; one of only Desk lines (a ROUTE, a NOTE…) goes to Activity under that notice. A turn
+// with your words in it stays as it is (#812).
 import { test, expect, openDesk } from "./cue.mjs";
 
 const SUMMARY = '<desk project="cue">\nDesk lead: web-lead (you)\nNeeds routing:\nNone.\n</desk>';
@@ -29,26 +30,28 @@ const activity = async (page) => {
   return page.locator(".dk-moves");
 };
 
-test("a stuck notice and a notice-only turn: neither is in the chat or yours; both are Cue's in Activity, the lead's answer under its notice", async ({ page, cue }) => {
+test("a stuck notice and a notice-only turn: neither is in the chat or yours; both are Cue's in Activity, the answer of only Desk lines under its notice", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const mine = await yours(page);
   await feed(page, [
     [`${SUMMARY}\n\n${STUCK}`, "I'll give cue-fb ten more minutes; it's writing its reply."],
-    [`${SUMMARY}\n\n${QUEUED}`, "Fine, #d3 waits for cue-789."],
+    [`${SUMMARY}\n\n${QUEUED}`, "NOTE: #d3 | You're next for cue-789."],
   ]);
   const chat = page.locator(".dk-chat");
-  for (const words of ["looks stuck", "Step in", "Queued", "ten more minutes", "#d3 waits for cue-789"]) await expect(chat).not.toContainText(words);
+  for (const words of ["Step in", "You're next for cue-789"]) await expect(chat).not.toContainText(words);
+  await expect(chat.locator(".cv-you", { hasText: "looks stuck" })).toHaveCount(0);
   await expect(chat.locator(".cv-you-text")).toHaveCount(mine);
+  // The answer in words is the chat's (#1370).
+  await expect(chat.locator(".cv-agent", { hasText: "ten more minutes" })).toHaveCount(1);
 
   const moves = await activity(page);
   const stuck = moves.locator(".dk-mv", { hasText: "looks stuck" });
   await expect(stuck).toHaveCount(1);
   await expect(stuck).not.toContainText("You");
-  await expect(stuck.locator(".dk-ans")).toContainText("ten more minutes");
   const queued = moves.locator(".dk-mv", { hasText: "Queued" });
   await expect(queued).toHaveCount(1);
-  await expect(queued.locator(".dk-ans")).toContainText("#d3 waits for cue-789");
+  await expect(moves).toContainText("You're next for cue-789");
   // Each is Cue's, filed under its item.
   const metas = await page.evaluate(() => { const d = deskOf("cue"); return deskActivity(d).filter((r) => r.line?.e?.role === "you").map((r) => deskActMeta(r, d)); });
   const stuckMeta = metas.find((m) => m.text.includes("looks stuck"));
@@ -57,7 +60,7 @@ test("a stuck notice and a notice-only turn: neither is in the chat or yours; bo
   await expect(page.locator(".dk-moves [title], .dk-chat [title]")).toHaveCount(0);
 });
 
-test("the lead's answer that acts on a notice stays in the chat, the notice one quiet line over it", async ({ page, cue }) => {
+test("the lead's answer in words to a notice stays in the chat by itself; the notice is Activity's alone", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const mine = await yours(page);
@@ -65,12 +68,9 @@ test("the lead's answer that acts on a notice stays in the chat, the notice one 
   const chat = page.locator(".dk-chat");
   const reply = chat.locator(".cv-agent", { hasText: "ask its holder to tidy up" });
   await expect(reply).toHaveCount(1);
-  const quiet = reply.locator(".dk-quiet");
-  await expect(quiet).toHaveCount(1);
-  await expect(quiet).toContainText("Cue");
-  await expect(quiet).toContainText("#d2");
+  await expect(reply.locator(".dk-quiet")).toHaveCount(0);
   await expect(chat.locator(".cv-you-text")).toHaveCount(mine);
-  await expect(chat).not.toContainText("Nothing to do unless it gets stuck");
+  for (const w of ["Nothing to do unless it gets stuck", "finished"]) await expect(chat).not.toContainText(w);
   // The notice itself is in Activity, as Cue's.
   const moves = await activity(page);
   await expect(moves.locator(".dk-mv", { hasText: "finished" }).first()).toBeVisible();
@@ -80,34 +80,38 @@ test("a turn with your words in it stays in the chat as yours, with the lead's a
   await cue.open("desk");
   await openDesk(page);
   await feed(page, [
-    [`${SUMMARY}\n\n${STUCK}`, "Waiting on cue-fb."],
+    [`${SUMMARY}\n\n${STUCK}`, "NOTE: #d2 | Still with you?"],
     [`${SUMMARY}\n\nare we moving ?`, "Yes, two items landed."],
   ]);
   const chat = page.locator(".dk-chat");
   await expect(chat.locator(".cv-you-text", { hasText: "are we moving ?" })).toHaveCount(1);
   await expect(chat).toContainText("Yes, two items landed.");
-  await expect(chat).not.toContainText("Waiting on cue-fb.");
+  await expect(chat).not.toContainText("Still with you?");
 });
 
-// A session's question for the lead (#831): it and the lead's answer, even one that acts (NOTE), are Activity's,
-// together; nothing of them is in the chat, no quiet line, no "To lead". Kept with your words while the lead works,
-// your bubble shows only yours.
+// A session's question for the lead (#831): it, and the lead's NOTE answering it, are Activity's, together; never a
+// bubble or "To lead" band in the chat. The lead's words around its NOTE are for you: the chat's (#1370). Kept with
+// your words while the lead works, your bubble shows only yours.
 const RELAY = "From cue-fb on #d2 (Quick phrases at the right of Send):\nShould the phrases wrap on narrow windows?\nAnswer it with NOTE: #d2 | <your words>.";
 
-test("a session's question, the lead's answer and its NOTE are Activity's, none of them in the lead's chat (#1199)", async ({ page, cue }) => {
+test("a session's question and the lead's NOTE are Activity's, never a bubble in the lead's chat; its words around the NOTE are the chat's (#1199, #1370)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const mine = await yours(page);
-  await feed(page, [[`${SUMMARY}\n\n${RELAY}`, "Told cue-fb to wrap them.\n\nNOTE: #d2 | Yes, wrap them under 600px."]]);
+  await feed(page, [
+    [`${SUMMARY}\n\n${RELAY}`, "Told cue-fb to wrap them.\n\nNOTE: #d2 | Yes, wrap them under 600px."],
+    [`${SUMMARY}\n\n${RELAY.replace("wrap on narrow windows", "shrink on small screens")}`, "NOTE: #d2 | No, keep their size."],
+  ]);
   const chat = page.locator(".dk-chat");
-  // #1199: only messages between Desks are the lead's chat's; this is Activity's, the lead's answer with it.
   await expect(chat.locator('.dk-band[data-to-lead="got"]')).toHaveCount(0);
-  for (const words of ["wrap on narrow windows", "Told cue-fb to wrap them", "Yes, wrap them under 600px", "TO LEAD", "asked about", "Answer it with NOTE"]) await expect(chat).not.toContainText(words);
-  await expect(chat.locator(".dk-quiet")).toHaveCount(0);
+  for (const words of ["Yes, wrap them under 600px", "No, keep their size", "TO LEAD", "Answer it with NOTE"]) await expect(chat).not.toContainText(words);
+  await expect(chat.locator(".cv-you", { hasText: "narrow windows" })).toHaveCount(0);
+  await expect(chat.locator(".cv-agent", { hasText: "Told cue-fb to wrap them" })).toHaveCount(1);
   await expect(chat.locator(".cv-you-text")).toHaveCount(mine);
   const moves = await activity(page);
   await expect(moves).toContainText("wrap on narrow windows");
-  await expect(moves).toContainText("Told cue-fb to wrap them");
+  await expect(moves).toContainText("shrink on small screens");
+  await expect(moves).toContainText("No, keep their size");
 });
 
 test("kept for the lead with a session's question, your bubble holds only your words", async ({ page, cue }) => {

@@ -45,17 +45,15 @@ for (const [name, words] of [["your words first", `are we moving ?\n\n${RELAY}`]
   });
 }
 
-test("two sessions' words in one message: neither in the lead's chat, a card each in Activity with the lead's answer (#1199)", async ({ page, cue }) => {
+test("two sessions' words in one message: neither a bubble in the lead's chat, a card each in Activity; the lead's answer in words is the chat's (#1199, #1370)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const two = `${RELAY}\n\n${relay("cue-796", "d3", "Build steps", "is paused on tests.")}`;
   await feed(page, `${SUMMARY}\n\n${two}`);
   const chat = page.locator(".dk-chat");
   await expect(chat.locator('.dk-band[data-to-lead="got"]')).toHaveCount(0);
-  for (const w of ["is paused on tests.", "stuck in a loop", "Yes, we're moving."]) await expect(chat).not.toContainText(w);
-  // Activity has both, the lead's answer under them.
+  for (const w of ["is paused on tests.", "stuck in a loop"]) await expect(chat.locator(".cv-you", { hasText: w })).toHaveCount(0);
+  await expect(chat.locator(".cv-agent", { hasText: "Yes, we're moving." })).toHaveCount(1);
   await page.evaluate(() => deskOpenActivity());
-  const moves = page.locator(".dk-moves");
-  await expect(moves.locator('[data-mg="from"]')).toHaveCount(2);
-  await expect(moves).toContainText("Yes, we're moving.");
+  await expect(page.locator(".dk-moves [data-mg=\"from\"]")).toHaveCount(2);
 });

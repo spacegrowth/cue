@@ -87,7 +87,8 @@ for (const scheme of ["light", "dark"]) {
     await expect(b.locator(".dk-band-fail")).toHaveText("Didn't reach the lead: the lead isn't running");
   });
 
-  test(`Cue passing a TO LEAD on is Activity's, its answer with it, not the lead's chat (${scheme}) (#1199)`, async ({ page, cue }) => {
+  // #1370: the lead's answer in words is for you, the chat's; the TO LEAD it answers stays Activity's.
+  test(`Cue passing a TO LEAD on is Activity's, not the lead's chat; the lead's answer in words is (${scheme}) (#1199)`, async ({ page, cue }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 1500, height: 950 });
     await cue.open("desk");
@@ -100,11 +101,10 @@ for (const scheme of ["light", "dark"]) {
     await openDesk(page);
     const chat = page.locator(".dk-chat");
     await expect(chat.locator('.dk-band[data-to-lead="got"]')).toHaveCount(0);
-    for (const w of ["second line", LEAD_REPLY, "Answer it with NOTE"]) await expect(chat).not.toContainText(w);
+    for (const w of ["second line", "Answer it with NOTE"]) await expect(chat).not.toContainText(w);
+    await expect(chat.locator(".cv-agent", { hasText: LEAD_REPLY })).toHaveCount(1);
     await page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
-    const moves = page.locator(".dk-moves");
-    await expect(moves.locator('[data-mg="from"]')).toHaveCount(1);
-    await expect(moves).toContainText(LEAD_REPLY);
+    await expect(page.locator(".dk-moves [data-mg=\"from\"]")).toHaveCount(1);
   });
 }
 

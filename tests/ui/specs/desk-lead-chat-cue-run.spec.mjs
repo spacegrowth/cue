@@ -3,7 +3,8 @@
 import { test, expect, openDesk } from "./cue.mjs";
 
 const upd = (t) => ({ role: "you", cue: true, at_ms: t, text: `<desk project="cue" changes="only">\nOnly what changed since your last Desk block.\n</desk>` });
-const ack = (t) => ({ role: "agent", at_ms: t, text: "Repeat, already handled." });
+// The lead's answers of only Desk lines (one in words would be the chat's, #1370).
+const ack = (t) => ({ role: "agent", at_ms: t, text: "NOTE: #d2 | Carry on." });
 
 test("a lead chat whose newest messages are all Cue's still shows your exchanges from before them", async ({ page, cue }) => {
   await cue.open("desk");

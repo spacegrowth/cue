@@ -1,8 +1,9 @@
 // The Desk lead's chat (#1338): only your messages and the lead's answers to them. The lead takes what waits for it
 // first in, first out, so a reply is paired with what it took, not with what's above it in the thread: Cue's answer to
 // the lead's own lines is stamped as the lead's turn ends, while your message sent during that turn is taken first.
-// A turn that took only Cue's messages goes to Activity, under them; the replies left, with nothing of yours between
-// them, share one head line, and it names the lead, not "Claude Code".
+// A reply is decided by what it says (#1370): one with words for you stays in the chat, whatever it took; one of only
+// Desk lines, or nothing, goes to Activity under Cue's message it took. Replies with nothing of yours between them share
+// one head line, and it names the lead, not "Claude Code".
 import { test, expect, openDesk } from "./cue.mjs";
 
 const SUMMARY = '<desk project="cue">\nDesk lead: web-lead (you)\nNeeds routing:\nNone.\n</desk>';
@@ -21,19 +22,21 @@ const replay = (page) => page.evaluate(([summary, queued, shown]) => {
     { at_ms: t + 42000, role: "agent", text: "Agreed, being thorough fits work like this." },
     { at_ms: t + 43000, role: "you", cue: true, kind: "answer", text: shown },
     { at_ms: t + 53000, role: "agent", text: "All six steps are now one chain.\n\nROUTE: #d3 -> new | why: step 2" },
-    { at_ms: t + 56000, role: "agent", text: "The numbers match, so the chain is right." },
+    { at_ms: t + 56000, role: "agent", text: "ROUTE: #d4 -> new | why: step 3" },
   );
   renderMain();
 }, [SUMMARY, QUEUED, SHOWN]);
 
-test("the lead's answers to Cue's messages are in Activity; its answers to you stay, under one head with its name", async ({ page, cue }) => {
+test("the lead's replies in words stay, under one head with its name; one of only Desk lines is in Activity under Cue's answer", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await replay(page);
   const chat = page.locator(".dk-chat");
   await expect(chat).toContainText("I've filed the plan as six items");
   await expect(chat).toContainText("Agreed, being thorough");
-  for (const words of ["All six steps", "The numbers match", "Queued", "in full, as you asked"]) await expect(chat).not.toContainText(words);
+  await expect(chat).toContainText("All six steps are now one chain");
+  for (const words of ["step 3", "#d4"]) await expect(chat).not.toContainText(words);
+  for (const words of ["Queued", "in full, as you asked"]) await expect(chat.locator(".cv-you", { hasText: words })).toHaveCount(0);
 
   // The two answers to you, nothing of yours between them: one head line, the lead's name on it.
   const name = await page.evaluate(() => deskLeadName(deskOf("cue")));
@@ -47,15 +50,72 @@ test("the lead's answers to Cue's messages are in Activity; its answers to you s
   expect(heads[0].startsWith(`${name} · `)).toBe(true);
   await expect(chat.locator(".mg-th", { hasText: "Claude Code" })).toHaveCount(0);
 
-  // Each answer to Cue is in Activity, under the message of Cue's it took.
+  // Cue's answers are Activity's; the reply of only a Desk line is there too, its route a row of its own.
   await page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
   const moves = page.locator(".dk-moves");
-  await expect(moves.locator(".dk-mv", { hasText: "Queued" }).locator(".dk-ans")).toContainText("All six steps");
-  await expect(moves.locator(".dk-mv", { hasText: "in full, as you asked" }).locator(".dk-ans")).toContainText("The numbers match");
-  await expect(moves).not.toContainText("Agreed, being thorough");
+  await expect(moves.locator(".dk-mv", { hasText: "Queued" })).toHaveCount(1);
+  await expect(moves.locator(".dk-mv", { hasText: "in full, as you asked" })).toHaveCount(1);
+  await expect(moves).toContainText("#d4");
+  for (const words of ["Agreed, being thorough", "All six steps"]) await expect(moves.locator(".dk-ans", { hasText: words })).toHaveCount(0);
 });
 
-test("a reply with a message of yours still waiting behind it stays in the chat", async ({ page, cue }) => {
+// #1370: the lead's 17:5x reply to a session's note, relayed by Cue (a turn of only Cue's), told you what it found: the
+// chat's. Its reply of only a NOTE to the next one is Activity's.
+test("a reply in words to a session's note relayed by Cue stays in the chat; a reply of only a NOTE goes to Activity", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await page.evaluate((summary) => {
+    const lead = sessionOf("lead"), t = Date.now() - 300000;
+    const note = (id, words) => `${summary}\n\nFrom cue-1371 on #${id} (Messages to a session go in):\n${words}\nAnswer it with NOTE: #${id} | <your words>.`;
+    lead.thread.push(
+      { at_ms: t, role: "you", cue: true, kind: "question", text: note("1361", "Fable's review is in: the cause is the new channel.") },
+      { at_ms: t + 20000, role: "agent", text: "Fable has reported. The cause is in Cue itself, not Claude Code:\n\n- **Why messages got stuck.** A channel holds only one." },
+      { at_ms: t + 60000, role: "you", cue: true, kind: "question", text: note("1337", "Moved the test; running the full run now.") },
+      { at_ms: t + 62000, role: "agent", text: "NOTE: #1337 | Good, keep the move. Say DONE once the full run passes." },
+    );
+    renderMain();
+  }, SUMMARY);
+  const chat = page.locator(".dk-chat");
+  await expect(chat.locator(".cv-agent", { hasText: "Fable has reported. The cause is in Cue itself" })).toHaveCount(1);
+  await expect(chat).not.toContainText("Good, keep the move");
+  for (const words of ["cause is the new channel", "Moved the test"]) await expect(chat.locator(".cv-you", { hasText: words })).toHaveCount(0);
+  await page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
+  const moves = page.locator(".dk-moves");
+  await expect(moves).toContainText("Moved the test");
+  await expect(moves).toContainText("Good, keep the move");
+  await expect(moves.locator(".dk-ans", { hasText: "Fable has reported" })).toHaveCount(0);
+});
+
+// #1370: the lead's 17:39 turn. Your "hello" stuck on its way (another send began), so "are you working" went first and
+// was answered; Cue's answer to that reply's SHOW: desk then stuck too, Cue restarted the lead, and it took "hello" as its
+// turn began and the answer mid-turn. Its reply answers "hello": it's the chat's, though "hello" is first in the thread.
+test("a reply to a message of yours that reached the lead late stays in the chat, though a Desk answer came with it", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await page.evaluate((summary) => {
+    const lead = sessionOf("lead"), t = Date.now() - 300000;
+    lead.thread.push(
+      { at_ms: t, role: "you", text: `${summary}\n\nhello`,
+        delivery: [{ at_ms: t + 30150, what: "not taken: another send to it began" }, { at_ms: t + 51400, what: "taken: its prompt hook" }] },
+      { at_ms: t + 30150, role: "you", text: `${summary}\n\nare you working`, delivery: [{ at_ms: t + 30840, what: "taken: its prompt hook" }] },
+      { at_ms: t + 35500, role: "agent", text: "Yes, I'm still running the Desk.\n\nSHOW: desk" },
+      { at_ms: t + 35760, role: "you", cue: true, kind: "answer", text: `${summary}\n\nYour whole Desk block, as you asked (SHOW: desk).`,
+        delivery: [{ at_ms: t + 59450, what: "taken: its prompt hook" }] },
+      { at_ms: t + 63270, role: "agent", text: "Hi there. Almost everything is done and waiting for you to check." },
+    );
+    renderMain();
+  }, SUMMARY);
+  const chat = page.locator(".dk-chat");
+  await expect(chat).toContainText("Yes, I'm still running the Desk");
+  await expect(chat).toContainText("Hi there. Almost everything is done");
+  await page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
+  await expect(page.locator(".dk-moves")).not.toContainText("Hi there");
+  // Delivery records live only in memory: the thread read back without them (the late show you saw) keeps it too.
+  await page.evaluate(() => { for (const e of sessionOf("lead").thread) delete e.delivery; sessionOf("lead").thread = [...sessionOf("lead").thread]; deskTab = "lead"; renderMain(); });
+  await expect(page.locator(".dk-chat")).toContainText("Hi there. Almost everything is done");
+});
+
+test("a reply with a message of yours still waiting behind it stays in the chat",async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await page.evaluate(([summary, queued]) => {

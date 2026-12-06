@@ -299,32 +299,39 @@ test("another Desk's message to the lead (peer) and the lead's answer to it are 
   await expect(moves).not.toContainText(answer);
 });
 
-// The lead's chat holds only your messages and the lead's answers to them (#837): a turn Cue started (by the tags on
-// the messages before the reply) goes to Activity whole, the reply with it, even one that acts; one you started stays.
-test("a lead turn Cue started goes to Activity with the lead's reply under it, even a reply that acts; your turn stays", async ({ page, cue }) => {
+// A lead turn Cue started (by the tags on the messages before the reply) is decided by what the reply says (#1370):
+// words for you stay in the chat, Cue's message one quiet line over them; a reply of only Desk lines goes to Activity
+// under Cue's message. Cue's message itself is Activity's either way; a turn you started stays.
+test("a lead turn Cue started: a reply with words stays in the chat, one of only Desk lines goes to Activity; your turn stays", async ({ page, cue }) => {
   await cue.open("desk");
   await noEarlier(cue);
   const landing = "Landing stopped for #d2: its branch doesn't build on main (src/app.rs:12). Send it back or wait.";
   const acted = "Sending it back to its holder.\n\nNOTE: #d2 | Fix the build on main before it lands.";
+  const stuck = "Landing stopped for #d3: it clashes with main in ui/app.js. Send it back or wait.";
+  const lines = "NOTE: #d3 | Rebase on main and land again.";
   const asked = "What's left before the push?", told = "Two items: #d2 lands once it builds, then #d3.";
-  await cue.change((st, [SUMMARY, landing, acted, asked, told]) => {
+  await cue.change((st, [SUMMARY, landing, acted, stuck, lines, asked, told]) => {
     const t0 = Date.now() - 300000;
     st.sessions.find((x) => x.session_id === "lead").thread.push(
       { role: "you", text: landing, cue: true, kind: "desk", at_ms: t0 },
       { role: "agent", text: acted, at_ms: t0 + 12000 },
+      { role: "you", text: stuck, cue: true, kind: "desk", at_ms: t0 + 30000 },
+      { role: "agent", text: lines, at_ms: t0 + 42000 },
       { role: "you", text: SUMMARY + asked, at_ms: t0 + 60000 },
       { role: "agent", text: told, at_ms: t0 + 72000 });
-  }, [SUMMARY, landing, acted, asked, told]);
+  }, [SUMMARY, landing, acted, stuck, lines, asked, told]);
   await openDesk(page);
   const chat = page.locator(".dk-chat");
-  for (const w of ["Landing stopped", "Sending it back", "Fix the build"]) await expect(chat).not.toContainText(w);
+  const reply = chat.locator(".cv-agent", { hasText: "Sending it back to its holder." });
+  await expect(reply).toHaveCount(1);
   await expect(chat.locator(".dk-quiet")).toHaveCount(0);
+  for (const w of ["Fix the build", "Rebase on main", "clashes with main", "Landing stopped"]) await expect(chat).not.toContainText(w);
   await expect(chat.locator(".cv-you-text", { hasText: asked })).toHaveCount(1);
   await expect(chat.locator(".cv-agent", { hasText: told })).toHaveCount(1);
   await page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
-  const row = page.locator(".dk-moves .dk-mv", { hasText: "Landing stopped" });
-  await expect(row).toHaveCount(1);
-  await expect(row.locator(".dk-ans")).toContainText("Sending it back to its holder.");
+  await expect(page.locator(".dk-moves .dk-mv", { hasText: "Landing stopped for #d2" })).toHaveCount(1);
+  await expect(page.locator(".dk-moves .dk-mv", { hasText: "Landing stopped for #d3" })).toHaveCount(1);
+  await expect(page.locator(".dk-moves")).toContainText("Rebase on main");
 });
 
 test("a lead reply with nothing left once its Desk lines are out never shows as an empty reply", async ({ page, cue }) => {
@@ -342,7 +349,9 @@ test("a lead reply with nothing left once its Desk lines are out never shows as 
   expect(empty).toBe(0);
 });
 
-test("a session's question for the lead (question) and the lead's answer are Activity's, never the lead's chat or your bubble (#1199)", async ({ page, cue }) => {
+// #1199, #1370: the session's question is Activity's, never your bubble; the lead's answer is decided by what it says,
+// and words in it are for you to read.
+test("a session's question for the lead (question) is Activity's, never your bubble; the lead's answer in words stays in the chat", async ({ page, cue }) => {
   await cue.open("desk");
   await noEarlier(cue);
   const words = "is stuck in a loop: Cue keeps sending it back. Please close it by hand.";
@@ -354,12 +363,10 @@ test("a session's question for the lead (question) and the lead's answer are Act
   }, [asked, answer]);
   await openDesk(page);
   const chat = page.locator(".dk-chat");
-  // #1199: only messages between Desks are the lead's chat's.
-  await expect(chat).not.toContainText("stuck in a loop");
-  await expect(chat).not.toContainText(answer);
+  await expect(chat.locator(".cv-you", { hasText: "stuck in a loop" })).toHaveCount(0);
+  await expect(chat.locator(".cv-agent", { hasText: answer })).toHaveCount(1);
   await page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
   await expect(page.locator(".dk-moves")).toContainText("stuck in a loop");
-  await expect(page.locator(".dk-moves")).toContainText(answer);
 });
 
 for (const where of ["the Board", "a Desk session's chat"]) {
@@ -415,9 +422,9 @@ const leadThread = (cue, msgs) => cue.change((st, msgs) => {
 }, msgs);
 const leadActivity = (page) => page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
 
-// #1338: the lead takes Cue's answer to its line as a turn of its own, so the reply after it answers Cue, not you:
-// Activity's, under that answer. Its answer to you stays, with no quiet line of Cue's over it.
-test("Cue's reply to the lead's own line (answer) between two of the lead's replies: Activity's, with the reply that took it; the answer to you stays", async ({ page, cue }) => {
+// #1338: the lead takes Cue's answer to its line as a turn of its own, so the reply after it answers Cue, not you; it's
+// still the chat's when it says something (#1370), Cue's answer one quiet line over it. Cue's answer is Activity's.
+test("Cue's reply to the lead's own line (answer) between two of the lead's replies: Activity's; both replies, in words, stay", async ({ page, cue }) => {
   await cue.open("desk");
   await noEarlier(cue);
   const refused = "Reply #869: note not sent: nobody holds it yet; route it first.";
@@ -430,36 +437,37 @@ test("Cue's reply to the lead's own line (answer) between two of the lead's repl
   await openDesk(page);
   const chat = page.locator(".dk-chat");
   await expect(chat.locator(".cv-agent", { hasText: "#869 needs a holder" })).toHaveCount(1);
-  await expect(chat.locator(".cv-agent", { hasText: "#d3 goes once #d2 lands" })).toHaveCount(0);
-  await expect(chat).not.toContainText("note not sent");
+  const then = chat.locator(".cv-agent", { hasText: "#d3 goes once #d2 lands" });
+  await expect(then).toHaveCount(1);
   await expect(chat.locator(".dk-quiet, .cue-quiet, .dk-cue")).toHaveCount(0);
+  await expect(chat).not.toContainText("note not sent");
   await leadActivity(page);
   const row = page.locator(".dk-moves .dk-mv", { hasText: "#869" }).filter({ hasText: "Cue" });
   await expect(row.first()).toBeVisible();
-  await expect(page.locator(".dk-moves .dk-mv", { hasText: "note not sent" }).locator(".dk-ans", { hasText: "#d3 goes once" })).toHaveCount(1);
+  await expect(page.locator(".dk-moves .dk-ans", { hasText: "#d3 goes once" })).toHaveCount(0);
 });
 
-test("two lead replies to one Cue notice: both in Activity under it, in order; nothing in the chat", async ({ page, cue }) => {
+test("two lead replies to one Cue notice: the one in words stays in the chat, the one of only Desk lines is under it in Activity", async ({ page, cue }) => {
   await cue.open("desk");
   await noEarlier(cue);
   const notice = "#d2 (Quick phrases at the right of Send) finished: it's ready for the owner's check. Nothing to do unless it gets stuck.";
   await leadThread(cue, [
     { role: "you", text: notice, cue: true, kind: "desk" },
     { role: "agent", text: "Good, #d2 is ready; I'll look at what's next." },
-    { role: "agent", text: "Next up is #d3; it waits for its holder." },
+    { role: "agent", text: "ROUTE: #d3 -> cue-789 | why: next in line" },
   ]);
   await openDesk(page);
   const chat = page.locator(".dk-chat");
-  for (const w of ["ready for the owner's check", "I'll look at what's next", "it waits for its holder"]) await expect(chat).not.toContainText(w);
+  await expect(chat.locator(".cv-agent", { hasText: "I'll look at what's next" })).toHaveCount(1);
+  await expect(chat.locator(".cv-you", { hasText: "ready for the owner's check" })).toHaveCount(0);
+  await expect(chat).not.toContainText("next in line");
   await leadActivity(page);
   const row = page.locator(".dk-moves .dk-mv", { hasText: "ready for the owner's check" });
   await expect(row).toHaveCount(1);
-  await expect(row.locator(".dk-ans")).toHaveCount(2);
-  await expect(row.locator(".dk-ans").nth(0)).toContainText("I'll look at what's next");
-  await expect(row.locator(".dk-ans").nth(1)).toContainText("it waits for its holder");
+  await expect(page.locator(".dk-moves .dk-ans", { hasText: "I'll look at what's next" })).toHaveCount(0);
 });
 
-test("a lead reply to a Cue notice with a line for you: in Activity in full, its line for you drawn as in a chat, not raw", async ({ page, cue }) => {
+test("a lead reply to a Cue notice with a line for you stays in the chat, its line for you drawn, not raw", async ({ page, cue }) => {
   await cue.open("desk");
   await noEarlier(cue);
   const notice = "#d2 (Quick phrases at the right of Send) finished: it's ready for the owner's check. Nothing to do unless it gets stuck.";
@@ -468,15 +476,11 @@ test("a lead reply to a Cue notice with a line for you: in Activity in full, its
     { role: "agent", text: "It's ready for you.\n\nUSER VERIFY: open the header and look at the logo" },
   ]);
   await openDesk(page);
-  const chat = page.locator(".dk-chat");
-  await expect(chat).not.toContainText("ready for the owner's check");
-  await expect(chat).not.toContainText("look at the logo");
-  await leadActivity(page);
-  const ans = page.locator(".dk-moves .dk-mv", { hasText: "ready for the owner's check" }).locator(".dk-ans");
-  await expect(ans).toHaveCount(1);
-  await expect(ans).toContainText("It's ready for you.");
-  await expect(ans.locator('.dk-sg[data-sg="user-verify"]')).toHaveCount(1);
-  await expect(ans).not.toContainText("USER VERIFY:");
+  const reply = page.locator(".dk-chat .cv-agent", { hasText: "It's ready for you." });
+  await expect(reply).toHaveCount(1);
+  await expect(reply.locator('[data-sg="user-verify"]')).toHaveCount(1);
+  await expect(reply).not.toContainText("USER VERIFY:");
+  await expect(page.locator(".dk-chat .cv-you", { hasText: "ready for the owner's check" })).toHaveCount(0);
 });
 
 test("a Desk session's chat: a reply to another session's message stays in its chat (only a lead's chat moves Cue's turns)", async ({ page, cue }) => {
@@ -515,10 +519,11 @@ for (const kind of ["answer", "peer"]) {
     ]);
     await openDesk(page);
     const chat = page.locator(".dk-chat");
-    // The lead's reply after it took only Cue's message (#1338), an answer or an old band-marked one: Activity's.
-    await expect(chat.locator(".cv-agent", { hasText: "#d3 goes once #d2 lands" })).toHaveCount(0);
+    // The lead's reply after it took only Cue's message (#1338), an answer or an old band-marked one: in words, the
+    // chat's (#1370). Cue's block is never a bubble or a card of its own there.
+    await expect(chat.locator(".cv-agent", { hasText: "#d3 goes once #d2 lands" })).toHaveCount(1);
     await expect(chat.locator(".cv-agent", { hasText: "Let me see the whole Desk" })).toHaveCount(1);
-    await expect(chat).not.toContainText("Your whole Desk block");
+    await expect(chat.locator(".cv-you", { hasText: "Your whole Desk block" })).toHaveCount(0);
     await expect(chat.locator(".cue-quiet, .dk-cue")).toHaveCount(0);
     await leadActivity(page);
     await expect(page.locator(".dk-moves .dk-mv", { hasText: "Your whole Desk block" })).toHaveCount(1);
