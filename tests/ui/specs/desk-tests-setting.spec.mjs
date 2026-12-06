@@ -12,8 +12,8 @@ const open = async (page, cue) => {
   await openDesk(page);
   await deskAllSessions(page);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
-  // On the Tests and checks tab (a4d48475bb).
-  await page.locator('.ld-dialog [data-ld-tab="tests"]').click();
+  // Under How is it checked? (#1354).
+  await page.locator('.ld-dialog [data-ld-q="check"]').click();
   return page.locator(".ld-dialog");
 };
 const row = (dlg) => dlg.locator('.ld-q[data-ld-key="tests"]');
@@ -42,17 +42,16 @@ for (const [name, size] of [["a laptop window", { width: 1440, height: 900 }], [
   }
 }
 
-test("a pick is saved by Save with the rest, and shows next time", async ({ page, cue }) => {
+test("a pick is saved at once, and shows next time", async ({ page, cue }) => {
   const dlg = await open(page, cue);
   const tests = row(dlg);
   await tests.locator('[data-ld-pick="changed_full"]').click();
   await expect(tests.locator("button.on")).toHaveText("Changed, then all");
-  await expect(dlg.locator(".ld-foot")).toContainText("Unsaved changes");
-  expect(await cue.calls("desk_lands_set")).toHaveLength(0);
-  await dlg.locator('[data-ld="save"]').click();
-  await expect(dlg).toHaveCount(0);
   await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args.lands).toMatchObject({ tests: "changed_full" });
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
+  await page.locator('.ld-dialog [data-ld-q="check"]').click();
   await expect(row(page.locator(".ld-dialog")).locator("button.on")).toHaveText("Changed, then all");
 });
 
@@ -61,6 +60,5 @@ test("None says Cue stops test commands, and is saved", async ({ page, cue }) =>
   const tests = row(dlg);
   await tests.locator('[data-ld-pick="none"]').click();
   await expect(tests.locator(".ld-hint")).toHaveText("Cue stops any test a session starts. Nothing is tested.");
-  await dlg.locator('[data-ld="save"]').click();
   await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args.lands).toMatchObject({ tests: "none" });
 });

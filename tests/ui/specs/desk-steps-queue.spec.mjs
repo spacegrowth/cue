@@ -15,7 +15,7 @@ test("How work lands asks when the steps after landing run, only for steps of yo
   await deskAllSessions(page);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
-  await dlg.locator('[data-ld-tab="done"]').click();
+  await dlg.locator('[data-ld-q="after"]').click();
   // Cue's own build, install and restart wait for their install already: no question.
   await expect(qRow(dlg, "after_when")).toHaveCount(0);
   await qRow(dlg, "after").locator('[data-ld-pick="deploy"]').click();
@@ -31,11 +31,12 @@ test("How work lands asks when the steps after landing run, only for steps of yo
   await qRow(dlg, "after").locator('[data-ld-pick="nothing"]').click();
   await expect(qRow(dlg, "after_when")).toHaveCount(0);
   await qRow(dlg, "after").locator('[data-ld-pick="deploy"]').click();
-  await dlg.locator('[data-ld="save"]').click();
-  await expect(dlg).toHaveCount(0);
-  const call = await cue.called("desk_lands_set");
-  expect(call.args.lands.after_when).toBe("queue");
-  expect(call.args.lands.after_steps).toEqual(["[Deploy] fly deploy"]);
+  // Picked again, it keeps its command, shown as one line.
+  await expect(qRow(dlg, "after").locator(".ld-steps-t")).toHaveText("Deploy with fly deploy");
+  // A deploy sends work off this Mac: saved only on Yes.
+  await expect(dlg.locator(".ld-qa-yes")).toContainText("Each finished item is then deployed.");
+  await dlg.locator("[data-ld=qa-yes]").click();
+  await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args.lands).toMatchObject({ after_when: "queue", after_steps: ["[Deploy] fly deploy"] });
 });
 
 test("a Desk whose steps wait shows its items under WAITING TO INSTALL with Install now, which runs them", async ({ page, cue }) => {

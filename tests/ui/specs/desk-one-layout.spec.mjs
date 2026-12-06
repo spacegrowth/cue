@@ -52,12 +52,11 @@ test("The Desks from the header, Desk settings' sections, the sessions' chats, S
   await expect(menu.locator('.hv-row.on[data-hv-desk="cue"]')).toHaveAttribute("aria-current", "true");
   await expect(menu.locator(".hv-tick")).toHaveCount(0);
   await expect(menu.locator("[data-hv-new-desk]")).toHaveText("New Desk…");
-  // Desk settings: a dialog with its tabs (#913; option F's since a4d48475bb, with Ways to land, 152ab077f3, and What
-  // runs, a0f2fe0a14); Esc closes it.
+  // Desk settings: a dialog with its six questions down the side (#1354); Esc closes it.
   await menu.locator("[data-hv-desk-set]").click();
   const dlg = page.locator(".ld-dialog");
-  await expect(dlg.locator("[data-ld-tab]")).toHaveText(["Tests and checks", "When it's done", "Ways to land", "What runs", "Crew", "Where it works", "More"]);
-  await expect(dlg.locator('[data-ld-sec="lands"]')).toHaveCount(1);
+  await expect(dlg.locator(".ld-side-q .ld-side-t")).toHaveText(["Where does work run?", "How is it checked?", "How does it land?", "What happens after?", "When does it stop for you?", "Crew"]);
+  await expect(dlg.locator('[data-ld-sec="lands"]').first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
   // The groups: Working, Waiting on you (desk-live, 670449c234: Working above Waiting on you), then Up next and Done

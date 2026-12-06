@@ -63,33 +63,51 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 /* A Desk's settings (lands.js). A choice not built yet is shown greyed, saying so. */
 .ld-scrim { z-index: 30; }
 .ld-dialog { width: min(760px, calc(100vw - 32px)); }
-/* The calm view (#1258): three plain lines, a box to tell the lead what to change, All settings quiet under it. */
-.ld-calm { width: min(520px, calc(100vw - 32px)); }
-.ld-lines { display: flex; flex-direction: column; padding: 6px 22px 4px; }
-.ld-ln { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: var(--type-body); line-height: 1.45; color: var(--ink); }
-.ld-ln:last-child { border-bottom: 0; }
-/* Settings' rows (#1263, option A of #1262): the subject on the left, its answer in a full sentence, Change on the
-   right; opened, its choices under the answer and Done. */
-.ld-calm:has(.ld-qas) { width: min(580px, calc(100vw - 32px)); }
-.ld-intro-calm { padding: 2px 22px 4px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
-.ld-qas { display: flex; flex-direction: column; padding: 2px 22px 4px; max-height: min(62vh, 560px); overflow-y: auto; }
-.ld-qa { display: flex; align-items: flex-start; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--line); }
-.ld-qa:last-child { border-bottom: 0; }
-.ld-qa-q { flex: none; width: 150px; font-size: var(--type-small); line-height: 1.55; font-weight: 600; color: var(--muted); }
-.ld-qa-a { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.ld-qa-t { font-size: var(--type-body); line-height: 1.45; color: var(--ink); }
-/* The commands a row's sentence names (#1274): a code block, a line each cut to it; tapped, each shown whole. */
-.ld-qa-code { display: flex; flex-direction: column; gap: 2px; align-self: stretch; box-sizing: border-box; min-width: 0; width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-qp); background: var(--panel-2); color: var(--ink); text-align: left; cursor: pointer; }
-.ld-qa-cmd { display: block; min-width: 0; font: var(--type-small)/1.5 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ld-qa-code.open .ld-qa-cmd { white-space: pre-wrap; overflow-wrap: anywhere; }
-.ld-qa-ch { display: flex; flex-direction: column; gap: 6px; }
-.ld-qa-ch .ld-q { padding: 0; border: 0; }
-.ld-qa-ch > .ld-seg { align-self: flex-start; max-width: 100%; }
-.ld-qa .ld-lk { border: 0; background: none; padding: 2px 0; font-family: inherit; cursor: pointer; line-height: 1.55; }
-.ld-qa .ld-qa-busy { color: var(--muted); cursor: default; }
+/* Questions down the side (#1354, option D of #1351): six questions, each with its answer in a few words, the one
+   picked lit; its choices on the right, scrolling on their own; the box to tell the lead under both. On a phone the
+   questions are a list and one tapped fills the sheet, with ‹ Settings to go back. */
+.ld-d { width: min(1060px, calc(100vw - 32px)); height: min(720px, calc(100vh - 100px)); }
+.ld-cols { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 12px 0 12px; }
+.ld-side { flex: none; width: 270px; display: flex; flex-direction: column; gap: 2px; padding: 2px 8px 12px 0; border-right: 1px solid var(--line); overflow-y: auto; }
+.ld-side-q { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 6px; width: 100%; padding: 9px 12px; border: 0; border-radius: var(--radius-tray); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ld-side-q:hover { background: var(--panel-2); }
+.ld-side-q.on { background: var(--sel); color: var(--on-sel); }
+.ld-side-t { grid-column: 1; font-size: var(--type-body); line-height: 1.35; font-weight: 600; }
+.ld-side-a { grid-column: 1; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ld-side-q.on .ld-side-a { color: var(--on-sel); }
+.ld-side-go { grid-column: 2; grid-row: 1 / span 2; display: none; color: var(--muted); font-size: 18px; }
+.ld-side-old { align-self: flex-start; padding: 8px 12px; border: 0; border-radius: var(--radius-tray); background: none; color: var(--accent); font: inherit; font-size: var(--type-small); font-weight: 600; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
+.ld-side-old.on { background: var(--sel); color: var(--on-sel); text-decoration: none; }
+.ld-side-note { padding: 4px 12px 0; }
+.ld-pane { flex: 1; min-width: 0; padding: 0 12px 18px 16px; }
+.ld-pane-h { margin: 2px 0 0; font-size: var(--type-title); line-height: 1.35; font-weight: 600; color: var(--ink); }
+.ld-sub { margin: 18px 0 0; font-size: var(--type-body); font-weight: 600; color: var(--ink); }
+.ld-pane > .ld-qa-yes, .ld-pane > .ld-undo { margin-top: 10px; }
 .ld-qa-yes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
 .ld-qa-yes-t { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--ink); }
-@media (max-width: 520px) { .ld-qa { flex-wrap: wrap; } .ld-qa-q { width: 100%; } }
+/* The last change saved, with Undo; the lead's lit as its choice is. */
+.ld-undo { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-radius: var(--radius-tray); background: var(--panel-2); font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--ink); }
+.ld-undo.lead { background: var(--sel); color: var(--on-sel); }
+.ld-undo-t { flex: 1; min-width: 0; }
+.ld-undo .ld-lk { border: 0; background: none; padding: 2px 0; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+/* A setting just changed (the lead's, or yours): lit, so it's seen. */
+.ld-pane [data-lit] { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: var(--radius-tray); background: color-mix(in srgb, var(--sel) 45%, transparent); }
+.ld-back { display: none; padding: 4px 2px; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+@media (max-width: 640px) {
+  .ld-scrim { padding-top: 0; }
+  .ld-d { width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
+  .ld-cols { padding: 0; }
+  .ld-side { width: auto; flex: 1; border-right: 0; padding: 0 12px 12px; }
+  .ld-side-q { border-bottom: 1px solid var(--line); border-radius: 0; }
+  .ld-side-q.on { background: none; color: var(--ink); }
+  .ld-side-q.on .ld-side-a { color: var(--muted); }
+  .ld-side-go { display: block; }
+  .ld-d.list-only .ld-pane { display: none; }
+  .ld-d:not(.list-only) .ld-side { display: none; }
+  .ld-d:not(.list-only) .ld-back { display: block; }
+  .ld-d:not(.list-only) #ld-title { display: none; }
+  .ld-pane { padding: 0 16px 18px; }
+}
 /* A Desk's settings (#1314, option E of #1313), pinned at the top of its lead's chat (#1320, option L of #1316): a row
    per setting, buttons where they can be set, the ones you changed lit, one that sends work off this Mac with Yes and
    No on it. Closed, a small icon floating at the top right over the chat, no strip. */
@@ -123,18 +141,15 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .dk-setcard-undo { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 .dk-setcard-was { text-decoration: line-through; color: var(--muted); }
 .dk-setcard-yn { display: flex; gap: 6px; padding-top: 6px; }
-.ld-tell { display: flex; align-items: flex-end; gap: 8px; margin: 6px 22px 0; padding: 8px 8px 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
+.ld-tell-row { flex: none; padding: 8px 22px 14px; border-top: 1px solid var(--line); }
+.ld-tell { display: flex; align-items: flex-end; gap: 8px; padding: 6px 8px 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
 .ld-tell:focus-within { border-color: var(--accent); }
-.ld-tell-box { flex: 1; min-width: 0; min-height: 44px; padding: 4px 0; border: 0; outline: 0; resize: none; background: none; color: var(--ink); font: inherit; font-size: var(--type-body); line-height: 1.45; }
+.ld-tell-box { flex: 1; min-width: 0; min-height: 32px; max-height: 120px; padding: 5px 0; border: 0; outline: 0; resize: none; background: none; color: var(--ink); font: inherit; font-size: var(--type-body); line-height: 1.45; field-sizing: content; }
 .ld-tell-box::placeholder { color: var(--muted); }
 .ld-tell .btn { min-height: 32px; }
-.ld-all-row { display: flex; justify-content: center; padding: 8px 22px 12px; }
-.ld-all { min-height: 32px; padding: 4px 10px; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--type-small); cursor: pointer; }
-.ld-all:hover, .ld-all:focus-visible { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
-/* Option A of #904 (#913): tabs as Settings has, and rows as its rows are: a bold name and one line of help on the
-   left, the choice on the right, a hairline between; narrow, the choice goes under its words. */
-.ld-tabs { margin-top: 0; flex-wrap: wrap; }
-.ld-intro { padding: 6px 22px 2px; }
+.ld-told { padding: 4px 2px 0; }
+/* Rows as Settings' rows are: a bold name and one line of help on the left, the choice on the right, a hairline
+   between; narrow, the choice goes under its words. */
 .ld-dialog .sheet-body { padding-top: 0; }
 .ld-row { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 [data-ld-pane] > :last-child.ld-row, [data-ld-pane] > :last-child > .ld-row:last-child, [data-ld-pane] > .ld-old:last-child .ld-row { border-bottom: 0; }
@@ -167,14 +182,18 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-folder { margin-top: 2px; resize: none; }
 /* Machines (#938): one list, a row per machine: its tick and whole name on the left, − n + on the right; a ticked
    machine's folder under its name. */
-.ld-mach-list { display: flex; flex-direction: column; }
-.ld-mach-row { display: flex; align-items: center; gap: 12px; min-height: 36px; }
-.ld-mach-row + .ld-mach-row, .ld-mach-folder + .ld-mach-row { border-top: 1px solid var(--line); }
-.ld-mach-tick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.ld-mach-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-tray); padding: 0 12px; }
+.ld-mach-row { display: grid; grid-template-columns: minmax(120px, 160px) 1fr auto; align-items: center; gap: 12px; min-height: 40px; }
+.ld-mach-row + .ld-mach-row { border-top: 1px solid var(--line); }
+.ld-mach-head { min-height: 30px; font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; color: var(--muted); }
+.ld-mach-tick { min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .ld-mach-tick input { appearance: auto; flex: none; width: 14px; height: 14px; margin: 0; cursor: pointer; }
 .ld-mach-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--type-body); color: var(--ink); }
+.ld-mach-f { min-width: 0; }
+.ld-mach-path { font-size: var(--type-small); overflow-wrap: anywhere; }
 .ld-mach-n { flex: none; gap: 6px; }
-.ld-mach-folder { margin: 0 0 8px 24px; width: calc(100% - 24px); }
+.ld-mach-folder { margin: 0; width: 100%; }
+@media (max-width: 640px) { .ld-mach-row { grid-template-columns: 1fr auto; } .ld-mach-f { grid-column: 1 / -1; grid-row: 2; padding-bottom: 8px; } .ld-mach-head span:nth-child(2) { display: none; } }
 .ld-cmd { width: 100%; box-sizing: border-box; font: var(--type-body)/1.5 var(--mono); padding: 6px 8px; border-radius: var(--radius-qp); border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); resize: vertical; }
 .ld-foot { display: flex; align-items: center; gap: 8px; padding: 10px 22px 14px; border-top: 1px solid var(--line); }
 .ld-foot-t { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }

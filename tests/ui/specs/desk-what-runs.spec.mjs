@@ -18,14 +18,15 @@ test("What runs lists each step's command and source, deploy kinds, push and rel
   await cue.open("desk");
   await openDesk(page);
   await cue.change((st, plan) => { st.desk.projects.find((x) => x.project === "cue").lands_plan = plan; }, plan);
-  await page.evaluate(() => landsChange(deskSelection(), "tests"));
+  await page.evaluate(() => landsChange(deskSelection(), "check"));
   const dlg = page.locator(".ld-dialog");
-  // Over the tab you're on: which step, which script, and that nothing lands till then.
+  // Over the question you're on: which step, which script, and that nothing lands till then.
   const warn = dlg.locator("[data-ld-missing]");
   await expect(warn).toContainText("The step Install runs ./install.sh, which this repository doesn't have.");
   await expect(warn).toContainText("No item lands until it's changed or the script is added.");
   await warn.getByRole("button", { name: "See what runs" }).click();
-  await expect(dlg.locator('[data-ld-tab="runs"]')).toHaveAttribute("aria-selected", "true");
+  await expect(dlg.locator(".ld-side-q.on")).toHaveAttribute("data-ld-q", "land");
+  await expect(warn.getByRole("button", { name: "See what runs" })).toHaveCount(0);
   const runs = dlg.locator(".ld-run");
   await expect(runs).toHaveCount(4);
   await expect(runs.nth(0).locator(".ld-run-cmd")).toHaveText("test ! -e scripts/check-window.mjs || node scripts/check-window.mjs .");
@@ -44,7 +45,7 @@ test("What runs lists each step's command and source, deploy kinds, push and rel
 test("with every script there, no warning shows and What runs has the Desk's steps", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  await page.evaluate(() => landsChange(deskSelection(), "runs"));
+  await page.evaluate(() => landsChange(deskSelection(), "land"));
   const dlg = page.locator(".ld-dialog");
   await expect(dlg.locator('[data-ld-sec="runs"]')).toContainText("Before it lands");
   await expect(dlg.locator("[data-ld-missing]")).toHaveCount(0);

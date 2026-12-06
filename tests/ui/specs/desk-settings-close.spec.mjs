@@ -1,8 +1,8 @@
-// A Desk's settings box (#1258, the calm view: three lines, a box to tell the lead, All settings) closes the ways a box
+// A Desk's settings box (#1354: six questions down the side, a box to tell the lead) closes the ways a box
 // does (#1247): Esc, a click outside it, and its Close (the Esc at its top right); with the Tell the lead box focused,
 // empty or with words typed in it, on a Desk you had and on one just started. Each time it is gone for good, nothing
 // goes to the lead, what you typed waits for you there, the Desk under it is left as it was and takes clicks again.
-// On All settings, nothing changed, Esc and a click outside close it; with a change they ask first.
+// A change made in it is saved at once, so a change made doesn't stop it closing.
 import { test, expect, openDesk, deskAllSessions } from "./cue.mjs";
 
 const LINES = ["Checked with build and lint.", "Then into the project. Nothing goes to GitHub.", "Asks you before a release or deleting anything."];
@@ -60,14 +60,13 @@ const focusNow = (page) => page.evaluate(() => {
   return `${a.tagName.toLowerCase()}${a.className ? "." + String(a.className).trim().split(/\s+/).join(".") : ""}${a.closest(".ld-dialog") ? " (inside the box)" : ""}`;
 });
 
-/** Open the Desk's settings box by its Settings button: the box from #1258, its title, three lines and the box for the
- *  lead. Where focus lands is written to the test's output. */
+/** Open the Desk's settings box by its Settings button: its title, the six questions and the box for the lead. Where focus lands is written to the test's output. */
 async function openBox(page) {
   await expect(settingsBtn(page)).toHaveText("Settings");
   await settingsBtn(page).click();
   const dlg = dlgOf(page);
   await expect(dlg.locator("#ld-title")).toHaveText(/^Settings for /);
-  await expect(dlg.locator(".ld-ln")).toHaveText(LINES);
+  await expect(dlg.locator(".ld-side-q")).toHaveCount(6);
   await expect(dlg.locator(".ld-tell-box")).toBeVisible();
   const f = await focusNow(page);
   test.info().annotations.push({ type: "focus right after opening", description: f });
@@ -141,11 +140,12 @@ for (const [how, close] of Object.entries(closers)) {
   }
 }
 
-test("a click inside the settings box keeps it open: its lines, the Tell the lead box, its empty padding", async ({ page, cue }) => {
+test("a click inside the settings box keeps it open: a question, the Tell the lead box, its empty padding", async ({ page, cue }) => {
   await onDesk(page, cue);
   const dlg = await openBox(page);
-  await dlg.locator(".ld-ln").first().click();
+  await dlg.locator('[data-ld-q="check"]').click();
   await expect(dlg).toHaveCount(1);
+  await expect(dlg.locator(".ld-side-q.on")).toHaveAttribute("data-ld-q", "check");
   await dlg.locator(".ld-tell-box").click();
   await expect(dlg).toHaveCount(1);
   await expect(dlg.locator(".ld-tell-box")).toBeFocused();
@@ -154,44 +154,24 @@ test("a click inside the settings box keeps it open: its lines, the Tell the lea
   const b = await dlg.boundingBox(), t = await dlg.locator(".ld-tell").boundingBox();
   const x = b.x + (t.x - b.x) / 2, y = t.y + t.height / 2;
   expect(t.x - b.x).toBeGreaterThan(8);
-  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.classList.contains("ld-dialog"), [x, y])).toBe(true);
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".ld-dialog") && !document.elementFromPoint(x, y)?.closest("button, textarea, input"), [x, y])).toBe(true);
   await page.mouse.click(x, y);
   await expect(dlg).toHaveCount(1);
-  await expect(dlg.locator(".ld-ln")).toHaveCount(3);
+  await expect(dlg.locator(".ld-side-q")).toHaveCount(6);
 });
 
-test("All settings with nothing changed closes on Esc and on a click outside", async ({ page, cue }) => {
+test("a change made is saved at once, so Esc and a click outside close the box with nothing to ask", async ({ page, cue }) => {
   await onDesk(page, cue);
   const before = await underneath(page);
   let dlg = await openBox(page);
-  await dlg.locator("[data-ld=all]").click();
-  await expect(dlg.locator("[data-ld-tab]")).toHaveCount(7);
+  await dlg.locator('[data-ld-q="run"]').click();
+  await dlg.locator('[data-ld="more"]').click();
+  await expect.poll(async () => (await cue.calls("desk_lands_set")).length).toBe(1);
   await page.keyboard.press("Escape");
   dlg = await goneAndUsable(page, cue, dlg, before);
-  await dlg.locator("[data-ld=all]").click();
-  await expect(dlg.locator("[data-ld-tab]")).toHaveCount(7);
+  await dlg.locator('[data-ld-q="run"]').click();
+  await dlg.locator('[data-ld="less"]').click();
+  await expect.poll(async () => (await cue.calls("desk_lands_set")).length).toBe(2);
   await page.mouse.click(5, 5);
   await goneAndUsable(page, cue, dlg, before);
-});
-
-test("All settings with a change asks before Esc or a click outside closes it; Discard closes it, nothing saved", async ({ page, cue }) => {
-  await onDesk(page, cue);
-  const before = await underneath(page);
-  const dlg = await openBox(page);
-  await dlg.locator("[data-ld=all]").click();
-  await dlg.locator('[data-ld-tab="where"]').click();
-  await dlg.locator('[data-ld="more"]').click();
-  await expect(dlg.locator('[data-ld="save"]')).toBeEnabled();
-  const ask = dlg.locator(".ld-leaving");
-  await page.keyboard.press("Escape");
-  await expect(ask.locator(".ld-foot-t")).toHaveText("Leave without saving your changes?");
-  await expect(dlg).toBeVisible();
-  await ask.locator('[data-ld="stay"]').click();
-  await expect(ask).toHaveCount(0);
-  await page.mouse.click(5, 5);
-  await expect(ask.locator(".ld-foot-t")).toHaveText("Leave without saving your changes?");
-  await expect(dlg).toBeVisible();
-  await ask.locator('[data-ld="discard"]').click();
-  await goneAndUsable(page, cue, dlg, before);
-  expect(await cue.calls("desk_lands_set")).toHaveLength(0);
 });

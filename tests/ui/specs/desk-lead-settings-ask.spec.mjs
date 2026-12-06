@@ -17,7 +17,7 @@ const ask = (cue, id, q, set, words) => cue.change((st, a) => {
 const modelShown = async (page) => {
   await deskAllSessions(page);
   await line(page).locator("[data-lands-change]").click();
-  await page.locator('.ld-dialog [data-ld-tab="where"]').click();
+  await page.locator('.ld-dialog [data-ld-q="run"]').click();
   const v = await page.locator(".ld-dialog [data-ld-model]").inputValue();
   await page.keyboard.press("Escape");
   return v;

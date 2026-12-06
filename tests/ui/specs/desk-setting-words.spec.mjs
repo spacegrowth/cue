@@ -26,8 +26,8 @@ test("every row of Settings names the setting and its choices in the table's wor
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
   const seen = new Set();
-  for (const tab of ["tests", "done", "crew", "where", "more"]) {
-    await dlg.locator(`[data-ld-tab="${tab}"]`).click();
+  for (const q of ["run", "check", "land", "after", "stop", "crew"]) {
+    await dlg.locator(`[data-ld-q="${q}"]`).click();
     for (const row of await dlg.locator(".ld-q[data-ld-key]").all()) {
       const key = await row.getAttribute("data-ld-key");
       // Which branch finished work goes on is a name you type, not a choice of the table (the lead's LANDS: branch).
@@ -47,7 +47,7 @@ test("every row of Settings names the setting and its choices in the table's wor
   // Every setting with choices has a row somewhere, so none of them is named only by the lead.
   expect([...seen].sort()).toEqual([...WORDS.parts.map((p) => p.key), "crew_commit"].sort());
   // The lead's batch choice is Settings' "Together, in a batch", never "When you say install".
-  await dlg.locator('[data-ld-tab="done"]').click();
+  await dlg.locator('[data-ld-q="after"]').click();
   await expect(dlg.getByText("When you say install")).toHaveCount(0);
   await expect(dlg.locator('.ld-q[data-ld-key="after_when"] button', { hasText: "Together, in a batch" })).toHaveCount(1);
 });
