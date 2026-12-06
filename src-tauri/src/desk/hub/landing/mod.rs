@@ -6,6 +6,7 @@ pub(crate) mod commit;
 pub(crate) mod committed;
 pub(crate) mod partial_build;
 pub(crate) mod trees;
+pub(crate) mod went_on;
 pub(crate) mod land_check;
 pub(crate) mod copies;
 pub(crate) mod copy_guard;
