@@ -392,6 +392,14 @@ impl Hub {
     /// here once nothing of the Desk is being built or installed (or that has taken `QUIET_WAIT_MS`).
     fn full_run_next(&self, desk: &str, repo: &str, s: &mut FullRunState, runner: &dyn FullRunner, now: u64) {
         let Some(head) = crate::desk::hub::landing::in_place::main_head(repo) else { return };
+        // Only documents changed since the last run, and it passed (#1395): no build or test reads them, so that run
+        // stands for this head too and none is made. After a failed run, or with code in the batch, a run is made.
+        let stands = !s.passed.is_empty() && head != s.passed && s.judged == s.passed && (s.started.is_empty() || s.started == s.passed);
+        if stands && crate::desk::hub::landing::documents::only_documents_between(repo, &s.passed, &head) {
+            (s.passed, s.good, s.judged, s.started) = (head.clone(), head.clone(), head.clone(), head);
+            (s.passed_when, s.unrun_since, s.wanted_since) = (now, 0, 0);
+            return;
+        }
         // Since when main's head is a commit no run has finished on: what the install's two hours count from.
         if head == s.good() || head == s.judged {
             s.unrun_since = 0;
@@ -454,10 +462,7 @@ impl Hub {
 /// parent: what no test or build reads (scripts/full-run.sh `only_documents`). Unknown to git: no.
 pub(crate) fn only_documents(repo: &str, commit: &str) -> bool {
     let Some(files) = crate::install::live_ui::changed_in(repo, commit) else { return false };
-    files.iter().map(|f| f.trim()).filter(|f| !f.is_empty()).all(|f| {
-        let name = f.rsplit('/').next().unwrap_or(f);
-        [".md", ".markdown"].iter().any(|e| name.ends_with(e)) || name == "LICENSE"
-    })
+    files.iter().map(|f| f.trim()).filter(|f| !f.is_empty()).all(crate::desk::hub::landing::documents::is_document)
 }
 
 /// A commit's name, short.

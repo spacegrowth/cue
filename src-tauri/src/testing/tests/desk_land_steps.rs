@@ -20,11 +20,41 @@ fn ran(it: &Value, step: &str) -> Vec<(String, bool)> {
 
 /// An item with these steps after landing, its work in its copy, said DONE: (main checkout, project, id).
 fn landed_with_after(w: &World, after: Value) -> (std::path::PathBuf, String, String) {
+    landed_file_with_after(w, after, "a.txt")
+}
+
+/// The same, its work being `file`.
+fn landed_file_with_after(w: &World, after: Value, file: &str) -> (std::path::PathBuf, String, String) {
     let (dir, project, id, h) = routed_with(w, |w, h, _| set(w, h, json!({ "after": "command", "after_steps": after })), |_, _, _| {});
     let path = item(w, &project, "Header jumps")["tree"]["path"].as_str().unwrap().to_string();
-    std::fs::write(std::path::Path::new(&path).join("a.txt"), "a\n").unwrap();
+    std::fs::write(std::path::Path::new(&path).join(file), "a\n").unwrap();
     ends(w, &h, &format!("Fixed.\nDONE: #{id}"));
     (dir, project, id)
+}
+
+/// A landing that changed only documents runs none of its project's steps after landing and goes to check (#1395).
+#[test]
+fn a_landing_of_only_documents_runs_no_step_after_landing() {
+    let w = World::new();
+    let ran_file = scratch(&w, "after-ran");
+    let (dir, project, id) = landed_file_with_after(&w, json!([format!("[Deploy] echo one >> {ran_file}")]), "plan.md");
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!(git(&dir, &["log", "-1", "--format=%s"]).trim(), format!("Header jumps (#{id})"), "landed: {it}");
+    assert_eq!(it["state"], "to_check", "{it}");
+    assert!(!std::path::Path::new(&ran_file).exists(), "no step ran: {it}");
+    assert_eq!(ran(&it, "after"), vec![], "{it}");
+}
+
+/// One that changed code runs them.
+#[test]
+fn a_landing_with_code_runs_its_steps_after_landing() {
+    let w = World::new();
+    let ran_file = scratch(&w, "after-ran");
+    let (_, project, _) = landed_file_with_after(&w, json!([format!("[Deploy] echo one >> {ran_file}")]), "a.txt");
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!(it["state"], "to_check", "{it}");
+    assert_eq!(std::fs::read_to_string(&ran_file).unwrap(), "one\n", "{it}");
+    assert_eq!(ran(&it, "after"), vec![("Deploy".to_string(), true)], "{it}");
 }
 
 /// A step after landing fails after the commit made it to main: the item says the commit passed, which step failed with

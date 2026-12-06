@@ -165,6 +165,37 @@ fn a_landing_on_cues_own_project_starts_one_run_at_head_and_the_next_one_since_t
     assert_eq!((asks[1].at.as_str(), asks[1].since.as_str()), (second.as_str(), first.as_str()));
 }
 
+/// A landing that changed only documents starts no full run: the last run that passed stands for it, so the install
+/// may take it. The next landing with code starts one, since that commit.
+#[test]
+fn a_landing_of_only_documents_starts_no_run_and_one_with_code_does() {
+    let w = World::new();
+    let (runner, dir, project, id, h, start) = in_cue_passed(&w);
+    let docs = lands(&w, &dir, &project, "Header jumps", &id, &h, "plan.md");
+    looks(&w);
+    assert!(runner.asks().is_empty(), "no run for documents: {:?}", runner.asks());
+    let repo = dir.to_string_lossy().to_string();
+    let passed = crate::desk::hub::landing::full_run_kit::load_known(&repo).map(|s| s.passed).unwrap_or_default();
+    assert_eq!(passed, docs, "the run that passed at {start} stands for it");
+    assert!(!told(&w, &project).contains("Full run failed"), "{}", told(&w, &project));
+    // Code: a run, since the documents' commit.
+    let (_, _, code) = one_more(&w, &dir, &project, "Footer", "b.txt");
+    let asks = runner.asks();
+    assert_eq!(asks.len(), 1, "{asks:?}");
+    assert_eq!((asks[0].at.as_str(), asks[0].since.as_str()), (code.as_str(), docs.as_str()));
+    // It fails on no item. A document put on main now (by you: main is closed to items while its tests fail) gets a
+    // run as anything does, main not being known to pass.
+    runner.ends_with(failed(None, Some("culprit unknown")));
+    looks(&w);
+    std::fs::write(dir.join("notes.md"), "notes\n").unwrap();
+    super::team::git(&dir, &["add", "-f", "notes.md"]);
+    super::team::git(&dir, &["commit", "-qm", "Notes"]);
+    looks(&w);
+    let asks = runner.asks();
+    assert_eq!(asks.len(), 2, "{asks:?}");
+    assert_eq!(asks[1].at, head(&dir));
+}
+
 #[test]
 fn the_tick_starts_a_run_when_main_moved_with_no_landing_and_waits_while_an_item_is_installed() {
     let w = World::new();
@@ -342,6 +373,9 @@ fn an_items_commit_that_changed_only_documents_is_never_reopened() {
     let at = lands(&w, &dir, &project, "Header jumps", &id, &h, "plan.md");
     let before = item(&w, &project, "Header jumps")["state"].clone();
     let n = sent_to(&w, &h).len();
+    // Documents alone start no run (#1395): the run is the one a code landing after it starts, the document in its batch.
+    assert!(runner.asks().is_empty(), "{:?}", runner.asks());
+    one_more(&w, &dir, &project, "Sidebar", "a.txt");
     // A search that ended on it (a test that fails only sometimes, or a script on another machine that doesn't know).
     runner.ends_with(failed(Some(Culprit { commit: at.clone(), subject: format!("Header jumps (#{id})") }), None));
     looks(&w);
