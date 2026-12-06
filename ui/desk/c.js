@@ -737,7 +737,8 @@ function deskCSorted(g, d, taskApprovals) {
   for (const [id, at] of deskCStay) if (at !== deskLooksPlace()) deskCStay.delete(id);
   const inWait = new Set([...g.asks, ...g.check].map((i) => i.id));
   const held = (d?.items || []).filter((i) => !inWait.has(i.id) && deskCStays(i)), heldIds = new Set(held.map((i) => i.id));
-  const waits = deskCKeepPlace([...g.asks, ...g.check, ...held]);
+  // By when each began waiting, newest first unless you flipped it (#1437, list.js deskWaitSorted).
+  const waits = deskCKeepPlace(deskWaitSorted([...g.asks, ...g.check, ...held]));
   // On main and waiting for the Desk's update after landing (#824): a group of its own under Waiting on you, named by
   // that Desk's own steps; a Desk with none keeps them with Working.
   const instHead = deskCInstallHead(d), inst = instHead ? g.install.filter((i) => !heldIds.has(i.id)) : [];
@@ -765,8 +766,17 @@ function deskCBand(key, label, list, extra = "", n = list.length, first = "") {
   const say = DESK_C_GRP_SAY[key] ? `<em class="dkn-gsay">${DESK_C_GRP_SAY[key]}</em>` : "";
   // Waiting on you and Working end with the line into All items, filtered to them (desk/all.js).
   const all = key === "you" || key === "working" ? allItemsLine(deskSelection(), key, n) : "";
-  return `<section class="dkn-band dkn-b-${key}" data-dkn-band="${key}"><button class="dkn-gh" data-desk2b-group="${key}" data-desk-c-fold="${key}" aria-expanded="${open}"><i class="dkn-gdot" aria-hidden="true"></i>${label} <span>${n}</span>${say}</button>${open ? `<div class="dkn-bb">${body}${all}</div>` : ""}</section>`;
+  // Waiting on you's heading holds its order's arrow (#1437), a button of its own, so that heading is a row-button.
+  const tagHtml = key === "you" ? "div" : "button", roleHtml = key === "you" ? ' role="button" tabindex="0"' : "";
+  const orderHtml = key === "you" ? deskCOrderArrowHtml() : "";
+  return `<section class="dkn-band dkn-b-${key}" data-dkn-band="${key}"><${tagHtml} class="dkn-gh"${roleHtml} data-desk2b-group="${key}" data-desk-c-fold="${key}" aria-expanded="${open}"><i class="dkn-gdot" aria-hidden="true"></i>${label} <span>${n}</span>${orderHtml}${say}</${tagHtml}>${open ? `<div class="dkn-bb">${body}${all}</div>` : ""}</section>`;
 }
+/** The small arrow beside Waiting on you's heading (#1437): down while the newest is at the top, up for oldest first;
+ *  a click flips it. No hover text. */
+const deskCOrderArrowHtml = () => {
+  const old = deskWaitOldest();
+  return `<button class="dkn-gord" data-desk-c-order aria-label="${old ? "Oldest first" : "Newest first"}" aria-pressed="${old ? "true" : "false"}"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${old ? '<path d="M5 8.5V1.5M2 4.5l3-3 3 3"/>' : '<path d="M5 1.5v7M2 5.5l3 3 3-3"/>'}</svg></button>`;
+};
 
 // Blocked on you, which goes first of all, and Waiting on you, which shows after Working and Paused.
 function deskCWaitBands(d, s) {
@@ -819,6 +829,7 @@ deskClicks({
     list.scrollTo({ top, behavior: "smooth" });
   },
   deskInstallNow: (el) => deskCInstallGo(el.dataset.deskInstallNow),
+  deskCOrder: () => { deskWaitFlip(); renderMain(); },
   deskCFold: (el) => {
     const k = el.dataset.deskCFold;
     if (k === "next" || k === "parked") return deskCLowFold(k);

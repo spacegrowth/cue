@@ -9,9 +9,9 @@ test("the Desk is in the header after Board, and lists Waiting on you, then a gr
   const views = await page.locator(".switch-view button").evaluateAll((els) => els.map((el) => el.dataset.view));
   expect(views.slice(0, 2)).toEqual(["board", "desk"]);
   await openDesk(page);
-  // Items: WORKING over WAITING ON YOU (its ask, then what's ready to check), then UP NEXT and DONE TODAY (#748; Working
-  // above Waiting on you since the live Desk work).
-  expect(await listOrder(page)).toEqual(["# WORKING", "d3", "d5", "# WAITING ON YOU", "d1", "d2", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
+  // Items: WORKING over WAITING ON YOU (newest wait first, #1437: d2 went to check after d1 asked), then UP NEXT and
+  // DONE TODAY (#748; Working above Waiting on you since the live Desk work).
+  expect(await listOrder(page)).toEqual(["# WORKING", "d3", "d5", "# WAITING ON YOU", "d2", "d1", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
   await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="you"] > span:not(.dkn-fa)')).toHaveText("2");
   // Grouped by state only: no head a session (the sessions are on the left).
   await expect(page.locator(".dkn-items .dk-holder")).toHaveCount(0);

@@ -89,7 +89,7 @@ test("Landing items sit in Working with the ones at work, before Up next", async
   await open(page, cue);
   const at = await page.evaluate(() => now());
   await cue.change((st, t) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d5"), { state: "finishing", finish: { step: "line", at: t } }); }, at);
-  expect(await listOrder(page)).toEqual(["# WORKING", "d5", "d3", "# WAITING ON YOU", "d1", "d2", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
+  expect(await listOrder(page)).toEqual(["# WORKING", "d5", "d3", "# WAITING ON YOU", "d2", "d1", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
 });
 
 test("An item opened leads with its steps, the one it's at, who is on it and its buttons; back goes to the lead", async ({ page, cue }) => {

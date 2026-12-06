@@ -704,10 +704,10 @@ test("the chats' pages: the Dispatcher's NOW (its state, routing, with sessions,
   await expect(pg.locator("[data-desk-panel]")).toHaveCount(0);
   const now = page.locator(".dk2b-chat .dk2b-strip");
   await expect(now).toBeVisible();
-  // What waits on you, as Items' WAITING ON YOU has it: #d1's question, then #d2 ready to check.
+  // What waits on you, as Items' WAITING ON YOU has it, newest first (#1437): #d2 ready to check, then #d1's question.
   await expect(now.locator(".dk2b-wn")).toHaveText("2 wait on you");
-  await expect(now.locator(".dk2b-chip[data-desk-chk-item]")).toHaveText(["#d1", "#d2"]);
-  await expect(now.locator(".dk2b-check")).toHaveText("Check #d1");
+  await expect(now.locator(".dk2b-chip[data-desk-chk-item]")).toHaveText(["#d2", "#d1"]);
+  await expect(now.locator(".dk2b-check")).toHaveText("Check #d2");
   await page.screenshot({ path: `${dir}/cue-desk-lead-chat-light.png` });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: `${dir}/cue-desk-lead-chat-dark.png` });

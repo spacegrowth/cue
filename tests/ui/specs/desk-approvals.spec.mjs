@@ -52,13 +52,14 @@ test("the Desk counts its open decisions, excluding resolved requests and review
     const task = st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d5");
     Object.assign(task, { state: "needs_you", ask: { item_id: "codex-approval", sid: "host", kind: "permission", text: "printf approval-check" } });
   });
-  // The Desk's open decisions: the asking rows under WAITING ON YOU (what's ready to check is there too, after them).
+  // The Desk's open decisions: the asking rows under WAITING ON YOU (what's ready to check is there too, all of them
+  // newest wait first, #1437).
   const deskRows = async () => { const o = await listOrder(page), at = o.indexOf("# WAITING ON YOU"); const rows = []; for (const x of o.slice(at + 1)) { if (x.startsWith("# ")) break; rows.push(x); } return rows; };
   const deskAsks = async () => { const out = []; for (const id of await deskRows()) if (await page.locator(`.dk-items [data-desk-item="${id}"]`).evaluate((e) => e.classList.contains("ask"))) out.push(id); return out; };
   const deskCount = async () => (await deskAsks()).length;
   await expect.poll(deskCount).toBe(2);
   expect((await deskAsks()).sort()).toEqual(["d1", "d5"]);
-  expect((await deskRows()).slice(0, 2).sort()).toEqual(["d1", "d5"]);
+  expect((await deskRows()).sort()).toEqual(["d1", "d2", "d5"]);
   expect(await groupOf(page, "d2")).toBe("WAITING ON YOU");
   await expect(page.locator('.dk-items [data-desk-item="d2"]')).not.toHaveClass(/\bask\b/);
   await expect(page.locator('[data-desk-request="codex-approval"]')).toHaveCount(0);
