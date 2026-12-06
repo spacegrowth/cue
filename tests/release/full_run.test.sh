@@ -72,6 +72,14 @@ step_rust() {
   fi
   # silent-hang: a test never ends and libtest says nothing of it (it ran on libtest's main thread, #1393).
   [ ! -f silent-hang ] || hang
+  # ends-when-stopped: the test its stacks show running (stuck.sample) ends by itself, and says so, as the step is
+  # being stopped (#1441).
+  if [ -f ends-when-stopped ]; then
+    trap 'echo "test $(cat ends-when-stopped) ... ok"; exit 1' TERM
+    sleep 600 &
+    echo "$!" >>"$CALLS.started"
+    wait $!
+  fi
   if [ -f flaky-rust ] && [ ! -f "$CALLS.flaked" ]; then
     touch "$CALLS.flaked"
     while IFS= read -r n; do echo "test $n ... FAILED"; done <flaky-rust
@@ -674,6 +682,40 @@ grep -qE "^full-run: the step ran [0-9]+ seconds on the clock, [0-9]+ awake" "$R
 # Its logs outlast the next run's: kept under the commit it ran.
 full_run --at "$BASE"
 grep -qF "still running when it was stopped" "$RUN/logs/failed-$(git -C "$REPO" rev-parse --short "$AT")/rust.log" 2>/dev/null || fail "the stopped run's log wasn't kept: $(ls "$RUN/logs")"
+all_stopped
+done_case
+
+start "a stuck test is named from stacks in the newer form of Rust's names, as Rust 1.100 builds them"
+AT="$(commit "silent hang, newer names" 'touch silent-hang
+printf "%s\n" "Call graph:" \
+  "    440 Thread_1   DispatchQueue_1: com.apple.main-thread  (serial)" \
+  "    + 440 main  (in cue_lib-x) + 36  [0x1]" \
+  "    +   440 _RNvNtNtNtCs6cszZmQbOvA_7cue_lib7testing5tests6desk_xs_8it_hangs  (in cue_lib-x) + 10  [0x2]" \
+  "    440 Thread_2: testing::tests::desk_x::it_waits" \
+  "    + 440 _RNCNvNtNtNtCs6cszZmQbOvA_7cue_lib7testing5tests6desk_x8it_waits0B9_  (in cue_lib-x) + 4  [0x3]" \
+  "    +   440 _RNvNtCs6cszZmQbOvA_7cue_lib2db9test_turn  (in cue_lib-x) + 8  [0x4]" \
+  "    440 Thread_3: testing::tests::desk_x::not_this" \
+  "    + 440 _RNvNtNtNtCs6cszZmQbOvA_7cue_lib7testing5tests6desk_x12not_this_one  (in cue_lib-x) + 4  [0x5]" \
+  "Total number in stack (recursive counted multiple times):" >stuck.sample
+printf "%s\n" testing::tests::desk_x::it_hangs testing::tests::desk_x::it_waits testing::tests::desk_x::not_this >stuck.list')"
+CUE_FULL_RUN_STEP_LIMIT=3 full_run --at "$AT"
+exits 1; is failed '["testing::tests::desk_x::it_hangs"]'
+grep -qxF "full-run: still running when it was stopped: testing::tests::desk_x::it_hangs; 1 more waiting for their turn" "$RUN/logs/rust.log" || fail "the log doesn't name what was still running: $(tail -5 "$RUN/logs/rust.log")"
+all_stopped
+done_case
+
+start "a test seen running that ends by itself as its step is stopped at the limit isn't failed for it: the step is"
+AT="$(commit "ends as stopped" 'echo testing::tests::desk_x::it_ends >ends-when-stopped
+printf "%s\n" "Call graph:" \
+  "    440 Thread_1: testing::tests::desk_x::it_ends" \
+  "    + 440 cue_lib::testing::tests::desk_x::it_ends::h0123456789abcdef  (in cue_lib-x) + 10  [0x2]" \
+  "Total number in stack (recursive counted multiple times):" >stuck.sample
+printf "%s\n" testing::tests::desk_x::it_ends >stuck.list')"
+CUE_FULL_RUN_STEP_LIMIT=3 full_run --at "$AT"
+exits 1; is failed '["rust tests"]'; is steps.2.ok false
+grep -qxF "test testing::tests::desk_x::it_ends ... ok" "$RUN/logs/rust.log" || fail "the test didn't end as the step was stopped: $(tail -8 "$RUN/logs/rust.log")"
+if grep -qF "it_ends ... FAILED" "$RUN/logs/rust.log"; then fail "the test that ended by itself was failed: $(tail -8 "$RUN/logs/rust.log")"; fi
+grep -qxF "full-run: seen running, then ended by itself as the step was stopped (not failed for it): testing::tests::desk_x::it_ends" "$RUN/logs/rust.log" || fail "the log doesn't say it ended as the step was stopped: $(tail -8 "$RUN/logs/rust.log")"
 all_stopped
 done_case
 

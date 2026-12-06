@@ -35,7 +35,8 @@
 # app e2e (tests/e2e/run.sh: the real app driven over WebDriver, docs/dev/e2e.md) comes last. It fails the run by its
 # step's name and is searched for as a whole; its step's `failed` names the journeys that failed. Without tmux it is
 # skipped, as desk e2e is without Docker.
-# A test step that runs past CUE_FULL_RUN_STEP_LIMIT seconds (30 minutes) is stopped, and what never ended fails;
+# A test step that runs past CUE_FULL_RUN_STEP_LIMIT seconds (30 minutes) is stopped, and what never ended fails (a
+# test that ends by itself while it's being stopped doesn't: the step fails by its name if nothing else is left);
 # one Rust test or node test file that runs past CUE_FULL_RUN_TEST_LIMIT seconds (5 minutes) is stopped and fails,
 # and the rest of its step runs on without it.
 # A failed build stops the rest; any other failure doesn't, so one run reports everything that fails. The window
@@ -232,18 +233,44 @@ still_running_rust() {
   done
 }
 # The tests of list `$2` (one a line) on the threads of macOS `sample` output `$1`, as still_running_rust says them.
+# A function's name comes in either of Rust's two forms: cue_lib::a::b::h<hash>, or the newer _R…7cue_lib1a1b (the
+# path's names, each after its length), which sample leaves as it is. Rust 1.100 builds the newer one, and read only
+# for the older, no test was ever found on its stacks (#1441). A closure counts as the function it's in.
 tests_in_sample() {
   LC_ALL=C awk -v list="$2" '
     BEGIN { while ((getline n < list) > 0) known[n] = 1 }
     function flush(   n) { for (n in seen) print (waiting ? "waiting" : "running") "\t" n; split("", seen); waiting = 0 }
+    # The path in a symbol of the newer form, after the crate (cue_lib): its names, each "<length>[_]<name>", maybe
+    # with "s<n>_" before it, up to whatever follows them (a closure, a generic, a back-reference).
+    function v0(sym,   i, rest, out, len) {
+      i = index(sym, "_7cue_lib")
+      if (!i) return ""
+      rest = substr(sym, i + 9)
+      out = ""
+      while (1) {
+        if (match(rest, /^s[0-9A-Za-z]*_/)) rest = substr(rest, RLENGTH + 1)
+        if (!match(rest, /^[1-9][0-9]*/)) break
+        len = substr(rest, 1, RLENGTH) + 0
+        rest = substr(rest, RLENGTH + 1)
+        sub(/^_/, "", rest)
+        out = out (out == "" ? "" : "::") substr(rest, 1, len)
+        rest = substr(rest, len + 1)
+      }
+      return out
+    }
     /^Total number in stack|^Sort by top of stack/ { flush(); done = 1 }
     done { next }
     /^ +[0-9]+ Thread_[0-9]+/ { flush(); next }
-    /cue_lib::db::test_turn::h/ { waiting = 1 }
-    match($0, /cue_lib::[^ ]+::h[0-9a-f]+/) {
-      s = substr($0, RSTART + 9, RLENGTH - 9)
-      sub(/::h[0-9a-f]+$/, "", s)
-      gsub(/::_\$u7b\$\$u7b\$closure\$u7d\$\$u7d\$/, "", s)
+    {
+      s = ""
+      if (match($0, /cue_lib::[^ ]+::h[0-9a-f]+/)) {
+        s = substr($0, RSTART + 9, RLENGTH - 9)
+        sub(/::h[0-9a-f]+$/, "", s)
+        gsub(/::_\$u7b\$\$u7b\$closure\$u7d\$\$u7d\$/, "", s)
+      } else if (match($0, /_R[0-9A-Za-z_]+/)) {
+        s = v0(substr($0, RSTART, RLENGTH))
+      }
+      if (s == "db::test_turn") waiting = 1
       if (s in known) seen[s] = 1
     }
     END { flush() }' "$1" | sort -u
@@ -407,6 +434,24 @@ keep_failed_logs() {
 
 # What still_running_rust found (`$1`) said in the log: the tests still running when the step was stopped, and how
 # many waited for their turn behind them. Nothing when it found none.
+# still_running_rust's lines `$1` less the tests seen running that said how they ended in log `$2` (from byte `$3`)
+# by the time the step was stopped; with `$4` "ended", only the names of those instead. The stacks are read before
+# the step is stopped, a second a program, and stopping takes seconds more: a test seen running then can end in that
+# time and say "ok". Named as never ending anyway, it failed, passed when run once more, and was listed as failing
+# only sometimes (#1441: three tests that did nothing wrong, in a step stopped at its limit).
+stuck_ended() {
+  tail -c "+$(($3 + 1))" "$2" | STUCK="$1" WANT="${4:-left}" LC_ALL=C awk '
+    /^test .* \.\.\. / { n = $0; sub(/^test /, "", n); sub(/ \.\.\. .*$/, "", n); sub(/ - should panic$/, "", n); done[n] = 1 }
+    END {
+      k = split(ENVIRON["STUCK"], line, "\n")
+      for (i = 1; i <= k; i++) {
+        if (line[i] == "") continue
+        split(line[i], f, "\t")
+        ended = f[1] == "running" && (f[2] in done)
+        if (ENVIRON["WANT"] == "ended") { if (ended) print f[2] } else if (!ended) print line[i]
+      }
+    }'
+}
 stuck_words() {
   local running waiting
   running="$(LC_ALL=C sed -n 's/^running\t//p' <<<"$1" | paste -sd ',' - | LC_ALL=C sed 's/,/, /g')"
@@ -508,9 +553,13 @@ run_round() {
     if caller_gone && newer_waiting >/dev/null; then stop_tree "$pid"; stop_if_stale; fi
     if [ $((AWAKE - t0)) -ge "$STEP_LIMIT" ]; then
       # What its tests are in, read before it's stopped: libtest may have said nothing of a test that never ended.
-      local stuck=""
+      local stuck="" ended=""
       [ "$1" != step_rust ] || stuck="$(still_running_rust "$pid")"
       stop_tree "$pid"
+      if [ "$1" = step_rust ]; then
+        ended="$(stuck_ended "$stuck" "$log" "$from" ended)"
+        stuck="$(stuck_ended "$stuck" "$log" "$from")"
+      fi
       {
         echo
         echo "full-run: stopped after $((STEP_LIMIT / 60)) minutes: something in it never ended"
@@ -518,6 +567,7 @@ run_round() {
         case "$1" in
           step_rust)
             stuck_words "$stuck"
+            [ -z "$ended" ] || echo "full-run: seen running, then ended by itself as the step was stopped (not failed for it): $(paste -sd ',' - <<<"$ended" | LC_ALL=C sed 's/,/, /g')"
             { hung_rust "$log"; LC_ALL=C sed -n 's/^running\t//p' <<<"$stuck"; } | LC_ALL=C sort -u | LC_ALL=C sed 's/.*/test & ... FAILED/'
             ;;
           step_node) tail -c "+$((from + 1))" "$log" | LC_ALL=C sed -n 's/^full-run: node test \(.*\)$/node test \1 ... FAILED/p' | tail -n 1 ;;
