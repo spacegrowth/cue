@@ -51,6 +51,8 @@ still_running_rust() { [ ! -f "$TREE/stuck.sample" ] || tests_in_sample "$TREE/s
 hang() { perl -e 'setpgrp(0, 0); sleep 600' & echo "$!" >>"$CALLS.started"; sleep 600; }
 step_rust() {
   called rust "$*"
+  # slow-rust, slow-window: seconds the step takes, saying when it's done ("rust-ended", "window-ended").
+  [ ! -f slow-rust ] || { sleep "$(cat slow-rust)"; called rust-ended; }
   [ ! -s "${CUE_FULL_RUN_SKIP:-}" ] || called rust-skipping "$(LC_ALL=C sort "$CUE_FULL_RUN_SKIP" | tr '\n' ' ')"
   echo "running 3 tests"
   skipped desk::lands::tests::it_passes || echo "test desk::lands::tests::it_passes ... ok"
@@ -94,6 +96,7 @@ step_node() {
 step_window() {
   called window "$*"
   [ ! -f hang-window ] || hang
+  [ ! -f slow-window ] || { sleep "$(cat slow-window)"; called window-ended; }
   [ -f broken-window ] || { echo "  12 passed"; return 0; }
   local n i=0
   while IFS= read -r n; do i=$((i + 1)); echo "  $i) [cue] › $n:12:3 › a row stays put ────"; echo "    Error: expected 1, got 2"; done <broken-window
@@ -194,6 +197,24 @@ is steps.0.ok true; is steps.2.ok false; is steps.3.ok false; is steps.4.ok fals
 grep -qF "it_lands ... FAILED" <<<"$(field tail)" || fail "the tail isn't the first failing step's log"
 called "window break two"
 [ "$(tail -n 1 <<<"$OUT")" = "$RESULT" ] || fail "the last line isn't the result file"
+done_case
+
+start "the window tests run beside the Rust tests, each recorded on its own, and a failure in one still names its tests (#1422)"
+AT="$(commit "both slow, a spec breaks" 'echo 3 >slow-rust; echo 3 >slow-window; echo desk-list.spec.mjs >broken-window')"
+full_run --at "$AT"
+exits 1; is failed '["desk-list.spec.mjs"]'
+is steps.2.name '"rust tests"'; is steps.2.ok true; is steps.3.name '"node tests"'; is steps.4.name '"window tests"'; is steps.4.ok false
+is steps.4.log "\"$RUN/logs/window.log\""
+grep -qF "a row stays put" "$RUN/logs/window.log" || fail "the window log isn't the window step's"
+if grep -qF "a row stays put" "$RUN/logs/rust.log"; then fail "the window step wrote in the Rust log"; fi
+[ "$(field steps.4.secs)" -ge 3 ] || fail "the window step's time is $(field steps.4.secs), not its own 3 seconds"
+# Begun together: each began before the other ended.
+order="$(LC_ALL=C grep -oE '^(rust|rust-ended|window|window-ended) both slow' "$CALLS" | LC_ALL=C awk '{ print $1 }' | tr '\n' ' ')"
+case "$order" in
+  "rust window "*|"window rust "*) ;;
+  *) fail "the two steps didn't begin together: $order" ;;
+esac
+grep -qF "full-run: rust tests and window tests…" <<<"$OUT" || fail "it doesn't say both run"
 done_case
 
 start "a failed build stops the rest and is named by its step; a failed code check doesn't stop the tests"

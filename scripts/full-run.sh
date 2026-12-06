@@ -38,7 +38,8 @@
 # A test step that runs past CUE_FULL_RUN_STEP_LIMIT seconds (30 minutes) is stopped, and what never ended fails;
 # one Rust test or node test file that runs past CUE_FULL_RUN_TEST_LIMIT seconds (5 minutes) is stopped and fails,
 # and the rest of its step runs on without it.
-# A failed build stops the rest; any other failure doesn't, so one run reports everything that fails.
+# A failed build stops the rest; any other failure doesn't, so one run reports everything that fails. The window
+# tests run beside the Rust tests and the node tests (#1422), each with its own log, limits and result.
 #
 # With --since, when something failed: what failed is first run once more at <commit>. What passes that time fails
 # only sometimes: it is listed in `flaky` and blamed on no commit. For what still fails, the first-parent commits of
@@ -127,7 +128,7 @@ fi
 # than another waiting call gives up: that one's run covers it.
 QUEUE="$DIR/queue"
 mkdir -p "$QUEUE" || die "couldn't make $QUEUE"
-trap 'rm -f "$QUEUE/$$"' EXIT
+trap 'rm -f "$QUEUE/$$"; [ -z "${WINDOW_PID:-}" ] || stop_window' EXIT
 CALLER="${CUE_FULL_RUN_CALLER:-}"
 # Whether the process that asked for this run is known and gone.
 caller_gone() { [ -n "$CALLER" ] && ! kill -0 "$CALLER" 2>/dev/null; }
@@ -559,16 +560,49 @@ run_step() {
   local name="$1" log="$LOGS/$2.log" t0=$SECONDS status
   shift 2
   stop_if_stale
-  echo "full-run: ${name}…" >&2
+  echo "full-run: ${name}$(beside)…" >&2
   run_limited "$log" "$@"
   status=$?
-  local ok=true; [ "$status" = 0 ] || ok=false
-  STEPS_JSON="$STEPS_JSON${STEPS_JSON:+,}{\"name\":$(json "$name"),\"ok\":$ok,\"secs\":$((SECONDS - t0)),\"log\":$(json "$log")}"
-  if [ "$status" != 0 ]; then
-    echo "full-run: $name FAILED (see $log)" >&2
-    [ -n "$FIRST_FAILED_LOG" ] || FIRST_FAILED_LOG="$log"
-  fi
+  record_step "$name" "$log" $((SECONDS - t0)) "$status"
   return $status
+}
+# Step `$1` (log `$2`) recorded in the result: it took `$3` seconds and ended with status `$4`.
+record_step() {
+  local ok=true; [ "$4" = 0 ] || ok=false
+  STEPS_JSON="$STEPS_JSON${STEPS_JSON:+,}{\"name\":$(json "$1"),\"ok\":$ok,\"secs\":$3,\"log\":$(json "$2")}"
+  if [ "$4" != 0 ]; then
+    echo "full-run: $1 FAILED (see $2)" >&2
+    [ -n "$FIRST_FAILED_LOG" ] || FIRST_FAILED_LOG="$2"
+  fi
+}
+
+# The window tests run beside the Rust tests and the node tests (#1422): none of them builds anything or uses
+# another's files (the window tests serve the page on a port of their own and test it against a fake Cue), and the
+# window tests took minutes the run spent doing nothing else. Begun in the background with its own limits
+# (run_limited), it writes its status and time to window.status; finish_window records it, in its place after the
+# node tests, as run_step would have. A run that ends early (stopped for a later commit) stops it with itself.
+WINDOW_PID=""
+start_window() {
+  ( trap - EXIT; t0=$SECONDS; run_limited "$LOGS/window.log" step_window; echo "$? $((SECONDS - t0))" >"$LOGS/window.status" ) &
+  WINDOW_PID=$!
+}
+# " and window tests" while the window tests run beside the step that begins, for the line saying which step it's at.
+beside() { if [ -n "$WINDOW_PID" ] && kill -0 "$WINDOW_PID" 2>/dev/null; then echo " and window tests"; fi; }
+# The window tests waited for and recorded; their status (1 when they ended without saying, as when stopped).
+finish_window() {
+  local status=1 secs=0
+  [ -n "$WINDOW_PID" ] || return 1
+  if kill -0 "$WINDOW_PID" 2>/dev/null; then echo "full-run: window tests…" >&2; fi
+  wait "$WINDOW_PID" 2>/dev/null
+  WINDOW_PID=""
+  read -r status secs <"$LOGS/window.status" 2>/dev/null || status=1
+  record_step "window tests" "$LOGS/window.log" "${secs:-0}" "${status:-1}"
+  return "${status:-1}"
+}
+# The window tests stopped with everything they started, when the run ends before they do.
+stop_window() {
+  [ -n "$WINDOW_PID" ] && kill -0 "$WINDOW_PID" 2>/dev/null || return 0
+  stop_tree "$WINDOW_PID"
 }
 
 # What a failed step's log names, one a line: cargo's "test <name> ... FAILED", this script's "node test <file> ...
@@ -653,11 +687,13 @@ write_result() {  # passed culprit-json note
 }
 
 STARTED="$(now_ms)"
-rm -f "$OUT" "$LOGS"/*.log "$LOGS"/*.sample
+rm -f "$OUT" "$LOGS"/*.log "$LOGS"/*.sample "$LOGS/window.status"
 move_copy "$AT_FULL" >"$LOGS/copy.log" 2>&1 || { echo "full-run: couldn't make the clean copy at $AT in $TREE:" >&2; tail -n 20 "$LOGS/copy.log" >&2; exit 2; }
 
 if run_step "build" build step_build; then
   run_step "code check" check step_check || F_STEPS+=("code check")
+  stop_if_stale
+  start_window
   if ! run_step "rust tests" rust step_rust; then
     while IFS= read -r n; do [ -n "$n" ] && F_RUST+=("$n"); done < <(names_rust "$LOGS/rust.log")
     [ ${#F_RUST[@]} -gt 0 ] || F_STEPS+=("rust tests")
@@ -666,7 +702,7 @@ if run_step "build" build step_build; then
     while IFS= read -r n; do [ -n "$n" ] && F_NODE+=("$n"); done < <(names_node "$LOGS/node.log")
     [ ${#F_NODE[@]} -gt 0 ] || F_STEPS+=("node tests")
   fi
-  if ! run_step "window tests" window step_window; then
+  if ! finish_window; then
     while IFS= read -r n; do [ -n "$n" ] && F_SPEC+=("$n"); done < <(names_spec "$LOGS/window.log")
     [ ${#F_SPEC[@]} -gt 0 ] || F_STEPS+=("window tests")
   fi

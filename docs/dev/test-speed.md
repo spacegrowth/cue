@@ -113,7 +113,9 @@ and on another one alike.
 
 Steps, in order, each timed, each with a log in `<work folder>/logs`: build, code check (`xtask check`), rust tests
 (`cargo test --lib`, all of them), node tests, window tests (Playwright), desk e2e. A failed build stops the rest; any other
-failure doesn't, so one run reports everything that fails. desk e2e is advisory (docs/dev/desk-e2e.md): its step
+failure doesn't, so one run reports everything that fails. The window tests start together with the rust tests and run
+beside them and the node tests (#1422): they build nothing and serve the page on a port of their own, so the run no
+longer waits minutes for them after the rest. Each keeps its own log, limits and line in the result. desk e2e is advisory (docs/dev/desk-e2e.md): its step
 names what failed in it, but it never fails the run and is never traced to a commit.
 
 With `--since`, a failure is traced:
