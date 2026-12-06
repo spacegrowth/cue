@@ -6,7 +6,7 @@
 
 use crate::desk::hub::landing::git::{git, git_said};
 use crate::desk::hub::landing::main_line::main_checkout;
-use crate::desk::hub::landing::tree_files::{remove, rev, still_landing};
+use crate::desk::hub::landing::tree_files::{rev, still_landing};
 use crate::desk::hub::prelude::*;
 use crate::desk::{DeskItem, ItemTree};
 
@@ -114,10 +114,14 @@ impl Hub {
 
     /// Item `id`'s work, checked and made one commit `squash` on top of its Desk's branch at `was`: the branch moved to
     /// it (only if still at `was`), the copy removed, and the item to check, saying where it went.
-    pub(super) fn land_on_desk_branch(&self, id: &str, t: &ItemTree, was: &str, squash: &str) -> super::trees::Landed {
+    pub(super) fn land_on_desk_branch(&self, id: &str, t: &ItemTree, was: &str, squash: &str, work: &str) -> super::trees::Landed {
         use super::trees::Landed;
         if !self.read(|st| still_landing(st.desk.item(id), &t.path)) {
             return Landed::Done;
+        }
+        // Its session went on in its copy while it was checked (#1369): landed again with that, once its turn ends.
+        if let Some(landed) = self.land_went_on(id, t, work) {
+            return landed;
         }
         if let Some(at) = open_in(&t.repo, &t.onto) {
             return self.land_wait(id, &format!("{} is open in {at}: it lands once that folder is on another branch", t.onto));
@@ -126,10 +130,14 @@ impl Hub {
             return self.land_wait(id, &crate::desk::hub::landing::git::because(format!("git wouldn't move {}", t.onto), &e));
         }
         let short = git("", &t.repo, &[], &["rev-parse", "--short", squash]).map(|s| s.trim().to_string()).unwrap_or_default();
-        remove(t);
+        // Never removed with edits its session made past what landed (#1369): kept, back in its next copy.
+        let kept = self.landed_copy_gone(id, &ItemTree { landed_work: work.to_string(), ..t.clone() });
         self.write(|st| {
             if let Some(i) = st.desk.item_mut(id) {
                 i.tree = None;
+                if kept.is_some() {
+                    i.kept_copy = kept;
+                }
                 i.committed_on = t.onto.clone();
             }
         });

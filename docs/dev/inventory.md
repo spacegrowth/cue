@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 364 |
 | Lock-graph edges | 72 |
 | Spawn sites | 104 |
-| External calls: fs / db / process / notify / login / socket | 691 / 479 / 84 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 692 / 480 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -584,7 +584,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (691)
+### fs (692)
 
 | In | Call | Times |
 |---|---|---|
@@ -768,6 +768,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/tree_files.rs::unlink_shared` | Path::is_symlink | 1 |
 | `desk/hub/landing/tree_files.rs::unlink_shared` | remove_file | 1 |
 | `desk/hub/landing/tree_files.rs::unlink_shared` | symlink_metadata | 1 |
+| `desk/hub/landing/trees.rs::Hub::landed_copy_gone` | Path::exists | 1 |
 | `desk/hub/landing/unlanded.rs::Hub::holder_landed_since` | Path::is_dir | 1 |
 | `desk/hub/landing/unlanded.rs::branch_trees` | Path::is_dir | 1 |
 | `desk/hub/landing/unlanded.rs::landed_elsewhere` | canonicalize | 1 |
@@ -1181,7 +1182,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (479)
+### db (480)
 
 | In | Call | Times |
 |---|---|---|
@@ -1410,8 +1411,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/view.rs::Hub::desk_moves_page` | db::desk_moves_page | 1 |
 | `desk/hub/landing/commit.rs::Hub::desk_change_sources` | db::ended_session | 1 |
 | `desk/hub/landing/remote_item.rs::Hub::remote_drop` | db::desk_put_item | 1 |
+| `desk/hub/landing/trees.rs::Hub::desk_keep_copy` | db::desk_put_kept | 1 |
 | `desk/hub/landing/trees.rs::Hub::desk_kept_remove` | db::desk_drop_kept | 1 |
-| `desk/hub/landing/trees.rs::Hub::desk_tree_dropped` | db::desk_put_kept | 2 |
+| `desk/hub/landing/trees.rs::Hub::desk_tree_dropped` | db::desk_put_kept | 1 |
+| `desk/hub/landing/trees.rs::Hub::desk_tree_ready` | db::desk_drop_kept | 1 |
 | `desk/hub/lead/feed.rs::Hub::desk_feed_flush` | db::desk_save | 1 |
 | `desk/hub/lead/feed.rs::Hub::desk_feed_save` | db::desk_feed_marks | 1 |
 | `desk/hub/lead/feed.rs::Hub::desk_feed_save` | db::desk_save | 1 |
@@ -1758,7 +1761,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 | `src-tauri/src/testing/tests/loops/loops_fixes.rs::a_result_waiting_for_review_lets_the_next_scheduled_run_go_but_a_question_holds_it` | test |  |
 | `ui/lands.js::(anonymous)` |  |  |
 
-Files over 1000 lines: .
+Files over 1000 lines: `src-tauri/src/desk/hub/landing/trees.rs`.
 
 ## What this can't see
 
