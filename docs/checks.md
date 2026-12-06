@@ -65,8 +65,8 @@ each problem under one of these names (docs/reviews/bug-loop-approach.md, B1).
 ## Which command tests what
 
 The fast tests (tests/run.sh unit and ui) test every check marked stand-in and command. The real-Claude tests
-(tests/real/run.sh send) test the first seven sending checks, send-short to send-read-is-true. The Desk's end-to-end run (tests/run.sh desk-e2e) tests
-route-named-stays, route-one-holder and route-own-desk. A build and code check of main tests land-main-builds.
+(tests/real/run.sh send) test the first seven sending checks, send-short to send-read-is-true. The Desk's end-to-end run (tests/run.sh desk-e2e, and nightly on
+a real machine) tests route-named-stays, route-one-holder and route-own-desk. A build and code check of main tests land-main-builds.
 
 send-day-clean is tested by the log watcher over Cue's send log (`~/Library/Logs/Cue/sends.log`, written while the
 send log is on), with the rules below (B3 in the plan). Each rule is one problem a run at most, listing when it
@@ -84,7 +84,9 @@ landed last:
 - **Cue nightly real sends** (`cue-loop-nightly`, every day at 02:00): check `scripts/loop-checks.sh nightly`, the
   real-Claude send scenarios (`tests/real/run.sh send`), each scenario capped at 2 dollars (`CUE_REAL_CAP`), so at
   most 10 dollars a night, twice that when a failure is run again. That spend is the tests' own: the loop's spend
-  limit covers only its session.
+  limit covers only its session. With `--machine <ssh alias>` it first runs the Desk's end-to-end rig on that real
+  Linux machine (route-named-stays, route-one-holder, route-own-desk), in scratch folders there, and on a failure
+  names the commit that broke it (docs/dev/desk-e2e.md). A release reads that night's result instead of running it.
 
 A check command is cut off at 20 minutes. Each loop's setup warms its worktree (`--warm`: packages and the build) so
 the first check, which Start runs once, isn't cut off by a cold build.

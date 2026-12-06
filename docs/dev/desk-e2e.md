@@ -88,7 +88,17 @@ started once more before the test fails, so one slow container start doesn't fai
 `scripts/release.sh` runs `tests/run.sh desk-e2e` as the `desk e2e` gate, after the e2e tests and before the soak.
 Any bug that fails, or no Docker, stops the release. `--skip-gates "<why>"` skips it with the others.
 
-## Against a real machine
+## Against a real machine: every night
+
+The nightly report loop runs it on a real Linux machine every night against that night's main
+(`scripts/loop-checks.sh nightly --machine <ssh alias>`, through `scripts/machine-nightly.sh`). Each night is a line
+in `~/Library/Logs/Cue/other-machine/history.log` (the rig's output beside it, `latest.log`). On a failure, once the
+night's other checks are done, the commits since the last night it passed are searched by halving for the one where
+the same bugs first fail, in the time left before the loop's 20-minute cut-off: the loop's report names that commit,
+or the few it is still among. Cue runs a failing check once more before reporting it, so a bug that fails only once
+comes in as flaky. A release reads the latest night's line instead of running this (docs/dev/releasing.md).
+
+By hand:
 
     scripts/test-desk-e2e.sh --machine <ssh alias>
 

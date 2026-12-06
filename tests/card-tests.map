@@ -108,6 +108,8 @@ tests/real/*.mjs                     run node --check tests/real/loops.mjs
 tests/real/run.sh                    run bash -n tests/real/run.sh
 # the report loops' check commands run the whole suite or the real-claude scenarios: a card only checks it parses
 scripts/loop-checks.sh               run bash -n scripts/loop-checks.sh
+scripts/machine-nightly.sh           run tests/release/machine_nightly.test.sh
+tests/release/machine_nightly.test.sh run tests/release/machine_nightly.test.sh
 scripts/test-runner.sh               run tests/release/test_runner_lock.test.sh
 scripts/test-runner.sh               run tests/release/rust_tests.test.sh
 scripts/rust-tests.sh                run tests/release/rust_tests.test.sh

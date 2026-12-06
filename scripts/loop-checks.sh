@@ -1,7 +1,10 @@
 #!/bin/bash
 # The check commands of Cue's two report loops (docs/checks.md; docs/reviews/bug-loop-approach.md, B4):
 #   scripts/loop-checks.sh daily     the fast tests: build, code check, Rust tests, node tests, window tests
-#   scripts/loop-checks.sh nightly   the real-Claude send scenarios (tests/real/run.sh send), each capped in dollars
+#   scripts/loop-checks.sh nightly [--machine <ssh alias>]
+#                                    the real-Claude send scenarios (tests/real/run.sh send), each capped in dollars;
+#                                    with --machine, first the Desk's end-to-end rig on that machine, and on a failure
+#                                    a search for the commit that broke it (scripts/machine-nightly.sh)
 # Each loop works in a detached git worktree of its own. This moves that worktree to the repository's local main
 # first, so the loop tests what landed last, pushed or not. It refuses a checkout on a branch, or one with changes to
 # tracked files, so it never moves anybody's work.
@@ -19,11 +22,14 @@ what="${1:-}"
 case "$what" in daily | nightly) ;; *) echo "usage: scripts/loop-checks.sh daily|nightly [--warm]" >&2; exit 2 ;; esac
 warm=0
 at_main=0
-for a in "${@:2}"; do
-  case "$a" in
+machine=""
+args=("${@:2}")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case "${args[$i]}" in
     --warm) warm=1 ;;
     --at-main) at_main=1 ;;
-    *) echo "usage: scripts/loop-checks.sh daily|nightly [--warm]" >&2; exit 2 ;;
+    --machine) i=$((i + 1)); machine="${args[$i]:-}"; [ -n "$machine" ] || { echo "usage: --machine <ssh alias>" >&2; exit 2; } ;;
+    *) echo "usage: scripts/loop-checks.sh daily|nightly [--machine <ssh alias>] [--warm]" >&2; exit 2 ;;
   esac
 done
 
@@ -98,17 +104,41 @@ nightly() {
     # What tests/real/run.sh builds before its scenarios.
     step "build" bash -c 'cd src-tauri && cargo build -q --features e2e --target-dir target/e2e'
     step "e2e packages" bash -c '[ -d tests/e2e/node_modules ] || (cd tests/e2e && npm ci --no-audit --no-fund --silent)'
+    # What the rig builds: cue-host for Linux and the library's tests.
+    if [ -n "$machine" ]; then
+      step "rig build" bash -c 'scripts/build-host.sh && cd src-tauri && cargo test --lib --no-run -q'
+    fi
     return
+  fi
+  # The Desk's end-to-end rig on another machine first: a release reads its result (scripts/machine-nightly.sh).
+  local machine_failed=0
+  if [ -n "$machine" ]; then
+    scripts/machine-nightly.sh run "$machine"
+    case $? in
+      0) ;;
+      # Not run (a full run held this Mac): said, not failed; a release passes over such a night.
+      3) echo "other machine: not run tonight" ;;
+      *) failed+=("other machine"); machine_failed=1 ;;
+    esac
   fi
   export CUE_REAL_CAP="${CUE_REAL_CAP:-2}"
   step "real send scenarios" tests/real/run.sh send
   # Each scenario's own line, passed or not.
   grep -E "^(PASS|FAIL) " "$LOGS/real-send-scenarios.log"
+  # Last, in the time left before Cue's 20-minute cut-off (2 minutes kept back): which commit broke the machine run.
+  local left=$((18 * 60 - SECONDS))
+  if [ "$machine_failed" = 1 ]; then
+    scripts/machine-nightly.sh search "$machine" $((left > 0 ? left : 0))
+  fi
 }
 
-"$what"
-if [ ${#failed[@]} -gt 0 ]; then
-  echo "loop-checks: ${#failed[@]} failed: ${failed[*]}"
-  exit 1
-fi
-echo "loop-checks: all passed"
+main() {
+  "$what"
+  if [ ${#failed[@]} -gt 0 ]; then
+    echo "loop-checks: ${#failed[@]} failed: ${failed[*]}"
+    return 1
+  fi
+  echo "loop-checks: all passed"
+}
+# On one line: bash reads a script as it runs it, and the machine search moves this checkout (this file) under it.
+main; exit $?

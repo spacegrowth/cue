@@ -45,6 +45,24 @@ gate_swift_helpers() {
   return "$failed"
 }
 
+# The Desk's end-to-end rig on another machine isn't run here: the nightly report loop runs it every night
+# (scripts/machine-nightly.sh). This reads that: the latest night's line must be a PASS, no more than 36 hours old,
+# at a commit this release holds. Its file: CUE_MACHINE_NIGHTLY_DIR, as that script's.
+gate_other_machine() {
+  local history last at verdict when
+  history="${CUE_MACHINE_NIGHTLY_DIR:-$HOME/Library/Logs/Cue/other-machine}/history.log"
+  last="$(grep -v $'\tNOT RUN\t' "$history" 2>/dev/null | tail -1)"
+  if [ -z "$last" ]; then
+    echo "no nightly run on another machine on record ($history): start the nightly report loop with --machine"
+    return 1
+  fi
+  IFS=$'\t' read -r when _ verdict at _ <<<"$last"
+  echo "latest nightly run on another machine: $last"
+  [ "$verdict" = PASS ] || { echo "it failed: its item on the Desk says why"; return 1; }
+  [ $(($(date +%s) - when)) -le $((36 * 3600)) ] || { echo "it is over 36 hours old: the nightly loop hasn't run since"; return 1; }
+  git merge-base --is-ancestor "$at" HEAD 2>/dev/null || { echo "it ran at $at, which this release doesn't hold"; return 1; }
+}
+
 # One gate: `name`, then the command. Passes quietly into its log, or stops the release with the log's end.
 run_gate() {
   local name="$1" start=$SECONDS log
@@ -81,5 +99,6 @@ run_gates() {
   # The Desk's bugs end to end on a Linux machine in Docker (docs/dev/desk-e2e.md): strict here, any bug that fails
   # (or no Docker) stops the release. In the full run a failing bug fails the run too, but no Docker only skips it.
   run_gate "desk e2e" tests/run.sh desk-e2e
+  run_gate "other machine (last night)" gate_other_machine
   run_gate "soak $SOAK_MINUTES min" tests/run.sh soak "$SOAK_MINUTES"
 }

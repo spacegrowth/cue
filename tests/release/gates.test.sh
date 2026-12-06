@@ -110,6 +110,15 @@ start() {
     STUB_PROMOTED_TODAY STUB_RELEASED STUB_VIEW_ERROR STUB_STRINGS
   REPO="$(make_repo)"
   export CALLS="$WORK/calls"; : >"$CALLS"
+  # Last night's run on another machine (scripts/machine-nightly.sh): passed, at this commit, an hour ago.
+  NIGHTLY="$WORK/home/Library/Logs/Cue/other-machine"
+  rm -rf "$NIGHTLY"; mkdir -p "$NIGHTLY"
+  nightly PASS "$(git -C "$REPO" rev-parse HEAD)" 3600
+}
+
+# A line of the nightly machine run's history: verdict, commit, and how many seconds ago.
+nightly() {
+  printf '%s\t%s\t%s\t%s\t%s\n' "$(($(date +%s) - $3))" "a date" "$1" "$2" "11 bugs" >>"$NIGHTLY/history.log"
 }
 
 release() {
@@ -129,7 +138,7 @@ make_stubs
 
 start "a dry run with every gate green stops before building"
 release 0.2.0 "Notes." --beta --dry-run
-passed; says "dry run: Cue 0.2.0 (beta) would be built now"; says "gates passed: clean tree, private words, xtask check, inventory current, swift helpers, unit tests, ui tests, e2e tests, desk e2e, soak 10 min"
+passed; says "dry run: Cue 0.2.0 (beta) would be built now"; says "gates passed: clean tree, private words, xtask check, inventory current, swift helpers, unit tests, ui tests, e2e tests, desk e2e, other machine (last night), soak 10 min"
 called "tests/run.sh unit"; called "tests/run.sh ui"; called "tests/run.sh e2e"; called "tests/run.sh desk-e2e"; called "tests/run.sh soak 10"; called "swift build -c release"
 not_called "security"; not_called "gh release create"
 [ -z "$(cd "$REPO" && git status --porcelain)" ] || fail "the dry run changed the tree (a version bumped?)"
@@ -145,6 +154,27 @@ start "a Desk bug failing end to end stops the release (no Docker stops it too, 
 export STUB_FAILS=desk-e2e
 release 0.2.0 "Notes." --beta --dry-run
 refused; says "FAILED  desk e2e"; says "the desk e2e gate failed: not releasing"; not_called "tests/run.sh soak"
+done_case
+
+start "the release reads last night's run on another machine: a failure there stops it"
+nightly FAIL "$(git -C "$REPO" rev-parse HEAD)" 600
+release 0.2.0 "Notes." --beta --dry-run
+refused; says "FAILED  other machine (last night)"; not_called "tests/run.sh soak"
+done_case
+
+start "a night the machine run couldn't run is passed over for the one before"
+nightly "NOT RUN" "$(git -C "$REPO" rev-parse HEAD)" 600
+release 0.2.0 "Notes." --beta --dry-run
+passed
+done_case
+
+start "no machine run on record, or one over 36 hours old, stops the release"
+rm "$NIGHTLY/history.log"
+release 0.2.0 "Notes." --beta --dry-run
+refused; says "the other machine (last night) gate failed"
+nightly PASS "$(git -C "$REPO" rev-parse HEAD)" $((37 * 3600))
+release 0.2.0 "Notes." --beta --dry-run
+refused; says "the other machine (last night) gate failed"
 done_case
 
 start "a dirty tree is refused before anything runs"
