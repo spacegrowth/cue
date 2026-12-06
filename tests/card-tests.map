@@ -103,6 +103,9 @@ scripts/release/**                   run tests/release/gates.test.sh
 scripts/full-run.sh                  run tests/release/full_run.test.sh
 tests/release/full_run.test.sh       run tests/release/full_run.test.sh
 tests/e2e/**                         run tests/e2e/run.sh
+# the real-claude scenarios spend real tokens (opt-in: tests/real/run.sh): a card only checks they parse
+tests/real/*.mjs                     run node --check tests/real/loops.mjs
+tests/real/run.sh                    run bash -n tests/real/run.sh
 scripts/test-runner.sh               run tests/release/test_runner_lock.test.sh
 tests/release/test_runner_lock.test.sh run tests/release/test_runner_lock.test.sh
 
