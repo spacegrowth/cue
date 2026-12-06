@@ -2,6 +2,8 @@
 // $TMPDIR, the real `claude` CLI, and only the window's own commands (invoke, as ui/loops/*.js call them:
 // loop_save, loop_start, loop_act, loop_decide, loop_runs, loops_list). Opt in: it spends real tokens. Run ./run.sh.
 //   node loops.mjs [scenario numbers or names…]     CUE_REAL_JOBS (default 3) at once, CUE_REAL_CAP ($ a scenario, default 3)
+//   CUE_REAL_HOST=<a cue-host program>: its sessions run under that host (an older build, to show a fix's scenario
+//   fails without it); else Cue's own program hosts them.
 // Nothing here reaches your Cue, its data, or your projects: Claude Code's login is your keychain, linked in; nothing
 // secret is copied, and every folder is a scratch one, kept only when its scenario fails.
 import fs from "node:fs";
@@ -53,7 +55,15 @@ class Real {
     fs.writeFileSync(path.join(w.home, ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true, oauthAccount: real.oauthAccount, userID: real.userID, projects: Object.fromEntries(Object.values(this.repos).map((d) => [d, trust])) }));
     fs.mkdirSync(path.join(w.home, "Library"), { recursive: true });
     fs.symlinkSync(path.join(process.env.HOME, "Library/Keychains"), path.join(w.home, "Library/Keychains"));
-    await w.launch({ USER: process.env.USER, LOGNAME: process.env.LOGNAME || process.env.USER, ...env });
+    // CUE_REAL_HOST: a cue-host program to run its sessions with (an older build, to show a scenario fails on it).
+    if (process.env.CUE_REAL_HOST && !this.app) this.ownApp(process.env.CUE_REAL_HOST);
+    this.env = { USER: process.env.USER, LOGNAME: process.env.LOGNAME || process.env.USER, ...env };
+    await w.launch(this.env);
+  }
+
+  /** Its Cue opened again after a quit, on the same data (as after an install). */
+  reopen() {
+    return this.world.launch(this.env);
   }
 
   /** A command, as the window calls it; its error thrown as an Error with Cue's words. */
@@ -92,10 +102,173 @@ class Real {
     if (!ok) throw new Error(words);
     this.notes.push(`✓ ${words}`);
   }
+
+  // ---- sending to a hosted session (the send scenarios) ----
+
+  /** Its Cue run from a folder of its own (`app`, as Cue.app's), with cue-host program `host` beside it: Cue runs the
+   *  cue-host next to its own program (hub/ports.rs hosts()), else itself as `cue host serve`. */
+  ownApp(host) {
+    this.app = path.join(this.world.root, "app");
+    fs.mkdirSync(this.app, { recursive: true });
+    this.world.bin = path.join(this.app, "cue");
+    this.place(process.env.CUE_E2E_BIN, "cue");
+    if (host) this.place(host, "cue-host");
+  }
+
+  /** Program `from` put in its app folder as `name`: a new file, as an install writes one (APFS clones it). */
+  place(from, name) {
+    const to = path.join(this.app, name);
+    fs.rmSync(to, { force: true });
+    fs.copyFileSync(from, to, fs.constants.COPYFILE_FICLONE);
+    fs.chmodSync(to, 0o755);
+  }
+
+  /** A hosted Claude Code session in `dir` started as + New starts one (a small model: these only say OK). `perm`: its
+   *  permission mode ("skip": runs a command without asking). */
+  async startSession(dir, message, perm = "") {
+    this.dir = dir;
+    const r = await this.call("new_session", { agent: "claude", cwd: dir, message, name: "", perm, extra: "--model haiku", machine: "", mcp: null, images: [], trust: true });
+    this.sid = r?.session_id || "";
+    await this.untilSession((s) => s.state !== "working" && this.mine(s, message.slice(-12)).every((e) => !e.pending), "its first answer", 4 * MIN);
+  }
+
+  /** The session as the hub has it now. */
+  async session() {
+    const all = ((await this.world.list()).sessions || []).filter((s) => s.session_id === this.sid || s.cwd === this.dir);
+    return all.find((s) => s.session_id === this.sid) || all.at(-1);
+  }
+
+  async untilSession(pred, what, ms) {
+    const end = Date.now() + ms;
+    for (;;) {
+      const s = await this.session();
+      if (s && pred(s)) return s;
+      if (Date.now() > end) throw new Error(`${what}: still ${s ? `${s.state}, its last: ${JSON.stringify(this.yours(s).at(-1) || {}).slice(0, 200)}` : "no session"}`);
+      await wait(1000);
+    }
+  }
+
+  /** Your messages in its thread; those with `marker` in them. */
+  yours(s) {
+    return (s?.thread || []).filter((e) => e.role === "you");
+  }
+  mine(s, marker) {
+    return this.yours(s).filter((e) => e.text.includes(marker));
+  }
+
+  /** Sent as the chat box sends it. */
+  send(text) {
+    return this.call("send_to_session", { sessionId: this.sid, text, images: [], now: false });
+  }
+
+  /** Each message of yours with `markers` settled (read, or not taken: Send again), the session at rest, up to `ms`:
+   *  meanwhile, how long each was said read while Claude's conversation didn't hold it yet. */
+  async settle(markers, what, ms = 6 * MIN) {
+    const readNotIn = {};
+    const end = Date.now() + ms;
+    for (;;) {
+      const s = await this.session();
+      const es = markers.map((m) => this.mine(s, m).at(-1));
+      for (const [i, m] of markers.entries()) {
+        if (es[i] && !es[i].pending && !es[i].unsent && !this.heard(m)) readNotIn[m] = (readNotIn[m] || 0) + 1;
+      }
+      if (s && s.state !== "working" && es.every((e) => e && !e.pending)) return { s, es, readNotIn };
+      if (Date.now() > end) throw new Error(`${what}: still ${s?.state}; ${markers.map((m, i) => `${m} ${es[i] ? (es[i].pending ? "Sending…" : es[i].unsent ? "not sent" : "read") : "not in the thread"}`).join(", ")}`);
+      await wait(1000);
+    }
+  }
+
+  /** How many times Claude's own conversation (its files under the scenario's HOME) holds a message of yours with
+   *  `marker`: each distinct message counted once, wherever a resume copied it. */
+  heard(marker) {
+    const ids = new Set();
+    const root = path.join(this.world.home, ".claude/projects");
+    for (const f of walk(root).filter((p) => p.endsWith(".jsonl"))) {
+      for (const line of fs.readFileSync(f, "utf8").split("\n")) {
+        if (!line.includes(marker)) continue;
+        let v;
+        try { v = JSON.parse(line); } catch { continue; }
+        if (v.type !== "user" || v.isCompactSummary || v.isMeta || v.toolUseResult) continue;
+        const c = v.message?.content;
+        const text = typeof c === "string" ? c : Array.isArray(c) ? c.filter((p) => p.type === "text").map((p) => p.text).join("\n") : "";
+        if (text.includes(marker)) ids.add(v.uuid || line);
+      }
+    }
+    return ids.size;
+  }
+
+  /** In the order Claude's conversation has them: each marker's first place there (-1: not there). */
+  heardOrder(markers) {
+    const all = walk(path.join(this.world.home, ".claude/projects")).filter((p) => p.endsWith(".jsonl")).map((f) => fs.readFileSync(f, "utf8")).join("\n");
+    return markers.map((m) => all.indexOf(m));
+  }
+
+  /** The check every send scenario makes of each message: read and in Claude's conversation exactly once, or shown
+   *  not sent (Send again) and not in it; never said read while Claude didn't have it. `where`: Claude's files may
+   *  lag a moment behind its input, so a read one is looked for up to 30 s. */
+  async verdict(marker, e, readNotIn = 0) {
+    let n = this.heard(marker);
+    for (const end = Date.now() + 30_000; e && !e.unsent && n === 0 && Date.now() < end; n = this.heard(marker)) await wait(2000);
+    if (!e) throw new Error(`${marker}: not in the session's thread`);
+    if (e.unsent) {
+      this.check(n === 0, `${marker}: shown not sent, with Send again${n ? `, but Claude has it ${n} time(s)` : ", and Claude never had it"}`);
+      return "unsent";
+    }
+    this.check(n === 1, `${marker}: read, and Claude's conversation has it ${n} time(s)${readNotIn ? ` (said read ${readNotIn} s before it was there)` : ""}`);
+    return "read";
+  }
+
+  /** What its sessions cost: each run of Claude's last total (a run's total grows; a new run starts at 0), from the
+   *  output cue-host keeps of each (its log.jsonl). */
+  hostCost() {
+    let usd = 0;
+    for (const f of walk(path.join(this.world.cueHome, "host")).filter((p) => p.endsWith(".jsonl"))) {
+      let last = 0;
+      for (const line of fs.readFileSync(f, "utf8").split("\n")) {
+        if (!line.includes("total_cost_usd")) continue;
+        let v;
+        try { v = JSON.parse(line); } catch { continue; }
+        // Each of Claude's lines kept as it said it: {"seq", "out": "<its line>"}.
+        let o = {};
+        try { o = typeof v.out === "string" ? JSON.parse(v.out) : v; } catch {}
+        const c = o.total_cost_usd ?? 0;
+        if (c < last) usd += last;
+        last = c;
+      }
+      usd += last;
+    }
+    return usd;
+  }
+
+  /** Read by the Claude it was sent to (`pid`), not by a new one Cue started because the first never took it (#1361):
+   *  a message that only gets in late that way fails. */
+  async sameClaude(pid, marker) {
+    const now = (await this.session())?.agent_pid;
+    this.check(pid && now === pid, `${marker}: the same Claude read it (process ${pid}, now ${now})`);
+  }
+}
+
+/** Every file under `dir` (none when it isn't there). */
+function walk(dir) {
+  let out = [];
+  let ents = [];
+  try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const d of ents) {
+    const p = path.join(dir, d.name);
+    if (d.isDirectory()) out = out.concat(walk(p));
+    else if (d.isFile()) out.push(p);
+  }
+  return out;
 }
 
 // ---------- the scenarios ----------
 const NODE_TEST = (body) => `const assert = require("assert");\n${body}\nconsole.log("ok");\n`;
+/** A message of about `kb` KB, as long as the Desk summary that stuck on 5 December (42 KB, past the old 8 KB input
+ *  pipe): its marker word, padding, then "reply with just OK". */
+const BIG = (marker, kb = 40) => {
+  const filler = Array.from({ length: Math.ceil((kb * 1024) / 56) }, (_, i) => `line ${String(i).padStart(4, "0")}: the quick brown fox jumps over the lazy dog`).join("\n");
+  return `${marker} (the lines below are only padding)\n${filler}\nReply with just OK.`;
+};
 
 const SCENARIOS = {
   1: ["plain-words done-when, no command: its lead proposes one; never run as a sentence", async (t) => {
@@ -378,15 +551,171 @@ const SCENARIOS = {
     t.check(!run.decisions.some((x) => x.asked), "nothing asked you");
     return run;
   }],
+
+  // ---- sending (docs/reviews/bug-loop-approach.md B2): a hosted session, real Claude, each message with a marker
+  // word of its own, checked both as Cue shows it and in Claude's own conversation file. ----
+
+  17: ["send: a message during a compaction is read, or shown not sent; never said read while Claude hasn't it", async (t) => {
+    const dir = t.repo("compact", { "README.md": "a project\n" });
+    await t.launch();
+    await t.startSession(dir, "Reply with just OK. WARM17");
+    await t.send("/compact");
+    const s0 = await t.untilSession((s) => s.compacting_ms > 0 || s.state === "working", "the compaction starting", 20_000).catch(() => null);
+    t.notes.push(`· when the message went: ${s0?.compacting_ms ? "Compacting" : s0 ? "working" : "no compaction seen starting"}`);
+    // About 40 KB, as the Desk summary that stuck right after a compaction on 5 December.
+    const text = BIG("MSG17COMPACT");
+    t.check(text.length > 32_768, `the message is ${Math.round(text.length / 1024)} KB`);
+    const pid = (await t.session()).agent_pid;
+    await t.send(text);
+    const { es, readNotIn } = await t.settle(["MSG17COMPACT"], "the message");
+    const files = walk(path.join(t.world.home, ".claude/projects")).filter((p) => p.endsWith(".jsonl")).map((f) => fs.readFileSync(f, "utf8")).join("\n");
+    t.check(/"isCompactSummary":true|"subtype":"compact_boundary"/.test(files), "Claude really compacted");
+    if (await t.verdict("MSG17COMPACT", es[0], readNotIn.MSG17COMPACT) === "read") await t.sameClaude(pid, "MSG17COMPACT");
+    const shown = t.mine(await t.session(), "MSG17COMPACT").length;
+    t.check(shown === 1, `shown once in the chat (${shown})`);
+    return { round: 0 };
+  }],
+
+  18: ["send: a message during an install (Cue, then cue-host, replaced while it's on its way) reaches the session or shows Send again", async (t) => {
+    const dir = t.repo("install", { "README.md": "a project\n" });
+    // Its programs in a folder of its own, so they can be replaced as an install replaces Cue.app's.
+    const host = process.env.CUE_REAL_HOST;
+    t.ownApp(host);
+    await t.launch();
+    await t.startSession(dir, "Reply with just OK. WARM18");
+    // An install: Cue quits with the message on its way, a new Cue program is put in its place, and it opens again.
+    // (The running cue-host isn't replaced by an install: it keeps its sessions, older_builds.rs.)
+    // Each message on its way about 40 KB, past the old 8 KB input pipe (the 5 December stuck Desk summary was 42 KB).
+    const text = BIG("MSG18INSTALL");
+    t.check(text.length > 32_768, `the message is ${Math.round(text.length / 1024)} KB`);
+    const pid = (await t.session()).agent_pid;
+    await t.send(text);
+    const before = t.mine(await t.session(), "MSG18INSTALL").at(-1);
+    t.notes.push(`· as Cue quit it was ${before ? (before.pending ? "Sending…" : before.unsent ? "not sent" : "read") : "not in the thread"}`);
+    await t.world.quit();
+    t.place(process.env.CUE_E2E_BIN, "cue");
+    await t.reopen();
+    let r = await t.settle(["MSG18INSTALL"], "the message sent as Cue quit");
+    // cue-host keeps its sessions through an install: the Claude it was sent to reads it.
+    if (await t.verdict("MSG18INSTALL", r.es[0], r.readNotIn.MSG18INSTALL) === "read") await t.sameClaude(pid, "MSG18INSTALL");
+    const shown = t.mine(r.s, "MSG18INSTALL").length;
+    t.check(shown === 1, `MSG18INSTALL shown once in the chat (${shown})`);
+    // The host program replaced: a new one put in place, then Restart cue-host (Settings → Agents), with the message
+    // on its way; the session's next process comes from the new program.
+    const runsUnder = async () => {
+      const { procs, hosts } = hostsOf(t.world);
+      const s = await t.session();
+      const parent = procs.find((p) => p.pid === s.agent_pid)?.ppid;
+      return `Claude ${s.agent_pid} runs under ${hosts.some((h) => h.pid === parent) ? `cue-host ${parent}` : parent === t.world.app.pid ? "Cue itself, no cue-host" : `process ${parent}`}`;
+    };
+    t.notes.push(`· ${await runsUnder()}`);
+    await t.send(BIG("MSG18HOST"));
+    t.place(host || process.env.CUE_E2E_BIN, host ? "cue-host" : "cue");
+    t.notes.push(`· ${await t.call("host_restart")}`);
+    r = await t.settle(["MSG18HOST"], "the message sent as cue-host was replaced");
+    t.notes.push(`· after: ${await runsUnder()}`);
+    if (await t.verdict("MSG18HOST", r.es[0], r.readNotIn.MSG18HOST) === "unsent") {
+      // Send again, as its button does: the next process has it once.
+      await t.send(BIG("MSG18HOST"));
+      r = await t.settle(["MSG18HOST"], "Send again");
+      t.check(t.heard("MSG18HOST") === 1 && !r.es[0].unsent, "Send again: the next process has it, once");
+    }
+    return { round: 0 };
+  }],
+
+  19: ["send: two messages close together are both read, in order", async (t) => {
+    const dir = t.repo("two", { "README.md": "a project\n" });
+    await t.launch();
+    await t.startSession(dir, "Reply with just OK. WARM19");
+    // A long one (about 40 KB, past the old 8 KB input pipe), then a short one right behind it: on 5 December the
+    // short ones behind a stuck 42 KB message never went in.
+    const first = BIG("MSG19FIRST");
+    t.check(first.length > 32_768, `the first is ${Math.round(first.length / 1024)} KB`);
+    const pid = (await t.session()).agent_pid;
+    await t.send(first);
+    await t.send("Reply with just OK. MSG19SECOND");
+    const both = ["MSG19FIRST", "MSG19SECOND"];
+    const { s, es, readNotIn } = await t.settle(both, "both messages");
+    for (const [i, m] of both.entries()) t.check(await t.verdict(m, es[i], readNotIn[m]) === "read", `${m} read`);
+    for (const m of both) t.check(t.mine(s, m).length === 1, `${m} shown once in the chat (${t.mine(s, m).length})`);
+    await t.sameClaude(pid, "both");
+    const shown = both.map((m) => t.yours(s).findIndex((e) => e.text.includes(m)));
+    const heard = t.heardOrder(both);
+    t.check(shown[0] < shown[1] && heard[0] < heard[1], `in order, in the chat and in Claude's conversation (${shown} / ${heard})`);
+    return { round: 0 };
+  }],
+
+  20: ["send: a restart with a message not yet read: it goes in exactly once", async (t) => {
+    const dir = t.repo("restart", { "README.md": "a project\n" });
+    await t.launch();
+    // Its command runs without asking (a scratch repo): the turn is Claude working, not waiting on you.
+    await t.startSession(dir, "Reply with just OK. WARM20", "skip");
+    // A turn of about 40 s (a foreground loop of short sleeps, as in 14), so the next message waits behind it. The
+    // restart: Cue quit and opened again while it waits (an install); the turn runs on under cue-host meanwhile. (⋯ →
+    // Restart session is refused mid-turn, and by the time it's let through the waiting message has gone in.)
+    await t.send("Run this shell command in the foreground, exactly as written, with a timeout of 120000 ms, and wait for it: `for i in $(seq 1 20); do sleep 2; done; echo slept`. Then reply with just OK. MSG20BUSY");
+    await t.untilSession((s) => s.state === "working", "the long turn", 30_000);
+    for (const end = Date.now() + 30_000; !t.heard("MSG20BUSY") && Date.now() < end; ) await wait(500);
+    // The waiting message about 40 KB, past the old 8 KB input pipe.
+    const queued = BIG("MSG20QUEUED");
+    t.check(queued.length > 32_768, `the waiting message is ${Math.round(queued.length / 1024)} KB`);
+    t.notes.push(`· as it was sent: ${await t.send(queued)}`);
+    await wait(2000);
+    // The restart's moment: the turn still on, the message not in Claude's conversation. Else this tests nothing.
+    const s0 = await t.session();
+    const pid = s0.agent_pid;
+    const atRestart = t.heard("MSG20QUEUED");
+    if (s0.state !== "working" || atRestart !== 0) throw new Error(`NOT A TEST: at the restart the session was ${s0.state} and Claude had MSG20QUEUED ${atRestart} time(s); it must be working and not have it`);
+    const e0 = t.mine(s0, "MSG20QUEUED").at(-1);
+    t.check(true, `at the restart: working, Claude hasn't MSG20QUEUED (Cue shows it ${e0 ? (e0.pending ? "Sending…" : e0.unsent ? "not sent" : "read") : "not in the thread"})`);
+    await t.world.quit();
+    await t.reopen();
+    const s1 = await t.session();
+    t.notes.push(`· Cue open again: ${s1?.state}, Claude ${s1?.agent_pid === pid ? `still process ${pid}` : `process ${s1?.agent_pid} (was ${pid})`}; Claude has MSG20QUEUED ${t.heard("MSG20QUEUED")} time(s)`);
+    const { s, es, readNotIn } = await t.settle(["MSG20QUEUED"], "the message after the restart", 8 * MIN);
+    t.check(await t.verdict("MSG20QUEUED", es[0], readNotIn.MSG20QUEUED) === "read", "it went in");
+    // cue-host kept the session through Cue's restart: the Claude it waited for reads it.
+    await t.sameClaude(pid, "MSG20QUEUED");
+    t.check(t.mine(s, "MSG20QUEUED").length === 1, `shown once in the chat (${t.mine(s, "MSG20QUEUED").length})`);
+    return { round: 0 };
+  }],
+
+  21: ["send: one very long message (60 KB) to an idle session is read within seconds", async (t) => {
+    const dir = t.repo("long", { "README.md": "a project\n" });
+    await t.launch();
+    await t.startSession(dir, "Reply with just OK. WARM21");
+    const filler = Array.from({ length: 1200 },(_, i) => `line ${String(i).padStart(4, "0")}: the quick brown fox jumps over the lazy dog`).join("\n");
+    const text = `Reply with just OK. MSG21LONG (the lines below are only padding)\n${filler}`;
+    t.check(text.length > 60_000, `${Math.round(text.length / 1024)} KB`);
+    const pid = (await t.session()).agent_pid;
+    const sent = Date.now();
+    await t.send(text);
+    let took = null;
+    for (const end = sent + 60_000; Date.now() < end; await wait(500)) if (t.heard("MSG21LONG")) { took = (Date.now() - sent) / 1000; break; }
+    const e = t.mine(await t.session(), "MSG21LONG").at(-1);
+    const shown = e ? (e.pending ? "Sending…" : e.unsent ? "not sent" : "read") : "not in the thread";
+    t.check(took !== null && took <= 10, took === null ? `Claude never had it in 60 s (Cue shows it ${shown})` : `Claude had it ${took.toFixed(1)} s after Send`);
+    const { es, readNotIn } = await t.settle(["MSG21LONG"], "its answer", 3 * MIN);
+    t.check(await t.verdict("MSG21LONG", es[0], readNotIn.MSG21LONG) === "read", "it was read");
+    // Read by the Claude it was sent to: not by a new one Cue started because the first never took it (#1361).
+    t.check(pid && (await t.session()).agent_pid === pid, `the same Claude read it (process ${pid}, now ${(await t.session()).agent_pid})`);
+    return { round: 0 };
+  }],
 };
 
 // ---------- running them ----------
 /** The scenario's hosted sessions end with it: Cue's cue-host (it outlives Cue by design, so a session survives an
  *  install) and the claude it runs, each by its own process id, matched by its whole command line: only this world's. */
-async function endHosts(world) {
+function hostsOf(world) {
   const host = `cue-host serve --home ${world.cueHome}/`;
   const procs = execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" }).split("\n").map((l) => l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/)).filter(Boolean).map(([, pid, ppid, cmd]) => ({ pid: +pid, ppid: +ppid, cmd }));
-  const hosts = procs.filter((p) => p.cmd.includes(host) && p.cmd.startsWith(process.env.CUE_E2E_BIN.replace(/\/cue$/, "/cue-host ")));
+  // The cue-host beside its Cue's program, or that program itself as `cue host serve` (a build without one beside it).
+  const serve = `cue host serve --home ${world.cueHome}/`;
+  return { procs, hosts: procs.filter((p) => (p.cmd.includes(host) && p.cmd.startsWith(`${path.dirname(world.bin)}/cue-host `)) || (p.cmd.includes(serve) && p.cmd.startsWith(`${world.bin} `))) };
+}
+
+async function endHosts(world) {
+  const { procs, hosts } = hostsOf(world);
   const ended = [];
   for (const h of hosts) {
     for (const kid of procs.filter((p) => p.ppid === h.pid && p.cmd.startsWith("claude "))) ended.push(kid.pid);
@@ -416,9 +745,11 @@ async function one([n, [name, body]]) {
   } finally {
     await t.world.stop({ keep: true });
     t.notes.push(`ended ${await endHosts(t.world)} hosted session host(s)`);
+    // A send scenario has no loop run: what its sessions cost, from what cue-host kept of them.
+    t.usd = t.hostCost();
     if (!error) fs.rmSync(t.world.root, { recursive: true, force: true });
   }
-  const usd = run ? run.spent_usd || 0 : 0;
+  const usd = run?.spent_usd ?? t.usd;
   return { n, name, pass: !error, error, rounds: run?.round ?? 0, usd, mins: (Date.now() - t0) / MIN, notes: t.notes, kept: error ? t.world.root : "" };
 }
 

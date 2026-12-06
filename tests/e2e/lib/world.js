@@ -43,6 +43,8 @@ export class World {
     this.children = new Set();
     this.app = null;
     this.ui = null;
+    // The Cue program this world runs: a test may point it at a copy of its own (a cue-host chosen beside it).
+    this.bin = BIN;
   }
 
   /** The environment of the test's Cue and of every agent stand-in it runs. */
@@ -66,7 +68,7 @@ export class World {
   async launch(extra = {}) {
     const port = await freePort();
     const log = fs.openSync(path.join(this.root, "cue.log"), "a");
-    this.app = spawn(BIN, [], { env: this.env({ ...extra, TAURI_WEBDRIVER_PORT: String(port) }), stdio: ["ignore", log, log] });
+    this.app = spawn(this.bin, [], { env: this.env({ ...extra, TAURI_WEBDRIVER_PORT: String(port) }), stdio: ["ignore", log, log] });
     fs.closeSync(log);
     const app = this.app;
     this.exited = new Promise((resolve) => app.on("exit", resolve));
