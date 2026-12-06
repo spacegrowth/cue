@@ -224,6 +224,37 @@ step_rust() {
     CUE_FULL_RUN=1 cargo test --lib
   fi
 }
+# The Rust tests step process `$1`'s test programs are in now, each "running<tab><name>", or "waiting<tab><name>" for
+# one that only waits for its turn (World tests take turns, db::test_turn): each program sampled for a second, its
+# threads' stacks matched against the program's own list of tests. A stack is read, not a thread's name: libtest
+# runs a test on its main thread when it can't start one for it, and a name is cut at 63 characters (#1393).
+still_running_rust() {
+  local p prog
+  for p in $(tree_pids "$1"); do
+    prog="$(ps -o comm= -p "$p" 2>/dev/null)"
+    case "$(basename -- "$prog" 2>/dev/null)" in cue_lib-*) ;; *) continue ;; esac
+    "$prog" --list 2>/dev/null | LC_ALL=C sed -n 's/: test$//p' >"$LOGS/rust-tests.list"
+    /usr/bin/sample "$p" 1 -file "$LOGS/rust-stopped.sample" >/dev/null 2>&1 || continue
+    tests_in_sample "$LOGS/rust-stopped.sample" "$LOGS/rust-tests.list"
+  done
+}
+# The tests of list `$2` (one a line) on the threads of macOS `sample` output `$1`, as still_running_rust says them.
+tests_in_sample() {
+  LC_ALL=C awk -v list="$2" '
+    BEGIN { while ((getline n < list) > 0) known[n] = 1 }
+    function flush(   n) { for (n in seen) print (waiting ? "waiting" : "running") "\t" n; split("", seen); waiting = 0 }
+    /^Total number in stack|^Sort by top of stack/ { flush(); done = 1 }
+    done { next }
+    /^ +[0-9]+ Thread_[0-9]+/ { flush(); next }
+    /cue_lib::db::test_turn::h/ { waiting = 1 }
+    match($0, /cue_lib::[^ ]+::h[0-9a-f]+/) {
+      s = substr($0, RSTART + 9, RLENGTH - 9)
+      sub(/::h[0-9a-f]+$/, "", s)
+      gsub(/::_\$u7b\$\$u7b\$closure\$u7d\$\$u7d\$/, "", s)
+      if (s in known) seen[s] = 1
+    }
+    END { flush() }' "$1" | sort -u
+}
 # Every node test file, or the ones named; each that fails is said on a line of its own, and the rest still run.
 # The files named in file CUE_FULL_RUN_SKIP are skipped.
 step_node() {
@@ -337,6 +368,29 @@ hung_rust() {
     END { for (n in slow) print n }' "$1" | sort -u
 }
 
+# A failed run's logs (and the sample of what was stuck) kept in logs/failed-<its commit>/, the newest three: the
+# next run starts at once and clears logs/*.log, which took the only record of a hang with it (#1393).
+keep_failed_logs() {
+  local to="$LOGS/failed-$(git -C "$REPO" rev-parse --short "$AT_FULL" 2>/dev/null || echo unknown)" d
+  mkdir -p "$to" || return 0
+  cp -p "$LOGS"/*.log "$to"/ 2>/dev/null
+  cp -p "$LOGS"/*.sample "$to"/ 2>/dev/null
+  # shellcheck disable=SC2012
+  ls -1dt "$LOGS"/failed-* 2>/dev/null | tail -n +4 | while IFS= read -r d; do rm -rf -- "$d"; done
+  return 0
+}
+
+# What still_running_rust found (`$1`) said in the log: the tests still running when the step was stopped, and how
+# many waited for their turn behind them. Nothing when it found none.
+stuck_words() {
+  local running waiting
+  running="$(LC_ALL=C sed -n 's/^running\t//p' <<<"$1" | paste -sd ',' - | LC_ALL=C sed 's/,/, /g')"
+  waiting="$(LC_ALL=C grep -c '^waiting' <<<"$1")"
+  [ -n "$running" ] || [ "$waiting" != 0 ] || return 0
+  [ "$waiting" != 0 ] || waiting=""
+  echo "full-run: still running when it was stopped: ${running:-no test found}${waiting:+; $waiting more waiting for their turn}"
+}
+
 # The Rust tests libtest said are slow (it says so once, at <n> seconds) and that haven't finished, in the order it
 # said so, which is the order they started: "<n><tab><name>" a line. Read from byte `$2` of log `$1` on.
 slow_rust() {
@@ -427,12 +481,18 @@ run_round() {
     # such a run, and every run waiting behind it, going for hours).
     if caller_gone && newer_waiting >/dev/null; then stop_tree "$pid"; stop_if_stale; fi
     if [ $((SECONDS - t0)) -ge "$STEP_LIMIT" ]; then
+      # What its tests are in, read before it's stopped: libtest may have said nothing of a test that never ended.
+      local stuck=""
+      [ "$1" != step_rust ] || stuck="$(still_running_rust "$pid")"
       stop_tree "$pid"
       {
         echo
         echo "full-run: stopped after $((STEP_LIMIT / 60)) minutes: something in it never ended"
         case "$1" in
-          step_rust) hung_rust "$log" | LC_ALL=C sed 's/.*/test & ... FAILED/' ;;
+          step_rust)
+            stuck_words "$stuck"
+            { hung_rust "$log"; LC_ALL=C sed -n 's/^running\t//p' <<<"$stuck"; } | LC_ALL=C sort -u | LC_ALL=C sed 's/.*/test & ... FAILED/'
+            ;;
           step_node) tail -c "+$((from + 1))" "$log" | LC_ALL=C sed -n 's/^full-run: node test \(.*\)$/node test \1 ... FAILED/p' | tail -n 1 ;;
         esac
       } >>"$log"
@@ -593,7 +653,7 @@ write_result() {  # passed culprit-json note
 }
 
 STARTED="$(now_ms)"
-rm -f "$OUT" "$LOGS"/*.log
+rm -f "$OUT" "$LOGS"/*.log "$LOGS"/*.sample
 move_copy "$AT_FULL" >"$LOGS/copy.log" 2>&1 || { echo "full-run: couldn't make the clean copy at $AT in $TREE:" >&2; tail -n 20 "$LOGS/copy.log" >&2; exit 2; }
 
 if run_step "build" build step_build; then
@@ -865,6 +925,7 @@ if [ -n "$SINCE_FULL" ]; then
 fi
 [ "$BUILD_OK" = 1 ] || NOTE="$NOTE; the build failed, so no test ran"
 
+keep_failed_logs
 write_result false "$CULPRIT" "$NOTE" || die "couldn't write $OUT"
 echo "full-run: FAILED: ${FAILED[*]}" >&2
 echo "$OUT"
