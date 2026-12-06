@@ -20,6 +20,7 @@ pub struct CommitWait {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Finish {
     /// "commit" (being made) | "line" (in its own copy, waiting in the landing line: `wait` says on what) |
+    /// "code_check" (Cue's code check runs on its copy before it joins the line, #1427) |
     /// "checking" (its check runs before it lands) | "check_failed" | "review" (its pull request is open: `pr`) |
     /// "pr_failed" (its branch couldn't be pushed or its pull request opened) | "pr_closed" | "landing" (made,
     /// and not on main yet: `wait` says where it is) | "queued" (for

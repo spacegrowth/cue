@@ -7,8 +7,9 @@ use crate::desk::hub::prelude::*;
 use crate::desk::lands::Check;
 use crate::desk::{DeskItem, ItemTree};
 
-/// A failed check: the question its holder is asked, and the log behind it.
-type Failed = (String, String);
+/// A failed check: the question its holder is asked, the log behind it, and whether it's one only its session can fix
+/// (a quick check: its build, its code check), which goes straight back to it, at work again (#1427).
+type Failed = (String, String, bool);
 
 /// A step of an item's check (#1127): `step` the step's line as set ("" for the repository's own check), on tree `on`.
 fn check_ran(step: &str, ok: bool, why: &str, said: &str, on: &str, at: u64) -> crate::desk::Ran {
@@ -32,8 +33,8 @@ impl Hub {
         let unchecked = match self.land_check_run(id, it, t, merged, squash) {
             None => true,
             Some(Ok(())) => false,
-            Some(Err((question, log))) => {
-                self.desk_land_back(it, &question, "check_failed", &log);
+            Some(Err((question, log, theirs))) => {
+                self.finish_back(it, &question, "check_failed", &log, theirs);
                 return Some(Landed::Done);
             }
         };
@@ -84,7 +85,7 @@ impl Hub {
             Some(Err(e)) => Some(Err(e)),
             own if quick.is_empty() => own,
             own => match self.land_check_steps(id, t, merged, squash, quick, &seen) {
-                Err(e) => Some(Err(e)),
+                Err((question, log, _)) => Some(Err((question, log, true))),
                 Ok(()) => Some(own.unwrap_or(Ok(()))),
             },
         };
@@ -113,7 +114,7 @@ impl Hub {
             let first = crate::desk::first_error_lines(&e.said, 1);
             let cmd = if e.cmd.is_empty() || e.cmd == e.step { String::new() } else { format!(" ({})", e.cmd) };
             let head = format!("{CHECK_FAILED} at \"{}\"{cmd}: {}", e.step, if first.is_empty() { e.why.clone() } else { first });
-            (head, format!("\"{}\" {}\n{}", e.step, e.why, e.said).trim_end().to_string())
+            (head, format!("\"{}\" {}\n{}", e.step, e.why, e.said).trim_end().to_string(), false)
         })
     }
 
@@ -128,7 +129,7 @@ impl Hub {
             }
             r.map_err(|log| {
                 let first = crate::desk::first_error_lines(&log, 1);
-                (if first.is_empty() { CHECK_FAILED.to_string() } else { format!("{CHECK_FAILED}: {first}") }, log)
+                (if first.is_empty() { CHECK_FAILED.to_string() } else { format!("{CHECK_FAILED}: {first}") }, log, false)
             })
         })
     }

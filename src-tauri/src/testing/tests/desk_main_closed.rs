@@ -114,11 +114,11 @@ fn the_quick_checks_run_on_the_very_commit_main_moves_to_and_a_failure_keeps_mai
     assert_eq!(std::fs::read_to_string(&seen).unwrap().trim(), at, "checked on exactly what landed");
     let ran: Vec<String> = item(&w, &project, "Header jumps")["finish"]["ran"].as_array().cloned().unwrap_or_default().iter().map(|r| format!("{} {}", r["name"].as_str().unwrap_or(""), r["ok"])).collect();
     assert!(ran.contains(&"Build check true".to_string()) && ran.contains(&"Code check true".to_string()), "{ran:?}");
-    // One whose commit fails the code check goes back to its holder: main stays where it was.
+    // One whose work fails the code check goes back to its holder, at work again (#1427): main stays where it was.
     let (footer, fh) = another(&w, &project, "Footer");
     says_done(&w, &project, "Footer", &footer, &fh, "by_builder.txt");
     tick(&w);
     assert_eq!(head(&dir), at, "nothing landed");
-    let it = item(&w, &project, "Footer");
-    assert!(it["finish"]["question"].as_str().unwrap_or("").contains("\"Code check\""), "{it}");
+    assert_eq!(item(&w, &project, "Footer")["state"], "working", "{}", item(&w, &project, "Footer"));
+    assert!(sent_to(&w, &fh).join("\n").contains("\"Code check\""), "{:?}", sent_to(&w, &fh));
 }

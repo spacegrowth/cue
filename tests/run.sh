@@ -107,7 +107,10 @@ card() {
   if [ $# -gt 0 ]; then
     files=("$@")
   else
-    base="$(git -C "$ROOT" merge-base HEAD main 2>/dev/null)" || { echo "card: no main branch to compare with here" >&2; return 2; }
+    # A copy on another machine may have no local main: its remote's, or the main Cue sent there (#1427).
+    local m
+    for m in main origin/main refs/cue/landed/main; do base="$(git -C "$ROOT" merge-base HEAD "$m" 2>/dev/null)" && break; done
+    [ -n "$base" ] || { echo "card: no main branch to compare with here" >&2; return 2; }
     while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(git -C "$ROOT" diff --no-renames --name-only "$base"; git -C "$ROOT" ls-files --others --exclude-standard)
   fi
   local plan
@@ -148,6 +151,12 @@ card() {
       card_step src-tauri cargo run -q -p xtask -- check || true
       card_step src-tauri cargo test -q --lib -- "${filters[@]}" || true
     fi
+  else
+    # The code check measures the window's files too (sizes, xtask/src/sizes): run it for a change there with no Rust
+    # in it, as a landing will (#1427).
+    for f in ${files[@]+"${files[@]}"}; do
+      case "$f" in ui/*.js|ui/*.css|ui/*.html|src-tauri/src/*.rs) card_step src-tauri cargo run -q -p xtask -- check || true; break ;; esac
+    done
   fi
   for t in ${runs[@]+"${runs[@]}"}; do card_step "" bash -c "$t" || true; done
   [ "$CARD_LIST" = 1 ] && return 0

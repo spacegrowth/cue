@@ -48,7 +48,8 @@ assert.ok(fs.readFileSync(path.join(ROOT, "tests/run.sh"), "utf8").includes('dif
   assert.ok(specs.length < all.length, "not every spec");
   assert.ok(r.would.includes("node tests/box.test.js") && r.would.includes("node tests/ui/commands.test.js"), r.out);
   assert.ok(r.would.includes("node scripts/check-window.mjs ."), r.out);
-  assert.ok(!r.would.some((w) => w.includes("cargo")), "no Rust for a window file");
+  // No Rust built or tested for a window file, only the code check, which measures the window's files too (#1427).
+  assert.deepStrictEqual(r.would.filter((w) => w.includes("cargo")), ["(in src-tauri) cargo run -q -p xtask -- check"], r.out);
   assert.ok(!r.out.includes("wide card"), r.out);
 }
 
@@ -96,10 +97,12 @@ assert.ok(fs.readFileSync(path.join(ROOT, "tests/run.sh"), "utf8").includes('dif
   const r = listed("src-tauri/src/some_new_thing.rs");
   assert.ok(r.out.includes("wide card (rust)") && r.out.includes("matches no line"), r.out);
   assert.deepStrictEqual(r.would, ["CUE_FULL_RUN=1 tests/run.sh unit"]);
-  assert.deepStrictEqual(listed("ui/some_new_thing.js").would, ["tests/run.sh ui"]);
+  // A window file: the window suite and the code check, which the window suite doesn't run (#1427).
+  const ui_wide = ["tests/run.sh ui", "(in src-tauri) cargo run -q -p xtask -- check"];
+  assert.deepStrictEqual(listed("ui/some_new_thing.js").would, ui_wide);
   assert.deepStrictEqual(listed("some_new_thing.toml").would, ["tests/run.sh ui", "CUE_FULL_RUN=1 tests/run.sh unit"]);
   // A document beside it changes nothing.
-  assert.deepStrictEqual(listed("docs/a.md", "ui/some_new_thing.js").would, ["tests/run.sh ui"]);
+  assert.deepStrictEqual(listed("docs/a.md", "ui/some_new_thing.js").would, ui_wide);
 }
 
 // The map itself: every name in it is a real test file, and every test file is one a wide run reaches (a Rust test

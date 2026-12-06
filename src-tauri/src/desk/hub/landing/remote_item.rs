@@ -226,7 +226,7 @@ impl Hub {
                 Some(it.pushed_before.take())
             });
             let Some(from) = set else { continue };
-            let line = remote_line(&r, &id, from.as_ref());
+            let line = remote_line(&r, &id, from.as_ref()) + &self.remote_tests_line(&project, repo.as_ref());
             let text = held_start_text(fx, &to, &id, &line);
             let moved = from.is_some();
             let (desk, m, f) = (project.clone(), machine.clone(), folder.clone());
@@ -237,6 +237,17 @@ impl Hub {
                 h.desk_sync_then_send((id, desk, m, f, to, text));
             });
         }
+    }
+
+    /// What a holder on another machine is told of testing when the item lands in Cue's own source on this Mac
+    /// (#1427): the tests for what it changed and the code check, as a holder here is (copies.rs `card_tests_line`).
+    /// Its copy there was never told, so four landings in one night failed the code check.
+    fn remote_tests_line(&self, project: &str, repo: Option<&crate::desk::InRepo>) -> String {
+        let own = self.landing_place_for(project, repo).is_ok_and(|p| p.machine.is_empty() && crate::desk::hub::lead::checks::builds_this_cue(&p.folder));
+        if !own {
+            return String::new();
+        }
+        format!(" Before you say done, run tests/run.sh card there: it runs the tests for what you changed.{}", crate::desk::copies::CODE_CHECK_LINE)
     }
 
     /// Whether Desk `project`'s items on another machine work on a branch of their own there, landed by the Desk at
