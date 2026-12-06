@@ -1430,8 +1430,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/turn/act.rs::Hub::desk_kept_pickup` | db::desk_drop_kept | 1 |
 | `desk/hub/turn/asked.rs::Hub::desk_prompt_taken` | db::desk_sent_to | 1 |
 | `desk/hub/turn/features.rs::Hub::feature_pieces_on_disk` | db::desk_get_item | 1 |
-| `desk/hub/turn/said.rs::from_loop_run` | db::loops | 1 |
-| `desk/hub/turn/said.rs::from_loop_run` | db::run | 1 |
+| `desk/hub/turn/said/one_cause_said.rs::from_loop_run` | db::loops | 1 |
+| `desk/hub/turn/said/one_cause_said.rs::from_loop_run` | db::run | 1 |
 | `desk/hub/turn/way.rs::Hub::desk_item_way` | db::desk_put_item | 1 |
 | `extensions.rs::log` | db::private_file | 1 |
 | `hub/cache_tick.rs::ahead_would` | db::ahead_watched | 1 |

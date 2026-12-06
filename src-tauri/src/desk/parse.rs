@@ -12,7 +12,8 @@ pub enum Line {
     /// there (`| picked: <option>`), when the lead files a build item for your pick itself; both empty otherwise.
     /// `way`: the way it lands by, when the lead names one (`| way: <name>`, desk/ways.rs); empty: the Desk's default.
     /// `loop`: the loop run its words came from (`| loop: <run id>`, #994): the item links back to it.
-    Item { kind: String, title: String, see: String, done_when: String, why: String, follows: String, picked: String, way: String, from_loop: String },
+    /// `checks`: the loop checks its cause covers (`| check: <name>, <name>`, #1404), comma apart; "" none named.
+    Item { kind: String, title: String, see: String, done_when: String, why: String, follows: String, picked: String, way: String, from_loop: String, checks: String },
     /// Item `id` ("new": the reply's last ITEM) to the session named `to`, now or `after` another item; `kind`, when
     /// said: the lead's call on what it is ("bug" | "feature" | "task"; an item you add has none till then); `crew`,
     /// when said: the lead's teammate doing it (with `to` "me").
@@ -391,7 +392,13 @@ fn item(body: &str) -> Option<Line> {
     fn loop_of(s: &str) -> Option<String> {
         labelled(s, "loop").filter(|v| s[4..].trim_start().starts_with(':') && !v.contains(' ')).map(|v| v.trim_matches(['`', '*']).to_string()).filter(|v| !v.is_empty())
     }
-    let title = rest.iter().find(|s| labelled(s, "done when").is_none() && why_of(s).is_none() && see_of(s).is_none() && from_of(s).is_none() && picked_of(s).is_none() && way_of(s).is_none() && loop_of(s).is_none()).map(|s| s.to_string()).unwrap_or_default();
+    // "check: send-long, lead-chat" (#1404): the loop checks it covers, short names only, so a title "Check …" stays.
+    fn checks_of(s: &str) -> Option<String> {
+        let v = labelled(s, "check").filter(|_| s[5..].trim_start().starts_with(':')).or_else(|| labelled(s, "checks").filter(|_| s[6..].trim_start().starts_with(':')))?;
+        let names: Vec<&str> = v.split(',').map(|n| n.trim().trim_matches(['`', '*'])).filter(|n| !n.is_empty()).collect();
+        (!names.is_empty() && names.iter().all(|n| !n.contains(' '))).then(|| names.join(", "))
+    }
+    let title = rest.iter().find(|s| labelled(s, "done when").is_none() && why_of(s).is_none() && see_of(s).is_none() && from_of(s).is_none() && picked_of(s).is_none() && way_of(s).is_none() && loop_of(s).is_none() && checks_of(s).is_none()).map(|s| s.to_string()).unwrap_or_default();
     let see = rest.iter().find_map(|s| see_of(s)).unwrap_or("").to_string();
     let done_when = rest.iter().find_map(|s| labelled(s, "done when")).unwrap_or("").to_string();
     let why = rest.iter().find_map(|s| why_of(s)).unwrap_or("").to_string();
@@ -399,7 +406,8 @@ fn item(body: &str) -> Option<Line> {
     let picked = rest.iter().find_map(|s| picked_of(s)).map(|p| p.trim_start_matches("option ").trim_start_matches("Option ").trim().to_string()).unwrap_or_default();
     let way = rest.iter().find_map(|s| way_of(s)).map(|w| w.trim().trim_matches('"').trim().to_string()).unwrap_or_default();
     let from_loop = rest.iter().find_map(|s| loop_of(s)).unwrap_or_default();
-    (!title.is_empty()).then_some(Line::Item { kind, title, see, done_when, why, follows, picked, way, from_loop })
+    let checks = rest.iter().find_map(|s| checks_of(s)).unwrap_or_default();
+    (!title.is_empty()).then_some(Line::Item { kind, title, see, done_when, why, follows, picked, way, from_loop, checks })
 }
 
 /// "#12 | B | feature | <title> | you'll see: … | done when: … | by: me" (#543): what follows option B of item 12. Its

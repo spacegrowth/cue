@@ -378,6 +378,7 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 /* How a finishing item lands, as worked out at its done (#1333): a quiet line, its label as Done's. */
 .dkn-iblands { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .dkn-iblands b { font-weight: 600; margin-right: 4px; color: var(--ink); }
+.dkn-ibagain { margin-top: 2px; }
 /* What its session is doing now, in its own words (#1350): the same quiet line, its label as How it lands'. */
 .dkn-ibnow { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .dkn-ibnow b { font-weight: 600; margin-right: 4px; color: var(--ink); }

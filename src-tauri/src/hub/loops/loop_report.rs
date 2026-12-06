@@ -26,7 +26,8 @@ impl Hub {
             Err(why) => return self.loop_stop_as(run, "error", &why),
         };
         let head = crate::changes::loops::branch_and_head(&run.cwd).1;
-        let mut text = report_message(&run, &found, failed.then_some(checked), short(&head));
+        let held = self.loop_failed_again(&run, &desk);
+        let mut text = report_message(&run, &found, &held, failed.then_some(checked), short(&head));
         if let Some(c) = changed {
             text.push_str(&format!("\n\nWhile it ran: {c} It was told to change nothing, so this may be another session's work in {}.", run.cwd));
         }
@@ -48,7 +49,8 @@ impl Hub {
         let told = match self.loop_desk(&run) {
             Err(why) => format!("Couldn't tell the Desk lead: {why}"),
             Ok(desk) => {
-                let text = stopped_message(&run, &found);
+                let held = self.loop_failed_again(&run, &desk);
+                let text = stopped_message(&run, &found, &held);
                 match crate::desk::hub::lead::desk_send_cue(self, &desk, &text, crate::sessions::Kind::Question) {
                     Ok(_) if found.is_empty() => "Told the Desk lead it stopped before finding anything.".to_string(),
                     Ok(_) => format!("Told the Desk lead what it found by then: {} problem{}.", found.len(), plural(found.len() as u32)),
@@ -63,6 +65,39 @@ impl Hub {
             self.loop_save(&run);
         }
         self.loops_changed();
+    }
+
+    /// Each check a problem of run `run` breaks that an open item of Desk `desk` holds already (#1404): Cue, not the
+    /// lead, puts it on that item as "failed again" (once per run), however the run worded it. Each as (check, item
+    /// id, its title), for the lead's message to say it's there.
+    fn loop_failed_again(&self, run: &Run, desk: &str) -> Vec<Held> {
+        use crate::desk::one_cause;
+        let mut checks: Vec<String> = vec![];
+        for (c, _) in super::loop_checks::run_found(run) {
+            if c != super::loop_checks::NEW && !checks.contains(&c) {
+                checks.push(c);
+            }
+        }
+        if checks.is_empty() {
+            return vec![];
+        }
+        let now = now_ms();
+        let (fx, held) = self.write(|st| {
+            let mut fx = crate::desk::hub::core::desk::Effects::default();
+            let mut held = vec![];
+            for c in &checks {
+                let Some(id) = one_cause::holder(&st.desk.items, desk, std::slice::from_ref(c)).map(|i| i.id.clone()) else { continue };
+                let Some(it) = st.desk.item_mut(&id) else { continue };
+                if one_cause::failed_again(it, &run.id, c, now) {
+                    it.updated = crate::desk::hub::core::desk::secs(now);
+                    fx.items.push(id.clone());
+                }
+                held.push((c.clone(), id, it.title.clone()));
+            }
+            (fx, held)
+        });
+        self.desk_done(fx);
+        held
     }
 
     /// A run that only reports ends, finished, for `why`: nothing waits on you, nothing is committed.
@@ -194,17 +229,20 @@ pub(super) fn said_since(path: &str, at: u64) -> String {
 
 /// What the Desk lead is told when a report-only run stopped at its limit: what it found by then (`found`), marked
 /// as stopped early, or that it found nothing before it stopped: so a cut-off sweep is never taken for a clean one.
-pub(super) fn stopped_message(run: &Run, found: &[String]) -> String {
+pub(super) fn stopped_message(run: &Run, found: &[String], held: &[Held]) -> String {
     let limit = if run.stop == "spend" { "spend" } else { "time" };
     let mut text = format!("{} It stopped early at its {limit} limit ({}).", header(run), run.why.trim_end_matches('.'));
     if found.is_empty() {
         text.push_str(" It hadn't written a FOUND line by then, so nothing it was asked to test is known to pass or fail.");
     } else {
         text.push_str(&format!(" These are the problems it found by then, not a full pass{}. Add, update or drop items as you see fit; it doesn't fix them.{}\n\n", how_bad(found), loop_tag(run)));
-        text.push_str(&found_under_checks(run, found));
+        text.push_str(&found_under_checks(run, found, held));
     }
     text
 }
+
+/// A check of a run's problems that an open item holds (#1404): (check, item id, its title).
+pub(super) type Held = (String, String, String);
 
 /// `[From loop <name>, run <id>]`: which loop, and which run of it, so the lead can say where an item came from.
 fn header(run: &Run) -> String {
@@ -215,7 +253,9 @@ fn header(run: &Run) -> String {
 
 /// What links an item the lead files from run `run` back to it (#1013 with the loop tag on items).
 fn loop_tag(run: &Run) -> String {
-    format!(" On each ITEM line you file for one of them, add `| loop: {}`, so its item links back to this loop. Each such item starts as \"find the cause\": title it \"Find why <the problem>\", and its holder makes the fault happen on purpose and shows why before anything is fixed (Cue words it so if you don't); a problem's guess is the tester's guess, not the fix to brief. When you tell the user, use each problem's short line and how bad it is; the details under it are for the items.", run.id)
+    // With a checks page (#1404): the item keeps the checks it covers, so a later run's failure of one finds it.
+    let checks = if run.checks.is_empty() { "" } else { " Add `| check: <the problem's check>` too: one cause is one item, so one cause behind several checks is one ITEM line naming them all (`check: a, b`); a problem under \"new\" gets none. A check an open item already holds goes onto that item, never a second one." };
+    format!(" On each ITEM line you file for one of them, add `| loop: {}`, so its item links back to this loop.{checks} Each such item starts as \"find the cause\": title it \"Find why <the problem>\", and its holder makes the fault happen on purpose and shows why before anything is fixed (Cue words it so if you don't); a problem's guess is the tester's guess, not the fix to brief. When you tell the user, use each problem's short line and how bad it is; the details under it are for the items.", run.id)
 }
 
 impl Hub {
@@ -322,8 +362,9 @@ fn found_list(found: &[String]) -> String {
 }
 
 /// `found` as the Desk lead reads it for run `run`: with no checks page, `found_list`; with one (#1402), each problem
-/// under its check's name, in the page's order, then those under "new" (a name the page doesn't have, or none).
-fn found_under_checks(run: &Run, found: &[String]) -> String {
+/// under its check's name, in the page's order, then those under "new" (a name the page doesn't have, or none). A
+/// check an open item holds (`held`, #1404) says which: Cue put it there, so the lead files nothing for it.
+fn found_under_checks(run: &Run, found: &[String], held: &[Held]) -> String {
     use super::loop_checks::{check_of, read, NEW};
     if run.checks.is_empty() {
         return found_list(found);
@@ -347,19 +388,20 @@ fn found_under_checks(run: &Run, found: &[String]) -> String {
     groups.sort_by_key(|(c, _)| rank(c));
     let mut text = note;
     for (check, list) in groups {
-        text.push_str(&format!("\n\n**{check}**\n{}", found_list(&list)));
+        let on = held.iter().find(|(c, _, _)| *c == check).map(|(_, id, title)| format!(" · failed again: already #{id} ({title}), and Cue noted it there; file nothing for it")).unwrap_or_default();
+        text.push_str(&format!("\n\n**{check}**{on}\n{}", found_list(&list)));
     }
     text
 }
 
 /// What the Desk lead is told: which loop, what it found, and (its check failed) the failing tests, the end of the
 /// output and the HEAD it ran on.
-pub(super) fn report_message(run: &Run, found: &[String], failed: Option<&crate::loop_check::Checked>, head: &str) -> String {
+pub(super) fn report_message(run: &Run, found: &[String], held: &[Held], failed: Option<&crate::loop_check::Checked>, head: &str) -> String {
     let what = if found.is_empty() { "Its check failed".to_string() } else { format!("It found {}{}", plural_n(found.len(), "problem"), how_bad(found)) };
     let mut text = format!("{} {what}. Add, update or drop items as you see fit; it doesn't fix them.{}", header(run), loop_tag(run));
     if !found.is_empty() {
         text.push_str("\n\n");
-        text.push_str(&found_under_checks(run, found));
+        text.push_str(&found_under_checks(run, found, held));
     }
     if let Some(c) = failed {
         let exit = c.exit.map_or("it was ended".to_string(), |e| format!("exit {e}"));
@@ -413,20 +455,26 @@ mod tests {
             "low | Long ones are slow | check: send-long".to_string(),
         ];
         let run = Run { id: "r7".into(), goal: "Sweep".into(), report: true, cwd: cwd.clone(), checks: "checks.md".into(), ..Default::default() };
-        let text = report_message(&run, &found, None, "");
+        let text = report_message(&run, &found, &[], None, "");
         let page = dir.join("checks.md").display().to_string();
         let want = format!("Each problem is under the check it breaks, from the checks page {page}; those under \"new\" match no check on it, and may be checks to add.\n\n**send-long**\n- Long messages are never read (high)\n  where: send log · guess: x\n- Long ones are slow (low)\n\n**lead-chat**\n- A reply shows twice (medium)\n\n**new**\n- Search drops a letter (low)\n  where: board");
         assert!(text.ends_with(&want), "{text}");
+        // It's told to name each item's checks, one item per cause (#1404).
+        assert!(text.contains("Add `| check: <the problem's check>` too") && text.contains("`check: a, b`"), "{text}");
+        // A check an open item holds says so: Cue noted it there, nothing to file (#1404).
+        let held = vec![("send-long".to_string(), "12".to_string(), "Find why long sends are lost".to_string())];
+        let text = report_message(&run, &found, &held, None, "");
+        assert!(text.contains("**send-long** · failed again: already #12 (Find why long sends are lost), and Cue noted it there; file nothing for it\n- Long messages are never read (high)") && text.contains("\n\n**lead-chat**\n- A reply"), "{text}");
         // Its lead is told the page and its names, and to name a check on each line.
         let first = first_message(&run);
         assert!(first.contains("| check: <its check's name on the checks page, or new>") && first.contains("one of: send-long, lead-chat."), "{first}");
         // A page that's gone: every problem is new, and the lead is told why.
         let gone = Run { checks: "gone.md".into(), ..run.clone() };
-        let text = report_message(&gone, &found[..1], None, "");
+        let text = report_message(&gone, &found[..1], &[], None, "");
         assert!(text.contains("but Cue couldn't read it") && text.ends_with("**new**\n- Search drops a letter (low)\n  where: board"), "{text}");
         // No page: as before.
         let none = Run { checks: String::new(), ..run };
-        assert!(report_message(&none, &found[..1], None, "").ends_with("\n\n- Search drops a letter (low)\n  where: board · check: search"));
+        assert!(report_message(&none, &found[..1], &[], None, "").ends_with("\n\n- Search drops a letter (low)\n  where: board · check: search"));
         assert!(!first_message(&none).contains("check:"));
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -454,9 +502,9 @@ mod tests {
     #[test]
     fn a_stopped_runs_message_names_the_run_and_its_limit_with_or_without_found_lines() {
         let run = Run { id: "r42".into(), goal: "Sweep\nmore".into(), stop: "spend".into(), why: "It used its $2 before the check passed.".into(), ..Default::default() };
-        let with = stopped_message(&run, &["a".into(), "b".into()]);
+        let with = stopped_message(&run, &["a".into(), "b".into()], &[]);
         assert_eq!(with, "[From loop Sweep, run r42] It stopped early at its spend limit (It used its $2 before the check passed). These are the problems it found by then, not a full pass. Add, update or drop items as you see fit; it doesn't fix them. On each ITEM line you file for one of them, add `| loop: r42`, so its item links back to this loop. Each such item starts as \"find the cause\": title it \"Find why <the problem>\", and its holder makes the fault happen on purpose and shows why before anything is fixed (Cue words it so if you don't); a problem's guess is the tester's guess, not the fix to brief. When you tell the user, use each problem's short line and how bad it is; the details under it are for the items.\n\n- a\n- b");
-        let none = stopped_message(&Run { stop: "time".into(), why: "Ran 60 minutes, its time limit.".into(), ..run }, &[]);
+        let none = stopped_message(&Run { stop: "time".into(), why: "Ran 60 minutes, its time limit.".into(), ..run }, &[], &[]);
         assert_eq!(none, "[From loop Sweep, run r42] It stopped early at its time limit (Ran 60 minutes, its time limit). It hadn't written a FOUND line by then, so nothing it was asked to test is known to pass or fail.");
     }
 }
