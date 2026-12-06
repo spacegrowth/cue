@@ -564,7 +564,7 @@ impl Hub {
         if self.finish_folder_taken(id, (&project, &way), &top, &head, cue.is_some()) {
             return;
         }
-        if self.finish_on_main(id, (&project, &way), &top, &head, cue.is_some()) {
+        if self.finish_on_main(id, (&project, &way), &top, &head) {
             return;
         }
         // Landed in the add-on of the Cue it's built into (another repository the app builds from, #1063): waits for
@@ -578,17 +578,17 @@ impl Hub {
         self.finish_queue_or_check(id, top, head, cue.is_some(), now);
     }
 
-    /// Item `id` on main at `top` (`head`; `cue`: this Cue's source): pushed when its project pushes after each
-    /// landing, then its Desk's own steps after landing, waiting for Install now (#1264) or run now. True when it
-    /// stops there (waiting, or a step failed).
-    fn finish_on_main(&self, id: &str, (project, way): (&str, &str), top: &str, head: &str, cue: bool) -> bool {
+    /// Item `id` on main at `top` (`head`): pushed when its project pushes after each landing, then its Desk's own
+    /// steps after landing, waiting in its Desk's batch (#1264) or run now. True when it stops there (waiting, or a
+    /// step failed).
+    fn finish_on_main(&self, id: &str, (project, way): (&str, &str), top: &str, head: &str) -> bool {
         if top.is_empty() {
             return false;
         }
         // Pushed now when its project pushes after each landing (desk/hub/landing/pr.rs).
         self.desk_push_after(id, project, top);
-        // Its Desk's steps after landing wait for Install now (#1264): under Waiting to install, run once for all.
-        if !cue && self.finish_steps_queue(id, project, way, top, head) {
+        // Its Desk's steps after landing wait in its batch (#1264), on the app's own source too, the app's after (#1337).
+        if self.finish_steps_queue(id, project, way, top, head) {
             return true;
         }
         // Else in order in the project's main folder, each stopped past its cap; the first that fails stops the rest,
@@ -717,7 +717,7 @@ impl Hub {
 
     /// Item `id` on main at `top` (`head`), its work changing nothing the app runs, or only the window's files (`cue`:
     /// this Cue's source): to check with no install, or back to its holder when its window doesn't load. True when so.
-    fn finish_in_place(&self, id: &str, top: &str, head: &str, cue: bool) -> bool {
+    pub(crate) fn finish_in_place(&self, id: &str, top: &str, head: &str, cue: bool) -> bool {
         // Its own work changed nothing the app runs (mocks, notes, plans, tests): to check now, no install, whatever
         // else on the main line waits for one (#408).
         if cue && self.runs_nothing(id, top) {

@@ -170,8 +170,9 @@ impl Hub {
     /// now does; with none, main's tip is installed as the lead's. What the lead is told: Ok when one started, Err when
     /// not (one under way, nothing to install from).
     pub(crate) fn desk_lead_install(&self, desk: &str) -> Result<String, String> {
-        // A Desk whose own steps after landing wait to install (#1264): they run now, for every item waiting.
-        if let Some(said) = self.desk_steps_now(desk) {
+        // The Desk's batch (#1264, #1337): its own steps after landing and the app's build, install and restart run
+        // now, for every item of it waiting.
+        if let Some(said) = self.desk_batch_now(desk, true) {
             return said;
         }
         let inst = self.installer();
@@ -206,7 +207,7 @@ impl Hub {
 
     /// `desk_lead_install`'s items `queued` (waiting for an install) sent to install now, as Install now does; what the
     /// lead is told says how that went.
-    fn lead_install_queued(&self, queued: &[String], now: u64) -> Result<String, String> {
+    pub(crate) fn lead_install_queued(&self, queued: &[String], now: u64) -> Result<String, String> {
         for id in queued {
             self.finish_set(id, |i| {
                 if let Some(f) = i.finish.as_mut() {
@@ -221,7 +222,7 @@ impl Hub {
             let fins: Vec<&crate::desk::Finish> = queued.iter().filter_map(|id| st.desk.item(id)).filter_map(|i| i.finish.as_ref()).collect();
             (
                 fins.iter().any(|f| installing(&f.step)),
-                fins.iter().any(|f| f.step == "queued" && f.wait == crate::desk::hub::landing::install::AFTER_THIS_INSTALL),
+                fins.iter().any(|f| f.step == "queued" && f.wait == crate::desk::hub::landing::steps_queue::AFTER_THIS_INSTALL),
                 fins.iter().any(|f| stopped_install(&f.step)),
             )
         });
