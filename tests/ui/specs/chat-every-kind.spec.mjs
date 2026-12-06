@@ -39,23 +39,31 @@ test("the hub's kinds are read: more than a handful, the notice among them", asy
   expect(KINDS).toContain("notice");
 });
 
-for (const [screen, sid, open, inChat] of [
-  ["the lead's chat", "lead", async (page) => openDesk(page), (page) => page.locator(".dk-chat")],
-  ["a Desk session's chat", "site", async (page) => { await openDesk(page); await page.evaluate(() => deskShow({ kind: "chat", sid: "site" })); }, (page) => page.locator('.dk-right [data-desk-chat="site"]')],
-  ["an item's page", "host", async (page) => { await openDesk(page); await page.locator('.dkn-items [data-desk-item="d5"]').first().click(); }, (page) => page.locator('.dk-right [data-desk-chat="host"]')],
-]) {
-  test(`${screen}: no kind of Cue's message shows in the chat, each is in Activity`, async ({ page, cue }) => {
-    await cue.open("desk");
-    await everyKind(cue, sid);
-    await open(page);
-    const chat = inChat(page);
-    await expect(chat.locator(".cv-agent", { hasText: "Working on it." })).toHaveCount(1);
-    const lead = sid === "lead";
-    for (const k of ALL) if (lead || !BAND_KINDS.has(k)) await expect(chat, `kind ${k}`).not.toContainText(mark(k));
-    const act = await activityWords(page, sid);
-    for (const k of ALL) if (lead || !BAND_KINDS.has(k)) expect(act, `kind ${k} in Activity`).toContain(mark(k));
-  });
+/** Session `sid`'s Desk chat, opened by `open`, found by `inChat`: none of the kinds' words in it, each in its Activity.
+ *  Each screen's test is written out by its title, so docs/rules/README.md can name it (tests/rules.test.js). */
+async function noKindInDeskChat(page, cue, sid, open, inChat) {
+  await cue.open("desk");
+  await everyKind(cue, sid);
+  await open(page);
+  const chat = inChat(page);
+  await expect(chat.locator(".cv-agent", { hasText: "Working on it." })).toHaveCount(1);
+  const lead = sid === "lead";
+  for (const k of ALL) if (lead || !BAND_KINDS.has(k)) await expect(chat, `kind ${k}`).not.toContainText(mark(k));
+  const act = await activityWords(page, sid);
+  for (const k of ALL) if (lead || !BAND_KINDS.has(k)) expect(act, `kind ${k} in Activity`).toContain(mark(k));
 }
+
+test("the lead's chat: no kind of Cue's message shows in the chat, each is in Activity", async ({ page, cue }) => {
+  await noKindInDeskChat(page, cue, "lead", (page) => openDesk(page), (page) => page.locator(".dk-chat"));
+});
+
+test("a Desk session's chat: no kind of Cue's message shows in the chat, each is in Activity", async ({ page, cue }) => {
+  await noKindInDeskChat(page, cue, "site", async (page) => { await openDesk(page); await page.evaluate(() => deskShow({ kind: "chat", sid: "site" })); }, (page) => page.locator('.dk-right [data-desk-chat="site"]'));
+});
+
+test("an item's page: no kind of Cue's message shows in the chat, each is in Activity", async ({ page, cue }) => {
+  await noKindInDeskChat(page, cue, "host", async (page) => { await openDesk(page); await page.locator('.dkn-items [data-desk-item="d5"]').first().click(); }, (page) => page.locator('.dk-right [data-desk-chat="host"]'));
+});
 
 test("the Board's chat: no kind of Cue's message shows in the chat, each is in its Activity tab", async ({ page, cue }) => {
   await cue.open("desk");
