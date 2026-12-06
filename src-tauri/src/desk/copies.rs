@@ -75,8 +75,9 @@ impl ItemTree {
     }
 }
 
-/// What every holder working on Cue's own source is told of its code check (#1427), here or on another machine.
-pub(crate) const CODE_CHECK_LINE: &str = " Before you say DONE, run Cue's code check and fix what it finds: cd src-tauri && cargo run -q -p xtask -- check (file and function sizes, the code inventory). Work that fails it comes back to you from landing.";
+/// What every holder working on Cue's own source is told of the Desk's landing check (#1427, #1434), here or on
+/// another machine.
+pub(crate) const CODE_CHECK_LINE: &str = " Before you say DONE, run the Desk's landing check and fix what it finds: node scripts/check-window.mjs . (the window loads), node tests/html_escape.test.js (no value unescaped in the window's HTML) and cd src-tauri && cargo run -q -p xtask -- check (file and function sizes, the code inventory). Cue runs the same on your work at DONE: what fails comes straight back to you.";
 
 /// An item's work on another machine (#500, docs/desk-remote-items-plan.md).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]

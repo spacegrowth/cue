@@ -30,9 +30,10 @@ description: How a session given a Desk item works in this repo - where its file
 - Never push, tag or release without the owner's go-ahead; Cue holds those for them.
 
 ## Before you say DONE
-- Run `tests/run.sh card` (the tests for what you changed) and Cue's code check, here or on another machine:
-  `cd src-tauri && cargo run -q -p xtask -- check`. Every landing runs that check (file and function size limits, the
-  code inventory); work that fails it comes back to you. Card runs it too when you changed Rust or the window.
+- Run `tests/run.sh card` (the tests for what you changed) and the Desk's landing check, here or on another machine:
+  `node scripts/check-window.mjs .`, `node tests/html_escape.test.js` and `cd src-tauri && cargo run -q -p xtask -- check`
+  (file and function size limits, the code inventory). Cue runs the same on your copy when you say DONE, and any
+  failure comes straight back to you. Card runs the code check too when you changed Rust or the window.
 - Over a limit: split the file or function along its seams, behaviour unchanged; never raise the limit. Inventory out
   of date: `scripts/inventory.sh <the files you changed>`.
 

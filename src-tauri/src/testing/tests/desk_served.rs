@@ -102,20 +102,18 @@ fn an_item_that_changed_only_the_windows_files_is_served_in_place_and_to_check_w
     assert!(fake.started().is_empty(), "no build, no restart");
 }
 
-/// An item whose window doesn't load at its commit (here desk.js isn't even JavaScript): not served, no install
-/// queued, and back to its holder saying why.
+/// An item whose window doesn't load in its copy (here desk.js isn't even JavaScript): caught at its DONE (#1434),
+/// before the landing line, and straight back to its holder, at work again, saying why. Not served, nor installed.
 #[test]
 fn an_item_whose_window_doesnt_load_is_not_served_and_goes_back_to_its_holder() {
     let w = World::new();
     let (fake, _, project, id) = done_since_running_with(&w, &["ui/desk.js"], true, false);
     let shown = item(&w, &project, "Header jumps");
-    let broken = "The window doesn't load at this commit, so it wasn't installed or served";
-    assert_eq!((shown["state"].as_str(), shown["latest"].as_str(), shown["finish"]["step"].as_str()), (Some("finishing"), Some(broken), Some("failed")), "{shown}");
-    assert_eq!(shown["stopped"], true, "the Desk lead's to settle, not yours (#483): {shown}");
-    assert!(shown["finish"]["log"].as_str().unwrap_or("").contains("doesn't parse: ui/desk.js"), "{shown}");
+    assert_eq!(shown["state"].as_str(), Some("working"), "{shown}");
     let h = shown["holder"]["sid"].as_str().unwrap().to_string();
     let sent = sent_to(&w, &h);
-    assert!(sent.iter().any(|t| t.contains(&format!("isn't done: {broken}")) && t.contains("doesn't parse: ui/desk.js") && t.contains(&format!("DONE: #{id}"))), "{sent:?}");
+    let back = "isn't done: Its check failed at \"Window loads\"";
+    assert!(sent.iter().any(|t| t.contains(back) && t.contains("in its copy") && t.contains(&format!("DONE: #{id}"))), "{sent:?}");
     assert!(w.window.heard("ui-reload").is_empty(), "nothing served");
     assert!(!crate::server::cue_dir().join("live/current.json").exists());
     w.advance(30 * 60_000);
