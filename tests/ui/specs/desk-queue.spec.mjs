@@ -62,8 +62,9 @@ test("the order holds with Done today opened, groups emptied, and after a restar
   await cue.change((st) => { for (const i of st.desk.projects.find((d) => d.project === "cue").items) if (i.id === "d1") { i.state = "working"; delete i.ask; } });
   await expect(page.locator('.dk-items [data-desk2b-group="you"] > span:not(.dkn-fa)')).toHaveText("1");
   await expect.poll(() => heads(page)).toEqual(ORDER);
+  // d2 back at work with the lead, which is asking you something: open, nobody at it now (#1444).
   await cue.change((st) => { for (const i of st.desk.projects.find((d) => d.project === "cue").items) if (i.id === "d2") { i.state = "working"; delete i.finish; } });
-  await expect.poll(() => heads(page)).toEqual(["working", "next", "parked", "done"]);
+  await expect.poll(() => heads(page)).toEqual(["working", "idle", "next", "parked", "done"]);
   await cue.change((st) => { for (const i of st.desk.projects.find((d) => d.project === "cue").items) if (i.state === "working") i.state = "done"; });
   await expect.poll(() => heads(page)).toEqual(["next", "parked", "done"]);
   // Nothing parked: Parked goes too.

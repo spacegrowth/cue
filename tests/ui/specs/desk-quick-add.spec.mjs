@@ -829,12 +829,11 @@ test("an interrupted assignment needs resume while a dependency stays queued", a
   });
   const rows = page.locator(".dkn-items");
   await backToLead(page);
-  // B2 (#666): still under WORKING, after what's at work, saying so; what waits after it says so too.
-  expect(await groupOf(page, "d5")).toBe("WORKING");
+  // Under NOT AT WORK (#1444), right after what's at work, saying so; what waits after it says so too.
+  expect(await groupOf(page, "d5")).toBe("NOT AT WORK");
   await expect(fullOf(page, "d5")).toHaveText("Stopped before it was done");
-  expect(await listOrder(page)).toEqual(expect.arrayContaining(["# WORKING", "d3", "d5"]));
   const o = await listOrder(page);
-  expect(o.indexOf("d5")).toBe(o.indexOf("d3") + 1);
+  expect(o.slice(o.indexOf("# WORKING"), o.indexOf("# WORKING") + 4)).toEqual(["# WORKING", "d3", "# NOT AT WORK", "d5"]);
   await expect(statusOf(page, "d4")).toHaveText("After #d5");
   await rows.locator('[data-desk-item="d5"]').click();
   await openMore(pane);
@@ -1004,10 +1003,10 @@ test("written about an item ready to check, it's sent back with your words: off 
   // The box emptied, the item's page still open.
   await expect(page.locator(".dk-right .foot:not(.held) .composer textarea")).toHaveValue("");
   await itemShown(page, "d2");
-  // Off Waiting on you: in Working.
+  // Off Waiting on you: back with its holder, the lead, which is asking you something: open, nobody at it now (#1444).
   await backToLead(page);
-  await expect.poll(() => groupOf(page, "d2")).toBe("WORKING");
-  await expect.poll(() => listOrder(page)).toEqual(["# WORKING", "d3", "d2", "d5", "# WAITING ON YOU", "d1", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
+  await expect.poll(() => groupOf(page, "d2")).toBe("NOT AT WORK");
+  await expect.poll(() => listOrder(page)).toEqual(["# WORKING", "d3", "d5", "# NOT AT WORK", "d2", "# WAITING ON YOU", "d1", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
   // One that doesn't go: the item stays open. (Its red line with why and Send again was on the deleted Thread.)
   await page.locator('[data-desk-item="d1"]').click();
   await cue.change((st) => { st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d1").state = "to_check"; });

@@ -474,6 +474,8 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 .dkn-gdot { width: 7px; height: 7px; border-radius: 50%; flex: none; align-self: center; background: var(--muted); }
 .dkn-band.dkn-b-blocked .dkn-gdot { background: var(--deny); }
 .dkn-band.dkn-b-working .dkn-gdot { background: var(--accent); }
+/* Landing (#1444): the amber its rows' finishing icon has; Not at work keeps the muted dot. */
+.dkn-band.dkn-b-landing .dkn-gdot { background: var(--amber); }
 .dkn-band.dkn-b-blocked .dkn-gh { color: var(--deny); }
 /* Its rows keep the pink when you point at one or open it (#802): a thin outline in the band's red marks the one
    under the pointer, a thicker one the open one; text and steps keep their colours (the selected-row rules above

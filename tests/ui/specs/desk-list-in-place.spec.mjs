@@ -61,10 +61,11 @@ for (const engine of ["with moveBefore", "without moveBefore"]) {
     await expect(page.locator('.dk-items .dk-it[data-desk-item="d20"]')).toHaveCount(1);
     await settle(page);
 
-    // Dropped is gone; the new one is Up next; d4 moved to Working as the same element.
+    // Dropped is gone; the new one is Up next; d4 moved into the card: open, its session at another item, so under Not
+    // at work (#1444).
     await expect(page.locator('.dk-items .dk-it[data-desk-item="d6"]')).toHaveCount(0);
     expect(await groupOf(page, "d20")).toBe("UP NEXT");
-    expect(await groupOf(page, "d4")).toBe("WORKING");
+    expect(await groupOf(page, "d4")).toBe("NOT AT WORK");
     const k = await kept(page, ".dk-items .dk-it[data-desk-item]", "deskItem", ["d1", "d2", "d3", "d5", "d4"]);
     // The rows that didn't change: the same elements, nothing inside them touched.
     for (const id of ["d1", "d2", "d3", "d5"]) expect(k[id], `row ${id}`).toEqual({ same: true, touched: false });
