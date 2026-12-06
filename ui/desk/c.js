@@ -700,7 +700,14 @@ async function deskCInstallGo(project) {
   // Kept on a yes till the Desk shows the install going (deskCInstallRun lets it go then): let go at the reply, a draw
   // between the reply and the Desk's next word showed Install now again for a moment (#966).
   try { await invoke("desk_install_now", { project }); }
-  catch (err) { deskCInstalling = ""; toast(`Didn't start: ${err}`, 6000); }
+  catch (err) { deskCInstalling = ""; toast(`Didn't start: ${err}`, 6000); renderMain(); return; }
+  // Then the Desk's own word, read now, says whether it's going (#1379). Waiting for a state that showed it going
+  // hid Install now for good when the next one didn't (the install over already, or the item moved on meanwhile).
+  try {
+    const s = await fetchState();
+    if (deskCInstalling === project) deskCInstalling = "";
+    setState(s);
+  } catch (e) { console.error(e); }
   renderMain();
 }
 /** Items: one line at its head (Items, Add an item…, Away, Pause; no tabs: every group is on screen); the white card
