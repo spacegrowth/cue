@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 365 |
 | Lock-graph edges | 72 |
 | Spawn sites | 104 |
-| External calls: fs / db / process / notify / login / socket | 693 / 480 / 84 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 694 / 481 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -584,7 +584,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (693)
+### fs (694)
 
 | In | Call | Times |
 |---|---|---|
@@ -702,6 +702,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/lands_on.rs::with_relay` | Path::exists | 1 |
 | `desk/hub/landing/lands_on.rs::with_relay` | create_dir_all | 1 |
 | `desk/hub/landing/left_over.rs::Hub::desk_left_over_copies` | Path::exists | 1 |
+| `desk/hub/landing/left_over.rs::Hub::desk_waiting_copies` | Path::exists | 1 |
 | `desk/hub/landing/main_line.rs::in_progress` | Path::exists | 1 |
 | `desk/hub/landing/main_line.rs::same_dir` | canonicalize | 2 |
 | `desk/hub/landing/named_copy.rs::cue_of_addon` | canonicalize | 2 |
@@ -1183,7 +1184,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (480)
+### db (481)
 
 | In | Call | Times |
 |---|---|---|
@@ -1411,6 +1412,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/view.rs::Hub::desk_moves_clear` | db::desk_moves_clear | 1 |
 | `desk/hub/core/view.rs::Hub::desk_moves_page` | db::desk_moves_page | 1 |
 | `desk/hub/landing/commit.rs::Hub::desk_change_sources` | db::ended_session | 1 |
+| `desk/hub/landing/left_over.rs::Hub::desk_waiting_copies` | db::desk_drop_kept | 1 |
 | `desk/hub/landing/remote_item.rs::Hub::remote_drop` | db::desk_put_item | 1 |
 | `desk/hub/landing/trees.rs::Hub::desk_tree_dropped` | db::desk_put_kept | 1 |
 | `desk/hub/landing/trees.rs::Hub::desk_tree_ready` | db::desk_drop_kept | 1 |

@@ -84,8 +84,9 @@ impl Hub {
         }
         let wanted = self.desk_trees_wanted(fx);
         if !wanted.is_empty() {
-            // Records left over from items gone hold no copy (#1414, left_over.rs).
+            // Records left over from items gone, and items waiting to start, hold no copy (#1414, left_over.rs).
             self.desk_left_over_copies();
+            self.desk_waiting_copies();
         }
         for (id, folder, to, at_once, in_place) in wanted {
             let Some(main) = tree_repo(&folder) else { continue };
@@ -421,6 +422,7 @@ impl Hub {
     /// doesn't hand it on left them waiting for good. Run by the finishing tick (~10 s), so one starts within a minute.
     pub(crate) fn desk_trees_catch_up(&self) {
         self.desk_left_over_copies();
+        self.desk_waiting_copies();
         self.desk_trees_line_up();
         let mut repos: Vec<String> = self.read(|st| st.desk.items.iter().filter(|i| in_line(i)).map(|i| i.tree_wait_repo.clone()).collect());
         repos.sort();
