@@ -60,7 +60,7 @@ pub(super) fn routed_there_with(w: &World, before: impl Fn(&World, &str, &Path))
 }
 
 /// The holder's work on its branch there, as it was told.
-fn works_there(there: &Path, id: &str, file: &str, text: &str, message: &str) {
+pub(super) fn works_there(there: &Path, id: &str, file: &str, text: &str, message: &str) {
     let branch = format!("desk/{id}");
     if git(there, &["branch", "--list", &branch]).trim().is_empty() {
         git(there, &["fetch", "-q", "origin"]);
@@ -72,7 +72,7 @@ fn works_there(there: &Path, id: &str, file: &str, text: &str, message: &str) {
 }
 
 /// The holder's DONE, naming its branch there and the last commit on it (#596).
-fn done_there(there: &Path, id: &str) -> String {
+pub(super) fn done_there(there: &Path, id: &str) -> String {
     let sha = git(there, &["rev-parse", &format!("desk/{id}")]).trim().to_string();
     format!("Fixed.\nDONE: #{id} | branch: desk/{id} | commit: {sha}")
 }

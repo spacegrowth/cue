@@ -209,6 +209,7 @@ impl Hub {
         for id in moved {
             self.remote_drop(&id);
         }
+        self.read(|st| rebriefed_there(st, fx));
         let mut asked = self.read(|st| remote_starts_of(st, &fx.items));
         let here = self.read(|st| crate::desk::hub::landing::lands_on::here_starts_of(st, fx));
         asked.extend(here.into_iter().map(|(id, project, folder, to)| (id, project, String::new(), folder, to)));
@@ -805,6 +806,23 @@ pub(crate) fn resync_of(st: &Store, sid: &str) -> Option<(String, String, String
         let held = it.state == "working" && it.holder.as_ref().is_some_and(|h| h.to() == sid) && holder_has(st, it);
         held.then(|| (it.project.clone(), r.machine.clone(), r.folder.clone()))
     })
+}
+
+/// Briefs in `fx` for items its holder already works on another machine (sent back or routed to it again, #1429):
+/// each one's folder and branch there added, as its first brief had them. Its copy here (`remote-<id>`) holds only
+/// what was fetched from there, so the brief names no folder of its own.
+fn rebriefed_there(st: &Store, fx: &mut Effects) {
+    for it in fx.items.iter().filter_map(|id| st.desk.item(id)).filter(|i| i.state == "working" && holder_has(st, i)) {
+        let (Some(r), Some(h)) = (it.remote.as_ref(), it.holder.as_ref()) else { continue };
+        let line = remote_line(r, &it.id, None);
+        // The item's brief (crate::desk::handed_words), whatever kind it went as: a reopen's goes as a note.
+        let marker = crate::desk::brief_marker(&it.id);
+        let brief = fx.sends.iter_mut().find(|(to, text, _)| to == h.to() && text.contains(&marker));
+        if let Some((_, text, _)) = brief.filter(|(_, text, _)| !text.contains(&line)) {
+            text.push('\n');
+            text.push_str(&line);
+        }
+    }
 }
 
 fn holder_has(st: &Store, it: &DeskItem) -> bool {

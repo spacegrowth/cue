@@ -265,6 +265,21 @@ fn pick_words(id: &str) -> String {
     )
 }
 
+/// Words only item `id`'s brief (`handed_words`) has, so a brief can be found among what goes out (#1429).
+pub(crate) fn brief_marker(id: &str) -> String {
+    format!("Fixes and next steps for it stay in #{id}:")
+}
+
+/// Where `it`'s brief says it works: its copy here, if it has one of its own. Worked on another machine (#1429), its
+/// copy here (`remote-<id>`) only holds what was fetched from there to land, never its holder's folder: its folder and
+/// branch there are added as the brief goes (remote_item.rs `desk_remote_starts`), once its holder is known to be there.
+fn own_copy_words(it: &DeskItem, tests: &str) -> String {
+    match it.tree.as_ref().filter(|t| !crate::desk::hub::landing::remote_item::is_remote_copy(t, &it.id)) {
+        Some(t) => format!("\n{}", crate::hub::tree_line(t, tests)),
+        None => String::new(),
+    }
+}
+
 /// What the session holding `it` is told when it's handed the item. `rule`: its Desk's Ask me before line
 /// (one_way::ask_first; "" when nothing's set), so every session that works on the Desk has it.
 pub fn handed_words(it: &DeskItem, why: &str, rule: &str) -> String {
@@ -291,10 +306,11 @@ pub fn handed_words(it: &DeskItem, why: &str, rule: &str) -> String {
         out.push_str(&format!("\nWhy you: {}", why.trim()));
     }
     out.push_str(&format!(
-        "\nFixes and next steps for it stay in #{0}: do them, or say them in your reply; don't add new items for them. \
+        "\n{1} do them, or say them in your reply; don't add new items for them. \
          Add one only for something truly separate, with why in one line: \
          ITEM: <bug|feature|task> | <title> | you'll see: <…> | done when: <…> | why: <how it's separate from #{0}>",
-        it.id
+        it.id,
+        brief_marker(&it.id)
     ));
     out.push_str(
         "\nWrite DECIDED: only for a product choice the owner may want to undo (how it looks or behaves, what's left out, a \
@@ -310,9 +326,7 @@ pub fn handed_words(it: &DeskItem, why: &str, rule: &str) -> String {
     out.push_str(&format!("\nSay DONE: #{} on a line of its own when it's done.", it.id));
     out.push_str(&format!("\n{}", check_words(&it.id)));
     out.push_str("\nTo ask the owner something (a pick, a yes or no, something only they can tell you), end your reply with that question as its last line, ending in \"?\".");
-    if let Some(t) = &it.tree {
-        out.push_str(&format!("\n{}", crate::hub::tree_line(t, tests)));
-    }
+    out.push_str(&own_copy_words(it, tests));
     if !rule.is_empty() {
         out.push_str(&format!("\n{}", rule.trim_start_matches("- ")));
     }
