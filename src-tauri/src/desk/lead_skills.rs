@@ -109,6 +109,14 @@ mod tests {
         assert!(whole().contains("LOOP: <project>") && !crate::desk::LEAD_SKILL.contains("LOOP: <project>"));
     }
 
+    /// The lead's words show in your chat (docs/rules rule 1, line 3), so on a routine notice of Cue's it writes none
+    /// (#1389: "Nothing to do." to each "Told:" and finish notice showed as messages of its own).
+    #[test]
+    fn the_lead_is_told_to_write_nothing_to_a_notice_that_needs_nothing() {
+        let core = crate::desk::LEAD_SKILL;
+        assert!(core.contains("end your turn without writing anything") && core.contains("never write \"Nothing to do.\""), "the rule is in the lead's core");
+    }
+
     #[test]
     fn the_plugin_is_written_once_and_again_only_when_it_changed() {
         let root = std::env::temp_dir().join(format!("cue-desk-skills-{}", std::process::id()));

@@ -116,6 +116,9 @@ pub enum HostedEvent {
     Compacting { done: bool },
     /// Its compacting ended without a summary (a `compact_result` other than "success"): the Desk hands it off.
     CompactFailed,
+    /// It ran one of its own commands (`/compact`) between turns, saying nothing: no turn and no reply (#1389). A
+    /// command you sent as a message is settled by it.
+    CommandRan { text: String },
     /// The plan's usage, as the status line reports it (`five_hour` / `seven_day`, each with
     /// `used_percentage` and `resets_at` in seconds): a hosted session has no status line to say it.
     Rates(Value),
