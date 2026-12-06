@@ -503,7 +503,7 @@ function unsentWhy(e) {
 }
 /** Your message `e` (the `n`th) in chatHtml's thread: your bubble, with how it went. */
 function chatYouHtml(c, e, n) {
-  const { it, s, page, original, sid } = c;
+  const { it, s, page, original, sid, ex, chat } = c;
   const how = lastSent && lastSent.sid === (s?.session_id || it?.session_id) && e.text.startsWith(lastSent.text) ? lastSent.via : "";
   // Queued in its agent ("queued via iTerm session"): it reads it at its next step. Sent another way: which.
   const queued = /^queued/.test(how), via = how && !queued ? ` · via ${esc(how)}` : "";
@@ -514,7 +514,7 @@ function chatYouHtml(c, e, n) {
   // Cue started it again for this, and it ended or never took it (#857): said plainly, the message kept.
   const m = e.unsent && e.no_wake ? { st: "failed", head: `${esc(msgTo(s) || "It")} didn't wake`, why: [noWakeWhy(e), "your message is kept here"].filter(Boolean).map(esc).join(" · "), acts: noWakeActs(sid, original[n].text) }
     : e.unsent ? { st: "failed", why: esc(unsentWhy(e)), acts: resend }
-    : e.pending ? typedQueued(s) || slowSending(sid, e) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }
+    : e.pending ? busyElsewhereLine(s, e, ex, chat, chatLeadWho(page) || msgTo(s)) || typedQueued(s) || slowSending(sid, e) || { st: "sending", note: Date.now() - e.at_ms > 30_000 ? "Sending… · Cue hasn't seen it take this yet" : "" }
     // Queued by how it went out, until Cue has seen it taken (mid-turn too, #990): then sent, while the turn goes on.
     : { st: queued && !(e.delivery || []).some((d) => /^taken: /.test(d.what || "")) && typedQueued(s) ? "queued" : "delivered", at: msgTaken(e) };
   // Sent now right after the one above, before it answered: the agent got both as one (sessions.rs note_with).

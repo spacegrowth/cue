@@ -114,6 +114,20 @@ function chatPromptOf(s) {
   const m = (s.thread || []).findLast((e) => e && e.role !== "agent" && same(e.text));
   return m && chatFrom(m) === "cue" ? "" : p;
 }
+/** Whether session `s` is mid-turn on work `chat` doesn't show (#1463): its turn began on nothing in thread `ex` (a
+ *  background step's finish, a teammate's report), or on a message of Cue's that this chat leaves for Activity (a Cue
+ *  notice to the lead; any of Cue's in the Desk's chats). The message that began it is the newest one taken after the
+ *  reply before the turn and by its start; with no reply before it, nothing is known: false. Compacting says so itself. */
+function chatBusyElsewhere(s, ex, chat) {
+  if (s?.state !== "working" || s.compacting_ms || !Array.isArray(ex)) return false;
+  const from = s.since_ms || 0;
+  const before = ex.reduce((m, e) => (e?.role === "agent" && e.at_ms < from ? Math.max(m, e.at_ms) : m), 0);
+  if (!before) return false;
+  const began = ex.findLast((e) => e && e.role !== "agent" && !e.pending && !e.unsent && !chatCueAnswer(e) && msgTaken(e) > before && msgTaken(e) <= from + 5000);
+  if (!began) return true;
+  const yours = chatFrom(began) === "you" || (typeof cueMsgOf === "function" && cueMsgOf(began.text)?.tag === "Your words");
+  return !yours && chatPlace(began, chat) === "activity";
+}
 /** The kind of Cue's message `e` (the hub's `kind`); a marked one saved before kinds is a "notice". "" for one that
  *  isn't Cue's. */
 const chatCueKind = (e) => (chatFrom(e) !== "cue" ? "" : e.role === "peer" ? "peer" : e.kind || "notice");

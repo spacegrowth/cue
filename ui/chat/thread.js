@@ -228,6 +228,15 @@ function msgLine(m) {
  *  `s` isn't busy. */
 // Compacting (Claude's own too, set off by the message, #1361): busy, and it reads it once that's done; never Send again.
 const typedQueued = (s) => (s?.compacting_ms ? { st: "queued", say: "<b>Compacting</b> · reads it after", typed: true, bare: true } : s?.state === "working" ? { st: "queued", say: "<b>Queued</b> · goes in when it's free", typed: true } : null);
+/** Your message `e`, on its way to session `s` while it's mid-turn on work this chat doesn't show (#1463, chat/who.js
+ *  chatBusyElsewhere, `ex` the chat's thread, `chat` which chat): delivered (all in its input) or queued, and `who` is
+ *  busy with something else. Its line, as
+ *  msgLine takes it; null when it isn't. Once that turn ends it reads as any other (typedQueued, slowSending). */
+function busyElsewhereLine(s, e, ex, chat, who) {
+  if (!chatBusyElsewhere(s, ex, chat)) return null;
+  const all = e?.step === "delivered" || !!e?.all_in, say = `${all ? "<b>Delivered</b>" : "<b>Queued</b>"} · ${esc(who || "It")} is busy with something else`;
+  return { st: all ? "sending" : "queued", note: say, say, bare: true };
+}
 /** A message drawn as the chat's "you" bubble with its one line under it: `inner` is the bubble (yourBubble's), `m`
  *  msgLine's, `after` anything under its line. Dashed on the panel till it's with them, filled once delivered, outlined
  *  red when it couldn't go. */
