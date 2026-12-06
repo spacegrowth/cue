@@ -117,6 +117,16 @@ mod tests {
         assert!(core.contains("end your turn without writing anything") && core.contains("never write \"Nothing to do.\""), "the rule is in the lead's core");
     }
 
+    /// A reply to a turn only Cue started goes to Activity (#1439): the lead reaches you from one with a TO YOU line,
+    /// which the window keeps in the chat (desk/runs.js DK_TO_YOU), so the core says how.
+    #[test]
+    fn the_lead_is_told_how_to_address_you_from_a_turn_cue_started() {
+        let core = crate::desk::LEAD_SKILL;
+        assert!(core.contains("TO YOU: <") && core.contains("goes to the Desk's Activity"), "the rule is in the lead's core");
+        let runs = include_str!("../../../ui/desk/runs.js");
+        assert!(runs.contains("const DK_TO_YOU = /^[-*+ ]*\\**TO YOU\\**\\s*:"), "the window keeps the line the core names");
+    }
+
     #[test]
     fn the_plugin_is_written_once_and_again_only_when_it_changed() {
         let root = std::env::temp_dir().join(format!("cue-desk-skills-{}", std::process::id()));

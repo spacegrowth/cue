@@ -5,6 +5,7 @@
 //! got to it are in `thread` and `delivery`, messages kept for later in `kept_message`, names in `names`,
 //! what the current turn is doing in `turn`, and your own marks on it (later, star, tell me) in `marks`.
 
+pub mod answers;
 mod bar;
 pub mod crew_log;
 mod cue_said;

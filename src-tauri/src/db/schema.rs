@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS exchanges (
   sent        TEXT NOT NULL DEFAULT '',    -- and how it did: sending, waiting, answered, failed
   why         TEXT NOT NULL DEFAULT '',    -- why it failed
   answered_ms INTEGER NOT NULL DEFAULT 0,  -- when it was answered
+  answers     TEXT NOT NULL DEFAULT '',    -- a turn's reply: who its turn answers, 'you' or 'cue' (#1439)
+  took        TEXT NOT NULL DEFAULT '[]',  -- and the moments of the messages that turn took in (JSON)
   PRIMARY KEY (session_id, at_ms, role)
 );
 
@@ -483,6 +485,13 @@ fn migrate_on(c: &Connection, version: i64) -> rusqlite::Result<()> {
             let _ = c.execute(&format!("ALTER TABLE exchanges ADD COLUMN {col}"), []);
         }
         c.pragma_update(None, "user_version", 16)?;
+    }
+    // Who a turn's reply answers and what its turn took in (#1439): the columns, so an older page of a chat keeps them.
+    if version < 17 {
+        for col in ["answers TEXT NOT NULL DEFAULT ''", "took TEXT NOT NULL DEFAULT '[]'"] {
+            let _ = c.execute(&format!("ALTER TABLE exchanges ADD COLUMN {col}"), []);
+        }
+        c.pragma_update(None, "user_version", 17)?;
     }
     Ok(())
 }

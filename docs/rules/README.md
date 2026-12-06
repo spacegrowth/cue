@@ -24,8 +24,10 @@ The rule (the full version is docs/cue-messages.md, "Where they show"):
    together with Cue's notices, after a Desk update, or after your message reached the lead late.
 2. Cue's own messages to the lead (notices, nudges, its answers to the lead's lines, saved changes with Undo) go to the
    Desk's Activity, never the chat.
-3. A turn Cue started (only Cue's messages in it): the lead's reply in words stays in the chat; a reply of only Desk
-   lines (ITEM, ROUTE, NOTE…) goes to Activity.
+3. A turn Cue started (only Cue's messages in it): the lead's whole reply goes to Activity, under the message it
+   answers; only what it addresses to you (a `TO YOU:` line, a line for you such as If you pick) shows in the chat too.
+   Which turn a reply answers is stamped on it by the hub as it is noted (`answers`, `took`: sessions/answers.rs,
+   #1439), never guessed. A reply saved before the stamp keeps the old way: words stay, Desk lines go.
 4. A notice that needs nothing from the lead (an item finished or landed, a clash back with its holder, Away turned
    off, a full run that passed, what you did yourself) never starts a turn of its own: it goes with the next notice
    that needs the lead. So line 3 never puts a filler reply ("Noted.") in the chat. Ready for your check is not one of
@@ -34,12 +36,18 @@ The rule (the full version is docs/cue-messages.md, "Where they show"):
 How it flipped: Cue's notices left the chat (#816, 24 Nov); settings' "Done … Undo" lines left it too (#1286, 2 Dec);
 then everything that wasn't a reply to you was hidden (#1338, 5 Dec), which hid some of the lead's answers to you; #1370
 (5 Dec) brought those back. Line 4 (#1400, 6 Dec): a clash or Away turning off, alone for five minutes, started a turn
-whose only reply was filler, which line 3 then kept in the chat.
+whose only reply was filler, which line 3 then kept in the chat. Line 3 (#1439, 6 Dec, option A picked on #1435): the
+lead's sentences about Cue's notices were more than half of its chat, so a reply to a Cue-only turn left the chat,
+and the hub, not the window, now says which turn a reply answers.
 
 Tests:
 - `tests/ui/specs/chat-rule.spec.mjs` · `the lead's chat: your words a bubble alone, the lead's reply, Cue's answer, nudge and notice only in Activity under Cue`
 - `tests/ui/specs/chat-rule.spec.mjs` · `a lead turn Cue started: a reply with words stays in the chat, one of only Desk lines goes to Activity; your turn stays`
 - `tests/ui/specs/chat-rule.spec.mjs` · `a lead reply to a Cue notice with a line for you stays in the chat, its line for you drawn, not raw`
+- `tests/ui/specs/chat-every-kind.spec.mjs` · `the lead's reply to a turn only Cue started: Activity's under the notice; only its TO YOU line is in the chat`
+- `tests/ui/specs/chat-every-kind.spec.mjs` · `a reply the hub stamped as answering you is the chat's, never Activity's, wherever it sits`
+- `tests/ui/specs/chat-every-kind.spec.mjs` · `the lead's chat: no kind of Cue's message shows in the chat, each is in Activity`
+- `src-tauri/src/testing/tests/sessions.rs` · `a_reply_is_stamped_with_who_its_turn_answers`
 - `tests/ui/specs/desk-lead-turns.spec.mjs` · `a reply to a message of yours that reached the lead late stays in the chat, though a Desk answer came with it`
 - `tests/ui/specs/desk-lead-turns.spec.mjs` · `a reply with a message of yours still waiting behind it stays in the chat`
 - `tests/ui/specs/desk-lead-ask.spec.mjs` · `a change saved at once shows Done with Undo in Activity, not the lead's chat, and Undo puts it back`

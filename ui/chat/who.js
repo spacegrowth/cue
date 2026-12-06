@@ -85,6 +85,15 @@ function chatLeadTurns(ex) {
   chatLeadMemo.set(ex, out);
   return out;
 }
+/** The messages reply `n` of thread `ex` took in, as the hub stamped it as it was noted (#1439, sessions/answers.rs:
+ *  `answers` and `took`, their moments), never guessed: their indexes, oldest first. null for a reply with no stamp
+ *  (saved before it), or whose messages aren't in `ex` (on an earlier page). */
+function chatTook(ex, n) {
+  const e = ex[n];
+  if (!e?.answers) return null;
+  const turn = (e.took || []).map((t) => ex.findIndex((x) => x.at_ms === t && x.role !== "agent")).filter((i) => i >= 0 && i < n);
+  return turn.length ? turn : null;
+}
 /** Whether reply `n` of thread `ex` answers a turn Cue started: its turn (chatTurnOf) is all Cue's, by the tags (a
  *  notice, a session's question, another Desk's band…). Such a turn goes to the lead's Activity whole, every reply in
  *  it with it; a turn with any message of yours stays in the chat. */

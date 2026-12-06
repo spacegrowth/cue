@@ -112,6 +112,15 @@ pub struct Exchange {
     /// the rest; they go after yours, a message of their own.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cue_parts: Vec<String>,
+    /// A turn's reply ("agent") only: who the turn it ends answers, stamped by the hub as it's noted (#1439,
+    /// sessions/answers.rs): "you" when what the turn took in holds any message of yours, "cue" when it was only
+    /// Cue's (a notice, a session's question, another Desk's message). Empty: from before the stamp, or no turn known.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub answers: String,
+    /// The same reply's turn: the moments (`at_ms`) of the messages it took in, oldest first, so the window puts a
+    /// reply to Cue under the very notice it answers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub took: Vec<u64>,
 }
 
 fn is_zero(n: &u64) -> bool {

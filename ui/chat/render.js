@@ -213,7 +213,8 @@ function dkTurnLeft(sid, ex, rows, t, lead) {
   // Its turn by its first reply (the thread's copy of what started it can be stamped a moment after the step feed's);
   // no reply yet, the newest messages.
   // The lead's, paired as it takes them (chat/who.js chatLeadTurns, #1338): a reply's own turn, or what it takes next.
-  const from = lead ? (replies.length ? chatLeadTurns(ex).at.get(replies[0])?.turn || [] : chatLeadTurns(ex).next) : chatTurnOf(ex, replies[0] ?? ex.length);
+  // A reply the hub stamped (#1439): what its turn took in, as stamped.
+  const from = lead ? (replies.length ? chatTook(ex, replies[0]) || chatLeadTurns(ex).at.get(replies[0])?.turn || [] : chatLeadTurns(ex).next) : chatTurnOf(ex, replies[0] ?? ex.length);
   const left = (n) => !rows[n] || dkRow(rows[n]);
   return from.length > 0 && from.every(left) && replies.every(left);
 }
@@ -534,19 +535,24 @@ function chatAgentHtml(c, e, n) {
   // Listen and Read go together: a reply worth hearing is worth reading set larger (Read shows wherever Listen does).
   // A page's own split of a reply (the Desk's item chat: its own lines out, a stop hook's checklist folded under it).
   const split = page?.reply?.(e, key);
-  const said = withoutLogged(addOn.reply(sid, split ? split.text : e.text, e.at_ms), page), listen = sid && replyLong(said.text, page?.lines);
+  // The lead's answer to a turn of only Cue's notices (#816, #1370): in Activity under the notice, unless it says
+  // something to you; then here, by itself. Cue's notices are Activity's alone, never words in the chat (#1199). One the
+  // hub stamped as answering only Cue (#1439, `only`): here only what it addresses to you (desk/runs.js dkAddressed).
+  const notice = page?.lines && typeof dkNoticeReply === "function" ? dkNoticeReply(s, ex, n, page) : null;
+  const addressed = notice?.only && notice.stays;
+  const whole = withoutLogged(addOn.reply(sid, split ? split.text : e.text, e.at_ms), page);
+  const said = addressed ? { text: dkAddressed(whole.text), after: "" } : whole, listen = sid && replyLong(said.text, page?.lines);
   // A Desk chat (#688): its Desk lines taken out for the count line around it; a reply of nothing but those leaves whole.
   // The lead's NOTEs and ROUTEs to its sessions are Activity's lines (#1199), never bands in its chat.
   const draw = (run) => md(said.text, { runIn: s?.session_id, at: e.at_ms, lines: page?.lines, refs: page?.refs, run });
   const talk = page?.lines && typeof dkReplyTake === "function" ? dkReplyTake(draw) : null;
   const body = talk ? talk.html : draw(null);
-  // The lead's answer to a turn of only Cue's notices (#816, #1370): in Activity under the notice, unless it says
-  // something to you; then here, by itself. Cue's notices are Activity's alone, never words in the chat (#1199).
-  const notice = talk && typeof dkNoticeReply === "function" ? dkNoticeReply(s, ex, n, page) : null;
-  const out = (talk?.all && !split?.after && !said.after && !e.images?.length) || (notice && !notice.stays);
+  // Its pictures: Activity's with the rest of a reply that only addresses you here (#1439).
+  const picsHtml = addressed ? "" : thumbs(e.images) + localImages(e.text);
+  const out = (talk?.all && !split?.after && !said.after && !e.images?.length) || (talk && notice && !notice.stays);
   const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}${folded ? `<button class="mg-lk cv-more" data-msg="${esc(key)}">Show all</button>` : ""}`;
   return `<div class="cv-agent mg-agent ${folded ? "folded" : ""} ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms)}${n === lastAgent ? toldMeta(s) : ""}</div>
-      <div class="msg mg-text cv-text">${body}</div>${split?.after || ""}${said.after}${thumbs(e.images)}${localImages(e.text)}
+      <div class="msg mg-text cv-text">${body}</div>${split?.after || ""}${said.after}${picsHtml}
       ${acts ? `<div class="mg-f cv-acts">${acts}</div>` : ""}${follow}</div>`;
 }
 /** A reply's DECIDED lines that are in the chat already as their own row (the lead's crew log, team.js

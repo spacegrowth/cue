@@ -57,8 +57,9 @@ goes to Activity.
 
 The lead's chat holds only your messages and the lead's replies to them. When a lead's turn was started by Cue (a
 notice, a question passed on, another Desk's band) and none of your words, the whole turn goes to Activity: the
-notice with the lead's reply under it. Which turn is whose comes from the tags on the messages that started it,
-never from their words. A reply with nothing left once its Desk lines are taken out shows nothing.
+notice with the lead's reply under it; only a line the reply addresses to you (`TO YOU:`) shows in the chat too.
+Which turn is whose is stamped on each reply by the hub as it is noted (#1439), never guessed from the thread's
+order or the words. A reply with nothing left once its Desk lines are taken out shows nothing.
 
 ## What stays as it is
 

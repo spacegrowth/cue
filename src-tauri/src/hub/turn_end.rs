@@ -142,12 +142,8 @@ impl Hub {
             st.sessions.set_helpers(&sid, helpers);
             st.sessions.set_background(&sid, background);
             st.sessions.note_teammates(&sid, &end.heard, crate::config::context_keep());
-            if !(end.ended_before && st.sessions.last_reply_is(&sid, &end.message)) {
-                st.sessions.note(&sid, "agent", &end.message, crate::config::context_keep());
-            }
-            if let Some(q) = &end.unread {
-                st.sessions.below_reply(&sid, q);
-            }
+            let again = end.ended_before && st.sessions.last_reply_is(&sid, &end.message);
+            Self::reply_noted(st, &sid, &end, again);
         });
         self.changed();
     }
@@ -191,12 +187,8 @@ impl Hub {
             st.sessions.mark(&origin, "deciding", None);
             st.sessions.set_queued(&sid, None);
             st.sessions.note_teammates(&sid, &end.heard, crate::config::context_keep());
-            if !(end.ended_before && st.sessions.last_reply_is(&sid, &end.message)) {
-                st.sessions.note(&sid, "agent", &end.message, crate::config::context_keep());
-            }
-            if let Some(q) = &end.unread {
-                st.sessions.below_reply(&sid, q);
-            }
+            let again = end.ended_before && st.sessions.last_reply_is(&sid, &end.message);
+            Self::reply_noted(st, &sid, &end, again);
             return Ended::DeskCardOpen;
         }
         // A message you kept for it goes now and the turn carries on: a "Tell me" waits for that to end too.
@@ -211,12 +203,7 @@ impl Hub {
         st.sessions.note_teammates(&sid, &end.heard, crate::config::context_keep());
         let thread = st.sessions.thread(&sid);
         let again = end.ended_before && st.sessions.last_reply_is(&sid, &end.message);
-        if !again {
-            st.sessions.note(&sid, "agent", &end.message, crate::config::context_keep());
-        }
-        if let Some(q) = &end.unread {
-            st.sessions.below_reply(&sid, q);
-        }
+        Self::reply_noted(st, &sid, &end, again);
         let mut it = Self::new_item(st, "waiting", origin);
         it.thread = thread;
         it.context = context;
@@ -226,6 +213,22 @@ impl Hub {
         let id = it.id.clone();
         st.items.push(it);
         Ended::Card(EndedCard { id, title, watched, took, again })
+    }
+
+    /// The turn's reply in its chat (not `again`: the same answer at its second end, noted already), a message of
+    /// yours it hasn't read below it, and the reply stamped with who it answers (#1439, sessions/answers.rs): what the
+    /// turn took in, that unread message left out.
+    fn reply_noted(st: &mut Store, sid: &str, end: &TurnEnd, again: bool) {
+        if !again {
+            st.sessions.note(sid, "agent", &end.message, crate::config::context_keep());
+        }
+        if let Some(q) = &end.unread {
+            st.sessions.below_reply(sid, q);
+        }
+        // A turn that wrote nothing has no reply to stamp: what it took in goes with the next reply's turn.
+        if !again && !end.message.trim().is_empty() {
+            st.sessions.stamp_reply(sid);
+        }
     }
 
     /// What follows a turn's end: its card's numbers, what it changed, the status lists it was asked for, its
