@@ -29,7 +29,7 @@ fn act_on_with(st: &mut Store, id: &str, act: &str, text: &str, now: u64) -> Res
     // Words on its page (a note) to check or done that ask something are a question (#475): said to the lead as such
     // (#567). Any other note is a note, never a Send back (#584).
     let said = match st.desk.item(id).filter(|i| act == "note" && i.holder.is_some()) {
-        Some(i) if crate::desk::hub::turn::asked::is_question(text) && matches!(i.state.as_str(), "to_check" | "done") => "ask",
+        Some(i) if crate::desk::hub::turn::asked::is_question(text) && asks_it(i) => "ask",
         _ => act,
     };
     let did = crate::desk::hub::lead::feed::you_did(st, id, said, text);
@@ -57,7 +57,13 @@ fn acted_on(st: &mut Store, id: &str, act: &str, text: &str, now: u64) -> Result
     // back, so the item stays to check.
     let phrase = act == "phrase";
     let act = if phrase { "note" } else { act };
-    if act == "note" && crate::desk::hub::turn::asked::is_question(text) && st.desk.item(id).is_some_and(|i| matches!(i.state.as_str(), "to_check" | "done") && i.holder.is_some()) {
+    let question = act == "note" && crate::desk::hub::turn::asked::is_question(text);
+    // Sent back or asked while its install is under way (#1420): that install finishes first; your words are done
+    // once it's over (finish.rs `desk_back_after_install`).
+    if (act == "send_back" || question) && !text.trim().is_empty() && st.desk.item(id).is_some_and(|i| i.holder.is_some() && crate::desk::hub::landing::install_back::install_going(i)) {
+        return after_install(st, id, act, text, now);
+    }
+    if question && st.desk.item(id).is_some_and(|i| asks_it(i) && i.holder.is_some()) {
         return crate::desk::hub::turn::asked::ask(st, id, text, now);
     }
     if act == "retry" {
@@ -79,6 +85,26 @@ fn acted_on(st: &mut Store, id: &str, act: &str, text: &str, now: u64) -> Result
     if let Some(it) = st.desk.item_mut(id) {
         it.updated = secs(now);
     }
+    fx.items.push(id.to_string());
+    Ok(fx)
+}
+
+/// Whether your question on item `it` puts it to work answering it, back where it was if no code changes (#475): to
+/// check, done, or only waiting for an install that hasn't started (#1420).
+fn asks_it(it: &DeskItem) -> bool {
+    matches!(it.state.as_str(), "to_check" | "done") || crate::desk::hub::landing::install_back::waits_to_install(it)
+}
+
+/// Your Send back or question (`act`, `text`) on item `id` while its install is under way (#1420): kept on it, done
+/// once that install is over; the item as it is till then.
+fn after_install(st: &mut Store, id: &str, act: &str, text: &str, now: u64) -> Result<Effects, String> {
+    let mut fx = Effects::default();
+    let it = item_of(st, id)?;
+    it.back_after_install = Some((act.to_string(), text.trim().to_string()));
+    it.updated = secs(now);
+    let project = it.project.clone();
+    let what = if act == "send_back" { "goes back to work" } else { "goes to its session" };
+    you_wrote(st, &project, id, crate::desk::your_words(text).0.trim(), &format!("{what} once its install is done"), now, &mut fx);
     fx.items.push(id.to_string());
     Ok(fx)
 }

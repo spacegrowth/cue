@@ -79,6 +79,7 @@ mod desk_full_run;
 mod desk_main_closed;
 mod desk_now_line;
 mod desk_install;
+mod desk_install_back;
 mod desk_install_nothing_new;
 mod desk_install_passed;
 mod desk_served;

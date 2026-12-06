@@ -269,6 +269,11 @@ pub struct DeskItem {
     /// lead_done, #337). Saved, so an install's restart keeps it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub close_on_check: bool,
+    /// Your Send back or question on it while its install was under way (#1420): (the act, your words), done once
+    /// that install is over (desk/hub/landing/finish.rs `desk_back_after_install`). Saved, so an install's restart
+    /// keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_after_install: Option<(String, String)>,
     /// The lead's LAND FIRST while it was still being worked on (#1397; ms): it lands next once it finishes, moved up
     /// in the landing line as its DONE starts its finish (`Finish::first`), and the mark goes. 0: none. Saved.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
