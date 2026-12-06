@@ -116,15 +116,15 @@ impl Hub {
 }
 
 /// How a report run's lead writes each problem (#1061): how bad, then one short plain line anyone can read, then
-/// where and the fix, which Cue folds under that line. Read back by `finding`.
-pub(super) const FOUND_FORMAT: &str = "FOUND: <high, medium or low> | <what's wrong, in plain words anyone can read, under 12 words, no file names or code> | where: <file, page, test or command> | fix: <what would fix it>\n(A FOUND line is one problem only: never a heading, a list's title or a summary.)";
+/// where and a guess at the fix (#1403: a guess, never a fix brief), which Cue folds under that line. Read back by `finding`.
+pub(super) const FOUND_FORMAT: &str = "FOUND: <high, medium or low> | <what's wrong, in plain words anyone can read, under 12 words, no file names or code> | where: <file, page, test or command> | guess: <what you think might fix it>\n(A FOUND line is one problem only: never a heading, a list's title or a summary.)";
 
 /// `FOUND_FORMAT` for run `run`: with a checks page (#1402), each line also names the check it breaks.
 pub(super) fn found_format(run: &Run) -> String {
     if run.checks.is_empty() {
         return FOUND_FORMAT.to_string();
     }
-    FOUND_FORMAT.replacen("| fix: <what would fix it>", "| fix: <what would fix it> | check: <its check's name on the checks page, or new>", 1)
+    FOUND_FORMAT.replacen("| guess: <what you think might fix it>", "| guess: <what you think might fix it> | check: <its check's name on the checks page, or new>", 1)
 }
 
 /// Round 1 of a run that only reports: the goal, and that it tests, changes nothing and writes a FOUND line per problem.
@@ -215,7 +215,7 @@ fn header(run: &Run) -> String {
 
 /// What links an item the lead files from run `run` back to it (#1013 with the loop tag on items).
 fn loop_tag(run: &Run) -> String {
-    format!(" On each ITEM line you file for one of them, add `| loop: {}`, so its item links back to this loop. When you tell the user, use each problem's short line and how bad it is; the details under it are for the items.", run.id)
+    format!(" On each ITEM line you file for one of them, add `| loop: {}`, so its item links back to this loop. Each such item starts as \"find the cause\": title it \"Find why <the problem>\", and its holder makes the fault happen on purpose and shows why before anything is fixed (Cue words it so if you don't); a problem's guess is the tester's guess, not the fix to brief. When you tell the user, use each problem's short line and how bad it is; the details under it are for the items.", run.id)
 }
 
 impl Hub {
@@ -262,8 +262,8 @@ pub(super) fn found_lines(said: &str) -> Vec<String> {
 }
 
 /// One FOUND line read as its parts (#1061, `FOUND_FORMAT`): how bad ("high", "medium", "low", or "" when its lead
-/// didn't say), the short plain line, and the rest ("where: …", "fix: …") as written. A line in the older free form is
-/// all title.
+/// didn't say), the short plain line, and the rest ("where: …", "guess: …") as written; a "fix: …" is told as the
+/// "guess: …" it is (#1403), since the tester only saw the fault. A line in the older free form is all title.
 pub(crate) struct Finding {
     pub sev: &'static str,
     pub title: String,
@@ -280,7 +280,11 @@ pub(crate) fn finding(f: &str) -> Finding {
         _ => "",
     };
     let title = if sev.is_empty() { first.to_string() } else { parts.next().unwrap_or("").to_string() };
-    Finding { sev, title, more: parts.map(str::to_string).collect() }
+    let guess = |p: &str| match p.split_once(':') {
+        Some((k, v)) if k.trim().eq_ignore_ascii_case("fix") => format!("guess:{v}"),
+        _ => p.to_string(),
+    };
+    Finding { sev, title, more: parts.map(guess).collect() }
 }
 
 fn plural_n(n: usize, word: &str) -> String {
@@ -387,11 +391,13 @@ mod tests {
     fn a_found_line_reads_as_how_bad_a_short_line_and_its_details() {
         let f = finding("high | The login page breaks when you send it | where: src/login.rs, POST /login | fix: check the form's empty fields");
         assert_eq!((f.sev, f.title.as_str(), f.more.len()), ("high", "The login page breaks when you send it", 2));
+        // A tester's "fix:" is told as the guess it is (#1403).
+        assert_eq!(f.more[1], "guess: check the form's empty fields");
         let old = finding("login page 500s on submit (src/login.rs)");
         assert_eq!((old.sev, old.title.as_str(), old.more.len()), ("", "login page 500s on submit (src/login.rs)", 0));
         let found = vec!["low | Search drops a letter | where: board".to_string(), "high | Login breaks | where: src/login.rs | fix: x".to_string(), "free form".to_string()];
         assert_eq!(how_bad(&found), ": 1 high, 1 low, 1 not rated");
-        assert_eq!(found_list(&found), "- Login breaks (high)\n  where: src/login.rs · fix: x\n- Search drops a letter (low)\n  where: board\n- free form");
+        assert_eq!(found_list(&found), "- Login breaks (high)\n  where: src/login.rs · guess: x\n- Search drops a letter (low)\n  where: board\n- free form");
     }
 
     #[test]
@@ -409,7 +415,7 @@ mod tests {
         let run = Run { id: "r7".into(), goal: "Sweep".into(), report: true, cwd: cwd.clone(), checks: "checks.md".into(), ..Default::default() };
         let text = report_message(&run, &found, None, "");
         let page = dir.join("checks.md").display().to_string();
-        let want = format!("Each problem is under the check it breaks, from the checks page {page}; those under \"new\" match no check on it, and may be checks to add.\n\n**send-long**\n- Long messages are never read (high)\n  where: send log · fix: x\n- Long ones are slow (low)\n\n**lead-chat**\n- A reply shows twice (medium)\n\n**new**\n- Search drops a letter (low)\n  where: board");
+        let want = format!("Each problem is under the check it breaks, from the checks page {page}; those under \"new\" match no check on it, and may be checks to add.\n\n**send-long**\n- Long messages are never read (high)\n  where: send log · guess: x\n- Long ones are slow (low)\n\n**lead-chat**\n- A reply shows twice (medium)\n\n**new**\n- Search drops a letter (low)\n  where: board");
         assert!(text.ends_with(&want), "{text}");
         // Its lead is told the page and its names, and to name a check on each line.
         let first = first_message(&run);
@@ -449,7 +455,7 @@ mod tests {
     fn a_stopped_runs_message_names_the_run_and_its_limit_with_or_without_found_lines() {
         let run = Run { id: "r42".into(), goal: "Sweep\nmore".into(), stop: "spend".into(), why: "It used its $2 before the check passed.".into(), ..Default::default() };
         let with = stopped_message(&run, &["a".into(), "b".into()]);
-        assert_eq!(with, "[From loop Sweep, run r42] It stopped early at its spend limit (It used its $2 before the check passed). These are the problems it found by then, not a full pass. Add, update or drop items as you see fit; it doesn't fix them. On each ITEM line you file for one of them, add `| loop: r42`, so its item links back to this loop. When you tell the user, use each problem's short line and how bad it is; the details under it are for the items.\n\n- a\n- b");
+        assert_eq!(with, "[From loop Sweep, run r42] It stopped early at its spend limit (It used its $2 before the check passed). These are the problems it found by then, not a full pass. Add, update or drop items as you see fit; it doesn't fix them. On each ITEM line you file for one of them, add `| loop: r42`, so its item links back to this loop. Each such item starts as \"find the cause\": title it \"Find why <the problem>\", and its holder makes the fault happen on purpose and shows why before anything is fixed (Cue words it so if you don't); a problem's guess is the tester's guess, not the fix to brief. When you tell the user, use each problem's short line and how bad it is; the details under it are for the items.\n\n- a\n- b");
         let none = stopped_message(&Run { stop: "time".into(), why: "Ran 60 minutes, its time limit.".into(), ..run }, &[]);
         assert_eq!(none, "[From loop Sweep, run r42] It stopped early at its time limit (Ran 60 minutes, its time limit). It hadn't written a FOUND line by then, so nothing it was asked to test is known to pass or fail.");
     }

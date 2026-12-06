@@ -115,7 +115,7 @@ mod tests {
         let known = vec!["send-long".to_string(), "lead-chat".to_string()];
         let mut f = finding("high | Long messages are never read | where: send log | check: Send-Long | fix: x");
         assert_eq!(check_of(&mut f, &known), "send-long");
-        assert_eq!(f.more, ["where: send log", "fix: x"]);
+        assert_eq!(f.more, ["where: send log", "guess: x"]);
         assert_eq!(check_of(&mut finding("low | A | check: login"), &known), NEW);
         assert_eq!(check_of(&mut finding("low | A | where: b"), &known), NEW);
     }
