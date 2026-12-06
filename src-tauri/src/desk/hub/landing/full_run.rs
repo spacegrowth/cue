@@ -7,7 +7,7 @@
 
 use crate::desk::feed::ChangeKind;
 use crate::desk::hub::landing::finish::Claim;
-use crate::desk::hub::landing::full_run_kit::{self as kit, Culprit, FullRunAsk, FullRunEnd, FullRunResult, FullRunState, FullRunner, Running};
+use crate::desk::hub::landing::full_run_kit::{self as kit, Culprit, FullRunAsk, FullRunEnd, FullRunResult, FullRunState, FullRunner, Running, Traced};
 use crate::desk::hub::landing::git::git;
 use crate::desk::hub::landing::install_pick::{pick, Pick};
 use crate::desk::hub::prelude::*;
@@ -49,17 +49,17 @@ pub(crate) fn full_runner() -> Option<Arc<dyn FullRunner>> {
 struct Told {
     kind: ChangeKind,
     words: String,
-    /// The item opened again, with what its holder reads: (id, what, more).
-    reopen: Option<(String, String, String)>,
-    /// An item already open: what its holder is told, and where (to, words).
-    note: Option<(String, String)>,
+    /// The items opened again, with what each holder reads: (id, what, more).
+    reopen: Vec<(String, String, String)>,
+    /// Items already open: what each holder is told, and where (to, words).
+    note: Vec<(String, String)>,
     /// The same failure the lead was told of last: not told again (#820).
     quiet: bool,
 }
 
 impl Told {
     fn line(kind: ChangeKind, words: String) -> Told {
-        Told { kind, words, reopen: None, note: None, quiet: false }
+        Told { kind, words, reopen: Vec::new(), note: Vec::new(), quiet: false }
     }
 }
 
@@ -93,11 +93,12 @@ fn cut(line: &str, n: usize) -> String {
     s
 }
 
-/// What makes two failed runs the same failure for the lead: what failed, and the commit blamed.
+/// What makes two failed runs the same failure for the lead: what failed, and the commits blamed.
 fn failure_key(res: &FullRunResult) -> String {
     let mut failed = res.failed.clone();
     failed.sort();
-    format!("{}\n{}", res.culprit.as_ref().map_or("", |c| c.commit.as_str()), failed.join("\n"))
+    let blamed: Vec<String> = res.traced().into_iter().map(|t| t.commit).collect();
+    format!("{}\n{}", blamed.join(" "), failed.join("\n"))
 }
 
 /// Run `r` failed with no item to blame (no commit found, or one that is no item's landed commit): nothing holds the
@@ -133,33 +134,53 @@ fn landed_with(it: &DeskItem, commit: &str) -> bool {
     matches!(it.state.as_str(), "to_check" | "done") || (it.state == "finishing" && it.finish.as_ref().is_some_and(|f| f.commit == commit))
 }
 
-/// Run `r` failed and commit `c`, item `it`'s own, broke it: the install is held on the last commit that passed (four
-/// hours at most from the first such failure), and the item is opened again, once per commit and only when it has
-/// landed; one at work again has its holder told instead.
-fn failed_on_item(s: &mut FullRunState, r: &Running, res: &FullRunResult, c: &Culprit, it: &DeskItem, now: u64) -> Told {
+/// One commit run `r` failed on (`Traced`: what it broke), the item it is if any, and whether it changed only
+/// documents.
+type Found = (Traced, Option<DeskItem>, bool);
+
+/// Run `r` failed and at least one of the commits it was traced to (`found`, oldest first) is an item's own: the
+/// install is held on the last commit that passed (four hours at most from the first such failure), and each such
+/// item is opened again for what its commit broke (#1381: each failing test is blamed on the first commit where it
+/// fails, so a newer item is named, not only an older one), once per commit and only when it has landed; one at work
+/// again has its holder told instead. The newest such item is the one the hold names.
+fn failed_on_items(s: &mut FullRunState, r: &Running, res: &FullRunResult, found: &[Found], now: u64) -> Told {
     if s.held_since == 0 {
         s.held_since = now;
     }
-    s.held_item = it.id.clone();
-    let (id, failed) = (&it.id, kit::failed_words(&res.failed));
-    let twice = s.blamed.contains(&c.commit);
-    if !twice {
-        s.blamed.push(c.commit.clone());
-        let extra = s.blamed.len().saturating_sub(50);
-        s.blamed.drain(..extra);
-    }
     let mut told = Told::line(ChangeKind::FullRunFailed, String::new());
-    let did = if twice {
-        format!("#{id} was already sent back for that commit: not reopened again")
-    } else if landed_with(it, &c.commit) {
-        told.reopen = Some((id.clone(), format!("the full run of main failed after it landed ({failed})"), tail_words(res)));
-        format!("#{id} is open again with its holder; the other items stay landed")
-    } else {
-        let words = format!("Desk item #{id} ({}): the full run of main failed on its commit {} ({failed}). It is open with you already: fix that within #{id} too.{}", it.title, short(&c.commit), tail_words(res));
-        told.note = it.holder.as_ref().map(|h| (h.to().to_string(), words));
-        format!("#{id} is at work already, so it wasn't reopened; its holder was told")
-    };
-    told.words = format!("Full run failed on main: {failed}. Commit {} ({}) broke it: {did}. The app stays on the last version that passed, for 4 hours at most.{}{}", short(&c.commit), c.subject, instead_words(r), if crate::desk::hub::landing::main_closed::shuts(res, &|_| false) { crate::desk::hub::landing::main_closed::closed_words(Some(id)) } else { String::new() });
+    let (one, mut said, mut newest) = (found.len() == 1, Vec::new(), String::new());
+    for (c, it, docs) in found {
+        let broke = if c.failed.is_empty() { &res.failed } else { &c.failed };
+        let failed = kit::failed_words(broke);
+        let what = if one { "it".to_string() } else { failed.clone() };
+        let Some(it) = it.as_ref() else {
+            let why = if *docs { "which changed only documents, so that fails only sometimes" } else { "which is no item's landed commit on this Desk" };
+            said.push(format!("Commit {} ({}) broke {what}, {why}", short(&c.commit), c.subject));
+            continue;
+        };
+        let id = &it.id;
+        newest = id.clone();
+        let twice = s.blamed.contains(&c.commit);
+        if !twice {
+            s.blamed.push(c.commit.clone());
+            let extra = s.blamed.len().saturating_sub(50);
+            s.blamed.drain(..extra);
+        }
+        let did = if twice {
+            format!("#{id} was already sent back for that commit: not reopened again")
+        } else if landed_with(it, &c.commit) {
+            told.reopen.push((id.clone(), format!("the full run of main failed after it landed ({failed})"), tail_words(res)));
+            format!("#{id} is open again with its holder; the other items stay landed")
+        } else {
+            let words = format!("Desk item #{id} ({}): the full run of main failed on its commit {} ({failed}). It is open with you already: fix that within #{id} too.{}", it.title, short(&c.commit), tail_words(res));
+            told.note.extend(it.holder.as_ref().map(|h| (h.to().to_string(), words)));
+            format!("#{id} is at work already, so it wasn't reopened; its holder was told")
+        };
+        said.push(format!("Commit {} ({}) broke {what}: {did}", short(&c.commit), c.subject));
+    }
+    s.held_item = newest.clone();
+    let shut = if crate::desk::hub::landing::main_closed::shuts(res, &|_| false) { crate::desk::hub::landing::main_closed::closed_words(Some(newest.as_str())) } else { String::new() };
+    told.words = format!("Full run failed on main: {}. {}. The app stays on the last version that passed, for 4 hours at most.{}{shut}", kit::failed_words(&res.failed), said.join("; "), instead_words(r));
     told
 }
 
@@ -253,11 +274,12 @@ impl Hub {
         self.full_run_shown(desk, repo, &s, runner);
         let running = s.running.is_some();
         let Some(t) = told else { return running };
-        if let Some((id, what, more)) = &t.reopen {
+        for (id, what, more) in &t.reopen {
             self.desk_open_again(id, what, "Fix it", more);
         }
-        if let Some(note) = t.note.clone() {
-            self.desk_done(crate::desk::hub::core::desk::Effects { sends: vec![crate::desk::hub::core::desk::kinded(note, crate::sessions::Kind::FollowUp)], ..Default::default() });
+        if !t.note.is_empty() {
+            let sends = t.note.iter().cloned().map(|n| crate::desk::hub::core::desk::kinded(n, crate::sessions::Kind::FollowUp)).collect();
+            self.desk_done(crate::desk::hub::core::desk::Effects { sends, ..Default::default() });
         }
         if !t.quiet {
             self.desk_feed_line(desk, t.kind, &t.words, &t.words);
@@ -318,12 +340,21 @@ impl Hub {
             (s.held_since, s.held_item) = (0, String::new());
             return Some(Told::line(ChangeKind::FullRunPassed, format!("Full run passed on main{}.{}", kit::ids_words(&batch(repo, r)), instead_words(r))));
         }
-        let culprit = res.culprit.as_ref().filter(|c| !c.commit.is_empty());
-        // A commit that changed only documents broke nothing (the script says so too; one on another machine may be older).
-        let docs_only = culprit.is_some_and(|c| only_documents(repo, &c.commit));
-        let mut told = match culprit.filter(|_| !docs_only).and_then(|c| self.full_run_blamed(desk, c).map(|it| (c, it))) {
-            Some((c, it)) => failed_on_item(s, r, &res, c, &it, now),
-            None => failed_on_nobody(s, r, &res, docs_only),
+        // Each commit it was traced to, and the item it is. A commit that changed only documents broke nothing (the
+        // script says so too; one on another machine may be older).
+        let found: Vec<Found> = res
+            .traced()
+            .into_iter()
+            .map(|t| {
+                let docs = only_documents(repo, &t.commit);
+                let it = if docs { None } else { self.full_run_blamed(desk, &t.culprit()) };
+                (t, it, docs)
+            })
+            .collect();
+        let mut told = if found.iter().any(|(_, it, _)| it.is_some()) {
+            failed_on_items(s, r, &res, &found, now)
+        } else {
+            failed_on_nobody(s, r, &res, found.last().is_some_and(|(_, _, docs)| *docs))
         };
         // The same failure as the last the lead heard of (a run on the next commit failing the same way): said once.
         let key = failure_key(&res);
