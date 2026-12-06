@@ -181,41 +181,56 @@ async function openMcpOf(cue, page) {
   await box(page, "relay").pressSequentially("/mcp");
   await box(page, "relay").press("Enter");
 }
-/** A server's row in the list, with the state line under it. */
-const row = (page, name) => page.locator(".mcp-pick .mcpl-it", { hasText: name });
-const state = (page, name) => row(page, name).locator("xpath=following-sibling::div[contains(@class,'mcpl-sub')][1]");
+/** A server's line in the list, and what it says on the right (its tools, or its state). */
+const row = (page, name) => page.locator(".mcp-pick .mcpl-row", { has: page.locator(".mcpl-nm", { hasText: new RegExp(`^${name}$`) }) });
+const state = (page, name) => row(page, name).locator(".mcpl-meta");
+const fold = (page) => page.locator(".mcp-pick .mcpl-fold");
 
-test("/mcp in a hosted Claude Code session shows its servers as Claude Code has them, and nothing is sent", async ({ cue, page }) => {
+test("/mcp in a hosted Claude Code session shows its servers as Claude Code has them, one line each, and nothing is sent", async ({ cue, page }) => {
   await openMcpOf(cue, page);
   await cue.called("mcp_live", { sessionId: "relay" });
   await expect(box(page, "relay")).toHaveValue("");
   expect([...await cue.calls("reply"), ...await cue.calls("send_message")]).toEqual([]);
-  await expect(state(page, "Linear")).toContainText("connected");
-  await expect(state(page, "Linear")).toContainText("2 tools");
-  await expect(state(page, "claude.ai Gmail")).toContainText("needs sign-in");
-  await expect(state(page, "data-tools")).toContainText("didn't connect");
+  await expect(page.locator(".mcp-pick .mcpl-sum")).toHaveText("1 connected · 1 off · 1 not signed in · 1 didn't connect");
+  await expect(state(page, "Linear")).toHaveText("2 tools");
+  await expect(row(page, "Linear").getByRole("switch")).toHaveAttribute("aria-checked", "true");
+  await expect(state(page, "data-tools")).toHaveText("didn't connect");
+  await expect(state(page, "sentry")).toHaveText("off");
+  await expect(row(page, "sentry").getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  // The claude.ai connector never signed in to is folded into one line.
+  await expect(row(page, "Gmail")).toHaveCount(0);
+  await expect(fold(page)).toContainText("1 more from claude.ai");
+  await expect(fold(page)).toContainText("not signed in: Gmail");
+  // Tapping a line opens its tools and buttons; one that didn't connect says why.
+  await expect(page.locator(".mcp-pick .mcpl-tools")).toHaveCount(0);
+  await row(page, "Linear").click();
+  await expect(page.locator(".mcp-pick .mcpl-tools")).toHaveText("list_issuesget_issue");
+  await expect(page.locator(".mcp-pick .mcpl-detail").getByRole("button", { name: "Sign out" })).toBeVisible();
+  await row(page, "data-tools").click();
   await expect(page.locator(".mcp-pick .mcpl-why")).toHaveText("spawn uv ENOENT");
-  await expect(state(page, "sentry")).toContainText("off");
   expect(await cue.calls("mcp_for"), "not the old list from its settings").toEqual([]);
 });
 
 test("Sign in opens the server's page in the browser and asks again until it's connected", async ({ cue, page }) => {
   await openMcpOf(cue, page);
-  await row(page, "claude.ai Gmail").getByRole("button", { name: "Sign in" }).click();
+  await fold(page).click();
+  await expect(row(page, "Gmail").locator(".mcpl-src")).toHaveText("claude.ai");
+  await row(page, "Gmail").getByRole("button", { name: "Sign in" }).click();
   await cue.called("mcp_act", { sessionId: "relay", server: "claude.ai Gmail", action: "sign-in" });
   await cue.called("open_link", { url: "https://auth.example/claude.ai%20Gmail" });
-  await expect(state(page, "claude.ai Gmail")).toContainText("finish signing in in your browser");
+  await expect(state(page, "Gmail")).toHaveText("finish signing in…");
   await expect(page.locator(".mcpl-paste")).toHaveCount(0);
   // Signed in, as the browser finishes it: the next ask shows it connected.
-  await page.evaluate(() => CueBridge.override("mcp_live", () => ({ servers: [{ name: "claude.ai Gmail", status: "connected", tools: ["search"], can_sign_out: false }] })));
+  await page.evaluate(() => CueBridge.override("mcp_live", () => ({ servers: [{ name: "claude.ai Gmail", scope: "claudeai", status: "connected", tools: ["search"], can_sign_out: false }] })));
   await page.clock.runFor(3000);
-  await expect(state(page, "claude.ai Gmail")).toContainText("connected");
+  await expect(state(page, "Gmail")).toHaveText("1 tool");
 });
 
 test("On another machine, the address the browser ended on is pasted back", async ({ cue, page }) => {
   await cue.open("board-waiting", { flags: "machine=1" });
   await openMcpOf(cue, page);
-  await row(page, "claude.ai Gmail").getByRole("button", { name: "Sign in" }).click();
+  await fold(page).click();
+  await row(page, "Gmail").getByRole("button", { name: "Sign in" }).click();
   const paste = page.locator(".mcpl-paste input");
   await paste.fill("http://localhost:4567/callback?code=abc&state=x");
   await page.locator(".mcpl-paste").getByRole("button", { name: "Done" }).click();
@@ -224,24 +239,30 @@ test("On another machine, the address the browser ended on is pasted back", asyn
 
 test("A server turns off and on at once, and one that failed reconnects, with no restart", async ({ cue, page }) => {
   await openMcpOf(cue, page);
-  await row(page, "Linear").locator("input[type=checkbox]").uncheck();
+  await row(page, "Linear").getByRole("switch").click();
   await cue.called("mcp_act", { sessionId: "relay", server: "linear", action: "off" });
-  await expect(state(page, "Linear")).toContainText("off");
-  await row(page, "data-tools").getByRole("button", { name: "Reconnect" }).click();
+  await expect(state(page, "Linear")).toHaveText("off");
+  await expect(row(page, "Linear").getByRole("switch")).toHaveAttribute("aria-checked", "false");
+  await expect(page.locator(".mcp-pick .mcpl-detail"), "the switch doesn't open the line").toHaveCount(0);
+  await row(page, "sentry").getByRole("switch").click();
+  await cue.called("mcp_act", { server: "sentry", action: "on" });
+  await expect(state(page, "sentry")).toHaveText("0 tools");
+  await row(page, "data-tools").click();
+  await page.locator(".mcp-pick .mcpl-detail").getByRole("button", { name: "Reconnect" }).click();
   await cue.called("mcp_act", { server: "data-tools", action: "reconnect" });
-  await expect(state(page, "data-tools")).toContainText("connected");
+  await expect(state(page, "data-tools")).toHaveText("0 tools");
   expect(await cue.calls("restart_session")).toEqual([]);
 });
 
-test("⋯ → MCP servers in a hosted session counts what Claude Code has, and opens the same list", async ({ cue, page }) => {
+test("⋯ → MCP servers in a hosted session counts what Claude Code has, adding up to the total, and opens the same list", async ({ cue, page }) => {
   await hosted(cue);
   await openCard(page, "n1");
   await page.locator(".active-pane .more-btn").click();
   const item = page.locator(".active-pane [data-mcp-ask]");
-  await expect(item).toContainText("MCP servers · 1 connected · 1 need sign-in · 1 didn't connect");
+  await expect(item).toContainText("MCP servers · 4 · 1 connected · 1 off · 1 not signed in · 1 didn't connect");
   await expect(item).toContainText("nothing restarts");
   await item.click();
-  await expect(state(page, "claude.ai Gmail")).toContainText("needs sign-in");
+  await expect(state(page, "Linear")).toHaveText("2 tools");
   expect(await cue.calls("mcp_for")).toEqual([]);
 });
 
@@ -252,21 +273,35 @@ test("⋯ → MCP servers is there for a hosted session on another machine too",
   await expect(page.locator(".active-pane [data-mcp-ask]")).toContainText("MCP servers");
 });
 
-test("A session on another machine with many servers shows every one of them, and how many", async ({ cue, page }) => {
-  // #1277: eight servers on the machine, and only the first five showed (the rest hidden below a short list).
-  const names = ["box-only-db", "claude.ai Claude Docs", "claude.ai TradingView", "claude.ai Microsoft 365", "claude.ai Linear", "claude.ai Gmail", "claude.ai Google Calendar", "claude.ai Google Drive"];
-  const servers = names.map((name, i) => ({ name, title: null, status: i === 0 ? "disabled" : i < 3 ? "connected" : "needs-auth", scope: "claudeai", error: null, tools: i && i < 3 ? ["read", "update"] : [], can_sign_out: false }));
+test("A folder's nine servers fit without scrolling, the claude.ai ones never signed in to as one line that opens to Sign in", async ({ cue, page }) => {
+  // #1277: eight servers on a machine, and only the first five showed. #1464: nine, one line each, counted to the total.
+  const live = (name, status, scope, tools = []) => ({ name, title: null, status, scope, error: null, tools, can_sign_out: false });
+  const notIn = ["Gmail", "Google Calendar", "Google Drive", "Linear", "Microsoft 365"];
+  const servers = [live("claude-artifacts", "connected", "user", ["publish", "read"]), live("claude.ai Claude Docs", "connected", "claudeai", ["read", "update"]),
+    live("claude.ai TradingView", "connected", "claudeai", ["quote"]), live("linear", "disabled", "local"), ...notIn.map((n) => live(`claude.ai ${n}`, "needs-auth", "claudeai"))];
   await page.setViewportSize({ width: 1280, height: 1000 });
   await page.evaluate((s) => CueBridge.override("mcp_live", () => ({ servers: s, pinned: false })), servers);
   await cue.change((st) => { st.sessions.find((x) => x.session_id === "relay").machine = "build-box"; });
-  await openMcpOf(cue, page);
-  await expect(page.locator(".mcp-pick .mcpl-it")).toHaveCount(8);
-  await expect(page.locator(".mcp-pick .pm-title")).toContainText("MCP servers8");
+  await hosted(cue);
+  await openCard(page, "n1");
+  await page.locator(".active-pane .more-btn").click();
+  await expect(page.locator(".active-pane [data-mcp-ask]")).toContainText("MCP servers · 9 · 3 connected · 1 off · 5 not signed in");
+  await page.locator(".active-pane [data-mcp-ask]").click();
+  await expect(page.locator(".mcp-pick .pm-title")).toContainText("MCP servers9");
+  await expect(page.locator(".mcp-pick .mcpl-sum")).toHaveText("3 connected · 1 off · 5 not signed in");
+  await expect(page.locator(".mcp-pick .mcpl-row")).toHaveCount(4);
+  await expect(row(page, "Claude Docs").locator(".mcpl-src")).toHaveText("claude.ai");
+  await expect(row(page, "claude-artifacts").locator(".mcpl-src")).toHaveCount(0);
+  await expect(fold(page)).toContainText(`5 more from claude.ai`);
+  await expect(fold(page)).toContainText(`not signed in: ${notIn.join(", ")}`);
+  await fold(page).click();
+  await expect(page.locator(".mcp-pick .mcpl-row")).toHaveCount(9);
   const list = await page.locator(".mcp-pick .mcp-list").boundingBox();
-  for (const n of names) {
+  for (const n of ["claude-artifacts", "Claude Docs", "TradingView", "linear", ...notIn]) {
     const r = await row(page, n).boundingBox();
     expect(r.y + r.height, `${n} shows without scrolling`).toBeLessThanOrEqual(list.y + list.height);
   }
+  for (const n of notIn) await expect(row(page, n).getByRole("button", { name: "Sign in" })).toBeVisible();
 });
 
 test("A session that runs only servers picked for it says so, and can have all of its folder's again", async ({ cue, page }) => {
