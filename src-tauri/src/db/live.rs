@@ -117,11 +117,12 @@ pub fn save_ended(ended: &[(u64, Session)]) {
 pub(super) fn put_exchange(c: &Connection, session_id: &str, e: &Exchange) -> rusqlite::Result<()> {
     // Same moment, same speaker: the same exchange (its images may have been filled in since).
     c.execute(
-        "INSERT INTO exchanges (session_id, at_ms, role, text, images, voice, status_ask, from_name, from_sid, by_cue, cue_kind, project, to_name, to_sid, sent, why, answered_ms)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+        "INSERT INTO exchanges (session_id, at_ms, role, text, images, voice, status_ask, from_name, from_sid, by_cue, cue_kind, project, to_name, to_sid, sent, why, answered_ms, answers, took)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
          ON CONFLICT(session_id, at_ms, role) DO UPDATE SET text = excluded.text, images = excluded.images, voice = excluded.voice, status_ask = excluded.status_ask,
            from_name = excluded.from_name, from_sid = excluded.from_sid, by_cue = excluded.by_cue, cue_kind = excluded.cue_kind,
-           project = excluded.project, to_name = excluded.to_name, to_sid = excluded.to_sid, sent = excluded.sent, why = excluded.why, answered_ms = excluded.answered_ms",
+           project = excluded.project, to_name = excluded.to_name, to_sid = excluded.to_sid, sent = excluded.sent, why = excluded.why, answered_ms = excluded.answered_ms,
+           answers = excluded.answers, took = excluded.took",
         params![
             session_id,
             e.at_ms as i64,
@@ -139,7 +140,9 @@ pub(super) fn put_exchange(c: &Connection, session_id: &str, e: &Exchange) -> ru
             e.to_sid,
             e.sent,
             e.why,
-            e.answered_ms as i64
+            e.answered_ms as i64,
+            e.answers,
+            serde_json::to_string(&e.took).unwrap_or_else(|_| "[]".into())
         ],
     )?;
     Ok(())

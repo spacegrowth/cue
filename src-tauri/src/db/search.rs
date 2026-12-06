@@ -73,7 +73,7 @@ pub fn known_session_ids() -> std::collections::HashSet<String> {
 /// Everything Cue logged for one session, oldest first: the whole conversation, ended sessions too.
 pub fn session_log(session_id: &str) -> Vec<Value> {
     with(|c| {
-        let mut st = c.prepare("SELECT at_ms, role, text, images, voice, status_ask, from_name, from_sid, by_cue, cue_kind, project, to_name, to_sid, sent, why, answered_ms FROM exchanges WHERE session_id = ?1 ORDER BY at_ms")?;
+        let mut st = c.prepare(&format!("SELECT {LOG_COLUMNS} FROM exchanges WHERE session_id = ?1 ORDER BY at_ms"))?;
         let rows = st.query_map(params![session_id], log_row)?;
         rows.collect()
     })
@@ -84,7 +84,7 @@ pub fn session_log(session_id: &str) -> Vec<Value> {
 /// chat loads earlier messages a page at a time as you scroll up). Fewer than `limit`: that's the start.
 pub fn session_log_page(session_id: &str, before_ms: u64, limit: usize) -> Vec<Value> {
     let mut page = with(|c| {
-        let mut st = c.prepare("SELECT at_ms, role, text, images, voice, status_ask, from_name, from_sid, by_cue, cue_kind, project, to_name, to_sid, sent, why, answered_ms FROM exchanges WHERE session_id = ?1 AND at_ms < ?2 ORDER BY at_ms DESC LIMIT ?3")?;
+        let mut st = c.prepare(&format!("SELECT {LOG_COLUMNS} FROM exchanges WHERE session_id = ?1 AND at_ms < ?2 ORDER BY at_ms DESC LIMIT ?3"))?;
         let rows = st.query_map(params![session_id, before_ms as i64, limit as i64], log_row)?;
         rows.collect::<rusqlite::Result<Vec<Value>>>()
     })
@@ -123,8 +123,18 @@ fn log_row(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     if answered > 0 {
         row["answered_ms"] = json!(answered);
     }
+    // A turn's reply: who its turn answers and what it took in (#1439), as the live thread has them.
+    let answers = r.get::<_, String>(16)?;
+    if !answers.is_empty() {
+        row["answers"] = json!(answers);
+        let took: Vec<u64> = serde_json::from_str(&r.get::<_, String>(17)?).unwrap_or_default();
+        row["took"] = json!(took);
+    }
     Ok(row)
 }
+
+/// The columns a chat's saved message is read with (log_row), in its order.
+const LOG_COLUMNS: &str = "at_ms, role, text, images, voice, status_ask, from_name, from_sid, by_cue, cue_kind, project, to_name, to_sid, sent, why, answered_ms, answers, took";
 
 /// A line of context around the first (case-insensitive) match: ~60 characters before, ~140 after.
 pub(super) fn snippet(text: &str, q: &str) -> String {

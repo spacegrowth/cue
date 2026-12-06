@@ -7,7 +7,7 @@ use rusqlite::{params, Connection};
 use serde_json::json;
 
 /// The columns each version added (db/schema.rs `migrate`), as (version, table, column).
-const ADDED: [(i64, &str, &str); 20] = [
+const ADDED: [(i64, &str, &str); 22] = [
     (3, "turns", "looks"),
     (3, "turns", "agents"),
     (3, "turns", "relay"),
@@ -28,8 +28,10 @@ const ADDED: [(i64, &str, &str); 20] = [
     (16, "exchanges", "sent"),
     (16, "exchanges", "why"),
     (16, "exchanges", "answered_ms"),
+    (17, "exchanges", "answers"),
+    (17, "exchanges", "took"),
 ];
-const LATEST: i64 = 16;
+const LATEST: i64 = 17;
 
 /// The World's database file, opened beside Cue's (Cue's own connection let go first).
 fn outside(w: &World) -> Connection {

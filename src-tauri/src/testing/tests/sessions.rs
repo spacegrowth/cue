@@ -307,3 +307,22 @@ fn many_sessions_each_keep_their_own_state() {
     assert_eq!(s.state("s7"), "working");
     assert_eq!(s.card("s8")["message"], "done 8");
 }
+
+/// Each turn's reply is stamped with who it answers as the hub notes it (#1439): a turn only Cue's message started
+/// answers Cue, one with a message of yours answers you; each with the moments of the messages it took in.
+#[test]
+fn a_reply_is_stamped_with_who_its_turn_answers() {
+    let w = World::new();
+    let a = w.session("a");
+    let notice = "#4 (Header) finished: it's ready for your check.";
+    w.hub().cue_says(notice, crate::sessions::Kind::Desk);
+    a.prompt(notice).stop("Good, #4 is ready.");
+    w.advance(1000);
+    a.prompt("what's left?").stop("Only #5.");
+    let s = w.snapshot();
+    let thread = s.session("a")["thread"].as_array().cloned().unwrap_or_default();
+    let reply = |text: &str| thread.iter().find(|e| e["role"] == "agent" && e["text"] == text).cloned().unwrap_or_else(|| panic!("no reply {text}: {thread:?}"));
+    let at = |text: &str| thread.iter().find(|e| e["role"] == "you" && e["text"] == text).map(|e| e["at_ms"].clone()).unwrap_or_else(|| panic!("no {text}: {thread:?}"));
+    assert_eq!((reply("Good, #4 is ready.")["answers"].clone(), reply("Good, #4 is ready.")["took"].clone()), (json!("cue"), json!([at(notice)])));
+    assert_eq!((reply("Only #5.")["answers"].clone(), reply("Only #5.")["took"].clone()), (json!("you"), json!([at("what's left?")])));
+}

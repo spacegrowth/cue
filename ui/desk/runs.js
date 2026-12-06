@@ -88,6 +88,9 @@ function dkNotice(s, e, n, page) {
 function dkNoticeReply(s, ex, n, page) {
   const e = ex[n];
   if (e?.role !== "agent") return null;
+  // The lead's, stamped by the hub as it was noted (#1439): who it answers is known, never guessed. (A Desk session's
+  // reply to Cue's hand-off is its work, and stays its chat's.)
+  if (e.answers && page?.you === deskLeadNote) return dkStampedReply(s, ex, n, page);
   // What the reply took in, paired as the lead took it (chat/who.js chatLeadTurns, #1338): a message of the thread's
   // order isn't the lead's. A reply with a message of yours still waiting behind it stays: it may be the one that
   // answers it.
@@ -106,6 +109,33 @@ function dkNoticeReply(s, ex, n, page) {
   // Activity's alone (#1199). One that is only Desk lines, or nothing, goes to Activity under its last notice. The lead
   // says nothing on a routine notice, so the chat holds what it tells you.
   return { turn, stays: dkSays(s, e) };
+}
+/** dkNoticeReply for reply `n` the hub stamped with who it answers (#1439, sessions/answers.rs). One that answers you
+ *  is the chat's, whole: never Activity's. One that answers only Cue's messages is Activity's, whole, under the last
+ *  of them, as `only`; what it addresses to you (dkAddressed) stays in the chat too, by itself (`stays`). An answer
+ *  to another Desk's message, or a new lead's to its hand-off, stays the chat's as before. Its messages not loaded (an
+ *  earlier page): the turn as paired, and with none, it stays (never lost from both). */
+function dkStampedReply(s, ex, n, page) {
+  const e = ex[n];
+  if (e.answers !== "cue") return null;
+  const turn = chatTook(ex, n) || chatLeadTurns(ex).at.get(n)?.turn || [];
+  if (!turn.length) return null;
+  if (turn.some((k) => dkFromDesk(s.session_id, ex[k]))) return null;
+  if (page?.band && turn.some((k) => page.band(ex[k]))) return null;
+  return { turn, stays: !!dkAddressed(e.text), only: true };
+}
+/** A line the lead addresses to you from a turn only Cue started (#1439, its core's "TO YOU: <words>"): the one part
+ *  of that reply that stays in your chat; `$1` its words. */
+const DK_TO_YOU = /^[-*+ ]*\**TO YOU\**\s*:\**\s*(.*)$/;
+/** What reply text `text` addresses to you: its TO YOU lines' words, and its lines for you (DK_FOR_YOU: How to check, If
+ *  you pick…), in order, a paragraph each. "" for none. */
+function dkAddressed(text) {
+  return mdJoinDeskLines(addOn.plain(String(text || ""))).split("\n").flatMap((l) => {
+    const m = DK_TO_YOU.exec(l.trim());
+    if (m) return m[1].trim() ? [m[1].trim()] : [];
+    const h = deskLineHtml(l, esc);   // its words only classify the line here
+    return h && h !== MD_DROP && DK_FOR_YOU.has(dkKindOf(h)) ? [l] : [];
+  }).map((l) => l.replace(MD_JOIN_G, "\n")).join("\n\n").trim();
 }
 /** Whether the lead's reply `e` says something to you (#1370): words left once its Desk lines are out (dkPlainWords,
  *  lines for you kept), a picture, or an add-on's part. */
@@ -133,7 +163,8 @@ function dkLeadWho(s) {
 }
 /** The lead's reply `e` to a notice-only turn, under its last notice in Activity (#816): its name, then its words, folded. */
 function dkNoticeAnswer(s, e) {
-  const text = dkPlainWords(addOn.plain(e.text)), who = dkLeadWho(s);
+  // A line it addressed to you (#1439, TO YOU) reads as its words here, without the word that marks it.
+  const text = dkPlainWords(addOn.plain(e.text)).replace(/^[-*+ ]*\**TO YOU\**\s*:\**\s*/gm, ""), who = dkLeadWho(s);
   // One with more than words (#837: lines for you with their buttons, pictures, an add-on's part): drawn in full as the
   // chat would, its Desk lines left out (they're Activity's rows of their own).
   const said = addOn.reply(s.session_id, e.text, e.at_ms);
@@ -188,10 +219,10 @@ function dkActivityRows(s) {
   const d = (state.desk?.projects || []).find((x) => deskLead(x)?.sid === s.session_id);
   if (d && typeof deskHandoffBand === "function") page.band = deskHandoffBand(d, s);
   // A lead's answers that left its chat (#816), by the notice they go under: its turn's last; every reply of that turn,
-  // in order (#837).
+  // in order (#837). One the hub stamped as answering only Cue (#1439) is here whole, its lines for you in the chat too.
   const lead = page.you === deskLeadNote, answered = new Map();
   // A review folded into Cue's request isn't an answer under it too (the chat skips it the same way, reviews.has).
-  if (lead) ex.forEach((e, n) => { const r = e.role === "agent" && !asks.has(n) && !reviews.has(n) && dkNoticeReply(s, ex, n, page); if (r && !r.stays) answered.set(r.turn.at(-1), [...(answered.get(r.turn.at(-1)) || []), e]); });
+  if (lead) ex.forEach((e, n) => { const r = e.role === "agent" && !asks.has(n) && !reviews.has(n) && dkNoticeReply(s, ex, n, page); if (r && (!r.stays || r.only)) answered.set(r.turn.at(-1), [...(answered.get(r.turn.at(-1)) || []), e]); });
   ex.forEach((e, n) => {
     if (answers.has(n) || decided.has(n) || asks.has(n)) return;
     const answer = answered.get(n) || null, review = reviewAt.get(n) || null;
