@@ -202,8 +202,11 @@ fn spawn(argv: &[String], env: &[(String, String)], cwd: &str) -> std::io::Resul
     arg_ptrs.push(std::ptr::null_mut());
     let mut var_ptrs: Vec<*mut libc::c_char> = vars.iter().map(|a| a.as_ptr() as *mut _).collect();
     var_ptrs.push(std::ptr::null_mut());
-    // Each pipe closed on exec from the moment it exists; the child's end is dup2'd onto 0, 1 or 2.
-    let (in_r, in_w) = pipe()?;
+    // The child's end of each is dup2'd onto 0, 1 or 2. Its input is an ordinary pipe, not `pipe`'s FIFO: a line
+    // bigger than a FIFO holds (8 KB) written to Claude while it runs never drained, and the session sat at
+    // "Sending…" (#1372); a pipe takes a line many times its size. No other child can keep a copy of it: every
+    // session starts through here with POSIX_SPAWN_CLOEXEC_DEFAULT, so it inherits only its three streams.
+    let (in_r, in_w) = plain_pipe()?;
     let (out_r, out_w) = pipe()?;
     let (err_r, err_w) = pipe()?;
     use std::os::fd::AsRawFd;
@@ -243,6 +246,27 @@ fn spawn(argv: &[String], env: &[(String, String)], cwd: &str) -> std::io::Resul
     }
     drop((in_r, out_w, err_w));
     Ok(Spawned { pid, input: File::from(in_w), output: File::from(out_r), errors: File::from(err_r) })
+}
+
+/// An ordinary pipe, (read end, write end), both closed on exec. macOS has no `pipe2`, so the flag is set just after;
+/// only for a child started with POSIX_SPAWN_CLOEXEC_DEFAULT, which can't inherit it even in that moment.
+#[cfg(target_os = "macos")]
+fn plain_pipe() -> std::io::Result<(std::os::fd::OwnedFd, std::os::fd::OwnedFd)> {
+    use std::os::fd::{FromRawFd, OwnedFd};
+    let mut fds = [0; 2];
+    // SAFETY: pipe fills two descriptors we then own at once; fcntl only sets a flag on one of them.
+    unsafe {
+        if libc::pipe(fds.as_mut_ptr()) != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let (r, w) = (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1]));
+        for fd in fds {
+            if libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+        }
+        Ok((r, w))
+    }
 }
 
 /// A pipe, (read end, write end), closed on exec from the moment it exists, so no child another thread starts can
@@ -530,6 +554,50 @@ mod input_tests {
         assert_eq!(slow_from.recv_timeout(Duration::from_secs(2)).ok(), Some(line.len() + 1), "a slow line is said");
         let (ok, took) = done_from.recv_timeout(Duration::from_secs(10)).expect("it went in once the child read");
         assert!(ok && took >= Duration::from_millis(800), "{ok} {took:?}");
+        child.close();
+    }
+
+    /// A line many times bigger than 8 KB, to a child already running and reading, goes in at once and whole (#1372):
+    /// through the macOS FIFO such a line never drained into Claude, and the session sat at "Sending…".
+    #[test]
+    fn a_big_line_to_a_child_already_reading_goes_in() {
+        let (to, from) = channel();
+        let to = Mutex::new(to);
+        let argv = ["awk".into(), "{ print length($0); fflush() }".into()];
+        let child = Child::start(&argv, &[("PATH".into(), "/bin:/usr/bin".into())], "/", move |said| {
+            if let Said::Out(line) = said {
+                let _ = to.lock().unwrap_or_else(|e| e.into_inner()).send(line);
+            }
+        })
+        .unwrap();
+        // It's running and reading: a small line comes back first.
+        child.write("hi", Box::new(|_, _| {})).unwrap();
+        assert_eq!(from.recv_timeout(Duration::from_secs(5)).ok().as_deref(), Some("2"));
+        let (done_to, done_from) = channel();
+        let line = "z".repeat(150 * 1024);
+        child.write(&line, Box::new(move |r, took| {
+            let _ = done_to.send((r.is_ok(), took));
+        }))
+        .unwrap();
+        let (ok, took) = done_from.recv_timeout(Duration::from_secs(5)).expect("a 150 KB line never all went in");
+        assert!(ok && took < WRITE_WAIT, "{ok} {took:?}");
+        assert_eq!(from.recv_timeout(Duration::from_secs(5)).ok(), Some(line.len().to_string()), "the child didn't get all of it");
+        child.close();
+    }
+
+    /// A session's input holds an ordinary pipe's worth (64 KB on macOS) before the child reads any of it, not a
+    /// FIFO's 8 KB (#1372). Claude (a Bun program) never drained a line bigger than the FIFO held; awk and Node do, so
+    /// the test above can't see the FIFO, but this one can.
+    #[test]
+    fn a_session_input_holds_more_than_a_fifo() {
+        let child = Child::start(&["sh".into(), "-c".into(), "exec sleep 60".into()], &[("PATH".into(), "/bin:/usr/bin".into())], "/", |_| {}).unwrap();
+        let (done_to, done_from) = channel();
+        let line = "w".repeat(40 * 1024);
+        child.write(&line, Box::new(move |r, _| {
+            let _ = done_to.send(r.is_ok());
+        }))
+        .unwrap();
+        assert_eq!(done_from.recv_timeout(Duration::from_secs(2)).ok(), Some(true), "a 40 KB line didn't fit in the input of a child not reading yet");
         child.close();
     }
 
