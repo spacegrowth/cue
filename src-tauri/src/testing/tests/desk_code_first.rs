@@ -93,15 +93,7 @@ fn an_unescaped_html_value_goes_back_to_its_holder_at_done_not_at_landing() {
     let landed_check = w.home().join("landing-check-seen.txt");
     w.hub().desk_lands_set(&project, &serde_json::json!({ "check": "command", "check_steps": ["[HTML escape] node tests/html_escape.test.js"] })).unwrap();
     quick(&w, vec![format!("[Build check] echo x >> '{}'", landed_check.display()), "[Code check] true".to_string()]);
-    std::fs::create_dir_all(dir.join("tests")).unwrap();
-    std::fs::create_dir_all(dir.join("ui")).unwrap();
-    std::fs::write(dir.join("tests/html_escape.test.js"), HTML_ESCAPE_TEST).unwrap();
-    std::fs::write(dir.join("ui/esc.js"), "const esc = (s) => String(s);\n").unwrap();
-    // The World's repository ignores all but its few files: the window's folder and the tests' are its too.
-    let ignore = std::fs::read_to_string(dir.join(".gitignore")).unwrap();
-    std::fs::write(dir.join(".gitignore"), format!("{ignore}!ui\n!ui/*\n!tests\n!tests/*\n")).unwrap();
-    git(&dir, &["add", ".gitignore", "tests/html_escape.test.js", "ui/esc.js"]);
-    git(&dir, &["commit", "-q", "-m", "The HTML escape test"]);
+    with_escape_test(&dir);
     let start_now = head(&dir);
     assert_ne!(start_now, start);
     let (footer, fh) = another(&w, &project, "Footer");
@@ -120,5 +112,49 @@ fn an_unescaped_html_value_goes_back_to_its_holder_at_done_not_at_landing() {
     ends(&w, &fh, &format!("Escaped.\nDONE: #{footer}"));
     tick(&w);
     assert_eq!(subject(&dir, "HEAD"), format!("Footer (#{footer})"), "{}", item(&w, &project, "Footer"));
+    assert!(landed_check.exists(), "checked in the line this time");
+}
+
+/// Main in `dir` with Cue's HTML escape test and an escaper in its window, committed.
+fn with_escape_test(dir: &std::path::Path) {
+    std::fs::create_dir_all(dir.join("tests")).unwrap();
+    std::fs::create_dir_all(dir.join("ui")).unwrap();
+    std::fs::write(dir.join("tests/html_escape.test.js"), HTML_ESCAPE_TEST).unwrap();
+    std::fs::write(dir.join("ui/esc.js"), "const esc = (s) => String(s);\n").unwrap();
+    // The World's repository ignores all but its few files: the window's folder and the tests' are its too.
+    let ignore = std::fs::read_to_string(dir.join(".gitignore")).unwrap();
+    std::fs::write(dir.join(".gitignore"), format!("{ignore}!ui\n!ui/*\n!tests\n!tests/*\n")).unwrap();
+    git(dir, &["add", ".gitignore", "tests/html_escape.test.js", "ui/esc.js"]);
+    git(dir, &["commit", "-q", "-m", "The HTML escape test"]);
+}
+
+/// #1426 (#1434): worked on another machine, it said DONE with a value unescaped in the window's HTML and bounced at
+/// landing, the check at DONE never run for work fetched from there. Now that work is checked on its copy here as
+/// soon as it's fetched, and goes straight back to its holder there.
+#[test]
+fn an_unescaped_html_value_from_another_machine_goes_back_to_its_holder_at_done() {
+    let w = World::new();
+    let landed_check = w.home().join("landing-check-seen.txt");
+    let seen = landed_check.clone();
+    let ((dir, _, there, project, id, h), _ssh) = super::desk_remote::routed_there_with(&w, move |w, project, dir| {
+        super::desk_finish::as_this_cue(dir);
+        w.hub().desk_lands_set(project, &serde_json::json!({ "check": "command", "check_steps": ["[HTML escape] node tests/html_escape.test.js"] })).unwrap();
+        quick(w, vec![format!("[Build check] echo x >> '{}'", seen.display()), "[Code check] true".to_string()]);
+        with_escape_test(dir);
+        git(dir, &["push", "-q", "origin", "main"]);
+    });
+    let start = head(&dir);
+    super::desk_remote::works_there(&there, &id, "ui/footer.js", "const footer = (it) => `<b>${it.title}</b>`;\n", "footer");
+    ends(&w, &h, &super::desk_remote::done_there(&there, &id));
+    tick(&w);
+    assert_eq!(head(&dir), start, "nothing landed");
+    assert!(!landed_check.exists(), "sent back at DONE: the landing line's checks never ran on it");
+    back_from(&w, &project, "Header jumps", &id, &h, "HTML escape");
+    assert!(sent_to(&w, &h).join("\n").contains("ui/footer.js"), "{:?}", sent_to(&w, &h));
+    // Escaped there and DONE again: it lands.
+    super::desk_remote::works_there(&there, &id, "ui/footer.js", "const footer = (it) => `<b>${esc(it.title)}</b>`;\n", "escaped");
+    ends(&w, &h, &super::desk_remote::done_there(&there, &id));
+    tick(&w);
+    assert_eq!(subject(&dir, "HEAD"), format!("Header jumps (#{id})"), "{}", item(&w, &project, "Header jumps"));
     assert!(landed_check.exists(), "checked in the line this time");
 }

@@ -17,10 +17,18 @@ pub(crate) const CODE_CHECK_STEP: &str = "code_check";
 const BUILD_CHECK_NAME: &str = "Build check";
 
 /// Whether item `i`, said DONE, has its check to run before it joins the landing line: in Cue's own source, in a
-/// copy of its own here (not a remote item's, not the project's own folder, not on a branch the lead named).
+/// copy of its own here (not the project's own folder, not on a branch the lead named). An item worked on another
+/// machine has it too, on the copy here of the work fetched from there (remote_item.rs `remote_to_line`, #1434): its
+/// copy from an earlier round, while its DONE is still to be fetched, never counts (the tick fetches first).
 pub(crate) fn code_first(i: &DeskItem) -> bool {
     let fresh = i.finish.as_ref().is_some_and(|f| f.step == "commit" || f.step == CODE_CHECK_STEP);
-    fresh && i.state == "finishing" && i.remote.is_none() && i.tree.as_ref().is_some_and(|t| t.card_tests && !t.in_place && !t.keep)
+    fresh && i.state == "finishing" && i.tree.as_ref().is_some_and(|t| t.card_tests && !t.in_place && !t.keep)
+}
+
+/// Whether item `i`, worked on another machine, was having its check run on its fetched copy here when that was cut
+/// short (a quit): run again there, not fetched again.
+pub(crate) fn remote_check_left(i: &DeskItem) -> bool {
+    i.remote.is_some() && code_first(i) && i.finish.as_ref().is_some_and(|f| f.step == CODE_CHECK_STEP)
 }
 
 /// What a check at DONE runs: the repository's own check (Cue's window, `repo_check`), then `steps`: the project's
