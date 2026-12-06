@@ -8,13 +8,13 @@ use crate::db::Run;
 use crate::hosted::HostedEvent;
 use crate::testing::{Transcript, World};
 
-fn sent_to(w: &World, sid: &str) -> Vec<String> {
+pub(super) fn sent_to(w: &World, sid: &str) -> Vec<String> {
     w.hosted.sent().into_iter().filter(|(s, _)| s == sid).map(|(_, t)| t).collect()
 }
 
 /// A Desk with its lead, and a report-only loop of that Desk's project started in a folder of its own (changed by
 /// `f`): (the lead's sid, the run).
-fn report_run(w: &World, f: impl FnOnce(&mut crate::db::Loop)) -> (String, Run) {
+pub(super) fn report_run(w: &World, f: impl FnOnce(&mut crate::db::Loop)) -> (String, Run) {
     let (_, project) = holder(w);
     let lead = new_lead(w, &project);
     let dir = repo(w, "sweep", "feature");

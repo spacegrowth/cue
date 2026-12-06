@@ -16,11 +16,11 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 210 (3 sync) |
-| Lock declarations (static or field) | 145 |
+| Lock declarations (static or field) | 148 |
 | Lock acquisitions | 365 |
 | Lock-graph edges | 72 |
 | Spawn sites | 104 |
-| External calls: fs / db / process / notify / login / socket | 697 / 481 / 84 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 699 / 483 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -315,6 +315,9 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hub/loops/loop_owner.rs::SENT` | `Mutex<Option<HashMap<String,Vec<String>>>>` | "loop messages sent" (2 sites) |
 | `hub/loops/loop_owner.rs::OUT` | `Mutex<Option<HashMap<String,bool>>>` | "loop turns out" (4 sites) |
 | `hub/loops/loop_ready.rs::READIED` | `Mutex<Option<HashMap<String,(Instant,Ready)>>>` | "ready drafts" (2 sites) |
+| `hub/loops/loop_watch.rs::LIMIT` | `OnceLock<Regex>` | — |
+| `hub/loops/loop_watch.rs::NUM` | `OnceLock<Regex>` | — |
+| `hub/loops/loop_watch.rs::AT` | `OnceLock<Regex>` | — |
 | `hub/mod.rs::Hub.typing` | `Mutex<HashMap<String,std::sync::Arc<send::Gate>>>` | "typing gates" (1 sites) |
 | `hub/page_look.rs::WAITING` | `Mutex<Vec<(u64,mpsc::Sender<Value>)>>` | "page looks waiting" (3 sites) |
 | `hub/picking_up.rs::PickingUp.0` | `Mutex<Pickup>` | "hosted pickup" (5 sites) |
@@ -584,7 +587,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (697)
+### fs (699)
 
 | In | Call | Times |
 |---|---|---|
@@ -894,6 +897,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/loops/loop_spend.rs::priced_since` | Path::metadata | 1 |
 | `hub/loops/loop_spend.rs::tokens_since` | File::open | 1 |
 | `hub/loops/loop_spend.rs::tokens_since` | Path::metadata | 1 |
+| `hub/loops/loop_watch.rs::read_new` | File::open | 1 |
+| `hub/loops/loop_watch.rs::read_new` | Path::metadata | 1 |
 | `hub/loops/runner.rs::Hub::loop_begin` | metadata | 1 |
 | `hub/machine_rules.rs::for_machine` | read_to_string | 1 |
 | `hub/ports.rs::hosts` | Path::is_file | 1 |
@@ -1185,7 +1190,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (481)
+### db (483)
 
 | In | Call | Times |
 |---|---|---|
@@ -1540,6 +1545,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/loops/loop_spend.rs::Hub::loop_spend_warn` | db::update_run | 1 |
 | `hub/loops/loop_spend.rs::Hub::loop_spend_watch` | db::run | 2 |
 | `hub/loops/loop_spend.rs::Hub::loop_spend_watch` | db::update_run | 1 |
+| `hub/loops/loop_watch.rs::keep_place` | db::save_loop | 1 |
+| `hub/loops/loop_watch.rs::watching` | db::loops | 1 |
 | `hub/loops/mod.rs::Hub::leads_loop` | db::live | 1 |
 | `hub/loops/mod.rs::Hub::leads_loop` | db::runs | 1 |
 | `hub/loops/mod.rs::Hub::loops_touching` | db::runs | 1 |

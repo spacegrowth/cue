@@ -141,7 +141,7 @@ function lpFields(l = {}, project = "") {
     project: l.project || project, session: l.session_id || "", goal: l.goal || "", done: l.done_when || "", judge: !!l.judge, check: l.check_cmd || "", rounds: String(l.max_rounds || LP_ROUNDS), green: l.on_green || "wait",
     reviewer: l.reviewer_model || "", time: String(l.time_min || LP_TIME), spend: String(l.spend_usd || LP_SPEND), scope: (l.scope || []).join(", "), signoff: (l.signoff || ["**/migrations/**", "migrations/**", "**/*.sql", "**/schema.prisma"]).join(", "),
     every: sch?.every || "", at: lpHhmm(sch?.at_min ?? 120), day: String(sch?.day ?? 1), mates: (l.mates || []).map((m) => ({ name: m.name || "", what: m.what || "", files: (m.files || []).join(", ") })),
-    template: l.template || "", sources: l.sources || {}, cwd: l.cwd || "", setup: l.setup || [], tried: false, found: [], pickedCheck: !!l.check_cmd, decide: l.decide || "oneway", report: l.report ? "tell" : "fix", checks: l.checks || "",
+    template: l.template || "", sources: l.sources || {}, cwd: l.cwd || "", setup: l.setup || [], tried: false, found: [], pickedCheck: !!l.check_cmd, decide: l.decide || "oneway", report: l.report ? "tell" : "fix", checks: l.checks || "", watchLog: l.watch_log || "", watchRules: l.watch_rules || "",
   };
 }
 
@@ -196,6 +196,7 @@ function lpFormLoop(f) {
     ...(f.id ? { id: f.id } : {}), name: f.name.trim(), summary: f.summary.trim(), plan: f.plan, project: f.project, session_id: f.session || null, goal: f.goal.trim(), done_when: f.done.trim(), judge: f.judge && !f.check.trim(), check_cmd: f.check.trim(), max_rounds: Number(f.rounds), on_green: f.green,
     reviewer_model: f.reviewer || null, time_min: Number(f.time), spend_usd: Number(f.spend.replace(/^\$/, "")), scope: lpList(f.scope), signoff: lpList(f.signoff), schedule,
     mates: f.mates.filter((m) => m.name.trim()).map((m) => ({ name: m.name.trim(), what: m.what.trim(), files: lpList(m.files) })), cwd: f.cwd || lpCwd(f.project), template: f.template, sources: f.sources, decide: f.decide, report: f.report === "tell", checks: f.report === "tell" ? (f.checks || "").trim() : "",
+    watch_log: f.report === "tell" ? (f.watchLog || "").trim() : "", watch_rules: f.report === "tell" ? (f.watchRules || "").trim() : "",
   };
 }
 

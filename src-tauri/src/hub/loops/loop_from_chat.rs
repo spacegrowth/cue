@@ -227,6 +227,9 @@ fn loop_of(draft: &Value, project: String, folder: &str) -> Loop {
     more.report = draft.get("report").and_then(Value::as_bool).unwrap_or(false);
     // `"checks": "docs/checks.md"`: its checks page, each problem reported under a check's name (loop_checks.rs).
     more.checks = text(draft, "checks");
+    // `"watch_log"` and `"watch_rules"`: a log Cue reads itself each run, flagging lines by its rules (loop_watch.rs).
+    more.watch_log = text(draft, "watch_log");
+    more.watch_rules = text(draft, "watch_rules");
     // Drafted by a Desk's lead (its LOOP line): what it finds goes back to that Desk (#994).
     more.desk = text(draft, "desk");
     if let Some(t) = num("time_min") {

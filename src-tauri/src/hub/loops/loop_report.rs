@@ -14,11 +14,19 @@ impl Hub {
     /// The round of a run that only reports is over (`checked`, or `judged`: no check command ran): nothing failed, it
     /// ends there; else what failed goes to the Desk lead and it ends. No Desk to tell (or several) stops it.
     /// `changed`: what a gate said of the files changed in its folder meanwhile (#994), told beside what it found.
-    pub(super) fn loop_report(self: &std::sync::Arc<Self>, run: Run, checked: &crate::loop_check::Checked, judged: bool, changed: Option<&str>) {
+    pub(super) fn loop_report(self: &std::sync::Arc<Self>, mut run: Run, checked: &crate::loop_check::Checked, judged: bool, changed: Option<&str>) {
+        // Its log watcher (#1407): what its rules flag since the last run joins the lead's own lines; the place in the
+        // log is kept only once the Desk lead has them (or nothing failed), so a run that couldn't tell reads them again.
+        let (log, watched) = (super::loop_watch::log_of(&run), super::loop_watch::watch(&run));
+        let round = run.round;
+        if let Some(r) = run.rounds.iter_mut().find(|r| r.n == round).filter(|_| !watched.found.is_empty()) {
+            r.found.extend(watched.found.iter().cloned());
+        }
         let found: Vec<String> = run.rounds.iter().flat_map(|r| r.found.iter().cloned()).collect();
         let failed = !judged && !checked.pass();
         if found.is_empty() && !failed {
             let why = changed.map_or("Nothing failed.".to_string(), |c| format!("Nothing failed. {c}"));
+            super::loop_watch::keep_place(&run, watched.place, &log);
             return self.loop_reported(run, &why);
         }
         let desk = match self.loop_desk(&run) {
@@ -34,7 +42,10 @@ impl Hub {
         // A FOUND line often is the check's failure in words: the check counts only when its lead found nothing.
         let n = if found.is_empty() { checked.failing.len().max(1) } else { found.len() };
         match crate::desk::hub::lead::desk_send_cue(self, &desk, &text, crate::sessions::Kind::Question) {
-            Ok(_) => self.loop_reported(run, &format!("Told the Desk lead: {n} problem{}.", plural(n as u32))),
+            Ok(_) => {
+                super::loop_watch::keep_place(&run, watched.place, &log);
+                self.loop_reported(run, &format!("Told the Desk lead: {n} problem{}.", plural(n as u32)))
+            }
             Err(e) => self.loop_stop_as(run, "error", &format!("Couldn't tell the Desk lead: {}", first_line(&e))),
         }
     }
@@ -181,6 +192,7 @@ pub(super) fn first_message(run: &Run) -> String {
         run.goal, run.cwd, found_format(run)
     );
     text.push_str(&super::loop_checks::lead_words(&run.cwd, &run.checks));
+    text.push_str(&super::loop_watch::lead_words(run));
     text.push_str(&full_run_words(&run.cwd));
     text.push_str("\n\n");
     text.push_str(ASK_RULE);

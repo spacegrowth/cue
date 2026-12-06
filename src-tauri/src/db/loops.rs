@@ -150,6 +150,17 @@ pub struct More {
     /// path from the loop's folder; each problem is reported under one of its check names. "" none.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub checks: String,
+    /// A loop that only reports: a log Cue reads itself each run, from where it stopped last time (#1407,
+    /// hub/loops/loop_watch.rs), its path from the loop's folder; "" none. `watch_rules`: one rule a line
+    /// (`slow-send: total=(\d+)ms > 10000`). `watch_at`/`watch_ino`: Cue's place in it (bytes read, the file read).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub watch_log: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub watch_rules: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub watch_at: u64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub watch_ino: u64,
     /// The Desk it was drafted on (a Desk lead's LOOP line, #994): what it finds goes to that Desk's lead, even with
     /// several Desks on its project. "" for one made elsewhere: the Desk is found from its project and folder.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -165,8 +176,12 @@ pub const DEFAULT_SPEND_USD: f64 = 10.0;
 
 impl Default for More {
     fn default() -> Self {
-        More { name: String::new(), summary: String::new(), plan: vec![], done_when: String::new(), judge: false, time_min: DEFAULT_TIME_MIN, spend_usd: DEFAULT_SPEND_USD, scope: vec![], signoff: signoff_default(), schedule: None, mates: vec![], decide: "oneway".into(), cwd: String::new(), template: String::new(), sources: Default::default(), fired_ms: 0, seen_head: String::new(), alone: String::new(), asks: String::new(), report: false, checks: String::new(), desk: String::new() }
+        More { name: String::new(), summary: String::new(), plan: vec![], done_when: String::new(), judge: false, time_min: DEFAULT_TIME_MIN, spend_usd: DEFAULT_SPEND_USD, scope: vec![], signoff: signoff_default(), schedule: None, mates: vec![], decide: "oneway".into(), cwd: String::new(), template: String::new(), sources: Default::default(), fired_ms: 0, seen_head: String::new(), alone: String::new(), asks: String::new(), report: false, checks: String::new(), watch_log: String::new(), watch_rules: String::new(), watch_at: 0, watch_ino: 0, desk: String::new() }
     }
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// The sign-off paths a new loop starts with: migrations and schema files.

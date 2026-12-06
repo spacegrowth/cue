@@ -18,6 +18,7 @@ pub(crate) mod loop_review;
 mod loop_round;
 mod loop_sched;
 mod loop_spend;
+pub(crate) mod loop_watch;
 mod runner;
 
 pub(crate) use loop_decisions::Claim;
