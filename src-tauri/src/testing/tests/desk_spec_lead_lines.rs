@@ -40,7 +40,8 @@ fn a_route_to_a_parked_item_is_refused_and_it_stays_parked() {
     assert!(!sent_to(&w, &h).iter().any(|t| t.contains("Clean old copies")));
 }
 
-/// LEAD_SKILL: "In a ROUTE, #new means the ITEM you added in the same reply." Two ITEM+ROUTE pairs in one reply route
+/// LEAD_SKILL: "In every line that names an item (ROUTE, NOTE, …), #new means the ITEM you added earlier in the same
+/// reply" (desk_lead_lines.rs has every line). Two ITEM+ROUTE pairs in one reply route
 /// each item, not the last one twice.
 #[test]
 fn route_new_names_the_item_just_above_it_in_the_reply() {

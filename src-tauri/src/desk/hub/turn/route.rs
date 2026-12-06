@@ -244,10 +244,8 @@ pub(crate) fn route_placed(st: &mut Store, project: &str, by: &By, id: &str, to:
         }
         return start_fresh(st, project, by, id, after, why, now, fx);
     }
-    if let Some(h) = holder.as_ref() {
-        if let Some(waits) = waits_instead(st, project, by, id, h, after.clone(), unfinished, why, now, fx) {
-            return waits;
-        }
+    if let Some(said) = holder.as_ref().and_then(|h| not_now(st, project, by, id, h, after.clone(), unfinished, why, now, fx)) {
+        return said;
     }
     route_to_holder(st, project, by, id, to, holder, after, unfinished, &rule, why, now, fx)
 }
@@ -259,6 +257,18 @@ pub(crate) fn route_placed(st: &mut Store, project: &str, by: &By, id: &str, to:
 fn still_waits(st: &Store, a: &str, to: Option<&Holder>) -> bool {
     let its_session = |w: &DeskItem| w.holder.as_ref().zip(to).is_some_and(|(x, h)| x.sid == h.sid && x.lead_sid == h.lead_sid);
     !st.desk.item(a).is_some_and(|w| w.state != "done" && !its_session(w) && let_go(st, a))
+}
+
+/// Routed to holder `h`, item `id` doesn't go to it now: it waits (`waits_instead`), or `h` holds it already and waits
+/// on the user's answer to a question it asked (#1397): nothing reaches it till that's answered (a send to it then
+/// fails), so the route is refused, the item as it is, rather than taken and lost. What the lead is told; None when
+/// it goes on to `h` now.
+#[allow(clippy::too_many_arguments)]
+fn not_now(st: &mut Store, project: &str, by: &By, id: &str, h: &Holder, after: Option<String>, unfinished: bool, why: &str, now: u64, fx: &mut Effects) -> Option<Option<String>> {
+    if let Some(waits) = waits_instead(st, project, by, id, h, after, unfinished, why, now, fx) {
+        return Some(waits);
+    }
+    asking_refusal(st, id, h).map(Some)
 }
 
 /// Routed to holder `h`, item `id` waits instead of going to it now: in the queue behind its work (#576), or for a
@@ -407,13 +417,8 @@ fn route_to_holder(st: &mut Store, project: &str, by: &By, id: &str, to: &str, h
         }
         return Some(taken(id, &h.name, waits.as_deref()));
     }
-    if let Some(note) = reopen.then(|| reopen_refusal(it, before.as_ref(), same && waits.is_none(), why)).flatten() {
-        if it.reopen_refused != note {
-            it.reopen_refused = note;
-            it.updated = secs(now);
-            fx.items.push(it.id.clone());
-        }
-        return None;
+    if let Some(no) = reopen.then(|| reopen_refused(it, before.as_ref(), same && waits.is_none(), why, now, fx)).flatten() {
+        return Some(no);
     }
     let was_working = it.state == "working" && !unfinished;
     // Moved from a holder at work on it: that one stops.
@@ -436,6 +441,29 @@ fn route_to_holder(st: &mut Store, project: &str, by: &By, id: &str, to: &str, h
     let back = same && waits.is_none() && (reopen || unfinished || was_working);
     routed_out(st, id, h.to(), words, back.then_some(why), now, fx);
     Some(taken(id, &h.name, waits.as_deref()))
+}
+
+/// Item `it`, to check, routed back (`to_it`: to its holder `before`, going now) with `why`, refused (`reopen_refusal`):
+/// kept on it, and what the lead is told now, with the turn's other answers (#1397), not only in its next Desk block.
+fn reopen_refused(it: &mut DeskItem, before: Option<&Holder>, to_it: bool, why: &str, now: u64, fx: &mut Effects) -> Option<String> {
+    let note = reopen_refusal(it, before, to_it, why)?;
+    if it.reopen_refused != note {
+        it.reopen_refused = note.clone();
+        it.updated = secs(now);
+        fx.items.push(it.id.clone());
+    }
+    Some(format!("Refused: Cue didn't reopen #{}: {note}.", it.id))
+}
+
+/// A route of item `id` to `h`, its holder, refused while `h` waits on the user's answer to a question it asked (its
+/// card open, #1397): what the lead is told. None when `h` doesn't hold it, or isn't asking.
+fn asking_refusal(st: &Store, id: &str, h: &Holder) -> Option<String> {
+    let it = st.desk.item(id)?;
+    let held = it.holder.as_ref().is_some_and(|b| b.sid == h.sid && b.lead_sid == h.lead_sid);
+    let card = ask_of(st, h).filter(|_| held)?;
+    let q = crate::desk::hub::core::desk::ask_view(card)["text"].as_str().unwrap_or_default().trim().to_string();
+    let name = &h.name;
+    Some(format!("Refused: #{id} is already with {name}, and {name} is waiting on the user's answer to its question (\"{q}\"): nothing reaches it until that's answered. You can ask the user to answer it (ASK: #{id} | …), or route #{id} to new to start it over (ROUTE: #{id} -> new | why: …)."))
 }
 
 /// Item `id`'s words (`words`, when it goes now) to session `to`, the route just noted. Sent back with the lead's

@@ -141,7 +141,17 @@ fn title_and_split_lines_are_read() {
 fn merge_lines_are_read() {
     assert_eq!(
         lines("MERGE: #320 into #319 | why: same ask\n- **MERGE:** #5 -> #4\nMERGE: #3 into #3\nMERGE: 3 into #2"),
-        vec![Line::Merge { id: "320".into(), into: "319".into(), why: "same ask".into() }, Line::Merge { id: "5".into(), into: "4".into(), why: "".into() }]
+        // Into itself is read too (#1397): the lead is told it's the same item, not left unanswered.
+        vec![
+            Line::Merge { id: "320".into(), into: "319".into(), why: "same ask".into() },
+            Line::Merge { id: "5".into(), into: "4".into(), why: "".into() },
+            Line::Merge { id: "3".into(), into: "3".into(), why: "".into() },
+        ]
+    );
+    // What Cue couldn't read, told back to the lead: not ROUTE (its own), nor a form shown with its blanks.
+    assert_eq!(
+        crate::desk::parse::unread_lines("MERGE: 3 into #2\nNOTE: #3\nROUTE: 3 web\nNOTE: #<id> | <words>\nTITLE: #4 | Fine\nSo DONE: here"),
+        vec!["MERGE: 3 into #2".to_string(), "NOTE: #3".to_string()]
     );
 }
 

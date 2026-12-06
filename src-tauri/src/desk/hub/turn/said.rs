@@ -8,8 +8,12 @@ use crate::desk::hub::core::desk::{Effects, resolve, secs, shown_name};
 use crate::desk::hub::turn::route::{By, decide, decide_call, note, route, waits_on};
 use crate::desk::hub::turn::heard::{designs_said, desk_line_start, holder_said, kind_of, new_item, replied, session_items};
 
+mod new_ids;
 mod routing;
+mod show;
+use new_ids::{new_or_canon, with_new};
 use routing::{copy_line, route_line};
+use show::{rules_said, show_said};
 
 /// The first "#id" in `text` that's an item of `project`.
 fn item_named(st: &Store, project: &str, text: &str) -> Option<String> {
@@ -104,6 +108,14 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, read: Read<'
     let away = crate::desk::hub::away::away::away_in_force(st, project);
     let mut r = Reading { project, lsid, name: &name, last_new: None, answers: Vec::new(), away, back: Vec::new(), now };
     for line in parse::lines(text) {
+        // "#new" means the reply's last ITEM in every line (#1397): resolved here, once, before any line is read.
+        let line = match with_new(line, r.last_new.as_deref()) {
+            Ok(line) => line,
+            Err(no) => {
+                r.answers.push(no);
+                continue;
+            }
+        };
         if let Some(line) = item_line_said(st, &mut r, line, read.1, fx) {
             work_line_said(st, &mut r, line, read, changes, fx);
         }
@@ -141,7 +153,7 @@ fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(Str
     match line {
         Line::Item { kind, title, see, done_when, follows, picked, way, from_loop, .. } => new_item_said(st, r, (&kind, &title, &see, &done_when), (&follows, &picked, &way), (&from_loop, loops), fx),
         Line::Done { ids } => lead_done(st, project, &by, &ids, now, fx),
-        Line::Title { id, title } => retitle(st, project, &by, &id, &title, now, fx),
+        Line::Title { id, title } => r.answers.extend(retitle(st, project, &by, &id, &title, now, fx)),
         Line::See { id, see, done_when } => {
             let id = st.desk.canon(&id);
             r.answers.extend(see_said(st, project, &id, &see, &done_when, now, fx).err());
@@ -222,7 +234,8 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
     match line {
         route @ Line::Route { .. } => route_line(st, project, &by, route, (r.last_new.as_deref(), model_names, routed), now, fx, &mut r.answers),
         Line::Ask { question, choices, item } => ask_said(st, project, lsid, (question, choices, item), r.away.then_some(&mut r.back), fx),
-        Line::Context { who, what, why } if what == "keep" => keep(st, project, &by, &who, &why, now, fx),
+        Line::Context { who, what, why } if what == "keep" => r.answers.extend(keep(st, project, &by, &who, &why, now, fx)),
+        Line::Context { who, what, .. } => r.answers.push(format!("Refused: CONTEXT: {who} -> {what}: keep is the only thing CONTEXT does (CONTEXT: <session or me> -> keep | why: …).")),
         Line::Copy { id, repo, branch, why } => copy_line(st, project, &by, (new_or_canon(st, &id, r.last_new.as_deref()), repo, branch, why), repos, now, fx, &mut r.answers),
         Line::Hold { id, area, till, why } => {
             let id = new_or_canon(st, &id, r.last_new.as_deref());
@@ -261,43 +274,11 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
             let id = new_or_canon(st, &id, r.last_new.as_deref());
             r.answers.push(crate::desk::move_desk::move_said(st, project, name, lsid, &id, &to, &why, now, fx));
         }
-        Line::Context { .. } | Line::Designs { .. } | Line::IfPicked { .. } | Line::Picked { .. } | Line::ToLead { .. } | Line::Check { .. } | Line::NotDone { .. } => {}
+        // Read for any session (any_session_said), or a holder's (heard.rs).
+        Line::Designs { .. } | Line::IfPicked { .. } | Line::Picked { .. } | Line::ToLead { .. } | Line::Check { .. } | Line::NotDone { .. } => {}
         // Read already (item_line_said).
         Line::Item { .. } | Line::Done { .. } | Line::Title { .. } | Line::See { .. } | Line::Split { .. } | Line::Cut { .. } | Line::Merge { .. } | Line::Note { .. } | Line::Unstick { .. } | Line::Feature { .. } | Line::Way { .. } | Line::Show { .. } | Line::Rules { .. } => {}
     }
-}
-
-/// The lead asked to see more (`SHOW:`, #818): items in full, told with its other answers; the whole Desk block,
-/// sent at once as Cue's own message, which carries it whole: an answer like the others (#909), so the lead's chat
-/// leaves it for Activity, not another Desk's band.
-#[allow(clippy::too_many_arguments)]
-fn show_said(st: &mut Store, project: &str, lsid: &str, ids: &[String], desk: bool, now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
-    for id in ids {
-        let id = st.desk.canon(id);
-        match crate::desk::hub::lead::run::item_in_full(st, project, &id) {
-            Some(line) => answers.push(format!("#{id} in full, as you asked:\n{line}")),
-            None => answers.push(format!("Refused: SHOW #{id}: there's no #{id} on this Desk.")),
-        }
-    }
-    if desk {
-        // The older idle sessions the block only counts (#1378), all of them.
-        answers.extend(crate::desk::hub::lead::run::older_routes(st, project, lsid, now));
-        Hub::desk_block_whole_next(st, project);
-        fx.tells.push((project.to_string(), "Your whole Desk block, as you asked (SHOW: desk).".to_string(), lsid.to_string(), crate::sessions::Kind::Answer));
-    }
-}
-
-/// The Desk skills the lead asked for (`SHOW: rules <name>`, #1031), told with its other answers; with none or one
-/// Cue doesn't have, the names it has.
-fn rules_said(names: &[String]) -> String {
-    let all = || crate::desk::lead_skills::SKILLS.iter().map(|s| s.name).collect::<Vec<_>>().join(", ");
-    if names.is_empty() {
-        return format!("Refused: SHOW: rules needs a skill's name: {}.", all());
-    }
-    names.iter().map(|n| match crate::desk::lead_skills::body(n) {
-        Some(text) => format!("The {n} rules, as you asked:\n{}", text.trim_end()),
-        None => format!("Refused: SHOW: rules {n}: there's no such skill. They are: {}.", all()),
-    }).collect::<Vec<_>>().join("\n\n")
 }
 
 /// A route's "Queued: #id is next for …" answer for an item a later line of the same turn sent to a new session (its
@@ -317,6 +298,10 @@ fn started_after_queued(st: &Store, answers: &mut [String], fx: &Effects) {
 fn lead_said_end(st: &mut Store, project: &str, by: &By, text: &str, (mut answers, back): (Vec<String>, Vec<(String, Option<String>)>), now: u64, fx: &mut Effects) {
     for line in parse::unread_routes(text) {
         answers.push(format!("Couldn't read this line as a route: {line}\nWrite it as ROUTE: #<id> -> <session> | why: <reason> ({}).", parse::route_fix(&line)));
+    }
+    // Any other Desk line Cue couldn't read (#1397): did nothing, and the lead is told so.
+    for line in parse::unread_lines(text) {
+        answers.push(format!("Couldn't read this line, so it did nothing: {line}\nWrite it in the form your Desk rules give (SHOW: rules <name> shows them)."));
     }
     if !back.is_empty() {
         answers.push(crate::desk::hub::away::away::sent_back_words(&back));
@@ -448,14 +433,6 @@ fn loop_said(st: &mut Store, project: &str, by: &By, d: crate::desk::parse::Loop
 /// What a LOOP line's folder is found by: its project and the folder it names.
 fn loop_key(d: &crate::desk::parse::LoopDraft) -> String {
     format!("{}\n{}", d.project, d.folder)
-}
-
-/// An item named on a lead's line: `#new` is the reply's last ITEM (`last_new`), else its number from now.
-fn new_or_canon(st: &Store, id: &str, last_new: Option<&str>) -> String {
-    match last_new.filter(|_| id == "new") {
-        Some(n) => n.to_string(),
-        None => st.desk.canon(id),
-    }
 }
 
 /// Lead `lsid`'s ASK line: a card asking you, or, while the owner is away (`back`: Some), kept to send back to it to
@@ -592,13 +569,17 @@ fn merge(st: &mut Store, project: &str, by: &By, id: &str, into: &str, why: &str
     let (id, into) = (st.desk.canon(id), st.desk.canon(into));
     let note = |told: &mut Vec<String>, why: String| told.push(format!("#{id} not merged: {why}"));
     if id == into {
-        return;
+        return note(told, "it's the same item; name the item it repeats".into());
     }
     let Some(copy) = st.desk.item(&id).filter(|i| i.project == project).cloned() else { return note(told, format!("this Desk has no item #{id}")) };
     let Some(target) = st.desk.item(&into).filter(|i| i.project == project).cloned() else { return note(told, format!("this Desk has no item #{into}")) };
     if !matches!(copy.state.as_str(), "new" | "queued") {
         let who = copy.holder.as_ref().map(|h| h.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| "a session".into());
-        return note(told, if copy.state == "done" { "it's done already".into() } else { format!("{who} has begun it already") });
+        if copy.state == "done" {
+            return note(told, "it's done already".into());
+        }
+        // A started item has work in it (#1397): one session holding both keeps it, where a merge would throw it away.
+        return note(told, format!("{who} has begun it already, and a merge would lose that work. Instead, route #{into} to {who} so one session holds both (ROUTE: #{into} -> {who} | why: …)"));
     }
     if target.state == "done" {
         return note(told, format!("#{into} is done; route #{id} instead"));
@@ -667,11 +648,19 @@ fn route_answers(st: &mut Store, project: &str, lsid: &str, answers: Vec<String>
 
 /// The lead gave item `id` a short plain title (TITLE:): the words it was added with are kept (`words`), shown on its
 /// page. Not for a done item.
-fn retitle(st: &mut Store, project: &str, by: &By, id: &str, title: &str, now: u64, fx: &mut Effects) {
+/// Refused (#1397): what the lead is told.
+fn retitle(st: &mut Store, project: &str, by: &By, id: &str, title: &str, now: u64, fx: &mut Effects) -> Option<String> {
     let id = st.desk.canon(id);
-    let Some(it) = st.desk.item_mut(&id).filter(|i| i.project == project && i.state != "done") else { return };
+    let refused = |why: &str| Some(format!("Refused: TITLE #{id}: {why}."));
+    if title.trim().is_empty() {
+        return refused("it gives no title. You can write TITLE: #<id> | <short plain title>");
+    }
+    let Some(it) = st.desk.item_mut(&id).filter(|i| i.project == project) else { return refused(&format!("this Desk has no item #{id}")) };
+    if it.state == "done" {
+        return refused("it's done, so its title stays as it was");
+    }
     if it.title == title.trim() {
-        return;
+        return None;
     }
     if it.words.is_empty() {
         it.words = it.title.clone();
@@ -680,6 +669,7 @@ fn retitle(st: &mut Store, project: &str, by: &By, id: &str, title: &str, now: u
     it.updated = secs(now);
     fx.items.push(id.clone());
     decide(st, project, Some(id), by.name, by.sid, &format!("Named it \"{}\"", title.trim()), "", now, fx);
+    None
 }
 
 /// The lead gave item `id` its two lines (SEE:, #382): what you'll see when it's done, and the check its session runs.
@@ -842,20 +832,24 @@ const DONE_NOTE_FOR_LEAD: &str = "Say DONE for an item only once it's finishing 
 /// idle stretch it's in (cache_tick's Desk rule), until it next works; said while it works, for the idle stretch
 /// after this turn (the turn's end stamps it: `keep_from_now`). A decision of the lead's, which can be undone.
 #[allow(clippy::too_many_arguments)]
-fn keep(st: &mut Store, project: &str, by: &By, who: &str, why: &str, now: u64, fx: &mut Effects) {
+/// Refused (#1397): what the lead is told.
+fn keep(st: &mut Store, project: &str, by: &By, who: &str, why: &str, now: u64, fx: &mut Effects) -> Option<String> {
     let sid = if who.eq_ignore_ascii_case("me") {
         Some(by.sid.to_string())
     } else {
         // A session, not one of a lead's crew: a crew member's context is its lead's.
         resolve(st, project, who).filter(|h| h.kind != "crew").map(|h| h.sid)
     };
-    let Some(sid) = sid else { return };
+    let Some(sid) = sid else {
+        return Some(format!("Refused: CONTEXT: {who} -> keep: no session on this Desk goes by {who} (a teammate's context is its lead's). You can name a session from your Desk routes, or me."));
+    };
     let name = if sid == by.sid { "its own".to_string() } else { st.sessions.get(&sid).map(|s| format!("{}'s", shown_name(s))).unwrap_or_default() };
     decide(st, project, None, by.name, by.sid, &format!("Kept {name} context as it is"), why, now, fx);
     let id = fx.decisions.last().cloned().unwrap_or_default();
     // The lead's own turn is ending as it says so: its idle stretch starts now.
     let working = sid != by.sid && st.sessions.get(&sid).is_some_and(|s| s.state == "working");
     st.desk.run.keep.insert(sid, (now, id, working));
+    None
 }
 
 /// The lines any session's turn may say, lead or not: DESIGNS:, IF PICKED: (#543), PICKED: (#864) and TO LEAD:.

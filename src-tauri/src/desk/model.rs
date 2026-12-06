@@ -269,6 +269,10 @@ pub struct DeskItem {
     /// lead_done, #337). Saved, so an install's restart keeps it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub close_on_check: bool,
+    /// The lead's LAND FIRST while it was still being worked on (#1397; ms): it lands next once it finishes, moved up
+    /// in the landing line as its DONE starts its finish (`Finish::first`), and the mark goes. 0: none. Saved.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub land_next: u64,
     /// The change-feed rows raised of it once per change (desk/hub/lead/feed.rs `raise`): kind -> the key of the last
     /// one, so a timer or a check that sees the same change again adds no row, even after the lead heard it. Saved.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
