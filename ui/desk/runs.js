@@ -82,9 +82,9 @@ function dkNotice(s, e, n, page) {
   return dkLinesOf(s, e, n, page).length > 0;
 }
 /** Reply `n` of `ex` (session `s`'s messages, their Desk summaries dropped) when the turn it answers was only Cue's
- *  notices (#816): { turn: those notices' indexes, oldest first; stays: it stays in the chat (it holds Desk lines that
- *  act on something, or lines for you, or a card), with the notices one quiet line over it, else it goes to Activity
- *  under its last notice }. null for any other reply: a turn with your words in it stays as it is. */
+ *  notices (#816): { turn: those notices' indexes, oldest first; stays: it stays in the chat (it says something to you,
+ *  #1370), else it goes to Activity under its last notice }. null for any other reply: a turn with your words in it
+ *  stays as it is. */
 function dkNoticeReply(s, ex, n, page) {
   const e = ex[n];
   if (e?.role !== "agent") return null;
@@ -97,29 +97,21 @@ function dkNoticeReply(s, ex, n, page) {
   if (turn.some((k) => dkFromDesk(s.session_id, ex[k]))) return null;
   // A new lead's answer to the hand-off that started it (#962): the chat's, under the band, like any reply to you.
   if (page?.band && turn.some((k) => page.band(ex[k]))) return null;
-  // A turn of only messages marked Cue's (#837, #1338): Activity's whole, every reply in it under its last notice,
-  // whatever the reply does (its Desk lines are Activity's rows of their own; lines for you, pictures and buttons drawn
-  // there in full, dkNoticeAnswer). The lead's chat holds only your words and its answers to them.
-  if (turn.every((k) => chatFrom(ex[k]) === "cue")) return { turn, stays: false, tagged: true };
-  // Unmarked notices (saved before Cue marked its messages, #836): read by their words, as #816 had them.
-  if (!turn.every((k) => dkNotice(s, ex[k], k, page))) return null;
-  // An answer to a session's question (#831): Activity's with the question, whatever it does; your chat holds only
-  // your words and the lead's answers to them.
-  if (turn.some((i) => typeof deskRelaySplit === "function" && deskRelaySplit(ex[i].text))) return { turn, stays: false };
-  const sid = s.session_id, said = addOn.reply(sid, e.text, e.at_ms);
-  const took = dkReplyTake((run) => md(said.text, { runIn: sid, lines: page?.lines || deskLineHtml, run }));
-  return { turn, stays: !!(took.acts || took.forYou || said.after || e.images?.length) };
+  // A turn of only Cue's messages: marked Cue's (#837, #1338), or unmarked notices read by their words (saved before
+  // Cue marked its messages, #836, as #816 had them).
+  const tagged = turn.every((k) => chatFrom(ex[k]) === "cue");
+  if (!tagged && !turn.every((k) => dkNotice(s, ex[k], k, page))) return null;
+  // Its reply is decided by what it says, whatever kind of message it took (#1370): one with words for you (anything
+  // left once its Desk lines are out, a picture, an add-on's part) stays in the chat, by itself: Cue's messages are
+  // Activity's alone (#1199). One that is only Desk lines, or nothing, goes to Activity under its last notice. The lead
+  // says nothing on a routine notice, so the chat holds what it tells you.
+  return { turn, stays: dkSays(s, e) };
 }
-/** The notices of a turn (`turn`: their indexes in `ex`) as one quiet line over the lead's reply that acted on them
- *  (#816): "Cue · Stuck #815 · Queued #812". */
-function dkNoticeQuiet(s, ex, turn, page) {
-  const one = (i) => {
-    const c = cueMsgOf(ex[i].text);
-    return c ? `${esc(c.tag)}${c.id ? ` #${esc(c.id)}` : ""}${c.what ? `: ${esc(c.what)}` : ""}` : dkLinesOf(s, ex[i], i, page).map((h) => dkRowLine(h)).join(" · ");
-  };
-  const said = turn.map(one).filter(Boolean);
-  if (!said.length) return "";
-  return `<div class="dk-quiet">${cueMark()}<b class="mg-who">Cue</b><span class="dk-quiet-w">${said.join(" · ")}</span></div>`;
+/** Whether the lead's reply `e` says something to you (#1370): words left once its Desk lines are out (dkPlainWords,
+ *  lines for you kept), a picture, or an add-on's part. */
+function dkSays(s, e) {
+  const said = addOn.reply(s.session_id, e.text, e.at_ms);
+  return !!(dkPlainWords(addOn.plain(e.text)) || said.after || e.images?.length);
 }
 /** A reply's plain words with its Desk lines left out (#873), as the lead chat takes them out (deskLineHtml, dkTake):
  *  DECIDED, ASK, and each line marked the Desk's own; lines meant for you stay. */

@@ -15,9 +15,10 @@ async function leadTurns(cue) {
     { role: "you", text: `${SUMMARY}How is the header going?` },
     { role: "agent", text: "The header is centred now; I sent it back for its check." },
     { role: "you", text: "Hand off: write a short note so a fresh session can carry on from here.", cue: true },
-    { role: "agent", text: "The hand-off note is written, and that was the only change." },
+    // Replies of only Desk lines: Activity's (a reply in words to Cue's turn stays in the chat, #1370).
+    { role: "agent", text: "NOTE: #d5 | The hand-off note is written." },
     { role: "you", text: "#d5 (Header) finished: it's ready for your check.", cue: true },
-    { role: "agent", text: "Main doesn't build since #d5, so I'm sending it back." },
+    { role: "agent", text: "ROUTE: #d5 -> cue-fb | why: main doesn't build since #d5, so it's sending it back" },
     { role: "you", text: `${SUMMARY}What's left today?` },
     { role: "agent", text: "Only #d6 is left, and it's at work." },
   ].map((m, k) => ({ images: [], ...m, at_ms: t0 + k * MINUTE }));
@@ -41,7 +42,7 @@ test("the lead's chat: steps only for your turns, each with the lead's reply und
   // Each part in order: your words, its steps, its reply; twice. Nothing of Cue's turns.
   const parts = () => chat.evaluate((el) => [...el.querySelectorAll(".cv-you, .stx, .cv-agent")].map((x) => (x.classList.contains("stx") ? "steps" : x.classList.contains("cv-you") ? "you" : "reply")));
   await expect.poll(parts).toEqual(["you", "steps", "reply", "you", "steps", "reply"]);
-  await expect(chat).not.toContainText("hand-off note");
+  await expect(chat).not.toContainText("hand-off note is written");
   await expect(chat).not.toContainText("sending it back");
   await expect(chat.locator(".stx-line", { hasText: "git log --oneline -3" })).toHaveCount(0);
   await expect(chat.locator(".stx-line", { hasText: "git log --oneline -5" })).toHaveCount(0);

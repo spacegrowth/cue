@@ -540,13 +540,12 @@ function chatAgentHtml(c, e, n) {
   const draw = (run) => md(said.text, { runIn: s?.session_id, at: e.at_ms, lines: page?.lines, refs: page?.refs, run });
   const talk = page?.lines && typeof dkReplyTake === "function" ? dkReplyTake(draw) : null;
   const body = talk ? talk.html : draw(null);
-  // The lead's answer to a turn of only Cue's notices (#816): in Activity under the notice, unless it acted on it; then
-  // here, the notices one quiet line over it.
+  // The lead's answer to a turn of only Cue's notices (#816, #1370): in Activity under the notice, unless it says
+  // something to you; then here, by itself. Cue's notices are Activity's alone, never words in the chat (#1199).
   const notice = talk && typeof dkNoticeReply === "function" ? dkNoticeReply(s, ex, n, page) : null;
   const out = (talk?.all && !split?.after && !said.after && !e.images?.length) || (notice && !notice.stays);
-  const quiet = notice?.stays ? dkNoticeQuiet(s, ex, notice.turn, page) : "";
   const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}${folded ? `<button class="mg-lk cv-more" data-msg="${esc(key)}">Show all</button>` : ""}`;
-  return `<div class="cv-agent mg-agent ${folded ? "folded" : ""} ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}">${quiet}<div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms)}${n === lastAgent ? toldMeta(s) : ""}</div>
+  return `<div class="cv-agent mg-agent ${folded ? "folded" : ""} ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms)}${n === lastAgent ? toldMeta(s) : ""}</div>
       <div class="msg mg-text cv-text">${body}</div>${split?.after || ""}${said.after}${thumbs(e.images)}${localImages(e.text)}
       ${acts ? `<div class="mg-f cv-acts">${acts}</div>` : ""}${follow}</div>`;
 }

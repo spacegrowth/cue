@@ -54,13 +54,18 @@ function chatLeadTurns(ex) {
   ex.forEach((e, n) => {
     if (e.role === "agent") {
       if (asks.has(n)) return;
-      if (q.length) {
+      // One its delivery record says was taken after this reply isn't this turn's, wherever it is in the thread (#1370:
+      // a message of yours stuck on its way, then sent again after Cue restarted the lead, reached it after one sent
+      // later, so it went with the reply after, not this one).
+      const later = (i) => takenAt(ex[i]) > e.at_ms;
+      if (q.some((i) => !later(i))) {
         // Waiting when its last turn ended (sent before that reply), or taken mid-turn: all of them; else the first.
-        const took = (i) => i < prev || (takenAt(ex[i]) && takenAt(ex[i]) < e.at_ms - 1000);
+        const took = (i) => !later(i) && (i < prev || (takenAt(ex[i]) && takenAt(ex[i]) < e.at_ms - 1000));
         let k = q.findLastIndex(took) + 1;
-        if (!k) k = 1;
+        if (!k) k = q.findIndex((i) => !later(i)) + 1;
         while (k < q.length && together.has(q[k])) k++;
-        const turn = q.splice(0, k);
+        const turn = q.slice(0, k).filter((i) => !later(i));
+        q.splice(0, q.length, ...q.filter((i) => !turn.includes(i)));
         last = { turn, waiting: q.some((i) => chatFrom(ex[i]) === "you") };
       }
       prev = n;

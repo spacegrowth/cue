@@ -55,14 +55,14 @@ test("Cue's messages and the lead's lines leave the chat, no count line in their
   }, { t });
   const chat = page.locator(".dk-chat");
   for (const w of ["Put the search box at the top please", "On it."]) await expect(chat).toContainText(w);
-  // The lead's answer to Cue's message alone goes with it, to Activity (#816).
-  await expect(chat).not.toContainText("That's all for now.");
+  // The lead's answer to Cue's message alone, in words, is for you: the chat's (#1370); Cue's message isn't.
+  await expect(chat).toContainText("That's all for now.");
+  await expect(chat).not.toContainText("the box still jumps");
   await noSwitch(page);
   await expect(chat.locator(".dk-cnt")).toHaveCount(0);
   await expect(chat.locator(".dk-cue, [data-dk=\"route\"]")).toHaveCount(0);
-  // Both in Activity.
+  // Cue's message and the route in Activity.
   await page.evaluate(() => deskOpenActivity());
   await expect(page.locator(".dk-moves .dk-cue")).toHaveCount(1);
-  await expect(page.locator(".dk-moves .dk-cue .dk-ans")).toContainText("That's all for now.");
   await expect(page.locator('.dk-moves [data-dk="route"]')).toHaveCount(1);
 });

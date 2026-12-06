@@ -72,7 +72,8 @@ for (const scheme of ["light", "dark"]) {
     await checkBand(page, own, lead, host);
   });
 
-  test(`a message a session of the Desk sent its lead straight is Activity's, the lead's answer with it, not the lead's chat (${scheme}) (#1199)`, async ({ page, cue }) => {
+  // #1370: the lead's answer in words is for you, the chat's; the session's message stays Activity's.
+  test(`a message a session of the Desk sent its lead straight is Activity's, not the lead's chat; the lead's answer in words is (${scheme}) (#1199)`, async ({ page, cue }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 1500, height: 950 });
     await cue.open("desk");
@@ -81,9 +82,8 @@ for (const scheme of ["light", "dark"]) {
     const chat = page.locator(".dk-chat");
     await expect(chat.locator(".peer-band")).toHaveCount(0);
     await expect(chat).not.toContainText(WORDS);
-    await expect(chat).not.toContainText(ANSWER);
+    await expect(chat.locator(".cv-agent", { hasText: ANSWER })).toHaveCount(1);
     await page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
     await expect(page.locator(".dk-moves .peer-band")).toHaveCount(1);
-    await expect(page.locator(".dk-moves")).toContainText(ANSWER);
   });
 }
