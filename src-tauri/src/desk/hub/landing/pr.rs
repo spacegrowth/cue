@@ -139,6 +139,10 @@ impl Hub {
         self.write(|st| st.desk.run.pr_misses.remove(id));
         match v["state"].as_str().unwrap_or("") {
             "MERGED" => {
+                // Its session mid-turn in its copy (#1369): finished once that turn ends, its copy never taken mid-edit.
+                if !t.path.is_empty() && self.desk_copy_in_use(id) {
+                    return self.pr_wait(id, crate::desk::hub::landing::trees::AT_WORK);
+                }
                 let oid = v.pointer("/mergeCommit/oid").and_then(Value::as_str).unwrap_or("").to_string();
                 let base = if f.base.is_empty() { main_ref(&t.repo).unwrap_or_default() } else { f.base.clone() };
                 match self.bring_onto_main(&t.repo, &base, &oid) {

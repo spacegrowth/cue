@@ -30,6 +30,11 @@ pub(crate) const TREES: &str = ".claude/worktrees";
 /// The questions landing can stop on.
 pub(crate) const CHECK_FAILED: &str = "Its check failed";
 
+/// What an item waits in the landing line on while its session is mid-turn in its copy (#1369).
+pub(crate) const AT_WORK: &str = "Its session is at work in its copy: it lands once that turn ends";
+/// What an item waits on when its copy's files changed while it was landing: squashed again, with them.
+pub(crate) const FILES_CHANGED: &str = "Its files changed as it was landing: it's squashed again";
+
 /// What a holder is told of its item's copy; `tests`, its Desk's Tests setting (desk/lands.rs).
 pub(crate) fn tree_line(t: &ItemTree, tests: &str) -> String {
     if t.keep {
@@ -233,6 +238,11 @@ impl Hub {
             }
             None => (base, None),
         };
+        // Its kept copy is its copy again: off the Kept copies list (one kept as it landed is listed, #1369).
+        if kept {
+            crate::db::desk_drop_kept(id);
+            self.write(|st| st.desk.kept.retain(|x| x.id != id));
+        }
         let it = self.write(|st| {
             let i = st.desk.item_mut(id)?;
             i.kept_copy = None;
@@ -347,25 +357,64 @@ impl Hub {
             // A branch the lead named (#557): its work stays on it, the copy goes.
             self.desk_named_dropped(&it.id, &it.title, &t);
         } else if has_work(&t) {
-            let to = format!("{}/{TREES}/kept-{}", t.repo, it.id);
-            unlink_shared(&t.path);
-            let moved = git_said("", &t.repo, &[], &["worktree", "move", &t.path, &to]);
-            let path = if moved.is_ok() { to } else { t.path.clone() };
-            if let Err(e) = moved {
-                eprintln!("cue: desk: #{}'s copy stays at {}: {e}", it.id, t.path);
-            }
-            // Fetched from another machine: its work is in the kept copy now.
-            let _ = git("", &t.repo, &[], &["update-ref", "-d", &format!("refs/cue/remote/{}", it.id)]);
-            let k = KeptTree { id: it.id.clone(), title: it.title.clone(), project: it.project.clone(), repo: t.repo.clone(), path, branch: t.branch.clone(), at: now_ms(), base: t.base.clone(), item: Some(Box::new(DeskItem { state: "dropped".into(), tree: None, kept_copy: None, ..it.clone() })) };
-            crate::db::desk_put_kept(&k);
-            self.write(|st| {
-                st.desk.kept.retain(|x| x.id != k.id);
-                st.desk.kept.push(k);
-            });
+            self.desk_keep_copy(&it, &t, "dropped");
         } else {
             remove(&t);
         }
         let _ = self.desk_trees_free(&t.repo);
+    }
+
+    /// Item `it`'s copy `t` set aside with its work, committed or not: moved to `kept-<id>` and listed under Kept
+    /// copies, the item as it was then (`state`) on it. The kept copy, as listed.
+    fn desk_keep_copy(&self, it: &DeskItem, t: &ItemTree, state: &str) -> KeptTree {
+        let to = format!("{}/{TREES}/kept-{}", t.repo, it.id);
+        unlink_shared(&t.path);
+        let moved = git_said("", &t.repo, &[], &["worktree", "move", &t.path, &to]);
+        let path = if moved.is_ok() { to } else { t.path.clone() };
+        if let Err(e) = moved {
+            eprintln!("cue: desk: #{}'s copy stays at {}: {e}", it.id, t.path);
+        }
+        // Fetched from another machine: its work is in the kept copy now.
+        let _ = git("", &t.repo, &[], &["update-ref", "-d", &format!("refs/cue/remote/{}", it.id)]);
+        let k = KeptTree { id: it.id.clone(), title: it.title.clone(), project: it.project.clone(), repo: t.repo.clone(), path, branch: t.branch.clone(), at: now_ms(), base: t.base.clone(), item: Some(Box::new(DeskItem { state: state.into(), tree: None, kept_copy: None, ..it.clone() })) };
+        crate::db::desk_put_kept(&k);
+        let listed = k.clone();
+        self.write(|st| {
+            st.desk.kept.retain(|x| x.id != k.id);
+            st.desk.kept.push(k);
+        });
+        listed
+    }
+
+    /// Whether item `id`'s session is in the middle of a turn (#1369): its copy may be changing under a landing, which
+    /// would take half its edits and remove the rest with the copy. Not an item on another machine: its copy here is
+    /// Cue's own, fetched.
+    pub(crate) fn desk_copy_in_use(&self, id: &str) -> bool {
+        self.read(|st| st.desk.item(id).filter(|i| i.remote.is_none()).and_then(|i| i.holder.as_ref()).and_then(|h| st.sessions.get(h.to())).is_some_and(|s| s.state == "working"))
+    }
+
+    /// Item `id`'s copy `t`, landed as `work`, gone on from there as it landed (#1369): its session at work in it, or
+    /// its files changed since. It waits in the line, and lands again with them once that turn is over.
+    pub(crate) fn land_went_on(&self, id: &str, t: &ItemTree, work: &str) -> Option<Landed> {
+        if self.desk_copy_in_use(id) {
+            return Some(self.land_wait(id, AT_WORK));
+        }
+        (snapshot(&t.path).as_deref() != Some(work)).then(|| self.land_wait(id, FILES_CHANGED))
+    }
+
+    /// Landed item `id`'s copy `t` let go of: removed, unless its session went on in it after all (#1369), at work in
+    /// it now or its files past what landed (`t.landed_work`). Then it's never removed: set aside as the item's kept
+    /// copy, its edits as they are, which moves back in when the item gets a copy again. That kept copy.
+    pub(crate) fn landed_copy_gone(&self, id: &str, t: &ItemTree) -> Option<KeptTree> {
+        let changed = || !t.landed_work.is_empty() && snapshot(&t.path).as_deref() != Some(t.landed_work.as_str());
+        let went_on = !t.in_place && !crate::desk::hub::landing::main_line::same_dir(&t.path, &t.repo) && std::path::Path::new(&t.path).exists() && (self.desk_copy_in_use(id) || changed());
+        let it = self.read(|st| st.desk.item(id).cloned()).filter(|_| went_on);
+        let Some(it) = it else {
+            remove(t);
+            return None;
+        };
+        eprintln!("cue: desk: #{id} landed, but its copy at {} went on past it: kept, not removed", t.path);
+        Some(KeptTree { item: None, ..self.desk_keep_copy(&it, t, &it.state) })
     }
 
     /// Removes a dropped item's kept copy and its branch, and takes it off the list.
@@ -508,6 +557,10 @@ impl Hub {
     fn land(&self, id: &str) -> Landed {
         let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return Landed::Done };
         let (Some(t), Some(fin)) = (it.tree.clone(), it.finish.clone()) else { return Landed::Done };
+        // Its session mid-turn (#1369): its copy may be half edited. Landed once that turn ends, never mid-edit.
+        if self.desk_copy_in_use(id) {
+            return self.land_wait(id, AT_WORK);
+        }
         // On a branch the lead named (#557): committed there, never on a main line.
         if t.keep {
             self.land_on_branch(id, &t);
@@ -621,9 +674,9 @@ impl Hub {
             }
             // Onto its Desk's branch (#1190), when the main checkout isn't on it: moved there, main untouched.
             if !t.onto.is_empty() && onto == t.onto && main_checkout(&t.repo).is_none_or(|(_, b)| b != t.onto) {
-                return self.land_on_desk_branch(id, t, &main, &squash);
+                return self.land_on_desk_branch(id, t, &main, &squash, work);
             }
-            return self.land_onto(id, it, t, onto, &main, &squash, message);
+            return self.land_onto(id, it, t, onto, &main, &squash, message, work);
         }
         self.land_wait(id, "The main line kept moving")
     }
@@ -697,10 +750,14 @@ impl Hub {
 
     /// Item `id`, checked on the main line as it still is: landed on it (`squash`), or its pull request opened.
     #[allow(clippy::too_many_arguments)]
-    fn land_onto(&self, id: &str, it: &DeskItem, t: &ItemTree, onto: &str, main: &str, squash: &str, message: &str) -> Landed {
+    fn land_onto(&self, id: &str, it: &DeskItem, t: &ItemTree, onto: &str, main: &str, squash: &str, message: &str, work: &str) -> Landed {
         // Dropped or sent back while it was checked: not landed.
         if !self.read(|st| still_landing(st.desk.item(id), &t.path)) {
             return Landed::Done;
+        }
+        // Its session went on in its copy while it was checked (#1369): landed again with that, once its turn ends.
+        if let Some(landed) = self.land_went_on(id, t, work) {
+            return landed;
         }
         // Its project lands by pull request: checked, its branch pushed and a pull request opened; it lands when that's
         // merged (desk/hub/landing/pr.rs). Main isn't touched here.
@@ -717,7 +774,7 @@ impl Hub {
             return self.land_wait(id, &crate::desk::hub::landing::git::because(format!("git wouldn't move {onto} in the main checkout"), &why));
         }
         let short = git("", &t.repo, &[], &["rev-parse", "--short", squash]).map(|s| s.trim().to_string()).unwrap_or_default();
-        self.finish_landed(id, t, &short);
+        self.finish_landed(id, &ItemTree { landed_work: work.to_string(), ..t.clone() }, &short);
         Landed::Done
     }
 
@@ -731,8 +788,8 @@ impl Hub {
         if let Some(what) = in_progress(&t.repo) {
             return self.land_wait(id, &format!("The project's folder is in the middle of {what}"));
         }
-        if snapshot(&t.path).as_deref() != Some(work) {
-            return self.land_wait(id, "Its files changed as it was landing: it's squashed again");
+        if let Some(landed) = self.land_went_on(id, t, work) {
+            return landed;
         }
         if let Err(why) = crate::desk::hub::landing::in_place::move_main(&t.repo, onto, main, squash) {
             return self.land_wait(id, &crate::desk::hub::landing::git::because(format!("git wouldn't move {onto}"), &why));
@@ -790,10 +847,14 @@ impl Hub {
         self.save_made(id, &made);
         // Its helpers' copies whose work is on the main line now go too; any other is moved out of its copy (#376).
         self.desk_clear_helpers(id, &t.repo, (!t.in_place).then_some(t.path.as_str()));
-        remove(t);
+        // Never removed with edits its session made past what landed (#1369): kept, back in its next copy.
+        let kept = self.landed_copy_gone(id, t);
         self.write(|st| {
             if let Some(i) = st.desk.item_mut(id) {
                 i.tree = None;
+                if kept.is_some() {
+                    i.kept_copy = kept;
+                }
                 if let Some(f) = i.finish.as_mut() {
                     f.wait = String::new();
                 }

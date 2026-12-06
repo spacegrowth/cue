@@ -22,6 +22,8 @@ pub(super) struct Checker {
     checked: Mutex<Vec<String>>,
     /// While it checks: this item sent back on this hub.
     sends_back: Mutex<Option<(std::sync::Weak<crate::hub::Hub>, String)>>,
+    /// While it checks: this session starts a turn on this hub and writes this file (name, text) in this folder.
+    goes_on: Mutex<Option<(std::sync::Weak<crate::hub::Hub>, String, PathBuf, &'static str, &'static str)>>,
 }
 
 impl Installer for Checker {
@@ -47,6 +49,14 @@ impl Installer for Checker {
         if let Some((hub, id)) = back {
             if let Some(hub) = hub.upgrade() {
                 hub.desk_item_act(&id, "send_back", "Not like that").unwrap();
+            }
+        }
+        let on = crate::locking::lock(&self.goes_on, "checker goes on").take();
+        if let Some((hub, sid, dir, name, text)) = on {
+            if let Some(hub) = hub.upgrade() {
+                let origin = hub.hosted_origin(&sid).unwrap();
+                hub.on_hosted(&origin, 0.0, crate::hosted::HostedEvent::Taken { text: "one more thing".into() });
+                std::fs::write(dir.join(name), text).unwrap();
             }
         }
         crate::locking::lock(&self.says, "checker says").clone()
@@ -457,6 +467,52 @@ fn an_item_sent_back_while_it_was_checked_doesnt_land_and_its_copy_stays() {
     let it = item(&w, &project, "Header jumps");
     assert_ne!(it["state"], "finishing", "{it}");
     assert!(path.join("a.txt").is_file() && it["tree"]["path"].as_str() == Some(path.to_str().unwrap()), "its holder's copy stays: {it}");
+}
+
+#[test]
+fn an_edit_its_session_makes_while_it_lands_is_never_wiped_and_lands_once_that_turn_ends() {
+    let w = World::new();
+    let checker = Arc::new(Checker::default());
+    *crate::locking::lock(&checker.says, "checker says") = Some(Ok(()));
+    w.hub().desk_set_installer(checker.clone());
+    let (dir, project, id, h, path) = routed(&w);
+    let main = git(&dir, &["rev-parse", "HEAD"]);
+    std::fs::write(path.join("a.txt"), "a\n").unwrap();
+    // While its round is checked, its session takes a new turn and edits its copy, not committed (#1369).
+    *crate::locking::lock(&checker.goes_on, "checker goes on") = Some((Arc::downgrade(w.hub()), h.clone(), path.clone(), "b.txt", "half done\n"));
+    ends(&w, &h, &format!("Fixed.\nDONE: #{id}"));
+    assert_eq!(git(&dir, &["rev-parse", "HEAD"]), main, "not landed mid-turn");
+    assert_eq!(std::fs::read_to_string(path.join("b.txt")).unwrap(), "half done\n", "the edit stays in its copy");
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!((it["finish"]["step"].as_str(), it["finish"]["wait"].as_str()), (Some("line"), Some(crate::desk::hub::landing::trees::AT_WORK)), "{it}");
+    // Still mid-turn at the next tick: it waits on, the copy as it is.
+    w.advance(15_000);
+    w.settle();
+    assert_eq!(git(&dir, &["rev-parse", "HEAD"]), main);
+    assert!(path.join("b.txt").is_file());
+    // The turn ends: landed with that edit too, and only then is the copy let go of.
+    std::fs::write(path.join("b.txt"), "b\n").unwrap();
+    ends(&w, &h, "Finished that as well.");
+    w.advance(15_000);
+    w.settle();
+    assert_eq!(subject(&dir), format!("Header jumps (#{id})"));
+    assert_eq!(git(&dir, &["show", "--name-only", "--format=", "HEAD"]).trim(), "a.txt\nb.txt");
+    assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "b\n");
+}
+
+#[test]
+fn a_landed_copy_its_session_went_on_in_is_kept_with_its_edits_not_removed() {
+    let w = World::new();
+    let (_, _, id, _, path) = routed(&w);
+    std::fs::write(path.join("a.txt"), "a\n").unwrap();
+    let t = w.hub().read(|st| st.desk.item(&id).and_then(|i| i.tree.clone())).unwrap();
+    let t = crate::desk::ItemTree { landed_work: crate::desk::hub::landing::tree_files::snapshot(path.to_str().unwrap()).unwrap(), ..t };
+    // Its files went on past what landed (an edit made as it was let go of, #1369): kept, never removed.
+    std::fs::write(path.join("b.txt"), "unsaved\n").unwrap();
+    let kept = w.hub().landed_copy_gone(&id, &t).expect("kept, not removed");
+    assert_eq!(std::fs::read_to_string(Path::new(&kept.path).join("b.txt")).unwrap(), "unsaved\n", "its edit is there");
+    assert_eq!(std::fs::read_to_string(Path::new(&kept.path).join("a.txt")).unwrap(), "a\n");
+    assert!(w.hub().read(|st| st.desk.kept.iter().any(|k| k.id == id)), "listed under Kept copies");
 }
 
 #[test]
