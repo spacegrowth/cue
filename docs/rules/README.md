@@ -50,7 +50,9 @@ Tests:
 - `tests/ui/specs/chat-rule.spec.mjs` · `a lead reply to a Cue notice with a line for you stays in the chat, its line for you drawn, not raw`
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `the lead's reply to a turn only Cue started: Activity's under the notice; only its TO YOU line is in the chat`
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `a reply the hub stamped as answering you is the chat's, never Activity's, wherever it sits`
-- `tests/ui/specs/chat-every-kind.spec.mjs` · `${screen}: no kind of Cue's message shows in the chat, each is in Activity`
+- `tests/ui/specs/chat-every-kind.spec.mjs` · `the lead's chat: no kind of Cue's message shows in the chat, each is in Activity`
+- `tests/ui/specs/chat-every-kind.spec.mjs` · `a Desk session's chat: no kind of Cue's message shows in the chat, each is in Activity`
+- `tests/ui/specs/chat-every-kind.spec.mjs` · `an item's page: no kind of Cue's message shows in the chat, each is in Activity`
 - `src-tauri/src/testing/tests/sessions.rs` · `a_reply_is_stamped_with_who_its_turn_answers`
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `a loop's chat: no kind of Cue's message shows in the chat, each is in its Activity tab; its round line stays`
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `a crew member's chat: no kind of Cue's message shows in it; its words, yours and its answer do`
