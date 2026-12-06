@@ -66,11 +66,18 @@ impl FakeTmux {
     }
 }
 
-/// `script` as program `name` in `dir`, ready to run; its path.
+/// `script` as program `name` in `dir`: its path. Not a new program of its own: macOS checks every program it hasn't
+/// run before, one at a time, and with tests in several programs side by side reaching these at once, a fresh one
+/// waited past the 10 s tmux is given before its first line ran, so the pane read as gone (#1421, as #1248 found
+/// for the stand-in Claude). So it's a link to the one program the stand-in Claude uses, checked once, that runs the
+/// `steps` file beside it (read, never run), in a folder of its own per program.
 fn executable(dir: &std::path::Path, name: &str, script: &str) -> String {
-    let bin = dir.join(name);
-    std::fs::write(&bin, script).unwrap();
-    std::fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let own = dir.join(format!("{name}-bin"));
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("steps"), script).unwrap();
+    let bin = own.join(name);
+    let _ = std::fs::remove_file(&bin);
+    std::os::unix::fs::symlink(crate::testing::fake_claude::runner(), &bin).unwrap();
     bin.to_string_lossy().into_owned()
 }
 

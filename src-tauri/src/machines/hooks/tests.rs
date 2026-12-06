@@ -534,13 +534,24 @@ fn a_checked_tool_call_on_a_machine_waits_for_cue_or_is_stopped_once_cue_had_it(
         std::thread::spawn(move || {
             for _ in 0..50 {
                 std::thread::sleep(Duration::from_millis(100));
-                let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) else { continue };
+                // A question once it's whole (`<id>.json`), as Cue takes them: never the hook's `<id>.tmp` it's still
+                // writing, which a busy Mac left there long enough to be read half written or moved away (#1421).
+                let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|d| d.flatten().find(|e| e.path().extension().is_some_and(|x| x == "json"))) else { continue };
                 let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
                 let ev: Value = serde_json::from_str(&std::fs::read_to_string(f.path()).unwrap()).unwrap();
                 let file = answer_to(&f.path(), &answer);
                 std::fs::rename(f.path(), h2.join(format!(".cue/in/{id}.json.1"))).unwrap();
                 if gone {
-                    // Cue took it, then nothing for over ten minutes.
+                    // Cue took it, then nothing for over ten minutes. Only once the hook has looked again since the
+                    // take: it reads whether its question was taken, then the stamp, so a stamp gone stale between
+                    // the two reads looked like Cue never having had it, and it left saying nothing (#1421; the
+                    // stamp really ages over minutes). It throws away an answer without its code at the start of
+                    // each look, so one left for it and gone again says it has looked.
+                    let seen = h2.join(format!(".cue/out/{id}.json"));
+                    std::fs::write(&seen, "not Cue's\n").unwrap();
+                    while seen.exists() {
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
                     let then = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - 700;
                     std::fs::write(h2.join(".cue/watching"), format!("{then}\n")).unwrap();
                 } else {

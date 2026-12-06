@@ -182,7 +182,7 @@ impl Drop for FakeClaude {
 /// The one program every stand-in links to: it runs the steps beside the link it was started by (`$0`). Kept in the
 /// temp folder under a fixed name (a new one if its text changes), so every run, and every copy of the tests at once, starts the same
 /// program macOS has already checked. Written whole, then renamed into place, so it's never seen half written.
-fn runner() -> PathBuf {
+pub(crate) fn runner() -> PathBuf {
     static RUNNER: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     RUNNER
         .get_or_init(|| {
