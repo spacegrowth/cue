@@ -438,6 +438,24 @@ fn the_leads_change_to_any_desk_setting_applies_at_once() {
     assert!(super::desk::sent_to(&w, &l).iter().any(|t| t.starts_with("Not asked: LANDS: machines -> nowhere") && t.contains("no machine called nowhere")));
 }
 
+/// The lead's change for a machine whose name has dashes and dots (#1419) is saved for it, never refused as a machine
+/// with spaces for its dashes.
+#[test]
+fn the_leads_change_for_a_machine_named_with_dashes_is_saved() {
+    let w = World::new();
+    let (_h, project) = super::desk::holder(&w);
+    let l = super::desk::new_lead(&w, &project);
+    for name in ["build-box", "lab-2.tail0000.ts.net"] {
+        crate::machines::add(name, "").unwrap();
+    }
+    ends(&w, &l, "LANDS: at once on build-box -> 5 | why: the user asked");
+    ends(&w, &l, "LANDS: at once on lab-2.tail0000.ts.net -> 3 | why: the user asked");
+    let sent = super::desk::sent_to(&w, &l);
+    assert!(!sent.iter().any(|t| t.contains("no machine called")), "{sent:?}");
+    let pref = crate::desk::machine_pref::of(&project);
+    assert_eq!((pref.at_once("build-box"), pref.at_once("lab-2.tail0000.ts.net")), (5, 3));
+}
+
 /// A git repository beside the test's home, named `name`; `cue` makes it Cue's own (its tauri.conf.json).
 fn repo_beside(w: &World, name: &str, cue: bool) -> String {
     let home = w.home();

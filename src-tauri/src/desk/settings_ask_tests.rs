@@ -56,6 +56,17 @@ fn items_at_once_on_a_machine() {
     assert_eq!((set["at_once"].clone(), set.get("kind").is_none(), words.as_str()), (json!(5), true, "items at once → 5"));
 }
 
+/// A machine whose name has dashes and dots (#1419): named as it is, never read as "build box" and refused.
+#[test]
+fn items_at_once_on_a_machine_named_with_dashes_and_dots() {
+    let named = vec![("build-box".to_string(), String::new()), ("lab-2.tail0000.ts.net".to_string(), String::new())];
+    let ask = |part: &str| propose(&config(), "d", Place::Repo, part, "5", &named, models).expect("one of this file's parts");
+    assert_eq!(ask("at once on build-box").unwrap(), (json!({ "kind": "machine_at_once", "machine": "build-box", "n": 5 }), "items at once on build-box → 5".into()));
+    assert_eq!(ask("items at once on lab-2.tail0000.ts.net").unwrap().0["machine"], json!("lab-2.tail0000.ts.net"));
+    assert_eq!(ask("at_once_on Build-Box").unwrap().0["machine"], json!("build-box"), "the part's own words may be written with _ and any case");
+    assert!(ask("at once on build box").unwrap_err().contains("no machine called build box"), "a space isn't its dash");
+}
+
 #[test]
 fn branch_finished_work_goes_on() {
     let (set, words) = ask("branch", "web").unwrap();
