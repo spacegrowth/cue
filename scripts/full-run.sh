@@ -351,6 +351,38 @@ STEP_LIMIT="${CUE_FULL_RUN_STEP_LIMIT:-1800}"
 # that never ended used to hold all the others: World tests take turns (db::test_turn), so every one after it waited
 # behind it, and the step ran until its own limit, or, before that, for hours.
 TEST_LIMIT="${CUE_FULL_RUN_TEST_LIMIT:-300}"
+# Both limits count the seconds the run was awake (AWAKE), not SECONDS: SECONDS goes on while the Mac sleeps and
+# every process stands still, so a run across a 17-minute sleep stopped a step that was fine, and named the tests it
+# happened to be in as never ending (#1413). Each poll (awake_tick, every 2 seconds) adds the time since the last
+# one, unless that was past SLEPT_GAP seconds (CUE_FULL_RUN_SLEPT_GAP, 60): then the Mac was asleep in between, and
+# that gap isn't counted. libtest's own "running for over" count already leaves sleep out (its clock is uptime).
+SLEPT_GAP="${CUE_FULL_RUN_SLEPT_GAP:-60}"
+AWAKE=0
+SLEPT=0
+AWAKE_AT=$SECONDS
+awake_tick() {
+  local gap=$((SECONDS - AWAKE_AT))
+  AWAKE_AT=$SECONDS
+  if [ "$gap" -gt "$SLEPT_GAP" ]; then SLEPT=$((SLEPT + gap)); else AWAKE=$((AWAKE + gap)); fi
+}
+# When the step running now began: on the clock (SECONDS, and the epoch second), awake (AWAKE), and how much sleep
+# had been left out by then (SLEPT). Set by run_limited_rounds.
+STEP_AT=0 STEP_EPOCH=0 STEP_AWAKE=0 STEP_SLEPT=0
+# A step stopped for running too long says how long it ran by each clock, so the log shows whether it was a hang or a
+# sleep (#1413): on the clock, awake (as libtest's clock counts, which is the test program's own time), and the
+# sleep left out. macOS's kern.sleeptime / kern.waketime say the Mac's last sleep: named when it woke during the step.
+timing_words() {
+  local slept woke
+  echo "full-run: the step ran $((SECONDS - STEP_AT)) seconds on the clock, $((AWAKE - STEP_AWAKE)) awake (the test program's own time), and $((SLEPT - STEP_SLEPT)) seconds asleep were left out"
+  woke="$(sysctl -n kern.waketime 2>/dev/null | LC_ALL=C sed -n 's/^{ sec = \([0-9]*\),.*/\1/p')"
+  slept="$(sysctl -n kern.sleeptime 2>/dev/null | LC_ALL=C sed -n 's/^{ sec = \([0-9]*\),.*/\1/p')"
+  [ -n "$woke" ] || return 0
+  if [ "$woke" -ge "$STEP_EPOCH" ]; then
+    echo "full-run: the Mac slept during the step: last asleep at $(date -r "${slept:-0}" '+%F %T'), awake again at $(date -r "$woke" '+%F %T')"
+  else
+    echo "full-run: the Mac didn't sleep during the step (last woke at $(date -r "$woke" '+%F %T'), before it began)"
+  fi
+}
 
 # The Rust tests a stopped log says ran for long and never finished ("test <name> has been running for over 60
 # seconds", with no "test <name> ... <result>" after it), one a line.
@@ -401,7 +433,7 @@ slow_rust() {
 # The first Rust test of this round (log `$1` from byte `$2`) past TEST_LIMIT, if any. File `$3` keeps when each
 # slow one was first seen here. Only the first: the ones that started after it may only be waiting for it.
 overdue_rust() {
-  local n name at now=$SECONDS
+  local n name at now=$AWAKE
   while IFS=$'\t' read -r n name; do
     [ -n "$name" ] || continue
     at="$(LC_ALL=C awk -F'\t' -v k="$name" '$2 == k { print $1; exit }' "$3")"
@@ -414,7 +446,7 @@ overdue_rust() {
 # The node test file this round (log `$1` from byte `$2`) is on, when it has been on it past TEST_LIMIT. File `$3`
 # keeps which file it was on when first seen, and since when.
 overdue_node() {
-  local name was at now=$SECONDS
+  local name was at now=$AWAKE
   name="$(tail -c "+$(($2 + 1))" "$1" | LC_ALL=C sed -n 's/^full-run: node test \(.*\)$/\1/p' | tail -n 1)"
   [ -n "$name" ] || return 0
   IFS=$'\t' read -r at was <"$3" 2>/dev/null || true
@@ -469,11 +501,12 @@ run_round() {
   set +m
   while kill -0 "$pid" 2>/dev/null; do
     sleep 2
+    awake_tick
     kill -0 "$pid" 2>/dev/null || break
     # Its Cue gone and a later commit waiting: stopped now, not once this step ends (a step that never ended kept
     # such a run, and every run waiting behind it, going for hours).
     if caller_gone && newer_waiting >/dev/null; then stop_tree "$pid"; stop_if_stale; fi
-    if [ $((SECONDS - t0)) -ge "$STEP_LIMIT" ]; then
+    if [ $((AWAKE - t0)) -ge "$STEP_LIMIT" ]; then
       # What its tests are in, read before it's stopped: libtest may have said nothing of a test that never ended.
       local stuck=""
       [ "$1" != step_rust ] || stuck="$(still_running_rust "$pid")"
@@ -481,6 +514,7 @@ run_round() {
       {
         echo
         echo "full-run: stopped after $((STEP_LIMIT / 60)) minutes: something in it never ended"
+        timing_words
         case "$1" in
           step_rust)
             stuck_words "$stuck"
@@ -501,6 +535,7 @@ run_round() {
     {
       echo
       echo "full-run: $name ran past $TEST_LIMIT seconds and was stopped; the rest runs again without it"
+      timing_words
       case "$1" in
         step_rust) echo "test $name ... FAILED" ;;
         step_node) echo "node test $name ... FAILED" ;;
@@ -529,8 +564,11 @@ run_limited() {
   run_limited_rounds "$@"
 }
 run_limited_rounds() {
-  local log="$1" t0=$SECONDS status stopped=0
+  local log="$1" t0 status stopped=0
   shift
+  awake_tick
+  t0=$AWAKE
+  STEP_AT=$SECONDS STEP_EPOCH="$(date +%s)" STEP_AWAKE=$AWAKE STEP_SLEPT=$SLEPT
   case "$1" in
     step_rust|step_node|step_window|step_desk_e2e) ;;
     *) (cd "$TREE" && "$@") >"$log" 2>&1 9>&- </dev/null; return ;;
