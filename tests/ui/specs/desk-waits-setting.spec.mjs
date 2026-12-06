@@ -12,8 +12,8 @@ const open = async (page, cue) => {
   await openDesk(page);
   await deskAllSessions(page);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
-  // On the More tab (#913).
-  await page.locator('.ld-dialog [data-ld-tab="more"]').click();
+  // Under Where does work run? (#1354).
+  await page.locator('.ld-dialog [data-ld-q="run"]').click();
   return page.locator(".ld-dialog");
 };
 // A question's row since a4d48475bb (option F of #943): its question, its buttons under it, a line of help.
@@ -44,7 +44,7 @@ for (const [name, size] of [["a laptop window", { width: 1440, height: 900 }], [
   }
 }
 
-test("a pick is saved by Save with the rest, and Up next then says it waits to be checked", async ({ page, cue }) => {
+test("a pick is saved at once, and Up next then says it waits to be checked", async ({ page, cue }) => {
   const dlg = await open(page, cue);
   await cue.change((st) => {
     const it = st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d4");
@@ -54,15 +54,15 @@ test("a pick is saved by Save with the rest, and Up next then says it waits to b
   const waits = row(dlg);
   await waits.locator('[data-ld-pick="checked"]').click();
   await expect(waits.locator("button.on")).toHaveText("When you've checked it");
-  await expect(dlg.locator(".ld-foot")).toContainText("Unsaved changes");
-  await dlg.locator('[data-ld="save"]').click();
-  await expect(dlg).toHaveCount(0);
   await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args.lands).toMatchObject({ waits: "checked" });
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
   await expect(statusOf(page, "d4")).toHaveText("Waits for #d3 to be checked first");
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
+  await page.locator('.ld-dialog [data-ld-q="run"]').click();
   const again = row(page.locator(".ld-dialog"));
   await expect(again.locator("button.on")).toHaveText("When you've checked it");
   await again.locator('[data-ld-pick="landed"]').click();
-  await page.locator('.ld-dialog [data-ld="save"]').click();
+  await page.keyboard.press("Escape");
   await expect(statusOf(page, "d4")).toHaveText("Waits for #d3 to land first");
 });

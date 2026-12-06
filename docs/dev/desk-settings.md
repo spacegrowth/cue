@@ -76,7 +76,17 @@ folder rules out (an own copy where there's no git repository), a pair that can'
 folder, a pull request off an own copy, "I commit it" anywhere but the shared folder), your own steps picked with none
 saved, or Cue's build, install and restart on a Desk that isn't Cue's own source. `lands::kept_off`
 (`desk/lands_kept.rs`) says each in one line: what was saved, what runs instead, and why. Settings shows the lines
-above its rows and on every tab (`desk_view`'s `kept`, ui/lands.js `landsKeptHtml`), and the lead's `<desk>` block
+over every question (`desk_view`'s `kept`, ui/lands.js `landsKeptHtml`), and the lead's `<desk>` block
 reads them as "Not as saved: …". A new quiet replacement in `of_in` gets its reason in `why_not` there. The
 combinations table's row `other_main_cues_install_saved_says_it_cant_run_and_lands_without_it` follows such a Desk to
 closed; `desk-setting-kept.spec.mjs` checks the window.
+
+## The screen: questions down the side (#1354)
+
+Settings (`ui/lands.js`) is one sheet: six plain questions down the side (Where does work run?, How is it checked?,
+How does it land?, What happens after?, When does it stop for you?, Crew), each with its answer in a few words, and the
+picked one's choices on the right; Old working folders at the foot of the side. On a phone-wide window the questions
+are a list and each opens on its own with ‹ Settings to go back. There are no tabs and no Save: each change saves at once
+(`landsAuto`), with Undo; one that sends work off this Mac asks Yes first. A box at the foot tells the lead what to
+change; a change saved elsewhere while the sheet is open (`landsOutside`: the lead's, or a yes on its card) opens its
+question with what changed lit and Undo (the lead's through `desk_lands_undo`, so the lead is told).

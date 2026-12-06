@@ -389,8 +389,8 @@ test("New Desk's Model: the Desk starts on the model picked, and its settings' N
   await deskAllSessions(page);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
-  if (await dlg.locator("[data-ld=all]").count()) await dlg.locator("[data-ld=all]").click();
-  await dlg.locator('[data-ld-tab="where"]').click();
+  // The model is under Where does work run? (#1354).
+  await dlg.locator('[data-ld-q="run"]').click();
   await expect(dlg.locator('[data-ld-sec="model"] .ld-label')).toHaveText("New sessions start on");
   await expect(dlg.locator("[data-ld-model]")).toHaveValue("sonnet");
   await expect(page.locator(".nd [title], .ld-dialog [title]")).toHaveCount(0);

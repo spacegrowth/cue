@@ -1,8 +1,7 @@
 "use strict";
 /** A Desk's steps in its settings (#1274), beside lands.js: each step one short line by its name (or a plain one
- *  from the scripts it runs), a tap opening it alone in a roomy editor over the settings; and under the calm view's
- *  sentences, the commands they name in a code block, a line each until tapped. Drawn from lands.js's screen state
- *  (`lands`), its step editor in `lands.stepEd`, the open code blocks in `lands.codeOpen`. */
+ *  from the scripts it runs), a tap opening it alone in a roomy editor over the settings; Done saves it (#1354).
+ *  Drawn from lands.js's screen state (`lands`), its step editor in `lands.stepEd`. */
 /** A step's line read as desk/lands.rs step_name and step_run read it: "[Build] app:build" is { name: "Build", cmd:
  *  "app:build" }, a line with no name all command. A shell's `[ -f x ]` (a space after the bracket) is a command. */
 function landsStepParse(line) {
@@ -104,8 +103,7 @@ document.addEventListener("click", (e) => {
   e.stopPropagation();
   if (row) landsStepOpen(lands, row.dataset.ldStep || row.dataset.ldStepAdd, row.dataset.ldStepAdd ? -1 : Number(row.dataset.ldI));
   else if (act.dataset.ldStepAct === "cancel") lands.stepEd = null;
-  else landsStepDone(lands, act.dataset.ldStepAct === "remove");
-  lands.leaving = false;
+  else { landsStepDone(lands, act.dataset.ldStepAct === "remove"); return landsAuto(); }
   renderMain();
   const f = lands?.stepEd && document.querySelector(".ld-step-ed [data-ld-step-f=\"cmd\"]");
   if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
@@ -126,27 +124,5 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   e.stopPropagation();
   landsStepDone(lands);
-  renderMain();
-}, true);
-/** The commands a calm row's sentence names its steps by (#1274), as saved: the check's steps, and after landing your
- *  own (Cue's own build, install and restart are said in words only). */
-function landsQaCmds(key) {
-  const s = deskOf(lands.desk)?.lands?.set || {};
-  const steps = key === "check" ? (s.check === "command" ? s.check_steps : []) : key === "done" && s.after === "command" && !(s.onto || "").trim() ? s.after_steps : [];
-  return (steps || []).map((x) => landsStepParse(x).cmd).filter((c) => c && !/^app:(build|install|restart)$/.test(c));
-}
-/** Under a calm row's sentence: the commands it runs in a code block, a line each and cut to it, all of each shown
- *  on a tap and folded again on another. */
-function landsQaCodeHtml(key) {
-  const cmds = landsQaCmds(key);
-  if (!cmds.length) return "";
-  const open = !!lands.codeOpen?.[key];
-  return `<button type="button" class="ld-qa-code${open ? " open" : ""}" data-ld-code="${esc(key)}" aria-expanded="${open ? "true" : "false"}" aria-label="${open ? "Fold the commands" : "Show the whole commands"}">${cmds.map((c) => `<code class="ld-qa-cmd">${esc(c)}</code>`).join("")}</button>`;
-}
-document.addEventListener("click", (e) => {
-  const b = lands && e.target.closest?.(".ld-dialog [data-ld-code]");
-  if (!b) return;
-  e.stopPropagation();
-  lands.codeOpen = { ...lands.codeOpen, [b.dataset.ldCode]: !lands.codeOpen?.[b.dataset.ldCode] };
-  renderMain();
+  landsAuto();
 }, true);

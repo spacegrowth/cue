@@ -1,6 +1,5 @@
-// A Desk's settings, calm (#1258, design A6; #1263, option A of #1262): its Settings opens five rows, each a subject
-// and its answer in a full sentence (desk_view's lands.qa), Change opening that row's choices in place and Done saving
-// them; a box to tell the lead anything else, and a quiet All settings that opens every tab as before. The line under
+// A Desk's settings (#1354, option D of #1351): six questions down the side, each with its answer in a few words, the
+// picked one's choices on the right, each change saved at once with Undo; a box to tell the lead what to change. The line under
 // the Desk's name says where its finished work goes. A new Desk shows its lead's hello in the chat at once.
 import { test, expect, openDesk, deskAllSessions } from "./cue.mjs";
 
@@ -19,7 +18,7 @@ async function open(page, cue) {
   await deskAllSessions(page);
 }
 
-test("the Desk's line says where its work goes; Settings opens five rows, a box for the lead and All settings", async ({ page, cue }) => {
+test("the Desk's line says where its work goes; Settings opens six questions down the side and a box to tell the lead (#1354)", async ({ page, cue }) => {
   await open(page, cue);
   const line = page.locator(".dk-strip .dk-ab");
   await expect(line.locator(".dk-ab-words")).toHaveText(LINES[1]);
@@ -28,69 +27,58 @@ test("the Desk's line says where its work goes; Settings opens five rows, a box 
   const dlg = page.locator(".ld-dialog");
   await expect(dlg.locator("#ld-title")).toHaveText(/^Settings for /);
   await expect(dlg.locator(".ld-esc")).toHaveText("Esc");
-  await expect(dlg.locator(".ld-qa-q")).toHaveText(QA.map((r) => r.q));
-  await expect(dlg.locator(".ld-qa-t")).toHaveText(QA.map((r) => r.a));
-  await expect(dlg.locator(".ld-qa [data-ld-qa]")).toHaveText(["Change", "Change", "Change", "Change", "Change"]);
-  await expect(dlg.locator(".ld-tell-box")).toHaveAttribute("placeholder", "Something else? Tell the lead…");
-  // No tabs, no Save or Cancel here.
+  await expect(dlg.locator(".ld-side-q .ld-side-t")).toHaveText(["Where does work run?", "How is it checked?", "How does it land?", "What happens after?", "When does it stop for you?", "Crew"]);
+  for (const a of await dlg.locator(".ld-side-q .ld-side-a").allTextContents()) expect(a.trim()).not.toBe("");
+  await expect(dlg.locator(".ld-tell-box")).toHaveAttribute("placeholder", "Tell the lead what to change…");
+  // No tabs, no Save or Cancel: each change saves at once.
   await expect(dlg.locator("[data-ld-tab], [data-ld=save], [data-ld=cancel]")).toHaveCount(0);
-  // All settings: every tab as before, with Save and Cancel.
-  await dlg.locator("[data-ld=all]").click();
-  await expect(dlg.locator("[data-ld-tab]")).toHaveCount(7);
-  await expect(dlg.locator("[data-ld=save]")).toBeDisabled();
-  await dlg.locator("[data-ld=cancel]").click();
-  await expect(dlg).toHaveCount(0);
-  // Opened again, it's the calm view; Esc closes it.
-  await line.locator("[data-lands-change]").click();
-  await expect(dlg.locator(".ld-qa")).toHaveCount(5);
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
 });
 
-test("Change opens a row's choices in place and Done saves them; the sheet stays open", async ({ page, cue }) => {
+test("a change saves at once and shows Undo; the sheet stays open", async ({ page, cue }) => {
   await open(page, cue);
   const desk = await page.evaluate(() => deskOf(deskSelection())?.id || deskOf(deskSelection())?.project);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
-  const row = dlg.locator('[data-ld-qa-row="at_once"]');
-  await row.locator("[data-ld-qa]").click();
-  await expect(row.locator("[data-ld-qa]")).toHaveText("Done");
-  await expect(row.locator(".ld-n")).toHaveText("3");
-  await row.locator('[data-ld-n="at_once"][data-ld-by="-1"]').click();
-  await expect(row.locator(".ld-n")).toHaveText("2");
-  await row.locator("[data-ld-qa]").click();
+  await dlg.locator('[data-ld-q="run"]').click();
+  await expect(dlg.locator(".ld-n")).toHaveText("3");
+  await dlg.locator('[data-ld="less"]').click();
+  await expect(dlg.locator(".ld-n")).toHaveText("2");
   const sent = await cue.called("desk_lands_set", { desk });
   expect(sent.args.lands.at_once).toBe(2);
-  await expect(row.locator("[data-ld-qa]")).toHaveText("Change");
+  await expect(dlg.locator('.ld-undo [data-ld="undo"]')).toBeVisible();
   await expect(dlg).toHaveCount(1);
-  // Nothing changed: Done just closes the row.
-  const check = dlg.locator('[data-ld-qa-row="check"]');
-  await check.locator("[data-ld-qa]").click();
-  await expect(check.locator(".ld-seg")).toHaveCount(1);
-  await check.locator("[data-ld-qa]").click();
-  await expect(check.locator(".ld-seg")).toHaveCount(0);
+  // Undo puts it back, saved again.
+  await dlg.locator('.ld-undo [data-ld="undo"]').click();
+  await expect(dlg.locator(".ld-n")).toHaveText("3");
+  await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args.lands.at_once).toBe(3);
 });
 
-test("a choice that sends work to GitHub asks Yes in its row; No puts it back", async ({ page, cue }) => {
+test("a choice that sends work to GitHub asks Yes first; No puts it back", async ({ page, cue }) => {
   await open(page, cue);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
-  const row = dlg.locator('[data-ld-qa-row="push"]');
-  await row.locator("[data-ld-qa]").click();
-  await row.locator('[data-ld-pick="after"]').click();
-  await row.locator("[data-ld-qa]").click();
-  await expect(row.locator(".ld-qa-yes")).toContainText("Finished work then goes to GitHub on its own. Save this?");
-  await row.locator("[data-ld=qa-no]").click();
-  await expect(row.locator(".ld-qa-yes")).toHaveCount(0);
-  await expect(row.locator('[data-ld-pick="never"]')).toHaveAttribute("aria-checked", "true");
+  await dlg.locator('[data-ld-q="after"]').click();
+  await dlg.locator('[data-ld-part="push"][data-ld-pick="after"]').click();
+  await expect(dlg.locator(".ld-qa-yes")).toContainText("Finished work then goes to GitHub on its own. Save this?");
+  expect(await cue.calls("desk_lands_set")).toHaveLength(0);
+  // Another change while it asks saves nothing: only Yes does.
+  await dlg.locator('[data-ld-q="run"]').click();
+  await dlg.locator('[data-ld="less"]').click();
+  await expect(dlg.locator(".ld-qa-yes")).toContainText("Finished work then goes to GitHub on its own. Save this?");
+  expect(await cue.calls("desk_lands_set")).toHaveLength(0);
+  await dlg.locator('[data-ld-q="after"]').click();
+  await dlg.locator("[data-ld=qa-no]").click();
+  await expect(dlg.locator(".ld-qa-yes")).toHaveCount(0);
+  await expect(dlg.locator('[data-ld-part="push"][data-ld-pick="never"]')).toHaveAttribute("aria-checked", "true");
   // Yes saves it.
-  await row.locator('[data-ld-pick="ask"]').click();
-  await row.locator("[data-ld-qa]").click();
-  await expect(row.locator(".ld-qa-yes")).toContainText("each time you say yes");
-  await row.locator("[data-ld=qa-yes]").click();
+  await dlg.locator('[data-ld-part="push"][data-ld-pick="ask"]').click();
+  await expect(dlg.locator(".ld-qa-yes")).toContainText("each time you say yes");
+  await dlg.locator("[data-ld=qa-yes]").click();
   const sent = await cue.called("desk_lands_set");
   expect(sent.args.lands.push).toBe("ask");
-  await expect(row.locator("[data-ld-qa]")).toHaveText("Change");
+  await expect(dlg.locator(".ld-qa-yes")).toHaveCount(0);
 });
 
 // The settings card's rows as desk_view's `card` gives them (desk/plain.rs card).
@@ -222,24 +210,22 @@ test("once the Desk has items its settings close to an icon; open, its buttons s
   await expect(icon.locator(".dk-setpin-dot")).toHaveCount(0);
 });
 
-test("what you tell the lead goes to it as a message; the sheet closes on the lead's chat", async ({ page, cue }) => {
+test("what you tell the lead goes to it as a message; the settings stay open and say it was sent", async ({ page, cue }) => {
   await open(page, cue);
   const desk = await page.evaluate(() => deskOf(deskSelection())?.project);
   await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
   await dlg.locator("[data-ld=tell]").click();   // nothing typed: nothing sent
-  await expect(dlg).toHaveCount(1);
+  await expect(dlg.locator(".ld-told")).toHaveCount(0);
+  expect(await cue.calls("desk_send")).toHaveLength(0);
   await dlg.locator(".ld-tell-box").fill("only 2 at a time");
   await dlg.locator("[data-ld=tell]").click();
-  await expect(dlg).toHaveCount(0);
   const sent = await cue.called("desk_send", { project: desk });
   expect(sent.args.text).toBe("only 2 at a time");
-  await expect(page.locator(".dk-right, .dk-board").first()).toContainText("only 2 at a time");
+  await expect(dlg).toHaveCount(1);
+  await expect(dlg.locator(".ld-told")).toHaveText("Sent to the lead. What it changes opens here, lit, with Undo.");
   // Enter sends too.
-  await deskAllSessions(page);
-  await page.locator(".dk-strip .dk-ab [data-lands-change]").click();
   await dlg.locator(".ld-tell-box").fill("send finished work to GitHub too");
   await dlg.locator(".ld-tell-box").press("Enter");
-  await expect(dlg).toHaveCount(0);
   await cue.called("desk_send", { project: desk, text: "send finished work to GitHub too" });
 });
