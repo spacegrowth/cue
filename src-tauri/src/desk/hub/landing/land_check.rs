@@ -69,12 +69,24 @@ impl Hub {
             Check::Repo => crate::desk::hub::lead::checks::builds_this_cue(&t.repo),
             Check::Off => false,
         };
+        // The quick checks every landing runs on the commit main moves to (#1380), unless you turned checks off.
+        let quick = if matches!(kind, Check::Off) { Vec::new() } else { self.installer().quick(&t.repo) };
+        let first = if first.is_empty() && !runs { quick.first().cloned().unwrap_or_default() } else { first };
         // The item's row says which step runs (now_line.rs).
-        let live = runs.then(|| crate::desk::hub::landing::now_line::Steps::begin(self, &it.project, id, "check", &first));
+        let live = (runs || !quick.is_empty()).then(|| crate::desk::hub::landing::now_line::Steps::begin(self, &it.project, id, "check", &first));
+        let seen = |s: &str| if let Some(l) = &live { l.at(s) };
         let check = match kind {
-            Check::Steps(steps) => Some(self.land_check_steps(id, t, merged, squash, steps, &|s| if let Some(l) = &live { l.at(s) })),
+            Check::Steps(steps) => Some(self.land_check_steps(id, t, merged, squash, steps, &seen)),
             Check::Off => None,
             Check::Repo => self.land_check_repo(id, t, merged, squash),
+        };
+        let check = match check {
+            Some(Err(e)) => Some(Err(e)),
+            own if quick.is_empty() => own,
+            own => match self.land_check_steps(id, t, merged, squash, quick, &seen) {
+                Err(e) => Some(Err(e)),
+                Ok(()) => Some(own.unwrap_or(Ok(()))),
+            },
         };
         drop(live);
         check

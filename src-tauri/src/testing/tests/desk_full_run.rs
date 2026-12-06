@@ -277,12 +277,16 @@ fn a_failure_with_no_commit_found_reopens_nothing_and_tells_the_lead() {
     let line = told(&w, &project);
     assert!(line.contains("Full run failed on main, on tests no item in this batch caused: hub::tests::header_stays, tests/rail.test.js. Why: it fails at the last commit that passed too. No item was reopened and the app still updates."), "{line}");
     assert!(line.contains("The end of its output:\nassertion failed: header moved"), "{line}");
-    // A commit found that names no item: the same.
-    let (_, fh, at) = one_more(&w, &dir, &project, "Footer", "b.txt");
-    let n = sent_to(&w, &fh).len();
+    // A commit found that names no item: the same. Main is closed to landings now (#1380), so it's one of yours.
+    std::fs::write(dir.join("tidy.txt"), "tidy\n").unwrap();
+    super::team::git(&dir, &["add", "-f", "tidy.txt"]);
+    super::team::git(&dir, &["commit", "-qm", "Tidy the build"]);
+    let at = head(&dir);
+    looks(&w);
+    let n = sent_to(&w, &h).len();
     runner.ends_with(failed(Some(Culprit { commit: at, subject: "Tidy the build".into() }), None));
     looks(&w);
-    assert!(!sent_to(&w, &fh)[n..].iter().any(|t| t.contains("open again")));
+    assert!(!sent_to(&w, &h)[n..].iter().any(|t| t.contains("open again")));
     assert!(told(&w, &project).contains("(Tidy the build) broke it, which is no item's landed commit on this Desk. No item was reopened and the app still updates."), "{}", told(&w, &project));
 }
 

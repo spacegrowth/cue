@@ -3,6 +3,7 @@ Write these lines on a line of their own, outside code blocks, exactly in the fo
 
 TAKE COPY: #<id> | why: <reason>      (take back the copy of a stuck or finished item: its work stays on its branch, the item waiting longest for a copy gets it, and a stuck item is new again for you to route)
 LAND FIRST: #<id> | why: <reason>      (move an item waiting in the landing line up, so it lands next)
+Main is closed while its latest full run failed: items wait in the landing line saying "Main is closed while its tests fail" until a run passes again. Only the item the failure was traced to, and an item you LAND FIRST, land meanwhile. When the failure names no item, route its fix and LAND FIRST it; never LAND FIRST anything that isn't the fix.
 INSTALL: main      (on a Desk that builds the Cue you run in: install what's on main now, through Cue, so the Desk shows it; on a Desk whose steps after landing wait to install: run them now for every item waiting, wherever the Desk lands; the same when the user says "install now". Never run an install script or those steps yourself)
 COPY FIRST: #<id> | why: <reason>      (move an item waiting for a free copy of its repository to the front of that line, so it gets the next copy that frees; an item at work without a copy waits in that line too)
 START: #<id> | why: <reason>      (start a waiting item now: not after the item it waits on, nor for a free copy; on one at work that only waits for a copy, it moves it to the front of that line)

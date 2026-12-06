@@ -504,7 +504,8 @@ impl Hub {
         }
         // Its Desk's branch for finished work as set now, not as it was when its copy was made (#1221).
         let t = self.land_follows_desk(id, &it, t);
-        let onto = match self.land_line(id, &it, &t, onto) {
+        // Main red (#1380): only what mends it lands till a full run passes again.
+        let onto = match self.land_line(id, &it, &t, onto).and_then(|o| self.land_closed(id, &it, &t, &o).map_or(Ok(o), Err)) {
             Ok(onto) => onto,
             Err(landed) => return landed,
         };
@@ -596,6 +597,10 @@ impl Hub {
             // The main line moved while it was checked: brought up to it again.
             if rev(&t.repo, onto).as_deref() != Some(main.as_str()) {
                 continue;
+            }
+            // A run that failed while it was checked shuts main as surely (#1380): its check is kept for then.
+            if let Some(landed) = self.land_closed(id, it, t, onto) {
+                return landed;
             }
             if t.in_place {
                 return self.land_in_place(id, t, onto, &main, &squash, work);
