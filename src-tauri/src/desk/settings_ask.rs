@@ -15,6 +15,17 @@ fn plain(part: &str) -> String {
     part.trim().to_ascii_lowercase().replace(['_', '-'], " ").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// `part` as written, past its first `n` words (as plain splits them, at spaces, `_` and `-`): a machine's name, its
+/// dashes and dots as they are.
+fn past_words(part: &str, n: usize) -> &str {
+    let sep = |ch: char| ch.is_whitespace() || ch == '_' || ch == '-';
+    let mut s = part.trim_start_matches(sep);
+    for _ in 0..n {
+        s = s[s.find(sep).unwrap_or(s.len())..].trim_start_matches(sep);
+    }
+    s.trim()
+}
+
 /// Whether `w` means this Mac, as the lead says it ("this Mac", "here", "mac").
 fn this_mac(w: &str) -> bool {
     matches!(plain(w).trim_start_matches("only ").trim_end_matches(" only"), "" | "this mac" | "mac" | "here" | "this machine" | "local")
@@ -50,7 +61,7 @@ pub(crate) fn propose(
     machines: &[(String, String)],
     models: impl FnOnce() -> Option<Vec<(String, String)>>,
 ) -> Option<Result<(Value, String), String>> {
-    let part = plain(part);
+    let (raw, part) = (part, plain(part));
     let to = to.trim();
     let r = match part.as_str() {
         "model" | "models" | "model for new sessions" | "new sessions model" => model(to, models()),
@@ -58,8 +69,9 @@ pub(crate) fn propose(
         "branch" | "onto" | "finished work goes on" | "lands on branch" => branch(c, desk, place, to),
         "away" => away(to),
         p => {
-            let on = p.strip_prefix("at once on ").or_else(|| p.strip_prefix("items at once on "))?;
-            at_once_on(c, desk, place, on, to, machines)
+            // The machine as the lead wrote it, past the part's words: plain words would make build-box "build box" (#1419).
+            let words = if p.starts_with("at once on ") { 3 } else if p.starts_with("items at once on ") { 4 } else { return None };
+            at_once_on(c, desk, place, past_words(raw, words), to, machines)
         }
     };
     Some(r)
