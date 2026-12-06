@@ -67,9 +67,10 @@ impl Hub {
         self.loops_changed();
     }
 
-    /// Each check a problem of run `run` breaks that an open item of Desk `desk` holds already (#1404): Cue, not the
-    /// lead, puts it on that item as "failed again" (once per run), however the run worded it. Each as (check, item
-    /// id, its title), for the lead's message to say it's there.
+    /// Each check a problem of run `run` breaks that an item of Desk `desk` holds already, as Cue, not the lead, puts
+    /// it there however the run worded it: an open item gets it as "failed again" (#1404, once per run); one whose fix
+    /// landed is marked "Repeated", and its whole problem goes to a review by a session that built none of it (#1405,
+    /// desk/one_cause.rs `repeat`). Each as (check, what the lead's message says of it).
     fn loop_failed_again(&self, run: &Run, desk: &str) -> Vec<Held> {
         use crate::desk::one_cause;
         let mut checks: Vec<String> = vec![];
@@ -82,17 +83,23 @@ impl Hub {
             return vec![];
         }
         let now = now_ms();
+        let name = loop_name(run);
+        let seen = one_cause::RunSeen { id: &run.id, name: &name, started: run.created_ms };
         let (fx, held) = self.write(|st| {
             let mut fx = crate::desk::hub::core::desk::Effects::default();
             let mut held = vec![];
             for c in &checks {
-                let Some(id) = one_cause::holder(&st.desk.items, desk, std::slice::from_ref(c)).map(|i| i.id.clone()) else { continue };
-                let Some(it) = st.desk.item_mut(&id) else { continue };
-                if one_cause::failed_again(it, &run.id, c, now) {
-                    it.updated = crate::desk::hub::core::desk::secs(now);
-                    fx.items.push(id.clone());
+                if let Some(id) = one_cause::holder(&st.desk.items, desk, std::slice::from_ref(c)).map(|i| i.id.clone()) {
+                    let Some(it) = st.desk.item_mut(&id) else { continue };
+                    if one_cause::failed_again(it, &run.id, c, now) {
+                        it.updated = crate::desk::hub::core::desk::secs(now);
+                        fx.items.push(id.clone());
+                    }
+                    held.push((c.clone(), again_words(&id, &it.title)));
+                } else if let Some(r) = one_cause::repeat(&mut st.desk, desk, &seen, c, now) {
+                    fx.items.extend([r.fixed.clone(), r.review.clone()].into_iter().filter(|i| !i.is_empty()));
+                    held.push((c.clone(), repeat_words(&r)));
                 }
-                held.push((c.clone(), id, it.title.clone()));
             }
             (fx, held)
         });
@@ -241,14 +248,34 @@ pub(super) fn stopped_message(run: &Run, found: &[String], held: &[Held]) -> Str
     text
 }
 
-/// A check of a run's problems that an open item holds (#1404): (check, item id, its title).
-pub(super) type Held = (String, String, String);
+/// A check of a run's problems that an item holds (#1404, #1405): (check, what the lead is told of it after its name).
+pub(super) type Held = (String, String);
+
+/// An open item holds the check (#1404): Cue noted it there.
+fn again_words(id: &str, title: &str) -> String {
+    format!(" · failed again: already #{id} ({title}), and Cue noted it there; file nothing for it")
+}
+
+/// The check's item had landed its fix (#1405): a repeat, which stops the line.
+fn repeat_words(r: &crate::desk::one_cause::Repeat) -> String {
+    let (id, title) = (&r.fixed, &r.title);
+    if r.before_fix {
+        return format!(" · this run started before #{id} ({title}) landed its fix, so it tested the old code: no repeat; file nothing for it");
+    }
+    let review = &r.review;
+    let start = if r.filed { format!("Cue filed #{review} for a session that built none of #{id} to review the whole problem; route it to new (a session that worked on #{id} can't take it)") } else { format!("Cue put it on #{review}, the review of it already open") };
+    format!(" · repeated after its fix: #{id} ({title}) had landed, and Cue marked it Repeated. A repeat stops the line: {start}. Don't fix it again and file no fix item for it: once the review says why the fix didn't hold, ask the user before anything is fixed again")
+}
+
+/// The name of run `run`'s loop, else the start of its goal.
+fn loop_name(run: &Run) -> String {
+    let name = if run.goal.is_empty() { "a loop" } else { first_line(&run.goal) };
+    db::loops().into_iter().find(|l| l.id == run.loop_id).map(|l| l.more.name).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| name.chars().take(60).collect())
+}
 
 /// `[From loop <name>, run <id>]`: which loop, and which run of it, so the lead can say where an item came from.
 fn header(run: &Run) -> String {
-    let name = if run.goal.is_empty() { "a loop" } else { first_line(&run.goal) };
-    let name = db::loops().into_iter().find(|l| l.id == run.loop_id).map(|l| l.more.name).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| name.chars().take(60).collect());
-    format!("[From loop {name}, run {}]", run.id)
+    format!("[From loop {}, run {}]", loop_name(run), run.id)
 }
 
 /// What links an item the lead files from run `run` back to it (#1013 with the loop tag on items).
@@ -388,7 +415,7 @@ fn found_under_checks(run: &Run, found: &[String], held: &[Held]) -> String {
     groups.sort_by_key(|(c, _)| rank(c));
     let mut text = note;
     for (check, list) in groups {
-        let on = held.iter().find(|(c, _, _)| *c == check).map(|(_, id, title)| format!(" · failed again: already #{id} ({title}), and Cue noted it there; file nothing for it")).unwrap_or_default();
+        let on = held.iter().find(|(c, _)| *c == check).map(|(_, w)| w.as_str()).unwrap_or_default();
         text.push_str(&format!("\n\n**{check}**{on}\n{}", found_list(&list)));
     }
     text
@@ -462,7 +489,7 @@ mod tests {
         // It's told to name each item's checks, one item per cause (#1404).
         assert!(text.contains("Add `| check: <the problem's check>` too") && text.contains("`check: a, b`"), "{text}");
         // A check an open item holds says so: Cue noted it there, nothing to file (#1404).
-        let held = vec![("send-long".to_string(), "12".to_string(), "Find why long sends are lost".to_string())];
+        let held = vec![("send-long".to_string(), again_words("12", "Find why long sends are lost"))];
         let text = report_message(&run, &found, &held, None, "");
         assert!(text.contains("**send-long** · failed again: already #12 (Find why long sends are lost), and Cue noted it there; file nothing for it\n- Long messages are never read (high)") && text.contains("\n\n**lead-chat**\n- A reply"), "{text}");
         // Its lead is told the page and its names, and to name a check on each line.

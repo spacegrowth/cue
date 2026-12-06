@@ -303,6 +303,78 @@ fn one_cause_is_one_item_however_each_run_words_its_failure() {
     assert_eq!(desk(&w, &project)["items"].as_array().unwrap().iter().filter(|i| i["title"].as_str().is_some_and(|t| t.contains("vanish"))).count(), 0);
 }
 
+/// A repeat stops the line (#1405): a check fails, its item's holder fixes it and its fix lands, and a later run fails
+/// the same check, in other words. The item is marked "Repeated"; Cue files one review of the whole problem that no
+/// session that built the fix may take, and tells the lead to ask before anything is fixed again. The lead's ITEM line
+/// for it files no fix item, and its route of the review to the fix's holder is refused.
+#[test]
+fn a_check_that_fails_after_its_fix_landed_is_repeated_and_goes_to_a_fresh_review() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let lead = new_lead(&w, &project);
+    let sweep = std::fs::canonicalize({
+        let o = w.home().join("sweep");
+        std::fs::create_dir_all(&o).unwrap();
+        o
+    })
+    .unwrap();
+    std::fs::write(sweep.join("checks.md"), "# Checks\n\n- send-long: a long message is read | real | session\n").unwrap();
+    git(&sweep, &["init", "-q", "-b", "main"]);
+    git(&sweep, &["config", "user.email", "t@example.com"]);
+    git(&sweep, &["config", "user.name", "T"]);
+    git(&sweep, &["add", "."]);
+    git(&sweep, &["commit", "-q", "-m", "start"]);
+    let folder = sweep.to_string_lossy().to_string();
+    ends(&w, &lead, &format!("LOOP: sweep | name: Send sweep | goal: Try long sends and report what fails | done when: told | check: none | rounds: 1 | decisions: none | folder: {folder} | report: yes | checks: checks.md"));
+    let draft = drafted(&w, &project)[0]["draft"].clone();
+    let all = |w: &World| desk(w, &project)["items"].as_array().unwrap().clone();
+    // Run 1 fails the check; the lead files it and gives it to the holder, which fixes it: its fix lands.
+    let one = w.hub().loop_start_draft("chat", &draft, false).unwrap().run;
+    takes(&w, &one.session_id);
+    ends(&w, &one.session_id, "FOUND: high | Long messages are never read | check: send-long");
+    ends(&w, &lead, &format!("ITEM: bug | Long messages are never read | loop: {}\nROUTE: #new -> cue-teams | why: it knows sending", one.id));
+    let id = all(&w).iter().find(|i| i["loop_checks"] == json!(["send-long"])).unwrap()["id"].as_str().unwrap().to_string();
+    w.advance(1000);
+    ends(&w, &h, &format!("Found and fixed: long messages were cut at the socket.\nDONE: #{id}"));
+    w.advance(1000);
+    let fixed = all(&w).into_iter().find(|i| i["id"] == json!(id)).unwrap();
+    assert_eq!(fixed["state"], "to_check", "{fixed}");
+    let count = all(&w).len();
+    // Run 2 fails it again, in other words: a repeat.
+    let before = sent_to(&w, &lead).len();
+    let two = w.hub().loop_start_draft("chat", &draft, false).unwrap().run;
+    takes(&w, &two.session_id);
+    ends(&w, &two.session_id, "FOUND: high | Messages over 8,000 characters vanish | check: send-long");
+    let told = sent_to(&w, &lead)[before..].join("\n");
+    assert!(told.contains(&format!("**send-long** · repeated after its fix: #{id} (Find why long messages are never read) had landed, and Cue marked it Repeated")), "{told}");
+    assert!(told.contains("ask the user before anything is fixed again"), "{told}");
+    let items = all(&w);
+    let it = items.iter().find(|i| i["id"] == json!(id)).unwrap();
+    let rep = it["repeated"].as_array().unwrap();
+    assert_eq!((rep.len(), rep[0]["run"].as_str(), rep[0]["check"].as_str()), (1, Some(two.id.as_str()), Some("send-long")), "{it}");
+    assert!(it.get("failed_again").is_none(), "a repeat isn't a failed-again line: {it}");
+    // One new item, and it's the review: by none of the fix's builders, not a fix.
+    assert_eq!(items.len(), count + 1, "{items:?}");
+    let review = items.iter().find(|i| i["review_of"] == json!(id)).unwrap();
+    let rid = review["id"].as_str().unwrap().to_string();
+    assert_eq!(review["kind"], "task");
+    assert!(review["title"].as_str().unwrap().starts_with(&format!("Review why #{id}'s fix didn't hold")), "{review}");
+    assert!(review["not_by"].as_array().unwrap().iter().any(|s| *s == json!(h)), "{review}");
+    assert_eq!(review["loop_checks"], json!(["send-long"]));
+    assert!(told.contains(&format!("Cue filed #{rid}")), "{told}");
+    // The lead files the problem anyway: no fix item, it's on the review.
+    let before = sent_to(&w, &lead).len();
+    ends(&w, &lead, &format!("ITEM: bug | Messages over 8,000 characters vanish | loop: {}", two.id));
+    assert_eq!(all(&w).len(), count + 1);
+    assert_eq!(all(&w).iter().find(|i| i["id"] == json!(id)).unwrap()["repeated"].as_array().unwrap().len(), 1, "once per run");
+    // The review can't go to the session that built the fix.
+    ends(&w, &lead, &format!("ROUTE: #{rid} -> cue-teams | why: it knows it"));
+    let told = sent_to(&w, &lead)[before..].join("\n");
+    assert!(told.contains(&format!("Refused: #{rid} reviews why #{id}'s fix didn't hold")), "{told}");
+    let review = all(&w).into_iter().find(|i| i["id"] == json!(rid)).unwrap();
+    assert!(review["holder"].is_null(), "{review}");
+}
+
 /// A report loop in a folder of a project Cue keeps a full run for (#1014): its first message says where that run's
 /// result is and to read it before running any test, a worktree of the project too; a loop in another project's
 /// folder isn't told of it.

@@ -266,7 +266,9 @@ function deskCSub(i) {
 /** Its kind as the Desk's small icon (bug, feature, task) before its number, in place of the word; the word is still read out. */
 const deskCKind = (i) => (deskKindIcon(i) ? `<span class="dkn-k" role="img" aria-label="${esc(i.kind)}">${deskKindIcon(i)}</span>` : "");
 /** Its kind's icon and number, at the head of its second line ("🐞 #586"): rows have no number column, so titles get the room. */
-const deskCNum = (i) => `<span class="dkn-id">${deskCKind(i)}#${esc(i.id)}</span>${deskFromLoop(i)}`;
+const deskCNum = (i) => `<span class="dkn-id">${deskCKind(i)}#${esc(i.id)}</span>${deskRepeatedHtml(i)}${deskFromLoop(i)}`;
+/** A check of it failed again after its fix landed (#1405): "Repeated", and the line stops for a review. */
+const deskRepeatedHtml = (i) => (i?.repeated?.length ? `<span class="dkn-repeat">Repeated</span>` : "");
 /** Filed from a loop's findings (#994): "from loop: <its name>" beside its number, which opens that loop's run. */
 const deskFromLoop = (i) => (i?.from_loop ? `<button class="dkn-loop" data-desk-loop="${esc(i.from_loop)}">from loop: ${esc(i.from_loop_name || "a loop")}</button>` : "");
 /** The repository item `i` was routed to, when it isn't its Desk's own (#1126): "in <its project>". */

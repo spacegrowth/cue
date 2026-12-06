@@ -44,7 +44,7 @@ pub(super) fn checks(said: &str, run: Option<&LoopRun<'_>>, title: &str) -> Vec<
 /// added, "failed again" for a later run) and no item is filed; the lead is told, unless it only said that item's line
 /// again. Whether it did.
 pub(super) fn joined(st: &mut Store, r: &mut Reading<'_>, title: &str, checks: &[String], run: Option<&LoopRun<'_>>, fx: &mut Effects) -> bool {
-    let Some(held) = one_cause::holder(&st.desk.items, r.project, checks).map(|i| i.id.clone()) else { return false };
+    let Some(held) = one_cause::holder(&st.desk.items, r.project, checks).map(|i| i.id.clone()) else { return repeated(st, r, title, checks, run, fx) };
     let run_id = run.map(|l| l.id).unwrap_or("");
     if let Some(it) = st.desk.item_mut(&held) {
         let mut again = false;
@@ -61,5 +61,26 @@ pub(super) fn joined(st: &mut Store, r: &mut Reading<'_>, title: &str, checks: &
     }
     fx.items.push(held.clone());
     r.last_new = Some(held);
+    true
+}
+
+/// A repeat stops the line (#1405): an ITEM line from a later loop run for a check whose item had landed its fix (and
+/// no open item holds it) files no fix item. That item is marked "Repeated" and the line lands on the review of it
+/// (filed now when none is open); the lead is told to ask you before anything is fixed again. Whether it did.
+fn repeated(st: &mut Store, r: &mut Reading<'_>, title: &str, checks: &[String], run: Option<&LoopRun<'_>>, fx: &mut Effects) -> bool {
+    let Some(run) = run else { return false };
+    let seen = one_cause::RunSeen { id: run.id, name: run.name, started: 0 };
+    let mut got = None;
+    for c in checks {
+        if let Some(rep) = one_cause::repeat(&mut st.desk, r.project, &seen, c, r.now).filter(|x| !x.review.is_empty()) {
+            got.get_or_insert(rep);
+        }
+    }
+    let Some(rep) = got else { return false };
+    let (fixed, review) = (rep.fixed.clone(), rep.review.clone());
+    let filed = if rep.filed { format!("Cue filed #{review} to review the whole problem, for a session that built none of #{fixed}: route it to new") } else { format!("it went on #{review}, the review of it already open") };
+    r.answers.push(format!("ITEM: {} wasn't filed: #{fixed} ({}) had landed its fix for {}, so this is a repeat, and Cue marked it Repeated. A repeat stops the line: {filed}. Fix nothing yet; once the review says why the fix didn't hold, ask the user before anything is fixed again.", title.trim(), rep.title, checks.join(", ")));
+    fx.items.extend([fixed, review.clone()]);
+    r.last_new = Some(review);
     true
 }

@@ -1517,7 +1517,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/loops/loop_report.rs::Hub::loop_found_said` | db::runs | 1 |
 | `hub/loops/loop_report.rs::Hub::loop_found_said` | db::update_run_if | 1 |
 | `hub/loops/loop_report.rs::Hub::loop_report_stopped` | db::run | 2 |
-| `hub/loops/loop_report.rs::header` | db::loops | 1 |
+| `hub/loops/loop_report.rs::loop_name` | db::loops | 1 |
 | `hub/loops/loop_round.rs::Hub::loop_check` | db::run | 2 |
 | `hub/loops/loop_round.rs::Hub::loop_gate` | db::glob_match | 2 |
 | `hub/loops/loop_round.rs::Hub::loop_gate` | db::outside | 1 |
@@ -1763,6 +1763,7 @@ Paths from the repo root; `cargo run -p xtask -- sizes` prints the lengths. Func
 | `src-tauri/src/testing/tests/desk_lands.rs::a_new_desk_saves_its_setting_first_and_its_lead_opens_with_how_it_runs` | test |  |
 | `src-tauri/src/testing/tests/desk_lands.rs::the_leads_change_to_any_desk_setting_applies_at_once` | test |  |
 | `src-tauri/src/testing/tests/desk_lead_lines.rs::every_lead_line_is_done_or_answered` | test |  |
+| `src-tauri/src/testing/tests/desk_loop.rs::a_check_that_fails_after_its_fix_landed_is_repeated_and_goes_to_a_fresh_review` | test |  |
 | `src-tauri/src/testing/tests/desk_pause.rs::a_paused_desk_holds_its_sessions_and_queue_and_resume_picks_them_up` | test |  |
 | `src-tauri/src/testing/tests/loops/loops_fixes.rs::a_result_waiting_for_review_lets_the_next_scheduled_run_go_but_a_question_holds_it` | test |  |
 

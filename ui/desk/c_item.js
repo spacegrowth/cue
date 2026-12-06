@@ -51,7 +51,7 @@ function deskCItemBar(i, bare = false) {
   const meta = hs ? `with ${deskChatLink(sid, deskHolderName(sid), d)}${deskItemNow(i) ? "" : ` · ${esc(deskHeadWord(hs).toLowerCase())}`}` : i.holder?.name ? `with <b>${esc(i.holder.name)}</b>` : bare ? deskB2Status(i)[0] : "";
   const stop = hs && !bare && !done ? chatHeadStop(sid, hs, "small") : "";
   // Its way to land after that, on a Desk with more than one (#954).
-  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskFromLoop(i), meta, deskCRepoTag(i), deskWayTag(i), deskLandsTag(i)].filter(Boolean).join(" · "), undefined, i.machine ?? sessionOf(sid)?.machine), side: done ? "" : deskCWorksIn(i), acts: acts + stop, item: true });
+  const head = deskHead({ kind: i.kind || "task", mark: `${kind}#${id}`, name: esc(i.title), state: check && !backing && !deskLooksSoon.has(i.id) && !deskPickOptions(i).length ? "" : deskCHeadState(i), turn: !!i.giving_out || deskLandMoves(i), meta: chatMetaLine(hs ? sid : "", [deskRepeatedHtml(i), deskFromLoop(i), meta, deskCRepoTag(i), deskWayTag(i), deskLandsTag(i)].filter(Boolean).join(" · "), undefined, i.machine ?? sessionOf(sid)?.machine), side: done ? "" : deskCWorksIn(i), acts: acts + stop, item: true });
   // What's under the header, only when there is some: how a finished item went, where its work is kept, Send back's
   // box, what it waits for before it starts, a failed build's output. Its words and you'll-see aren't here: what to try
   // is the bar at the chat's foot (deskCHowTo), what it was added with in its Activity.
@@ -67,7 +67,9 @@ function deskCChecks(i) {
   const checks = i.loop_checks || [];
   if (!checks.length) return "";
   const day = (ms) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  const againHtml = (i.failed_again || []).map((f) => `<div class="dkn-ibagain">${esc(f.check)} failed again on ${esc(day(f.at))}</div>`).join("");
+  const againHtml = (i.failed_again || []).map((f) => `<div class="dkn-ibagain">${esc(f.check)} failed again on ${esc(day(f.at))}</div>`).join("")
+    // After its fix landed (#1405): a repeat, reviewed before anything is fixed again.
+    + (i.repeated || []).map((f) => `<div class="dkn-ibagain">${esc(f.check)} failed again after its fix, on ${esc(day(f.at))}</div>`).join("");
   return `<div class="dkn-iblands dkn-ibchecks"><b>${checks.length > 1 ? "Checks" : "Check"}</b>${esc(checks.join(", "))}${againHtml}</div>`;
 }
 /** Items whose How to check you folded (true) or opened (false) at the chat's foot; unset, it's open, folded at the
