@@ -1,0 +1,167 @@
+# Behaviour that keeps flipping: the rules
+
+Written 5 December 2026 on item #1382, from remedy 6 of docs/reviews/why-fixes-repeat.md: behaviour that has changed
+back and forth gets one written rule and tests that hold both sides of it, before the next change.
+
+Each rule below is a behaviour that changed direction more than once since 1 December (read from git history; a few
+started flipping in late November and kept going). Each says what is right now, how it got there, and the tests that
+pin it. tests/rules.test.js checks that every test named here still exists, so a rule can't quietly lose its test.
+
+## How to use this page
+
+- **Changing one of these behaviours means changing its rule here first**, in the same commit as the code and its
+  tests, and only when that change was asked for. A fix that makes one of these tests fail is the old flip coming
+  back: find which line of the rule is wrong, don't loosen the test.
+- **A bug brief about one of these says which line of the rule is wrong** ("rule 1, line 2: the lead's answer to
+  your message went to Activity"), not only what looked odd on screen.
+- **A new behaviour that flips twice gets a rule here**, with its tests, before a third fix is filed.
+
+## 1. What shows in the Desk lead's chat
+
+The rule (the full version is docs/cue-messages.md, "Where they show"):
+
+1. Your messages to the lead and the lead's answers to them always show in its chat, even when the answer came
+   together with Cue's notices, after a Desk update, or after your message reached the lead late.
+2. Cue's own messages to the lead (notices, nudges, its answers to the lead's lines, saved changes with Undo) go to the
+   Desk's Activity, never the chat.
+3. A turn Cue started (only Cue's messages in it): the lead's reply in words stays in the chat; a reply of only Desk
+   lines (ITEM, ROUTE, NOTE…) goes to Activity.
+
+How it flipped: Cue's notices left the chat (#816, 24 Nov); settings' "Done … Undo" lines left it too (#1286, 2 Dec);
+then everything that wasn't a reply to you was hidden (#1338, 5 Dec), which hid some of the lead's answers to you; #1370
+(5 Dec) brought those back.
+
+Tests:
+- `tests/ui/specs/chat-rule.spec.mjs` · `the lead's chat: your words a bubble alone, the lead's reply, Cue's answer, nudge and notice only in Activity under Cue`
+- `tests/ui/specs/chat-rule.spec.mjs` · `a lead turn Cue started: a reply with words stays in the chat, one of only Desk lines goes to Activity; your turn stays`
+- `tests/ui/specs/chat-rule.spec.mjs` · `a lead reply to a Cue notice with a line for you stays in the chat, its line for you drawn, not raw`
+- `tests/ui/specs/desk-lead-turns.spec.mjs` · `a reply to a message of yours that reached the lead late stays in the chat, though a Desk answer came with it`
+- `tests/ui/specs/desk-lead-turns.spec.mjs` · `a reply with a message of yours still waiting behind it stays in the chat`
+- `tests/ui/specs/desk-lead-ask.spec.mjs` · `a change saved at once shows Done with Undo in Activity, not the lead's chat, and Undo puts it back`
+
+## 2. Which files land with an item
+
+The rule:
+
+1. A file is the item's when its change since the last commit is in the item's own sessions' words: an edit tool, a
+   shell command that writes it, or a script that writes the whole line or replaces part of one.
+2. A file another session only read (`sed -n`, `git show`, `cat`, a copy) stays the item's and lands with it.
+3. A file whose change is in another session's words stays out of the item's commit and stays in the folder.
+4. A path a script only names in the text it writes (a test naming another file) doesn't make that file the item's.
+
+How it flipped: files another session only read were left out (fixed 2 Dec, then again as #1253 the same day); the
+fix then claimed files a script only named (#1271, 2 Dec), and the fix for that left out files a script changed by
+replacing part of a line (#1271's second landing, 2 Dec).
+
+Tests:
+- `src-tauri/src/testing/tests/desk_commit.rs` · `a_file_another_session_only_read_lands_with_the_item`
+- `src-tauri/src/testing/tests/desk_commit.rs` · `a_file_another_session_still_changes_is_left_out`
+- `src-tauri/src/testing/tests/desk_commit.rs` · `files_changed_from_a_folder_inside_the_project_land_and_another_sessions_stay`
+- `src-tauri/src/testing/tests/desk_commit.rs` · `a_path_a_script_only_names_isnt_the_items`
+- `src-tauri/src/desk/hub/theirs/by_hunk.rs` · `a_hunk_is_held_by_its_lines_or_the_part_replaced_inside_one`
+
+## 3. What your yes to the lead lets through
+
+The rule:
+
+1. A yes you give the lead in its chat counts as your Allow for what you said yes to: no second card for it.
+2. For a release, that yes covers the whole release (its push and its publish, and their reruns), for the session
+   holding the release item, also when the lead filed the release item from your message.
+3. It covers nothing else: a delete still asks, another session still asks, a push you allowed elsewhere is no yes to
+   a release, and the lead's own line without your yes lets nothing through.
+
+How it flipped: the lead could change settings after your yes (#1227, 1 Dec); a yes to the lead still brought a second
+Allow (#1293, 2 Dec); then the publish asked after the push went (#1296, 2 Dec); then a release you asked the lead for
+asked again for its push (#1305, 3 Dec).
+
+Tests:
+- `src-tauri/src/testing/tests/desk_yes_by_lead.rs` · `your_yes_to_the_lead_covers_the_releases_push_then_publish`
+- `src-tauri/src/testing/tests/desk_yes_by_lead.rs` · `a_whole_release_with_its_reruns_takes_one_allow`
+- `src-tauri/src/testing/tests/desk_yes_by_lead.rs` · `a_release_you_asked_the_lead_for_goes_out_without_an_allow`
+- `src-tauri/src/testing/tests/desk_yes_by_lead.rs` · `a_new_release_item_without_your_ask_for_it_still_asks`
+- `src-tauri/src/testing/tests/desk_yes_by_lead.rs` · `a_push_allowed_elsewhere_is_no_yes_to_a_release`
+- `src-tauri/src/testing/tests/desk_yes_by_lead.rs` · `the_leads_line_without_your_yes_lets_nothing_through`
+
+## 4. When a session is compacted or handed off
+
+The rule:
+
+1. A Desk session holding an item, or the lead, that gets too big is compacted in place and keeps going.
+2. It is handed off to a fresh session only when compacting fails, and only once.
+3. A session holding nothing, or only done items, is never compacted or handed off by Cue.
+4. Your message to the lead never waits while it compacts.
+
+How it flipped: Cue stopped handing sessions off by itself (#1071, 29 Nov); hand-offs at a size came back and one
+session was handed off twice (#1290, 2 Dec); then compact first, hand off only when that fails (#1291, 2 Dec); then a
+message to the lead waited behind its compacting (#1362, 5 Dec).
+
+Tests:
+- `src-tauri/src/testing/tests/desk_context.rs` · `a_desk_session_over_the_mark_compacts_in_place_and_is_handed_off_only_when_that_fails`
+- `src-tauri/src/testing/tests/desk_context.rs` · `the_lead_compacts_in_place_at_200k_and_hands_its_desk_on_only_when_that_fails`
+- `src-tauri/src/testing/tests/desk_context.rs` · `a_desk_session_holding_nothing_or_only_done_items_is_never_compacted_or_handed_off`
+- `src-tauri/src/testing/tests/desk_context.rs` · `a_session_handed_off_is_handed_off_once_and_routes_to_it_go_to_its_successor`
+- `src-tauri/src/testing/tests/desk_context.rs` · `the_lead_over_its_mark_compacts_between_turns_and_gets_its_desk_at_once`
+
+## 5. What starts a resting session
+
+The rule:
+
+1. Your message, or new work for it, starts a resting session and goes in.
+2. Cue's own notices and setting changes never start one: a notice waits and goes in after its next message; a
+   setting is read when it next starts. A running session is told at once.
+3. Only a few resting sessions start at once; the rest wait their turn.
+
+How it flipped: a message to a resting session started it (28 Nov); then changing Ask me before started every paused
+session on the Desk, over a hundred (fixed 3 Dec); then Cue's notices kept starting sessions and got ahead of your
+messages (#1344, 5 Dec).
+
+Tests:
+- `src-tauri/src/testing/tests/hosted_quiet.rs` · `a_notice_to_a_resting_session_waits_for_its_next_message_and_goes_after_it`
+- `src-tauri/src/testing/tests/hosted_quiet.rs` · `work_for_a_resting_session_still_starts_it`
+- `src-tauri/src/testing/tests/hosted_quiet.rs` · `a_notice_to_a_running_session_goes_at_once`
+- `src-tauri/src/testing/tests/hosted_quiet.rs` · `only_a_few_resting_sessions_start_at_once_the_rest_wait_their_turn`
+- `src-tauri/src/testing/tests/ask_before.rs` · `a_change_wakes_no_paused_session_and_reaches_the_running_ones`
+
+## 6. How names look as links
+
+The rule:
+
+1. A name of an item, session, crew member or the lead linked in a chat's words has a light dotted line under it,
+   never an underline, with or without the pointer over it.
+2. A name in a list (Activity, the Desk's lists, the Desks menu) has no line until the pointer is over it, then the
+   ordinary underline, never the dotted one.
+
+How it flipped: item names lost their underline (#850, 24 Nov); then every name got the dotted line, in lists too
+(#1265, 2 Dec); then only chat words kept it and lists went back to the underline (#1265's second landing, 2 Dec).
+
+Tests:
+- `tests/ui/specs/name-links.spec.mjs` · `a name linked in a chat's words has a light dotted line under it, never an underline`
+- `tests/ui/specs/name-links.spec.mjs` · `a name in a list has no line until the pointer is over it, then the old underline, never the dotted one`
+
+## 7. How the machine a session runs on is shown
+
+The rule:
+
+1. On Desk rows and Board cards: plain words in the line's own size and colour, with the small computer icon; no
+   border, fill or pill, no hover text. On a Desk row it comes after a " · ".
+2. In a chat on another machine: named once, in the title's quiet line, never on each message. This Mac is never named.
+
+How it flipped: a white tag, then a faint-edged one (23 Nov); then named on every message, then once in the title
+(#1268, 2 Dec); then the edge went, plain words (#1275, 2 Dec).
+
+Tests:
+- `tests/ui/specs/machine-plain.spec.mjs` · `Desk list rows name an item's machine as plain words after a dot, in every section`
+- `tests/ui/specs/machine-plain.spec.mjs` · `a Board card names its machine as plain words by the session's name`
+- `tests/ui/specs/chat-machine-title.spec.mjs` · `a Desk item's chat on another machine names it once in the title's quiet line, none on its messages; this Mac's none`
+- `tests/ui/specs/chat-machine-title.spec.mjs` · `a Board chat on another machine names it once under its title, on the model's line; this Mac's none`
+
+## Looked at and left out
+
+- **"Main passes again" commits** (the code inventory, length limits, Rust tests building): these are a check that ran
+  late, not a behaviour that flipped. Remedy 4 of the review (quick checks before a landing) is their fix.
+- **Restarting a session that stopped reading its messages** (45 s, then 15 s, then 10 s, then a fresh start after 5
+  idle minutes): the same fix tuned again and again for a cause found later (#1251), not a flip. The send reviews in
+  docs/reviews/ hold it.
+- **Send to under a reply** (#854): changed and reverted three times on 24 November, before this page's window, and
+  has held since.
+- **The same fix landed twice** (#1356, #1358, #1361): a landing problem, not a behaviour that changed.
