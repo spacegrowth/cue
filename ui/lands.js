@@ -913,6 +913,19 @@ document.addEventListener("click", (e) => {
   e.stopPropagation();
   landsChange(c.dataset.landsChange);
 }, true);
+/** A click on a question down the side, kept for next time as Settings keeps its tab: opened, true. */
+function landsQClick(e) {
+  const q = e.target.closest?.(".ld-dialog [data-ld-q]");
+  if (!lands || !q) return false;
+  e.stopPropagation();
+  lands.q = q.dataset.ldQ;
+  if (lands.q !== "old") landsQLast = lands.q;
+  lands.listOnly = false;
+  lands.lit = null;
+  lands.undo = null;
+  renderMain();
+  return true;
+}
 document.addEventListener("click", (e) => {
   // How many at once on a machine (#711), in the range the Desk allows.
   const mn = e.target.closest?.(".ld-dialog [data-ld-mach-n]");
@@ -936,17 +949,7 @@ document.addEventListener("click", (e) => {
     if (f) f.focus();
     return;
   }
-  // A question down the side, kept for next time as Settings keeps its tab.
-  const q = e.target.closest?.(".ld-dialog [data-ld-q]");
-  if (lands && q) {
-    e.stopPropagation();
-    lands.q = q.dataset.ldQ;
-    if (lands.q !== "old") landsQLast = lands.q;
-    lands.listOnly = false;
-    lands.lit = null;
-    lands.undo = null;
-    return renderMain();
-  }
+  if (landsQClick(e)) return;
   const b = e.target.closest?.("[data-ld]:not([data-ld=scrim])") || (e.target.dataset?.ld === "scrim" ? e.target : null);
   if (!lands || !b) return;
   e.stopPropagation();
