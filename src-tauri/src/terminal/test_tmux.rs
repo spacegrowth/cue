@@ -108,7 +108,23 @@ const CONFIG: &str = "set -s exit-empty off\nset -g default-shell /bin/sh\nset -
 fn start_server(dir: &Path) {
     let conf = dir.join("tmux.conf");
     std::fs::write(&conf, CONFIG).expect("the test tmux server's config");
-    let ok = std::process::Command::new(super::focus::find_bin("tmux")).args(["-f", &conf.to_string_lossy(), "start-server"]).env("SHELL", "/bin/sh").status();
+    let mut cmd = std::process::Command::new(super::focus::find_bin("tmux"));
+    cmd.args(["-f", &conf.to_string_lossy(), "start-server"]).env("SHELL", "/bin/sh");
+    // The server lives for the whole run, keeping every file it was started with. It's started from a test's thread
+    // while other tests' threads run commands, and the standard library makes a command's output pipe and only then
+    // marks it to close in programs started after: one this server started between the two kept that pipe open, so
+    // that command's output never ended and its test hung for good (#1421). So nothing but its own three go with it.
+    use std::os::unix::process::CommandExt;
+    // SAFETY: only close(2), which is async-signal-safe, between fork and exec.
+    unsafe {
+        cmd.pre_exec(|| {
+            for fd in 3..libc::getdtablesize() {
+                libc::close(fd);
+            }
+            Ok(())
+        });
+    }
+    let ok = cmd.status();
     assert!(ok.as_ref().is_ok_and(|s| s.success()), "the test tmux server didn't start: {ok:?}");
 }
 

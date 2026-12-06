@@ -12,7 +12,7 @@
 
 mod agent;
 pub(crate) mod docker_machine;
-mod fake_claude;
+pub(crate) mod fake_claude;
 mod hosted;
 mod launcher;
 mod later;
