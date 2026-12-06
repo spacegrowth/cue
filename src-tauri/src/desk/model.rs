@@ -248,6 +248,15 @@ pub struct DeskItem {
     /// That loop's name as it was filed ("Pre-release test sweep"): what its "from loop:" says.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub from_loop_name: String,
+    /// The checks (short names on its loop's checks page) whose failure this item's one cause covers (#1404): a later
+    /// run's problem under one of them goes onto this item while it's open, however that run words it, never a second
+    /// item. Several checks with one cause share it; a MERGE carries them over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loop_checks: Vec<String>,
+    /// Each later loop run in which one of its checks failed again while it was open (#1404): its page lists them as
+    /// "failed again on <date>". Once per run and check.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed_again: Vec<FailedAgain>,
     /// When you said yes to this release in the lead's chat (#1305): whoever holds it, now or once it's routed, runs
     /// its push and publish without asking you again (hub/said_yes.rs `stands`). 0: no yes given.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
@@ -491,6 +500,16 @@ pub struct DeskItem {
     /// it (not shown while it's at work on a newer turn; gone when a later turn ends asking you nothing). Saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asks: Option<(String, u64)>,
+}
+
+/// A check of an open item's failed again in a later loop run (#1404, `DeskItem::failed_again`).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct FailedAgain {
+    /// When Cue saw it (ms).
+    pub at: u64,
+    /// The run it failed in, and the check.
+    pub run: String,
+    pub check: String,
 }
 
 /// One time item went back to be redone (#421, desk/hub/core/steps.rs): the step it was at, why (as its DONE's card keeps

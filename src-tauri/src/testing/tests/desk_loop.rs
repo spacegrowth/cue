@@ -241,6 +241,68 @@ fn a_report_loops_findings_reach_its_desk_and_items_filed_from_them_link_back_to
     assert!(sent_to(&w, &lead).join("\n").contains("loop: r0-0: there's no loop run r0-0"));
 }
 
+/// One cause, one item (#1404): a report loop with a checks page. Its first run finds two problems with one cause; the
+/// lead files one item naming no check (Cue takes it from the problem), then the other's ITEM naming both checks, which
+/// lands on that item. A second run words the same failure differently: Cue puts it on the open item as failed again,
+/// tells the lead so, and the lead's ITEM for it makes no second item.
+#[test]
+fn one_cause_is_one_item_however_each_run_words_its_failure() {
+    let w = World::new();
+    let (_, project) = holder(&w);
+    let lead = new_lead(&w, &project);
+    let sweep = std::fs::canonicalize({
+        let o = w.home().join("sweep");
+        std::fs::create_dir_all(&o).unwrap();
+        o
+    })
+    .unwrap();
+    std::fs::write(sweep.join("checks.md"), "# Checks\n\n- send-long: a long message is read | real | session\n- send-slow: a send is read within a few seconds | real | session\n").unwrap();
+    git(&sweep, &["init", "-q", "-b", "main"]);
+    git(&sweep, &["config", "user.email", "t@example.com"]);
+    git(&sweep, &["config", "user.name", "T"]);
+    git(&sweep, &["add", "."]);
+    git(&sweep, &["commit", "-q", "-m", "start"]);
+    let folder = sweep.to_string_lossy().to_string();
+    ends(&w, &lead, &format!("LOOP: sweep | name: Send sweep | goal: Try long sends and report what fails | done when: told | check: none | rounds: 1 | decisions: none | folder: {folder} | report: yes | checks: checks.md"));
+    let draft = drafted(&w, &project)[0]["draft"].clone();
+    let items = |w: &World| desk(w, &project)["items"].as_array().unwrap().iter().filter(|i| i["loop_checks"].is_array()).cloned().collect::<Vec<Value>>();
+    // Run 1: two problems, one cause.
+    let one = w.hub().loop_start_draft("chat", &draft, false).unwrap().run;
+    takes(&w, &one.session_id);
+    ends(&w, &one.session_id, "FOUND: high | Long messages are never read | where: send log | check: send-long\nFOUND: medium | Long sends take a minute to show | check: send-slow");
+    assert_eq!(crate::db::run(&one.id).unwrap().status, "reported");
+    ends(&w, &lead, &format!("ITEM: bug | Long messages are never read | loop: {}", one.id));
+    let got = items(&w);
+    assert_eq!(got.len(), 1, "{got:?}");
+    let id = got[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(got[0]["loop_checks"], json!(["send-long"]), "Cue took the check from the problem it was filed for");
+    // The other problem's item names both checks: one cause, so it lands on that item, with no failed-again line.
+    ends(&w, &lead, &format!("ITEM: bug | Long sends take a minute to show | check: send-long, send-slow | loop: {}", one.id));
+    let got = items(&w);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0]["loop_checks"], json!(["send-long", "send-slow"]));
+    assert!(got[0].get("failed_again").is_none(), "{:?}", got[0]);
+    assert!(sent_to(&w, &lead).join("\n").contains(&format!("wasn't filed: #{id} already holds its checks send-long, send-slow")));
+    // Run 2 words the same failure differently: it goes onto the open item, and the lead is told it's there.
+    let before = sent_to(&w, &lead).len();
+    let two = w.hub().loop_start_draft("chat", &draft, false).unwrap().run;
+    assert_ne!(two.id, one.id);
+    takes(&w, &two.session_id);
+    ends(&w, &two.session_id, "FOUND: high | Messages over 8,000 characters vanish | where: idle session | check: Send-Long");
+    let told = sent_to(&w, &lead)[before..].join("\n");
+    assert!(told.contains(&format!("**send-long** · failed again: already #{id} (Find why long messages are never read)")), "{told}");
+    let got = items(&w);
+    assert_eq!(got.len(), 1, "{got:?}");
+    let again = got[0]["failed_again"].as_array().unwrap();
+    assert_eq!((again.len(), again[0]["run"].as_str(), again[0]["check"].as_str()), (1, Some(two.id.as_str()), Some("send-long")));
+    // The lead files it anyway, in run 2's words: still one item, and no second failed-again line for the same run.
+    ends(&w, &lead, &format!("ITEM: bug | Messages over 8,000 characters vanish | loop: {}", two.id));
+    let got = items(&w);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0]["failed_again"].as_array().unwrap().len(), 1);
+    assert_eq!(desk(&w, &project)["items"].as_array().unwrap().iter().filter(|i| i["title"].as_str().is_some_and(|t| t.contains("vanish"))).count(), 0);
+}
+
 /// A report loop in a folder of a project Cue keeps a full run for (#1014): its first message says where that run's
 /// result is and to read it before running any test, a worktree of the project too; a loop in another project's
 /// folder isn't told of it.

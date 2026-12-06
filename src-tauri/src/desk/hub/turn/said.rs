@@ -8,7 +8,11 @@ use crate::desk::hub::core::desk::{Effects, resolve, secs, shown_name};
 use crate::desk::hub::turn::route::{By, decide, decide_call, note, route, waits_on};
 use crate::desk::hub::turn::heard::{designs_said, desk_line_start, holder_said, kind_of, new_item, replied, session_items};
 
+use crate::desk::one_cause;
+
 mod cause_first;
+mod one_cause_said;
+use one_cause_said::{from_loop_run, loop_run};
 mod new_ids;
 mod routing;
 mod show;
@@ -36,16 +40,6 @@ pub(crate) fn item_said(st: &mut Store, project: &str, kind: &str, title: &str, 
     fx.items.push(id.clone());
     st.desk.items.push(it);
     (id, true)
-}
-
-/// The loop run an ITEM line's `loop:` names (#994), by its id as written: "<run id>\n<its loop's name>" (the start
-/// of its goal for a loop with no name), None when there's no such run. Read off Cue's database, with the store let go.
-fn from_loop_run(said: &str) -> Option<String> {
-    let id = said.trim().trim_matches(['`', '*', '#']).trim();
-    let run = crate::db::run(id)?;
-    let name = crate::db::loops().into_iter().find(|l| l.id == run.loop_id).map(|l| l.more.name).filter(|n| !n.trim().is_empty());
-    let name = name.unwrap_or_else(|| run.goal.lines().next().unwrap_or("").chars().take(60).collect());
-    Some(format!("{}\n{}", run.id, name.trim()))
 }
 
 /// What the `loops` read keeps a `loop:` run under, beside the LOOP lines' folders.
@@ -154,7 +148,7 @@ impl<'a> Reading<'a> {
 fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(String, Option<String>)], fx: &mut Effects) -> Option<Line> {
     let (project, now, by) = (r.project, r.now, r.by());
     match line {
-        Line::Item { kind, title, see, done_when, follows, picked, way, from_loop, .. } => new_item_said(st, r, (&kind, &title, &see, &done_when), (&follows, &picked, &way), (&from_loop, loops), fx),
+        Line::Item { kind, title, see, done_when, follows, picked, way, from_loop, checks, .. } => new_item_said(st, r, (&kind, &title, &see, &done_when), (&follows, &picked, &way), (&from_loop, &checks, loops), fx),
         Line::Done { ids } => lead_done(st, project, &by, &ids, now, fx),
         Line::Title { id, title } => r.answers.extend(retitle(st, project, &by, &id, &title, now, fx)),
         Line::See { id, see, done_when } => {
@@ -190,13 +184,22 @@ fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(Str
 
 /// An ITEM: line of the lead's: the item it names (item_said), with the way it lands by and the item it carries on
 /// from when the line said them; the item a later line without an id means.
-fn new_item_said(st: &mut Store, r: &mut Reading<'_>, (kind, title, see, done_when): (&str, &str, &str, &str), (follows, picked, way): (&str, &str, &str), (from_loop, loops): (&str, &[(String, Option<String>)]), fx: &mut Effects) {
+fn new_item_said(st: &mut Store, r: &mut Reading<'_>, (kind, title, see, done_when): (&str, &str, &str, &str), (follows, picked, way): (&str, &str, &str), (from_loop, checks, loops): (&str, &str, &[(String, Option<String>)]), fx: &mut Effects) {
     let (project, now) = (r.project, r.now);
+    let run = if from_loop.is_empty() { None } else { loops.iter().find(|(k, _)| *k == run_key(from_loop)).and_then(|(_, f)| f.as_deref()).and_then(loop_run) };
     // From a loop's problem (#1403): it starts as "find the cause", since the tester only saw the fault.
-    let from_run = !from_loop.is_empty() && loops.iter().any(|(k, f)| *k == run_key(from_loop) && f.is_some());
+    let from_run = run.is_some();
     let (title, done_when) = if from_run { (cause_first::title(title), cause_first::done_when(done_when)) } else { (title.to_string(), done_when.to_string()) };
     let (title, done_when) = (title.as_str(), done_when.as_str());
+    // One cause, one item (#1404): a check an open item holds already goes onto that item, never a second.
+    let checks = one_cause_said::checks(checks, run.as_ref(), title);
+    if one_cause_said::joined(st, r, title, &checks, run.as_ref(), fx) {
+        return;
+    }
     let (id, _) = item_said(st, project, kind, title, see, done_when, r.name, now, fx);
+    if let Some(it) = st.desk.item_mut(&id).filter(|_| !checks.is_empty()) {
+        one_cause::add_checks(it, &checks);
+    }
     // Filed from a loop's findings (#994): it links back to that run.
     from_loop_said(st, r, &id, title, from_loop, loops, fx);
     // The way it lands by, when the lead named one (desk/ways.rs).
@@ -222,7 +225,7 @@ fn from_loop_said(st: &mut Store, r: &mut Reading<'_>, id: &str, title: &str, fr
     if from_loop.is_empty() {
         return;
     }
-    match loops.iter().find(|(k, _)| *k == run_key(from_loop)).and_then(|(_, f)| f.as_deref()).and_then(|f| f.split_once('\n')) {
+    match loops.iter().find(|(k, _)| *k == run_key(from_loop)).and_then(|(_, f)| f.as_deref()).and_then(loop_run).map(|r| (r.id, r.name)) {
         Some((run, loop_name)) => {
             if let Some(it) = st.desk.item_mut(id).filter(|it| it.from_loop.is_empty()) {
                 it.from_loop = run.to_string();
@@ -606,6 +609,16 @@ fn merge(st: &mut Store, project: &str, by: &By, id: &str, into: &str, why: &str
         }
         t.words = format!("{}\n\nFrom #{id}: {said}", t.words.trim_end());
         t.images.extend(added.iter().cloned());
+        // Its loop checks and their failures go with it (#1404): one cause, one item, whichever was filed first.
+        one_cause::add_checks(t, &copy.loop_checks);
+        for f in &copy.failed_again {
+            if !t.failed_again.iter().any(|g| g.run == f.run && g.check == f.check) {
+                t.failed_again.push(f.clone());
+            }
+        }
+        if t.from_loop.is_empty() {
+            (t.from_loop, t.from_loop_name) = (copy.from_loop.clone(), copy.from_loop_name.clone());
+        }
         t.updated = secs(now);
     }
     // Its holder at work on it hears what came with the repeat.

@@ -58,8 +58,17 @@ function deskCItemBar(i, bare = false) {
   // What its session is doing on it right now, in its own words (#1350), read from its log.
   const nw = backing ? "" : deskCNowWords(i);
   const now = nw ? `<div class="dkn-ibnow"><b>Doing now</b>${esc(nw)}</div>` : "";
-  const more = `${now}${see}${lands}${kept}${back}${ns}${log ? `<div class="dkn-iblog">${log}</div>` : ""}`;
+  const more = `${now}${see}${deskCChecks(i)}${lands}${kept}${back}${ns}${log ? `<div class="dkn-iblog">${log}</div>` : ""}`;
   return head + (more ? `<div class="dkn-ib${check ? " check" : ""}">${more}</div>` : "");
+}
+/** The loop checks an item's one cause covers (#1404), and a line per later run in which one failed again, with its
+ *  date: "" when it holds none. */
+function deskCChecks(i) {
+  const checks = i.loop_checks || [];
+  if (!checks.length) return "";
+  const day = (ms) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const againHtml = (i.failed_again || []).map((f) => `<div class="dkn-ibagain">${esc(f.check)} failed again on ${esc(day(f.at))}</div>`).join("");
+  return `<div class="dkn-iblands dkn-ibchecks"><b>${checks.length > 1 ? "Checks" : "Check"}</b>${esc(checks.join(", "))}${againHtml}</div>`;
 }
 /** Items whose How to check you folded (true) or opened (false) at the chat's foot; unset, it's open, folded at the
  *  smallest window. */

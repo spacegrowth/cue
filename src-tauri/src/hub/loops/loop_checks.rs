@@ -77,6 +77,16 @@ pub(crate) fn check_of(f: &mut Finding, known: &[String]) -> String {
     known.iter().find(|k| k.eq_ignore_ascii_case(&said)).cloned().unwrap_or_else(|| NEW.to_string())
 }
 
+/// Each problem run `run` found, as (its check, or "new"; its short line) (#1404): what an ITEM line filed from it is
+/// matched against. All "new" with no checks page.
+pub(crate) fn run_found(run: &crate::db::Run) -> Vec<(String, String)> {
+    let known = if run.checks.is_empty() { vec![] } else { read(&run.cwd, &run.checks).1.unwrap_or_default() };
+    run.rounds.iter().flat_map(|r| r.found.iter()).map(|f| {
+        let mut parts = super::loop_report::finding(f);
+        (check_of(&mut parts, &known), parts.title)
+    }).collect()
+}
+
 /// What a report loop's lead is told of its page, in round 1 and each carry-on: where it is, its check names, and to
 /// name one on each FOUND line. "" with no page.
 pub(crate) fn lead_words(cwd: &str, path: &str) -> String {
