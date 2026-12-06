@@ -22,8 +22,12 @@
 //! Only `cue` and `taken` happen to every send; the others when they do. A send slower than SLOW_MS ends with "SLOW:
 //! stalled at <step>", the step that took longest (or "stalled before" the one it never reached). One still open after
 //! GIVE_UP_MS is written then, as never taken; one that didn't go says why (`ended`).
+//!
+//! Every send to a session stays open until it ends (#1373): a second one begun meanwhile is kept beside it, oldest
+//! first. A session reads its input in order, so a step goes to the oldest open send that hasn't reached it yet;
+//! what happens to the session itself (it's started again, it isn't reading, Cue restarted it) goes to every one.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 
 /// A send slower than this, Send to taken, is marked SLOW.
@@ -38,6 +42,8 @@ const CAP: u64 = 1 << 20;
 
 /// The steps a send can reach, as the log names them.
 const STEPS: [&str; 13] = ["pressed", "cue", "gate", "waiting", "starting", "handed", "connection", "received", "stuck", "restarted", "delivered", "queued", "taken"];
+/// The steps that happen to the session, not one line of it: each send open to it reaches them (again, if it had).
+const SESSION_STEPS: [&str; 3] = ["starting", "stuck", "restarted"];
 
 /// One send under way: each step it reached (in order, wall ms), whose it is, and what came of it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -52,13 +58,36 @@ impl Send {
     fn reached(&self, step: &str) -> bool {
         self.at.iter().any(|(s, _)| *s == step)
     }
+
+    /// Done with: taken, and the hub's send returned "sent"; or returned otherwise ("kept", "failed").
+    fn done(&self) -> bool {
+        match self.returned {
+            Some("sent") => self.reached("taken"),
+            Some(_) => true,
+            None => false,
+        }
+    }
 }
 
 #[derive(Default)]
 struct Open {
     /// Send pressed in the window, per session, waiting for its send to begin.
     pressed: HashMap<String, u64>,
-    sends: HashMap<String, Send>,
+    /// Every send open to each session, oldest first.
+    sends: HashMap<String, VecDeque<Send>>,
+}
+
+impl Open {
+    /// The done sends to `sid`, taken out.
+    fn take_done(&mut self, sid: &str) -> Vec<Send> {
+        let Some(q) = self.sends.get_mut(sid) else { return vec![] };
+        let (done, open): (VecDeque<Send>, VecDeque<Send>) = q.drain(..).partition(Send::done);
+        *q = open;
+        if q.is_empty() {
+            self.sends.remove(sid);
+        }
+        done.into()
+    }
 }
 
 static OPEN: Mutex<Option<Open>> = Mutex::new(None);
@@ -92,69 +121,104 @@ pub fn pressed(sid: &str, ms: u64) {
     }
 }
 
-/// The hub began a send to `sid`; `from`: "you" or "cue". A send to it still open is written first.
+/// The hub began a send to `sid`; `from`: "you" or "cue". One to it still open stays open beside it.
 pub fn begin(sid: &str, from: &'static str) {
     if !on() {
         return;
     }
     let t = now();
-    let (earlier, stale) = with_open(|o| {
-        let pressed = o.pressed.remove(sid).filter(|p| t.saturating_sub(*p) < PRESS_KEPT_MS && from == "you");
-        let mut s = Send { from, ..Send::default() };
-        s.at.extend(pressed.map(|p| ("pressed", p)));
-        s.at.push(("cue", t));
-        let earlier = o.sends.insert(sid.to_string(), s);
-        (earlier, give_up(o, t))
-    });
-    if let Some(e) = earlier {
-        write(&line(sid, &e, t, Some("another send to it began")));
-    }
+    let stale = with_open(|o| begin_in(o, sid, from, t));
     for (id, s) in stale {
         write(&line(&id, &s, t, Some("never taken")));
     }
     watch();
 }
 
+/// A send to `sid` begun at `t`, after those open to it; the sends open too long, taken out.
+fn begin_in(o: &mut Open, sid: &str, from: &'static str, t: u64) -> Vec<(String, Send)> {
+    let pressed = o.pressed.remove(sid).filter(|p| t.saturating_sub(*p) < PRESS_KEPT_MS && from == "you");
+    let mut s = Send { from, ..Send::default() };
+    s.at.extend(pressed.map(|p| ("pressed", p)));
+    s.at.push(("cue", t));
+    o.sends.entry(sid.to_string()).or_default().push_back(s);
+    give_up(o, t)
+}
+
 /// The sends open longer than GIVE_UP_MS, taken out.
 fn give_up(o: &mut Open, t: u64) -> Vec<(String, Send)> {
     let began = |s: &Send| s.at.iter().find(|(n, _)| *n == "cue").map_or(t, |(_, at)| *at);
-    let old: Vec<String> = o.sends.iter().filter(|(_, s)| t.saturating_sub(began(s)) >= GIVE_UP_MS).map(|(id, _)| id.clone()).collect();
-    old.into_iter().filter_map(|id| o.sends.remove(&id).map(|s| (id, s))).collect()
+    let mut old = vec![];
+    o.sends.retain(|id, q| {
+        let (gone, open): (VecDeque<Send>, VecDeque<Send>) = q.drain(..).partition(|s| t.saturating_sub(began(s)) >= GIVE_UP_MS);
+        old.extend(gone.into_iter().map(|s| (id.clone(), s)));
+        *q = open;
+        !q.is_empty()
+    });
+    old
 }
 
-/// The send to `sid` reached step `step` (one of STEPS). A step it's at already isn't noted again; one it comes back to
+/// A send to `sid` reached step `step` (one of STEPS): the oldest open one that hasn't yet, or, for one that happens to
+/// the session (SESSION_STEPS), every one not taken. A step it's at already isn't noted again; one it comes back to
 /// (started again after ending, say) is. Taken, with the hub's send returned, it's written.
 pub fn step(sid: &str, step: &str) {
     if !on() {
         return;
     }
-    let Some(name) = STEPS.iter().find(|s| **s == step) else { return };
     let t = now();
-    let done = with_open(|o| {
-        let s = o.sends.get_mut(sid)?;
-        if s.reached("taken") {
-            return None;
-        }
-        if s.at.last().map(|(n, _)| n) != Some(name) {
-            s.at.push((name, t));
-        }
-        (*name == "taken" && s.returned.is_some()).then(|| o.sends.remove(sid)).flatten()
-    });
-    if let Some(s) = done {
+    for s in with_open(|o| step_in(o, sid, step, t)) {
         write(&line(sid, &s, t, None));
     }
 }
 
-/// The send to `sid` won't be taken (`why`: it didn't wake, it was stopped, its host refused it…): written now. One
-/// it took already isn't this: it's written as taken.
+/// `step` noted at `t` (see `step`); the sends it finished, taken out.
+fn step_in(o: &mut Open, sid: &str, step: &str, t: u64) -> Vec<Send> {
+    let Some(name) = STEPS.iter().find(|s| **s == step) else { return vec![] };
+    let Some(q) = o.sends.get_mut(sid) else { return vec![] };
+    let mut open = q.iter_mut().filter(|s| !s.reached("taken"));
+    if SESSION_STEPS.contains(name) {
+        for s in open {
+            if s.at.last().map(|(n, _)| n) != Some(name) {
+                s.at.push((name, t));
+            }
+        }
+    } else if let Some(s) = open.find(|s| !s.reached(name)) {
+        s.at.push((name, t));
+    }
+    o.take_done(sid)
+}
+
+/// Every send to `sid` still open won't be taken (`why`: it didn't wake, it was stopped, its agent exited…): written
+/// now. One it took already isn't this: it's written as taken.
 pub fn ended(sid: &str, why: &str) {
     if !on() {
         return;
     }
     let t = now();
-    if let Some(s) = with_open(|o| o.sends.remove(sid)) {
+    for s in with_open(|o| o.sends.remove(sid)).into_iter().flatten() {
         write(&line(sid, &s, t, (!s.reached("taken")).then_some(why)));
     }
+}
+
+/// The newest send to `sid` not taken won't be (`why`: its host refused it): written now. Those before it stay open.
+pub fn ended_one(sid: &str, why: &str) {
+    if !on() {
+        return;
+    }
+    let t = now();
+    if let Some(s) = with_open(|o| end_newest(o, sid)) {
+        write(&line(sid, &s, t, Some(why)));
+    }
+}
+
+/// The newest send to `sid` not taken, taken out.
+fn end_newest(o: &mut Open, sid: &str) -> Option<Send> {
+    let q = o.sends.get_mut(sid)?;
+    let i = q.iter().rposition(|s| !s.reached("taken"))?;
+    let s = q.remove(i);
+    if q.is_empty() {
+        o.sends.remove(sid);
+    }
+    s
 }
 
 /// The hub's send to `sid` returned with `answer`. Kept in Cue for the turn's end, or failed, it's written now; sent,
@@ -169,14 +233,17 @@ pub fn returned(sid: &str, answer: &Result<String, String>) {
         Ok(_) => "sent",
     };
     let t = now();
-    let done = with_open(|o| {
-        let s = o.sends.get_mut(sid)?;
-        s.returned = Some(how);
-        (how != "sent" || s.reached("taken")).then(|| o.sends.remove(sid)).flatten()
-    });
-    if let Some(s) = done {
+    for s in with_open(|o| returned_in(o, sid, how)) {
         write(&line(sid, &s, t, None));
     }
+}
+
+/// The oldest send to `sid` the hub hadn't returned from returned `how` (sends to a session go one at a time, in
+/// order); the sends that finished, taken out.
+fn returned_in(o: &mut Open, sid: &str, how: &'static str) -> Vec<Send> {
+    let Some(s) = o.sends.get_mut(sid).and_then(|q| q.iter_mut().find(|s| s.returned.is_none())) else { return vec![] };
+    s.returned = Some(how);
+    o.take_done(sid)
 }
 
 /// The connection to the cue-host `to` names ("this Mac", or a machine's) dropped (`why`): one line, whether or not a
@@ -408,12 +475,58 @@ mod tests {
     }
 
     #[test]
+    fn a_second_send_to_a_session_leaves_the_first_open_and_each_keeps_its_own_steps() {
+        let mut o = Open::default();
+        assert!(begin_in(&mut o, "s1", "cue", 0).is_empty());
+        assert!(step_in(&mut o, "s1", "gate", 0).is_empty());
+        assert!(step_in(&mut o, "s1", "handed", 10).is_empty());
+        assert!(returned_in(&mut o, "s1", "sent").is_empty());
+        step_in(&mut o, "s1", "received", 20);
+        // A second send while the first is still on its way: nothing is written out, both stay open.
+        assert!(begin_in(&mut o, "s1", "you", 1000).is_empty());
+        assert_eq!(o.sends["s1"].len(), 2);
+        step_in(&mut o, "s1", "gate", 1000);
+        step_in(&mut o, "s1", "handed", 1010);
+        assert!(returned_in(&mut o, "s1", "sent").is_empty());
+        // Its host has the second too: it's the second's step, the first had it already.
+        step_in(&mut o, "s1", "received", 1020);
+        // The session isn't reading: both are stuck.
+        step_in(&mut o, "s1", "stuck", 1500);
+        let names = |s: &Send| s.at.iter().map(|(n, _)| *n).collect::<Vec<_>>();
+        assert_eq!(names(&o.sends["s1"][0]), ["cue", "gate", "handed", "received", "stuck"]);
+        assert_eq!(names(&o.sends["s1"][1]), ["cue", "gate", "handed", "received", "stuck"]);
+        // Read in order: the first is taken and written as taken, the second stays open until it is too.
+        let done = step_in(&mut o, "s1", "taken", 2000);
+        assert_eq!(done.len(), 1);
+        assert_eq!(done[0].from, "cue");
+        assert!(!line("s1", &done[0], 2000, None).contains("another send"));
+        let done = step_in(&mut o, "s1", "taken", 2100);
+        assert_eq!((done.len(), done[0].from), (1, "you"));
+        assert!(!o.sends.contains_key("s1"));
+    }
+
+    #[test]
+    fn one_send_refused_ends_only_itself() {
+        let mut o = Open::default();
+        begin_in(&mut o, "s1", "cue", 0);
+        returned_in(&mut o, "s1", "sent");
+        begin_in(&mut o, "s1", "you", 10);
+        let refused = end_newest(&mut o, "s1").unwrap();
+        assert_eq!(refused.from, "you");
+        assert_eq!(o.sends["s1"].len(), 1, "the one before it is still on its way");
+        assert_eq!(o.sends["s1"][0].from, "cue");
+    }
+
+    #[test]
     fn sends_open_too_long_are_given_up() {
         let mut o = Open::default();
-        o.sends.insert("old".into(), send(&[("cue", 0)]));
-        o.sends.insert("new".into(), send(&[("cue", 50_000)]));
-        let gone: Vec<String> = give_up(&mut o, GIVE_UP_MS).into_iter().map(|(id, _)| id).collect();
-        assert_eq!(gone, vec!["old".to_string()]);
+        o.sends.insert("old".into(), VecDeque::from([send(&[("cue", 0)])]));
+        o.sends.insert("new".into(), VecDeque::from([send(&[("cue", 50_000)])]));
+        o.sends.insert("both".into(), VecDeque::from([send(&[("cue", 0)]), send(&[("cue", 50_000)])]));
+        let mut gone: Vec<String> = give_up(&mut o, GIVE_UP_MS).into_iter().map(|(id, _)| id).collect();
+        gone.sort();
+        assert_eq!(gone, vec!["both".to_string(), "old".to_string()]);
         assert!(o.sends.contains_key("new"));
+        assert_eq!(o.sends["both"].len(), 1, "only the old one of the two");
     }
 }

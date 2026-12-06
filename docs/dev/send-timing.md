@@ -43,8 +43,9 @@ ended before reading):
 - `from=` is `you` (your box) or `cue` (Cue's own words to a session).
 - `(kept)`: the session was busy, so Cue kept it until its turn ends; the line stops there.
 - `(failed)`: the send returned an error.
-- `(never taken)`: nothing said the session took it within 60 s; `(another send to it began)`: the next send to the
-  same session started first.
+- `(never taken)`: nothing said the session took it within 60 s. A second send to a session while one is still open
+  doesn't end the first (#1373): both stay open, each gets its own line, and a step goes to the oldest that hasn't
+  reached it (a session reads in order). `starting`, `stuck` and `restarted` go to every open send.
 - `SLOW: stalled at <step> (<ms>)`: the send took over 3 s; the step named is the one that took longest.
   `SLOW: stalled before <step>`: it never reached that step.
 

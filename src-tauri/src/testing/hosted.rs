@@ -27,6 +27,8 @@ pub struct FakeHosted {
     answers: Mutex<Vec<(String, String, Answer)>>,
     interrupted: Mutex<Vec<String>>,
     closed: Mutex<Vec<String>>,
+    /// What its host still held for a session, not all in yet: `close_dropping` returns it once (#1373).
+    host_held: Mutex<std::collections::HashMap<String, Vec<String>>>,
     ended: Mutex<Vec<i32>>,
     refusal: Mutex<Option<String>>,
     /// The next start (only that one) fails with this.
@@ -156,6 +158,11 @@ impl FakeHosted {
 
     pub fn interrupted(&self) -> Vec<String> {
         crate::locking::lock(&self.interrupted, "fake hosted stops").clone()
+    }
+
+    /// Its host holds these messages for `id`, not all in its agent's input: its next close returns them.
+    pub fn holds(&self, id: &str, texts: &[&str]) {
+        crate::locking::lock(&self.host_held, "fake hosted held").insert(id.into(), texts.iter().map(|t| t.to_string()).collect());
     }
 
     pub fn closed(&self) -> Vec<String> {
@@ -294,6 +301,11 @@ impl Hosted for FakeHosted {
     fn close(&self, session_id: &str) {
         self.exits(session_id);
         crate::locking::lock(&self.closed, "fake hosted closes").push(session_id.into());
+    }
+
+    fn close_dropping(&self, session_id: &str) -> Vec<String> {
+        self.close(session_id);
+        crate::locking::lock(&self.host_held, "fake hosted held").remove(session_id).unwrap_or_default()
     }
 
     fn running(&self, session_id: &str) -> bool {

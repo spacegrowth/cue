@@ -129,7 +129,7 @@ fn end_and_close(h: &Hub, session_id: &str) -> Result<String, String> {
 /// Close, for a hosted session: its Claude closed (its conversation kept), then its end, as a terminal
 /// session's SessionEnd hook reports it.
 pub(crate) fn close_hosted(h: &Hub, origin: Origin) -> Result<String, String> {
-    h.hosted().close(&origin.session_id);
+    h.close_agent(&origin.session_id);
     h.event(origin, "ended", String::new(), vec![], "");
     Ok("Closed it".into())
 }

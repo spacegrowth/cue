@@ -59,7 +59,7 @@ fn now_in(h: &Hub, o: &Origin, label: &str, star: u64, tab: focus::NewTab) -> St
 fn hosted_here(h: &Arc<Hub>, o: &Origin) -> Result<String, String> {
     let line = resume_line_here(o)?;
     let (label, star) = (label(h, o), h.session_star(&o.session_id));
-    h.hosted().close(&o.session_id);
+    h.close_agent(&o.session_id);
     let tab = h.launcher().here(&line)?;
     Ok(now_in(h, o, &label, star, tab))
 }
@@ -72,7 +72,7 @@ fn hosted_there(h: &Arc<Hub>, o: &Origin) -> Result<String, String> {
     let args = if o.harness == "claude" { focus::model_args(&o.transcript_path, &o.machine) } else { vec![] };
     let line = focus::resume_line_for_with(&o.harness, ".", sid, &args)?;
     let label = label(h, o);
-    h.hosted().close(sid);
+    h.close_agent(sid);
     let crate::terminal::launch::Started { pane, tty, dir } = h.launcher().there(&m, &line, &o.cwd, &label)?;
     let moved = Origin { session_id: sid.to_string(), harness: o.harness.clone(), cwd: dir, transcript_path: o.transcript_path.clone(), term_program: "tmux".into(), tty, tmux_pane: pane, machine: m.name.clone(), ..Default::default() };
     h.resumed(moved, &label, &[], false);

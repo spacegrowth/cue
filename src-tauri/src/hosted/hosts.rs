@@ -490,9 +490,16 @@ impl Hosted for Hosts {
     }
 
     fn close(&self, session_id: &str) {
+        self.close_dropping(session_id);
+    }
+
+    fn close_dropping(&self, session_id: &str) -> Vec<String> {
         match self.drop_remote(session_id) {
             Some(r) => r.close(),
-            None => self.direct.close(session_id),
+            None => {
+                self.direct.close(session_id);
+                vec![]
+            }
         }
     }
 

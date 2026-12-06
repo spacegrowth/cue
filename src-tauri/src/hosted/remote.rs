@@ -220,10 +220,16 @@ impl Remote {
         }
     }
 
-    pub(super) fn close(&self) {
+    /// Closed in its host: the messages it held that weren't all in the agent's input yet, gone with it (#1373; none
+    /// from a host from before it said).
+    pub(super) fn close(&self) -> Vec<String> {
         self.closing.store(true, Ordering::SeqCst);
-        if let Err(e) = self.link.request(json!({ "op": "close", "session": self.host_id })) {
-            eprintln!("cue: couldn't close {} in cue-host: {e}", self.host_id);
+        match self.link.request(json!({ "op": "close", "session": self.host_id })) {
+            Ok(v) => dropped(&v),
+            Err(e) => {
+                eprintln!("cue: couldn't close {} in cue-host: {e}", self.host_id);
+                vec![]
+            }
         }
     }
 
@@ -405,4 +411,9 @@ mod tests {
         assert!(!super::not_reading_note("a line to its input went in after 2100 ms"));
         assert!(!super::not_reading_note("1 message(s) it hadn't read handed to it as it starts"));
     }
+}
+
+/// The messages a host's answer to `close` says went with the agent, not all in its input yet.
+fn dropped(answer: &serde_json::Value) -> Vec<String> {
+    answer["dropped"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect()).unwrap_or_default()
 }

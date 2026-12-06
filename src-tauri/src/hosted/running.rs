@@ -42,6 +42,12 @@ pub trait Hosted: Send + Sync {
     }
     /// Close it and return once it's gone. Blocking: up to a few seconds for one that won't end.
     fn close(&self, session_id: &str);
+    /// `close`, and the messages of yours (by their words, oldest first) that were still waiting to go into its input
+    /// and went with it (#1373): its host's inbox held them. None for a session with no inbox.
+    fn close_dropping(&self, session_id: &str) -> Vec<String> {
+        self.close(session_id);
+        vec![]
+    }
     /// Whether its process runs.
     fn running(&self, session_id: &str) -> bool;
     /// Whether what's sent to it waits in an inbox beside it (cue-host's) until it's read: one whose agent exits

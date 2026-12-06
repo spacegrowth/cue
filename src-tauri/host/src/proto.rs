@@ -62,7 +62,9 @@ pub enum Request {
     /// reads them again to know where it was, then attaches after them).
     Read { session: String, after: u64, upto: u64 },
     Detach { session: String },
-    /// Close the child: its input closed, a grace, then ended. Its log stays until `forget`.
+    /// Close the child: its input closed, a grace, then ended. Its log stays until `forget`. Answered with `dropped`:
+    /// the `text` of each message of yours it was running with that wasn't all in its input yet, oldest first (gone
+    /// with it: they never reached it); none for one not running, whose inbox waits for its next start.
     Close { session: String },
     /// Its log dropped (Cue closed or deleted the session for good). Closes it first if it runs.
     Forget { session: String },
