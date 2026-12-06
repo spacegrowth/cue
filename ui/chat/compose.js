@@ -267,6 +267,20 @@ function onEdgeRow(ta, up) {
   m.remove();
   return same;
 }
+/** For ↑ ↓ (#1453): what you typed in message `e`, when you typed it in this box; null for anything else. Not Cue's: by
+ *  its tags (chat/who.js chatFrom: a notice, a route, another Desk's message, all sent to the session as user messages),
+ *  and for one saved before the tags, by Cue's known wordings (cueSaid, cueMsgOf, cueBackOf). Not how you answered an
+ *  ask. Your words about an item go with that item's box (`item`, its page's): there only those, as you typed them
+ *  (without "About #12 (…): "); in any other box none of them. */
+function recallWords(e, item = null) {
+  if (e?.role !== "you" || chatFrom(e) !== "you" || e.unsent || askLnAnswer(e)) return null;
+  const t = deskSaid(e.text).trim();
+  if (!t) return null;
+  if ((typeof cueSaid === "function" && cueSaid(t)) || (typeof cueMsgOf === "function" && cueMsgOf(t)) || (typeof cueBackOf === "function" && cueBackOf(t))) return null;
+  const about = typeof deskYourWords === "function" ? deskYourWords(t) : null;
+  if (!item) return about ? null : t;
+  return about && (String(about.id) === String(item) || about.it?.id === item) && about.words ? about.words : null;
+}
 function recallSent(e) {
   const ta = e.target, key = ta.dataset.text;
   // A box of the window's own (box/send.js BOX_OWNERS: a Desk's): what you sent to the session it goes to, as its chat shows it.
@@ -282,7 +296,7 @@ function recallSent(e) {
     const cur = desk ? { it: null, s: desk.s } : current();
     if ((cur?.s?.session_id || cur?.it?.session_id) !== sid) return false;
     const seen = new Set();
-    const list = conversation(cur.it, cur.s).map(deskSaidE).filter((x) => x.role === "you" && !askLnAnswer(x) && x.text.trim()).map((x) => x.text).filter((t) => !seen.has(t) && seen.add(t)).slice(-RECALL);
+    const list = conversation(cur.it, cur.s).map((x) => recallWords(x, desk?.item)).filter((t) => t && !seen.has(t) && seen.add(t)).slice(-RECALL);
     if (!list.length) return false;
     recall = { key, list, idx: list.length, typed: v, set: v };
   }

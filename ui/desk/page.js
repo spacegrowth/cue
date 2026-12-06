@@ -141,14 +141,19 @@ function deskSessActivity(sid, d = deskForSession(sid)) {
   if (rows.some((r) => r.line)) return rows;
   return rows.concat(dkActivityOf(sid).filter((r) => !/^act:/.test(r.key) && r.at > (d?.moves_cleared || 0)).map((r) => ({ at: r.at, line: r }))).sort((a, b) => b.at - a.at);
 }
-/** For ↑ ↓ in a Desk's box (chat/compose.js recallSent): the session it goes to ({ s, said }: your words as its chat
- *  shows them), the lead's for the lead's box; null for a box of no session's. */
+/** For ↑ ↓ in a Desk's box (chat/compose.js recallSent): the session it goes to ({ s, item }: `item`, the item an
+ *  item's page's box is about, whose words alone it steps through, #1453), the lead's for the lead's box; null for a
+ *  box of no session's. */
 function deskRecall(key) {
   const to = deskBoxes.get(key);
   if (!to) return null;
-  if (to.sid) { const s = sessionOf(to.sid); return s ? { s } : null; }
+  const item = to.item || null;
+  // An item's page sends to its holder while it has one, else to the lead (desk/act.js deskSendItem).
+  const it = item && !to.sid ? deskItem(to.project || deskSelection(), item) : null, hs = it && sessionOf(deskHolderSid(it));
+  if (hs) return { s: hs, item };
+  if (to.sid) { const s = sessionOf(to.sid); return s ? { s, item } : null; }
   const d = deskOf(to.project), s = deskLead(d) && !deskLeadEnded(d) ? deskLeadSession(d) : null;
-  return s ? { s } : null;
+  return s ? { s, item } : null;
 }
 /** The session whose chat the Desk shows, when it's `sid`: its lead's (a parked one's kept messages too), or the one
  *  opened from the sessions on the left. Null otherwise. */
