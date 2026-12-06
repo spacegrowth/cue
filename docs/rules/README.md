@@ -26,10 +26,15 @@ The rule (the full version is docs/cue-messages.md, "Where they show"):
    Desk's Activity, never the chat.
 3. A turn Cue started (only Cue's messages in it): the lead's reply in words stays in the chat; a reply of only Desk
    lines (ITEM, ROUTE, NOTE…) goes to Activity.
+4. A notice that needs nothing from the lead (an item finished or landed, a clash back with its holder, Away turned
+   off, a full run that passed, what you did yourself) never starts a turn of its own: it goes with the next notice
+   that needs the lead. So line 3 never puts a filler reply ("Noted.") in the chat. Ready for your check is not one of
+   these (#1374): the lead tells you.
 
 How it flipped: Cue's notices left the chat (#816, 24 Nov); settings' "Done … Undo" lines left it too (#1286, 2 Dec);
 then everything that wasn't a reply to you was hidden (#1338, 5 Dec), which hid some of the lead's answers to you; #1370
-(5 Dec) brought those back.
+(5 Dec) brought those back. Line 4 (#1400, 6 Dec): a clash or Away turning off, alone for five minutes, started a turn
+whose only reply was filler, which line 3 then kept in the chat.
 
 Tests:
 - `tests/ui/specs/chat-rule.spec.mjs` · `the lead's chat: your words a bubble alone, the lead's reply, Cue's answer, nudge and notice only in Activity under Cue`
@@ -38,6 +43,10 @@ Tests:
 - `tests/ui/specs/desk-lead-turns.spec.mjs` · `a reply to a message of yours that reached the lead late stays in the chat, though a Desk answer came with it`
 - `tests/ui/specs/desk-lead-turns.spec.mjs` · `a reply with a message of yours still waiting behind it stays in the chat`
 - `tests/ui/specs/desk-lead-ask.spec.mjs` · `a change saved at once shows Done with Undo in Activity, not the lead's chat, and Undo puts it back`
+- `src-tauri/src/testing/tests/desk_feed.rs` · `a_clash_handed_back_to_its_holder_reaches_the_lead`
+- `src-tauri/src/testing/tests/desk_feed.rs` · `away_turning_on_or_off_reaches_the_lead_in_order_with_the_rest`
+- `src-tauri/src/testing/tests/desk_feed.rs` · `a_done_goes_with_the_next_wake`
+- `src-tauri/src/testing/tests/desk_feed.rs` · `ready_for_check_reaches_the_lead_after_a_note_about_another_item`
 
 ## 2. Which files land with an item
 

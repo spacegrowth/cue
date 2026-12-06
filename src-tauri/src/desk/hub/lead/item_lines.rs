@@ -31,6 +31,11 @@ pub(super) fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec
     if it.state == "working" && !it.now_words.is_empty() {
         out.push_str(&format!(" | doing now: \"{}\"", it.now_words));
     }
+    // At work, but its session sits waiting at its prompt (#1400): what it said last, cut short, so the lead needn't
+    // read its chat or files to find a question it asked there.
+    if let Some(reply) = crate::desk::hub::stall::stall::waiting_reply(st, it) {
+        out.push_str(&format!(" | its session waits at its prompt; its last reply: \"{reply}\""));
+    }
     if let Some(n) = it.next_for.as_ref().filter(|_| it.holder.is_none()) {
         out.push_str(&format!(" | next for {}", n.name));
     }

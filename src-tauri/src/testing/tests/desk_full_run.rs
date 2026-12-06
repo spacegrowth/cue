@@ -339,6 +339,32 @@ fn each_failing_test_reopens_the_item_whose_commit_broke_it_not_only_the_older_o
     assert_eq!(shut.fixers, vec![b.clone(), id.clone()], "{shut:?}");
 }
 
+/// The lead's row for a failed run names each failed test with the item it was traced to, or "not traced" and why
+/// (#1400), so it needn't read the log to know whose each one is.
+#[test]
+fn a_failed_runs_row_names_each_failed_test_with_its_item_or_not_traced() {
+    let w = World::new();
+    let (runner, dir, project, id, h, _) = in_cue_passed(&w);
+    let at_a = lands(&w, &dir, &project, "Header jumps", &id, &h, "a.txt");
+    std::fs::write(dir.join("tidy.txt"), "tidy\n").unwrap();
+    super::team::git(&dir, &["add", "-f", "tidy.txt"]);
+    super::team::git(&dir, &["commit", "-qm", "Tidy the build"]);
+    let tidy = head(&dir);
+    let mut end = failed_each(&[(&at_a, &format!("Header jumps (#{id})"), &["hub::tests::header_stays"]), (&tidy, "Tidy the build", &["tests/rail.test.js"])]);
+    if let FullRunEnd::Result(r) = &mut end {
+        r.failed.push("tests/ui/specs/board.spec.mjs".into());
+        r.flaky.push("tests/ui/specs/board.spec.mjs".into());
+    }
+    runner.ends_with(end);
+    looks(&w);
+    let line = told(&w, &project);
+    let want = format!(
+        "Failed tests, each with the item it was traced to:\n- hub::tests::header_stays: #{id} (Header jumps)\n- tests/rail.test.js: not traced: commit {} broke it, which is no item's\n- tests/ui/specs/board.spec.mjs: not traced (it passed when run once more)",
+        &tidy[..7]
+    );
+    assert!(line.contains(&want), "{line}");
+}
+
 #[test]
 fn a_failure_with_no_commit_found_reopens_nothing_and_tells_the_lead() {
     let w = World::new();
@@ -353,6 +379,7 @@ fn a_failure_with_no_commit_found_reopens_nothing_and_tells_the_lead() {
     let line = told(&w, &project);
     assert!(line.contains("Full run failed on main, on tests no item in this batch caused: hub::tests::header_stays, tests/rail.test.js. Why: it fails at the last commit that passed too. No item was reopened and the app still updates."), "{line}");
     assert!(line.contains("The end of its output:\nassertion failed: header moved"), "{line}");
+    assert!(line.contains("Failed tests, each with the item it was traced to:\n- hub::tests::header_stays: not traced\n- tests/rail.test.js: not traced"), "each test named (#1400): {line}");
     // A commit found that names no item: the same. Main is closed to landings now (#1380), so it's one of yours.
     std::fs::write(dir.join("tidy.txt"), "tidy\n").unwrap();
     super::team::git(&dir, &["add", "-f", "tidy.txt"]);

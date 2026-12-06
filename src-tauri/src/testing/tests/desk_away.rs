@@ -72,8 +72,12 @@ fn away_mode_turns_on_tells_the_lead_has_no_end_time_and_turns_off() {
     w.settle();
     assert_eq!((v["on"].clone(), v["active"].clone(), v["ended"].clone(), v["rules"]["how"].clone()), (json!(false), json!(false), json!(""), json!(false)), "rules kept: {v}");
     assert!(!summary(&w, &project).contains("Away mode"));
+    // It needs nothing from the lead (#1400): never a turn of its own, but with the next message that wakes it.
     feed_goes(&w);
-    assert!(sent_to(&w, &d).iter().any(|t| t.starts_with("Away mode is off")), "{:?}", sent_to(&w, &d));
+    assert!(!sent_to(&w, &d).iter().any(|t| t.contains("Away mode is off")), "not alone: {:?}", sent_to(&w, &d));
+    w.hub().desk_add(&project, "task", "Footer", "", None).unwrap();
+    w.settle();
+    assert!(sent_to(&w, &d).iter().any(|t| t.starts_with("Away mode is off") && t.contains("New item #")), "{:?}", sent_to(&w, &d));
     // How long (until it was turned off) and what moved, in one line, and no recap from the lead (#612).
     assert!(sent_to(&w, &d).iter().any(|t| t.starts_with("Away mode is off: the owner is back (2h 18m, ") && t.contains("calls made)") && t.contains("don't welcome them back or recap it")), "{:?}", sent_to(&w, &d));
 }
