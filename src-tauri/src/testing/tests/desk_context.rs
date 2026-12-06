@@ -368,6 +368,32 @@ fn the_lead_compacts_in_place_at_200k_and_hands_its_desk_on_only_when_that_fails
     assert_eq!(desk(&w, &project)["lead"]["sid"], next.as_str(), "{}", desk(&w, &project)["lead"]);
 }
 
+/// (#1362) The lead over its mark is compacted as soon as its turn ends, its cache still warm (it never goes quiet long
+/// enough for its cache to run out), and once that's done it's sent the Desk's whole summary there and then, not with
+/// your next message.
+#[test]
+fn the_lead_over_its_mark_compacts_between_turns_and_gets_its_desk_at_once() {
+    let w = World::new();
+    // Its last reply a minute ago: its hour's cache has 59 minutes left.
+    shop_session(&w, "lead01", 59 * 60_000, 230_000);
+    shop_session(&w, "webui1", 40 * 60_000, 90_000);
+    let _project = shop_desk(&w);
+    no_prompt_hook(&w, "lead01");
+    w.tick(true);
+    assert!(compacted(&w, "lead01").is_some(), "over 200k: compacted between turns, cache warm");
+    let a = w.session("lead01").in_folder(&shop_dir(&w)).in_tmux("%lead01");
+    a.compacting();
+    w.advance(1_000);
+    a.transcript().compact_boundary();
+    w.tick(false);
+    w.settle();
+    let told: Vec<String> = w.terminal.typed("lead01").into_iter().filter(|t| t.contains(crate::desk::hub::lead::feed::LEAD_COMPACTED)).collect();
+    assert_eq!(told.len(), 1, "{:?}", w.terminal.typed("lead01"));
+    assert!(told[0].contains(crate::desk::ROUTING_GUIDANCE), "the whole Desk with its rules: {}", told[0]);
+    w.tick(false);
+    w.settle();
+    assert_eq!(w.terminal.typed("lead01").iter().filter(|t| t.contains(crate::desk::hub::lead::feed::LEAD_COMPACTED)).count(), 1, "once");
+}
 
 /// A session whose cache ran out at 200k or more is marked so the lead gives it no new work; a cold one under 200k
 /// (#1291: it was 60k) and a warm big one are not (docs/desk-routing-merged.md, rule 17).

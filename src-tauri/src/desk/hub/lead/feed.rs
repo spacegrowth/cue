@@ -8,6 +8,9 @@ use crate::desk::feed::{self, Change, ChangeKind, Mark, Wake};
 use crate::desk::hub::prelude::*;
 use crate::desk::DeskItem;
 
+/// What a lead is told with the Desk's summary right after its conversation was compacted (`desk_lead_compacted`).
+pub(crate) const LEAD_COMPACTED: &str = "Your conversation was just compacted. Here is the Desk as it stands; nothing to do unless something in it needs you.";
+
 /// A new item `id` on Desk `project`: a row for its lead to route it, while it's still new and held by nobody.
 pub(crate) fn new_item(st: &mut Store, project: &str, id: &str, now: u64) {
     let Some(it) = st.desk.item(id).filter(|i| i.project == project && i.state == "new" && i.holder.is_none()) else { return };
@@ -349,6 +352,22 @@ impl Hub {
         if how == "landed" {
             // Cue's own main line moved: its full run is due (desk/hub/landing/full_run.rs).
             self.later(0, |h| h.full_run_now());
+        }
+    }
+
+    /// Session `sid` finished compacting. A Desk's lead at its prompt with no message on its way (Cue compacted it
+    /// between turns, #1362) is sent the Desk's whole summary now, at this quiet moment, rather than with your next
+    /// message, which would then carry the big block. A lead mid-turn, or with a message waiting, gets it with that.
+    pub(crate) fn desk_lead_compacted(self: &Arc<Self>, sid: &str) {
+        let desk = self.read(|st| {
+            let s = st.sessions.get(sid)?;
+            let quiet = matches!(s.state.as_str(), "" | "idle" | "waiting") && s.compacting_ms == 0 && s.held.is_none() && s.queued.is_none()
+                && !st.sessions.has_unread(sid);
+            quiet.then(|| st.desk.lead_of(sid)).flatten()
+        });
+        let Some(desk) = desk else { return };
+        if let Err(e) = super::send::desk_send_cue(self, &desk, LEAD_COMPACTED, crate::sessions::Kind::Desk) {
+            eprintln!("cue: desk: {desk}'s lead wasn't sent its Desk after compacting: {e}");
         }
     }
 

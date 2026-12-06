@@ -309,6 +309,12 @@ impl Hub {
         for sid in send_kept {
             self.send_held_soon(&sid, 500);
         }
+        // A Desk's lead compacted between turns: its Desk's summary goes now, while nobody waits (#1362).
+        for (sid, done, failed) in compacted {
+            if done && !failed {
+                self.later(0, move |h| h.desk_lead_compacted(&sid));
+            }
+        }
     }
 
     /// What the logs said as the refresh began, in the store: what each session is doing, its agents, and the
