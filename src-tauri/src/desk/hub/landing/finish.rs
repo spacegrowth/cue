@@ -312,9 +312,9 @@ impl Hub {
         if self.desk_remote_done(id) {
             return;
         }
-        // In its own copy: it lands through the landing line, one item at a time.
+        // In its own copy: it lands through the landing line, one item at a time, its code check first (#1427).
         if self.read(|st| st.desk.item(id).is_some_and(|i| i.tree.is_some())) {
-            return self.desk_land_line();
+            return self.desk_code_first(id);
         }
         self.desk_finish_shared(id);
     }

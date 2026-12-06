@@ -172,7 +172,9 @@ fn an_item_in_this_cues_own_source_is_told_to_run_its_card_tests() {
     let it = item(&w, &project, "Header jumps");
     assert_eq!(it["tree"]["card_tests"], true, "{it}");
     let words = told(&w, &h, 0);
-    assert!(words.iter().any(|t| t.contains(&format!("Desk item #{id}")) && t.contains("Work in its own copy") && t.ends_with(CARD_TESTS)), "told to run them: {words:?}");
+    // And the code check every landing runs (#1427).
+    let card_and_check = format!("{CARD_TESTS}{}", crate::desk::copies::CODE_CHECK_LINE);
+    assert!(words.iter().any(|t| t.contains(&format!("Desk item #{id}")) && t.contains("Work in its own copy") && t.ends_with(&card_and_check)), "told to run them: {words:?}");
 }
 
 #[test]
@@ -188,7 +190,8 @@ fn an_item_in_this_cues_own_source_is_told_what_its_desks_tests_setting_says() {
     let words = told(&w, &h, 0);
     let brief = words.iter().find(|t| t.contains(&format!("Desk item #{id}")) && t.contains("Work in its own copy")).unwrap_or_else(|| panic!("{words:?}"));
     assert!(brief.contains("\nTests: run the tests for what you change as you work, and the full suite before you say done.\n"), "{brief}");
-    assert!(brief.ends_with(" Cue stops an edit or git command outside it. Before you say done, run the full suite: CUE_FULL_RUN=1 tests/run.sh."), "{brief}");
+    let check = crate::desk::copies::CODE_CHECK_LINE;
+    assert!(brief.ends_with(&format!(" Cue stops an edit or git command outside it. Before you say done, run the full suite: CUE_FULL_RUN=1 tests/run.sh.{check}")), "{brief}");
     assert_eq!(item(&w, &project, "Header jumps")["tree"]["card_tests"], true);
     // Only what changed, then a full run just before DONE. The first World let go first: a second one waits on its turn.
     drop(w);
@@ -197,7 +200,14 @@ fn an_item_in_this_cues_own_source_is_told_what_its_desks_tests_setting_says() {
     let words = told(&w, &h, 0);
     let brief = words.iter().find(|t| t.contains(&format!("Desk item #{id}")) && t.contains("Work in its own copy")).unwrap_or_else(|| panic!("{words:?}"));
     assert!(brief.contains("\nTests: while you work, run only the tests"), "{brief}");
-    assert!(brief.ends_with(" While you work, run tests/run.sh card: it runs the tests for what you changed. Just before you say done, run the full suite once: CUE_FULL_RUN=1 tests/run.sh."), "{brief}");
+    assert!(brief.ends_with(&format!(" While you work, run tests/run.sh card: it runs the tests for what you changed. Just before you say done, run the full suite once: CUE_FULL_RUN=1 tests/run.sh.{check}")), "{brief}");
+    // No tests at all: still the code check, which every landing runs (#1427).
+    drop(w);
+    let w = World::new();
+    let (_, _, id, h) = routed_with(&w, set("none"), |_, _, _| {});
+    let words = told(&w, &h, 0);
+    let brief = words.iter().find(|t| t.contains(&format!("Desk item #{id}")) && t.contains("Work in its own copy")).unwrap_or_else(|| panic!("{words:?}"));
+    assert!(brief.ends_with(&format!(" Cue stops an edit or git command outside it.{check}")), "{brief}");
 }
 
 #[test]
@@ -209,4 +219,26 @@ fn an_item_in_another_project_is_told_nothing_of_cues_tests() {
     let words = told(&w, &h, 0);
     assert!(words.iter().any(|t| t.contains(&format!("Desk item #{id}")) && t.ends_with("Cue stops an edit or git command outside it.")), "its copy's words as before: {words:?}");
     assert!(!words.iter().any(|t| t.contains("tests/run.sh")), "{words:?}");
+}
+
+/// A holder on another machine working on Cue's own source is told to run its tests and the code check there, as one
+/// here is (#1427: four items worked on another machine in one night failed the code check at landing, never told to
+/// run it). One in another project is told of neither.
+#[test]
+fn an_item_in_this_cues_own_source_on_another_machine_is_told_to_run_the_code_check_there() {
+    let briefs = |w: &World, id: &str, h: &str| -> Vec<String> {
+        w.hosted.sent().into_iter().filter(|(s, t)| s == h && t.contains(&format!("Desk item #{id}"))).map(|(_, t)| t).collect()
+    };
+    // Each World and its fake machine let go before the next: a second one waits on its turn.
+    {
+        let w = World::new();
+        let ((_, _, _, _, id, h), _ssh) = super::desk_remote::routed_there_with(&w, |_, _, dir| super::desk_finish::as_this_cue(dir));
+        let told = briefs(&w, &id, &h);
+        assert!(told.len() == 1 && told[0].contains("You work") && told[0].contains("run tests/run.sh card there"), "{told:?}");
+        assert!(told[0].contains(crate::desk::copies::CODE_CHECK_LINE), "{told:?}");
+    }
+    let w = World::new();
+    let ((_, _, _, _, id, h), _ssh) = super::desk_remote::routed_there(&w);
+    let told = briefs(&w, &id, &h);
+    assert!(told.len() == 1 && !told[0].contains("tests/run.sh") && !told[0].contains("xtask"), "{told:?}");
 }

@@ -174,7 +174,7 @@ function deskFinStep(i) {
   if (f.step === "queued" && f.wait) return `On main · ${esc(f.wait)}`;
   // In its Desk's update after landing (desk/lands.rs APP_STEPS): the step under way, by the name the Desk gives it.
   const app = deskOf(i.project)?.lands?.set?.after_names?.[f.step] || { building: "Build", installing: "Install", starting: "Restart" }[f.step];
-  const what = app ? `On main · ${esc(app)}` : { checking: "Checking before it lands", check_failed: "Check failed" }[f.step] || "Committing";
+  const what = app ? `On main · ${esc(app)}` : { code_check: "Checking its code", checking: "Checking before it lands", check_failed: "Check failed" }[f.step] || "Committing";
   return `${what}${since}`;
 }
 /** The button that runs item `i`'s Desk's steps after landing (#1264): "Install now", or "<its last step's name> now". */
@@ -232,7 +232,7 @@ const deskSkipInstall = (i, cls) => (deskFinishing(i) && i.finish?.step === "que
  *  it's on main (committed, in the landing line, checked); "install" once it's on main and waits for the next install
  *  (or is in it); "" for everything else. One that stopped on a question (its check failed, a clash) isn't moving on
  *  its own: it stays with the work, In progress, or Waiting on you. */
-const DESK_LANDING_STEPS = ["commit", "commit_wait", "line", "checking", "landing"], DESK_INSTALL_STEPS = ["queued", "building", "installing", "starting"];
+const DESK_LANDING_STEPS = ["commit", "code_check", "commit_wait", "line", "checking", "landing"], DESK_INSTALL_STEPS = ["queued", "building", "installing", "starting"];
 function deskLane(i) {
   if (deskInstallWait(i)) return "install";
   if (!deskFinishing(i) || i.finish?.question) return "";

@@ -9,6 +9,7 @@ pub(crate) mod trees;
 pub(crate) mod left_over;
 pub(crate) mod went_on;
 pub(crate) mod land_check;
+pub(crate) mod code_first;
 pub(crate) mod copies;
 pub(crate) mod copy_guard;
 pub(crate) mod stale_index;

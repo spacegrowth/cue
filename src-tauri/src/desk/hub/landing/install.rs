@@ -241,6 +241,8 @@ impl Hub {
             match step(it).as_str() {
                 // On another machine: fetched from there first (desk/hub/landing/remote_item.rs).
                 "commit" if it.tree.is_none() || it.remote.is_some() => self.desk_finish_commit(&it.id),
+                // Its code check before the line (#1427), left to run (or cut short by a quit): off the tick, once.
+                _ if crate::desk::hub::landing::code_first::code_first(it) => self.later(0, { let id = it.id.clone(); move |h| h.desk_finish_commit(&id) }),
                 // In its own copy: the landing line takes it (below).
                 "commit" | "line" | "checking" => {}
                 // Waiting to be on main: on its way once it is (its main line as it is now).

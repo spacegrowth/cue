@@ -59,19 +59,24 @@ pub struct ItemTree {
 impl ItemTree {
     /// What its holder is told of testing, after the words on its copy, as its Desk's Tests setting says (#780,
     /// desk/lands.rs): in this Cue's own source, how to run the tests for what it changed (tests/run.sh card) or every
-    /// test; nothing in any other project.
-    pub(crate) fn card_tests_line(&self, tests: &str) -> &'static str {
+    /// test; nothing in any other project. Whatever the Tests setting, the code check too (#1427): every landing runs
+    /// it, so work that fails it comes back.
+    pub(crate) fn card_tests_line(&self, tests: &str) -> String {
         if !self.card_tests {
-            return "";
+            return String::new();
         }
-        match tests {
+        let tests = match tests {
             "changed" => " Before you say done, run tests/run.sh card: it runs the tests for what you changed. Don't run the full suite: it runs after landing.",
             "none" => "",
             "changed_full" => " While you work, run tests/run.sh card: it runs the tests for what you changed. Just before you say done, run the full suite once: CUE_FULL_RUN=1 tests/run.sh.",
             _ => " Before you say done, run the full suite: CUE_FULL_RUN=1 tests/run.sh.",
-        }
+        };
+        format!("{tests}{CODE_CHECK_LINE}")
     }
 }
+
+/// What every holder working on Cue's own source is told of its code check (#1427), here or on another machine.
+pub(crate) const CODE_CHECK_LINE: &str = " Before you say DONE, run Cue's code check and fix what it finds: cd src-tauri && cargo run -q -p xtask -- check (file and function sizes, the code inventory). Work that fails it comes back to you from landing.";
 
 /// An item's work on another machine (#500, docs/desk-remote-items-plan.md).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
