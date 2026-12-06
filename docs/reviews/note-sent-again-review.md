@@ -71,7 +71,17 @@ Two known ways hand Cue an old turn's words as a turn just ended, each to look f
 Whichever it was, the three guards above are what let it through. Closing them (below) stops the repeat whatever reads
 an old turn again.
 
-## What closes it (for the fix, not done here)
+## Fixed (#1415)
+
+- `turn_read` keeps what each of a session's last 32 turns sent, not only the last one: an older turn read again
+  after others sends nothing it sent. Memory only, as before, so a restart still clears it.
+- `note` refuses a done item even with a holder: the lead is told "#N note not sent: it's done".
+- The Thread check below wasn't added: a lead's same words after its holder answered are a new note by design (#1147),
+  and the Thread can't tell that from an old turn read again. With done items refused, what's left is a re-read
+  after a restart on an item still at work.
+- The test runs (no `#[ignore]`), with one for each fix on its own.
+
+## What closes it (as proposed by #1399)
 
 - A NOTE isn't sent to a done item's holder: refused like a done item with nobody holding it ("it's done"), and the
   lead told so.

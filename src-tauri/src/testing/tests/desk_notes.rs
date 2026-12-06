@@ -215,9 +215,8 @@ fn the_leads_same_note_goes_once_until_its_holder_answers() {
 /// title. Both guards against a second send are gone by then: the turn's sent list (`turn_read` starts a new turn,
 /// with nothing sent, for any text that doesn't go on from the last one read with a Desk line) and the note's own (`notes_sent`,
 /// cleared once the holder's turn ends); both live only in memory too, so a restart clears them as well. And `note`
-/// sends to a done item's holder. Shows the repeat; ignored until #1399's fix makes it pass.
+/// sent to a done item's holder. #1415: an older turn read again keeps what it sent, and a done item takes no note.
 #[test]
-#[ignore = "#1399: shows the repeat; passes once it's fixed"]
 fn a_leads_old_turn_read_again_doesnt_send_its_note_again() {
     let w = World::new();
     let (sid, project) = holder(&w);
@@ -244,6 +243,46 @@ fn a_leads_old_turn_read_again_doesnt_send_its_note_again() {
     super::desk::ends(&w, &lead, &old_turn);
     // Today: a second note, "(Spacing, done): The trouble began…".
     assert_eq!(reached(&w, &sid, words), 1, "the old turn's note went again: {:#?}", went(&w));
+}
+
+/// #1415: the lead's turn read again after it has ended others (its reply looked up again from the transcript) sends
+/// nothing it sent, the item still at work: the turn's sent list is kept for its older turns too.
+#[test]
+fn a_leads_older_turn_read_again_after_others_sends_nothing_again() {
+    let w = World::new();
+    let (sid, project) = holder(&w);
+    let lead = super::desk::new_lead(&w, &project);
+    let it = w.hub().desk_add(&project, "bug", "Spacing", "", None).unwrap();
+    w.hub().desk_give(&it.id, &sid).unwrap();
+    w.settle();
+    let hand = sent_to(&w, &sid).last().cloned().unwrap();
+    w.hosted_says(&sid, HostedEvent::Taken { text: hand });
+    w.settle();
+    let words = "The trouble began with the new setting";
+    let old_turn = format!("Passing it on.\nNOTE: #{} | {words}", it.id);
+    super::desk::ends(&w, &lead, &old_turn);
+    super::desk::ends(&w, &sid, "Noted.");
+    super::desk::ends(&w, &lead, "Filing it.\nITEM: task | Something else | you'll see: it | done when: it's there");
+    super::desk::ends(&w, &lead, &old_turn);
+    assert_eq!(reached(&w, &sid, words), 1, "{:?}", sent_to(&w, &sid));
+    // A new turn with the same note after the holder answered is a new note (#1147), still sent.
+    super::desk::ends(&w, &lead, &format!("Again, as it's still open.\nNOTE: #{} | {words}", it.id));
+    assert_eq!(reached(&w, &sid, words), 2, "{:?}", sent_to(&w, &sid));
+}
+
+/// #1415: the lead's note on an item its holder finished isn't sent; the lead is told it's done.
+#[test]
+fn the_leads_note_on_a_done_item_its_holder_finished_is_refused() {
+    let w = World::new();
+    let (sid, project) = holder(&w);
+    let lead = super::desk::new_lead(&w, &project);
+    let it = w.hub().desk_add(&project, "bug", "Spacing", "", Some(&sid)).unwrap();
+    w.hub().desk_set_state(&it.id, "done");
+    w.settle();
+    super::desk::ends(&w, &lead, &format!("NOTE: #{} | Use 8px", it.id));
+    w.settle();
+    assert_eq!(reached(&w, &sid, "Use 8px"), 0, "{:?}", sent_to(&w, &sid));
+    assert!(sent_to(&w, &lead).iter().any(|t| t.contains(&format!("#{} note not sent: it's done", it.id))), "{:?}", sent_to(&w, &lead));
 }
 
 /// What session `sid` has of `words`: sent to it, or kept in Cue for its turn's end.
