@@ -6,6 +6,7 @@ use super::desk_commit::{ends, item, tick};
 use super::desk_finish::Fake;
 use super::desk_full_run::in_cue_passed;
 use super::desk_spec_copies::{another, copy_of, head, lead_of, sent_to, subject};
+use super::team::git;
 use crate::testing::World;
 use std::sync::Arc;
 
@@ -31,12 +32,17 @@ fn done_failing(w: &World, project: &str, title: &str, id: &str, h: &str, file: 
     tick(w);
 }
 
-/// Item `id` is at work again, its holder `h` told what failed, its lead asked nothing.
+/// Item `id` is at work again, its holder `h` told its code check failed, its lead asked nothing.
 fn back_to_holder(w: &World, project: &str, title: &str, id: &str, h: &str) {
+    back_from(w, project, title, id, h, "Code check");
+}
+
+/// Item `id` is at work again, its holder `h` told its check failed at step `step`, its lead asked nothing.
+fn back_from(w: &World, project: &str, title: &str, id: &str, h: &str, step: &str) {
     let it = item(w, project, title);
     assert_eq!(it["state"], "working", "{it}");
     let told = sent_to(w, h).join("\n");
-    assert!(told.contains(&format!("Desk item #{id} ({title}) isn't done: Its check failed at \"Code check\"")), "{told}");
+    assert!(told.contains(&format!("Desk item #{id} ({title}) isn't done: Its check failed at \"{step}\"")), "{told}");
     assert!(told.contains(&format!("Say DONE: #{id} when it is")), "{told}");
     assert!(!told_lead(w, project).contains("Its check failed"), "{}", told_lead(w, project));
 }
@@ -74,4 +80,45 @@ fn a_failed_code_check_at_landing_goes_straight_back_to_its_holder() {
     assert_eq!(head(&dir), start, "nothing landed");
     back_to_holder(&w, &project, "Footer", &footer, &fh);
     assert!(!sent_to(&w, &fh).join("\n").contains("in its copy"), "caught at landing");
+}
+
+/// The window's HTML escape test, as Cue's own source has it.
+const HTML_ESCAPE_TEST: &str = include_str!("../../../../tests/html_escape.test.js");
+
+#[test]
+fn an_unescaped_html_value_goes_back_to_its_holder_at_done_not_at_landing() {
+    let w = World::new();
+    let (_, dir, project, _, _, start) = in_cue_passed(&w);
+    // The Desk's landing check, as Cue's own Desk has it: the HTML escape test, then the code check.
+    let landed_check = w.home().join("landing-check-seen.txt");
+    w.hub().desk_lands_set(&project, &serde_json::json!({ "check": "command", "check_steps": ["[HTML escape] node tests/html_escape.test.js"] })).unwrap();
+    quick(&w, vec![format!("[Build check] echo x >> '{}'", landed_check.display()), "[Code check] true".to_string()]);
+    std::fs::create_dir_all(dir.join("tests")).unwrap();
+    std::fs::create_dir_all(dir.join("ui")).unwrap();
+    std::fs::write(dir.join("tests/html_escape.test.js"), HTML_ESCAPE_TEST).unwrap();
+    std::fs::write(dir.join("ui/esc.js"), "const esc = (s) => String(s);\n").unwrap();
+    // The World's repository ignores all but its few files: the window's folder and the tests' are its too.
+    let ignore = std::fs::read_to_string(dir.join(".gitignore")).unwrap();
+    std::fs::write(dir.join(".gitignore"), format!("{ignore}!ui\n!ui/*\n!tests\n!tests/*\n")).unwrap();
+    git(&dir, &["add", ".gitignore", "tests/html_escape.test.js", "ui/esc.js"]);
+    git(&dir, &["commit", "-q", "-m", "The HTML escape test"]);
+    let start_now = head(&dir);
+    assert_ne!(start_now, start);
+    let (footer, fh) = another(&w, &project, "Footer");
+    let copy = copy_of(&w, &project, "Footer");
+    // A title put in the window's HTML as it is, as #1404 and #1405 had.
+    std::fs::write(copy.join("ui/footer.js"), "const footer = (it) => `<b>${it.title}</b>`;\n").unwrap();
+    ends(&w, &fh, &format!("Fixed.\nDONE: #{footer}"));
+    tick(&w);
+    assert_eq!(head(&dir), start_now, "nothing landed");
+    assert!(!landed_check.exists(), "sent back at DONE: the landing line's checks never ran on it");
+    back_from(&w, &project, "Footer", &footer, &fh, "HTML escape");
+    let told = sent_to(&w, &fh).join("\n");
+    assert!(told.contains("in its copy") && told.contains("ui/footer.js"), "its session is told where: {told}");
+    // Escaped in its copy and DONE again: it lands.
+    std::fs::write(copy.join("ui/footer.js"), "const footer = (it) => `<b>${esc(it.title)}</b>`;\n").unwrap();
+    ends(&w, &fh, &format!("Escaped.\nDONE: #{footer}"));
+    tick(&w);
+    assert_eq!(subject(&dir, "HEAD"), format!("Footer (#{footer})"), "{}", item(&w, &project, "Footer"));
+    assert!(landed_check.exists(), "checked in the line this time");
 }

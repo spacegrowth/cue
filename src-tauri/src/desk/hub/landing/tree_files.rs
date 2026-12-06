@@ -209,17 +209,24 @@ pub(crate) fn check_steps_on(repo: &str, commit: &str, steps: &[String], seen: &
         // The window as the running app has it (its check, lands.rs APP_CHECK): with the add-on's part when it's there.
         link_addon(repo, &path);
     }
-    let ran = crate::desk::lands::run_steps_seen(&path, steps, seen);
+    // A temporary folder of its own: a check at an item's DONE (code_first.rs) runs beside the landing line's, and a
+    // step's fixed "$TMPDIR/<name>" must never be the other's.
+    let tmp = format!("{path}.tmp");
+    let _ = std::fs::create_dir_all(&tmp);
+    let ran = crate::desk::lands::run_steps_env(&path, steps, seen, &[("TMPDIR", tmp.as_str())]);
+    let _ = std::fs::remove_dir_all(&tmp);
     remove(&ItemTree { repo: repo.to_string(), path, branch: String::new(), ..Default::default() });
     ran
 }
 
 /// The copies under `checks` (`<Cue folder>/checks`) that a check cut off by a crash or a quit left behind, removed:
-/// each `<pid>-<n>` whose Cue isn't running any more. Only Cue's own scratch copies are ever there; nothing else is
-/// touched. Their registration in the repository goes at the next check's `git worktree prune`. Run at start-up.
+/// each `<pid>-<n>` (and its `.tmp` folder) whose Cue isn't running any more. Only Cue's own scratch copies are ever
+/// there; nothing else is touched. Their registration in the repository goes at the next check's `git worktree prune`.
+/// Run at start-up.
 pub(crate) fn clear_old_checks(checks: &std::path::Path) {
     for e in std::fs::read_dir(checks).into_iter().flatten().flatten() {
-        let name = e.file_name().to_string_lossy().to_string();
+        let full = e.file_name().to_string_lossy().to_string();
+        let name = full.strip_suffix(".tmp").unwrap_or(&full);
         let Some(pid) = name.split_once('-').and_then(|(p, n)| n.parse::<u64>().ok().and(p.parse::<i32>().ok())) else { continue };
         // SAFETY: kill with signal 0 sends nothing: it only asks whether that process is there.
         let running = pid == std::process::id() as i32 || unsafe { libc::kill(pid, 0) } == 0;

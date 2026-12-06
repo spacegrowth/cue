@@ -378,6 +378,11 @@ pub fn run_steps(dir: &str, steps: &[String]) -> Result<(), StepFailed> {
 
 /// `run_steps`, with `seen` told each step as it begins (the item's row says which runs, now_line.rs).
 pub fn run_steps_seen(dir: &str, steps: &[String], seen: &dyn Fn(&str)) -> Result<(), StepFailed> {
+    run_steps_env(dir, steps, seen, &[])
+}
+
+/// `run_steps_seen`, each step with `env` set too.
+pub(crate) fn run_steps_env(dir: &str, steps: &[String], seen: &dyn Fn(&str), env: &[(&str, &str)]) -> Result<(), StepFailed> {
     let (cap, total) = (step_cap(), total_cap());
     let until = std::time::Instant::now() + total;
     for (at, step) in steps.iter().enumerate() {
@@ -389,7 +394,7 @@ pub fn run_steps_seen(dir: &str, steps: &[String], seen: &dyn Fn(&str)) -> Resul
         }
         let this = cap.min(left);
         let mut cmd = std::process::Command::new(login_shell());
-        cmd.arg("-lc").arg(step_run(step)).current_dir(dir);
+        cmd.arg("-lc").arg(step_run(step)).current_dir(dir).envs(env.iter().copied());
         match crate::terminal::focus::capped_group(&mut cmd, this) {
             Ok(o) if o.status.success() => {}
             Ok(o) => {

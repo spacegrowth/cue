@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 365 |
 | Lock-graph edges | 72 |
 | Spawn sites | 104 |
-| External calls: fs / db / process / notify / login / socket | 695 / 481 / 84 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 697 / 481 / 84 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -584,7 +584,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (695)
+### fs (697)
 
 | In | Call | Times |
 |---|---|---|
@@ -729,8 +729,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/tree_files.rs::bring_host` | copy | 1 |
 | `desk/hub/landing/tree_files.rs::bring_host` | create_dir_all | 1 |
 | `desk/hub/landing/tree_files.rs::bring_host` | read_dir | 2 |
-| `desk/hub/landing/tree_files.rs::check_steps_on` | create_dir_all | 1 |
-| `desk/hub/landing/tree_files.rs::check_steps_on` | remove_dir_all | 1 |
+| `desk/hub/landing/tree_files.rs::check_steps_on` | create_dir_all | 2 |
+| `desk/hub/landing/tree_files.rs::check_steps_on` | remove_dir_all | 2 |
 | `desk/hub/landing/tree_files.rs::clear_build_folders` | read_dir | 1 |
 | `desk/hub/landing/tree_files.rs::clear_build_folders` | remove_dir_all | 1 |
 | `desk/hub/landing/tree_files.rs::clear_build_folders` | symlink_metadata | 1 |
@@ -1651,7 +1651,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/pr.rs::Hub::net_git` | (program computed) | 1 |
 | `desk/hub/landing/remote_item.rs::Hub::fetch_from_machine` | (program computed) | 1 |
 | `desk/lands.rs::onto_ok` | git | 1 |
-| `desk/lands.rs::run_steps_seen` | (program computed) | 1 |
+| `desk/lands.rs::run_steps_env` | (program computed) | 1 |
 | `desk/look.rs::Git::run` | (program computed) | 1 |
 | `desk/look.rs::github` | (program computed) | 2 |
 | `extensions.rs::ext_reveal` | /usr/bin/open | 1 |
