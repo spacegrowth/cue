@@ -144,7 +144,7 @@ fn install_now_while_an_install_without_its_commit_runs_starts_the_moment_that_o
     assert!(fake.started().is_empty(), "one at a time");
     // It says why it hasn't started (#641), rather than looking as it did before you clicked.
     let shown = item(&w, &project, "Header jumps");
-    assert_eq!((shown["finish"]["now"].as_bool(), shown["finish"]["wait"].as_str()), (Some(true), Some(crate::desk::hub::landing::install::AFTER_THIS_INSTALL)), "{shown}");
+    assert_eq!((shown["finish"]["now"].as_bool(), shown["finish"]["wait"].as_str()), (Some(true), Some(crate::desk::hub::landing::steps_queue::AFTER_THIS_INSTALL)), "{shown}");
     fake.goes("installed", "");
     tick(&w);
     let started = fake.started();

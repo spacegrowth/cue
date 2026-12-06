@@ -216,7 +216,14 @@ impl Lands {
     }
 
     pub fn to_json(&self) -> Value {
-        let names = if self.queues_steps() { self.queued_names() } else { APP_STEPS.iter().filter_map(|(_, _, word)| self.app_step_name(word).map(|n| (word.to_string(), json!(n)))).collect() };
+        // The app's own steps by the updater's words; a batch's own steps after them (#1337), its last under
+        // "installing" only where the app's Install isn't.
+        let mut names: Map<String, Value> = APP_STEPS.iter().filter_map(|(_, _, word)| self.app_step_name(word).map(|n| (word.to_string(), json!(n)))).collect();
+        if self.queues_steps() {
+            for (k, v) in self.queued_names() {
+                names.entry(k).or_insert(v);
+            }
+        }
         json!({ "where": self.at, "how": self.how, "check": self.check, "after": self.after, "after_when": self.after_when, "push": self.push, "tests": self.tests, "waits": self.waits, "at_once": self.at_once,
             "crew_split": self.crew.split, "crew_at_once": self.crew.at_once, "crew_back": self.crew.back, "crew_review": self.crew.review, "crew_rounds": self.crew.rounds,
             "check_steps": self.check_steps, "after_steps": self.after_steps, "after_names": names, "ways": self.ways_json(), "way_default": self.way_default })
@@ -227,10 +234,10 @@ impl Lands {
         self.after == "command" && self.after_steps.iter().any(|s| app_step(s))
     }
 
-    /// Whether after landing's own steps wait, gathered, for Install now (#1264): picked, with steps to run, and not
-    /// the app's own source's built-in install (that one already waits for its own).
+    /// Whether after landing's own steps wait, gathered, for Install now (#1264): picked, with steps to run. On the
+    /// app's own source as on any Desk (#1337): they run in the batch, the app's build, install and restart after them.
     pub fn queues_steps(&self) -> bool {
-        self.after_when == "queue" && !self.updates_app() && !self.plain_after().is_empty()
+        self.after_when == "queue" && !self.plain_after().is_empty()
     }
 
     /// The names the window gives a Desk whose steps wait for Install now (#1264), in their order: each step's,

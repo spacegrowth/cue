@@ -1,5 +1,8 @@
-//! A finishing item's install (split from desk/hub/landing/finish.rs): the app's installer, the tick that follows installs and
-//! starts the next once it's due, Install now, a stopped install sent back to its holder, and Run again.
+//! A finishing item's install (split from desk/hub/landing/finish.rs): the app's installer, the tick that follows an
+//! install while it builds, puts the new app in place of the running one and starts it (the old one put back when the
+//! new one doesn't start), a stopped install sent back to its holder, and Run again. When an install starts, and
+//! Install now, are the batch runner's, every Desk's (desk/hub/landing/steps_queue.rs, #1337): the app's build,
+//! install and restart are after-steps run in its Desk's batch.
 
 use crate::desk::hub::landing::finish::*;
 use crate::desk::hub::prelude::*;
@@ -161,27 +164,6 @@ impl Hub {
     }
 }
 
-/// When the next install is due (ms), the soonest of `install_due`'s; 0 when none waits.
-pub(crate) fn install_at(st: &Store) -> u64 {
-    install_due(st).values().filter_map(|v| v.as_u64()).min().unwrap_or(0)
-}
-
-/// When each repository's next install is due (ms), as finish_install_due batches them (#999): the first item waiting
-/// in it that a paused Desk doesn't hold, plus half an hour. A repository with nothing waiting isn't in it.
-/// It's when the half hour is up: tests, a session mid-turn or another install can still hold it past then.
-pub(crate) fn install_due(st: &Store) -> serde_json::Map<String, serde_json::Value> {
-    let mut due = serde_json::Map::new();
-    let queued = st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued" && !f.steps_wait));
-    for it in queued.filter(|i| !crate::desk::hub::away::pause::landing_held(i)) {
-        let Some(f) = it.finish.as_ref() else { continue };
-        let at = f.at + INSTALL_EVERY_MS;
-        if due.get(&f.repo).and_then(|v| v.as_u64()).is_none_or(|d| at < d) {
-            due.insert(f.repo.clone(), at.into());
-        }
-    }
-    due
-}
-
 #[cfg(test)]
 mod tests {
     use super::tail;
@@ -215,8 +197,6 @@ impl Hub {
             self.finish_fin(&id, |f| (f.step, f.wait) = ("commit".into(), String::new()));
         }
         self.desk_remote_quiet();
-        // A run of a Desk's own steps after landing lost to a restart (#1264): waiting again.
-        self.steps_tick();
         let items: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.is_some()).cloned().collect());
         if items.is_empty() {
             return;
@@ -224,6 +204,9 @@ impl Hub {
         self.finish_tick_steps(&items);
         self.finish_release_on_main();
         self.finish_tick_installs(&items);
+        // The batch runner, every Desk's (#1337): a run lost to a restart waiting again, then each Desk's batch that's
+        // due started, its own steps and the app's. After the installs above, so one that just ended frees the next.
+        self.steps_tick();
     }
 
     /// Items queued after one whose commit is on main start now where its Desk starts them once it lands (#1215):
@@ -267,13 +250,13 @@ impl Hub {
     }
 
     /// The tick's finishing `items` in an install: checked once the running Cue has their work, joined to one under
-    /// way, followed while it builds; then main lines just installed are offered for a push, and the next is started
-    /// when nothing builds.
+    /// way, followed while it builds; then main lines just installed are offered for a push. The next install is the
+    /// batch runner's to start (steps_queue.rs `steps_tick`).
     fn finish_tick_installs(&self, items: &[DeskItem]) {
         let inst = self.installer();
         let status = inst.status();
         let now = now_ms();
-        let mut running = status.as_ref().is_some_and(|s| installing(&s.step));
+        let running = status.as_ref().is_some_and(|s| installing(&s.step));
         // Main lines an install just brought into the running Cue: offered for a push once (desk/hub/landing/push_main.rs).
         let mut installed: Vec<(String, String)> = vec![];
         for it in items {
@@ -302,11 +285,6 @@ impl Hub {
         // Off this thread: the offer fetches (capped, up to a minute) before it counts.
         for (desk, repo) in installed {
             self.later(0, move |h| h.desk_push_offer(&desk, &repo));
-        }
-        // Still building one of ours (or anything): the next waits for it.
-        running = running || self.read(|st| st.desk.items.iter().any(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| installing(&f.step) && !f.steps_wait)));
-        if !running {
-            self.finish_install_due(now);
         }
     }
 
@@ -343,7 +321,7 @@ impl Hub {
 
     /// Item `id`, waiting (`f`) while the install `status` runs, goes with that install when its commit has the item's
     /// (the Desk's own, or one a session began): never waiting for it to end to start another. Whether it did.
-    fn finish_join(&self, id: &str, f: &Finish, status: Option<&InstallStatus>, now: u64) -> bool {
+    pub(crate) fn finish_join(&self, id: &str, f: &Finish, status: Option<&InstallStatus>, now: u64) -> bool {
         // Work on the add-on (#565): an install under way may have been built before it was merged; it waits for the next.
         let Some(s) = status.filter(|s| installing(&s.step) && !f.commit.is_empty() && f.addon.is_empty()) else { return false };
         if !self.installer().contains(&f.repo, &f.commit, &s.commit) {
@@ -357,36 +335,6 @@ impl Hub {
             }
         });
         true
-    }
-
-    /// The next install, when items are queued and it's due: half an hour after the first of them, and with no
-    /// session that ends with Cue mid-turn; at once when you said Install now.
-    fn finish_install_due(&self, now: u64) {
-        // Install now and Cue's tick both start installs: one at a time.
-        let Some(_claim) = Claim::take(self, "install") else { return };
-        // A paused Desk's (#969) wait for its Resume.
-        let queued: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued" && !f.steps_wait) && !crate::desk::hub::away::pause::landing_held(i)).cloned().collect());
-        // Held on a failed full run no longer: they say so (#1158).
-        let held: std::collections::BTreeSet<String> = queued.iter().filter_map(|i| i.finish.as_ref()).filter(|f| f.wait == crate::desk::hub::landing::install_pick::HELD_WAIT).map(|f| f.repo.clone()).collect();
-        for repo in held {
-            self.held_lifted(&repo, now);
-        }
-        // What you said Install now on goes first: another repository's items waiting must not hold it back.
-        let said = queued.iter().filter_map(|i| i.finish.as_ref()).filter(|f| f.now).map(|f| f.repo.clone()).find(|r| !r.is_empty());
-        let Some(repo) = said.or_else(|| queued.iter().filter_map(|i| i.finish.as_ref()).map(|f| f.repo.clone()).find(|r| !r.is_empty())) else { return };
-        let batch: Vec<&DeskItem> = queued.iter().filter(|i| i.finish.as_ref().is_some_and(|f| f.repo == repo)).collect();
-        let fin = |i: &&DeskItem| i.finish.clone().unwrap_or_default();
-        let now_said = batch.iter().any(|i| fin(i).now);
-        let first = batch.iter().map(|i| fin(i).at).min().unwrap_or(0);
-        if !now_said {
-            if now.saturating_sub(first) < INSTALL_EVERY_MS {
-                return;
-            }
-            if self.ends_with_cue().iter().any(|e| e.mid_turn) {
-                return;
-            }
-        }
-        self.install_start(&repo, &batch, now, now_said);
     }
 
     /// Item `it`'s install failed (`step`): it stops on `question` with the log's end kept, and goes back to its
@@ -447,63 +395,7 @@ impl Hub {
         });
         self.desk_done(fx);
     }
-
-    /// Install now (the Desk's, or on item `id`, in the next install): the install of everything waiting starts
-    /// without waiting for its half hour or for sessions mid-turn.
-    pub(crate) fn desk_install_now(&self, id: &str) -> Result<DeskItem, String> {
-        let queued = self.read(|st| st.desk.item(id).map(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued"))).ok_or("no such item")?;
-        if !queued {
-            return Err("It isn't waiting for an install".into());
-        }
-        if self.read(|st| st.desk.item(id).is_some_and(crate::desk::hub::away::pause::landing_held)) {
-            return Err("Its Desk is paused: it installs once you resume".into());
-        }
-        // Waiting for its Desk's own steps after landing (#1264): they run now, for every item waiting with it.
-        if let Some(desk) = self.read(|st| st.desk.item(id).filter(|i| i.finish.as_ref().is_some_and(|f| f.steps_wait)).map(|i| i.project.clone())) {
-            self.desk_steps_now(&desk).unwrap_or_else(|| Err("It isn't waiting for an install".into()))?;
-            return self.item_shown(id).ok_or_else(|| "no such item".into());
-        }
-        self.finish_set(id, |i| {
-            if let Some(f) = i.finish.as_mut() {
-                f.now = true;
-            }
-        });
-        // Started here, not through Cue's tick (#641): a tick already running (a landing's check, a pull request
-        // read) turned that one away, and nothing happened until the next. An install under way: it says so, and
-        // starts the moment that one ends.
-        self.install_now_start(now_ms());
-        let it = self.item_shown(id);
-        it.ok_or_else(|| "no such item".into())
-    }
-
-    /// Install now's start: everything waiting goes into an install under way that has its commit, or into one
-    /// started now; when one without it runs, each says it starts the moment that one ends.
-    pub(crate) fn install_now_start(&self, now: u64) {
-        let inst = self.installer();
-        let status = inst.status();
-        let ours = self.read(|st| st.desk.items.iter().any(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| installing(&f.step) && !f.steps_wait)));
-        let running = status.as_ref().is_some_and(|s| installing(&s.step));
-        if !running && !ours {
-            self.finish_install_due(now);
-            return;
-        }
-        let queued: Vec<DeskItem> = self.read(|st| st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued" && !f.steps_wait)).cloned().collect());
-        for it in queued.into_iter().filter(|i| !crate::desk::hub::away::pause::landing_held(i)) {
-            let Some(f) = it.finish.as_ref() else { continue };
-            if running && self.finish_join(&it.id, f, status.as_ref(), now) {
-                continue;
-            }
-            self.finish_set(&it.id, |i| {
-                if let Some(f) = i.finish.as_mut() {
-                    f.wait = AFTER_THIS_INSTALL.into();
-                }
-            });
-        }
-    }
 }
-
-/// What an item you said Install now on says while another install is under way (#641).
-pub(crate) const AFTER_THIS_INSTALL: &str = "starts the moment the install under way ends";
 
 /// Item `id`'s check failed (`step` "check_failed", `question` the reason) for at least the second round: a row for
 /// its Desk's lead, once per round (its key the rounds so far), saved with the item by the caller.

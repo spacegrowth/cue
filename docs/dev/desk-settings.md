@@ -69,6 +69,29 @@ message prints the copy to paste), `settings_the_lead_and_the_header_name_every_
 choice differently, and `desk-setting-words.spec.mjs` when the window does. A new setting or choice gets its words
 there and nowhere else.
 
+## One runner for what runs after landing (#1337)
+
+Cue's own build, install and restart are after-steps like any (`lands::APP_STEPS`), only the app's own source may have
+(`refused_app_steps`, `lands_kept`). They run in the same batch runner every Desk uses,
+`desk/hub/landing/steps_queue.rs`:
+
+- **One timer.** `steps_due`: a Desk's batch runs half an hour after its first item waited in it, whether it waits for
+  the Desk's own steps (`Finish::steps_wait`) or the app's (`queued` without it). The window's `install_due` and
+  `install_at` are read from it.
+- **One Install now.** `Hub::desk_batch_now` (the Desk's group, the lead's INSTALL: main, and Install now on one item
+  through `desk_install_now`) runs the Desk's batch now: its own steps, then the app's.
+- **One tick.** `Hub::steps_tick`, at the end of the finishing tick, starts each Desk's batch that's due. An install
+  under way, or (unless you said Install now) a session that ends with Cue mid-turn, holds the app's steps; the tick
+  tries again.
+- **In order.** With "Together, in a batch" on Cue's own Desk too, its own steps run in the batch first; each item whose
+  work isn't in the running app then goes on to the app's steps in the same batch (`batch_own_passed`), the rest to
+  check.
+
+The installer (`desk/hub/landing/install.rs`, `install/self_install.rs`, `scripts/self-install.sh`) keeps only what is
+special to replacing the running app: build the commit picked (`install_pick.rs`) from a clean copy, put it in place of
+the running app, start it, and put the old one back when the new one doesn't start; the tick follows it and sends a
+stopped install back. It starts nothing by itself.
+
 ## When a saved choice can't run (#1336)
 
 Reading a Desk's setting (`lands::of_in`) puts the default in place of a saved choice that can't run there: one the

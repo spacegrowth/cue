@@ -38,6 +38,9 @@ enum After {
     Batch,
     /// The app's build, install and restart (Cue's own source only), by its installer.
     App,
+    /// Its own step and then the app's build, install and restart (Cue's own source only), together in a batch: the
+    /// same runner as `Batch` on any Desk (#1337).
+    BatchApp,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -118,6 +121,11 @@ fn lands_of(row: Row, checked: &str, after: &str) -> Value {
         After::App => {
             lands["after"] = json!("command");
             lands["after_steps"] = json!(["[Build] app:build", "[Install] app:install", "[Restart] app:restart"]);
+        }
+        After::BatchApp => {
+            lands["after"] = json!("command");
+            lands["after_steps"] = json!([format!("[Docs] echo a >> {after}"), "[Build] app:build", "[Install] app:install", "[Restart] app:restart"]);
+            lands["after_when"] = json!("queue");
         }
     }
     lands
@@ -206,6 +214,7 @@ fn after_landing(w: &World, fake: &Fake, project: &str, row: Row, after: &str) {
             fake.runs(&commit);
             tick(w);
         }
+        After::BatchApp => batch_then_app(w, fake, project, row, after, &it),
     }
     let it = item(w, project, "Header jumps");
     assert_eq!(it["state"], "to_check", "{row:?}: {it}");
@@ -214,9 +223,29 @@ fn after_landing(w: &World, fake: &Fake, project: &str, row: Row, after: &str) {
     }
     tick(w);
     w.settle();
-    if matches!(after_runs, After::Each | After::Batch) {
+    if matches!(after_runs, After::Each | After::Batch | After::BatchApp) {
         assert_eq!(read(after), "a\n", "{row:?}: its steps ran once, never again");
     }
+}
+
+/// Item `it` on Cue's own Desk, its own step and the app's in a batch (#1337): it waits in its Desk's batch, as on any
+/// Desk, nothing run or installed till it's due; then its own step runs and the app's install follows in that batch.
+fn batch_then_app(w: &World, fake: &Fake, project: &str, row: Row, after: &str, it: &Value) {
+    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+    let f = &it["finish"];
+    assert_eq!((it["state"].as_str(), f["step"].as_str(), f["steps_wait"].as_bool()), (Some("finishing"), Some("queued"), Some(true)), "{row:?}: waits in the batch: {it}");
+    let commit = f["commit"].as_str().unwrap_or("").to_string();
+    assert!(w.snapshot().0["desk"]["steps_due"][project].as_u64().unwrap_or(0) > 0, "{row:?}: one timer says when");
+    assert!(fake.started().is_empty() && read(after).is_empty(), "{row:?}: nothing ran as it landed");
+    w.advance(31 * 60_000);
+    tick(w);
+    w.settle();
+    w.advance(1000);
+    tick(w);
+    assert_eq!(read(after), "a\n", "{row:?}: its own step ran in the batch");
+    assert_eq!(fake.started().len(), 1, "{row:?}: then the app's install, in the same batch: {}", item(w, project, "Header jumps"));
+    fake.runs(&commit);
+    tick(w);
 }
 
 /// Settings' "When an item is done" answer and the settings card's (what the lead is shown too) promise steps after
@@ -240,11 +269,12 @@ fn words_match(w: &World, project: &str, dir: &Path, row: Row) {
     let says_install = done.contains("installs Cue") || card.contains("Cue is installed");
     let runs = if row.onto.is_empty() { row.after } else { After::Nothing };
     assert_eq!(says_steps, runs != After::Nothing, "{row:?}: Settings says steps after landing run: {done}");
-    assert_eq!(says_install, runs == After::App, "{row:?}: Settings or the card says Cue is installed: {done} / {card}");
+    assert_eq!(says_install, matches!(runs, After::App | After::BatchApp), "{row:?}: Settings or the card says Cue is installed: {done} / {card}");
     match runs {
         After::Each => assert!(done.contains("Then Cue runs Install."), "{row:?}: {done}"),
         After::Batch => assert!(done.contains("Together, in a batch: half an hour after the first item lands"), "{row:?}: {done}"),
         After::App => assert!(done.contains("builds and installs Cue") && card.contains("then Cue is installed"), "{row:?}: {done} / {card}"),
+        After::BatchApp => assert!(done.contains("Together, in a batch") && done.contains("installs Cue"), "{row:?}: {done}"),
         After::Nothing => {}
     }
     let skipped = !row.onto.is_empty() && row.after != After::Nothing;
@@ -281,10 +311,11 @@ fn answer_says(it: &Value, row: Row) {
         After::Nothing => &[],
         After::Each | After::Batch => &["[Install] echo"],
         After::App => &["[Build] app:build", "[Install] app:install", "[Restart] app:restart"],
+        After::BatchApp => &["[Docs] echo", "[Build] app:build", "[Install] app:install", "[Restart] app:restart"],
     };
     assert_eq!(after.len(), want.len(), "{row:?}: its steps after landing: {a}");
     assert!(after.iter().zip(want).all(|(s, w)| s.starts_with(w)), "{row:?}: its steps after landing: {a}");
-    assert_eq!(a["after_when"] == "queue", row.after == After::Batch, "{row:?}: {a}");
+    assert_eq!(a["after_when"] == "queue", matches!(row.after, After::Batch | After::BatchApp), "{row:?}: {a}");
     let words = a["words"].as_str().unwrap_or("");
     assert!(words.starts_with(if row.check { "Checked with " } else { "Not checked" }), "{row:?}: its page says: {words}");
     if !row.onto.is_empty() {
@@ -328,8 +359,8 @@ fn steps_changed_while_it_waits_in_its_batch_leave_it_as_it_was() {
 }
 
 /// The app's own install, its after landing changed to nothing while the item waits for it: it's still installed, and
-/// its answer still says so. (A guard: the installer reads no setting once an item waits for it; when the install
-/// becomes an ordinary step after landing, step 3 of docs/reviews/desk-settings-review.md, it must keep this.)
+/// its answer still says so: the batch runner reads no setting once an item waits in it (#1337, step 3 of
+/// docs/reviews/desk-settings-review.md).
 #[test]
 fn the_apps_install_changed_off_while_it_waits_still_installs_it() {
     let row = Row { source: Source::Cue, onto: "", check: false, after: After::App, commits: false };
@@ -342,6 +373,27 @@ fn the_apps_install_changed_off_while_it_waits_still_installs_it() {
     w.advance(31 * 60_000);
     tick(&w);
     assert_eq!(fake.started().len(), 1, "the app's install started all the same: {}", item(&w, &project, "Header jumps"));
+    fake.runs(&commit);
+    tick(&w);
+    assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
+}
+
+/// One Install now on Cue's own Desk (#1337): the Desk's group, as the lead's INSTALL: main, runs its batch now, its
+/// own step and then the app's build, install and restart, without waiting for the half hour.
+#[test]
+fn install_now_on_cues_own_batch_runs_its_steps_then_the_apps() {
+    let row = Row { source: Source::Cue, onto: "", check: false, after: After::BatchApp, commits: false };
+    let (w, fake, project, after) = begun(row);
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!((it["finish"]["step"].as_str(), it["finish"]["steps_wait"].as_bool()), (Some("queued"), Some(true)), "waits in the batch: {it}");
+    let commit = it["finish"]["commit"].as_str().unwrap_or("").to_string();
+    let said = w.hub().desk_lead_install(&project);
+    assert!(said.is_ok(), "Install now started it: {said:?}");
+    w.settle();
+    w.advance(1000);
+    tick(&w);
+    assert_eq!(std::fs::read_to_string(&after).unwrap_or_default(), "a\n", "its own step ran now");
+    assert_eq!(fake.started().len(), 1, "then the app's install, now: {}", item(&w, &project, "Header jumps"));
     fake.runs(&commit);
     tick(&w);
     assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
@@ -424,6 +476,7 @@ rows! {
     cue_main_each:                    Cue,   "",     false, Each,    false;
     cue_main_batch:                   Cue,   "",     false, Batch,   false;
     cue_main_app:                     Cue,   "",     false, App,     false;
+    cue_main_batch_app:               Cue,   "",     false, BatchApp, false;
     cue_main_check_app:               Cue,   "",     true,  App,     false;
     cue_main_committed_app:           Cue,   "",     false, App,     true;
     cue_branch_nothing:               Cue,   BRANCH, false, Nothing, false;
