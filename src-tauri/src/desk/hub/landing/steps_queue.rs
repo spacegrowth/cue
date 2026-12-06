@@ -47,7 +47,8 @@ impl Hub {
     /// Item `id`, on main at `head` in `top` ("" when its Desk lands on another machine), its project `project` and
     /// way `way`: waiting under Waiting to install when its Desk's steps after landing wait for Install now. True when so.
     pub(crate) fn finish_steps_queue(&self, id: &str, project: &str, way: &str, top: &str, head: &str) -> bool {
-        if !self.item_landing(id, project, top, way).queues_steps() {
+        // Only documents landed (#1395, documents.rs): nothing its steps build, install or publish changed. None wait.
+        if !self.item_landing(id, project, top, way).queues_steps() || self.landed_only_documents(id, top) {
             return false;
         }
         let now = now_ms();

@@ -593,8 +593,8 @@ impl Hub {
         }
         // Else in order in the project's main folder, each stopped past its cap; the first that fails stops the rest,
         // and the item waits for you, saying which. No lock is held here. The app's built-in steps after them go with
-        // the next update.
-        self.finish_after_steps(id, project, top, head)
+        // the next update. None when only documents landed (documents.rs; the batch above takes none of those either).
+        !self.landed_only_documents(id, top) && self.finish_after_steps(id, project, top, head)
     }
 
     /// Nothing new landed this round for item `id` on `top` and the running Cue has all its earlier work (#967): no
@@ -720,7 +720,7 @@ impl Hub {
     pub(crate) fn finish_in_place(&self, id: &str, top: &str, head: &str, cue: bool) -> bool {
         // Its own work changed nothing the app runs (mocks, notes, plans, tests): to check now, no install, whatever
         // else on the main line waits for one (#408).
-        if cue && self.runs_nothing(id, top) {
+        if cue && (self.runs_nothing(id, top) || self.landed_only_documents(id, top)) {
             self.finish_set(id, |i| {
                 if let Some(f) = i.finish.as_mut() {
                     (f.repo, f.commit, f.mocks) = (top.to_string(), head.to_string(), true);

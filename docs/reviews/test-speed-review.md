@@ -47,8 +47,9 @@ other, yet the window tests wait 11 minutes for the Rust tests to end.
 
 **4. A full run is made for changes that can't break anything.** The two runs measured were for a version
 number change and for two landings that added only a document. That was 44 minutes of this Mac's time
-testing nothing new. The same landings also set off a 2-minute app build and a restart each (three installs
-in 45 minutes this evening), which run beside the tests and slow both.
+testing nothing new. (Correction to the first version of this review: Cue's own install was already skipped
+for a documents-only item. The three installs in 45 minutes this evening followed code landings. What did
+still run for documents was a project's own steps after landing, on Desks that have them.)
 
 **5. Runs are back to back.** Landings came every 10 to 25 minutes this evening and a run takes 22, so a
 full run was going the whole time: 22:04 to 22:25, 22:26 to 22:48, 22:48 onward. A landed change waits up to
@@ -69,7 +70,7 @@ not a cold one).
 
 | # | Fix | Saves per run | Cost | Risk |
 |---|---|---|---|---|
-| 1 | No full run (and no install) for landings that changed only documents | The whole 22 min, for roughly a third of landings | An hour or two | None: a document can't fail a test |
+| 1 | **Done (#1395).** No full run and no steps after landing for landings that changed only documents | The whole 22 min, for roughly a third of landings | An hour or two | Low: a few Markdown files are built into the app (the lead's instructions, the routing rules), so those count as code, and a test keeps that list whole |
 | 2 | Run the turn-taking Rust tests as 6 programs side by side, each with a share of the tests | About 8 min (11 min → about 3) | 1 to 2 days | Some tests may trip over each other (a shared port or folder) and need fixing as they show up |
 | 3 | Run the Rust step and the window step at the same time | About 3 to 7 min (the shorter step becomes free) | Half a day | Low; more load for a shorter time |
 | 4 | Window tests with 4 browsers during the full run only | About 3.5 min (7.4 → about 3.7) | One setting, then a week of watching | The screen stall the limit of two was set for; back to two if it shows |

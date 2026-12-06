@@ -84,6 +84,11 @@ pub fn changed_in(repo: &str, sha: &str) -> Option<Vec<String>> {
     changed(repo, &parent, &full, &[])
 }
 
+/// The paths that differ between commits `a` and `b` of `repo`; None when git can't say.
+pub fn changed_between(repo: &str, a: &str, b: &str) -> Option<Vec<String>> {
+    changed(repo, a, b, &[])
+}
+
 /// The paths that differ between commits `a` and `b` (limited by `rest`); None when git can't say.
 fn changed(repo: &str, a: &str, b: &str, rest: &[&str]) -> Option<Vec<String>> {
     if !looks_like_commit(a) || !looks_like_commit(b) {
