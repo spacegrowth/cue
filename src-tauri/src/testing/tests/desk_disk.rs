@@ -94,6 +94,67 @@ fn a_finished_item_worked_in_a_folder_of_its_own_has_that_folders_build_output_c
     assert!(dir.join("src-tauri/target/debug/deps/cue_lib-1.rlib").exists(), "the project's own build folder stays");
 }
 
+/// #1503: worked in a folder of its own (as on another machine), with no list set by hand, it got an empty list
+/// (nothing was suggested without the project's folder) and nothing was ever cleared there: a machine filled up.
+/// Its lists are suggested from the Desk's folder on this Mac, as for a copy here, and its teammates' copies too.
+#[test]
+fn a_finished_item_worked_elsewhere_is_cleared_by_the_projects_own_folders_without_a_list_set_by_hand() {
+    let w = World::new();
+    crate::desk::hub::landing::disk::allow("");
+    let (dir, project, id, _) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
+    let common = PathBuf::from(git(&dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim());
+    std::fs::create_dir_all(common.join("info")).unwrap();
+    std::fs::write(common.join("info/exclude"), "src-tauri/target\n.claude/worktrees\nsrc-tauri/Cargo.toml\n").unwrap();
+    // A Rust project: what it builds is suggested from its folder here. No list set by hand.
+    std::fs::create_dir_all(dir.join("src-tauri")).unwrap();
+    std::fs::write(dir.join("src-tauri/Cargo.toml"), "[package]\n").unwrap();
+    assert!(crate::desk::build_files::of(&project).is_none(), "nothing set by hand");
+    let there = dir.join(format!("own-{id}"));
+    git(&dir, &["worktree", "add", "-q", "--detach", &there.to_string_lossy()]);
+    build_folder(&there.join("src-tauri/target"));
+    // A teammate's copy in it, its work not committed.
+    let mate = there.join(".claude/worktrees/agent-1");
+    git(&dir, &["worktree", "add", "-q", "--detach", &mate.to_string_lossy()]);
+    build_folder(&mate.join("src-tauri/target"));
+    std::fs::write(mate.join("mate.txt"), "x\n").unwrap();
+    landed_from(&w, &id, &there);
+    assert!(!there.join("src-tauri/target/debug/deps").exists(), "its folder's build output is cleared");
+    assert!(!mate.join("src-tauri/target/debug/deps").exists(), "its teammate's too");
+    assert!(mate.join("mate.txt").exists(), "the teammate's work stays");
+}
+
+/// #1503: where Cue can't clear build files on a machine, the Desk says so, instead of nothing at all.
+#[test]
+fn a_machine_cue_cant_clear_is_said_on_the_desk() {
+    let w = World::new();
+    let (dir, project, id, _) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
+    // Nothing to clear: set so by hand, and nothing the project's folder suggests.
+    crate::desk::build_files::set(&project, Some(&crate::desk::build_files::BuildFiles::default())).unwrap();
+    let folder = dir.join(format!("own-{id}")).to_string_lossy().to_string();
+    w.hub().write(|st| st.desk.item_mut(&id).unwrap().remote = Some(crate::desk::RemoteWork { machine: "box".into(), folder, branch: format!("desk/{id}"), ..Default::default() }));
+    w.hub().desk_disk_landed_there(&id);
+    settle(&w);
+    let lead = desk(&w, &project)["lead"]["sid"].as_str().unwrap().to_string();
+    let said = cant_said(&w, &project, &lead);
+    assert_eq!(said.len(), 1, "the Desk is told: {said:?}");
+    assert!(said[0].contains("Cue can't clear build files on box: this Desk has no build folders to clear"), "{said:?}");
+    assert!(said[0].contains("Disk space"), "where to set them: {said:?}");
+    // Once, not each time.
+    w.hub().desk_disk_landed_there(&id);
+    settle(&w);
+    assert_eq!(cant_said(&w, &project, &lead).len(), 1);
+}
+
+/// Each "can't clear" line Desk `project` was told: in its lead's (`lead`) messages, or in its feed not sent yet.
+fn cant_said(w: &World, project: &str, lead: &str) -> Vec<String> {
+    let says = |t: &str| t.contains("Cue can't clear build files on");
+    let sent: Vec<String> = w.hosted.sent().into_iter().filter(|(s, t)| s == lead && says(t)).flat_map(|(_, t)| t.lines().filter(|l| says(l)).map(str::to_string).collect::<Vec<_>>()).collect();
+    let rows: Vec<String> = w.hub().read(|st| st.desk.feed.get(project).map(|f| f.rows.iter().filter(|r| says(&r.words)).map(|r| r.words.clone()).collect()).unwrap_or_default());
+    let mut out = sent.clone();
+    out.extend(rows.into_iter().filter(|r| !sent.iter().any(|t| t.contains(r.as_str()))));
+    out
+}
+
 #[test]
 fn before_your_yes_nothing_is_cleared_and_the_lead_asks_you_once() {
     let w = World::new();

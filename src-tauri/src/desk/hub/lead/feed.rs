@@ -157,7 +157,8 @@ fn applies(st: &Store, r: &Change) -> bool {
         return true;
     }
     // A machine taking no work, or back (#1398): said once each way; a later one folds the earlier.
-    if r.kind == ChangeKind::Machine && r.key.starts_with("health:") {
+    // Build files Cue can't clear on a machine (#1503): said once a day.
+    if r.kind == ChangeKind::Machine && (r.key.starts_with("health:") || r.key.starts_with(crate::desk::hub::landing::disk::CANT_KEY)) {
         return true;
     }
     let Some(it) = st.desk.item(&r.item) else { return false };

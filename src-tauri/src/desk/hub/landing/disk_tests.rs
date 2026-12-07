@@ -75,7 +75,7 @@ fn rust_copy(d: &Path) -> PathBuf {
 }
 
 fn clear(c: &Path, repo: &Path, list: &[&str], gone: bool) -> Said {
-    sh(&clear_script(&c.to_string_lossy(), &repo.to_string_lossy(), &s(list), gone, false))
+    sh(&clear_script(&c.to_string_lossy(), &repo.to_string_lossy(), (&s(list), &[]), gone, false))
 }
 
 #[test]
@@ -113,11 +113,11 @@ fn a_copy_on_another_machine_finds_its_project_folder_and_the_project_folder_its
     build_folder(&c.join("src-tauri/target"));
     let list = s(&["src-tauri/target", "{repo}/slots/{copy}"]);
     build_folder(&main.join("slots/desk-34"));
-    let s = sh(&clear_script(&c.to_string_lossy(), "", &list, false, false));
+    let s = sh(&clear_script(&c.to_string_lossy(), "", (&list, &[]), false, false));
     assert!(s.freed() > 0, "{s:?}");
     assert!(!c.join("src-tauri/target/debug/deps").exists(), "the copy's own cleared");
     assert!(!main.join("slots/desk-34/debug/deps").exists(), "its slot in the project folder found and cleared");
-    let s = sh(&clear_script(&main.to_string_lossy(), "", &list, false, false));
+    let s = sh(&clear_script(&main.to_string_lossy(), "", (&list, &[]), false, false));
     assert!(s.free_kb.is_none() && s.freed() == 0, "{s:?}");
     assert!(main.join("src-tauri/target/debug/deps/cue_lib-1.rlib").exists(), "the project folder itself: untouched");
     let _ = std::fs::remove_dir_all(&d);
@@ -206,24 +206,24 @@ fn shared_caches_are_only_looked_at_without_a_yes_and_trimmed_by_size_with_one()
     build_folder(&m.join("slots/b"));
     let mains = vec![(q(&m.to_string_lossy()), s(&["target", "{repo}/slots/*"]))];
     // Looked at only: each slot on its own.
-    let s1 = sh(&trim_script(&mains, false, 1, 0));
+    let s1 = sh(&trim_script(&mains, &[],false, 1, 0));
     assert_eq!(s1.sizes.len(), 3, "{s1:?}");
     assert!(s1.cleared.is_empty() && m.join("target/debug/deps/cue_lib-1.rlib").exists(), "{s1:?}");
     // Under the cap with room on the disk: only leftovers no build reads again.
-    let s2 = sh(&trim_script(&mains, true, u64::MAX / 4, 0));
+    let s2 = sh(&trim_script(&mains, &[],true, u64::MAX / 4, 0));
     assert!(m.join("target/debug/deps/cue_lib-1.rlib").exists());
     assert!(!m.join("target/debug/deps/cue_lib-1.0a.rcgu.o").exists(), "{s2:?}");
     // A slot building now is left; the rest over the cap cleared.
     let held = std::fs::File::open(m.join("slots/b/debug/.cargo-lock")).unwrap();
     held.lock().unwrap();
-    let s3 = sh(&trim_script(&mains, true, 1, 0));
+    let s3 = sh(&trim_script(&mains, &[],true, 1, 0));
     assert!(s3.freed() > 0, "{s3:?}");
     assert!(!m.join("target/debug/deps").exists() && !m.join("slots/a/debug/deps").exists());
     assert!(m.join("slots/b/debug/deps/cue_lib-1.rlib").exists(), "the slot building stays: {s3:?}");
     held.unlock().unwrap();
     // Little free on the disk: cleared whatever its size.
     build_folder(&m.join("target"));
-    let s4 = sh(&trim_script(&mains, true, u64::MAX / 4, u64::MAX / 4));
+    let s4 = sh(&trim_script(&mains, &[],true, u64::MAX / 4, u64::MAX / 4));
     assert!(s4.freed() > 0 && !m.join("target/debug/deps").exists(), "{s4:?}");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -238,7 +238,7 @@ fn a_node_projects_cache_is_trimmed_whole_over_the_cap_and_a_tracked_folder_neve
     git(&m, &["commit", "-qam", "ignore .next"]);
     age(&m.join(".next"));
     let mains = vec![(q(&m.to_string_lossy()), s(&[".next", "src"]))];
-    let s1 = sh(&trim_script(&mains, true, 1, 0));
+    let s1 = sh(&trim_script(&mains, &[],true, 1, 0));
     assert!(s1.freed() > 0 && !m.join(".next/cache").exists(), "{s1:?}");
     assert!(m.join("src/index.js").exists(), "{s1:?}");
     assert!(!s1.sizes.iter().any(|(_, p)| p.ends_with("/src")), "never sized as something to clear: {s1:?}");
@@ -257,4 +257,75 @@ fn entries_are_shell_words_and_the_scripts_words_are_read() {
     assert_eq!(s.kept, vec![("/x".to_string(), "a build is going there".to_string())]);
     assert_eq!(s.sizes, vec![(7, "/y".to_string())]);
     assert_eq!(s.freed(), 40);
+}
+
+/// A project whose teammates' copies (#1503) are under `.claude/worktrees`, ignored as Cue's own project does, with
+/// teammate copies `names` in it, each a checkout of it with a build folder; one has work not committed.
+fn with_teammates(d: &Path, names: &[&str]) -> PathBuf {
+    let c = checkout(d, "desk-7", "src-tauri/target\n.claude/worktrees\n", &[("src-tauri/Cargo.toml", "[package]\n")]);
+    for n in names {
+        let a = c.join(format!("{TEAMMATES}{n}"));
+        git(&c, &["worktree", "add", "-q", "--detach", &a.to_string_lossy()]);
+        build_folder(&a.join("src-tauri/target"));
+        std::fs::write(a.join("teammate.txt"), "its work, not committed\n").unwrap();
+    }
+    c
+}
+
+#[test]
+fn a_finished_items_teammates_copies_have_their_build_output_cleared_and_their_work_stays() {
+    let d = scratch("teammates");
+    let c = with_teammates(&d, &["a1"]);
+    let a = c.join(format!("{TEAMMATES}a1"));
+    let s = sh(&clear_script(&c.to_string_lossy(), &d.to_string_lossy(), (&s(&["{repo}/slots/{copy}"]), &s(&["src-tauri/target"])), false, false));
+    assert!(s.freed() > 0, "{s:?}");
+    assert!(!a.join("src-tauri/target/debug/deps").exists(), "the teammate's build output is cleared: {s:?}");
+    assert!(a.join("src-tauri/target/debug/.cargo-lock").exists(), "cargo's lock stays");
+    assert!(a.join("teammate.txt").exists() && a.join("src-tauri/Cargo.toml").exists(), "its work and files stay");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_teammates_copy_idle_for_a_day_is_trimmed_and_one_at_work_today_never() {
+    let d = scratch("teammates-trim");
+    let c = with_teammates(&d, &["idle", "busy"]);
+    let (idle, busy) = (c.join(format!("{TEAMMATES}idle")), c.join(format!("{TEAMMATES}busy")));
+    let then = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 3600);
+    let old = |d: &Path| {
+        for e in walk(d) {
+            if let Ok(f) = std::fs::File::open(&e) {
+                let _ = f.set_modified(then);
+            }
+        }
+    };
+    old(&idle);
+    let agents = vec![(q(&c.to_string_lossy()), s(&["src-tauri/target"]))];
+    // Without your yes: sized only.
+    let s1 = sh(&trim_script(&[], &agents, false, 1, 0));
+    assert!(s1.sizes.iter().any(|(_, p)| p.contains("agent-idle")) && s1.cleared.is_empty(), "{s1:?}");
+    assert!(!s1.sizes.iter().any(|(_, p)| p.contains("agent-busy")), "one at work today isn't counted: {s1:?}");
+    let s2 = sh(&trim_script(&[], &agents, true, 1, 0));
+    assert!(s2.freed() > 0 && !idle.join("src-tauri/target/debug/deps").exists(), "{s2:?}");
+    assert!(busy.join("src-tauri/target/debug/deps/cue_lib-1.rlib").exists(), "a teammate at work today keeps its build: {s2:?}");
+    assert!(idle.join("teammate.txt").exists(), "its work stays");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Every file and folder under `d`, `d` too.
+fn walk(d: &Path) -> Vec<PathBuf> {
+    let mut out = vec![d.to_path_buf()];
+    for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+        if e.file_type().is_ok_and(|t| t.is_dir()) { out.extend(walk(&e.path())) } else { out.push(e.path()) }
+    }
+    out
+}
+
+#[test]
+fn a_teammates_copy_gets_the_desks_own_folders_and_the_projects_suggested_ones() {
+    let d = scratch("teammate-entries");
+    let c = checkout(&d, "proj", "target\nnode_modules/\n", &[("Cargo.toml", "[package]\n"), ("package.json", "{}\n")]);
+    let b = BuildFiles { clear: s(&["{repo}/.claude/worktrees/desk-targets/{copy}", "/abs/x", "~/y", "dist"]), trim: vec![] };
+    assert_eq!(teammate_entries(&b, &c.to_string_lossy()), s(&["dist", "target", "node_modules"]));
+    assert_eq!(teammate_entries(&b, ""), s(&["dist"]), "no folder here: the Desk's own only");
+    let _ = std::fs::remove_dir_all(&d);
 }

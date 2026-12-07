@@ -181,11 +181,43 @@ fn each_line(entries: &[String], base: &str, call: &str) -> String {
     s
 }
 
+/// Where Claude Code puts a teammate's copy (a subagent's own worktree) in the folder its session works in.
+pub(crate) const TEAMMATES: &str = ".claude/worktrees/agent-";
+
+/// A day in minutes: a teammate's copy where nothing changed for that long is done with.
+const TEAMMATE_IDLE_MIN: u64 = 24 * 60;
+
+/// The build folders cleared in a teammate's copy (#1503): those of the Desk's `clear` list that are in the copy itself
+/// (not `{repo}`, `{copy}` or a full path), and what the project at `top` (its folder on this Mac, "" none) suggests.
+/// Its copy is a checkout of the same project, so it builds into the same folders.
+pub(crate) fn teammate_entries(b: &BuildFiles, top: &str) -> Vec<String> {
+    let suggested = if top.is_empty() { Vec::new() } else { crate::desk::build_files::suggest(top).clear };
+    let mut out: Vec<String> = Vec::new();
+    for e in b.clear.iter().chain(suggested.iter()) {
+        let own = !(e.starts_with('/') || e.starts_with("~/") || e.contains("{repo}") || e.contains("{copy}"));
+        if own && !out.contains(e) {
+            out.push(e.clone());
+        }
+    }
+    out
+}
+
+/// The lines doing `call` to `entries` in each teammate's copy under the folder in `$base`; `idle`: only in one where
+/// nothing changed for a day (one of a session still at work keeps its build folders).
+fn teammates_lines(base: &str, entries: &[String], call: &str, idle: bool) -> String {
+    if entries.is_empty() {
+        return String::new();
+    }
+    let skip = if idle { format!("  if [ -n \"$(find \"$cue_a\" -maxdepth 3 -mmin -{TEAMMATE_IDLE_MIN} 2>/dev/null | head -n 1)\" ]; then continue; fi\n") } else { String::new() };
+    format!("for cue_a in \"${base}\"/{TEAMMATES}*; do\n  if [ ! -d \"$cue_a\" ] || [ -L \"$cue_a\" ]; then continue; fi\n{skip}{}done\n", each_line(entries, "cue_a", call))
+}
+
 /// The script clearing (`look` false) or sizing a landed item's copy's build folders: `clear`, its Desk's list, in the
 /// copy at `copy` of project folder `repo`. Nothing when the copy has work not committed; `gone`: the copy was removed
 /// as it landed, so a copy there now is another's and nothing is touched. `repo` empty (a copy on another machine):
 /// the project folder its git names, and nothing when `copy` is that folder itself rather than a copy of it.
-pub(crate) fn clear_script(copy: &str, repo: &str, clear: &[String], gone: bool, look: bool) -> String {
+/// `agents`: the folders cleared in each teammate's copy in it (`teammate_entries`).
+pub(crate) fn clear_script(copy: &str, repo: &str, (clear, agents): (&[String], &[String]), gone: bool, look: bool) -> String {
     let name = std::path::Path::new(copy).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let mut s = common();
     s.push_str(&format!("cue_copy={}\ncue_name={}\ncue_repo={}\n", q(copy), q(&name), q(repo)));
@@ -203,12 +235,15 @@ pub(crate) fn clear_script(copy: &str, repo: &str, clear: &[String], gone: bool,
         s.push_str("if [ -n \"$(git -C \"$cue_copy\" status --porcelain 2>/dev/null)\" ]; then echo \"CUEDISK:kept:it has work not committed:$cue_copy\"; exit 0; fi\n");
     }
     s.push_str(&each_line(clear, "cue_copy", if look { "cue_clear_look" } else { "cue_clear_all" }));
+    // Its teammates' copies in it (#1503): the item is finished, so theirs are too.
+    s.push_str(&teammates_lines("cue_copy", agents, if look { "cue_clear_look" } else { "cue_clear_all" }, false));
     format!("cue_clear_all() {{ cue_clear \"$1\" all; }}\ncue_clear_look() {{ cue_clear \"$1\" look; }}\n{s}true\n")
 }
 
 /// The script looking at (`trim` false) or trimming one machine's shared caches: for each project folder there (a
-/// shell word), its Desk's `trim` list.
-pub(crate) fn trim_script(mains: &[(String, Vec<String>)], trim: bool, cap_kb: u64, low_kb: u64) -> String {
+/// shell word), its Desk's `trim` list; and for each in `agents`, the build folders of its teammates' copies (#1503)
+/// where nothing changed for a day (cleared whole with your yes, sized without).
+pub(crate) fn trim_script(mains: &[(String, Vec<String>)], agents: &[(String, Vec<String>)], trim: bool, cap_kb: u64, low_kb: u64) -> String {
     let mut s = common();
     s.push_str(&format!(
         r#"cue_one() {{
@@ -226,6 +261,11 @@ echo "CUEDISK:free:$(cue_free)"
     ));
     for (main, entries) in mains {
         s.push_str(&format!("cue_repo={main}\nif [ -d \"$cue_repo\" ]; then\n{}fi\n", each_line(entries, "cue_repo", "cue_one")));
+    }
+    let call = if trim { "cue_clear_all" } else { "cue_clear_look" };
+    s.push_str("cue_clear_all() { cue_clear \"$1\" all; }\ncue_clear_look() { cue_clear \"$1\" look; }\n");
+    for (main, entries) in agents {
+        s.push_str(&format!("cue_repo={main}\nif [ -d \"$cue_repo\" ]; then\n{}fi\n", teammates_lines("cue_repo", entries, call, true)));
     }
     s.push_str("true\n");
     s
@@ -286,9 +326,12 @@ pub(crate) struct Place {
     pub desk: String,
     /// (project folder, its Desk's `trim` list), once `resolved`.
     pub mains: Vec<(String, Vec<String>)>,
-    /// (Desk, its folder on this Mac) not looked at yet; (Desk, its project folder there as a shell word).
+    /// (project folder, the build folders cleared in its teammates' copies), once `resolved` (#1503).
+    pub agents: Vec<(String, Vec<String>)>,
+    /// (Desk, its folder on this Mac) not looked at yet; (Desk, its project folder there as a shell word, its folder on
+    /// this Mac: "" none).
     pub here: Vec<(String, String)>,
-    pub there: Vec<(String, String)>,
+    pub there: Vec<(String, String, String)>,
 }
 
 /// The places, as the store has them: read with it held, then `resolved` with it let go.
@@ -311,7 +354,7 @@ pub(crate) fn places(st: &Store) -> Vec<Place> {
                 out[i].here.push((d.clone(), f));
             }
         } else if let Some(f) = folder_on(st, d, &m) {
-            out[i].there.push((d.clone(), crate::machines::remote_dir(&f)));
+            out[i].there.push((d.clone(), crate::machines::remote_dir(&f), crate::desk::hub::core::view::desk_folder(st, d)));
         }
         at(&mut out, crate::desk::hub::answer::desk_full_run_on(d), d);
         for x in crate::desk::hub::answer::desk_machines(d).spread() {
@@ -321,25 +364,42 @@ pub(crate) fn places(st: &Store) -> Vec<Place> {
     out
 }
 
-/// Place `p` with each Desk's project folder and `trim` list (yours, else suggested from its folder on this Mac). Asks
-/// git and reads settings: never with the store held.
+/// Desk `desk`'s lists, with its folder on this Mac `folder` ("" none) to suggest them from when you didn't set them,
+/// and the build folders cleared in its teammates' copies. The same project on another machine builds into the same
+/// folders: suggested from here, or it got none there and nothing was ever cleared (#1503). Asks git: never with the
+/// store held.
+pub(crate) fn lists_for(desk: &str, folder: &str) -> (BuildFiles, Vec<String>) {
+    let top = if folder.is_empty() { String::new() } else { main_checkout(folder).map(|(t, _)| t).unwrap_or_default() };
+    let (b, _) = crate::desk::build_files::now(desk, &top);
+    let agents = teammate_entries(&b, &top);
+    (b, agents)
+}
+
+/// Place `p` with each Desk's project folder, `trim` list (yours, else suggested from its folder on this Mac) and its
+/// teammates' build folders. Asks git and reads settings: never with the store held.
 pub(crate) fn resolved(mut p: Place) -> Place {
     for (desk, f) in std::mem::take(&mut p.here) {
         let Some((top, _)) = main_checkout(&f) else { continue };
-        let (b, _) = crate::desk::build_files::now(&desk, &top);
-        add_main(&mut p, q(&top), b);
+        let (b, agents) = lists_for(&desk, &top);
+        add_main(&mut p, q(&top), b, agents);
     }
-    for (desk, w) in std::mem::take(&mut p.there) {
-        let (b, _) = crate::desk::build_files::now(&desk, "");
-        add_main(&mut p, w, b);
+    for (desk, w, here) in std::mem::take(&mut p.there) {
+        let (b, agents) = lists_for(&desk, &here);
+        add_main(&mut p, w, b, agents);
     }
     p
 }
 
-fn add_main(p: &mut Place, main: String, b: BuildFiles) {
-    match p.mains.iter_mut().find(|(m, _)| *m == main) {
-        Some((_, es)) => es.extend(b.trim.into_iter().filter(|e| !es.contains(e)).collect::<Vec<_>>()),
-        None if !b.trim.is_empty() => p.mains.push((main, b.trim)),
+fn add_main(p: &mut Place, main: String, b: BuildFiles, agents: Vec<String>) {
+    add_to(&mut p.agents, main.clone(), agents);
+    add_to(&mut p.mains, main, b.trim);
+}
+
+/// `entries` added to `main`'s in `to`.
+fn add_to(to: &mut Vec<(String, Vec<String>)>, main: String, entries: Vec<String>) {
+    match to.iter_mut().find(|(m, _)| *m == main) {
+        Some((_, es)) => es.extend(entries.into_iter().filter(|e| !es.contains(e)).collect::<Vec<_>>()),
+        None if !entries.is_empty() => to.push((main, entries)),
         None => {}
     }
 }
@@ -397,35 +457,42 @@ impl Hub {
         let Some(desk) = self.read(|st| st.desk.item(id).map(|i| i.project.clone())) else { return };
         let (id, path, repo) = (id.to_string(), t.path.clone(), t.repo.clone());
         self.later(0, move |h| {
-            let (b, _) = crate::desk::build_files::now(&desk, &repo);
-            h.desk_disk_clear_copy(String::new(), (&id, &desk), &path, &repo, &b.clear, gone);
+            let (b, agents) = lists_for(&desk, &repo);
+            h.desk_disk_clear_copy(String::new(), (&id, &desk), &path, &repo, (&b.clear, &agents), gone);
         });
     }
 
     /// Item `id` landed, its work done in a folder of its own on another machine (or one here Cue didn't make): that
     /// folder's `clear` folders cleared there too, as a copy here is (#1487). Never the project's folder itself.
     pub(crate) fn desk_disk_landed_there(&self, id: &str) {
-        let Some((desk, r)) = self.read(|st| st.desk.item(id).and_then(|i| Some((i.project.clone(), i.remote.clone()?)))) else { return };
+        let Some((desk, r, here)) = self.read(|st| st.desk.item(id).and_then(|i| Some((i.project.clone(), i.remote.clone()?, crate::desk::hub::core::view::desk_folder(st, &i.project))))) else { return };
         if r.folder.is_empty() {
             return;
         }
         let id = id.to_string();
         self.later(0, move |h| {
-            let (b, _) = crate::desk::build_files::now(&desk, "");
+            // Its lists as for a copy here: the same project builds into the same folders there (#1503).
+            let (b, agents) = lists_for(&desk, &here);
             // A full path there (its session's folder): one starting `~` isn't found, and nothing is touched.
-            h.desk_disk_clear_copy(r.machine.clone(), (&id, &desk), &r.folder, "", &b.clear, false);
+            h.desk_disk_clear_copy(r.machine.clone(), (&id, &desk), &r.folder, "", (&b.clear, &agents), false);
         });
     }
 
-    /// Item `id`'s (of Desk `desk`) copy at `path` on `machine` ("" this Mac), its `clear` folders cleared with your
-    /// yes there; without it, sized and you're asked. Off the hub's threads.
-    fn desk_disk_clear_copy(&self, machine: String, (id, desk): (&str, &str), path: &str, repo: &str, clear: &[String], gone: bool) {
-        if clear.is_empty() {
+    /// Item `id`'s (of Desk `desk`) copy at `path` on `machine` ("" this Mac), its `clear` folders and its teammates'
+    /// (`agents`) cleared with your yes there; without it, sized and you're asked. Off the hub's threads.
+    fn desk_disk_clear_copy(&self, machine: String, (id, desk): (&str, &str), path: &str, repo: &str, (clear, agents): (&[String], &[String]), gone: bool) {
+        if clear.is_empty() && agents.is_empty() {
+            if !machine.is_empty() {
+                self.desk_disk_cant(&machine, desk, "this Desk has no build folders to clear (set them in its settings, Disk space)");
+            }
             return;
         }
         let ok = allowed(&machine);
         self.write(|st| st.desk.run.disk.entry(machine.clone()).or_default().ok = ok);
-        let Ok(out) = run_at(&machine, &clear_script(path, repo, clear, gone, !ok), LIMIT) else { return };
+        let out = match run_at(&machine, &clear_script(path, repo, (clear, agents), gone, !ok), LIMIT) {
+            Ok(o) => o,
+            Err(e) => return self.desk_disk_cant(&machine, desk, &format!("Cue couldn't reach it ({})", e.trim())),
+        };
         let s = read_said(&out);
         if !ok {
             if s.size() > 0 {
@@ -439,7 +506,7 @@ impl Hub {
         }
         // Tried again by the tick, here only: its retries run on this Mac.
         if s.again() && machine.is_empty() {
-            let script = clear_script(path, repo, clear, gone, false);
+            let script = clear_script(path, repo, (clear, agents), gone, false);
             self.write(|st| st.desk.run.disk.entry(String::new()).or_default().later.push(script));
         }
         self.desk_disk_saw(&machine, &s, now_ms());
@@ -485,10 +552,10 @@ impl Hub {
     pub(crate) fn desk_disk_place(&self, p: &Place) {
         let ok = allowed(&p.machine);
         let trim = ok && !self.read(busy) && !self.desk_disk_full_run_going();
-        let script = trim_script(&p.mains, trim, CAP_KB, LOW_KB);
+        let script = trim_script(&p.mains, &p.agents, trim, CAP_KB, LOW_KB);
         let out = match run_at(&p.machine, &script, LIMIT) {
             Ok(o) => o,
-            Err(e) => return eprintln!("cue: desk: couldn't look at the build files on {}: {e}", crate::desk::hub::landing::health::shown(&p.machine)),
+            Err(e) => return self.desk_disk_cant(&p.machine, &p.desk, &format!("Cue couldn't reach it ({})", e.trim())),
         };
         let s = read_said(&out);
         for (path, why) in &s.kept {
@@ -500,6 +567,16 @@ impl Hub {
             let what = format!("{} ({} now) whenever nothing is building, and each finished item's copy's build folders as it lands", names.join(", "), size(s.size()));
             self.desk_disk_ask_for(&p.machine, Some(&p.desk), &what);
         }
+    }
+
+    /// Cue can't clear build files on `machine` (`why`): Desk `desk`'s change feed says so, which its lead hears, once a
+    /// day per machine and reason, instead of it stopping without a word (#1503: a machine filled up unseen).
+    pub(crate) fn desk_disk_cant(&self, machine: &str, desk: &str, why: &str) {
+        eprintln!("cue: desk: can't clear build files on {}: {why}", crate::desk::hub::landing::health::shown(machine));
+        let words = cant_words(machine, why);
+        let day = now_ms() / (24 * 60 * 60 * 1000);
+        let reason: String = why.chars().take_while(|c| *c != '(').collect();
+        self.desk_feed_line(desk, crate::desk::feed::ChangeKind::Machine, &words, &format!("{CANT_KEY}{machine}:{}:{day}", reason.trim()));
     }
 
     /// What the script said on `machine`, kept for the Desk's settings.
@@ -565,6 +642,14 @@ impl Hub {
         let top = main_checkout(&folder).map(|(r, _)| r).unwrap_or_default();
         crate::desk::build_files::view(desk, &top)
     }
+}
+
+/// The start of the key of a Desk's row saying Cue can't clear build files on a machine (desk/hub/lead/feed.rs keeps it).
+pub(crate) const CANT_KEY: &str = "disk-cant:";
+
+/// What a Desk is told when Cue can't clear build files on `machine`.
+pub(crate) fn cant_words(machine: &str, why: &str) -> String {
+    format!("Cue can't clear build files on {}: {why}. Its disk may fill up.", crate::desk::hub::landing::health::shown(machine))
 }
 
 /// The question put to you about `machine`, in one line: what it removes (`what`, with its size) and the space there.
