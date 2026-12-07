@@ -477,7 +477,8 @@ deskClicks({
   deskProgOpen: (el) => deskProgOpen(el.dataset.deskProgOpen),
   deskProgNote: (el) => { const id = el.dataset.deskProgNote; if (!deskProgNoteOpen.delete(id)) deskProgNoteOpen.add(id); renderMain(); },
   deskLogRow: (el) => { const id = el.dataset.deskLogRow; if (!deskLogOpen.delete(id)) deskLogOpen.add(id); renderMain(); },
-  deskSession: (el) => openSession(el.dataset.deskSession),
+  // A session's name in a reply (desk/lead_lines.js deskRefs): its chat here on the Desk, never the Board (#1470).
+  deskSession: (el) => deskOpenChat(el.dataset.deskSession),
   // B2: its chat is the left card already; from All sessions the list stays beside it, its card lit.
   deskLeadChat: () => { deskPick = null; deskTab = "lead"; readerView = null; deskShow(deskOpen?.kind === "sessions" ? { kind: "sessions" } : null); },
   deskChkItem: (el) => deskShow({ kind: "item", id: el.dataset.deskChkItem }),
@@ -489,7 +490,18 @@ deskClicks({
 });
 /** Where ‹ goes back to from session `sid`'s chat: the item's page, holder's or All sessions it was opened from (null:
  *  the lead's). Back in All sessions, `sid`'s row is the lit one, with its › (B2, #666: its chat took the list's place). */
-const deskChatFrom = (sid) => (["item", "holder", "sessions"].includes(deskOpen?.kind) ? { ...deskOpen, ...(deskOpen.kind === "sessions" ? { was: sid } : {}) } : null);
+/** Session `sid`'s chat in the Desk's middle, at its end; ‹ goes back to what was open. On All Desks (none picked), on
+ *  the Desk it works for; on none, the Board's. */
+function deskOpenChat(sid) {
+  if (!deskSelection()) {
+    const d = deskForSession(sid);
+    if (!d) return openSession(sid);
+    deskSelect(d.project);
+  }
+  deskChatEnd = true;
+  deskShow({ kind: "chat", sid, from: deskChatFrom(sid) });
+}
+const deskChatFrom = (sid) =>(["item", "holder", "sessions"].includes(deskOpen?.kind) ? { ...deskOpen, ...(deskOpen.kind === "sessions" ? { was: sid } : {}) } : null);
 /** Chats, sessions and files opened from the Desk. */
 deskClicks({
   // Opened from an item's page or a holder's, it remembers that page so ‹ goes back to it (from the left list: the lead).
@@ -500,7 +512,7 @@ deskClicks({
     deskChatEnd = !deskTurnAt;
     deskShow({ kind: "chat", sid: el.dataset.deskTurn, from: deskChatFrom(el.dataset.deskTurn) });
   },
-  deskChatOf: (el) => { deskChatEnd = true; deskShow({ kind: "chat", sid: el.dataset.deskChatOf, from: deskChatFrom(el.dataset.deskChatOf) }); },
+  deskChatOf: (el) => deskOpenChat(el.dataset.deskChatOf),
   deskChatBack: () => deskShow(deskOpen?.from || null),
   deskAddSession: (el) => {
     const project = el.dataset.deskAddSession;

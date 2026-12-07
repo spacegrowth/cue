@@ -173,6 +173,8 @@ function lpClickView(on) {
   // Resume & send under a loop over whose session was closed (lpvWakeBox).
   const wake = on(".lpv [data-lpv-wake]");
   if (wake) { lpvWakeSend(wake.dataset.lpvWake); return true; }
+  // ‹ on a session opened from a link in a loop's chat (#1470): back to the loop.
+  if (on("[data-lpv-sess-back]")) { lpvSessSid = null; renderMain(); return true; }
   const tab = on("[data-lpv-tab]");
   if (tab) { lpTab = tab.dataset.lpvTab; renderMain(); return true; }
   const stab = on("[data-lpv-stab]");
@@ -215,7 +217,7 @@ function lpClickRun(on) {
 function lpClickRowOrDelete(on) {
   const del = on("[data-lp-del]");
   const sel = !del && on("[data-lp-sel]");
-  if (sel) { if (lpPicked !== sel.dataset.lpSel) lpPick(sel.dataset.lpSel); renderMain(); return; }
+  if (sel) { lpvSessSid = null; if (lpPicked !== sel.dataset.lpSel) lpPick(sel.dataset.lpSel); renderMain(); return; }
   if (!del) return;
   const id = del.dataset.lpDel;
   if (lpDelArm !== id) { lpDelArm = id; renderMain(); return; }

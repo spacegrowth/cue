@@ -37,6 +37,13 @@ const openInLabel = (s) => `Open in ${esc(s ? termAppName(s) : "its terminal")} 
 function openSession(sid, id = null) {
   return setActive(id, sid);
 }
+/** Session `sid`, named in a chat (a reply's link to it), opened in the area showing (#1470): on the Desk, in its middle;
+ *  in Loops, in its middle; anywhere else, on the Board. */
+function openSessionHere(sid) {
+  if (view === "desk" && typeof deskOpenChat === "function") return deskOpenChat(sid);
+  if (view === "loops" && typeof lpOpenSession === "function") return lpOpenSession(sid);
+  return openSession(sid);
+}
 /** The terminals open now (Cue's own shells), to recolor when the window's colors change. */
 const terms = new Set();
 let termKey = "";

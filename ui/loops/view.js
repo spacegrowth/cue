@@ -687,6 +687,7 @@ function loopsView() {
   if (c && deskChatSent && view === "loops") deskChatSent = false;
   queueMicrotask(lpvSettle);
   // Nothing picked: the ask (#987); a Draft row: its chat and This loop.
-  const mid = ask ? lpvAskMid(ask) : picked ? lpvMid(picked, true) : lpvAsk();
+  const sess = lpvSessSid && sessionOf(lpvSessSid) ? lpvSessSid : null;
+  const mid = sess ? lpvSessMid(sess) : ask ? lpvAskMid(ask) : picked ? lpvMid(picked, true) : lpvAsk();
   return `<div class="board dk-board lpv lpv-c dk-c">${lpvList(list, asks)}${mid}${ask ? lpvAskRight(ask) : picked ? lpvRight(picked) : lpvDay(list)}</div>`;
 }

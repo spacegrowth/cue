@@ -258,7 +258,7 @@ function lpRanWhen(r) {
 let lpTab = "now", lpRunPick = null;
 /** A loop picked: its first tab, its run that matters, nothing half typed carried over from another. */
 function lpPick(key) {
-  lpPicked = key; lpTab = "now"; lpRunPick = null;
+  lpPicked = key; lpTab = "now"; lpRunPick = null; lpvSessSid = null;
   lpFix = null; lpDiscArm = null; lpChange = null; lpBranch = null; lpDelArm = null;
 }
 /** The row group a loop is under: needs you, running, scheduled, ran (once, done), not run. */
@@ -420,6 +420,36 @@ function lpvAskMid(a) {
   const rows = deskChatRows(s, { dkOut: false, cueOut, you }), where = whereNow(null, s);
   const foot = asking ? `<div class="dk-ask">${askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }))}</div>` : lpvBox(sid, s, "Answer it, or say what to change…", []);
   return `<div class="dk-card dk-right lpv-mid" data-loop-ask="${esc(sid)}"><div class="dkn-sp lpv-sp" data-desk-page="session">${head}<div class="dkn-spm"><div class="dk-chat lpv-chat" data-scroll-key="lpv-chat:${esc(sid)}">${rows || where ? `${rows}${where}` : `<div class="dk-empty">Starting…</div>`}</div>${foot}</div></div></div>`;
+}
+/** A session opened from a link in a loop's chat (#1470), in the middle over the picked loop; ‹ or a row puts it back. */
+let lpvSessSid = null;
+/** Session `sid`, named in a chat, opened here in Loops: a loop's lead, that loop's page at that run; a Draft row's chat,
+ *  that row; any other session, its chat in the middle. */
+function lpOpenSession(sid) {
+  const e = lpEntries().find((x) => x.runs.some((r) => r.session_id === sid));
+  lpvSessSid = null;
+  if (e) {
+    lpPick(e.key);
+    const run = e.runs.find((r) => r.session_id === sid);
+    if (run !== e.r) lpRunPick = run.id;
+    lpvSTab.set(sid, "chat");
+  } else if (lpAskRows().some((a) => a.sid === sid)) lpPick(LP_ASK + sid);
+  else if (sessionOf(sid)) lpvSessSid = sid;
+  else return openSession(sid);
+  renderMain();
+}
+/** That session's chat in the middle (lpOpenSession): its name, the chat, its ask's card or the box. */
+function lpvSessMid(sid) {
+  const s = sessionOf(sid), metaHtml = chatMetaLine(sid, esc(projLabel(s.project || "")));
+  const headHtml = `<div class="dkh lpv-dkh" data-desk-head="session"><div class="dkh-r"><h1 class="dkh-t"><button class="dk-back" data-lpv-sess-back="1" aria-label="Back">‹</button><span class="dkh-n">${esc(nameOf(sid, s.project))}</span></h1><div class="dkh-acts"></div></div><div class="dkh-m">${metaHtml}</div></div>`;
+  const asking = state.items.find((i) => i.session_id === sid && actionableRequest(i));
+  const readerHtml = deskReader(s, asking || null);
+  if (readerHtml) return `<div class="dk-card dk-right lpv-mid">${readerHtml}</div>`;
+  if (lpvChatSid !== sid) { lpvChatSid = sid; lpvChatEnd = true; }
+  const chatHtml = deskChatRows(s, { dkOut: false, cueOut: lpvCueOut() }) + (whereNow(null, s) || "");
+  const askHtml = asking && askFoot(asking, sid, asking.harness || s.harness || "claude", deskBoxKey({ sid }));
+  const footHtml = askHtml ? `<div class="dk-ask">${askHtml}</div>` : lpvBox(sid, s);
+  return `<div class="dk-card dk-right lpv-mid" data-loop-sess="${esc(sid)}"><div class="dkn-sp lpv-sp" data-desk-page="session">${headHtml}<div class="dkn-spm"><div class="dk-chat lpv-chat" data-scroll-key="lpv-chat:${esc(sid)}">${chatHtml || `<div class="dk-empty">Nothing said yet.</div>`}</div>${footHtml}</div></div></div>`;
 }
 /** A Draft row's This loop: not started, where Start is, and Not now (the row goes; its chat stays on the Board). */
 function lpvAskRight(a) {

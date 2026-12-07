@@ -31,5 +31,6 @@ test("items and sessions the lead names are links that open them; unknown ones a
   await expect(page.locator('.dkn-card .dkn-row.on[data-desk-item="d2"]')).toHaveCount(1);
   await page.evaluate(() => { deskTab = "lead"; deskShow(null); });
   await page.locator(`.dk-chat .cv-agent a[data-desk-session="${other.sid}"]`).last().click();
-  await expect.poll(() => page.evaluate(() => active?.sid)).toBe(other.sid);
+  // Its chat on the Desk, not the Board (#1470).
+  await expect.poll(() => page.evaluate(() => [view, deskOpen?.kind, deskOpen?.sid])).toEqual(["desk", "chat", other.sid]);
 });
