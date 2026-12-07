@@ -76,6 +76,12 @@ end_unit() {
   kill "$CUE_PID" 2>/dev/null || true
   ps -E -ww -x -o pid=,command= | awk -v me=$$ -v home="CUE_HOME=$CUE_HOME" '$1 != me && index($0 " ", home " ") { print $1 }' | xargs kill 2>/dev/null || true
   tmux -S "$TMUX_TMPDIR/tmux-$(id -u)/default" kill-server 2>/dev/null || true
+  # Its window's own store (startup/web_store.rs names it in its folder; WebKit keeps it under your Library).
+  local store
+  store="$(tr 'A-F' 'a-f' < "$CUE_HOME/web-store" 2>/dev/null)"
+  if [[ "$store" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+    rm -rf "$HOME/Library/WebKit/$(basename "$CUE_BIN")/WebsiteDataStore/$store"
+  fi
   rm -rf "$CUE_HOME"
 }
 

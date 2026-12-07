@@ -125,6 +125,18 @@ export class World {
       await this.exited;
     }
     this.tmux.killServer();
-    if (!keep) fs.rmSync(this.root, { recursive: true, force: true });
+    if (!keep) {
+      this.dropWebStore();
+      fs.rmSync(this.root, { recursive: true, force: true });
+    }
+  }
+
+  /** This Cue's own window store (startup/web_store.rs names it in its folder; WebKit keeps it under your
+   *  Library, by the program's name), so a run's stores don't pile up there. */
+  dropWebStore() {
+    let id = "";
+    try { id = fs.readFileSync(path.join(this.cueHome, "web-store"), "utf8").trim().toLowerCase(); } catch { return; }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) return;
+    fs.rmSync(path.join(os.homedir(), "Library/WebKit", path.basename(this.bin), "WebsiteDataStore", id), { recursive: true, force: true });
   }
 }

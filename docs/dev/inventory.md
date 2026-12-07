@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 372 |
 | Lock-graph edges | 72 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 713 / 494 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 717 / 494 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -595,7 +595,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (713)
+### fs (717)
 
 | In | Call | Times |
 |---|---|---|
@@ -1175,6 +1175,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `server/mod.rs::serve` | Permissions::from_mode | 1 |
 | `server/mod.rs::serve` | remove_file | 1 |
 | `server/mod.rs::serve` | set_permissions | 1 |
+| `startup/web_store.rs::for_folder` | create_dir_all | 1 |
+| `startup/web_store.rs::for_folder` | read_to_string | 1 |
+| `startup/web_store.rs::for_folder` | write | 1 |
+| `startup/web_store.rs::random` | File::open | 1 |
 | `terminal/dictation.rs::helper` | Path::exists | 1 |
 | `terminal/focus/apps.rs::attach_in_new_window` | Path::exists | 1 |
 | `terminal/focus/apps.rs::open_tab_with` | Path::exists | 1 |

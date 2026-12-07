@@ -267,7 +267,12 @@ fn inside((x, y, w, h): Rect, (px, py): (f64, f64)) -> Option<(f64, f64)> {
 
 fn open_window(app: &AppHandle, label: &str, mode: Mode, display: Rect) -> tauri::Result<()> {
     slots(|s| s.insert(label.to_string(), Slot { display, frame: None }));
-    let w = WebviewWindowBuilder::new(app, label, WebviewUrl::App(mode.page().into()))
+    let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::App(mode.page().into()));
+    // The main window's store, so the mini window remembers what it does (startup/web_store.rs).
+    if let Some(id) = crate::startup::web_store::id() {
+        b = b.data_store_identifier(id);
+    }
+    let w = b
         .title("Cue")
         .decorations(false)
         .transparent(true)

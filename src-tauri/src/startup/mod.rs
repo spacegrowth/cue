@@ -9,6 +9,7 @@ mod watchers;
 mod edit;
 mod guard;
 mod start_colour;
+pub(crate) mod web_store;
 pub(crate) mod window;
 
 use crate::hub::Hub;
@@ -37,7 +38,10 @@ pub(crate) fn build() -> tauri::App {
     // A mini window calls only what it needs of them (guard.rs).
     let commands = guard::mini_kept_to_theirs(commands);
     // The window's files: a copy taken from the main line in place of the built-in ones, when one is served (live_ui.rs).
-    let context = crate::install::live_ui::wrap(tauri::generate_context!());
+    let mut context = crate::install::live_ui::wrap(tauri::generate_context!());
+    // A Cue with a folder of its own keeps what its window remembers apart from every other's: its window is
+    // made in `setup`, with that store, not from the config (web_store.rs).
+    web_store::hold_windows(&mut context);
     #[cfg(feature = "ext")]
     let context = crate::ext::with_ui(context);
     builder
@@ -80,6 +84,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync +
 
 /// Everything that runs once the window exists, in the order it starts.
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    web_store::make_held_windows(app)?;
     quit_if_another_cue_runs();
     // Your theme's colour on the window before its first frame (#1079), not a blank white or Moss.
     start_colour::apply(app);
