@@ -112,6 +112,8 @@ tests/real/*.mjs                     run node --check tests/real/loops.mjs
 tests/real/run.sh                    run bash -n tests/real/run.sh
 # the report loops' check commands run the whole suite or the real-claude scenarios: a card only checks it parses
 scripts/loop-checks.sh               run bash -n scripts/loop-checks.sh
+# the website's videos are recorded by hand (scripts/site-videos/make.sh, two minutes): a card only checks it parses
+scripts/site-videos/**               run bash -n scripts/site-videos/make.sh
 scripts/machine-nightly.sh           run tests/release/machine_nightly.test.sh
 tests/release/machine_nightly.test.sh run tests/release/machine_nightly.test.sh
 scripts/test-runner.sh               run tests/release/test_runner_lock.test.sh

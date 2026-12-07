@@ -140,7 +140,8 @@ a[data-path]:hover, .msg a[data-path]:hover { text-decoration: underline; text-u
 .bg-rows { flex: none; margin: 6px 0 0; padding-top: 4px; border-top: 1px solid var(--line); display: flex; flex-direction: column; max-height: 140px; overflow-y: auto; overscroll-behavior: contain; }
 .bg-rows > * { flex: none; }
 .bg-row:hover { background: var(--panel-2); }
-.bg-row .bg-name { flex: none; max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The name gives way first (a stuck agent's "looks stuck", Resume and Stop stay on the row in a narrow card). */
+.bg-row .bg-name { flex: 0 1 auto; min-width: 0; max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bg-row.idle .bg-name { color: var(--muted); }
 .bg-row .bg-meta { flex: none; font-size: var(--type-label); line-height: var(--type-label-lh); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bg-row .bg-meta .bad, .bg-view-meta .bad { color: var(--deny); font-weight: 600; }
