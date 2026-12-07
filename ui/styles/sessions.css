@@ -289,8 +289,13 @@
 /* The chat header's ⋯ menu. */
 .more-wrap { position: relative; display: inline-flex; }
 .more-btn { min-width: 32px; justify-content: center; font-weight: 700; letter-spacing: 1px; }
-.more-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 12; min-width: 240px; background: var(--panel); border-radius: var(--radius-card); padding: 6px; box-shadow: var(--shadow), 0 0 0 1px var(--line); display: flex; flex-direction: column; max-height: calc(100vh - 176px); overflow-y: auto; }
-/* A long menu (a session with every item) stays inside the window and scrolls: it opens from ⋯ near the pane's top. */
+.more-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 12; min-width: 240px; background: var(--panel); border-radius: var(--radius-card); padding: 6px; box-shadow: var(--shadow), 0 0 0 1px var(--line); display: flex; flex-direction: column; max-height: min(60vh, calc(100vh - 176px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: auto; }
+/* A long menu (a session on several Desks has every item) stays about 60% of the window and scrolls, with
+ *  its own scrollbar showing (the window hides scrollbars everywhere else), so you can tell there's more below. */
+.more-menu::-webkit-scrollbar { display: block; width: 10px; height: 0; }
+.more-menu::-webkit-scrollbar-track { background: transparent; margin: 8px 0; }
+.more-menu::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 45%, transparent); border-radius: var(--radius-pill); border: 3px solid var(--panel); }
+.more-menu::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 70%, transparent); }
 .more-menu button { text-align: left; padding: 7px 10px; border-radius: var(--radius-btn); font-size: var(--type-body); font-weight: 600; color: var(--ink); display: flex; flex-direction: column; gap: 1px; }
 .more-menu button span { font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 500; color: var(--muted); }
 .more-menu button:hover:not(:disabled) { background: var(--panel-2); }
