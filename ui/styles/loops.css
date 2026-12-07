@@ -2,8 +2,8 @@
 .lp { margin-top: 14px; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .lp-body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 14px; display: flex; flex-direction: column; gap: 10px; container-type: inline-size; }
 .lp-goal { font-size: var(--type-small); font-weight: 700; line-height: 1.4; min-width: 0; }
-.lp-code { font: var(--type-pill) var(--mono); background: var(--panel-2); border-radius: 6px; padding: 6px 8px; color: var(--ink); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.lp-meta, .lp-hint { font-size: var(--type-pill); color: var(--muted); }
+.lp-code { font: var(--type-small) var(--mono); background: var(--panel-2); border-radius: 6px; padding: 6px 8px; color: var(--ink); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lp-meta, .lp-hint { font-size: var(--type-small); color: var(--muted); }
 .lp-acts { display: flex; gap: 8px; }
 /* The first look. */
 .lp-card { background: var(--panel); color: var(--ink); border-radius: 12px; box-shadow: var(--shadow); padding: 28px 32px; max-width: 860px; width: 100%; box-sizing: border-box; align-self: center; display: flex; flex-direction: column; gap: 14px; }
@@ -16,39 +16,39 @@
 .lp-form-top { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; }
 .lp-form-t { font-size: var(--type-title); font-weight: 700; }
 .lp-sec { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
-.lp-lab { font-size: var(--type-pill); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding-top: 7px; }
+.lp-lab { font-size: var(--type-label); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding-top: 7px; }
 .lp-fields { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .lp-line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .lp-f { font: inherit; font-size: var(--type-small); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--panel); box-sizing: border-box; min-width: 0; }
 .lp-f:focus { outline: 0; border-color: var(--ink); }
 .lp-f.bad, .lp-f.bad:focus { border: 2px solid var(--deny); padding: 6px 9px; }
 .lp-mono { font-family: var(--mono); font-size: var(--type-small); }
-span.lp-mono { font-size: var(--type-pill); }
+span.lp-mono { font-size: var(--type-small); }
 .lp-err { font-size: var(--type-small); font-weight: 600; color: var(--deny); }
 .lp-num { display: flex; flex-direction: column; gap: 4px; max-width: 160px; }
-.lp-num label { font-size: var(--type-pill); color: var(--muted); }
-.lp-pick { font: var(--type-pill) var(--mono); color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; margin-left: 4px; }
+.lp-num label { font-size: var(--type-small); color: var(--muted); }
+.lp-pick { font: var(--type-label) var(--mono); color: var(--ink); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; margin-left: 4px; }
 .lp-pick:hover { border-color: var(--muted); }
-.lp-src { font-size: var(--type-pill); color: var(--muted); margin-left: 4px; }
+.lp-src { font-size: var(--type-small); color: var(--muted); margin-left: 4px; }
 .lp-seg { display: inline-flex; gap: 3px; padding: 3px; background: var(--panel-2); border-radius: 9px; align-self: flex-start; }
-.lp-seg button { font-size: var(--type-pill); font-weight: 600; padding: 5px 12px; border-radius: 6px; color: var(--muted); }
+.lp-seg button { font-size: var(--type-small); font-weight: 600; padding: 5px 12px; border-radius: 6px; color: var(--muted); }
 .lp-seg button.on { background: var(--accent); color: var(--on-accent); }
 .lp-foot { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 4px; }
 .btn.held { opacity: .45; }
 /* On the window's own background, the primary button takes the panel's look (as Sessions' + New does). */
 /* Runs (ui/loops/core.js): the pill after a run's goal, its round view and its result. */
-.lp-pill { font: 600 var(--type-pill) var(--mono); border-radius: var(--pill-radius); padding: 3px 9px; white-space: nowrap; background: var(--panel-2); color: var(--muted); }
+.lp-pill { font: 600 var(--type-label) var(--mono); border-radius: var(--pill-radius); padding: 3px 9px; white-space: nowrap; background: var(--panel-2); color: var(--muted); }
 .lp-pill.run { background: var(--ink); color: var(--panel); }
 .lp-pill.ok { background: var(--accent); color: var(--on-accent); }
 .lp-pill.bad { background: var(--deny); color: #fff; }
 .lp-pill.wait { border: 1px dashed var(--muted); background: transparent; padding: 2px 8px; }
-.lp-mark { font: 700 var(--type-pill) var(--mono); border-radius: var(--pill-radius); padding: 1px 7px; white-space: nowrap; }
+.lp-mark { font: 700 var(--type-label) var(--mono); border-radius: var(--pill-radius); padding: 1px 7px; white-space: nowrap; }
 .lp-mark.ok { background: var(--accent); color: var(--on-accent); }
 .lp-mark.bad { background: var(--deny); color: #fff; }
 .lp-mark.run { background: var(--ink); color: var(--panel); }
 .lp-mark.wait { border: 1px dashed var(--muted); color: var(--muted); font-weight: 600; padding: 0 7px; }
 .lp-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.lp-cap { font-size: var(--type-pill); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.lp-cap { font-size: var(--type-label); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .lp-round { display: flex; align-items: center; gap: 12px; font-size: var(--type-small); padding: 6px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .lp-box .lp-cap + .lp-round { border-top: 0; }
 .lp-round.now { font-weight: 600; }
@@ -56,7 +56,7 @@ span.lp-mono { font-size: var(--type-pill); }
 .lp-rw { width: 150px; flex: none; color: var(--muted); }
 .lp-rc { display: inline-flex; gap: 8px; align-items: center; min-width: 150px; }
 .lp-rnote { flex-basis: 100%; padding-left: 102px; }
-.lp-out { font: var(--type-pill)/1.5 var(--mono); background: var(--panel-2); color: var(--ink); border-radius: 8px; padding: 8px 10px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto; }
+.lp-out { font: var(--type-small)/1.5 var(--mono); background: var(--panel-2); color: var(--ink); border-radius: 8px; padding: 8px 10px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto; }
 .lp-quiet { font-size: var(--type-small); color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
 .lp-result { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .lp-result.stop { border: 2px solid var(--deny); }
@@ -76,10 +76,10 @@ span.lp-mono { font-size: var(--type-pill); }
 .lp-tpl p { margin: 0; font-size: var(--type-small); color: var(--muted); line-height: 1.45; }
 /* The reviewer's pass, and where a stopped run got to. */
 .lp-li { font-size: var(--type-small); line-height: 1.45; display: flex; gap: 8px; align-items: baseline; }
-.lp-sev { font: 600 var(--type-pill) var(--mono); letter-spacing: .1em; text-transform: uppercase; border-radius: var(--pill-radius); padding: 1px 7px; border: 1px solid var(--line); color: var(--muted); flex: none; }
+.lp-sev { font: 600 var(--type-label) var(--mono); letter-spacing: .1em; text-transform: uppercase; border-radius: var(--pill-radius); padding: 1px 7px; border: 1px solid var(--line); color: var(--muted); flex: none; }
 .lp-sev.bad { background: var(--deny); border-color: var(--deny); color: #fff; }
 .lp-got { font-size: var(--type-small); line-height: 1.5; }
-.lp-used { font-family: var(--mono); font-size: var(--type-pill); }
+.lp-used { font-family: var(--mono); font-size: var(--type-small); }
 /* A stop's card: budgets as meters (D10), two rounds side by side (D9), the files it's about (D12). */
 .lp-bud { display: grid; grid-template-columns: 90px minmax(0, 1fr) 220px; gap: 10px; align-items: center; font-size: var(--type-small); }
 .lp-meter { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
@@ -89,7 +89,7 @@ span.lp-mono { font-size: var(--type-pill); }
 .lp-said { font-size: var(--type-small); }
 .lp-ft-wrap { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .lp-ft { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; font-size: var(--type-small); padding: 7px 10px; border-top: 1px solid var(--line); }
-.lp-ft.h { border-top: 0; font: 600 var(--type-pill) var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); background: var(--panel-2); }
+.lp-ft.h { border-top: 0; font: 600 var(--type-label) var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); background: var(--panel-2); }
 .lp-raise { display: inline-flex; gap: 6px; align-items: center; }
 .lp-raise .lp-f { width: 80px; }
 /* History folds; a loop's past runs (F16). */
@@ -100,7 +100,7 @@ span.lp-mono { font-size: var(--type-pill); }
 .lp-link { font: inherit; color: var(--ink); text-decoration: underline; padding: 0; }
 /* On the Board: a loop's chip on its session's card, and its stops in Waiting (G17). */
 .lp-chip-line { display: flex; gap: 8px; align-items: center; margin-top: 4px; min-width: 0; }
-.lp-chip, .lp-tag { display: inline-flex; align-items: center; gap: 5px; font-size: var(--type-pill); font-weight: 600; border: 1px solid var(--line); border-radius: var(--pill-radius); padding: 1px 8px; background: var(--panel-2); color: var(--ink); white-space: nowrap; line-height: 1.5; }
+.lp-chip, .lp-tag { display: inline-flex; align-items: center; gap: 5px; font-size: var(--type-label); font-weight: 600; border: 1px solid var(--line); border-radius: var(--pill-radius); padding: 1px 8px; background: var(--panel-2); color: var(--ink); white-space: nowrap; line-height: 1.5; }
 .lp-chip { padding-left: 6px; max-width: 100%; min-width: 0; }
 .lp-chip-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .lp-chip:hover { border-color: var(--muted); }
@@ -113,7 +113,7 @@ span.lp-mono { font-size: var(--type-pill); }
 /* The Loops tab: its icon and its name on one line. */
 .switch-view button[data-view="loops"] { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 /* A run's rounds as dots (ui/loops/core.js lpDots): filled = done, ringed = under way, open = still to go. */
-.lp-arow { display: flex; align-items: center; gap: 8px; font-size: var(--type-pill); min-width: 0; }
+.lp-arow { display: flex; align-items: center; gap: 8px; font-size: var(--type-small); min-width: 0; }
 .lp-arow > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .working .lp-arow { margin-top: 7px; }
 .lp-row .lp-arow > span:last-child { white-space: normal; }
@@ -136,7 +136,7 @@ span.lp-mono { font-size: var(--type-pill); }
 .lp-chat-top { display: flex; align-items: center; gap: 8px; }
 .lp-chat-goal { flex: 1; font-weight: 700; font-size: var(--type-small); min-width: 0; overflow-wrap: anywhere; }
 .lp-chat-top .btn { flex: none; }
-.lp-chat-meta { display: flex; gap: 10px; flex-wrap: wrap; font-size: var(--type-pill); color: var(--muted); }
+.lp-chat-meta { display: flex; gap: 10px; flex-wrap: wrap; font-size: var(--type-small); color: var(--muted); }
 
 /* Decisions it made: one per row, its round and who made it as tags (no stripe), Keep and Change on the right. */
 .lp-decs { gap: 0; }
@@ -157,14 +157,16 @@ span.lp-mono { font-size: var(--type-pill); }
    what's typed: a dictated goal is long and shows whole. */
 .lp-done { font-size: var(--type-small); line-height: 1.45; display: flex; gap: 10px; align-items: baseline; overflow-wrap: anywhere; }
 .lp-done .lp-lab { padding-top: 0; flex: none; }
-textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field-sizing: content; }
+/* A whole-pixel line (the scale's own), so the height typing sets (scrollHeight, whole pixels; ui/loops/clicks.js) is the
+   height the form draws: at 1.45 a 12px line was 17.4px and the box below jumped a fraction between the two (#1492). */
+textarea.lp-f.lp-grow { resize: none; line-height: var(--type-small-lh); overflow: hidden; field-sizing: content; }
 #lp-goal { min-height: 3.6em; }
 .lp-goal, .lp-run-t { overflow-wrap: anywhere; }
 /* Files outside the loop's folder, under What changed. */
 .lp-out-cap { padding-top: 8px; }
 
 /* Reversible or one-way: a decision's kind, and a decision that waits for you before it's acted on. */
-.lp-kind { font: 600 var(--type-pill) var(--mono); border-radius: var(--pill-radius); padding: 1px 7px; flex: none; white-space: nowrap; }
+.lp-kind { font: 600 var(--type-label) var(--mono); border-radius: var(--pill-radius); padding: 1px 7px; flex: none; white-space: nowrap; }
 .lp-kind.rev { border: 1px solid var(--line); color: var(--muted); }
 .lp-kind.ow { background: var(--ink); color: var(--panel); }
 .lp-ask { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
@@ -183,11 +185,11 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lp-dsum { margin-top: 4px; overflow-wrap: anywhere; }
 .lp-plan { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; }
 .lp-plan li { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; overflow-wrap: anywhere; }
-.lp-pn { flex: none; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--muted); color: var(--muted); font-size: var(--type-pill); font-weight: 600; line-height: 15px; text-align: center; margin-top: 1px; }
+.lp-pn { flex: none; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--muted); color: var(--muted); font-size: var(--type-label); font-weight: 600; line-height: 15px; text-align: center; margin-top: 1px; }
 .lp-dlimits { margin-top: 6px; }
 .lp-ddetails { margin-top: 8px; display: flex; flex-direction: column; }
 .lp-dsec { border-top: 1px solid var(--line); padding: 8px 0; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.lp-dk { font-size: var(--type-pill); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.lp-dk { font-size: var(--type-label); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .lp-dv { min-width: 0; overflow-wrap: anywhere; }
 .lp-dv > .lp-code, .lp-dv > .lp-instr, .lp-dstep + .lp-dstep, .lp-dstep > .lp-code { margin-top: 4px; }
 .lp-dedit { padding-bottom: 0; flex-direction: row; }
@@ -211,7 +213,7 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 /* ---------- Pieces of the Loops view (lpv, below): the answer row, the rules, the ask. ---------- */
 
 .lp-nc-f { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.lp-res-k { font-size: var(--type-pill); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--deny); }
+.lp-res-k { font-size: var(--type-label); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--deny); }
 .lp-fence { display: flex; flex-direction: column; gap: 5px; padding: 8px 0; border-top: 1px solid var(--line); }
 .lp-fence:first-child { border-top: 0; padding-top: 0; }
 .lp-tpl-line { flex-wrap: wrap; }
@@ -221,18 +223,18 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lp-goal { color: var(--muted); }
 .lp-goal > .mt-lk { flex: none; }
 
-.lb-nt code { font: var(--type-pill) var(--mono); }
+.lb-nt code { font: var(--type-small) var(--mono); }
 /* Its notes (ui/loops/notes.js): a note a line (its words, who and when), Edit and ×; a box to add or edit one. */
 .lb-note { display: flex; align-items: baseline; gap: 8px; line-height: 1.4; text-align: left; font: inherit; color: var(--ink); padding: 0; min-width: 0; }
-.lb-note .mt-lk { font-size: var(--type-pill); }
+.lb-note .mt-lk { font-size: var(--type-small); }
 .lb-note.edit { align-items: center; gap: 6px; }
 .lb-in { flex: 1; min-width: 0; height: 26px; font-size: var(--type-small); }
 .lb-nt { flex: 1; min-width: 0; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lb-nt q { quotes: "\201C" "\201D"; }
-.lb-from { color: var(--muted); font-size: var(--type-pill); white-space: nowrap; flex: none; }
+.lb-from { color: var(--muted); font-size: var(--type-small); white-space: nowrap; flex: none; }
 .lb-x { color: var(--muted); font-size: var(--type-body); line-height: 1; padding: 0 2px; }
 .lb-x:hover { color: var(--ink); }
-.lb-new { flex: none; display: inline-block; font: 700 var(--type-pill) var(--mono); padding: 0 6px; margin-right: 5px; border-radius: 999px; background: var(--sel); color: var(--on-sel); }
+.lb-new { flex: none; display: inline-block; font: 700 var(--type-label) var(--mono); padding: 0 6px; margin-right: 5px; border-radius: 999px; background: var(--sel); color: var(--on-sel); }
 .lb-add { flex: none; }
 .lp-seg.dim { opacity: .5; }
 
@@ -243,7 +245,7 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 /* A row's mark, name and red dot stay on one line: a long name ends in "…" rather than dropping under the mark (#758). */
 .lpv-row .dk-s1 { flex-wrap: nowrap; }
 .lpv-row .dk-s1 > .lpv-dot { flex: none; }
-.lpv-meta { color: var(--muted); font-size: var(--type-pill); }
+.lpv-meta { color: var(--muted); font-size: var(--type-small); }
 .lpv-under { margin-top: 10px; }
 .lpv .dk-ph2 .dk-hk .lp-ic { margin-right: 7px; color: var(--muted); vertical-align: -2px; }
 .lpv .dk-ph3 .lp-nofolder { margin-top: 8px; }
@@ -257,19 +259,19 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-body.lpv-decisions > .dk-decs { border-top: 0; }
 .lpv-rl, .lpv-run { display: flex; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
 .lpv-body > :first-child { border-top: 0; padding-top: 0; }
-.lpv-k { width: 96px; flex: none; font: var(--type-pill) var(--mono); color: var(--muted); padding-top: 1px; overflow-wrap: anywhere; }
+.lpv-k { width: 96px; flex: none; font: var(--type-label) var(--mono); color: var(--muted); padding-top: 1px; overflow-wrap: anywhere; }
 .lpv-rb { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--type-small); line-height: 1.45; overflow-wrap: anywhere; }
-.lpv-rb code { font: var(--type-pill) var(--mono); }
+.lpv-rb code { font: var(--type-small) var(--mono); }
 /* Steps: the run top to bottom; each step's lines a quiet word, then what happened. */
 .lpv-step .lpv-rb { gap: 8px; flex: 1; }
 /* The "now" tag on a round in Rounds; scoped to its step, since the Now tab's body and section are .lpv-now too (#973). */
 .lpv-k > .lpv-now { display: block; font-style: normal; font-weight: 700; color: var(--ink); margin-top: 2px; }
 .lpv-sl { display: flex; gap: 10px; min-width: 0; }
-.lpv-sk { width: 72px; flex: none; font-size: var(--type-pill); color: var(--muted); padding-top: 1px; }
+.lpv-sk { width: 72px; flex: none; font-size: var(--type-small); color: var(--muted); padding-top: 1px; }
 .lpv-sv { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 .lpv-sv > .lp-kind { align-self: flex-start; }
 .lpv-sv .lp-mark { vertical-align: 1px; }
-.lpv-sv > .lpv-sent-k { align-self: flex-start; font-size: var(--type-pill); font-weight: 400; color: var(--muted); }
+.lpv-sv > .lpv-sent-k { align-self: flex-start; font-size: var(--type-small); font-weight: 400; color: var(--muted); }
 .lpv-out { margin-top: 4px; max-height: 200px; }
 .lpv-said { margin-top: 4px; white-space: pre-wrap; }
 .lpv-sv .lp-show { align-self: flex-start; }
@@ -279,17 +281,17 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-acts { display: flex; align-items: center; gap: 8px; padding: 14px 0 4px; border-top: 1px solid var(--line); }
 .lpv-day { padding-top: 6px; }
 .lpv-for { padding: 0 20px 6px; }
-.lpv .dk-ask .act-card .lp-mono { font-size: var(--type-pill); }
+.lpv .dk-ask .act-card .lp-mono { font-size: var(--type-small); }
 .lpv .dk-ask .lp-f { width: 100%; box-sizing: border-box; }
 .lpv .dk-ask .lp-fix { margin-top: 10px; }
 .lpv .dk-ask .row-btns { flex-wrap: wrap; }
 
-.lpv-hint { color: var(--muted); font-size: var(--type-pill); padding-bottom: 10px; }
+.lpv-hint { color: var(--muted); font-size: var(--type-small); padding-bottom: 10px; }
 .lpv-added .lpg-note { padding: 8px 0; border-top: 1px solid var(--line); }
 .lpv-added .lb-add { margin-top: 10px; }
 
 /* Cue's rounds in the chat: one quiet divider line each (what Cue sent is on the Rounds tab). */
-.lpv-div { display: flex; align-items: center; gap: 10px; margin: 4px 0; font-size: var(--type-pill); color: var(--muted); }
+.lpv-div { display: flex; align-items: center; gap: 10px; margin: 4px 0; font-size: var(--type-small); color: var(--muted); }
 .lpv-div::before, .lpv-div::after { content: ""; height: 1px; background: var(--line); flex: 1; }
 
 /* Right (option D): "This loop", then plain small-caps heads: Waiting on you (the ask card), Finish line, Spend (bars
@@ -300,7 +302,7 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-right .lpv-rbody > * { flex: none; }
 .lpv-right .lp-nofolder { margin: 0; }
 .lpv-sec { display: flex; flex-direction: column; gap: 8px; }
-.lpv-rh { display: flex; gap: 6px; font: 700 var(--type-pill) var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.lpv-rh { display: flex; gap: 6px; font: 700 var(--type-label) var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .lpv-rh .n { color: var(--ink); font-family: var(--mono); font-weight: 600; letter-spacing: 0; }
 .lpv-rh.none .n { color: var(--muted); }
 .lpv-wait .dk-ask { margin: 0 0 8px; padding: 0; max-height: none; overflow: visible; }
@@ -309,16 +311,16 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-kk { width: 74px; flex: none; color: var(--muted); }
 .lpv-kvv { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lpv-kvv.lpv-last { display: flex; gap: 6px; }
-.lpv-kvv .lp-mono { font-size: var(--type-pill); }
+.lpv-kvv .lp-mono { font-size: var(--type-small); }
 .lpv-kvv .grow { flex: 1; }
 .lpv-out { flex: none; }
 .lpv-out { font-size: var(--type-small); }
 .lpv-txt { font-size: var(--type-small); line-height: 1.45; color: var(--muted); }
 .lpv-rcb { display: flex; align-items: center; gap: 8px; }
 .lpv-lims { display: flex; flex-direction: column; gap: 8px; }
-.lpv-lim { display: flex; align-items: center; gap: 10px; font-size: var(--type-pill); }
+.lpv-lim { display: flex; align-items: center; gap: 10px; font-size: var(--type-small); }
 .lpv-lim .lpv-kk { width: 52px; }
-.lpv-lim b { width: 84px; flex: none; text-align: right; font: var(--type-pill) var(--mono); color: var(--ink); white-space: nowrap; }
+.lpv-lim b { width: 84px; flex: none; text-align: right; font: var(--type-small) var(--mono); color: var(--ink); white-space: nowrap; }
 .lpv-bar { flex: 1; height: 6px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
 .lpv-bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
 .lpv-bar i.amb { background: var(--amber); }
@@ -329,7 +331,7 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-meta { font: var(--mg-meta); color: var(--muted); margin-bottom: 3px; }
 .lpv .dk-panel > .dk-empty, .lpv .dk-ibody > .dk-empty { padding-left: 0; padding-right: 0; }
 /* Rounds tab: what Cue sent each round, opened in place under it. */
-.lpv-rb > .lpv-sent-k { align-self: flex-start; margin-top: 4px; font-size: var(--type-pill); font-weight: 400; color: var(--muted); }
+.lpv-rb > .lpv-sent-k { align-self: flex-start; margin-top: 4px; font-size: var(--type-small); font-weight: 400; color: var(--muted); }
 .lpv-sent { margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); display: flex; flex-direction: column; gap: 6px; font-size: var(--type-small); }
 .lpv-sent .lp-out { margin: 0; max-height: 220px; overflow: auto; }
 .lpv-sent-l { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
@@ -346,11 +348,11 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lp-rec-h > * { flex: none; }
 .lp-rec-h > .lp-rec-name { flex: 0 1 auto; display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .lp-rec-h > .grow { flex: 1 1 0; }
-.lp-rec-tag { font-size: var(--type-pill); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border: 1px solid var(--line); border-radius: var(--pill-radius); padding: 1px 7px; }
-.lp-rec-open { color: var(--muted); font-size: var(--type-pill); text-decoration: none; }
+.lp-rec-tag { font-size: var(--type-small); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border: 1px solid var(--line); border-radius: var(--pill-radius); padding: 1px 7px; }
+.lp-rec-open { color: var(--muted); font-size: var(--type-small); text-decoration: none; }
 .lp-rec-open:hover { color: var(--ink); text-decoration: underline; }
 .lp-rec-b { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
-.lp-rec-live { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-family: var(--mono); font-size: var(--type-pill); color: var(--muted); }
+.lp-rec-live { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-family: var(--mono); font-size: var(--type-small); color: var(--muted); }
 .lp-rec-live b { color: var(--ink); font-weight: 700; }
 .lp-rec-live > span { display: inline-flex; align-items: center; gap: 6px; }
 .lp-rec-bar { display: inline-block; margin-left: 5px; width: 64px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
@@ -358,7 +360,7 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lp-rec-why { color: var(--muted); overflow-wrap: anywhere; }
 .lp-rec-rule { border: 0; border-top: 1px solid var(--line); margin: 2px 0; }
 .lp-kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; align-items: baseline; }
-.lp-kv-k { color: var(--muted); font-size: var(--type-pill); }
+.lp-kv-k { color: var(--muted); font-size: var(--type-small); }
 .lp-kv-v { min-width: 0; overflow-wrap: anywhere; }
 .lp-rec-goal { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
 .lp-rec-edit { display: flex; align-items: center; gap: 10px; }
@@ -367,14 +369,14 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 
 /* Cue's round messages: one thin centered line, rules either side; Output and What Cue sent unfold under it. */
 .lp-rline { margin: 6px 0; }
-.lp-rl { display: flex; align-items: center; gap: 10px; font-size: var(--type-pill); color: var(--muted); }
+.lp-rl { display: flex; align-items: center; gap: 10px; font-size: var(--type-small); color: var(--muted); }
 .lp-rl::before, .lp-rl::after { content: ""; flex: 1; height: 1px; background: var(--line); min-width: 16px; }
 .lp-rl-t { text-align: center; overflow-wrap: anywhere; max-width: 80%; }
 .lp-rl-t b { color: var(--ink); font-weight: 600; }
-.lp-rl-t code { font-family: var(--mono); font-size: var(--type-pill); }
+.lp-rl-t code { font-family: var(--mono); font-size: var(--type-small); }
 .lp-rl-lk { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
 .lp-rl-lk:hover { color: var(--ink); }
-.lp-rl-full { margin: 6px auto 0; max-width: 680px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--type-pill); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.lp-rl-full { margin: 6px auto 0; max-width: 680px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--type-small); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 
 /* Edit: the loop form as a popup over the chat. */
 .lp-pop { position: fixed; inset: 0; z-index: 60; background: rgba(30, 36, 16, .45); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
@@ -512,7 +514,7 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lpv-div .lpv-bad { color: var(--deny); font-weight: 600; }
 .lpv-div .lpv-ok { color: var(--accent); font-weight: 600; }
 /* The loop's box: ⌘↵ as a keycap beside Send. */
-.lpv-kbd { flex: none; align-self: center; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; font: var(--type-pill) var(--sans); color: var(--muted); }
+.lpv-kbd { flex: none; align-self: center; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; font: var(--type-small) var(--sans); color: var(--muted); }
 /* Your words in the loop's chat (its goal, your fixes): your bubble at the right, as in B. */
 .lpv-chat .lpv-you { margin: 10px 0 10px auto; width: fit-content; max-width: 78%; padding: 10px 14px; border-radius: 14px; background: var(--panel-2); }
 .lpv-chat .lpv-you .cv-you-text { font-size: var(--type-body); color: var(--ink); }
