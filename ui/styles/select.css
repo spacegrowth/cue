@@ -8,6 +8,8 @@
 .csel-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .csel-ch { flex: none; color: var(--muted); }
 .csel-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; display: flex; flex-direction: column; min-width: 100%; max-width: 480px; max-height: 300px; overflow-y: auto; padding: 5px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-tray); box-shadow: var(--shadow); }
+/* No room below (the form's bottom, the window's): the list opens upward (#1494, core/select.js cselPlace). */
+.csel.up .csel-pop { top: auto; bottom: calc(100% + 4px); }
 .csel-o { all: unset; display: block; padding: 6px 10px; border-radius: var(--radius-qp); font: var(--type-small)/var(--type-small-lh) var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .csel-o:hover, .csel-o:focus-visible { background: var(--panel-2); }
 .csel-o.on { background: color-mix(in srgb, var(--accent) 16%, var(--panel-2)); font-weight: 600; }

@@ -1485,3 +1485,26 @@ test("a report run's findings wrap inside a narrow This loop, long code and path
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test("Weekly's Day list opens upward when the form has no room below it, so Fri and Sat show (#1494)", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true });
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await openNewLoop(page);
+  await page.locator('[data-lp-set="every:weekly"]').click();
+  const box = page.locator('.csel:has(input[data-lp="day"])');
+  // The Day box at the form's bottom edge, as a short window leaves it.
+  await box.evaluate((e) => e.scrollIntoView({ block: "end" }));
+  await box.locator(".csel-b").click();
+  const pop = box.locator(".csel-pop");
+  await expect(pop.locator(".csel-o")).toHaveCount(7);
+  await expect(box).toHaveClass(/\bup\b/);
+  const clip = await page.locator(".lp-form-wrap").boundingBox(), p = await pop.boundingBox(), b = await box.locator(".csel-b").boundingBox();
+  expect(p.y + p.height).toBeLessThanOrEqual(b.y);
+  expect(p.y).toBeGreaterThanOrEqual(clip.y);
+  await box.locator('.csel-o[data-csel-val="6"]').click();
+  await expect(box.locator("input")).toHaveValue("6");
+  // Near the top of a tall window it still opens downward.
+  await page.setViewportSize({ width: 1280, height: 1400 });
+  await box.locator(".csel-b").click();
+  await expect(box).not.toHaveClass(/\bup\b/);
+});
