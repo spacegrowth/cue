@@ -18,6 +18,8 @@ pub(super) fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec
             Some(h) => format!("parked: {}", h.2),
             None => "parked".into(),
         },
+        // Waiting for the user's Looks right before it lands (#1483).
+        _ if crate::desk::hub::landing::try_first::waits_to_try(it) => crate::desk::hub::landing::try_first::lead_words(it),
         _ => it.state.replace('_', " "),
     };
     out.push_str(&format!("- #{} {kind}: {} | {status}", it.id, it.title));

@@ -10,6 +10,8 @@ mod finish;
 pub use finish::{first_error_lines, BusyFile, CommitWait, Finish, Ran};
 mod landing;
 pub use landing::Landing;
+mod runs;
+pub use runs::{FailedAgain, GoodRun};
 
 pub use super::copies::{CopyOn, InRepo, ItemTree, KeptTree, OnMachine, RemoteWork, StartFull};
 
@@ -300,6 +302,10 @@ pub struct DeskItem {
     /// lead_done, #337). Saved, so an install's restart keeps it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub close_on_check: bool,
+    /// You said Looks right on it before it landed (#1483), then main clashed with it and it went back to its session:
+    /// its next wait to try says "changed since you looked". Cleared by your next Looks right or Send back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub changed_since_looked: bool,
     /// Your Send back or question on it while its install was under way (#1420): (the act, your words), done once
     /// that install is over (desk/hub/landing/finish.rs `desk_back_after_install`). Saved, so an install's restart
     /// keeps it.
@@ -518,24 +524,6 @@ pub struct DeskItem {
     /// it (not shown while it's at work on a newer turn; gone when a later turn ends asking you nothing). Saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asks: Option<(String, u64)>,
-}
-
-/// A check of an open item's failed again in a later loop run (#1404, `DeskItem::failed_again`).
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct FailedAgain {
-    /// When Cue saw it (ms).
-    pub at: u64,
-    /// The run it failed in, and the check.
-    pub run: String,
-    pub check: String,
-}
-
-/// A loop run in which all of a fixed item's checks passed (#1406, `DeskItem::good_runs`).
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-pub struct GoodRun {
-    /// When Cue saw it (ms), and the run.
-    pub at: u64,
-    pub run: String,
 }
 
 /// One time item went back to be redone (#421, desk/hub/core/steps.rs): the step it was at, why (as its DONE's card keeps

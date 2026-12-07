@@ -188,7 +188,7 @@ function deskCSessions(project) {
   const ckey = `closed:${project}`, copen = deskOlderOpen.has(ckey);
   const closedGroup = closed.length ? `<div class="dkn-rule" aria-hidden="true"></div><button class="dkn-mg dkn-cg" data-desk-older="${esc(ckey)}" aria-expanded="${copen}">${DESK_C_ARROW(copen)}<b>CLOSED</b><span>· ${closed.length}</span></button>${copen ? closed.map(row).join("") : ""}` : "";
   // How many are at work, and on how many machines; how many sessions in all is on All N sessions at its foot.
-  const count = [`${working} working`, machines.length > 1 ? `${machines.length} machines` : ""].filter(Boolean).join(" · ");
+  const count = [`${working} working`, deskTryWaitWords(d), machines.length > 1 ? `${machines.length} machines` : ""].filter(Boolean).join(" · ");
   return `<nav class="dkn-side" aria-label="Sessions"><div class="dkn-head"><div class="dkn-dn">${deskKindIcon("tray")}<b>${esc(deskName(d))}</b><button class="dkn-gear" data-desk-c-gear="${esc(project)}" aria-label="Desk settings for ${esc(deskName(d))}">${DESK_C_GEAR}</button></div><div class="dkn-cnt">${esc(count)}</div></div>${lead}<div class="dkn-rule" aria-hidden="true"></div><div class="dkn-list" data-scroll-key="desk-n-sessions:${esc(project)}">${groups}${closedGroup}</div><div class="dkn-foot"><button class="dkn-alls" data-desk2b-sessions aria-label="All ${mine.length + (leadS ? 1 : 0)} sessions">All<span class="dkn-w"> ${mine.length + (leadS ? 1 : 0)} sessions</span> ›</button></div></nav>`;
 }
 
@@ -256,7 +256,7 @@ if (typeof document !== "undefined") {
  *  it (b2.js deskB2At). */
 function deskCAt(i) {
   const at = deskProgAt(i);
-  if (i.state === "to_check") return 5;
+  if (deskToCheck(i)) return 5;
   if (deskFinishing(i)) return Math.max(at, 4);
   return i.state === "working" ? Math.max(at, 1) : at;
 }
@@ -368,8 +368,8 @@ function deskCFinShort(i) {
 function deskCShort(i) {
   const amber = (t) => [t, "amber"];
   if (i.state !== "done" && deskCircleOf(i)) return amber("Stuck in a circle");
-  if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && i.state !== "to_check") return [deskFeatBar(i), ""];
-  if (i.state === "to_check") return [deskInstallWait(i) ? "Waiting for install" : "Not on main yet", ""];
+  if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && !deskToCheck(i)) return [deskFeatBar(i), ""];
+  if (deskToCheck(i)) return [deskTrying(i) ? "Ready to try" : deskInstallWait(i) ? "Waiting for install" : "Not on main yet", ""];
   if (i.state === "done") return [deskB2Status(i)[0], ""];
   if (i.state === "held") return ["Parked", ""];
   if (i.state === "paused") return [deskPausedWithDesk(i) ? "Paused with the Desk" : "Paused", ""];
@@ -412,7 +412,9 @@ function deskCSays(i) {
   const short = i.state === "working" && !i.waiting ? deskCShort(i)[0] : "";
   if (/^Quiet\b/.test(short)) return [`${short}: its session is back at its prompt; open its chat to nudge it`, ""];
   // A big feature at work or waiting (#282): how many of its pieces are done, and its thin bar; its pieces are on its page.
-  if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && i.state !== "to_check" && i.state !== "needs_you") return [deskFeatBar(i), ""];
+  if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && !deskToCheck(i) && i.state !== "needs_you") return [deskFeatBar(i), ""];
+  // To try before it lands (#1483): when its row's tag (deskCWay) already names the same way, the line doesn't say it twice.
+  if (deskTrying(i)) return [esc(deskTryLine(i, !!deskCWay(i) && deskWayName(i) === (i.finish?.way || i.way))), ""];
   const st = deskCWhy(i) || deskB2Status(i)[0];
   const moving = !deskItemNow(i) && (i.state === "working" && !i.waiting && !i.remote?.wait && !(i.remote?.quiet_since > 0) && !deskBusyUnseen(i)) || deskFinishing(i);
   return [st, moving ? DESK_C_NEXT[deskCAt(i)] || "" : ""];
@@ -423,7 +425,7 @@ const deskCNowWords = (i) => (i.state === "working" && !i.waiting && !deskItemNo
 /** A row's sentence under its title (#810 option B, #896; the Desk's only look, no Now column): where it stands and what's next, in full; what it asks in the asking
  *  colour; Done · Undo right after you press the row's ✓ (deskCOk). */
 function deskCLine(i) {
-  const check = i.state === "to_check" && !deskInstallWait(i) && !deskUncommitted(i);
+  const check = deskToCheck(i) && !deskInstallWait(i) && !deskUncommitted(i);
   if (check && deskLooksSoon.has(i.id)) return `<div class="dkn-fl"><span class="dk-soon">Done · <button class="dk-undo-c" data-desk-act="looks_undo" data-id="${esc(i.id)}">Undo</button></span></div>`;
   const [st, next] = deskCSays(i);
   const look = i.state === "needs_you" ? "ask" : check ? "ok" : deskCShort(i)[1];
@@ -440,7 +442,7 @@ function deskCLine(i) {
 /** A row's ✓ cell (#915): its own column right of the strip, so every row's ✓ sits in one spot however
  *  long the sentence is; empty on rows not ready to check, and while Done · Undo shows. */
 function deskCOk(i) {
-  const check = i.state === "to_check" && !deskInstallWait(i) && !deskUncommitted(i) && !deskLooksSoon.has(i.id);
+  const check = deskToCheck(i) && !deskInstallWait(i) && !deskUncommitted(i) && !deskLooksSoon.has(i.id);
   return `<div class="dkn-okc">${check ? `<button class="dk-ok" data-desk-act="looks_right" data-id="${esc(i.id)}" aria-label="Looks right"></button>` : ""}</div>`;
 }
 /** One item in the card: its title, its sentence, then its kind, number, who has it and where it runs; then its strip.
@@ -448,7 +450,7 @@ function deskCOk(i) {
 function deskCRow(i) {
   // Lit while its page is open, or its holder's chat (that session's chat is the item's chat).
   const o = deskOpen, on = (o?.kind === "item" && deskIdIs(i, o.id)) || ((o?.kind === "chat" || o?.kind === "holder") && !!o.sid && deskHolderSid(i) === o.sid);
-  return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${(i.state === "to_check" && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${deskCSub(i)}</span></div><div class="dkn-pl">${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}</div>`;
+  return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${deskCSub(i)}</span></div><div class="dkn-pl">${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}</div>`;
 }
 /** A row's ⋯ (#839): Start now, Park, Pause or Resume (#982) and Drop (page.js deskRowMoreItems), without opening the item. Shown as you point
  *  at the row and on the open one (desk-c.css .dkn-rwrap); "" when nothing fits. */
@@ -622,7 +624,7 @@ document.addEventListener("scroll", (e) => { if (e.target?.dataset?.dknList) des
  *  they were in Waiting on you till you open something else (#791), rather than jump up to Working under you. */
 const deskCStay = new Map();
 /** Whether item `i` is in Waiting on you only because you just sent it back. */
-const deskCStays = (i) => deskCStay.has(i.id) && i.state !== "to_check" && i.state !== "needs_you";
+const deskCStays = (i) => deskCStay.has(i.id) && !deskToCheck(i) && i.state !== "needs_you";
 /** Waiting on you's order as it was last drawn. */
 let deskCWaitOrder = [];
 /** Rows you just said Looks right to stay where they were while "Done · Undo" shows and they fold shut, and rows you
@@ -805,7 +807,11 @@ function deskCWaitBands(d, s) {
   const hf = deskHeldFirst(aw, waits, deskCRow, ask?.one_way && leadAsk ? [[ask.created_ms || 0, leadAsk]] : []);
   const blockedN = (aw.n || 0) + (ask ? 1 : 0) + (waits.length - hf.rest.length);
   const blocked = deskCBand("blocked", "BLOCKED ON YOU", [], (ask?.one_way ? "" : leadAsk) + (aw.more || ""), blockedN, hf.html);
-  const you = deskCBand("you", "WAITING ON YOU", hf.rest, "", hf.rest.filter((i) => !heldIds.has(i.id)).length);
+  // Items to try before they land (#1483) under a label of their own at Waiting on you's end, so "on main, check it"
+  // and "not on main yet, try it" don't read as one: a label inside the list, not a list of its own.
+  const tries = hf.rest.filter(deskTrying), checks = hf.rest.filter((i) => !deskTrying(i)), tryRowsHtml = tries.map(deskCRow).join("");
+  const tryHtml = tries.length ? `<div class="dkn-sub-h" data-dkn-sub="try"><b>NOT ON MAIN YET</b><em>try it · Looks right lands it</em></div>${tryRowsHtml}` : "";
+  const you = deskCBand("you", "WAITING ON YOU", checks, tryHtml, hf.rest.filter((i) => !heldIds.has(i.id)).length);
   return { blocked, you };
 }
 

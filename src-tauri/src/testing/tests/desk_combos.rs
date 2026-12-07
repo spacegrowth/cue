@@ -57,6 +57,8 @@ struct Row {
     /// When it's sent to GitHub: "ask" (the usual; these rows have no remote, so nothing is sent), "after" (right
     /// away) or "passed" (once its steps after landing pass, #1457), the last two against a bare `origin`.
     push: &'static str,
+    /// When you check (#1483): before it lands (true; its Desk's own way says so), or once it's finished.
+    first: bool,
 }
 
 /// The Desk's branch for finished work, in the rows that have one.
@@ -80,6 +82,9 @@ fn story(row: Row) {
     // Its holder's work, in its own copy, and its DONE.
     let copy = done_in_copy(&w, row, &dir, &project, &id, &h);
     answer_says(&item(&w, &project, "Header jumps"), row);
+    if row.first {
+        waits_then_yes(&w, row, &dir, &project, &id, line, &after);
+    }
 
     // Checked, and landed as one commit on its line, never on main when that's another branch.
     let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
@@ -106,15 +111,33 @@ fn story(row: Row) {
         nothing_of_cues_own(&w, &project, &fake, row);
     }
 
-    // Looks right closes it.
-    w.hub().desk_looks_right(&id).unwrap_or_else(|e| panic!("{row:?}: Looks right refused: {e}"));
-    w.settle();
+    // Looks right closes it; checked before it landed, it closed by itself once its steps after passed.
+    if !row.first {
+        w.hub().desk_looks_right(&id).unwrap_or_else(|e| panic!("{row:?}: Looks right refused: {e}"));
+        w.settle();
+    }
     let it = item(&w, &project, "Header jumps");
     assert_eq!(it["state"], "done", "{row:?}: {it}");
     assert!(!Path::new(&copy).exists(), "{row:?}: its copy is gone");
     if !row.onto.is_empty() {
         assert_eq!(git(&dir, &["rev-parse", "main"]), main, "{row:?}: main untouched to the end");
     }
+}
+
+/// A row that checks before it lands (#1483): checked, it waits on its copy for your Looks right, its line and its
+/// steps after landing untouched and its copy not counted against items at once; your Looks right then lands it.
+fn waits_then_yes(w: &World, row: Row, dir: &Path, project: &str, id: &str, line: &str, after: &str) {
+    let it = item(w, project, "Header jumps");
+    assert_eq!((it["state"].as_str(), it["finish"]["step"].as_str()), (Some("finishing"), Some("try")), "{row:?}: waits for you to try it: {it}");
+    assert!(it["tree"]["path"].is_string(), "{row:?}: its copy is kept: {it}");
+    assert_ne!(git(dir, &["log", "-1", "--format=%s", line]).trim(), format!("Header jumps (#{id})"), "{row:?}: not on {line} yet");
+    assert_eq!(std::fs::read_to_string(after).unwrap_or_default(), "", "{row:?}: nothing ran after landing yet");
+    w.hub().desk_looks_right(id).unwrap_or_else(|e| panic!("{row:?}: Looks right refused: {e}"));
+    for _ in 0..3 {
+        w.advance(2000);
+        tick(w);
+    }
+    w.settle();
 }
 
 /// A bare repository as `dir`'s origin, main pushed to it as it is now: where a pushing row sends its work.
@@ -131,6 +154,9 @@ fn lands_of(row: Row, checked: &str, after: &str) -> Value {
     let mut lands = json!({ "where": "copy", "how": "squash", "onto": row.onto });
     lands["check"] = if row.check { json!("command") } else { json!("none") };
     lands["push"] = json!(row.push);
+    if row.first {
+        lands["way_check_first"] = json!(true);
+    }
     if row.check {
         lands["check_steps"] = json!([format!("[Check] echo c >> {checked}")]);
     }
@@ -240,7 +266,8 @@ fn after_landing(w: &World, fake: &Fake, project: &str, row: Row, after: &str) {
         After::BatchApp => batch_then_app(w, fake, project, row, after, &it),
     }
     let it = item(w, project, "Header jumps");
-    assert_eq!(it["state"], "to_check", "{row:?}: {it}");
+    // Checked before it landed (#1483): there's no second check, it's done.
+    assert_eq!(it["state"], if row.first { "done" } else { "to_check" }, "{row:?}: {it}");
     if !row.onto.is_empty() {
         assert_eq!(it["committed_on"], row.onto, "{row:?}: {it}");
     }
@@ -329,6 +356,7 @@ fn answer_says(it: &Value, row: Row) {
     assert_eq!((a["where"].as_str(), a["how"].as_str()), (Some("copy"), Some("squash")), "{row:?}: {a}");
     assert_eq!(a["onto"].as_str().unwrap_or(""), row.onto, "{row:?}: its line: {a}");
     assert_eq!(a["check"] == "steps", row.check, "{row:?}: its check: {a}");
+    assert_eq!(a["check_first"].as_bool().unwrap_or(false), row.first, "{row:?}: when you check: {a}");
     let after: Vec<&str> = a["after_steps"].as_array().map(|s| s.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     let want: &[&str] = match row.after {
         After::Nothing => &[],
@@ -363,7 +391,7 @@ fn begun(row: Row) -> (World, Arc<Fake>, String, String) {
 /// batch runs the steps its answer at DONE has, in the batch, and its page still says so.
 #[test]
 fn steps_changed_while_it_waits_in_its_batch_leave_it_as_it_was() {
-    let row = Row { source: Source::Other, onto: "", check: false, after: After::Batch, commits: false, push: "ask" };
+    let row = Row { source: Source::Other, onto: "", check: false, after: After::Batch, commits: false, push: "ask", first: false };
     let (w, _, project, after) = begun(row);
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["finish"]["step"].as_str(), it["finish"]["steps_wait"].as_bool()), (Some("queued"), Some(true)), "waits in the batch: {it}");
@@ -386,7 +414,7 @@ fn steps_changed_while_it_waits_in_its_batch_leave_it_as_it_was() {
 /// docs/reviews/desk-settings-review.md).
 #[test]
 fn the_apps_install_changed_off_while_it_waits_still_installs_it() {
-    let row = Row { source: Source::Cue, onto: "", check: false, after: After::App, commits: false, push: "ask" };
+    let row = Row { source: Source::Cue, onto: "", check: false, after: After::App, commits: false, push: "ask", first: false };
     let (w, fake, project, _) = begun(row);
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["state"].as_str(), it["finish"]["step"].as_str()), (Some("finishing"), Some("queued")), "waits for the app's install: {it}");
@@ -405,7 +433,7 @@ fn the_apps_install_changed_off_while_it_waits_still_installs_it() {
 /// own step and then the app's build, install and restart, without waiting for the half hour.
 #[test]
 fn install_now_on_cues_own_batch_runs_its_steps_then_the_apps() {
-    let row = Row { source: Source::Cue, onto: "", check: false, after: After::BatchApp, commits: false, push: "ask" };
+    let row = Row { source: Source::Cue, onto: "", check: false, after: After::BatchApp, commits: false, push: "ask", first: false };
     let (w, fake, project, after) = begun(row);
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["finish"]["step"].as_str(), it["finish"]["steps_wait"].as_bool()), (Some("queued"), Some(true)), "waits in the batch: {it}");
@@ -428,7 +456,7 @@ fn install_now_on_cues_own_batch_runs_its_steps_then_the_apps() {
 /// and why, and the item lands as the rest of the setting says: nothing after it, nothing of Cue's own.
 #[test]
 fn other_main_cues_install_saved_says_it_cant_run_and_lands_without_it() {
-    let row = Row { source: Source::Other, onto: "", check: false, after: After::Nothing, commits: false, push: "ask" };
+    let row = Row { source: Source::Other, onto: "", check: false, after: After::Nothing, commits: false, push: "ask", first: false };
     let w = World::new();
     let fake = Arc::new(Fake::default());
     w.hub().desk_set_installer(fake.clone());
@@ -469,11 +497,11 @@ fn other_main_cues_install_saved_says_it_cant_run_and_lands_without_it() {
 
 /// One test per row, named after it.
 macro_rules! rows {
-    ($($name:ident: $source:ident, $onto:expr, $check:expr, $after:ident, $commits:expr, $push:expr;)*) => {
+    ($($name:ident: $source:ident, $onto:expr, $check:expr, $after:ident, $commits:expr, $push:expr $(, $first:expr)?;)*) => {
         $(
             #[test]
             fn $name() {
-                story(Row { source: Source::$source, onto: $onto, check: $check, after: After::$after, commits: $commits, push: $push });
+                story(Row { source: Source::$source, onto: $onto, check: $check, after: After::$after, commits: $commits, push: $push, first: false $(|| $first)? });
             }
         )*
     };
@@ -513,4 +541,13 @@ rows! {
     other_branch_each_pushed_once_passed: Other, BRANCH, false, Each, false, "passed";
     cue_main_each_pushed_once_passed: Cue,   "",     false, Each,    false, "passed";
     cue_branch_nothing_pushed:        Cue,   BRANCH, false, Nothing, false, "after";
+}
+
+// When you check: before it lands (#1483), on the Desk's own way. The last column says so.
+rows! {
+    other_main_check_each_tried_first:    Other, "",     true,  Each,    false, "ask", true;
+    other_main_check_nothing_tried_first: Other, "",     true,  Nothing, false, "ask", true;
+    other_branch_check_nothing_tried_first: Other, BRANCH, true, Nothing, false, "ask", true;
+    other_main_each_pushed_once_passed_tried_first: Other, "", true, Each, false, "passed", true;
+    cue_main_check_app_tried_first:       Cue,   "",     true,  App,     false, "ask", true;
 }

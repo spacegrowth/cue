@@ -19,7 +19,7 @@ fn a_desk_with_no_other_way_has_its_own_as_the_default_and_lands_as_before() {
     assert_eq!((l.ways.len(), l.way_name.as_str(), l.way_default.as_str(), l.many_ways()), (0, "Standard", "Standard", false));
     assert_eq!(l.for_way(""), l, "no way picked");
     assert_eq!(l.for_way("Gone"), l, "a name it never had");
-    assert_eq!(l.to_json()["ways"], json!([{ "name": "Standard", "when": "", "check_steps": ["npm test"], "after_steps": [], "base": true }]));
+    assert_eq!(l.to_json()["ways"], json!([{ "name": "Standard", "when": "", "check_steps": ["npm test"], "after_steps": [], "check_first": false, "base": true }]));
     assert_eq!(l.to_json()["way_default"], json!("Standard"));
     assert_eq!(lead_line(&l), "", "the lead's block says nothing of ways");
     assert_eq!(landed_by(&c, "p", ""), None, "nothing kept on a landed item");
@@ -64,9 +64,9 @@ fn the_window_reads_every_way_the_desks_own_first() {
     assert_eq!(
         l.to_json()["ways"],
         json!([
-            { "name": "Standard", "when": "", "check_steps": ["npm test"], "after_steps": ["make deploy"], "base": true },
-            { "name": "Quick", "when": "docs and notes only", "check_steps": [], "after_steps": [], "base": false },
-            { "name": "Full", "when": "", "check_steps": ["npm test", "npm run e2e"], "after_steps": ["make deploy"], "base": false },
+            { "name": "Standard", "when": "", "check_steps": ["npm test"], "after_steps": ["make deploy"], "check_first": false, "base": true },
+            { "name": "Quick", "when": "docs and notes only", "check_steps": [], "after_steps": [], "check_first": false, "base": false },
+            { "name": "Full", "when": "", "check_steps": ["npm test", "npm run e2e"], "after_steps": ["make deploy"], "check_first": false, "base": false },
         ])
     );
 }
@@ -153,7 +153,7 @@ fn the_lead_reads_the_ways_and_names_one_as_it_is_spelled() {
 #[test]
 fn a_proposed_way_says_itself_plainly_and_saves_nothing() {
     let c = two_ways();
-    let ch = |name: &str, what: &str, before: &[&str], after: &[&str]| Change { name: name.into(), what: what.into(), when: "small fixes".into(), before: before.iter().map(|s| s.to_string()).collect(), after: after.iter().map(|s| s.to_string()).collect() };
+    let ch = |name: &str, what: &str, before: &[&str], after: &[&str]| Change { name: name.into(), what: what.into(), when: "small fixes".into(), before: before.iter().map(|s| s.to_string()).collect(), after: after.iter().map(|s| s.to_string()).collect(), check_first: false };
     let (set, words) = propose(&json!({}), "p", Place::Repo, &ch("Quick", "add", &[], &[])).unwrap();
     assert_eq!(words, "add a way to land \"Quick\" (before: nothing · after: nothing)");
     assert_eq!(set, json!({ "ways": [{ "name": "Quick", "when": "small fixes", "check_steps": [], "after_steps": [] }], "way_default": "" }));
@@ -193,7 +193,7 @@ fn the_leads_lines_for_ways_are_read() {
         other => panic!("not read: {text}: {other:?}"),
     };
     let (ch, why) = way("LANDS: way Quick -> add | when: docs and notes only | before: npm test | tail -5 ;; cd web; make lint | after: make docs | why: the user asked");
-    assert_eq!(ch, Change { name: "Quick".into(), what: "add".into(), when: "docs and notes only".into(), before: vec!["npm test | tail -5".into(), "cd web; make lint".into()], after: vec!["make docs".into()] });
+    assert_eq!(ch, Change { name: "Quick".into(), what: "add".into(), when: "docs and notes only".into(), before: vec!["npm test | tail -5".into(), "cd web; make lint".into()], after: vec!["make docs".into()], check_first: false });
     assert_eq!(why, "the user asked");
     let (ch, why) = way("LANDS: way \"Quick\" -> Add | why: they want a light one | when: small fixes | before: nothing");
     assert_eq!((ch.name.as_str(), ch.what.as_str(), ch.when.as_str(), ch.before.len(), ch.after.len(), why.as_str()), ("Quick", "add", "small fixes", 0, 0, "they want a light one"));
@@ -205,4 +205,120 @@ fn the_leads_lines_for_ways_are_read() {
     // An item filed on a way.
     assert!(matches!(&lines("ITEM: task | Fix the readme | done when: it reads right | way: Quick")[..], [Line::Item { title, way, .. }] if title == "Fix the readme" && way == "Quick"));
     assert!(matches!(&lines("ITEM: task | Way finding in the list")[..], [Line::Item { title, way, .. }] if title == "Way finding in the list" && way.is_empty()), "a title that starts with the word");
+}
+
+// When you check (#1483): once it's finished (as always) or before it lands, on each way, the Desk's own too.
+
+fn try_first() -> Value {
+    config(json!({ "check": "command", "check_steps": ["npm test"],
+        "ways": [{ "name": "Try first", "check_steps": ["npm run build"], "after_steps": ["make deploy"], "check_first": true }, { "name": "Quick" }] }))
+}
+
+#[test]
+fn when_you_check_is_read_and_saved_on_each_way() {
+    let l = of_in(&try_first(), "p", Place::Repo);
+    assert_eq!(l.ways.iter().map(|w| (w.name.as_str(), w.check_first)).collect::<Vec<_>>(), [("Try first", true), ("Quick", false)], "missing: once it's finished");
+    assert!(!l.check_first, "the Desk's own: once it's finished unless saved");
+    assert!(l.for_way("try first").check_first && !l.for_way("Quick").check_first && !l.for_way("").check_first, "an item lands by its way's");
+    let ways = &l.to_json()["ways"];
+    assert_eq!([&ways[0]["check_first"], &ways[1]["check_first"], &ways[2]["check_first"]], [&json!(false), &json!(true), &json!(false)], "the window reads it on each");
+    // What the window sends back is saved as it was, left out where it's false.
+    let saved = to_save(&l.to_json(), None, Place::Repo).unwrap();
+    let want = json!([{ "name": "Try first", "when": "", "check_steps": ["npm run build"], "after_steps": ["make deploy"], "check_first": true }, { "name": "Quick", "when": "", "check_steps": [], "after_steps": [] }]);
+    assert_eq!(saved, vec![("ways", want)]);
+    // Config keeps it, and only as true or false.
+    let ok = json!({ "p": { "way_check_first": true, "ways": [{ "name": "Try first", "check_first": true }] } });
+    assert_eq!(lands::checked(&ok).unwrap(), ok);
+    assert!(lands::checked(&json!({ "p": { "way_check_first": "yes" } })).is_err());
+}
+
+#[test]
+fn when_you_check_on_the_desks_own_way_is_kept_like_its_name() {
+    let mut c = try_first();
+    c["project"]["lands"]["p"]["way_check_first"] = json!(true);
+    let l = of_in(&c, "p", Place::Repo);
+    assert!(l.check_first && l.for_way("").check_first && l.for_way("Standard").check_first && !l.for_way("Quick").check_first);
+    // In `set` as the part's choice key, as every other row is; on its entry in the list as true or false.
+    assert_eq!((&l.to_json()["check_first"], &l.to_json()["ways"][0]["check_first"]), (&json!("before"), &json!(true)));
+    assert_eq!(of_in(&try_first(), "p", Place::Repo).to_json()["check_first"], json!("finished"));
+    assert!(to_save(&l.to_json(), None, Place::Repo).unwrap().contains(&("way_check_first", json!(true))), "round trip");
+    let mut set = l.to_json();
+    set.as_object_mut().unwrap().remove("ways");
+    assert!(to_save(&set, None, Place::Repo).unwrap().contains(&("way_check_first", json!(true))), "the part's key alone, as `set` sends it");
+    set["check_first"] = json!("finished");
+    assert!(!to_save(&set, Some(&json!({ "way_check_first": true })), Place::Repo).unwrap().contains(&("way_check_first", json!(true))));
+    // A save from a screen that doesn't send it keeps what's saved; one that does sets it.
+    let was = json!({ "way_check_first": true });
+    let save = |v: Value, was: Option<&Value>| to_save(&v, was, Place::Repo).unwrap();
+    assert_eq!(save(json!({ "check": "none" }), Some(&was)), vec![("way_check_first", json!(true))]);
+    assert!(save(json!({ "way_check_first": false }), Some(&was)).is_empty(), "false is left out");
+    assert!(save(json!({ "ways": [{ "name": "Standard", "base": true, "check_first": false }] }), Some(&was)).is_empty(), "its entry in the list");
+    assert_eq!(save(json!({ "ways": [{ "name": "Standard", "base": true, "check_first": true }] }), None), vec![("way_check_first", json!(true))]);
+    assert_eq!(save(json!({ "check_first": "before" }), None), vec![("way_check_first", json!(true))], "the part's own key");
+    assert_eq!(save(json!({ "check_first": true }), None), vec![("way_check_first", json!(true))], "or as true or false");
+    assert!(save(json!({ "check_first": "finished" }), Some(&was)).is_empty());
+    assert!(save(json!({}), None).is_empty());
+}
+
+#[test]
+fn the_lead_reads_and_proposes_when_you_check() {
+    let c = try_first();
+    let line = lead_line(&of_in(&c, "p", Place::Repo));
+    assert!(line.contains("\n- Try first: before: npm run build · after: make deploy · you check: before it lands\n"), "{line}");
+    assert!(line.contains("\n- Quick: before: nothing · after: nothing\n") && line.contains("-> check before it lands"), "{line}");
+    // The Desk's own checked before it lands is said, though it's the only way.
+    let own = config(json!({ "way_check_first": true }));
+    assert!(lead_line(&of_in(&own, "p", Place::Repo)).contains("\n- Standard (default): the check and after landing above · you check: before it lands\n"));
+    let ch = |name: &str, what: &str| Change { name: name.into(), what: what.into(), ..Change::default() };
+    let (set, words) = propose(&c, "p", Place::Repo, &ch("quick", "check before it lands")).unwrap();
+    assert_eq!((words.as_str(), &set["ways"][1]["check_first"]), ("make \"Quick\" wait for your Looks right before it lands", &json!(true)));
+    assert_eq!((&set["ways"][0]["check_first"], &set["check_steps"]), (&json!(true), &json!(["npm test"])), "the rest as saved");
+    assert!(to_save(&set, None, Place::Repo).is_ok(), "what's asked can be saved on a yes");
+    let (set, words) = propose(&c, "p", Place::Repo, &ch("Try first", "check once finished")).unwrap();
+    assert_eq!((words.as_str(), set["ways"][0].get("check_first")), ("make \"Try first\" land once it's finished, then wait for your check", None));
+    // The Desk's own: said even when false, so a yes doesn't keep what was saved.
+    let (set, words) = propose(&c, "p", Place::Repo, &ch("standard", "check before it lands")).unwrap();
+    assert_eq!((words.as_str(), &set["way_check_first"]), ("make \"Standard\" wait for your Looks right before it lands", &json!(true)));
+    let (set, _) = propose(&own, "p", Place::Repo, &ch("Standard", "check once finished")).unwrap();
+    assert!(to_save(&set, Some(&json!({ "way_check_first": true })), Place::Repo).unwrap().is_empty());
+    assert_eq!(lands::propose(&own, "p", Place::Repo, "check_first", "finished", &[]).map(|(s, _)| s["way_check_first"].clone()), Ok(json!(false)), "by the part's name");
+    // A way added with it.
+    let (set, words) = propose(&c, "p", Place::Repo, &Change { check_first: true, ..ch("Careful", "add") }).unwrap();
+    assert_eq!((words.as_str(), &set["ways"][2]["check_first"]), ("add a way to land \"Careful\" (before: nothing · after: nothing · you check: before it lands)", &json!(true)));
+    assert!(propose(&c, "p", Place::Repo, &ch("Gone", "check before it lands")).unwrap_err().contains("isn't one of this Desk's ways"));
+    assert!(propose(&c, "p", Place::Repo, &ch("Quick", "check sometimes")).unwrap_err().contains("isn't when you check"));
+}
+
+#[test]
+fn the_leads_lines_say_when_you_check() {
+    use crate::desk::parse::lines;
+    let way = |text: &str| match &lines(text)[..] {
+        [Line::LandsWay { change, .. }] => change.clone(),
+        other => panic!("not read: {text}: {other:?}"),
+    };
+    let ch = way("LANDS: way Try first -> add | when: screen changes | before: npm run build | after: make deploy | you check: before it lands | why: the user asked");
+    assert_eq!(ch, Change { name: "Try first".into(), what: "add".into(), when: "screen changes".into(), before: vec!["npm run build".into()], after: vec!["make deploy".into()], check_first: true });
+    assert!(way("LANDS: way Try first -> add | you check: before").check_first);
+    assert!(!way("LANDS: way Try first -> add | you check: once it's finished").check_first);
+    assert!(!way("LANDS: way Try first -> add | before: npm test").check_first, "left out: once it's finished");
+    let ch = way("LANDS: way Standard -> check before it lands | why: try it first");
+    assert_eq!((ch.name.as_str(), ch.what.as_str()), ("Standard", "check before it lands"));
+    assert_eq!(way("LANDS: way \"Try first\" -> Check once finished").what, "check once finished");
+    assert_eq!([check_first_said("Before it lands."), check_first_said("once it’s finished"), check_first_said("check after"), check_first_said("soon")], [Some(true), Some(false), Some(false), None]);
+}
+
+#[test]
+fn an_items_landing_answer_carries_when_you_check() {
+    use crate::desk::hub::answer::{lands_of, words};
+    use crate::desk::Landing;
+    let l = of_in(&try_first(), "p", Place::Repo).for_way("Try first");
+    let a = Landing { desk: "p".into(), place: "repo".into(), at: "copy".into(), how: "squash".into(), way: "Try first".into(), check: "steps".into(), check_steps: l.check_steps.clone(), after_steps: l.after_steps.clone(), after_when: "each".into(), push: "ask".into(), check_first: l.check_first, ..Landing::default() };
+    assert!(lands_of(&a).check_first);
+    assert!(words(&a).contains("you check it before it lands"), "{}", words(&a));
+    assert_eq!(serde_json::to_value(&a).unwrap()["check_first"], json!(true));
+    let off = Landing { check_first: false, ..a.clone() };
+    assert!(serde_json::to_value(&off).unwrap().get("check_first").is_none(), "left out when false");
+    assert!(!words(&off).contains("you check it"));
+    let old: Landing = serde_json::from_value(json!({ "desk": "p", "place": "repo", "where": "copy", "how": "squash", "check": "off", "after_when": "each", "push": "ask" })).unwrap();
+    assert!(!old.check_first, "an answer kept before it: once it's finished");
 }

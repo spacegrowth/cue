@@ -33,7 +33,7 @@ function deskBoxItem(d, o, lead, ph) {
   }
   // No live holder: to the lead, in a box of its own (B2 shows the lead's box beside this page: never one draft for two).
   else if (it?.kept) { to = { project: d.project, kept: o.id }; ({ pre, ph } = deskToLine(lead, null)); }
-  else if (it && hs && sessionOf(hs) && !["to_check", "done", "queued", "new", "dropped"].includes(it.state)) {
+  else if (it && hs && sessionOf(hs) && !deskToCheck(it) && !["done", "queued", "new", "dropped"].includes(it.state)) {
     to = it.holder.kind === "crew" ? { project: d.project, sid: hs, mate: it.holder.name, item: it.id } : { project: d.project, sid: hs, item: it.id };
     // Its chat is its holder's (#744), and this goes to it: the suggested reply is that session's.
     sugItem = hs;
@@ -44,9 +44,9 @@ function deskBoxItem(d, o, lead, ph) {
   // Nobody holds it yet (#1260): kept on it, waiting, for the session that takes it; the empty box says so.
   else if (deskKeepsYours(it)) return { to, pre: ["To whoever takes it", `#${it.id}`], ph, sugItem, hint: DESK_NO_SESS_PH };
   else {
-    ({ pre, ph } = deskToLine(it?.state === "to_check" && it.holder ? it.holder.name : lead, it));
+    ({ pre, ph } = deskToLine(deskToCheck(it) && it.holder ? it.holder.name : lead, it));
     // Ready to check, it goes back to its holder: that session's suggested reply.
-    if (it?.state === "to_check" && hs && sessionOf(hs)) sugItem = hs;
+    if (deskToCheck(it) && hs && sessionOf(hs)) sugItem = hs;
   }
   return { to, pre, ph, sugItem };
 }
@@ -227,7 +227,7 @@ function deskRightChat(d, taskApprovals) {
   const working = deskWorkingFor(d), atWork = deskAtWorkItems(d).length;
   // At the quiet line's right end (#1030), leaving its start to the model, context and cache. Its count is Items'
   // Working's (#1444).
-  const meta = ["The Desk lead", `${open} ${open === 1 ? "item" : "items"}`, atWork ? `${atWork} working` : ""].filter(Boolean).join(" · ");
+  const meta = ["The Desk lead", `${open} ${open === 1 ? "item" : "items"}`, atWork ? `${atWork} working` : "", deskTryWaitWords(d)].filter(Boolean).join(" · ");
   // What Items' WAITING ON YOU holds (questions, then what's ready to check), so the strip matches it.
   const waits = (({ asks, check }) => deskWaitSorted([...asks, ...check]))(deskGroups(d.project, taskApprovals));
   // Its agents and crew on the box, as every chat has them (agents.js boardAgents, #1285); not while Agents or Scripts lists them.

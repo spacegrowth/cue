@@ -37,6 +37,10 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
         let n = to.parse::<u64>().ok().map(Value::from).and_then(|v| crew_number(key, &v)).ok_or(format!("{} is a number, {lo} to {hi}", label.to_lowercase()))?;
         set[*key] = json!(n);
         format!("{} → {n}", label.to_lowercase())
+    } else if part == "check first" || part == "when you check" {
+        // When you check is each way's (#1483): here, the Desk's own, as `LANDS: way <its name> -> check <to>` says it.
+        let ch = crate::desk::ways::Change { name: of_in(c, project, place).way_name, what: format!("check {to}"), ..Default::default() };
+        return crate::desk::ways::propose(c, project, place, &ch);
     } else {
         let p = PARTS.iter().find(|p| p.key.replace('_', " ") == part)
             .ok_or(format!("{part} isn't a part: where, how, check, after, after when, push, tests, waits, at once, crew split, crew back, crew review, crew at once or crew rounds"))?;

@@ -149,6 +149,25 @@ CueBridge.area("settings", (w) => {
         ]
       },
       {
+        "key": "check_first",
+        "label": "When you check",
+        "ask": "When do you check?",
+        "choices": [
+          {
+            "key": "finished",
+            "label": "Once it's finished",
+            "help": "It lands and its steps after run; then it's with you to check.",
+            "hint": ""
+          },
+          {
+            "key": "before",
+            "label": "Before it lands",
+            "help": "It waits on its own copy for your Looks right; then it lands and its steps after run.",
+            "hint": ""
+          }
+        ]
+      },
+      {
         "key": "push",
         "label": "Send it to GitHub",
         "ask": "Send it to GitHub?",
@@ -339,6 +358,11 @@ CueBridge.area("settings", (w) => {
   /** Choices the fake shows as not built yet, to test how such a choice looks. */
   const NOT_YET = { where: ["branch"] };
   const LANDS_PARTS = (WORDS.parts || []).map((p) => [p.key, p.label, p.choices.map((c) => [c.key, c.label, NOT_YET[p.key]?.includes(c.key) ? null : c.hint, c.help]), p.ask]);
+  // A way's When do you check? (#1483), as desk_view's parts bring it, while the copy of the table above has none.
+  if (!LANDS_PARTS.some((p) => p[0] === "check_first")) LANDS_PARTS.push(["check_first", "When do you check?", [
+    ["finished", "Once it's finished", "", "It lands and its steps after run; then it's with you to check."],
+    ["before", "Before it lands", "", "It waits on its own copy for your Looks right; then it lands and its steps after run."],
+  ], "When do you check?"]);
   const CREW_DEFAULT = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1 };
   const LANDS_DEFAULT = {
     cue: { where: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: 3, check_steps: ["[Window loads] test ! -e scripts/check-window.mjs || node scripts/check-window.mjs ."], after_steps: ["[Build] app:build", "[Install] app:install", "[Restart] app:restart"], after_names: { building: "Build", installing: "Install", starting: "Restart" } },
@@ -475,8 +499,10 @@ CueBridge.area("settings", (w) => {
       const { ways, way_name, way_default, chosen, ...rest } = lands, was = d.lands;
       // Push changes only when it's among the parts you changed (#1273): otherwise it stays as saved.
       if (!(chosen || []).includes("push")) { if (was.set?.push) rest.push = was.set.push; else delete rest.push; }
-      const own = (way_name ?? was.ways?.find((x) => x.base)?.name ?? "Standard").trim() || "Standard";
-      const added = ways ?? (was.ways || []).filter((x) => !x.base);
+      // The own way can come first in `ways` (`base`), giving its name and whether you check before it lands (#1483).
+      const listedOwn = ways?.find((x) => x.base), ownCf = listedOwn ? !!listedOwn.check_first : !!was.ways?.find((x) => x.base)?.check_first;
+      const own = (way_name ?? listedOwn?.name ?? was.ways?.find((x) => x.base)?.name ?? "Standard").trim() || "Standard";
+      const added = ways?.filter((x) => !x.base) ?? (was.ways || []).filter((x) => !x.base);
       if (added.length > 5) throw "a Desk holds at most 5 more ways to land";
       const names = [own, ...added.map((x) => (x.name || "").trim())];
       for (const n of names) {
@@ -493,7 +519,7 @@ CueBridge.area("settings", (w) => {
       if (def && !names.includes(def)) throw `there is no way to land called ${def} to make the default`;
       d.lands = landsView(d.lands.project, place, rest);
       const view = d.lands, steps = (k) => (view.set[k] === "command" ? view.set[`${k}_steps`] || [] : []);
-      view.ways = [{ name: own, when: "", check_steps: steps("check"), after_steps: steps("after"), base: true }, ...added.map((x) => ({ name: x.name.trim(), when: x.when || "", check_steps: x.check_steps || [], after_steps: x.after_steps || [], base: false }))];
+      view.ways = [{ name: own, when: "", check_steps: steps("check"), after_steps: steps("after"), base: true, check_first: ownCf }, ...added.map((x) => ({ name: x.name.trim(), when: x.when || "", check_steps: x.check_steps || [], after_steps: x.after_steps || [], base: false, check_first: !!x.check_first }))];
       view.way_default = def === own ? "" : def;
       // Its plain words (desk/plain.rs: the header's lines, Settings' rows) are the hub's; kept as they were here.
       if (was.lines) view.lines = was.lines;

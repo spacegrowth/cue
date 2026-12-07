@@ -475,63 +475,6 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => {
   if (lands && e.target.closest?.(".ld-dialog [data-ld-deploy], .ld-dialog [data-ld-onto], .ld-dialog [data-ld-folder], .ld-dialog [data-ld-way-f]")) queueMicrotask(landsAuto);
 }, true);
-/** Ways to land (#954): a Desk can hold several named ways, and each item lands by one. The Desk's own way is first:
- *  its steps are the ones Tests and checks and When it's done edit, so here it has only its name. Each way you add
- *  has a name, a sentence saying when to use it, its steps before an item goes in and its steps after. One is the
- *  default. On the screen: { base (the own way's name), def (-1 the own way, else which of `list`), list: [{ name,
- *  when, check, after }] }, the steps one per line while you edit them. */
-const LDW_MOST = 5;
-function ldwInit(l) {
-  const all = l.ways || [], base = all.find((w) => w.base) || null;
-  const list = all.filter((w) => w !== base).map((w) => ({ name: w.name || "", when: w.when || "", check: (w.check_steps || []).join("\n"), after: (w.after_steps || []).join("\n") }));
-  return { base: base?.name || l.way_name || l.set?.way_name || "Standard", def: list.findIndex((w) => w.name === (l.way_default || "")), list };
-}
-const ldwCopy = (w) => (w ? { base: w.base, def: w.def, list: w.list.map((x) => ({ ...x })) } : null);
-const ldwLines = (text) => (text || "").split("\n").map((x) => x.trim()).filter(Boolean);
-/** The ways as they're saved: the ones you added, the own way's name, and the default's name ("" the own way). */
-const ldwOut = (w) => (w ? { ways: w.list.map((x) => ({ name: x.name.trim(), when: x.when.trim(), check_steps: ldwLines(x.check), after_steps: ldwLines(x.after) })), way_name: w.base.trim(), way_default: w.def < 0 ? "" : (w.list[w.def]?.name || "").trim() } : {});
-/** A new way's name: Quick, else Way 2, Way 3… past the names in use. */
-function ldwNewName(w) {
-  const used = new Set([w.base, ...w.list.map((x) => x.name)].map((x) => x.trim().toLowerCase()));
-  if (!used.has("quick")) return "Quick";
-  for (let n = 2; ; n++) if (!used.has(`way ${n}`)) return `Way ${n}`;
-}
-/** Ways to land: the Desk's own way, then each way you added, Add a way, and how to ask the lead for one. */
-function ldwPane(m) {
-  const w = m.ways;
-  const def = (n) => (w.def === n ? `<span class="dkw-tag ld-way-def">Default</span>` : `<button type="button" class="ld-lk" data-ld-way-act="default">Make default</button>`);
-  const name = (n, v) => `<input class="nf-in ld-way-name" type="text" maxlength="24" spellcheck="false" autocomplete="off" aria-label="Name of this way to land" placeholder="Name" data-ld-way-f="name" data-ld-way-n="${n}" value="${esc(v)}">`;
-  // Its steps as the Desk's own are (#1274): a short line each, a tap opening the step editor.
-  const steps = (n, x, k, label) => `<div class="ld-way-f"><span class="ld-label">${label}</span>${ldfStepsHtml(m, "way:" + n + ":" + k)}</div>`;
-  const own = `<div class="ld-q ld-way" data-ld-way="-1"><div class="ld-way-h">${name(-1, w.base)}<span class="grow"></span>${def(-1)}</div><div class="ld-hint">This Desk's own way. Its steps are the ones under How is it checked? and What happens after?</div></div>`;
-  const more = w.list.map((x, n) => `<div class="ld-q ld-way" data-ld-way="${n}"><div class="ld-way-h">${name(n, x.name)}<span class="grow"></span>${def(n)}<button type="button" class="ld-lk ld-way-rm" data-ld-way-act="remove">Remove</button></div>`
-    + `<label class="ld-way-f"><span class="ld-label">When to use it</span><input class="nf-in" type="text" maxlength="200" autocomplete="off" placeholder="One sentence, e.g. Notes and small text fixes." data-ld-way-f="when" data-ld-way-n="${n}" value="${esc(x.when)}"></label>`
-    + `${steps(n, x, "check", "Before it goes in")}${steps(n, x, "after", "After it's in")}<div class="ld-hint">With no steps, nothing runs.</div></div>`).join("");
-  const add = w.list.length < LDW_MOST ? `<button type="button" class="btn" data-ld-way-act="add">Add a way</button>` : "";
-  return `${own}${more}<div class="ld-q ld-way-foot">${add}<div class="ld-hint">Or tell this Desk's lead what a way should do in plain words: it works out the steps and asks you before saving.</div></div>`;
-}
-// Make default, Remove and Add a way. A new way starts as a copy of the own way's steps, as the screen has them now.
-document.addEventListener("click", (e) => {
-  const b = lands?.ways && e.target.closest?.(".ld-dialog [data-ld-way-act]");
-  if (!b) return;
-  e.stopPropagation();
-  const w = lands.ways, act = b.dataset.ldWayAct, n = Number(b.closest("[data-ld-way]")?.dataset.ldWay ?? -1);
-  if (act === "default") w.def = n;
-  else if (act === "remove" && n >= 0) { w.list.splice(n, 1); w.def = w.def === n ? -1 : w.def > n ? w.def - 1 : w.def; }
-  else if (act === "add" && w.list.length < LDW_MOST) w.list.push({ name: ldwNewName(w), when: "", check: lands.set.check === "command" ? ldwLines(lands.steps.check).join("\n") : "", after: lands.set.after === "command" ? ldwLines(lands.steps.after).join("\n") : "" });
-  landsAuto();
-  // A way just added: its name is ready to type over.
-  const f = act === "add" && document.querySelector(`.ld-dialog [data-ld-way-f="name"][data-ld-way-n="${w.list.length - 1}"]`);
-  if (f) { f.focus(); f.select(); }
-}, true);
-// A way's name and when to use it as you type: kept, nothing drawn again, so the box keeps your caret.
-document.addEventListener("input", (e) => {
-  const t = lands?.ways && e.target.closest?.(".ld-dialog [data-ld-way-f]");
-  if (!t) return;
-  const n = Number(t.dataset.ldWayN), k = t.dataset.ldWayF;
-  if (n < 0) lands.ways.base = t.value;
-  else if (lands.ways.list[n]) lands.ways.list[n][k] = t.value;
-}, true);
 /** What runs (#1128, desk/lands_plan.rs): the landing as saved, each step's exact command and where it comes from,
  *  read when the screen opens. `plan`: null while it's read, { v } once read, { err }. */
 function landsPlanRead(a) {
@@ -637,7 +580,7 @@ function landsAnswer(a, k) {
     return join([where, lab("where")]);
   }
   if (k === "check") return join([lab("check"), lab("tests")]);
-  if (k === "land") return join([lab("how"), ldfOntoOn(a) ? `on ${a.set.onto.trim()}` : ""]);
+  if (k === "land") return join([lab("how"), ldfOntoOn(a) ? `on ${a.set.onto.trim()}` : "", ldwCheckFirstSaid(a.ways)]);
   if (k === "after") return join([lab("after"), lab("push")]);
   if (k === "stop") {
     const kinds = typeof askBeforeKinds === "function" ? askBeforeKinds().filter((x) => x.key !== "main" && x.offered && a.ab?.ticks.includes(x.key)) : [];

@@ -111,6 +111,11 @@ impl Hub {
     /// An item finished at its DONE here (desk/hub/landing/finish.rs: its commit made then) is only closed; a remote session's
     /// work never closes uncommitted.
     pub(crate) fn desk_looks_right(&self, id: &str) -> Result<Value, String> {
+        // Waiting for you to try it before it lands (#1483): the landing line lands it now (try_first.rs).
+        if self.desk_waits_to_try(id) {
+            let it = self.desk_try_approve(id)?;
+            return Ok(json!({ "commit": it.commit, "files": 0, "waiting": [], "landing": true }));
+        }
         let (it, machine, sources) = self.desk_commit_sources(id)?;
         if it.finish.is_some() && (machine.is_empty() || !it.commit_in.is_empty()) {
             if it.state != "to_check" {

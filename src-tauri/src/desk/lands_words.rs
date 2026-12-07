@@ -82,6 +82,17 @@ pub const PARTS: &[Part] = &[
             c("queue", "Together, in a batch", "Items wait under Waiting to install. Your steps run once for all of them half an hour after the first one waits, or at once when you tap Install now or tell the lead.", "Items on main wait under Waiting to install. Your steps run once for all of them half an hour after the first one waits, or at once when you tap Install now or tell the lead to install."),
         ],
     },
+    // When you check (#1483): asked of each way to land (desk/ways.rs `check_first`), the Desk's own too (saved as
+    // `way_check_first`, never under this key). Before it lands: the item waits on its own copy for your Looks right.
+    Part {
+        key: "check_first",
+        label: "When you check",
+        ask: "When do you check?",
+        choices: &[
+            c("finished", "Once it's finished", "It lands and its steps after run; then it's with you to check.", ""),
+            c("before", "Before it lands", "It waits on its own copy for your Looks right; then it lands and its steps after run.", ""),
+        ],
+    },
     Part {
         key: "push",
         label: "Send it to GitHub",

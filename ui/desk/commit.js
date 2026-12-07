@@ -76,7 +76,8 @@ async function deskLooksGo(id) {
   try {
     const r = await invoke("desk_looks_right", { id });
     deskCommitted.set(id, r);
-    toast(deskCommitWords(r) || "Done");
+    // Waiting to try before it lands (#1483): your yes lands it now, it isn't done yet.
+    toast(r?.landing ? "Landing it" : deskCommitWords(r) || "Done");
     // Should the hub never say it's done, its row comes back rather than stay shut.
     setTimeout(() => { if (deskLooksSoon.get(id) === DESK_LOOKS_GOING) { deskLooksForget(id); renderMain(); } }, 10_000);
   } catch (e) { toast(String(e), 5000); deskLooksForget(id); }
@@ -85,7 +86,7 @@ async function deskLooksGo(id) {
 /** Sent ones go once the hub has them as no longer to check (done: out of Waiting on you). Called as Items is drawn. */
 function deskLooksLetGo(items) {
   const byId = new Map(items.map((i) => [i.id, i]));
-  for (const [id, v] of deskLooksSoon) if (v === DESK_LOOKS_GOING && byId.get(id)?.state !== "to_check") deskLooksForget(id);
+  for (const [id, v] of deskLooksSoon) if (v === DESK_LOOKS_GOING && !deskToCheck(byId.get(id))) deskLooksForget(id);
 }
 /** Undo on a done item (its row, its page, its card): back to waiting on you, and nothing else. A commit made stays
  *  as it is and no code changes; a commit still waiting isn't made. */
@@ -139,7 +140,7 @@ function deskBackNote(c) {
  *  #124 …" while Cue lands it, nobody having sent it back. */
 function deskCheckLine(c, d) {
   const num = `${deskKindIcon(c)}<b class="dk-inum">#${esc(c.id)}</b>`;
-  if (!(c.last && c.state === "to_check")) {
+  if (!(c.last && deskToCheck(c))) {
     const line = (who, said) => `<div class="dk-chk-done dk-cl"><span class="dk-cl-t">${who ? `<b>${esc(who)}</b> · ` : ""}${said}</span></div>`;
     if (c.last && c.state === "done") return line("You", `looked at ${num} and said it looks right · ${deskCommitLine(c, true)}`);
     if (c.last && c.state === "finishing" && !c.back_by && !c.back) return line("Cue", `finishing ${num} ${deskCheckTitle(c)}`);

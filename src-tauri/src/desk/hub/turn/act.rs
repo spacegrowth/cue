@@ -114,7 +114,7 @@ fn apply(st: &mut Store, id: &str, act: &str, text: &str, now: u64, fx: &mut Eff
     let busy = st.desk.item(id).and_then(|i| i.holder.as_ref()).filter(|h| at_work(st, h)).map(|h| h.name.clone());
     // Picked, but its build item dropped since: it can be undone, and picked again.
     let build_gone = st.desk.item(id).is_some_and(|i| !i.built_as.is_empty() && st.desk.item(&i.built_as).is_none());
-    let pr_open = pr_open(st, id, act);
+    let pr_open = crate::desk::hub::landing::pr::pr_open(st, id, act);
     let rule = st.desk.item(id).map(|i| rule_of(st, &i.project)).unwrap_or_default();
     let holder = st.desk.item(id).ok_or("no such item")?.holder.clone();
     // Whether the item is stamped as changed afterwards: the acts that answer at once say false.
@@ -176,17 +176,6 @@ fn park(st: &mut Store, id: &str, act: &str, text: &str, now: u64, fx: &mut Effe
     };
     you_wrote(st, &project, id, words, whom, now, fx);
     Ok(())
-}
-
-/// In review: its pull request stays open on GitHub when it's sent back or dropped (Cue never closes it). The words
-/// that say so ("" when it has none).
-fn pr_open(st: &mut Store, id: &str, act: &str) -> String {
-    let pr = st.desk.item(id).and_then(|i| i.finish.as_ref().filter(|f| i.state == "finishing" && f.step == "review" && !f.pr.is_empty())).map(|f| f.pr.clone());
-    if pr.is_some() && matches!(act, "send_back" | "drop") {
-        st.desk.run.pr_looked.remove(id);
-        st.desk.run.pr_misses.remove(id);
-    }
-    pr.map(|u| format!(" Its pull request stays open on GitHub: {u}")).unwrap_or_default()
 }
 
 /// Item `id` is no longer done or landed (Undo, Reopen, Send back): those its Looks right or landing let go wait for
@@ -384,6 +373,7 @@ fn at_work_again(it: &mut DeskItem, done: bool, words: &str) -> &'static str {
     }
     let unseen = it.state == "finishing";
     (it.state, it.done_at, it.finish, it.close_on_check, it.check) = ("working".into(), None, None, false, None);
+    crate::desk::hub::landing::try_first::at_work_again(it);
     // Sent back while its holder answered your question on it (#721): that answer's end no longer puts it back to check.
     it.asked = None;
     it.mark_reopened_unseen(unseen);
@@ -635,7 +625,7 @@ fn wrote(st: &mut Store, id: &str, act: &str, holder: Option<Holder>, text: &str
 
 /// Item `id` dropped by its lead as you asked (DROP, desk/hub/stall/unstick.rs, #544): as your Drop does it.
 pub(crate) fn drop_as_asked(st: &mut Store, id: &str, now: u64, fx: &mut Effects) {
-    let pr_open = pr_open(st, id, "drop");
+    let pr_open = crate::desk::hub::landing::pr::pr_open(st, id, "drop");
     drop_item(st, id, &pr_open, now, fx);
 }
 
@@ -892,6 +882,7 @@ impl Hub {
     pub(crate) fn desk_item_act(&self, id: &str, act: &str, text: &str) -> Result<DeskItem, String> {
         match act {
             // Not done while changes on its own branch aren't on main (#448).
+            "looks_right" if self.desk_waits_to_try(id) => return self.desk_try_approve(id),
             "looks_right" => {
                 let n = self.desk_unlanded(id);
                 if n > 0 {

@@ -392,6 +392,8 @@ CueBridge.area("desk", (w) => {
     desk_looks_right: ({ id }) => {
       const it = itemOf(id);
       if (!it) throw "No such item";
+      // Tried before it lands (#1483): your Looks right lets it go in, into the landing line.
+      if (it.state === "finishing" && it.finish?.step === "try") { it.finish = { ...it.finish, step: "line", at: secs() }; it.updated = secs(); w.changed(); return { commit: "", files: 0, waiting: [], landing: true }; }
       if (it.state !== "to_check") throw "It isn't ready to check";
       const waiting = (w.state.desk_busy || []).filter((b) => it.files.includes(b.path)), files = it.files;
       if (waiting.length) {

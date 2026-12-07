@@ -31,7 +31,7 @@ test("How does it land? has Ways to land: the Desk's own way, Add a way starting
   await expect(ways).toHaveCount(1);
   await expect(ways.first().locator('[data-ld-way-f="name"]')).toHaveValue("Standard");
   await expect(ways.first().locator(".ld-way-def")).toHaveText("Default");
-  await expect(ways.first().locator(".ld-hint")).toHaveText("This Desk's own way. Its steps are the ones under How is it checked? and What happens after?");
+  await expect(ways.first().locator(":scope > .ld-hint")).toHaveText("This Desk's own way. Its steps are the ones under How is it checked? and What happens after?");
   await expect(ways.first().locator("textarea")).toHaveCount(0);
   await expect(dlg.locator(".ld-way-foot .ld-hint")).toHaveText("Or tell this Desk's lead what a way should do in plain words: it works out the steps and asks you before saving.");
   await expect(dlg.locator('[data-ld="save"]')).toHaveCount(0);
@@ -42,7 +42,7 @@ test("How does it land? has Ways to land: the Desk's own way, Add a way starting
   await expect(quick.locator('[data-ld-way-f="name"]')).toHaveValue("Quick");
   await expect(quick.locator('[data-ld-way-f="name"]')).toBeFocused();
   await expect(quick.locator(".ld-way-f .ld-label")).toHaveText(["When to use it", "Before it goes in", "After it's in"]);
-  await expect.poll(async () => (await lastSet(cue))?.ways).toMatchObject([{ name: "Quick" }]);
+  await expect.poll(async () => (await lastSet(cue))?.ways).toMatchObject([{ name: "Standard", base: true }, { name: "Quick" }]);
   // Its steps a short line each, as the Desk's own are (#1274).
   await expect(quick.locator('[data-ld-step="way:0:check"] .ld-step-t')).toHaveText(["Tests"]);
   await expect(quick.locator('[data-ld-step="way:0:after"] .ld-step-t')).toHaveText(["Build", "Restart"]);
@@ -63,7 +63,7 @@ test("How does it land? has Ways to land: the Desk's own way, Add a way starting
   await expect(ways.first().getByRole("button", { name: "Make default" })).toBeVisible();
   await expect(quick.locator('[data-ld-way-f="when"]')).toHaveValue("Notes and small text fixes.");
   await expect.poll(async () => (await lastSet(cue))).toMatchObject({
-    ways: [{ name: "Quick", when: "Notes and small text fixes.", check_steps: [], after_steps: ["[Build] npm run build"] }], way_name: "Standard", way_default: "Quick",
+    ways: [{ name: "Standard", base: true }, { name: "Quick", when: "Notes and small text fixes.", check_steps: [], after_steps: ["[Build] npm run build"] }], way_name: "Standard", way_default: "Quick",
     check: "command", check_steps: ["[Tests] npm test"],
   });
   // A second one is Way 2; Remove takes it away again.
@@ -71,7 +71,7 @@ test("How does it land? has Ways to land: the Desk's own way, Add a way starting
   await expect(ways.nth(2).locator('[data-ld-way-f="name"]')).toHaveValue("Way 2");
   await ways.nth(2).getByRole("button", { name: "Remove" }).click();
   await expect(ways).toHaveCount(2);
-  await expect.poll(async () => (await lastSet(cue))?.ways?.length).toBe(1);
+  await expect.poll(async () => (await lastSet(cue))?.ways?.length).toBe(2);
   await expect(dlg.locator("[title]")).toHaveCount(0);
   // Nothing left unsaved: Esc closes it.
   await page.keyboard.press("Escape");

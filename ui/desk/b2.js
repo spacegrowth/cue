@@ -73,7 +73,7 @@ const DESK_B2_STEPS = ["Picked up", "Working", "Tests", "Landing", "Ready to che
  *  Tests, Commit, Landing, To check (desk/progress.js): Commit and Landing are both Landing here. */
 function deskB2At(i) {
   if (i.state === "done") return 6;
-  if (i.state === "to_check") return 4;
+  if (deskToCheck(i)) return 4;
   const at = [-1, 0, 1, 2, 3, 3, 4][deskProgAt(i) + 1];
   // Finishing is its DONE on the landing line, on main or waiting to install: at Landing, whatever it stamped.
   if (deskFinishing(i)) return Math.max(at, 3);
@@ -92,6 +92,19 @@ function deskB2Track(i) {
   const at = deskB2At(i);
   return `<span class="dk2b-trk" aria-hidden="true">${DESK_B2_STEPS.map((_, k) => `<i class="${deskB2StepCls(i, at, k)}"></i>`).join("")}</span>`;
 }
+/** deskB2Status's line, as html, for an item that's yours to check or to try before it lands. */
+function deskB2CheckStatus(i) {
+  // Before it lands (#1483): ready to try on its own copy, its way first.
+  if (deskTrying(i)) return esc(deskTryLine(i));
+  // When the next install takes it (#999), counting down, once one is due.
+  if (deskInstallWait(i)) { const w = deskInstallWhen(state.desk?.install_at || 0); return `Waiting for install${w ? ` · ${w}` : ""}`; }
+  if (deskUncommitted(i)) return "Not on main yet";
+  // Changes left on its branch, its mocks' canvas, or in the app since Cue checked it there with what to try: the
+  // old row's check line (#436, #448, #526).
+  if (i.finish?.unlanded || deskCanvas(i) || i.finish?.mocks || i.finish?.step === "checked") return deskWhereLine(i).html;
+  const ms = deskMs(i.updated);
+  return `Ready to check${ms ? ` · since ${deskQHm(ms)}` : ""}`;
+}
 /** The line under a row's title: where it stands in a few words, the old row's words cut short (#666: the row has no
  *  other line, so every state says itself here; answering and Looks right are on its page). [html, whether it's a
  *  session's step (mono)]. */
@@ -101,16 +114,8 @@ function deskB2Status(i) {
   // In a circle of waits (#250): none of it moves till a link is cut, on its page.
   if (i.state !== "done" && deskCircleOf(i)) return ["Stuck in a circle of waits", false];
   // A big feature nobody holds (#282): how many of its pieces are done, and a thin bar of it; its pieces are on its page.
-  if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && i.state !== "needs_you" && i.state !== "to_check") return [deskFeatBar(i), false];
-  if (i.state === "to_check") {
-    // When the next install takes it (#999), counting down, once one is due.
-    if (deskInstallWait(i)) { const w = deskInstallWhen(state.desk?.install_at || 0); return [`Waiting for install${w ? ` · ${w}` : ""}`, false]; }
-    if (deskUncommitted(i)) return ["Not on main yet", false];
-    // Changes left on its branch, its mocks' canvas, or in the app since Cue checked it there with what to try: the
-    // old row's check line (#436, #448, #526).
-    if (i.finish?.unlanded || deskCanvas(i) || i.finish?.mocks || i.finish?.step === "checked") return [deskWhereLine(i).html, false];
-    return [`Ready to check${since(deskMs(i.updated))}`, false];
-  }
+  if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && i.state !== "needs_you" && !deskToCheck(i)) return [deskFeatBar(i), false];
+  if (deskToCheck(i)) return [deskB2CheckStatus(i), false];
   if (i.state === "needs_you") {
     const r = deskItemRequest(i), [q] = r?.kind === "question" ? questions(r) : [];
     // A tool to allow, by its request or else by its ask's own kind (its request can be another, older one).

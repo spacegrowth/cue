@@ -126,8 +126,24 @@ const deskFinCommit = (i) => (i?.finish ? i.finish.commit || i.commit || "" : ""
  *  main yet, so no Looks right. Its button commits them to main and closes it (desk/hub/landing/commit.rs, Looks right's
  *  commit). One with no files changed has nothing to land: Looks right as ever. */
 const deskUncommitted = (i) => i?.state === "to_check" && !i.finish && !i.commit && (i.files || []).length > 0;
-/** Item `i`'s DONE on its way into the app: Cue commits, builds and installs it. Nothing for you to do yet. */
-const deskFinishing = (i) => i?.state === "finishing";
+/** Item `i` finished on a way where you check before it lands (#1483): it waits on its own copy for your Looks right,
+ *  not on main yet. Yours to try, so it's in Check with the items to check, never landing or at work. */
+const deskTrying = (i) => i?.state === "finishing" && i.finish?.step === "try";
+/** Item `i` waits for your Looks right or Send back: done and to check, or finished and to try before it lands. */
+const deskToCheck = (i) => i?.state === "to_check" || deskTrying(i);
+/** An item to try's line: "Try first · ready to try · not on main yet", its way's name first when it has one (the way
+ *  it finished by, else the one picked for it; never the Desk's default), and "changed since you looked" when main
+ *  moved and it came back to you. `tagged`: where the way already shows as a tag (a row, #1482), no name. */
+function deskTryLine(i, tagged = false) {
+  const way = tagged ? "" : i.finish?.way || i.way || "";
+  return [way, way ? "ready to try" : "Ready to try", "not on main yet", i.finish?.wait || ""].filter(Boolean).join(" · ");
+}
+/** How many of Desk `d`'s items wait for you to try them before they land, in words ("3 waiting to land"), "" for none.
+ *  Each holds its own copy while main moves on; none is at work. */
+const deskTryWaitWords = (d) => { const n = (d?.items || []).filter(deskTrying).length; return n ? `${n} waiting to land` : ""; };
+/** Item `i`'s DONE on its way into the app: Cue commits, builds and installs it. Nothing for you to do yet. One that
+ *  waits for you to try it first isn't on its way in yet (deskTrying). */
+const deskFinishing = (i) => i?.state === "finishing" && i.finish?.step !== "try";
 /** Cue's mark turning slowly after the words while Cue itself does something (#948, option F of #947): giving an item
  *  out, landing it, waking a session for it. A ring with a gap round a still dot; its colours from where it sits
  *  (desk-c.css .dk-turn), still under reduced motion. Gone once that's done: only the lines that say so draw it. */
@@ -246,7 +262,7 @@ const deskLandRank = (i) => ({ checking: 0, landing: 2 })[i.finish?.step] ?? 1;
 const deskLandOrder = (a, b) => deskLandRank(a) - deskLandRank(b) || (!a.finish?.first) - (!b.finish?.first)
   || (b.finish?.first || 0) - (a.finish?.first || 0) || (a.finish?.at || 0) - (b.finish?.at || 0);
 const deskItemRequest = (i) => i?.ask?.item_id && state.items.find((it) => it.id === i.ask.item_id && actionableRequest(it));
-const deskReadyToReview = (i) => i.state === "to_check" && !deskInstallWait(i);
+const deskReadyToReview = (i) => deskToCheck(i) && !deskInstallWait(i);
 /** The managed finish flow released a Cue change with a user-facing check. Older review cards can still be optional. */
 const deskNeedsVerification = (i) => deskReadyToReview(i) && !deskLooksSoon.has(i.id)
   && i.finish?.step === "checked" && !!deskLatestCheck(i)?.cue && !!(i.see || i.done_when)?.trim() && !i.designs;
@@ -272,9 +288,9 @@ const deskSeen = (() => { try { return JSON.parse(localStorage.getItem("cue.desk
 /** Item `id` opened: it no longer stands out (only the items still to check are kept). */
 function deskSeeItem(id) {
   const i = (state.desk?.projects || []).flatMap((d) => d.items).find((x) => x.id === id);
-  if (!i || i.state !== "to_check" || deskSeen[id] === i.updated) return;
+  if (!i || !deskToCheck(i) || deskSeen[id] === i.updated) return;
   deskSeen[id] = i.updated;
-  const open = new Set((state.desk?.projects || []).flatMap((d) => d.items).filter((x) => x.state === "to_check").map((x) => x.id));
+  const open = new Set((state.desk?.projects || []).flatMap((d) => d.items).filter((x) => deskToCheck(x)).map((x) => x.id));
   for (const k of Object.keys(deskSeen)) if (!open.has(k)) delete deskSeen[k];
   try { localStorage.setItem("cue.deskSeen", JSON.stringify(deskSeen)); } catch {}
 }

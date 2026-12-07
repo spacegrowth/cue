@@ -5,7 +5,7 @@
 //! would, and a no leaves it. Any other change is saved at once (#1258), the lead told it's done, and its line in the
 //! Desk's Activity (#1286) has Undo, which puts back what was there (`desk_lands_undo`). The lead can't set a push to main to stop
 //! asking (desk/lands.rs propose). A way to land added, removed or made the default (`LANDS: way <name> -> …`,
-//! desk/ways.rs) goes the same way, asked only when the way deploys. So do the Desk's other settings (#1227,
+//! desk/ways.rs) goes the same way, asked only when the way deploys or when you check it changes (#1483). So do the Desk's other settings (#1227,
 //! desk/settings_ask.rs): the model for new sessions, its machines and how many at once on each, the branch finished
 //! work goes on, and Away, each saved where the settings screen saves it, at once.
 
@@ -66,7 +66,7 @@ impl Hub {
         // The settings card's rows it changes, as they are and as they'd be (#1314): each shows Yes and No on its row.
         lands["card"] = json!(card_change(self, &c, &project, place, &lands["set"]));
         // What was asked, so your yes applies it to the setting as it is then (another change may be saved meanwhile).
-        let way = p.way.as_ref().map(|w| json!({ "name": w.name, "what": w.what, "when": w.when, "before": w.before, "after": w.after }));
+        let way = p.way.as_ref().map(|w| json!({ "name": w.name, "what": w.what, "when": w.when, "before": w.before, "after": w.after, "check_first": w.check_first }));
         lands["asked"] = json!({ "part": p.part, "to": p.to, "steps": p.steps, "way": way });
         self.write(|st| {
             if let Some(it) = st.items.iter_mut().find(|i| i.id == id) {
@@ -113,7 +113,7 @@ impl Hub {
         let list = |v: &Value| v.as_array().map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>()).unwrap_or_default();
         let (set, _) = match a.get("way").filter(|w| w.is_object()) {
             Some(w) => {
-                let ch = crate::desk::ways::Change { name: text(&w["name"]), what: text(&w["what"]), when: text(&w["when"]), before: list(&w["before"]), after: list(&w["after"]) };
+                let ch = crate::desk::ways::Change { name: text(&w["name"]), what: text(&w["what"]), when: text(&w["when"]), before: list(&w["before"]), after: list(&w["after"]), check_first: w["check_first"].as_bool().unwrap_or(false) };
                 crate::desk::ways::propose(&c, project, place, &ch)?
             }
             None => crate::desk::lands::propose(&c, project, place, &text(&a["part"]), &text(&a["to"]), &list(&a["steps"]))?,
@@ -338,9 +338,10 @@ fn sends_off(c: &Value, project: &str, place: crate::desk::lands::Place, set: &V
     let after = crate::desk::plain::of_value(set, place);
     let off = match way {
         // A way that deploys, added or made the one items land by.
-        Some(ch) => (way_deploys(&after, &ch.name) && !way_deploys(&before, &ch.name)) || (way_deploys(&after, &after.way_default) && !way_deploys(&before, &before.way_default)),
+        // When you check (#1483), on any way, is asked too: it changes whether work lands before you've looked.
+        Some(ch) => (way_deploys(&after, &ch.name) && !way_deploys(&before, &ch.name)) || (way_deploys(&after, &after.way_default) && !way_deploys(&before, &before.way_default)) || checked_first(&before) != checked_first(&after),
         // When the steps after landing run (#1264) is asked of you too: it changes when work goes out.
-        None => plain::sends_off(&before, &after) || before.queues_steps() != after.queues_steps(),
+        None => plain::sends_off(&before, &after) || before.queues_steps() != after.queues_steps() || checked_first(&before) != checked_first(&after),
     };
     let onto = lands::stored(c, project).and_then(|s| s.get("onto")).and_then(Value::as_str).unwrap_or("").trim().to_string();
     let onto_after = set.get("onto").and_then(Value::as_str).map_or(onto.clone(), |o| o.trim().to_string());
@@ -355,6 +356,15 @@ fn card_change(h: &Hub, c: &Value, project: &str, place: crate::desk::lands::Pla
     let onto = set.get("onto").and_then(Value::as_str).map_or(onto, |o| o.trim().to_string());
     let (was, to) = h.read(|st| (crate::desk::hub::core::view::card_rows(st, project, None, None), crate::desk::hub::core::view::card_rows(st, project, Some(&after), Some(&onto))));
     was.into_iter().zip(to).filter(|((_, _, a), (_, _, b))| a != b).map(|((key, _, a), (_, _, b))| json!({ "key": key, "was": a, "to": b })).collect()
+}
+
+/// The ways of setting `l` you check before they land (#1483), the Desk's own among them, by name (small letters, in
+/// order).
+fn checked_first(l: &crate::desk::lands::Lands) -> Vec<String> {
+    let own = l.check_first.then(|| l.way_name.trim().to_lowercase());
+    let mut all: Vec<String> = own.into_iter().chain(l.ways.iter().filter(|w| w.check_first).map(|w| w.name.trim().to_lowercase())).collect();
+    all.sort();
+    all
 }
 
 /// Whether way `name` of setting `l` deploys after landing (its own way: desk/plain.rs deploys).

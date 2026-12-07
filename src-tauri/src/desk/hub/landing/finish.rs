@@ -203,6 +203,8 @@ impl Hub {
                 }
                 f.record(crate::desk::Ran { step: "review".into(), ok: true, at: now, ..Default::default() });
                 (f.step, f.at, f.question, f.wait) = ("checked".into(), now, String::new(), String::new());
+                // You looked before it landed (#1483): no second check, it's done as your Looks right closes it.
+                i.close_on_check |= f.approved;
             }
         });
         if checked.is_some() {

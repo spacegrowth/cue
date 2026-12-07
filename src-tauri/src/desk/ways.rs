@@ -2,8 +2,8 @@
 //! it, its steps before landing and its steps after. The Desk's own setting (desk/lands.rs: its check and its after
 //! landing) is its first way, the base way, named "Standard" unless you renamed it (`way_name`); the others are kept
 //! next to it in config.json as `project.lands.<project>.ways`, with `way_default` the one items use unless one is
-//! picked. Each item lands by exactly one (`DeskItem::way`; "" is the default at the moment it lands). Only the check
-//! and the steps after landing differ between ways: where an item works, how it lands, the push and the rest are the
+//! picked. Each item lands by exactly one (`DeskItem::way`; "" is the default at the moment it lands). Only the check,
+//! the steps after landing and when you check (#1483: once it's finished, or before it lands) differ between ways: where an item works, how it lands, the push and the rest are the
 //! Desk's. A way with no steps before lands "not checked", and one with none after is done once it's on main. A Desk
 //! with no other way behaves as it always did.
 
@@ -30,12 +30,41 @@ pub struct Way {
     pub check_steps: Vec<String>,
     /// Its steps after landing; none: it's done once it's on main.
     pub after_steps: Vec<String>,
+    /// When you check (#1483): true, before it lands (it waits on its own copy for your Looks right, then lands and
+    /// its steps after run); false, once it's finished (it lands and its steps after run, then it's with you).
+    pub check_first: bool,
 }
 
 impl Way {
+    /// As saved and as the window reads it; `check_first` only when it's true (`ways_json` always says it).
     fn to_json(&self) -> Value {
-        json!({ "name": self.name, "when": self.when, "check_steps": self.check_steps, "after_steps": self.after_steps })
+        let mut v = json!({ "name": self.name, "when": self.when, "check_steps": self.check_steps, "after_steps": self.after_steps });
+        if self.check_first {
+            v["check_first"] = json!(true);
+        }
+        v
     }
+}
+
+/// Config's key for when you check on the Desk's own way (#1483): true, before it lands; left out when false.
+pub const BASE_CHECK_FIRST: &str = "way_check_first";
+
+/// When you check, as said in words (`before it lands`, `once it's finished`, `check before`, `after`): true, before
+/// it lands. None: neither.
+pub fn check_first_said(s: &str) -> Option<bool> {
+    let s = s.trim().trim_matches(['.', '"']).trim().to_ascii_lowercase().replace('\u{2019}', "'");
+    let s = s.strip_prefix("check").map_or(s.as_str(), str::trim);
+    let s = s.strip_prefix("it ").map_or(s, str::trim);
+    match s {
+        "before it lands" | "before landing" | "before" | "first" => Some(true),
+        "once it's finished" | "once finished" | "finished" | "after" | "after it lands" | "once it lands" | "last" => Some(false),
+        _ => None,
+    }
+}
+
+/// The Desk's own way's when you check, as saved in a project's setting `s`.
+pub(crate) fn base_check_first(s: &Value) -> bool {
+    s.get(BASE_CHECK_FIRST).and_then(Value::as_bool).unwrap_or(false)
 }
 
 /// Whether two names are one way's: case and the spaces around them don't count.
@@ -82,7 +111,8 @@ fn way_in(v: &Value, place: Option<Place>) -> Result<Way, String> {
         None | Some(Value::Null) => Ok(vec![]),
         Some(s) => lands::steps_in(s).ok_or(format!("{name}: at most {STEPS_MAX} steps")),
     };
-    let w = Way { when: o.get("when").and_then(Value::as_str).unwrap_or("").trim().to_string(), check_steps: steps("check_steps")?, after_steps: steps("after_steps")?, name: name.clone() };
+    let check_first = o.get("check_first").and_then(Value::as_bool).unwrap_or(false);
+    let w = Way { when: o.get("when").and_then(Value::as_str).unwrap_or("").trim().to_string(), check_steps: steps("check_steps")?, after_steps: steps("after_steps")?, name: name.clone(), check_first };
     refused(&w, place)?;
     Ok(w)
 }
@@ -142,12 +172,17 @@ pub(crate) fn checked_name(v: &Value) -> Result<(), String> {
 }
 
 /// What `lands::save` keeps of the ways, as config keys: from `value` where it gives them (`ways`, `way_name`,
-/// `way_default`), else as they're saved now (`was`), so a save from a screen that doesn't show them leaves them.
-/// In `value`'s list the Desk's own way (`"base": true`, as `Lands::to_json` lists it) only gives its name. Err: a
-/// way that can't be kept, two of a name, or too many.
+/// `way_default`, `way_check_first`), else as they're saved now (`was`), so a save from a screen that doesn't show
+/// them leaves them. In `value`'s list the Desk's own way (`"base": true`, as `Lands::to_json` lists it) only gives its
+/// name and when you check. Err: a way that can't be kept, two of a name, or too many.
 pub(crate) fn to_save(value: &Value, was: Option<&Value>, place: Place) -> Result<Vec<(&'static str, Value)>, String> {
     let (old, old_base, old_default) = read(was.unwrap_or(&Value::Null), place);
-    let listed_base = value.get("ways").and_then(Value::as_array).and_then(|a| a.iter().find(|w| is_base(w))).and_then(|w| w.get("name")).and_then(Value::as_str);
+    let listed = value.get("ways").and_then(Value::as_array).and_then(|a| a.iter().find(|w| is_base(w)));
+    let listed_base = listed.and_then(|w| w.get("name")).and_then(Value::as_str);
+    // When you check on the Desk's own way: `way_check_first`, its entry in the list, or the part (`Lands::to_json`'s
+    // `check_first`, true or "before"); none given, as saved.
+    let part = value.get("check_first").and_then(|v| v.as_bool().or_else(|| v.as_str().and_then(check_first_said)));
+    let check_first = value.get(BASE_CHECK_FIRST).or_else(|| listed.and_then(|w| w.get("check_first"))).and_then(Value::as_bool).or(part).unwrap_or_else(|| base_check_first(was.unwrap_or(&Value::Null)));
     let base = match value.get("way_name").and_then(Value::as_str).or(listed_base) {
         Some(n) => name_ok(n)?,
         None => old_base,
@@ -177,6 +212,9 @@ pub(crate) fn to_save(value: &Value, was: Option<&Value>, place: Place) -> Resul
     }
     if let Some(d) = default {
         out.push(("way_default", json!(d)));
+    }
+    if check_first {
+        out.push((BASE_CHECK_FIRST, json!(true)));
     }
     Ok(out)
 }
@@ -209,16 +247,17 @@ impl Lands {
         if let Some(w) = self.extra_way(way) {
             (l.check, l.check_steps) = if w.check_steps.is_empty() { ("none", vec![]) } else { ("command", w.check_steps.clone()) };
             (l.after, l.after_steps) = if w.after_steps.is_empty() { ("nothing", vec![]) } else { ("command", w.after_steps.clone()) };
+            l.check_first = w.check_first;
         }
         l
     }
 
     /// Every way for the window, the Desk's own first (`"base": true`, with the Desk's own steps).
     pub(crate) fn ways_json(&self) -> Value {
-        let mut all = vec![json!({ "name": self.way_name, "when": "", "check_steps": self.check_steps, "after_steps": self.after_steps, "base": true })];
+        let mut all = vec![json!({ "name": self.way_name, "when": "", "check_steps": self.check_steps, "after_steps": self.after_steps, "check_first": self.check_first, "base": true })];
         all.extend(self.ways.iter().map(|w| {
             let mut v = w.to_json();
-            v["base"] = json!(false);
+            (v["check_first"], v["base"]) = (json!(w.check_first), json!(false));
             v
         }));
         Value::Array(all)
@@ -257,29 +296,38 @@ fn steps_words(steps: &[String]) -> String {
 }
 
 /// The ways as the Desk's lead reads them in its <desk> block, under how work lands; "" when the Desk has only its own.
+/// The Desk's own way is said there too when you check it before it lands, though it's the only one (#1483).
 pub fn lead_line(l: &Lands) -> String {
-    if !l.many_ways() {
+    if !l.many_ways() && !l.check_first {
         return String::new();
     }
     let mark = |name: &str| if same(name, &l.way_default) { " (default)" } else { "" };
     let steps = |steps: &[String]| if steps.is_empty() { "nothing".to_string() } else { steps.join(STEP_SEP) };
-    let mut all = vec![format!("{}{}: the check and after landing above", l.way_name, mark(&l.way_name))];
+    let first = |on: bool| if on { " · you check: before it lands" } else { "" };
+    let mut all = vec![format!("{}{}: the check and after landing above{}", l.way_name, mark(&l.way_name), first(l.check_first))];
     for w in &l.ways {
         let when = if w.when.is_empty() { String::new() } else { format!(" when: {} ·", w.when) };
-        all.push(format!("{}{}:{when} before: {} · after: {}", w.name, mark(&w.name), steps(&w.check_steps), steps(&w.after_steps)));
+        all.push(format!("{}{}:{when} before: {} · after: {}{}", w.name, mark(&w.name), steps(&w.check_steps), steps(&w.after_steps), first(w.check_first)));
     }
-    format!("Ways to land (each item lands by one, the default unless WAY: #<id> -> <name> picks another; LANDS: way <name> -> add, remove or default to propose a change):\n{}\n", all.iter().map(|w| format!("- {w}")).collect::<Vec<_>>().join("\n"))
+    format!(
+        "Ways to land (each item lands by one, the default unless WAY: #<id> -> <name> picks another; LANDS: way <name> -> add | when: … | before: … | after: … | you check: before it lands (left out: once it's finished), or -> remove, or -> default to propose a change; LANDS: way <name> -> check before it lands, or -> check once finished, for any way, the Desk's own too):\n{}\n",
+        all.iter().map(|w| format!("- {w}")).collect::<Vec<_>>().join("\n")
+    )
 }
 
-/// The lead's proposed change to a Desk's ways (`LANDS: way <name> -> add | remove | default`).
+/// The lead's proposed change to a Desk's ways (`LANDS: way <name> -> add | remove | default | check before it lands
+/// | check once finished`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Change {
     pub name: String,
-    /// "add" (a new way, or the one of that name replaced), "remove" or "default".
+    /// "add" (a new way, or the one of that name replaced), "remove", "default", or when you check it ("check before
+    /// it lands", "check once finished": only that changes, on any way, the Desk's own too).
     pub what: String,
     pub when: String,
     pub before: Vec<String>,
     pub after: Vec<String>,
+    /// An added way's when you check (`| you check: before it lands`): true, before it lands.
+    pub check_first: bool,
 }
 
 /// Change `ch` to `project`'s ways, its folder in `place`: what would be saved (what you saved, with the change) and
@@ -288,6 +336,9 @@ pub struct Change {
 pub fn propose(c: &Value, project: &str, place: Place, ch: &Change) -> Result<(Value, String), String> {
     let mut set = lands::stored(c, project).cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
     let now = lands::of_in(c, project, place);
+    if ch.what.trim().to_ascii_lowercase().starts_with("check") {
+        return check_change(set, &now, &ch.name, &ch.what);
+    }
     let (mut ways, mut default) = (now.ways.clone(), now.way_default.clone());
     let at = ways.iter().position(|w| same(&w.name, &ch.name));
     let own = same(&ch.name, &now.way_name);
@@ -296,9 +347,10 @@ pub fn propose(c: &Value, project: &str, place: Place, ch: &Change) -> Result<(V
             if own {
                 return Err(format!("{} is the Desk's own way: change it with LANDS: check or LANDS: after", now.way_name));
             }
-            let w = Way { name: name_ok(&ch.name)?, when: ch.when.trim().to_string(), check_steps: ch.before.clone(), after_steps: ch.after.clone() };
+            let w = Way { name: name_ok(&ch.name)?, when: ch.when.trim().to_string(), check_steps: ch.before.clone(), after_steps: ch.after.clone(), check_first: ch.check_first };
             refused(&w, Some(place))?;
-            let words = format!("{} \"{}\" (before: {} · after: {})", if at.is_some() { "change the way to land" } else { "add a way to land" }, w.name, steps_words(&w.check_steps), steps_words(&w.after_steps));
+            let first = if w.check_first { " · you check: before it lands" } else { "" };
+            let words = format!("{} \"{}\" (before: {} · after: {}{first})", if at.is_some() { "change the way to land" } else { "add a way to land" }, w.name, steps_words(&w.check_steps), steps_words(&w.after_steps));
             match at {
                 Some(k) => ways[k] = w,
                 None if ways.len() >= WAYS_MAX => return Err(format!("at most {WAYS_MAX} ways besides the Desk's own")),
@@ -325,10 +377,28 @@ pub fn propose(c: &Value, project: &str, place: Place, ch: &Change) -> Result<(V
             };
             format!("make \"{default}\" the way items land unless another is picked")
         }
-        other => return Err(format!("{other} isn't something to do with a way: add, remove or default")),
+        other => return Err(format!("{other} isn't something to do with a way: add, remove or default, or check before it lands or check once finished")),
     };
     set["ways"] = Value::Array(ways.iter().map(Way::to_json).collect());
     set["way_default"] = json!(if same(&default, &now.way_name) { "" } else { default.as_str() });
+    Ok((set, words))
+}
+
+/// `LANDS: way <name> -> check before it lands` (or `-> check once finished`), `what`: only when you check way `name`
+/// changes, on the Desk's own (`way_check_first`, said even when false, so the save doesn't keep what was) or another.
+/// `set` is what you saved; `now` the setting as it holds.
+fn check_change(mut set: Value, now: &Lands, name: &str, what: &str) -> Result<(Value, String), String> {
+    let on = check_first_said(what).ok_or(format!("\"{}\" isn't when you check: check before it lands, or check once finished", what.trim()))?;
+    let words = |n: &str| if on { format!("make \"{n}\" wait for your Looks right before it lands") } else { format!("make \"{n}\" land once it's finished, then wait for your check") };
+    if same(name, &now.way_name) {
+        set[BASE_CHECK_FIRST] = json!(on);
+        return Ok((set, words(&now.way_name)));
+    }
+    let mut ways = now.ways.clone();
+    let w = ways.iter_mut().find(|w| same(&w.name, name)).ok_or(format!("\"{}\" isn't one of this Desk's ways to land", name.trim()))?;
+    w.check_first = on;
+    let words = words(&w.name);
+    set["ways"] = Value::Array(ways.iter().map(Way::to_json).collect());
     Ok((set, words))
 }
 
@@ -349,14 +419,16 @@ fn unquoted(s: &str) -> &str {
 }
 
 /// `LANDS: way <Name> -> add | when: <sentence> | before: <a> ;; <b> | after: <c> ;; <d> | why: …`, and
-/// `LANDS: way <Name> -> remove` or `-> default` (desk/parse.rs). Read by its ` | when:`, ` | before:`, ` | after:`
-/// and ` | why:` markers, so a step may hold `|` or `;`; steps are split only on ` ;; `. Before or after left out, or
-/// said as "nothing", is no steps. None: not a way's line (its other form is read by desk/parse.rs `lands`).
+/// `LANDS: way <Name> -> remove`, `-> default`, `-> check before it lands` or `-> check once finished` (desk/parse.rs).
+/// Read by its ` | when:`, ` | before:`, ` | after:`, ` | you check:` and ` | why:` markers, so a step may hold `|` or
+/// `;`; steps are split only on ` ;; `. Before or after left out, or said as "nothing", is no steps; you check left out
+/// (or not "before it lands") is once it's finished. None: not a way's line (its other form is read by desk/parse.rs
+/// `lands`).
 pub fn parse_lands(body: &str) -> Option<Line> {
     let lower = body.to_ascii_lowercase();
     let rest = lower.strip_prefix("way ")?;
     let skipped = body.len() - rest.len();
-    let mut marks: Vec<(usize, &str)> = ["when", "before", "after", "why"].into_iter().filter_map(|l| lower.find(&format!("| {l}:")).or_else(|| lower.find(&format!("|{l}:"))).map(|at| (at, l))).collect();
+    let mut marks: Vec<(usize, &str)> = ["when", "before", "after", "you check", "why"].into_iter().filter_map(|l| lower.find(&format!("| {l}:")).or_else(|| lower.find(&format!("|{l}:"))).map(|at| (at, l))).collect();
     marks.sort();
     let head_end = marks.first().map_or(body.len(), |m| m.0);
     if head_end < skipped {
@@ -382,7 +454,8 @@ pub fn parse_lands(body: &str) -> Option<Line> {
     if name.is_empty() || what.is_empty() {
         return None;
     }
-    Some(Line::LandsWay { change: Change { name, what, when: part("when").unwrap_or_default(), before: steps("before"), after: steps("after") }, why: part("why").unwrap_or(bare_why) })
+    let check_first = part("you check").and_then(|s| check_first_said(&s)).unwrap_or(false);
+    Some(Line::LandsWay { change: Change { name, what, when: part("when").unwrap_or_default(), before: steps("before"), after: steps("after"), check_first }, why: part("why").unwrap_or(bare_why) })
 }
 
 #[cfg(test)]

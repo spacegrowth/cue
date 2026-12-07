@@ -86,7 +86,8 @@ pub(crate) const HEADING: &str = "Lines that fit now (your rules give the rest; 
 /// The moment of Desk `project` from its open items as shown (`items`), whether the Desk is paused, and whether
 /// another machine is set up (`machines`), at `now` (ms).
 pub(crate) fn moment(st: &Store, project: &str, items: &[DeskItem], desk_paused: bool, machines: bool, now: u64) -> Moment {
-    let finishing = items.iter().filter(|i| i.state == "finishing").count();
+    // Not those waiting for you to try them (#1483): they aren't in the line, and LAND FIRST is refused for them.
+    let finishing = items.iter().filter(|i| i.state == "finishing" && !crate::desk::hub::landing::try_first::waits_to_try(i)).count();
     let repo = crate::desk::holds::repo_key(st, project);
     Moment {
         new_items: items.iter().any(|i| i.state == "new" && i.holder.is_none()),
@@ -165,6 +166,10 @@ mod tests {
         assert!(!m.new_items && m.to_check && m.parked && m.paused && m.machines, "{m:?}");
         let m = moment(&st, "p", &[item("1", "finishing"), item("2", "finishing")], true, false, 0);
         assert!(m.landing_line && m.paused && !m.stuck, "{m:?}");
+        // Two waiting for you to try them aren't a landing line (#1483).
+        let trying = |id: &str| DeskItem { finish: Some(crate::desk::Finish { step: "try".into(), ..Default::default() }), ..item(id, "finishing") };
+        assert!(!moment(&st, "p", &[trying("1"), trying("2")], false, false, 0).landing_line);
+        assert!(!moment(&st, "p", &[trying("1"), item("2", "finishing")], false, false, 0).landing_line);
         let mut stopped = item("1", "working");
         stopped.stopped = true;
         let mut after = item("2", "queued");

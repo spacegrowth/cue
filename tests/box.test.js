@@ -16,6 +16,9 @@ const ctx = {
   state: { restarting: {} },
   sessions: {},
   sessionOf: (sid) => ctx.sessions[sid] || null,
+  // As desk/desk.js has them (not loaded here): an item to check, or to try before it lands (#1483).
+  deskTrying: (i) => i?.state === "finishing" && i.finish?.step === "try",
+  deskToCheck: (i) => i?.state === "to_check" || ctx.deskTrying(i),
   invoke: (cmd, args) => { calls.push([cmd, args]); return answer(cmd, args); },
   toast: (t) => toasts.push(t),
   renderMain: () => { draws++; },

@@ -124,7 +124,7 @@ function allItemsLine(project, key, n) {
 function aiStateOf(r) {
   // What waits on you as the Desk counts it (desk/desk.js deskWaits), a pushed item waiting for your release too (#1147).
   const live = r.project && r.id ? deskItem(r.project, r.id) : null;
-  if (r.asks || r.state === "to_check" || (live && deskWaits(live))) return "you";
+  if (r.asks || deskToCheck(r) || (live && deskWaits(live))) return "you";
   if (r.state === "new" || r.state === "queued") return "queue";
   if (r.state === "held") return "parked";
   if (r.state === "done") return "done";

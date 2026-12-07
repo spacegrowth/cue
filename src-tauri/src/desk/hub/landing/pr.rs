@@ -311,6 +311,17 @@ impl Hub {
     }
 }
 
+/// In review: its pull request stays open on GitHub when it's sent back or dropped (Cue never closes it). The words
+/// that say so ("" when it has none). Its looks at GitHub forgotten when it's sent back or dropped (act.rs).
+pub(crate) fn pr_open(st: &mut crate::hub::Store, id: &str, act: &str) -> String {
+    let pr = st.desk.item(id).filter(|i| in_review(i)).and_then(|i| i.finish.as_ref()).map(|f| f.pr.clone());
+    if pr.is_some() && matches!(act, "send_back" | "drop") {
+        st.desk.run.pr_looked.remove(id);
+        st.desk.run.pr_misses.remove(id);
+    }
+    pr.map(|u| format!(" Its pull request stays open on GitHub: {u}")).unwrap_or_default()
+}
+
 /// Whether item `i` is in review: finishing, its pull request open.
 fn in_review(i: &DeskItem) -> bool {
     i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "review" && !f.pr.is_empty())

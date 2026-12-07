@@ -50,6 +50,7 @@ mod desk_health;
 mod desk_disk;
 mod desk_steps_queue;
 mod desk_combos;
+mod desk_check_first;
 mod desk_machine_slots;
 mod desk_model;
 mod desk_named_copy;

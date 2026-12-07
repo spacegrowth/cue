@@ -86,7 +86,7 @@ pub(crate) fn machine_load(st: &Store, project: &str, machine: &str) -> usize {
         }
         let ours = |r: &str| !r.is_empty() && (repos.contains(&r) || { let r = plain(r); folder == r || folder.starts_with(&format!("{r}/")) });
         let open = |i: &&DeskItem| !matches!(i.state.as_str(), "done" | "dropped");
-        let held = st.desk.items.iter().filter(open).filter(|i| i.remote.is_none() && i.tree.as_ref().is_some_and(|t| !t.in_place && ours(&t.repo))).count();
+        let held = st.desk.items.iter().filter(open).filter(|i| i.remote.is_none() && !crate::desk::hub::landing::try_first::waits_to_try(i) && i.tree.as_ref().is_some_and(|t| !t.in_place && ours(&t.repo))).count();
         let waiting = st.desk.items.iter().filter(open).filter(|i| i.tree.is_none() && crate::desk::hub::landing::trees::in_line(i) && ours(&i.tree_wait_repo)).count();
         starting + held + waiting
     }
@@ -186,7 +186,8 @@ pub(crate) fn start_full(st: &Store, it: &DeskItem) -> Option<crate::desk::Start
     } else if it.tree_wait && !it.tree_wait_repo.is_empty() {
         // Its slots as the copies count them (desk/hub/landing/trees.rs `claim_tree`): every one of them taken.
         let used: Vec<u32> = st.desk.items.iter().filter_map(|i| i.tree.as_ref()).filter(|t| t.repo == it.tree_wait_repo && !t.in_place).map(|t| t.slot).collect();
-        (1..=n as u32).all(|k| used.contains(&k))
+        // Copies held by items waiting for you to try them aren't counted (#1483).
+        (1..=n as u32 + crate::desk::hub::landing::try_first::trying(st, &it.tree_wait_repo)).all(|k| used.contains(&k))
     } else {
         !has_room(st, &it.project, &machine) || !slots::free_on(st, &it.project, &machine, &it.id)
     };

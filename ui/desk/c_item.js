@@ -10,7 +10,7 @@ function deskCHeadState(i) {
   // Its holder's turn ended on it: the one state its row, its holder's row and chat say too (desk/item_state.js).
   const n = deskItemNow(i);
   if (n) return n.short;
-  if (i.state === "to_check") return deskInstallWait(i) ? "Waiting for install" : deskUncommitted(i) ? "Not on main yet" : "Ready to check";
+  if (deskToCheck(i)) return deskTrying(i) ? "Ready to try" : deskInstallWait(i) ? "Waiting for install" : deskUncommitted(i) ? "Not on main yet" : "Ready to check";
   if (i.state === "needs_you") return "Asks you";
   if (i.state === "done") return "Done";
   if (i.giving_out) return "Cue is giving it out";
@@ -26,7 +26,7 @@ function deskCHeadState(i) {
  *  options to pick) sit at the chat's foot instead (deskCHowTo). With no session (`bare`) also Drop this item in its ⋯, or for a
  *  dropped item's kept copy Pick up again and Remove. The class stays dkn-ib: what's under it is the item's bar. */
 function deskCItemBar(i, bare = false) {
-  const id = esc(i.id), check = i.state === "to_check" && !deskInstallWait(i), backing = deskBackFor === i.id, armed = deskDropArm === i.id;
+  const id = esc(i.id), check = deskToCheck(i) && !deskInstallWait(i), backing = deskBackFor === i.id, armed = deskDropArm === i.id;
   // Done (just now, from Looks right, or before): how it went on a line under the head, and only Reopen at its right,
   // so the head keeps its height as it turns done and the chat under it stays put (#791).
   const done = i.state === "done" && !i.picked && !backing;
@@ -136,7 +136,7 @@ function deskCHowBar(i) {
   }
   if (["done", "dropped"].includes(i.state)) deskCHowKeep.delete(i.id);
   const kept = deskCHowKeep.has(i.id) && ["working", "finishing", "needs_you"].includes(i.state);
-  if ((i.state !== "to_check" && !kept) || deskInstallWait(i)) return "";
+  if ((!deskToCheck(i) && !kept) || deskInstallWait(i)) return "";
   // Ready to check (#883): the bar says so and carries Looks right and Send back, out of the header.
   const btns = soon ? `<span class="dkn-hcb">${deskLooksSoonHtml(i.id)}</span>` : `<span class="dkn-hcb">${deskPreviewHtml(i)}<button class="btn small dkn-hok" data-desk-act="looks_right" data-id="${id}">${deskUncommitted(i) ? "Commit to main" : "Looks right"}</button><button class="btn small dkn-hsb" data-desk-act="send_back" data-id="${id}">Send back</button></span>`;
   // Folded: one slim line, "How to check ▸" opening it, what to try, then Looks right and Send back.

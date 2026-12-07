@@ -14,10 +14,10 @@ fn an_older_builds_working_at_once_is_read_as_items_at_once() {
 #[test]
 fn a_new_project_gets_the_defaults_and_a_folder_with_no_repository_works_in_place() {
     let none = json!({});
-    assert_eq!(of_in(&none, "p", Place::Repo), Lands { at: "copy", how: "squash", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into() });
-    assert_eq!(of_in(&none, "cue", Place::Cue), Lands { at: "copy", how: "squash", check: "command", after: "command", after_when: "each", push: "ask", tests: "changed", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: "Standard".into(), way_default: "Standard".into() });
+    assert_eq!(of_in(&none, "p", Place::Repo), Lands { at: "copy", how: "squash", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into(), check_first: false });
+    assert_eq!(of_in(&none, "cue", Place::Cue), Lands { at: "copy", how: "squash", check: "command", after: "command", after_when: "each", push: "ask", tests: "changed", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: "Standard".into(), way_default: "Standard".into(), check_first: false });
     let c = json!({ "project": { "lands": { "p": { "where": "copy", "how": "squash" } } } });
-    assert_eq!(of_in(&c, "p", Place::NoRepo), Lands { at: "shared", how: "owner", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into() }, "a copy needs a repository");
+    assert_eq!(of_in(&c, "p", Place::NoRepo), Lands { at: "shared", how: "owner", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into(), check_first: false }, "a copy needs a repository");
 }
 
 #[test]
@@ -382,6 +382,10 @@ fn settings_the_lead_and_the_header_name_every_choice_the_same() {
     for p in PARTS {
         let row = v["parts"].as_array().unwrap().iter().find(|x| x["key"] == p.key).unwrap_or_else(|| panic!("{} isn't in Settings", p.key));
         assert_eq!((row["label"].as_str(), row["ask"].as_str()), (Some(p.label), Some(p.ask)));
+        // When you check is each way's (#1483): the lead reads and proposes it per way (desk/ways_tests.rs).
+        if p.key == "check_first" {
+            continue;
+        }
         for c in p.choices {
             let window = shown(p.key, c.key).unwrap();
             // The lead's <desk> block names the choice saved with the same words.

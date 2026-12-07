@@ -15,6 +15,8 @@ fn too_late(it: &DeskItem) -> Option<String> {
         "to_check" => said("has landed and is with you to check"),
         // Its check runs by the way it had when the check began: not changed under it.
         "finishing" if it.finish.as_ref().is_some_and(|f| f.step == "checking") => said("is being checked right now; try again once its check is over"),
+        // Waiting for you to try it before it lands (#1483): its check ran by this way; Send back, then pick another.
+        "finishing" if it.finish.as_ref().is_some_and(|f| f.step == "try") => said("is waiting for you to try it (Send back first to pick another way)"),
         // Finishing: still its to change while its commit is made, it waits in the landing line, or it stopped before main.
         "finishing" if it.finish.as_ref().is_some_and(|f| !matches!(f.step.as_str(), "commit" | "line" | "check_failed" | "word" | "conflict" | "error" | "pr_failed")) => said("is already landing"),
         _ => None,

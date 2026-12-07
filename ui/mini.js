@@ -211,7 +211,7 @@
     const said = deskAnswerOf(deskItem(i.project, i.id) || i);
     if (said) return `<div class="m-dk-said mg-f"><span class="mg-st"><b>✓</b> You answered: ${esc(said.a)}</span></div>`;
     if (!showActions) return "";
-    if (i.state === "to_check") {
+    if (deskToCheck(i)) {
       if (deskBackFor === i.id) return `<div class="m-dk-ask">${deskBackHtml(i.id)}</div>`;
       const line = deskVerb(i)?.[1] || "";
       const acts = deskLooksSoon.has(i.id) ? deskLooksSoonHtml(i.id)

@@ -22,6 +22,17 @@ Cue's own install starts, falls due or shows.
 | Steps after landing | none, each as it lands, a batch, the app's build/install/restart (Cue's own only) |
 | Holder commits its work itself | no, yes |
 | Sent to GitHub | ask first (no remote: nothing sent), right away, once its steps pass (#1457), against a bare remote |
+| When you check | once it's finished, before it lands (#1483: the rows ending `_tried_first`, on main with a check and steps after, on main with none after, on another branch, sent to GitHub once its steps pass, and Cue's own with the app's install) |
+
+**Before it lands (#1483).** An item on a way that checks first is checked in the landing line as any item, then
+waits on its own copy for your Looks right instead of landing (finish step "try", `desk/hub/landing/try_first.rs`):
+main untouched, no step after run, its copy held but not counted against items at once. Looks right puts it back in
+the line approved: brought up to main as it is then, checked again unless that same tree passed, landed, its steps
+after run, and done with no second check. Send back takes it to its session on the same copy. A clash with main after
+your yes sends it back, and its next wait says "changed since you looked". It's the same wait a pull request item does
+in review; on a Desk that lands by pull request it waits first and its pull request opens after your yes, and a push or
+pull request that fails then keeps your yes on Run again (its work didn't change). The lead's LOOKS RIGHT on it needs
+your word, as on an item to check (#957). `desk_check_first.rs` follows each path.
 
 On another branch no step after landing runs and nothing is installed (#1190): the rows say so. Every row also
 checks the words: Settings' "When an item is done" answer and the settings card promise steps or an install only

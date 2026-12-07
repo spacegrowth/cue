@@ -41,6 +41,10 @@ pub struct Landing {
     /// though its folder is another repository (#1334). None: worked out before this was kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updates_app: Option<bool>,
+    /// When you check, as its way says (#1483): true, before it lands (it waits on its own copy for your Looks right);
+    /// false, once it's finished.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub check_first: bool,
     /// Sent to GitHub: "after" (right away), "ask" or "never".
     pub push: String,
     /// What its page says of it, in plain words.

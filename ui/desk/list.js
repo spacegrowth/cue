@@ -98,9 +98,11 @@ function deskAllowLine(i) {
  *  on its way in ("Lands with the next install"), changes left on its branch ("2 changes not landed yet"), or in the app since its install, with what to try. { text, html,
  *  tried } (tried: the line already says what you'll see), or null when it isn't to check. */
 function deskWhereLine(i) {
-  if (i?.state !== "to_check") return null;
+  if (!deskToCheck(i)) return null;
   const plainLine = (text, tried = false) => ({ text, html: esc(text), tried });
   // Changes left on its own branch, not on main (#448): it isn't closed till they land.
+  // Before it lands (#1483): on its own copy, what to try after it.
+  if (deskTrying(i)) return plainLine(`${deskTryLine(i)} · ${deskCheckText(deskToCheckLine(i))}`, true);
   const left = i.finish?.unlanded || 0;
   if (left) return plainLine(`${left} change${left === 1 ? "" : "s"} not landed yet · send it back so they land`);
   const canvas = deskCanvas(i);
@@ -145,7 +147,7 @@ function deskToCheckLine(i) {
 const deskCheckText = (c) => `${DESK_CHECK_LABEL[c.kind]} ${c.text}`;
 const deskCheckHtml = (c) => `<b class="dk-vb">${DESK_CHECK_LABEL[c.kind]}</b> ${esc(c.text)}`;
 function deskVerb(i) {
-  if (i.state === "to_check") return ["", deskWhereLine(i).text];
+  if (deskToCheck(i)) return ["", deskWhereLine(i).text];
   if (i.state !== "needs_you") return null;
   const a = i.ask;
   if (a) return [a.kind === "permission" ? "Allow" : (a.choices || []).length > 1 ? "Pick" : "Answer", a.kind === "permission" ? deskAllowLine(i) : deskOneLine(a.text)];
@@ -160,7 +162,7 @@ function deskVerbHtml(i) {
   const v = deskVerb(i);
   if (!v || !v[1]) return "";
   const [verb, words] = v;
-  if (i.state === "to_check") return deskWhereLine(i).html;
+  if (deskToCheck(i)) return deskWhereLine(i).html;
   if (!verb) return esc(words);
   const lead = words.match(new RegExp(`^${verb}\\b`, "i"));
   return lead ? `<b class="dk-vb">${esc(words.slice(0, verb.length))}</b>${esc(words.slice(verb.length))}` : `<b class="dk-vb">${esc(verb)}:</b> ${esc(words)}`;
@@ -258,7 +260,7 @@ function deskAtWorkItems(d) {
  *  question its holder's turn ended on, the stop its lead didn't settle, the time it went to check; else its last change. */
 function deskWaitSince(i) {
   const r = deskItemRequest(i), f = i.finish;
-  const check = i.state === "to_check" ? (f?.step === "checked" && f.at) || deskMs(deskLatestCheck(i)?.at) : 0;
+  const check = deskToCheck(i) ? (f?.step === "checked" && f.at) || deskMs(deskLatestCheck(i)?.at) : 0;
   return r?.created_ms || i.asks?.[1] || check || i.stop?.[1] || deskMs(i.updated);
 }
 /** Waiting on you's order (#1437): newest first unless you flipped it to oldest first; kept across restarts. */
@@ -278,7 +280,7 @@ function deskWaitSorted(list) {
 
 /** Where an item stands, as its row's icon: waiting on you (an ask, or back to check), in progress, queued (also
  *  one waiting for its install), done. */
-const deskStateOf = (i) => (deskFeat(i) && !i.holder ? deskFeatState(i) : deskItemNow(i)?.you ? "you" : i.state === "done" ? "done" : i.state === "held" ? "held" : i.state === "needs_resume" || i.state === "paused" || i.stopped ? "stop" : i.state === "working" && deskStalled(i) ? "idle" : i.state === "working" ? "work" : deskFinishing(i) || deskLane(i) ? "fin" : (i.state === "needs_you" || i.state === "to_check") && !deskInstallWait(i) ? "you" : "q");
+const deskStateOf = (i) => (deskFeat(i) && !i.holder ? deskFeatState(i) : deskItemNow(i)?.you ? "you" : i.state === "done" ? "done" : i.state === "held" ? "held" : i.state === "needs_resume" || i.state === "paused" || i.stopped ? "stop" : i.state === "working" && deskStalled(i) ? "idle" : i.state === "working" ? "work" : deskFinishing(i) || deskLane(i) ? "fin" : (i.state === "needs_you" || deskToCheck(i)) && !deskInstallWait(i) ? "you" : "q");
 const DESK_STATE_SVG = {
   you: '<circle cx="7" cy="7" r="5.5" stroke="var(--muted)" stroke-width="1.6"/><path d="M7 4.2v3.4" stroke="var(--muted)" stroke-width="1.6"/><circle cx="7" cy="9.9" r=".9" fill="var(--muted)"/>',
   work: '<circle cx="7" cy="7" r="5.5" stroke="var(--accent)" stroke-width="1.5"/><circle class="dk-blink" cx="7" cy="7" r="2.2" fill="var(--accent)"/>',

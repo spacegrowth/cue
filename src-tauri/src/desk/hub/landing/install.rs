@@ -129,8 +129,9 @@ impl Hub {
                 false if i.tree.is_some() && fin.step == "check_failed" => Finish { step: "line".into(), at: fin.at, ..begun(now, Some(&fin)) },
                 // Its branch not pushed or its pull request not opened: back in the line, its check kept; a pull
                 // request closed unmerged: opened again from its copy as it is.
-                false if i.tree.is_some() && fin.step == "pr_failed" => Finish { step: "line".into(), at: fin.at, checked: fin.checked.clone(), unchecked: fin.unchecked, ..begun(now, Some(&fin)) },
-                false if i.tree.is_some() && fin.step == "pr_closed" => Finish { step: "line".into(), at: fin.at, ..begun(now, Some(&fin)) },
+                // Your Looks right before it landed (#1483) is kept: its work didn't change, so it isn't asked again.
+                false if i.tree.is_some() && fin.step == "pr_failed" => Finish { step: "line".into(), at: fin.at, checked: fin.checked.clone(), unchecked: fin.unchecked, approved: fin.approved, ..begun(now, Some(&fin)) },
+                false if i.tree.is_some() && fin.step == "pr_closed" => Finish { step: "line".into(), at: fin.at, approved: fin.approved, ..begun(now, Some(&fin)) },
                 false => begun(now, Some(&fin)),
             });
             // What ran this round is kept (#1127): what passed isn't run again.
@@ -361,6 +362,14 @@ impl Hub {
         if self.read(|st| st.desk.item(&it.id).is_none_or(|i| i.state == "done")) {
             return;
         }
+        // Your Looks right before it landed (#1483) was for the work you saw: not on main yet, it waits for you again,
+        // saying it changed when main clashed with it.
+        self.finish_set(&it.id, |i| {
+            if let Some(f) = i.finish.as_mut().filter(|f| f.approved && !f.landed()) {
+                i.changed_since_looked |= step == "conflict";
+                f.approved = false;
+            }
+        });
         // Handed back, it's at work again: nothing for the lead to settle.
         if hand_back && it.holder.is_some() {
             self.finish_question(&it.id, step, question, log);

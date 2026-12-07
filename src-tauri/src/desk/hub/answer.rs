@@ -65,6 +65,7 @@ pub(crate) fn work_out(st: &Store, it: &DeskItem, now: u64, cue_seen: bool) -> L
         after_steps: after.after_steps.clone(),
         after_when: after.after_when.into(),
         push: l.push.into(),
+        check_first: l.check_first,
         updates_app,
         words: String::new(),
         at_ms: now,
@@ -91,6 +92,7 @@ pub(crate) fn lands_of(a: &Landing) -> Lands {
     (l.check, l.check_steps) = if a.check_steps.is_empty() { ("none", vec![]) } else { ("command", a.check_steps.clone()) };
     (l.after, l.after_steps) = if a.after_steps.is_empty() { ("nothing", vec![]) } else { ("command", a.after_steps.clone()) };
     (l.ways, l.way_name, l.way_default) = (vec![], a.way.clone(), a.way.clone());
+    l.check_first = a.check_first;
     l
 }
 
@@ -103,11 +105,12 @@ pub(crate) fn check_of(a: &Landing) -> Check {
     }
 }
 
-/// What the item's page says of answer `a`: how it's checked, where it goes and what runs then, and the machine
-/// when it isn't this Mac.
-fn words(a: &Landing) -> String {
+/// What the item's page says of answer `a`: how it's checked, that it waits for you before it lands (#1483), where it
+/// goes and what runs then, and the machine when it isn't this Mac.
+pub(crate) fn words(a: &Landing) -> String {
     let l = lands_of(a);
-    let mut out = format!("{} {}", crate::desk::plain::check_line(&l), crate::desk::plain::goes_line(&l, &a.onto));
+    let first = if a.check_first { " It waits for you: you check it before it lands." } else { "" };
+    let mut out = format!("{}{first} {}", crate::desk::plain::check_line(&l), crate::desk::plain::goes_line(&l, &a.onto));
     if !a.machine.is_empty() {
         out.push_str(&format!(" On {}.", crate::machines::display_name(&a.machine)));
     }
@@ -154,6 +157,15 @@ impl Hub {
         match self.read(|st| st.desk.item(id).and_then(|i| i.landing.clone())) {
             Some(a) => check_of(&a),
             None => crate::desk::lands::check_of_way(project, folder, way),
+        }
+    }
+
+    /// Whether you check item `id` before it lands (#1483): its saved answer's; with none, as `item_landing` says.
+    /// Read by the landing's wait for your Looks right (desk/hub/landing/try_first.rs).
+    pub(crate) fn item_check_first(&self, id: &str, project: &str, folder: &str, way: &str) -> bool {
+        match self.read(|st| st.desk.item(id).and_then(|i| i.landing.as_ref().map(|a| a.check_first))) {
+            Some(first) => first,
+            None => crate::desk::lands::lands_of_way(project, folder, way).check_first,
         }
     }
 

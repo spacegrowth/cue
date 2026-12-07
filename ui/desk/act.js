@@ -74,13 +74,13 @@ async function deskSendItem(to, key, text, sendNow = false) {
   const project = to.project || deskSelection(), it = deskItem(project, to.item);
   if (!it) return toast("That item isn't on this Desk any more.");
   // Its How to check folds to its line and stays while it's to check, whatever its session does with your words (#883).
-  if (it.state === "to_check" || deskCHowKeep.has(it.id)) { deskCHowKeep.add(it.id); deskCHowFold.set(it.id, true); }
+  if (deskToCheck(it) || deskCHowKeep.has(it.id)) { deskCHowKeep.add(it.id); deskCHowFold.set(it.id, true); }
   // A question on an item to check or done (#475): its holder answers it, and the item stays where it is unless that
   // answer changes its code (the hub's desk/hub/turn/asked.rs).
   // A quick phrase on an item to check (#488, "Go ahead"): a note to its holder too, never a Send back.
-  const phrase = phraseSending && it.state === "to_check";
-  const asks = phrase || (["to_check", "done"].includes(it.state) && /\?\s*$/.test(text || ""));
-  const hs = deskHolderSid(it), live = hs && (sessionOf(hs) || it.state === "to_check" || asks);
+  const phrase = phraseSending && deskToCheck(it);
+  const asks = phrase || ((deskToCheck(it) || it.state === "done") && /\?\s*$/.test(text || ""));
+  const hs = deskHolderSid(it), live = hs && (sessionOf(hs) || deskToCheck(it) || asks);
   // Nobody holds it yet (#1260): kept on it, marked waiting on its chat, and sent to the session that takes it.
   if (deskKeepsYours(it)) {
     return boxSend({}, key, {
@@ -92,7 +92,7 @@ async function deskSendItem(to, key, text, sendNow = false) {
     });
   }
   if (!it.holder || !live || (!asks && ["done", "dropped"].includes(it.state))) return deskSendLead({ project, item: it.id }, key, text, sendNow);
-  if (it.state === "to_check" && !asks) {
+  if (deskToCheck(it) && !asks) {
     await deskSendBack(it.id, key);
     return renderMain();
   }
@@ -122,7 +122,7 @@ async function deskSendLead(to, key, text, sendNow = false) {
   const { project, item: id } = to;
   const it = id && deskItem(project, id);
   // About an item ready to check: it's sent back with your words, to its holder, as Send back does (off Waiting on you).
-  if (it?.state === "to_check" && it.holder) {
+  if (deskToCheck(it) && it.holder) {
     // Its page stays, as after anything you write about an item: the box empties and keeps the cursor.
     await deskSendBack(id, key);
     return renderMain();
@@ -611,7 +611,7 @@ function deskBoxSid(key) {
   if (!to) return null;
   // An item ready to check goes back to its holder (deskSendItem): that session's.
   const it = to.item && !to.sid ? deskItem(to.project || deskSelection(), to.item) : null;
-  if (it?.state === "to_check" && it.holder && sessionOf(deskHolderSid(it))) return deskHolderSid(it);
+  if (deskToCheck(it) && it.holder && sessionOf(deskHolderSid(it))) return deskHolderSid(it);
   return to.sid || deskLead(deskOf(to.project || deskSelection()))?.sid || null;
 }
 // The Desk's boxes, on the window's shared box (box/send.js BOX_OWNERS): Enter and a quick phrase send them, ↑ ↓ bring

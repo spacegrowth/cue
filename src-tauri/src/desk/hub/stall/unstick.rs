@@ -59,6 +59,10 @@ pub(crate) fn unstick(st: &mut Store, project: &str, by: &By, what: &str, id: &s
         // message of yours goes on as before (its commit looked for on main); LOOKS RIGHT needs your word.
         "close" | "looks_right" if it.state == "to_check" && (what == "looks_right" || yours_answered(st, by.sid).is_some()) => close_checked(st, project, by, id, why, now, fx),
         "close" => close(st, project, by, id, commit, why, fx),
+        // Waiting for you to try it (#1483): landing it on main is yours to say, as closing one you check is.
+        "looks_right" if crate::desk::hub::landing::try_first::waits_to_try(it) && yours_answered(st, by.sid).is_none() => Err(format!(
+            "#{id} not landed: it's waiting for the user to try it, and only they say it looks right. Say LOOKS RIGHT when they tell you to, in the message you're answering, or ask them (ASK: #{id} | …)"
+        )),
         "looks_right" => looks_right_early(st, id, fx),
         "take_copy" => take_copy(st, project, by, id, why, now, fx),
         "land_first" => land_first(st, project, by, id, why, now, fx),
@@ -76,6 +80,10 @@ pub(crate) fn unstick(st: &mut Store, project: &str, by: &By, what: &str, id: &s
 /// on one does; any other is refused with where it is.
 fn looks_right_early(st: &mut Store, id: &str, fx: &mut Effects) -> Result<(), String> {
     let was = shown_state(st, id);
+    // Waiting for the user to try it before it lands (#1483): landed now, as their Looks right does.
+    if crate::desk::hub::landing::try_first::approve_in(st, id, fx) {
+        return Ok(());
+    }
     let it = st.desk.item_mut(id).ok_or_else(|| format!("#{id} not closed: this Desk has no item #{id}"))?;
     if it.state != "finishing" {
         return Err(format!("#{id} not closed: LOOKS RIGHT is for an item with the user to check, and it's {was}"));
@@ -158,6 +166,10 @@ fn take_copy(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u
     let busy = crate::desk::hub::landing::finish::under_way(st, id);
     let it = st.desk.item(id).ok_or_else(|| format!("#{id} copy not taken back: this Desk has no item #{id}"))?;
     let Some(t) = it.tree.clone() else { return Err(format!("#{id} copy not taken back: it has no copy of its own")) };
+    // Waiting for the user to try it (#1483): not in the line, so not moved up either; their Send back frees it.
+    if crate::desk::hub::landing::try_first::waits_to_try(it) {
+        return Err(format!("#{id} copy not taken back: it is {}. The user's Looks right lands it; their Send back returns it to its session", crate::desk::hub::landing::try_first::lead_words(it)));
+    }
     if let Some(busy) = busy.or_else(|| (it.state == "finishing" && it.finish.as_ref().is_some_and(|f| f.question.is_empty())).then(|| "is in the landing line".to_string())) {
         return Err(format!("#{id} copy not taken back: it {busy}. You can move it up (LAND FIRST: #{id} | why: …) or wait for it"));
     }
@@ -496,6 +508,7 @@ fn you_asked(st: &Store, sid: &str, id: &str) -> bool {
 fn shown_state(st: &Store, id: &str) -> String {
     st.desk.item(id).map_or("gone".into(), |i| match i.state.as_str() {
         "to_check" => "with the user to check".into(),
+        _ if crate::desk::hub::landing::try_first::waits_to_try(i) => crate::desk::hub::landing::try_first::lead_words(i),
         "finishing" => i.finish.as_ref().map_or("finishing".into(), |f| format!("finishing: {}", f.step)),
         "working" if i.paused.is_some() => "paused".into(),
         "held" => "parked".into(),

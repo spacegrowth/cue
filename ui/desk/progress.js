@@ -29,7 +29,7 @@ const deskProgAt = (i) => deskProgStamps(i).reduce((at, t, k) => (t ? k : at), -
 function deskProgLook(i) {
   if (i.finish?.step === "check_failed") return "fail";
   if (i.state === "needs_you" || deskItemNow(i)?.you) return "you";
-  if (i.state === "to_check" && !deskInstallWait(i)) return "check";
+  if (deskToCheck(i) && !deskInstallWait(i)) return "check";
   if (i.state === "working" && !i.stopped && !i.waiting && !deskStalled(i)) return "work";
   return "wait";
 }
@@ -38,7 +38,7 @@ function deskProgLook(i) {
 function deskProgNow(i) {
   const who = esc(deskHolderOf(i));
   if (i.state === "needs_you") return deskVerbHtml(i) || "Asks you something";
-  if (i.state === "to_check") return deskVerbHtml(i);
+  if (deskToCheck(i)) return deskVerbHtml(i);
   if (deskFinishing(i) && i.stopped) return `Stopped while landing · the Desk lead is on it`;
   if (deskFinishing(i)) return deskFinStep(i);
   if (i.state === "held") return "Parked: starts when you press Start";
@@ -64,7 +64,7 @@ function deskProgNow(i) {
 }
 /** Its one button when it needs you: Answer (its page), Allow / No, Looks right. */
 function deskProgButton(i) {
-  if (i.state === "to_check" && !deskInstallWait(i) && !deskUncommitted(i) && !deskLooksSoon.has(i.id)) return `<button class="btn small primary" data-desk-act="looks_right" data-id="${esc(i.id)}">Looks right</button>`;
+  if (deskToCheck(i) && !deskInstallWait(i) && !deskUncommitted(i) && !deskLooksSoon.has(i.id)) return `<button class="btn small primary" data-desk-act="looks_right" data-id="${esc(i.id)}">Looks right</button>`;
   if (i.state !== "needs_you") return "";
   const r = deskItemRequest(i);
   if (r?.kind === "permission") return deskAllowNo(r.id);

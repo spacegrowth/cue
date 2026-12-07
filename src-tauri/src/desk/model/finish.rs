@@ -22,6 +22,8 @@ pub struct Finish {
     /// "commit" (being made) | "line" (in its own copy, waiting in the landing line: `wait` says on what) |
     /// "code_check" (Cue's code check runs on its copy before it joins the line, #1427) |
     /// "checking" (its check runs before it lands) | "check_failed" | "review" (its pull request is open: `pr`) |
+    /// "try" (#1483: checked, on its own copy, waiting for your Looks right before it lands; not on main yet, the same
+    /// kind of wait as "review": desk/hub/landing/try_first.rs) |
     /// "pr_failed" (its branch couldn't be pushed or its pull request opened) | "pr_closed" | "landing" (made,
     /// and not on main yet: `wait` says where it is) | "queued" (for
     /// the next install) | "building" | "installing" | "starting" | "word" (the word check found one) | "conflict"
@@ -130,6 +132,10 @@ pub struct Finish {
     /// tree (a check) or already done (its commit, push and steps after landing) aren't run again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ran: Vec<Ran>,
+    /// Your Looks right on it while it waited to try (step "try", #1483, desk/hub/landing/try_first.rs): it lands
+    /// without waiting again, and once its steps after pass it's done, with no second check.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub approved: bool,
 }
 
 /// One step of an item's landing (#1127): `step` is which part ("check", "commit", "push", "after", "install",

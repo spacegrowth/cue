@@ -169,6 +169,9 @@ pub struct Lands {
     pub way_name: String,
     /// The name of the way items land by unless one is picked: its own, or one of `ways`.
     pub way_default: String,
+    /// When you check on its own way (#1483; `way_check_first` in config): true, before it lands. `for_way` puts the
+    /// way's own here.
+    pub check_first: bool,
 }
 
 impl Lands {
@@ -185,6 +188,7 @@ impl Lands {
             "crew_back" => self.crew.back,
             "crew_review" => self.crew.review,
             "push" => self.push,
+            "check_first" => if self.check_first { "before" } else { "finished" },
             _ => "",
         }
     }
@@ -211,6 +215,7 @@ impl Lands {
             "crew_review" => self.crew.review = key,
             // Named, never a catch-all (#1273): a part added to PARTS but not here must not land in push.
             "push" => self.push = key,
+            "check_first" => self.check_first = key == "before",
             _ => {}
         }
     }
@@ -226,7 +231,7 @@ impl Lands {
         }
         json!({ "where": self.at, "how": self.how, "check": self.check, "after": self.after, "after_when": self.after_when, "push": self.push, "tests": self.tests, "waits": self.waits, "at_once": self.at_once,
             "crew_split": self.crew.split, "crew_at_once": self.crew.at_once, "crew_back": self.crew.back, "crew_review": self.crew.review, "crew_rounds": self.crew.rounds,
-            "check_steps": self.check_steps, "after_steps": self.after_steps, "after_names": names, "ways": self.ways_json(), "way_default": self.way_default })
+            "check_steps": self.check_steps, "after_steps": self.after_steps, "after_names": names, "ways": self.ways_json(), "way_default": self.way_default, "check_first": self.get("check_first") })
     }
 
     /// Whether after landing updates the app you're running (its built-in steps are among the steps).
@@ -276,9 +281,9 @@ impl Lands {
 pub fn defaults(place: Place) -> Lands {
     const BASE: &str = crate::desk::ways::BASE_NAME;
     match place {
-        Place::Cue => Lands { at: "copy", how: "squash", check: "command", after: "command", after_when: "each", push: "ask", tests: "changed", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
-        Place::Repo => Lands { at: "copy", how: "squash", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
-        Place::NoRepo => Lands { at: "shared", how: "owner", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into() },
+        Place::Cue => Lands { at: "copy", how: "squash", check: "command", after: "command", after_when: "each", push: "ask", tests: "changed", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
+        Place::Repo => Lands { at: "copy", how: "squash", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
+        Place::NoRepo => Lands { at: "shared", how: "owner", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
     }
 }
 
@@ -474,6 +479,8 @@ pub(super) fn read_saved(l: &mut Lands, s: &Value, place: Place) {
     }
     // Its other ways to land, and which is the default (desk/ways.rs).
     (l.ways, l.way_name, l.way_default) = crate::desk::ways::read(s, place);
+    // When you check on its own way (#1483): saved as `way_check_first`, never as the part's key.
+    l.check_first = crate::desk::ways::base_check_first(s);
 }
 
 /// `of_in`'s steps made to fit their choice: your own steps with none kept are as if not picked, and a choice that
@@ -750,7 +757,8 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
 /// range; the first that can't be saved says why.
 fn chosen_to_save(value: &Value, place: Place) -> Result<Map<String, Value>, String> {
     let mut out = Map::new();
-    for p in PARTS {
+    // When you check is saved with the ways (desk/ways.rs `to_save`), as `way_check_first`.
+    for p in PARTS.iter().filter(|p| p.key != "check_first") {
         let Some(k) = value.get(p.key).and_then(Value::as_str) else { continue };
         let k = allowed(p.key, k, place).map_err(|why| format!("{}: {k} can't be picked ({why})", p.label))?;
         out.insert(p.key.into(), json!(k));
@@ -837,6 +845,7 @@ pub fn checked(value: &Value) -> Result<Value, String> {
                     true
                 }
                 "way_default" => v.is_string(),
+                crate::desk::ways::BASE_CHECK_FIRST => v.is_boolean(),
                 "full_run_on" => v.is_string(),
                 ONTO => v.as_str().is_some_and(|o| onto_ok(o).is_ok()),
                 OLD_WORKING => v.is_string(),

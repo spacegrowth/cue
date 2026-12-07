@@ -143,7 +143,7 @@ tests/ui/baseline/**                 window screens
 
 # ---- the Desk's Rust, by what it does (src-tauri/src/testing/tests/desk_*.rs)
 # desk_combos: one item's story across the supported setting combinations (docs/dev/desk-settings.md); with every landing change
-set land    = desk_land desk_land_moved desk_lands desk_finish desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed
+set land    = desk_land desk_land_moved desk_lands desk_finish desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first
 set install = desk_install desk_install_passed desk_served desk_combos
 set copies  = desk_copies desk_copy_guard desk_copy_wait desk_spec_copies desk_branch desk_main_left desk_cleanup
 set routing = desk_routing desk_routes desk_spec_routing desk_pick
@@ -202,6 +202,7 @@ src-tauri/src/desk/hub/landing/steps_queue.rs  rust desk_steps_queue desk_combos
 src-tauri/src/desk/hub/landing/other_repo.rs   rust desk_other_repo
 src-tauri/src/desk/hub/landing/own_work.rs     rust desk_own_work
 src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr desk_push_passed
+src-tauri/src/desk/hub/landing/try_first.rs    rust desk_check_first desk_combos
 src-tauri/src/desk/hub/landing/remote_item.rs  rust desk_remote
 src-tauri/src/desk/hub/landing/remote_setup.rs rust desk_remote
 

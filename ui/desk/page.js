@@ -742,7 +742,7 @@ function deskWaitsOn(i) {
   const box = (text, sub, more = "", tag = "") => `<div class="dk-wo${tag ? " circle" : ""}"><div class="dk-wo-l">Waits on${tag ? `<span class="dk-wo-tag">${tag}</span>` : ""}</div><div class="dk-wo-t">${text}</div>${sub ? `<div class="dk-wo-s">${esc(sub)}</div>` : ""}${more}</div>`;
   const ref = (id) => { const it = deskItem(i.project, id); return `<a href="#" data-desk-item="${esc(id)}">#${esc(id)}</a>${it ? ` ${esc(deskShort(it.title))}` : ""}`; };
   // Send back, your words to its holder, only on an item that's yours to check (#435); "Send back to fix" is the same.
-  const back = i.holder && i.state === "to_check" ? btn("send_back", "Send back") : "";
+  const back = i.holder && deskToCheck(i) ? btn("send_back", "Send back") : "";
   const c = deskCircleOf(i);
   if (c) {
     const others = c.items.length - 1;
@@ -881,7 +881,7 @@ function deskItemActs(i, bare = false) {
   if (wo) return wo + (drop ? deskMore(i, drop) : "");
   // Waiting for install: nothing to try yet, so no Looks right (Send back stays: what it says can be wrong already).
   // On show: what answers its check (Send back) or reopens it. In its ⋯ menu: starting, parking, installing.
-  const acts = deskInstallWait(i) ? (i.state === "to_check" ? b("send_back", "Send back") : "") : i.state === "to_check" ? (deskLooksSoon.has(i.id) ? "" : b("send_back", "Send back"))
+  const acts = deskInstallWait(i) ? (deskToCheck(i) ? b("send_back", "Send back") : "") : deskToCheck(i) ? (deskLooksSoon.has(i.id) ? "" : b("send_back", "Send back"))
     // Done by your pick on its mocks (#281): its build item says where it went (deskBuiltLink), nothing to undo here.
     // Reopen (#577): your words back to the session that did it, or a fresh one when it's closed or on other work.
     : i.state === "done" && !i.picked ? `<div class="dk-chk-after">${deskCommitLine(i)}</div>${i.holder ? b("reopen_closed", "Reopen") : ""}` : "";
@@ -900,7 +900,7 @@ function deskMoreItems(i) {
   const m = (act, label) => `<button role="menuitem" data-desk-act="${act}" data-id="${esc(i.id)}"><span>${esc(label)}</span></button>`;
   const mi = (html) => html.replace("<button ", '<button role="menuitem" ');
   const first = i.after && deskItem(i.project, i.after);
-  return i.state === "to_check" || i.state === "done" ? ""
+  return deskToCheck(i) || i.state === "done" ? ""
     : (i.state === "new" || i.state === "queued") && !i.holder && i.start_failed ? m("start_now", "Retry")
     // Parked (#385): Start queues it as a new item, for the lead to give out; or drop it (#847).
     : i.state === "held" ? m("start_now", "Start") + deskDropMi(i)
