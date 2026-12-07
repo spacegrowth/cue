@@ -1120,6 +1120,18 @@ test("New loop and Edit carry the decisions setting; one-way decisions ask by de
   expect((await cue.called("loop_save")).args.l).toMatchObject({ goal: "Tidy the docs", decide: "none" });
 });
 
+test("Esc with a list open in New loop shuts just the list; the form and what you typed stay (#1493)", async ({ cue, page }) => {
+  await cue.open("board-waiting", { frozen: true });
+  await openNewLoop(page);
+  await page.locator("#lp-goal").fill("Tidy the docs");
+  await page.locator('.csel-b[data-csel*="lp-project"]').click();
+  await expect(page.locator(".lp-form .csel.open")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".lp-form .csel.open")).toHaveCount(0);
+  await expect(page.locator(".lp-form")).toBeVisible();
+  await expect(page.locator("#lp-goal")).toHaveValue("Tidy the docs");
+});
+
 test("a green run left for review waited for nothing; one whose commit waits on you counts its wait (src-tauri/src/db/loops.rs note_waits)", async ({ cue, page }) => {
   await cue.open("board-waiting", { frozen: true, flags: "runs=all" });
   const words = (r) => page.evaluate((r) => [lpWaitedMs(r), lpNeededWords(r)], { books: 1, decisions: [], waits: 0, waited_ms: 0, ...r });

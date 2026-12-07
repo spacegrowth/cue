@@ -232,6 +232,24 @@ test("Edit on a draft opens the form as a popup over the chat; Save changes keep
   expect((await cue.called("loop_start_draft")).args.draft).toMatchObject({ name: "Line tune", goal: DRAFT.goal, folder: DRAFT.folder });
 });
 
+test("Esc with a list open in Edit's popup shuts just the list, your edits kept; a second Esc closes the popup (#1493)", async ({ cue, page }) => {
+  await openWithReply(cue, page, block(DRAFT));
+  await page.locator(".lp-rec [data-lp-dedit]").click();
+  const pop = page.locator(".lp-pop");
+  await page.locator("#lp-name").fill("Line tune");
+  await pop.locator(".lp-seg button", { hasText: "Weekly" }).click();
+  for (const which of ["lp-project", "lp-session", 'data-lp=\\"day\\"']) {
+    await pop.locator(`.csel-b[data-csel*="${which}"]`).click();
+    await expect(pop.locator(".csel.open")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(pop.locator(".csel.open")).toHaveCount(0);
+    await expect(pop).toBeVisible();
+    await expect(page.locator("#lp-name")).toHaveValue("Line tune");
+  }
+  await page.keyboard.press("Escape");
+  await expect(pop).toHaveCount(0);
+});
+
 test("Not now puts the card away, the reply stays", async ({ cue, page }) => {
   await openWithReply(cue, page, block(DRAFT));
   await page.locator(".lp-rec [data-lp-dhide]").click();

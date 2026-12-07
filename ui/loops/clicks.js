@@ -505,9 +505,10 @@ document.addEventListener("input", (e) => {
   for (const go of e.target.closest(".composer")?.querySelectorAll("[data-lpb-start]") || []) go.disabled = !e.target.value.trim() || lpBox.get(key).starting;
 });
 
-// Esc closes the Edit popup (before anything else takes the key).
+// Esc closes the Edit popup (before anything else takes the key), but not while one of its lists is open:
+// that Esc shuts just the list (ui/core/select.js, whose handler loads first and keeps the key to itself).
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || !lp?.pop || e.isComposing) return;
+  if (e.key !== "Escape" || !lp?.pop || e.isComposing || cselOpen !== null) return;
   e.preventDefault(); e.stopImmediatePropagation();
   lpPopClose();
 }, true);

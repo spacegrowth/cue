@@ -52,10 +52,11 @@ if (typeof window !== "undefined") {
     }
     if (cselOpen !== null && !e.target.closest?.(".csel")) { cselOpen = null; queueMicrotask(renderMain); }
   }, true);
-  // Esc shuts the list; ↑ ↓ move between its choices; Enter or Space picks (a button's own click).
+  // Esc shuts the list and nothing else (a popup around it stays open); ↑ ↓ move between its choices;
+  // Enter or Space picks (a button's own click).
   document.addEventListener("keydown", (e) => {
     if (cselOpen === null) return;
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cselOpen = null; renderMain(); return; }
+    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); cselOpen = null; renderMain(); return; }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     const os = [...document.querySelectorAll(".csel.open .csel-o")];
     if (!os.length) return;
