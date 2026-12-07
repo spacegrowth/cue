@@ -53,6 +53,7 @@ mod history;
 pub(crate) mod hosted;
 mod hosted_fork;
 mod hosted_again;
+mod cue_restart;
 mod message_step;
 mod not_reading;
 mod kept_history;
@@ -294,6 +295,8 @@ struct Restart {
     /// Restarted for its MCP servers (⋯ → MCP servers…), not a plain ⋯ → Restart session.
     mcp: bool,
     held: Option<crate::sessions::Session>,
+    /// Started again by Cue itself (cue_restart.rs): why, for its cover and its "Started again" line.
+    why: Option<String>,
 }
 
 /// A review waiting for its lead.
@@ -578,7 +581,7 @@ impl Hub {
             }
         }
         let parked = st.parked.iter().filter(|p| !st.restarting.contains_key(&p.session.origin.session_id)).cloned().collect();
-        let restarting: serde_json::Map<String, Value> = st.restarting.iter().map(|(sid, r)| (sid.clone(), json!({ "step": r.step, "since_ms": r.since_ms, "servers": r.servers.as_ref().map(Vec::len), "mcp": r.mcp }))).collect();
+        let restarting: serde_json::Map<String, Value> = st.restarting.iter().map(|(sid, r)| (sid.clone(), json!({ "step": r.step, "since_ms": r.since_ms, "servers": r.servers.as_ref().map(Vec::len), "mcp": r.mcp, "why": r.why }))).collect();
         let mut desk = Self::desk_view(st, now);
         crate::owner::on_screen_json(&mut desk);
         let small = json!({

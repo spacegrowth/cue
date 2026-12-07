@@ -488,6 +488,7 @@ impl Hub {
             HostedEvent::TurnEnded { text, failed, cost_usd, unprompted } => self.hosted_turn_ended(origin, base + cost_usd, text, failed, unprompted),
             HostedEvent::Exited { code, during_turn, last_words } => {
                 let sid = origin.session_id.clone();
+                self.cue_restart_gone(&sid);
                 self.hosted_exited(origin, code, during_turn, &last_words);
                 if during_turn {
                     self.loops_turn_ended(&sid, super::loops::TurnEnd::Exited(last_words));

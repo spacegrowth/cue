@@ -113,12 +113,14 @@ function parkedPane(p) {
     <div class="foot">${box(`s:${sid}`, boxPlaceholder(), w ? "Resuming…" : "Resume & send", `data-wake-send="${esc(sid)}"`, false)}</div></div>`;
 }
 
-/** Over a restarting session's chat and box: its steps (stop, start, load; hub/mod.rs Restart), the one it's on. */
+/** Over a restarting session's chat and box: its steps (stop, start, load; hub/mod.rs Restart), the one it's on.
+ *  One Cue starts again by itself (hub/cue_restart.rs, #1465) says so, and why. */
 function restartCover(rs, name) {
   const steps = [["stop", "Stop"], ["start", "Start"], ["load", !rs.mcp ? "Load skills and settings" : rs.servers == null ? "Load MCP servers" : `Load ${rs.servers} MCP server${rs.servers === 1 ? "" : "s"}`]];
   const at = steps.findIndex(([k]) => k === rs.step);
-  return `<div class="rs-cover"><div class="rs-card" role="status"><div class="rs-title">Restarting ${esc(name)}</div><div class="rs-bar"><i></i></div>
+  const title = rs.why ? `Starting ${name} again` : `Restarting ${name}`;
+  return `<div class="rs-cover"><div class="rs-card" role="status"><div class="rs-title">${esc(title)}</div>${rs.why ? `<div class="rs-why">${esc(rs.why)}</div>` : ""}<div class="rs-bar"><i></i></div>
     <div class="rs-steps">${steps.map(([, l], n) => `<span class="${n < at ? "done" : n === at ? "now" : ""}">${n < at ? "✓ " : ""}${esc(l)}</span>`).join("")}</div>
-    <div class="rs-note">Usually a few seconds. The conversation carries on where it was.</div></div></div>`;
+    <div class="rs-note">Usually a few seconds. ${rs.why ? "Your message goes in once it's back." : "The conversation carries on where it was."}</div></div></div>`;
 }
 

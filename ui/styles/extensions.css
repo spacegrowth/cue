@@ -85,6 +85,7 @@
 .rs-cover { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: color-mix(in srgb, var(--panel) 72%, transparent); }
 .rs-card { width: min(340px, 86%); box-sizing: border-box; background: var(--panel); border-radius: var(--radius-pane); box-shadow: var(--shadow), 0 0 0 1px var(--line); padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
 .rs-title { font-weight: 700; font-size: var(--type-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-why { margin-top: -6px; font-size: var(--type-body); line-height: var(--type-body-lh); color: var(--ink); }
 .rs-bar { height: 4px; border-radius: var(--radius-pill); background: var(--panel-2); overflow: hidden; }
 .rs-bar i { display: block; width: 40%; height: 100%; border-radius: var(--radius-pill); background: var(--accent); animation: rs-slide 1.4s ease-in-out infinite; }
 @keyframes rs-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }

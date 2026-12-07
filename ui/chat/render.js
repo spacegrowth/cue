@@ -696,15 +696,17 @@ function sendAtRow(s, page = null) {
  *  (logs/mcp.rs with_live: after its next message); until then, just their names. */
 function restartLine(sid, r, latest) {
   const when = `<span class="grow"></span><span class="dim nowrap">${ago(r.at_ms)} ago</span>`;
-  if (r.error) return `<div class="cv-result no"><span class="sent-check">✕</span><span>The restart didn't finish: ${esc(r.error)}</span>${when}</div>`;
+  if (r.error) return `<div class="cv-result no"><span class="sent-check">✕</span><span>${r.why ? "Couldn't start it again" : "The restart didn't finish"}: ${esc(r.error)}</span>${when}</div>`;
   const n = r.servers?.length;
-  const title = r.servers ? `Restarted with ${n} MCP server${n === 1 ? "" : "s"}` : "Restarted with the folder's MCP servers";
-  if (latest) mcpLoad(sid);
-  const d = latest ? mcpCache.get(sid)?.data : null;
+  // Started again by Cue itself (hub/cue_restart.rs, #1465): "Started again", how long it took, and why (no servers).
+  const title = r.why ? "Started again" : r.servers ? `Restarted with ${n} MCP server${n === 1 ? "" : "s"}` : "Restarted with the folder's MCP servers";
+  if (latest && !r.why) mcpLoad(sid);
+  const d = latest && !r.why ? mcpCache.get(sid)?.data : null;
   const known = d?.live_known ? (d.servers || []).filter((m) => (r.servers ? r.servers.includes(m.name) : m.selected ?? m.enabled)) : null;
-  const list = known?.length ? known.map((m) => `<span class="rs-sv-it"><b>${esc(m.name)}</b>${mcpLiveWord(m, sid)}</span>`).join("")
+  const list = r.why ? esc(r.why.split(", so Cue")[0].replace(/\.?$/, "."))
+    : known?.length ? known.map((m) => `<span class="rs-sv-it"><b>${esc(m.name)}</b>${mcpLiveWord(m, sid)}</span>`).join("")
     : r.servers?.length ? r.servers.map((s) => `<span class="rs-sv-it"><b>${esc(s)}</b></span>`).join("") : "";
-  const later = latest && !known?.length ? `<div class="rs-sv">Whether each one connected shows after its next message</div>` : "";
+  const later = latest && !r.why && !known?.length ? `<div class="rs-sv">Whether each one connected shows after its next message</div>` : "";
   return `<div class="cv-result rs-line"><span class="sent-check">✓</span><span>${title}<span class="dim"> · ${r.secs}s</span></span>${when}${list ? `<div class="rs-sv">${list}</div>` : ""}${later}</div>`;
 }
 /** Under the chat: where the session is now. Its background agents are on the box, out of the chat's scroll (agents.js

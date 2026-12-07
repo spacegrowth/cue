@@ -72,7 +72,7 @@ impl Hub {
         crate::send_timing::step(sid, "stuck");
         crate::send_timing::step(sid, "restarted");
         self.write(|st| st.not_reading_restarted.insert(sid.to_string(), now));
-        if let Err(e) = self.start_again_with_unread(sid, origin, "Cue started it again: it wasn't reading its input") {
+        if let Err(e) = self.start_again_with_unread(sid, origin, "Cue started it again: it wasn't reading its input", "It stopped reading your messages, so Cue is starting it again on the same conversation.") {
             eprintln!("cue: hosted session {sid}: couldn't be started again: {e}");
         }
     }

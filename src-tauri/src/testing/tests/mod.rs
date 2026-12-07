@@ -121,6 +121,7 @@ mod handoffs;
 mod hosted;
 mod hosted_agents;
 mod hosted_wake;
+mod cue_restarts;
 mod hosted_quiet;
 mod insights;
 mod kept_race;

@@ -274,7 +274,7 @@ impl Hub {
     /// A restart begins (see `Restart`): its record kept to show while its agent is down.
     pub fn restart_begin(&self, session_id: &str, servers: Option<Vec<String>>, mcp: bool) {
         let held = self.session_record(session_id);
-        self.write(|st| st.restarting.insert(session_id.to_string(), super::Restart { step: "stop", since_ms: now_ms(), servers, mcp, held }));
+        self.write(|st| st.restarting.insert(session_id.to_string(), super::Restart { step: "stop", since_ms: now_ms(), servers, mcp, held, why: None }));
         self.changed();
     }
 
@@ -294,7 +294,7 @@ impl Hub {
         let ended = self.write(|st| {
             let Some(r) = st.restarting.remove(session_id) else { return false };
             let now = now_ms();
-            let line = json!({ "at_ms": now, "secs": now.saturating_sub(r.since_ms).div_ceil(1000), "servers": r.servers, "error": error });
+            let line = json!({ "at_ms": now, "secs": now.saturating_sub(r.since_ms).div_ceil(1000), "servers": r.servers, "error": error, "why": r.why });
             let list = st.restarted.entry(session_id.to_string()).or_default();
             list.push(line);
             let extra = list.len().saturating_sub(5);

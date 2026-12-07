@@ -53,7 +53,7 @@ impl Hub {
         let _typing = super::send::wait_turn(&gate, true)?;
         let origin = self.hosted_origin(sid).ok_or("that session is gone")?;
         eprintln!("cue: hosted session {sid}: Send again on a message it was slow to take: starting it again");
-        self.start_again_with_unread(sid, origin, "Send again: Cue started it again")
+        self.start_again_with_unread(sid, origin, "Send again: Cue started it again", "You pressed Send again, so Cue is starting it again on the same conversation.")
     }
 
     /// Messages of yours (`unread`, oldest first) session `sid` hadn't read when Cue ended its agent and started it
@@ -83,10 +83,13 @@ impl Hub {
 
     /// Session `sid`'s process closed (its host's inbox with it) and started again on its conversation, what it hadn't
     /// taken going to the new one, in order, once each, still on its way (the same bubbles); `what`: why, for their
-    /// records. Under its typing gate (the caller holds it). Send again (#1343) and a session that stopped reading its
-    /// input (#1361). Err: it wouldn't start.
-    pub(super) fn start_again_with_unread(&self, sid: &str, origin: Origin, what: &str) -> Result<(), String> {
+    /// records; `why`: the same for you, on its pane's cover and its "Started again" line (cue_restart.rs, #1465).
+    /// Under its typing gate (the caller holds it). Send again (#1343) and a session that stopped reading its input
+    /// (#1361). Err: it wouldn't start.
+    pub(super) fn start_again_with_unread(&self, sid: &str, origin: Origin, what: &str, why: &str) -> Result<(), String> {
+        self.cue_restart_begin(sid, why);
         self.close_agent(sid);
+        self.restart_step(sid, "start");
         // Cue sends them again itself: none left in its host's inbox to go a second time.
         self.ports.hosted.took(sid, None);
         let pending = self.write(|st| {
@@ -106,6 +109,7 @@ impl Hub {
                     st.sessions.set_queued(sid, None);
                 });
                 crate::send_timing::ended(sid, &format!("didn't wake: {e}"));
+                self.restart_end(sid, Some(&e));
                 self.changed();
                 // Its Desk item's lead hears it (feed.rs holder_gone), off this send's typing gate.
                 self.later(0, |h| h.desk_feed_watch());
@@ -124,6 +128,7 @@ impl Hub {
         if let (Some(pid), false) = (woke, pending.is_empty()) {
             self.write(|st| st.hosted_waking.insert(sid.to_string(), pid));
         }
+        self.cue_restart_loading(sid);
         self.changed();
         Ok(())
     }
@@ -140,12 +145,20 @@ impl Hub {
             return;
         }
         eprintln!("cue: hosted session {sid}: its agent exited before reading what it was sent: started again with it");
+        // Already running again (a message of yours started it): nothing to cover.
+        if !self.hosted_for(sid).running(sid) {
+            self.cue_restart_begin(sid, "Claude Code closed before it read your message, so Cue is starting it again on the same conversation.");
+            self.restart_step(sid, "start");
+        }
         match self.wake_hosted(&Origin { agent_pid: None, ..origin }) {
-            Ok(Some(pid)) => {
-                self.write(|st| st.hosted_waking.insert(sid.to_string(), pid));
+            Ok(woke) => {
+                if let Some(pid) = woke {
+                    self.write(|st| st.hosted_waking.insert(sid.to_string(), pid));
+                }
+                self.cue_restart_loading(sid);
             }
-            Ok(None) => {}
             Err(e) => {
+                self.restart_end(sid, Some(&e));
                 self.write(|st| {
                     st.sessions.no_wake_pending(sid, &format!("it didn't wake: {e}"));
                     st.sessions.set_queued(sid, None);
