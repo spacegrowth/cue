@@ -223,6 +223,9 @@ pub struct DeskItem {
     /// Its designs' canvas: the link a session gave last on a DESIGNS: line, shown as "Designs" on its page.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub designs: String,
+    /// The ports its app answers on, on its holder's machine (#1484): its holder's last PREVIEW: line (desk/preview.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub preview: Vec<u16>,
     /// The option you picked on it ("B"), once you did (desk/hub/turn/act.rs `pick`): the item is done then.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub picked: String,

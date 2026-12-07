@@ -247,6 +247,13 @@ CueBridge.area("desk", (w) => {
       w.changed();
       return null;
     },
+    // An item's preview (#1484): its ports, opened on localhost; a scenario's `preview_stopped` on the item says nothing answers.
+    desk_preview: ({ id }) => {
+      const it = itemOf(id);
+      if (!it) throw "No such item";
+      const ports = ["done", "dropped"].includes(it.state) ? [] : it.preview || [];
+      return { ports, url: ports.length ? `http://localhost:${ports[0]}/` : "", answering: !!ports.length && !it.preview_stopped, moved: "" };
+    },
     desk_item_act: ({ id, act, text, images }) => {
       // A dropped item's kept copy (#608): Remove deletes it; Pick up again puts its item back, new, for the lead,
       // with the copy (desk/hub/turn/act.rs desk_kept_pickup).

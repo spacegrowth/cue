@@ -603,3 +603,9 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 /* Every install while it runs, at the window's bottom right whatever's open (desk/c.js deskCInstallFloat, #1161). */
 .cu-float { position: fixed; right: 14px; bottom: 12px; z-index: 40; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font: inherit; font-size: var(--type-small); line-height: var(--type-small-lh); box-shadow: 0 2px 8px rgb(0 0 0 / 0.12); }
 button.cu-float { cursor: pointer; }
+/* Open preview on an item (#1484, desk/preview.js): the row's "preview" opens it as a link does; stopped, plain words. */
+.dkn-prev { flex: none; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.dkn-prev:hover, .dkn-prev:focus-visible { text-decoration: underline; color: var(--on-bg); }
+.dkn-prev.off { cursor: default; }
+.dk-prev-off { font-weight: 600; white-space: nowrap; }
+.dk-prev-why { color: var(--muted); font-size: 12px; }

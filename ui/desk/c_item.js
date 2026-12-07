@@ -33,7 +33,7 @@ function deskCItemBar(i, bare = false) {
   const mocksBtn = deskCanvas(i) && !backing && !done ? `<a class="btn small primary dk-dlink" href="#" data-href="${esc(deskCanvas(i))}">Open the mocks ↗</a>` : "";
   // Reopen and Pick up again are at the foot, in the box's place (#955: desk/view.js deskClosedFoot).
   const acts = backing || done ? "" : i.kept && bare ? `<button class="btn small dk-drop${armed ? " armed" : ""}" data-desk-act="remove_kept" data-id="${id}">${armed ? "Remove it and its work" : "Remove"}</button>`
-    : !check ? mocksBtn + deskItemActs(i, bare) : deskLooksSoon.has(i.id) ? deskLooksSoonHtml(i.id)
+    : !check ? mocksBtn + deskPreviewHtml(i) + deskItemActs(i, bare) : deskLooksSoon.has(i.id) ? deskLooksSoonHtml(i.id)
     : mocksBtn && deskPickOptions(i).length ? `${mocksBtn}<button class="btn small" data-desk-act="send_back" data-id="${id}">Send back</button>`
     // Ready to check: Looks right and Send back are in the Try bar at the chat's foot (#883), so the title has the width.
     : "";
@@ -138,7 +138,7 @@ function deskCHowBar(i) {
   const kept = deskCHowKeep.has(i.id) && ["working", "finishing", "needs_you"].includes(i.state);
   if ((i.state !== "to_check" && !kept) || deskInstallWait(i)) return "";
   // Ready to check (#883): the bar says so and carries Looks right and Send back, out of the header.
-  const btns = soon ? `<span class="dkn-hcb">${deskLooksSoonHtml(i.id)}</span>` : `<span class="dkn-hcb"><button class="btn small dkn-hok" data-desk-act="looks_right" data-id="${id}">${deskUncommitted(i) ? "Commit to main" : "Looks right"}</button><button class="btn small dkn-hsb" data-desk-act="send_back" data-id="${id}">Send back</button></span>`;
+  const btns = soon ? `<span class="dkn-hcb">${deskLooksSoonHtml(i.id)}</span>` : `<span class="dkn-hcb">${deskPreviewHtml(i)}<button class="btn small dkn-hok" data-desk-act="looks_right" data-id="${id}">${deskUncommitted(i) ? "Commit to main" : "Looks right"}</button><button class="btn small dkn-hsb" data-desk-act="send_back" data-id="${id}">Send back</button></span>`;
   // Folded: one slim line, "How to check ▸" opening it, what to try, then Looks right and Send back.
   const chk = (cap, rest, btn = true) => `<div class="dkn-hc fold" data-desk-how="${id}"${btn ? ` data-desk-c-how="${id}"` : ""}>${btn ? `<button class="dkn-hcw dkn-hco2" data-desk-c-how="${id}" aria-expanded="false"><b>${cap} ▸</b><span>${rest}</span></button>` : `<span class="dkn-hcw"><b>${cap}</b><span>${rest}</span></span>`}${btns}</div>`;
   const cl = deskToCheckLine(i);

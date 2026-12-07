@@ -163,6 +163,7 @@ src-tauri/src/desk/hub/landing/full_run.rs     rust desk_full_run desk_install_p
 src-tauri/src/desk/hub/landing/documents.rs    rust desk_full_run desk_land_steps desk_no_code desk_served
 src-tauri/src/desk/hub/landing/full_run_kit.rs rust desk_full_run desk_install_passed
 src-tauri/src/desk/hub/landing/full_run_script.rs rust
+src-tauri/src/desk/preview.rs                  rust desk_preview desk_remote
 src-tauri/src/desk/hub/landing/commit.rs       rust @land
 src-tauri/src/desk/hub/landing/land_keep.rs    rust @land
 src-tauri/src/desk/hub/landing/main_line.rs    rust @land

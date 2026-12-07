@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 212 (3 sync) |
-| Lock declarations (static or field) | 150 |
-| Lock acquisitions | 367 |
+| `#[tauri::command]` | 213 (3 sync) |
+| Lock declarations (static or field) | 151 |
+| Lock acquisitions | 372 |
 | Lock-graph edges | 72 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 713 / 494 / 84 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 713 / 494 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -102,6 +102,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `desk_install_log` | async | `ipc/desk.rs::desk_install_log` | ipc::blocking |
 | `desk_install_now` | async | `ipc/desk.rs::desk_install_now` | ipc::with_hub |
 | `desk_looks_right` | async | `ipc/desk.rs::desk_looks_right` | ipc::with_hub |
+| `desk_preview` | async | `ipc/desk.rs::desk_preview` | ipc::with_hub |
 | `desk_item_diff` | async | `ipc/desk.rs::desk_item_diff` | ipc::with_hub |
 | `desk_commit_undo` | async | `ipc/desk.rs::desk_commit_undo` | ipc::with_hub |
 | `desk_done` | async | `ipc/desk.rs::desk_done` | ipc::with_hub |
@@ -282,6 +283,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `desk/hub/theirs/theirs.rs::SAVED` | `std::sync::OnceLock<std::sync::Mutex<Option<(u64,Vec<Known>)>>>` | — |
 | `desk/hub/theirs/theirs_log.rs::SO_FAR` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,SoFar>>>` | — |
 | `desk/lead_skills.rs::W` | `OnceLock<Mutex<HashSet<String>>>` | — |
+| `desk/preview.rs::CARRIED` | `Mutex<Vec<Carried>>` | "preview" (5 sites) |
 | `extensions.rs::ONE` | `std::sync::Mutex<()>` | "extensions log" (1 sites) |
 | `hook/slow.rs::RUN` | `Mutex<Option<Run>>` | "hook run timing" (1 sites) |
 | `hosted/agent_check.rs::P` | `OnceLock<Mutex<HashSet<(String,&'staticstr)>>>` | — |
@@ -1656,7 +1658,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (84)
+### process (86)
 
 | In | Call | Times |
 |---|---|---|
@@ -1681,6 +1683,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/lands.rs::run_steps_env` | (program computed) | 1 |
 | `desk/look.rs::Git::run` | (program computed) | 1 |
 | `desk/look.rs::github` | (program computed) | 2 |
+| `desk/preview.rs::carry` | (program computed) | 1 |
+| `desk/preview.rs::end` | (program computed) | 1 |
 | `extensions.rs::ext_reveal` | /usr/bin/open | 1 |
 | `extensions.rs::run_program` | (program computed) | 1 |
 | `extensions.rs::run_program` | /bin/kill | 1 |

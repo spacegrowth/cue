@@ -14,14 +14,18 @@ use std::sync::{Mutex, MutexGuard};
 pub const RUNS_IT: &str = r#"mkdir -p "$FAKE_HOME" && HOME="$FAKE_HOME" SHELL=/bin/sh exec /bin/sh -c "$1""#;
 
 /// The ssh every call runs: the host is the word after -T (or -tt, the built-in terminal's), the command the
-/// one after it. What it runs leads a process group of its own (`perl`'s setpgrp, a no-op where it already
+/// one after it. A port asked to be carried (`-L`) is in $FAKE_L for the host's script, a control word (`-O`) in
+/// $FAKE_O (desk/preview.rs; `CARRIES_PORTS`). What it runs leads a process group of its own (`perl`'s setpgrp, a no-op where it already
 /// does, as in the built-in terminal), and a watcher beside it ends that group, by its exact id, once the run
 /// that started it is gone or this FakeSsh is (its folder removed): a machine's `tail -F` copying a log
 /// (machines/log_mirror.rs) would otherwise run on after the test, left to launchd. A call that ends by
 /// itself leaves its watcher nothing to do.
 const SHIM: &str = r#"#!/bin/sh
 fake="$(dirname "$0")"
-while [ $# -gt 0 ] && [ "$1" != -T ] && [ "$1" != -tt ]; do shift; done
+while [ $# -gt 0 ] && [ "$1" != -T ] && [ "$1" != -tt ]; do
+  case "$1" in -L) FAKE_L=$2; export FAKE_L ;; -O) FAKE_O=$2; export FAKE_O ;; esac
+  shift
+done
 host=$2
 cmd=$3
 printf '%s\t%s\n' "$host" "$(printf '%s' "$cmd" | tr '\n\t' '  ' | cut -c1-2000)" >>"$fake/calls.log"
@@ -42,6 +46,29 @@ const WATCH: &str = r#"my ($me, $up, $dir) = @ARGV;
 select(undef, undef, undef, 0.25) while kill(0, $me) && kill(0, $up) && -d $dir;
 kill("TERM", -$me) if kill(0, $me);
 "#;
+
+/// A machine that runs what Cue sends it (RUNS_IT) and carries a port to this Mac when asked (`-L here:host:there`):
+/// "there" is played by this Mac too, so a test's own server on a port stands in for the machine's app on it. A
+/// connection to a port nothing answers on there is closed unanswered, as ssh does. A control word (`-O cancel`)
+/// does nothing.
+pub const CARRIES_PORTS: &str = r#"[ -n "$FAKE_O" ] && exit 0
+if [ -n "$FAKE_L" ]; then
+  exec perl -MIO::Socket::INET -e 'my ($lp, $rp) = (split /:/, $ARGV[0])[1, 3];
+    my $s = IO::Socket::INET->new(LocalAddr => "127.0.0.1", LocalPort => $lp, Listen => 5, ReuseAddr => 1) or die "bind: $!";
+    $SIG{CHLD} = "IGNORE";
+    while (my $c = $s->accept) {
+      if (!fork) {
+        close $s;
+        my $u = IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $rp) or exit 0;
+        if (!fork) { while (sysread($c, my $b, 4096)) { syswrite($u, $b) } shutdown($u, 1); exit 0 }
+        while (sysread($u, my $b, 4096)) { syswrite($c, $b) }
+        shutdown($c, 2);
+        exit 0;
+      }
+      close $c;
+    }' "$FAKE_L"
+fi
+mkdir -p "$FAKE_HOME" && HOME="$FAKE_HOME" SHELL=/bin/sh exec /bin/sh -c "$1""#;
 
 static PROGRAM: Mutex<Option<PathBuf>> = Mutex::new(None);
 static TURN: Mutex<()> = Mutex::new(());

@@ -299,6 +299,13 @@ pub(crate) async fn desk_looks_right(hub: State<'_, Arc<Hub>>, id: String) -> Re
     with_hub(&hub, move |h| h.desk_looks_right(&id)).await?
 }
 
+/// Item `id`'s preview (#1484, desk/preview.rs): { ports, url, answering, moved }, a port on another machine carried to
+/// this Mac first. The window opens `url` (open_link) when something answers; else it says Preview stopped.
+#[tauri::command]
+pub(crate) async fn desk_preview(hub: State<'_, Arc<Hub>>, id: String) -> Result<serde_json::Value, String> {
+    with_hub(&hub, move |h| h.desk_preview(&id)).await?
+}
+
 /// Item `id`'s Files changed as one diff: to check, what Looks right would commit; done, its commit (or what waits
 /// to be). { diff, machine } (desk/hub/landing/diff.rs).
 #[tauri::command]

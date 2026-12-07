@@ -285,7 +285,7 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
             r.answers.push(crate::desk::move_desk::move_said(st, project, name, lsid, &id, &to, &why, now, fx));
         }
         // Read for any session (any_session_said), or a holder's (heard.rs).
-        Line::Designs { .. } | Line::IfPicked { .. } | Line::Picked { .. } | Line::ToLead { .. } | Line::Check { .. } | Line::NotDone { .. } => {}
+        Line::Designs { .. } | Line::Preview { .. } | Line::IfPicked { .. } | Line::Picked { .. } | Line::ToLead { .. } | Line::Check { .. } | Line::NotDone { .. } => {}
         // Read already (item_line_said).
         Line::Item { .. } | Line::Done { .. } | Line::Title { .. } | Line::See { .. } | Line::Split { .. } | Line::Cut { .. } | Line::Merge { .. } | Line::Note { .. } | Line::Unstick { .. } | Line::Feature { .. } | Line::Way { .. } | Line::Show { .. } | Line::Rules { .. } => {}
     }
@@ -873,9 +873,10 @@ fn keep(st: &mut Store, project: &str, by: &By, who: &str, why: &str, now: u64, 
     None
 }
 
-/// The lines any session's turn may say, lead or not: DESIGNS:, IF PICKED: (#543), PICKED: (#864) and TO LEAD:.
+/// The lines any session's turn may say, lead or not: DESIGNS:, PREVIEW: (#1484, its holder's), IF PICKED: (#543), PICKED: (#864) and TO LEAD:.
 fn any_session_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: &mut Effects) {
     designs_said(st, sid, text, fx);
+    crate::desk::hub::turn::heard::preview_said(st, sid, text, fx);
     crate::desk::hub::turn::heard::next_said(st, sid, text, fx);
     crate::desk::hub::turn::heard::picked_said(st, sid, text, now, fx);
     crate::desk::hub::turn::heard::to_lead_said(st, sid, text, now, fx);

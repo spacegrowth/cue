@@ -262,7 +262,7 @@ function deskCAt(i) {
 }
 /** What's under its title: the machine it runs on, who has it, its kind, and the way it lands by. */
 function deskCSub(i) {
-  return [deskCNum(i), i.holder ? esc(deskHolderOf(i)) : "", deskCMach(i), deskCWay(i)].filter(Boolean).join(" · ");
+  return [deskCNum(i), i.holder ? esc(deskHolderOf(i)) : "", deskCMach(i), deskCWay(i), deskPreviewTag(i)].filter(Boolean).join(" · ");
 }
 /** The way item `i` lands by on its row (#1482, desk-ways.md step 1), plain text as the machine is: the page header's
  *  name (deskWayName); "" on a Desk with one way. */

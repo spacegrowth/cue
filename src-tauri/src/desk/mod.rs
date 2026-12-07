@@ -37,6 +37,8 @@ pub mod installer;
 pub mod tell;
 pub(crate) mod move_desk;
 pub mod parse;
+pub(crate) mod preview;
+pub(crate) use preview::preview_words;
 pub mod state;
 pub(crate) mod unpark_said;
 
@@ -320,6 +322,8 @@ pub fn handed_words(it: &DeskItem, why: &str, rule: &str) -> String {
          one once, not again in later replies.",
     );
     out.push_str(&format!("\nIf you put its designs on a canvas, or move them, say DESIGNS: #{} <canvas link> on a line of its own.", it.id));
+    // Open preview on its page (#1484, desk/preview.rs): the port its app answers on, wherever the session runs.
+    out.push_str(&format!("\n{}", preview_words(&it.id)));
     out.push_str(&pick_words(&it.id));
     // Its Desk's Tests setting (#780): config is held in memory, so this never reads a file under the store's lock.
     let tests = it.tree.as_ref().map_or_else(|| crate::desk::lands::tests_of(&it.project, "", false), |t| crate::desk::lands::tests_of(&it.project, &t.repo, t.card_tests));

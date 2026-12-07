@@ -43,7 +43,7 @@ pub use notes::FakeNotes;
 pub use process::AgentProcess;
 pub use served::Served;
 pub use snap::Snap;
-pub use ssh::{until, FakeSsh, RUNS_IT};
+pub use ssh::{until, FakeSsh, CARRIES_PORTS, RUNS_IT};
 pub use stall::Stall;
 pub use terminal::{FakeTerminal, Key, Takes};
 pub use transcript::Transcript;

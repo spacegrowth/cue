@@ -111,6 +111,19 @@ pub(crate) fn designs_said(st: &mut Store, sid: &str, text: &str, fx: &mut Effec
     }
 }
 
+/// Session `sid` said where its item's app answers (PREVIEW: #id <ports>, #1484): only for an item it holds, and only
+/// while that item is open; its ports replace the last ones (none: it stopped).
+pub(crate) fn preview_said(st: &mut Store, sid: &str, text: &str, fx: &mut Effects) {
+    for line in parse::lines(text) {
+        let Line::Preview { id, ports } = line else { continue };
+        let id = st.desk.canon(&id);
+        let open = |i: &&mut DeskItem| i.holder.as_ref().is_some_and(|h| h.is(sid)) && !matches!(i.state.as_str(), "done" | "dropped");
+        let Some(it) = st.desk.item_mut(&id).filter(open).filter(|i| i.preview != ports) else { continue };
+        it.preview = ports;
+        fx.items.push(id);
+    }
+}
+
 /// Session `sid`'s turn ended saying `text` (#1172): kept as the turn its messages are sent from. Cue reads a turn
 /// whole each time it stops (hook/mod.rs `final_turn`: all it wrote since its last prompt), and a session woken by a
 /// teammate finishing or a background task gets no prompt: its turn grows, its old lines read again. Words that go on
@@ -398,7 +411,7 @@ pub(crate) fn new_item(st: &Store, project: &str, kind: &str, title: &str, done_
 pub(crate) const DESK_WORDS: &[&str] = &[
     "ITEM", "ROUTE", "ASK", "DONE", "NOT DONE", "CHECK", "CONTEXT", "DESIGNS", "IF PICKED", "PICKED", "TITLE", "SEE", "SPLIT", "CUT", "MERGE", "NOTE", "FEATURE", "CLOSE", "LOOKS RIGHT", "TAKE COPY",
     "LAND FIRST", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD",
-    "COPY", "LOOP", "MOVE", "SHOW", "INSTALL",
+    "COPY", "LOOP", "MOVE", "SHOW", "INSTALL", "PREVIEW",
 ];
 
 /// Whether `line` starts as one of the Desk's lines would (DESK_WORDS, or DECIDED:), after list marks and bold: a cheap

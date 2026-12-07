@@ -37,6 +37,9 @@ pub enum Line {
     Picked { id: String, option: String, extras: String },
     /// Item `id`'s designs are at `url` (its canvas), as any session of its project says; a newer one replaces it.
     Designs { id: String, url: String },
+    /// Item `id`'s app runs on `ports` of its holder's machine (#1484), as its holder says: `PREVIEW: #<id> <port> …`
+    /// (the one to open first, up to three); none (`PREVIEW: #<id> stopped`): it's no longer running.
+    Preview { id: String, ports: Vec<u16> },
     /// Item `id`'s two lines, from the lead (#382): what you'll see when it's done, in plain words, and (when said)
     /// the technical check its session runs: `SEE: #<id> | <what you'll see> | done when: <check>`.
     See { id: String, see: String, done_when: String },
@@ -321,6 +324,7 @@ fn said_line(word: &str, body: &str) -> Option<Line> {
         "CHECK" => check(body),
         "CONTEXT" => context(body),
         "DESIGNS" => designs(body),
+        "PREVIEW" => preview(body),
         "IF PICKED" => if_picked(body),
         "PICKED" => picked(body),
         "TITLE" => title(body),
@@ -800,6 +804,27 @@ fn unwrapped(t: &str) -> &str {
         }
         t = t[1..t.len() - 1].trim();
     }
+}
+
+/// "#107 5173", "#107 http://localhost:5173/ and 8080", "#107 stopped": the item and the ports its app answers on, the
+/// first one to open (up to three); a word like stopped and no port: none. Anything else says nothing.
+fn preview(body: &str) -> Option<Line> {
+    let (id, rest) = body.split_once(char::is_whitespace).unwrap_or((body, ""));
+    if !id.starts_with('#') {
+        return None;
+    }
+    let id = id_of(id)?;
+    let port = |w: &str| -> Option<u16> {
+        let w = w.rsplit(':').next().unwrap_or(w);
+        let digits: String = w.trim_start_matches(|c: char| !c.is_ascii_digit()).chars().take_while(char::is_ascii_digit).collect();
+        digits.parse::<u16>().ok().filter(|p| *p > 0)
+    };
+    // A word as "port" or "and" carries no number; a host's dots (127.0.0.1) are part of a word with a colon after.
+    let mut ports: Vec<u16> = rest.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.contains('.') || w.contains(':')).filter_map(port).collect();
+    ports.dedup();
+    ports.truncate(3);
+    let gone = ["stopped", "stop", "none", "gone", "off"].iter().any(|w| rest.trim().trim_end_matches('.').eq_ignore_ascii_case(w));
+    (!ports.is_empty() || gone).then_some(Line::Preview { id, ports })
 }
 
 /// "#107 https://…" (the link may be in <> or (), or a markdown link): the item and its first web link.

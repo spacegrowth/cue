@@ -279,7 +279,7 @@ const MD_JOIN_G = /\u001f/g;
 const MD_JOINS = /^[-*+ ]*(?:\d+[.)]\s+)?\**(TO LEAD|NOTE|TELL DESKS?)\**\s*:/;
 /** The words that start one of the Desk's lines (desk/hub/turn/heard.rs DESK_WORDS, kept the same by its test): where a
  *  line's words stop, and what the lead's chat never shows as written (desk/lead_lines.js deskLineHtml, #1203). */
-const MD_DESK_WORDS = new Set(["ITEM", "ROUTE", "ASK", "DONE", "NOT DONE", "CHECK", "CONTEXT", "DESIGNS", "IF PICKED", "PICKED", "TITLE", "SEE", "SPLIT", "CUT", "MERGE", "NOTE", "FEATURE", "CLOSE", "LOOKS RIGHT", "TAKE COPY", "LAND FIRST", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD", "COPY", "LOOP", "MOVE", "SHOW", "INSTALL"]);
+const MD_DESK_WORDS = new Set(["ITEM", "ROUTE", "ASK", "DONE", "NOT DONE", "CHECK", "CONTEXT", "DESIGNS", "IF PICKED", "PICKED", "TITLE", "SEE", "SPLIT", "CUT", "MERGE", "NOTE", "FEATURE", "CLOSE", "LOOKS RIGHT", "TAKE COPY", "LAND FIRST", "COPY FIRST", "START", "PARK", "HOLD", "UNHOLD", "TELL DESK", "TELL DESKS", "FINDING", "DISAGREE", "UNPARK", "DROP", "PAUSE", "RESUME", "ANSWER", "PASS", "LANDS", "TO LEAD", "COPY", "LOOP", "MOVE", "SHOW", "INSTALL", "PREVIEW"]);
 function mdDeskLineStart(line) {
   const l = String(line).trim().replace(/^`+/, "").replace(/^(?:[-*+•]\s+|\d+[.)]\s+)/, "").replace(/^\*+/, "").replace(/^`+/, "");
   const at = l.indexOf(":");

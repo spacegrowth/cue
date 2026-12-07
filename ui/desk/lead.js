@@ -634,7 +634,7 @@ function deskHandHtml(e, meta) {
   for (const l of rest) {
     const m = /^(You'll see|Done when|Pictures with it \(open each to see it\)|Why you): ?(.*)$/.exec(l);
     if (m) { cur = m[1] === "You'll see" ? "S" : m[1][0]; parts[cur] = m[2]; continue; }
-    if (/^(Fixes and next steps for it stay in|If you put its designs on a canvas|Say DONE: #)/.test(l)) { cur = null; continue; }
+    if (/^(Fixes and next steps for it stay in|If you put its designs on a canvas|If what you build opens in a browser|Say DONE: #)/.test(l)) { cur = null; continue; }
     if (cur) parts[cur] += `\n${l}`;
   }
   const projects = state.desk?.projects || [];
