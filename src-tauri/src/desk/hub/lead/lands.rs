@@ -345,7 +345,22 @@ fn sends_off(c: &Value, project: &str, place: crate::desk::lands::Place, set: &V
     };
     let onto = lands::stored(c, project).and_then(|s| s.get("onto")).and_then(Value::as_str).unwrap_or("").trim().to_string();
     let onto_after = set.get("onto").and_then(Value::as_str).map_or(onto.clone(), |o| o.trim().to_string());
-    off.then(|| (plain::goes_line(&before, &onto), plain::goes_line(&after, &onto_after)))
+    // A change to when you check says it on both lines (#1507): else they read the same.
+    let when = checked_first(&before) != checked_first(&after);
+    let line = |l: &lands::Lands, onto: &str| if when { format!("{} {}", plain::goes_line(l, onto), check_words(l)) } else { plain::goes_line(l, onto) };
+    off.then(|| (line(&before, &onto), line(&after, &onto_after)))
+}
+
+/// When you check work under setting `l`, in words for its card (#1507): "You check it before it lands.", "You check
+/// it after it lands.", or, its ways differing, which of them you check before it lands.
+fn check_words(l: &crate::desk::lands::Lands) -> String {
+    let ways: Vec<(&str, bool)> = std::iter::once((l.way_name.trim(), l.check_first)).chain(l.ways.iter().map(|w| (w.name.trim(), w.check_first))).collect();
+    let first: Vec<&str> = ways.iter().filter(|w| w.1).map(|w| w.0).collect();
+    match first.len() {
+        0 => "You check it after it lands.".into(),
+        n if n == ways.len() => "You check it before it lands.".into(),
+        _ => format!("You check work on {} before it lands, the rest after.", first.join(", ")),
+    }
 }
 
 /// The settings card's rows change `set` to `project`'s setting (in config `c`, its folder in `place`) would change

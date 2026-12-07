@@ -220,6 +220,10 @@ fn the_leads_check_before_it_lands_is_a_yes_no_card_saved_only_on_yes() {
     ends(&t.w, &lead, "LANDS: way Standard -> check before it lands | why: the user wants to try it first");
     let ask = card(&t.w, &lead).expect("asked of you");
     assert!(ask.to_string().contains("wait for your Looks right before it lands"), "{ask}");
+    // Its Now and After say what changes (#1507): when you check, not the same line twice.
+    let card_lines = &ask["tool_input"]["desk_lands"];
+    assert!(card_lines["now"].as_str().unwrap_or_default().ends_with("You check it after it lands."), "{card_lines}");
+    assert!(card_lines["after"].as_str().unwrap_or_default().ends_with("You check it before it lands."), "{card_lines}");
     assert_eq!(now(), "finished", "the lead's line alone changes nothing");
     super::desk_remote::answer(&t.w, ask["id"].as_str().unwrap(), "No");
     assert_eq!(now(), "finished", "nothing saved on No");
