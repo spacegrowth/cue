@@ -8,6 +8,10 @@
 //! one is often Cue's own (the Desk's summary after a compaction), not a message of yours. And each message of yours
 //! handed to it: an idle Claude takes a message in a second or two, so one still not taken IDLE_MS later, with nothing
 //! else going on, is one it isn't reading, whatever the host said (a short line goes all in, read or not).
+//!
+//! Slow isn't stuck (#1468, docs/reviews/lead-delivered-waiting.md): on a busy Mac a Claude has read its input 12.6 s
+//! on. So it's seen idle at two looks, IDLE_MS apart, before it's started again, and never while its own log has the
+//! message (it read it; its turn is only slow to start).
 
 use super::*;
 
@@ -39,21 +43,34 @@ impl Hub {
             return;
         }
         let (sid, busy) = (sid.to_string(), self.at_work(sid));
-        self.later(IDLE_MS, move |h| h.restart_if_not_reading(&sid, busy));
+        self.later(IDLE_MS, move |h| h.restart_if_not_reading(&sid, busy, false));
     }
 
     /// IDLE_MS after a message was handed to it or its host said it isn't reading (or after Cue last looked): a
-    /// message of yours still not taken, and the session idle at this look and the one before, Cue starts it again
-    /// with what it hadn't read. At work, compacting, waiting on you, or just back from any: looked at again later.
-    /// Read, ended, or being started (a wake's own watch has it): nothing to do.
-    fn restart_if_not_reading(&self, sid: &str, busy_before: bool) {
+    /// message of yours still not taken, the session idle at this look and the two before (`idle_before`: the last
+    /// look found it idle too), and its own log without that message, Cue starts it again with what it hadn't read.
+    /// At work, compacting, waiting on you, or just back from any: looked at again later. Its log has the message
+    /// (#1468: Claude Code's `enqueue` line): it reads its input, only slowly (a busy Mac, a long step before its
+    /// turn), and is left to it. Read, ended, or being started (a wake's own watch has it): nothing to do.
+    fn restart_if_not_reading(&self, sid: &str, busy_before: bool, idle_before: bool) {
         if !self.unread_by_running(sid) {
             return;
         }
         if self.at_work(sid) || busy_before {
             let busy = self.at_work(sid);
             let sid = sid.to_string();
-            self.later(IDLE_MS, move |h| h.restart_if_not_reading(&sid, busy));
+            self.later(IDLE_MS, move |h| h.restart_if_not_reading(&sid, busy, false));
+            return;
+        }
+        if self.reads_it_slowly(sid) {
+            eprintln!("cue: hosted session {sid}: a message of yours not taken yet, but its log has it: it's reading its input, only slowly, so it's left to it");
+            return;
+        }
+        // Idle and nothing in its log the first time: once more before calling it not reading (#1468: a lead on a
+        // busy Mac read its input 12.6 s on, after Cue had closed it at 10).
+        if !idle_before {
+            let sid = sid.to_string();
+            self.later(IDLE_MS, move |h| h.restart_if_not_reading(&sid, false, true));
             return;
         }
         let now = crate::clock::now_ms();
@@ -64,11 +81,11 @@ impl Hub {
         let gate = self.typing_gate(sid);
         let Ok(_typing) = super::send::wait_turn(&gate, true) else { return };
         // Looked at again under its gate: it may have read it, or started a turn, meanwhile.
-        if !self.unread_by_running(sid) || self.at_work(sid) {
+        if !self.unread_by_running(sid) || self.at_work(sid) || self.reads_it_slowly(sid) {
             return;
         }
         let Some(origin) = self.hosted_origin(sid) else { return };
-        eprintln!("cue: hosted session {sid}: a message of yours not taken and it idle {IDLE_MS} ms: it isn't reading its input, starting it again");
+        eprintln!("cue: hosted session {sid}: a message of yours not taken, not in its log, and it idle {} ms: it isn't reading its input, starting it again", 2 * IDLE_MS);
         crate::send_timing::step(sid, "stuck");
         crate::send_timing::step(sid, "restarted");
         self.write(|st| st.not_reading_restarted.insert(sid.to_string(), now));
@@ -81,6 +98,15 @@ impl Hub {
     /// #1345), and hasn't taken a message of yours, which is with it (not held for a connection that's down, #1346).
     fn unread_by_running(&self, sid: &str) -> bool {
         self.hosted_for(sid).running(sid) && !self.hosted_for(sid).holding(sid) && self.read(|st| !st.hosted_waking.contains_key(sid) && st.sessions.has_unread(sid))
+    }
+
+    /// Whether session `sid`'s own log (on this Mac, or mirrored here) has a message of yours it hasn't been seen to
+    /// take: Claude Code writes `enqueue` as it reads one from its input, before its turn starts (#1468). It is
+    /// reading its input, however slowly.
+    fn reads_it_slowly(&self, sid: &str) -> bool {
+        let Some(origin) = self.hosted_origin(sid) else { return false };
+        let Some(log) = super::send::log_here(&origin) else { return false };
+        self.read(|st| st.sessions.all_pending(sid)).iter().any(|t| crate::transcript::queued_state(log, t).is_some())
     }
 
     /// Whether `sid` is a Claude its host runs: one that says at once when it reads a message (its turn starts), with

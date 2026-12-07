@@ -91,13 +91,7 @@ impl Sessions {
     /// it's delivered before Cue has heard it received it). True when its bubble changed.
     pub fn step_to(&mut self, session_id: &str, text: &str, step: &str, what: &str) -> bool {
         let rank = |s: &str| ["", "waiting", "starting", "connection", "received", "not_reading", "delivered", "queued"].iter().position(|x| *x == s).unwrap_or(0);
-        let Some(s) = self.0.get_mut(session_id) else { return false };
-        // As the agent got it (its pictures' paths after the words, a Desk's block before them): the oldest one on its
-        // way it is, as `taken` matches it.
-        let got = unwrap_pasted(text);
-        let i = s.thread.iter().rposition(|e| e.role == "you" && e.pending && is_yours(e, text))
-            .or_else(|| s.thread.iter().position(|e| e.role == "you" && e.pending && crate::logs::transcript::is_message(got.trim(), &e.text)));
-        let Some(e) = i.and_then(|i| s.thread.get_mut(i)) else { return false };
+        let Some(e) = self.0.get_mut(session_id).and_then(|s| on_its_way_mut(s, text)) else { return false };
         // All in, whatever step it shows (one handed mid-turn stays "queued"): a turn starting may settle it now.
         if e.pending && step == "delivered" {
             e.all_in = true;
@@ -107,6 +101,20 @@ impl Sessions {
         }
         e.step = step.to_string();
         record(e, what.to_string());
+        true
+    }
+
+    /// Your message `text` to it is all in its input while its session is still being started (#1468): a turn
+    /// starting may settle it now, and its bubble stays at "starting" (Starting it), not "delivered", until it's read.
+    /// True when its bubble changed.
+    pub fn all_in_while_starting(&mut self, session_id: &str, text: &str) -> bool {
+        let Some(e) = self.0.get_mut(session_id).and_then(|s| on_its_way_mut(s, text)) else { return false };
+        e.all_in = true;
+        if e.step == "starting" || e.step == "queued" {
+            return false;
+        }
+        e.step = "starting".into();
+        record(e, "all in its input, but it's still being started: it reads it once it's up".into());
         true
     }
 
@@ -280,6 +288,15 @@ fn yours_mut<'a>(s: &'a mut Session, text: &str) -> Option<&'a mut Exchange> {
         Some(i) => s.thread.get_mut(i),
         None => newest_yours_mut(s, text),
     }
+}
+
+/// Your message `text` still on its way, as the agent got it (its pictures' paths after the words, a Desk's block
+/// before them): the oldest one on its way it is, as `taken` matches it.
+fn on_its_way_mut<'a>(s: &'a mut Session, text: &str) -> Option<&'a mut Exchange> {
+    let got = unwrap_pasted(text);
+    let i = s.thread.iter().rposition(|e| e.role == "you" && e.pending && is_yours(e, text))
+        .or_else(|| s.thread.iter().position(|e| e.role == "you" && e.pending && crate::logs::transcript::is_message(got.trim(), &e.text)))?;
+    s.thread.get_mut(i)
 }
 
 /// How many of your latest messages a settled one is looked for among.

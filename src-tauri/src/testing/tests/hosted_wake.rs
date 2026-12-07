@@ -48,14 +48,14 @@ fn a_message_to_a_resting_session_says_where_it_is_and_is_waited_for_with_no_sto
     let last = w.snapshot().last_yours(&sid).clone();
     assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("received")), "{last}");
     assert!(last["delivery"].to_string().contains("starting it"), "started for it first: {last}");
+    // All in, but it's still starting up: Starting it until it reads it (#1468), not Delivered.
     w.hosted_says(&sid, HostedEvent::Delivered { text: "next".into() });
-    assert_eq!(w.snapshot().last_yours(&sid)["step"], "delivered");
-    // A late word that the host has it doesn't move it back.
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "starting");
     w.hosted_says(&sid, HostedEvent::Delivered { text: "next".into() });
-    assert_eq!(w.snapshot().last_yours(&sid)["step"], "delivered");
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "starting");
     w.advance(10 * 60 * 1000);
     let last = w.snapshot().last_yours(&sid).clone();
-    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("delivered")), "still waited for: {last}");
+    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("starting")), "still waited for: {last}");
     assert!(last["unsent"].is_null() && last["no_wake"].is_null(), "never marked failed: {last}");
     assert!(w.hosted.closed().is_empty(), "nothing closed");
     assert!(!w.hub().read(|st| st.sessions.last_no_wake(&sid)), "a Desk lead isn't told to move its item");
@@ -153,7 +153,7 @@ fn an_idle_claude_that_doesnt_read_a_message_is_waited_for_and_send_again_starts
     assert_eq!(sent.iter().rev().take(2).rev().cloned().collect::<Vec<_>>(), vec!["can you hear me".to_string(), "hello?".to_string()], "both handed to the new one, in order: {sent:?}");
     assert_eq!(sent.iter().filter(|t| *t == "hello?").count(), 2, "once to each process: {sent:?}");
     let last = w.snapshot().last_yours(&sid).clone();
-    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("received")), "still on its way: {last}");
+    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("starting")), "still on its way, Starting it: {last}");
     assert!(last["delivery"].to_string().contains("Send again"), "{last}");
     w.hosted_says(&sid, HostedEvent::Taken { text: "can you hear me".into() });
     assert_eq!(w.snapshot().state(&sid), "working");
@@ -331,12 +331,14 @@ fn an_idle_session_that_isnt_reading_is_started_again_by_itself_once() {
     w.advance(9_000);
     assert!(w.hosted.closed().is_empty(), "not before it's been idle a while");
     w.advance(2_000);
+    assert!(w.hosted.closed().is_empty(), "idle at one look: it may only be slow (#1468)");
+    w.advance(10_000);
     assert_eq!(w.hosted.closed(), vec![sid.clone()]);
     assert_eq!(w.hosted.launched().last().map(|l| l.start.clone()), Some(Start::Resume(sid.clone())), "on its conversation");
     assert_eq!(w.hosted.launched().len(), launches + 1);
     assert_eq!(handed(&w, &sid, "the handoff?"), 2, "once to each process");
     let last = w.snapshot().last_yours(&sid).clone();
-    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("received")), "still on its way: {last}");
+    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("starting")), "still on its way: {last}");
     assert!(last["delivery"].to_string().contains("wasn't reading its input"), "{last}");
     // The new one doesn't read either: left as it is, not started over and over.
     w.hosted_says(&sid, HostedEvent::NotReading);
@@ -347,7 +349,7 @@ fn an_idle_session_that_isnt_reading_is_started_again_by_itself_once() {
 }
 
 /// Not reading while its agent is at work (a turn Cue doesn't show yet), or compacting (Claude's own, set off by the
-/// message): never closed meanwhile; idle about 10 s after, started again (#1361).
+/// message): never closed meanwhile; idle at two looks after, started again (#1361, #1468).
 #[test]
 fn a_session_at_work_or_compacting_is_never_started_again_for_not_reading() {
     let w = World::new();
@@ -368,7 +370,9 @@ fn a_session_at_work_or_compacting_is_never_started_again_for_not_reading() {
     w.advance(9_000);
     assert!(w.hosted.closed().is_empty(), "just back from compacting: not yet");
     w.advance(12_000);
-    assert_eq!(w.hosted.closed(), vec![sid.clone()], "idle a while after: started again");
+    assert!(w.hosted.closed().is_empty(), "idle at one look since: it may only be slow (#1468)");
+    w.advance(10_000);
+    assert_eq!(w.hosted.closed(), vec![sid.clone()], "idle at two looks after: started again");
     assert_eq!(w.hosted.launched().len(), launches + 1);
 }
 
@@ -403,7 +407,9 @@ fn a_send_handed_to_an_idle_session_but_never_taken_starts_it_again() {
     w.advance(9_000);
     assert!(w.hosted.closed().is_empty(), "an idle Claude gets its few seconds to read it");
     w.advance(2_000);
-    assert_eq!(w.hosted.closed(), vec![sid.clone()], "not taken, idle: started again");
+    assert!(w.hosted.closed().is_empty(), "idle at one look: it may only be slow (#1468)");
+    w.advance(10_000);
+    assert_eq!(w.hosted.closed(), vec![sid.clone()], "not taken, idle at two looks, not in its log: started again");
     assert_eq!(w.hosted.launched().len(), launches + 1);
     assert_eq!(w.hosted.launched().last().map(|l| l.start.clone()), Some(Start::Resume(sid.clone())));
     assert_eq!(handed(&w, &sid, "you never answered me"), 2, "once to each process");
@@ -467,7 +473,7 @@ fn two_sends_close_together_to_a_session_not_reading_both_go_in_order() {
     w.send_to(&sid, "see these");
     w.advance(3_000);
     w.send_to(&sid, "are you working");
-    w.advance(8_000);
+    w.advance(18_000);
     assert_eq!(w.hosted.launched().len(), launches + 1, "started again once");
     assert_eq!(sent_since(&w, &sid, before), ["see these", "are you working", "see these", "are you working"], "both again, in order, once each");
     w.advance(60_000);
@@ -574,7 +580,7 @@ fn a_message_sent_after_a_compaction_that_doesnt_go_in_stays_unread_and_is_start
     w.hosted_says(&sid, HostedEvent::TurnEnded { text: String::new(), failed: false, cost_usd: 0.0, unprompted: true });
     w.hosted_says(&sid, HostedEvent::NotReading);
     assert_eq!(w.snapshot().last_yours(&sid)["step"], "not_reading", "its host's word lands on it");
-    w.advance(11_000);
+    w.advance(21_000);
     assert_eq!(w.hosted.closed(), vec![sid.clone()], "not read, idle: started again with it");
     assert_eq!(w.hosted.launched().len(), launches + 1);
     assert_eq!(handed(&w, &sid, "the whole Desk summary"), 2, "and it goes to the new process");
@@ -605,8 +611,8 @@ fn a_turn_that_starts_just_before_its_message_is_said_all_in_takes_it_when_that_
 }
 
 // ---- #1472: the two waits of docs/reviews/lead-delivered-waiting.md made to happen (its note:
-// docs/reviews/lead-delivered-waiting-repro.md). Each fails as Cue is now, so it's left out of the usual run; run one
-// with `cargo test --lib -- <its name> --ignored` to see the wait happen. The fix takes its `#[ignore]` off.
+// docs/reviews/lead-delivered-waiting-repro.md), fixed in #1468: a slow reader is left to read, and a message sent
+// while its session is started again says Starting it.
 
 /// Its agent's own log says message `text` is in its queue (Claude Code's `enqueue` line): it has read it from its
 /// input, whether or not its turn has started.
@@ -618,7 +624,6 @@ fn in_its_log(w: &World, sid: &str, text: &str) {
 /// Wait 1 as the records have it (07:49:39): the Desk lead, idle, took 12.6 s to read a message that was all in its
 /// input, on a Mac busy with a build. Cue looked 10 s on, called it not reading and closed a lead that was working.
 #[test]
-#[ignore = "#1472 repro, wait 1: fails until a session that is only slow to read is given longer than 10 s"]
 fn a_session_that_reads_its_input_twelve_seconds_on_is_not_started_again() {
     let w = World::new();
     w.hosted.keep_inbox();
@@ -639,7 +644,6 @@ fn a_session_that_reads_its_input_twelve_seconds_on_is_not_started_again() {
 /// then its step before the turn (the prompt hooks) ran 14 s. Its log says it has the message, yet 10 s on Cue starts
 /// it again. On the day it was spared only because Cue had started it again 2.5 minutes before (not twice in 5).
 #[test]
-#[ignore = "#1472 repro, wait 2: fails until Cue reads the session's log for the message before starting it again"]
 fn a_session_whose_log_has_the_message_is_not_started_again_while_its_turn_is_slow_to_start() {
     let w = World::new();
     w.hosted.keep_inbox();
@@ -661,7 +665,6 @@ fn a_session_whose_log_has_the_message_is_not_started_again_while_its_turn_is_sl
 /// all in the new process's input at once, so its line says "Delivered · waiting for it to read it" for as long as
 /// that process takes to load (48 s that day), when the session isn't up yet.
 #[test]
-#[ignore = "#1472 repro, wait 1: fails until a message sent while its session is being started again says Starting it"]
 fn a_message_sent_while_its_session_is_started_again_says_starting_not_delivered() {
     let w = World::new();
     w.hosted.keep_inbox();
@@ -669,8 +672,12 @@ fn a_message_sent_while_its_session_is_started_again_says_starting_not_delivered
     let launches = w.hosted.launched().len();
     w.send_to(&sid, "#1441 looks stuck");
     w.hosted_says(&sid, HostedEvent::Delivered { text: "#1441 looks stuck".into() });
+    // Idle at two looks, 10 s apart, and never in its log: it isn't reading.
     w.advance(10_300);
+    assert!(w.hosted.closed().is_empty(), "one look isn't enough: it may only be slow");
+    w.advance(10_000);
     assert_eq!((w.hosted.closed(), w.hosted.launched().len()), (vec![sid.clone()], launches + 1), "Cue is starting it again");
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "starting", "what it hadn't read says Starting it too");
     // 36 s on, the new process still loading: your message.
     w.advance(36_000);
     w.send_to(&sid, "what's the plan for today?");

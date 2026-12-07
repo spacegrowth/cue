@@ -107,6 +107,17 @@ test("A message on its way says where it is, with nothing to press and no stray 
   }
 });
 
+test("A message all in a session that is being started again says Starting it, not Delivered (#1468)", async ({ cue, page }) => {
+  await openCard(page, "n1");
+  // Its host has all of it in the new process's input, which is still loading: the hub keeps it at "starting".
+  await markLastYours(cue, "relay", { pending: true, step: "starting", all_in: true, delivery: [{ at_ms: Date.now(), what: "all in its input, but it's still being started: it reads it once it's up" }] });
+  const row = page.locator(".active-pane .cv-you.pending").last();
+  await expect(row).toContainText("Starting it · your message goes in once it's up");
+  await expect(row).not.toContainText("Delivered");
+  await expect(row).not.toContainText("waiting for it to read it");
+  await expect(row.locator("button")).toHaveCount(0);
+});
+
 test("A message handed to a busy session says Queued and never offers Send again", async ({ cue, page }) => {
   await openCard(page, "n1");
   await markLastYours(cue, "relay", { pending: true, step: "queued" });

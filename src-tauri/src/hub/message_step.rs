@@ -12,6 +12,10 @@ impl Hub {
         if self.hosted_for(sid).holding(sid) {
             return ("connection", "waiting for the connection: it goes once, when the connection to its machine is back");
         }
+        // Being started again (#1468): it isn't up yet, and reads this once it is.
+        if self.read(|st| st.hosted_waking.contains_key(sid)) {
+            return ("starting", "with its host, but it's still being started: it reads it once it's up");
+        }
         ("received", if woke.is_some() { "received: handed over, once started again" } else { "received: handed over" })
     }
 
@@ -23,7 +27,9 @@ impl Hub {
             _ => "delivered: all of it is in its input",
         };
         crate::send_timing::step(sid, step);
-        if self.write(|st| st.sessions.step_to(sid, text, step, what)) {
+        // All in while its session is still being started (#1468): it says Starting it until it's read, not Delivered.
+        let starting = |st: &Store| step == "delivered" && st.hosted_waking.contains_key(sid);
+        if self.write(|st| if starting(st) { st.sessions.all_in_while_starting(sid, text) } else { st.sessions.step_to(sid, text, step, what) }) {
             self.changed();
         }
     }

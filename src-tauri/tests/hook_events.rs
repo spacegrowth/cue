@@ -135,9 +135,8 @@ fn a_codex_session_is_told_apart_from_claudes() {
 /// Cue's prompt hook ran 7.2 s in the Desk lead, once, and nothing recorded where the time went. Made to run long
 /// here the one way a hosted session's prompt hook can from inside (it never talks to Cue: all it does is start, read
 /// the settings and look in voice-said): a voice-said file that doesn't open for 1.5 s. It holds the turn up that
-/// long and leaves no record. Fails as Cue is now; the fix takes its `#[ignore]` off.
+/// long, and since #1469 its run is written in hooks.log, in Cue's own folder (hook/slow.rs).
 #[test]
-#[ignore = "#1472 repro, wait 2: fails until Cue's prompt hook records how long it took, and where, when it runs long"]
 fn a_prompt_hook_that_runs_long_in_a_hosted_session_says_how_long_it_took_and_where() {
     let cue = FakeCue::running();
     let said = cue.home.join("voice-said");

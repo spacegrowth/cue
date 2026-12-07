@@ -119,9 +119,8 @@ impl Hub {
         for t in &pending {
             let sent = self.hosted_for(sid).send(sid, t);
             self.write(|st| match &sent {
-                Ok(()) => {
-                    st.sessions.step_to(sid, t, "received", "received: handed over, once started again");
-                }
+                // Still Starting it (#1468): its new process reads it once it's up.
+                Ok(()) => st.sessions.note_delivery(sid, t, "received: handed over, to read once it's started again"),
                 Err(e) => st.sessions.mark_unsent(sid, t, e),
             });
         }

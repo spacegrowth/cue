@@ -93,6 +93,12 @@ The report's reading was a Mac loaded by an install build and a full test run. T
 
 ## What the fix needs, test by test
 
+Fixed in #1468, the three World tests run as usual now: a session idle and without the message in its log is looked
+at twice, 10 s apart, before it's started again (so about 20 s, not 10), never while its log has the message; and a
+message all in a session that is being started (again, or from rest) says "Starting it" until it's read. The hook test
+runs as usual too: #1469's hooks.log already records a slow prompt hook. The real-Claude test stays opt-in, as its
+neighbours are.
+
 1. A session only slow to read: wait longer than 10 s before calling it not reading (first test), and read its log
    for the message first (second test).
 2. A message sent while its session is started again: say "Starting it" (third test).
