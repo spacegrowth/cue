@@ -213,10 +213,18 @@ pub(crate) fn check_steps_on(repo: &str, commit: &str, steps: &[String], seen: &
     // step's fixed "$TMPDIR/<name>" must never be the other's.
     let tmp = format!("{path}.tmp");
     let _ = std::fs::create_dir_all(&tmp);
-    let ran = crate::desk::lands::run_steps_env(&path, steps, seen, &[("TMPDIR", tmp.as_str())]);
+    let swift = shared_swift_home();
+    let ran = crate::desk::lands::run_steps_env(&path, steps, seen, &[("TMPDIR", tmp.as_str()), ("CUE_SWIFT_HOME", swift.as_str())]);
     let _ = std::fs::remove_dir_all(&tmp);
     remove(&ItemTree { repo: repo.to_string(), path, branch: String::new(), ..Default::default() });
     ran
+}
+
+/// Where Cue's build keeps the Swift helpers it built (build.rs `swift_home`), shared by every checkout: Cue's own
+/// temp folder's, not a check's (#1491). A check's temp folder is new each time, so with it every check built both
+/// voice helpers from nothing, 20+ minutes on "checking".
+pub(crate) fn shared_swift_home() -> String {
+    std::env::temp_dir().join("cue-swift").to_string_lossy().to_string()
 }
 
 /// The copies under `checks` (`<Cue folder>/checks`) that a check cut off by a crash or a quit left behind, removed:

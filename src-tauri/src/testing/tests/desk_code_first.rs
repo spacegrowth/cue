@@ -158,3 +158,28 @@ fn an_unescaped_html_value_from_another_machine_goes_back_to_its_holder_at_done(
     assert_eq!(subject(&dir, "HEAD"), format!("Header jumps (#{id})"), "{}", item(&w, &project, "Header jumps"));
     assert!(landed_check.exists(), "checked in the line this time");
 }
+
+/// #1491: a check's temp folder is its own and new each time (#1434), and Cue's build kept its Swift helpers in the
+/// temp folder, so every check built both voice helpers from nothing: #1485 sat on "checking" for 20+ minutes. Each
+/// step of a check is told where the helpers built before are (CUE_SWIFT_HOME, read by build.rs), outside its own
+/// temp folder, so a check builds them only when their sources changed.
+#[test]
+fn a_check_builds_on_the_swift_helpers_built_before_not_from_nothing() {
+    let w = World::new();
+    let (_, dir, project, _, _, _) = in_cue_passed(&w);
+    let seen = w.home().join("check-env.txt");
+    quick(&w, vec![format!("[Build] printf '%s|%s\\n' \"$CUE_SWIFT_HOME\" \"$TMPDIR\" >> '{}'", seen.display())]);
+    let (footer, fh) = another(&w, &project, "Footer");
+    std::fs::write(copy_of(&w, &project, "Footer").join("b.txt"), "x\n").unwrap();
+    ends(&w, &fh, &format!("Fixed.\nDONE: #{footer}"));
+    tick(&w);
+    assert_eq!(subject(&dir, "HEAD"), format!("Footer (#{footer})"), "{}", item(&w, &project, "Footer"));
+    let runs = std::fs::read_to_string(&seen).unwrap();
+    let shared = crate::desk::hub::landing::tree_files::shared_swift_home();
+    assert!(!runs.trim().is_empty(), "its check ran");
+    for run in runs.lines() {
+        let (swift, tmp) = run.split_once('|').unwrap();
+        assert_eq!(swift, shared, "the helpers built before: {runs}");
+        assert!(!tmp.is_empty() && !swift.starts_with(tmp), "never in the check's own temp folder: {runs}");
+    }
+}

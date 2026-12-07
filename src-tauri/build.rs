@@ -212,8 +212,11 @@ fn swift_helper_shared(dir: &str, name: &str, out: &str) -> bool {
 
 /// The folder helper `name` is built in, shared by every checkout. In the temp folder, not target/: the path ends up
 /// in the helper, and target/ is under your home folder, whose path release.sh refuses to ship.
+/// A check's build (desk/hub/landing/tree_files.rs `check_steps_on`) has a temp folder of its own, new each time:
+/// it names the shared one in CUE_SWIFT_HOME, else each check built both helpers from nothing (20+ minutes, #1491).
 fn swift_home(name: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join("cue-swift").join(name)
+    let shared = std::env::var_os("CUE_SWIFT_HOME").filter(|h| !h.is_empty()).map(std::path::PathBuf::from);
+    shared.unwrap_or_else(|| std::env::temp_dir().join("cue-swift")).join(name)
 }
 
 /// What helper package `dir` is built from, as one number: its manifest, pinned versions and sources (names and
