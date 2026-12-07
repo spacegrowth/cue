@@ -52,7 +52,7 @@ in the private Cue, which this item didn't cover. The carried port (`moved`) is 
 
 ## Findings
 
-### L1: "Once it's finished" picked in the settings box does not save
+### L1: "Once it's finished" picked in the settings box does not save (fixed, #1504)
 
 - Steps: (1) Use a Desk whose own way is set to "Before it lands" (set by path a, then by the lead's LANDS line in b,
   and used by items since). (2) Open the Desk's Settings → How does it land? (3) Under "When do you check?", click
@@ -111,9 +111,11 @@ in the private Cue, which this item didn't cover. The carried port (`moved`) is 
 
 ## Known failing
 
-`tests/e2e/journeys/desk-try-preview.test.js` lists path j in `KNOWN_FAILING` with L1: while it breaks, the journey
-reports it as known failing and still passes, so the full run's "app e2e" step isn't held by it. Once L1 is fixed and j
-passes, the journey fails until its line is taken out. Every other path must pass.
+None. Path j was listed in `KNOWN_FAILING` with L1 until #1504 fixed it: the Desk's view sent its ways only inside
+`set`, and the window read them from `ways`, so Settings showed the Desk's own way as "Once it's finished" whatever
+was saved, and picking that was no change. The view sends `ways` and `way_default` too now
+(`desk_check_first::once_its_finished_picked_in_settings_on_a_desk_that_checks_before_it_lands_is_saved`). Every
+path must pass.
 
 ## Automated cases
 

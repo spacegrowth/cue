@@ -24,9 +24,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const SHOTS = path.join(REPO, "docs/reviews/try-first-preview");
 
 /** Paths that break on a finding still open: path → finding. */
-const KNOWN_FAILING = {
-  j: "L1 \"Once it's finished\" picked in the settings box doesn't save",
-};
+const KNOWN_FAILING = {};
 
 // The stand-in `claude`: init at once; each control request answered; each message from Cue kept as pending. A
 // scripted line (one JSON line in <sid>.say) ends a turn saying it, taking every pending message first (echoed as

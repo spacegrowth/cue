@@ -678,6 +678,9 @@ pub fn desk_view(project: &str, folder: &str, asks_project: &str, here: &str) ->
     let parts: Vec<Value> = PARTS.iter().map(|p| part_json(p, place, l.get(p.key))).collect();
     json!({
         "project": project, "place": place.key(), "set": set, "summary": summary, "parts": parts,
+        // Its ways to land where the window reads them (#954, #1504: only in `set`, Settings showed the Desk's own way
+        // as "Once it's finished" whatever was saved, so picking that saved nothing).
+        "ways": l.ways_json(), "way_default": l.way_default,
         // Settings' rows that show saved choices again, in the same table's words (#1335): Who commits crew work, and
         // Deploy it among Once it's on main's choices.
         "crew_commit": part_json(&CREW_COMMIT, place, ""), "deploy": { "key": DEPLOY.key, "label": DEPLOY.label, "help": DEPLOY.help },

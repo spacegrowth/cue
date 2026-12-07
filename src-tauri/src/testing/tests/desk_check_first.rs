@@ -365,6 +365,31 @@ fn on_a_desk_landing_by_pull_request_it_waits_first_and_opens_its_pull_request_a
     assert_eq!(git(&bare, &["rev-parse", "main"]), main, "origin's main isn't pushed");
 }
 
+/// #1504 (finding L1 of #1499): the Desk's own way set to check before it lands, Settings shows it so, and picking Once
+/// it's finished there saves, as the window sends it (ui/lands.js landsSaveSet: the Desk's view's `set`, the ways
+/// from `ways` with the own way's pick, what changed). The window read the ways from the view's `ways`, which wasn't
+/// there: it showed Once it's finished whatever was saved, so picking it was no change and saved nothing.
+#[test]
+fn once_its_finished_picked_in_settings_on_a_desk_that_checks_before_it_lands_is_saved() {
+    let w = World::new();
+    let (_, project, _, _) = routed_with(&w, |w, h, _| set(w, h, json!({ "way_check_first": true })), |_, _, _| {});
+    let view = desk(&w, &project)["lands"].clone();
+    assert_eq!((view["ways"][0]["base"].as_bool(), view["ways"][0]["check_first"].as_bool()), (Some(true), Some(true)), "Settings shows Before it lands: {view}");
+    assert_eq!(view["way_default"].as_str(), view["set"]["way_default"].as_str(), "and its default way");
+    // Once it's finished, as the window saves it.
+    let mut sent = view["set"].clone();
+    sent["ways"] = json!([{ "name": view["ways"][0]["name"], "base": true, "check_first": false }]);
+    sent["way_name"] = view["ways"][0]["name"].clone();
+    sent["way_default"] = json!("");
+    sent["chosen"] = json!(["ways"]);
+    w.hub().desk_lands_set(&project, &sent).unwrap();
+    let now = desk(&w, &project)["lands"].clone();
+    assert_eq!((now["set"]["check_first"].as_str(), now["ways"][0]["check_first"].as_bool()), (Some("finished"), Some(false)), "saved: {now}");
+    // Kept after a restart: it's what's saved.
+    crate::config::refresh();
+    assert_eq!(desk(&w, &project)["lands"]["set"]["check_first"].as_str(), Some("finished"));
+}
+
 #[test]
 fn a_pull_request_that_fails_to_open_after_looks_right_keeps_your_yes_on_run_again() {
     let w = World::new();
