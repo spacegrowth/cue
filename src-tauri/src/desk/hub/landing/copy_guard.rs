@@ -183,7 +183,43 @@ fn leaves(tool: &str, input: &Value, cwd: &str, repo: &str, copies: &[ItemTree])
     None
 }
 
+/// Why `tool` (with `input`, run in `cwd`) changes repository `repo` while its item waits for a free copy of it
+/// (#1510), if it does: any edit in it (main checkout or a copy), git's writing commands there, a worktree or branch.
+fn changes_waiting(tool: &str, input: &Value, cwd: &str, repo: &str) -> Option<String> {
+    if let Some(p) = edited_path(tool, input) {
+        return outside(&p, repo, &[]).then(|| format!("{p} is in its repository"));
+    }
+    let command = input["command"].as_str()?;
+    for (at, g) in git_calls(command, cwd) {
+        if let Some(what) = makes_own(&g) {
+            return Some(format!("\"git {} {}\" makes {what}", g.verb, g.args.join(" ")).replace("  ", " "));
+        }
+        let dir = g.dir.clone().unwrap_or(at);
+        if WRITES.contains(&g.verb.as_str()) && outside(&dir, repo, &[]) {
+            return Some(format!("\"git {}\" would run in {dir}, in its repository", g.verb));
+        }
+    }
+    None
+}
+
 impl Hub {
+    /// The item session `sid` holds that waits for a free copy (#1510), queued or at work without one, with the
+    /// repository it waits on; None when it also holds an item at work that works where it is (no copy, not waiting).
+    fn waiting_for_copy(&self, sid: &str) -> Option<(String, String)> {
+        self.read(|st| {
+            let mine: Vec<&crate::desk::DeskItem> = st
+                .desk
+                .items
+                .iter()
+                .filter(|i| i.holder.as_ref().is_some_and(|h| h.sid == sid || crate::desk::hub::core::desk::crew_parts(h).is_some_and(|(lead, _)| lead == sid)))
+                .collect();
+            if mine.iter().any(|i| i.state == "working" && !crate::desk::hub::landing::trees::in_line(i)) {
+                return None;
+            }
+            mine.iter().find(|i| crate::desk::hub::landing::trees::in_line(i) && !i.tree_wait_repo.is_empty()).map(|i| (i.id.clone(), i.tree_wait_repo.clone()))
+        })
+    }
+
     /// The items at work session `sid` holds (itself, or as the lead of their crew), each with its copy if it has one.
     fn held_trees(&self, sid: &str) -> Vec<(String, Option<ItemTree>)> {
         self.read(|st| {
@@ -234,6 +270,11 @@ impl Hub {
             if let Some(why) = crate::desk::hub::landing::stale_index::stopped(input["command"].as_str().unwrap_or(""), &origin.cwd) {
                 return Some(why);
             }
+        }
+        // Its item waits for a free copy (#1510): nothing in its repository changes until Cue sends where its copy is.
+        if let Some((id, repo)) = self.waiting_for_copy(&origin.session_id) {
+            let what = changes_waiting(tool, input, &origin.cwd, &repo)?;
+            return Some(format!("Cue stopped this: Desk item #{id} waits for a free copy of {repo} (every copy is in use), and {what}. Don't change any files in it until Cue sends you where its copy is; reading, planning and answering now are fine."));
         }
         let held = self.held_trees(&origin.session_id);
         let (id, tree) = held.iter().find(|(_, t)| t.is_some()).or(held.first())?.clone();

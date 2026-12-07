@@ -3,8 +3,8 @@
 //! you with git's text. Now Cue stops an edit or git command that leaves the copy (desk/hub/landing/copy_guard.rs), and a stop
 //! while landing is the Desk lead's, said plainly, the edits in the way named (desk/hub/lead/stop_lead.rs).
 
-use super::desk::{desk, second, sent_to};
-use super::desk_commit::{done_with, ends, item, log, routed_with};
+use super::desk::{desk, ends, second, sent_to};
+use super::desk_commit::{done_with, item, log, routed_with};
 use super::desk_finish::crew_in_worktree;
 use crate::testing::World;
 use serde_json::{json, Value};
@@ -42,6 +42,44 @@ fn a_holder_is_stopped_from_leaving_its_copy_and_works_in_it_freely() {
     // A session holding no item works where it likes.
     let free = second(&w, "free");
     assert!(w.session(&free).in_folder(&dir).guard_tool("Edit", json!({ "file_path": dir.join("a.txt") })).is_none());
+}
+
+#[test]
+fn a_holder_waiting_for_a_free_copy_changes_nothing_until_its_copy_is_ready() {
+    // #1510: #1494's and #1508's items were queued for a free copy, yet their sessions edited the main checkout: a
+    // lead's note was their first word on it, without "wait", and the guard only knew items at work.
+    let w = World::new();
+    let top = |w: &World| {
+        let out = String::from_utf8(std::process::Command::new(crate::safe_git::git_bin()).arg("-C").arg(w.home()).args(["worktree", "list", "--porcelain"]).output().unwrap().stdout).unwrap();
+        out.lines().next().and_then(|l| l.strip_prefix("worktree ")).unwrap().to_string()
+    };
+    let (dir, project, id, h) = routed_with(&w, |w, _, _| w.hub().desk_hold_copies(&top(w), &[1, 2, 3]), |_, _, _| {});
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!((it["state"].as_str(), it["tree_wait"].as_bool()), (Some("queued"), Some(true)), "every copy held: {it}");
+    // The lead's note reaches it now, told plainly to wait.
+    let lead = desk(&w, &project)["lead"]["sid"].as_str().unwrap().to_string();
+    ends(&w, &lead, &format!("NOTE: #{id} | also fix the footer"));
+    let note = sent_to(&w, &h).into_iter().find(|t| t.starts_with(&format!("Note from the Desk lead on Desk item #{id}"))).expect("the note sent");
+    assert!(note.contains("also fix the footer") && note.contains("Don't change any files until Cue sends you where its copy is"), "{note}");
+    // Its edits and git's writing commands in the main checkout are stopped; reading, and files elsewhere, pass.
+    let s = w.session(&h).in_folder(&dir);
+    let why = denied(s.guard_tool("Edit", json!({ "file_path": dir.join("a.txt") })));
+    assert!(why.contains(&format!("#{id} waits for a free copy")) && why.contains("a.txt is in its repository"), "{why}");
+    denied(s.guard_tool("Write", json!({ "file_path": dir.join("src/new.rs") })));
+    denied(s.guard_tool("Bash", json!({ "command": "git add a.txt && git commit -m 'The fix'" })));
+    denied(s.guard_tool("Bash", json!({ "command": "git worktree add ../mine -b mine" })));
+    assert!(s.guard_tool("Bash", json!({ "command": "git status && git log -1" })).is_none());
+    let elsewhere = std::env::temp_dir().join(format!("cue-plan-{}.md", std::process::id()));
+    assert!(s.guard_tool("Write", json!({ "file_path": elsewhere })).is_none());
+    // A copy is let go of: it starts in its own copy, and works there freely.
+    w.hub().desk_let_go_copy(&top(&w), 2);
+    w.settle();
+    let it = item(&w, &project, "Header jumps");
+    assert_eq!(it["state"], "working", "{it}");
+    let copy = it["tree"]["path"].as_str().unwrap_or_else(|| panic!("given a copy: {it}")).to_string();
+    assert!(sent_to(&w, &h).iter().any(|t| t.contains(&format!("Desk item #{id}")) && t.contains(&copy)), "told where its copy is");
+    assert!(s.guard_tool("Edit", json!({ "file_path": format!("{copy}/a.txt") })).is_none());
+    assert!(denied(s.guard_tool("Edit", json!({ "file_path": dir.join("a.txt") }))).contains("is outside it"));
 }
 
 /// What a call Cue said yes to at once was told: "allow".

@@ -547,6 +547,10 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
     if it.state == "to_check" {
         message.push_str(&format!("\n{}", crate::desk::not_done_words(id)));
     }
+    // Waiting for a free copy (#1510): its holder may have nothing else from Cue yet, so it's told to wait for it.
+    if crate::desk::hub::landing::trees::in_line(it) {
+        message.push_str(&crate::desk::hub::landing::trees::wait_words(&it.tree_wait_repo));
+    }
     decide(st, &project, Some(id.to_string()), by.name, by.sid, words, &format!("note to {}", h.name), now, fx);
     if let Some(step) = st.desk.decisions.last_mut() {
         step.undo = "none".into();

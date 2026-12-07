@@ -840,6 +840,11 @@ pub(crate) fn copy_wait(st: &Store, project: &str, repo: &str) -> String {
     )
 }
 
+/// What a message on an item waiting for a free copy of `repo` ends with: wait for it before changing files.
+pub(crate) fn wait_words(repo: &str) -> String {
+    format!("\nIt waits for a free copy of {repo}: every copy is in use. Don't change any files until Cue sends you where its copy is; reading, planning and answering now are fine.")
+}
+
 /// Item `id` just queued for a copy (`claim_tree` found none free), held by session `to`: the messages in `fx.sends`
 /// that carry someone's words on it (your Send back or question, the lead's note: steps in `fx.went`) still go now
 /// (#567), each told it waits for a copy, so nobody's words sit unseen in the line. Your words wake its lead too.
@@ -847,7 +852,7 @@ pub(crate) fn copy_wait(st: &Store, project: &str, repo: &str) -> String {
 fn words_now(st: &mut Store, fx: &mut Effects, id: &str, to: &str) -> Vec<String> {
     let Some(it) = st.desk.item(id) else { return Vec::new() };
     let (project, title, repo) = (it.project.clone(), it.title.clone(), it.tree_wait_repo.clone());
-    let wait = format!("\nIt waits for a free copy of {repo}: every copy is in use. Don't change any files until Cue sends you where its copy is; reading, planning and answering now are fine.");
+    let wait = wait_words(&repo);
     let steps: Vec<String> = fx.went.iter().filter(|(_, s, i)| s == to && i == id).map(|(step, ..)| step.clone()).collect();
     let mut now_ones = Vec::new();
     let mut yours = Vec::new();
