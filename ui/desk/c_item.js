@@ -141,15 +141,17 @@ function deskCHowBar(i) {
   const btns = soon ? `<span class="dkn-hcb">${deskLooksSoonHtml(i.id)}</span>` : `<span class="dkn-hcb">${deskPreviewHtml(i)}<button class="btn small dkn-hok" data-desk-act="looks_right" data-id="${id}">${deskUncommitted(i) ? "Commit to main" : "Looks right"}</button><button class="btn small dkn-hsb" data-desk-act="send_back" data-id="${id}">Send back</button></span>`;
   // Folded: one slim line, "How to check ▸" opening it, what to try, then Looks right and Send back.
   const chk = (cap, rest, btn = true) => `<div class="dkn-hc fold" data-desk-how="${id}"${btn ? ` data-desk-c-how="${id}"` : ""}>${btn ? `<button class="dkn-hcw dkn-hco2" data-desk-c-how="${id}" aria-expanded="false"><b>${cap} ▸</b><span>${rest}</span></button>` : `<span class="dkn-hcw"><b>${cap}</b><span>${rest}</span></span>`}${btns}</div>`;
+  // One to try before it lands (#1483) says so, as its row does (#1506): it isn't on main, so not "check".
+  const ready = deskTrying(i) ? "Ready to try · not on main yet" : "Ready to check", how = deskTrying(i) ? "How to try" : "How to check";
   const cl = deskToCheckLine(i);
-  if (cl.kind === "nothing" || cl.kind === "unsaid") return chk(`Ready to check · ${esc(DESK_CHECK_LABEL[cl.kind].replace(/:$/, ""))}`, esc(cl.text), false);
+  if (cl.kind === "nothing" || cl.kind === "unsaid") return chk(`${ready} · ${esc(DESK_CHECK_LABEL[cl.kind].replace(/:$/, ""))}`, esc(cl.text), false);
   // Its Do as the steps it wrote ("1. … 2. …"), else as one.
   const dos = cl.steps ? cl.steps[1].split(/(?:^|\s)\d+[.)]\s+/).map((t) => t.trim()).filter(Boolean) : [];
-  if (folded) return chk("How to check", cl.steps ? `Where, ${dos.length > 1 ? `${dos.length} steps` : "Do"}, Expect` : esc(cl.text));
+  if (folded) return chk(how, cl.steps ? `Where, ${dos.length > 1 ? `${dos.length} steps` : "Do"}, Expect` : esc(cl.text));
   const row = (k, v) => `<div class="dkn-hcl"><span class="dkn-hck">${k}</span>${v}</div>`;
   const body = cl.steps ? row("Where", `<span>${esc(cl.steps[0])}</span>`) + row("Do", dos.length > 1 ? `<ol>${dos.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>` : `<span>${esc(cl.steps[1])}</span>`) + row("Expect", `<span>${esc(cl.steps[2])}</span>`)
     : row("Try", `<span>${esc(cl.text)}</span>`);
-  return `<div class="dkn-hc" data-desk-how="${id}"><div class="dkn-hct" data-desk-c-how="${id}"><span class="dkn-hcc">Ready to check · How to check</span>${btns}${fold(true)}</div>${body}</div>`;
+  return `<div class="dkn-hc" data-desk-how="${id}"><div class="dkn-hct" data-desk-c-how="${id}"><span class="dkn-hcc">${esc(ready)} · ${esc(how)}</span>${btns}${fold(true)}</div>${body}</div>`;
 }
 /** An item opened: its session's chat (the same as clicking the session on the left), not a page of its own (#560's
  *  plan A, finished in #744: one item per session until it's done, so that chat is its story), its bar over the chat.

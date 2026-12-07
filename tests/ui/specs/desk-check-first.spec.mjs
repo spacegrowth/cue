@@ -146,6 +146,22 @@ test("An item to try whose finish says only its step shows as one, its row and i
   await expect(page.locator(`[data-desk-act="send_back"][data-id="${id}"]`).first()).toBeVisible();
 });
 
+test("An item to try's own page says Ready to try · not on main yet, as its row does, never Ready to check (#1506)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const [id] = await workIds(page, 1);
+  await toTry(cue, id, { step: "try", at: Math.floor(Date.now() / 1000) });
+  await cue.change((st, id) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === id), { check: { kind: "nothing", text: "tests show it" } }); }, id);
+  await tryRow(page, id).click();
+  const bar = page.locator(".dk-right .dkn-hc");
+  await expect(bar.locator(".dkn-hcw b")).toHaveText("Ready to try · not on main yet · Nothing to try");
+  await expect(bar).not.toContainText("Ready to check");
+  // With steps to follow: folded it says How to try, opened its heading says Ready to try too.
+  await cue.change((st, id) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === id), { check: { kind: "try", text: "open it", where: "Desk", do: "open it", expect: "it opens" } }); }, id);
+  await expect(bar.locator(".dkn-hcc")).toHaveText("Ready to try · not on main yet · How to try");
+  await expect(bar).not.toContainText("check");
+});
+
 test("A lone item to try isn't at work: the header's Desks menu doesn't say 1 working", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
