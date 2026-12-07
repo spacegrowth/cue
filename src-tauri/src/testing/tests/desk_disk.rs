@@ -63,6 +63,37 @@ fn with_your_yes_a_landed_items_copy_build_output_is_cleared_at_once() {
     assert!(disk_card(&w, lead).is_none(), "nothing asked: you said yes");
 }
 
+/// Item `id` worked in `folder` (its own session's folder, as on another machine): as it lands there (#1487).
+fn landed_from(w: &World, id: &str, folder: &Path) {
+    let folder = folder.to_string_lossy().to_string();
+    w.hub().write(|st| st.desk.item_mut(id).unwrap().remote = Some(crate::desk::RemoteWork { folder, branch: format!("desk/{id}"), ..Default::default() }));
+    w.hub().desk_disk_landed_there(id);
+    settle(w);
+}
+
+#[test]
+fn a_finished_item_worked_in_a_folder_of_its_own_has_that_folders_build_output_cleared_and_never_the_projects() {
+    let w = World::new();
+    crate::desk::hub::landing::disk::allow("");
+    let (dir, project, id, _) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
+    let common = PathBuf::from(git(&dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim());
+    std::fs::create_dir_all(common.join("info")).unwrap();
+    std::fs::write(common.join("info/exclude"), "src-tauri/target\n").unwrap();
+    let b = crate::desk::build_files::BuildFiles { clear: vec!["src-tauri/target".into()], trim: vec![] };
+    crate::desk::build_files::set(&project, Some(&b)).unwrap();
+    // Its holder's own copy, made by hand there, not by Cue.
+    let there = dir.join(format!("own-{id}"));
+    git(&dir, &["worktree", "add", "-q", "--detach", &there.to_string_lossy()]);
+    build_folder(&there.join("src-tauri/target"));
+    build_folder(&dir.join("src-tauri/target"));
+    landed_from(&w, &id, &there);
+    assert!(!there.join("src-tauri/target/debug/deps").exists(), "its folder's build output is cleared");
+    assert!(there.join("src-tauri/target/debug/.cargo-lock").exists(), "cargo's lock stays");
+    // Worked in the project's folder itself: never cleared.
+    landed_from(&w, &id, &dir);
+    assert!(dir.join("src-tauri/target/debug/deps/cue_lib-1.rlib").exists(), "the project's own build folder stays");
+}
+
 #[test]
 fn before_your_yes_nothing_is_cleared_and_the_lead_asks_you_once() {
     let w = World::new();

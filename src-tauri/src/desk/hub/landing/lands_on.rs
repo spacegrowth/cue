@@ -293,6 +293,8 @@ exit 0"#,
                         (f.repo, f.commit) = (String::new(), sha.clone());
                     }
                 });
+                // Its build folders in its copy there cleared, as a landed copy's here are (#1487).
+                self.desk_disk_landed_there(id);
                 // Its steps after landing wait for Install now (#1264): run there then, for every item waiting.
                 if !self.finish_steps_queue(id, &it.project, &it.way, "", &sha) {
                     self.finish_checked(id);

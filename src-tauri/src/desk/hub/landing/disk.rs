@@ -183,11 +183,20 @@ fn each_line(entries: &[String], base: &str, call: &str) -> String {
 
 /// The script clearing (`look` false) or sizing a landed item's copy's build folders: `clear`, its Desk's list, in the
 /// copy at `copy` of project folder `repo`. Nothing when the copy has work not committed; `gone`: the copy was removed
-/// as it landed, so a copy there now is another's and nothing is touched.
+/// as it landed, so a copy there now is another's and nothing is touched. `repo` empty (a copy on another machine):
+/// the project folder its git names, and nothing when `copy` is that folder itself rather than a copy of it.
 pub(crate) fn clear_script(copy: &str, repo: &str, clear: &[String], gone: bool, look: bool) -> String {
     let name = std::path::Path::new(copy).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let mut s = common();
-    s.push_str(&format!("cue_copy={}\ncue_name={}\ncue_repo={}\necho \"CUEDISK:free:$(cue_free)\"\n", q(copy), q(&name), q(repo)));
+    s.push_str(&format!("cue_copy={}\ncue_name={}\ncue_repo={}\n", q(copy), q(&name), q(repo)));
+    if repo.is_empty() {
+        s.push_str(concat!(
+            "cue_g=\"$(git -C \"$cue_copy\" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)\"\n",
+            "if [ -z \"$cue_g\" ] || [ \"$(git -C \"$cue_copy\" rev-parse --absolute-git-dir 2>/dev/null)\" = \"$cue_g\" ]; then exit 0; fi\n",
+            "cue_repo=\"$(dirname \"$cue_g\")\"\n"
+        ));
+    }
+    s.push_str("echo \"CUEDISK:free:$(cue_free)\"\n");
     if gone {
         s.push_str("if [ -e \"$cue_copy\" ]; then exit 0; fi\n");
     } else {
@@ -380,37 +389,60 @@ impl Hub {
     /// whether the copy is still there (its session goes on) or went. Never the project's own folder. Only with your
     /// yes for this Mac; till then you're asked, with what it would clear and its size.
     pub(crate) fn desk_disk_landed(&self, id: &str, t: &crate::desk::ItemTree) {
+        self.desk_disk_landed_there(id);
         if t.in_place || crate::desk::hub::landing::main_line::same_dir(&t.path, &t.repo) {
             return;
         }
         let gone = !std::path::Path::new(&t.path).exists();
+        let Some(desk) = self.read(|st| st.desk.item(id).map(|i| i.project.clone())) else { return };
         let (id, path, repo) = (id.to_string(), t.path.clone(), t.repo.clone());
-        let Some(desk) = self.read(|st| st.desk.item(&id).map(|i| i.project.clone())) else { return };
         self.later(0, move |h| {
             let (b, _) = crate::desk::build_files::now(&desk, &repo);
-            if b.clear.is_empty() {
-                return;
-            }
-            let ok = allowed("");
-            h.write(|st| st.desk.run.disk.entry(String::new()).or_default().ok = ok);
-            let Ok(out) = run_at("", &clear_script(&path, &repo, &b.clear, gone, !ok), LIMIT) else { return };
-            let s = read_said(&out);
-            if !ok {
-                if s.size() > 0 {
-                    let what = format!("{} in each finished item's copy ({} in #{id}'s now) as it lands", b.clear.join(", "), size(s.size()));
-                    h.desk_disk_ask_for("", Some(&desk), &what);
-                }
-                return;
-            }
-            for (p, why) in &s.kept {
-                eprintln!("cue: desk: #{id}'s build files at {p} left as they are: {why}");
-            }
-            if s.again() {
-                let script = clear_script(&path, &repo, &b.clear, gone, false);
-                h.write(|st| st.desk.run.disk.entry(String::new()).or_default().later.push(script));
-            }
-            h.desk_disk_saw("", &s, now_ms());
+            h.desk_disk_clear_copy(String::new(), (&id, &desk), &path, &repo, &b.clear, gone);
         });
+    }
+
+    /// Item `id` landed, its work done in a folder of its own on another machine (or one here Cue didn't make): that
+    /// folder's `clear` folders cleared there too, as a copy here is (#1487). Never the project's folder itself.
+    pub(crate) fn desk_disk_landed_there(&self, id: &str) {
+        let Some((desk, r)) = self.read(|st| st.desk.item(id).and_then(|i| Some((i.project.clone(), i.remote.clone()?)))) else { return };
+        if r.folder.is_empty() {
+            return;
+        }
+        let id = id.to_string();
+        self.later(0, move |h| {
+            let (b, _) = crate::desk::build_files::now(&desk, "");
+            // A full path there (its session's folder): one starting `~` isn't found, and nothing is touched.
+            h.desk_disk_clear_copy(r.machine.clone(), (&id, &desk), &r.folder, "", &b.clear, false);
+        });
+    }
+
+    /// Item `id`'s (of Desk `desk`) copy at `path` on `machine` ("" this Mac), its `clear` folders cleared with your
+    /// yes there; without it, sized and you're asked. Off the hub's threads.
+    fn desk_disk_clear_copy(&self, machine: String, (id, desk): (&str, &str), path: &str, repo: &str, clear: &[String], gone: bool) {
+        if clear.is_empty() {
+            return;
+        }
+        let ok = allowed(&machine);
+        self.write(|st| st.desk.run.disk.entry(machine.clone()).or_default().ok = ok);
+        let Ok(out) = run_at(&machine, &clear_script(path, repo, clear, gone, !ok), LIMIT) else { return };
+        let s = read_said(&out);
+        if !ok {
+            if s.size() > 0 {
+                let what = format!("{} in each finished item's copy ({} in #{id}'s now) as it lands", clear.join(", "), size(s.size()));
+                self.desk_disk_ask_for(&machine, Some(desk), &what);
+            }
+            return;
+        }
+        for (p, why) in &s.kept {
+            eprintln!("cue: desk: #{id}'s build files at {p} left as they are: {why}");
+        }
+        // Tried again by the tick, here only: its retries run on this Mac.
+        if s.again() && machine.is_empty() {
+            let script = clear_script(path, repo, clear, gone, false);
+            self.write(|st| st.desk.run.disk.entry(String::new()).or_default().later.push(script));
+        }
+        self.desk_disk_saw(&machine, &s, now_ms());
     }
 
     /// From the finishing tick: every `TRIM_EVERY`, each place's free space and shared caches looked at, and trimmed

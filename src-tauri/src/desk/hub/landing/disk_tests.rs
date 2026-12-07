@@ -104,6 +104,26 @@ fn a_copy_with_work_not_committed_keeps_its_build_folders() {
 }
 
 #[test]
+fn a_copy_on_another_machine_finds_its_project_folder_and_the_project_folder_itself_is_never_cleared() {
+    let d = scratch("there");
+    let main = checkout(&d, "project", "src-tauri/target\nslots\n", &[("src-tauri/Cargo.toml", "[package]\n")]);
+    build_folder(&main.join("src-tauri/target"));
+    git(&main, &["worktree", "add", "-q", "--detach", &d.join("desk-34").to_string_lossy()]);
+    let c = d.join("desk-34");
+    build_folder(&c.join("src-tauri/target"));
+    let list = s(&["src-tauri/target", "{repo}/slots/{copy}"]);
+    build_folder(&main.join("slots/desk-34"));
+    let s = sh(&clear_script(&c.to_string_lossy(), "", &list, false, false));
+    assert!(s.freed() > 0, "{s:?}");
+    assert!(!c.join("src-tauri/target/debug/deps").exists(), "the copy's own cleared");
+    assert!(!main.join("slots/desk-34/debug/deps").exists(), "its slot in the project folder found and cleared");
+    let s = sh(&clear_script(&main.to_string_lossy(), "", &list, false, false));
+    assert!(s.free_kb.is_none() && s.freed() == 0, "{s:?}");
+    assert!(main.join("src-tauri/target/debug/deps/cue_lib-1.rlib").exists(), "the project folder itself: untouched");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn a_build_under_way_keeps_the_folder_as_it_is() {
     let d = scratch("held");
     let c = rust_copy(&d);
