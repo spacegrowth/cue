@@ -17,7 +17,9 @@ function flipRects() {
   return m;
 }
 function flipPlay(from) {
-  if (!from.size || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // Not while the window is hidden (#1505): its page's clock stands still there, so a glide begun then stayed on its
+  // first frame, a row drawn back where it was, over the one that came in. Hidden, nobody sees it move anyway.
+  if (!from.size || document.visibilityState === "hidden" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   for (const el of document.querySelectorAll(FLIP_SEL)) {
     const was = from.get(flipKey(el));
     if (!was) continue;

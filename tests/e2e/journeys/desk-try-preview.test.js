@@ -149,6 +149,12 @@ journey("Try first and Open preview, live in a private Cue", async (world) => {
   const showDesk = () => world.ui.run((d) => { lands = null; DESK_CLICKS.deskGo?.({ dataset: { deskGo: d } }); renderMain(); }, desk);
   const showItem = (id) => world.ui.run((i) => { deskShow({ kind: "item", id: i }); renderMain(); }, id);
   const text = () => world.ui.run(() => document.body.innerText);
+  /** Done today's rows where the window lays them out (#1505): [title, top, height], and the rows drawn over another. */
+  const doneRows = () => world.ui.run(() => {
+    const rows = [...document.querySelectorAll('[data-dkn-list="done"] .dkn-nx')].map((e) => { const b = e.getBoundingClientRect(); return [e.querySelector(".dkn-tx")?.textContent || "", Math.round(b.top), Math.round(b.height)]; });
+    const over = rows.filter((r, k) => rows.some((o, j) => j !== k && r[1] < o[1] + o[2] - 1 && o[1] < r[1] + r[2] - 1)).map((r) => r[0]);
+    return { rows, over };
+  });
   /** What the window holds of the Desk's setting (deskOf(d).lands.set, as Cue sent it): its own way's When you check
    *  ("before" / "finished", saved as `way_check_first`), the default way and the ways that check first. */
   const checkFirst = () => world.ui.run((d) => {
@@ -477,6 +483,9 @@ journey("Try first and Open preview, live in a private Cue", async (world) => {
     await waitItem("Footer gap", (i) => i.state === "done", "done", 90_000);
     r.notes.push(`checked again: ${read(checked).length > checks}; main: ${mainLog().split("\n").slice(0, 2).join(" / ")}`);
     r.shots.push(await shot("f-brought-up-landed"));
+    const dr = await doneRows();
+    r.notes.push(`Done today: ${JSON.stringify(dr)}`);
+    if (dr.over.length) throw new Error(`Done today's rows drawn over each other: ${dr.over.join(", ")}`);
     if (read(checked).length <= checks) throw new Error("not checked again");
     if (git(world, dir, "show", "main:other.txt") !== "another item") throw new Error("main lost the other commit");
   }, ["g"]);
