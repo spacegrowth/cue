@@ -704,14 +704,17 @@ fn bug_1270_an_item_routed_to_another_repository_on_the_machine_follows_its_desk
 
 // ---- #1499 (Try first and Open preview on the machine) -------------------------------------------------------------
 
-/// Its holder there, given an item: works on its branch from main as sent, starts its app on `port` (node, left
-/// running), and says PREVIEW and DONE naming its branch and commit.
+/// Its holder there, given an item: works in the copy Cue made for it, on its branch there (desk/<id>, already checked
+/// out, as its brief says: it makes no branch of its own), starts its app on `port` (node, left running), and says
+/// PREVIEW, DONE naming its branch and commit, and its CHECK line.
 fn works_and_previews(port: u16) -> FakeClaude {
     let app = format!("require('http').createServer((q,s)=>s.end('hi')).listen({port})");
     let work = format!(
-        "grep -o '#[0-9][0-9]*' \"$DIR/input\" | head -1 | tr -d '#' > \"$DIR/id\"; ID=$(cat \"$DIR/id\"); git switch -q -c desk/$ID refs/cue/landed/main && echo its work > a.txt && git add -f a.txt && git commit -q -m 'header stays put' && (setsid nohup node -e \"{app}\" >/dev/null 2>&1 &); sleep 1"
+        "grep -o '#[0-9][0-9]*' \"$DIR/input\" | head -1 | tr -d '#' > \"$DIR/id\"; ID=$(cat \"$DIR/id\"); test \"$(git branch --show-current)\" = desk/$ID && echo its work > a.txt && git add -f a.txt && git commit -q -m 'header stays put' && (setsid nohup node -e \"{app}\" >/dev/null 2>&1 &); sleep 1"
     );
-    FakeClaude::new().say_init().take().run(&work).finish_sh(&format!(r"It runs.\nPREVIEW: #$(cat $DIR/id) {port}\nDONE: #$(cat $DIR/id) | branch: desk/$(cat $DIR/id) | commit: $(git rev-parse HEAD)"))
+    FakeClaude::new().say_init().take().run(&work).finish_sh(&format!(
+        r"It runs.\nPREVIEW: #$(cat $DIR/id) {port}\nDONE: #$(cat $DIR/id) | branch: desk/$(cat $DIR/id) | commit: $(git rev-parse HEAD)\nCHECK: #$(cat $DIR/id) | Nothing to try: the header's place only shows in its tests"
+    ))
 }
 
 #[test]
