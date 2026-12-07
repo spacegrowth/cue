@@ -27,6 +27,22 @@ fn answer_to(f: &std::path::Path, answer: &str) -> String {
     super::events::answer_file(&super::events::nonce_of(&ev).expect("the question carries its code"), answer)
 }
 
+/// The question waiting in ~/.cue/in, as the watcher sees it: a whole `<id>.json`, never the `<id>.tmp` the hook is
+/// still writing (taking that one, the test read it half-written or after the hook moved it).
+fn question_in(home: &std::path::Path) -> Option<(std::path::PathBuf, String)> {
+    let f = std::fs::read_dir(home.join(".cue/in")).ok()?.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "json"))?;
+    let id = f.file_stem()?.to_string_lossy().to_string();
+    Some((f, id))
+}
+
+/// Puts Cue's answer for question `id` in ~/.cue/out as Cue does: written aside, then moved in whole, so the hook
+/// never reads it half-written (and throws it away as not Cue's).
+fn send_answer(home: &std::path::Path, id: &str, body: &str) {
+    let tmp = home.join(format!(".cue/out/{id}.tmp"));
+    std::fs::write(&tmp, body).unwrap();
+    std::fs::rename(&tmp, home.join(format!(".cue/out/{id}.json"))).unwrap();
+}
+
 #[test]
 fn the_status_line_tells_cue_the_window_when_it_changes_or_every_10_minutes_and_shows_yours_unchanged() {
     let home = std::env::temp_dir().join(format!("cue-status-{}", std::process::id()));
@@ -300,9 +316,8 @@ fn a_permission_waits_for_cues_answer_while_cue_is_watching() {
     let answerer = std::thread::spawn(move || {
         for _ in 0..50 {
             std::thread::sleep(Duration::from_millis(100));
-            if let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) {
-                let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
-                std::fs::write(h2.join(format!(".cue/out/{id}.json")), answer_to(&f.path(), r#"{"decision":"allow"}"#)).unwrap();
+            if let Some((f, id)) = question_in(&h2) {
+                send_answer(&h2, &id, &answer_to(&f, r#"{"decision":"allow"}"#));
                 return;
             }
         }
@@ -326,8 +341,7 @@ fn an_answer_without_the_questions_code_is_never_taken() {
     let answerer = std::thread::spawn(move || {
         for _ in 0..50 {
             std::thread::sleep(Duration::from_millis(100));
-            let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) else { continue };
-            let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
+            let Some((f, id)) = question_in(&h2) else { continue };
             let out = h2.join(format!(".cue/out/{id}.json"));
             // The agent's tries: the answer bare (as before codes), and under a code of its own.
             for forged in [r#"{"decision":"allow"}"#.to_string(), super::events::answer_file("ffffffffffffffffffffffffffffffff", r#"{"decision":"allow"}"#)] {
@@ -340,7 +354,7 @@ fn an_answer_without_the_questions_code_is_never_taken() {
                 }
                 assert!(!out.exists(), "the hook threw it away");
             }
-            std::fs::write(&out, answer_to(&f.path(), r#"{"decision":"deny"}"#)).unwrap();
+            send_answer(&h2, &id, &answer_to(&f, r#"{"decision":"deny"}"#));
             return;
         }
         panic!("no question");
@@ -367,9 +381,8 @@ fn a_permission_keeps_waiting_through_an_empty_read_of_the_stamp() {
         std::fs::write(h2.join(".cue/watching"), format!("{now}\n")).unwrap();
         for _ in 0..50 {
             std::thread::sleep(Duration::from_millis(100));
-            if let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) {
-                let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
-                std::fs::write(h2.join(format!(".cue/out/{id}.json")), answer_to(&f.path(), r#"{"decision":"allow"}"#)).unwrap();
+            if let Some((f, id)) = question_in(&h2) {
+                send_answer(&h2, &id, &answer_to(&f, r#"{"decision":"allow"}"#));
                 return;
             }
         }
@@ -392,13 +405,12 @@ fn a_question_cue_has_taken_still_gets_its_answer_after_the_line_goes_quiet() {
     let answerer = std::thread::spawn(move || {
         for _ in 0..50 {
             std::thread::sleep(Duration::from_millis(100));
-            if let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) {
-                let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
-                let answer = answer_to(&f.path(), r#"{"decision":"allow"}"#);
-                std::fs::rename(f.path(), h2.join(format!(".cue/in/{id}.json.1"))).unwrap();
+            if let Some((f, id)) = question_in(&h2) {
+                let answer = answer_to(&f, r#"{"decision":"allow"}"#);
+                std::fs::rename(&f, h2.join(format!(".cue/in/{id}.json.1"))).unwrap();
                 std::fs::write(h2.join(".cue/watching"), format!("{}\n", now - 60)).unwrap();
                 std::thread::sleep(Duration::from_millis(1500));
-                std::fs::write(h2.join(format!(".cue/out/{id}.json")), answer).unwrap();
+                send_answer(&h2, &id, &answer);
                 return;
             }
         }
@@ -455,10 +467,9 @@ fn a_hosted_agents_events_stay_on_the_machine() {
     let answerer = std::thread::spawn(move || {
         for _ in 0..50 {
             std::thread::sleep(Duration::from_millis(100));
-            if let Some(f) = std::fs::read_dir(h2.join(".cue/in")).ok().and_then(|mut d| d.next()).and_then(|e| e.ok()) {
-                let ev: Value = serde_json::from_str(&std::fs::read_to_string(f.path()).unwrap()).unwrap();
-                let id = f.path().file_stem().unwrap().to_string_lossy().to_string();
-                std::fs::write(h2.join(format!(".cue/out/{id}.json")), answer_to(&f.path(), "")).unwrap();
+            if let Some((f, id)) = question_in(&h2) {
+                let ev: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+                send_answer(&h2, &id, &answer_to(&f, ""));
                 return ev;
             }
         }

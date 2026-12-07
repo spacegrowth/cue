@@ -55,12 +55,15 @@ while :; do
     if [ "$(sed -n 1p "$d/out/$id.json" 2>/dev/null)" = "$nonce" ]; then sed 1d "$d/out/$id.json"; rm -f "$d/out/$id.json"; exit 0; fi
     rm -f "$d/out/$id.json"
   fi
-  [ -e "$d/in/$id.json" ] || quiet=600
   # The stamp read as the watcher rewrites it comes back empty (once in a thousand reads: enough to hit
   # within minutes at five a second): a moment's thing, not Cue gone, so it counts as now. No stamp at
   # all: Cue never watched.
   seen=$(cat "$d/watching" 2>/dev/null) || seen=0
   [ -n "$seen" ] || seen=$(date +%s)
+  # Taken by Cue? Looked at after the stamp, never before: Cue takes it first and goes quiet after, so a
+  # quiet stamp read here always sees it taken (looked at first, both could change in between, and a
+  # taken question was dropped as never taken).
+  [ -e "$d/in/$id.json" ] || quiet=600
   [ $(( $(date +%s) - seen )) -lt $quiet ] || { [ "$1" = guard ] && [ $quiet = 600 ] && printf '%s' "$lost"; rm -f "$d/in/$id.json"; exit 0; }
   sleep 0.2 2>/dev/null || sleep 1
 done
