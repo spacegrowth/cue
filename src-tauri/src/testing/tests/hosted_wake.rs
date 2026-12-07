@@ -603,3 +603,83 @@ fn a_turn_that_starts_just_before_its_message_is_said_all_in_takes_it_when_that_
     w.hosted_says(&sid, HostedEvent::Delivered { text: "and the docs".into() });
     assert!(on_its_way(&w, &sid, "and the docs"), "the turn it started before was over: still on its way");
 }
+
+// ---- #1472: the two waits of docs/reviews/lead-delivered-waiting.md made to happen (its note:
+// docs/reviews/lead-delivered-waiting-repro.md). Each fails as Cue is now, so it's left out of the usual run; run one
+// with `cargo test --lib -- <its name> --ignored` to see the wait happen. The fix takes its `#[ignore]` off.
+
+/// Its agent's own log says message `text` is in its queue (Claude Code's `enqueue` line): it has read it from its
+/// input, whether or not its turn has started.
+fn in_its_log(w: &World, sid: &str, text: &str) {
+    let log = w.hub().session_origin(sid).unwrap().transcript_path;
+    crate::testing::Transcript::at(&log).entry(serde_json::json!({"type": "queue-operation", "operation": "enqueue", "content": text}));
+}
+
+/// Wait 1 as the records have it (07:49:39): the Desk lead, idle, took 12.6 s to read a message that was all in its
+/// input, on a Mac busy with a build. Cue looked 10 s on, called it not reading and closed a lead that was working.
+#[test]
+#[ignore = "#1472 repro, wait 1: fails until a session that is only slow to read is given longer than 10 s"]
+fn a_session_that_reads_its_input_twelve_seconds_on_is_not_started_again() {
+    let w = World::new();
+    w.hosted.keep_inbox();
+    let sid = idle(&w);
+    let launches = w.hosted.launched().len();
+    w.send_to(&sid, "#1441 looks stuck");
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "#1441 looks stuck".into() });
+    w.advance(10_300);
+    assert!(w.hosted.closed().is_empty(), "10.3 s on it hasn't read it yet, and Cue closed it: it was 2.3 s from reading it");
+    w.advance(2_300);
+    in_its_log(&w, &sid, "#1441 looks stuck");
+    w.turn_starts(&sid);
+    assert_eq!(w.snapshot().state(&sid), "working");
+    assert_eq!((w.hosted.launched().len(), handed(&w, &sid, "#1441 looks stuck")), (launches, 1), "the same process, handed it once");
+}
+
+/// Wait 2 as the records have it (07:52:26): the lead had the message at once (its log's `enqueue` line, 0.2 s on),
+/// then its step before the turn (the prompt hooks) ran 14 s. Its log says it has the message, yet 10 s on Cue starts
+/// it again. On the day it was spared only because Cue had started it again 2.5 minutes before (not twice in 5).
+#[test]
+#[ignore = "#1472 repro, wait 2: fails until Cue reads the session's log for the message before starting it again"]
+fn a_session_whose_log_has_the_message_is_not_started_again_while_its_turn_is_slow_to_start() {
+    let w = World::new();
+    w.hosted.keep_inbox();
+    let sid = idle(&w);
+    let launches = w.hosted.launched().len();
+    w.send_to(&sid, "is #1441 moving?");
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "is #1441 moving?".into() });
+    w.advance(200);
+    in_its_log(&w, &sid, "is #1441 moving?");
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "delivered", "what its line says meanwhile: Delivered · waiting for it to read it");
+    w.advance(14_100);
+    assert!(w.hosted.closed().is_empty(), "its log has the message and its turn is about to start, and Cue closed it");
+    w.turn_starts(&sid);
+    assert_eq!(w.snapshot().state(&sid), "working");
+    assert_eq!((w.hosted.launched().len(), handed(&w, &sid, "is #1441 moving?")), (launches, 1), "the same process, handed it once");
+}
+
+/// Wait 1's other half (07:50:26): a message of yours sent while Cue is starting the session again. Its host has it
+/// all in the new process's input at once, so its line says "Delivered · waiting for it to read it" for as long as
+/// that process takes to load (48 s that day), when the session isn't up yet.
+#[test]
+#[ignore = "#1472 repro, wait 1: fails until a message sent while its session is being started again says Starting it"]
+fn a_message_sent_while_its_session_is_started_again_says_starting_not_delivered() {
+    let w = World::new();
+    w.hosted.keep_inbox();
+    let sid = idle(&w);
+    let launches = w.hosted.launched().len();
+    w.send_to(&sid, "#1441 looks stuck");
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "#1441 looks stuck".into() });
+    w.advance(10_300);
+    assert_eq!((w.hosted.closed(), w.hosted.launched().len()), (vec![sid.clone()], launches + 1), "Cue is starting it again");
+    // 36 s on, the new process still loading: your message.
+    w.advance(36_000);
+    w.send_to(&sid, "what's the plan for today?");
+    w.hosted_says(&sid, HostedEvent::Delivered { text: "what's the plan for today?".into() });
+    let last = w.snapshot().last_yours(&sid).clone();
+    assert_eq!(last["pending"], true, "{last}");
+    assert_eq!(last["step"], "starting", "it isn't up yet, and its line says Delivered · waiting for it to read it: {last}");
+    // Up 18 s later, it reads what waited, the oldest first.
+    w.advance(18_000);
+    w.turn_starts(&sid);
+    assert!(!on_its_way(&w, &sid, "#1441 looks stuck"));
+}

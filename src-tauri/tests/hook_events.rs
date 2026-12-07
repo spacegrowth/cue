@@ -131,6 +131,36 @@ fn a_codex_session_is_told_apart_from_claudes() {
     assert_eq!(cue.received()[0]["harness"], "codex");
 }
 
+/// #1472, wait 2 of docs/reviews/lead-delivered-waiting.md (its note: docs/reviews/lead-delivered-waiting-repro.md):
+/// Cue's prompt hook ran 7.2 s in the Desk lead, once, and nothing recorded where the time went. Made to run long
+/// here the one way a hosted session's prompt hook can from inside (it never talks to Cue: all it does is start, read
+/// the settings and look in voice-said): a voice-said file that doesn't open for 1.5 s. It holds the turn up that
+/// long and leaves no record. Fails as Cue is now; the fix takes its `#[ignore]` off.
+#[test]
+#[ignore = "#1472 repro, wait 2: fails until Cue's prompt hook records how long it took, and where, when it runs long"]
+fn a_prompt_hook_that_runs_long_in_a_hosted_session_says_how_long_it_took_and_where() {
+    let cue = FakeCue::running();
+    let said = cue.home.join("voice-said");
+    std::fs::create_dir_all(&said).unwrap();
+    let slow = said.join("1.txt");
+    let c = std::ffi::CString::new(slow.to_string_lossy().as_bytes()).unwrap();
+    // SAFETY: a valid C string, and mkfifo only makes the file.
+    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0, "no pipe made at {slow:?}");
+    let start = Instant::now();
+    let hook = cue.hook(&["prompt", "claude"], json!({"session_id": "s1", "prompt": "is #1441 moving?"}).to_string().as_bytes(), &[("CUE_HOSTED", "1")]);
+    std::thread::sleep(Duration::from_millis(1500));
+    // The read it waits on ends (opening the pipe's other end lets it through).
+    drop(std::fs::OpenOptions::new().write(true).open(&slow).unwrap());
+    let out = hook.wait_with_output().unwrap();
+    let took = start.elapsed();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(cue.received(), Vec::<Value>::new(), "a hosted session's prompt hook tells Cue nothing: it never waits on the app");
+    assert!(took >= Duration::from_millis(1500), "the hook ran long, and the turn waited on it: {took:?}");
+    // A record of it, in a log in Cue's own folder: that it was the prompt hook, and its milliseconds.
+    let logs: String = std::fs::read_dir(&cue.home).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "log")).filter_map(|e| std::fs::read_to_string(e.path()).ok()).collect();
+    assert!(logs.contains("prompt") && logs.contains("ms"), "it ran {took:?} and no log in Cue's folder says so: {logs:?}");
+}
+
 /// A shell command that only writes in the session's own scratch folder runs without a prompt (#720), Cue running
 /// or not; a delete or a build there still goes the usual way (the hook says nothing, so the agent's own prompt stands).
 #[test]

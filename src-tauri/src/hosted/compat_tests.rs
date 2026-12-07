@@ -241,6 +241,36 @@ fn compat_its_hooks_run_and_see_that_cue_hosts_it() {
     let _ = std::fs::remove_file(seen);
 }
 
+/// #1472, wait 2 of docs/reviews/lead-delivered-waiting.md made to happen: Claude Code runs its prompt hooks before a
+/// turn starts and waits on each up to its limit, so a hook that runs long holds your message at "Delivered" for that
+/// long. The hook here sleeps as long as a file says: nothing for the first turn, past its 5 s limit for the second.
+#[test]
+#[ignore = "real Claude: CUE_CLAUDE_COMPAT=1"]
+fn compat_a_prompt_hook_that_runs_long_holds_the_turn_start_up_for_its_limit() {
+    let secs = std::env::temp_dir().join(format!("cue-compat-hook-secs-{}", std::process::id()));
+    std::fs::write(&secs, "0").unwrap();
+    let hook = format!("sleep \"$(cat '{}')\"", secs.display());
+    let settings = json!({ "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": hook, "timeout": 5 }] }] } });
+    let Some(r) = Real::start("slow-hook", settings, Start::fresh(), &[]) else { return };
+    // From a message handed to it until its turn starts.
+    let held = |text: &str| {
+        let t0 = Instant::now();
+        r.s().send(text).unwrap();
+        r.until(allow, |e| matches!(e, HostedEvent::TurnStarted | HostedEvent::Exited { .. }));
+        let held = t0.elapsed();
+        r.until_turn_ends(allow);
+        held
+    };
+    held("Reply with just OK.");
+    let quick = held("Reply with just OK again.");
+    std::fs::write(&secs, "30").unwrap();
+    let slow = held("Reply with just OK once more.");
+    let _ = std::fs::remove_file(secs);
+    eprintln!("turn start after a message: {quick:?} with a quick prompt hook, {slow:?} with one that runs long");
+    assert!(slow >= quick + Duration::from_secs(4), "the hook's 5 s held the turn up: {quick:?} then {slow:?}");
+    assert!(slow < Duration::from_secs(25), "and no longer than its limit: {slow:?}");
+}
+
 #[test]
 #[ignore = "real Claude: CUE_CLAUDE_COMPAT=1"]
 fn compat_always_allow_is_kept_and_asked_no_more() {
