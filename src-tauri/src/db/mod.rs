@@ -74,11 +74,13 @@ pub(crate) fn path() -> std::path::PathBuf {
 /// hold is counted by the line that asked (`track_caller`, locking::stats).
 #[track_caller]
 fn with<T>(f: impl Fn(&Connection) -> rusqlite::Result<T>) -> Option<T> {
-    let end = crate::clock::now_mono_ms() + BUSY_WAIT.as_millis() as u64;
+    // The clock reads whole ms, so `start` can be up to 1 ms behind the real start: given up only once more
+    // than BUSY_WAIT has passed by it, which is never short of the whole BUSY_WAIT.
+    let start = crate::clock::now_mono_ms();
     loop {
         match attempt(&f)? {
             Ok(v) => return Some(v),
-            Err(e) if busy(&e) && crate::clock::now_mono_ms() < end => crate::clock::sleep_ms(BUSY_RETRY_MS),
+            Err(e) if busy(&e) && crate::clock::now_mono_ms() - start <= BUSY_WAIT.as_millis() as u64 => crate::clock::sleep_ms(BUSY_RETRY_MS),
             Err(e) => {
                 eprintln!("cue: database: {e}");
                 return None;
