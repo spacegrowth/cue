@@ -48,14 +48,14 @@ fn a_message_to_a_resting_session_says_where_it_is_and_is_waited_for_with_no_sto
     let last = w.snapshot().last_yours(&sid).clone();
     assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("received")), "{last}");
     assert!(last["delivery"].to_string().contains("starting it"), "started for it first: {last}");
-    // All in, but it's still starting up: Starting it until it reads it (#1468), not Delivered.
     w.hosted_says(&sid, HostedEvent::Delivered { text: "next".into() });
-    assert_eq!(w.snapshot().last_yours(&sid)["step"], "starting");
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "delivered");
+    // A late word that the host has it doesn't move it back.
     w.hosted_says(&sid, HostedEvent::Delivered { text: "next".into() });
-    assert_eq!(w.snapshot().last_yours(&sid)["step"], "starting");
+    assert_eq!(w.snapshot().last_yours(&sid)["step"], "delivered");
     w.advance(10 * 60 * 1000);
     let last = w.snapshot().last_yours(&sid).clone();
-    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("starting")), "still waited for: {last}");
+    assert_eq!((last["pending"].as_bool(), last["step"].as_str()), (Some(true), Some("delivered")), "still waited for: {last}");
     assert!(last["unsent"].is_null() && last["no_wake"].is_null(), "never marked failed: {last}");
     assert!(w.hosted.closed().is_empty(), "nothing closed");
     assert!(!w.hub().read(|st| st.sessions.last_no_wake(&sid)), "a Desk lead isn't told to move its item");
@@ -331,8 +331,6 @@ fn an_idle_session_that_isnt_reading_is_started_again_by_itself_once() {
     w.advance(9_000);
     assert!(w.hosted.closed().is_empty(), "not before it's been idle a while");
     w.advance(2_000);
-    assert!(w.hosted.closed().is_empty(), "idle at one look: it may only be slow (#1468)");
-    w.advance(10_000);
     assert_eq!(w.hosted.closed(), vec![sid.clone()]);
     assert_eq!(w.hosted.launched().last().map(|l| l.start.clone()), Some(Start::Resume(sid.clone())), "on its conversation");
     assert_eq!(w.hosted.launched().len(), launches + 1);
@@ -349,7 +347,7 @@ fn an_idle_session_that_isnt_reading_is_started_again_by_itself_once() {
 }
 
 /// Not reading while its agent is at work (a turn Cue doesn't show yet), or compacting (Claude's own, set off by the
-/// message): never closed meanwhile; idle at two looks after, started again (#1361, #1468).
+/// message): never closed meanwhile; idle about 10 s after, started again (#1361).
 #[test]
 fn a_session_at_work_or_compacting_is_never_started_again_for_not_reading() {
     let w = World::new();
@@ -370,9 +368,7 @@ fn a_session_at_work_or_compacting_is_never_started_again_for_not_reading() {
     w.advance(9_000);
     assert!(w.hosted.closed().is_empty(), "just back from compacting: not yet");
     w.advance(12_000);
-    assert!(w.hosted.closed().is_empty(), "idle at one look since: it may only be slow (#1468)");
-    w.advance(10_000);
-    assert_eq!(w.hosted.closed(), vec![sid.clone()], "idle at two looks after: started again");
+    assert_eq!(w.hosted.closed(), vec![sid.clone()], "idle a while after: started again");
     assert_eq!(w.hosted.launched().len(), launches + 1);
 }
 
@@ -473,7 +469,7 @@ fn two_sends_close_together_to_a_session_not_reading_both_go_in_order() {
     w.send_to(&sid, "see these");
     w.advance(3_000);
     w.send_to(&sid, "are you working");
-    w.advance(18_000);
+    w.advance(8_000);
     assert_eq!(w.hosted.launched().len(), launches + 1, "started again once");
     assert_eq!(sent_since(&w, &sid, before), ["see these", "are you working", "see these", "are you working"], "both again, in order, once each");
     w.advance(60_000);
@@ -580,7 +576,7 @@ fn a_message_sent_after_a_compaction_that_doesnt_go_in_stays_unread_and_is_start
     w.hosted_says(&sid, HostedEvent::TurnEnded { text: String::new(), failed: false, cost_usd: 0.0, unprompted: true });
     w.hosted_says(&sid, HostedEvent::NotReading);
     assert_eq!(w.snapshot().last_yours(&sid)["step"], "not_reading", "its host's word lands on it");
-    w.advance(21_000);
+    w.advance(11_000);
     assert_eq!(w.hosted.closed(), vec![sid.clone()], "not read, idle: started again with it");
     assert_eq!(w.hosted.launched().len(), launches + 1);
     assert_eq!(handed(&w, &sid, "the whole Desk summary"), 2, "and it goes to the new process");

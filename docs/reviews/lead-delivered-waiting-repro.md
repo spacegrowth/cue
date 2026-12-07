@@ -93,9 +93,11 @@ The report's reading was a Mac loaded by an install build and a full test run. T
 
 ## What the fix needs, test by test
 
-Fixed in #1468, the three World tests run as usual now: a session idle and without the message in its log is looked
-at twice, 10 s apart, before it's started again (so about 20 s, not 10), never while its log has the message; and a
-message all in a session that is being started (again, or from rest) says "Starting it" until it's read. The hook test
+Fixed in #1468, the three World tests run as usual now: a session idle with a message all in its input and not in its
+log is looked at twice, 10 s apart, before it's started again (so about 20 s, not 10), never while its log has the
+message; one whose host hasn't got the message all in (or says the line isn't going in) is still started again at
+the first look. A message all in a session Cue is starting again says "Starting it" until it's read (a wake from rest
+keeps its usual lines). The hook test
 runs as usual too: #1469's hooks.log already records a slow prompt hook. The real-Claude test stays opt-in, as its
 neighbours are.
 

@@ -141,6 +141,10 @@ pub(crate) struct Store {
     /// A paused hosted session Cue started again for a message (`wake_hosted`), until it takes it: the process it
     /// started. It ending before it takes the message means it didn't wake (#857); a slow one is waited for (#1345).
     hosted_waking: HashMap<String, i32>,
+    /// Of those, the ones Cue started again by itself (not reading, Send again, its agent closing before it read,
+    /// #1468), by the process it started: while that's the one waking, a message all in it says Starting it. A wake
+    /// from rest isn't one.
+    hosted_started_again: HashMap<String, i32>,
     /// Hosted sessions whose turn started while the oldest message on its way wasn't all in its input yet (#1384):
     /// it's settled as that turn's once its host says it is, while the turn lasts.
     turn_start_unsettled: HashSet<String>,

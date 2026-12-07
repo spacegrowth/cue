@@ -125,7 +125,10 @@ impl Hub {
             });
         }
         if let (Some(pid), false) = (woke, pending.is_empty()) {
-            self.write(|st| st.hosted_waking.insert(sid.to_string(), pid));
+            self.write(|st| {
+                st.hosted_waking.insert(sid.to_string(), pid);
+                st.hosted_started_again.insert(sid.to_string(), pid);
+            });
         }
         self.cue_restart_loading(sid);
         self.changed();
@@ -152,7 +155,10 @@ impl Hub {
         match self.wake_hosted(&Origin { agent_pid: None, ..origin }) {
             Ok(woke) => {
                 if let Some(pid) = woke {
-                    self.write(|st| st.hosted_waking.insert(sid.to_string(), pid));
+                    self.write(|st| {
+                        st.hosted_waking.insert(sid.to_string(), pid);
+                        st.hosted_started_again.insert(sid.to_string(), pid);
+                    });
                 }
                 self.cue_restart_loading(sid);
             }

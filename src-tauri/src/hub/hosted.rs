@@ -642,6 +642,7 @@ impl Hub {
         }
         self.write(|st| {
             st.hosted_waking.remove(&sid);
+            st.hosted_started_again.remove(&sid);
             st.peer_waking.remove(&sid);
         });
         if self.read(|st| st.sessions.state(&sid).as_deref() == Some("working")) {

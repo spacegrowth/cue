@@ -12,8 +12,8 @@ impl Hub {
         if self.hosted_for(sid).holding(sid) {
             return ("connection", "waiting for the connection: it goes once, when the connection to its machine is back");
         }
-        // Being started again (#1468): it isn't up yet, and reads this once it is.
-        if self.read(|st| st.hosted_waking.contains_key(sid)) {
+        // Cue is starting it again (#1468): it isn't up yet, and reads this once it is.
+        if self.read(|st| started_again(st, sid)) {
             return ("starting", "with its host, but it's still being started: it reads it once it's up");
         }
         ("received", if woke.is_some() { "received: handed over, once started again" } else { "received: handed over" })
@@ -27,10 +27,16 @@ impl Hub {
             _ => "delivered: all of it is in its input",
         };
         crate::send_timing::step(sid, step);
-        // All in while its session is still being started (#1468): it says Starting it until it's read, not Delivered.
-        let starting = |st: &Store| step == "delivered" && st.hosted_waking.contains_key(sid);
+        // All in while Cue is still starting its session again (#1468): it says Starting it until it's read, not Delivered.
+        let starting = |st: &Store| step == "delivered" && started_again(st, sid);
         if self.write(|st| if starting(st) { st.sessions.all_in_while_starting(sid, text) } else { st.sessions.step_to(sid, text, step, what) }) {
             self.changed();
         }
     }
+}
+
+/// Whether Cue is starting session `sid` again by itself (#1468: not reading, Send again, its agent closing before it
+/// read) and the process it started hasn't taken a message yet. A wake from rest isn't one.
+fn started_again(st: &Store, sid: &str) -> bool {
+    st.hosted_waking.get(sid).is_some_and(|pid| st.hosted_started_again.get(sid) == Some(pid))
 }

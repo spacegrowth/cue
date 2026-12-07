@@ -10,8 +10,9 @@
 //! else going on, is one it isn't reading, whatever the host said (a short line goes all in, read or not).
 //!
 //! Slow isn't stuck (#1468, docs/reviews/lead-delivered-waiting.md): on a busy Mac a Claude has read its input 12.6 s
-//! on. So it's seen idle at two looks, IDLE_MS apart, before it's started again, and never while its own log has the
-//! message (it read it; its turn is only slow to start).
+//! on. So a message in its input but not taken waits two looks, IDLE_MS apart, before the session is started again
+//! (one, as before, when its host hasn't got it all in, or said the line isn't going in), and never while its own log has the message
+//! (it read it; its turn is only slow to start).
 
 use super::*;
 
@@ -66,9 +67,10 @@ impl Hub {
             eprintln!("cue: hosted session {sid}: a message of yours not taken yet, but its log has it: it's reading its input, only slowly, so it's left to it");
             return;
         }
-        // Idle and nothing in its log the first time: once more before calling it not reading (#1468: a lead on a
-        // busy Mac read its input 12.6 s on, after Cue had closed it at 10).
-        if !idle_before {
+        // Idle and nothing in its log the first time, the oldest message all in its input: once more before calling it
+        // not reading (#1468: a lead on a busy Mac read its input 12.6 s on, after Cue had closed it at 10). One whose
+        // host hasn't got it all in (or said the line isn't going in) is no slow reader: started again now.
+        if !idle_before && self.read(|st| st.sessions.first_pending_in(sid).is_some()) {
             let sid = sid.to_string();
             self.later(IDLE_MS, move |h| h.restart_if_not_reading(&sid, false, true));
             return;
@@ -85,7 +87,7 @@ impl Hub {
             return;
         }
         let Some(origin) = self.hosted_origin(sid) else { return };
-        eprintln!("cue: hosted session {sid}: a message of yours not taken, not in its log, and it idle {} ms: it isn't reading its input, starting it again", 2 * IDLE_MS);
+        eprintln!("cue: hosted session {sid}: a message of yours not taken, not in its log, and it idle: it isn't reading its input, starting it again");
         crate::send_timing::step(sid, "stuck");
         crate::send_timing::step(sid, "restarted");
         self.write(|st| st.not_reading_restarted.insert(sid.to_string(), now));
