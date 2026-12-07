@@ -1159,7 +1159,7 @@
  "ui/desk/page.js deskCallsBox(calls, key, deskLog, \"\")": 1,
  "ui/desk/page.js deskChatAttrs(sid, d)": 1,
  "ui/desk/page.js deskCommitLine(i)": 1,
- "ui/desk/page.js deskHead({ kind, mark: esc(mark.replace(/ · $/, \"\")), name: title, state, turn, meta, side, acts: acts + tog })": 1,
+ "ui/desk/page.js deskHead({ kind, mark: esc(mark.replace(/ · $/, \"\")), name: title, state, turn, meta, side, acts: acts + tog, renSid })": 1,
  "ui/desk/page.js deskKindIcon(i)": 1,
  "ui/desk/page.js deskKindIcon(it)": 1,
  "ui/desk/page.js deskLoopCard(d, x)": 1,

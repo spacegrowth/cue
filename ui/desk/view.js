@@ -240,8 +240,10 @@ function deskRightChat(d, taskApprovals) {
   // At its header's right, a session chat's own buttons (#1200): ⋯ with its menu, btw, Stop while it works, Close when it
   // can; none for a closed or ended lead.
   const acts = ls ? chatHeadActs(ls.session_id, ls, svClosable({ sid: ls.session_id, st: ls.state || "idle" })) : "";
+  // ✎ by its name renames it, as a session's page does (#1495): while its session is live and the Desk open.
+  const renSid = !d.closed && sessionOf(deskLead(d)?.sid) ? deskLead(d).sid : null;
   return `<div class="${card}">${deskPage({ page: "dispatcher", kind: "desk", activity, back: "", mark: "Dispatcher · ", title: esc(deskLeadName(d)), meta: chatMetaLine(deskLead(d)?.sid), side: esc(meta), ...deskLeadHeadState(d),
-    now: strip ? deskB2Strip(d, waits, working, ask, taskApprovals) : deskLeadNow(d, waits, working, ask), panel: "", acts, main: `${tabs.row}${main}`, foot })}</div>`;
+    now: strip ? deskB2Strip(d, waits, working, ask, taskApprovals) : deskLeadNow(d, waits, working, ask), panel: "", acts, main: `${tabs.row}${main}`, foot, renSid })}</div>`;
 }
 /** What's at work for Desk `d`: [{ sid, name, on }], `on` the item each is on (list.js deskAtWork, #1444, so the strip,
  *  the header and Items' Working agree). Not a session whose turn is over with only its background work left: its row

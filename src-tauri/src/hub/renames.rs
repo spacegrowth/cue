@@ -17,6 +17,7 @@ impl Hub {
     pub fn rename(&self, session_id: &str, name: &str) -> Result<String, String> {
         let name: String = name.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(60).collect();
         let (harness, state, origin) = self.write(|st| st.sessions.set_name(session_id, &name)).ok_or("that session is gone")?;
+        self.desk_lead_renamed(session_id, &name);
         self.changed();
         if name.is_empty() {
             return Ok("Name cleared in Cue".into());

@@ -1122,6 +1122,33 @@ test("✎ beside a session's name (its row, its chat's header) renames the sessi
   expect(await page.locator(".dk-board [title]").count()).toBe(0);
 });
 
+test("✎ beside the Desk lead's name in its header renames it as a session's does: Esc doesn't, Enter keeps it everywhere (#1495)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  const head = page.locator('.dk-right .dk-pg[data-desk-page="dispatcher"] .dkh');
+  const nm = head.locator(".dkh-n"), pen = head.locator(".rename-btn"), box = head.locator(".rename-in");
+  await expect(nm).toHaveText("web-lead");
+  const sid = await page.evaluate(() => state.desk.projects.find((d) => d.lead?.name === "web-lead")?.lead.sid);
+  expect(sid).toBeTruthy();
+  await expect(pen).toHaveAttribute("aria-label", "Rename this session");
+  await pen.click();
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue("web-lead");
+  await box.fill("not this");
+  await box.press("Escape");
+  await expect(box).toHaveCount(0);
+  await expect(nm).toHaveText("web-lead");
+  await pen.click();
+  await box.fill("dispatch");
+  await box.press("Enter");
+  await expect(nm).toHaveText("dispatch");
+  await cue.called("rename_session", { sessionId: sid, name: "dispatch" });
+  // The sidebar's lead row and the All sessions list name it so too.
+  await expect(page.locator(".dkn-side [data-desk-c-lead] .dkn-nm")).toHaveText("dispatch");
+  await openSessions(page);
+  await expect(page.locator(".dk-sessions .dk-lcard .dk-nm")).toHaveText("dispatch");
+});
+
 test("✎ by the Desk's name: Esc keeps the name as it was; a click away keeps what you typed", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);

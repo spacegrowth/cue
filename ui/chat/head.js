@@ -37,11 +37,13 @@ function chatHeadBoard(a) {
  *  crew, who has the item). A session's page passes `sid` and its session `s` for the session's own buttons (as the
  *  Board has them); the others pass theirs as `acts`. `side`: quiet words at that line's right end, as the Board's folder
  *  sits under its buttons (the Desk lead's role and counts, #1030); on a narrow window they give way first. `item`: an
- *  item's page, whose buttons sit on their own line under the title. */
-function deskHead({ board, kind, mark, name, state = "", turn = false, meta = "", side = "", acts = "", sid = null, s = null, item = false }) {
+ *  item's page, whose buttons sit on their own line under the title. `renSid`: a page that passes its own buttons but
+ *  whose name is a session's to rename all the same (the Desk lead's, #1495). */
+function deskHead({ board, kind, mark, name, state = "", turn = false, meta = "", side = "", acts = "", sid = null, s = null, item = false, renSid = null }) {
   if (board) return chatHeadBoard(board);
   if (sid) acts = chatHeadActs(sid, s, svClosable({ sid, st: s?.state || "idle" })) + acts;
-  // A session's page: ✎ by its name renames it, as its row's does (#200); renaming, its name is the box.
+  // A session's page, and the lead's: ✎ by its name renames it, as its row's does (#200); renaming, its name is the box.
+  sid = sid || renSid;
   const ren = !sid ? "" : renaming === sid ? `<input class="rename-in dk-ren-in" data-text="rename:${esc(sid)}" maxlength="60" placeholder="Name this session" aria-label="Rename this session" spellcheck="false" value="${esc(draft(`rename:${sid}`).text)}"/>`
     : `<button class="rename-btn" data-rename="${esc(sid)}" aria-label="Rename this session">✎</button>`;
   return `<div class="dkh${item ? " dkh-item" : ""}" data-desk-head="${esc(kind)}"><div class="dkh-r"><h1 class="dkh-t">${deskKindIcon(kind)}<span class="dkh-k">${mark}</span><span class="dkh-sep">·</span>${renaming === sid && sid ? "" : `<span class="dkh-n">${name}</span>`}${ren}${state ? `<span class="dkh-st">${esc(state)}${turn ? DESK_TURN : ""}</span>` : ""}</h1><div class="dkh-acts">${acts}</div></div>${side ? `<div class="dkh-m dkh-m2"><span class="dkh-ml">${meta}</span><span class="dkh-side">${side}</span></div>` : `<div class="dkh-m">${meta || "&nbsp;"}</div>`}</div>`;

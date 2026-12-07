@@ -284,6 +284,16 @@ impl Hub {
         self.desk_lead_to(project, Some(crate::desk::Lead { sid: sid.to_string(), name: name.to_string() }));
     }
 
+    /// Session `sid` renamed to `name` (#1495): when it leads a Desk, the name the Desk keeps for it follows, so what
+    /// it's called where it's named as the lead ("routed by …", an ended lead) and in cue.db is the new one. "" (the
+    /// name cleared) keeps the one it had.
+    pub(crate) fn desk_lead_renamed(&self, sid: &str, name: &str) {
+        let Some(project) = self.read(|st| st.desk.lead_of(sid)) else { return };
+        if !name.is_empty() && self.desk_lead(&project).is_some_and(|l| l.sid == sid && l.name != name) {
+            self.desk_put_lead(&project, sid, name);
+        }
+    }
+
     /// `project`'s lead put back as it was before a change of lead that failed (`before`: None when it had none).
     pub(crate) fn desk_put_back_lead(&self, project: &str, before: Option<crate::desk::Lead>) {
         let failed = self.desk_lead_sid(project).unwrap_or_default();

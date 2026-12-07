@@ -38,7 +38,12 @@ CueBridge.area("sessions", (w) => {
     park_closed: ({ sessionId }) => { const x = take("ended", sessionId); (w.state.parked ||= []).unshift({ ...x, parked_ms: w.now() }); w.changed(10); return null; },
     resume_closed: async ({ sessionId, message }) => { await w.wait(1200); back(take("ended", sessionId), message); return "Resumed in tmux"; },
     resume_session: ({ sessionId }) => ({ session_id: sessionId, detail: "Resumed in Cue" }),
-    rename_session: ({ sessionId, name }) => { const s = w.session(sessionId); if (s) s.name = name; w.changed(); return `Renamed to ${name}`; },
+    // A Desk's lead goes by its session's name (desk/hub/lead/run.rs desk_lead_view, #1495).
+    rename_session: ({ sessionId, name }) => {
+      const s = w.session(sessionId); if (s) s.name = name;
+      for (const d of w.state.desk?.projects || []) if (d.lead?.sid === sessionId && name) d.lead.name = name;
+      w.changed(); return `Renamed to ${name}`;
+    },
     adopt_session: ({ sessionId }) => {
       const q = (w.state.live || []).find((x) => x.session_id === sessionId);
       if (!q) throw "That session isn't running";
