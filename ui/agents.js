@@ -144,8 +144,25 @@ function boardAgents(sid) {
   if (!live && !crewDoneHtml) return cueInstallRow(sid) ? `<div class="bg-rows ag-board" data-key="bg-rows">${cueInstallRow(sid)}</div>` : "";
   // No group headings: the order (asking, reviewed, at work) and each row's own words and live dot say which it is.
   // Other finished agents aren't listed here: the Agents tab has them.
-  const rows = [...g.needs, ...g.ready, ...g.working].map((a) => agentListRow(sid, a)).join("");
-  return `<div class="bg-rows ag-board" data-key="bg-rows">${rows}${scripts.map((h) => agentOneLine(bgRow(sid, h))).join("")}${crewDoneHtml}${cueInstallRow(sid)}</div>`;
+  const list = [...g.needs, ...g.ready, ...g.working];
+  const rows = list.map((a) => agentListRow(sid, a)).join("");
+  // Two or more rows fold away together under one line (#1497), the Agents tab's "N done ›" control.
+  const fold = boardAgentsFold(sid, list, scripts.length), foldHtml = fold.html, installHtml = cueInstallRow(sid);
+  if (fold.shut) return `<div class="bg-rows ag-board" data-key="bg-rows">${foldHtml}${installHtml}</div>`;
+  return `<div class="bg-rows ag-board" data-key="bg-rows">${foldHtml}${rows}${scripts.map((h) => agentOneLine(bgRow(sid, h))).join("")}${crewDoneHtml}${installHtml}</div>`;
+}
+/** The box's fold over all its rows (crew, agents, scripts), only when there are two or more: folded, one line saying
+ *  how many of each ("1 needs you · 4 crew · 1 script ›"); open, "Hide 6" over them. Its key ("<sid>|box-all") is in
+ *  agentsDoneOpen while folded. { html, shut }. */
+function boardAgentsFold(sid, list, scripts) {
+  const n = list.length + scripts;
+  if (n < 2) return { html: "", shut: false };
+  const k = `${sid}|box-all`, shut = agentsDoneOpen.has(k);
+  const crew = list.filter((a) => a.kind === "crew").length, needs = list.filter((a) => a.state === "needs").length;
+  const say = (c, w) => (c ? `${c} ${w}${c === 1 || w === "crew" ? "" : "s"}` : "");
+  const needHtml = needs ? `<span class="ag-nu">${esc(needs + (needs === 1 ? " needs you" : " need you"))}</span>` : "";
+  const whatHtml = [needHtml, esc(say(crew, "crew")), esc(say(list.length - crew, "agent")), esc(say(scripts, "script"))].filter(Boolean).join(" · ");
+  return { shut, html: `<button class="ag-fold" data-ag-done="${esc(k)}" aria-expanded="${shut ? "false" : "true"}">${shut ? `${whatHtml} ›` : esc("Hide " + n)}</button>` };
 }
 /** The box's "N done ›" for session `sid`'s crew members that finished in the last hour (`done`: its agents' done
  *  group), folded until clicked (the Agents tab's fold, key "<sid>|box"); "" when none did. */
@@ -156,7 +173,8 @@ function boardCrewDoneHtml(sid, done) {
   const fold = `<button class="ag-fold" data-ag-done="${esc(k)}" aria-expanded="${open ? "true" : "false"}">${open ? `Hide ${list.length} done` : `${list.length} done ›`}</button>`;
   return fold + (open ? list.map((a) => agentListRow(sid, a)).join("") : "");
 }
-/** Which of the Agents tab's groups show their done ones: "sid|crew" | "sid|own" | "sid|scripts". */
+/** Which of the Agents tab's groups show their done ones: "sid|crew" | "sid|own" | "sid|scripts" | "sid|box" (the box's
+ *  crew done); and "sid|box-all": the box's rows folded to one line (boardAgentsFold). */
 const agentsDoneOpen = new Set();
 /** The Agents tab's page: every agent of the session, grouped by who started it: its crew (with the crew's settings on
  *  its line), its own agents (background agents, teammates), its scripts. Over them, how many ask you, are to review,

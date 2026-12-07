@@ -16,7 +16,7 @@
  "ui/agents.js cls || \"\"": 1,
  "ui/agents.js counts": 1,
  "ui/agents.js crewNeed": 1,
- "ui/agents.js cueInstallRow(sid)": 2,
+ "ui/agents.js cueInstallRow(sid)": 1,
  "ui/agents.js extra": 1,
  "ui/agents.js head": 2,
  "ui/agents.js helperSpan(h)": 1,

@@ -628,7 +628,10 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 :is(.ag-board, .ag-list) > .bg-row { margin: 2px 0; }
 :is(.ag-board, .ag-list) .bg-row:not(.need) { min-height: 28px; box-sizing: border-box; align-items: center; }
 .ag-w.open { background: var(--panel-2); border-radius: 6px; }
-/* A two-line row (a crew member's, one asking you, #1302): its mark, name, live dot and its one action with › on the
+/* A crew member's row, one line as every agent's (#1497): its name and "crew · 3 findings · round 2" give way to its
+   action at the right, its detail cut short with … on a narrow pane (its name too, past its 45% of the row). */
+.ag-crew:not(.ag-two) > .bg-meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A two-line row (one asking you, #1302): its mark, name, live dot and its one action with › on the
    first line; on the second, under its name, one grey detail (its meta, then what it asks), cut short with … so every
    row is the same two lines. The ::after is the break between them. */
 .ag-two { flex-wrap: wrap; row-gap: 0; --ag-indent: 25px; }

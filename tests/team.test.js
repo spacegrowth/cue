@@ -183,7 +183,7 @@ const statesIn = (sid) => Object.fromEntries(ctx.crewAgentsOf(sid, []).map((x) =
   assert.match(rowIn("U", "mock"), /role="button" data-helper="U\|u2"/, "a click on the row opens its chat");
   assert.deepEqual(ctx.mateWaits("U").map((t) => t.name), ["lint"], "only lint waits on you");
   assert.doesNotMatch(rowIn("U", "quiet"), /data-mt-act=/, "stopped having written nothing: no button (Cue clears it)");
-  assert.match(rowIn("U", "lint"), /class="stx-line bg-row ag-row ag-two need"[^]*>lint<\/span><span class="bg-meta"><span class="ag-lead">· <\/span>crew · <span class="ag-need">needs you<\/span><\/span><span class="bg-tail ag-sl">Its lead didn't say it committed it<\/span>/, "the hub's needs: needs you, what it needs under it");
+  assert.match(rowIn("U", "lint"), /class="stx-line bg-row ag-row ag-crew ag-two need"[^]*>lint<\/span><span class="bg-meta"><span class="ag-lead">· <\/span>crew · <span class="ag-need">needs you<\/span><\/span><span class="bg-tail ag-sl">Its lead didn't say it committed it<\/span>/, "the hub's needs: needs you, what it needs under it");
   assert.match(rowIn("U", "lint"), /data-mt-act="diff"[^>]*>Diff</, "its files known: Diff");
   assert.doesNotMatch(ctx.crewAgentsOf("U", []).map((x) => ctx.crewRow("U", x)).join(""), /aside/i, "no Set aside on any row (only in a review opened)");
   delete world.sessions.U;

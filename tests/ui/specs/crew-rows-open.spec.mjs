@@ -40,20 +40,20 @@ test("one that changed nothing is just done: no Commit, nothing about files", as
   await expect(look).not.toContainText("Not reviewed");
 });
 
-test("every crew row lines up: the same height, its detail on one line under its name, its action on the name's line", async ({ page }) => {
-  const rows = page.locator('.bg-slot .ag-list .ag-row.ag-two');
+test("every crew row lines up: the same height, one line, its detail beside its name, its action on that line", async ({ page }) => {
+  const rows = page.locator('.bg-slot .ag-list .ag-row.ag-crew:not(.ag-two)');
   await expect(rows).not.toHaveCount(0);
   const boxes = await rows.evaluateAll((els) => els.map((r) => {
     const box = (s) => { const e = r.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, h: b.height, w: b.width }; };
     const meta = r.querySelector(".bg-meta"), range = document.createRange();
     range.selectNodeContents(meta);
     const rects = [...range.getClientRects()].filter((x) => x.width > 0), lines = new Set(rects.map((x) => Math.round(x.top))).size;
-    return { h: r.getBoundingClientRect().height, name: box(".bg-name"), meta: { x: Math.min(...rects.map((x) => x.left)), y: rects[0].top }, lines, act: box(".ag-acts"), chev: box(".ag-chev"), text: meta.textContent };
+    return { h: r.getBoundingClientRect().height, name: box(".bg-name"), meta: { x: Math.min(...rects.map((x) => x.left)), y: rects[0].top, h: rects[0].height }, lines, act: box(".ag-acts"), chev: box(".ag-chev"), text: meta.textContent };
   }));
   for (const b of boxes) {
     expect(b.h, `${b.text}: the same height as the first`).toBeCloseTo(boxes[0].h, 0);
-    expect(Math.abs(b.meta.x - b.name.x), `${b.text}: its detail starts under its name`).toBeLessThan(1.5);
-    expect(b.meta.y, `${b.text}: on the line below`).toBeGreaterThan(b.name.y + b.name.h - 2);
+    expect(b.meta.x, `${b.text}: its detail after its name`).toBeGreaterThan(b.name.x + b.name.w - 1);
+    expect(Math.abs(b.meta.y + b.meta.h / 2 - (b.name.y + b.name.h / 2)), `${b.text}: on its name's line`).toBeLessThan(4);
     expect(b.lines, `${b.text}: one line`).toBe(1);
     if (b.act) expect(Math.abs(b.act.y + b.act.h / 2 - (b.chev.y + b.chev.h / 2)), `${b.text}: its action on the › line`).toBeLessThan(3);
   }

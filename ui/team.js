@@ -370,7 +370,9 @@ function crewRow(sid, a) {
   // Its › goes where every agent's does, into its own view (its steps, what it was asked, Diff and Stop at its foot);
   // only one not started yet keeps the menu.
   const go = a.state === "ready" ? `data-mt-fx="${esc(k)}"` : ask ? `data-big="${esc(ask.id)}"` : t.agent_id ? `data-helper="${esc(mateOpen(sid, t))}"` : `data-mt-more="${esc(k)}"`;
-  const row = `<div class="stx-line bg-row ag-row ag-two ${a.state === "needs" ? "need" : ""}" role="button" ${go}>${agentMark(a)}<span class="bg-name">${esc(a.name)}</span><span class="bg-meta"><span class="ag-lead">· </span>crew · ${meta}</span>${dot}`
+  // One line, as every agent's row (#1497): its name, "crew · …", its action at the right; only an asking row has a
+  // second line, what it asks.
+  const row = `<div class="stx-line bg-row ag-row ag-crew ${line ? "ag-two" : ""} ${a.state === "needs" ? "need" : ""}" role="button" ${go}>${agentMark(a)}<span class="bg-name">${esc(a.name)}</span><span class="bg-meta"><span class="ag-lead">· </span>crew · ${meta}</span>${dot}`
     + `${line ? `<span class="bg-tail ag-sl">${line}</span>` : ""}${acts ? `<span class="ag-acts">${acts}</span>` : ""}${t.agent_id ? `<button class="ag-chev" data-helper="${esc(mateOpen(sid, t))}" aria-label="Open ${esc(a.name)}">›</button>` : `<button class="ag-chev ${menu ? "on" : ""}" data-mt-more="${esc(k)}" aria-expanded="${menu}" aria-label="More for ${esc(a.name)}">›</button>`}</div>`;
   const stop = ["working", "queued", "reviewing"].includes(t.state) ? `<button data-mt-act="stop" data-mt-sid="${esc(sid)}" data-mt-agent="${esc(t.agent_id || t.call)}">Stop</button>` : "";
   const more = menu ? mateMenuHtml(sid, t).replace(/<\/div>$/, `${stop}</div>`) : "";
