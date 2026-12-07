@@ -778,6 +778,8 @@ function whereNow(it, s, steps = true) {
   // Its turn over while its scripts (or, for a Desk lead, Cue's update) run on, or one failed since (#867).
   const bgWait = bgWaitLine(it, s);
   if (bgWait) return bgWait;
+  // Your answer to its ask just reached it and its turn on it hasn't started yet (#1475): it's replying, not waiting on you.
+  if (s?.state === "waiting" && waitingFor(it, s) === "your reply" && askJustAnswered(s)) return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">Replying to your answer</span></div>`;
   // An item's holder at its prompt with its turn over on the item (#1147): the item's state (desk/item_state.js), as the
   // item's head, its row and the holder's row say it, not "Waiting on you for your reply".
   const itemNow = s?.state === "waiting" && typeof deskSessNowShown === "function" && waitingFor(it, s) === "your reply" ? deskSessNowShown(s.session_id) : null;
@@ -815,6 +817,10 @@ function whereNow(it, s, steps = true) {
  *  session's ask is up (`live`: asksUp), whose card under the chat is that ask. */
 function chatAsks(ex, live = new Set()) {
   const asks = new Map(), answers = new Set(), decided = new Map(), hidden = new Set();
+  // An answer that names its question (Cue's word of it to a lead, #1475) goes under the newest ask of those words
+  // before it, wherever it is: two asks in one reply each get their own answer.
+  const named = askLnNamed(ex), own = new Map();
+  for (const [k, q] of named) { const n = ex.findLastIndex((e, i) => i < k && !own.has(i) && askLnOf(e)?.what === q); if (n >= 0) own.set(n, k); }
   ex.forEach((e, n) => {
     const ask = askLnOf(e);
     if (!ask) {
@@ -823,9 +829,10 @@ function chatAsks(ex, live = new Set()) {
       return;
     }
     // Its answer: the next message, past any of Cue's own that came in between (a Desk update, #1124).
-    let k = n + 1;
-    while (k < ex.length && ex[k].role === "you" && !askLnAnswer(ex[k]) && chatFrom(ex[k]) === "cue") k++;
-    const answer = askLnAnswer(ex[k]);
+    let k = own.get(n) ?? n + 1;
+    while (!own.has(n) && k < ex.length && ex[k].role === "you" && !askLnAnswer(ex[k]) && chatFrom(ex[k]) === "cue") k++;
+    // The answer next to it, unless it names another ask.
+    const answer = (own.has(n) || !named.has(k)) && askLnAnswer(ex[k]);
     asks.set(n, { ask, answer: answer ? { ...answer, at_ms: ex[k].at_ms } : null });
     if (answer) answers.add(k);
   });

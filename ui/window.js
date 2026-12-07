@@ -338,6 +338,28 @@ function askLnAnswer(e) {
   const word = t.replace(/^allowed \(always\)/, "allowed always").replace(/^allow_always\b/, "allowed always").replace(/^allow\b/, "allowed").replace(/^deny\b/, "denied");
   return { text: word.replace(/^./, (c) => c.toUpperCase()), no: /^denied/i.test(word) };
 }
+/** Cue's word to a lead of your answer to one of its ASKs (desk/hub/core/desk.rs desk_answered), after any Desk block:
+ *  "Your ASK[ about #x]: <question>\nThe answer: <answer>". Its match's [1] is the question. */
+const askLnTold = (e) => (e?.role === "you" ? /^Your ASK(?: about #\S+)?: ([^\n]*)\nThe answer: /.exec(String(e.text || "").replace(/^\s*<desk\b[\s\S]*?<\/desk>\s*/, "").trim()) : null);
+/** Which question each answer in thread `ex` is for, where Cue's word of it to the lead follows it (#1475: a lead's
+ *  two ASKs, answered one at a time, each under its own): answer index → its question's words. */
+function askLnNamed(ex) {
+  const named = new Map();
+  ex.forEach((e, k) => {
+    if (!askLnAnswer(e)) return;
+    for (let j = k + 1; j < ex.length && ex[j].role === "you" && !askLnAnswer(ex[j]); j++) {
+      const m = askLnTold(ex[j]);
+      if (m) { named.set(k, m[1].trim()); break; }
+    }
+  });
+  return named;
+}
+/** Session `s` was just given your answer to an ask (its newest entry is that answer, or Cue's word of it, from the
+ *  last two minutes) and hasn't started on it yet (#1475): it's about to reply, not waiting on you. */
+function askJustAnswered(s) {
+  const last = (s?.thread || []).at(-1);
+  return !!last && Date.now() - last.at_ms < 120000 && !!(askLnAnswer(last) || askLnTold(last));
+}
 /** A thread with each ask line paired with your answer right after it: the ask entry gets `ask` (askLnOf) and
  *  `answer` ({ text, no, at_ms } or null), the answer entry itself is left out. An answer with no ask before it (a
  *  terminal dialog's choice, or one whose ask scrolled out of the thread Cue keeps) gets `decided` ({ text, no }): a

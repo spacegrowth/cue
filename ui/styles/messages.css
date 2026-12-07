@@ -95,7 +95,8 @@ button.mg-id:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
 /* Cue's message's tag (Not done, Lead's note…) in its own case (#625, as #622 restyles every tag): a quiet chip told
    apart by its fill and weight, not capitals. */
 .mg.cue-msg .mg-tag { font: 600 var(--type-meta) var(--sans); letter-spacing: 0; text-transform: none; }
-.mg.ask .mg-tag { background: var(--deny); color: var(--on-deny); }
+/* Its tag (Asks you, Asked you) in the head's own type, as Cue's are (#1475): not a spaced-out code face. */
+.mg.ask .mg-tag { background: var(--deny); color: var(--on-deny); font: 600 var(--type-meta) var(--sans); letter-spacing: 0; text-transform: none; }
 /* Who asked, quiet (#1154): the question and your answer stand out, not the asker's name. */
 .mg.ask > .mg-h .mg-who { color: var(--muted); font-weight: 400; }
 .mg.ask .mg-t { -webkit-line-clamp: 3; }

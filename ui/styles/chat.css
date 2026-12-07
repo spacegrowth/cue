@@ -481,6 +481,12 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 .cv-result.ask-done .sent-check { width: 18px; height: 18px; }
 .cv-result.ask-done.none .sent-check { background: var(--panel-2); color: var(--muted); }
 .ask-done .ask-said { color: var(--ink); font-weight: 600; flex: none; }
+/* An answer on its own line (its ask scrolled out, a terminal dialog's choice): drawn as an answered ask's foot
+   (messages.css .mg-f .mg-st, #1475), one size and look for every answer of yours, its words wrapping. */
+.cv-result.ask-done:not(.cv-ask) { align-items: baseline; gap: 6px; font: var(--mg-meta); font-weight: 600; }
+.cv-result.ask-done:not(.cv-ask) .sent-check { width: auto; height: auto; display: inline; background: none; color: var(--accent); font: inherit; font-weight: 700; }
+.cv-result.ask-done.no:not(.cv-ask) .sent-check { color: var(--deny); }
+.cv-result.ask-done:not(.cv-ask) .ask-said { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
 .ask-done .ask-head { flex: none; }
 .ask-done .ask-line { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-small) / var(--type-small-lh) var(--mono); }
 /* Next: solid Moss, the one obvious thing to do after you act. */
