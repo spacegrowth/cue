@@ -3,7 +3,7 @@
 <h1 align="center">Cue</h1>
 
 <p align="center">
-  <b>Every coding agent that needs you, in one window.</b><br>
+  <b>Hand your coding agents a to-do list, and answer every one that needs you in one window.</b><br>
   <a href="https://spacegrowth.github.io/cue/">Website</a> ·
   <a href="https://github.com/spacegrowth/cue/releases/latest">Download for Mac</a>
 </p>
@@ -21,6 +21,28 @@ tabs to find who's waiting. A Mac app (macOS 13 or later, Apple silicon and Inte
 
 The terminal keeps working too: answer there or in Cue, whichever is first wins, and Cue clears
 the card either way.
+
+## The Desk, Loops and Machines
+
+- **The Desk** — a project's list of items in plain words, run by a lead: a session you chat with like
+  any other. Add an item and the lead gives it to a session (a free one, or a new one); two items that
+  change the same files wait for each other. Each item is worked in its own copy of the repository;
+  when it's done Cue runs the project's checks and lands it on main as one commit, and you check it:
+  **Looks right** or **Send back**. Decisions lists the judgment calls sessions made on their own; Away
+  lets the lead keep the Desk moving within rules you set; Pause stops every session on it at a safe point.
+- **Try first** — a way of landing that waits for your Looks right: the finished item stays on its
+  own copy, not on main yet. When its session says its app runs on a port, the item has **Open
+  preview**, which opens it in your browser (from this Mac or another machine).
+- **Loops** — a goal and a check: the loop works in rounds (do, check, review, fix) until the check
+  passes or it reaches the rounds, time or money you allowed. It asks before anything it can't take
+  back, can run daily, weekly or each time your branch moves, or only look and report what it finds to
+  the Desk as items.
+- **Machines** — add a server or another Mac by its SSH address; Cue checks it, opens Terminal once if
+  it needs you, shows which agents it has, and its sessions show up beside this Mac's. New sessions and
+  Desk items can run there. Cue uses your own SSH.
+
+<p align="center"><img src="site/shots/desk.png" width="860" alt="A Desk for a made-up shop: the lead's chat, and its items at work, waiting on you, up next and done today."></p>
+<p align="center"><img src="site/shots/loops.png" width="860" alt="A loop in round 2 of 3, asking before it pushes a branch, with the rounds, time and money it has spent."></p>
 
 ## Also in Cue
 
@@ -45,7 +67,7 @@ the card either way.
   written again after a session waited on you, and long conversations read again past their hand-off
   point. A waiting session counts down its cache and can write its hand-off note before it runs out,
   or start fresh from its last reply once it has.
-- **Steps, Diff and background agents** — what a session read, edited and ran between your message and
+- **Steps, Files and background agents** — what a session read, edited and ran between your message and
   its reply; what it changed; and the agents it sent off, each at work under it.
 - **Projects** — sessions group by repository, with a color and a pin each; move a session to another
   project from its ⋯ menu (Settings → General → Reset projects… undoes every change).

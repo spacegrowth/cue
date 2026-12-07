@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cue: every coding agent that needs you, in one window</title>
-<meta name="description" content="Cue is a Mac app that shows you when Claude Code, Codex or Pi needs you: a finished turn, a permission, a question. Answer them all from one window.">
+<title>Cue: hand your coding agents a to-do list</title>
+<meta name="description" content="Cue is a Mac app for Claude Code, Codex and Pi. Write what you want on a Desk and its lead gives each item to a session; Loops work until your checks pass; everything that needs you lands in one window.">
 <meta property="og:title" content="Cue">
-<meta property="og:description" content="Every coding agent that needs you, in one window. For Claude Code, Codex and Pi on the Mac.">
-<meta property="og:image" content="https://spacegrowth.github.io/cue/shots/board.png">
+<meta property="og:description" content="Hand your coding agents a to-do list. The Desk, Loops and Machines for Claude Code, Codex and Pi on the Mac.">
+<meta property="og:image" content="https://spacegrowth.github.io/cue/shots/desk.png">
 <link rel="icon" href="favicon.png">
 <style>
 /* Cue's Moss palette (the app's own tokens), light and dark. One column of sections; screenshots framed like windows. */
@@ -85,12 +85,15 @@ h2 { font: 800 clamp(28px, 4vw, 40px)/1.12 var(--display); letter-spacing: -0.01
 .card p { margin: 0; color: var(--muted); font-size: 15.5px; }
 .split { display: grid; grid-template-columns: 1fr 1.15fr; gap: 56px; align-items: center; }
 /* Grid columns may shrink below a screenshot's full size (or they push the page wider than a phone). */
-.split > *, .three > *, .grid > *, .privacy-list > *, .steps-install > * { min-width: 0; }
+.split > *, .stack > *, .three > *, .grid > *, .privacy-list > *, .steps-install > * { min-width: 0; }
 .split.flip { grid-template-columns: 1.15fr 1fr; }
 .split.flip .text { order: 2; }
-.split ul { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
-.split li { padding-left: 24px; position: relative; color: var(--ink); }
-.split li::before { content: ""; position: absolute; left: 2px; top: 0.6em; width: 9px; height: 9px; border-radius: 3px; background: var(--accent); }
+.split ul, .stack ul { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+/* A section whose screenshot is a whole window: the words above it, its points in two columns. */
+.stack ul { grid-template-columns: repeat(2, 1fr); column-gap: 32px; max-width: 980px; }
+.stack .sub { max-width: 760px; }
+.split li, .stack li { padding-left: 24px; position: relative; color: var(--ink); }
+.split li::before, .stack li::before { content: ""; position: absolute; left: 2px; top: 0.6em; width: 9px; height: 9px; border-radius: 3px; background: var(--accent); }
 .shot { border-radius: 14px; overflow: hidden; box-shadow: var(--shadow), 0 0 0 1px var(--line); }
 /* A tall screenshot (steps) stays a readable size instead of filling its column. */
 .shot.tall { max-width: 460px; justify-self: center; }
@@ -119,7 +122,18 @@ footer { padding-block: 36px 50px; color: var(--muted); font-size: 14px; }
 footer .wrap { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
 footer .grow { flex: 1; }
 
+/* ---------- the two videos ---------- */
+.videos { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-top: 32px; }
+.videos > * { min-width: 0; }
+.video { margin: 0; }
+.video video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: contain; border-radius: 14px; background: var(--panel-2); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.video figcaption { margin-top: 12px; color: var(--muted); font-size: 15px; }
+.video figcaption b { color: var(--ink); display: block; font-size: 17px; margin-bottom: 2px; }
+.new { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 6px; background: var(--sel); color: var(--on-sel); margin-left: 8px; vertical-align: 2px; }
+.tint { background: var(--panel-2); }
+
 @media (max-width: 860px) {
+  .videos, .stack ul { grid-template-columns: 1fr; }
   .three, .grid, .steps-install { grid-template-columns: 1fr; }
   .split, .split.flip { grid-template-columns: 1fr; gap: 28px; }
   .split.flip .text { order: 0; }
@@ -139,13 +153,15 @@ footer .grow { flex: 1; }
     <nav class="nav">
       <a class="mark" href="#"><img src="icon.png" alt="">Cue</a>
       <span class="grow"></span>
-      <a class="link hide-sm" href="#features">Features</a>
+      <a class="link hide-sm" href="#desk">Desk</a>
+      <a class="link hide-sm" href="#loops">Loops</a>
+      <a class="link hide-sm" href="#machines">Machines</a>
       <a class="link hide-sm" href="#privacy">Privacy</a>
       <a class="link" href="https://github.com/spacegrowth/cue">GitHub</a>
     </nav>
     <div class="hero-text">
-      <h1>Your agents are waiting. Cue tells you which one.</h1>
-      <p class="lede">One window for every coding agent that needs you. When a session finishes its turn, asks permission or asks a question, it shows up in Cue, so you stop cycling through terminal tabs to find who's stuck.</p>
+      <h1>Hand your agents a to-do list. Cue sees it through.</h1>
+      <p class="lede">Write what you want on a Desk. Its lead gives each item to a session, on this Mac or another one, and Cue lands the work once its checks pass. Loops keep at a goal until your check is green. And everything that needs you, from any agent, waits in one window.</p>
       <div class="agents"><span>Claude Code</span><span>Codex</span><span>Pi</span></div>
       <div class="cta">
         <a class="btn primary" href="Cue.dmg" download="Cue.dmg">Download for Mac</a>
@@ -155,8 +171,8 @@ footer .grow { flex: 1; }
     </div>
     <div class="window">
       <picture>
-        <source srcset="shots/board-dark.png" media="(prefers-color-scheme: dark)">
-        <img src="shots/board.png" alt="Cue's Board: the session that needs you on the left, everything waiting in the middle, live sessions on the right." width="2720" height="1720">
+        <source srcset="shots/desk-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="shots/desk.png" alt="A Desk for a made-up shop: the lead's chat on the left, the items at work, waiting on you, up next and done today on the right." width="2720" height="1720">
       </picture>
       <span class="lights"><i></i><i></i><i></i></span>
     </div>
@@ -165,9 +181,101 @@ footer .grow { flex: 1; }
 <div class="after-hero"></div>
 
 <main>
-  <section id="features">
+  <!-- Hidden until both videos and their posters are on the site (the script at the end shows it), so the page never
+       shows empty players. -->
+  <section id="watch" hidden>
     <div class="wrap">
-      <p class="eyebrow">What lands in Cue</p>
+      <p class="eyebrow">See it work</p>
+      <h2>A minute each: the Desk and a Loop</h2>
+      <p class="sub">Recorded in the real app, on made-up projects.</p>
+      <div class="videos">
+        <figure class="video">
+          <video controls muted playsinline preload="none" poster="media/desk-poster.jpg" aria-label="How the Desk works">
+            <source src="media/desk.mp4" type="video/mp4">
+          </video>
+          <figcaption><b>How the Desk works</b>You add an item, the lead gives it out, a session works it, it lands, you check it.</figcaption>
+        </figure>
+        <figure class="video">
+          <video controls muted playsinline preload="none" poster="media/loop-poster.jpg" aria-label="How a Loop works">
+            <source src="media/loop.mp4" type="video/mp4">
+          </video>
+          <figcaption><b>How a Loop works</b>A loop runs its check, finds a problem, files it, and the fix lands.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="desk" class="tint">
+    <div class="wrap">
+      <div class="text">
+        <p class="eyebrow">The Desk</p>
+        <h2>Write what you want. The lead gives it out.</h2>
+        <p class="sub">Each project gets a Desk: a list of items in plain words, and a lead, a session you chat with like any other. Add an item (a screenshot too) and the lead picks who works it: a session that's free, or a new one. Two items that change the same files wait for each other instead of colliding.</p>
+      </div>
+      <div class="shot window"><picture><source srcset="shots/desk-dark.png" media="(prefers-color-scheme: dark)"><img src="shots/desk.png" alt="The Desk: the lead says which session took which item and why one waits; items at work, waiting on you, up next and done today." width="2720" height="1720" loading="lazy"></picture><span class="lights"><i></i><i></i><i></i></span></div>
+      <div class="grid">
+        <div class="mini"><b>Its own copy</b><span>Each item is worked in its own copy of your repository, so sessions never trip over each other's edits.</span></div>
+        <div class="mini"><b>Lands by itself</b><span>When an item is done, Cue runs your project's checks and puts it on main as one commit. A failing check goes back to the session that did it.</span></div>
+        <div class="mini"><b>You check it</b><span>Each item says what to try. Looks right closes it; Send back tells its session what's still wrong.</span></div>
+        <div class="mini"><b>Decisions</b><span>Every judgment call a session made on its own is listed, so you can ask for any of them to be undone.</span></div>
+        <div class="mini"><b>Away</b><span>Going out? The lead keeps the Desk moving within rules you set, and tells you every call it made when you're back.</span></div>
+        <div class="mini"><b>Pause</b><span>One button stops every session on the Desk at a safe point; Resume picks them all back up.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="try-first">
+    <div class="wrap stack">
+      <div class="text">
+        <p class="eyebrow">Try first · Open preview</p>
+        <h2>Try it before it lands</h2>
+        <p class="sub">Some changes you want to see first. Give a project a Try first way of landing and its finished items wait on their own copy, not on main yet, until you say Looks right.</p>
+        <ul>
+          <li>When a session says its app is running on a port, the item gets <b>Open preview</b>: one click opens it in your browser</li>
+          <li>Works for items on another machine too</li>
+          <li>Each project can have a few ways of landing, each with its own checks and steps after, and pick one per item</li>
+        </ul>
+      </div>
+      <div class="shot window"><picture><source srcset="shots/try-first-dark.png" media="(prefers-color-scheme: dark)"><img src="shots/try-first.png" alt="An item ready to try and not on main yet: its session's chat, what to check, and Open preview, Looks right and Send back." width="2720" height="1720" loading="lazy"></picture><span class="lights"><i></i><i></i><i></i></span></div>
+    </div>
+  </section>
+
+  <section id="loops" class="tint">
+    <div class="wrap stack">
+      <div class="text">
+        <p class="eyebrow">Loops</p>
+        <h2>Give it a goal and a check. It keeps going until it passes.</h2>
+        <p class="sub">A loop works in rounds: do, check, review, fix. Cue runs the check itself and counts the rounds, so you're asked only at the gates you choose, and get one result at the end.</p>
+        <ul>
+          <li>Limits you set: rounds, time and money, each shown as it's spent</li>
+          <li>Asks before anything it can't take back, like a push</li>
+          <li>Runs when you say: now, daily, weekly, or each time your branch moves</li>
+          <li>Or only looks: a loop can report what it finds to the Desk as items, to be fixed there</li>
+        </ul>
+      </div>
+      <div class="shot window"><picture><source srcset="shots/loops-dark.png" media="(prefers-color-scheme: dark)"><img src="shots/loops.png" alt="A loop waiting on you in round 2 of 3: it asks before pushing a branch, with its rounds, time and money spent so far." width="2720" height="1720" loading="lazy"></picture><span class="lights"><i></i><i></i><i></i></span></div>
+    </div>
+  </section>
+
+  <section id="machines">
+    <div class="wrap stack">
+      <div class="text">
+        <p class="eyebrow">Machines</p>
+        <h2>Your other machines, in the same window</h2>
+        <p class="sub">Add a server or another Mac by its SSH address. Cue checks it can reach it, opens Terminal once if it needs you to say yes, and from then on sessions there show up beside the ones on this Mac.</p>
+        <ul>
+          <li>See which agents each machine has, and the one command to add a missing one</li>
+          <li>Start a new session there, or let a Desk give items to it</li>
+          <li>Cue uses your own SSH and never asks for a password</li>
+        </ul>
+      </div>
+      <div class="shot window"><picture><source srcset="shots/machines-dark.png" media="(prefers-color-scheme: dark)"><img src="shots/machines.png" alt="The Machines window: This Mac and two more, one opened to its address, folder, the agents it has and the sessions there." width="2720" height="1720" loading="lazy"></picture><span class="lights"><i></i><i></i><i></i></span></div>
+    </div>
+  </section>
+
+  <section id="features" class="tint">
+    <div class="wrap">
+      <p class="eyebrow">The Board</p>
       <h2>Three things an agent needs from you</h2>
       <p class="sub">Cue hears about each one the moment it happens, through the agents' own hooks, and you answer right there. The terminal keeps working too: answer in either place and the other catches up.</p>
       <div class="three">
@@ -175,6 +283,7 @@ footer .grow { flex: 1; }
         <div class="card"><span class="tag ask">ASKS</span><h3>A permission</h3><p>See the exact command or edit, then Allow or Deny, or deny and tell it what to do instead.</p></div>
         <div class="card"><span class="tag ask">ASKS</span><h3>A question</h3><p>Pick one of its options with a click or a number key, or type your own answer.</p></div>
       </div>
+      <div class="shot window"><picture><source srcset="shots/board-dark.png" media="(prefers-color-scheme: dark)"><img src="shots/board.png" alt="Cue's Board: the session that needs you on the left, everything waiting in the middle, live sessions on the right." width="2720" height="1720" loading="lazy"></picture><span class="lights"><i></i><i></i><i></i></span></div>
     </div>
   </section>
 
@@ -249,13 +358,13 @@ footer .grow { flex: 1; }
       <h2>Built for a day of running several agents</h2>
       <div class="grid">
         <div class="mini"><b>In conversation</b><span>Sessions that answer within 5 minutes of your message go to the top of Waiting, so a back-and-forth keeps going.</span></div>
-        <div class="mini"><b>Other machines</b><span>Sessions on your servers show up beside the ones on your Mac, over your own SSH.</span></div>
+        <div class="mini"><b>Talk to it</b><span>Hold right ⇧ in any app and say what you want; it goes to the chat open in Cue. Written down on your Mac.</span></div>
+        <div class="mini"><b>Mini window</b><span>A small tab at the edge of your screen springs out into the chat, so you can answer without leaving your app.</span></div>
         <div class="mini"><b>Park</b><span>Stop a session you'll come back to. It stays listed, ready to resume.</span></div>
         <div class="mini"><b>A terminal of its own</b><span>⌘J opens a floating terminal over the board, with a tab per shell.</span></div>
         <div class="mini"><b>Extensions</b><span>Add tabs to sessions or pages to Cue. Nothing runs on your Mac until you allow it.</span></div>
         <div class="mini"><b>Quick phrases</b><span>Commit, Go ahead, Think hard: one click sends it. Set your own four.</span></div>
         <div class="mini"><b>Queue or send now</b><span>Message a busy session: it reads it after its current step, or stop it and send.</span></div>
-        <div class="mini"><b>History and stats</b><span>What you answered today, how long agents waited, and the longest wait.</span></div>
         <div class="mini"><b>Search everything</b><span>Live, closed and older sessions, and what was said in them. Resume an old one.</span></div>
         <div class="mini"><b>Listen and Read</b><span>Listen reads a reply out loud, in your Mac's voice or a natural one that runs on your Mac; Read opens a long reply full width.</span></div>
         <div class="mini"><b>Dictation</b><span>Talk instead of typing, on-device, with Apple's speech recognition.</span></div>
@@ -276,7 +385,7 @@ footer .grow { flex: 1; }
         <div><b>No accounts, no tracking</b><span>No sign-up, no analytics, no crash reporting.</span></div>
         <div><b>Local only</b><span>It talks to your agents through a socket that only processes on your Mac can reach. Other machines are reached over your own SSH, with no server in between.</span></div>
         <div><b>Your data is a folder</b><span>History, drafts and settings live in one folder in your Library. Delete it and it's gone.</span></div>
-        <div><b>One request out</b><span>The only time Cue goes online is to check GitHub for a newer version of itself.</span></div>
+        <div><b>One request out</b><span>Cue goes online to check GitHub for a newer version of itself, and, only if you pick one, to download a voice model once.</span></div>
       </div>
     </div>
   </section>
@@ -304,5 +413,14 @@ footer .grow { flex: 1; }
     <a href="https://github.com/spacegrowth/cue">GitHub</a>
   </div>
 </footer>
+<script>
+// "See it work" shows only once every video and poster it names answers; any missing, it stays hidden.
+(function () {
+  var watch = document.getElementById("watch");
+  var files = [].slice.call(watch.querySelectorAll("video[poster], source[src]")).map(function (el) { return el.getAttribute(el.tagName === "VIDEO" ? "poster" : "src"); });
+  Promise.all(files.map(function (f) { return fetch(f, { method: "HEAD" }).then(function (r) { return r.ok; }, function () { return false; }); }))
+    .then(function (oks) { if (oks.every(Boolean)) watch.hidden = false; });
+})();
+</script>
 </body>
 </html>
