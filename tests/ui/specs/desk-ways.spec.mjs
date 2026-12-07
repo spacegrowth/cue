@@ -155,3 +155,26 @@ test("an item that has gone in says the way it used, as words: on its head and f
   // Done today's row: the way, then how long it took and when it landed.
   expect(await page.evaluate((id) => deskCDoneLine(deskItem(deskSelection(), id)), ids.done)).toMatch(/^Quick( · took .*)?( · landed .*)?$/);
 });
+
+test("every item's row says the way it lands by, as plain words like its machine; a Desk with one way says none", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await withWays(cue, false);
+  const rows = page.locator(".dkn-row[data-desk-item]");
+  await expect(rows.first()).toBeVisible();
+  await expect(page.locator(".dkn-way")).toHaveCount(0);
+  // Two items on the list: one picked Quick, the other left to the Desk's default.
+  const [a, b] = await rows.evaluateAll((els) => els.slice(0, 2).map((el) => el.dataset.deskItem));
+  expect(b).toBeTruthy();
+  await withWays(cue);
+  await cue.change((st, a) => { st.desk.projects.flatMap((d) => d.items).find((i) => i.id === a).way = "Quick"; }, a);
+  const wayOf = (id) => page.locator(`.dkn-row[data-desk-item="${id}"] .dkn-sub .dkn-way`);
+  await expect(wayOf(a)).toHaveText("Quick");
+  await expect(wayOf(b)).toHaveText("Standard");
+  await expect(page.locator(`.dkn-row[data-desk-item="${b}"] .dkn-sub`)).toHaveText(/ · Standard$/);
+  // Plain text like the machine: no border, no fill, no hover words.
+  expect(await wayOf(a).evaluate((el) => { const s = getComputedStyle(el); return [el.localName, s.borderTopWidth, s.backgroundColor, el.title]; })).toEqual(["span", "0px", "rgba(0, 0, 0, 0)", ""]);
+  // Back to one way: the rows say none again.
+  await withWays(cue, false);
+  await expect(page.locator(".dkn-way")).toHaveCount(0);
+});

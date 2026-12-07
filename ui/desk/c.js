@@ -260,10 +260,13 @@ function deskCAt(i) {
   if (deskFinishing(i)) return Math.max(at, 4);
   return i.state === "working" ? Math.max(at, 1) : at;
 }
-/** What's under its title: the machine it runs on, who has it, its kind. */
+/** What's under its title: the machine it runs on, who has it, its kind, and the way it lands by. */
 function deskCSub(i) {
-  return [deskCNum(i), i.holder ? esc(deskHolderOf(i)) : "", deskCMach(i)].filter(Boolean).join(" · ");
+  return [deskCNum(i), i.holder ? esc(deskHolderOf(i)) : "", deskCMach(i), deskCWay(i)].filter(Boolean).join(" · ");
 }
+/** The way item `i` lands by on its row (#1482, desk-ways.md step 1), plain text as the machine is: the page header's
+ *  name (deskWayName); "" on a Desk with one way. */
+const deskCWay = (i) => { const n = deskWayName(i); return n ? `<span class="dkn-way">${esc(n)}</span>` : ""; };
 /** Its kind as the Desk's small icon (bug, feature, task) before its number, in place of the word; the word is still read out. */
 const deskCKind = (i) => (deskKindIcon(i) ? `<span class="dkn-k" role="img" aria-label="${esc(i.kind)}">${deskKindIcon(i)}</span>` : "");
 /** Its kind's icon and number, at the head of its second line ("🐞 #586"): rows have no number column, so titles get the room. */
@@ -485,7 +488,9 @@ function deskCLow(i, line) {
   const on = deskOpen?.kind === "item" && deskIdIs(i, deskOpen.id);
   // Nobody has it yet: no machine, it's picked as the item starts (#776).
   const machHtml = i.holder ? deskCMach(i) : "", mach = machHtml ? `<span class="mach-dot" aria-hidden="true">·</span>${machHtml}` : "";
-  return `<div class="dk-it dkn-nx${on ? " on" : deskQaLandedBand(i)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-a1"><span class="dkn-tx">${esc(i.title)}</span></div><div class="dkn-a2">${deskCNum(i)}${mach}${line ? `<span>${line}</span>` : ""}</div>${deskCRowMore(i)}</div>`;
+  // Its way (#1482), unless it's done: a done item's line already starts with the way it landed by (deskCDoneLine).
+  const wayTagHtml = ["done", "dropped"].includes(i.state) ? "" : deskCWay(i), wayHtml = wayTagHtml ? `<span class="mach-dot" aria-hidden="true">·</span>${wayTagHtml}` : "";
+  return `<div class="dk-it dkn-nx${on ? " on" : deskQaLandedBand(i)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-a1"><span class="dkn-tx">${esc(i.title)}</span></div><div class="dkn-a2">${deskCNum(i)}${mach}${wayHtml}${line ? `<span>${line}</span>` : ""}</div>${deskCRowMore(i)}</div>`;
 }
 /** A done item's line: the way it landed by (on a Desk with more than one), how long it took and when it landed. */
 function deskCDoneLine(i) {
