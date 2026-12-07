@@ -174,21 +174,29 @@ test("written about an item no session holds that waits on your answer, the box 
   await expect(page.locator(".dk-chat .cv-you").last()).toContainText("<desk>");
 });
 
-test("the lead at work shows it in its chat: the working line, live, but not its steps (what it read to route isn't yours to read, #157)", async ({ page, cue }) => {
+test("the lead at work on Cue's notice shows it in its chat: the working line, live, but not its steps (what it read to route isn't yours to read, #157, #914)", async ({ page, cue }) => {
   await cue.open("desk");
+  const at = await page.evaluate(() => now());
   await cue.override("session_steps", ({ sessionId }, at) => (sessionId !== "lead" ? { version: 1, turns: [] } : { version: 1, turns: [{ at_ms: at - 30000, prompt: "", more: 0, items: [
     { t: "step", id: "lr1", kind: "read", verb: "Read", subject: "header.js", mono: true, result: "40 lines", bad: false, done: true, at_ms: at - 20000 },
-  ] }] }), await page.evaluate(() => now()));
+  ] }] }), at);
   await openDesk(page);
-  await cue.change((st) => {
+  // At work on Cue's notice: a turn Cue started goes to Activity, its steps with it (a turn of yours shows its steps
+  // like every chat, #897; desk-lead-steps.spec.mjs).
+  await cue.change((st, at) => {
     const s = st.sessions.find((x) => x.session_id === "lead");
+    s.thread.push({ role: "you", text: "#d5 (Header) finished: it's ready for your check.", cue: true, images: [], at_ms: at - 31000 });
     Object.assign(s, { state: "working", doing: "Reading header.js…", doing_ms: Date.now() - 5000, since_ms: Date.now() - 30000 });
-  });
+  }, at);
   const live = page.locator(".dk-chat .cv-status");
   await expect(live).toContainText("Reading header.js");
   await expect(live.locator(".dot-live")).toHaveCount(1);
-  // Its steps stay out of its chat: no "1 step · Read header.js" box.
+  // Its steps stay out of its chat: no "1 step · Read header.js" box, once they've loaded (they come on the chat's
+  // next poll: checked before then, there'd be none to show either way).
+  await expect.poll(() => page.evaluate(() => stepFeeds.get("lead")?.turns?.length || 0)).toBe(1);
+  await page.evaluate(() => renderMain());
   await expect(page.locator(".dk-chat .stx")).toHaveCount(0);
+  await expect(page.locator(".dk-chat")).not.toContainText("ready for your check");
   // Done: the working line goes.
   await cue.change((st) => { Object.assign(st.sessions.find((x) => x.session_id === "lead"), { state: "idle", doing: "" }); });
   await expect(page.locator(".dk-chat .dot-live")).toHaveCount(0);
