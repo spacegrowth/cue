@@ -136,9 +136,15 @@ const RELOAD_ICON = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none"
 const termName = () => state.settings?.sessions?.terminal || "Terminal";
 /** + New session: which machine (this Mac, or one from + New → Machine). Remembered. */
 let newMachine = (() => { try { return localStorage.getItem("cue.newMachine") || ""; } catch { return ""; } })();
-/** + New: the "+ Add" field for a new machine is open. */
-let nfAdding = false;
 const setNewMachine = (m) => { newMachine = m; try { localStorage.setItem("cue.newMachine", m); } catch {} };
+/** + New → Machine picked (the shared dropdown, machines.js): Folder gets that machine's own folder when it has
+ *  one, else the last one used there. */
+function nfPickMachine(name) {
+  setNewMachine(name || "");
+  const own = newMachine ? (machinesList || []).find((m) => m.name === newMachine)?.folder : "";
+  draft("new-cwd").text = own || (newMachine ? machineFolders(newMachine)[0] || "" : machineFolders("")[0] || homeless(recentFolders()[0] || ""));
+  renderMain();
+}
 /** Folders you started sessions in on a machine, most recent first (this window keeps them). */
 const machineFolders = (m) => { try { return JSON.parse(localStorage.getItem(`cue.folders.${m}`) || "[]"); } catch { return []; } };
 const rememberFolder = (m, dir) => { try { localStorage.setItem(`cue.folders.${m}`, JSON.stringify([dir, ...machineFolders(m).filter((d) => d !== dir)].slice(0, 10))); } catch {} };
@@ -230,15 +236,12 @@ function newForm() {
   // Only once Cue knows what's installed: before that, the agent you last used stays picked.
   if ((newMachine ? remote?.tools : agentsAvail) && agents.length && !agents.includes(newAgent)) { newAgent = agents[0]; newPerm = savedPerm(newAgent); }
   const folders = nfFolders();
-  const machines = machinesList || [];
   const acts = `<div class="nf-acts">${nfFull ? "" : `<button class="btn" data-lv="nf-more">All options</button><span class="grow"></span>`}<button class="btn" data-lv="cancel">Cancel</button><button class="btn primary" data-lv="start">${bangTyped(draft("new-msg").text) ? "Run" : `Start ${esc(agentName(newAgent))}`}</button></div>`;
   const ran = (ranLog.get("new") || []).length ? `<div class="nf-ran">${(ranLog.get("new") || []).map((e, n) => ranCard("new", e, n)).join("")}</div>` : "";
   // The short form: a name, then what it should start on (images pasted, dropped or picked), both in the same large type.
   if (!nfFull) return `<div class="nf"><input class="nf-in nf-name" data-text="new-name" placeholder="Name it, or just press ↵" spellcheck="false" autocomplete="off" value="${esc(draft("new-name").text)}"/><div class="nf-msg nf-pmsg" data-drop="new-msg"><div class="nf-fwrap"><textarea class="nf-in nf-prompt" data-text="new-msg" rows="1" spellcheck="false" placeholder="What should it start on? (optional)">${esc(draft("new-msg").text)}</textarea><button class="icon-btn nf-attach" data-attach="new-msg" aria-label="Add image">${IMAGE_ICON}</button></div>${draftChips("new-msg")}</div>${nfRecentLine(folders)}<div class="nf-sum">${esc(nfSummary(false))}</div>${ran}</div>${acts}`;
   return `<div class="nf">
-    <div class="nf-row"><span class="nf-k">Machine</span><div class="nf-where"><div class="seg">${[["", "This Mac"], ...machines.map((m) => [m.name, machShort(m.name)])].map(([v, l]) => `<button class="${newMachine === v && !nfAdding ? "on" : ""}" data-lv="machine" data-machine="${esc(v)}"${v ? ` title="${esc(machinesList.find((m) => m.name === v)?.host || v)}"` : ""}>${esc(l)}</button>`).join("")}<button class="${nfAdding ? "on" : ""}" data-lv="machine-add">+ Add</button></div>${extAddMenuHtml()}</div></div>
-    ${nfAdding ? "" : machinePanel(newMachine)}
-    ${nfAdding ? `<div class="nf-row nf-note"><span></span><div class="nf-addm"><div class="mc-add"><input class="nf-in mono" data-text="mc-host" placeholder="user@host or SSH alias" spellcheck="false" autocomplete="off" value="${esc(draft("mc-host").text)}"/><button class="btn primary small" data-mach="add">Add</button><button class="btn small" data-lv="machine-add">Cancel</button></div><span class="nf-hint wrap">Cue uses your own SSH (keys, agent, config) and never asks for a password. If it needs a login, you log in once in a terminal tab Cue opens. It installs nothing there but its hooks for the agents it finds, and, once a session runs there in Cue, one small program of its own (cue-host, in ~/.cue).</span></div></div>` : ""}
+    <div class="nf-row"><span class="nf-k">Machine</span>${machinePick({ id: "new-machine", value: newMachine, onPick: nfPickMachine })}</div>
     <div class="nf-row"><span class="nf-k">Agent</span><div class="seg">${agents.map((a) => `<button class="${newAgent === a ? "on" : ""}" data-lv="agent" data-agent="${a}">${esc(agentName(a))}</button>`).join("")}</div></div>
     <div class="nf-row"><span class="nf-k">Folder</span><div class="nf-fwrap"><input class="nf-in mono" data-text="new-cwd" placeholder="${newMachine ? `~/code/… on ${esc(machShort(newMachine))}` : "~/development/…"}" spellcheck="false" autocomplete="off" value="${esc(draft("new-cwd").text)}"/>${folders.length ? `<button class="nf-fbtn" data-lv="folders" aria-label="Recent folders">▾</button>` : ""}${folderDrop(folders)}</div></div>
     ${projLine()}
@@ -316,17 +319,13 @@ function lvNew(d) {
   if (d.spot) { sheet = lightbox = null; liveSpot = true; }
   liveOpen = newOpen = true;
   nfFull = false;
+  // A machine list left open when the box last closed doesn't come back open.
+  if (typeof machPickOpen !== "undefined") machPickOpen = null;
   nfNewProj = projFilter && madeProject(projFilter) ? projFilter : "";
   draft("new-cwd").text = newMachine && !d.cwd ? draft("new-cwd").text || machineFolders(newMachine)[0] || "" : homeless(d.cwd || draft("new-cwd").text || machineFolders("")[0] || recentFolders()[0] || "");
   if (!agentsAvail) invoke("agents_installed").then((a) => { agentsAvail = a?.length ? a : ["claude"]; renderMain(); }, () => {});
   renderMain();
   return document.querySelector('[data-text="new-name"]')?.focus();
-}
-/** + New → + Add machine: its field, or the extensions with a window of their own (a new container, say). */
-function lvMachineAdd() {
-  if (nfAdding) { nfAdding = false; return renderMain(); }
-  if (extAddsAny()) { extAddMenu = !extAddMenu; return renderMain(); }
-  nfAdding = true; renderMain(); return document.querySelector('[data-text="mc-host"]')?.focus();
 }
 /** After + New started a session: its project (a project you made: this session alone, and the window goes to
  *  it; else a project picked on its Project line: its folder's from now on, every session there), the form
@@ -392,8 +391,6 @@ const LV_ACTS = {
   all: () => { liveOpen = newOpen = false; view = "sessions"; renderMain(); },
   new: lvNew,
   agent: (d) => { newAgent = d.agent; remember("newAgent", newAgent); newPerm = savedPerm(newAgent); renderMain(); },
-  "machine-add": lvMachineAdd,
-  machine: (d) => { nfAdding = false; setNewMachine(d.machine || ""); draft("new-cwd").text = newMachine ? machineFolders(newMachine)[0] || "" : machineFolders("")[0] || homeless(recentFolders()[0] || ""); renderMain(); },
   perm: (d) => { newPerm = d.perm; remember(`newPerm.${newAgent}`, newPerm); renderMain(); },
   "model-1m": () => { newModel1m = !newModel1m; remember("newModel1m", String(newModel1m)); renderMain(); },
   "models-reload": () => { readModels(true); renderMain(); },

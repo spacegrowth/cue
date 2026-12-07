@@ -18,22 +18,9 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .tl-top { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); display: flex; gap: 6px; }
 .tl-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-out { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* + New → Machine: the picked machine's panel (status, agents there, Log in / Check / Remove). */
-.nf-mpanel { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-btn); }
-.nf-mhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.nf-mhead .mono { font-size: var(--type-small); line-height: var(--type-small-lh); overflow-wrap: anywhere; }
-.mc-st { font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; color: var(--muted); }
-.mc-st.ok { color: var(--accent); }
-.mc-st.warn { color: var(--caution-ink); }
-.mc-st.bad { color: var(--deny); }
+/* The Machines window: the agents found on a machine. */
 .mc-tools { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .mc-tool.has { color: var(--ink); }
-.mc-report { margin: 4px 0 0; padding-left: 16px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
-.mc-add { display: flex; gap: 6px; align-items: center; }
-.mc-add .nf-in { width: 200px; }
-/* + New → Machine → + Add: the host field, then what Cue will and won't do, under it. */
-.nf-addm { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
-.nf-addm .mc-add .nf-in { flex: 1; width: auto; min-width: 0; }
 .nf-hint.wrap { white-space: normal; overflow: visible; }
 .set-group { font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 18px 0 2px; }
 .set-row { display: flex; align-items: center; gap: 18px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -183,12 +170,15 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 /* Machines (#938): one list, a row per machine: its tick and whole name on the left, − n + on the right; a ticked
    machine's folder under its name. */
 .ld-mach-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-tray); padding: 0 12px; }
-.ld-mach-row { display: grid; grid-template-columns: minmax(120px, 160px) 1fr auto; align-items: center; gap: 12px; min-height: 40px; }
+.ld-mach-row { display: grid; grid-template-columns: minmax(160px, 230px) 1fr auto; align-items: center; gap: 12px; min-height: 40px; }
 .ld-mach-row + .ld-mach-row { border-top: 1px solid var(--line); }
 .ld-mach-head { min-height: 30px; font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; color: var(--muted); }
-.ld-mach-tick { min-width: 0; display: flex; align-items: center; gap: 10px; cursor: pointer; }
-.ld-mach-tick input { appearance: auto; flex: none; width: 14px; height: 14px; margin: 0; cursor: pointer; }
+.ld-mach-tick { min-width: 0; display: flex; align-items: center; gap: 8px; }
 .ld-mach-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--type-body); color: var(--ink); }
+.ld-mach-x { flex: none; padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--type-body); cursor: pointer; }
+.ld-mach-x:hover { color: var(--ink); }
+.ld-mach-add { width: 240px; margin-top: 8px; }
+.ld-dialog [data-mp="ld-lands-on"] { width: 200px; }
 .ld-mach-f { min-width: 0; }
 .ld-mach-path { font-size: var(--type-small); overflow-wrap: anywhere; }
 .ld-mach-n { flex: none; gap: 6px; }

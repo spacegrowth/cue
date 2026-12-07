@@ -49,7 +49,7 @@ pub(crate) fn cue_page(url: &Url, dev: Option<&Url>) -> bool {
 /// Desks made or changed, and Finder's pickers. A page in a mini window that calls one of these gets "not here".
 pub(crate) const MINI_REFUSED: &[&str] = &[
     "ext_list", "ext_log", "ext_enable", "ext_activity", "ext_reveal", "ext_git", "ext_program", "ext_settings", "ext_set",
-    "machine_add", "machine_remove", "machine_rename", "machine_check", "machine_login", "machine_setup",
+    "machine_add", "machine_remove", "machine_rename", "machine_set", "machine_check", "machine_login", "machine_setup",
     "mcp_set", "mcp_set_folder",
     "update_check", "update_install", "desk_install_now", "quit_check", "quit_now", "host_restart", "connect_agent",
     "new_session", "adopt_session", "move_to_cue", "resume_session", "delete_session",

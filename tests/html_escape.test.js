@@ -22,7 +22,7 @@ const KNOWN_FILE = path.join(root, "tests/fixtures/html_escape_known.json");
 /** What escapes its argument for HTML. */
 const ESCAPERS = new Set(["esc", "escAttr", "encodeURIComponent", "CSS.escape"]);
 /** Functions and values that give HTML that's safe as it is, though not named …Html. */
-const BUILDERS = new Set(["md", "icon", "svg", "ic", "avatar", "dot"]);
+const BUILDERS = new Set(["md", "icon", "svg", "ic", "avatar", "dot", "machinePick"]);
 /** Calls that give a number, or text made only of numbers and fixed words (ago: "3m"). */
 const NUMBERS = /^(Math\.[a-z]+|Number|parseInt|parseFloat|Date\.now|ago)$/;
 /** Names that hold a number (a time in ms) or a fixed piece of the window's own HTML (an icon's SVG constant). */

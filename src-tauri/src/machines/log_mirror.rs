@@ -351,7 +351,7 @@ mod tests {
 
     #[test]
     fn a_copy_keeps_the_log_name_under_the_machine_and_refuses_odd_paths() {
-        let m = Machine { name: "my box".into(), host: "u@h".into(), label: String::new() };
+        let m = Machine { name: "my box".into(), host: "u@h".into(), ..Default::default() };
         let p = local_path(&m, "/home/u/.codex/sessions/2026/rollout-1-abc.jsonl").unwrap();
         assert!(p.ends_with("machines/my_box/rollout-1-abc.jsonl"), "{p:?}");
         assert!(local_path(&m, "/home/u/").is_none());
@@ -466,7 +466,7 @@ mod tests {
         let dir = scratch("end");
         let (remote, local) = (dir.join("task.output"), dir.join("copy").join("task.output"));
         std::fs::write(&remote, "one\n").unwrap();
-        let m = Machine { name: "box".into(), host: "box".into(), label: String::new() };
+        let m = Machine { name: "box".into(), host: "box".into(), ..Default::default() };
         let copier = start(&m, remote.to_str().unwrap(), &local).unwrap();
         until_text(&local, "one\n");
         std::io::Write::write_all(&mut std::fs::OpenOptions::new().append(true).open(&remote).unwrap(), b"two\n").unwrap();

@@ -256,52 +256,9 @@ function landsModelPick() {
   if (!opts.some((m) => m.value === lands.model)) opts.push({ value: lands.model, label: lands.model });
   return cueSelect(`class="nf-in nf-sel ld-model" data-ld-model aria-label="Model new sessions start on"`, opts.map((m) => [m.value, m.label || m.value]), lands.model, { cls: "nf-csel" });
 }
-/** The Desk's machines (#597, #661, #711, #938): one list, a row per machine: a tick where new items start (several
- *  share them out, the one with fewest at work first), its whole name, how many of the Desk's items may work there at
- *  once (This Mac's is the Desk's Items at once, #798); under a ticked machine, the folder of the project's clone there.
- *  Only when Cue has a machine. */
-function landsMach() {
-  const m = lands.mach;
-  if (!m) return "";
-  const ms = deskOf(lands.desk)?.machines?.machines || [];
-  const range = deskOf(lands.desk)?.machines?.at_once || {}, min = range.min ?? 1, max = range.max ?? 9;
-  const l = deskOf(lands.desk)?.lands, lo = l?.at_once?.min ?? 1, hi = l?.at_once?.max ?? 9;
-  const step = (k, a, b, attrs, label) => `<div class="ld-step ld-mach-n"><button class="btn" ${attrs(-1)} aria-label="Fewer at once on ${esc(label)}"${k <= a ? " disabled" : ""}>−</button><b class="ld-n">${k}</b><button class="btn" ${attrs(1)} aria-label="More at once on ${esc(label)}"${k >= b ? " disabled" : ""}>+</button></div>`;
-  // A table (#1354): a tick, the machine, the project's folder there, how many at once. Not ticked: none of the last two.
-  const row = (key, label, folder, count) => `<div class="ld-mach-row" role="row"><label class="ld-mach-tick" role="cell"><input type="checkbox" data-ld-mach="${esc(key)}"${m.list.includes(key) ? " checked" : ""}><span class="ld-mach-name">${esc(label)}</span></label><span class="ld-mach-f" role="cell">${folder}</span><span class="ld-mach-c" role="cell">${count}</span></div>`;
-  const d = deskOf(lands.desk);
-  const macFolder = d?.folder || l?.folder || "";
-  const mac = row("", "This Mac", macFolder ? `<span class="ld-mono ld-mach-path">${esc(macFolder)}</span>` : "", m.list.includes("") ? step(lands.set.at_once, lo, hi, (by) => `data-ld="${by < 0 ? "less" : "more"}"`, "This Mac") : `<span class="ld-hint">—</span>`);
-  const rows = ms.map((x) => {
-    const name = x.full || x.label, k = m.at[x.name] || 3, on = m.list.includes(x.name);
-    const folder = on ? `<input class="ld-cmd ld-folder ld-mach-folder" type="text" spellcheck="false" aria-label="Folder of the project on ${esc(name)}" placeholder="e.g. ~/code/project" data-ld-folder="${esc(x.name)}" value="${esc(m.folders[x.name] || "")}">` : `<span class="ld-hint">Tick to use it</span>`;
-    return row(x.name, name, folder, on ? step(k, min, max, (by) => `data-ld-mach-n="${esc(x.name)}" data-ld-by="${by}"`, name) : `<span class="ld-hint">—</span>`);
-  }).join("");
-  const headHtml = `<div class="ld-mach-row ld-mach-head" role="row"><span role="columnheader">Machine</span><span role="columnheader">Project folder there</span><span role="columnheader">At once</span></div>`;
-  const waitHtml = m.list.some((n) => n && !(m.folders[n] || "").trim()) ? `<div class="ld-hint ld-mach-wait">Type the folder of a ticked machine and it's saved.</div>` : "";
-  return `<div class="ld-q" data-ld-sec="machine"${landsLitHtml("mach")}><div class="ld-hint">New items start on the ticked machines, the one with the fewest at work first; more wait their turn.</div><div class="ld-mach-list" role="table" aria-label="Machines">${headHtml}${mac}${rows}</div>${waitHtml}</div>`;
-}
+// The Desk's machines and Lands on (landsMach, landsOnRow) are in lands_machines.js.
 /** Lit while a change to setting `k` was just made (the lead's, or yours), so it's seen. */
 const landsLitHtml = (k) => (lands?.lit?.has(k) ? " data-lit" : "");
-/** Lands on (#1020): the machine each item goes onto main on, and its steps after landing run on; sessions on any
- *  other machine start from its latest main, which Cue sends there itself. This Mac, or a machine the Desk has a
- *  folder on. Only when Cue has a machine. */
-function landsOnRow() {
-  const d = deskOf(lands.desk), ms = d?.machines?.machines || [];
-  if (!ms.length && !lands.landsOn) return "";
-  const def = d?.machines?.lands_on_default ?? "";
-  const named = (n, label) => `${label}${n === def ? " (its folder's)" : ""}`;
-  const opts = [["", named("", "This Mac")], ...ms.filter((m) => m.folder || m.name === lands.landsOn).map((m) => [m.name, named(m.name, m.full || m.label)])];
-  const sel = cueSelect(`class="nf-in nf-sel ld-lands-on" data-ld-lands-on aria-label="Lands on"`, opts, lands.landsOn || "", { cls: "nf-csel" });
-  const help = "Where each item goes onto main and its steps after landing run. Sessions on other machines start from its latest main, sent there directly.";
-  return `<div data-ld-sec="lands-on"${landsLitHtml("landsOn")}>${landsRow("Lands on", help, sel)}</div>`;
-}
-document.addEventListener("change", (e) => {
-  const t = lands && e.target.closest?.(".ld-dialog [data-ld-lands-on]");
-  if (!t) return;
-  lands.landsOn = t.value;
-  landsAuto();
-}, true);
 /** Option F of #943: each row a question, its choice, and one line of help for the choice picked. They draw from a
  *  model `m`, this screen's `lands` ({ set, steps, edit, ab, l, src }). Every row's question, choices and help are
  *  the Desk's one table of words (#1335, desk/lands_words.rs PARTS), as its `parts` bring them: the lead and the Desk's
@@ -937,20 +894,16 @@ document.addEventListener("click", (e) => {
     lands.mach.at[k] = Math.min(r.max ?? 9, Math.max(r.min ?? 1, (lands.mach.at[k] || 3) + Number(mn.dataset.ldBy)));
     return landsAuto();
   }
-  const mp = e.target.closest?.(".ld-dialog [data-ld-mach]");
-  if (lands?.mach && mp) {
+  // × on a machine: off this Desk (#661); the last one stays. Edit: the Machines window on it (#1480).
+  const off = e.target.closest?.(".ld-dialog [data-ld-mach-off]");
+  if (lands?.mach && off) {
     e.stopPropagation();
-    // Ticked or not (#661), kept in the screen's order; the last one ticked stays.
-    const name = mp.dataset.ldMach, m = lands.mach, order = ["", ...(deskOf(lands.desk)?.machines?.machines || []).map((x) => x.name)];
-    const list = m.list.includes(name) ? m.list.filter((n) => n !== name) : [...m.list, name];
-    if (!list.length) return e.preventDefault();
-    m.list = order.filter((n) => list.includes(n));
-    landsAuto();
-    // A machine just ticked with no folder yet: its box, ready to type in.
-    const f = !m.folders[name] && m.list.includes(name) && document.querySelector(`.ld-dialog [data-ld-folder="${CSS.escape(name)}"]`);
-    if (f) f.focus();
+    const list = lands.mach.list.filter((n) => n !== off.dataset.ldMachOff);
+    if (list.length) { lands.mach.list = list; landsAuto(); }
     return;
   }
+  const edit = e.target.closest?.(".ld-dialog [data-ld-mach-edit]");
+  if (lands?.mach && edit) { e.stopPropagation(); return openMachines(edit.dataset.ldMachEdit); }
   if (landsQClick(e)) return;
   const b = e.target.closest?.("[data-ld]:not([data-ld=scrim])") || (e.target.dataset?.ld === "scrim" ? e.target : null);
   if (!lands || !b) return;

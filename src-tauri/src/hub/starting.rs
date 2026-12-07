@@ -70,8 +70,8 @@ pub(crate) fn start_hosted(h: &Arc<Hub>, agent: Agent, dir: &str, message: &str,
     let sid = start.session_id().to_string();
     let (mut args, model) = model_apart(agent, flag_words(&opts.extra)?);
     fork_selection(agent, opts, &sid, &mut args)?;
-    let (dir, transcript_path) = where_it_runs(agent, dir, opts, &sid, &mut args)?;
-    trusted_or_asked(agent, opts, &dir)?;
+    let (dir, transcript_path, machine_trusts) = where_it_runs(agent, dir, opts, &sid, &mut args)?;
+    trusted_or_asked(agent, opts, &dir, machine_trusts)?;
     let origin = Origin { session_id: sid.clone(), harness: agent.program().into(), cwd: dir, transcript_path, hosted: true, machine: opts.machine.clone(), ..Default::default() };
     let fork_from = name_and_fork(agent, &origin, opts, name, &mut args);
     if agent == Agent::Claude && !opts.machine.is_empty() && !opts.rules_from.is_empty() {
@@ -106,8 +106,8 @@ fn fork_selection(agent: Agent, opts: &StartOpts, sid: &str, args: &mut Vec<Stri
 }
 
 /// The folder it runs in and the conversation file Cue can name for it now: on this Mac with any MCP selection
-/// written and passed in `args`, or on a machine.
-fn where_it_runs(agent: Agent, dir: &str, opts: &StartOpts, sid: &str, args: &mut Vec<String>) -> Result<(String, String), String> {
+/// written and passed in `args`, or on a machine (then also whether it's inside the folder you trust there).
+fn where_it_runs(agent: Agent, dir: &str, opts: &StartOpts, sid: &str, args: &mut Vec<String>) -> Result<(String, String, bool), String> {
     if !opts.machine.is_empty() {
         return on_machine(&opts.machine, agent, dir, sid);
     }
@@ -119,12 +119,13 @@ fn where_it_runs(agent: Agent, dir: &str, opts: &StartOpts, sid: &str, args: &mu
         args.extend(crate::logs::mcp::flags_for(&path));
     }
     // Claude Code's conversation is a file Cue can name now; Pi's is named by Pi when it starts.
-    Ok((dir.to_string(), if agent == Agent::Claude { live::claude_transcript_path(dir, sid).to_string_lossy().into_owned() } else { String::new() }))
+    Ok((dir.to_string(), if agent == Agent::Claude { live::claude_transcript_path(dir, sid).to_string_lossy().into_owned() } else { String::new() }, false))
 }
 
 /// Claude Code in a folder it isn't trusted in: an error that asks you (UNTRUSTED), or trusted now if you said so.
-fn trusted_or_asked(agent: Agent, opts: &StartOpts, dir: &str) -> Result<(), String> {
-    if agent == Agent::Claude && !trusted(&opts.machine, dir) {
+/// Never asked in a folder inside the one you trust on its machine (`machine_trusts`, machines/settings.rs).
+fn trusted_or_asked(agent: Agent, opts: &StartOpts, dir: &str, machine_trusts: bool) -> Result<(), String> {
+    if agent == Agent::Claude && !machine_trusts && !trusted(&opts.machine, dir) {
         if !opts.trust {
             return Err(format!("{UNTRUSTED}{dir}"));
         }
@@ -227,16 +228,19 @@ fn trust_key(machine: &str, dir: &str) -> String {
 
 /// A session's folder on machine `name` (`dir` as you typed it: `~` is your home there), as its full path there, and
 /// for Claude Code the copy on this Mac of where its conversation will be (machines/log_mirror.rs: copied as it's written,
-/// so the chat reads it as it would a local one). Says so when the folder isn't there.
-fn on_machine(name: &str, agent: Agent, dir: &str, sid: &str) -> Result<(String, String), String> {
+/// so the chat reads it as it would a local one), and whether its real path is inside the folder you trust there (told
+/// in the same trip). Says so when the folder isn't there.
+fn on_machine(name: &str, agent: Agent, dir: &str, sid: &str) -> Result<(String, String, bool), String> {
     let m = crate::machines::get(name).ok_or(format!("{name} isn't one of your machines (+ New → Machine)"))?;
-    let said = crate::machines::run(&m.host, &format!("cd {} 2>/dev/null || {{ echo NODIR; exit 0; }}; pwd; pwd -P; printf '%s\\n' \"${{CLAUDE_CONFIG_DIR:-$HOME/.claude}}\"", crate::machines::remote_dir(dir)))?;
+    let root = crate::machines::settings::trusted_root_line(&m);
+    let said = crate::machines::run(&m.host, &format!("cd {} 2>/dev/null || {{ echo NODIR; exit 0; }}; pwd; pwd -P; printf '%s\\n' \"${{CLAUDE_CONFIG_DIR:-$HOME/.claude}}\"; {root}", crate::machines::remote_dir(dir)))?;
     let l: Vec<&str> = said.lines().map(str::trim).collect();
     if l.first() == Some(&"NODIR") || l.len() < 3 {
         return Err(format!("{dir} isn't a folder on {}", m.name));
     }
     let transcript = if agent == Agent::Claude { crate::machines::log_mirror::local_copy(&m, &format!("{}/projects/{}/{sid}.jsonl", l[2], live::claude_project_folder(l[1]))) } else { String::new() };
-    Ok((l[0].to_string(), transcript))
+    let trusts = l.get(3).is_some_and(|root| crate::machines::settings::within(root, l[1]));
+    Ok((l[0].to_string(), transcript, trusts))
 }
 
 /// Codex takes its model in what Cue sends it, not as an argument: `--model x` / `-m x` taken out of + New's flags

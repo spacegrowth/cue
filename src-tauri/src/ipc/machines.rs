@@ -10,10 +10,27 @@ pub(crate) async fn machines_list() -> Result<Vec<machines::Machine>, String> {
 }
 
 #[tauri::command]
-pub(crate) async fn machine_add(host: String, name: String) -> Result<machines::Machine, String> {
+pub(crate) async fn machine_add(host: String, name: String, label: Option<String>, folder: Option<String>, trust: Option<bool>) -> Result<machines::Machine, String> {
     blocking(move || {
-        let m = machines::add(&host, &name)?;
+        let m = machines::settings::add_with(&host, &name, &machines::settings::Changes { label, host: None, folder, trust })?;
         machines::hooks::watch(&m);
+        Ok(m)
+    })
+    .await?
+}
+
+/// The Machines window: a machine's name, address, folder or trust changed (each saved as you leave it). A new
+/// address is watched afresh.
+#[tauri::command]
+pub(crate) async fn machine_set(name: String, changes: machines::settings::Changes) -> Result<machines::Machine, String> {
+    blocking(move || {
+        let was = machines::get(&name).ok_or("that machine isn't added")?;
+        let m = machines::settings::update(&name, &changes)?;
+        if m.host != was.host {
+            machines::hooks::unwatch(&name);
+            machines::forget(&was.host);
+            machines::hooks::watch(&m);
+        }
         Ok(m)
     })
     .await?

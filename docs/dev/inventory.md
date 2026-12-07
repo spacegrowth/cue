@@ -15,7 +15,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 213 (3 sync) |
+| `#[tauri::command]` | 214 (3 sync) |
 | Lock declarations (static or field) | 151 |
 | Lock acquisitions | 372 |
 | Lock-graph edges | 72 |
@@ -155,6 +155,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `loop_checks` | async | `ipc/loops.rs::loop_checks` | ipc::blocking |
 | `machines_list` | async | `ipc/machines.rs::machines_list` | ipc::blocking |
 | `machine_add` | async | `ipc/machines.rs::machine_add` | ipc::blocking |
+| `machine_set` | async | `ipc/machines.rs::machine_set` | ipc::blocking |
 | `machine_rename` | async | `ipc/machines.rs::machine_rename` | ipc::blocking |
 | `machine_remove` | async | `ipc/machines.rs::machine_remove` | ipc::blocking |
 | `machine_setup` | async | `ipc/machines.rs::machine_setup` | ipc::blocking |

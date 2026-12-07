@@ -785,7 +785,7 @@ test("+ New is a menu: New session as before, New Desk asks a project and a name
   await cue.change((st) => { st.history = [...(st.history || []), { cwd: "/work/notes", created_ms: Date.now() }, { cwd: "/work/blog", created_ms: Date.now() }]; });
   const chip = page.locator("[data-new-menu]");
   await chip.click();
-  await expect(page.locator(".nw-pop button")).toHaveText(["New session⌘N", "New Desk", "New loop"]);   // New loop since #987 (7259f5deba)
+  await expect(page.locator(".nw-pop button")).toHaveText(["New session⌘N", "New Desk", "New loop", "New machine"]);   // New loop since #987 (7259f5deba), New machine since #1480
   // Esc closes the menu; New session opens + New's form as it always did.
   await page.keyboard.press("Escape");
   await expect(page.locator(".nw-pop")).toHaveCount(0);

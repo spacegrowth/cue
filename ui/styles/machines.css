@@ -1,0 +1,53 @@
+/* The Machines window and the machine dropdown (ui/machines.js). */
+.mw-scrim { z-index: 42; padding-top: 30px; }
+.mw-d { width: min(760px, calc(100vw - 32px)); height: min(640px, calc(100vh - 70px)); }
+.mw-cols { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 12px; }
+.mw-side { flex: none; width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 2px 8px 0 0; border-right: 1px solid var(--line); overflow-y: auto; }
+.mw-side-foot { padding: 10px 4px 14px; border-top: 1px solid var(--line); }
+.mw-li { display: grid; grid-template-columns: 10px 1fr; align-items: center; gap: 0 9px; width: 100%; padding: 8px 12px; border: 0; border-radius: var(--radius-tray); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.mw-li:hover { background: var(--panel-2); }
+.mw-li.on { background: var(--sel); color: var(--on-sel); }
+.mw-li-t { display: flex; flex-direction: column; min-width: 0; }
+.mw-li-n { font-size: var(--type-body); line-height: 1.35; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mw-li-s { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
+.mw-li.on .mw-li-s { color: var(--on-sel); }
+.mw-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 0 8px 18px 14px; }
+.mw-h { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; font-size: var(--type-title); line-height: 1.35; font-weight: 600; }
+.mw-det { display: grid; grid-template-columns: 110px 1fr; gap: 8px 12px; align-items: center; font-size: var(--type-body); }
+.mw-k { font-weight: 600; color: var(--muted); font-size: var(--type-small); }
+.mw-hint { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
+.mw-hint code, .mw-box code { font: var(--type-small)/var(--type-small-lh) var(--mono); }
+.mw-trust { display: flex; align-items: center; gap: 10px; font-size: var(--type-body); }
+.mw-trust .toggle:disabled { opacity: 0.5; }
+.mw-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }
+.mw-steps { display: flex; flex-direction: column; gap: 8px; }
+.mw-st { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; font-size: var(--type-body); }
+.mw-n { width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--line); font-size: 11px; font-weight: 700; color: var(--muted); }
+.mw-n.now { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--ink); }
+.mw-n.done { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+.mw-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.mw-btns.end { justify-content: flex-end; }
+.mw-foot { padding-top: 10px; border-top: 1px solid var(--line); }
+.mw-pane .ok { color: var(--accent); font-weight: 600; }
+.mw-pane .warn { color: var(--caution-ink); font-weight: 600; }
+.mw-pane .bad { color: var(--deny); font-weight: 600; }
+/* A machine's dot: reachable, waiting on something (checking, a first connection), out of reach. */
+.mw-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.mw-dot.wait { background: var(--caution); }
+.mw-dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+/* The dropdown: closed, the machine picked; open, every machine with how it stands, Edit, and Add a machine. */
+.mp { position: relative; display: block; min-width: 0; }
+.mp-btn { display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; }
+.mp-ph { color: var(--muted); }
+.mp-pop { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 45; padding: 4px 0; border-radius: var(--radius-tray); background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 8px 28px color-mix(in srgb, var(--shade) 40%, transparent); max-height: 320px; overflow-y: auto; }
+.mp-row { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 0 9px; padding: 7px 12px; cursor: pointer; }
+.mp-row:hover { background: var(--panel-2); }
+.mp-row.on { background: var(--sel); color: var(--on-sel); }
+.mp-row.on .mw-li-s { color: var(--on-sel); }
+.mp-row.off { color: var(--muted); }
+.mp-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px 12px 4px; border-top: 1px solid var(--line); margin-top: 4px; }
+.mp-add { padding: 2px 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+@media (max-width: 640px) {
+  .mw-cols { flex-direction: column; }
+  .mw-side { width: auto; border-right: 0; border-bottom: 1px solid var(--line); max-height: 40%; }
+}

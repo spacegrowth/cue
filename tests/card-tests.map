@@ -123,12 +123,15 @@ tests/release/test_runner_lock.test.sh run tests/release/test_runner_lock.test.s
 set desk-window = desk-* screens
 ui/desk/**                           window @desk-window
 ui/lands.js                          window @desk-window
+ui/lands_machines.js                 window @desk-window machine-pick
 ui/lands_steps.js                    window @desk-window
 ui/styles/desk-*.css                 window @desk-window
 tests/ui/specs/desk.mjs              window desk-*
 ui/mini.js                           window mini screens
 ui/mini.html                         window mini screens
 ui/styles/mini.css                   window mini screens
+ui/machines.js                       window machines-window machine-pick new-session desk-machine
+ui/styles/machines.css               window machines-window screens
 ui/file_view.js                      window file-view
 ui/page_look.js                      window page-look text-size screens
 ui/diff.js                           window diff-colours screens

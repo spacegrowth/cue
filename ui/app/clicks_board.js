@@ -50,7 +50,6 @@ const PROJECT_CLICKS = [
   rule("[data-pjpin]", (pinB) => { togglePin(pinB.dataset.pjpin); renderMain(); }),
   rule("[data-pj]", pickProject),
   (t) => { if (pjOpen && !t.closest(".pj-wrap")) { pjOpen = pjNewOpen = false; pjRenaming = pjDelArm = null; renderMain(); } return false; },
-  rule("[data-mach]", (mach) => machAct(mach.dataset.mach, mach.dataset.name)),
 ];
 
 const DRAWER_CLICKS = [
@@ -104,7 +103,8 @@ const LIVE_CLICKS = [
   rule("[data-fh]", (fh) => openHere(Number(fh.dataset.fh))),
   // Found with ⌘K: it opens on the page you searched from (#316).
   rule("[data-sv]", (sv) => { if (liveOpen && sv.dataset.sv !== "close") return openFound(sv.dataset.sid, sv.dataset.sv); svAct(sv.dataset.sv, sv.dataset.sid); }, (sv, t) => !t.closest("button[data-act], button[data-wake]")),
-  (t) => { if (liveOpen && !downInLive && !t.closest(".lv-wrap")) { liveOpen = newOpen = false; renderMain(); } return false; },
+  // A click outside closes it; not one in the Machines window opened from its Machine dropdown (machines.js).
+  (t) => { if (liveOpen && !downInLive && !t.closest(".lv-wrap, .mw-scrim")) { liveOpen = newOpen = false; renderMain(); } return false; },
 ];
 
 /** A rename the agent didn't take: try it again, or let it be. */

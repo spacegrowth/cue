@@ -116,9 +116,10 @@ function deskTabOpen() {
 // ---------- + New: New session or New Desk ----------
 
 let newMenuOpen = false;
-/** + New in the header: a menu of New session (⌘N goes straight there), New Desk and New loop (Loops' ask, ui/loops/list.js). */
+/** + New in the header: a menu of New session (⌘N goes straight there), New Desk, New loop (Loops' ask, ui/loops/list.js)
+ *  and New machine (the Machines window, ui/machines.js). */
 const newChip = () => `<span class="nw-wrap"><button class="hchip new-chip ${newMenuOpen ? "on" : ""}" data-new-menu aria-haspopup="menu" aria-expanded="${newMenuOpen}">+ New ▾</button>${newMenuOpen
-  ? `<div class="nw-pop" role="menu"><button role="menuitem" data-lv="new" data-spot="1">New session<kbd>⌘N</kbd></button><button role="menuitem" data-desk-new-desk>New Desk</button><button role="menuitem" data-lp-ask-open>New loop</button></div>` : ""}</span>`;
+  ? `<div class="nw-pop" role="menu"><button role="menuitem" data-lv="new" data-spot="1">New session<kbd>⌘N</kbd></button><button role="menuitem" data-desk-new-desk>New Desk</button><button role="menuitem" data-lp-ask-open>New loop</button><button role="menuitem" data-mw-open>New machine</button></div>` : ""}</span>`;
 
 // ---------- New Desk: a project and a name ----------
 
@@ -168,6 +169,7 @@ function deskNewOpen() {
   ndAgent = newAgent;
   ndModel = "default";
   ndMachine = "";
+  if (typeof machPickOpen !== "undefined") machPickOpen = null;
   if (typeof machinesList !== "undefined" && machinesList === null && typeof loadMachines === "function") loadMachines();
   ndBack = document.activeElement;
   ndEl ||= Object.assign(document.createElement("div"), { className: "move-scrim nd-scrim" });
@@ -373,8 +375,16 @@ function ndMachDraw() {
   const ms = (typeof machinesList !== "undefined" && machinesList) || [];
   if (!box) return;
   if (!ms.length) { box.innerHTML = ""; return; }
-  const opts = [["", "This Mac"], ...ms.map((m) => [m.name, m.label || m.name])];
-  box.innerHTML = `<span class="nd-l">On</span>${cueSelect(`class="nf-in nf-sel nd-f" id="nd-machine" aria-label="Machine the folder is on"`, opts, ndMachine, { cls: "nf-csel" })}`;
+  box.innerHTML = `<span class="nd-l">On</span>${machinePick({ id: "nd-machine", value: ndMachine, onPick: ndMachPicked })}`;
+}
+/** A machine picked in New Desk's dropdown (machines.js): its Desks to reopen, its models, a new look. */
+function ndMachPicked(name) {
+  if (!ndEl?.isConnected) return;
+  ndMachine = name || "";
+  ndMachDraw();
+  ndReopenDraw();
+  ndModelDraw();
+  ndLookStart(ndFolder());
 }
 /** Start a separate named Desk in the chosen folder, with the safe settings sent in the start itself (#1258): nothing
  *  goes to GitHub; checked with the steps the look found, when it has finished, and its after-landing steps kept
@@ -517,6 +527,8 @@ if (typeof window !== "undefined") {
     if (e.target.closest?.("[data-desk-new-desk]")) { e.stopPropagation(); return deskNewOpen(); }
     if (ndEl?.isConnected && ndEl.contains(e.target)) {
       e.stopPropagation();
+      // The On dropdown (machines.js) answers its own clicks, and a click elsewhere here shuts it.
+      if (typeof machPickClick === "function" && machPickClick(e)) return;
       if (e.target === ndEl || e.target.closest("[data-nd-close]")) return deskNewClose();
       const agent = e.target.closest("[data-nd-agent]");
       if (agent) { if (ndAgent !== agent.dataset.ndAgent) ndModel = "default"; ndAgent = agent.dataset.ndAgent; ndAgentDraw(); return; }
@@ -552,13 +564,6 @@ if (typeof window !== "undefined") {
       ndLookFoot();
     }
   });
-  document.addEventListener("change", (e) => {
-    if (!ndEl?.isConnected || e.target.id !== "nd-machine") return;
-    ndMachine = e.target.value;
-    ndReopenDraw();
-    ndModelDraw();
-    ndLookStart(ndFolder());
-  });
   // Clicking into Folder: your recent folders under it. Clicking a suggestion leaves the cursor in Folder.
   document.addEventListener("focusin", (e) => { if (ndEl?.isConnected && e.target.id === "nd-folder" && !ndDrop && !ndRefocus) ndSugOpen(""); });
   document.addEventListener("mousedown", (e) => { if (ndEl?.isConnected && e.target.closest?.(".nd-drop")) e.preventDefault(); }, true);
@@ -567,6 +572,9 @@ if (typeof window !== "undefined") {
 /** The sheet's keys, and Esc for the menu, before the window's (app/keys.js KEY_FIRST): while the sheet is open it
  *  takes every key (typing in its fields goes on as usual: only these keys are kept from their default). */
 function deskHomeKey(e) {
+  // The Machines window opened from the On dropdown sits over the sheet: its keys are its own.
+  if (ndEl?.isConnected && typeof machWin !== "undefined" && machWin) return false;
+  if (ndEl?.isConnected && e.key === "Escape" && typeof machPickOpen !== "undefined" && machPickOpen != null) { e.preventDefault(); machPickShut(); return true; }
   if (ndEl?.isConnected) {
     // In Folder: ↓ ↑ open its suggestions and move through them, Tab completes, Enter takes the highlighted one
     // (with none highlighted it's Start Desk), Esc closes just the list.

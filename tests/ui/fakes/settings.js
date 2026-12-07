@@ -447,6 +447,16 @@ CueBridge.area("settings", (w) => {
         w.changed(10);
         return d.lands;
       }
+      // Where its work lands (#1020, machine_pref.rs save_lands_on): This Mac, or a machine the Desk has a folder on.
+      if ("lands_on" in lands) {
+        const ms = d.machines || { machine: "", machines: [] }, on = lands.lands_on || "";
+        const m = on && ms.machines.find((x) => x.name === on);
+        if (on && !m) throw `Cue has no machine called ${on}`;
+        if (m && !m.folder) throw `give the folder of this repository's clone on ${m.label} first (tick it in Machines)`;
+        d.machines = { ...ms, lands_on: on, lands_on_label: m ? m.full || m.label : "This Mac" };
+        w.changed(10);
+        return d.lands;
+      }
       if ("machine" in lands) {
         const ms = d.machines || { machine: "", machines: [] }, m = ms.machines.find((x) => x.name === lands.machine);
         if (lands.machine && !m) throw `where new sessions start: Cue has no machine called ${lands.machine}`;

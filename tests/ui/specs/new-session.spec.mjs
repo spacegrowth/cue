@@ -44,7 +44,8 @@ test("+ New on a machine starts it hosted on that machine, and says so", async (
   await cue.open("many-sessions", { frozen: true });
   await page.keyboard.press("Meta+n");
   await page.locator('[data-lv="nf-more"]').click();
-  await page.locator('[data-lv="machine"][data-machine="build-box"]').click();
+  await page.locator('[data-mp="new-machine"] [data-mp-toggle]').click();
+  await page.locator('[data-mp="new-machine"] [data-mp-pick="build-box"] .mw-li-n').click();
   await expect(page.locator('.nf-row:has(.nf-k:text-is("Runs in"))')).toHaveCount(0);
   await page.locator('[data-text="new-cwd"]').fill("~/code/api");
   await page.locator('[data-lv="start"]').click();

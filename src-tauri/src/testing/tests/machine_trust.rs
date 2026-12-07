@@ -180,3 +180,41 @@ fn a_desk_items_session_gets_its_projects_allowed_commands_where_the_folder_is_n
     let _ = std::fs::remove_file(&local);
     assert_eq!(allowed(&w.hosted.launched().last().unwrap().args), json!(["Bash(make check)"]));
 }
+
+/// #1480: a machine's folder and trust are kept with it. Trusted, Claude Code starts in that folder or one inside it
+/// without Cue's "Trust this folder?" and is marked trusted there without a card; a folder outside it is still asked,
+/// also one that only reaches outside through `..`.
+#[test]
+fn a_folder_inside_the_one_you_trust_on_a_machine_starts_without_asking() {
+    let (w, ssh, app) = on_machine("trustedbox");
+    let inside = app.join("api");
+    let outside = app.parent().unwrap().join("elsewhere");
+    std::fs::create_dir_all(&inside).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    let start = |dir: &std::path::Path| {
+        let opts = crate::hub::StartOpts { machine: "trustedbox".into(), ..Default::default() };
+        crate::hub::start_hosted(w.hub(), crate::hosted::Agent::Claude, &dir.to_string_lossy(), "", "", &opts, &[])
+    };
+    let asked = |r: Result<Value, String>| r.err().is_some_and(|e| e.starts_with(crate::hub::UNTRUSTED));
+    assert!(asked(start(&inside)), "no trust set: asked");
+    let changes = machines::settings::Changes { folder: Some(format!("{}/", app.to_string_lossy())), trust: Some(true), ..Default::default() };
+    machines::settings::update("trustedbox", &changes).unwrap();
+    let kept = machines::get("trustedbox").unwrap();
+    assert_eq!((kept.folder.as_str(), kept.trust), (app.to_str().unwrap(), true), "saved with the machine, without its trailing /");
+    let r = start(&inside).expect("inside the folder you trust: no question");
+    let sid = r["session_id"].as_str().unwrap().to_string();
+    w.settle();
+    w.hub().machine_trust_check(&w.hub().session_origin(&sid).unwrap());
+    assert!(trust_card(&w, &sid).is_none(), "no card either");
+    let config = ssh.home("trustedbox").join(".claude.json");
+    let real = inside.to_string_lossy().into_owned();
+    until("marked trusted there", || std::fs::read_to_string(&config).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).is_some_and(|v| v["projects"][&real]["hasTrustDialogAccepted"] == true));
+    assert!(asked(start(&outside)), "outside it: asked");
+    assert!(asked(start(&inside.join("../../elsewhere"))), "out through ..: asked");
+    machines::settings::update("trustedbox", &machines::settings::Changes { trust: Some(false), ..Default::default() }).unwrap();
+    let inner = inside.join("deeper");
+    std::fs::create_dir_all(&inner).unwrap();
+    assert!(asked(start(&inner)), "trust switched off: asked again");
+    let added = machines::settings::add_with("other-box", "", &machines::settings::Changes { label: Some(" Other ".into()), folder: Some("~/code".into()), trust: Some(true), host: None }).unwrap();
+    assert_eq!((added.label.as_str(), added.folder.as_str(), added.trust), ("Other", "~/code", true), "set as it's added");
+}

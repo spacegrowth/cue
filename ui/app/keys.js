@@ -4,12 +4,9 @@
 
 const cmdOnly = (e) => e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey;
 
-/** ⌘ shortcuts that work from anywhere, a terminal included; Enter in + New's machine fields. */
+/** ⌘ shortcuts that work from anywhere, a terminal included. */
 function keyAnywhere(e) {
   const k = e.key?.toLowerCase();
-  // Enter in + New's Add machine field adds it.
-  if (e.key === "Enter" && e.target.dataset?.text === "mc-host") { e.preventDefault(); machAct("add"); return true; }
-  if (e.key === "Enter" && e.target.dataset?.text === "mc-label" && machRenaming) { e.preventDefault(); machAct("rename-save", machRenaming); return true; }
   // ⌘J: Cue's own floating terminal, out or tucked away (from inside it too).
   if (e.metaKey && !e.shiftKey && !e.altKey && k === "j") { e.preventDefault(); tipUsed("shell"); toggleShells(true); return true; }
   // ⌘D: tell me when the open session's turn is done. Works while you type.
@@ -254,6 +251,8 @@ function onKey(e) {
 
 /** A view's step that took the key: kept from its default too. */
 const keyTook = (step) => (e) => (step(e) ? (e.preventDefault(), true) : false);
+/** Esc closes the Machines window (machines.js) first: it sits over everything, New Desk and Desk settings too. */
+const machWinKey = (e) => e.key === "Escape" && typeof machWinEscape === "function" && machWinEscape();
 /** The views' own keys, before anything in the page sees them (a box, a terminal, the steps above): Esc closes the
  *  nearest thing first. In order: the header's open Desks or Show menu (app/head_view.js), what's over the window (+ New Desk's sheet and menu, desk/home.js; the diff
  *  overlay, diff_overlay.js; the file viewer, file_view.js), the crew's tray (team.js), Settings → Insights' chooser (insights.js), the
@@ -263,7 +262,7 @@ const keyTook = (step) => (e) => (step(e) ? (e.preventDefault(), true) : false);
  *  alone (e.stopPropagation()) and let the rest of these run, as Settings → Insights' chooser does. The main window
  *  adds its dialogs' (app/bind.js keyDeleteAsk); the mini window runs these too, before its own (mini.js keyHere). */
 const KEY_FIRST = [
-  keyTook(headViewKey), deskHomeKey, diffOverlayKey, allItemsKey, fileViewKey,
+  keyTook(machWinKey), keyTook(headViewKey), deskHomeKey, diffOverlayKey, allItemsKey, fileViewKey,
   keyTook(crewEsc),
   insChooserKey, deskAwayKey, extKey, deskKeyNote, keyTook(deskKey),
 ];

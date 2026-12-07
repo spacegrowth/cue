@@ -7,7 +7,18 @@ CueBridge.area("machines", () => {
 
   return {
     machines_list: () => structuredClone(machines),
-    machine_add: ({ host, name }) => { const m = { name: name || host.replace(/^[^@]*@/, ""), host }; machines.push(m); return m; },
+    machine_add: ({ host, name, label, folder, trust }) => {
+      const m = { name: name || host.replace(/^[^@]*@/, ""), host, ...(label && { label }), ...(folder && { folder }), ...(trust && { trust }) };
+      machines.push(m);
+      return { ...m };
+    },
+    // The Machines window: a field saved as you leave it (only the ones given change).
+    machine_set: ({ name, changes }) => {
+      const m = named(name);
+      if (!m) throw "that machine isn't added";
+      for (const k of ["label", "host", "folder", "trust"]) if (changes[k] !== undefined && changes[k] !== null) m[k] = typeof changes[k] === "string" ? changes[k].trim() : changes[k];
+      return { ...m };
+    },
     machine_rename: ({ name, label }) => { const m = named(name); if (!m) throw `No machine called ${name}`; m.label = label.trim(); return { ...m }; },
     machine_remove: ({ name }) => { machines.splice(machines.indexOf(named(name)), 1); return null; },
     machine_setup: ({ name }) => {

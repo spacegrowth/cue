@@ -47,11 +47,7 @@
 .xt-folder { grid-column: 1 / -1; color: var(--muted); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xt-empty { color: var(--muted); padding: 18px 0; }
 
-/* An extension's own window, and + Add's menu offering it */
-.xw-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; width: 290px; padding: 6px; background: var(--panel); border-radius: var(--radius-card); box-shadow: 0 22px 50px -14px color-mix(in srgb, var(--shade) 45%, transparent), 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 2px; }
-.xw-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 10px; border-radius: var(--radius-btn); text-align: left; background: none; border: 0; color: var(--ink); cursor: pointer; }
-.xw-menu button:hover { background: var(--panel-2); }
-.xw-menu b { font-size: var(--type-body); } .xw-menu span { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
+/* An extension's own window */
 .xp-scrim { z-index: 46; }
 .xp { width: min(1100px, calc(100vw - 40px)); height: calc(100vh - 100px); }
 .xp-body { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line); }

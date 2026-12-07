@@ -488,10 +488,13 @@ function loadMachines() {
     renderMain();
   }).catch(() => {});
 }
+/** When each machine's last check came back (ms): the Machines window says "checked 1m ago". */
+const machineCheckedAt = new Map();
 function checkMachine(name) {
   machineState.set(name, "checking");
   renderMain();
   return invoke("machine_check", { name }).then((r) => machineState.set(name, r), (e) => machineState.set(name, { ok: false, error: String(e) })).then(() => {
+    machineCheckedAt.set(name, now());
     const st = machineState.get(name);
     // Connected, with Claude Code or Codex there: Cue's hooks for them (only those; it installs nothing).
     if (st?.ok && (st.tools?.claude || st.tools?.codex)) setupHooks(name, st.tools);
@@ -518,68 +521,6 @@ async function watchLogin(name) {
     if (!machinesList?.some((m) => m.name === name)) return;
     if ((await checkMachine(name))?.ok) return toast(`Connected to ${name}`);
   }
-}
-async function machAct(act, name) {
-  try {
-    if (act === "add") {
-      const host = draft("mc-host").text.trim();
-      if (!host) return toast("Type its SSH alias or user@host first");
-      const m = await invoke("machine_add", { host, name: "" });
-      draft("mc-host").text = "";
-      machinesList = [...(machinesList || []), m];
-      toast(`Added ${machShort(m.name)}`);
-      // Added from + New: it's the machine this session starts on.
-      if (nfAdding) { nfAdding = false; setNewMachine(m.name); draft("new-cwd").text = machineFolders(m.name)[0] || ""; }
-      return checkMachine(m.name);
-    }
-    if (act === "remove") {
-      await invoke("machine_remove", { name });
-      machinesList = (machinesList || []).filter((m) => m.name !== name);
-      machineState.delete(name);
-      if (newMachine === name) setNewMachine("");
-      toast(`Removed ${machShort(name)}`);
-      return renderMain();
-    }
-    if (act === "check") return checkMachine(name);
-    if (act === "rename") {
-      machRenaming = machRenaming === name ? null : name;
-      draft("mc-label").text = (machinesList || []).find((m) => m.name === name)?.label || "";
-      renderMain();
-      return machRenaming && document.querySelector('[data-text="mc-label"]')?.focus();
-    }
-    if (act === "rename-save") {
-      const m = await invoke("machine_rename", { name, label: draft("mc-label").text });
-      machinesList = (machinesList || []).map((x) => x.name === name ? m : x);
-      machRenaming = null;
-      toast(`Shown as ${machShort(name)} from now on`);
-      return renderMain();
-    }
-    if (act === "login") {
-      await invoke("machine_login", { name });
-      toast(`Log in to ${name} in the terminal tab Cue opened. Cue never sees what you type there.`);
-      return watchLogin(name);
-    }
-  } catch (e) { toast(`Couldn't: ${e}`); }
-}
-/** + New, under the Machine row when a machine is picked: how it stands, what's installed there (and how
- *  you'd install the rest yourself: Cue never installs anything on a machine), and Log in / Check / Remove. */
-/** The machine whose Rename field is open in + New (null: none). */
-let machRenaming = null;
-function machinePanel(name) {
-  const m = (machinesList || []).find((x) => x.name === name);
-  if (!m) return "";
-  const st = machineState.get(name);
-  const checking = !st || st === "checking";
-  const status = checking ? `<span class="mc-st">Checking…</span>`
-    : st.ok ? `<span class="mc-st ok">Connected${st.os ? ` · ${esc(st.os)}` : ""}</span>`
-    : st.needs_login ? `<span class="mc-st warn">Needs you to log in once</span>`
-    : `<span class="mc-st bad">Can't reach it</span>`;
-  const tools = !checking && st.ok ? `<div class="mc-tools">${Object.entries(TOOL_NAMES).map(([k, l]) => `<span class="mc-tool ${st.tools?.[k] ? "has" : ""}">${st.tools?.[k] ? "✓" : "–"} ${l}</span>`).join("")}</div>`
-    : !checking && st.error ? `<div class="set-sub mono">${esc(st.error)}</div>` : "";
-  const missing = !checking && st.ok ? Object.keys(TOOL_NAMES).filter((k) => !st.tools?.[k]) : [];
-  const lines = [...(machineHooks.get(name) || []).map(esc), ...missing.map((k) => `${esc(TOOL_NAMES[k])} isn't installed there. To install it, run there: <code>${esc(st.help?.[k] || "")}</code>`)];
-  const report = lines.length ? `<ul class="mc-report">${lines.map((l) => `<li>${l}</li>`).join("")}</ul>` : "";
-  return `<div class="nf-row nf-note"><span></span><div class="nf-mpanel"><div class="nf-mhead"><span class="dim mono">${esc(m.host)}</span>${status}<span class="grow"></span>${!checking && st.needs_login ? `<button class="btn small primary" data-mach="login" data-name="${esc(name)}">Log in</button>` : ""}<button class="btn small" data-mach="rename" data-name="${esc(name)}">Rename</button><button class="btn small" data-mach="check" data-name="${esc(name)}">Check</button><button class="btn small" data-mach="remove" data-name="${esc(name)}">Remove</button></div>${machRenaming === name ? `<div class="mc-add"><input class="nf-in" data-text="mc-label" placeholder="${esc(m.name)}" spellcheck="false" autocomplete="off" value="${esc(draft("mc-label").text)}"/><button class="btn small primary" data-mach="rename-save" data-name="${esc(name)}">Save</button><button class="btn small" data-mach="rename" data-name="${esc(name)}">Cancel</button></div><span class="nf-hint wrap">What Cue shows for it everywhere. Empty: back to its own name.</span>` : ""}${tools}${report}</div></div>`;
 }
 /** Settings, in tabs so no one page runs long. The last tab you looked at opens next time. */
 /** Settings → General → Reset projects: what's been changed about which project a session is in, undone

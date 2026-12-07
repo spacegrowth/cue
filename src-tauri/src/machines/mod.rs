@@ -8,12 +8,13 @@
 pub(crate) mod hooks;
 pub(crate) mod listing;
 pub(crate) mod log_mirror;
+pub(crate) mod settings;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::process::Command;
 
-#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug, Default)]
 pub struct Machine {
     /// What Cue calls it ("build-box").
     pub name: String,
@@ -23,6 +24,12 @@ pub struct Machine {
     /// as it was: sessions and their log copies know the machine by it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
+    /// Where new sessions there start ("~/code"; empty: none set). settings.rs.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub folder: String,
+    /// You trust `folder` and every folder in it: Claude Code starts there without asking (settings.rs).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trust: bool,
 }
 
 /// The tools Cue looks for on a machine (it installs none of them).
@@ -65,7 +72,7 @@ pub fn add(host: &str, name: &str) -> Result<Machine, String> {
         if all.iter().any(|m| m.name == name || m.host == host) {
             return Err(format!("{name} is added already"));
         }
-        let m = Machine { name, host: host.to_string(), label: String::new() };
+        let m = Machine { name, host: host.to_string(), ..Default::default() };
         all.push(m.clone());
         Ok(m)
     })

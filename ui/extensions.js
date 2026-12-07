@@ -192,16 +192,13 @@ function extNotify() {
 // ---------- the Extensions panel ----------
 // Where an extension's page goes when it isn't about one chat: an extension whose manifest has a "panel"
 // (its label) is listed in the panel the Extensions button in the top bar opens, beside the terminal's.
-// One with an "add" too (a label) is also offered under New session → + Add, opening the panel on it.
-// Its page is made when shown and gone when the panel closes (nothing in the background), and speaks
-// to Cue just as a tab's page does, with the same checks.
-let extAddMenu = false;
+// One with an "add" too (a label) is also offered at the foot of the machine dropdown (machines.js), opening
+// the panel on it. Its page is made when shown and gone when the panel closes (nothing in the background),
+// and speaks to Cue just as a tab's page does, with the same checks.
 let extPanel = null;   // { name, frame, el } while the panel is open
 const extPanels = () => extList.filter((e) => e.panel && e.enabled);
 const EXT_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z"/></svg>`;
 const extPanelBtn = () => `<button class="top-btn icon" data-xp-open="" aria-pressed="${!!extPanel}" aria-label="Extensions">${EXT_ICON}</button>`;
-const extAddMenuHtml = () => (extAddMenu ? `<div class="xw-menu"><button data-xw=""><b>A machine you reach over SSH</b><span>build box, cloud VM…</span></button>${extPanels().filter((e) => e.add).map((e) => `<button data-xw="${esc(e.name)}"><b>${esc(e.add)}</b><span>${esc(e.title || e.name)}</span></button>`).join("")}</div>` : "");
-const extAddsAny = () => extPanels().some((e) => e.add);
 
 /** The panel's first entry, "Installed": every extension, switched on or off, what it may do, its last
  *  commands (Cue's own page, drawn here, not an extension's). */
@@ -265,8 +262,7 @@ document.addEventListener("click", (ev) => {
   const t = ev.target.closest?.("[data-xw]");
   if (!t) return;
   ev.stopPropagation();
-  extAddMenu = false;
-  if (!t.dataset.xw) { nfAdding = true; renderMain(); return document.querySelector('[data-text="mc-host"]')?.focus(); }
+  if (typeof machPickShut === "function") machPickShut();
   renderMain();
   extShowPanel(t.dataset.xw);
 }, true);

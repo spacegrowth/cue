@@ -29,6 +29,12 @@ impl Hub {
         }
         let Some(m) = crate::machines::get(machine) else { return };
         match read_config(&m.host, dir) {
+            // Inside the folder you trust on that machine (machines/settings.rs): marked trusted, no card.
+            Ok(r) if !r.trusted() && crate::machines::settings::trusted_root(&m).is_some_and(|root| crate::machines::settings::within(&root, &r.key)) => {
+                if let Err(e) = write_trust(&m.host, &r.key) {
+                    self.machine_trust_ask(&origin.session_id, machine, &r.key, &format!("Couldn't mark it trusted: {e}. "));
+                }
+            }
             // Asked about the folder Claude Code looks up: a project's Desk copies share one card and one answer.
             Ok(r) if !r.trusted() && (r.key == r.dir || !(not_now(&crate::config::load(), machine, &r.key) || self.machine_trust_asking(machine, &r.key))) => {
                 self.machine_trust_ask(&origin.session_id, machine, &r.key, "")
