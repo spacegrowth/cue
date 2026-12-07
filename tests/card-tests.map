@@ -87,6 +87,8 @@ tests/ui/*.test.js                   node
 tests/card-tests.map                 node
 tests/card-pick.js                   node
 src-tauri/src/testing/tests/typing_support.rs   rust typing typing_edges typing_failures
+# the Desk's end-to-end cases need Docker and a Linux machine (scripts/test-desk-e2e.sh): a card only builds them
+src-tauri/src/testing/tests/desk_e2e/**  rust desk_e2e::
 src-tauri/src/hosted/**             rust hosted::
 src-tauri/src/server/mod.rs          rust server::
 src-tauri/tests/hook_asks.rs         run cd src-tauri && cargo test -q --test hook_asks
@@ -143,7 +145,7 @@ tests/ui/baseline/**                 window screens
 
 # ---- the Desk's Rust, by what it does (src-tauri/src/testing/tests/desk_*.rs)
 # desk_combos: one item's story across the supported setting combinations (docs/dev/desk-settings.md); with every landing change
-set land    = desk_land desk_land_moved desk_lands desk_finish desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first
+set land    = desk_land desk_land_moved desk_lands desk_finish desk_commit desk_spec_landing desk_clear_land desk_on_main desk_main_left desk_full_run desk_combos desk_push_passed desk_check_first desk_try_matrix desk_try_preview
 set install = desk_install desk_install_passed desk_served desk_combos
 set copies  = desk_copies desk_copy_guard desk_copy_wait desk_spec_copies desk_branch desk_main_left desk_cleanup
 set routing = desk_routing desk_routes desk_spec_routing desk_pick
@@ -168,7 +170,7 @@ src-tauri/src/desk/hub/landing/full_run.rs     rust desk_full_run desk_install_p
 src-tauri/src/desk/hub/landing/documents.rs    rust desk_full_run desk_land_steps desk_no_code desk_served
 src-tauri/src/desk/hub/landing/full_run_kit.rs rust desk_full_run desk_install_passed
 src-tauri/src/desk/hub/landing/full_run_script.rs rust
-src-tauri/src/desk/preview.rs                  rust desk_preview desk_remote
+src-tauri/src/desk/preview.rs                  rust desk_preview desk_remote desk_try_preview
 src-tauri/src/desk/hub/landing/commit.rs       rust @land
 src-tauri/src/desk/hub/landing/land_keep.rs    rust @land
 src-tauri/src/desk/hub/landing/main_line.rs    rust @land
@@ -202,7 +204,7 @@ src-tauri/src/desk/hub/landing/steps_queue.rs  rust desk_steps_queue desk_combos
 src-tauri/src/desk/hub/landing/other_repo.rs   rust desk_other_repo
 src-tauri/src/desk/hub/landing/own_work.rs     rust desk_own_work
 src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr desk_push_passed
-src-tauri/src/desk/hub/landing/try_first.rs    rust desk_check_first desk_combos
+src-tauri/src/desk/hub/landing/try_first.rs    rust desk_check_first desk_combos desk_try_matrix desk_try_preview
 src-tauri/src/desk/hub/landing/remote_item.rs  rust desk_remote
 src-tauri/src/desk/hub/landing/remote_setup.rs rust desk_remote
 

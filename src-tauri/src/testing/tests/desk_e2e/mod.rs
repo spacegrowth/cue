@@ -701,3 +701,54 @@ fn bug_1270_an_item_routed_to_another_repository_on_the_machine_follows_its_desk
     let (card, out) = asked_and_said_no(&r, &own_fake, &own, "rm", "rm -rf ./app");
     assert!(out.contains("\"deny\""), "the hook there didn't stop the delete on your no: {out} (card: {card})");
 }
+
+// ---- #1499 (Try first and Open preview on the machine) -------------------------------------------------------------
+
+/// Its holder there, given an item: works on its branch from main as sent, starts its app on `port` (node, left
+/// running), and says PREVIEW and DONE naming its branch and commit.
+fn works_and_previews(port: u16) -> FakeClaude {
+    let app = format!("require('http').createServer((q,s)=>s.end('hi')).listen({port})");
+    let work = format!(
+        "grep -o '#[0-9][0-9]*' \"$DIR/input\" | head -1 | tr -d '#' > \"$DIR/id\"; ID=$(cat \"$DIR/id\"); git switch -q -c desk/$ID refs/cue/landed/main && echo its work > a.txt && git add -f a.txt && git commit -q -m 'header stays put' && (setsid nohup node -e \"{app}\" >/dev/null 2>&1 &); sleep 1"
+    );
+    FakeClaude::new().say_init().take().run(&work).finish_sh(&format!(r"It runs.\nPREVIEW: #$(cat $DIR/id) {port}\nDONE: #$(cat $DIR/id) | branch: desk/$(cat $DIR/id) | commit: $(git rev-parse HEAD)"))
+}
+
+#[test]
+#[ignore = "needs Docker and the machine image: scripts/test-desk-e2e.sh (DOCKER_HOST and DOCKER_CONFIG as scripts/test-machines.sh sets them: your docker context's socket, e.g. unix://$HOME/.colima/default/docker.sock, and a folder whose config.json is {})"]
+fn bug_1499_try_first_on_an_item_held_on_the_machine_waits_opens_its_preview_then_lands_and_lets_it_go() {
+    let r = Rig::new(&user_settings(None));
+    let p = r.desk();
+    let lands = json!({ "where": "copy", "how": "squash", "check": "command", "check_steps": ["[Check] test -f a.txt"], "way_check_first": true });
+    crate::desk::lands::save(&p.project, crate::desk::lands::Place::Repo, &lands).unwrap();
+    let port = 41730 + (std::process::id() % 1000) as u16;
+    let fake = r.agent(&works_and_previews(port));
+    let id = r.route_there(&p, "Header jumps", "it stays put");
+    let waits = r.wait(90, |w| {
+        r.run_on(1);
+        item(w, &p.project, "Header jumps")["finish"]["step"] == "try"
+    });
+    let it = item(&r.w, &p.project, "Header jumps");
+    assert!(waits, "#{id}, done on the machine on a way that checks first, never waited for you to try it: {it}\nheard there: {}\nran there: {}", r.heard_there(&fake), r.left_there(&fake, "ran"));
+    assert!(!git(&p.dir, &["log", "--format=%s", "main"]).contains(&format!("(#{id})")), "#{id} landed before your Looks right");
+    assert_eq!(it["preview"], json!([port]), "its PREVIEW: line wasn't kept: {it}");
+    // Before landing: carried here over the machine's link, its app answering.
+    let pv = r.w.hub().desk_preview(&id).unwrap_or_else(|e| panic!("Open preview on #{id} while it waits to try: {e}"));
+    let url = pv["url"].as_str().unwrap_or("").to_string();
+    assert_eq!(pv["answering"].as_bool(), Some(true), "the machine's app doesn't answer here: {pv}");
+    assert!(super::desk_preview::page(&url).ends_with("hi"), "not the machine's app at {url}");
+    // Looks right lands it; done, the carried port is let go.
+    r.w.hub().desk_looks_right(&id).unwrap();
+    let done = r.wait(60, |w| {
+        r.run_on(1);
+        item(w, &p.project, "Header jumps")["state"] == "done"
+    });
+    assert!(done, "#{id} not done after your Looks right: {}", item(&r.w, &p.project, "Header jumps"));
+    assert_eq!(git(&p.dir, &["log", "-1", "--format=%s", "main"]).trim(), format!("Header jumps (#{id})"));
+    assert_eq!(git(&p.dir, &["show", "main:a.txt"]), "its work\n");
+    r.w.hub().desk_preview_tick();
+    let here: u16 = url.trim_start_matches("http://localhost:").trim_end_matches('/').parse().unwrap();
+    let gone = r.wait(15, |_| std::net::TcpStream::connect(("127.0.0.1", here)).is_err());
+    assert!(gone, "the carried port {here} is still open here after #{id} was done");
+    assert_eq!(r.w.hub().desk_preview(&id).unwrap()["ports"], json!([]));
+}

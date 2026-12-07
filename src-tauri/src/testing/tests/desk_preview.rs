@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 /// An app on this Mac answering every page with "hi" on a port of its own, until `stop` is set: (port, stop).
-fn app() -> (u16, Arc<AtomicBool>) {
+pub(super) fn app() -> (u16, Arc<AtomicBool>) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
     l.set_nonblocking(true).unwrap();
@@ -34,7 +34,7 @@ fn app() -> (u16, Arc<AtomicBool>) {
 }
 
 /// What `url` (http://localhost:<port>/) says back, read whole.
-fn page(url: &str) -> String {
+pub(super) fn page(url: &str) -> String {
     let port: u16 = url.trim_start_matches("http://localhost:").trim_end_matches('/').parse().unwrap();
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
     s.write_all(b"GET / HTTP/1.0\r\n\r\n").unwrap();

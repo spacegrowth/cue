@@ -12,39 +12,39 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 /// A Desk set up, its item said DONE in its own copy and ticked on: what each test reads.
-struct Tried {
-    w: World,
-    dir: PathBuf,
-    project: String,
-    id: String,
-    h: String,
-    copy: String,
-    checked: String,
-    after: String,
-    main: String,
+pub(super) struct Tried {
+    pub(super) w: World,
+    pub(super) dir: PathBuf,
+    pub(super) project: String,
+    pub(super) id: String,
+    pub(super) h: String,
+    pub(super) copy: String,
+    pub(super) checked: String,
+    pub(super) after: String,
+    pub(super) main: String,
 }
 
 impl Tried {
-    fn it(&self) -> Value {
+    pub(super) fn it(&self) -> Value {
         item(&self.w, &self.project, "Header jumps")
     }
 
-    fn read(p: &str) -> String {
+    pub(super) fn read(p: &str) -> String {
         std::fs::read_to_string(p).unwrap_or_default()
     }
 
     /// Ticks enough for the landing line, its check and its steps after.
-    fn ticks(&self) {
+    pub(super) fn ticks(&self) {
         turns(&self.w);
     }
 
     /// Its Desk's lead.
-    fn lead(&self) -> String {
+    pub(super) fn lead(&self) -> String {
         desk(&self.w, &self.project)["lead"]["sid"].as_str().unwrap().to_string()
     }
 
     /// Its holder's DONE (again), after writing `text` to `file` in its copy.
-    fn done(&self, file: &str, text: &str) {
+    pub(super) fn done(&self, file: &str, text: &str) {
         std::fs::write(Path::new(&self.copy).join(file), text).unwrap();
         self.w.advance(1000);
         ends(&self.w, &self.h, &format!("Fixed.\nDONE: #{}", self.id));
@@ -52,7 +52,7 @@ impl Tried {
     }
 
     /// It waits for you to try it on its copy, saying `wait`: main and the steps after untouched.
-    fn waits(&self, wait: &str) {
+    pub(super) fn waits(&self, wait: &str) {
         let it = self.it();
         let f = &it["finish"];
         assert_eq!((it["state"].as_str(), f["step"].as_str()), (Some("finishing"), Some("try")), "waits to try: {it}");
@@ -63,14 +63,14 @@ impl Tried {
     }
 
     /// Your Looks right, and the landing line's turn.
-    fn looks_right(&self) {
+    pub(super) fn looks_right(&self) {
         let r = self.w.hub().desk_looks_right(&self.id).unwrap_or_else(|e| panic!("Looks right refused: {e}: {}", self.it()));
         assert_eq!(r["files"], 0, "{r}");
         self.ticks();
     }
 
     /// Landed on main with `file`'s text, its step after run once, and done: never to check.
-    fn landed_done(&self, file: &str, text: &str) {
+    pub(super) fn landed_done(&self, file: &str, text: &str) {
         let it = self.it();
         assert_eq!(it["state"], "done", "no second check: {it}");
         assert_eq!(git(&self.dir, &["log", "-1", "--format=%s", "main"]).trim(), format!("Header jumps (#{})", self.id));
@@ -81,7 +81,7 @@ impl Tried {
 
 /// The settings: a check, a step after landing, and `first_on` saying where "before it lands" is set: on a way of its
 /// own the Desk picks by default ("way"), or on the Desk's own way ("own").
-fn lands(checked: &str, after: &str, first_on: &str, after_step: &str) -> Value {
+pub(super) fn lands(checked: &str, after: &str, first_on: &str, after_step: &str) -> Value {
     // A tree with a file "broken" in it fails it.
     let check = vec![format!("[Check] echo c >> {checked} && test ! -f broken")];
     let after_steps = vec![after_step.replace("{after}", after)];
@@ -96,7 +96,7 @@ fn lands(checked: &str, after: &str, first_on: &str, after_step: &str) -> Value 
     l
 }
 
-fn begin_with(first_on: &str, after_step: &str) -> Tried {
+pub(super) fn begin_with(first_on: &str, after_step: &str) -> Tried {
     let w = World::new();
     let home = w.home().to_path_buf();
     let (checked, after) = (home.join("checked").to_string_lossy().to_string(), home.join("after").to_string_lossy().to_string());
@@ -110,12 +110,12 @@ fn begin_with(first_on: &str, after_step: &str) -> Tried {
 }
 
 /// On a way of its own that checks first, its step after landing writing "a".
-fn begin() -> Tried {
+pub(super) fn begin() -> Tried {
     begin_with("way", "[Deploy] echo a >> {after}")
 }
 
 /// Ticks enough for the landing line, its check and its steps after.
-fn turns(w: &World) {
+pub(super) fn turns(w: &World) {
     for _ in 0..5 {
         w.advance(2000);
         tick(w);
@@ -124,7 +124,7 @@ fn turns(w: &World) {
 }
 
 /// A commit on main in the main checkout, as another item's landing makes.
-fn main_moves(dir: &Path, file: &str, text: &str) {
+pub(super) fn main_moves(dir: &Path, file: &str, text: &str) {
     std::fs::write(dir.join(file), text).unwrap();
     git(dir, &["add", "-f", file]);
     git(dir, &["commit", "-q", "-m", "Another item"]);
