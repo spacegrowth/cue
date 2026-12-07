@@ -30,7 +30,8 @@ const machLogins = new Map();
 
 /** How machine `name` stands: its dot, one word for it, and how many sessions run there. */
 function machineStateOf(name) {
-  const running = (state.sessions || []).filter((s) => (s.machine || "") === (name || "")).length;
+  // Running now: at work, not every session ever started there.
+  const running = (state.sessions || []).filter((s) => (s.machine || "") === (name || "") && s.state === "working").length;
   if (!name) return { dot: "ok", word: "Ready", running };
   const st = machineState.get(name), login = machLogins.get(name);
   if (!st || st === "checking") return { dot: "wait", word: login === "waiting" ? "Connecting: answer it in Terminal" : "Checking…", running };
@@ -132,12 +133,18 @@ function machMacPaneHtml() {
   return `<h4 class="mw-h">${machDotHtml("ok")}This Mac</h4><div class="mw-hint">Ready</div>${machUsingHtml("")}`;
 }
 
-/** Sessions running on machine `name` and the Desks that use it. */
+/** The sessions on machine `name` and the Desks that use it: those working now by name, every session there folded
+ *  behind its count and, opened, in a box of its own that scrolls; never one long run of names. */
 function machUsingHtml(name) {
-  const run = (state.sessions || []).filter((s) => (s.machine || "") === name).map((s) => nameOf(s.session_id, s.project));
+  const there = (state.sessions || []).filter((s) => (s.machine || "") === name);
+  const working = there.filter((s) => s.state === "working");
+  const rowsHtml = (list) => list.map((s) => `<li>${esc(nameOf(s.session_id, s.project))}</li>`).join("");
+  const count = there.length ? `${working.length} working · ${there.length} in all` : "None now";
+  const nowHtml = working.length ? `<ul class="mw-run-now">${rowsHtml(working)}</ul>` : "";
+  const allHtml = there.length ? `<details class="mw-run-all"><summary>All ${there.length} sessions there</summary><ul class="mw-run-list">${rowsHtml(there)}</ul></details>` : "";
   const desks = (state.desk?.projects || []).filter((d) => !d.closed && ((d.machines?.picked || []).includes(name) || (name && d.machines?.lands_on === name))).map((d) => d.name || projLabel(d.project));
-  return `<div class="mw-det">
-    <span class="mw-k">Running there</span><span>${run.length ? esc(run.join(", ")) : `<span class="mw-hint">Nothing now</span>`}</span>
+  return `<div class="mw-det mw-using">
+    <span class="mw-k">Sessions there</span><div class="mw-run"><span class="mw-hint">${esc(count)}</span>${nowHtml}${allHtml}</div>
     <span class="mw-k">Desks using it</span><span>${desks.length ? esc(desks.join(", ")) : `<span class="mw-hint">None</span>`}</span>
   </div>`;
 }
