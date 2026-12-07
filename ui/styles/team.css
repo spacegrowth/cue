@@ -106,62 +106,8 @@ button.mt-name:hover, .mt-name.on { text-decoration: underline; text-underline-o
 .cd-under .mt-fx { margin: 0; }
 .cd-foot { display: flex; align-items: baseline; gap: 10px; margin-top: 4px; color: var(--muted); }
 /* The menu a member's name opens, under its name (placeTeamRows). */
-.crew-tray .mt-menu, .crew-page .mt-menu { top: 0; left: 0; right: auto; min-width: 180px; z-index: 31; }
-/* Open full › on the tray's line: the crew's page (ui/team_page.js). */
-.crew-full { margin-right: 2px; }
+.crew-tray .mt-menu { top: 0; left: 0; right: auto; min-width: 180px; z-index: 31; }
 
-/* The crew's page (ui/team_page.js): across the board's place (its columns and the chat's pane), one white panel as
-   that pane is. Its head on the selected-card lime, ‹ Back to the board first. It fits the window and never scrolls as a
-   whole: the goal on top (scrolling inside itself past 45% of the page), then the left, the lead's chat with Needs you
-   and its box under it, as wide as the board's chat pane, beside the list, which has the rest (The lead, the add-on's
-   band, the crew's cards), each scrolling inside itself. */
-.board.cp-board { grid-template-columns: minmax(0, 1fr); }
-.crew-page { grid-column: 1 / -1; position: relative; min-width: 0; min-height: 0; margin: 0 0 4px; display: flex; flex-direction: column; background: var(--panel); color: var(--ink); border-radius: var(--radius-pane); box-shadow: var(--shadow); overflow: hidden; font-size: var(--type-body); container: cp / inline-size; }
-.cp-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 48px; padding: 6px 16px 6px 10px; background: var(--sel); color: var(--on-sel); }
-.cp-back { height: 30px; padding: 0 10px; border-radius: var(--radius-btn); font-size: var(--type-body); font-weight: 600; color: var(--on-sel); }
-.cp-back:hover { background: color-mix(in srgb, var(--on-sel) 10%, transparent); }
-.cp-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--type-body); font-weight: 700; }
-.cp-oc { flex: none; font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; color: color-mix(in srgb, var(--on-sel) 78%, transparent); }
-/* After the name: "Cue Crew", and one state pill, a word only (team_page.js crewPageHead). Colour says whose move it
-   is: dark, it's working; red, yours now; amber, yours when you like; grey (dashed: paused), nobody's; green, done. */
-.cp-kind { flex: none; font-size: var(--type-body); font-weight: 600; color: color-mix(in srgb, var(--on-sel) 72%, transparent); }
-.cp-pill { flex: none; padding: 2px 9px; border-radius: var(--radius-pill); font: 600 var(--type-label)/1.5 var(--mono); white-space: nowrap; background: color-mix(in srgb, var(--on-sel) 12%, transparent); color: var(--on-sel); }
-.cp-pill.run { background: var(--ink); color: var(--panel); }
-.cp-pill.need, .cp-pill.bad { background: var(--deny); color: var(--white); }
-.cp-pill.review { background: var(--amber); color: var(--white); }
-.cp-pill.green { background: var(--accent); color: var(--on-accent); }
-.cp-pill.wait { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
-.cp-oc:hover { color: var(--on-sel); text-decoration: underline; text-underline-offset: 2px; }
-/* Over the left and the list: the goal (and the add-on's rows), one scroller, never more than 45% of the page. */
-.cp-upper { flex: 0 1 auto; max-height: 45%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); }
-/* The goal on one line, cut at its end, All of it › opening its four boxes in place. */
-.cp-top { flex: none; padding: 4px 4px 5px; }
-.cp-goal { display: flex; align-items: center; gap: 12px; min-height: 34px; padding: 2px 12px; color: var(--muted); font-size: var(--type-body); }
-.cp-lab { flex: none; width: 64px; font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.cp-gt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cp-gt b { color: var(--ink); font-weight: 600; }
-.cp-gt code { font: var(--type-small)/var(--type-small-lh) var(--mono); }
-.cp-goal.open { align-items: flex-start; padding-top: 6px; padding-bottom: 6px; }
-.cp-goal.open .cp-lab { padding-top: 8px; }
-.cp-goal.open .cp-all { padding-top: 6px; }
-.crew-page .crew-goal { flex: 1; min-width: 0; gap: 10px; padding: 0; }
-.crew-page .cg-box { padding: 8px 12px; border-radius: var(--radius-btn); }
-.crew-page .cg-l { font-size: var(--type-label); line-height: var(--type-label-lh); }
-.crew-page .cg-t { margin-top: 3px; font-size: var(--type-body); line-height: 1.4; -webkit-line-clamp: 4; }
-
-/* The left reads, the list picks. The left exactly as wide as the board's chat pane beside its cards (board/columns.js
-   boardChatWidth sets --cp-chat-w, a length of the page's width, which is the board's); the list has the rest. */
-.cp-body { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--cp-chat-w, 50%) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-/* A teammate on the left: the left takes all but a narrow list, so its diff has the room. */
-.cp-body.mate { grid-template-columns: minmax(0, 1fr) 330px; }
-.cp-left { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-/* The board's chat pane itself, flat on the page's panel: the page has the card's edge, and a line parts it from the list. */
-.cp-left > .active-pane { border-radius: 0; box-shadow: none; }
-/* A short window: the chat keeps a few lines; Needs you gives first, its rows scrolling inside. */
-.cp-left > .active-pane > .ap-chat { min-height: 84px; }
-/* A window too short for the pane's timeline as well (the page's head and goal take what the board gives the pane):
-   the timeline gives way to the chat. */
-@media (max-height: 680px) { .cp-left > .active-pane > .ap-bar { display: none; } }
 /* A line of the crew's log in the chat at its time (team.js crewLogRow, big; the add-on's alike). What can be undone
    (a judgment call, a commit, a set-aside): one card on one line, what it is ("Decided", "Committed"; the add-on's
    rows say "Decided"), who, what, why and when, its button at the end. Activity (a teammate started, a review, fixes
@@ -186,122 +132,8 @@ button.mt-name:hover, .mt-name.on { text-decoration: underline; text-underline-o
 .cp-dec .cd-sub .cd-why { flex: 0 1 auto; max-width: 40%; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
 .cp-dec .cd-back { height: 24px; font-size: var(--type-small); line-height: var(--type-small-lh); background: var(--panel); }
 .cp-dec .mt-under.cd-under { margin-top: -4px; padding: 6px 11px 8px; border-radius: 0 0 var(--radius-btn) var(--radius-btn); }
-/* Needs you over the box, outlined red: its first row; "N more ›" shows the rest, scrolling inside past half the left. */
-/* Needs you (team_bar.js): one bar over the box, one ask at a time, always 68 high whatever the count. Line 1: the
-   label, "2 of 5 ‹ ›", All 5 ›, the keys (or the one-way sentence) at the right. Line 2: who, what, the command on one
-   line cut at its end, why dim and cut, its buttons. Its buttons are dimmed for the moment after the ask changed. */
-.cp-bar { flex: none; height: 68px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 5px; margin: 8px 12px; padding: 6px 8px 6px 14px; border-radius: var(--radius-card); box-shadow: inset 0 0 0 1.5px var(--deny); min-width: 0; container: cpbar / inline-size; }
-.cpb-1, .cpb-2 { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.cpb-1 { height: 18px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); padding-right: 4px; }
-.cpb-lab { font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--deny); }
-.cpb-n { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
-.cpb-step { width: 20px; height: 18px; border-radius: var(--radius-tag); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--type-small); line-height: 1; color: var(--ink); }
-.cpb-step:hover { background: var(--panel-2); }
-.cpb-all { font-size: var(--type-small); line-height: var(--type-small-lh); }
-.cpb-keys, .cpb-ow { flex: none; white-space: nowrap; font-size: var(--type-small); line-height: var(--type-small-lh); }
-.cpb-keys kbd { font-size: var(--type-label); line-height: var(--type-label-lh); padding: 1px 4px; }
-.cpb-ow { color: var(--deny); font-weight: 600; }
-.cpb-who { flex: none; font-size: var(--type-body); font-weight: 700; color: var(--ink); }
-button.cpb-who:hover { text-decoration: underline; text-underline-offset: 2px; }
-.cpb-words { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; text-align: left; font-size: var(--type-body); color: var(--ink); }
-.cpb-what { flex: none; font-weight: 600; white-space: nowrap; }
-.cpb-cmd { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; border-radius: var(--radius-qp); background: var(--slab); color: var(--on-slab); font: var(--type-small)/var(--type-small-lh) var(--mono); }
-.cpb-why { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
-.cpb-why code { font: var(--type-small)/var(--type-small-lh) var(--mono); }
-.cpb-tag { flex: none; padding: 0 7px; border-radius: var(--radius-pill); background: var(--deny); color: var(--white); font: 600 var(--type-label)/1.6 var(--mono); }
-.cpb-btns { flex: none; display: flex; align-items: center; gap: 6px; }
-.cpb-btns .btn { height: 30px; min-width: 64px; padding: 0 12px; font-size: var(--type-body); }
-.cpb-btns .btn.cpb-redir, .cpb-btns .mt-lk { min-width: 0; }
-.cp-bar.dead .cpb-btns { opacity: 0.55; pointer-events: none; }
-/* The lead's box while the lead itself asks: in place, at its height, greyed, the draft kept. With ↪'s chip: live,
-   the chip over it says what its words answer. */
-.cp-left .foot.held.cp-held { padding-top: 10px; border-top: 1px solid var(--line); }
-.cp-held .field { opacity: 0.7; }
-.cp-chipped { flex-direction: column; gap: 6px; }
-.cp-chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: var(--radius-pill); background: var(--sel); color: var(--on-sel); font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; }
-.cp-chip-x { width: 20px; height: 20px; border-radius: 50%; font-size: var(--type-body); line-height: 1; color: inherit; }
-.cp-chip-x:hover { background: color-mix(in srgb, var(--on-sel) 14%, transparent); }
-/* What the left shows in the chat's place (Needs you, a teammate): its head line, then its own scrolling body; the
-   bar and the box stay under it. */
-.active-pane.cp-alt { display: flex; flex-direction: column; min-height: 0; }
-.cp-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.cpv-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 8px 14px 4px; min-width: 0; }
-.cpv-back { flex: none; font-size: var(--type-body); font-weight: 600; color: var(--ink); }
-.cpv-back:hover { text-decoration: underline; text-underline-offset: 2px; }
-.cpv-sep { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
-.cpv-name { flex: none; font-size: var(--type-title); font-weight: 700; }
-/* A teammate's pill on the panel (the head's are on the lime): grey on panel-2 when nobody's move, dark at work, red
-   when it needs you; in both themes. */
-.cpv-head .cp-pill { background: var(--panel-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
-.cpv-head .cp-pill.run { background: var(--ink); color: var(--panel); box-shadow: none; }
-.cpv-head .cp-pill.need { background: var(--deny); color: var(--white); box-shadow: none; }
-.cpv-n { flex: none; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
-.cpv-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 14px 10px; }
-.cpn-row { outline: none; border-top: 1px solid var(--line); }
-.cpn-row:first-child { border-top: 0; }
-.cpn-row.act-card { max-height: none; overflow: visible; background: none; padding: 10px 0; }
-.cpn-row .mt-row { padding: 10px 0; }
-.cpn-row .mt-n, .cpn-row .mt-l { white-space: normal; overflow-wrap: anywhere; }
-.cpn-none { padding: 16px 0; color: var(--muted); }
 
-/* The list: The lead pinned, the add-on's band, the crew's line, then its cards scrolling inside, "N done ›" at their
-   end. Its own width decides how a card lays out its parts (a size container). */
-.cp-list { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 0; border-left: 1px solid var(--line); container: cpl / inline-size; position: relative; }
-/* The add-on's band, under The lead: never more than half the list, scrolling inside past that. A size container of
-   its own (cpband), so the add-on's rules lay the band out by its width, not the page's. */
-.cp-band { flex: 0 1 auto; min-height: 0; max-height: 50%; overflow-y: auto; overscroll-behavior: contain; margin: 4px -10px 0; container: cpband / inline-size; }
-.cp-lead { flex: none; display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: var(--radius-tray); font-size: var(--type-body); }
-.cp-lead.on { background: var(--sel); color: var(--on-sel); }
-.cp-lead b { font-weight: 700; }
-.cp-ld { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--type-small); line-height: var(--type-small-lh); color: color-mix(in srgb, currentColor 72%, transparent); }
-.cp-lr { flex: none; font-size: var(--type-label); line-height: var(--type-label-lh); color: color-mix(in srgb, currentColor 72%, transparent); font-variant-numeric: tabular-nums; }
-.cp-status { flex: none; display: flex; align-items: center; gap: 8px; padding: 9px 10px 3px; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
-.cp-status .mt-grp { flex: none; padding: 0; }
-.cp-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cp-q { color: var(--deny); font-weight: 700; }
-.cp-status .crew-menu { top: calc(100% + 6px); bottom: auto; }
-.cp-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 0 8px; }
-/* A member, one calm row of two lines, the list's full width, a thin line between rows (no box, no frame). Line 1: its
-   name, its stage in a word and its meter, how long, and its one action at the right; line 2: one sentence of what
-   matters now, red when it needs you. The row is the button that picks it (the left shows it whole). Lit as The
-   lead's row is; hovered on panel-2. */
-.cp-cards { display: flex; flex-direction: column; }
-.cp-card { position: relative; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; border-top: 1px solid var(--line); }
-.cp-cards > .cp-card:first-child { border-top-color: transparent; }
-.cp-card.past { opacity: 0.62; }
-.cp-row { display: block; width: 100%; padding: 11px 10px 12px; border-radius: 0; text-align: left; color: var(--ink); }
-.cp-row > span { display: block; }
-.cp-card:has(> .cp-row:hover) { background: var(--panel-2); }
-.cp-row .cp-l1 { display: flex; align-items: center; gap: 10px; }
-.cp-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--type-body); font-weight: 700; }
-.cp-row .cp-meter { margin-left: auto; flex: none; flex-direction: row-reverse; gap: 7px; }
-.cp-tm { flex: none; min-width: 26px; text-align: right; font-size: var(--type-label); line-height: var(--type-label-lh); color: var(--muted); font-variant-numeric: tabular-nums; }
-.cp-card.q .cp-ml { color: var(--deny); font-weight: 700; }
-.cp-row .cp-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 5px; font-size: var(--type-body); color: var(--muted); }
-.cp-row .cp-now.q { color: var(--deny); font-weight: 600; }
-.cp-row .cp-now code { font: var(--type-small)/var(--type-small-lh) var(--mono); }
-/* Its one action (Stop, Resume, Skip, Diff) at the right of line 1, beside the row's button, not in it. */
-.cp-act { display: flex; align-items: flex-start; gap: 10px; padding: 11px 10px 0 2px; font-size: var(--type-small); line-height: var(--type-small-lh); }
-.cp-act .mt-lk { padding: 0; height: 18px; line-height: 18px; font-size: var(--type-small); }
-.cp-act:empty { padding: 0; }
-.cp-card > .mt-under { grid-column: 1 / -1; }
-.cp-dim { color: var(--muted); }
-.cp-t { flex: none; width: 34px; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 400; }
-.cp-list .mt-under { margin: 0 8px 8px; padding: 6px 10px; border-radius: var(--radius-btn); background: var(--panel-2); }
-.cp-card.on .mt-under { background: var(--panel); }
-.cp-done > .mt-done-line { margin: 0; padding: 8px 10px; }
-.cp-done.open > .cp-cards > .cp-card:first-child { border-top-color: var(--line); }
-/* The meter: five small bars (working, checking, reviewed, fixing, committed), its stage in a word beside them. */
-.cp-meter { display: inline-flex; align-items: center; gap: 6px; }
-.cp-m { display: inline-flex; gap: 2px; }
-.cp-m b { width: 9px; height: 4px; border-radius: var(--radius-pill); background: var(--line); }
-.cp-m b.done { background: var(--muted); }
-.cp-m b.now { background: var(--ink); }
-.cp-m b.need { background: var(--deny); }
-.cp-ml { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
-/* A finding's kind as a small pill: should-fix (and worse) amber, the rest outlined. */
-.cp-f { display: inline-block; padding: 0 6px; margin-right: 4px; border-radius: var(--radius-pill); font: 600 var(--type-label)/1.5 var(--mono); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
-.cp-f.fix { background: var(--amber); color: var(--white); box-shadow: none; }
+/* A crew log line drawn big (team.js crewLogRow): who and what over why, its button at the end. */
 .cd-row.big { align-items: center; gap: 10px; padding: 8px 4px; border-radius: 0; }
 .cd-row.big + .cd-row.big, .cd-row.big + .cd-under + .cd-row.big { border-top: 1px solid var(--line); }
 .cd-main { flex: 1; min-width: 0; }
@@ -310,15 +142,6 @@ button.cpb-who:hover { text-decoration: underline; text-underline-offset: 2px; }
 .cd-sub .cd-why { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-tag { flex: none; padding: 0 7px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--line); font: 600 var(--type-label)/1.6 var(--mono); color: var(--ink); }
 .cd-back { flex: none; }
-/* A narrower page: the goal's boxes two by two. */
-@container cp (max-width: 1000px) {
-  .crew-page .crew-goal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-/* Too narrow for both side by side: the list under the left. */
-@container cp (max-width: 640px) {
-  .cp-body, .cp-body.mate { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
-  .cp-list { border-left: 0; border-top: 1px solid var(--line); }
-}
 
 /* An ask's title: "<lead> › <teammate>". On a card's top line the lead's name is as wide as its words (its usual
    minimum width would leave a second gap before the ›). */
@@ -359,105 +182,7 @@ button.cpb-who:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* A crew member's line in even-width digits, so the words after its time hold still as it changes (team.js mateLine). */
 .mt-line { font-variant-numeric: tabular-nums; }
 /* The crew's live dots stay still: only the notch's and the rail's dot blink (a pulse in a list pulls the eye). */
-.crew-tray .dot-live, .crew-page .dot-live, .tm-chips .dot-live { animation: none; }
-
-/* The lead's row is a button: a click picks the lead's chat. Off the chat, a dark dot when it said something since. */
-button.cp-lead { width: 100%; text-align: left; color: var(--ink); }
-button.cp-lead:not(.on):hover { background: var(--panel-2); }
-.cp-said { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
-.cp-lead.on .cp-said { background: var(--on-sel); }
-/* A teammate on the left (team_mate.js): one head line, what it was asked on one line, its files as chips, then the
-   reading area with its three tabs, the left's whole width. Its steps and review unfold under its card in the list. */
-.cpm-now { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--type-body); font-weight: 600; }
-.cpm-now.q { color: var(--deny); }
-.cpm-now code, .cpm-at code, .cpm-sw code { font: var(--type-small)/var(--type-small-lh) var(--mono); }
-.cpm-acts { flex: none; display: flex; align-items: center; gap: 14px; font-size: var(--type-body); }
-.cpm-acts .mt-lk { font-size: var(--type-body); }
-.cpm-asked { flex: none; display: flex; align-items: baseline; gap: 10px; padding: 2px 14px 8px; font-size: var(--type-body); min-width: 0; border-bottom: 1px solid var(--line); }
-.cpm-al, .cpm-pl { flex: none; font-size: var(--type-label); line-height: var(--type-label-lh); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.cpm-at { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-.cpm-size { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
-.cpm-part { display: flex; flex-direction: column; gap: 3px; }
-.cpm-pl { margin-bottom: 3px; }
-.cpm-st { display: flex; align-items: baseline; gap: 7px; min-width: 0; color: var(--muted); }
-.cpm-st .cp-t { width: 34px; }
-.cpm-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted); transform: translateY(-1px); }
-.cpm-st.now { color: var(--ink); font-weight: 600; }
-.cpm-st.now .cpm-dot { background: var(--ink); box-shadow: none; }
-.cpm-st.ask { color: var(--deny); font-weight: 600; }
-.cpm-st.ask .cpm-dot { background: var(--deny); box-shadow: none; }
-.cpm-sw { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cpm-fl { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
-.cpm-fl > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Its files as chips over the reading area: a name and +/−, outlined; the one whose diff shows dark. Many wrap, and
-   past three lines they scroll inside. */
-.cpm-chips { flex: none; display: flex; flex-wrap: wrap; gap: 6px; max-height: 92px; overflow-y: auto; padding: 10px 14px 0; }
-.cpm-chip { display: inline-flex; align-items: baseline; gap: 7px; max-width: 100%; box-sizing: border-box; padding: 4px 10px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: var(--type-small)/1.4 var(--mono); }
-.cpm-chip:hover { background: var(--panel-2); }
-.cpm-chip.on { background: var(--ink); color: var(--panel); box-shadow: none; }
-.cpm-chip.on .cpm-n .add, .cpm-chip.on .cpm-n .del { color: var(--panel); }
-.cpm-fp { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cpm-n { flex: none; display: inline-flex; gap: 5px; font-variant-numeric: tabular-nums; }
-.cpm-n .add { color: var(--accent); font-weight: 600; }
-.cpm-n .del { color: var(--deny); font-weight: 600; }
-.cpm-read { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 8px 14px 0; }
-.cpm-tabs { flex: none; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); font-size: var(--type-body); }
-.cpm-tabs button { flex: none; white-space: nowrap; padding: 4px 0 7px; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.cpm-tabs button.on { color: var(--ink); border-bottom-color: var(--ink); }
-.cpm-lit { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-small)/var(--type-small-lh) var(--mono); color: var(--muted); }
-.cpm-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 10px 0 12px; font-size: var(--type-body); }
-.cpm-nodiff { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
-/* A file's diff in the reading area: one block, its lines on tints of --accent (added) and --deny (removed) over the
-   panel, so it reads in both themes; long lines scroll sideways inside it. Each line's old and new numbers (team_mate.js
-   crewDiffHtml: data-o, data-n, --ln their width) in a dim gutter that stays put as it scrolls, left out of a copy. */
-.cpm-diff { margin: 0; padding: 6px 0; border-radius: var(--radius-btn); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); font: var(--type-small)/1.6 var(--mono); color: var(--ink); overflow-x: auto; }
-.cpm-diff > span { display: block; padding: 0 12px 0 0; white-space: pre; min-width: max-content; background: var(--panel); }
-.cpm-diff > .add { background: var(--add-bg); color: var(--add-ink); }
-.cpm-diff > :is(.add, .del) .ln { color: inherit; }
-.cpm-diff > .del { background: var(--del-bg); color: var(--del-ink); }
-.cpm-diff > .h { padding-left: 12px; color: var(--muted); }
-.cpm-diff .ln { position: sticky; left: 0; display: inline-block; margin-right: 10px; background: inherit; color: var(--muted); font-style: normal; user-select: none; -webkit-user-select: none; }
-/* Each number an inline box of one width; the zero-width space keeps an empty one (an added line's old number) on the
-   line's baseline. */
-.cpm-diff .ln::before, .cpm-diff .ln::after { display: inline-block; width: calc(var(--ln, 3ch) + 10px); text-align: right; opacity: 0.75; }
-.cpm-diff .ln::before { content: attr(data-o) "\200B"; }
-.cpm-diff .ln::after { content: attr(data-n) "\200B"; }
-/* An ask out of view: a red chip pinned at the list's bottom edge (top when it's above). */
-.cp-jump { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 2; padding: 5px 13px; border-radius: var(--radius-pill); background: var(--deny); color: var(--white); font-size: var(--type-body); font-weight: 600; white-space: nowrap; box-shadow: 0 2px 10px color-mix(in srgb, var(--shade) 18%, transparent); }
-.cp-jump.up { bottom: auto; top: 120px; }
-.cp-jump[hidden] { display: none; }
-/* Narrow (SPEC §13). A teammate in a left under 600 wide: the size and the lit file's whole path give way (its chip
-   says which), and the tabs scroll sideways rather than wrap. */
-.cpm { container: cpm / inline-size; }
-@container cpm (max-width: 600px) {
-  .cpm-tabs { gap: 12px; overflow-x: auto; scrollbar-width: none; }
-  .cpm-lit, .cpm-size { display: none; }
-}
-/* Under the picked teammate's card (team_mate.js crewMateExp): its steps and what its review found, on panel-2 under
-   the lit row, in the ink of the page. */
-.cp-exp { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 12px; padding: 8px 12px 12px; border-top: 1px solid var(--line); background: var(--panel-2); color: var(--ink); font-size: var(--type-small); line-height: var(--type-small-lh); cursor: default; }
-.cp-card.on .cp-exp .mt-lk { color: var(--muted); }
-.cp-card.on .cp-exp .mt-lk:hover { color: var(--ink); }
-.cpm-more { align-self: flex-start; padding: 0 0 2px; font-size: var(--type-small); line-height: var(--type-small-lh); }
-/* The bar in a narrow left: one line each, what's left out first the keys (or the one-way sentence: its tag stays),
-   then the reason and the verb ("wants to run"), so the command keeps its room. */
-.cpb-1 > *, .cpb-2 > * { white-space: nowrap; }
-@container cpbar (max-width: 480px) {
-  .cpb-keys, .cpb-ow, .cpb-why, .cpb-what { display: none; }
-  .cpb-btns .btn { min-width: 0; padding: 0 10px; }
-}
-/* The add-on's page on the left (core/addon.js addOn.crewPageLeft), in the chat's place, scrolling inside itself; a record's
-   left has nothing else. */
-.cp-addon-left { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.cpm .mt-under { margin: 0 14px 8px; padding: 6px 10px; border-radius: var(--radius-btn); background: var(--panel-2); }
-.cpm-fl .cp-f { flex: none; white-space: nowrap; }
-/* The picked teammate's row is lit as The lead's is: every word and its meter in --on-sel; "needs you" a red pill. */
-.cp-card.on, .cp-card.on:has(> .cp-row:hover) { background: var(--sel); }
-.cp-card.on, .cp-card.on .cp-row, .cp-card.on .cp-ml, .cp-card.on .cp-tm, .cp-card.on .cp-now, .cp-card.on .mt-lk { color: var(--on-sel); }
-.cp-card.on .cp-m b { background: color-mix(in srgb, var(--on-sel) 22%, transparent); }
-.cp-card.on .cp-m b.done, .cp-card.on .cp-m b.now { background: var(--on-sel); }
-.cp-card.on.q .cp-ml { padding: 0 7px; border-radius: var(--radius-pill); background: var(--deny); color: var(--white); }
-.cp-card.on .cp-now.q { color: var(--on-sel); }
+.crew-tray .dot-live, .tm-chips .dot-live { animation: none; }
 
 /* The lead's "Reviewing <name> in the background." in its chat (team.js reviewingLineHtml): one quiet line. */
 .cv-rv { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 2px 0; color: var(--muted); font-size: var(--type-body); }

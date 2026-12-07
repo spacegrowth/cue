@@ -184,7 +184,7 @@ function homeFocus() {
   });
 }
 // Focus let go to nothing (Tab past the last control, an element that blurs as it closes): home. Not by Esc, which
-// takes the cursor out of its box on purpose (on a crew page, a box with words in it): home again, it undid that Esc
+// takes the cursor out of its box on purpose: home again, it undid that Esc
 // whenever your last click was more than half a second before it.
 let escLetGo = false;
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { escLetGo = true; setTimeout(() => { escLetGo = false; }, 0); } }, true);
@@ -222,7 +222,7 @@ function grow(el) {
   // end in view (the conversation moves up with the box) instead of letting the box cover it.
   // The Desk lead's chat too: its box sits under it in the same card (#704).
   // An item's or a session's page on the Desk too: its box under its chat (#855).
-  const chat = el.closest(".active-pane, .crew-page")?.querySelector("[data-chat]") || el.closest(".dk2b-chat, .dkn-spm, .dk-right")?.querySelector(".dk-chat");
+  const chat = el.closest(".active-pane")?.querySelector("[data-chat]") || el.closest(".dk2b-chat, .dkn-spm, .dk-right")?.querySelector(".dk-chat");
   const pinned = boxAtEnd(chat);
   const top = el.scrollTop, atEnd = el.selectionEnd >= el.value.length;
   el.style.height = "auto";

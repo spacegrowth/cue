@@ -2,7 +2,7 @@
 // and Decisions, Desk home and the Desk switcher, + New, who runs the Desk, and Give to….
 import { test, expect, openDesk, deskPick } from "./cue.mjs";
 import { NOW } from "./clock.mjs";
-import { listOrder, openSessions, openMore, openDone, statusOf, backToLead, sinceOf } from "./desk.mjs";
+import { listOrder, openSessions, openMore, openDone, statusOf, backToLead, sinceOf, crewNotLead } from "./desk.mjs";
 
 test("the Desk is in the header after Board, and lists Waiting on you, then a group a holder", async ({ page, cue }) => {
   await cue.open("desk");
@@ -325,16 +325,12 @@ test("a lead opens with its crew; a crew member with where it is, and the box go
   // Its page took the Items list's place (#666): it names the item it's on, where the list's lit row did.
   await expect(crew.locator(".dkh-m")).toContainText("Search stays centred in the header");
   await expect(crew.locator('[data-mt-act="stop"]')).toBeVisible();
-  // Its page is its chat (#689): what web-lead asked it first; with no answer yet, none shown. Open its session waits
-  // behind ⋯ and a click outside closes it.
+  // Its page is its chat (#689): what web-lead asked it first; with no answer yet, none shown. This page is its only
+  // page: no ⋯ to the old full-window crew screen (#1477).
   await expect(crew.locator(".dk-crewpg .ag-ask")).toContainText("web-lead asked it");
   await expect(crew.locator(".dk-crewpg .ag-ask")).toContainText("Keep the search field centred unless it would cover a button.");
   await expect(crew.locator(".dk-crewpg .bg-view-reply:not(.ag-ask)")).toHaveCount(0);
-  await expect(crew.locator("[data-desk-crew-open]")).toHaveCount(0);
-  await crew.locator("[data-desk-crew-more]").click();
-  await expect(crew.locator('[data-desk-crew-open="id-search"]')).toBeVisible();
-  await crew.locator(".dkh-n").click();
-  await expect(crew.locator("[data-desk-crew-open]")).toHaveCount(0);
+  await expect(crew.locator(".dkn-chead button[aria-label='More']")).toHaveCount(0);
   // What it changed, in its Files tab.
   await crew.locator('[data-desk-c-stab="files"]').click();
   await expect(crew.locator(".dk-pfiles .ib-file code")).toHaveText(["ui/header.js", "ui/styles/header.css"]);
@@ -863,29 +859,29 @@ test("the Desk's name renames from its Sessions head", async ({ page, cue }) => 
   await expect(page.locator(".dk-sh b")).toHaveText("Cue app");
 });
 
-test("a crew member's session opens its lead's crew page on the Desk; Esc and ‹ Back to the Desk come back", async ({ page, cue }) => {
+test("a crew member opens on its own page in the Desk, from its lead's page or from the sessions list, never the old crew screen (#1477)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  const toCrewPage = async () => {
-    await page.evaluate(() => deskShow({ kind: "holder", sid: "lead" }));
-    await page.locator('.dk-right [data-desk-crew="id-search"]').click();
-    await page.locator(".dk-right [data-desk-crew-more]").click();
-    await page.locator('.dk-right [data-desk-crew-open="id-search"]').click();
-    await expect(page.locator(".crew-page")).toBeVisible();
-    await expect(page.locator(".crew-page .cp-back")).toHaveText("‹ Back to the Desk");
+  const crewPg = page.locator('.dk-right .dkn-crew[data-desk-page="crew"]');
+  const inDesk = async () => {
+    await expect(crewPg.locator(".dkh-n")).toHaveText("search-centre");
+    await expect(page.locator(".dk-board")).toBeVisible();
     await expect(page.locator('.switch-view [data-view="desk"]')).toHaveClass(/\bon\b/);
+    await expect(page.locator(".crew-page")).toHaveCount(0);
+    await expect(page.locator(".dkn-chead button[aria-label='More'], [data-desk-crew-open]")).toHaveCount(0);
   };
-  await toCrewPage();
-  await page.locator(".crew-page .cp-back").click();
-  await expect(page.locator(".crew-page")).toHaveCount(0);
-  await expect(page.locator(".dk-board")).toBeVisible();
-  // Esc: the page's own steps first (the member back to its lead), then out to the Desk.
-  await toCrewPage();
-  await page.locator("body").press("Escape");
-  await expect(page.locator(".crew-page")).toBeVisible();
-  await page.locator("body").press("Escape");
-  await expect(page.locator(".crew-page")).toHaveCount(0);
-  await expect(page.locator(".dk-board")).toBeVisible();
+  // From its lead's page: the crew list under the lead.
+  await page.evaluate(() => deskShow({ kind: "holder", sid: "lead" }));
+  await page.locator('.dk-right .dk-pg [data-desk-crew="id-search"]').click();
+  await inDesk();
+  await page.locator(".dk-right .dk-back").click();
+  await expect(page.locator(".dk-right .dk-pg .dkh-n")).toHaveText("web-lead");
+  // From All sessions: its row under its lead; ‹ All sessions goes back there.
+  await crewNotLead(cue);
+  await openSessions(page);
+  await page.locator('.dk-sessions [data-desk-crew="id-search"]').click();
+  await inDesk();
+  await expect(crewPg.locator(".dk-back")).toHaveText("‹ All sessions");
 });
 
 test("what's open on the right, and Change, close when the header picks another project", async ({ page, cue }) => {

@@ -65,17 +65,6 @@ const SCREENS = {
   // A one-way decision that waits for you, on the ask card at the chat's end; Change on the other, its box typed in.
   "loops-decide": { scenario: "board-waiting", flags: "runs=decide", setup: (p) => pick(p, "r1"), done: (p) => p.locator(`${END} .dk-ask .qtext`).waitFor() },
   "loops-decide-change": { scenario: "board-waiting", flags: "runs=decide", setup: async (p) => { await pick(p, "r2"); await p.locator(`${END} .dk-ask [data-lp-change]`).click(); await p.locator("#lp-change").fill("leave them; add a new migration"); }, done: (p) => p.locator(`${END} .dk-ask .lp-change`).waitFor() },
-  // A lead's crew page (Cue's team_page.js) with Loops in it (a plain crew has no When switch: ⋯ → Make this a loop…
-  // makes its task a loop; loops-crew-page.spec.mjs checks it stays out): a loop's lead with its run on top,
-  // its band and its decisions; the same run stopped on a push in Needs you; its loop picked in Loops (its crew, under Rules since #952).
-  "crew-page-loop": { scenario: "world-team", flags: "runs=crew", viewport: { width: 1280, height: 1240 }, setup: (p) => p.evaluate(() => addOn.openCrewPage("lead")), done: async (p) => { await p.locator(".crew-page .lp-band .lb-m.this").waitFor(); await expect(p.locator(".cp-head .cp-name")).toHaveText("Team view"); } },
-  // Its block in the list (SPEC v5 §8): mid-run at the window's own size, open and folded; The loop page with a rule
-  // being edited, and a round's page, on the left (in the block's place in a window with no left page of Loops).
-  "crew-page-band": { scenario: "world-team", flags: "runs=crew", setup: (p) => p.evaluate(() => addOn.openCrewPage("lead")), done: (p) => p.locator(".crew-page .lp-band .lb-m.this").waitFor() },
-  "crew-page-band-folded": { scenario: "world-team", flags: "runs=crew", setup: async (p) => { await p.evaluate(() => addOn.openCrewPage("lead")); await p.locator('[data-lp-fold="lcrew"]').click(); }, done: (p) => p.locator(".crew-page .lp-band.folded").waitFor() },
-  "crew-page-loop-page": { scenario: "world-team", flags: "runs=crewdone", viewport: { width: 1280, height: 1000 }, setup: async (p) => { await p.evaluate(() => addOn.openCrewPage("lead")); await p.locator('.lp-goal [data-lp-page="rules"]').click(); await p.locator('[data-lp-rule="lcrew|asks"]').click(); }, done: (p) => p.locator(".lpg [data-lp-rule-text]").waitFor() },
-  "crew-page-round": { scenario: "world-team", flags: "runs=crew", setup: async (p) => { await p.evaluate(() => addOn.openCrewPage("lead")); await p.locator('.lp-band [data-lp-round="1"]').click(); }, done: (p) => p.locator(".lpg .lp-out").waitFor() },
-  "crew-page-loop-decide": { scenario: "world-team", flags: "runs=crewdecide", viewport: { width: 1280, height: 1240 }, setup: async (p) => { await p.evaluate(() => addOn.openCrewPage("lead")); await p.locator(".cp-bar .cpb-all").click(); }, done: async (p) => { await p.locator('.cpn-row [data-lp-decide="approve"]').waitFor(); await expect(p.locator(".cp-head .cp-name")).toHaveText("Team view"); } },
   "loops-open-crew": { scenario: "world-team", flags: "runs=crew", setup: async (p) => { await pick(p, "lcrew", "rules"); await p.locator(".lpv-right .lpv-rh", { hasText: "Crew" }).evaluate((h) => h.scrollIntoView({ block: "start" })); }, done: (p) => p.locator(".lpv-right .lpv-sec", { has: p.locator(".lpv-rh", { hasText: "Crew" }) }).locator(".lpv-rl").nth(1).waitFor() },
   // Loops like the new Desk (#739): a laptop's window and the smallest, light and dark (both the Desk's strip of dots on
   // the left since #952 moved it up to under 1500px); a loop that waits on you picked, its ask at its chat's end.
@@ -90,7 +79,7 @@ for (const [name, s] of Object.entries(SCREENS)) {
     if (s.viewport) await page.setViewportSize(s.viewport);
     await cue.open(s.scenario, { flags: s.flags, frozen: true });
     // No caret from the start, as Cue's screens.spec.mjs: a box focused just before the shot can keep the caret it
-    // painted, even under the screenshot's own caret: "hide" (seen on crew-page-loop's box in some runs).
+    // painted, even under the screenshot's own caret: "hide".
     await page.addStyleTag({ content: "*, *::before, *::after { caret-color: transparent !important; }" });
     await s.setup?.(page);
     await s.done(page);

@@ -121,11 +121,9 @@ function deskCCrewStatus(t, working, asks, word) {
   if (working) return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">${esc(t.step || "Working")}</span>${when}</div>`;
   return `<div class="mg-status cv-status"><span class="cv-what">${esc(word)}${t.step ? ` · ${esc(t.step)}` : ""}</span>${when}</div>`;
 }
-/** The crew member whose ⋯ menu is open on its page ("lead|agent"), so a redraw while it works keeps it open. */
-let deskCrewMenu = "";
 /** A crew member: its whole chat (#689), the same as the board's view of it (chat/helpers.js agentChatHtml), and
- *  under it what it changed so far, with its Diff. Stop it and ⋯ (Open its session) in the panel. No box of its own:
- *  the box goes to its lead. */
+ *  under it what it changed so far, with its Diff. Stop it by its name; this page is its only page (#1477: no ⋯ menu
+ *  to the old full-window crew screen). No box of its own: the box goes to its lead. */
 function deskCrewPane(lead, agent, d, foot = "") {
   const t = deskMate(lead, agent);
   const leadName = deskHolderName(lead), skey = `crew:${esc(lead)}:${esc(agent)}`;
@@ -136,14 +134,11 @@ function deskCrewPane(lead, agent, d, foot = "") {
   const asks = mateNeeds(lead, t);
   const [dot, word] = asks ? ["ask", "Waiting on you"] : working ? ["work", "Working"] : [t.state === "done" ? "done" : "stop", t.state ? t.state[0].toUpperCase() + t.state.slice(1) : "Stopped"];
   const say = asks ? "Stopped to ask you something." : t.step ? crewCode(crewStepCode(t.step)) : mateLine(t);
-  const mk = `${lead}|${key}`, menuOpen = deskCrewMenu === mk;
-  const more = `<span class="dk-cmore"><button class="btn small" data-desk-crew-more="${esc(mk)}" aria-expanded="${menuOpen}" aria-label="More">⋯</button>`
-    + (menuOpen ? `<span class="dk-cmenu" role="menu"><button role="menuitem" data-desk-crew-open="${esc(key)}" data-lead="${esc(lead)}">Open its session</button></span>` : "") + `</span>`;
   const leadBtn = deskChatLink(lead, leadName, d);
   const who = deskPsec("Who", deskPwho("Lead", leadBtn) + deskPwho("On", it ? deskItemLink(it) : ""));
   // Its chat, as the board shows it from its crew row's Its steps (chat/helpers.js agentChatHtml): what the lead asked
   // it, its messages, its steps folded a run at a time, its answer at the end. From the lead's feed when it has it
-  // (or the lead's earlier ones), else what Cue keeps of it (team_mate.js crewMateSteps).
+  // (or the lead's earlier ones), else what Cue keeps of it (chat/helpers.js crewMateSteps).
   const h = t.agent_id ? helpersOf(lead).find((x) => x.id === t.agent_id) || bgFull(lead, t.agent_id) : null;
   const chat = agentChatHtml(lead, h, { ask: (t.asked || t.what || "").trim(), by: leadName, answer: crewLastWords(t), name: t.name || "", askAt: t.started_ms || 0, answerAt: t.ended_ms || 0, steps: h ? [] : crewMateSteps(lead, t), key, ...(h ? {} : { done: !["working", "queued", "reviewing"].includes(t.state) }) });
   // Under it, what it changed so far, with its Diff.
@@ -154,6 +149,6 @@ function deskCrewPane(lead, agent, d, foot = "") {
   // .ag-tabbed (chat/helpers.js): its bullets' red "N failed" opens its Scripts tab (#1149).
   const main = `<div class="dk-pane dk-crewpg ag-tabbed" data-ag-key="${esc(`crew:${lead}:${key}`)}" data-scroll-key="${skey}" data-bg-scroll="${skey}">${chat}${deskCCrewStatus(t, working, asks, word)}</div>`;
   const back = deskOpen?.kind === "crew" && deskOpen.from?.kind === "sessions" ? `<button class="dk-back" data-desk-chat-back>‹ All sessions</button>` : deskBack(leadName, lead);
-  // The new layout: no panel. Its name and where it stands over Chat · Activity · Decisions · Files tabs, Stop it and ⋯ by its name.
-  return deskCCrewPage({ lead, key, t, it, leadName, back, word, dot, acts: `${stop}${more}`, h, main, files: deskCrewFilesFor(lead, t), d, foot });
+  // The new layout: no panel. Its name and where it stands over Chat · Activity · Decisions · Files tabs, Stop it by its name.
+  return deskCCrewPage({ lead, key, t, it, leadName, back, word, dot, acts: stop, h, main, files: deskCrewFilesFor(lead, t), d, foot });
 }

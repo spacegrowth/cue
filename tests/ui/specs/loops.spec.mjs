@@ -235,7 +235,6 @@ test("Start runs the loop and opens it in Loops, picked, on its run; Delete, on 
   await expect(page.locator(".lpv-left .dk-gh")).toHaveText(["Running 1", "Not run 1"]);
   await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", "l2");
   await expect(page.locator(".lpv-left .dk-sub")).toHaveText("2 loops · 1 running");
-  await expect(page.locator(".crew-page")).toHaveCount(0);
   // Delete l1, from its Rules.
   await rowOf(page, "l1").click();
   await tab(page, "rules");
@@ -265,7 +264,6 @@ test("Start, then its session reaches the window: Loops stays, and the right pan
   await expect(pageOf(page)).toHaveAttribute("data-run", run.id);
   await expect(page.locator(".lpv-mid .lpv-dkh")).not.toContainText("Open its session");
   await expect(page.locator(".lpv-mid [data-lp-chat]")).toHaveCount(0);
-  await expect(page.locator(".crew-page")).toHaveCount(0);
   await expect(page.locator(".switch-view button.on")).toHaveText(/^Loops/);
 });
 
@@ -522,7 +520,6 @@ test("loops sit in the Board's folded Loops drawer, never as cards in Newest fir
   await expect(page.locator('[data-view="loops"]')).toHaveClass(/\bon\b/);
   await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", "r2");
   await expect(pageOf(page)).toHaveAttribute("data-run", "r2");
-  await expect(page.locator(".crew-page")).toHaveCount(0);
 });
 
 test("the Loops drawer lists the five latest loops and N more; their order holds while it stays open, afresh once folded (#1113)", async ({ cue, page }) => {
@@ -936,7 +933,6 @@ test("the lead's chat shows its loop's record card, with the same actions; Open 
   await expect(page.locator(".lpv-row.on")).toHaveAttribute("data-lp-sel", "r1");
   await expect(pageOf(page)).toHaveAttribute("data-run", "r1");
   await expect(nameOf(page)).toHaveText("Make the parser tests pass");
-  await expect(page.locator(".crew-page")).toHaveCount(0);
 });
 
 test("a running loop's decisions are on its Rounds tab, and Undo this waits for the next round", async ({ cue, page }) => {

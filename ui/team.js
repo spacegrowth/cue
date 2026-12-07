@@ -271,8 +271,7 @@ const CREW_CHECKING = /^Running\b.*\b(test|tests|check|lint|clippy|tsc|build|pyt
 /** A member's state as every crew surface says it, the one place it's decided: its `word` (working, checking,
  *  fixing, queued, reviewing, reviewed, committed, set aside, stopped, done; needs you over any of them), its colour
  *  `look` ("need": red, yours now; "now": dark, at work; "done": grey, nobody's) and its mark, the stage `at` its
- *  meter stands at (CREW_STAGES). The crew's page draws its meters and cards from it, the tray and chips their
- *  "needs you". */
+ *  meter stands at (CREW_STAGES). The tray and chips take their "needs you" from it. */
 function crewMark(sid, t) {
   let at = 0, look = "done", word = { aside: "set aside", stopped: "stopped", committed: "committed", reviewed: "reviewed", queued: "queued", reviewing: "reviewing" }[t.state] || "done";
   if (t.state === "working") {
@@ -297,7 +296,7 @@ function crewGroups(sid) {
 const crewHandles = (sid) => (typeof crewCommit === "function" ? crewCommit(sid) : "auto") !== "wait";
 /** Needs you: the members that wait on you, each its row with its buttons. Handle it: a reviewed member left to you
  *  (out of fix rounds, or its button refused) is among them; Ask me: every review waits under Ready instead, unless
- *  `ready` (the crew's page, which has no Ready) puts those here too. */
+ *  `ready` puts those here too. */
 function crewNeedRows(sid, groups, ready = crewHandles(sid)) {
   const list = ready ? groups.need.concat(groups.ready) : groups.need;
   const items = list.map((t) => mateNeeds(sid, t) ? mateNeedRow(sid, t) : mateReadyRow(sid, t));
@@ -399,7 +398,7 @@ const crewLogOpen = new Set();
 const crewBackAsked = new Set();
 /** A decision's words: plain, `code` in backticks as code. */
 const crewCode = (text) => esc(text).replace(/`([^`]+)`/g, "<code>$1</code>");
-/** The kinds of the crew's log that can be undone, each with what its line is called on the crew's page: a commit
+/** The kinds of the crew's log that can be undone, each with what its line is called in the lead's chat: a commit
  *  (a revert), a member set aside (brought back), the lead's judgment call (its `DECIDED:` line). The hub's
  *  sessions/crew_log.rs UNDO_KINDS says the same. Every other kind (a teammate started, a review, fixes sent, a hold)
  *  is activity: a quiet step, nothing to undo. */
@@ -411,7 +410,7 @@ function crewLogHtml(sid) {
   const log = (sessionOf(sid)?.crew_log || []).slice().reverse().sort((a, b) => (b.at_ms || 0) - (a.at_ms || 0));
   return log.length ? `<div class="mt-grp">Decisions and steps · ${log.length}</div>${log.map((d) => crewLogRow(sid, d)).join("")}` : "";
 }
-/** One line of the crew's log, and what it opened under it. `big` (the crew's page, team_page.js): what it's
+/** One line of the crew's log, and what it opened under it. `big` (in the lead's chat, crewDecidedRows): what it's
  *  called (Decided, Committed…) or, for activity, a quiet step line; then what, who, why and when, its button
  *  outlined. */
 function crewLogRow(sid, d, big = false) {
@@ -448,29 +447,27 @@ const TRAY_LEAVES = 80;
  *  never so tall that the chat above it goes), the open menu under the name that opened it, and what just opened
  *  under a row scrolled into the body, its row with it. */
 function placeTeamRows() {
-  // The crew's page too (team_page.js): its parts scroll inside themselves, so only its menu is placed.
-  for (const tray of document.querySelectorAll(".crew-tray.open, .crew-page")) {
+  for (const tray of document.querySelectorAll(".crew-tray.open")) {
     const pane = tray.closest(".active-pane"), body = tray.querySelector(".crew-body");
     const head = tray.querySelector(".crew-head")?.offsetHeight || 0;
     // What's under the tray in the pane's flow: the box, or the ask's card.
     const under = [...(pane?.children || [])].filter((el) => el.compareDocumentPosition(tray) & Node.DOCUMENT_POSITION_PRECEDING && getComputedStyle(el).position !== "absolute").reduce((n, el) => n + el.offsetHeight, 0);
     if (pane && body) body.style.maxHeight = `${Math.max(60, Math.min(Math.max(120, Math.round(pane.clientHeight / 2) - head), pane.clientHeight - under - head - TRAY_LEAVES))}px`;
-    const menu = tray.querySelector(".mt-menu"), name = menu && [...tray.querySelectorAll(".crew-body [data-mt-more], .cp-body [data-mt-more]")].find((b) => b.dataset.mtMore === menu.dataset.mtMenu);
+    const menu = tray.querySelector(".mt-menu"), name = menu && [...tray.querySelectorAll(".crew-body [data-mt-more]")].find((b) => b.dataset.mtMore === menu.dataset.mtMenu);
     if (menu && name) {
       const t = tray.getBoundingClientRect(), r = name.getBoundingClientRect();
       menu.style.left = `${Math.round(r.left - t.left)}px`;
       menu.style.top = `${Math.round(r.bottom - t.top + 4)}px`;
     }
   }
-  const show = mateShow && [...document.querySelectorAll(".crew-body [data-mt-for], .cp-body [data-mt-for], .ag-w [data-mt-for]")].filter((e) => e.dataset.mtFor === mateShow);
+  const show = mateShow && [...document.querySelectorAll(".crew-body [data-mt-for], .ag-w [data-mt-for]")].filter((e) => e.dataset.mtFor === mateShow);
   mateShow = null;
   if (!show?.length) return;
-  // The drawer and the crew's page can both be open: what opened scrolls in the box it opened in (the first): on the
-  // page, its list's, its chat's or Needs you's.
-  const box = show[0].closest(".crew-body, .cp-scroll, [data-chat], .cp-nrows, .bg-rows"), row = show[0].closest(".mt-row, .cp-card") || (show[0].matches(".mt-under") && show[0].previousElementSibling) || show[0], last = show.filter((e) => box?.contains(e)).at(-1);
+  // What opened scrolls in the box it opened in: the drawer's, the chat's or the agents list's.
+  const box = show[0].closest(".crew-body, [data-chat], .bg-rows"), row = show[0].closest(".mt-row") || (show[0].matches(".mt-under") && show[0].previousElementSibling) || show[0], last = show.filter((e) => box?.contains(e)).at(-1);
   if (!box) return;
-  // The chat and Needs you: the browser places it, just enough.
-  if (!box.matches(".crew-body, .cp-scroll")) return last.scrollIntoView({ block: "nearest" });
+  // The chat: the browser places it, just enough.
+  if (!box.matches(".crew-body")) return last.scrollIntoView({ block: "nearest" });
   const top = row.offsetTop - box.offsetTop, bottom = last.offsetTop - box.offsetTop + last.offsetHeight;
   if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = Math.min(top, bottom - box.clientHeight);
 }
@@ -635,7 +632,7 @@ const mateOfAsk = (it) => it?.agent_id ? (sessionOf(it.session_id)?.team || []).
 const mateTitle = (it) => { const n = mateOfAsk(it); return n ? `<span class="mt-of">› <b>${esc(n)}</b></span>` : ""; };
 
 /** Diff: teammate `agent`'s changes so far over the page (diff_overlay.js), wherever its Diff was pressed (a Board
- *  card, its row, a crew page, the Desk), as every Diff in Cue opens; you stay where you were. Without its scratch files
+ *  card, its row, the Desk), as every Diff in Cue opens; you stay where you were. Without its scratch files
  *  and installed packages, as its row lists them (desk/files.js deskMateShown). */
 async function mateDiff(sid, agent) {
   const t = (sessionOf(sid)?.team || []).find((x) => (x.agent_id || x.call) === agent) || {};
@@ -675,8 +672,6 @@ if (typeof document !== "undefined") {
     const t = e.target;
     // The mode on the tray's line is team_send.js's: it doesn't open or close the tray.
     if (t.closest?.(".crew-pick")) return;
-    // Open full › on the tray's line is team_page.js's: it doesn't open or close the tray.
-    if (t.closest?.("[data-cp-open]")) return;
     // A decision line opens in place (its own button, Undo this, is clicks_chat.js's).
     const log = !t.closest?.("button, a, .cd-under") && t.closest?.("[data-crew-log]");
     if (log) {

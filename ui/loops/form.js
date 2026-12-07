@@ -78,7 +78,6 @@ async function lpStart(id, chosen = "") {
     lpNoFolder = null;
     toast("Started the loop");
     loopsRead();
-    // Its page: the crew page of its lead, or its record until the window knows that session.
     return lpGoto(run.id);
   } catch (e) {
     // No folder found for it on this Mac: its row asks for one (Choose folder…) instead of a toast.
@@ -275,15 +274,13 @@ function lpOpenLine(key) {
   const e = lpEntries().find((x) => x.key === key);
   if (!e) return;
   if (e.r) return lpGoto(e.r.id);
-  addOn.closeCrewPage?.(); lp = null; view = "loops"; lpPick(e.key); renderMain();
+  lp = null; view = "loops"; lpPick(e.key); renderMain();
 }
 
 /** The loop's record card in a chat (the Loops canvas, row F): the run this session leads, under way or waiting on
  *  you, drawn at the top of its chat. A run started from a draft in this chat stays in that draft's card instead (one
  *  card, never two). */
-function lpChatCard(sid, { crew = false } = {}) {
-  // On its crew page the head has the run's name, word and buttons already.
-  if (crew) return "";
+function lpChatCard(sid) {
   const r = (loopRuns || []).find((x) => x.session_id === sid && (lpLive(x) || lpNeeds(x)));
   if (!r) return "";
   if (loopsList === null) loopsRead();
@@ -392,9 +389,8 @@ function lpGoto(id) {
   if (!r) return;
   // The saved loops not read yet (Loops not visited: a notification, #317): picked once they are, by its loop's key, or
   // the pick would go by the run's own key and drop when the list comes.
-  if (loopsList === null) { loopsRead(); lpGotoAfterRead = id; view = "loops"; addOn.closeCrewPage?.(); return renderMain(); }
+  if (loopsList === null) { loopsRead(); lpGotoAfterRead = id; view = "loops"; return renderMain(); }
   const e = lpEntries().find((x) => x.runs.some((y) => y.id === id));
-  addOn.closeCrewPage?.();
   lp = null; view = "loops";
   lpPick(e?.key || r.id);
   if (e && e.r?.id !== id) { lpRunPick = id; lpTab = "rounds"; }
@@ -510,7 +506,7 @@ function lpDraftSteps(d) {
 const lpDraftDecide = (v) => ({ "one-way": "oneway", oneway: "oneway", every: "every", none: "none" })[v] || "oneway";
 const lpNum = (v, dflt) => (Number(v) > 0 ? Number(v) : dflt);
 
-/** A draft's schedule as a loop keeps it ({ every, at_min, day }), when it asks to repeat (the crew page's When);
+/** A draft's schedule as a loop keeps it ({ every, at_min, day }), when it asks to repeat;
  *  null: it runs once. */
 function lpDraftSchedule(x) {
   const every = x.schedule?.every;

@@ -44,8 +44,6 @@ vm.runInContext(askLines.replace(/^(const|let) /gm, "var "), ctx);
 // The real crewLastWords (chat/helpers.js, #1149): what a crew member said last, never Claude Code's "report was delivered" line.
 vm.runInContext(/^const crewLastWords = [^\n]*$/m.exec(fs.readFileSync(__dirname + "/../ui/chat/helpers.js", "utf8"))[0].replace(/^const /, "var "), ctx);
 vm.runInContext(fs.readFileSync(__dirname + "/../ui/team.js", "utf8").replace(/^(const|let) /gm, "var "), ctx);
-vm.runInContext(fs.readFileSync(__dirname + "/../ui/team_page.js", "utf8").replace(/^(const|let) /gm, "var "), ctx);
-vm.runInContext(fs.readFileSync(__dirname + "/../ui/team_bar.js", "utf8").replace(/^(const|let) /gm, "var "), ctx);
 vm.runInContext(fs.readFileSync(__dirname + "/../ui/agents.js", "utf8").replace(/^(const|let) /gm, "var "), ctx);
 ctx.bgIcon = () => "<i></i>";
 ctx.isBash = () => true;
@@ -241,7 +239,7 @@ const statesIn = (sid) => Object.fromEntries(ctx.crewAgentsOf(sid, []).map((x) =
     { id: "d4-0", at_ms: NOW - 2 * M, who: "keys", kind: "hold", what: "Held until auth lands", why: "", one_way: false, sha: "", back: "asked" },
     { id: "d5-0", at_ms: NOW - 20 * M, who: "lead", kind: "decided", what: "Kept per-key limits over per-IP", why: "keys are what the docs promise", one_way: false, sha: "", back: "" },
   ] };
-  // The goal (on the crew's page, team_page.js) and the decisions and steps (crewLogHtml); each member's row in the list.
+  // The goal (on the crew's tray) and the decisions and steps (crewLogHtml); each member's row in the list.
   const tray = () => ctx.crewGoalHtml("H", ctx.crewHandles("H")) + ctx.crewLogHtml("H");
   let d = tray();
   const rows = () => ctx.crewAgentsOf("H", []).map((x) => ctx.crewRow("H", x)).join("");
@@ -259,7 +257,7 @@ const statesIn = (sid) => Object.fromEntries(ctx.crewAgentsOf(sid, []).map((x) =
   assert.match(d, /<div class="cd-row  step  "[^>]*><b class="cd-who">lead<\/b><span class="cd-what">Split the job into 3: auth, docs, keys<\/span><span class="cd-at">40m<\/span><\/div>/, "a teammate started: a step");
   assert.match(d, /<div class="cd-row  kinded  "[^>]*><b class="cd-who">lead<\/b><span class="cd-what">Kept per-key limits over per-IP <span class="cd-why">· keys are what the docs promise<\/span><\/span><span class="cd-at">20m<\/span><button class="mt-lk" data-act="crew-back" data-sid="H" data-id="d5-0">Undo this<\/button>/, "a judgment call: Undo this");
   assert.equal((d.match(/data-act="crew-back"/g) || []).length, 3, "Undo only on the commit, the merge and the call");
-  // On the crew's page: what can be undone is a card saying what it is; activity a quiet line.
+  // In the lead's chat (big): what can be undone is a card saying what it is; activity a quiet line.
   const big = (id) => ctx.crewLogRow("H", world.sessions.H.crew_log.find((x) => x.id === id), true);
   assert.match(big("d5-0"), /^<div class="cd-row big kinded  "[^>]*><span class="cd-kind">Decided<\/span><div class="cd-main"><div class="cd-what">Kept per-key limits over per-IP<\/div><div class="cd-sub"><span class="cd-tag">lead<\/span><span class="cd-why">keys are what the docs promise · 20m<\/span><\/div><\/div><button class="btn small cd-back"[^>]*>Undo this<\/button><\/div>$/);
   assert.match(big("d2-0"), /<span class="cd-kind">Committed<\/span>.*>Undo this<\/button>/);
@@ -284,114 +282,4 @@ const statesIn = (sid) => Object.fromEntries(ctx.crewAgentsOf(sid, []).map((x) =
   assert.match(d, /Decisions and steps · 5/);
   delete world.commit;
   delete world.sessions.H;
-}
-
-// ---- the crew's page: what a lane says a member does now, and its meter (team_page.js crewNow) ----
-{
-  world.sessions.N = { session_id: "N", team: [
-    mate("auth", "working", { step: "Running: npm run migrate", step_ms: NOW - 2 * M }),
-    mate("api", "working", { step: "Running: npm test -- keys", step_ms: NOW - 3 * M }),
-    mate("web", "working", { step: "Editing ui/keys/usage.tsx", step_ms: NOW - M }),
-    mate("docs", "working", { fix_rounds: 1, step: "Editing docs/limits.md", findings: ["1. docs/limits.md:12 — should-fix — Retry-After is in seconds, not ms", "2. docs/limits.md:30 — note — link the Keys page"] }),
-    mate("cli", "committed", { commit: "3f2a9c1e", recommendation: "commit", ended_ms: NOW - 6 * M }),
-    mate("hub", "reviewed", { findings: ["1. a.rs:1 — note — fine"], recommendation: "commit", files: ["a.rs"] }),
-    mate("quiet", "working", { step: "", step_ms: 0 }),
-    mate("gone", "done", { summary: "Wrote it; 3 tests pass" }),
-    mate("held", "done", { needs: "Its review didn't come back" }),
-  ], crew_log: [
-    { id: `d${NOW - 9 * M}-0`, at_ms: NOW - 6 * M, who: "cli", call: "call-cli", kind: "commit", what: "Reviewed: clean. Committed", head: "reviewed: clean", steps: ["committed `crew/cli`"] },
-    { id: `d${NOW - 5 * M}-0`, at_ms: NOW - 4 * M, who: "docs", call: "call-docs", kind: "fixes", what: "Reviewed: 1 should-fix, 1 note. Sent the fix back", head: "reviewed: 1 should-fix, 1 note", steps: ["sent back", "left the note as is"] },
-  ] };
-  world.items.push({ id: "q1", session_id: "N", kind: "permission", agent_id: "id-auth", cmd: "npm run migrate" });
-  ctx.verb = () => "wants to run";
-  const at = (n) => ctx.crewNow("N", world.sessions.N.team.find((t) => t.name === n));
-  const pick = (n) => { const x = at(n); return [x.now, x.sub, x.at, x.look, x.word]; };
-  assert.deepEqual(pick("auth"), ["Wants to run `npm run migrate`", "", 0, "need", "needs you"], "asks you: what it wants, red at its stage; no context the data doesn't have");
-  assert.equal(at("auth").ask, true);
-  world.sessions.N.team[0].step = "Running: npm test";
-  assert.equal(at("auth").sub, "Running `npm test`", "asks you while on another step: that step, in the same form as elsewhere");
-  world.sessions.N.team[0].step = "Running: npm run migrate";
-  assert.deepEqual(pick("api"), ["Running `npm test -- keys`", "on it since T3", 1, "now", "checking"], "a test run is checking");
-  assert.deepEqual(pick("web"), ["Editing `ui/keys/usage.tsx`", "on it since T1", 0, "now", "working"], "an edit is working");
-  const docs = at("docs");
-  assert.deepEqual([docs.now, docs.at, docs.word, docs.fix], ["Fixing what review found", 3, "fixing", ["should-fix", "docs/limits.md:12 — Retry-After is in seconds, not ms"]], "sent back: fixing its first should-fix");
-  assert.deepEqual(pick("cli"), ["Committed `crew/cli` 3f2a9c1", "review: clean · ended T6", 4, "done", "committed"], "committed: its branch from the log, its commit, when it ended");
-  assert.deepEqual(pick("hub"), ["Reviewed: 1 note", "waits for you", 2, "done", "reviewed"], "reviewed: what it found, who it waits on");
-  assert.deepEqual(pick("quiet"), ["Working", "", 0, "now", "working"], "no step yet: just working");
-  assert.deepEqual(pick("gone"), ["Done", "Wrote it; 3 tests pass", 0, "done", "done"], "done: its last words");
-  assert.deepEqual(pick("held"), ["Its review didn't come back", "", 0, "need", "needs you"], "needs you: what the hub says");
-  // The meter: stages before its own done, its own as it is.
-  assert.equal(ctx.crewMeter(docs), '<span class="cp-meter"><span class="cp-m" aria-hidden="true"><b class="done"></b><b class="done"></b><b class="done"></b><b class="now"></b><b class=""></b></span><span class="cp-ml">fixing</span></span>');
-  const t = world.sessions.N.team.find((m) => m.name === "docs");
-  // Its row in the page's list, two lines: its name, its stage in a word and meter, how long, its one action beside the
-  // row (mateOneAct: Stop at work, Resume first when stuck, Skip while its review waits); then one sentence of what
-  // matters now. The row is one button: it picks it (the left shows its brief, steps, review and files).
-  t.asked = "Document the limits"; t.files = ["docs/limits.md"];
-  const row = ctx.crewListRow("N", t), top = row.slice(0, row.indexOf("</button>"));
-  assert.doesNotMatch(row, /title=/, "no hover text");
-  assert.match(row, /^<div class="cp-card [^"]*" data-key="cpc:N\|id-docs"><button class="cp-row" data-key="cp:N\|id-docs" data-cp-mate="N\|id-docs" aria-pressed="false">/, "its row is the one button: it picks it");
-  assert.equal((top.match(/<button/g) || []).length, 1, "nothing else to press in it");
-  assert.match(row, /<span class="cp-l1"><span class="cp-nm">docs<\/span><span class="cp-meter">.*<span class="cp-ml">fixing<\/span><\/span><span class="cp-tm">9m<\/span><\/span><span class="cp-now ">Fixing what review found<\/span><\/button>/, "line 1: name, stage, time; line 2: what it's on");
-  assert.doesNotMatch(row, /Document the limits|cp-parts|limits\.md/, "its brief, steps, review and files are on its page, not its row");
-  assert.match(row, /<\/button><span class="cp-act"><button class="mt-lk " data-mt-act="stop" data-mt-sid="N" data-mt-agent="id-docs" >Stop<\/button><\/span><\/div>$/, "at work: Stop beside it");
-  assert.match(ctx.crewListRow("N", { ...t, quiet: "stuck" }), /data-mt-act="resume"[^>]*>Resume<\/button><button[^>]*data-mt-act="stop"/, "stuck: Resume, then Stop");
-  assert.match(ctx.crewListRow("N", { ...t, state: "queued" }), /<span class="cp-act"><button class="mt-lk" data-act="unqueue-review"[^>]*>Skip<\/button><\/span>/, "its review waiting: Skip");
-  assert.match(ctx.crewListRow("N", { ...t, state: "reviewed", fix_rounds: 0, findings: ["1. a.js:1 — should-fix — x"] }), /<span class="cp-now ">1 should-fix · [^<]+<\/span>/, "reviewed: what it found, who settles it");
-  assert.match(ctx.crewListRow("N", { ...t, state: "done", summary: "Limits documented" }), /<span class="cp-now ">Limits documented<\/span>/, "done: its last words");
-  assert.match(ctx.crewListRow("N", world.sessions.N.team[0]), /class="cp-card  q /, "one that asks you is marked to show red");
-  assert.match(ctx.crewListRow("N", world.sessions.N.team[0]), /<span class="cp-ml">needs you<\/span>/, "its word: needs you");
-  world.items = world.items.filter((i) => i.id !== "q1");
-  delete world.sessions.N;
-}
-
-// ---- the crew's page: the list in the crew's order, whatever each one's state; the finished ones folded at its end;
-// Needs you: one list of every ask, in the bar's order ----
-{
-  world.sessions.P = { session_id: "P", state: "working", since_ms: NOW - M, harness: "claude", team: [
-    mate("api", "working", { step: "Editing api.rs" }),
-    mate("web", "reviewed", { findings: [], recommendation: "commit" }),
-    mate("auth", "working", { step: "Editing auth.rs", needs: "Out of fix rounds" }),
-    mate("docs", "committed", { ended_ms: NOW - 2 * M }),
-    mate("spike", "aside"),
-  ] };
-  const keys = () => [...ctx.crewRowsHtml("P").matchAll(/class="cp-row" data-key="cp:P\|id-(\w+)"/g)].map((m) => m[1]);
-  ctx.mateDoneOpen.delete("P");
-  assert.deepEqual(keys(), ["api", "web", "auth"], "the crew's own order: auth, which needs you, isn't pulled to the top");
-  assert.match(ctx.crewRowsHtml("P"), /data-mt-done="P" aria-expanded="false">2 done ›<\/button><\/div>$/, "committed and set aside folded into one line at the list's end");
-  ctx.mateDoneOpen.add("P");
-  assert.deepEqual(keys(), ["api", "web", "auth", "docs", "spike"], "unfolded: the finished ones under it, in their order");
-  assert.match(ctx.crewRowsHtml("P"), /class="cp-card past  "/, "dimmed");
-  ctx.mateDoneOpen.delete("P");
-  // A change of state moves nothing.
-  world.sessions.P.team[0].state = "reviewed";
-  assert.deepEqual(keys(), ["api", "web", "auth"], "a row never moves for its state");
-  // The list's line: what needs you first, in red; no time since it started.
-  assert.match(ctx.crewStatusLine("P", 2), /The crew · 5<\/span><span class="cp-count"><span class="cp-q">2 need you<\/span> · 1 working · 1 committed<\/span>/);
-  assert.doesNotMatch(ctx.crewStatusLine("P", 0), /need|since/);
-  // Needs you (team_bar.js): one list of every ask, the lead's own first, then one-way, then the oldest; an add-on's
-  // in the same shape, or (an older add-on) only its html, drawn whole on the Needs you page.
-  world.items = [
-    { id: "t1", kind: "permission", session_id: "P", agent_id: "id-api", cmd: "npm test", created_ms: NOW - 3 * M },
-    { id: "l1", kind: "permission", session_id: "P", agent_id: "", cmd: "git status", created_ms: NOW - 1 * M },
-    { id: "t2", kind: "permission", session_id: "P", agent_id: "id-web", cmd: "git push origin main", one_way: true, created_ms: NOW - 2 * M },
-  ];
-  ctx.addOn.crewPageNeeds = () => ({ items: [{ html: "<gate/>", at_ms: NOW - 10 * M }, { id: "g2", who: "loop", what: "waits before it acts", cmd: "deploy", buttons: "<b2/>", at_ms: NOW - 8 * M }], count: 2 });
-  const asks = ctx.crewAsks("P");
-  assert.deepEqual(asks.map((x) => x.key), ["a:l1", "a:t2", "x:0", "m:P|id-auth", "x:g2", "a:t1"], "the lead's own, one-way, then the oldest");
-  assert.deepEqual(asks.map((x) => x.who), ["The lead", "web", "", "auth", "loop", "api"]);
-  assert.equal(asks[1].one_way, true);
-  assert.doesNotMatch(asks[1].buttons, /data-bar-key/, "a one-way ask takes no key");
-  assert.match(asks[5].buttons, /data-bar-key="a"/, "Allow takes ⌘⇧A");
-  assert.match(asks[2].buttons, /data-cp-all/, "an older add-on's row: Open › to its whole row");
-  assert.equal(asks[3].what, "Out of fix rounds", "what the hub says it needs");
-  assert.equal(ctx.crewBarShown("P").x.key, "a:l1");
-  ctx.crewBarStep("P", 1);
-  assert.equal(ctx.crewBarShown("P").x.key, "a:t2");
-  world.items = world.items.filter((i) => i.id !== "l1");
-  assert.equal(ctx.crewBarShown("P").x.key, "a:t2", "an ask going doesn't swap the one shown");
-  world.items = world.items.filter((i) => i.id !== "t2");
-  assert.equal(ctx.crewBarShown("P").x.key, "x:0", "the shown one answered: the one after it takes its place");
-  world.items = [];
-  ctx.addOn.crewPageNeeds = undefined;
-  delete world.sessions.P;
 }

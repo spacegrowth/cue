@@ -1,6 +1,6 @@
 // Diffs are plain green and red (#647): added rows green, removed rows red, the same colours in light and dark, with
 // text that reads on them in both. Opened for real through a kept copy's Diff (the Files changed pop-up, which the
-// item page's Files tab opens too); the chat's edit steps, a teammate's Diff so far and an edit approval's preview
+// item page's Files tab opens too); the chat's edit steps and an edit approval's preview
 // are drawn beside it from their own markup, so every place a diff shows is held to the same colours.
 import { test, expect, openDesk } from "./cue.mjs";
 
@@ -13,12 +13,10 @@ const kept = (at) => ({ id: "k1", title: "Old idea, dropped", project: "cue", re
 const PLACES = [
   ["Files changed pop-up", ".dov .dov-lines .a", ".dov .dov-lines .d"],
   ["chat edit step", "#t647 .stx-diff .a", "#t647 .stx-diff .d"],
-  ["teammate's Diff so far", "#t647 .cpm-diff > .add", "#t647 .cpm-diff > .del"],
   ["edit approval", "#t647 .diff pre:not(.del)", "#t647 .diff .del"],
 ];
 const MARKUP = `<div id="t647">
   <div class="stx-diff mono"><div class="a"><i>+</i>new</div><div class="d"><i>-</i>old</div></div>
-  <pre class="cpm-diff"><span class="add"><i class="ln" data-o="" data-n="1"></i>new</span><span class="del"><i class="ln" data-o="1" data-n=""></i>old</span></pre>
   <div class="diff"><pre class="del">− old</pre><pre>+ new</pre></div></div>`;
 
 const rgb = (s) => s.match(/[\d.]+/g).slice(0, 3).map(Number);

@@ -68,16 +68,6 @@ test("Esc closes it and keeps what's typed; typing again opens it", async ({ pag
   await expect(rows(page).locator("b")).toHaveText(["@hub"]);
 });
 
-test("the crew page's box has it too", async ({ page }) => {
-  await page.evaluate(() => crewPageOpen("lead"));
-  const box = page.locator('.crew-page textarea[data-text="s:lead"]');
-  await box.click();
-  await box.pressSequentially("@sp");
-  await expect(rows(page).locator("b")).toHaveText(["@spike"]);
-  await box.press("Enter");
-  await expect(box).toHaveValue("@spike ");
-});
-
 test("a session with no crew: @ opens nothing", async ({ page }) => {
   await page.evaluate(() => { sessionOf("lead").team = []; });
   const box = leadBox(page);

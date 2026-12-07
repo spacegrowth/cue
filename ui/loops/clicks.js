@@ -1,56 +1,17 @@
 /** Loops: typing and clicking, the hooks into the window (addOn), a loop in its chat, and a loop from any session's box. */
-// Split from the old loops.js; loaded after loops/crew.js (index.html, mini.html).
+// Split from the old loops.js; loaded after loops/notes.js (index.html, mini.html).
 document.addEventListener("input", (e) => {
-  if (e.target.dataset?.lpRuleText && lpRuleEdit) {
-    lpRuleEdit.text = e.target.value;
-    // Its count, as typed (the box itself isn't drawn again).
-    const n = document.querySelector("[data-lp-rule-count]");
-    if (n) n.textContent = `${e.target.value.length} of ${LP_RULE_MAX}`;
-  } else if (e.target.dataset?.lpNoteText && lpNoteEdit) lpNoteEdit.text = e.target.value;
+  if (e.target.dataset?.lpNoteText && lpNoteEdit) lpNoteEdit.text = e.target.value;
 });
-// In a note's box Enter keeps it; Esc in a note's or a rule's box leaves the edit, its words dropped (as Cancel).
+// In a note's box Enter keeps it; Esc leaves the edit, its words dropped (as Cancel).
 document.addEventListener("keydown", (e) => {
-  const note = e.target.dataset?.lpNoteText, rule = e.target.dataset?.lpRuleText;
-  if ((!note && !rule) || e.isComposing) return;
-  if (note && e.key === "Enter") { e.preventDefault(); lpNoteSave(); }
-  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (note) lpNoteEdit = null; else lpRuleEdit = null; renderMain(); }
+  if (!e.target.dataset?.lpNoteText || e.isComposing) return;
+  if (e.key === "Enter") { e.preventDefault(); lpNoteSave(); }
+  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); lpNoteEdit = null; renderMain(); }
 });
+// A loop's notes (the Loops view's Notes): Edit, + Add a note, Save, Cancel, ×.
 document.addEventListener("click", (e) => {
   const on = (sel) => e.target.closest?.(sel);
-  // The block's parts, a round, N more ›, Rules ›: The loop page (or the round's) on the left; ‹ back to the chat.
-  const round = on("[data-lp-round]");
-  if (round && crewPageSid) return lpPageGo("", Number(round.dataset.lpRound));
-  const page = on("[data-lp-page]");
-  if (page && crewPageSid) return lpPageGo(page.dataset.lpPage);
-  if (on("[data-lp-page-close]")) return lpPageClose();
-  const fold = on("[data-lp-fold]");
-  if (fold) {
-    lpFolds[fold.dataset.lpFold] = fold.getAttribute("aria-expanded") === "true";
-    try { localStorage.setItem(LP_FOLD_KEY, JSON.stringify(lpFolds)); } catch {}
-    return renderMain();
-  }
-  const rule = on("[data-lp-rule]");
-  if (rule) {
-    const [id, key] = rule.dataset.lpRule.split("|"), l = (loopsList || []).find((x) => x.id === id);
-    const r = lpCrewRun(crewPageSid) || {};
-    // Its own words as they are; the words its settings say, without their code marks.
-    const said = l?.[key] || String((lpRulesOf(l, r).find(([k]) => k === key) || [])[2] || "").replace(/`/g, "");
-    lpRuleEdit = { id, key, text: said };
-    renderMain();
-    const ta = document.querySelector("[data-lp-rule-text]");
-    if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
-    return;
-  }
-  if (on("[data-lp-rule-save]") && lpRuleEdit) return lpRuleSave(lpRuleEdit.id, lpRuleEdit.key, lpRuleToSave(lpRuleEdit));
-  if (on("[data-lp-rule-cancel]")) { lpRuleEdit = null; return renderMain(); }
-  const green = on("[data-lp-green]");
-  if (green) { const [id, v] = green.dataset.lpGreen.split("|"); return (loopsList || []).find((x) => x.id === id)?.on_green === v ? undefined : lpRuleSave(id, "on_green", v); }
-  const mark = on("[data-lp-band-run]");
-  if (mark) {
-    const x = (loopRuns || []).find((y) => y.id === mark.dataset.lpBandRun);
-    if (!x) return;
-    return lpGoto(x.id);
-  }
   const note = on("[data-lp-note]");
   if (note) {
     const [loop, id] = note.dataset.lpNote.split("|");
@@ -104,8 +65,7 @@ document.addEventListener("change", (e) => {
 /** Clicks on the Loops page, its ask and its rows' links: the Loops tab, New loop, the ask, a template, a draft, a loop's
  *  page. True when it was one of them. */
 function lpClickNav(on, e) {
-  // The Loops tab is the way back to Loops' own page: a crew page opened within it closes.
-  if (on("[data-view]")?.dataset.view === "loops") { if (addOn.closeCrewPage?.("loops")) renderMain(); lpLookedNow(); loopsRead(); return true; }
+  if (on("[data-view]")?.dataset.view === "loops") { lpLookedNow(); loopsRead(); return true; }
   if (on("[data-lp-new]")) { lpOpen(); return true; }
   if (on("[data-lp-ask-open]")) { e.stopPropagation(); lpAskOpen(); return true; }
   if (on("[data-lp-ask-go]")) { lpAskGo(); return true; }
@@ -125,11 +85,9 @@ function lpClickNav(on, e) {
   if (dr) { lpDraft(dr.dataset.lpDraft); return true; }
   const go = on("[data-lp-goto]");
   if (go) { lpGoto(go.dataset.lpGoto); return true; }
-  const when = on("[data-lp-crew-when]");
-  if (when) { const [sid, v] = when.dataset.lpCrewWhen.split("|"); lpCrewWhenPick(sid, v); return true; }
   const loopPage = on("[data-lp-loop]");
   // A loop's own page in Loops (from its card, or About this loop on a run's record).
-  if (loopPage) { addOn.closeCrewPage?.(); lp = null; view = "loops"; lpPick(loopPage.dataset.lpLoop); renderMain(); return true; }
+  if (loopPage) { lp = null; view = "loops"; lpPick(loopPage.dataset.lpLoop); renderMain(); return true; }
   return false;
 }
 /** Clicks in the New loop form and on a run's branch, folder and schedule. True when it was one of them. */
@@ -190,7 +148,7 @@ function lpClickView(on) {
   if (read) { const k = read.dataset.lpvRead, sid = k.slice(0, k.lastIndexOf(":")); view = "board"; setActive(null, sid); openReader(sid, k); return true; }
   // Open chat › on a run's record: its lead's session's chat, on the board.
   const chat = on("[data-lp-chat]");
-  if (chat) { addOn.closeCrewPage?.(); view = "board"; setActive(null, chat.dataset.lpChat); return true; }
+  if (chat) { view = "board"; setActive(null, chat.dataset.lpChat); return true; }
   const diff = on("[data-lp-diff]");
   if (diff) { lpShowFile(diff.dataset.lpDiff); return true; }
   const file = on("[data-lp-file]");
@@ -272,7 +230,7 @@ addOn.findHere = (q) => {
     sids: new Set((loopRuns || []).map((r) => r.session_id).filter(Boolean)),
     rows: es.map(({ e }) => ({
       html: `${lpIcon(14, !!e.r && LP_ACTIVE.includes(e.r.status))}<span class="lv-name">${esc(e.name)}</span><span class="sx-branch">${esc(lpRowWords(e))}</span>`,
-      open: () => { if (e.r) return lpGoto(e.r.id); addOn.closeCrewPage?.(); lp = null; view = "loops"; lpPick(e.key); },
+      open: () => { if (e.r) return lpGoto(e.r.id); lp = null; view = "loops"; lpPick(e.key); },
     })),
   };
 };
@@ -284,7 +242,6 @@ addOn.boardDrawer = lpBoardDrawer;
 addOn.openNotice = (id, sid) => {
   const m = /^loop(-spend|-sched)?:(.+)$/.exec(String(id || ""));
   if (m?.[1] === "-sched") {
-    addOn.closeCrewPage?.();
     lp = null; view = "loops";
     if ((loopsList || []).some((l) => l.id === m[2])) lpPick(m[2]);
     renderMain();
@@ -339,26 +296,6 @@ addOn.clicks.push((t) => {
   else lpDraftFold(b, d);
   return true;
 });
-// A lead's crew page: a crew's When under its goal; a loop's lead, its run on top, its band under it (rules, runs, this
-// run's rounds, its notes, its limits), its gates in Needs you and its decisions in the lead's stream.
-addOn.crewPageHead = lpCrewHead;
-addOn.crewPageBand = lpCrewBand;
-addOn.crewPageRows = lpCrewRows;
-addOn.crewPageGoal = lpCrewGoal;
-addOn.crewPageNeeds = lpCrewNeeds;
-addOn.crewPageDecided = lpCrewDecided;
-// Its pages on the left (The loop page, a round's page, a gone run's record), its step in Esc, and a run whose lead is
-// gone opened as its record.
-addOn.crewPageLeft = lpLeft;
-addOn.crewPageEsc = lpCrewEsc;
-addOn.crewPageLeftClose = (sid) => (lpPage?.sid === sid ? lpPageClose() : false);
-addOn.crewPageRecord = lpRecordOf;
-// A new state from Cue (core/addon.js addOn.stateChanged, where the window has it): a run's record whose session it now
-// knows becomes its lead's page, and a schedule picked just after you answered its lead goes to it.
-addOn.stateChanged = () => { lpRecordLive(); lpCrewSendHeld(); };
-// The crew page opened, closed or went to another lead (core/addon.js addOn.crewPageChanged): a pick held on it is dropped,
-// even if you come back to the same lead before Cue's next state.
-addOn.crewPageChanged = () => { for (const sid of [...lpCrewHeld.keys()]) lpCrewDrop(sid, true); };
 addOn.boot = loopsListen;
 
 // ---------- a loop in its chat: Cue's round messages, its lead, its box (row F) ----------

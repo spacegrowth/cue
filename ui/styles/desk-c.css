@@ -456,7 +456,7 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 .dkn-chead { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px 2px; min-width: 0; }
 .dkn-cname { font-size: var(--type-title); font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dkn-cword { color: var(--muted); font-size: var(--type-small); white-space: nowrap; }
-.dkn-chead .dk-pacts, .dkn-chead .dk-cmore { display: inline-flex; gap: 6px; }
+.dkn-chead .dk-pacts { display: inline-flex; gap: 6px; }
 .dkn-crew .dk-crewpg, .dkn-crew .dk-crewtab { padding: 12px 16px; }
 /* Its status line sits centred under the chat, as a session's does (messages.css .mg-status centres in a flex column). */
 .dkn-crew .dk-crewpg > .mg-status { width: fit-content; margin: 14px auto 4px; }

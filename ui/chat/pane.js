@@ -88,48 +88,41 @@ function fullView(sid, it, s, harness) {
   const full = hvp ? { ...hvp, forKey: `h|${sid}|${hv.id}` } : rvp ? { ...rvp, forKey: `r|${sid}|${rv.all[rv.at].key}` } : null;
   return { full, reading: !!rvp };
 }
-/** The chat's body: its messages (chatHtml, `page` as it takes it) and its status line (with the rename notice).
- *  The crew's page draws the same body on its left (team_page.js). */
+/** The chat's body: its messages (chatHtml, `page` as it takes it) and its status line (with the rename notice). */
 function chatBody(it, s, harness, sid, page = null) {
   return chatHtml(it, s, harness, true, page) + keyed(statusLine(it, s), "status");
 }
-/** The chat area: the full view in its place, or the chat's body (with `crew.extra`, the crew's page's rows placed in
- *  it by time: chatHtml's `page`). Drawn as the Desk draws it (desk/page.js deskChatPage, #872): what you and the AI
- *  wrote; Cue's messages are in the Activity tab beside Chat (background.js). */
-function activeChat(a, full, crew = null) {
+/** The chat area: the full view in its place, or the chat's body (with the crew's decisions placed in it by time:
+ *  chatHtml's `page`). Drawn as the Desk draws it (desk/page.js deskChatPage, #872): what you and the AI wrote; Cue's
+ *  messages are in the Activity tab beside Chat (background.js). */
+function activeChat(a, full) {
   const { it, s, sid, harness } = a;
-  // The add-on's page on the crew page's left (team_page.js crewLeftOf): in the chat's place, scrolling inside itself.
-  if (crew?.page) return `<div class="ap-chat cp-addon-left" data-scroll-key="cpx:${esc(crew.page.key)}">${crew.page.html}</div>`;
-  return full ? full.bar + (full.page || chatBox(full.forKey, full.body)) : chatBox(`m|${sid || it?.id}`, chatBody(it, s, harness, sid, { ...(sid ? deskChatPage(sid) : { refs: deskRefs }), ...(crew ? { extra: crew.extra } : sid && crewDecidedRows(sid).length ? { extra: crewDecidedRows(sid) } : {}) }));
+  return full ? full.bar + (full.page || chatBox(full.forKey, full.body)) : chatBox(`m|${sid || it?.id}`, chatBody(it, s, harness, sid, { ...(sid ? deskChatPage(sid) : { refs: deskRefs }), ...(sid && crewDecidedRows(sid).length ? { extra: crewDecidedRows(sid) } : {}) }));
 }
 /** The pane for an open card or session. At work (a turn, or compacting): a light sweeps along the top edge, as
  *  in its terminal tab. Not while it waits. The Next bar (nextBar) is hidden for now (it read as part of the terminal tabs
  *  and the box; N still works). */
-function openPane(a, full, crew = null) {
+function openPane(a, full) {
   const { s, sid } = a;
-  // The crew's page showing something else on its left (a teammate, Needs you): that in the pane's place, over its
-  // Needs you and box.
-  if (crew?.view) return `<div class="active-pane cp-alt">${crew.view}${paneFoot(a, null, crew)}</div>`;
   // Its tab row and the open tab's page in the chat's place (extensions.js sessTabsOf).
   const tabs = sid ? sessTabsOf(sid) : { row: "", page: () => "" };
   return `<div class="active-pane ${s?.state === "working" || s?.compacting_ms ? "busy" : ""}">${sweep(sid, s)}
     ${deskHead({ board: a })}
     ${btwPanel(sid)}
     ${subHead(s?.cwd || a.it?.cwd, sid, sid, s?.machine || a.it?.machine)}
-    ${sid ? addOn.chatTop(sid, { crew: !!crew }) : ""}
+    ${sid ? addOn.chatTop(sid) : ""}
     ${sid ? `<div class="ap-bar">${barLabels(sid)}${bar(sid)}${barKey(sid)}</div>` : ""}
     ${tabs.row}
-    ${activeChat(a, full, crew)}${tabs.page()}
-    ${paneFoot(a, full, crew)}${sid ? continueCover(sid) : ""}</div>`;
+    ${activeChat(a, full)}${tabs.page()}
+    ${paneFoot(a, full)}${sid ? continueCover(sid) : ""}</div>`;
 }
 /** Under the chat: the full view's own foot, or the reply being read out, the crew's tray and the box (or the ask's
- *  card). On the crew's page (`crew`), its Needs you (`crew.needs`) in the tray's place: the list beside it has the
- *  crew. The mini window shows this under its chat too (mini.js). */
-function paneFoot(a, full, crew = null) {
+ *  card). The mini window shows this under its chat too (mini.js). */
+function paneFoot(a, full) {
   const { sid, foot } = a;
   // Every helper, crew too (agents.js boardAgents), on the box: it stays put however far up you scroll the chat. Not
   // while the Agents or Scripts tab is open: they list them, so the same rows aren't there twice.
-  return full ? full.foot : listenLine(sid) + (crew ? crew.needs : sid && !["agents", "scripts"].includes(chatTabOnBoard(sid)) ? boardAgents(sid) : "") + foot;
+  return full ? full.foot : listenLine(sid) + (sid && !["agents", "scripts"].includes(chatTabOnBoard(sid)) ? boardAgents(sid) : "") + foot;
 }
 /** What the pane draws for open card or session `cur` (current()): its item and session, its agent, project, whether
  *  it waits on you, the head's pill and the foot. The mini window draws the same chat from it (mini.js). */
@@ -144,20 +137,14 @@ function paneArgs(cur) {
   const foot = activeFoot(it, s, pending, harness, project, sid, cur.quick !== false);
   return { it, s, sid, harness, project, pending, ch, pill, foot };
 }
-/** The Active pane for what's open. `crew` (the crew's page, team_page.js, the same pane on its left): { sid: its lead,
- *  it: the item it stands on, extra: rows placed in its chat by time, needs: its Needs you, in the crew tray's place }:
- *  the lead's pane whatever the Board has open (a Quiet or parked session, or nothing). */
-function activePane(crew = null) {
-  if (!crew && quietOpen) return quietPane();
-  const pk = !crew && parkedActive();
+/** The Active pane for what's open (a Quiet or parked session, an open card or session, or nothing). */
+function activePane() {
+  if (quietOpen) return quietPane();
+  const pk = parkedActive();
   if (pk) return parkedPane(pk);
-  // The crew's page: its lead, standing on the item it gives (never a teammate's ask: those are in its Needs you).
-  // A teammate or Needs you on its left: the box under it without the chat's quick phrases (they belong to the chat).
-  const cur = crew ? { it: crew.it, s: sessionOf(crew.sid), quick: !crew.view } : current();
-  if (!cur || (crew && !cur.s)) return emptyPane();
+  const cur = current();
+  if (!cur) return emptyPane();
   const a = paneArgs(cur);
-  // The crew's page's own foot, when it has one (its box held while the lead asks, or with ↪'s chip).
-  if (crew?.foot) a.foot = crew.foot;
   const { it, s, sid, harness, project, foot } = a;
   const { full, reading } = fullView(sid, it, s, harness);
   // Restarting (after an MCP change): covered until it's back, with nothing to press meanwhile. Its chat under the cover
@@ -173,5 +160,5 @@ function activePane(crew = null) {
   // A reply in the reader: the pane is the reader's (its bar names the session), the box out of the way.
   if (reading) return `<div class="active-pane reading ${s?.state === "working" || s?.compacting_ms ? "busy" : ""}">${sweep(sid, s)}
     ${full.bar + (full.page || chatBox(full.forKey, full.body))}${extSlot(sid)}${diffSlot(sid)}${full.foot}${continueCover(sid)}</div>`;
-  return openPane(a, full, crew);
+  return openPane(a, full);
 }

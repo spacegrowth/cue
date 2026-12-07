@@ -379,10 +379,6 @@
 .dk-pg .dk-crewpg { padding: 16px 20px 18px; }
 .dk-csofar { margin-top: 14px; display: grid; gap: 4px; }
 .dk-csofar .dk-quiet { margin: 0; }
-.dk-cmore { position: relative; display: inline-flex; }
-.dk-cmenu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: grid; min-width: 160px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); box-shadow: 0 6px 20px color-mix(in srgb, var(--shade) 12%, transparent); }
-.dk-cmenu button { all: unset; padding: 6px 10px; border-radius: var(--radius-qp); font-size: var(--type-body); cursor: pointer; white-space: nowrap; }
-.dk-cmenu button:hover, .dk-cmenu button:focus-visible { background: var(--panel-2); }
 
 /* A dropped item's kept copy (desk/hub/landing/trees.rs): its title and where it is (a click opens its page, #608),
    what it changed with Diff, then Pick up again and Remove at its end (red once armed). */

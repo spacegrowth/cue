@@ -20,7 +20,7 @@ let chatOpenTold;
 // The lists a redraw puts back where they were scrolled (the chat keeps its element across draws, chat/patch.js chatBox /
 // drawAround, so its scroll is its own). Each is known by its kind and its place among that kind, or by its
 // data-scroll-key: a list new in this draw (a lead's review rows) is never handed another list's place.
-const SCROLLERS = [".col", ".cp-scroll", ".cpv-scroll", ".cpm-body", ".lv-list", ".sv-scroll", ".sheet-body", ".sec-body", ".card.recent", ".hist", ".hdetail", ".itab", ".vp-list", ".rdv-scroll", ".rdv-list", ".rdv-toc", ".dk-scroll", ".dk-pane", ".dk-chat", ".dk-rd", ".dk-desks", ".dk-givemenu"];
+const SCROLLERS = [".col", ".lv-list", ".sv-scroll", ".sheet-body", ".sec-body", ".card.recent", ".hist", ".hdetail", ".itab", ".vp-list", ".rdv-scroll", ".rdv-list", ".rdv-toc", ".dk-scroll", ".dk-pane", ".dk-chat", ".dk-rd", ".dk-desks", ".dk-givemenu"];
 /** The lists that keep their place while they're off the window, by key: the Desk's Items list, which an open item's
  *  column takes the place of till "‹ Items" (#418). */
 const AWAY_KEPT = /^\.dk-scroll:desk-items/;
@@ -174,8 +174,7 @@ function topBarHtml(counts) {
       <div class="switch-view"><button class="${view === "board" ? "on" : ""}" data-view="board">Board</button><button class="${view === "desk" ? "on" : ""}" data-view="desk">Desk</button>${addOn.views.map((v) => `<button class="${view === v.id ? "on" : ""}" data-view="${v.id}">${v.label()}</button>`).join("")}<button class="${view === "read" ? "on" : ""}" data-view="read">Read</button></div></div>`;
 }
 /** The view picked in the header. */
-// A lead's crew on its own page (team_page.js) takes the board's place while it's open.
-const viewHtml = () => (typeof crewPageShown === "function" && crewPageShown()) || (view === "history" ? historyView() : view === "desk" ? deskView() : view === "insights" ? insightsTabView() : view === "sessions" ? sessionsView() : view === "read" ? readView() : view === "terminal" ? shellView() : addOn.views.find((v) => v.id === view)?.html() ?? boardView());
+const viewHtml = () => (view === "history" ? historyView() : view === "desk" ? deskView() : view === "insights" ? insightsTabView() : view === "sessions" ? sessionsView() : view === "read" ? readView() : view === "terminal" ? shellView() : addOn.views.find((v) => v.id === view)?.html() ?? boardView());
 /** What sits over the window: Move to Cue, a delete to confirm, a picture full size, Send to, a sheet, the live
  *  list in the middle of the window. */
 function overlaysHtml() {
@@ -249,7 +248,6 @@ function placeFloating() {
   placeExt();   // the open session's extension tab, over the slot left for it
   placeDiff();  // the Files tab's page in its slot (diff.js)
   placeTeamRows();   // a lead's open team: its scrolling box ends on a whole row
-  crewListPlace();   // a crew page's list: its rows' form, the chip for an ask out of view (team_page.js)
   placeVoiceList();   // Settings → Voice: the open list under its picker
   if (typeof deskGivePlace === "function") deskGivePlace();   // Give to…'s menu sized before its scroll is put back (#308)
   const lc = current();

@@ -69,12 +69,6 @@ const CHATS = {
     await cue.change(longThread, sid);
     return sid;
   } },
-  "a crew lead's chat on its page": { sid: "lead", chat: ".crew-page [data-chat]", box: '.crew-page textarea[data-text="s:lead"]', async open(page, cue) {
-    await cue.open("world-team");
-    await page.locator('.nrow[data-big="n1793984390004"]').click();
-    await page.evaluate(() => crewPageOpen("lead"));
-    await cue.change(longThread, "lead");
-  } },
 };
 
 for (const [w, h] of [[1440, 900], [900, 600]]) {

@@ -57,7 +57,7 @@ const lpEnded = (r) => !lpLive(r);
 /** The runs as Cue has them, now and from each change on (boot, app.js). */
 function loopsListen() {
   invoke("loop_runs").then((r) => { loopRuns = r || []; renderMain(); }).catch(() => { loopRuns ||= []; });
-  T?.event?.listen("loop-runs", (e) => { loopRuns = e.payload || []; lpRecordLive(); renderMain(); });
+  T?.event?.listen("loop-runs", (e) => { loopRuns = e.payload || []; renderMain(); });
   // A loop's notes changed (its lead left one for next time): the loops, which carry them, read again.
   T?.event?.listen("loop-notes", () => loopsRead());
 }
@@ -150,7 +150,7 @@ function lpOpen(from = null) {
   const known = projectsKnown().map(([p]) => p);
   lp = lpFields(from || {}, projFilter && known.includes(projFilter) ? projFilter : known[0] || "");
   if (from?.project && !known.includes(from.project)) lp.project = from.project;
-  view = "loops"; addOn.closeCrewPage?.();
+  view = "loops";
   lpFind();
   renderMain();
   document.getElementById(lp.goal ? "lp-name" : "lp-goal")?.focus();
@@ -230,7 +230,7 @@ function lpEdit(id) {
   if (!l || !lpEditable(id)) return;
   lp = lpFields(l, l.project);
   lp.cwdTyped = !!l.cwd;
-  view = "loops"; addOn.closeCrewPage?.(); lpDelArm = null;
+  view = "loops"; lpDelArm = null;
   lpFind();
   renderMain();
   document.getElementById("lp-goal")?.focus();
@@ -704,9 +704,9 @@ function lpRoundTime(r, rd, live) {
 }
 
 /** A run's whole record: done when, how it checks itself, its limits and folder, the AI's instructions, what it used,
- *  its result (`result`: the run view's; the crew page has it in Needs you or under its goal), its decisions (Keep,
+ *  its result (`result`: the run view's), its decisions (Keep,
  *  Change), each round (its time, check, reviewer, your notes), and while it runs the last output and review. The run
- *  view is this under its head; a lead's crew page has it behind Run details in its band. */
+ *  view is this under its head. */
 function lpRunDetails(r, result) {
   const live = lpLive(r);
   const rows = r.rounds.map((rd) => {

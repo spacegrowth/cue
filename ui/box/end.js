@@ -1,5 +1,5 @@
 // Cue UI box — a chat's end: whether you're reading at it, and keeping it there. One test for every chat (the pane,
-// the Desk's, the crew page's, the mini window's), where each wrote its own "within 24px of the
+// the Desk's, the mini window's), where each wrote its own "within 24px of the
 // bottom" (docs/refactor-plan.md, Phase 3).
 
 /** Whether `el` is scrolled to its end, give or take `px` (24 by default): you're reading the newest. False for none. */
@@ -20,7 +20,7 @@ function boxStickToEnd(el, settle = true) {
 }
 
 // ---------- a chat at its end follows what comes in after it's drawn (#795) ----------
-// Each view places its chat as it draws it (app/render.js, desk/view.js deskSettle, mini.js, team_page.js). What lays
+// Each view places its chat as it draws it (app/render.js, desk/view.js deskSettle, mini.js). What lays
 // out after that (a reply growing in place, a picture loading, a question card taking the box's place and shrinking the
 // chat) moved nothing, so the newest lines slid under the edge. Here, for every chat in the window: whether it was at
 // its end is noted as it scrolls and after each change of size, and when its size or its content's changes, measured
@@ -80,8 +80,8 @@ function boxEndAfterScroll(c) {
 
 // ---------- what you're reading: Cue's notifications skip it, and take back what's about a chat you open (#799) ----------
 let chatsOpenSent = null;
-/** The chats on screen in Cue's window: [session, scrolled to its newest], one per session. The Active pane's and
- *  the crew page's ("m|<sid>"; a history or rewind view isn't the newest), and the Desk's: its lead chat (keyed by
+/** The chats on screen in Cue's window: [session, scrolled to its newest], one per session. The Active pane's
+ *  ("m|<sid>"; a history or rewind view isn't the newest), and the Desk's: its lead chat (keyed by
  *  project: the Desk's lead) and an item's (keyed by the session holding it). */
 function chatsOnScreen() {
   const at = new Map();

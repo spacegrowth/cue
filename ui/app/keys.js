@@ -203,9 +203,7 @@ function keyTyping(e) {
 function keyOnCard(e) {
   // The card under the chat (a crew member's open ask yields to the lead's own, chat/pane.js shownAsk).
   const it = shownAsk(current()?.it);
-  // On a crew's page a letter never answers anything (its bar takes ⌘⇧A / ⌘⇧D, team_bar.js): only R, to the box.
-  const page = typeof crewPageSid !== "undefined" && crewPageSid && document.querySelector(".crew-page");
-  if (page || !isPending(it)) {
+  if (!isPending(it)) {
     if (e.key === "r") { e.preventDefault(); document.querySelector(".active-pane textarea[data-text]")?.focus(); }
     return;
   }
@@ -258,8 +256,7 @@ function onKey(e) {
 const keyTook = (step) => (e) => (step(e) ? (e.preventDefault(), true) : false);
 /** The views' own keys, before anything in the page sees them (a box, a terminal, the steps above): Esc closes the
  *  nearest thing first. In order: the header's open Desks or Show menu (app/head_view.js), what's over the window (+ New Desk's sheet and menu, desk/home.js; the diff
- *  overlay, diff_overlay.js; the file viewer, file_view.js), the crew's tray (team.js), the crew's page
- *  (team_page.js), the crew's bar (team_bar.js), Settings → Insights' chooser (insights.js), the
+ *  overlay, diff_overlay.js; the file viewer, file_view.js), the crew's tray (team.js), Settings → Insights' chooser (insights.js), the
  *  Desk's Away sheet (desk/away.js), an add-on's panel (extensions.js), then the Desk (desk/view.js notes the key,
  *  desk/act.js deskKey). Each of the last three closes only itself: an Esc that shut a sheet or a panel never goes on
  *  to arm Stop on the open item's session (#521). A step that takes the key (true) is the last to see it; one may instead keep it from KEY_STEPS
@@ -267,7 +264,7 @@ const keyTook = (step) => (e) => (step(e) ? (e.preventDefault(), true) : false);
  *  adds its dialogs' (app/bind.js keyDeleteAsk); the mini window runs these too, before its own (mini.js keyHere). */
 const KEY_FIRST = [
   keyTook(headViewKey), deskHomeKey, diffOverlayKey, allItemsKey, fileViewKey,
-  keyTook(crewEsc), keyTook((e) => crewPageEsc(e) || crewListKey(e)), keyTook(crewBarKey),
+  keyTook(crewEsc),
   insChooserKey, deskAwayKey, extKey, deskKeyNote, keyTook(deskKey),
 ];
 /** The first of KEY_FIRST that takes a key keeps it from everything after it. A step that throws is reported and

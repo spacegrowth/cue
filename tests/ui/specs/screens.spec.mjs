@@ -108,43 +108,6 @@ const SCREENS = {
     },
     done: async (p) => { await p.locator(".mt-note", { hasText: "is on main" }).waitFor(); await p.locator('.mt-note [data-mt-act="branch"]').waitFor(); },
   },
-  // The crew's page (ui/team_page.js), across the window: hub asking, docs committed
-  // to its crew/ branch (as the log says), handoff at work on the fix sent back, rows and skill as they are, spike set
-  // aside: the lead's chat on the left with Needs you over its box, the list (The lead, the crew's rows) on the right.
-  "team-page": {
-    scenario: "world-team",
-    viewport: { width: 1280, height: 1000 },
-    setup: async (p) => {
-      await p.evaluate(() => {
-        const lead = CueBridge.world.session("lead"), at = (n) => lead.team.find((t) => t.name === n);
-        Object.assign(at("docs"), { state: "committed", commit: "3f2a1c9", stat: "1 file +42 −0" });
-        Object.assign(at("handoff"), { state: "working", fix_rounds: 1, step: "Editing hub/handoff.rs" });
-        CueBridge.world.changed(0);
-      });
-      await openCard(p, TEAM_ASK);
-      // No way in from the Board's chat since afc989f8e3 (no Open full): the add-on opens it, as here.
-      await p.evaluate(() => crewPageOpen("lead"));
-    },
-    done: async (p) => { await p.locator(".crew-page .cp-scroll .cp-card").nth(3).waitFor(); await expect(p.locator(".cp-done .mt-done-line")).toHaveText("2 done ›"); await p.locator(".cp-bar [data-act=allow]").waitFor(); },
-  },
-  // The same at the smallest window, its finished ones unfolded: the cards one to a line, scrolling inside the list.
-  "team-page-narrowest": {
-    scenario: "world-team",
-    viewport: NARROWEST,
-    setup: async (p) => {
-      await p.evaluate(() => {
-        const lead = CueBridge.world.session("lead"), at = (n) => lead.team.find((t) => t.name === n);
-        Object.assign(at("docs"), { state: "committed", commit: "3f2a1c9", stat: "1 file +42 −0" });
-        Object.assign(at("handoff"), { state: "working", fix_rounds: 1, step: "Editing hub/handoff.rs" });
-        CueBridge.world.changed(0);
-      });
-      await openCard(p, TEAM_ASK);
-      // No way in from the Board's chat since afc989f8e3 (no Open full): the add-on opens it, as here.
-      await p.evaluate(() => crewPageOpen("lead"));
-      await p.locator(".cp-done .mt-done-line").click();
-    },
-    done: async (p) => { await p.locator(".crew-page .cp-done .cp-row").nth(1).waitFor(); await p.locator(".cp-bar [data-act=allow]").waitFor(); },
-  },
   // How work goes out to the crew (ui/team_send.js). team-switch: Crew settings ▾ open from the lead's head, split on Always.
   // team-handout: a task dropped on the lead's card under Sessions, one of the files it names already rows's.
   "team-switch": {

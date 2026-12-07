@@ -2,7 +2,7 @@
 // bar (startup/window.rs: "go-back" / "go-forward"), a two-finger swipe on the trackpad (the web view's own back and
 // forward gesture, turned on there) and a mouse's back and forward buttons, all through one history of places.
 //
-// A place is the view and what's open in it: the Board's session (or a lead's crew page), the Desk picked with its
+// A place is the view and what's open in it: the Board's session, the Desk picked with its
 // item, session or lead's chat, the file open in Read, an add-on view's own (core/addon.js addOn.place / goPlace).
 // Each is an entry in the web view's history (history.pushState), so the swipe and the keys walk the same list.
 // Places are noted after each draw: one you went to (within a moment of a click or a key) is a new entry, at most one
@@ -32,8 +32,7 @@ for (const t of ["pointerdown", "keydown"]) addEventListener(t, () => { goInputA
 /** Where the window is now. Only what names the place: no scroll, no drafts, nothing that changes by itself. */
 function goPlace() {
   const p = { view };
-  if (typeof crewPageSid !== "undefined" && crewPageSid && view === crewPageFrom) p.crew = { sid: crewPageSid, back: crewPageBack };
-  if (view === "board" && !p.crew) p.sid = active?.sid || null;
+  if (view === "board") p.sid = active?.sid || null;
   if (view === "desk") {
     const o = deskOpen && deskOpen.project === deskSelection() ? deskOpen : null;
     p.desk = { sel: deskSelection(), tab: o ? "" : deskTab, open: o && { kind: o.kind, id: o.id, sid: o.sid, lead: o.lead, agent: o.agent, key: o.key } };
@@ -87,12 +86,8 @@ function goApply(p) {
 function goSet(p) {
   sheet = lightbox = menuFor = redirectFor = null;
   if (typeof btwFor !== "undefined") btwFor = null;
-  if (typeof crewPageSid !== "undefined" && crewPageSid && !p.crew) { crewPageSet(null); crewPageFrom = "board"; }
   view = p.view;
-  if (p.crew && sessionOf(p.crew.sid)) {
-    if (active?.sid !== p.crew.sid) active = { id: null, sid: p.crew.sid };
-    crewPageOpen(p.crew.sid, p.view, p.crew.back || "the board");
-  } else if (p.view === "board" && p.sid !== undefined) {
+  if (p.view === "board" && p.sid !== undefined) {
     // The Board's session, without the cursor going to its box (setActive's): the next ⌘[ / ⌘] is still yours.
     if (p.sid && recordOf(p.sid)) {
       const card = state.items.find((i) => i.session_id === p.sid);
@@ -156,7 +151,6 @@ function goBackName() {
   if (!goCan(-1)) return "";
   const p = goPlaces.get(goN - 1);
   if (!p) return "Back";
-  if (p.crew) return `${nameOf(p.crew.sid, sessionOf(p.crew.sid)?.project)} crew`;
   if (p.view === "board") return p.sid && recordOf(p.sid) ? `${nameOf(p.sid, recordOf(p.sid).project)} chat` : "Board";
   if (p.view === "desk") {
     const o = p.desk?.open;

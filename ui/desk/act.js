@@ -410,17 +410,6 @@ function deskFindHere(q) {
     })),
   };
 }
-/** A crew member's own session: its lead's crew page, on that member. */
-function deskOpenCrew(lead, agent) {
-  const t = deskMate(lead, agent);
-  if (!t || !sessionOf(lead)) return;
-  if (typeof addOn.openCrewPage !== "function") return openSession(lead);
-  addOn.openCrewPage(lead, { from: "desk", back: "the Desk" });
-  view = "desk";   // its lead becomes the active session, which picks the Board: the page shows on the Desk
-  crewLeftSet(lead, { kind: "mate", key: mateKey(lead, t), tab: "", file: "" });
-  renderMain();
-}
-
 /** The Desk's clicks, by attribute: each with its element (desk/clicks.js; the lead's are in desk/lead.js). Added in a few
  *  groups, in this order (the first rule an element has is the one taken). An item's page, its panels and boxes: */
 deskClicks({
@@ -546,8 +535,6 @@ deskClicks({
   deskDiffFile: (el) => deskShowFile(el.dataset.deskDiffFile, +el.dataset.n),
   deskTurnFile: (el) => deskShowTurnFile(el.dataset.deskTurnFile, +el.dataset.n),
   deskSessDiff: (el) => { chatTabSetBoard(el.dataset.deskSessDiff, "files"); openSession(el.dataset.deskSessDiff); },
-  deskCrewOpen: (el) => { deskCrewMenu = ""; deskOpenCrew(el.dataset.lead, el.dataset.deskCrewOpen); },
-  deskCrewMore: (el) => { deskCrewMenu = deskCrewMenu === el.dataset.deskCrewMore ? "" : el.dataset.deskCrewMore; renderMain(); },
 });
 /** A Desk's own: Delete, the switcher, Home and the next Desk. */
 deskClicks({
@@ -599,8 +586,6 @@ function deskClick(e) {
   }
   // Progress (#409) closes on a click outside it.
   if (deskProgShown && !e.target.closest?.(".dk-prog, [data-desk-prog-toggle]")) { deskProgShown = false; queueMicrotask(renderMain); }
-  // A crew member's ⋯ menu closes on a click outside it.
-  if (deskCrewMenu && !e.target.closest?.(".dk-cmore")) { deskCrewMenu = ""; queueMicrotask(renderMain); }
   // An item's ⋯ menu (#669) closes on a click outside it too.
   if (deskMoreAt(deskGiveFor?.at) && !e.target.closest?.(".dk-morewrap")) { deskGiveFor = null; queueMicrotask(renderMain); }
   // The header's Desks menu (app/head_view.js) too: a Desk click stops here, before the window's own clicks see it.
@@ -690,13 +675,13 @@ function deskKey(e) {
     (document.querySelector(`.dk-board ${sel}`) || document.querySelector(".dk-right .dk-ph [data-desk-back]"))?.focus();
     return true;
   }
-  if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && e.key?.toLowerCase() === "n" && deskSelection() && !sheet && !(crewPageSid && document.querySelector(".crew-page"))) return deskQaFocus();
+  if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && e.key?.toLowerCase() === "n" && deskSelection() && !sheet) return deskQaFocus();
   if (deskQaKey(e, key)) return true;
   if (e.key === "Escape" && deskProgShown) { deskProgToggle(false); document.querySelector("[data-desk-prog-toggle]")?.focus(); return true; }
   if (e.key === "Escape" && key.startsWith("back:")) { deskAct(key.slice(5), "back_cancel"); return true; }
-  // Esc: only when nothing over the Desk wants it (the crew page, a sheet, search and the live list, the projects
+  // Esc: only when nothing over the Desk wants it (a sheet, search and the live list, the projects
   // list, a menu, a rename, a dialog: How work lands, Ask me before, quitting, trusting a folder).
-  const over = sheet || lightbox || liveOpen || deleteAsk || deskCloseAsk || quitAsk || trustAsk || deskFullAsk || (typeof lands !== "undefined" && lands) || (typeof askBefore !== "undefined" && askBefore) || renaming || pjRenaming || pjOpen || pjNewOpen || newProjFor || btwFor || menuFor || redirectFor || (typeof moreFor !== "undefined" && moreFor) || (crewPageSid && document.querySelector(".crew-page"));
+  const over = sheet || lightbox || liveOpen || deleteAsk || deskCloseAsk || quitAsk || trustAsk || deskFullAsk || (typeof lands !== "undefined" && lands) || (typeof askBefore !== "undefined" && askBefore) || renaming || pjRenaming || pjOpen || pjNewOpen || newProjFor || btwFor || menuFor || redirectFor || (typeof moreFor !== "undefined" && moreFor);
   if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && !over) {
     if (deskAddingSession && deskAddingSession === deskSelection()) {
       deskAddingSession = null;

@@ -366,7 +366,6 @@ function lpvAsk() {
 /** The ask opened (+ New ▾ → New loop): Loops with nothing picked, the box ready to type in. */
 function lpAskOpen() {
   if (typeof newMenuOpen !== "undefined") newMenuOpen = false;
-  addOn.closeCrewPage?.();
   lp = null; view = "loops"; lpPick(null);
   // Loops not read yet (opened from + New ▾ before Loops was ever shown): the ask draws once they are, so its box is
   // focused then.

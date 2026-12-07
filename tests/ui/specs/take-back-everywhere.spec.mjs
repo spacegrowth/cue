@@ -44,11 +44,6 @@ const CHATS = {
     await page.locator('[data-view="loops"]').click();
     await page.locator('.lpv-left [data-lp-sel="lcrew"]').click();
   } },
-  "a crew lead's page": { sid: "lead", box: () => '.crew-page textarea[data-text="s:lead"]', chat: ".crew-page", async open(page, cue) {
-    await cue.open("world-team");
-    await page.locator('.nrow[data-big="n1793984390004"]').click();
-    await page.evaluate(() => crewPageOpen("lead"));
-  } },
 };
 
 for (const [name, c] of Object.entries(CHATS)) {

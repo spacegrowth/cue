@@ -47,7 +47,6 @@ span.lp-mono { font-size: var(--type-pill); }
 .lp-mark.bad { background: var(--deny); color: #fff; }
 .lp-mark.run { background: var(--ink); color: var(--panel); }
 .lp-mark.wait { border: 1px dashed var(--muted); color: var(--muted); font-weight: 600; padding: 0 7px; }
-.lp-run { background: var(--panel); color: var(--ink); border-radius: 14px; box-shadow: var(--shadow); padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
 .lp-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .lp-cap { font-size: var(--type-pill); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .lp-round { display: flex; align-items: center; gap: 12px; font-size: var(--type-small); padding: 6px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
@@ -206,24 +205,10 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lp-dline-ic { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--panel-2); }
 .lp-dline-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lp-dline-s { font-size: var(--type-small); }
-.lp-sum { font-size: var(--type-small); overflow-wrap: anywhere; }
 /* New loop filled from a chat's draft with setup steps: what to run first, since the form doesn't. */
 .lp-setup-note { display: flex; flex-direction: column; gap: 3px; font-size: var(--type-small); background: var(--panel-2); border-radius: 8px; padding: 7px 10px; overflow-wrap: anywhere; }
 
-/* A lead's crew page (Cue's team_page.js): When, and a loop's Check, under its status line; a loop's head on top; its
-   gates and decisions in the page's own rows. */
-.lp-cp-row { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 2px 12px; font-size: var(--type-small); }
-.lp-cp-row > .lp-lab { flex: none; width: 64px; padding-top: 0; }
-.lp-cp-row .lp-seg { flex: none; align-self: center; }
-.lp-cp-said { min-width: 0; }
-.lp-seg button[aria-disabled="true"] { opacity: .45; cursor: default; }
-.lp-seg button.asked { box-shadow: inset 0 0 0 1px var(--muted); color: var(--ink); }
-.lp-cp-ic { display: inline-flex; flex: none; }
-.cp-head .btn.small { flex: none; }
-.cp-needs .mt-ask { display: flex; flex-direction: column; gap: 4px; }
-.lp-cp-under { display: flex; flex-direction: column; gap: 6px; padding: 0 4px 8px; }
-
-/* ---------- Pieces the Loops view (lpv, below) and the crew page share: the answer row, the rules, the ask. ---------- */
+/* ---------- Pieces of the Loops view (lpv, below): the answer row, the rules, the ask. ---------- */
 
 .lp-nc-f { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .lp-res-k { font-size: var(--type-pill); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--deny); }
@@ -232,67 +217,12 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lp-tpl-line { flex-wrap: wrap; }
 /* The ask and its decisions (lpGate). */
 
-/* A loop on its lead's crew page (ui/loops/crew.js, SPEC v5 §8). Under the head, its Goal (its four rules on one line) and its
-   When, in the page's goal row's place (addOn.crewPageGoal). */
+/* A loop's Goal: its four rules on one line. */
 .lp-goal { color: var(--muted); }
-.lp-gt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lp-gt b { color: var(--ink); font-weight: 600; margin-right: 4px; }
-.lp-gt i { font-style: italic; color: var(--ink); opacity: .75; margin: 0 2px 0 6px; }
-.lp-gt code, .lp-cp-said code { font: var(--type-pill) var(--mono); background: var(--panel-2); border-radius: 4px; padding: 0 4px; }
 .lp-goal > .mt-lk { flex: none; }
-.lp-goal ~ .lp-when .lp-cp-said { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Its block in the list, under The lead: five parts, small caps titles, a hairline under the block, no box. */
-.cp-band:has(> .lp-band) { max-height: 72%; }
-.lp-band { flex: none; padding: 2px 10px 10px; border-bottom: 1px solid var(--line); font-size: var(--type-small); display: flex; flex-direction: column; gap: 9px; }
-.lb-part { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.lb-h { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.lb-t { flex: none; font-size: var(--type-pill); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 0; }
-.lb-t:hover { color: var(--ink); }
-.lb-hs { min-width: 0; color: var(--muted); font-size: var(--type-pill); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lb-h > .mt-lk { margin-left: auto; font-size: var(--type-pill); }
-.lb-key { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 9px; font-size: var(--type-pill); color: var(--muted); white-space: nowrap; }
-.lb-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--accent); margin-right: 4px; }
-.lb-key i.fix { background: var(--amber); }
-.lb-key i.stop { background: transparent; box-shadow: inset 0 0 0 1.5px var(--deny); }
-.lb-key i.off { background: var(--muted); opacity: .45; }
-.lb-key i.now { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); }
-.lb-key + .lb-fold { margin-left: 4px; }
-.lb-sqrow { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.lb-strip { display: flex; gap: 3px; flex-wrap: wrap; min-width: 0; }
-.lb-m { width: 13px; height: 13px; padding: 0; border: 0; border-radius: 3px; background: var(--accent); cursor: pointer; flex: none; }
-.lb-m.fix { background: var(--amber); }
-.lb-m.stop { background: transparent; box-shadow: inset 0 0 0 1.5px var(--deny); }
-.lb-m.now { background: transparent; box-shadow: inset 0 0 0 2px var(--ink); }
-.lb-m.off { background: var(--muted); opacity: .45; }
-.lb-m.this { outline: 2px solid var(--ink); outline-offset: 2px; opacity: 1; }
-.lb-next { margin-left: auto; color: var(--muted); white-space: nowrap; }
-.lb-next b { color: var(--ink); font-weight: 600; }
-.lb-sqrow > .lb-fold { flex: none; font-size: var(--type-pill); }
-.lp-band.folded { gap: 5px; padding-top: 6px; }
-/* This run: a line per round (its number, its check, its time and spend; what it did under it), each a button. */
-.lb-rds { display: flex; flex-direction: column; gap: 3px; }
-.lb-rd { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 1px 8px; align-items: center; text-align: left; padding: 2px 0; border-radius: 6px; color: var(--ink); font: inherit; }
-.lb-rd:hover .lb-did { color: var(--ink); }
-.lb-n { font-weight: 700; }
-.lb-rh { display: flex; align-items: center; gap: 2px 8px; min-width: 0; white-space: nowrap; overflow: hidden; }
-.lb-tc { font: 600 var(--type-pill) var(--mono); color: var(--muted); white-space: nowrap; text-align: right; }
-.lb-did { grid-column: 2 / -1; color: var(--muted); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lb-did code, .lb-stops code, .lb-nt code, .lpg code { font: var(--type-pill) var(--mono); }
-.lb-setup { display: flex; gap: 8px; padding-left: 22px; color: var(--muted); }
-.lb-setup > span:first-child { flex: 1; min-width: 0; }
-.lb-earlier { align-self: flex-start; font-size: var(--type-pill); }
-.lb-old { margin-top: 2px; }
-/* Limits: three bars side by side, each with its name and numbers over it. */
-.lb-lims { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.lb-lim { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.lb-lt { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lb-lt b { color: var(--ink); font-weight: 600; }
-.lb-bar { height: 4px; border-radius: 999px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
-.lb-bar i { display: block; height: 100%; background: var(--ink); border-radius: 999px; }
-.lb-stops { color: var(--muted); line-height: 1.45; }
-.lb-stops b { color: var(--ink); font-weight: 600; }
-/* What it carries: a note a line (its words, who and when), each opening The loop page there. */
+.lb-nt code { font: var(--type-pill) var(--mono); }
+/* Its notes (ui/loops/notes.js): a note a line (its words, who and when), Edit and ×; a box to add or edit one. */
 .lb-note { display: flex; align-items: baseline; gap: 8px; line-height: 1.4; text-align: left; font: inherit; color: var(--ink); padding: 0; min-width: 0; }
 .lb-note .mt-lk { font-size: var(--type-pill); }
 .lb-note.edit { align-items: center; gap: 6px; }
@@ -304,64 +234,9 @@ textarea.lp-f.lp-grow { resize: none; line-height: 1.45; overflow: hidden; field
 .lb-x:hover { color: var(--ink); }
 .lb-new { flex: none; display: inline-block; font: 700 var(--type-pill) var(--mono); padding: 0 6px; margin-right: 5px; border-radius: 999px; background: var(--sel); color: var(--on-sel); }
 .lb-add { flex: none; }
-.lb-more { align-self: flex-start; font-size: var(--type-pill); }
-.lb-green { flex-direction: row; align-items: center; gap: 12px; }
-.lb-green .lp-seg button { padding: 3px 9px; font-size: var(--type-pill); white-space: nowrap; }
 .lp-seg.dim { opacity: .5; }
-.lb-ta { width: 100%; box-sizing: border-box; font: var(--type-small)/1.45 var(--sans); color: var(--ink); background: var(--panel); border: 1.5px solid var(--ink); border-radius: 8px; padding: 5px 8px; resize: vertical; min-height: 56px; }
-.lb-eb { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
-.lb-eb .lp-hint { font-size: var(--type-pill); }
 
-/* The loop page, a round's page and a run's record, on the left in the lead's chat's place: text at reading width. */
-.lpg { max-width: 744px; padding: 10px 20px 24px; display: flex; flex-direction: column; gap: 14px; font-size: var(--type-small); color: var(--ink); }
-.lp-band-page .lpg { padding: 6px 0 10px; }
-.lpg-top { display: flex; align-items: center; gap: 8px; }
-.lpg-back { font-weight: 600; color: var(--ink); padding: 2px 0; }
-.lpg-esc { font: 600 var(--type-pill) var(--mono); color: var(--muted); padding: 1px 6px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); }
-.lpg-crumb { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--type-pill); }
-.lpg-crumb .mt-lk { display: inline-flex; align-items: center; gap: 4px; }
-.lpg-title { margin: 0; font-size: var(--type-title); font-weight: 700; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.lpg-rp { display: inline-flex; align-items: center; gap: 8px; font-size: var(--type-small); font-weight: 400; }
-.lpg-sub { margin-top: -10px; }
-.lpg-part { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); scroll-margin-top: 8px; }
-.lpg-h { display: flex; align-items: baseline; gap: 8px; }
-.lpg-t { font-size: var(--type-pill); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.lpg-s { color: var(--muted); font-size: var(--type-pill); }
-.lpg-rule { max-width: 560px; line-height: 1.5; overflow-wrap: anywhere; }
-.lpg-rl { display: flex; align-items: baseline; gap: 8px; font-size: var(--type-pill); font-weight: 600; color: var(--muted); }
-.lpg-rl .mt-lk { font-size: var(--type-pill); }
-.lpg-runs { display: flex; flex-direction: column; }
-.lpg-run { display: flex; align-items: center; gap: 10px; padding: 4px 6px; margin: 0 -6px; border-radius: 6px; text-align: left; font: inherit; color: var(--ink); min-width: 0; }
-.lpg-run:hover { background: var(--panel-2); }
-.lpg-run.this { background: var(--panel-2); }
-.lpg-run .lb-m { cursor: inherit; }
-.lpg-when { width: 120px; flex: none; color: var(--muted); }
-.lpg-run .lp-pill { flex: none; padding: 1px 8px; }
-.lpg-said { min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lpg-this { margin-left: auto; font-size: var(--type-pill); font-weight: 600; flex: none; }
-.lpg .lb-rd .lb-did { white-space: normal; }
 .lpg-note .lb-nt { white-space: normal; }
-.lpg-kv { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.lpg-cap { font-size: var(--type-pill); color: var(--muted); margin-top: 4px; }
-.lpg-fails, .lpg-files { display: flex; flex-wrap: wrap; gap: 4px 10px; }
-.lpg-said { line-height: 1.5; }
-.lpg-part > .lpg-said { white-space: normal; color: var(--ink); overflow-wrap: anywhere; }
-.lpg-gone { display: flex; align-items: baseline; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); color: var(--muted); }
-/* The record has no boxes: its result, the stop's parts, what each round tried, what changed, the decisions and the
-   ask that waits are plain lines between dividers (they keep their own words and buttons). */
-.lpg-rec .lp-result, .lpg-rec .lp-result.stop, .lpg-rec .lp-box, .lpg-rec .lp-ask, .lpg-rec .lp-ft-wrap { border: 0; border-radius: 0; background: none; box-shadow: none; padding: 10px 0 0; border-top: 1px solid var(--line); }
-.lpg-rec .lp-result .lp-box, .lpg-rec .lp-two .lp-box { padding-top: 8px; }
-.lpg-rec .lp-ft.h { background: none; }
-.lpg-rec .lp-ask .lp-code { background: var(--panel-2); border: 0; }
-.lp-rec-crew { display: flex; flex-direction: column; gap: 6px; padding: 4px 10px; }
-.lp-rec-crew .mt-grp { padding: 6px 0 0; }
-.lp-rec-mate { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 4px 0; border-bottom: 1px solid var(--line); }
-.lp-rec-mate > span { min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lp-rec-mate code { margin-left: auto; font: var(--type-pill) var(--mono); color: var(--muted); flex: none; }
-.ap-chat > .lpg { padding: 0 0 16px; }
-.lpg .lpg-run-rec { display: flex; flex-direction: column; gap: 10px; padding: 0; margin: 0; max-width: none; background: none; box-shadow: none; border: 0; border-radius: 0; }
-/* The crew page's own ‹ The lead's chat line atop a page on the left, flush with the page's text. */
-.lpg-top > .cpv-head { flex: 1; padding: 0; min-height: 28px; }
 
 /* ---------- the Loops view (#300, option G): the Desk's own cards (desk.css), only what's a loop's added here ---------- */
 .lpv-ric svg { display: block; }

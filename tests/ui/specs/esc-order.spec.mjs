@@ -205,21 +205,6 @@ test("the crew's tray under a sheet: Esc closes the sheet, the tray stays", asyn
   expect(await get(page, () => [sheet, mateOpenLeads.has("lead")])).toEqual([null, true]);
 });
 
-test("the crew's page: Esc closes btw first, then the page; a sheet over it closes before either", async ({ page, cue }) => {
-  await cue.open("world-team");
-  await page.evaluate(() => crewPageOpen("lead"));
-  await expect(page.locator(".crew-page")).toHaveCount(1);
-  await page.evaluate(() => { document.activeElement?.blur(); sheet = "settings"; renderMain(); });
-  await esc(page);
-  expect(await get(page, () => [sheet, crewPageSid])).toEqual([null, "lead"]);
-  await page.evaluate(() => { document.activeElement?.blur(); btwFor = "lead"; renderMain(); });
-  await esc(page);
-  expect(await get(page, () => [btwFor, crewPageSid])).toEqual([null, "lead"]);
-  await page.evaluate(() => document.activeElement?.blur());
-  await esc(page);
-  await expect(page.locator(".crew-page")).toHaveCount(0);
-});
-
 // ---------- the Board's own ----------
 
 test("a picture full size over a sheet: Esc closes the picture, then the sheet", async ({ page, cue }) => {

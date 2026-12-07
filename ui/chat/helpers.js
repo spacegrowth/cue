@@ -378,6 +378,28 @@ const agentHeadLineHtml = (who, what, at) => `<div class="ag-hl"><i class="ag-hm
 /** Crew member `t`'s kept last words, never Claude Code's "This agent's report was delivered to you as a message …
  *  Read it there" (a report handed back by a tool, #1149): "" for that, its report is in its own steps. */
 const crewLastWords = (t) => { const w = t?.summary || ""; return /report was delivered to you as a message/i.test(w) ? "" : w; };
+/** A member's decisions in the crew's log, oldest first: by its Agent call when the entry has one (a member started
+ *  again under the same name is another call), else by its name. */
+const crewEntriesOf = (sid, t) => (sessionOf(sid)?.crew_log || []).filter((d) => d.call ? d.call === t.call : d.who === t.name).sort((a, b) => (a.at_ms || 0) - (b.at_ms || 0));
+/** A step's words with what it runs or edits as code: "Running: npm test" → "Running `npm test`", "Editing a/b.js" →
+ *  "Editing `a/b.js`". */
+const crewStepCode = (step) => String(step || "").replace(/^Running:\s*(.+)$/, "Running `$1`").replace(/^(Editing|Writing|Reading|Creating) (\S+)$/, "$1 `$2`");
+/** Crew member `t`'s steps, oldest first, each { at, html, now, ask }: its own feed when the lead's chat has it (each
+ *  step's time and words), else what Cue keeps (started, its lines in the crew's log, what it's on now); its ask last. */
+function crewMateSteps(sid, t) {
+  const h = t.agent_id && typeof helpersOf === "function" ? helpersOf(sid).find((x) => x.id === t.agent_id) : null;
+  const steps = (h?.items || []).filter((x) => x.t === "step").map((x) => ({ at: x.at_ms, html: `${esc(x.verb || "")} ${x.subject ? (x.mono ? `<code>${esc(x.subject)}</code>` : esc(x.subject)) : ""}`.trim(), now: x.done === false }));
+  if (!steps.length) {
+    if (t.started_ms) steps.push({ at: t.started_ms, html: "Started" });
+    for (const d of crewEntriesOf(sid, t)) steps.push({ at: d.at_ms, html: crewCode(d.what || d.head || "") });
+    if (t.step) steps.push({ at: t.step_ms, html: crewCode(crewStepCode(t.step)), now: t.state === "working" });
+    else if (t.ended_ms && t.state !== "working") steps.push({ at: t.ended_ms, html: esc(crewLastWords(t) ? `Finished: ${crewLastWords(t)}` : "Finished") });
+    steps.sort((a, b) => (a.at || 0) - (b.at || 0));
+  }
+  const ask = mateAsk(sid, t);
+  if (ask) steps.push({ at: ask.created_ms, html: `${esc(verb(ask).replace(/^./, (c) => c.toUpperCase()))} <code>${esc(summary(ask))}</code>`, ask: true });
+  return steps;
+}
 /** A crew member of lead `sid` by its agent id, if the agent is one. */
 const crewMateById = (sid, id) => (sessionOf(sid)?.team || []).find((t) => t.agent_id === id) || null;
 /** An agent's chat: the one chat both the board's view of it (helperPane) and the Desk's crew page (desk/thread.js

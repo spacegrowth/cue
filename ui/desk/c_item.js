@@ -214,7 +214,7 @@ function deskCItemNoSess(i, d, foot) {
   return `<div class="dkn-sp" data-desk-page="item"><div class="dkn-sback">${deskBack("")}</div>${deskCItemBar(i, true)}${under ? `<div class="dkn-ib">${under}</div>` : ""}${tabs}<div class="dkn-spm">${page()}${foot}</div></div>`;
 }
 /** Each session's open tab on the new layout ("chat" | "activity" | "agents" | "scripts" | "files"), by session: Chat unless you picked another.
- *  The one row's store (chat/tabs.js chatTabOf), which the crew page reads by its own key too. */
+ *  The one row's store (chat/tabs.js chatTabOf). */
 const deskCSessTabs = chatTabOf;
 /** A session's chat on the new layout (a session clicked on the left, or the item it's on): back, then the Board's own
  *  top bar for it (its name, state, chips, Commit, ⋯, btw, Stop: chat/head.js deskHead), the item it's on, the item's
