@@ -886,6 +886,46 @@ fn a_stuck_teammate_gets_its_lead_nudged_once_a_quiet_stretch_and_resume_asks_th
     assert_eq!(quiet_nudges(&w, &sid).len(), 2);
 }
 
+/// #1478: Send fixes puts a finished member back at work, but its last line on record is still the one from before
+/// its answer (a tool's result). Its lead never wakes it, so nothing more comes from it: quiet past the threshold it
+/// is done again, not "working · looks stuck" for a week (and its lead not under Working for it).
+#[test]
+fn a_member_sent_fixes_that_never_says_anything_again_is_done_not_stuck() {
+    let w = World::new();
+    let sid = lead(&w, "two parts");
+    started_mate(&w, &sid, "toolu_A", "agentA", "specs");
+    says(&w, &sid, [
+        HostedEvent::ToolCall { id: "r1".into(), name: "Read".into(), input: json!({ "file_path": "/p/a.rs" }), agent: Some("toolu_A".into()) },
+        HostedEvent::ToolResult { id: "r1".into(), output: json!("fn a() {}"), failed: false, agent: Some("toolu_A".into()) },
+        HostedEvent::Task { what: "task_notification".into(), detail: json!({ "task_id": "agentA", "status": "completed", "summary": "Nothing is unsettled." }) },
+        HostedEvent::TurnEnded { text: "specs is done.".into(), failed: false, cost_usd: 0.0, unprompted: false },
+    ]);
+    w.settle();
+    assert_eq!(mate(&w, &sid, "specs")["state"], "done");
+    assert_eq!(w.hub().team_action(&sid, "agentA", "fixes").unwrap(), "Sent the fixes to specs");
+    let m = mate(&w, &sid, "specs");
+    assert_eq!((m["state"].as_str(), m["step"].as_str()), (Some("working"), Some("Fixes sent through its lead")));
+    let sent = m["step_ms"].as_u64().unwrap();
+    w.hub().team_quiet_check(sent + crate::sessions::quiet::QUIET_MS - 1);
+    assert_eq!(mate(&w, &sid, "specs")["state"], "working", "its lead may still be passing them on");
+    let nudged = quiet_nudges(&w, &sid).len();
+    w.hub().team_quiet_check(sent + 7 * 24 * 60 * 60_000);
+    let m = mate(&w, &sid, "specs");
+    assert_eq!((m["state"].as_str(), m["quiet"].as_str(), m["step"].as_str()), (Some("done"), None, Some("")), "{m}");
+    assert_eq!(quiet_nudges(&w, &sid).len(), nudged, "not stuck: no nudge");
+    // Woken with them (SendMessage resumes it), it's judged by its own lines again: stuck after a result.
+    w.hub().team_action(&sid, "agentA", "fixes").unwrap();
+    says(&w, &sid, [
+        HostedEvent::Task { what: "task_started".into(), detail: json!({ "task_type": "local_agent", "tool_use_id": "s1", "task_id": "agentA" }) },
+        HostedEvent::ToolCall { id: "r2".into(), name: "Read".into(), input: json!({ "file_path": "/p/a.rs" }), agent: Some("toolu_A".into()) },
+        HostedEvent::ToolResult { id: "r2".into(), output: json!("ok"), failed: false, agent: Some("toolu_A".into()) },
+    ]);
+    let quiet_from = mate(&w, &sid, "specs")["step_ms"].as_u64().unwrap();
+    w.hub().team_quiet_check(quiet_from + crate::sessions::quiet::QUIET_MS);
+    let m = mate(&w, &sid, "specs");
+    assert_eq!((m["state"].as_str(), m["quiet"].as_str()), (Some("working"), Some("stuck")), "{m}");
+}
+
 /// `writes`, but the crew member ends stopped (by you, or with its lead's interrupt), not done.
 pub(super) fn writes_then_stops(call: &str, id: &str, name: &str, files: &[String]) -> Vec<HostedEvent> {
     let mut es = writes(call, id, name, files);

@@ -26,11 +26,9 @@ fn resume_words(name: &str) -> String {
     format!("Your teammate {name} has gone quiet. Ask it where it is and to carry on with its part, with SendMessage (to: \"{name}\").")
 }
 
-/// A teammate's row while its fixes are kept for its busy lead, and once they went.
+/// A teammate's row while its fixes are kept for its busy lead (once they went: FIXES_SENT, sessions/team.rs).
 const FIXES_KEPT: &str = "Fixes go to its lead when its turn ends";
-const FIXES_SENT: &str = "Fixes sent through its lead";
-/// The same for one carried over a handoff: its lead starts it again with them.
-const FIXES_RESTART: &str = "Fixes sent: its lead starts it again";
+use crate::sessions::team::{FIXES_RESTART, FIXES_SENT};
 
 /// How Cue's Send fixes for teammate `name` starts (the `(to: "<name>")` after it closes it).
 fn fixes_words(name: &str) -> String {

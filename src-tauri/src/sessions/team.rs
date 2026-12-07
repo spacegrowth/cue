@@ -152,12 +152,20 @@ impl Teammate {
         self.state == "working"
     }
 
-    /// At work and quiet as of `now`: by its last line (quiet.rs). Active when not at work.
+    /// At work and quiet as of `now`: by its last line (quiet.rs). Active when not at work. One Cue put back at work
+    /// with fixes that hasn't said a thing since (any line of its own replaces that step) is judged by its answer
+    /// before them, not by the stale line under it: quiet past the threshold, it's done, not stuck (#1478).
     pub fn quiet_now(&self, now: u64) -> super::quiet::Quiet {
         if !self.working() {
             return super::quiet::Quiet::Active;
         }
-        super::quiet::judge(super::quiet::Last::from_word(&self.last), self.step_ms, now)
+        let last = if self.awaits_fixes() { super::quiet::Last::Said } else { super::quiet::Last::from_word(&self.last) };
+        super::quiet::judge(last, self.step_ms, now)
+    }
+
+    /// Put back at work by Cue's Send fixes, and nothing heard from it since.
+    pub fn awaits_fixes(&self) -> bool {
+        self.step == FIXES_SENT || self.step == FIXES_RESTART
     }
 
     /// The folder its files are in: its worktree, else the lead's.
@@ -303,6 +311,10 @@ fn task(team: &mut [Teammate], cwd: &str, what: &str, d: &Value, now: u64) -> bo
             }
             back_at_work(t, now);
             heard(t, "result", now);
+            // Resumed with its fixes: it has them now, so it's judged by its own lines from here (quiet_now).
+            if t.awaits_fixes() {
+                t.step = "Thinking…".into();
+            }
             true
         }
         "task_notification" if !task_id.is_empty() => {
@@ -329,6 +341,11 @@ fn heard(t: &mut Teammate, last: &str, now: u64) {
     t.quiet.clear();
     t.step_ms = now;
 }
+
+/// A teammate's row once its fixes went to its lead (Send fixes), and one carried over a handoff that its lead
+/// starts again with them: it's at work, waiting on its lead until a line of its own comes.
+pub const FIXES_SENT: &str = "Fixes sent through its lead";
+pub const FIXES_RESTART: &str = "Fixes sent: its lead starts it again";
 
 /// A teammate that does something again (Send fixes, a message through its lead) is at work again: its review, if it
 /// had one, was of work it's now changing. Committed or set aside, it comes back to the team.
