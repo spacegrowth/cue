@@ -436,7 +436,7 @@ let lpvChatSid = null, lpvChatEnd = true;
 function lpvBox(sid, s, placeholder = boxPlaceholder(), phrases = LP_PHRASES) {
   const key = deskBoxKey({ sid });
   const top = `<div class="quick">${phrases.map((p) => `<button class="qp" data-quick="${esc(key)}" data-phrase="${esc(p)}">${esc(p)}</button>`).join("")}</div>`;
-  return `<div class="foot lpv-foot">${boxHtml({ key, look: "composer", rows: 2, drop: true, lpOwn: true, placeholder, top, extra: `<kbd class="lpv-kbd">⌘↵</kbd>`, send: { attrs: `data-desk-send="${esc(key)}"` } })}</div>`;
+  return `<div class="foot lpv-foot">${boxHtml({ key, look: "composer", rows: 2, drop: true, lpOwn: true, placeholder, top, send: { attrs: `data-desk-send="${esc(key)}"` } })}</div>`;
 }
 /** A loop over whose session was closed or parked (#1060): what you sent from its chat while it resumes, by session
  *  ({ text, at }), shown at once as yours. */

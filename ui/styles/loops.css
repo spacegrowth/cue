@@ -513,8 +513,6 @@ textarea.lp-f.lp-grow { resize: none; line-height: var(--type-small-lh); overflo
 .lpv-div b { color: var(--ink); font-weight: 650; }
 .lpv-div .lpv-bad { color: var(--deny); font-weight: 600; }
 .lpv-div .lpv-ok { color: var(--accent); font-weight: 600; }
-/* The loop's box: ⌘↵ as a keycap beside Send. */
-.lpv-kbd { flex: none; align-self: center; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; font: var(--type-small) var(--sans); color: var(--muted); }
 /* Your words in the loop's chat (its goal, your fixes): your bubble at the right, as in B. */
 .lpv-chat .lpv-you { margin: 10px 0 10px auto; width: fit-content; max-width: 78%; padding: 10px 14px; border-radius: 14px; background: var(--panel-2); }
 .lpv-chat .lpv-you .cv-you-text { font-size: var(--type-body); color: var(--ink); }

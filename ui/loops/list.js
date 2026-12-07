@@ -359,7 +359,7 @@ function lpvAsk() {
     <div class="lpv-ask-s">Say it in a line. Cue asks if it needs to, then drafts it for you to start.</div>
     <textarea class="lpv-ask-in" data-text="lp-ask" rows="3" aria-label="What the loop should do" placeholder="Keep fixing… · Every morning check… · Find problems in…" spellcheck="true">${esc(words)}</textarea>
     <div class="quick lpv-starts"><span class="lpv-try">Try</span>${starters}</div>
-    <div class="lpv-ask-f"><span class="lpv-ask-in-l"><span>in</span>${folder}</span><span class="grow"></span><kbd class="lpv-kbd">⌘↵</kbd><button class="btn primary" data-lp-ask-go="1"${lpAskBusy || !dir ? ' aria-disabled="true"' : ""}>${lpAskBusy ? "Starting…" : "Draft it"}</button></div>
+    <div class="lpv-ask-f"><span class="lpv-ask-in-l"><span>in</span>${folder}</span><span class="grow"></span><button class="btn primary" data-lp-ask-go="1"${lpAskBusy || !dir ? ' aria-disabled="true"' : ""}>${lpAskBusy ? "Starting…" : "Draft it"}</button></div>
     <div class="lpv-ask-m">Also from + New ▾ → New loop, anywhere in Cue.</div>
   </div></div></div>`;
 }
