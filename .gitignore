@@ -24,6 +24,10 @@ src-tauri/voice/.build/
 
 # UI test screenshots (tests/ui/specs): the latest run's; the baselines are tests/ui/baseline
 tests/ui/shots/
+# A session's throwaway spec and scenario to see a screen (the cue-ui-tests skill): never committed, and one left
+# behind never holds its item from landing (#1498)
+tests/ui/specs/zz-*
+tests/ui/scenarios/zz-*
 
 # cue-host for other machines (scripts/build-host.sh), carried in Cue.app
 src-tauri/host-builds/

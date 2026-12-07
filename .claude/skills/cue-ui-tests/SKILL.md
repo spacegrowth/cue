@@ -37,7 +37,10 @@ test("zz look", async ({ cue, page }) => {
   await page.screenshot({ path: process.env.OUT + "/look.png" });
 });
 ```
-Run it with `OUT=<your scratchpad>`, open the PNG once, then delete the zz file. Never commit zz-* files or scenarios.
+Run it with `OUT=<your scratchpad>` and open the PNG once. The name must start with `zz-`: git ignores
+`tests/ui/specs/zz-*` and `tests/ui/scenarios/zz-*` (.gitignore), so a throwaway spec or scenario is never committed and
+one left behind never holds your item from landing. Don't ask to delete it and don't wait on that: leave it, it's ignored.
+Never `git add -f` a zz file, and never give a throwaway another name.
 
 ## Gotchas
 - A spec reading an element right after a click can catch a redraw; use the fixture's `onScreen`/`boxNow`, not raw `evaluate`.
