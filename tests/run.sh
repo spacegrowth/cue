@@ -107,10 +107,9 @@ card() {
   if [ $# -gt 0 ]; then
     files=("$@")
   else
-    # A copy on another machine may have no local main: its remote's, or the main Cue sent there (#1427).
-    local m
-    for m in main origin/main refs/cue/landed/main; do base="$(git -C "$ROOT" merge-base HEAD "$m" 2>/dev/null)" && break; done
-    [ -n "$base" ] || { echo "card: no main branch to compare with here" >&2; return 2; }
+    # Where HEAD left the nearest of the mains here: a Desk copy's local main can be far behind the one it began
+    # from (#1490), and a copy on another machine may have none (#1427).
+    base="$("$ROOT/scripts/card-base.sh" "$ROOT")" || { echo "card: no main branch to compare with here" >&2; return 2; }
     while IFS= read -r f; do [ -n "$f" ] && files+=("$f"); done < <(git -C "$ROOT" diff --no-renames --name-only "$base"; git -C "$ROOT" ls-files --others --exclude-standard)
   fi
   local plan
