@@ -22,12 +22,15 @@ function inbFootHtml(row, fresh, words) {
   const at = fresh.findIndex((x) => x.key === row.key), next = at < 0 ? null : fresh[at + 1] || (at > 0 ? fresh[at - 1] : null);
   return `<div class="inb-meta inb-next"><span>${esc(words)}</span><span class="grow"></span>${next ? `<button class="inb-nx" data-inb-row="${esc(next.key)}">Next: ${esc(next.title)} ›</button>` : ""}</div>`;
 }
-/** The box that replies to session `sid`: the Loops view's own box under a lead's chat, so it sends as that does (its
- *  session closed or parked: Resume & send). None when Cue has no such session any more. */
+/** The box that replies to session `sid`: a session's chat box, as its chat has it (its session closed or parked:
+ *  Resume & send). None when Cue has no such session any more. */
 function inbBoxHtml(sid, placeholder) {
   if (!sid) return "";
   const s = sessionOf(sid);
-  if (s) return lpvBox(sid, s, placeholder, []);
+  // A session's chat box, the one every chat draws (chat/compose.js chatSendBox): its quick phrases, pictures, the mic,
+  // "/" and Send at; Send goes to the session as its box on the Desk sends.
+  const chatBoxHtml = s ? chatSendBox({ key: deskBoxKey({ sid }), send: "desk", placeholder }) : "";
+  if (s) return `<div class="foot">${chatBoxHtml}</div>`;
   return parkedOf(sid) || closedOf(sid) || lpvWaking.has(sid) ? lpvWakeBox(sid) : "";
 }
 const inbDoneHtml = (rec) => (rec.done_ms ? "" : `<button class="btn primary" data-inb-done="${esc(rec.id)}">Done</button>`);

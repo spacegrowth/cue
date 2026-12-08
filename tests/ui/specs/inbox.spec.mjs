@@ -148,8 +148,16 @@ test("a loop's step that can't be undone waits in the Inbox, and Approve there i
   await expect(tabOf(page)).toHaveText("Inbox 1");
 });
 
-test("the reply box under a message sends to its session, as a loop's chat box does", async ({ cue, page }) => {
+test("the reply box under a message is a session's chat box, with the same parts, and sends to its session", async ({ cue, page }, info) => {
   await cue.open("board-waiting");
+  // A session's chat on the Board: what its box holds (quick phrases, pictures, the mic, Send at, Send).
+  const parts = (sel) => page.locator(sel).first().evaluate((el) => [...el.querySelectorAll("button, textarea")].map((b) => b.getAttribute("aria-label") || b.className.split(" ").filter((c) => c !== "on").join(".") || b.tagName).sort());
+  await page.evaluate(() => { setActive(null, "det"); renderMain(); });
+  await page.locator(".active-pane .composer textarea").first().waitFor();
+  // All but the Board's own two buttons that move that chat to a terminal: the Desk's session chats don't have them either.
+  const chatParts = (await parts(".active-pane .composer")).filter((c) => !c.startsWith("tplace-btn"));
+  const chatBox = await page.locator(".active-pane .composer").first().boundingBox();
+  await page.screenshot({ path: info.outputPath("chat-box.png") });
   const at = await page.evaluate(() => now());
   await cue.emit("inbox", [{ id: "m1", kind: "msg", run_id: "", session_id: "det", title: "The two charts you asked about", body: "Both now start at zero.", said: "", at_ms: at - 1000, read_ms: null, done_ms: null }]);
   await toInbox(page);
@@ -157,6 +165,12 @@ test("the reply box under a message sends to its session, as a loop's chat box d
   const box = reader(page).locator(".inb-rf textarea");
   await expect(box).toHaveAttribute("placeholder", "Reply…");
   await box.fill("Thanks: do the third one too");
+  expect(await parts(".inb-rf .composer")).toEqual(chatParts);
+  // In a foot as a chat's is: the reader's whole width, the box as tall as the chat's.
+  const foot = await reader(page).locator(".inb-rf .foot").boundingBox(), rd = await reader(page).boundingBox();
+  expect(Math.round(foot.width)).toBe(Math.round(rd.width));
+  expect(Math.round((await reader(page).locator(".inb-rf .composer").boundingBox()).height)).toBe(Math.round(chatBox.height));
+  await page.screenshot({ path: info.outputPath("inbox-box.png") });
   await reader(page).locator(".inb-rf [data-desk-send]").click();
   await cue.called("send_to_session", { sessionId: "det", text: "Thanks: do the third one too" });
 });

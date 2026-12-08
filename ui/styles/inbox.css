@@ -58,8 +58,9 @@
 .inb-cmd { padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--deny) 30%, var(--panel)); border-radius: 8px; background: var(--panel); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inb-req { min-width: 0; }
 .inb-acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.inb-rf { display: flex; flex-direction: column; gap: 8px; padding: 12px 20px 16px; }
-.inb-rf .foot { padding: 0; }
+/* The reply box is a session's chat box as its chat draws it (board.css .foot): the pane's whole width, its own line over it. */
+.inb-rf { display: flex; flex-direction: column; }
+.inb-rf > .inb-next { padding: 12px 20px 16px; }
 .inb-next { display: flex; gap: 8px; align-items: center; }
 .inb-next > span:first-child { flex: none; }
 .inb-nx { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
