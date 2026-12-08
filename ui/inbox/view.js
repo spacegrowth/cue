@@ -1,4 +1,4 @@
-// Cue UI inbox — the Inbox as drawn: its rows on the left (New, and Earlier folded under it), the open one on the
+// Cue UI inbox — the Inbox as drawn: its rows on the left (one list, unread in bold, and Earlier folded under it), the open one on the
 // right. A loop's summary with its run's facts, an ask with its buttons, a message with a box to reply. What it holds
 // and what you do to it: inbox/core.js.
 
@@ -9,14 +9,25 @@ const INB_MSG_IC = `${INB_SVG}<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2
 /** A row's icon: a lock for anything that asks, in the ask's colour while it still waits. */
 const inbIconHtml = (row) => `<span class="inb-ic${row.kind === "perm" || row.kind === "dec" ? " ask" : ""}">${row.kind === "loop" ? INB_LOOP_IC : row.kind === "msg" ? INB_MSG_IC : INB_ASK_IC}</span>`;
 
-/** A row of the list. */
-function inbRowHtml(row) {
-  return `<button class="inb-it${row.key === inbSel ? " on" : ""}" data-inb-row="${esc(row.key)}" data-inb-kind="${esc(row.kind)}">${inbIconHtml(row)}<span class="inb-itb">
-    <span class="inb-l1">${row.unread && row.key !== inbSel ? `<i class="inb-un" aria-label="Unread"></i>` : ""}<span class="inb-t1">${esc(row.title)}</span><span class="inb-tm">${esc(inbWhen(row.at))}</span></span>
-    <span class="inb-t2">${esc(row.sub)}</span></span></button>`;
+/** Whether a row is still in the Inbox (not put away under Earlier): it can be marked unread or read there. */
+const inbInList = (row) => !row.rec?.done_ms;
+/** A row's ⋯ and its menu while open: Mark as unread or read, and Done for what Done puts away. */
+function inbMoreHtml(row) {
+  if (!inbInList(row)) return "";
+  const open = inbMore === row.key;
+  const markHtml = row.unread ? `<button role="menuitem" data-inb-read="${esc(row.key)}">Mark as read</button>` : `<button role="menuitem" data-inb-unread="${esc(row.key)}">Mark as unread</button>`;
+  const itemsHtml = `${markHtml}${row.rec ? `<button role="menuitem" data-inb-done="${esc(row.rec.id)}">Done</button>` : ""}`;
+  return `<span class="more-wrap inb-more"><button class="inb-mb" data-inb-more="${esc(row.key)}" aria-label="More" aria-haspopup="menu" aria-expanded="${open ? "true" : "false"}">⋯</button>${open ? `<div class="more-menu inb-menu" role="menu">${itemsHtml}</div>` : ""}</span>`;
 }
-/** The reader's head: the row's icon and title, its buttons, and a line under it. */
-const inbHeadHtml = (row, btnsHtml, meta) => `<div class="inb-rh">${inbIconHtml(row)}<span class="inb-rt">${esc(row.title)}</span><span class="grow"></span>${btnsHtml}</div><div class="inb-meta inb-rm">${esc(meta.filter(Boolean).join(" · "))}</div>`;
+/** A row of the list: bold with a dot while unread, plain once read. */
+function inbRowHtml(row) {
+  const un = row.unread && inbInList(row);
+  return `<div class="inb-row${row.key === inbSel ? " on" : ""}${un ? " un" : ""}"><button class="inb-it${row.key === inbSel ? " on" : ""}" data-inb-row="${esc(row.key)}" data-inb-kind="${esc(row.kind)}" data-inb-unread-row="${un ? "1" : "0"}">${inbIconHtml(row)}<span class="inb-itb">
+    <span class="inb-l1">${un ? `<i class="inb-un" aria-label="Unread"></i>` : ""}<span class="inb-t1">${esc(row.title)}</span><span class="inb-tm">${esc(inbWhen(row.at))}</span></span>
+    <span class="inb-t2">${esc(row.sub)}</span></span></button>${inbMoreHtml(row)}</div>`;
+}
+/** The reader's head: the row's icon and title, Mark as unread while it's in the Inbox, its buttons, and a line under it. */
+const inbHeadHtml = (row, btnsHtml, meta) => `<div class="inb-rh">${inbIconHtml(row)}<span class="inb-rt">${esc(row.title)}</span><span class="grow"></span>${inbInList(row) ? `<button class="btn" data-inb-unread="${esc(row.key)}">Mark as unread</button>` : ""}${btnsHtml}</div><div class="inb-meta inb-rm">${esc(meta.filter(Boolean).join(" · "))}</div>`;
 /** The reader's last line: what the button does, and the row that opens next. */
 function inbFootHtml(row, fresh, words) {
   const at = fresh.findIndex((x) => x.key === row.key), next = at < 0 ? null : fresh[at + 1] || (at > 0 ? fresh[at - 1] : null);
@@ -131,14 +142,17 @@ function inboxView() {
   inbSettle(fresh, earlier);
   const open = [...fresh, ...earlier].find((x) => x.key === inbSel) || null;
   const unfolded = inbEarlier ?? !fresh.length;
-  const readerHtml = !open ? inbEmptyHtml()
+  const unread = fresh.filter((x) => x.unread).length;
+  // Nothing open with messages in the list: say so, and how many are unread; the three things that land here only when it's empty.
+  const pickHtml = `<div class="inb-empty"><div class="inb-e1">${unread ? `${esc(String(unread))} unread` : "Nothing unread"}</div><div class="inb-meta">Pick one on the left to read it. Done takes it out of the Inbox, to Earlier.</div></div>`;
+  const readerHtml = !open ? (fresh.length ? pickHtml : inbEmptyHtml())
     : open.kind === "perm" ? inbPermHtml(open, fresh)
     : open.kind === "dec" ? inbDecHtml(open, fresh)
     : open.kind === "loop" ? inbLoopHtml(open, fresh)
     : open.kind === "msg" ? inbMsgHtml(open, fresh)
     : inbPastAskHtml(open);
   return `<div class="inb" data-inbox="1"><div class="inb-pane">
-    <div class="inb-list"><div class="inb-sect">NEW · ${esc(String(fresh.length))}</div>${fresh.length ? fresh.map(inbRowHtml).join("") : `<div class="inb-meta inb-none">Nothing new.</div>`}
+    <div class="inb-list"><div class="inb-sect">INBOX · ${esc(String(fresh.length))}</div>${fresh.length ? fresh.map(inbRowHtml).join("") : `<div class="inb-meta inb-none">Nothing new.</div>`}
       <span class="grow"></span>${earlier.length ? `<button class="inb-fold" data-inb-fold="1" aria-expanded="${unfolded ? "true" : "false"}">${unfolded ? "▾" : "▸"} EARLIER · ${esc(String(earlier.length))} this week</button>${unfolded ? `<div class="inb-earlier">${earlier.map(inbRowHtml).join("")}</div>` : ""}` : ""}</div>
     <div class="inb-rd" data-inb-open="${esc(open?.key || "")}">${readerHtml}</div>
   </div></div>`;

@@ -5,6 +5,16 @@
 addOn.clicks.push((t) => {
   if (view !== "inbox" || !t.closest(".inb")) return false;
   const on = (sel) => t.closest(sel);
+  // A row's ⋯: its menu opens (a second click shuts it); any other click in the Inbox shuts it and does its own thing.
+  const more = on("[data-inb-more]");
+  if (more) { inbMore = inbMore === more.dataset.inbMore ? null : more.dataset.inbMore; renderMain(); return true; }
+  const shut = inbMore !== null;
+  inbMore = null;
+  const unread = on("[data-inb-unread]");
+  if (unread) { inbUnread(unread.dataset.inbUnread); return true; }
+  const read = on("[data-inb-read]");
+  if (read) { inbRead(read.dataset.inbRead); return true; }
+  if (shut && !on("[data-inb-row], [data-inb-done], button, a, textarea")) { renderMain(); return true; }
   const row = on("[data-inb-row]");
   if (row) { inbPick(row.dataset.inbRow); renderMain(); return true; }
   if (on("[data-inb-fold]")) { inbEarlier = !(inbEarlier ?? !inbOrder.length); renderMain(); return true; }

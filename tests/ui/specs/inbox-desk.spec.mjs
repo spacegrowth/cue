@@ -27,7 +27,7 @@ test("a Desk session's permission waits in the Inbox, and Allow there answers th
   await expect(row.locator(".inb-t2")).toHaveText(/a Desk session$/);
   await row.click();
   await expect(reader(page).locator(".inb-rm")).toContainText("Desk session · ");
-  await expect(reader(page).locator(".inb-rh .btn")).toHaveText(["Open on the Desk"]);
+  await expect(reader(page).locator(".inb-rh .btn")).toHaveText(["Mark as unread", "Open on the Desk"]);
   await expect(reader(page).locator(".inb-req")).toContainText("npm run build");
   await reader(page).locator('.inb-ask [data-act="allow"]').click();
   expect((await cue.called("respond", { id: "dp1" })).args.decision).toEqual({ behavior: "allow" });
@@ -53,7 +53,7 @@ test("a message from the Desk lead says so, and opens the Desk chat instead of a
   await row.click();
   await expect(reader(page).locator(".inb-asked")).toHaveText("From the Desk lead");
   await expect(reader(page).locator(".inb-rm")).toContainText("Desk lead");
-  await expect(reader(page).locator(".inb-rh .btn")).toHaveText(["Open Desk chat", "Done"]);
+  await expect(reader(page).locator(".inb-rh .btn")).toHaveText(["Mark as unread", "Open Desk chat", "Done"]);
   await expect(reader(page).locator(".inb-rf textarea")).toHaveCount(0);
   await reader(page).locator("[data-inb-chat]").click();
   await expect.poll(() => page.evaluate(() => view)).toBe("desk");

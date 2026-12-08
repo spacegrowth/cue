@@ -31,7 +31,11 @@ test("the Inbox tab is first in the header with how many are new, and the window
   await expect(tabOf(page)).toHaveText("Inbox 4");
   await toInbox(page);
   await expect(tabOf(page)).toHaveClass(/on/);
-  await expect(page.locator(".inb-sect")).toHaveText("NEW · 4");
+  // Nothing opens by itself: all four are unread still, each bold with its dot.
+  await expect(tabOf(page)).toHaveText("Inbox 4");
+  await expect(page.locator(".inb-sect")).toHaveText("INBOX · 4");
+  await expect(reader(page)).toHaveAttribute("data-inb-open", "");
+  await expect(page.locator(".inb-row.un .inb-un")).toHaveCount(4);
   await expect(page.locator(".inb-fold")).toHaveText("▸ EARLIER · 1 this week");
   // Only asks, summaries and messages: no finished turn, no question.
   await expect(page.locator('.inb-list [data-inb-row]')).toHaveCount(4);
@@ -42,17 +46,18 @@ test("a loop's summary: its row's second line and the reader's facts come from i
   await cue.open("board-empty", { flags: "inbox=1" });
   await sendRun(cue, page);
   await toInbox(page);
+  await rowOf(page, "rec:n1").click();
   const row = rowOf(page, "rec:n1");
   await expect(row.locator(".inb-t1")).toHaveText("Nightly test sweep finished");
   await expect(row.locator(".inb-t2")).toHaveText("Check passes · 4 rounds · $1.84 · 2 decisions");
-  // The newest row opens by itself, and is read from then on.
+  // Opened, it is read from then on.
   await expect(reader(page)).toHaveAttribute("data-inb-open", "rec:n1");
   await cue.called("inbox_mark", { id: "n1", read: true, done: false });
   await expect(reader(page).locator(".inb-fact")).toHaveText(["CHECKPasses", "ROUNDS4", "SPEND$1.84 of $5", "CHANGED6 files · committed"]);
   await expect(reader(page).locator(".inb-msg li")).toHaveText(["Fixed 3 failing tests in the routing after the rename.", "Removed one test that checked a button that no longer exists."]);
   await expect(reader(page).locator(".inb-h").last()).toHaveText("DECIDED ON ITS OWN · 2");
   await expect(reader(page).locator(".inb-dec b")).toHaveText(["Removed the old button test", "Did not touch the slow search test"]);
-  await expect(reader(page).locator(".inb-rh .btn")).toHaveText(["Open loop", "Done"]);
+  await expect(reader(page).locator(".inb-rh .btn")).toHaveText(["Mark as unread", "Open loop", "Done"]);
   await expect(reader(page).locator(".inb-next")).toContainText("Done moves it to Earlier and opens the next one");
   await expect(reader(page).locator(".inb-nx")).toHaveText("Next: chart-fixes: the two charts you asked about ›");
 });
@@ -60,22 +65,28 @@ test("a loop's summary: its row's second line and the reader's facts come from i
 test("a summary whose run is gone shows its title and its own words", async ({ cue, page }) => {
   await cue.open("board-empty", { flags: "inbox=1" });
   await toInbox(page);
+  await rowOf(page, "rec:n1").click();
   await expect(rowOf(page, "rec:n1").locator(".inb-t2")).toHaveText("The check passes after 4 rounds.");
   await expect(reader(page).locator(".inb-rt")).toHaveText("Nightly test sweep finished");
   await expect(reader(page).locator(".inb-msg")).toHaveText("The check passes after 4 rounds.");
   await expect(reader(page).locator(".inb-facts")).toHaveCount(0);
-  await expect(reader(page).locator(".inb-rh .btn")).toHaveText(["Done"]);
+  await expect(reader(page).locator(".inb-rh .btn")).toHaveText(["Mark as unread", "Done"]);
 });
 
 test("Done moves a record to Earlier and opens the next one; with nothing left, the Inbox says what lands here", async ({ cue, page }) => {
   await cue.open("board-empty", { flags: "inbox=1" });
-  await toInbox(page);
   await expect(tabOf(page)).toHaveText("Inbox 2");
+  await toInbox(page);
+  await rowOf(page, "rec:n1").click();
+  // Opened: read, so it's off the tab's count at once, though it stays in the list until Done.
   await expect(reader(page)).toHaveAttribute("data-inb-open", "rec:n1");
+  await expect(tabOf(page)).toHaveText("Inbox 1");
+  await expect(page.locator(".inb-sect")).toHaveText("INBOX · 2");
   await reader(page).locator("[data-inb-done]").click();
   await cue.called("inbox_mark", { id: "n1", read: true, done: true });
   await expect(reader(page)).toHaveAttribute("data-inb-open", "rec:n2");
-  await expect(tabOf(page)).toHaveText("Inbox 1");
+  await expect(tabOf(page)).toHaveText("Inbox");
+  await expect(page.locator(".inb-sect")).toHaveText("INBOX · 1");
   await expect(page.locator(".inb-fold")).toHaveText("▸ EARLIER · 2 this week");
   // The message you asked for: its words, and why it is here.
   await expect(reader(page).locator(".inb-asked")).toHaveText("You asked it to send this");
@@ -95,7 +106,7 @@ test("with nothing in it, the Inbox says the three things that land here", async
   await expect(tabOf(page)).toHaveText("Inbox");
   await expect(tabOf(page).locator(".inb-n")).toHaveCount(0);
   await toInbox(page);
-  await expect(page.locator(".inb-sect")).toHaveText("NEW · 0");
+  await expect(page.locator(".inb-sect")).toHaveText("INBOX · 0");
   await expect(reader(page).locator(".inb-empty > div")).toHaveText([
     "Nothing new",
     "Only three things land here: a summary when a loop ends, a permission a session waits on or a loop step that can't be undone, and a message you asked a loop, a session or the Desk lead to send you.",
@@ -115,7 +126,7 @@ test("a permission answered in the Inbox is the Board's own card: the same respo
   expect((await cue.called("respond", { id: "n4" })).args).toEqual({ id: "n4", decision: { behavior: "allow" } });
   await expect(rowOf(page, "ask:n4")).toHaveCount(0);
   await expect(reader(page)).toHaveAttribute("data-inb-open", "ask:n5");
-  await expect(tabOf(page)).toHaveText("Inbox 1");
+  await expect(tabOf(page)).toHaveText("Inbox");
   // Deny, the same way; then the Board has neither card waiting.
   await reader(page).locator('.inb-ask [data-act="deny"]').click();
   expect((await cue.called("respond", { id: "n5" })).args.decision).toEqual({ behavior: "deny" });
@@ -145,7 +156,7 @@ test("a loop's step that can't be undone waits in the Inbox, and Approve there i
   const call = await cue.called("loop_decide", { decision: "d2", act: "approve" });
   expect(call.args.id).toBeTruthy();
   await expect(rows).toHaveCount(1);
-  await expect(tabOf(page)).toHaveText("Inbox 1");
+  await expect(tabOf(page)).toHaveText("Inbox");
 });
 
 test("the reply box under a message is a session's chat box, with the same parts, and sends to its session", async ({ cue, page }, info) => {
@@ -175,6 +186,56 @@ test("the reply box under a message is a session's chat box, with the same parts
   await cue.called("send_to_session", { sessionId: "det", text: "Thanks: do the third one too" });
 });
 
+test("read and unread: opening one reads it, Mark as unread puts it back (on the open one and in a row's menu), Done takes it out, and the tab counts the unread", async ({ cue, page }) => {
+  await cue.open("board-empty", { flags: "inbox=1" });
+  const rowBox = (key) => page.locator(".inb-row", { has: page.locator(`[data-inb-row="${key}"]`) });
+  const weight = (key) => rowOf(page, key).locator(".inb-t1").evaluate((el) => Number(getComputedStyle(el).fontWeight));
+  const menu = (key) => rowBox(key).locator(".inb-menu [role=menuitem]");
+  await toInbox(page);
+  // One list, newest first; both unread: bold, each with its dot, and nothing opened by itself.
+  await expect(page.locator(".inb-list > .inb-row [data-inb-row]")).toHaveCount(2);
+  expect(await page.locator(".inb-list > .inb-row [data-inb-row]").evaluateAll((els) => els.map((e) => e.dataset.inbRow))).toEqual(["rec:n1", "rec:n2"]);
+  await expect(tabOf(page)).toHaveText("Inbox 2");
+  await expect(reader(page).locator(".inb-e1")).toHaveText("2 unread");
+  expect(await weight("rec:n1")).toBeGreaterThanOrEqual(700);
+  // Opened: read, so plain, no dot, off the count; still in the list.
+  await rowOf(page, "rec:n1").click();
+  await cue.called("inbox_mark", { id: "n1", read: true, done: false });
+  await expect(rowBox("rec:n1")).not.toHaveClass(/\bun\b/);
+  await expect(rowBox("rec:n1").locator(".inb-un")).toHaveCount(0);
+  expect(await weight("rec:n1")).toBeLessThan(500);
+  expect(await weight("rec:n2")).toBeGreaterThanOrEqual(700);
+  await expect(tabOf(page)).toHaveText("Inbox 1");
+  await expect(page.locator(".inb-sect")).toHaveText("INBOX · 2");
+  // Mark as unread on the open message: bold again with its dot, counted again, and the reader shuts.
+  await reader(page).locator('.inb-rh [data-inb-unread="rec:n1"]').click();
+  await cue.called("inbox_mark", { id: "n1", read: false, done: false });
+  await expect(rowBox("rec:n1")).toHaveClass(/\bun\b/);
+  await expect(reader(page)).toHaveAttribute("data-inb-open", "");
+  await expect(tabOf(page)).toHaveText("Inbox 2");
+  // A row's menu: an unread one offers Mark as read (without opening it), a read one Mark as unread; Done on both.
+  await rowBox("rec:n2").locator("[data-inb-more]").click();
+  await expect(menu("rec:n2")).toHaveText(["Mark as read", "Done"]);
+  await menu("rec:n2").first().click();
+  await expect(rowBox("rec:n2")).not.toHaveClass(/\bun\b/);
+  await expect(reader(page)).toHaveAttribute("data-inb-open", "");
+  await expect(tabOf(page)).toHaveText("Inbox 1");
+  await rowBox("rec:n2").locator("[data-inb-more]").click();
+  await expect(menu("rec:n2")).toHaveText(["Mark as unread", "Done"]);
+  await menu("rec:n2").first().click();
+  await expect(rowBox("rec:n2")).toHaveClass(/\bun\b/);
+  await expect(tabOf(page)).toHaveText("Inbox 2");
+  // Done from the menu: out of the Inbox to Earlier, read; the count is the one unread left.
+  await rowBox("rec:n2").locator("[data-inb-more]").click();
+  await menu("rec:n2").last().click();
+  await cue.called("inbox_mark", { id: "n2", read: true, done: true });
+  await expect(page.locator(".inb-sect")).toHaveText("INBOX · 1");
+  await expect(page.locator(".inb-fold")).toHaveText("▸ EARLIER · 2 this week");
+  await expect(tabOf(page)).toHaveText("Inbox 1");
+  // Nothing in the Inbox says its words on hover.
+  expect(await page.locator(".inb [title]").count()).toBe(0);
+});
+
 // The Inbox as the mocks draw it (option A), each a screenshot against its baseline: a loop's summary open, a
 // permission open, and nothing new.
 /** The pictures of ?inbox=files as Cue would hand them over: a line chart for the SVG, bars for the PNG. */
@@ -188,6 +249,7 @@ test("a message a loop sent with files: pictures and charts inline, full size on
   await cue.open("board-empty", { flags: "inbox=files" });
   await pictures(cue);
   await toInbox(page);
+  await rowOf(page, "rec:f1").click();
   await expect(rowOf(page, "rec:f1").locator(".inb-t2")).toHaveText("You asked it to send this · 5 files · p95 dropped after Tuesday's cache change.");
   await expect(reader(page)).toHaveAttribute("data-inb-open", "rec:f1");
   const files = reader(page).locator(".inb-files");
@@ -215,6 +277,8 @@ const INBOX_SCREENS = {
   "inbox-files": { scenario: "board-empty", flags: "inbox=files", row: "rec:f1", pictures: true },
   "inbox-loop": { scenario: "board-waiting", flags: "inbox=1", run: true, row: "rec:n1" },
   "inbox-ask": { scenario: "board-waiting", flags: "inbox=1", run: true, row: "ask:n4" },
+  // Read and unread side by side: the open message read (plain), the rest unread (bold, a dot), one row's menu open.
+  "inbox-read-unread": { scenario: "board-waiting", flags: "inbox=1", run: true, row: "rec:n2", menu: "rec:n1" },
   "inbox-empty": { scenario: "board-empty" },
 };
 for (const [name, s] of Object.entries(INBOX_SCREENS)) {
@@ -225,8 +289,9 @@ for (const [name, s] of Object.entries(INBOX_SCREENS)) {
     if (s.run) await sendRun(cue, page);
     if (s.pictures) await pictures(cue);
     await toInbox(page);
-    if (s.pictures) await expect(reader(page).locator(".inb-pic img")).toHaveCount(2);
     if (s.row) { await rowOf(page, s.row).click(); await expect(reader(page)).toHaveAttribute("data-inb-open", s.row); }
+    if (s.pictures) await expect(reader(page).locator(".inb-pic img")).toHaveCount(2);
+    if (s.menu) { await page.locator(".inb-row", { has: page.locator(`[data-inb-row="${s.menu}"]`) }).locator("[data-inb-more]").click(); await expect(page.locator(".inb-menu")).toBeVisible(); }
     await page.mouse.move(0, 0);
     await page.evaluate(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));
     const r = compareShot(name, await page.screenshot({ animations: "disabled", caret: "hide" }));

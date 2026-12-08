@@ -12,6 +12,8 @@ let inbList = null;
 let inbSel = null;
 /** Earlier, unfolded or not; null until you fold it yourself: open while nothing is new. */
 let inbEarlier = null;
+/** The row whose ⋯ menu is open (its key), or null. */
+let inbMore = null;
 /** The keys under New as last drawn: the one after a row that left is the one that opens. */
 let inbOrder = [];
 /** The live asks you've opened here (they have no record to mark read). */
@@ -108,8 +110,9 @@ function inbRows() {
   const byAt = (a, b) => (b.at || 0) - (a.at || 0);
   return { fresh: [...inbAskRows(), ...recs.filter((x) => !x.rec.done_ms)].sort(byAt), earlier: recs.filter((x) => x.rec.done_ms).sort(byAt) };
 }
-/** How many rows are under New: the number on the tab. */
-const inbCount = () => inbRows().fresh.length;
+/** The number on the tab: the unread rows in the Inbox. Opening one takes it off the count at once; it stays in the
+ *  list, plain, until it's done or answered. */
+const inbCount = () => inbRows().fresh.filter((x) => x.unread).length;
 
 /** Row `key` opened: it's read from now on. */
 function inbPick(key) {
@@ -121,13 +124,34 @@ function inbPick(key) {
   rec.read_ms = now();
   invoke("inbox_mark", { id: rec.id, read: true, done: !!rec.done_ms }).catch(() => {});
 }
-/** Before a draw: the open row left (an ask answered, here or elsewhere) or nothing is open: the row that took its
- *  place under New opens, the first when nothing was open. With nothing new, nothing opens. */
+/** Row `key` marked as unread: bold again with its dot, counted on the tab; the reader shuts when it was the open one
+ *  (opening it again reads it). */
+function inbUnread(key) {
+  if (key.startsWith("rec:")) {
+    const rec = (inbList || []).find((x) => `rec:${x.id}` === key);
+    if (!rec || rec.done_ms) return;
+    rec.read_ms = null;
+    invoke("inbox_mark", { id: rec.id, read: false, done: false }).catch((e) => toast(`Couldn't mark it unread: ${e}`));
+  } else inbSeen.delete(key);
+  if (inbSel === key) inbSel = null;
+  renderMain();
+}
+/** Row `key` marked as read from its menu, without opening it. */
+function inbRead(key) {
+  const open = inbSel;
+  inbPick(key);
+  inbSel = open;
+  renderMain();
+}
+/** Before a draw: the open row left (Done, or an ask answered, here or elsewhere): the row that took its place in the
+ *  list opens. Nothing opens by itself otherwise: a message is unread until you open it. */
 function inbSettle(fresh, earlier) {
   const keys = fresh.map((x) => x.key);
-  if (!inbSel || ![...fresh, ...earlier].some((x) => x.key === inbSel)) {
-    const was = inbSel ? inbOrder.indexOf(inbSel) : 0;
+  if (inbSel && ![...fresh, ...earlier].some((x) => x.key === inbSel)) {
+    const was = inbOrder.indexOf(inbSel);
     inbPick(keys[Math.min(Math.max(was, 0), keys.length - 1)] || null);
+    // The row that opened is seen now: the header, drawn before this with it still counted, is drawn again.
+    if (inbSel) setTimeout(renderMain, 0);
   }
   inbOrder = keys;
 }
@@ -141,6 +165,7 @@ function inbDone(id) {
   invoke("inbox_mark", { id, read: true, done: true }).catch((e) => toast(`Couldn't mark it done: ${e}`));
   const rest = inbOrder.filter((k) => k !== `rec:${id}`);
   inbOrder = rest;
-  inbPick(rest[Math.min(Math.max(at, 0), rest.length - 1)] || null);
+  // Done on the open one opens the next; from another row's menu, what's open stays.
+  if (inbSel === `rec:${id}`) inbPick(rest[Math.min(Math.max(at, 0), rest.length - 1)] || null);
   renderMain();
 }

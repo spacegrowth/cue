@@ -118,14 +118,17 @@ pub fn inbox_list(now: u64) -> Vec<InboxMsg> {
 }
 
 /// Message `id` marked at `now`: `read` sets when you read it; `done` marks it Done, and read too. Each only once:
-/// one already read or Done keeps its time (its week under Earlier isn't started over), and false clears nothing.
-/// Whether anything changed.
+/// one already read or Done keeps its time (its week under Earlier isn't started over). Neither: it's marked as
+/// unread again, while it isn't Done (Done is never cleared). Whether anything changed.
 pub fn inbox_mark(id: &str, read: bool, done: bool, now: u64) -> bool {
     inbox_change(id, |was| {
         let mut m = was?;
         let before = (m.read_ms, m.done_ms);
         if read || done {
             m.read_ms.get_or_insert(now);
+        } else if m.done_ms.is_none() {
+            // Marked as unread: only while it's still in the Inbox (one put away stays read).
+            m.read_ms = None;
         }
         if done {
             m.done_ms.get_or_insert(now);
@@ -171,6 +174,10 @@ mod tests {
         // Read once: a second read keeps the first time. Done marks it read too.
         assert!(inbox_mark("a", true, false, now - day));
         assert!(!inbox_mark("a", true, false, now), "nothing changed");
+        // Marked as unread, then read again: one still in the Inbox goes back and forth.
+        assert!(inbox_mark("a", false, false, now) && inbox_get("a").unwrap().read_ms.is_none());
+        assert!(!inbox_mark("a", false, false, now), "unread already");
+        assert!(inbox_mark("a", true, false, now - day));
         assert!(inbox_mark("b", false, true, now - 8 * day));
         assert!(inbox_mark("c", false, true, now - 6 * day));
         // Done again: its week isn't started over. And nothing is cleared by a false.

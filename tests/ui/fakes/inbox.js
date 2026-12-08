@@ -20,12 +20,13 @@ CueBridge.area("inbox", (w) => {
   return {
     inbox_list: () => sorted(),
     inbox_mark: ({ id, read, done }) => {
-      // As the real one: each set once (Done reads it too), a false clears nothing, one that's gone changes nothing,
-      // and the list is sent only when something changed.
+      // As the real one: each set once (Done reads it too), neither marks it unread again while it isn't Done, one
+      // that's gone changes nothing, and the list is sent only when something changed.
       const r = list.find((x) => x.id === id);
       if (!r) return null;
       const was = [r.read_ms, r.done_ms];
       if (read || done) r.read_ms = r.read_ms || w.now();
+      else if (!r.done_ms) r.read_ms = null;
       if (done) r.done_ms = r.done_ms || w.now();
       if (r.read_ms !== was[0] || r.done_ms !== was[1]) w.emit("inbox", sorted());
       return null;
