@@ -301,9 +301,9 @@ test("rows go under Needs you, Running and Not run, counted on the tab; a row pi
   expect(await page.locator(".lpv-row").evaluateAll((rs) => rs.map((r) => r.dataset.lpSel))).toEqual(["r5", "r4", "l1", "l2"]);
   await expect(page.locator(".lpv-row .dk-st i.ask")).toHaveCount(2);
   await expect(rowOf(page, "r5").locator(".dk-st i.ask")).toHaveCount(1);
-  await expect(rowOf(page, "r5").locator(".dk-s2")).toHaveText("api · stopped");
-  await expect(rowOf(page, "r4").locator(".dk-s2")).toHaveText("web · result waiting");
-  await expect(rowOf(page, "l1").locator(".dk-s2")).toHaveText("web · round 2 of 3");
+  await expect(rowOf(page, "r5").locator(".dk-s2 > .dk-w")).toHaveText("api · stopped");
+  await expect(rowOf(page, "r4").locator(".dk-s2 > .dk-w")).toHaveText("web · result waiting");
+  await expect(rowOf(page, "l1").locator(".dk-s2 > .dk-w")).toHaveText("web · round 2 of 3");
   // Nothing picked: the day's summary, and the oldest thing that waits on you, answerable there.
   await expect(page.locator(".lpv-row.on")).toHaveCount(0);
   await expect(page.locator(".lpv-right .dk-pnr")).toHaveText("2 need you · 1 running");
@@ -475,7 +475,7 @@ test("each stop's card has its own first choices: no progress, spend, shared fil
   await rowOf(page, "r3").click();
   await askOf(page).locator('[data-lp-act="wait"]').click();
   await cue.called("loop_act", { id: "r3", act: "wait" });
-  await expect(rowOf(page, "r3").locator(".dk-s2")).toHaveText("api · waiting");
+  await expect(rowOf(page, "r3").locator(".dk-s2 > .dk-w")).toHaveText("api · waiting");
 });
 
 test("a green run on main commits on a new branch", async ({ cue, page }) => {
@@ -628,13 +628,13 @@ test("a recurring loop: under Needs you while a run waits, Let tonight's run go,
   // (src-tauri/src/hub/loops/loop_sched.rs).
   await expect(page.locator(".lpv-left .dk-gh")).toHaveText(["Needs you 1"]);
   const row = rowOf(page, "lsched");
-  await expect(row.locator(".dk-s2")).toHaveText("api · result waiting");
+  await expect(row.locator(".dk-s2 > .dk-w")).toHaveText("api · result waiting");
   await row.click();
   await expect(pageOf(page).locator(".dkh-m")).toHaveText("api · loop · every day 02:00");
   await expect(endOf(page).locator('[data-lp-act="let_next"]')).toHaveCount(0);
   // A run that asks you something holds the next (Cue skips a due time while it waits), and says so.
   await page.evaluate(() => { Object.assign(loopRuns[0], { status: "stopped", stop: "ask", why: "It asks you: Which config should I use?" }); renderMain(); });
-  await expect(row.locator(".dk-s2")).toHaveText("api · asks you");
+  await expect(row.locator(".dk-s2 > .dk-w")).toHaveText("api · asks you");
   await expect(askOf(page).locator(".act-head")).toHaveText("Its lead asks you");
   await expect(askOf(page).locator(".qtext")).toHaveText("Which config should I use?");
   await expect(endOf(page)).toContainText("Its next run waits for your answer.");
@@ -649,7 +649,7 @@ test("a recurring loop: under Needs you while a run waits, Let tonight's run go,
   // Once it's done: nothing waits; it's under Scheduled, next tonight 02:00.
   await page.evaluate(() => { Object.assign(loopRuns[0], { status: "committed", stop: "" }); renderMain(); });
   await expect(page.locator(".lpv-left .dk-gh")).toHaveText(["Scheduled 1"]);
-  await expect(row.locator(".dk-s2")).toHaveText("api · next tonight 02:00");
+  await expect(row.locator(".dk-s2 > .dk-w")).toHaveText("api · next tonight 02:00");
   await expect(askOf(page)).toHaveCount(0);
   // All 13 runs on its Runs tab, newest first; one picked shows on the page.
   await tab(page, "runs");
@@ -807,9 +807,9 @@ test("each loop once, a quiet line on where it is, its name never its goal; the 
   await cue.open("board-waiting", { frozen: true, flags: "runs=more" });
   await toLoops(page);
   await expect(page.locator(".lpv-left .dk-sub")).toHaveText("3 loops · 2 need you");
-  await expect(rowOf(page, "r3").locator(".dk-s2")).toHaveText(/ · discarded$/);
+  await expect(rowOf(page, "r3").locator(".dk-s2 > .dk-w")).toHaveText(/ · discarded$/);
   await expect(rowOf(page, "r1").locator(".dk-nm")).toHaveText("There's a sync plugin that copies…");
-  await expect(rowOf(page, "r1").locator(".dk-s2")).toHaveText("menubar · which check?");
+  await expect(rowOf(page, "r1").locator(".dk-s2 > .dk-w")).toHaveText("menubar · which check?");
   // The ask card's buttons are the stop's own first choices.
   await rowOf(page, "r2").click();
   await expect(nameOf(page)).toHaveText("Make the sync plugin show its…");

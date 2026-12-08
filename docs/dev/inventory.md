@@ -148,7 +148,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `loop_draft_steps` | async | `ipc/loops.rs::loop_draft_steps` | ipc::with_hub |
 | `loop_start_draft` | async | `ipc/loops.rs::loop_start_draft` | ipc::with_hub |
 | `loop_ready_draft` | async | `ipc/loops.rs::loop_ready_draft` | ipc::with_hub |
-| `loop_delete` | async | `ipc/loops.rs::loop_delete` | ipc::blocking |
+| `loop_delete` | async | `ipc/loops.rs::loop_delete` | ipc::with_hub |
 | `loop_pin` | async | `ipc/loops.rs::loop_pin` | ipc::blocking |
 | `loop_close` | async | `ipc/loops.rs::loop_close` | ipc::with_hub |
 | `loop_runs` | async | `ipc/loops.rs::loop_runs` | ipc::with_hub |
@@ -1525,11 +1525,12 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/loops/loop_acts.rs::Hub::loop_use_check` | db::loops | 1 |
 | `hub/loops/loop_acts.rs::Hub::loop_use_check` | db::save_loop | 1 |
 | `hub/loops/loop_acts.rs::Hub::loop_use_check` | db::update_run | 1 |
-| `hub/loops/loop_close.rs::Hub::loop_close` | db::live | 1 |
 | `hub/loops/loop_close.rs::Hub::loop_close` | db::loops | 1 |
-| `hub/loops/loop_close.rs::Hub::loop_close` | db::runs | 1 |
 | `hub/loops/loop_close.rs::Hub::loop_closed_set` | db::save_loop | 1 |
+| `hub/loops/loop_close.rs::Hub::loop_delete` | db::delete_loop | 1 |
 | `hub/loops/loop_close.rs::Hub::loop_reopen` | db::loops | 1 |
+| `hub/loops/loop_close.rs::Hub::loop_stop_runs` | db::live | 1 |
+| `hub/loops/loop_close.rs::Hub::loop_stop_runs` | db::runs | 1 |
 | `hub/loops/loop_decisions.rs::Hub::loop_answer` | db::run | 1 |
 | `hub/loops/loop_decisions.rs::Hub::loop_answer` | db::update_run | 2 |
 | `hub/loops/loop_decisions.rs::Hub::loop_answer_stop` | db::live | 1 |
@@ -1658,7 +1659,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/loops.rs::keep_marks` | db::loops | 1 |
 | `ipc/loops.rs::keep_note` | db::add_note | 1 |
 | `ipc/loops.rs::keep_note` | db::edit_note | 1 |
-| `ipc/loops.rs::loop_delete` | db::delete_loop | 1 |
 | `ipc/loops.rs::loop_pin` | db::pin_loop | 1 |
 | `ipc/loops.rs::loop_run_diff` | db::runs | 1 |
 | `ipc/loops.rs::loop_templates` | db::templates | 1 |

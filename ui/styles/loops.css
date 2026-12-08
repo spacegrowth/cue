@@ -430,6 +430,20 @@ textarea.lp-f.lp-grow { resize: none; line-height: var(--type-small-lh); overflo
 .lpv-c .dkn-ss:is(:hover, :focus-visible, :has(:focus-visible)) .lpv-pin { opacity: 0.7; }
 .lpv-c .dkn-ss .lpv-pin:is(:hover, .on) { opacity: 1; }
 .lpv-c .dkn-ss.on .lpv-pin { color: var(--on-sel); }
+/* A row's own Close (Open again) and Delete… (#1526), at the right of its quiet line: on the open row, the row under the
+   pointer or keys, and the row asking; hidden, they take no room. Not in the strip of dots. */
+/* Clipped, not scrolled: a focused button never slides the line's words out of view. */
+.lpv-c .dkn-ss .dk-s2 { gap: 6px; overflow: clip; }
+.lpv-c .dkn-ss .dk-s2 > .dk-w { flex: 1 1 auto; }
+.lpv-c .lpv-racts { flex: none; display: inline-flex; gap: 2px; }
+.lpv-c .lpv-ract { padding: 0 4px; border: 0; border-radius: 4px; background: none; font: inherit; color: inherit; cursor: pointer; }
+.lpv-c .lpv-ract:hover { color: var(--on-bg); text-decoration: underline; }
+.lpv-c .dkn-ss.on .lpv-ract:hover { color: var(--on-sel); }
+.lpv-c .lpv-ract.deny:hover { color: var(--deny); }
+.lpv-c .lpv-ract:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+.lpv-c .dkn-ss:not(:hover, :focus-visible, :has(:focus-visible), .on, .lpv-asking) .lpv-racts { display: none; }
+.lpv-c .lpv-rconfirm { margin: 2px 0 8px; padding: 10px 12px; font-size: var(--type-small); }
+@media (max-width: 1499px) { .lpv-c .lpv-racts, .lpv-c .lpv-rconfirm { display: none; } }
 /* Pinned, above the rule as the Desk's lead is: it stays put while the rest of the list scrolls. */
 .lpv-c .lpv-pins { display: flex; flex-direction: column; flex: none; }
 @media (max-width: 1499px) { .lpv-c .dkn-ss .lpv-pin { display: none; } }

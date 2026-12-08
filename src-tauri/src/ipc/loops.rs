@@ -416,8 +416,8 @@ pub(crate) async fn loop_ready_draft(hub: State<'_, Arc<Hub>>, session_id: Strin
 
 /// A loop deleted.
 #[tauri::command]
-pub(crate) async fn loop_delete(id: String) -> Result<(), String> {
-    blocking(move || db::delete_loop(&id)).await
+pub(crate) async fn loop_delete(hub: State<'_, Arc<Hub>>, id: String) -> Result<String, String> {
+    with_hub(&hub, move |h| h.loop_delete(&id)).await?
 }
 
 /// A loop pinned on the Loops screen (`pinned` true) or unpinned (#1516): set, not flipped.

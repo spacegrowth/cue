@@ -350,7 +350,7 @@ CueBridge.area("loops", (w) => {
       w.emit("loop-runs", runs); w.emit("loop-notes", null);
       return live.length ? "Stopped it and closed it" : "Closed it";
     },
-    loop_delete: ({ id }) => { const i = list.findIndex((l) => l.id === id); if (i >= 0) list.splice(i, 1); return null; },
+    loop_delete: ({ id }) => { const i = list.findIndex((l) => l.id === id); if (i >= 0) list.splice(i, 1); return "Deleted it"; },
     loop_checks: ({ cwd }) => (cwd.endsWith("/web") ? [{ cmd: "npm test", from: "package.json" }] : cwd.endsWith("/api") ? [{ cmd: "pytest", from: "pytest.ini" }] : []),
   };
 });

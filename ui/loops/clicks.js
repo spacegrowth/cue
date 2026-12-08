@@ -177,13 +177,14 @@ function lpClickRowOrDelete(on) {
   const pin = on("[data-lp-pin]");
   if (pin) { lpPinSet(pin.dataset.lpPin, pin.getAttribute("aria-pressed") !== "true"); renderMain(); return; }
   const del = on("[data-lp-del]");
-  const sel = !del && on("[data-lp-sel]");
+  // A row's own Close, Open again or Delete… (#1526, loops/close.js) acts without opening the loop.
+  const sel = !del && !on("[data-lp-row-act]") && on("[data-lp-sel]");
   if (sel) { lpvSessSid = null; if (lpPicked !== sel.dataset.lpSel) lpPick(sel.dataset.lpSel); renderMain(); return; }
   if (!del) return;
   const id = del.dataset.lpDel;
   if (lpDelArm !== id) { lpDelArm = id; renderMain(); return; }
   lpDelArm = null;
-  invoke("loop_delete", { id }).then(() => { toast("Deleted the loop"); loopsRead(); }).catch((x) => toast(`Couldn't delete it: ${x}`));
+  invoke("loop_delete", { id }).then((said) => { toast(said || "Deleted it"); loopsRead(); }).catch((x) => toast(`Couldn't delete it: ${x}`));
 }
 document.addEventListener("click", (e) => {
   const on = (sel) => e.target.closest?.(sel);

@@ -60,3 +60,19 @@ fn a_closed_loop_misses_its_schedule() {
     w.settle();
     assert!(db::runs().iter().all(|r| r.loop_id != l.id));
 }
+
+#[test]
+fn delete_stops_its_run_and_keeps_its_past_runs() {
+    let w = World::new();
+    let dir = folder(&w);
+    let l = new_loop(&dir, |_| {});
+    let run = start_loop(w.hub(), &l.id, &dir).unwrap();
+    assert_eq!(w.hub().loop_delete(&l.id).unwrap(), "Stopped it and deleted it");
+    assert!(db::loops().iter().all(|x| x.id != l.id), "the loop is gone");
+    let r = db::run(&run.id).unwrap();
+    assert!(!r.live(), "its run stopped: {}", r.status);
+
+    let quiet = new_loop(&dir, |_| {});
+    assert_eq!(w.hub().loop_delete(&quiet.id).unwrap(), "Deleted it");
+    assert!(db::loops().iter().all(|x| x.id != quiet.id));
+}

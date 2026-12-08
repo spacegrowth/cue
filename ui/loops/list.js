@@ -289,9 +289,9 @@ function lpvList(list, asks = []) {
   const sum = [lpPlural(list.length, "loop"), n("live") ? `${n("live")} running` : "", n("needs") ? `${n("needs")} need${n("needs") === 1 ? "s" : ""} you` : ""].filter(Boolean).join(" · ");
   const row = (e, g) => {
     const on = e.key === lpPicked, ask = !!(e.r && lpNeeds(e.r));
-    return `<div class="dkn-ss lpv-row${on ? " on" : ""}" role="button" tabindex="0" data-lp-sel="${esc(e.key)}" aria-pressed="${on}">
+    return `<div class="dkn-ss lpv-row${on ? " on" : ""}${lpRowDelAsk === e.key ? " lpv-asking" : ""}" role="button" tabindex="0" data-lp-sel="${esc(e.key)}" aria-pressed="${on}">
       <div class="dkn-n dk-s1"><span class="lpv-ric" aria-hidden="true">${lpIcon(14, g === "live" && e.r?.status !== "paused")}</span><span class="dkn-nm dk-nm">${esc(e.name)}</span>${ask ? '<span class="dk-st lpv-dot"><i class="ask"></i></span>' : ""}${e.loop && !lpIsClosed(e.loop) ? lpPinBtnHtml(e.loop) : ""}</div>
-      <div class="dkn-s dk-s2"><span class="dk-w">${esc(lpRowWords(e))}</span></div></div>`;
+      <div class="dkn-s dk-s2"><span class="dk-w">${esc(lpRowWords(e))}</span>${e.loop ? lpvRowActsHtml(e.loop) : ""}</div></div>${e.loop ? lpvRowDelHtml(e.loop) : ""}`;
   };
   // Pinned (#1516) above the rule, as the Desk's lead is; each loop is listed once, so a pinned one isn't in its group.
   const pinnedHtml = lpvPinnedHtml(list, row);

@@ -70,9 +70,46 @@ async function lpCloseLoop(id, open = false) {
   loopsRead();
 }
 
+// ---------- Close, Open again and Delete… on each row of the list (#1526), as the Desks list has Delete… ----------
+
+/** The loop whose row asks "Delete it?" under it, or null. */
+let lpRowDelAsk = null;
+/** A loop's own buttons on its row, at the right of its quiet line: Close (Open again once closed) and Delete…. Shown
+ *  on the open row, the row under the pointer or keys, and a row asking (styles/loops.css). */
+function lpvRowActsHtml(l) {
+  const btnHtml = (attr, label, deny = false) => `<button class="lpv-ract${deny ? " deny" : ""}" data-lp-row-act ${esc(attr)}="${esc(l.id)}" aria-label="${esc(label.replace("…", ""))} ${esc(lpName(l))}">${esc(label)}</button>`;
+  return `<span class="lpv-racts">${lpIsClosed(l) ? btnHtml("data-lp-reopen", "Open again") : btnHtml("data-lp-row-close", "Close")}${btnHtml("data-lp-row-del", "Delete…", true)}</span>`;
+}
+/** Delete…'s ask under its row, as the Desks list's: what goes and what stays, then Cancel or Delete loop. */
+function lpvRowDelHtml(l) {
+  if (lpRowDelAsk !== l.id) return "";
+  const live = (loopRuns || []).some((r) => r.loop_id === l.id && lpLive(r));
+  return `<div class="set-confirm lpv-rconfirm" role="alertdialog" aria-label="Delete ${esc(lpName(l))}"><div class="end-text">Delete ${esc(lpName(l))} for good? ${live ? "Its run stops first. " : ""}Its past runs stay in the list.</div><div class="row-btns"><span class="grow"></span><button class="btn small" data-lp-row-act data-lp-row-del-no>Cancel</button><button class="btn small deny" data-lp-row-act data-lp-row-del-yes="${esc(l.id)}">Delete loop</button></div></div>`;
+}
+/** Delete's ask answered: `id` deleted (null: Cancel). A deleted loop that was open leaves the middle empty. */
+async function lpRowDelete(id) {
+  lpRowDelAsk = null;
+  if (id && lpPicked === id) lpPick(null);
+  renderMain();
+  if (!id) return;
+  try { toast(await invoke("loop_delete", { id })); }
+  catch (x) { toast(`Couldn't delete it: ${x}`); }
+  loopsRead();
+}
+/** A click on a row's own buttons or its Delete ask: true when it took it. */
+function lpRowActClick(on) {
+  const close = on("[data-lp-row-close]"), del = on("[data-lp-row-del]"), yes = on("[data-lp-row-del-yes]");
+  if (close) { lpRowDelAsk = null; lpCloseAsk = close.dataset.lpRowClose; renderMain(); return true; }
+  if (del) { lpRowDelAsk = lpRowDelAsk === del.dataset.lpRowDel ? null : del.dataset.lpRowDel; renderMain(); return true; }
+  if (yes) { lpRowDelete(yes.dataset.lpRowDelYes); return true; }
+  if (on("[data-lp-row-del-no]")) { lpRowDelete(null); return true; }
+  return false;
+}
+
 // After clicks.js's own handler (Stop's loop_act, Delete's arm), so the menu shuts or stays as that left it.
 document.addEventListener("click", (e) => {
   const on = (sel) => e.target.closest?.(sel);
+  if (lpRowActClick(on)) return;
   if (on("[data-lp-close-no]")) return lpCloseLoop(null);
   const yes = on("[data-lp-close-yes]");
   if (yes) return lpCloseLoop(lpCloseAsk);
@@ -93,7 +130,12 @@ document.addEventListener("click", (e) => {
 });
 // Esc shuts the menu; with Close's dialog up, Esc is Cancel and Enter is Close loop.
 document.addEventListener("keydown", (e) => {
-  if (e.isComposing || (lpCloseAsk === null && lpMoreOpen === null)) return;
+  if (e.isComposing || (lpCloseAsk === null && lpMoreOpen === null && lpRowDelAsk === null)) return;
+  // A row's Delete ask: Esc is Cancel.
+  if (lpCloseAsk === null && lpMoreOpen === null) {
+    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); lpRowDelete(null); }
+    return;
+  }
   if (lpCloseAsk !== null && (e.key === "Escape" || e.key === "Enter")) {
     e.preventDefault(); e.stopImmediatePropagation();
     return lpCloseLoop(e.key === "Enter" ? lpCloseAsk : null);
