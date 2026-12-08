@@ -160,7 +160,7 @@ function goBackName() {
   }
   if (p.view === "read") return p.read ? readName(p.read.path) : "Read";
   const v = addOn.views.find((x) => x.id === p.view);
-  if (v) return String(v.label()).replace(/<[^>]*>/g, "").trim() || "Back";
+  if (v) return String(v.label()).replace(/<span\b[^>]*>[^<]*<\/span>/g, "").replace(/<[^>]*>/g, "").trim() || "Back";
   return p.view[0].toUpperCase() + p.view.slice(1);
 }
 // The menu bar's Go ▸ Back / Forward: chosen there, it goes (a click on the menu is yours, a box or not).

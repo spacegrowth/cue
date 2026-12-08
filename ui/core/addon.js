@@ -2,7 +2,8 @@
 /** What the optional add-on adds to the window (addon.js, empty without it; a build with the add-on serves its own in
  *  that file's place). It sets these; as here, the window has none of it. */
 const addOn = {
-  /** Its views in the header's switch, after Board: { id, label() → the button's inside, html() → the view }. */
+  /** Its views in the header's switch, after Desk: { id, label() → the button's inside, html() → the view }; one with
+   *  `first` goes before Board. */
   views: [],
   /** A session's name as shown (the add-on may tidy it), and a mark drawn before it wherever its name is shown. */
   name: (sid, name) => name,

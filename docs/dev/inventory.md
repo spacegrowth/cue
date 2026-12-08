@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 215 (3 sync) |
+| `#[tauri::command]` | 217 (3 sync) |
 | Lock declarations (static or field) | 151 |
 | Lock acquisitions | 372 |
 | Lock-graph edges | 72 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 717 / 499 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 717 / 512 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -121,6 +121,8 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `quit_now` | async | `ipc/hosted.rs::quit_now` | — |
 | `host_status` | async | `ipc/hosted.rs::host_status` | ipc::with_hub |
 | `host_restart` | async | `ipc/hosted.rs::host_restart` | ipc::with_hub |
+| `inbox_list` | async | `ipc/inbox.rs::inbox_list` | ipc::with_hub |
+| `inbox_mark` | async | `ipc/inbox.rs::inbox_mark` | ipc::with_hub |
 | `insight_state` | async | `ipc/insights.rs::insight_state` | ipc::with_hub |
 | `insight_host_skills` | async | `ipc/insights.rs::insight_host_skills` | ipc::blocking |
 | `handoff_sent` | async | `ipc/insights.rs::handoff_sent` | ipc::with_hub |
@@ -1215,7 +1217,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (499)
+### db (512)
 
 | In | Call | Times |
 |---|---|---|
@@ -1294,6 +1296,11 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/handoffs.rs::handoff_sent` | db::stale | 1 |
 | `db/handoffs.rs::handoff_sent` | db::with | 1 |
 | `db/handoffs.rs::read_handoffs` | db::with | 1 |
+| `db/inbox.rs::inbox_change` | db::with | 1 |
+| `db/inbox.rs::inbox_get` | db::with | 1 |
+| `db/inbox.rs::inbox_list` | db::with | 1 |
+| `db/inbox.rs::inbox_mark` | db::inbox_change | 1 |
+| `db/inbox.rs::inbox_put` | db::inbox_change | 1 |
 | `db/insights.rs::auto_compacts` | db::with | 1 |
 | `db/insights.rs::insight_counts` | db::with | 1 |
 | `db/insights.rs::insight_event` | db::with | 1 |
@@ -1479,6 +1486,14 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/hand_off_note.rs::notice_handoff_in` | db::handoff_drop | 1 |
 | `hub/hand_off_note.rs::notice_handoff_in` | db::handoff_noted | 1 |
 | `hub/hand_off_note.rs::record_insight` | db::insight_event | 1 |
+| `hub/inbox.rs::Hub::inbox_add` | db::inbox_put | 1 |
+| `hub/inbox.rs::Hub::inbox_list` | db::inbox_list | 1 |
+| `hub/inbox.rs::Hub::inbox_mark` | db::inbox_mark | 1 |
+| `hub/inbox.rs::Hub::inbox_run_ended` | db::inbox_change | 1 |
+| `hub/inbox.rs::Hub::inbox_said` | db::inbox_list | 1 |
+| `hub/inbox.rs::Hub::inbox_said` | db::inbox_put | 1 |
+| `hub/inbox.rs::Hub::inbox_said` | db::runs | 1 |
+| `hub/inbox.rs::loop_name` | db::loops | 1 |
 | `hub/live_writes.rs::LiveWrites::write` | db::delete_session | 1 |
 | `hub/live_writes.rs::LiveWrites::write` | db::park | 1 |
 | `hub/live_writes.rs::LiveWrites::write` | db::save_ended | 1 |

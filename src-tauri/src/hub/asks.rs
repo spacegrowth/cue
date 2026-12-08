@@ -278,7 +278,7 @@ impl Hub {
 
     /// Move an item to history. Any still-open connection is told to stand down.
     pub fn finish(&self, id: &str, status: &str, outcome: &str) {
-        let mut push = None;
+        let (mut push, mut inbox) = (None, None);
         let answered = self.write(|st| {
             st.guard_cards.remove(id);
             if let Some(tx) = st.waiters.remove(id) {
@@ -314,12 +314,18 @@ impl Hub {
                     st.sessions.note_decision(&sid, outcome, crate::config::context_keep());
                 }
             }
+            // A permission of a session on no Desk, answered: the Inbox keeps it under Earlier (inbox.rs).
+            inbox = (status == "answered").then(|| super::inbox::permission_answered(st, &it, outcome)).flatten();
             Some(filed(st, it, status, outcome))
         });
         let Some(answered) = answered else { return };
         // Saved with the draw this change asks for: whoever answered never waits on the database (saves.rs).
         self.save_answered_with_draw(answered);
         self.changed();
+        // Nor on the Inbox's write: after, off this thread.
+        if let Some(m) = inbox {
+            self.later(0, move |h| h.inbox_add(m));
+        }
         self.desk_push_card_closed(push);
     }
 

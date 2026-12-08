@@ -1,0 +1,122 @@
+// Cue UI inbox — what the Inbox holds and what you do to it. Only three things land here: a summary when a loop ends,
+// a permission from a session that is on no Desk or a loop step that can't be undone, and a message you asked a loop
+// or session to send you. Summaries and messages are records Cue keeps (src-tauri: inbox_list, inbox_mark, the "inbox"
+// event); the asks are live: the same card the Board shows and the same decision a loop's page shows, so answering in
+// either place clears both. Drawn by inbox/view.js; clicks and the tab in inbox/clicks.js.
+
+/** The records, newest first (null until read): { id, kind: "loop" | "msg" | "ask", run_id, session_id, title, body,
+ *  said, at_ms, read_ms, done_ms }. Every change comes from Cue ("inbox"). */
+let inbList = null;
+/** The open row's key ("rec:<id>", "ask:<card id>", "dec:<run id>:<decision id>"), or null. */
+let inbSel = null;
+/** Earlier, unfolded or not; null until you fold it yourself: open while nothing is new. */
+let inbEarlier = null;
+/** The keys under New as last drawn: the one after a row that left is the one that opens. */
+let inbOrder = [];
+/** The live asks you've opened here (they have no record to mark read). */
+const inbSeen = new Set();
+
+/** The records as Cue has them, now and from each change on (boot, inbox/clicks.js). */
+function inbListen() {
+  invoke("inbox_list").then((r) => { inbList = r || []; renderMain(); }).catch(() => { inbList ||= []; });
+  T?.event?.listen("inbox", (e) => { inbList = e.payload || []; renderMain(); });
+}
+
+/** A record's run, while Cue still has it. */
+const inbRunOf = (rec) => (rec?.run_id && typeof loopRuns !== "undefined" && (loopRuns || []).find((r) => r.id === rec.run_id)) || null;
+/** A run's round that reached its end: its last one. */
+const inbLastRound = (r) => (r.rounds || []).find((x) => x.n === r.round) || (r.rounds || []).at(-1) || {};
+/** The calls a run made by itself (the ones that wait for you are asks). */
+const inbOwnCalls = (r) => (r.decisions || []).filter((d) => d.status !== "asking");
+/** A session on some Desk: its asks are the Desk's. */
+const inbOnDesk = (sid) => typeof deskForSession === "function" && !!deskForSession(sid);
+
+/** When, in a few characters: minutes within the hour, the time today, else the day. */
+function inbWhen(ms) {
+  const d = now() - ms, t = new Date(ms);
+  if (d < 60000) return "now";
+  if (d < 3600000) return `${Math.floor(d / 60000)}m`;
+  const h = t.getHours(), clock = `${h % 12 || 12}:${String(t.getMinutes()).padStart(2, "0")}${h < 12 ? "am" : "pm"}`;
+  if (new Date(now()).toDateString() === t.toDateString()) return clock;
+  return d < 7 * 86400000 ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][t.getDay()] : `${t.getMonth() + 1}/${t.getDate()}`;
+}
+
+/** A loop summary's second line, from its run: "Check passes · 4 rounds · $1.84 · 2 decisions". */
+function inbRunLine(r) {
+  const last = inbLastRound(r), own = inbOwnCalls(r).length;
+  const first = r.status === "stopped" ? LP_STOP_WORDS[r.stop] || "Stopped" : last.pass ? "Check passes" : last.pass === false ? "Check fails" : "";
+  return [first, lpPlural(r.round || 0, "round"), lpUsd(lpSpent(r)), own ? lpPlural(own, "decision") : ""].filter(Boolean).join(" · ");
+}
+/** What a permission asks for, after the session's name. */
+const inbPermWords = (it) => ({ bash: "asks to run a command", edit: "asks to edit a file", multiedit: "asks to edit a file", write: "asks to write a file", apply_patch: "asks to edit files", webfetch: "asks to fetch a page" })[tool(it)] || `asks to use ${it.tool_name || "a tool"}`;
+/** What a session last said before `ms`, if the window has its chat. */
+function inbLastWords(sid, ms) {
+  const said = (sessionOf(sid)?.thread || []).filter((e) => e.role === "agent" && e.text && (!ms || !e.at_ms || e.at_ms <= ms)).pop();
+  return said ? String(said.text).trim() : "";
+}
+
+/** A record as a row. */
+function inbRecRow(rec) {
+  const r = rec.kind === "loop" ? inbRunOf(rec) : null;
+  const sub = rec.kind === "loop" ? (r ? inbRunLine(r) : firstLine(rec.body))
+    : rec.kind === "msg" ? ["You asked it to send this", rec.done_ms ? "" : firstLine(rec.body)].filter(Boolean).join(" · ")
+    : [rec.said, firstLine(rec.body)].filter(Boolean).join(" · ");
+  return { key: `rec:${rec.id}`, kind: rec.kind === "ask" ? "ask" : rec.kind === "msg" ? "msg" : "loop", at: rec.at_ms, title: rec.title || "", sub, unread: !rec.read_ms, rec, r };
+}
+/** The asks that wait on you now: a pending permission from a session on no Desk (the Board's own card), and each
+ *  decision a stopped loop waits on before a step it can't undo. */
+function inbAskRows() {
+  const perms = (state.items || []).filter((i) => i.kind === "permission" && i.status === "pending" && !answering.has(i.id) && !inbOnDesk(i.session_id)).map((it) => {
+    const key = `ask:${it.id}`;
+    return { key, kind: "perm", at: it.created_ms, title: `${nameOf(it.session_id, it.project)} ${inbPermWords(it)}`, sub: [firstLine(summary(it)), "a session on no Desk"].filter(Boolean).join(" · "), unread: !inbSeen.has(key), it };
+  });
+  const runs = typeof loopRuns === "undefined" ? [] : loopRuns || [];
+  const decs = runs.filter((r) => r.status === "stopped" && r.stop === "decide").flatMap((r) => (r.decisions || []).filter((d) => d.status === "asking").map((d) => {
+    const key = `dec:${r.id}:${d.id}`;
+    return { key, kind: "dec", at: d.at_ms || r.updated_ms, title: `${lpRunName(r)}: ${d.text}?`, sub: "Can't be undone · the loop waits for you", unread: !inbSeen.has(key), r, d };
+  }));
+  return [...perms, ...decs];
+}
+/** The Inbox's rows: New (the live asks and every record not done), and Earlier (the records done this week), each
+ *  newest first. */
+function inbRows() {
+  const recs = (inbList || []).map(inbRecRow);
+  const byAt = (a, b) => (b.at || 0) - (a.at || 0);
+  return { fresh: [...inbAskRows(), ...recs.filter((x) => !x.rec.done_ms)].sort(byAt), earlier: recs.filter((x) => x.rec.done_ms).sort(byAt) };
+}
+/** How many rows are under New: the number on the tab. */
+const inbCount = () => inbRows().fresh.length;
+
+/** Row `key` opened: it's read from now on. */
+function inbPick(key) {
+  inbSel = key || null;
+  if (!key) return;
+  if (!key.startsWith("rec:")) { inbSeen.add(key); return; }
+  const rec = (inbList || []).find((x) => `rec:${x.id}` === key);
+  if (!rec || rec.read_ms) return;
+  rec.read_ms = now();
+  invoke("inbox_mark", { id: rec.id, read: true, done: !!rec.done_ms }).catch(() => {});
+}
+/** Before a draw: the open row left (an ask answered, here or elsewhere) or nothing is open: the row that took its
+ *  place under New opens, the first when nothing was open. With nothing new, nothing opens. */
+function inbSettle(fresh, earlier) {
+  const keys = fresh.map((x) => x.key);
+  if (!inbSel || ![...fresh, ...earlier].some((x) => x.key === inbSel)) {
+    const was = inbSel ? inbOrder.indexOf(inbSel) : 0;
+    inbPick(keys[Math.min(Math.max(was, 0), keys.length - 1)] || null);
+  }
+  inbOrder = keys;
+}
+/** Done on record `id`: it moves to Earlier, and the next row under New opens. */
+function inbDone(id) {
+  const rec = (inbList || []).find((x) => x.id === id);
+  if (!rec || rec.done_ms) return;
+  const at = inbOrder.indexOf(`rec:${id}`);
+  rec.done_ms = now();
+  rec.read_ms ||= rec.done_ms;
+  invoke("inbox_mark", { id, read: true, done: true }).catch((e) => toast(`Couldn't mark it done: ${e}`));
+  const rest = inbOrder.filter((k) => k !== `rec:${id}`);
+  inbOrder = rest;
+  inbPick(rest[Math.min(Math.max(at, 0), rest.length - 1)] || null);
+  renderMain();
+}

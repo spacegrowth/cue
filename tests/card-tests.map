@@ -141,6 +141,8 @@ ui/page_look.js                      window page-look text-size screens
 ui/diff.js                           window diff-colours screens
 ui/diff_overlay.js                   window diff-colours screens
 ui/styles/diff.css                   window diff-colours screens
+ui/inbox/**                          window inbox header-by-view go-back
+ui/styles/inbox.css                  window inbox
 tests/ui/specs/fits.mjs              window fits
 tests/ui/specs/shots.mjs             window screens
 tests/ui/baseline/**                 window screens

@@ -301,6 +301,7 @@ impl Hub {
             Ok(None) => eprintln!("cue: couldn't save loop run {}", run.id),
             Ok(Some(_)) => {}
         }
+        self.inbox_run_ended(&run);
         self.notify_about(&format!("loop:{}", run.id), "Loop done: the check passes", &run.goal);
     }
 
@@ -316,6 +317,7 @@ impl Hub {
             run.status = "green".into();
             run.why = format!("Couldn't ask it to commit: {e}");
             self.loop_save(&run);
+            self.inbox_run_ended(&run);
         }
     }
 
@@ -324,6 +326,7 @@ impl Hub {
         let (_, head) = crate::changes::loops::branch_and_head(&run.cwd);
         commit_landed(&mut run, &head, now_ms());
         self.loop_save(&run);
+        self.inbox_run_ended(&run);
         self.notify_about(&format!("loop:{}", run.id), if run.status == "committed" { "Loop done: committed" } else { "Loop done: the check passes" }, &run.goal);
         self.loops_changed();
     }
@@ -347,6 +350,7 @@ impl Hub {
         self.loop_save(&run);
         // A turn Pause stopped, or yours, no longer holds a Resume back.
         super::loop_owner::turn_over(&run.session_id);
+        self.inbox_run_ended(&run);
         self.notify_about(&format!("loop:{}", run.id), "Loop stopped", why);
         if early {
             let id = run.id.clone();

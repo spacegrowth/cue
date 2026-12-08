@@ -129,6 +129,7 @@ mod hosted_agents;
 mod hosted_wake;
 mod cue_restarts;
 mod hosted_quiet;
+mod inbox;
 mod insights;
 mod kept_race;
 mod launching;

@@ -5,7 +5,7 @@
 
 use crate::hub::*;
 use crate::db::{self, Run};
-use super::runner::{first_line, plural, short, ASK_RULE};
+use super::runner::{first_line, plural, short, ASK_RULE, INBOX_RULE};
 
 /// The most lines of a failing check's output the Desk lead gets.
 const TAIL_LINES: usize = 40;
@@ -131,6 +131,7 @@ impl Hub {
         run.changes = self.loop_changes(&run);
         self.loop_save(&run);
         super::loop_owner::turn_over(&run.session_id);
+        self.inbox_run_ended(&run);
         self.notify_about(&format!("loop:{}", run.id), "Loop done", why);
     }
 
@@ -200,6 +201,7 @@ pub(super) fn first_message(run: &Run) -> String {
     text.push_str(&full_run_words(&run.cwd));
     text.push_str("\n\n");
     text.push_str(ASK_RULE);
+    text.push_str(INBOX_RULE);
     text.push_str(&super::loop_notes::carried_message(run));
     text
 }

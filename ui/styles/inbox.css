@@ -1,0 +1,60 @@
+/* The Inbox (ui/inbox): a list beside a reader, in one card. The window's own colours, so it follows light, dark and a
+   project's Color. */
+.switch-view .inb-n { display: inline-block; margin-left: 5px; padding: 0 6px; border-radius: 999px; background: var(--sel); color: var(--on-sel); font-size: 11px; font-weight: 700; line-height: 16px; vertical-align: 1px; }
+.switch-view .on .inb-n { background: color-mix(in srgb, var(--on-accent) 24%, transparent); color: var(--on-accent); }
+
+.inb { margin-top: 14px; flex: 1; min-height: 0; display: flex; }
+.inb-pane { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; background: var(--panel); border-radius: var(--radius-pane); box-shadow: 0 18px 40px -22px rgba(15, 20, 5, .55); }
+.inb .grow { flex-grow: 1; }
+.inb-meta { color: var(--muted); font-size: 12px; }
+
+/* The list */
+.inb-list { width: 348px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); overflow-y: auto; }
+.inb-sect { padding: 14px 16px 6px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.inb-none { padding: 4px 16px 14px; }
+.inb-it { display: flex; gap: 10px; align-items: flex-start; width: 100%; box-sizing: border-box; flex: none; padding: 10px 16px; border: 0; border-top: 1px solid color-mix(in srgb, var(--line) 55%, var(--panel)); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.inb-it:hover { background: var(--panel-2); }
+.inb-it.on { background: color-mix(in srgb, var(--sel) 38%, var(--panel)); }
+.inb-ic { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 26px; height: 26px; margin-top: 1px; border-radius: 7px; background: var(--panel-2); color: var(--ink); }
+.inb-ic.ask { background: color-mix(in srgb, var(--deny) 15%, var(--panel)); color: var(--deny); }
+.inb-itb { display: flex; flex-direction: column; flex-grow: 1; min-width: 0; }
+.inb-l1 { display: flex; gap: 8px; align-items: center; }
+.inb-un { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.inb-t1 { flex-grow: 1; min-width: 0; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inb-t2 { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inb-tm { flex: none; color: var(--muted); font-size: 12px; }
+.inb-fold { flex: none; padding: 12px 16px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-align: left; cursor: pointer; }
+.inb-earlier { flex: none; display: flex; flex-direction: column; }
+
+/* The reader */
+.inb-rd { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; user-select: text; -webkit-user-select: text; }
+.inb-rh { display: flex; gap: 8px; align-items: center; padding: 14px 20px 4px; }
+.inb-rt { min-width: 0; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inb-rm { padding: 0 20px 10px 54px; }
+.inb-body { flex-grow: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 4px 20px 0; overflow-y: auto; }
+.inb-body > * { flex: none; }
+.inb-facts { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 10px 14px; background: var(--panel-2); border-radius: 10px; }
+.inb-fk, .inb-h { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; }
+.inb-h { margin: 0 0 4px; letter-spacing: .08em; }
+.inb-fv { font-weight: 650; }
+.inb-ok { color: var(--add-fg); font-weight: 700; }
+.inb-bad { color: var(--deny); font-weight: 700; }
+.inb-msg { font-size: 14px; line-height: 1.6; }
+.inb-msg p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.inb-msg ul { margin: 0; padding-left: 18px; }
+.inb-decs { display: flex; flex-direction: column; gap: 6px; }
+.inb-dec { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.inb-ask { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--deny) 30%, var(--panel)); border-radius: 12px; background: color-mix(in srgb, var(--deny) 6%, var(--panel)); }
+.inb-q { font-weight: 650; }
+.inb-cmd { padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--deny) 30%, var(--panel)); border-radius: 8px; background: var(--panel); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.inb-req { min-width: 0; }
+.inb-acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.inb-rf { display: flex; flex-direction: column; gap: 8px; padding: 12px 20px 16px; }
+.inb-rf .foot { padding: 0; }
+.inb-next { display: flex; gap: 8px; align-items: center; }
+.inb-next > span:first-child { flex: none; }
+.inb-nx { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.inb-nx:hover { color: var(--ink); }
+.inb-empty { margin: auto; max-width: 460px; display: flex; flex-direction: column; gap: 8px; padding: 20px; text-align: center; }
+.inb-e1 { font-size: 18px; font-weight: 700; }
+.inb-empty .inb-meta { font-size: 13px; }

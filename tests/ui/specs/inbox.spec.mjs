@@ -1,0 +1,185 @@
+// The Inbox (#1513): one more tab in the header's switch, before Board, with how many are new. A list beside a reader.
+// Only three things land in it: a loop's summary when it ends (its facts read from its run), a permission from a
+// session on no Desk or a loop step that can't be undone (the same card and the same answer as the Board's and the
+// loop's own page), and a message you asked for. Done moves a record to Earlier and opens the next one.
+import { test, expect } from "./cue.mjs";
+import { compareShot } from "./shots.mjs";
+
+const tabOf = (page) => page.locator('.switch-view [data-view="inbox"]');
+const toInbox = (page) => tabOf(page).click();
+const rowOf = (page, key) => page.locator(`.inb-list [data-inb-row="${key}"]`);
+const reader = (page) => page.locator(".inb-rd");
+/** The run the fake's loop summary (n1) is about: finished on its 4th round, two calls made on its own. */
+const sweepRun = (now) => ({
+  id: "inb-run", loop_id: "l-sweep", session_id: "s-sweep", project: "web", cwd: "/Users/me/web", goal: "Nightly test sweep", check_cmd: "npm test",
+  status: "committed", stop: "", why: "", step: "", round: 4, max_rounds: 6, spent_usd: 1.84, spend_usd: 5, clock_ms: 38 * 60000, time_min: 60, tokens: 200000,
+  on_green: "commit", branch: "main", commit: "abc1234", created_ms: now - 60 * 60000, updated_ms: now - 20 * 60000, ended_ms: now - 20 * 60000,
+  changes: { files: [1, 2, 3, 4, 5, 6].map((n) => ({ path: `tests/t${n}.js`, add: 2, del: 1 })), add: 12, del: 6 },
+  rounds: [1, 2, 3].map((n) => ({ n, pass: false, said: "" })).concat([{ n: 4, pass: true, said: "- Fixed 3 failing tests in the routing after the rename.\n- Removed one test that checked a button that no longer exists." }]),
+  decisions: [
+    { id: "d1", text: "Removed the old button test", why: "The button went away, so the test could never pass.", status: "open", round: 2, of: 6, files: [] },
+    { id: "d2", text: "Did not touch the slow search test", why: "Speeding it up is outside this loop's goal.", status: "kept", round: 3, of: 6, files: [] },
+  ],
+});
+const sendRun = (cue, page) => page.evaluate(() => now()).then((n) => cue.emit("loop-runs", [sweepRun(n)]));
+
+test("the Inbox tab is first in the header with how many are new, and the window still opens on the Board", async ({ cue, page }) => {
+  await cue.open("board-waiting", { flags: "inbox=1" });
+  expect(await page.evaluate(() => view)).toBe("board");
+  await expect(page.locator(".switch-view button").first()).toHaveAttribute("data-view", "inbox");
+  // Two records not done and the two permissions waiting on the Board (no Desk in this world).
+  await expect(tabOf(page)).toHaveText("Inbox 4");
+  await toInbox(page);
+  await expect(tabOf(page)).toHaveClass(/on/);
+  await expect(page.locator(".inb-sect")).toHaveText("NEW · 4");
+  await expect(page.locator(".inb-fold")).toHaveText("▸ EARLIER · 1 this week");
+  // Only asks, summaries and messages: no finished turn, no question.
+  await expect(page.locator('.inb-list [data-inb-row]')).toHaveCount(4);
+  expect(await page.locator(".inb-list [data-inb-row]").evaluateAll((els) => els.map((e) => e.dataset.inbKind).sort())).toEqual(["loop", "msg", "perm", "perm"]);
+});
+
+test("a loop's summary: its row's second line and the reader's facts come from its run", async ({ cue, page }) => {
+  await cue.open("board-empty", { flags: "inbox=1" });
+  await sendRun(cue, page);
+  await toInbox(page);
+  const row = rowOf(page, "rec:n1");
+  await expect(row.locator(".inb-t1")).toHaveText("Nightly test sweep finished");
+  await expect(row.locator(".inb-t2")).toHaveText("Check passes · 4 rounds · $1.84 · 2 decisions");
+  // The newest row opens by itself, and is read from then on.
+  await expect(reader(page)).toHaveAttribute("data-inb-open", "rec:n1");
+  await cue.called("inbox_mark", { id: "n1", read: true, done: false });
+  await expect(reader(page).locator(".inb-fact")).toHaveText(["CHECKPasses", "ROUNDS4", "SPEND$1.84 of $5", "CHANGED6 files · committed"]);
+  await expect(reader(page).locator(".inb-msg li")).toHaveText(["Fixed 3 failing tests in the routing after the rename.", "Removed one test that checked a button that no longer exists."]);
+  await expect(reader(page).locator(".inb-h").last()).toHaveText("DECIDED ON ITS OWN · 2");
+  await expect(reader(page).locator(".inb-dec b")).toHaveText(["Removed the old button test", "Did not touch the slow search test"]);
+  await expect(reader(page).locator(".inb-rh .btn")).toHaveText(["Open loop", "Done"]);
+  await expect(reader(page).locator(".inb-next")).toContainText("Done moves it to Earlier and opens the next one");
+  await expect(reader(page).locator(".inb-nx")).toHaveText("Next: chart-fixes: the two charts you asked about ›");
+});
+
+test("a summary whose run is gone shows its title and its own words", async ({ cue, page }) => {
+  await cue.open("board-empty", { flags: "inbox=1" });
+  await toInbox(page);
+  await expect(rowOf(page, "rec:n1").locator(".inb-t2")).toHaveText("The check passes after 4 rounds.");
+  await expect(reader(page).locator(".inb-rt")).toHaveText("Nightly test sweep finished");
+  await expect(reader(page).locator(".inb-msg")).toHaveText("The check passes after 4 rounds.");
+  await expect(reader(page).locator(".inb-facts")).toHaveCount(0);
+  await expect(reader(page).locator(".inb-rh .btn")).toHaveText(["Done"]);
+});
+
+test("Done moves a record to Earlier and opens the next one; with nothing left, the Inbox says what lands here", async ({ cue, page }) => {
+  await cue.open("board-empty", { flags: "inbox=1" });
+  await toInbox(page);
+  await expect(tabOf(page)).toHaveText("Inbox 2");
+  await expect(reader(page)).toHaveAttribute("data-inb-open", "rec:n1");
+  await reader(page).locator("[data-inb-done]").click();
+  await cue.called("inbox_mark", { id: "n1", read: true, done: true });
+  await expect(reader(page)).toHaveAttribute("data-inb-open", "rec:n2");
+  await expect(tabOf(page)).toHaveText("Inbox 1");
+  await expect(page.locator(".inb-fold")).toHaveText("▸ EARLIER · 2 this week");
+  // The message you asked for: its words, and why it is here.
+  await expect(reader(page).locator(".inb-asked")).toHaveText("You asked it to send this");
+  await expect(reader(page).locator(".inb-msg p")).toHaveText(["Both now start at zero.", "The second one also lost its doubled legend."]);
+  await reader(page).locator("[data-inb-done]").click();
+  await cue.called("inbox_mark", { id: "n2", read: true, done: true });
+  await expect(tabOf(page)).toHaveText("Inbox");
+  await expect(reader(page).locator(".inb-e1")).toHaveText("Nothing new");
+  // Earlier unfolds while nothing is new: the three, the ask among them with what you said.
+  await expect(page.locator(".inb-fold")).toHaveText("▾ EARLIER · 3 this week");
+  await expect(rowOf(page, "rec:n3").locator(".inb-t2")).toHaveText("Allowed · npm run build:search");
+  await expect(rowOf(page, "rec:n1")).toBeVisible();
+});
+
+test("with nothing in it, the Inbox says the three things that land here", async ({ cue, page }) => {
+  await cue.open("board-empty");
+  await expect(tabOf(page)).toHaveText("Inbox");
+  await expect(tabOf(page).locator(".inb-n")).toHaveCount(0);
+  await toInbox(page);
+  await expect(page.locator(".inb-sect")).toHaveText("NEW · 0");
+  await expect(reader(page).locator(".inb-empty > div")).toHaveText([
+    "Nothing new",
+    "Only three things land here: a summary when a loop ends, a permission from a session that is on no Desk or a loop step that can't be undone, and a message you asked a loop or session to send you.",
+    "Everything else stays where it is: the Board, the Desk, Loops.",
+  ]);
+});
+
+test("a permission answered in the Inbox is the Board's own card: the same respond, gone from both, and the next row opens", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  await expect(tabOf(page)).toHaveText("Inbox 2");
+  await toInbox(page);
+  await rowOf(page, "ask:n4").click();
+  await expect(reader(page).locator(".inb-rt")).toContainText("asks to run a command");
+  await expect(reader(page).locator(".inb-q")).toHaveText("Run this command?");
+  await expect(reader(page).locator(".inb-req")).toContainText("uv run pytest tests/lines -q -x");
+  await reader(page).locator('.inb-ask [data-act="allow"]').click();
+  expect((await cue.called("respond", { id: "n4" })).args).toEqual({ id: "n4", decision: { behavior: "allow" } });
+  await expect(rowOf(page, "ask:n4")).toHaveCount(0);
+  await expect(reader(page)).toHaveAttribute("data-inb-open", "ask:n5");
+  await expect(tabOf(page)).toHaveText("Inbox 1");
+  // Deny, the same way; then the Board has neither card waiting.
+  await reader(page).locator('.inb-ask [data-act="deny"]').click();
+  expect((await cue.called("respond", { id: "n5" })).args.decision).toEqual({ behavior: "deny" });
+  await expect(tabOf(page)).toHaveText("Inbox");
+  await expect(reader(page).locator(".inb-e1")).toHaveText("Nothing new");
+  await expect.poll(() => page.evaluate(() => state.items.filter((i) => i.kind === "permission" && i.status === "pending").length)).toBe(0);
+});
+
+test("a permission answered on the Board leaves the Inbox too", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  await expect(tabOf(page)).toHaveText("Inbox 2");
+  await page.evaluate(() => allow(findItem("n4")));
+  await expect(tabOf(page)).toHaveText("Inbox 1");
+});
+
+test("a loop's step that can't be undone waits in the Inbox, and Approve there is the loop's own answer", async ({ cue, page }) => {
+  await cue.open("board-empty", { flags: "runs=decide" });
+  await toInbox(page);
+  const rows = page.locator('.inb-list [data-inb-kind="dec"]');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator(".inb-t2")).toHaveText("Can't be undone · the loop waits for you");
+  const push = page.locator('.inb-list [data-inb-kind="dec"]', { hasText: "push the branch" });
+  await push.click();
+  await expect(reader(page).locator(".inb-cmd")).toHaveText("git push origin release/2.4");
+  await expect(reader(page).locator(".inb-acts .btn")).toHaveText(["Approve", "Stop"]);
+  await reader(page).locator('[data-inb-decide="approve"]').click();
+  const call = await cue.called("loop_decide", { decision: "d2", act: "approve" });
+  expect(call.args.id).toBeTruthy();
+  await expect(rows).toHaveCount(1);
+  await expect(tabOf(page)).toHaveText("Inbox 1");
+});
+
+test("the reply box under a message sends to its session, as a loop's chat box does", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  const at = await page.evaluate(() => now());
+  await cue.emit("inbox", [{ id: "m1", kind: "msg", run_id: "", session_id: "det", title: "The two charts you asked about", body: "Both now start at zero.", said: "", at_ms: at - 1000, read_ms: null, done_ms: null }]);
+  await toInbox(page);
+  await rowOf(page, "rec:m1").click();
+  const box = reader(page).locator(".inb-rf textarea");
+  await expect(box).toHaveAttribute("placeholder", "Reply…");
+  await box.fill("Thanks: do the third one too");
+  await reader(page).locator(".inb-rf [data-desk-send]").click();
+  await cue.called("send_to_session", { sessionId: "det", text: "Thanks: do the third one too" });
+});
+
+// The Inbox as the mocks draw it (option A), each a screenshot against its baseline: a loop's summary open, a
+// permission open, and nothing new.
+const INBOX_SCREENS = {
+  "inbox-loop": { scenario: "board-waiting", flags: "inbox=1", run: true, row: "rec:n1" },
+  "inbox-ask": { scenario: "board-waiting", flags: "inbox=1", run: true, row: "ask:n4" },
+  "inbox-empty": { scenario: "board-empty" },
+};
+for (const [name, s] of Object.entries(INBOX_SCREENS)) {
+  test(`screen: ${name}`, async ({ cue, page }) => {
+    await page.setViewportSize({ width: 1120, height: 720 });
+    await cue.open(s.scenario, { flags: s.flags, frozen: true });
+    await page.addStyleTag({ content: "*, *::before, *::after { caret-color: transparent !important; }" });
+    if (s.run) await sendRun(cue, page);
+    await toInbox(page);
+    if (s.row) { await rowOf(page, s.row).click(); await expect(reader(page)).toHaveAttribute("data-inb-open", s.row); }
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));
+    const r = compareShot(name, await page.screenshot({ animations: "disabled", caret: "hide" }));
+    expect(r.baseline, `baseline for ${name}`).not.toBe("missing");
+    expect(r.differ, `${name}: pixels that differ from tests/ui/baseline/${name}.png (see tests/ui/shots/${name}.diff.png)`).toBe(0);
+  });
+}

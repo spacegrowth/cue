@@ -167,11 +167,13 @@ function beforeDraw() {
   return was;
 }
 
-/** The header: + New, the asking-you chip and the area that follows the view (app/head_view.js); usage, search, the terminal, Extensions, Insights and Settings; then the views (Board, Desk, the add-on's, Read) at the right edge. */
+/** The add-on's views as buttons of the header's switch: the ones that go before Board (`first`), or the rest. */
+const addOnTabsHtml = (first) => addOn.views.filter((v) => !!v.first === first).map((v) => `<button class="${view === v.id ? "on" : ""}" data-view="${v.id}">${v.label()}</button>`).join("");
+/** The header: + New, the asking-you chip and the area that follows the view (app/head_view.js); usage, search, the terminal, Extensions, Insights and Settings; then the views (the add-on's first ones, Board, Desk, the add-on's others, Read) at the right edge. */
 function topBarHtml(counts) {
   return `<div class="top" data-tauri-drag-region><span class="wordmark" data-tauri-drag-region role="img" aria-label="Cue">${CUE_MARK}</span><span class="hchips">${newChip()}${counts}${headViewHtml()}</span><span class="grow" data-tauri-drag-region></span>${cueInstallChip()}
       ${updateCard()}${usageChip()}<button class="top-btn icon top-find" data-act="open-search" aria-label="Find (⌘K)">${SEARCH_ICON}</button>${shellsBtn()}${extPanelBtn()}<button class="top-btn icon insights-btn" data-view="insights" aria-pressed="${view === "insights"}" aria-label="Insights">${INSIGHTS_ICON}</button><button class="top-btn icon" data-act="open-settings" aria-label="Settings">${GEAR_ICON}</button>
-      <div class="switch-view"><button class="${view === "board" ? "on" : ""}" data-view="board">Board</button><button class="${view === "desk" ? "on" : ""}" data-view="desk">Desk</button>${addOn.views.map((v) => `<button class="${view === v.id ? "on" : ""}" data-view="${v.id}">${v.label()}</button>`).join("")}<button class="${view === "read" ? "on" : ""}" data-view="read">Read</button></div></div>`;
+      <div class="switch-view">${addOnTabsHtml(true)}<button class="${view === "board" ? "on" : ""}" data-view="board">Board</button><button class="${view === "desk" ? "on" : ""}" data-view="desk">Desk</button>${addOnTabsHtml(false)}<button class="${view === "read" ? "on" : ""}" data-view="read">Read</button></div></div>`;
 }
 /** The view picked in the header. */
 const viewHtml = () => (view === "history" ? historyView() : view === "desk" ? deskView() : view === "insights" ? insightsTabView() : view === "sessions" ? sessionsView() : view === "read" ? readView() : view === "terminal" ? shellView() : addOn.views.find((v) => v.id === view)?.html() ?? boardView());

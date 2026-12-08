@@ -7,7 +7,8 @@ import { listOrder, openSessions, openMore, openDone, statusOf, backToLead, sinc
 test("the Desk is in the header after Board, and lists Waiting on you, then a group a holder", async ({ page, cue }) => {
   await cue.open("desk");
   const views = await page.locator(".switch-view button").evaluateAll((els) => els.map((el) => el.dataset.view));
-  expect(views.slice(0, 2)).toEqual(["board", "desk"]);
+  // The Inbox is before Board (#1513); the Desk is still the one after it.
+  expect(views.slice(views.indexOf("board"), views.indexOf("board") + 2)).toEqual(["board", "desk"]);
   await openDesk(page);
   // Items: WORKING over WAITING ON YOU (newest wait first, #1437: d2 went to check after d1 asked), then UP NEXT and
   // DONE TODAY (#748; Working above Waiting on you since the live Desk work).

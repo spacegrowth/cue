@@ -135,6 +135,13 @@ impl<'w> Agent<'w> {
         self.event("stopped", json!({"message": reply}))
     }
 
+    /// Its Stop hook with everything it wrote this turn (`turn`: `[{"text": …, "hooked": …}]`, as the hook reads it
+    /// from its transcript); `reply` is its last message.
+    pub fn stop_turn(&self, reply: &str, turn: Value) -> &Self {
+        self.answer_after_thinking();
+        self.event("stopped", json!({"message": reply, "turn": turn}))
+    }
+
     /// Its Stop hook, the session driven by another agent (`by`, CUE_DRIVEN_BY).
     pub fn stop_driven(&self, reply: &str, by: &str) -> &Self {
         self.answer_after_thinking();

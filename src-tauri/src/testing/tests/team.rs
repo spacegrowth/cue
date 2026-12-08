@@ -459,7 +459,7 @@ fn a_hosted_claude_lead_starts_with_the_team_skill_and_gets_it_again_when_resume
     for ceremony in ["packet", "report", "tl;dr", "status:", "[lead]", "relay", "verify", "confirm", "review", "haiku", "sonnet", "opus", "test counts"] {
         assert!(!lower.contains(ceremony), "the skill asks for no {ceremony:?}: {skill}");
     }
-    assert!(skill.lines().count() <= 15, "short: {} lines", skill.lines().count());
+    assert!(skill.contains("`INBOX: a few words | the message`") && skill.lines().count() <= 16, "short, with its INBOX line: {} lines", skill.lines().count());
     w.relaunch();
     w.ask(json!({ "type": "send_to", "session_id": sid, "text": "carry on" }));
     let l = w.hosted.launched();

@@ -83,6 +83,17 @@ impl Hub {
         // prompt hook, so only its log has them. They go in above the reply that answers them.
         let heard = self.teammates_heard(&origin);
         let end = TurnEnd { message, followup, unread, heard, ended_before: turn.iter().any(|p| p.hooked) };
+        // Messages it was asked to send you (`INBOX:` lines, inbox.rs), anywhere in what it wrote itself this turn (not
+        // only its last message: it may write one, work on, and end on "Done."), never in a Stop hook's follow-up.
+        // Only a session you talk to yourself, or a loop's lead: one another agent drives has no say in your Inbox.
+        if driven_by.is_empty() {
+            let mut wrote: Vec<&str> = turn.iter().filter(|p| !p.hooked).map(|p| p.text.as_str()).collect();
+            // A client that sends no parts: its last message is all there is.
+            if wrote.is_empty() {
+                wrote.push(&end.message);
+            }
+            self.inbox_said(&origin.session_id, &wrote, end.ended_before);
+        }
         // Its turn ended with background agents still at work (Claude Code's Agent tool): it's at its
         // prompt, but its answer isn't in yet; Claude Code wakes it when they report. So it waits on
         // them, not on you, and the chat shows them at work. (A message you send goes straight in.)

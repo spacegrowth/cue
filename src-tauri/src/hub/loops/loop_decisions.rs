@@ -372,7 +372,10 @@ impl Hub {
         let run = db::run(id).ok_or("that run is gone")?;
         let d = run.decisions.iter().find(|d| d.id == did).cloned().ok_or("that decision is gone")?;
         if asking(&d) {
+            let sid = run.session_id.clone();
             let said = self.loop_answer(run, &d, act, text.trim())?;
+            // Your answer, kept in the Inbox under Earlier (hub/inbox.rs).
+            self.inbox_decided(id, &sid, &d, act, text.trim());
             self.loops_changed();
             return Ok(said);
         }

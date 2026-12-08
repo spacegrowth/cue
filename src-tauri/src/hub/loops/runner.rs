@@ -321,6 +321,8 @@ impl Hub {
         run.ended_ms.get_or_insert(now_ms());
         self.loop_save(&run);
         super::loop_owner::turn_over(&run.session_id);
+        // Its "finished" in the Inbox, if still new, is over with it (hub/inbox.rs).
+        self.inbox_run_over(&run.id);
     }
 
     /// Every run, for the window: those finished over 7 days ago marked for History.
@@ -418,6 +420,7 @@ pub(super) fn first_message(run: &Run) -> String {
     text.push_str(&decide_rules(&run.decide));
     text.push_str("\n\n");
     text.push_str(ASK_RULE);
+    text.push_str(INBOX_RULE);
     text.push_str(&super::loop_notes::carried_message(run));
     if !run.scope.is_empty() {
         text.push_str(&format!("\n\nChange only files under: {}. Anything else stops the loop.", run.scope.join(", ")));
@@ -502,6 +505,9 @@ pub(super) fn proposed_check(said: &str) -> Option<String> {
 
 /// How its lead asks you something: a plain question as its turn's last line, only when it can't go on without you.
 pub(super) const ASK_RULE: &str = "If you can't go on without the user's answer, end your turn with the question as your last line: Cue stops the loop and asks them. Don't end on a question otherwise.";
+
+/// How its lead sends you a message when the goal asks for one (hub/inbox.rs reads the line at its turn's end).
+pub(super) const INBOX_RULE: &str = " When the goal asks you to send the user a message (to tell them when something happens or is found), write a line of its own: `INBOX: a few words | the message`. It lands in their Inbox. Never write one unasked.";
 
 /// The lead told to carry on with the round it's in (after a pause, or your answer).
 pub(super) fn carry_on(run: &Run) -> String {

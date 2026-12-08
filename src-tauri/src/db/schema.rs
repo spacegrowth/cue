@@ -393,6 +393,8 @@ fn set_up(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch(SCHEMA)?;
     // Loops' tables (loops.rs).
     c.execute_batch(super::loops::SCHEMA)?;
+    // The Inbox's table (inbox.rs).
+    c.execute_batch(super::inbox::SCHEMA)?;
     import_old_files(c);
     let version = c.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))?;
     migrate(c, version)
