@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 214 (3 sync) |
+| `#[tauri::command]` | 215 (3 sync) |
 | Lock declarations (static or field) | 151 |
 | Lock acquisitions | 372 |
 | Lock-graph edges | 72 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 717 / 494 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 717 / 499 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -147,6 +147,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `loop_start_draft` | async | `ipc/loops.rs::loop_start_draft` | ipc::with_hub |
 | `loop_ready_draft` | async | `ipc/loops.rs::loop_ready_draft` | ipc::with_hub |
 | `loop_delete` | async | `ipc/loops.rs::loop_delete` | ipc::blocking |
+| `loop_close` | async | `ipc/loops.rs::loop_close` | ipc::with_hub |
 | `loop_runs` | async | `ipc/loops.rs::loop_runs` | ipc::with_hub |
 | `loop_run_diff` | async | `ipc/loops.rs::loop_run_diff` | ipc::blocking |
 | `loop_start` | async | `ipc/loops.rs::loop_start` | ipc::with_hub |
@@ -1214,7 +1215,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (494)
+### db (499)
 
 | In | Call | Times |
 |---|---|---|
@@ -1497,6 +1498,11 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/loops/loop_acts.rs::Hub::loop_use_check` | db::loops | 1 |
 | `hub/loops/loop_acts.rs::Hub::loop_use_check` | db::save_loop | 1 |
 | `hub/loops/loop_acts.rs::Hub::loop_use_check` | db::update_run | 1 |
+| `hub/loops/loop_close.rs::Hub::loop_close` | db::live | 1 |
+| `hub/loops/loop_close.rs::Hub::loop_close` | db::loops | 1 |
+| `hub/loops/loop_close.rs::Hub::loop_close` | db::runs | 1 |
+| `hub/loops/loop_close.rs::Hub::loop_closed_set` | db::save_loop | 1 |
+| `hub/loops/loop_close.rs::Hub::loop_reopen` | db::loops | 1 |
 | `hub/loops/loop_decisions.rs::Hub::loop_answer` | db::run | 1 |
 | `hub/loops/loop_decisions.rs::Hub::loop_answer` | db::update_run | 2 |
 | `hub/loops/loop_decisions.rs::Hub::loop_answer_stop` | db::live | 1 |

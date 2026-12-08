@@ -2,6 +2,7 @@
 
 mod decide;
 mod done_when;
+mod loop_close;
 mod loop_decisions;
 mod loop_from_chat;
 mod loop_live_edit;

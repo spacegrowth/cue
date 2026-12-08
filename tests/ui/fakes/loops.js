@@ -335,6 +335,17 @@ CueBridge.area("loops", (w) => {
       return null;
     },
     loop_note_del: ({ loopId, id }) => { const l = list.find((x) => x.id === loopId); l.notes = (l.notes || []).filter((x) => x.id !== id); return null; },
+    // Close (#1508): a run of it under way stops first, then it's marked closed; open: the mark cleared.
+    loop_close: ({ id, open }) => {
+      const l = list.find((x) => x.id === id);
+      if (!l) throw "that loop is gone";
+      if (open) { delete l.closed_ms; w.emit("loop-notes", null); return "Opened it again"; }
+      const live = runs.filter((r) => r.loop_id === id && ["working", "checking", "reviewing", "limited", "paused", "committing", "held"].includes(r.status));
+      for (const r of live) Object.assign(r, { status: "stopped", stop: "you", why: `You stopped it in round ${r.round}.`, ended_ms: w.now() });
+      l.closed_ms = w.now();
+      w.emit("loop-runs", runs); w.emit("loop-notes", null);
+      return live.length ? "Stopped it and closed it" : "Closed it";
+    },
     loop_delete: ({ id }) => { const i = list.findIndex((l) => l.id === id); if (i >= 0) list.splice(i, 1); return null; },
     loop_checks: ({ cwd }) => (cwd.endsWith("/web") ? [{ cmd: "npm test", from: "package.json" }] : cwd.endsWith("/api") ? [{ cmd: "pytest", from: "pytest.ini" }] : []),
   };

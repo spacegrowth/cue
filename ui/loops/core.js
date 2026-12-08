@@ -389,15 +389,21 @@ const lpFixBox = (r) => (lpFix?.id === r.id ? `<div class="lp-fix"><input id="lp
 /** Your answer to its lead's question: a box under the question. */
 const lpAnswerBox = (r) => `<input class="lp-f" data-lp-answer="${esc(r.id)}" value="${esc(lpAnswer?.id === r.id ? lpAnswer.text : "")}" placeholder="Your answer: it goes to its lead and the round carries on" aria-label="Your answer" autocomplete="off" spellcheck="false"/>`;
 const lpBtn = (r, act, label, cls = "") => `<button class="btn ${cls}" data-lp-act="${act}" data-lp-id="${esc(r.id)}">${label}</button>`;
+/** Whether a later run changed run `r`'s folder since (its own files, once it kept them): then it can't be discarded. */
+function lpDiscardLater(r) {
+  const own = lpOwnFiles(r);
+  return (loopRuns || []).some((x) => x.id !== r.id && x.cwd === r.cwd && x.created_ms > r.created_ms && x.status !== "discarded" && (lpLive(x) || x.changes?.files?.length)
+    && (!r.own_kept || lpTheirs(x).some((f) => own.includes(f))));
+}
+/** Discard's second press, in words: what it undoes. */
+const lpDiscardLabel = (r) => { const n = lpOwnFiles(r).length; return n ? `Discard: undo ${lpPlural(n, "file")} in its folder (kept in git first)` : "Nothing to undo — end this run"; };
 /** Discard, and its second press saying what it does: what it undoes in the folder (kept in git first), or that there's
  *  nothing to undo; never the files outside the folder, named when there are any. */
 function lpDiscard(r) {
-  const own = lpOwnFiles(r), later = (loopRuns || []).some((x) => x.id !== r.id && x.cwd === r.cwd && x.created_ms > r.created_ms && x.status !== "discarded" && (lpLive(x) || x.changes?.files?.length)
-    && (!r.own_kept || lpTheirs(x).some((f) => own.includes(f))));
-  if (later) return `<span class="lp-hint">Can't discard: a later run changed this folder since. Set it aside instead.</span>`;
+  if (lpDiscardLater(r)) return `<span class="lp-hint">Can't discard: a later run changed this folder since. Set it aside instead.</span>`;
   if (lpDiscArm !== r.id) return `<button class="btn deny" data-lp-disc="${esc(r.id)}">Discard</button>`;
-  const n = own.length, out = r.outside?.length || 0, left = (r.changes?.files?.length || 0) - n;
-  const label = n ? `Discard: undo ${lpPlural(n, "file")} in its folder (kept in git first)` : "Nothing to undo — end this run";
+  const n = lpOwnFiles(r).length, out = r.outside?.length || 0, left = (r.changes?.files?.length || 0) - n;
+  const label = lpDiscardLabel(r);
   const hint = (t) => `<span class="lp-hint">${t}</span>`;
   return `${left > 0 ? hint(left === 1 ? "Leaves the file another session changed there as it is" : `Leaves the ${left} files other sessions changed there as they are`) : ""}${out ? hint(out === 1 ? "Leaves the file outside its folder as it is" : `Leaves the ${out} files outside its folder as they are`) : ""}<button class="btn deny" data-lp-act="discard" data-lp-id="${esc(r.id)}">${label}</button>`;
 }

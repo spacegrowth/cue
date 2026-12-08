@@ -4,6 +4,8 @@
 function lpvActs(l, r) {
   if (lpvResumable(r)) return lpBtn(r, "more", "Resume", "small");
   if (r && lpNeeds(r)) return "";
+  // Closed (#1508): no Start; Open again brings it back.
+  if (lpIsClosed(l) && !(r && lpLive(r))) return `<button class="btn small" data-lp-reopen="${esc(l.id)}">Open again</button>`;
   if (r && lpLive(r)) return `${r.status === "paused" ? lpBtn(r, "resume", "Resume", "small") : r.status === "working" || r.status === "limited" ? lpBtn(r, "pause", "Pause", "small") : ""}${lpBtn(r, "stop", "Stop", "small deny")}`;
   return l ? `<button class="btn small" data-lp-start="${esc(l.id)}">${lpWhen(l) ? "Run now" : "Start"}</button>` : "";
 }
@@ -635,9 +637,10 @@ function lpvMid(e, picked) {
   if (!e) { lpvChatSid = null; return card("", `${head("Its lead's chat", "")}<div class="dkn-spm">${lpvChat(null, null)[0]}</div>`); }
   const l = e.loop, r = lpvRunOf(e), sid = r?.session_id || "", s = sid && sessionOf(sid);
   // Its session's model · context · cache first, as the Desk chats have them (#1011, chatMetaLine): no cost.
-  const meta = chatMetaLine(sid, esc([e.project ? projLabel(e.project) : "", "loop", l ? lpWhen(l) : ""].filter(Boolean).join(" · ")));
+  const meta = chatMetaLine(sid, esc([e.project ? projLabel(e.project) : "", "loop", lpIsClosed(l) ? "closed" : l ? lpWhen(l) : ""].filter(Boolean).join(" · ")));
   const attrs = picked ? ` data-loop-page="${esc(e.key)}"${r ? ` data-run="${esc(r.id)}"` : ""}` : "";
-  const hd = head(esc(e.name), meta);
+  // Its ⋯ (#1508, loops/close.js): Stop, Close or Open again, Delete.
+  const hd = head(esc(e.name), meta, lpvMoreHtml(e.key, lpvMoreItemsHtml(l, r)));
   if (!s) { const [chat] = lpvChat(e, r); return card(attrs, `${hd}<div class="dkn-spm">${chat}</div>`); }
   const tab = LP_STABS.some(([t]) => t === lpvSTab.get(sid)) ? lpvSTab.get(sid) : "chat";
   const nFiles = r?.base ? (lpRunOwn(r).files || []).length : 0;
@@ -689,5 +692,5 @@ function loopsView() {
   // Nothing picked: the ask (#987); a Draft row: its chat and This loop.
   const sess = lpvSessSid && sessionOf(lpvSessSid) ? lpvSessSid : null;
   const mid = sess ? lpvSessMid(sess) : ask ? lpvAskMid(ask) : picked ? lpvMid(picked, true) : lpvAsk();
-  return `<div class="board dk-board lpv lpv-c dk-c">${lpvList(list, asks)}${mid}${ask ? lpvAskRight(ask) : picked ? lpvRight(picked) : lpvDay(list)}</div>`;
+  return `<div class="board dk-board lpv lpv-c dk-c">${lpvList(list, asks)}${mid}${ask ? lpvAskRight(ask) : picked ? lpvRight(picked) : lpvDay(list)}</div>${lpCloseDialogHtml()}`;
 }

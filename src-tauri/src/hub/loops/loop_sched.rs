@@ -17,7 +17,7 @@ impl Hub {
         let Some(_pass) = super::loop_decisions::Claim::take("schedule".into()) else { return false };
         let runs = db::runs();
         let mut started = false;
-        for mut l in db::loops() {
+        for mut l in db::loops().into_iter().filter(|l| l.more.closed_ms == 0) {
             let Some(s) = l.more.schedule.clone().filter(|s| !s.paused && !s.every.is_empty()) else { continue };
             let open = runs.iter().any(|r| r.loop_id == l.id && r.holds_next());
             // Read from the repo's files, no git process: this runs on the watcher's tick.

@@ -427,6 +427,9 @@ textarea.lp-f.lp-grow { resize: none; line-height: var(--type-small-lh); overflo
    the session's own tabs, the chat and its box. No panel: the loop's state is in This loop. */
 .lpv-c .lpv-mid { display: flex; flex-direction: column; min-height: 0; }
 .lpv-c .lpv-mid .dkh .lpv-hk { display: inline-flex; color: var(--muted); }
+/* A loop's ⋯ in its chat header (#1508): the session chat header's ⋯ menu (sessions.css .more-menu); what throws
+ * something away (Stop, Discard, Delete) in red. */
+.lpv-moremenu button.lpv-mi-deny { color: var(--deny); }
 .lpv-c .lpv-mid .dkn-spm > .dk-chat { flex: 1; min-height: 0; }
 .lpv-c .lpv-mid .dkn-spm > .dk-pane { flex: 1; min-height: 0; overflow-y: auto; }
 .lpv-c .lpv-mid .lpv-bg { padding: 12px 16px; }

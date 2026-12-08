@@ -40,6 +40,8 @@ pub(crate) fn save_checked(mut l: Loop) -> Result<Loop, String> {
         keep_watch_place(&mut l, &was);
         l.more.fired_ms = was.more.fired_ms;
         l.more.seen_head = was.more.seen_head;
+        // Closed or open is the "…" menu's (`loop_close`): an edit never changes it.
+        l.more.closed_ms = was.more.closed_ms;
         // Its rules in your words are the band's (`loop_rules`): the form doesn't have them.
         l.more.alone = was.more.alone;
         l.more.asks = was.more.asks;
@@ -418,6 +420,12 @@ pub(crate) async fn loop_delete(id: String) -> Result<(), String> {
     blocking(move || db::delete_loop(&id)).await
 }
 
+/// Close loop `id` (`open` false, #1508) or open it again (true): what it did, in words (hub/loops/loop_close.rs).
+#[tauri::command]
+pub(crate) async fn loop_close(hub: State<'_, Arc<Hub>>, id: String, open: Option<bool>) -> Result<String, String> {
+    with_hub(&hub, move |h| if open.unwrap_or(false) { h.loop_reopen(&id) } else { h.loop_close(&id) }).await?
+}
+
 /// Every run, the newest first.
 #[tauri::command]
 pub(crate) async fn loop_runs(hub: State<'_, Arc<Hub>>) -> Result<Vec<Run>, String> {
@@ -475,6 +483,9 @@ fn start_with(h: &Arc<Hub>, id: &str, cwd: &str, fresh: bool) -> Result<Run, Str
         return Err(RUNNING.into());
     }
     let l = db::loops().into_iter().find(|l| l.id == id).ok_or("that loop is gone")?;
+    if l.more.closed_ms > 0 {
+        return Err("It's closed: open it again first.".into());
+    }
     if let Some(sid) = l.session_id.as_deref().filter(|_| !fresh) {
         let o = h.hosted_origin(sid).filter(|o| o.harness == "claude").ok_or("its session isn't a Claude session that runs in Cue: pick New session in Cue for it")?;
         if !o.machine.is_empty() {

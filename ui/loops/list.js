@@ -262,10 +262,10 @@ function lpPick(key) {
   lpFix = null; lpDiscArm = null; lpChange = null; lpBranch = null; lpDelArm = null;
 }
 /** The row group a loop is under: needs you, running, scheduled, ran (once, done), not run. */
-const lpGroupOf = (e) => (!e.r ? (e.loop?.schedule?.every ? "sched" : "new") : lpNeeds(e.r) ? "needs" : lpLive(e.r) ? "live" : e.loop?.schedule?.every ? "sched" : "ran");
+const lpGroupOf = (e) => (lpIsClosed(e.loop) ? "closed" : !e.r ? (e.loop?.schedule?.every ? "sched" : "new") : lpNeeds(e.r) ? "needs" : lpLive(e.r) ? "live" : e.loop?.schedule?.every ? "sched" : "ran");
 // Option D: Needs you · Running · Scheduled · Not run, as the mock; a once loop that ran and ended (nothing to answer)
-// keeps a Ran group last, so it stays reachable.
-const LP_GROUPS = [["needs", "Needs you"], ["live", "Running"], ["sched", "Scheduled"], ["new", "Not run"], ["ran", "Ran"]];
+// keeps a Ran group, so it stays reachable; a closed loop (#1508) is under Closed, at the bottom.
+const LP_GROUPS = [["needs", "Needs you"], ["live", "Running"], ["sched", "Scheduled"], ["new", "Not run"], ["ran", "Ran"], ["closed", "Closed"]];
 /** Each group's row icon, as the Desk's items show where each stands (DESK_STATE_SVG); not run, a dashed ring. */
 const LP_GROUP_IC = { needs: "you", live: "work", sched: "q", ran: "done" };
 const lpvRowIc = (g) => `<span class="dk-ric lpv-ric"><svg class="dk-si" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LP_GROUP_IC[g] ? DESK_STATE_SVG[LP_GROUP_IC[g]] : '<circle cx="7" cy="7" r="5.5" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="2 2.2"/>'}</svg></span>`;
@@ -274,7 +274,7 @@ const lpAskWords = (r) => (r.status === "green" ? "result waiting" : r.stop === 
 /** A row's quiet line: its project, then where it is. */
 function lpRowWords(e) {
   const r = e.r, l = e.loop;
-  const where = !r ? (l ? lpWhen(l) || "once" : "once") : lpNeeds(r) ? lpAskWords(r) : lpLive(r) ? lpDoing(r)
+  const where = lpIsClosed(l) ? "closed" : !r ? (l ? lpWhen(l) || "once" : "once") : lpNeeds(r) ? lpAskWords(r) : lpLive(r) ? lpDoing(r)
     : l?.schedule?.every ? lpNextWords(l) || lpWhen(l) : [lpRanWhen(r).toLowerCase(), lpOutcome(r)].filter(Boolean).join(" · ");
   return [e.project ? projLabel(e.project) : "", where].filter(Boolean).join(" · ");
 }
@@ -404,7 +404,7 @@ if (typeof BOX_OWNERS !== "undefined") BOX_OWNERS.push({ owns: (key) => key === 
 /** A Draft row's chat, in the middle: its head, the chat (the draft's card comes after the reply that wrote it), its box. */
 function lpvAskMid(a) {
   const s = sessionOf(a.sid), sid = a.sid;
-  const head = `<div class="dkh lpv-dkh" data-desk-head="loop"><div class="dkh-r"><h1 class="dkh-t"><span class="lpv-hk">${lpIcon(16)}</span><span class="dkh-k">Loop</span><span class="dkh-sep">·</span><span class="dkh-n">${esc(lpAskName(a))}</span></h1><div class="dkh-acts"></div></div><div class="dkh-m">${esc(lpDraftRowWords(a))}</div></div>`;
+  const head = `<div class="dkh lpv-dkh" data-desk-head="loop"><div class="dkh-r"><h1 class="dkh-t"><span class="lpv-hk">${lpIcon(16)}</span><span class="dkh-k">Loop</span><span class="dkh-sep">·</span><span class="dkh-n">${esc(lpAskName(a))}</span></h1><div class="dkh-acts">${lpvMoreHtml(LP_ASK + sid, lpvDraftMoreHtml(sid))}</div></div><div class="dkh-m">${esc(lpDraftRowWords(a))}</div></div>`;
   const asking = state.items.find((i) => i.session_id === sid && actionableRequest(i));
   const rd = deskReader(s, asking || null);
   if (rd) return `<div class="dk-card dk-right lpv-mid">${rd}</div>`;

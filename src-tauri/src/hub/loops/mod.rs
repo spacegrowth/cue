@@ -3,6 +3,7 @@
 //! runner itself is runner.rs and the loop_*.rs beside it.
 
 mod loop_acts;
+mod loop_close;
 pub(crate) mod loop_checks;
 mod loop_decisions;
 pub(crate) mod loop_free;
