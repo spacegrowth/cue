@@ -123,4 +123,7 @@ function restartCover(rs, name) {
     <div class="rs-steps">${steps.map(([, l], n) => `<span class="${n < at ? "done" : n === at ? "now" : ""}">${n < at ? "✓ " : ""}${esc(l)}</span>`).join("")}</div>
     <div class="rs-note">Usually a few seconds. ${rs.why ? "Your message goes in once it's back." : "The conversation carries on where it was."}</div></div></div>`;
 }
+/** The same cover over session `sid`'s chat and box on the Desk (its lead's chat, a session's or an item's page, #1529),
+ *  named `name`; "" while it isn't restarting. The Board's pane draws its own (chat/pane.js activePane). */
+const restartCoverOf = (sid, name) => (sid &&state.restarting?.[sid] ? restartCover(state.restarting[sid], name) : "");
 

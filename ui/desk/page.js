@@ -418,7 +418,8 @@ const deskChatLink = (sid, name, d) => (sessionOf(sid) ? `<button class="dk-pwa"
 /** One page: `page` the kind of page (what Hide panel remembers), `kind` its icon and mark (DESK_MARKS), `mark` the
  *  quiet words before its name ("Bug #197 · "), `title` its name's html, `meta` its quiet line, `now` and `panel` the
  *  panel's sections, `main` its own column and `foot` the box under it; `side` the quiet line's right end (deskHead). */
-function deskPage({ page, kind, back, acts = "", mark, title, meta = "", side = "", state = "", turn = false, now = "", panel = "", main, foot = "", aside = "", activity = null, renSid = null }) {
+function deskPage({ page, kind, back, acts = "", mark, title, meta = "", side = "", state = "", turn = false, now = "", panel = "", main, foot = "", aside = "", activity = null, renSid = null, coverHtml = "" }) {
+  // `coverHtml`: the restart card (chat/parked.js restartCoverOf), over everything under the header (#1529).
   // `aside`: more attributes on its panel. `activity`: the panel's Activity at
   // its foot (#688); left out, the open page's own chat's (deskPageActivity).
   panel += activity ?? deskPageActivity();
@@ -429,7 +430,7 @@ function deskPage({ page, kind, back, acts = "", mark, title, meta = "", side = 
     + `${deskHead({ kind, mark: esc(mark.replace(/ · $/, "")), name: title, state, turn, meta, side, acts: acts + tog, renSid })}</div>`
     // The box runs under both the chat and the panel (the panel stops above it), so what you type has the whole width;
     // an item's page keeps it in its column (its rows are laid out for that).
-    + `<aside class="dk-panel"${aside}>${now}${panel}</aside>` + (page === "item" || !foot ? `<div class="dk-pgm">${main}${foot}</div></div>` : `<div class="dk-pgm">${main}</div><div class="dk-pgf">${foot}</div></div>`);
+    + `<aside class="dk-panel"${aside}>${now}${panel}</aside>` + (page === "item" || !foot ? `<div class="dk-pgm">${main}${foot}</div>${coverHtml}</div>` : `<div class="dk-pgm">${main}</div><div class="dk-pgf">${foot}</div>${coverHtml}</div>`);
 }
 /** A session's dot and word for the panel, from deskSessState. */
 const deskPstate = (s) => { const [dot, word] = s ? deskSessWithHelpers(s) : ["idle", "idle"]; return [dot === "ask" ? "ask" : dot === "idle" ? "stop" : "work", word[0].toUpperCase() + word.slice(1)]; };

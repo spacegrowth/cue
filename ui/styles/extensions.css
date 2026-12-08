@@ -79,6 +79,9 @@
 /* Restarting (after an MCP change): the chat and box under a cover, the head above it. */
 .active-pane.restarting .ap-head { position: relative; z-index: 3; }
 .rs-cover { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; background: color-mix(in srgb, var(--panel) 72%, transparent); }
+/* On the Desk (#1529): a session's or item's page covers its chat and box; the lead's page everything under its header. */
+.dkn-spm:has(> .rs-cover) { position: relative; }
+.dk-pg > .rs-cover { position: relative; inset: auto; grid-row: 2 / -1; grid-column: 1 / -1; }
 .rs-card { width: min(340px, 86%); box-sizing: border-box; background: var(--panel); border-radius: var(--radius-pane); box-shadow: var(--shadow), 0 0 0 1px var(--line); padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
 .rs-title { font-weight: 700; font-size: var(--type-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-why { margin-top: -6px; font-size: var(--type-body); line-height: var(--type-body-lh); color: var(--ink); }

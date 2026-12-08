@@ -317,9 +317,12 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
   const strip = ["agents", "scripts"].includes(tab) ? "" : boardAgents(sid);
   // An item's page (its holder's chat under its bar) goes back to the list as an item without a holder does; a session
   // opened from the left has no back (deskChatBack).
+  // Restarting (⋯ → Restart session, or Cue starting it again): its chat and box under the restart card, as on the
+  // Board, its head above it (#1529).
+  const coverHtml = restartCoverOf(sid, deskHolderName(sid));
   // An item's page: the item's head first, then its session's (#865); what to try at the chat's foot, over the box.
   return item
-    ? `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${deskBack("")}</div>${itemHead}${track}${tabs}<div class="dkn-spm">${main}${tab === "chat" ? deskCHowTo(item, s) : ""}${strip}${foot}</div></div>`
+    ? `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${deskBack("")}</div>${itemHead}${track}${tabs}<div class="dkn-spm">${main}${tab === "chat" ? deskCHowTo(item, s) : ""}${strip}${foot}${coverHtml}</div></div>`
     // Opened from an item (#865): no ‹ back to it, the item list beside it is the way back.
-    : `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${from?.kind === "item" ? "" : deskChatBack(from, d)}</div>${head}${track}${tabs}<div class="dkn-spm">${main}${strip}${foot}</div></div>`;
+    : `<div class="dkn-sp" data-desk-page="session"><div class="dkn-sback">${from?.kind === "item" ? "" : deskChatBack(from, d)}</div>${head}${track}${tabs}<div class="dkn-spm">${main}${strip}${foot}${coverHtml}</div></div>`;
 }

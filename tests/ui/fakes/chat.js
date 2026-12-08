@@ -128,6 +128,22 @@ CueBridge.area("chat", (w) => {
     team_hand_out: () => "Handed to cue as a new teammate",
     // By the way: a side question, answered after a moment (the real one asks a copy of the conversation).
     btw: async () => { await w.wait(600); return "Because the CSV export is read by the **finance script**, which expects the old order. Changing it would break their import, so it only changed the board."; },
-    restart_session: async ({ sessionId }) => { await w.wait(300); return `Restarted ${w.session(sessionId)?.project || "it"}`; },
+    // ⋯ → Restart session as ipc/chat.rs restart_with runs it (#1529): restart_begin (Stop), Start, Load, answering
+    // then; the cover stays until it's running again (restart_ends_when_running), then a "Restarted" line in its chat.
+    restart_session: async ({ sessionId }) => {
+      const step = (s) => { w.state.restarting[sessionId].step = s; w.changed(); };
+      w.state.restarting = { ...(w.state.restarting || {}), [sessionId]: { step: "stop", since_ms: Date.now(), servers: null, mcp: false, why: null } };
+      w.changed();
+      await w.wait(300);
+      step("start");
+      await w.wait(300);
+      step("load");
+      w.wait(1200).then(() => {
+        delete w.state.restarting[sessionId];
+        w.state.restarted = { ...(w.state.restarted || {}), [sessionId]: [...(w.state.restarted?.[sessionId] || []), { at_ms: Date.now(), secs: 2, servers: null, error: null, why: null }] };
+        w.changed();
+      });
+      return `Restarted ${w.session(sessionId)?.project || "it"}`;
+    },
   };
 });
