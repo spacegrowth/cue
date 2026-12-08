@@ -15,7 +15,7 @@ function onInput(e) {
   draft(id).text = e.target.value;
   if (id === "find-live") { liveSel = 0; return runSearch(e.target.value); }
   if (id === "find-sessions") return renderMain();
-  if (id === "hv-desk-find") { hvAt = 0; return renderMain(); }
+  if (id === "hv-desk-find" || id === "hv-loop-find") { hvAt = 0; return renderMain(); }
   // The Desk's Activity search (#789): the list drawn again as you type, from its top.
   if (id.startsWith("dk-act-find:")) { deskMovesShown.delete(id.slice(12)); return renderMain(); }
   // The Away tab's search (#863): the times away that match, as you type.

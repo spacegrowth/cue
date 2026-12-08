@@ -420,6 +420,12 @@ pub(crate) async fn loop_delete(id: String) -> Result<(), String> {
     blocking(move || db::delete_loop(&id)).await
 }
 
+/// A loop pinned on the Loops screen (`pinned` true) or unpinned (#1516): set, not flipped.
+#[tauri::command]
+pub(crate) async fn loop_pin(id: String, pinned: bool) -> Result<(), String> {
+    blocking(move || db::pin_loop(&id, pinned)).await
+}
+
 /// Close loop `id` (`open` false, #1508) or open it again (true): what it did, in words (hub/loops/loop_close.rs).
 #[tauri::command]
 pub(crate) async fn loop_close(hub: State<'_, Arc<Hub>>, id: String, open: Option<bool>) -> Result<String, String> {

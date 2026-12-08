@@ -154,6 +154,8 @@ CueBridge.area("loops", (w) => {
     run({ loop_id: "l-export", goal: "Fix the failing export tests", project: "web", cwd: "/Users/me/web", check_cmd: "npm test", status: "green", round: 2, rounds: [round(1, 0, false), round(2, 8, true)], base, changes, ended_ms: t0 + 15 * 60000 }),
     run({ loop_id: "l-dates", goal: "Make the date tests pass", status: "stopped", round: 3, why: "Used its 3 rounds before the check passed.", rounds: [round(1, 0, false), round(2, 8, false), round(3, 16, false)], base, changes, ended_ms: t0 + 23 * 60000 }),
   ] : [];
+  // &pins=lmain,lpr (#1516): those loops pinned, in that order, as Cue read them back after a restart.
+  (w.q.get("pins") || "").split(",").filter(Boolean).forEach((id, k) => { const l = list.find((x) => x.id === id); if (l) l.pinned_ms = t0 - 3600000 + k * 60000; });
   // &dec=1: the running and the green run carry the decisions their leads made (and a teammate's, a risky one).
   const dec = (id, round, of, text, why, files, extra = {}) => ({ id, text, why, files, by: "", round, of, at_ms: t0 + round * 8 * 60000, status: "open", change: "", applied_round: 0, risky: "", ...extra });
   if (w.q.get("dec") === "1" && runs.length) {
@@ -335,6 +337,8 @@ CueBridge.area("loops", (w) => {
       return null;
     },
     loop_note_del: ({ loopId, id }) => { const l = list.find((x) => x.id === loopId); l.notes = (l.notes || []).filter((x) => x.id !== id); return null; },
+    // A loop pinned or unpinned (ipc/loops.rs loop_pin): kept on it as pinned_ms, as loops_list reads it back.
+    loop_pin: ({ id, pinned }) => { const l = list.find((x) => x.id === id); if (l) l.pinned_ms = pinned ? l.pinned_ms || Date.now() : 0; return null; },
     // Close (#1508): a run of it under way stops first, then it's marked closed; open: the mark cleared.
     loop_close: ({ id, open }) => {
       const l = list.find((x) => x.id === id);

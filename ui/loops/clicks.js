@@ -173,6 +173,9 @@ function lpClickRun(on) {
 /** A row in the list, or a line in the night's summary: that loop's page in the middle (the row lights in place); a
  *  loop's Delete: the first press arms it, the second deletes. */
 function lpClickRowOrDelete(on) {
+  // A loop's pin (#1516), on its row or in the top bar's Loops menu: pinned or unpinned, the row not opened.
+  const pin = on("[data-lp-pin]");
+  if (pin) { lpPinSet(pin.dataset.lpPin, pin.getAttribute("aria-pressed") !== "true"); renderMain(); return; }
   const del = on("[data-lp-del]");
   const sel = !del && on("[data-lp-sel]");
   if (sel) { lpvSessSid = null; if (lpPicked !== sel.dataset.lpSel) lpPick(sel.dataset.lpSel); renderMain(); return; }

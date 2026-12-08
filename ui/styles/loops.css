@@ -422,6 +422,17 @@ textarea.lp-f.lp-grow { resize: none; line-height: var(--type-small-lh); overflo
 .lpv-c .dkn-ss .dk-s2 > .dk-w { color: inherit; }
 .lpv-c .dkn-ss.on .dk-s2 { color: var(--on-sel); }
 @media (max-width: 1499px) { .lpv-c .dkn-ss .dk-s1 { justify-content: center; } }
+/* A loop's pin (#1516), the Desks menu's: at the row's right, shown on hover or once pinned; not in the strip of dots. */
+.lpv-c .dkn-ss .lpv-pin { flex: none; margin: -3px -4px -3px auto; color: var(--on-bg-muted); }
+.lpv-c .dkn-ss .lpv-dot + .lpv-pin { margin-left: 4px; }
+/* Hidden, it takes no room: a row's name is cut no sooner than before pins. */
+.lpv-c .dkn-ss:not(:hover, :focus-visible, :has(:focus-visible)) .lpv-pin:not(.on) { display: none; }
+.lpv-c .dkn-ss:is(:hover, :focus-visible, :has(:focus-visible)) .lpv-pin { opacity: 0.7; }
+.lpv-c .dkn-ss .lpv-pin:is(:hover, .on) { opacity: 1; }
+.lpv-c .dkn-ss.on .lpv-pin { color: var(--on-sel); }
+/* Pinned, above the rule as the Desk's lead is: it stays put while the rest of the list scrolls. */
+.lpv-c .lpv-pins { display: flex; flex-direction: column; flex: none; }
+@media (max-width: 1499px) { .lpv-c .dkn-ss .lpv-pin { display: none; } }
 
 /* The middle card (#952): the loop's session's chat as the Desk's session page (desk-c.css .dkn-sp): the one header,
    the session's own tabs, the chat and its box. No panel: the loop's state is in This loop. */

@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 217 (3 sync) |
+| `#[tauri::command]` | 218 (3 sync) |
 | Lock declarations (static or field) | 151 |
 | Lock acquisitions | 372 |
 | Lock-graph edges | 72 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 722 / 514 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 722 / 520 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -149,6 +149,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `loop_start_draft` | async | `ipc/loops.rs::loop_start_draft` | ipc::with_hub |
 | `loop_ready_draft` | async | `ipc/loops.rs::loop_ready_draft` | ipc::with_hub |
 | `loop_delete` | async | `ipc/loops.rs::loop_delete` | ipc::blocking |
+| `loop_pin` | async | `ipc/loops.rs::loop_pin` | ipc::blocking |
 | `loop_close` | async | `ipc/loops.rs::loop_close` | ipc::with_hub |
 | `loop_runs` | async | `ipc/loops.rs::loop_runs` | ipc::with_hub |
 | `loop_run_diff` | async | `ipc/loops.rs::loop_run_diff` | ipc::blocking |
@@ -1222,7 +1223,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (514)
+### db (520)
 
 | In | Call | Times |
 |---|---|---|
@@ -1362,6 +1363,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/loops.rs::add_note` | db::notes | 1 |
 | `db/loops.rs::add_note` | db::same_words | 2 |
 | `db/loops.rs::add_note` | db::with | 1 |
+| `db/loops.rs::delete_loop` | db::pin_loop | 1 |
 | `db/loops.rs::delete_loop` | db::with | 2 |
 | `db/loops.rs::delete_note` | db::with | 1 |
 | `db/loops.rs::edit_note` | db::capped | 1 |
@@ -1372,9 +1374,12 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/loops.rs::m` | db::m | 4 |
 | `db/loops.rs::notes` | db::with | 1 |
 | `db/loops.rs::outside` | db::glob_match | 1 |
+| `db/loops.rs::pin_loop` | db::with | 2 |
+| `db/loops.rs::pinned_at` | db::with | 1 |
 | `db/loops.rs::save_loop` | db::loops | 1 |
 | `db/loops.rs::save_loop` | db::with | 1 |
 | `db/loops.rs::stored_loops` | db::notes | 1 |
+| `db/loops.rs::stored_loops` | db::pinned_at | 1 |
 | `db/loops.rs::stored_loops` | db::with | 1 |
 | `db/mod.rs::attempt` | db::open | 1 |
 | `db/mod.rs::attempt` | db::path | 1 |
@@ -1654,6 +1659,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/loops.rs::keep_note` | db::add_note | 1 |
 | `ipc/loops.rs::keep_note` | db::edit_note | 1 |
 | `ipc/loops.rs::loop_delete` | db::delete_loop | 1 |
+| `ipc/loops.rs::loop_pin` | db::pin_loop | 1 |
 | `ipc/loops.rs::loop_run_diff` | db::runs | 1 |
 | `ipc/loops.rs::loop_templates` | db::templates | 1 |
 | `ipc/loops.rs::pause_schedule` | db::loops | 1 |

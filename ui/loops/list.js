@@ -290,9 +290,12 @@ function lpvList(list, asks = []) {
   const row = (e, g) => {
     const on = e.key === lpPicked, ask = !!(e.r && lpNeeds(e.r));
     return `<div class="dkn-ss lpv-row${on ? " on" : ""}" role="button" tabindex="0" data-lp-sel="${esc(e.key)}" aria-pressed="${on}">
-      <div class="dkn-n dk-s1"><span class="lpv-ric" aria-hidden="true">${lpIcon(14, g === "live" && e.r?.status !== "paused")}</span><span class="dkn-nm dk-nm">${esc(e.name)}</span>${ask ? '<span class="dk-st lpv-dot"><i class="ask"></i></span>' : ""}</div>
+      <div class="dkn-n dk-s1"><span class="lpv-ric" aria-hidden="true">${lpIcon(14, g === "live" && e.r?.status !== "paused")}</span><span class="dkn-nm dk-nm">${esc(e.name)}</span>${ask ? '<span class="dk-st lpv-dot"><i class="ask"></i></span>' : ""}${e.loop && !lpIsClosed(e.loop) ? lpPinBtnHtml(e.loop) : ""}</div>
       <div class="dkn-s dk-s2"><span class="dk-w">${esc(lpRowWords(e))}</span></div></div>`;
   };
+  // Pinned (#1516) above the rule, as the Desk's lead is; each loop is listed once, so a pinned one isn't in its group.
+  const pinnedHtml = lpvPinnedHtml(list, row);
+  list = list.filter((e) => !lpShowsPinned(e.loop));
   const groups = LP_GROUPS.map(([g, label]) => { const es = list.filter((e) => lpGroupOf(e) === g); return es.length ? `<div class="dkn-mg dk-gh${g === "needs" ? " you" : ""}"><b>${label}</b> <span class="n">${es.length}</span></div>${es.map((e) => row(e, g)).join("")}` : ""; }).join("");
   const draftRow = (a) => {
     const on = LP_ASK + a.sid === lpPicked;
@@ -302,7 +305,7 @@ function lpvList(list, asks = []) {
   };
   const drafts = asks.length ? `<div class="dkn-mg dk-gh"><b>Draft</b> <span class="n">${asks.length}</span></div>${asks.map(draftRow).join("")}` : "";
   return `<nav class="dkn-side lpv-left" aria-label="Loops"><div class="dkn-head"><div class="dkn-dn"><span class="lpv-ric" aria-hidden="true">${lpIcon(16)}</span><b>Loops</b></div><div class="dkn-cnt dk-sub">${esc(sum)}</div></div>`
-    + `<div class="dkn-rule" aria-hidden="true"></div><div class="dkn-list" data-scroll-key="lpv-list">${drafts}${groups}</div></nav>`;
+    + `${pinnedHtml}<div class="dkn-rule" aria-hidden="true"></div><div class="dkn-list" data-scroll-key="lpv-list">${drafts}${groups}</div></nav>`;
 }
 
 // ---------- Starting a loop by saying what you need (#987, option C of #975) ----------

@@ -17,6 +17,8 @@ const HV_DESK_CHIPS = 3;
 function headViewHtml() {
   if (hvMenu && hvMenuView !== view) { hvMenu = ""; delete drafts["hv-desk-find"]; }
   if (view === "desk") return headDesks();
+  // Loops (#1516): the same Loops ▾ menu and pinned chips (loops/pins.js).
+  if (view === "loops" && typeof headLoops === "function") return headLoops();
   const v = addOn.views.find((x) => x.id === view);
   if (v) { const h = typeof v.head === "function" ? v.head() : ""; return h ? `<span class="hv-area">${h}</span>` : ""; }
   return projChip();
@@ -73,9 +75,11 @@ function hvMenuSet(m) {
   hvMenu = m;
   hvMenuView = view;
   delete drafts["hv-desk-find"];
+  delete drafts["hv-loop-find"];
   if (m === "desks") hvAt = Math.max(0, hvDeskFound().findIndex((d) => d.project === hvDeskNow()));
+  if (m === "loops") hvAt = Math.max(0, lpHeadFound().findIndex((e) => e.key === lpPicked));
   renderMain();
-  if (m === "desks") document.querySelector(".top .hv-find")?.focus();
+  if (m) document.querySelector(".top .hv-find")?.focus();
 }
 function headDesks() {
   // Closed Desks (#1144) are in All Desks only.
@@ -119,6 +123,7 @@ function headViewClick(t) {
   // A Desk's pin in the menu: pinned to the header, or not; the menu stays open.
   const pinEl = t.closest("[data-hv-pin]");
   if (pinEl && pinEl.closest(".top")) { hvPinToggle(pinEl.dataset.hvPin); renderMain(); return true; }
+  if (typeof lpHeadClick === "function" && lpHeadClick(t)) return true;
   const el = t.closest("[data-hv-menu], [data-hv-desk], [data-hv-desk-set], [data-hv-desk-home], [data-hv-new-desk], [data-hv-desk-sessions], [data-hv-desk-ren], [data-hv-desk-close], [data-hv-desk-reopen]");
   if (!el || !el.closest(".top")) return false;
   const d = el.dataset;
@@ -158,6 +163,7 @@ function headViewKey(e) {
     return true;
   }
   // The Desks menu: ↑ ↓ move the lit row, Enter opens its Desk, as its chip's click does.
+  if (hvMenu === "loops") return lpHeadKey(e);
   if (hvMenu !== "desks") return false;
   const n = hvDeskFound().length;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (n) hvAt = (Math.min(hvAt, n - 1) + (e.key === "ArrowDown" ? 1 : n - 1)) % n; renderMain(); return true; }

@@ -51,6 +51,13 @@ CREATE TABLE IF NOT EXISTS loop_notes (
   at_ms         INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS loop_notes_loop ON loop_notes(loop_id, at_ms);
+
+-- The loops you pinned on the Loops screen (#1516: its Pinned group and the top bar's chips), and when, in the order
+-- pinned. Kept apart from the loop's row, as its notes are, so a save from the form never drops a pin.
+CREATE TABLE IF NOT EXISTS loop_pins (
+  loop_id       TEXT PRIMARY KEY,
+  at_ms         INTEGER NOT NULL
+);
 "#;
 
 /// One saved loop (see the loops table).
@@ -84,6 +91,10 @@ pub struct Loop {
     /// `save_loop` (notes change only through `add_note`, `edit_note`, `delete_note`).
     #[serde(default)]
     pub notes: Vec<Note>,
+    /// When you pinned it on the Loops screen (the loop_pins table); 0: not pinned. Read with the loop, never written
+    /// by `save_loop` (only `pin_loop` changes it).
+    #[serde(default)]
+    pub pinned_ms: u64,
 }
 
 /// A note a loop carries to its next runs: yours ("you"), or one its lead learned in run `run_id` ("lead").
@@ -294,13 +305,29 @@ fn stored_loops() -> Vec<Loop> {
             created_ms: r.get::<_, i64>(8)? as u64, updated_ms: r.get::<_, i64>(9)? as u64,
             more: serde_json::from_str(&r.get::<_, String>(10)?).unwrap_or_default(),
             notes: vec![],
+            pinned_ms: 0,
         }))?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
     })
     .unwrap_or_default()
     .into_iter()
-    .map(|l| Loop { notes: notes(&l.id), ..l })
+    .map(|l| Loop { notes: notes(&l.id), pinned_ms: pinned_at(&l.id), ..l })
     .collect()
+}
+
+/// When loop `loop_id` was pinned; 0: it isn't.
+fn pinned_at(loop_id: &str) -> u64 {
+    with(|c| c.query_row("SELECT at_ms FROM loop_pins WHERE loop_id = ?1", params![loop_id], |r| r.get::<_, i64>(0)))
+        .map_or(0, |n| n as u64)
+}
+
+/// Loop `loop_id` pinned (`on`; one already pinned keeps its place) or unpinned.
+pub fn pin_loop(loop_id: &str, on: bool) {
+    if on {
+        with(|c| c.execute("INSERT OR IGNORE INTO loop_pins (loop_id, at_ms) VALUES (?1, ?2)", params![loop_id, now_ms() as i64]));
+    } else {
+        with(|c| c.execute("DELETE FROM loop_pins WHERE loop_id = ?1", params![loop_id]));
+    }
 }
 
 /// Loop `loop_id`'s notes, oldest first.
@@ -360,6 +387,7 @@ fn same_words(s: &str) -> String {
 pub fn delete_loop(id: &str) {
     with(|c| c.execute("DELETE FROM loops WHERE id = ?1", params![id]));
     with(|c| c.execute("DELETE FROM loop_notes WHERE loop_id = ?1", params![id]));
+    pin_loop(id, false);
 }
 
 /// The four loops you'd run (docs/cue-loops.md §1.4), as New loop starts from them: fix until green, build from
@@ -416,6 +444,40 @@ mod tests {
         // Kept across the database being opened again.
         reset();
         assert_eq!(loops().len(), 1);
+        std::env::remove_var("CUE_HOME");
+        reset();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_pinned_loop_stays_pinned_through_a_save_and_a_restart_until_unpinned_or_deleted() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("cue-db-loop-pins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::env::set_var("CUE_HOME", &dir);
+        reset();
+        let a = save_loop(&Loop { goal: "a".into(), ..Default::default() }).unwrap();
+        let b = save_loop(&Loop { goal: "b".into(), ..Default::default() }).unwrap();
+        assert_eq!(a.pinned_ms, 0, "not pinned to begin with");
+        pin_loop(&a.id, true);
+        let at = loops().into_iter().find(|l| l.id == a.id).unwrap().pinned_ms;
+        assert!(at > 0);
+        // Pinned again: it keeps its place. A save from the form (its copy says 0) doesn't unpin it.
+        pin_loop(&a.id, true);
+        save_loop(&Loop { goal: "a, edited".into(), pinned_ms: 0, ..a.clone() }).unwrap();
+        let pinned = |id: &str| loops().into_iter().find(|l| l.id == id).map(|l| l.pinned_ms);
+        assert_eq!((pinned(&a.id), pinned(&b.id)), (Some(at), Some(0)));
+        // Kept across Cue starting again.
+        reset();
+        assert_eq!(pinned(&a.id), Some(at));
+        pin_loop(&a.id, false);
+        assert_eq!(pinned(&a.id), Some(0));
+        // A deleted loop takes its pin with it.
+        pin_loop(&b.id, true);
+        delete_loop(&b.id);
+        let left: i64 = with(|c| c.query_row("SELECT count(*) FROM loop_pins", [], |r| r.get(0))).unwrap();
+        assert_eq!(left, 0);
         std::env::remove_var("CUE_HOME");
         reset();
         let _ = std::fs::remove_dir_all(&dir);
