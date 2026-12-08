@@ -20,6 +20,9 @@ pub struct Run {
     pub id: String,
     pub loop_id: String,
     pub session_id: String,
+    /// The chat whose drafted loop's Start began it ("" for any other start): Loops' Draft row for that chat goes once
+    /// its loop runs, though the run has a session of its own (hub/loops/loop_from_chat.rs, ui/loops/list.js lpAskRows).
+    pub from: String,
     /// "working" (the lead's turn), "checking" (Cue runs the check), "limited" (paused on a usage limit until
     /// `resume_ms`), "paused" (by you), "committing" (the lead was asked to commit), then where it ended: "green",
     /// "stopped" (a stop: `why`), "committed", "aside" (kept as it is), "discarded", "reported" (a run that only

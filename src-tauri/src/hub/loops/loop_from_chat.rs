@@ -291,6 +291,7 @@ impl Hub {
         let run = db::update_run(&run.id, |r| {
             r.setup = ready.steps.clone();
             r.ready = ready.said.clone();
+            r.from = session_id.to_string();
         })
         .unwrap_or(run);
         // Skipped steps are said once, by the Start that skipped them (a Check again before it said its own).

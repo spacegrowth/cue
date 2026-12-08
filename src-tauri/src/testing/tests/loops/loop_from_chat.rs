@@ -81,6 +81,21 @@ fn a_draft_starts_a_loop_in_its_folder_after_its_setup_made_it() {
     assert_eq!((db::run(&run.id).unwrap().setup.len(), db::run(&run.id).unwrap().step.as_str()), (1, "later"));
 }
 
+// #1524: Start on a draft whose check counts lines of a file its own rounds write ("Inbox hi test") started nothing:
+// the shell said the file wasn't there and that was taken as a check that can't run. It starts, and its run names
+// the chat it came from, so Loops' Draft row for that chat goes.
+#[test]
+fn a_draft_whose_check_reads_a_file_its_rounds_write_starts() {
+    let w = World::new();
+    let b = base("count");
+    repo(&b);
+    let mut d = draft(&b);
+    d["check"] = json!("n=$(wc -l < work/hi.count 2>/dev/null | tr -d ' '); n=${n:-0}; echo \"$n of 5 sent\"; [ \"$n\" -ge 5 ]");
+    let run = w.hub().loop_start_draft("chat", &d, false).unwrap().run;
+    assert_eq!(run.from, "chat");
+    assert!(db::run(&run.id).unwrap().ready.starts_with("its check runs and fails now (exit 1"), "{}", db::run(&run.id).unwrap().ready);
+}
+
 #[test]
 fn a_failing_setup_step_starts_nothing_and_says_why() {
     let w = World::new();

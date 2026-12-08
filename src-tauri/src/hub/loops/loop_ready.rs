@@ -45,7 +45,11 @@ pub(super) fn judge(c: &Checked, folder: &str) -> Result<String, String> {
         return Ok("its check passes now.".into());
     }
     let Some(code) = c.exit else { return Err("its check didn't finish (it ran past Cue's limit, or couldn't start)".into()) };
-    if let Some(what) = c.tail.lines().rev().find_map(|l| missing(l, folder)) {
+    // A shell's own "no such file" carried on from counts only when nothing came after it: a check that reads a file
+    // its loop's rounds write (`wc -l < work/x.count`, #1524) said the file's missing, then went on and said its own.
+    let lines: Vec<&str> = c.tail.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let last = lines.len().saturating_sub(1);
+    if let Some(what) = lines.iter().enumerate().rev().find_map(|(i, l)| missing(l, folder).filter(|_| i == last || !shell_path_line(l))) {
         return Err(what);
     }
     match code {
@@ -89,6 +93,12 @@ fn missing(line: &str, folder: &str) -> Option<String> {
     before(": command not found").map(|w| format!("{w} isn't a command your shell knows"))
 }
 
+/// Whether `line` is the shell saying a path isn't there (zsh's "no such file or directory: x", bash's "x: No such
+/// file or directory"), not a program it ran saying so (python's "can't open file", node's "Cannot find module").
+fn shell_path_line(line: &str) -> bool {
+    !line.contains("can't open file ") && (line.contains("no such file or directory: ") || line.ends_with(": No such file or directory"))
+}
+
 /// `p` relative to `folder` when it's inside it (as written, or as the system resolves it: /tmp is /private/tmp).
 fn rel(p: &str, folder: &str) -> String {
     let real = std::fs::canonicalize(folder).map(|r| r.to_string_lossy().to_string()).unwrap_or_default();
@@ -129,5 +139,20 @@ mod tests {
         assert_eq!(said(Some(1), "cd:cd:1: no such file or directory: scripts/uptrend-loop").unwrap_err(), "scripts/uptrend-loop not found");
         assert!(said(None, "").unwrap_err().contains("didn't finish"));
         assert!(said(Some(127), "something odd").unwrap_err().contains("doesn't know"));
+    }
+
+    // #1524: a check that reads a file its loop's rounds write (the count of messages sent) is ready before the first
+    // round: the shell says the file isn't there, then the check goes on and says its own. One that stops at a missing
+    // path still isn't.
+    #[test]
+    fn a_check_that_goes_on_past_a_missing_file_is_ready() {
+        let tail = "zsh:2: no such file or directory: work/inbox-hi-test.count\n0 of 5 sent\n";
+        assert!(said(Some(1), tail).unwrap().starts_with("its check runs and fails now (exit 1"));
+        let bash = "bash: line 1: work/inbox-hi-test.count: No such file or directory\n0 of 5 sent";
+        assert!(said(Some(1), bash).is_ok());
+        assert_eq!(said(Some(1), "zsh:1: no such file or directory: scripts/score.sh\n\n").unwrap_err(), "scripts/score.sh not found");
+        assert_eq!(said(Some(1), "bash: line 1: cd: scripts/x: No such file or directory").unwrap_err(), "scripts/x not found");
+        // A program saying what it can't find stays fatal, whatever follows it.
+        assert_eq!(said(Some(1), "Error: Cannot find module '/w/proj/run.mjs'\nRequire stack:\nNode.js v22").unwrap_err(), "run.mjs not found");
     }
 }
