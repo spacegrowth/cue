@@ -159,7 +159,7 @@ test("a loop's step that can't be undone waits in the Inbox, and Approve there i
   await expect(tabOf(page)).toHaveText("Inbox");
 });
 
-test("the reply box under a message is a session's chat box, with the same parts, and sends to its session", async ({ cue, page }, info) => {
+test("the reply box under a message is a session's chat box drawn as a line, with the same parts, and sends to its session", async ({ cue, page }, info) => {
   await cue.open("board-waiting");
   // A session's chat on the Board: what its box holds (quick phrases, pictures, the mic, Send at, Send).
   const parts = (sel) => page.locator(sel).first().evaluate((el) => [...el.querySelectorAll("button, textarea")].map((b) => b.getAttribute("aria-label") || b.className.split(" ").filter((c) => c !== "on").join(".") || b.tagName).sort());
@@ -175,13 +175,39 @@ test("the reply box under a message is a session's chat box, with the same parts
   await rowOf(page, "rec:m1").click();
   const box = reader(page).locator(".inb-rf textarea");
   await expect(box).toHaveAttribute("placeholder", "Reply…");
+  // Option B of #1531: no frame and no band, a hairline over one line to type on, its buttons on that line; shorter
+  // than the chat's framed box, which keeps its look.
+  const look = (sel) => page.locator(sel).first().evaluate((el) => {
+    const f = el.querySelector(".field"), row = el.querySelector(".field-row"), ta = el.querySelector("textarea");
+    const fs = getComputedStyle(f), rs = getComputedStyle(row), foot = getComputedStyle(el.closest(".foot"));
+    const r = (e) => e.getBoundingClientRect();
+    const btns = [...row.querySelectorAll("button")].map((b) => Math.round(r(b).top + r(b).height / 2));
+    return { frame: fs.boxShadow, band: foot.backgroundColor, hair: rs.borderTopWidth, rows: ta.rows, mid: Math.round(r(ta).top + r(ta).height / 2), btns };
+  });
+  const lineLook = await look(".inb-rf .composer");
+  expect(lineLook.frame).toBe("none");
+  expect(lineLook.band).toBe("rgba(0, 0, 0, 0)");
+  expect(lineLook.hair).toBe("1px");
+  expect(lineLook.rows).toBe(1);
+  for (const y of lineLook.btns) expect(Math.abs(y - lineLook.mid)).toBeLessThanOrEqual(4);
+  const empty = await reader(page).locator(".inb-rf .composer").boundingBox();
+  expect(empty.height).toBeLessThan(chatBox.height);
+  await page.screenshot({ path: info.outputPath("inbox-box-empty.png") });
   await box.fill("Thanks: do the third one too");
   expect(await parts(".inb-rf .composer")).toEqual(chatParts);
-  // In a foot as a chat's is: the reader's whole width, the box as tall as the chat's.
+  // In a foot across the reader's whole width.
   const foot = await reader(page).locator(".inb-rf .foot").boundingBox(), rd = await reader(page).boundingBox();
   expect(Math.round(foot.width)).toBe(Math.round(rd.width));
-  expect(Math.round((await reader(page).locator(".inb-rf .composer").boundingBox()).height)).toBe(Math.round(chatBox.height));
   await page.screenshot({ path: info.outputPath("inbox-box.png") });
+  // The chat's own box is still framed.
+  await page.locator('.switch-view [data-view="board"]').click();
+  await page.evaluate(() => { setActive(null, "det"); renderMain(); });
+  await page.locator(".active-pane .composer textarea").first().waitFor();
+  const chatLook = await look(".active-pane .composer");
+  expect(chatLook.frame).not.toBe("none");
+  expect(chatLook.hair).toBe("0px");
+  await toInbox(page);
+  await rowOf(page, "rec:m1").click();
   await reader(page).locator(".inb-rf [data-desk-send]").click();
   await cue.called("send_to_session", { sessionId: "det", text: "Thanks: do the third one too" });
 });

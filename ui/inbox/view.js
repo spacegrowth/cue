@@ -39,9 +39,10 @@ function inbBoxHtml(sid, placeholder) {
   if (!sid) return "";
   const s = sessionOf(sid);
   // A session's chat box, the one every chat draws (chat/compose.js chatSendBox): its quick phrases, pictures, the mic,
-  // "/" and Send at; Send goes to the session as its box on the Desk sends.
-  const chatBoxHtml = s ? chatSendBox({ key: deskBoxKey({ sid }), send: "desk", placeholder }) : "";
-  if (s) return `<div class="foot">${chatBoxHtml}</div>`;
+  // "/" and Send at; Send goes to the session as its box on the Desk sends. Drawn as one line under a hairline, no frame
+  // (#1531 option B, styles/inbox.css .inb-line); it grows as you type.
+  const chatBoxHtml = s ? chatSendBox({ key: deskBoxKey({ sid }), send: "desk", placeholder, rows: 1 }) : "";
+  if (s) return `<div class="foot inb-line">${chatBoxHtml}</div>`;
   return parkedOf(sid) || closedOf(sid) || lpvWaking.has(sid) ? lpvWakeBox(sid) : "";
 }
 const inbDoneHtml = (rec) => (rec.done_ms ? "" : `<button class="btn primary" data-inb-done="${esc(rec.id)}">Done</button>`);

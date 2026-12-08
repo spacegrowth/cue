@@ -66,8 +66,14 @@
 .inb-cmd { padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--deny) 30%, var(--panel)); border-radius: 8px; background: var(--panel); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inb-req { min-width: 0; }
 .inb-acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-/* The reply box is a session's chat box as its chat draws it (board.css .foot): the pane's whole width, its own line over it. */
+/* The reply box is a session's chat box (board.css .foot, .field) drawn as a line (#1531 option B): no frame and no
+   band, the quick phrases over a hairline, then one line to type on with the mic, picture, Send at a time and Send at
+   its right end. It grows as you type. Chats keep their framed box. */
 .inb-rf { display: flex; flex-direction: column; }
+.inb-rf > .foot.inb-line { padding: 4px 20px 6px; border-top: 0; background: none; }
+.inb-line .field, .inb-line .field:focus-within { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.inb-line .field-row { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.inb-line .field > .chips { margin: 4px 0 0; padding: 6px 0 0; border-bottom: 0; }
 .inb-rf > .inb-next { padding: 12px 20px 16px; }
 .inb-next { display: flex; gap: 8px; align-items: center; }
 .inb-next > span:first-child { flex: none; }
