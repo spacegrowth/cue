@@ -146,7 +146,7 @@ fn a_plain_sessions_inbox_line_is_a_message_and_a_permission_you_answered_is_kep
 }
 
 #[test]
-fn a_denied_permission_says_so_and_one_of_a_session_on_a_desk_is_not_kept() {
+fn a_denied_permission_says_so_and_one_of_a_session_on_a_desk_is_kept_too() {
     let w = World::new();
     let a = w.session("a");
     a.prompt("clean up");
@@ -155,14 +155,16 @@ fn a_denied_permission_says_so_and_one_of_a_session_on_a_desk_is_not_kept() {
     let got = inbox(&w);
     assert_eq!(got.iter().map(|m| (m.kind.as_str(), m.body.as_str(), m.said.as_str())).collect::<Vec<_>>(), [("ask", "make clean", "Denied")]);
     a.stop("Left as it is.");
-    // On a Desk now: its permissions show there, not here.
+    // On a Desk now: its permissions show in the Inbox too while they wait (#1523), so the answer is kept the same way.
     let project = w.snapshot().session("a")["project"].as_str().unwrap().to_string();
     w.hub().desk_set_member(&project, "a", true).unwrap();
     a.prompt("build it");
     let ask = a.ask_bash("make build");
     w.answer(&ask.id, json!({"behavior": "allow"}));
     let got = inbox(&w);
-    assert_eq!(got.len(), 1, "{got:?}");
+    let mut kept: Vec<(&str, &str, &str)> = got.iter().map(|m| (m.kind.as_str(), m.body.as_str(), m.said.as_str())).collect();
+    kept.sort();
+    assert_eq!(kept, [("ask", "make build", "Allowed"), ("ask", "make clean", "Denied")], "{got:?}");
 }
 
 #[test]

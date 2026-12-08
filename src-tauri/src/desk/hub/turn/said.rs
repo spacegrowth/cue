@@ -118,6 +118,7 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, read: Read<'
         }
     }
     started_after_queued(st, &mut r.answers, fx);
+    r.answers.extend(crate::desk::hub::lead::inbox::when_said(st, project, lsid, text, now, fx));
     let by = r.by();
     lead_said_end(st, project, &by, text, (r.answers, r.back), now, fx);
 }
@@ -913,7 +914,8 @@ impl Hub {
         self.desk_away_check(sid);
         // Most turns say none of the Desk's lines and end on no item at work: then the store is only read.
         // A route in the wrong form counts too: the lead is told it couldn't be read (#248).
-        let said = text.lines().any(|l| desk_line_start(l) || parse::route_like(l));
+        // So does a lead's INBOX line, which may wait on an item (#1523, desk/hub/lead/inbox.rs).
+        let said = text.lines().any(|l| desk_line_start(l) || parse::route_like(l)) || (text.contains("INBOX:") && self.read(|st| st.desk.lead_of(sid).is_some()));
         let (held, done_held) = self.read(|st| (crate::desk::hub::stall::stall::at_work_with(st, sid), st.desk.run.done_held.contains_key(sid)));
         // Items it was answering your question on (#475): settled as its turn ends (desk/hub/turn/asked.rs).
         let asked: Vec<String> = self.read(|st| st.desk.items.iter().filter(|i| i.asked.is_some() && i.holder.as_ref().is_some_and(|h| h.is(sid))).map(|i| i.id.clone()).collect());

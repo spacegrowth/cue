@@ -12,6 +12,8 @@ mod landing;
 pub use landing::Landing;
 mod runs;
 pub use runs::{FailedAgain, GoodRun};
+mod inbox_when;
+pub use inbox_when::InboxWhen;
 
 pub use super::copies::{CopyOn, InRepo, ItemTree, KeptTree, OnMachine, RemoteWork, StartFull};
 
@@ -293,6 +295,9 @@ pub struct DeskItem {
     /// built and installed with it (desk/hub/landing/finish.rs). Kept once it's to check, so Looks right only closes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finish: Option<Finish>,
+    /// Messages its Desk lead set to reach your Inbox once it's done (`INBOX: when #<id> lands | …`, #1523).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inbox_when: Vec<InboxWhen>,
     /// How it lands, worked out once as it said DONE (#1333, desk/hub/landing/answer.rs): its landing's steps read
     /// this, so a change to its Desk's settings meanwhile applies to items that finish afterwards. Saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]

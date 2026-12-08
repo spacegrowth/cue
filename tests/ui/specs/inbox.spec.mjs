@@ -1,6 +1,6 @@
 // The Inbox (#1513): one more tab in the header's switch, before Board, with how many are new. A list beside a reader.
-// Only three things land in it: a loop's summary when it ends (its facts read from its run), a permission from a
-// session on no Desk or a loop step that can't be undone (the same card and the same answer as the Board's and the
+// Only three things land in it: a loop's summary when it ends (its facts read from its run), a permission a session
+// waits on (a Desk's too: inbox-desk.spec.mjs) or a loop step that can't be undone (the same card and the same answer as the Board's and the
 // loop's own page), and a message you asked for. Done moves a record to Earlier and opens the next one.
 import { test, expect } from "./cue.mjs";
 import { compareShot } from "./shots.mjs";
@@ -98,7 +98,7 @@ test("with nothing in it, the Inbox says the three things that land here", async
   await expect(page.locator(".inb-sect")).toHaveText("NEW · 0");
   await expect(reader(page).locator(".inb-empty > div")).toHaveText([
     "Nothing new",
-    "Only three things land here: a summary when a loop ends, a permission from a session that is on no Desk or a loop step that can't be undone, and a message you asked a loop or session to send you.",
+    "Only three things land here: a summary when a loop ends, a permission a session waits on or a loop step that can't be undone, and a message you asked a loop, a session or the Desk lead to send you.",
     "Everything else stays where it is: the Board, the Desk, Loops.",
   ]);
 });

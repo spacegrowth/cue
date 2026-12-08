@@ -130,6 +130,7 @@ mod hosted_wake;
 mod cue_restarts;
 mod hosted_quiet;
 mod inbox;
+mod inbox_desk;
 mod insights;
 mod kept_race;
 mod launching;

@@ -1,6 +1,6 @@
 // Cue UI inbox — what the Inbox holds and what you do to it. Only three things land here: a summary when a loop ends,
-// a permission from a session that is on no Desk or a loop step that can't be undone, and a message you asked a loop
-// or session to send you. Summaries and messages are records Cue keeps (src-tauri: inbox_list, inbox_mark, the "inbox"
+// a permission from any session (a Desk's too, #1523) or a loop step that can't be undone, and a message you asked a
+// loop, a session or the Desk lead to send you (the lead's ids start "desk:"). Summaries and messages are records Cue keeps (src-tauri: inbox_list, inbox_mark, the "inbox"
 // event); the asks are live: the same card the Board shows and the same decision a loop's page shows, so answering in
 // either place clears both. Drawn by inbox/view.js; clicks and the tab in inbox/clicks.js.
 
@@ -50,8 +50,10 @@ const inbRunOf = (rec) => (rec?.run_id && typeof loopRuns !== "undefined" && (lo
 const inbLastRound = (r) => (r.rounds || []).find((x) => x.n === r.round) || (r.rounds || []).at(-1) || {};
 /** The calls a run made by itself (the ones that wait for you are asks). */
 const inbOwnCalls = (r) => (r.decisions || []).filter((d) => d.status !== "asking");
-/** A session on some Desk: its asks are the Desk's. */
+/** A session on some Desk: its asks show here and on the Desk, answered in either. */
 const inbOnDesk = (sid) => typeof deskForSession === "function" && !!deskForSession(sid);
+/** A message the Desk lead sent (desk/hub/lead/inbox.rs): not one you asked a session for. */
+const inbFromLead = (rec) => String(rec?.id || "").startsWith("desk:");
 
 /** When, in a few characters: minutes within the hour, the time today, else the day. */
 function inbWhen(ms) {
@@ -81,16 +83,16 @@ function inbLastWords(sid, ms) {
 function inbRecRow(rec) {
   const r = rec.kind === "loop" ? inbRunOf(rec) : null;
   const sub = rec.kind === "loop" ? (r ? inbRunLine(r) : firstLine(rec.body))
-    : rec.kind === "msg" ? ["You asked it to send this", rec.attachments?.length ? lpPlural(rec.attachments.length, "file") : "", rec.done_ms ? "" : firstLine(rec.body)].filter(Boolean).join(" · ")
+    : rec.kind === "msg" ? [inbFromLead(rec) ? "From the Desk lead" : "You asked it to send this", rec.attachments?.length ? lpPlural(rec.attachments.length, "file") : "", rec.done_ms ? "" : firstLine(rec.body)].filter(Boolean).join(" · ")
     : [rec.said, firstLine(rec.body)].filter(Boolean).join(" · ");
   return { key: `rec:${rec.id}`, kind: rec.kind === "ask" ? "ask" : rec.kind === "msg" ? "msg" : "loop", at: rec.at_ms, title: rec.title || "", sub, unread: !rec.read_ms, rec, r };
 }
-/** The asks that wait on you now: a pending permission from a session on no Desk (the Board's own card), and each
- *  decision a stopped loop waits on before a step it can't undo. */
+/** The asks that wait on you now: a pending permission from any session (the Board's or the Desk's own card), and
+ *  each decision a stopped loop waits on before a step it can't undo. */
 function inbAskRows() {
-  const perms = (state.items || []).filter((i) => i.kind === "permission" && i.status === "pending" && !answering.has(i.id) && !inbOnDesk(i.session_id)).map((it) => {
+  const perms = (state.items || []).filter((i) => i.kind === "permission" && i.status === "pending" && !answering.has(i.id) && !i.desk).map((it) => {
     const key = `ask:${it.id}`;
-    return { key, kind: "perm", at: it.created_ms, title: `${nameOf(it.session_id, it.project)} ${inbPermWords(it)}`, sub: [firstLine(summary(it)), "a session on no Desk"].filter(Boolean).join(" · "), unread: !inbSeen.has(key), it };
+    return { key, kind: "perm", at: it.created_ms, title: `${nameOf(it.session_id, it.project)} ${inbPermWords(it)}`, sub: [firstLine(summary(it)), inbOnDesk(it.session_id) ? "a Desk session" : "a session on no Desk"].filter(Boolean).join(" · "), unread: !inbSeen.has(key), it };
   });
   const runs = typeof loopRuns === "undefined" ? [] : loopRuns || [];
   const decs = runs.filter((r) => r.status === "stopped" && r.stop === "decide").flatMap((r) => (r.decisions || []).filter((d) => d.status === "asking").map((d) => {

@@ -678,6 +678,7 @@ impl Hub {
         self.desk_done_ready(&mut fx);
         let (went_with, kept_back) = went_with(&mut fx);
         self.desk_done_save(&mut fx);
+        self.desk_inbox_check(&fx.items);
         if !kept_back.is_empty() {
             self.desk_went(&kept_back, &Ok("kept in Cue".into()));
         }

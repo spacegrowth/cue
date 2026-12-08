@@ -314,8 +314,8 @@ impl Hub {
                     st.sessions.note_decision(&sid, outcome, crate::config::context_keep());
                 }
             }
-            // A permission of a session on no Desk, answered: the Inbox keeps it under Earlier (inbox.rs).
-            inbox = (status == "answered").then(|| super::inbox::permission_answered(st, &it, outcome)).flatten();
+            // A permission answered (a Desk session's too, #1523): the Inbox keeps it under Earlier (inbox.rs).
+            inbox = (status == "answered").then(|| super::inbox::permission_answered(&it, outcome)).flatten();
             Some(filed(st, it, status, outcome))
         });
         let Some(answered) = answered else { return };

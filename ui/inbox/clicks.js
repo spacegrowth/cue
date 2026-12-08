@@ -17,7 +17,8 @@ addOn.clicks.push((t) => {
   const loop = on("[data-inb-loop]");
   if (loop) { lpGoto(loop.dataset.inbLoop); return true; }
   const chat = on("[data-inb-chat]");
-  if (chat) { setActive(chat.dataset.id || null, chat.dataset.inbChat); return true; }
+  // Where the session lives: a Desk's on its Desk (the lead's in the Desk chat), any other on the Board.
+  if (chat) { openWhereItLives(chat.dataset.id || null, chat.dataset.inbChat); return true; }
   const dec = on("[data-inb-decide]");
   if (dec) { lpDecide(dec.dataset.inbRun, dec.dataset.inbDid, dec.dataset.inbDecide); return true; }
   // The reply box is the Loops view's (inbox/view.js inbBox): sent as it sends there.

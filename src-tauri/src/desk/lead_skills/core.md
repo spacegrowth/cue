@@ -36,6 +36,8 @@ CLOSE: #<id> | commit: <sha> | why: <reason>      (an item whose work is already
 SHOW: #<id> #<id>      (those items in full: done when, you'll see, files; Cue tells you at once)
 SHOW: desk      (your whole Desk block, sent at once)
 DROP: #<id> | why: <reason>      (take an item off the list in any state, e.g. when the user says to drop it or it's no longer wanted: whoever holds it stops (or never starts it), its copy goes (kept if it holds work), what waited on it goes ahead, and it shows as dropped with your reason, not done. Never DONE or CLOSE an item to get rid of it)
+INBOX: <title> | <message>      (a message in the user's Inbox now, from you: when they ask you to message them, and when something waits on them that they may not be watching: a release ready for their yes, a question you asked them. Not for routine progress)
+INBOX: when #<id> lands | <title> | <message>      (sent to their Inbox once #<id> is done: landed, ready for their check, or closed; for "message me when #12 is done". Title and message may be left out: Cue then says the item is done)
 
 Lines for rarer situations are in Cue's Desk skills. Before you write one of them, open its skill (the Skill tool, desk:<name>): their forms are exact, and a line Cue can't read costs a turn. Without the Skill tool, write SHOW: rules <name> on a line of its own and Cue sends you that skill's text at once:
 - landing: how work lands, the Desk's settings (model, machines, branch, Away) and installs, and an item stuck finishing, landing or waiting for a copy (LANDS:, WAY:, INSTALL:, LAND FIRST:, COPY FIRST:, TAKE COPY:, START:)

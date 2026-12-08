@@ -1,7 +1,8 @@
 //! The Inbox (db/inbox.rs keeps it): the few things that come to you without your looking for them. A loop's run
 //! that ended or stopped, a message a session or a loop's lead was asked to send (an `INBOX:` line in its reply),
 //! with any files its `ATTACH:` lines name (pictures, charts, anything; inbox_files.rs keeps a copy), and, already
-//! Done, what you answered to a permission of a session on no Desk or to a loop's one-way decision.
+//! Done, what you answered to a session's permission or to a loop's one-way decision. A Desk's lead sends its own
+//! (`INBOX:` now, or `INBOX: when #<id> lands` once that item is done: desk/hub/lead/inbox.rs), each from the Desk lead.
 //! The window is handed the whole list after every change.
 
 use super::*;
@@ -11,8 +12,8 @@ use crate::db::{self, InboxMsg, LoopDecision, Run};
 const PER_TURN: usize = 3;
 const PER_RUN: usize = 5;
 /// The longest title and body kept, in characters.
-const TITLE_MAX: usize = 120;
-const BODY_MAX: usize = 2000;
+pub(crate) const TITLE_MAX: usize = 120;
+pub(crate) const BODY_MAX: usize = 2000;
 /// The most files one message comes with: more `ATTACH:` lines are dropped.
 const FILES_MAX: usize = 6;
 
@@ -30,7 +31,7 @@ impl Hub {
     }
 
     /// Message `m` kept (in place of one with its id), and the window told.
-    pub(super) fn inbox_add(&self, m: InboxMsg) {
+    pub(crate) fn inbox_add(&self, m: InboxMsg) {
         if !db::inbox_put(&m) {
             eprintln!("cue: couldn't keep inbox message {}", m.id);
         }
@@ -78,12 +79,16 @@ impl Hub {
     /// isn't sent a second time.
     /// The files its `ATTACH:` lines name (relative to its folder `origin.cwd`) are copied into Cue's own folder, so
     /// they outlive the run (inbox_files.rs).
+    /// A Desk's lead (#1523): each is from the Desk lead (its id `desk:<Desk>:…`), and one that waits on an item
+    /// (`INBOX: when #<id> lands | …`) is the Desk's to keep and send (desk/hub/lead/inbox.rs).
     pub(super) fn inbox_said(&self, origin: &Origin, texts: &[&str], again: bool) {
         let sid = origin.session_id.as_str();
-        let lines: Vec<Said> = texts.iter().filter(|t| t.contains("INBOX:")).flat_map(|t| inbox_lines(t)).take(PER_TURN).collect();
+        let desk = self.read(|st| st.desk.lead_of(sid));
+        let lines: Vec<Said> = texts.iter().filter(|t| t.contains("INBOX:")).flat_map(|t| inbox_lines(t)).filter(|s| desk.is_none() || when_item(&s.title).is_none()).take(PER_TURN).collect();
         if lines.is_empty() {
             return;
         }
+        let from = desk.map_or_else(|| format!("msg:{sid}"), |d| format!("desk:{d}"));
         let run_id = db::runs().into_iter().find(|r| r.session_id == sid && !r.closed()).map(|r| r.id).unwrap_or_default();
         let at_ms = now_ms();
         let kept: Vec<InboxMsg> = db::inbox_list(at_ms).into_iter().filter(|m| m.kind == "msg").collect();
@@ -92,7 +97,7 @@ impl Hub {
         let mut added = false;
         // Each under its place among the turn's lines: the same line at the turn's second end is the same message.
         for (n, s) in lines.into_iter().enumerate().filter(|(_, s)| !sent(s)).take(room) {
-            let id = format!("msg:{sid}:{at_ms}:{n}");
+            let id = format!("{from}:{at_ms}:{n}");
             let attachments = super::inbox_files::copy_files(&s.files, &origin.cwd, origin.machine.is_empty(), &db::inbox_files_dir(&id));
             added |= db::inbox_put(&InboxMsg { id, kind: "msg".into(), run_id: run_id.clone(), session_id: sid.to_string(), title: s.title, body: s.body, at_ms, attachments, ..Default::default() });
         }
@@ -122,11 +127,12 @@ fn answered(id: String, run_id: &str, sid: &str, title: &str, body: &str, said: 
     InboxMsg { id, kind: "ask".into(), run_id: run_id.to_string(), session_id: sid.to_string(), title: cut(title, TITLE_MAX), body: cut(body, BODY_MAX), said: said.to_string(), at_ms: now, read_ms: Some(now), done_ms: Some(now), ..Default::default() }
 }
 
-/// A permission card `it` answered with `outcome` (asks.rs `describe`), when its session is on no Desk: the answer
-/// for Earlier. None for anything else (a question, a finished turn, a Desk's own card, a session a Desk has).
-pub(super) fn permission_answered(st: &Store, it: &Item, outcome: &str) -> Option<InboxMsg> {
+/// A permission card `it` answered with `outcome` (asks.rs `describe`), a Desk session's too (#1523: the Inbox shows
+/// those while they wait): the answer for Earlier. None for anything else (a question, a finished turn, a Desk's own
+/// card).
+pub(super) fn permission_answered(it: &Item, outcome: &str) -> Option<InboxMsg> {
     let sid = &it.origin.session_id;
-    if it.kind != "permission" || it.desk || super::team::crew_set::desk_of(st, sid).is_some() {
+    if it.kind != "permission" || it.desk {
         return None;
     }
     let said = match outcome {
@@ -153,8 +159,17 @@ fn run_message(run: &Run, name: &str, now: u64) -> Option<InboxMsg> {
     Some(InboxMsg { id: format!("loop:{}", run.id), kind: "loop".into(), run_id: run.id.clone(), session_id: run.session_id.clone(), title: cut(&title, TITLE_MAX), body: cut(&body, BODY_MAX), at_ms: now, ..Default::default() })
 }
 
+/// The item an `INBOX:` line's title waits on: "when #12 lands" (or "is done", "finishes": any words after) is "12".
+/// None for any other title.
+pub(crate) fn when_item(title: &str) -> Option<String> {
+    let t = title.trim();
+    let rest = t.get(..6).filter(|h| h.eq_ignore_ascii_case("when #")).map(|_| &t[6..])?;
+    let id: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+    (!id.is_empty()).then_some(id)
+}
+
 /// `text` trimmed and cut to at most `max` characters.
-fn cut(text: &str, max: usize) -> String {
+pub(crate) fn cut(text: &str, max: usize) -> String {
     text.trim().chars().take(max).collect::<String>().trim_end().to_string()
 }
 

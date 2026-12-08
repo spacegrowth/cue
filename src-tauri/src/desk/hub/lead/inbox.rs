@@ -1,0 +1,109 @@
+//! The Desk lead's messages to your Inbox that wait on an item (#1523): `INBOX: when #<id> lands | <title> | <message>`
+//! is kept on item #<id> (`DeskItem::inbox_when`) and sent once that item is done: its work landed on the main line,
+//! it's ready for your check, or it's closed. Read with the lead's other lines (turn/said.rs `lead_said`); its plain
+//! `INBOX:` lines are sent at once by the Inbox itself (hub/inbox.rs `inbox_said`). Each is an Inbox "msg" whose id,
+//! `desk:<Desk>:…`, says it's from the Desk lead.
+
+use crate::db::InboxMsg;
+use crate::desk::hub::core::desk::Effects;
+use crate::desk::model::InboxWhen;
+use crate::desk::DeskItem;
+use crate::hub::inbox::{cut, inbox_lines, when_item, BODY_MAX, TITLE_MAX};
+use crate::hub::{Hub, Store};
+
+/// The most messages one item keeps waiting: more are refused.
+const PER_ITEM: usize = 3;
+
+/// Lead `lsid` of Desk `project` wrote `text`: each `INBOX: when #<id> …` line in it kept on its item, once from a
+/// turn read again. What the lead is told of one Cue couldn't keep (no such item, another Desk's, too many); one kept
+/// isn't answered. An item done already sends it at once (`desk_inbox_check` after the change is saved).
+pub(crate) fn when_said(st: &mut Store, project: &str, lsid: &str, text: &str, now: u64, fx: &mut Effects) -> Vec<String> {
+    if !text.contains("INBOX:") {
+        return vec![];
+    }
+    let mut answers = vec![];
+    for s in inbox_lines(text) {
+        let Some(id) = when_item(&s.title) else { continue };
+        let id = st.desk.canon(&id);
+        // What follows the "when" part: its title, then its message.
+        let (title, body) = s.body.split_once('|').unwrap_or((&s.body, ""));
+        let (title, body) = (cut(title, TITLE_MAX), cut(body, BODY_MAX));
+        if !crate::desk::hub::turn::heard::sent_once(st, lsid, &format!("inbox|{id}|{title}|{body}")) {
+            continue;
+        }
+        let Some(it) = st.desk.item_mut(&id).filter(|it| it.project == project) else {
+            answers.push(format!("Refused: INBOX: when #{id}: there's no #{id} on this Desk, so nothing waits on it. Send it now with INBOX: <title> | <message>, or name an item of this Desk."));
+            continue;
+        };
+        if it.inbox_when.len() >= PER_ITEM {
+            answers.push(format!("Refused: INBOX: when #{id}: #{id} has {PER_ITEM} messages waiting on it already."));
+            continue;
+        }
+        it.inbox_when.push(InboxWhen { title, body, lead_sid: lsid.to_string(), at_ms: now });
+        fx.items.push(id);
+    }
+    answers
+}
+
+/// Whether item `it` is done as far as a message waiting on it goes: its work landed, it's to check, or closed.
+fn is_done(it: &DeskItem) -> bool {
+    matches!(it.state.as_str(), "to_check" | "done") || it.finish.as_ref().is_some_and(|f| f.landed())
+}
+
+/// What item `it` being done says, when the lead gave no title or message of its own.
+fn done_words(it: &DeskItem) -> (String, String) {
+    let kind = if it.kind.is_empty() { "Item".to_string() } else { format!("{}{}", it.kind[..1].to_uppercase(), &it.kind[1..]) };
+    let how = match it.state.as_str() {
+        "to_check" => "It's ready for your check.",
+        "done" => "It's done.",
+        _ => "It landed on the main line.",
+    };
+    (format!("{kind} #{} is done", it.id), format!("{}. {how}", it.title.trim().trim_end_matches('.')))
+}
+
+/// The messages waiting on items `ids` that are done now, taken off them: the Inbox messages to send, and the items
+/// changed (to save).
+pub(crate) fn due(st: &mut Store, ids: &[String], now: u64) -> (Vec<InboxMsg>, Vec<String>) {
+    let (mut out, mut changed) = (vec![], vec![]);
+    for it in st.desk.items.iter_mut().filter(|it| ids.contains(&it.id) && !it.inbox_when.is_empty() && is_done(it)) {
+        let (title, body) = done_words(it);
+        for (n, w) in std::mem::take(&mut it.inbox_when).into_iter().enumerate() {
+            let (t, b) = if w.title.is_empty() { (title.clone(), body.clone()) } else if w.body.is_empty() { (w.title, body.clone()) } else { (w.title, w.body) };
+            let id = format!("desk:{}:when:{}:{now}:{n}", it.project, it.id);
+            out.push(InboxMsg { id, kind: "msg".into(), session_id: w.lead_sid, title: t, body: b, at_ms: now, ..Default::default() });
+        }
+        changed.push(it.id.clone());
+    }
+    (out, changed)
+}
+
+impl Hub {
+    /// Items `ids` just changed: a message its lead set to wait on one (`when_said`) goes to your Inbox now if it's
+    /// done, and the item is saved without it.
+    pub(crate) fn desk_inbox_check(&self, ids: &[String]) {
+        let waits = self.read(|st| ids.iter().any(|id| st.desk.item(id).is_some_and(|it| !it.inbox_when.is_empty())));
+        if !waits {
+            return;
+        }
+        let now = crate::clock::now_ms();
+        let (msgs, changed) = self.write(|st| due(st, ids, now));
+        if !changed.is_empty() {
+            self.desk_done(Effects { items: changed, ..Default::default() });
+        }
+        for m in msgs {
+            self.inbox_add(m);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_item_with_no_words_of_the_leads_says_it_is_done() {
+        let it = DeskItem { id: "12".into(), kind: "bug".into(), title: "Header jumps.".into(), state: "to_check".into(), ..Default::default() };
+        assert_eq!(done_words(&it), ("Bug #12 is done".to_string(), "Header jumps. It's ready for your check.".to_string()));
+        assert!(is_done(&it) && !is_done(&DeskItem { state: "finishing".into(), ..it }));
+    }
+}

@@ -81,10 +81,13 @@ function inbFilesHtml(rec) {
 /** A message you asked for: its words and files, and a box to reply to who sent it. */
 function inbMsgHtml(row, fresh) {
   const { rec } = row;
-  const who = rec.session_id && recordOf(rec.session_id) ? nameOf(rec.session_id, "") : "";
-  return `${inbHeadHtml(row, inbDoneHtml(rec), ["Message", inbWhen(rec.at_ms), who])}
-    <div class="inb-body"><div class="inb-meta inb-asked">You asked it to send this</div><div class="inb-msg">${inbTextHtml(rec.body)}</div>${inbFilesHtml(rec)}</div>
-    <div class="inb-rf">${inbBoxHtml(rec.session_id, "Reply…")}${rec.done_ms ? "" : inbFootHtml(row, fresh, "Done moves it to Earlier and opens the next one")}</div>`;
+  const lead = inbFromLead(rec), d = lead ? deskForSession(rec.session_id) : null;
+  const who = lead ? (d ? deskName(d) : "") : rec.session_id && recordOf(rec.session_id) ? nameOf(rec.session_id, "") : "";
+  // The Desk lead's: answered in its Desk's chat, which Open Desk chat opens (its own box sends as the Desk does).
+  const openHtml = lead && d ? `<button class="btn" data-inb-chat="${esc(rec.session_id)}">Open Desk chat</button>` : "";
+  return `${inbHeadHtml(row, `${openHtml}${inbDoneHtml(rec)}`, [lead ? "Desk lead" : "Message", inbWhen(rec.at_ms), who])}
+    <div class="inb-body"><div class="inb-meta inb-asked">${lead ? "From the Desk lead" : "You asked it to send this"}</div><div class="inb-msg">${inbTextHtml(rec.body)}</div>${inbFilesHtml(rec)}</div>
+    <div class="inb-rf">${lead ? "" : inbBoxHtml(rec.session_id, "Reply…")}${rec.done_ms ? "" : inbFootHtml(row, fresh, "Done moves it to Earlier and opens the next one")}</div>`;
 }
 /** An ask already answered, kept for the week: what it was and what you said. */
 function inbPastAskHtml(row) {
@@ -93,14 +96,15 @@ function inbPastAskHtml(row) {
 }
 /** The ask's card: what it asks, the request itself, the buttons. */
 const inbAskCardHtml = (q, whatHtml, btnsHtml) => `<div class="inb-ask"><div class="inb-q">${esc(q)}</div>${whatHtml}<div class="inb-acts">${btnsHtml}</div></div>`;
-/** A permission from a session on no Desk: the Board's own card, answered with its own buttons (Allow, Deny, and
+/** A permission from any session (a Desk's too): the Board's or the Desk's own card, answered with its own buttons (Allow, Deny, and
  *  Allow for this session when the agent offers it), so both places clear together. */
 function inbPermHtml(row, fresh) {
   const { it } = row, s = sessionOf(it.session_id), said = inbLastWords(it.session_id, it.created_ms);
   const forSession = (it.suggestions || []).findIndex((x) => x.destination === "session" || /this session/i.test(x.title || ""));
   const reqHtml = requestBody(it);
   const btnsHtml = `<button class="btn primary" data-act="allow" data-id="${esc(it.id)}">Allow</button>${forSession >= 0 ? `<button class="btn" data-always="${esc(String(forSession))}" data-id="${esc(it.id)}">Allow for this session</button>` : ""}<button class="btn deny" data-act="deny" data-id="${esc(it.id)}">Deny</button>`;
-  return `${inbHeadHtml(row, `<button class="btn" data-inb-chat="${esc(it.session_id)}" data-id="${esc(it.id)}">Open its chat</button>`, ["Session on no Desk", `asked ${ago(it.created_ms)} ago`, s?.cwd ? shortPath(s.cwd) : it.project ? projLabel(it.project) : ""])}
+  const d = inbOnDesk(it.session_id) ? deskForSession(it.session_id) : null;
+  return `${inbHeadHtml(row, `<button class="btn" data-inb-chat="${esc(it.session_id)}" data-id="${esc(it.id)}">${d ? "Open on the Desk" : "Open its chat"}</button>`, [d ? "Desk session" : "Session on no Desk", d ? deskName(d) : "", `asked ${ago(it.created_ms)} ago`, s?.cwd ? shortPath(s.cwd) : it.project ? projLabel(it.project) : ""])}
     <div class="inb-body">${said ? `<div class="inb-msg"><p class="inb-h">WHAT IT SAID BEFORE ASKING</p>${inbTextHtml(said)}</div>` : ""}
     ${inbAskCardHtml(tool(it) === "bash" ? "Run this command?" : "Allow this?", `<div class="inb-req">${reqHtml}</div>`, btnsHtml)}</div>
     <div class="inb-rf">${inbFootHtml(row, fresh, "Answering opens the next one")}</div>`;
@@ -116,7 +120,7 @@ function inbDecHtml(row, fresh) {
     <div class="inb-rf">${inbFootHtml(row, fresh, "Answering opens the next one")}</div>`;
 }
 /** Nothing new, and nothing open. */
-const inbEmptyHtml = () => `<div class="inb-empty"><div class="inb-e1">Nothing new</div><div class="inb-meta">Only three things land here: a summary when a loop ends, a permission from a session that is on no Desk or a loop step that can't be undone, and a message you asked a loop or session to send you.</div><div class="inb-meta">Everything else stays where it is: the Board, the Desk, Loops.</div></div>`;
+const inbEmptyHtml = () => `<div class="inb-empty"><div class="inb-e1">Nothing new</div><div class="inb-meta">Only three things land here: a summary when a loop ends, a permission a session waits on or a loop step that can't be undone, and a message you asked a loop, a session or the Desk lead to send you.</div><div class="inb-meta">Everything else stays where it is: the Board, the Desk, Loops.</div></div>`;
 
 /** The Inbox. */
 function inboxView() {
