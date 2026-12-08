@@ -206,7 +206,10 @@ pub(crate) async fn image_data(hub: State<'_, Arc<Hub>>, path: String) -> Result
         if !image_allowed(&real, &image_roots(&hub)) {
             return Err("not a readable image".into());
         }
+        let svg = real.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
         let mime = match uploads::mime_of(&real.to_string_lossy()) {
+            // A chart a message came with (an <img> shows it, its scripts never run).
+            "" if svg => "image/svg+xml",
             "" => return Err("not an image".into()),
             m => m,
         };
@@ -232,11 +235,11 @@ pub(crate) fn picked(path: &str) {
     l.drain(..over);
 }
 
-/// The folders image_data reads pictures from: uploads/ (what you attach), the temp folders (screenshots, the
+/// The folders image_data reads pictures from: uploads/ (what you attach), inbox/ (what Inbox messages came with), the temp folders (screenshots, the
 /// agents' scratch folders), every local session's folder and the repository it's in (its worktrees are under it),
 /// and the repositories Cue knows. Each as its real path; never your home folder or the disk's top as a whole.
 fn image_roots(hub: &Hub) -> Vec<std::path::PathBuf> {
-    let mut dirs: Vec<std::path::PathBuf> = vec![crate::server::cue_dir().join("uploads"), std::env::temp_dir(), "/tmp".into()];
+    let mut dirs: Vec<std::path::PathBuf> = vec![crate::server::cue_dir().join("uploads"), crate::server::cue_dir().join("inbox"), std::env::temp_dir(), "/tmp".into()];
     if let Some(t) = std::env::var_os("CLAUDE_CODE_TMPDIR").filter(|t| !t.is_empty()) {
         dirs.push(t.into());
     }

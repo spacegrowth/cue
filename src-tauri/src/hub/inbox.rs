@@ -1,6 +1,7 @@
 //! The Inbox (db/inbox.rs keeps it): the few things that come to you without your looking for them. A loop's run
 //! that ended or stopped, a message a session or a loop's lead was asked to send (an `INBOX:` line in its reply),
-//! and, already Done, what you answered to a permission of a session on no Desk or to a loop's one-way decision.
+//! with any files its `ATTACH:` lines name (pictures, charts, anything; inbox_files.rs keeps a copy), and, already
+//! Done, what you answered to a permission of a session on no Desk or to a loop's one-way decision.
 //! The window is handed the whole list after every change.
 
 use super::*;
@@ -12,6 +13,8 @@ const PER_RUN: usize = 5;
 /// The longest title and body kept, in characters.
 const TITLE_MAX: usize = 120;
 const BODY_MAX: usize = 2000;
+/// The most files one message comes with: more `ATTACH:` lines are dropped.
+const FILES_MAX: usize = 6;
 
 impl Hub {
     /// The Inbox for the window, the newest first: what isn't Done, and what was marked Done within the last week.
@@ -73,20 +76,25 @@ impl Hub {
     /// in them is a message to you, the turn's first PER_TURN of them, and PER_RUN in all for the loop's run it
     /// leads. `again`: this turn ended once before (a Stop hook sent it back), so a line this session already sent
     /// isn't sent a second time.
-    pub(super) fn inbox_said(&self, sid: &str, texts: &[&str], again: bool) {
-        let lines: Vec<(String, String)> = texts.iter().filter(|t| t.contains("INBOX:")).flat_map(|t| inbox_lines(t)).take(PER_TURN).collect();
+    /// The files its `ATTACH:` lines name (relative to its folder `origin.cwd`) are copied into Cue's own folder, so
+    /// they outlive the run (inbox_files.rs).
+    pub(super) fn inbox_said(&self, origin: &Origin, texts: &[&str], again: bool) {
+        let sid = origin.session_id.as_str();
+        let lines: Vec<Said> = texts.iter().filter(|t| t.contains("INBOX:")).flat_map(|t| inbox_lines(t)).take(PER_TURN).collect();
         if lines.is_empty() {
             return;
         }
         let run_id = db::runs().into_iter().find(|r| r.session_id == sid && !r.closed()).map(|r| r.id).unwrap_or_default();
         let at_ms = now_ms();
         let kept: Vec<InboxMsg> = db::inbox_list(at_ms).into_iter().filter(|m| m.kind == "msg").collect();
-        let sent = |title: &str, body: &str| again && kept.iter().any(|m| m.session_id == sid && m.title == title && m.body == body);
+        let sent = |s: &Said| again && kept.iter().any(|m| m.session_id == sid && m.title == s.title && m.body == s.body);
         let room = if run_id.is_empty() { PER_TURN } else { PER_RUN.saturating_sub(kept.iter().filter(|m| m.run_id == run_id).count()) };
         let mut added = false;
         // Each under its place among the turn's lines: the same line at the turn's second end is the same message.
-        for (n, (title, body)) in lines.into_iter().enumerate().filter(|(_, (t, b))| !sent(t, b)).take(room) {
-            added |= db::inbox_put(&InboxMsg { id: format!("msg:{sid}:{at_ms}:{n}"), kind: "msg".into(), run_id: run_id.clone(), session_id: sid.to_string(), title, body, at_ms, ..Default::default() });
+        for (n, s) in lines.into_iter().enumerate().filter(|(_, s)| !sent(s)).take(room) {
+            let id = format!("msg:{sid}:{at_ms}:{n}");
+            let attachments = super::inbox_files::copy_files(&s.files, &origin.cwd, origin.machine.is_empty(), &db::inbox_files_dir(&id));
+            added |= db::inbox_put(&InboxMsg { id, kind: "msg".into(), run_id: run_id.clone(), session_id: sid.to_string(), title: s.title, body: s.body, at_ms, attachments, ..Default::default() });
         }
         if added {
             self.inbox_changed();
@@ -111,7 +119,7 @@ impl Hub {
 /// An answer you gave, as the Inbox keeps it under Earlier: read and Done now.
 fn answered(id: String, run_id: &str, sid: &str, title: &str, body: &str, said: &str) -> InboxMsg {
     let now = now_ms();
-    InboxMsg { id, kind: "ask".into(), run_id: run_id.to_string(), session_id: sid.to_string(), title: cut(title, TITLE_MAX), body: cut(body, BODY_MAX), said: said.to_string(), at_ms: now, read_ms: Some(now), done_ms: Some(now) }
+    InboxMsg { id, kind: "ask".into(), run_id: run_id.to_string(), session_id: sid.to_string(), title: cut(title, TITLE_MAX), body: cut(body, BODY_MAX), said: said.to_string(), at_ms: now, read_ms: Some(now), done_ms: Some(now), ..Default::default() }
 }
 
 /// A permission card `it` answered with `outcome` (asks.rs `describe`), when its session is on no Desk: the answer
@@ -166,24 +174,47 @@ fn goal_start(goal: &str) -> String {
     }
 }
 
-/// The `INBOX: <title> | <body>` lines of a reply `text`, each as (title, body), cut to TITLE_MAX and BODY_MAX: at a
-/// line's start (a list mark or bold around the mark is fine), never inside a code fence. The body may be left out;
-/// a line with no title, or still holding the instruction's own `<a few words>`, is none.
-pub(crate) fn inbox_lines(text: &str) -> Vec<(String, String)> {
+/// One `INBOX:` line as read: its title, its body, and the files the `ATTACH:` lines after it named.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Said {
+    pub title: String,
+    pub body: String,
+    pub files: Vec<String>,
+}
+
+/// The `INBOX: <title> | <body>` lines of a reply `text`, cut to TITLE_MAX and BODY_MAX: at a line's start (a list
+/// mark or bold around the mark is fine), never inside a code fence. The body may be left out; a line with no title,
+/// or still holding the instruction's own `<a few words>`, is none. Each `ATTACH: <path>` line after one (until the
+/// next) is a file it comes with, FILES_MAX at most; one before any, or after a line that's none, is nothing.
+pub(crate) fn inbox_lines(text: &str) -> Vec<Said> {
     let mut fenced = false;
-    let mut out = vec![];
+    let mut out: Vec<Said> = vec![];
+    let mut open = false;
     for line in text.lines() {
         let l = line.trim();
         if l.starts_with("```") || l.starts_with("~~~") {
             fenced = !fenced;
             continue;
         }
-        let Some(rest) = l.trim_start_matches(['-', '*', '>', ' ']).strip_prefix("INBOX:").filter(|_| !fenced) else { continue };
+        let l = l.trim_start_matches(['-', '*', '>', ' ']);
+        if fenced {
+            continue;
+        }
+        if let Some(rest) = l.strip_prefix("ATTACH:") {
+            let path = rest.trim_start_matches('*').trim().trim_end_matches("**").trim().trim_matches(['`', '"', '\'']).trim();
+            match out.last_mut() {
+                Some(s) if open && !path.is_empty() && !path.starts_with('<') && s.files.len() < FILES_MAX => s.files.push(path.to_string()),
+                _ => {}
+            }
+            continue;
+        }
+        let Some(rest) = l.strip_prefix("INBOX:") else { continue };
         let rest = rest.trim_start_matches('*').trim();
         let (title, body) = rest.split_once('|').unwrap_or((rest, ""));
         let (title, body) = (cut(title, TITLE_MAX), cut(body.trim().trim_end_matches("**"), BODY_MAX));
-        if !title.is_empty() && !title.starts_with('<') {
-            out.push((title, body));
+        open = !title.is_empty() && !title.starts_with('<');
+        if open {
+            out.push(Said { title, body, files: vec![] });
         }
     }
     out
@@ -197,15 +228,25 @@ mod tests {
     fn inbox_lines_are_read_at_a_lines_start_outside_code() {
         let text = "Done with the sweep.\nINBOX: Nightly sweep found a leak | The worker pool never frees its buffers.\n- **INBOX:** Build is green\nI wrote INBOX: not this | mid-line\n```\nINBOX: in code | no\n```\ninbox: lower case | no\nINBOX: | no title\nINBOX: <a few words> | <the message>\nINBOX: a | b | c";
         assert_eq!(
-            inbox_lines(text),
+            inbox_lines(text).into_iter().map(|s| (s.title, s.body)).collect::<Vec<_>>(),
             [("Nightly sweep found a leak", "The worker pool never frees its buffers."), ("Build is green", ""), ("a", "b | c")].map(|(t, b)| (t.to_string(), b.to_string()))
         );
     }
 
     #[test]
+    fn attach_lines_go_with_the_inbox_line_before_them() {
+        let text = "ATTACH: before.png\nINBOX: Charts | Both start at zero.\nATTACH: out/chart.svg\n\n- **ATTACH:** `/tmp/shot one.png`\n```\nATTACH: in-code.png\n```\nATTACH: <path>\nINBOX: <a few words> | <the message>\nATTACH: after-none.png\nINBOX: Report\n".to_string()
+            + &(0..8).map(|n| format!("ATTACH: f{n}.csv\n")).collect::<String>();
+        let got = inbox_lines(&text);
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert_eq!(got[0], Said { title: "Charts".into(), body: "Both start at zero.".into(), files: vec!["out/chart.svg".into(), "/tmp/shot one.png".into()] });
+        assert_eq!(got[1].files, (0..FILES_MAX).map(|n| format!("f{n}.csv")).collect::<Vec<_>>(), "only so many");
+    }
+
+    #[test]
     fn a_long_title_and_body_are_cut() {
         let got = inbox_lines(&format!("INBOX: {} | {}", "t".repeat(300), "b".repeat(5000)));
-        assert_eq!((got[0].0.chars().count(), got[0].1.chars().count()), (TITLE_MAX, BODY_MAX));
+        assert_eq!((got[0].title.chars().count(), got[0].body.chars().count()), (TITLE_MAX, BODY_MAX));
     }
 
     #[test]

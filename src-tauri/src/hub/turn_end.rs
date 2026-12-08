@@ -92,7 +92,7 @@ impl Hub {
             if wrote.is_empty() {
                 wrote.push(&end.message);
             }
-            self.inbox_said(&origin.session_id, &wrote, end.ended_before);
+            self.inbox_said(&origin, &wrote, end.ended_before);
         }
         // Its turn ended with background agents still at work (Claude Code's Agent tool): it's at its
         // prompt, but its answer isn't in yet; Claude Code wakes it when they report. So it waits on

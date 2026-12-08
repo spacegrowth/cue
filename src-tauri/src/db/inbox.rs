@@ -41,6 +41,29 @@ pub struct InboxMsg {
     /// When you read it, and when you marked it Done.
     pub read_ms: Option<u64>,
     pub done_ms: Option<u64>,
+    /// The files it came with (a message's `ATTACH:` lines), copied into Cue's own folder (`inbox_files_dir`) so they
+    /// outlive the run. Empty for most.
+    pub attachments: Vec<InboxFile>,
+}
+
+/// A file a message came with.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InboxFile {
+    /// Its file name, as it was sent.
+    pub name: String,
+    /// Where Cue keeps its copy ("" when it couldn't be read: `kind` is "missing").
+    pub path: String,
+    /// "image" (png, jpg, gif, webp), "svg", "html", "file" (anything else) or "missing".
+    pub kind: String,
+    /// Its size in bytes.
+    pub size: u64,
+}
+
+/// The folder message `id`'s files are copied into: one per message under Cue's own `inbox/`, gone with it.
+pub fn inbox_files_dir(id: &str) -> std::path::PathBuf {
+    let safe: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
+    crate::server::cue_dir().join("inbox").join(safe)
 }
 
 /// Message `m` kept: new, or in place of the one with its id. False when the database couldn't take it.
@@ -75,10 +98,14 @@ pub fn inbox_get(id: &str) -> Option<InboxMsg> {
 }
 
 /// The Inbox at `now`, the newest first: every message not Done, and those marked Done within the last week. Older
-/// Done ones are dropped from the table here.
+/// Done ones are dropped from the table here, and the files they came with from Cue's folder.
 pub fn inbox_list(now: u64) -> Vec<InboxMsg> {
     let before = now.saturating_sub(INBOX_KEEP_MS) as i64;
     with(|c| {
+        let mut old = c.prepare("SELECT id FROM inbox WHERE done_ms IS NOT NULL AND done_ms < ?1")?;
+        for id in old.query_map(params![before], |r| r.get::<_, String>(0))?.flatten() {
+            let _ = std::fs::remove_dir_all(inbox_files_dir(&id));
+        }
         c.execute("DELETE FROM inbox WHERE done_ms IS NOT NULL AND done_ms < ?1", params![before])?;
         let mut q = c.prepare("SELECT data FROM inbox ORDER BY at_ms DESC, id DESC")?;
         let rows = q.query_map([], |r| r.get::<_, String>(0))?;
@@ -155,6 +182,29 @@ mod tests {
         // The same id again takes its place.
         assert!(inbox_put(&InboxMsg { title: "Build is red".into(), ..msg("a", now) }));
         assert_eq!(inbox_list(now).iter().map(|m| (m.id.as_str(), m.title.as_str(), m.read_ms)).collect::<Vec<_>>()[0], ("a", "Build is red", None));
+        leave(&dir);
+    }
+
+    #[test]
+    fn a_message_kept_before_files_reads_with_none_and_a_dropped_ones_files_go_with_it() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = home("files");
+        let day = 24 * 3600 * 1000;
+        // As #1513 wrote it: no attachments field.
+        let old: InboxMsg = serde_json::from_str(r#"{"id":"o","kind":"msg","title":"Old","at_ms":1}"#).unwrap();
+        assert!(old.attachments.is_empty());
+        let files = inbox_files_dir("msg:s1:5:0");
+        assert!(files.starts_with(dir.join("inbox")) && !files.file_name().unwrap().to_string_lossy().contains(':'), "{files:?}");
+        std::fs::create_dir_all(&files).unwrap();
+        std::fs::write(files.join("0-chart.svg"), "<svg/>").unwrap();
+        let file = InboxFile { name: "chart.svg".into(), path: files.join("0-chart.svg").to_string_lossy().into(), kind: "svg".into(), size: 6 };
+        assert!(inbox_put(&InboxMsg { attachments: vec![file.clone()], ..msg("msg:s1:5:0", 10 * day) }));
+        assert_eq!(inbox_get("msg:s1:5:0").unwrap().attachments, vec![file]);
+        assert!(inbox_mark("msg:s1:5:0", false, true, 10 * day));
+        inbox_list(12 * day);
+        assert!(files.exists(), "Done two days ago: kept");
+        inbox_list(18 * day);
+        assert!(inbox_get("msg:s1:5:0").is_none() && !files.exists(), "dropped, and its files too");
         leave(&dir);
     }
 

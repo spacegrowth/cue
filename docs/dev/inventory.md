@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 372 |
 | Lock-graph edges | 72 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 717 / 512 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 722 / 514 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -598,7 +598,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (717)
+### fs (722)
 
 | In | Call | Times |
 |---|---|---|
@@ -636,6 +636,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `config/save.rs::replace` | create_dir_all | 1 |
 | `config/save.rs::replace` | metadata | 1 |
 | `config/save.rs::replace` | rename | 1 |
+| `db/inbox.rs::inbox_list` | remove_dir_all | 1 |
 | `db/modes.rs::private_dir` | DirBuilder::new | 1 |
 | `db/modes.rs::private_file` | OpenOptions::new | 1 |
 | `db/modes.rs::tighten` | Permissions::from_mode | 1 |
@@ -902,6 +903,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/hosted.rs::Hub::resume_hosted_as` | Path::is_file | 1 |
 | `hub/hosted.rs::written_on_machine_known` | metadata | 1 |
 | `hub/hosted_fork.rs::written_as` | Path::is_file | 1 |
+| `hub/inbox_files.rs::copy_one` | Path::is_file | 1 |
+| `hub/inbox_files.rs::copy_one` | copy | 1 |
+| `hub/inbox_files.rs::copy_one` | create_dir_all | 1 |
+| `hub/inbox_files.rs::copy_one` | metadata | 1 |
 | `hub/log_paths.rs::codex_log` | Path::is_file | 1 |
 | `hub/log_paths.rs::codex_log` | read_dir | 4 |
 | `hub/log_paths.rs::pi_log` | Path::is_file | 1 |
@@ -1217,7 +1222,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (512)
+### db (514)
 
 | In | Call | Times |
 |---|---|---|
@@ -1298,6 +1303,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/handoffs.rs::read_handoffs` | db::with | 1 |
 | `db/inbox.rs::inbox_change` | db::with | 1 |
 | `db/inbox.rs::inbox_get` | db::with | 1 |
+| `db/inbox.rs::inbox_list` | db::inbox_files_dir | 1 |
 | `db/inbox.rs::inbox_list` | db::with | 1 |
 | `db/inbox.rs::inbox_mark` | db::inbox_change | 1 |
 | `db/inbox.rs::inbox_put` | db::inbox_change | 1 |
@@ -1490,6 +1496,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/inbox.rs::Hub::inbox_list` | db::inbox_list | 1 |
 | `hub/inbox.rs::Hub::inbox_mark` | db::inbox_mark | 1 |
 | `hub/inbox.rs::Hub::inbox_run_ended` | db::inbox_change | 1 |
+| `hub/inbox.rs::Hub::inbox_said` | db::inbox_files_dir | 1 |
 | `hub/inbox.rs::Hub::inbox_said` | db::inbox_list | 1 |
 | `hub/inbox.rs::Hub::inbox_said` | db::inbox_put | 1 |
 | `hub/inbox.rs::Hub::inbox_said` | db::runs | 1 |

@@ -10,6 +10,10 @@ addOn.clicks.push((t) => {
   if (on("[data-inb-fold]")) { inbEarlier = !(inbEarlier ?? !inbOrder.length); renderMain(); return true; }
   const done = on("[data-inb-done]");
   if (done) { inbDone(done.dataset.inbDone); return true; }
+  const full = on("[data-inb-full]");
+  if (full) { const [id, n] = full.dataset.inbFull.split(/:(?=\d+$)/); inbFull(id, +n); return true; }
+  const file = on("[data-inb-file]");
+  if (file) { invoke("open_link", { url: file.dataset.inbFile }).catch((e) => toast(`Couldn't open it: ${e}`)); return true; }
   const loop = on("[data-inb-loop]");
   if (loop) { lpGoto(loop.dataset.inbLoop); return true; }
   const chat = on("[data-inb-chat]");

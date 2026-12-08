@@ -98,6 +98,33 @@ fn an_inbox_line_is_a_message_three_a_turn_and_five_a_run() {
 }
 
 #[test]
+fn a_loops_message_comes_with_its_files_copied_into_cues_folder() {
+    let w = World::new();
+    let dir = repo(&w, "proj", "feature");
+    let run = start(&w, &dir, no_reviewer);
+    std::fs::create_dir_all(format!("{dir}/out")).unwrap();
+    const SVG: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
+    write(&dir, "out/chart.svg", SVG);
+    write(&dir, "out/report.html", "<p>hi</p>");
+    let shot = w.home().join("shot.png");
+    std::fs::write(&shot, b"not really a png").unwrap();
+    let said = format!("Charted it.\nINBOX: Two charts | Both start at zero.\nATTACH: out/chart.svg\nATTACH: `{}`\nATTACH: out/report.html\nATTACH: out/gone.csv\nATTACH: out", shot.display());
+    ends_saying(&w, &run.session_id, &said);
+    let got = inbox(&w).into_iter().find(|m| m.kind == "msg").expect("its message");
+    assert_eq!((got.title.as_str(), got.body.as_str(), got.run_id.as_str()), ("Two charts", "Both start at zero.", run.id.as_str()));
+    let files: Vec<(&str, &str, u64)> = got.attachments.iter().map(|f| (f.name.as_str(), f.kind.as_str(), f.size)).collect();
+    assert_eq!(files, [("chart.svg", "svg", SVG.len() as u64),("shot.png", "image", 16), ("report.html", "html", 9), ("gone.csv", "missing", 0), ("out", "missing", 0)]);
+    // Each a copy in Cue's own folder for this message: the run's folder can go and they stay.
+    let kept = crate::db::inbox_files_dir(&got.id);
+    assert!(got.attachments[..3].iter().all(|f| std::path::Path::new(&f.path).starts_with(&kept)), "{got:?}");
+    std::fs::remove_file(format!("{dir}/out/chart.svg")).unwrap();
+    std::fs::remove_file(&shot).unwrap();
+    assert_eq!(std::fs::read_to_string(&got.attachments[0].path).unwrap(), SVG);
+    assert_eq!(std::fs::read(&got.attachments[1].path).unwrap(), b"not really a png");
+    assert!(got.attachments[3].path.is_empty());
+}
+
+#[test]
 fn a_plain_sessions_inbox_line_is_a_message_and_a_permission_you_answered_is_kept_as_done() {
     let w = World::new();
     let a = w.session("a");

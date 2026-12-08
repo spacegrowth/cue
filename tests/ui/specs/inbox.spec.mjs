@@ -163,7 +163,42 @@ test("the reply box under a message sends to its session, as a loop's chat box d
 
 // The Inbox as the mocks draw it (option A), each a screenshot against its baseline: a loop's summary open, a
 // permission open, and nothing new.
+/** The pictures of ?inbox=files as Cue would hand them over: a line chart for the SVG, bars for the PNG. */
+const pictures = (cue) => cue.override("image_data", ({ path }) => {
+  const line = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="200"><rect width="420" height="200" fill="#fff"/><polyline fill="none" stroke="#3b6fd8" stroke-width="3" points="20,60 80,70 140,50 200,120 260,140 320,150 400,145"/><text x="20" y="190" font-family="sans-serif" font-size="12" fill="#555">p95 latency, ms</text></svg>`;
+  const bars = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#fff"/>${[120, 90, 150, 60, 110].map((h, i) => `<rect x="${20 + i * 55}" y="${180 - h}" width="40" height="${h}" fill="#e08a3c"/>`).join("")}</svg>`;
+  return `data:image/svg+xml;base64,${btoa(path.endsWith(".svg") ? line : bars)}`;
+});
+
+test("a message a loop sent with files: pictures and charts inline, full size on a click, the rest to open", async ({ cue, page }) => {
+  await cue.open("board-empty", { flags: "inbox=files" });
+  await pictures(cue);
+  await toInbox(page);
+  await expect(rowOf(page, "rec:f1").locator(".inb-t2")).toHaveText("You asked it to send this · 5 files · p95 dropped after Tuesday's cache change.");
+  await expect(reader(page)).toHaveAttribute("data-inb-open", "rec:f1");
+  const files = reader(page).locator(".inb-files");
+  await expect(files.locator(".inb-h")).toHaveText("5 FILES");
+  await expect(files.locator(".inb-pic figcaption")).toHaveText(["latency.svg", "dashboard.png"]);
+  await expect(files.locator(".inb-pic img")).toHaveCount(2);
+  await cue.called("image_data", { path: "/cue/inbox/f1/0-latency.svg" });
+  // A page opens in the browser, a file in its app; one that couldn't be read says so.
+  await expect(files.locator(".inb-file .inb-fn")).toHaveText(["report.html", "raw.csv", "trace.json"]);
+  await expect(files.locator(".inb-file .btn")).toHaveText(["Open in browser", "Open"]);
+  await expect(files.locator(".inb-file.gone")).toContainText("Couldn't be read when it was sent");
+  await files.locator('[data-inb-file="/cue/inbox/f1/2-report.html"]').click();
+  await cue.called("open_link", { url: "/cue/inbox/f1/2-report.html" });
+  // The second picture full size, the first a ← away.
+  await files.locator('[data-inb-full="f1:1"]').click();
+  await expect(page.locator(".lightbox img")).toBeVisible();
+  await expect(page.locator(".lightbox .lb-count")).toHaveText("2 / 2 · ← →");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator(".lightbox .lb-count")).toHaveText("1 / 2 · ← →");
+  await page.locator(".lightbox").click();
+  await expect(page.locator(".lightbox")).toHaveCount(0);
+});
+
 const INBOX_SCREENS = {
+  "inbox-files": { scenario: "board-empty", flags: "inbox=files", row: "rec:f1", pictures: true },
   "inbox-loop": { scenario: "board-waiting", flags: "inbox=1", run: true, row: "rec:n1" },
   "inbox-ask": { scenario: "board-waiting", flags: "inbox=1", run: true, row: "ask:n4" },
   "inbox-empty": { scenario: "board-empty" },
@@ -174,7 +209,9 @@ for (const [name, s] of Object.entries(INBOX_SCREENS)) {
     await cue.open(s.scenario, { flags: s.flags, frozen: true });
     await page.addStyleTag({ content: "*, *::before, *::after { caret-color: transparent !important; }" });
     if (s.run) await sendRun(cue, page);
+    if (s.pictures) await pictures(cue);
     await toInbox(page);
+    if (s.pictures) await expect(reader(page).locator(".inb-pic img")).toHaveCount(2);
     if (s.row) { await rowOf(page, s.row).click(); await expect(reader(page)).toHaveAttribute("data-inb-open", s.row); }
     await page.mouse.move(0, 0);
     await page.evaluate(() => document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))));

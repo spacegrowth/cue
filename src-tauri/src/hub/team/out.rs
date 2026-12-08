@@ -21,7 +21,7 @@ You run inside Cue, which shows each teammate you start under you as your crew; 
 - One short part, small quick changes, or parts that share files: do it yourself.
 - A message that ends with \"(Crew: on …)\" or \"(Crew: off …)\" is the user's choice for that message.
 - When you make a judgment call the user didn't settle (one approach over another, skipping a should-fix, cutting scope, committing despite a note, not testing something), write it in your reply on a line of its own: `DECIDED: what you chose — why`. Cue shows the user each one, and they can ask you to undo it. Not for routine steps: starting a teammate, sending fixes back, a commit you were asked for. If your task asks you to write judgment calls another way (as `DECISION:` lines), write them only that way, never as DECIDED: too.
-- When the user asks you to send them a message (to tell them when something happens or is found), write a line of its own: `INBOX: a few words | the message`. It lands in their Inbox in Cue. Never write one unasked.")
+- When the user asks you to send them a message (to tell them when something happens or is found), write a line of its own: `INBOX: a few words | the message`, and under it an `ATTACH: <path>` line for each file it should come with (a picture, a chart, any file). It lands in their Inbox in Cue. Never write one unasked.")
     };
 }
 use crate::hub::loops::team_rules as more_rules;

@@ -42,6 +42,15 @@
 .inb-msg { font-size: 14px; line-height: 1.6; }
 .inb-msg p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inb-msg ul { margin: 0; padding-left: 18px; }
+.inb-files { display: flex; flex-direction: column; gap: 8px; }
+.inb-pics { display: flex; flex-wrap: wrap; gap: 12px; }
+.inb-pic { display: flex; flex-direction: column; gap: 4px; margin: 0; max-width: 100%; }
+.inb-pic-b { display: flex; align-items: center; justify-content: center; min-width: 120px; min-height: 80px; max-width: 100%; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); cursor: zoom-in; }
+.inb-pic-b:disabled { cursor: default; }
+.inb-pic-b img { display: block; max-width: 340px; max-height: 200px; object-fit: contain; background: #fff; }
+.inb-file { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.inb-file.gone { color: var(--muted); }
+.inb-fn { min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inb-decs { display: flex; flex-direction: column; gap: 6px; }
 .inb-dec { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .inb-ask { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--deny) 30%, var(--panel)); border-radius: 12px; background: color-mix(in srgb, var(--deny) 6%, var(--panel)); }

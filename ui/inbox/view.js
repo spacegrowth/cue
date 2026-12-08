@@ -60,12 +60,30 @@ function inbLoopHtml(row, fresh) {
   }
   return `${headHtml}<div class="inb-body">${bodyHtml}</div><div class="inb-rf">${inbBoxHtml(rec.session_id || r?.session_id, "Reply to this loop…")}${rec.done_ms ? "" : inbFootHtml(row, fresh, "Done moves it to Earlier and opens the next one")}</div>`;
 }
-/** A message you asked for: its words, and a box to reply to who sent it. */
+const INB_FILE_IC = `${INB_SVG}<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>`;
+/** The files a message came with: pictures and charts shown (click one for full size), the rest as a file to open
+ *  (a page in the browser, anything else in its app), and one Cue couldn't keep said so. */
+function inbFilesHtml(rec) {
+  const files = rec.attachments || [];
+  if (!files.length) return "";
+  const shown = inbShown(rec);
+  const picsHtml = shown.map((f, n) => {
+    const src = inbImg(f.path);
+    const innerHtml = src ? `<img src="${esc(src)}" alt="${esc(f.name)}"/>` : `<span class="inb-meta">${src === false ? "Couldn't show it" : "Loading…"}</span>`;
+    return `<figure class="inb-pic"><button class="inb-pic-b" data-inb-full="${esc(rec.id + ":" + n)}"${src ? "" : " disabled"}>${innerHtml}</button><figcaption class="inb-meta">${esc(f.name)}</figcaption></figure>`;
+  }).join("");
+  const others = files.filter((f) => !shown.includes(f));
+  const othersHtml = others.map((f) => f.path
+    ? `<div class="inb-file"><span class="inb-ic">${INB_FILE_IC}</span><span class="inb-fn">${esc(f.name)}</span><span class="inb-meta">${esc(fmtBytes(f.size || 0))}</span><span class="grow"></span><button class="btn" data-inb-file="${esc(f.path)}">${f.kind === "html" ? "Open in browser" : "Open"}</button></div>`
+    : `<div class="inb-file gone"><span class="inb-ic">${INB_FILE_IC}</span><span class="inb-fn">${esc(f.name)}</span><span class="inb-meta">Couldn't be read when it was sent</span></div>`).join("");
+  return `<div class="inb-files"><p class="inb-h">${esc(lpPlural(files.length, "file").toUpperCase())}</p>${picsHtml ? `<div class="inb-pics">${picsHtml}</div>` : ""}${othersHtml}</div>`;
+}
+/** A message you asked for: its words and files, and a box to reply to who sent it. */
 function inbMsgHtml(row, fresh) {
   const { rec } = row;
   const who = rec.session_id && recordOf(rec.session_id) ? nameOf(rec.session_id, "") : "";
   return `${inbHeadHtml(row, inbDoneHtml(rec), ["Message", inbWhen(rec.at_ms), who])}
-    <div class="inb-body"><div class="inb-meta inb-asked">You asked it to send this</div><div class="inb-msg">${inbTextHtml(rec.body)}</div></div>
+    <div class="inb-body"><div class="inb-meta inb-asked">You asked it to send this</div><div class="inb-msg">${inbTextHtml(rec.body)}</div>${inbFilesHtml(rec)}</div>
     <div class="inb-rf">${inbBoxHtml(rec.session_id, "Reply…")}${rec.done_ms ? "" : inbFootHtml(row, fresh, "Done moves it to Earlier and opens the next one")}</div>`;
 }
 /** An ask already answered, kept for the week: what it was and what you said. */

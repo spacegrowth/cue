@@ -5,7 +5,8 @@
 // either place clears both. Drawn by inbox/view.js; clicks and the tab in inbox/clicks.js.
 
 /** The records, newest first (null until read): { id, kind: "loop" | "msg" | "ask", run_id, session_id, title, body,
- *  said, at_ms, read_ms, done_ms }. Every change comes from Cue ("inbox"). */
+ *  said, at_ms, read_ms, done_ms, attachments: [{ name, path, kind: "image" | "svg" | "html" | "file" | "missing",
+ *  size }] }. Every change comes from Cue ("inbox"). */
 let inbList = null;
 /** The open row's key ("rec:<id>", "ask:<card id>", "dec:<run id>:<decision id>"), or null. */
 let inbSel = null;
@@ -15,6 +16,27 @@ let inbEarlier = null;
 let inbOrder = [];
 /** The live asks you've opened here (they have no record to mark read). */
 const inbSeen = new Set();
+/** The pictures a message came with, as the window can show them: path -> data: URL, false (couldn't be read), or
+ *  null (being read). The window can't load them itself; image_data hands them over. */
+const inbImgs = new Map();
+
+/** A record's files that show inline (pictures and SVG charts). */
+const inbShown = (rec) => (rec?.attachments || []).filter((f) => f.path && (f.kind === "image" || f.kind === "svg"));
+/** A picture of a record as the window has it (a data: URL), asked for once and drawn again when it comes. */
+function inbImg(path) {
+  if (!inbImgs.has(path)) {
+    inbImgs.set(path, null);
+    invoke("image_data", { path }).then((d) => inbImgs.set(path, d || false), () => inbImgs.set(path, false)).then(() => { if (view === "inbox") renderMain(); });
+  }
+  return inbImgs.get(path);
+}
+/** Picture `n` of record `id` opened full size, the record's other pictures a ← → away. */
+function inbFull(id, n) {
+  const shown = inbShown((inbList || []).find((x) => x.id === id));
+  const srcs = shown.map((f) => inbImgs.get(f.path)).filter(Boolean);
+  const at = srcs.indexOf(inbImgs.get(shown[n]?.path));
+  if (at >= 0) { lightbox = { srcs, i: at }; renderMain(); }
+}
 
 /** The records as Cue has them, now and from each change on (boot, inbox/clicks.js). */
 function inbListen() {
@@ -59,7 +81,7 @@ function inbLastWords(sid, ms) {
 function inbRecRow(rec) {
   const r = rec.kind === "loop" ? inbRunOf(rec) : null;
   const sub = rec.kind === "loop" ? (r ? inbRunLine(r) : firstLine(rec.body))
-    : rec.kind === "msg" ? ["You asked it to send this", rec.done_ms ? "" : firstLine(rec.body)].filter(Boolean).join(" · ")
+    : rec.kind === "msg" ? ["You asked it to send this", rec.attachments?.length ? lpPlural(rec.attachments.length, "file") : "", rec.done_ms ? "" : firstLine(rec.body)].filter(Boolean).join(" · ")
     : [rec.said, firstLine(rec.body)].filter(Boolean).join(" · ");
   return { key: `rec:${rec.id}`, kind: rec.kind === "ask" ? "ask" : rec.kind === "msg" ? "msg" : "loop", at: rec.at_ms, title: rec.title || "", sub, unread: !rec.read_ms, rec, r };
 }
