@@ -33,6 +33,9 @@ pub(super) fn logged(w: What) -> Option<Logged> {
     }
 }
 
+/// Why a request of Cue's own didn't go: the connection to the machine is down (it's made again by itself).
+pub(super) const UNREACHABLE: &str = "Cue can't reach the machine right now (it keeps trying), so nothing was changed. Try again once its sessions answer";
+
 /// How many of the latest messages' ids Cue remembers the words of, to say which one the host delivered.
 const SENT_KEPT: usize = 256;
 
@@ -120,6 +123,24 @@ impl Remote {
     /// Lines of Cue's own (an answer, a stop, a reply to the agent) to the agent.
     pub(super) fn write_lines(&self, lines: &[String]) -> Result<(), String> {
         self.put(lines, None)
+    }
+
+    /// A request of Cue's own to the agent (an MCP server turned on or off, its list asked for): handed to the host
+    /// now, or Err saying why not. Never held for a connection that's down, nor queued behind lines held for one: a
+    /// switch flipped while the machine was out of reach must not flip it minutes later, and one asked for while
+    /// held lines are sent waited behind them (the outbox) with nothing said (#1530).
+    pub(super) fn write_now(&self, lines: &[String]) -> Result<(), String> {
+        if !self.link.connected() {
+            return Err(UNREACHABLE.into());
+        }
+        for line in lines {
+            match self.link.try_request(json!({ "op": "write", "session": self.host_id, "line": line, "msg": next_msg() })) {
+                Ok(_) => {}
+                Err(Failed::Unreachable(_)) => return Err(UNREACHABLE.into()),
+                Err(Failed::Refused(e)) => return Err(format!("the machine's cue-host refused it: {e}")),
+            }
+        }
+        Ok(())
     }
 
     /// Your message to the agent. Ok once it's with the host, or held until the connection is back.

@@ -10,6 +10,26 @@ use std::sync::{Arc, Mutex};
 /// How long a request of Cue's to an agent waits for its answer (a sign-in link can take a few seconds to make).
 pub const CONTROL_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
+/// `CONTROL_WAIT`, or a test's shorter one (`set_control_wait`), so a test of an agent that never answers is quick.
+pub fn control_wait() -> std::time::Duration {
+    #[cfg(test)]
+    if let Some(ms) = TEST_WAIT.with(|w| w.get()) {
+        return std::time::Duration::from_millis(ms);
+    }
+    CONTROL_WAIT
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_WAIT: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// This test thread's requests wait `ms` for their answer.
+#[cfg(test)]
+pub fn set_control_wait(ms: u64) {
+    TEST_WAIT.with(|w| w.set(Some(ms)));
+}
+
 /// What a session reports to, from its own thread: each event with the conversation's id.
 pub type Report = Box<dyn Fn(&str, HostedEvent) + Send + Sync>;
 
@@ -161,7 +181,7 @@ impl Hosted for Running {
     }
 
     fn control(&self, session_id: &str, body: serde_json::Value) -> Result<serde_json::Value, String> {
-        self.get(session_id)?.session.control(body, CONTROL_WAIT)
+        self.get(session_id)?.session.control(body, control_wait())
     }
 
     fn close(&self, session_id: &str) {

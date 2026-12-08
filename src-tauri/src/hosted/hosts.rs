@@ -500,8 +500,8 @@ impl Hosted for Hosts {
         match self.remote(session_id) {
             Some(r) => {
                 let asked = r.driver.control(body)?;
-                r.write_lines(&asked.lines)?;
-                asked.answer(super::running::CONTROL_WAIT)
+                r.write_now(&asked.lines)?;
+                asked.answer(super::running::control_wait())
             }
             None => self.direct.control(session_id, body),
         }

@@ -376,6 +376,34 @@ fn mcp_in_a_hosted_session_asks_its_claude_code_directly_and_a_paused_one_says_s
     assert!(crate::ipc::mcp_live_of(w.hub(), &sid).unwrap_err().contains("paused"));
 }
 
+/// #1530: a switch flipped on a session on another machine answers with the server's state once it's done, says
+/// plainly why when it isn't, with what to do, and every step is logged.
+#[test]
+fn a_switch_on_another_machine_answers_with_its_new_state_or_says_why_not_and_each_step_is_logged() {
+    let w = World::new();
+    let sid = running(&w, "go");
+    w.hub().write(|st| {
+        if let Some(s) = st.sessions.get_mut(&sid) {
+            s.origin.machine = "box".into();
+        }
+    });
+    w.hosted.answers_control("mcp_toggle", Ok(json!({})));
+    w.hosted.answers_control("mcp_status", Ok(json!({ "mcpServers": [{ "name": "linear", "status": "disabled" }] })));
+    assert_eq!(crate::ipc::mcp_act_on(w.hub(), &sid, "linear", "off", true).unwrap(), json!({ "status": "disabled" }));
+    let log = crate::ipc::mcp_log::kept().join("\n");
+    for step in ["\"linear\" off asked, on box", "\"linear\" off answered in", "\"linear\" off confirmed: it's disabled now"] {
+        assert!(log.contains(step), "{step} in:\n{log}");
+    }
+    // Claude Code there never answered: said so, with what to do.
+    w.hosted.answers_control("mcp_toggle", Err("no answer in 20 s".into()));
+    let why = crate::ipc::mcp_act_on(w.hub(), &sid, "linear", "on", true).unwrap_err();
+    assert!(why.contains("no answer in 20 s") && why.contains("Restart session"), "{why}");
+    assert!(crate::ipc::mcp_log::kept().iter().any(|l| l.contains("\"linear\" on not done after") && l.contains("no answer in 20 s")));
+    // The machine out of reach: said as it is.
+    w.hosted.answers_control("mcp_toggle", Err("Cue can't reach the machine right now".into()));
+    assert!(crate::ipc::mcp_act_on(w.hub(), &sid, "linear", "on", true).unwrap_err().starts_with("Cue can't reach the machine"));
+}
+
 #[test]
 fn a_session_on_another_machine_lists_every_server_its_own_claude_code_has_and_nothing_of_this_macs() {
     let w = World::new();

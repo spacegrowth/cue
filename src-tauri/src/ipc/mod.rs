@@ -15,6 +15,7 @@ mod loop_folder;
 mod loops;
 mod machines;
 mod mcp_live;
+pub(crate) mod mcp_log;
 mod move_out;
 mod restore;
 mod sessions;

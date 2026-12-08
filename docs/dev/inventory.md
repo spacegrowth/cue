@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 372 |
 | Lock-graph edges | 72 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 722 / 520 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 726 / 520 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -599,7 +599,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (722)
+### fs (726)
 
 | In | Call | Times |
 |---|---|---|
@@ -1017,6 +1017,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/loop_folder.rs::history_in` | read_dir | 2 |
 | `ipc/loops.rs::checks_in` | Path::is_file | 2 |
 | `ipc/loops.rs::checks_in` | read_to_string | 2 |
+| `ipc/mcp_log.rs::write` | OpenOptions::new | 1 |
+| `ipc/mcp_log.rs::write` | create_dir_all | 1 |
+| `ipc/mcp_log.rs::write` | metadata | 1 |
+| `ipc/mcp_log.rs::write` | rename | 1 |
 | `ipc/sessions.rs::delete_transcript` | Path::exists | 1 |
 | `ipc/sessions.rs::delete_transcript` | Path::is_dir | 1 |
 | `ipc/sessions.rs::delete_transcript` | read_dir | 1 |

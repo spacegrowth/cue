@@ -30,7 +30,8 @@ CueBridge.area("mcp", (w) => {
       if (action === "on") liveSet(server, "connected");
       if (action === "off") liveSet(server, "disabled");
       if (action === "reconnect") liveSet(server, "connected");
-      return action === "sign-in" ? { url: `https://auth.example/${encodeURIComponent(server)}`, paste_back: w.q.get("machine") === "1" } : {};
+      // Anything but a sign-in answers with the server's state after it, as mcp_act_on does.
+      return action === "sign-in" ? { url: `https://auth.example/${encodeURIComponent(server)}`, paste_back: w.q.get("machine") === "1" } : { status: live.find((x) => x.name === server)?.status ?? null };
     },
     mcp_signed_in: ({ server }) => { liveSet(server, "connected"); return null; },
     mcp_for: session,

@@ -14,9 +14,9 @@ use std::time::{Duration, Instant};
 
 /// Hosts under a folder of the test's own (short: a socket's path must fit in 104 bytes): the one of Cue's own build
 /// in `home` (`b-now`), serving; and where Cue keeps what it has read. All of it removed when the test ends.
-struct Place {
+pub(super) struct Place {
     root: PathBuf,
-    home: PathBuf,
+    pub(super) home: PathBuf,
     seen: PathBuf,
 }
 
@@ -26,7 +26,7 @@ impl Drop for Place {
     }
 }
 
-fn host(name: &str) -> Place {
+pub(super) fn host(name: &str) -> Place {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let root = PathBuf::from(format!("/tmp/ch-{name}-{}-{n}", std::process::id()));
@@ -57,7 +57,7 @@ fn cue(p: &Place) -> Hosts {
 
 /// A Cue whose connection to its host is made again when it drops, as the app's is (the host is running, so the
 /// program that would start one is never run).
-fn cue_coming_back(p: &Place) -> Hosts {
+pub(super) fn cue_coming_back(p: &Place) -> Hosts {
     Hosts::new(p.root.clone(), p.home.clone(), vec!["/usr/bin/false".into()], p.seen.clone())
 }
 
@@ -67,7 +67,7 @@ fn cue_at(p: &Place, home: &Path) -> Hosts {
 }
 
 /// Until the host's log for session `sid` has `needle` (something the agent did while no Cue was there).
-fn until_logged(p: &Place, sid: &str, needle: &str) {
+pub(super) fn until_logged(p: &Place, sid: &str, needle: &str) {
     let log = p.home.join("sessions").join(sid).join("log.jsonl");
     until(&format!("{needle} in {}", log.display()), || std::fs::read_to_string(&log).is_ok_and(|l| l.contains(needle)));
 }
@@ -324,7 +324,7 @@ fn a_session_running_under_the_host_isnt_ended_as_a_leftover() {
 }
 
 /// A session `fake` runs, started through `hosts` with a message taken: its id, and where it reports.
-fn running_session(hosts: &Hosts, fake: &FakeClaude) -> (String, Spec, Receiver<HostedEvent>) {
+pub(super) fn running_session(hosts: &Hosts, fake: &FakeClaude) -> (String, Spec, Receiver<HostedEvent>) {
     let start = Start::fresh();
     let sid = start.session_id().to_string();
     let s = spec(fake, start);

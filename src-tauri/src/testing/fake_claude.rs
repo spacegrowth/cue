@@ -106,6 +106,20 @@ if [ "$allowed" = yes ]; then echo no > "$DIR/asked"; else echo yes > "$DIR/aske
         self.step(script.replace("@PAT@", &q(&format!("\"Bash({cmd}"))).replace("@BARE@", &q(&format!("Bash({cmd}"))).replace("@ASK@", &q(&ask.to_string())))
     }
 
+    /// Wait for a request of Cue's own containing `part` (a `control_request`), then after `ms` answer it, as Claude
+    /// Code does, with `response` under the request's own id.
+    pub fn answer_control(self, part: &str, ms: u64, response: Value) -> Self {
+        let line = serde_json::json!({ "type": "control_response", "response": { "subtype": "success", "request_id": "@ID@", "response": response } }).to_string();
+        let (before, after) = line.split_once("@ID@").unwrap_or((&line, ""));
+        self.step(format!(
+            "upto {}; id=$(printf '%s' \"$l\" | sed 's/.*\"request_id\":\"\\([^\"]*\\)\".*/\\1/'); sleep {}; printf '%s%s%s\\n' {} \"$id\" {}",
+            q(part),
+            ms as f64 / 1000.0,
+            q(before),
+            q(after)
+        ))
+    }
+
     /// Exit with `code` there and then, input still open.
     pub fn exit(self, code: i32) -> Self {
         self.step(format!("exit {code}"))

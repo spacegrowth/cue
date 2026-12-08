@@ -24,7 +24,10 @@ pub(crate) async fn mcp_live(hub: State<'_, Arc<Hub>>, session_id: String) -> Re
 /// `--strict-mcp-config`), so the folder's others, and Claude Code's own (claude.ai connectors), aren't in it at all;
 /// `mcp_apply_clear` gives it the folder's again.
 pub(crate) fn mcp_live_of(h: &Arc<Hub>, session_id: &str) -> Result<Value, String> {
-    let mut v = ask(h, session_id, json!({ "subtype": "mcp_status" })).map(|v| rows(&v))?;
+    let mut v = ask(h, session_id, json!({ "subtype": "mcp_status" })).map(|v| rows(&v)).map_err(|e| {
+        super::mcp_log::step(session_id, "*", "list", &format!("not answered: {e}"));
+        plain(&e)
+    })?;
     v["pinned"] = json!(crate::logs::mcp::read_selection(&crate::logs::mcp::selection_path(session_id)).is_some());
     Ok(v)
 }
@@ -38,10 +41,44 @@ pub(crate) async fn mcp_act(hub: State<'_, Arc<Hub>>, session_id: String, server
 
 /// What `mcp_act` does. `browser_here`: the sign-in page opens in a browser on this Mac (Cue's window); not (another
 /// device asked), Claude Code's own page on `localhost` is out of its reach too, so its address is pasted back.
+/// Each step is logged (ipc/mcp_log.rs). Anything but a sign-in answers with the server's state once it's done
+/// (`status`, null when that couldn't be asked), so the switch shows what Claude Code has, not what was asked for.
 pub(crate) fn mcp_act_on(h: &Arc<Hub>, session_id: &str, server: &str, action: &str, browser_here: bool) -> Result<Value, String> {
-    let said = ask(h, session_id, request(server, action)?)?;
-    let elsewhere = !browser_here || h.hosted_origin(session_id).is_some_and(|o| !o.machine.is_empty());
-    Ok(if action == "sign-in" { sign_in(&said, elsewhere) } else { json!({}) })
+    let machine = h.hosted_origin(session_id).map(|o| o.machine).filter(|m| !m.is_empty());
+    let log = |what: &str| super::mcp_log::step(session_id, server, action, what);
+    log(&format!("asked, {}", machine.as_deref().map_or("on this Mac".to_string(), |m| format!("on {m}"))));
+    let t = std::time::Instant::now();
+    let said = ask(h, session_id, request(server, action)?).map_err(|e| {
+        log(&format!("not done after {} ms: {e}", t.elapsed().as_millis()));
+        plain(&e)
+    })?;
+    log(&format!("answered in {} ms", t.elapsed().as_millis()));
+    if action == "sign-in" {
+        return Ok(sign_in(&said, !browser_here || machine.is_some()));
+    }
+    let status = ask(h, session_id, json!({ "subtype": "mcp_status" })).map(|v| status_of(&v, server));
+    log(&match &status {
+        Ok(Some(s)) => format!("confirmed: it's {s} now"),
+        Ok(None) => "confirmed: it isn't in the list any more".to_string(),
+        Err(e) => format!("its state couldn't be asked after it: {e}"),
+    });
+    Ok(json!({ "status": status.ok().flatten() }))
+}
+
+/// Server `server`'s state in an `mcp_status` answer.
+fn status_of(status: &Value, server: &str) -> Option<String> {
+    status["mcpServers"].as_array()?.iter().find(|s| s["name"] == server)?["status"].as_str().map(str::to_string)
+}
+
+/// Why a request wasn't done, with what to do about it.
+fn plain(e: &str) -> String {
+    if e.starts_with("no answer in") {
+        return format!("Claude Code gave {e}: it may still be changing it. Refresh in a moment; if it hasn't changed, Restart session");
+    }
+    if e == "it ended before answering" {
+        return "Claude Code ended before answering: send the session a message to start it again".to_string();
+    }
+    e.to_string()
 }
 
 /// The address the browser ended on after signing in to `server` (a session on another machine: see the top).
