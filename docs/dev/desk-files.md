@@ -107,6 +107,7 @@ in `ui/`.
 | `landing/unlanded.rs` | An item is done only once every commit on its own branch (`desk/<item>`) is on main |
 | `landing/own_work.rs` | Work its holder did outside its copy (its own worktrees and branches), found in its log and landed |
 | `landing/pr.rs` | Landing by pull request (push the item's branch, open and watch the PR), and the push-to-main choices |
+| `landing/pr_checks.rs` | A pull request's branch name, title and text checked for private words before the push; a failed check or a clash sends the item back to its holder |
 | `lead/lands.rs` | The lead's `LANDS:` line: a change to how work lands, asked of you; only your yes saves it |
 | `landing/trees.rs` | Each item in its own copy (a git worktree), landed as one squash |
 | `landing/tree_files.rs` | An item's copy on disk: made from its branch, linked to its own build folder, checked, removed |

@@ -3,7 +3,8 @@
 //! main, its one commit pushed as the item's own branch (never main) and a pull request opened with GitHub's gh. The
 //! item shows "In review" with the pull request's link, and Cue looks at the pull request once a minute: merged, and
 //! its commit seen on main, it's landed (its copy removed, as any landing); closed unmerged, it goes back to its
-//! holder. A push or a pull request that fails says why on the item and waits: its copy and its check are kept.
+//! holder; open with a failed check or a clash, back to its holder too (pr_checks.rs, which also checks what the pull
+//! request says for private words before anything is pushed). A push or a pull request that fails says why on the item and waits: its copy and its check are kept.
 //!
 //! Push to main (desk/lands.rs `push`): "ask" is the rule from before (a session's push to main asks you, hub/guard.rs;
 //! the Desk pushes nothing), "never" the same with nothing ever pushed by the Desk, and "after" has the Desk push
@@ -60,8 +61,11 @@ impl Hub {
                 return Err(format!("Its branch is {}, not one of the Desk's own, so nothing was pushed", t.branch));
             }
             let remote = remote_of("", &t.repo, onto).ok_or("This project has no remote to push to, so no pull request was opened")?;
-            // Nothing goes out before the check of every commit the remote doesn't have yet (push_check.rs).
+            // Nothing goes out before the check of every commit the remote doesn't have yet (push_check.rs), and of
+            // what the pull request says besides (its branch's name, title and text, #1538).
             let project = self.read(|st| it.in_repo.as_ref().map_or_else(|| st.desk.project_of(&it.project).to_string(), |r| r.project.clone()));
+            let body = format!("Desk item #{}.{}", it.id, if it.done_when.trim().is_empty() { String::new() } else { format!("\n\nDone when: {}", it.done_when.trim()) });
+            crate::desk::hub::landing::pr_checks::pr_text_allowed(&project, &t.branch, title, &body)?;
             crate::desk::hub::landing::push_check::push_allowed("", &t.repo, &project, &remote, squash).map_err(|e| format!("{e}. So no pull request was opened"))?;
             self.net_git(&t.repo, &["push", "-q", &remote, &format!("+{squash}:refs/heads/{}", t.branch)])
                 .map_err(|e| because(format!("Its branch couldn't be pushed to {remote}, so no pull request was opened"), &e))?;
@@ -71,7 +75,6 @@ impl Hub {
             if let Some(url) = found {
                 return Ok(url);
             }
-            let body = format!("Desk item #{}.{}", it.id, if it.done_when.trim().is_empty() { String::new() } else { format!("\n\nDone when: {}", it.done_when.trim()) });
             match self.gh(&t.repo, &["pr", "create", "--head", &t.branch, "--base", onto, "--title", title, "--body", &body]) {
                 Ok(out) => link_in(&out).ok_or_else(|| "GitHub opened no pull request that Cue could see".to_string()),
                 Err(e) => Err(because("The pull request couldn't be opened".into(), &e)),
@@ -120,7 +123,7 @@ impl Hub {
         let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return };
         let Some(f) = it.finish.clone().filter(|_| in_review(&it)) else { return };
         let t = it.tree.clone().unwrap_or_else(|| ItemTree { repo: f.repo.clone(), ..Default::default() });
-        let said = self.gh(&t.repo, &["pr", "view", &f.pr, "--json", "state,mergeCommit"]);
+        let said = self.gh(&t.repo, &["pr", "view", &f.pr, "--json", crate::desk::hub::landing::pr_checks::PR_FIELDS]);
         let v: Value = match said.and_then(|o| serde_json::from_str(&o).map_err(|e| e.to_string())) {
             Ok(v) => v,
             // Said only once it fails a few times in a row: one slow answer isn't news.
@@ -163,6 +166,8 @@ impl Hub {
                 self.write(|st| st.desk.run.pr_looked.remove(id));
                 self.finish_failed(&it, PR_CLOSED, "pr_closed", "");
             }
+            // Open: a failed check or a clash goes back to its holder (pr_checks.rs, #1538), else it waits as it was.
+            _ if self.pr_trouble(&it, &f, &t, &v) => {}
             _ => self.pr_wait(id, ""),
         }
     }
@@ -264,7 +269,7 @@ impl Hub {
     }
 
     /// gh run in `dir` with `args`: what it printed, or why it failed in its own words.
-    fn gh(&self, dir: &str, args: &[&str]) -> Result<String, String> {
+    pub(super) fn gh(&self, dir: &str, args: &[&str]) -> Result<String, String> {
         let fake = self.read(|st| st.desk.gh.clone());
         let program = if fake.is_empty() { gh_bin() } else { std::path::PathBuf::from(fake) };
         let mut cmd = Command::new(&program);

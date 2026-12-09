@@ -118,6 +118,22 @@ reads them as "Not as saved: …". A new quiet replacement in `of_in` gets its r
 combinations table's row `other_main_cues_install_saved_says_it_cant_run_and_lands_without_it` follows such a Desk to
 closed; `desk-setting-kept.spec.mjs` checks the window.
 
+## Landing by pull request: what it needs (#1538)
+
+Any Desk on any repository can land by pull request; nothing in it knows which project it is. What it needs, and
+doesn't check for you:
+
+- The repository's remote is on GitHub and GitHub's `gh` tool is installed and signed in on the Mac that lands. Other
+  hosts aren't supported: the pull request is opened and read through `gh`.
+- Before anything is pushed, the pull request's branch name, title and text (the item's "Done when") are checked for
+  that project's words never committed and your own names, as its commits are (`landing/pr_checks.rs`).
+- While it's in review, a check that failed on GitHub or a clash with the branch it goes into sends the item back to its
+  holder; its next DONE pushes the fix to the same open pull request.
+- GitHub's merge queue (a later step of the plan in work/github-merge-queue-plan.md) may be offered only to
+  repositories an organization owns, not a personal account's. Nothing here depends on it.
+- The tests use a fake `gh` and a local bare repository (`testing/tests/desk_pr*.rs`). Any try against real GitHub
+  uses a throwaway test repository, never a real project's.
+
 ## The screen: questions down the side (#1354)
 
 Settings (`ui/lands.js`) is one sheet: six plain questions down the side (Where does work run?, How is it checked?,

@@ -24,7 +24,7 @@ fn remote(w: &World, dir: &Path) -> (PathBuf, PathBuf) {
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\necho \"$@\" >> '{f}/args'\nif [ -f '{f}/hang' ]; then exec sleep 30; fi\ncase \"$2\" in\n  list) cat '{f}/open' 2>/dev/null || echo '[]';;\n  create) if [ -f '{f}/fail' ]; then cat '{f}/fail' >&2; exit 1; fi; echo 'https://example.test/o/r/pull/7';;\n  view) cat '{f}/state' || exit 1;;\nesac\n"
+            "#!/bin/sh\necho \"$@\" >> '{f}/args'\nif [ -f '{f}/hang' ]; then exec sleep 30; fi\ncase \"$1 $2\" in\n  'pr list') cat '{f}/open' 2>/dev/null || echo '[]';;\n  'pr create') if [ -f '{f}/fail' ]; then cat '{f}/fail' >&2; exit 1; fi; echo 'https://example.test/o/r/pull/7';;\n  'pr view') cat '{f}/state' || exit 1;;\n  'run view') cat '{f}/log' || exit 1;;\nesac\n"
         ),
     )
     .unwrap();
@@ -38,12 +38,21 @@ fn remote(w: &World, dir: &Path) -> (PathBuf, PathBuf) {
 /// An item of a project set to `lands`, its copy holding a.txt, said DONE (checked by `Checker`): (main checkout,
 /// project, item, its holder, the bare origin and the fake gh's folder; None for both without a remote).
 pub(super) fn done(w: &World, lands: Value, with_remote: bool, fail: &str) -> (PathBuf, String, String, String, Option<(PathBuf, PathBuf)>) {
+    done_never(w, lands, with_remote, fail, &[])
+}
+
+/// `done`, with `never` as the project's words never committed.
+pub(super) fn done_never(w: &World, lands: Value, with_remote: bool, fail: &str, never: &[&str]) -> (PathBuf, String, String, String, Option<(PathBuf, PathBuf)>) {
     w.hub().desk_set_installer(Arc::new(Checker::default()));
     let made = std::sync::Mutex::new(None);
     let (dir, project, id, h) = routed_with(
         w,
         |w, h, dir| {
             set(w, h, lands.clone());
+            if !never.is_empty() {
+                let project = w.snapshot().session(h)["project"].as_str().unwrap().to_string();
+                w.hub().set_setting("project.never", json!({ project: never })).unwrap();
+            }
             if with_remote {
                 let r = remote(w, dir);
                 if !fail.is_empty() {

@@ -82,13 +82,15 @@ fn hits_past(machine: &str, dir: &str, remote: &str, past: &[&str], src: &str, w
     Ok(hits_in(&log, words))
 }
 
+/// Each of `words` in `text`, any case, as the word is kept.
+pub(crate) fn found_in(text: &str, words: &[String]) -> Vec<String> {
+    let low = text.to_lowercase();
+    words.iter().filter(|w| !w.trim().is_empty() && low.contains(&w.to_lowercase())).cloned().collect()
+}
+
 /// The finds in `log` (as `hits` asks git for it), commit by commit, in the order git gave them.
 pub(crate) fn hits_in(log: &str, words: &[String]) -> Vec<Hit> {
-    let words: Vec<(String, String)> = words.iter().filter(|w| !w.trim().is_empty()).map(|w| (w.clone(), w.to_lowercase())).collect();
-    let find = |text: &str| -> Vec<String> {
-        let low = text.to_lowercase();
-        words.iter().filter(|(_, l)| low.contains(l.as_str())).map(|(w, _)| w.clone()).collect()
-    };
+    let find = |text: &str| found_in(text, words);
     let mut out = vec![];
     for rec in log.split('\0').filter(|r| !r.trim().is_empty()) {
         let mut parts = rec.splitn(4, '\u{1}');
