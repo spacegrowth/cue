@@ -264,7 +264,7 @@ function deskWaitSince(i) {
   const check = deskToCheck(i) ? (f?.step === "checked" && f.at) || deskMs(deskLatestCheck(i)?.at) : 0;
   return r?.created_ms || i.asks?.[1] || check || i.stop?.[1] || deskMs(i.updated);
 }
-/** How long item `i` has waited on you (#1543), quietly beside its number: "1m", "10m", "2h", "1d", kept current
+/** How long item `i` has waited on you (#1543), quietly in its row's bottom right corner: "1m", "10m", "2h", "1d", kept current
  *  each minute (window.js tickAges, data-waited); "" for an item that doesn't wait on you (a question, or to check). */
 const deskWaitedHtml = (i) => {
   if (deskStateOf(i) !== "you") return "";

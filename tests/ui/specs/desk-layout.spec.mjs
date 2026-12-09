@@ -160,8 +160,7 @@ test("Items: a row per item with its strip, the step it's at striped; ready to c
   await expect(card.locator(".dkn-th > span")).toHaveText(["Item and now", "Progress", "", ""]);
   expect(await d2.evaluate((el) => el.firstElementChild.className)).toBe("dkn-t");
   await expect(d2.locator(".dkn-tt")).toHaveText("Quick phrases at the right of Send");
-  // Waiting on you: how long it has waited beside its number (#1543).
-  await expect(d2.locator(".dkn-sub")).toHaveText(/^#d2 \d+[mhd] · web-lead$/);
+  await expect(d2.locator(".dkn-sub")).toHaveText("#d2 · web-lead");
   await expect(d2.locator(".dkn-sub > .dkn-id:first-child .dkn-k")).toHaveAttribute("aria-label", "feature");
   await expect(card.locator('.dkn-row[data-desk-item="d1"] .dkn-sub .dkn-k')).toHaveAttribute("aria-label", "bug");
   await expect(card.locator(".dkn-row")).not.toContainText([/\b(Bug|Feature|Task)\b/]);

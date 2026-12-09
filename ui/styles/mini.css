@@ -171,8 +171,8 @@ body.m-drag, body.m-drag * { cursor: grabbing !important; user-select: none; }
 .m-dk-2 { padding-left: 21px; font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .m-dk-2 .dk-kic { margin: 0; color: inherit; }
 .m-dk-id { font: var(--type-small)/var(--type-small-lh) var(--mono); flex: none; }
-/* How long it has waited on you (#1543): quiet, beside its number (the flex gap spaces it). */
-.m-dk-2 .dk-waited { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* How long it has waited on you (#1543): quiet, at the right end of its number's line, under the item's age. */
+.m-dk-2 .dk-waited { flex: none; margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
 .m-dk-who { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; margin-left: 4px; }
 .m-dk-who > span { overflow: hidden; text-overflow: ellipsis; }
 .m-dk-to { flex: none; }
