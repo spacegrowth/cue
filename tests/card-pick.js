@@ -7,6 +7,7 @@
 // --check prints what is wrong with the map itself (a name no test file has) and exits 1 if anything is.
 const fs = require("fs");
 const path = require("path");
+const { execFileSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "..");
 const MAP = path.join(__dirname, "card-tests.map");
@@ -69,14 +70,55 @@ function own_filters(file) {
   return out;
 }
 
-/** What to run for `files`: the plan's steps and the lines saying why. */
-function pick(files, map) {
+/** This checkout's change to `file` against where HEAD left main (scripts/card-base.sh), or null. */
+function git_diff(file) {
+  try {
+    const base = execFileSync(path.join(ROOT, "scripts/card-base.sh"), [ROOT], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    return execFileSync("git", ["-C", ROOT, "diff", "-U0", base, "--", file], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return null;
+  }
+}
+
+/** The `mod x;` lines a diff adds, or null when it changes anything else (a blank line aside). */
+function added_mods(diff) {
+  const names = [];
+  for (const line of diff.split("\n")) {
+    if (/^(diff |index |--- |\+\+\+ |@@|new file|old mode|new mode|\\ No newline)/.test(line) || /^[+-]\s*$/.test(line) || line === "") continue;
+    const m = line.match(/^\+\s*(?:pub(?:\([a-z]+\))?\s+)?mod\s+(\w+);\s*$/);
+    if (!m) return null;
+    names.push(m[1]);
+  }
+  return names;
+}
+
+/** For a mod.rs under testing/tests whose only change declares test files that changed too: their paths; else null. */
+function declares_only(file, files, diff_of) {
+  if (!file.startsWith(RUST_TESTS + "/") || !file.endsWith("/mod.rs")) return null;
+  const diff = diff_of(file);
+  const names = diff && added_mods(diff);
+  if (!names || !names.length) return null;
+  const dir = path.dirname(file);
+  const found = names.map((n) => files.find((f) => f === `${dir}/${n}.rs` || f.startsWith(`${dir}/${n}/`)));
+  return found.every(Boolean) ? found : null;
+}
+
+/** What to run for `files`: the plan's steps and the lines saying why. `opts.diff_of(file)` gives a file's diff. */
+function pick(files, map, opts = {}) {
   const wide = { rust: [], window: [] }, filters = new Map(), specs = new Map(), runs = new Map(), said = new Map();
   const say = (line, file) => said.set(line, [...(said.get(line) || []), file]);
   const told = (side) => [...said].filter(([line]) => line.startsWith(side)).map(([line, why]) => `${line} for ${why.slice(0, 2).join(", ")}${why.length > 2 ? ` (and ${why.length - 2} more)` : ""}`);
   let rust = false, window = false, node = false;
   const add = (to, key, file) => to.set(key, [...(to.get(key) || []), file]);
+  const diff_of = opts.diff_of || git_diff;
   for (const file of files) {
+    // A test folder's mod.rs that only declares the new test files changed beside it: those run themselves (#1549).
+    const declared = declares_only(file, files, diff_of);
+    if (declared) {
+      rust = true;
+      say(`rust: only declares the new ${declared.map((f) => path.basename(f)).join(", ")}`, file);
+      continue;
+    }
     const rules = map.rules.filter((r) => r.match.test(r.by_name ? path.basename(file) : file));
     let covered = false;
     for (const r of rules) {
@@ -89,9 +131,11 @@ function pick(files, map) {
         const spec = file.startsWith(SPECS + "/") && file.endsWith(".spec.mjs");
         const there = fs.existsSync(path.join(ROOT, file));
         if (spec && there) (add(specs, path.basename(file), file), (window = covered = true), say(`window: ${path.basename(file)} itself, changed`, file));
-        else if (!spec && there && fs.readFileSync(path.join(ROOT, file), "utf8").includes("#[test]")) {
-          const name = path.basename(file, ".rs");
-          add(filters, `testing::tests::${name}::`, file);
+        else if (!spec && there && file.startsWith(RUST_TESTS + "/") && fs.readFileSync(path.join(ROOT, file), "utf8").includes("#[test]")) {
+          const mods = file.slice(RUST_TESTS.length + 1, -3).split("/");
+          if (mods.length > 1 && mods[mods.length - 1] === "mod") mods.pop();
+          const name = mods.join("/");
+          add(filters, `testing::tests::${mods.join("::")}::`, file);
           rust = covered = true;
           say(`rust: ${name} itself, changed`, file);
         }
@@ -151,4 +195,4 @@ if (require.main === module) {
   if (out) fs.writeFileSync(out, plan.join("\n") + (plan.length ? "\n" : ""));
 }
 
-module.exports = { read_map, pick, own_filters };
+module.exports = { read_map, pick, own_filters, added_mods };

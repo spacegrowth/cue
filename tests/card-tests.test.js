@@ -78,6 +78,28 @@ assert.ok(fs.readFileSync(path.join(ROOT, "tests/run.sh"), "utf8").includes('dif
   assert.deepStrictEqual(specs_of(listed("tests/ui/specs/mini.spec.mjs")).sort(), ["fits.spec.mjs", "mini.spec.mjs"]);
 }
 
+// A new test file runs only itself: the mod.rs line declaring it isn't shared ground (#1549). Anything else in that
+// mod.rs, or a declared file that didn't change with it, still runs everything.
+{
+  const map = read_map();
+  const filters = (p) => p.plan.filter((s) => s.startsWith("rust-filter ")).map((s) => s.slice(12));
+  const top = `${RUST}/mod.rs`, fresh = `${RUST}/desk_pr.rs`, sub = `${RUST}/loops/runs.rs`;
+  const diff = (...lines) => () => ["diff --git a/x b/x", "--- a/x", "+++ b/x", "@@ -3,0 +4,2 @@", ...lines].join("\n");
+  const narrow = pick([top, fresh], map, { diff_of: diff("+mod desk_pr;") });
+  assert.ok(!narrow.plan.includes("rust-wide"), narrow.lines.join("; "));
+  assert.deepStrictEqual(filters(narrow), ["testing::tests::desk_pr::"], narrow.lines.join("; "));
+  // A sub-folder's test file and its mod.rs: the same, by its module path.
+  const nested = pick([`${RUST}/loops/mod.rs`, sub], map, { diff_of: diff("+pub(crate) mod runs;", "+") });
+  assert.deepStrictEqual(nested.plan, ["rust", "rust-filter testing::tests::loops::runs::"], nested.lines.join("; "));
+  // Wide: mod.rs declares a file that isn't among the changed ones, changes more than mod lines, or has no diff.
+  assert.ok(pick([top, fresh], map, { diff_of: diff("+mod desk_unknown_new;") }).plan.includes("rust-wide"));
+  assert.ok(pick([top, fresh], map, { diff_of: diff("+mod desk_pr;", "+use super::*;") }).plan.includes("rust-wide"));
+  assert.ok(pick([top, fresh], map, { diff_of: diff("-mod desk_pr;") }).plan.includes("rust-wide"));
+  assert.ok(pick([top, fresh], map, { diff_of: () => null }).plan.includes("rust-wide"));
+  // An unknown file beside a new test still makes the card wide.
+  assert.ok(pick([top, fresh, "src-tauri/src/some_new_thing.rs"], map, { diff_of: diff("+mod desk_pr;") }).plan.includes("rust-wide"));
+}
+
 // Shared ground: a wide card, the full suite for that side only, with the switch the runner's guard asks for.
 {
   const r = listed("src-tauri/src/hub/mod.rs");

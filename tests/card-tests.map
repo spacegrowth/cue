@@ -79,7 +79,8 @@ ui/styles/chat.css                   wide-window
 ui/styles/messages.css               wide-window
 
 # ---- tests that changed run themselves
-src-tauri/src/testing/tests/*.rs     self
+# (a test folder's mod.rs that only adds `mod x;` for test files changed with it isn't shared ground: card-pick.js)
+src-tauri/src/testing/tests/**.rs    self
 tests/ui/specs/*.spec.mjs            self
 tests/*.test.js                      node
 tests/fixtures/html_escape_known.json  node
