@@ -160,10 +160,30 @@ queue (`landing/pr_queue.rs`):
   to the merge when it can be).
 - Taken out of the queue while still open (its tests on top of main failed there, or someone took it out): back to its
   holder; its next DONE pushes the fix to the same pull request, which joins again.
-- Not built yet: the plan's step 5 (items on another machine) and a try on a real repository with a merge queue (step 6):
-  the fake `gh` can't show how GitHub really answers when an entry is dropped.
+- Not built yet: a try on a real repository with a merge queue (the plan's step 6): the fake `gh` can't show how GitHub
+  really answers when an entry is dropped.
 - The tests use a fake `gh` and a local bare repository (`testing/tests/desk_pr*.rs`). Any try against real GitHub
   uses a throwaway test repository, never a real project's.
+
+## Items on another machine, by pull request or the merge queue (#1542)
+
+An item whose session works on another machine, in a Desk that lands by pull request or through the merge queue
+(`landing/remote_pr.rs`):
+
+- Its holder there makes `desk/<id>` from the remote's main, fetched there. Nothing is sent to that machine from this
+  Mac first (no `refs/cue/landed/…`), whichever machine the Desk lands on.
+- At DONE the steps of any remote item run first (`remote_item.rs`: the machine answers, everything is committed on its
+  branch, its own commits are word-checked there). Then its pull request's branch name, title and text are checked;
+  its branch is pushed from that machine to the remote it was made from; and its pull request is opened from this Mac
+  with `gh … --repo <host>/<owner>/<name>`. That name is read from the address the remote has there, as written
+  (`remote.<name>.url`), so this Mac needs no copy of the project. A remote that names no repository (a folder) stops
+  the item and says why.
+- Nothing is fetched, copied or landed here. Then it's in review like any pull-request item, and through the merge
+  queue it joins the queue. A failed check, a clash or the queue dropping it goes back to the session on the machine.
+  Its next DONE pushes the fix to the same pull request.
+- Merged: with the project's folder on this Mac, as by pull request (brought up to the merge, steps after landing for
+  "A pull request"; done at once for the merge queue). With no folder here, done at once.
+- While its pull request is open, a quiet machine isn't asked about: the item doesn't need it until it comes back.
 
 ## The screen: questions down the side (#1354)
 

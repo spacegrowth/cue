@@ -216,8 +216,15 @@ impl Hub {
         for (id, project, machine, folder, to) in asked {
             let repo = self.read(|st| st.desk.item(&id).and_then(|i| i.in_repo.clone()));
             let Some((onto, remote, at)) = self.remote_branch_for(&project, repo.as_ref()) else { continue };
-            // On the landing machine its main line is right there; anywhere else, the landing machine's main as sent.
-            let base = if machine == at { onto.clone() } else { crate::desk::hub::landing::lands_on::landed_ref(&onto) };
+            // On the landing machine its main line is right there; anywhere else, the landing machine's main as sent. By
+            // pull request (#1542): the remote's main, fetched there; nothing is sent from here.
+            let base = if self.remote_by_pr(&project, repo.as_ref(), None) {
+                String::new()
+            } else if machine == at {
+                onto.clone()
+            } else {
+                crate::desk::hub::landing::lands_on::landed_ref(&onto)
+            };
             let r = RemoteWork { machine: machine.clone(), folder: folder.clone(), branch: format!("desk/{id}"), remote: remote.clone(), onto: onto.clone(), base, ..Default::default() };
             // Moved from a machine that pushed its work (#598): it starts from that, taken off the item.
             let set = self.write(|st| {
@@ -265,23 +272,36 @@ impl Hub {
     }
 
     /// `remote_branch_for` for item `id` that said DONE: how it lands and on which machine, as its answer says (#1334).
+    /// A Desk that lands by pull request (#1542, remote_pr.rs) gives a branch too, pushed from the machine at DONE: its
+    /// remote is the one its main line is pushed to, read where the Desk's folder is.
     fn remote_branch_by(&self, project: &str, repo: Option<&crate::desk::InRepo>, id: Option<&str>) -> Option<(String, String, String)> {
+        let (p, l) = self.remote_lands(project, repo, id)?;
+        if l.how == "owner" {
+            return None;
+        }
+        let remote = if p.machine.is_empty() || crate::desk::lands::by_pr(l.how) { remote_of(&p.machine, &p.folder, &p.onto).unwrap_or_default() } else { String::new() };
+        Some((p.onto, remote, p.machine))
+    }
+
+    /// Where Desk `project`'s items land and how (item `id`'s answer, when it said DONE).
+    pub(super) fn remote_lands(&self, project: &str, repo: Option<&crate::desk::InRepo>, id: Option<&str>) -> Option<(crate::desk::hub::landing::lands_on::Place, crate::desk::lands::Lands)> {
         let p = match (id, repo) {
             (Some(id), None) => self.item_landing_place(id, project).ok()?,
             _ => self.landing_place_for(project, repo).ok()?,
         };
-        let here = p.machine.is_empty();
         let lands_project = repo.map_or(project, |r| r.project.as_str());
-        let folder = if here { p.folder.as_str() } else { "" };
+        let folder = if p.machine.is_empty() { p.folder.as_str() } else { "" };
         let l = match id {
             Some(id) => self.item_landing(id, lands_project, folder, ""),
             None => crate::desk::hub::answer::desk_lands(lands_project, folder),
         };
-        if l.how == "owner" || crate::desk::lands::by_pr(l.how) {
-            return None;
-        }
-        let remote = if here { remote_of("", &p.folder, &p.onto).unwrap_or_default() } else { String::new() };
-        Some((p.onto, remote, p.machine))
+        Some((p, l))
+    }
+
+    /// Whether Desk `project`'s items (item `id`'s, when it said DONE) land by pull request (#1542): one on another
+    /// machine is pushed from there and its pull request opened from here (remote_pr.rs), never landed here.
+    pub(crate) fn remote_by_pr(&self, project: &str, repo: Option<&crate::desk::InRepo>, id: Option<&str>) -> bool {
+        self.remote_lands(project, repo, id).is_some_and(|(_, l)| crate::desk::lands::by_pr(l.how))
     }
 
     /// The folder a new session for item `id` starts in on a machine (#679): a copy of its own in the Desk's clone
@@ -299,7 +319,8 @@ impl Hub {
         // Routed to another repository (#1182): its clone there, from that repository's main here.
         let repo = self.read(|st| st.desk.item(id).and_then(|i| i.in_repo.clone()));
         // The Desk lands it (#1020): the copy is cut from the landing machine's main, sent there first over Cue's link.
-        if let Some((onto, _, at)) = self.remote_branch_for(project, repo.as_ref()) {
+        // By pull request (#1542): from the remote's main, below.
+        if let Some((onto, _, at)) = self.remote_branch_for(project, repo.as_ref()).filter(|_| !self.remote_by_pr(project, repo.as_ref(), None)) {
             let there = remote_of(machine, folder, &onto).unwrap_or_default();
             let from = if machine == at {
                 onto.clone()
@@ -385,6 +406,11 @@ impl Hub {
         self.remote_set(id, |r| r.tried_at = now);
         let Some((there, range)) = self.remote_ready(&it, &r) else { return true };
         if !self.remote_clean(&it, &r, &there, &range) {
+            return true;
+        }
+        // A Desk that lands by pull request (#1542): pushed from there and its pull request opened, never landed here.
+        if self.remote_by_pr(&it.project, it.in_repo.as_ref(), Some(id)) {
+            self.remote_pr(&it, &r, &there);
             return true;
         }
         // A Desk that lands on another machine (#1020): landed there, not here.
@@ -598,7 +624,7 @@ impl Hub {
     }
 
     /// `f` done to item `id`'s remote work, saved.
-    fn remote_set(&self, id: &str, f: impl FnOnce(&mut RemoteWork)) {
+    pub(super) fn remote_set(&self, id: &str, f: impl FnOnce(&mut RemoteWork)) {
         let it = self.desk_saving(|| {
             let it = self.write(|st| {
                 let i = st.desk.item_mut(id)?;
@@ -613,7 +639,7 @@ impl Hub {
     }
 
     /// Item `id`'s DONE waits on `why` (said on it), tried again by the tick a minute on.
-    fn remote_wait(&self, id: &str, why: &str) {
+    pub(super) fn remote_wait(&self, id: &str, why: &str) {
         let why = why.to_string();
         let w = why.clone();
         self.remote_set(id, |r| r.wait = w);
@@ -622,7 +648,7 @@ impl Hub {
 
     /// Item `it` back to its holder on the machine with `question`, at work again: its next DONE goes at once. Its
     /// machine is brought up to its Desk's latest main as the message goes (core/desk.rs `desk_send_out`).
-    fn remote_back(&self, it: &DeskItem, question: &str) {
+    pub(super) fn remote_back(&self, it: &DeskItem, question: &str) {
         self.remote_set(&it.id, |r| (r.wait, r.fails) = (String::new(), 0));
         self.finish_back(it, question, "remote", "", true);
     }
@@ -658,7 +684,7 @@ impl Hub {
 
     /// Item `id`'s DONE stopped on `why`, which a minute won't mend by itself (a push refused, a fetch here failing):
     /// tried again by the tick, and after `STUCK_AFTER` tries in a row it stops and asks you.
-    fn remote_stuck(&self, id: &str, why: &str) {
+    pub(super) fn remote_stuck(&self, id: &str, why: &str) {
         let fails = self.write(|st| st.desk.item_mut(id).and_then(|i| i.remote.as_mut()).map(|r| r.fails + 1)).unwrap_or(0);
         if fails < STUCK_AFTER {
             self.remote_set(id, |r| r.fails = fails);
@@ -733,6 +759,8 @@ impl Hub {
                 .items
                 .iter()
                 .filter(|i| matches!(i.state.as_str(), "working" | "finishing"))
+                // Its pull request open on GitHub (#1542): its machine isn't needed until it comes back.
+                .filter(|i| !i.finish.as_ref().is_some_and(|f| f.step == "review"))
                 .filter_map(|i| {
                     let r = i.remote.as_ref()?;
                     let since = crate::hub::machine_quiet_since(st, &r.machine);

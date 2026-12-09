@@ -242,7 +242,9 @@ exit 0"#,
     pub(crate) fn desk_sync_then_send(&self, held: (String, String, String, String, String, String)) {
         let (id, desk, machine, folder, to, text) = held;
         let repo = self.read(|st| st.desk.item(&id).and_then(|i| i.in_repo.clone()));
-        let text = match self.sync_to(&desk, repo.as_ref(), &machine, &folder) {
+        // By pull request (#1542): it starts from the remote's main, fetched there; nothing is sent from here.
+        let synced = if self.remote_by_pr(&desk, repo.as_ref(), None) { Ok(None) } else { self.sync_to(&desk, repo.as_ref(), &machine, &folder) };
+        let text = match synced {
             Ok(_) => text,
             Err(e) => format!("{text}\nNote: this item may start from older work. {e}, so Cue tries again before it lands."),
         };

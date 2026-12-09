@@ -208,13 +208,14 @@ src-tauri/src/desk/hub/landing/named_copy.rs   rust desk_named_copy desk_copies 
 src-tauri/src/desk/hub/landing/steps_queue.rs  rust desk_steps_queue desk_combos
 src-tauri/src/desk/hub/landing/other_repo.rs   rust desk_other_repo
 src-tauri/src/desk/hub/landing/own_work.rs     rust desk_own_work
-src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr desk_push_passed desk_pr_queue desk_pr_trouble
+src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr desk_push_passed desk_pr_queue desk_pr_trouble desk_remote_pr
 src-tauri/src/desk/hub/landing/pr_line.rs      rust desk_pr desk_pr_trouble desk_branch desk_pr_queue
-src-tauri/src/desk/hub/landing/pr_queue.rs     rust desk_pr_queue desk_pr desk_pr_trouble
+src-tauri/src/desk/hub/landing/pr_queue.rs     rust desk_pr_queue desk_pr desk_pr_trouble desk_remote_pr
 src-tauri/src/desk/hub/landing/item_branch.rs  rust desk_lands desk_push_passed desk_pr @copies
 src-tauri/src/desk/hub/landing/trees_testing.rs rust @copies
 src-tauri/src/desk/hub/landing/try_first.rs    rust desk_check_first desk_combos desk_try_matrix desk_try_preview
-src-tauri/src/desk/hub/landing/remote_item.rs  rust desk_remote
+src-tauri/src/desk/hub/landing/remote_item.rs  rust desk_remote desk_remote_pr
+src-tauri/src/desk/hub/landing/remote_pr.rs    rust desk_remote_pr desk_remote
 src-tauri/src/desk/hub/landing/remote_setup.rs rust desk_remote
 
 # a turn: who gets an item, and in what order (act.rs, heard.rs, said.rs and mod.rs have no line: wide)

@@ -160,7 +160,10 @@ impl Hub {
         }
         let oid = v.pointer("/mergeCommit/oid").and_then(Value::as_str).unwrap_or("").to_string();
         let base = if f.base.is_empty() { crate::desk::hub::landing::main_line::main_ref(&f.repo).unwrap_or_default() } else { f.base.clone() };
-        self.pr_bring_up(&f.repo, &base, &oid);
+        // No folder of the project here (an item on another machine, #1542): nothing here to bring up.
+        if !f.repo.is_empty() {
+            self.pr_bring_up(&f.repo, &base, &oid);
+        }
         self.write(|st| st.desk.run.pr_looked.remove(id));
         match it.tree.clone() {
             Some(t) => {
@@ -175,9 +178,10 @@ impl Hub {
                 });
                 let _ = self.desk_trees_free(&t.repo);
             }
-            None => queue_branch_gone(&f.repo, id, &f.commit),
+            None if !f.repo.is_empty() && it.remote.is_none() => queue_branch_gone(&f.repo, id, &f.commit),
+            None => {}
         }
-        let short = git("", &f.repo, &[], &["rev-parse", "--short", &oid]).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| oid.chars().take(7).collect());
+        let short = (!f.repo.is_empty()).then(|| git("", &f.repo, &[], &["rev-parse", "--short", &oid])).flatten().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| oid.chars().take(7).collect());
         if !short.is_empty() {
             self.save_made(id, &[(f.repo.clone(), short)]);
         }

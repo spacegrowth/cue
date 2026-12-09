@@ -87,7 +87,7 @@ impl Hub {
         self.write(|st| st.desk.run.pr_looked.remove(&it.id));
         match trouble {
             Trouble::Clash => {
-                let remote = remote_of("", &t.repo, &base).unwrap_or_else(|| "origin".into());
+                let remote = (!t.repo.is_empty()).then(|| remote_of("", &t.repo, &base)).flatten().unwrap_or_else(|| "origin".into());
                 let at = if t.path.is_empty() { String::new() } else { format!(" in {}", t.path) };
                 let q = format!(
                     "Its pull request clashes with {base} on GitHub ({}):{at} fetch {base} from {remote}, merge {remote}/{base} into {}, settle the clash there, and say DONE again; its pull request stays open and gets the fix",

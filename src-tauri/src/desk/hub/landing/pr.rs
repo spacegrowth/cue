@@ -64,7 +64,7 @@ impl Hub {
             // Nothing goes out before the check of every commit the remote doesn't have yet (push_check.rs), and of
             // what the pull request says besides (its branch's name, title and text, #1538).
             let project = self.read(|st| it.in_repo.as_ref().map_or_else(|| st.desk.project_of(&it.project).to_string(), |r| r.project.clone()));
-            let body = format!("Desk item #{}.{}", it.id, if it.done_when.trim().is_empty() { String::new() } else { format!("\n\nDone when: {}", it.done_when.trim()) });
+            let body = pr_body(it);
             crate::desk::hub::landing::pr_checks::pr_text_allowed(&project, &t.branch, title, &body)?;
             crate::desk::hub::landing::push_check::push_allowed("", &t.repo, &project, &remote, squash).map_err(|e| format!("{e}. So no pull request was opened"))?;
             self.net_git(&t.repo, &["push", "-q", &remote, &format!("+{squash}:refs/heads/{}", t.branch)])
@@ -126,7 +126,8 @@ impl Hub {
     pub(crate) fn desk_pr_look(&self, id: &str) {
         let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return };
         let Some(f) = it.finish.clone().filter(|_| in_review(&it)) else { return };
-        let t = it.tree.clone().unwrap_or_else(|| ItemTree { repo: f.repo.clone(), ..Default::default() });
+        // Worked on another machine (#1542): no copy here, its branch there.
+        let t = it.tree.clone().unwrap_or_else(|| ItemTree { repo: f.repo.clone(), branch: it.remote.as_ref().map(|r| r.branch.clone()).unwrap_or_default(), ..Default::default() });
         let said = self.gh(&t.repo, &["pr", "view", &f.pr, "--json", crate::desk::hub::landing::pr_checks::PR_FIELDS]);
         let v: Value = match said.and_then(|o| serde_json::from_str(&o).map_err(|e| e.to_string())) {
             Ok(v) => v,
@@ -145,8 +146,8 @@ impl Hub {
         };
         self.write(|st| st.desk.run.pr_misses.remove(id));
         match v["state"].as_str().unwrap_or("") {
-            // Through GitHub's merge queue (#1541): done at the merge, never waiting on this Mac's folder (pr_queue.rs).
-            "MERGED" if !f.queue.is_empty() && !t.in_place => self.queue_merged(&it, &f, &v),
+            // Through GitHub's merge queue (#1541), or no folder here (on another machine, #1542): done at the merge.
+            "MERGED" if (!f.queue.is_empty() || t.repo.is_empty()) && !t.in_place => self.queue_merged(&it, &f, &v),
             "MERGED" => {
                 // Its session mid-turn in its copy (#1369): finished once that turn ends, its copy never taken mid-edit.
                 if !t.path.is_empty() && self.desk_copy_in_use(id) {
@@ -299,6 +300,8 @@ impl Hub {
         let fake = self.read(|st| st.desk.gh.clone());
         let program = if fake.is_empty() { gh_bin() } else { std::path::PathBuf::from(fake) };
         let mut cmd = Command::new(&program);
+        // No folder of the project here (an item on another machine, #1542, names its repository): none of any project.
+        let dir = if dir.is_empty() { std::env::temp_dir() } else { std::path::PathBuf::from(dir) };
         cmd.args(args).current_dir(dir).env("NO_COLOR", "1");
         let out = self.net_run(&mut cmd).map_err(|e| if e.contains("No such file") { "GitHub's gh tool isn't installed on this Mac".to_string() } else { e })?;
         let said = |b: &[u8]| String::from_utf8_lossy(b).trim().to_string();
@@ -358,8 +361,13 @@ fn in_review(i: &DeskItem) -> bool {
     i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "review" && !f.pr.is_empty())
 }
 
+/// What item `it`'s pull request says: its number, and its "Done when".
+pub(crate) fn pr_body(it: &DeskItem) -> String {
+    format!("Desk item #{}.{}", it.id, if it.done_when.trim().is_empty() { String::new() } else { format!("\n\nDone when: {}", it.done_when.trim()) })
+}
+
 /// The first web link in `text`.
-fn link_in(text: &str) -> Option<String> {
+pub(crate) fn link_in(text: &str) -> Option<String> {
     text.split_whitespace().find(|w| w.starts_with("https://") || w.starts_with("http://")).map(|w| w.trim_end_matches(['.', ',', ')']).to_string())
 }
 

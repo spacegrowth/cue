@@ -32,6 +32,7 @@ pub(crate) mod named_copy;
 pub(crate) mod item_branch;
 pub(crate) mod other_repo;
 pub(crate) mod remote_item;
+pub(crate) mod remote_pr;
 pub(crate) mod remote_place;
 pub(crate) mod remote_setup;
 pub(crate) mod lands_on;

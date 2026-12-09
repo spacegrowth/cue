@@ -19,6 +19,13 @@ pub(super) fn remote(w: &World, dir: &Path) -> (PathBuf, PathBuf) {
     git(&at, &["init", "-q", "--bare", "-b", "main", &bare.to_string_lossy()]);
     git(dir, &["remote", "add", "origin", &bare.to_string_lossy()]);
     git(dir, &["push", "-q", "origin", "main"]);
+    fake_gh(w, &fake);
+    (bare, fake)
+}
+
+/// The fake gh in folder `fake`, set as the Desk's: it keeps its arguments in `args` and answers from the files there.
+pub(super) fn fake_gh(w: &World, fake: &Path) {
+    std::fs::create_dir_all(fake).unwrap();
     let script = fake.join("gh");
     let f = fake.to_string_lossy();
     std::fs::write(
@@ -32,7 +39,6 @@ pub(super) fn remote(w: &World, dir: &Path) -> (PathBuf, PathBuf) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     w.hub().desk_set_gh(&script.to_string_lossy());
-    (bare, fake)
 }
 
 /// An item of a project set to `lands`, its copy holding a.txt, said DONE (checked by `Checker`): (main checkout,
