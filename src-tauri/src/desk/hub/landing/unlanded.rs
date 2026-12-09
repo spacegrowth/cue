@@ -334,7 +334,7 @@ impl Hub {
         let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return 0 };
         let keep: Vec<String> = self.read(|st| st.desk.kept.iter().filter(|k| k.id == id).map(|k| k.branch.clone()).collect());
         let lines = item_lines(&it);
-        let n: usize = self.item_repos(&it).iter().filter(|r| crate::desk::hub::answer::lands_for(&it, r).how != "pr").map(|r| unlanded_in(r, id, &keep, &lines)).sum();
+        let n: usize = self.item_repos(&it).iter().filter(|r| !crate::desk::lands::by_pr(crate::desk::hub::answer::lands_for(&it, r).how)).map(|r| unlanded_in(r, id, &keep, &lines)).sum();
         let was = it.finish.as_ref().map(|f| f.unlanded);
         if was.is_some_and(|w| w != n) {
             let saved = self.desk_saving(|| {

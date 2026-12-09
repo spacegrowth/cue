@@ -417,6 +417,12 @@ pub(crate) fn run_steps_env(dir: &str, steps: &[String], seen: &dyn Fn(&str), en
     Ok(())
 }
 
+/// Whether how-it-lands choice `how` opens a pull request per item: "A pull request", or "GitHub's merge queue" (a pull
+/// request that joins the queue, #1541).
+pub fn by_pr(how: &str) -> bool {
+    matches!(how, "pr" | "merge_queue")
+}
+
 /// Whether choice `key` of part `part` can be picked in `place`: Err says why not, in plain words.
 pub fn allowed(part: &str, key: &str, place: Place) -> Result<&'static str, &'static str> {
     let ch = PARTS.iter().find(|p| p.key == part).and_then(|p| p.choices.iter().find(|c| c.key == key)).ok_or("not a choice")?;
@@ -424,7 +430,7 @@ pub fn allowed(part: &str, key: &str, place: Place) -> Result<&'static str, &'st
         return Err(NOT_YET);
     }
     match (part, key, place) {
-        ("where", "copy" | "branch", Place::NoRepo) | ("how", "squash" | "merge" | "pr", Place::NoRepo) => Err("needs a git repository"),
+        ("where", "copy" | "branch", Place::NoRepo) | ("how", "squash" | "merge" | "pr" | "merge_queue", Place::NoRepo) => Err("needs a git repository"),
         _ => Ok(ch.key),
     }
 }
@@ -515,8 +521,17 @@ pub(super) fn settle_ways(l: &mut Lands, place: Place) {
     }
     // A pull request: its branch is the item's own (a copy's, or one in the project's own folder, #1540), so there's
     // none in the shared folder.
-    if l.how == "pr" && l.at == "shared" {
+    if by_pr(l.how) && l.at == "shared" {
         l.how = defaults(place).how;
+    }
+    // GitHub's merge queue (#1541): GitHub tests and merges it, so nothing runs on this Mac after it, and no check runs
+    // here before it either, but Cue's own at DONE on its own source (code_first.rs); lands_kept.rs says so. Their steps
+    // stay as saved (Settings shows them, and they run again once you pick another way), an item's answer has none.
+    if l.how == "merge_queue" {
+        l.after = "nothing";
+        if place != Place::Cue {
+            l.check = "none";
+        }
     }
 }
 
@@ -636,7 +651,8 @@ fn check_in(c: &Value, project: &str, place: Place) -> Check {
     let picked_none = stored(c, project).and_then(|s| s.get("check")).and_then(Value::as_str) == Some("none");
     match l.check {
         "command" => Check::Steps(l.check_steps),
-        "none" if picked_none => Check::Off,
+        // GitHub's merge queue (#1541): GitHub tests it, nothing does here (settle_ways).
+        "none" if picked_none || l.how == "merge_queue" => Check::Off,
         _ => Check::Repo,
     }
 }
@@ -809,7 +825,7 @@ fn refused_pairs(out: &Map<String, Value>) -> Result<(), String> {
     if out.get("how").and_then(Value::as_str) == Some("owner") && out.get("where").and_then(Value::as_str).is_some_and(|w| w != "shared") {
         return Err("You commit works only in the shared folder".into());
     }
-    if out.get("how").and_then(Value::as_str) == Some("pr") && out.get("where").and_then(Value::as_str) == Some("shared") {
+    if out.get("how").and_then(Value::as_str).is_some_and(by_pr) && out.get("where").and_then(Value::as_str) == Some("shared") {
         return Err("A pull request needs each item in its own copy or on a branch".into());
     }
     if out.get("how").and_then(Value::as_str) == Some("merge") && out.get("where").and_then(Value::as_str) == Some("shared") {

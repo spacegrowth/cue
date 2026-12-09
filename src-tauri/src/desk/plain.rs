@@ -95,7 +95,7 @@ pub fn deploys(l: &Lands) -> bool {
 /// How far finished work goes beyond this Mac: 0 nowhere, 1 to GitHub once you say yes, 2 to GitHub on its own (a
 /// push right away or once its steps pass, or a pull request).
 pub fn github(l: &Lands) -> u8 {
-    if l.how == "pr" || matches!(l.push, "after" | "passed") {
+    if super::lands::by_pr(l.how) || matches!(l.push, "after" | "passed") {
         2
     } else if l.push == "ask" && l.how != "owner" {
         1
@@ -118,7 +118,7 @@ fn steps_run(l: &Lands, onto: &str) -> bool {
 
 /// Whether steps after landing are set but don't run, as work goes onto another branch (`onto`).
 fn steps_skipped(l: &Lands, onto: &str) -> bool {
-    l.after == "command" && !onto.is_empty() && l.how != "pr" && l.how != "owner" && !l.after_steps.is_empty()
+    l.after == "command" && !onto.is_empty() && !super::lands::by_pr(l.how) && l.how != "owner" && !l.after_steps.is_empty()
 }
 
 /// What follows the item going in, after landing's steps: ", then runs tidy and docs, deploys, and builds and installs
@@ -158,13 +158,14 @@ pub fn goes_line(l: &Lands, onto: &str) -> String {
     let into = if onto.is_empty() { "into the project".to_string() } else { format!("into the project's {onto} branch") };
     let base = match l.how {
         "pr" => "Then to GitHub as a pull request".to_string(),
+        "merge_queue" => "Then to GitHub's merge queue as a pull request".to_string(),
         "owner" => "Then it waits for you to commit it".to_string(),
         _ => format!("Then {into}"),
     };
     let then = then_words(l, onto);
     // On another branch that branch is pushed (#1457); nothing runs after it there, so once its steps pass is at once.
     let github = match (l.how, l.push) {
-        ("pr", _) => String::new(),
+        ("pr" | "merge_queue", _) => String::new(),
         ("owner", _) => " Nothing goes to GitHub.".into(),
         (_, "after") => ", and to GitHub.".into(),
         (_, "passed") if !onto.is_empty() => ", and to GitHub.".into(),
@@ -231,6 +232,7 @@ pub fn card(l: &Lands, onto: &str, asks: &[&str], here: &str, model: &str, machi
     let into = if onto.is_empty() { format!("Added to your project{place}") } else { format!("Added to the {onto} branch{place}") };
     let mut done = match l.how {
         "pr" => "A pull request on GitHub".to_string(),
+        "merge_queue" => "A pull request in GitHub's merge queue".to_string(),
         "owner" => format!("Waits in your project{place} for you to commit"),
         _ => into,
     };
@@ -243,7 +245,7 @@ pub fn card(l: &Lands, onto: &str, asks: &[&str], here: &str, model: &str, machi
     // On another branch, that branch is what's sent (#1457).
     let of = if onto.is_empty() { String::new() } else { format!(", {onto}") };
     let push = match (l.how, l.push) {
-        ("pr", _) => "Each item, as a pull request".into(),
+        ("pr" | "merge_queue", _) => "Each item, as a pull request".into(),
         ("owner", _) => "Never, you push it yourself".into(),
         (_, "after") => format!("Right away{of}"),
         (_, "passed") if !onto.is_empty() => format!("Right away{of}"),
@@ -302,6 +304,7 @@ fn done_answer(l: &Lands, onto: &str, here: &str) -> String {
     let into = if onto.is_empty() { "your project".to_string() } else { format!("your project's {onto} branch") };
     match l.how {
         "pr" => "It goes to GitHub as a pull request, and counts as done once that's merged.".into(),
+        "merge_queue" => "It goes to GitHub as a pull request and joins GitHub's merge queue. It counts as done once it merges; nothing runs on this Mac after it.".into(),
         "owner" => format!("Its changes wait in your project{here}, for you to look over and commit."),
         _ => format!("Its changes are added to {into}{here}.{} You check it under Waiting on you.", then_sentence(l, onto)),
     }
@@ -312,7 +315,7 @@ fn done_answer(l: &Lands, onto: &str, here: &str) -> String {
 fn push_answer(l: &Lands, onto: &str) -> String {
     let branch = if onto.is_empty() { String::new() } else { format!(" The {onto} branch is what's sent.") };
     match (l.how, l.push) {
-        ("pr", _) => "Each item, as a pull request.".into(),
+        ("pr" | "merge_queue", _) => "Each item, as a pull request.".into(),
         ("owner", _) => "Never. You commit and push it yourself.".into(),
         (_, "after") => format!("Right away, as soon as an item is in.{branch}"),
         (_, "passed") if !onto.is_empty() => format!("Right away, as soon as an item is in: nothing runs after it on {onto}.{branch}"),

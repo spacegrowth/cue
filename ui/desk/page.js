@@ -762,7 +762,7 @@ function deskWaitsOn(i) {
   // In review: its pull request, and a way to it. It lands once that's merged; closed unmerged, it goes back.
   if (f?.step === "review" && f.pr) {
     const sub = f.wait || deskSince(f.at);
-    return box(`A review of its pull request · <a href="#" data-href="${esc(f.pr)}">${esc(f.pr.replace(/^https?:\/\//, ""))}</a>`, sub,
+    return box(`${f.queue ? "Its pull request, through GitHub's merge queue" : "A review of its pull request"} · <a href="#" data-href="${esc(f.pr)}">${esc(f.pr.replace(/^https?:\/\//, ""))}</a>`, sub,
       `<div class="dk-acts"><a class="btn small primary" href="#" data-href="${esc(f.pr)}">Open the PR</a></div>`);
   }
   if (!f?.question) return "";

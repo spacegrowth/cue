@@ -378,7 +378,7 @@ impl Hub {
         let project = self.read(|st| st.desk.project_of(&it.project).to_string());
         for repo in self.item_repos(&it) {
             let cue = self.addon_cue(&it, &repo);
-            if cue.is_empty() || crate::desk::hub::answer::lands_for(&it, &repo).how == "pr" {
+            if cue.is_empty() || crate::desk::lands::by_pr(crate::desk::hub::answer::lands_for(&it, &repo).how) {
                 continue;
             }
             let left = left_off(&repo, &it, &keep);

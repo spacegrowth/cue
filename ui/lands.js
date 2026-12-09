@@ -418,9 +418,10 @@ function ldfPick(m, part, key) {
   if (part === "how" && s.how === "owner") s.where = "shared";
   if (part === "where" && s.where !== "shared" && s.how === "owner") s.how = "squash";
   // A pull request is opened from an item's own branch (a copy's, or one in the project's folder), so it has none in
-  // the shared folder.
-  if (part === "how" && s.how === "pr" && s.where === "shared") s.where = "copy";
-  if (part === "where" && s.where === "shared" && s.how === "pr") s.how = "squash";
+  // the shared folder. GitHub's merge queue is a pull request too (#1541).
+  const byPr = s.how === "pr" || s.how === "merge_queue";
+  if (part === "how" && byPr && s.where === "shared") s.where = "copy";
+  if (part === "where" && s.where === "shared" && byPr) s.how = "squash";
   // Merge keeps an item's own commits, so it needs a branch of its own: an own copy, or a branch.
   if (part === "how" && s.how === "merge" && s.where === "shared") s.where = "copy";
   if (part === "where" && s.where === "shared" && s.how === "merge") s.how = "squash";
@@ -614,13 +615,13 @@ function landsUndoHtml() {
 }
 /** How far model `m`'s finished work goes beyond this Mac, as desk/plain.rs github counts it: 0 nowhere, 1 to GitHub
  *  once you say yes, 2 on its own. */
-const landsGithub = (m) => (m.set.how === "pr" || m.set.push === "after" || m.set.push === "passed" ? 2 : m.set.push === "ask" && m.set.how !== "owner" ? 1 : 0);
+const landsGithub = (m) => (m.set.how === "pr" || m.set.how === "merge_queue" || m.set.push === "after" || m.set.push === "passed" ? 2 : m.set.push === "ask" && m.set.how !== "owner" ? 1 : 0);
 /** Whether model `m`'s steps after landing deploy (desk/plain.rs deploys). */
 const landsDeploys = (set, steps) => { const o = landsOut(set, steps); return o.after === "command" && (o.after_steps || []).some((x) => /deploy/i.test(x)); };
 /** What a change sends off this Mac that it didn't before, in a sentence, else "". */
 function landsSendsOff(a) {
   const now = landsGithub(a), was = landsGithub({ ...a, set: a.was.set });
-  if (now > was) return now === 2 ? (a.set.how === "pr" ? "Each item then goes to GitHub as a pull request." : "Finished work then goes to GitHub on its own.") : "Finished work can then go to GitHub, each time you say yes.";
+  if (now > was) return now === 2 ? (a.set.how === "pr" ? "Each item then goes to GitHub as a pull request." : a.set.how === "merge_queue" ? "Each item then goes to GitHub's merge queue as a pull request." : "Finished work then goes to GitHub on its own.") : "Finished work can then go to GitHub, each time you say yes.";
   if (landsDeploys(a.set, a.steps) && !landsDeploys(a.was.set, a.was.steps)) return "Each finished item is then deployed.";
   return "";
 }

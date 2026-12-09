@@ -134,8 +134,9 @@ fn branch(c: &Value, desk: &str, place: Place, to: &str) -> Result<(Value, Strin
         if l.at != "copy" {
             return Err("another branch needs each item in its own copy: propose LANDS: where -> copy first".into());
         }
-        if matches!(l.how, "pr" | "owner") {
-            return Err("another branch needs Cue to commit the work: a pull request or you commit doesn't".into());
+        // A pull request (or one in GitHub's merge queue) goes onto that branch (#1540), as save allows.
+        if l.how == "owner" {
+            return Err("another branch needs Cue to commit the work: you commit doesn't".into());
         }
     }
     let mut set = crate::desk::lands::stored(c, desk).cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));

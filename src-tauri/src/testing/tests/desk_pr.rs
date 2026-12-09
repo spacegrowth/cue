@@ -24,7 +24,7 @@ pub(super) fn remote(w: &World, dir: &Path) -> (PathBuf, PathBuf) {
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\necho \"$@\" >> '{f}/args'\nif [ -f '{f}/hang' ]; then exec sleep 30; fi\ncase \"$1 $2\" in\n  'pr list') cat '{f}/open' 2>/dev/null || echo '[]';;\n  'pr create') if [ -f '{f}/fail' ]; then cat '{f}/fail' >&2; exit 1; fi; echo 'https://example.test/o/r/pull/7';;\n  'pr view') cat '{f}/state' || exit 1;;\n  'run view') cat '{f}/log' || exit 1;;\nesac\n"
+            "#!/bin/sh\necho \"$@\" >> '{f}/args'\nif [ -f '{f}/hang' ]; then exec sleep 30; fi\ncase \"$1 $2\" in\n  'pr list') cat '{f}/open' 2>/dev/null || echo '[]';;\n  'pr create') if [ -f '{f}/fail' ]; then cat '{f}/fail' >&2; exit 1; fi; echo 'https://example.test/o/r/pull/7';;\n  'pr view') cat '{f}/state' || exit 1;;\n  'run view') cat '{f}/log' || exit 1;;\n  'pr merge') if [ -f '{f}/nojoin' ]; then cat '{f}/nojoin' >&2; exit 1; fi;;\n  'api graphql') cat '{f}/queue' || exit 1;;\nesac\n"
         ),
     )
     .unwrap();

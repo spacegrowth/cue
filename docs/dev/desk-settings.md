@@ -16,7 +16,7 @@ Cue's own install starts, falls due or shows.
 | --- | --- |
 | Whose source | an ordinary project, Cue's own |
 | Where it works | own copy (the only choice in use) |
-| How it lands | one commit per item (the only choice in use) |
+| How it lands | one commit per item; GitHub's merge queue (#1541: its own rows in `desk_pr_queue.rs`, the `queue_*` tests: an ordinary project on main and on another branch, Cue's own on main, each with a check and steps after landing saved) |
 | The line it lands on | main, another branch |
 | Check | none, a step of its own |
 | Steps after landing | none, each as it lands, a batch, the app's build/install/restart (Cue's own only) |
@@ -136,8 +136,32 @@ doesn't check for you:
 - A pull request can go onto the Desk's branch for finished work (its base is that branch), and an item can work on a
   branch in the project's own folder ("A branch"): that folder stays on the item's branch while it's in review, and goes
   back to main once the pull request is merged. Only the shared folder rules a pull request out.
-- GitHub's merge queue (a later step of the plan in work/github-merge-queue-plan.md) may be offered only to
-  repositories an organization owns, not a personal account's. Nothing here depends on it.
+- GitHub's merge queue may be offered only to repositories an organization owns, not a personal account's. Only the
+  choice below depends on it.
+
+## Landing through GitHub's merge queue (#1541)
+
+"How does it get onto main?" → "GitHub's merge queue" (`how` = `merge_queue`; `lands::by_pr` is true for it and for "A
+pull request", so everything above holds for it too). For any Desk and any GitHub repository whose line has a merge
+queue (`landing/pr_queue.rs`):
+
+- Its pull request joins the queue as it opens (`gh pr merge <link> --auto`, no merge method: the queue sets it). One
+  that can't join says why on its row ("Not in GitHub's merge queue · …") and is tried again each minute.
+- Its row says where it is: "Testing on GitHub" (it joins once its checks pass), "In GitHub's merge queue · 2nd in line",
+  read with `gh api graphql` (`isInMergeQueue`, `mergeQueueEntry.position`, `autoMergeRequest`) at each look.
+- Its own copy is let go once the pull request is open (not while its session works in it or its files went on past what
+  was sent): it holds none of the Desk's copies while GitHub tests it. Its branch here is moved to the commit it sent; sent
+  back, its next copy is cut from that. An item on "A branch" keeps the project's folder as by pull request.
+- No check runs in the landing line (GitHub tests it before it merges), and on an ordinary Desk the Desk's check doesn't
+  run here at all; Cue's own source keeps its check at DONE (`code_first.rs`). Steps after landing never run here: GitHub
+  merges it. Their steps stay saved, and Settings says in a line why they don't run (`lands_kept.rs`); an item's answer
+  has none.
+- Merged, it's done at once: to check, nothing run or installed here, this Mac's main folder never waited on (brought up
+  to the merge when it can be).
+- Taken out of the queue while still open (its tests on top of main failed there, or someone took it out): back to its
+  holder; its next DONE pushes the fix to the same pull request, which joins again.
+- Not built yet: the plan's step 5 (items on another machine) and a try on a real repository with a merge queue (step 6):
+  the fake `gh` can't show how GitHub really answers when an entry is dropped.
 - The tests use a fake `gh` and a local bare repository (`testing/tests/desk_pr*.rs`). Any try against real GitHub
   uses a throwaway test repository, never a real project's.
 

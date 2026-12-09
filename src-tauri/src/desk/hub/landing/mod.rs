@@ -20,6 +20,7 @@ pub(crate) mod install_shown;
 pub(crate) mod pr;
 pub(crate) mod pr_checks;
 pub(crate) mod pr_line;
+pub(crate) mod pr_queue;
 pub(crate) mod tree_files;
 pub(crate) mod main_line;
 pub(crate) mod unlanded;

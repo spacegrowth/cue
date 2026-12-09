@@ -73,9 +73,9 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
         // You commit, a pull request and merge decide where an item works, as on the screen.
         match (p.key, ch.key) {
             ("how", "owner") => set["where"] = json!("shared"),
-            ("how", "pr" | "merge") if set.get("where").and_then(Value::as_str).is_none_or(|w| w == "shared") => set["where"] = json!("copy"),
+            ("how", "pr" | "merge_queue" | "merge") if set.get("where").and_then(Value::as_str).is_none_or(|w| w == "shared") => set["where"] = json!("copy"),
             ("where", at) if at != "shared" && set.get("how").and_then(Value::as_str) == Some("owner") => set["how"] = json!("squash"),
-            ("where", "shared") if matches!(set.get("how").and_then(Value::as_str), Some("pr" | "merge")) => set["how"] = json!("squash"),
+            ("where", "shared") if matches!(set.get("how").and_then(Value::as_str), Some("pr" | "merge_queue" | "merge")) => set["how"] = json!("squash"),
             _ => {}
         }
         w

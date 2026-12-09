@@ -492,7 +492,7 @@ function ndLookLands() {
   const plain = (r) => ndStepsOf(r?.text).map(ndStepPlain).filter(Boolean);
   for (const p of ["how", "push"]) if (row(p)) out[p] = row(p).choice;
   // As Desk settings does: You commit works in the shared folder; a pull request or a merge needs an item's own branch.
-  if (row("how")) out.where = out.how === "owner" ? "shared" : (out.how === "pr" || out.how === "merge") && out.where === "shared" ? "copy" : out.where;
+  if (row("how")) out.where = out.how === "owner" ? "shared" : (out.how === "pr" || out.how === "merge_queue" || out.how === "merge") && out.where === "shared" ? "copy" : out.where;
   const b = row("build"), c = row("check"), a = row("after");
   if (c?.choice === "cue") out.check = "cue";
   else if (b || c) {

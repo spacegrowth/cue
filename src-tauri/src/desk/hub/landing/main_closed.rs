@@ -80,7 +80,7 @@ impl Hub {
             return None;
         }
         // By pull request it never moves main here (pr.rs).
-        if self.item_landing(id, crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &it.way).how == "pr" {
+        if crate::desk::lands::by_pr(self.item_landing(id, crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &it.way).how) {
             return None;
         }
         let at = shut.commit.get(..7).unwrap_or(&shut.commit);

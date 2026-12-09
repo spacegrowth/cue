@@ -21,6 +21,11 @@ impl Hub {
     /// Its check, once per state of the main line it's checked on (a wait doesn't run it again): Some when its turn
     /// ends here (the check failed and it went back).
     pub(super) fn land_check(&self, id: &str, it: &DeskItem, t: &ItemTree, merged: &str, squash: &str) -> Option<Landed> {
+        // Through GitHub's merge queue (#1541, pr_queue.rs): GitHub tests it on top of main before it merges, so the
+        // landing line doesn't run the Desk's check again (the one at DONE did, code_first.rs).
+        if self.lands_by_queue(it, t) {
+            return None;
+        }
         if self.land_scripts_missing(id, it, t, squash) {
             return Some(Landed::Done);
         }

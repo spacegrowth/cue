@@ -346,6 +346,7 @@ function deskCFinShort(i) {
   }
   if (live) return /^On main · being tested/.test(live) ? "Tests on main" : /^On main · after landing/.test(live) ? "Updating the app" : "Checking";
   if (f.step === "line") return "Waits to land";
+  if (f.step === "review" && f.queue) return { testing: "Testing on GitHub", queued: "In merge queue", out: "Not in queue" }[f.queue] || "On GitHub";
   if (f.step === "review") return "In review";
   if (f.step === "landing") return "Not on main yet";
   if (f.step === "queued") {

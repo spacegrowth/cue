@@ -91,6 +91,11 @@ pub struct Finish {
     /// that's the branch it's on.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub base: String,
+    /// Its Desk lands through GitHub's merge queue (#1541, desk/hub/landing/pr_queue.rs), and where its pull request is
+    /// there: "testing" (GitHub's checks run; it joins once they pass), "queued" (in the merge queue: `wait` says its
+    /// place), "out" (not in the queue: `wait` says why). "" for any other landing.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub queue: String,
     /// Its project pushes main after each landing: "pushed", or why it couldn't ("" when nothing was pushed).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub pushed: String,

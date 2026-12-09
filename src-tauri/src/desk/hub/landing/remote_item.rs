@@ -277,7 +277,7 @@ impl Hub {
             Some(id) => self.item_landing(id, lands_project, folder, ""),
             None => crate::desk::hub::answer::desk_lands(lands_project, folder),
         };
-        if l.how == "owner" || l.how == "pr" {
+        if l.how == "owner" || crate::desk::lands::by_pr(l.how) {
             return None;
         }
         let remote = if here { remote_of("", &p.folder, &p.onto).unwrap_or_default() } else { String::new() };

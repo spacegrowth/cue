@@ -721,9 +721,10 @@ impl Hub {
         // Its project lands by pull request: checked, its branch pushed and a pull request opened; it lands when that's
         // merged (desk/hub/landing/pr.rs). Main isn't touched here.
         // As its answer at DONE says (#1334).
-        if self.item_landing(id, crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &it.way).how == "pr" {
-            // In the project's own folder: its files as sent, so what its session changes after is told apart at the merge.
-            if t.in_place {
+        if crate::desk::lands::by_pr(self.item_landing(id, crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &it.way).how) {
+            // In the project's own folder: its files as sent, so what its session changes after is told apart at the merge;
+            // through GitHub's merge queue, so its copy is let go only as sent (pr_queue.rs, #1541).
+            if t.in_place || self.lands_by_queue(it, t) {
                 self.write(|st| {
                     if let Some(tr) = st.desk.item_mut(id).and_then(|i| i.tree.as_mut()) {
                         tr.landed_work = work.to_string();

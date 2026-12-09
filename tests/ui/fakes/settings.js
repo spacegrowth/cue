@@ -84,6 +84,12 @@ CueBridge.area("settings", (w) => {
             "hint": "The Desk checks each item, pushes its branch and opens a pull request. It lands once the pull request is merged."
           },
           {
+            "key": "merge_queue",
+            "label": "GitHub's merge queue",
+            "help": "A pull request per item, in GitHub's merge queue. Done once it merges.",
+            "hint": "The Desk pushes each item's branch, opens a pull request and puts it in GitHub's merge queue. GitHub tests it and merges it, and the item is done then. Nothing runs on this Mac after it."
+          },
+          {
             "key": "owner",
             "label": "I commit it",
             "help": "Nothing is committed. You look and commit.",
@@ -372,7 +378,7 @@ CueBridge.area("settings", (w) => {
   const landsWhy = (part, key, place) => {
     const hint = LANDS_PARTS.find((p) => p[0] === part)[2].find((c) => c[0] === key);
     if (hint[2] == null) return "not yet";
-    if (place === "folder" && ((part === "where" && key === "copy") || (part === "how" && (key === "squash" || key === "merge" || key === "pr")))) return "needs a git repository";
+    if (place === "folder" && ((part === "where" && key === "copy") || (part === "how" && (key === "squash" || key === "merge" || key === "pr" || key === "merge_queue")))) return "needs a git repository";
     return "";
   };
   const landsView = (project, place, saved) => {

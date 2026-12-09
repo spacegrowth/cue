@@ -278,6 +278,7 @@ pub fn plan_in(c: &Value, project: &str, place: Place, top: &str, cue_check: boo
     let onto = match l.how {
         "merge" => "A merge commit onto main, named after the item, its own commits under it.",
         "pr" => "Its branch is pushed and a pull request opened (gh pr create); it lands once that's merged.",
+        "merge_queue" => "Its branch is pushed, a pull request opened and put in GitHub's merge queue (gh pr merge --auto); it's done once that merges, and nothing runs here after it.",
         "owner" => "Nothing is committed: you look and commit.",
         _ => "One commit onto main, named after the item.",
     };

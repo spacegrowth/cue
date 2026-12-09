@@ -48,6 +48,9 @@ pub const PARTS: &[Part] = &[
             c("squash", "One commit", "One commit, named after the item.", "The Desk puts each item on main as one commit, named after the item. One at a time."),
             c("merge", "A merge", "A merge commit, the item's commits under it.", "The Desk puts each item on main as a merge commit, named after the item, with the item's own commits kept under it. One at a time."),
             c("pr", "A pull request", "A pull request per item. It lands once that's merged.", "The Desk checks each item, pushes its branch and opens a pull request. It lands once the pull request is merged."),
+            // A pull request that joins GitHub's merge queue (#1541, desk/hub/landing/pr_queue.rs): GitHub tests and
+            // merges it; done at the merge, nothing run on this Mac after it.
+            c("merge_queue", "GitHub's merge queue", "A pull request per item, in GitHub's merge queue. Done once it merges.", "The Desk pushes each item's branch, opens a pull request and puts it in GitHub's merge queue. GitHub tests it and merges it, and the item is done then. Nothing runs on this Mac after it."),
             c("owner", "I commit it", "Nothing is committed. You look and commit.", "The Desk commits nothing. A finished item shows its changed files and waits for you."),
         ],
     },

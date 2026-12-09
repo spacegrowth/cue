@@ -581,7 +581,7 @@ fn card_view(st: &Store, desk: &str) -> Value {
             }
             // Only where GitHub is a choice of its own: not a pull request or your own commit. On another branch that
             // branch is sent (#1457), and nothing runs after it there, so Once my steps pass is only on main.
-            "push" if l.how != "pr" && l.how != "owner" => {
+            "push" if !crate::desk::lands::by_pr(l.how) && l.how != "owner" => {
                 let mut of = vec![json!(["never", "Never"]), json!(["ask", "Ask me"]), json!(["after", "Always"])];
                 if onto.is_empty() || l.push == "passed" {
                     of.push(json!(["passed", "Once steps pass"]));

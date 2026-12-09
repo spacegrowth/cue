@@ -181,7 +181,7 @@ impl Hub {
         let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return };
         let desk = crate::desk::hub::landing::other_repo::lands_project(&it).to_string();
         let l = self.item_landing(id, &desk, repo, &it.way);
-        if l.how == "pr" || l.how == "owner" {
+        if crate::desk::lands::by_pr(l.how) || l.how == "owner" {
             return;
         }
         match l.push {
@@ -209,7 +209,7 @@ impl Hub {
     pub(crate) fn desk_push_offer(&self, desk: &str, top: &str) {
         // A whole Desk's install, not one item's: its setting now.
         let l = crate::desk::hub::answer::desk_lands(desk, top);
-        if l.push == "never" || l.how == "pr" {
+        if l.push == "never" || crate::desk::lands::by_pr(l.how) {
             return;
         }
         let Some((remote, _, n)) = self.desk_main_ahead(top) else { return };

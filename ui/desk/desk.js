@@ -181,6 +181,8 @@ function deskFinStep(i) {
   // A wait for another Desk's hold (#540) already reads "Waits for cue #509's hold on …".
   if (f.step === "line") return `In the landing line${f.wait ? ` · ${deskHoldWait(f.wait) ? esc(f.wait) : `waits: ${esc(f.wait)}`}` : ""}${since}`;
   // Its pull request is open (desk/hub/landing/pr.rs): it lands once that's merged.
+  // In GitHub's merge queue (#1541, pr_queue.rs): where it is there, its place or why it isn't in the queue.
+  if (f.step === "review" && f.queue) return `${DESK_QUEUE_WORDS[f.queue] || "On GitHub"}${f.wait ? ` · ${esc(f.wait)}` : ""}${since}`;
   if (f.step === "review") return `In review${f.wait ? ` · ${esc(f.wait)}` : ""}${since}`;
   // Committed, and not on main yet: where it is ("on side, not main").
   if (f.step === "landing") return `Committed, not on main yet${f.wait ? ` · ${esc(f.wait)}` : ""}${since}`;
@@ -193,6 +195,8 @@ function deskFinStep(i) {
   const what = app ? `On main · ${esc(app)}` : { code_check: "Checking its code", checking: "Checking before it lands", check_failed: "Check failed" }[f.step] || "Committing";
   return `${what}${since}`;
 }
+/** Where an item landing through GitHub's merge queue is (#1541, its finish's `queue`), as its row says it. */
+const DESK_QUEUE_WORDS = { testing: "Testing on GitHub", queued: "In GitHub's merge queue", out: "Not in GitHub's merge queue", merged: "Merged on GitHub" };
 /** The button that runs item `i`'s Desk's steps after landing (#1264): "Install now", or "<its last step's name> now". */
 const deskStepsNowName = (i) => `${deskOf(i.project)?.lands?.set?.after_names?.installing || "Install"} now`;
 /** What a queued item waits on when its batch's turn came and the install took only what a full run passed

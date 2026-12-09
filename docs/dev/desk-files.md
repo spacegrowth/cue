@@ -108,6 +108,7 @@ in `ui/`.
 | `landing/own_work.rs` | Work its holder did outside its copy (its own worktrees and branches), found in its log and landed |
 | `landing/pr.rs` | Landing by pull request (push the item's branch, open and watch the PR), and the push-to-main choices |
 | `landing/pr_line.rs` | A pull-request Desk's line as the remote has it: copies cut from it, work squashed onto it fetched again, an in-place item's folder put back once merged |
+| `landing/pr_queue.rs` | Landing through GitHub's merge queue: the pull request joins it, its row says where it is, its copy let go while queued, done at the merge with nothing run here, back to its holder if the queue takes it out |
 | `landing/pr_checks.rs` | A pull request's branch name, title and text checked for private words before the push; a failed check or a clash sends the item back to its holder |
 | `lead/lands.rs` | The lead's `LANDS:` line: a change to how work lands, asked of you; only your yes saves it |
 | `landing/trees.rs` | Each item in its own copy (a git worktree), landed as one squash |

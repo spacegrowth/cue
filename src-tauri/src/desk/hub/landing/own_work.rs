@@ -78,7 +78,7 @@ impl Skip {
         self.copy.as_ref().is_some_and(is) || self.others.iter().any(is)
     }
     fn by_pr(&self, main: &str) -> bool {
-        crate::desk::hub::answer::lands_for(&self.item, main).how == "pr"
+        crate::desk::lands::by_pr(crate::desk::hub::answer::lands_for(&self.item, main).how)
     }
 }
 

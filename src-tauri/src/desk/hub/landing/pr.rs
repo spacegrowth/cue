@@ -94,6 +94,10 @@ impl Hub {
                     st.desk.run.pr_looked.insert(it.id.clone(), now);
                     st.desk.run.pr_misses.remove(&it.id);
                 });
+                // Through GitHub's merge queue (#1541): it joins the queue, and its copy is let go (pr_queue.rs).
+                if self.lands_by_queue(it, t) {
+                    self.queue_opened(&it.id);
+                }
             }
             Err(why) => self.finish_ask(&it.id, "pr_failed", &why, ""),
         }
@@ -141,6 +145,8 @@ impl Hub {
         };
         self.write(|st| st.desk.run.pr_misses.remove(id));
         match v["state"].as_str().unwrap_or("") {
+            // Through GitHub's merge queue (#1541): done at the merge, never waiting on this Mac's folder (pr_queue.rs).
+            "MERGED" if !f.queue.is_empty() && !t.in_place => self.queue_merged(&it, &f, &v),
             "MERGED" => {
                 // Its session mid-turn in its copy (#1369): finished once that turn ends, its copy never taken mid-edit.
                 if !t.path.is_empty() && self.desk_copy_in_use(id) {
@@ -172,6 +178,7 @@ impl Hub {
             }
             // Open: a failed check or a clash goes back to its holder (pr_checks.rs, #1538), else it waits as it was.
             _ if self.pr_trouble(&it, &f, &t, &v) => {}
+            _ if !f.queue.is_empty() => self.queue_look(&it, &f),
             _ => self.pr_wait(id, ""),
         }
     }
@@ -196,6 +203,11 @@ impl Hub {
             return self.finish_ask(id, "pr_failed", PR_UNSEEN, "");
         }
         self.pr_wait(id, "Merged; waiting to see it on main");
+    }
+
+    /// `bring_onto_main` tried once, never waited on (GitHub's merge queue, pr_queue.rs): whether `base` here has `oid`.
+    pub(crate) fn pr_bring_up(&self, repo: &str, base: &str, oid: &str) -> bool {
+        self.bring_onto_main(repo, base, oid).is_ok()
     }
 
     /// Commit `oid` (a merged pull request's) on `base` in `repo`: there already, or on the remote's (fetched now)
@@ -250,7 +262,7 @@ impl Hub {
     pub(crate) fn desk_push_after(&self, id: &str, project: &str, top: &str, when: &str) {
         // As its answer at DONE says (#1333).
         let l = self.item_landing(id, project, top, "");
-        if l.push != when || l.how == "pr" {
+        if l.push != when || crate::desk::lands::by_pr(l.how) {
             return;
         }
         if main_checkout(top).filter(|(_, b)| !b.is_empty()).is_none() {

@@ -70,6 +70,14 @@ pub(crate) fn work_out(st: &Store, it: &DeskItem, now: u64, cue_seen: bool) -> L
         words: String::new(),
         at_ms: now,
     };
+    // GitHub's merge queue (#1541): no steps after it here, and none of a check that doesn't run here (lands.rs
+    // settle_ways), whatever steps are saved.
+    if a.how == "merge_queue" {
+        a.after_steps.clear();
+        if a.check != "steps" {
+            a.check_steps.clear();
+        }
+    }
     a.words = words(&a);
     a
 }

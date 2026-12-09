@@ -248,6 +248,14 @@ impl Lands {
             (l.check, l.check_steps) = if w.check_steps.is_empty() { ("none", vec![]) } else { ("command", w.check_steps.clone()) };
             (l.after, l.after_steps) = if w.after_steps.is_empty() { ("nothing", vec![]) } else { ("command", w.after_steps.clone()) };
             l.check_first = w.check_first;
+            // GitHub's merge queue (#1541): as the Desk's own way, nothing after it here, nor a check where the Desk
+            // has none (lands.rs settle_ways).
+            if self.how == "merge_queue" {
+                l.after = "nothing";
+                if self.check == "none" {
+                    l.check = "none";
+                }
+            }
         }
         l
     }

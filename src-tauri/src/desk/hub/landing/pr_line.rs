@@ -27,7 +27,13 @@ impl Hub {
     /// Whether item `it` lands by pull request from copy `t` (its answer at DONE first, #1334): not one on another
     /// machine, of the add-on, or on a branch the lead named.
     pub(crate) fn lands_by_pr(&self, it: &DeskItem, t: &ItemTree) -> bool {
-        it.remote.is_none() && t.addon_of.is_empty() && !t.keep && self.item_landing(&it.id, crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &it.way).how == "pr"
+        it.remote.is_none() && t.addon_of.is_empty() && !t.keep && crate::desk::lands::by_pr(self.item_landing(&it.id, crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &it.way).how)
+    }
+
+    /// Whether item `it` lands through GitHub's merge queue from copy `t` (#1541, pr_queue.rs): by pull request, its
+    /// Desk set to "GitHub's merge queue".
+    pub(crate) fn lands_by_queue(&self, it: &DeskItem, t: &ItemTree) -> bool {
+        self.lands_by_pr(it, t) && self.item_landing(&it.id, crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &it.way).how == "merge_queue"
     }
 
     /// The line item `it`'s copy `t` comes from and lands on: its Desk's branch for finished work, else the main line.
