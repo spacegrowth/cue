@@ -74,6 +74,18 @@
     },
   });
 
+  // Under test (Playwright drives the page), the browser's speech is the Mac's own: a test that pressed Listen read
+  // its reply out loud on the Mac's speakers ("Here is what I found in the footer code", #1560). Here it's silent:
+  // each sentence is recorded in CueBridge.spoken and never ends by itself (as a long one, being said); a test that
+  // wants it to go on puts its own speak in place, as before. A preview opened by hand still speaks.
+  if (globalThis.navigator?.webdriver && window.speechSynthesis) {
+    B.spoken = [];
+    speechSynthesis.speak = (u) => { B.spoken.push(u.text); };
+    speechSynthesis.cancel = () => {};
+    speechSynthesis.pause = () => {};
+    speechSynthesis.resume = () => {};
+  }
+
   window.__TAURI__ = {
     app: { getVersion: async () => "0.1.86" },
     core: { invoke, convertFileSrc: (p) => p },

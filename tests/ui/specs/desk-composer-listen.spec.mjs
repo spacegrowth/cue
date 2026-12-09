@@ -92,6 +92,9 @@ test("Listen on a lead's reply shows the Listening line over its box; Read opens
   await card.locator("[data-listen]").last().click();
   const line = card.locator(".ls-line");
   await expect(line).toContainText("Listening");
+  // Read to the test, not out loud on the Mac (#1560: this reply was heard from the speakers while tests ran).
+  await expect.poll(() => page.evaluate(() => CueBridge.spoken[0])).toContain("found in the footer code");
+  expect(await page.evaluate(() => speechSynthesis.speaking)).toBe(false);
   // Over the box, as on the Board.
   expect(await line.evaluate((el) => el.nextElementSibling?.matches(".foot"))).toBe(true);
   await line.locator("[data-listen-stop]").click();
