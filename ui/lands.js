@@ -358,7 +358,7 @@ function ldfWhen(m, now) {
   return ldfQ(m, "after_when");
 }
 /** Whether model `m`'s items land by Cue from copies of their own: only then can finished work go on another branch. */
-const ldfOntoCan = (m) => (m.set.where || "copy") === "copy" && m.set.how !== "pr" && m.set.how !== "owner";
+const ldfOntoCan = (m) => (m.set.where || "copy") === "copy" && m.set.how !== "owner";
 /** Whether model `m`'s finished work goes on another branch, named. */
 const ldfOntoOn = (m) => ldfOntoCan(m) && !!(m.set.onto || "").trim();
 /** The choices of row `key` that don't apply with finished work on another branch, each with why in a few words. */
@@ -417,8 +417,9 @@ function ldfPick(m, part, key) {
   // You commit works in the shared folder; an own copy is landed by the Desk.
   if (part === "how" && s.how === "owner") s.where = "shared";
   if (part === "where" && s.where !== "shared" && s.how === "owner") s.how = "squash";
-  // A pull request is opened from an item's own copy, so it has none in the shared folder.
-  if (part === "how" && s.how === "pr") s.where = "copy";
+  // A pull request is opened from an item's own branch (a copy's, or one in the project's folder), so it has none in
+  // the shared folder.
+  if (part === "how" && s.how === "pr" && s.where === "shared") s.where = "copy";
   if (part === "where" && s.where === "shared" && s.how === "pr") s.how = "squash";
   // Merge keeps an item's own commits, so it needs a branch of its own: an own copy, or a branch.
   if (part === "how" && s.how === "merge" && s.where === "shared") s.where = "copy";

@@ -199,6 +199,10 @@ impl Hub {
         let kept = self.read(|st| st.desk.item(id).and_then(|i| i.kept_copy.clone()));
         // Moved from another machine (#598): a plain copy starts from the work last pushed from there.
         let moved = if kept.is_none() && !t.in_place && !t.keep { self.write(|st| st.desk.item_mut(id).and_then(|i| i.pushed_before.take())) } else { None };
+        // Its Desk lands by pull request (#1540): cut from its line as the remote has it.
+        if kept.is_none() && moved.is_none() {
+            self.pr_start(id, &mut t);
+        }
         let made = match &kept {
             // On a branch in the project's own folder: never a worktree moved there; its branch starts from the kept
             // copy's work instead (in_place.rs).
@@ -209,7 +213,7 @@ impl Hub {
             }
             None => {
                 // Cut from its Desk's branch (#1190): that branch read from its remote first (#1222).
-                if !t.onto.is_empty() && !t.keep {
+                if !t.onto.is_empty() && !t.keep && t.start.is_empty() {
                     self.fetch_line(&t.repo, &t.onto);
                 }
                 prepare(&mut t, id)
@@ -565,6 +569,10 @@ impl Hub {
     /// The line item `id` lands on: its Desk's finished work goes on another branch (#1190), made from `main` (the main
     /// checkout's branch) if new; else `main` itself. Waits when that branch can't be made ready.
     fn land_line(&self, id: &str, it: &DeskItem, t: &ItemTree, main: String) -> Result<String, Landed> {
+        // By pull request (#1540): its line as the remote has it, fetched now, so nothing goes out the remote hasn't.
+        if self.lands_by_pr(it, t) {
+            return self.pr_land_line(t, main).map_err(|e| self.land_wait(id, &e));
+        }
         if t.onto.is_empty() || t.in_place || it.remote.is_some() {
             return Ok(main);
         }
@@ -610,16 +618,26 @@ impl Hub {
             if let Some(landed) = self.land_closed(id, it, t, onto).or_else(|| self.land_try_first(id, it, t, work)) {
                 return landed;
             }
-            if t.in_place {
-                return self.land_in_place(id, t, onto, &main, &squash, work);
-            }
-            // Onto its Desk's branch (#1190), when the main checkout isn't on it: moved there, main untouched.
-            if !t.onto.is_empty() && onto == t.onto && main_checkout(&t.repo).is_none_or(|(_, b)| b != t.onto) {
-                return self.land_on_desk_branch(id, t, &main, &squash, work);
-            }
-            return self.land_onto(id, it, t, onto, &main, &squash, message, work);
+            return self.land_where(id, it, t, onto, &main, &squash, message, work);
         }
         self.land_wait(id, "The main line kept moving")
+    }
+
+    /// Item `id`'s commit `squash`, checked on line `onto` at `main`: its pull request opened (in place or on another
+    /// branch too, #1540), or landed in the project's own folder, on its Desk's branch, or on the main line.
+    #[allow(clippy::too_many_arguments)]
+    fn land_where(&self, id: &str, it: &DeskItem, t: &ItemTree, onto: &str, main: &str, squash: &str, message: &str, work: &str) -> Landed {
+        if self.lands_by_pr(it, t) {
+            return self.land_onto(id, it, t, onto, main, squash, message, work);
+        }
+        if t.in_place {
+            return self.land_in_place(id, t, onto, main, squash, work);
+        }
+        // Onto its Desk's branch (#1190), when the main checkout isn't on it: moved there, main untouched.
+        if !t.onto.is_empty() && onto == t.onto && main_checkout(&t.repo).is_none_or(|(_, b)| b != t.onto) {
+            return self.land_on_desk_branch(id, t, main, squash, work);
+        }
+        self.land_onto(id, it, t, onto, main, squash, message, work)
     }
 
     /// Nothing in item `id`'s copy `t`: its holder worked where it was. That's landed as before; the copy goes.
@@ -704,7 +722,15 @@ impl Hub {
         // merged (desk/hub/landing/pr.rs). Main isn't touched here.
         // As its answer at DONE says (#1334).
         if self.item_landing(id, crate::desk::hub::landing::other_repo::lands_project(it), &t.repo, &it.way).how == "pr" {
-            self.desk_open_pr(it, t, onto, squash, message);
+            // In the project's own folder: its files as sent, so what its session changes after is told apart at the merge.
+            if t.in_place {
+                self.write(|st| {
+                    if let Some(tr) = st.desk.item_mut(id).and_then(|i| i.tree.as_mut()) {
+                        tr.landed_work = work.to_string();
+                    }
+                });
+            }
+            self.desk_open_pr(it, t, &crate::desk::hub::landing::pr_line::pr_base(&t.repo, onto), squash, message);
             return Landed::Done;
         }
         if let Some(what) = in_progress(&t.repo) {
@@ -752,18 +778,22 @@ impl Hub {
         match self.desk_in_place_back(id, t) {
             Err(why) => return self.land_wait(id, &format!("It's on {line}, but the folder couldn't go back to {line}: {why}")),
             // Changes its sessions made after it landed: kept on its branch, its holder and the lead told where.
-            Ok(Some(words)) => {
-                let to: Vec<String> = self.read(|st| {
-                    let it = st.desk.item(id);
-                    it.and_then(|i| i.holder.as_ref()).map(|h| h.to().to_string()).into_iter().chain(it.and_then(|i| st.desk.lead_sid(&i.project)).map(str::to_string)).collect()
-                });
-                self.desk_done(Effects { sends: to.into_iter().map(|s| (s, words.clone(), crate::sessions::Kind::Route)).collect(), ..Default::default() });
-            }
+            Ok(Some(words)) => self.in_place_told(id, &words),
             Ok(None) => {}
         }
         let short = git("", &t.repo, &[], &["rev-parse", "--short", &t.landed]).map(|s| s.trim().to_string()).unwrap_or_default();
         self.finish_landed(id, t, &short);
         Landed::Done
+    }
+
+    /// Item `id`'s holder and its Desk's lead told `words`: where the changes its sessions made after it landed in
+    /// place are kept.
+    pub(crate) fn in_place_told(&self, id: &str, words: &str) {
+        let to: Vec<String> = self.read(|st| {
+            let it = st.desk.item(id);
+            it.and_then(|i| i.holder.as_ref()).map(|h| h.to().to_string()).into_iter().chain(it.and_then(|i| st.desk.lead_sid(&i.project)).map(str::to_string)).collect()
+        });
+        self.desk_done(Effects { sends: to.into_iter().map(|s| (s, words.to_string(), crate::sessions::Kind::Route)).collect(), ..Default::default() });
     }
 
     /// Item `id` waits in the landing line on `why` (said on it; nobody asked).
@@ -911,7 +941,7 @@ fn claim_tree(st: &mut Store, id: &str, main: &str, at_once: u32, in_place: bool
             let in_place = in_place && !keep;
             let (path, branch) = if in_place { (main.to_string(), format!("desk/{id}")) } else { (format!("{main}/{TREES}/desk-{n}"), branch) };
             let onto = if keep || in_place { String::new() } else { desk_onto };
-            let t = ItemTree { repo: main.to_string(), path, branch, base: String::new(), slot: n, keep, addon_of, in_place, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests: false, onto, line_changed: false, from_remote: false };
+            let t = ItemTree { repo: main.to_string(), path, branch, base: String::new(), slot: n, keep, addon_of, in_place, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests: false, onto, line_changed: false, from_remote: false, start: String::new() };
             it.tree = Some(t.clone());
             it.copy_failed = false;
             // Started another way (Start it now, or freed by its `after`) while it waited for a copy: that wait is over.

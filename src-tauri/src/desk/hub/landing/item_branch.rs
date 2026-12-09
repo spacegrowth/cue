@@ -66,7 +66,7 @@ fn desk_landed(repo: &str, onto: &str) -> Vec<String> {
 }
 
 /// Where branch `b` of `repo` is open in a worktree (its folder), if anywhere.
-fn open_in(repo: &str, b: &str) -> Option<String> {
+pub(crate) fn open_in(repo: &str, b: &str) -> Option<String> {
     let list = git("", repo, &[], &["worktree", "list", "--porcelain"])?;
     let mut path = "";
     for line in list.lines() {
@@ -83,10 +83,16 @@ impl Hub {
     /// Branch `onto` of `repo` read from its remote (#1222), so a copy cut from it or work landed on it starts from the
     /// branch as it is there. No remote, or the remote hasn't it or doesn't answer (capped): the branch here, as before.
     pub(crate) fn fetch_line(&self, repo: &str, onto: &str) {
-        let Some(remote) = crate::desk::hub::landing::remote_item::remote_of("", repo, onto) else { return };
-        if let Err(e) = self.net_git(repo, &["fetch", "-q", "--no-tags", &remote, &format!("+refs/heads/{onto}:refs/remotes/{remote}/{onto}")]) {
-            eprintln!("cue: desk: couldn't read {onto} from {remote}: {e}");
+        if let Err(e) = self.fetch_line_said(repo, onto) {
+            eprintln!("cue: desk: couldn't read {onto}: {e}");
         }
+    }
+
+    /// `fetch_line`, saying why it failed (the remote not answering, or without the branch) in git's words. No remote:
+    /// nothing to read, which isn't a failure.
+    pub(crate) fn fetch_line_said(&self, repo: &str, onto: &str) -> Result<(), String> {
+        let Some(remote) = crate::desk::hub::landing::remote_item::remote_of("", repo, onto) else { return Ok(()) };
+        self.net_git(repo, &["fetch", "-q", "--no-tags", &remote, &format!("+refs/heads/{onto}:refs/remotes/{remote}/{onto}")]).map(|_| ())
     }
 
     /// Item `id`'s copy `t` as it lands: on its Desk's branch for finished work as its DONE found it (#1221, #1333). The

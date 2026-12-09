@@ -570,7 +570,7 @@ impl Hub {
         git_said("", repo, &[], &["worktree", "add", "-q", "-B", &branch, &path, sha])?;
         // In Cue's own source, its work is checked here before the landing line, as an item worked here is (#1434).
         let card_tests = crate::desk::hub::lead::checks::builds_this_cue(repo);
-        Ok(ItemTree { repo: repo.to_string(), path, branch, base: base.to_string(), slot: 0, keep: false, addon_of: String::new(), in_place: false, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests, onto: String::new(), line_changed: false, from_remote: false })
+        Ok(ItemTree { repo: repo.to_string(), path, branch, base: base.to_string(), slot: 0, keep: false, addon_of: String::new(), in_place: false, main_line: String::new(), landed: String::new(), landed_work: String::new(), card_tests, onto: String::new(), line_changed: false, from_remote: false, start: String::new() })
     }
 
     /// Item `id`'s remote work forgotten (its holder moved): its copy here of that work goes, and what was fetched.

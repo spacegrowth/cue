@@ -56,7 +56,7 @@ fn why_not(part: &str, saved: &str, l: &Lands, place: Place) -> String {
     match (part, saved) {
         ("where", _) if l.how == "owner" => format!("\"{}\" works only in the shared folder", choice_label_of("how", "owner")),
         ("how", "merge") => format!("\"{}\" needs each item in its own copy or on a branch", choice_label_of("how", "merge")),
-        ("how", "pr") => format!("\"{}\" needs each item in its own copy", choice_label_of("how", "pr")),
+        ("how", "pr") => format!("\"{}\" needs each item in its own copy or on a branch", choice_label_of("how", "pr")),
         ("check" | "after", "command") => "no steps are saved with it".into(),
         _ => "it can't run with the rest of this Desk's settings".into(),
     }

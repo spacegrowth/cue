@@ -510,10 +510,10 @@ CueBridge.area("settings", (w) => {
         if (names.filter((x) => x.toLowerCase() === n.toLowerCase()).length > 1) throw `two ways to land are called ${n}`;
       }
       // Which branch finished work goes on (#1190, desk/lands.rs onto_ok): a name git takes, not main, not desk/…; only
-      // with own copies Cue lands.
+      // with own copies Cue lands, or a pull request onto it (#1540).
       const onto = (rest.onto ?? was.set?.onto ?? "").trim();
       if (onto && (/\s|\.\.|^-|[~^:?*\[\\]/.test(onto) || onto === "main" || onto === "master" || onto.startsWith("desk/"))) throw `"${onto}" isn't a name git takes for a branch`;
-      if (onto && ((rest.where || was.set?.where) !== "copy" || ["pr", "owner"].includes(rest.how || was.set?.how))) throw "Another branch needs each item in its own copy";
+      if (onto && ((rest.where || was.set?.where) !== "copy" || (rest.how || was.set?.how) === "owner")) throw "Another branch needs each item in its own copy";
       rest.onto = onto;
       const def = way_default ?? was.way_default ?? "";
       if (def && !names.includes(def)) throw `there is no way to land called ${def} to make the default`;

@@ -28,7 +28,8 @@ fn a_saved_choice_that_cant_run_here_says_what_runs_instead_and_why() {
     assert!(kept_off(&saved(json!({ "where": "copy", "how": "squash", "check": "none" })), "p", Place::Repo).is_empty());
     // A pair that can't go together.
     assert_eq!(kept_off(&saved(json!({ "where": "shared", "how": "merge" })), "p", Place::Repo), vec!["You saved how it gets onto main: a merge. One commit runs instead: \"A merge\" needs each item in its own copy or on a branch."]);
-    assert_eq!(kept_off(&saved(json!({ "where": "branch", "how": "pr" })), "p", Place::Repo), vec!["You saved how it gets onto main: a pull request. One commit runs instead: \"A pull request\" needs each item in its own copy."]);
+    assert_eq!(kept_off(&saved(json!({ "where": "shared", "how": "pr" })), "p", Place::Repo), vec!["You saved how it gets onto main: a pull request. One commit runs instead: \"A pull request\" needs each item in its own copy or on a branch."]);
+    assert!(kept_off(&saved(json!({ "where": "branch", "how": "pr" })), "p", Place::Repo).is_empty(), "a pull request from a branch in the project's folder (#1540)");
     assert_eq!(kept_off(&saved(json!({ "where": "copy", "how": "owner" })), "p", Place::Repo), vec!["You saved where an item works: own copy. Shared folder runs instead: \"I commit it\" works only in the shared folder."]);
     // The wrong kind of folder.
     assert_eq!(
@@ -72,7 +73,7 @@ fn a_saved_setting_holds_and_you_commit_means_the_shared_folder() {
     let c = json!({ "project": { "lands": { "p": { "where": "branch", "how": "squash" } } } });
     assert_eq!((of_in(&c, "p", Place::Repo).at, of_in(&c, "p", Place::NoRepo).at), ("branch", "shared"), "a branch, in a repository only");
     let c = json!({ "project": { "lands": { "p": { "where": "branch", "how": "pr" } } } });
-    assert_eq!(of_in(&c, "p", Place::Repo).how, "squash", "a pull request needs a copy");
+    assert_eq!(of_in(&c, "p", Place::Repo).how, "pr", "a pull request from a branch in the project's folder (#1540)");
     let c = json!({ "project": { "lands": { "p": { "where": "branch", "how": "merge" } } } });
     assert_eq!(of_in(&c, "p", Place::Repo).how, "merge", "merge works on a branch");
     let c = json!({ "project": { "lands": { "p": { "where": "shared", "how": "merge" } } } });

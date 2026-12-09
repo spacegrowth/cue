@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 /// A bare repository as the main checkout's `origin`, with main pushed to it, and a fake gh: (the bare repository,
 /// the fake's folder).
-fn remote(w: &World, dir: &Path) -> (PathBuf, PathBuf) {
+pub(super) fn remote(w: &World, dir: &Path) -> (PathBuf, PathBuf) {
     let at = std::env::temp_dir().join(format!("cue-pr-{}-{}", std::process::id(), crate::clock::now_ms()));
     let bare = at.join("origin.git");
     let fake = at.join("gh");
@@ -280,4 +280,166 @@ fn a_push_that_hangs_is_cut_off() {
     let said = w.hub().net_git(&repo.to_string_lossy(), &["push", "-q", "origin", "main"]);
     assert!(began.elapsed() < std::time::Duration::from_secs(10), "{:?}", began.elapsed());
     assert_eq!(said.unwrap_err(), "git didn't answer in 300ms");
+}
+
+/// A Desk landing by pull request starts each item from its line as the remote has it, and squashes its work onto that
+/// line fetched again (#1540, desk/hub/landing/pr_line.rs): never on commits only this machine has. Also a pull request
+/// onto the Desk's branch for finished work, and one from a branch in the project's own folder.
+mod start {
+    use super::super::desk_commit::{ends, item, routed_with};
+    use super::super::desk_lands::{set, Checker};
+    use super::super::team::git;
+    use super::{fin, remote};
+    use crate::testing::World;
+    use serde_json::{json, Value};
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+
+    /// An item of a project set to `lands` with a remote, `before` run on the main checkout once the remote is there
+    /// and before the item starts: (main checkout, project, item, its holder, the bare origin, the fake gh's folder).
+    fn started(w: &World, lands: Value, before: impl Fn(&Path, &Path)) -> (PathBuf, String, String, String, PathBuf, PathBuf) {
+        w.hub().desk_set_installer(Arc::new(Checker::default()));
+        let made = std::sync::Mutex::new(None);
+        let (dir, project, id, h) = routed_with(
+            w,
+            |w, h, dir| {
+                set(w, h, lands.clone());
+                let r = remote(w, dir);
+                before(dir, &r.0);
+                *crate::locking::lock(&made, "test remote") = Some(r);
+            },
+            |_, _, _| {},
+        );
+        let (bare, fake) = crate::locking::lock(&made, "test remote").take().unwrap();
+        (dir, project, id, h, bare, fake)
+    }
+
+    /// Its copy's folder.
+    fn copy(w: &World, project: &str) -> PathBuf {
+        PathBuf::from(item(w, project, "Header jumps")["tree"]["path"].as_str().unwrap())
+    }
+
+    /// A commit with file `f` on main here only, never pushed.
+    fn here_only(dir: &Path, f: &str) {
+        std::fs::write(dir.join(f), "here\n").unwrap();
+        git(dir, &["add", "-f", f]);
+        git(dir, &["commit", "-q", "-m", "here only"]);
+    }
+
+    /// A commit with file `f` pushed to `bare`'s `branch` from another clone, as another machine would: its tip.
+    fn pushed_elsewhere(bare: &Path, branch: &str, f: &str) -> String {
+        let other = bare.with_file_name(format!("elsewhere-{f}"));
+        git(bare.parent().unwrap(), &["clone", "-q", "-b", branch, &bare.to_string_lossy(), &other.to_string_lossy()]);
+        git(&other, &["config", "user.email", "t@example.test"]);
+        git(&other, &["config", "user.name", "t"]);
+        std::fs::write(other.join(f), "there\n").unwrap();
+        git(&other, &["add", "-f", f]);
+        git(&other, &["commit", "-q", "-m", "elsewhere"]);
+        git(&other, &["push", "-q", "origin", branch]);
+        git(bare, &["rev-parse", branch]).trim().to_string()
+    }
+
+    /// Files in commit `c` of `repo`.
+    fn files(repo: &Path, c: &str) -> String {
+        git(repo, &["ls-tree", "-r", "--name-only", c])
+    }
+
+    /// Its pull request's branch on `bare`, merged into `line` there; the fake gh says so.
+    fn merge(bare: &Path, fake: &Path, id: &str, line: &str) -> String {
+        let pushed = git(bare, &["rev-parse", &format!("desk/{id}")]).trim().to_string();
+        git(bare, &["update-ref", &format!("refs/heads/{line}"), &pushed]);
+        std::fs::write(fake.join("state"), json!({ "state": "MERGED", "mergeCommit": { "oid": pushed } }).to_string()).unwrap();
+        pushed
+    }
+
+    #[test]
+    fn its_copy_starts_from_the_remotes_main_and_its_pull_request_carries_nothing_only_this_machine_has() {
+        let w = World::new();
+        let (dir, project, id, h, bare, _) = started(&w, json!({ "how": "pr" }), |dir, _| here_only(dir, "here.txt"));
+        let path = copy(&w, &project);
+        assert!(!path.join("here.txt").exists(), "cut from origin's main, not this machine's");
+        std::fs::write(path.join("a.txt"), "a\n").unwrap();
+        ends(&w, &h, &format!("Fixed.\nDONE: #{id}"));
+        assert_eq!(fin(&w, &project)["step"], "review", "{}", fin(&w, &project));
+        let pushed = git(&bare, &["rev-parse", &format!("desk/{id}")]).trim().to_string();
+        assert_eq!(git(&bare, &["rev-parse", &format!("{pushed}^")]).trim(), git(&bare, &["rev-parse", "main"]).trim(), "one commit on origin's main");
+        let has = files(&bare, &pushed);
+        assert!(has.contains("a.txt") && !has.contains("here.txt"), "{has}");
+        assert!(git(&dir, &["log", "--format=%s", "main"]).starts_with("here only"), "this machine's main isn't touched");
+    }
+
+    #[test]
+    fn its_work_is_squashed_onto_the_remotes_main_as_it_is_at_done() {
+        let w = World::new();
+        let (dir, project, id, h, bare, _) = started(&w, json!({ "how": "pr" }), |_, _| {});
+        let here = git(&dir, &["rev-parse", "main"]);
+        std::fs::write(copy(&w, &project).join("a.txt"), "a\n").unwrap();
+        // Main moved on the remote after the copy was cut.
+        let theirs = pushed_elsewhere(&bare, "main", "there.txt");
+        ends(&w, &h, &format!("Fixed.\nDONE: #{id}"));
+        assert_eq!(fin(&w, &project)["step"], "review", "{}", fin(&w, &project));
+        let pushed = git(&bare, &["rev-parse", &format!("desk/{id}")]).trim().to_string();
+        assert_eq!(git(&bare, &["rev-parse", &format!("{pushed}^")]).trim(), theirs, "on top of origin's main as it is now");
+        assert!(files(&bare, &pushed).contains("there.txt"));
+        assert_eq!(git(&dir, &["rev-parse", "main"]), here, "this machine's main isn't touched");
+    }
+
+    #[test]
+    fn a_remote_that_cant_be_read_at_done_holds_it_in_the_line_saying_why() {
+        let w = World::new();
+        let (dir, project, id, h, bare, fake) = started(&w, json!({ "how": "pr" }), |_, _| {});
+        std::fs::write(copy(&w, &project).join("a.txt"), "a\n").unwrap();
+        git(&dir, &["remote", "set-url", "origin", &bare.with_file_name("gone.git").to_string_lossy()]);
+        ends(&w, &h, &format!("Fixed.\nDONE: #{id}"));
+        let f = fin(&w, &project);
+        assert_eq!(f["step"], "line", "{f}");
+        assert!(f["wait"].as_str().unwrap_or("").starts_with("Cue couldn't read main from origin"), "{f}");
+        assert!(!fake.join("args").exists() || !std::fs::read_to_string(fake.join("args")).unwrap().contains("pr create"), "no pull request opened");
+    }
+
+    #[test]
+    fn a_pull_request_goes_onto_the_desks_branch_as_the_remote_has_it_and_merged_it_lands() {
+        let w = World::new();
+        let (dir, project, id, h, bare, fake) = started(&w, json!({ "how": "pr", "onto": "next" }), |dir, _| {
+            git(dir, &["branch", "next"]);
+            git(dir, &["push", "-q", "origin", "next"]);
+        });
+        let theirs = git(&bare, &["rev-parse", "next"]).trim().to_string();
+        let main = git(&dir, &["rev-parse", "main"]);
+        std::fs::write(copy(&w, &project).join("a.txt"), "a\n").unwrap();
+        ends(&w, &h, &format!("Fixed.\nDONE: #{id}"));
+        let f = fin(&w, &project);
+        assert_eq!((f["step"].as_str(), f["base"].as_str()), (Some("review"), Some("next")), "{f}");
+        let args = std::fs::read_to_string(fake.join("args")).unwrap();
+        assert!(args.contains(&format!("pr create --head desk/{id} --base next")), "{args}");
+        let pushed = merge(&bare, &fake, &id, "next");
+        assert_eq!(git(&bare, &["rev-parse", &format!("{pushed}^")]).trim(), theirs);
+        // Merged: landed, next here brought up to it, main untouched.
+        w.hub().desk_pr_look(&id);
+        w.settle();
+        assert_eq!(item(&w, &project, "Header jumps")["state"], "to_check");
+        assert_eq!(git(&dir, &["rev-parse", "next"]).trim(), pushed);
+        assert_eq!(git(&dir, &["rev-parse", "main"]), main);
+    }
+
+    #[test]
+    fn a_branch_in_the_projects_folder_opens_a_pull_request_and_merged_the_folder_goes_back_to_main() {
+        let w = World::new();
+        let (dir, project, id, h, bare, fake) = started(&w, json!({ "where": "branch", "how": "pr" }), |_, _| {});
+        assert_eq!(item(&w, &project, "Header jumps")["tree"]["in_place"], true);
+        let branch = format!("desk/{id}");
+        assert_eq!(git(&dir, &["branch", "--show-current"]).trim(), branch);
+        std::fs::write(dir.join("a.txt"), "a\n").unwrap();
+        ends(&w, &h, &format!("Fixed.\nDONE: #{id}"));
+        assert_eq!(fin(&w, &project)["step"], "review", "{}", fin(&w, &project));
+        assert_eq!(git(&dir, &["branch", "--show-current"]).trim(), branch, "the folder stays on its branch while it's in review");
+        let pushed = merge(&bare, &fake, &id, "main");
+        w.hub().desk_pr_look(&id);
+        w.settle();
+        let it = item(&w, &project, "Header jumps");
+        assert_eq!((it["state"].as_str(), it["tree"].is_null()), (Some("to_check"), true), "{it}");
+        assert_eq!(git(&dir, &["branch", "--show-current"]).trim(), "main", "the folder is back on main");
+        assert_eq!(git(&dir, &["rev-parse", "main"]).trim(), pushed, "brought up to the merge");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "a\n");
+    }
 }

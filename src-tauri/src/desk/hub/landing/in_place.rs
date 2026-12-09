@@ -154,7 +154,8 @@ pub(crate) fn prepare_in_place(t: &ItemTree) -> Result<(String, String), String>
             .collect();
         return Err(format!("the folder has changes not committed ({}): they'd be taken in with this item's work", files.join("; ")));
     }
-    let base = rev(repo, &onto).ok_or("no main line")?;
+    // A Desk landing by pull request: from the main line as the remote has it (#1540, pr_line.rs).
+    let base = if t.start.is_empty() { rev(repo, &onto).ok_or("no main line")? } else { t.start.clone() };
     // Another item's sessions, recorded earlier, aren't this one's.
     for k in ["cue.mainlineowners", "cue.mainlineproject", "cue.mainlinetold"] {
         let _ = git("", repo, &[], &["config", "--unset", k]);

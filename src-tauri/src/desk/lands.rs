@@ -513,9 +513,9 @@ pub(super) fn settle_ways(l: &mut Lands, place: Place) {
     if l.how == "merge" && l.at == "shared" {
         l.how = defaults(place).how;
     }
-    // A pull request: its branch is the item's own copy's, so there's none in the shared folder, nor on a branch
-    // there (the folder would wait on its branch till the pull request is merged).
-    if l.how == "pr" && l.at != "copy" {
+    // A pull request: its branch is the item's own (a copy's, or one in the project's own folder, #1540), so there's
+    // none in the shared folder.
+    if l.how == "pr" && l.at == "shared" {
         l.how = defaults(place).how;
     }
 }
@@ -721,7 +721,8 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
     let mut out = chosen_to_save(value, place)?;
     steps_to_save(value, place, &mut out)?;
     refused_pairs(&out)?;
-    // Its branch for finished work (#1190): checked as a branch name; only with each item in its own copy, landed by Cue.
+    // Its branch for finished work (#1190): checked as a branch name; only with each item in its own copy, landed by Cue
+    // or by a pull request onto that branch (#1540).
     let onto = match value.get(ONTO) {
         Some(v) => Some(onto_ok(v.as_str().ok_or("the branch is a name")?)?),
         None => None,
@@ -731,8 +732,8 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
         if !matches!(part("where"), "" | "copy") {
             return Err("Another branch needs each item in its own copy".into());
         }
-        if matches!(part("how"), "pr" | "owner") {
-            return Err(format!("Another branch needs Cue to commit the work: {} doesn't", if part("how") == "pr" { "a pull request" } else { "I commit it" }));
+        if part("how") == "owner" {
+            return Err("Another branch needs Cue to commit the work: I commit it doesn't".into());
         }
     }
     // Its other ways to land (desk/ways.rs): as given, else kept as they're saved.
@@ -809,7 +810,7 @@ fn refused_pairs(out: &Map<String, Value>) -> Result<(), String> {
         return Err("You commit works only in the shared folder".into());
     }
     if out.get("how").and_then(Value::as_str) == Some("pr") && out.get("where").and_then(Value::as_str) == Some("shared") {
-        return Err("A pull request needs each item in its own copy".into());
+        return Err("A pull request needs each item in its own copy or on a branch".into());
     }
     if out.get("how").and_then(Value::as_str) == Some("merge") && out.get("where").and_then(Value::as_str) == Some("shared") {
         return Err("Merge needs each item in its own copy or on a branch".into());

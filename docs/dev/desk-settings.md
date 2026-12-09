@@ -110,7 +110,7 @@ stopped install back. It starts nothing by itself.
 
 Reading a Desk's setting (`lands::of_in`) puts the default in place of a saved choice that can't run there: one the
 folder rules out (an own copy where there's no git repository), a pair that can't go together (Merge in the shared
-folder, a pull request off an own copy, "I commit it" anywhere but the shared folder), your own steps picked with none
+folder, a pull request in the shared folder, "I commit it" anywhere but the shared folder), your own steps picked with none
 saved, or Cue's build, install and restart on a Desk that isn't Cue's own source. `lands::kept_off`
 (`desk/lands_kept.rs`) says each in one line: what was saved, what runs instead, and why. Settings shows the lines
 over every question (`desk_view`'s `kept`, ui/lands.js `landsKeptHtml`), and the lead's `<desk>` block
@@ -129,6 +129,13 @@ doesn't check for you:
   that project's words never committed and your own names, as its commits are (`landing/pr_checks.rs`).
 - While it's in review, a check that failed on GitHub or a clash with the branch it goes into sends the item back to its
   holder; its next DONE pushes the fix to the same open pull request.
+- Each item starts from the remote's main (or the Desk's branch for finished work) as the remote has it, fetched as its
+  copy is made, and at DONE its work is squashed onto that line fetched again (`landing/pr_line.rs`, #1540): a pull
+  request never carries a commit only this Mac has. When the fetch at DONE fails, or the remote hasn't the line, the
+  item waits in the landing line saying why. The Mac's own main isn't touched until the pull request is merged.
+- A pull request can go onto the Desk's branch for finished work (its base is that branch), and an item can work on a
+  branch in the project's own folder ("A branch"): that folder stays on the item's branch while it's in review, and goes
+  back to main once the pull request is merged. Only the shared folder rules a pull request out.
 - GitHub's merge queue (a later step of the plan in work/github-merge-queue-plan.md) may be offered only to
   repositories an organization owns, not a personal account's. Nothing here depends on it.
 - The tests use a fake `gh` and a local bare repository (`testing/tests/desk_pr*.rs`). Any try against real GitHub

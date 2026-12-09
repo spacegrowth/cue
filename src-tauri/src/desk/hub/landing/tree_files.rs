@@ -72,7 +72,10 @@ pub(crate) fn prepare(t: &mut ItemTree, id: &str) -> Result<(String, String), St
     let (_, main) = main_checkout(&t.repo).ok_or("no main checkout")?;
     // Its Desk's finished work goes on another branch (#1190): cut from that branch (made from main if new), as its
     // remote has it when the branch here is behind it or holds unpushed work that isn't this Desk's (#1222).
-    let base = if t.onto.is_empty() {
+    // A Desk landing by pull request: from its line as the remote has it (#1540, pr_line.rs).
+    let base = if !t.start.is_empty() {
+        t.start.clone()
+    } else if t.onto.is_empty() {
         rev(&t.repo, &main).ok_or("no main line")?
     } else {
         crate::desk::hub::landing::item_branch::onto_ready(&t.repo, &t.onto, &main)?;

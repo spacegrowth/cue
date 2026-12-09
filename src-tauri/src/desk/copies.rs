@@ -54,6 +54,10 @@ pub struct ItemTree {
     /// from where it meets the branch here.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_remote: bool,
+    /// As it's made only: the commit to cut it from instead of its line's tip here (a Desk landing by pull request
+    /// starts from its line as the remote has it, #1540, desk/hub/landing/pr_line.rs). Never saved.
+    #[serde(skip)]
+    pub start: String,
 }
 
 impl ItemTree {

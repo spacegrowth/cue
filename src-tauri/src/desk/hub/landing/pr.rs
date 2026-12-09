@@ -148,6 +148,10 @@ impl Hub {
                 }
                 let oid = v.pointer("/mergeCommit/oid").and_then(Value::as_str).unwrap_or("").to_string();
                 let base = if f.base.is_empty() { main_ref(&t.repo).unwrap_or_default() } else { f.base.clone() };
+                // On a branch in the project's own folder (#1540): the folder back on its main line (pr_line.rs).
+                if t.in_place && !oid.is_empty() {
+                    return self.pr_merged_in_place(id, &t, &base, &oid);
+                }
                 match self.bring_onto_main(&t.repo, &base, &oid) {
                     Ok(()) => {}
                     Err(Onto::Wait(why)) => return self.pr_wait(id, &why),
@@ -173,7 +177,7 @@ impl Hub {
     }
 
     /// Item `id`, in review, says `why` it's still there ("" for nothing more than the review).
-    fn pr_wait(&self, id: &str, why: &str) {
+    pub(crate) fn pr_wait(&self, id: &str, why: &str) {
         let same = self.read(|st| st.desk.item(id).and_then(|i| i.finish.as_ref()).is_some_and(|f| f.wait == why));
         if !same {
             let why = why.to_string();
@@ -216,6 +220,16 @@ impl Hub {
         }
         let waiting = format!("Merged; waiting to bring it onto {base}");
         let on = main_checkout(repo).map(|(_, b)| b).unwrap_or_default();
+        // A branch other than the main checkout's, its Desk's for finished work (#1540): brought up to the merge here
+        // when it's only behind it and no folder has it open; else left as it is, the merge being on the remote.
+        if on != base && !on.is_empty() && main_ref(repo).as_deref() != Some(base) && crate::desk::hub::landing::item_branch::open_in(repo, base).is_none() {
+            if let Some(ours) = git("", repo, &[], &["rev-parse", "-q", "--verify", &local]).map(|s| s.trim().to_string()).filter(|o| !o.is_empty()) {
+                if matches!(crate::safe_git::run("", repo, &[], &["merge-base", "--is-ancestor", &ours, oid]), Ok((_, 0))) {
+                    let _ = git("", repo, &[], &["update-ref", "-m", "desk: pull request merged", &local, oid, &ours]);
+                }
+            }
+            return Ok(());
+        }
         if on != base {
             return Err(Onto::Wait(if on.is_empty() { format!("{waiting}: the main checkout isn't on a branch") } else { format!("{waiting}: the main checkout is on {on}, not {base}") }));
         }
