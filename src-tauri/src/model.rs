@@ -121,6 +121,12 @@ pub struct Exchange {
     /// reply to Cue under the very notice it answers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub took: Vec<u64>,
+    /// The requests of yours it serves (#1534), each tagged by when it was opened: your message's own `at_ms`, or the
+    /// moment Cue passed your answer (to an ASK, held steps, a Yes / No card) to the session. On Cue's message (`cue`):
+    /// the tags it was sent with (sessions/cue_said.rs), as an answer to a reply that served them, or your answer. On
+    /// a turn's reply: every tag of what its turn took in (sessions/answers.rs), so it `answers` you.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reqs: Vec<u64>,
 }
 
 fn is_zero(n: &u64) -> bool {

@@ -236,9 +236,12 @@ impl Hub {
         if let Some(q) = &end.unread {
             st.sessions.below_reply(sid, q);
         }
-        // A turn that wrote nothing has no reply to stamp: what it took in goes with the next reply's turn.
+        // A turn that wrote nothing has no reply to stamp: what it took in goes with the next reply's turn, though
+        // without the request tags of Cue's messages in it (#1534): the next reply doesn't answer those.
         if !again && !end.message.trim().is_empty() {
             st.sessions.stamp_reply(sid);
+        } else if !again {
+            st.sessions.wordless_turn(sid);
         }
     }
 

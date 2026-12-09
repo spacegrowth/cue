@@ -18,7 +18,11 @@ pub(super) fn show_said(st: &mut Store, project: &str, lsid: &str, ids: &[String
         // The older idle sessions the block only counts (#1378), all of them.
         answers.extend(crate::desk::hub::lead::run::older_routes(st, project, lsid, now));
         Hub::desk_block_whole_next(st, project);
-        fx.tells.push((project.to_string(), "Your whole Desk block, as you asked (SHOW: desk).".to_string(), lsid.to_string(), crate::sessions::Kind::Answer));
+        let words = "Your whole Desk block, as you asked (SHOW: desk).";
+        // Cue's answer to the reply's SHOW: it serves that reply's requests of yours (#1534).
+        let reqs = st.sessions.reply_reqs(lsid);
+        st.sessions.tag_words(words, &reqs);
+        fx.tells.push((project.to_string(), words.to_string(), lsid.to_string(), crate::sessions::Kind::Answer));
     }
 }
 

@@ -9,7 +9,7 @@ pub mod answers;
 mod bar;
 pub mod crew_log;
 mod cue_said;
-pub use cue_said::{Kind, Said};
+pub use cue_said::{new_request, Kind, Said};
 mod delivery;
 mod kept_message;
 pub mod send_at;

@@ -77,6 +77,7 @@ mod desk_move_desk;
 mod desk_moves;
 mod desk_unstick;
 mod desk_yours_asked;
+mod desk_checking_reply;
 mod desk_drop;
 mod desk_on_main;
 mod desk_spec_check;

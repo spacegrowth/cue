@@ -71,6 +71,16 @@ function dkReplyTake(draw) {
   const tpl = taken.map((x) => `<template class="dk-taken">${x}</template>`).join("");
   return all ? { html: tpl, all: true, acts, forYou } : { html: html + tpl, all: false, acts, forYou };
 }
+/** The quiet line in the lead's chat for its reply to your request that was only Desk lines (#1534, `text` its words):
+ *  "Checking #1514…" from the items its SHOW and ROUTE lines name, else "Checking…". */
+function dkCheckingWords(text) {
+  const ids = [];
+  for (const l of String(text || "").split("\n")) {
+    const m = DESK_SAY.exec(l.trim());
+    if (m && (m[1] === "SHOW" || m[1] === "ROUTE")) for (const [, id] of m[2].matchAll(/#(\w+)/g)) if (!ids.includes(id)) ids.push(id);
+  }
+  return ids.length ? `Checking ${ids.map((id) => `#${id}`).join(", ")}…` : "Checking…";
+}
 /** Whether a Desk line taken out of a reply acts on something (#816: ROUTE, ITEM, DONE, START, NOTE…), not only a call
  *  it made (DECIDED) or a look it asked for (SHOW). */
 const dkActs = (h) => { const k = dkKindOf(h) || dkKindOf(String(h).replace(/^\s*<div class="own-lines">/, "")); return !!k && k !== "decided" && k !== "minor" && k !== "show"; };

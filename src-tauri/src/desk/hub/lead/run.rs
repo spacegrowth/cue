@@ -393,6 +393,12 @@ impl Hub {
         let about = about_ids(text);
         let (open, body, failed, rules) = self.write(|st| {
             let p = block_parts(st, project, lead, &lands, &about, now);
+            // Answers held for this block (#248) to a reply that served requests of yours: the message it goes with
+            // serves them too (#1534).
+            if p.failed.iter().any(|(id, _)| *id == format!("{ROUTES_HELD}{project}")) {
+                let reqs = st.desk.run.routes_held_reqs.get(project).cloned().unwrap_or_default();
+                st.sessions.tag_words(text, &reqs);
+            }
             let compacted = st.sessions.get(lead).map_or(0, |s| s.compacted_ms);
             let sent = st.desk.run.blocks.get(project);
             let kind = if first { block::Kind::First } else { block::kind_for(sent, lead, compacted) };

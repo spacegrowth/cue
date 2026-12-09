@@ -1,6 +1,8 @@
 //! Who a turn's reply answers (#1439): stamped by the hub on the reply as it's noted, from what the turn took in,
 //! so no screen has to guess it from the thread's order or the reply's words. A reply to a turn of only Cue's
-//! messages is Activity's; one to a turn with any message of yours is the chat's.
+//! messages is Activity's; one to a turn with any message of yours is the chat's. Since #1534 a reply serves the
+//! requests (`reqs`) of what its turn took in: yours, and those Cue's messages carry (your answer Cue passed on, Cue's
+//! answer to a reply that served one); with any, it answers you.
 
 use super::Sessions;
 use crate::model::Exchange;
@@ -37,37 +39,78 @@ fn takes_in(e: &Exchange) -> bool {
 
 /// Stamp `thread`'s last agent message, the reply that ends a turn: what the turn took in is every message taken since
 /// the reply before (the last stamped one), not claimed by it: after it in the thread, or before it but taken after it
-/// was written (a message that reached the agent mid-turn). Any message of yours among them: it answers you; only
-/// Cue's: Cue. Nothing new (a turn that goes on, as one its background agents woke): the turn before's stamp.
+/// was written (a message that reached the agent mid-turn). Any message of yours among them, or any request tag: it
+/// answers you; only Cue's untagged: Cue. Nothing new (a turn that goes on, as one its background agents woke): the
+/// turn before's stamp.
 pub(super) fn stamp(thread: &mut [Exchange]) {
     let Some(n) = thread.iter().rposition(|e| e.role == "agent") else { return };
     if !thread[n].answers.is_empty() {
         return;
     }
-    let prev = thread[..n].iter().rposition(|e| e.role == "agent" && !e.answers.is_empty());
-    let (after, since, claimed) = match prev {
-        Some(p) => (p + 1, thread[p].at_ms, thread[p].took.clone()),
-        None => (0, 0, vec![]),
-    };
-    let took: Vec<&Exchange> = thread[..n]
-        .iter()
-        .enumerate()
-        .filter(|(i, e)| takes_in(e) && !claimed.contains(&e.at_ms) && (*i >= after || taken_at(e) > since))
-        .map(|(_, e)| e)
-        .collect();
-    let (answers, at): (&str, Vec<u64>) = if took.is_empty() {
+    let (prev, took) = turn_took(thread, n);
+    let (answers, at, reqs): (&str, Vec<u64>, Vec<u64>) = if took.is_empty() {
         match prev {
-            Some(p) => (thread[p].answers.as_str(), thread[p].took.clone()),
+            Some(p) => (thread[p].answers.as_str(), thread[p].took.clone(), thread[p].reqs.clone()),
             None => return,
         }
     } else {
+        let took: Vec<&Exchange> = took.iter().map(|i| &thread[*i]).collect();
         let yours = took.iter().any(|e| e.role == "you" && !e.cue);
-        (if yours { YOU } else { CUE }, took.iter().map(|e| e.at_ms).collect())
+        let reqs = reqs_of(&took);
+        (if yours || !reqs.is_empty() { YOU } else { CUE }, took.iter().map(|e| e.at_ms).collect(), reqs)
     };
     let answers = answers.to_string();
     let reply = &mut thread[n];
     reply.answers = answers;
     reply.took = at;
+    reply.reqs = reqs;
+}
+
+/// The requests of yours (#1534) what a turn took in serves: each message of yours opens one (tagged by its `at_ms`),
+/// and each of Cue's carries the tags it was sent with. Oldest first, each once.
+fn reqs_of(took: &[&Exchange]) -> Vec<u64> {
+    let mut reqs: Vec<u64> = took.iter().flat_map(|e| if e.role == "you" && !e.cue { vec![e.at_ms] } else { e.reqs.clone() }).collect();
+    reqs.sort_unstable();
+    reqs.dedup();
+    reqs
+}
+
+/// What the turn whose reply would be at `n` (its end: `thread.len()` for a turn that wrote nothing) took in, by place
+/// in `thread`: every message taken since the reply before (the last stamped one, also given), not claimed by it.
+fn turn_took(thread: &[Exchange], n: usize) -> (Option<usize>, Vec<usize>) {
+    let prev = thread[..n].iter().rposition(|e| e.role == "agent" && !e.answers.is_empty());
+    let (after, since, claimed) = match prev {
+        Some(p) => (p + 1, thread[p].at_ms, thread[p].took.as_slice()),
+        None => (0, 0, &[][..]),
+    };
+    let took = thread[..n].iter().enumerate().filter(|(i, e)| takes_in(e) && !claimed.contains(&e.at_ms) && (*i >= after || taken_at(e) > since)).map(|(i, _)| i).collect();
+    (prev, took)
+}
+
+/// A turn that wrote nothing ended (#1534): what it took in still goes with the next reply's turn (as #1439 has it),
+/// but Cue's messages in it lose their request tags, so a later, unrelated reply isn't taken for an answer to them.
+pub(super) fn drop_tags(thread: &mut [Exchange]) {
+    let (_, took) = turn_took(thread, thread.len());
+    for i in took {
+        if thread[i].cue {
+            thread[i].reqs.clear();
+        }
+    }
+}
+
+impl Sessions {
+    /// The requests of yours session `session_id`'s latest reply serves (#1534), as stamped: Cue's direct answers to
+    /// that reply's lines carry them on (desk/hub/turn/said.rs).
+    pub fn reply_reqs(&self, session_id: &str) -> Vec<u64> {
+        self.0.get(session_id).and_then(|s| s.thread.iter().rev().find(|e| e.role == "agent")).map(|e| e.reqs.clone()).unwrap_or_default()
+    }
+
+    /// Session `session_id`'s turn ended with nothing written: see `drop_tags`.
+    pub fn wordless_turn(&mut self, session_id: &str) {
+        if let Some(s) = self.0.get_mut(session_id) {
+            drop_tags(&mut s.thread);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -127,5 +170,36 @@ mod tests {
         let mut t = vec![cue(1), Exchange { decision: true, ..ex("you", 2) }, Exchange { to: "crew".into(), ..ex("peer", 3) }, ex("peer", 4), ex("agent", 5)];
         stamp(&mut t);
         assert_eq!((t[4].answers.as_str(), t[4].took.clone()), (CUE, vec![1, 4]));
+    }
+
+    fn tagged(at: u64, reqs: &[u64]) -> Exchange {
+        Exchange { kind: "answer".into(), reqs: reqs.to_vec(), ..cue(at) }
+    }
+
+    #[test]
+    fn a_reply_to_cues_message_carrying_your_request_answers_you_and_carries_it_on() {
+        // Your message, a reply, Cue's answer to its SHOW carrying your request, the reply to that.
+        let mut t = vec![ex("you", 1), ex("agent", 2)];
+        stamp(&mut t);
+        assert_eq!((t[1].answers.as_str(), t[1].reqs.clone()), (YOU, vec![1]), "your message opens a request");
+        t.extend([tagged(3, &[1]), cue(4), ex("agent", 5)]);
+        stamp(&mut t);
+        assert_eq!((t[4].answers.as_str(), t[4].took.clone(), t[4].reqs.clone()), (YOU, vec![3, 4], vec![1]));
+        // A plain notice after it: Cue's.
+        t.extend([cue(6), ex("agent", 7)]);
+        stamp(&mut t);
+        assert_eq!((t[6].answers.as_str(), t[6].reqs.clone()), (CUE, vec![]));
+    }
+
+    #[test]
+    fn a_turn_that_writes_nothing_drops_the_tags_it_took_in() {
+        let mut t = vec![cue(1), ex("agent", 2)];
+        stamp(&mut t);
+        // Your answer Cue passed on, taken by a turn that wrote nothing: the next reply, to a notice, isn't yours.
+        t.push(tagged(3, &[3]));
+        drop_tags(&mut t);
+        t.extend([cue(4), ex("agent", 5)]);
+        stamp(&mut t);
+        assert_eq!((t[4].answers.as_str(), t[4].took.clone(), t[4].reqs.clone()), (CUE, vec![3, 4], vec![]));
     }
 }

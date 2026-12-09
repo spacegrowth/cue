@@ -280,7 +280,16 @@ impl Hub {
         let names = self.read(|st| q.desks.iter().map(|d| st.desk.name_of(d).to_string()).collect::<Vec<_>>().join(" and "));
         let lifted = if lift { " The hold is lifted." } else { "" };
         let words = format!("Cue asked the user, for the leads of {names}: {}\nThe user's answer: {answer}.{lifted} Go by it.", q.question);
+        // Your answer, to each lead: a request of yours, so each reply to it answers you (#1534); a direct one for
+        // each lead, as it goes to it straight from you.
+        let reqs = [crate::sessions::new_request()];
         for d in q.desks {
+            self.tag_words(&words, &reqs);
+            self.write(|st| {
+                if let Some(lsid) = st.desk.lead.get(&d).map(|l| l.sid.clone()) {
+                    crate::desk::hub::stall::unstick::open_direct(st, &lsid, reqs[0], &answer);
+                }
+            });
             let words = words.clone();
             self.later(0, move |h| {
                 if let Err(e) = crate::desk::hub::lead::desk_send_cue(h, &d, &words, crate::sessions::Kind::Question) {

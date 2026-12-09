@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 372 |
 | Lock-graph edges | 72 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 726 / 520 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 726 / 521 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1227,7 +1227,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (520)
+### db (521)
 
 | In | Call | Times |
 |---|---|---|
@@ -1404,7 +1404,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/schema.rs::import_old_files` | db::put_item | 2 |
 | `db/schema.rs::migrate` | db::migrate_on | 1 |
 | `db/schema.rs::migrate` | db::regroup_projects | 1 |
-| `db/schema.rs::migrate_on` | db::add_columns | 8 |
+| `db/schema.rs::migrate_on` | db::add_columns | 9 |
 | `db/schema.rs::migrate_on` | db::drop_dispatch | 1 |
 | `db/schema.rs::migrate_on` | db::seed_desk_members | 1 |
 | `db/schema.rs::migrate_on` | db::seed_desk_worked | 1 |

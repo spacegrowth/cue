@@ -357,6 +357,26 @@ impl Hub {
         self.write(|st| st.sessions.cue_says(text, kind));
     }
 
+    /// Words `text` of Cue's about to go to a session serve your requests `reqs` (#1534, sessions/cue_said.rs): said
+    /// before they're sent, so the message that carries them carries the tags.
+    pub fn tag_words(&self, text: &str, reqs: &[u64]) {
+        if !reqs.is_empty() {
+            self.write(|st| st.sessions.tag_words(text, reqs));
+        }
+    }
+
+    /// Your answer `text` (to an ASK, held steps, a Yes / No card…) that Cue passes to a session in its own words:
+    /// a request of yours, opened now (#1534), so its reply answers you. It goes to session `sid` straight from you, so
+    /// the request is a direct one: `yours` (your own words in it) is what the lead acts on (desk/hub/stall/unstick.rs
+    /// `yours_answered`).
+    pub fn your_answer(&self, sid: &str, text: &str, yours: &str) {
+        let tag = crate::sessions::new_request();
+        self.write(|st| {
+            st.sessions.tag_words(text, &[tag]);
+            crate::desk::hub::stall::unstick::open_direct(st, sid, tag, yours);
+        });
+    }
+
     /// Send `typed` (and images already saved) to a session, as `said` says whose it is. Mid-turn, to an agent Cue
     /// types into: Cue keeps it and sends it when the turn ends (see `held`), unless `now`.
     pub(crate) fn send_saved(&self, session_id: &str, typed: &str, saved: Vec<crate::uploads::Saved>, now: bool, said: Said) -> Result<String, String> {

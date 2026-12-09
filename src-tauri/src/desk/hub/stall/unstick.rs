@@ -458,11 +458,41 @@ fn drop_said(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u
 }
 
 /// Your message from the Desk that lead `sid`'s turn answers, as you wrote it; None when it answers Cue's words, not
-/// yours (#957: closing an item with you to check, on your word).
+/// yours (#957: closing an item with you to check, on your word). Since #1534 also a turn on a direct chain from your
+/// word: one that took in Cue's message carrying the tag of a request of yours to this same lead (`direct_words`).
 pub(crate) fn yours_answered(st: &Store, sid: &str) -> Option<String> {
     let prompt = st.sessions.get(sid).map(|s| s.prompt.clone())?;
-    let words = prompt.split_once("</desk>").map_or(prompt.as_str(), |(_, w)| w).trim();
+    your_desk_words(st, sid, &prompt).or_else(|| direct_words(st, sid))
+}
+
+/// Your words to lead `sid` from the Desk that `text` (a prompt, or your message in its thread) begins with.
+fn your_desk_words(st: &Store, sid: &str, text: &str) -> Option<String> {
+    let words = text.split_once("</desk>").map_or(text, |(_, w)| w).trim();
     st.desk.run.yours.get(sid).and_then(|y| y.iter().rev().find(|m| !m.is_empty() && words.starts_with(m.as_str()))).cloned()
+}
+
+/// The words of the request of yours lead `sid`'s latest reply serves by a direct chain (#1534), newest first: a tag
+/// its turn took in that you opened with this lead itself, either a message of yours from the Desk in its thread (the
+/// tag is its `at_ms`) or your answer Cue passed to it (`open_direct`). Cue's direct answers to the lead's own lines
+/// carry the tag on unchanged, so a SHOW, a refusal or an ASK sent back keeps the chain; a tag opened with another
+/// session is never one of this lead's.
+fn direct_words(st: &Store, sid: &str) -> Option<String> {
+    let thread = &st.sessions.get(sid)?.thread;
+    let opened = st.desk.run.direct.get(sid);
+    st.sessions.reply_reqs(sid).iter().rev().find_map(|tag| {
+        let answer = opened.and_then(|d| d.iter().find(|(t, _)| t == tag)).map(|(_, w)| w.clone());
+        answer.or_else(|| thread.iter().find(|e| e.at_ms == *tag && e.role == "you" && !e.cue).and_then(|e| your_desk_words(st, sid, &e.text)))
+    })
+}
+
+/// Your answer `words` Cue passes to session `sid` opened request `tag` (#1534): a direct one, so the lead's turns on
+/// its chain act on your word. The last few kept.
+pub(crate) fn open_direct(st: &mut Store, sid: &str, tag: u64, words: &str) {
+    let d = st.desk.run.direct.entry(sid.to_string()).or_default();
+    d.push((tag, words.trim().to_string()));
+    if d.len() > 8 {
+        d.remove(0);
+    }
 }
 
 /// Your words `w` as an item's step quotes them: one line, cut short past 200 characters.

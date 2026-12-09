@@ -542,7 +542,11 @@ function chatAgentHtml(c, e, n) {
   const body = talk ? talk.html : draw(null);
   // Its pictures: Activity's with the rest of a reply that only addresses you here (#1439).
   const picsHtml = addressed ? "" : thumbs(e.images) + localImages(e.text);
-  const out = (talk?.all && !split?.after && !said.after && !e.images?.length) || (talk && notice && !notice.stays);
+  const bare = talk?.all && !split?.after && !said.after && !e.images?.length;
+  // A reply to your request that was only Desk lines (#1534, the hub's stamp "you"): one quiet line here in its place,
+  // "Checking #1514…", never nothing; its lines are Activity's as before.
+  if (bare && e.answers === "you") return `<div class="cv-rv" data-at="${e.at_ms}"><span class="cv-rv-w">${esc(dkCheckingWords(said.text))}</span></div>`;
+  const out = bare || (talk && notice && !notice.stays);
   const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}`;
   return `<div class="cv-agent mg-agent ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms, chatLeadWho(page))}${n === lastAgent ? toldMeta(s) : ""}</div>
       <div class="msg mg-text cv-text">${body}</div>${split?.after || ""}${said.after}${picsHtml}

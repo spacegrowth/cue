@@ -54,6 +54,9 @@ pub struct DeskRun {
     /// couldn't be sent then, as the lead was asking the user something: told in its next Desk block instead, and
     /// cleared once that reaches it (`desk_told`). Not saved.
     pub routes_held: HashMap<String, String>,
+    /// The request tags (#1534) of the replies whose lines `routes_held` answers, by project: the message its next
+    /// Desk block goes with carries them (desk/hub/lead/run.rs `desk_block`), and they're cleared with it. Not saved.
+    pub routes_held_reqs: HashMap<String, Vec<u64>>,
     /// A lead's ASKs Cue sent back to it to decide itself while its Desk's Away was in force (#471), by the lead's
     /// session: (the question, its item). Its next calls are marked with them (desk/hub/away/away.rs `answered_by_calls`).
     /// Not saved.
@@ -75,6 +78,10 @@ pub struct DeskRun {
     /// Your own words to each lead from the Desk lately (lead session → your last few messages): a turn answering one
     /// of them is one you asked (UNPARK, #499). Not saved.
     pub yours: HashMap<String, Vec<String>>,
+    /// Your answers Cue passed to each session in its own words (#1534: an ASK's, held steps', a Yes / No card's), by
+    /// session: (the request tag it opened, your words), the last few. A turn of a lead's that took in a message
+    /// carrying one acts on your word (desk/hub/stall/unstick.rs `yours_answered`). Not saved.
+    pub direct: HashMap<String, Vec<(u64, String)>>,
     /// When Cue last sent each working item to its holder (item → (holder, ms)): a turn that ended before it isn't a
     /// stall on it. Not saved: after a restart, `held_from` stands in.
     pub sent_at: HashMap<String, (String, u64)>,

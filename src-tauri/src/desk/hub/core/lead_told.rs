@@ -36,7 +36,10 @@ pub(crate) fn lead_pause(h: &Arc<Hub>, desk: &str, on: bool, (name, sid): (&str,
             format!("the Desk wasn't {}: {e}", if on { "paused" } else { "resumed" })
         }
     };
-    if let Err(e) = crate::desk::hub::lead::desk_send_cue(h, desk, &format!("Refused: {word}: {no}."), crate::sessions::Kind::Answer) {
+    let words = format!("Refused: {word}: {no}.");
+    // Cue's answer to the reply's line: it serves that reply's requests of yours (#1534).
+    h.tag_words(&words, &h.read(|st| st.sessions.reply_reqs(sid)));
+    if let Err(e) = crate::desk::hub::lead::desk_send_cue(h, desk, &words, crate::sessions::Kind::Answer) {
         eprintln!("cue: desk: {desk}'s lead wasn't told its {word} was refused: {e}");
     }
 }

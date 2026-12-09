@@ -239,9 +239,14 @@ src-tauri/src/hub/said_yes.rs                  rust ask_before desk_yes_by_lead 
 src-tauri/src/hub/guard.rs                     rust ask_before desk_yes_by_lead desk_held desk_other_repo
 
 # ---- other Rust
-src-tauri/src/terminal/**                      rust typing typing_edges typing_failures redraw
+src-tauri/src/sessions/answers.rs              rust sessions desk_checking_reply desk_yours_asked
+src-tauri/src/sessions/cue_said.rs             rust sessions desk_checking_reply send_rules
+src-tauri/src/terminal/**                    rust typing typing_edges typing_failures redraw
 src-tauri/src/machines/**                      rust machines machine_stream
 src-tauri/src/notify/**                        rust notifications
 src-tauri/src/uploads.rs                       rust uploads
 src-tauri/src/send_timing.rs                   rust hub::send:: locking::lint::
+src-tauri/src/sessions/answers.rs              rust sessions desk_checking_reply desk_yours_asked
+src-tauri/src/sessions/cue_said.rs             rust sessions desk_checking_reply
+src-tauri/src/desk/hub/stall/unstick.rs        rust desk_checking_reply desk_yours_asked desk_close_on_word
 src-tauri/src/voice/**                         rust

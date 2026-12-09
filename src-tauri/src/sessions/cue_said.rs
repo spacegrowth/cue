@@ -78,31 +78,93 @@ pub enum Said {
     Cue(Kind),
 }
 
-/// What Cue sent lately, each as `plain` makes it, its kind, and when.
+/// What Cue sent lately, each as `plain` makes it, its kind, and when; and the request tags (#1534) words of Cue's
+/// about to go carry: (its words as `plain` makes them, the tags, when), each taken once, by the message that
+/// carries those words as it's marked Cue's (`take_reqs`). Words still waiting in a kept message (`waiting`) are
+/// never forgotten for their age, so a message kept long behind a busy session keeps its kind and its tags.
 #[derive(Default)]
-pub struct CueSaid(Vec<(String, Kind, u64)>);
+pub struct CueSaid(Vec<(String, Kind, u64)>, Vec<(String, Vec<u64>, u64)>);
+
+/// A new request tag (#1534), for your answer Cue passes on: the moment it's opened, never one given before.
+pub fn new_request() -> u64 {
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let now = now_ms();
+    let before = LAST.fetch_max(now, std::sync::atomic::Ordering::SeqCst);
+    if before < now {
+        return now;
+    }
+    LAST.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+}
 
 /// `text` as Cue's words are compared: a Desk lead's `<desk>` block left out, every run of whitespace one space.
 fn plain(text: &str) -> String {
     crate::desk::without_block(text).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// Words `t` are known still, at `now`: sent lately, or waiting in a kept message (`waiting`, each `plain`).
+fn known(t: &str, at: u64, now: u64, waiting: &[String]) -> bool {
+    now.saturating_sub(at) < KEEP_MS || waiting.iter().any(|w| w.contains(t))
+}
+
+/// The oldest of `list` beyond MOST dropped, those waiting in a kept message aside.
+fn cap<T>(list: &mut Vec<T>, words: impl Fn(&T) -> &str, waiting: &[String]) {
+    let mut excess = list.len().saturating_sub(MOST);
+    list.retain(|e| {
+        if excess == 0 || waiting.iter().any(|w| w.contains(words(e))) {
+            return true;
+        }
+        excess -= 1;
+        false
+    });
+}
+
 impl CueSaid {
-    fn add(&mut self, text: &str, kind: Kind, now: u64) {
+    fn add(&mut self, text: &str, kind: Kind, now: u64, waiting: &[String]) {
         let t = plain(text);
         if t.is_empty() {
             return;
         }
-        self.0.retain(|(_, _, at)| now.saturating_sub(*at) < KEEP_MS);
+        self.0.retain(|(t, _, at)| known(t, *at, now, waiting));
         self.0.push((t, kind, now));
-        let excess = self.0.len().saturating_sub(MOST);
-        self.0.drain(..excess);
+        cap(&mut self.0, |e| e.0.as_str(), waiting);
+    }
+
+    /// Words `text` of Cue's about to go carry request tags `reqs` (#1534).
+    fn tag(&mut self, text: &str, reqs: &[u64], now: u64, waiting: &[String]) {
+        let t = plain(text);
+        if t.is_empty() || reqs.is_empty() {
+            return;
+        }
+        self.1.retain(|(t, _, at)| known(t, *at, now, waiting));
+        self.1.push((t, reqs.to_vec(), now));
+        cap(&mut self.1, |e| e.0.as_str(), waiting);
+    }
+
+    /// The request tags of Cue's message `text`, taken: the union of those its words carry, one message or several
+    /// kept and gone together. Each tag goes with the one message that carries its words: the same words sent to
+    /// several sessions (your answer to several leads) leave the others' for them.
+    fn take_reqs(&mut self, text: &str) -> Vec<u64> {
+        let all = plain(text);
+        let mut reqs: Vec<u64> = Vec::new();
+        let mut taken: Vec<String> = Vec::new();
+        self.1.retain(|(t, r, _)| {
+            if !all.contains(t.as_str()) || taken.contains(t) {
+                return true;
+            }
+            taken.push(t.clone());
+            reqs.extend(r);
+            false
+        });
+        reqs.sort_unstable();
+        reqs.dedup();
+        reqs
     }
 
     /// You sent `text` yourself: the same words Cue sent before are yours this time, not Cue's.
     fn forget(&mut self, text: &str) {
         let t = plain(text);
         self.0.retain(|(k, _, _)| *k != t);
+        self.1.retain(|(k, _, _)| *k != t);
     }
 
     /// `text` is Cue's words alone: one message it sent, or several it sent kept and gone together.
@@ -152,7 +214,21 @@ impl Sessions {
     /// Cue is about to send `text` to a session as a message of kind `kind`: it's Cue's, not yours, wherever it
     /// shows up next.
     pub fn cue_says(&mut self, text: &str, kind: Kind) {
-        self.1.add(text, kind, now_ms());
+        let waiting = self.waiting_words();
+        self.1.add(text, kind, now_ms(), &waiting);
+    }
+
+    /// Words `text` of Cue's about to go to a session serve your requests `reqs` (#1534): Cue's answer to a reply that
+    /// served them, or your own answer Cue passes on. The message that carries them takes them (`mark_cue`).
+    pub fn tag_words(&mut self, text: &str, reqs: &[u64]) {
+        let waiting = self.waiting_words();
+        self.1.tag(text, reqs, now_ms(), &waiting);
+    }
+
+    /// The words of every message still kept for a session or on its way from being kept, as `plain` makes them:
+    /// Cue's words in them aren't forgotten while they wait.
+    fn waiting_words(&self) -> Vec<String> {
+        self.0.values().flat_map(|s| s.held.as_ref().map(|h| h.text.as_str()).into_iter().chain(s.kept_on_way.as_deref())).map(plain).filter(|t| !t.is_empty()).collect()
     }
 
     /// You are about to send `text`: yours, even when Cue sent the same words a while ago.
@@ -175,6 +251,7 @@ impl Sessions {
         if let Some(k) = self.1.kind_of(&e.text) {
             e.cue = true;
             e.kind = k.as_str().to_string();
+            e.reqs = self.1.take_reqs(&e.text);
         }
     }
 
@@ -213,8 +290,8 @@ mod tests {
     #[test]
     fn cues_words_are_known_alone_or_kept_together_never_with_yours() {
         let mut c = CueSaid::default();
-        c.add("Your DONE for #832 is in, but its check line needs another go.\nWrite it again.", Kind::FollowUp, 1);
-        c.add("<desk v=\"1\">\nitems\n</desk>\n\nThe Desk is paused: stop at a safe point.", Kind::Desk, 2);
+        c.add("Your DONE for #832 is in, but its check line needs another go.\nWrite it again.", Kind::FollowUp, 1, &[]);
+        c.add("<desk v=\"1\">\nitems\n</desk>\n\nThe Desk is paused: stop at a safe point.", Kind::Desk, 2, &[]);
         assert!(c.all_cue("Your DONE for #832 is in, but its check line needs another go.  Write it again."), "spacing aside");
         assert!(c.all_cue("The Desk is paused: stop at a safe point."), "its Desk block aside");
         assert!(c.all_cue("Your DONE for #832 is in, but its check line needs another go.\nWrite it again.\n\nThe Desk is paused: stop at a safe point."), "two of Cue's, kept together");
@@ -226,9 +303,56 @@ mod tests {
     #[test]
     fn cues_words_are_forgotten_after_a_while() {
         let mut c = CueSaid::default();
-        c.add("Carry on where you stopped.", Kind::Nudge, 1);
-        c.add("Something else.", Kind::Notice, 1 + KEEP_MS);
+        c.add("Carry on where you stopped.", Kind::Nudge, 1, &[]);
+        c.add("Something else.", Kind::Notice, 1 + KEEP_MS, &[]);
         assert!(!c.all_cue("Carry on where you stopped."));
+    }
+
+    /// Cue's `text`, of kind Answer, tagged `reqs` as it goes at `now`, with `waiting` kept.
+    fn tagged(c: &mut CueSaid, text: &str, reqs: &[u64], now: u64, waiting: &[String]) {
+        c.tag(text, reqs, now, waiting);
+        c.add(text, Kind::Answer, now, waiting);
+    }
+
+    #[test]
+    fn several_of_cues_messages_gone_together_carry_all_their_tags_once() {
+        let mut c = CueSaid::default();
+        tagged(&mut c, "Refused: SHOW #9: there's no #9 on this Desk.", &[5], 1, &[]);
+        tagged(&mut c, "Queued: #4 is next for docs.", &[7, 5], 2, &[]);
+        c.add("The Desk is paused.", Kind::Desk, 3, &[]);
+        let joined = "Refused: SHOW #9: there's no #9 on this Desk.\n\nQueued: #4 is next for docs.\n\nThe Desk is paused.";
+        assert_eq!(c.kind_of(joined), Some(Kind::Answer), "the first one's kind");
+        assert_eq!(c.take_reqs(joined), vec![5, 7], "the union");
+        assert_eq!(c.take_reqs(joined), Vec::<u64>::new(), "taken by the one message that carried them");
+    }
+
+    #[test]
+    fn a_tagged_message_kept_past_the_limit_keeps_its_kind_and_tags() {
+        let words = "Your ASK: Serif or sans?\nThe answer: Sans";
+        let kept = vec![plain(&format!("fix the footer\n\n{words}"))];
+        let mut c = CueSaid::default();
+        tagged(&mut c, words, &[11], 1, &kept);
+        // Something else said long after, while it still waits behind a busy turn: it's known still.
+        c.add("Something else.", Kind::Notice, 2 + KEEP_MS, &kept);
+        c.tag("Another answer.", &[12], 2 + KEEP_MS, &kept);
+        assert_eq!(c.kind_of(words), Some(Kind::Answer));
+        assert_eq!(c.take_reqs(words), vec![11]);
+        // Not waiting any more: forgotten for its age as before.
+        tagged(&mut c, words, &[13], 3, &[]);
+        c.add("Something else.", Kind::Notice, 4 + KEEP_MS, &[]);
+        c.tag("Another answer.", &[12], 4 + KEEP_MS, &[]);
+        assert_eq!(c.kind_of(words), None);
+        assert_eq!(c.take_reqs(words), Vec::<u64>::new());
+    }
+
+    #[test]
+    fn your_words_glued_onto_tagged_words_of_cues_stay_yours() {
+        let mut c = CueSaid::default();
+        tagged(&mut c, "Queued: #4 is next for docs.", &[7], 1, &[]);
+        assert_eq!(c.kind_of("Queued: #4 is next for docs.\n\nand make the footer wider"), None, "yours, not Cue's");
+        // The same words typed by you are yours: their tag goes with Cue's words.
+        c.forget("Queued: #4 is next for docs.");
+        assert_eq!(c.take_reqs("Queued: #4 is next for docs."), Vec::<u64>::new());
     }
 
     #[test]

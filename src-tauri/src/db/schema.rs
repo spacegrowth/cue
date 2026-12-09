@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS exchanges (
   answers     TEXT NOT NULL DEFAULT '',    -- a turn's reply: who its turn answers, 'you' or 'cue' (#1439)
   took        TEXT NOT NULL DEFAULT '[]',  -- and the moments of the messages that turn took in (JSON)
   decision    INTEGER NOT NULL DEFAULT 0, -- yours: how you answered an ask (Allow, an option), not a message you wrote
+  reqs        TEXT NOT NULL DEFAULT '[]',  -- the requests of yours it serves, by their tags (#1534, JSON)
   PRIMARY KEY (session_id, at_ms, role)
 );
 
@@ -474,6 +475,8 @@ fn migrate_on(c: &Connection, version: i64) -> rusqlite::Result<()> {
     // How you answered an ask, marked as no message of yours (#1460): the column, so an older page of a chat keeps
     // its answers paired with their asks. A new database has it already.
     add_columns(c, version, 18, "exchanges", &["decision INTEGER NOT NULL DEFAULT 0"])?;
+    // The requests of yours a message or reply serves (#1534): the column, so an older page of a chat keeps them.
+    add_columns(c, version, 19, "exchanges", &["reqs TEXT NOT NULL DEFAULT '[]'"])?;
     Ok(())
 }
 

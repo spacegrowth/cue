@@ -372,6 +372,7 @@ impl Hub {
                 if let Some(project) = id.strip_prefix(crate::desk::hub::lead::run::ROUTES_HELD) {
                     if st.desk.run.routes_held.get(project) == Some(note) {
                         st.desk.run.routes_held.remove(project);
+                        st.desk.run.routes_held_reqs.remove(project);
                     }
                     continue;
                 }
@@ -527,7 +528,8 @@ impl Hub {
             words = self.desk_use_answered(&u, d.behavior != "deny", &answer);
         }
         self.later(0, move |h| {
-            // A sentence Cue wrote around your Yes or No: Cue's answer to its ASK (#837).
+            // A sentence Cue wrote around your Yes or No: Cue's answer to its ASK (#837), and your request (#1534).
+            h.your_answer(&sid, &words, &answer);
             if let Err(e) = h.tell(&sid, &words, crate::sessions::Kind::Answer) {
                 eprintln!("cue: desk: couldn't send the lead its answer: {e}");
             }

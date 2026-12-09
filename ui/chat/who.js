@@ -117,13 +117,18 @@ function chatPromptOf(s) {
 /** Whether session `s` is mid-turn on work `chat` doesn't show (#1463): its turn began on nothing in thread `ex` (a
  *  background step's finish, a teammate's report), or on a message of Cue's that this chat leaves for Activity (a Cue
  *  notice to the lead; any of Cue's in the Desk's chats). The message that began it is the newest one taken after the
- *  reply before the turn and by its start; with no reply before it, nothing is known: false. Compacting says so itself. */
+ *  reply before the turn and by its start; with no reply before it, nothing is known: false. Compacting says so itself.
+ *  A turn that took any message tagged with your request (`reqs`) is never busy elsewhere. */
 function chatBusyElsewhere(s, ex, chat) {
   if (s?.state !== "working" || s.compacting_ms || !Array.isArray(ex)) return false;
   const from = s.since_ms || 0;
   const before = ex.reduce((m, e) => (e?.role === "agent" && e.at_ms < from ? Math.max(m, e.at_ms) : m), 0);
   if (!before) return false;
-  const began = ex.findLast((e) => e && e.role !== "agent" && !e.pending && !e.unsent && !chatCueAnswer(e) && msgTaken(e) > before && msgTaken(e) <= from + 5000);
+  const took = (e) => e && e.role !== "agent" && !e.pending && !e.unsent && msgTaken(e) > before && msgTaken(e) <= from + 5000;
+  // A turn that took a message carrying your request's tag (#1534: Cue's answer to the lead's SHOW, a refusal, your
+  // answer passed on) works on your request: not something else, whoever began it.
+  if (ex.some((e) => took(e) && e.reqs?.length)) return false;
+  const began = ex.findLast((e) => took(e) && !chatCueAnswer(e));
   if (!began) return true;
   const yours = chatFrom(began) === "you" || (typeof cueMsgOf === "function" && cueMsgOf(began.text)?.tag === "Your words");
   return !yours && chatPlace(began, chat) === "activity";

@@ -660,14 +660,19 @@ fn route_answers(st: &mut Store, project: &str, lsid: &str, answers: Vec<String>
         || fx.asks.iter().any(|a| a.0 == lsid)
         || fx.lands.iter().any(|p| p.lsid == lsid)
         || st.sessions.state(lsid).as_deref() == Some("deciding");
+    // Cue's answers to the lines of a reply that served requests of yours serve them too (#1534).
+    let reqs = st.sessions.reply_reqs(lsid);
     if asking {
         let held = st.desk.run.routes_held.entry(project.to_string()).or_default();
         for line in out {
             held.push_str(&line);
             held.push('\n');
         }
+        st.desk.run.routes_held_reqs.entry(project.to_string()).or_default().extend(reqs);
     } else {
-        fx.sends.push(crate::desk::hub::core::desk::kinded((lsid.to_string(), out.join("\n")), crate::sessions::Kind::Answer));
+        let text = out.join("\n");
+        st.sessions.tag_words(&text, &reqs);
+        fx.sends.push(crate::desk::hub::core::desk::kinded((lsid.to_string(), text), crate::sessions::Kind::Answer));
     }
 }
 
@@ -769,7 +774,10 @@ fn lead_done(st: &mut Store, project: &str, by: &By, ids: &[String], now: u64, f
     }
     if !notes.is_empty() {
         notes.push(DONE_NOTE_FOR_LEAD.to_string());
-        fx.sends.push(crate::desk::hub::core::desk::kinded((by.sid.to_string(), notes.join("\n")), crate::sessions::Kind::Answer));
+        // Cue's answer to the reply's DONE lines: it serves that reply's requests of yours (#1534).
+        let (text, reqs) = (notes.join("\n"), st.sessions.reply_reqs(by.sid));
+        st.sessions.tag_words(&text, &reqs);
+        fx.sends.push(crate::desk::hub::core::desk::kinded((by.sid.to_string(), text), crate::sessions::Kind::Answer));
     }
 }
 

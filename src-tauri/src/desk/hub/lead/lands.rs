@@ -96,6 +96,8 @@ impl Hub {
                 Err(e) => format!("The user said yes, but {what} couldn't be changed ({words}): {e}"),
             }
         };
+        // Your Yes or No: a request of yours, so the lead's reply to it answers you (#1534).
+        self.your_answer(lsid, &said, if yes { "Yes" } else { "No" });
         self.desk_lands_tell(lsid, said);
     }
 
