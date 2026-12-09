@@ -43,6 +43,7 @@ digraph locks {
   "typing gate" -> "CLAUDE";
   "typing gate" -> "DB";
   "typing gate" -> "FEEDS";
+  "typing gate" -> "Mac stay-awake";
   "typing gate" -> "WINDOWS";
   "typing gate" -> "a session's feed";
   "typing gate" -> "caches";

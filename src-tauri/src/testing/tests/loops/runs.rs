@@ -180,7 +180,8 @@ fn a_check_running_when_cue_quit_is_run_again() {
 fn the_mac_is_held_awake_while_a_loop_runs_and_let_go_after() {
     let w = World::new();
     let dir = repo(&w, "feature");
-    crate::loop_awake::hold_awake(false);
+    crate::loop_awake::hold_awake(crate::loop_awake::Wants::Loops, false);
+    crate::loop_awake::hold_awake(crate::loop_awake::Wants::Desk, false);
     let run = started(&w, &dir, 3, "wait");
     assert!(crate::loop_awake::awake_held());
     turn_ends(&w, &run.session_id);

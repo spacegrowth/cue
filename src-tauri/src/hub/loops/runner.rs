@@ -360,7 +360,7 @@ impl Hub {
     /// The window told the runs changed (the Loops tab and its count), and the Mac held awake while any is active.
     pub(super) fn loops_changed(&self) {
         let runs = self.loop_runs();
-        crate::loop_awake::hold_awake(runs.iter().any(Run::active));
+        crate::loop_awake::hold_awake(crate::loop_awake::Wants::Loops, runs.iter().any(Run::active));
         if let Some(app) = &self.app {
             let _ = app.emit("loop-runs", &runs);
         }

@@ -404,3 +404,30 @@ fn a_lead_ask_about_an_item_closes_by_itself_once_the_item_is_done() {
     // Nothing was sent to the lead about it: it finished the item itself.
     assert!(!sent_to(&w, &d).iter().any(|t| t.contains("Keep the old header")), "{:?}", sent_to(&w, &d));
 }
+
+#[test]
+fn away_holds_the_mac_awake_while_the_desk_has_work_running() {
+    // #1547: Away on and an item at work hold the Mac from idle sleep, through the hold loops use; let go when Away
+    // goes off or nothing runs.
+    let w = World::new();
+    crate::loop_awake::hold_awake(crate::loop_awake::Wants::Loops, false);
+    let (h, project) = holder(&w);
+    let awake = || {
+        w.settle();
+        crate::loop_awake::awake_held()
+    };
+    let it = w.hub().desk_add(&project, "task", "Sticky header", "", Some(&h)).unwrap();
+    assert!(!awake(), "work running, Away off");
+    w.hub().desk_away_set(&project, &json!({ "on": true })).unwrap();
+    assert!(awake(), "Away on, an item at work");
+    w.hub().desk_away_set(&project, &json!({ "on": false })).unwrap();
+    assert!(!awake(), "Away off");
+    w.hub().desk_away_set(&project, &json!({ "on": true })).unwrap();
+    assert!(awake());
+    // A loop starts too, then the item is dropped: the loop keeps the same hold, and lets go as it ends.
+    crate::loop_awake::hold_awake(crate::loop_awake::Wants::Loops, true);
+    w.hub().desk_item_act(&it.id, "drop", "").unwrap();
+    assert!(awake(), "handed to the loop");
+    crate::loop_awake::hold_awake(crate::loop_awake::Wants::Loops, false);
+    assert!(!awake(), "Away on, nothing runs");
+}

@@ -45,6 +45,11 @@ reason = "a redraw (snapshot → desk_view → away_view) can run under a send's
 
 [[lock_order]]
 from = "typing gate"
+to = "Mac stay-awake"
+reason = "a redraw (draw → desk_keep_awake, #1547) can run under a send's typing gate; Mac stay-awake is a leaf, held only to note who wants the Mac awake and start or end its caffeinate, no other lock taken under it"
+
+[[lock_order]]
+from = "typing gate"
 to = "send timing"
 reason = "send_timing.rs notes each step of a send (handed to a hosted session) while the send holds its typing gate; send timing is a leaf, held only to note a time or take an entry out, never across a write to its log"
 
