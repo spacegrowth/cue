@@ -5,6 +5,25 @@ Written 2026-12-08 for #1537. A plan only: no code changed. Written after readin
 `remote_item.rs`, `finish.rs`; the settings in `desk/lands.rs`; `docs/dev/desk-settings.md`,
 `docs/flexible-landing.md`, `docs/reviews/ubuntu-runner-check.md`) and looking at the repository on GitHub.
 
+## Key takeaways
+
+1. **Do it, but not as one switch.** About half exists already (a Desk can land by pull request). The rest is four
+   separate pieces of Cue work, then the GitHub settings.
+2. **First check GitHub will give this repository a merge queue.** It's offered to organizations; the account is a
+   personal one. Ten minutes on GitHub settles it, and the answer may mean moving the repository.
+3. **Everything becomes public the moment an item finishes.** Today a private word can still be removed before a
+   push. After this it can't. The private-words check is the only guard, and today it doesn't read a pull
+   request's text.
+4. **Each item gets slower, the whole gets safer.** Minutes today; at least one full test run after. With about 40
+   items a day the queue must test several at once and the tests must be short and steady.
+5. **The admin rule goes on last.** The minute it's on, every direct push to main is refused: a Desk not yet
+   switched, the release script, and any rewrite of history.
+6. **It frees Desks on other machines.** No landing machine, no second copy here, no one-at-a-time line, no
+   reconciling two mains. Most of today's landing rules only guard one folder on this Mac.
+7. **The Mac is still where Cue runs.** What stops needing it is testing and deploying.
+8. **Cue's own Desk goes last.** It has no test run on GitHub and its tests don't build on Linux yet. Start with
+   an ordinary project.
+
 ## The ask
 
 - Each item starts from GitHub's main (or a branch there), not this Mac's.
