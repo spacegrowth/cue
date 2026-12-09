@@ -1156,7 +1156,6 @@
  "ui/desk/page.js cls": 2,
  "ui/desk/page.js cmd": 1,
  "ui/desk/page.js deskActLine(x, d, true, true)": 1,
- "ui/desk/page.js deskCallsBox(calls, key, deskLog, \"\")": 1,
  "ui/desk/page.js deskChatAttrs(sid, d)": 1,
  "ui/desk/page.js deskCommitLine(i)": 1,
  "ui/desk/page.js deskHead({ kind, mark: esc(mark.replace(/ · $/, \"\")), name: title, state, turn, meta, side, acts: acts + tog, renSid })": 1,

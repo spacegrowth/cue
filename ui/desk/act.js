@@ -570,7 +570,8 @@ const deskSel = () => Object.keys(DESK_CLICKS).map((k) => `[${deskAttr(k)}]`).jo
  *  Remove does in the projects list); then `el` does its thing. True when it was the Desk's. */
 function deskTake(el) {
   if (deskDropArm && !((el?.dataset.deskAct === "drop" || el?.dataset.deskAct === "remove_kept") && el.dataset.id === deskDropArm)) { deskDropArm = null; if (!el) renderMain(); }
-  if (!el || !el.closest(".dk-board")) return false;
+  // A session's Decisions tab off the Desk (on the Board) is the Desk's list too: its Sort, Undo and ticks work there.
+  if (!el || !el.closest(".dk-board, [data-chat-decs]")) return false;
   DESK_CLICKS[Object.keys(DESK_CLICKS).find((k) => k in el.dataset)](el);
   return true;
 }

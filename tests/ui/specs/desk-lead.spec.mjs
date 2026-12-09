@@ -447,7 +447,7 @@ test("a crew member's words show plain, its files without scratch or node_module
   await expect(page.locator('.dkn-items [data-desk-item="d5"]')).toHaveCount(1);
 });
 
-test("Decisions: only judgment calls, who decided, what and why; Undo (on hover) asks", async ({ page, cue }) => {
+test("Decisions: only judgment calls, what, why and who; Undo shows what it would change, Undo it asks", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await page.locator('[data-desk-tab="decisions"]').click();
@@ -457,15 +457,70 @@ test("Decisions: only judgment calls, who decided, what and why; Undo (on hover)
   await expect(decs).toHaveCount(2);
   await expect(page.locator(".dk-right")).not.toContainText("Gave it to web-lead after Search");
   await expect(decs.first().locator(".dk-age")).toHaveText("3m ago");
-  // A table row: who, what was decided, why (muted), when; Undo a quiet icon at its end, there on hover.
-  await expect(decs.first().locator(".dk-lby")).toHaveText("host-lead");
-  expect(await decs.first().evaluate((el) => [...el.children].map((x) => x.className))).toEqual(["dk-lby", "dk-d", "dk-w", "dk-age", "dk-lu"]);
-  await decs.first().hover();
-  await expect(decs.first()).toContainText("Hosted sessions don't read the settings file at start.");
-  await decs.first().locator('[data-desk-undo="c1"]').click();
+  // A row (#1559): its risk tag, what was decided with why · who under it and "After it:", when, Undo (a word).
+  expect(await decs.first().evaluate((el) => [...el.children].map((x) => x.className))).toEqual(["dk-risk md", "dk-dbody", "dk-age", "dk-lu"]);
+  await expect(decs.first().locator(".dk-w")).toHaveText("Hosted sessions don't read the settings file at start. · host-lead");
+  await expect(decs.first().locator(".dk-af")).toHaveText("After it:#d5 still at work, nothing landed");
+  const undo = decs.first().locator('[data-desk-undo-pv="c1"]');
+  await expect(undo).toHaveText("Undo");
+  await expect(undo).toBeVisible();
+  // Undo opens what it would change; nothing is asked till Undo it.
+  await undo.click();
+  const pv = page.locator(".dk-right .dk-uv");
+  await expect(pv).toContainText("Undo would change");
+  await expect(pv).toContainText("#d5 is still at work: host-lead is asked to change it; nothing in the app moves.");
+  await expect(pv).toContainText("Nothing else on the Desk is built on it.");
+  await pv.getByRole("button", { name: "Not now" }).click();
+  await expect(pv).toHaveCount(0);
+  expect(await cue.calls("desk_undo")).toEqual([]);
+  await undo.click();
+  await pv.locator('[data-desk-undo-go="c1"]').click();
   await cue.called("desk_undo", { decisionId: "c1" });
   await expect(page.locator(".toast")).toHaveText("Asked its lead to undo it");
   await expect(decs.first()).toContainText("Undo asked");
+});
+
+test("Decisions (#1559): High / Medium / Low tags, Riskiest first kept, After it: what came after, Undo names what's built on it", async ({ page, cue }) => {
+  await cue.open("desk");
+  await cue.change((st) => {
+    const d = st.desk.projects.find((x) => x.project === "cue"), at = d.decisions[0].at;
+    // d2 (landed, to check) carries on d7's pick: a call on d7 has later work landed on it.
+    d.items.find((i) => i.id === "d2").builds = "d7";
+    d.decisions.push({ project: "cue", id: "c7", item_id: "d7", call: true, undo: "can", by: "web", sid: "web", text: "The count shows as a tint", at: at - 600 });
+    d.decisions.push({ project: "cue", id: "c8", item_id: "d3", call: true, undo: "can", by: "web", sid: "web", text: "Search sits in the middle", at: at + 30 });
+    d.decisions.push({ project: "cue", id: "c9", call: true, minor: true, undo: "can", by: "web-lead", sid: "lead", text: "Sent it to the warm session", at: at + 60 });
+  });
+  await page.evaluate(() => { try { localStorage.removeItem("cue.desk.decSort"); } catch {} });
+  await openDesk(page);
+  await page.locator('[data-desk-tab="decisions"]').click();
+  const right = page.locator(".dk-right"), decs = right.locator(".dk-dec");
+  // Newest first; c7's item is checked, yet later work landed on it: it stays in view, High. d4 waits on d3.
+  await expect(decs.locator(".dk-d")).toHaveText(["Search sits in the middle", "An environment setting, not a settings file", "Focus comes back through the box's own focus step, not a timer", "The count shows as a tint"]);
+  await expect(decs.locator(".dk-risk")).toHaveText(["Medium", "Medium", "Medium", "High"]);
+  await expect(decs.nth(0).locator(".dk-af")).toHaveText("After it:#d3 still at work, nothing landed→ #d4 waits on it");
+  await expect(decs.nth(3).locator(".dk-af")).toHaveText("After it:#d7 landed and checked→ #d2 built on it");
+  // Housekeeping is Low, behind Show all.
+  await right.locator(".dk-showall").click();
+  await expect(right.locator('.dk-dec:has-text("Sent it to the warm session") .dk-risk')).toHaveText("Low");
+  // Riskiest first: High, then Medium, then Low, newest first inside each; kept when the list is drawn again.
+  await right.locator('[data-desk-dec-sort="risk"]').click();
+  await expect(right.locator('[data-desk-dec-sort="risk"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(decs.locator(".dk-risk")).toHaveText(["High", "Medium", "Medium", "Medium", "Low"]);
+  await right.locator('.dk-tab[data-desk-tab="moves"]').click();
+  await right.locator('.dk-tab[data-desk-tab="decisions"]').click();
+  await expect(decs.first().locator(".dk-d")).toHaveText("The count shows as a tint");
+  expect(await page.evaluate(() => localStorage.getItem("cue.desk.decSort"))).toBe("risk");
+  // Undo on the High one: what goes back, the item built on it, then your answer and Undo it.
+  await decs.first().locator('[data-desk-undo-pv="c7"]').click();
+  const pv = right.locator(".dk-uv");
+  await expect(pv.locator("li")).toHaveText([
+    "↺It goes back: “The count shows as a tint”. #d7 has landed: web is asked to change what's in the app back.",
+    "!#d2 (Quick phrases at the right of Send) is built on it and has landed: web is told to look at it too.",
+  ]);
+  await expect(pv).toContainText("Nothing changes until you press Undo it");
+  await pv.locator('textarea[data-text="undo:c7"]').fill("Keep the number");  await pv.locator('[data-desk-undo-go="c7"]').click();
+  await cue.called("desk_undo", { decisionId: "c7", answer: "Keep the number\n\nBuilt on it since: #d2 (Quick phrases at the right of Send, landed). Look at these too." });
+  await expect(right.locator(".dk-uv")).toHaveCount(0);
 });
 
 test("Decisions: key calls only, housekeeping behind Show all; tick several and Go back on these with your answer", async ({ page, cue }) => {

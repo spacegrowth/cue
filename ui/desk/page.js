@@ -464,15 +464,19 @@ function deskFollowSid() {
  *  contexts kept and Cue's hand-off asks are steps. */
 const deskCalls = (d) => d.decisions.filter((c) => c.call);
 /** The Desk's Decisions list (#420): a call on an item that's over (you checked it, or it was dropped) is settled, so it
- *  goes behind "Show all" with the housekeeping. */
-const deskOpenCalls = (d) => deskCalls(d).map((c) => (!c.minor && ["done", "dropped"].includes(deskItem(d.project, c.item_id || "")?.state) ? { ...c, minor: true } : c));
+ *  goes behind "Show all" with the housekeeping; unless later work landed on it (#1559: a High call stays in view). */
+const deskOpenCalls = (d) => deskCalls(d).map((c) => {
+  const it = !c.minor && c.item_id ? deskItem(d.project, c.item_id) : null;
+  return it && ["done", "dropped"].includes(it.state) && !deskDecLater(d.project, it.id).some(deskDecLanded) ? { ...c, minor: true, settled: true } : c;
+});
 /** Desk `d`'s Decisions page (chat/tabs.js CHAT_TABS.decisions): `calls`, its open ones unless a surface gives its own.
  *  `o`: a session's chat's own list (chat/tabs.js), `key` (its show-all and scroll) and `empty`, what it says with none. */
 function deskDecisions(d, calls = deskOpenCalls(d), o = {}) {
   const key = o.key || `desk:${d.project}`;
   const empty = o.empty ? `<div class="dk-pane" data-scroll-key="decisions:${esc(key)}"><div class="dk-empty">${esc(o.empty)}</div></div>` : `<div class="dk-empty">No judgment calls yet. Routes and hand-offs are on each item.</div>`;
   if (!calls.length) return empty;
-  return `<div class="dk-pane" data-scroll-key="decisions:${esc(o.key || d.project)}"><div class="dk-sec">${deskCallsBox(calls, key, deskLog, "")}</div></div>`;
+  const listHtml = deskCallsBox(calls, key, (l) => deskDecRowsHtml(d?.project, l), "");
+  return `<div class="dk-pane" data-scroll-key="decisions:${esc(o.key || d.project)}"><div class="dk-sec">${listHtml}</div></div>`;
 }
 /** "Done when" as its points, one per line: its own lines (a "-", "*", "•" or "1." in front dropped), else its
  *  sentences and "; " parts. "e.g." / "i.e." / "etc." don't end one; a point's last "." goes. */

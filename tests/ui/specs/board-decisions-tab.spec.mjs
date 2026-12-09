@@ -37,8 +37,13 @@ test("a Board chat has Decisions after Activity, with no count after it; Undo th
   await expect(list.locator(".dk-lr")).toContainText("the board has no room for more");
   await expect(list, "a step isn't a decision").not.toContainText("Reviewed: 1 should-fix");
   await expect(pane.locator(".ap-chat"), "the chat is hidden under the tab").toBeHidden();
-  const undo = list.locator(".dk-lr .dk-undo-l");
-  // Its Undo is the chat's own button's click (app/clicks_chat.js crew-back), for the same call.
+  // Undo opens what it would change (#1559); its Undo it is the chat's own button's click (app/clicks_chat.js
+  // crew-back), for the same call, and takes no answer.
+  await list.locator(".dk-lr [data-desk-undo-pv]").click();
+  await expect(list.locator(".dk-uv")).toContainText("Undo would change");
+  await expect(list.locator(".dk-uv textarea")).toHaveCount(0);
+  const undo = list.locator(".dk-uv [data-act=crew-back]");
+  await expect(undo).toHaveText("Undo it");
   for (const k of ["act", "sid", "id"]) await expect(undo, `data-${k}`).toHaveAttribute(`data-${k}`, await inChat.getAttribute(`data-${k}`));
   await undo.click();
   await cue.called("crew_go_back", { sessionId: "lead", id: "d2-0" });
@@ -71,10 +76,13 @@ test("a Desk session's and item's chat have Decisions too: its Desk calls (desk_
   await sp.locator('[data-desk-c-stab="decisions"]').click();
   const rows = sp.locator("[data-chat-decs] .dk-lr");
   await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: "Kept the old cache" }).locator('[data-act="crew-back"]')).toHaveAttribute("data-id", "h1");
-  await rows.filter({ hasText: "An environment setting" }).locator("[data-desk-undo]").click();
+  const decs = sp.locator("[data-chat-decs]");
+  await rows.filter({ hasText: "An environment setting" }).locator("[data-desk-undo-pv]").click();
+  await decs.locator('[data-desk-undo-go="c1"]').click();
   await cue.called("desk_undo", { decisionId: "c1" });
-  await rows.filter({ hasText: "Kept the old cache" }).locator('[data-act="crew-back"]').click();
+  await rows.filter({ hasText: "Kept the old cache" }).locator("[data-desk-undo-pv]").click();
+  await expect(decs.locator('.dk-uv [data-act="crew-back"]')).toHaveAttribute("data-id", "h1");
+  await decs.locator('.dk-uv [data-act="crew-back"]').click();
   await cue.called("crew_go_back", { sessionId: "host", id: "h1" });
   // Item d5's page (host holds it): that item's calls only.
   await page.evaluate(() => deskShow({ kind: "item", id: "d5" }));
