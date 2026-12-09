@@ -670,6 +670,12 @@ impl Hub {
         let Ok((out, code)) = tried else { return Err(self.land_wait(id, "git couldn't bring it up to the main line")) };
         if code != 0 {
             let files: Vec<&str> = out.lines().skip(1).take_while(|l| !l.is_empty()).collect();
+            // Only in files the project rebuilds or takes from the item (its .gitattributes, #1548): settled here.
+            let tree = out.lines().next().unwrap_or("").trim();
+            if let Some((settled, said)) = crate::desk::hub::landing::settle::settled(&t.repo, tree, main, &c, &files) {
+                eprintln!("cue: desk: #{id}'s clash with {onto} settled as it lands: {}", said.join(", "));
+                return Ok(settled);
+            }
             let q = match &it.remote {
                 // Worked from its Desk's latest main as sent to that machine: brought up to date there as this goes
                 // (#1159), so that's what it merges, never the shared remote's (not pushed to since #1020).

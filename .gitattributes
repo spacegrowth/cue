@@ -1,0 +1,6 @@
+# A clash at landing only in these files is settled by the Desk instead of going back to the item's session
+# (src-tauri/src/desk/hub/landing/settle.rs): "rebuilt" takes the main line's copy (regenerated as every item lands),
+# "item" takes the item's own.
+docs/dev/inventory.md cue-settle=rebuilt
+docs/dev/lock-graph.dot cue-settle=rebuilt
+tests/ui/baseline/** cue-settle=item

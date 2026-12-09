@@ -26,6 +26,8 @@ site/**        skip
 *.md           skip
 LICENSE        skip
 .gitignore     skip
+# which files a clash at landing is settled in (desk/hub/landing/settle.rs, #1548)
+.gitattributes rust desk::hub::landing::settle::
 
 # ---- shared ground: no safe narrow set
 tests/run.sh                         wide
@@ -198,6 +200,7 @@ src-tauri/src/desk/installer.rs                rust @install
 src-tauri/src/install/**                       rust @install
 # landing: each item's copy
 src-tauri/src/desk/hub/landing/trees.rs        rust @copies
+src-tauri/src/desk/hub/landing/settle.rs       rust @copies
 src-tauri/src/desk/hub/landing/tree_files.rs   rust @copies
 src-tauri/src/desk/hub/landing/copies.rs       rust @copies
 src-tauri/src/desk/hub/landing/copy_guard.rs   rust @copies
