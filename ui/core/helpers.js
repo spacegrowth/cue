@@ -13,6 +13,8 @@ function ago(ms) {
   if (s < 86400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86400)}d`;
 }
+/** How long something has waited, to the minute: "1m" at least (no seconds), then as ago: "10m", "2h", "1d". */
+const waitedFor = (ms) => (now() - ms < 60000 ? "1m" : ago(ms));
 /** How long until `until`, counting down: "in 12m", "in 1h 05m", "in 40s"; "now" once it's passed. Rounded up, so
  *  it reads "in 1s" until it's due, never "now" before. */
 function untilIn(until) {

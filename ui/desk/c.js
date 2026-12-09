@@ -271,7 +271,7 @@ const deskCWay = (i) => { const n = deskWayName(i); return n ? `<span class="dkn
 const deskCKind = (i) => (deskKindIcon(i) ? `<span class="dkn-k" role="img" aria-label="${esc(i.kind)}">${deskKindIcon(i)}</span>` : "");
 /** Its kind's icon and number, at the head of its second line ("🐞 #586"): rows have no number column, so titles get the room. */
 // A space before "from loop": a Working row sets the number inline, where nothing else parts them (a flex row drops it).
-const deskCNum = (i) => `<span class="dkn-id">${deskCKind(i)}#${esc(i.id)}</span>${deskRepeatedHtml(i)}${i?.from_loop ? ` ${deskFromLoop(i)}` : ""}`;
+const deskCNum = (i) => `<span class="dkn-id">${deskCKind(i)}#${esc(i.id)}</span>${deskWaitedHtml(i)}${deskRepeatedHtml(i)}${i?.from_loop ? ` ${deskFromLoop(i)}` : ""}`;
 /** A check of it failed again after its fix landed (#1405): "Repeated", and the line stops for a review. */
 const deskRepeatedHtml = (i) => (i?.repeated?.length ? `<span class="dkn-repeat">Repeated</span>` : "")
   // Its checks passed on two loop runs in a row since its fix (#1406): it counts as fixed.

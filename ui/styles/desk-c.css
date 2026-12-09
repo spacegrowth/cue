@@ -164,6 +164,9 @@
 .dkn-row.on { background: var(--sel); color: var(--on-sel); }
 .dkn-id { font: 600 var(--type-small)/var(--type-small-lh) var(--mono); color: inherit; white-space: nowrap; }
 .dkn-row.on:not(.dkn-b-blocked *) :is(.dkn-id, .dkn-sub, .dkn-kt) { color: var(--on-sel); }
+/* How long it has waited on you (#1543): beside its number, quiet: small, muted, not bold; the lit row's color when open. */
+.dk-waited { margin-left: 2px; font: 400 var(--type-small)/var(--type-small-lh) var(--sans); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dkn-row.on:not(.dkn-b-blocked *) .dk-waited, .dkn-nx.on .dk-waited { color: var(--on-sel); opacity: .75; }
 .dkn-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .dkn-tt { font-weight: 600; font-size: var(--type-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dkn-sub { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

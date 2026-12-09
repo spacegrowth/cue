@@ -423,6 +423,7 @@ function tickAges() {
   document.querySelectorAll("[data-clock]").forEach((el) => { const t = clockText(now() - +el.dataset.clock); if (el.textContent !== t) el.textContent = t; });
   // Only where the words changed: setting the same text still swaps the node, so a row kept in place (#480) would change.
   document.querySelectorAll("[data-ago]").forEach((el) => { const t = ago(+el.dataset.ago); if (el.textContent !== t) el.textContent = t; });
+  document.querySelectorAll("[data-waited]").forEach((el) => { const t = waitedFor(+el.dataset.waited); if (el.textContent !== t) el.textContent = t; });
   let coldDone = false;
   // A countdown (a finishing item's next install, #339): redraws once it's due, to say what it waits on then. Its
   // last minute moves on the second it counts, not at the next tick: that came up to a second late.

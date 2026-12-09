@@ -239,7 +239,7 @@
     const at = deskMs(i.state === "working" ? i.updated || i.created : i.created);
     return `<div class="m-dk-it" role="button" tabindex="0" data-mdesk-item="${esc(i.id)}" data-project="${esc(i.project || "")}">
       <div class="m-dk-1">${deskStateIcon(i)}<span class="m-dk-t">${esc(i.title)}</span><span class="m-dk-age" data-ago="${at}">${ago(at)}</span></div>
-      <div class="m-dk-2">${deskKindIcon(i)}<span class="m-dk-id">#${esc(i.id)}</span><span class="m-dk-who">${deskWhoHtml(i)}</span></div>${deskAskHtml(i, wait)}</div>`;
+      <div class="m-dk-2">${deskKindIcon(i)}<span class="m-dk-id">#${esc(i.id)}</span>${deskWaitedHtml(i)}<span class="m-dk-who">${deskWhoHtml(i)}</span></div>${deskAskHtml(i, wait)}</div>`;
   }
   const IN_PROGRESS = 3;   // rows of what's in progress; the rest counted under them
   /** The Desk's list as the full one has it (#602): Waiting on you (questions), Ready to check, In progress, then a line
