@@ -142,7 +142,7 @@ fn then_words(l: &Lands, onto: &str) -> String {
     if parts.is_empty() {
         return String::new();
     }
-    // Gathered into a batch (#1264, #1326): run once for every item waiting, half an hour after the first, or on Install now.
+    // Gathered into a batch (#1264, #1326): run once for every item waiting, the Desk's wait after the first, or on Install now.
     let when = if l.queues_steps() { "in a batch, " } else { "" };
     format!(", then {when}{}", and_list(&parts, "and"))
 }
@@ -293,7 +293,8 @@ fn then_sentence(l: &Lands, onto: &str) -> String {
     match w.strip_prefix(", then ") {
         Some(rest) => match rest.strip_prefix("in a batch, ") {
             // The batch choice's own words (desk/lands_words.rs PARTS, "Together, in a batch"), as Settings says them.
-            Some(rest) => format!(" Together, in a batch: half an hour after the first item lands (or when you tap Install now), Cue {} once for all of them.", rest.replacen("deploys", "deploys it", 1)),
+            // How long after is the Desk's own wait (#1550, desk/lands_wait.rs).
+            Some(rest) => format!(" Together, in a batch: {} the first item lands (or when you tap Install now), Cue {} once for all of them.", crate::desk::lands::wait::after_words(l.install_wait), rest.replacen("deploys", "deploys it", 1)),
             None => format!(" Then Cue {}.", rest.replacen("deploys", "deploys it", 1)),
         },
         None => String::new(),

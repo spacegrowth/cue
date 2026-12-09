@@ -6,7 +6,6 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use crate::desk::hub::landing::finish::INSTALL_EVERY_MS;
 use crate::desk::hub::landing::git::git;
 use crate::desk::hub::prelude::*;
 
@@ -97,7 +96,7 @@ impl Hub {
                 (f.step, f.at, f.wait, f.wait_from, f.question, f.tag, f.now) = ("queued".into(), now, held, 0, String::new(), String::new(), false);
             }
         });
-        self.later(INSTALL_EVERY_MS, |h| h.desk_finish_tick());
+        self.batch_nudge(id);
     }
 }
 

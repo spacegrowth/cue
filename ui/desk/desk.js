@@ -205,18 +205,18 @@ const DESK_FULL_RUN_WAIT = "waiting for the full run";
 /** What a queued item waits on while a failed full run holds installs on the last version that passed (#1158,
  *  install_pick.rs HELD_WAIT): it installs once a run passes, or with Install now. */
 const DESK_HELD_WAIT = "held: a check fails on main";
-/** When item `i`'s install is due (ms): its repository's batch (desk/hub/landing/install.rs install_due, half an hour
+/** When item `i`'s install is due (ms): its repository's batch (desk/hub/landing/install.rs install_due, the Desk's wait
  *  after its first item waited), else the soonest of any; 0 when none is. */
 const deskInstallDue = (i) => state.desk?.install_due?.[i?.finish?.repo] || state.desk?.install_at || 0;
 /** "installs at 9:05pm · in 12m", counting down (window.js ticks data-until); "" once it's due or when none is. */
 const deskInstallWhen = (due) => (due > now() ? `installs at ${clockAt(due)} · <span data-until="${due}">${untilIn(due)}</span>` : "");
 /** A queued item's line (#339, #999), `live` the full run's line on it ("On main · being tested · Rust tests") or "":
- *  before its half hour is up, when it installs, counting down, and that main is being tested meanwhile; after, what
+ *  before its wait is up, when it installs, counting down, and that main is being tested meanwhile; after, what
  *  holds the install: tests (only what a full run passed goes in, install_pick.rs) or a session mid-turn (an install
  *  restarts Cue, finish_install_due). */
 function deskQueuedLine(i, live) {
   const f = i.finish || {};
-  // Waiting for its Desk's own steps after landing (#1264): they run together half an hour after the first item waited
+  // Waiting for its Desk's own steps after landing (#1264): they run together the Desk's wait (#1550) after the first item waited
   // (#1326, steps_queue.rs steps_due), counting down, or at once on Install now; a paused Desk's only on Install now.
   if (f.steps_wait) {
     const due = state.desk?.steps_due?.[i.project] || 0;

@@ -344,7 +344,7 @@ impl Hub {
                 (f.step, f.at, f.wait, f.wait_from, f.question) = ("queued".into(), now, String::new(), 0, String::new());
             }
         });
-        self.later(crate::desk::hub::landing::finish::INSTALL_EVERY_MS, |h| h.desk_finish_tick());
+        self.batch_nudge(id);
     }
 
     /// Item `id`, landed on the main line of repository `top` that isn't this Cue's source (routed there with `repo:`,

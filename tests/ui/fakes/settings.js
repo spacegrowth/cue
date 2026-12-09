@@ -149,8 +149,8 @@ CueBridge.area("settings", (w) => {
           {
             "key": "queue",
             "label": "Together, in a batch",
-            "help": "Items wait under Waiting to install. Your steps run once for all of them half an hour after the first one waits, or at once when you tap Install now or tell the lead.",
-            "hint": "Items on main wait under Waiting to install. Your steps run once for all of them half an hour after the first one waits, or at once when you tap Install now or tell the lead to install."
+            "help": "Items wait under Waiting to install. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead.",
+            "hint": "Items on main wait under Waiting to install. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead to install."
           }
         ]
       },
@@ -369,7 +369,7 @@ CueBridge.area("settings", (w) => {
     ["finished", "Once it's finished", "", "It lands and its steps after run; then it's with you to check."],
     ["before", "Before it lands", "", "It waits on its own copy for your Looks right; then it lands and its steps after run."],
   ], "When do you check?"]);
-  const CREW_DEFAULT = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1 };
+  const CREW_DEFAULT = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1, install_wait: 5 };
   const LANDS_DEFAULT = {
     cue: { where: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: 3, check_steps: ["[Window loads] test ! -e scripts/check-window.mjs || node scripts/check-window.mjs ."], after_steps: ["[Build] app:build", "[Install] app:install", "[Restart] app:restart"], after_names: { building: "Build", installing: "Install", starting: "Restart" } },
     repo: { where: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3, check_steps: [], after_steps: [] },
@@ -391,7 +391,7 @@ CueBridge.area("settings", (w) => {
       project, place, set, summary: `${short("where", set.where)}, ${set.check === "none" ? "not checked" : "checked"}, ${short("how", set.how)}`,
       parts: LANDS_PARTS.map(([key, label, cs, ask]) => ({ key, label, ask, now: set[key], choices: cs.map(([k, l, hint, help]) => { const why = landsWhy(key, k, place); return { key: k, label: l, help: help || "", hint: hint || "", ok: !why, why }; }) })),
       crew_commit: WORDS.crew_commit && words(WORDS.crew_commit), deploy: WORDS.deploy,
-      at_once: { min: 1, max: 9 }, crew_at_once: { min: 1, max: 9 }, crew_rounds: { min: 0, max: 5 },
+      at_once: { min: 1, max: 9 }, install_wait: { min: 0, max: 120 }, crew_at_once: { min: 1, max: 9 }, crew_rounds: { min: 0, max: 5 },
       why: place === "folder" ? "This folder isn't a git repository, so items work in it directly, nothing is checked, and you commit their work yourself." : "",
     };
   };
@@ -521,6 +521,9 @@ CueBridge.area("settings", (w) => {
       if (onto && (/\s|\.\.|^-|[~^:?*\[\\]/.test(onto) || onto === "main" || onto === "master" || onto.startsWith("desk/"))) throw `"${onto}" isn't a name git takes for a branch`;
       if (onto && ((rest.where || was.set?.where) !== "copy" || (rest.how || was.set?.how) === "owner")) throw "Another branch needs each item in its own copy";
       rest.onto = onto;
+      // Install after (#1550, desk/lands_wait.rs): 0 to 120 minutes; not sent, kept as saved.
+      if ("install_wait" in rest && !(Number.isInteger(rest.install_wait) && rest.install_wait >= 0 && rest.install_wait <= 120)) throw "Install after is 0 to 120 minutes";
+      if (!("install_wait" in rest) && was.set?.install_wait != null) rest.install_wait = was.set.install_wait;
       const def = way_default ?? was.way_default ?? "";
       if (def && !names.includes(def)) throw `there is no way to land called ${def} to make the default`;
       d.lands = landsView(d.lands.project, place, rest);

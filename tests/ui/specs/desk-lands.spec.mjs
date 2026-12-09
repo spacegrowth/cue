@@ -57,7 +57,7 @@ test("the app's own Desk says how its work lands, and Change opens the setting w
   await expect(seg("how").locator("button.on")).toHaveText("One commit");
   await expect(dlg.locator('[data-ld-key="onto"] .ld-label')).toHaveText("Which branch does finished work go on?");
   await q("after");
-  await expect(dlg.locator('[data-ld-pane="after"] [data-ld-key] > .ld-label')).toHaveText(["Once it's on main?", "Send it to GitHub?"]);
+  await expect(dlg.locator('[data-ld-pane="after"] [data-ld-key] > .ld-label')).toHaveText(["Once it's on main?", "Install after", "Send it to GitHub?"]);
   // Its build, install and restart are named steps after landing, as any project's own (#796).
   await expect(seg("after").locator("button.on")).toHaveText("Run my steps");
   await expect(dlg.locator('[data-ld-key="after"] [data-ld-step] .ld-step-t')).toHaveText(["Build", "Install", "Restart"]);

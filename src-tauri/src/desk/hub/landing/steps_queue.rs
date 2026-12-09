@@ -4,7 +4,8 @@
 //! - or its work updates the app you're running: the app's build, install and restart (desk/lands.rs `APP_STEPS`),
 //!   after-steps only the app's own source may have, always run in the batch, after any of its own.
 //!
-//! One timer (`steps_due`): a Desk's batch runs half an hour after its first item waited. One Install now
+//! One timer (`steps_due`): a Desk's batch runs its own wait after its first item waited (Install after in How work
+//! lands, desk/lands_wait.rs, #1550; 5 minutes unless changed). One Install now
 //! (`Hub::desk_batch_now`): on the Desk's group, on one of its items, or the lead's INSTALL: main, it runs now. One
 //! tick (`Hub::steps_tick`) starts what's due. The Desk's own steps run once for every item waiting, in the project's
 //! main folder: here, or on the machine the Desk lands on (#1020), over Cue's link; one that fails stops them all on a
@@ -13,7 +14,7 @@
 //! picked (install_pick.rs) from a clean copy, puts it in place of the running app and starts it, putting the old one
 //! back when the new one doesn't start. The rest go to check.
 
-use crate::desk::hub::landing::finish::{Claim, INSTALL_EVERY_MS};
+use crate::desk::hub::landing::finish::Claim;
 use crate::desk::hub::landing::install::installing;
 use crate::desk::hub::prelude::*;
 use crate::desk::DeskItem;
@@ -59,12 +60,19 @@ impl Hub {
                 (f.step, f.at, f.wait, f.wait_from, f.question, f.tag, f.now, f.steps_wait) = ("queued".into(), now, String::new(), 0, String::new(), String::new(), false, true);
             }
         });
-        // The batch runs by itself half an hour after its first item waited (#1326); the tick looks too.
-        self.later(INSTALL_EVERY_MS, |h| h.desk_finish_tick());
+        // The batch runs by itself its Desk's wait after its first item waited (#1326, #1550); the tick looks too.
+        self.batch_nudge(id);
         true
     }
 
-    /// Desk `desk`'s batch run now: Install now (`said`), or its half hour up (Cue's tick). Its items waiting for its
+    /// The tick looked again once item `id`'s Desk's batch wait is up (desk/lands_wait.rs, #1550); the minute's tick
+    /// looks too.
+    pub(crate) fn batch_nudge(&self, id: &str) {
+        let desk = self.read(|st| st.desk.item(id).map(|i| i.project.clone())).unwrap_or_default();
+        self.later(crate::desk::lands::wait::wait_ms(&desk), |h| h.desk_finish_tick());
+    }
+
+    /// Desk `desk`'s batch run now: Install now (`said`), or its wait up (Cue's tick). Its items waiting for its
     /// own steps after landing run them; its items waiting for the app's steps go into an install. None: nothing of
     /// the Desk waits. Ok says what started, Err why not.
     pub(crate) fn desk_batch_now(&self, desk: &str, said: bool) -> Option<Result<String, String>> {
@@ -141,7 +149,7 @@ impl Hub {
         for id in lost {
             self.finish_fin(&id, |f| (f.step, f.now, f.wait) = ("queued".into(), false, String::new()));
         }
-        // A batch whose half hour is up runs now, once for every item waiting on its Desk (#1326), or one you said
+        // A batch whose wait is up runs now, once for every item waiting on its Desk (#1326), or one you said
         // Install now on while another install was under way. Its own steps: one already told to try again (its
         // folder busy) keeps its own retry. The app's: app_steps_start waits for an install under way to end.
         let due: Vec<(String, bool)> = self.read(|st| {
@@ -369,14 +377,15 @@ impl Hub {
 }
 
 /// The one timer: when each Desk's batch runs by itself (ms), keyed by Desk: its first item waiting in it (for its own
-/// steps after landing or for the app's) that a paused Desk doesn't hold, plus half an hour (#1326, #1337). It's when
-/// the half hour is up: an install under way, or a session mid-turn, can still hold the app's steps past then.
+/// steps after landing or for the app's) that a paused Desk doesn't hold, plus the Desk's own wait (#1326, #1337;
+/// #1550: Install after in How work lands, 5 minutes unless changed). It's when the wait is up: an install under way,
+/// or a session mid-turn, can still hold the app's steps past then.
 pub(crate) fn steps_due(st: &Store) -> serde_json::Map<String, serde_json::Value> {
     let mut due = serde_json::Map::new();
     let queued = st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == "queued"));
     for it in queued.filter(|i| !crate::desk::hub::away::pause::landing_held(i)) {
         let Some(f) = it.finish.as_ref() else { continue };
-        let at = f.at + INSTALL_EVERY_MS;
+        let at = f.at + crate::desk::lands::wait::wait_ms(&it.project);
         if due.get(&it.project).and_then(|v| v.as_u64()).is_none_or(|d| at < d) {
             due.insert(it.project.clone(), at.into());
         }

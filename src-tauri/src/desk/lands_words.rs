@@ -73,7 +73,7 @@ pub const PARTS: &[Part] = &[
         ],
     },
     // When after landing's own steps run (#1264): as each item lands, or gathered, every item waiting to install,
-    // till half an hour after the first or you say Install now (or the lead's INSTALL: main), on whichever machine
+    // till the Desk's wait after the first (Install after, desk/lands_wait.rs, #1550) or you say Install now (or the lead's INSTALL: main), on whichever machine
     // the Desk lands on. Cue's own source keeps its built-in install, which waits for its own
     // (desk/hub/landing/install.rs).
     Part {
@@ -82,7 +82,7 @@ pub const PARTS: &[Part] = &[
         ask: "When do they run?",
         choices: &[
             c("each", "As each item lands", "Right after each item is on main.", "Your steps after landing run as soon as an item is on main."),
-            c("queue", "Together, in a batch", "Items wait under Waiting to install. Your steps run once for all of them half an hour after the first one waits, or at once when you tap Install now or tell the lead.", "Items on main wait under Waiting to install. Your steps run once for all of them half an hour after the first one waits, or at once when you tap Install now or tell the lead to install."),
+            c("queue", "Together, in a batch", "Items wait under Waiting to install. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead.", "Items on main wait under Waiting to install. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead to install."),
         ],
     },
     // When you check (#1483): asked of each way to land (desk/ways.rs `check_first`), the Desk's own too (saved as

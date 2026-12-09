@@ -1,4 +1,5 @@
-//! A finishing item's install (desk/hub/landing/install.rs; split from desk_finish.rs): half an hour after the first DONE
+//! A finishing item's install (desk/hub/landing/install.rs; split from desk_finish.rs): its Desk's wait (5 minutes
+//! unless changed, #1550) after the first DONE
 //! waiting (or at once on Install now), never while a session that ends with Cue is mid-turn, built from the main
 //! line's HEAD; once the running Cue has its commit it's to check. A failed build, or a new Cue that didn't start,
 //! asks you and sends its holder the log.
@@ -12,7 +13,7 @@ use crate::testing::World;
 use std::sync::Arc;
 
 #[test]
-fn an_item_in_this_cue_is_committed_in_the_next_install_built_from_head_after_half_an_hour_and_to_check_once_cue_has_it() {
+fn an_item_in_this_cue_is_committed_in_the_next_install_built_from_head_after_its_desks_wait_and_to_check_once_cue_has_it() {
     let mut w = World::new();
     let (fake, dir, project, id) = done_in_cue(&w);
     let shown = item(&w, &project, "Header jumps");
@@ -22,8 +23,8 @@ fn an_item_in_this_cue_is_committed_in_the_next_install_built_from_head_after_ha
     let due = w.snapshot().0["desk"]["install_at"].as_u64().unwrap();
     assert!(due > 0, "the Desk says when the next install is");
     tick(&w);
-    w.advance(29 * 60_000);
-    assert!(fake.started().is_empty(), "the next install is half an hour after the first item waiting");
+    w.advance(4 * 60_000);
+    assert!(fake.started().is_empty(), "the next install is the Desk's wait (5 minutes) after the first item waiting");
     w.advance(60_000);
     let started = fake.started();
     assert_eq!(started.len(), 1, "{started:?}");
@@ -189,12 +190,12 @@ fn a_new_cue_that_didnt_start_goes_to_the_lead_the_old_one_is_back() {
 }
 
 #[test]
-fn everything_waiting_goes_in_one_install_half_an_hour_after_the_first() {
+fn everything_waiting_goes_in_one_install_its_desks_wait_after_the_first() {
     let w = World::new();
     let (fake, dir, project, id) = done_in_cue(&w);
     let h = item(&w, &project, "Header jumps")["holder"]["sid"].as_str().unwrap().to_string();
     let lead = super::desk::desk(&w, &project)["lead"]["sid"].as_str().unwrap().to_string();
-    w.advance(20 * 60_000);
+    w.advance(2 * 60_000);
     // To a new session: cue-teams keeps Header until its Looks right (one item per session, #576).
     ends(&w, &lead, "ITEM: bug | Footer jumps | done when: it stays put\nROUTE: #new -> new | why: it made the footer");
     w.settle();
@@ -206,8 +207,8 @@ fn everything_waiting_goes_in_one_install_half_an_hour_after_the_first() {
     let _ = h;
     assert_eq!(item(&w, &project, "Footer jumps")["finish"]["step"], "queued");
     let due = w.snapshot().0["desk"]["install_at"].as_u64().unwrap();
-    w.advance(9 * 60_000);
-    assert!(fake.started().is_empty(), "half an hour after the first, not the latest");
+    w.advance(2 * 60_000);
+    assert!(fake.started().is_empty(), "the Desk's wait (5 minutes) after the first, not the latest");
     w.advance(60_000);
     tick(&w);
     assert!(w.snapshot().0["desk"]["install_at"].as_u64() == Some(0) && due > 0, "nothing waits now");

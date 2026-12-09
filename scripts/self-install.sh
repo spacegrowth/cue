@@ -100,6 +100,8 @@ take_lock() {
 take_lock
 trap '[ "$(cat "$LOCK" 2>/dev/null)" = "$$" ] && rm -f "$LOCK"' EXIT
 
+# The last run's log kept beside it (log.prev, #1550): a slow build is looked into after the next install has begun.
+[ -s "$LOG" ] && mv -f "$LOG" "$LOG.prev"
 : > "$LOG"
 say "self-install of $COMMIT ($TAG) from $REPO"
 
@@ -181,12 +183,16 @@ else
 fi || fail "refused: the window at $COMMIT doesn't load (above: which names). Nothing was built or installed."
 
 say "building in $TREE (target $CARGO_TARGET_DIR) ${EXT_ARGS:+with the add-on}"
+BUILD_FROM="$(date +%s)"
 rm -rf "$BUILT_APP"
 if [ -n "${CUE_INSTALL_BUILD:-}" ]; then
   (cd "$TREE" && eval "$CUE_INSTALL_BUILD") >> "$LOG" 2>&1
 else
   (cd "$TREE" && default_build) >> "$LOG" 2>&1
 fi
+# How long it took and how many packages it compiled (#1550): on a warm build folder only cue itself (about 2½ minutes);
+# many more means its dependencies were rebuilt, as after a build with another set of features in the same folder.
+say "built in $(( $(date +%s) - BUILD_FROM ))s, $(grep -c '^ *Compiling ' "$LOG") packages compiled"
 [ -x "$BUILT_APP/Contents/MacOS/cue" ] || fail "the build didn't make $BUILT_APP"
 
 # ---- installing ------------------------------------------------------------------------------------------------

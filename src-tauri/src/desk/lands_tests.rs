@@ -14,10 +14,10 @@ fn an_older_builds_working_at_once_is_read_as_items_at_once() {
 #[test]
 fn a_new_project_gets_the_defaults_and_a_folder_with_no_repository_works_in_place() {
     let none = json!({});
-    assert_eq!(of_in(&none, "p", Place::Repo), Lands { at: "copy", how: "squash", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into(), check_first: false });
-    assert_eq!(of_in(&none, "cue", Place::Cue), Lands { at: "copy", how: "squash", check: "command", after: "command", after_when: "each", push: "ask", tests: "changed", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: "Standard".into(), way_default: "Standard".into(), check_first: false });
+    assert_eq!(of_in(&none, "p", Place::Repo), Lands { at: "copy", how: "squash", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: 3, install_wait: 5, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into(), check_first: false });
+    assert_eq!(of_in(&none, "cue", Place::Cue), Lands { at: "copy", how: "squash", check: "command", after: "command", after_when: "each", push: "ask", tests: "changed", waits: "landed", at_once: 3, install_wait: 5, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: "Standard".into(), way_default: "Standard".into(), check_first: false });
     let c = json!({ "project": { "lands": { "p": { "where": "copy", "how": "squash" } } } });
-    assert_eq!(of_in(&c, "p", Place::NoRepo), Lands { at: "shared", how: "owner", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: 3, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into(), check_first: false }, "a copy needs a repository");
+    assert_eq!(of_in(&c, "p", Place::NoRepo), Lands { at: "shared", how: "owner", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: 3, install_wait: 5, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: "Standard".into(), way_default: "Standard".into(), check_first: false }, "a copy needs a repository");
 }
 
 #[test]
@@ -442,4 +442,23 @@ fn a_choice_reads_small_inside_a_line_but_i_stays_i() {
     assert_eq!(said("I commit it"), "I commit it");
     assert_eq!(said("I do"), "I do");
     assert_eq!(said("Ask me"), "ask me");
+}
+
+#[test]
+fn a_desks_install_wait_is_five_minutes_unless_saved_and_only_in_range() {
+    // #1550: how long a Desk's batch waits after the first item waits under Waiting to install is the Desk's own.
+    let none = json!({});
+    assert_eq!(of_in(&none, "p", Place::Repo).install_wait, 5);
+    assert_eq!(wait::wait_ms_in(&none, "p"), 5 * 60_000, "5 minutes unless you change it");
+    let c = json!({ "project": { "lands": { "p": { "install_wait": 20 }, "q": { "install_wait": 0 }, "r": { "install_wait": 500 } } } });
+    assert_eq!((of_in(&c, "p", Place::Repo).install_wait, wait::wait_ms_in(&c, "p")), (20, 20 * 60_000), "a Desk's saved wait holds");
+    assert_eq!(wait::wait_ms_in(&c, "q"), 0, "none: the next tick");
+    assert_eq!((of_in(&c, "r", Place::Repo).install_wait, wait::wait_ms_in(&c, "r")), (5, 5 * 60_000), "out of range: the default");
+    assert_eq!(wait::wait_ms_in(&c, "other"), 5 * 60_000, "one Desk's wait isn't another's");
+    assert_eq!(of_in(&c, "p", Place::Repo).to_json()["install_wait"], 20, "Settings is sent it");
+    assert!(checked(&json!({ "p": { "install_wait": 30 } })).is_ok());
+    assert!(checked(&json!({ "p": { "install_wait": 121 } })).is_err());
+    assert!(checked(&json!({ "p": { "install_wait": "5" } })).is_err());
+    assert_eq!(desk_view("p", "", "p", "")["install_wait"], json!({ "min": 0, "max": 120 }));
+    assert_eq!((wait::after_words(0), wait::after_words(1), wait::after_words(5)), ("right after".into(), "1 minute after".into(), "5 minutes after".into()));
 }

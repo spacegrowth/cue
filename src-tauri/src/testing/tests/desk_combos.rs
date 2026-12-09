@@ -35,7 +35,7 @@ enum After {
     Nothing,
     /// Its own step, run as each item lands.
     Each,
-    /// Its own step, run once for all waiting, half an hour after the first (#1264, #1326).
+    /// Its own step, run once for all waiting, its Desk's wait after the first (#1264, #1326, #1550).
     Batch,
     /// The app's build, install and restart (Cue's own source only), by its installer.
     App,
@@ -322,7 +322,7 @@ fn words_match(w: &World, project: &str, dir: &Path, row: Row) {
     assert_eq!(says_install, matches!(runs, After::App | After::BatchApp), "{row:?}: Settings or the card says Cue is installed: {done} / {card}");
     match runs {
         After::Each => assert!(done.contains("Then Cue runs Install."), "{row:?}: {done}"),
-        After::Batch => assert!(done.contains("Together, in a batch: half an hour after the first item lands"), "{row:?}: {done}"),
+        After::Batch => assert!(done.contains("Together, in a batch: 5 minutes after the first item lands"), "{row:?}: {done}"),
         After::App => assert!(done.contains("builds and installs Cue") && card.contains("then Cue is installed"), "{row:?}: {done} / {card}"),
         After::BatchApp => assert!(done.contains("Together, in a batch") && done.contains("installs Cue"), "{row:?}: {done}"),
         After::Nothing => {}

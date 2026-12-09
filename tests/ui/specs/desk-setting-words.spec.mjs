@@ -31,7 +31,7 @@ test("every row of Settings names the setting and its choices in the table's wor
     for (const row of await dlg.locator(".ld-q[data-ld-key]").all()) {
       const key = await row.getAttribute("data-ld-key");
       // Which branch finished work goes on is a name you type, not a choice of the table (the lead's LANDS: branch).
-      if (key === "onto") continue;
+      if (key === "onto" || key === "install_wait") continue;
       // A way's When do you check? (#1483) is checked here once the table's copy above holds it.
       if (key === "check_first" && !part(key)) continue;
       const p = part(key);

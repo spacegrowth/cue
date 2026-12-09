@@ -40,7 +40,7 @@ const LANDS_PUSH_WORDS = { after: "Sends to GitHub right away", ask: "Asks befor
 /** The six questions down the side (#1354, option D of #1351). */
 const LD_QS = [["run", "Where does work run?"], ["check", "How is it checked?"], ["land", "How does it land?"], ["after", "What happens after?"], ["stop", "When does it stop for you?"], ["crew", "Crew"]];
 /** The question each setting is under (crew_… under Crew): a change to it, the lead's too, opens that one. */
-const LD_Q_OF = { where: "run", waits: "run", at_once: "run", mach: "run", model: "run", landsOn: "run", tests: "check", check: "check", check_steps: "check", how: "land", onto: "land", ways: "land", way_name: "land", way_default: "land", after: "after", after_steps: "after", after_when: "after", push: "after", ask: "stop" };
+const LD_Q_OF = { where: "run", waits: "run", at_once: "run", mach: "run", model: "run", landsOn: "run", tests: "check", check: "check", check_steps: "check", how: "land", onto: "land", ways: "land", way_name: "land", way_default: "land", after: "after", after_steps: "after", after_when: "after", install_wait: "after", push: "after", ask: "stop" };
 const landsQOf = (k) => LD_Q_OF[k] || (k.startsWith("crew_") ? "crew" : "");
 /** The question looked at last: it opens next time, as Settings keeps its own tab. */
 let landsQLast = "run";
@@ -102,7 +102,7 @@ function landsDiff(x, y) {
 }
 /** Settings `keys` in a few words, as the Undo line says them: the choice now for a question's row. */
 function landsSaid(a, keys) {
-  const names = { mach: "Machines", model: "The model", landsOn: "Lands on", ask: "Stop and ask", ways: "Ways to land", check_steps: "Its steps", after_steps: "Its steps", at_once: "At once", crew_at_once: "Crew at once", crew_rounds: "Fix rounds" };
+  const names = { mach: "Machines", model: "The model", landsOn: "Lands on", ask: "Stop and ask", ways: "Ways to land", check_steps: "Its steps", after_steps: "Its steps", at_once: "At once", crew_at_once: "Crew at once", crew_rounds: "Fix rounds", install_wait: "Install after" };
   // Steps changed with their choice are said by the choice.
   const said = keys.filter((k) => !(k === "check_steps" && keys.includes("check")) && !(k === "after_steps" && keys.includes("after"))).map((k) => {
     if (names[k]) return names[k];
@@ -265,7 +265,7 @@ const landsLitHtml = (k) => (lands?.lit?.has(k) ? " data-lit" : "");
  *  header say the same. The window keeps none of its own. */
 /** Crew as a Desk has it before you change it (an older Cue's Desk has none of these). */
 const LDF_CREW = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1 };
-const LDF_RANGE = { crew_at_once: { min: 1, max: 9 }, crew_rounds: { min: 0, max: 5 } };
+const LDF_RANGE = { crew_at_once: { min: 1, max: 9 }, crew_rounds: { min: 0, max: 5 }, install_wait: { min: 0, max: 120 } };
 /** The Desk's view of how work lands that model `m` draws from (its parts and ranges). */
 const ldfL = (m) => (m === lands ? deskOf(lands.desk)?.lands : m.l) || null;
 /** Row `key`'s words from the table: { ask, choices: [{ key, label, help, ok, why }] }. Who commits crew work is
@@ -286,7 +286,8 @@ const ldfHelp = (m, key, k) => ldfPart(m, key).choices.find((c) => c.key === k)?
 const ldfOneDeploy = (text) => { const ss = (text || "").split("\n").map((x) => x.trim()).filter(Boolean); const c = ss.length === 1 && /^\[Deploy\]\s*(.*)$/.exec(ss[0]); return c ? c[1] : null; };
 /** A model made ready: crew as the Desk has it (else the usual), and whether its steps after landing are a Deploy. */
 function ldfInit(m) {
-  m.set = { ...LDF_CREW, ...m.set };
+  // Install after (#1550): 5 minutes on a Desk an older Cue saved without it.
+  m.set = { ...LDF_CREW, install_wait: 5, ...m.set };
   // Which branch finished work goes on (#1190): "" for main; Another branch stays picked while its name is empty.
   m.set.onto = m.set.onto || "";
   m.ontoOpen = !!m.set.onto;
@@ -338,10 +339,10 @@ function ldfDeploy(m) {
     : `<div class="ld-steps"><span class="ld-steps-t"><b>Deploy with</b> <span class="ld-mono">${esc(cmd)}</span></span><span class="grow"></span><button type="button" class="ld-lk" data-ld-edit="deploy">Edit</button></div>`;
   return `${line}<div class="ld-hint">Runs in the main folder once it's on main. One fails, the item waits for you.</div>`;
 }
-/** A number in its range: − n +, with words before and after. */
-function ldfNum(m, key, pre, post) {
+/** A number in its range: − n +, with words before and after, `by` a press. */
+function ldfNum(m, key, pre, post, by = 1) {
   const r = ldfL(m)?.[key] || LDF_RANGE[key], n = m.set[key];
-  return `<div class="ld-qn"><span class="ld-hint">${esc(pre)}</span><div class="ld-step"><button type="button" class="btn" data-ld-n="${key}" data-ld-by="-1" aria-label="Fewer"${n <= r.min ? " disabled" : ""}>−</button><b class="ld-n">${n}</b><button type="button" class="btn" data-ld-n="${key}" data-ld-by="1" aria-label="More"${n >= r.max ? " disabled" : ""}>+</button></div><span class="ld-hint">${esc(post)}</span></div>`;
+  return `<div class="ld-qn">${pre ? `<span class="ld-hint">${esc(pre)}</span>` : ""}<div class="ld-step"><button type="button" class="btn" data-ld-n="${key}" data-ld-by="${esc(String(-by))}" aria-label="Fewer"${n <= r.min ? " disabled" : ""}>−</button><b class="ld-n">${n}</b><button type="button" class="btn" data-ld-n="${key}" data-ld-by="${esc(String(by))}" aria-label="More"${n >= r.max ? " disabled" : ""}>+</button></div><span class="ld-hint">${esc(post)}</span></div>`;
 }
 /** Tests and checks. */
 const ldfTests = (m) => ldfQ(m, "tests", "", `<span class="ld-rule">Cue holds to it</span>`) + ldfQ(m, "check", m.set.check === "command" ? ldfStepsHtml(m, "check") : "");
@@ -349,7 +350,16 @@ const ldfTests = (m) => ldfQ(m, "tests", "", `<span class="ld-rule">Cue holds to
 function ldfAfterPush(m) {
   const now = ldfNow(m, "after");
   const extra = m.set.after === "install" && now !== "nothing" ? `<div class="ld-hint">Builds, installs and restarts Cue from main.</div>` : now === "deploy" ? ldfDeploy(m) : now === "command" ? ldfStepsHtml(m, "after") : "";
-  return ldfQ(m, "after", extra) + ldfWhen(m, now) + ldfQ(m, "push");
+  return ldfQ(m, "after", extra) + ldfWhen(m, now) + ldfWait(m, now) + ldfQ(m, "push");
+}
+/** Install after (#1550, desk/lands_wait.rs): how long the Desk's batch waits after the first item lands before its
+ *  steps, or Cue's own build, install and restart, run for every item waiting. Only while something runs in a batch. */
+function ldfWait(m, now) {
+  const app = m.set.after === "install" || /\bapp:(build|install|restart)\b/.test(m.steps.after || "");
+  if (now === "nothing" || (!app && ldfNow(m, "after_when") !== "queue")) return "";
+  const n = m.set.install_wait, what = app ? "Cue builds and installs" : "your steps run";
+  const help = n ? `Items that land meanwhile go in the same run. Install now skips the wait.` : `No wait: ${what} at the next check, about a minute after an item lands.`;
+  return ldfRow("Install after", ldfNum(m, "install_wait", "", `${n === 1 ? "minute" : "minutes"} after the first item lands`, 5), help, "", ` data-ld-key="install_wait"${m === lands ? landsLitHtml("install_wait") : ""}`);
 }
 /** When the steps after landing run (#1264), under them while there are some of your own: not for Cue's own build,
  *  install and restart, which wait for its own install already. */
@@ -465,7 +475,11 @@ document.addEventListener("input", (e) => {
     m.touched?.add("onto");
     // The questions under it name the branch as you type; only they are drawn again, so the box keeps your caret.
     const rows = [...document.querySelectorAll('.ld-q[data-ld-key="after"], .ld-q[data-ld-key="push"]')].filter((r) => ldfOf(r) === m);
-    if (rows.length === 2) { rows[1].remove(); rows[0].outerHTML = ldfAfterPush(m); }
+    if (rows.length === 2) {
+      // The rows between them (When do they run?, Install after) are drawn again with them, never twice.
+      for (const r of document.querySelectorAll('.ld-q[data-ld-key="after_when"], .ld-q[data-ld-key="install_wait"]')) if (ldfOf(r) === m) r.remove();
+      rows[1].remove(); rows[0].outerHTML = ldfAfterPush(m);
+    }
     return;
   }
   m.steps.after = t.value.trim() ? `[Deploy] ${t.value.trim()}` : "";

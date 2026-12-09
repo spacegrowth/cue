@@ -22,6 +22,10 @@ mod crew;
 pub use crew::{crew_in, crew_of, Crew, CREW_AT_ONCE, CREW_ROUNDS};
 use crew::{crew_number, CREW_NUMBERS};
 
+#[path = "lands_wait.rs"]
+pub mod wait;
+pub use wait::{INSTALL_WAIT, INSTALL_WAIT_DEFAULT};
+
 /// After landing's old choice, before it was steps: read as the app's built-in steps (`app_steps`).
 const OLD_INSTALL: &str = "install";
 
@@ -156,6 +160,8 @@ pub struct Lands {
     /// When an item waiting on one of its items starts (#808): "landed" or "checked".
     pub waits: &'static str,
     pub at_once: u32,
+    /// Minutes its batch waits after the first item waits under Waiting to install (#1550, lands_wait.rs).
+    pub install_wait: u32,
     /// The Desk's crew choices (#943).
     pub crew: Crew,
     /// The check's steps, when it's your own ("command").
@@ -229,7 +235,7 @@ impl Lands {
                 names.entry(k).or_insert(v);
             }
         }
-        json!({ "where": self.at, "how": self.how, "check": self.check, "after": self.after, "after_when": self.after_when, "push": self.push, "tests": self.tests, "waits": self.waits, "at_once": self.at_once,
+        json!({ "where": self.at, "how": self.how, "check": self.check, "after": self.after, "after_when": self.after_when, "push": self.push, "tests": self.tests, "waits": self.waits, "at_once": self.at_once, "install_wait": self.install_wait,
             "crew_split": self.crew.split, "crew_at_once": self.crew.at_once, "crew_back": self.crew.back, "crew_review": self.crew.review, "crew_rounds": self.crew.rounds,
             "check_steps": self.check_steps, "after_steps": self.after_steps, "after_names": names, "ways": self.ways_json(), "way_default": self.way_default, "check_first": self.get("check_first") })
     }
@@ -281,9 +287,9 @@ impl Lands {
 pub fn defaults(place: Place) -> Lands {
     const BASE: &str = crate::desk::ways::BASE_NAME;
     match place {
-        Place::Cue => Lands { at: "copy", how: "squash", check: "command", after: "command", after_when: "each", push: "ask", tests: "changed", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
-        Place::Repo => Lands { at: "copy", how: "squash", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
-        Place::NoRepo => Lands { at: "shared", how: "owner", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
+        Place::Cue => Lands { at: "copy", how: "squash", check: "command", after: "command", after_when: "each", push: "ask", tests: "changed", waits: "landed", at_once: AT_ONCE_DEFAULT, install_wait: INSTALL_WAIT_DEFAULT, crew: Crew::default(), check_steps: vec![APP_CHECK.into()], after_steps: app_steps(), ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
+        Place::Repo => Lands { at: "copy", how: "squash", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, install_wait: INSTALL_WAIT_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
+        Place::NoRepo => Lands { at: "shared", how: "owner", check: "none", after: "nothing", after_when: "each", push: "ask", tests: "all", waits: "landed", at_once: AT_ONCE_DEFAULT, install_wait: INSTALL_WAIT_DEFAULT, crew: Crew::default(), check_steps: vec![], after_steps: vec![], ways: vec![], way_name: BASE.into(), way_default: BASE.into(), check_first: false },
     }
 }
 
@@ -460,6 +466,9 @@ pub(super) fn read_saved(l: &mut Lands, s: &Value, place: Place) {
     let old = s.get(OLD_WORKING).and_then(Value::as_str).and_then(|w| w.parse::<u64>().ok());
     if let Some(n) = s.get("at_once").and_then(Value::as_u64).or(old).filter(|n| (AT_ONCE.0 as u64..=AT_ONCE.1 as u64).contains(n)) {
         l.at_once = n as u32;
+    }
+    if let Some(n) = s.get(wait::KEY).and_then(wait::minutes) {
+        l.install_wait = n;
     }
     if let Some(n) = s.get("crew_at_once").and_then(|v| crew_number("crew_at_once", v)) {
         l.crew.at_once = n;
@@ -705,6 +714,7 @@ pub fn desk_view(project: &str, folder: &str, asks_project: &str, here: &str) ->
         // Settings' five rows (#1263): what each is about and its answer, Change opening its choices.
         "qa": crate::desk::plain::answers(&l, &onto_of(project), &asks, here).into_iter().map(|(k, q, a)| json!({ "key": k, "q": q, "a": a })).collect::<Vec<_>>(),
         "at_once": { "min": AT_ONCE.0, "max": AT_ONCE.1 },
+        "install_wait": { "min": INSTALL_WAIT.0, "max": INSTALL_WAIT.1 },
         "crew_at_once": { "min": CREW_AT_ONCE.0, "max": CREW_AT_ONCE.1 },
         "crew_rounds": { "min": CREW_ROUNDS.0, "max": CREW_ROUNDS.1 },
         "why": if place == Place::NoRepo { NO_REPO_WHY } else { "" },
@@ -762,6 +772,12 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
         if let Some(on) = value.get(FULL_RUN_ON).or_else(|| map.get(project).and_then(|s| s.get(FULL_RUN_ON))).and_then(Value::as_str).map(str::trim).filter(|o| !o.is_empty()) {
             out.insert(FULL_RUN_ON.into(), json!(on));
         }
+        // Its install wait (#1550): as given, else kept as saved, so a save from the lead or an older window keeps it.
+        if !out.contains_key(wait::KEY) {
+            if let Some(n) = map.get(project).and_then(|s| s.get(wait::KEY)).and_then(wait::minutes) {
+                out.insert(wait::KEY.into(), json!(n));
+            }
+        }
         // Its branch for finished work: as given ("" is main), else kept as saved.
         let onto = onto.clone().or_else(|| map.get(project).and_then(|s| s.get(ONTO)).and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
         if !onto.is_empty() {
@@ -786,6 +802,10 @@ fn chosen_to_save(value: &Value, place: Place) -> Result<Map<String, Value>, Str
     if let Some(n) = value.get("at_once") {
         let n = n.as_u64().filter(|n| (AT_ONCE.0 as u64..=AT_ONCE.1 as u64).contains(n)).ok_or(format!("Items at once is {} to {}", AT_ONCE.0, AT_ONCE.1))?;
         out.insert("at_once".into(), json!(n));
+    }
+    if let Some(v) = value.get(wait::KEY) {
+        let n = wait::minutes(v).ok_or(format!("Install after is {} to {} minutes", INSTALL_WAIT.0, INSTALL_WAIT.1))?;
+        out.insert(wait::KEY.into(), json!(n));
     }
     for (key, label, (lo, hi)) in CREW_NUMBERS {
         if let Some(v) = value.get(key) {
@@ -870,6 +890,7 @@ pub fn checked(value: &Value) -> Result<Value, String> {
                 ONTO => v.as_str().is_some_and(|o| onto_ok(o).is_ok()),
                 OLD_WORKING => v.is_string(),
                 "at_once" => v.as_u64().is_some_and(|n| (AT_ONCE.0 as u64..=AT_ONCE.1 as u64).contains(&n)),
+                wait::KEY => wait::minutes(v).is_some(),
                 "crew_at_once" | "crew_rounds" => crew_number(k, v).is_some(),
                 // Saved before after landing was steps: kept, and read as the app's built-in steps.
                 "after" if v.as_str() == Some(OLD_INSTALL) => true,

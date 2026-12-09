@@ -5,7 +5,7 @@
 //! Its work must then be on main (the branch, not just the main checkout: "landing" while it isn't, saying where); an
 //! item that changed the Cue this app is built from is then in the next install; any other goes to check.
 //! Installs run one at a time, once for everything waiting (an item waiting while one runs that has its commit goes
-//! with that one): half an hour after the first of it, built from the main
+//! with that one): its Desk's wait (#1550) after the first of it, built from the main
 //! line's HEAD, and not while a session that ends with Cue is mid-turn (unless you say Install now). Once the running
 //! Cue has an item's commit, the item is to check. A build that fails, or a new Cue that doesn't start, stops on a
 //! question for you, and its holder is sent the log. Work its holder committed itself waits for the app all the same,
@@ -21,8 +21,6 @@ use crate::desk::{DeskItem, Finish};
 
 /// How long an item waits for its work to be on main before you're asked about it.
 pub(crate) const WAIT_ASK_MS: u64 = 15 * 60_000;
-/// How long the first item waiting for an install waits, so everything done in that time goes in one build.
-pub(crate) const INSTALL_EVERY_MS: u64 = 30 * 60_000;
 
 /// The questions a finishing item can stop on.
 pub(crate) const BUILD_FAILED: &str = "The build failed";
@@ -186,7 +184,7 @@ impl Hub {
             }
         });
         if queued.is_some() {
-            self.later(INSTALL_EVERY_MS, |h| h.desk_finish_tick());
+            self.batch_nudge(id);
         }
     }
 
@@ -643,8 +641,8 @@ impl Hub {
             }
         });
         if queued {
-            // Due once the first waiting item's half hour is over; the tick looks too.
-            self.later(INSTALL_EVERY_MS, |h| h.desk_finish_tick());
+            // Due once the first waiting item's Desk's wait is over (#1550); the tick looks too.
+            self.batch_nudge(id);
         } else {
             self.finish_checked(id);
         }

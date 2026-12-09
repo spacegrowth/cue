@@ -1,5 +1,5 @@
 //! A Desk's steps after landing gathered into a batch (#1264, desk/hub/landing/steps_queue.rs): with "Together, in a
-//! batch" picked, a finished item waits on main under Waiting to install; half an hour after the first (#1326), or at
+//! batch" picked, a finished item waits on main under Waiting to install; its Desk's wait after the first (#1326, #1550), or at
 //! once on Install now (or the lead's INSTALL: main), the steps run once for all, here or on the machine the Desk
 //! lands on ("box", a stand-in whose commands run in place). The app's own installer never takes them.
 
@@ -56,8 +56,9 @@ fn a_desks_steps_after_landing_wait_to_install_and_run_on_install_now() {
     let it = item(&w, &project, "Header jumps");
     assert_eq!((it["state"].as_str(), it["finish"]["step"].as_str(), it["finish"]["steps_wait"].as_bool()), (Some("finishing"), Some("queued"), Some(true)), "waiting to install: {it}");
     assert!(!Path::new(&ran).exists(), "its step didn't run as it landed");
-    // Nothing runs before its batch's half hour is up (#1326); the app's installer never takes it.
-    w.advance(10 * 60_000);
+    // Nothing runs before its batch's wait is up (#1326, #1550: 5 minutes unless changed); the app's installer never
+    // takes it.
+    w.advance(4 * 60_000);
     tick(&w);
     assert_eq!(item(&w, &project, "Header jumps")["finish"]["step"], "queued");
     assert!(!Path::new(&ran).exists());
@@ -74,7 +75,7 @@ fn a_desks_steps_after_landing_wait_to_install_and_run_on_install_now() {
 }
 
 #[test]
-fn on_another_projects_desk_a_batch_of_two_runs_its_steps_once_by_itself_half_an_hour_after_the_first() {
+fn on_another_projects_desk_a_batch_of_two_runs_its_steps_once_by_itself_its_wait_after_the_first() {
     // #1326: a Desk for a throwaway repository (not Cue's) whose steps after landing run in a batch: both items wait,
     // then the steps run once on their own and both go on to check. Nothing of Cue's own install is touched.
     let w = World::new();
@@ -89,7 +90,7 @@ fn on_another_projects_desk_a_batch_of_two_runs_its_steps_once_by_itself_half_an
     w.advance(1000);
     let b = item(&w, &project, "Footer")["id"].as_str().unwrap().to_string();
     done_here(&w, &project, &a, &h);
-    w.advance(5 * 60_000);
+    w.advance(2 * 60_000);
     let path = item(&w, &project, "Footer")["tree"]["path"].as_str().unwrap().to_string();
     std::fs::write(Path::new(&path).join("b.txt"), "b\n").unwrap();
     ends(&w, &two, &format!("Fixed.\nDONE: #{b}"));
@@ -104,8 +105,8 @@ fn on_another_projects_desk_a_batch_of_two_runs_its_steps_once_by_itself_half_an
     assert!(due > 0, "the batch says when it runs: {}", snap["desk"]["steps_due"]);
     assert_eq!(snap["desk"]["install_at"].as_u64().unwrap_or(0), 0, "no app install due for them");
     assert!(!Path::new(&ran).exists(), "nothing ran as they landed");
-    // Half an hour after the first: the steps run once, for both.
-    w.advance(26 * 60_000);
+    // The Desk's wait (5 minutes) after the first: the steps run once, for both.
+    w.advance(3 * 60_000);
     tick(&w);
     w.settle();
     w.advance(1000);
@@ -184,4 +185,31 @@ fn the_lead_sets_it_with_a_lands_line_you_confirm() {
     w.settle();
     w.advance(1000);
     assert_eq!(now(&w), "queue");
+}
+
+#[test]
+fn a_desks_own_install_wait_sets_when_its_batch_runs_and_a_later_save_keeps_it() {
+    // #1550: Install after is the Desk's, in How work lands: here 15 minutes, saved as the window saves it, then a save
+    // without it (the lead's LANDS:, an older window) keeps it.
+    let w = World::new();
+    let checker = Arc::new(Checker::default());
+    w.hub().desk_set_installer(checker.clone());
+    let ran = w.home().join("installed").to_string_lossy().to_string();
+    let steps = json!([format!("[Install] echo in >> {ran}")]);
+    let (_, project, id, h) = routed_with(&w, |w, h, _| set(w, h, json!({ "after": "command", "after_steps": steps, "after_when": "queue", "install_wait": 15 })), |_, _, _| {});
+    w.hub().desk_lands_set(&project, &json!({ "after": "command", "after_steps": steps, "after_when": "queue", "chosen": ["after_when"] })).unwrap();
+    let shown = super::desk::desk(&w, &project)["lands"].clone();
+    assert_eq!((shown["set"]["install_wait"].as_u64(), shown["install_wait"].clone()), (Some(15), json!({ "min": 0, "max": 120 })), "Settings shows the Desk's wait: {shown}");
+    done_here(&w, &project, &id, &h);
+    let at = item(&w, &project, "Header jumps")["finish"]["at"].as_u64().unwrap();
+    assert_eq!(w.snapshot().0["desk"]["steps_due"][&project].as_u64(), Some(at + 15 * 60_000), "due 15 minutes after it waited");
+    w.advance(10 * 60_000);
+    tick(&w);
+    assert!(!Path::new(&ran).exists(), "not before its 15 minutes");
+    w.advance(6 * 60_000);
+    tick(&w);
+    w.settle();
+    w.advance(1000);
+    assert_eq!(std::fs::read_to_string(&ran).unwrap_or_default(), "in\n", "run by itself once its wait was up");
+    assert!(w.hub().desk_lands_set(&project, &json!({ "install_wait": 121, "chosen": [] })).is_err(), "two hours at most");
 }
