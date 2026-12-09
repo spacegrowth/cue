@@ -63,7 +63,7 @@ pub(crate) fn unstick(st: &mut Store, project: &str, by: &By, what: &str, id: &s
         "looks_right" if crate::desk::hub::landing::try_first::waits_to_try(it) && yours_answered(st, by.sid).is_none() => Err(format!(
             "#{id} not landed: it's waiting for the user to try it, and only they say it looks right. Say LOOKS RIGHT when they tell you to, in the message you're answering, or ask them (ASK: #{id} | …)"
         )),
-        "looks_right" => looks_right_early(st, id, fx),
+        "looks_right" => quotes_yours(st, by.sid, why).map_err(|e| format!("#{id} not landed: {e}")).and_then(|_| looks_right_early(st, id, fx)),
         "take_copy" => take_copy(st, project, by, id, why, now, fx),
         "land_first" => land_first(st, project, by, id, why, now, fx),
         "copy_first" => copy_first(st, project, by, id, why, now, fx),
@@ -74,6 +74,13 @@ pub(crate) fn unstick(st: &mut Store, project: &str, by: &By, what: &str, id: &s
         "drop" => drop_said(st, project, by, id, why, now, fx),
         _ => start(st, project, by, id, why, now, fx),
     }
+}
+
+/// Your words quoted in `why` (#1552) are in the message lead `sid`'s turn answers, when it answers one of yours (with
+/// none, LOOKS RIGHT goes on the lead's own word, as before). Err: which quote isn't, and what Cue read.
+fn quotes_yours(st: &Store, sid: &str, why: &str) -> Result<(), String> {
+    let Some(mine) = yours_answered(st, sid) else { return Ok(()) };
+    crate::desk::unpark_said::quote::real_quotes(why, &mine).map(|_| ()).map_err(|e| format!("{e}. Quote only their own words from the message you're answering"))
 }
 
 /// LOOKS RIGHT on an item still finishing (#957): closed once its finishing brings it to your check, as the lead's DONE
@@ -420,13 +427,24 @@ fn unpark(st: &mut Store, project: &str, by: &By, id: &str, why: &str, now: u64,
     if st.desk.item(id).is_none_or(|i| i.state != "held") {
         return Err(format!("#{id} not unparked: it isn't parked (it's {was})"));
     }
-    if !you_asked(st, by.sid, id) {
-        return Err(format!(
-            "#{id} not unparked: the user didn't ask for it in the message you're answering. Only they unpark an item: they press its Start, or ask you to in their message. If you think they want it back, ask them: ASK: #{id} | Unpark #{id}? (their yes brings it back)"
-        ));
-    }
+    let text = if you_asked(st, by.sid, id) {
+        format!("Unparked #{id}, as you asked: it's new again, to route")
+    } else {
+        // Your words quoted in its line (#1552): "put them back in queue, finish all 6" covers every parked step.
+        let title = st.desk.item(id).map(|i| i.title.clone()).unwrap_or_default();
+        let read = match yours_answered(st, by.sid) {
+            Some(mine) => crate::desk::unpark_said::quote::quoted_ask(why, &mine, id, &title),
+            None => Err("it answers Cue's words, not a message of theirs".into()),
+        };
+        match read {
+            Ok(q) => format!("Unparked #{id} on your words {}: it's new again, to route", quoted(&q)),
+            Err(e) => return Err(format!(
+                "#{id} not unparked: the user didn't ask for it in the message you're answering ({e}). Only they unpark an item: they press its Start, or ask you to in their message. When they did, quote their words that ask for it: UNPARK: #{id} | why: “<their words>”. If you think they want it back but didn't say so, ask them: ASK: #{id} | Unpark #{id}? (their yes brings it back)"
+            )),
+        }
+    };
     unhold(st, id, now, fx)?;
-    step(st, project, by, "unpark", id, &format!("Unparked #{id}, as you asked: it's new again, to route"), why, now, fx);
+    step(st, project, by, "unpark", id, &text, why, now, fx);
     Ok(())
 }
 
@@ -509,6 +527,12 @@ fn close_checked(st: &mut Store, project: &str, by: &By, id: &str, why: &str, no
     let Some(said) = yours_answered(st, by.sid) else {
         return Err(format!("#{id} not closed: it's with the user to check, and only they close it. Close it when they tell you to, in the message you're answering (DONE: #{id}), or ask them (ASK: #{id} | …)"));
     };
+    // Your words quoted in its line must be yours, from that message (#1552).
+    let said = crate::desk::unpark_said::quote::real_quotes(why, &said)
+        .map_err(|e| format!("#{id} not closed: {e}. Quote only their own words from the message you're answering"))?
+        .into_iter()
+        .next()
+        .unwrap_or(said);
     if let Some(it) = st.desk.item_mut(id) {
         it.close_on_check = true;
     }

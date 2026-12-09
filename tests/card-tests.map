@@ -235,6 +235,8 @@ src-tauri/src/desk/holds.rs                    rust @holds
 src-tauri/src/desk/hold_check.rs               rust @holds
 src-tauri/src/desk/move_desk.rs                rust desk_move_desk
 src-tauri/src/desk/tell.rs                     rust desk_tell
+src-tauri/src/desk/unpark_said.rs              rust desk_unstick desk_yours_asked desk::unpark_said::
+src-tauri/src/desk/unpark_said/**              rust desk_unstick desk::unpark_said::
 # Ask me before: what a command is, and your yes to it
 src-tauri/src/desk/one_way.rs                  rust ask_before desk_yes_by_lead desk_held hook::
 src-tauri/src/desk/shell_words.rs              rust desk::one_way ask_before

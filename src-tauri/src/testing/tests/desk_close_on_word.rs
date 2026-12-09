@@ -34,6 +34,30 @@ fn the_leads_line_closes_an_item_to_check_on_your_word_quoting_you() {
     }
 }
 
+/// #1552: its line may quote your words; a quote from your message closes it, quoted on its step, and one that isn't
+/// in your message is refused, saying what Cue read, the item still to check.
+#[test]
+fn a_quote_closes_it_only_when_it_is_in_your_message() {
+    for (quote, closes) in [("looks right, close it", true), ("ship it, all good", false)] {
+        let w = World::new();
+        let (_, project, id, _) = to_check(&w);
+        let l = lead_of(&w, &project);
+        you_write(&w, &project, &l, &format!("#{id} looks right, close it"));
+        ends(&w, &l, &format!("LOOKS RIGHT: #{id} | why: they said “{quote}”"));
+        w.advance(1000);
+        w.settle();
+        let state = item(&w, &project, "Header jumps")["state"].clone();
+        assert_eq!(state, if closes { "done" } else { "to_check" }, "{quote}");
+        if closes {
+            let s = steps(&w, &project, &id);
+            assert!(s.iter().any(|d| d["text"] == format!("Closed #{id} on your word: “{quote}”").as_str()), "{s:?}");
+        } else {
+            let told = sent_to(&w, &l);
+            assert!(told.iter().any(|t| t.contains(&format!("#{id} not closed: “{quote}” isn't in their message, which reads"))), "{told:?}");
+        }
+    }
+}
+
 #[test]
 fn looks_right_without_your_word_is_refused_and_the_item_stays_to_check() {
     let w = World::new();

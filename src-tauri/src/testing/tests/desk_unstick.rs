@@ -388,6 +388,45 @@ fn the_lead_cant_unpark_an_item_you_didnt_ask_for() {
     assert!(told.iter().any(|t| t.contains(&format!("#{id} not unparked: the user didn't ask for it"))), "{told:?}");
 }
 
+/// #1552: parked steps, your "put them back in queue, finish all 6", and the lead's UNPARK lines quoting it: each
+/// step new again; a message about something else, or a quote not in your message, refused saying what Cue read.
+#[test]
+fn the_lead_unparks_the_parked_steps_your_quoted_words_cover() {
+    for said in ["back", "else", "not_said"] {
+        let w = World::new();
+        let (project, l, first) = parked(&w, "Step 1: Plan the move");
+        let mut ids = vec![first];
+        for n in 2..=3 {
+            let id = w.hub().desk_add(&project, "task", &format!("Step {n}: Move part {n}"), "it's there", None).unwrap().id;
+            w.hub().desk_item_act(&id, "park", "").unwrap();
+            ids.push(id);
+        }
+        w.advance(5000);
+        w.settle();
+        let message = if said == "else" { "The sidebar looks too dark, all of it" } else { "Those steps are parked? Put them back in queue, finish all 6" };
+        you_write(&w, &project, &l, message);
+        let quote = match said {
+            "back" => "put them back in queue, finish all 6",
+            "else" => "the sidebar looks too dark, all of it",
+            _ => "finish all of them now",
+        };
+        let reply: Vec<String> = ids.iter().map(|id| format!("UNPARK: #{id} | why: they said “{quote}”")).collect();
+        ends(&w, &l, &reply.join("\n"));
+        w.advance(1000);
+        w.settle();
+        for id in &ids {
+            let state = desk(&w, &project)["items"].as_array().unwrap().iter().find(|i| i["id"] == id.as_str()).unwrap()["state"].clone();
+            assert_eq!(state, if said == "back" { "new" } else { "held" }, "{said} #{id}: {:?}", sent_to(&w, &l));
+        }
+        let told = sent_to(&w, &l);
+        match said {
+            "back" => assert!(steps(&w, &project, &ids[2]).iter().any(|d| d["act"] == "unpark" && d["text"].as_str().unwrap().contains("put them back in queue")), "{:?}", steps(&w, &project, &ids[2])),
+            "else" => assert!(told.iter().any(|t| t.contains("doesn't ask for parked work back")), "{told:?}"),
+            _ => assert!(told.iter().any(|t| t.contains("isn't in their message") && t.contains("Put them back in queue")), "{told:?}"),
+        }
+    }
+}
+
 /// Item `id` as said aloud, digit by digit ("810" → "eight one zero").
 fn spoken(id: &str) -> String {
     const D: [&str; 10] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];

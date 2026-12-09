@@ -3,8 +3,11 @@
 //! before was about that item. A message that names the item without asking for it back, or asks without naming it,
 //! isn't one.
 
-/// Words that ask for an item back on their own ("start" and "resume" too: with the item named, that's the ask).
-const ASKS: &[&str] = &["unpark", "unparked", "unparking", "unhold", "restore", "resume", "start", "reopen"];
+pub(crate) mod quote;
+
+/// Words that ask for an item back on their own ("start" and "resume" too: with the item named, that's the ask;
+/// "finish", "restart", "requeue" and "continue" for parked work, #1552).
+const ASKS: &[&str] = &["unpark", "unparked", "unparking", "unhold", "restore", "resume", "start", "reopen", "restart", "requeue", "finish", "continue"];
 
 /// Speech-to-text's "unpark": "un park", "on park" (read as two words).
 const ASK_PAIRS: &[(&str, &str)] = &[("un", "park"), ("on", "park"), ("un", "hold"), ("take", "off"), ("out", "of")];
@@ -61,12 +64,12 @@ pub(crate) fn asked_to_unpark(text: &str, id: &str, parked: &[String]) -> bool {
 }
 
 /// `text` in lower-case words: letters and digits, "#810" kept as "810", "un-park" split as "un" "park".
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     let lower = text.to_lowercase().replace("un-park", "unpark").replace("un-hold", "unhold");
     lower.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect()
 }
 
-fn asks(words: &[String]) -> bool {
+pub(crate) fn asks(words: &[String]) -> bool {
     let has = |w: &str| words.iter().any(|x| x == w);
     words.iter().any(|w| ASKS.contains(&w.as_str()))
         || words.windows(2).any(|p| ASK_PAIRS.iter().any(|(a, b)| p[0] == *a && p[1] == *b) && (p[1] != "of" || has("park") || has("parked")))
@@ -77,7 +80,7 @@ fn asks(words: &[String]) -> bool {
 
 /// The item numbers in `words`: "810" as written, and spoken numbers read either way, "eight one zero" and "eight ten"
 /// as 810, "eight hundred and ten" as 810. A run of number words gives the whole run read together, and each word alone.
-fn numbers(words: &[String]) -> Vec<String> {
+pub(crate) fn numbers(words: &[String]) -> Vec<String> {
     let mut out = vec![];
     let mut run: Vec<&str> = vec![];
     for w in words.iter().map(String::as_str).chain(std::iter::once("")) {

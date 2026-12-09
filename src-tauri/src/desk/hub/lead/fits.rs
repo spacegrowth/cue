@@ -65,7 +65,7 @@ fn extra(m: &Moment) -> Vec<(&'static str, &'static str)> {
     add(m.copy_wait || m.waiting_after, "start", "START: #<id> | why: <reason>      (start a waiting item now: not after the item it waits on, nor for a free copy)");
     add(m.landing_line, "land_first", "LAND FIRST: #<id> | why: <reason>      (move an item waiting in the landing line up, so it lands next)");
     add(m.paused, "resume", "RESUME: #<id> | why: <reason>      (a paused item carries on; RESUME: why: … with no #<id> picks a paused Desk back up; more in desk:pause-park)");
-    add(m.parked, "unpark", "UNPARK: #<id> — why: <reason>      (only when the owner asks in the message you're answering: a parked item is new again, to route)");
+    add(m.parked, "unpark", "UNPARK: #<id> — why: “<their words>”      (only when the owner asks in the message you're answering, quoting the words that ask for it: a parked item is new again, to route)");
     add(m.picks, "picked", "PICKED: #<id> | <option> | add: <anything more they asked for>      (the owner picked an option of an item in words, in your chat; more in desk:picks)");
     add(m.other_desks, "hold", "HOLD: #<id> | area: <files or globs> | till: <it lands, or a time> | why: <reason>      (an item will move or rewrite that part of the code another Desk on this repository may touch; UNHOLD: #<id> lifts it; more in desk:other-desks)");
     add(m.other_desks, "tell_desk", "TELL DESK: <Desk's name> | <words>      (to another Desk's lead, on any repository; TELL DESKS: <words> to all on this one)");

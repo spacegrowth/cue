@@ -38,6 +38,15 @@ pub(crate) fn allows(said: &str) -> Option<Vec<&'static str>> {
     yes.then(|| NAMED.iter().map(|(k, _)| *k).collect())
 }
 
+/// The kinds of step your message `said` allows, as the lead passed it on in `passed` (#1552). A quote of yours in
+/// `passed` must be in `said`, or nothing goes. Your whole message read first; when it doesn't say yes as a whole ("yes
+/// push it, it's not risky" has a "not"), a quote of it that says yes on its own, with no "don't" just before it, does.
+fn your_kinds(said: &str, passed: &str) -> Option<Vec<&'static str>> {
+    use crate::desk::unpark_said::quote::{real_quotes, unnegated};
+    let quotes = real_quotes(passed, said).ok()?;
+    allows(said).or_else(|| quotes.iter().filter(|q| unnegated(q, said, NO)).find_map(|q| allows(q)))
+}
+
 /// What your yes lets through on item `id`: (your words, its holder's open cards, its holder's steps held while away).
 pub(crate) struct Allowed {
     pub(crate) said: String,
@@ -57,7 +66,7 @@ pub(crate) struct Allowed {
 pub(crate) fn allowed_by_you(st: &Store, lsid: &str, id: &str, passed: &str) -> Option<Allowed> {
     use crate::hub::said_yes::names_release;
     let said = crate::desk::hub::stall::unstick::yours_answered(st, lsid)?;
-    let kinds = allows(&said)?;
+    let kinds = your_kinds(&said, passed)?;
     let item = st.desk.item(id)?;
     // Nobody holds it yet (#1305): nothing waits, but a yes to its release is kept on it for whoever takes it.
     let (title, holder) = (item.title.clone(), item.holder.clone().unwrap_or_default());
@@ -127,5 +136,18 @@ mod tests {
         assert_eq!(allows("don't release yet"), None);
         assert_eq!(allows("not now, wait for the tests"), None);
         assert_eq!(allows("what's left on #12?"), None, "no yes in it");
+    }
+
+    #[test]
+    fn your_quoted_words_say_yes_only_when_they_are_yours() {
+        use super::your_kinds;
+        let said = "yes push it, it's not risky";
+        assert_eq!(allows(said), None, "the \"not\" takes the whole message's yes back");
+        assert_eq!(your_kinds(said, "they said “yes push it”"), Some(vec!["push", "main"]));
+        assert_eq!(your_kinds(said, "they said “push it now”"), None, "a quote not in the message lets nothing through");
+        assert_eq!(your_kinds("ok release it", "they said “ok, ship it”"), None, "even when the message itself says yes");
+        assert_eq!(your_kinds("ok release it", "go ahead"), Some(vec!["release", "push", "main"]), "no quote: the message as before");
+        assert_eq!(your_kinds("don't release it", "“release it”"), None, "a yes cut out of a no isn't one");
+        assert_eq!(your_kinds("please do not delete it, wait", "“delete it”"), None);
     }
 }
