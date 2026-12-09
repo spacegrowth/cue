@@ -459,7 +459,7 @@ impl Hub {
         }
         match e {
             HostedEvent::TurnStarted => self.hosted_turn_started(origin),
-            HostedEvent::Taken { text } => self.hosted_taken(origin, text),
+            HostedEvent::Taken { text } => self.hosted_echoed(origin, text),
             HostedEvent::Received { text } => self.message_step(&origin.session_id, &text, "received"),
             HostedEvent::Delivered { text } => self.hosted_delivered(origin, &text),
             HostedEvent::NotReading => self.not_reading(&origin.session_id),
@@ -627,13 +627,19 @@ impl Hub {
         }
     }
 
+    /// Claude repeated a message back, once per message it reads: in the send log, the same words echoed twice went in
+    /// twice (#1411). Only here: a turn's start settles the same message too, and isn't a second read (#1535: every
+    /// such send was logged "went in a second time").
+    fn hosted_echoed(&self, origin: Origin, text: String) {
+        crate::send_timing::read(&origin.session_id, &text);
+        self.hosted_taken(origin, text)
+    }
+
     /// Claude took a message: at once when it was idle (a turn starts with it), at its next step when it was
     /// at work (the turn goes on with it). Only Cue writes to it, and Cue notes in the thread whatever it sends
     /// (as it's sent, which may be just after this): nothing to note here, only the message to settle.
     fn hosted_taken(&self, origin: Origin, text: String) {
         let sid = origin.session_id.clone();
-        // In the send log: the same words read twice went in twice (#1411).
-        crate::send_timing::read(&sid, &text);
         // Read: its host lets it go from the session's inbox.
         self.ports.hosted.took(&sid, Some(&text));
         // A fork's first message taken: its own conversation is written now, so it resumes as itself from here on.

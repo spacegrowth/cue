@@ -77,6 +77,15 @@ struct Open {
     sends: HashMap<String, VecDeque<Send>>,
     /// What each session's agent said it read lately (#1411): the words' hash and when, newest last.
     read: HashMap<String, VecDeque<(u64, u64)>>,
+    /// Tests only: how many times each session was said to read a message (#1535), logging on or off.
+    #[cfg(test)]
+    reads: HashMap<String, usize>,
+}
+
+/// Tests only: how many messages session `sid` was said to read, as the send log counts them.
+#[cfg(test)]
+pub fn reads(sid: &str) -> usize {
+    with_open(|o| o.reads.get(sid).copied().unwrap_or(0))
 }
 
 impl Open {
@@ -267,6 +276,8 @@ const READ_KEPT: usize = 20;
 /// Session `sid`'s agent says it read `text` (its stream's own echo, once per message it reads). The same words read
 /// again within READ_AGAIN_MS are one line, "read again": a message that went in twice (#1411).
 pub fn read(sid: &str, text: &str) {
+    #[cfg(test)]
+    with_open(|o| *o.reads.entry(sid.to_string()).or_default() += 1);
     if !on() {
         return;
     }
