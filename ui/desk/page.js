@@ -499,6 +499,12 @@ const deskDesignsA = (url) => `<a class="dk-dlink" href="#" data-href="${esc(url
 /** Its mocks' canvas: the DESIGNS: link its session gave, or for an item whose work was only mocks (#408, #436), the
  *  link it made. "" for none. */
 const deskCanvas = (i) => /^https?:\/\//.test(i?.designs || "") ? i.designs : i?.finish?.mocks ? (i.made || []).find((m) => /^https?:\/\//.test(m)) || "" : "";
+/** Its work is mocks to look at, not something in the app: Cue found it put nothing in the app (#408), or it asks you to
+ *  pick an option. A build of a picked option keeps that option's canvas as its designs (its session says DESIGNS:),
+ *  yet its work is in the app: it's no mocks item (#1539). */
+const deskMocksWork = (i) => !!(i?.finish?.mocks || i?.mocks_only || (i?.next || []).length);
+/** "open the canvas" on its row, for a mocks item whose canvas is known (#1539); "" else. */
+const deskCanvasLinkHtml = (i) => (deskMocksWork(i) && deskCanvas(i) ? `<a class="dk-dlink" href="#" data-href="${esc(deskCanvas(i))}">open the canvas</a>` : "");
 /** Where an item's options can be picked: waiting on you, to check, or still with its holder, at work or finishing
  *  (#667: a pick closes it whatever stage it's at). */
 const DESK_PICK_STATES = new Set(["needs_you", "to_check", "working", "finishing"]);

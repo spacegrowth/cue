@@ -105,7 +105,8 @@ function deskWhereLine(i) {
   if (deskTrying(i)) return plainLine(`${deskTryLine(i)} · ${deskCheckText(deskToCheckLine(i))}`, true);
   const left = i.finish?.unlanded || 0;
   if (left) return plainLine(`${left} change${left === 1 ? "" : "s"} not landed yet · send it back so they land`);
-  const canvas = deskCanvas(i);
+  // Mocks only when its work is (#1539): a build keeps the canvas it came from, but it's in the app, with what to try.
+  const canvas = deskMocksWork(i) ? deskCanvas(i) : "";
   if (canvas || i.finish?.mocks) {
     const pick = deskPickLine(i), tail = pick ? ` · ${pick}` : "";
     if (!canvas) return plainLine(`Nothing to install${tail}`);

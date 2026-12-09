@@ -124,7 +124,9 @@ function deskB2Status(i) {
       return [esc(w ? `Asks: Allow ${lc}?` : "Asks to use a tool") + since(deskMs(i.updated)), false];
     }
     const ask = q?.question || deskQuestion(i) || deskVerb(i)?.[1];
-    return [esc(ask ? `Asks: ${deskOneLine(ask)}` : "Asks you something") + since(deskMs(i.updated)), false];
+    // Mocks waiting on your pick: their canvas a click away on the row, as one to check has (#1539).
+    const canvas = deskCanvasLinkHtml(i);
+    return [esc(ask ? `Asks: ${deskOneLine(ask)}` : "Asks you something") + since(deskMs(i.updated)) + (canvas ? ` · ${canvas}` : ""), false];
   }
   // Done, with what carries it on or what it came from (#606): "You picked B2 on #652; #666 builds it".
   if (i.state === "done") { const b = deskBuiltWords(i); return [`Done · ${clockAt(deskMs(i.done_at || i.updated))}${b ? ` · <span class="dk-built">${b}</span>` : ""}`, false]; }
