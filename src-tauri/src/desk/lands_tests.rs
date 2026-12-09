@@ -462,3 +462,39 @@ fn a_desks_install_wait_is_five_minutes_unless_saved_and_only_in_range() {
     assert_eq!(desk_view("p", "", "p", "")["install_wait"], json!({ "min": 0, "max": 120 }));
     assert_eq!((wait::after_words(0), wait::after_words(1), wait::after_words(5)), ("right after".into(), "1 minute after".into(), "5 minutes after".into()));
 }
+
+#[test]
+fn each_desk_limit_starts_at_todays_value_and_a_saved_one_holds() {
+    // #1551: the numbers Cue always had, each now the Desk's own.
+    let none = json!({});
+    let todays = [("new_session_disk_gb", 10), ("queue_wait_min", 20), ("cold_max_k", 200), ("stuck_after_min", 20), ("full_run_quiet_min", 30), ("full_run_limit_min", 90), ("copies_cap_gb", 30), ("copies_low_gb", 20)];
+    assert_eq!(limits::ALL.iter().map(|l| (l.key, l.in_config(&none, "p"))).collect::<Vec<_>>(), todays);
+    assert_eq!(crate::desk::hub::landing::health::DISK_LIMIT_GB, 10);
+    assert_eq!(crate::desk::hub::turn::queue::WAIT_MS, 20 * 60_000);
+    assert_eq!(crate::desk::hub::lead::run::COLD_NEW_WORK_MAX, 200_000);
+    assert_eq!(crate::hub::SILENT_MS, 20 * 60_000);
+    assert_eq!((crate::desk::hub::landing::full_run_kit::QUIET_WAIT_MS, crate::desk::hub::landing::full_run_kit::MACHINE_LIMIT_MS), (30 * 60_000, 90 * 60_000));
+    assert_eq!((crate::desk::hub::landing::disk::CAP_KB, crate::desk::hub::landing::disk::LOW_KB), (30 * 1024 * 1024, 20 * 1024 * 1024));
+    // Each changed on one Desk: that Desk's, not another's; out of range reads as the default.
+    for l in limits::ALL {
+        let n = if l.max > l.default { l.default + l.by.min(l.max - l.default) } else { l.min };
+        let c = json!({ "project": { "lands": { "p": { l.key: n }, "q": { l.key: l.max + 1 } } } });
+        assert_eq!((l.in_config(&c, "p"), l.in_config(&c, "q"), l.in_config(&c, "other")), (n, l.default, l.default), "{}", l.key);
+        assert!(checked(&json!({ "p": { l.key: n } })).is_ok(), "{}", l.key);
+        assert!(checked(&json!({ "p": { l.key: l.max + 1 } })).is_err(), "{}", l.key);
+        assert_eq!(limits::values_in(&c, "p")[l.key], json!(n));
+    }
+    // Saving: given in range, else why; not given, kept as saved.
+    let mut out = Map::new();
+    assert!(limits::to_save(&json!({ "stuck_after_min": 1 }), None, &mut out).unwrap_err().starts_with("Stuck after is 5 minutes to 240 minutes"));
+    let mut out = Map::new();
+    limits::to_save(&json!({ "stuck_after_min": 45 }), None, &mut out).unwrap();
+    limits::to_save(&Value::Null, Some(&json!({ "stuck_after_min": 10, "cold_max_k": 150 })), &mut out).unwrap();
+    assert_eq!(Value::Object(out), json!({ "stuck_after_min": 45, "cold_max_k": 150 }));
+    // Settings is sent each row; the lead's block says the values it uses.
+    assert_eq!(desk_view("p", "", "p", "")["limits"].as_array().map(Vec::len), Some(8));
+    let c = json!({ "project": { "lands": { "p": { "cold_max_k": 150 } } } });
+    let line = limits::lead_line_in(&c, "p");
+    assert!(line.contains("a session at 150k or more whose cache ran out takes no new work") && line.contains("a machine with under 10 GB free"), "{line}");
+    assert!(limits::lead_line_in(&none, "p").contains("at 200k or more"));
+}

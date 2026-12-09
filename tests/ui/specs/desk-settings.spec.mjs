@@ -18,7 +18,7 @@ test("the screen has its parts, Ask me before under When does it stop for you?, 
   await deskAllSessions(page);
   await lands(page).locator("[data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
-  await expect(dlg.locator(".ld-side-q .ld-side-t")).toHaveText(["Where does work run?", "How is it checked?", "How does it land?", "What happens after?", "When does it stop for you?", "Crew"]);
+  await expect(dlg.locator(".ld-side-q .ld-side-t")).toHaveText(["Where does work run?", "How is it checked?", "How does it land?", "What happens after?", "When does it stop for you?", "Crew", "Limits"]);
   await expect(dlg.locator(".ld-side-q.on")).toHaveAttribute("data-ld-q", "run");
   await q(dlg, "old");
   await expect(dlg.getByRole("button", { name: "Remove old working folders" })).toBeVisible();

@@ -26,10 +26,10 @@ use std::collections::BTreeSet;
 
 /// How often the shared caches are looked at, and trimmed when they may be.
 pub(crate) const TRIM_EVERY: u64 = 30 * 60 * 1000;
-/// A shared cache over this is cleared whole (KB): 30 GB.
-pub(crate) const CAP_KB: u64 = 30 * 1024 * 1024;
-/// Under this free on its disk (KB), a shared cache is cleared whatever its size: 20 GB.
-pub(crate) const LOW_KB: u64 = 20 * 1024 * 1024;
+/// A shared cache over this is cleared whole (KB): 30 GB unless its Desk says otherwise (Limits, #1551).
+pub(crate) const CAP_KB: u64 = crate::desk::lands::limits::COPIES_CAP.default as u64 * 1024 * 1024;
+/// Under this free on its disk (KB), a shared cache is cleared whatever its size: 20 GB unless its Desk says otherwise.
+pub(crate) const LOW_KB: u64 = crate::desk::lands::limits::COPIES_LOW.default as u64 * 1024 * 1024;
 /// How long one machine's script may take (clearing tens of GB takes a while).
 const LIMIT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
@@ -552,7 +552,7 @@ impl Hub {
     pub(crate) fn desk_disk_place(&self, p: &Place) {
         let ok = allowed(&p.machine);
         let trim = ok && !self.read(busy) && !self.desk_disk_full_run_going();
-        let script = trim_script(&p.mains, &p.agents, trim, CAP_KB, LOW_KB);
+        let script = trim_script(&p.mains, &p.agents, trim, crate::desk::lands::limits::COPIES_CAP.kb(&p.desk), crate::desk::lands::limits::COPIES_LOW.kb(&p.desk));
         let out = match run_at(&p.machine, &script, LIMIT) {
             Ok(o) => o,
             Err(e) => return self.desk_disk_cant(&p.machine, &p.desk, &format!("Cue couldn't reach it ({})", e.trim())),

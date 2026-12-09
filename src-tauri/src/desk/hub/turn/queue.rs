@@ -7,7 +7,12 @@ use crate::desk::{DeskItem, Holder};
 use crate::desk::hub::core::desk::{Effects, NewStart, decide, rule_of, secs};
 
 /// How long an item waits for the session it's next for before it goes to a fresh one.
-pub(crate) const WAIT_MS: u64 = 20 * 60_000;
+pub(crate) const WAIT_MS: u64 = crate::desk::lands::limits::QUEUE_WAIT.default as u64 * 60_000;
+
+/// Desk `desk`'s wait (ms): its Limits' "A queued item waits" (#1551), else `WAIT_MS`.
+pub(crate) fn wait_ms(desk: &str) -> u64 {
+    crate::desk::lands::limits::QUEUE_WAIT.ms(desk)
+}
 
 /// Whether `it` is held by `h` (the same session, or the same teammate).
 fn holds(it: &DeskItem, h: &Holder) -> bool {
@@ -86,7 +91,7 @@ pub(crate) fn ahead_for(st: &Store, h: &Holder, id: &str) -> bool {
 /// (no item ahead of it), and its Desk isn't paused.
 pub(crate) fn fresh_at(it: &DeskItem) -> Option<u64> {
     let waiting = it.state == "queued" && it.holder.is_none() && it.after.is_none() && it.next_for.is_some();
-    (waiting && !crate::desk::hub::away::pause::is_paused(&it.project)).then_some(it.queued_at + WAIT_MS)
+    (waiting && !crate::desk::hub::away::pause::is_paused(&it.project)).then_some(it.queued_at + wait_ms(&it.project))
 }
 
 /// "14:20": local time at `ms`.
@@ -135,8 +140,8 @@ pub(crate) fn queue_for(st: &mut Store, project: &str, by: &crate::desk::hub::tu
     if same {
         return Some(format!("Taken: #{id}, queued for {}.", h.name));
     }
-    let at = st.desk.item(id).map_or(now, |i| i.queued_at) + WAIT_MS;
-    let mins = WAIT_MS / 60_000;
+    let at = st.desk.item(id).map_or(now, |i| i.queued_at) + wait_ms(project);
+    let mins = wait_ms(project) / 60_000;
     // When it starts after the one before (#808): that one landed, or its Looks right, as its Desk is set.
     let point = |a: &str| if st.desk.item(a).is_some_and(|i| crate::desk::hub::turn::route::waits_point(st, i) == "checked") { "gets Looks right" } else { "lands" };
     Some(match (&waits, busy) {
@@ -162,7 +167,8 @@ fn fresh_because(st: &Store, it: &DeskItem, h: &Holder, alive: bool, now: u64) -
     if let Some(x) = only_checks(st, h, &it.id).filter(|_| alive && it.back_message.is_empty() && !it.chained) {
         return Some(format!("it only waits for the user's check on #{x}"));
     }
-    (now >= it.queued_at + WAIT_MS).then(|| if alive { format!("it was busy for {} minutes", WAIT_MS / 60_000) } else { "it closed".into() })
+    let wait = wait_ms(&it.project);
+    (now >= it.queued_at + wait).then(|| if alive { format!("it was busy for {} minutes", wait / 60_000) } else { "it closed".into() })
 }
 
 /// Items in the queue for a session: each starts in that session once it's free (one item per freed session, in

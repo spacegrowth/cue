@@ -506,17 +506,23 @@ pub(crate) fn context_k(tokens: u64) -> String {
 /// A session whose cache ran out takes no new work from this size up (docs/desk-routing-merged.md, rule 17): waking it
 /// writes its whole context to the cache again, and from 200k that costs more than a fresh session's first turn
 /// (#1291, work/handoff-numbers.md). Under it, the session that knows the code costs no more to wake.
-pub(crate) const COLD_NEW_WORK_MAX: u64 = 200_000;
+/// Each Desk may set its own (Limits, #1551: `cold_max`).
+pub(crate) const COLD_NEW_WORK_MAX: u64 = crate::desk::lands::limits::COLD_MAX.default as u64 * 1000;
+
+/// Desk `project`'s size from which a cold session takes no new work (tokens).
+fn cold_max(project: &str) -> u64 {
+    crate::desk::lands::limits::COLD_MAX.tokens(project)
+}
 
 /// Show the size when a pending hand-off could affect a routing decision, or (`route`: a session the lead routes
 /// to) when it is too big to wake cold for new work. No minutes counting down (#818): they changed every block.
 /// `idle`: a route at its prompt (#995): its size always, and when its cache has run out, so the lead weighs waking it
 /// against a new session by the numbers the Desk shows ("142k"; "30k, cache expired").
-fn context_note(st: &Store, sid: &str, route: bool, idle: bool, now: u64) -> String {
+fn context_note(st: &Store, project: &str, sid: &str, route: bool, idle: bool, now: u64) -> String {
     let Some(v) = st.insight.get(sid) else { return String::new() };
     let (tokens, until) = (v["tokens"].as_u64().unwrap_or(0), v["until_ms"].as_u64().unwrap_or(0));
     if !crate::hub::cache_tick::desk_will_hand_off(st, sid, v, now) {
-        if route && cold_no_new_work(st, sid, now) {
+        if route && cold_no_new_work(st, project, sid, now) {
             return format!(", {}, cold: no new work", context_k(tokens));
         }
         if !(route && idle && tokens > 0) {
@@ -536,10 +542,10 @@ fn context_note(st: &Store, sid: &str, route: bool, idle: bool, now: u64) -> Str
 
 /// Session `sid`'s cache ran out and it's too big to wake for new work (COLD_NEW_WORK_MAX). Codex logs say no cache
 /// time (0): never called cold.
-fn cold_no_new_work(st: &Store, sid: &str, now: u64) -> bool {
+fn cold_no_new_work(st: &Store, project: &str, sid: &str, now: u64) -> bool {
     let Some(v) = st.insight.get(sid) else { return false };
     let (tokens, until) = (v["tokens"].as_u64().unwrap_or(0), v["until_ms"].as_u64().unwrap_or(0));
-    until > 0 && until <= now && tokens >= COLD_NEW_WORK_MAX && !crate::hub::cache_tick::desk_will_hand_off(st, sid, v, now)
+    until > 0 && until <= now && tokens >= cold_max(project) && !crate::hub::cache_tick::desk_will_hand_off(st, sid, v, now)
 }
 
 /// How many of a session's finished items its route names, and how many of each one's files.
@@ -726,7 +732,7 @@ fn block_head(st: &Store, project: &str, lead: &str, lands: &str, now: u64, out:
         let name = st.sessions.get(lead).map(shown_name)
             .or_else(|| st.desk.lead.get(project).filter(|l| l.sid == lead).map(|l| l.name.clone()))
             .unwrap_or_else(|| lead.chars().take(8).collect());
-        out.line("head|lead".into(), format!("Desk lead: {name} (you){}", context_note(st, lead, false, false, now)));
+        out.line("head|lead".into(), format!("Desk lead: {name} (you){}", context_note(st, project, lead, false, false, now)));
         out.text("lands", lands);
         out.gap();
     }
@@ -856,7 +862,7 @@ fn route_groups<'a>(st: &'a Store, project: &str, lead: &str, now: u64) -> Group
     let work = crate::desk::hub::core::members::with_work(st, project, now);
     let (listed, cold): (Vec<_>, Vec<_>) = routable(st, project).into_iter()
         .filter(|s| s.origin.session_id != lead && st.desk.on_desk(project, &s.origin.session_id))
-        .partition(|s| !cold_no_new_work(st, &s.origin.session_id, now) || holds_open(st, project, &s.origin.session_id));
+        .partition(|s| !cold_no_new_work(st, project, &s.origin.session_id, now) || holds_open(st, project, &s.origin.session_id));
     let (on, older): (Vec<_>, Vec<_>) = listed.into_iter().partition(|s| work.contains(&s.origin.session_id));
     (on, older, cold)
 }
@@ -912,7 +918,7 @@ fn route_of(st: &Store, project: &str, s: &crate::sessions::Session, now: u64) -
     } else {
         r.push_str(&format!(", {}", s.state));
     }
-    r.push_str(&context_note(st, sid, true, idle, now));
+    r.push_str(&context_note(st, project, sid, true, idle, now));
     if idle {
         r.push_str(&finished_note(st, project, sid));
     }

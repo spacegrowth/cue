@@ -21,10 +21,10 @@ test("the app's own Desk says how its work lands, and Change opens the setting w
   await line(page).locator("[data-lands-change]").click();
   const dlg = page.locator(".ld-dialog");
   await expect(dlg.locator(".move-title")).toHaveText("Settings for cue");
-  // Six questions down the side (#1354), each with its answer in a few words; Old working folders at their foot. It
-  // opens on Where does work run?
-  await expect(dlg.locator(".ld-side-q .ld-side-t")).toHaveText(["Where does work run?", "How is it checked?", "How does it land?", "What happens after?", "When does it stop for you?", "Crew"]);
-  await expect(dlg.locator(".ld-side-q .ld-side-a")).toHaveCount(6);
+  // Six questions down the side (#1354), and Limits (#1551), each with its answer in a few words; Old working folders
+  // at their foot. It opens on Where does work run?
+  await expect(dlg.locator(".ld-side-q .ld-side-t")).toHaveText(["Where does work run?", "How is it checked?", "How does it land?", "What happens after?", "When does it stop for you?", "Crew", "Limits"]);
+  await expect(dlg.locator(".ld-side-q .ld-side-a")).toHaveCount(7);
   await expect(dlg.locator(".ld-side-old")).toHaveText("Old working folders");
   await expect(dlg.locator(".ld-side-q.on")).toHaveAttribute("data-ld-q", "run");
   const seg = (key) => segOf(dlg, key);

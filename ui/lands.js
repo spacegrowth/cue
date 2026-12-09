@@ -38,10 +38,10 @@ function deskSettingsLine(d) {
 /** The push choice in a Desk's header line (#692). */
 const LANDS_PUSH_WORDS = { after: "Sends to GitHub right away", ask: "Asks before sending to GitHub", never: "Doesn't send to GitHub" };
 /** The six questions down the side (#1354, option D of #1351). */
-const LD_QS = [["run", "Where does work run?"], ["check", "How is it checked?"], ["land", "How does it land?"], ["after", "What happens after?"], ["stop", "When does it stop for you?"], ["crew", "Crew"]];
+const LD_QS = [["run", "Where does work run?"], ["check", "How is it checked?"], ["land", "How does it land?"], ["after", "What happens after?"], ["stop", "When does it stop for you?"], ["crew", "Crew"], ["limits", "Limits"]];
 /** The question each setting is under (crew_… under Crew): a change to it, the lead's too, opens that one. */
 const LD_Q_OF = { where: "run", waits: "run", at_once: "run", mach: "run", model: "run", landsOn: "run", tests: "check", check: "check", check_steps: "check", how: "land", onto: "land", ways: "land", way_name: "land", way_default: "land", after: "after", after_steps: "after", after_when: "after", install_wait: "after", push: "after", ask: "stop" };
-const landsQOf = (k) => LD_Q_OF[k] || (k.startsWith("crew_") ? "crew" : "");
+const landsQOf = (k) => LD_Q_OF[k] || (k.startsWith("crew_") ? "crew" : "") || (lands && ldLimitRange(lands, k) ? "limits" : "");
 /** The question looked at last: it opens next time, as Settings keeps its own tab. */
 let landsQLast = "run";
 /** A window as narrow as a phone's: the questions are a list, and each opens on its own with a way back. */
@@ -106,6 +106,8 @@ function landsSaid(a, keys) {
   // Steps changed with their choice are said by the choice.
   const said = keys.filter((k) => !(k === "check_steps" && keys.includes("check")) && !(k === "after_steps" && keys.includes("after"))).map((k) => {
     if (names[k]) return names[k];
+    const lim = ldLimitRange(a, k);
+    if (lim) return `${lim.label} ${ldLimitSaid(lim, a.set[k] ?? lim.default)}`;
     if (k === "onto") return ldfOntoOn(a) ? `On ${a.set.onto.trim()}` : "On main";
     return ldfPart(a, k).choices.find((c) => c.key === ldfNow(a, k))?.label || "";
   }).filter(Boolean);
@@ -341,7 +343,7 @@ function ldfDeploy(m) {
 }
 /** A number in its range: − n +, with words before and after, `by` a press. */
 function ldfNum(m, key, pre, post, by = 1) {
-  const r = ldfL(m)?.[key] || LDF_RANGE[key], n = m.set[key];
+  const r = ldfL(m)?.[key] || LDF_RANGE[key] || ldLimitRange(m, key), n = m.set[key] ?? r.default;
   return `<div class="ld-qn">${pre ? `<span class="ld-hint">${esc(pre)}</span>` : ""}<div class="ld-step"><button type="button" class="btn" data-ld-n="${key}" data-ld-by="${esc(String(-by))}" aria-label="Fewer"${n <= r.min ? " disabled" : ""}>−</button><b class="ld-n">${n}</b><button type="button" class="btn" data-ld-n="${key}" data-ld-by="${esc(String(by))}" aria-label="More"${n >= r.max ? " disabled" : ""}>+</button></div><span class="ld-hint">${esc(post)}</span></div>`;
 }
 /** Tests and checks. */
@@ -457,7 +459,7 @@ document.addEventListener("click", (e) => {
   }
   if (pick) ldfPick(m, pick.dataset.ldPart, pick.dataset.ldPick);
   else if (ed) m.edit[ed.dataset.ldEdit] = true;
-  else if (n) { const k = n.dataset.ldN, r = ldfL(m)?.[k] || LDF_RANGE[k]; m.set[k] = Math.min(r.max, Math.max(r.min, (m.set[k] ?? r.min) + Number(n.dataset.ldBy))); m.touched?.add(k); }
+  else if (n) { const k = n.dataset.ldN, r = ldfL(m)?.[k] || LDF_RANGE[k] || ldLimitRange(m, k); m.set[k] = Math.min(r.max, Math.max(r.min, (m.set[k] ?? r.default ?? r.min) + Number(n.dataset.ldBy))); m.touched?.add(k); }
   else if (ask) m.askOpen = true;
   else if (m.ab && t.closest("[data-ab-kind]")) askBeforeClick(m.ab, e);
   else return;
@@ -582,6 +584,7 @@ function landsPaneHtml(a, l) {
   if (a.q === "after") return `<div data-ld-sec="lands">${ldfAfterPush(a)}</div>`;
   if (a.q === "stop") return `${ldfAsk(a) || `<div class="ld-q"><div class="ld-hint">This Desk has no project to ask about.</div></div>`}${landsAwayRow()}`;
   if (a.q === "crew") return `<div data-ld-sec="crew">${ldfCrew(a)}</div>`;
+  if (a.q === "limits") return landsLimits(a);
   if (a.q === "old") return landsOld();
   if (a.q === "disk") return landsDisk();
   return "";
@@ -604,6 +607,7 @@ function landsAnswer(a, k) {
     return join([a.ab ? asks || "Nothing" : "", deskOf(a.desk)?.away?.on ? "Away on" : "Away off"]);
   }
   if (k === "crew") return lab("crew_split");
+  if (k === "limits") { const n = ldLimitsChanged(a); return n ? `${n} changed` : "As usual"; }
   return "";
 }
 /** Away, under When does it stop for you?: on or off, and its own sheet to change it (desk/away.js). */

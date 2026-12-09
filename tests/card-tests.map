@@ -132,6 +132,7 @@ ui/desk/**                           window @desk-window
 ui/lands.js                          window @desk-window
 ui/lands_machines.js                 window @desk-window machine-pick
 ui/lands_steps.js                    window @desk-window
+ui/lands_limits.js                   window @desk-window
 ui/styles/desk-*.css                 window @desk-window
 tests/ui/specs/desk.mjs              window desk-*
 ui/mini.js                           window mini screens
@@ -192,6 +193,9 @@ src-tauri/src/desk/lands_lead.rs               rust @land @lead
 src-tauri/src/desk/lands_kept.rs               rust @land @lead
 src-tauri/src/desk/lands_words.rs              rust @land @lead
 src-tauri/src/desk/lands_tests.rs              rust @land
+src-tauri/src/desk/lands_limits.rs             rust @land desk::lands::tests @queue desk_stuck desk_health desk_disk desk_block desk_context desk_full_run
+src-tauri/src/desk/hub/landing/health.rs       rust desk_health desk_machine_slots
+src-tauri/src/desk/hub/landing/disk.rs         rust desk_disk
 src-tauri/src/desk/plain.rs                    rust desk_lands desk_lands_on
 # landing: the install after it
 src-tauri/src/desk/hub/landing/install.rs      rust @install

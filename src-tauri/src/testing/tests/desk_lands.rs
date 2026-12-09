@@ -62,7 +62,9 @@ fn a_new_project_shows_the_defaults_and_what_cant_be_picked_says_why() {
     let w = World::new();
     let (_, project, _, _) = routed_with(&w, |_, _, _| {}, |_, _, _| {});
     let l = &desk(&w, &project)["lands"];
-    assert_eq!(l["set"], json!({ "where": "copy", "how": "squash", "check": "none", "after": "nothing", "after_when": "each", "push": "ask", "tests": "all", "waits": "landed", "at_once": 3, "install_wait": 5, "crew_split": "auto", "crew_at_once": 3, "crew_back": "auto", "crew_review": "code", "crew_rounds": 1, "check_steps": [], "after_steps": [], "after_names": {}, "ways": [{ "name": "Standard", "when": "", "check_steps": [], "after_steps": [], "check_first": false, "base": true }], "way_default": "Standard", "check_first": "finished", "onto": "" }), "{l}");
+    assert_eq!(l["set"], json!({ "where": "copy", "how": "squash", "check": "none", "after": "nothing", "after_when": "each", "push": "ask", "tests": "all", "waits": "landed", "at_once": 3, "install_wait": 5, "crew_split": "auto", "crew_at_once": 3, "crew_back": "auto", "crew_review": "code", "crew_rounds": 1, "check_steps": [], "after_steps": [], "after_names": {}, "ways": [{ "name": "Standard", "when": "", "check_steps": [], "after_steps": [], "check_first": false, "base": true }], "way_default": "Standard", "check_first": "finished", "onto": "",
+        // Its limits at today's values (#1551).
+        "new_session_disk_gb": 10, "queue_wait_min": 20, "cold_max_k": 200, "stuck_after_min": 20, "full_run_quiet_min": 30, "full_run_limit_min": 90, "copies_cap_gb": 30, "copies_low_gb": 20 }), "{l}");
     assert_eq!(l["summary"], "own copy, not checked, one commit");
     let choice = |part: &str, key: &str| l["parts"].as_array().unwrap().iter().find(|p| p["key"] == part).unwrap()["choices"].as_array().unwrap().iter().find(|c| c["key"] == key).cloned().unwrap();
     assert_eq!(choice("how", "merge")["ok"], true, "merge can be picked in a repository");

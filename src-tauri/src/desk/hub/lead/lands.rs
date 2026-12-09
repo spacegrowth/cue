@@ -265,6 +265,8 @@ impl Hub {
         for kept in crate::desk::lands::kept_off(&crate::config::load(), desk, crate::desk::lands::place_of(&folder)) {
             line.push_str(&format!("Not as saved: {kept}\n"));
         }
+        // The limits Cue holds this Desk to (#1551), as its settings have them.
+        line.push_str(&crate::desk::lands::limits::lead_line_in(&crate::config::load(), desk));
         // Where new sessions start, and the machines this Desk has used (#597).
         let p = crate::desk::machine_pref::of(desk);
         let used: Vec<String> = self.read(|st| {

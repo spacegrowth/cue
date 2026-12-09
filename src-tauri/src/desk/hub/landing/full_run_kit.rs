@@ -7,11 +7,13 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// How long a run on this machine waits for a moment when nothing of the project is being built or installed.
-pub(crate) const QUIET_WAIT_MS: u64 = 30 * 60_000;
+/// The default: each Desk's own is in its Limits (#1551, desk/lands_limits.rs `FULL_QUIET`).
+pub(crate) const QUIET_WAIT_MS: u64 = crate::desk::lands::limits::FULL_QUIET.default as u64 * 60_000;
 
 /// How long a run on another machine may take in all before Cue stops waiting and runs it here: an hour for the run
 /// and its search for the commit that broke it, and 30 minutes more with no answer.
-pub(crate) const MACHINE_LIMIT_MS: u64 = 90 * 60_000;
+/// The default: each Desk's own is in its Limits (#1551, `FULL_LIMIT`).
+pub(crate) const MACHINE_LIMIT_MS: u64 = crate::desk::lands::limits::FULL_LIMIT.default as u64 * 60_000;
 
 /// One run asked for: every test of `repo` (a main checkout on this machine) at commit `at`; `since`: the last commit
 /// that passed ("" for none), so a failure is traced to a commit after it. `machine` "": on this machine; else that

@@ -60,13 +60,13 @@ const focusNow = (page) => page.evaluate(() => {
   return `${a.tagName.toLowerCase()}${a.className ? "." + String(a.className).trim().split(/\s+/).join(".") : ""}${a.closest(".ld-dialog") ? " (inside the box)" : ""}`;
 });
 
-/** Open the Desk's settings box by its Settings button: its title, the six questions and the box for the lead. Where focus lands is written to the test's output. */
+/** Open the Desk's settings box by its Settings button: its title, the six questions and Limits (#1551), and the box for the lead. Where focus lands is written to the test's output. */
 async function openBox(page) {
   await expect(settingsBtn(page)).toHaveText("Settings");
   await settingsBtn(page).click();
   const dlg = dlgOf(page);
   await expect(dlg.locator("#ld-title")).toHaveText(/^Settings for /);
-  await expect(dlg.locator(".ld-side-q")).toHaveCount(6);
+  await expect(dlg.locator(".ld-side-q")).toHaveCount(7);
   await expect(dlg.locator(".ld-tell-box")).toBeVisible();
   const f = await focusNow(page);
   test.info().annotations.push({ type: "focus right after opening", description: f });
@@ -157,7 +157,7 @@ test("a click inside the settings box keeps it open: a question, the Tell the le
   expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest(".ld-dialog") && !document.elementFromPoint(x, y)?.closest("button, textarea, input"), [x, y])).toBe(true);
   await page.mouse.click(x, y);
   await expect(dlg).toHaveCount(1);
-  await expect(dlg.locator(".ld-side-q")).toHaveCount(6);
+  await expect(dlg.locator(".ld-side-q")).toHaveCount(7);
 });
 
 test("a change made is saved at once, so Esc and a click outside close the box with nothing to ask", async ({ page, cue }) => {

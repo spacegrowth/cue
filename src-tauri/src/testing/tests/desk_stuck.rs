@@ -126,3 +126,17 @@ fn a_stuck_notice_names_you_to_the_lead() {
     assert!(t.len() == 1 && t[0].contains("only if Robin must decide") && !t[0].contains("the user") && !t[0].contains("the owner"), "{t:?}");
     crate::owner::test_name::set(None);
 }
+
+/// #1551: how long a quiet session takes to count as stuck is its Desk's (Limits, "Stuck after"): here 5 minutes.
+#[test]
+fn a_desks_own_stuck_time_tells_the_lead_sooner() {
+    let w = World::new();
+    let (_h, l, id, _log) = at_work(&w);
+    let project = w.snapshot().session(&_h)["project"].as_str().unwrap().to_string();
+    w.hub().desk_lands_set(&project, &json!({ "stuck_after_min": 5, "chosen": [] })).unwrap();
+    pass(&w, 4 * MIN);
+    assert!(told(&w, &l, &id).is_empty(), "not 5 minutes yet");
+    pass(&w, 2 * MIN);
+    let t = told(&w, &l, &id);
+    assert!(t.len() == 1 && t[0].contains("no new output for 6 minutes"), "{t:?}");
+}

@@ -12,8 +12,8 @@ use crate::desk::feed::ChangeKind;
 use crate::desk::hub::lead::feed::raise;
 use crate::desk::Holder;
 
-/// No new output for this long while marked working: stuck.
-pub(crate) const SILENT_MS: u64 = 20 * 60_000;
+/// No new output for this long while marked working: stuck, unless its Desk says otherwise (Limits, #1551; `Held::silent`).
+pub(crate) const SILENT_MS: u64 = crate::desk::lands::limits::STUCK.default as u64 * 60_000;
 /// A permission prompt unanswered this long: stuck on it.
 pub(crate) const PROMPT_MS: u64 = 5 * 60_000;
 
@@ -35,6 +35,8 @@ struct Held {
     /// The prompt it sits on (not a question for you): (its id, since when, what it asks to do).
     prompt: Option<(String, u64, String)>,
     told: Option<String>,
+    /// Its Desk's quiet spell that counts as stuck (ms).
+    silent: u64,
 }
 
 /// What a stuck holder is stuck on: the spell (told once), and what the lead is told.
@@ -118,6 +120,7 @@ fn holders(st: &Store) -> Vec<Held> {
                 doing,
                 helped,
                 prompt,
+                silent: crate::desk::lands::limits::STUCK.ms(&i.project),
                 told: st.desk.run.stuck_told.get(&i.id).filter(|(by, _)| *by == h.sid).map(|(_, spell)| spell.clone()),
             })
         })
@@ -150,12 +153,12 @@ fn stuck_on(h: &Held, now: u64) -> Option<Stuck> {
     let mut last = h.seen;
     if !h.path.is_empty() {
         last = last.max(written_ms(&h.path).unwrap_or(0));
-        if now.saturating_sub(last) >= SILENT_MS {
+        if now.saturating_sub(last) >= h.silent {
             last = last.max(crate::steps::background_heard_ms(&h.path));
         }
     }
     let quiet = now.saturating_sub(last);
-    if quiet < SILENT_MS || last == 0 {
+    if quiet < h.silent || last == 0 {
         return None;
     }
     // A spell already told keeps its key while nothing new came (the minutes go on; it isn't told again).

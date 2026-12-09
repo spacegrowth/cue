@@ -26,6 +26,9 @@ use crew::{crew_number, CREW_NUMBERS};
 pub mod wait;
 pub use wait::{INSTALL_WAIT, INSTALL_WAIT_DEFAULT};
 
+#[path = "lands_limits.rs"]
+pub mod limits;
+
 /// After landing's old choice, before it was steps: read as the app's built-in steps (`app_steps`).
 const OLD_INSTALL: &str = "install";
 
@@ -700,6 +703,10 @@ pub fn desk_view(project: &str, folder: &str, asks_project: &str, here: &str) ->
     // Its branch for finished work (#1190) with the rest of the setting: "" for main.
     let mut set = l.to_json();
     set[ONTO] = json!(onto_of(project));
+    // Its limits (#1551), each its saved number or the default.
+    for (k, v) in limits::values_in(&crate::config::load(), project) {
+        set[k] = v;
+    }
     let parts: Vec<Value> = PARTS.iter().map(|p| part_json(p, place, l.get(p.key))).collect();
     json!({
         "project": project, "place": place.key(), "set": set, "summary": summary, "parts": parts,
@@ -715,6 +722,7 @@ pub fn desk_view(project: &str, folder: &str, asks_project: &str, here: &str) ->
         "qa": crate::desk::plain::answers(&l, &onto_of(project), &asks, here).into_iter().map(|(k, q, a)| json!({ "key": k, "q": q, "a": a })).collect::<Vec<_>>(),
         "at_once": { "min": AT_ONCE.0, "max": AT_ONCE.1 },
         "install_wait": { "min": INSTALL_WAIT.0, "max": INSTALL_WAIT.1 },
+        "limits": limits::view(),
         "crew_at_once": { "min": CREW_AT_ONCE.0, "max": CREW_AT_ONCE.1 },
         "crew_rounds": { "min": CREW_ROUNDS.0, "max": CREW_ROUNDS.1 },
         "why": if place == Place::NoRepo { NO_REPO_WHY } else { "" },
@@ -762,6 +770,8 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
             return Err("Another branch needs Cue to commit the work: I commit it doesn't".into());
         }
     }
+    // Its limits as given (#1551), each in its range.
+    limits::to_save(value, None, &mut out)?;
     // Its other ways to land (desk/ways.rs): as given, else kept as they're saved.
     for (key, kept) in crate::desk::ways::to_save(value, stored(&crate::config::load(), project), place)? {
         out.insert(key.into(), kept);
@@ -778,6 +788,8 @@ pub fn save(project: &str, place: Place, value: &Value) -> Result<Lands, String>
                 out.insert(wait::KEY.into(), json!(n));
             }
         }
+        // Its limits (#1551): as given (checked above), else kept as saved.
+        _ = limits::to_save(&Value::Null, map.get(project), &mut out);
         // Its branch for finished work: as given ("" is main), else kept as saved.
         let onto = onto.clone().or_else(|| map.get(project).and_then(|s| s.get(ONTO)).and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
         if !onto.is_empty() {
@@ -891,6 +903,7 @@ pub fn checked(value: &Value) -> Result<Value, String> {
                 OLD_WORKING => v.is_string(),
                 "at_once" => v.as_u64().is_some_and(|n| (AT_ONCE.0 as u64..=AT_ONCE.1 as u64).contains(&n)),
                 wait::KEY => wait::minutes(v).is_some(),
+                k if limits::by_key(k).is_some() => limits::by_key(k).and_then(|l| l.read(v)).is_some(),
                 "crew_at_once" | "crew_rounds" => crew_number(k, v).is_some(),
                 // Saved before after landing was steps: kept, and read as the app's built-in steps.
                 "after" if v.as_str() == Some(OLD_INSTALL) => true,

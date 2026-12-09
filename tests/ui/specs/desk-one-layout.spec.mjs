@@ -55,7 +55,7 @@ test("The Desks from the header, Desk settings' sections, the sessions' chats, S
   // Desk settings: a dialog with its six questions down the side (#1354); Esc closes it.
   await menu.locator("[data-hv-desk-set]").click();
   const dlg = page.locator(".ld-dialog");
-  await expect(dlg.locator(".ld-side-q .ld-side-t")).toHaveText(["Where does work run?", "How is it checked?", "How does it land?", "What happens after?", "When does it stop for you?", "Crew"]);
+  await expect(dlg.locator(".ld-side-q .ld-side-t")).toHaveText(["Where does work run?", "How is it checked?", "How does it land?", "What happens after?", "When does it stop for you?", "Crew", "Limits"]);
   await expect(dlg.locator('[data-ld-sec="lands"]').first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);

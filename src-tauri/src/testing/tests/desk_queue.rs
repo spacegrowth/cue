@@ -338,6 +338,27 @@ fn after_twenty_minutes_a_queued_item_goes_to_a_fresh_session_with_a_hand_off() 
     assert!(!sent_to(&w, &h).iter().any(|t| t.contains(&format!("Desk item #{b}"))), "not to the busy one");
 }
 
+/// #1551: the wait is the Desk's own (Limits, "A queued item waits"): set to 5 minutes, the item goes fresh after 5.
+#[test]
+fn a_desks_own_queue_wait_sends_a_queued_item_to_a_fresh_session_sooner() {
+    let w = World::new();
+    let (h, project, _, _, b) = busy_route(&w);
+    w.hub().desk_lands_set(&project, &serde_json::json!({ "queue_wait_min": 5, "chosen": [] })).unwrap();
+    let launches = w.hosted.launched().len();
+    w.advance(4 * 60_000);
+    w.hub().desk_tick_now();
+    w.settle();
+    assert_eq!(item(&desk(&w, &project), "Footer")["state"], "queued", "not 5 minutes yet");
+    w.advance(60_000 + 1_000);
+    w.hub().desk_tick_now();
+    w.settle();
+    let it = item(&desk(&w, &project), "Footer").clone();
+    assert_eq!((w.hosted.launched().len(), it["state"].as_str()), (launches + 1, Some("working")), "{it}");
+    let to = it["holder"]["sid"].as_str().unwrap_or_default().to_string();
+    let sent = sent_to(&w, &to).into_iter().find(|t| t.contains(&format!("Desk item #{b}"))).unwrap_or_default();
+    assert!(to != h && sent.contains("it was busy for 5 minutes"), "{sent}");
+}
+
 /// #576: a paused Desk's queue waits: nothing starts, and its row shows no time to go fresh.
 #[test]
 fn a_paused_desk_starts_nothing_from_its_queue() {

@@ -370,6 +370,17 @@ CueBridge.area("settings", (w) => {
     ["before", "Before it lands", "", "It waits on its own copy for your Looks right; then it lands and its steps after run."],
   ], "When do you check?"]);
   const CREW_DEFAULT = { crew_split: "auto", crew_at_once: 3, crew_back: "auto", crew_review: "code", crew_rounds: 1, install_wait: 5 };
+  // A Desk's limits (#1551, desk/lands_limits.rs ALL), each at today's value.
+  const LIMITS = [
+    { key: "new_session_disk_gb", label: "Free disk for a new session", unit: "GB", default: 10, min: 1, max: 200, by: 5, help: "A machine with less free takes no new session; its items go to the next machine or wait." },
+    { key: "queue_wait_min", label: "A queued item waits", unit: "minutes", default: 20, min: 1, max: 240, by: 5, help: "For the busy session it's next for; then a fresh session takes it." },
+    { key: "cold_max_k", label: "Too big for new work", unit: "k", default: 200, min: 50, max: 1000, by: 25, help: "A session this size or bigger whose cache ran out takes no new work: waking it costs more than a fresh one." },
+    { key: "stuck_after_min", label: "Stuck after", unit: "minutes", default: 20, min: 5, max: 240, by: 5, help: "A session at work that writes nothing this long counts as stuck, and the lead is told." },
+    { key: "full_run_quiet_min", label: "All tests wait for quiet", unit: "minutes", default: 30, min: 0, max: 240, by: 5, help: "The run of every test waits up to this long for nothing to be building or installing, then runs anyway." },
+    { key: "full_run_limit_min", label: "All tests on another machine", unit: "minutes", default: 90, min: 15, max: 480, by: 15, help: "With no answer in this long, Cue stops waiting and runs them on this Mac." },
+    { key: "copies_cap_gb", label: "Shared build files up to", unit: "GB", default: 30, min: 1, max: 500, by: 5, help: "A shared build cache bigger than this is cleared whole when nothing is building." },
+    { key: "copies_low_gb", label: "Clear them when free is under", unit: "GB", default: 20, min: 1, max: 500, by: 5, help: "Under this free on a machine's disk, they're cleared whatever their size." },
+  ];
   const LANDS_DEFAULT = {
     cue: { where: "copy", how: "squash", check: "command", after: "command", push: "ask", tests: "changed", waits: "landed", at_once: 3, check_steps: ["[Window loads] test ! -e scripts/check-window.mjs || node scripts/check-window.mjs ."], after_steps: ["[Build] app:build", "[Install] app:install", "[Restart] app:restart"], after_names: { building: "Build", installing: "Install", starting: "Restart" } },
     repo: { where: "copy", how: "squash", check: "none", after: "nothing", push: "ask", tests: "all", waits: "landed", at_once: 3, check_steps: [], after_steps: [] },
@@ -382,7 +393,7 @@ CueBridge.area("settings", (w) => {
     return "";
   };
   const landsView = (project, place, saved) => {
-    const set = { ...LANDS_DEFAULT[place], ...CREW_DEFAULT, onto: "", ...saved };
+    const set = { ...LANDS_DEFAULT[place], ...CREW_DEFAULT, onto: "", ...Object.fromEntries(LIMITS.map((x) => [x.key, x.default])), ...saved };
     // As lands.rs `short`: a choice's label, its first letter small ("I" stays I).
     const said = (l) => (/^I( |$)/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1));
     const short = (part, k) => said(LANDS_PARTS.find((p) => p[0] === part)[2].find((c) => c[0] === k)[1]);
@@ -391,7 +402,7 @@ CueBridge.area("settings", (w) => {
       project, place, set, summary: `${short("where", set.where)}, ${set.check === "none" ? "not checked" : "checked"}, ${short("how", set.how)}`,
       parts: LANDS_PARTS.map(([key, label, cs, ask]) => ({ key, label, ask, now: set[key], choices: cs.map(([k, l, hint, help]) => { const why = landsWhy(key, k, place); return { key: k, label: l, help: help || "", hint: hint || "", ok: !why, why }; }) })),
       crew_commit: WORDS.crew_commit && words(WORDS.crew_commit), deploy: WORDS.deploy,
-      at_once: { min: 1, max: 9 }, install_wait: { min: 0, max: 120 }, crew_at_once: { min: 1, max: 9 }, crew_rounds: { min: 0, max: 5 },
+      at_once: { min: 1, max: 9 }, install_wait: { min: 0, max: 120 }, limits: LIMITS, crew_at_once: { min: 1, max: 9 }, crew_rounds: { min: 0, max: 5 },
       why: place === "folder" ? "This folder isn't a git repository, so items work in it directly, nothing is checked, and you commit their work yourself." : "",
     };
   };
@@ -524,6 +535,11 @@ CueBridge.area("settings", (w) => {
       // Install after (#1550, desk/lands_wait.rs): 0 to 120 minutes; not sent, kept as saved.
       if ("install_wait" in rest && !(Number.isInteger(rest.install_wait) && rest.install_wait >= 0 && rest.install_wait <= 120)) throw "Install after is 0 to 120 minutes";
       if (!("install_wait" in rest) && was.set?.install_wait != null) rest.install_wait = was.set.install_wait;
+      // Limits (#1551): each in its range; not sent, kept as saved.
+      for (const x of LIMITS) {
+        if (x.key in rest && !(Number.isInteger(rest[x.key]) && rest[x.key] >= x.min && rest[x.key] <= x.max)) throw `${x.label} is ${x.min} to ${x.max}`;
+        if (!(x.key in rest) && was.set?.[x.key] != null) rest[x.key] = was.set[x.key];
+      }
       const def = way_default ?? was.way_default ?? "";
       if (def && !names.includes(def)) throw `there is no way to land called ${def} to make the default`;
       d.lands = landsView(d.lands.project, place, rest);

@@ -120,8 +120,8 @@ fn a_failed_start_takes_a_machine_off_until_a_start_there_works_each_said_once()
     // This Mac is never taken off for a start or an answer; a full disk there is said like any machine's.
     assert!(!said(&|st| health::started(st, "", Some("no"), 5)));
     assert!(!said(&|st| health::no_answer(st, "", "no", 5)));
-    assert_eq!(health::disk_why(20 * 1024 * 1024), None);
-    assert!(health::disk_why(512 * 1024).is_some_and(|w| w.starts_with("only 0.5 GB free")));
+    assert_eq!(health::disk_why(20 * 1024 * 1024, health::DISK_LIMIT_GB), None);
+    assert!(health::disk_why(512 * 1024, health::DISK_LIMIT_GB).is_some_and(|w| w.starts_with("only 0.5 GB free")));
     // Asking a machine what it has never deletes anything there.
     let ask = crate::desk::hub::landing::fit::ask_script(Some("~/code/app"), &["cargo".into()]);
     assert!(!ask.contains("rm ") && !ask.contains("clean"), "{ask}");

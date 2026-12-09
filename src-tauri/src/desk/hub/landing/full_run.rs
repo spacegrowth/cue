@@ -285,7 +285,7 @@ impl Hub {
                 }
                 // Cue quit under it: asked for again, the same commits.
                 None if !runner.going(repo) => self.full_run_same(desk, repo, &mut s, runner, &r, now),
-                None if !r.on.is_empty() && now.saturating_sub(r.began) > kit::MACHINE_LIMIT_MS => {
+                None if !r.on.is_empty() && now.saturating_sub(r.began) > crate::desk::lands::limits::FULL_LIMIT.ms(desk) => {
                     runner.stop(repo);
                     (s.running, s.started) = (None, String::new());
                     s.instead = format!("{} gave no answer", crate::machines::display_name(&r.on));
@@ -462,7 +462,7 @@ impl Hub {
             if s.wanted_since == 0 {
                 s.wanted_since = now;
             }
-            if now.saturating_sub(s.wanted_since) < kit::QUIET_WAIT_MS {
+            if now.saturating_sub(s.wanted_since) < crate::desk::lands::limits::FULL_QUIET.ms(desk) {
                 return;
             }
         }

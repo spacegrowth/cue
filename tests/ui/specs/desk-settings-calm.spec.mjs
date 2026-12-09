@@ -27,7 +27,7 @@ test("the Desk's line says where its work goes; Settings opens six questions dow
   const dlg = page.locator(".ld-dialog");
   await expect(dlg.locator("#ld-title")).toHaveText(/^Settings for /);
   await expect(dlg.locator(".ld-esc")).toHaveText("Esc");
-  await expect(dlg.locator(".ld-side-q .ld-side-t")).toHaveText(["Where does work run?", "How is it checked?", "How does it land?", "What happens after?", "When does it stop for you?", "Crew"]);
+  await expect(dlg.locator(".ld-side-q .ld-side-t")).toHaveText(["Where does work run?", "How is it checked?", "How does it land?", "What happens after?", "When does it stop for you?", "Crew", "Limits"]);
   for (const a of await dlg.locator(".ld-side-q .ld-side-a").allTextContents()) expect(a.trim()).not.toBe("");
   await expect(dlg.locator(".ld-tell-box")).toHaveAttribute("placeholder", "Tell the lead what to change…");
   // No tabs, no Save or Cancel: each change saves at once.

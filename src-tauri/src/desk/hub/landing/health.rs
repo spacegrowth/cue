@@ -9,8 +9,9 @@ use crate::desk::hub::landing::lands_on::lands_on;
 use crate::desk::hub::prelude::*;
 use crate::desk::feed::ChangeKind;
 
-/// Free space under which a machine takes no new session, in GB: a build of an item's copy takes several.
-pub(crate) const DISK_LIMIT_GB: u64 = 10;
+/// Free space under which a machine takes no new session, in GB, unless its Desks say otherwise (Limits, #1551): a
+/// build of an item's copy takes several.
+pub(crate) const DISK_LIMIT_GB: u64 = crate::desk::lands::limits::NEW_SESSION_DISK.default as u64;
 /// How often a machine that's off is asked again, so it comes back by itself.
 pub(crate) const RECHECK: u64 = 60 * 1000;
 
@@ -46,10 +47,16 @@ pub(crate) fn words(machine: &str, o: &Off) -> String {
     format!("{} isn't taking work: {}", shown(machine), o.why)
 }
 
-/// Free space `kb` on a machine, as why it's off, or None: there's room.
-pub(crate) fn disk_why(kb: u64) -> Option<String> {
+/// Free space `kb` on a machine that needs `need_gb`, as why it's off, or None: there's room.
+pub(crate) fn disk_why(kb: u64, need_gb: u64) -> Option<String> {
     let gb = kb as f64 / (1024.0 * 1024.0);
-    (gb < DISK_LIMIT_GB as f64).then(|| format!("only {gb:.1} GB free on its disk (a new session there needs {DISK_LIMIT_GB} GB)"))
+    (gb < need_gb as f64).then(|| format!("only {gb:.1} GB free on its disk (a new session there needs {need_gb} GB)"))
+}
+
+/// The free space `machine` needs for a new session (GB): the most any Desk sending work there asks (Limits, #1551),
+/// else the default. The machine is off or on for all its Desks at once.
+pub(crate) fn disk_need(st: &Store, machine: &str) -> u64 {
+    desks_on(st, machine).iter().map(|d| crate::desk::lands::limits::NEW_SESSION_DISK.of(d) as u64).max().unwrap_or(DISK_LIMIT_GB)
 }
 
 /// The Desks that start new items on `machine` or land there.
@@ -97,7 +104,8 @@ pub(crate) fn set(st: &mut Store, machine: &str, now_off: Option<(&'static str, 
 /// What a machine said to Cue's ask (`free_kb`: its free space, when it said), as whether it's off: a disk under the
 /// limit is; a machine off only for not answering, or for a failed start, is back once it answers with room.
 pub(crate) fn answered(st: &mut Store, machine: &str, free_kb: Option<u64>, now: u64) -> bool {
-    match free_kb.and_then(disk_why) {
+    let need = disk_need(st, machine);
+    match free_kb.and_then(|kb| disk_why(kb, need)) {
         Some(why) => set(st, machine, Some((DISK, why)), now),
         None => set(st, machine, None, now),
     }
