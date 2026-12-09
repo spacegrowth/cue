@@ -2052,7 +2052,6 @@
  "ui/mini.js n": 2,
  "ui/mini.js off": 2,
  "ui/mini.js q": 2,
- "ui/mini.js q.length ? qFoldBtns(req, choose, \"btn small\") : \"\"": 1,
  "ui/mini.js req?.kind === \"question\" ? qFoldLine(req) : \"\"": 1,
  "ui/mini.js right": 1,
  "ui/mini.js t.cls": 1,

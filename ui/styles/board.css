@@ -120,7 +120,9 @@ body.col-sizing, body.col-sizing * { cursor: col-resize !important; user-select:
 .qc-rec { background: var(--accent); color: var(--on-accent); }
 .qc-tag { background: var(--panel-2); color: var(--muted); margin-right: 6px; }
 .qc-fold { font-size: var(--type-small); color: var(--muted); line-height: 1.5; margin-top: 4px; }
-.typed-answer { font-size: var(--type-body); font-weight: 600; color: var(--accent); }
+.typed-answer { font-size: var(--type-body); font-weight: 600; color: var(--accent); display: flex; align-items: center; gap: 6px; }
+.typed-answer .typed-x { border: 0; background: none; color: var(--muted); padding: 2px; cursor: pointer; border-radius: 4px; display: inline-flex; }
+.typed-answer .typed-x:hover { color: var(--ink); background: var(--line); }
 .qtext { font-size: var(--type-body); font-weight: 600; }
 .opts { display: flex; flex-direction: column; gap: 4px; }
 /* An MCP server's form (a hosted session's input card): one labelled field a row. */

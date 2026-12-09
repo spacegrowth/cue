@@ -144,6 +144,7 @@ const FOLD_CLICKS = [
 /** An ask's answers on its card: a question's steps and choices, a terminal's numbered choice, Always…. */
 const ANSWER_CLICKS = [
   rule("[data-qstep]", (qs) => { const [id, n] = qs.dataset.qstep.split(/:(?=\d+$)/); qStep[id] = +n; renderMain(); }),
+  rule("[data-qtyped-clear]", (x) => { const [id, n] = x.dataset.qtypedClear.split(/:(?=\d+$)/); const it = findItem(id); return it && qClearTyped(it, +n); }),
   rule("[data-pick]", (pk) => { const [qi, oi] = pk.dataset.pick.split(":").map(Number); const it = findItem(pk.dataset.id); return it && pick(it, qi, oi); }),
   rule("[data-always]", (al) => { const it = findItem(al.dataset.id); return it && respond(it, { behavior: "allow_always", permission: it.suggestions[+al.dataset.always] }); }),
 ];

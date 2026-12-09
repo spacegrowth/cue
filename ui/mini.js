@@ -228,7 +228,9 @@
       // A question (#383): Send its suggestions (board/question.js), Choose… opens its item on the Desk in Cue, where its whole
       // card is; Answer types your own.
       const choose = `<button class="btn small" data-mdesk-choose="${esc(i.id)}" data-project="${esc(i.project || "")}">Choose…</button>`;
-      acts = m.answer === i.id ? "" : `${q.length ? qFoldBtns(req, choose, "btn small") : ""}<button class="btn small" data-mdk-answer="${esc(i.id)}">Answer</button>`;
+      // Several questions (#1556): no Answer box, which could only answer one of them; Choose… opens the whole card.
+      const answer = q.length > 1 ? "" : `<button class="btn small" data-mdk-answer="${esc(i.id)}">Answer</button>`;
+      acts = m.answer === i.id ? "" : `${q.length ? qFoldBtns(req, choose, "btn small") : ""}${answer}`;
     }
     const key = m.answer === i.id ? deskAnswerKey(i, req) : "";
     const box = key ? boxHtml({ look: "mini", key, attrs: `data-mdk-box="${esc(i.id)}"`, label: "Your answer", placeholder: "Your answer", send: { attrs: `data-mdk-send="${esc(i.id)}"` } }) : "";
@@ -540,8 +542,9 @@
     m.answer = null;
     if (req) {
       // Out of the box (saved so) before it goes, nothing drawn first; respond says itself when it didn't go.
-      const q = questions(req)[0];
-      return boxSend({}, key, { guard: false, draw: () => saveDrafts(), call: (said) => respond(req, q ? { behavior: "allow", answers: { [q.question]: said } } : { behavior: "deny", message: said }) });
+      // One question (a card of several has no Answer box, #1556): on a pick-any one, your words go with what's ticked.
+      const q = questions(req)[0], typed = (said) => { const c = qTypedChoice(req, q, said); return c instanceof Set ? [...c].join(", ") : c; };
+      return boxSend({}, key, { guard: false, draw: () => saveDrafts(), call: (said) => respond(req, q ? { behavior: "allow", answers: { [q.question]: typed(said) } } : { behavior: "deny", message: said }) });
     }
     // deskSendBox finds the item on the Desk picked in Cue's window: this item's, while it starts (it reads that
     // before it first waits).

@@ -74,13 +74,20 @@ function answered(id, on = true) {
   renderMain();
 }
 async function respond(it, decision) {
+  // One answer per card (#1556): a second click, A or Enter while the first is on its way sends nothing, whatever the surface.
+  if (answering.has(it.id)) return false;
   if (typeof deskAnswered === "function") deskAnswered(it, decision);   // an item's page on the Desk says what you picked
   try { if (typeof deskPermAnswered === "function") deskPermAnswered(it); } catch (e) { console.error(e); }   // a permission card on the Desk folds shut (#793)
   answered(it.id);
-  const ok = await invoke("respond", { id: it.id, decision }).catch(() => false);
-  if (!ok) { answered(it.id, false); toast("Already answered somewhere else"); }
+  let err = "";
+  const ok = await invoke("respond", { id: it.id, decision }).catch((e) => { err = String(e); return false; });
+  if (!ok) answered(it.id, false);
+  // It didn't go (#1556): your picks and words stay on the card, to send again; only a card answered elsewhere lets them go.
+  if (err) { toast(`Couldn't send: ${err}`); return false; }
+  if (!ok) toast("Already answered somewhere else");
   delete drafts[it.id];
   menuFor = redirectFor = null;
+  return ok;
 }
 const allow = (it) => respond(it, { behavior: "allow" });
 const deny = (it, message) => respond(it, { behavior: "deny", ...(message ? { message } : {}) });

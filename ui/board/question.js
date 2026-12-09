@@ -51,6 +51,25 @@ function pick(it, qi, oi) {
   qStep[it.id] = qi;
   render();
 }
+/** Question `q`'s labels that are its own choices (not words you typed). */
+const qOwnLabels = (q) => (q.options || []).map((o) => o.label);
+/** Question `q`'s answer with your own words `text` in it (#1556): on a pick-any question, what you ticked and your words
+ *  (one typed answer per question: a new one takes the old one's place); on a pick-one question, your words alone. */
+function qTypedChoice(it, q, text) {
+  if (!q.multiSelect) return text;
+  const own = qOwnLabels(q);
+  return new Set([...qPicked(it, q).filter((l) => own.includes(l)), text]);
+}
+/** Your typed answer to question `qi` taken back off it (its × on "Your answer: …"); what you ticked stays. */
+function qClearTyped(it, qi) {
+  const q = questions(it)[qi];
+  if (!q) return;
+  const d = qDraft(it), own = qOwnLabels(q);
+  if (q.multiSelect) d.choices[q.question] = new Set(qPicked(it, q).filter((l) => own.includes(l)));
+  else delete d.choices[q.question];
+  qStep[it.id] = qi;
+  render();
+}
 /** Whether what's picked is just what it suggested. */
 const qAsSuggested = (it) => hasSuggestions(it) && questions(it).every((q) => { const p = qPicked(it, q), s = suggestedOf(q); return p.length === (q.multiSelect ? s.length : 1) && p.every((l) => s.includes(l)); });
 /** What's picked, in a line: each question's answers (", "), the questions apart ("; "). */
@@ -61,7 +80,7 @@ function qSendLabel(it) {
   if (answersFor(it)) return n > 1 ? `Send ${n} answers` : "Send answer";
   return n > 1 ? `${qs.filter((q) => isAnswered(it, q)).length} of ${n} answered` : "Pick an answer";
 }
-const qSendBtn = (it, cls = "btn primary") => `<button class="${cls}" data-act="submit-answers" data-id="${esc(it.id)}" ${answersFor(it) ? "" : "disabled"}>${esc(qSendLabel(it))}</button>`;
+const qSendBtn = (it, cls = "btn primary") => `<button class="${cls}" data-act="submit-answers" data-id="${esc(it.id)}" ${answersFor(it) && !answering.has(it.id) ? "" : "disabled"}>${esc(qSendLabel(it))}</button>`;
 /** A folded question's line under it: "Ready with its suggestions: …" (or your answers, once you changed them);
  *  "" when not every question has an answer. With several questions, their names first. */
 function qFoldLine(it) {
@@ -96,8 +115,10 @@ function questionHtml(it, attr = "data-pick") {
       return `<button class="qc-opt${rec ? " rec" : ""}${on ? " on" : ""}" ${attr}="${qi}:${oi}" data-id="${esc(it.id)}" aria-pressed="${on}"><span class="qc-k">${oi < 9 ? oi + 1 : ""}</span><span class="qc-l"><span class="qc-mark ${q.multiSelect ? "chk" : "rad"}" aria-hidden="true"></span><span class="qc-lt">${esc(label)}</span>${rec ? `<span class="qc-rec">Recommended</span>` : ""}</span>${o.description ? `<span class="qc-d">${esc(o.description)}</span>` : ""}</button>`;
     }).join("");
     // An answer you typed yourself (not one of the choices) shows under them.
+    // Its × takes it back off (#1556).
     const typed = picked.filter((c) => !(q.options || []).some((o) => o.label === c));
-    const yours = typed.length ? `<div class="typed-answer">Your answer: “${esc(typed.join(", "))}”</div>` : "";
+    const clearHtml = `<button class="typed-x" data-qtyped-clear="${esc(it.id + ":" + qi)}" aria-label="Clear your answer"><svg width="10" height="10" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>`;
+    const yours = typed.length ? `<div class="typed-answer"><span class="typed-w">Your answer: “${esc(typed.join(", "))}”</span>${clearHtml}</div>` : "";
     // A Desk lead's change to how work lands with your own steps: its plain question, each step in a code block (#1217).
     const qtextHtml = it.desk && ASK_STEPS_RE.test(q.question || "") ? `<div class="qtext">${askQHtml(q.question)}</div>`
       : `<div class="qtext">${linkify(esc(q.question), sessBase(it.session_id))}${q.multiSelect && !head ? `<span class="dim"> · pick any</span>` : ""}</div>`;

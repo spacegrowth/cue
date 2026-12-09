@@ -55,19 +55,21 @@ function submitText(it) {
   const text = draft(it.id).text.trim();
   if (it.kind === "waiting") return reply(it);
   if (!text) return;
-  if (isBang(text)) { delete drafts[it.id]; return runLine(it.session_id, text); }
+  // A question's own answer is never a "!" line to run (#1556): "! not that one" answers it.
   if (it.kind === "question") {
     const qs = questions(it);
-    if (qs.length <= 1) return respond(it, { behavior: "allow", answers: Object.fromEntries(qs.map((q) => [q.question, text])) });
-    // Several questions: your typed answer is for the one whose tab is open (stepOf), and its tab stays open (#461);
-    // it goes with the others when you press Send.
+    // One pick-one question: your words are its answer, sent at once (the Desk lead's cards are all like this).
+    if (qs.length <= 1 && !qs[0]?.multiSelect) return respond(it, { behavior: "allow", answers: Object.fromEntries(qs.map((q) => [q.question, text])) });
+    // Several questions, or a pick-any one (#1556): your typed answer is for the one whose tab is open (stepOf), next to
+    // what you ticked there, and its tab stays open (#461); it goes with the rest when you press Send.
     const cur = stepOf(it), q = qs[cur], d = qDraft(it);
-    d.choices[q.question] = q.multiSelect ? new Set([text]) : text;
+    d.choices[q.question] = qTypedChoice(it, q, text);
     qStep[it.id] = cur;
     d.text = "";
     redirectFor = null;
     return renderMain();
   }
+  if (isBang(text)) { delete drafts[it.id]; return runLine(it.session_id, text); }
   return deny(it, text);
 }
 /** Say something to a live session from the Active pane (it may be mid-turn). */
