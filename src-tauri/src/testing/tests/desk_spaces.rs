@@ -103,8 +103,8 @@ fn handoff_keeps_the_named_desk_and_its_memberships() {
     }).expect("the successor receives the handoff");
     assert_eq!(message.split_once("</desk>\n\n").unwrap().1, format!("{lead} now runs Feature A's Desk. Please route Fix the header."));
     let (_, summary) = message.split_once(">\n").unwrap();
-    assert!(summary.starts_with(&format!("Desk lead: {lead} (you)\nHow work lands now (LANDS: to propose a change): ")) && summary.contains(" · at once: 3\nNew sessions start on: Claude Code's own pick (the Desk's default; name another on a route to new with | model: <name>).\n\nNeeds routing:\n"), "{message}");
-    assert!(summary.lines().nth(5).unwrap().contains(&format!("#{} bug: Fix the header | new | done when: Header fits", item.id)), "{message}");
+    assert!(summary.starts_with(&format!("Desk lead: {lead} (you)\nHow work lands now (LANDS: to propose a change): ")) && summary.contains(" · at once: 3\nLimits Cue uses on this Desk (the owner's, in its settings): a machine with under 10 GB free takes no new session; a queued item goes to a fresh session after waiting 20 minutes for its busy one; a session at 200k or more whose cache ran out takes no new work (cold); a session at work silent for 20 minutes counts as stuck; the full test run waits up to 30 minutes for builds and installs to end; a full test run on another machine gets 90 minutes before it runs here; shared build caches over 30 GB are cleared; or whatever their size when under 20 GB is free.\nNew sessions start on: Claude Code's own pick (the Desk's default; name another on a route to new with | model: <name>).\n\nNeeds routing:\n"), "{message}");
+    assert!(summary.lines().nth(6).unwrap().contains(&format!("#{} bug: Fix the header | new | done when: Header fits", item.id)), "{message}");
 }
 
 #[test]
