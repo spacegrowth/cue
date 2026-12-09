@@ -602,6 +602,8 @@ CueBridge.area("settings", (w) => {
     recent_docs: () => [],
     // Read's Ask (#1016): which session wrote a doc, by its log. None unless a test says.
     doc_writer: () => null,
+    // Read's edits saved (ipc/docs.rs write_doc): saved, with a new time. A test says when the file changed meanwhile.
+    write_doc: () => ({ modified_ms: w.now() }),
     // A markdown file a reply names, as ipc/docs.rs finds it: any .md under the session's folder, with a short text.
     read_doc: ({ path, cwd }) => {
       if (!/\.(md|markdown)$/i.test(path)) throw "Couldn't find it";

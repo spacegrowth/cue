@@ -27,9 +27,36 @@ pub(crate) async fn read_doc(path: String, cwd: Option<String>, sid: Option<Stri
             return Err("It's too big to read here".into());
         }
         let text = std::fs::read_to_string(&found).map_err(|e| e.to_string())?;
-        let modified_ms = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
-        Ok(serde_json::json!({ "path": found.to_string_lossy(), "text": text, "modified_ms": modified_ms }))
+        Ok(serde_json::json!({ "path": found.to_string_lossy(), "text": text, "modified_ms": modified_ms(&meta) }))
     }).await?
+}
+
+fn modified_ms(meta: &std::fs::Metadata) -> u64 {
+    meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// What write_doc says when the file changed since Read last read or wrote it (ui/read_edit.js looks for it).
+pub(crate) const CHANGED_ON_DISK: &str = "changed on disk";
+
+/// Read's edits (ui/read_edit.js) back into the markdown file at `path`, as the window has it now. `expect_ms` is when
+/// the file last changed as Read knows it: changed since by anything else, it's left alone and the answer is
+/// CHANGED_ON_DISK; None writes over it (you chose to keep yours). Only an existing .md file, by its full path.
+#[tauri::command]
+pub(crate) async fn write_doc(path: String, text: String, expect_ms: Option<u64>) -> Result<serde_json::Value, String> {
+    blocking(move || save_doc(Path::new(&path), &text, expect_ms)).await?
+}
+
+fn save_doc(path: &Path, text: &str, expect_ms: Option<u64>) -> Result<serde_json::Value, String> {
+    if !path.is_absolute() || !is_doc(&path.to_string_lossy()) {
+        return Err("Read only saves markdown files".into());
+    }
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    if expect_ms.is_some_and(|ms| ms != modified_ms(&meta)) {
+        return Err(CHANGED_ON_DISK.into());
+    }
+    std::fs::write(path, text).map_err(|e| e.to_string())?;
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({ "modified_ms": modified_ms(&meta) }))
 }
 
 /// The path as the reply wrote it, for "Couldn't find …": relative to the session's folder when it's in it.
@@ -423,6 +450,26 @@ mod tests {
         assert_eq!(names.len(), 2);
         assert_eq!(names[0], "newest.md");
         assert!(!names.contains(&"README.md".to_string()));
+        std::fs::remove_dir_all(&top).ok();
+    }
+
+    #[test]
+    fn saves_read_edits_unless_the_file_changed_meanwhile() {
+        let top = tree();
+        let doc = top.join("HANDOFF.md");
+        let ms = modified_ms(&std::fs::metadata(&doc).unwrap());
+        let saved = save_doc(&doc, "# Hand-off\n\nEdited.", Some(ms)).unwrap();
+        assert_eq!(std::fs::read_to_string(&doc).unwrap(), "# Hand-off\n\nEdited.");
+        // Read still thinks it's the old one: the file is left as it is.
+        assert_eq!(save_doc(&doc, "mine", Some(ms.wrapping_sub(1000))).unwrap_err(), CHANGED_ON_DISK);
+        assert_eq!(std::fs::read_to_string(&doc).unwrap(), "# Hand-off\n\nEdited.");
+        // Kept anyway (no time given), or with the time the last save gave back.
+        save_doc(&doc, "again", saved["modified_ms"].as_u64()).unwrap();
+        save_doc(&doc, "mine", None).unwrap();
+        assert_eq!(std::fs::read_to_string(&doc).unwrap(), "mine");
+        // Never anything but a markdown file, by its full path.
+        assert!(save_doc(&top.join("app/x.rs"), "no", None).is_err());
+        assert!(save_doc(Path::new("HANDOFF.md"), "no", None).is_err());
         std::fs::remove_dir_all(&top).ok();
     }
 }

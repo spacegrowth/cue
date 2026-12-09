@@ -248,6 +248,9 @@ const READ_CLICKS = [
   rule("[data-read-tab]", (el) => readSetTab(el.dataset.readTab)),
   rule("[data-read-back]", () => readBack()),
   rule("[data-read-h]", (el) => readJump(+el.dataset.readH)),
+  // The file changed on disk while you edited it (read_edit.js): its new version, or yours over it.
+  rule("[data-rde-reload]", () => rdeReload()),
+  rule("[data-rde-keep-mine]", () => rdeSave(true)),
   // Contents | Ask (#1016): who answers, the quote, Send.
   rule("[data-read-side]", (el) => readSetSide(el.dataset.readSide)),
   rule("[data-read-ask-mode]", (el) => readAskMode(el.dataset.readAskMode)),

@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 218 (3 sync) |
+| `#[tauri::command]` | 219 (3 sync) |
 | Lock declarations (static or field) | 151 |
 | Lock acquisitions | 372 |
 | Lock-graph edges | 73 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 727 / 521 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 730 / 521 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -114,6 +114,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `desk_card_set` | async | `ipc/desk.rs::desk_card_set` | ipc::with_hub |
 | `desk_lands_undo` | async | `ipc/desk.rs::desk_lands_undo` | ipc::with_hub |
 | `read_doc` | async | `ipc/docs.rs::read_doc` | ipc::blocking |
+| `write_doc` | async | `ipc/docs.rs::write_doc` | ipc::blocking |
 | `peek_file` | async | `ipc/docs.rs::peek_file` | ipc::blocking |
 | `recent_docs` | async | `ipc/docs.rs::recent_docs` | ipc::blocking |
 | `doc_writer` | async | `ipc/docs.rs::doc_writer` | ipc::blocking |
@@ -600,7 +601,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (727)
+### fs (730)
 
 | In | Call | Times |
 |---|---|---|
@@ -1005,6 +1006,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/docs.rs::read_doc` | read_to_string | 1 |
 | `ipc/docs.rs::recent_docs` | Path::exists | 1 |
 | `ipc/docs.rs::recent_docs` | Path::is_dir | 1 |
+| `ipc/docs.rs::save_doc` | metadata | 2 |
+| `ipc/docs.rs::save_doc` | write | 1 |
 | `ipc/docs.rs::search` | Path::is_dir | 1 |
 | `ipc/docs.rs::search` | Path::is_file | 1 |
 | `ipc/docs.rs::search` | read_dir | 1 |

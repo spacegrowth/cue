@@ -87,3 +87,10 @@
 .rda-x { flex: none; width: 22px; height: 22px; border-radius: var(--radius-qp); color: var(--muted); font-size: var(--type-title); line-height: 1; }
 .rda-x:hover { background: var(--panel-2); color: var(--ink); }
 .rda-foot { flex: none; }
+
+/* The page you type into (read_edit.js, #1553): it reads as before, no box round it; a table clicked shows its text. */
+.rde, .rde pre { outline: none; caret-color: var(--ink); }
+.rde .rde-tbl { cursor: text; }
+.rdv .rde pre.rde-raw { font: var(--type-body) / 1.5 var(--mono); white-space: pre; overflow-x: auto; padding: 10px 12px; background: var(--panel-2); border-radius: var(--radius-btn); }
+.rde-conflict { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 18px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: var(--type-body); }
+.rde-conflict .grow { flex: 1; min-width: 0; }

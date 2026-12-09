@@ -282,7 +282,9 @@ const KEPT_IN_PLACE = [[".dk-ipane [data-thread-for]", "threadFor", keptChat], [
   // Up next, Parked and Done today under the Items card (desk/c.js deskCDrawer, #996): drawn afresh, their rows were
   // taken out and put back on every background update.
   [".dkn-dr > .dkn-dl[data-dkn-list]", "dknList", keptList],
-  ["[data-chat][data-chat-keep]", "chatKeep", keptBoardChat], ["[data-sweep]", "sweep", keptSweep]];
+  ["[data-chat][data-chat-keep]", "chatKeep", keptBoardChat], ["[data-sweep]", "sweep", keptSweep],
+  // Read's page you type into (read_edit.js): left exactly as it is while it's the same file, read the same time.
+  [".rdv-scroll .rde[data-rde-keep]", "rdeKeep", keptSweep]];
 /** The chats kept by the last draw: their pulsing dots carry on as they are (app/render.js replayMotion). */
 let keptInPlace = [];
 /** `root`'s HTML set to `html`, with each Desk chat on screen kept in place where the draw has it too. Returns the

@@ -3,7 +3,7 @@
 let toastTimer;
 // ---------- selecting text: redraws wait while you drag, and letting go copies it ----------
 let mouseDown = false, heldDraw = false, selBefore = "", copied = null;   // copied: { at, words } for the pill   // selBefore: what was selected when you pressed
-const inField = (n) => !!(n?.nodeType === 1 ? n : n?.parentElement)?.closest?.("input, textarea");
+const inField = (n) => !!(n?.nodeType === 1 ? n : n?.parentElement)?.closest?.("input, textarea, [contenteditable]");
 let composing = false;   // an IME composition is in progress in a box: redraws wait, Enter is the IME's
 addEventListener("compositionstart", (e) => { if (inField(e.target)) composing = true; });
 addEventListener("compositionend", () => { composing = false; if (heldDraw) { heldDraw = false; renderMain(); } });

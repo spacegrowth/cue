@@ -186,7 +186,7 @@ function enterInBox(e, key) {
 /** While you type in a field, the rest of the keys are the field's, but for the live search's arrows and Enter,
  *  and Enter (without ⇧) in a box, which sends. */
 function keyTyping(e) {
-  if (!e.target.matches?.("input, textarea, select")) return false;
+  if (!e.target.matches?.("input, textarea, select, [contenteditable]")) return false;
   const key = e.target.dataset.text;
   if (key === "find-live" && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); stepLive(e.key === "ArrowDown" ? 1 : -1); }
   else if (key === "find-live" && e.key === "Enter") { e.preventDefault(); pickLive(); }

@@ -381,7 +381,7 @@ function restoreFocus(was) {
   // Something over the chat closed (Esc, a click outside, a pick): its text box takes the cursor back,
   // unless you closed it by clicking into another box.
   const over = !!(sheet || lightbox || liveOpen || menuFor || redirectFor || renaming || btwFor || deleteAsk || (typeof deskCloseAsk !== "undefined" && deskCloseAsk));
-  if (overWas && !over && !document.activeElement?.matches?.("input, textarea, select")) focusComposer();
+  if (overWas && !over && !document.activeElement?.matches?.("input, textarea, select, [contenteditable]")) focusComposer();
   overWas = over;
 }
 /** What's measured once the window is in place: the header, the tips, By the way's panel (just under the chat's

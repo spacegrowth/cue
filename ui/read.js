@@ -59,8 +59,10 @@ function readRemember(path, sid) {
 /** A file in Read: found from `cwd` when it's a session's (ipc/docs.rs read_doc: as written, from the folders up to
  *  its repo's top, or by name; else in session `sid`'s scratch folder, or another's of that folder), remembered in Recent, its start in view. */
 function readOpen(path, sid = null, cwd = null, from = "") {
+  if (typeof rdeSave === "function" && rdePending()) rdeSave();   // what you typed in the open doc, saved first (read_edit.js)
   return readFetch(path, cwd, sid).then((f) => {
     if (readDoc?.path !== f.path) readPicked = null, readAt = 0;
+    if (typeof rdeFresh === "function") rdeFresh();
     readDoc = { ...f, sid, from };
     readRemember(f.path, sid);
     view = "read";
@@ -86,6 +88,9 @@ function readRefresh() {
   if (!d || view !== "read" || listening?.key === readKeyOf(d.path)) return;
   readFetch(d.path).then((g) => {
     if (readDoc !== d || g.modified_ms === d.modified_ms) return;
+    // Changed on disk while you have edits not saved yet: you're told, and choose (read_edit.js).
+    if (typeof rdeOnRefresh === "function" && rdeOnRefresh(d, g)) return;
+    if (typeof rdeFresh === "function") rdeFresh();
     readDoc = { ...d, ...g };
     renderMain();
   }, () => {});
@@ -134,7 +139,7 @@ function readForget(path) {
 /** Contents: the headings of the file as drawn (md's doc headings carry their level), in order; `text` is md's
  *  own escaped HTML with the tags taken out, so it goes into the page as it is. */
 function readHeadings(html) {
-  return [...html.matchAll(/<h4 class="dh(\d)">([\s\S]*?)<\/h4>/g)].map((m, n) => ({ n, lv: +m[1], text: m[2].replace(/<[^>]+>/g, "") }));
+  return [...html.matchAll(/<h4[^>]*? class="dh(\d)">([\s\S]*?)<\/h4>/g)].map((m, n) => ({ n, lv: +m[1], text: m[2].replace(/<[^>]+>/g, "") }));
 }
 /** The heading you're in: the last one whose top is above the top of the page, marked in Contents as you scroll (or
  *  Listen scrolls). Without a redraw. */
@@ -187,8 +192,10 @@ function readView() {
   const tabs = `<div class="rdv-tabs"><div class="seg">${[["recent", "Recent"], ["starred", "Starred"], ["new", "New"]].map(([t, l]) => `<button class="${readTab === t ? "on" : ""}" data-read-tab="${t}">${l}</button>`).join("")}</div></div>`;
   const left = `<div class="rdv-list">${pick}${tabs}${readTab === "new" ? fresh : readTab === "starred" ? starred : list}</div>`;
   if (!d) return `<div class="rdv">${left}<div class="rdv-doc rdv-none"><div class="quiet-line">${readRecent.length ? "Opening…" : "Nothing open yet."}</div></div></div>`;
-  // Markdown drawn; other text as it is; a picture; anything else, a line saying Open shows it in its app.
-  const html = d.kind === "text" ? `<div class="rdv-text">${String(d.text || "").split(/\n\s*\n/).filter((t) => t.trim()).map((t) => `<p>${esc(t)}</p>`).join("")}</div>`
+  // Markdown drawn as a page you type into (read_edit.js); other text as it is; a picture; anything else, a line
+  // saying Open shows it in its app.
+  const pageHtml = d.kind === "md" && typeof rdeHtml === "function" ? rdeHtml(d) : "";
+  const html = pageHtml ? pageHtml : d.kind === "text" ? `<div class="rdv-text">${String(d.text || "").split(/\n\s*\n/).filter((t) => t.trim()).map((t) => `<p>${esc(t)}</p>`).join("")}</div>`
     : d.kind === "image" ? `<img class="rdv-img" src="${esc(d.img)}" alt="${esc(readName(d.path))}">`
     : d.kind === "other" ? `<p class="rdv-cant">Cue can't show ${esc(readName(d.path))} here: ${d.size > 1024 * 1024 ? "it's too big" : "it isn't text"}. Open shows it in its app.</p>`
     : md(d.text, { pathsOf: d.sid && sessionOf(d.sid) ? d.sid : null, doc: true });
@@ -199,7 +206,7 @@ function readView() {
     <span class="rd-seg"><button class="rd-a small" data-reader-size="-1" aria-label="Smaller text" ${readerSize ? "" : "disabled"}>A</button><button class="rd-a big" data-reader-size="1" aria-label="Larger text" ${readerSize < READER_SIZES.length - 1 ? "" : "disabled"}>A</button></span>
     ${listenPlainBox()}
     ${listening?.key === key || !hearable ? "" : `<button class="btn ls-btn" data-listen="${esc(key)}" data-listen-reader="1">${SPEAKER_ICON}Listen</button>`}${(({ on }) => `<button class="btn rdv-star ${on ? "on" : ""}" data-read-star="${esc(d.path)}" aria-pressed="${on}" aria-label="${on ? "Unstar" : "Star"}">${on ? "★" : "☆"}</button>`)({ on: readStarred(d.path) })}<button class="btn" data-reader-open="${esc(d.path)}">Open</button></div>`;
-  const body = `<div class="rdv-scroll"><div class="rd" data-key="rd:${esc(key)}:${readerSize}" data-rdkey="${esc(key)}" style="--rd-size: ${READER_SIZES[readerSize]}px"><div class="msg">${html}</div></div></div>`;
+  const body = `${typeof rdeConflictHtml === "function" ? rdeConflictHtml(d) : ""}<div class="rdv-scroll"><div class="rd" data-key="rd:${esc(key)}:${readerSize}" data-rdkey="${esc(key)}" style="--rd-size: ${READER_SIZES[readerSize]}px">${pageHtml || `<div class="msg">${html}</div>`}</div></div>`;
   const contents = heads.map((h) => `<button class="rdv-h l${Math.min(h.lv, 4)} ${h.n === readAt ? "on" : ""}" data-read-h="${h.n}">${h.text}</button>`).join("");
   // A doc you can ask about (#1016): Contents | Ask on the right, whatever its headings; Ask is readAskSide.
   if (hearable) {
