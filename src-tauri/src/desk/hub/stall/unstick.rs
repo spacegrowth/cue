@@ -561,7 +561,7 @@ fn you_asked(st: &Store, sid: &str, id: &str) -> bool {
 }
 
 /// Item `id`'s state as the lead is told it.
-fn shown_state(st: &Store, id: &str) -> String {
+pub(crate) fn shown_state(st: &Store, id: &str) -> String {
     st.desk.item(id).map_or("gone".into(), |i| match i.state.as_str() {
         "to_check" => "with the user to check".into(),
         _ if crate::desk::hub::landing::try_first::waits_to_try(i) => crate::desk::hub::landing::try_first::lead_words(i),

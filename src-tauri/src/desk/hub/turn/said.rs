@@ -13,6 +13,8 @@ use crate::desk::one_cause;
 mod cause_first;
 mod one_cause_said;
 use one_cause_said::{from_loop_run, loop_run};
+mod item_said;
+pub(crate) use item_said::{item_said, reused_answer};
 mod new_ids;
 mod routing;
 mod show;
@@ -23,23 +25,6 @@ use show::{rules_said, show_said};
 /// The first "#id" in `text` that's an item of `project`.
 fn item_named(st: &Store, project: &str, text: &str) -> Option<String> {
     text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '#')).filter_map(|w| w.strip_prefix('#')).map(str::to_ascii_lowercase).find(|id| st.desk.item(id).is_some_and(|i| i.project == project))
-}
-
-/// An ITEM: line said by session `by` (named `from`): a new item of `project`, or the one of that kind and title
-/// not done yet, with you to check too (the line said again). The item's id, and whether it's new.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn item_said(st: &mut Store, project: &str, kind: &str, title: &str, see: &str, done_when: &str, from: &str, now: u64, fx: &mut Effects) -> (String, bool) {
-    let same_kind = kind_of(kind);
-    let open = |i: &&DeskItem| i.project == project && i.kind == same_kind && i.state != "done" && i.title.trim().eq_ignore_ascii_case(title.trim());
-    if let Some(open) = st.desk.items.iter().find(open) {
-        return (open.id.clone(), false);
-    }
-    let mut it = new_item(st, project, kind, title, done_when, from, now);
-    it.see = see.trim().into();
-    let id = it.id.clone();
-    fx.items.push(id.clone());
-    st.desk.items.push(it);
-    (id, true)
 }
 
 /// What the `loops` read keeps a `loop:` run under, beside the LOOP lines' folders.
@@ -103,7 +88,7 @@ fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, read: Read<'
     // While you're away its ASKs go back to it (#471), except in its reply to a message you just wrote (#1401): you're
     // plainly here, so that reply shows in full, its question with it.
     let away = crate::desk::hub::away::away::away_in_force(st, project) && crate::desk::hub::stall::unstick::yours_answered(st, lsid).is_none();
-    let mut r = Reading { project, lsid, name: &name, last_new: None, answers: Vec::new(), away, back: Vec::new(), now };
+    let mut r = Reading { project, lsid, name: &name, last_new: None, answers: Vec::new(), away, back: Vec::new(), items: Vec::new(), now };
     for line in parse::lines(text) {
         // "#new" means the reply's last ITEM in every line (#1397): resolved here, once, before any line is read.
         let line = match with_new(line, r.last_new.as_deref()) {
@@ -134,6 +119,8 @@ struct Reading<'a> {
     answers: Vec<String>,
     away: bool,
     back: Vec<(String, Option<String>)>,
+    /// The items this reading's ITEM lines came to (`reused_answer`).
+    items: Vec<String>,
     now: u64,
 }
 
@@ -197,7 +184,8 @@ fn new_item_said(st: &mut Store, r: &mut Reading<'_>, (kind, title, see, done_wh
     if one_cause_said::joined(st, r, title, &checks, run.as_ref(), fx) {
         return;
     }
-    let (id, _) = item_said(st, project, kind, title, see, done_when, r.name, now, fx);
+    let (id, fresh) = item_said(st, project, kind, title, see, done_when, r.name, now, fx);
+    r.answers.extend(reused_answer(st, r.lsid, &id, title, fresh, &mut r.items));
     if let Some(it) = st.desk.item_mut(&id).filter(|_| !checks.is_empty()) {
         one_cause::add_checks(it, &checks);
     }
@@ -923,7 +911,9 @@ impl Hub {
         // Most turns say none of the Desk's lines and end on no item at work: then the store is only read.
         // A route in the wrong form counts too: the lead is told it couldn't be read (#248).
         // So does a lead's INBOX line, which may wait on an item (#1523, desk/hub/lead/inbox.rs).
-        let said = text.lines().any(|l| desk_line_start(l) || parse::route_like(l)) || (text.contains("INBOX:") && self.read(|st| st.desk.lead_of(sid).is_some()));
+        // And a lead's line in a form Cue skips (`## ITEM:`, `Item:`, #1583): it's told so.
+        let lead = || self.read(|st| st.desk.lead_of(sid).is_some());
+        let said = text.lines().any(|l| desk_line_start(l) || parse::route_like(l)) || ((text.contains("INBOX:") || !parse::unread_lines(text).is_empty()) && lead());
         let (held, done_held) = self.read(|st| (crate::desk::hub::stall::stall::at_work_with(st, sid), st.desk.run.done_held.contains_key(sid)));
         // Items it was answering your question on (#475): settled as its turn ends (desk/hub/turn/asked.rs).
         let asked: Vec<String> = self.read(|st| st.desk.items.iter().filter(|i| i.asked.is_some() && i.holder.as_ref().is_some_and(|h| h.is(sid))).map(|i| i.id.clone()).collect());

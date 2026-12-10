@@ -27,6 +27,9 @@ impl Hub {
         let desk = (event == "stopped" && !origin.hosted).then(|| (message.clone(), turn.clone()));
         self.on_event(origin, event, message, turn, driven_by, from_you);
         if let Some((text, turn)) = desk {
+            // A lead's lines anywhere in its turn count, as a hosted lead's do (#1583): an ITEM in an earlier message,
+            // with more work after it, is filed too.
+            let text = if self.read(|st| st.desk.lead_of(&sid).is_some()) { whole_turn(&turn, &text) } else { text };
             self.desk_turn_ended(&sid, &text, &turn);
         }
         // Its turn is over: the message you kept for it (sent while it worked) goes now. Looked for once the stop
@@ -164,6 +167,16 @@ impl Hub {
             }
         });
     }
+}
+
+/// Everything a session wrote in its turn (`parts`, as its Stop hook read them), with its `last` message at the end
+/// when the parts don't hold it yet: what a hosted lead's turn is read as (team/review.rs `LeadTurn`).
+fn whole_turn(parts: &[TurnPart], last: &str) -> String {
+    let mut texts: Vec<&str> = parts.iter().map(|p| p.text.as_str()).collect();
+    if !texts.iter().any(|t| t.trim() == last.trim()) {
+        texts.push(last);
+    }
+    texts.join("\n")
 }
 
 #[cfg(test)]

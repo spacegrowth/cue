@@ -24,7 +24,7 @@ pub(crate) fn session_items(st: &mut Store, sid: &str, text: &str, now: u64, fx:
     let told = st.desk.lead_sid(&project).is_some();
     let on = |i: &&DeskItem| matches!(i.state.as_str(), "working" | "finishing" | "to_check") && i.holder.as_ref().is_some_and(|h| h.is(sid));
     let mine = st.desk.items.iter().filter(on).max_by_key(|i| i.updated).map(|i| i.id.clone());
-    let mut kept = Vec::new();
+    let (mut kept, mut reused, mut seen) = (Vec::new(), Vec::new(), Vec::new());
     for line in parse::lines(text) {
         let Line::Item { kind, title, see, done_when, why, .. } = line else { continue };
         if let Some(mine) = mine.as_ref().filter(|_| why.trim().is_empty()) {
@@ -32,6 +32,8 @@ pub(crate) fn session_items(st: &mut Store, sid: &str, text: &str, now: u64, fx:
             continue;
         }
         let (id, fresh) = item_said(st, &project, &kind, &title, &see, &done_when, &name, now, fx);
+        // An item there already (#1583): it's told which, not left to think it filed one.
+        reused.extend(crate::desk::hub::turn::said::reused_answer(st, sid, &id, &title, fresh, &mut seen));
         if fresh {
             if let Some(it) = st.desk.item_mut(&id) {
                 it.why = why.trim().to_string();
@@ -43,6 +45,9 @@ pub(crate) fn session_items(st: &mut Store, sid: &str, text: &str, now: u64, fx:
     }
     if !kept.is_empty() {
         kept.push(SEPARATE_ITEM_WORDS.into());
+    }
+    kept.extend(reused);
+    if !kept.is_empty() {
         fx.sends.push(crate::desk::hub::core::desk::kinded((sid.to_string(), kept.join("\n")), crate::sessions::Kind::Answer));
     }
 }
