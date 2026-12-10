@@ -63,6 +63,12 @@
 .inb-dec { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .inb-ask { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--deny) 30%, var(--panel)); border-radius: 12px; background: color-mix(in srgb, var(--deny) 6%, var(--panel)); }
 .inb-q { font-weight: 650; }
+/* A question (#1561): the Board's question card in a plain frame, as the Desk lead's card sits; a box under it for your own words. */
+.inb-ask.inb-qa { border-color: var(--line); background: var(--panel); }
+.inb-qa .row-btns { margin: 0; }
+.inb-qa .qtext p { margin: 0 0 6px; }
+.inb-qa .qtext p:last-child { margin-bottom: 0; }
+.inb-qa > .foot.inb-qbox { padding: 0; border-top: 0; background: none; }
 .inb-cmd { padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--deny) 30%, var(--panel)); border-radius: 8px; background: var(--panel); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inb-req { min-width: 0; }
 .inb-acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

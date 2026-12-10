@@ -31,9 +31,24 @@ addOn.clicks.push((t) => {
   if (chat) { openWhereItLives(chat.dataset.id || null, chat.dataset.inbChat); return true; }
   const dec = on("[data-inb-decide]");
   if (dec) { lpDecide(dec.dataset.inbRun, dec.dataset.inbDid, dec.dataset.inbDecide); return true; }
-  // The reply box is the Loops view's (inbox/view.js inbBox): sent as it sends there.
+  // An item's IF PICKED options as a card (inbox/questions.js): a choice is kept on the card; Pick sends it, as Pick on
+  // the item's page does.
+  const choice = on('[data-pick][data-id^="pick:"]');
+  if (choice) { const card = inbPickItem(choice.dataset.id), [qi, oi] = choice.dataset.pick.split(":").map(Number); if (card) pick(inbPickCard(card), qi, oi); return true; }
+  const picked = on("[data-inb-pick]");
+  if (picked) { deskAct(picked.dataset.inbPick, "pick", picked); return true; }
+  const item = on("[data-inb-item]");
+  if (item) { openInDesk(item.dataset.p, item.dataset.inbItem); return true; }
+  // The reply box is the Loops view's (inbox/view.js inbBox): sent as it sends there. Your answer to the Desk lead's
+  // asking message puts it away under Earlier.
   const send = on("[data-desk-send]");
-  if (send) { deskSendBox(send.dataset.deskSend); return true; }
+  if (send) {
+    const key = send.dataset.deskSend, rec = inbSel?.startsWith("rec:") && (inbList || []).find((x) => `rec:${x.id}` === inbSel);
+    const answers = rec && !rec.done_ms && inbLeadAsks(rec) && send.closest(".inb-qa") && draft(key).text.trim();
+    deskSendBox(key);
+    if (answers) inbDone(rec.id);
+    return true;
+  }
   const wake = on("[data-lpv-wake]");
   if (wake) { lpvWakeSend(wake.dataset.lpvWake); return true; }
   return false;

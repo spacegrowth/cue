@@ -1,0 +1,121 @@
+// Cue UI inbox — the questions that wait on you (#1561, step 6 of the question-card plan #1554): a session's or the
+// Desk lead's question card, drawn and answered as the Board's (board/question.js questionHtml, decisionButtons); an
+// item's IF PICKED options as the same card, its Send a Pick as on the item's page; a holder's question in its own chat,
+// answered as the item page's box answers it; and a message the Desk lead sent you that asks something, answered in
+// its Desk chat. Each leaves the Inbox once it's answered anywhere: the card is no longer pending, the item is picked,
+// its holder's ask is settled, or you wrote to the lead after it asked. Loaded after inbox/view.js (its icons).
+
+const INB_Q_IC = `${INB_SVG}<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`;
+
+/** Every Desk item the window has, with its Desk. */
+const inbDeskItems = () => (state.desk?.projects || []).flatMap((d) => (d.items || []).map((i) => ({ i, d })));
+/** Who asks card `it`: the Desk lead, or the session by its name. */
+const inbAskWho = (it) => (it.desk ? "Desk lead" : nameOf(it.session_id, it.project));
+/** Where card `it`'s session lives, for its row's second line. */
+const inbAskWhere = (it) => (it.desk ? "From the Desk lead" : inbOnDesk(it.session_id) ? "a Desk session" : "a session on no Desk");
+
+/** Item `i`'s options as a question card (questionHtml draws it), one per item: what you pick stays while it's open. */
+function inbPickCard(i) {
+  const words = deskOptionWords(i), named = (o) => (i.next || []).find((n) => String(n.option) === o)?.title || "";
+  const options = deskPickOptions(i).map((o) => ({ label: o, description: words.get(o) || named(o) || "" }));
+  return { id: `pick:${i.id}`, kind: "question", status: "pending", session_id: i.holder?.sid || "", project: i.project, tool_input: { questions: [{ question: deskPickLine(i) || "Pick one", header: "", multiSelect: false, options }] } };
+}
+/** The item a pick card (its id "pick:<item>") is for. */
+const inbPickItem = (id) => inbDeskItems().find((x) => `pick:${x.i.id}` === id)?.i || null;
+
+/** The questions that wait on you now, as rows: every pending question card (a session's, the Desk lead's ASK); then
+ *  each Desk item whose holder's card isn't one of those: its IF PICKED options, else what its holder asked you in
+ *  its own chat. */
+function inbQRows() {
+  const cards = (state.items || []).filter((it) => it.kind === "question" && it.status === "pending" && !answering.has(it.id));
+  const shown = new Set(cards.map((it) => it.id));
+  const rows = cards.map((it) => {
+    const key = `ask:${it.id}`, qs = questions(it);
+    return { key, kind: "q", at: it.created_ms, title: `${inbAskWho(it)}: ${firstLine(qs[0]?.question || "a question")}`, sub: [qs.length > 1 ? `${qs.length} questions` : "", inbAskWhere(it)].filter(Boolean).join(" · "), unread: !inbSeen.has(key), it };
+  });
+  for (const { i, d } of inbDeskItems()) {
+    if ((i.ask?.item_id && shown.has(i.ask.item_id)) || i.state === "done" || i.state === "dropped") continue;
+    const who = deskHolderOf(i), sub = `#${i.id} ${i.title || ""}`.trim();
+    if (deskPickOptions(i).length) {
+      const key = `pick:${i.id}`;
+      rows.push({ key, kind: "q", at: deskMs(i.updated) || 0, title: `${who || `#${i.id}`}: ${deskPickLine(i) || "Pick one of its options"}`, sub, unread: !inbSeen.has(key), pick: i, d });
+    } else if (Array.isArray(i.asks) && i.asks[0]) {
+      const key = `said:${i.id}`;
+      rows.push({ key, kind: "q", at: i.asks[1] || 0, title: `${who || `#${i.id}`}: ${firstLine(i.asks[0])}`, sub, unread: !inbSeen.has(key), said: i, d });
+    }
+  }
+  return rows;
+}
+
+/** A message from the Desk lead that asks you something: a line or sentence of it ends in "?". */
+const inbLeadAsks = (rec) => inbFromLead(rec) && /\?(?=\s|$)/.test(`${rec.title || ""}\n${rec.body || ""}`);
+/** Whether you wrote to the lead that sent `rec` after it came: your words, not Cue's notes to it, in its chat. */
+function inbLeadAnswered(rec) {
+  const thread = sessionOf(rec.session_id)?.thread || [];
+  return thread.some((e) => e.role === "you" && !e.decision && (e.at_ms || 0) > (rec.at_ms || 0) && !(typeof cueSaid === "function" && cueSaid(e.text)));
+}
+/** The lead's asking messages you've answered anywhere (here, its Desk chat, the phone): put away under Earlier. */
+function inbSettleLeadAsks() {
+  for (const rec of inbList || []) {
+    if (rec.done_ms || rec.kind !== "msg" || !inbLeadAsks(rec) || !inbLeadAnswered(rec)) continue;
+    rec.done_ms = now();
+    rec.read_ms ||= rec.done_ms;
+    invoke("inbox_mark", { id: rec.id, read: true, done: true }).catch(() => {});
+  }
+}
+
+/** The reader's head for a question row: who asks, where, when, and the way to its chat. */
+function inbQHead(row, sid, itemId, meta) {
+  const d = sid && inbOnDesk(sid) ? deskForSession(sid) : row.d || null;
+  const openHtml = itemId && d ? `<button class="btn" data-inb-item="${esc(itemId)}" data-p="${esc(d.project)}">Open on the Desk</button>`
+    : sid ? `<button class="btn" data-inb-chat="${esc(sid)}">${d ? "Open on the Desk" : "Open its chat"}</button>` : "";
+  return inbHeadHtml(row, openHtml, meta);
+}
+/** A box for your own words, as a Desk box sends them (desk/act.js deskSendBox): to `to` (an item's holder, or the lead). */
+function inbQBoxHtml(to, placeholder) {
+  const lineHtml = chatSendBox({ key: deskBoxKey(to), send: "desk", placeholder, rows: 1 });
+  return `<div class="foot inb-line inb-qbox">${lineHtml}</div>`;
+}
+
+/** A question card, as the Board has it: its choices, Decline, Type answer…, Send. */
+function inbQCardHtml(row, fresh) {
+  const { it } = row, qs = questions(it), said = it.desk ? "" : inbLastWords(it.session_id, it.created_ms);
+  const d = inbOnDesk(it.session_id) ? deskForSession(it.session_id) : null;
+  const headHtml = inbQHead(row, it.session_id, "", [it.desk ? "Desk lead" : d ? "Desk session" : "Session on no Desk", d ? deskName(d) : "", `asked ${ago(it.created_ms)} ago`, qs.length > 1 ? `${qs.length} questions` : ""]);
+  const btnsHtml = decisionButtons(it, "Decline");
+  return `${headHtml}<div class="inb-body">${said ? `<div class="inb-msg"><p class="inb-h">WHAT IT SAID BEFORE ASKING</p>${inbTextHtml(said)}</div>` : ""}
+    <div class="inb-ask inb-qa" data-inb-q="${esc(it.id)}">${questionHtml(it)}${btnsHtml}</div></div>
+    <div class="inb-rf">${inbFootHtml(row, fresh, "Answering opens the next one")}</div>`;
+}
+/** An item's IF PICKED options as a question card: Pick sends the one you chose, as Pick on its page does; your own
+ *  words go to its holder, as its page's box sends them. */
+function inbQPickHtml(row, fresh) {
+  const { pick: i, d } = row, card = inbPickCard(i), choice = qPicked(card, questions(card)[0])[0] || "";
+  const headHtml = inbQHead(row, "", i.id, [`#${i.id}`, deskName(d), deskHolderOf(i), "Pick one"]);
+  const btnsHtml = `<div class="row-btns"><span class="grow"></span><button class="btn primary" data-inb-pick="${esc(i.id)}" data-on="${esc(choice)}"${choice ? "" : " disabled"}>${choice ? `Pick ${esc(choice)}` : "Pick an option"}</button></div>`;
+  return `${headHtml}<div class="inb-body"><div class="inb-msg"><p class="inb-h">${esc(String(i.title || "").toUpperCase())}</p></div>
+    <div class="inb-ask inb-qa" data-inb-q="${esc(card.id)}">${questionHtml(card)}${btnsHtml}${inbQBoxHtml({ project: d.project, item: i.id }, "Or answer in your own words…")}</div></div>
+    <div class="inb-rf">${inbFootHtml(row, fresh, "Picking opens the next one")}</div>`;
+}
+/** A question its holder asked you in its own chat: its words as a card's question, a box to answer it. */
+function inbQSaidHtml(row, fresh) {
+  const { said: i, d } = row;
+  const headHtml = inbQHead(row, "", i.id, [`#${i.id}`, deskName(d), deskHolderOf(i), i.asks[1] ? `asked ${ago(i.asks[1])} ago` : ""]);
+  const askedHtml = deskMd(i.asks[0]);
+  return `${headHtml}<div class="inb-body"><div class="inb-ask inb-qa" data-inb-q="said:${esc(i.id)}"><div class="qc"><div class="qc-sec" role="group"><div class="qtext dk-md">${askedHtml}</div></div></div>
+    ${inbQBoxHtml({ project: d.project, item: i.id }, "Your answer…")}</div></div>
+    <div class="inb-rf">${inbFootHtml(row, fresh, "Answering opens the next one")}</div>`;
+}
+/** A message from the Desk lead that asks you something: its words as a card's question, a box that answers the lead
+ *  in its Desk chat. Done puts it away unanswered. */
+function inbQLeadHtml(row, fresh) {
+  const { rec } = row, d = deskForSession(rec.session_id);
+  const openHtml = d ? `<button class="btn" data-inb-chat="${esc(rec.session_id)}">Open Desk chat</button>` : "";
+  const headHtml = inbHeadHtml(row, `${openHtml}${inbDoneHtml(rec)}`, ["Desk lead", inbWhen(rec.at_ms), d ? deskName(d) : ""]);
+  const answerHtml = d ? inbQBoxHtml({ project: d.project }, "Your answer…") : "";
+  return `${headHtml}<div class="inb-body"><div class="inb-meta inb-asked">The Desk lead asks you</div>
+    <div class="inb-ask inb-qa" data-inb-q="rec:${esc(rec.id)}"><div class="qc"><div class="qc-sec" role="group"><div class="qtext">${inbTextHtml(rec.body || rec.title)}</div></div></div>${answerHtml}</div>${inbFilesHtml(rec)}</div>
+    <div class="inb-rf">${inbFootHtml(row, fresh, "Answering moves it to Earlier and opens the next one")}</div>`;
+}
+/** A question row, opened. */
+const inbQHtml = (row, fresh) => (row.it ? inbQCardHtml(row, fresh) : row.pick ? inbQPickHtml(row, fresh) : row.said ? inbQSaidHtml(row, fresh) : inbQLeadHtml(row, fresh));

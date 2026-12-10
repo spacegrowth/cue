@@ -7,7 +7,7 @@ const INB_LOOP_IC = `${INB_SVG}<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 
 const INB_ASK_IC = `${INB_SVG}<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
 const INB_MSG_IC = `${INB_SVG}<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
 /** A row's icon: a lock for anything that asks, in the ask's colour while it still waits. */
-const inbIconHtml = (row) => `<span class="inb-ic${row.kind === "perm" || row.kind === "dec" ? " ask" : ""}">${row.kind === "loop" ? INB_LOOP_IC : row.kind === "msg" ? INB_MSG_IC : INB_ASK_IC}</span>`;
+const inbIconHtml = (row) => `<span class="inb-ic${row.kind === "perm" || row.kind === "dec" || row.kind === "q" ? " ask" : ""}">${row.kind === "loop" ? INB_LOOP_IC : row.kind === "msg" ? INB_MSG_IC : row.kind === "q" ? INB_Q_IC : INB_ASK_IC}</span>`;
 
 /** Whether a row is still in the Inbox (not put away under Earlier): it can be marked unread or read there. */
 const inbInList = (row) => !row.rec?.done_ms;
@@ -135,7 +135,7 @@ function inbDecHtml(row, fresh) {
     <div class="inb-rf">${inbFootHtml(row, fresh, "Answering opens the next one")}</div>`;
 }
 /** Nothing new, and nothing open. */
-const inbEmptyHtml = () => `<div class="inb-empty"><div class="inb-e1">Nothing new</div><div class="inb-meta">Only three things land here: a summary when a loop ends, a permission a session waits on or a loop step that can't be undone, and a message you asked a loop, a session or the Desk lead to send you.</div><div class="inb-meta">Everything else stays where it is: the Board, the Desk, Loops.</div></div>`;
+const inbEmptyHtml = () => `<div class="inb-empty"><div class="inb-e1">Nothing new</div><div class="inb-meta">Four things land here: a question a session or the Desk lead waits on you for, a permission a session waits on or a loop step that can't be undone, a summary when a loop ends, and a message you asked a loop, a session or the Desk lead to send you.</div><div class="inb-meta">Everything else stays where it is: the Board, the Desk, Loops.</div></div>`;
 
 /** The Inbox. */
 function inboxView() {
@@ -144,9 +144,10 @@ function inboxView() {
   const open = [...fresh, ...earlier].find((x) => x.key === inbSel) || null;
   const unfolded = inbEarlier ?? !fresh.length;
   const unread = fresh.filter((x) => x.unread).length;
-  // Nothing open with messages in the list: say so, and how many are unread; the three things that land here only when it's empty.
+  // Nothing open with messages in the list: say so, and how many are unread; the four things that land here only when it's empty.
   const pickHtml = `<div class="inb-empty"><div class="inb-e1">${unread ? `${esc(String(unread))} unread` : "Nothing unread"}</div><div class="inb-meta">Pick one on the left to read it. Done takes it out of the Inbox, to Earlier.</div></div>`;
   const readerHtml = !open ? (fresh.length ? pickHtml : inbEmptyHtml())
+    : open.kind === "q" ? inbQHtml(open, fresh)
     : open.kind === "perm" ? inbPermHtml(open, fresh)
     : open.kind === "dec" ? inbDecHtml(open, fresh)
     : open.kind === "loop" ? inbLoopHtml(open, fresh)

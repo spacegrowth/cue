@@ -1,6 +1,6 @@
 // The Inbox (#1513): one more tab in the header's switch, before Board, with how many are new. A list beside a reader.
-// Only three things land in it: a loop's summary when it ends (its facts read from its run), a permission a session
-// waits on (a Desk's too: inbox-desk.spec.mjs) or a loop step that can't be undone (the same card and the same answer as the Board's and the
+// Four things land in it: a loop's summary when it ends (its facts read from its run), a question a session or the
+// Desk lead waits on (inbox-questions.spec.mjs), a permission a session waits on (a Desk's too: inbox-desk.spec.mjs) or a loop step that can't be undone (the same card and the same answer as the Board's and the
 // loop's own page), and a message you asked for. Done moves a record to Earlier and opens the next one.
 import { test, expect } from "./cue.mjs";
 import { compareShot } from "./shots.mjs";
@@ -27,19 +27,19 @@ test("the Inbox tab is first in the header with how many are new, and the window
   await cue.open("board-waiting", { flags: "inbox=1" });
   expect(await page.evaluate(() => view)).toBe("board");
   await expect(page.locator(".switch-view button").first()).toHaveAttribute("data-view", "inbox");
-  // Two records not done and the two permissions waiting on the Board (no Desk in this world).
-  await expect(tabOf(page)).toHaveText("Inbox 4");
+  // Two records not done, the two permissions and the one question waiting on the Board (no Desk in this world).
+  await expect(tabOf(page)).toHaveText("Inbox 5");
   await toInbox(page);
   await expect(tabOf(page)).toHaveClass(/on/);
-  // Nothing opens by itself: all four are unread still, each bold with its dot.
-  await expect(tabOf(page)).toHaveText("Inbox 4");
-  await expect(page.locator(".inb-sect")).toHaveText("INBOX · 4");
+  // Nothing opens by itself: all five are unread still, each bold with its dot.
+  await expect(tabOf(page)).toHaveText("Inbox 5");
+  await expect(page.locator(".inb-sect")).toHaveText("INBOX · 5");
   await expect(reader(page)).toHaveAttribute("data-inb-open", "");
-  await expect(page.locator(".inb-row.un .inb-un")).toHaveCount(4);
+  await expect(page.locator(".inb-row.un .inb-un")).toHaveCount(5);
   await expect(page.locator(".inb-fold")).toHaveText("▸ EARLIER · 1 this week");
-  // Only asks, summaries and messages: no finished turn, no question.
-  await expect(page.locator('.inb-list [data-inb-row]')).toHaveCount(4);
-  expect(await page.locator(".inb-list [data-inb-row]").evaluateAll((els) => els.map((e) => e.dataset.inbKind).sort())).toEqual(["loop", "msg", "perm", "perm"]);
+  // Only questions, asks, summaries and messages: no finished turn.
+  await expect(page.locator('.inb-list [data-inb-row]')).toHaveCount(5);
+  expect(await page.locator(".inb-list [data-inb-row]").evaluateAll((els) => els.map((e) => e.dataset.inbKind).sort())).toEqual(["loop", "msg", "perm", "perm", "q"]);
 });
 
 test("a loop's summary: its row's second line and the reader's facts come from its run", async ({ cue, page }) => {
@@ -101,7 +101,7 @@ test("Done moves a record to Earlier and opens the next one; with nothing left, 
   await expect(rowOf(page, "rec:n1")).toBeVisible();
 });
 
-test("with nothing in it, the Inbox says the three things that land here", async ({ cue, page }) => {
+test("with nothing in it, the Inbox says the four things that land here", async ({ cue, page }) => {
   await cue.open("board-empty");
   await expect(tabOf(page)).toHaveText("Inbox");
   await expect(tabOf(page).locator(".inb-n")).toHaveCount(0);
@@ -109,14 +109,15 @@ test("with nothing in it, the Inbox says the three things that land here", async
   await expect(page.locator(".inb-sect")).toHaveText("INBOX · 0");
   await expect(reader(page).locator(".inb-empty > div")).toHaveText([
     "Nothing new",
-    "Only three things land here: a summary when a loop ends, a permission a session waits on or a loop step that can't be undone, and a message you asked a loop, a session or the Desk lead to send you.",
+    "Four things land here: a question a session or the Desk lead waits on you for, a permission a session waits on or a loop step that can't be undone, a summary when a loop ends, and a message you asked a loop, a session or the Desk lead to send you.",
     "Everything else stays where it is: the Board, the Desk, Loops.",
   ]);
 });
 
 test("a permission answered in the Inbox is the Board's own card: the same respond, gone from both, and the next row opens", async ({ cue, page }) => {
   await cue.open("board-waiting");
-  await expect(tabOf(page)).toHaveText("Inbox 2");
+  // The two permissions and the session's question (inbox-questions.spec.mjs).
+  await expect(tabOf(page)).toHaveText("Inbox 3");
   await toInbox(page);
   await rowOf(page, "ask:n4").click();
   await expect(reader(page).locator(".inb-rt")).toContainText("asks to run a command");
@@ -126,20 +127,20 @@ test("a permission answered in the Inbox is the Board's own card: the same respo
   expect((await cue.called("respond", { id: "n4" })).args).toEqual({ id: "n4", decision: { behavior: "allow" } });
   await expect(rowOf(page, "ask:n4")).toHaveCount(0);
   await expect(reader(page)).toHaveAttribute("data-inb-open", "ask:n5");
-  await expect(tabOf(page)).toHaveText("Inbox");
-  // Deny, the same way; then the Board has neither card waiting.
+  await expect(tabOf(page)).toHaveText("Inbox 1");
+  // Deny, the same way; then the Board has neither card waiting, and the question that's left opens.
   await reader(page).locator('.inb-ask [data-act="deny"]').click();
   expect((await cue.called("respond", { id: "n5" })).args.decision).toEqual({ behavior: "deny" });
   await expect(tabOf(page)).toHaveText("Inbox");
-  await expect(reader(page).locator(".inb-e1")).toHaveText("Nothing new");
+  await expect(reader(page)).toHaveAttribute("data-inb-open", "ask:n6");
   await expect.poll(() => page.evaluate(() => state.items.filter((i) => i.kind === "permission" && i.status === "pending").length)).toBe(0);
 });
 
 test("a permission answered on the Board leaves the Inbox too", async ({ cue, page }) => {
   await cue.open("board-waiting");
-  await expect(tabOf(page)).toHaveText("Inbox 2");
+  await expect(tabOf(page)).toHaveText("Inbox 3");
   await page.evaluate(() => allow(findItem("n4")));
-  await expect(tabOf(page)).toHaveText("Inbox 1");
+  await expect(tabOf(page)).toHaveText("Inbox 2");
 });
 
 test("a loop's step that can't be undone waits in the Inbox, and Approve there is the loop's own answer", async ({ cue, page }) => {

@@ -1,8 +1,9 @@
-// Cue UI inbox — what the Inbox holds and what you do to it. Only three things land here: a summary when a loop ends,
-// a permission from any session (a Desk's too, #1523) or a loop step that can't be undone, and a message you asked a
-// loop, a session or the Desk lead to send you (the lead's ids start "desk:"). Summaries and messages are records Cue keeps (src-tauri: inbox_list, inbox_mark, the "inbox"
-// event); the asks are live: the same card the Board shows and the same decision a loop's page shows, so answering in
-// either place clears both. Drawn by inbox/view.js; clicks and the tab in inbox/clicks.js.
+// Cue UI inbox — what the Inbox holds and what you do to it. Four things land here: a summary when a loop ends, a
+// question any session or the Desk lead waits on you for (#1561, inbox/questions.js), a permission from any session (a
+// Desk's too, #1523) or a loop step that can't be undone, and a message you asked a loop, a session or the Desk lead to
+// send you (the lead's ids start "desk:"). Summaries and messages are records Cue keeps (src-tauri: inbox_list,
+// inbox_mark, the "inbox" event); the asks are live: the same card the Board shows and the same decision a loop's page
+// shows, so answering in either place clears both. Drawn by inbox/view.js; clicks and the tab in inbox/clicks.js.
 
 /** The records, newest first (null until read): { id, kind: "loop" | "msg" | "ask", run_id, session_id, title, body,
  *  said, at_ms, read_ms, done_ms, attachments: [{ name, path, kind: "image" | "svg" | "html" | "file" | "missing",
@@ -87,10 +88,12 @@ function inbRecRow(rec) {
   const sub = rec.kind === "loop" ? (r ? inbRunLine(r) : firstLine(rec.body))
     : rec.kind === "msg" ? [inbFromLead(rec) ? "From the Desk lead" : "You asked it to send this", rec.attachments?.length ? lpPlural(rec.attachments.length, "file") : "", rec.done_ms ? "" : firstLine(rec.body)].filter(Boolean).join(" · ")
     : [rec.said, firstLine(rec.body)].filter(Boolean).join(" · ");
-  return { key: `rec:${rec.id}`, kind: rec.kind === "ask" ? "ask" : rec.kind === "msg" ? "msg" : "loop", at: rec.at_ms, title: rec.title || "", sub, unread: !rec.read_ms, rec, r };
+  // A message from the Desk lead that asks you something is a question while it waits (inbox/questions.js).
+  const kind = rec.kind === "ask" ? "ask" : rec.kind !== "msg" ? "loop" : !rec.done_ms && inbLeadAsks(rec) ? "q" : "msg";
+  return { key: `rec:${rec.id}`, kind, at: rec.at_ms, title: rec.title || "", sub, unread: !rec.read_ms, rec, r };
 }
-/** The asks that wait on you now: a pending permission from any session (the Board's or the Desk's own card), and
- *  each decision a stopped loop waits on before a step it can't undo. */
+/** The asks that wait on you now: every question (inbox/questions.js inbQRows), a pending permission from any session
+ *  (the Board's or the Desk's own card), and each decision a stopped loop waits on before a step it can't undo. */
 function inbAskRows() {
   const perms = (state.items || []).filter((i) => i.kind === "permission" && i.status === "pending" && !answering.has(i.id) && !i.desk).map((it) => {
     const key = `ask:${it.id}`;
@@ -101,11 +104,12 @@ function inbAskRows() {
     const key = `dec:${r.id}:${d.id}`;
     return { key, kind: "dec", at: d.at_ms || r.updated_ms, title: `${lpRunName(r)}: ${d.text}?`, sub: "Can't be undone · the loop waits for you", unread: !inbSeen.has(key), r, d };
   }));
-  return [...perms, ...decs];
+  return [...inbQRows(), ...perms, ...decs];
 }
 /** The Inbox's rows: New (the live asks and every record not done), and Earlier (the records done this week), each
  *  newest first. */
 function inbRows() {
+  inbSettleLeadAsks();
   const recs = (inbList || []).map(inbRecRow);
   const byAt = (a, b) => (b.at || 0) - (a.at || 0);
   return { fresh: [...inbAskRows(), ...recs.filter((x) => !x.rec.done_ms)].sort(byAt), earlier: recs.filter((x) => x.rec.done_ms).sort(byAt) };
