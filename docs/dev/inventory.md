@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 219 (3 sync) |
+| `#[tauri::command]` | 220 (3 sync) |
 | Lock declarations (static or field) | 152 |
 | Lock acquisitions | 376 |
 | Lock-graph edges | 73 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 736 / 521 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 736 / 523 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -174,6 +174,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `park_session` | async | `ipc/sessions.rs::park_session` | ipc::with_hub |
 | `resume_parked` | async | `ipc/sessions.rs::resume_parked` | ipc::with_hub |
 | `closed_sessions` | async | `ipc/sessions.rs::closed_sessions` | ipc::with_hub |
+| `closed_ids` | async | `ipc/sessions.rs::closed_ids` | ipc::with_hub |
 | `resume_closed` | async | `ipc/sessions.rs::resume_closed` | ipc::with_hub |
 | `park_closed` | async | `ipc/sessions.rs::park_closed` | ipc::with_hub |
 | `unpark_session` | async | `ipc/sessions.rs::unpark_session` | ipc::with_hub |
@@ -1239,7 +1240,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (521)
+### db (523)
 
 | In | Call | Times |
 |---|---|---|
@@ -1337,6 +1338,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/items.rs::save_answered` | db::put_item | 1 |
 | `db/items.rs::save_answered` | db::with | 1 |
 | `db/live.rs::closed` | db::with | 1 |
+| `db/live.rs::closed_ids` | db::with | 1 |
 | `db/live.rs::delete_session` | db::with | 1 |
 | `db/live.rs::ended_session` | db::with | 1 |
 | `db/live.rs::live` | db::with | 1 |
@@ -1655,6 +1657,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/saves.rs::Hub::save_queued_review` | db::queue_review | 1 |
 | `hub/saves.rs::Hub::save_queued_review` | db::unqueue_review | 1 |
 | `hub/sessions.rs::Hub::closed` | db::closed | 1 |
+| `hub/sessions.rs::Hub::closed_ids` | db::closed_ids | 1 |
 | `hub/sessions.rs::Hub::setting_changed` | db::history | 1 |
 | `hub/turn_end.rs::Hub::tell_turn_ended` | db::handoff | 1 |
 | `ipc/chat.rs::search_all` | db::known_session_ids | 1 |

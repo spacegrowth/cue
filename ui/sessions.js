@@ -612,11 +612,12 @@ function svColdSection(q, m, rs) {
 }
 /** The first-run question (#1604): Cue closes nothing by itself till you answer it once. How many cold sessions would
  *  close now (state.close_due, hub/close_cold.rs), and Close them / Keep them open; Settings → Agents changes it later.
- *  "" once answered, or with none to close. */
+ *  "" once answered, or with none to close. At the top of the Desk column and of Sessions, so no group moves onto it,
+ *  and Close takes two clicks (armClose: "Close N?" for 4 s): one click that landed there unseen closed hundreds. */
 function closeAskHtml() {
   const n = state.close_due || 0;
   if (!n || state.settings?.hosted?.close_cold != null) return "";
-  return `<div class="close-ask" role="group" aria-label="Close old sessions"><div class="close-ask-t"><b>${esc(n)} cold session${n === 1 ? "" : "s"} nobody needs</b><span>Idle 3 days or more (1 day when 200k or bigger), with no open item, not starred, not a Desk's lead. Close ${n === 1 ? "it" : "them"} now, and others like ${n === 1 ? "it" : "them"} from now on? Chats stay under Closed; Resume brings one back.</span></div><div class="close-ask-b"><button class="btn primary" data-set="hosted.close_cold" data-val="true">Close ${esc(n)}</button><button class="btn" data-set="hosted.close_cold" data-val="false">Keep them open</button></div></div>`;
+  return `<div class="close-ask" role="group" aria-label="Close old sessions"><div class="close-ask-t"><b>${esc(n)} cold session${n === 1 ? "" : "s"} nobody needs</b><span>Idle 3 days or more (1 day when 200k or bigger), with no open item, not starred, not a Desk's lead. Close ${n === 1 ? "it" : "them"} now, and others like ${n === 1 ? "it" : "them"} from now on? Chats stay under Closed; Resume brings one back.</span></div><div class="close-ask-b">${svCloseArm === "close-ask" ? `<button class="btn deny on" data-close-ask>Yes, close ${esc(n)}</button>` : `<button class="btn primary" data-close-ask>Close ${esc(n)}</button>`}<button class="btn" data-set="hosted.close_cold" data-val="false">Keep them open</button></div></div>`;
 }
 /** A cold row's size, as the Desk weighs waking it ("142k"); "" till its numbers are in (asked for here). */
 function svColdSize(sid) {
@@ -636,7 +637,7 @@ function svRestSections(all, q, match) {
   const ps = rest.filter((p) => p.kind === "parked").sort(newest), cs = rest.filter((p) => p.kind === "closed").sort(newest), on = (sid) => sid === active?.sid;
   const restList = (key, rows) => `<div class="sx-rest" ${q ? "" : `data-fit="${key}"`}>${rows.map((r) => parkedRow(r, on(r.session_id))).join("")}</div>`;
   return (ps.length ? svSection(q, "parked", "Parked", ps.length, restList("parked", ps), "sx-rest-sec") : "")
-    + (cs.length ? svSection(q, "closed", "Closed", `${cs.length} · last 30 days`, restList("closed", cs), "sx-rest-sec") : "");
+    + (cs.length ? svSection(q, "closed", "Closed", `${q ? cs.length : closedCount(([, p]) => inProj(p), cs.length)} · last 30 days`, restList("closed", cs), "sx-rest-sec") : "");
 }
 function sessionsView() {
   const all = liveRows().filter((r) => inProj(r.project));

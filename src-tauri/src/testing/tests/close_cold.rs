@@ -114,3 +114,18 @@ fn closing_ends_its_agent_by_the_port_that_started_it() {
     assert!(!open(&w, &sid));
     assert!(w.hosted.closed().contains(&sid), "its agent was ended by the port that started it");
 }
+
+#[test]
+fn closed_counts_every_closed_session_though_only_the_newest_thirty_are_listed() {
+    let w = World::new();
+    yes();
+    let sids: Vec<String> = (0..35).map(|_| idle(&w)).collect();
+    let project = w.snapshot().session(&sids[0])["project"].as_str().unwrap().to_string();
+    w.advance(4 * DAY);
+    w.tick(true);
+    w.tick(true);
+    assert!(sids.iter().all(|s| !open(&w, s)), "all 35 closed, 20 a tick");
+    assert_eq!(w.snapshot().ended().len(), 30, "Closed lists the newest thirty");
+    let ids = w.hub().closed_ids(30 * DAY);
+    assert!(sids.iter().all(|s| ids.iter().any(|[id, p]| id == s && *p == project)), "its count has every one, by project: {}", ids.len());
+}

@@ -169,9 +169,11 @@ function deskSessions(project) {
   // Closed: sessions of this Desk that really ended (closed by you, or by Cue after days cold), newest first, folded;
   // a row opens its chat, where Resume brings it back.
   const live = new Set(sessions.map((s) => s.session_id));
+  if (!closedLoading && (!closedList || now() - closedAt > 60000)) queueMicrotask(loadClosed);
   const ended = closedAll().filter((c) => !live.has(c.session_id) && deskHasSession(d, c.session_id));
+  const nClosed = closedCount(([id]) => deskHasSession(d, id), ended.length);
   const ckey = `closed:${project}`, cshut = !deskOlderOpen.has(ckey);
-  const closedGroup = ended.length ? `<div class="dk-gh dk-gf dk-older-h dk-g-closed" role="button" tabindex="0" data-desk-older="${esc(ckey)}" aria-expanded="${!cshut}">${DESK_GCHEV}Closed <span class="n">${ended.length}</span></div>${cshut ? "" : ended.map((c) => deskClosedRowHtml(c)).join("")}` : "";
+  const closedGroup = ended.length ? `<div class="dk-gh dk-gf dk-older-h dk-g-closed" role="button" tabindex="0" data-desk-older="${esc(ckey)}" aria-expanded="${!cshut}">${DESK_GCHEV}Closed <span class="n">${esc(nClosed)}</span></div>${cshut ? "" : ended.map((c) => deskClosedRowHtml(c)).join("")}` : "";
   const body = group("Working", atWork) + group("Idle", idle) + coldGroup + closedGroup || '<div class="dk-empty">No other sessions on this Desk.</div>';
   const picking = deskAddingSession === project;
   const picker = picking ? deskSessionsPicker(project, d, leadSid) : "";

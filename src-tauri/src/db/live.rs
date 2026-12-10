@@ -211,6 +211,17 @@ pub fn closed(since_ms: u64, limit: usize) -> Vec<(u64, Session)> {
     .unwrap_or_default()
 }
 
+/// Every session that ended after `since_ms`: its id and project, for the true counts under Closed (#1604), however
+/// many there are (`closed` gives only the newest records).
+pub fn closed_ids(since_ms: u64) -> Vec<(String, String)> {
+    with(|c| {
+        let mut q = c.prepare("SELECT id, project FROM sessions WHERE ended_ms IS NOT NULL AND ended_ms > ?1")?;
+        let rows = q.query_map(params![since_ms as i64], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.filter_map(|r| r.ok()).collect();
+        Ok(rows)
+    })
+    .unwrap_or_default()
+}
+
 /// One session that has ended: when, and its record as it was.
 pub fn ended_session(id: &str) -> Option<(u64, Session)> {
     with(|c| {

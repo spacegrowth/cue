@@ -114,15 +114,25 @@ const parkedOf = (sid) => (state.parked || []).find((p) => p.session_id === sid)
 /** Sessions that ended in the last 30 days (at most 30), the Parked drawer's Closed tab: asked for when
  *  that tab shows (again after a minute), not part of every state update. */
 let closedList = null, closedAt = 0, closedLoading = false, closedAskedFor = null;
+/** Every closed session of the last 30 days as [id, project] (#1604): Closed headers count these, not the newest few listed. */
+let closedIds = null;
 /** Every closed session Cue knows of, newest first: the saved list (full records) and the ones that ended
  *  while Cue ran (in each state update, from the moment the row goes, so a name never lapses to the
  *  folder's on the way: name, folder, project, agent, machine, when), each once, the full record first. */
 const closedAll = () => { const seen = new Set(); return [...(closedList || []), ...(state.ended || [])].filter((c) => !seen.has(c.session_id) && seen.add(c.session_id)).sort((a, b) => b.ended_ms - a.ended_ms); };
+/** How many closed sessions `keep([id, project])` keeps: every one of the last 30 days, with the ones that ended since
+ *  the last read (state.ended); at least `listed`, the rows shown. */
+function closedCount(keep, listed = 0) {
+  const ids = new Set((closedIds || []).filter(keep).map(([id]) => id));
+  for (const c of state.ended || []) if (keep([c.session_id, c.project])) ids.add(c.session_id);
+  for (const s of state.sessions || []) ids.delete(s.session_id);
+  return Math.max(ids.size, listed);
+}
 const closedOf = (sid) => closedAll().find((c) => c.session_id === sid);
 async function loadClosed() {
   if (closedLoading) return;
   closedLoading = true;
-  try { closedList = await invoke("closed_sessions"); closedAt = now(); }
+  try { [closedList, closedIds] = await Promise.all([invoke("closed_sessions"), invoke("closed_ids")]); closedAt = now(); }
   catch (e) { closedList ||= []; toast(`Couldn't list closed sessions: ${e}`); }
   finally { closedLoading = false; renderMain(); }
 }

@@ -254,6 +254,23 @@ impl Hub {
             .collect()
     }
 
+    /// Every session that ended within `window_ms` and isn't live or parked again, as [id, project] (its project as you
+    /// moved it): the window counts Closed from these (#1604), listing only the newest records (`closed`).
+    pub fn closed_ids(&self, window_ms: u64) -> Vec<[String; 2]> {
+        let since = now_ms().saturating_sub(window_ms);
+        let (skip, mut out): (HashSet<String>, Vec<(String, String)>) = self.read(|st| {
+            let skip = st.parked.iter().map(|p| p.session.origin.session_id.clone()).chain(st.sessions.all().into_iter().map(|s| s.origin.session_id)).collect();
+            (skip, st.ended.iter().filter(|(at, _)| *at > since).map(|(_, s)| (s.origin.session_id.clone(), s.project.clone())).collect())
+        });
+        out.extend(crate::db::closed_ids(since));
+        let moved = crate::config::moved();
+        let mut seen = HashSet::new();
+        out.into_iter()
+            .filter(|(id, _)| !skip.contains(id) && seen.insert(id.clone()))
+            .map(|(id, p)| { let p = moved.get(&id).cloned().unwrap_or(p); [id, p] })
+            .collect()
+    }
+
     pub fn parked(&self, session_id: &str) -> Option<crate::sessions::Parked> {
         self.read(|st| st.parked.iter().find(|p| p.session.origin.session_id == session_id).cloned())
     }

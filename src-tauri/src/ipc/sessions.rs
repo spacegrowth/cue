@@ -113,6 +113,12 @@ pub(crate) async fn closed_sessions(hub: State<'_, Arc<Hub>>) -> Result<Vec<serd
     with_hub(&hub, |h| h.closed(CLOSED_DAYS * 24 * 3600 * 1000, CLOSED_MAX)).await
 }
 
+/// Every closed session of the last CLOSED_DAYS as [id, project], for Closed's true count (#1604).
+#[tauri::command]
+pub(crate) async fn closed_ids(hub: State<'_, Arc<Hub>>) -> Result<Vec<[String; 2]>, String> {
+    with_hub(&hub, |h| h.closed_ids(CLOSED_DAYS * 24 * 3600 * 1000)).await
+}
+
 /// Resume a closed session, as a parked one resumes: its agent's resume command, its record back.
 #[tauri::command]
 pub(crate) async fn resume_closed(app: tauri::AppHandle, hub: State<'_, Arc<Hub>>, session_id: String, message: Option<String>) -> Result<String, String> {

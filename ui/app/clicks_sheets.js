@@ -39,5 +39,7 @@ const FIND_CLICKS = [
 const SETTING_CLICKS = [
   rule("button[data-ext-pick]", (xp) => setExtPick(xp.dataset.extPick, xp.dataset.val)),
   rule("[data-ext-open]", (xo) => { extPickOpen = extPickOpen === xo.dataset.extOpen ? null : xo.dataset.extOpen; renderMain(); }),
+  // The first-run question's Close: armed by the first click, saved by a second within 4 s (sessions.js closeAskHtml).
+  rule("[data-close-ask]", () => { if (armClose("close-ask")) setSetting("hosted.close_cold", true); }),
   rule("[data-set]", (setBtn) => setSetting(setBtn.dataset.set, JSON.parse(setBtn.dataset.val))),
 ];

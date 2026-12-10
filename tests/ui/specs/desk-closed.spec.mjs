@@ -75,15 +75,49 @@ test("in a laptop's narrow column the COLD heading shows its arrow and word, sti
   await expect(page.locator('.dkn-side [data-desk-chat-of="old"]')).toHaveCount(1);
 });
 
-test("the first time, the column asks before Cue closes cold sessions: how many, Close N or Keep them open (#1604)", async ({ page, cue }) => {
+test("the first time, the column asks at its top before Cue closes cold sessions: how many, Close N twice or Keep them open (#1604)", async ({ page, cue }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await cue.open("desk");
   await openDesk(page);
   await cue.change((st) => { st.close_due = 312; });
   const ask = page.locator(".dkn-side .close-ask");
   await expect(ask).toContainText("312 cold sessions nobody needs");
+  // At the top of the list, before every group, so no heading moves onto it as the column fills.
+  expect(await page.locator(".dkn-list > *").first().getAttribute("class")).toBe("close-ask");
+  // One click only arms it: a click that lands on it unseen closes nothing.
   await ask.getByRole("button", { name: "Close 312" }).click();
+  expect(await cue.calls("set_setting")).toEqual([]);
+  await ask.getByRole("button", { name: "Yes, close 312" }).click();
   expect(await cue.calls("set_setting")).toMatchObject([{ args: { key: "hosted.close_cold", value: true } }]);
   await cue.change((st) => { st.settings.hosted = { ...st.settings.hosted, close_cold: true }; });
   await expect(ask).toHaveCount(0);
+});
+
+test("an armed Close goes back to Close N after 4 seconds, having closed nothing (#1604)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await cue.change((st) => { st.close_due = 5; });
+  const ask = page.locator(".dkn-side .close-ask");
+  await ask.getByRole("button", { name: "Close 5" }).click();
+  await expect(ask.getByRole("button", { name: "Yes, close 5" })).toBeVisible();
+  await page.clock.runFor(4500);
+  await expect(ask.getByRole("button", { name: "Close 5" })).toBeVisible();
+  expect(await cue.calls("set_setting")).toEqual([]);
+});
+
+test("CLOSED counts every closed session of the Desk, though it lists only the newest (#1604)", async ({ page, cue }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await cue.open("desk");
+  await openDesk(page);
+  await five(page, cue);
+  // 400 more closed over the month, beyond the newest the list carries.
+  await cue.change((st) => {
+    st.closed_ids = [["ended", "cue"], ...Array.from({ length: 400 }, (_, n) => [`old-${n}`, "cue"])];
+    st.desk.projects.find((x) => x.project === "cue").members.push(...Array.from({ length: 400 }, (_, n) => `old-${n}`));
+  });
+  await page.evaluate(() => { closedList = null; renderMain(); });
+  const closed = page.locator('.dkn-side [data-desk-older="closed:cue"]');
+  await expect(closed).toHaveText(/CLOSED\s*· 401/);
+  await closed.click({ position: { x: 150, y: 10 } });
+  await expect(page.locator(".dkn-side [data-session]")).toHaveCount(1);
 });

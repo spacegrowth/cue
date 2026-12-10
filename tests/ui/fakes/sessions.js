@@ -35,6 +35,7 @@ CueBridge.area("sessions", (w) => {
     unpark_session: ({ sessionId }) => { take("parked", sessionId); w.changed(10); return null; },
     // Closed: what ended in the last 30 days (the snapshot's `ended`, each with its thread if it has one).
     closed_sessions: () => structuredClone(w.state.ended || []),
+    closed_ids: () => (w.state.closed_ids || (w.state.ended || []).map((c) => [c.session_id, c.project])),
     park_closed: ({ sessionId }) => { const x = take("ended", sessionId); (w.state.parked ||= []).unshift({ ...x, parked_ms: w.now() }); w.changed(10); return null; },
     resume_closed: async ({ sessionId, message }) => { await w.wait(1200); back(take("ended", sessionId), message); return "Resumed in tmux"; },
     resume_session: ({ sessionId }) => ({ session_id: sessionId, detail: "Resumed in Cue" }),

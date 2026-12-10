@@ -195,11 +195,10 @@ function deskCSessions(project) {
   const foldsHtml = deskCFoldsHtml(project, d, all, cold, row);
   // How many are at work, and on how many machines; how many sessions in all is on All N sessions at its foot.
   const count = [`${working} working`, deskTryWaitWords(d), machines.length > 1 ? `${machines.length} machines` : ""].filter(Boolean).join(" · ");
-  return `<nav class="dkn-side" aria-label="Sessions"><div class="dkn-head"><div class="dkn-dn">${deskKindIcon("tray")}<b>${esc(deskName(d))}</b><button class="dkn-gear" data-desk-c-gear="${esc(project)}" aria-label="Desk settings for ${esc(deskName(d))}">${DESK_C_GEAR}</button></div><div class="dkn-cnt">${esc(count)}</div></div>${lead}<div class="dkn-rule" aria-hidden="true"></div><div class="dkn-list" data-scroll-key="desk-n-sessions:${esc(project)}">${groups}${foldsHtml}</div><div class="dkn-foot"><button class="dkn-alls" data-desk2b-sessions aria-label="All ${mine.length + (leadS ? 1 : 0)} sessions">All<span class="dkn-w"> ${mine.length + (leadS ? 1 : 0)} sessions</span> ›</button></div></nav>`;
+  return `<nav class="dkn-side" aria-label="Sessions"><div class="dkn-head"><div class="dkn-dn">${deskKindIcon("tray")}<b>${esc(deskName(d))}</b><button class="dkn-gear" data-desk-c-gear="${esc(project)}" aria-label="Desk settings for ${esc(deskName(d))}">${DESK_C_GEAR}</button></div><div class="dkn-cnt">${esc(count)}</div></div>${lead}<div class="dkn-rule" aria-hidden="true"></div><div class="dkn-list" data-scroll-key="desk-n-sessions:${esc(project)}">${closeAskHtml()}${groups}${foldsHtml}</div><div class="dkn-foot"><button class="dkn-alls" data-desk2b-sessions aria-label="All ${mine.length + (leadS ? 1 : 0)} sessions">All<span class="dkn-w"> ${mine.length + (leadS ? 1 : 0)} sessions</span> ›</button></div></nav>`;
 }
 
-/** The column's foot (#1604): the first-run question before Cue closes cold sessions, then COLD (`cold`, drawn with
- *  `row`) and CLOSED, each folded shut till you open it (kept). */
+/** The column's foot (#1604): COLD (`cold`, drawn with `row`) and CLOSED, each folded shut till you open it (kept). */
 function deskCFoldsHtml(project, d, all, cold, row) {
   const kkey = `cold:${project}`, kopen = deskOlderOpen.has(kkey);
   const kArrowHtml = DESK_C_ARROW(kopen), coldRowsHtml = kopen ? cold.map((s) => row(s, { one: true })).join("") : "";
@@ -207,11 +206,14 @@ function deskCFoldsHtml(project, d, all, cold, row) {
   // Closed: this Desk's sessions that really ended (by you, or by Cue after days cold); a click opens its chat, where
   // Resume brings it back.
   const live = new Set(all.map((s) => s.session_id));
+  if (!closedLoading && (!closedList || now() - closedAt > 60000)) queueMicrotask(loadClosed);
   const ended = closedAll().filter((c) => !live.has(c.session_id) && deskHasSession(d, c.session_id));
+  // Its count is every closed session of this Desk's (30 days), though only the newest are listed.
+  const nClosed = closedCount(([id]) => deskHasSession(d, id), ended.length);
   const ckey = `closed:${project}`, copen = deskOlderOpen.has(ckey);
   const cArrowHtml = DESK_C_ARROW(copen), endedHtml = copen ? ended.map(deskCClosedRowHtml).join("") : "";
-  const closedGroup = ended.length ? `<button class="dkn-mg dkn-cg" data-desk-older="${esc(ckey)}" aria-expanded="${copen ? "true" : "false"}">${cArrowHtml}<b>CLOSED</b><span>· ${ended.length}</span></button>${endedHtml}` : "";
-  return `${closeAskHtml()}${coldHtml}${closedGroup}`;
+  const closedGroup = ended.length ? `<button class="dkn-mg dkn-cg" data-desk-older="${esc(ckey)}" aria-expanded="${copen ? "true" : "false"}">${cArrowHtml}<b>CLOSED</b><span>· ${esc(nClosed)}</span></button>${endedHtml}` : "";
+  return `${coldHtml}${closedGroup}`;
 }
 /** A cold row's words (#1604): its size and how long ago it last replied, "142k · 3d ago", as the Desk weighs waking
  *  it; "cold" till its numbers are in (asked for here). */
