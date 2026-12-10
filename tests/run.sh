@@ -139,7 +139,10 @@ card() {
   local t
   # The window first: it is the shorter side.
   if [ "$window_wide" = 1 ]; then
-    if [ "$CARD_LIST" = 1 ]; then echo "would run: tests/run.sh ui"; else ui; fi
+    # Its own run.sh, through card_step: a window test failing here is counted and the Rust tests still run. Run in
+    # place, `set -e` ended the card at the first failed spec and the full Rust run after it never ran (#1604 landed
+    # with two Rust tests failing that way).
+    if [ "$CARD_LIST" = 1 ]; then echo "would run: tests/run.sh ui"; else card_step "" "$ROOT/tests/run.sh" ui || true; fi
   elif [ "$node_tests" = 1 ]; then
     for t in "$ROOT"/tests/*.test.js "$ROOT"/tests/ui/*.test.js; do card_step "" node "${t#"$ROOT"/}" || true; done
     if [ "$check_window" = 1 ] || [ ${#specs[@]} -gt 0 ]; then
@@ -149,7 +152,7 @@ card() {
     fi
   fi
   if [ "$rust_wide" = 1 ]; then
-    if [ "$CARD_LIST" = 1 ]; then echo "would run: CUE_FULL_RUN=1 tests/run.sh unit"; else export CUE_FULL_RUN=1; unit; fi
+    if [ "$CARD_LIST" = 1 ]; then echo "would run: CUE_FULL_RUN=1 tests/run.sh unit"; else card_step "" env CUE_FULL_RUN=1 "$ROOT/tests/run.sh" unit || true; fi
   elif [ "$rust" = 1 ]; then
     # Nothing to test when it doesn't build; a finding of the code check doesn't stop the tests.
     if card_step src-tauri cargo build -q; then
