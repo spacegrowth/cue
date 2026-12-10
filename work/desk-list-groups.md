@@ -119,6 +119,45 @@ New way:
 
 Same items, nothing hidden. Three groups fewer, and no item changes group just because its session took a breath.
 
+## Fixed, or flexible per Desk?
+
+You asked: "should we make it flexible or should we just like you know be rigid like this because uh what if some
+other desk wants to do something else and give it more control?"
+
+Keep the groups fixed. Let each Desk change only what is really its own: the names of its steps.
+
+Why fixed:
+
+- The groups aren't a layout. They are the answer to "where is this item right now?" Each of the five is one
+  question with one answer: is it asking me, is someone on it, is it on its way in, is it stopped, is it mine to
+  check. That is the same on every Desk, whatever the project.
+- You look at several Desks. If each grouped its own way you would have to relearn the list every time you
+  switched, which is the confusion that started this write-up.
+- A lot reads these groups: the counts at the top, the lead's words to you, All items, the add-on's list, and the
+  tests. One set keeps them in step. "Not at work" showed how one extra group gets out of step with all of them.
+
+What another Desk really wants to do differently is almost always its steps, not its groups: one deploys, one
+opens a pull request, one has nothing after landing. That is already flexible, and stays so: each Desk names its
+own steps in Desk settings, and the rows in Landing say them ("On main · waiting for Deploy"). You can also fold
+any group, and it stays folded.
+
+What each kind of flexibility would cost, smallest first:
+
+- **Its own names for groups**: small to build (one setting, drawn in two places). The lasting cost is that the
+  lead, the notes and you stop sharing words: "Ready to check" on one Desk is "Review" on another.
+- **Its own order, or hiding a group**: medium. Order is harmless but makes Desks look different. Hiding is risky:
+  an item in a hidden group is an item you don't see. Folding already covers this safely.
+- **Choosing which items go in which group**: large. It is a rule builder on the Mac and again in the add-on, a
+  test for every combination, and counts that can disagree again. It would bring back the problem you first
+  reported in #1444, one Desk at a time.
+
+If it is ever wanted, how a lead would change it: the same way ways of landing work today. A setting in Desk
+settings, and the lead can propose a change in a line you say yes to. Plain words in chat alone are too easy to
+get wrong for something that moves every item on the screen.
+
+So: fixed groups now. If a real Desk asks for something specific later, start with names only, and only for that
+ask.
+
 ## The add-on's Desk list
 
 The add-on draws its own copy of these groups (#1571 matched it to today's Mac list, names and all, "Not at work"
