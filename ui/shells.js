@@ -168,7 +168,12 @@ async function attachShell(sh) {
     drawShellTabs();
   });
   try {
-    const r = await invoke("shell_open", { id, cwd: sh.cwd, cols: term.cols, rows: term.rows });
+    const asked = { cols: term.cols, rows: term.rows };
+    const r = await invoke("shell_open", { id, cwd: sh.cwd, ...asked });
+    // Refitted while it opened (the window or the pane changed size): that term_resize found nothing open yet and
+    // was lost, so the shell (tmux) still draws at the size asked for, wider or taller than what shows. Wide output
+    // (df -h) then wraps where tmux doesn't expect it: the left columns pushed off, blank rows above and below (#1588).
+    if (shellOf(id) && (term.cols !== asked.cols || term.rows !== asked.rows)) invoke("term_resize", { sessionId: id, cols: term.cols, rows: term.rows }).catch(() => {});
     shellMac ||= r.host || "";
     if (shellOf(id)) { sh.gen = r.gen; sh.kept = !!r.kept; sh.mac ||= shellMac; drawShellTabs(); }
     // Opened to run something (`line`): typed in and run, once.

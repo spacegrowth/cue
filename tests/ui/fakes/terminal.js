@@ -4,6 +4,8 @@ CueBridge.area("terminal", (w) => {
   const term = (sid, text, gen = 1) => w.emit("term", { sid, gen, data: w.b64(text) });
   // Cue's own shells: a prompt that echoes what's typed, Enter a new prompt, Backspace rubs out.
   const shellCwd = {};
+  /** Each open shell's size as its pseudo-terminal has it (what tmux draws at), for a test to hold against the view's. */
+  const ptys = (w.shellPtys = {});
   const prompt = (id) => `\x1b[32mme@mac\x1b[0m \x1b[1;34m${(shellCwd[id] || "~").replace(/^\/Users\/[^/]+/, "~")}\x1b[0m % `;
   const echo = (id, data) => term(id, data === "\r" ? `\r\n${prompt(id)}` : data === "\x7f" ? "\b \b" : data);
   /** Speech events, as cue-speak sends them (?voices=1: the engine with Heart and Bella here). */
@@ -34,11 +36,17 @@ CueBridge.area("terminal", (w) => {
       if (sessionId.startsWith("shell:")) return setTimeout(() => echo(sessionId, data), 10 * w.latency), null;
       return null;
     },
-    term_resize: () => null,
-    term_close: () => null,
+    // As term::resize: a shell not open yet (its shell_open still on its way) has nothing to resize, an error.
+    term_resize: ({ sessionId, cols, rows }) => {
+      if (!sessionId.startsWith("shell:")) return null;
+      if (!ptys[sessionId]) throw "its terminal isn't open";
+      ptys[sessionId] = { cols, rows };
+      return null;
+    },
+    term_close: ({ sessionId }) => { delete ptys[sessionId]; return null; },
     // Resume after the terminal stopped taking input (ipc/terminal.rs term_resume): nothing waits here, so nothing to drop.
     term_resume: () => null,
-    shell_open: ({ id, cwd }) => { shellCwd[id] = cwd; setTimeout(() => term(id, prompt(id)), 50 * w.latency); return { gen: 1, host: "mac" }; },
+    shell_open: ({ id, cwd, cols, rows }) => { shellCwd[id] = cwd; ptys[id] = { cols, rows }; setTimeout(() => term(id, prompt(id)), 50 * w.latency); return { gen: 1, host: "mac" }; },
     shell_list: () => ({ shells: [], host: "mac" }),
     shell_name: () => null,
     shell_clear: () => null,
