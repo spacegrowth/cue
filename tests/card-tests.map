@@ -213,7 +213,8 @@ src-tauri/src/desk/hub/landing/merge_land.rs   rust desk_lands @copies
 src-tauri/src/desk/copies.rs                   rust @copies
 src-tauri/src/desk/hub/landing/named_copy.rs   rust desk_named_copy desk_copies desk_combos
 src-tauri/src/desk/hub/landing/steps_queue.rs  rust desk_steps_queue desk_combos
-src-tauri/src/desk/hub/landing/other_repo.rs   rust desk_other_repo
+src-tauri/src/desk/hub/landing/other_repo.rs   rust desk_other_repo other_repo::tests
+src-tauri/src/desk/hub/landing/other_repo_tests.rs rust other_repo::tests
 src-tauri/src/desk/hub/landing/own_work.rs     rust desk_own_work
 src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr desk_push_passed desk_pr_queue desk_pr_trouble desk_remote_pr
 src-tauri/src/desk/hub/landing/pr_line.rs      rust desk_pr desk_pr_trouble desk_branch desk_pr_queue

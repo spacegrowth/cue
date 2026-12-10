@@ -3,7 +3,7 @@
 //! routed to a session by name, gives that session a copy of it), makes the item's copy of that repository
 //! (`<its main checkout>/.claude/worktrees/desk-<n>`, branch `desk/<id>`), and at its DONE lands it on that repository's
 //! main line, as any item lands on its own (desk/hub/landing/trees.rs). Its landing follows that repository's project:
-//! its check, how it lands and what runs after; its never-commit words and the Desk's own both apply.
+//! its check, how it lands and what runs after, and its never-commit words (not the Desk's own, #1576).
 //!
 //! Unlike COPY (desk/hub/landing/named_copy.rs), which keeps work on a branch the lead names, this lands on the main
 //! line. With `| on: <machine> | in: <its clone there>` (#1182) its session starts in that clone, in a copy of its
@@ -122,16 +122,14 @@ pub(crate) fn lands_project(it: &DeskItem) -> &str {
     it.in_repo.as_ref().map_or(it.project.as_str(), |r| r.project.as_str())
 }
 
-/// The words item `it`'s landing is checked for (desk/hub/landing/push_check.rs): its Desk's project's (`project`),
-/// and, routed to another repository, that repository's project's too.
+/// The words item `it`'s landing is checked for (desk/hub/landing/push_check.rs): those of the repository it lands in.
+/// Its Desk's project's (`project`), or, routed to another repository, only that repository's project's (#1576): the
+/// Desk's words keep the Desk's own repository clean, and a public Desk's include your private projects' names, so an
+/// item landing in one of those private repositories was refused for naming that repository in its own files.
 pub(crate) fn never_words(project: &str, it: &DeskItem) -> Vec<String> {
-    let mut words = crate::desk::hub::landing::push_check::words_for(project);
-    if let Some(r) = it.in_repo.as_ref().filter(|r| r.project != project) {
-        for w in crate::desk::hub::landing::push_check::words_for(&r.project) {
-            if !words.iter().any(|x| x.eq_ignore_ascii_case(&w)) {
-                words.push(w);
-            }
-        }
-    }
-    words
+    crate::desk::hub::landing::push_check::words_for(it.in_repo.as_ref().map_or(project, |r| r.project.as_str()))
 }
+
+#[cfg(test)]
+#[path = "other_repo_tests.rs"]
+mod tests;
