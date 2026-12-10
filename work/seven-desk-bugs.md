@@ -214,3 +214,31 @@ came from cold builds, not a shared folder.
 3. **#3 and #5.** Silent refusals and drops toward the lead.
 4. **#4.** The answer on the Ready-to-check card and in the lead's notice.
 5. **#7.** A warm check folder, after the caps are settings.
+
+---
+
+## Verified (#1595, 2026-12-10, main at 9c46f7ac50d)
+
+Each bug was tried again the way it first failed, in Cue's headless test World (a private hub, temp folders, a bare
+temp repo standing in for GitHub). No live data and no real origin were touched. 97 Desk tests passed, 0 failed
+(`cargo test --lib -- desk_run_again:: desk_feed:: desk_main_same:: desk_pr:: desk_note_at_prompt:: desk_item_lines::
+desk_answer_shown:: desk_lands:: desk_steps_queue:: lands_tests`), plus the card's screen test
+(`tests/ui/specs/desk-check-line.spec.mjs`, 7 of 7).
+
+| # | Verdict | How it was tried |
+|---|---------|------------------|
+| 1 | **Fixed** (#1580) | Item landed, its steps waiting in a batch. Tried with a lost retry, then with a run marked going and none going: one tick runs it. `RUN AGAIN: #id` and `INSTALL: #id` run it now (from where it stopped, if a step failed), and say so when a run is already going. ROUTE's refusal names "its steps after landing". `CLOSE` clears an item whose run was lost. (`desk_run_again.rs`, 6 tests) |
+| 2 | **Fixed** (#1581) | The bare origin already has the item's work as a merge commit. Landing leaves main here equal to origin's main, with no squash beside it. A merged PR also comes onto main when main's own commits are already on origin. When it can't, the lead is told once after a few tries and the Desk block says so. (`desk_main_same.rs`, 3 tests; `desk_pr.rs`) |
+| 3 | **Fixed** (#1582) | A holder waits on a Bash permission prompt. The lead's NOTE is held, not failed, and arrives once, after the prompt is answered and its turn ends. A note that didn't go can be sent again. The holder's open ask stays open until the note arrives. The lead's ANSWER allows the prompt only when it quotes your yes. The stuck notice now suggests `ASK … Allow / Deny`. (`desk_note_at_prompt.rs`, 6 tests) |
+| 4 | **Fixed** (#1584) | A task item's holder says DONE with a six-line reply. The lead's finished notice and `SHOW: #id` both carry its first lines. The Ready to check card in Activity shows them under the title. A bug item with code to land doesn't repeat its reply. (`desk_answer_shown.rs`, 2 tests; screen test above) |
+| 5 | **Fixed for what was asked**, two old cases left (#1583) | The same ITEM said twice, in a later reply or in the same one, is answered "ITEM: <title> is #<id> already (<state>); nothing new filed". ITEM in backticks, under `##`, or as lower-case `Item:` is refused with "Couldn't read this line". Plain prose like "Note: …" is not refused. A terminal lead's ITEM in an earlier message of its turn is filed. (`desk_item_lines.rs`, 5 tests) |
+| 6 | **Fixed** (#1580) | An item at "checking" with a step running 20 minutes: no stuck alert. After the last step ends, 14 minutes: still none. At 16 minutes it is raised once. The stuck time and both step caps are now Desk limits in Settings (`lands_limits.rs`: Finishing stuck after, One step may run, All its steps may run). (`desk_feed.rs`) |
+| 7 | **Fixed** (#1585) | After a landing check, one check copy is kept per project, the warm one, and it is reused by the next check. The lead's block says where checks build. (`desk_lands.rs` `a_check_of_your_own_sees_main_moved_since_the_item_started`) |
+
+**Gaps still open** (none blocks the seven as reported):
+- #5: an ITEM line inside a code block or a `>` quote is still passed over without a word, on purpose
+  (`src-tauri/src/desk/parse.rs:315-324`). A lead quoting a line as an example shouldn't file it.
+- #5: a hosted lead turn that ends on an API error is still never read (`hub/hosted.rs`, as in the report). Not
+  re-tried here.
+- #7: the warm folder's reuse across *two* checks is shown only by the one copy kept after the first. No test runs a
+  second check and times it.
