@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 376 |
 | Lock-graph edges | 73 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 736 / 523 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 736 / 524 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1240,7 +1240,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (523)
+### db (524)
 
 | In | Call | Times |
 |---|---|---|
@@ -1490,6 +1490,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/lead/feed.rs::Hub::desk_feed_save` | db::desk_save | 1 |
 | `desk/hub/lead/handoff.rs::Hub::desk_hand_on` | db::handoff | 1 |
 | `desk/hub/lead/handoff.rs::Hub::desk_hand_on_now` | db::handoff_continued | 1 |
+| `desk/hub/lead/risk_inbox.rs::Hub::desk_risk_inbox` | db::inbox_get | 1 |
 | `desk/hub/lead/run.rs::Hub::desk_lead_candidate` | db::ended_session | 1 |
 | `desk/hub/theirs/theirs.rs::Hub::theirs` | db::ended_session | 1 |
 | `desk/hub/theirs/theirs.rs::ended_saved` | db::closed | 1 |

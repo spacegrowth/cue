@@ -242,6 +242,8 @@ src-tauri/src/desk/hub/away/**                 rust @away
 src-tauri/src/desk/hub/stall/**                rust @stall
 src-tauri/src/desk/hub/theirs/**               rust @theirs
 src-tauri/src/desk/hub/lead/**                 rust @lead
+src-tauri/src/desk/hub/lead/*inbox.rs          rust inbox_desk inbox_desk_risk
+src-tauri/src/desk/hub/lead/send.rs            rust inbox_desk_risk
 src-tauri/src/desk/feed.rs                     rust desk_feed desk_full_run
 src-tauri/src/desk/across.rs                   rust desk_across
 src-tauri/src/desk/holds.rs                    rust @holds

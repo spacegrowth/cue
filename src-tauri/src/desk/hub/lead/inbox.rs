@@ -79,8 +79,10 @@ pub(crate) fn due(st: &mut Store, ids: &[String], now: u64) -> (Vec<InboxMsg>, V
 
 impl Hub {
     /// Items `ids` just changed: a message its lead set to wait on one (`when_said`) goes to your Inbox now if it's
-    /// done, and the item is saved without it.
-    pub(crate) fn desk_inbox_check(&self, ids: &[String]) {
+    /// done, and the item is saved without it. Calls `calls` just changed: the lead's high-risk ones to your Inbox, or
+    /// marked read there once you've dealt with them (risk_inbox.rs, #1610).
+    pub(crate) fn desk_inbox_check(&self, ids: &[String], calls: &[String]) {
+        self.desk_risk_inbox(calls);
         let waits = self.read(|st| ids.iter().any(|id| st.desk.item(id).is_some_and(|it| !it.inbox_when.is_empty())));
         if !waits {
             return;
