@@ -150,6 +150,8 @@ function deskCheckLine(c, d) {
   }
   const open = `data-desk-chk-item="${esc(c.id)}"`;
   const wait = deskChkUninstalled(c) && !deskFinCommit(d && deskItem(d.project, c.id));
+  // A question or a check (#1584): its answer's first lines under its title, read without opening its chat.
+  const answerHtml = c.answer ? `<div class="mg-ans">${esc(c.answer)}</div>` : "";
   return deskMg({ kind: "check", cue: true, who: "Cue", tag: wait ? "WAITING FOR INSTALL" : "READY TO CHECK", id: deskMgId(c.id, c, deskNum(c)), age: c.at,
-    body: `<div class="mg-t">${esc(c.title || "")}</div>`, foot: `<span class="mg-acts"><button class="mg-lk" ${open}>Check it ›</button></span>` });
+    body: `<div class="mg-t">${esc(c.title || "")}</div>${answerHtml}`, foot: `<span class="mg-acts"><button class="mg-lk" ${open}>Check it ›</button></span>` });
 }

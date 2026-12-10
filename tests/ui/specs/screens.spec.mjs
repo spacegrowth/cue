@@ -37,6 +37,8 @@ const dropOn = (page, sel, text) => page.evaluate(([sel, text]) => {
   for (const type of ["dragover", "drop"]) el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
 }, [sel, text]);
 
+/** A finished question's answer as Cue cuts it (desk/hub/lead/item_lines.rs answer_lines): four lines, " …" for more. */
+const CHECK_ANSWER = "Quick phrases go at the right of Send, as the mock shows.\nMore opens the rest in a menu over the box.\nNothing moves on a narrow window: the row wraps under the box.\nThe phrase list is the one Settings already keeps. …";
 // A laptop's window (#734's review: every mock was drawn at 2560 wide).
 const LAPTOP = { width: 1440, height: 900 };
 /** The Desk open on cue, its items' steps timed (desk-steps.mjs), each with its strip. */
@@ -194,6 +196,20 @@ const SCREENS = {
     scenario: "desk",
     setup: async (p) => { await openDesk(p); await p.evaluate(() => deskShow({ kind: "crew", lead: "lead", agent: "id-search" })); },
     done: (p) => p.locator('.dk-right .dkn-crew[data-desk-page="crew"] .ag-brief').waitFor(),
+  },
+  // A finished question's Ready to check card in Activity (#1584): its answer's first lines under its title.
+  "desk-check-answer": {
+    scenario: "desk",
+    viewport: LAPTOP,
+    setup: async (p) => {
+      await openDesk(p);
+      await p.evaluate((answer) => {
+        CueBridge.world.state.desk.projects.find((x) => x.project === "cue").checks.find((c) => c.id === "d2").answer = answer;
+        CueBridge.emit("state", CueBridge.world.snapshot());
+      }, CHECK_ANSWER);
+      await p.locator('.dk-right .dk-tab[data-desk-tab="moves"]').click();
+    },
+    done: (p) => p.locator('.dk-moves .mg[data-mg="check"] .mg-ans').waitFor(),
   },
   "desk-layout-narrowest-dark": { scenario: "desk", viewport: NARROWEST, setup: async (p) => { await p.emulateMedia({ colorScheme: "dark" }); await deskLayout(p); }, done: deskLayoutDrawn },
 };

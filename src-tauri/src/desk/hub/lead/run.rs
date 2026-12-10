@@ -592,8 +592,8 @@ const CHANGES_HEAD: &str = "Only what changed since your last Desk block; everyt
 const BLOCK_GUIDE: &str = "Your Desk block gives items being routed, at work, finishing or paused in full; every other item is one line \
 (number, title, state, holder, after #X), and the item a message is about is added in full. Cold sessions too big for new work that hold \
 nothing are counted, not listed. Between whole blocks, a block marked changes=\"only\" carries only the lines that changed; anything it \
-doesn't name stands as in the block before, and an item whose details stand is one short line. A message with no block: nothing changed. To see more, write a line of its own: SHOW: #<id> #<id> (those items in full, told at once) \
-or SHOW: desk (the whole block, sent at once).";
+doesn't name stands as in the block before, and an item whose details stand is one short line. A message with no block: nothing changed. To see more, a line of its own, answered at once: SHOW: #<id> #<id> (items in full; to check: its answer) \
+or SHOW: desk (all of it).";
 
 /// Said only to the lead of a Desk that builds this Cue (#1238): a control it lacked to steer the Desk is Cue's to add.
 pub(crate) const OWN_CONTROLS: &str = "This Desk builds Cue itself: when you lack a control to unstick the Desk, add an ITEM for that control.";

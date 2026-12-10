@@ -122,8 +122,11 @@ pub(crate) fn checks_view(st: &Store, project: &str) -> Vec<Value> {
         .skip(skip)
         .map(|(i, n)| {
             let c = &i.checks[n];
+            let last = n + 1 == i.checks.len();
+            // Its answer's first lines on its latest card (#1584): a question or a check read without its chat.
+            let answer = if last { super::item_lines::answer_lines(i).unwrap_or_default() } else { String::new() };
             json!({ "id": i.id, "kind": i.kind, "title": i.title, "see": i.see, "done_when": i.done_when, "state": i.state, "commit": i.commit, "commit_wait": i.commit_wait, "finish": i.finish, "designs": i.designs,
-                "at": c.at, "by": c.by, "files": c.files, "cue": c.cue, "edited": c.edited, "back": c.back, "back_pics": c.back_pics, "back_by": c.back_by, "last": n + 1 == i.checks.len() })
+                "at": c.at, "by": c.by, "files": c.files, "cue": c.cue, "edited": c.edited, "back": c.back, "back_pics": c.back_pics, "back_by": c.back_by, "last": last, "answer": answer })
         })
         .collect()
 }

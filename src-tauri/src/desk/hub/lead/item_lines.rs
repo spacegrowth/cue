@@ -54,9 +54,57 @@ pub(super) fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec
     }
     item_wait(st, it, &mut out);
     item_question(st, it, full, &mut out);
-    if full { item_details(it, &mut out) } else { item_short(it, &mut out) }
+    if full {
+        item_details(it, &mut out);
+        item_answer(it, &mut out);
+    } else {
+        item_short(it, &mut out)
+    }
     item_refused(it, failed, told);
     out
+}
+
+/// How many lines of a finished item's answer the Desk shows (`answer_lines`), and how long each is at most (chars).
+const ANSWER_LINES: usize = 4;
+const ANSWER_LINE_CHARS: usize = 200;
+
+/// Item `it`'s answer, readable from the Desk (#1584): for a question or a check (a task, or work with no files of
+/// its own), its holder's last reply (the one that said DONE, else the newest), its first few lines each cut short,
+/// " …" when there were more lines. None for work with code to land (it's checked by trying it) or with no reply.
+pub(crate) fn answer_lines(it: &DeskItem) -> Option<String> {
+    if it.kind != "task" && !it.files.is_empty() {
+        return None;
+    }
+    let said = it.said.iter().rev().find(|s| s.done).or(it.said.last())?;
+    let all: Vec<&str> = said.text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let mut more = all.len() > ANSWER_LINES;
+    let lines: Vec<String> = all.iter().take(ANSWER_LINES).map(|l| {
+        let mut c = l.chars();
+        let mut out: String = c.by_ref().take(ANSWER_LINE_CHARS).collect();
+        if c.next().is_some() {
+            out.push('…');
+        }
+        out
+    }).collect();
+    if lines.is_empty() {
+        return None;
+    }
+    let mut text = lines.join("\n");
+    more &= !text.ends_with('…');
+    if more {
+        text.push_str(" …");
+    }
+    Some(text)
+}
+
+/// Item `it` finished and to check: its answer (`answer_lines`) on one line, for its full line (SHOW: #id).
+fn item_answer(it: &DeskItem, out: &mut String) {
+    if it.state != "to_check" {
+        return;
+    }
+    if let Some(a) = answer_lines(it) {
+        out.push_str(&format!(" | its answer: \"{}\"", a.replace('\n', " / ")));
+    }
 }
 
 /// Item `it` (as shown) waiting on the user: what it waits on, said (#1136), so the lead can answer it (ANSWER) or

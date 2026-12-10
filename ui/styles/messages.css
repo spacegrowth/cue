@@ -51,6 +51,11 @@ button.mg-id:focus-visible { outline: 2px solid var(--accent); outline-offset: 1
 .mg-t { font: var(--mg-body); color: var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .mg.open .mg-t, .mg-t.whole { display: block; -webkit-line-clamp: none; overflow: visible; }
 .mg-t b, .mg-line b { font-weight: 600; }
+/* A finished question's answer on its Ready to check card (#1584): its first lines as written, quiet, at most four. */
+.mg-ans {
+  font: var(--mg-body); color: var(--muted); white-space: pre-line; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden;
+}
 /* The full text Cue sent, under the line once opened. */
 .mg-full {
   padding: 8px 11px; border-radius: var(--radius-btn); background: var(--panel); color: var(--ink);

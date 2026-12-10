@@ -73,6 +73,20 @@ test("a Nothing to try line from its session, on its bar (#526, #668)", async ({
   await expect(btns(page)).toHaveText(["Looks right", "Send back"]);
 });
 
+test("a finished question's Ready to check card in Activity shows its answer's first lines (#1584)", async ({ page, cue }) => {
+  await cue.open("desk");
+  await openDesk(page);
+  await page.locator('.dk-right .dk-tab[data-desk-tab="moves"]').click();
+  const card = page.locator('.dk-moves .mg[data-mg="check"]').filter({ has: page.locator('[data-desk-chk-item="d2"]') });
+  await expect(card.locator(".mg-t")).toHaveText("Quick phrases at the right of Send");
+  // Work with code to land (no answer from Cue): its title only.
+  await expect(card.locator(".mg-ans")).toHaveCount(0);
+  await patchCheck(cue, "d2", { answer: "Yes: More opens the rest.\nThe list is Settings' own. …" });
+  // On its own lines as written, under its title; Check it › still opens the item.
+  await expect(card.locator(".mg-ans")).toHaveText("Yes: More opens the rest.\nThe list is Settings' own. …", { useInnerText: true });
+  await expect(card.getByRole("button", { name: "Check it ›" })).toHaveCount(1);
+});
+
 // Three steps someone new can follow (#668): Where, Do, Expect, a row each on the bar (8bdfd866d7, #865).
 const steps = { kind: "try", text: "pick a machine, close and reopen", where: "Desk settings", do: "pick a machine, close and reopen", expect: "it's still picked" };
 

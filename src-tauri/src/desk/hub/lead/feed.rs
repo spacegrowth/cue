@@ -64,7 +64,12 @@ pub(crate) fn finished(st: &mut Store, id: &str, how: &str, now: u64) -> bool {
         "landed" => "it landed on the main line",
         _ => "it's ready for the owner's check",
     };
-    let words = format!("#{id} ({}) finished: {what}. Nothing to do unless it gets stuck.", it.title);
+    // A question or a check ready for yours: its answer with it (#1584), so the lead reads it without its session.
+    let answer = match super::item_lines::answer_lines(it).filter(|_| how == "check") {
+        Some(a) => format!(" Its answer:\n{a}\n"),
+        None => " ".to_string(),
+    };
+    let words = format!("#{id} ({}) finished: {what}.{answer}Nothing to do unless it gets stuck.", it.title);
     let (project, key) = (it.project.clone(), format!("{how}:{}", it.checks.len()));
     note(st, &project, id, ChangeKind::Finished, words, &key, now)
 }
