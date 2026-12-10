@@ -1,7 +1,8 @@
 // The e2e soak's load on a real Cue: sessions whose hooks reach it over its socket round after round (a
 // prompt, a growing transcript, now and then a permission ask through the real hook, the turn's end),
-// bursts of hook events, typing from you into their real tmux panes, the window polling Cue's state, the
-// built-in terminal opened and closed, and the window's main thread timed throughout.
+// bursts of hook events, typing from you into their real tmux panes, the window polling Cue's state, and the
+// window's main thread timed throughout. (The window's built-in terminal, opened and closed here until #892 took it
+// out of the window, failed every run after.)
 import fs from "node:fs";
 import path from "node:path";
 import { permission, runHook } from "../lib/hooks.js";
@@ -147,22 +148,5 @@ export async function mainThread(soak) {
   while (soak.going()) {
     soak.tally.answerMs.push(await soak.world.ui.latency());
     await pause(250);
-  }
-}
-
-/** A session's built-in terminal opened and closed again, every 15 s: its chat opened, then its terminal,
- *  through the window's own functions (what its strip's click runs). */
-export async function terminals(soak, sessions) {
-  const roll = dice(31);
-  const clients = () => soak.world.tmux.clients().length;
-  while (soak.going()) {
-    await pause(15_000);
-    const s = sessions[roll(sessions.length)];
-    await soak.world.ui.runDirect((id) => { setActive(null, id); openTerm(id); return true; }, s.sid);
-    if (!(await soak.until(() => clients() > 0, 10_000))) continue;
-    soak.tally.counts.opened++;
-    await pause(3000);
-    await soak.world.ui.runDirect(() => { closeTerm(); return true; });
-    if (await soak.until(() => clients() === 0, 10_000)) soak.tally.counts.closed++;
   }
 }

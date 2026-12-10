@@ -21,7 +21,10 @@ import { journey } from "../lib/journey.js";
 import { waitFor } from "../lib/poll.js";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const SHOTS = path.join(REPO, "docs/reviews/try-first-preview");
+// The screenshots go to the run's own folder: written into docs/reviews on every run, they left the tree changed and
+// the release's next "clean tree" gate failed. CUE_REVIEW_SHOTS=1 writes them into docs/reviews, to refresh the review.
+const REVIEW_SHOTS = path.join(REPO, "docs/reviews/try-first-preview");
+const shotsDir = (world) => (process.env.CUE_REVIEW_SHOTS === "1" ? REVIEW_SHOTS : path.join(world.root, "shots"));
 
 /** Paths that break on a finding still open: path → finding. */
 const KNOWN_FAILING = {};
@@ -120,6 +123,7 @@ function app(port = 0) {
 }
 
 journey("Try first and Open preview, live in a private Cue", async (world) => {
+  const SHOTS = shotsDir(world);
   fs.mkdirSync(SHOTS, { recursive: true });
   const results = [];
   const stub = path.join(world.root, "stub");

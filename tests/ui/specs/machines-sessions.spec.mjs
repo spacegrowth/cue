@@ -36,6 +36,13 @@ test("This Mac with 150 sessions: a labelled count, the working ones listed, the
   expect(bb.y + bb.height).toBeLessThanOrEqual(wb.y + wb.height + 1);
   await page.screenshot({ path: info.outputPath("machines-this-mac-open.png") });
 
+  // A session changing draws the window again: the list you opened stays open (in a full test run one redraw came
+  // between the click and the check, and the list was folded again).
+  await cue.change((st) => { st.sessions.find((s) => s.session_id === "many-3").state = "working"; });
+  await expect(using).toContainText("3 working");
+  await expect(all).toHaveAttribute("open", "");
+  expect(await box.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+
   // Ready (This Mac) has the green dot.
   const green = await win.locator(".mw-h .mw-dot").evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(green).toBe("rgb(26, 127, 55)");

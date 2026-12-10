@@ -141,7 +141,7 @@ function machUsingHtml(name) {
   const rowsHtml = (list) => list.map((s) => `<li>${esc(nameOf(s.session_id, s.project))}</li>`).join("");
   const count = there.length ? `${working.length} working · ${there.length} in all` : "None now";
   const nowHtml = working.length ? `<ul class="mw-run-now">${rowsHtml(working)}</ul>` : "";
-  const allHtml = there.length ? `<details class="mw-run-all"><summary>All ${there.length} sessions there</summary><ul class="mw-run-list">${rowsHtml(there)}</ul></details>` : "";
+  const allHtml = there.length ? `<details class="mw-run-all"${machWin?.allOpen ? " open" : ""}><summary>All ${there.length} sessions there</summary><ul class="mw-run-list">${rowsHtml(there)}</ul></details>` : "";
   const desks = (state.desk?.projects || []).filter((d) => !d.closed && ((d.machines?.picked || []).includes(name) || (name && d.machines?.lands_on === name))).map((d) => d.name || projLabel(d.project));
   return `<div class="mw-det mw-using">
     <span class="mw-k">Sessions there</span><div class="mw-run"><span class="mw-hint">${esc(count)}</span>${nowHtml}${allHtml}</div>
@@ -353,12 +353,18 @@ if (typeof window !== "undefined") {
     if (machPickClick(e)) return;
     if (!machWin) return;
     const pick = e.target.closest?.("[data-mw-pick]");
-    if (pick) { e.stopPropagation(); machWin.pick = pick.dataset.mwPick; machWin.removing = false; machWin.edits = {}; return renderMain(); }
+    if (pick) { e.stopPropagation(); machWin.pick = pick.dataset.mwPick; machWin.removing = false; machWin.edits = {}; machWin.allOpen = false; return renderMain(); }
     const b = e.target.closest?.("[data-mw]:not([data-mw=scrim])") || (e.target.dataset?.mw === "scrim" ? e.target : null);
     if (!b || b.disabled) return;
     e.stopPropagation();
     machWinAct(b.dataset.mw);
   });
+  // "All N sessions there" stays open through a redraw (any session's change draws the window again). Kept from the
+  // click itself: "toggle" comes a task later, and a redraw in between closed the list you'd just opened.
+  document.addEventListener("click", (e) => {
+    const sm = machWin && e.target.closest?.(".mw-d .mw-run-all > summary");
+    if (sm) machWin.allOpen = !sm.parentElement.open;
+  }, true);
   // The new machine's fields are kept as you type; an added one's save as you leave each.
   document.addEventListener("input", (e) => {
     const f = machWin && e.target.closest?.(".mw-d [data-mw-f]");

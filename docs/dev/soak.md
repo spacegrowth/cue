@@ -25,7 +25,6 @@ test also fails on its own verdict).
 | Bursts: 200 hook events within a second, every 5 s (status-line costs, compactions) | ✓ | ✓ |
 | Typing: ten typists, a message a second each — a reply on a finished turn's card, or a message to a session at work (held until its turn ends) | into the FakeTerminal | into real tmux panes |
 | The window's poll of Cue's state (`list`), 5 a second | ✓ | ✓ |
-| The built-in terminal opened and closed, every 15 s | — (no PTY in the World) | ✓ |
 | A machine whose line drops every 30 s (CUE_CHAOS_SSH_DROP_EVERY) | a fake `ssh` whose watcher stream ends with exit 255 | — (no machine) |
 | The main thread timed | — (no main thread) | an evaluated script's round trip every 250 ms, and the app's own probe pings |
 

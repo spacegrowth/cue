@@ -23,7 +23,8 @@ from its session's `PREVIEW: #id <port>` line. Nothing in the product was change
   and Send back with its box. The exceptions are listed in the table.
 - Open preview: the test called `deskPreviewLook`, which is what the button runs (`desk_preview`), instead of clicking
   the button. A click would open your real browser.
-- The table below is from the final run. Every screenshot in `try-first-preview/` comes from that run.
+- The table below is from the final run. Every screenshot in `try-first-preview/` comes from that run. A test run
+  keeps its screenshots in its own folder; `CUE_REVIEW_SHOTS=1` writes them here instead, to refresh these.
 
 ## Results
 

@@ -2,6 +2,8 @@
 # releases/latest/download/latest.json (stable) or latest-beta.json beside it (beta), so both files live on the
 # latest stable release. Every release also carries its own update.json, which a promote copies from.
 # latest-beta.json is never older than latest.json: a beta user always gets stable releases too.
+# Each release's tag goes on the commit it was built from (--target): without it GitHub tags whatever main is at
+# upload time, and v0.1.98 got the commit that landed after its build.
 
 # The beta file as published now, into folder $1. Only "no such asset" (before the first beta) leaves it empty:
 # any other failure stops the release, since reading it as missing could put an older beta file in its place.
@@ -21,7 +23,7 @@ publish_stable() {
   fetch_beta_file "$beta_now"
   cp "$DIST/update.json" "$DIST/latest.json"
   channel_py newer "$DIST/update.json" "$beta_now/latest-beta.json" >"$DIST/latest-beta.json"
-  gh release create "v$VERSION" --repo "$REPO" --title "Cue $VERSION" --notes "$(release_body)" \
+  gh release create "v$VERSION" --repo "$REPO" --target "$RELEASE_COMMIT" --title "Cue $VERSION" --notes "$(release_body)" \
     "$DMG" "$DIST/Cue.app.tar.gz" "$DIST/update.json" "$DIST/latest.json" "$DIST/latest-beta.json"
   say "published → https://github.com/$REPO/releases/tag/v$VERSION"
 }
@@ -31,7 +33,7 @@ publish_beta() {
   local stable
   stable="$(latest_stable_tag)" || die "no stable release to put the beta file on"
   cp "$DIST/update.json" "$DIST/latest-beta.json"
-  gh release create "v$VERSION" --repo "$REPO" --prerelease --title "Cue $VERSION (beta)" --notes "$(release_body)" \
+  gh release create "v$VERSION" --repo "$REPO" --target "$RELEASE_COMMIT" --prerelease --title "Cue $VERSION (beta)" --notes "$(release_body)" \
     "$DMG" "$DIST/Cue.app.tar.gz" "$DIST/update.json"
   gh release upload "$stable" --repo "$REPO" --clobber "$DIST/latest-beta.json"
   say "published as a beta → https://github.com/$REPO/releases/tag/v$VERSION (beta file on $stable)"

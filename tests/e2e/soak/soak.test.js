@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { waitFor } from "../lib/poll.js";
 import { tell } from "../lib/socket.js";
 import { World } from "../lib/world.js";
-import { agent, bursts, makeSession, mainThread, poller, terminals, timePage, typist } from "./load.js";
+import { agent, bursts, makeSession, mainThread, poller, timePage, typist } from "./load.js";
 import { Tally } from "./tally.js";
 
 const MINUTES = Number(process.env.CUE_SOAK_MINUTES || 10);
@@ -80,7 +80,7 @@ test(`e2e soak: ${SESSIONS} sessions for ${MINUTES} min`, { timeout: (MINUTES + 
     await Promise.all([
       ...sessions.map((s, n) => guard(s.sid, agent(soak, s, n))),
       ...Array.from({ length: 10 }, (_, n) => guard(`typist ${n}`, typist(soak, sessions, n))),
-      guard("bursts", bursts(soak, sessions)), guard("poller", poller(soak)), guard("main thread", mainThread(soak)), guard("terminals", terminals(soak, sessions)),
+      guard("bursts", bursts(soak, sessions)), guard("poller", poller(soak)), guard("main thread", mainThread(soak)),
     ]);
     const probe = await world.call({ type: "probe" });
     const { panics, log } = logs(world);

@@ -4,7 +4,7 @@
 export class Tally {
   constructor() {
     this.start = performance.now();
-    this.counts = { eventsSent: 0, eventsFailed: 0, typingSent: 0, typingFailed: 0, polls: 0, asks: 0, opened: 0, closed: 0 };
+    this.counts = { eventsSent: 0, eventsFailed: 0, typingSent: 0, typingFailed: 0, polls: 0, asks: 0 };
     this.answerMs = [];
     /** What the window's main thread spent its time on, by what it was doing (load.js timePage). */
     this.pageMs = {};
@@ -41,7 +41,7 @@ export class Tally {
       ...about, seconds: this.at(), answer_ms: this.answerMs, draws_ms: this.pageMs.setState || [], page_ms: this.pageMs, elements: this.elements, decisions_ms: this.decisionsMs, undecided: this.undecided,
       memory: this.memory, snapshot: this.snapshot,
       events: { sent: c.eventsSent, failed: c.eventsFailed }, typing: { sent: c.typingSent, failed: c.typingFailed, refused: this.refused },
-      polls: c.polls, asks: c.asks, terminals: { opened: c.opened, closed: c.closed }, probe, panics, log, errors: this.errors,
+      polls: c.polls, asks: c.asks, probe, panics, log, errors: this.errors,
     };
   }
 }

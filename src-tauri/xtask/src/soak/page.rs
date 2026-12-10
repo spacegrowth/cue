@@ -91,8 +91,8 @@ fn rates(out: &mut String, r: &Run) {
         r.num("/typing/failed"),
         per("/polls"),
     );
-    // What only some runs do (the e2e run opens terminals, the Rust run's machine drops its line).
-    let counted: Vec<String> = [("asks", "/asks"), ("terminals opened", "/terminals/opened"), ("terminals closed", "/terminals/closed"), ("machine drops", "/machine_drops")]
+    // What only some runs do (the Rust run's machine drops its line).
+    let counted: Vec<String> = [("asks", "/asks"), ("machine drops", "/machine_drops")]
         .iter()
         .filter(|(_, ptr)| r.0.pointer(ptr).is_some())
         .map(|(what, ptr)| format!("{what} {}", r.num(ptr)))

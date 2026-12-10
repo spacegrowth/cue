@@ -398,4 +398,19 @@ says "store-credentials cue-notary --apple-id <you@example.com> --team-id <TEAM>
 not_called "gh release create"
 done_case
 
+start "a published release is tagged at the commit it was built from, not at whatever main is then"
+# The publish steps alone, with the stand-ins: no case builds far enough to reach them.
+mkdir -p "$WORK/pub/dist" "$WORK/pub/work"
+OUT="$(cd "$REPO" && HOME="$WORK/home" PATH="$WORK/bin:$PATH" ROOT="$REPO" DIST="$WORK/pub/dist" WORK="$WORK/pub/work" \
+  DMG="$WORK/pub/dist/Cue.dmg" VERSION=0.2.0 NOTES="Notes." SKIP_GATES="" SKIP_MACHINE="" HOTFIX="" \
+  RELEASE_COMMIT=0123456789abcdef0123456789abcdef01234567 bash -c '
+  . scripts/release/common.sh; . scripts/release/preflight.sh; . scripts/release/record.sh; . scripts/release/publish.sh
+  printf "{\"version\":\"0.2.0\",\"notes\":\"n\",\"pub_date\":\"2026-01-01T00:00:00Z\",\"platforms\":{}}" >"$DIST/update.json"
+  publish_stable && publish_beta' 2>&1)"
+STATUS=$?
+passed
+[ "$(grep -c "^gh release create v0.2.0 --repo spacegrowth/cue --target 0123456789abcdef0123456789abcdef01234567 " "$CALLS")" = 2 ] \
+  || fail "a stable and a beta release aren't both tagged at the release commit"
+done_case
+
 if [ "$FAILED" = 0 ]; then echo "release gates: all cases passed"; else echo "release gates: FAILED"; exit 1; fi
