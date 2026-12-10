@@ -274,6 +274,14 @@
 .dk-hoff-w { display: flex; flex-direction: column; gap: 0; min-width: 0; flex: 1; }
 .dk-hoff-a { font-size: var(--type-body); line-height: var(--type-body-lh); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-hoff-a span { color: var(--sel); margin: 0 6px; }
+/* "#12 its title moved to cue-12-2" (#1339, #1613): the item's button sits in the band's line in the band's colours,
+   not on a line of its own in the panel's --muted/--ink (dark on the green band in light). */
+.dk-hoff-a .dk-about { display: inline; margin: 0; font: inherit; color: var(--on-bg-muted); }
+.dk-hoff-a .dk-about b { color: var(--on-bg); }
+.dk-hoff-a .dk-about:hover b { color: var(--sel); }
+.dk-hoff-a .dk-about .dk-kic { color: inherit; }
+/* A long title wraps rather than cutting off where the item went. */
+.dk-moved .dk-hoff-a { white-space: normal; overflow-wrap: anywhere; }
 .dk-hoff-b { font-size: var(--type-small); line-height: 18px; color: var(--on-bg-muted); }
 .dk-hoff-note { all: unset; flex: none; cursor: pointer; font-size: var(--type-small); color: var(--on-bg-muted); text-decoration: underline; text-underline-offset: 2px; }
 .dk-hoff-note:hover { color: var(--on-bg); }

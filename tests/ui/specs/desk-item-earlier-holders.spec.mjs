@@ -254,3 +254,32 @@ test("the session an item moved off says in its own chat where the item went", a
   await moved.locator('[data-desk-chat-of="fresh"]').click();
   await expect(page.locator('.dk-right [data-desk-chat="fresh"]')).toHaveCount(1);
 });
+
+for (const scheme of ["light", "dark"]) {
+  test(`the "moved to" line reads in Cue's own colors (${scheme})`, async ({ page, cue }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await handedOn(cue, page);
+    await page.evaluate(() => deskShow({ kind: "chat", sid: "host" }));
+    const moved = page.locator('.dk-right [data-desk-chat="host"] .dk-moved[data-moved="d5"]');
+    await expect(moved).toHaveCount(1);
+    // #1613: the item's name took the panel's colours (dark on the green band in light) on a line of its own.
+    const look = await moved.evaluate((m) => {
+      const v = (n) => { const p = document.createElement("i"); p.style.color = `var(${n})`; m.append(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+      const a = m.querySelector(".dk-hoff-a"), about = a.querySelector(".dk-about"), r = (e) => e.getBoundingClientRect();
+      return { bg: getComputedStyle(m).backgroundColor, wantBg: (() => { const p = document.createElement("i"); p.style.background = "var(--bg)"; m.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; })(),
+        title: getComputedStyle(about).color, num: getComputedStyle(about.querySelector("b")).color, icon: getComputedStyle(about.querySelector(".dk-kic")).color,
+        onBg: v("--on-bg"), muted: v("--on-bg-muted"), oneLine: Math.abs(r(about).top - r(a.querySelector(".dk-ref")).top) < 4 };
+    });
+    expect(look.bg).toBe(look.wantBg);
+    expect(look.num).toBe(look.onBg);
+    expect(look.title).toBe(look.muted);
+    expect(look.icon).toBe(look.muted);
+    expect(look.oneLine).toBe(true);
+    await moved.screenshot({ path: test.info().outputPath(`moved-${scheme}.png`) });
+    // A long title wraps: where the item went is never cut off.
+    await page.setViewportSize({ width: 900, height: 600 });
+    const who = moved.locator('[data-desk-chat-of="fresh"]');
+    const cut = await who.evaluate((w) => { const a = w.closest(".dk-hoff-a"); return w.getBoundingClientRect().right > a.getBoundingClientRect().right + 1 || a.scrollWidth > a.clientWidth; });
+    expect(cut).toBe(false);
+  });
+}
