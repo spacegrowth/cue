@@ -61,6 +61,12 @@ pub struct DeskRun {
     /// session: (the question, its item). Its next calls are marked with them (desk/hub/away/away.rs `answered_by_calls`).
     /// Not saved.
     pub away_asked: HashMap<String, Vec<(String, Option<String>)>>,
+    /// The last test run each item's holder was stopped from by its Desk's Tests setting (#1568, item → its command):
+    /// your yes, passed on by the lead, lets it run once (desk/hub/away/tests_yes.rs). Not saved.
+    pub tests_stopped: HashMap<String, String>,
+    /// Stopped runs your yes lets through, once each (item → its command): used up as it runs. Not saved: after a
+    /// restart the run is stopped again, and asked for again.
+    pub tests_yes: HashMap<String, String>,
     /// Items whose holder's turn ended on them with no DONE, and Cue asked it once ("Done? …"): item → (that holder,
     /// the item's `updated` then). The turn that answers isn't asked again; the item changed since (sent again, routed)
     /// is a new stall (desk/hub/stall/stall.rs). Not saved.

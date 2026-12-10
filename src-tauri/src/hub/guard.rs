@@ -54,13 +54,15 @@ impl Hub {
                 .items
                 .iter()
                 .find(|i| i.state == "working" && i.holder.as_ref().is_some_and(|h| h.sid == sid || crate::desk::hub::core::desk::crew_parts(h).is_some_and(|(lead, _)| lead == sid)))
-                .map(|i| (i.project.clone(), i.tree.clone()))
+                .map(|i| (i.id.clone(), i.project.clone(), i.tree.clone()))
         })?;
-        let (project, tree) = it;
+        let (id, project, tree) = it;
         let (folder, card) = tree.as_ref().map_or((origin.cwd.clone(), false), |t| (t.repo.clone(), t.card_tests));
         let tests = crate::desk::lands::tests_of(&project, &folder, card);
         let cue = card || crate::desk::lands::place_of(&folder) == crate::desk::lands::Place::Cue;
-        crate::desk::test_runs::stopped(command, tests, cue)
+        let why = crate::desk::test_runs::stopped(command, tests, cue)?;
+        // Your yes, passed on by the lead, lets this run through once (#1568); else it's kept, for your yes to name.
+        self.write(|st| crate::desk::hub::away::tests_yes::stopped_or_allowed(st, &id, command, why))
     }
 
     /// The origin its card goes under (a session Cue hosts as it's kept here: its hook doesn't say it's hosted),

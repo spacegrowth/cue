@@ -235,6 +235,7 @@ src-tauri/src/desk/hub/turn/asked.rs           rust @asks
 src-tauri/src/desk/hub/turn/features.rs        rust desk_features
 
 # the rest of the Desk
+src-tauri/src/desk/hub/away/tests_yes.rs       rust desk_tests_guard desk::hub::away::tests_yes
 src-tauri/src/desk/hub/away/**                 rust @away
 src-tauri/src/desk/hub/stall/**                rust @stall
 src-tauri/src/desk/hub/theirs/**               rust @theirs
@@ -251,7 +252,7 @@ src-tauri/src/desk/unpark_said/**              rust desk_unstick desk::unpark_sa
 src-tauri/src/desk/one_way.rs                  rust ask_before desk_yes_by_lead desk_held hook::
 src-tauri/src/desk/shell_words.rs              rust desk::one_way ask_before
 src-tauri/src/hub/said_yes.rs                  rust ask_before desk_yes_by_lead desk_held
-src-tauri/src/hub/guard.rs                     rust ask_before desk_yes_by_lead desk_held desk_other_repo
+src-tauri/src/hub/guard.rs                     rust ask_before desk_yes_by_lead desk_held desk_other_repo desk_tests_guard
 
 # ---- other Rust
 src-tauri/src/sessions/answers.rs              rust sessions desk_checking_reply desk_yours_asked

@@ -9,13 +9,13 @@
 use crate::desk::hub::prelude::*;
 
 /// What a held step does, by the words you'd use for it.
-const NAMED: &[(&str, &[&str])] = &[("release", &["release", "publish", "ship", "tag"]), ("push", &["push"]), ("main", &["push"]), ("data", &["delete", "remove", "rm", "erase"])];
+pub(crate) const NAMED: &[(&str, &[&str])] = &[("release", &["release", "publish", "ship", "tag"]), ("push", &["push"]), ("main", &["push"]), ("data", &["delete", "remove", "rm", "erase"])];
 
 /// Words that say yes to whatever was asked.
 const YES: &[&str] = &["yes", "yeah", "yep", "yup", "ok", "okay", "sure", "allow", "allowed", "approve", "approved", "proceed", "lgtm", "fine", "go"];
 
 /// Words that take a yes back.
-const NO: &[&str] = &["no", "not", "don't", "dont", "never", "wait", "hold", "stop", "cancel", "nope", "later"];
+pub(crate) const NO: &[&str] = &["no", "not", "don't", "dont", "never", "wait", "hold", "stop", "cancel", "nope", "later"];
 
 /// The kinds of step your words `said` allow: those you named ("release", "push", "delete"), else every kind on a plain
 /// yes. None: they don't say yes (a no, a "not yet", or neither).
