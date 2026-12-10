@@ -250,6 +250,8 @@ impl Hub {
         }
         // A mocks item's holder asking which option: the answer is your pick, too (desk.rs), done once it's answered.
         let picked = self.desk_question_picked(id, &d);
+        // Your yes to a one-way step of an item's holder is a call on that item (#1563).
+        let one_way = self.desk_one_way_yes(id, &d);
         let outcome = describe(&d);
         let tx = self.write(|st| {
             super::said_yes::answered(st, id, &d);
@@ -264,6 +266,9 @@ impl Hub {
                 self.finish(id, if delivered { "answered" } else { "gone" }, &if delivered { outcome } else { "agent had already stopped waiting".into() });
                 if let Some(fx) = picked {
                     self.desk_done(fx);
+                }
+                if let Some(yes) = one_way.filter(|_| delivered) {
+                    self.desk_one_way_noted(yes);
                 }
                 delivered
             }

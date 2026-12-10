@@ -464,10 +464,12 @@ function deskFollowSid() {
  *  contexts kept and Cue's hand-off asks are steps. */
 const deskCalls = (d) => d.decisions.filter((c) => c.call);
 /** The Desk's Decisions list (#420): a call on an item that's over (you checked it, or it was dropped) is settled, so it
- *  goes behind "Show all" with the housekeeping; unless later work landed on it (#1559: a High call stays in view). */
+ *  goes behind "Show all" with the housekeeping. A High or Medium call (#1563, desk/decisions.js deskDecRisk) never
+ *  does, housekeeping or not: it stays in view. */
 const deskOpenCalls = (d) => deskCalls(d).map((c) => {
-  const it = !c.minor && c.item_id ? deskItem(d.project, c.item_id) : null;
-  return it && ["done", "dropped"].includes(it.state) && !deskDecLater(d.project, it.id).some(deskDecLanded) ? { ...c, minor: true, settled: true } : c;
+  const ch = deskDecChain(c.project || d.project, c);
+  if (deskDecRisk(c, ch)[0] !== "lo") return c.minor ? { ...c, minor: false } : c;
+  return !c.minor && ch.it && ["done", "dropped"].includes(ch.it.state) ? { ...c, minor: true, settled: true } : c;
 });
 /** Desk `d`'s Decisions page (chat/tabs.js CHAT_TABS.decisions): `calls`, its open ones unless a surface gives its own.
  *  `o`: a session's chat's own list (chat/tabs.js), `key` (its show-all and scroll) and `empty`, what it says with none. */

@@ -1,5 +1,6 @@
 // Cue UI desk — the Decisions list (#1559, option A on #1558): each call with its time and a High / Medium / Low risk
-// tag, newest first or riskiest first (a Sort switch kept as you leave it), an "After it:" line of what came after,
+// tag (#1563: by what going back on it costs, with why in a few words), newest first or riskiest first (a Sort
+// switch kept as you leave it), an "After it:" line of what came after,
 // and a plain Undo that opens what it would change under the row before anything happens.
 // Loaded after desk/page.js (index.html, mini.html), which draws the list's box (deskCallsBox) and its pages.
 
@@ -29,15 +30,27 @@ function deskDecChain(project, c) {
   const it = c.item_id ? deskItem(project, c.item_id) : null;
   return { it, later: it ? deskDecLater(project, it.id) : [] };
 }
-/** Call `c`'s risk: "hi" (red: what's built changed, or later work landed on it: Undo puts back code that's in the
- *  app), "md" (amber: it shapes an item still at work, or a key call on no item), "lo" (grey: housekeeping, or its
- *  item is checked or dropped with nothing built on it). `ch`: its chain (deskDecChain). */
+/** A call's words that speak of a step that leaves the Mac for good (a push, a release, a publish, deleted files or
+ *  data) or of what goes out with one. */
+const DESK_OUT_RE = /\b(push(es|ed|ing)?|releas(e|es|ed|ing)|publish(es|ed|ing)?|private words?|go(es)? public)\b|\bdelet(e|es|ed|ing) (\w+ )?(files?|data|folders?|history|branch(es)?|tables?)\b/i;
+/** A change to an item's done when, as Cue words it (desk/hub/turn/done_when.rs). */
+const DESK_DW_RE = /^Changed #\S+ done when\b/;
+/** A call's words on how work reaches GitHub. */
+const DESK_GH_RE = /\b(pull requests?|merge queue|github)\b/i;
+/** Call `c`'s risk, by what going back on it costs (#1563), and why in a few words: [level, why]. "hi" (red: it can't
+ *  be undone, or a lot would be redone: a one-way step you allowed, words on a step that leaves the Mac, three or
+ *  more landed items built on it), "md" (amber: real rework: it changes what its item is, an item or two is built on
+ *  it, or it's on how work reaches GitHub), "lo" (grey: one small change puts it back; no why). Whether its item has
+ *  landed doesn't count, nor whether it's housekeeping. `ch`: its chain (deskDecChain). */
 function deskDecRisk(c, ch) {
-  if (c.minor && !c.settled) return "lo";
-  if (ch.later.some(deskDecLanded)) return "hi";
-  if (!ch.it) return c.item_id ? "lo" : "md";
-  if (["done", "dropped"].includes(ch.it.state)) return "lo";
-  return deskDecLanded(ch.it) ? "hi" : "md";
+  const words = `${c.text} ${c.why || ""}`, landed = ch.later.filter(deskDecLanded).length, built = deskUndoHits(ch).length;
+  if (c.undo === "one_way") return ["hi", ""];
+  if (DESK_OUT_RE.test(words)) return ["hi", "About a step that can't be taken back"];
+  if (landed >= 3) return ["hi", `${landed} landed items are built on it`];
+  if (DESK_DW_RE.test(c.text)) return ["md", "It changes what the item is"];
+  if (built) return ["md", built === 1 ? "1 item is built on it" : `${built} items are built on it`];
+  if (DESK_GH_RE.test(words)) return ["md", "It changes how work reaches GitHub"];
+  return ["lo", ""];
 }
 const DESK_RISK = { hi: ["High", 0], md: ["Medium", 1], lo: ["Low", 2] };
 const deskRiskTagHtml = (r) => `<span class="dk-risk ${esc(r)}"><i aria-hidden="true"></i>${esc(DESK_RISK[r][0])}</span>`;
@@ -55,7 +68,7 @@ const deskDecSortHtml = () => `<div class="dk-dsort"><span class="grow"></span><
   + [["new", "Newest first"], ["risk", "Riskiest first"]].map(([k, l]) => `<button class="${deskDecSort === k ? "on" : ""}" aria-pressed="${esc(String(deskDecSort === k))}" data-desk-dec-sort="${esc(k)}">${esc(l)}</button>`).join("")
   + `</span></div>`;
 /** Calls `list` on Desk `project`, the same line said again in a row as one call "×N" (its latest), in the order the
- *  Sort switch says. Each { c, n, ch, risk }. */
+ *  Sort switch says. Each { c, n, ch, risk, riskWhy }. */
 function deskDecOrdered(project, list) {
   const rows = [];
   for (const c of [...list].sort((a, b) => deskMs(b.at) - deskMs(a.at))) {
@@ -63,33 +76,37 @@ function deskDecOrdered(project, list) {
     if (last && last.c.text === c.text && (last.c.why || "") === (c.why || "")) last.n++;
     else rows.push({ c, n: 1 });
   }
-  for (const r of rows) { r.ch = deskDecChain(r.c.project || project, r.c); r.risk = deskDecRisk(r.c, r.ch); }
+  for (const r of rows) { r.ch = deskDecChain(r.c.project || project, r.c); [r.risk, r.riskWhy] = deskDecRisk(r.c, r.ch); }
   if (deskDecSort === "risk") rows.sort((a, b) => DESK_RISK[a.risk][1] - DESK_RISK[b.risk][1] || deskMs(b.c.at) - deskMs(a.c.at));
   return rows;
 }
 /** Desk `project`'s calls `list` as the Decisions list: the Sort switch, then a row each: its risk tag, what was
- *  decided, why and by whom (muted), "After it:", its time, and Undo (or "Undo asked"); a tick to go back on several. */
+ *  decided, why and by whom (muted), why it's High or Medium, "After it:", its time, and Undo (or "Undo asked", or
+ *  "Can't be undone"); a tick to go back on several. */
 function deskDecRowsHtml(project, list) {
-  const rowsHtml = deskDecOrdered(project, list).map(({ c, n, ch, risk }) => {
+  const rowsHtml = deskDecOrdered(project, list).map(({ c, n, ch, risk, riskWhy }) => {
     const on = deskLogOpen.has(c.id), pv = deskUndoPv === c.id && c.undo === "can";
     const whyHtml = [c.why, c.by].filter(Boolean).map(esc).join(" · "), tickHtml = deskTickBox(c);
+    const riskWhyHtml = riskWhy ? `<div class="dk-rw">${esc(DESK_RISK[risk][0])}: ${esc(riskWhy)}</div>` : "";
     return `<div class="dk-lr dk-dec dk-drow${on ? " open" : ""}" data-desk-log-row="${esc(c.id)}">${deskRiskTagHtml(risk)}`
-      + `<div class="dk-dbody"><div class="dk-d">${esc(c.text)}${n > 1 ? ` <span class="dk-x">×${esc(String(n))}</span>` : ""}</div>${whyHtml ? `<div class="dk-w">${whyHtml}</div>` : ""}${deskDecAfterHtml(ch)}</div>`
+      + `<div class="dk-dbody"><div class="dk-d">${esc(c.text)}${n > 1 ? ` <span class="dk-x">×${esc(String(n))}</span>` : ""}</div>${whyHtml ? `<div class="dk-w">${whyHtml}</div>` : ""}${riskWhyHtml}${deskDecAfterHtml(ch)}</div>`
       + `<span class="dk-age">${ago(deskMs(c.at))} ago</span><span class="dk-lu">${tickHtml}${deskUndoWordHtml(c, pv)}</span></div>`
       // Under the row, not in it: a click in its box isn't a click on the row (which opens it in full).
-      + (pv ? deskUndoPreviewHtml(c, ch) : "");
+      + (pv ? deskUndoPreviewHtml(c, ch, risk) : "");
   }).join("");
   return deskDecSortHtml() + `<div class="dk-dlist">${rowsHtml}</div>`;
 }
-/** Undo at a call's row end, a word always shown: it opens (or shuts) what it would change; "Undo asked" once it was. */
+/** Undo at a call's row end, a word always shown: it opens (or shuts) what it would change; "Undo asked" once it was;
+ *  "Can't be undone" for a one-way step you allowed. */
 const deskUndoWordHtml = (c, open) => (c.undo === "can" ? `<button class="dk-undo-w${open ? " on" : ""}" aria-expanded="${open ? "true" : "false"}" data-desk-undo-pv="${esc(c.id)}">Undo</button>`
-  : c.undo === "asked" ? `<span class="dk-u">Undo asked</span>` : "");
+  : c.undo === "asked" ? `<span class="dk-u">Undo asked</span>` : c.undo === "one_way" ? `<span class="dk-u">Can't be undone</span>` : "");
 /** The later items an Undo of a call with chain `ch` touches: built on it and landed or at work. */
 const deskUndoHits = (ch) => ch.later.filter((j) => deskDecLanded(j) || ["working", "finishing", "needs_you"].includes(j.state));
 /** What Undo would change, under call `c`'s row (chain `ch`): what goes back, the later items its decider is told to
  *  look at too, what stays; your answer (optional), then Undo it / Not now. Nothing changes until Undo it. A call from
- *  a session's crew log goes back as its chat's Undo this does, which takes no answer. */
-function deskUndoPreviewHtml(c, ch) {
+ *  a session's crew log goes back as its chat's Undo this does, which takes no answer. A High call (`risk` "hi") on a
+ *  step that leaves the Mac says what can't come back. */
+function deskUndoPreviewHtml(c, ch, risk) {
   const whoHtml = c.by && c.by !== "You" ? esc(c.by) : "its session", hits = deskUndoHits(ch), rest = ch.later.filter((j) => !hits.includes(j));
   const liHtml = (g, tHtml) => `<li><span class="dk-uv-g" aria-hidden="true">${esc(g)}</span><span>${tHtml}</span></li>`;
   const it = ch.it, numHtml = it ? `<b>#${esc(it.id)}</b>` : "";
@@ -97,7 +114,8 @@ function deskUndoPreviewHtml(c, ch) {
     : deskDecLanded(it) ? `${numHtml} has landed: ${whoHtml} is asked to change what's in the app back.`
     : ["done", "dropped"].includes(it.state) ? `${numHtml} is closed with nothing landed: ${whoHtml} is asked to undo it.`
     : `${numHtml} is still at work: ${whoHtml} is asked to change it; nothing in the app moves.`;
-  const linesHtml = [liHtml("↺", `It goes back: “${esc(c.text)}”. ${mineHtml}`),
+  const outHtml = risk === "hi" && DESK_OUT_RE.test(`${c.text} ${c.why || ""}`) ? [liHtml("!", "What has already gone out stays out: Undo changes what happens from now on.")] : [];
+  const linesHtml = [liHtml("↺", `It goes back: “${esc(c.text)}”. ${mineHtml}`), ...outHtml,
     ...hits.map((j) => liHtml("!", `<b>#${esc(j.id)}</b> (${esc(j.title || "")}) is built on it and ${deskDecLanded(j) ? "has landed" : "is at work"}: ${whoHtml} is told to look at it too.`)),
     ...rest.map((j) => liHtml("=", `<span class="dk-uv-m"><b>#${esc(j.id)}</b> ${esc(deskDecWhere(j, false))}: it stays as it is.</span>`)),
     ...(ch.later.length ? [] : [liHtml("=", `<span class="dk-uv-m">Nothing else on the Desk is built on it.</span>`)])].join("");

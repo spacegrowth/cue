@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 372 |
 | Lock-graph edges | 73 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 730 / 521 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 730 / 522 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1232,7 +1232,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (521)
+### db (522)
 
 | In | Call | Times |
 |---|---|---|
@@ -1488,6 +1488,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/turn/act.rs::Hub::desk_kept_pickup` | db::desk_drop_kept | 1 |
 | `desk/hub/turn/asked.rs::Hub::desk_prompt_taken` | db::desk_sent_to | 1 |
 | `desk/hub/turn/features.rs::Hub::feature_pieces_on_disk` | db::desk_get_item | 1 |
+| `desk/hub/turn/one_way_yes.rs::Hub::desk_one_way_noted` | db::desk_put_decision | 1 |
 | `desk/hub/turn/said/one_cause_said.rs::from_loop_run` | db::loops | 1 |
 | `desk/hub/turn/said/one_cause_said.rs::from_loop_run` | db::run | 1 |
 | `desk/hub/turn/way.rs::Hub::desk_item_way` | db::desk_put_item | 1 |

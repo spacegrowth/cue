@@ -87,6 +87,7 @@ in `ui/`.
 | `turn/said.rs` | The lead's lines at a turn's end (ITEM, ROUTE, DONE, TITLE, SPLIT, CUT, MERGE, KEEP…), and `desk_turn_ended`, which reads every turn |
 | `turn/heard.rs` | Other sessions' lines at a turn's end: any session's ITEM lines, designs, replies on an item, a holder's DONE and DECIDED; making a new item |
 | `turn/act.rs` | What you do from the window: add, give, act on an item (looks right, reopen, send back, start now, put before, pick an option, drop), undo |
+| `turn/one_way_yes.rs` | Your yes to a one-way step (a push, a release, a delete) by an item's holder, noted on its item as a call of yours with no Undo (#1563) |
 | `lead/run.rs` | The lead: which session it is, how a message reaches it, what it's told before each message, new items to route |
 | `away/away.rs` | Away mode: the lead decides by your rules while you're away and asks you nothing; it ends by itself |
 | `away/away_log.rs` | What happened in each past Away stretch (items moved, the lead's calls, held steps), for the Away tab |
@@ -156,7 +157,7 @@ key time (`desk/view.js`), then the Desk's clicks and keys (`desk/act.js`).
 | `desk/away.js` | Away (#361): its rules, the Away switch and card, what still needs you, paused sessions, the Away sheet and its save, and its own click, input and key listeners. |
 | `desk/sessions.js` | The sessions on the left: session state, size and cache, rows, the lead's bar, the head strip and Delete, the Desk switcher, Add to / Remove from Desk. |
 | `desk/page.js` | The chat card and its pages: Decisions and steps tables, the lead's chat, a session's chat, the reader, What the lead moved (the Dispatcher Actions tab, loaded as you scroll), the one page pattern (`deskPage`) and its panel, and an item page's parts (done when, mocks and picks, checks, its ask and your answer, buttons, build log, decisions, what it waits on). |
-| `desk/decisions.js` | The Decisions list (#1559): each call's High / Medium / Low risk tag (worked out from its item and the items built on it), the Sort switch (Newest first · Riskiest first, kept), the "After it:" line, and Undo's preview of what it would change, then Undo it. |
+| `desk/decisions.js` | The Decisions list (#1559): each call's High / Medium / Low risk tag (#1563: by what going back on it costs, from its words, a step you allowed that can't be undone, and the items built on it; with why in a few words), the Sort switch (Newest first · Riskiest first, kept), the "After it:" line, and Undo's preview of what it would change, then Undo it. |
 | `desk/thread.js` | An item's Thread (`deskThread`, live turn, taken, turn links, the hook fold), its page (`deskItemPane`, meta, NOW), a holder's page, a crew member's page. |
 | `desk/view.js` | The boxes that send (`deskBoxKey`, `deskBox`), an item's foot, the right card, the lead's NOW and ask, `deskView`, following the thread, focus and scroll after a draw (`deskSettle`). |
 | `desk/act.js` | Acting: open (`deskShow`, `deskOpenItem`), find (`deskFindHere`), send (`deskSendBox`), send back, item actions (`deskAct`), undo, its clicks (`deskClicks`), keys, and the document listeners. |

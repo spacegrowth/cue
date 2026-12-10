@@ -458,7 +458,8 @@ test("Decisions: only judgment calls, what, why and who; Undo shows what it woul
   await expect(page.locator(".dk-right")).not.toContainText("Gave it to web-lead after Search");
   await expect(decs.first().locator(".dk-age")).toHaveText("3m ago");
   // A row (#1559): its risk tag, what was decided with why · who under it and "After it:", when, Undo (a word).
-  expect(await decs.first().evaluate((el) => [...el.children].map((x) => x.className))).toEqual(["dk-risk md", "dk-dbody", "dk-age", "dk-lu"]);
+  // Its item is at work with nothing built on it: one small change puts it back, so Low (#1563).
+  expect(await decs.first().evaluate((el) => [...el.children].map((x) => x.className))).toEqual(["dk-risk lo", "dk-dbody", "dk-age", "dk-lu"]);
   await expect(decs.first().locator(".dk-w")).toHaveText("Hosted sessions don't read the settings file at start. · host-lead");
   await expect(decs.first().locator(".dk-af")).toHaveText("After it:#d5 still at work, nothing landed");
   const undo = decs.first().locator('[data-desk-undo-pv="c1"]');
@@ -489,29 +490,49 @@ test("Decisions (#1559): High / Medium / Low tags, Riskiest first kept, After it
     d.decisions.push({ project: "cue", id: "c7", item_id: "d7", call: true, undo: "can", by: "web", sid: "web", text: "The count shows as a tint", at: at - 600 });
     d.decisions.push({ project: "cue", id: "c8", item_id: "d3", call: true, undo: "can", by: "web", sid: "web", text: "Search sits in the middle", at: at + 30 });
     d.decisions.push({ project: "cue", id: "c9", call: true, minor: true, undo: "can", by: "web-lead", sid: "lead", text: "Sent it to the warm session", at: at + 60 });
+    // #1563: a done-when change filed as housekeeping, a call on what goes out with a pull request, a push you allowed.
+    d.decisions.push({ project: "cue", id: "c10", item_id: "d3", call: true, minor: true, undo: "can", by: "web-lead", sid: "lead", text: "Changed #d3's done when on your word “in the middle”: now “Search sits in the middle”, was “Search sits at the left”", at: at - 700 });
+    d.decisions.push({ project: "cue", id: "c11", item_id: "d5", call: true, undo: "can", by: "host-lead", sid: "host", text: "The pull request's text keeps the item's Done when line", why: "it is checked for private words like the rest", at: at - 800 });
+    d.decisions.push({ project: "cue", id: "c12", item_id: "d5", call: true, undo: "one_way", by: "You", sid: "", text: "Allowed: git push origin main", why: "Pushing to main: it can't be undone", at: at - 900 });
   });
   await page.evaluate(() => { try { localStorage.removeItem("cue.desk.decSort"); } catch {} });
   await openDesk(page);
   await page.locator('[data-desk-tab="decisions"]').click();
   const right = page.locator(".dk-right"), decs = right.locator(".dk-dec");
-  // Newest first; c7's item is checked, yet later work landed on it: it stays in view, High. d4 waits on d3.
-  await expect(decs.locator(".dk-d")).toHaveText(["Search sits in the middle", "An environment setting, not a settings file", "Focus comes back through the box's own focus step, not a timer", "The count shows as a tint"]);
-  await expect(decs.locator(".dk-risk")).toHaveText(["Medium", "Medium", "Medium", "High"]);
+  // Newest first. Risk is what going back costs (#1563), not whether the item landed: calls on items at work with
+  // nothing built on them are Low (d4 only waits on d3); c7's item is checked, yet later work landed on it: Medium,
+  // in view; the done-when change is Medium and in view though it's housekeeping; words on what goes out with a
+  // pull request, and a push you allowed, are High.
+  await expect(decs.locator(".dk-d")).toHaveText(["Search sits in the middle", "An environment setting, not a settings file", "Focus comes back through the box's own focus step, not a timer", "The count shows as a tint",
+    "Changed #d3's done when on your word “in the middle”: now “Search sits in the middle”, was “Search sits at the left”", "The pull request's text keeps the item's Done when line", "Allowed: git push origin main"]);
+  await expect(decs.locator(".dk-risk")).toHaveText(["Low", "Low", "Low", "Medium", "Medium", "High", "High"]);
   await expect(decs.nth(0).locator(".dk-af")).toHaveText("After it:#d3 still at work, nothing landed→ #d4 waits on it");
   await expect(decs.nth(3).locator(".dk-af")).toHaveText("After it:#d7 landed and checked→ #d2 built on it");
-  // Housekeeping is Low, behind Show all.
+  // Why it's High or Medium, in a few words; a Low row says none.
+  await expect(decs.nth(0).locator(".dk-rw")).toHaveCount(0);
+  await expect(decs.nth(3).locator(".dk-rw")).toHaveText("Medium: 1 item is built on it");
+  await expect(decs.nth(4).locator(".dk-rw")).toHaveText("Medium: It changes what the item is");
+  await expect(decs.nth(5).locator(".dk-rw")).toHaveText("High: About a step that can't be taken back");
+  // A step you allowed that can't be taken back: no Undo, no tick.
+  await expect(decs.nth(6).locator(".dk-lu")).toHaveText("Can't be undone");
+  await expect(decs.nth(6).locator("[data-desk-undo-pv], .dk-tick")).toHaveCount(0);
+  // Undo on a High call about what goes out: it says what can't come back.
+  await decs.nth(5).locator('[data-desk-undo-pv="c11"]').click();
+  await expect(right.locator(".dk-uv li").nth(1)).toHaveText("!What has already gone out stays out: Undo changes what happens from now on.");
+  await right.locator(".dk-uv").getByRole("button", { name: "Not now" }).click();
+  // Housekeeping with nothing costly about it is Low, behind Show all.
   await right.locator(".dk-showall").click();
   await expect(right.locator('.dk-dec:has-text("Sent it to the warm session") .dk-risk')).toHaveText("Low");
   // Riskiest first: High, then Medium, then Low, newest first inside each; kept when the list is drawn again.
   await right.locator('[data-desk-dec-sort="risk"]').click();
   await expect(right.locator('[data-desk-dec-sort="risk"]')).toHaveAttribute("aria-pressed", "true");
-  await expect(decs.locator(".dk-risk")).toHaveText(["High", "Medium", "Medium", "Medium", "Low"]);
+  await expect(decs.locator(".dk-risk")).toHaveText(["High", "High", "Medium", "Medium", "Low", "Low", "Low", "Low"]);
   await right.locator('.dk-tab[data-desk-tab="moves"]').click();
   await right.locator('.dk-tab[data-desk-tab="decisions"]').click();
-  await expect(decs.first().locator(".dk-d")).toHaveText("The count shows as a tint");
+  await expect(decs.first().locator(".dk-d")).toHaveText("The pull request's text keeps the item's Done when line");
   expect(await page.evaluate(() => localStorage.getItem("cue.desk.decSort"))).toBe("risk");
-  // Undo on the High one: what goes back, the item built on it, then your answer and Undo it.
-  await decs.first().locator('[data-desk-undo-pv="c7"]').click();
+  // Undo on the one with work built on it: what goes back, the item built on it, then your answer and Undo it.
+  await decs.nth(2).locator('[data-desk-undo-pv="c7"]').click();
   const pv = right.locator(".dk-uv");
   await expect(pv.locator("li")).toHaveText([
     "↺It goes back: “The count shows as a tint”. #d7 has landed: web is asked to change what's in the app back.",
