@@ -125,6 +125,24 @@ fn a_loops_message_comes_with_its_files_copied_into_cues_folder() {
 }
 
 #[test]
+fn a_sessions_html_page_is_kept_with_its_message_and_opens_in_the_browser() {
+    let w = World::new();
+    let page = w.home().join("mock page.html");
+    std::fs::write(&page, "<!doctype html><title>Mock</title><p>hi</p>").unwrap();
+    let a = w.session("a");
+    a.prompt("send me the mock");
+    a.stop(&format!("Made it.\nINBOX: The mock | Open it to see.\nATTACH: {}", page.display()));
+    let msg = inbox(&w).into_iter().find(|m| m.kind == "msg").expect("its message");
+    let f = &msg.attachments[0];
+    assert_eq!((f.name.as_str(), f.kind.as_str()), ("mock page.html", "html"), "{msg:?}");
+    std::fs::remove_file(&page).unwrap();
+    // Its own copy, as Open in browser hands it over (ui/inbox/clicks.js): a page that opens in its usual app, the browser.
+    let target = crate::ipc::link_target(&f.path).expect("its copy is there");
+    assert!(matches!(crate::ipc::how_to_open(std::path::Path::new(&target)), crate::ipc::Opener::App));
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "<!doctype html><title>Mock</title><p>hi</p>");
+}
+
+#[test]
 fn a_plain_sessions_inbox_line_is_a_message_and_a_permission_you_answered_is_kept_as_done() {
     let w = World::new();
     let a = w.session("a");
