@@ -35,7 +35,8 @@ Run in this order. The first one that fails stops the release, and its log is in
    `docs/dev/inventory.md` and `docs/dev/lock-graph.dot`. A stale one is left regenerated in the tree to commit.
 5. **swift helpers:** cue-listen (`swiftc`), and cue-speak and cue-voice (`swift build`), each built into a new
    scratch folder, so a half-purged build cache can't hide a broken build.
-6. **unit, ui, e2e tests:** `tests/run.sh unit`, `ui`, `e2e`, one gate each.
+6. **node packages, then unit, ui, e2e tests:** `npm ci` first, since a fresh clone has no `node_modules` and the
+   window's check needs Playwright from it; then `tests/run.sh unit`, `ui`, `e2e`, one gate each.
 7. **desk e2e:** `tests/run.sh desk-e2e`, the Desk's bugs on a Linux machine in Docker (docs/dev/desk-e2e.md): any bug
    that fails, or no Docker, stops the release.
 8. **other machine (last night):** the Desk's end-to-end rig on a real Linux machine isn't run at release time.
@@ -100,7 +101,7 @@ An example (the timings left out):
   dry run: Cue 0.1.90 (beta) would be built now; nothing built, nothing published
     Cue 0.1.90 (beta), 2026-11-08 09:12 PST
     commit: …
-    gates passed: clean tree, xtask check, inventory current, swift helpers, unit tests, ui tests, e2e tests, desk e2e, other machine (last night), soak 10 min
+    gates passed: clean tree, xtask check, inventory current, swift helpers, node packages, unit tests, ui tests, e2e tests, desk e2e, other machine (last night), soak 10 min
     …
 ```
 

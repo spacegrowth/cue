@@ -138,8 +138,8 @@ make_stubs
 
 start "a dry run with every gate green stops before building"
 release 0.2.0 "Notes." --beta --dry-run
-passed; says "dry run: Cue 0.2.0 (beta) would be built now"; says "gates passed: clean tree, private words, xtask check, inventory current, swift helpers, unit tests, ui tests, e2e tests, desk e2e, other machine (last night), soak 10 min"
-called "tests/run.sh unit"; called "tests/run.sh ui"; called "tests/run.sh e2e"; called "tests/run.sh desk-e2e"; called "tests/run.sh soak 10"; called "swift build -c release"
+passed; says "dry run: Cue 0.2.0 (beta) would be built now"; says "gates passed: clean tree, private words, xtask check, inventory current, swift helpers, node packages, unit tests, ui tests, e2e tests, desk e2e, other machine (last night), soak 10 min"
+called "npm ci --no-audit --no-fund"; called "tests/run.sh unit"; called "tests/run.sh ui"; called "tests/run.sh e2e"; called "tests/run.sh desk-e2e"; called "tests/run.sh soak 10"; called "swift build -c release"
 not_called "security"; not_called "gh release create"
 [ -z "$(cd "$REPO" && git status --porcelain)" ] || fail "the dry run changed the tree (a version bumped?)"
 done_case

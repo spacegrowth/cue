@@ -287,10 +287,12 @@ def test_sessions_and_finished_turns_survive_restart():
 
 
 def test_nothing_is_typed_into_a_session_while_it_waits_on_a_decision():
-    """Its terminal is showing a permission prompt: a message must wait, not answer the prompt."""
+    """Its terminal is showing a permission prompt: a message must wait, not answer the prompt. Since #1582 it waits
+    in Cue and goes when the turn ends (the World test typing::a_message_while_it_waits_on_a_permission_is_kept_till_its_turn_ends
+    proves it is typed then, and never into the prompt); the prompt still gets your own answer."""
     proc, it = ask_and_get(payload(tool_input={"command": "echo hold"}))
     r = call({"type": "send_to", "session_id": SID, "text": "y"})
-    assert r["ok"] is False and "answer that" in r["detail"], r
+    assert r["ok"] is True and r["detail"] == "kept in Cue: it goes when this turn ends", r
     call({"type": "respond", "id": it["id"], "decision": {"behavior": "allow"}})
     assert finish(proc) == {"behavior": "allow"}
 

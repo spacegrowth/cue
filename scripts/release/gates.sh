@@ -93,6 +93,9 @@ run_gates() {
   run_gate "xtask check" gate_xtask_check
   run_gate "inventory current" gate_inventory_current
   run_gate "swift helpers" gate_swift_helpers
+  # The window's check runs on Playwright from node_modules, which a fresh clone (a release's usual folder) hasn't got:
+  # 0.1.98's first try failed seven unit tests on that alone.
+  run_gate "node packages" npm ci --no-audit --no-fund
   run_gate "unit tests" tests/run.sh unit
   run_gate "ui tests" tests/run.sh ui
   run_gate "e2e tests" tests/run.sh e2e
