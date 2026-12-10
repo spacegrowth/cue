@@ -529,8 +529,9 @@ impl Hub {
         if rev(&t.repo, &format!("{base}^{{tree}}")).as_deref() == Some(work.as_str()) {
             return self.land_nothing(id, &t);
         }
-        // Files its holder changed in the main folder, not in its copy, are never left behind unsaid (#653).
-        if let Some(landed) = self.land_main_left(id, &it, &t) {
+        // Files its holder changed in the main folder, not in its copy, are never left behind unsaid (#653). On the
+        // remote's main already (merged there by its session, #1581): main here moved to it, nothing squashed.
+        if let Some(landed) = self.land_main_left(id, &it, &t).or_else(|| self.land_already_there(id, &it, &t, &onto, &base, &work)) {
             return landed;
         }
         if fin.step == "commit" {

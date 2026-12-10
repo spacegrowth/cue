@@ -13,7 +13,8 @@
 //! - The landing line doesn't run the Desk's check on it (land_check.rs): GitHub tests it before it merges. The check at
 //!   DONE (code_first.rs) and the private-words check still run here.
 //! - Merged, it's done at once (`queue_merged`): to check, with no step after landing and no install on this Mac, never
-//!   waiting for this Mac's main folder. That folder is brought up to the merge when it can be, as a courtesy.
+//!   waiting for this Mac's main folder. That folder is brought up to the merge when it can be: if not at once, tried
+//!   again each minute, and the Desk's lead told at the fifth try what's in the way (catch_up.rs, #1581).
 //! - Taken out of the queue (its tests on top of main failed there, or someone took it out): back to its holder, as a
 //!   failed check is (pr_checks.rs); its next DONE pushes the fix to the same pull request, which joins again.
 //!
@@ -160,9 +161,10 @@ impl Hub {
         }
         let oid = v.pointer("/mergeCommit/oid").and_then(Value::as_str).unwrap_or("").to_string();
         let base = if f.base.is_empty() { crate::desk::hub::landing::main_line::main_ref(&f.repo).unwrap_or_default() } else { f.base.clone() };
-        // No folder of the project here (an item on another machine, #1542): nothing here to bring up.
+        // No folder of the project here (an item on another machine, #1542): nothing here to bring up. Not brought
+        // up now: tried again each minute, its lead told if it still can't be (catch_up.rs, #1581).
         if !f.repo.is_empty() {
-            self.pr_bring_up(&f.repo, &base, &oid);
+            self.queue_bring_up(id, &f.repo, &base, &oid);
         }
         self.write(|st| st.desk.run.pr_looked.remove(id));
         match it.tree.clone() {

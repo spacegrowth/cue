@@ -173,7 +173,7 @@ fn push_never_and_ask_each_time_push_nothing() {
 
 /// Item in review, its pull request merged on the remote: (main checkout, project, item, the bare origin, the fake
 /// gh's folder, the merged commit).
-fn merged(w: &World) -> (PathBuf, String, String, PathBuf, PathBuf, String) {
+pub(super) fn merged(w: &World) -> (PathBuf, String, String, PathBuf, PathBuf, String) {
     let (dir, project, id, _, r) = done(w, json!({ "how": "pr" }), true, "");
     let (bare, fake) = r.unwrap();
     assert_eq!(fin(w, &project)["step"], "review");

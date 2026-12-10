@@ -216,9 +216,10 @@ src-tauri/src/desk/hub/landing/steps_queue.rs  rust desk_steps_queue desk_combos
 src-tauri/src/desk/hub/landing/other_repo.rs   rust desk_other_repo other_repo::tests
 src-tauri/src/desk/hub/landing/other_repo_tests.rs rust other_repo::tests
 src-tauri/src/desk/hub/landing/own_work.rs     rust desk_own_work
-src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr desk_push_passed desk_pr_queue desk_pr_trouble desk_remote_pr
+src-tauri/src/desk/hub/landing/pr.rs           rust desk_pr desk_push_passed desk_pr_queue desk_pr_trouble desk_remote_pr desk_main_same
 src-tauri/src/desk/hub/landing/pr_line.rs      rust desk_pr desk_pr_trouble desk_branch desk_pr_queue
-src-tauri/src/desk/hub/landing/pr_queue.rs     rust desk_pr_queue desk_pr desk_pr_trouble desk_remote_pr
+src-tauri/src/desk/hub/landing/pr_queue.rs     rust desk_pr_queue desk_pr desk_pr_trouble desk_remote_pr desk_main_same
+src-tauri/src/desk/hub/landing/catch_up.rs     rust desk_main_same desk_pr desk_pr_queue desk_lands desk_land
 src-tauri/src/desk/hub/landing/item_branch.rs  rust desk_lands desk_push_passed desk_pr @copies
 src-tauri/src/desk/hub/landing/trees_testing.rs rust @copies
 src-tauri/src/desk/hub/landing/try_first.rs    rust desk_check_first desk_combos desk_try_matrix desk_try_preview

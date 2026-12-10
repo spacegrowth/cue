@@ -714,11 +714,11 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/inventory.rs::with_files` | remove_file | 2 |
 | `desk/hub/landing/inventory.rs::with_files` | write | 1 |
 | `desk/hub/landing/inventory.rs::write_back` | write | 1 |
-| `desk/hub/landing/land_keep.rs::fast_forward_keeping_edits` | Path::exists | 1 |
-| `desk/hub/landing/land_keep.rs::fast_forward_keeping_edits` | remove_file | 1 |
 | `desk/hub/landing/land_keep.rs::merge` | create_dir_all | 1 |
 | `desk/hub/landing/land_keep.rs::merge` | remove_dir_all | 1 |
 | `desk/hub/landing/land_keep.rs::merge` | write | 3 |
+| `desk/hub/landing/land_keep.rs::move_keeping` | Path::exists | 1 |
+| `desk/hub/landing/land_keep.rs::move_keeping` | remove_file | 1 |
 | `desk/hub/landing/land_keep.rs::no_link` | Path::is_symlink | 1 |
 | `desk/hub/landing/land_keep.rs::no_link` | canonicalize | 2 |
 | `desk/hub/landing/land_keep.rs::no_link` | symlink_metadata | 1 |

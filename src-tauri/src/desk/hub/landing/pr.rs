@@ -111,6 +111,8 @@ impl Hub {
             let review: Vec<String> = st.desk.items.iter().filter(|i| in_review(i)).map(|i| i.id.clone()).collect();
             st.desk.run.pr_looked.retain(|id, _| review.contains(id));
             st.desk.run.pr_misses.retain(|id, _| review.contains(id));
+            let queued: Vec<String> = st.desk.run.queue_behind.keys().cloned().collect();
+            st.desk.run.behind.retain(|id, _| review.contains(id) || queued.contains(id));
             let ids: Vec<String> = review.into_iter().filter(|id| st.desk.run.pr_looked.get(id).is_none_or(|at| now.saturating_sub(*at) >= LOOK_EVERY_MS)).collect();
             for id in &ids {
                 st.desk.run.pr_looked.insert(id.clone(), now);
@@ -120,6 +122,7 @@ impl Hub {
         for id in due {
             self.desk_pr_look(&id);
         }
+        self.queue_behind_tick();
     }
 
     /// Item `id`'s pull request read now: merged and on main, landed; closed, back to its holder; open, as it was.
@@ -148,31 +151,7 @@ impl Hub {
         match v["state"].as_str().unwrap_or("") {
             // Through GitHub's merge queue (#1541), or no folder here (on another machine, #1542): done at the merge.
             "MERGED" if (!f.queue.is_empty() || t.repo.is_empty()) && !t.in_place => self.queue_merged(&it, &f, &v),
-            "MERGED" => {
-                // Its session mid-turn in its copy (#1369): finished once that turn ends, its copy never taken mid-edit.
-                if !t.path.is_empty() && self.desk_copy_in_use(id) {
-                    return self.pr_wait(id, crate::desk::hub::landing::trees::AT_WORK);
-                }
-                let oid = v.pointer("/mergeCommit/oid").and_then(Value::as_str).unwrap_or("").to_string();
-                let base = if f.base.is_empty() { main_ref(&t.repo).unwrap_or_default() } else { f.base.clone() };
-                // On a branch in the project's own folder (#1540): the folder back on its main line (pr_line.rs).
-                if t.in_place && !oid.is_empty() {
-                    return self.pr_merged_in_place(id, &t, &base, &oid);
-                }
-                match self.bring_onto_main(&t.repo, &base, &oid) {
-                    Ok(()) => {}
-                    Err(Onto::Wait(why)) => return self.pr_wait(id, &why),
-                    Err(Onto::Unseen) => return self.pr_unseen(id, f.wait_from),
-                }
-                self.write(|st| st.desk.run.pr_looked.remove(id));
-                let short = git("", &t.repo, &[], &["rev-parse", "--short", &oid]).map(|s| s.trim().to_string()).unwrap_or_default();
-                if t.path.is_empty() {
-                    self.save_made(id, &[(t.repo.clone(), short)]);
-                    self.finish_after(id, std::slice::from_ref(&t.repo));
-                } else {
-                    self.finish_landed(id, &t, &short);
-                }
-            }
+            "MERGED" => self.pr_merged(id, &f, &t, &v),
             "CLOSED" => {
                 self.write(|st| st.desk.run.pr_looked.remove(id));
                 self.finish_failed(&it, PR_CLOSED, "pr_closed", "");
@@ -181,6 +160,41 @@ impl Hub {
             _ if self.pr_trouble(&it, &f, &t, &v) => {}
             _ if !f.queue.is_empty() => self.queue_look(&it, &f),
             _ => self.pr_wait(id, ""),
+        }
+    }
+
+    /// Item `id`'s pull request merged (`v`, gh's view of it; `f` its finishing, `t` its copy): landed once its merge
+    /// is on main here, else in review saying why.
+    fn pr_merged(&self, id: &str, f: &crate::desk::Finish, t: &ItemTree, v: &Value) {
+        // Its session mid-turn in its copy (#1369): finished once that turn ends, its copy never taken mid-edit.
+        if !t.path.is_empty() && self.desk_copy_in_use(id) {
+            return self.pr_wait(id, crate::desk::hub::landing::trees::AT_WORK);
+        }
+        let oid = v.pointer("/mergeCommit/oid").and_then(Value::as_str).unwrap_or("").to_string();
+        let base = if f.base.is_empty() { main_ref(&t.repo).unwrap_or_default() } else { f.base.clone() };
+        // On a branch in the project's own folder (#1540): the folder back on its main line (pr_line.rs).
+        if t.in_place && !oid.is_empty() {
+            return self.pr_merged_in_place(id, t, &base, &oid);
+        }
+        match self.bring_onto_main(&t.repo, &base, &oid) {
+            Ok(()) => {}
+            // Tried each minute; its lead told at the fifth what's in the way (catch_up.rs, #1581).
+            Err(Onto::Wait(why)) => {
+                self.pr_wait(id, &why);
+                return self.main_behind(id, &t.repo, &base, &why);
+            }
+            Err(Onto::Unseen) => return self.pr_unseen(id, f.wait_from),
+        }
+        self.write(|st| {
+            st.desk.run.pr_looked.remove(id);
+            st.desk.run.behind.remove(id);
+        });
+        let short = git("", &t.repo, &[], &["rev-parse", "--short", &oid]).map(|s| s.trim().to_string()).unwrap_or_default();
+        if t.path.is_empty() {
+            self.save_made(id, &[(t.repo.clone(), short)]);
+            self.finish_after(id, std::slice::from_ref(&t.repo));
+        } else {
+            self.finish_landed(id, t, &short);
         }
     }
 
@@ -206,9 +220,13 @@ impl Hub {
         self.pr_wait(id, "Merged; waiting to see it on main");
     }
 
-    /// `bring_onto_main` tried once, never waited on (GitHub's merge queue, pr_queue.rs): whether `base` here has `oid`.
-    pub(crate) fn pr_bring_up(&self, repo: &str, base: &str, oid: &str) -> bool {
-        self.bring_onto_main(repo, base, oid).is_ok()
+    /// `bring_onto_main` tried once, never waited on (GitHub's merge queue, pr_queue.rs): `base` here has `oid`, or
+    /// why not.
+    pub(crate) fn pr_bring_up(&self, repo: &str, base: &str, oid: &str) -> Result<(), String> {
+        self.bring_onto_main(repo, base, oid).map_err(|e| match e {
+            Onto::Wait(why) => why,
+            Onto::Unseen => format!("its merge isn't on {base} on the remote yet"),
+        })
     }
 
     /// Commit `oid` (a merged pull request's) on `base` in `repo`: there already, or on the remote's (fetched now)
@@ -237,8 +255,12 @@ impl Hub {
         // when it's only behind it and no folder has it open; else left as it is, the merge being on the remote.
         if on != base && !on.is_empty() && main_ref(repo).as_deref() != Some(base) && crate::desk::hub::landing::item_branch::open_in(repo, base).is_none() {
             if let Some(ours) = git("", repo, &[], &["rev-parse", "-q", "--verify", &local]).map(|s| s.trim().to_string()).filter(|o| !o.is_empty()) {
-                if matches!(crate::safe_git::run("", repo, &[], &["merge-base", "--is-ancestor", &ours, oid]), Ok((_, 0))) {
+                use crate::desk::hub::landing::catch_up::{extras_on, is_ancestor};
+                if is_ancestor(repo, &ours, oid) {
                     let _ = git("", repo, &[], &["update-ref", "-m", "desk: pull request merged", &local, oid, &ours]);
+                } else if extras_on(repo, &theirs, &ours) {
+                    // Its own commits all on the remote already (#1581): to the remote's, as nothing is lost.
+                    let _ = git("", repo, &[], &["update-ref", "-m", "desk: pull request merged", &local, &theirs, &ours]);
                 }
             }
             return Ok(());
@@ -253,7 +275,8 @@ impl Hub {
         let Some(main) = git("", repo, &[], &["rev-parse", &local]).map(|s| s.trim().to_string()) else {
             return Err(Onto::Wait(format!("{waiting}: Cue can't read {base}")));
         };
-        crate::desk::hub::landing::land_keep::fast_forward_keeping_edits(repo, &main, oid).map_err(|e| Onto::Wait(because(format!("{waiting}: git wouldn't move {base} in the main checkout"), &e)))
+        // Commits of main's own that the remote has already don't hold it back (#1581): main goes to the remote's.
+        crate::desk::hub::landing::catch_up::move_onto(repo, &main, oid, &theirs).map_err(|e| Onto::Wait(because(format!("{waiting}: git wouldn't move {base} in the main checkout"), &e)))
     }
 
     /// Item `id` landed on `top`'s main line: pushed there now when its project pushes at `when` ("after": as soon as

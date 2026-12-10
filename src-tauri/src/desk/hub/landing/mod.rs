@@ -29,6 +29,7 @@ pub(crate) mod own_work;
 pub(crate) mod diff;
 pub(crate) mod git;
 pub(crate) mod land_keep;
+pub(crate) mod catch_up;
 pub(crate) mod named_copy;
 pub(crate) mod item_branch;
 pub(crate) mod other_repo;

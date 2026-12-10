@@ -20,6 +20,18 @@ struct Kept {
 /// While an item works on its own branch in `repo` (desk/hub/landing/in_place.rs), the main line isn't checked out
 /// there: only its ref moves, compare-and-swap, and no file is touched.
 pub(crate) fn fast_forward_keeping_edits(repo: &str, main: &str, squash: &str) -> Result<(), String> {
+    move_keeping(repo, main, squash, &["merge", "--ff-only", "-q", squash])
+}
+
+/// `fast_forward_keeping_edits`, to `to` that isn't ahead of `main` (#1581): main's commits beyond it are on the
+/// remote already (catch_up.rs), so the branch goes back to what the remote has, with `git reset --keep`, never
+/// `--hard`: the checkout's edits stay as a fast-forward keeps them.
+pub(crate) fn move_keeping_edits(repo: &str, main: &str, to: &str) -> Result<(), String> {
+    move_keeping(repo, main, to, &["reset", "--keep", "-q", to])
+}
+
+/// The branch checked out in `repo` moved from `main` to `squash` by git's `step`, the checkout's edits kept.
+fn move_keeping(repo: &str, main: &str, squash: &str, step: &[&str]) -> Result<(), String> {
     if let Some((_, line)) = crate::desk::hub::landing::in_place::on_item_branch(repo) {
         return crate::desk::hub::landing::in_place::move_main(repo, &line, main, squash);
     }
@@ -30,7 +42,7 @@ pub(crate) fn fast_forward_keeping_edits(repo: &str, main: &str, squash: &str) -
     let changed: Vec<&str> = changed.split('\0').filter(|p| !p.is_empty()).collect();
     let (kept, in_the_way) = edits_in_the_way(repo, &filters, &extra, main, squash, &changed)?;
     if kept.is_empty() && in_the_way.is_empty() {
-        return safe_git::run_said("", repo, &filters, &[], &["merge", "--ff-only", "-q", squash]).map(|_| ());
+        return safe_git::run_said("", repo, &filters, &[], step).map(|_| ());
     }
     // Each file as the main line has it (its edits held here), so git moves it with the rest; then the edits back,
     // merged. A file written meanwhile isn't held: it waits for the next try.
@@ -64,7 +76,7 @@ pub(crate) fn fast_forward_keeping_edits(repo: &str, main: &str, squash: &str) -
     for p in &in_the_way {
         let _ = std::fs::remove_file(path_of(p));
     }
-    if let Err(why) = safe_git::run_said("", repo, &filters, &[], &["merge", "--ff-only", "-q", squash]) {
+    if let Err(why) = safe_git::run_said("", repo, &filters, &[], step) {
         put_back(kept.len());
         if let Some(t) = in_the_way.iter().find(|p| !path_of(p).exists()) {
             let _ = blob(repo, &filters, squash, t).map(|b| write(t, &b));

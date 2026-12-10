@@ -53,6 +53,7 @@ pub(super) fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec
         out.push_str(&if why.is_empty() { " | RESUME it when it should go on".to_string() } else { format!(" | paused: {why}") });
     }
     item_wait(st, it, &mut out);
+    out.push_str(&main_behind_words(st, it));
     item_question(st, it, full, &mut out);
     if full {
         item_details(it, &mut out);
@@ -164,6 +165,19 @@ fn item_wait(st: &Store, it: &DeskItem, out: &mut String) {
         // At work without a copy (#566): in line for the next free one.
         out.push_str(&format!(" | at work where its holder is, in line for the next free copy of its repository ({}); COPY FIRST puts it first in that line", it.tree_wait_repo));
     }
+}
+
+/// Item `it` merged on GitHub but not on this Mac's main yet (#1581, landing/catch_up.rs): in review saying why, or
+/// done through the merge queue with main here behind it. "" otherwise.
+pub(super) fn main_behind_words(st: &Store, it: &DeskItem) -> String {
+    let wait = it.finish.as_ref().filter(|f| it.state == "finishing" && f.step == "review").map(|f| f.wait.as_str()).unwrap_or("");
+    if wait.starts_with("Merged; waiting to bring it onto") {
+        return format!(" | its pull request is merged, but this Mac's main can't come up to it yet ({wait}); Cue tries each minute and tells you what's in the way if it still can't");
+    }
+    if st.desk.run.queue_behind.contains_key(&it.id) {
+        return " | merged by GitHub's merge queue, but this Mac's main isn't up to it yet; Cue tries each minute".into();
+    }
+    String::new()
 }
 
 /// Item `it`'s short line, on (#818): only what the lead acts on without asking (SEE: for an item missing a line, a

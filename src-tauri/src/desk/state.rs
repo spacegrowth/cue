@@ -99,6 +99,12 @@ pub struct DeskRun {
     pub pr_looked: HashMap<String, u64>,
     /// Reads of each item's pull request that failed in a row: it says so only from the third. Not saved.
     pub pr_misses: HashMap<String, u32>,
+    /// Tries in a row each merged item failed to come onto this Mac's main (desk/hub/landing/catch_up.rs, #1581): its
+    /// lead is told at the fifth. Not saved.
+    pub behind: HashMap<String, u32>,
+    /// Items done through GitHub's merge queue whose merge isn't on this Mac's main yet: (repository, branch, merge,
+    /// when last tried), tried again each minute (catch_up.rs). Not saved.
+    pub queue_behind: HashMap<String, (String, String, String, u64)>,
     /// Finishing items whose commit is being made now, and "tick" while the finishing tick runs: one run of each at a
     /// time (desk/hub/landing/finish.rs). Not saved.
     pub finish_claims: HashSet<String>,
