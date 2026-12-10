@@ -131,6 +131,14 @@ function deskCMate(project, sid, t, o) {
   const line = t.step || t.what || "";
   return `<button class="dkn-cr${on ? " on" : ""}" data-desk-crew="${esc(key)}" data-lead="${esc(sid)}" aria-label="${esc(t.name)}"><span class="dkn-n"><i class="dkn-d ${ask ? "ask" : busy ? "work" : "idle"}" aria-hidden="true"></i>${DESK_C_CREW}<span class="dkn-nm">${esc(t.name)}</span><span class="dkn-st">${word}</span></span>${line ? `<span class="dkn-s">${esc(line)}</span>` : ""}</button>`;
 }
+/** The machines the sessions column shows (#1606): This Mac, the Desk's machines as Desk settings has them now (only
+ *  ones Cue still has), and any other machine one of `sessions` (the lead and the ones shown) is on. Read from what's
+ *  picked, not from every session the Desk ever ran, so adding or removing a machine shows at once, and an old or
+ *  closed session somewhere doesn't keep a machine counted. */
+function deskCMachines(d, sessions) {
+  const picked = d?.machines?.picked || [];
+  return [...new Set(["", ...picked, ...sessions.map((s) => s.machine || "")])];
+}
 /** The Desk's sessions at the left, on the green: its name and how many work on how many machines; the lead pinned on top, a thin line under
  *  it; then Working, every session at work on any machine with where it runs, and Idle, a heading per machine ("THIS
  *  MAC · 3 of 4 busy") over its idle sessions, one line each (#1017); each with its crew in play. A click
@@ -149,7 +157,7 @@ function deskCSessions(project) {
   const shown = mine.filter((s) => !cold.includes(s));
   // The head's count is Items' Working's, from the same list (#1444): they can't disagree.
   const working = deskAtWorkItems(d).length;
-  const machines = [...new Set(all.map((s) => s.machine || ""))];
+  const machines = deskCMachines(d, [leadS, ...shown].filter(Boolean));
   const lit = (sid) => ((o?.kind === "chat" || o?.kind === "holder") && o.sid === sid) || (o?.kind === "item" && deskHolderSid(deskItem(project, o.id)) === sid);
   // The lead (#878): its name, Lead at the right end, how it stands on a small line under; lit while its chat is what's in the middle.
   let lead = "";
@@ -177,7 +185,7 @@ function deskCSessions(project) {
   const atWork = shown.filter(busy), idle = shown.filter((s) => !busy(s)).sort((a, b) => (b.since_ms || 0) - (a.since_ms || 0));
   const onMachines = new Set(atWork.map((s) => s.machine || "")).size;
   const workGroup = atWork.length ? `<div class="dkn-mg dkn-sg"><b>WORKING</b><span>· ${atWork.length}${onMachines > 1 ? ` on ${onMachines} machines` : ""}</span></div>${atWork.map((s) => row(s, { where: true })).join("")}` : "";
-  const idleGroup = `<div class="dkn-mg dkn-sg"><b>IDLE</b><span>· ${idle.length}</span></div>` + machines.filter((m) => shown.some((s) => (s.machine || "") === m) || !m).map((m) => {
+  const idleGroup = `<div class="dkn-mg dkn-sg"><b>IDLE</b><span>· ${idle.length}</span></div>` + machines.map((m) => {
     const list = idle.filter((s) => (s.machine || "") === m);
     const of = atOnce(m), n = atWork.filter((s) => (s.machine || "") === m).length;
     const head = `<div class="dkn-mg dkn-msub">${deskCMachIcon(m)}<b>${esc(m ? machShort(m).toUpperCase() : "THIS MAC")}</b><span>· ${of ? `${n} of ${of} busy` : `${n} busy`}</span></div>`;

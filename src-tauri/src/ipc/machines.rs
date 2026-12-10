@@ -9,21 +9,25 @@ pub(crate) async fn machines_list() -> Result<Vec<machines::Machine>, String> {
     blocking(machines::list).await
 }
 
+/// Adding, renaming or removing a machine changes what each Desk shows of its machines (its settings, the machines
+/// at the top of its sessions column, #1606): the window is drawn again with them.
 #[tauri::command]
-pub(crate) async fn machine_add(host: String, name: String, label: Option<String>, folder: Option<String>, trust: Option<bool>) -> Result<machines::Machine, String> {
-    blocking(move || {
+pub(crate) async fn machine_add(hub: tauri::State<'_, std::sync::Arc<crate::hub::Hub>>, host: String, name: String, label: Option<String>, folder: Option<String>, trust: Option<bool>) -> Result<machines::Machine, String> {
+    let m = blocking(move || {
         let m = machines::settings::add_with(&host, &name, &machines::settings::Changes { label, host: None, folder, trust })?;
         machines::hooks::watch(&m);
-        Ok(m)
+        Ok::<_, String>(m)
     })
-    .await?
+    .await??;
+    hub.changed();
+    Ok(m)
 }
 
 /// The Machines window: a machine's name, address, folder or trust changed (each saved as you leave it). A new
 /// address is watched afresh.
 #[tauri::command]
-pub(crate) async fn machine_set(name: String, changes: machines::settings::Changes) -> Result<machines::Machine, String> {
-    blocking(move || {
+pub(crate) async fn machine_set(hub: tauri::State<'_, std::sync::Arc<crate::hub::Hub>>, name: String, changes: machines::settings::Changes) -> Result<machines::Machine, String> {
+    let m = blocking(move || {
         let was = machines::get(&name).ok_or("that machine isn't added")?;
         let m = machines::settings::update(&name, &changes)?;
         if m.host != was.host {
@@ -31,23 +35,29 @@ pub(crate) async fn machine_set(name: String, changes: machines::settings::Chang
             machines::forget(&was.host);
             machines::hooks::watch(&m);
         }
-        Ok(m)
+        Ok::<_, String>(m)
     })
-    .await?
+    .await??;
+    hub.changed();
+    Ok(m)
 }
 
 #[tauri::command]
-pub(crate) async fn machine_rename(name: String, label: String) -> Result<machines::Machine, String> {
-    blocking(move || machines::rename(&name, &label)).await?
+pub(crate) async fn machine_rename(hub: tauri::State<'_, std::sync::Arc<crate::hub::Hub>>, name: String, label: String) -> Result<machines::Machine, String> {
+    let m = blocking(move || machines::rename(&name, &label)).await??;
+    hub.changed();
+    Ok(m)
 }
 
 #[tauri::command]
-pub(crate) async fn machine_remove(name: String) -> Result<(), String> {
+pub(crate) async fn machine_remove(hub: tauri::State<'_, std::sync::Arc<crate::hub::Hub>>, name: String) -> Result<(), String> {
     blocking(move || {
         machines::hooks::unwatch(&name);
         machines::remove(&name)
     })
-    .await?
+    .await??;
+    hub.changed();
+    Ok(())
 }
 
 /// Set up Cue's hooks there, for the agents its check found (never installing any): what it did.
