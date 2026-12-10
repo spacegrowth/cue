@@ -98,6 +98,10 @@ pub(crate) fn under_way(st: &Store, id: &str) -> Option<String> {
         "landing" => format!("is committed and waiting to be on main ({})", f.wait),
         "queued" if f.wait == crate::desk::hub::landing::install_pick::FULL_RUN_WAIT => "is committed and waiting for the full run".to_string(),
         "queued" if f.wait == crate::desk::hub::landing::install_pick::HELD_WAIT => "is committed and its install is held: a check fails on main".to_string(),
+        // Its Desk's own steps after landing (a deploy, #1580), not the app's install.
+        "queued" if f.steps_wait => format!("is on main and waiting for its steps after landing (RUN AGAIN: #{id} runs them now)"),
+        "installing" if f.steps_wait && crate::desk::hub::landing::steps_queue::run_lost(it, now_ms()) => format!("is on main and its steps after landing stopped as Cue restarted (RUN AGAIN: #{id} runs them, CLOSE: #{id} clears it)"),
+        "installing" if f.steps_wait => "is on main and its steps after landing are running".to_string(),
         "queued" => "is committed and waiting for the next install".to_string(),
         s if installing(s) => "is being installed now".to_string(),
         _ => "is finishing".to_string(),
@@ -670,9 +674,11 @@ impl Hub {
             // Those that passed before this retry (#1127) aren't run again: it carries on from the one that failed.
             let fin = self.read(|st| st.desk.item(id).and_then(|i| i.finish.clone())).unwrap_or_default();
             let steps: Vec<String> = steps.into_iter().filter(|s| !fin.passed("after", crate::desk::lands::step_name(s), "")).collect();
-            let live = crate::desk::hub::landing::now_line::Steps::begin(self, &self.read(|st| st.desk.item(id).map(|i| i.project.clone())).unwrap_or_default(), id, "after", steps.first().map(String::as_str).unwrap_or(""));
+            let desk = self.read(|st| st.desk.item(id).map(|i| i.project.clone())).unwrap_or_default();
+            let live = crate::desk::hub::landing::now_line::Steps::begin(self, &desk, id, "after", steps.first().map(String::as_str).unwrap_or(""));
+            let caps = crate::desk::lands::caps_for(&desk);
             let ran = crate::desk::lands::run_steps_seen(top, &steps, &|s| live.at(s));
-            drop(live);
+            drop((caps, live));
             let now = now_ms();
             let upto = ran.as_ref().err().map_or(steps.len(), |e| e.at.min(steps.len()));
             let ran_failed = ran.is_err();

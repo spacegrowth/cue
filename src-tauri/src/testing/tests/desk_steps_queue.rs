@@ -36,7 +36,7 @@ impl crate::desk::Installer for Starts {
 }
 
 /// The holder's work in its copy, and its DONE.
-fn done_here(w: &World, project: &str, id: &str, h: &str) {
+pub(super) fn done_here(w: &World, project: &str, id: &str, h: &str) {
     let path = item(w, project, "Header jumps")["tree"]["path"].as_str().unwrap().to_string();
     std::fs::write(Path::new(&path).join("a.txt"), "a\n").unwrap();
     ends(w, h, &format!("Fixed.\nDONE: #{id}"));

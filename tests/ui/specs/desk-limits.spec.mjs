@@ -19,8 +19,8 @@ test("Limits shows each of the Desk's limits at today's value, and a change is s
   await cue.open("desk");
   const dlg = await openLimits(page);
   await expect(dlg.locator('.ld-side-q[data-ld-q="limits"] .ld-side-a')).toHaveText("As usual");
-  await expect(dlg.locator('[data-ld-pane="limits"] .ld-label')).toHaveText(["Free disk for a new session", "A queued item waits", "Too big for new work", "Stuck after", "All tests wait for quiet", "All tests on another machine", "Shared build files up to", "Clear them when free is under"]);
-  await expect(dlg.locator('[data-ld-pane="limits"] .ld-n')).toHaveText(["10", "20", "200", "20", "30", "90", "30", "20"]);
+  await expect(dlg.locator('[data-ld-pane="limits"] .ld-label')).toHaveText(["Free disk for a new session", "A queued item waits", "Too big for new work", "Stuck after", "Finishing stuck after", "One step may run", "All its steps may run", "All tests wait for quiet", "All tests on another machine", "Shared build files up to", "Clear them when free is under"]);
+  await expect(dlg.locator('[data-ld-pane="limits"] .ld-n')).toHaveText(["10", "20", "200", "20", "15", "15", "30", "30", "90", "30", "20"]);
   await expect(row(dlg, "cold_max_k")).toContainText("k tokens");
   await expect(row(dlg, "stuck_after_min")).toContainText("counts as stuck");
   // Cold size up one step: saved, said against its usual value, counted on the side.

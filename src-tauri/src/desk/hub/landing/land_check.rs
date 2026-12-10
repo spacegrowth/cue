@@ -33,8 +33,9 @@ impl Hub {
         if checked == merged {
             return None;
         }
-        // Its `at` kept: cut short, it's back in the line in its place.
-        self.finish_fin(id, |f| (f.step, f.wait) = ("checking".into(), String::new()));
+        // Its `at` kept: cut short, it's back in the line in its place. The stuck alert's clock starts now (#1580).
+        let now = now_ms();
+        self.finish_fin(id, |f| (f.step, f.wait, f.moved) = ("checking".into(), String::new(), now));
         let unchecked = match self.land_check_run(id, it, t, merged, squash) {
             None => true,
             Some(Ok(())) => false,
@@ -81,6 +82,8 @@ impl Hub {
         // The item's row says which step runs (now_line.rs).
         let live = (runs || !quick.is_empty()).then(|| crate::desk::hub::landing::now_line::Steps::begin(self, &it.project, id, "check", &first));
         let seen = |s: &str| if let Some(l) = &live { l.at(s) };
+        // Its Desk's step caps (One step may run, All its steps may run, #1580).
+        let _caps = crate::desk::lands::caps_for(&it.project);
         let check = match kind {
             Check::Steps(steps) => Some(self.land_check_steps(id, t, merged, squash, steps, &seen)),
             Check::Off => None,

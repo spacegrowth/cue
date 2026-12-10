@@ -262,6 +262,32 @@ fn a_finishing_stuck_on_one_step_wakes_the_lead_once_even_after_it_heard_it() {
 }
 
 #[test]
+fn a_step_still_running_is_never_called_stuck_and_each_step_starts_the_clock_again() {
+    // #1580: a healthy 10-minute deploy raised "stuck finishing". A step running (its check, or what runs after
+    // landing) isn't stuck, however long; its step caps stop it. Once nothing runs, the clock is from the last step.
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    let id = at_work(&w, &h, &l, &project);
+    let at = crate::clock::now_ms();
+    w.hub().write(|st| {
+        let it = st.desk.item_mut(&id).unwrap();
+        (it.state, it.finish) = ("finishing".into(), Some(Finish { step: "checking".into(), at, ..Default::default() }));
+    });
+    let stuck = format!("#{id} (Header) is stuck finishing: its checking step");
+    let live = crate::desk::hub::landing::now_line::Steps::begin(w.hub(), &project, &id, "check", "[Build] make");
+    pass(&w, 20 * MIN);
+    assert!(told(&w, &l, &stuck).is_empty(), "a step still runs 20 minutes on: {:?}", sent_to(&w, &l));
+    // Its last step begins, and ends with nothing after it.
+    live.at("[Deploy] make deploy");
+    drop(live);
+    pass(&w, 14 * MIN);
+    assert!(told(&w, &l, &stuck).is_empty(), "the clock started again at its last step: {:?}", sent_to(&w, &l));
+    pass(&w, 2 * MIN);
+    assert_eq!(told(&w, &l, &stuck).len(), 1, "15 minutes with nothing running: {:?}", sent_to(&w, &l));
+}
+
+#[test]
 fn a_check_that_failed_twice_wakes_the_lead() {
     let w = World::new();
     let checker = Arc::new(super::desk_land::Checker::default());

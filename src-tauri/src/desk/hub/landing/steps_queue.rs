@@ -30,8 +30,17 @@ fn app_waits(i: &DeskItem) -> bool {
 /// How long the steps may run on another machine before Cue stops waiting.
 const THERE_LIMIT: std::time::Duration = std::time::Duration::from_secs(45 * 60);
 
-/// How long a run of the steps can be said to be under way: past it (Cue restarted mid-run), its items wait again.
-const RUN_LOST_MS: u64 = 60 * 60_000;
+/// How long an item marked running may go before a step of it is seen to run (`now_line::live`): its run is about to
+/// start then. Past it with none running (Cue restarted mid-run, #1580), its run was lost.
+const RUN_START_MS: u64 = 60_000;
+
+/// Whether finishing item `i`, marked running its Desk's own steps after landing, has no run of them going (#1580):
+/// Cue restarted mid-run, or before the run began. Such an item waits again, and the lead's RUN AGAIN or CLOSE takes it.
+pub(crate) fn run_lost(i: &DeskItem, now: u64) -> bool {
+    i.state == "finishing"
+        && i.finish.as_ref().is_some_and(|f| f.steps_wait && f.step == "installing" && now.saturating_sub(f.at.max(f.moved)) > RUN_START_MS)
+        && !crate::desk::hub::landing::now_line::live(&i.project, &i.id)
+}
 
 /// What an item waiting to install says while the project's folder is on another item's own branch.
 const FOLDER_BUSY: &str = "runs once the project's folder is back on its main line";
@@ -143,17 +152,16 @@ impl Hub {
     /// Desk's batch that's due run: its own steps, and the app's.
     pub(crate) fn steps_tick(&self) {
         let now = now_ms();
-        let lost: Vec<String> = self.read(|st| {
-            st.desk.items.iter().filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.steps_wait && f.step == "installing" && now.saturating_sub(f.at) > RUN_LOST_MS)).map(|i| i.id.clone()).collect()
-        });
+        let lost: Vec<String> = self.read(|st| st.desk.items.iter().filter(|i| run_lost(i, now)).map(|i| i.id.clone()).collect());
         for id in lost {
             self.finish_fin(&id, |f| (f.step, f.now, f.wait) = ("queued".into(), false, String::new()));
         }
         // A batch whose wait is up runs now, once for every item waiting on its Desk (#1326), or one you said
-        // Install now on while another install was under way. Its own steps: one already told to try again (its
-        // folder busy) keeps its own retry. The app's: app_steps_start waits for an install under way to end.
+        // Install now on while another install was under way. Its own steps: only a run going holds them. One told to
+        // try again (its folder busy) is tried here too (#1580): its own retry is in memory only, lost if Cue restarts.
+        // The app's: app_steps_start waits for an install under way to end.
         let due: Vec<(String, bool)> = self.read(|st| {
-            let busy = |d: &str| st.desk.items.iter().any(|i| i.project == d && i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.steps_wait && (f.step == "installing" || !f.wait.is_empty())));
+            let busy = |d: &str| st.desk.items.iter().any(|i| i.project == d && i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.steps_wait && f.step == "installing"));
             let said = |d: &str| st.desk.items.iter().any(|i| i.project == d && app_waits(i) && i.finish.as_ref().is_some_and(|f| f.now) && !crate::desk::hub::away::pause::landing_held(i));
             steps_due(st).into_iter().filter(|(d, at)| at.as_u64().is_some_and(|at| at <= now) || said(d)).map(|(d, _)| (d.clone(), busy(&d))).collect()
         });
@@ -190,12 +198,16 @@ impl Hub {
     /// One group's run of `steps`: in `repo` on this Mac, or ("" repo) in the project's folder on `machine`, the one
     /// its items landed on.
     fn steps_run_group(&self, desk: &str, (repo, machine): (&str, &str), steps: &[String], ids: &[String], batch: (bool, u64)) {
+        let first = steps.first().map(String::as_str).unwrap_or("");
         if repo.is_empty() {
+            // Seen running while it does (#1580): a run lost in a restart is told apart from one going there.
+            let live: Vec<_> = ids.iter().map(|id| crate::desk::hub::landing::now_line::Steps::begin(self, desk, id, "after", first)).collect();
             let ran = match self.landing_place_on(desk, machine) {
                 Ok(p) if !p.machine.is_empty() => run_there(&p.machine, &p.folder, steps),
                 Ok(_) => Err("Cue can't tell which folder its steps run in".to_string()),
                 Err(e) => Err(e),
             };
+            drop(live);
             return match ran {
                 Ok(r) => self.steps_ran(desk, ids, steps, r, ("after", batch)),
                 Err(e) => {
@@ -213,9 +225,10 @@ impl Hub {
         }
         let running = Claim::take(self, &crate::desk::hub::landing::in_place::steps_key(repo));
         drop(guard);
-        let live: Vec<_> = ids.iter().map(|id| crate::desk::hub::landing::now_line::Steps::begin(self, desk, id, "after", steps.first().map(String::as_str).unwrap_or(""))).collect();
+        let live: Vec<_> = ids.iter().map(|id| crate::desk::hub::landing::now_line::Steps::begin(self, desk, id, "after", first)).collect();
+        let caps = crate::desk::lands::caps_for(desk);
         let ran = crate::desk::lands::run_steps_seen(repo, steps, &|s| live.iter().for_each(|l| l.at(s)));
-        drop(live);
+        drop((caps, live));
         let r = match ran {
             Ok(()) => Ran::Passed,
             Err(e) => Ran::Failed { name: e.step, cmd: e.cmd, why: e.why, said: e.said },
@@ -373,6 +386,36 @@ impl Hub {
             _ => {}
         }
         self.item_shown(id).ok_or_else(|| "no such item".into())
+    }
+
+    /// The lead's RUN AGAIN: #id (or INSTALL: #id) on Desk `desk`'s item `id`, stuck after landing (#1580): one stopped
+    /// on a question runs again from there, as your Run again does; one waiting to install runs now, as Install now
+    /// does; one marked running its steps after landing with no run going (Cue restarted) waits again and runs now.
+    /// What the lead is told: Ok when it started, Err why not.
+    pub(crate) fn desk_run_again(&self, desk: &str, id: &str) -> Result<String, String> {
+        let it = self.read(|st| st.desk.item(id).filter(|i| i.project == desk).cloned()).ok_or(format!("This Desk has no item #{id}."))?;
+        let Some(f) = it.finish.clone().filter(|_| it.state == "finishing") else {
+            return Err(format!("#{id} isn't finishing: nothing of its landing to run again."));
+        };
+        let what = if f.steps_wait { "steps after landing" } else { "install" };
+        if !f.question.is_empty() {
+            let again = self.desk_rerun_landing(id)?;
+            // Back in its Desk's batch: run now, not after the batch's wait.
+            if again.finish.as_ref().is_some_and(|f| f.step == "queued") {
+                self.desk_install_now(id)?;
+            }
+            return Ok(format!("Running #{id} again from where it stopped: the Desk shows it."));
+        }
+        if f.steps_wait && f.step == "installing" {
+            if !run_lost(&it, now_ms()) {
+                return Err(format!("#{id}'s steps after landing are running now: the Desk shows them. Nothing else started."));
+            }
+            self.finish_fin(id, |f| (f.step, f.now, f.wait) = ("queued".into(), false, String::new()));
+        } else if f.step != "queued" {
+            let busy = self.read(|st| crate::desk::hub::landing::finish::under_way(st, id)).unwrap_or_else(|| "is finishing".into());
+            return Err(format!("#{id} {busy}: nothing to run again yet."));
+        }
+        self.desk_install_now(id).map(|_| format!("Running #{id}'s {what} now: the Desk shows it."))
     }
 }
 

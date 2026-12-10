@@ -17,7 +17,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 |---|---|
 | `#[tauri::command]` | 219 (3 sync) |
 | Lock declarations (static or field) | 151 |
-| Lock acquisitions | 372 |
+| Lock acquisitions | 373 |
 | Lock-graph edges | 73 |
 | Spawn sites | 105 |
 | External calls: fs / db / process / notify / login / socket | 730 / 521 / 86 / 4 / 1 / 5 |
@@ -281,7 +281,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `desk/hub/landing/full_run_script.rs::ScriptRunner.runs` | `Mutex<HashMap<String,Run>>` | "full runs" (6 sites) |
 | `desk/hub/landing/full_run_script.rs::ONE` | `std::sync::OnceLock<Arc<ScriptRunner>>` | — |
 | `desk/hub/landing/lands_on.rs::BUSY` | `std::sync::Mutex<std::collections::BTreeSet<String>>` | "relay copies in use" (1 sites) |
-| `desk/hub/landing/now_line.rs::LIVE` | `std::sync::Mutex<Vec<Live>>` | "landing now" (3 sites) |
+| `desk/hub/landing/now_line.rs::LIVE` | `std::sync::Mutex<Vec<Live>>` | "landing now" (4 sites) |
 | `desk/hub/landing/now_line.rs::FULL` | `std::sync::Mutex<Vec<(String,Line)>>` | "landing full run" (2 sites) |
 | `desk/hub/lead/lands.rs::U` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,Applied>>>` | — |
 | `desk/hub/lead/mod.rs::HELLOS` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,String>>>` | — |
@@ -453,7 +453,7 @@ An edge A → B: B is taken (here or in something called) while A is held. Also 
 | "the hub's store" | "desk: new Desk hellos" |  | `hub/mod.rs::Hub::build_snapshot` in a closure hub::store_access::Hub::write runs holding the lock → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/lead/mod.rs::hello_shown`, takes it |
 | "the hub's store" | "folder facts" |  | `desk/escalate.rs::Hub::desk_to_user_tick` in a closure hub::store_access::Hub::write runs holding the lock → `desk/escalate.rs::due` → `desk/tell.rs::others_on_repo` → `desk/holds.rs::repo_key` → `logs/repos.rs::repo_root` → `logs/repos.rs::facts` → `logs/repos.rs::Folders::facts`, takes it |
 | "the hub's store" | "landing full run" |  | `hub/mod.rs::Hub::build_snapshot` in a closure hub::store_access::Hub::write runs holding the lock → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/landing/now_line.rs::view`, takes it |
-| "the hub's store" | "landing now" |  | `hub/mod.rs::Hub::build_snapshot` in a closure hub::store_access::Hub::write runs holding the lock → `hub/mod.rs::Hub::store_parts` → `desk/hub/core/view.rs::Hub::desk_view` → `desk/hub/landing/now_line.rs::view`, takes it |
+| "the hub's store" | "landing now" |  | `desk/hub/core/desk.rs::Hub::desk_question_picked` in a closure hub::store_access::Hub::write runs holding the lock → `desk/hub/turn/pick.rs::pick` → `desk/hub/turn/pick.rs::pick_into` → `desk/hub/turn/pick.rs::close_picked` → `desk/hub/landing/finish.rs::under_way` → `desk/hub/landing/steps_queue.rs::run_lost` → `desk/hub/landing/now_line.rs::live`, takes it |
 | "the hub's store" | "leads sweeping for Away" |  | `desk/hub/away/away.rs::Hub::desk_away_set` in a closure hub::store_access::Hub::read runs holding the lock → `desk/hub/away/away.rs::away_view` → `desk/hub/away/away.rs::is_sweeping`, takes it |
 | "typing gate" | "CLAUDE" |  | `hub/send.rs::Hub::reply` → `hub/send.rs::Hub::type_reply` → `hub/send.rs::Hub::deliver` → `hub/send.rs::Hub::stop_to_send` → `terminal/keys.rs::Terminals::press_escape` → `terminal/focus/typing.rs::press_escape` → `terminal/focus/apps.rs::iterm_session_do` → `terminal/focus/apps.rs::current_tty` → `logs/live.rs::claude`, takes it |
 | "typing gate" | "DB" |  | `hub/hosted.rs::Hub::send_to_hosted` → `hub/hosted.rs::Hub::send_to_hosted_held` → `hub/terminal_only.rs::Hub::run_own_command` → `hub/terminal_only.rs::Hub::codex_model` → `hub/terminal_only.rs::Hub::codex_models` → `hub/hosted.rs::Hub::wake_hosted` → `hub/quiet.rs::Hub::start_slot` → `hub/redraw.rs::Hub::changed` → `hub/redraw.rs::Hub::start_drawing` → `hub/redraw.rs::Hub::draw` → `hub/redraw.rs::Hub::save_live` → `hub/saves.rs::Hub::hand_in_parked_turn` → `hub/saves.rs::Hub::hand_writes` → `hub/live_writes.rs::LiveWrites::hand` → `hub/live_writes.rs::LiveWrites::write` → `hub/live_writes.rs::save_live` → `db/live.rs::save_live` → `db/mod.rs::with` → `db/mod.rs::attempt`, takes it |

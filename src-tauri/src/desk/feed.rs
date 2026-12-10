@@ -12,8 +12,8 @@ pub enum ChangeKind {
     NewItem,
     /// Its holder stopped on it with no DONE and nothing to ask you: the lead settles it.
     Stopped,
-    /// Its finishing hasn't moved for `LANDING_STUCK_MS` (waiting its turn in the landing line doesn't count), or its
-    /// check failed twice.
+    /// Its finishing hasn't moved for its Desk's Finishing stuck after (lands_limits.rs, #1580) with no step of it
+    /// running (waiting its turn in the landing line doesn't count), or its check failed twice.
     StuckLanding,
     /// Its holder has sat on a permission prompt nobody answered.
     PermissionStop,
@@ -66,9 +66,6 @@ pub const AWAY_OFF: &str = "off:";
 
 /// How long a grouped row waits for a wake before it goes on its own.
 pub const GROUPED_ALONE_MS: u64 = 5 * 60_000;
-
-/// How long an item's finishing may sit on one step before its lead hears it's stuck.
-pub const LANDING_STUCK_MS: u64 = 15 * 60_000;
 
 impl ChangeKind {
     pub const ALL: [ChangeKind; 17] = [

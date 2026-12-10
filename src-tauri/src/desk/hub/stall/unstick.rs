@@ -105,7 +105,9 @@ fn looks_right_early(st: &mut Store, id: &str, fx: &mut Effects) -> Result<(), S
 fn close(st: &mut Store, project: &str, by: &By, id: &str, commit: &str, why: &str, fx: &mut Effects) -> Result<(), String> {
     let it = st.desk.item(id).ok_or_else(|| format!("#{id} not closed: this Desk has no item #{id}"))?;
     let fin = it.finish.as_ref();
-    if st.desk.run.finish_claims.contains(id) || fin.is_some_and(|f| it.state == "finishing" && f.question.is_empty() && matches!(f.step.as_str(), "building" | "installing" | "starting")) {
+    // Marked running its steps after landing with no run going (Cue restarted, #1580): nothing's under way to wait for.
+    let lost = crate::desk::hub::landing::steps_queue::run_lost(it, now_ms());
+    if st.desk.run.finish_claims.contains(id) || (!lost && fin.is_some_and(|f| it.state == "finishing" && f.question.is_empty() && matches!(f.step.as_str(), "building" | "installing" | "starting"))) {
         // An item of options its holder is still finishing (#667): never refused; closed once it's at your check.
         if crate::desk::hub::turn::pick::has_options(it) {
             if let Some(it) = st.desk.item_mut(id) {

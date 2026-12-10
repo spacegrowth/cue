@@ -1,8 +1,9 @@
 //! The lead's lines that fit the moment (#1032, per #1005's "show rare commands only when they apply"): its Desk
 //! block names the basic lines every time and, from the Desk's state, only the other forms it can use now: SPLIT,
 //! TITLE and MERGE while new items wait, LOOKS RIGHT while one is to check, ANSWER and PASS while a holder asks, TAKE
-//! COPY and START while one is stuck, HOLD and TELL DESK while another Desk shares the repository, and so on. Cue
-//! still reads every line whenever it's written; this only keeps what the lead reads each turn short.
+//! COPY and START while one is stuck, RUN AGAIN while one waits or stopped after landing (#1580), HOLD and TELL DESK
+//! while another Desk shares the repository, and so on. Cue still reads every line whenever it's written; this only
+//! keeps what the lead reads each turn short.
 
 use crate::desk::hub::prelude::*;
 use crate::desk::DeskItem;
@@ -36,6 +37,8 @@ pub(crate) struct Moment {
     pub other_desks: bool,
     /// Another of the user's machines is set up in Cue.
     pub machines: bool,
+    /// An item on main waits for, or stopped in, its steps after landing or its install (#1580).
+    pub after_landing: bool,
 }
 
 /// The lines every block names: enough to file, route, message and ask.
@@ -66,6 +69,7 @@ fn extra(m: &Moment) -> Vec<(&'static str, &'static str)> {
     add(m.stuck || m.copy_wait, "take_copy", "TAKE COPY: #<id> | why: <reason>      (take back the copy of a stuck or finished item: its work stays on its branch, the item waiting longest for a copy gets it; more in desk:landing)");
     add(m.copy_wait, "copy_first", "COPY FIRST: #<id> | why: <reason>      (move an item waiting for a free copy to the front of that line)");
     add(m.copy_wait || m.waiting_after, "start", "START: #<id> | why: <reason>      (start a waiting item now: not after the item it waits on, nor for a free copy)");
+    add(m.after_landing, "run_again", "RUN AGAIN: #<id>      (an item on main whose steps after landing or install never ran or stopped: run them now; more in desk:landing)");
     add(m.landing_line, "land_first", "LAND FIRST: #<id> | why: <reason>      (move an item waiting in the landing line up, so it lands next)");
     add(m.paused, "resume", "RESUME: #<id> | why: <reason>      (a paused item carries on; RESUME: why: … with no #<id> picks a paused Desk back up; more in desk:pause-park)");
     add(m.parked, "unpark", "UNPARK: #<id> — why: “<their words>”      (only when the owner asks in the message you're answering, quoting the words that ask for it: a parked item is new again, to route)");
@@ -106,6 +110,7 @@ pub(crate) fn moment(st: &Store, project: &str, items: &[DeskItem], desk_paused:
         picks: items.iter().any(|i| !i.next.is_empty() && i.picked.is_empty()),
         other_desks: st.desk.spaces.keys().any(|d| d != project && crate::desk::holds::repo_key(st, d) == repo),
         machines,
+        after_landing: items.iter().any(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| matches!(f.step.as_str(), "queued" | "after_failed") || (f.steps_wait && f.step == "installing"))),
     }
 }
 
@@ -138,6 +143,7 @@ mod tests {
             (Moment { stuck: true, ..Default::default() }, &["take_copy"]),
             (Moment { copy_wait: true, ..Default::default() }, &["take_copy", "copy_first", "start"]),
             (Moment { waiting_after: true, ..Default::default() }, &["start"]),
+            (Moment { after_landing: true, ..Default::default() }, &["run_again"]),
             (Moment { landing_line: true, ..Default::default() }, &["land_first"]),
             (Moment { paused: true, ..Default::default() }, &["resume"]),
             (Moment { parked: true, ..Default::default() }, &["unpark"]),
@@ -154,7 +160,7 @@ mod tests {
 
     #[test]
     fn every_form_shown_is_one_cue_reads() {
-        let all = Moment { new_items: true, to_check: true, asks: true, prompt: true, stuck: true, copy_wait: true, landing_line: true, waiting_after: true, paused: true, parked: true, picks: true, other_desks: true, machines: true };
+        let all = Moment { new_items: true, to_check: true, asks: true, prompt: true, stuck: true, copy_wait: true, landing_line: true, waiting_after: true, paused: true, parked: true, picks: true, other_desks: true, machines: true, after_landing: true };
         for (_, line) in forms(&all) {
             let l = line.trim_start_matches("- ");
             assert!(crate::desk::hub::turn::heard::desk_line_start(l), "{l} isn't a line Cue reads");
@@ -170,7 +176,12 @@ mod tests {
         let m = moment(&st, "p", &[item("1", "to_check"), item("2", "held"), item("3", "paused")], false, true, 0);
         assert!(!m.new_items && m.to_check && m.parked && m.paused && m.machines, "{m:?}");
         let m = moment(&st, "p", &[item("1", "finishing"), item("2", "finishing")], true, false, 0);
-        assert!(m.landing_line && m.paused && !m.stuck, "{m:?}");
+        assert!(m.landing_line && m.paused && !m.stuck && !m.after_landing, "{m:?}");
+        // #1580: one on main waiting for its steps after landing, or stopped on one.
+        for step in ["queued", "after_failed"] {
+            let it = DeskItem { finish: Some(crate::desk::Finish { step: step.into(), ..Default::default() }), ..item("1", "finishing") };
+            assert!(moment(&st, "p", &[it], false, false, 0).after_landing, "{step}");
+        }
         // Two waiting for you to try them aren't a landing line (#1483).
         let trying = |id: &str| DeskItem { finish: Some(crate::desk::Finish { step: "try".into(), ..Default::default() }), ..item(id, "finishing") };
         assert!(!moment(&st, "p", &[trying("1"), trying("2")], false, false, 0).landing_line);

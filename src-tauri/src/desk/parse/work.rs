@@ -1,6 +1,6 @@
 //! The Desk's lines that act on the work (#1172: parse.rs split along this seam): CLOSE, LOOKS RIGHT, TAKE COPY,
 //! LAND FIRST, COPY FIRST, START, PARK, HOLD, UNHOLD, TELL DESK(S), DISAGREE, FINDING, UNPARK, DROP, PAUSE, RESUME,
-//! LANDS, WAY, TO LEAD, COPY, LOOP, MOVE, SHOW and INSTALL, read by parse.rs's `said_line`.
+//! LANDS, WAY, TO LEAD, COPY, LOOP, MOVE, SHOW, INSTALL and RUN AGAIN, read by parse.rs's `said_line`.
 
 use super::*;
 
@@ -36,16 +36,30 @@ pub(super) fn work_line(word: &str, body: &str) -> Option<Line> {
         "LOOP" => loop_line(body),
         "MOVE" => crate::desk::move_desk::parse(body),
         "SHOW" => show(body),
+        "RUN AGAIN" => run_again(body),
         _ => None,
     }
 }
 
-/// `INSTALL: main`, `INSTALL: main | why: …` or a plain `INSTALL:` (#867): Line::Install. Anything else after it (the line
-/// explained in prose) isn't one.
+/// `INSTALL: main`, `INSTALL: main | why: …` or a plain `INSTALL:` (#867): Line::Install; `INSTALL: #<id>` is RUN
+/// AGAIN's (#1580). Anything else after it (the line explained in prose) isn't one.
 pub(super) fn install(body: &str) -> Option<Line> {
     let (head, _) = body.split_once('|').unwrap_or((body, ""));
     let head = head.trim().trim_matches(['`', '*']).trim();
+    if head.starts_with('#') {
+        return run_again(body);
+    }
     (head.is_empty() || head.eq_ignore_ascii_case("main")).then_some(Line::Install)
+}
+
+/// `RUN AGAIN: #<id>` or `RUN AGAIN: #<id> | why: …` (#1580): Line::RunAgain. One item, its id alone before any "|".
+fn run_again(body: &str) -> Option<Line> {
+    let (head, _) = body.split_once('|').unwrap_or((body, ""));
+    let head = head.trim().trim_matches(['`', '*']).trim();
+    if !head.starts_with('#') || head.contains(' ') {
+        return None;
+    }
+    id_of(head).map(|id| Line::RunAgain { id })
 }
 
 /// `LOOP: <project> | name: … | goal: … | done when: … | check: … | rounds: … | time: … | spend: … | decisions: …

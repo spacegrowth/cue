@@ -32,6 +32,11 @@ pub struct Finish {
     pub step: String,
     /// When this step began (ms). For "queued", when it was queued: the install waits for the latest of those.
     pub at: u64,
+    /// When its finishing last moved (ms, #1580): its check began, it landed, a step of its check or after landing
+    /// began. The stuck alert's clock (desk/hub/lead/feed.rs), with `at`'s when later; `at` itself is kept, as it's
+    /// also its place in the landing line. 0: never.
+    #[serde(default, skip_serializing_if = "super::is_zero_u64")]
+    pub moved: u64,
     /// The commit on the main line that has its work (full), and the repository it's in: what the install builds
     /// and what the installed Cue is asked to have. Empty while none is made (nothing to commit).
     #[serde(default, skip_serializing_if = "String::is_empty")]

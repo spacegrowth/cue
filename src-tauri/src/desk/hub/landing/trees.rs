@@ -829,14 +829,16 @@ impl Hub {
         // build folders for it cleared now, whether its copy stays or went (#1426).
         let kept = self.landed_copy_gone(id, t);
         self.desk_disk_landed(id, t);
+        let now = now_ms();
         self.write(|st| {
             if let Some(i) = st.desk.item_mut(id) {
                 i.tree = None;
                 if kept.is_some() {
                     i.kept_copy = kept;
                 }
+                // Landed: the stuck alert's clock starts again for what follows (#1580).
                 if let Some(f) = i.finish.as_mut() {
-                    f.wait = String::new();
+                    (f.wait, f.moved) = (String::new(), now);
                 }
             }
         });

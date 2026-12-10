@@ -286,6 +286,13 @@ fn show_lines_are_read() {
     use crate::desk::parse::{lines, Line};
     assert_eq!(lines("SHOW: #12 #13"), vec![Line::Show { ids: vec!["12".into(), "13".into()], desk: false }]);
     assert_eq!(lines("SHOW: desk"), vec![Line::Show { ids: vec![], desk: true }]);
+    // #1580: one item's landing run again, by either word; INSTALL: main is still the whole Desk's.
+    for l in ["RUN AGAIN: #225", "INSTALL: #225", "RUN AGAIN: #225 | why: its deploy never ran", "**RUN AGAIN:** #225"] {
+        assert_eq!(lines(l), vec![Line::RunAgain { id: "225".into() }], "{l}");
+    }
+    assert_eq!(lines("INSTALL: main"), vec![Line::Install]);
+    assert!(lines("RUN AGAIN: #225 #226").is_empty());
+    assert_eq!(crate::desk::parse::unread_lines("RUN AGAIN: the deploy"), vec!["RUN AGAIN: the deploy".to_string()], "a RUN AGAIN Cue can't read is told");
     assert!(lines("SHOW: me everything").is_empty());
 }
 

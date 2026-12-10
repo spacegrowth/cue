@@ -96,26 +96,31 @@ pub(crate) fn watch(st: &mut Store, now: u64) -> Vec<String> {
         .iter()
         .filter(|it| st.desk.lead_sid(&it.project).is_some())
         .filter_map(|it| {
-            let (kind, key, words) = landing_stuck(it, now).map(|(k, w)| (ChangeKind::StuckLanding, k, w)).or_else(|| holder_gone(st, it).map(|(k, w)| (ChangeKind::HolderGone, k, w)))?;
+            let (kind, key, words) = landing_stuck(it, now, crate::desk::lands::limits::LANDING_STUCK.ms(&it.project)).map(|(k, w)| (ChangeKind::StuckLanding, k, w)).or_else(|| holder_gone(st, it).map(|(k, w)| (ChangeKind::HolderGone, k, w)))?;
             Some((it.project.clone(), it.id.clone(), kind, key, words))
         })
         .collect();
     found.into_iter().filter(|(project, id, kind, key, words)| raise(st, project, id, *kind, words.clone(), key, now)).map(|(_, id, ..)| id).collect()
 }
 
-/// Item `it`'s finishing stuck on one step for `LANDING_STUCK_MS` with nothing asked: (its key "step:at", the row's
-/// words). Waiting its turn in the landing line (step "line" with no wait), queued for an install, or in review is
-/// not stuck.
-fn landing_stuck(it: &DeskItem, now: u64) -> Option<(String, String)> {
+/// Item `it`'s finishing stuck on one step for `stuck` ms (its Desk's Finishing stuck after, #1580) with nothing asked
+/// and no step of it running: (its key "step:since", the row's words). Its clock is when it last moved (`moved`: its
+/// check began, it landed, a step began) or changed step, the later. Waiting its turn in the landing line (step "line"
+/// with no wait), queued for an install, or in review is not stuck; nor is a step of its check or after landing
+/// running (a long deploy), which its step caps stop.
+fn landing_stuck(it: &DeskItem, now: u64, stuck: u64) -> Option<(String, String)> {
     let f = it.finish.as_ref().filter(|_| it.state == "finishing")?;
     let moving = matches!(f.step.as_str(), "commit" | "checking" | "landing" | "building" | "installing" | "starting") || (f.step == "line" && !f.wait.is_empty());
-    if !moving || !f.question.is_empty() || now.saturating_sub(f.at) < feed::LANDING_STUCK_MS {
+    let since = f.at.max(f.moved);
+    if !moving || !f.question.is_empty() || now.saturating_sub(since) < stuck || crate::desk::hub::landing::now_line::live(&it.project, &it.id) {
         return None;
     }
     let wait = if f.wait.is_empty() { String::new() } else { format!(" ({})", f.wait) };
-    let mins = now.saturating_sub(f.at) / 60_000;
-    let words = format!("#{} ({}) is stuck finishing: its {} step hasn't moved for {mins} minutes{wait}. Find what holds it and clear it, or ask the owner (ASK: #{} | …).", it.id, it.title, f.step, it.id);
-    Some((format!("{}:{}", f.step, f.at), words))
+    let mins = now.saturating_sub(since) / 60_000;
+    // Its own steps after landing with no run going (Cue restarted): the line that runs them again.
+    let fix = if f.steps_wait { format!("RUN AGAIN: #{} runs its steps after landing again, CLOSE: #{} clears it", it.id, it.id) } else { "Find what holds it and clear it".to_string() };
+    let words = format!("#{} ({}) is stuck finishing: its {} step hasn't moved for {mins} minutes{wait}. {fix}, or ask the owner (ASK: #{} | …).", it.id, it.title, f.step, it.id);
+    Some((format!("{}:{since}", f.step), words))
 }
 
 /// Item `it` at work with a holder of its own (not crew, not a lead) that ended, hit its usage limit or didn't wake: (its key
@@ -168,7 +173,8 @@ fn applies(st: &Store, r: &Change) -> bool {
         ChangeKind::Stopped => it.state == "working" && !crate::desk::hub::landing::trees::in_line(it) && it.stop.is_some_and(|(u, _)| u.to_string() == r.key),
         ChangeKind::StuckLanding => match r.key.strip_prefix("checks:") {
             Some(n) => it.checks.len().to_string() == n,
-            None => it.state == "finishing" && it.finish.as_ref().is_some_and(|f| format!("{}:{}", f.step, f.at) == r.key),
+            // Its key is `landing_stuck`'s: the step and when it last moved.
+            None => it.state == "finishing" && it.finish.as_ref().is_some_and(|f| format!("{}:{}", f.step, f.at.max(f.moved)) == r.key),
         },
         ChangeKind::PermissionStop => st.items.iter().any(|c| c.id == r.key && c.status == "pending"),
         ChangeKind::RouteFailed => match r.key.strip_prefix("route:") {

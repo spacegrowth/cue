@@ -273,13 +273,13 @@ fn under_way(s: &InstallStatus) -> String {
     format!("An install is already under way ({whose}, {}): the Desk shows it. Nothing else started.", s.step)
 }
 
-/// The Desk lead's INSTALL: line on Desk `desk`, a moment after its turn: done, the Desk's install shown at once, and the
-/// lead told how it went.
-pub(crate) fn lead_install(h: &Arc<Hub>, desk: &str) {
-    let said = h.desk_lead_install(desk);
+/// The Desk lead's INSTALL: line on Desk `desk`, or its RUN AGAIN: #`id` (#1580; `id` "" for INSTALL: main), a moment
+/// after its turn: done, the Desk's install shown at once, and the lead told how it went.
+pub(crate) fn lead_install(h: &Arc<Hub>, desk: &str, id: &str) {
+    let (word, said) = if id.is_empty() { ("INSTALL", h.desk_lead_install(desk)) } else { ("RUN AGAIN", h.desk_run_again(desk, id)) };
     h.desk_install_watch();
     let words = match said {
-        Ok(w) | Err(w) => format!("INSTALL: {w}"),
+        Ok(w) | Err(w) => format!("{word}: {w}"),
     };
     if let Err(e) = crate::desk::hub::lead::desk_send_cue(h, desk, &words, crate::sessions::Kind::Answer) {
         eprintln!("cue: desk: the answer to {desk}'s INSTALL didn't reach its lead: {e}");

@@ -307,12 +307,17 @@ pub fn steps_in(v: &Value) -> Option<Vec<String>> {
     (out.len() <= STEPS_MAX).then_some(out)
 }
 
-/// How long one of your steps may run before it's stopped.
-pub const STEP_CAP: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+/// How long one of your steps may run before it's stopped, unless its Desk changed it (One step may run, #1580).
+pub const STEP_CAP: std::time::Duration = std::time::Duration::from_secs(limits::STEP_CAP.default as u64 * 60);
 
 /// How long all of a check's or an after landing's steps may run together, so one item can't hold the landing line
-/// for hours.
-pub const TOTAL_CAP: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+/// for hours, unless its Desk changed it (All its steps may run, #1580).
+pub const TOTAL_CAP: std::time::Duration = std::time::Duration::from_secs(limits::STEPS_CAP.default as u64 * 60);
+
+thread_local! {
+    /// The caps of the Desk whose steps run on this thread now (`caps_for`); None: STEP_CAP and TOTAL_CAP.
+    static DESK_CAPS: std::cell::Cell<Option<(std::time::Duration, std::time::Duration)>> = const { std::cell::Cell::new(None) };
+}
 
 #[cfg(test)]
 thread_local! {
@@ -322,12 +327,30 @@ thread_local! {
     pub static TEST_TOTAL_CAP: std::cell::Cell<Option<std::time::Duration>> = const { std::cell::Cell::new(None) };
 }
 
+/// Desk `desk`'s caps for the steps run on this thread until it's dropped (#1580): its One step may run and All its
+/// steps may run.
+pub(crate) struct CapsFor(Option<(std::time::Duration, std::time::Duration)>);
+
+/// Desk `desk`'s caps (its limits) on the steps this thread runs while the answer is kept.
+pub(crate) fn caps_for(desk: &str) -> CapsFor {
+    let c = crate::config::load();
+    let min = |l: &limits::Limit| std::time::Duration::from_secs(l.in_config(&c, desk) as u64 * 60);
+    CapsFor(DESK_CAPS.with(|d| d.replace(Some((min(&limits::STEP_CAP), min(&limits::STEPS_CAP))))))
+}
+
+impl Drop for CapsFor {
+    fn drop(&mut self) {
+        let was = self.0.take();
+        DESK_CAPS.with(|d| d.set(was));
+    }
+}
+
 fn step_cap() -> std::time::Duration {
     #[cfg(test)]
     if let Some(cap) = TEST_STEP_CAP.with(|c| c.get()) {
         return cap;
     }
-    STEP_CAP
+    DESK_CAPS.with(|d| d.get()).map_or(STEP_CAP, |(one, _)| one)
 }
 
 fn total_cap() -> std::time::Duration {
@@ -335,7 +358,7 @@ fn total_cap() -> std::time::Duration {
     if let Some(cap) = TEST_TOTAL_CAP.with(|c| c.get()) {
         return cap;
     }
-    TOTAL_CAP
+    DESK_CAPS.with(|d| d.get()).map_or(TOTAL_CAP, |(_, all)| all)
 }
 
 /// "15 minutes", "2s": how long a cap is, in words.

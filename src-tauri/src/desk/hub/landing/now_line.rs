@@ -60,14 +60,23 @@ impl<'a> Steps<'a> {
         s
     }
 
-    /// Now at `step`.
+    /// Now at `step`: its finishing moved (#1580), so the stuck alert's clock starts again.
     pub(crate) fn at(&self, step: &str) {
         let mut live = crate::locking::lock(&LIVE, "landing now");
         live.retain(|l| !(l.desk == self.desk && l.item == self.item && l.kind == self.kind));
         live.push(Live { desk: self.desk.clone(), item: self.item.clone(), kind: self.kind, step: step.trim().to_string() });
         drop(live);
+        let now = now_ms();
+        self.hub.finish_fin(&self.item, |f| f.moved = now);
         self.hub.redraw();
     }
+}
+
+/// Whether a step of item `item`'s check or after landing runs now on Desk `desk` (#1580): a run lost when Cue
+/// restarted has none.
+pub(crate) fn live(desk: &str, item: &str) -> bool {
+    let desk = key(desk);
+    crate::locking::lock(&LIVE, "landing now").iter().any(|l| l.desk == desk && l.item == item)
 }
 
 impl Drop for Steps<'_> {

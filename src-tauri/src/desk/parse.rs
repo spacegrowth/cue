@@ -131,6 +131,9 @@ pub enum Line {
     /// The Desk lead installing what's on main now, through Cue so the Desk shows it (#867): `INSTALL: main`, or a
     /// plain `INSTALL:`.
     Install,
+    /// The Desk lead running one item's landing again where it's stuck after landing (#1580): `RUN AGAIN: #<id>`, or
+    /// `INSTALL: #<id>`. Its why after a "|" isn't kept.
+    RunAgain { id: String },
 }
 
 /// What a LOOP: line says (#583). A part with no label of its own goes on the one before it, so a goal or a check

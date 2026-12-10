@@ -63,7 +63,7 @@ pub(crate) struct Effects {
     pub(crate) land: bool,
     /// The lead's PAUSE (true) or RESUME (false) of its Desk (#366): (Desk, on, its name, its session, why).
     pub(crate) pause: Vec<(String, bool, String, String, String)>,
-    /// The lead's INSTALL: main (#867): (Desk, the lead's session), installed through Cue a moment later and answered.
+    /// The lead's INSTALL: main (#867) and RUN AGAIN: #id (#1580): (Desk, the item or ""), done a moment later, answered.
     pub(crate) install: Vec<(String, String)>,
     /// Steps whose message is in `sends` (your notes and send-backs, the lead's NOTE: #437): (step, session, item), so
     /// how each send went is kept on its step (`desk_went`), and the item's page can say so (and offer Retry).
@@ -745,8 +745,8 @@ impl Hub {
         if fx.land {
             self.later(0, |h| h.desk_land_line());
         }
-        for (desk, _lead) in fx.install {
-            self.later(0, move |h| crate::desk::hub::landing::install_shown::lead_install(h, &desk));
+        for (desk, id) in fx.install {
+            self.later(0, move |h| crate::desk::hub::landing::install_shown::lead_install(h, &desk, &id));
         }
         self.desk_pause_and_cleanup(fx.pause, fx.cleanup);
         for (cards, held) in fx.allowed {
