@@ -46,12 +46,15 @@ Under the card: **Up next** (new and queued items, whatever they wait for), **Pa
 
 ## Why each group was added
 
-- **Working, Landing, Waiting on you** (#1444, 6 Dec): the ask was three headings, "Working (a session is at it
-  now), Landing (finished, waiting its turn or landing) and Waiting on you", with the Working count matching the
-  "1 working" at the top left.
-- **Not at work**: came in with that same change, for whatever was left over once Working meant "busy right now".
-  It isn't in the ask. Its later reason, "make stalled items visible", is a real need, but a group that fills up
-  every time a session pauses between steps doesn't meet it.
+- **Working, Landing, Waiting on you** (#1444, 6 Dec). Your reason, said to the lead that day about six items,
+  four of them finished and waiting to land: "They are all in the working and the top left ... shows one working
+  two machines but here we are seeing six why is this disparity?" The lead offered three headings, "Working (a
+  session is at it now), Landing (finished, waiting its turn or landing) and Waiting on you", with the Working
+  count matching the top left and the top left left as it is. You said: "Okay, let's do that."
+- **Not at work**: you never asked for it. Neither your words nor the item's name it. It came in with the build of
+  #1444, as the place for whatever was left once Working meant "busy right now": items a session has while that
+  session is quiet or stopped. The reason given for it since, "make stalled items visible", is a real need, but a
+  group that fills up every time a session pauses between steps doesn't meet it.
 - **Blocked on you** (23 Nov, after #749): "a step Cue holds for your OK shows at the very top, above everything
   else".
 - **Paused** (#969): "items whose sessions stopped show as Paused, not Working".
@@ -67,7 +70,7 @@ Under the card: **Up next** (new and queued items, whatever they wait for), **Pa
   else.
 - **A session has it and is busy**: Working, as today.
 - **A session has it but is quiet or waiting on its machine**: stays in Working. The row says so in amber ("Quiet ·
-  12m", "Machine not answering"), and those rows sort to the bottom of Working. That is the stall signal, on the
+  12m", "Machine not answering"), and those rows sort to the bottom of Working, uncounted. That is the stall signal, on the
   row where you'd look, without a group that items hop in and out of.
 - **Stopped, needs a resume**: Paused. Its caption already fits: Resume picks it up.
 - **Paused by you, the Desk or the lead**: Paused, as today.
@@ -83,9 +86,10 @@ Under the card: **Up next** (new and queued items, whatever they wait for), **Pa
 
 Two things to know:
 
-- The "N working" at the top left would count the Working group as proposed: everything a session has that isn't
-  finished or paused, quiet ones included. They still can't disagree, as #1444 asked, but the number goes up a
-  little. The other way is to keep the count as "busy right now" and show it as "5 · 3 busy".
+- Your reason for the groups still holds: the Working number and the "N working" at the top left stay the same
+  number, counting only sessions busy right now, and the top left doesn't change. Quiet rows sit in Working but
+  aren't counted; the heading says them apart: "Working 3 · 1 quiet". Finished items are in Landing, never in
+  Working, which was the six-against-one you saw.
 - "Waiting to install" was your own ask. It goes only because Landing now exists and says the same thing.
 
 ## Today's Desk, old way and new way
@@ -107,7 +111,7 @@ Old way:
 New way:
 
 - Asking you: none
-- Working: #1576, #1578, #1579, then #1544 in amber ("Quiet")
+- Working 3 · 1 quiet: #1576, #1578, #1579, then #1544 in amber ("Quiet")
 - Landing: #1577, then #1567 ("On main · waiting for the install")
 - Paused: #1423 ("Stopped")
 - Ready to check: the same nine
