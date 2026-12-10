@@ -511,6 +511,7 @@ impl Hub {
             // Its turn ended on an API error (a usage limit, say): handled as a terminal session's StopFailure.
             let said = if said.trim().is_empty() { text } else { said };
             let sid = origin.session_id.clone();
+            self.lead_lines_before_error(&origin, &said, unprompted);
             self.failed(origin, &error, &said);
             self.loops_turn_ended(&sid, super::loops::TurnEnd::Failed(said));
             return;
@@ -545,6 +546,7 @@ impl Hub {
             if self.desk_away_turn_over(&origin.session_id, true) {
                 self.changed();
             }
+            self.lead_lines_before_error(&origin, &text, unprompted);
             self.failed(origin, "error", &text);
         } else {
             let turn = turn_parts(&origin.transcript_path, &text);
@@ -558,6 +560,19 @@ impl Hub {
             self.desk_turn_ended(&lead, &all, &parts);
         }
         self.loops_turn_ended(&sid, ended);
+    }
+
+    /// A Desk lead's turn ended on an error (`last`: what the error said): the Desk lines it wrote before it, read off
+    /// its transcript, are carried out as a finished turn's are (#1598). Its turn sent again, or carried on, the same
+    /// lines do nothing twice (an open item's title files none, a turn's messages go once). A holder's failed turn
+    /// isn't read: its item stays at work for the stop to be asked about.
+    fn lead_lines_before_error(&self, origin: &Origin, last: &str, unprompted: bool) {
+        if !self.read(|st| st.desk.lead_of(&origin.session_id).is_some()) {
+            return;
+        }
+        let turn = turn_parts(&origin.transcript_path, last);
+        let all = super::team::review::LeadTurn::read(&origin.transcript_path, &turn, last, unprompted).all;
+        self.desk_turn_ended(&origin.session_id, &all, &turn);
     }
 
     /// It started compacting, or finished, or couldn't (CompactFailed: the Desk then hands it off, cache_tick.rs).
