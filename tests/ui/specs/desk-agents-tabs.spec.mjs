@@ -113,7 +113,9 @@ test("the Desk lead's chat has Agents and Scripts for its own session; ‹ Agent
   await openDesk(page);
   const tabs = page.locator(".dk-right .dk-ptabs .dk-tab");
   await expect(tabs).toHaveText(["Chat", "Decisions", "Activity", "Agents", "Scripts", "Away"].map((t) => new RegExp(`^${t}`)));
-  await expect(page.locator('.dk-tab[data-desk-tab="agents"] .stab-n')).toHaveText("2");
+  // Its two agents and its two crew members at work (desk.json's lead team: search-centre, focus-fix): 4. Before its
+  // steps arrive it says 2 (the crew alone), so "2" passed or failed on how fast they came (#1592).
+  await expect(page.locator('.dk-tab[data-desk-tab="agents"] .stab-n')).toHaveText("4");
   await expect(page.locator('.dk-tab[data-desk-tab="scripts"] .stab-n')).toHaveText("1");
   await page.locator('.dk-tab[data-desk-tab="agents"]').click();
   await expect(page.locator('.dk-tab[data-desk-tab="agents"]')).toHaveAttribute("aria-pressed", "true");
