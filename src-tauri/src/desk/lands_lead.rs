@@ -8,9 +8,14 @@ pub fn lead_line(l: &Lands) -> String {
     let label = choice_said;
     let steps = |key: &str, steps: &[String]| if key == "command" { format!(" ({})", steps.join(STEP_SEP)) } else { String::new() };
     let ways = crate::desk::ways::lead_line(l);
+    // A pull request or GitHub's merge queue (#1540, #1541) says what it means, as its help on the settings screen does.
+    let how = match PARTS.iter().find(|p| p.key == "how").and_then(|p| p.choices.iter().find(|c| c.key == l.how)) {
+        Some(c) if by_pr(l.how) => format!("{} ({})", label("how", l.how), c.help),
+        _ => label("how", l.how),
+    };
     format!(
-        "How work lands now (LANDS: to propose a change): where: {} · how: {} · check: {}{} · after: {}{} · after when: {} · push: {} · tests: {} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n{ways}",
-        label("where", l.at), label("how", l.how), label("check", l.check), steps(l.check, &l.check_steps), label("after", l.after), steps(l.after, &l.after_steps), label("after_when", l.after_when), label("push", l.push), label("tests", l.tests), label("waits", l.waits),
+        "How work lands now (LANDS: to propose a change): where: {} · how: {how} · check: {}{} · after: {}{} · after when: {} · push: {} · tests: {} · waiting items start: {} · crew split: {} · crew at once: {} · crew work back: {} · crew review: {} · crew rounds: {} · at once: {}\n{ways}",
+        label("where", l.at), label("check", l.check), steps(l.check, &l.check_steps), label("after", l.after), steps(l.after, &l.after_steps), label("after_when", l.after_when), label("push", l.push), label("tests", l.tests), label("waits", l.waits),
         label("crew_split", l.crew.split), l.crew.at_once, label("crew_back", l.crew.back), label("crew_review", l.crew.review), l.crew.rounds, l.at_once
     )
 }

@@ -87,6 +87,27 @@ fn a_saved_setting_holds_and_you_commit_means_the_shared_folder() {
 }
 
 #[test]
+fn the_leads_block_says_a_pull_request_or_the_merge_queue_and_what_it_means() {
+    // The Desk's current choice, as saved, in the lead's <desk> block (#1577): its name and its help, as Settings shows them.
+    let help = |key: &str| PARTS.iter().find(|p| p.key == "how").unwrap().choices.iter().find(|c| c.key == key).map(|c| (said(c.label), c.help)).unwrap();
+    for (key, at) in [("pr", "copy"), ("merge_queue", "copy"), ("merge_queue", "branch")] {
+        let c = json!({ "project": { "lands": { "p": { "where": at, "how": key } } } });
+        let line = lead_line(&of_in(&c, "p", Place::Repo));
+        let (name, help) = help(key);
+        assert!(line.contains(&format!(" · how: {name} ({help}) · check: ")), "{key}: {line}");
+    }
+    assert!(lead_line(&of_in(&json!({}), "p", Place::Repo)).contains(" · how: one commit · check: "), "the others as before");
+    // The lead's landing skill names every way an item can get onto main, by the key it proposes.
+    let skill = include_str!("lead_skills/landing.md");
+    for p in PARTS.iter().filter(|p| p.key == "how") {
+        for c in p.choices {
+            assert!(skill.contains(&format!("{} (", c.key)), "the landing skill names how -> {}", c.key);
+        }
+    }
+    assert!(skill.contains("LANDS: how -> squash") && skill.contains("merge_queue (GitHub's merge queue"));
+}
+
+#[test]
 fn the_apps_own_source_starts_with_its_steps_and_a_new_project_gets_none() {
     let cue = of_in(&json!({}), "cue", Place::Cue);
     assert_eq!((cue.check, cue.after, cue.push), ("command", "command", "ask"), "the app's own setup, nothing saved");
