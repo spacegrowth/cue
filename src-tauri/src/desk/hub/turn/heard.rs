@@ -235,6 +235,7 @@ pub(crate) fn replied(st: &mut Store, sid: &str, text: &str, turn: &[crate::mode
         return;
     }
     let done: Vec<String> = parse::lines(text).into_iter().filter_map(|l| if let Line::Done { ids } = l { Some(ids) } else { None }).flatten().map(|i| st.desk.canon(&i)).collect();
+    let last = last_message(turn, &words);
     for id in on {
         let Some(it) = st.desk.item_mut(id) else { continue };
         let by = it.holder.as_ref().map(|h| h.name.clone()).unwrap_or_default();
@@ -244,17 +245,25 @@ pub(crate) fn replied(st: &mut Store, sid: &str, text: &str, turn: &[crate::mode
         if let Some(s) = again {
             s.text = words.clone();
             s.after = after.clone();
+            s.last = last.clone();
             s.at = now;
             s.done |= done.contains(id);
             s.sid = sid.to_string();
             fx.said.push(id.clone());
             continue;
         }
-        it.said.push(Said { at: now, by, text: words.clone(), after: after.clone(), done: done.contains(id), sid: sid.to_string() });
+        it.said.push(Said { at: now, by, text: words.clone(), after: after.clone(), last: last.clone(), done: done.contains(id), sid: sid.to_string() });
         let over = it.said.len().saturating_sub(SAID_KEPT);
         it.said.drain(..over);
         fx.said.push(id.clone());
     }
+}
+
+/// A turn's last message (#1584), as a reply keeps it: the last part written before any Stop hook sent it back with
+/// words of its own left, when the turn said more than that (`words`, the reply whole); else "" (the reply is it).
+fn last_message(turn: &[crate::model::TurnPart], words: &str) -> String {
+    let last = turn.iter().rev().filter(|p| !p.hooked).map(|p| said_words(&p.text)).find(|t| !t.is_empty()).unwrap_or_default();
+    if last == words.trim() { String::new() } else { last }
 }
 
 /// How a session on an item adds one that's truly separate (said after an ITEM: line Cue didn't add).

@@ -628,6 +628,9 @@ pub struct Said {
     pub text: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub after: String,
+    /// The turn's last message alone (#1584), when the turn said more than it: its answer, what the Desk shows of it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub last: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub done: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]

@@ -70,14 +70,17 @@ const ANSWER_LINES: usize = 4;
 const ANSWER_LINE_CHARS: usize = 200;
 
 /// Item `it`'s answer, readable from the Desk (#1584): for a question or a check (a task, or work with no files of
-/// its own), its holder's last reply (the one that said DONE, else the newest), its first few lines each cut short,
+/// its own), its holder's last reply (the one that said DONE, else the newest), that turn's last message only, never
+/// the progress notes before it (`Said::last`), its first few lines each cut short,
 /// " …" when there were more lines. None for work with code to land (it's checked by trying it) or with no reply.
 pub(crate) fn answer_lines(it: &DeskItem) -> Option<String> {
     if it.kind != "task" && !it.files.is_empty() {
         return None;
     }
     let said = it.said.iter().rev().find(|s| s.done).or(it.said.last())?;
-    let all: Vec<&str> = said.text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    // The turn's last message alone when it said more (its progress notes on the way left out).
+    let words = if said.last.is_empty() { &said.text } else { &said.last };
+    let all: Vec<&str> = words.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     let mut more = all.len() > ANSWER_LINES;
     let lines: Vec<String> = all.iter().take(ANSWER_LINES).map(|l| {
         let mut c = l.chars();
