@@ -3,7 +3,7 @@
 # repo root (git-ignored; a few plain sentences for Cue's update card), then scripts/release.sh … --publish,
 # and the version committed and pushed as "Cue <version>: <notes>". The notes file is emptied once it's
 # published. With no notes written, they're the commits since the last release, each to its first clause.
-#   scripts/release-next.sh [--beta] [--dry-run] [--hotfix "<why>"] [--skip-gates "<why>"]
+#   scripts/release-next.sh [--beta] [--dry-run] [--hotfix "<why>"] [--skip-gates "<why>"] [--skip-machine "<why>"]
 # --beta publishes it as a beta instead (promoted later with scripts/release.sh --promote <version>); the
 # other options go to scripts/release.sh as they are. A dry run commits and pushes nothing.
 set -euo pipefail
@@ -14,7 +14,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --beta) CHANNEL="--beta" ;;
     --dry-run) DRY_RUN=1; PASS+=("$1") ;;
-    --hotfix|--skip-gates) PASS+=("$1" "${2:-}"); shift ;;
+    --hotfix|--skip-gates|--skip-machine) PASS+=("$1" "${2:-}"); shift ;;
     *) echo "release-next: unknown option $1"; exit 2 ;;
   esac
   shift

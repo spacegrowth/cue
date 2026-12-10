@@ -44,6 +44,8 @@ Run in this order. The first one that fails stops the release, and its log is in
    `~/Library/Logs/Cue/other-machine/history.log`: it must be a pass, at most 36 hours old, at a commit the release
    holds. A night it couldn't run is passed over. A failure there is already an item on the Desk, naming the commit
    that broke it: fix that, or wait for a night that passes. Don't run the rig on the machine by hand for a release.
+   With no machine to run it on, `--skip-machine "<why>"` skips this gate alone (every other gate still runs); the
+   reason goes in the record and, as "Not checked on another machine: …", in the notes on GitHub.
 9. **soak 10 min:** `tests/run.sh soak 10` (docs/dev/soak.md).
 
 Before the gates and before anything in `dist/` is removed, every build (dry or not, published or not)

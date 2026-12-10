@@ -99,6 +99,11 @@ run_gates() {
   # The Desk's bugs end to end on a Linux machine in Docker (docs/dev/desk-e2e.md): strict here, any bug that fails
   # (or no Docker) stops the release. In the full run a failing bug fails the run too, but no Docker only skips it.
   run_gate "desk e2e" tests/run.sh desk-e2e
-  run_gate "other machine (last night)" gate_other_machine
+  # --skip-machine "<why>" skips only this one (no machine to run the rig on), and is recorded with its reason.
+  if [ -n "$SKIP_MACHINE" ]; then
+    say "skipped other machine (last night): $SKIP_MACHINE"
+  else
+    run_gate "other machine (last night)" gate_other_machine
+  fi
   run_gate "soak $SOAK_MINUTES min" tests/run.sh soak "$SOAK_MINUTES"
 }

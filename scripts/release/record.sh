@@ -17,6 +17,7 @@ write_record() {  # $1 = the file
       printf 'gates: SKIPPED (all but the clean tree and private words), %s\n' "$SKIP_GATES"
     else
       printf 'gates passed: %s\ngate logs: %s\n' "$GATES_PASSED" "$GATE_LOGS"
+      if [ -n "$SKIP_MACHINE" ]; then printf 'gate skipped: other machine (last night), %s\n' "$SKIP_MACHINE"; fi
     fi
     if [ -n "$HOTFIX" ]; then printf 'hotfix: %s\n' "$HOTFIX"; fi
     printf 'Cargo.lock sha256: %s\n' "$(shasum -a 256 src-tauri/Cargo.lock | cut -d' ' -f1)"
@@ -28,5 +29,6 @@ write_record() {  # $1 = the file
 release_body() {
   printf '%s' "$NOTES"
   if [ -n "$SKIP_GATES" ]; then printf '\n\nReleased without its gates: %s' "$SKIP_GATES"; fi
+  if [ -z "$SKIP_GATES" ] && [ -n "$SKIP_MACHINE" ]; then printf '\n\nNot checked on another machine: %s' "$SKIP_MACHINE"; fi
   if [ -n "$HOTFIX" ]; then printf '\n\nHotfix: %s' "$HOTFIX"; fi
 }

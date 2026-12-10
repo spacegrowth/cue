@@ -177,6 +177,15 @@ release 0.2.0 "Notes." --beta --dry-run
 refused; says "the other machine (last night) gate failed"
 done_case
 
+start "--skip-machine skips only the machine gate, runs every other one, and records why"
+rm "$NIGHTLY/history.log"
+release 0.2.0 "Notes." --beta --dry-run --skip-machine "no machine to run it on"
+passed; says "skipped other machine (last night): no machine to run it on"; says "passed  soak 10 min"
+says "gate skipped: other machine (last night), no machine to run it on"
+release 0.2.0 "Notes." --beta --dry-run --skip-machine
+refused; says "--skip-machine needs a reason"
+done_case
+
 start "a dirty tree is refused before anything runs"
 echo "edit" >>"$REPO/docs/dev/inventory.md"
 release 0.2.0 "Notes." --dry-run
