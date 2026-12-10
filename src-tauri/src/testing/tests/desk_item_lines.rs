@@ -51,7 +51,8 @@ fn the_same_item_said_again_is_answered_with_the_one_it_is() {
 fn the_lead_is_told_how_a_reused_title_is_answered() {
     assert!(crate::desk::lead_skills::whole().contains("ITEM: <title> is #<id> already (<state>); nothing new filed"));
     let block = crate::desk::hub::lead::fits::forms(&Default::default()).into_iter().map(|(_, l)| l).collect::<Vec<_>>().join("\n");
-    assert!(block.contains("(one open already: none filed, Cue names it)"), "{block}");
+    assert!(block.contains("(one open already: none filed, Cue names it; in a code block or > quote: skipped)"), "{block}");
+    assert!(crate::desk::lead_skills::whole().contains("A line written out in full inside one does nothing, and Cue answers \"Skipped this line\""));
 }
 
 /// An ITEM line in a form the Desk doesn't read (inline backticks, under a ## heading, a lower-case word) is refused
@@ -71,6 +72,41 @@ fn an_item_line_in_a_form_cue_skips_is_refused() {
         let told = says(&w, &l, &format!("Update.\n{line}"));
         assert!(!told.contains("Couldn't read"), "{line}: {told}");
     }
+}
+
+/// An ITEM line written out in full inside a code block or a `>` quote files nothing, and the lead is told it was
+/// skipped and how to write it (#1597). A form shown with its blanks there (an example) files nothing and isn't
+/// answered; nor is a holder's line the lead quotes (DONE).
+#[test]
+fn an_item_line_in_a_code_block_or_quote_is_answered_not_filed() {
+    let w = World::new();
+    let (_, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    for (reply, line) in [
+        ("Filing it:\n```\nITEM: bug | Ticks lag | you'll see: they keep up\n```", "ITEM: bug | Ticks lag | you'll see: they keep up"),
+        ("Filing it:\n~~~text\nITEM: bug | Ticks lag\n~~~", "ITEM: bug | Ticks lag"),
+        ("Filing it:\n> ITEM: bug | Ticks lag", "> ITEM: bug | Ticks lag"),
+        ("Filing it:\n> > **ITEM:** task | Ticks lag", "> > **ITEM:** task | Ticks lag"),
+    ] {
+        let told = says(&w, &l, reply);
+        assert!(told.contains(&format!("Skipped this line, so it did nothing: {line}\nIt's inside a code block or a > quote")), "{reply}: {told}");
+        assert_eq!(titled(&w, &project, "Ticks lag"), 0, "{reply}");
+    }
+    // Examples on purpose: the form with its blanks, and a holder's line quoted.
+    for reply in ["The form:\n```\nITEM: bug | <title> | you'll see: <…>\nROUTE: #<id> -> <session>\n```", "It said:\n> Fixed it.\n> DONE: #12"] {
+        let told = says(&w, &l, reply);
+        assert!(!told.contains("Skipped this line") && !told.contains("Couldn't read"), "{reply}: {told}");
+    }
+    // Out of the block, the same line files it.
+    says(&w, &l, "Filing it:\nITEM: bug | Ticks lag");
+    assert_eq!(titled(&w, &project, "Ticks lag"), 1);
+}
+
+/// `blocked_lines`: the lead's Desk lines in a code block or quote that read in full, as written there.
+#[test]
+fn blocked_lines_reads_fences_and_quotes() {
+    let text = "```\nITEM: bug | A\nROUTE: #3 -> web\nITEM: bug | <title>\nDONE: #4\n```\nITEM: bug | Plain\n> ITEM: task | B\n> Item text\n>ROUTE: #5 -> new";
+    assert_eq!(crate::desk::parse::blocked_lines(text), ["ITEM: bug | A", "ROUTE: #3 -> web", "> ITEM: task | B", ">ROUTE: #5 -> new"]);
 }
 
 /// What the reader skips, as `unread_lines` gives it back: backticks and #s around a Desk line, its word in any case.

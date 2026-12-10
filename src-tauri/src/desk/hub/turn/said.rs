@@ -302,6 +302,10 @@ fn lead_said_end(st: &mut Store, project: &str, by: &By, text: &str, (mut answer
     for line in parse::unread_lines(text) {
         answers.push(format!("Couldn't read this line, so it did nothing: {line}\nWrite it in the form your Desk rules give (SHOW: rules <name> shows them)."));
     }
+    // One written out in full in a code block or a > quote (#1597): skipped, and the lead is told so.
+    for line in parse::blocked_lines(text) {
+        answers.push(format!("Skipped this line, so it did nothing: {line}\nIt's inside a code block or a > quote, which Cue reads as an example. To act on it, write it again on a line of its own, outside any block or quote."));
+    }
     if !back.is_empty() {
         answers.push(crate::desk::hub::away::away::sent_back_words(&back));
     }
@@ -911,9 +915,10 @@ impl Hub {
         // Most turns say none of the Desk's lines and end on no item at work: then the store is only read.
         // A route in the wrong form counts too: the lead is told it couldn't be read (#248).
         // So does a lead's INBOX line, which may wait on an item (#1523, desk/hub/lead/inbox.rs).
-        // And a lead's line in a form Cue skips (`## ITEM:`, `Item:`, #1583): it's told so.
+        // And a lead's line in a form Cue skips (`## ITEM:`, `Item:`, #1583; in a code block or quote, #1597): it's told so.
         let lead = || self.read(|st| st.desk.lead_of(sid).is_some());
-        let said = text.lines().any(|l| desk_line_start(l) || parse::route_like(l)) || ((text.contains("INBOX:") || !parse::unread_lines(text).is_empty()) && lead());
+        let skipped = || !parse::unread_lines(text).is_empty() || !parse::blocked_lines(text).is_empty();
+        let said = text.lines().any(|l| desk_line_start(l) || parse::route_like(l)) || ((text.contains("INBOX:") || skipped()) && lead());
         let (held, done_held) = self.read(|st| (crate::desk::hub::stall::stall::at_work_with(st, sid), st.desk.run.done_held.contains_key(sid)));
         // Items it was answering your question on (#475): settled as its turn ends (desk/hub/turn/asked.rs).
         let asked: Vec<String> = self.read(|st| st.desk.items.iter().filter(|i| i.asked.is_some() && i.holder.as_ref().is_some_and(|h| h.is(sid))).map(|i| i.id.clone()).collect());

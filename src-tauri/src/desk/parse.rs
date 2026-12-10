@@ -312,6 +312,30 @@ pub fn unmarked(line: &str) -> &str {
     }
 }
 
+/// The lead's Desk lines in `text` that the reader skips for being in a code block (``` or ~~~) or a `>` quote, yet
+/// read in full there (#1597), as written: the lead is told each did nothing. A form shown with a blank (`<title>`,
+/// `…`) is an example and stays quiet; so does a holder's line it quotes (DONE, CHECK…) and INSTALL.
+pub fn blocked_lines(text: &str) -> Vec<String> {
+    const NOT_THE_LEADS: &[&str] = &["DONE", "NOT DONE", "CHECK", "DESIGNS", "PREVIEW", "IF PICKED", "PICKED", "TO LEAD", "INSTALL"];
+    let mut fenced = false;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            fenced = !fenced;
+            continue;
+        }
+        let inner = if t.starts_with('>') { t.trim_start_matches(['>', ' ']) } else if fenced { t } else { continue };
+        let word = unmarked(inner).split_once(':').map(|(w, _)| w.trim_end_matches('*').trim()).unwrap_or("");
+        // A blank anywhere (`<title>`, `…`) makes it an example, though it may read (`ITEM: bug | <title>`).
+        let blank = inner.find('<').is_some_and(|i| inner[i..].contains('>')) || inner.contains('…');
+        if !blank && !NOT_THE_LEADS.contains(&word) && one(inner).is_some() {
+            out.push(t.to_string());
+        }
+    }
+    out
+}
+
 /// The lines of `text` the Desk reads, trimmed: not those in a code block (``` or ~~~) or a `>` quote.
 fn read(text: &str) -> impl Iterator<Item = &str> {
     let mut fenced = false;
