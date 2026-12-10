@@ -26,13 +26,13 @@
 # The checkout it was started from is never touched beyond having that worktree added to it.
 #
 # The steps, in order, each timed, each with its own log: build, code check, rust tests, node tests, window tests, desk e2e,
-# app e2e.
+# app e2e, socket tests.
 # desk e2e (scripts/test-desk-e2e.sh: the Desk's bugs on a Linux machine in Docker, docs/dev/desk-e2e.md) fails the
 # run as any step does: each failing check is in `failed` as "#<bug> <test's name, or no check>" (the step's name when
 # it failed naming none), run once more and searched for a culprit like a test. Without Docker it is skipped, which
 # doesn't fail the run, and its step's note says why. However it ends (stopped at the step limit too), the test
 # containers it left are removed after it (end_desk_e2e).
-# app e2e (tests/e2e/run.sh: the real app driven over WebDriver, docs/dev/e2e.md) comes last. It fails the run by its
+# app e2e (tests/e2e/run.sh: the real app driven over WebDriver, docs/dev/e2e.md) comes after them. It fails the run by its
 # step's name and is searched for as a whole; its step's `failed` names the journeys that failed. Without tmux it is
 # skipped, as desk e2e is without Docker.
 # A test step that runs past CUE_FULL_RUN_STEP_LIMIT seconds (30 minutes) is stopped, and what never ended fails (a
@@ -72,9 +72,9 @@
 # Exit: 0 passed, 1 something failed, 2 the run couldn't be made (a bad commit, no copy): then there is no result file.
 #
 # CUE_FULL_RUN_STEPS names a file sourced after the steps below are defined: it may replace any of make_buildable,
-# step_build, step_check, step_rust, step_node, step_window, step_desk_e2e, end_desk_e2e, step_app_e2e (tests/release/full_run.test.sh
+# step_build, step_check, step_rust, step_node, step_window, step_desk_e2e, end_desk_e2e, step_app_e2e, step_protocol (tests/release/full_run.test.sh
 # does, with stand-ins).
-# Each runs in the copy's top folder, its output in the step's log; the last three take the names to run, none for all.
+# Each runs in the copy's top folder, its output in the step's log; step_rust, step_node and step_window take the names to run, none for all.
 set -uo pipefail
 unset TMUX TMUX_PANE
 
@@ -291,6 +291,14 @@ step_node() {
 # On a port free now, not the copy's own fixed one: a page server left running by a run that was stopped holds that
 # one, and then every run's window tests failed before any started ("is already used").
 free_port() { node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); })'; }
+# The socket tests (tests/test_protocol.py, #1616): hooks and the window talking to a private Cue over its socket, as
+# tests/run.sh unit runs them. Before, no step ran them, so a change they catch (#1582) landed with them failing. They
+# fail the run by the step's name; a run of them isn't split by test. Status 3: a commit from before the step (a
+# culprit search going back) has no tests/run.sh protocol, so it isn't blamed for them there.
+step_protocol() {
+  grep -q '^  protocol) protocol ;;' tests/run.sh || { echo "socket tests: not run: no tests/run.sh protocol at this commit"; return 3; }
+  CUE_FULL_RUN=1 tests/run.sh protocol
+}
 step_window() { CUE_UI_PORT="${CUE_UI_PORT:-$(free_port)}" npx playwright test -c tests/ui/playwright.config.mjs "$@"; }
 # The Desk's bugs end to end. Status 3, with a last line "desk e2e: not run: <why>": it couldn't run here.
 step_desk_e2e() {
@@ -788,6 +796,7 @@ if run_step "build" build step_build; then
   fi
   run_desk_e2e
   run_app_e2e
+  run_step "socket tests" protocol step_protocol || F_STEPS+=("socket tests")
 else
   BUILD_OK=0
   F_STEPS+=("build")
@@ -814,7 +823,7 @@ run_in_copy() {
 run_in_copy_there() {
   run_in_copy "$@"
   local status=$?
-  if [ "$status" = 3 ] && { [ "$2" = step_desk_e2e ] || [ "$2" = step_app_e2e ]; }; then return 0; fi
+  if [ "$status" = 3 ] && { [ "$2" = step_desk_e2e ] || [ "$2" = step_app_e2e ] || [ "$2" = step_protocol ]; }; then return 0; fi
   return "$status"
 }
 
@@ -822,7 +831,7 @@ step_fn() {
   case "$1" in
     build) echo step_build ;; "code check") echo step_check ;; "rust tests") echo step_rust ;;
     "node tests") echo step_node ;; "window tests") echo step_window ;; "desk e2e") echo step_desk_e2e ;;
-    "app e2e") echo step_app_e2e ;;
+    "app e2e") echo step_app_e2e ;; "socket tests") echo step_protocol ;;
   esac
 }
 

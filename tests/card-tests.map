@@ -106,6 +106,8 @@ tests/release/**                     run tests/release/debug_only.test.sh
 scripts/release.sh                   run tests/release/gates.test.sh
 scripts/release/**                   run tests/release/gates.test.sh
 scripts/full-run.sh                  run tests/release/full_run.test.sh
+# the socket tests against a private Cue (#1616)
+tests/test_protocol.py               run tests/run.sh protocol
 tests/release/full_run.test.sh       run tests/release/full_run.test.sh
 scripts/card-base.sh                 run tests/release/card_base.test.sh
 tests/release/card_base.test.sh      run tests/release/card_base.test.sh

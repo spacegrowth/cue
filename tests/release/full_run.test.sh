@@ -149,6 +149,13 @@ step_app_e2e() {
   while IFS= read -r n; do echo "test at journeys/x.test.js:13:1"; echo "✖ $n (1520.7ms)"; done <broken-app-e2e
   return 1
 }
+# As tests/run.sh protocol ends: test_protocol.py's PASS/FAIL lines, failing when broken-protocol is there.
+step_protocol() {
+  called protocol
+  [ -f broken-protocol ] || { echo "PASS test_a_socket_call"; return 0; }
+  echo "FAIL test_a_socket_call: AssertionError: kept in Cue"
+  return 1
+}
 # Its left containers removed (and whether the step is still said to be the full run's).
 end_desk_e2e() { echo "end${CUE_FULL_RUN_STEP:+ still told $CUE_FULL_RUN_STEP}" >>"$CALLS.desk"; }
 STEPS
@@ -195,6 +202,7 @@ is steps.0.name '"build"'; is steps.1.name '"code check"'; is steps.2.name '"rus
 is steps.5.name '"desk e2e"'; is steps.5.advisory undefined; is steps.5.skipped undefined; is steps.5.failed "[]"; is steps.5.note '""'
 is steps.4.ok true; is steps.5.ok true; is steps.2.log "\"$RUN/logs/rust.log\""; is steps.0.advisory undefined
 is steps.6.name '"app e2e"'; is steps.6.ok true; is steps.6.skipped undefined; is steps.6.failed "[]"; is steps.6.log "\"$RUN/logs/app-e2e.log\""
+is steps.7.name '"socket tests"'; is steps.7.ok true; is steps.7.log "\"$RUN/logs/protocol.log\""
 [ "$(tail -n 1 <<<"$OUT")" = "$RESULT" ] || fail "the last line isn't the result file"
 [ "$(field started)" -le "$(field ended)" ] 2>/dev/null || fail "started isn't before ended"
 [ "$(git -C "$RUN/tree" rev-parse HEAD)" = "$BASE" ] || fail "the copy isn't at the commit"
@@ -211,6 +219,13 @@ is steps.0.ok true; is steps.2.ok false; is steps.3.ok false; is steps.4.ok fals
 grep -qF "it_lands ... FAILED" <<<"$(field tail)" || fail "the tail isn't the first failing step's log"
 called "window break two"
 [ "$(tail -n 1 <<<"$OUT")" = "$RESULT" ] || fail "the last line isn't the result file"
+done_case
+
+start "failing socket tests fail the run by the step's name (#1616: no step ran them before)"
+AT="$(commit "break a socket test" 'touch broken-protocol')"
+full_run --at "$AT"
+exits 1; is passed false; is failed '["socket tests"]'; is steps.7.name '"socket tests"'; is steps.7.ok false
+grep -qF "FAIL test_a_socket_call" "$RUN/logs/protocol.log" || fail "the socket tests' log isn't the step's"
 done_case
 
 start "the window tests run beside the Rust tests, each recorded on its own, and a failure in one still names its tests (#1422)"
@@ -239,8 +254,8 @@ grep -qF "mismatched types" <<<"$(field tail)" || fail "the tail isn't the build
 AT="$(commit "builds, check finds" 'git rm -q broken-build; touch broken-check')"
 : >"$CALLS"
 full_run --at "$AT"
-exits 1; is failed '["code check"]'; is steps.length 7; called "rust builds, check finds"; called "desk-e2e builds, check finds"
-called "app-e2e builds, check finds"
+exits 1; is failed '["code check"]'; is steps.length 8; called "rust builds, check finds"; called "desk-e2e builds, check finds"
+called "app-e2e builds, check finds"; called "protocol builds, check finds"
 done_case
 
 start "app e2e failing fails the run by its step's name, names its journeys, and is traced to the commit that broke it"

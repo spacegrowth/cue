@@ -1,6 +1,6 @@
 #!/bin/bash
 # Cue's tests, headless, never touching your real Cue or stealing the window's focus.
-#   tests/run.sh [card|unit|ui|e2e|desk-e2e [--machine <ssh alias>]|soak [minutes]|all]      (all when none is named)
+#   tests/run.sh [card|unit|protocol|ui|e2e|desk-e2e [--machine <ssh alias>]|soak [minutes]|all]      (all when none is named)
 #   card  what a Desk item's session runs before it says done: only the tests for the files this checkout changed
 #         against main (its branch's commits, plus what isn't committed yet). It says first which sets it picked and
 #         why, by the map in tests/card-tests.map (tests/card-pick.js reads it; docs/dev/test-speed.md). Documents
@@ -10,6 +10,7 @@
 #           tests/run.sh card file…            runs the tests for those files
 #         A full Rust run from a Desk item's copy (.claude/worktrees/desk-<n>) is refused (here and in
 #         scripts/test-runner.sh): it runs after landing. CUE_FULL_RUN=1 goes ahead anyway; a wide card sets it.
+#   protocol  only the socket tests (tests/test_protocol.py) against a private, silent Cue, as unit runs them.
 #   unit  Rust tests (the app and src-tauri/xtask), then the protocol tests against a private, silent Cue: its own socket (CUE_HOME), no
 #         notifications, no windows (CUE_QUIET). Your real Cue keeps running untouched. Then scripts/release.sh's
 #         gates against stand-ins (tests/release/gates.test.sh): nothing built or published.
@@ -44,6 +45,23 @@ unit() {
     echo "unit: this is a Desk item's copy, where the full Rust run is left to the run after landing. Run tests/run.sh card: it runs the tests for what you changed. (CUE_FULL_RUN=1 runs everything anyway.)" >&2
     return 1
   fi
+  # A Rust failure doesn't skip the socket tests (#1616): they ran only when every Rust test passed, so #1582's run
+  # stopped at its Rust failures and never showed the socket test it broke. The run still fails at the end.
+  local rust=0
+  (cd "$ROOT/src-tauri" && cargo test -q --workspace 2>&1 | grep -E "test result|FAILED|panicked") || rust=1
+  protocol
+  "$ROOT/tests/release/gates.test.sh"
+  "$ROOT/tests/release/full_run.test.sh"
+  "$ROOT/tests/release/desk_e2e.test.sh"
+  "$ROOT/tests/release/test_runner_lock.test.sh"
+  "$ROOT/tests/release/rust_tests.test.sh"
+  "$ROOT/tests/release/debug_only.test.sh"
+  [ "$rust" = 0 ] || { echo "unit: Rust tests failed (said above)" >&2; return 1; }
+}
+
+# The socket tests (tests/test_protocol.py) against a private, silent Cue built here: the app's socket as hooks and
+# the window use it. Run by unit, and as a step of its own by the full run after landing (scripts/full-run.sh, #1616).
+protocol() {
   export CUE_HOME="$(mktemp -d /tmp/cue-test.XXXX)"
   export CUE_QUIET=1
   # The Cue this run built: from its CARGO_TARGET_DIR when it has one (copies that share target/ build over each other).
@@ -52,7 +70,7 @@ unit() {
   # with $TMUX unset, a bare `tmux` would otherwise start sessions on your default server.
   export TMUX_TMPDIR="$CUE_HOME/tmux"
   mkdir -p "$TMUX_TMPDIR"
-  (cd "$ROOT/src-tauri" && cargo test -q --workspace 2>&1 | grep -E "test result|FAILED|panicked" ; cargo build -q)
+  (cd "$ROOT/src-tauri" && cargo build -q)
   # The private Cue (and the one test_protocol.py restarts) quits itself once this run is gone: a run killed before
   # end_unit could run (a SIGKILL skips the EXIT trap) once left its Cue running for days, until it grew to 54 GB (#764).
   export CUE_EXIT_WITH=$$
@@ -61,12 +79,6 @@ unit() {
   trap end_unit EXIT
   for i in $(seq 1 50); do [ -S "$CUE_HOME/cue.sock" ] && break; sleep 0.2; done
   python3 "$ROOT/tests/test_protocol.py"
-  "$ROOT/tests/release/gates.test.sh"
-  "$ROOT/tests/release/full_run.test.sh"
-  "$ROOT/tests/release/desk_e2e.test.sh"
-  "$ROOT/tests/release/test_runner_lock.test.sh"
-  "$ROOT/tests/release/rust_tests.test.sh"
-  "$ROOT/tests/release/debug_only.test.sh"
 }
 
 # What the unit run started, and only that: its private Cue (by its pid), whatever else runs with its CUE_HOME
@@ -221,10 +233,11 @@ soak() {
 case "${1:-all}" in
   card) shift; card "$@" ;;
   unit) unit ;;
+  protocol) protocol ;;
   ui) ui ;;
   e2e) e2e ;;
   desk-e2e) shift; "$ROOT/scripts/test-desk-e2e.sh" "$@" ;;
   soak) soak "$2" ;;
   all) ui; unit; e2e; soak ;;
-  *) echo "usage: tests/run.sh [card|unit|ui|e2e|desk-e2e [--machine <ssh alias>]|soak [minutes]|all]"; exit 2 ;;
+  *) echo "usage: tests/run.sh [card|unit|protocol|ui|e2e|desk-e2e [--machine <ssh alias>]|soak [minutes]|all]"; exit 2 ;;
 esac
