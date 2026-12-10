@@ -110,6 +110,13 @@ pub(crate) fn open_cards_of(st: &Store, sids: &[&str]) -> Vec<(String, Value)> {
     st.items.iter().filter(|i| st.guard_cards.contains(&i.id) && sids.contains(&i.origin.session_id.as_str())).map(|i| (i.id.clone(), i.tool_input.clone())).collect()
 }
 
+/// The plain permission prompts open now for sessions `sids`, not Ask me before's (`open_cards_of`): for your yes the
+/// lead quotes in an ANSWER (desk/hub/away/yes_by_lead.rs, #1582).
+pub(crate) fn permission_cards_of(st: &Store, sids: &[&str]) -> Vec<String> {
+    let open = |i: &&Item| i.status == "pending" && i.kind == "permission" && !i.desk && !st.guard_cards.contains(&i.id);
+    st.items.iter().filter(open).filter(|i| sids.contains(&i.origin.session_id.as_str())).map(|i| i.id.clone()).collect()
+}
+
 /// Your yes to session `sid`'s call (`tool`, `input`), kept a little while.
 pub(crate) fn note(st: &mut Store, sid: &str, tool: &str, input: &Value) {
     let at = now_ms();

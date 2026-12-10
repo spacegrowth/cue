@@ -26,7 +26,7 @@ const CUE_OWN: &[&str] = &["cue-desk", "(Cue Desk)", "install.sh", "#952", "add 
 
 #[test]
 fn the_rules_every_lead_reads_name_nothing_of_cues_own_desk() {
-    let all = crate::desk::hub::lead::fits::Moment { new_items: true, to_check: true, asks: true, stuck: true, copy_wait: true, landing_line: true, waiting_after: true, paused: true, parked: true, picks: true, other_desks: true, machines: true };
+    let all = crate::desk::hub::lead::fits::Moment { new_items: true, to_check: true, asks: true, prompt: true, stuck: true, copy_wait: true, landing_line: true, waiting_after: true, paused: true, parked: true, picks: true, other_desks: true, machines: true };
     let forms: Vec<String> = crate::desk::hub::lead::fits::forms(&all).into_iter().map(|(_, l)| l).collect();
     let mut texts = vec![crate::desk::lead_skills::whole(), crate::desk::ROUTING_GUIDANCE.to_string(), forms.join("\n")];
     texts.extend(crate::desk::lead_skills::SKILLS.iter().map(|s| format!("{}\n{}", s.about, s.body)));

@@ -15,6 +15,7 @@ mod desk_e2e;
 mod desk_isolation;
 mod desk_feed;
 mod desk_lead_lines;
+mod desk_note_at_prompt;
 mod desk_check_line;
 mod desk_held;
 mod desk_yes_by_lead;

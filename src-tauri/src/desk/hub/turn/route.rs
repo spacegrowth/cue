@@ -529,7 +529,8 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
     }
     // The same words to the same holder, its turn not ended since (#1147): it has them already, unanswered.
     let sent_key = format!("{}|{id}", h.to());
-    if st.desk.run.notes_sent.get(&sent_key).is_some_and(|w| w.trim() == words) {
+    let going = st.desk.run.notes_going.values().any(|(k, w, _)| *k == sent_key && w == words);
+    if going || st.desk.run.notes_sent.get(&sent_key).is_some_and(|w| w.trim() == words) {
         return Err(format!("#{id} note not sent again: already sent to {}; it hasn't answered yet.", h.name));
     }
     let stage = match it.state.as_str() {
@@ -556,7 +557,10 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
         step.undo = "none".into();
     }
     send_step(st, id, h.to(), message, now, fx);
-    st.desk.run.notes_sent.insert(sent_key, words.to_string());
+    // Taken as sent, and what its holder asked you as answered, only once it went (`note_went`, #1582).
+    if let Some(step) = st.desk.decisions.last() {
+        st.desk.run.notes_going.insert(step.id.clone(), (sent_key, words.to_string(), id.to_string()));
+    }
     // Its holder's TO LEAD lines on it to this lead are answered now (#1172): their bands say so.
     crate::desk::tell::lead_answered(st, from, &h, id, words, now, fx);
     // From another Desk's lead (#1123): a band on this item's Desk too, till you dismiss it.
@@ -564,11 +568,29 @@ pub(crate) fn note(st: &mut Store, from: &str, by: &By, id: &str, words: &str, n
         let p = st.desk.project_of(from).to_string();
         crate::desk::tell::note_band(st, from, &p, by.name, by.sid, &project, id, words, now, fx);
     }
-    // What its holder asked you is answered by the lead's note (#559).
-    if st.desk.item_mut(id).and_then(|i| i.asks.take()).is_some() {
-        fx.items.push(id.to_string());
-    }
     Ok(())
+}
+
+/// How the lead's notes sent as `steps` went (`went`: "sent", "kept" or "failed: …", Hub::desk_went): `note_went` for
+/// each. The items whose asks they answered, to save.
+pub(crate) fn notes_went(st: &mut Store, steps: &[String], went: &str) -> Vec<DeskItem> {
+    let ids: Vec<String> = steps.iter().filter_map(|s| note_went(st, s, went)).collect();
+    ids.iter().filter_map(|id| st.desk.item(id).cloned()).collect()
+}
+
+/// How the lead's note sent as step `step` went, #1582: once it went it's taken as sent (the same words aren't sent
+/// again till its holder's turn ends), and once it reached its holder what that holder asked you is answered by it
+/// (#559). Failed, it can be sent again. The item whose ask it cleared.
+fn note_went(st: &mut Store, step: &str, went: &str) -> Option<String> {
+    let (key, words, id) = st.desk.run.notes_going.remove(step)?;
+    if went.starts_with("failed") {
+        return None;
+    }
+    st.desk.run.notes_sent.insert(key, words);
+    if went != "sent" {
+        return None;
+    }
+    st.desk.item_mut(&id).and_then(|i| i.asks.take()).map(|_| id)
 }
 
 /// The lead's note on item `id`, which nobody holds yet (#1225): kept for whoever takes it. The same words kept

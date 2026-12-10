@@ -650,17 +650,17 @@ impl Hub {
             Ok(_) => "sent".to_string(),
             Err(e) => format!("failed: {e}"),
         };
-        let saved: Vec<DeskDecision> = self.write(|st| {
-            st.desk.decisions.iter_mut().filter(|d| steps.contains(&d.id)).filter_map(|d| {
+        let (saved, asked): (Vec<DeskDecision>, Vec<DeskItem>) = self.write(|st| {
+            let saved: Vec<DeskDecision> = st.desk.decisions.iter_mut().filter(|d| steps.contains(&d.id)).filter_map(|d| {
                 let del = d.delivery.as_mut()?;
                 del.went = went.clone();
                 Some(d.clone())
-            }).collect()
+            }).collect();
+            (saved, crate::desk::hub::turn::route::notes_went(st, steps, &went))
         });
-        for d in &saved {
-            crate::db::desk_put_decision(d);
-        }
-        if !saved.is_empty() {
+        saved.iter().for_each(crate::db::desk_put_decision);
+        asked.iter().for_each(crate::db::desk_put_item);
+        if !saved.is_empty() || !asked.is_empty() {
             self.changed();
         }
         // A lead's line whose message couldn't reach its session (#1397): the lead hears why, and what works instead.

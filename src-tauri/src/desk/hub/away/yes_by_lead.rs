@@ -5,6 +5,8 @@
 //! kind of step. The lead's own judgment, or a session asking for it, never lets one through.
 //! A yes to a release stands for that release's push and publish still to come, while its session holds the release
 //! item (#1296, #1297, hub/said_yes.rs).
+//! Any other permission prompt its holder waits on (#1582) is answered Allow only by an ANSWER quoting your yes from
+//! the message it answers: a plain yes isn't enough there, as nothing ties it to that prompt.
 
 use crate::desk::hub::prelude::*;
 
@@ -47,6 +49,13 @@ fn your_kinds(said: &str, passed: &str) -> Option<Vec<&'static str>> {
     allows(said).or_else(|| quotes.iter().filter(|q| unnegated(q, said, NO)).find_map(|q| allows(q)))
 }
 
+/// Whether the lead's `passed` quotes a yes of yours, as written in your message `said` (#1582): a quote that's in it,
+/// says yes on its own, and has no "don't" just before it. The message alone, with no quote, isn't enough.
+fn quotes_your_yes(said: &str, passed: &str) -> bool {
+    use crate::desk::unpark_said::quote::{real_quotes, unnegated};
+    real_quotes(passed, said).is_ok_and(|qs| !qs.is_empty() && qs.iter().all(|q| unnegated(q, said, NO) && allows(q).is_some()))
+}
+
 /// What your yes lets through on item `id`: (your words, its holder's open cards, its holder's steps held while away).
 pub(crate) struct Allowed {
     pub(crate) said: String,
@@ -63,14 +72,19 @@ pub(crate) struct Allowed {
 /// passed-on question that's a release) also stands for the steps it hasn't asked yet: a session asks before a
 /// release and ends its turn, so its push and publish come after. None: no message of yours, it doesn't say yes, or
 /// nothing of that kind waits.
-pub(crate) fn allowed_by_you(st: &Store, lsid: &str, id: &str, passed: &str) -> Option<Allowed> {
+/// `answer`: it's an ANSWER. Then a plain permission prompt its holder waits on (#1582) is answered Allow too, but only
+/// when the ANSWER quotes your yes from the message it answers: never on the lead's own words.
+pub(crate) fn allowed_by_you(st: &Store, lsid: &str, id: &str, passed: &str, answer: bool) -> Option<Allowed> {
     use crate::hub::said_yes::names_release;
     let said = crate::desk::hub::stall::unstick::yours_answered(st, lsid)?;
-    let kinds = your_kinds(&said, passed)?;
     let item = st.desk.item(id)?;
     // Nobody holds it yet (#1305): nothing waits, but a yes to its release is kept on it for whoever takes it.
     let (title, holder) = (item.title.clone(), item.holder.clone().unwrap_or_default());
     let sids: Vec<&str> = [holder.sid.as_str(), holder.lead_sid.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
+    let prompts = if answer && quotes_your_yes(&said, passed) { crate::hub::said_yes::permission_cards_of(st, &sids) } else { Vec::new() };
+    let Some(kinds) = your_kinds(&said, passed) else {
+        return (!prompts.is_empty()).then_some(Allowed { said, cards: prompts, held: vec![], release: vec![], releasing: false });
+    };
     let fits = |of: &[&str]| of.iter().any(|k| kinds.contains(k));
     let mut waits_release = false;
     let cards: Vec<String> = crate::hub::said_yes::open_cards_of(st, &sids)
@@ -82,6 +96,7 @@ pub(crate) fn allowed_by_you(st: &Store, lsid: &str, id: &str, passed: &str) -> 
         })
         .map(|(card, _)| card)
         .collect();
+    let cards: Vec<String> = cards.into_iter().chain(prompts).collect();
     let held: Vec<String> = crate::desk::hub::away::away_holds::unanswered_of(&sids)
         .into_iter()
         .filter(|(_, of)| {

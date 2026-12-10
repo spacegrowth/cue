@@ -405,6 +405,8 @@ impl Hub {
     fn send_in_turn(&self, session_id: &str, typed: &str, saved: Vec<crate::uploads::Saved>, now: bool, held: Option<&Exchange>) -> Result<String, String> {
         self.set_later(session_id, false); // you wrote to it: decided
         let seen = self.read(|st| Self::send_state(st, session_id))?;
+        // At a permission prompt, stopping its turn (Esc) would deny the prompt (#1582): kept for its turn's end.
+        let now = now && !self.read(|st| st.sessions.state(session_id).as_deref() == Some("deciding"));
         self.send_as_seen(session_id, typed, saved, now, seen, held)
     }
 
@@ -577,17 +579,19 @@ impl Hub {
     }
 
     /// Where a session is and whether it's busy (working or compacting: Claude Code holds what you type until
-    /// it's done, and that can take a minute), and whether it listens directly; an error while it's asking you
-    /// something (its terminal shows a permission prompt or a question: typing now would answer it).
+    /// it's done, and that can take a minute; or mid-turn on a permission prompt), and whether it listens directly;
+    /// an error while it's asking you a question (typing now would answer it).
     fn send_state(st: &Store, session_id: &str) -> Result<(Option<Origin>, bool, bool), String> {
         let state = st.sessions.state(session_id);
+        let deciding = state.as_deref() == Some("deciding");
         // Asking you something it waits on. Not a Desk card in a lead's chat (desk_ask): nobody waits on those, the
-        // lead is at its prompt, and your words on one go to it while the card stays open (#651).
-        let only_desk = st.items.iter().filter(|i| i.status == "pending" && i.kind != "waiting" && i.origin.session_id == session_id).all(|i| i.desk);
-        if state.as_deref() == Some("deciding") && !only_desk {
+        // lead is at its prompt, and your words on one go to it while the card stays open (#651). A permission prompt
+        // only (#1582): it's mid-turn, so a message is kept as for a working session and goes when the turn ends.
+        let open = || st.items.iter().filter(|i| i.status == "pending" && i.kind != "waiting" && i.origin.session_id == session_id && !i.desk);
+        if deciding && open().any(|i| i.kind != "permission") {
             return Err("it's asking you something first: answer that, then send".to_string());
         }
-        let busy = state.as_deref() == Some("working") || st.sessions.compacting_since(session_id) > 0;
+        let busy = state.as_deref() == Some("working") || st.sessions.compacting_since(session_id) > 0 || (deciding && open().next().is_some());
         let origin = st.sessions.origin(session_id);
         let direct = st.subscribers.contains_key(session_id) || origin.as_ref().is_some_and(|o| o.hosted);
         Ok((origin, busy, direct))

@@ -133,14 +133,33 @@ fn a_message_to_an_ended_session_is_refused() {
 }
 
 #[test]
-fn a_message_while_it_asks_you_something_is_refused() {
+fn a_message_while_it_asks_you_a_question_is_refused() {
     let w = World::new();
     let a = w.session("a");
     a.prompt("go");
-    let _ask = a.ask_permission("Bash", json!({"command": "rm -rf build"}));
+    let _ask = a.ask_question("Top or bottom?", &["Top", "Bottom"]);
     let r = w.send_to("a", "hello");
     assert_eq!(detail(&r), "it's asking you something first: answer that, then send");
+    assert!(w.terminal.typed("a").is_empty(), "typing now would answer its question");
+}
+
+/// #1582: waiting on a permission prompt, it's mid-turn: a message is kept in Cue (never typed into the prompt), and
+/// goes when the turn ends after the prompt is answered. Send now doesn't press Esc on the prompt (that would deny it).
+#[test]
+fn a_message_while_it_waits_on_a_permission_is_kept_till_its_turn_ends() {
+    let w = World::new();
+    let a = w.session("a");
+    a.prompt("go");
+    let ask = a.ask_permission("Bash", json!({"command": "rm -rf build"}));
+    let r = w.send_to("a", "hello");
+    assert_eq!((r["ok"].as_bool(), detail(&r)), (Some(true), "kept in Cue: it goes when this turn ends".to_string()));
     assert!(w.terminal.typed("a").is_empty(), "typing now would answer its prompt");
+    w.send_now("a", "and this");
+    assert!(!w.terminal.keys("a").contains(&Key::Escape), "Esc would deny its prompt");
+    w.answer(&ask.id, json!({"behavior": "allow"}));
+    a.stop("done");
+    w.settle();
+    assert!(w.terminal.typed("a").iter().any(|t| t.contains("hello")), "{:?}", w.terminal.typed("a"));
 }
 
 #[test]

@@ -50,6 +50,10 @@ pub struct DeskRun {
     /// the same words again before that session's turn ends (no reply in between) aren't sent again (#1147: a lead
     /// repeating its NOTE had a fresh session answer the same note three times). Cleared as its turn ends. Not saved.
     pub notes_sent: HashMap<String, String>,
+    /// The lead's notes on their way, by their step's id: (its `notes_sent` key, its words, its item). Moved to
+    /// `notes_sent` once the send went through (or Cue holds it for the holder's turn's end), dropped when it failed,
+    /// so a note that never went can be sent again (#1582). Not saved.
+    pub notes_going: HashMap<String, (String, String, String)>,
     /// What a project's lead is to be told of its routes Cue couldn't make (desk/hub/turn/said.rs `route_answers`, #248) when it
     /// couldn't be sent then, as the lead was asking the user something: told in its next Desk block instead, and
     /// cleared once that reaches it (`desk_told`). Not saved.

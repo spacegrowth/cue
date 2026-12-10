@@ -185,13 +185,17 @@ fn silent_words(h: &Held, quiet: u64) -> String {
 
 /// What the lead is told of a holder that has sat `waited` ms on a prompt asking to do `what`.
 fn prompt_words(h: &Held, what: &str, waited: u64) -> String {
+    prompt_words_for(&h.id, &h.title, &h.name, what, waited)
+}
+
+/// The same, for item `id` titled `title`, held by `name`.
+pub(crate) fn prompt_words_for(id: &str, title: &str, name: &str, what: &str, waited: u64) -> String {
     format!(
         "#{id} ({title}) is stuck on a permission prompt: {name} has waited {m} minutes for leave to run {what}, and \
-         nobody has answered it.\nStep in: if it's safe and the owner should allow it, ASK: #{id} | Allow {name} to run \
-         that? | choices: Allow / Deny; if the work can go another way, NOTE: #{id} | … or ROUTE it on.",
-        id = h.id,
-        title = h.title,
-        name = h.name,
+         nobody has answered it. Nothing you send it gets through till then: a NOTE waits for the prompt.\nStep in: if it's \
+         safe and the owner should allow it, ASK: #{id} | Allow {name} to run that? | choices: Allow / Deny. When the owner says Allow, pass it on with \
+         ANSWER: #{id} | the owner said “<their words>”, and Cue allows the prompt; never on your own judgment. If the \
+         work can go another way, ROUTE it on.",
         m = waited / 60_000,
     )
 }
