@@ -517,8 +517,8 @@ fn cold_max(project: &str) -> u64 {
 /// Show the size when a pending hand-off could affect a routing decision, or (`route`: a session the lead routes
 /// to) when it is too big to wake cold for new work. No minutes counting down (#818): they changed every block.
 /// `idle`: a route at its prompt (#995): its size always, and when its cache has run out, so the lead weighs waking it
-/// against a new session by the numbers the Desk shows ("142k"; "30k, cold: can take work", #1604: the window folds it
-/// under Cold, still open and the lead's to wake).
+/// against a new session by the numbers the Desk shows ("142k"; "30k, cache expired": the window folds it under Cold,
+/// still open and the lead's to wake, #1604; the word "cold" stays for one too big for new work).
 fn context_note(st: &Store, project: &str, sid: &str, route: bool, idle: bool, now: u64) -> String {
     let Some(v) = st.insight.get(sid) else { return String::new() };
     let (tokens, until) = (v["tokens"].as_u64().unwrap_or(0), v["until_ms"].as_u64().unwrap_or(0));
@@ -530,7 +530,7 @@ fn context_note(st: &Store, project: &str, sid: &str, route: bool, idle: bool, n
             return String::new();
         }
         return match until {
-            u if u > 0 && u <= now => format!(", {}, cold: can take work", context_k(tokens)),
+            u if u > 0 && u <= now => format!(", {}, cache expired", context_k(tokens)),
             _ => format!(", {}", context_k(tokens)),
         };
     }

@@ -53,6 +53,8 @@ fn round_trips() -> Vec<(&'static str, Value, Value)> {
         same("insights.snooze", json!(1_800_000_000_000u64)),
         same("insights.skills", json!({"|claude": "handoff"})),
         same("tips.on", json!(false)),
+        // Whether Cue closes cold sessions by itself (#1604): unset until the first-run question is answered.
+        same("hosted.close_cold", json!(true)),
         same("updates.beta", json!(true)),
         same("voice.pick", json!("af_heart")),
     ]
