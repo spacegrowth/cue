@@ -59,10 +59,9 @@ test("The Desks from the header, Desk settings' sections, the sessions' chats, S
   await expect(dlg.locator('[data-ld-sec="lands"]').first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
-  // The groups: Working, Waiting on you (desk-live, 670449c234: Working above Waiting on you), then Up next and Done
-  // today, in that order.
+  // The groups: Asking you, Working, Ready to check (#1586), then Up next and Done today, in that order.
   const heads = (await listOrder(page)).filter((x) => x.startsWith("# "));
-  expect(heads).toEqual(["# WORKING", "# WAITING ON YOU", "# UP NEXT", "# DONE TODAY"]);
+  expect(heads).toEqual(["# ASKING YOU", "# WORKING", "# READY TO CHECK", "# UP NEXT", "# DONE TODAY"]);
   // The sessions at the left: the lead and the Desk's session; one opens its chat, its back goes to the lead's.
   const side = page.locator(".dkn-side");
   await expect(side.locator(".dkn-lead")).toContainText("web-lead");
@@ -89,7 +88,7 @@ test("Landing items sit under Landing, after the ones at work, before Up next (#
   await open(page, cue);
   const at = await page.evaluate(() => now());
   await cue.change((st, t) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d5"), { state: "finishing", finish: { step: "line", at: t } }); }, at);
-  expect(await listOrder(page)).toEqual(["# WORKING", "d3", "# LANDING", "d5", "# WAITING ON YOU", "d2", "d1", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
+  expect(await listOrder(page)).toEqual(["# ASKING YOU", "d1", "# WORKING", "d3", "# LANDING", "d5", "# READY TO CHECK", "d2", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
 });
 
 test("An item opened leads with its steps, the one it's at, who is on it and its buttons; back goes to the lead", async ({ page, cue }) => {

@@ -60,7 +60,7 @@ test("past Away stretches in their own tab, newest first, each one line opening 
   await expect(held.nth(0)).toContainText("web wanted to push · Allowed");
   await expect(held.nth(0).locator(".dk-al-cmd")).toHaveText("git push origin main");
   await expect(held.nth(1)).toContainText("web wanted to delete files · Refused");
-  await expect(held.nth(2)).toContainText("site wanted to release · Not answered yet: under Waiting on you");
+  await expect(held.nth(2)).toContainText("site wanted to release · Not answered yet: under Asking you");
   // No hover text, no left stripe.
   await expect(page.locator(".dk-away-log [title]")).toHaveCount(0);
   const stripe = await rows.nth(0).evaluate((e) => getComputedStyle(e).borderLeftWidth);

@@ -11,7 +11,7 @@ const SINCE = 1793984100 * 1000;   // between the scenario's two calls: c1 after
 
 /** An Items band's head (desk/c.js deskCList): its words and its count, without its plain line (.dkn-gsay). */
 const bandHead = (items, key) => items.locator(`.dkn-gh[data-desk2b-group="${key}"]`).evaluate((el) => [...el.childNodes].filter((n) => !n.classList?.contains("dkn-gsay")).map((n) => n.textContent).join("").trim());
-/** Items' WAITING ON YOU head. */
+/** Items' READY TO CHECK head. */
 const youHead = (items) => bandHead(items, "you");
 
 /** CALLS WHILE AWAY, its own band after the list's groups (desk-live: Kept copies and Calls while away are bands too),
@@ -49,11 +49,12 @@ test("Away on: no column; the calls since it went on in one line at the top of I
   // The switch says just Away: no end time (#790), and what it spent has no room in the Items head.
   await expect(sw.locator(".dk-aw-st")).toBeHidden();
   await expect.poll(() => sw.innerText()).toBe("Away");
-  // Waiting on you counts the waiting item and the one ready to check; the asker's ask is Blocked on you (desk-live,
-  // aed67d3ce2: asks while away head the list); the session on a usage limit is in neither.
+  // Ready to check counts the one ready to check; Asking you the waiting item and the asker's ask (desk-live,
+  // aed67d3ce2: asks while away head the list; #1586: an item's question is there too); the session on a usage limit
+  // is in neither.
   const items = page.locator(".dk-items");
-  await expect.poll(() => youHead(items)).toBe("WAITING ON YOU 2");
-  await expect.poll(() => bandHead(items, "blocked")).toBe("BLOCKED ON YOU 1");
+  await expect.poll(() => youHead(items)).toBe("READY TO CHECK 1");
+  await expect.poll(() => bandHead(items, "blocked")).toBe("ASKING YOU 2");
   await expect(items.locator('.dk-aw-asks [data-desk-chat-of="asker"]')).toHaveCount(1);
   await expect(items.locator('[data-desk-chat-of="capped"]')).toHaveCount(0);
   await expect(items.locator(".dk-aw-quiet")).toHaveText(/^capped paused till \d\d:\d\d · Cue carries on then$/);
@@ -66,7 +67,7 @@ test("Away on: no column; the calls since it went on in one line at the top of I
   await cue.change((st) => { st.desk.projects.find((x) => x.project === "cue").away.on = false; });
   await expect(page.locator(".dk-aw-mark")).toHaveCount(0);
   await expect(page.locator(".dk-aw-calls")).toHaveCount(0);
-  await expect.poll(() => youHead(page.locator(".dk-items"))).toBe("WAITING ON YOU 2");
+  await expect.poll(() => youHead(page.locator(".dk-items"))).toBe("READY TO CHECK 1");
   await expect(page.locator('.dk-items [data-desk2b-group="away"]')).toHaveCount(0);
 });
 
@@ -499,15 +500,15 @@ test("steps held while you were away list under Waiting on you in plain words wi
   await cue.open("desk");
   await openDesk(page);
   const items = page.locator(".dk-items");
-  await expect.poll(() => youHead(items)).toBe("WAITING ON YOU 2");
+  await expect.poll(() => youHead(items)).toBe("READY TO CHECK 1");
   await cue.change((st) => {
     const d = st.desk.projects.find((x) => x.project === "cue");
     d.held = [{ id: "held-1", sid: "site", who: "site", what: "delete files", command: "rm -rf build", at: 1 },
       { id: "held-2", sid: "site", who: "site", what: "push", command: "git push origin main", at: 2 }];
   });
-  // Held steps are Blocked on you (desk-live, aed67d3ce2), over Working; Waiting on you keeps its two.
-  await expect.poll(() => bandHead(items, "blocked")).toBe("BLOCKED ON YOU 2");
-  await expect.poll(() => youHead(items)).toBe("WAITING ON YOU 2");
+  // Held steps are Asking you (desk-live, aed67d3ce2), over Working, with the item's question; Ready to check keeps its one.
+  await expect.poll(() => bandHead(items, "blocked")).toBe("ASKING YOU 3");
+  await expect.poll(() => youHead(items)).toBe("READY TO CHECK 1");
   const rows = items.locator(".dkn-b-blocked .dk-held");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0).locator(".dk-request-who .ask-ht")).toHaveText("site wants to delete files · held while you were away");
@@ -600,7 +601,7 @@ for (const mode of ["light", "dark"]) {
     await expect(older).toContainText("1");
     await expect(card).not.toContainText("Old question?");
     // The old one counts with the rest: the lead's two go back to it, the website session's waits for you.
-    await expect(card.locator(".dk-aw-left")).toHaveText("Left unanswered: 2 go back to their leads, 1 waits in Waiting on you.");
+    await expect(card.locator(".dk-aw-left")).toHaveText("Left unanswered: 2 go back to their leads, 1 waits in Asking you.");
     await expect(card.locator("[title]")).toHaveCount(0);
     if (process.env.SHOT_DIR) await card.screenshot({ path: `${process.env.SHOT_DIR}/cue-away-desks-${mode}.png` });
     // Skip: the website Desk's, saying so.

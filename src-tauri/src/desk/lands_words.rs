@@ -82,7 +82,7 @@ pub const PARTS: &[Part] = &[
         ask: "When do they run?",
         choices: &[
             c("each", "As each item lands", "Right after each item is on main.", "Your steps after landing run as soon as an item is on main."),
-            c("queue", "Together, in a batch", "Items wait under Waiting to install. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead.", "Items on main wait under Waiting to install. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead to install."),
+            c("queue", "Together, in a batch", "Items wait at the end of Landing. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead.", "Items on main wait at the end of Landing. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead to install."),
         ],
     },
     // When you check (#1483): asked of each way to land (desk/ways.rs `check_first`), the Desk's own too (saved as

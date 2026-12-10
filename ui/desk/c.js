@@ -262,8 +262,10 @@ function deskCAt(i) {
 }
 /** What's under its title: the machine it runs on, who has it, its kind, and the way it lands by. */
 function deskCSub(i) {
-  return [deskCNum(i), i.holder ? esc(deskHolderOf(i)) : "", deskCMach(i), deskCWay(i), deskPreviewTag(i)].filter(Boolean).join(" · ");
+  return [deskCNum(i), i.holder ? esc(deskHolderOf(i)) : "", deskCMach(i), deskCWay(i), deskPreviewTag(i), deskCNotOnMain(i)].filter(Boolean).join(" · ");
 }
+/** An item to try before it lands (#1483) says so on its row (#1586), in place of a heading of its own in Ready to check. */
+const deskCNotOnMain = (i) => (deskTrying(i) ? `<span class="dkn-nomain">not on main yet</span>` : "");
 /** The way item `i` lands by on its row (#1482, desk-ways.md step 1), plain text as the machine is: the page header's
  *  name (deskWayName); "" on a Desk with one way. */
 const deskCWay = (i) => { const n = deskWayName(i); return n ? `<span class="dkn-way">${esc(n)}</span>` : ""; };
@@ -416,7 +418,8 @@ function deskCSays(i) {
   // A big feature at work or waiting (#282): how many of its pieces are done, and its thin bar; its pieces are on its page.
   if (deskFeat(i) && ["work", "q"].includes(deskFeatState(i)) && !deskToCheck(i) && i.state !== "needs_you") return [deskFeatBar(i), ""];
   // To try before it lands (#1483): when its row's tag (deskCWay) already names the same way, the line doesn't say it twice.
-  if (deskTrying(i)) return [esc(deskTryLine(i, !!deskCWay(i) && deskWayName(i) === (i.finish?.way || i.way))), ""];
+  // Its row's "not on main yet" tag (deskCNotOnMain, #1586) says that part, so the line doesn't say it twice either.
+  if (deskTrying(i)) return [esc(deskTryLine(i, !!deskCWay(i) && deskWayName(i) === (i.finish?.way || i.way)).replace(" · not on main yet", "")), ""];
   const st = deskCWhy(i) || deskB2Status(i)[0];
   const moving = !deskItemNow(i) && (i.state === "working" && !i.waiting && !i.remote?.wait && !(i.remote?.quiet_since > 0) && !deskBusyUnseen(i)) || deskFinishing(i);
   return [st, moving ? DESK_C_NEXT[deskCAt(i)] || "" : ""];
@@ -452,7 +455,7 @@ function deskCOk(i) {
 function deskCRow(i) {
   // Lit while its page is open, or its holder's chat (that session's chat is the item's chat).
   const o = deskOpen, on = (o?.kind === "item" && deskIdIs(i, o.id)) || ((o?.kind === "chat" || o?.kind === "holder") && !!o.sid && deskHolderSid(i) === o.sid);
-  return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${deskCSub(i)}</span></div><div class="dkn-pl">${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}${deskWaitedHtml(i)}</div>`;
+  return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${deskCQuietIds.has(i.id) ? " quiet" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${deskCSub(i)}</span></div><div class="dkn-pl">${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}${deskWaitedHtml(i)}</div>`;
 }
 /** A row's ⋯ (#839): Start now, Park, Pause or Resume (#982) and Drop (page.js deskRowMoreItems), without opening the item. Shown as you point
  *  at the row and on the open one (desk-c.css .dkn-rwrap); "" when nothing fits. */
@@ -643,13 +646,6 @@ function deskCKeepPlace(list) {
   deskCWaitOrder = out.map((i) => i.id);
   return out;
 }
-/** The heading of Desk `d`'s group of items on main waiting for its update after landing (#824), from its own step
- *  names: Cue's "Waiting to install"; a single step X, "Waiting for X"; "" when it has no such steps (no group). */
-function deskCInstallHead(d) {
-  const n = d?.lands?.set?.after_names || {}, name = n.installing || Object.values(n).at(-1);
-  if (!name) return "";
-  return /^install$/i.test(name) ? "WAITING TO INSTALL" : `WAITING FOR ${esc(name.toUpperCase())}`;
-}
 /** The step of an install under way as Desk `d`'s waiting group says it (#949), by the Desk's own names: its default
  *  ones in the words of Cue's own install line ("Building Cue", "Installing", "Restarting"), a name it gave its own. */
 function deskCInstallStep(d, step) {
@@ -736,7 +732,12 @@ function deskCList(project, taskApprovals) {
   const s = deskCSorted(g, d, taskApprovals);
   // Working next: it's what's live, and it stays short (the Desk runs only so many at once); Waiting on you under it.
   const w = deskCWaitBands(d, s);
-  const body = w.blocked + deskCBand("working", "WORKING", s.working, "", s.working.length, "", s.working.length + s.landing.length + s.idle.length) +deskCBand("landing", "LANDING", s.landing) + deskCBand("idle", "NOT AT WORK", s.idle) + deskCBand("paused", "PAUSED", s.pausedRows) + w.you + deskCOtherBands(project, d, s);
+  // Five groups in the card (#1586): Asking you, Working, Landing, Paused, Ready to check; then Kept copies.
+  // Working's count is the "N working" at the top left's; its quiet rows are said apart: "WORKING 3 · 1 quiet".
+  const quietN = s.quiet.length, workN = quietN ? `${s.working.length} · ${quietN} quiet` : s.working.length;
+  const working = deskCBand("working", "WORKING", [...s.working, ...s.quiet], "", workN, "", s.working.length + s.quiet.length + s.landing.length);
+  const landing = deskCBand("landing", "LANDING", s.landing, "", s.landing.length, s.instBar);
+  const body = w.blocked + working + landing + deskCBand("paused", "PAUSED", s.pausedRows) + w.you + deskCOtherBands(project, d);
   const head = `<div class="dkn-th" aria-hidden="true"><span>Item and now</span><span>Progress</span><span></span><span></span></div>`;
   const low = deskCLowCols(project, d, g, s.heldIds);
   requestAnimationFrame(deskCFitLists);
@@ -754,28 +755,31 @@ function deskCSorted(g, d, taskApprovals) {
   const held = (d?.items || []).filter((i) => !inWait.has(i.id) && deskCStays(i)), heldIds = new Set(held.map((i) => i.id));
   // By when each began waiting, newest first unless you flipped it (#1437, list.js deskWaitSorted).
   const waits = deskCKeepPlace(deskWaitSorted([...g.asks, ...g.check, ...held]));
-  // On main and waiting for the Desk's update after landing (#824): a group of its own under Waiting on you, named by
-  // that Desk's own steps; a Desk with none keeps them with Working.
-  const instHead = deskCInstallHead(d), inst = instHead ? g.install.filter((i) => !heldIds.has(i.id)) : [];
-  // Paused (#969): only items paused (by you, the Desk's Pause or its lead), apart from Working so nothing paused
-  // reads as at work. A finishing item stays where finishing goes, even when the Desk's Pause holds its landing
-  // (#1322): its own line says "Held till Resume".
-  // Working (#1444): only what a holder is at right now, from the list the "N working" counts use (list.js
-  // deskAtWork). Finished and on its way in is Landing: the landing line, and on main waiting for an install when the
-  // Desk has no group of its own for that. What's open with nobody at it now (idle, stopped, to resume) is apart.
   const free = (i) => !heldIds.has(i.id);
+  // Working (#1444, #1586): what a holder is at right now, from the list the "N working" counts use (list.js
+  // deskAtWork), then the items a session has while it's quiet or its machine doesn't answer, in amber and uncounted
+  // (deskCQuiet), so nothing hops out of Working each time its session takes a breath.
   const working = deskAtWorkItems(d).filter(free), atWork = new Set(working.map((i) => i.id));
-  const landing = [...g.landing, ...(instHead ? [] : g.install)].filter(free);
-  const idle = [...g.working, ...g.resume].filter((i) => free(i) && !atWork.has(i.id));
-  const pausedRows = g.paused.filter(free);
-  return { aw, heldIds, waits, instHead, inst, working, landing, idle, pausedRows };
+  const quiet = g.working.filter((i) => free(i) && !atWork.has(i.id));
+  deskCQuietIds = new Set(quiet.map((i) => i.id));
+  // Landing: finished and on its way in, the landing line, then what's on main waiting for the Desk's steps after
+  // landing (#824, #1586) at its end, with Install now at Landing's head when something waits for it.
+  const inst = g.install.filter(free);
+  const landing = [...g.landing.filter(free), ...inst];
+  const instBar = deskCInstallBar(d, inst);
+  // Paused (#969, #1586): items paused (by you, the Desk's Pause or its lead) and stopped ones needing a resume. A
+  // finishing item stays where finishing goes, even when the Desk's Pause holds its landing (#1322).
+  const pausedRows = [...g.paused, ...g.resume].filter(free);
+  return { aw, heldIds, waits, asks: new Set(g.asks.map((i) => i.id)), instBar, working, quiet, landing, pausedRows };
 }
+/** The items in Working only because their session has them (quiet, or its machine not answering): drawn in amber. */
+let deskCQuietIds = new Set();
 
 // Each group folds to its heading with a click on it, as Up next and Done today do (remembered with them).
 // Option A ("Items: working, waiting, asking", picked 23 Nov): each kind in its own band, the heading with a dot,
 // its count and a plain line saying what it means for you; asking you on the soft red, Working on white, the rest on
 // the card's grey.
-const DESK_C_GRP_SAY = { blocked: "nothing moves till you answer", working: "at work · nothing for you", landing: "finished · waiting its turn or landing", idle: "open · nobody at it right now", paused: "stopped at a safe point · Resume picks them up", you: "done · ready for you to check", kept: "copies of dropped work", install: "on main · nothing for you", away: "what the lead decided while you were away" };
+const DESK_C_GRP_SAY = { blocked: "it can't move till you answer", working: "a session has it · nothing for you", landing: "finished · on its way in", paused: "stopped · Resume picks them up", you: "done · yours to look at", kept: "copies of dropped work", away: "what the lead decided while you were away" };
 
 // One band of the list: its heading (folds it) and its rows, `extra` after them and `first` before; `n` its count.
 function deskCBand(key, label, list, extra = "", n = list.length, first = "", shown = n) {
@@ -785,8 +789,8 @@ function deskCBand(key, label, list, extra = "", n = list.length, first = "", sh
   // Working holds at most DESK_C_WORK_ROWS rows and scrolls within, with its own "↓ N more", so Waiting on you stays in sight.
   const body = key === "working" && list.length > DESK_C_WORK_ROWS ? `<div class="dkn-wl" data-dkn-list="working" data-dkn-cap${deskCWorkCap ? ` style="max-height:${deskCWorkCap}px"` : ""}>${rows}</div><button class="dkn-more dkn-wmore" data-desk-c-all="working"></button>` : rows;
   const say = DESK_C_GRP_SAY[key] ? `<em class="dkn-gsay">${DESK_C_GRP_SAY[key]}</em>` : "";
-  // Waiting on you and Working end with the line into All items, filtered to them (desk/all.js); `shown`, how many of
-  // those the card shows (in progress there is Working, Landing and Not at work together, #1444).
+  // Ready to check and Working end with the line into All items, filtered to them (desk/all.js); `shown`, how many of
+  // those the card shows (in progress there is Working and Landing together, #1444).
   const all = key === "you" || key === "working" ? allItemsLine(deskSelection(), key, shown) : "";
   // Waiting on you's heading holds its order's arrow (#1437), a button of its own, so that heading is a row-button.
   const tagHtml = key === "you" ? "div" : "button", roleHtml = key === "you" ? ' role="button" tabindex="0"' : "";
@@ -800,9 +804,9 @@ const deskCOrderArrowHtml = () => {
   return `<button class="dkn-gord" data-desk-c-order aria-label="${old ? "Oldest first" : "Newest first"}" aria-pressed="${old ? "true" : "false"}"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${old ? '<path d="M5 8.5V1.5M2 4.5l3-3 3 3"/>' : '<path d="M5 1.5v7M2 5.5l3 3 3-3"/>'}</svg></button>`;
 };
 
-// Blocked on you, which goes first of all, and Waiting on you, which shows after Working and Paused.
+// Asking you, which goes first of all, and Ready to check, which shows after Working, Landing and Paused (#1586).
 function deskCWaitBands(d, s) {
-  const { aw, waits, heldIds } = s;
+  const { aw, waits, heldIds, asks } = s;
   // The lead's own ask waits on you too, as the header and the strip count it (deskB2WaitN): one count.
   const ask = d && !deskLeadEnded(d) ? deskLeadAsk(d) : null;
   const leadSays = ask ? esc(deskOneLine(summary(ask) || "Asks you something")) : "";
@@ -810,26 +814,24 @@ function deskCWaitBands(d, s) {
   // What's blocked on you goes first, over Working: nothing moves till you answer. Steps held for your OK, oldest first
   // (#749), with the lead's own one-way ask among them; then the lead asking you, then asks while you were away.
   const hf = deskHeldFirst(aw, waits, deskCRow, ask?.one_way && leadAsk ? [[ask.created_ms || 0, leadAsk]] : []);
-  const blockedN = (aw.n || 0) + (ask ? 1 : 0) + (waits.length - hf.rest.length);
-  const blocked = deskCBand("blocked", "BLOCKED ON YOU", [], (ask?.one_way ? "" : leadAsk) + (aw.more || ""), blockedN, hf.html);
-  // Items to try before they land (#1483) under a label of their own at Waiting on you's end, so "on main, check it"
-  // and "not on main yet, try it" don't read as one: a label inside the list, not a list of its own.
-  const tries = hf.rest.filter(deskTrying), checks = hf.rest.filter((i) => !deskTrying(i)), tryRowsHtml = tries.map(deskCRow).join("");
-  const tryHtml = tries.length ? `<div class="dkn-sub-h" data-dkn-sub="try"><b>NOT ON MAIN YET</b><em>try it · Looks right lands it</em></div>${tryRowsHtml}` : "";
-  const you = deskCBand("you", "WAITING ON YOU", checks, tryHtml, hf.rest.filter((i) => !heldIds.has(i.id)).length);
+  // The items whose session asks you something come up here too (#1586), after the held steps; the rest are to check.
+  const asking = hf.rest.filter((i) => asks.has(i.id) && !heldIds.has(i.id)), checks = hf.rest.filter((i) => !asking.includes(i));
+  const blockedN = (aw.n || 0) + (ask ? 1 : 0) + (waits.length - hf.rest.length) + asking.length;
+  const blocked = deskCBand("blocked", "ASKING YOU", asking, (ask?.one_way ? "" : leadAsk) + (aw.more || ""), blockedN, hf.html);
+  // Items to try before they land (#1483) sit among the rest, a "not on main yet" tag on their row (deskCNotOnMain).
+  const you = deskCBand("you", "READY TO CHECK", checks, "", checks.filter((i) => !heldIds.has(i.id)).length);
   return { blocked, you };
 }
 
-// The bands after Waiting on you: on main waiting for the update, Kept copies, and the add-on's holders with their rows.
-function deskCOtherBands(project, d, s) {
-  const install = s.instHead ? deskCBand("install", s.instHead, s.inst, "", s.inst.length, deskCInstallBar(d, s.inst)) : "";
+// The bands after Ready to check: Kept copies, and the add-on's holders with their rows.
+function deskCOtherBands(project, d) {
   // Kept copies are a band too: its heading sticks and stacks with the rest. The calls made while you're away show in
   // the lead's chat once Away goes off, and in its Away tab (#863), not here.
   const kept = (d?.kept || []).length ? deskCBand("kept", "KEPT COPIES", [], d.kept.map(deskKeptRow).join(""), d.kept.length) : "";
   let extra = [];
   try { extra = addOn.deskHolders?.(project) || []; } catch (e) { console.error(e); }
   const tail = extra.map((h) => deskHolderHead({ ...h, addon: true, key: h.key || h.name }, deskOpen?.kind === "addon" && deskOpen.key === (h.key || h.name)) + (h.items || []).map(deskCRow).join("")).join("");
-  return install + kept + tail;
+  return kept + tail;
 }
 
 // ---------- clicks ----------

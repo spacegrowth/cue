@@ -62,11 +62,11 @@ test("an item held by a failed full run stays under Waiting to install, says why
   await openDesk(page);
   const st = fullOf(page, "d5");
   await fin(cue, "d5", { step: "queued", wait: "held: a check fails on main" });
-  expect(await groupOf(page, "d5")).toBe("WAITING TO INSTALL");
+  expect(await groupOf(page, "d5")).toBe("LANDING");
   await expect(st).toHaveText("On main · held: a check fails on main · installs once a full run passes, or with Install now. Next: it's yours to check");
-  await expect(page.locator(".dkn-b-install [data-desk-install-now]")).toBeVisible();
+  await expect(page.locator(".dkn-b-landing [data-desk-install-now]")).toBeVisible();
   // Installed: to check, under Waiting on you.
   await cue.change((st) => { Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d5"), { state: "to_check", finish: { step: "checked", repo: "/r/cue", commit: "abc9999", at: Date.now() } }); });
-  expect(await groupOf(page, "d5")).not.toBe("WAITING TO INSTALL");
+  expect(await groupOf(page, "d5")).not.toBe("LANDING");
   await expect(page.locator(".dkn-items [title]")).toHaveCount(0);
 });

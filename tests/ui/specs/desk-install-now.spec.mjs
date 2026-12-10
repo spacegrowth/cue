@@ -1,4 +1,4 @@
-// The Desk's WAITING TO INSTALL group (#911): Install now at its top runs the Desk's own steps after landing at once,
+// The Desk's items waiting to install, at LANDING's end since #1586 (#911): Install now at Landing's top runs the Desk's own steps after landing at once,
 // named by them; none while an install runs or once asked, and no group (so no button) on a Desk without such steps.
 import { test, expect, openDesk } from "./cue.mjs";
 import { groupOf } from "./desk.mjs";
@@ -11,12 +11,12 @@ test("Install now on the group waiting to install runs the Desk's steps now; nam
   await openDesk(page);
   await names(cue, { building: "Build", installing: "Install", starting: "Restart" });
   await patchItem(cue, "d3", { state: "finishing", finish: { step: "queued", commit: "c71e0b4feed", at: Date.now() } });
-  expect(await groupOf(page, "d3")).toBe("WAITING TO INSTALL");
-  const bar = page.locator(".dkn-b-install .dkn-gbar");
+  expect(await groupOf(page, "d3")).toBe("LANDING");
+  const bar = page.locator(".dkn-b-landing .dkn-gbar");
   const go = bar.locator("[data-desk-install-now]");
   await expect(bar.locator("span")).toHaveText("Build · Install · Restart · runs now instead of waiting");
   await expect(go).toHaveText("Install now");
-  await expect(page.locator(".dkn-b-install [title]")).toHaveCount(0);
+  await expect(page.locator(".dkn-b-landing [title]")).toHaveCount(0);
   for (const theme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: theme });
     await go.scrollIntoViewIfNeeded();
@@ -43,6 +43,6 @@ test("Install now on the group waiting to install runs the Desk's steps now; nam
 
   // A Desk with no steps after landing: no group, no button.
   await names(cue, {});
-  await expect(page.locator(".dkn-b-install")).toHaveCount(0);
+  await expect(page.locator(".dkn-b-landing .dkn-gbar")).toHaveCount(0);
   await expect(page.locator("[data-desk-install-now]")).toHaveCount(0);
 });

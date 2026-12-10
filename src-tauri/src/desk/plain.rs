@@ -307,7 +307,7 @@ fn done_answer(l: &Lands, onto: &str, here: &str) -> String {
         "pr" => "It goes to GitHub as a pull request, and counts as done once that's merged.".into(),
         "merge_queue" => "It goes to GitHub as a pull request and joins GitHub's merge queue. It counts as done once it merges; nothing runs on this Mac after it.".into(),
         "owner" => format!("Its changes wait in your project{here}, for you to look over and commit."),
-        _ => format!("Its changes are added to {into}{here}.{} You check it under Waiting on you.", then_sentence(l, onto)),
+        _ => format!("Its changes are added to {into}{here}.{} You check it under Ready to check.", then_sentence(l, onto)),
     }
 }
 
@@ -374,7 +374,7 @@ mod tests {
         assert_eq!(goes_line(&g, "web"), "Then into the project's web branch, and to GitHub.");
         g.push = "never";
         assert_eq!(goes_line(&g, "web"), "Then into the project's web branch. Nothing goes to GitHub.");
-        assert_eq!(done_answer(&g, "web", ""), "Its changes are added to your project's web branch. Nothing runs after it on web: steps after landing run only for work added to main. You check it under Waiting on you.");
+        assert_eq!(done_answer(&g, "web", ""), "Its changes are added to your project's web branch. Nothing runs after it on web: steps after landing run only for work added to main. You check it under Ready to check.");
         let mut n = defaults(Place::Repo);
         n.push = "never";
         assert_eq!(check_line(&n), "Not checked before it goes in.");
@@ -422,7 +422,7 @@ mod tests {
         let said: Vec<(&str, String)> = a.iter().map(|(k, _, t)| (*k, t.clone())).collect();
         assert_eq!(said, vec![
             ("check", "Cue runs your build and lint. If either fails, the item goes back to be fixed.".to_string()),
-            ("done", "Its changes are added to your project, here on this Mac. You check it under Waiting on you.".into()),
+            ("done", "Its changes are added to your project, here on this Mac. You check it under Ready to check.".into()),
             ("push", "Never.".into()),
             ("ask", "A release or deleting anything.".into()),
             ("at_once", format!("Up to {}.", repo().at_once)),
@@ -434,7 +434,7 @@ mod tests {
         g.check_steps.truncate(1);
         let a = answers(&g, "", &["main"], ", on box");
         assert_eq!(a[0].2, "Cue runs your build. If it fails, the item goes back to be fixed.");
-        assert_eq!(a[1].2, "Its changes are added to your project, on box. Then Cue deploys it. You check it under Waiting on you.");
+        assert_eq!(a[1].2, "Its changes are added to your project, on box. Then Cue deploys it. You check it under Ready to check.");
         assert_eq!(a[2].2, "Only once you say yes, each time.");
         assert_eq!(a[3].2, "Nothing. It doesn't stop to ask.");
         assert_eq!(answers(&repo(), "next", &[], "")[2].2, "Never. Finished work stays on next.");
@@ -455,7 +455,7 @@ mod tests {
         assert_eq!(step_plain("cargo test --workspace --all-features -- --nocapture"), "cargo test");
         l.after = "command";
         l.after_steps = vec!["./node_modules/.bin/esbuild ui/app.js --bundle --minify --outfile=dist/app.js".into()];
-        assert_eq!(answers(&l, "", &[], "")[1].2, "Its changes are added to your project. Then Cue runs esbuild. You check it under Waiting on you.");
+        assert_eq!(answers(&l, "", &[], "")[1].2, "Its changes are added to your project. Then Cue runs esbuild. You check it under Ready to check.");
     }
 
     #[test]
@@ -464,7 +464,7 @@ mod tests {
         let mut l2 = defaults(Place::Cue);
         l2.push = "never";
         assert_eq!(goes_line(&l2, ""), "Then into the project, then builds and installs Cue. Nothing goes to GitHub.");
-        assert_eq!(done_answer(&l2, "", ""), "Its changes are added to your project. Then Cue builds and installs Cue. You check it under Waiting on you.");
+        assert_eq!(done_answer(&l2, "", ""), "Its changes are added to your project. Then Cue builds and installs Cue. You check it under Ready to check.");
         assert_eq!(card(&l2, "", &[], "", "", &[])[3].2, "Added to your project, then Cue is installed");
         assert!(sends_off(&l2, &l), "asking before GitHub is still more GitHub");
     }

@@ -479,7 +479,7 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 .dkn-gdot { width: 7px; height: 7px; border-radius: 50%; flex: none; align-self: center; background: var(--muted); }
 .dkn-band.dkn-b-blocked .dkn-gdot { background: var(--deny); }
 .dkn-band.dkn-b-working .dkn-gdot { background: var(--accent); }
-/* Landing (#1444): the amber its rows' finishing icon has; Not at work keeps the muted dot. */
+/* Landing (#1444): the amber its rows' finishing icon has; Paused and Kept copies keep the muted dot. */
 .dkn-band.dkn-b-landing .dkn-gdot { background: var(--amber); }
 .dkn-band.dkn-b-blocked .dkn-gh { color: var(--deny); }
 /* Its rows keep the pink when you point at one or open it (#802): a thin outline in the band's red marks the one
@@ -488,16 +488,18 @@ body.dk-dragging .dkn-nx:not(.dk-drag):hover { background: none; }
 .dkn-b-blocked .dkn-row:is(:hover, .on) { background: none; }
 .dkn-b-blocked .dkn-row.on { color: inherit; box-shadow: inset 0 0 0 2px var(--deny); }
 .dkn-b-blocked .dkn-row:not(.soon, .on):hover { box-shadow: inset 0 0 0 1px var(--deny); }
-/* Install now at the top of the group waiting for the Desk's update after landing (desk/c.js deskCInstallBar, #911):
+/* Install now at the head of Landing while items there wait for the Desk's update (desk/c.js deskCInstallBar, #911, #1586):
    its steps in words, the button at the right. As tall with the button as with the install's step in its place
    (deskCInstallRun), so the rows under it don't move at the press (#966): the small button's 28px and the padding. */
 .dkn-gbar { box-sizing: border-box; min-height: 38px; display: flex; align-items: center; gap: 10px; padding: 2px 16px 8px; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
 .dkn-gbar > span { flex: 1 1 auto; min-width: 0; }
 .dkn-gbar > .btn { flex: none; }
-/* A label inside Waiting on you (desk/c.js deskCWaitBands, #1483): the items to try before they land, after the rest. */
-.dkn-sub-h { display: flex; align-items: baseline; gap: 8px; padding: 12px 16px 4px; color: var(--muted); font-size: var(--type-label); line-height: var(--type-label-lh); letter-spacing: 0.06em; }
-.dkn-sub-h > b { font-weight: 700; }
-.dkn-sub-h > em { font-style: normal; letter-spacing: 0; font-size: var(--type-small); line-height: var(--type-small-lh); }
+/* Working's rows whose session is quiet or whose machine doesn't answer (desk/c.js deskCQuietIds, #1586): last in the
+   group, their sentence in the amber a stuck item's has. */
+.dkn-row.quiet:not(.on) .dkn-full { color: color-mix(in srgb, var(--amber) 72%, var(--ink)); font-weight: 500; }
+/* An item to try before it lands (desk/c.js deskCNotOnMain, #1483, #1586): a small amber word on its row's second line. */
+.dkn-nomain { font-weight: 600; color: var(--amber); }
+.dkn-row.on:not(.dkn-b-blocked *) .dkn-nomain { color: var(--on-sel); }
 .dkn-gsay { margin-left: 4px; font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); font-size: var(--type-small); line-height: var(--type-small-lh); }
 /* Each band's heading sticks at the top of the list once its rows scroll under it, stacked under the ones above, each
    in its band's own colour, with nothing showing behind it. */

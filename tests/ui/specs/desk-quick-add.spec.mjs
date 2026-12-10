@@ -824,11 +824,11 @@ test("an interrupted assignment needs resume while a dependency stays queued", a
   });
   const rows = page.locator(".dkn-items");
   await backToLead(page);
-  // Under NOT AT WORK (#1444), right after what's at work, saying so; what waits after it says so too.
-  expect(await groupOf(page, "d5")).toBe("NOT AT WORK");
+  // Under PAUSED (#1586: Resume picks it up), right after what's at work, saying so; what waits after it says so too.
+  expect(await groupOf(page, "d5")).toBe("PAUSED");
   await expect(fullOf(page, "d5")).toHaveText("Stopped before it was done");
   const o = await listOrder(page);
-  expect(o.slice(o.indexOf("# WORKING"), o.indexOf("# WORKING") + 4)).toEqual(["# WORKING", "d3", "# NOT AT WORK", "d5"]);
+  expect(o.slice(o.indexOf("# WORKING"), o.indexOf("# WORKING") + 4)).toEqual(["# WORKING", "d3", "# PAUSED", "d5"]);
   await expect(statusOf(page, "d4")).toHaveText("After #d5");
   await rows.locator('[data-desk-item="d5"]').click();
   await openMore(pane);
@@ -998,10 +998,13 @@ test("written about an item ready to check, it's sent back with your words: off 
   // The box emptied, the item's page still open.
   await expect(page.locator(".dk-right .foot:not(.held) .composer textarea")).toHaveValue("");
   await itemShown(page, "d2");
-  // Off Waiting on you: back with its holder, the lead, which is asking you something: open, nobody at it now (#1444).
+  // Off Ready to check: back with its holder, the lead, which is asking you something: nobody at it now, so last in
+  // Working, quiet (#1586).
   await backToLead(page);
-  await expect.poll(() => groupOf(page, "d2")).toBe("NOT AT WORK");
-  await expect.poll(() => listOrder(page)).toEqual(["# WORKING", "d3", "d5", "# NOT AT WORK", "d2", "# WAITING ON YOU", "d1", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
+  await expect.poll(() => groupOf(page, "d2")).toBe("WORKING");
+  await expect.poll(() => listOrder(page)).toEqual(["# ASKING YOU", "d1", "# WORKING", "d3", "d5", "d2", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
+  await expect(page.locator('.dkn-items .dkn-row.quiet[data-desk-item="d2"]')).toHaveCount(1);
+  await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="working"] > span')).toHaveText("2 · 1 quiet");
   // One that doesn't go: the item stays open. (Its red line with why and Send again was on the deleted Thread.)
   await page.locator('[data-desk-item="d1"]').click();
   await cue.change((st) => { st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d1").state = "to_check"; });

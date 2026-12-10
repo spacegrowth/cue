@@ -31,7 +31,7 @@ test("an item pushed and waiting for your release says so in its head, its row, 
   await expect.poll(async () => (await fourOf(page)).head).toBe(words);
   const f = await fourOf(page);
   expect(f.row).toBe(words);                    // not "Stopped · the Desk lead is on it. Next: it commits"
-  expect(f.band).toBe("you");                   // under Waiting on you, not Working
+  expect(f.band).toBe("blocked");               // under Asking you (#1586), not Working
   expect(f.left).toContain("#d5 · pushed · waiting for your release");
   expect(f.left).not.toMatch(/\bidle\b/);
   expect(f.foot).toContain(words);
@@ -46,7 +46,7 @@ test("a stopped item whose holder is idle says Stopped in all four places, with 
   await expect.poll(async () => (await fourOf(page)).head).toBe("Stopped");
   const f = await fourOf(page);
   expect(f.row).toBe("Stopped · the Desk lead is on it");
-  expect(f.band).toBe("idle");                  // Not at work: nobody is at it now (#1444)
+  expect(f.band).toBe("working");               // its session has it, nobody at it now: Working, in amber (#1586)
   expect(f.left).toContain("#d5 · stopped · the Desk lead is on it");
   expect(f.foot).toContain("Stopped · the Desk lead is on it");
   expect(f.foot).not.toContain("Waiting on you for your reply");
@@ -102,7 +102,7 @@ test("with its holder at work the item's own words stay: no release state, no St
   for (const w of Object.values(f)) expect(w).not.toContain("release");
 });
 
-test("an item that waits on something else, not pushed, says Waits in all four places and sits under Not at work (#1147, #1444)", async ({ page, cue }) => {
+test("an item that waits on something else, not pushed, says Waits in all four places and stays under Working (#1147, #1444, #1586)", async ({ page, cue }) => {
   await cue.open("desk");
   await endedOn(cue, "The fix is in. Waiting for the build to finish.", { waiting: "Waiting for the build to finish." });
   await openDesk(page);
@@ -110,7 +110,7 @@ test("an item that waits on something else, not pushed, says Waits in all four p
   await expect.poll(async () => (await fourOf(page)).head).toBe("Waiting");
   const f = await fourOf(page);
   expect(f.row).toBe("Waits: Waiting for the build to finish.");
-  expect(f.band).toBe("idle");
+  expect(f.band).toBe("working");
   expect(f.left).toContain("#d5 · waits: Waiting for the build to finish.");
   expect(f.foot).toContain("Waits: Waiting for the build to finish.");
 });

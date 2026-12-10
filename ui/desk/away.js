@@ -212,7 +212,7 @@ function deskAwayStretch(r, d) {
     const what = `${num} <span class="dk-al-t">${esc(i.title)}</span><span class="dk-aw-why"> · ${esc(i.from ? `${deskStateWord(i.from)} → ${deskStateWord(i.to)}` : `added · ${deskStateWord(i.to)}`)}</span>`;
     return there ? `<button class="dk-aw-mark dk-al-row" data-desk-chk-item="${esc(i.id)}"><span class="dk-aw-mt">${what}</span></button>` : `<div class="dk-aw-mark dk-al-row"><span class="dk-aw-mt">${what}</span></div>`;
   }).join("");
-  const answer = (h) => h.answer === "allow" ? "Allowed" : h.answer === "no" ? "Refused" : "Not answered yet: under Waiting on you";
+  const answer = (h) => h.answer === "allow" ? "Allowed" : h.answer === "no" ? "Refused" : "Not answered yet: under Asking you";
   const heldRows = held.map((h) => `<div class="dk-aw-mark dk-al-held" data-held-log="${esc(h.id)}"><span class="dk-aw-tm">${esc(deskHm(deskMs(h.at)))}</span><span class="dk-aw-mt"><b>${esc(h.who || "A session")} wanted to ${esc(h.what)}</b><span class="dk-aw-why"> · ${esc(answer(h))}</span><code class="dk-al-cmd">${esc(h.command)}</code></span></div>`).join("");
   const body = sec("Items", moved) + sec("Calls", calls.map((c) => deskAwcRow(c, d)).join("")) + sec("Held for you", heldRows);
   return `<div class="dk-al open" data-key="al:${esc(r.id)}">${head}<div class="dk-aw-list">${body || `<div class="dk-aw-none">Nothing moved, no calls, nothing held.</div>`}</div></div>`;
@@ -384,7 +384,7 @@ function deskAwayRulesLine(rules) {
 function deskAwayLeftLine(left) {
   if (!left.length) return "";
   const back = left.filter((x) => x.back).length, rest = left.length - back;
-  const parts = [back ? `${back} ${back === 1 ? "goes back to its lead" : "go back to their leads"}` : "", rest ? `${rest} wait${rest === 1 ? "s" : ""} in Waiting on you` : ""].filter(Boolean);
+  const parts = [back ? `${back} ${back === 1 ? "goes back to its lead" : "go back to their leads"}` : "", rest ? `${rest} wait${rest === 1 ? "s" : ""} in Asking you` : ""].filter(Boolean);
   return `Left unanswered: ${parts.join(", ")}.`;
 }
 /** A question asked more than this long ago goes under "Older", folded (#613). */

@@ -7,21 +7,25 @@ import { listOrder, statusOf, sinceOf } from "./desk.mjs";
 
 // Wide enough that the Dispatcher's panel stands beside its chat (narrower, it folds into the Now line).
 test.use({ viewport: { width: 1728, height: 1000 } });
-/** The ids in the list's WAITING ON YOU group (#748), sorted (its order is #182's, checked elsewhere). */
-const waitingIds = async (page) => { const o = await listOrder(page), at = o.indexOf("# WAITING ON YOU"); if (at < 0) return []; const end = o.findIndex((x, n) => n > at && x.startsWith("# ")); return o.slice(at + 1, end < 0 ? undefined : end).sort(); };
+/** The ids in one of the list's groups, by its heading, sorted (its order is #182's, checked elsewhere). */
+const groupIds = async (page, head) => { const o = await listOrder(page), at = o.indexOf(head); if (at < 0) return []; const end = o.findIndex((x, n) => n > at && x.startsWith("# ")); return o.slice(at + 1, end < 0 ? undefined : end); };
+/** What waits on you (#748, #1586): the ids under ASKING YOU and READY TO CHECK, sorted. */
+const waitingIds = async (page) => [...await groupIds(page, "# ASKING YOU"), ...await groupIds(page, "# READY TO CHECK")].sort();
 
 // #475: an answered ask leaves Waiting on you: the list's group, its count and the panel.
 test("answering an item's question on its page takes it off Waiting on you: the group and its count", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  const you = page.locator('.dkn-card .dkn-gh[data-desk2b-group="you"] > span:not(.dkn-fa)');
-  await expect(you).toHaveText("2");
+  // Its question is under Asking you (#1586), counted there; what's to check is under Ready to check.
+  const asking = page.locator('.dkn-card .dkn-gh[data-desk2b-group="blocked"] > span:not(.dkn-fa)');
+  await expect(asking).toHaveText("1");
+  expect(await groupIds(page, "# ASKING YOU")).toEqual(["d1"]);
   await page.locator('.dkn-card [data-desk-item="d1"] .dkn-tt').click();
   await page.locator(".dk-right .dk-ask .qc-opt", { hasText: "Keep it in the box" }).click();
   await page.locator('.dk-right .dk-ask [data-act="submit-answers"]').click();
   await cue.called("respond", { id: "n-focus-ask" });
   await expect.poll(() => waitingIds(page)).toEqual(["d2"]);
-  await expect(you).toHaveText("1");
+  await expect(page.locator('.dkn-card .dkn-gh[data-desk2b-group="blocked"]')).toHaveCount(0);
 });
 
 // A held step: a tool approval on the session holding an item waits on you as that item's ask, in the group ("Asks to use a

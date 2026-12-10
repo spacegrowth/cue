@@ -1,13 +1,13 @@
 // The Desk specs' shared helpers (desk-*.spec.mjs that were one desk.spec.mjs).
 import { deskSessionsSettled, expect } from "./cue.mjs";
 
-/** Items as they read, top to bottom: the card's group heads as "# …" (WAITING ON YOU, WORKING, KEPT COPIES…), then
+/** Items as they read, top to bottom: the card's group heads as "# …" (READY TO CHECK, WORKING, KEPT COPIES…), then
  *  UP NEXT and DONE TODAY (open or folded) on the green; holder heads by name, items by id (desk/c.js deskCList). */
 export const listOrder = (page) => page.locator(".dkn-items .dkn-body > :not(.dkn-band), .dkn-items .dkn-body > .dkn-band > .dkn-gh, .dkn-items .dkn-body > .dkn-band > .dkn-bb > :not(.dkn-wl, .dkn-wmore), .dkn-items .dkn-body > .dkn-band > .dkn-bb > .dkn-wl > *, .dkn-items .dkn-dr > .dkn-dh, .dkn-items .dkn-dr > [data-dkn-list] > *").evaluateAll((els) => els.map((el) =>
   el.dataset.deskItem || (el.matches(".dk-holder") ? `# ${el.querySelector(".dk-nm").textContent}` : el.matches(".dkn-gh, .dkn-dh, .dk2b-fold") ? `# ${[...el.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()).textContent.trim()}` : null)).filter(Boolean));
 
 /** (Items' groups are bands since desk-live: a band's heading, then its rows, Working's capped list inside it.) */
-/** Item `id`'s group in Items: the head ("WAITING ON YOU", "WORKING", "UP NEXT", "DONE TODAY", …) it sits under, or null. */
+/** Item `id`'s group in Items: the head ("READY TO CHECK", "WORKING", "UP NEXT", "DONE TODAY", …) it sits under, or null. */
 export const groupOf = async (page, id) => { const o = await listOrder(page); let g = null; for (const x of o) { if (x.startsWith("# ")) g = x.slice(2); else if (x === String(id)) return g; } return null; };
 
 /** A row's words of where it stands: the sentence under the title on the card's rows (no Now column since #896), the

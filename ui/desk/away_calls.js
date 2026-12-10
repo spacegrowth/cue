@@ -179,7 +179,7 @@ function deskAwfStretch(r, d, cur) {
     const what = `<b class="dk-inum">${deskAwcMark(`#${i.id}`, w)}</b> <span class="dk-al-t">${deskAwcMark(i.title, w)}</span><span class="dk-aw-why"> · ${deskAwcMark(i.from ? `${deskStateWord(i.from)} → ${deskStateWord(i.to)}` : `added · ${deskStateWord(i.to)}`, w)}</span>`;
     return deskItem(d.project, i.id) ? `<button class="dk-aw-mark dk-al-row" data-desk-chk-item="${esc(i.id)}"><span class="dk-aw-mt">${what}</span></button>` : `<div class="dk-aw-mark dk-al-row"><span class="dk-aw-mt">${what}</span></div>`;
   }).join("");
-  const answer = (h) => (h.answer === "allow" ? "Allowed" : h.answer === "no" ? "Refused" : "Not answered yet: under Waiting on you");
+  const answer = (h) => (h.answer === "allow" ? "Allowed" : h.answer === "no" ? "Refused" : "Not answered yet: under Asking you");
   const heldRows = held.map((h) => `<div class="dk-aw-mark dk-al-held"><span class="dk-aw-tm">${esc(deskHm(deskMs(h.at)))}</span><span class="dk-aw-mt"><b>${deskAwcMark(`${h.who || "A session"} wanted to ${h.what}`, w)}</b><span class="dk-aw-why"> · ${esc(answer(h))}</span><code class="dk-al-cmd">${deskAwcMark(h.command, w)}</code></span></div>`).join("");
   return { n: { calls: calls.length, items: items.length, held: held.length },
     html: `<div class="dk-al open dk-awf-hit" data-key="alf:${esc(r.id)}">${head}<div class="dk-aw-list">${sec("Calls", calls.map((c) => deskAwcRow(c, d, w)).join(""))}${sec("Items", moved)}${sec("Held for you", heldRows)}</div></div>` };

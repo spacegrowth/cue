@@ -21,8 +21,8 @@ test("a finishing item: in LANDING at Landing, then waiting to install with the 
   await expect(row.locator(".dkn-ks")).toHaveAttribute("aria-label", "Step 5 of 6, Landing");
   await expect(row).not.toHaveClass(/\bask\b/);
   await expect(row.locator("[data-desk-act]")).toHaveCount(0);
-  // Not counted as waiting on you.
-  await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="you"] > span:not(.dkn-fa)')).toHaveText("2");
+  // Not counted as waiting on you: Ready to check keeps its one (d1's question is under Asking you, #1586).
+  await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="you"] > span:not(.dkn-fa)')).toHaveText("1");
 
   // On main, in the next install (#190, #339): its row says when, counting down; Install now is in its bar, the list
   // has none.
@@ -31,7 +31,7 @@ test("a finishing item: in LANDING at Landing, then waiting to install with the 
   await patchItem(cue, "d5", { finish: { step: "queued", commit: "abc9999", at: Date.now() } });
   const clock = await page.evaluate((t) => clockAt(t), due);
   // Its own group under Waiting on you, named by the Desk's after-landing steps (#824).
-  expect(await groupOf(page, "d5")).toBe("WAITING TO INSTALL");
+  expect(await groupOf(page, "d5")).toBe("LANDING");
   await expect(st).toHaveText(`On main · installs at ${clock} · in 30m. Next: it's yours to check`);
   await expect(page.locator('.dkn-items [data-desk-act="install_now"], .dkn-items [data-desk-act="skip_install"]')).toHaveCount(0);
   // Counting down: due in under a minute, it says the seconds left, then what it waits on once it's due. The clock held
@@ -89,7 +89,7 @@ test("a finishing item: in LANDING at Landing, then waiting to install with the 
   await expect(st).toHaveText(`On main · Put in place · since ${since}. Next: it's yours to check`);
   await patchItem(cue, "d5", { finish: { step: "starting", commit: "abc9999", at: began } });
   await expect(st).toHaveText(`On main · Start again · since ${since}. Next: it's yours to check`);
-  expect(await groupOf(page, "d5")).toBe("WAITING FOR PUT IN PLACE");
+  expect(await groupOf(page, "d5")).toBe("LANDING");
 });
 
 test("the landing line: the one being checked first, then the one moved up, then the oldest DONE, each saying where it is in LANDING; a failed check goes back to WORKING, out of the line (#346, #666, #1444)", async ({ page, cue }) => {
@@ -101,10 +101,10 @@ test("the landing line: the one being checked first, then the one moved up, then
   await patchItem(cue, "d5", { state: "finishing", finish: { step: "checking", at: t + 120_000 } });
   await patchItem(cue, "d3", { state: "finishing", finish: { step: "queued", commit: "c71e0b4feed", at: t } });
   const landing = async () => { const o = await listOrder(page), k = o.indexOf("# LANDING"); return k < 0 ? [] : o.slice(k + 1, o.findIndex((x, j) => j > k && x.startsWith("# ")) >>> 0); };
-  // The landing line in its order, under LANDING (#1444); what waits to install is in its own group (#824).
-  expect(await landing()).toEqual(["d5", "d6", "d4"]);
-  await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="landing"] > span:not(.dkn-fa)')).toHaveText("3");
-  expect(await groupOf(page, "d3")).toBe("WAITING TO INSTALL");
+  // The landing line in its order, under LANDING (#1444); what waits to install at its end (#1586).
+  expect(await landing()).toEqual(["d5", "d6", "d4", "d3"]);
+  await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="landing"] > span:not(.dkn-fa)')).toHaveText("4");
+  expect(await groupOf(page, "d3")).toBe("LANDING");
   const st = (id) => fullOf(page, id);
   const hm = (ms) => page.evaluate((x) => clockAt(x), ms);
   await expect(fullOf(page, "d5")).toHaveText(`Checking before it lands · since ${await hm(t + 120_000)}. Next: it's yours to check`);
@@ -113,7 +113,7 @@ test("the landing line: the one being checked first, then the one moved up, then
   await expect(st("d3")).toHaveText(/^On main · /);
   // Its check failed: back with the work, its session at it (WORKING), out of the line; the next one up is first.
   await patchItem(cue, "d5", { finish: { step: "check_failed", at: Date.now(), question: "Its check failed" } });
-  expect(await landing()).toEqual(["d6", "d4"]);
+  expect(await landing()).toEqual(["d6", "d4", "d3"]);
   expect(await groupOf(page, "d5")).toBe("WORKING");
   await expect(st("d5")).toHaveText(/^Check failed · since /);
   for (const theme of ["light", "dark"]) {
@@ -128,11 +128,11 @@ test("a failed build waits on you; its bar has the log's last lines in mono, Sho
   const log = Array.from({ length: 20 }, (_, n) => `line ${n + 1}`).join("\n");
   await patchItem(cue, "d5", { state: "needs_you", latest: "The build failed", finish: { step: "failed", question: "The build failed", log, at: Date.now() } });
   const row = page.locator('.dkn-items [data-desk-item="d5"]');
-  // Its row, under WAITING ON YOU, asks you.
-  expect(await groupOf(page, "d5")).toBe("WAITING ON YOU");
+  // Its row, under ASKING YOU (#1586), asks you.
+  expect(await groupOf(page, "d5")).toBe("ASKING YOU");
   await expect(statusOf(page, "d5")).toHaveText("Asks: The build failed" + await sinceOf(page, "d5"));
   await expect(row).toHaveClass(/\bask\b/);
-  await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="you"] > span:not(.dkn-fa)')).toHaveText("3");
+  await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="blocked"] > span:not(.dkn-fa)')).toHaveText("2");
   await row.locator(".dkn-tt").click();
   const bar = page.locator(".dk-right .dkn-sp .dkn-ib");   // the item's bar over its session's chat (#744)
   const pre = bar.locator(".dk-flog");
@@ -218,10 +218,11 @@ test("each waiting row asks you; the most-unblocking first; a stopped item waits
     // d3's holder stopped on it with no ask: the lead settles it.
     Object.assign(it("d3"), { stopped: true });
   });
-  const you = page.locator('.dkn-items .dkn-gh[data-desk2b-group="you"] > span:not(.dkn-fa)');
-  await expect(you).toHaveText("2");
+  // Both ask, so both are under ASKING YOU (#1586), newest wait first.
+  const asking = page.locator('.dkn-items .dkn-gh[data-desk2b-group="blocked"] > span:not(.dkn-fa)');
+  await expect(asking).toHaveText("2");
   const order = await listOrder(page);
-  expect(order.slice(order.indexOf("# WAITING ON YOU"), order.indexOf("# WAITING ON YOU") + 3)).toEqual(["# WAITING ON YOU", "d2", "d1"]);
+  expect(order.slice(order.indexOf("# ASKING YOU"), order.indexOf("# ASKING YOU") + 3)).toEqual(["# ASKING YOU", "d2", "d1"]);
   await expect(statusOf(page, "d2")).toHaveText("Asks: Phrases left or right of Send?" + await sinceOf(page, "d2"));
   await expect(statusOf(page, "d1")).toHaveText("Asks: Allow run npm test?" + await sinceOf(page, "d1"));
   // What it unblocks isn't under its row.

@@ -188,7 +188,9 @@ test("opening an item and going back leaves every row where it was", async ({ pa
   const before = await listOrder(page);
   for (const id of ["d4", "d2", "d3"]) {
     const row = page.locator(`.dkn-items [data-desk-item="${id}"]`);
-    await row.scrollIntoViewIfNeeded();
+    // In the middle of its list, clear of the headings stuck over its top (Asking you's and Working's since #1586): a
+    // row hidden under them is brought into sight as it opens, which isn't a row moving.
+    await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
     const top = (await row.boundingBox()).y;
     await row.click();
     await expect(page.locator(`.dkn-items [data-desk-item="${id}"].on`)).toHaveCount(1);
@@ -331,7 +333,9 @@ test("Done today counts only today's, and says so when there are none; Waiting o
   await openDone(page);
   const done = page.locator('.dkn-items [data-dkn-drawer="done"]');
   const waits = Number((await strip(page).locator(".dk2b-wn").textContent()).match(/^\d+/)[0]);
-  await expect(page.locator('.dkn-card .dkn-gh[data-desk2b-group="you"] > span:not(.dkn-fa)')).toHaveText(String(waits));
+  // What waits on you is Asking you's and Ready to check's together (#1586).
+  const n = async (key) => Number(await page.locator(`.dkn-card .dkn-gh[data-desk2b-group="${key}"] > span:not(.dkn-fa)`).textContent());
+  expect(await n("blocked") + await n("you")).toBe(waits);
   const today = await page.evaluate(() => deskDoneList(deskOf("cue")).filter(deskDoneToday).map((i) => i.id));
   expect(today).not.toContain("y1");
   if (today.length) {

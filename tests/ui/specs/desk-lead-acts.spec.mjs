@@ -29,13 +29,13 @@ test("the lead's own moves are in Activity, not in its chat; its ask waits in th
   // Not in its chat (#688).
   const chat = page.locator(".dk-chat");
   await expect(chat.locator(".dk-act")).toHaveCount(0);
-  // The lead's own ask waits on you, first, until it's answered: in Now, and in the Items card's Blocked on you
-  // (desk-live, aed67d3ce2: the lead's ask heads the list, over Working); Waiting on you keeps #d1's question and #d2
-  // ready to check.
-  await expect(page.locator('.dkn-card .dkn-gh[data-desk2b-group="blocked"] > span')).toHaveText("1");
+  // The lead's own ask waits on you, first, until it's answered: in Now, and in the Items card's Asking you
+  // (desk-live, aed67d3ce2: the lead's ask heads the list, over Working) with #d1's question (#1586); Ready to check
+  // keeps #d2.
+  await expect(page.locator('.dkn-card .dkn-gh[data-desk2b-group="blocked"] > span')).toHaveText("2");
   await expect(page.locator(".dkn-card .dkn-b-blocked .dkn-row[data-desk-c-lead]")).toHaveCount(1);
   const youN = page.locator('.dkn-card .dkn-gh[data-desk2b-group="you"] > span');
-  await expect(youN).toHaveText("2");
+  await expect(youN).toHaveText("1");
   const strip = page.locator(".dk2b-chat .dk2b-strip");
   await expect(strip.locator(".dk2b-chip.ask")).toHaveCount(1);
   // Its item number in Activity opens the item.
@@ -47,8 +47,9 @@ test("the lead's own moves are in Activity, not in its chat; its ask waits in th
   // Answered: it no longer waits on you.
   await cue.change((st) => { st.items = st.items.filter((i) => i.id !== "n-lead-ask"); });
   await backToLead(page);
-  await expect(page.locator('.dkn-card .dkn-gh[data-desk2b-group="blocked"]')).toHaveCount(0);
-  await expect(youN).toHaveText("2");
+  await expect(page.locator('.dkn-card .dkn-gh[data-desk2b-group="blocked"] > span')).toHaveText("1");
+  await expect(page.locator(".dkn-card .dkn-b-blocked .dkn-row[data-desk-c-lead]")).toHaveCount(0);
+  await expect(youN).toHaveText("1");
   await expect(strip.locator(".dk2b-chip.ask")).toHaveCount(0);
   // On a small window the strip over the chat says what waits (B2, #666); no Just did there.
   await page.setViewportSize({ width: 1100, height: 800 });

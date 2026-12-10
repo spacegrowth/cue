@@ -23,7 +23,7 @@ test("Install now: the line reads Building Cue at once and then changes only its
     const d = st.desk.projects.find((x) => x.project === "cue");
     for (const [id, at] of [["d3", t0 - 120000], ["d5", t0 - 60000]]) Object.assign(d.items.find((i) => i.id === id), { state: "finishing", finish: { step: "queued", commit: "c71e0b4feed", at } });
   }, t0);
-  const bar = page.locator(".dkn-b-install .dkn-gbar");
+  const bar = page.locator(".dkn-b-landing .dkn-gbar");
   const rows = async () => (await listOrder(page)).filter((x) => x === "d3" || x === "d5");
   await expect.poll(rows).toEqual(["d3", "d5"]);
   const y = async () => page.locator('.dkn-items [data-desk-item="d3"]').evaluate((el) => Math.round(el.getBoundingClientRect().top));

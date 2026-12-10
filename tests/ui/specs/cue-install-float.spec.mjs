@@ -26,7 +26,7 @@ test("an install with no item waiting shows at the bottom right on the Board and
   await atCorner(page);
   await page.locator('.switch-view [data-view="desk"]').click();
   await openDesk(page);
-  await expect(page.locator(".dkn-b-install")).toHaveCount(0);
+  await expect(page.locator(".dkn-b-landing .dkn-gbar")).toHaveCount(0);
   for (const [s, word] of [["installing", "Installing"], ["starting", "Restarting"]]) {
     await install(cue, s, began);
     await expect(float(page)).toHaveText(new RegExp(`^${word}\\s*·\\s*3m`));
@@ -46,7 +46,7 @@ test("an install with an item waiting: the corner line says what the Waiting to 
   await openDesk(page);
   const t = Date.now();
   await cue.change((st, t) => { const d = st.desk.projects.find((x) => x.project === "cue"); Object.assign(d.items.find((i) => i.id === "d3"), { state: "finishing", finish: { step: "queued", commit: "c71e0b4feed", at: t } }); }, t);
-  const bar = page.locator(".dkn-b-install .dkn-gbar");
+  const bar = page.locator(".dkn-b-landing .dkn-gbar");
   await expect(bar.locator("[data-desk-install-now]")).toBeVisible();
   await expect(float(page)).toHaveCount(0);
   // Install now: both say Building Cue at once, before the installer says anything.

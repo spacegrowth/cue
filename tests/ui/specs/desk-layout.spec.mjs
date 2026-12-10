@@ -255,7 +255,7 @@ test("the ✓: Done · Undo where it was for 1.2 s, the row otherwise as the oth
   await expect(page.locator('[data-dkn-drawer="done"] .dkn-nx[data-desk-item="d2"]')).toHaveCount(1);
 });
 
-test("Waiting on you and Working fold to their headings with a click, remembered with the drawers", async ({ page, cue }) => {
+test("Ready to check and Working fold to their headings with a click, remembered with the drawers", async ({ page, cue }) => {
   await open(page, cue);
   const card = page.locator(".dkn-card");
   const you = card.locator('.dkn-gh[data-desk-c-fold="you"]'), work = card.locator('.dkn-gh[data-desk-c-fold="working"]');
@@ -265,19 +265,21 @@ test("Waiting on you and Working fold to their headings with a click, remembered
   await expect(you.locator(".dkn-fa")).toHaveCount(0);
   await you.click();
   await expect(you).toHaveAttribute("aria-expanded", "false");
-  await expect(you.locator("> span")).toHaveText("2");
-  await expect(you.locator(".dkn-gsay")).toHaveText("done · ready for you to check");
-  await expect(card.locator('.dkn-row[data-desk-item="d1"], .dkn-row[data-desk-item="d2"]')).toHaveCount(0);
+  await expect(you.locator("> span")).toHaveText("1");
+  await expect(you.locator(".dkn-gsay")).toHaveText("done · yours to look at");
+  await expect(card.locator('.dkn-row[data-desk-item="d2"]')).toHaveCount(0);
   await expect(card.locator('.dkn-row[data-desk-item="d3"]')).toHaveCount(1);
   expect(JSON.parse(await page.evaluate(() => localStorage.getItem("cue.deskCFolds")))).toContain("you");
   await work.click();
-  await expect(card.locator(".dkn-row[data-desk-item]")).toHaveCount(0);
+  // Only Asking you's row (#d1's question, #1586) is left open.
+  await expect(card.locator(".dkn-row[data-desk-item]")).toHaveCount(1);
+  await expect(card.locator('.dkn-b-blocked .dkn-row[data-desk-item="d1"]')).toHaveCount(1);
   await page.reload();
   await page.locator('#app [data-view="board"]').waitFor();
   await openDesk(page).catch(() => {});
   await expect(page.locator('.dkn-card .dkn-gh[data-desk-c-fold="you"]')).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator('.dkn-card .dkn-gh[data-desk-c-fold="working"]')).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator(".dkn-card .dkn-row[data-desk-item]")).toHaveCount(0);
+  await expect(page.locator(".dkn-card .dkn-row[data-desk-item]")).toHaveCount(1);
   await page.locator('.dkn-card .dkn-gh[data-desk-c-fold="you"]').click();
   await expect(page.locator('.dkn-card .dkn-row[data-desk-item="d2"]')).toHaveCount(1);
   await expect(page.locator('.dkn-card .dkn-row[data-desk-item="d3"]')).toHaveCount(0);
@@ -545,23 +547,23 @@ test("no tooltips and no stripes down a row's left edge", async ({ page, cue }) 
   await expect(page.locator(".dk-c [title]")).toHaveCount(0);
 });
 
-test("Items in bands: Working, then Waiting on you, each heading with its dot, count and a plain line, stacked as they stick", async ({ page, cue }) => {
+test("Items in bands: Asking you, Working, then Ready to check, each heading with its dot, count and a plain line, stacked as they stick", async ({ page, cue }) => {
   await open(page, cue);
   const heads = page.locator(".dkn-card .dkn-body > .dkn-band > .dkn-gh");
-  // Nothing is blocked on you here, so no band for it; #d3 and #d5 at work, #d1 and #d2 wait on you.
-  await expect(heads).toHaveText([/^WORKING 2\s*at work · nothing for you$/, /^WAITING ON YOU 2\s*done · ready for you to check$/]);
-  await expect(page.locator(".dkn-card .dkn-band > .dkn-gh .dkn-gdot")).toHaveCount(2);
+  // #d1 asks you, #d3 and #d5 at work, #d2 ready to check (#1586).
+  await expect(heads).toHaveText([/^ASKING YOU 1\s*it can't move till you answer$/, /^WORKING 2\s*a session has it · nothing for you$/, /^READY TO CHECK 1\s*done · yours to look at$/]);
+  await expect(page.locator(".dkn-card .dkn-band > .dkn-gh .dkn-gdot")).toHaveCount(3);
   await expect(page.locator('.dkn-card .dkn-b-working .dkn-row[data-desk-item]')).toHaveCount(2);
-  await expect(page.locator('.dkn-card .dkn-b-you .dkn-row[data-desk-item]')).toHaveCount(2);
+  await expect(page.locator('.dkn-card .dkn-b-you .dkn-row[data-desk-item]')).toHaveCount(1);
   // Each heading sticks, the next one under the ones above it (set once the list has measured itself).
-  await expect.poll(() => heads.evaluateAll((els) => els.map((el) => [getComputedStyle(el).position, el.style.top === `${els[0] === el ? 0 : els[0].offsetHeight}px`]))).toEqual([["sticky", true], ["sticky", true]]);
+  await expect.poll(() => heads.evaluateAll((els) => { let top = 0; return els.map((el) => { const ok = el.style.top === `${top}px`; top += el.offsetHeight; return [getComputedStyle(el).position, ok]; }); })).toEqual([["sticky", true], ["sticky", true], ["sticky", true]]);
 });
 
-test("the lead's own ask is Blocked on you, over Working, and its count takes it in", async ({ page, cue }) => {
+test("the lead's own ask is Asking you, over Working, and its count takes it in", async ({ page, cue }) => {
   await open(page, cue);
   const you = page.locator('.dkn-card .dkn-gh[data-desk2b-group="you"] > span');
-  await expect(you).toHaveText("2");
-  await expect(page.locator('.dkn-card .dkn-gh[data-desk2b-group="blocked"]')).toHaveCount(0);
+  await expect(you).toHaveText("1");
+  await expect(page.locator('.dkn-card .dkn-gh[data-desk2b-group="blocked"] > span')).toHaveText("1");
   // The lead asks something of its own (not a crew member's ask).
   await cue.change((st) => {
     const a = st.items.find((i) => i.id === "n-focus-ask");
@@ -569,8 +571,8 @@ test("the lead's own ask is Blocked on you, over Working, and its count takes it
   });
   const row = page.locator(".dkn-card .dkn-b-blocked .dkn-row[data-desk-c-lead]");
   await expect(row).toContainText("web-lead");
-  await expect(page.locator(".dkn-card .dkn-body > .dkn-band > .dkn-gh")).toHaveText([/^BLOCKED ON YOU 1\s*nothing moves till you answer$/, /^WORKING 2/, /^WAITING ON YOU 2/]);
-  await expect(you).toHaveText("2");
+  await expect(page.locator(".dkn-card .dkn-body > .dkn-band > .dkn-gh")).toHaveText([/^ASKING YOU 2\s*it can't move till you answer$/, /^WORKING 2/, /^READY TO CHECK 1/]);
+  await expect(you).toHaveText("1");
 });
 
 test("Up next says in full why each item waits", async ({ page, cue }) => {

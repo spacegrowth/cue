@@ -57,11 +57,12 @@ test("an item your note went to leaves Waiting on you: the list, Progress and th
   await cue.open("desk");
   await cue.change((st) => { Object.assign(st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d5"), { state: "needs_you" }); });
   await openDesk(page);
-  // WAITING ON YOU's head holds its count; Progress has no button in the Items head (deskProgToggle opens it).
-  const you = page.locator('.dkn-card .dkn-gh[data-desk2b-group="you"] > span:not(.dkn-fa)');
+  // ASKING YOU's head holds its count (#1586: its question is there); Progress has no button in the Items head
+  // (deskProgToggle opens it).
+  const you = page.locator('.dkn-card .dkn-gh[data-desk2b-group="blocked"] > span:not(.dkn-fa)');
   await expect(you).toHaveText(/^\d+$/);
   const before = Number(await you.innerText());
-  expect(await groupOf(page, "d5")).toBe("WAITING ON YOU");
+  expect(await groupOf(page, "d5")).toBe("ASKING YOU");
   await page.evaluate(() => deskProgToggle(true));
   const count = page.locator(".dk-prog .dk-grcount"), needs = async () => Number((await count.innerText()).match(/(\d+) needs? you/)?.[1] || 0);
   await expect(count).toBeVisible();
@@ -74,7 +75,7 @@ test("an item your note went to leaves Waiting on you: the list, Progress and th
     st.sessions.find((x) => x.session_id === "host").held = { role: "you", text: `About #d5 (${st.desk.projects.find((d) => d.project === "cue").items.find((i) => i.id === "d5").title}): yes, and smaller`, at_ms: Date.now(), images: [] };
   });
   await expect(you).toHaveText(String(before - 1));
-  await expect.poll(() => groupOf(page, "d5")).not.toBe("WAITING ON YOU");
+  await expect.poll(() => groupOf(page, "d5")).not.toBe("ASKING YOU");
   await page.evaluate(() => deskProgToggle(true));
   await expect.poll(needs).toBe(needBefore - 1);
   await expect(page.locator('.dk-prog [data-desk-prog-row="d5"] .dk-grw.you')).toHaveCount(0);

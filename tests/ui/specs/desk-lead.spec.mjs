@@ -10,10 +10,9 @@ test("the Desk is in the header after Board, and lists Waiting on you, then a gr
   // The Inbox is before Board (#1513); the Desk is still the one after it.
   expect(views.slice(views.indexOf("board"), views.indexOf("board") + 2)).toEqual(["board", "desk"]);
   await openDesk(page);
-  // Items: WORKING over WAITING ON YOU (newest wait first, #1437: d2 went to check after d1 asked), then UP NEXT and
-  // DONE TODAY (#748; Working above Waiting on you since the live Desk work).
-  expect(await listOrder(page)).toEqual(["# WORKING", "d3", "d5", "# WAITING ON YOU", "d2", "d1", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
-  await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="you"] > span:not(.dkn-fa)')).toHaveText("2");
+  // Items: ASKING YOU (d1's question, #1586) over WORKING over READY TO CHECK, then UP NEXT and DONE TODAY (#748).
+  expect(await listOrder(page)).toEqual(["# ASKING YOU", "d1", "# WORKING", "d3", "d5", "# READY TO CHECK", "d2", "# UP NEXT", "d4", "d6", "# DONE TODAY", "d7", "d8", "d9"]);
+  await expect(page.locator('.dkn-items .dkn-gh[data-desk2b-group="you"] > span:not(.dkn-fa)')).toHaveText("1");
   // Grouped by state only: no head a session (the sessions are on the left).
   await expect(page.locator(".dkn-items .dk-holder")).toHaveCount(0);
   // One row each: #id, its title, where it stands (no session names on Up next's rows, #666).

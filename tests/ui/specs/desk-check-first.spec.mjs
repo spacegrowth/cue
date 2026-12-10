@@ -43,7 +43,7 @@ test("Each way asks When do you check?, the Desk's own too; a change is saved in
   await expect(q(0).locator('button[aria-checked="true"]')).toHaveText("Once it's finished");
 });
 
-test("An item to try before it lands is in Waiting on you under Not on main yet, counted, with Looks right and Send back", async ({ page, cue }) => {
+test("An item to try before it lands is in Ready to check with a not on main yet tag, counted, with Looks right and Send back", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await withWays(cue);
@@ -58,10 +58,11 @@ test("An item to try before it lands is in Waiting on you under Not on main yet,
   await expect(row).toHaveCount(1);
   // Its way shows as the row's tag (#1482), so its line doesn't name it again.
   await expect(row.locator(".dkn-way")).toHaveText("Try first");
-  await expect(row.locator(".dkn-full")).toHaveText("Ready to try · not on main yet");
-  // Its own label inside Waiting on you, its rows after it; not in Landing, not at work.
-  await expect(you.locator('[data-dkn-sub="try"]')).toContainText("NOT ON MAIN YET");
-  expect(await you.locator(`[data-dkn-sub="try"] ~ .dk-it[data-desk-item="${id}"]`).count()).toBe(1);
+  // A "not on main yet" tag on its row (#1586), in place of a label of its own inside Ready to check, so its line
+  // says only that it's ready to try; not in Landing, not at work.
+  await expect(row.locator(".dkn-full")).toHaveText("Ready to try");
+  await expect(row.locator(".dkn-sub .dkn-nomain")).toHaveText("not on main yet");
+  await expect(you.locator(".dkn-sub-h, [data-dkn-sub]")).toHaveCount(0);
   await expect(page.locator(`[data-dkn-band="landing"] [data-desk-item="${id}"], [data-dkn-band="working"] [data-desk-item="${id}"]`)).toHaveCount(0);
   await expect(row.locator(".dkn-full")).not.toHaveClass(/turning/);
   // The Desk's head counts it.
@@ -95,7 +96,7 @@ test("An item to try with no way of its own names none, not the Desk's default w
   await withWays(cue);
   const [id] = await workIds(page, 1);
   await toTry(cue, id, { step: "try", way: "", at: Math.floor(Date.now() / 1000) });
-  await expect(tryRow(page, id).locator(".dkn-full")).toHaveText("Ready to try · not on main yet");
+  await expect(tryRow(page, id).locator(".dkn-full")).toHaveText("Ready to try");
   // Untagged too (its page's line): no name, though the Desk's default way is Standard.
   expect(await page.evaluate((id) => deskTryLine(deskOf(deskSelection()).items.find((i) => i.id === id)), id)).toBe("Ready to try · not on main yet");
   expect(await page.evaluate((id) => deskWhereLine(deskOf(deskSelection()).items.find((i) => i.id === id)).text, id)).toMatch(/^Ready to try · not on main yet · /);
@@ -109,7 +110,7 @@ test("An item to try whose row tag names another way keeps its own way's name in
   // Picked on Standard, finished by Try first: the tag says Standard, so the line must still say Try first.
   await toTry(cue, id, { step: "try", way: "Try first", at: Math.floor(Date.now() / 1000) }, "Standard");
   await expect(tryRow(page, id).locator(".dkn-way")).toHaveText("Standard");
-  await expect(tryRow(page, id).locator(".dkn-full")).toHaveText("Try first · ready to try · not on main yet");
+  await expect(tryRow(page, id).locator(".dkn-full")).toHaveText("Try first · ready to try");
 });
 
 test("An item to try that main moved under says it changed since you looked", async ({ page, cue }) => {
@@ -118,7 +119,7 @@ test("An item to try that main moved under says it changed since you looked", as
   await withWays(cue);
   const [id] = await workIds(page, 1);
   await toTry(cue, id, { step: "try", way: "Try first", wait: "changed since you looked", at: Math.floor(Date.now() / 1000) }, "Try first");
-  await expect(tryRow(page, id).locator(".dkn-full")).toHaveText(/(^Ready|^Try first · ready) to try · not on main yet · changed since you looked$/);
+  await expect(tryRow(page, id).locator(".dkn-full")).toHaveText(/(^Ready|^Try first · ready) to try · changed since you looked$/);
 });
 
 test("Two items to try: the Desk says 2 waiting to land", async ({ page, cue }) => {
@@ -137,7 +138,7 @@ test("An item to try whose finish says only its step shows as one, its row and i
   await openDesk(page);
   const [id] = await workIds(page, 1);
   await toTry(cue, id, { step: "try" });
-  await expect(tryRow(page, id).locator(".dkn-full")).toHaveText("Ready to try · not on main yet");
+  await expect(tryRow(page, id).locator(".dkn-full")).toHaveText("Ready to try");
   await expect(page.locator(".dkn-side .dkn-head")).toContainText("1 waiting to land");
   expect(await page.evaluate((id) => deskWhereLine(deskOf(deskSelection()).items.find((i) => i.id === id)).text, id)).toMatch(/^Ready to try · not on main yet · /);
   // Its page opens as any item's does (the fixture fails on any page error).

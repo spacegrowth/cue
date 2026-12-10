@@ -1,6 +1,6 @@
 // Every Desk's "waiting to install" line (#1264): How work lands asks when the steps after landing run (as each item
 // lands, or when you say install), shown under steps of your own and not for Cue's own build and install. A Desk whose
-// steps wait shows its finished items under WAITING TO INSTALL with Install now, each saying it waits for that;
+// steps wait shows its finished items at the end of LANDING with Install now, each saying it waits for that;
 // a click runs them, and the group says they're running. No hover text.
 import { test, expect, openDesk, deskAllSessions } from "./cue.mjs";
 import { groupOf, statusOf } from "./desk.mjs";
@@ -39,14 +39,14 @@ test("How work lands asks when the steps after landing run, only for steps of yo
   await expect.poll(async () => (await cue.calls("desk_lands_set")).at(-1)?.args.lands).toMatchObject({ after_when: "queue", after_steps: ["[Deploy] fly deploy"] });
 });
 
-test("a Desk whose steps wait shows its items under WAITING TO INSTALL with Install now, which runs them", async ({ page, cue }) => {
+test("a Desk whose steps wait shows its items at the end of LANDING with Install now, which runs them", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await setLands(cue, { after: "command", after_when: "queue", after_steps: ["npm run build"], after_names: { installing: "Install" } });
   await patchItem(cue, "d3", { state: "finishing", finish: { step: "queued", steps_wait: true, commit: "c71e0b4feed", at: Date.now() } });
-  expect(await groupOf(page, "d3")).toBe("WAITING TO INSTALL");
+  expect(await groupOf(page, "d3")).toBe("LANDING");
   await expect(statusOf(page, "d3")).toHaveText(/^On main · waits for Install now/);
-  const bar = page.locator(".dkn-b-install .dkn-gbar");
+  const bar = page.locator(".dkn-b-landing .dkn-gbar");
   const go = bar.locator("[data-desk-install-now]");
   await expect(go).toHaveText("Install now");
   // Cue's own install due elsewhere doesn't show on it.
@@ -55,16 +55,16 @@ test("a Desk whose steps wait shows its items under WAITING TO INSTALL with Inst
   // Its own batch's time (#1326): it runs by itself then, counting down.
   await cue.change((st) => { st.desk.steps_due = { cue: Date.now() + 20 * 60_000 }; });
   await expect(statusOf(page, "d3")).toHaveText(/^On main · runs together at .+ · in (19|20)m/);
-  await expect(page.locator(".dkn-b-install [title]")).toHaveCount(0);
+  await expect(page.locator(".dkn-b-landing [title]")).toHaveCount(0);
   await go.click();
   await cue.called("desk_install_now", { project: "cue" });
   // Running: the group says so in place of the button.
   await patchItem(cue, "d3", { finish: { step: "installing", steps_wait: true, now: true, commit: "c71e0b4feed", at: Date.now() } });
   await expect(go).toHaveCount(0);
-  await expect(page.locator(".dkn-b-install .dkn-grun")).toContainText("Installing");
+  await expect(page.locator(".dkn-b-landing .dkn-grun")).toContainText("Installing");
   // Named by the Desk's last step.
   await setLands(cue, { after_steps: ["[Deploy] fly deploy"], after_names: { installing: "Deploy" } });
   await patchItem(cue, "d3", { finish: { step: "queued", steps_wait: true, commit: "c71e0b4feed", at: Date.now() } });
-  expect(await groupOf(page, "d3")).toBe("WAITING FOR DEPLOY");
+  expect(await groupOf(page, "d3")).toBe("LANDING");
   await expect(go).toHaveText("Deploy now");
 });
