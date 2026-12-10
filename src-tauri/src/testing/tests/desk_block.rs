@@ -112,6 +112,28 @@ fn a_busy_desk_of_forty_items_and_seventy_sessions_fits_in_twelve_thousand_chara
     assert!(b.lines().filter(|l| l.starts_with("- ")).all(|l| !l.contains("crew:") && !l.contains("cache ")), "{b}");
 }
 
+/// An item given to a session in the same second as that session's last reply (#1596): the reply came before it, so
+/// the item isn't stopped on it. Its last change is kept to the second only; the busy Desk's size hung on which side of
+/// a second its items fell.
+#[test]
+fn a_reply_from_the_second_an_item_was_handed_over_is_not_a_stop_on_it() {
+    let w = World::new();
+    let (h, project) = holder(&w);
+    let d = new_lead(&w, &project);
+    let a = w.hub().desk_add_with(&project, "bug", "Header jumps", SEE, DONE_WHEN, None, &[]).unwrap().id;
+    set_item(&w, &a, "working", Some(&h));
+    let replied = w.hub().read(|st| st.sessions.get(&h).and_then(|s| s.thread.iter().rev().find(|e| e.role == "agent").map(|e| e.at_ms))).expect("its reply");
+    w.hub().write(|st| st.desk.item_mut(&a).unwrap().updated = replied / 1000);
+    let m = say(&w, &project, &d, "how's it going?");
+    let line = block(&m).lines().find(|l| l.starts_with(&format!("- #{a} "))).unwrap_or_else(|| panic!("no #{a}: {m}"));
+    assert!(!line.contains("| stopped") && !line.contains("waits at its prompt"), "{line}");
+    // A reply in a later second is one on it: stopped, with its words.
+    w.hub().write(|st| st.desk.item_mut(&a).unwrap().updated = replied / 1000 - 1);
+    let m = say(&w, &project, &d, "and now?");
+    let line = block(&m).lines().find(|l| l.starts_with(&format!("- #{a} "))).unwrap_or_else(|| panic!("no #{a}: {m}"));
+    assert!(line.contains("| stopped") && line.contains("waits at its prompt"), "{line}");
+}
+
 #[test]
 fn a_cold_session_small_enough_to_wake_stays_listed() {
     let w = World::new();

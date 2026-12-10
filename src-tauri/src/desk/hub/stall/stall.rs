@@ -25,7 +25,9 @@ pub(crate) fn stalled<'a>(st: &'a Store, it: &DeskItem, h: &Holder) -> Option<&'
     if !s.running.is_empty() && s.thread.iter().rev().find(|e| e.role == "agent").is_none_or(|e| question_in(&e.text).is_none()) {
         return None;
     }
-    let held = it.held_from.as_ref().filter(|(by, _)| *by == h.sid).map_or(it.updated * 1000, |(_, at)| *at);
+    // With no stamp, its last change, known only to the second (#1596): a reply in that same second is taken as before
+    // it, as a turn on the item can't end that fast, while an older reply from that second would wrongly count as one.
+    let held = it.held_from.as_ref().filter(|(by, _)| *by == h.sid).map_or(it.updated * 1000 + 999, |(_, at)| *at);
     let from = st.desk.run.sent_at.get(&it.id).filter(|(by, _)| *by == h.sid).map_or(held, |(_, at)| held.max(*at));
     s.thread.iter().rev().find(|e| e.role == "agent").filter(|e| e.at_ms > from && !back_mid_turn(st, it, &h.sid, s, e.at_ms)).map(|_| s)
 }
