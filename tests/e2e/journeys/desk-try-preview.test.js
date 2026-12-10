@@ -231,6 +231,10 @@ journey("Try first and Open preview, live in a private Cue", async (world) => {
       .then((r) => done("ok " + JSON.stringify(r).slice(0, 200)), (e) => done("ERR " + e));
   }, desk, checked, after);
   console.log("lands set:", set);
+  // Saved straight to Cue, not through the window: the window shows it only once its next update is drawn. On a busy
+  // Mac that came after (a) opened the settings box, which then showed the setting from before ("No, land it",
+  // #1617). A person opens it after looking at the Desk, so (a) waits for the window to have it too.
+  await world.ui.waitUntil((d) => { const s = deskOf(d)?.lands?.set || {}; return s.check === "command" && s.after === "command"; }, "the window showing the Desk's check and step after", 30_000, desk);
 
   // (a) When do you check? -> Before it lands, in the settings box's way editor.
   await path_("a", 'Settings: "When do you check?" set to "Before it lands" in the way editor', async (r) => {
@@ -247,16 +251,16 @@ journey("Try first and Open preview, live in a private Cue", async (world) => {
     await world.ui.click(`.dk-strip .dk-ab [data-lands-change="${desk}"]`);
     await world.ui.waitUntil(() => !!document.querySelector(".ld-dialog"), "the settings box");
     r.shots.push(await shot(`${tag}-settings-box`));
-    // The calm box: open what holds the ways (a button or link whose words say so), until the question is there.
-    for (let n = 0; n < 4 && !(await world.ui.run(() => !!document.querySelector("[data-ld-cf]"))); n++) {
+    // The ways and When do you check? are under "How does it land?", opened by its row as a person clicks it. (Its
+    // row was found by its words before: "land" also matched "How is it checked? · No, land it", #1617.)
+    if (!(await world.ui.run(() => !!document.querySelector("[data-ld-cf]")))) {
       const did = await world.ui.run(() => {
-        const bs = [...document.querySelectorAll(".ld-dialog button, .ld-dialog a, .ld-dialog [role=button], .ld-dialog summary")];
-        const b = bs.find((x) => !x.dataset.tried && /way|land|change|edit|all settings|more|show/i.test(x.textContent || "") && !/close|undo|esc/i.test(x.textContent || ""));
-        if (b) { b.dataset.tried = "1"; b.click(); }
+        const b = document.querySelector('.ld-dialog .ld-side-q[data-ld-q="land"]');
+        b?.click();
         return b ? b.textContent.trim().slice(0, 40) : "";
       });
       r.notes.push(`opened: "${did}"`);
-      if (!did) break;
+      await world.ui.waitUntil(() => !!document.querySelector("[data-ld-cf]"), "When do you check? in How does it land?", 5_000).catch(() => {});
     }
     if (!(await world.ui.run(() => !!document.querySelector("[data-ld-cf]")))) {
       const btns = await world.ui.run(() => [...document.querySelectorAll(".ld-dialog button")].map((b) => b.textContent.trim()).filter(Boolean).slice(0, 20).join(" / "));
@@ -291,7 +295,9 @@ journey("Try first and Open preview, live in a private Cue", async (world) => {
   // window, not the lead), and the path before says so.
   const forceBefore = async (letter) => {
     if ((await ownCf()) === true) return;
-    await world.ui.b.executeAsync((d, done) => { invoke("desk_lands_set", { desk: d, lands: { way_check_first: true, chosen: ["way_check_first"] } }).then(() => done(1), (e) => done(String(e))); }, desk);
+    // With the rest of the setting as it is: a save is the whole setting, so way_check_first sent alone took the
+    // check and the step after away, and (c) and (f) broke on that too (#1617).
+    await world.ui.b.executeAsync((d, done) => { invoke("desk_lands_set", { desk: d, lands: { ...deskOf(d).lands.set, way_check_first: true, chosen: ["way_check_first"] } }).then(() => done(1), (e) => done(String(e))); }, desk);
     await waitFor(async () => (await ownCf()) === true, "check first on through desk_lands_set", { timeout: 10_000 }).catch(() => {});
     const now = await checkFirst();
     console.log(`check first set directly after ${letter}:`, now);
