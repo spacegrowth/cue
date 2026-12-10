@@ -146,7 +146,7 @@ pub(crate) const ROUTING_GUIDANCE: &str = concat!(
     "When routing several items together, count a session you just assigned as busy. ",
     "Each idle route shows its size, whether its cache ran out, and the last items it did with their files: an item near those files goes to that session while its cache is warm, not -> new; give your reason for a new session by those same numbers. ",
     "If items would change the same files, sequence them with after: #<id>, even when another session is idle. ",
-    "For several overlapping items, chain each one after the previous item in that sequence; a session holds one item at a time, so items routed to a busy session wait in the queue for it.",
+    "Chain several overlapping items, each after the one before; a session holds one item at a time, so items routed to a busy session queue for it.",
 );
 
 /// How a project's Desk lead works, its core (#1031): appended to the system prompt or sent inside the Desk block.

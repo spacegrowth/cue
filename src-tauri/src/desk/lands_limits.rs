@@ -28,9 +28,9 @@ pub struct Limit {
     pub lead: &'static str,
 }
 
-pub const NEW_SESSION_DISK: Limit = Limit { key: "new_session_disk_gb", label: "Free disk for a new session", unit: "GB", default: 10, min: 1, max: 200, by: 5, help: "A machine with less free takes no new session; its items go to the next machine or wait.", lead: "a machine with under {} free takes no new session" };
+pub const NEW_SESSION_DISK: Limit = Limit { key: "new_session_disk_gb", label: "Free disk for a new session", unit: "GB", default: 10, min: 1, max: 200, by: 5, help: "A machine with less free takes no new session; its items go to the next machine or wait.", lead: "no new session on a machine under {} free" };
 pub const QUEUE_WAIT: Limit = Limit { key: "queue_wait_min", label: "A queued item waits", unit: "minutes", default: 20, min: 1, max: 240, by: 5, help: "For the busy session it's next for; then a fresh session takes it.", lead: "a queued item waits {} for its busy session, then goes to new" };
-pub const COLD_MAX: Limit = Limit { key: "cold_max_k", label: "Too big for new work", unit: "k", default: 200, min: 50, max: 1000, by: 25, help: "A session this size or bigger whose cache ran out takes no new work: waking it costs more than a fresh one.", lead: "a session at {} or more whose cache ran out takes no new work (cold)" };
+pub const COLD_MAX: Limit = Limit { key: "cold_max_k", label: "Too big for new work", unit: "k", default: 200, min: 50, max: 1000, by: 25, help: "A session this size or bigger whose cache ran out takes no new work: waking it costs more than a fresh one.", lead: "a session of {}+ whose cache ran out (cold) takes no new work" };
 pub const STUCK: Limit = Limit { key: "stuck_after_min", label: "Stuck after", unit: "minutes", default: 20, min: 5, max: 240, by: 5, help: "A session at work that writes nothing this long counts as stuck, and the lead is told.", lead: "a holder silent for {} is stuck" };
 pub const LANDING_STUCK: Limit = Limit { key: "landing_stuck_min", label: "Finishing stuck after", unit: "minutes", default: 15, min: 5, max: 240, by: 5, help: "An item's finishing that hasn't moved this long, with no step of it running, counts as stuck, and the lead is told.", lead: "finishing still for {} with no step running is stuck" };
 pub const STEP_CAP: Limit = Limit { key: "step_cap_min", label: "One step may run", unit: "minutes", default: 15, min: 1, max: 240, by: 5, help: "A step of a check or of what runs after landing that runs longer is stopped.", lead: "a check or after-landing step stops after {}" };
@@ -38,7 +38,7 @@ pub const STEPS_CAP: Limit = Limit { key: "steps_cap_min", label: "All its steps
 pub const FULL_QUIET: Limit = Limit { key: "full_run_quiet_min", label: "All tests wait for quiet", unit: "minutes", default: 30, min: 0, max: 240, by: 5, help: "The run of every test waits up to this long for nothing to be building or installing, then runs anyway.", lead: "the full test run waits up to {} for quiet" };
 pub const FULL_LIMIT: Limit = Limit { key: "full_run_limit_min", label: "All tests on another machine", unit: "minutes", default: 90, min: 15, max: 480, by: 15, help: "With no answer in this long, Cue stops waiting and runs them on this Mac.", lead: "a full run on another machine gets {}, then runs here" };
 pub const COPIES_CAP: Limit = Limit { key: "copies_cap_gb", label: "Shared build files up to", unit: "GB", default: 30, min: 1, max: 500, by: 5, help: "A shared build cache bigger than this is cleared whole when nothing is building.", lead: "shared build caches over {} are cleared" };
-pub const COPIES_LOW: Limit = Limit { key: "copies_low_gb", label: "Clear them when free is under", unit: "GB", default: 20, min: 1, max: 500, by: 5, help: "Under this free on a machine's disk, they're cleared whatever their size.", lead: "or whatever their size when under {} is free" };
+pub const COPIES_LOW: Limit = Limit { key: "copies_low_gb", label: "Clear them when free is under", unit: "GB", default: 20, min: 1, max: 500, by: 5, help: "Under this free on a machine's disk, they're cleared whatever their size.", lead: "or any size under {} free" };
 
 /// Every limit, in Settings' order.
 pub const ALL: [&Limit; 11] = [&NEW_SESSION_DISK, &QUEUE_WAIT, &COLD_MAX, &STUCK, &LANDING_STUCK, &STEP_CAP, &STEPS_CAP, &FULL_QUIET, &FULL_LIMIT, &COPIES_CAP, &COPIES_LOW];
@@ -122,5 +122,5 @@ pub fn lead_line_in(c: &Value, desk: &str) -> String {
     // Minutes as "min": the block is read every turn, and a busy Desk's must stay short (desk_block.rs).
     let short = |l: &Limit, n: u32| if l.unit == "minutes" { format!("{n} min") } else { l.said(n) };
     let parts: Vec<String> = ALL.iter().map(|l| l.lead.replace("{}", &short(l, l.in_config(c, desk)))).collect();
-    format!("Limits on this Desk (the owner's, in its settings): {}.\n", parts.join("; "))
+    format!("Limits (the owner's, in Desk settings): {}.\n", parts.join("; "))
 }

@@ -851,7 +851,7 @@ fn block_routes(st: &Store, project: &str, lead: &str, out: &mut Out, now: u64) 
         }
     }
     if !cold.is_empty() {
-        out.line("cold|count".into(), format!("Also {} cold sessions too big for new work, holding nothing: not listed (no new work for them).", cold.len()));
+        out.line("cold|count".into(), format!("Also {} cold sessions too big for new work, holding nothing: not listed.", cold.len()));
     }
 }
 

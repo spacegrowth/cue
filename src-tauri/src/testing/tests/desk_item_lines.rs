@@ -51,7 +51,7 @@ fn the_same_item_said_again_is_answered_with_the_one_it_is() {
 fn the_lead_is_told_how_a_reused_title_is_answered() {
     assert!(crate::desk::lead_skills::whole().contains("ITEM: <title> is #<id> already (<state>); nothing new filed"));
     let block = crate::desk::hub::lead::fits::forms(&Default::default()).into_iter().map(|(_, l)| l).collect::<Vec<_>>().join("\n");
-    assert!(block.contains("(a title open already: none filed, Cue says it's #<id>)"), "{block}");
+    assert!(block.contains("(one open already: none filed, Cue names it)"), "{block}");
 }
 
 /// An ITEM line in a form the Desk doesn't read (inline backticks, under a ## heading, a lower-case word) is refused

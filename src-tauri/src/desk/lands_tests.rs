@@ -531,6 +531,6 @@ fn each_desk_limit_starts_at_todays_value_and_a_saved_one_holds() {
     assert_eq!(desk_view("p", "", "p", "")["limits"].as_array().map(Vec::len), Some(11));
     let c = json!({ "project": { "lands": { "p": { "cold_max_k": 150 } } } });
     let line = limits::lead_line_in(&c, "p");
-    assert!(line.contains("a session at 150k or more whose cache ran out takes no new work") && line.contains("a machine with under 10 GB free"), "{line}");
-    assert!(limits::lead_line_in(&none, "p").contains("at 200k or more"));
+    assert!(line.contains("a session of 150k+ whose cache ran out (cold) takes no new work") && line.contains("a machine under 10 GB free"), "{line}");
+    assert!(limits::lead_line_in(&none, "p").contains("of 200k+"));
 }
