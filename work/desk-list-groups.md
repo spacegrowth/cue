@@ -1,0 +1,122 @@
+# The Desk list's groups: a simpler setup (#1579)
+
+You said: "if they're waiting for a room they are sitting up next right if they need waiting for a working copy they
+are up next right".
+
+Yes. And that is already what the list does: an item that hasn't started, whatever it waits for (room on a machine,
+a working folder, a slot, another item, its session, the lead), sits in Up next. The mix-up is the "Not at work"
+group. It doesn't hold waiting items. It holds items a session already has, at any moment that session isn't
+typing. So items hop between Working and Not at work all day, and the group reads like a second queue. Nobody asked
+for it.
+
+## The proposal in one breath
+
+Drop "Not at work". Fold "Waiting to install" into Landing. Rename the two "on you" groups so they don't sound alike.
+Five groups in the card instead of eight, and one rule each:
+
+1. **Asking you**: it can't move till you answer.
+2. **Working**: a session has it and it isn't finished.
+3. **Landing**: finished, on its way in.
+4. **Paused**: stopped; Resume picks it up.
+5. **Ready to check**: done; yours to look at.
+
+Under the card, as today: **Up next** (not started yet, whatever it waits for), **Parked**, **Done today**.
+
+Nothing changes until you say yes.
+
+## What the list has today
+
+In the card, top to bottom:
+
+- **Blocked on you** ("nothing moves till you answer"): steps held for your OK, the lead's question, questions asked
+  while you were away.
+- **Working** ("at work · nothing for you"): items whose session is busy this very moment.
+- **Landing** ("finished · waiting its turn or landing"): finished items in the landing line. On a Desk with no
+  steps after landing, also items on main.
+- **Not at work** ("open · nobody at it right now"): items a session has, when that session is quiet, waiting on
+  its machine, or stopped; and items that need a resume.
+- **Paused** ("stopped at a safe point · Resume picks them up"): items paused by you, the Desk's Pause or the lead.
+- **Waiting on you** ("done · ready for you to check"): items to check, and questions from sessions. Inside it, a
+  sub-heading **Not on main yet** for items to try before they land.
+- **Waiting to install** ("on main · nothing for you"): on main, waiting for the Desk's steps after landing. Named
+  by those steps.
+- **Kept copies** ("copies of dropped work").
+
+Under the card: **Up next** (new and queued items, whatever they wait for), **Parked**, **Done today**.
+
+## Why each group was added
+
+- **Working, Landing, Waiting on you** (#1444, 6 Dec): the ask was three headings, "Working (a session is at it
+  now), Landing (finished, waiting its turn or landing) and Waiting on you", with the Working count matching the
+  "1 working" at the top left.
+- **Not at work**: came in with that same change, for whatever was left over once Working meant "busy right now".
+  It isn't in the ask. Its later reason, "make stalled items visible", is a real need, but a group that fills up
+  every time a session pauses between steps doesn't meet it.
+- **Blocked on you** (23 Nov, after #749): "a step Cue holds for your OK shows at the very top, above everything
+  else".
+- **Paused** (#969): "items whose sessions stopped show as Paused, not Working".
+- **Waiting to install** (#824, 22 Nov): "right under Waiting on you, a group called Waiting to install". Landing
+  didn't exist yet; these items sat inside Working.
+- **Not on main yet** (#1483): so "on main, check it" and "not on main yet, try it" don't read as one.
+- **Parked** (#385): "held items show in their own quiet group, never started by Cue or the lead".
+
+## Where each kind of item goes, and why
+
+- **Hasn't started** (new, or queued for room, a folder, a slot, another item, its session, the lead): Up next, as
+  today. The row keeps saying what it waits for. This becomes a rule: nothing that waits to start shows anywhere
+  else.
+- **A session has it and is busy**: Working, as today.
+- **A session has it but is quiet or waiting on its machine**: stays in Working. The row says so in amber ("Quiet ·
+  12m", "Machine not answering"), and those rows sort to the bottom of Working. That is the stall signal, on the
+  row where you'd look, without a group that items hop in and out of.
+- **Stopped, needs a resume**: Paused. Its caption already fits: Resume picks it up.
+- **Paused by you, the Desk or the lead**: Paused, as today.
+- **Finished, in the landing line**: Landing, as today.
+- **On main, waiting for the install**: Landing, at its end. The row says "On main · waiting for the install", and
+  the Install now button sits at the head of Landing when something waits for it.
+- **Asks you something, or a step held for your OK**: Asking you, at the top (today's "Blocked on you"; session
+  questions move up here from "Waiting on you").
+- **Done, to check**: Ready to check (today's "Waiting on you").
+- **Finished, to try before it lands**: Ready to check, with a small "not on main yet" tag on the row instead of a
+  sub-heading.
+- **Parked, done today, kept copies**: as today.
+
+Two things to know:
+
+- The "N working" at the top left would count the Working group as proposed: everything a session has that isn't
+  finished or paused, quiet ones included. They still can't disagree, as #1444 asked, but the number goes up a
+  little. The other way is to keep the count as "busy right now" and show it as "5 · 3 busy".
+- "Waiting to install" was your own ask. It goes only because Landing now exists and says the same thing.
+
+## Today's Desk, old way and new way
+
+The Cue Desk as it stood on 9 Dec in the evening. Nothing was waiting to start, so Up next was empty both ways.
+
+Old way:
+
+- Blocked on you: none
+- Working: whichever of #1576, #1578, #1579 was busy that second
+- Landing: #1577
+- Not at work: #1423 (stopped, its machine not answering), #1544 (quiet), and any of #1576, #1578, #1579 each time
+  its session paused between steps
+- Paused: none
+- Waiting on you: #1565, #1568, #1569, #1570, #1571, #1572, #1573, #1574, #1575
+- Waiting to install: #1567
+- Up next, Parked: none
+
+New way:
+
+- Asking you: none
+- Working: #1576, #1578, #1579, then #1544 in amber ("Quiet")
+- Landing: #1577, then #1567 ("On main · waiting for the install")
+- Paused: #1423 ("Stopped")
+- Ready to check: the same nine
+- Up next, Parked: none
+
+Same items, nothing hidden. Three groups fewer, and no item changes group just because its session took a breath.
+
+## The add-on's Desk list
+
+The add-on draws its own copy of these groups (#1571 matched it to today's Mac list, names and all, "Not at work"
+included). It would need the same regrouping and the same names, as one item of its own after the Mac change is on
+main. It needs nothing new from Cue: the item states don't change, only how they are grouped.
