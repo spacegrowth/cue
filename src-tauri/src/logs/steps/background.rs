@@ -98,6 +98,14 @@ impl Feed {
         notifications(text).into_iter().fold(false, |any, n| self.helper_finished(n, at_ms) || any)
     }
 
+    /// A background command its agent stopped (TaskStop): finished, stopped on purpose (not a failure).
+    pub(super) fn script_stopped(&mut self, task: &str, at_ms: u64) {
+        if let Some(h) = self.helpers.iter_mut().find(|h| h.id == task && h.script && h.finished_ms == 0) {
+            h.finished_ms = at_ms.max(1);
+            h.stopped = true;
+        }
+    }
+
     /// One task notice: mark its task finished (once; a notice can be read twice).
     fn helper_finished(&mut self, notification: &str, at_ms: u64) -> bool {
         let tag = |t: &str| notification.split(&format!("<{t}>")).nth(1).and_then(|r| r.split(&format!("</{t}>")).next()).map(str::trim).unwrap_or("").to_string();
@@ -146,4 +154,16 @@ impl Feed {
             }
         }
     }
+}
+
+/// The task a TaskStop result says it stopped: its JSON's task_id, else the id after "stopped task: " (or KillShell's
+/// "killed shell: ").
+pub(super) fn stopped_task(result: &str) -> Option<String> {
+    let json = serde_json::from_str::<serde_json::Value>(result.trim()).ok();
+    if let Some(id) = json.as_ref().and_then(|v| v.get("task_id").or_else(|| v.get("shell_id"))).and_then(serde_json::Value::as_str) {
+        return Some(id.to_string());
+    }
+    let text = json.as_ref().and_then(|v| v.get("message")).and_then(serde_json::Value::as_str).unwrap_or(result);
+    let after = ["stopped task: ", "killed shell: "].iter().find_map(|k| text.split_once(k).map(|(_, r)| r))?;
+    after.split_whitespace().next().map(|id| id.trim_end_matches(['.', ',']).to_string()).filter(|id| !id.is_empty())
 }

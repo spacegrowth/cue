@@ -40,7 +40,9 @@ function deskSessNums(sid) {
   const m = stepFeeds.get(sid)?.meta, c = typeof insCache !== "undefined" ? insCache.get(sid) : null;
   const fromLog = m?.context ? { tokens: m.context, until_ms: m.cache_ttl_s && m.last_call_ms ? m.last_call_ms + m.cache_ttl_s * 1000 : 0, last_ms: m.last_call_ms || 0, model: m.model || "" } : null;
   if (fromLog && (!c?.tokens || fromLog.last_ms > (c.last_ms || 0))) return fromLog;
-  return c?.tokens || c?.until_ms ? c : null;
+  if (c?.tokens || c?.until_ms) return c;
+  const st = state.insight?.[sid];   // this Mac's waiting cards' numbers, as Cue reads them (cache_tick)
+  return st?.tokens || st?.until_ms ? st : null;
 }
 /** The model a session runs on, short ("Fable 5.2"), for its row (#620): its log's, else the one Cue started it on for
  *  an item (`model` on the item it holds, before its first reply). "" when neither says, or Claude Code picked. */
@@ -150,23 +152,27 @@ function deskSessions(project) {
   // does, never on a click.
   const recent = (list) => list.sort((a, b) => (b.since_ms || 0) - (a.since_ms || 0));
   const atWork = recent(mine.filter(busy));
-  // The rest (#485): idle ones still warm, or holding an open item, under Idle; cold ones holding none fold under Older,
-  // shut by default, its count on its header. A session idle over a day there is offered to be closed (its chat kept).
-  // Closed (#834): no process runs it any more, by Cue's own record, and it holds no open item; folded shut at the
-  // bottom. One that wakes is out of it on the next update.
-  const closed = recent(mine.filter((s) => !busy(s) && deskSessClosed(d, s)));
-  const rest = recent(mine.filter((s) => !busy(s) && !closed.includes(s)));
-  const older = rest.filter((s) => deskSessOlder(d, s)), idle = rest.filter((s) => !older.includes(s));
+  // The rest (#485, #1604): idle ones still warm, or holding an open item, under Idle; cold ones holding none fold
+  // under Cold, shut by default, its count on its header and each row's size (the Desk wakes one by its size): still
+  // open, the Desk's to wake, and one that wakes is back up on the next update. Whether its memory was freed (rested)
+  // makes no difference. A session idle over a day there is offered to be closed (its chat kept).
+  const cold = recent(mine.filter((s) => !busy(s) && sessCold(s)));
+  const idle = recent(mine.filter((s) => !busy(s) && !cold.includes(s)));
   const group = (title, list) => (list.length ? `<div class="dk-gh dk-g-${title.toLowerCase()}">${title} <span class="n">${list.length}</span></div>${list.map((s) => row(s)).join("")}` : "");
   // The strip's meta line counts this Desk's sessions, and the working ones as the Working group lists them: working
   // itself, or its helpers ("agent") or crew at work; working means working (#402).
   const runs = atWork.length;
-  const key = `side:${project}`, shut = !deskOlderOpen.has(key), stale = older.filter(deskSessStale).map((s) => s.session_id);
+  const key = `side:${project}`, shut = !deskOlderOpen.has(key), stale = cold.filter(deskSessStale).map((s) => s.session_id);
   const close = stale.length ? `<button class="dk-older-close" data-desk-close-idle="${esc(stale.join(" "))}">Close ${stale.length} idle over a day</button>` : "";
-  const olderGroup = older.length ? `<div class="dk-gh dk-gf dk-older-h" role="button" tabindex="0" data-desk-older="${esc(key)}" aria-expanded="${!shut}">${DESK_GCHEV}Older <span class="n">${older.length}</span>${close}</div>${shut ? "" : older.map((s) => row(s)).join("")}` : "";
+  const coldRowsHtml = shut ? "" : cold.map((s) => row(s)).join("");
+  const coldGroup = cold.length ? `<div class="dk-gh dk-gf dk-older-h dk-g-cold" role="button" tabindex="0" data-desk-older="${esc(key)}" aria-expanded="${!shut}">${DESK_GCHEV}Cold <span class="n">${cold.length}</span>${close}</div>${coldRowsHtml}` : "";
+  // Closed: sessions of this Desk that really ended (closed by you, or by Cue after days cold), newest first, folded;
+  // a row opens its chat, where Resume brings it back.
+  const live = new Set(sessions.map((s) => s.session_id));
+  const ended = closedAll().filter((c) => !live.has(c.session_id) && deskHasSession(d, c.session_id));
   const ckey = `closed:${project}`, cshut = !deskOlderOpen.has(ckey);
-  const closedGroup = closed.length ? `<div class="dk-gh dk-gf dk-older-h" role="button" tabindex="0" data-desk-older="${esc(ckey)}" aria-expanded="${!cshut}">${DESK_GCHEV}Closed <span class="n">${closed.length}</span></div>${cshut ? "" : closed.map((s) => row(s)).join("")}` : "";
-  const body = group("Working", atWork) + group("Idle", idle) + olderGroup + closedGroup || '<div class="dk-empty">No other sessions on this Desk.</div>';
+  const closedGroup = ended.length ? `<div class="dk-gh dk-gf dk-older-h dk-g-closed" role="button" tabindex="0" data-desk-older="${esc(ckey)}" aria-expanded="${!cshut}">${DESK_GCHEV}Closed <span class="n">${ended.length}</span></div>${cshut ? "" : ended.map((c) => deskClosedRowHtml(c)).join("")}` : "";
+  const body = group("Working", atWork) + group("Idle", idle) + coldGroup + closedGroup || '<div class="dk-empty">No other sessions on this Desk.</div>';
   const picking = deskAddingSession === project;
   const picker = picking ? deskSessionsPicker(project, d, leadSid) : "";
   return `<div class="dk-card dk-sessions">${deskSessHead(project, mine.length, runs, leadS ? row(leadS, true) : "", deskLeadBar(leadS))}${leadS ? "" : deskLeadBar(leadS)}
@@ -177,8 +183,8 @@ function deskSessions(project) {
  *  Desk's { project, d, o (deskOpen), leadSid, lit(sid) → whether its row is lit }. */
 function deskSessionsRow(x, s, card) {
   const { d, leadSid, lit } = x;
-  const sid = s.session_id, shut = !card && sid !== leadSid && deskSessClosed(d, s);
-  const [dot, w0] = shut ? ["idle", "closed"] : deskSessWithHelpers(s, sid !== leadSid);
+  const sid = s.session_id, shut = false;
+  const [dot, w0] = deskSessWithHelpers(s, sid !== leadSid);
   // Idle on an item its turn ended on: the item's state, as its head and row say it (#1147, desk/item_state.js).
   const itNow = dot === "idle" && !shut ? deskSessNow(sid) : null;
   const word = dot === "idle" && !shut ? (itNow ? itNow.sess : w0) + bgPills(s, false) : w0;   // "your turn" and what runs on (#867)
@@ -237,19 +243,25 @@ const deskElsewhere = (sid, d) => (state.desk?.projects || []).some((o) => o.pro
   || (o.items || []).some((i) => i.state !== "done" && i.state !== "dropped" && (i.holder?.sid === sid || i.holder?.lead_sid === sid))));
 /** An old, finished session: gone, stopped, or idle (not asking you) for over a day (#189). */
 const DESK_OLD_MS = 24 * 3600 * 1000;
-/** Whether an idle session of Desk `d` goes under Older (#485): it holds no open item and its cache has gone cold
- *  (with no numbers in yet: idle for over an hour). */
+/** Whether session `s` is cold (#1604), as the Desk column and the Sessions tab fold it under Cold: idle (not at work,
+ *  asking you, or with anything running on), holding no open item on any Desk, and its cache gone (with no numbers in
+ *  yet: idle for over an hour). Still open: the Desk wakes it for work in its area; Cue closes it after days of this
+ *  (hub/close_cold.rs). */
 const DESK_COLD_GUESS_MS = 3600 * 1000;
-function deskSessOlder(d, s) {
-  if (deskSessItem(d, s.session_id)) return false;
-  const c = typeof insCache !== "undefined" ? insCache.get(s.session_id) : null;
+function sessCold(s) {
+  if (!s?.session_id || deskSessBusy(s) || s.compacting_ms || s.queued || deskSessWithHelpers(s)[0] !== "idle" || bgPills(s, false)) return false;
+  if (sessHoldsItem(s.session_id)) return false;
+  const c = deskSessNums(s.session_id);
   return c?.until_ms ? c.until_ms <= now() : now() - (s.since_ms || 0) > DESK_COLD_GUESS_MS;
 }
-/** Whether session `s` of Desk `d` is closed (#834): Cue's record says no process runs it (a Cue-hosted one ended or
- *  rested; one in a terminal leaves the list when its process ends), nothing of it runs on, and it holds no open item.
- *  Never a look at its machine or folder: only what Cue already knows. */
-const deskSessClosed = (d, s) => !!s?.hosted && !s.agent_pid && !deskSessBusy(s) && !s.compacting_ms && !s.queued && !deskSessItem(d, s.session_id) && deskSessWithHelpers(s)[0] === "idle";
-/** A live session in Older idle for over a day: Cue offers to close it (#485). A stopped one is closed already. */
+/** Whether session `sid` holds an item not done on any Desk (crew items are their lead's). */
+const sessHoldsItem = (sid) => (state.desk?.projects || []).some((d) => (d.items || []).some((i) => i.state !== "done" && i.state !== "dropped" && i.holder && i.holder.kind !== "crew" && i.holder.sid === sid));
+/** A closed session of this Desk (closedAll), under Closed: its name, "closed", when; a click opens its chat (Resume). */
+function deskClosedRowHtml(c) {
+  const name = c.name || baseName(c.cwd) || c.project || "session";
+  return deskSessRow({ name, mark: "session", mach: c.machine, dot: "idle", word: "closed", line: `closed ${ago(c.ended_ms)} ago`, past: true, attrs: `data-session="${esc(c.session_id)}"` });
+}
+/** A live session in Cold idle for over a day: Cue offers to close it (#485). A stopped one is closed already. */
 const deskSessStale = (s) => s.state !== "stopped" && !!s.since_ms && now() - s.since_ms > DESK_OLD_MS;
 const deskSessOld = (s) => !s || s.state === "stopped" || (deskSessState(s)[0] === "idle" && !!s.since_ms && Date.now() - s.since_ms > DESK_OLD_MS);
 /** The line over the lead's card (#263, #359): the same working light a chat shows along its top (.sweep, chat.css), moving

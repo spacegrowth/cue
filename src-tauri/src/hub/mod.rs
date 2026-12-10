@@ -12,6 +12,7 @@ use tokio::sync::oneshot;
 pub(crate) mod activity;
 pub(crate) mod asks;
 pub(crate) mod cache_tick;
+mod close_cold;
 pub(crate) mod crew_log;
 pub(crate) use crate::desk::hub::away::pause::pause_view as desk_pause_view;
 /// Since when (ms) Cue hasn't reached `machine`: None while it answers.
@@ -598,6 +599,8 @@ impl Hub {
             "unreachable": st.unreachable,
             // The board's cards' cache and context numbers (cache_tick), so a card says them as it lands.
             "insight": st.insight,
+            // Cold sessions that would close by themselves, until you answer whether Cue closes them (close_cold.rs).
+            "close_due": close_cold::due_view(st, now, crate::config::close_cold()),
             "usage": st.rates,
             "codex_usage": st.codex_rates,
             // Today's numbers (today.rs), not every answer of the day: those grow all day.

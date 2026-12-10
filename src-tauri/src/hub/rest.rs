@@ -22,6 +22,15 @@ pub(crate) fn can_rest(st: &Store, s: &Session, now: u64, after_ms: u64) -> bool
     if !ours || !idle {
         return false;
     }
+    let warm = st.insight.get(sid).and_then(|v| v["until_ms"].as_u64()).is_some_and(|until| until > now);
+    !warm && nothing_going(st, s)
+}
+
+/// Whether nothing of `s` would be lost or cut short by ending its agent: no teammate, background agent or command
+/// still going, no message on its way or kept for it (or a wake for one), no question of its waiting on you, and no
+/// Desk item of its landing. Resting (above) and closing (close_cold.rs) both ask it.
+pub(crate) fn nothing_going(st: &Store, s: &Session) -> bool {
+    let sid = s.origin.session_id.as_str();
     let going = s.helpers > 0 || s.background > 0 || !s.running.is_empty() || s.team.iter().any(|t| matches!(t.state.as_str(), "working" | "queued" | "reviewing"));
     // A message of yours on its way counts too, and so does a wake for one (#922): Cue started it again moments ago,
     // its agent hasn't said its turn began, so the session still reads as idle since its last reply hours back.
@@ -29,8 +38,7 @@ pub(crate) fn can_rest(st: &Store, s: &Session, now: u64, after_ms: u64) -> bool
         || st.hosted_waking.contains_key(sid) || s.thread.iter().any(|e| e.role == "you" && e.pending);
     let asking = st.items.iter().any(|i| i.origin.session_id == sid && i.status == "pending" && i.kind != "waiting");
     let landing = st.desk.items.iter().any(|i| i.state == "finishing" && i.holder.as_ref().is_some_and(|h| h.is(sid)));
-    let warm = st.insight.get(sid).and_then(|v| v["until_ms"].as_u64()).is_some_and(|until| until > now);
-    !(going || sending || asking || landing || warm)
+    !(going || sending || asking || landing)
 }
 
 impl Hub {

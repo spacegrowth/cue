@@ -18,6 +18,10 @@
    and what it's on now. */
 /* Plain rows, no boxes: a hairline between sessions; the state words carry the rest. */
 .sx-solo { display: flex; flex-direction: column; }
+/* Cold sessions (#1604): one card under a machine's tiles, folded by default; rows as a tile's. */
+.sx-cold { background: var(--panel); color: var(--ink); border-radius: var(--radius-pane); box-shadow: var(--shadow); padding: 4px 12px; display: flex; flex-direction: column; max-width: 680px; opacity: .9; }
+.sx-cold .sx-item + .sx-item { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.sx-cold-sec { margin-top: 10px; }
 .sx-item { display: flex; flex-direction: column; gap: 2px; padding: 7px 0 8px; min-width: 0; }
 .sx-solo .sx-item + .sx-item { border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .sx-item.quiet .sx-name { color: var(--muted); }
@@ -391,3 +395,10 @@
 .sx-more { margin: 6px 0 0 8px; padding: 4px 10px; border-radius: var(--radius-qp); font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--on-bg-muted); }
 .sx-more:hover { color: var(--on-bg); background: color-mix(in srgb, var(--on-bg) 8%, transparent); }
 
+
+/* The first-run question before Cue closes cold sessions by itself (#1604): in the Sessions tab and the Desk column. */
+.close-ask { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-pane); padding: 10px 12px; margin: 8px 0 12px; display: flex; flex-direction: column; gap: 8px; }
+.close-ask-t { display: flex; flex-direction: column; gap: 2px; }
+.close-ask-t span { color: var(--muted); }
+.close-ask-b { display: flex; gap: 8px; flex-wrap: wrap; }
+.dkn-list .close-ask { margin: 8px 8px 4px; }

@@ -91,6 +91,7 @@
 .dkn-cg { width: 100%; text-align: left; cursor: pointer; user-select: none; }
 .dkn-cg .dkn-fa { margin-left: -2px; }
 .dkn-ss.closed { opacity: .6; }
+.dkn-ss.cold { opacity: .8; }
 .dkn-cr { display: flex; flex-direction: column; gap: 2px; padding: 5px 10px 6px 30px; border-radius: var(--radius-btn); font-size: var(--type-small); line-height: var(--type-small-lh); }
 .dkn-cr .dkn-n { gap: 7px; font-weight: 600; }
 .dkn-cr .dkn-d { width: 6px; height: 6px; }

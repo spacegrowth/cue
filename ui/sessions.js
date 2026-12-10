@@ -415,7 +415,7 @@ function liveRows() {
     const it = state.items.find((i) => i.session_id === s.session_id && i.status === "pending");
     const st = it && it.kind !== "waiting" ? "asks" : it || s.state === "waiting" ? "yours" : s.state === "working" ? "working" : s.state;
     const what = s.compacting_ms && st !== "asks" ? "Compacting…" : st === "asks" ? plain(summary(it)) : st === "working" ? (s.doing || (chatPromptOf(s) ? `› ${chatPromptOf(s)}` : "")) : plain(firstLine(lastSaid(s)));
-    return { sid: s.session_id, harness: s.harness, name: nameOf(s.session_id, s.project), project: s.project || projOf(s.cwd), cwd: s.cwd || "", machine: s.machine || "", st, since: it?.created_ms ?? s.since_ms, what, run: st === "working" && !!s.doing, it, quiet: false };
+    return { sid: s.session_id, harness: s.harness, name: nameOf(s.session_id, s.project), project: s.project || projOf(s.cwd), cwd: s.cwd || "", machine: s.machine || "", st, since: it?.created_ms ?? s.since_ms, what, run: st === "working" && !!s.doing, it, quiet: false, cold: st !== "asks" && sessCold(s) };
   });
   for (const q of state.live || []) {
     rows.push({ sid: q.session_id, harness: q.harness, name: q.name || baseName(q.cwd) || "session", project: q.project || projOf(q.cwd), cwd: q.cwd || "", machine: q.machine || "", st: q.status === "busy" ? "working" : "idle", since: q.since_ms, what: "", run: false, quiet: true });
@@ -504,7 +504,7 @@ function svItem(r) {
   const go = ` role="button" data-sv="${svOpenAct(r)}" data-sid="${esc(r.sid)}"`;
   const viewing = r.sid === (quietOpen || active?.sid) ? "on" : "";
   return `<div class="sx-item ${viewing} ${hot ? "hot" : ""} ${r.quiet ? "quiet" : ""}"${go}>
-    <div class="sx-iline">${badge(r.harness)}<span class="sx-name">${esc(name)}</span>${r.where ? `<span class="sx-branch">${esc(r.where)}</span>` : ""}${newPill(r.sid)}${viewing ? VIEWING : ""}${svChipState(r)}${agentPill(r.sid)}${r.since && !r.quiet ? `<span class="sx-age">${ago(r.since)}</span>` : ""}<span class="sx-acts">${svActs(r)}</span></div>
+    <div class="sx-iline">${badge(r.harness)}<span class="sx-name">${esc(name)}</span>${r.where ? `<span class="sx-branch">${esc(r.where)}</span>` : ""}${newPill(r.sid)}${viewing ? VIEWING : ""}${svChipState(r)}${agentPill(r.sid)}${r.cold && svColdSize(r.sid) ? `<span class="sx-age">${esc(svColdSize(r.sid))}</span>` : ""}${r.since && !r.quiet ? `<span class="sx-age">${ago(r.since)}</span>` : ""}<span class="sx-acts">${svActs(r)}</span></div>
     ${lines.join("")}</div>`;
 }
 const svItems = (rs) => rs.sort((a, b) => svRank(a) - svRank(b) || b.since - a.since).map((r) => svItem(r)).join("");
@@ -591,15 +591,38 @@ function svSection(q, key, label, n, body, cls = "") {
   return `<div class="sx-sec ${cls} ${open ? "" : "shut"}"><div class="sx-sec-h"><button class="sx-sec-fold" data-sv-fold="${esc(key)}" aria-expanded="${open}"><span class="sx-arrow">${open ? "▾" : "▸"}</span>${label}</button><span>${n}</span></div>${open ? body : ""}</div>`;
 }
 /** The live sections: This Mac, then each other machine, its tiles and what they add up to. */
-function svLiveSections(all, cards, q) {
-  const machines = [...new Set(["", ...cards.map((c) => c.machine)])].sort((a, b) => (a !== "") - (b !== "") || machShort(a).localeCompare(machShort(b)));
+function svLiveSections(all, cards, q, match) {
+  const machines = [...new Set(["", ...cards.map((c) => c.machine), ...all.filter((r) => r.cold).map((r) => r.machine)])].sort((a, b) => (a !== "") - (b !== "") || machShort(a).localeCompare(machShort(b)));
   return machines.map((m) => {
     const mine = cards.filter((c) => c.machine === m), rs = all.filter((r) => r.machine === m);
-    if (!mine.length && m) return "";
+    const coldRs = rs.filter((r) => r.cold);
+    if (!mine.length && !coldRs.length && m) return "";
     const asks = rs.filter((r) => r.st === "asks").length, yours = rs.filter((r) => r.st === "yours").length;
     const n = [`${rs.length} live`, asks && `${asks} asks you`, yours && `${yours} your turn`].filter(Boolean).join(" · ");
-    return svSection(q, `m:${m}`, m ? esc(machShort(m)) : "This Mac", n, mine.length ? `<div class="sx-tiles">${mine.map((c) => c.html).join("")}</div>` : `<div class="quiet-line">${q ? `Nothing here matches “${esc(q)}”.` : "No live sessions on this Mac."}</div>`);
+    return svSection(q, `m:${m}`, m ? esc(machShort(m)) : "This Mac", n, (mine.length ? `<div class="sx-tiles">${mine.map((c) => c.html).join("")}</div>` : `<div class="quiet-line">${q ? `Nothing here matches “${esc(q)}”.` : coldRs.length ? "Only cold sessions here." : "No live sessions on this Mac."}</div>`) + svColdSection(q, m, coldRs.filter(match)));
   }).join("");
+}
+/** A machine's cold sessions (#1604): still open and the Desk's to wake, so under the live tiles, folded shut till you
+ *  open it (kept), its count on its heading, each row with its size. Cue closes one after days of this. */
+function svColdSection(q, m, rs) {
+  if (!rs.length) return "";
+  const key = `cold-open:${m}`, open = !!q || svFolded.has(key);
+  const rowsHtml = svItems(rs), bodyHtml = open ? `<div class="sx-cold">${rowsHtml}</div>` : "";
+  return `<div class="sx-sec sx-cold-sec ${open ? "" : "shut"}"><div class="sx-sec-h"><button class="sx-sec-fold" data-sv-fold="${esc(key)}" aria-expanded="${open ? "true" : "false"}"><span class="sx-arrow">${open ? "▾" : "▸"}</span>Cold</button><span>${rs.length}</span></div>${bodyHtml}</div>`;
+}
+/** The first-run question (#1604): Cue closes nothing by itself till you answer it once. How many cold sessions would
+ *  close now (state.close_due, hub/close_cold.rs), and Close them / Keep them open; Settings → Agents changes it later.
+ *  "" once answered, or with none to close. */
+function closeAskHtml() {
+  const n = state.close_due || 0;
+  if (!n || state.settings?.hosted?.close_cold != null) return "";
+  return `<div class="close-ask" role="group" aria-label="Close old sessions"><div class="close-ask-t"><b>${esc(n)} cold session${n === 1 ? "" : "s"} nobody needs</b><span>Idle 3 days or more (1 day when 200k or bigger), with no open item, not starred, not a Desk's lead. Close ${n === 1 ? "it" : "them"} now, and others like ${n === 1 ? "it" : "them"} from now on? Chats stay under Closed; Resume brings one back.</span></div><div class="close-ask-b"><button class="btn primary" data-set="hosted.close_cold" data-val="true">Close ${esc(n)}</button><button class="btn" data-set="hosted.close_cold" data-val="false">Keep them open</button></div></div>`;
+}
+/** A cold row's size, as the Desk weighs waking it ("142k"); "" till its numbers are in (asked for here). */
+function svColdSize(sid) {
+  deskInsAsk(sid);
+  const c = deskSessNums(sid);
+  return c?.tokens ? insTok(c.tokens) : "";
 }
 /** Parked and Closed: one slim line each, newest first, a machine tag on the ones from elsewhere; Closed folds.
  *  What ended since is read again once a minute. */
@@ -619,15 +642,15 @@ function sessionsView() {
   const all = liveRows().filter((r) => inProj(r.project));
   const q = draft("find-sessions").text.trim().toLowerCase();
   const match = svMatcher(q);
-  const cards = svTiles(all).map((t) => svTileCard(t, q, match)).filter(Boolean).sort((a, b) => a.rank - b.rank || b.latest - a.latest);
-  const liveSecs = svLiveSections(all, cards, q);
+  const cards = svTiles(all.filter((r) => !r.cold)).map((t) => svTileCard(t, q, match)).filter(Boolean).sort((a, b) => a.rank - b.rank || b.latest - a.latest);
+  const liveSecs = svLiveSections(all, cards, q, match);
   const restSecs = svRestSections(all, q, match);
   const n = (st) => all.filter((r) => r.st === st).length, quiet = all.filter((r) => r.quiet).length;
   const counts = [`<b>${all.length} live</b>`, n("asks") && `${n("asks")} asks you`, n("yours") && `${n("yours")} your turn`, n("working") && `${n("working")} working`, quiet && `${quiet} quiet`].filter(Boolean).join(" · ");
   return `<div class="sv">
     <div class="sv-bar"><label class="sv-search">${SEARCH_ICON}<input data-text="find-sessions" placeholder="Find a session: name, folder, branch, what it's doing" spellcheck="false" autocomplete="off" value="${esc(draft("find-sessions").text)}"/></label>
       <button class="btn primary sv-new" data-lv="new">+ New session</button><span class="sv-count">${counts}</span></div>
-    <div class="sv-scroll">${liveSecs}${restSecs}</div></div>`;
+    <div class="sv-scroll">${closeAskHtml()}${liveSecs}${restSecs}</div></div>`;
 }
 /** Two clicks for Close: the first arms it (for 4 s), the second goes. True on the second. */
 function armClose(key) {

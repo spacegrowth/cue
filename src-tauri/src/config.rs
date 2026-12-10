@@ -101,7 +101,7 @@ fn from_config(c: &Value) -> Value {
         // Tips (ui/tips.js): a key or command now and then on the line under the chat; on until turned off.
         "tips": { "on": b("/tips/on", true) },
         // Sessions Cue runs (hub/hosted.rs): every session is hosted; `on` stays for the window until it stops asking.
-        "hosted": { "on": true, "rest_min": rest_minutes_in(c) },
+        "hosted": { "on": true, "rest_min": rest_minutes_in(c), "close_cold": close_cold_in(c) },
         // Updates (ipc/updates.rs): from the beta channel when `beta` is on; off until you turn it on.
         "updates": { "beta": beta_updates_in(c) },
         // The first-launch "Connect your agents" screen, closed with Done.
@@ -261,6 +261,15 @@ fn rest_minutes_in(c: &Value) -> u64 {
     c.pointer("/hosted/rest_min").and_then(Value::as_u64).unwrap_or(30).min(24 * 60)
 }
 
+/// Whether Cue closes cold sessions nobody needs by itself (hub/close_cold.rs, #1604): None until you answer the
+/// first-run question (nothing closes till then), then your answer, also in Settings → Agents.
+pub fn close_cold() -> Option<bool> {
+    close_cold_in(&load())
+}
+fn close_cold_in(c: &Value) -> Option<bool> {
+    c.pointer("/hosted/close_cold").and_then(Value::as_bool)
+}
+
 pub fn context_keep() -> usize {
     load().pointer("/context/keep").and_then(Value::as_u64).unwrap_or(5).clamp(1, 50) as usize
 }
@@ -340,7 +349,7 @@ pub fn history_keep() -> usize {
 
 /// The settings the window may save. A key it saves that isn't here fails as "unknown setting" (the test
 /// below reads the window's scripts for every key they save).
-pub(crate) const ALLOWED: &[&str] = &["history.keep", "notify.finished", "notify.decisions", "notify.cold", "notify.sound", "pi.gate", "appearance.mode", "appearance.zoom", "context.keep", "turn.mode", "agents.show_driven", "login.open", "quick.phrases", "steps.mode", "steps.bullets", "setup.done", "usage.file", "usage.claude", "usage.codex", "sessions.tmux", "project.all", "project.hue", "project.pins", "project.names", "project.moves", "project.folders", "project.made", "project.oneway", "project.lands", "project.machine", "project.build", "project.model", "project.asked", "project.never", "owner.names", "insights.on", "insights.queue", "insights.snooze", "insights.skills", "tips.on", "updates.beta", "voice.pick", "mini.mode", "hosted.rest_min"];
+pub(crate) const ALLOWED: &[&str] = &["history.keep", "notify.finished", "notify.decisions", "notify.cold", "notify.sound", "pi.gate", "appearance.mode", "appearance.zoom", "context.keep", "turn.mode", "agents.show_driven", "login.open", "quick.phrases", "steps.mode", "steps.bullets", "setup.done", "usage.file", "usage.claude", "usage.codex", "sessions.tmux", "project.all", "project.hue", "project.pins", "project.names", "project.moves", "project.folders", "project.made", "project.oneway", "project.lands", "project.machine", "project.build", "project.model", "project.asked", "project.never", "owner.names", "insights.on", "insights.queue", "insights.snooze", "insights.skills", "tips.on", "updates.beta", "voice.pick", "mini.mode", "hosted.rest_min", "hosted.close_cold"];
 
 /// Set one dotted key ("history.keep", "notify.finished", "pi.gate"), keeping everything else.
 pub fn set(key: &str, value: Value) -> Result<(), String> {

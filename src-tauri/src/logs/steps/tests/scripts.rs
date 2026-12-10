@@ -170,3 +170,40 @@ fn a_sessions_history_keeps_all_its_background_work() {
     assert!(history_helper(p, "nope").is_null());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// #1604: a background command its agent stops with TaskStop gets no notice, and its output file goes: the stop's own
+/// result ends it (stopped, not failed), so its session stops reading as busy and can rest and close.
+#[test]
+fn a_background_script_its_agent_stops_ends_on_the_stop() {
+    let dir = std::env::temp_dir().join(format!("cue-steps-taskstop-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("b9.output");
+    std::fs::write(&out, "running tests\n").unwrap();
+    let launch = format!("Command running in background with ID: b9. Output is being written to: {}. You will be notified when it completes.", out.display());
+    let path = dir.join("s1.jsonl");
+    std::fs::write(&path, [
+        r#"{"type":"user","timestamp":"2026-10-04T10:00:00.000Z","message":{"content":"test it"}}"#.to_string(),
+        r#"{"type":"assistant","timestamp":"2026-10-04T10:00:02.000Z","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"cargo test","description":"Run tests","run_in_background":true}}]}}"#.to_string(),
+        format!(r#"{{"type":"user","timestamp":"2026-10-04T10:00:03.000Z","message":{{"content":[{{"type":"tool_result","tool_use_id":"t1","content":"{launch}"}}]}},"toolUseResult":{{"stdout":"","stderr":"","interrupted":false,"backgroundTaskId":"b9"}}}}"#),
+        r#"{"type":"assistant","timestamp":"2026-10-04T10:05:00.000Z","message":{"content":[{"type":"tool_use","id":"t2","name":"TaskStop","input":{"task_id":"b9"}}]}}"#.to_string(),
+        r#"{"type":"user","timestamp":"2026-10-04T10:05:01.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"t2","content":"{\"message\":\"Successfully stopped task: b9 (cargo test)\",\"task_id\":\"b9\",\"task_type\":\"local_bash\"}"}]}}"#.to_string(),
+    ].join("\n") + "\n").unwrap();
+    std::fs::remove_file(&out).unwrap();
+    let p = path.to_str().unwrap();
+    let mut f = Feed::open(p, 1);
+    f.catch_up();
+    let h = &f.helpers[0];
+    assert!(!h.running() && h.stopped && !h.failed, "stopped on purpose: over, not a failure");
+    assert_eq!(h.finished_ms, crate::logs::transcript::iso_ms("2026-10-04T10:05:01.000Z").unwrap());
+    assert_eq!(running_background(p), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_task_a_stop_names_is_read_from_its_json_or_its_words() {
+    use crate::logs::steps::background::stopped_task;
+    assert_eq!(stopped_task(r#"{"message":"Successfully stopped task: b1 (x)","task_id":"b1"}"#).as_deref(), Some("b1"));
+    assert_eq!(stopped_task("Successfully stopped task: b2 (make)").as_deref(), Some("b2"));
+    assert_eq!(stopped_task("Successfully killed shell: bash_3").as_deref(), Some("bash_3"));
+    assert_eq!(stopped_task("No task found with ID: b4"), None);
+}

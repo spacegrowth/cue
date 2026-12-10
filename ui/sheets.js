@@ -353,6 +353,7 @@ const setRow = (title, sub, control) => `<div class="set-row"><div class="set-te
 /** Settings → Agents' sessions Cue runs: when an idle one's memory is freed, and cue-host. */
 const newSessionRows = (st) => `
     ${setRow("Free an idle session's memory after", "A session Cue runs keeps its agent in memory while it waits. Idle this long, Cue ends the agent and keeps the session and its whole chat; your next message starts it again where it left off, a moment slower. Never one at work, asking you something, or with anything still running.", seg("hosted.rest_min", st.hosted?.rest_min ?? 30, [[15, "15 min"], [30, "30 min"], [60, "1 hour"], [0, "Never"]]))}
+    ${setRow("Close cold sessions by themselves", "A session Cue runs that sat idle 3 days (1 day when it's 200k or bigger, too big for the Desk to wake for new work) closes, its chat kept under Closed; Resume brings it back. Never one starred, pinned, a Desk's lead, asking you something, or holding an open item.", seg("hosted.close_cold", st.hosted?.close_cold === true, [[true, "On"], [false, "Off"]]))}
     ${hostRow()}`;
 /** Settings → Agents' cue-host row: what it's doing, and Restart cue-host (twice: it ends every hosted agent). Asked
  *  again every few seconds while Settings shows it. */

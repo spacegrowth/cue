@@ -142,12 +142,11 @@ function deskCSessions(project) {
   const all = (state.sessions || []).filter((s) => s.project === deskWorkspace(d) && s.session_id);
   const leadS = all.find((s) => s.session_id === leadSid);
   const mine = all.filter((s) => s !== leadS && deskHasSession(d, s.session_id));
-  // At work, or holding an open item, or still warm: shown. Cold ones holding nothing are only in All sessions.
+  // At work, asking you, holding an open item, or still warm: shown. Cold ones holding nothing (#1604) fold under Cold
+  // at the foot with their size: still open, the Desk's to wake, back up with the rest on the update after it does.
   const busy = (s) => deskSessWithHelpers(s)[0] !== "idle";
-  // Closed (#834): no process runs it any more, by Cue's own record, and it holds no open item. Under its own heading
-  // at the foot, folded till you open it (kept as Older's fold is); one that wakes is back with the rest next update.
-  const closed = mine.filter((s) => !busy(s) && deskSessClosed(d, s)).sort((a, b) => (b.since_ms || 0) - (a.since_ms || 0));
-  const shown = mine.filter((s) => !closed.includes(s) && (busy(s) || !deskSessOlder(d, s)));
+  const cold = mine.filter((s) => sessCold(s)).sort((a, b) => (b.since_ms || 0) - (a.since_ms || 0));
+  const shown = mine.filter((s) => !cold.includes(s));
   // The head's count is Items' Working's, from the same list (#1444): they can't disagree.
   const working = deskAtWorkItems(d).length;
   const machines = [...new Set(all.map((s) => s.machine || ""))];
@@ -166,11 +165,11 @@ function deskCSessions(project) {
   // A row: its dot and name; `where`, the machine it runs on after the name, quiet (its mark and name, no pill), for
   // the Working rows that aren't on this Mac; `one`, an idle row on one line, its words at the right (#1017, pick B).
   const row = (s, { where = false, one = false } = {}) => {
-    const sid = s.session_id, shut = closed.includes(s), [dot, line] = shut ? ["idle", "closed"] : deskCSessWord(d, s), on = lit(sid);
+    const sid = s.session_id, shut = cold.includes(s), [dot, line] = shut ? ["idle", deskCColdWords(sid)] : deskCSessWord(d, s), on = lit(sid);
     const team = (sessionOf(sid)?.team || []).filter((t) => deskMateLive(sid, t));
     const crew = team.map((t) => deskCMate(project, sid, t, o)).join("");
     const m = s.machine || "", mach = where && m ? `<span class="dkn-mach">${deskCMachIcon(m)}<span>${esc(machShort(m))}</span></span>` : "";
-    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " closed" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${mach}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
+    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${mach}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
   };
   // Pick B of #1000 (#1017): every session at work, on any machine, under one Working heading on top, in their order,
   // each saying where it runs; then Idle, still by machine, each machine's heading keeping its busy count, its idle
@@ -185,11 +184,39 @@ function deskCSessions(project) {
     return head + (list.map((s) => row(s, { one: true })).join("") || `<div class="dkn-none">${shown.some((s) => (s.machine || "") === m) ? "No idle session here" : "No sessions here yet."}</div>`);
   }).join("");
   const groups = workGroup + idleGroup;
-  const ckey = `closed:${project}`, copen = deskOlderOpen.has(ckey);
-  const closedGroup = closed.length ? `<div class="dkn-rule" aria-hidden="true"></div><button class="dkn-mg dkn-cg" data-desk-older="${esc(ckey)}" aria-expanded="${copen}">${DESK_C_ARROW(copen)}<b>CLOSED</b><span>· ${closed.length}</span></button>${copen ? closed.map(row).join("") : ""}` : "";
+  const foldsHtml = deskCFoldsHtml(project, d, all, cold, row);
   // How many are at work, and on how many machines; how many sessions in all is on All N sessions at its foot.
   const count = [`${working} working`, deskTryWaitWords(d), machines.length > 1 ? `${machines.length} machines` : ""].filter(Boolean).join(" · ");
-  return `<nav class="dkn-side" aria-label="Sessions"><div class="dkn-head"><div class="dkn-dn">${deskKindIcon("tray")}<b>${esc(deskName(d))}</b><button class="dkn-gear" data-desk-c-gear="${esc(project)}" aria-label="Desk settings for ${esc(deskName(d))}">${DESK_C_GEAR}</button></div><div class="dkn-cnt">${esc(count)}</div></div>${lead}<div class="dkn-rule" aria-hidden="true"></div><div class="dkn-list" data-scroll-key="desk-n-sessions:${esc(project)}">${groups}${closedGroup}</div><div class="dkn-foot"><button class="dkn-alls" data-desk2b-sessions aria-label="All ${mine.length + (leadS ? 1 : 0)} sessions">All<span class="dkn-w"> ${mine.length + (leadS ? 1 : 0)} sessions</span> ›</button></div></nav>`;
+  return `<nav class="dkn-side" aria-label="Sessions"><div class="dkn-head"><div class="dkn-dn">${deskKindIcon("tray")}<b>${esc(deskName(d))}</b><button class="dkn-gear" data-desk-c-gear="${esc(project)}" aria-label="Desk settings for ${esc(deskName(d))}">${DESK_C_GEAR}</button></div><div class="dkn-cnt">${esc(count)}</div></div>${lead}<div class="dkn-rule" aria-hidden="true"></div><div class="dkn-list" data-scroll-key="desk-n-sessions:${esc(project)}">${groups}${foldsHtml}</div><div class="dkn-foot"><button class="dkn-alls" data-desk2b-sessions aria-label="All ${mine.length + (leadS ? 1 : 0)} sessions">All<span class="dkn-w"> ${mine.length + (leadS ? 1 : 0)} sessions</span> ›</button></div></nav>`;
+}
+
+/** The column's foot (#1604): the first-run question before Cue closes cold sessions, then COLD (`cold`, drawn with
+ *  `row`) and CLOSED, each folded shut till you open it (kept). */
+function deskCFoldsHtml(project, d, all, cold, row) {
+  const kkey = `cold:${project}`, kopen = deskOlderOpen.has(kkey);
+  const kArrowHtml = DESK_C_ARROW(kopen), coldRowsHtml = kopen ? cold.map((s) => row(s, { one: true })).join("") : "";
+  const coldHtml = cold.length ? `<div class="dkn-rule" aria-hidden="true"></div><button class="dkn-mg dkn-cg dkn-cold" data-desk-older="${esc(kkey)}" aria-expanded="${kopen ? "true" : "false"}">${kArrowHtml}<b>COLD</b><span>· ${cold.length}</span></button>${coldRowsHtml}` : "";
+  // Closed: this Desk's sessions that really ended (by you, or by Cue after days cold); a click opens its chat, where
+  // Resume brings it back.
+  const live = new Set(all.map((s) => s.session_id));
+  const ended = closedAll().filter((c) => !live.has(c.session_id) && deskHasSession(d, c.session_id));
+  const ckey = `closed:${project}`, copen = deskOlderOpen.has(ckey);
+  const cArrowHtml = DESK_C_ARROW(copen), endedHtml = copen ? ended.map(deskCClosedRowHtml).join("") : "";
+  const closedGroup = ended.length ? `<button class="dkn-mg dkn-cg" data-desk-older="${esc(ckey)}" aria-expanded="${copen ? "true" : "false"}">${cArrowHtml}<b>CLOSED</b><span>· ${ended.length}</span></button>${endedHtml}` : "";
+  return `${closeAskHtml()}${coldHtml}${closedGroup}`;
+}
+/** A cold row's words (#1604): its size and how long ago it last replied, "142k · 3d ago", as the Desk weighs waking
+ *  it; "cold" till its numbers are in (asked for here). */
+function deskCColdWords(sid) {
+  deskInsAsk(sid);
+  const c = deskSessNums(sid);
+  const size = c?.tokens ? insTok(c.tokens) : "cold";
+  return c?.last_ms ? `${esc(size)} · <span data-ago="${c.last_ms}">${ago(c.last_ms)}</span> ago` : esc(size);
+}
+/** A session of this Desk that really ended, under Closed: its name and when; a click opens its chat (Resume). */
+function deskCClosedRowHtml(c) {
+  const name = c.name || baseName(c.cwd) || c.project || "session";
+  return `<button class="dkn-ss one closed" data-session="${esc(c.session_id)}" aria-label="${esc(name)}"><span class="dkn-n"><i class="dkn-d idle" aria-hidden="true"></i><span class="dkn-nm">${esc(name)}</span></span><span class="dkn-s">closed ${ago(c.ended_ms)} ago</span></button>`;
 }
 
 // ---------- Items: one white card, then Up next and Done today on the green ----------

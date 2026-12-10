@@ -160,6 +160,8 @@ impl Hub {
         self.cache_tick();
         // Sessions idle long enough have their agent ended; a message starts it again (rest.rs).
         self.rest_idle();
+        // Cold sessions nobody needs close, once you said yes (close_cold.rs).
+        self.close_cold();
         self.tell_limits_back(&limited, now);
         self.send_at_tick();
         self.limit_probe_tick(now);

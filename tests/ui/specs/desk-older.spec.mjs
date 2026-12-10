@@ -1,4 +1,4 @@
-// Fewer sessions on show (#363, #485): the Desk's session list folds cold idle sessions holding no item under Older,
+// Fewer sessions on show (#363, #485, #1604): the Desk's session list folds cold idle sessions holding no item under Cold,
 // shut by default, that opens in place; Give to… lists the sessions with work (the hub's `with_work`), the rest on one
 // "N older" line.
 import { test, expect, openDesk } from "./cue.mjs";
@@ -40,21 +40,21 @@ const order = (side) => side.locator(".dk-scroll > *").evaluateAll((els) => els.
   return `# ${own.trim().replace(/\s+/g, " ")}${btn ? ` [${btn.textContent}]` : ""}`;
 }));
 
-test("cold idle sessions holding no item fold under Older, shut till you open it; warm ones and ones holding an item stay in Idle (#485)", async ({ page, cue }) => {
+test("cold idle sessions holding no item fold under Cold, shut till you open it; warm ones and ones holding an item stay in Idle (#485)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await openSessions(page);  // the sessions open on the right, from All N sessions (#666)
   await fourIdle(page, cue);
   const side = page.locator(".dk-sessions"), olderH = side.locator('[data-desk-older="side:cue"]');
   await expect(olderH).toHaveAttribute("aria-expanded", "false");
-  await expect.poll(() => order(side)).toEqual(["# Working 1", "host", "# Idle 2", "warm", "held", "# Older 2 [Close 1 idle over a day]"]);
+  await expect.poll(() => order(side)).toEqual(["# Working 1", "host", "# Idle 2", "warm", "held", "# Cold 2 [Close 1 idle over a day]"]);
   // The strip still counts every session on the Desk.
   await expect(side.locator(".dk-strip .dk-sub")).toHaveText(/^5 sessions/);
   await expect(side.locator(".dk-scroll [title]")).toHaveCount(0);
   // A click on its name opens it in place (its Close button is beside it); the keyboard does too.
   await olderH.click({ position: { x: 24, y: 6 } });
   await expect(olderH).toHaveAttribute("aria-expanded", "true");
-  await expect.poll(() => order(side)).toEqual(["# Working 1", "host", "# Idle 2", "warm", "held", "# Older 2 [Close 1 idle over a day]", "cold", "stale"]);
+  await expect.poll(() => order(side)).toEqual(["# Working 1", "host", "# Idle 2", "warm", "held", "# Cold 2 [Close 1 idle over a day]", "cold", "stale"]);
   await olderH.focus();
   await page.keyboard.press("Enter");
   await expect(olderH).toHaveAttribute("aria-expanded", "false");
@@ -68,7 +68,7 @@ test("cold idle sessions holding no item fold under Older, shut till you open it
   }
 });
 
-test("an item given to a session in Older brings it back to Idle; with the item gone and its cache cold it folds again (#485)", async ({ page, cue }) => {
+test("an item given to a session in Cold brings it back to Idle; with the item gone and its cache cold it folds again (#485)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await openSessions(page);  // the sessions open on the right, from All N sessions (#666)
@@ -79,13 +79,13 @@ test("an item given to a session in Older brings it back to Idle; with the item 
     const d = st.desk.projects.find((x) => x.project === "cue");
     d.items.push({ id: "d486", project: "cue", kind: "task", title: "For cold", state: "queued", holder: { kind: "session", sid: "cold", name: "cold" }, updated: Math.floor(Date.now() / 1000) });
   });
-  await expect.poll(() => order(side)).toEqual(["# Working 1", "host", "# Idle 3", "warm", "cold", "held", "# Older 1 [Close 1 idle over a day]"]);
+  await expect.poll(() => order(side)).toEqual(["# Working 1", "host", "# Idle 3", "warm", "cold", "held", "# Cold 1 [Close 1 idle over a day]"]);
   await expect(side.locator('[data-desk-chat-of="cold"] .dk-s2')).toContainText("For cold");
   await cue.change((st) => { const d = st.desk.projects.find((x) => x.project === "cue"); d.items = d.items.filter((i) => i.id !== "d486"); });
-  await expect.poll(() => order(side)).toEqual(["# Working 1", "host", "# Idle 2", "warm", "held", "# Older 2 [Close 1 idle over a day]"]);
+  await expect.poll(() => order(side)).toEqual(["# Working 1", "host", "# Idle 2", "warm", "held", "# Cold 2 [Close 1 idle over a day]"]);
 });
 
-test("a session in Older for over a day: Close closes it, its chat kept; none offered before a day (#485)", async ({ page, cue }) => {
+test("a session in Cold for over a day: Close closes it, its chat kept; none offered before a day (#485)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await openSessions(page);  // the sessions open on the right, from All N sessions (#666)
@@ -144,50 +144,37 @@ test("Give to… lists the sessions with work, the rest under one older line", a
   await expect(menu.locator('[data-desk-give-to="spare"]')).toHaveCount(1);
 });
 
-test("sessions no process runs any more fold under Closed at the bottom, muted and saying closed; one that wakes moves back out (#834)", async ({ page, cue }) => {
+test("a rested session (no process, still open) stays in the list; only sessions that really ended fold under Closed, opening their chat (#1604)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   await openSessions(page);
   await cue.change((st) => {
     const site = st.sessions.find((x) => x.session_id === "site"), t = Date.now();
-    // "gone" ended (Cue's record has no process for it); "kept" ended too but holds an open item; "awake" still runs.
-    for (const [sid, pid, m] of [["gone", null, 5], ["kept", null, 6], ["awake", 9000003, 7]]) st.sessions.push({ ...site, session_id: sid, project: "cue", name: sid, state: "idle", agent_pid: pid, since_ms: t - m * 60000, thread: [] });
-    const d = st.desk.projects.find((x) => x.project === "cue");
-    d.members.push("gone", "kept", "awake");
-    d.items.push({ id: "d834", project: "cue", kind: "bug", title: "Held by kept", state: "queued", holder: { kind: "session", sid: "kept", name: "kept" }, updated: Math.floor(t / 1000) });
+    // "rested": its memory freed minutes ago (no process), still open and the Desk's to wake. "ended": really closed.
+    st.sessions.push({ ...site, session_id: "rested", project: "cue", name: "rested", state: "idle", agent_pid: null, since_ms: t - 5 * 60000, thread: [] });
+    st.ended = [...(st.ended || []), { session_id: "ended", name: "ended", project: "cue", cwd: site.cwd, harness: "claude", machine: "", ended_ms: t - 2 * 3600000 }];
+    st.desk.projects.find((x) => x.project === "cue").members.push("rested", "ended");
   });
   const side = page.locator(".dk-sessions"), closedH = side.locator('[data-desk-older="closed:cue"]');
   await expect(closedH).toHaveAttribute("aria-expanded", "false");
   await expect.poll(async () => (await order(side)).slice(-1)).toEqual(["# Closed 1"]);
-  const rows = await order(side);
-  expect(rows.slice(-1)).toEqual(["# Closed 1"]);
-  expect(rows).toContain("kept");
-  expect(rows).toContain("awake");
-  expect(rows).not.toContain("gone");
+  expect(await order(side)).toContain("rested");
+  await expect(side.locator('[data-desk-chat-of="rested"] .dk-st')).toHaveText("idle");
   await closedH.click();
   await expect(closedH).toHaveAttribute("aria-expanded", "true");
-  const gone = side.locator('[data-desk-chat-of="gone"]');
-  await expect(gone).toHaveClass(/past/);
-  await expect(gone.locator(".dk-st")).toHaveText("closed");
-  expect((await order(side)).slice(-2)).toEqual(["# Closed 1", "gone"]);
+  const ended = side.locator('[data-session="ended"]');
+  await expect(ended).toHaveClass(/past/);
+  await expect(ended.locator(".dk-st")).toHaveText("closed");
+  await expect(ended.locator(".dk-s2")).toContainText("closed 2h ago");
   await expect(side.locator(".dk-scroll [title]")).toHaveCount(0);
-  // Anywhere on the heading folds it shut again, and opens it once more.
-  await closedH.click({ position: { x: 200, y: 6 } });
-  await expect(closedH).toHaveAttribute("aria-expanded", "false");
-  await expect(gone).toHaveCount(0);
-  await closedH.click({ position: { x: 200, y: 6 } });
-  await expect(closedH).toHaveAttribute("aria-expanded", "true");
   if (process.env.SHOT_DIR) {
     for (const theme of ["light", "dark"]) {
       await page.evaluate((th) => { document.documentElement.dataset.theme = th; }, theme);
       await page.screenshot({ path: `${process.env.SHOT_DIR}/desk-closed-${theme}.png`, clip: await side.boundingBox() });
     }
-    await page.setViewportSize({ width: 900, height: 600 });
-    await page.screenshot({ path: `${process.env.SHOT_DIR}/desk-closed-small.png` });
   }
-  // It wakes (a message started it again): out of Closed on the next update, no longer muted.
-  await cue.change((st) => { st.sessions.find((x) => x.session_id === "gone").agent_pid = 9000004; });
-  await expect(closedH).toHaveCount(0);
-  await expect(side.locator('[data-desk-chat-of="gone"]')).not.toHaveClass(/past/);
-  await expect(side.locator('[data-desk-chat-of="gone"] .dk-st')).toHaveText("idle");
+  // Anywhere on the heading folds it shut again.
+  await closedH.click({ position: { x: 200, y: 6 } });
+  await expect(closedH).toHaveAttribute("aria-expanded", "false");
+  await expect(ended).toHaveCount(0);
 });

@@ -208,6 +208,9 @@ impl Feed {
                         let resumed = resumed_agent(extra);
                         let backgrounded = extra.filter(|x| x.get("backgroundTaskId").and_then(Value::as_str).is_some_and(|t| !t.is_empty())).cloned();
                         let (step, subject, command, desc) = (sid.clone(), subject.clone(), command.clone(), desc.clone());
+                        // A background command its agent stopped (#1604): Claude Code sends it no notice and its output
+                        // file goes, so nothing else would ever say it ended, and its session would read as busy for good.
+                        let stopped = (matches!(tool.as_str(), "TaskStop" | "KillShell") && !*bad).then(|| super::background::stopped_task(&result_text(block))).flatten();
                         if let Some(x) = launched {
                             self.add_helper(&step, &x, at);
                         } else if let Some(agent) = resumed {
@@ -216,6 +219,9 @@ impl Feed {
                             *result = "in the background".into();
                             *bad = false;
                             self.add_script(&step, &desc, &subject, &command, &result_text(block), &x, at);
+                        }
+                        if let Some(task) = stopped {
+                            self.script_stopped(&task, at);
                         }
                         return true;
                     }

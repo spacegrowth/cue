@@ -157,6 +157,7 @@ mod probe;
 mod redraw;
 mod relaunch;
 mod rest;
+mod close_cold;
 mod reply_saves;
 mod sessions;
 mod sessions_edges;
