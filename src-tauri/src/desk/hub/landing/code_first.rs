@@ -55,7 +55,10 @@ impl Hub {
         let check = self.done_check(id, &it, &t);
         if check.repo_check || !check.steps.is_empty() {
             self.finish_fin(id, |f| (f.step, f.wait) = (CODE_CHECK_STEP.into(), String::new()));
+            // Its Desk's step caps (One step may run, All its steps may run, #1580), as before landing (#1585).
+            let caps = crate::desk::lands::caps_for(&it.project);
             let ran = self.done_check_run(&t, &check);
+            drop(caps);
             // Moved on meanwhile (sent back, closed): nothing more of it here.
             let still = self.read(|st| st.desk.item(id).cloned()).filter(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| f.step == CODE_CHECK_STEP));
             let Some(it) = still else { return false };

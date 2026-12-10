@@ -295,7 +295,14 @@ fn a_check_of_your_own_sees_main_moved_since_the_item_started() {
     ends(&w, &h, &format!("Fixed.\nDONE: #{id}"));
     assert_eq!(std::fs::read_to_string(&seen).unwrap_or_default(), "main's\nthe item's\n", "main plus the item");
     assert_eq!(git(&dir, &["log", "-1", "--format=%s"]).trim(), format!("Header jumps (#{id})"), "landed");
-    assert!(!git(&dir, &["worktree", "list"]).contains("/checks/"), "its copy removed after");
+    // #1585: its copy is kept, warm, for the project's next check: one, its project's own.
+    let list = git(&dir, &["worktree", "list"]);
+    let warm = crate::desk::hub::landing::warm_check::warm_dir(&crate::server::cue_dir().join("checks"), &dir.to_string_lossy());
+    let name = warm.file_name().unwrap().to_string_lossy().to_string();
+    assert_eq!(list.matches("/checks/").count(), 1, "one check copy kept: {list}");
+    assert!(list.contains(&format!("/checks/{name} ")), "the project's warm one: {list}");
+    // Its lead's block says where its checks build; a Desk with no check isn't told (desk_lead.rs).
+    assert!(w.hub().desk_lands_line(&project).contains(crate::desk::hub::lead::lands::CHECKS_BUILD), "the lead is told where checks build");
 }
 
 /// The id of the last change the lead saved at once (#1258), from Cue's "Done: …" to it: its Undo's.

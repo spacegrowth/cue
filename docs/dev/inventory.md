@@ -16,11 +16,11 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 219 (3 sync) |
-| Lock declarations (static or field) | 151 |
-| Lock acquisitions | 373 |
+| Lock declarations (static or field) | 152 |
+| Lock acquisitions | 375 |
 | Lock-graph edges | 73 |
 | Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 730 / 521 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 736 / 521 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -283,6 +283,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `desk/hub/landing/lands_on.rs::BUSY` | `std::sync::Mutex<std::collections::BTreeSet<String>>` | "relay copies in use" (1 sites) |
 | `desk/hub/landing/now_line.rs::LIVE` | `std::sync::Mutex<Vec<Live>>` | "landing now" (4 sites) |
 | `desk/hub/landing/now_line.rs::FULL` | `std::sync::Mutex<Vec<(String,Line)>>` | "landing full run" (2 sites) |
+| `desk/hub/landing/warm_check.rs::BUSY` | `LazyLock<(Mutex<HashSet<PathBuf>>,Condvar)>` | — |
 | `desk/hub/lead/lands.rs::U` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,Applied>>>` | — |
 | `desk/hub/lead/mod.rs::HELLOS` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,String>>>` | — |
 | `desk/hub/lead/mod.rs::FOUND` | `std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String,Vec<String>>>>` | — |
@@ -409,7 +410,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (14 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (14 sites), "warm check folders" (2 sites), "watchers" (2 sites).
 
 ## Lock graph
 
@@ -601,7 +602,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (730)
+### fs (736)
 
 | In | Call | Times |
 |---|---|---|
@@ -754,8 +755,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/tree_files.rs::bring_host` | copy | 1 |
 | `desk/hub/landing/tree_files.rs::bring_host` | create_dir_all | 1 |
 | `desk/hub/landing/tree_files.rs::bring_host` | read_dir | 2 |
-| `desk/hub/landing/tree_files.rs::check_steps_on` | create_dir_all | 2 |
-| `desk/hub/landing/tree_files.rs::check_steps_on` | remove_dir_all | 2 |
 | `desk/hub/landing/tree_files.rs::clear_build_folders` | read_dir | 1 |
 | `desk/hub/landing/tree_files.rs::clear_build_folders` | remove_dir_all | 1 |
 | `desk/hub/landing/tree_files.rs::clear_build_folders` | symlink_metadata | 1 |
@@ -798,6 +797,14 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/landing/unlanded.rs::Hub::holder_landed_since` | Path::is_dir | 1 |
 | `desk/hub/landing/unlanded.rs::branch_trees` | Path::is_dir | 1 |
 | `desk/hub/landing/unlanded.rs::landed_elsewhere` | canonicalize | 1 |
+| `desk/hub/landing/warm_check.rs::check_in` | create_dir_all | 1 |
+| `desk/hub/landing/warm_check.rs::check_in` | remove_dir_all | 2 |
+| `desk/hub/landing/warm_check.rs::is_cargo` | Path::is_file | 2 |
+| `desk/hub/landing/warm_check.rs::is_cargo` | read_dir | 1 |
+| `desk/hub/landing/warm_check.rs::ready` | Path::exists | 1 |
+| `desk/hub/landing/warm_check.rs::ready` | Path::is_dir | 1 |
+| `desk/hub/landing/warm_check.rs::ready` | create_dir_all | 1 |
+| `desk/hub/landing/warm_check.rs::warm_dir` | canonicalize | 1 |
 | `desk/hub/landing/went_on.rs::Hub::landed_copy_gone` | Path::exists | 1 |
 | `desk/hub/lead/checks.rs::Hub::desk_check_files` | metadata | 1 |
 | `desk/hub/lead/checks.rs::builds_this_cue` | Path::exists | 1 |

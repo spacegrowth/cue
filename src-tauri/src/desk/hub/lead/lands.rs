@@ -13,6 +13,9 @@ use crate::hub::Hub;
 use crate::desk::hub::core::view::desk_folder;
 use serde_json::{json, Value};
 
+/// The lead's block line on where checks build (#1585).
+pub(crate) const CHECKS_BUILD: &str = "Checks build in one copy per project that Cue keeps and reuses (Cargo: a check-only CARGO_TARGET_DIR, which one set in the shell profile overrides).\n";
+
 /// A lead's proposed change: its session, its Desk, the part, the choice, your own steps (for "command") and why.
 pub(crate) struct Proposal {
     pub(crate) lsid: String,
@@ -260,13 +263,18 @@ impl Hub {
     /// How work lands on Desk `desk`, as its lead reads it (desk/hub/lead/run.rs desk_summary).
     pub(crate) fn desk_lands_line(&self, desk: &str) -> String {
         let folder = self.read(|st| desk_folder(st, desk));
-        let mut line = crate::desk::lands::lead_line(&crate::desk::lands::lands_of(desk, &folder));
+        let lands = crate::desk::lands::lands_of(desk, &folder);
+        let mut line = crate::desk::lands::lead_line(&lands);
         // A saved choice that can't run here, as Settings says it (#1336).
         for kept in crate::desk::lands::kept_off(&crate::config::load(), desk, crate::desk::lands::place_of(&folder)) {
             line.push_str(&format!("Not as saved: {kept}\n"));
         }
         // The limits Cue holds this Desk to (#1551), as its settings have them.
         line.push_str(&crate::desk::lands::limits::lead_line_in(&crate::config::load(), desk));
+        // Where its checks build (#1585, desk/hub/landing/warm_check.rs), on a Desk that runs one.
+        if lands.check != "none" {
+            line.push_str(CHECKS_BUILD);
+        }
         // Where new sessions start, and the machines this Desk has used (#597).
         let p = crate::desk::machine_pref::of(desk);
         let used: Vec<String> = self.read(|st| {

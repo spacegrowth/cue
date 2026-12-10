@@ -191,36 +191,11 @@ pub(crate) fn names_item(text: &str, id: &str) -> bool {
     text.match_indices(&at).any(|(i, _)| !text[i + at.len()..].starts_with(|c: char| c.is_ascii_alphanumeric()))
 }
 
-/// Your own check's `steps` run on `commit` of `repo` (main plus the item): in a
-/// detached copy of it in Cue's folder, removed after; `seen` told each step as it begins. Err says which step and what
-/// it said. No lock is held here.
+/// Your own check's `steps` run on `commit` of `repo` (main plus the item): in its project's warm check folder in
+/// Cue's folder, kept and reused so a check isn't a build from nothing (warm_check.rs, #1585); `seen` told each step
+/// as it begins. Err says which step and what it said. No hub lock is held here.
 pub(crate) fn check_steps_on(repo: &str, commit: &str, steps: &[String], seen: &dyn Fn(&str)) -> Result<(), crate::desk::lands::StepFailed> {
-    static RUN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let run = RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = crate::server::cue_dir().join("checks").join(format!("{}-{run}", std::process::id()));
-    let path = dir.to_string_lossy().to_string();
-    let _ = std::fs::remove_dir_all(&dir);
-    if let Some(parent) = dir.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| crate::desk::lands::StepFailed { step: "Make a clean copy".into(), why: "failed".into(), said: e.to_string(), ..Default::default() })?;
-    }
-    // A check cut off by a crash left its copy registered: forgotten first, so its place can be taken.
-    let _ = git("", repo, &[], &["worktree", "prune"]);
-    git_said("", repo, &[], &["worktree", "add", "-q", "--detach", &path, commit])
-        .map_err(|e| crate::desk::lands::StepFailed { step: "Make a clean copy".into(), why: "failed".into(), said: crate::desk::hub::landing::git::because("git couldn't make a copy of main plus the item to check".into(), &e), cmd: "git worktree add".into(), at: 0 })?;
-    if crate::desk::hub::lead::checks::builds_this_cue(repo) {
-        link_shared(repo, &path);
-        // The window as the running app has it (its check, lands.rs APP_CHECK): with the add-on's part when it's there.
-        link_addon(repo, &path);
-    }
-    // A temporary folder of its own: a check at an item's DONE (code_first.rs) runs beside the landing line's, and a
-    // step's fixed "$TMPDIR/<name>" must never be the other's.
-    let tmp = format!("{path}.tmp");
-    let _ = std::fs::create_dir_all(&tmp);
-    let swift = shared_swift_home();
-    let ran = crate::desk::lands::run_steps_env(&path, steps, seen, &[("TMPDIR", tmp.as_str()), ("CUE_SWIFT_HOME", swift.as_str())]);
-    let _ = std::fs::remove_dir_all(&tmp);
-    remove(&ItemTree { repo: repo.to_string(), path, branch: String::new(), ..Default::default() });
-    ran
+    crate::desk::hub::landing::warm_check::check_in(&crate::server::cue_dir().join("checks"), repo, commit, steps, seen)
 }
 
 /// Where Cue's build keeps the Swift helpers it built (build.rs `swift_home`), shared by every checkout: Cue's own
@@ -252,8 +227,8 @@ pub(crate) const COPY_TARGETS: &str = "desk-targets";
 
 /// The build folder copy `path` of `repo` builds into: one of its own, named after its folder (`desk-3`), so cargo
 /// never takes another copy's build of its half-done sources as up to date for this one's (#1352: one shared folder
-/// did, since cargo tells a rebuild by file times, not by which copy built). A check's copy (`checks/<pid>-<n>`, a
-/// new folder each time) uses the shared one instead, so each check isn't a build from nothing. Downloads stay
+/// did, since cargo tells a rebuild by file times, not by which copy built). A check's copy (`checks/warm-<n>`,
+/// warm_check.rs) uses the shared one instead, with the installer's build and the inventory. Downloads stay
 /// shared either way (cargo's own cache, not here).
 pub(crate) fn copy_target(repo: &str, path: &str) -> std::path::PathBuf {
     let trees = std::path::Path::new(repo).join(TREES);
@@ -368,7 +343,7 @@ pub(crate) fn clear_build_leftovers(target: &std::path::Path) {
 
 /// The app's optional add-on (`src-tauri/ext`, a link git ignores) linked into check copy `path` of `repo`, when `repo`
 /// has it. Only a check's copy: an item's copy never gets it.
-fn link_addon(repo: &str, path: &str) {
+pub(crate) fn link_addon(repo: &str, path: &str) {
     let (Ok(from), at) = (std::fs::canonicalize(std::path::Path::new(repo).join("src-tauri/ext")), std::path::Path::new(path).join("src-tauri/ext")) else { return };
     #[cfg(unix)]
     if std::fs::symlink_metadata(&at).is_err() {

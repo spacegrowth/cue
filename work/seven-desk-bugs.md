@@ -200,6 +200,11 @@ There is no cap on open items in the code ("cap 2 open" is only in the routing d
 - Make `STEP_CAP`/`TOTAL_CAP` settings (same change as #6).
 - Ask that Desk's lead whether its shell profile sets a shared build folder.
 
+**Done in #1585:** each project keeps one check folder that Cue reuses (`landing/warm_check.rs`), and Cargo projects
+build into a check-only CARGO_TARGET_DIR. Both limits are now settings. The shared-folder question is **closed**: that
+Desk's lead checked, and no shell profile on its Macs sets CARGO_TARGET_DIR or any other build folder. The timeouts
+came from cold builds, not a shared folder.
+
 ---
 
 ## Order to fix
