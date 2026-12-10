@@ -596,6 +596,9 @@ function deskCCutLists(lists, tops) {
   lists.forEach((el, k) => {
     el.style.maxHeight = deskCFits[k] && !deskCFills(el.dataset.dknList) ? `${deskCFits[k]}px` : "";
     el.nextElementSibling.hidden = !deskCFits[k];
+    // A list not cut keeps no "↓ 0 more" from the measuring above: it holds what a redraw draws there, so the page
+    // reads the same before and after the next redraw, whenever that lands (#1591).
+    if (!deskCFits[k]) el.nextElementSibling.textContent = deskCMoreBy.get(el.dataset.dknList) || "";
     // On its way after "↓ N more": a redraw meanwhile made it afresh where it had got to (its start, in the slide's
     // first frame), so it goes on from there to where the click sent it.
     const go = deskCGoing.get(el.dataset.dknList);

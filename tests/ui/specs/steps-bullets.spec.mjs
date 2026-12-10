@@ -288,10 +288,19 @@ test("closing a bullet's steps folds them up, then they're gone and the chat sta
   await expect(live.locator(".stx-line")).toHaveCount(9);
   await page.waitForTimeout(400);
   const full = (await live.locator(".stx-steps").boundingBox()).height;
-  await live.locator(".bul-n").click();
-  // Part-way: still there, shorter than it was.
-  await page.waitForTimeout(90);
-  const mid = await live.locator(".stx-steps").evaluate((el) => el.getBoundingClientRect().height).catch(() => null);
+  // Part-way (90 ms of its 200): still there, shorter than it was. Clicked and read in one go, the fold held at 90 ms
+  // while read: a wait from out here can outlast the whole fold when other browsers keep the Mac busy (#1591).
+  const mid = await live.locator(".bul-n").evaluate((n) => {
+    n.click();
+    const steps = n.closest(".bul-row").querySelector(".stx-steps");
+    const fold = steps?.getAnimations()[0];
+    if (!fold) return null;
+    fold.pause();
+    fold.currentTime = 90;
+    const h = steps.getBoundingClientRect().height;
+    fold.play();
+    return h;
+  });
   expect(mid).not.toBeNull();
   expect(mid).toBeGreaterThan(0);
   expect(mid).toBeLessThan(full);
