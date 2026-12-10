@@ -149,8 +149,8 @@ CueBridge.area("settings", (w) => {
           {
             "key": "queue",
             "label": "Together, in a batch",
-            "help": "Items wait under Waiting to install. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead.",
-            "hint": "Items on main wait under Waiting to install. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead to install."
+            "help": "Items wait at the end of Landing. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead.",
+            "hint": "Items on main wait at the end of Landing. Your steps run once for all of them a set time after the first one waits (Install after), or at once when you tap Install now or tell the lead to install."
           }
         ]
       },

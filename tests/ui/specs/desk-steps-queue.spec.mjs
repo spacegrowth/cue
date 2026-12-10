@@ -25,7 +25,7 @@ test("How work lands asks when the steps after landing run, only for steps of yo
   await expect(when.locator(".ld-seg button")).toHaveText(["As each item lands", "Together, in a batch"]);
   await expect(when.locator('[aria-checked="true"]')).toHaveText("As each item lands");
   await when.locator('[data-ld-pick="queue"]').click();
-  await expect(when.locator(".ld-hint")).toContainText("Waiting to install");
+  await expect(when.locator(".ld-hint")).toContainText("at the end of Landing");
   await expect(dlg.locator("[title]")).toHaveCount(0);
   // Nothing after landing: no question.
   await qRow(dlg, "after").locator('[data-ld-pick="nothing"]').click();

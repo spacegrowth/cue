@@ -57,7 +57,7 @@ test("an item to check waiting for the install says when the install is (#999)",
   await expect(row).not.toContainText("installs at");
 });
 
-test("an item held by a failed full run stays under Waiting to install, says why, with Install now (#1158)", async ({ page, cue }) => {
+test("an item held by a failed full run stays at the end of Landing, says why, with Install now (#1158)", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
   const st = fullOf(page, "d5");
