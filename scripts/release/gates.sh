@@ -33,6 +33,21 @@ gate_inventory_current() {
   return 1
 }
 
+# Packages from package-lock.json. A node_modules that is a link (a Desk copy borrows the main checkout's) is used as
+# it is: npm ci goes through the link and empties the folder it points at, which 0.1.99's release did to the main
+# checkout, failing every check that borrows it.
+gate_node_packages() {
+  if [ -L node_modules ]; then
+    if [ -e node_modules/playwright/package.json ]; then
+      echo "node_modules links to $(readlink node_modules): used as it is, not reinstalled"
+      return 0
+    fi
+    echo "node_modules links to $(readlink node_modules), which has no Playwright: install there, or remove the link"
+    return 1
+  fi
+  npm ci --no-audit --no-fund
+}
+
 # The Swift helpers build from nothing (a scratch folder of their own), not only from a warm build cache.
 gate_swift_helpers() {
   local scratch failed=0 pkg
@@ -95,7 +110,7 @@ run_gates() {
   run_gate "swift helpers" gate_swift_helpers
   # The window's check runs on Playwright from node_modules, which a fresh clone (a release's usual folder) hasn't got:
   # 0.1.98's first try failed seven unit tests on that alone.
-  run_gate "node packages" npm ci --no-audit --no-fund
+  run_gate "node packages" gate_node_packages
   run_gate "unit tests" tests/run.sh unit
   run_gate "ui tests" tests/run.sh ui
   run_gate "e2e tests" tests/run.sh e2e

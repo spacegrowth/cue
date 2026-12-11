@@ -83,7 +83,7 @@ make_repo() {
   echo '{ "version": "0.1.86" }' >"$repo/package.json"
   echo '{ "version": "0.1.86" }' >"$repo/src-tauri/tauri.conf.json"
   printf '[package]\nname = "cue"\nversion = "0.1.86"\n' >"$repo/src-tauri/Cargo.toml"
-  printf 'dist/\nsrc-tauri/ext\n' >"$repo/.gitignore"
+  printf 'dist/\nsrc-tauri/ext\nnode_modules\n' >"$repo/.gitignore"
   cat >"$repo/tests/run.sh" <<'STUB'
 #!/bin/bash
 echo "tests/run.sh $*" >>"$CALLS"
@@ -142,6 +142,21 @@ passed; says "dry run: Cue 0.2.0 (beta) would be built now"; says "gates passed:
 called "npm ci --no-audit --no-fund"; called "tests/run.sh unit"; called "tests/run.sh ui"; called "tests/run.sh e2e"; called "tests/run.sh desk-e2e"; called "tests/run.sh soak 10"; called "swift build -c release"
 not_called "security"; not_called "gh release create"
 [ -z "$(cd "$REPO" && git status --porcelain)" ] || fail "the dry run changed the tree (a version bumped?)"
+done_case
+
+start "a node_modules linked to another checkout's is used as it is, never reinstalled through the link"
+mkdir -p "$WORK/borrowed/playwright"; echo '{}' >"$WORK/borrowed/playwright/package.json"
+ln -s "$WORK/borrowed" "$REPO/node_modules"
+release 0.2.0 "Notes." --beta --dry-run
+passed; says "passed  node packages"; not_called "npm ci"
+[ -e "$WORK/borrowed/playwright/package.json" ] || fail "the linked folder's packages were removed"
+done_case
+
+start "a node_modules linked to a folder without Playwright stops the release, nothing reinstalled there"
+rm -rf "$WORK/borrowed"; mkdir -p "$WORK/borrowed"
+ln -s "$WORK/borrowed" "$REPO/node_modules"
+release 0.2.0 "Notes." --beta --dry-run
+refused; says "the node packages gate failed: not releasing"; not_called "npm ci"
 done_case
 
 start "a failing suite stops the release at that gate"

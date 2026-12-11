@@ -36,7 +36,8 @@ Run in this order. The first one that fails stops the release, and its log is in
 5. **swift helpers:** cue-listen (`swiftc`), and cue-speak and cue-voice (`swift build`), each built into a new
    scratch folder, so a half-purged build cache can't hide a broken build.
 6. **node packages, then unit, ui, e2e tests:** `npm ci` first, since a fresh clone has no `node_modules` and the
-   window's check needs Playwright from it; then `tests/run.sh unit`, `ui`, `e2e`, one gate each.
+   window's check needs Playwright from it (a `node_modules` that is a link, as in a Desk copy, is used as it is:
+   `npm ci` through it would empty the folder it points at; with no Playwright there the gate fails); then `tests/run.sh unit`, `ui`, `e2e`, one gate each.
 7. **desk e2e:** `tests/run.sh desk-e2e`, the Desk's bugs on a Linux machine in Docker (docs/dev/desk-e2e.md): any bug
    that fails, or no Docker, stops the release.
 8. **other machine (last night):** the Desk's end-to-end rig on a real Linux machine isn't run at release time.
