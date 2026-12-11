@@ -92,6 +92,10 @@ pub struct DeskRun {
     /// session: (the request tag it opened, your words), the last few. A turn of a lead's that took in a message
     /// carrying one acts on your word (desk/hub/stall/unstick.rs `yours_answered`). Not saved.
     pub direct: HashMap<String, Vec<(u64, String)>>,
+    /// Items whose holder a lead asked something while answering you (#1624, its NOTE in a reply serving your
+    /// requests): item → (those requests' tags, when). The holder's next TO LEAD on it carries them back, so the
+    /// lead's answer reaches your chat (desk/hub/turn/for_you.rs). Not saved.
+    pub asked_for: HashMap<String, (Vec<u64>, u64)>,
     /// When Cue last sent each working item to its holder (item → (holder, ms)): a turn that ended before it isn't a
     /// stall on it. Not saved: after a restart, `held_from` stands in.
     pub sent_at: HashMap<String, (String, u64)>,

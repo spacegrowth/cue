@@ -86,8 +86,11 @@ type Read<'a> = (&'a [(String, Result<(String, String), String>)], &'a [(String,
 fn lead_said(st: &mut Store, project: &str, lsid: &str, text: &str, read: Read<'_>, changes: &crate::desk::hold_check::Changes, now: u64, fx: &mut Effects) {
     let name = st.sessions.get(lsid).map(shown_name).or_else(|| st.desk.lead.get(project).map(|l| l.name.clone())).unwrap_or_default();
     // While you're away its ASKs go back to it (#471), except in its reply to a message you just wrote (#1401): you're
-    // plainly here, so that reply shows in full, its question with it.
-    let away = crate::desk::hub::away::away::away_in_force(st, project) && crate::desk::hub::stall::unstick::yours_answered(st, lsid).is_none();
+    // plainly here, so that reply shows in full, its question with it; nor while you wrote it in the last few minutes
+    // (#1624: a question was decided for you while you were typing).
+    let away = crate::desk::hub::away::away::away_in_force(st, project)
+        && crate::desk::hub::stall::unstick::yours_answered(st, lsid).is_none()
+        && !crate::desk::hub::turn::for_you::wrote_lately(st, lsid, now);
     let mut r = Reading { project, lsid, name: &name, last_new: None, answers: Vec::new(), away, back: Vec::new(), items: Vec::new(), now };
     for line in parse::lines(text) {
         // "#new" means the reply's last ITEM in every line (#1397): resolved here, once, before any line is read.
@@ -151,7 +154,11 @@ fn item_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, loops: &[(Str
             let id = st.desk.canon(&id);
             if crate::desk::hub::turn::heard::sent_once(st, r.lsid, &format!("note|{id}|{}", text.trim())) {
                 allow_on_your_word(st, project, &by, &id, (&text, false), now, fx);
-                r.answers.extend(note(st, project, &by, &id, &text, now, fx).err());
+                // A note written while answering you: its holder's answer comes back to your chat (#1624).
+                match note(st, project, &by, &id, &text, now, fx) {
+                    Ok(()) => crate::desk::hub::turn::for_you::note_asked(st, r.lsid, &id, now),
+                    Err(no) => r.answers.push(no),
+                }
             }
         }
         Line::Unstick { what, id, commit, why } => r.answers.extend(unstick_line(st, project, &by, (&what, &id, &commit, &why), r.last_new.as_deref(), now, fx)),
@@ -309,7 +316,7 @@ fn lead_said_end(st: &mut Store, project: &str, by: &By, text: &str, (mut answer
     if !back.is_empty() {
         answers.push(crate::desk::hub::away::away::sent_back_words(&back));
     }
-    route_answers(st, project, by.sid, answers, fx);
+    crate::desk::hub::turn::for_you::route_answers(st, project, by.sid, answers, fx);
     lead_calls(st, project, by, text, back, now, fx);
 }
 
@@ -630,41 +637,6 @@ fn merge(st: &mut Store, project: &str, by: &By, id: &str, into: &str, why: &str
     decide(st, project, Some(into.clone()), by.name, by.sid, &format!("Folded #{id} into it"), why, now, fx);
     if let Some(d) = st.desk.decisions.last_mut() {
         d.undo = "none".into();
-    }
-}
-
-/// What lead `lsid` of `project` is told of the lines of the turn that just ended (#248), in one message: each
-/// refused route, each SPLIT, MERGE or CUT not made, and each line Cue couldn't read (once, when said twice). A repeat said again later is answered
-/// again: the lead is never left thinking a refused route was made. Not "Asked:" (the user's card is in the lead's
-/// name, and it hears the answer). With the lead asking the user something (a card from this turn, or before), a
-/// message can't reach it: it's told in its next Desk block instead (`routes_held`).
-fn route_answers(st: &mut Store, project: &str, lsid: &str, answers: Vec<String>, fx: &mut Effects) {
-    let mut out: Vec<String> = Vec::new();
-    for said in answers.into_iter().filter(|s| !s.starts_with("Asked:")) {
-        if !out.contains(&said) {
-            out.push(said);
-        }
-    }
-    if out.is_empty() || st.sessions.get(lsid).is_none() {
-        return;
-    }
-    let asking = fx.uses.iter().any(|u| u.lead == lsid)
-        || fx.asks.iter().any(|a| a.0 == lsid)
-        || fx.lands.iter().any(|p| p.lsid == lsid)
-        || st.sessions.state(lsid).as_deref() == Some("deciding");
-    // Cue's answers to the lines of a reply that served requests of yours serve them too (#1534).
-    let reqs = st.sessions.reply_reqs(lsid);
-    if asking {
-        let held = st.desk.run.routes_held.entry(project.to_string()).or_default();
-        for line in out {
-            held.push_str(&line);
-            held.push('\n');
-        }
-        st.desk.run.routes_held_reqs.entry(project.to_string()).or_default().extend(reqs);
-    } else {
-        let text = out.join("\n");
-        st.sessions.tag_words(&text, &reqs);
-        fx.sends.push(crate::desk::hub::core::desk::kinded((lsid.to_string(), text), crate::sessions::Kind::Answer));
     }
 }
 

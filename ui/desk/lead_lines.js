@@ -12,12 +12,16 @@ const deskCut = (key, cls, html, text) => reqCut(`dk:${key}`, `<div class="${cls
  *  too: "Note to cue-387 · Feature #418", the message under it. */
 const DESK_SAY = /^[-*+ ]*(ITEM|ROUTE|DONE|CONTEXT|DESIGNS|TITLE|SEE|MERGE|ASK|LOOP|NOTE|TELL DESKS|TELL DESK|FINDING|START|CLOSE|LOOKS RIGHT|PARK|HOLD|UNPARK|DROP|PAUSE|RESUME|TAKE COPY|LAND FIRST|COPY FIRST|SHOW|UNHOLD)\**\s*:(.*)$/;
 const DESK_KINDS = ["bug", "feature", "task"];
+/** Lines a Desk chat never draws (#1624): the lead's INBOX lines (the Inbox has them). */
+const DESK_UNSHOWN = /^[-*+ ]*(?:\d+[.)]\s+)?`?\**INBOX\**`?\s*:/;
 /** `line` of a Desk chat's reply as one short plain sentence at the left (md's `lines` hook; #157, #173): ROUTE "Gave
  *  Task #2 to who" (or "Task #2 waits on #1"); ITEM "Added Bug #2: title"; DONE "Bug #2 is done"; TITLE "Renamed Bug
  *  #2"; MERGE "Folded #3 into Bug #2"; CONTEXT "Kept who's context"; DESIGNS "Open the mocks ↗", a link in the accent colour. An item's number is a
  *  link that opens it; a click on the rest of the line opens what's longer under it (deskLnOpen: the title, why, done
  *  when). No arrow, no chevron. "" for any other line, or one parse.rs wouldn't act on (an empty or "<…>" body). */
 function deskLineHtml(line, inline, ctx = null) {
+  // An Inbox message (#1624): never drawn as text; the Inbox shows it.
+  if (DESK_UNSHOWN.test(line.trim())) return MD_DROP;
   const m = DESK_SAY.exec(line.trim()) || DESK_SESS.exec(line.trim());
   // Any other line the hub reads (ANSWER, PASS, SPLIT…: core/md.js MD_DESK_WORDS, the hub's own list) is Cue's, not
   // yours: left out (#1203), so a new kind is never drawn raw. One with no words for Cue (empty, "<…>") stays, and a

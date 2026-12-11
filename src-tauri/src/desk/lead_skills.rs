@@ -117,14 +117,15 @@ mod tests {
         assert!(core.contains("end your turn without writing anything") && core.contains("never write \"Nothing to do.\""), "the rule is in the lead's core");
     }
 
-    /// A reply to a turn only Cue started goes to Activity (#1439): the lead reaches you from one with a TO YOU line,
-    /// which the window keeps in the chat (desk/runs.js DK_TO_YOU), so the core says how.
+    /// A reply to a turn only Cue started goes to Activity whole (#1439, #1624: TO YOU taken away): the core says so,
+    /// names no TO YOU line, and says how a question asked for you comes back.
     #[test]
-    fn the_lead_is_told_how_to_address_you_from_a_turn_cue_started() {
+    fn the_lead_is_told_its_replies_to_cue_go_to_activity_whole() {
         let core = crate::desk::LEAD_SKILL;
-        assert!(core.contains("TO YOU: <") && core.contains("goes to the Desk's Activity"), "the rule is in the lead's core");
-        let runs = include_str!("../../../ui/desk/runs.js");
-        assert!(runs.contains("const DK_TO_YOU = /^[-*+ ]*\\**TO YOU\\**\\s*:"), "the window keeps the line the core names");
+        assert!(core.contains("goes to the Desk's Activity") && core.contains("no line of it reaches them"), "the rule is in the lead's core");
+        assert!(!core.contains("TO YOU"), "no TO YOU line");
+        assert!(core.contains("a session's TO LEAD answer to a NOTE you sent while answering them"));
+        assert!(core.contains("Queued, Started and \"No question waits\" answers carry nothing on"));
     }
 
     #[test]

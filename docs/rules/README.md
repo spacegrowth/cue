@@ -25,7 +25,8 @@ The rule (the full version is docs/cue-messages.md, "Where they show"):
 2. Cue's own messages to the lead (notices, nudges, its answers to the lead's lines, saved changes with Undo) go to the
    Desk's Activity, never the chat.
 3. A turn Cue started (only Cue's messages in it): the lead's whole reply goes to Activity, under the message it
-   answers; only what it addresses to you (a `TO YOU:` line, a line for you such as If you pick) shows in the chat too.
+   answers; none of it shows in the chat (#1624: no `TO YOU:` line, no line for you such as If you pick). Cue's
+   Queued, Started and "No question waits" answers don't carry your request on, so the lead's echo of them is Activity's.
    Which turn a reply answers is stamped on it by the hub as it is noted (`answers`, `took`: sessions/answers.rs,
    #1439), never guessed. A reply saved before the stamp keeps the old way: words stay, Desk lines go.
 4. A notice that needs nothing from the lead (an item finished or landed, a clash back with its holder, Away turned
@@ -48,7 +49,9 @@ Tests:
 - `tests/ui/specs/chat-rule.spec.mjs` · `the lead's chat: your words a bubble alone, the lead's reply, Cue's answer, nudge and notice only in Activity under Cue`
 - `tests/ui/specs/chat-rule.spec.mjs` · `a lead turn Cue started: a reply with words stays in the chat, one of only Desk lines goes to Activity; your turn stays`
 - `tests/ui/specs/chat-rule.spec.mjs` · `a lead reply to a Cue notice with a line for you stays in the chat, its line for you drawn, not raw`
-- `tests/ui/specs/chat-every-kind.spec.mjs` · `the lead's reply to a turn only Cue started: Activity's under the notice; only its TO YOU line is in the chat`
+- `tests/ui/specs/chat-every-kind.spec.mjs` · `the lead's reply to a turn only Cue started: Activity's whole under the notice, its TO YOU line too`
+- `tests/ui/specs/chat-every-kind.spec.mjs` · `a question the lead asks a session for you: Checking with it under the reply, its answer marked About your question`
+- `src-tauri/src/testing/tests/desk_your_chat.rs` · `a_sessions_answer_to_what_the_lead_asked_it_for_you_comes_back_to_your_chat`
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `a reply the hub stamped as answering you is the chat's, never Activity's, wherever it sits`
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `the lead's chat: no kind of Cue's message shows in the chat, each is in Activity`
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `a Desk session's chat: no kind of Cue's message shows in the chat, each is in Activity`

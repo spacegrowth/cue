@@ -530,26 +530,31 @@ function chatAgentHtml(c, e, n) {
   const split = page?.reply?.(e, key);
   // The lead's answer to a turn of only Cue's notices (#816, #1370): in Activity under the notice, unless it says
   // something to you; then here, by itself. Cue's notices are Activity's alone, never words in the chat (#1199). One the
-  // hub stamped as answering only Cue (#1439, `only`): here only what it addresses to you (desk/runs.js dkAddressed).
+  // hub stamped as answering only Cue (#1439, `only`) is Activity's whole, none of it here (#1624).
   const notice = page?.lines && typeof dkNoticeReply === "function" ? dkNoticeReply(s, ex, n, page) : null;
-  const addressed = notice?.only && notice.stays;
-  const whole = withoutLogged(addOn.reply(sid, split ? split.text : e.text, e.at_ms), page);
-  const said = addressed ? { text: dkAddressed(whole.text), after: "" } : whole, listen = sid && replyLong(said.text, page?.lines);
+  // A "TO YOU:" mark an old reply of the lead's has is no text of the chat's (#1624): its words only.
+  const raw = split ? split.text : e.text;
+  const said = withoutLogged(addOn.reply(sid, page?.lines && typeof dkNoToYou === "function" ? dkNoToYou(raw) : raw, e.at_ms), page), listen = sid && replyLong(said.text, page?.lines);
   // A Desk chat (#688): its Desk lines taken out for the count line around it; a reply of nothing but those leaves whole.
   // The lead's NOTEs and ROUTEs to its sessions are Activity's lines (#1199), never bands in its chat.
   const draw = (run) => md(said.text, { runIn: s?.session_id, at: e.at_ms, lines: page?.lines, refs: page?.refs, run });
   const talk = page?.lines && typeof dkReplyTake === "function" ? dkReplyTake(draw) : null;
   const body = talk ? talk.html : draw(null);
-  // Its pictures: Activity's with the rest of a reply that only addresses you here (#1439).
-  const picsHtml = addressed ? "" : thumbs(e.images) + localImages(e.text);
+  const picsHtml = thumbs(e.images) + localImages(e.text);
   const bare = talk?.all && !split?.after && !said.after && !e.images?.length;
   // A reply to your request that was only Desk lines (#1534, the hub's stamp "you"): one quiet line here in its place,
   // "Checking #1514…", never nothing; its lines are Activity's as before.
-  if (bare && e.answers === "you") return `<div class="cv-rv" data-at="${e.at_ms}"><span class="cv-rv-w">${esc(dkCheckingWords(said.text))}</span></div>`;
+  // The lead's reply to you (#1624): the sessions its NOTEs asked for you ("Checking with cue-1604…"), a session's answer
+  // that brought your question back ("About your question"), and words that go on with its answer above (one answer).
+  const lead = page?.lines && e.answers === "you" && typeof dkCheckingWith === "function";
+  const checkingHtml = lead ? dkCheckingWith(ex, n) : "";
+  if (bare && e.answers === "you") return checkingHtml ? `<div data-at="${e.at_ms}">${checkingHtml}</div>` : `<div class="cv-rv" data-at="${e.at_ms}"><span class="cv-rv-w">${esc(dkCheckingWords(said.text))}</span></div>`;
+  const about = lead ? dkAboutYours(ex, n) : "", goesOn = lead && !about && dkGoesOn(ex, n);
   const out = bare || (talk && notice && !notice.stays);
   const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}`;
-  return `<div class="cv-agent mg-agent ${n === lastAgent ? "last" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms, chatLeadWho(page))}${n === lastAgent ? toldMeta(s) : ""}</div>
-      <div class="msg mg-text cv-text">${body}</div>${split?.after || ""}${said.after}${picsHtml}
+  const aboutHtml = about ? `<div class="dk-about"><span class="dk-about-k">About your question</span> “${esc(about)}”</div>` : "";
+  return `<div class="cv-agent mg-agent ${n === lastAgent ? "last" : ""}${goesOn ? " dk-goes-on" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms, chatLeadWho(page))}${n === lastAgent ? toldMeta(s) : ""}</div>
+      ${aboutHtml}<div class="msg mg-text cv-text">${body}</div>${checkingHtml}${split?.after || ""}${said.after}${picsHtml}
       ${acts ? `<div class="mg-f cv-acts">${acts}</div>` : ""}${follow}</div>`;
 }
 /** A reply's DECIDED lines that are in the chat already as their own row (the lead's crew log, team.js

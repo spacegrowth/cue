@@ -188,3 +188,10 @@ button.mt-name:hover, .mt-name.on { text-decoration: underline; text-underline-o
 .cv-rv { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 2px 0; color: var(--muted); font-size: var(--type-body); }
 .cv-rv .mt-lk { font-size: var(--type-body); padding: 0; }
 .cv-rv-full { flex-basis: 100%; color: var(--ink); }
+/* The lead's chat (#1624): words after a look-up read on from its answer above, as one answer (no second head); a
+   session's answer that brought your question back says which question; the sessions a reply asked, a quiet line. */
+.mg-agent.dk-goes-on { margin-top: -8px; }
+.mg-agent.dk-goes-on > .mg-h { display: none; }
+.dk-about { color: var(--muted); font-size: var(--type-small); overflow-wrap: anywhere; }
+.dk-about-k { color: var(--ink); font-weight: 600; }
+.dk-checking { font-size: var(--type-small); }

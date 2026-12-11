@@ -61,7 +61,9 @@ goes to Activity.
 
 The lead's chat holds only your messages and the lead's replies to them. When a lead's turn was started by Cue (a
 notice, a question passed on, another Desk's band) and none of your words, the whole turn goes to Activity: the
-notice with the lead's reply under it; only a line the reply addresses to you (`TO YOU:`) shows in the chat too.
+notice with the lead's reply under it, none of it in the chat (#1624: the lead's `TO YOU:` line is gone). A
+question the lead asks a session while answering you comes back with that session's answer: the reply under it is
+yours, marked "About your question", and the reply that asked shows "Checking with <session>…" under it.
 Which turn is whose is stamped on each reply by the hub as it is noted (#1439), never guessed from the thread's
 order or the words. A reply with nothing left once its Desk lines are taken out shows nothing.
 

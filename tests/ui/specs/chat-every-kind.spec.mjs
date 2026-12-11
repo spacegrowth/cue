@@ -2,8 +2,8 @@
 // of each kind the hub has (read from sessions/cue_said.rs, so a new kind is in here without anyone adding it) and one
 // made-up kind, each with a word of its own, on the lead's chat, a Desk session's, an item's page and the Board's. None
 // of those words may show in a chat; each must be in that chat's Activity. Then the lead's replies, as the hub stamps
-// them (`answers`, `took`): a reply to a turn only Cue started is Activity's, under the message it answers, and only the
-// line it addresses to you (TO YOU) shows in the chat; a reply that answers you is the chat's, never Activity's.
+// them (`answers`, `took`): a reply to a turn only Cue started is Activity's whole, under the message it answers (#1624:
+// no TO YOU line in the chat); a reply that answers you is the chat's, never Activity's.
 import { readFileSync } from "node:fs";
 import { test, expect, openDesk } from "./cue.mjs";
 
@@ -138,28 +138,83 @@ const leadThread = async (cue, msgs) => {
   await cue.override("transcript_page", () => []);
   await cue.change((st, msgs) => {
     const now = Date.now();
-    st.sessions.find((x) => x.session_id === "lead").thread.push(...msgs.map(({ at, took, ...m }) => ({ images: [], ...m, at_ms: now - at * 60000, ...(took ? { took: took.map((t) => now - t * 60000) } : {}) })));
+    st.sessions.find((x) => x.session_id === "lead").thread.push(...msgs.map(({ at, took, reqs, ...m }) => ({ images: [], ...m, at_ms: now - at * 60000, ...(took ? { took: took.map((t) => now - t * 60000) } : {}), ...(reqs ? { reqs: reqs.map((t) => now - t * 60000) } : {}) })));
   }, msgs);
 };
 const leadActivity = (page) => page.evaluate(() => { deskMovesShown.set("cue", 200); deskOpenActivity(); });
 
-test("the lead's reply to a turn only Cue started: Activity's under the notice; only its TO YOU line is in the chat", async ({ page, cue }) => {
+test("the lead's reply to a turn only Cue started: Activity's whole under the notice, its TO YOU line too", async ({ page, cue }) => {
   await cue.open("desk");
   const notice = "Landing stopped for #d2: its branch doesn't build on main. Send it back or wait.";
   await leadThread(cue, [
     { role: "you", text: notice, cue: true, kind: "desk", at: 6 },
-    { role: "agent", text: "Sent #d2 back to its holder to fix the build.\n\nTO YOU: #d2 needs the build fixed before it can land; nothing for you yet.\n\nNOTE: #d2 | Fix the build on main.", answers: "cue", took: [6], at: 5 },
+    { role: "agent", text: "Sent #d2 back to its holder to fix the build.\n\nTO YOU: #d2 needs the build fixed before it can land; nothing for you yet.\n\nIF PICKED: #d2 | A | bug | Fix the build | you'll see: it lands | done when: it builds | by: me\n\nNOTE: #d2 | Fix the build on main.", answers: "cue", took: [6], at: 5 },
   ]);
   await openDesk(page);
   const chat = page.locator(".dk-chat");
-  await expect(chat.locator(".cv-agent", { hasText: "needs the build fixed" })).toHaveCount(1);
-  await expect(chat).not.toContainText("TO YOU:");
+  await expect(chat.locator(".cv-you-text").first()).toBeVisible();
+  await expect(chat).not.toContainText("needs the build fixed");
   await expect(chat).not.toContainText("Sent #d2 back to its holder");
   await expect(chat).not.toContainText("Landing stopped");
+  await expect(chat.locator('[data-dk="if-picked"]')).toHaveCount(0);
   await leadActivity(page);
   const row = page.locator(".dk-moves .dk-mv", { hasText: "Landing stopped for #d2" });
   await expect(row).toHaveCount(1);
   await expect(row.locator(".dk-ans")).toContainText("Sent #d2 back to its holder");
+  await expect(row.locator(".dk-ans")).toContainText("needs the build fixed");
+  await expect(row.locator(".dk-ans")).not.toContainText("TO YOU:");
+});
+
+test("the lead's answer to you never draws INBOX or TO YOU as text", async ({ page, cue }) => {
+  await cue.open("desk");
+  await leadThread(cue, [
+    { role: "you", text: "Tell me when #d2 lands", at: 6 },
+    { role: "agent", text: "Will do.\nINBOX: when #d2 lands | Footer is in | It landed.\nTO YOU: it's next in line.", answers: "you", took: [6], at: 5 },
+  ]);
+  await openDesk(page);
+  const reply = page.locator(".dk-chat .cv-agent", { hasText: "Will do." });
+  await expect(reply).toHaveCount(1);
+  await expect(reply).toContainText("it's next in line.");
+  await expect(reply).not.toContainText("INBOX");
+  await expect(reply).not.toContainText("TO YOU");
+  await expect(reply).not.toContainText("Footer is in");
+});
+
+test("the lead's words after a look-up read on as one answer, with no second head", async ({ page, cue }) => {
+  await cue.open("desk");
+  await leadThread(cue, [
+    { role: "you", text: "Is #d2 done?", at: 6 },
+    { role: "agent", text: "Let me look.\nSHOW: #d2", answers: "you", took: [6], reqs: [6], at: 5 },
+    { role: "you", text: "#d2 in full, as you asked: Quick phrases", cue: true, kind: "answer", reqs: [6], at: 4 },
+    { role: "agent", text: "Yes: #d2 waits for your check.", answers: "you", took: [4], reqs: [6], at: 3 },
+  ]);
+  await openDesk(page);
+  const chat = page.locator(".dk-chat");
+  await expect(chat.locator(".cv-agent.dk-goes-on", { hasText: "waits for your check" })).toHaveCount(1);
+  await expect(chat.locator(".cv-agent.dk-goes-on .mg-h")).toBeHidden();
+  await expect(chat.locator(".cv-agent:not(.dk-goes-on)", { hasText: "Let me look." })).toHaveCount(1);
+});
+
+test("a question the lead asks a session for you: Checking with it under the reply, its answer marked About your question", async ({ page, cue }) => {
+  await cue.open("desk");
+  await leadThread(cue, [
+    { role: "you", text: "Did #d2 change the footer too?", at: 9 },
+    { role: "agent", text: "I'll ask its session.\nNOTE: #d2 | did you change the footer too?", answers: "you", took: [9], reqs: [9], at: 8 },
+  ]);
+  await openDesk(page);
+  const chat = page.locator(".dk-chat");
+  await expect(chat.locator(".cv-agent", { hasText: "I'll ask its session." }).locator(".dk-checking")).toHaveText("Checking with web-lead…");
+  // web-lead's answer comes back carrying your question (its tag: your message's moment).
+  await cue.change((st) => {
+    const t = st.sessions.find((x) => x.session_id === "lead").thread, q = t.find((e) => e.text === "Did #d2 change the footer too?").at_ms, now = Date.now();
+    t.push({ role: "you", text: "From web-lead on #d2 (Quick phrases):\nyes, the footer too\nAnswer it with NOTE: #d2 | <your words>.", cue: true, kind: "question", reqs: [q], at_ms: now - 240000, images: [] },
+      { role: "agent", text: "Yes: it changed the footer too.", answers: "you", took: [now - 240000], reqs: [q], at_ms: now - 180000, images: [] });
+  });
+  const answer = chat.locator(".cv-agent", { hasText: "it changed the footer too" });
+  await expect(answer.locator(".dk-about")).toContainText("About your question");
+  await expect(answer.locator(".dk-about")).toContainText("Did #d2 change the footer too?");
+  await expect(chat.locator(".cv-agent", { hasText: "I'll ask its session." }).locator(".dk-checking")).toHaveText("Asked web-lead");
+  await expect(chat).not.toContainText("From web-lead on #d2");
 });
 
 test("the lead's reply in words to a turn only Cue started, with nothing for you: none of it in the chat", async ({ page, cue }) => {

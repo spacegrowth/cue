@@ -205,6 +205,10 @@ pub(crate) fn to_lead_said(st: &mut Store, sid: &str, text: &str, now: u64, fx: 
         // Kept as a band both chats draw (#1172): on its way, then delivered to the lead it reached.
         let from = scopes.iter().find(|d| st.desk.lead.contains_key(*d) || st.desk.spaces.contains_key(*d)).cloned().unwrap_or_default();
         let band = crate::desk::tell::lead_band(st, &from, &name, sid, &message.0, id.as_deref(), &words, now, fx);
+        // An answer to what the lead asked it while answering you (#1624): it carries your question back.
+        if let Some(i) = id.as_deref() {
+            crate::desk::hub::turn::for_you::answer_back(st, i, &message.1, now);
+        }
         fx.to_lead.push((message.0, sid.to_string(), message.1, words, band));
     }
     if !back.is_empty() {

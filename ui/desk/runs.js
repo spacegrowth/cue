@@ -122,9 +122,9 @@ function dkNoticeReply(s, ex, n, page) {
 }
 /** dkNoticeReply for reply `n` the hub stamped with who it answers (#1439, sessions/answers.rs). One that answers you
  *  is the chat's, whole: never Activity's. One that answers only Cue's messages is Activity's, whole, under the last
- *  of them, as `only`; what it addresses to you (dkAddressed) stays in the chat too, by itself (`stays`). An answer
- *  to another Desk's message, or a new lead's to its hand-off, stays the chat's as before. Its messages not loaded (an
- *  earlier page): the turn as paired, and with none, it stays (never lost from both). */
+ *  of them, as `only`: nothing of it stays in the chat (#1624: no TO YOU line, no line for you; a question for you is
+ *  its ASK card). An answer to another Desk's message, or a new lead's to its hand-off, stays the chat's as before.
+ *  Its messages not loaded (an earlier page): the turn as paired, and with none, it stays (never lost from both). */
 function dkStampedReply(s, ex, n, page) {
   const e = ex[n];
   if (e.answers !== "cue") return null;
@@ -132,21 +132,11 @@ function dkStampedReply(s, ex, n, page) {
   if (!turn.length) return null;
   if (turn.some((k) => dkFromDesk(s.session_id, ex[k]))) return null;
   if (page?.band && turn.some((k) => page.band(ex[k]))) return null;
-  return { turn, stays: !!dkAddressed(e.text), only: true };
+  return { turn, stays: false, only: true };
 }
-/** A line the lead addresses to you from a turn only Cue started (#1439, its core's "TO YOU: <words>"): the one part
- *  of that reply that stays in your chat; `$1` its words. */
-const DK_TO_YOU = /^[-*+ ]*\**TO YOU\**\s*:\**\s*(.*)$/;
-/** What reply text `text` addresses to you: its TO YOU lines' words, and its lines for you (DK_FOR_YOU: How to check, If
- *  you pick…), in order, a paragraph each. "" for none. */
-function dkAddressed(text) {
-  return mdJoinDeskLines(addOn.plain(String(text || ""))).split("\n").flatMap((l) => {
-    const m = DK_TO_YOU.exec(l.trim());
-    if (m) return m[1].trim() ? [m[1].trim()] : [];
-    const h = deskLineHtml(l, esc);   // its words only classify the line here
-    return h && h !== MD_DROP && DK_FOR_YOU.has(dkKindOf(h)) ? [l] : [];
-  }).map((l) => l.replace(MD_JOIN_G, "\n")).join("\n\n").trim();
-}
+/** Reply text `text` with the "TO YOU:" mark a lead once put on a line taken off (#1624: never drawn as text), its
+ *  words kept where they are. */
+const dkNoToYou = (text) => String(text ?? "").replace(/^([-*+ ]*)\**TO YOU\**\s*:\**\s*/gm, "$1");
 /** Whether the lead's reply `e` says something to you (#1370): words left once its Desk lines are out (dkPlainWords,
  *  lines for you kept), a picture, or an add-on's part. */
 function dkSays(s, e) {
@@ -165,6 +155,47 @@ function dkPlainWords(text) {
     return !k || DK_FOR_YOU.has(k);
   }).map((l) => l.replace(MD_JOIN_G, "\n")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
+/** Whether the lead's reply `n` of thread `ex` goes on with its answer just above (#1624): it looked something up
+ *  between them (SHOW, a refusal), with nothing of yours in between, so the two read as one answer, not two. Not one
+ *  a session's answer started (dkAboutYours marks that), and not after an answer with no words here. */
+function dkGoesOn(ex, n) {
+  const e = ex[n];
+  if (e?.role !== "agent" || e.answers !== "you" || !e.reqs?.length) return false;
+  for (let i = n - 1; i >= 0; i--) {
+    const x = ex[i];
+    if (x.role === "agent") return x.answers === "you" && (x.reqs || []).some((r) => e.reqs.includes(r)) && !!dkPlainWords(x.text);
+    if (chatFrom(x) === "you" || x.kind === "question") return false;
+  }
+  return false;
+}
+/** The words of your question the lead's reply `n` of `ex` answers, when a session's answer brought it back (#1624:
+ *  the lead asked that session while answering you, and its answer carried your question): "" for any other reply. */
+function dkAboutYours(ex, n) {
+  const e = ex[n];
+  if (e?.answers !== "you" || !e.reqs?.length) return "";
+  const took = chatTook(ex, n) || [];
+  if (!took.some((i) => ex[i].kind === "question") || took.some((i) => chatFrom(ex[i]) === "you")) return "";
+  const q = ex.find((x) => x.role === "you" && !x.cue && e.reqs.includes(x.at_ms));
+  const w = q ? deskSaid(q.text).replace(/\s+/g, " ").trim() : "";
+  return w.length > 80 ? `${w.slice(0, 79)}…` : w;
+}
+/** The quiet line under the lead's reply `n` of `ex` to you for each session its NOTE lines asked (#1624): "Checking
+ *  with cue-1604…" till that session's answer is in the thread, then "Asked cue-1604". "" for none. */
+function dkCheckingWith(ex, n) {
+  const e = ex[n];
+  if (e?.answers !== "you") return "";
+  const p = typeof deskSelection === "function" ? deskSelection() : "";
+  const out = [];
+  for (const l of mdJoinDeskLines(String(e.text || "")).split("\n")) {
+    const m = DESK_SAY.exec(l.trim());
+    const id = m?.[1] === "NOTE" && /#(\w+)/.exec(m[2])?.[1];
+    const name = id && deskItemAny(p, id.toLowerCase())?.holder?.name;
+    if (!name || out.some((o) => o.name === name)) continue;
+    const back = ex.slice(n + 1).some((x) => x.kind === "question" && String(x.text || "").includes(`on #${id} `));
+    out.push({ name, words: back ? `Asked ${name}` : `Checking with ${name}…` });
+  }
+  return out.map((o) => `<div class="cv-rv dk-checking"><span class="cv-rv-w">${esc(o.words)}</span></div>`).join("");
+}
 /** Lead session `s`'s name, as its Desk shows it (an earlier lead's: its session's name). "" with no session. */
 function dkLeadWho(s) {
   if (!s) return "";
@@ -173,11 +204,10 @@ function dkLeadWho(s) {
 }
 /** The lead's reply `e` to a notice-only turn, under its last notice in Activity (#816): its name, then its words, folded. */
 function dkNoticeAnswer(s, e) {
-  // A line it addressed to you (#1439, TO YOU) reads as its words here, without the word that marks it.
-  const text = dkPlainWords(addOn.plain(e.text)).replace(/^[-*+ ]*\**TO YOU\**\s*:\**\s*/gm, ""), who = dkLeadWho(s);
+  const text = dkPlainWords(dkNoToYou(addOn.plain(e.text))), who = dkLeadWho(s);
   // One with more than words (#837: lines for you with their buttons, pictures, an add-on's part): drawn in full as the
   // chat would, its Desk lines left out (they're Activity's rows of their own).
-  const said = addOn.reply(s.session_id, e.text, e.at_ms);
+  const said = addOn.reply(s.session_id, dkNoToYou(e.text), e.at_ms);
   const t = dkReplyTake((run) => md(said.text, { runIn: s.session_id, lines: deskLineHtml, refs: deskRefs, run }));
   if (t.forYou || said.after || e.images?.length) {
     const body = t.html.replace(DK_TAKEN, "");
