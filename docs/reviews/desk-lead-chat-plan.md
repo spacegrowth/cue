@@ -11,8 +11,28 @@ moves when you haven't spoken, and what you asked gets buried between things you
 
 The fix is one rule you can hold in your head:
 
-> **The chat only moves when you speak.** One message from you, one answer from the lead. Anything the lead starts
-> on its own shows in a small "Needs you" area if it waits on you, and nowhere near the chat if it doesn't.
+> **The chat only moves when you speak, or when the lead comes back with something you asked for.** Anything else
+> the lead starts on its own shows in a small "Needs you" area if it waits on you, and nowhere near the chat if it
+> doesn't.
+
+## "Let me go and check": does the answer come back here?
+
+Today, it depends on whom the lead asks, which is why it feels random:
+
+| The lead says "let me check" and… | Where the answer lands today |
+|---|---|
+| looks at an item or the Desk itself (Cue answers in a second) | Your chat. This works since #1534. |
+| asks a session, and the session answers minutes later | **Activity**, unless the lead remembers to add a line for you. Cue treats the session's answer as its own news, not as part of your question. |
+| waits for an item to finish, then means to tell you | **Activity**, same reason. |
+
+So a promise made in your chat can be kept somewhere you aren't looking. On 10 Dec your 05:57 question ("why did
+closing start without a question?") got its real answer 48 minutes later only because the lead added a line for
+you by hand. When it forgets, you see "let me check" and then nothing.
+
+After the change, the promise is tracked by Cue, not left to the lead's memory. When the lead asks a session
+something while answering you, the session's answer carries your question with it. Under your message you see a
+quiet "Checking with cue-1604…" line, and the answer arrives in that same place, marked "About your question".
+It always comes to the chat, because you asked for it.
 
 ## The causes, in order of how much they cost you
 
@@ -53,7 +73,10 @@ someone even when it is answering you.
 
 One approach, in four steps. Each step stands on its own, in this order.
 
-**Step 1. Close the door (about 2 hours of a session).**
+**Step 1. Close the door, and keep promises (about 3 hours of a session).**
+"Going with step 1" means building only this list: no new screens, nothing to pick from mocks.
+- An answer the lead promised you always comes back to your chat, under the question, as described above. This
+  goes in first, so nothing you asked for is lost when the next line takes effect.
 - Take "TO YOU" away from the lead. A reply to a turn you didn't start goes to Activity whole, with no way around
   it. The lead keeps the two ways it already has to reach you, and both have a shape Cue can check:
   a question (ASK) for anything that waits on you, and an Inbox message for "tell me when…".
@@ -94,9 +117,6 @@ land the same day and gives most of the relief.
 
 - **News you didn't ask for.** "Cue 0.1.98 is out" reaches you only if you asked to be told (Inbox) or look at the
   item. If Ready to check is easy to miss, that is a problem with how Ready to check shows, to be fixed there.
-- **A late follow-up to an earlier question.** "Why did closing start without a question?" got its real answer 48
-  minutes later, from a turn you didn't start. Under the new rule that arrives as an Inbox message tied to the
-  item, not as a chat line.
 - **The lead's "by the way".** A caveat you need before a yes ("one commit mentions…") has to ride on the
   question itself, in the same row. That is where it belongs.
 
