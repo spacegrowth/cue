@@ -18,7 +18,7 @@ they read with the sound off. To put one on the site:
 
 The window is Cue's own (`ui/`, every screen as the app draws it) on the UI tests' fake bridge, in Playwright's
 Chromium, on a made-up world (`scripts/site-videos/world.mjs`): a web shop called **shopfront** and its API
-**orders-api**, sessions called shopfront-lead, search-speed, cart-fix and nightly-bug-sweep, folders under `/work`.
+**orders-api**, sessions called shop-lead, search-speed, cart-fix and nightly-bug-sweep, folders under `/work`.
 Nothing comes from a real Cue, its data folder or anyone's projects, machines or names. The steps are clicks and typing
 on the real window (a drawn pointer shows where), with the world moved on between them the way Cue's hub moves it.
 
@@ -34,10 +34,15 @@ home folders and private words: nothing.
 
 ## The screenshots
 
-`site/shots/` was retaken the same way (`shots.rec.mjs`, part of `make.sh`): board.png and board-dark.png, machines.png and
-machines-dark.png, insights.png and setup.png at 1360×860, diff.png (a file opened over the window) at the same size, steps.png and agents.png (one
-session's card from a 1512-wide window), all at twice the size. They start from the UI tests' own world, and every name
-in it passes through `rename.mjs` on its way to the window, so the shots say shopfront, orders-api, payments and so on.
+`site/shots/` is taken the same way (`shots.rec.mjs`, part of `make.sh`), every one from a 1512×945 window (a 14" MacBook's
+default), at twice the size: desk, try-first and loops (light and dark), board and board-dark, machines and machines-dark,
+insights, setup, diff (a file opened over the window), and steps and agents (one session's card). The Board's shots start
+from the UI tests' own world, and every name in it passes through `rename.mjs` on its way to the window, so the shots say
+shopfront, orders-api, payments and so on; the Desk's start from the videos' shop (`world.mjs`).
+
+Not under 1500 wide (#1632): below that the Desk's and Loops' left bar folds to a strip of dots with its names cut
+("Get th…", "Rena…") and the Desk's columns squeeze their titles. The shots were once taken at 1360×860 and showed just
+that. On the site a whole window is shown up to 1320px wide, one to a row (the videos too), never in half a column.
 voice-island.png and voice-captions.png are left as they were: the Mac draws those, not the window.
 
 ## Script: the Desk (39 s)

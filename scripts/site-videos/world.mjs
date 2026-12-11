@@ -19,7 +19,7 @@ export function shopWorld(st, now) {
   st.items = [];
   st.history = [];
   st.sessions = [
-    ses("lead", "shopfront-lead", {
+    ses("lead", "shop-lead", {
       since_ms: now - 2 * 60000,
       thread: [
         { at_ms: now - 95 * 60000, role: "you", text: "Morning. Search feels slow on the product list, and the size chart is cut off on small screens." },
@@ -38,14 +38,14 @@ export function shopWorld(st, now) {
   st.desk = {
     installed_ms: now - 30 * 86400000,
     projects: [{
-      project: "shopfront", lead: { sid: "lead", name: "shopfront-lead", state: "live" }, members: ["lead", "search", "cart"], checks: [],
+      project: "shopfront", lead: { sid: "lead", name: "shop-lead", state: "live" }, members: ["lead", "search", "cart"], checks: [],
       decisions: [{ project: "shopfront", item_id: "12", why: "Typing fast sent a request per letter.", undo: "can", id: "c1", call: true, by: "search-speed", sid: "search", text: "Wait 200 ms after the last key before searching", at: s - 480 }],
       items: [
         item("12", "feature", "Search results come in faster", "working", { holder: { kind: "session", sid: "search", name: "search-speed" }, latest: "step 2 of 3", see: "Type in Search on the product list: results come in as you type, without a pause.", created: s - 5640, updated: s - 480, files: ["src/search/list.ts"] }),
-        item("13", "bug", "Size chart is cut off on small screens", "queued", { after: "12", after_why: "both change the product page", holder: { kind: "lead", sid: "lead", name: "shopfront-lead" }, from: "shopfront-lead", created: s - 5600, updated: s - 5600 }),
+        item("13", "bug", "Size chart cut off on phones", "queued", { after: "12", after_why: "both change the product page", holder: { kind: "lead", sid: "lead", name: "shop-lead" }, from: "shop-lead", created: s - 5600, updated: s - 5600 }),
         item("9", "bug", "Coupon field accepts spaces", "done", { done_at: s - 3100, holder: { kind: "session", sid: "cart", name: "cart-fix" }, created: s - 7400, updated: s - 3100, commit: "4be19c0" }),
-        item("8", "task", "Product photos load at the right size", "done", { done_at: s - 7900, holder: { kind: "session", sid: "cart", name: "cart-fix" }, created: s - 11000, updated: s - 7900, commit: "a73d2e1" }),
-        item("7", "feature", "Free-shipping line in the cart", "done", { done_at: s - 10200, holder: { kind: "lead", sid: "lead", name: "shopfront-lead" }, created: s - 14000, updated: s - 10200, commit: "91c0b7f" }),
+        item("8", "task", "Photos load at the right size", "done", { done_at: s - 7900, holder: { kind: "session", sid: "cart", name: "cart-fix" }, created: s - 11000, updated: s - 7900, commit: "a73d2e1" }),
+        item("7", "feature", "Free-shipping line in the cart", "done", { done_at: s - 10200, holder: { kind: "lead", sid: "lead", name: "shop-lead" }, created: s - 14000, updated: s - 10200, commit: "91c0b7f" }),
       ],
     }],
   };

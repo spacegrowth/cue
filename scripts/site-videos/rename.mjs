@@ -3,8 +3,9 @@
 // hands the window passes through this table first. Session ids aren't renamed (the window sends them back).
 const PAIRS = [
   ["agent-relay", "checkout-flow"], ["order-engine", "payments"], ["filings-bot", "newsletter-bot"], ["backtester", "image-resizer"],
-  ["data-pipeline", "catalog-import"], ["web-app", "shopfront"], ["api-server", "orders-api"], ["me@my-long-ubuntu-box.lan", "test-server"],
-  ["my-long-ubuntu-box", "test-server"], ["build-box", "build-server"], ["chart_lines", "search_index"], ["tests/lines", "tests/search"],
+  ["data-pipeline", "catalog-import"], ["web-app", "shopfront"], ["api-server", "orders-api"], ["me@my-long-ubuntu-box.lan", "test-box"],
+  // Machines short enough that a Board card shows the whole name (test-server came out "test-…erver").
+  ["my-long-ubuntu-box", "test-box"], ["build-box", "ci-box"], ["chart_lines", "search_index"], ["tests/lines", "tests/search"],
   ["quotes endpoint", "products endpoint"], ["the order router so partial fills reuse the same broker session", "checkout so retries reuse the same payment session"],
   ["make the line detector survive data gaps", "make the importer skip broken rows"], ["broker", "payment"], ["relay:list", "npm run report"], ["per executor", "per session"], ["Each executor's", "Each session's"], ["an executor is retired", "a session is closed"], ["the successor", "the next one"], ["Quotes", "Prices"], ["quotes", "prices"],
 ];
@@ -15,7 +16,7 @@ const LINES = [
 ];
 
 // What the window sends back is put back the other way, so the fakes know the names they gave (machines, projects).
-const BACK = [["build-server", "build-box"], ["checkout-flow", "agent-relay"], ["payments", "order-engine"], ["newsletter-bot", "filings-bot"],
+const BACK = [["ci-box", "build-box"], ["checkout-flow", "agent-relay"], ["payments", "order-engine"], ["newsletter-bot", "filings-bot"],
   ["image-resizer", "backtester"], ["catalog-import", "data-pipeline"], ["shopfront", "web-app"], ["orders-api", "api-server"]];
 
 /** Installs the renaming in the page before its scripts run (page.addInitScript). */

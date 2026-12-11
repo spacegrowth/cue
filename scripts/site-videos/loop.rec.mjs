@@ -103,7 +103,7 @@ test("a Loop", async ({ cue, page }) => {
   await cue.change((st) => {
     const now = Date.now(), s = Math.floor(now / 1000), d = st.desk.projects[0];
     const item = (id, kind, title, state, extra) => ({ project: "shopfront", id, kind, title, state, see: "", done_when: "", after: null, after_why: "", latest: "", ask: null, files: [], done_at: null,
-      from: "shopfront-lead", holder: { kind: "lead", sid: "lead", name: "shopfront-lead" }, created: s, updated: s, from_loop: "rsweep", from_loop_name: "Nightly bug sweep", ...extra });
+      from: "shop-lead", holder: { kind: "lead", sid: "lead", name: "shop-lead" }, created: s, updated: s, from_loop: "rsweep", from_loop_name: "Nightly bug sweep", ...extra });
     d.items.unshift(
       item("15", "bug", "Cart total ignores the coupon after you change the quantity", "working", { holder: { kind: "session", sid: "cart", name: "cart-fix" }, latest: "reading the cart total", files: ["src/cart/total.ts"],
         see: "Add a coupon, then change a quantity in the cart: the total keeps the discount." }),
