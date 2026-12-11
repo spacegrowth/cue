@@ -128,6 +128,19 @@ mod tests {
         assert!(core.contains("Queued, Started and \"No question waits\" answers carry nothing on"));
     }
 
+    /// Answers to you have a hard shape (#1626, docs/reviews/desk-lead-chat-plan.md step 4): the answer first, at most
+    /// three more lines, no headings or bold lists, detail on the item. The old softer "a line or two" is gone.
+    #[test]
+    fn the_lead_is_told_answers_to_you_are_short() {
+        let core = crate::desk::LEAD_SKILL;
+        let rule = core.lines().find(|l| l.starts_with("Every answer to the user has one shape")).expect("the rule has its own paragraph");
+        for want in ["the answer itself in its first line", "at most three more lines", "No headings, no bold, no bullet or numbered lists", "stays on the item"] {
+            assert!(rule.contains(want), "{want}");
+        }
+        assert!(!core.contains("a line or two a busy person"), "no second, softer rule");
+        assert!(whole().contains(rule), "a lead without the skills gets it too");
+    }
+
     #[test]
     fn the_plugin_is_written_once_and_again_only_when_it_changed() {
         let root = std::env::temp_dir().join(format!("cue-desk-skills-{}", std::process::id()));
