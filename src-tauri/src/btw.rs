@@ -4,9 +4,7 @@
 //! show the question, and no new session turns up anywhere. Costs about one turn.
 
 use serde_json::Value;
-use std::io::Write;
 use std::process::Command;
-use std::sync::{Arc, Mutex};
 
 // A loop's reviewer (btw_loops.rs).
 #[path = "btw_loops.rs"]
@@ -49,8 +47,7 @@ pub fn ask_copy(origin: &crate::model::Origin, prompt: &str) -> Result<Answer, S
     let line = claude_line(&origin.session_id, model.as_deref())?;
     let cd = if origin.cwd.trim().is_empty() { String::new() } else { format!("cd {} 2>/dev/null || {{ echo NODIR; exit 0; }}\n", crate::machines::remote_dir(&origin.cwd)) };
     let script = format!("{cd}{line}");
-    let child = cue_host::child::spawn_piped(&mut crate::machines::ssh_command_err(&m.host, &script)).map_err(|e| format!("couldn't start ssh: {e}"))?;
-    let out = asked(child, prompt)?;
+    let out = asked_for(&mut crate::machines::ssh_command_err(&m.host, &script), prompt, TIMEOUT_SECS).map_err(|e| format!("couldn't start ssh: {e}"))?;
     if String::from_utf8_lossy(&out.stdout).trim() == "NODIR" {
         return Err(format!("{} isn't a folder on {}", origin.cwd, m.name));
     }
@@ -97,9 +94,8 @@ fn claude_line(session_id: &str, model: Option<&str>) -> Result<String, String> 
 /// `prompt` on its stdin (no quoting): the answer and what it cost, or why there isn't one.
 fn run_full(line: &str, cwd: &std::path::Path, prompt: &str) -> Result<Answer, String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    // Its pipes closed on exec from the start: an end another child kept would hold its input open.
-    let child = cue_host::child::spawn_piped(Command::new(shell).args(["-lic", line]).current_dir(cwd)).map_err(|e| format!("couldn't start Claude Code: {e}"))?;
-    reply_full(&asked(child, prompt)?)
+    let out = asked_for(Command::new(shell).args(["-lic", line]).current_dir(cwd), prompt, TIMEOUT_SECS).map_err(|e| format!("couldn't start Claude Code: {e}"))?;
+    reply_full(&out)
 }
 
 /// A side question as the forked session reads it.
@@ -107,29 +103,10 @@ fn side(question: &str) -> String {
     format!("(A side question while you work. Answer it briefly from what you know of this conversation; don't start any work.)\n\n{question}")
 }
 
-/// Hand the running Claude Code its prompt on its stdin and wait for it, never longer than TIMEOUT_SECS.
-fn asked(child: std::process::Child, prompt: &str) -> Result<std::process::Output, String> {
-    asked_for(child, prompt, TIMEOUT_SECS)
-}
-
-/// `asked`, waiting up to `secs`.
-fn asked_for(mut child: std::process::Child, prompt: &str, secs: u64) -> Result<std::process::Output, String> {
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(prompt.as_bytes());
-    }
-    // Never hang on it.
-    let pid = child.id();
-    let done = Arc::new(Mutex::new(false));
-    let watch = done.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_secs(secs));
-        if !*crate::locking::lock(&watch, "btw: asked") {
-            let _ = Command::new("/bin/kill").arg(pid.to_string()).status();
-        }
-    });
-    let out = child.wait_with_output().map_err(|e| e.to_string());
-    *crate::locking::lock(&done, "btw: asked") = true;
-    out
+/// Run Claude Code (`c`) with `prompt` as its input and wait for it, ended after `secs`: what it wrote. Through
+/// files, never pipes (cue_host::child::run_fed): over a pipe it never saw the prompt end, nor Cue the answer.
+fn asked_for(c: &mut Command, prompt: &str, secs: u64) -> std::io::Result<std::process::Output> {
+    cue_host::child::run_fed(c, prompt.as_bytes(), std::time::Duration::from_secs(secs)).map(|fed| fed.output)
 }
 
 /// What it said: the answer and its cost, or why there isn't one.

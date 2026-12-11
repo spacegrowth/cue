@@ -13,8 +13,8 @@ pub fn ask_reviewer(cwd: &std::path::Path, model: Option<&str>, prompt: &str) ->
         r#"exec claude -p --no-session-persistence --tools "Read,Grep,Glob" --settings '{{"disableAllHooks":true}}' --system-prompt "You review a change another agent made, with fresh eyes. You never edit files. Answer with only JSON." --output-format json{model}"#
     );
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-    let child = cue_host::child::spawn_piped(Command::new(shell).args(["-lic", &line]).current_dir(cwd)).map_err(|e| format!("couldn't start Claude Code: {e}"))?;
-    reply_full(&asked_for(child, prompt, REVIEW_SECS)?)
+    let out = asked_for(Command::new(shell).args(["-lic", &line]).current_dir(cwd), prompt, REVIEW_SECS).map_err(|e| format!("couldn't start Claude Code: {e}"))?;
+    reply_full(&out)
 }
 
 /// The longest a loop's reviewer may take.

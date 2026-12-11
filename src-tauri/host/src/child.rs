@@ -347,6 +347,61 @@ pub fn spawn_piped(c: &mut std::process::Command) -> std::io::Result<std::proces
     Ok(child)
 }
 
+/// Run `c` once with `input` as all it reads, and give back what it wrote (stdout, stderr), its status, and whether
+/// it was ended for taking longer than `limit`. For a one-shot `claude -p`. No pipes: its input, output and error
+/// output are files, opened closed-on-exec with their names removed at once. A `pipe` FIFO's end isn't seen by a
+/// reader that polls (macOS): Claude Code read the question and waited for more, and Rust's `wait_with_output` never
+/// returned after the child had answered and gone, so a side question "thought" forever.
+pub fn run_fed(c: &mut std::process::Command, input: &[u8], limit: std::time::Duration) -> std::io::Result<Fed> {
+    use std::io::Seek;
+    use std::process::Stdio;
+    let mut stdin = scratch_file()?;
+    stdin.write_all(input)?;
+    stdin.rewind()?;
+    let (mut out, mut err) = (scratch_file()?, scratch_file()?);
+    c.stdin(Stdio::from(stdin)).stdout(Stdio::from(out.try_clone()?)).stderr(Stdio::from(err.try_clone()?));
+    let spawned = c.spawn();
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut child = spawned?;
+    let start = std::time::Instant::now();
+    let mut timed_out = false;
+    let status = loop {
+        if let Some(s) = child.try_wait()? {
+            break s;
+        }
+        if !timed_out && start.elapsed() >= limit {
+            timed_out = true;
+            let _ = child.kill();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let read = |f: &mut File| -> std::io::Result<Vec<u8>> {
+        let mut b = Vec::new();
+        f.rewind()?;
+        f.read_to_end(&mut b)?;
+        Ok(b)
+    };
+    Ok(Fed { output: std::process::Output { status, stdout: read(&mut out)?, stderr: read(&mut err)? }, timed_out })
+}
+
+/// What `run_fed` gives back.
+pub struct Fed {
+    pub output: std::process::Output,
+    /// Ended for taking longer than its limit.
+    pub timed_out: bool,
+}
+
+/// A new empty file in the temp folder, read and write, closed on exec, its name already removed.
+fn scratch_file() -> std::io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let path = std::env::temp_dir().join(format!("cue-fed-{}-{}-{stamp}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+    let file = std::fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).custom_flags(libc::O_CLOEXEC).open(&path)?;
+    let _ = std::fs::remove_file(&path);
+    Ok(file)
+}
+
 /// Where `program` is: as given when it has a `/` (a relative one taken from `cwd`), else the first executable of
 /// that name on the child's own PATH (or ours when it has none), as Command looks it up.
 #[cfg(target_os = "macos")]
@@ -599,6 +654,33 @@ mod input_tests {
         .unwrap();
         assert_eq!(done_from.recv_timeout(Duration::from_secs(2)).ok(), Some(true), "a 40 KB line didn't fit in the input of a child not reading yet");
         child.close();
+    }
+
+    /// A one-shot child reads its whole input from a plain file, not a FIFO (Claude Code never saw a FIFO's end and
+    /// waited for more), and what it wrote comes back as soon as it's gone: nothing waits for a pipe's end.
+    #[test]
+    fn a_fed_child_reads_its_input_to_the_end_and_its_output_comes_back_at_once() {
+        let mut c = std::process::Command::new("/bin/sh");
+        // A grandchild keeping the output open must not hold the answer back.
+        c.args(["-c", "if test -f /dev/stdin; then cat; else echo not-a-file; fi; echo oops >&2; sleep 30 &"]);
+        let start = std::time::Instant::now();
+        let fed = run_fed(&mut c, "the question\nin two lines".as_bytes(), Duration::from_secs(20)).unwrap();
+        assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
+        assert!(!fed.timed_out && fed.output.status.success());
+        assert_eq!(String::from_utf8_lossy(&fed.output.stdout), "the question\nin two lines");
+        assert_eq!(String::from_utf8_lossy(&fed.output.stderr), "oops\n");
+    }
+
+    /// One that takes too long is ended at its limit, and what it wrote so far still comes back.
+    #[test]
+    fn a_fed_child_past_its_limit_is_ended() {
+        let mut c = std::process::Command::new("/bin/sh");
+        c.args(["-c", "echo started; exec sleep 30"]);
+        let start = std::time::Instant::now();
+        let fed = run_fed(&mut c, b"", Duration::from_millis(500)).unwrap();
+        assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
+        assert!(fed.timed_out && !fed.output.status.success());
+        assert_eq!(String::from_utf8_lossy(&fed.output.stdout), "started\n");
     }
 
     /// A line taken at once is done with no slow word.

@@ -17,10 +17,10 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 |---|---|
 | `#[tauri::command]` | 220 (3 sync) |
 | Lock declarations (static or field) | 152 |
-| Lock acquisitions | 376 |
+| Lock acquisitions | 374 |
 | Lock-graph edges | 73 |
-| Spawn sites | 105 |
-| External calls: fs / db / process / notify / login / socket | 736 / 524 / 86 / 4 / 1 / 5 |
+| Spawn sites | 104 |
+| External calls: fs / db / process / notify / login / socket | 736 / 524 / 85 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -411,7 +411,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `voice/talk.rs::LAUNCH` | `Mutex<Option<Launch>>` | "talk launch" (2 sites) |
 | `voice/talk/colors.rs::OWN` | `std::sync::Mutex<(f64,f64)>` | "talk own hue" (2 sites) |
 
-Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "btw: asked" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (15 sites), "warm check folders" (2 sites), "watchers" (2 sites).
+Lock names not matched to a declaration: "FOUND" (4 sites), "agent checks passed" (2 sites), "caches" (5 sites), "command list reader" (2 sites), "copies" (7 sites), "desk skills plugin" (2 sites), "desk: found after-landing steps" (2 sites), "desk: lands undos" (7 sites), "desk: new Desk hellos" (2 sites), "disk ok" (1 sites), "ended sessions read for their edits" (2 sites), "full run items" (2 sites), "hosts: a session's queue" (2 sites), "hosts: older hosts" (8 sites), "hosts: sessions" (8 sites), "leads sweeping for Away" (4 sites), "logs read for their edits" (4 sites), "machine hosts placed" (2 sites), "machine tails" (6 sites), "machine tails: expect" (3 sites), "music: Listen's holds" (1 sites), "open_terms" (8 sites), "remote poll schedule" (2 sites), "shell line: done" (2 sites), "shell line: timed out" (2 sites), "typing gate" (15 sites), "warm check folders" (2 sites), "watchers" (2 sites).
 
 ## Lock graph
 
@@ -504,7 +504,6 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 | In | Spawn | Times |
 |---|---|---|
-| `btw.rs::asked_for` | thread::spawn | 1 |
 | `chaos/db.rs::start` | Builder::spawn | 1 |
 | `chaos/ssh.rs::start` | Builder::spawn | 1 |
 | `commands.rs::for_folder` | thread::spawn | 1 |
@@ -1717,11 +1716,10 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (86)
+### process (85)
 
 | In | Call | Times |
 |---|---|---|
-| `btw.rs::asked_for` | /bin/kill | 1 |
 | `btw.rs::run_full` | (program computed) | 1 |
 | `btw_loops.rs::ask_reviewer` | (program computed) | 1 |
 | `chaos/ssh.rs::end_ssh_children` | /bin/ps | 1 |
