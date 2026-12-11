@@ -1,0 +1,27 @@
+/* Needs you (#1625, desk/needs_you.js): a strip fixed just above the lead chat's box, outside the scrolling chat. A
+   panel-2 card with a quiet head and a count, then a row per thing that waits on you, a hairline between rows, each
+   with its own buttons. No coloured edge; gone (no space) when nothing waits. */
+.ny { flex: none; display: flex; flex-direction: column; margin: 0 20px 8px; padding: 6px 12px 2px; background: var(--panel-2); border-radius: var(--radius-card); max-height: max(140px, 100vh - 440px); overflow-y: auto; }
+/* (Its cap is the old ask card's, 100vh - 340px, less the box under it, which that card held inside.) In a short
+   window it's capped lower and scrolls, so the chat over it keeps what room there is; and the column over it clips
+   rather than letting the line under the tabs and the chat run over each other. */
+@media (max-height: 700px) { .dk-pgf > .ny { max-height: 120px; } }
+.dk-pg[data-desk-page="dispatcher"] > .dk-pgm { overflow: hidden; }
+/* Its head stays in sight as the rows scroll under it. */
+.ny-h { position: sticky; top: -6px; z-index: 1; background: var(--panel-2); display: flex; align-items: center; gap: 6px; padding: 2px 0 6px; font-size: var(--type-small); line-height: 16px; font-weight: 600; color: var(--muted); }
+.ny-n { font-size: var(--type-label); font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--line); border-radius: var(--radius-pill); padding: 0 7px; }
+.ny-r { border-top: 1px solid var(--line); padding: 7px 0; }
+.ny-item { display: flex; align-items: center; gap: 8px; }
+.ny-t { flex: 1; min-width: 0; margin: 0; font-size: var(--type-body); color: var(--ink); overflow-wrap: anywhere; }
+.ny-t .dk-inum { margin-right: 2px; }
+.ny-b { flex: none; display: flex; gap: 6px; }
+/* A short window: the box under the strip gives it room, as the held box under an ask did (desk-lead.css): no quick
+   phrases, two lines at most. */
+@media (max-height: 760px) {
+  .dk-pgf:has(> .ny) > .foot .quick { display: none; }
+  .dk-pgf:has(> .ny) > .foot textarea { max-height: calc(2lh + 10px); }
+}
+/* The lead's ask: its own card (askFoot), drawn flat in its row: no second card around it, no padding of the old foot. */
+.ny .ny-ask.dk-ask { max-height: none; overflow: visible; padding: 7px 0; }
+.ny .ny-ask .act-card { background: transparent; border: 0; border-radius: 0; padding: 0; overflow: visible; }
+.ny .ny-ask .act-card .opt { background: var(--panel); }

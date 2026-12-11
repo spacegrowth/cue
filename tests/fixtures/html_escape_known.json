@@ -1328,7 +1328,6 @@
  "ui/desk/thread.js t": 1,
  "ui/desk/thread.js when": 3,
  "ui/desk/view.js act": 1,
- "ui/desk/view.js askFoot(ask, ask.session_id, ask.harness || \"claude\", deskBoxKey({ project: d.project }))": 1,
  "ui/desk/view.js askFoot(f.it, f.it.session_id, f.it.harness || \"claude\", `fold:${f.id}`)": 1,
  "ui/desk/view.js askFoot(it, it.session_id, it.harness || \"claude\", deskBoxKey({ project: d.project, item: i.id }))": 1,
  "ui/desk/view.js body": 1,

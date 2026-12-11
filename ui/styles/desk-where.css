@@ -1,0 +1,12 @@
+/* Where things are (#1625, desk/where_line.js): one quiet line under the Desk lead's chat header, in muted meta text
+   with the first item's title in ink, a hairline under it, a small ring in the working colour while something is at
+   work (muted when nothing is). One line: what doesn't fit ends in an ellipsis. */
+.dk-wl { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px var(--pane-pad); border-bottom: 1px solid var(--line);
+  font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; }
+.dk-wl-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-wl-t b { color: var(--ink); font-weight: 600; }
+.dk-wl-ring { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--line); box-sizing: content-box; }
+.dk-wl.on .dk-wl-ring { border-color: var(--work); }
+/* A short window has no room for it and the chat both: the chat keeps it (the strip over the chat still counts what
+   waits). */
+@media (max-height: 700px) { .dk-wl { display: none; } }

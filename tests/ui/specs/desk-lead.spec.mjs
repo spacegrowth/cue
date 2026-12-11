@@ -259,20 +259,20 @@ test("an item's message that didn't go has no Edit, only Send again; the lead's 
   await expect(page.locator(".dk-chat .msg-failed", { hasText: "The More menu is cut off" })).toHaveCount(1);
 });
 
-test("the lead's own ASK stands in the box's place: its choices, Type answer…; answered, the box is back", async ({ page, cue }) => {
+// #1625: the ask is a row of Needs you over the box (it stood in the box's place before); the box stays under it.
+test("the lead's own ASK is a row of Needs you over the box: its choices, Type answer…; answered, its row goes", async ({ page, cue }) => {
   await cue.open("desk");
   await openDesk(page);
-  // Typed to the lead before it asked: kept, and shown held under its card.
+  // Typed to the lead before it asked: kept in the box, which stays under the strip.
   await page.locator(".dk-right .foot:not(.held) .composer textarea").fill("And the footer too");
   await cue.change((st) => {
     st.sessions.find((s) => s.session_id === "lead").state = "deciding";
     st.items.push({ ...st.items[0], id: "n-lead-ask", agent_id: "", agent_name: "", desk: true, hosted: false,
       tool_input: { questions: [{ question: "Add a rename right on the Desk's line?", header: "Desk", multiSelect: false, options: [{ label: "Yes, add it there", description: "" }, { label: "No, the chat's is enough", description: "" }] }] } });
   });
-  const ask = page.locator(".dk-right .dk-ask");
+  const ask = page.locator(".dk-right [data-needs-you] .dk-ask");
   await expect(ask).toContainText("Add a rename right on the Desk's line?");
-  await expect(page.locator(".dk-right :is(.dk-box, .foot:not(.held) .composer)")).toHaveCount(0);
-  await expect(ask.locator(".foot.held textarea")).toHaveValue("And the footer too");
+  await expect(page.locator(".dk-right .foot:not(.held) .composer textarea")).toHaveValue("And the footer too");
   // Your own words: Type answer… opens a box for them.
   await ask.locator('[data-act="redirect"]').click();
   await expect(ask.locator('textarea[data-text="n-lead-ask"]')).toBeVisible();

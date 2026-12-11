@@ -97,6 +97,8 @@ fn a_turn_a_plain_notice_started_neither_closes_on_your_word_nor_shows_its_ask_w
     ends(&w, &l, &format!("Checking.\nSHOW: #{id}"));
     takes_cues_answer(&w, &l, &format!("#{id} in full, as you asked"));
     assert_eq!(says(&w, &l, &format!("Yes: #{id} waits for your check.")), json!("you"));
+    // Past the 5 minutes after your message in which you count as here (#1625): you're away when the notice comes.
+    w.advance(6 * 60_000);
     w.hub().desk_add(&project, "feature", "Dark sidebar", "it's dark", None).unwrap();
     w.advance(1000);
     w.settle();

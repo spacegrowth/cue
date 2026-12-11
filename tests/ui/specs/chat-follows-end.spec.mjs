@@ -50,7 +50,7 @@ for (const [w, h] of [[1440, 900], [900, 600]]) {
         await expect(chat).toContainText("Here's where it stands.");
         await grewFrom(chat, await grow(chat, 300));
         await expect.poll(() => atEnd(chat)).toBe(true);
-        // The lead asks: its card takes the box's place under the chat. The chat's end stays in view above it, and the
+        // The lead asks: its card is a row of Needs you over the box, under the chat (#1625). The chat's end stays in view above it, and the
         // card isn't cut off, its every choice on screen, even when the card grows after it's drawn.
         await cue.change((st) => {
           st.sessions.find((s) => s.session_id === "lead").state = "deciding";
@@ -67,7 +67,8 @@ for (const [w, h] of [[1440, 900], [900, 600]]) {
         expect(await card.locator(".act-card").evaluate((el) => el.scrollTop)).toBe(0);
         const shown = w >= 1440 ? ["One row", "Two rows", "Stacked", "Hidden", "Decline"] : ["One row"];
         for (const label of shown) await expect(card.getByText(label, { exact: true })).toBeInViewport({ ratio: 1 });
-        await expect(card.locator(".foot.held textarea")).toBeInViewport({ ratio: 1 });
+        // #1625: the card is a row of Needs you, and the box stays under it (no box held inside the card).
+        await expect(page.locator(".dk-right .dk-pgf > .foot:not(.held) textarea")).toBeInViewport({ ratio: 1 });
       });
 
       test("scrolled up in the lead's chat, what comes in doesn't move you", async ({ page, cue }) => {

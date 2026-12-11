@@ -219,9 +219,11 @@ test("the lead's card of two questions: words typed on question 2 answer questio
   expect((await decisionOf(cue, "n-lq")).answers).toEqual({ [Q3[0].question]: "Keep it", [Q3[2].question]: "none yet" });
 });
 
-test("the lead's card: its own chat box gives way to the card; nothing answers it but you", async ({ cue, page }) => {
+// #1625: the card is a row of Needs you over the box (the box used to give way to it); the box stays under it.
+test("the lead's card: a row of Needs you, its chat box under it; nothing answers it but you", async ({ cue, page }) => {
   await leadAsk(cue, page, [Q3[0]]);
-  await expect(page.locator(".dk-right :is(.dk-box, .foot:not(.held) .composer)")).toHaveCount(0);
+  await expect(page.locator(".dk-right [data-needs-you] .dk-ask")).toHaveCount(1);
+  await expect(page.locator(".dk-right .dk-pgf > .foot:not(.held) .composer")).toHaveCount(1);
   expect(await cue.calls("respond")).toEqual([]);
 });
 

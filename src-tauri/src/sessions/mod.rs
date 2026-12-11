@@ -98,6 +98,10 @@ pub struct Session {
     pub segments: Vec<Segment>,
     /// The last few exchanges (how many: Settings → Context).
     pub thread: Vec<Exchange>,
+    /// When the newest message of yours that `thread` has let go was written (#1625): the thread keeps only its last
+    /// few exchanges, and Cue's notices soon push yours out, but "you wrote it a few minutes ago" still counts.
+    #[serde(skip)]
+    pub yours_dropped_ms: u64,
     /// A hosted session whose turn ended because Cue quit (restarted, reinstalled) mid-turn: "stopped", but not by
     /// you, and the chat says so. Cleared by its next state.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

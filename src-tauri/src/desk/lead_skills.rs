@@ -128,6 +128,15 @@ mod tests {
         assert!(core.contains("Queued, Started and \"No question waits\" answers carry nothing on"));
     }
 
+    /// The lead chat's "Needs you" strip and its line under the header (#1625) already say what waits and where things
+    /// are, so the core tells the lead not to say it again (how short its answers are is #1626's rule, below).
+    #[test]
+    fn the_lead_is_told_what_its_chat_page_already_shows() {
+        let core = crate::desk::LEAD_SKILL;
+        assert!(core.contains("the \"Needs you\" strip above where they type") && core.contains("never ask the same thing again while it's open"));
+        assert!(core.contains("the line under the header shows what is at work"));
+    }
+
     /// Answers to you have a hard shape (#1626, docs/reviews/desk-lead-chat-plan.md step 4): the answer first, at most
     /// three more lines, no headings or bold lists, detail on the item. The old softer "a line or two" is gone.
     #[test]

@@ -109,7 +109,8 @@ impl Sessions {
         let at_ms = now_ms().max(not_before).max(s.thread.last().map_or(0, |l| l.at_ms + 1));
         s.thread.push(Exchange { role: role.into(), text, at_ms, images: images.to_vec(), from: String::new(), from_sid: String::new(), unsent: false, pending: false, no_wake: false, joined: false, delivery: vec![], voice: false, decision: false, status_ask: None, written_ms: 0, cue: false, kind: String::new(), cue_parts: vec![], ..Default::default() });
         let excess = s.thread.len().saturating_sub(keep);
-        s.thread.drain(..excess);
+        let dropped = s.thread.drain(..excess).filter(|e| e.role == "you" && !e.cue && !e.decision && !e.pending && !e.unsent).map(|e| e.at_ms).max();
+        s.yours_dropped_ms = s.yours_dropped_ms.max(dropped.unwrap_or(0));
     }
 
     /// Cue's own copy of a message it just sent (at `since`). The agent reports what it got (Claude Code's

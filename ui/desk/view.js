@@ -53,7 +53,7 @@ function deskBoxItem(d, o, lead, ph) {
 /** The box at the foot: to the Desk's lead (about the open item, named, when one is), or to an open holder (about its
  *  crew member, when one is). None without a live lead; a holder whose session has ended has none either. `o` what's
  *  open (null: the lead's own box, as B2's chat card always shows it, desk/b2.js). */
-function deskBox(d, o = deskOpen) {
+function deskBox(d, o = deskOpen, answerFirst = false) {
   // A closed Desk is only looked through (#1144): no box to anyone on it.
   if (d.closed) return "";
   const lead = deskLeadName(d);
@@ -82,9 +82,10 @@ function deskBox(d, o = deskOpen) {
   if (deskLeadBoxTo(to)) {
     const s = deskLeadSession(d), busy = s?.state === "working";
     // Handing off to a new lead (#841, desk/earlier.js): the box held, saying so, till the new lead is ready.
-    const h = deskHanding(d), held = !!h && !h.over;
+    // The lead's own question open in Needs you (#1625, `answerFirst`): held too, till it's answered.
+    const h = deskHanding(d), handing = !!h && !h.over, held = handing || answerFirst;
     // Its empty text as every chat's (box/send.js boxPlaceholder): "Reply…".
-    const say = held ? "Handing off to a new lead…" : boxPlaceholder();
+    const say = handing ? "Handing off to a new lead…" : answerFirst ? "Answer first: its question is just above" : boxPlaceholder();
     return `${listenLine(s?.session_id)}<div class="foot">${chatSendBox({ key, send: "lead", placeholder: say, label: busy ? "Queue" : "Send", held })}</div>`;
   }
   // Pictures pasted, dropped or added, and the mic, as in a session's chat box (app/inputs.js, chat/compose.js); its
@@ -220,6 +221,10 @@ function deskRightChat(d, taskApprovals) {
   // Agents and Scripts (its own session's background work, as the Board's tabs list it), Away.
   const tabs = chatTabs(CHAT_TAB_LEAD, [{ id: "lead", as: "chat", page: () => (ended ? deskEndedLine(d) : deskChat(d)) }, "decisions", { id: "moves", as: "activity", page: () => deskMoves(d) }, chatTabDeskPane("agents"), chatTabDeskPane("scripts"), "away"], { d, sid: deskLead(d)?.sid || "" }, { look: "lead" });
   const main = tabs.page();
+  // Items' groups, worked out once for the line, Needs you and the strip's waits.
+  const groups = deskGroups(d.project, taskApprovals);
+  // Where things are (#1625, desk/where_line.js): one quiet line under the header, over its chat only.
+  const whereHtml = deskTab === "lead" && !ended && !d.closed ? deskWlHtml(groups) : "";
   // One page (#200): the Desk's name for back (it's where you are), "Dispatcher · " and its lead's name; its chat and
   // Decisions at the left, the box (or the lead's ask) under them; in the panel its state and Activity (the columns
   // either side show what waits and who works).
@@ -229,10 +234,19 @@ function deskRightChat(d, taskApprovals) {
   // Working's (#1444).
   const meta = ["The Desk lead", `${open} ${open === 1 ? "item" : "items"}`, atWork ? `${atWork} working` : "", deskTryWaitWords(d)].filter(Boolean).join(" · ");
   // What Items' WAITING ON YOU holds (questions, then what's ready to check), so the strip matches it.
-  const waits = (({ asks, check }) => deskWaitSorted([...asks, ...check]))(deskGroups(d.project, taskApprovals));
+  const waits = deskWaitSorted([...groups.asks, ...groups.check]);
   // Its agents and crew on the box, as every chat has them (agents.js boardAgents, #1285); not while Agents or Scripts lists them.
   const agentsOnBox = ls && deskTab === "lead" ? boardAgents(ls.session_id) : "";
-  const foot = d.closed ? (deskTab === "lead" ? deskClosedLine(d) : "") : ended || deskTab !== "lead" ? "" : agentsOnBox + (ask ? `<div class="dk-ask">${askFoot(ask, ask.session_id, ask.harness || "claude", deskBoxKey({ project: d.project }))}</div>` : deskBox(d, null));
+  // Needs you (#1625, desk/needs_you.js): the lead's open asks and the items that wait on you, a row each over the box;
+  // the box stays under it.
+  const lsid = deskLead(d)?.sid;
+  const leadAsks = lsid && !d.closed && !ended ? deskSessionRequests(lsid) : [];
+  const nyHtml = d.closed || ended || deskTab !== "lead" ? "" : deskNeedsYou(d, groups, leadAsks);
+  // While the lead asks you something the hub won't take a message over (hub/send.rs send_state: not a Desk ASK card,
+  // which takes your words, #651, nor a permission, which keeps them for the turn's end), the box is held, saying so:
+  // what you type stays in it till you've answered (chat/compose.js data-held).
+  const hold = leadAsks.some((a) => !a.desk && a.kind !== "permission");
+  const foot = d.closed ? (deskTab === "lead" ? deskClosedLine(d) : "") : ended || deskTab !== "lead" ? "" : agentsOnBox + nyHtml + deskBox(d, null, hold);
   // B2: with the panel hidden (Hide panel; it opens shown), Now and Waits on you are the strip over the chat (deskB2Strip).
   const strip = deskPanelHidden("dispatcher");
   // Activity at the panel's foot (#688): its last 3 rows, the rest a click away.
@@ -243,7 +257,7 @@ function deskRightChat(d, taskApprovals) {
   // ✎ by its name renames it, as a session's page does (#1495): while its session is live and the Desk open.
   const renSid = !d.closed && sessionOf(deskLead(d)?.sid) ? deskLead(d).sid : null;
   return `<div class="${card}">${deskPage({ page: "dispatcher", kind: "desk", activity, back: "", mark: "Dispatcher · ", title: esc(deskLeadName(d)), meta: chatMetaLine(deskLead(d)?.sid), side: esc(meta), ...deskLeadHeadState(d),
-    now: strip ? deskB2Strip(d, waits, working, ask, taskApprovals) : deskLeadNow(d, waits, working, ask), panel: "", acts, main: `${tabs.row}${main}`, foot, renSid, coverHtml: ls ? restartCoverOf(ls.session_id, deskLeadName(d)) : "" })}</div>`;
+    now: strip ? deskB2Strip(d, waits, working, ask, taskApprovals) : deskLeadNow(d, waits, working, ask), panel: "", acts, main: `${tabs.row}${whereHtml}${main}`, foot, renSid, coverHtml: ls ? restartCoverOf(ls.session_id, deskLeadName(d)) : "" })}</div>`;
 }
 /** What's at work for Desk `d`: [{ sid, name, on }], `on` the item each is on (list.js deskAtWork, #1444, so the strip,
  *  the header and Items' Working agree). Not a session whose turn is over with only its background work left: its row
@@ -263,7 +277,7 @@ function deskLeadNow(d, waits, working, ask = null) {
   const routing = word === "Working" && fresh.length === 1 ? fresh[0] : null;
   const held = d.items.filter((i) => i.holder && (deskMoving(i) || i.stopped || i.state === "queued" || i.state === "needs_resume" || i.state === "paused") && deskGroupKey(i.holder) !== lead.sid).length;
   const num = (i) => `${deskKindIcon(i)}<b class="dk-inum">#${esc(i.id)}</b>`;
-  const say = [ask ? "It asks you something: its question is under its chat." : "", routing ? `Routing ${num(routing)} to a session.` : "", waits.length === 1 ? `${num(waits[0])} waits on you.` : waits.length ? `${waits.length} items wait on you.` : "",
+  const say = [ask ? "It asks you something: its question is in Needs you, over the box." : "", routing ? `Routing ${num(routing)} to a session.` : "", waits.length === 1 ? `${num(waits[0])} waits on you.` : waits.length ? `${waits.length} items wait on you.` : "",
     resume ? `${resume} ${resume === 1 ? "item needs" : "items need"} to resume.` : "",
     paused ? `${paused} ${paused === 1 ? "item is" : "items are"} paused.` : "",
     held ? `${held} ${held === 1 ? "item is" : "items are"} with sessions.` : ""].filter(Boolean).join(" ") || "Nothing to route right now.";

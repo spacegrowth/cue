@@ -18,10 +18,13 @@ pub(crate) fn only_went_ahead(a: &str) -> bool {
 }
 
 /// You wrote lead `lsid` a message within `HERE_MS` of `now` (not a card's answer: one can be closed for you, as Away
-/// does with an open question).
+/// does with an open question; nor Cue's words). Its thread keeps only its last few exchanges, so a message of yours
+/// it has let go counts too (#1625: Cue's notices pushed it out while you were still typing).
 pub(crate) fn wrote_lately(st: &Store, lsid: &str, now: u64) -> bool {
     let Some(s) = st.sessions.get(lsid) else { return false };
-    s.thread.iter().rev().take(64).any(|e| e.role == "you" && !e.cue && !e.decision && !e.pending && !e.unsent && now.saturating_sub(e.at_ms) < HERE_MS && e.at_ms <= now + 60_000)
+    let kept = s.thread.iter().rev().filter(|e| e.role == "you" && !e.cue && !e.decision && !e.pending && !e.unsent).map(|e| e.at_ms).next();
+    let at = kept.unwrap_or(0).max(s.yours_dropped_ms);
+    at > 0 && now.saturating_sub(at) < HERE_MS && at <= now + 60_000
 }
 
 /// Lead `lsid` sent a note on item `id` in the reply it's on: when that reply serves requests of yours, its holder's

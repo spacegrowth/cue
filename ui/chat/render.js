@@ -825,7 +825,7 @@ function whereNow(it, s, steps = true) {
  *  any answer (the hook lost Cue mid-wait and asked anew: the later copy stands for it), and the newest one while its
  *  session's ask is up (`live`: asksUp), whose card under the chat is that ask. */
 function chatAsks(ex, live = new Set()) {
-  const asks = new Map(), answers = new Set(), decided = new Map(), hidden = new Set();
+  const asks = new Map(), answers = new Set(), decided = new Map(), hidden = new Set(), seen = new Set();
   // An answer that names its question (Cue's word of it to a lead, #1475) goes under the newest ask of those words
   // before it, wherever it is: two asks in one reply each get their own answer.
   const named = askLnNamed(ex), own = new Map();
@@ -851,8 +851,9 @@ function chatAsks(ex, live = new Set()) {
     while (k < ex.length && ex[k].role !== "you" && !(asks.has(k) && ex[k].text.trim() === ex[n].text.trim())) k++;
     if (k < ex.length && ex[k].role !== "you") hidden.add(n);
   }
-  const lastYou = ex.findLastIndex((e) => e.role === "you");
-  for (const [n, { answer }] of asks) if (!answer && n > lastYou && live.has(ex[n].text.trim())) hidden.add(n);
+  // An ask still up is drawn under the chat (askFoot; a Desk lead's in Needs you): its newest unanswered line here goes,
+  // even with a message of yours after it (#1625: a Desk ASK takes your words while it's open).
+  for (const [n, { answer }] of [...asks].reverse()) if (!answer && live.has(ex[n].text.trim()) && !seen.has(ex[n].text.trim())) { seen.add(ex[n].text.trim()); hidden.add(n); }
   return { asks, answers, decided, hidden };
 }
 /** The asks session `sid` has up now, as the hub words them in its thread (hub/asks.rs asked_line, history.rs summary):

@@ -379,6 +379,73 @@ fn while_away_the_leads_ask_goes_back_to_it_to_decide() {
     assert_eq!(asks(&d), 1);
 }
 
+/// Away on, the user writes the lead, it answers; `after_ms` later a new item's notice starts its turn, which ends with
+/// an ASK. (The lead's questions waiting on the user, whether Cue sent the ASK back.)
+fn ask_after_you_wrote(after_ms: u64) -> (usize, bool) {
+    let w = World::new();
+    let (_, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    w.hub().desk_away_set(&project, &json!({ "on": true, "budget": null, "rules": {} })).unwrap();
+    w.settle();
+    super::desk_unstick::you_write(&w, &project, &l, "How's the footer going?");
+    ends(&w, &l, "Not started yet.");
+    w.advance(after_ms);
+    w.hub().desk_add(&project, "feature", "Dark sidebar", "it's dark", None).unwrap();
+    w.advance(1000);
+    w.settle();
+    let told = sent_to(&w, &l).last().cloned().unwrap_or_default();
+    w.hosted_says(&l, HostedEvent::Taken { text: told });
+    w.settle();
+    ends(&w, &l, "ASK: Serif or sans for the footer? | choices: Serif / Sans");
+    let cards = w.snapshot().cards_of(&l).into_iter().filter(|c| c["kind"] == "question").count();
+    (cards, sent_to(&w, &l).iter().any(|t| t.contains("Cue didn't show them this ASK")))
+}
+
+/// #1625: the user isn't away while they wrote the lead in the last 5 minutes: an ASK from a turn a notice started
+/// 2 minutes after their message is a card for them.
+#[test]
+fn an_ask_two_minutes_after_you_wrote_the_lead_is_shown_while_away() {
+    assert_eq!(ask_after_you_wrote(2 * 60_000), (1, false));
+}
+
+/// #1625: 6 minutes after, the user is away again: the same ASK goes back to the lead to decide.
+#[test]
+fn an_ask_six_minutes_after_you_wrote_the_lead_goes_back_while_away() {
+    assert_eq!(ask_after_you_wrote(6 * 60_000), (0, true));
+}
+
+/// #1625: Cue's notices after the user's message push it out of the few exchanges a session's thread keeps; the user
+/// still wrote 2 minutes ago, so a notice-started ASK is still a card for them.
+#[test]
+fn an_ask_two_minutes_after_you_wrote_the_lead_is_shown_after_cues_notices() {
+    let w = World::new();
+    let (_, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    w.hub().desk_away_set(&project, &json!({ "on": true, "budget": null, "rules": {} })).unwrap();
+    w.settle();
+    super::desk_unstick::you_write(&w, &project, &l, "How's the footer going?");
+    ends(&w, &l, "Not started yet.");
+    let notice = |title: &str| {
+        w.hub().desk_add(&project, "feature", title, "it's there", None).unwrap();
+        w.advance(1000);
+        w.settle();
+        let told = sent_to(&w, &l).last().cloned().unwrap_or_default();
+        w.hosted_says(&l, HostedEvent::Taken { text: told });
+        w.settle();
+    };
+    for title in ["Dark sidebar", "Bigger logo", "Round badge", "Wider menu"] {
+        notice(title);
+        ends(&w, &l, "Noted.");
+    }
+    let thread = w.snapshot().session(&l)["thread"].as_array().cloned().unwrap_or_default();
+    assert!(!thread.iter().any(|e| e["text"].as_str().is_some_and(|t| t.contains("How's the footer going?"))), "pushed out of the kept thread: {thread:?}");
+    w.advance(2 * 60_000);
+    notice("Taller footer");
+    ends(&w, &l, "ASK: Serif or sans for the footer? | choices: Serif / Sans");
+    assert_eq!(w.snapshot().cards_of(&l).into_iter().filter(|c| c["kind"] == "question").count(), 1, "shown to the user");
+    assert!(!sent_to(&w, &l).iter().any(|t| t.contains("Cue didn't show them this ASK")), "not sent back");
+}
+
 #[test]
 fn a_lead_ask_about_an_item_closes_by_itself_once_the_item_is_done() {
     // #613: a question about an item that has since finished no longer needs you; "Before you go" never shows it.

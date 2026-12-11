@@ -1,0 +1,87 @@
+// The Desk lead chat's "Needs you" strip (#1625, option A of the lead-chat mocks): fixed just above the box, outside the
+// scrolling chat, a row for each thing that waits on you with its own buttons. The lead's open ask is there, not in the
+// chat; answered, its row goes; an item asking you has a row; with nothing waiting the strip isn't there at all.
+// Scenario needs-you.json: the Desk scenario with its open question as the lead's own ask, and item #d1 asking you a
+// question of its own.
+import { test, expect, openDesk } from "./cue.mjs";
+
+const Q = "Keep focus in the box, or move to the next item?";
+
+test("the lead's open ask is a row of the strip over the box, not in the chat; answered, its row goes", async ({ page, cue }) => {
+  await cue.open("needs-you");
+  await openDesk(page);
+  const strip = page.locator(".dk-right [data-needs-you]");
+  await expect(strip).toHaveCount(1);
+  await expect(strip.locator(".ny-h")).toHaveText(/Needs you\s*2/);
+  const ask = strip.locator('.ny-r[data-ny="n-focus-ask"]');
+  await expect(ask).toContainText(Q);
+  // Not in the chat, and the box is still there under the strip, outside the chat's scroll.
+  await expect(page.locator(".dk-right .dk-chat")).not.toContainText(Q);
+  const box = page.locator(".dk-right .dk-pgf textarea").last();
+  await expect(box).toBeVisible();
+  expect(await strip.evaluate((el) => !!el.closest(".dk-pgf") && !el.closest(".dk-chat"))).toBe(true);
+  const [sb, bb] = [await strip.boundingBox(), await box.boundingBox()];
+  expect(sb.y + sb.height).toBeLessThanOrEqual(bb.y);
+  // Answered with the ask card's own buttons.
+  await ask.locator(".qc-opt", { hasText: "Keep it in the box" }).click();
+  await ask.locator('[data-act="submit-answers"]').click();
+  await cue.called("respond", { id: "n-focus-ask" });
+  await expect(strip.locator('.ny-r[data-ny="n-focus-ask"]')).toHaveCount(0);
+  await expect(strip.locator(".ny-r")).toHaveCount(1);
+  await expect(strip.locator(".ny-h")).toHaveText(/Needs you\s*1/);
+});
+
+test("while the lead's own question waits, the box under the strip is held, saying so, and nothing goes", async ({ page, cue }) => {
+  await cue.open("needs-you");
+  await openDesk(page);
+  const box = page.locator(".dk-right .dk-pgf textarea").last();
+  await expect(box).toHaveAttribute("placeholder", /Answer first/);
+  const composer = page.locator(".dk-right .dk-pgf .composer").last();
+  await expect(composer).toHaveClass(/\bheld\b/);
+  await expect(composer).toHaveAttribute("inert", "");
+  expect((await cue.calls("respond")).length + (await cue.calls("desk_send")).length).toBe(0);
+  // Answered in the strip, the box is free again.
+  const ask = page.locator('.dk-right [data-needs-you] .ny-r[data-ny="n-focus-ask"]');
+  await ask.locator(".qc-opt", { hasText: "Keep it in the box" }).click();
+  await ask.locator('[data-act="submit-answers"]').click();
+  await cue.called("respond", { id: "n-focus-ask" });
+  await expect(page.locator(".dk-right .dk-pgf .composer").last()).not.toHaveClass(/\bheld\b/);
+});
+
+test("a Desk ASK card takes your words while it's open, and its question stays only in the strip after you write", async ({ page, cue }) => {
+  await cue.open("needs-you");
+  await cue.change((st) => {
+    st.items.find((i) => i.id === "n-focus-ask").desk = true;
+    const s = st.sessions.find((x) => x.session_id === "lead");
+    const at = st.items.find((i) => i.id === "n-focus-ask").created_ms + 1000;
+    s.thread.push({ role: "agent", text: "asked: Keep focus in the box, or move to the next item?", at_ms: at }, { role: "you", text: "And the footer too", at_ms: at + 1000 });
+  });
+  await openDesk(page);
+  await expect(page.locator(".dk-right .dk-chat")).toContainText("And the footer too");
+  await expect(page.locator(".dk-right .dk-chat")).not.toContainText(Q);
+  await expect(page.locator(".dk-right [data-needs-you]")).toContainText(Q);
+  const box = page.locator(".dk-right .dk-pgf textarea").last();
+  await expect(box).not.toHaveAttribute("placeholder", /Answer first/);
+});
+
+test("an item asking you has a row with its question, and Open takes you to it", async ({ page, cue }) => {
+  await cue.open("needs-you");
+  await openDesk(page);
+  const row = page.locator('.dk-right [data-needs-you] .ny-r[data-ny="d1"]');
+  await expect(row).toContainText("#d1");
+  await expect(row).toContainText("Keep the old group name, or use the new one?");
+  await row.locator('[data-desk-chk-item="d1"]').click();
+  await expect.poll(() => page.evaluate(() => deskOpen?.kind === "item" && deskOpen.id)).toBe("d1");
+});
+
+test("with nothing waiting on you the strip isn't there and takes no space", async ({ page, cue }) => {
+  await cue.open("needs-you");
+  await cue.change((st) => {
+    st.items = st.items.filter((i) => i.id !== "n-focus-ask");
+    const d = st.desk.projects.find((p) => p.project === "cue");
+    d.items.find((i) => i.id === "d1").state = "queued";
+  });
+  await openDesk(page);
+  await expect(page.locator(".dk-right .dk-pgf textarea").last()).toBeVisible();
+  await expect(page.locator("[data-needs-you]")).toHaveCount(0);
+});
