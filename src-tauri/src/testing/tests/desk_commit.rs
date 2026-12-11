@@ -16,8 +16,17 @@ pub(super) fn ends(w: &World, sid: &str, text: &str) {
     w.settle();
 }
 
+/// Item `title` of `project`'s Desk, as the window shows it. The Desk's list keeps a done item only through the local
+/// day it was done (desk_view): a test that runs across midnight (its clock starts at the wall's and moves on minutes)
+/// finds one it finished before then gone from the list (#1629), so a done item is then read from the Desk itself,
+/// shown the same way. One never filed, or open but not listed, still isn't found.
 pub(super) fn item(w: &World, project: &str, title: &str) -> Value {
-    desk(w, project)["items"].as_array().unwrap().iter().find(|i| i["title"] == title).cloned().unwrap_or_else(|| panic!("no item {title}"))
+    let d = desk(w, project);
+    if let Some(it) = d["items"].as_array().unwrap().iter().find(|i| i["title"] == title) {
+        return it.clone();
+    }
+    let done = w.hub().read(|st| st.desk.items.iter().find(|i| i.project == project && i.title == title && i.state == "done").map(|i| crate::desk::hub::core::view::with_pieces(st, i)));
+    done.map(|it| serde_json::to_value(it).unwrap()).unwrap_or_else(|| panic!("no item {title}: {d}"))
 }
 
 /// A repository, a session whose crew wrote a.txt and b.txt for an item now to check: (repo, project, item id).

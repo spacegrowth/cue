@@ -97,7 +97,23 @@ pub(super) fn lands(checked: &str, after: &str, first_on: &str, after_step: &str
 }
 
 pub(super) fn begin_with(first_on: &str, after_step: &str) -> Tried {
+    begin_on(World::new(), first_on, after_step)
+}
+
+/// `begin`, its clock moved on to eight minutes short of the next local midnight: its items are done before
+/// midnight and read after it, as in a run started late in the evening (#1629).
+pub(super) fn begin_late() -> Tried {
     let w = World::new();
+    let now = crate::clock::now_ms();
+    // Today's midnight plus a day and a half is tomorrow's noon: its own midnight is the next one, whatever the
+    // daylight saving.
+    let midnight = crate::hub::today::local_start(crate::hub::today::local_start(now, false) + 36 * 3_600_000, false);
+    w.clock().advance((midnight - 8 * 60_000).saturating_sub(now));
+    begin_on(w, "way", "[Deploy] echo a >> {after}")
+}
+
+/// `begin_with` on World `w`.
+fn begin_on(w: World, first_on: &str, after_step: &str) -> Tried {
     let home = w.home().to_path_buf();
     let (checked, after) = (home.join("checked").to_string_lossy().to_string(), home.join("after").to_string_lossy().to_string());
     let l = lands(&checked, &after, first_on, after_step);

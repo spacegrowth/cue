@@ -4,7 +4,7 @@
 //! desk_check_first.rs; Open preview with Try first is in desk_try_preview.rs.
 
 use super::desk::{desk, second, sent_to};
-use super::desk_check_first::{begin, lands, Tried};
+use super::desk_check_first::{begin, begin_late, lands, Tried};
 use super::desk_commit::{ends, item, routed_with};
 use super::desk_lands::set;
 use super::team::git;
@@ -119,7 +119,17 @@ fn beside_a_way_that_checks_once_finished_one_lands_and_the_other_still_waits_to
 /// Looks right on one lands only that one, then the other's lands on top, brought up and checked again.
 #[test]
 fn two_waiting_to_try_hold_their_copies_past_items_at_once_and_each_lands_on_its_own_looks_right() {
-    let t = begin();
+    two_hold_their_copies(begin());
+}
+
+/// 5, begun eight minutes before midnight (#1629): the first is done before it, the second after, and the Desk still
+/// has each, done, once the day turns.
+#[test]
+fn two_waiting_to_try_across_midnight_each_lands_on_its_own_looks_right() {
+    two_hold_their_copies(begin_late());
+}
+
+fn two_hold_their_copies(t: Tried) {
     let mut l = lands(&t.checked, &t.after, "way", "[Deploy] echo a >> {after}");
     l["at_once"] = json!(1);
     set(&t.w, &t.h, l);
