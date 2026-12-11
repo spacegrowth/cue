@@ -193,6 +193,10 @@ fn new_item_said(st: &mut Store, r: &mut Reading<'_>, (kind, title, see, done_wh
     }
     let (id, fresh) = item_said(st, project, kind, title, see, done_when, r.name, now, fx);
     r.answers.extend(reused_answer(st, r.lsid, &id, title, fresh, &mut r.items));
+    // Filed answering a message of yours (#1634): that message goes with it.
+    if fresh {
+        item_said::link_your_message(st, r.lsid, &id, now);
+    }
     if let Some(it) = st.desk.item_mut(&id).filter(|_| !checks.is_empty()) {
         one_cause::add_checks(it, &checks);
     }
@@ -706,6 +710,7 @@ fn split(st: &mut Store, project: &str, by: &By, id: &str, titles: &[String], no
         let mut n = new_item(st, project, &it.kind, t, "", &it.from, now);
         n.words = words.clone();
         n.images = it.images.clone();
+        n.filed_from = it.filed_from.clone();
         n.split_from = id.clone();
         ids.push(n.id.clone());
         fx.items.push(n.id.clone());

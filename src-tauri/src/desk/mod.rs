@@ -294,9 +294,7 @@ pub fn handed_words(it: &DeskItem, why: &str, rule: &str) -> String {
     if !it.done_when.trim().is_empty() {
         out.push_str(&format!("\nDone when: {}", it.done_when.trim()));
     }
-    if !it.images.is_empty() {
-        out.push_str(&format!("\nPictures with it (open each to see it): {}", pictures(it)));
-    }
+    out.push_str(&asked_words(it));
     // Built from your pick (#917): where it came from, always, so its chat opens with it (ui/desk/lead.js
     // deskFromPickChat), even when the lead filed it with its own why.
     let picked_line = !it.builds.is_empty() && !it.from_pick.is_empty() && !it.why.trim().starts_with("You picked option ");
@@ -443,6 +441,28 @@ fn backticked(text: &str) -> Vec<String> {
 /// An item's pictures, each path in backticks (the window shows a path written so as the picture).
 fn pictures(it: &DeskItem) -> String {
     it.images.iter().map(|p| format!("`{p}`")).collect::<Vec<_>>().join(" ")
+}
+
+/// The line over your message an item was filed from, in its brief (#1634; ui/desk/lead.js deskHandHtml reads it).
+pub const FILED_FROM: &str = "Filed from the owner's message:";
+
+/// What `it`'s brief says of what you asked (#1634): your message it was filed from, whole, each line quoted; then its
+/// pictures and the item's own, each once, on the line `as_sent` takes off to send them as pictures, not only as paths.
+fn asked_words(it: &DeskItem) -> String {
+    let mut out = String::new();
+    if let Some(m) = it.filed_from.as_ref().filter(|m| !m.text.trim().is_empty()) {
+        out.push_str(&format!("\n{FILED_FROM}\n{}", m.text.trim().lines().map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n")));
+    }
+    let mut pics = it.images.clone();
+    for p in it.filed_from.iter().flat_map(|m| &m.images) {
+        if !pics.contains(p) {
+            pics.push(p.clone());
+        }
+    }
+    if !pics.is_empty() {
+        out.push_str(&format!("\n{SENT_PICTURES}{}", pics.iter().map(|p| format!("`{p}`")).collect::<Vec<_>>().join(" ")));
+    }
+    out
 }
 
 /// " (bug)" for an item's kind, "" for one with none yet.

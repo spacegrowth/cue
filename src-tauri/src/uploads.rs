@@ -50,6 +50,28 @@ pub fn save_kept(images: &[Upload]) -> Result<Vec<Saved>, String> {
     save_in(&d, images)
 }
 
+/// Pictures already saved (`save`, cleared after a week) kept as long as a Desk item is (#1634: your message's
+/// pictures, for the item filed from it): each linked into uploads/kept (a copy where it can't be linked), its path
+/// there; one that's already kept, or can't be kept, stays as it was.
+pub fn keep(paths: &[String]) -> Vec<String> {
+    let d = dir().join("kept");
+    if paths.is_empty() || crate::db::private_dir(&d).is_err() {
+        return paths.to_vec();
+    }
+    paths
+        .iter()
+        .map(|p| {
+            let from = std::path::Path::new(p);
+            let Some(name) = from.file_name().filter(|_| from.parent() != Some(d.as_path())) else { return p.clone() };
+            // Named apart from `save_kept`'s, so it's never another's; there already, it's this one (two items from
+            // one message share it).
+            let to = d.join(format!("msg-{}", name.to_string_lossy()));
+            let kept = to.exists() || std::fs::hard_link(from, &to).is_ok() || std::fs::copy(from, &to).is_ok();
+            if kept { to.to_string_lossy().to_string() } else { p.clone() }
+        })
+        .collect()
+}
+
 fn save_in(d: &std::path::Path, images: &[Upload]) -> Result<Vec<Saved>, String> {
     let stamp = now_ms();
     images

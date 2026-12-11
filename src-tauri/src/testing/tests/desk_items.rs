@@ -89,7 +89,9 @@ fn pictures_you_attach_are_kept_and_named_to_the_lead_and_to_whoever_takes_it() 
     w.advance(1000);
     assert!(sent_to(&w, &l).pop().unwrap().contains(&format!("New item #{}: Logo blurs | pictures: `{path}`", it.id)));
     ends(&w, &l, &format!("ROUTE: #{} -> cue-teams | kind: bug | why: it knows the header", it.id));
-    assert!(sent_to(&w, &h).last().unwrap().contains(&format!("\nPictures with it (open each to see it): `{path}`")));
+    // Sent as a picture (#1634): its line taken off, its path after the words, as a terminal is sent one.
+    let brief = sent_to(&w, &h).last().unwrap().clone();
+    assert!(!brief.contains("Pictures you attached:") && brief.contains(path.as_str()), "{brief}");
     // Not an image: nothing is added.
     let txt = crate::model::Upload { name: "notes.txt".into(), mime: "text/plain".into(), data: "aGk=".into() };
     assert!(w.hub().desk_add_with(&project, "", "Notes", "", "", None, &[txt]).is_err());

@@ -836,6 +836,7 @@ impl Hub {
                 done_when: was.done_when.clone(),
                 see: was.see.clone(),
                 images: was.images.clone(),
+                filed_from: was.filed_from.clone(),
                 from: if was.from.is_empty() { "you".into() } else { was.from.clone() },
                 created: if was.created == 0 { secs(now) } else { was.created },
                 updated: secs(now),

@@ -632,7 +632,8 @@ function deskHandHtml(e, meta) {
   const parts = {};
   let cur = null;
   for (const l of rest) {
-    const m = /^(You'll see|Done when|Pictures with it \(open each to see it\)|Why you): ?(.*)$/.exec(l);
+    // "Filed from the owner's message:" (#1634): your words, quoted; the chat shows them at its top (deskCItemFirstHtml).
+    const m = /^(You'll see|Done when|Pictures with it \(open each to see it\)|Filed from the owner's message|Why you): ?(.*)$/.exec(l);
     if (m) { cur = m[1] === "You'll see" ? "S" : m[1][0]; parts[cur] = m[2]; continue; }
     if (/^(Fixes and next steps for it stay in|If you put its designs on a canvas|If what you build opens in a browser|Say DONE: #)/.test(l)) { cur = null; continue; }
     if (cur) parts[cur] += `\n${l}`;
@@ -643,12 +644,15 @@ function deskHandHtml(e, meta) {
   const lead = d ? deskLeadName(d) : "";
   const num = deskKindIcon(kind || it?.kind) + esc(deskNum({ id, kind: kind || it?.kind }));
   const ref = d ? `<button class="mg-id" data-desk-hand="${esc(d.project)}" data-id="${esc(it?.id ?? id)}">${num}</button>` : `<span class="mg-id">${num}</span>`;
-  const pics = (parts.P || "").split(",").map((x) => x.trim()).filter(Boolean).length;
+  // Its pictures went as pictures (#1634): shown on it, opening full size; an older one named them by path, counted.
+  const shownHtml = thumbs(e.images);
+  const pics = shownHtml ? 0 : (parts.P || "").split(",").map((x) => x.trim()).filter(Boolean).length;
   // The family's card (#501): "web-lead HAND-OFF Bug #d5 for x", the title, You'll see, Why, the pictures counted.
   const card = deskMg({ kind: "hand", cue: !lead, who: esc(lead || "The Desk"), tag: "HAND-OFF", id: ref, to: mate ? esc(mate) : "",
     body: `<div class="mg-t whole dk-hand-t"><b>${esc(title)}</b></div>`
       + (parts.S?.trim() ? `<div class="mg-f">You'll see</div>${deskDoneWhenHtml(parts.S.trim())}` : "")
-      + (parts.W?.trim() ? `<div class="mg-f">Why</div><div class="mg-t whole dk-hand-w">${esc(parts.W.trim())}</div>` : ""),
+      + (parts.W?.trim() ? `<div class="mg-f">Why</div><div class="mg-t whole dk-hand-w">${esc(parts.W.trim())}</div>` : "")
+      + (shownHtml ? `<div class="dk-tpics">${shownHtml}</div>` : ""),
     foot: pics ? `<span class="mg-st dk-hand-p">${pics} picture${pics === 1 ? "" : "s"} with it</span>` : "" });
   return `<div class="mg-you mg-hand">${pre ? `<div class="mg-f dk-hand-pre">${esc(pre)}</div>` : ""}${card}`
     + `${/^<div /.test(meta || "") ? meta : `<div class="mg-f"><span class="mg-st">${meta ?? `Cue · ${ago(e.at_ms)} ago`}</span></div>`}</div>`;

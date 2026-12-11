@@ -14,6 +14,8 @@ mod runs;
 pub use runs::{FailedAgain, GoodRun};
 mod inbox_when;
 pub use inbox_when::InboxWhen;
+mod asked;
+pub use asked::Asked;
 
 pub use super::copies::{CopyOn, InRepo, ItemTree, KeptTree, OnMachine, RemoteWork, StartFull};
 
@@ -212,6 +214,9 @@ pub struct DeskItem {
     /// Pictures you attached as you added it: where Cue keeps them (uploads.rs `save_kept`), named to whoever takes it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,
+    /// Your message it was filed from, when the lead filed it answering you (#1634, model/asked.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filed_from: Option<Asked>,
     /// What its holder made, as it said DONE: the links and files that turn named (a page, a mock, a build), so the
     /// Desk can link to them (parse.rs `made_in`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

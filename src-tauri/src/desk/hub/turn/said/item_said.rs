@@ -20,6 +20,24 @@ pub(crate) fn item_said(st: &mut Store, project: &str, kind: &str, title: &str, 
     (id, true)
 }
 
+/// New item `id`, filed by lead `lsid` while its turn answered a message of yours (#1634): that message, your words
+/// and pictures, kept on it (`filed_from`), so its page and its holder's chat start with what you asked and its brief
+/// carries it. Nothing when the turn answers Cue's words, or the item has its message already.
+pub(crate) fn link_your_message(st: &mut Store, lsid: &str, id: &str, now: u64) {
+    if st.desk.item(id).is_none_or(|i| i.filed_from.is_some()) {
+        return;
+    }
+    let Some(words) = crate::desk::hub::stall::unstick::yours_answered(st, lsid) else { return };
+    let unstick = |text: &str| crate::desk::hub::stall::unstick::your_desk_words(st, lsid, text);
+    // The message in its chat (newest first) with those words: its pictures and when you sent it.
+    let entry = st.sessions.get(lsid).and_then(|s| s.thread.iter().rev().find(|e| e.role == "you" && !e.cue && unstick(&e.text).as_deref() == Some(words.as_str())));
+    let (images, at) = entry.map_or((vec![], now), |e| (e.images.clone(), e.at_ms));
+    let images = crate::uploads::keep(&images);
+    if let Some(it) = st.desk.item_mut(id) {
+        it.filed_from = Some(crate::desk::model::Asked { text: words, images, at });
+    }
+}
+
 /// What session `sid` is told of its ITEM line for `title` that came to item `id` (#1583): nothing when it filed it
 /// (`fresh`); "ITEM: <title> is #<id> already (<state>); nothing new filed" when the item was there already. Said
 /// once a turn, so a turn read again as it grows isn't answered for the item it filed itself; said twice in one

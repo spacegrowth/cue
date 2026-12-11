@@ -486,7 +486,7 @@ pub(crate) fn yours_answered(st: &Store, sid: &str) -> Option<String> {
 }
 
 /// Your words to lead `sid` from the Desk that `text` (a prompt, or your message in its thread) begins with.
-fn your_desk_words(st: &Store, sid: &str, text: &str) -> Option<String> {
+pub(crate) fn your_desk_words(st: &Store, sid: &str, text: &str) -> Option<String> {
     let words = text.split_once("</desk>").map_or(text, |(_, w)| w).trim();
     st.desk.run.yours.get(sid).and_then(|y| y.iter().rev().find(|m| !m.is_empty() && words.starts_with(m.as_str()))).cloned()
 }

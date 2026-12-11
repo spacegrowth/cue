@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 374 |
 | Lock-graph edges | 73 |
 | Spawn sites | 104 |
-| External calls: fs / db / process / notify / login / socket | 736 / 524 / 85 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 739 / 525 / 85 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -602,7 +602,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (736)
+### fs (739)
 
 | In | Call | Times |
 |---|---|---|
@@ -1223,6 +1223,9 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `terminal/speak.rs::helper` | Path::exists | 1 |
 | `uploads.rs::clipboard_image` | read | 1 |
 | `uploads.rs::clipboard_image` | remove_file | 2 |
+| `uploads.rs::keep` | Path::exists | 1 |
+| `uploads.rs::keep` | copy | 1 |
+| `uploads.rs::keep` | hard_link | 1 |
 | `uploads.rs::on_machine` | read | 1 |
 | `uploads.rs::prune` | Path::metadata | 1 |
 | `uploads.rs::prune` | read_dir | 1 |
@@ -1239,7 +1242,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (524)
+### db (525)
 
 | In | Call | Times |
 |---|---|---|
@@ -1712,6 +1715,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `self_watch.rs::log` | db::private_file | 1 |
 | `server/mod.rs::serve` | db::private_dir | 1 |
 | `startup/mod.rs::settle_folder_and_hooks` | db::rewrite_paths | 1 |
+| `uploads.rs::keep` | db::private_dir | 1 |
 | `uploads.rs::new_file` | db::private_file | 1 |
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |

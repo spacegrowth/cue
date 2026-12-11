@@ -172,6 +172,16 @@ function deskCItemAdded(i) {
   const at = i.created ? ` · ${esc(deskEarlierHm(i.created * 1000))}` : "";
   return `<div class="cv-you mg-you dkn-iadded" data-key="added:${esc(i.id)}"><div class="cv-you-text mg-text"><div class="dk-md">${deskMd(i.words || i.title)}</div>${see}</div>${pics ? `<div class="dk-tpics">${pics}</div>` : ""}<div class="mg-f"><span class="mg-st">Added it${at}</span></div></div>`;
 }
+/** What you asked, at the very top of item `i`'s chat (#1634): your message the lead filed it from (its `filed_from`:
+ *  your words as you wrote them, your pictures, opening full size), else what you added it with (deskCItemAdded); ""
+ *  for one a session filed with no message of yours. Above everything, however far back the chat goes. */
+function deskCItemFirstHtml(i) {
+  if (!i) return "";
+  const m = i.filed_from;
+  if (!m) return !i.from || i.from === "you" ? deskCItemAdded(i) : "";
+  const picsHtml = thumbs(m.images), textHtml = deskMd(m.text || ""), at = m.at ? deskEarlierHm(m.at) : "";
+  return `<div class="cv-you mg-you dkn-iadded dkn-iasked" data-key="asked:${esc(i.id)}"><div class="cv-you-text mg-text"><div class="dk-md">${textHtml}</div></div>${picsHtml ? `<div class="dk-tpics">${picsHtml}</div>` : ""}<div class="mg-f"><span class="mg-st">You asked${at ? ` · ${esc(at)}` : ""} · filed as ${esc(deskNum(i))}</span></div></div>`;
+}
 /** What you wrote in item `i`'s chat while nobody held it (#1260), kept on it for the session that takes it: your
  *  words with a waiting mark, which goes once that session has them (its chat shows them then). */
 function deskCItemWaitingHtml(i, d) {
@@ -202,11 +212,13 @@ function deskCItemNoSess(i, d, foot) {
   const chat = () => {
     const held = deskItemEarlierTop(i, null);
     // Sessions had it but Cue's logs of them hold nothing (read, and empty): what it was added with is still its start.
+    // Your message it was filed from is first always (#1634).
     const said = before.some((x) => { const l = deskItemHeldLog(x.sid); return !l || l.length; });
+    const firstHtml = i.filed_from ? deskCItemFirstHtml(i) : said ? "" : deskCItemAdded(i);
     // Notes on it from another Desk (#1123) and the lead's questions about it you answered (#1124), oldest first.
     const notes = deskItemNotes(d, i).concat(deskItemAsked(d, i)).sort((a, b) => (a.at || 0) - (b.at || 0)).map((n) => n.html).join("");
     const now = before.length ? `<div class="dk-quiet dkn-inow" data-key="inow">${esc(deskCHeadState(i) || "Paused")} · no session on it now</div>` : "";
-    return `<div class="dk-chat dkn-inosess" data-desk-chat="item:${esc(i.id)}">${said ? "" : deskCItemAdded(i)}${held}${notes}${now}${waitingHtml}${sent}</div>`;
+    return `<div class="dk-chat dkn-inosess" data-desk-chat="item:${esc(i.id)}">${firstHtml}${held}${notes}${now}${waitingHtml}${sent}</div>`;
   };
   // Its files, by name (no session to read what it changed from).
   const names = deskCFilesOn(i);
@@ -303,7 +315,9 @@ function deskCSessChat(sid, from, d, foot, itemHead = "", item = null) {
     const held = item ? deskItemEarlierTop(item, sid) : "", since = held ? deskItemOwnFrom(item, sid) : 0, ho = older.get(sid);
     const start = !!held && (!!ho?.done || !!ho?.tdone || olderPastSince(sid, since));
     const drawn = deskChatRows(s, { ...(lead ? { you: deskLeadNote } : { chat: item ? "item" : "session" }), ...(pending.length ? { pending } : {}), ...(notes.length ? { extra: notes } : {}), ...(start ? { noOlder: true } : {}), ...(since ? { since } : {}) });
-    const rows = held + ((s.thread || []).length ? drawn : notes.map((n) => n.html).join("") + drawn), where = !notYet || asks ? statusLine(null, s) : "";
+    // What you asked, above all of it (#1634): the item's, or, opened from the left, the item it's on.
+    const first = deskCItemFirstHtml(item || on);
+    const rows = first + held + ((s.thread || []).length ? drawn : notes.map((n) => n.html).join("") + drawn), where = !notYet || asks ? statusLine(null, s) : "";
     const empty = !rows && !where ? `<div class="dk-empty" data-key="empty">Nothing said yet.</div>` : "";
     // By the way's panel over the chat, as on the Board (its button is in the head above, #832); the status line under
     // it as on the Board too: a hand-off on its way, not just where it is. Its agents are on the box (below).

@@ -211,6 +211,18 @@ fn item_details(it: &DeskItem, out: &mut String) {
     if it.done_when.is_empty() && it.state != "done" {
         out.push_str(" | no done when yet");
     }
+    // The message of the owner's it was filed from (#1634), cut short: its holder has it whole, pictures too.
+    if let Some(m) = &it.filed_from {
+        let one = m.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let cut: String = one.chars().take(200).collect();
+        let more = if cut.len() < one.len() { "…" } else { "" };
+        let pics = match m.images.len() {
+            0 => String::new(),
+            1 => " (+1 picture)".into(),
+            n => format!(" (+{n} pictures)"),
+        };
+        out.push_str(&format!(" | filed from the owner's message: \"{cut}{more}\"{pics}"));
+    }
     if !it.files.is_empty() {
         // Its own files only (desk/hub/core/desk.rs), and a few of them: the rest as a count.
         let more = it.files.len().saturating_sub(5);
