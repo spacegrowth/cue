@@ -98,6 +98,8 @@ function dkNotice(s, e, n, page) {
 function dkNoticeReply(s, ex, n, page) {
   const e = ex[n];
   if (e?.role !== "agent") return null;
+  // Any other session's chat (a Desk session's, an item's, the Board's): only its replies to Cue's upkeep leave (#1644).
+  if (page?.you !== deskLeadNote) return dkChoreReply(s, ex, n);
   // The lead's, stamped by the hub as it was noted (#1439): who it answers is known, never guessed. (A Desk session's
   // reply to Cue's hand-off is its work, and stays its chat's.)
   if (e.answers && page?.you === deskLeadNote) return dkStampedReply(s, ex, n, page);
@@ -132,6 +134,20 @@ function dkStampedReply(s, ex, n, page) {
   if (!turn.length) return null;
   if (turn.some((k) => dkFromDesk(s.session_id, ex[k]))) return null;
   if (page?.band && turn.some((k) => page.band(ex[k]))) return null;
+  return { turn, stays: false, only: true };
+}
+/** Cue's kinds that only keep a session's work on its item going (#1644): a "Done?" or carry-on nudge, a DONE or CHECK
+ *  line to write again, a Desk change, a hand-off note to write. Its hand-off, the lead's notes (your answers ride on
+ *  them), a route back to it, a question, crew requests and your answers are its work, not upkeep. */
+const DK_CHORES = new Set(["nudge", "followup", "desk", "handoff"]);
+/** dkNoticeReply for reply `n` of a session's chat that isn't a lead's (#1644, as #1624 did for the lead's): one the hub
+ *  stamped as answering only Cue (#1439), whose turn took only Cue's upkeep (DK_CHORES), is Activity's whole, under
+ *  the message it answers; any other reply stays the chat's. A loop's session never: its rounds come as nudges. */
+function dkChoreReply(s, ex, n) {
+  const e = ex[n];
+  if (e?.answers !== "cue" || (typeof lpLeads === "function" && lpLeads(s?.session_id))) return null;
+  const turn = chatTook(ex, n);
+  if (!turn || !turn.every((k) => DK_CHORES.has(chatCueKind(ex[k])))) return null;
   return { turn, stays: false, only: true };
 }
 /** Reply text `text` with the "TO YOU:" mark a lead once put on a line taken off (#1624: never drawn as text), its
@@ -260,9 +276,10 @@ function dkActivityRows(s) {
   if (d && typeof deskHandoffBand === "function") page.band = deskHandoffBand(d, s);
   // A lead's answers that left its chat (#816), by the notice they go under: its turn's last; every reply of that turn,
   // in order (#837). One the hub stamped as answering only Cue (#1439) is here whole, its lines for you in the chat too.
-  const lead = page.you === deskLeadNote, answered = new Map();
+  // Any other session's replies to Cue's upkeep alone (#1644, dkChoreReply) the same way.
+  const answered = new Map();
   // A review folded into Cue's request isn't an answer under it too (the chat skips it the same way, reviews.has).
-  if (lead) ex.forEach((e, n) => { const r = e.role === "agent" && !asks.has(n) && !reviews.has(n) && dkNoticeReply(s, ex, n, page); if (r && (!r.stays || r.only)) answered.set(r.turn.at(-1), [...(answered.get(r.turn.at(-1)) || []), e]); });
+  ex.forEach((e, n) => { const r = e.role === "agent" && !asks.has(n) && !reviews.has(n) && dkNoticeReply(s, ex, n, page); if (r && (!r.stays || r.only)) answered.set(r.turn.at(-1), [...(answered.get(r.turn.at(-1)) || []), e]); });
   ex.forEach((e, n) => {
     if (answers.has(n) || decided.has(n) || asks.has(n)) return;
     const answer = answered.get(n) || null, review = reviewAt.get(n) || null;
@@ -320,4 +337,24 @@ function deskOpenActivity() {
   deskOpen = null;
   deskTab = "moves";
   renderMain();
+}
+/** In a Desk chat, whether turn `t` of session `sid`'s steps left the chat with its messages (#914): what started it
+ *  (chat/who.js chatTurnOf; Cue's hand-off ask, a notice, a failed run) and every reply in it gone to Activity (`rows`,
+ *  the chat's message rows, dkRow). Its steps go too, or they'd sit in the chat with no words under them; a turn of
+ *  yours keeps its steps, whatever its reply does. `lead`: the Desk lead's chat. (Moved from chat/render.js, #1644.) */
+function dkTurnLeft(sid, ex, rows, t, lead) {
+  const turns = stepFeeds.get(sid)?.turns || [];
+  const start = t.items[0]?.at_ms ?? t.at_ms, next = turns[turns.indexOf(t) + 1]?.at_ms ?? Infinity;
+  const replies = ex.flatMap((e, n) => (e.role === "agent" && e.at_ms >= start && e.at_ms < next ? [n] : []));
+  // No reply yet: only the lead's chat knows its turn is Activity's from what started it (a Desk session at work on
+  // Cue's hand-off keeps its steps in view).
+  if (!replies.length && !lead) return false;
+  // Its turn by its first reply (the thread's copy of what started it can be stamped a moment after the step feed's);
+  // no reply yet, the newest messages. The lead's, paired as it takes them (chat/who.js chatLeadTurns, #1338): a
+  // reply's own turn, or what it takes next. A reply the hub stamped (#1439, any session's since #1644): what its turn
+  // took in, as stamped.
+  const first = replies[0] ?? ex.length;
+  const from = lead ? (replies.length ? chatTook(ex, first) || chatLeadTurns(ex).at.get(first)?.turn || [] : chatLeadTurns(ex).next) : (replies.length && chatTook(ex, first)) || chatTurnOf(ex, first);
+  const left = (n) => !rows[n] || dkRow(rows[n]);
+  return from.length > 0 && from.every(left) && replies.every(left);
 }

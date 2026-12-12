@@ -66,7 +66,9 @@ function bulletGroups(items) {
   }
   return groups;
 }
-function bulletsBlock(sid, turn, { live, open, all, key, bk, items, steps, first, fold, say, now: atWork = live, plain = false }) {
+/** `whole`: the turn is an agent's whole work (helpers.js agentBullets), always open, so no fold of the turn ever closes
+ *  it: past SHORT_STEPS, steps with no words between them still go under a bullet's "N steps ›", as a talking agent's do. */
+function bulletsBlock(sid, turn, { live, open, all, key, bk, items, steps, first, fold, say, now: atWork = live, plain = false, whole = false }) {
   const bad = steps.filter((x) => x.bad).length;
   const groups = bulletGroups(items);
   const many = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -83,7 +85,7 @@ function bulletsBlock(sid, turn, { live, open, all, key, bk, items, steps, first
   // The whole turn's, not this part's: a turn you wrote into is drawn in parts, all the same way.
   const lastStep = turn.items.findLastIndex((x) => x.t !== "say");
   const talked = turn.items.some((x, n) => x.t === "say" && n < lastStep);
-  if (!turn.more && (steps.length === 1 || !talked)) {
+  if (!turn.more && (steps.length === 1 || (!talked && !(whole && steps.length > SHORT_STEPS)))) {
     const top = steps.length > SHORT_STEPS ? head : "";
     if (top && !live && !open) return `<div class="stx bul" data-key="${esc(bk)}">${top}${fold}</div>`;
     // A run of steps is one list, keyed by its first step, so a step landing only adds its own row.
@@ -198,25 +200,6 @@ function withSteps(sid, s, ex, rows, extra = [], hides = null, say = null) {
   ex.forEach((e, n) => { while (b < blocks.length && blocks[b].at < e.at_ms) out.push(blocks[b++].html); out.push(rows[n]); });
   while (b < blocks.length) out.push(blocks[b++].html);
   return out;
-}
-/** In a Desk chat, whether turn `t` of session `sid`'s steps left the chat with its messages (#914): what started it
- *  (chat/who.js chatTurnOf; Cue's hand-off ask, a notice, a failed run) and every reply in it gone to Activity (`rows`,
- *  the chat's message rows, desk/runs.js dkRow). Its steps go too, or they'd sit in the chat with no words under them;
- *  a turn of yours keeps its steps, whatever its reply does. `lead`: the Desk lead's chat. */
-function dkTurnLeft(sid, ex, rows, t, lead) {
-  const turns = stepFeeds.get(sid)?.turns || [];
-  const start = t.items[0]?.at_ms ?? t.at_ms, next = turns[turns.indexOf(t) + 1]?.at_ms ?? Infinity;
-  const replies = ex.flatMap((e, n) => (e.role === "agent" && e.at_ms >= start && e.at_ms < next ? [n] : []));
-  // No reply yet: only the lead's chat knows its turn is Activity's from what started it (a Desk session at work on
-  // Cue's hand-off keeps its steps in view).
-  if (!replies.length && !lead) return false;
-  // Its turn by its first reply (the thread's copy of what started it can be stamped a moment after the step feed's);
-  // no reply yet, the newest messages.
-  // The lead's, paired as it takes them (chat/who.js chatLeadTurns, #1338): a reply's own turn, or what it takes next.
-  // A reply the hub stamped (#1439): what its turn took in, as stamped.
-  const from = lead ? (replies.length ? chatTook(ex, replies[0]) || chatLeadTurns(ex).at.get(replies[0])?.turn || [] : chatLeadTurns(ex).next) : chatTurnOf(ex, replies[0] ?? ex.length);
-  const left = (n) => !rows[n] || dkRow(rows[n]);
-  return from.length > 0 && from.every(left) && replies.every(left);
 }
 /** Agent: full-width prose, every reply whole, however long or old (#1467: no fold, no Show all). You: a compact
  *  tinted bubble on the right. Another session: a striped bubble saying which one (sent by its agent, or forwarded by you). */
@@ -531,7 +514,8 @@ function chatAgentHtml(c, e, n) {
   // The lead's answer to a turn of only Cue's notices (#816, #1370): in Activity under the notice, unless it says
   // something to you; then here, by itself. Cue's notices are Activity's alone, never words in the chat (#1199). One the
   // hub stamped as answering only Cue (#1439, `only`) is Activity's whole, none of it here (#1624).
-  const notice = page?.lines && typeof dkNoticeReply === "function" ? dkNoticeReply(s, ex, n, page) : null;
+  // Any other Desk-drawn chat (a session's, an item's, the Board's): its reply to Cue's upkeep alone, the same (#1644).
+  const notice = (page?.lines || page?.dkOut) && typeof dkNoticeReply === "function" ? dkNoticeReply(s, ex, n, page) : null;
   // A "TO YOU:" mark an old reply of the lead's has is no text of the chat's (#1624): its words only.
   const raw = split ? split.text : e.text;
   const said = withoutLogged(addOn.reply(sid, page?.lines && typeof dkNoToYou === "function" ? dkNoToYou(raw) : raw, e.at_ms), page), listen = sid && replyLong(said.text, page?.lines);
@@ -550,7 +534,7 @@ function chatAgentHtml(c, e, n) {
   const checkingHtml = lead ? dkCheckingWith(ex, n) : "";
   if (bare && e.answers === "you") return checkingHtml ? `<div data-at="${e.at_ms}">${checkingHtml}</div>` : `<div class="cv-rv" data-at="${e.at_ms}"><span class="cv-rv-w">${esc(dkCheckingWords(said.text))}</span></div>`;
   const about = lead ? dkAboutYours(ex, n) : "", goesOn = lead && !about && dkGoesOn(ex, n);
-  const out = bare || (talk && notice && !notice.stays);
+  const out = bare || (notice && !notice.stays && (talk || notice.only));
   const acts = `${listen ? listenBtn(key) : ""}${listen && paged ? readBtn(key) : ""}`;
   const aboutHtml = about ? `<div class="dk-about"><span class="dk-about-k">About your question</span> “${esc(about)}”</div>` : "";
   return `<div class="cv-agent mg-agent ${n === lastAgent ? "last" : ""}${goesOn ? " dk-goes-on" : ""}"${out ? " data-dkr" : ""}${page?.noActs ? "" : fwdMark(key, e.text, project, sid)} data-at="${e.at_ms}"><div class="mg-h">${mgAgentHead(harness, it?.machine || s?.machine, e.at_ms, chatLeadWho(page))}${n === lastAgent ? toldMeta(s) : ""}</div>

@@ -79,3 +79,28 @@ test("a crew member's chat shows its steps as bullets when Bullets with a clock 
   // Its answer (the brief its lead asked it is a .bg-view-reply too, at the chat's head, since #689).
   await expect(chat.locator('.bg-view-reply[data-key="reply"]')).toContainText("Done: the search field stays centred.");
 });
+
+// A crew member that says nothing between its steps (most teammates: tool after tool, then its answer) folds them too:
+// one bullet, "6 steps ›", not six rows. Its whole work is one always-open turn, so the short-turn rows (#1306) never
+// folded behind the turn's line as a session's older turns do.
+test("a crew member that never talks between steps still folds them under one bullet", async ({ page, cue }) => {
+  await cue.open("desk");
+  await cue.change((st) => { st.settings = { ...(st.settings || {}), steps: { ...(st.settings?.steps || {}), mode: "line", bullets: true } }; });
+  await openDesk(page);
+  await cue.override("session_steps", ({ sessionId }, now) => {
+    if (sessionId !== "lead") return { version: 0, turns: [] };
+    const step = (id, kind, verb, subject, m) => ({ t: "step", id, kind, verb, subject, mono: true, result: "", bad: false, done: true, at_ms: now - m * 60000 });
+    return { version: 7, turns: [], helpers: [{ id: "id-search", desc: "search-centre", kind: "general-purpose", model: "", teammate: true, name: "search-centre", step: "", started_ms: now - 9 * 60000, finished_ms: now - 60000, last_ms: now - 60000, tokens: 0, running: false, more: 0,
+      items: [step("s1", "search", "Searched", "crew", 8), step("s2", "read", "Read", "ui/header.js", 7), step("s3", "bash", "Ran", "grep -rn fold ui", 6), step("s4", "read", "Read", "ui/search.js", 5), step("s5", "search", "Searched", "bullets", 4), step("s6", "bash", "Ran", "git diff", 3),
+        { t: "say", text: "Done: the search field stays centred.", at_ms: now - 60000 }] }] };
+  }, Date.now());
+  await page.evaluate(() => deskShow({ kind: "holder", sid: "lead" }));
+  await page.locator('.dk-right .dk-pg [data-desk-crew="id-search"]').click();
+  const chat = page.locator('.dk-right .dkn-crew[data-desk-page="crew"] .dk-crewpg .ag-chat');
+  await expect(chat.locator(".stx.bul .bul-row")).toHaveCount(1);
+  await expect(chat.locator(".bul-row .bul-n")).toContainText("6 steps");
+  await expect(chat.locator(".stx-line")).toHaveCount(0);
+  await chat.locator(".bul-row .bul-n").click();
+  await expect(chat.locator(".bul-row .stx-line")).toHaveCount(6);
+  await expect(chat.locator('.bg-view-reply[data-key="reply"]')).toContainText("Done: the search field stays centred.");
+});

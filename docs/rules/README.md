@@ -37,6 +37,10 @@ The rule (the full version is docs/cue-messages.md, "Where they show"):
    crew member's chat show no message of Cue's, whatever its kind (a loop's Activity tab has them; a crew member's lead
    has them). Only the loop's own start and round lines stay. A session's card, its starred and later rows and the
    line under a chat while it works never quote Cue's message as the session's prompt.
+6. A session's chat, an item's page and the Board (#1644): a session's reply the hub stamped as answering only Cue,
+   whose turn took only Cue's upkeep (a nudge, a follow-up, a Desk change, a hand-off note), goes to Activity under
+   it; its work on its hand-off, the lead's notes, a route, crew requests and questions stays. Never a loop's session
+   (its rounds are nudges). No chat draws PREVIEW, INBOX, ATTACH, DECISION, FOUND or NOTE FOR NEXT TIME as text.
 
 How it flipped: Cue's notices left the chat (#816, 24 Nov); settings' "Done … Undo" lines left it too (#1286, 2 Dec);
 then everything that wasn't a reply to you was hidden (#1338, 5 Dec), which hid some of the lead's answers to you; #1370
@@ -58,6 +62,11 @@ Tests:
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `an item's page: no kind of Cue's message shows in the chat, each is in Activity`
 - `src-tauri/src/testing/tests/sessions.rs` · `a_reply_is_stamped_with_who_its_turn_answers`
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `a loop's chat: no kind of Cue's message shows in the chat, each is in its Activity tab; its round line stays`
+- `tests/ui/specs/session-chat-upkeep.spec.mjs` · `a Desk session's chat: its replies to Cue's upkeep go to Activity under it; its work stays`
+- `tests/ui/specs/session-chat-upkeep.spec.mjs` · `an item's page: its holder's replies to Cue's upkeep go to Activity; its work stays`
+- `tests/ui/specs/session-chat-upkeep.spec.mjs` · `the Board's chat: a session's replies to Cue's upkeep are in its Activity tab, not the chat`
+- `tests/ui/specs/session-chat-upkeep.spec.mjs` · `a loop's chat: its answer to a round prompt is its work and stays`
+- `tests/ui/specs/session-chat-upkeep.spec.mjs` · `lines Cue shows elsewhere (PREVIEW, INBOX, ATTACH, DECISION, FOUND, NOTE FOR NEXT TIME) are never drawn as text`
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `a crew member's chat: no kind of Cue's message shows in it; its words, yours and its answer do`
 - `tests/ui/specs/chat-every-kind.spec.mjs` · `a session's card, its starred and later rows and the line under its chat never quote Cue's message as its prompt`
 - `tests/ui/specs/desk-lead-turns.spec.mjs` · `a reply to a message of yours that reached the lead late stays in the chat, though a Desk answer came with it`

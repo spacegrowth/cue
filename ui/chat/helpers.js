@@ -477,7 +477,7 @@ function agentBullets(sid, h, key, list, running, notOwn) {
   segs.forEach((g, n) => {
     if (g.html != null) { out.push(g.html); return; }
     const turn = { at_ms: at, items: g.items.map(([x]) => x), more: h.more || 0 };
-    out.push(bulletsBlock(sid, turn, { live: running, open, all, key: tk, bk: `ag:${n}`, items: g.items, steps: turn.items.filter((x) => x.t === "step"), first: n === segs.findIndex((y) => y.items), fold: "", say: null, now: running && n === last, plain: true }));
+    out.push(bulletsBlock(sid, turn, { live: running, open, all, key: tk, bk: `ag:${n}`, items: g.items, steps: turn.items.filter((x) => x.t === "step"), first: n === segs.findIndex((y) => y.items), fold: "", say: null, now: running && n === last, plain: true, whole: true }));
   });
   return out;
 }

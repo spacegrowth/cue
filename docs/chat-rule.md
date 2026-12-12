@@ -67,6 +67,17 @@ yours, marked "About your question", and the reply that asked shows "Checking wi
 Which turn is whose is stamped on each reply by the hub as it is noted (#1439), never guessed from the thread's
 order or the words. A reply with nothing left once its Desk lines are taken out shows nothing.
 
+## A session's chat, an item's page, the Board
+
+The same, for the session's replies (#1644): a reply the hub stamped as answering only Cue, whose turn took only
+Cue's upkeep (a "Done?" or carry-on nudge, a DONE or CHECK line to write again, a Desk change, a hand-off note to
+write), goes to Activity whole, under the message it answers. Its work on its hand-off, on the lead's notes (your
+answers ride on them), on a route back to it, a crew request or a question stays the chat's. A loop's session is never
+moved: its rounds come as nudges, and its answers are its work.
+
+Lines Cue shows in a place of its own are never drawn as text in any chat: PREVIEW (the item's preview), INBOX and
+ATTACH (the Inbox), and a loop's DECISION, FOUND and NOTE FOR NEXT TIME (its decisions, findings and notes).
+
 ## What stays as it is
 
 - In the lead's chat: the hand-off band and the "+ Desk update" fold under your words.
