@@ -192,8 +192,10 @@ test("a machine pill only when it isn't This Mac, at the end of the line; Up nex
     its.find((i) => i.id === "d4").machine = "studio";
   });
   const card = page.locator(".dkn-card");
-  await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-sub')).toHaveText("#d3 · web-lead → search-centre · studio");
-  await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-sub > :last-child')).toHaveClass("mach mi-mach");
+  // A Working row's machine goes on a line of its own under the number line (#1639).
+  await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-sub')).toHaveText("#d3 · web-lead → search-centre");
+  await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-where')).toHaveText("studio");
+  await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-where > :last-child')).toHaveClass("mach mi-mach");
   await expect(card.locator('.dkn-row[data-desk-item="d2"] .dkn-sub .mach')).toHaveCount(0);
   await expect(card.locator('.dkn-row[data-desk-item="d2"] .dkn-sub')).not.toContainText("This Mac");
   const d4 = page.locator('[data-dkn-drawer="next"] .dkn-nx[data-desk-item="d4"]');

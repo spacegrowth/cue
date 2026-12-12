@@ -508,7 +508,7 @@ function deskCRow(i, working = false) {
   // its own under the number and holder, as Done today's machine (#1637). `working` is true only from Working's band.
   const where = working === true && deskCManyMachines(deskOf(i.project));
   const machHtml = where ? deskCMach(i) || machWords("this Mac") : "", subHtml = deskCSub(i, where);
-  const whereHtml = where ? `<span class="dkn-sub dkn-where">${machHtml}</span>` : "";
+  const whereHtml = where ? `<span class="dkn-where">${machHtml}</span>` : "";
   return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${deskCQuietIds.has(i.id) ? " quiet" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${subHtml}</span>${whereHtml}</div><div class="dkn-pl">${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}${deskWaitedHtml(i)}</div>`;
 }
 /** A row's ⋯ (#839): Start now, Park, Pause or Resume (#982) and Drop (page.js deskRowMoreItems), without opening the item. Shown as you point

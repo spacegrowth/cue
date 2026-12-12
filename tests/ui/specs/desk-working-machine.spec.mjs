@@ -17,8 +17,8 @@ test("a Desk on more than one machine: each Working row says where it runs, this
   await expect(working(page, "d5").locator(".dkn-where")).toHaveText("this Mac");
   // Plain words with the machine's icon, on a line under the number and holder, which no longer carries it.
   await expect(working(page, "d5").locator(".dkn-where .mach.mi-mach")).toHaveCount(1);
-  await expect(working(page, "d3").locator(".dkn-sub:not(.dkn-where) .mach")).toHaveCount(0);
-  const [sub, where] = await Promise.all([working(page, "d5").locator(".dkn-sub:not(.dkn-where)").boundingBox(), working(page, "d5").locator(".dkn-where").boundingBox()]);
+  await expect(working(page, "d3").locator(".dkn-sub .mach")).toHaveCount(0);
+  const [sub, where] = await Promise.all([working(page, "d5").locator(".dkn-sub").boundingBox(), working(page, "d5").locator(".dkn-where").boundingBox()]);
   expect(where.y).toBeGreaterThanOrEqual(sub.y + sub.height - 1);
   await expect(page.locator(".dkn-b-working [title]")).toHaveCount(0);
   await page.locator(".dkn-card").screenshot({ path: test.info().outputPath("working-many-machines.png") });

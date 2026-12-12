@@ -15,8 +15,8 @@ test("a holder on another machine shows the machine, and its item says how that 
   });
   await openDesk(page);
   const row = page.locator('.dkn-row[data-desk-item="d5"]');
-  // The label at the end of the line under the row's title, the machine's line its Now.
-  await expect(row.locator(".dkn-sub .mach")).toHaveText("remote-1");
+  // The label on a line of its own under the number line, as Working rows have it (#1639); the machine's line its Now.
+  await expect(row.locator(".dkn-where .mach")).toHaveText("remote-1");
   await expect(fullOf(page, "d5")).toHaveText("Machine not answering for 12 min · Its work is on the machine, not pushed · last pushed 5 min ago");
   // This Mac's: no label, no line.
   const mine = page.locator('.dkn-row[data-desk-item="d2"]');

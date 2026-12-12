@@ -33,9 +33,11 @@ test("Desk list rows name an item's machine as plain words after a dot, in every
     it("d4").machine = "studio";
   });
   await openDesk(page);
-  const row = page.locator('.dkn-card .dkn-row[data-desk-item="d3"]'), sub = row.locator(".dkn-sub");
-  await expect(sub).toHaveText("#d3 · web-lead → search-centre · studio");
-  await plain(sub.locator(".mach"), sub);
+  // A Working row says it on a line of its own under the number line (#1639), in that line's size and colour.
+  const row = page.locator('.dkn-card .dkn-row[data-desk-item="d3"]'), sub = row.locator(".dkn-sub"), where = row.locator(".dkn-where");
+  await expect(sub).toHaveText("#d3 · web-lead → search-centre");
+  await expect(where).toHaveText("studio");
+  await plain(where.locator(".mach"), sub);
   const nx = page.locator('[data-dkn-drawer="next"] .dkn-nx[data-desk-item="d4"] .dkn-a2');
   await expect(nx.locator(".mach")).toHaveText("studio");
   await expect(nx.locator(".mach-dot")).toHaveText("·");
