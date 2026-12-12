@@ -178,6 +178,7 @@ impl Hub {
                 let snapshot = self.snapshot();
                 self.redraws.sending();
                 *crate::locking::lock(&self.redraws.sent, "state sent") = Some(snapshot.clone());
+                crate::send_timing::state_sent();
                 // The pages are only told it changed, and each fetches it (get_state) once it's drawn the last
                 // (ui/app.js, ui/mini.js): a whole state sent to a page still drawing the one before waits in line
                 // to its web view, held by Cue until it's read. A page slower than DRAW_EVERY (or one not waited
@@ -221,6 +222,10 @@ impl Hub {
     /// can go (see DRAWN_WAIT).
     pub(crate) fn state_drawn(&self, label: &str) {
         self.redraws.drawn(label);
+        // What your messages' labels say is the main window's (#1643: the send log times it).
+        if label == "main" {
+            crate::send_timing::drawn();
+        }
     }
 
     /// The live sessions and waiting cards saved as the store has them now (a relaunch shows them), the sessions

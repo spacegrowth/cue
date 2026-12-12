@@ -160,10 +160,20 @@ impl Hub {
         if text.trim().is_empty() && images.is_empty() {
             return Err("nothing to send".into());
         }
+        // Timed as the box's sends are (#1643: a reply to a lead's finished turn was never in the send log).
+        crate::send_timing::begin(&sid, "you");
+        let sent = self.reply_gated(it, id, &sid, text, images);
+        crate::send_timing::returned(&sid, &sent);
+        sent
+    }
+
+    /// `reply` once its words are settled: under the session's typing gate, kept in Cue or typed now.
+    fn reply_gated(&self, it: Item, id: &str, sid: &str, text: &str, images: &[Upload]) -> Result<String, String> {
         // One message at a time into a session: another being typed into it goes first (see Hub::typing).
-        let gate = self.typing_gate(&sid);
+        let gate = self.typing_gate(sid);
         let _typing = wait_turn(&gate, true)?;
-        self.set_later(&sid, false); // you replied: decided
+        crate::send_timing::step(sid, "gate");
+        self.set_later(sid, false); // you replied: decided
         let t0 = now_ms();
         let saved = crate::uploads::save(images)?;
         // The card is stale (the session went on to another turn since): typed now, the reply would land
@@ -615,7 +625,12 @@ impl Hub {
         *failed = self.desk_fresh_held(session_id);
         let h = self.write(|st| crate::desk::hub::lead::held_yours_first(st, session_id)).ok_or("nothing kept for it")?;
         let saved = h.images.iter().map(|p| crate::uploads::Saved { path: p.clone(), mime: crate::uploads::mime_of(p).into() }).collect();
-        let sent = self.send_in_turn(session_id, &h.text, saved, now, Some(&h)).inspect_err(|e| {
+        // Timed from here, with how long it was kept (#1643: a kept message's way in was never in the send log).
+        crate::send_timing::begin_kept(session_id, if h.cue { "cue" } else { "you" }, h.at_ms);
+        crate::send_timing::step(session_id, "gate");
+        let sent = self.send_in_turn(session_id, &h.text, saved, now, Some(&h));
+        crate::send_timing::returned(session_id, &sent);
+        let sent = sent.inspect_err(|e| {
             self.write(|st| st.sessions.held_failed(session_id, e));
             self.changed();
         })?;

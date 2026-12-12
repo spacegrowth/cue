@@ -18,6 +18,13 @@
 //! - delivered: all of it is in the session's input
 //! - queued: handed to it mid-turn; it reads it at its next step
 //! - taken: the session said it took it (its turn began)
+//! - shown: your message, taken, drawn so in Cue's window (#1643): the line waits for the window to draw a state sent
+//!   after it was taken, so a label that stays on "Delivered" or "Queued" after the session read it (a window slow to
+//!   draw) shows here as the time from taken to shown. Only while the window says when it draws.
+//!
+//! A message Cue kept for a session's turn end (its first line says "(kept)") gets a line of its own when it goes,
+//! starting `kept cue=+…`: how long it was kept, then its steps from there (#1643: those were never timed). A reply to
+//! a session's finished turn (its card's reply box) is timed as any send (#1643: those were missing too).
 //!
 //! Only `cue` and `taken` happen to every send; the others when they do. A send slower than SLOW_MS ends with "SLOW:
 //! stalled at <step>", the step that took longest (or "stalled before" the one it never reached). One still open after
@@ -34,6 +41,8 @@ use std::sync::Mutex;
 const SLOW_MS: u64 = 3_000;
 /// A send still open this long is written as never taken.
 const GIVE_UP_MS: u64 = 60_000;
+/// A taken message of yours the window hasn't drawn this long after is written as not drawn (a hidden window).
+const SHOW_GIVE_UP_MS: u64 = 30_000;
 /// How long a window's Send time waits for its send to begin.
 const PRESS_KEPT_MS: u64 = 30_000;
 /// How big sends.log gets before it becomes sends.log.1 (replacing the one there).
@@ -77,6 +86,12 @@ struct Open {
     sends: HashMap<String, VecDeque<Send>>,
     /// What each session's agent said it read lately (#1411): the words' hash and when, newest last.
     read: HashMap<String, VecDeque<(u64, u64)>>,
+    /// Your sends taken and done, waiting for the window to draw them (`shown`), by session, oldest first.
+    showing: Vec<(String, Send)>,
+    /// When the last state went to the windows.
+    state_sent: u64,
+    /// Cue's window has said it drew a state: from then on your sends wait to be shown.
+    window: bool,
     /// Tests only: how many times each session was said to read a message (#1535), logging on or off.
     #[cfg(test)]
     reads: HashMap<String, usize>,
@@ -99,6 +114,39 @@ impl Open {
         }
         done.into()
     }
+
+    /// The done sends to `sid` to write now: yours, taken, wait instead for the window to draw them (`shown`) while
+    /// it says when it draws.
+    fn finished(&mut self, sid: &str) -> Vec<Send> {
+        let done = self.take_done(sid);
+        if !self.window {
+            return done;
+        }
+        let (show, now): (Vec<Send>, Vec<Send>) = done.into_iter().partition(|s| s.from == "you" && s.reached("taken"));
+        self.showing.extend(show.into_iter().map(|s| (sid.to_string(), s)));
+        now
+    }
+
+    /// The window drew, at `t`, a state sent at `state_sent`: your sends taken by then are shown, taken out.
+    fn shown(&mut self, t: u64) -> Vec<(String, Send)> {
+        self.window = true;
+        let sent = self.state_sent;
+        let (shown, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.showing).into_iter().partition(|(_, s)| taken_at(s) <= sent);
+        self.showing = wait;
+        shown.into_iter().map(|(id, mut s)| { s.at.push(("shown", t)); (id, s) }).collect()
+    }
+
+    /// Your sends taken over SHOW_GIVE_UP_MS before `t` and still not drawn, taken out.
+    fn not_shown(&mut self, t: u64) -> Vec<(String, Send)> {
+        let (old, wait): (Vec<_>, Vec<_>) = std::mem::take(&mut self.showing).into_iter().partition(|(_, s)| t.saturating_sub(taken_at(s)) >= SHOW_GIVE_UP_MS);
+        self.showing = wait;
+        old
+    }
+}
+
+/// When send `s` was taken (its last step if it wasn't).
+fn taken_at(s: &Send) -> u64 {
+    s.at.iter().find(|(n, _)| *n == "taken").or(s.at.last()).map_or(0, |(_, at)| *at)
 }
 
 static OPEN: Mutex<Option<Open>> = Mutex::new(None);
@@ -195,7 +243,45 @@ fn step_in(o: &mut Open, sid: &str, step: &str, t: u64) -> Vec<Send> {
     } else if let Some(s) = open.find(|s| !s.reached(name)) {
         s.at.push((name, t));
     }
-    o.take_done(sid)
+    o.finished(sid)
+}
+
+/// A state is on its way to the windows (hub/redraw.rs): a message taken by now is in it.
+pub fn state_sent() {
+    if on() {
+        with_open(|o| o.state_sent = now());
+    }
+}
+
+/// Cue's window drew the last state it was sent: your messages taken before it went are written, shown.
+pub fn drawn() {
+    if !on() {
+        return;
+    }
+    let t = now();
+    for (id, s) in with_open(|o| o.shown(t)) {
+        write(&line(&id, &s, t, None));
+    }
+}
+
+/// A message Cue kept for `sid` since `kept_at` goes now; `from`: "you" or "cue". Timed as `begin`, its line
+/// starting with how long it was kept.
+pub fn begin_kept(sid: &str, from: &'static str, kept_at: u64) {
+    if !on() {
+        return;
+    }
+    let t = now();
+    let stale = with_open(|o| {
+        let stale = begin_in(o, sid, from, t);
+        if let Some(s) = o.sends.get_mut(sid).and_then(|q| q.back_mut()) {
+            s.at.insert(0, ("kept", kept_at.min(t)));
+        }
+        stale
+    });
+    for (id, s) in stale {
+        write(&line(&id, &s, t, Some("never taken")));
+    }
+    watch();
 }
 
 /// Every send to `sid` still open won't be taken (`why`: it didn't wake, it was stopped, its agent exited…): written
@@ -254,7 +340,7 @@ pub fn returned(sid: &str, answer: &Result<String, String>) {
 fn returned_in(o: &mut Open, sid: &str, how: &'static str) -> Vec<Send> {
     let Some(s) = o.sends.get_mut(sid).and_then(|q| q.iter_mut().find(|s| s.returned.is_none())) else { return vec![] };
     s.returned = Some(how);
-    o.take_done(sid)
+    o.finished(sid)
 }
 
 /// Session `sid`'s host noted `note` in its record (#1411: "a line of N bytes to its input isn't all in…", "…went in
@@ -354,6 +440,9 @@ fn watch() {
             for (id, s) in with_open(|o| give_up(o, t)) {
                 write(&line(&id, &s, t, Some("never taken")));
             }
+            for (id, s) in with_open(|o| o.not_shown(t)) {
+                write(&line(&id, &s, t, Some("the window didn't draw it taken")));
+            }
         });
     });
 }
@@ -371,7 +460,8 @@ fn stalled(s: &Send, unfinished: bool) -> Option<(&'static str, u64)> {
         };
         return Some((next, 0));
     }
-    s.at.windows(2).map(|w| (w[1].0, w[1].1.saturating_sub(w[0].1))).max_by_key(|(_, ms)| *ms)
+    // Kept for its turn's end is waiting on purpose (its first line said so), not a stall.
+    s.at.windows(2).filter(|w| w[0].0 != "kept").map(|w| (w[1].0, w[1].1.saturating_sub(w[0].1))).max_by_key(|(_, ms)| *ms)
 }
 
 /// One log line for send `s` to `sid`, written at `t`; `ended`: why it ended unfinished.
@@ -394,7 +484,9 @@ fn line(sid: &str, s: &Send, t: u64, ended: Option<&str>) -> String {
         (Some(how), _) => out.push_str(&format!(" ({how})")),
     }
     let unfinished = ended.is_some();
-    if total > SLOW_MS || unfinished {
+    // Slow is from when it went: the time it was kept for its turn's end doesn't count.
+    let went = if s.at.first().map(|a| a.0) == Some("kept") { s.at.get(1).map_or(first, |a| a.1) } else { first };
+    if if ended.is_some() { t } else { last }.saturating_sub(went) > SLOW_MS || unfinished {
         if let Some((at, ms)) = stalled(s, unfinished) {
             if unfinished {
                 out.push_str(&format!(" SLOW: stalled before {at}"));
@@ -589,6 +681,64 @@ mod tests {
         assert!(!read_in(&mut o, "s2", long, 5_000), "another session's is its own");
         assert!(!read_in(&mut o, "s1", "yes", 0) && !read_in(&mut o, "s1", "yes", 1), "a short one is said twice on purpose");
         assert!(!read_in(&mut o, "s1", long, 5_000 + READ_AGAIN_MS), "long after, it's a new message");
+    }
+
+    /// Your send to `sid`, begun at `t0` and taken at `taken`, the hub's send returned "sent".
+    fn taken_send(o: &mut Open, sid: &str, t0: u64, taken: u64) -> Vec<Send> {
+        begin_in(o, sid, "you", t0);
+        step_in(o, sid, "gate", t0);
+        step_in(o, sid, "handed", t0 + 1);
+        returned_in(o, sid, "sent");
+        step_in(o, sid, "taken", taken)
+    }
+
+    #[test]
+    fn your_message_taken_waits_for_the_window_to_draw_it_and_says_how_long_that_took() {
+        // #1643: the session took it 60 ms on, the window drew it 4 s after that: the label lagged, not the lead.
+        let mut o = Open::default();
+        assert!(o.shown(0).is_empty(), "the window says it draws");
+        assert!(taken_send(&mut o, "s1", 1000, 1060).is_empty(), "taken, not written: it waits to be shown");
+        o.state_sent = 1000;
+        assert!(o.shown(2000).is_empty(), "a state sent before it was taken doesn't show it");
+        o.state_sent = 5000;
+        let shown = o.shown(5060);
+        assert_eq!(shown.len(), 1);
+        let l = line(&shown[0].0, &shown[0].1, 5060, None);
+        assert!(l.ends_with("from=you total=4060ms cue gate=+0ms handed=+1ms taken=+59ms shown=+4000ms SLOW: stalled at shown (4000ms)"), "{l}");
+        assert!(o.showing.is_empty());
+    }
+
+    #[test]
+    fn cues_own_sends_and_sends_before_the_window_draws_are_written_at_taken() {
+        let mut o = Open::default();
+        assert_eq!(taken_send(&mut o, "s1", 0, 50).len(), 1, "no window has said it draws: written as before");
+        o.shown(0);
+        begin_in(&mut o, "s1", "cue", 100);
+        returned_in(&mut o, "s1", "sent");
+        assert_eq!(step_in(&mut o, "s1", "taken", 150).len(), 1, "Cue's own: nothing of yours to show");
+    }
+
+    #[test]
+    fn a_taken_message_the_window_never_draws_is_written_after_a_while() {
+        let mut o = Open::default();
+        o.shown(0);
+        taken_send(&mut o, "s1", 1000, 1100);
+        assert!(o.not_shown(1100 + SHOW_GIVE_UP_MS - 1).is_empty());
+        let old = o.not_shown(1100 + SHOW_GIVE_UP_MS);
+        assert_eq!(old.len(), 1);
+        let l = line(&old[0].0, &old[0].1, 1100 + SHOW_GIVE_UP_MS, Some("the window didn't draw it taken"));
+        assert!(l.contains("taken=+99ms (the window didn't draw it taken)"), "{l}");
+    }
+
+    #[test]
+    fn a_kept_message_says_how_long_it_was_kept_and_isnt_slow_for_it() {
+        // Kept 12 s for the lead's turn to end, then in and taken at once.
+        let mut s = send(&[("kept", 0), ("cue", 12_000), ("gate", 12_000), ("handed", 12_010), ("taken", 12_100)]);
+        let l = line("s1", &s, 12_100, None);
+        assert!(l.ends_with("from=you total=12100ms kept cue=+12000ms gate=+0ms handed=+10ms taken=+90ms"), "{l}");
+        // Slow after it went: named by its own steps, never by the keeping.
+        s.at.push(("shown", 16_100));
+        assert!(line("s1", &s, 16_100, None).ends_with("SLOW: stalled at shown (4000ms)"));
     }
 
     #[test]
