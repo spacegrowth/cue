@@ -22,7 +22,7 @@ test("a holder on any other machine shows that machine in every section; this Ma
   await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-sub .mach')).toHaveText("build-vm");
   await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-sub')).toHaveText("#d3 · web-lead → search-centre · build-vm");
   await expect(page.locator('[data-dkn-drawer="next"] .dkn-nx[data-desk-item="d4"] .dkn-a2 .mach')).toHaveText("studio");
-  await expect(page.locator('[data-dkn-drawer="done"] .dkn-nx[data-desk-item="d7"] .dkn-a2 .mach')).toHaveText("build-vm");
+  await expect(page.locator('[data-dkn-drawer="done"] .dkn-nx[data-desk-item="d7"] .dkn-a3 .mach')).toHaveText("build-vm");
   // This Mac's: nothing, and never the words "This Mac".
   for (const id of ["d2"]) await expect(card.locator(`.dkn-row[data-desk-item="${id}"] .mach`)).toHaveCount(0);
   await expect(page.locator('[data-dkn-drawer="done"] .dkn-nx[data-desk-item="d8"] .mach')).toHaveCount(0);

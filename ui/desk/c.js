@@ -531,10 +531,13 @@ function deskSlotWhy(i, full) {
 function deskCLow(i, line) {
   const on = deskOpen?.kind === "item" && deskIdIs(i, deskOpen.id);
   // Nobody has it yet: no machine, it's picked as the item starts (#776).
-  const machHtml = i.holder ? deskCMach(i) : "", mach = machHtml ? `<span class="mach-dot" aria-hidden="true">·</span>${machHtml}` : "";
+  const ended = ["done", "dropped"].includes(i.state), machHtml = i.holder ? deskCMach(i) : "";
+  // A done row's machine goes on a line of its own under the number and time (#1637): beside them it squeezed the line.
+  const mach = machHtml && !ended ? `<span class="mach-dot" aria-hidden="true">·</span>${machHtml}` : "";
+  const machLineHtml = machHtml && ended ? `<div class="dkn-a3">${machHtml}</div>` : "";
   // Its way (#1482), unless it's done: a done item's line already starts with the way it landed by (deskCDoneLine).
-  const wayTagHtml = ["done", "dropped"].includes(i.state) ? "" : deskCWay(i), wayHtml = wayTagHtml ? `<span class="mach-dot" aria-hidden="true">·</span>${wayTagHtml}` : "";
-  return `<div class="dk-it dkn-nx${on ? " on" : deskQaLandedBand(i)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-a1"><span class="dkn-tx">${esc(i.title)}</span></div><div class="dkn-a2">${deskCNum(i)}${mach}${wayHtml}${line ? `<span>${line}</span>` : ""}</div>${deskCRowMore(i)}</div>`;
+  const wayTagHtml = ended ? "" : deskCWay(i), wayHtml = wayTagHtml ? `<span class="mach-dot" aria-hidden="true">·</span>${wayTagHtml}` : "";
+  return `<div class="dk-it dkn-nx${on ? " on" : deskQaLandedBand(i)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-a1"><span class="dkn-tx">${esc(i.title)}</span></div><div class="dkn-a2">${deskCNum(i)}${mach}${wayHtml}${line ? `<span>${line}</span>` : ""}</div>${machLineHtml}${deskCRowMore(i)}</div>`;
 }
 /** A done item's line: the way it landed by (on a Desk with more than one), how long it took and when it landed. */
 function deskCDoneLine(i) {
