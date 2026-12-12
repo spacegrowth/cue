@@ -435,6 +435,23 @@ fn what_you_say_by_voice_to_the_lead_goes_as_your_typed_words_do_and_its_bubble_
     assert_eq!(mine["voice"], true, "{mine}");
 }
 
+/// #1643: the answer to a message for the lead says how it went, as a session's own send does. It said only which
+/// session, so a sender that isn't Cue's window had to guess Queued or Delivered from whether the lead looked
+/// mid-turn when it last heard: a lead that had just finished read "Queued" long after it took the message, and one
+/// that had just started a turn read "Delivered" while Cue kept the message for that turn's end.
+#[test]
+fn a_message_to_the_lead_answers_how_it_went() {
+    let w = World::new();
+    let (_, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    let idle = crate::ipc::desk_send_with(w.hub(), &project, "look at the board").unwrap();
+    assert_eq!(idle["sid"], l.as_str());
+    assert_eq!(idle["went"], "sent", "at its prompt: it went straight in");
+    w.turn_starts(&l);
+    let busy = crate::ipc::desk_send_now(w.hub(), &project, "and the footer", &[], false).unwrap();
+    assert_eq!(busy["went"], "kept in Cue: it goes when this turn ends", "mid-turn: kept, and it says so");
+}
+
 /// #630: ⌘↵ in the lead's chat, as in a session's. With the lead at work, a plain send is kept in Cue for its turn's
 /// end; one sent now stops the turn it's on and goes the moment that turn ends, so it reads it next (#1125: one handed
 /// over just before the stop was thrown away with the stopped turn).

@@ -6,7 +6,7 @@ use super::resume;
 use crate::hub::{DeskClaim, Hub};
 use std::sync::Arc;
 
-/// Your words and the pictures you pasted or dropped to `project`'s lead. Returns { sid }.
+/// Your words and the pictures you pasted or dropped to `project`'s lead. Returns { sid, went } (`deliver_went`).
 #[cfg_attr(not(feature = "ext"), allow(dead_code))]
 pub(crate) fn desk_send_images(h: &Arc<Hub>, project: &str, text: &str, images: &[crate::model::Upload]) -> Result<serde_json::Value, String> {
     desk_send_now(h, project, text, images, false)
@@ -20,11 +20,11 @@ pub(crate) fn desk_send_now(h: &Arc<Hub>, project: &str, text: &str, images: &[c
     }
     let saved = crate::uploads::save(images)?;
     let lost = |e: String| format!("{}'s lead didn't come up ({e}), so this wasn't sent: {}", h.desk_name(project), text.trim());
-    let sid = deliver(h, project, text, saved, now, &lost, crate::sessions::Said::You)?;
+    let (sid, went) = deliver_went(h, project, text, saved, now, &lost, crate::sessions::Said::You)?;
     h.desk_yours(&sid, text);
     h.desk_calls_keep_left(project);
     h.desk_inbox_replied(project);
-    Ok(serde_json::json!({ "sid": sid }))
+    Ok(serde_json::json!({ "sid": sid, "went": went }))
 }
 
 pub(crate) fn desk_send_with(h: &Arc<Hub>, project: &str, text: &str) -> Result<serde_json::Value, String> {
@@ -32,11 +32,11 @@ pub(crate) fn desk_send_with(h: &Arc<Hub>, project: &str, text: &str) -> Result<
         return Err("nothing to send".into());
     }
     let lost = |e: String| format!("{}'s lead didn't come up ({e}), so this wasn't sent: {}", h.desk_name(project), text.trim());
-    let sid = deliver(h, project, text, vec![], false, &lost, crate::sessions::Said::You)?;
+    let (sid, went) = deliver_went(h, project, text, vec![], false, &lost, crate::sessions::Said::You)?;
     h.desk_yours(&sid, text);
     h.desk_calls_keep_left(project);
     h.desk_inbox_replied(project);
-    Ok(serde_json::json!({ "sid": sid }))
+    Ok(serde_json::json!({ "sid": sid, "went": went }))
 }
 
 /// Cue's own words (its Desk changes, desk/hub/lead/feed.rs) to `project`'s lead as `deliver` sends them (resumed
@@ -53,24 +53,32 @@ pub(crate) fn desk_send_cue(h: &Arc<Hub>, project: &str, text: &str, kind: crate
 /// chat); held while it starts or resumed with it, the message names them by where they are, as a hosted session is
 /// sent them. `now`: sent live to a lead at work at once, not kept until its turn ends. `lost`: what you're told when it was waited for or resumed and didn't come up.
 fn deliver(h: &Arc<Hub>, project: &str, text: &str, saved: Vec<crate::uploads::Saved>, now: bool, lost: &dyn Fn(String) -> String, said: crate::sessions::Said) -> Result<String, String> {
+    deliver_went(h, project, text, saved, now, lost, said).map(|(sid, _)| sid)
+}
+
+/// `deliver`, with how the message went (#1643): what the send to a live lead answered ("sent…", "queued…: it reads
+/// this…", "kept in Cue: it goes when this turn ends"), as a session's own send answers; "" for one held while the
+/// lead starts or resumed with it. So whoever sent it says Queued or Delivered from that, never from a guess at
+/// whether the lead was mid-turn.
+fn deliver_went(h: &Arc<Hub>, project: &str, text: &str, saved: Vec<crate::uploads::Saved>, now: bool, lost: &dyn Fn(String) -> String, said: crate::sessions::Said) -> Result<(String, String), String> {
     let named = crate::uploads::with_paths(text, &saved);
-    let (sid, failed) = match h.desk_claim(project, &named, said)? {
+    let (sid, failed, went) = match h.desk_claim(project, &named, said)? {
         DeskClaim::Send(sid) => {
             let (message, failed) = for_lead(h, project, &sid, text, now);
-            h.send_saved(&sid, &message, saved, now, said)?;
-            (sid, failed)
+            let went = h.send_saved(&sid, &message, saved, now, said)?;
+            (sid, failed, went)
         }
         // Another message is resuming it (or a lead is starting or changing): this one is sent by that call once
         // it's done (with the summary for the lead it reaches), or not, and you're told so.
-        DeskClaim::Wait(outcome) => return outcome.recv().unwrap_or_else(|_| Err("it gave up".into())).map_err(lost),
+        DeskClaim::Wait(outcome) => return outcome.recv().unwrap_or_else(|_| Err("it gave up".into())).map(|sid| (sid, String::new())).map_err(lost),
         DeskClaim::Resume(sid) => {
             let (message, failed) = for_lead(h, project, &sid, &named, true);
-            (DeskStart::new(h, project).done(resume(h, &sid, &message)).map_err(lost)?, failed)
+            (DeskStart::new(h, project).done(resume(h, &sid, &message)).map_err(lost)?, failed, String::new())
         }
     };
     // Told now: the failed routes it was told of are cleared.
     h.desk_told(&failed);
-    Ok(sid)
+    Ok((sid, went))
 }
 
 /// Your words (`text`) as `project`'s lead `sid` is sent them: after the Desk's summary as it sees it (itself left
