@@ -880,7 +880,6 @@
  "ui/desk/c.js deskCRowMore(i)": 2,
  "ui/desk/c.js deskCStepPop(k, state, took)": 1,
  "ui/desk/c.js deskCStrip(i)": 1,
- "ui/desk/c.js deskCSub(i)": 1,
  "ui/desk/c.js deskCWorkCap": 1,
  "ui/desk/c.js deskFromLoop(i)": 1,
  "ui/desk/c.js deskKindIcon(\"desk\")": 1,

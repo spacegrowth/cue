@@ -300,8 +300,8 @@ function deskCAt(i) {
   return i.state === "working" ? Math.max(at, 1) : at;
 }
 /** What's under its title: the machine it runs on, who has it, its kind, and the way it lands by. */
-function deskCSub(i) {
-  return [deskCNum(i), i.holder ? esc(deskHolderOf(i)) : "", deskCMach(i), deskCWay(i), deskPreviewTag(i), deskCNotOnMain(i)].filter(Boolean).join(" · ");
+function deskCSub(i, noMach = false) {
+  return [deskCNum(i), i.holder ? esc(deskHolderOf(i)) : "", noMach ? "" : deskCMach(i), deskCWay(i), deskPreviewTag(i), deskCNotOnMain(i)].filter(Boolean).join(" · ");
 }
 /** An item to try before it lands (#1483) says so on its row (#1586), in place of a heading of its own in Ready to check. */
 const deskCNotOnMain = (i) => (deskTrying(i) ? `<span class="dkn-nomain">not on main yet</span>` : "");
@@ -326,6 +326,14 @@ const deskCRepoTag = (i) => (i?.in_repo?.project ? `in <b>${esc(i.in_repo.projec
 const deskCWorksIn = (i) => { const p = i?.tree?.path || i?.in_repo?.repo || ""; return p ? cwdTag(p) : ""; };
 /** Where it runs, only when that isn't this Mac (most items run here, and the sessions column says This Mac once). */
 const deskCMach = (i) => (i?.machine === "This Mac" ? "" : deskMachTag(i));
+/** The Desk `d` has used more than one machine (#1639): one picked in Desk settings, a session of its own on another,
+ *  or any item, done ones too, run on another. Then a Working row says where it runs, "this Mac" too. */
+function deskCManyMachines(d) {
+  if (!d) return false;
+  if ((d.machines?.picked || []).length) return true;
+  if ((state.sessions || []).some((s) => s.machine && s.project === deskWorkspace(d) && deskHasSession(d, s.session_id))) return true;
+  return (d.items || []).some((i) => deskCMach(i));
+}
 /** The ways to land item `i`'s Desk holds (lands.js, #954), only when it holds more than one: else none, and an item
  *  says nothing of its way. */
 const deskWays = (i) => { const ws = deskOf(i?.project)?.lands?.ways || []; return ws.length > 1 ? ws : []; };
@@ -493,10 +501,15 @@ function deskCOk(i) {
 }
 /** One item in the card: its title, its sentence, then its kind, number, who has it and where it runs; then its strip.
  *  Narrow, the strip goes under the title. Lit while its page is open. */
-function deskCRow(i) {
+function deskCRow(i, working = false) {
   // Lit while its page is open, or its holder's chat (that session's chat is the item's chat).
   const o = deskOpen, on = (o?.kind === "item" && deskIdIs(i, o.id)) || ((o?.kind === "chat" || o?.kind === "holder") && !!o.sid && deskHolderSid(i) === o.sid);
-  return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${deskCQuietIds.has(i.id) ? " quiet" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${deskCSub(i)}</span></div><div class="dkn-pl">${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}${deskWaitedHtml(i)}</div>`;
+  // A Working row on a Desk that has used more than one machine (#1639): where it runs, "this Mac" too, on a line of
+  // its own under the number and holder, as Done today's machine (#1637). `working` is true only from Working's band.
+  const where = working === true && deskCManyMachines(deskOf(i.project));
+  const machHtml = where ? deskCMach(i) || machWords("this Mac") : "", subHtml = deskCSub(i, where);
+  const whereHtml = where ? `<span class="dkn-sub dkn-where">${machHtml}</span>` : "";
+  return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${deskCQuietIds.has(i.id) ? " quiet" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${subHtml}</span>${whereHtml}</div><div class="dkn-pl">${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}${deskWaitedHtml(i)}</div>`;
 }
 /** A row's ⋯ (#839): Start now, Park, Pause or Resume (#982) and Drop (page.js deskRowMoreItems), without opening the item. Shown as you point
  *  at the row and on the open one (desk-c.css .dkn-rwrap); "" when nothing fits. */
@@ -829,7 +842,7 @@ const DESK_C_GRP_SAY = { blocked: "it can't move till you answer", working: "a s
 function deskCBand(key, label, list, extra = "", n = list.length, first = "", shown = n) {
   if (!list.length && !extra && !first) return "";
   const open = !deskCFolds.has(key);
-  const rows = first + list.map(deskCRow).join("") + extra;
+  const rows = first + list.map((i) => deskCRow(i, key === "working")).join("") + extra;
   // Working holds at most DESK_C_WORK_ROWS rows and scrolls within, with its own "↓ N more", so Waiting on you stays in sight.
   const body = key === "working" && list.length > DESK_C_WORK_ROWS ? `<div class="dkn-wl" data-dkn-list="working" data-dkn-cap${deskCWorkCap ? ` style="max-height:${deskCWorkCap}px"` : ""}>${rows}</div><button class="dkn-more dkn-wmore" data-desk-c-all="working"></button>` : rows;
   const say = DESK_C_GRP_SAY[key] ? `<em class="dkn-gsay">${DESK_C_GRP_SAY[key]}</em>` : "";

@@ -18,9 +18,10 @@ test("a holder on any other machine shows that machine in every section; this Ma
   await openDesk(page);
   const card = page.locator(".dkn-card");
   await expect(card.locator('.dkn-row[data-desk-item="d1"] .dkn-sub .mach')).toHaveText("build-vm");
-  await expect(card.locator('.dkn-row[data-desk-item="d5"] .dkn-sub .mach')).toHaveText("studio");
-  await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-sub .mach')).toHaveText("build-vm");
-  await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-sub')).toHaveText("#d3 · web-lead → search-centre · build-vm");
+  // Working's rows say it on a line of their own (#1639), under the number and holder.
+  await expect(card.locator('.dkn-row[data-desk-item="d5"] .dkn-where .mach')).toHaveText("studio");
+  await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-where .mach')).toHaveText("build-vm");
+  await expect(card.locator('.dkn-row[data-desk-item="d3"] .dkn-sub:not(.dkn-where)')).toHaveText("#d3 · web-lead → search-centre");
   await expect(page.locator('[data-dkn-drawer="next"] .dkn-nx[data-desk-item="d4"] .dkn-a2 .mach')).toHaveText("studio");
   await expect(page.locator('[data-dkn-drawer="done"] .dkn-nx[data-desk-item="d7"] .dkn-a3 .mach')).toHaveText("build-vm");
   // This Mac's: nothing, and never the words "This Mac".
