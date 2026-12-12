@@ -23,6 +23,10 @@ if not os.environ.get("CUE_HOME") or os.path.realpath(os.environ["CUE_HOME"]) in
 # Its stand-in agents run in tmux: only ever on the private server tests/run.sh sets up inside CUE_HOME, never yours.
 if os.environ.get("TMUX") or not os.path.realpath(os.environ.get("TMUX_TMPDIR", "/")).startswith(os.path.realpath(os.environ["CUE_HOME"]) + os.sep):
     sys.exit("test_protocol.py: run it through tests/run.sh unit (its tmux must be a private server inside CUE_HOME, never yours)")
+# Claude Code's folder too (its live sessions' list): a private one inside CUE_HOME, never this Mac's, whose sessions
+# the private Cue would take in and read every second (#1651).
+if not os.path.realpath(os.environ.get("CLAUDE_CONFIG_DIR", "/")).startswith(os.path.realpath(os.environ["CUE_HOME"]) + os.sep):
+    sys.exit("test_protocol.py: run it through tests/run.sh unit (its Claude Code folder must be a private one inside CUE_HOME, never yours)")
 # The hook is built into Cue's binary; Cue writes this shim at launch (what the agents' settings run).
 HOOK = os.path.join(os.environ["CUE_HOME"], "bin", "cue-hook")
 SOCK = os.path.join(os.environ["CUE_HOME"], "cue.sock")

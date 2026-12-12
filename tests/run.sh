@@ -70,6 +70,11 @@ protocol() {
   # with $TMUX unset, a bare `tmux` would otherwise start sessions on your default server.
   export TMUX_TMPDIR="$CUE_HOME/tmux"
   mkdir -p "$TMUX_TMPDIR"
+  # Claude Code's folder, empty and its own: the private Cue takes in every live session Claude's list there names
+  # (logs/live.rs) and reads their chats each second. This Mac's real one, its Desk's sessions busy, slowed each of its
+  # ticks to seconds, so the check every tenth tick came past a test's wait (#1651), and never yours to read anyway.
+  export CLAUDE_CONFIG_DIR="$CUE_HOME/claude"
+  mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
   (cd "$ROOT/src-tauri" && cargo build -q)
   # The private Cue (and the one test_protocol.py restarts) quits itself once this run is gone: a run killed before
   # end_unit could run (a SIGKILL skips the EXIT trap) once left its Cue running for days, until it grew to 54 GB (#764).
