@@ -34,11 +34,14 @@ if [ "$1" = guard ]; then
   cwd=$(printf '%s' "$one" | sed -n 's/.*"cwd" *: *"\([^"]*\)".*/\1/p')
   [ -z "$cwd" ] || branch=$(git -C "$cwd" symbolic-ref --short -q HEAD 2>/dev/null | tr -d '"\\')
 fi
-( umask 077; {
-  printf '{"event":"%s","harness":"%s","pane":"%s","tmux":"%s","hosted":"%s","branch":"%s","nonce":"%s","input":' "$1" "$2" "${TMUX_PANE:-}" "${TMUX:+1}" "${CUE_HOSTED:+1}" "$branch" "$nonce"
-  printf '%s' "$input"
-  printf '}\n'
-} >"$d/in/$id.tmp" ) 2>/dev/null && mv "$d/in/$id.tmp" "$d/in/$id.json"
+put() {
+  ( umask 077; {
+    printf '{"event":"%s","harness":"%s","pane":"%s","tmux":"%s","hosted":"%s","branch":"%s","nonce":"%s","input":' "$1" "$2" "${TMUX_PANE:-}" "${TMUX:+1}" "${CUE_HOSTED:+1}" "$branch" "$nonce"
+    printf '%s' "$input"
+    printf '}\n'
+  } >"$d/in/$id.tmp" ) 2>/dev/null && mv "$d/in/$id.tmp" "$d/in/$id.json"
+}
+put "$1" "$2"
 case "$1" in permission|guard) ;; *) exit 0 ;; esac
 # A permission question, or a step Ask me before checks: wait for the answer while Cue is watching (it
 # stamps the time every second). Not watching now: leave at once. Once it has the question, a dropped line
@@ -46,8 +49,12 @@ case "$1" in permission|guard) ;; *) exit 0 ;; esac
 # to 10 minutes of silence. A permission's terminal asks meanwhile either way, so answering there still
 # works. A checked step goes as on the Mac: Cue never reached, it's left to the agent's own flow; Cue gone
 # after it took the step, it's stopped (never let through unasked) and the agent is told why.
+# Cue waits on a question it took in its own memory, so a Cue that restarts has lost it, and the new one never saw
+# it: the wait would go on for as long as Cue watches. So the hook notes which run of Cue took it (each writes
+# run-<Mac>), and when another run takes over, it puts the question back, the same, for the new one to ask again.
 lost="{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Cue went away while this waited on the user (Ask me before), so it didn't run. Ask the user again.\"}}"
 quiet=20
+by=
 while :; do
   # Cue's answer: its first line is this question's code, the rest what the agent gets. One without the code
   # isn't Cue's: thrown away, and the wait goes on.
@@ -63,7 +70,15 @@ while :; do
   # Taken by Cue? Looked at after the stamp, never before: Cue takes it first and goes quiet after, so a
   # quiet stamp read here always sees it taken (looked at first, both could change in between, and a
   # taken question was dropped as never taken).
-  [ -e "$d/in/$id.json" ] || quiet=600
+  if [ -e "$d/in/$id.json" ]; then
+    :
+  elif run=$(cat "$d"/run-* 2>/dev/null) && [ -n "$run" ]; then
+    # Taken. Noted by which run of Cue; taken by one that has since restarted: put back, for the new one.
+    quiet=600
+    if [ -z "$by" ]; then by=$run; elif [ "$run" != "$by" ]; then by=; put "$1" "$2"; fi
+  else
+    quiet=600
+  fi
   [ $(( $(date +%s) - seen )) -lt $quiet ] || { [ "$1" = guard ] && [ $quiet = 600 ] && printf '%s' "$lost"; rm -f "$d/in/$id.json"; exit 0; }
   sleep 0.2 2>/dev/null || sleep 1
 done
@@ -117,10 +132,13 @@ pub(super) fn wrap_status_line(cfg: &Value) -> Option<(Value, String)> {
 /// this script's marker (itself, and whatever started it with this text in its command line). Each
 /// event is claimed (renamed) before it's read, so two never take one, and at start a claimed event
 /// whose watcher died is put back. On a machine without /proc or pgrep the sweep does nothing.
+/// It also says which run of Cue it watches for (~/.cue/run-<this Mac>): a question the hook still waits on, taken
+/// by a run of Cue that has since restarted, is put back by the hook for this one to ask again (#1653).
 pub(super) const WATCH: &str = r#"# cue-watch
 d="$HOME/.cue"; mkdir -p "$d/in" "$d/out"
 v2=cue-watch-v2; w="$d/watcher-@MAC@"
 echo $$ >"$w"
+echo @RUN@ >"$d/run-@MAC@.new" && mv -f "$d/run-@MAC@.new" "$d/run-@MAC@"
 for g in "$d"/in/*.json.*; do
   [ -e "$g" ] || continue
   kill -0 "${g##*.}" 2>/dev/null || mv "$g" "${g%.*}" 2>/dev/null
@@ -152,9 +170,17 @@ while :; do
   sleep 0.1 2>/dev/null || { sleep 1; n=0; }
 done"#;
 
-/// The watcher for this Mac: WATCH with this Mac's name (letters, digits and dashes) in its file's name.
+/// The watcher for this Mac: WATCH with this Mac's name (letters, digits and dashes) in its file's name, and this
+/// run of Cue in run-<Mac>.
 pub(super) fn watch_script() -> String {
-    WATCH.replace("@MAC@", &mac_key())
+    WATCH.replace("@MAC@", &mac_key()).replace("@RUN@", &this_run())
+}
+
+/// This run of Cue: the same for every stream it opens (a dropped line reconnected keeps its questions waiting
+/// here), another once Cue restarts (the questions it was asking are gone with it, so the hook puts them back).
+pub(super) fn this_run() -> String {
+    static RUN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    RUN.get_or_init(|| format!("{}-{}", std::process::id(), crate::model::now_ms())).clone()
 }
 
 fn mac_key() -> String {

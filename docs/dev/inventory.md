@@ -16,7 +16,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | What | Count |
 |---|---|
 | `#[tauri::command]` | 221 (3 sync) |
-| Lock declarations (static or field) | 152 |
+| Lock declarations (static or field) | 153 |
 | Lock acquisitions | 374 |
 | Lock-graph edges | 73 |
 | Spawn sites | 104 |
@@ -378,6 +378,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `logs/turns.rs::CATCHING_UP` | `std::sync::Mutex<Option<(u64,u64)>>` | "turns CATCHING_UP" (2 sites) |
 | `logs/usage_file.rs::LAST` | `Mutex<Option<(std::path::PathBuf,Option<SystemTime>,Value)>>` | "LAST" (3 sites) |
 | `loop_awake.rs::AWAKE` | `std::sync::Mutex<Awake>` | "Mac stay-awake" (1 sites) |
+| `machines/hooks/scripts.rs::RUN` | `std::sync::OnceLock<String>` | — |
 | `machines/hooks/watch.rs::W` | `OnceLock<Mutex<HashMap<String,Arc<std::sync::atomic::AtomicBool>>>>` | — |
 | `machines/hooks/watch.rs::ON_REACHED` | `OnceLock<Box<dynFn(&str)+Send+Sync>>` | — |
 | `machines/log_mirror.rs::C` | `OnceLock<Mutex<HashMap<String,Copier>>>` | — |

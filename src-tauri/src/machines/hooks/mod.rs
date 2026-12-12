@@ -16,6 +16,8 @@ mod setup;
 mod watch;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_restart;
 
 pub(crate) use events::log_raw;
 pub(crate) use scripts::hostname;
