@@ -214,6 +214,14 @@ fn failed_on_items(s: &mut FullRunState, r: &Running, res: &FullRunResult, found
     told
 }
 
+/// What Activity says of failed run `r` that this Mac slept through.
+fn slept_words(r: &Running, slept_now: Option<u64>) -> String {
+    let ms = crate::desk::hub::landing::full_run_sleep::slept_between(r.slept, slept_now).unwrap_or(0);
+    let mins = ms.div_ceil(60_000);
+    let long = if mins == 1 { "a minute".to_string() } else { format!("{mins} minutes") };
+    format!("Full run on main at {} doesn't count: this Mac slept for {long} during it, so what failed may only have timed out. No item was reopened and main wasn't closed for it; it runs again now that the Mac is awake.", short(&r.at))
+}
+
 /// " It ran on this machine instead: <why>." when it did.
 fn instead_words(r: &Running) -> String {
     if r.instead.is_empty() { String::new() } else { format!(" It ran on this machine instead: {}.", r.instead) }
@@ -281,7 +289,7 @@ impl Hub {
             match runner.take(repo) {
                 Some(end) => {
                     s.running = None;
-                    told = self.full_run_ended(desk, repo, &mut s, &r, end, now);
+                    told = self.full_run_ended(desk, repo, &mut s, &r, end, runner.slept_ms(), now);
                 }
                 // Cue quit under it, and main has moved on since (#1648): a run of main's head takes its place, not
                 // one queued behind it. The run left going, its caller gone and a later commit waiting, stops at its
@@ -349,8 +357,9 @@ impl Hub {
     }
 
     /// Run `r` of `repo` (Desk `desk`) ended with `end`: what's kept of it in `s`, and what to tell (nothing when its
-    /// machine couldn't make it: it's made here next).
-    fn full_run_ended(&self, desk: &str, repo: &str, s: &mut FullRunState, r: &Running, end: FullRunEnd, now: u64) -> Option<Told> {
+    /// machine couldn't make it: it's made here next). `slept_now`: how long this Mac has slept since it started.
+    #[allow(clippy::too_many_arguments)]
+    fn full_run_ended(&self, desk: &str, repo: &str, s: &mut FullRunState, r: &Running, end: FullRunEnd, slept_now: Option<u64>, now: u64) -> Option<Told> {
         let res = match end {
             FullRunEnd::Result(res) => res,
             FullRunEnd::NotMade(why) if !r.on.is_empty() => {
@@ -362,6 +371,12 @@ impl Hub {
                 return Some(Told::line(ChangeKind::FullRunFailed, format!("Full run couldn't be made on main at {}: {}. Nothing was reopened; it's tried again once main moves.", short(&r.at), why.trim())));
             }
         };
+        // It failed here and this Mac slept through it (#1652): its timeouts may be the sleep's, so it counts as not
+        // run. Nothing is kept of it, no item is blamed, main isn't closed for it: it's made again at main's head.
+        if !res.passed && r.on.is_empty() && crate::desk::hub::landing::full_run_sleep::slept_through(r.slept, slept_now) {
+            s.started = String::new();
+            return Some(Told::line(ChangeKind::FullRunSlept, slept_words(r, slept_now)));
+        }
         // A run finished on it. The install's two hours start again only when it gave the install a newer commit to
         // build (it passed, or failed on no item): a failure traced to an item leaves that clock alone, so failing
         // runs one after another can't keep both it and the four hours from ever being up.
@@ -455,7 +470,7 @@ impl Hub {
             match there {
                 Ok(()) => {
                     (s.started, s.wanted_since) = (head.clone(), 0);
-                    s.running = Some(Running { at: head, since: ask.since, on: machine, began: now, instead: String::new() });
+                    s.running = Some(Running { at: head, since: ask.since, on: machine, began: now, instead: String::new(), slept: None });
                     return;
                 }
                 Err(why) => s.instead = why,
@@ -474,7 +489,7 @@ impl Hub {
         match runner.start(&ask) {
             Ok(()) => {
                 (s.started, s.wanted_since) = (head.clone(), 0);
-                s.running = Some(Running { at: head, since: ask.since, on: String::new(), began: now, instead: std::mem::take(&mut s.instead) });
+                s.running = Some(Running { at: head, since: ask.since, on: String::new(), began: now, instead: std::mem::take(&mut s.instead), slept: runner.slept_ms() });
             }
             Err(e) => eprintln!("cue: desk: the full run couldn't start: {e}"),
         }

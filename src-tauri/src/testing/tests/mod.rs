@@ -98,6 +98,7 @@ mod desk_theirs_hunks;
 mod desk_features;
 mod desk_finish;
 mod desk_full_run;
+mod desk_full_run_sleep;
 mod desk_main_closed;
 mod desk_code_first;
 mod desk_now_line;

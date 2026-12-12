@@ -21,6 +21,8 @@ pub(super) struct Runner {
     /// Why a run on another machine can't start ("": it can).
     refuse: Mutex<String>,
     stopped: Mutex<Vec<String>>,
+    /// How long the Mac has slept since it started, as this runner says (#1652).
+    pub(super) slept: Mutex<Option<u64>>,
 }
 
 impl FullRunner for Runner {
@@ -56,6 +58,10 @@ impl FullRunner for Runner {
     fn stop(&self, repo: &str) {
         crate::locking::lock(&self.going, "fake runner going").retain(|r| r != repo);
         crate::locking::lock(&self.stopped, "fake runner stopped").push(repo.to_string());
+    }
+
+    fn slept_ms(&self) -> Option<u64> {
+        *crate::locking::lock(&self.slept, "fake runner slept")
     }
 }
 
@@ -134,7 +140,7 @@ pub(super) fn looks(w: &World) {
 }
 
 /// Everything the Desk's lead was told of full runs: its feed's rows and what reached it.
-fn told(w: &World, project: &str) -> String {
+pub(super) fn told(w: &World, project: &str) -> String {
     let rows = w.hub().read(|st| st.desk.feed.get(project).map(|f| f.rows.iter().map(|r| r.words.clone()).collect::<Vec<_>>()).unwrap_or_default());
     let all: Vec<String> = rows.into_iter().chain(sent_to(w, &lead_of(w, project))).filter(|t| t.contains("Full run")).collect();
     all.join("\n")

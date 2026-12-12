@@ -52,6 +52,7 @@ pub(crate) mod full_run;
 pub(crate) mod main_closed;
 pub(crate) mod full_run_kit;
 pub(crate) mod full_run_script;
+pub(crate) mod full_run_sleep;
 pub(crate) mod inventory;
 pub(crate) mod settle;
 pub(crate) mod now_line;

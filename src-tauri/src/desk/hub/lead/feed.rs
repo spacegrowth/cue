@@ -163,7 +163,7 @@ pub(crate) fn unsaved(st: &mut Store) -> Vec<Change> {
 fn applies(st: &Store, r: &Change) -> bool {
     // Said once and true still: what you did, Away turned on or off (a later one folds it), your pick (its mocks item
     // may have left memory since: it's done), how a full run of the main line ended.
-    if matches!(r.kind, ChangeKind::YouDid | ChangeKind::Away | ChangeKind::Picked | ChangeKind::FullRunPassed | ChangeKind::FullRunFailed | ChangeKind::Installed) {
+    if matches!(r.kind, ChangeKind::YouDid | ChangeKind::Away | ChangeKind::Picked | ChangeKind::FullRunPassed | ChangeKind::FullRunFailed | ChangeKind::FullRunSlept | ChangeKind::Installed) {
         return true;
     }
     // A machine taking no work, or back (#1398): said once each way; a later one folds the earlier.
@@ -198,7 +198,7 @@ fn applies(st: &Store, r: &Change) -> bool {
         ChangeKind::Machine => it.remote.is_some() && matches!(it.state.as_str(), "working" | "finishing"),
         // Not sent back to work since.
         ChangeKind::Finished => matches!(it.state.as_str(), "finishing" | "to_check" | "done"),
-        ChangeKind::YouDid | ChangeKind::Away | ChangeKind::Picked | ChangeKind::FullRunPassed | ChangeKind::FullRunFailed | ChangeKind::Installed => true,
+        ChangeKind::YouDid | ChangeKind::Away | ChangeKind::Picked | ChangeKind::FullRunPassed | ChangeKind::FullRunFailed | ChangeKind::FullRunSlept | ChangeKind::Installed => true,
     }
 }
 

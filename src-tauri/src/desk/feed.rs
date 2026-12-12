@@ -43,6 +43,9 @@ pub enum ChangeKind {
     FullRunPassed,
     /// The full run of Cue's own main line failed, or couldn't be made (no item).
     FullRunFailed,
+    /// The full run of Cue's own main line failed while this Mac slept through it: it doesn't count and runs again
+    /// (#1652, no item). Never wakes the lead: there's nothing for it to do.
+    FullRunSlept,
     /// Cue is being installed from a main line no full run passed on (no item): never wakes the lead (#820).
     Installed,
 }
@@ -68,7 +71,7 @@ pub const AWAY_OFF: &str = "off:";
 pub const GROUPED_ALONE_MS: u64 = 5 * 60_000;
 
 impl ChangeKind {
-    pub const ALL: [ChangeKind; 17] = [
+    pub const ALL: [ChangeKind; 18] = [
         ChangeKind::NewItem,
         ChangeKind::Stopped,
         ChangeKind::StuckLanding,
@@ -85,6 +88,7 @@ impl ChangeKind {
         ChangeKind::Machine,
         ChangeKind::FullRunPassed,
         ChangeKind::FullRunFailed,
+        ChangeKind::FullRunSlept,
         ChangeKind::Installed,
     ];
 
@@ -106,7 +110,7 @@ impl ChangeKind {
             // the exception (`Change::wake_in`, #1374). A clash back with its holder needs nothing from the lead
             // either, nor does Away turning off (`Change::wake_in`), #1400: alone, each started a turn whose only
             // reply was filler in its chat (docs/rules/README.md, rule 1).
-            ChangeKind::YouDid | ChangeKind::FullRunPassed | ChangeKind::Finished | ChangeKind::Installed | ChangeKind::Clash => Wake::Silent,
+            ChangeKind::YouDid | ChangeKind::FullRunPassed | ChangeKind::FullRunSlept | ChangeKind::Finished | ChangeKind::Installed | ChangeKind::Clash => Wake::Silent,
         }
     }
 
@@ -134,6 +138,7 @@ impl ChangeKind {
             ChangeKind::Machine => "machine",
             ChangeKind::FullRunPassed => "full_run_passed",
             ChangeKind::FullRunFailed => "full_run_failed",
+            ChangeKind::FullRunSlept => "full_run_slept",
             ChangeKind::Installed => "installed",
         }
     }

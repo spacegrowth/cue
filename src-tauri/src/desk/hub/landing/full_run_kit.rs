@@ -155,6 +155,11 @@ pub(crate) trait FullRunner: Send + Sync {
     fn step(&self, _repo: &str) -> String {
         String::new()
     }
+    /// How long this machine has slept since it started (ms; full_run_sleep.rs), None when unknown: a run here that
+    /// it slept through and failed doesn't count (#1652). A test's runner says its own.
+    fn slept_ms(&self) -> Option<u64> {
+        crate::desk::hub::landing::full_run_sleep::slept_ms()
+    }
 }
 
 /// A run under way, as kept: the commits, where ("" this machine), when it began (ms), and why it runs on this
@@ -170,6 +175,10 @@ pub(crate) struct Running {
     pub began: u64,
     #[serde(default)]
     pub instead: String,
+    /// How long this machine had slept since it started when the run began here (ms; `FullRunner::slept_ms`), None
+    /// on another machine or when unknown (#1652).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slept: Option<u64>,
 }
 
 /// What Cue keeps of a repository's full runs between launches.
