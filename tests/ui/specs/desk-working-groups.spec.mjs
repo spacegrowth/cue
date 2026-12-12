@@ -57,6 +57,39 @@ test("an item whose session isn't at it now stays in Working, last and in amber,
   await expect(page.locator(".dkn-items .dkn-row.quiet")).toHaveCount(0);
 });
 
+// #1638: a holder whose turn ended while its tests run on in the background (a long test run Claude Code moved there
+// after 10 minutes) is still at work on its item: counted in Working, not quiet. Once nothing of its own runs, it's quiet.
+test("a session whose turn is over while its tests run on keeps its item Working; truly silent, it turns quiet", async ({ page, cue }) => {
+  await page.setViewportSize({ width: 1800, height: 1100 });
+  await cue.open("desk");
+  await openDesk(page);
+  await expect(count(page, "working")).toHaveText("2");
+  const t = await page.evaluate(() => now());
+  await cue.change((st, t) => { Object.assign(st.sessions.find((s) => s.session_id === "host"), { state: "waiting", since_ms: t - 10 * 60000, running: "Running tests…", scripts: 1, background: 1 }); }, t);
+  await expect(count(page, "working")).toHaveText("2");
+  await expect(page.locator(".dkn-side .dkn-cnt")).toHaveText("2 working");
+  await expect(page.locator(".dkn-items .dkn-row.quiet")).toHaveCount(0);
+  await expect(page.locator('.dkn-items [data-desk-item="d5"]')).not.toContainText("Quiet");
+  // In the sessions column it's busy too: a working dot, and counted in its machine's "N of M busy".
+  const busyN = () => page.locator(".dkn-side .dkn-msub span").allTextContents().then((l) => l.reduce((n, x) => n + (+(/(\d+)( of \d+)? busy/.exec(x)?.[1]) || 0), 0));
+  const hostDot = page.locator('.dkn-side [data-desk-chat-of="host"] .dkn-d');
+  await expect(hostDot).toHaveClass(/\bwork\b/);
+  const busyRunning = await busyN();
+  // A session holding nothing, its scripts running on after its turn (the owner's report: "2 scripts running" under "0 of 5 busy").
+  await cue.change((st, t) => {
+    const host = st.sessions.find((s) => s.session_id === "host");
+    st.sessions.push({ ...host, session_id: "s-scripts", name: "desk-scripts", state: "waiting", since_ms: t - 60000, running: "", scripts: 2, background: 2, thread: [] });
+    st.desk.projects.find((x) => x.project === "cue").members.push("s-scripts");
+  }, t);
+  await expect(page.locator('.dkn-side [data-desk-chat-of="s-scripts"] .dkn-d')).toHaveClass(/\bwork\b/);
+  await expect(page.locator('.dkn-side [data-desk-chat-of="s-scripts"]')).toContainText("2 scripts running");
+  await expect.poll(busyN).toBe(busyRunning + 1);
+  // Its tests end and it says nothing more: back at its prompt with nothing running, it's quiet.
+  await cue.change((st) => { Object.assign(st.sessions.find((s) => s.session_id === "host"), { running: "", scripts: 0, background: 0 }); });
+  await expect(count(page, "working")).toHaveText("1 · 1 quiet");
+  await expect(page.locator('.dkn-items .dkn-row.quiet[data-desk-item="d5"]')).toHaveCount(1);
+});
+
 // The Cue Desk as it stood on 9 Dec in the evening (work/desk-list-groups.md, "Today's Desk, old way and new way"):
 // three items at work, one quiet, one landing and one on main waiting for the install, one stopped on a machine that
 // doesn't answer, nine to check. Its new way: five groups, nothing hidden, the top left counting Working's three.

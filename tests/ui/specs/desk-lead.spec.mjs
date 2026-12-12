@@ -722,17 +722,16 @@ test("the head's \"N working\" counts a session whose helpers are working (\"age
   const sub = page.locator(".dk-strip .dk-sub");
   const count = async () => Number(((await sub.textContent()).match(/(\d+) working/) || [0, 0])[1]);
   const before = await count();
-  // A new session on this Desk, idle itself, with background helpers at work (state "agent"). Since #867 (628f6fc3a7)
-  // that's its turn over with background agents left: "your turn" and its pill, in Idle, not counted as working.
+  // A new session on this Desk, idle itself, with background helpers at work (state "agent"). Its turn is over but its
+  // agents run on: busy (#1638, was "your turn" in Idle since #867), listed as working.
   await cue.change((st) => {
     st.sessions.push({ session_id: "s-agent", name: "cue-250", project: "cue", cwd: "/Users/me/cue", state: "agent", helpers: 2, since_ms: Date.now() });
     st.desk.projects.find((x) => x.project === "cue").members.push("s-agent");
   });
   const sid = "s-agent";
   const st = page.locator(`.dk-sessions [data-desk-chat-of="${sid}"] .dk-st`).first();
-  await expect(st.locator("b")).toHaveText(/^your turn/);
-  await expect(st).toContainText("2 agents");
-  await expect.poll(count).toBe(before);
+  await expect(st.locator("b")).toHaveText("working · 2 agents running");
+  await expect(st.locator("i")).not.toHaveClass(/idle/);
   // Its crew at work (#402, #457): working, as the Working group lists it, and counted in the head.
   await cue.change((st) => { st.sessions.find((x) => x.session_id === "s-agent").team = ["t1", "t2"].map((k) => ({ agent_id: k, call: `call-${k}`, name: `mate-${k}`, state: "working", what: "", step: "", summary: "", files: [], also: [], ended_ms: 0 })); });
   await expect.poll(count).toBe(before + 1);

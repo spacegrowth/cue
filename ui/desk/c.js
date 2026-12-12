@@ -96,7 +96,9 @@ function deskCSessWord(d, s) {
   if (dot === "ask" || it?.state === "needs_you") return ["ask", `${pre}<span class="dkn-ask">asks you</span>`];
   // Its turn over while its own work runs on, or a script failed since (#867): what, in quiet words after its item
   // (#1028: no pill, no "your turn", so it fits the row whole).
-  const bg = dot === "idle" ? deskCBgWords(s) : "";
+  // Busy only through them (#1638): what runs, after its item, not its item's step.
+  const bg = dot === "idle" || deskSessRunsOn(s) ? deskCBgWords(s) : "";
+  if (bg && dot === "") return ["work", esc(pre + bg)];
   if (bg) return ["idle", esc(pre + bg)];
   // Just sent an item and back in a turn with nothing done yet (#948): it's waking up, re-reading where it was.
   if (dot === "" && it?.state === "working" && s.state === "working" && deskProgAt(it) <= 0 && !s.doing && !s.running && !s.compacting_ms) return ["work", `waking up for #${esc(it.id)}${DESK_TURN}`];
@@ -425,12 +427,14 @@ function deskCShort(i) {
     if (deskBusyUnseen(i)) return amber("Machine busy");
     if (i.remote?.wait) return [`Waits on ${esc(machShort(i.machine || "") || "its machine")}`, ""];
     const s = sessionOf(deskHolderSid(i));
-    // Its session is back at its prompt while the item still works: quiet, amber after 5 minutes.
-    if (s && !s.compacting_ms && deskSessWithHelpers(s)[0] === "idle") {
+    // Its session is back at its prompt while the item still works, nothing of its own running on (#1638): quiet,
+    // amber after 5 minutes.
+    const runsOn = deskSessRunsOn(s);
+    if (s && !s.compacting_ms && !runsOn && deskSessWithHelpers(s)[0] === "idle") {
       const t = s.since_ms || 0;
       return [`Quiet${t ? ` · <span data-ago="${t}">${ago(t)}</span>` : ""}`, t && now() - t >= 5 * 60000 ? "amber" : ""];
     }
-    const doing = s?.compacting_ms ? "Compacting" : s?.running ? deskCBgWord(s.running) : deskCStepWord(s?.doing || i.act?.now || "");
+    const doing = s?.compacting_ms ? "Compacting" : s?.running ? deskCBgWord(s.running) : runsOn ? deskCBgWords(s) : deskCStepWord(s?.doing || i.act?.now || "");
     const at = s?.compacting_ms || s?.doing_ms || s?.since_ms || i.act?.at_ms || 0;
     return [`${esc(doing)}${at ? ` · <span data-ago="${at}">${ago(at)}</span>` : ""}`, ""];
   }

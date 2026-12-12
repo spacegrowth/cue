@@ -102,7 +102,8 @@ test("idle rows say just #item · idle Nm, and THIS MAC's busy count counts only
 });
 
 // #1028: a session whose turn is over while its script runs says so in plain words after its item, no pill, and the
-// words fit the row whole at the usual width (the name gives way first).
+// words fit the row whole at the usual width (the name gives way first). Since #1638 its script keeps it busy: a
+// working dot, still saying what runs rather than its item's step.
 test("an idle row with a script running says #item · 1 script running, no pill, nothing cut", async ({ page, cue }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await open(page, cue);
@@ -117,7 +118,9 @@ test("an idle row with a script running says #item · 1 script running, no pill,
   const side = page.locator(".dkn-side");
   const row = side.locator('[data-desk-chat-of="cue-1015-2"]');
   await expect(row.locator(".dkn-s")).toHaveText("#1020 · 1 script running");
+  await expect(row.locator(".dkn-d")).toHaveClass(/\bwork\b/);
   await expect(side.locator('[data-desk-chat-of="failer"] .dkn-s')).toHaveText("a script failed");
+  await expect(side.locator('[data-desk-chat-of="failer"] .dkn-d')).toHaveClass(/\bidle\b/);
   await expect(side.locator(".dkn-ss .bg-pill")).toHaveCount(0);
   await expect(side.locator(".dkn-ss .dkn-s", { hasText: "your turn" })).toHaveCount(0);
   const cut = await row.locator(".dkn-s").evaluate((el) => el.scrollWidth > el.clientWidth);

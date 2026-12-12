@@ -26,8 +26,18 @@ function deskSessWithHelpers(s, crew = true) {
   if (st[0] !== "idle" && !pill) return st;
   const n = crew ? (sessionOf(s.session_id)?.team || []).filter(deskMateBusy).length : 0;
   if (n) return ["", `working · ${n} helper${n === 1 ? "" : "s"}`];
-  // With a pill it's your turn (idle dot), not counted as working, so the head's count and the Working rows agree.
+  // Its own scripts or agents still running (#1638): busy, as its crew is, so a machine's "N of M busy", the Working
+  // rows and its item's Working agree. Only a failed script left: your turn (idle dot), not counted.
+  if (deskSessRunsOn(s)) return ["", `working · ${deskCBgWords(s)}`];
   return pill ? ["idle", "your turn"] : st;
+}
+/** Session `s`'s turn is over while its own scripts or agents run on (#1638): a long test run Claude Code moved to the
+ *  background, a build it waits on. It's busy and its item at work (Working, not quiet). False when it asks you, or
+ *  nothing of its own runs. */
+function deskSessRunsOn(s) {
+  if (!s || s.state === "working" || deskSessState(s)[0] === "ask") return false;
+  const c = bgCounts(s);
+  return c.scripts + c.agents > 0;
 }
 /** The item a session holds (an ask before what's at work), or null. */
 const deskSessItem = (d, sid) => deskSessItems(d, sid)[0] || null;

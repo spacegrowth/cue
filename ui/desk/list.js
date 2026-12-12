@@ -237,6 +237,7 @@ function deskAtWork(d) {
   // Working, or finishing but back with its work (a failed check, a stop: out of the landing line).
   const going = (i) => !!i && (i.state === "working" || deskFinishing(i)) && !deskLane(i) && !deskWaits(i);
   for (const sid of new Set(d.members || [])) {
+    // At work itself, through its crew, or its turn over while its own scripts or agents run on (#1638): not quiet.
     const s = sessionOf(sid), on = s && deskSessWithHelpers(s)[0] === "" && deskSessItem(d, sid);
     if (going(on)) out.push({ sid, name: deskHolderName(sid), on });
   }
