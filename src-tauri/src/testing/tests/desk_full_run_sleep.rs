@@ -34,7 +34,17 @@ fn a_failed_run_the_mac_slept_through_reopens_nothing_keeps_main_open_and_runs_a
     let again = runner.asks();
     assert_eq!(again.len(), 2, "made again at once: {again:?}");
     assert_eq!((again[1].at.as_str(), again[1].since.as_str()), (at.as_str(), asks[0].since.as_str()), "the same commits");
+    assert!(again[1].again && !asks[0].again, "made anew, not answered with the slept run's result");
+    // The run made again with no sleep: nothing is blamed on the slept run's result; its own end is what counts.
+    looks(&w);
+    assert_eq!(item(&w, &project, "Header jumps")["state"], before, "still not reopened");
+    assert!(!told(&w, &project).contains("Full run failed"), "{}", told(&w, &project));
+    runner.ends_with(super::desk_full_run::passed());
+    looks(&w);
+    assert!(told(&w, &project).contains("Full run passed on main"), "{}", told(&w, &project));
+    assert_eq!(runner.asks().len(), 2, "no third run");
 }
+
 
 #[test]
 fn a_failed_run_with_no_sleep_or_under_a_minute_of_it_still_blames_and_closes_main() {

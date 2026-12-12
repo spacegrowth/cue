@@ -2,7 +2,8 @@
 //! and fails on its timeout, though nothing is broken. Cue reads how long the Mac has slept since it started (the
 //! kernel keeps two clocks: one that stops while it sleeps, one that doesn't) when a run here starts and again when
 //! it ends: a failed run it slept through counts as not run. No item is reopened, main isn't closed, and the run is
-//! made again (full_run.rs). A run on another machine isn't asked: this Mac sleeping doesn't touch its tests.
+//! made again (full_run.rs), anew: asked for the same commits plainly, the script would hand back the slept run's
+//! failed result unrun, and that was then blamed as a run with no sleep (the 12 Dec 14:37 run). A run on another machine isn't asked: this Mac sleeping doesn't touch its tests.
 
 /// How long asleep during a run makes its failure not count: a minute, as no test here waits less on its own.
 pub(crate) const SLEPT_MIN_MS: u64 = 60_000;

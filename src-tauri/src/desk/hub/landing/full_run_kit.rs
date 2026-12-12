@@ -26,6 +26,9 @@ pub(crate) struct FullRunAsk {
     pub machine: String,
     pub host: String,
     pub folder: String,
+    /// Made anew though the script has a result for these commits already (`--again`): the run after one this Mac
+    /// slept through (#1652), whose failed result the script would otherwise hand back unrun.
+    pub again: bool,
 }
 
 /// The commit a failed run was traced to.
@@ -232,6 +235,10 @@ pub(crate) struct FullRunState {
     /// reads in `result_file()`.
     #[serde(default)]
     pub last: Option<FullRunResult>,
+    /// The last run failed while this Mac slept through it (#1652): the next one is made anew (`FullRunAsk::again`),
+    /// not answered with that run's result.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
 }
 
 impl FullRunState {

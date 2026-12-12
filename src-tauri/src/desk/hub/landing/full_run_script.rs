@@ -117,6 +117,11 @@ fn since_arg(ask: &FullRunAsk) -> String {
     if ask.since.is_empty() { String::new() } else { format!(" --since {}", crate::safe_git::sh_quote(&ask.since)) }
 }
 
+/// " --again" when the run is to be made anew though the script has a result for its commits (#1652).
+fn again_arg(ask: &FullRunAsk) -> &'static str {
+    if ask.again { " --again" } else { "" }
+}
+
 /// `git show`'s name for the script as it is at commit `at`, and the commit itself, each quoted for a shell line.
 fn at_args(at: &str) -> (String, String) {
     let q = crate::safe_git::sh_quote;
@@ -168,7 +173,7 @@ const NICE: u8 = 15;
 /// commit (never the folder's working file, which an item may be changing), at `NICE`, its result in `result`.
 fn here_line(ask: &FullRunAsk, result: &std::path::Path) -> String {
     let (file, at) = at_args(&ask.at);
-    format!("git show {file} | nice -n {NICE} bash -s -- --at {at}{} --out {}", since_arg(ask), crate::safe_git::sh_quote(&result.to_string_lossy()))
+    format!("git show {file} | nice -n {NICE} bash -s -- --at {at}{}{} --out {}", since_arg(ask), again_arg(ask), crate::safe_git::sh_quote(&result.to_string_lossy()))
 }
 
 /// The run on this machine, with your login shell (its PATH is yours). A result left by an earlier run stays: asked
@@ -235,7 +240,7 @@ fn script(ask: &FullRunAsk) -> String {
         r#"d={d}
 cd "$d" 2>/dev/null || {{ echo "{MARK}2"; echo "the project's folder isn't there"; exit 0; }}
 log=$(mktemp)
-git show {file} | bash -s -- --at {at}{since} >"$log" 2>&1
+git show {file} | bash -s -- --at {at}{since}{again} >"$log" 2>&1
 code=$?
 echo "{MARK}$code"
 if [ "$code" -le 1 ]; then cat "$(tail -n 1 "$log")"; else tail -n 5 "$log"; fi
@@ -243,6 +248,7 @@ rm -f "$log"
 exit 0"#,
         d = crate::machines::remote_dir(&ask.folder),
         since = since_arg(ask),
+        again = again_arg(ask),
     )
 }
 
@@ -283,7 +289,7 @@ mod tests {
     use super::*;
 
     fn ask() -> FullRunAsk {
-        FullRunAsk { repo: "/r".into(), at: "a".repeat(40), since: "b".repeat(40), machine: "box".into(), host: "box".into(), folder: "~/code/cue".into() }
+        FullRunAsk { repo: "/r".into(), at: "a".repeat(40), since: "b".repeat(40), machine: "box".into(), host: "box".into(), folder: "~/code/cue".into(), again: false }
     }
 
     #[test]
@@ -319,6 +325,16 @@ mod tests {
         assert!(s.contains(&format!("git show '{at}:scripts/full-run.sh' | bash -s -- --at '{at}' --since '{since}' >")), "{s}");
         let first = script(&FullRunAsk { since: String::new(), ..ask() });
         assert!(first.contains(&format!("bash -s -- --at '{at}' >")), "no --since on the first run: {first}");
+    }
+
+    #[test]
+    fn a_run_made_anew_after_a_sleep_asks_the_script_again_here_and_there() {
+        // #1652: without it the script hands back the slept run's failed result for the same commits, unrun.
+        let again = FullRunAsk { again: true, ..ask() };
+        let line = here_line(&again, std::path::Path::new("/c/r.json"));
+        assert!(line.contains(&format!("--since '{}' --again --out", "b".repeat(40))), "{line}");
+        assert!(script(&again).contains(" --again >"), "{}", script(&again));
+        assert!(!here_line(&ask(), std::path::Path::new("/c/r.json")).contains("--again") && !script(&ask()).contains("--again"), "only then");
     }
 
     #[test]

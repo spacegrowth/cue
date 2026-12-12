@@ -374,7 +374,7 @@ impl Hub {
         // It failed here and this Mac slept through it (#1652): its timeouts may be the sleep's, so it counts as not
         // run. Nothing is kept of it, no item is blamed, main isn't closed for it: it's made again at main's head.
         if !res.passed && r.on.is_empty() && crate::desk::hub::landing::full_run_sleep::slept_through(r.slept, slept_now) {
-            s.started = String::new();
+            (s.started, s.again) = (String::new(), true);
             return Some(Told::line(ChangeKind::FullRunSlept, slept_words(r, slept_now)));
         }
         // A run finished on it. The install's two hours start again only when it gave the install a newer commit to
@@ -460,7 +460,8 @@ impl Hub {
             return;
         }
         // Since the last commit that passed, or that failed on tests no item caused: what fails after it is this batch's.
-        let mut ask = FullRunAsk { repo: repo.to_string(), at: head.clone(), since: s.good().to_string(), ..Default::default() };
+        // After a run this Mac slept through, made anew: the script would hand back that run's result unrun (#1652).
+        let mut ask = FullRunAsk { repo: repo.to_string(), at: head.clone(), since: s.good().to_string(), again: s.again, ..Default::default() };
         let machine = if s.instead.is_empty() { crate::desk::hub::answer::desk_full_run_on(desk) } else { String::new() };
         if !machine.is_empty() {
             let there = self.full_run_place(desk, &machine).and_then(|(host, folder)| {
@@ -469,7 +470,7 @@ impl Hub {
             });
             match there {
                 Ok(()) => {
-                    (s.started, s.wanted_since) = (head.clone(), 0);
+                    (s.started, s.wanted_since, s.again) = (head.clone(), 0, false);
                     s.running = Some(Running { at: head, since: ask.since, on: machine, began: now, instead: String::new(), slept: None });
                     return;
                 }
@@ -488,7 +489,7 @@ impl Hub {
         ask.machine = String::new();
         match runner.start(&ask) {
             Ok(()) => {
-                (s.started, s.wanted_since) = (head.clone(), 0);
+                (s.started, s.wanted_since, s.again) = (head.clone(), 0, false);
                 s.running = Some(Running { at: head, since: ask.since, on: String::new(), began: now, instead: std::mem::take(&mut s.instead), slept: runner.slept_ms() });
             }
             Err(e) => eprintln!("cue: desk: the full run couldn't start: {e}"),
