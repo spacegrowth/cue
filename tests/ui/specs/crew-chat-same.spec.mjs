@@ -104,3 +104,24 @@ test("a crew member that never talks between steps still folds them under one bu
   await expect(chat.locator(".bul-row .stx-line")).toHaveCount(6);
   await expect(chat.locator('.bg-view-reply[data-key="reply"]')).toContainText("Done: the search field stays centred.");
 });
+
+// #1645: the same while it works: one bullet, "6 steps ›", the step it's running under it with the live dot; no row a step.
+test("a crew member at work that never talks between steps folds them too, its running step under the bullet", async ({ page, cue }) => {
+  await cue.open("desk");
+  await cue.change((st) => { st.settings = { ...(st.settings || {}), steps: { ...(st.settings?.steps || {}), mode: "line", bullets: true } }; });
+  await openDesk(page);
+  await cue.override("session_steps", ({ sessionId }, now) => {
+    if (sessionId !== "lead") return { version: 0, turns: [] };
+    const step = (id, kind, verb, subject, m, done = true) => ({ t: "step", id, kind, verb, subject, mono: true, result: "", bad: false, done, at_ms: now - m * 60000 });
+    return { version: 7, turns: [], helpers: [{ id: "id-search", desc: "search-centre", kind: "general-purpose", model: "", teammate: true, name: "search-centre", step: "", started_ms: now - 9 * 60000, finished_ms: 0, last_ms: now - 60000, tokens: 0, running: true, more: 0,
+      items: [step("s1", "search", "Searched", "crew", 8), step("s2", "read", "Read", "ui/header.js", 7), step("s3", "bash", "Ran", "grep -rn fold ui", 6), step("s4", "read", "Read", "ui/search.js", 5), step("s5", "search", "Searched", "bullets", 4), step("s6", "bash", "Running", "npm test", 3, false)] }] };
+  }, Date.now());
+  await page.evaluate(() => deskShow({ kind: "holder", sid: "lead" }));
+  await page.locator('.dk-right .dk-pg [data-desk-crew="id-search"]').click();
+  const chat = page.locator('.dk-right .dkn-crew[data-desk-page="crew"] .dk-crewpg .ag-chat');
+  await expect(chat.locator(".stx.bul .bul-row")).toHaveCount(1);
+  await expect(chat.locator(".bul-row .bul-n")).toContainText("6 steps");
+  await expect(chat.locator(".stx-line")).toHaveCount(0);
+  await expect(chat.locator(".bul-row .bul-run .dot-live")).toHaveCount(1);
+  await expect(chat.locator(".bul-row .bul-run")).toContainText("npm test");
+});
