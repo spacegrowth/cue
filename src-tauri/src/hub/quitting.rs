@@ -20,12 +20,24 @@ impl Hub {
         let mut list: Vec<EndsWithCue> = ids
             .into_iter()
             .map(|sid| {
-                let (state, cwd) = self.read(|st| st.sessions.all().into_iter().find(|s| s.origin.session_id == sid).map(|s| (s.state, s.origin.cwd))).unwrap_or_default();
+                let (state, cwd, asked) = self.read(|st| {
+                    let (state, cwd) = st.sessions.all().into_iter().find(|s| s.origin.session_id == sid).map(|s| (s.state, s.origin.cwd)).unwrap_or_default();
+                    (state, cwd, asked_of_it(st, &sid))
+                });
                 let name = Some(self.session_name(&sid)).filter(|n| !n.is_empty()).unwrap_or_else(|| crate::model::folder_of(&cwd));
-                EndsWithCue { name, mid_turn: matches!(state.as_str(), "working" | "deciding"), session_id: sid }
+                EndsWithCue { name, mid_turn: state == "working" || (state == "deciding" && asked), session_id: sid }
             })
             .collect();
         list.sort_by(|a, b| b.mid_turn.cmp(&a.mid_turn).then_with(|| a.name.cmp(&b.name)));
         list
     }
+}
+
+/// Whether session `sid`, asking you something, is held in its turn by it: a card of its own is open (a permission,
+/// its question). Not when the only ones open are Desk cards (desk_ask): Cue's own Yes / No put up in a Desk lead's
+/// chat, which nobody's turn waits on (hub/turn_end.rs `waiting_for_you`, #1282): the lead is at its prompt. Such a
+/// card left unanswered (the old working folders question, a minute after launch) held every install (#1646).
+fn asked_of_it(st: &Store, sid: &str) -> bool {
+    let open: Vec<bool> = st.items.iter().filter(|i| i.kind != "waiting" && i.origin.session_id == sid).map(|i| i.desk).collect();
+    open.is_empty() || open.iter().any(|desk| !desk)
 }

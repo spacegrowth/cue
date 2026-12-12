@@ -95,6 +95,23 @@ fn installed(w: &World, fake: &Fake, commit: &str) {
     tick(w);
 }
 
+/// #1646: Cue's own Yes / No in the lead's chat (here the old working folders question it asks a minute after
+/// launch) left unanswered held every install, the lead counted as mid-turn though it sat at its prompt. It doesn't
+/// now; a question the lead's own turn waits on still does.
+#[test]
+fn a_desk_question_left_open_in_the_leads_chat_doesnt_hold_the_install() {
+    let w = World::new();
+    let s = footer_passed(&w);
+    let lead = lead_of(&w, &s.project);
+    let asked = w.hub().desk_ask(&lead, &s.project, "1 old working folder has work that's already on main. Remove it?", &["Yes".to_string(), "Not now".to_string()], None, None);
+    assert!(asked.is_some());
+    assert_eq!(w.hub().read(|st| st.sessions.state(&lead)).as_deref(), Some("deciding"), "it shows as asking you");
+    assert!(w.hub().ends_with_cue().iter().all(|e| !e.mid_turn), "{:?}", w.hub().ends_with_cue());
+    w.advance(31 * 60_000);
+    tick(&w);
+    assert_eq!(built(&s.fake), vec![s.footer.clone()], "installed with the question open");
+}
+
 #[test]
 fn the_install_builds_the_commit_that_passed_and_an_item_landed_after_it_waits_for_its_run() {
     let w = World::new();
