@@ -138,11 +138,15 @@ CueBridge.area("chat", (w) => {
       step("start");
       await w.wait(300);
       step("load");
-      w.wait(1200).then(() => {
+      const back = () => {
         delete w.state.restarting[sessionId];
         w.state.restarted = { ...(w.state.restarted || {}), [sessionId]: [...(w.state.restarted?.[sessionId] || []), { at_ms: Date.now(), secs: 2, servers: null, error: null, why: null }] };
         w.changed();
-      });
+      };
+      // A test that reads the card holds it on Load (w.restartHeld, a list it calls once it has looked): the waits
+      // are 0 at the tests' latency, so otherwise it's back a few timers after it showed, and a slow poll misses it.
+      if (w.restartHeld) w.restartHeld.push(back);
+      else w.wait(1200).then(back);
       return `Restarted ${w.session(sessionId)?.project || "it"}`;
     },
   };

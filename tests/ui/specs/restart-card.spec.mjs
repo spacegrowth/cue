@@ -11,14 +11,19 @@ import { test, expect, openDesk } from "./cue.mjs";
 /** Press ⋯ → Restart session on session `sid`'s chat inside `scope`, then: the card over it, titled `title`, on its
  *  steps; once it's back the card goes and a Restarted line is in its chat. */
 async function restartShowsCard(cue, page, scope, sid, title) {
+  // The fake restart held on Load until the card's been read (tests/ui/fakes/chat.js restart_session): at the tests'
+  // latency its steps take no time, and a poll that came a moment late found the card gone (#1650).
+  await page.evaluate(() => { CueBridge.world.restartHeld = []; });
   await scope.locator(`[data-more="${sid}"]`).first().click();
   await page.locator(`.more-menu [data-restart="${sid}"]`).click();
   const card = scope.locator(".rs-cover .rs-card");
   await expect(card.locator(".rs-title")).toHaveText(title);
-  await expect(card.locator(".rs-steps .now")).toHaveText(/Stop|Start|Load skills and settings/);
+  await expect(card.locator(".rs-steps .now")).toHaveText("Load skills and settings");
+  await expect(card.locator(".rs-steps .done")).toHaveText(["✓ Stop", "✓ Start"]);
   await expect(card.locator(".rs-note")).toHaveText("Usually a few seconds. The conversation carries on where it was.");
   await expect(card).toBeVisible();
   expect((await cue.called("restart_session")).args).toEqual({ sessionId: sid });
+  await page.evaluate(() => { const held = CueBridge.world.restartHeld; CueBridge.world.restartHeld = null; held.forEach((back) => back()); });
   await expect(scope.locator(".rs-cover")).toHaveCount(0, { timeout: 8000 });
   await expect(scope.locator(".rs-line")).toContainText("Restarted");
 }
