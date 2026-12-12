@@ -90,6 +90,45 @@ test("a session whose turn is over while its tests run on keeps its item Working
   await expect(page.locator('.dkn-items .dkn-row.quiet[data-desk-item="d5"]')).toHaveCount(1);
 });
 
+// #1638: a session whose turn is over while a crew member of its own (a teammate) is still at work, or under review,
+// is busy: in the sessions column's Working group, counted in its machine's "N of M busy" and in "N working" with its
+// item. Its crew done, it's idle again and its item quiet.
+test("a session whose crew member is still at work is in Working and counted busy, with its item; crew done, it's idle", async ({ page, cue }) => {
+  await page.setViewportSize({ width: 1800, height: 1100 });
+  await cue.open("desk");
+  await openDesk(page);
+  const busyN = () => page.locator(".dkn-side .dkn-msub span").allTextContents().then((l) => l.reduce((n, x) => n + (+(/(\d+)( of \d+)? busy/.exec(x)?.[1]) || 0), 0));
+  const inWorking = (sid) => page.locator(".dkn-side").evaluate((el, sid) => {
+    // The rows between the WORKING heading and the IDLE one.
+    let on = false, out = false;
+    for (const n of el.querySelectorAll(".dkn-sg, .dkn-ss")) {
+      if (n.classList.contains("dkn-sg")) on = /^WORKING/.test(n.textContent);
+      else if (on && n.dataset.deskChatOf === sid) out = true;
+    }
+    return out;
+  }, sid);
+  const t = await page.evaluate(() => now());
+  // host's turn ends with nothing of its own running: quiet, not in Working.
+  await cue.change((st, t) => { Object.assign(st.sessions.find((s) => s.session_id === "host"), { state: "waiting", since_ms: t - 60000, running: "", scripts: 0, background: 0, team: [] }); }, t);
+  await expect(count(page, "working")).toHaveText("1 · 1 quiet");
+  expect(await inWorking("host")).toBe(false);
+  const idleBusy = await busyN();
+  for (const mate of ["working", "reviewing"]) {
+    await cue.change((st, mate) => {
+      st.sessions.find((s) => s.session_id === "host").team = [{ agent_id: "a1", call: "call-a1", name: "tests", state: mate, what: "Run the specs", step: "", summary: "", files: [], also: [], ended_ms: 0 }];
+    }, mate);
+    await expect.poll(() => inWorking("host")).toBe(true);
+    await expect(page.locator('.dkn-side [data-desk-chat-of="host"] .dkn-d').first()).toHaveClass(/\bwork\b/);
+    await expect.poll(busyN).toBe(idleBusy + 1);
+    await expect(count(page, "working")).toHaveText("2");
+    await expect(page.locator(".dkn-side .dkn-cnt")).toHaveText("2 working");
+  }
+  // Its crew member done: idle again, its item quiet.
+  await cue.change((st) => { st.sessions.find((s) => s.session_id === "host").team[0].state = "done"; });
+  await expect.poll(() => inWorking("host")).toBe(false);
+  await expect(count(page, "working")).toHaveText("1 · 1 quiet");
+});
+
 // The Cue Desk as it stood on 9 Dec in the evening (work/desk-list-groups.md, "Today's Desk, old way and new way"):
 // three items at work, one quiet, one landing and one on main waiting for the install, one stopped on a machine that
 // doesn't answer, nine to check. Its new way: five groups, nothing hidden, the top left counting Working's three.
