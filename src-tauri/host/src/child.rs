@@ -66,19 +66,20 @@ impl Child {
         let (output, errors) = (Some(output), Some(errors));
         let queued = Arc::new(AtomicUsize::new(0));
         let said = Arc::new(said);
+        let order = Arc::new(Mutex::new(()));
         let input = {
             let (to, lines) = channel::<Line>();
             let queued = queued.clone();
-            let said = said.clone();
-            std::thread::spawn(move || write_lines(input, lines, &queued, move |bytes| said(Said::Slow { bytes })));
+            let (said, order) = (said.clone(), order.clone());
+            std::thread::spawn(move || write_lines(input, lines, &queued, &order, move |bytes| said(Said::Slow { bytes })));
             Some(to)
         };
         let gone = Arc::new(AtomicBool::new(false));
         let ended = Arc::new(AtomicBool::new(false));
         let errors = errors.map(|mut e| {
-            let said = said.clone();
+            let (said, order) = (said.clone(), order.clone());
             std::thread::spawn(move || {
-                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lines(&mut e, |l| said(Said::Err(l))))).is_err() {
+                if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lines(&mut e, |l| in_order(&order, || said(Said::Err(l)))))).is_err() {
                     let _ = std::io::copy(&mut e, &mut std::io::sink());
                 }
             })
@@ -104,7 +105,7 @@ impl Child {
                 // A line that fails to be handled (a panic) must not cost the session its exit: without `Exited`
                 // the host keeps it running for good. Its output is drained to the end either way.
                 if let Some(mut o) = output {
-                    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lines(&mut o, |l| said(Said::Out(l)))));
+                    let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lines(&mut o, |l| in_order(&order, || said(Said::Out(l))))));
                     if read.is_err() {
                         let _ = std::io::copy(&mut o, &mut std::io::sink());
                     }
@@ -434,10 +435,22 @@ fn wait(pid: i32) -> Option<i32> {
     }
 }
 
+/// What the child said, handed on under `order` (#1664): never between a line to its input going all in and that
+/// line's `done`, so the records of a line the child read (`In`, `Delivered`) always come before what it answered.
+fn in_order(order: &Mutex<()>, said: impl FnOnce()) {
+    let _held = order.lock().unwrap_or_else(|e| e.into_inner());
+    said();
+}
+
 /// Each line from `lines` to `input`, in order, until the first that fails (the child gone) or the sender is dropped
 /// (closed): `input` is dropped then, which closes the child's input. Lines after a failure aren't written, and each
 /// one's `done` hears so. A line still not all in after `WRITE_WAIT` is told to `slow` (its length), once.
-fn write_lines(mut input: File, lines: Receiver<Line>, queued: &AtomicUsize, slow: impl Fn(usize) + Send + Sync + 'static) {
+///
+/// A child acts on a line once its newline is in, and may answer at once: its answer used to reach the log before
+/// the line's own records, so a message read and answered was said delivered only after the turn it started ended
+/// (#1664). The newline goes in under `order`, with `done` run before letting go, so what the child says waits for
+/// those records. Only once the input has room for it (`room`): the child's output is never held behind a full pipe.
+fn write_lines(mut input: File, lines: Receiver<Line>, queued: &AtomicUsize, order: &Mutex<()>, slow: impl Fn(usize) + Send + Sync + 'static) {
     let slow: Arc<dyn Fn(usize) + Send + Sync> = Arc::new(slow);
     let mut failed = false;
     for (line, handed, done) in lines {
@@ -458,10 +471,28 @@ fn write_lines(mut input: File, lines: Receiver<Line>, queued: &AtomicUsize, slo
                 }
             });
         }
-        let r = input.write_all(line.as_bytes()).and_then(|_| input.write_all(b"\n")).and_then(|_| input.flush());
+        let r = input.write_all(line.as_bytes()).and_then(|_| room(&input));
+        let _held = order.lock().unwrap_or_else(|e| e.into_inner());
+        let r = r.and_then(|_| input.write_all(b"\n")).and_then(|_| input.flush());
         going.store(false, Ordering::SeqCst);
         failed = r.is_err();
         done(r, handed.elapsed());
+    }
+}
+
+/// Waits until `input` has room for at least a byte (or the child has closed it: the write that follows says so).
+fn room(input: &File) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let mut p = libc::pollfd { fd: input.as_raw_fd(), events: libc::POLLOUT, revents: 0 };
+    loop {
+        // SAFETY: poll on one descriptor this process holds, with no time limit.
+        if unsafe { libc::poll(&mut p, 1, -1) } >= 0 {
+            return Ok(());
+        }
+        let e = std::io::Error::last_os_error();
+        if e.kind() != std::io::ErrorKind::Interrupted {
+            return Err(e);
+        }
     }
 }
 
