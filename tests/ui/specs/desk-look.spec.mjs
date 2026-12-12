@@ -299,8 +299,8 @@ test("a row's state dot sits after its name with its word: working blinks, waiti
   await page.evaluate(() => [...document.querySelectorAll("style")].filter((s) => s.textContent.includes("animation:none!important")).forEach((s) => s.remove()));
   const left = page.locator(".dk-sessions");
   const host = left.locator('[data-desk-chat-of="host"]');
-  // Its type's icon, its name, then the dot and its word (#202); no ring.
-  expect(await host.locator(".dk-s1").evaluate((el) => [...el.children].map((c) => c.className.split(" ")[0]))).toEqual(["dk-ric", "dk-nm", "dk-ren", "dk-st"]);
+  // Its type's icon, its name (with ✎ and its pin, #1640, both shown on hover), then the dot and its word (#202); no ring.
+  expect(await host.locator(".dk-s1").evaluate((el) => [...el.children].map((c) => c.className.split(" ")[0]))).toEqual(["dk-ric", "dk-nm", "dk-ren", "dk-spin", "dk-st"]);
   await expect(left.locator(".dk-ring, .dk-mk")).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   expect(await cssOf(host.locator(".dk-st > i"), "animation-name")).toEqual(["pulse"]);
