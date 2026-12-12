@@ -42,6 +42,23 @@ impl Sessions {
         true
     }
 
+    /// A Desk message `text` sent at `since` whose step says it didn't go, about to be cancelled (#1657): did it go
+    /// after all? Its copy in the session's chat taken or on its way, or kept in Cue for its turn's end: true, it went
+    /// (Cue may have stopped after handing it over). Else false, and its copy there that says it didn't go is dropped
+    /// too, so the holder's own chat doesn't offer Send again on what you cancelled.
+    pub fn went_or_drop(&mut self, session_id: &str, text: &str, since: u64) -> bool {
+        let Some(s) = self.0.get_mut(session_id) else { return false };
+        if s.held.as_ref().is_some_and(|h| h.text.contains(text.trim())) {
+            return true;
+        }
+        let Some(i) = s.thread.iter().rposition(|e| e.role == "you" && e.at_ms + 60_000 >= since && is_yours(e, text)) else { return false };
+        if !s.thread[i].unsent {
+            return true;
+        }
+        s.thread.remove(i);
+        false
+    }
+
     /// Every message of yours it hadn't taken yet, marked not sent (`why`): its agent is gone (a hosted session's
     /// Claude exited), so none of them will be. Each bubble then offers Send again.
     pub fn unsend_pending(&mut self, session_id: &str, why: &str) {

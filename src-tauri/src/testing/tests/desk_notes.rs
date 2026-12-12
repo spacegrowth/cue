@@ -124,6 +124,54 @@ fn a_note_still_going_when_cue_stopped_offers_retry() {
     assert_eq!(after["delivery"]["went"], crate::desk::hub::core::desk::STOPPED, "{after}");
 }
 
+/// Cancel beside Send again (#1657): a note that couldn't go is let go, nothing sent, and Send again refuses it after;
+/// no copy of it left in the holder's chat offering Send again.
+#[test]
+fn a_note_that_cannot_go_cancelled_is_never_sent_again() {
+    let w = World::new();
+    let (sid, project) = holder(&w);
+    let it = w.hub().desk_add(&project, "bug", "Spacing", "", Some(&sid)).unwrap();
+    w.hosted.exits(&sid);
+    w.settle();
+    w.hosted.refuse("it won't start");
+    w.hub().desk_set_state(&it.id, "working");
+    w.hub().desk_item_act(&it.id, "note", "Use 8px").unwrap();
+    w.settle();
+    let s = step(&w, &project, &it.id, "to ");
+    assert!(s["delivery"]["went"].as_str().unwrap().starts_with("failed: "), "{s}");
+    w.hosted.accept();
+    let before = sent_to(&w, &sid).len();
+    w.hub().desk_item_act(&it.id, "cancel_msg", s["id"].as_str().unwrap()).unwrap();
+    w.settle();
+    assert_eq!(step(&w, &project, &it.id, "to ")["delivery"]["went"], crate::desk::hub::turn::resend::CANCELLED);
+    assert_eq!(w.hub().desk_item_act(&it.id, "retry", s["id"].as_str().unwrap()).unwrap_err(), "you cancelled it");
+    assert!(w.hub().desk_item_act(&it.id, "cancel_msg", s["id"].as_str().unwrap()).is_err(), "cancelled once");
+    w.settle();
+    assert_eq!(sent_to(&w, &sid).len(), before, "nothing sent");
+    let snap = w.snapshot();
+    let thread = snap.session(&sid)["thread"].as_array().cloned().unwrap_or_default();
+    assert!(!thread.iter().any(|e| e["unsent"] == true && e["text"].as_str().unwrap_or("").contains("Use 8px")), "{thread:?}");
+}
+
+/// "Cue stopped before it went" on a note its holder had already (#1657 review): Cancel refuses, and the step says sent.
+#[test]
+fn a_note_cue_stopped_on_that_reached_its_holder_is_not_cancelled() {
+    let (mut w, sid, id, s) = note_in("working");
+    crate::db::desk_put_decision(&{
+        let mut d: crate::desk::DeskDecision = serde_json::from_value(s.clone()).unwrap();
+        d.delivery.as_mut().unwrap().went = "sending".into();
+        d
+    });
+    w.relaunch();
+    let project = desk_project(&w, &id);
+    assert_eq!(step(&w, &project, &id, "to ")["delivery"]["went"], crate::desk::hub::core::desk::STOPPED);
+    let err = w.hub().desk_item_act(&id, "cancel_msg", s["id"].as_str().unwrap()).unwrap_err();
+    assert_eq!(err, "it went after all: its session has it");
+    assert_eq!(step(&w, &project, &id, "to ")["delivery"]["went"], "sent");
+    let snap = w.snapshot();
+    assert!(snap.session(&sid)["thread"].as_array().unwrap().iter().any(|e| e["text"].as_str().unwrap_or("").contains("Use 8px, not 6")), "its copy stays");
+}
+
 fn desk_project(w: &World, id: &str) -> String {
     let snap = w.snapshot();
     snap.0["desk"]["projects"].as_array().unwrap().iter()

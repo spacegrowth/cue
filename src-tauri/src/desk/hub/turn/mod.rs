@@ -1,6 +1,7 @@
 //! A lead's turn: the lines it says (said, act), how Cue routes them, what it heard and asked, and features.
 
 pub(crate) mod act;
+pub(crate) mod resend;
 pub(crate) mod done_when;
 pub(crate) mod one_way_yes;
 pub(crate) mod pick;

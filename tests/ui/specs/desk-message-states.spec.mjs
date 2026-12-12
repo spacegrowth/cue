@@ -99,7 +99,7 @@ test("a send from the Desk box that didn't go offers the board's Send again in t
   await box.fill("Footer too");
   await box.press("Enter");
   const bad = page.locator(".dk-chat .cv-you.msg-failed", { hasText: "Footer too" });
-  await expect(bad.locator(".msg-line")).toHaveText("! Couldn't send · offline · Send again");
+  await expect(bad.locator(".msg-line")).toHaveText("! Couldn't send · offline · Send again · Cancel");
   await cue.override("desk_send", () => ({ sid: "lead" }));
   await bad.getByRole("button", { name: "Send again" }).click();
   await cue.called("desk_send", { project: "cue", text: "Footer too" });

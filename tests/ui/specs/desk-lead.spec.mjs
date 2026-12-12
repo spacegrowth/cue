@@ -222,7 +222,7 @@ test("a send from an item that doesn't go keeps the item open; the lead's chat h
   await expect(page.locator(".dk-right .foot:not(.held) .composer textarea")).toHaveValue("");
   await backToLead(page);
   const mine = page.locator(".dk-chat .cv-you.msg-failed", { hasText: "The More menu is cut off" });
-  await expect(mine.locator(".msg-line")).toHaveText("! Couldn't send · offline · Send again");
+  await expect(mine.locator(".msg-line")).toHaveText("! Couldn't send · offline · Send again · Cancel");
   await expect(mine.locator(".dk-about")).toHaveText("Task #d6 · Tidy the Settings copy");
   // Send again: the same send again, by the same path.
   await cue.override("desk_send", () => ({ sid: "lead" }));
@@ -245,12 +245,12 @@ test("an item's message that didn't go has no Edit, only Send again; the lead's 
   // To the lead on its own: red in its chat, and Send again sends it again.
   await page.evaluate(() => { deskOpen = null; deskTab = "lead"; renderMain(); });
   const mine = page.locator(".dk-chat .cv-you.msg-failed", { hasText: "The More menu is cut off" });
-  await expect(mine.locator(".msg-line")).toHaveText("! Couldn't send · offline · Send again");
+  await expect(mine.locator(".msg-line")).toHaveText("! Couldn't send · offline · Send again · Cancel");
   await expect(mine.locator('[data-desk-act="msg_edit"]')).toHaveCount(0);
   await page.locator('.dk-right textarea[data-text^="desk:"]').fill("Footer too");
   await page.locator('.dk-right textarea[data-text^="desk:"]').press("Enter");
   const bad = page.locator(".dk-chat .cv-you.msg-failed", { hasText: "Footer too" });
-  await expect(bad.locator(".msg-line")).toHaveText("! Couldn't send · offline · Send again");
+  await expect(bad.locator(".msg-line")).toHaveText("! Couldn't send · offline · Send again · Cancel");
   await cue.override("desk_send", () => ({ sid: "lead" }));
   await bad.locator('[data-desk-act="lead_retry"]').click();
   await cue.called("desk_send", { project: "cue", text: "Footer too" });
@@ -1076,7 +1076,7 @@ test("Send back opens the item's own \"Why send it back?\" box: when it doesn't 
   await why.locator('[data-desk-act="back_go"]').click();
   // Didn't go: red in the chat it opened with why and the board's Send again (#422, #688), which sends the same words again.
   const bad = page.locator(".dk-right .cv-you.msg-failed", { hasText: "Still loses focus" });
-  await expect(bad.locator(".msg-line")).toHaveText("! Couldn't send · offline · Send again · sent back");
+  await expect(bad.locator(".msg-line")).toHaveText("! Couldn't send · offline · Send again · Cancel · sent back");
   await expect(bad.locator('[data-desk-act="msg_edit"]')).toHaveCount(0);
   await cue.override("desk_item_act", () => null);
   await bad.locator('[data-desk-act="msg_retry"]').click();

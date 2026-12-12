@@ -440,6 +440,10 @@ const youHeadOf = (page, e) => (page?.youHead ? page.youHead(e) : typeof deskAbo
 const youBack = (e) => typeof cueBackOf === "function" && !!cueBackOf(e?.text);
 /** Send again on a message of yours that didn't go (`attrs`: what sends it, the board's resend or a page's own). */
 const sendAgainBtn = (attrs) => `<button class="q-now" ${attrs}>Send again</button>`;
+/** Cancel beside Send again (#1657), only on a message Cue still holds (never handed to a session or the lead: a Desk
+ *  send that couldn't go): it leaves the chat and is never sent (`attrsHtml`: what drops it). A message already handed
+ *  over (a session's "didn't go") has no Cancel: Cue can't take it back. */
+const cancelUnsentBtn = (attrsHtml) => ` · <button class="q-now" ${attrsHtml}>Cancel</button>`;
 /** Your message (`text`) that session `sid` didn't wake for (#857): Try again wakes it once more; Send to a fresh session
  *  starts one in its place, from its last reply, with this message (the old one closes, Closed keeps it). */
 const noWakeActs = (sid, text) => sid ? `${sendAgainBtn(`data-act="resend" data-sid="${esc(sid)}" data-resend="${esc(text)}"`).replace(">Send again<", ">Try again<")} <button class="q-now" data-act="fresh-send" data-sid="${esc(sid)}" data-text="${esc(text)}">Send to a fresh session</button>` : "";

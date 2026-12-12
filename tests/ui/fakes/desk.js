@@ -320,6 +320,19 @@ CueBridge.area("desk", (w) => {
         w.changed();
         return it;
       }
+      // Cancel beside Send again (#1657, desk/hub/turn/resend.rs): let go, never sent.
+      if (act === "cancel_msg") {
+        const c = deskOf(it.project).decisions.find((x) => x.id === text && x.item_id === id);
+        if (!c?.delivery?.went?.startsWith("failed")) throw c?.delivery?.went === "sending" ? "it's on its way" : "it went already";
+        // Its copy in the session's chat first: taken or on its way, it went after all; one that didn't go goes too.
+        const s = w.session(c.delivery.session_id), th = s?.thread || [];
+        const k = th.findLastIndex((e) => e.role === "you" && e.at_ms + 60000 >= c.delivery.at_ms && e.text.trim() === c.delivery.text.trim());
+        if (k >= 0 && !th[k].unsent) { c.delivery.went = "sent"; w.changed(); throw "it went after all: its session has it"; }
+        if (k >= 0) th.splice(k, 1);
+        c.delivery.went = "cancelled";
+        w.changed();
+        return it;
+      }
       if (act === "wrote_lead" || act === "wrote_holder") {
         const d = desk().projects.find((x) => x.project === it.project);
         d.decisions.unshift({ id: `w${++n}`, project: it.project, item_id: it.id, by: "You", sid: "", text, why: act === "wrote_lead" ? `to ${d.lead?.name || ""}` : `to ${it.holder?.name || ""}`, at: secs(), undo: "none", call: false });

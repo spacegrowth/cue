@@ -304,6 +304,9 @@ async function deskAct(id, act, el = null) {
   // Edit or Cancel on a message Cue keeps for its holder: back in this page's box, as in every chat (#1349).
   if (act === "held_edit" || act === "held_cancel") return chatTakeBack(el?.dataset.sid, "held", deskItemBox(id));
   if (act === "lead_retry") return deskLeadFailed(id, el?.dataset.at);
+  // Cancel beside Send again (#1657): the message that didn't go leaves the chat, never sent (desk/delivery.js).
+  if (act === "msg_cancel") return el?.dataset.step ? deskStepCancel(id, el.dataset.step) : deskPendCancel(id, el?.dataset.at);
+  if (act === "lead_cancel") return deskLeadCancel(id, el?.dataset.at);
   if (act === "land_fold") { if (!deskLandOpen.delete(id)) deskLandOpen.add(id); return renderMain(); }
   if (act === "log_all") { if (!deskFinLogOpen.delete(id)) deskFinLogOpen.add(id); return renderMain(); }
   // Drop, and Remove on a kept copy, take two clicks: the first arms it.

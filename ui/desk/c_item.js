@@ -276,10 +276,10 @@ function deskCItemPending(i, s, d = deskOf(i.project)) {
   const lost = steps.filter((c) => (c.delivery?.went || "").startsWith("failed"));
   const lostOf = (p) => lost.some((c) => String(c.text || "").trim() === said(p) && after(c, p));
   const failedRows = lost.map((c) => ({ text: c.text, at: deskMs(c.at), key: `lost:${c.id}`, head, m: { st: "failed", why: esc(c.delivery.went.replace(/^failed:?\s*/, "") || "it didn't go"), to: i.holder?.name, item: i.id,
-    acts: sendAgainBtn(`data-desk-act="msg_retry" data-id="${esc(i.id)}" data-step="${esc(c.id)}"`) } }));
+    acts: sendAgainBtn(`data-desk-act="msg_retry" data-id="${esc(i.id)}" data-step="${esc(c.id)}"`) + cancelUnsentBtn(`data-desk-act="msg_cancel" data-id="${esc(i.id)}" data-step="${esc(c.id)}"`) } }));
   return failedRows.concat((deskPending.get(i.id) || []).filter((p) => !sent(p) && !(p.failed == null && lostOf(p))).map((p) => {
     const failed = p.failed != null;
-    const acts = failed ? sendAgainBtn(`data-desk-act="msg_retry" data-id="${esc(i.id)}" data-at="${esc(String(p.at))}"`) : "";
+    const acts = failed ? sendAgainBtn(`data-desk-act="msg_retry" data-id="${esc(i.id)}" data-at="${esc(String(p.at))}"`) + cancelUnsentBtn(`data-desk-act="msg_cancel" data-id="${esc(i.id)}" data-at="${esc(String(p.at))}"`) : "";
     const picsHtml = !p.images?.length && p.pics ? `<div class="dk-tpn">${p.pics === 1 ? "1 picture" : `${p.pics} pictures`}</div>` : "";
     const m = { ...(failed ? { st: "failed", why: esc(p.failed), retry: p.at } : i.state === "queued" && i.tree_wait ? { st: "sending", note: "Waiting: sent back, it starts when a working folder is free" } : { st: "sending" }), to: p.why === "lead" ? deskLeadName(d) : i.holder?.name, item: i.id, acts, extra: p.why === "back" ? ' · <span class="ml-back">sent back</span>' : "" };
     return { text: p.text, images: p.images, picsHtml, at: p.at, key: `p:${p.at}`, head, m };

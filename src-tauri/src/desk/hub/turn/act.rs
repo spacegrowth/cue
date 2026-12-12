@@ -67,7 +67,7 @@ fn acted_on(st: &mut Store, id: &str, act: &str, text: &str, now: u64) -> Result
         return crate::desk::hub::turn::asked::ask(st, id, text, now);
     }
     if act == "retry" {
-        return retry(st, id, text, now);
+        return crate::desk::hub::turn::resend::retry(st, id, text, now);
     }
     // Parked (#385, #391): Park puts an item nobody is at work on there; Start on a held one makes it new again,
     // for the lead to route as any new item.
@@ -664,22 +664,6 @@ fn drop_item(st: &mut Store, id: &str, pr_open: &str, now: u64, fx: &mut Effects
 }
 
 /// Your words about item `id`, as one of its Steps (`whom`: where they went), by you: nothing to undo.
-/// Retry on item `id`'s step `step` (#437), whose message didn't go (or Cue stopped before it went): sent again as it
-/// was, to the same session.
-fn retry(st: &mut Store, id: &str, step: &str, now: u64) -> Result<Effects, String> {
-    let mut fx = Effects::default();
-    let d = st.desk.decisions.iter_mut().find(|d| d.id == step && d.item_id.as_deref() == Some(id)).ok_or("that message isn't on this item any more")?;
-    let del = d.delivery.as_mut().ok_or("nothing to send again")?;
-    if !del.went.starts_with("failed") {
-        return Err("it went already".into());
-    }
-    (del.went, del.at_ms) = ("sending".into(), now);
-    fx.sends.push(crate::desk::hub::core::desk::kinded((del.session_id.clone(), del.text.clone()), crate::sessions::Kind::Note));
-    fx.went.push((d.id.clone(), del.session_id.clone(), id.to_string()));
-    fx.decisions.push(d.id.clone());
-    Ok(fx)
-}
-
 pub(crate) fn you_wrote(st: &mut Store, project: &str, id: &str, words: &str, whom: &str, now: u64, fx: &mut Effects) {
     decide(st, project, Some(id.to_string()), "You", "", words, whom, now, fx);
     if let Some(d) = st.desk.decisions.last_mut() {
@@ -897,6 +881,8 @@ impl Hub {
             "clear_land" => return self.desk_clear_and_land(id),
             "pickup_kept" => return self.desk_kept_pickup(id),
             "start_on" => return self.desk_start_on(id, text),
+            // Cancel beside Send again (#1657, resend.rs).
+            "cancel_msg" => return self.desk_cancel_msg(id, text),
             // Start now's warning answered yes (#712): its limit raised by one, then started, unless it started meanwhile.
             "start_now_raise" => return self.desk_start_now_raised(id),
             "remove_kept" => {
