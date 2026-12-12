@@ -73,6 +73,7 @@ mod desk_tests_guard;
 mod desk_stale_index;
 mod desk_copies;
 mod desk_lands;
+mod desk_machine_add;
 mod desk_land_steps;
 mod desk_branch;
 mod desk_pr;

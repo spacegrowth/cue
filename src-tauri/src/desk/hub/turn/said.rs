@@ -274,8 +274,12 @@ fn work_line_said(st: &mut Store, r: &mut Reading<'_>, line: Line, (repos, loops
                 cleanup_said(st, project, &by, &id, Some(text), now, fx, &mut r.answers);
             }
         }
-        Line::Lands { part, to, steps, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part, to, steps, why, way: None, tap: false }),
-        Line::LandsWay { change, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part: format!("way {}", change.name), to: change.what.clone(), steps: vec![], why, way: Some(change), tap: false }),
+        // With your message it answers (#1641): a machine named there may be added to the Desk.
+        Line::Lands { part, to, steps, why } => {
+            let yours = crate::desk::hub::stall::unstick::yours_answered(st, lsid);
+            fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part, to, steps, why, way: None, tap: false, yours });
+        }
+        Line::LandsWay { change, why } => fx.lands.push(crate::desk::hub::lead::lands::Proposal { lsid: lsid.to_string(), desk: project.to_string(), part: format!("way {}", change.name), to: change.what.clone(), steps: vec![], why, way: Some(change), tap: false, yours: None }),
         l @ (Line::Install | Line::RunAgain { .. }) => fx.install.push((project.to_string(), if let Line::RunAgain { id } = l { st.desk.canon(&id) } else { String::new() })),
         Line::Pause { on, why } => fx.pause.push((project.to_string(), on, name.to_string(), lsid.to_string(), why)),
         Line::Pass { id, .. } => cleanup_said(st, project, &by, &id, None, now, fx, &mut r.answers),

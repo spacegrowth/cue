@@ -8,7 +8,7 @@ use crate::desk::lands::Place;
 use serde_json::{json, Value};
 
 /// The parts this reads, as the lead is told when it names one that isn't any part.
-pub(crate) const PARTS: &str = "model, machines, at once on <machine>, branch, away";
+pub(crate) const PARTS: &str = "model, machines, add machine, at once on <machine>, branch, away";
 
 /// A part's words with `_`, `-` and repeated spaces made single spaces, lower case.
 fn plain(part: &str) -> String {
@@ -87,14 +87,14 @@ fn model(to: &str, list: Option<Vec<(String, String)>>) -> Result<(Value, String
 }
 
 /// `LANDS: machines -> this Mac, box`: where new sessions start, in that order. A machine the Desk hasn't a folder on
-/// yet is refused: its folder is given once on the settings screen.
+/// yet is refused: it's added first with its folder (`LANDS: add machine`, desk/machine_add.rs).
 fn machines_to(c: &Value, desk: &str, to: &str, machines: &[(String, String)]) -> Result<(Value, String), String> {
     let pref = crate::desk::machine_pref::of_in(c, desk);
     let mut list: Vec<String> = vec![];
     for w in to.split([',', '+', '&']).flat_map(|w| w.split(" and ")).map(str::trim).filter(|w| !w.is_empty()) {
         let name = if this_mac(w) { String::new() } else { machine_named(w, machines)? };
         if !name.is_empty() && pref.folder(&name).is_none() {
-            return Err(format!("this Desk has no folder on {} yet: the user gives it once in the settings screen's Machines", shown(&name, machines)));
+            return Err(format!("this Desk has no folder on {} yet: add it first: LANDS: add machine -> {} in <folder there>", shown(&name, machines), shown(&name, machines)));
         }
         if !list.contains(&name) {
             list.push(name);

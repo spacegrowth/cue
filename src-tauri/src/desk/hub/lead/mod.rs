@@ -12,6 +12,7 @@ pub(crate) mod handoff;
 pub(crate) mod cleanup;
 pub(crate) mod checks;
 pub(crate) mod lands;
+pub(crate) mod machine_add;
 pub(crate) mod stop_lead;
 pub(crate) mod fits;
 pub(crate) mod inbox;

@@ -29,6 +29,8 @@ pub(crate) struct Proposal {
     /// Set by you on the settings card's buttons (#1320), not said to the lead: its row says "you set", and the lead
     /// is told you changed it.
     pub(crate) tap: bool,
+    /// Your message the lead's turn answers, when it answers one (#1641: a machine you name there may be added).
+    pub(crate) yours: Option<String>,
 }
 
 impl Hub {
@@ -41,7 +43,8 @@ impl Hub {
         let machines: Vec<(String, String)> = crate::machines::list().into_iter().map(|m| (m.name, m.label)).collect();
         let proposed = match &p.way {
             Some(change) => crate::desk::ways::propose(&c, &project, place, change),
-            None => crate::desk::settings_ask::propose(&c, &project, place, &p.part, &p.to, &machines, crate::desk::model_pick::listed)
+            None => crate::desk::machine_add::propose(&c, &project, &p.part, &p.to, &machines, p.yours.as_deref())
+                .or_else(|| crate::desk::settings_ask::propose(&c, &project, place, &p.part, &p.to, &machines, crate::desk::model_pick::listed))
                 .unwrap_or_else(|| crate::desk::lands::propose(&c, &project, place, &p.part, &p.to, &p.steps).map_err(|why| {
                     // A part that's none of them: the lead told every part it can name.
                     if why.contains("isn't a part") { format!("{why}; or the Desk's {}", crate::desk::settings_ask::PARTS) } else { why }
@@ -53,7 +56,7 @@ impl Hub {
         };
         // What it changes, so a newer change to the same thing replaces this one and a change to another stays asked.
         let about = set.get("kind").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| p.part.trim().to_ascii_lowercase());
-        let about = if about == "machine_at_once" { format!("{about} {}", set["machine"].as_str().unwrap_or_default()) } else { about };
+        let about = if about == "machine_at_once" || about == "machine_add" { format!("{about} {}", set["machine"].as_str().unwrap_or_default()) } else { about };
         let lands = json!({ "project": project, "name": name, "folder": folder, "set": set, "words": words, "why": p.why, "about": about, "tap": p.tap });
         // Only a change that sends work off this Mac waits for your yes (#1258); any other is saved now, with Undo.
         let Some((now, after)) = sends_off(&c, &project, place, &set, p.way.as_ref()) else {
@@ -157,6 +160,10 @@ impl Hub {
                 let id = format!("lands-{}", crate::focus::new_session_id());
                 let after = key.look(&project);
                 let at = crate::clock::now_ms();
+                // A machine the lead added (#1641) is in the Desk's Decisions too, its Undo this one's.
+                if lands["set"]["kind"] == "machine_add" {
+                    self.desk_machine_added(&project, lsid, &words, lands["why"].as_str().unwrap_or_default(), &id);
+                }
                 let mut all = crate::locking::lock(undos(), "desk: lands undos");
                 all.insert(id.clone(), Applied { desk: project, lsid: lsid.to_string(), words: words.clone(), key, before, after, rows, at });
                 drop(all);
@@ -192,6 +199,11 @@ impl Hub {
             all.insert(id.to_string(), a);
             return Err(e);
         }
+        // Its call in the Decisions (#1641) is undone too.
+        let calls: Vec<String> = self.write(|st| st.desk.decisions.iter_mut().filter(|d| d.change == id && d.undo == "can").map(|d| { d.undo = "asked".into(); d.id.clone() }).collect());
+        if !calls.is_empty() {
+            self.desk_done(crate::desk::hub::core::desk::Effects { decisions: calls, ..Default::default() });
+        }
         self.changed();
         self.desk_lands_tell_as(&a.lsid, format!("The user undid: {}. It's back as it was (change {id}). Don't change it again unless they ask.", a.words), crate::sessions::Kind::Saved);
         Ok(a.words)
@@ -208,7 +220,7 @@ impl Hub {
             k => return Err(format!("{k} can't be set from the card")),
         };
         let lsid = self.read(|st| st.desk.lead.get(desk).map(|l| l.sid.clone())).ok_or("This Desk has no lead to change it with.")?;
-        self.desk_lands_ask(Proposal { lsid, desk: desk.to_string(), part: part.into(), to: to.into(), steps: vec![], why: "set on the settings card".into(), way: None, tap: true });
+        self.desk_lands_ask(Proposal { lsid, desk: desk.to_string(), part: part.into(), to: to.into(), steps: vec![], why: "set on the settings card".into(), way: None, tap: true, yours: None });
         Ok(())
     }
 
@@ -254,6 +266,7 @@ impl Hub {
                 let n = set["n"].as_u64().unwrap_or(0).min(u32::MAX as u64) as u32;
                 crate::desk::machine_pref::save_at_once(desk, &[(set["machine"].as_str().unwrap_or_default().to_string(), n)].into_iter().collect()).map(|_| ())
             }
+            "machine_add" => crate::desk::hub::lead::machine_add::save(desk, set),
             // Away keeps its rules as they are; its lead is told as Away goes on or off (desk/hub/away/away.rs).
             "away" => self.desk_away_set(desk, &json!({ "on": set["on"].as_bool().unwrap_or(false), "budget": set["budget"] })).map(|_| ()),
             k => Err(format!("{k} isn't a Desk setting")),
@@ -294,6 +307,11 @@ impl Hub {
         }
         if !used.is_empty() {
             line.push_str(&format!("Machines this Desk has used: {}.\n", used.join(", ")));
+        }
+        // Cue's machines not on this Desk yet (#1641): the lead may add one itself, with its folder.
+        let more: Vec<String> = crate::machines::list().into_iter().filter(|m| p.folder(&m.name).is_none()).map(|m| crate::machines::display_name(&m.name)).collect();
+        if !more.is_empty() {
+            line.push_str(&format!("Cue's machines not on this Desk yet: {}. Add one, or one the owner names, with LANDS: add machine -> <machine> in <folder there>.\n", more.join(", ")));
         }
         // The branch finished work goes on (#1190), when it isn't main.
         let onto = crate::desk::lands::onto_of(desk);
@@ -416,7 +434,7 @@ impl Kept {
     fn of(set: &Value) -> Kept {
         match set.get("kind").and_then(Value::as_str) {
             Some("model") => Kept::Config("project.model"),
-            Some("machines" | "machine_at_once") => Kept::Config("project.machine"),
+            Some("machines" | "machine_at_once" | "machine_add") => Kept::Config("project.machine"),
             Some("away") => Kept::Away,
             _ => Kept::Config("project.lands"),
         }

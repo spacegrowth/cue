@@ -23,6 +23,7 @@ pub(crate) mod look_sessions;
 #[cfg(test)]
 mod look_tests;
 pub(crate) mod model_pick;
+pub(crate) mod machine_add;
 pub(crate) mod machine_pref;
 pub(crate) mod build_files;
 pub(crate) mod settings_ask;

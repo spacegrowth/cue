@@ -958,6 +958,10 @@ impl Hub {
         if let Some(r) = self.desk_undo_done_when(id) {
             return r;
         }
+        // A machine the lead added (#1641): put back here, nothing for the lead to do.
+        if let Some(r) = self.desk_undo_change(id) {
+            return r;
+        }
         let d = self.write(|st| -> Result<DeskDecision, String> {
             let d = st.desk.decisions.iter_mut().find(|d| d.id == id).ok_or("no such decision")?;
             match d.undo.as_str() {

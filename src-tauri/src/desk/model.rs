@@ -734,6 +734,9 @@ pub struct DeskDecision {
     /// done_when, check, limits). Nothing is started: you start it from the card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub draft: Option<serde_json::Value>,
+    /// A setting the lead saved at once (#1641), by its change id (desk/hub/lead/lands.rs): Undo puts it back itself.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub change: String,
 }
 
 impl DeskDecision {

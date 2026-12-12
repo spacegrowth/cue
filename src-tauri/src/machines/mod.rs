@@ -57,7 +57,7 @@ pub fn get(name: &str) -> Option<Machine> {
 }
 
 /// A host `ssh` can take as its destination, and nothing it would read as an option or more shell.
-fn valid_host(h: &str) -> bool {
+pub(crate) fn valid_host(h: &str) -> bool {
     !h.is_empty() && !h.starts_with('-') && h.len() <= 255 && h.chars().all(|c| c.is_ascii_alphanumeric() || "@._-".contains(c))
 }
 
