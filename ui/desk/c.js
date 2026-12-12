@@ -155,11 +155,14 @@ function deskCSessions(project) {
   // At work, asking you, holding an open item, or still warm: shown. Cold ones holding nothing (#1604) fold under Cold
   // at the foot with their size: still open, the Desk's to wake, back up with the rest on the update after it does.
   const busy = (s) => deskSessWithHelpers(s)[0] !== "idle";
-  const cold = mine.filter((s) => sessCold(s)).sort((a, b) => (b.since_ms || 0) - (a.since_ms || 0));
-  const shown = mine.filter((s) => !cold.includes(s));
+  // Pinned (#1640): on top, in the order you pinned them, never folded under Cold; out of Working and Idle, which
+  // their state puts them back into once unpinned.
+  const pinned = mine.filter((s) => s.pinned_ms).sort((a, b) => a.pinned_ms - b.pinned_ms);
+  const cold = mine.filter((s) => !s.pinned_ms && sessCold(s)).sort((a, b) => (b.since_ms || 0) - (a.since_ms || 0));
+  const shown = mine.filter((s) => !s.pinned_ms && !cold.includes(s));
   // The head's count is Items' Working's, from the same list (#1444): they can't disagree.
   const working = deskAtWorkItems(d).length;
-  const machines = deskCMachines(d, [leadS, ...shown].filter(Boolean));
+  const machines = deskCMachines(d, [leadS, ...pinned, ...shown].filter(Boolean));
   const lit = (sid) => ((o?.kind === "chat" || o?.kind === "holder") && o.sid === sid) || (o?.kind === "item" && deskHolderSid(deskItem(project, o.id)) === sid);
   // The lead (#878): its name, Lead at the right end, how it stands on a small line under; lit while its chat is what's in the middle.
   let lead = "";
@@ -179,27 +182,31 @@ function deskCSessions(project) {
     const team = (sessionOf(sid)?.team || []).filter((t) => deskMateLive(sid, t));
     const crew = team.map((t) => deskCMate(project, sid, t, o)).join("");
     const m = s.machine || "", mach = where && m ? `<span class="dkn-mach">${deskCMachIcon(m)}<span>${esc(machShort(m))}</span></span>` : "";
-    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${mach}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
+    return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${deskCPinHtml(s)}${mach}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
   };
   // Pick B of #1000 (#1017): every session at work, on any machine, under one Working heading on top, in their order,
   // each saying where it runs; then Idle, still by machine, each machine's heading keeping its busy count, its idle
   // sessions one line each, the one that stopped last first.
   const atWork = shown.filter(busy), idle = shown.filter((s) => !busy(s)).sort((a, b) => (b.since_ms || 0) - (a.since_ms || 0));
   const onMachines = new Set(atWork.map((s) => s.machine || "")).size;
-  const workGroup = atWork.length ? `<div class="dkn-mg dkn-sg"><b>WORKING</b><span>· ${atWork.length}${onMachines > 1 ? ` on ${onMachines} machines` : ""}</span></div>${atWork.map((s) => row(s, { where: true })).join("")}` : "";
+  const pinRowsHtml = pinned.map((s) => row(s, { where: true })).join("");
+  const pinGroup = pinned.length ? `<div class="dkn-mg dkn-sg"><b>PINNED</b><span>· ${pinned.length}</span></div>${pinRowsHtml}` : "";
+  const workGroup =atWork.length ? `<div class="dkn-mg dkn-sg"><b>WORKING</b><span>· ${atWork.length}${onMachines > 1 ? ` on ${onMachines} machines` : ""}</span></div>${atWork.map((s) => row(s, { where: true })).join("")}` : "";
   const idleGroup = `<div class="dkn-mg dkn-sg"><b>IDLE</b><span>· ${idle.length}</span></div>` + machines.map((m) => {
     const list = idle.filter((s) => (s.machine || "") === m);
-    const of = atOnce(m), n = atWork.filter((s) => (s.machine || "") === m).length;
+    const of = atOnce(m), n = [...atWork, ...pinned.filter(busy)].filter((s) => (s.machine || "") === m).length;
     const head = `<div class="dkn-mg dkn-msub">${deskCMachIcon(m)}<b>${esc(m ? machShort(m).toUpperCase() : "THIS MAC")}</b><span>· ${of ? `${n} of ${of} busy` : `${n} busy`}</span></div>`;
-    return head + (list.map((s) => row(s, { one: true })).join("") || `<div class="dkn-none">${shown.some((s) => (s.machine || "") === m) ? "No idle session here" : "No sessions here yet."}</div>`);
+    return head + (list.map((s) => row(s, { one: true })).join("") || `<div class="dkn-none">${[...shown, ...pinned].some((s) => (s.machine || "") === m) ? "No idle session here" : "No sessions here yet."}</div>`);
   }).join("");
-  const groups = workGroup + idleGroup;
+  const groups = pinGroup + workGroup + idleGroup;
   const foldsHtml = deskCFoldsHtml(project, d, all, cold, row);
   // How many are at work, and on how many machines; how many sessions in all is on All N sessions at its foot.
   const count = [`${working} working`, deskTryWaitWords(d), machines.length > 1 ? `${machines.length} machines` : ""].filter(Boolean).join(" · ");
   return `<nav class="dkn-side" aria-label="Sessions"><div class="dkn-head"><div class="dkn-dn">${deskKindIcon("tray")}<b>${esc(deskName(d))}</b><button class="dkn-gear" data-desk-c-gear="${esc(project)}" aria-label="Desk settings for ${esc(deskName(d))}">${DESK_C_GEAR}</button></div><div class="dkn-cnt">${esc(count)}</div></div>${lead}<div class="dkn-rule" aria-hidden="true"></div><div class="dkn-list" data-scroll-key="desk-n-sessions:${esc(project)}">${closeAskHtml()}${groups}${foldsHtml}</div><div class="dkn-foot"><button class="dkn-alls" data-desk2b-sessions aria-label="All ${mine.length + (leadS ? 1 : 0)} sessions">All<span class="dkn-w"> ${mine.length + (leadS ? 1 : 0)} sessions</span> ›</button></div></nav>`;
 }
 
+/** Session `s`'s pin in the column (#1640): on its row's hover, always on a pinned one. A span, as the row is a button. */
+const deskCPinHtml = (s) => `<span class="dkn-pin${s.pinned_ms ? " on" : ""}" role="button" tabindex="0" data-desk-pin="${esc(s.session_id)}" aria-label="${s.pinned_ms ? "Unpin" : "Pin"} ${esc(deskHolderName(s.session_id))}" aria-pressed="${!!s.pinned_ms}">${PIN_ICON}</span>`;
 /** The column's foot (#1604): COLD (`cold`, drawn with `row`) and CLOSED, each folded shut till you open it (kept). */
 function deskCFoldsHtml(project, d, all, cold, row) {
   const kkey = `cold:${project}`, kopen = deskOlderOpen.has(kkey);

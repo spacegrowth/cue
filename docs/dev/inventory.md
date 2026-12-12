@@ -15,7 +15,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 220 (3 sync) |
+| `#[tauri::command]` | 221 (3 sync) |
 | Lock declarations (static or field) | 152 |
 | Lock acquisitions | 374 |
 | Lock-graph edges | 73 |
@@ -218,6 +218,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `set_later` | async | `ipc/state.rs::set_later` | ipc::with_hub |
 | `set_watch` | async | `ipc/state.rs::set_watch` | ipc::with_hub |
 | `set_starred` | async | `ipc/state.rs::set_starred` | ipc::with_hub |
+| `set_pinned` | async | `ipc/state.rs::set_pinned` | ipc::with_hub |
 | `reply` | async | `ipc/state.rs::reply` | ipc::with_hub |
 | `team_action` | async | `ipc/team.rs::team_action` | ipc::with_hub |
 | `team_diff_stat` | async | `ipc/team.rs::team_diff_stat` | ipc::with_hub |

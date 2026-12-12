@@ -187,8 +187,8 @@ impl Hub {
         }
     }
 
-    /// Pin a session to the top of a list, or unpin it (the add-on's). Kept with the session, like Later.
-    #[cfg_attr(not(feature = "ext"), allow(dead_code))]
+    /// Pin a session to the top of a list (the Desk's Pinned group, #1640, and the add-on's), or unpin it. Kept with
+    /// the session, like Later.
     pub fn set_pinned(&self, session_id: &str, on: bool) {
         let changed = self.write(|st| st.sessions.set_pinned(session_id, on));
         if changed {

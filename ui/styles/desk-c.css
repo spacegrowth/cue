@@ -90,6 +90,12 @@
 /* Closed (#834): its heading folds the sessions no process runs any more; their rows muted. */
 .dkn-cg { width: 100%; text-align: left; cursor: pointer; user-select: none; }
 .dkn-cg .dkn-fa { margin-left: -2px; }
+/* A session's pin (#1640): on the row's hover, and always on a pinned one, filled. */
+.dkn-pin { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin: -2px 0 -2px -4px; border-radius: var(--radius-qp); color: var(--on-bg-muted); cursor: pointer; opacity: 0; }
+.dkn-ss:hover .dkn-pin, .dkn-pin:focus-visible, .dkn-pin.on { opacity: 1; }
+.dkn-pin:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.dkn-pin.on svg { fill: currentColor; }
+.dkn-ss.on .dkn-pin { color: inherit; }
 .dkn-ss.closed { opacity: .6; }
 .dkn-ss.cold { opacity: .8; }
 .dkn-cr { display: flex; flex-direction: column; gap: 2px; padding: 5px 10px 6px 30px; border-radius: var(--radius-btn); font-size: var(--type-small); line-height: var(--type-small-lh); }
@@ -115,7 +121,7 @@
 
 /* A laptop's window: a strip of dots, each with the start of its name; what it's on is in the chat when opened. */
 @media (max-width: 1499px) {
-  .dkn-head, .dkn-cr, .dkn-s, .dkn-st, .dkn-ls, .dkn-lo, .dkn-lp, .dkn-chev, .dkn-mg :is(b, span), .dkn-none, .dkn-alls .dkn-w, .dkn-mach { display: none; }
+  .dkn-head, .dkn-cr, .dkn-s, .dkn-st, .dkn-ls, .dkn-lo, .dkn-lp, .dkn-chev, .dkn-mg :is(b, span), .dkn-none, .dkn-alls .dkn-w, .dkn-mach, .dkn-pin:not(.on) { display: none; }
   .dkn-ss.one { flex-direction: column; padding: 8px 2px; }
   .dkn-mg.dkn-sg { padding: 6px 0 0; }
   .dkn-lead, .dkn-ss { align-items: center; padding: 8px 2px; }

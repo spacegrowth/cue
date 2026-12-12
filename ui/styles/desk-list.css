@@ -34,6 +34,13 @@
    has no room for both whole (#610: never squeezed to a letter). */
 .dk-s1 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .dk-s1 .dk-nm { flex: 0 1 auto; min-width: 0; font-size: var(--type-body); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A session's pin (#1640): on the row's hover, and always on a pinned one, filled. */
+.dk-spin { all: unset; flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-left: -6px; border-radius: var(--radius-qp); color: var(--muted); cursor: pointer; opacity: 0; }
+.dk-srow:hover .dk-spin, .dk-spin:focus-visible, .dk-spin.on { opacity: 1; }
+.dk-spin:hover { background: var(--panel-2); color: var(--ink); }
+.dk-srow:hover .dk-spin:hover { background: color-mix(in oklab, currentColor 14%, transparent); }
+.dk-spin.on svg { fill: currentColor; }
+.dk-srow.on .dk-spin { color: inherit; }
 .dk-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--panel); color: var(--ink); font: 600 var(--type-label)/var(--type-label-lh) var(--mono); white-space: nowrap; }
 .dk-pill.loose { color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); text-transform: none; letter-spacing: 0; }
 .dk-srow.past { opacity: .6; }

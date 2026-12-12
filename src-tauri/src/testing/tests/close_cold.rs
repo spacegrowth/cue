@@ -93,6 +93,25 @@ fn starred_pinned_a_leads_asking_or_holding_an_item_never_closes() {
     assert!(!open(&w, &done), "its item is done: closes");
 }
 
+/// #1640: a session pinned on the Desk stays pinned when Cue restarts, and still never closes by itself.
+#[test]
+fn a_pin_is_kept_across_a_restart_and_still_keeps_it_open() {
+    let mut w = World::new();
+    yes();
+    let sid = idle(&w);
+    w.hub().set_pinned(&sid, true);
+    let pinned = |w: &World| w.hub().read(|st| st.sessions.get(&sid).map(|s| s.pinned_ms).unwrap_or(0));
+    let at = pinned(&w);
+    assert!(at > 0);
+    w.relaunch();
+    assert_eq!(pinned(&w), at, "kept with the session, from when it was pinned");
+    w.advance(5 * DAY);
+    w.tick(true);
+    assert!(open(&w, &sid), "pinned: stays open");
+    w.hub().set_pinned(&sid, false);
+    assert_eq!(pinned(&w), 0, "unpinned");
+}
+
 #[test]
 fn a_session_in_a_terminal_never_closes_by_itself() {
     let w = World::new();

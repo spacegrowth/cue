@@ -135,15 +135,28 @@ function deskSessName(sid, name, cls) {
  *  #202), its name, its state; then the item it's on (no line when it's on none, #179); then its size and cache. `cls`
  *  is dk-srow; the lead's card in the head strip is dk-lcard, with `tag` "Lead" as a pill after its name (pick M1, #446).
  *  Rows run edge to edge, so their hover and their lime reach both sides of the column. */
-function deskSessRow({ name, sid = "", mark = "", dot, word, item, line, on, attrs, crew, step = "", size = "", loose = false, past = false, cls = "dk-srow", pre = "", harness = "", tag = "", mach = "" }) {
+function deskSessRow({ name, sid = "", mark = "", dot, word, item, line, on, attrs, crew, step = "", size = "", loose = false, past = false, cls = "dk-srow", pre = "", harness = "", tag = "", mach = "", pinHtml = "" }) {
   const what = item ? `<span class="dk-w">${deskKindIcon(item)}<span class="dk-id">${esc(deskNum(item))}</span> ${esc(item.title)}</span>` : line ? `<span class="dk-w">${esc(line)}</span>` : "";
   const arrow = on ? '<span class="dk-larrow" aria-hidden="true">›</span>' : "";   // only on the open row or card (#219)
   const loosePill = loose ? `<span class="dk-pill loose">not committed</span>` : "";
   const ic = DESK_MARKS[mark] ? `<span class="dk-ric" role="img" data-desk-type="${mark}" aria-label="${DESK_MARKS[mark]}">${deskKindIcon(mark)}</span>` : "";
   return `<div class="${cls} ${crew ? "crew" : ""} ${past ? "past" : ""} ${on ? "on" : ""}" role="button" tabindex="0" ${attrs}>
-    <div class="dk-s1">${pre ? `<span class="dk-lk">${pre}</span>` : ""}${ic}${sid ? deskSessName(sid, name, "dk-nm") : `<span class="dk-nm">${esc(name)}</span>`}${harness ? agentBadge(harness) : ""}${machTag(mach)}${tag ? `<span class="dk-ltag">${esc(tag)}</span>` : ""}<span class="dk-st"><i class="${dot}"></i><b>${word}</b></span>${arrow}</div>
+    <div class="dk-s1">${pre ? `<span class="dk-lk">${pre}</span>` : ""}${ic}${sid ? deskSessName(sid, name, "dk-nm") : `<span class="dk-nm">${esc(name)}</span>`}${pinHtml}${harness ? agentBadge(harness) : ""}${machTag(mach)}${tag ? `<span class="dk-ltag">${esc(tag)}</span>` : ""}<span class="dk-st"><i class="${dot}"></i><b>${word}</b></span>${arrow}</div>
     ${what || loosePill ? `<div class="dk-s2">${what}${loosePill}</div>` : ""}${step}${size}</div>`;
 }
+/** Session `s`'s pin (#1640): shown on its row's hover, and always on a pinned one; it pins the session to the Pinned
+ *  group at the top of the list, or unpins it back to where its state puts it. */
+const deskPinBtnHtml = (s) => `<button class="dk-spin${s.pinned_ms ? " on" : ""}" data-desk-pin="${esc(s.session_id)}" aria-label="${s.pinned_ms ? "Unpin" : "Pin"} ${esc(deskHolderName(s.session_id))}" aria-pressed="${!!s.pinned_ms}">${PIN_ICON}</button>`;
+/** Pin session `sid` (`on`) or unpin it: shown at once, then kept by Cue (hub set_pinned). */
+function deskSetPin(sid, on) {
+  const s = sessionOf(sid);
+  if (!s) return;
+  const was = s.pinned_ms || 0;
+  s.pinned_ms = on ? was || Date.now() : 0;
+  renderMain();
+  invoke("set_pinned", { sessionId: sid, on }).catch((e) => { s.pinned_ms = was; renderMain(); toast(`Couldn't ${on ? "pin" : "unpin"} it: ${e}`); });
+}
+deskClicks({ deskPin: (el) => deskSetPin(el.dataset.deskPin, !sessionOf(el.dataset.deskPin)?.pinned_ms) });
 /** The lead and the sessions already on this Desk, with their crew. */
 function deskSessions(project) {
   const d = deskOf(project), o = deskOpen, leadSid = deskLead(d)?.sid;
@@ -161,17 +174,22 @@ function deskSessions(project) {
   // Each group most recent first: the one whose state changed last on top (#184). A row moves only when its state
   // does, never on a click.
   const recent = (list) => list.sort((a, b) => (b.since_ms || 0) - (a.since_ms || 0));
-  const atWork = recent(mine.filter(busy));
+  // Pinned (#1640): above Working, in the order you pinned them, each keeping its state and machine; out of the groups
+  // below, which its state puts it back into once unpinned.
+  const pinned = mine.filter((s) => s.pinned_ms).sort((a, b) => a.pinned_ms - b.pinned_ms);
+  const runsPinned = pinned.filter(busy).length;
+  const unpinned = mine.filter((s) => !s.pinned_ms);
+  const atWork = recent(unpinned.filter(busy));
   // The rest (#485, #1604): idle ones still warm, or holding an open item, under Idle; cold ones holding none fold
   // under Cold, shut by default, its count on its header and each row's size (the Desk wakes one by its size): still
   // open, the Desk's to wake, and one that wakes is back up on the next update. Whether its memory was freed (rested)
   // makes no difference. A session idle over a day there is offered to be closed (its chat kept).
-  const cold = recent(mine.filter((s) => !busy(s) && sessCold(s)));
-  const idle = recent(mine.filter((s) => !busy(s) && !cold.includes(s)));
+  const cold = recent(unpinned.filter((s) => !busy(s) && sessCold(s)));
+  const idle = recent(unpinned.filter((s) => !busy(s) && !cold.includes(s)));
   const group = (title, list) => (list.length ? `<div class="dk-gh dk-g-${title.toLowerCase()}">${title} <span class="n">${list.length}</span></div>${list.map((s) => row(s)).join("")}` : "");
   // The strip's meta line counts this Desk's sessions, and the working ones as the Working group lists them: working
   // itself, or its helpers ("agent") or crew at work; working means working (#402).
-  const runs = atWork.length;
+  const runs = atWork.length + runsPinned;
   const key = `side:${project}`, shut = !deskOlderOpen.has(key), stale = cold.filter(deskSessStale).map((s) => s.session_id);
   const close = stale.length ? `<button class="dk-older-close" data-desk-close-idle="${esc(stale.join(" "))}">Close ${stale.length} idle over a day</button>` : "";
   const coldRowsHtml = shut ? "" : cold.map((s) => row(s)).join("");
@@ -184,7 +202,7 @@ function deskSessions(project) {
   const nClosed = closedCount(([id]) => deskHasSession(d, id), ended.length);
   const ckey = `closed:${project}`, cshut = !deskOlderOpen.has(ckey);
   const closedGroup = ended.length ? `<div class="dk-gh dk-gf dk-older-h dk-g-closed" role="button" tabindex="0" data-desk-older="${esc(ckey)}" aria-expanded="${!cshut}">${DESK_GCHEV}Closed <span class="n">${esc(nClosed)}</span></div>${cshut ? "" : ended.map((c) => deskClosedRowHtml(c)).join("")}` : "";
-  const body = group("Working", atWork) + group("Idle", idle) + coldGroup + closedGroup || '<div class="dk-empty">No other sessions on this Desk.</div>';
+  const body = group("Pinned", pinned) + group("Working", atWork) + group("Idle", idle) + coldGroup + closedGroup || '<div class="dk-empty">No other sessions on this Desk.</div>';
   const picking = deskAddingSession === project;
   const picker = picking ? deskSessionsPicker(project, d, leadSid) : "";
   return `<div class="dk-card dk-sessions">${deskSessHead(project, mine.length, runs, leadS ? row(leadS, true) : "", deskLeadBar(leadS))}${leadS ? "" : deskLeadBar(leadS)}
@@ -221,7 +239,7 @@ function deskSessionsRow(x, s, card) {
   // On no item: the first line of its latest reply, and when it came beside its size (#185).
   const item = deskSessItem(d, sid), idle = dot !== "" && !item;
   // Its reply's line stays while it's idle, empty till the reply is in, so the row doesn't grow a line (#485).
-  return deskSessRow({ name: deskHolderName(sid), sid, mark: sid === leadSid ? "desk" : lead ? "lead" : "session", mach: s.machine, dot, word, item, line: idle ? deskSessSaid(sid) || "\u00a0" : "", on: lit(sid), attrs, past: shut, step: deskStepLine(dot === "", s.compacting_ms ? "Compacting…" : s.doing, s.compacting_ms || s.doing_ms), size: deskSessCache(sid, idle, true) }) + crew;
+  return deskSessRow({ name: deskHolderName(sid), sid, mark: sid === leadSid ? "desk" : lead ? "lead" : "session", mach: s.machine, pinHtml: sid === leadSid ? "" : deskPinBtnHtml(s), dot, word, item, line: idle ? deskSessSaid(sid) || "\u00a0" : "", on: lit(sid), attrs, past: shut, step: deskStepLine(dot === "", s.compacting_ms ? "Compacting…" : s.doing, s.compacting_ms || s.doing_ms), size: deskSessCache(sid, idle, true) }) + crew;
 }
 /** Crew member `t` of session `sid` as a row under it (deskSessionsRow); `past`: one folded under "N done". */
 function deskSessionsMate({ project, o }, sid, t, past) {

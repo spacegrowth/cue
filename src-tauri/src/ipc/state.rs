@@ -125,6 +125,13 @@ pub(crate) async fn set_starred(hub: State<'_, Arc<Hub>>, session_id: String, on
     with_hub(&hub, move |h| h.set_starred(&session_id, on)).await
 }
 
+/// Pin a session to the top of the Desk's session list (its Pinned group, #1640), or unpin it. Kept with the session
+/// across restarts; a pinned one never closes by itself (hub/close_cold.rs).
+#[tauri::command]
+pub(crate) async fn set_pinned(hub: State<'_, Arc<Hub>>, session_id: String, on: bool) -> Result<(), String> {
+    with_hub(&hub, move |h| h.set_pinned(&session_id, on)).await
+}
+
 #[tauri::command]
 pub(crate) async fn reply(hub: State<'_, Arc<Hub>>, id: String, text: String, images: Option<Vec<model::Upload>>) -> Result<String, String> {
     let images = images.unwrap_or_default();
