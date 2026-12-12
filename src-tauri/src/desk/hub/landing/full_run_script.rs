@@ -159,11 +159,16 @@ fn last_of(file: &std::path::Path) -> String {
     crate::safe_git::last_words(&std::fs::read_to_string(file).unwrap_or_default())
 }
 
+/// How far a run on this machine steps aside (#1648): its build and every test under it run at this lower priority,
+/// so an install's build on the same machine gets the processor first. With nothing else to do, it runs as fast as
+/// before. Unprioritised, a run's Rust and window tests held the Mac at load 32 on 14 cores while an install built.
+const NICE: u8 = 15;
+
 /// What your login shell runs for a run on this machine, in the project's main checkout: the script as it is at the
-/// commit (never the folder's working file, which an item may be changing), its result in `result`.
+/// commit (never the folder's working file, which an item may be changing), at `NICE`, its result in `result`.
 fn here_line(ask: &FullRunAsk, result: &std::path::Path) -> String {
     let (file, at) = at_args(&ask.at);
-    format!("git show {file} | bash -s -- --at {at}{} --out {}", since_arg(ask), crate::safe_git::sh_quote(&result.to_string_lossy()))
+    format!("git show {file} | nice -n {NICE} bash -s -- --at {at}{} --out {}", since_arg(ask), crate::safe_git::sh_quote(&result.to_string_lossy()))
 }
 
 /// The run on this machine, with your login shell (its PATH is yours). A result left by an earlier run stays: asked
@@ -302,7 +307,7 @@ mod tests {
     fn this_machine_runs_the_script_as_it_is_at_the_commit_too() {
         let (at, since) = ("a".repeat(40), "b".repeat(40));
         let line = here_line(&ask(), std::path::Path::new("/c/full run/result.json"));
-        assert_eq!(line, format!("git show '{at}:scripts/full-run.sh' | bash -s -- --at '{at}' --since '{since}' --out '/c/full run/result.json'"));
+        assert_eq!(line, format!("git show '{at}:scripts/full-run.sh' | nice -n 15 bash -s -- --at '{at}' --since '{since}' --out '/c/full run/result.json'"));
         assert!(!line.contains("bash scripts/full-run.sh"), "never the folder's working file: {line}");
     }
 
@@ -322,6 +327,7 @@ mod tests {
         let odd = FullRunAsk { at: "a'; touch x; '".into(), since: "$(touch y)".into(), ..ask() };
         let line = here_line(&odd, std::path::Path::new("/c/r.json"));
         assert!(line.contains(r"--at 'a'\''; touch x; '\''' --since '$(touch y)' --out"), "{line}");
+        assert!(line.contains(" | nice -n 15 bash -s -- "), "the run steps aside for an install's build: {line}");
         let s = script(&odd);
         assert!(s.contains(r"git show 'a'\''; touch x; '\'':scripts/full-run.sh' | bash"), "{s}");
         assert!(s.contains(" --since '$(touch y)' >"), "{s}");

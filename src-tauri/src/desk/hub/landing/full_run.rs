@@ -283,6 +283,10 @@ impl Hub {
                     s.running = None;
                     told = self.full_run_ended(desk, repo, &mut s, &r, end, now);
                 }
+                // Cue quit under it, and main has moved on since (#1648): a run of main's head takes its place, not
+                // one queued behind it. The run left going, its caller gone and a later commit waiting, stops at its
+                // next step (scripts/full-run.sh); the new one covers its commits too, from the last that passed.
+                None if !runner.going(repo) && moved_past(repo, &r.at) => (s.running, s.started) = (None, String::new()),
                 // Cue quit under it: asked for again, the same commits.
                 None if !runner.going(repo) => self.full_run_same(desk, repo, &mut s, runner, &r, now),
                 None if !r.on.is_empty() && now.saturating_sub(r.began) > crate::desk::lands::limits::FULL_LIMIT.ms(desk) => {
@@ -493,6 +497,12 @@ impl Hub {
 pub(crate) fn only_documents(repo: &str, commit: &str) -> bool {
     let Some(files) = crate::install::live_ui::changed_in(repo, commit) else { return false };
     files.iter().map(|f| f.trim()).filter(|f| !f.is_empty()).all(crate::desk::hub::landing::documents::is_document)
+}
+
+/// Whether `repo`'s main line has a head other than `at` (a run's commit) with code in what came after it: a run of
+/// that head is due. Only documents since: that run still stands for it.
+fn moved_past(repo: &str, at: &str) -> bool {
+    crate::desk::hub::landing::in_place::main_head(repo).is_some_and(|head| head != at && !crate::desk::hub::landing::documents::only_documents_between(repo, at, &head))
 }
 
 /// A commit's name, short.

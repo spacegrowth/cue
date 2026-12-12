@@ -582,10 +582,8 @@ fn a_relaunch_keeps_what_passed_starts_no_second_run_and_makes_a_run_cut_short_a
     w.hub().desk_set_installer(Arc::new(Fake::default()));
     looks(&w);
     assert_eq!(runner.asks().len(), 2, "{:?}", runner.asks());
-    // Main moves on while it runs. Cue quit under the run: the same run is asked for again, the commits it was
-    // started with and not main's new head, so the script answers with the run left going instead of a second one.
-    one_more(&w, &dir, &project, "Rail", "shared.txt");
-    assert_eq!(runner.asks().len(), 2);
+    // Cue quit under the run with main where it was: the same run is asked for again, so the script answers with the
+    // run left going instead of making a second one.
     runner.quit();
     w.relaunch();
     w.hub().desk_set_installer(Arc::new(Fake::default()));
@@ -593,9 +591,24 @@ fn a_relaunch_keeps_what_passed_starts_no_second_run_and_makes_a_run_cut_short_a
     let asks = runner.asks();
     assert_eq!(asks.len(), 3, "{asks:?}");
     assert_eq!((asks[2].at.as_str(), asks[2].since.as_str()), (second.as_str(), first.as_str()));
+    // Main moves on while it runs, and Cue quits under it again (#1648): a run of main's head takes its place, from
+    // the last commit that passed, so it covers the cut-short run's commits too; never one queued behind the old run.
+    let (_, _, third) = one_more(&w, &dir, &project, "Rail", "shared.txt");
+    assert_eq!(runner.asks().len(), 3, "a run is going: none beside it");
+    runner.quit();
+    w.relaunch();
+    w.hub().desk_set_installer(Arc::new(Fake::default()));
+    looks(&w);
+    let asks = runner.asks();
+    assert_eq!(asks.len(), 4, "{asks:?}");
+    assert_eq!((asks[3].at.as_str(), asks[3].since.as_str()), (third.as_str(), first.as_str()));
     assert_eq!(last_passed(&repo), Some(first));
     looks(&w);
-    assert_eq!(runner.asks().len(), 3, "it is the run going now: no other beside it");
+    assert_eq!(runner.asks().len(), 4, "it is the run going now: no other beside it");
+    runner.ends_with(passed());
+    looks(&w);
+    assert_eq!(last_passed(&repo), Some(third.clone()), "the head's run stands for every commit since the last that passed");
+    assert_eq!(runner.asks().len(), 4, "nothing left to run: {:?}", runner.asks());
 }
 
 /// What any session reads of the full run (#1014): one file in Cue's folder, rewritten as each run ends, with the last
