@@ -177,6 +177,7 @@ src-tauri/src/desk/hub/landing/finish.rs       rust @land
 src-tauri/src/desk/hub/answer.rs               rust @land @install @copies desk_lands_on desk_named_copy desk_steps_queue desk_reopen
 src-tauri/src/desk/model/landing.rs            rust @land @install
 src-tauri/src/desk/hub/landing/full_run.rs     rust desk_full_run desk_install_passed
+src-tauri/src/desk/hub/landing/window_served.rs rust desk_served desk_no_install_said desk_install_nothing_new
 src-tauri/src/desk/hub/landing/documents.rs    rust desk_full_run desk_land_steps desk_no_code desk_served
 src-tauri/src/desk/hub/landing/full_run_kit.rs rust desk_full_run desk_install_passed
 src-tauri/src/desk/hub/landing/full_run_script.rs rust

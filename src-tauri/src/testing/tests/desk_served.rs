@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 /// An item done in this Cue's source, the running Cue built from its commit before the item's work, which writes
 /// `files` (paths in the repo): (fake, repo, project, id).
-fn done_since_running(w: &World, files: &'static [&'static str]) -> (Arc<Fake>, std::path::PathBuf, String, String) {
+pub(super) fn done_since_running(w: &World, files: &'static [&'static str]) -> (Arc<Fake>, std::path::PathBuf, String, String) {
     done_since_running_with(w, files, false, false)
 }
 

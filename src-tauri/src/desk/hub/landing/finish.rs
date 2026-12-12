@@ -712,43 +712,6 @@ impl Hub {
         false
     }
 
-    /// Item `id` on main at `top` (`head`), its work changing nothing the app runs, or only the window's files (`cue`:
-    /// this Cue's source): to check with no install, or back to its holder when its window doesn't load. True when so.
-    pub(crate) fn finish_in_place(&self, id: &str, top: &str, head: &str, cue: bool) -> bool {
-        // Its own work changed nothing the app runs (mocks, notes, plans, tests): to check now, no install, whatever
-        // else on the main line waits for one (#408).
-        if cue && (self.runs_nothing(id, top) || self.landed_only_documents(id, top)) {
-            self.finish_set(id, |i| {
-                if let Some(f) = i.finish.as_mut() {
-                    (f.repo, f.commit, f.mocks) = (top.to_string(), head.to_string(), true);
-                }
-                // Kept past a reopen, so its next DONE isn't held for something new on main (#549).
-                i.mocks_only = true;
-            });
-            self.finish_checked(id);
-            return true;
-        }
-        // Only the window's files changed since the running Cue's build: they're served in place, no install.
-        let in_place = if cue { self.ui_in_place(top, head) } else { Ok(false) };
-        if !matches!(in_place, Ok(false)) {
-            self.finish_set(id, |i| {
-                if let Some(f) = i.finish.as_mut() {
-                    (f.repo, f.commit) = (top.to_string(), head.to_string());
-                }
-            });
-            // Its window doesn't load: back to its holder with what's wrong, as a failed install is.
-            if let Err(said) = in_place {
-                if let Some(it) = self.read(|st| st.desk.item(id).cloned()) {
-                    self.finish_failed(&it, WINDOW_BROKEN, "failed", &said);
-                }
-                return true;
-            }
-            self.finish_checked(id);
-            return true;
-        }
-        false
-    }
-
     /// Whether item `id`'s round landed nothing new on `top` (no commit made, nothing merged) and the running Cue
     /// already has every commit of it there: those Cue made for it, any on the main line that names it, and the latest
     /// that changed its files (#967).
@@ -863,42 +826,6 @@ impl Hub {
                 (f.step, f.repo, f.commit, f.wait) = ("landing".into(), top.into(), head.into(), why);
             }
         });
-    }
-
-    /// Whether `head` of `repo` is in the running Cue without an install: what changed since the commit it was built
-    /// from is only the window's files (then served from `head`, and the window told to reload: "ui-reload") or
-    /// nothing it shows. Not while an install is under way or queued: the main line then has more than the window's
-    /// files, or it soon will be in the app anyway. Err: the window at `head` doesn't pass its check
-    /// (live_ui::check), what's wrong said; nothing is served.
-    fn ui_in_place(&self, repo: &str, head: &str) -> Result<bool, String> {
-        let Some(running) = crate::install::live_ui::running() else { return Ok(false) };
-        let busy = self.read(|st| st.desk.items.iter().any(|i| i.state == "finishing" && i.finish.as_ref().is_some_and(|f| !f.steps_wait && (f.step == "queued" || installing(&f.step)))));
-        if busy {
-            return Ok(false);
-        }
-        // A failed full run holds installs on the last commit that passed: its window's files aren't served either; it
-        // waits for the install like any change to the app (#1158).
-        if crate::desk::hub::landing::full_run::held(repo, now_ms()) {
-            return Ok(false);
-        }
-        let served = crate::install::live_ui::current().filter(|c| c.base == running).map(|c| c.commit);
-        match crate::install::live_ui::plan(repo, &running, served.as_deref(), head) {
-            crate::install::live_ui::Plan::Install => Ok(false),
-            crate::install::live_ui::Plan::Nothing => Ok(true),
-            crate::install::live_ui::Plan::Reload => {
-                crate::install::live_ui::check(repo, head)?;
-                match crate::install::live_ui::take(repo, head, &running) {
-                    Ok(()) => {
-                        self.ports.window.tell("ui-reload", serde_json::json!({ "commit": head }));
-                        Ok(true)
-                    }
-                    Err(e) => {
-                        eprintln!("cue: desk: the window's files of {head} couldn't be served, installing instead: {e}");
-                        Ok(false)
-                    }
-                }
-            }
-        }
     }
 
     /// The commits made for item `id`, added to those it has (one per repository and round).
