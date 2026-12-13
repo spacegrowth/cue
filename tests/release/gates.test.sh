@@ -426,6 +426,9 @@ STATUS=$?
 passed
 [ "$(grep -c "^gh release create v0.2.0 --repo spacegrowth/cue --target 0123456789abcdef0123456789abcdef01234567 " "$CALLS")" = 2 ] \
   || fail "a stable and a beta release aren't both tagged at the release commit"
+# The website (it serves the latest stable dmg) redeploys from main, once, for the stable one only.
+[ "$(grep -c "^gh workflow run pages.yml --repo spacegrowth/cue --ref main$" "$CALLS")" = 1 ] \
+  || fail "the stable release didn't start the website deploy on main exactly once"
 done_case
 
 if [ "$FAILED" = 0 ]; then echo "release gates: all cases passed"; else echo "release gates: FAILED"; exit 1; fi

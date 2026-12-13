@@ -26,6 +26,18 @@ publish_stable() {
   gh release create "v$VERSION" --repo "$REPO" --target "$RELEASE_COMMIT" --title "Cue $VERSION" --notes "$(release_body)" \
     "$DMG" "$DIST/Cue.app.tar.gz" "$DIST/update.json" "$DIST/latest.json" "$DIST/latest-beta.json"
   say "published → https://github.com/$REPO/releases/tag/v$VERSION"
+  deploy_site
+}
+
+# The website serves the latest stable Cue.dmg, so a new stable one redeploys it. Started on main: the site's
+# environment deploys only from main, and a run started by the release itself is on the tag and refused
+# (0.1.96 to 0.2.0 all failed so). The release is out by now, so a deploy that won't start is a warning only.
+deploy_site() {
+  if gh workflow run pages.yml --repo "$REPO" --ref main; then
+    say "website deploy started → https://github.com/$REPO/actions/workflows/pages.yml"
+  else
+    say "the website deploy didn't start: run gh workflow run pages.yml --repo $REPO --ref main"
+  fi
 }
 
 # A beta: a prerelease of its own (GitHub's latest stays the stable one), and the beta file pointed at it.
@@ -70,4 +82,5 @@ promote() {
   fi
   gh release edit "v$VERSION" --repo "$REPO" --prerelease=false --latest --title "Cue $VERSION"
   say "promoted → https://github.com/$REPO/releases/tag/v$VERSION is everyone's update now"
+  deploy_site
 }

@@ -4,8 +4,8 @@ on:
   push:
     branches: [main]
     paths: ["site/**", ".github/workflows/pages.yml"]
-  release:
-    types: [published]
+  # A new release redeploys through scripts/release (deploy_site), started on main: a run started by the release
+  # event is on its tag, which the github-pages environment refuses to deploy.
   workflow_dispatch:
 
 permissions:

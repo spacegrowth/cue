@@ -146,6 +146,12 @@ and that file's URL).
 
 `latest-beta.json` is never older than `latest.json`, so beta users get every stable release too.
 
+## The website
+
+The site (`site/`, `.github/workflows/pages.yml`) serves the latest stable `Cue.dmg`. A stable publish and a promote
+start its deploy with `gh workflow run pages.yml --ref main`: the github-pages environment deploys only from main,
+and a run started by the release event itself is on the tag and refused. If it didn't start, run that by hand.
+
 ## Symbols (dSYMs)
 
 Each build keeps `dist/v<version>/Cue.dSYM.zip` (both chips' symbols joined, checked to have the app's UUIDs)
