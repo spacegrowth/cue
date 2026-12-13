@@ -243,7 +243,7 @@ function newForm() {
   return `<div class="nf">
     <div class="nf-row"><span class="nf-k">Machine</span>${machinePick({ id: "new-machine", value: newMachine, onPick: nfPickMachine })}</div>
     <div class="nf-row"><span class="nf-k">Agent</span><div class="seg">${agents.map((a) => `<button class="${newAgent === a ? "on" : ""}" data-lv="agent" data-agent="${a}">${esc(agentName(a))}</button>`).join("")}</div></div>
-    <div class="nf-row"><span class="nf-k">Folder</span><div class="nf-fwrap"><input class="nf-in mono" data-text="new-cwd" placeholder="${newMachine ? `~/code/… on ${esc(machShort(newMachine))}` : "~/development/…"}" spellcheck="false" autocomplete="off" value="${esc(draft("new-cwd").text)}"/>${folders.length ? `<button class="nf-fbtn" data-lv="folders" aria-label="Recent folders">▾</button>` : ""}${folderDrop(folders)}</div></div>
+    <div class="nf-row"><span class="nf-k">Folder</span><div class="nf-fwrap"><input class="nf-in mono" data-text="new-cwd" placeholder="${newMachine ? `~/code/… on ${esc(machName(newMachine))}` : "~/development/…"}" spellcheck="false" autocomplete="off" value="${esc(draft("new-cwd").text)}"/>${folders.length ? `<button class="nf-fbtn" data-lv="folders" aria-label="Recent folders">▾</button>` : ""}${folderDrop(folders)}</div></div>
     ${projLine()}
     ${newAgent === "claude" && !newMachine && draft("new-cwd").text.trim() ? `<div class="nf-row"><span class="nf-k">MCP</span><div class="nf-mcp">${mcpList(`f:${draft("new-cwd").text.trim()}`, true)}</div></div>` : ""}
     ${newAgent === "claude" ? modelRow() : ""}
@@ -267,7 +267,7 @@ function nfRecentLine(folders) {
   return `<div class="nf-recent"><span class="nf-k">In</span>${three.map(pill).join("")}<button class="nf-rf" data-lv="folder-more" aria-label="Another folder">…</button></div>`;
 }
 function nfSummary(withFolder = true) {
-  const where = newMachine ? `Runs in Cue on ${machShort(newMachine)}` : "Runs in Cue";
+  const where = newMachine ? `Runs in Cue on ${machName(newMachine)}` : "Runs in Cue";
   const model = newAgent !== "claude" ? "" : newModel === "default" || !newModel ? "" : `${(modelsOf(newMachine) || []).find((m) => m.value === newModel)?.label || newModel}${newModel1m && !/\[.*\]$/.test(newModel) ? " 1M" : ""}`;
   const perm = PERMS[newAgent]?.find(([v]) => v === newPerm)?.[1] || "";
   return [agentName(newAgent), withFolder && (draft("new-cwd").text.trim() || "no folder yet"), model, where, perm && `${perm}${newPerm === "skip" ? " (runs anything without asking)" : ""}`].filter(Boolean).join(" · ");
@@ -373,7 +373,7 @@ async function lvStart(_d, trust = false) {
 const UNTRUSTED = "untrusted folder: ";
 let trustAsk = null;   // { dir, machine }
 function trustDialog() {
-  const t = trustAsk, where = t.machine ? ` on ${esc(machShort(t.machine))}` : "";
+  const t = trustAsk, where = t.machine ? ` on ${esc(machName(t.machine))}` : "";
   return `<div class="move-scrim"><div class="move-dialog end-dialog" role="alertdialog" aria-labelledby="trust-title">
     <div class="move-title" id="trust-title">Trust this folder?</div>
     <div class="end-text"><span class="mono">${esc(homeless(t.dir))}</span>${where}. Claude Code will read, edit and run files in it, and a folder's own settings can run commands. In a terminal it asks this first; in Cue there's no terminal to ask in, so Cue asks, once per folder.</div>
@@ -592,14 +592,14 @@ function svSection(q, key, label, n, body, cls = "") {
 }
 /** The live sections: This Mac, then each other machine, its tiles and what they add up to. */
 function svLiveSections(all, cards, q, match) {
-  const machines = [...new Set(["", ...cards.map((c) => c.machine), ...all.filter((r) => r.cold).map((r) => r.machine)])].sort((a, b) => (a !== "") - (b !== "") || machShort(a).localeCompare(machShort(b)));
+  const machines = [...new Set(["", ...cards.map((c) => c.machine), ...all.filter((r) => r.cold).map((r) => r.machine)])].sort((a, b) => (a !== "") - (b !== "") || machName(a).localeCompare(machName(b)));
   return machines.map((m) => {
     const mine = cards.filter((c) => c.machine === m), rs = all.filter((r) => r.machine === m);
     const coldRs = rs.filter((r) => r.cold);
     if (!mine.length && !coldRs.length && m) return "";
     const asks = rs.filter((r) => r.st === "asks").length, yours = rs.filter((r) => r.st === "yours").length;
     const n = [`${rs.length} live`, asks && `${asks} asks you`, yours && `${yours} your turn`].filter(Boolean).join(" · ");
-    return svSection(q, `m:${m}`, m ? esc(machShort(m)) : "This Mac", n, (mine.length ? `<div class="sx-tiles">${mine.map((c) => c.html).join("")}</div>` : `<div class="quiet-line">${q ? `Nothing here matches “${esc(q)}”.` : coldRs.length ? "Only cold sessions here." : "No live sessions on this Mac."}</div>`) + svColdSection(q, m, coldRs.filter(match)));
+    return svSection(q, `m:${m}`, m ? esc(machName(m)) : "This Mac", n, (mine.length ? `<div class="sx-tiles">${mine.map((c) => c.html).join("")}</div>` : `<div class="quiet-line">${q ? `Nothing here matches “${esc(q)}”.` : coldRs.length ? "Only cold sessions here." : "No live sessions on this Mac."}</div>`) + svColdSection(q, m, coldRs.filter(match)));
   }).join("");
 }
 /** A machine's cold sessions (#1604): still open and the Desk's to wake, so under the live tiles, folded shut till you

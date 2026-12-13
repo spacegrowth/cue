@@ -66,24 +66,50 @@ const hearing = (sid) => {
 };
 /** A speaker (Listen, and the cards' mark while it reads); its waves move where an "on" class around it says. */
 const SPEAKER_ICON = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path class="hw1" d="M16 9.5a3.5 3.5 0 0 1 0 5"/><path class="hw2" d="M18.5 7a7 7 0 0 1 0 10"/></svg>`;
-/** A machine's name: what you renamed it to, else its first part (no user@, no domain). (Notifications
- *  do the same: machines::display_name.) */
-const machName = (m) => {
-  const label = machinesList?.find((x) => x.name === m)?.label;
-  if (label) return label;
+/** A machine's name with no user@ and no domain (an IP address stays whole): what Cue shows for one you never named. */
+const machBare = (m) => {
   const h = String(m || "").replace(/^[^@]*@/, "");
   return /^[\d.]+$/.test(h) ? h : h.split(".")[0] || h;
 };
-/** Short enough for a line that has little room: past 10 characters, its first 5 and last 5. */
-const machShort = (m) => { const n = machName(m); return n.length > 10 ? `${n.slice(0, 5)}…${n.slice(-5)}` : n; };
+/** A machine's name, always whole (#1668: nothing is cut): what you renamed it to, else machBare. (Notifications do
+ *  the same: machines::display_name.) */
+const machName = (m) => machinesList?.find((x) => x.name === m)?.label || machBare(m);
+/** The most letters a machine's name (its label) may have (machines::LABEL_MAX), so it always shows whole. */
+const MACH_LABEL_MAX = 12;
+/** How many letters `s` has as Rust counts them (machines::label_checked counts chars): an emoji is one, not two. */
+const machLen = (s) => [...String(s || "")].length;
+/** `s` cut to MACH_LABEL_MAX letters (never half an emoji). */
+const machCap = (s) => [...String(s || "")].slice(0, MACH_LABEL_MAX).join("");
+/** How many of a name's 12 letters `label` uses: "8 / 12". */
+const machCountWords = (label) => `${machLen(label)} / ${MACH_LABEL_MAX}`;
+/** A name field stops taking letters at MACH_LABEL_MAX, counted as Rust counts them (maxlength counts an emoji as two,
+ *  so it can't): past it, what was typed is cut back and the caret kept where it was. */
+function machCapField(el) {
+  if (machLen(el.value) <= MACH_LABEL_MAX) return;
+  const at = Math.min(el.selectionStart ?? el.value.length, machCap(el.value).length);
+  el.value = machCap(el.value);
+  el.setSelectionRange(at, at);
+}
+/** A first name for a machine from its address or the name it shows ("me@longname-box-1.local" → "longname", "my old
+ *  long label" → "my"): the part before the first "." (no user@; an IP address whole), kept as it is when it fits in
+ *  MACH_LABEL_MAX, else its first word split at a space, "-" or "_", and that cut to MACH_LABEL_MAX if it's still too
+ *  long. */
+const machFirstWord = (h) => {
+  const bare = machBare(h).trim();
+  if (machLen(bare) <= MACH_LABEL_MAX) return bare;
+  return machCap(bare.split(/[\s_-]+/)[0] || bare);
+};
+/** The machine (its record in machinesList) a hub's shown name stands for: the name it shows now, or the one it showed
+ *  before you renamed it (the hub's next draw catches up). null when it isn't one of yours. */
+const machOfShown = (shown) => (machinesList || []).find((x) => x.name === shown || machName(x.name) === shown || machBare(x.name) === shown) || null;
 /** The label on everything about a session that runs on another machine (none for this Mac); on a card,
  *  in its top line, by the name (#1275): plain words with the small computer icon (sessions.css .mi-mach), no border
  *  or fill. A card's top line spaces it from the name; a line of text puts " · " before it. */
 const machWords = (n) => `<span class="mach mi-mach"><span>${esc(n)}</span></span>`;
-const machTag = (m) => m ? machWords(machShort(m)) : "";
+const machTag = (m) => m ? machWords(machName(m)) : "";
 /** The machine a chat's session runs on, once, at the head of its title's meta line (#1268): plain words in that
  *  line's size and colour with the small computer icon, no border or fill. Nothing for this Mac. */
-const machMeta = (m) => m ? `<span class="mi-mach">${esc(machShort(m))}</span>` : "";
+const machMeta = (m) => m ? `<span class="mi-mach">${esc(machName(m))}</span>` : "";
 /** The same label in full, at the head of a line of text (Parked's rows). */
 const machLead = (m) => m ? `<span class="mach mi-mach lead">${esc(machName(m))}</span>` : "";
 /** What Cue calls a session: the name you gave it, else its folder's name, else its project. */

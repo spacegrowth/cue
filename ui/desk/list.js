@@ -309,9 +309,18 @@ const deskStateIcon = (i) => `<svg class="dk-si" width="14" height="14" viewBox=
 /** Where item `i`'s holder runs when it isn't this Mac: the machine's plain label (core/helpers.js machWords), "" on
  *  this Mac; the caller puts the " · " before it. The hub's `machine` (its display name) first, else its holder session's own. */
 function deskMachTag(i) {
-  if (i?.machine) return machWords(i.machine.length > 10 ? `${i.machine.slice(0, 5)}…${i.machine.slice(-5)}` : i.machine);
+  const at = deskMachOf(i);
+  return at ? machWords(at.shown) : "";
+}
+/** Item `i`'s machine when it isn't this Mac: `name`, the machine's own (machinesList's, "" when it isn't one of yours),
+ *  and `shown`, what Cue calls it, whole (#1668: nothing is cut); null on this Mac. */
+function deskMachOf(i) {
+  if (i?.machine) {
+    const known = machOfShown(i.machine);
+    return { name: known?.name || "", shown: known ? machName(known.name) : i.machine };
+  }
   const m = i?.machine === undefined ? sessionOf(deskHolderSid(i))?.machine : "";
-  return m ? machWords(machShort(m)) : "";
+  return m ? { name: m, shown: machName(m) } : null;
 }
 /** Item `i` worked on another machine (`i.remote`), in one plain line: the machine not answering, what it waits for,
  *  when its work was last pushed (pushed at each of its holder's stops, #598), or that none of it was while the machine
@@ -320,7 +329,7 @@ function deskRemoteLine(i) {
   const r = i?.remote;
   if (!r) return "";
   const mins = (ms) => { const m = Math.max(1, Math.round((now() - ms) / 60000)); return m < 60 ? `${m} min` : ago(ms); };
-  const busy = !(r.quiet_since > 0) && r.busy_since > 0 ? `${i.machine || machShort(r.machine) || "its machine"} is busy — can't check right now` : "";
+  const busy = !(r.quiet_since > 0) && r.busy_since > 0 ? `${i.machine || machName(r.machine) || "its machine"} is busy — can't check right now` : "";
   return [r.quiet_since > 0 ? `machine not answering for ${mins(r.quiet_since)}` : busy, r.wait ? firstLine(r.wait) : "", r.pushed_at > 0 ? `last pushed ${mins(r.pushed_at)} ago` : r.quiet_since > 0 && !r.wait ? "its work is on the machine, not pushed" : ""].filter(Boolean).join(" · ");
 }
 /** How long a session on a busy machine (#1358) still counts as working with nothing new from it. */

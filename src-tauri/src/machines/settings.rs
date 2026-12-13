@@ -17,10 +17,8 @@ pub struct Changes {
 
 /// `c`'s fields tidied and checked: a bad one says what's wrong, and nothing is saved.
 fn checked(c: &Changes) -> Result<Changes, String> {
-    let label = c.label.as_deref().map(str::trim);
-    if label.is_some_and(|l| l.chars().count() > 40) {
-        return Err("Keep its name under 40 characters".into());
-    }
+    // 12 letters at most (#1668): a machine's name always shows whole.
+    let label = c.label.as_deref().map(super::label_checked).transpose()?;
     let host = c.host.as_deref().map(str::trim);
     if host.is_some_and(|h| !valid_host(h)) {
         return Err("Use an SSH alias from ~/.ssh/config, or user@host (letters, digits, @ . _ - only)".into());

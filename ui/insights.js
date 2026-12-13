@@ -698,7 +698,7 @@ function insSettings(st) {
   if (insMachines === null) { insMachines = []; invoke("machines_list").then((l) => { insMachines = l || []; renderMain(); }).catch(() => {}); }
   if (insFound === null) { insFound = {}; insFindSkills(false); }
   const skills = insSkills();
-  const hosts = [{ key: "", name: "This Mac" }, ...insMachines.map((m) => ({ key: m.name, name: m.label || machShort(m.name) }))];
+  const hosts = [{ key: "", name: "This Mac" }, ...insMachines.map((m) => ({ key: m.name, name: m.label || machName(m.name) }))];
   const agents = ["claude", "codex", "pi"];
   const hostRows = hosts.map((h) => {
     const lines = agents.map((a) => {

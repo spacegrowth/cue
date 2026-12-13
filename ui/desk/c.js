@@ -17,7 +17,7 @@ const DESK_C_LINUX = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none
 function deskCMachIcon(m) {
   if (!m) return DESK_C_MAC;
   if (typeof machinesList !== "undefined" && machinesList === null && typeof loadMachines === "function") loadMachines();
-  const known = typeof machinesList !== "undefined" ? (machinesList || []).find((x) => x.name === m || machShort(x.name) === machShort(m)) : null;
+  const known = typeof machinesList !== "undefined" ? (machinesList || []).find((x) => x.name === m || machName(x.name) === machName(m)) : null;
   const st = typeof machineState !== "undefined" ? machineState.get(known?.name || m) : null;
   return /linux/i.test(st?.os || "") ? DESK_C_LINUX : DESK_C_MAC;
 }
@@ -137,6 +137,9 @@ function deskCMate(project, sid, t, o) {
  *  ones Cue still has), and any other machine one of `sessions` (the lead and the ones shown) is on. Read from what's
  *  picked, not from every session the Desk ever ran, so adding or removing a machine shows at once, and an old or
  *  closed session somewhere doesn't keep a machine counted. */
+/** A session row's machine after its name: its mark and name, whole; on this Mac (`m` ""), "this Mac" only when the
+ *  Desk has used more than one machine (`many`, deskCManyMachines: #1668, as Working items say it, #1639), else none. */
+const deskCSessMachHtml = (m, many) => (m || many ? `<span class="dkn-mach">${deskCMachIcon(m)}<span>${esc(m ? machName(m) : "this Mac")}</span></span>` : "");
 function deskCMachines(d, sessions) {
   const picked = d?.machines?.picked || [];
   return [...new Set(["", ...picked, ...sessions.map((s) => s.machine || "")])];
@@ -175,14 +178,15 @@ function deskCSessions(project) {
   // A machine's busy count: its sessions at work (the Working rows from there), of as many as it runs at once (Desk
   // settings, #711). One holding an item that's landing, or waiting on you, sits idle and isn't counted (#1028). 0 is
   // a machine taking no new items (#1667); null, a number not known.
-  const atOnce = (m) => (m ? (d.machines?.machines || []).find((x) => x.name === m || machShort(x.name) === machShort(m))?.at_once : d.lands?.set?.at_once) ?? null;
+  const atOnce = (m) => (m ? (d.machines?.machines || []).find((x) => x.name === m || machName(x.name) === machName(m))?.at_once : d.lands?.set?.at_once) ?? null;
   // A row: its dot and name; `where`, the machine it runs on after the name, quiet (its mark and name, no pill), for
   // the Working rows that aren't on this Mac; `one`, an idle row on one line, its words at the right (#1017, pick B).
+  const many = deskCManyMachines(d);
   const row = (s, { where = false, one = false } = {}) => {
     const sid = s.session_id, shut = cold.includes(s), [dot, line] = shut ? ["idle", deskCColdWords(sid)] : deskCSessWord(d, s), on = lit(sid);
     const team = (sessionOf(sid)?.team || []).filter((t) => deskMateLive(sid, t));
     const crew = team.map((t) => deskCMate(project, sid, t, o)).join("");
-    const m = s.machine || "", mach = where && m ? `<span class="dkn-mach">${deskCMachIcon(m)}<span>${esc(machShort(m))}</span></span>` : "";
+    const mach = where ? deskCSessMachHtml(s.machine || "", many) : "";
     return `<button class="dkn-ss${one ? " one" : ""}${on ? " on" : ""}${shut ? " cold" : ""}" data-desk-chat-of="${esc(sid)}" aria-label="${esc(deskHolderName(sid))}"><span class="dkn-n"><i class="dkn-d ${dot}" aria-hidden="true"></i><span class="dkn-nm">${esc(deskHolderName(sid))}</span>${deskCPinHtml(s)}${mach}${on ? '<span class="dkn-chev" aria-hidden="true">›</span>' : ""}</span><span class="dkn-s">${line}</span></button>${crew}`;
   };
   // Pick B of #1000 (#1017): every session at work, on any machine, under one Working heading on top, in their order,
@@ -196,7 +200,7 @@ function deskCSessions(project) {
   const idleGroup = `<div class="dkn-mg dkn-sg"><b>IDLE</b><span>· ${idle.length}</span></div>` + machines.map((m) => {
     const list = idle.filter((s) => (s.machine || "") === m);
     const of = atOnce(m), n = [...atWork, ...pinned.filter(busy)].filter((s) => (s.machine || "") === m).length;
-    const head = `<div class="dkn-mg dkn-msub">${deskCMachIcon(m)}<b>${esc(m ? machShort(m).toUpperCase() : "THIS MAC")}</b><span>· ${of ? `${n} of ${of} busy` : `${n} busy${of === 0 ? " · takes no new items" : ""}`}</span></div>`;
+    const head = `<div class="dkn-mg dkn-msub">${deskCMachIcon(m)}<b>${esc(m ? machName(m).toUpperCase() : "THIS MAC")}</b><span>· ${of ? `${n} of ${of} busy` : `${n} busy${of === 0 ? " · takes no new items" : ""}`}</span></div>`;
     return head + (list.map((s) => row(s, { one: true })).join("") || `<div class="dkn-none">${[...shown, ...pinned].some((s) => (s.machine || "") === m) ? "No idle session here" : "No sessions here yet."}</div>`);
   }).join("");
   const groups = pinGroup + workGroup + idleGroup;
@@ -441,7 +445,7 @@ function deskCShort(i) {
     if (i.waiting) return ["Waiting", ""];
     if (i.remote?.quiet_since > 0) return amber("Machine not answering");
     if (deskBusyUnseen(i)) return amber("Machine busy");
-    if (i.remote?.wait) return [`Waits on ${esc(machShort(i.machine || "") || "its machine")}`, ""];
+    if (i.remote?.wait) return [`Waits on ${esc(machName(i.machine || "") || "its machine")}`, ""];
     const s = sessionOf(deskHolderSid(i));
     // Its session is back at its prompt while the item still works, nothing of its own running on (#1638): quiet,
     // amber after 5 minutes.
@@ -515,7 +519,7 @@ function deskCRow(i, working = false) {
   // A Working row on a Desk that has used more than one machine (#1639): where it runs, "this Mac" too, on a line of
   // its own under the number and holder, as Done today's machine (#1637). `working` is true only from Working's band.
   const where = working === true && deskCManyMachines(deskOf(i.project));
-  const machHtml = where ? deskCMach(i) || machWords("this Mac") : "", subHtml = deskCSub(i, where);
+  const machHtml = where ? deskCMachLineHtml(i) || machWords("this Mac") : "", subHtml = deskCSub(i, where);
   const whereHtml = where ? `<span class="dkn-where">${machHtml}</span>` : "";
   return `<div class="dk-it dkn-row${on ? " on" : ""}${i.state === "needs_you" ? " ask" : ""}${deskCQuietIds.has(i.id) ? " quiet" : ""}${(deskToCheck(i) && deskLooksSoon.has(i.id)) || deskCStays(i) ? " soon" : ""}${deskLeaveStyle(i.id)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-t"><span class="dkn-tt">${esc(i.title)}</span>${deskCLine(i)}<span class="dkn-sub">${subHtml}</span>${whereHtml}</div><div class="dkn-pl">${deskCStrip(i)}</div>${deskCOk(i)}${deskCRowMore(i)}${deskWaitedHtml(i)}</div>`;
 }
@@ -559,7 +563,7 @@ function deskCLow(i, line) {
   const ended = ["done", "dropped"].includes(i.state), machHtml = i.holder ? deskCMach(i) : "";
   // A done row's machine goes on a line of its own under the number and time (#1637): beside them it squeezed the line.
   const mach = machHtml && !ended ? `<span class="mach-dot" aria-hidden="true">·</span>${machHtml}` : "";
-  const machLineHtml = machHtml && ended ? `<div class="dkn-a3">${machHtml}</div>` : "";
+  const machLineHtml = machHtml && ended ? `<div class="dkn-a3">${deskCMachLineHtml(i)}</div>` : "";
   // Its way (#1482), unless it's done: a done item's line already starts with the way it landed by (deskCDoneLine).
   const wayTagHtml = ended ? "" : deskCWay(i), wayHtml = wayTagHtml ? `<span class="mach-dot" aria-hidden="true">·</span>${wayTagHtml}` : "";
   return `<div class="dk-it dkn-nx${on ? " on" : deskQaLandedBand(i)}" role="button" tabindex="0" data-desk-item="${esc(i.id)}"><div class="dkn-a1"><span class="dkn-tx">${esc(i.title)}</span></div><div class="dkn-a2">${deskCNum(i)}${mach}${wayHtml}${line ? `<span>${line}</span>` : ""}</div>${machLineHtml}${deskCRowMore(i)}</div>`;
@@ -794,6 +798,7 @@ async function deskCInstallGo(project) {
  *  with the step names over Waiting on you and Working; then Up next and Done today side by side on the green. */
 function deskCList(project, taskApprovals) {
   const g = deskGroups(project, taskApprovals), d = g.d;
+  deskNameItDraw(project);
   const s = deskCSorted(g, d, taskApprovals);
   // Working next: it's what's live, and it stays short (the Desk runs only so many at once); Waiting on you under it.
   const w = deskCWaitBands(d, s);

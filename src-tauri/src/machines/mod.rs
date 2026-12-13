@@ -20,7 +20,8 @@ pub struct Machine {
     pub name: String,
     /// What `ssh` connects to: an alias from ~/.ssh/config, or user@host (for a port, use an alias).
     pub host: String,
-    /// What you renamed it to, shown in its place everywhere (empty: its name, shortened). The name stays
+    /// What you renamed it to, shown whole in its place everywhere, 12 letters at most (`LABEL_MAX`; empty: its name
+    /// without user@ or domain, `short_name`). The name stays
     /// as it was: sessions and their log copies know the machine by it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
@@ -78,12 +79,22 @@ pub fn add(host: &str, name: &str) -> Result<Machine, String> {
     })
 }
 
-/// Rename it: what Cue shows for it from now on (empty: back to its name).
-pub fn rename(name: &str, label: &str) -> Result<Machine, String> {
+/// The most letters a machine's name (its label) may have (#1668), so it shows whole everywhere, never cut.
+/// (The window's MACH_LABEL_MAX.)
+pub const LABEL_MAX: usize = 12;
+
+/// Name `label` trimmed, or why it can't be a machine's name: longer than `LABEL_MAX`. Empty is fine (no name).
+pub fn label_checked(label: &str) -> Result<&str, String> {
     let label = label.trim();
-    if label.chars().count() > 40 {
-        return Err("Keep it under 40 characters".into());
+    if label.chars().count() > LABEL_MAX {
+        return Err(format!("Keep it to {LABEL_MAX} letters"));
     }
+    Ok(label)
+}
+
+/// Rename it: what Cue shows for it from now on (empty: back to its name). 12 letters at most (`label_checked`).
+pub fn rename(name: &str, label: &str) -> Result<Machine, String> {
+    let label = label_checked(label)?;
     edit(|all| {
         let m = all.iter_mut().find(|m| m.name == name).ok_or("that machine isn't added")?;
         m.label = label.to_string();
@@ -91,9 +102,9 @@ pub fn rename(name: &str, label: &str) -> Result<Machine, String> {
     })
 }
 
-/// What Cue shows for a machine: what you renamed it to, else its name shortened (`short_name`).
+/// What Cue shows for a machine, whole: what you renamed it to, else its first part (`short_name`).
 pub fn display_name(name: &str) -> String {
-    short_name(&full_name(name))
+    get(name).map(|m| m.label).filter(|l| !l.is_empty()).unwrap_or_else(|| short_name(name))
 }
 
 /// What you renamed machine `name` to, else its name with no user@ (where there's room for it whole: Desk settings).
@@ -149,13 +160,12 @@ pub(crate) fn tmux_client_args(host: &str, args: &[String]) -> Vec<String> {
 /// Single-quoted for a POSIX shell (the one helper Cue has for it).
 pub use crate::terminal::focus::shq;
 
-/// A machine's name, short enough for a notification: its first part (no user@, no domain; an IP address
-/// stays whole), and past 10 characters its first 5 and last 5. (The window shortens it the same way: machShort.)
+/// A machine's name without user@ or domain (an IP address stays whole), never cut (#1668): what Cue shows for a
+/// machine you haven't named. (The window's machBare.)
 pub fn short_name(name: &str) -> String {
     let h = name.split_once('@').map_or(name, |(_, h)| h);
     let n = if h.chars().all(|c| c.is_ascii_digit() || c == '.') { h } else { h.split('.').next().filter(|p| !p.is_empty()).unwrap_or(h) };
-    let c: Vec<char> = n.chars().collect();
-    if c.len() > 10 { format!("{}…{}", c[..5].iter().collect::<String>(), c[c.len() - 5..].iter().collect::<String>()) } else { n.to_string() }
+    n.to_string()
 }
 
 /// A long-running `script` on `host` (a stream that keeps going until it's stopped or the line drops),
@@ -693,12 +703,27 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_name_is_shortened_for_labels() {
+    fn a_machine_name_loses_its_user_and_domain_but_is_never_cut() {
         assert_eq!(short_name("ubuntu"), "ubuntu");
         assert_eq!(short_name("me@build.home.lan"), "build");
-        assert_eq!(short_name("my-long-ubuntu-box.lan"), "my-lo…u-box");
+        assert_eq!(short_name("my-long-ubuntu-box.lan"), "my-long-ubuntu-box", "whole, however long (#1668)");
+        assert_eq!(short_name("me@longname-box-1.local"), "longname-box-1");
         assert_eq!(short_name("10.0.0.12"), "10.0.0.12");
-        assert_eq!(short_name("exactly10c"), "exactly10c");
+    }
+
+    #[test]
+    fn a_machine_name_is_twelve_letters_at_most() {
+        assert_eq!(label_checked("  longname "), Ok("longname"));
+        assert_eq!(label_checked("twelve-lettr"), Ok("twelve-lettr"));
+        assert_eq!(label_checked(""), Ok(""), "no name: back to the machine's own");
+        assert_eq!(label_checked("longname-box-1"), Err("Keep it to 12 letters".into()));
+        assert_eq!(label_checked("ééééééééééééé"), Err("Keep it to 12 letters".into()), "letters, not bytes");
+        assert_eq!(label_checked("éééééééééééé"), Ok("éééééééééééé"));
+        // Refused before anything is looked up or saved.
+        assert_eq!(rename("cue-test-no-such-machine", "thirteen-lets").unwrap_err(), "Keep it to 12 letters");
+        let long = settings::Changes { label: Some("longname-box-1".into()), ..Default::default() };
+        assert_eq!(settings::update("cue-test-no-such-machine", &long).unwrap_err(), "Keep it to 12 letters");
+        assert_eq!(settings::add_with("me@cue-test-nowhere", "", &long).unwrap_err(), "Keep it to 12 letters");
     }
 
     #[test]

@@ -475,7 +475,7 @@ function needRow(it, ghost, open = false) {
 /** Why a session is idle (shown under Sessions → Idle); "" when it's working. */
 /** Its machine couldn't be reached on Cue's last try: the card says so whatever it last showed, and × takes it out of Cue. */
 const cutOff = (s) => !!s.machine && (state.unreachable || []).includes(s.machine);
-const idleNote = (s) => cutOff(s) ? `can't reach ${machShort(s.machine)}` : s.state === "working" ? "" : s.state === "limited" ? limitNote(s) : s.state === "agent" ? `waiting on ${s.driven_by || "another agent"}` : s.state === "stopped" ? "stopped by you" : "cleared from Waiting";
+const idleNote = (s) => cutOff(s) ? `can't reach ${machName(s.machine)}` : s.state === "working" ? "" : s.state === "limited" ? limitNote(s) : s.state === "agent" ? `waiting on ${s.driven_by || "another agent"}` : s.state === "stopped" ? "stopped by you" : "cleared from Waiting";
 
 // The right column: Sessions takes what it needs (up to half), Recently answered scrolls in the rest.
 const RECENT = 10;

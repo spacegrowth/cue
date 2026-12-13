@@ -27,6 +27,10 @@
 .mw-k { font-weight: 600; color: var(--muted); font-size: var(--type-small); }
 .mw-hint { font-size: var(--type-small); line-height: var(--type-small-lh); color: var(--muted); }
 .mw-hint code, .mw-box code { font: var(--type-small)/var(--type-small-lh) var(--mono); }
+/* Name (#1668): 12 letters at most, its count beside it, and under it how the Desk's rows will show it. */
+.mw-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mw-name > .nf-in { flex: 1; min-width: 0; }
+.mw-count { flex: none; font-size: var(--type-small); color: var(--muted); font-variant-numeric: tabular-nums; }
 .mw-trust { display: flex; align-items: center; gap: 10px; font-size: var(--type-body); }
 .mw-trust .toggle:disabled { opacity: 0.5; }
 .mw-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-tray); background: var(--panel); }

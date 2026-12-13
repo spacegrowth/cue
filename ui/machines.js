@@ -83,13 +83,23 @@ function machWinHtml() {
     <div class="mw-cols">${sideHtml}<section class="mw-pane sheet-body">${paneHtml}</section></div></div></div>`;
 }
 
+/** Under the Name field: how the Desk's rows will show it, its mark and the name ("On the Desk: ▭ longname"); the
+ *  name it has without one (`hint`) while the field is empty. */
+const machOnDeskHtml = (label, hint) => `On the Desk: ${machWords(label.trim() || machBare(hint || "") || "machine")}`;
+/** The Name field's count and the line under it kept up as you type, without a redraw. */
+function machNameShown(label, hint) {
+  const count = document.querySelector(".mw-d .mw-count"), line = document.querySelector(".mw-d .mw-ondesk");
+  if (count) count.textContent = machCountWords(label);
+  if (line) line.innerHTML = machOnDeskHtml(label, hint);
+}
 /** The four fields: Address, Name, Folder and Trust, from `f` ({ host, label, folder, trust }). */
 function machFieldsHtml(f, nameHint) {
   const folder = f.folder.trim();
   const trustOn = !!f.trust && !!folder;
   return `<div class="mw-det">
     <label class="mw-k" for="mw-host">Address</label><input id="mw-host" class="nf-in mono" data-mw-f="host" placeholder="user@host or SSH alias" spellcheck="false" autocomplete="off" value="${esc(f.host)}">
-    <label class="mw-k" for="mw-label">Name</label><input id="mw-label" class="nf-in" data-mw-f="label" placeholder="${esc(nameHint || "What Cue calls it")}" spellcheck="false" autocomplete="off" value="${esc(f.label)}">
+    <label class="mw-k" for="mw-label">Name</label><span class="mw-name"><input id="mw-label" class="nf-in" data-mw-f="label" placeholder="${esc(nameHint || "What Cue calls it")}" spellcheck="false" autocomplete="off" value="${esc(f.label)}"><span class="mw-count">${esc(machCountWords(f.label))}</span></span>
+    <span class="mw-k"></span><span class="mw-hint mw-ondesk">${machOnDeskHtml(f.label, nameHint)}</span>
     <label class="mw-k" for="mw-folder">Folder</label><input id="mw-folder" class="nf-in mono" data-mw-f="folder" placeholder="e.g. ~/code" spellcheck="false" autocomplete="off" value="${esc(f.folder)}">
     <span class="mw-k"></span><span class="mw-hint">Where new sessions there start.</span>
     <span class="mw-k">Trust</span><span class="mw-trust"><button type="button" class="toggle${trustOn ? " on" : ""}" role="switch" aria-checked="${trustOn ? "true" : "false"}" aria-label="Trust the folder and every folder in it" data-mw="trust"${folder ? "" : " disabled"}><span></span></button><span>${folder ? `<span class="mono">${esc(folder)}</span> and every folder in it` : "Set a folder first"}</span></span>
@@ -229,7 +239,7 @@ async function machAdd() {
   try {
     const m = await invoke("machine_set", { name: w.adding, changes: { label: f.label.trim(), folder: f.folder.trim(), trust: !!f.trust && !!f.folder.trim() } });
     machinesList = (machinesList || []).map((x) => (x.name === m.name ? m : x));
-    toast(`Added ${machShort(m.name)}`);
+    toast(`Added ${machName(m.name)}`);
     w.onAdded?.(m.name);
     if (machWin === w) { w.pick = m.name; w.adding = null; }
   } catch (e) { toast(`Couldn't: ${e}`); }
@@ -258,7 +268,7 @@ async function machRemove(name) {
     machinesList = (machinesList || []).filter((m) => m.name !== name);
     machineState.delete(name);
     machLogins.delete(name);
-    toast(`Removed ${machShort(name)}`);
+    toast(`Removed ${machName(name)}`);
   } catch (e) { toast(`Couldn't: ${e}`); }
 }
 
@@ -369,10 +379,21 @@ if (typeof window !== "undefined") {
   document.addEventListener("input", (e) => {
     const f = machWin && e.target.closest?.(".mw-d [data-mw-f]");
     if (!f) return;
+    if (f.dataset.mwF === "label") machCapField(f);
+    if (f.dataset.mwF === "label") machNameShown(f.value, machWin.pick || machWin.form.host.trim());
     if (machWin.pick !== null) { (machWin.edits ||= {})[f.dataset.mwF] = f.value; return; }
     machWin.form[f.dataset.mwF] = f.value;
+    // A new machine's Name is filled in from its address as you type it (machFirstWord), till you type a name yourself.
+    if (f.dataset.mwF === "label") machWin.form.labelTyped = !!f.value;
+    if (f.dataset.mwF === "host" && !machWin.form.labelTyped) {
+      const label = machFirstWord(f.value.trim()), box = document.getElementById("mw-label");
+      machWin.form.label = label;
+      if (box) box.value = label;
+      machNameShown(label, f.value.trim());
+    }
     const add = document.querySelector('.mw-d [data-mw="add"]'), go = document.querySelector('.mw-d [data-mw="connect"]');
     for (const b of [add, go]) if (b) b.disabled = !machWin.form.host.trim();
+    if (add) add.textContent = `Add ${machWin.form.label.trim() || machWin.form.host.trim().replace(/^[^@]*@/, "") || "machine"}`;
   });
   document.addEventListener("change", (e) => {
     const f = machWin && e.target.closest?.(".mw-d [data-mw-f]");

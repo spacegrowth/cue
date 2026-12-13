@@ -362,6 +362,7 @@ function restoreFocus(was) {
   const target = `${active?.id}|${active?.sid}`;
   if (target !== focusedTarget && !sheet && !focusKey && !(focusBtn && was.focused.matches("input, select, textarea")) && focusComposer()) focusedTarget = target;
   if (view !== "desk" && typeof deskBoxShown !== "undefined") deskBoxShown = null;   // back on the Desk later, its open chat's box takes the cursor again (desk.js)
+  if (view !== "desk" && typeof deskNameIt !== "undefined") deskNameIt = null;   // a Name it box (desk/name_it.js) left open goes with the Desk
   saveDrafts();
   // preventScroll: the box is redrawn where it was, so nothing needs scrolling to show it. Without it
   // WebKit can scroll an ancestor (the Desk item card hides its overflow) to reveal the new box, and

@@ -100,7 +100,7 @@ function parkedPane(p) {
   // Its messages drawn as every chat draws them (chat/render.js chatHtml, as the Board's chat with deskChatPage, #1319):
   // its turn heads, your bubbles, Cue's messages and your send-backs, Listen, Read, Show all and Send to.
   const rows = shown.length ? chatHtml(null, { session_id: sid, thread: shown, harness, project: p.project, machine: p.machine, cwd: p.cwd }, harness, false, { ...deskChatPage(sid), noOlder: true }) : "";
-  const where = p.machine ? ` on ${esc(machShort(p.machine))}` : "";
+  const where = p.machine ? ` on ${esc(machName(p.machine))}` : "";
   const line = w
     ? `<div class="mg-status" data-key="line"><span class="dot-live"></span>Resuming${where}…</div>`
     : `<div class="park-line" data-key="line">${closed ? "" : P_SIGN}${closed ? "Closed" : "Parked"} ${parkedAgo(p)} · ${esc(agentName(harness))} stopped${where} · Resume picks up right here</div>`;
