@@ -660,7 +660,7 @@
   /** Cue's state, as the main window takes it (app.js setState): its clock, what's landed out of the outbox. */
   function take(s) {
     state = s;
-    if (s.now_ms) clockSkew = s.now_ms - Date.now();
+    takeClock(s.now_ms);
     dropLanded();
     theme();
     renderMain();

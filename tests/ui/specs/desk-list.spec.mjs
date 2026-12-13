@@ -205,6 +205,25 @@ test("on first load every session row shows its size and its cache, the lead's t
   await expect(left.locator(".dk-meter, .ctx-bar")).toHaveCount(0);
 });
 
+test("a state that took a moment to arrive doesn't set the window's clock back: 8 minutes of cache still says 8m (#1670)", async ({ page, cue }) => {
+  await cue.open("desk", { flags: "cost=warm" });
+  await openDesk(page);
+  await openSessions(page);
+  // Cue's state stamped 200 ms before the window takes it in, as on a busy machine: that's the time it took to get
+  // here, not a clock of Cue's own.
+  const stampedBy = (ms) => page.evaluate((ms) => {
+    const w = CueBridge.world, real = w.__snapshot || (w.__snapshot = w.snapshot);
+    w.snapshot = () => ({ ...real(), now_ms: Date.now() + ms });
+    w.changed();
+  }, ms);
+  // A clock really apart (Cue's a minute ahead) is followed; then one that's only late in arriving isn't.
+  await stampedBy(60000);
+  await expect.poll(() => page.evaluate(() => clockSkew)).toBeGreaterThan(59000);
+  await stampedBy(-200);
+  await expect.poll(() => page.evaluate(() => clockSkew)).toBe(0);
+  await expect(page.locator('.dk-sessions [data-desk-chat-of="host"] .dk-size')).toHaveText("600k · cache 8m");
+});
+
 test("more than 50 sessions' numbers are all asked for, 50 at a time (#592)", async ({ page, cue }) => {
   await cue.open("desk", { flags: "cost=warm" });
   const before = (await cue.calls("insight_state")).length;

@@ -2,6 +2,15 @@
 // ---------- helpers ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const now = () => Date.now() + clockSkew;
+/** Cue's clock, from a state it sent (`now_ms`, when it was sent): how far it is from the window's. Under a second
+ *  apart is the time the state took to get here, not a clock of its own: the window and Cue share the Mac's clock.
+ *  Counted, it put the window's clock behind Cue's by that much, so a cache Cue gave exactly 8 minutes showed
+ *  "cache 9m" (#1670). */
+function takeClock(nowMs) {
+  if (!nowMs) return;
+  const d = nowMs - Date.now();
+  clockSkew = Math.abs(d) < 1000 ? 0 : d;
+}
 /** In conversation: what you said in the last few minutes (Waiting's top group in Cue, the mini window's blinking tabs). */
 const TALK_MS = 5 * 60000;
 /** At work on what you said in the last few minutes: in conversation with you while it works. */

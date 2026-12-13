@@ -28,9 +28,6 @@ jobs:
     timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: never
-      # Loops skip files written under /tmp as scratch (hub/loops/loop_outside.rs); the tests' own folders
-      # must not be there, as they aren't on a Mac (/var/folders).
-      TMPDIR: ${{ github.workspace }}/../tmp
       # Your shell, as on a Mac: tests run lines through it (terminal/shell.rs) and quote names for it (btw.rs).
       SHELL: /bin/zsh
     steps:
@@ -52,10 +49,15 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      - name: Make the temp folder
-        run: mkdir -p "$TMPDIR"
       - name: Rust tests
-        run: scripts/ci-rust-tests.sh
+        env:
+          # Loops skip files written under /tmp as scratch (hub/loops/loop_outside.rs), so the tests' own folders
+          # mustn't be there, as they aren't on a Mac (/var/folders). Set for this step only, and made in it: set for
+          # the whole job, it was the temp folder of the steps before, which don't make it (rustup's mktemp failed).
+          TMPDIR: ${{ runner.temp }}/tests
+        run: |
+          mkdir -p "$TMPDIR"
+          scripts/ci-rust-tests.sh
 
   window:
     name: Window specs
@@ -74,4 +76,18 @@ jobs:
       - name: Window specs
         env:
           CUE_UI_WORKERS: 3
-        run: npx playwright test -c tests/ui/playwright.config.mjs --retries=1
+          # Playwright's results (each failure's page and, on its retry, its trace) in a folder kept below.
+          TMPDIR: ${{ runner.temp }}
+        run: npx playwright test -c tests/ui/playwright.config.mjs --retries=1 --trace=on-first-retry
+      - name: Keep what failed
+        # A screenshot that differs (tests/ui/shots: the shot and its diff in red) and each failure's page and trace,
+        # so the cause is seen on GitHub rather than guessed. A spec that passed on its retry (flaky) leaves its trace too.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-specs-failures
+          if-no-files-found: ignore
+          path: |
+            tests/ui/shots/
+            ${{ runner.temp }}/cue-ui-results-*/
+          retention-days: 14
