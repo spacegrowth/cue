@@ -56,6 +56,7 @@ pub(crate) mod full_run_sleep;
 pub(crate) mod inventory;
 pub(crate) mod settle;
 pub(crate) mod now_line;
+pub(crate) mod keep_awake;
 pub(crate) mod steps_queue;
 pub(crate) mod try_first;
 #[cfg(test)]

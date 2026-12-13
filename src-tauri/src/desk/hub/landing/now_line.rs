@@ -19,6 +19,8 @@ pub(crate) struct Line {
     pub items: Vec<String>,
     /// `step` is one of your steps' commands (shown as typed), not words.
     pub cmd: bool,
+    /// A full run on this Mac (not another machine): it keeps the Mac awake (keep_awake.rs).
+    pub here: bool,
 }
 
 impl Line {
@@ -138,7 +140,19 @@ pub(crate) fn full_line(s: &FullRunState, step: &str, on: &str, items: Vec<Strin
 
 fn running_line(r: &Running, step: &str, on: &str, items: Vec<String>) -> Line {
     let step = if on.is_empty() { step_words(step) } else { format!("on {on}") };
-    Line { what: format!("Testing main at {}", short(&r.at)), step, items, cmd: false }
+    Line { what: format!("Testing main at {}", short(&r.at)), step, items, cmd: false, here: on.is_empty() }
+}
+
+/// Whether Desk `desk` has a full run going on this Mac, as its last look found it.
+pub(crate) fn full_here(desk: &str) -> bool {
+    let k = key(desk);
+    crate::locking::lock(&FULL, "landing full run").iter().any(|(d, l)| *d == k && l.here)
+}
+
+/// Whether any Desk of this Cue (its folder: a test's World has its own) has a full run going on this Mac.
+pub(crate) fn any_full_here() -> bool {
+    let mine = key("");
+    crate::locking::lock(&FULL, "landing full run").iter().any(|(d, l)| d.starts_with(&mine) && l.here)
 }
 
 /// The step under way in Desk `desk`'s landing (null: none): a check before landing first, then a step after landing,
@@ -154,7 +168,7 @@ pub(crate) fn view(desk: &str) -> Value {
         let what = if x.kind == "check" { format!("Checking #{} before it lands", x.item) } else { format!("After landing #{}", x.item) };
         // The repository's own check says no step of its own: it's named.
         let (step, cmd) = if x.step.is_empty() && x.kind == "check" { ("The repository's check".into(), false) } else { step_shown(&x.step) };
-        return Line { what, step, items: vec![x.item.clone()], cmd }.to_json();
+        return Line { what, step, items: vec![x.item.clone()], cmd, here: true }.to_json();
     }
     let all = crate::locking::lock(&FULL, "landing full run");
     all.iter().find(|(d, _)| *d == k).map_or(Value::Null, |(_, l)| l.to_json())
@@ -179,6 +193,13 @@ mod tests {
         assert_eq!((l.what.as_str(), l.step.as_str()), ("Testing main at 1e01e83", "Rust tests"));
         assert_eq!(l.items, vec!["779".to_string()]);
         assert_eq!(full_line(&s, "", "studio", vec![]).unwrap().step, "on studio");
+    }
+
+    #[test]
+    fn only_a_full_run_on_this_mac_is_here() {
+        let s = FullRunState { running: Some(Running { at: "1e01e83abc".into(), ..Default::default() }), ..Default::default() };
+        assert!(full_line(&s, "build", "", vec![]).unwrap().here, "on this Mac: it keeps it awake");
+        assert!(!full_line(&s, "", "studio", vec![]).unwrap().here, "on another machine: it doesn't");
     }
 
     #[test]

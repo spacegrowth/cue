@@ -172,6 +172,8 @@ impl Hub {
         self.save_live();
         // Away on a Desk with work running holds the Mac awake (#1547): every change to the Desk is drawn.
         self.desk_keep_awake();
+        // So does a landing, its install or a full run of every test, Away or not (#1649).
+        self.landing_keep_awake();
         // No window (the World's hub): nothing to send, and the next ask builds the state.
         match &self.app {
             Some(app) => {

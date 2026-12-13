@@ -711,6 +711,9 @@ fn block_parts(st: &Store, project: &str, lead: &str, lands: &str, about: &[Stri
         out.gap();
         out.text("away", &away);
     }
+    if let Some(awake) = crate::desk::hub::landing::keep_awake::block(st, project) {
+        out.line("awake".into(), awake);
+    }
     block_fits(st, project, paused.is_some(), now, &mut out);
     Parts { lines: out.lines, notes, failed }
 }

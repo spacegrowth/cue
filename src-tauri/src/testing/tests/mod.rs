@@ -102,6 +102,7 @@ mod desk_full_run_sleep;
 mod desk_main_closed;
 mod desk_code_first;
 mod desk_now_line;
+mod desk_keep_awake;
 mod desk_install;
 mod desk_install_back;
 mod desk_install_nothing_new;

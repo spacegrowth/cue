@@ -1,18 +1,21 @@
-//! The Mac held awake while a loop runs, or a Desk with Away on has work running (awake.rs keeps it out of App Nap;
-//! this keeps it from idle sleep).
+//! The Mac held awake while a loop runs, a Desk with Away on has work running, or the Desk lands, installs or runs
+//! every test (awake.rs keeps it out of App Nap; this keeps it from idle sleep).
 
 /// What wants the Mac awake: a loop running (hub/loops/runner.rs), or a Desk item at work, finishing, landing or
-/// installing while its Desk's Away is on (desk/hub/away/awake.rs). Each says so for itself; one hold covers both.
+/// installing while its Desk's Away is on (desk/hub/away/awake.rs), or a landing, its install or a full run of every
+/// test under way, Away or not (#1649, desk/hub/landing/keep_awake.rs). Each says so for itself; one hold covers all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wants {
     Loops,
     Desk,
+    Landing,
 }
 
 /// While something wants it (`Wants`), the Mac isn't put to sleep for being idle: a loop or the Desk goes on for an
 /// hour while you're away, and idle sleep would stop it midway. Closing the lid still sleeps it. `caffeinate -i -w
-/// <Cue's pid>` holds that for as long as it runs, and ends by itself if Cue does. Held: started once, while either
-/// wants it; let go: that one process ended (by its own pid), once neither does.
+/// <Cue's pid>` holds that for as long as it runs, on battery as on power (`-i`; `-s` would be power only), without
+/// keeping the display on, and ends by itself if Cue does (`pmset -g assertions` lists it while it's held). Held:
+/// started once, while any wants it; let go: that one process ended (by its own pid), once none does.
 pub fn hold_awake(who: Wants, on: bool) {
     crate::locking::lock(&AWAKE, "Mac stay-awake").set(who, on);
 }
@@ -23,12 +26,13 @@ pub fn awake_held() -> bool {
     crate::locking::lock(&AWAKE, "Mac stay-awake").held()
 }
 
-static AWAKE: std::sync::Mutex<Awake> = std::sync::Mutex::new(Awake { loops: false, desk: false, hold: None });
+static AWAKE: std::sync::Mutex<Awake> = std::sync::Mutex::new(Awake { loops: false, desk: false, landing: false, hold: None });
 
-/// Who wants the Mac awake, and the hold while either does.
+/// Who wants the Mac awake, and the hold while any does.
 struct Awake {
     loops: bool,
     desk: bool,
+    landing: bool,
     hold: Option<Hold>,
 }
 
@@ -37,8 +41,9 @@ impl Awake {
         match who {
             Wants::Loops => self.loops = on,
             Wants::Desk => self.desk = on,
+            Wants::Landing => self.landing = on,
         }
-        let want = self.loops || self.desk;
+        let want = self.loops || self.desk || self.landing;
         if want == self.hold.is_some() {
             return;
         }
@@ -95,7 +100,7 @@ mod tests {
 
     #[test]
     fn one_hold_covers_loops_and_the_desk_and_is_let_go_once_neither_wants_it() {
-        let mut a = Awake { loops: false, desk: false, hold: None };
+        let mut a = Awake { loops: false, desk: false, landing: false, hold: None };
         a.set(Wants::Desk, true);
         assert!(a.held(), "the Desk alone holds it");
         a.set(Wants::Desk, false);
@@ -112,5 +117,23 @@ mod tests {
         assert!(a.held(), "handed over to the Desk");
         a.set(Wants::Desk, false);
         assert!(!a.held(), "let go");
+    }
+
+    #[test]
+    fn a_landing_holds_it_alone_and_shares_it_with_the_others() {
+        let mut a = Awake { loops: false, desk: false, landing: false, hold: None };
+        a.set(Wants::Landing, true);
+        assert!(a.held(), "a landing alone holds it, Away or not");
+        a.set(Wants::Landing, true);
+        a.set(Wants::Landing, false);
+        assert!(!a.held(), "said twice, let go once: it ended");
+        a.set(Wants::Landing, true);
+        a.set(Wants::Desk, true);
+        a.set(Wants::Landing, false);
+        assert!(a.held(), "Away's work goes on");
+        a.set(Wants::Desk, false);
+        assert!(!a.held(), "let go");
+        a.set(Wants::Landing, false);
+        assert!(!a.held(), "let go stays let go");
     }
 }
