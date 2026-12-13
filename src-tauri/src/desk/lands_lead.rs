@@ -35,9 +35,10 @@ pub fn propose(c: &Value, project: &str, place: Place, part: &str, to: &str, ste
     let to = to.trim().to_ascii_lowercase();
     let mut set = stored(c, project).cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
     let words = if part == "at once" || part == "items at once" {
+        let to = if to == "none" || to == "off" { "0".to_string() } else { to };
         let n: u64 = to.parse().map_err(|_| format!("items at once is a number, {} to {}", AT_ONCE.0, AT_ONCE.1))?;
         set["at_once"] = json!(n);
-        format!("items at once → {n}")
+        if n == 0 { "items at once on this Mac → 0 (no new items start there)".to_string() } else { format!("items at once → {n}") }
     } else if let Some((key, label, (lo, hi))) = CREW_NUMBERS.iter().find(|(k, _, _)| k.replace('_', " ") == part) {
         let n = to.parse::<u64>().ok().map(Value::from).and_then(|v| crew_number(key, &v)).ok_or(format!("{} is a number, {lo} to {hi}", label.to_lowercase()))?;
         set[*key] = json!(n);

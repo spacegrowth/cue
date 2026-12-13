@@ -173,8 +173,9 @@ function deskCSessions(project) {
     lead = `<button class="dkn-lead${on ? " on" : ""}" data-desk-c-lead aria-label="${esc(deskLeadName(d))}, the Desk lead"><span class="dkn-n">${deskKindIcon("desk")}<span class="dkn-nm">${esc(deskLeadName(d))}</span><span class="dkn-lp">Lead</span>${on ? '<span class="dkn-lo" aria-hidden="true">›</span>' : ""}</span><span class="dkn-ls">${dot === "" ? '<i class="dkn-d work" aria-hidden="true"></i>' : ""}${dot === "" && giving ? `giving out ${esc(giving)}${DESK_TURN}` : esc(dot === "ask" ? "asks you" : word.split(" · ")[0])}${dot === "idle" && s && deskCBgWords(s) ? ` · ${esc(deskCBgWords(s))}` : ""}</span></button>`;
   }
   // A machine's busy count: its sessions at work (the Working rows from there), of as many as it runs at once (Desk
-  // settings, #711). One holding an item that's landing, or waiting on you, sits idle and isn't counted (#1028).
-  const atOnce = (m) => (m ? (d.machines?.machines || []).find((x) => x.name === m || machShort(x.name) === machShort(m))?.at_once : d.lands?.set?.at_once) || 0;
+  // settings, #711). One holding an item that's landing, or waiting on you, sits idle and isn't counted (#1028). 0 is
+  // a machine taking no new items (#1667); null, a number not known.
+  const atOnce = (m) => (m ? (d.machines?.machines || []).find((x) => x.name === m || machShort(x.name) === machShort(m))?.at_once : d.lands?.set?.at_once) ?? null;
   // A row: its dot and name; `where`, the machine it runs on after the name, quiet (its mark and name, no pill), for
   // the Working rows that aren't on this Mac; `one`, an idle row on one line, its words at the right (#1017, pick B).
   const row = (s, { where = false, one = false } = {}) => {
@@ -195,7 +196,7 @@ function deskCSessions(project) {
   const idleGroup = `<div class="dkn-mg dkn-sg"><b>IDLE</b><span>· ${idle.length}</span></div>` + machines.map((m) => {
     const list = idle.filter((s) => (s.machine || "") === m);
     const of = atOnce(m), n = [...atWork, ...pinned.filter(busy)].filter((s) => (s.machine || "") === m).length;
-    const head = `<div class="dkn-mg dkn-msub">${deskCMachIcon(m)}<b>${esc(m ? machShort(m).toUpperCase() : "THIS MAC")}</b><span>· ${of ? `${n} of ${of} busy` : `${n} busy`}</span></div>`;
+    const head = `<div class="dkn-mg dkn-msub">${deskCMachIcon(m)}<b>${esc(m ? machShort(m).toUpperCase() : "THIS MAC")}</b><span>· ${of ? `${n} of ${of} busy` : `${n} busy${of === 0 ? " · takes no new items" : ""}`}</span></div>`;
     return head + (list.map((s) => row(s, { one: true })).join("") || `<div class="dkn-none">${[...shown, ...pinned].some((s) => (s.machine || "") === m) ? "No idle session here" : "No sessions here yet."}</div>`);
   }).join("");
   const groups = pinGroup + workGroup + idleGroup;

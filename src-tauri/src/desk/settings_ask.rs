@@ -119,8 +119,11 @@ fn at_once_on(c: &Value, desk: &str, place: Place, on: &str, to: &str, machines:
     }
     let m = machine_named(on, machines)?;
     let (lo, hi) = crate::desk::machine_pref::AT_ONCE;
+    let to = if matches!(to.trim().to_ascii_lowercase().as_str(), "none" | "off") { "0" } else { to };
     let n = to.parse::<u32>().ok().filter(|n| (lo..=hi).contains(n)).ok_or(format!("items at once on {} is a number, {lo} to {hi}", shown(&m, machines)))?;
-    Ok((json!({ "kind": "machine_at_once", "machine": m, "n": n }), format!("items at once on {} → {n}", shown(&m, machines))))
+    // 0 (#1667): it takes no new work; what's at work there finishes.
+    let words = if n == 0 { format!("items at once on {} → 0 (no new items start there)", shown(&m, machines)) } else { format!("items at once on {} → {n}", shown(&m, machines)) };
+    Ok((json!({ "kind": "machine_at_once", "machine": m, "n": n }), words))
 }
 
 /// `LANDS: branch -> web` (or `-> main`): the branch finished work goes on instead of main. Saved with how work lands

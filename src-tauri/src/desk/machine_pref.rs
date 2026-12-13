@@ -24,8 +24,8 @@ pub struct Pref {
 }
 
 /// The most items a Desk may have at work on one machine at once (#711): the range you can set, and the number for a
-/// machine you haven't set.
-pub const AT_ONCE: (u32, u32) = (1, 9);
+/// machine you haven't set. 0 (#1667): no new item starts there; those at work there finish.
+pub const AT_ONCE: (u32, u32) = (0, 9);
 pub const AT_ONCE_DEFAULT: u32 = 3;
 
 impl Pref {
@@ -285,7 +285,10 @@ mod tests {
         assert_eq!(of_in(&c, "cue").at_once("box"), AT_ONCE_DEFAULT);
         let c = json!({ "project": { "machine": { "cue": { "machine": "box", "at_once": { "box": 1 }, "folders": { "box": "/srv/cue" } } } } });
         assert_eq!(of_in(&c, "cue").at_once("box"), 1);
-        assert!(checked(&json!({ "cue": { "machine": "box", "at_once": { "box": 0 }, "folders": {} } })).is_err());
+        assert!(checked(&json!({ "cue": { "machine": "box", "at_once": { "box": 10 }, "folders": {} } })).is_err());
+        // 0 (#1667): it takes no new items, and is read as 0, not raised to 1.
+        assert!(checked(&json!({ "cue": { "machine": "box", "at_once": { "box": 0 }, "folders": {} } })).is_ok());
+        assert_eq!(of_in(&json!({ "project": { "machine": { "cue": { "machine": "box", "at_once": { "box": 0 }, "folders": {} } } } }), "cue").at_once("box"), 0);
         assert!(checked(&json!({ "cue": { "machine": "box", "at_once": { "box": 2 }, "folders": {} } })).is_ok());
         // Where its work lands (#1020): not picked unless saved, a name when it is.
         assert_eq!(of_in(&c, "cue").lands_on, None);

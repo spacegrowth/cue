@@ -20,7 +20,7 @@ fn a_machine_set_to_one_at_once_takes_one_item_and_the_next_waits_then_starts_th
     let d = super::desk::desk(&w, &project);
     assert_eq!(d["machines"]["machines"][0]["at_once"], 1, "{}", d["machines"]);
     // Out of range is refused.
-    assert!(w.hub().desk_lands_set(&project, &serde_json::json!({ "machine_at_once": { "box": 0 } })).is_err());
+    assert!(w.hub().desk_lands_set(&project, &serde_json::json!({ "machine_at_once": { "box": 10 } })).is_err());
     // Box has one at work already (Header jumps): both new ones wait for room there, and the lead is told why.
     ends(&w, &lead, "ITEM: bug | Footer jumps | done when: it stays put\nROUTE: #new -> new | why: next\nITEM: bug | Sidebar jumps | done when: it stays put\nROUTE: #new -> new | why: next");
     w.advance(1000);

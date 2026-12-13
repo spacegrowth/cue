@@ -39,8 +39,9 @@ const OLD_APP_CHECK: &str = "cue";
 const OLD_WORKING: &str = "working";
 
 /// Items at once: the most of a project's items at work on this Mac together (#798: in copies of their own, on a
-/// branch, or in the shared folder alike), and in copy mode the most copies held.
-pub const AT_ONCE: (u32, u32) = (1, 9);
+/// branch, or in the shared folder alike), and in copy mode the most copies held. 0 (#1667): no new item starts on this
+/// Mac; those at work there finish.
+pub const AT_ONCE: (u32, u32) = (0, 9);
 /// Items at once when not set.
 pub const AT_ONCE_DEFAULT: u32 = 3;
 

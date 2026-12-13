@@ -318,18 +318,7 @@ impl Hub {
         if !onto.is_empty() {
             line.push_str(&format!("Finished work goes on the {onto} branch, not main (the owner's setting).\n"));
         }
-        // How many at once on each (#711): a new session for a machine that has that many of the Desk's items at work
-        // waits for room there, or goes to another place ticked.
-        let mut caps: Vec<String> = spread.iter().filter(|m| !m.is_empty() && crate::machines::get(m).is_some()).map(|m| format!("{} {}", crate::machines::display_name(m), p.at_once(m))).collect();
-        // This Mac's is its Items at once (its folders for items of their own), when another machine is ticked too.
-        let mac = crate::desk::lands::lands_known(desk, &folder);
-        if !caps.is_empty() && spread.iter().any(String::is_empty) && mac.at == "copy" {
-            caps.insert(0, format!("this Mac {}", mac.at_once));
-        }
-        caps.dedup();
-        if !caps.is_empty() {
-            line.push_str(&format!("Most of this Desk's items at work at once (the owner's setting): {}. A new session for a machine at its number waits for room there, or starts on another place ticked; it starts by itself.\n", caps.join(", ")));
-        }
+        line.push_str(&at_once_lines(desk, &folder, &spread, &p));
         line
     }
 
@@ -418,6 +407,30 @@ fn way_deploys(l: &crate::desk::lands::Lands, name: &str) -> bool {
         return crate::desk::plain::deploys(l);
     }
     l.ways.iter().filter(|w| w.name.trim().eq_ignore_ascii_case(name.trim())).any(|w| w.after_steps.iter().any(|s| s.to_ascii_lowercase().contains("deploy")))
+}
+
+/// How many of Desk `desk`'s items each place it spreads over (`spread`, its setting `p`) takes at once, as its lead
+/// reads it (#711), and the places taking none at 0 (#1667). `folder`: the Desk's folder.
+fn at_once_lines(desk: &str, folder: &str, spread: &[String], p: &crate::desk::machine_pref::Pref) -> String {
+    let mut line = String::new();
+    // How many at once on each (#711): a new session for a machine that has that many of the Desk's items at work
+    // waits for room there, or goes to another place ticked.
+    let mut caps: Vec<String> = spread.iter().filter(|m| !m.is_empty() && crate::machines::get(m).is_some()).map(|m| format!("{} {}", crate::machines::display_name(m), p.at_once(m))).collect();
+    // This Mac's is its Items at once (its folders for items of their own), when another machine is ticked too.
+    let mac = crate::desk::lands::lands_known(desk, folder);
+    if !caps.is_empty() && spread.iter().any(String::is_empty) && mac.at == "copy" {
+        caps.insert(0, format!("this Mac {}", mac.at_once));
+    }
+    caps.dedup();
+    if !caps.is_empty() {
+        line.push_str(&format!("Most of this Desk's items at work at once (the owner's setting): {}. A new session for a machine at its number waits for room there, or starts on another place ticked; it starts by itself.\n", caps.join(", ")));
+    }
+    // Places at 0 (#1667): they take no new items; what's at work there finishes.
+    let none: Vec<String> = spread.iter().filter(|m| if m.is_empty() { mac.at_once == 0 } else { crate::machines::get(m).is_some() && p.at_once(m) == 0 }).map(|m| if m.is_empty() { "this Mac".to_string() } else { crate::machines::display_name(m) }).collect();
+    if !none.is_empty() {
+        line.push_str(&format!("Taking no new items (items at once 0, the owner's setting): {}. A new session goes to another place ticked, or waits until one has room; items at work there finish. Don't route there with on:, and don't raise it unless the owner asks.\n", none.join(", ")));
+    }
+    line
 }
 
 /// Where a change saved at once is kept, so its Undo can put back what was there: a Desk's part of a config key.

@@ -188,8 +188,16 @@ test("Desk settings' Where does work run? has, for every machine in use, how man
   await expect(n).toHaveText(["3", "3"]);
   for (let k = 0; k < 2; k++) await sec.locator('[data-ld-mach-n="build-box"][data-ld-by="-1"]').click();
   await expect(n).toHaveText(["3", "1"]);
-  await expect(sec.locator('[data-ld-mach-n="build-box"][data-ld-by="-1"]')).toBeDisabled();
   await expect.poll(() => machSaved(cue)).toMatchObject({ machines: ["", "build-box"], machine_at_once: { "build-box": 1 } });
+  // Down to 0 (#1667): it takes no new items, said under its name, and goes no lower; then back to 1.
+  await sec.locator('[data-ld-mach-n="build-box"][data-ld-by="-1"]').click();
+  await expect(n).toHaveText(["3", "0"]);
+  await expect(sec.locator('[data-ld-mach-n="build-box"][data-ld-by="-1"]')).toBeDisabled();
+  await expect(sec.locator(".ld-mach-none")).toHaveText(["Takes no new items"]);
+  await expect.poll(() => machSaved(cue)).toMatchObject({ machine_at_once: { "build-box": 0 } });
+  await sec.locator('[data-ld-mach-n="build-box"][data-ld-by="1"]').click();
+  await expect(n).toHaveText(["3", "1"]);
+  await expect(sec.locator(".ld-mach-none")).toHaveCount(0);
   // Two places in use: still the one line of help.
   await expect(sec.locator(":scope > .ld-hint")).toHaveCount(1);
   await sec.locator('[aria-label="More at once on This Mac"]').click();

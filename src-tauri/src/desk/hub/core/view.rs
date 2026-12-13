@@ -588,7 +588,7 @@ fn card_view(st: &Store, desk: &str) -> Value {
                 }
                 json!({ "on": l.push, "of": of })
             }
-            "at_once" => json!({ "on": l.at_once.to_string(), "of": (1..=4.max(l.at_once)).map(|n| [n.to_string(), n.to_string()]).collect::<Vec<_>>() }),
+            "at_once" => json!({ "on": l.at_once.to_string(), "of": (0..=4.max(l.at_once)).map(|n| [n.to_string(), n.to_string()]).collect::<Vec<_>>() }),
             _ => Value::Null,
         }
     };

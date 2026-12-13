@@ -16,8 +16,9 @@ pub(super) fn claim_place(st: &mut Store, s: &crate::desk::hub::core::desk::NewS
     // Every slot taken where it would start (#798, that machine's at once): it waits for one. Your own Start now
     // asked first already (#712).
     let at = place.as_ref().ok().map(|p| p.as_ref().map(|o| o.machine.clone()).unwrap_or_default());
-    // A machine taking no work now (#1398), yours or the lead's pick too: it waits for it, its row saying why.
-    if at.as_deref().is_some_and(|m| crate::desk::hub::landing::health::off(st, m).is_some()) {
+    // A machine taking no work now (#1398), or none of this Desk's new items (#1667: items at once 0), yours or the
+    // lead's pick too: it waits for it, its row saying why.
+    if at.as_deref().is_some_and(|m| crate::desk::hub::landing::health::off(st, m).is_some() || crate::desk::hub::landing::remote_item::takes_none(st, &s.project, m)) {
         let mut fx = crate::desk::hub::core::desk::Effects::default();
         st.desk.run.new_starts.remove(&s.id);
         if start_ready(st, s) {

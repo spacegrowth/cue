@@ -213,7 +213,7 @@ pub fn answers(l: &Lands, onto: &str, asks: &[&str], here: &str) -> Vec<(&'stati
         ("done", "When an item is done", done_answer(l, onto, here)),
         ("push", "Sent to GitHub", push_answer(l, onto)),
         ("ask", "Asks you first before", ask_answer(asks)),
-        ("at_once", "Items at the same time", if l.at_once <= 1 { "One at a time.".into() } else { format!("Up to {}.", l.at_once) }),
+        ("at_once", "Items at the same time", if l.at_once == 0 { "None: no new items start on this Mac.".into() } else if l.at_once == 1 { "One at a time.".into() } else { format!("Up to {}.", l.at_once) }),
     ]
 }
 
@@ -266,7 +266,7 @@ pub fn card(l: &Lands, onto: &str, asks: &[&str], here: &str, model: &str, machi
         ("done", "When it's done", done),
         ("push", "GitHub", push),
         ("ask", "Asks you first", ask),
-        ("at_once", "At the same time", if l.at_once <= 1 { "One item".into() } else { format!("{} items", l.at_once) }),
+        ("at_once", "At the same time", if l.at_once == 0 { "None on this Mac".into() } else if l.at_once == 1 { "One item".into() } else { format!("{} items", l.at_once) }),
     ]
 }
 

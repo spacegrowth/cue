@@ -175,6 +175,7 @@ kbd { font: 600 var(--type-label)/var(--type-label-lh) var(--mono); padding: 2px
 .ld-mach-head { min-height: 30px; font-size: var(--type-small); line-height: var(--type-small-lh); font-weight: 600; color: var(--muted); }
 .ld-mach-tick { min-width: 0; display: flex; align-items: center; gap: 8px; }
 .ld-mach-name { min-width: 0; overflow-wrap: anywhere; font-size: var(--type-body); color: var(--ink); }
+.ld-mach-none { font-size: var(--type-small); color: var(--muted); white-space: nowrap; }
 .ld-mach-x { flex: none; padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--type-body); cursor: pointer; }
 .ld-mach-x:hover { color: var(--ink); }
 .ld-mach-add { width: 240px; margin-top: 8px; }

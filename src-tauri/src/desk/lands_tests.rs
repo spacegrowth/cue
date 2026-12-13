@@ -81,7 +81,8 @@ fn a_saved_setting_holds_and_you_commit_means_the_shared_folder() {
     let c = json!({ "project": { "lands": { "p": { "where": "shared", "how": "pr" } } } });
     assert_eq!(of_in(&c, "p", Place::Repo).how, "squash", "a pull request needs a copy");
     assert!(checked(&json!({ "p": { "where": "nowhere" } })).is_err());
-    assert!(checked(&json!({ "p": { "at_once": 0 } })).is_err());
+    assert!(checked(&json!({ "p": { "at_once": 10 } })).is_err());
+    assert!(checked(&json!({ "p": { "at_once": 0 } })).is_ok(), "0: no new items start on this Mac (#1667)");
     assert!(checked(&json!({ "p": { "working": "2" } })).is_ok(), "an older build's Working at once is kept (#798)");
     assert!(checked(&json!({ "p": { "where": "shared", "at_once": 2 } })).is_ok());
 }

@@ -61,7 +61,7 @@ function landsRead(d) {
   // each machine with the folder of the Desk's clone there and how many of its items may work there at once (#711).
   const ms = d.machines?.machines || [];
   const picked = (d.machines?.picked || [d.machines?.machine || ""]).filter((n) => !n || ms.some((m) => m.name === n));
-  const mach = ms.length ? { list: picked.length ? picked : [""], folders: Object.fromEntries(ms.map((m) => [m.name, m.folder || ""])), at: Object.fromEntries(ms.map((m) => [m.name, m.at_once || 3])) } : null;
+  const mach = ms.length ? { list: picked.length ? picked : [""], folders: Object.fromEntries(ms.map((m) => [m.name, m.folder || ""])), at: Object.fromEntries(ms.map((m) => [m.name, m.at_once ?? 3])) } : null;
   // The machine its work lands on (#1020): "" for This Mac.
   const m = ldfInit({ set: { ...l.set }, steps, ab, mach, model: d.model || "default", landsOn: d.machines?.lands_on ?? "", edit: {} });
   m.ways = ldwInit(l);
@@ -200,8 +200,9 @@ const landsPart = (p) => ldfRow(p.ask || p.label, landsSeg(p), p.choices.find((c
  *  (landsMach). */
 function landsAtOnce(l) {
   if (lands.mach) return "";
-  const n = lands.set.at_once, min = l.at_once?.min ?? 1, max = l.at_once?.max ?? 9;
-  const more = `More than ${n === 1 ? "one waits" : `${n === 2 ? "two" : n === 3 ? "three" : n} wait`} ${lands.set.where === "copy" ? "for a free copy" : "in Up next and start by themselves as one finishes"}.`;
+  const n = lands.set.at_once, min = l.at_once?.min ?? 0, max = l.at_once?.max ?? 9;
+  // 0 (#1667): no new item starts on this Mac; those at work finish.
+  const more = n === 0 ? "No new items start here; those at work finish." : `More than ${n === 1 ? "one waits" : `${n === 2 ? "two" : n === 3 ? "three" : n} wait`} ${lands.set.where === "copy" ? "for a free copy" : "in Up next and start by themselves as one finishes"}.`;
   return landsRow("At once", more, `<div class="ld-step">
     <button class="btn" data-ld="less" aria-label="Fewer"${n <= min ? " disabled" : ""}>−</button><b class="ld-n">${n}</b><button class="btn" data-ld="more" aria-label="More"${n >= max ? " disabled" : ""}>+</button></div>`, "", ` data-ld-sec="at-once"${landsLitHtml("at_once")}`);
 }
@@ -727,7 +728,7 @@ function landsHeldApply(s) {
       const has = JSON.stringify(d.machines.picked || []) === JSON.stringify(m.picked)
         && ms.every((x) => (!(x.name in m.folders) || x.folder === m.folders[x.name]) && (!(x.name in m.at) || x.at_once === m.at[x.name]));
       if (has) delete h.machines;
-      else { d.machines.picked = [...m.picked]; for (const x of ms) { if (m.folders[x.name]) x.folder = m.folders[x.name]; if (m.at[x.name]) x.at_once = m.at[x.name]; } }
+      else { d.machines.picked = [...m.picked]; for (const x of ms) { if (m.folders[x.name]) x.folder = m.folders[x.name]; if (m.at[x.name] != null) x.at_once = m.at[x.name]; } }
     }
     // The machine its work lands on (#1020).
     if ("landsOn" in h && d.machines) { if ((d.machines.lands_on ?? "") === h.landsOn) delete h.landsOn; else d.machines.lands_on = h.landsOn; }
@@ -780,7 +781,7 @@ function landsSave(close = false, undoable = true) {
   if (landsMachChanged(a) && landsMachReady(a)) {
     const mach = { list: [...a.mach.list], folders: { ...a.mach.folders }, at: { ...a.mach.at } };
     const machine_folders = Object.fromEntries(mach.list.filter(Boolean).map((n) => [n, (mach.folders[n] || "").trim()]));
-    const machine_at_once = Object.fromEntries(Object.keys(mach.at).map((n) => [n, mach.at[n] || 3]));
+    const machine_at_once = Object.fromEntries(Object.keys(mach.at).map((n) => [n, mach.at[n] ?? 3]));
     jobs.push(invoke("desk_lands_set", { desk: a.desk, lands: { machines: mach.list, machine_folders, machine_at_once } }).then(
       () => { a.was.mach = mach; landsKeep(a.desk, "machines", { picked: mach.list, folders: machine_folders, at: machine_at_once }); },
       (e) => { throw `${e}`; },
@@ -854,7 +855,7 @@ document.addEventListener("click", (e) => {
   if (lands?.mach && mn) {
     e.stopPropagation();
     const r = deskOf(lands.desk)?.machines?.at_once || {}, k = mn.dataset.ldMachN;
-    lands.mach.at[k] = Math.min(r.max ?? 9, Math.max(r.min ?? 1, (lands.mach.at[k] || 3) + Number(mn.dataset.ldBy)));
+    lands.mach.at[k] = Math.min(r.max ?? 9, Math.max(r.min ?? 0, (lands.mach.at[k] ?? 3) + Number(mn.dataset.ldBy)));
     return landsAuto();
   }
   // × on a machine: off this Desk (#661); the last one stays. Edit: the Machines window on it (#1480).
@@ -875,7 +876,7 @@ document.addEventListener("click", (e) => {
   const act = b.dataset.ld;
   const range = deskOf(lands.desk)?.lands?.at_once || {};
   if (act === "less" || act === "more") {
-    s.at_once = act === "less" ? Math.max(range.min ?? 1, s.at_once - 1) : Math.min(range.max ?? 9, s.at_once + 1);
+    s.at_once = act === "less" ? Math.max(range.min ?? 0, s.at_once - 1) : Math.min(range.max ?? 9, s.at_once + 1);
     return landsAuto();
   }
   else if (act === "old") return landsOldLook();
