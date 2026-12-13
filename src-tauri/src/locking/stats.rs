@@ -125,6 +125,14 @@ fn main_thread() -> Value {
 }
 
 /// This process's resident memory in bytes (what Activity Monitor calls Real Memory), 0 if unknown.
+#[cfg(not(target_os = "macos"))]
+pub fn resident_bytes() -> u64 {
+    // Linux: /proc/self/statm's second field is resident pages.
+    let pages = std::fs::read_to_string("/proc/self/statm").ok().and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok());
+    pages.map_or(0, |p| p * unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64)
+}
+
+#[cfg(target_os = "macos")]
 pub fn resident_bytes() -> u64 {
     let mut info: libc::proc_taskinfo = unsafe { std::mem::zeroed() };
     let size = std::mem::size_of::<libc::proc_taskinfo>() as libc::c_int;

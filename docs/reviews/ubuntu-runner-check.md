@@ -77,6 +77,45 @@ What this check used, plus what the failures above showed is missing:
 
 Then: `cd src-tauri`, `cargo test --lib --no-run` to build, `cargo test --lib desk::` and `cargo test --lib testing::tests::` to test.
 
+## Done in #1544: the tests run on GitHub
+
+`.github/workflows/tests.yml` runs on every pull request, merge-queue group and push to main. Nothing on a Mac waits
+on it or starts it.
+
+- **Rust tests on Ubuntu 24.04** (`scripts/ci-rust-tests.sh`). A test that fails is run once more on its own. If it
+  passes then, it's named as flaky in the run's summary and doesn't fail the run.
+- **Window specs on GitHub's macOS machines.** Their screenshot baselines were taken on a Mac, and Linux draws text
+  differently. Playwright retries a failed spec once and lists it as flaky.
+- **Not on GitHub:** the build with the add-on (its code isn't in this repository). That check stays on the Mac, so
+  an item can pass GitHub and still break that build.
+
+The 6 build fixes above are made. Other fixes, by what failed:
+
+| What failed on Linux | Fix |
+|---|---|
+| No git name or email in the tests' home | The sandbox writes a test `.gitconfig` |
+| The updater's fake release server listed only Mac downloads | It lists a Linux one too |
+| Playwright's browsers are in `~/.cache` on Linux | The sandbox looks there too |
+| Loops treat files under `/tmp` as scratch | The workflow sets `TMPDIR` outside `/tmp` |
+| A fake ssh machine ran its script in the background under dash: no input, the #1431 problem | The fake passes its input through fd 3, as Cue's own script does |
+| The self-install tests read a program's whole path from `ps`; Linux gives the first 15 letters | Mac-only (Cue installs itself only on a Mac) |
+| `ls` is in `/usr/bin` first on Linux | The test takes either place |
+| Memory read was Mac-only | Linux reads `/proc/self/statm` |
+| Ubuntu's "To run a command as administrator" banner in shell output | The sandbox home has `.hushlogin` |
+| Tests that run `/bin/zsh` or your shell | The workflow installs zsh and sets `SHELL=/bin/zsh`, as on a Mac |
+
+Measured on the same Ubuntu VM (4 CPUs, like GitHub's standard Linux machine), 2026-12-12:
+
+| Step | Time |
+|---|---|
+| Rust test build, cold | 297 s |
+| Rust tests (about 3,160, 46 ignored) | 752 s; 888 s with the second run of the failures |
+| Window specs (1,792) on a busy Mac, 2 at a time | 10.1 min |
+
+So expect about 20 minutes for the first Rust run on GitHub and about 15 with the build cached. The window specs
+run at the same time. No test failed once and then passed in the two Linux runs. On the VM, the three tests that
+need `/bin/zsh` couldn't run (no zsh there); GitHub's first run checks them.
+
 ## Not covered
 
 - The socket protocol tests (`tests/run.sh unit`'s second part), the UI specs and the release gates weren't run on

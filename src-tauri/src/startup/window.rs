@@ -188,6 +188,7 @@ pub(crate) fn on_run_event(handle: &tauri::AppHandle, event: RunEvent) {
                 hub.hosted().close_all();
             }
         }
+        #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => {
             if let Some(w) = handle.get_webview_window("main") {
                 let _ = w.show();

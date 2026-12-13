@@ -33,6 +33,8 @@ regex = "1"
 # The host that keeps hosted agents running across Cue restarts (host/; Cue runs it as `cue host …`).
 cue-host = { path = "host" }
 base64 = "0.22"
+# Cue's own store (db/). Not Mac-only, so the tests also build on Linux (the GitHub test run, .github/workflows/tests.yml).
+rusqlite = { version = "0.32", features = ["bundled"] }
 # The built-in terminal: a pseudo-terminal Cue attaches to a session's tmux with.
 portable-pty = "0.9"
 # Only for the optional add-on (`ext` feature).
@@ -71,7 +73,6 @@ split-debuginfo = "off"
 [target.'cfg(target_os = "macos")'.dependencies]
 # Each cue-host's key, kept in the login keychain (hosted/host_key.rs).
 security-framework = "3"
-rusqlite = { version = "0.32", features = ["bundled"] }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSString", "NSArray", "NSError", "NSGeometry", "NSSet", "NSProcessInfo"] }
 objc2-user-notifications = { version = "0.3", features = ["UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationTrigger", "UNNotificationSound", "UNNotification", "UNNotificationResponse", "UNNotificationAction", "UNNotificationCategory", "block2"] }

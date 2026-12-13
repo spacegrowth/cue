@@ -6,7 +6,19 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 
 mod cache;
+#[cfg(target_os = "macos")]
 pub mod login;
+/// Elsewhere (the Linux test run) there is no login item: off, and switching it on says so.
+#[cfg(not(target_os = "macos"))]
+pub mod login {
+    pub fn enabled() -> bool {
+        false
+    }
+    pub fn set(_on: bool) -> Result<(), String> {
+        Err("opening at login needs macOS".into())
+    }
+    pub fn first_run() {}
+}
 pub mod mac;
 mod save;
 

@@ -1,0 +1,77 @@
+name: Tests
+
+# Cue's own tests on every pull request, every merge-queue group and every push to main: pass or fail shows on
+# GitHub. Nothing on a Mac waits on this run or starts it.
+# The Rust tests run on Linux (more cores than GitHub's Mac machines, and cheaper); the window specs run on a Mac,
+# because their screenshot baselines (tests/ui/baseline) were taken on one and Linux draws text differently.
+# Not here: the build with the add-on, whose code isn't in this repository. That check stays on the Mac.
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push to the same pull request stops the older run; main and the merge queue run every time.
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  rust:
+    name: Rust tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+      # Loops skip files written under /tmp as scratch (hub/loops/loop_outside.rs); the tests' own folders
+      # must not be there, as they aren't on a Mac (/var/folders).
+      TMPDIR: ${{ github.workspace }}/../tmp
+      # Your shell, as on a Mac: tests run lines through it (terminal/shell.rs) and quote names for it (btw.rs).
+      SHELL: /bin/zsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libssl-dev pkg-config tmux zsh
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Node packages and Playwright's Chromium
+        # A Desk test loads the window with scripts/check-window.mjs.
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Make the temp folder
+        run: mkdir -p "$TMPDIR"
+      - name: Rust tests
+        run: scripts/ci-rust-tests.sh
+
+  window:
+    name: Window specs
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Node packages and Playwright's browsers
+        run: |
+          npm ci
+          npx playwright install chromium webkit
+      - name: Window specs
+        env:
+          CUE_UI_WORKERS: 3
+        run: npx playwright test -c tests/ui/playwright.config.mjs --retries=1

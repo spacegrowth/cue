@@ -85,8 +85,9 @@ pub(crate) fn used_mb() -> Option<u64> {
         let r = unsafe { libc::proc_pid_rusage(std::process::id() as i32, libc::RUSAGE_INFO_V2, &mut info as *mut _ as *mut libc::rusage_info_t) };
         (r == 0).then(|| info.ri_phys_footprint / (1024 * 1024))
     }
+    // Elsewhere (the Linux test run): resident memory.
     #[cfg(not(target_os = "macos"))]
-    None
+    Some(crate::locking::stats::resident_bytes() / (1024 * 1024)).filter(|&mb| mb > 0)
 }
 
 /// The watch, on a thread of its own: at the first reason, it is said (stderr, memory.log, a notification outside a

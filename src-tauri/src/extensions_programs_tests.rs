@@ -57,7 +57,10 @@ fn a_program_that_never_exits_is_stopped_at_the_limit() {
 /// were when you approved them.
 #[test]
 fn a_program_runs_only_from_where_it_was_when_approved() {
-    assert_eq!(installed("ls"), Some(PathBuf::from("/bin/ls")));
+    // /bin/ls on a Mac; Linux has it in /usr/bin too, which comes first.
+    let ls = installed("ls");
+    assert!(ls == Some(PathBuf::from("/bin/ls")) || ls == Some(PathBuf::from("/usr/bin/ls")), "{ls:?}");
+    let ls = ls.unwrap().to_string_lossy().to_string();
     // Something only a PATH folder has (the test's own build folder) is never found.
     let me = std::env::current_exe().unwrap();
     let mine = me.file_name().unwrap().to_str().unwrap();
@@ -65,12 +68,12 @@ fn a_program_runs_only_from_where_it_was_when_approved() {
 
     let t = Tools::on(&["ls", "uname"]);
     let at = approval("tools")["paths"].clone();
-    assert_eq!(at["ls"], json!("/bin/ls"), "where it was, kept with the approval");
+    assert_eq!(at["ls"], json!(ls), "where it was, kept with the approval");
     assert!(t.run("ls", &[]).is_ok());
     // Found somewhere else now than when approved: refused until approved again.
     approve_with(|a| a["paths"]["ls"] = json!("/opt/homebrew/bin/ls"));
     assert!(t.run("ls", &[]).unwrap_err().contains("not the one you approved"));
-    assert!(activity("tools", 5).iter().any(|l| l.contains("asked to run ls -> refused (now /bin/ls")));
+    assert!(activity("tools", 5).iter().any(|l| l.contains(&format!("asked to run ls -> refused (now {ls}"))));
     assert!(t.run("uname", &[]).is_ok(), "the others still run");
     enable("tools", false).unwrap();
     enable("tools", true).unwrap();

@@ -20,12 +20,21 @@ extern "C" fn sandbox_home() {
     let home = std::env::temp_dir().join(format!("cue-test-home-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&home);
     // The window check (scripts/check-window.mjs) runs Playwright's Chromium, which it finds under $HOME: read only.
+    // A Mac keeps them in ~/Library/Caches, Linux in ~/.cache.
     if std::env::var_os("PLAYWRIGHT_BROWSERS_PATH").is_none() {
-        let cache = real_home().join("Library/Caches/ms-playwright");
-        if cache.is_dir() {
+        let found = ["Library/Caches/ms-playwright", ".cache/ms-playwright"].iter().map(|p| real_home().join(p)).find(|c| c.is_dir());
+        if let Some(cache) = found {
             std::env::set_var("PLAYWRIGHT_BROWSERS_PATH", cache);
         }
     }
+    // A name and email for the commits tests make: without one, git on a Mac makes one up from the host name, and
+    // git on Linux refuses to commit.
+    let gitconfig = home.join(".gitconfig");
+    if !gitconfig.exists() {
+        let _ = std::fs::write(gitconfig, "[user]\n\tname = Cue Test\n\temail = test@example.com\n");
+    }
+    // No login banner in the shells tests start (Ubuntu's "To run a command as administrator…" lands in their output).
+    let _ = std::fs::write(home.join(".hushlogin"), "");
     std::env::set_var("HOME", &home);
 }
 

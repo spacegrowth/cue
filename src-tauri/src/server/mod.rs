@@ -524,7 +524,8 @@ async fn serve_subscription(hub: Arc<Hub>, sid: String, n: u64, mut rx: tokio::s
 
 pub(crate) fn alive(pid: i32) -> bool {
     // Signal 0: existence check only. EPERM still means the process exists.
-    unsafe { libc::kill(pid, 0) == 0 || *libc::__error() == libc::EPERM }
+    let exists = unsafe { libc::kill(pid, 0) == 0 };
+    exists || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
 /// Once a second: clear Claude requests answered in the terminal, and anything whose agent died. Each tick's
@@ -699,6 +700,7 @@ mod tests {
     /// with its parent's chain ending at launchd, is judged by the kernel's parent and program, and nothing on its
     /// walk is a terminal app.
     #[test]
+    #[cfg(target_os = "macos")]
     fn a_login_shell_name_is_not_a_terminal() {
         use std::os::unix::process::CommandExt;
         let mut child = std::process::Command::new("/bin/sleep").arg0("-zsh").arg("5").spawn().unwrap();

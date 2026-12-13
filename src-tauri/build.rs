@@ -38,6 +38,7 @@ fn main() {
 /// new copy, #1355) to target/debug/cue-host, over the cue-host cargo builds there from this source, and the host's
 /// tests and a dev Cue then ran that old host (#1376). A release (Cue.app) carries it as before. Done through
 /// TAURI_CONFIG, which tauri-build merges over tauri.conf.json, on top of any the build was given (tauri --config).
+/// Off a Mac it leaves out every helper.
 fn own_host_in_debug() {
     if std::env::var("PROFILE").as_deref() != Ok("debug") {
         return;
@@ -48,7 +49,9 @@ fn own_host_in_debug() {
     };
     let file: serde_json::Value = serde_json::from_str(&std::fs::read_to_string("tauri.conf.json").expect("tauri.conf.json")).expect("tauri.conf.json is JSON");
     let bins = patch.pointer("/bundle/externalBin").or_else(|| file.pointer("/bundle/externalBin")).and_then(|b| b.as_array()).cloned().unwrap_or_default();
-    let kept: Vec<serde_json::Value> = bins.into_iter().filter(|b| b != "binaries/cue-host").collect();
+    // Off a Mac (the Linux test run) none of the helpers is built (they're Swift, or Mac-only), so none is copied.
+    let mac = std::env::var("TARGET").unwrap_or_default().contains("apple-darwin");
+    let kept: Vec<serde_json::Value> = bins.into_iter().filter(|b| mac && b != "binaries/cue-host").collect();
     if !patch.is_object() || patch.get("bundle").is_some_and(|b| !b.is_object()) {
         return;
     }

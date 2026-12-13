@@ -462,7 +462,9 @@ mod tests {
     #[test]
     fn an_ended_copy_leaves_no_tail_on_the_machine() {
         let ssh = crate::testing::FakeSsh::new();
-        ssh.through("#!/bin/sh\nwhile [ $# -gt 0 ] && [ \"$1\" != -T ]; do shift; done\nHOME=\"$(dirname \"$0\")\" SHELL=/bin/sh /bin/sh -c \"$3\" <&0 &\nwait\n");
+        // Its input through a copy (fd 3), as follow_script does: dash, Ubuntu's sh, gives a background command
+        // /dev/null as its input before `<&0` is applied (#1431).
+        ssh.through("#!/bin/sh\nwhile [ $# -gt 0 ] && [ \"$1\" != -T ]; do shift; done\nexec 3<&0\nHOME=\"$(dirname \"$0\")\" SHELL=/bin/sh /bin/sh -c \"$3\" <&3 3<&- &\nexec 3<&-\nwait\n");
         let dir = scratch("end");
         let (remote, local) = (dir.join("task.output"), dir.join("copy").join("task.output"));
         std::fs::write(&remote, "one\n").unwrap();

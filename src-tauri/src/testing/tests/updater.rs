@@ -75,7 +75,8 @@ fn serve(mut s: TcpStream, answers: &Answers, base: &str, asked: &Mutex<Vec<Stri
         (_, Answer::Release { version, signature, after }) => {
             std::thread::sleep(*after);
             let platform = json!({"signature": signature, "url": format!("{base}/cue.app.tar.gz")});
-            (200, json!({"version": version, "notes": "What's new", "pub_date": "2026-11-01T00:00:00Z", "platforms": {"darwin-aarch64": platform, "darwin-x86_64": platform}}).to_string())
+            // Cue ships for the Mac only; the Linux entry lets the updater's tests also run on the Linux test run.
+            (200, json!({"version": version, "notes": "What's new", "pub_date": "2026-11-01T00:00:00Z", "platforms": {"darwin-aarch64": platform, "darwin-x86_64": platform, "linux-x86_64": platform}}).to_string())
         }
     };
     let _ = write!(s, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());

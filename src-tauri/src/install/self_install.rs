@@ -216,6 +216,8 @@ fn status_in(dir: &Path) -> Option<Status> {
     serde_json::from_str(&std::fs::read_to_string(dir.join("status.json")).ok()?).ok()
 }
 
-#[cfg(test)]
+// Mac only: Cue installs itself only on a Mac, and these tests find its running program with macOS's `ps`, which
+// names a process by its whole path (Linux's names it by its first 15 letters).
+#[cfg(all(test, target_os = "macos"))]
 #[path = "self_install_tests.rs"]
 mod tests;
