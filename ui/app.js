@@ -44,7 +44,7 @@ function setState(s) {
   // First launch: an installed agent isn't connected yet, and you haven't closed the setup screen.
   if (!setupShown && s.settings && !s.settings.setup?.done && ["claude", "codex", "pi"].some((h) => s.connections?.[h]?.present && !s.connections[h].ok)) { setupShown = true; sheet = "setup"; }
   dropLanded();
-  if (s.now_ms) clockSkew = s.now_ms - Date.now();
+  takeClock(s.now_ms);
   applyTheme();
   // An add-on's error mustn't keep the window from drawing the new state.
   try { addOn.stateChanged(); } catch (e) { console.error(e); }

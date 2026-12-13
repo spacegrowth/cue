@@ -192,7 +192,9 @@ function foldDrawer(name) {
   const closedHeight = (sec) => sec.querySelector(".fold-head").offsetHeight + parseFloat(getComputedStyle(sec).paddingTop);
   let sec = document.querySelector(`.sec-${name}`);
   if (!sec || matchMedia("(prefers-reduced-motion: reduce)").matches) { save(); return renderMain(); }
-  if (closing) return slide(sec, sec.closest(".col.split"), sec.offsetHeight, closedHeight(sec), () => { save(); renderMain(); });
+  // Folded as you click, the slide only showing it: kept once the slide ended, a click mid-slide still found it open and
+  // folded it again, so a quick fold and open left it folded (#1670).
+  if (closing) { save(); return slide(sec, sec.closest(".col.split"), sec.offsetHeight, closedHeight(sec), () => renderMain()); }
   const from = closedHeight(sec);
   save();
   renderMain();                                    // open, so we can measure where it ends up

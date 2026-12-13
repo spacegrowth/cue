@@ -96,6 +96,20 @@ test("a session that worked for a Desk long ago, off its list since and its item
   await expect(waiting(page).locator('.nrow[data-big="w-old89"]')).toHaveCount(1);
 });
 
+// #1670: folded and opened again before the fold's slide ends, the drawer is open: the second click isn't a second fold.
+test("a drawer folded and opened again mid-slide ends open", async ({ page, cue }) => {
+  await cue.open("desk");
+  await board(page);
+  const head = '.sec-desks [data-fold="desks"]';
+  await page.locator(head).click();
+  await expect(page.locator(".sec-desks .sec-body")).toHaveCount(1);
+  // Fold, and 50 ms into its 220 ms slide, open.
+  await page.evaluate((head) => { document.querySelector(head).click(); setTimeout(() => document.querySelector(head).click(), 50); }, head);
+  await page.waitForTimeout(500);
+  await expect(page.locator(".sec-desks .sec-body")).toHaveCount(1);
+  await expect(page.locator(head)).toHaveAttribute("aria-expanded", "true");
+});
+
 // #1113: only the latest five Desks, so a long list never runs past the column; their order is taken when the drawer
 // opens and held while you stay on the Board (a line never jumps), afresh on the next look.
 test("the Desks drawer lists the five latest Desks and N more; their order holds while it stays open, afresh once folded (#1113)", async ({ page, cue }) => {

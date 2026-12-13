@@ -28,9 +28,6 @@ jobs:
     timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: never
-      # Loops skip files written under /tmp as scratch (hub/loops/loop_outside.rs); the tests' own folders
-      # must not be there, as they aren't on a Mac (/var/folders).
-      TMPDIR: ${{ github.workspace }}/../tmp
       # Your shell, as on a Mac: tests run lines through it (terminal/shell.rs) and quote names for it (btw.rs).
       SHELL: /bin/zsh
     steps:
@@ -38,7 +35,11 @@ jobs:
       - name: Linux libraries
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libssl-dev pkg-config tmux zsh
+          sudo apt-get install -y -q libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libssl-dev pkg-config tmux zsh wamerican
+          # The word list a Mac has (/usr/share/dict/words, wamerican above): an everyday word isn't a secret
+          # (desk/found_words.rs). Ubuntu's zsh loads completions at start and stops to ask when a folder of them can be
+          # written by others, as some on this image can: that question landed in the shell tests' output.
+          zsh -c 'autoload -Uz compaudit; compaudit' 2>/dev/null | xargs -r sudo chmod g-w,o-w
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -52,14 +53,22 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
-      - name: Make the temp folder
-        run: mkdir -p "$TMPDIR"
       - name: Rust tests
-        run: scripts/ci-rust-tests.sh
+        env:
+          # The tests' own folders, where a Mac has them (/var/folders): not under /tmp, which Loops skip as scratch
+          # (hub/loops/loop_outside.rs), and not under /home, which Cue takes for another machine's path and never
+          # looks up (the runner's own temp folder is there). Set for this step only, and made in it: set for the
+          # whole job, it was the temp folder of the steps before, which don't make it (rustup's mktemp failed).
+          TMPDIR: /var/tmp/cue-tests
+        run: |
+          mkdir -p "$TMPDIR"
+          scripts/ci-rust-tests.sh
 
   window:
     name: Window specs
-    runs-on: macos-15
+    # The macOS the screenshot baselines were taken on: macOS 15 draws ⌘ from another font, 18 pixels apart in
+    # settings-general (#1670).
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -74,4 +83,18 @@ jobs:
       - name: Window specs
         env:
           CUE_UI_WORKERS: 3
-        run: npx playwright test -c tests/ui/playwright.config.mjs --retries=1
+          # Playwright's results (each failure's page and, on its retry, its trace) in a folder kept below.
+          TMPDIR: ${{ runner.temp }}
+        run: npx playwright test -c tests/ui/playwright.config.mjs --retries=1 --trace=on-first-retry
+      - name: Keep what failed
+        # A screenshot that differs (tests/ui/shots: the shot and its diff in red) and each failure's page and trace,
+        # so the cause is seen on GitHub rather than guessed. A spec that passed on its retry (flaky) leaves its trace too.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-specs-failures
+          if-no-files-found: ignore
+          path: |
+            tests/ui/shots/
+            ${{ runner.temp }}/cue-ui-results-*/
+          retention-days: 14
