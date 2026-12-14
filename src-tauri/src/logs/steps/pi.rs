@@ -24,24 +24,7 @@ pub(super) fn from_pi(e: &Value) -> Vec<Value> {
             }
             vec![json!({ "type": "user", "timestamp": ts, "message": { "content": text } })]
         }
-        Some("assistant") => {
-            let content: Vec<Value> = blocks
-                .iter()
-                .filter_map(|b| match b.get("type").and_then(Value::as_str) {
-                    Some("text") => Some(json!({ "type": "text", "text": b.get("text").cloned().unwrap_or(Value::Null) })),
-                    Some("toolCall") => {
-                        let args = b.get("arguments").cloned().unwrap_or(Value::Null);
-                        let (name, input) = pi_tool(b.get("name").and_then(Value::as_str).unwrap_or(""), &args);
-                        Some(json!({ "type": "tool_use", "id": b.get("id").cloned().unwrap_or(Value::Null), "name": name, "input": input }))
-                    }
-                    _ => None,
-                })
-                .collect();
-            if content.is_empty() {
-                return vec![];
-            }
-            vec![json!({ "type": "assistant", "timestamp": ts, "message": { "content": content } })]
-        }
+        Some("assistant") => from_pi_reply(&m, &blocks, ts),
         Some("toolResult") => {
             let text = text_of(&blocks);
             let tool = m.get("toolName").and_then(Value::as_str).unwrap_or("");
@@ -59,6 +42,33 @@ pub(super) fn from_pi(e: &Value) -> Vec<Value> {
         }
         _ => vec![],
     }
+}
+
+/// A Pi reply (message `m`, its `blocks`) as Claude Code's: its words and tool calls.
+fn from_pi_reply(m: &Value, blocks: &[Value], ts: Value) -> Vec<Value> {
+    let content: Vec<Value> = blocks
+        .iter()
+        .filter_map(|b| match b.get("type").and_then(Value::as_str) {
+            Some("text") => Some(json!({ "type": "text", "text": b.get("text").cloned().unwrap_or(Value::Null) })),
+            Some("toolCall") => {
+                let args = b.get("arguments").cloned().unwrap_or(Value::Null);
+                let (name, input) = pi_tool(b.get("name").and_then(Value::as_str).unwrap_or(""), &args);
+                Some(json!({ "type": "tool_use", "id": b.get("id").cloned().unwrap_or(Value::Null), "name": name, "input": input }))
+            }
+            _ => None,
+        })
+        .collect();
+    // Its turn's last reply (Pi's "stop"; a tool call is "toolUse") ends it as Claude Code's "end_turn" does:
+    // how Cue tells its hand-off ask was answered (steps::ask_answered).
+    let ended = m.get("stopReason").and_then(Value::as_str) == Some("stop");
+    if content.is_empty() && !ended {
+        return vec![];
+    }
+    let mut message = json!({ "content": content });
+    if ended {
+        message["stop_reason"] = "end_turn".into();
+    }
+    vec![json!({ "type": "assistant", "timestamp": ts, "message": message })]
 }
 
 /// A model's context window from Pi's own model list (`<Pi's folder>/models-store.json`), read once.

@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 382 |
 | Lock-graph edges | 74 |
 | Spawn sites | 107 |
-| External calls: fs / db / process / notify / login / socket | 748 / 550 / 87 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 749 / 550 / 87 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -614,7 +614,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (748)
+### fs (749)
 
 | In | Call | Times |
 |---|---|---|
@@ -1086,6 +1086,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/codex_usage.rs::candidates` | Path::is_dir | 3 |
 | `logs/codex_usage.rs::candidates` | Path::metadata | 1 |
 | `logs/codex_usage.rs::candidates` | read_dir | 4 |
+| `logs/codex_usage.rs::pi_read` | read_to_string | 1 |
 | `logs/live.rs::claude_transcript` | Path::is_file | 1 |
 | `logs/live.rs::claude_transcript_path` | canonicalize | 1 |
 | `logs/live.rs::scan_claude` | read_dir | 1 |

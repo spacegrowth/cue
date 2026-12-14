@@ -168,7 +168,16 @@ wake. Tested: `testing/tests/pi_commands.rs`, `hosted/pi_tests.rs`.
 Files: `hub/send.rs` (`type_command`), `hosted/pi.rs` (RPC `compact`, `set_model`, image blocks), `commands.rs`,
 `hub/terminal_only.rs`, `hub/hosted.rs` (keep Skip all on wake).
 
-**E. Context, cache and hand-off warnings for Pi** (after A)
+**E. Context, cache and hand-off warnings for Pi** (after A) — done in #1682: the Mac's size and cache tick reads Pi's
+cards too (`hub/cache_tick.rs`), so the Desk compacts a Pi over its mark (Pi's own `compact`), hands it off when that
+fails, and sees a big idle Pi as cold ("too big" for new work, Close cold sessions); a Pi reply that read or wrote a
+cache counts as cached 5 minutes (Pi's log doesn't say; too short for a countdown or a note ahead); the Fresh session
+chip and Hand off work as for Claude (Pi's "stop" reads as its turn's end, so Cue sees its note written and goes on), and
+the fresh session starts on the model the old one used; a Pi on ChatGPT reports its plan's limits (headers or the
+`codex.rate_limits` stream event, `pi/cue.ts`) to `chatgpt-usage.json` in Cue's folder, and the Board's meter shows
+them as "ChatGPT" (the same plan Codex reports; newest wins). Tested: `logs/steps/tests/pi_edits.rs`,
+`logs/codex_usage.rs`, `tests/pi_extension.test.js`, `tests/ui/specs/usage.spec.mjs`.
+Not yet: a terminal Pi on a machine doesn't report its limits (no Cue folder there).
 Files: `hub/cache_tick.rs`, `ui/insights.js`, `hub/hand_off_note.rs`, `config.rs` / `ui/board/usage.js`
 (a ChatGPT usage meter).
 

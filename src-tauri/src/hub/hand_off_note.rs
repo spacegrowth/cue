@@ -159,14 +159,19 @@ pub(crate) fn handoff_keep_now(h: &Hub, session_id: &str) {
     }
 }
 
-/// A new session in place of `session_id`: the same agent, folder and machine (Claude Code: the same
+/// A new session in place of `session_id`: the same agent, folder and machine (Claude Code and Pi: the same
 /// model), started with `first`, given what the old one last said, and named after it, numbered on
 /// (next_name). Returns the new session's id.
 fn start_after(h: &Arc<Hub>, session_id: &str, first: impl FnOnce(&str) -> String) -> Result<String, String> {
     let o = h.session_origin(session_id).ok_or("Cue has no record of that session")?;
     let log = local_log(h, session_id);
     // A Desk's session goes on on its Desk's model (#1226), on a machine too, where its log may not be read here.
-    let model = (o.harness == "claude").then(|| h.desk_session_model(session_id).or_else(|| log.as_deref().and_then(steps::model_of))).flatten();
+    // A Pi goes on on the model its conversation used ("openai-codex/gpt-5.5"), not Pi's default (#1682).
+    let model = match o.harness.as_str() {
+        "claude" => h.desk_session_model(session_id).or_else(|| log.as_deref().and_then(steps::model_of)),
+        "pi" => log.as_deref().and_then(crate::hosted::pi_models::from_log),
+        _ => None,
+    };
     // Hosted, whatever the old one ran in (a lead's team goes with it: `carry_team`); trusted, as the old one already
     // worked in that folder.
     let opts = super::StartOpts { extra: model.map(|m| format!("--model {m}")).unwrap_or_default(), machine: o.machine.clone(), trust: true, ..Default::default() };

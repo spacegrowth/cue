@@ -18,6 +18,32 @@ pub struct Window {
 pub struct Rates {
     pub windows: Vec<Window>,
     pub at_ms: u64,
+    /// Who reported it: "codex" (its rollout logs) or "pi" (Cue's extension in a Pi on ChatGPT, `PI_FILE`). The same
+    /// ChatGPT plan's limits either way; the Board names the meter after it.
+    pub from: &'static str,
+}
+
+/// What Cue's extension in a Pi signed in to ChatGPT writes in Cue's folder from the plan limits each reply reports
+/// (pi/cue.ts `reportUsage`): `{"at_ms": …, "windows": [{"pct", "minutes", "resets_ms"}]}`.
+pub const PI_FILE: &str = "chatgpt-usage.json";
+
+/// The ChatGPT plan's limits as a Pi last reported them (PI_FILE in `dir`), its windows not yet reset by `now`.
+pub fn pi_read(dir: &Path, now: u64) -> Option<Rates> {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(PI_FILE)).ok()?).ok()?;
+    let windows: Vec<Window> = v.get("windows")?.as_array()?.iter().filter_map(|w| {
+        let (pct, minutes) = (w.get("pct")?.as_f64()?, w.get("minutes")?.as_u64()?);
+        (pct.is_finite() && pct >= 0.0 && minutes > 0).then(|| Window { pct, minutes, resets_ms: w.get("resets_ms").and_then(Value::as_u64) })
+    }).filter(|w| w.resets_ms.map_or(true, |at| at > now)).collect();
+    let at_ms = v.get("at_ms")?.as_u64()?;
+    (!windows.is_empty() && at_ms > 0).then_some(Rates { windows, at_ms, from: "pi" })
+}
+
+/// The newer of two reports of the same plan's limits.
+pub fn newest(a: Option<Rates>, b: Option<Rates>) -> Option<Rates> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(if b.at_ms > a.at_ms { b } else { a }),
+        (a, b) => a.or(b),
+    }
 }
 
 #[derive(Default)]
@@ -94,7 +120,7 @@ fn parse(event: &Value) -> Option<Rates> {
         Some(Window { pct, minutes, resets_ms: w.get("resets_at").and_then(Value::as_u64).and_then(|s| s.checked_mul(1000)) })
     }).collect();
     let at_ms = super::transcript::stamp(event);
-    (!windows.is_empty() && at_ms > 0).then_some(Rates { windows, at_ms })
+    (!windows.is_empty() && at_ms > 0).then_some(Rates { windows, at_ms, from: "codex" })
 }
 
 #[cfg(test)]
@@ -124,6 +150,23 @@ mod tests {
         assert_eq!(reader.read(&root, 0).unwrap().windows[0].pct, 31.0);
         assert!(reader.read(&root, 1794909030000).is_none());
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_pis_chatgpt_limits_are_read_and_the_newer_report_wins() {
+        let dir = std::env::temp_dir().join(format!("cue-pi-usage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(pi_read(&dir, 0).is_none(), "no Pi has reported");
+        std::fs::write(dir.join(PI_FILE), r#"{"at_ms":2000,"windows":[{"pct":42.5,"minutes":300,"resets_ms":9000},{"pct":7,"minutes":10080,"resets_ms":99000},{"pct":-1,"minutes":60}]}"#).unwrap();
+        let pi = pi_read(&dir, 0).unwrap();
+        assert_eq!((pi.from, pi.at_ms, pi.windows.len()), ("pi", 2000, 2), "the bad window left out");
+        assert_eq!(pi.windows[0], Window { pct: 42.5, minutes: 300, resets_ms: Some(9000) });
+        assert_eq!(pi_read(&dir, 10_000).unwrap().windows.len(), 1, "the 5-hour window has reset");
+        let codex = Rates { windows: vec![Window { pct: 1.0, minutes: 300, resets_ms: None }], at_ms: 1000, from: "codex" };
+        assert_eq!(newest(Some(codex.clone()), Some(pi.clone())).unwrap().from, "pi");
+        assert_eq!(newest(Some(Rates { at_ms: 3000, ..codex.clone() }), Some(pi)).unwrap().from, "codex");
+        assert_eq!(newest(None, Some(codex)).unwrap().from, "codex");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

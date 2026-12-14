@@ -167,6 +167,61 @@ function viaHook(args: string[], line: string): Promise<string> {
 	});
 }
 
+/** The ChatGPT plan's limits, as each reply reports them (#1682), for the usage meter on Cue's Board. */
+type UsageWindow = { pct: number; minutes: number; resets_ms?: number };
+/** A limit's reset as ms: a time (seconds, or ms if that big) or seconds from now. */
+function resetMs(at: unknown, after: unknown): number | undefined {
+	const n = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN);
+	const t = n(at);
+	if (Number.isFinite(t) && t > 0) return t > 1e12 ? t : t * 1000;
+	const s = n(after);
+	return Number.isFinite(s) && s >= 0 ? Date.now() + s * 1000 : undefined;
+}
+function usageWindow(pct: unknown, minutes: unknown, resets: number | undefined): UsageWindow | null {
+	const p = Number(pct), m = Number(minutes);
+	if (!Number.isFinite(p) || p < 0 || !Number.isFinite(m) || m <= 0) return null;
+	return { pct: p, minutes: m, ...(resets ? { resets_ms: resets } : {}) };
+}
+/** From ChatGPT's response headers (`x-codex-primary-used-percent`, …-window-minutes, …-reset-at or -reset-after-seconds). */
+export function usageFromHeaders(headers: Record<string, string>): UsageWindow[] {
+	const h: Record<string, string> = {};
+	for (const [k, v] of Object.entries(headers ?? {})) h[k.toLowerCase()] = v;
+	return ["primary", "secondary"].flatMap((w) => {
+		const k = (s: string) => h[`x-codex-${w}-${s}`];
+		if (k("used-percent") === undefined) return [];
+		const one = usageWindow(k("used-percent"), k("window-minutes"), resetMs(k("reset-at"), k("reset-after-seconds")));
+		return one ? [one] : [];
+	});
+}
+/** From a ChatGPT stream event carrying the limits (`codex.rate_limits`: `rate_limits.primary.used_percent`, …). */
+export function usageFromEvent(data: any): UsageWindow[] {
+	if (typeof data?.type !== "string" || !data.type.includes("rate_limits")) return [];
+	const limits = data.rate_limits ?? data;
+	// Other named buckets belong to particular models, not the plan (as Codex's own logs: logs/codex_usage.rs).
+	const id = limits?.limit_id ?? limits?.metered_limit_name;
+	if (typeof id === "string" && id && id !== "codex") return [];
+	return ["primary", "secondary"].flatMap((w) => {
+		const l = limits?.[w];
+		const one = l && usageWindow(l.used_percent, l.window_minutes, resetMs(l.reset_at ?? l.resets_at, l.reset_after_seconds ?? l.resets_in_seconds));
+		return one ? [one] : [];
+	});
+}
+let lastUsage = "";
+/** Kept in Cue's folder for the Board (logs/codex_usage.rs `pi_read`); only on this Mac, where Cue's folder is. */
+function reportUsage(windows: UsageWindow[]) {
+	if (!windows.length || ON_MACHINE) return;
+	const key = JSON.stringify(windows.map((w) => [w.pct, w.minutes]));
+	if (key === lastUsage) return;
+	lastUsage = key;
+	try {
+		const file = path.join(CUE_HOME, "chatgpt-usage.json");
+		const tmp = `${file}.${process.pid}.tmp`;
+		fs.writeFileSync(tmp, JSON.stringify({ at_ms: Date.now(), windows }));
+		fs.renameSync(tmp, file);
+	} catch {}
+}
+const CHATGPT = "openai-codex";
+
 type CueAnswer = { behavior: string; message?: string; answers?: Record<string, string> };
 
 /**
@@ -449,6 +504,15 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", async (_e, ctx) => {
 		listenForReplies(ctx);
 		return undefined;
+	});
+
+	// The ChatGPT plan's limits for the Board's usage meter: in the response's headers (over HTTP), or as a stream
+	// event (over a websocket, which has no headers to read).
+	pi.on("after_provider_response", async (e: any, ctx) => {
+		if (ctx.model?.provider === CHATGPT) reportUsage(usageFromHeaders(e?.headers));
+	});
+	pi.on("provider_stream_event", async (e: any) => {
+		if (e?.provider === CHATGPT) reportUsage(usageFromEvent(e.data));
 	});
 
 	// Between steps too, so Cue isn't left showing a command that already finished.

@@ -42,6 +42,9 @@ function codexUsageWindows() {
   if (state.settings?.usage?.codex === false) return [];
   return (state.codex_usage?.windows || []).filter((w) => !w.resets_ms || w.resets_ms > now());
 }
+/** Whose ChatGPT plan limits the meter shows: "ChatGPT" when a Pi on ChatGPT reported them last (#1682; the same plan
+ *  Codex reports), else "Codex". */
+const gptName = () => state.codex_usage?.from === "pi" ? "ChatGPT" : "Codex";
 function usageWindowName(minutes, short = false) {
   if (minutes === 10080) return short ? "wk" : "Weekly";
   if (minutes % 1440 === 0) return short ? `${minutes / 1440}d` : `${minutes / 1440} ${minutes === 1440 ? "day" : "days"}`;
@@ -59,11 +62,11 @@ function usageChip() {
     const claudeW = claudeWeekly ? claudeRates.seven_day : claudeRates.five_hour;
     const codexFive = windows.find((w) => w.minutes === 300);
     const provider = (name, w, label = "") => `<span class="uc-one"><span class="usage-provider">${name}</span>${label ? `<span class="usage-window">${label}</span>` : ""}${w ? `<span class="um ${w.pct >= 100 ? "full" : w.pct >= 85 ? "high" : ""}"><i style="width:${Math.min(100, w.pct)}%"></i></span><span class="up">${Math.round(w.pct)}%</span>` : '<span class="up">—</span>'}</span>`;
-    return `<span class="usage-wrap"><button class="usage-chip usage-combined" data-usage="meter" aria-label="Usage" aria-expanded="${usageOpen === "claude"}">${provider("Claude", claudeW, claudeWeekly ? "wk" : "")}${provider("Codex", codexFive)}<span class="usage-window">5h</span></button>${usagePop()}</span>`;
+    return `<span class="usage-wrap"><button class="usage-chip usage-combined" data-usage="meter" aria-label="Usage" aria-expanded="${usageOpen === "claude"}">${provider("Claude", claudeW, claudeWeekly ? "wk" : "")}${provider(esc(gptName()), codexFive)}<span class="usage-window">5h</span></button>${usagePop()}</span>`;
   }
-  const label = claude ? '<span class="usage-provider">Codex</span>' : "";
+  const label = claude ? `<span class="usage-provider">${esc(gptName())}</span>` : "";
   const headerWindows = claude ? windows.filter((w) => w.minutes === 300) : windows;
-  const codex = `<span class="usage-wrap"><button class="usage-chip" data-usage="codex" aria-label="Codex usage" aria-expanded="${usageOpen === "codex"}">${label}${headerWindows.map((w) => usageMeter(usageWindowName(w.minutes, true), w)).join("")}</button>${codexUsagePop(windows)}</span>`;
+  const codex = `<span class="usage-wrap"><button class="usage-chip" data-usage="codex" aria-label="${esc(gptName())} usage" aria-expanded="${usageOpen === "codex"}">${label}${headerWindows.map((w) => usageMeter(usageWindowName(w.minutes, true), w)).join("")}</button>${codexUsagePop(windows)}</span>`;
   return claude ? `<span class="usage-meters">${claude}${codex}</span>` : codex;
 }
 function codexUsagePop(windows) {
@@ -73,7 +76,8 @@ function codexUsagePop(windows) {
 function codexUsageDetails(windows) {
   if (!windows.length) return "";
   const rates = state.codex_usage;
-  return `<div class="up-head">Codex usage<span class="dim">${ago(rates.at_ms)} ago</span></div>${windows.map((w) => `<div class="up-group"><div class="up-title">${usageWindowName(w.minutes)}${w.resets_ms ? `<span> · resets ${clockAt(w.resets_ms)}</span>` : ""}</div><div class="up-row ${w.pct >= 100 ? "full" : w.pct >= 85 ? "high" : ""}"><span class="up-name">Used</span><span class="up-bar"><i style="width:${Math.min(100, w.pct)}%"></i></span><span class="up-pct">${Math.round(w.pct)}%</span></div></div>`).join("")}<div class="up-foot">From local Codex sessions · updates as Codex reports usage.</div>`;
+  const pi = rates.from === "pi";
+  return `<div class="up-head">${pi ? "ChatGPT" : "Codex"} usage<span class="dim">${ago(rates.at_ms)} ago</span></div>${windows.map((w) => `<div class="up-group"><div class="up-title">${usageWindowName(w.minutes)}${w.resets_ms ? `<span> · resets ${clockAt(w.resets_ms)}</span>` : ""}</div><div class="up-row ${w.pct >= 100 ? "full" : w.pct >= 85 ? "high" : ""}"><span class="up-name">Used</span><span class="up-bar"><i style="width:${Math.min(100, w.pct)}%"></i></span><span class="up-pct">${Math.round(w.pct)}%</span></div></div>`).join("")}<div class="up-foot">${pi ? "Your ChatGPT plan, from Pi · updates as Pi replies." : "From local Codex sessions · updates as Codex reports usage."}</div>`;
 }
 function claudeUsageChip() {
   const limited = limitedSessions();

@@ -182,11 +182,20 @@ impl Feed {
             }
         }
         m.last_call_ms = stamp(e).max(m.last_call_ms);
+        // Pi's log doesn't say how long a provider keeps its cache. A reply that read or wrote one is taken as cached
+        // for 5 minutes (ChatGPT keeps a prompt's prefix about that long; Pi asks Anthropic for its 5-minute one): too
+        // short for a countdown or a note ahead, but after it the Desk sees a big idle Pi as cold, as it does Claude.
+        if read > 0 || wrote > 0 {
+            m.cache_ttl_s = PI_CACHE_TTL_S;
+        }
         if let Some(c) = u.pointer("/cost/total").and_then(Value::as_f64) {
             m.cost = Some(m.cost.unwrap_or(0.0) + c);
         }
     }
 }
+
+/// How long a Pi session's cache is taken to last after a reply that used one (pi_usage).
+const PI_CACHE_TTL_S: u64 = 300;
 
 /// A number in a log entry; 0 when it's missing.
 fn n(v: Option<&Value>) -> u64 {

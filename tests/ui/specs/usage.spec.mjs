@@ -24,6 +24,21 @@ test("a single provider keeps the existing meter layout", async ({ cue, page }) 
   await expect(page.locator('.usage-pop')).toContainText('64%');
 });
 
+test("a Pi on ChatGPT's plan limits show as ChatGPT (#1682)", async ({ cue, page }) => {
+  await cue.open("board-waiting");
+  await usage(cue);
+  await cue.change((s) => { s.codex_usage.from = "pi"; });
+  const button = page.getByRole('button', { name: 'Usage', exact: true });
+  await expect(button).toHaveText('Claude32%ChatGPT64%5h');
+  await button.click();
+  await expect(page.locator('.usage-pop')).toContainText('ChatGPT usage');
+  await expect(page.locator('.usage-pop')).toContainText('from Pi');
+  await usage(cue, { claude: false });
+  await cue.change((s) => { s.codex_usage.from = "pi"; });
+  await page.getByRole('button', { name: 'ChatGPT usage', exact: true }).click();
+  await expect(page.locator('.usage-pop')).toContainText('28%');
+});
+
 test("one usage button opens both providers and their weekly limits", async ({ cue, page }) => {
   await cue.open("board-waiting");
   await usage(cue);

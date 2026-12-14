@@ -45,6 +45,18 @@ if (scenario === "turn") {
 } else if (scenario === "ask") {
   const r = await tools.ask_user.execute("t", { question: "Which?", options: [{ label: "A" }, { label: "B" }, { label: "C" }], multiSelect: true }, undefined, undefined, ctx);
   out.answer = r.content[0].text;
+} else if (scenario === "usage") {
+  const file = ${JSON.stringify(path.join(home, "chatgpt-usage.json"))}, read = async () => { try { return JSON.parse((await import("node:fs")).readFileSync(file, "utf8")); } catch { return null; } };
+  // Another provider's headers: nothing kept.
+  await on.after_provider_response({ status: 200, headers: { "x-codex-primary-used-percent": "9" } }, { ...ctx, model: { provider: "anthropic" } });
+  out.other = await read();
+  ctx.model = { provider: "openai-codex" };
+  await on.after_provider_response({ status: 200, headers: { "X-Codex-Primary-Used-Percent": "42", "x-codex-primary-window-minutes": "300", "x-codex-primary-reset-at": "1900000000", "x-codex-secondary-used-percent": "7", "x-codex-secondary-window-minutes": "10080", "x-codex-secondary-reset-after-seconds": "60" } }, ctx);
+  out.headers = await read();
+  await on.provider_stream_event({ provider: "openai-codex", data: { type: "codex.rate_limits", rate_limits: { primary: { used_percent: 55, window_minutes: 300, reset_at: 1900000000 } } } }, ctx);
+  out.event = await read();
+  await on.provider_stream_event({ provider: "openai-codex", data: { type: "codex.rate_limits", rate_limits: { limit_id: "gpt-x", primary: { used_percent: 99, window_minutes: 300 } } } }, ctx);
+  out.bucket = await read();
 }
 console.log(JSON.stringify(out));
 `,
@@ -135,6 +147,15 @@ function run(scenario, env, args = []) {
   assert.strictEqual(q.tool_input.questions[0].multiSelect, true);
   assert.strictEqual(r.answer, "User answered: A, C");
   await c.close();
+
+  // A Pi on ChatGPT keeps its plan's limits in Cue's folder for the Board's meter (#1682): from headers or a stream event.
+  r = await run("usage", {});
+  assert.strictEqual(r.other, null, "another provider's limits aren't ChatGPT's");
+  assert.deepStrictEqual(r.headers.windows[0], { pct: 42, minutes: 300, resets_ms: 1900000000000 });
+  assert.strictEqual(r.headers.windows[1].minutes, 10080);
+  assert.ok(Math.abs(r.headers.windows[1].resets_ms - (r.headers.at_ms + 60000)) < 5000, "reset in seconds from now");
+  assert.deepStrictEqual(r.event.windows, [{ pct: 55, minutes: 300, resets_ms: 1900000000000 }]);
+  assert.deepStrictEqual(r.bucket.windows, r.event.windows, "a model's own bucket isn't the plan's");
 
   fs.rmSync(dir, { recursive: true, force: true });
   fs.rmSync(home, { recursive: true, force: true });

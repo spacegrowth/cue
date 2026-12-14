@@ -113,7 +113,9 @@ pub(super) fn usage_file(hub: &Arc<Hub>) {
         loop {
             every.tick().await;
             let (reader, rates) = tauri::async_runtime::spawn_blocking(move || {
-                let rates = codex.read(&crate::ipc::codex_sessions_dir(), crate::model::now_ms());
+                let now = crate::model::now_ms();
+                // The same ChatGPT plan's limits, from Codex's logs or a Pi on ChatGPT: whichever reported last.
+                let rates = logs::codex_usage::newest(codex.read(&crate::ipc::codex_sessions_dir(), now), logs::codex_usage::pi_read(&crate::server::cue_dir(), now));
                 (codex, rates)
             }).await.unwrap_or_default();
             codex = reader;

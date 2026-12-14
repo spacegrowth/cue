@@ -182,7 +182,7 @@ impl Hub {
         let waiting: Vec<Waiting> = self.read(|st| {
             st.items
                 .iter()
-                .filter(|i| i.status == "pending" && i.origin.machine.is_empty() && !i.origin.transcript_path.is_empty() && matches!(i.origin.harness.as_str(), "claude" | "codex"))
+                .filter(|i| i.status == "pending" && i.origin.machine.is_empty() && !i.origin.transcript_path.is_empty() && matches!(i.origin.harness.as_str(), "claude" | "codex" | "pi"))
                 .map(|i| (i.clone(), st.sessions.is_later(&i.origin.session_id), desk_role(st, &i.origin.session_id)))
                 .collect()
         });
@@ -272,7 +272,7 @@ fn scan_caches(waiting: Vec<Waiting>, now: u64) -> CacheScan {
             scan.ahead.push(a);
             continue;
         }
-        // Codex logs don't say how long they cache: no heads-up.
+        // Codex logs don't say how long they cache: no heads-up. (Pi's 5 minutes are too short for one.)
         if state.until_ms == 0 {
             continue;
         }
@@ -288,13 +288,14 @@ fn scan_caches(waiting: Vec<Waiting>, now: u64) -> CacheScan {
     scan
 }
 
-/// What the Desk does with this card's session now (desk_now), if it's due: a waiting Claude Code card, no hand-off on
+/// What the Desk does with this card's session now (desk_now), if it's due: a waiting Claude Code or Pi card (a Pi
+/// compacts by its own request, hub/pi_commands.rs), no hand-off on
 /// its way or written this idle stretch. Tried once per idle stretch (its key, `until`, is its last reply's time plus
 /// a day: not_told_yet keeps it that long; a hand-off after a failed compaction a millisecond on, so it isn't taken
 /// for the compaction tried), so one held (a draft of yours, its box not empty) waits for its next turn.
 fn full_wanted(it: &Item, state: &InsightState, role: &DeskRole, now: u64) -> Option<Ahead> {
     let sid = &it.origin.session_id;
-    if it.kind != "waiting" || it.origin.harness != "claude" {
+    if it.kind != "waiting" || !matches!(it.origin.harness.as_str(), "claude" | "pi") {
         return None;
     }
     let marks = (crate::config::desk_handoff_tokens(), crate::config::desk_lead_handoff_tokens());
