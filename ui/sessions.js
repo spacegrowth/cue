@@ -131,6 +131,40 @@ function modelRow() {
   const reload = `<button class="nf-reload" data-lv="models-reload" aria-label="Reload the model list" ${modelsReading ? "disabled" : ""}>${RELOAD_ICON}</button>`;
   return `<div class="nf-row"><span class="nf-k">Model</span><div class="nf-where">${cueSelect(`class="nf-in nf-sel" id="new-model" data-model aria-label="Model"`, opts.map((m) => [m.value, m.label || m.value]), pick, { cls: "nf-csel" })}${typed}${big}${reload}<span class="nf-hint">${esc(hint)}</span></div></div>`;
 }
+/** Pi's model at + New (#1680): "" for ChatGPT (Cue starts Pi on its ChatGPT model, never on Pi's own default, which
+ *  can be a Claude model), else one of Pi's list (`provider/id`) or one typed under Other…. Remembered. */
+let newPiModel = remembered("newPiModel") || "";
+/** Pi's models on each machine ("" this Mac), as Pi lists them there: { models, chatgpt, error }. Read the first time
+ *  the row is drawn for a machine, and again on Reload. */
+const piModelsKept = new Map();
+const piReadingOn = new Set();
+function readPiModels(fresh, machine = newMachine) {
+  if (piReadingOn.has(machine)) return;
+  piReadingOn.add(machine);
+  const done = (r) => { piModelsKept.set(machine, r); piReadingOn.delete(machine); renderMain(); };
+  invoke("models_list", { fresh, machine, agent: "pi" }).then((r) => done(r || { models: [], chatgpt: null, error: "Pi said nothing" }), (e) => done({ models: [], chatgpt: null, error: String(e) }));
+}
+const piIsOther = () => !!newPiModel && !(piModelsKept.get(newMachine)?.models || []).some((m) => m.value === newPiModel);
+const isClaudeModel = (m) => /anthropic\/|claude|(^|\/)(opus|sonnet|haiku|fable)([-[:]|$)/i.test(m || "");
+/** Pi's flag for the start line: none for ChatGPT (Cue picks it then). */
+const piModelFlag = () => (newPiModel ? `--model ${newPiModel}` : "");
+function piModelRowHtml() {
+  const reading = piReadingOn.has(newMachine), r = piModelsKept.get(newMachine);
+  if (!r && !reading) readPiModels(false);
+  const list = r?.models || [], other = piIsOther(), pick = other ? OTHER : newPiModel;
+  const chat = r?.chatgpt ? `ChatGPT (${r.chatgpt.split("/").pop()})` : "ChatGPT";
+  const opts = [["", chat], ...list.map((m) => [m.value, m.value]), [OTHER, "Other…"]];
+  const cur = list.find((m) => m.value === newPiModel);
+  const warn = !reading && r && !newPiModel && !r.chatgpt;
+  const hint = reading ? "asking Pi…" : r?.error ? r.error
+    : warn ? "Pi isn't signed in to ChatGPT here: run pi in a terminal, type /login and pick ChatGPT, or pick another model"
+    : other ? (newPiModel ? "passed to Pi as --model, as typed" : "provider/model, as pi --list-models names it")
+    : isClaudeModel(newPiModel) ? "a Claude model" : cur?.desc || (newPiModel ? "" : "Pi's ChatGPT model");
+  const typedHtml = other ? `<input class="nf-in mono nf-model-id" data-text="new-pi-model" placeholder="openai-codex/gpt-5.5" spellcheck="false" autocomplete="off" value="${esc(newPiModel)}"/>` : "";
+  const reloadHtml = `<button class="nf-reload" data-lv="pi-models-reload" aria-label="Reload Pi's models" ${reading ? "disabled" : ""}>${RELOAD_ICON}</button>`;
+  const selectHtml = cueSelect(`class="nf-in nf-sel" id="new-pi-model" data-pi-model aria-label="Model"`, opts, pick, { cls: "nf-csel" });
+  return `<div class="nf-row"><span class="nf-k">Model</span><div class="nf-where">${selectHtml}${typedHtml}${reloadHtml}<span class="nf-hint ${warn ? "warn" : ""}">${esc(hint)}</span></div></div>`;
+}
 const OTHER = "other…";   // the drop-down's "Other…" entry's value: no model id has an ellipsis
 const RELOAD_ICON = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/></svg>`;
 const termName = () => state.settings?.sessions?.terminal || "Terminal";
@@ -247,6 +281,7 @@ function newForm() {
     ${projLine()}
     ${newAgent === "claude" && !newMachine && draft("new-cwd").text.trim() ? `<div class="nf-row"><span class="nf-k">MCP</span><div class="nf-mcp">${mcpList(`f:${draft("new-cwd").text.trim()}`, true)}</div></div>` : ""}
     ${newAgent === "claude" ? modelRow() : ""}
+    ${newAgent === "pi" ? piModelRowHtml() : ""}
     ${`<div class="nf-row"><span class="nf-k">Name</span><input class="nf-in" data-text="new-name" placeholder="optional, e.g. fix-login" spellcheck="false" autocomplete="off" value="${esc(draft("new-name").text)}"/></div>`}
     <div class="nf-row top"><span class="nf-k">Message</span><div class="nf-msg" data-drop="new-msg"><div class="nf-fwrap"><textarea class="nf-in" data-text="new-msg" rows="3" placeholder="optional: what it should start on (paste or drop images too)">${esc(draft("new-msg").text)}</textarea><button class="icon-btn nf-attach" data-attach="new-msg" aria-label="Add image">${IMAGE_ICON}</button><button class="icon-btn nf-attach nf-mic ${dictating?.key === "new-msg" ? "on" : ""}" data-mic="new-msg" aria-label="${dictating?.key === "new-msg" ? "Stop dictating" : "Dictate"}">${MIC_ICON}</button></div>${draftChips("new-msg")}</div></div>
     <div class="nf-row"><span class="nf-k">Permissions</span><div class="nf-where"><div class="seg">${PERMS[newAgent].map(([v, l]) => `<button class="${newPerm === v ? "on" : ""} ${v === "skip" ? "danger" : ""}" data-lv="perm" data-perm="${v}">${esc(l)}</button>`).join("")}</div></div></div>${newPerm === "skip" ? `<div class="nf-row nf-note"><span></span><span class="nf-hint warn">Runs anything without asking you</span></div>` : ""}
@@ -268,7 +303,7 @@ function nfRecentLine(folders) {
 }
 function nfSummary(withFolder = true) {
   const where = newMachine ? `Runs in Cue on ${machName(newMachine)}` : "Runs in Cue";
-  const model = newAgent !== "claude" ? "" : newModel === "default" || !newModel ? "" : `${(modelsOf(newMachine) || []).find((m) => m.value === newModel)?.label || newModel}${newModel1m && !/\[.*\]$/.test(newModel) ? " 1M" : ""}`;
+  const model = newAgent === "pi" ? newPiModel || "ChatGPT" : newAgent !== "claude" ? "" : newModel === "default" || !newModel ? "" : `${(modelsOf(newMachine) || []).find((m) => m.value === newModel)?.label || newModel}${newModel1m && !/\[.*\]$/.test(newModel) ? " 1M" : ""}`;
   const perm = PERMS[newAgent]?.find(([v]) => v === newPerm)?.[1] || "";
   return [agentName(newAgent), withFolder && (draft("new-cwd").text.trim() || "no folder yet"), model, where, perm && `${perm}${newPerm === "skip" ? " (runs anything without asking)" : ""}`].filter(Boolean).join(" · ");
 }
@@ -355,7 +390,8 @@ async function lvStart(_d, trust = false) {
   if (isBang(draft("new-msg").text)) { const line = draft("new-msg").text; draft("new-msg").text = ""; return runLine("new", line, cwd); }
   try {
     const typed = draft("new-flags").text.trim();
-    const extra = newAgent === "claude" && !/(^|\s)--model(\s|=)/.test(typed) ? `${modelFlag()} ${typed}`.trim() : typed;
+    const ownFlag = newAgent === "claude" ? modelFlag() : newAgent === "pi" ? piModelFlag() : "";
+    const extra = ownFlag && !/(^|\s)(--model|--provider)(\s|=)/.test(typed) ? `${ownFlag} ${typed}`.trim() : typed;
     const mk = `f:${cwd}`;
     const mcp = newAgent === "claude" && !newMachine && mcpPick.has(mk) ? [...mcpPick.get(mk)] : null;
     const r = await invoke("new_session", { agent: newAgent, cwd, message: draft("new-msg").text, name: draft("new-name").text, perm: newPerm, extra, machine: newMachine, mcp, images: draft("new-msg").images, trust });
@@ -394,6 +430,7 @@ const LV_ACTS = {
   perm: (d) => { newPerm = d.perm; remember(`newPerm.${newAgent}`, newPerm); renderMain(); },
   "model-1m": () => { newModel1m = !newModel1m; remember("newModel1m", String(newModel1m)); renderMain(); },
   "models-reload": () => { readModels(true); renderMain(); },
+  "pi-models-reload": () => { readPiModels(true); renderMain(); },
   folders: () => { const was = nfFolderOpen && !nfFolderQ; closeFolders(); nfFolderOpen = !was; renderMain(); document.querySelector('[data-text="new-cwd"]')?.focus(); },
   folder: (d) => pickFolder(d.cwd),
   "proj-open": () => { nfProj.open = !nfProj.open; renderMain(); },

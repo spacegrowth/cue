@@ -262,7 +262,7 @@ impl Hub {
         // never the machine's. Kept on the item, so its card says what it started on.
         let asked = self.read(|st| st.desk.item(&s.id).map(|i| i.model.clone()).unwrap_or_default());
         let agent = self.session_origin(&s.by_sid).and_then(|o| crate::hosted::Agent::named(&o.harness)).unwrap_or(crate::hosted::Agent::Claude);
-        let model = if agent == crate::hosted::Agent::Claude { self.desk_start_model(&s.project, &asked) } else if asked.is_empty() { crate::desk::model_pick::default_of(&s.project) } else { asked };
+        let model = if agent == crate::hosted::Agent::Claude { self.desk_start_model(&s.project, &asked) } else if asked.is_empty() || asked == crate::desk::model_pick::DEFAULT { crate::desk::model_pick::for_pi(&crate::desk::model_pick::default_of(&s.project)) } else { asked };
         let rules_from = if on.is_some() { self.item_rules_folder(s) } else { String::new() };
         let opts = crate::hub::StartOpts { trust: true, machine: on.as_ref().map(|o| o.machine.clone()).unwrap_or_default(), extra: crate::desk::model_pick::flag(&model), rules_from, ..Default::default() };
         let started = dir.and_then(|dir| crate::hub::start_hosted(self, agent, &dir, "", name, &opts, &[]));
@@ -448,7 +448,7 @@ impl Hub {
         if lead.is_empty() {
             return String::new();
         }
-        let mut out = format!("{}\n{}", self.desk_lands_line(project).trim_end(), crate::desk::model_pick::lead_line(project));
+        let mut out = format!("{}\n{}", self.desk_lands_line(project).trim_end(), crate::desk::model_pick::lead_line(project, self.session_origin(lead).is_some_and(|o| o.harness == "pi")));
         if self.desk_folder(project).is_some_and(|f| crate::desk::hub::lead::checks::builds_this_cue(&f)) {
             out.push('\n');
             out.push_str(OWN_CONTROLS);

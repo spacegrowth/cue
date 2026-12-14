@@ -30,6 +30,7 @@ mod older_builds;
 mod on_machines;
 mod remote;
 mod pi;
+pub mod pi_models;
 mod protocol;
 mod running;
 mod session;

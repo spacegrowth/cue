@@ -941,7 +941,15 @@ impl Hub {
         } else {
             Vec::new()
         };
-        let (now, model_names) = (now_ms(), if said && text.contains("model:") { crate::desk::model_pick::listed() } else { None });
+        // The models a route's `model:` is matched against: Pi's for a Pi lead (its holders are Pi too, #1680).
+        let model_names = if !(said && text.contains("model:")) {
+            None
+        } else if let Some(o) = self.session_origin(sid).filter(|o| o.harness == "pi") {
+            crate::desk::model_pick::listed_pi(&o.machine)
+        } else {
+            crate::desk::model_pick::listed()
+        };
+        let now = now_ms();
         Heard { loose, from_disk, repos, routed, loops, changes, model_names, now }
     }
 

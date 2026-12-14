@@ -74,6 +74,7 @@ pub(crate) fn start_hosted(h: &Arc<Hub>, agent: Agent, dir: &str, message: &str,
     trusted_or_asked(agent, opts, &dir, machine_trusts)?;
     let origin = Origin { session_id: sid.clone(), harness: agent.program().into(), cwd: dir, transcript_path, hosted: true, machine: opts.machine.clone(), ..Default::default() };
     let fork_from = name_and_fork(agent, &origin, opts, name, &mut args);
+    pi_model(agent, opts, &mut args)?;
     if agent == Agent::Claude && !opts.machine.is_empty() && !opts.rules_from.is_empty() {
         super::machine_rules::add_settings(&mut args, &super::machine_rules::for_machine(Some(std::path::Path::new(&opts.rules_from))).allow);
     }
@@ -141,11 +142,22 @@ fn name_and_fork(agent: Agent, origin: &Origin, opts: &StartOpts, name: &str, ar
     let fork_from = (!opts.fork_of.is_empty()).then(|| super::hosted::fork_source(origin, opts.fork_of.clone()));
     if let Some(from) = &fork_from {
         args.extend(["--resume".to_string(), from.clone(), "--fork-session".to_string(), "-n".to_string(), name.to_string()]);
-    } else if agent == Agent::Claude && !name.trim().is_empty() {
-        // Its name in Claude Code's own list from the start, as + New in a terminal gave it (`claude -n`).
-        args.extend(["-n".to_string(), name.trim().to_string()]);
+    } else if matches!(agent, Agent::Claude | Agent::Pi) && !name.trim().is_empty() {
+        // Its name in the agent's own list from the start, as + New in a terminal gave it (`claude -n`, `pi --name`).
+        args.extend([if agent == Agent::Pi { "--name" } else { "-n" }.to_string(), name.trim().to_string()]);
     }
     fork_from
+}
+
+/// A Pi with no model picked (+ New's Model row, its flags, the Desk's) starts on ChatGPT, never on Pi's own default,
+/// which can be a Claude model (#1680). Err: no ChatGPT sign-in where it runs, saying how to sign in.
+fn pi_model(agent: Agent, opts: &StartOpts, args: &mut Vec<String>) -> Result<(), String> {
+    if agent != Agent::Pi || crate::hosted::pi_models::picked(args) {
+        return Ok(());
+    }
+    let m = crate::hosted::pi_models::start_model(&opts.machine)?;
+    args.extend(["--model".to_string(), m]);
+    Ok(())
 }
 
 /// The agent started hosted, a Desk's lead noted as starting first and as its member under the id it ended up

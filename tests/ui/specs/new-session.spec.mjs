@@ -1,6 +1,44 @@
 // + New opens short: a name, your three recent folders (the one it'll use filled), and Start. A click on another
 // folder picks it without moving the others; … opens All options at the folder field.
-import { test, expect } from "./cue.mjs";
+import { test, expect, choose } from "./cue.mjs";
+
+// #1680: Pi's Model row lists Pi's own models; ChatGPT (no flag: Cue picks Pi's ChatGPT model) unless you pick another.
+test("+ New's Model row for Pi lists Pi's models, starts on ChatGPT, and passes the model you pick", async ({ cue, page }) => {
+  await cue.open("many-sessions", { frozen: true });
+  await cue.override("models_list", (a) => a.agent !== "pi" ? { models: [{ value: "default", label: "Default" }], reading: false }
+    : { reading: false, chatgpt: "openai-codex/gpt-5.5", error: null, models: [
+      { value: "openai-codex/gpt-5.5", label: "gpt-5.5", desc: "ChatGPT · 272K context" }, { value: "deepseek/deepseek-flash", label: "deepseek-flash", desc: "deepseek · 1M context" }] });
+  await page.keyboard.press("Meta+n");
+  await page.locator('[data-lv="nf-more"]').click();
+  await page.locator('[data-lv="agent"][data-agent="pi"]').click();
+  const row = page.locator('.nf-row:has(#new-pi-model)');
+  await expect(row.locator(".csel-v")).toHaveText("ChatGPT (gpt-5.5)");
+  await expect(row.locator(".nf-hint")).toHaveText("Pi's ChatGPT model");
+  await row.locator(".csel-b").click();
+  await expect(row.locator(".csel-o")).toHaveText(["ChatGPT (gpt-5.5)", "openai-codex/gpt-5.5", "deepseek/deepseek-flash", "Other…"]);
+  await page.keyboard.press("Escape");
+  await page.locator('[data-text="new-name"]').fill("fix-login");
+  await page.locator('[data-lv="start"]').click();
+  await cue.called("new_session", { agent: "pi", extra: "", name: "fix-login" });
+
+  await page.keyboard.press("Meta+n");
+  await page.locator('[data-lv="nf-more"]').click();
+  await choose(page, "[data-pi-model]", "deepseek/deepseek-flash");
+  await expect(page.locator('.nf-row:has(#new-pi-model) .nf-hint')).toHaveText("deepseek · 1M context");
+  await page.locator('[data-lv="start"]').click();
+  await cue.called("new_session", { agent: "pi", extra: "--model deepseek/deepseek-flash" });
+});
+
+test("+ New's Model row for Pi says how to sign in to ChatGPT when Pi isn't", async ({ cue, page }) => {
+  await cue.open("many-sessions", { frozen: true });
+  await cue.override("models_list", () => ({ reading: false, chatgpt: null, error: null, models: [{ value: "deepseek/deepseek-flash", label: "deepseek-flash", desc: "deepseek" }] }));
+  await page.keyboard.press("Meta+n");
+  await page.locator('[data-lv="nf-more"]').click();
+  await page.locator('[data-lv="agent"][data-agent="pi"]').click();
+  const hint = page.locator('.nf-row:has(#new-pi-model) .nf-hint');
+  await expect(hint).toHaveText(/^Pi isn't signed in to ChatGPT here: run pi in a terminal, type \/login and pick ChatGPT/);
+  await expect(hint).toHaveClass(/\bwarn\b/);
+});
 
 test("+ New starts in the recent folder you clicked, the others staying where they were", async ({ cue, page }) => {
   await cue.open("many-sessions", { frozen: true });

@@ -106,6 +106,36 @@ pub(crate) fn named(word: &str, list: Option<&[(String, String)]>) -> Result<Str
     }
 }
 
+/// The lead's `model:` word for a new Pi session (#1680), matched against `list` (Pi's models: `provider/id`, id): its
+/// value or its id alone, any case, kept as Pi names it. "default" or "chatgpt" is Cue's pick for Pi: ChatGPT. Err:
+/// one Pi doesn't list, with the list.
+pub(crate) fn named_pi(word: &str, list: Option<&[(String, String)]>) -> Result<String, String> {
+    let w = word.trim().trim_matches(['"', '`', '*', '.']).trim();
+    if w.eq_ignore_ascii_case(DEFAULT) || w.eq_ignore_ascii_case("chatgpt") {
+        return Ok(DEFAULT.into());
+    }
+    if !plain(w) {
+        return Err(format!("\"{w}\" isn't a model name"));
+    }
+    let Some(list) = list else { return Ok(w.to_string()) };
+    match list.iter().find(|(v, l)| v.eq_ignore_ascii_case(w) || l.eq_ignore_ascii_case(w)) {
+        Some((v, _)) => Ok(v.clone()),
+        None if list.is_empty() => Err(format!("Pi here lists no models (it isn't signed in to anything), so it can't start on {w}.")),
+        None => Err(format!("Pi here has no model called {w}. Its models: {}.", list.iter().map(|(v, _)| v.as_str()).collect::<Vec<_>>().join(", "))),
+    }
+}
+
+/// Pi's models on `machine` ("" this Mac) as (value, id); None when Pi couldn't be asked.
+pub(crate) fn listed_pi(machine: &str) -> Option<Vec<(String, String)>> {
+    crate::hosted::pi_models::listed(machine, false).ok().map(|l| l.into_iter().map(|m| (m.value, m.label)).collect())
+}
+
+/// The Desk's default `set` as a Pi takes it (#1680): none when it's a Claude model (the Desk's setting for its Claude
+/// sessions): a Pi then starts on ChatGPT.
+pub(crate) fn for_pi(set: &str) -> String {
+    if crate::hosted::pi_models::is_claude(set) { String::new() } else { set.to_string() }
+}
+
 /// Claude Code's models on this Mac, as last read (value, label); None while it's still read (never waits).
 #[cfg(not(test))]
 pub(crate) fn listed() -> Option<Vec<(String, String)>> {
@@ -167,9 +197,15 @@ pub(crate) fn flag(model: &str) -> String {
     if model.is_empty() || model.eq_ignore_ascii_case(DEFAULT) || !plain(model) { String::new() } else { format!("--model {model}") }
 }
 
-/// What the lead reads of the Desk's default in its <desk> block, with how to pick another.
-pub(crate) fn lead_line(desk: &str) -> String {
+/// What the lead reads of the Desk's default in its <desk> block, with how to pick another. A Pi lead's new sessions
+/// are Pi (#1680): a Claude default isn't theirs, and with none they start on ChatGPT.
+pub(crate) fn lead_line(desk: &str, pi: bool) -> String {
     let d = default_of(desk);
+    if pi {
+        let d = for_pi(&d);
+        let now = if d.is_empty() { "ChatGPT (Pi's ChatGPT model; never a Claude model unless the user picks one)".to_string() } else { d };
+        return format!("New sessions are Pi and start on: {now}. Name another on a route to new with | model: <provider/model>, as pi --list-models names it (e.g. openai-codex/gpt-5.5).");
+    }
     let now = if d.is_empty() { "Claude Code's own pick".to_string() } else { d };
     format!("New sessions start on: {now} (the Desk's default; name another on a route to new with | model: <name>).")
 }

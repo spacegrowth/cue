@@ -16,6 +16,8 @@ pub struct HostedLaunch {
     pub args: Vec<String>,
     /// The machine it runs on (empty: this Mac).
     pub machine: String,
+    /// The model Cue gave it apart from `args` (a Codex's; a Pi woken on the model it ran on).
+    pub model: Option<String>,
 }
 
 #[derive(Default)]
@@ -235,7 +237,7 @@ impl Hosted for FakeHosted {
         if let Some(why) = once {
             return Err(why);
         }
-        let launch = HostedLaunch { agent: spec.agent, start: spec.start.clone(), cwd: spec.cwd.to_string_lossy().into_owned(), permissions: spec.permissions.clone(), args: spec.args.clone(), machine: spec.machine.clone() };
+        let launch = HostedLaunch { agent: spec.agent, start: spec.start.clone(), cwd: spec.cwd.to_string_lossy().into_owned(), permissions: spec.permissions.clone(), args: spec.args.clone(), machine: spec.machine.clone(), model: spec.model.clone() };
         let n = {
             let mut l = crate::locking::lock(&self.launched, "fake hosted launches");
             l.push(launch);

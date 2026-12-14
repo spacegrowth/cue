@@ -163,6 +163,7 @@ mod notifications;
 mod parking;
 mod peer_messages;
 mod pi_conversation;
+mod pi_model;
 mod probe;
 mod redraw;
 mod relaunch;

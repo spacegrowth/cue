@@ -162,7 +162,7 @@ fn pick_model(id: &str, model: Option<&str>) -> Result<(), String> {
 /// The flag a new lead of Desk `project` starts with: the Desk's default model (#1192), else (Claude Code on Default)
 /// the model the lead before it ran on (#1226), else none.
 fn lead_model_flag(h: &Hub, project: &str, agent: crate::hosted::Agent) -> String {
-    let model = if agent == crate::hosted::Agent::Claude { h.desk_start_model(project, "") } else { crate::desk::model_pick::default_of(project) };
+    let model = if agent == crate::hosted::Agent::Claude { h.desk_start_model(project, "") } else { crate::desk::model_pick::for_pi(&crate::desk::model_pick::default_of(project)) };
     crate::desk::model_pick::flag(&model)
 }
 

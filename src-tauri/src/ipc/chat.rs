@@ -119,11 +119,19 @@ fn listed(hub: &Hub, session_id: &str, fresh: bool) -> serde_json::Value {
 /// (`machine` empty or absent: this Mac), read in your home folder there (the list is Claude Code's, not
 /// a folder's). The window keeps it until you press Reload (`fresh`), which asks again. `models` is null
 /// while it's read for the first time, and `reading` true while a newer list is on its way: ask again
-/// shortly either way.
+/// shortly either way. `agent` "pi": Pi's models there instead (#1680), read at once, with whether Pi is signed in to
+/// ChatGPT there (`chatgpt`) and why it couldn't be read (`error`).
 #[tauri::command]
-pub(crate) async fn models_list(fresh: bool, machine: Option<String>) -> Result<serde_json::Value, String> {
+pub(crate) async fn models_list(fresh: bool, machine: Option<String>, agent: Option<String>) -> Result<serde_json::Value, String> {
     blocking(move || {
         let machine = machine.unwrap_or_default();
+        if agent.as_deref() == Some("pi") {
+            use crate::hosted::pi_models;
+            return match pi_models::listed(&machine, fresh) {
+                Ok(l) => serde_json::json!({ "models": l, "reading": false, "chatgpt": pi_models::chatgpt_pick(&l), "error": null }),
+                Err(e) => serde_json::json!({ "models": [], "reading": false, "chatgpt": null, "error": e }),
+            };
+        }
         let home = commands::home_folder(&machine);
         let models = commands::models_for(&home, &machine, fresh);
         serde_json::json!({ "models": models, "reading": commands::reading(&home, &machine) })

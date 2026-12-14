@@ -144,7 +144,12 @@ Files: `pi/cue.ts`, `hosted/launch.rs`, `hub/guard.rs`, `desk/hub/landing/copy_g
 - Match Pi's lowercase tool names in the copy guard, and run the copy and tests guards for hosted Pi.
 - Multi-choice ask_user.
 
-**C. Pi runs on ChatGPT, and you pick its model in Cue** (after A)
+**C. Pi runs on ChatGPT, and you pick its model in Cue** (after A) — done in #1680: + New has a Model row for Pi
+(Pi's own list, `pi --list-models`, read on the machine it starts on); a Pi with no model picked starts on ChatGPT
+(Pi's ChatGPT pick, `gpt-5.5`, else the first ChatGPT model it lists), and is refused with how to sign in when Pi has
+no ChatGPT sign-in there; the name typed at + New goes as `--name`; a Pi woken again keeps the model its
+conversation used; a Pi Desk's `model:` takes Pi's names and skips a Claude default. Code: `hosted/pi_models.rs`.
+Tested: `testing/tests/pi_model.rs`, `tests/ui/specs/new-session.spec.mjs`.
 Files: `ui/sessions.js` (Model row for Pi, from `pi --list-models`), `hub/starting.rs` (`--model`, `--name`),
 `hosted/agent_check.rs` (a ChatGPT sign-in check), `desk/model_pick.rs` and `desk/hub/turn/said/routing.rs`
 (Pi model names).

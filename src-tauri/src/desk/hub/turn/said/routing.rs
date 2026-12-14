@@ -85,15 +85,20 @@ fn route_repo(st: &Store, canon: &str, said_id: &str, to: &str, repo: Option<&st
     Ok((Some(r), old))
 }
 
-/// The model a new session starts on (#620): only with -> new (`fresh`); named as Claude Code here names it. Err: the
-/// route refused.
+/// The model a new session starts on (#620): only with -> new (`fresh`); named as Claude Code here names it, or for a
+/// Pi lead (whose new sessions are Pi) as Pi names it (#1680). Err: the route refused.
 fn route_model(st: &Store, by: &By, canon: &str, model: Option<&str>, fresh: bool, model_names: Option<&[(String, String)]>) -> Result<Option<String>, String> {
     match model {
         None => Ok(None),
         Some(_) if !fresh => Err(format!("Refused: model: picks the model a new session starts on, so it goes with -> new. #{canon} wasn't routed.")),
         Some(m) => {
-            let claude = st.sessions.get(by.sid).is_none_or(|s| s.origin.harness.is_empty() || s.origin.harness == "claude");
-            crate::desk::model_pick::named(m, model_names.filter(|_| claude)).map(Some)
+            let harness = st.sessions.get(by.sid).map(|s| s.origin.harness.as_str()).unwrap_or("");
+            let named = match harness {
+                "" | "claude" => crate::desk::model_pick::named(m, model_names),
+                "pi" => crate::desk::model_pick::named_pi(m, model_names),
+                _ => crate::desk::model_pick::named(m, None),
+            };
+            named.map(Some)
                 .map_err(|no| format!("Refused: {no} #{canon} wasn't routed. Route it again with one of them, or without model: for the Desk's default."))
         }
     }
