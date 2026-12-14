@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 376 |
 | Lock-graph edges | 73 |
 | Spawn sites | 106 |
-| External calls: fs / db / process / notify / login / socket | 739 / 536 / 85 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 739 / 546 / 85 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -1248,7 +1248,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (536)
+### db (546)
 
 | In | Call | Times |
 |---|---|---|
@@ -1340,6 +1340,12 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/inbox.rs::inbox_sweep` | db::inbox_change | 1 |
 | `db/inbox.rs::inbox_sweep` | db::inbox_waits_on_you | 2 |
 | `db/inbox.rs::inbox_sweep` | db::with | 1 |
+| `db/inbox_fold.rs::fold_key` | db::item_named | 1 |
+| `db/inbox_fold.rs::inbox_put_folding` | db::fold_key | 2 |
+| `db/inbox_fold.rs::inbox_put_folding` | db::inbox_change | 3 |
+| `db/inbox_fold.rs::inbox_put_folding` | db::inbox_waits_on_you | 2 |
+| `db/inbox_fold.rs::inbox_put_folding` | db::open_msgs | 1 |
+| `db/inbox_fold.rs::open_msgs` | db::with | 1 |
 | `db/insights.rs::auto_compacts` | db::with | 1 |
 | `db/insights.rs::insight_counts` | db::with | 1 |
 | `db/insights.rs::insight_event` | db::with | 1 |
@@ -1531,7 +1537,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/hand_off_note.rs::notice_handoff_in` | db::handoff_drop | 1 |
 | `hub/hand_off_note.rs::notice_handoff_in` | db::handoff_noted | 1 |
 | `hub/hand_off_note.rs::record_insight` | db::insight_event | 1 |
-| `hub/inbox.rs::Hub::inbox_add` | db::inbox_put | 1 |
+| `hub/inbox.rs::Hub::inbox_add` | db::inbox_put_folding | 1 |
 | `hub/inbox.rs::Hub::inbox_clear` | db::inbox_clear | 1 |
 | `hub/inbox.rs::Hub::inbox_list` | db::inbox_list | 1 |
 | `hub/inbox.rs::Hub::inbox_mark` | db::inbox_mark | 1 |
@@ -1539,7 +1545,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/inbox.rs::Hub::inbox_run_ended` | db::inbox_change | 1 |
 | `hub/inbox.rs::Hub::inbox_said` | db::inbox_files_dir | 1 |
 | `hub/inbox.rs::Hub::inbox_said` | db::inbox_list | 1 |
-| `hub/inbox.rs::Hub::inbox_said` | db::inbox_put | 1 |
+| `hub/inbox.rs::Hub::inbox_said` | db::inbox_put_folding | 1 |
 | `hub/inbox.rs::Hub::inbox_said` | db::runs | 1 |
 | `hub/inbox.rs::Hub::inbox_sweep` | db::inbox_sweep | 1 |
 | `hub/inbox.rs::loop_name` | db::loops | 1 |

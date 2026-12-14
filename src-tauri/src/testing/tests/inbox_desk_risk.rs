@@ -72,3 +72,29 @@ fn undo_an_answer_or_keep_on_the_decisions_list_marks_it_read() {
         assert!(got.len() == 1 && got[0].read_ms.is_some(), "{how}: {got:?}");
     }
 }
+
+#[test]
+fn a_call_that_only_holds_work_until_you_answer_files_nothing() {
+    let w = World::new();
+    let (_, project) = holder(&w);
+    let l = new_lead(&w, &project);
+    w.advance(1000);
+    ends(&w, &l, "DECIDED: Leave #12 until you're back — pushing its branch needs your yes");
+    w.settle();
+    assert!(desk(&w, &project)["decisions"].as_array().unwrap().iter().any(|c| c["text"] == "Leave #12 until you're back"), "still on the Decisions list");
+    assert!(msgs(&w).is_empty(), "{:?}", msgs(&w));
+}
+
+#[test]
+fn a_second_high_risk_call_folds_the_first_into_one_message() {
+    let w = World::new();
+    let (project, l, _) = high_call(&w);
+    w.advance(60_000);
+    ends(&w, &l, "DECIDED: Release 0.2 tonight — every test passed");
+    w.settle();
+    let got = msgs(&w);
+    assert_eq!(got.len(), 1, "one message: {got:?}");
+    assert_eq!(got[0].title, "High risk: Release 0.2 tonight");
+    assert_eq!(got[0].earlier.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["High risk: Push the header fix to main tonight"]);
+    assert!(got[0].id.starts_with(&format!("desk:{project}:decision:")) && got[0].read_ms.is_none());
+}

@@ -1,4 +1,5 @@
-//! The Inbox (hub/inbox.rs): a loop's run that ends puts up one message, and ending again brings it back as new;
+//! The Inbox (hub/inbox.rs): a loop's run that ends with something for you puts up one message (one that passed
+//! with nothing left for you, none), and ending again brings it back as new;
 //! an `INBOX:` line in a reply is a message, only so many a turn and a run; an answer you gave is kept as Done.
 
 use super::loops::loops_more::{git, now, repo, start, takes, write};
@@ -24,10 +25,30 @@ fn no_reviewer(l: &mut Loop) {
 }
 
 #[test]
-fn a_run_that_ends_is_one_message_and_ending_again_brings_it_back_unread() {
+fn a_run_that_passes_with_nothing_left_for_you_puts_nothing_in_the_inbox() {
     let w = World::new();
     let dir = repo(&w, "proj", "feature");
     let run = start(&w, &dir, no_reviewer);
+    write(&dir, "fixed", "");
+    ends_saying(&w, &run.session_id, "Fixed it.");
+    assert_eq!(now(&run.id).status, "green");
+    assert!(inbox(&w).is_empty(), "routine news: {:?}", inbox(&w));
+}
+
+/// A loop on main that commits when green: its green run leaves you the commit, so it has a message.
+fn on_main(w: &World) -> (String, crate::db::Run) {
+    let dir = repo(w, "proj", "main");
+    let run = start(w, &dir, |l| {
+        no_reviewer(l);
+        l.on_green = "commit".into();
+    });
+    (dir, run)
+}
+
+#[test]
+fn a_run_that_ends_is_one_message_and_ending_again_brings_it_back_unread() {
+    let w = World::new();
+    let (dir, run) = on_main(&w);
     assert!(inbox(&w).is_empty(), "nothing while it works");
     write(&dir, "fixed", "");
     ends_saying(&w, &run.session_id, "Fixed it.");
@@ -37,7 +58,7 @@ fn a_run_that_ends_is_one_message_and_ending_again_brings_it_back_unread() {
     assert_eq!(got.len(), 1, "{got:?}");
     let m = &got[0];
     assert_eq!((m.id.as_str(), m.kind.as_str(), m.run_id.as_str(), m.session_id.as_str()), (id.as_str(), "loop", run.id.as_str(), run.session_id.as_str()));
-    assert_eq!((m.title.as_str(), m.body.as_str(), m.read_ms, m.done_ms), ("Make the tests pass finished", "The check passes", None, None));
+    assert_eq!((m.title.as_str(), m.body.as_str(), m.read_ms, m.done_ms), ("Make the tests pass finished", "The check passes. It's on main: committing there waits for you.", None, None));
     // Archived: it stays, in the Archive.
     w.hub().inbox_mark(&id, false, true);
     let done = inbox(&w);
@@ -269,8 +290,7 @@ fn a_commit_that_could_not_be_asked_for_still_puts_the_green_run_in_the_inbox() 
 #[test]
 fn a_finished_run_you_sent_fixes_to_and_then_stopped_leaves_its_message_done_not_new() {
     let w = World::new();
-    let dir = repo(&w, "proj", "feature");
-    let run = start(&w, &dir, no_reviewer);
+    let (dir, run) = on_main(&w);
     write(&dir, "fixed", "");
     ends_saying(&w, &run.session_id, "Fixed it.");
     let id = format!("loop:{}", run.id);

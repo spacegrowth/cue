@@ -54,6 +54,12 @@
 .inb-msg { font-size: 14px; line-height: 1.6; }
 .inb-msg p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .inb-msg ul { margin: 0; padding-left: 18px; }
+/* What was said before, folded into this message (#1674): a plain list under it, title and time, a line of words. */
+.inb-earlier { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.inb-earlier ul { list-style: none; padding: 0; }
+.inb-ear { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; padding: 4px 0; }
+.inb-ear-t { font-weight: 600; overflow-wrap: anywhere; }
+.inb-ear-b { grid-column: 1 / -1; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inb-files { display: flex; flex-direction: column; gap: 8px; }
 .inb-pics { display: flex; flex-wrap: wrap; gap: 12px; }
 .inb-pic { display: flex; flex-direction: column; gap: 4px; margin: 0; max-width: 100%; }

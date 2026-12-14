@@ -87,7 +87,7 @@ function inbLastWords(sid, ms) {
 function inbRecRow(rec) {
   const r = rec.kind === "loop" ? inbRunOf(rec) : null;
   const sub = rec.kind === "loop" ? (r ? inbRunLine(r) : firstLine(rec.body))
-    : rec.kind === "msg" ? [inbFromLead(rec) ? "From the Desk lead" : "You asked it to send this", rec.attachments?.length ? lpPlural(rec.attachments.length, "file") : "", rec.done_ms ? "" : firstLine(rec.body)].filter(Boolean).join(" · ")
+    : rec.kind === "msg" ? [inbFromLead(rec) ? "From the Desk lead" : "You asked it to send this", rec.earlier?.length ? `${rec.earlier.length + 1} messages` : "", rec.attachments?.length ? lpPlural(rec.attachments.length, "file") : "", rec.done_ms ? "" : firstLine(rec.body)].filter(Boolean).join(" · ")
     : [rec.said, firstLine(rec.body)].filter(Boolean).join(" · ");
   // A message from the Desk lead that asks you something is a question while it waits (inbox/questions.js).
   const kind = rec.kind === "ask" ? "ask" : rec.kind !== "msg" ? "loop" : !rec.done_ms && inbLeadAsks(rec) ? "q" : "msg";

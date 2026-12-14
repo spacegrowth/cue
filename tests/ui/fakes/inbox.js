@@ -3,7 +3,8 @@
 // answered yesterday. ?inbox=files: one message a loop sent with files (two pictures, a page, a file, one missing).
 // ?inbox=old (#1673): a message from yesterday, one from four days ago, and a question from the Desk lead four days
 // old, still waiting on you. As the real one, inbox_list archives what was left three days (a question waiting on you
-// never), Clear all archives the rest but such a question, and Restore brings one back.
+// never), Clear all archives the rest but such a question, and Restore brings one back. ?inbox=folded (#1674): one
+// message from the Desk lead with two earlier ones about the same item folded into it.
 CueBridge.area("inbox", (w) => {
   const rec = (r) => ({ run_id: "", session_id: "", title: "", body: "", said: "", read_ms: null, done_ms: null, ...r });
   const list = w.q.get("inbox") === "1" ? [
@@ -22,6 +23,11 @@ CueBridge.area("inbox", (w) => {
     rec({ id: "o1", kind: "msg", session_id: "s-charts", title: "Charts redone", body: "Both start at zero now.", at_ms: w.now() - 26 * 3600000 }),
     rec({ id: "o2", kind: "msg", session_id: "s-sweep", title: "Sweep found nothing", body: "All 312 tests pass.", at_ms: w.now() - 4 * 86400000 }),
     rec({ id: "desk:cue:9:0", kind: "msg", session_id: "s-lead", title: "Release 0.2 now?", body: "Everything on the list has landed.", at_ms: w.now() - 4 * 86400000 - 60000 }),
+  ] : w.q.get("inbox") === "folded" ? [
+    rec({ id: "desk:cue:when:12:9:0", kind: "msg", session_id: "s-lead", title: "Task #12 is done", body: "Header stays put. It's ready for your check.", at_ms: w.now() - 10 * 60000, earlier: [
+      { title: "#12 header fix: one more look", body: "It changes how every chat scrolls.", at_ms: w.now() - 3 * 3600000 },
+      { title: "Task #12 waits on you", body: "Say yes in the Desk chat and it lands.", at_ms: w.now() - 50 * 60000 },
+    ] }),
   ] : [];
   const sorted = () => [...list].sort((a, b) => b.at_ms - a.at_ms);
   // A question from the Desk lead not yet answered (db/inbox.rs inbox_waits_on_you).

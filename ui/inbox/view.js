@@ -98,6 +98,13 @@ function inbFilesHtml(rec) {
     : `<div class="inb-file gone"><span class="inb-ic">${INB_FILE_IC}</span><span class="inb-fn">${esc(f.name)}</span><span class="inb-meta">Couldn't be read when it was sent</span></div>`).join("");
   return `<div class="inb-files"><p class="inb-h">${esc(lpPlural(files.length, "file").toUpperCase())}</p>${picsHtml ? `<div class="inb-pics">${picsHtml}</div>` : ""}${othersHtml}</div>`;
 }
+/** What the same sender said about the same thing before, folded into this message (#1674), newest first. */
+function inbEarlierHtml(rec) {
+  const earlier = [...(rec.earlier || [])].reverse();
+  if (!earlier.length) return "";
+  const itemsHtml = earlier.map((e) => `<li class="inb-ear"><span class="inb-ear-t">${esc(e.title)}</span><span class="inb-tm">${esc(inbWhen(e.at_ms))}</span>${e.body ? `<span class="inb-ear-b">${esc(firstLine(e.body))}</span>` : ""}</li>`).join("");
+  return `<div class="inb-msg inb-earlier"><p class="inb-h">SAID BEFORE</p><ul>${itemsHtml}</ul></div>`;
+}
 /** A message you asked for: its words and files, and a box to reply to who sent it. */
 function inbMsgHtml(row, fresh) {
   const { rec } = row;
@@ -106,7 +113,7 @@ function inbMsgHtml(row, fresh) {
   // The Desk lead's: answered in its Desk's chat, which Open Desk chat opens (its own box sends as the Desk does).
   const openHtml = lead && d ? `<button class="btn" data-inb-chat="${esc(rec.session_id)}">Open Desk chat</button>` : "";
   return `${inbHeadHtml(row, `${openHtml}${inbDoneHtml(rec)}`, [lead ? "Desk lead" : "Message", inbWhen(rec.at_ms), who])}
-    <div class="inb-body"><div class="inb-meta inb-asked">${lead ? "From the Desk lead" : "You asked it to send this"}</div><div class="inb-msg">${inbTextHtml(rec.body)}</div>${inbFilesHtml(rec)}</div>
+    <div class="inb-body"><div class="inb-meta inb-asked">${lead ? "From the Desk lead" : "You asked it to send this"}</div><div class="inb-msg">${inbTextHtml(rec.body)}</div>${inbFilesHtml(rec)}${inbEarlierHtml(rec)}</div>
     <div class="inb-rf">${lead ? "" : inbBoxHtml(rec.session_id, "Reply…")}${rec.done_ms ? "" : inbFootHtml(row, fresh, "Archive puts it away and opens the next one")}</div>`;
 }
 /** An ask already answered, kept in the Archive: what it was and what you said. */
@@ -140,7 +147,7 @@ function inbDecHtml(row, fresh) {
     <div class="inb-rf">${inbFootHtml(row, fresh, "Answering opens the next one")}</div>`;
 }
 /** Nothing new, and nothing open. */
-const inbEmptyHtml = () => `<div class="inb-empty"><div class="inb-e1">Nothing new</div><div class="inb-meta">Four things land here: a question a session or the Desk lead waits on you for, a permission a session waits on or a loop step that can't be undone, a summary when a loop ends, and a message you asked a loop, a session or the Desk lead to send you.</div><div class="inb-meta">Everything else stays where it is: the Board, the Desk, Loops.</div></div>`;
+const inbEmptyHtml = () => `<div class="inb-empty"><div class="inb-e1">Nothing new</div><div class="inb-meta">Four things land here: a question a session or the Desk lead waits on you for, a permission a session waits on or a loop step that can't be undone, a loop that stopped or left you something to do, and a message you asked a loop, a session or the Desk lead to send you.</div><div class="inb-meta">Routine news stays where it is (the Board, the Desk, Loops), and the same thing said again comes as one message.</div></div>`;
 
 /** The list's head: INBOX and its count with Clear all, or (the Archive open) ARCHIVE and its count with ‹ Inbox. */
 function inbListHeadHtml(fresh, earlier) {

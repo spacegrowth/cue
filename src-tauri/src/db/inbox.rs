@@ -1,7 +1,8 @@
 //! The Inbox's messages (the inbox table, hub/inbox.rs writes them): a loop's run that ended, a message a session
 //! was asked to send, a permission or one-way decision you answered. Each kept whole as JSON beside the columns a
 //! list needs. One you archived (`done_ms`, the Inbox's Archive) is kept for good and can be restored; nothing is
-//! dropped. One left three days archives itself, unless it's a question still waiting on you (#1673).
+//! dropped. One left three days archives itself, unless it's a question still waiting on you (#1673). One said again
+//! folds into the newer one (inbox_fold.rs, #1674): put away and listed nowhere, its title kept on the newer one.
 
 use super::with;
 use rusqlite::{params, OptionalExtension};
@@ -51,6 +52,20 @@ pub struct InboxMsg {
     /// The files it came with (a message's `ATTACH:` lines), copied into Cue's own folder (`inbox_files_dir`) so they
     /// outlive the run. Empty for most.
     pub attachments: Vec<InboxFile>,
+    /// What the same sender said about the same thing before, folded into this one (inbox_fold.rs, #1674), oldest
+    /// first. Empty for most.
+    pub earlier: Vec<InboxEarlier>,
+    /// The newer message this one was folded into: put away, and off the list and the Archive. "" for most.
+    pub folded_into: String,
+}
+
+/// A message folded into a newer one, as that one keeps it: its title, its words and when it came.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InboxEarlier {
+    pub title: String,
+    pub body: String,
+    pub at_ms: u64,
 }
 
 /// A file a message came with.
@@ -111,7 +126,8 @@ pub fn inbox_list(now: u64) -> Vec<InboxMsg> {
     with(|c| {
         let mut q = c.prepare(
             "SELECT data FROM (SELECT data, at_ms, id FROM inbox WHERE done_ms IS NULL
-               UNION ALL SELECT * FROM (SELECT data, at_ms, id FROM inbox WHERE done_ms IS NOT NULL ORDER BY at_ms DESC, id DESC LIMIT ?1))
+               UNION ALL SELECT * FROM (SELECT data, at_ms, id FROM inbox WHERE done_ms IS NOT NULL
+                 AND COALESCE(json_extract(data, '$.folded_into'), '') = '' ORDER BY at_ms DESC, id DESC LIMIT ?1))
              ORDER BY at_ms DESC, id DESC",
         )?;
         let rows = q.query_map(params![ARCHIVE_SHOWN as i64], |r| r.get::<_, String>(0))?;

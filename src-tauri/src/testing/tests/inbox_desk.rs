@@ -50,18 +50,18 @@ fn a_message_set_for_when_an_item_is_done_goes_then_and_not_before() {
     assert!(msgs(&w).is_empty(), "nothing yet: {:?}", msgs(&w));
     assert!(!told.contains("Refused"), "{told}");
     assert_eq!(item(&desk(&w, &project), "Header stays put")["inbox_when"].as_array().map(Vec::len), Some(2), "kept on the item");
-    // Its holder says DONE: it's to check, and both go now, once.
+    // Its holder says DONE: it's to check, and both go now, once, folded into one (#1674: both about #id).
     w.advance(1000);
     ends(&w, &h, &format!("Fixed.\nDONE: #{id}"));
     assert_eq!(item(&desk(&w, &project), "Header stays put")["state"], "to_check");
-    let mut got: Vec<(String, String)> = msgs(&w).into_iter().map(|m| (m.title, m.body)).collect();
-    got.sort();
-    assert_eq!(got, [("Header fix is in".to_string(), "Scroll any chat: the header stays at the top.".to_string()), (format!("Task #{id} is done"), "Header stays put. It's ready for your check.".to_string())]);
-    assert!(msgs(&w).iter().all(|m| m.session_id == l && m.id.starts_with(&format!("desk:{project}:when:{id}:"))), "{:?}", msgs(&w));
+    let got = msgs(&w);
+    assert_eq!(got.iter().map(|m| (m.title.clone(), m.body.clone())).collect::<Vec<_>>(), [(format!("Task #{id} is done"), "Header stays put. It's ready for your check.".to_string())]);
+    assert_eq!(got[0].earlier.iter().map(|e| (e.title.as_str(), e.body.as_str())).collect::<Vec<_>>(), [("Header fix is in", "Scroll any chat: the header stays at the top.")]);
+    assert!(got.iter().all(|m| m.session_id == l && m.id.starts_with(&format!("desk:{project}:when:{id}:"))), "{got:?}");
     assert!(item(&desk(&w, &project), "Header stays put").get("inbox_when").is_none(), "taken off the item");
     w.advance(1000);
     ends(&w, &h, "Anything else?");
-    assert_eq!(msgs(&w).len(), 2, "sent once");
+    assert_eq!(msgs(&w).len(), 1, "sent once");
 }
 
 #[test]

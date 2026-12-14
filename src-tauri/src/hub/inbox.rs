@@ -1,5 +1,7 @@
-//! The Inbox (db/inbox.rs keeps it): the few things that come to you without your looking for them. A loop's run
-//! that ended or stopped, a message a session or a loop's lead was asked to send (an `INBOX:` line in its reply),
+//! The Inbox (db/inbox.rs keeps it): the few things that come to you without your looking for them, only what waits
+//! on you, what you asked to be told, and what went wrong (#1674): routine news (a run that passed with nothing left
+//! for you) stays out, and the same thing said again folds into one message (db/inbox_fold.rs). A loop's run
+//! that stopped or left you something, a message a session or a loop's lead was asked to send (an `INBOX:` line in its reply),
 //! with any files its `ATTACH:` lines name (pictures, charts, anything; inbox_files.rs keeps a copy), and, already
 //! Done, what you answered to a session's permission or to a loop's one-way decision. A Desk's lead sends its own
 //! (`INBOX:` now, or `INBOX: when #<id> lands` once that item is done: desk/hub/lead/inbox.rs), each from the Desk lead.
@@ -53,9 +55,10 @@ impl Hub {
         }
     }
 
-    /// Message `m` kept (in place of one with its id), and the window told.
+    /// Message `m` kept (in place of one with its id), the same sender's repeats about the same thing folded into it
+    /// (db/inbox_fold.rs, #1674), and the window told.
     pub(crate) fn inbox_add(&self, m: InboxMsg) {
-        if !db::inbox_put(&m) {
+        if !db::inbox_put_folding(&m, now_ms()) {
             eprintln!("cue: couldn't keep inbox message {}", m.id);
         }
         self.inbox_changed();
@@ -74,15 +77,22 @@ impl Hub {
     /// for you, or by you) has no message: the one its earlier ending put up is over (`inbox_run_over`).
     pub(crate) fn inbox_run_ended(&self, run: &Run) {
         let Some(m) = run_message(run, &loop_name(run), now_ms()) else { return self.inbox_run_over(&run.id) };
+        let quiet = routine(run);
         // The message this same ending already put up (written since the run's work ended) is yours to have read:
-        // looked at and written in one step, so a mark of yours meanwhile stays.
+        // looked at and written in one step, so a mark of yours meanwhile stays. A routine ending (#1674) only
+        // changes the words of one already up; it puts up none of its own.
         let put = db::inbox_change(&m.id, |was| {
             let mut m = m.clone();
-            if let Some(was) = was.filter(|was| was.title == m.title && run.ended_ms.is_some_and(|ended| was.at_ms >= ended)) {
-                (m.at_ms, m.read_ms, m.done_ms) = (was.at_ms, was.read_ms, was.done_ms);
+            match was.filter(|was| was.title == m.title && run.ended_ms.is_some_and(|ended| was.at_ms >= ended)) {
+                Some(was) => (m.at_ms, m.read_ms, m.done_ms) = (was.at_ms, was.read_ms, was.done_ms),
+                None if quiet => return None,
+                None => {}
             }
             Some(m)
         });
+        if quiet && !put {
+            return self.inbox_run_over(&run.id);
+        }
         if !put {
             eprintln!("cue: couldn't keep inbox message {}", m.id);
         }
@@ -122,7 +132,7 @@ impl Hub {
         for (n, s) in lines.into_iter().enumerate().filter(|(_, s)| !sent(s)).take(room) {
             let id = format!("{from}:{at_ms}:{n}");
             let attachments = super::inbox_files::copy_files(&s.files, &origin.cwd, origin.machine.is_empty(), &db::inbox_files_dir(&id));
-            added |= db::inbox_put(&InboxMsg { id, kind: "msg".into(), run_id: run_id.clone(), session_id: sid.to_string(), title: s.title, body: s.body, at_ms, attachments, ..Default::default() });
+            added |= db::inbox_put_folding(&InboxMsg { id, kind: "msg".into(), run_id: run_id.clone(), session_id: sid.to_string(), title: s.title, body: s.body, at_ms, attachments, ..Default::default() }, at_ms);
         }
         if added {
             self.inbox_changed();
@@ -180,6 +190,18 @@ fn run_message(run: &Run, name: &str, now: u64) -> Option<InboxMsg> {
         _ => return None,
     };
     Some(InboxMsg { id: format!("loop:{}", run.id), kind: "loop".into(), run_id: run.id.clone(), session_id: run.session_id.clone(), title: cut(&title, TITLE_MAX), body: cut(&body, BODY_MAX), at_ms: now, ..Default::default() })
+}
+
+/// Whether run `run` ended as routine news (#1674): it passed with nothing left for you, it committed, or it wrote
+/// its report (a report loop's findings go to the Desk lead). The Loops page shows those; the Inbox doesn't. A run
+/// that passed but left you something (committing on main waits for you, the commit couldn't be asked for) or
+/// stopped on its own (rounds, time, money, a failure) isn't.
+fn routine(run: &Run) -> bool {
+    match run.status.as_str() {
+        "green" => run.why.is_empty(),
+        "committed" | "reported" => true,
+        _ => false,
+    }
 }
 
 /// The item an `INBOX:` line's title waits on: "when #12 lands" (or "is done", "finishes": any words after) is "12".
@@ -301,6 +323,14 @@ mod tests {
             assert_eq!(said(&run("stopped", stop, "It asks you: which one?")), None, "{stop}");
         }
         assert_eq!(said(&run("working", "", "")), None);
+    }
+
+    #[test]
+    fn a_run_that_passed_with_nothing_left_for_you_is_routine() {
+        let run = |status: &str, why: &str| Run { status: status.into(), why: why.into(), ..Default::default() };
+        assert!(routine(&run("green", "")) && routine(&run("committed", "")) && routine(&run("reported", "Nothing failed.")));
+        assert!(!routine(&run("green", "It's on main: committing there waits for you.")));
+        assert!(!routine(&run("stopped", "It used its 3 rounds.")));
     }
 
     #[test]

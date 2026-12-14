@@ -4,7 +4,9 @@
 //! the call (`desk:<Desk>:decision:<call>`), even one the list keeps behind Show all (a push the lead calls dispatch
 //! work is still high risk). Medium and Low ones aren't. It turns read by itself once you've dealt
 //! with the call anywhere: its Undo or your answer on the Decisions list, your Keep, or your next message in the
-//! lead's chat. That message also marks read the lead's Inbox messages that asked you something. The record is the
+//! lead's chat. A call that only holds work until you answer ("Leave #12 until …") isn't one (#1674): the lead's
+//! own message asks you. The Desk's calls fold into one message while unread (db/inbox_fold.rs). That message also
+//! marks read the lead's Inbox messages that asked you something. The record is the
 //! one the Inbox keeps for every device, so each shows it read.
 
 use crate::db::{self, InboxMsg};
@@ -29,6 +31,13 @@ pub(crate) fn high_risk(d: &DeskDecision) -> bool {
         || (0..w.len()).any(|i| at(i, DELETE) && (at(i + 1, DELETED) || at(i + 2, DELETED)))
 }
 
+/// Whether call `d` only holds work back until you answer ("Leave #12 until …", "Hold the release until …"): nothing
+/// to undo, and the lead's own message already asks you (#1674). It stays on the Decisions list, out of the Inbox.
+pub(crate) fn only_holds(d: &DeskDecision) -> bool {
+    let w: Vec<String> = d.text.to_lowercase().split(|c: char| !c.is_ascii_alphanumeric()).filter(|x| !x.is_empty()).map(str::to_string).collect();
+    w.first().is_some_and(|x| matches!(x.as_str(), "leave" | "hold" | "wait" | "pause" | "park")) && w.iter().any(|x| x == "until")
+}
+
 /// The Inbox message for call `d`'s id.
 pub(crate) fn inbox_id(d: &DeskDecision) -> String {
     format!("desk:{}:decision:{}", d.project, d.id)
@@ -49,7 +58,7 @@ fn changes(st: &Store, ids: &[String], now: u64) -> (Vec<InboxMsg>, Vec<String>)
     for d in st.desk.decisions.iter().filter(|d| ids.contains(&d.id) && d.call && high_risk(d)) {
         if d.undo == "asked" || d.kept {
             read.push(inbox_id(d));
-        } else if st.desk.lead_sid(&d.project).is_some_and(|l| l == d.sid) {
+        } else if st.desk.lead_sid(&d.project).is_some_and(|l| l == d.sid) && !only_holds(d) {
             file.push(message(d, now));
         }
     }
@@ -110,5 +119,20 @@ mod tests {
         assert!(!high_risk(&call("Route #12 to a new session", "it's free")));
         assert!(!high_risk(&call("Delete the old card style", "")), "deleting a style isn't data");
         assert!(!high_risk(&call("Pushback on the header size", "")));
+    }
+
+    #[test]
+    fn a_call_that_only_holds_work_until_you_answer_is_no_message() {
+        assert!(only_holds(&call("Leave #1670 until you're back", "pushing a branch needs your yes")));
+        assert!(only_holds(&call("Hold the 0.2 release until you say yes", "")));
+        assert!(!only_holds(&call("Release 0.98 without the test gates", "")));
+        assert!(!only_holds(&call("Leave the old branch pushed", "")), "no until: it does something");
+        assert!(!only_holds(&call("#1670 may push its branch until it's green", "")));
+    }
+
+    #[test]
+    fn the_lead_is_told_to_send_inbox_only_for_what_waits_on_you() {
+        let core = crate::desk::lead_skills::whole();
+        assert!(core.contains("only for what waits on them") && core.contains("Never routine news") && core.contains("replaces the one before"));
     }
 }

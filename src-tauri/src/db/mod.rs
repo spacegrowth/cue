@@ -35,6 +35,9 @@ pub use self::loop_runs::*;
 // The Inbox's table and queries.
 mod inbox;
 pub use self::inbox::*;
+// Repeats folded into one (#1674).
+mod inbox_fold;
+pub use self::inbox_fold::*;
 
 pub use self::commands::{commands, set_commands, all_commands, stale_commands};
 pub use self::desk::{desk_put_item, desk_save, desk_feed_marks, desk_feed_load, desk_put_numbered, desk_get_item, desk_pieces, desk_put_kept, desk_drop_kept, desk_kept, desk_put_decision, desk_sent_to, desk_put_lead, desk_drop_lead, desk_unpast_lead, desk_lead_before, session_log_span, desk_load, desk_all_items, desk_done_page, desk_moves_page, desk_moves_clear, desk_moves_cleared, desk_put_member, desk_drop_member, desk_retire_member, desk_worked, desk_members};

@@ -111,9 +111,34 @@ test("with nothing in it, the Inbox says the four things that land here", async 
   await expect(page.locator(".inb-sect")).toHaveText("INBOX · 0");
   await expect(reader(page).locator(".inb-empty > div")).toHaveText([
     "Nothing new",
-    "Four things land here: a question a session or the Desk lead waits on you for, a permission a session waits on or a loop step that can't be undone, a summary when a loop ends, and a message you asked a loop, a session or the Desk lead to send you.",
-    "Everything else stays where it is: the Board, the Desk, Loops.",
+    "Four things land here: a question a session or the Desk lead waits on you for, a permission a session waits on or a loop step that can't be undone, a loop that stopped or left you something to do, and a message you asked a loop, a session or the Desk lead to send you.",
+    "Routine news stays where it is (the Board, the Desk, Loops), and the same thing said again comes as one message.",
   ]);
+});
+
+test("a run that passed with nothing left for you puts no row in the Inbox (#1674)", async ({ cue, page }) => {
+  await cue.open("board-empty");
+  const n = await page.evaluate(() => now());
+  await cue.emit("loop-runs", [{ ...sweepRun(n), status: "green", commit: "", why: "" }]);
+  await toInbox(page);
+  await expect(page.locator(".inb-sect")).toHaveText("INBOX · 0");
+  await expect(page.locator(".inb-list [data-inb-row]")).toHaveCount(0);
+  await expect(tabOf(page).locator(".inb-n")).toHaveCount(0);
+});
+
+test("the same thing said again is one message: its row counts them and the reader lists what was said before (#1674)", async ({ cue, page }) => {
+  await cue.open("board-empty", { flags: "inbox=folded" });
+  await expect(tabOf(page)).toHaveText("Inbox 1");
+  await toInbox(page);
+  const row = rowOf(page, "rec:desk:cue:when:12:9:0");
+  await expect(page.locator(".inb-list [data-inb-row]")).toHaveCount(1);
+  await expect(row.locator(".inb-t1")).toHaveText("Task #12 is done");
+  await expect(row.locator(".inb-t2")).toHaveText("From the Desk lead · 3 messages · Header stays put. It's ready for your check.");
+  await row.click();
+  const said = reader(page).locator(".inb-earlier");
+  await expect(said.locator(".inb-h")).toHaveText("SAID BEFORE");
+  await expect(said.locator(".inb-ear-t")).toHaveText(["Task #12 waits on you", "#12 header fix: one more look"]);
+  await expect(said.locator(".inb-ear-b")).toHaveText(["Say yes in the Desk chat and it lands.", "It changes how every chat scrolls."]);
 });
 
 test("a permission answered in the Inbox is the Board's own card: the same respond, gone from both, and the next row opens", async ({ cue, page }) => {
@@ -362,6 +387,8 @@ const INBOX_SCREENS = {
   "inbox-empty": { scenario: "board-empty" },
   // The Archive open: what archived itself, read, with Restore (#1673).
   "inbox-archive": { scenario: "board-empty", flags: "inbox=old", archive: true, row: "rec:o2" },
+  // One message with what was said before folded into it (#1674).
+  "inbox-folded": { scenario: "board-empty", flags: "inbox=folded", row: "rec:desk:cue:when:12:9:0" },
 };
 for (const [name, s] of Object.entries(INBOX_SCREENS)) {
   test(`screen: ${name}`, async ({ cue, page }) => {
