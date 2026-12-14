@@ -500,7 +500,7 @@ fn start_with(h: &Arc<Hub>, id: &str, cwd: &str, fresh: bool) -> Result<Run, Str
         return Err("It's closed: open it again first.".into());
     }
     if let Some(sid) = l.session_id.as_deref().filter(|_| !fresh) {
-        let o = h.hosted_origin(sid).filter(|o| o.harness == "claude").ok_or("its session isn't a Claude session that runs in Cue: pick New session in Cue for it")?;
+        let o = h.hosted_origin(sid).filter(|o| LEADS.contains(&o.harness.as_str())).ok_or("its session isn't a Claude Code or Pi session that runs in Cue: pick New session in Cue for it")?;
         if !o.machine.is_empty() {
             return Err("loops run on this Mac for now: its session is on a machine".into());
         }
@@ -522,15 +522,21 @@ fn start_with(h: &Arc<Hub>, id: &str, cwd: &str, fresh: bool) -> Result<Run, Str
     h.loop_begin(&l, &sid, dir)
 }
 
-/// A new hosted Claude Code session in `dir` to lead a run of loop `l`, in auto mode (it works with nobody there to
-/// answer), named after the loop: its id.
+/// The agents a loop's lead can be (#1683): Cue sends it each round and reads its turn's end the same way.
+pub(crate) const LEADS: [&str; 2] = ["claude", "pi"];
+
+/// A new hosted session in `dir` to lead a run of loop `l`: Claude Code in auto mode (it works with nobody there to
+/// answer), or Pi when the loop says so (#1683), with its gate as Settings has it (it asks only before risky commands
+/// unless you set it to every one); named after the loop: its id.
 pub(crate) fn start_lead(h: &Arc<Hub>, l: &db::Loop, dir: &str) -> Result<String, String> {
-    let opts = StartOpts { hosted: true, perm: "auto".into(), ..Default::default() };
+    let agent = if l.more.agent == "pi" { crate::hosted::Agent::Pi } else { crate::hosted::Agent::Claude };
+    let perm = if agent == crate::hosted::Agent::Claude { "auto" } else { "" };
+    let opts = StartOpts { hosted: true, perm: perm.into(), ..Default::default() };
     // Its lead is named as the loop is (the window marks it with the loop icon: ui/loops/clicks.js addOn.nameMark).
     let called = if l.more.name.trim().is_empty() { l.goal.trim() } else { l.more.name.trim() };
     let name: String = called.chars().take(60).collect();
-    let started = crate::ipc::start_hosted(h, crate::hosted::Agent::Claude, dir, "", &name, &opts, &[]).map_err(|e| match e.strip_prefix(crate::ipc::UNTRUSTED) {
-        Some(d) => format!("Claude Code hasn't been trusted in {d}: start a session there once (+ New) and trust it"),
+    let started = crate::ipc::start_hosted(h, agent, dir, "", &name, &opts, &[]).map_err(|e| match e.strip_prefix(crate::ipc::UNTRUSTED) {
+        Some(d) => format!("{} hasn't been trusted in {d}: start a session there once (+ New) and trust it", agent.name()),
         None => e,
     })?;
     Ok(started["session_id"].as_str().ok_or("the session didn't start")?.to_string())

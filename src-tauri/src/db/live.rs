@@ -170,6 +170,12 @@ pub fn live() -> (Vec<Session>, Vec<Item>) {
     .unwrap_or_default()
 }
 
+/// What agent session `sid` was ("claude", "pi", "codex"), as Cue kept it; "" when it never kept it (#1683).
+pub fn session_harness(sid: &str) -> String {
+    use rusqlite::OptionalExtension;
+    with(|c| c.query_row("SELECT harness FROM sessions WHERE id = ?1", params![sid], |r| r.get::<_, String>(0)).optional()).flatten().unwrap_or_default()
+}
+
 /// Keep a parked session (again, if it was already: the newer record wins).
 pub fn park(p: &Parked) {
     with(|c| {

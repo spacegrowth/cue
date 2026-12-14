@@ -33,9 +33,13 @@ fn a_pi_with_no_model_picked_starts_on_chatgpt_under_the_name_you_gave() {
 fn the_model_you_pick_reaches_pi_as_given_a_claude_one_included() {
     let w = World::new();
     pi(&w, "--model deepseek/deepseek-flash", "").unwrap();
-    assert_eq!(last_args(&w), "--model deepseek/deepseek-flash", "no ChatGPT added, no name");
+    // Cue's own prompt and the project's skills follow (#1683): what's before them is yours.
+    let yours = |w: &World| last_args(w).split(" --append-system-prompt ").next().unwrap_or_default().to_string();
+    assert_eq!(yours(&w), "--model deepseek/deepseek-flash", "no ChatGPT added, no name");
+    assert_eq!(last_args(&w).matches("--model").count(), 1, "{}", last_args(&w));
     pi(&w, "--model anthropic/claude-opus-5-5", "").unwrap();
-    assert!(last_args(&w).ends_with("--model anthropic/claude-opus-5-5"), "you picked it: {}", last_args(&w));
+    assert!(yours(&w).ends_with("--model anthropic/claude-opus-5-5"), "you picked it: {}", last_args(&w));
+    assert_eq!(last_args(&w).matches("--model").count(), 1, "{}", last_args(&w));
 }
 
 #[test]

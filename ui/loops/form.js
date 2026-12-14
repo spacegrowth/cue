@@ -41,7 +41,7 @@ function lpForm() {
       ${cueSelect(`id="lp-project" class="lp-f" data-lp="project" aria-label="Project"`, projects.map((p) => [p, projLabel(p)]), f.project, { cls: "lp-csel", empty: "No projects yet" })}
       <label class="lp-hint" for="lp-session">Session</label>
       ${cueSelect(`id="lp-session" class="lp-f" data-lp="session" aria-label="Session"`, [["", "New session in Cue"], ...sessions.map((s) => [s.session_id, nameOf(s.session_id, s.project)])], f.session || "", { cls: "lp-csel" })}
-      </div><div class="lp-line"><label class="lp-hint" for="lp-cwd">Folder</label><input id="lp-cwd" class="lp-f lp-mono lp-cwd" data-lp="cwd" value="${esc(cwd)}" placeholder="Found when it starts (or choose it)" autocomplete="off" spellcheck="false"/><button class="btn small" data-lp-cwd-pick="1">Choose…</button></div>${lpSetupNote(f)}`)}
+      </div>${f.session ? "" : lpAgentHtml(f)}<div class="lp-line"><label class="lp-hint" for="lp-cwd">Folder</label><input id="lp-cwd" class="lp-f lp-mono lp-cwd" data-lp="cwd" value="${esc(cwd)}" placeholder="Found when it starts (or choose it)" autocomplete="off" spellcheck="false"/><button class="btn small" data-lp-cwd-pick="1">Choose…</button></div>${lpSetupNote(f)}`)}
     ${lpSec("How it checks", "lp-check", `<div class="lp-hint">Optional: a command that proves it (exit 0 means done). Left empty, its lead proposes one when it starts and you choose.${found.length ? " Found in this project:" : ""}${found.map((c) => ` <button class="lp-pick" data-lp-pick="${esc(c.cmd)}">${esc(c.cmd)}</button><span class="lp-src">${esc(c.from)}</span>`).join("")}</div>
       <input id="lp-check" class="lp-f lp-mono ${lpBad(f, "check")}" data-lp="check" placeholder="e.g. npm test" value="${esc(f.check)}" autocomplete="off" spellcheck="false"/>${lpFrom(f, "check")}${lpErr(f, "check")}`)}
     ${lpSec("When something fails", "", `${seg("report", LP_REPORT)}<div class="lp-hint">${f.report === "tell" ? "It tests and changes nothing; what fails goes to the Desk lead of its project, with no reviewer and no commit." : "Its lead fixes it, round after round, until the check passes."}</div>${f.report === "tell" ? lpChecksPageHtml(f) + lpWatchHtml(f) : ""}`)}
@@ -374,9 +374,15 @@ function lpRecRun(r, sid, draftId = "") {
     <div class="lp-rec-b">${lpRecLive(r)}${why ? `<div class="lp-rec-why">${esc(why)}</div>` : ""}<hr class="lp-rec-rule">${lpRecGrid(lpRunVals(r, sid))}${edit}</div></div>`;
 }
 
-/** ⋯ → Make this a loop… (a hosted Claude chat on this Mac), or Make this team a loop… on a lead with a team. */
+/** Where: what a new session for the loop is (#1683), Claude Code or Pi. */
+function lpAgentHtml(f) {
+  const btnHtml = ([v, label]) => `<button class="${f.agent === v ? "on" : ""}" data-lp-set="agent:${esc(v)}" aria-pressed="${f.agent === v ? "true" : "false"}">${esc(label)}</button>`;
+  return `<div class="lp-line"><span class="lp-hint">Runs on</span><div class="lp-seg">${LP_AGENTS.map(btnHtml).join("")}</div></div>`;
+}
+
+/** ⋯ → Make this a loop… (a hosted Claude Code or Pi chat on this Mac), or Make this team a loop… on a lead with a team. */
 function lpMenuItem(sid, s) {
-  if (!s || s.harness !== "claude" || !s.hosted || s.machine || lpRunOf(sid)) return "";
+  if (!s || !LP_LEADS.includes(s.harness) || !s.hosted || s.machine || lpRunOf(sid)) return "";
   const team = (s.team || []).length > 0;
   return `<button data-lp-draft="${esc(sid)}">${team ? "Make this crew a loop…" : "Make this a loop…"}<span>${team ? "Its crew become the loop's steps, each with its files; Cue drives the rounds" : "Drafts a loop from this chat: the goal, a check it ran, the files it changed"}</span></button>`;
 }
@@ -640,7 +646,7 @@ async function lpDraftStart(d) {
 }
 
 /** A draft as the form takes a loop. */
-const lpDraftLoop = (x) => ({ name: x.name || "", summary: x.summary || "", plan: Array.isArray(x.plan) ? x.plan : [], project: x.project || "", goal: x.goal || "", done_when: x.done_when || "", check_cmd: x.check || "", max_rounds: lpNum(x.rounds, LP_ROUNDS), time_min: lpNum(x.time_min, LP_TIME), spend_usd: lpNum(x.spend_usd, LP_SPEND), cwd: x.folder || "", decide: lpDraftDecide(x.decisions), report: x.report === true, checks: x.checks || "", watch_log: x.watch_log || "", watch_rules: x.watch_rules || "", sources: { goal: "drafted in the chat" }, schedule: lpDraftSchedule(x),
+const lpDraftLoop = (x) => ({ name: x.name || "", summary: x.summary || "", plan: Array.isArray(x.plan) ? x.plan : [], project: x.project || "", goal: x.goal || "", done_when: x.done_when || "", check_cmd: x.check || "", max_rounds: lpNum(x.rounds, LP_ROUNDS), time_min: lpNum(x.time_min, LP_TIME), spend_usd: lpNum(x.spend_usd, LP_SPEND), cwd: x.folder || "", agent: x.agent === "pi" ? "pi" : "", decide: lpDraftDecide(x.decisions), report: x.report === true, checks: x.checks || "", watch_log: x.watch_log || "", watch_rules: x.watch_rules || "", sources: { goal: "drafted in the chat" }, schedule: lpDraftSchedule(x),
   scope: Array.isArray(x.scope) ? x.scope : String(x.scope || "").split(",").map((v) => v.trim()).filter(Boolean), on_green: x.on_green === "commit" ? "commit" : "wait",
   setup: (Array.isArray(x.setup) ? x.setup : []).map((st) => st?.run).filter(Boolean) });
 
@@ -696,7 +702,7 @@ function lpDraftSaveForm(f) {
   if (!d) return;
   const x = d.draft;
   d.draft = { ...x, name: f.name.trim(), summary: f.summary.trim(), goal: f.goal.trim(), done_when: f.done.trim(), check: f.check.trim(), rounds: Number(f.rounds), time_min: Number(f.time),
-    spend_usd: Number(f.spend.replace(/^\$/, "")), decisions: { oneway: "one-way", every: "every", none: "none" }[f.decide] || "one-way", folder: f.cwd || x.folder || "", project: f.project, report: f.report === "tell", checks: f.report === "tell" ? (f.checks || "").trim() : "",
+    spend_usd: Number(f.spend.replace(/^\$/, "")), decisions: { oneway: "one-way", every: "every", none: "none" }[f.decide] || "one-way", folder: f.cwd || x.folder || "", project: f.project, agent: f.agent || "", report: f.report === "tell", checks: f.report === "tell" ? (f.checks || "").trim() : "",
     watch_log: f.report === "tell" ? (f.watchLog || "").trim() : "", watch_rules: f.report === "tell" ? (f.watchRules || "").trim() : "",
     scope: lpList(f.scope), on_green: f.green, schedule: ["once", "daily", "weekly", "head"].includes(f.every) ? { every: f.every, at: f.at, day: Number(f.day) } : null };
   // Changed, it's a new draft to Start: Start runs its setup and check again, so what stopped it before is cleared.

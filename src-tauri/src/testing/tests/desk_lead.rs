@@ -15,7 +15,7 @@ fn a_new_lead_starts_with_the_lead_skill_and_the_summary_and_gets_each_message()
     assert!(launch.args.iter().any(|a| a.contains("You run this project's Desk in Cue")), "{:?}", launch.args);
     assert!(!launch.args.iter().any(|a| a.contains("Dispatch")), "{:?}", launch.args);
     let lead = desk(&w, &project)["lead"].clone();
-    assert_eq!(lead, json!({ "sid": l, "name": format!("{project}-lead"), "state": "live" }));
+    assert_eq!(lead, json!({ "sid": l, "name": format!("{project}-lead"), "state": "live", "harness": "claude" }));
     // A normal session: no hidden flag on it.
     assert!(w.snapshot().session(&l).get("dispatch").is_none());
     let again = crate::ipc::desk_send_with(w.hub(), &project, "and the footer").unwrap();
@@ -50,7 +50,7 @@ fn a_session_you_make_the_lead_is_sent_the_lead_skill_in_the_block() {
     assert!(summary.lines().nth(6).unwrap().contains("Footer"), "{block}");
     assert!(block.contains("You run this project's Desk in Cue"), "{block}");
     assert!(rest.starts_with(&format!("You run {project}'s Desk now")), "{rest}");
-    assert_eq!(desk(&w, &project)["lead"], json!({ "sid": h, "name": "cue-teams", "state": "live" }));
+    assert_eq!(desk(&w, &project)["lead"], json!({ "sid": h, "name": "cue-teams", "state": "live", "harness": "claude" }));
     // Picked again while live: nothing more is sent.
     crate::ipc::desk_set_lead_with(w.hub(), &project, Some(&h), false).unwrap();
     assert_eq!(sent_to(&w, &h).len(), before + 1);

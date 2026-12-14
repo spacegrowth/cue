@@ -4,7 +4,7 @@
 // loads until you click. Who led before whom: Cue's (ipc desk_lead_before); their messages: Cue's log (session_log).
 
 /** Per Desk: { lead (the lead it's for), before: sid → the lead before it ({ sid, name, at_ms, handoff, count, first_ms,
- *  last_ms, note, cwd }, null for none, "asking" while Cue is asked), shown: [{ sid, msgs }] oldest first, busy,
+ *  last_ms, note, cwd, harness }, null for none, "asking" while Cue is asked), shown: [{ sid, msgs }] oldest first, busy,
  *  tail: sid → that lead's last exchanges (desk/earlier.js deskEarlierTail; null while asked) }. */
 const deskEarlier = new Map();
 
@@ -76,9 +76,10 @@ function deskEarlierMarker(m, busy) {
 }
 
 /** An earlier lead's messages, drawn as the lead's chat draws its own (its Desk lines as lines, Cue's notes short). */
-function deskEarlierRows(sid, msgs) {
-  const s = { session_id: sid, harness: "claude", thread: msgs, team: [] };
-  const rows = chatHtml(null, s, "claude", false, { lines: deskLineHtml, refs: deskRefs, dkOut: true, you: deskLeadNote, youHead: deskAboutHead });
+function deskEarlierRows(sid, msgs, harness) {
+  // As the agent it was (#1683): a Pi lead's chat says Pi.
+  const h = harness || "claude", s = { session_id: sid, harness: h, thread: msgs, team: [] };
+  const rows = chatHtml(null, s, h, false, { lines: deskLineHtml, refs: deskRefs, dkOut: true, you: deskLeadNote, youHead: deskAboutHead });
   return `<div class="dk-earlier" data-key="lead:${esc(sid)}">${rows}</div>`;
 }
 
@@ -99,7 +100,7 @@ function deskEarlierTop(d, s, inline = false) {
     if (m && chain.length === 1) out += deskEarlierTail(e, m);
     // Into the lead now: drawn at the message that started it instead, when that's in its chat (`inline`, #962).
     if (m && !(inline && n === chain.length - 1)) out += deskEarlierBand(m, name);
-    if (seg.msgs) out += deskEarlierRows(seg.sid, seg.msgs);
+    if (seg.msgs) out += deskEarlierRows(seg.sid, seg.msgs, seg.harness);
   });
   return out;
 }
@@ -124,9 +125,9 @@ function deskEarlierTail(e, m) {
   }
   const msgs = e.tail.get(m.sid);
   if (!msgs?.length) return "";
-  const s = { session_id: m.sid, harness: "claude", thread: msgs, team: [] };
+  const h = m.harness || "claude", s = { session_id: m.sid, harness: h, thread: msgs, team: [] };
   // Inert while the new lead gets ready: no Send to… on buttons nothing can press.
-  const rows = chatHtml(null, s, "claude", false, { lines: deskLineHtml, refs: deskRefs, dkOut: true, you: deskLeadNote, youHead: deskAboutHead, noActs: true });
+  const rows = chatHtml(null, s, h, false, { lines: deskLineHtml, refs: deskRefs, dkOut: true, you: deskLeadNote, youHead: deskAboutHead, noActs: true });
   return `<div class="dk-earlier dk-tail" data-key="tail:${esc(m.sid)}" inert>${rows}</div>`;
 }
 
@@ -141,7 +142,8 @@ async function deskEarlierShow(project, sid) {
   if (!Array.isArray(msgs)) msgs = [];
   e.busy = false;
   if (deskEarlier.get(project) !== e) return;
-  e.shown.unshift({ sid, msgs });
+  // Its agent from Cue's word on it (#1683), so its chat says Pi when it was one.
+  e.shown.unshift({ sid, msgs, harness: [...e.before.values()].find((b) => b?.sid === sid)?.harness || "" });
   deskEarlierBefore(d, e, sid);
   // What you were reading stays where it was: the messages go in above it.
   const where = `.dk-chat[data-desk-chat="${CSS.escape(project)}"]`, before = document.querySelector(where);

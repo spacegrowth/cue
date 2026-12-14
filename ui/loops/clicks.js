@@ -382,11 +382,11 @@ const LP_BOX_RUNS = [["", "once, now"], ["daily", "daily 02:00"], ["weekly", "we
 function lpBoxSid(key) {
   try { return (typeof deskBoxSid === "function" && deskBoxSid(key)) || (typeof sidOfKey === "function" && sidOfKey(key)) || ""; } catch { return ""; }
 }
-/** Whether session `sid` can run a loop from its box: a Claude session Cue hosts on this Mac, with no loop running in
+/** Whether session `sid` can run a loop from its box: a Claude Code or Pi session Cue hosts on this Mac, with no loop running in
  *  it, that doesn't run a Desk (Make this a loop…'s rule, lpMenuItem). */
 function lpBoxCan(sid) {
   const s = sid && sessionOf(sid);
-  return !!s && s.harness === "claude" && !!s.hosted && !s.machine && !lpRunOf(sid) && !(state.desk?.projects || []).some((d) => d.lead?.sid === sid);
+  return !!s && LP_LEADS.includes(s.harness) && !!s.hosted && !s.machine && !lpRunOf(sid) && !(state.desk?.projects || []).some((d) => d.lead?.sid === sid);
 }
 /** The Loop chip on a session's box: hidden for now (#1187); loops start from Loops and "Make this a loop…". Its code
  *  stays, so setting this back to true brings the chip and its loop row back. */

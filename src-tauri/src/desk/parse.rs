@@ -19,7 +19,8 @@ pub enum Line {
     /// when said: the lead's teammate doing it (with `to` "me").
     /// `on`, when said: the machine a new session for it starts on (`| on: <machine>`), with `in` the folder of the
     /// clone there (`| in: <folder>`, else the one this Desk used there last).
-    Route { id: String, to: String, after: Option<String>, why: String, kind: Option<String>, crew: Option<String>, on: Option<String>, in_dir: Option<String>, model: Option<String>, repo: Option<String> },
+    /// `agent`, when said: the agent a new session for it is (`| agent: pi`, #1683), else the lead's own.
+    Route { id: String, to: String, after: Option<String>, why: String, kind: Option<String>, crew: Option<String>, on: Option<String>, in_dir: Option<String>, model: Option<String>, repo: Option<String>, agent: Option<String> },
     /// A question for you, with its choices (none: answered in words).
     /// `item`: the item it's about (`ASK: #<id> | <question> | …`), shown on that item as waiting on you.
     Ask { question: String, choices: Vec<String>, item: Option<String> },
@@ -549,7 +550,9 @@ fn route(body: &str) -> Option<Line> {
     let model = p[1..].iter().find_map(|s| colon(s, "model")).map(clean).filter(|m| !m.is_empty());
     // Another repository (#635): its folder, or the project Cue knows it as.
     let repo = p[1..].iter().find_map(|s| colon(s, "repo")).map(clean).filter(|m| !m.is_empty());
-    Some(Line::Route { id, to, after, why, kind, crew, on, in_dir, model, repo })
+    // Which agent a new session is (#1683): "pi", "claude", as said (checked as it's routed).
+    let agent = p[1..].iter().find_map(|s| colon(s, "agent")).map(|a| clean(a).to_ascii_lowercase()).filter(|a| !a.is_empty());
+    Some(Line::Route { id, to, after, why, kind, crew, on, in_dir, model, repo, agent })
 }
 
 fn ask(body: &str) -> Option<Line> {

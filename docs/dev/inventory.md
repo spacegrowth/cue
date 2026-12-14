@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 382 |
 | Lock-graph edges | 74 |
 | Spawn sites | 107 |
-| External calls: fs / db / process / notify / login / socket | 746 / 546 / 87 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 747 / 550 / 87 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -614,7 +614,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (746)
+### fs (747)
 
 | In | Call | Times |
 |---|---|---|
@@ -958,6 +958,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/loops/loop_watch.rs::read_new` | Path::metadata | 1 |
 | `hub/loops/runner.rs::Hub::loop_begin` | metadata | 1 |
 | `hub/machine_rules.rs::for_machine` | read_to_string | 1 |
+| `hub/pi_allow.rs::read` | read_to_string | 1 |
 | `hub/ports.rs::hosts` | Path::is_file | 1 |
 | `hub/resuming.rs::find_conversation` | Path::is_dir | 2 |
 | `hub/resuming.rs::find_conversation` | Path::is_file | 3 |
@@ -1261,7 +1262,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `voice/talk.rs::save` | write | 1 |
 | `voice/talk.rs::set` | write | 1 |
 
-### db (546)
+### db (550)
 
 | In | Call | Times |
 |---|---|---|
@@ -1385,6 +1386,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/live.rs::save_live` | db::put_item | 2 |
 | `db/live.rs::save_live` | db::put_session | 1 |
 | `db/live.rs::save_live` | db::with | 1 |
+| `db/live.rs::session_harness` | db::with | 1 |
 | `db/live.rs::unpark` | db::with | 1 |
 | `db/loop_runs.rs::Run::closed` | db::active | 1 |
 | `db/loop_runs.rs::Run::closed` | db::needs_you | 1 |
@@ -1472,11 +1474,13 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `db/search.rs::session_log_page` | db::with | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_lead_before` | db::desk_lead_before | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_lead_before` | db::handoff | 1 |
+| `desk/hub/core/desk.rs::Hub::desk_lead_before` | db::session_harness | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_lead_before` | db::session_log_span | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_lead_to` | db::desk_drop_lead | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_lead_to` | db::desk_put_lead | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_lead_to` | db::desk_put_member | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_put_back_lead` | db::desk_unpast_lead | 1 |
+| `desk/hub/core/desk.rs::Hub::desk_put_lead` | db::session_harness | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restart_went` | db::desk_put_decision | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restart_went` | db::desk_put_item | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_bands | 1 |
@@ -1493,6 +1497,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_save_holds | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_spaces | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::desk_worked | 1 |
+| `desk/hub/core/desk.rs::Hub::desk_restore` | db::session_harness | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_restore` | db::session_names | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_save` | db::desk_put_decision | 1 |
 | `desk/hub/core/desk.rs::Hub::desk_save` | db::desk_put_member | 1 |

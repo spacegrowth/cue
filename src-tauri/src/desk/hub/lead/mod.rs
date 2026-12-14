@@ -143,7 +143,15 @@ fn first_lands(h: &Hub, id: &str, lands: Option<&serde_json::Value>) -> Result<(
 }
 
 pub(crate) fn desk_set_lead_with(h: &Arc<Hub>, project: &str, sid: Option<&str>, trust: bool) -> Result<serde_json::Value, String> {
-    set_lead(h, project, sid, trust, None, crate::hosted::Agent::Claude, false)
+    set_lead(h, project, sid, trust, None, last_lead_agent(h, project), false)
+}
+
+/// What Desk `project`'s lead is or last was (#1683): a new lead started for it with no agent picked (Start a new
+/// lead, Reopen on its page) is the same, so a Pi Desk stays Pi. Claude Code when it never had one.
+pub(crate) fn last_lead_agent(h: &Hub, project: &str) -> crate::hosted::Agent {
+    let Some(lead) = h.read(|st| st.desk.lead.get(project).cloned()) else { return crate::hosted::Agent::Claude };
+    let harness = h.session_origin(&lead.sid).map(|o| o.harness).unwrap_or(lead.harness);
+    crate::hosted::Agent::named(&harness).filter(|a| *a == crate::hosted::Agent::Pi).unwrap_or(crate::hosted::Agent::Claude)
 }
 
 pub(crate) fn desk_start_named(h: &Arc<Hub>, folder: &str, trust: bool, name: Option<&str>) -> Result<serde_json::Value, String> {

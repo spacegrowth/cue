@@ -6,6 +6,7 @@ mod loop_close;
 mod loop_decisions;
 mod loop_from_chat;
 mod loop_live_edit;
+mod loop_pi;
 mod runs;
 mod loops_fixes;
 // Its helpers are shared with the optional add-on's tests too.

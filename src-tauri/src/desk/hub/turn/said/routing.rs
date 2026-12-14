@@ -9,7 +9,7 @@ use crate::desk::hub::landing::other_repo::OldCopy;
 /// and only a route made (not refused, so not answered) says on its item where it starts.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (last_new, model_names, routed): (Option<&str>, Option<&[(String, String)]>, &crate::desk::hub::landing::other_repo::Found), now: u64, fx: &mut Effects, answers: &mut Vec<String>) {
-    let Line::Route { id, to, after, why, kind, on, in_dir, model, repo, .. } = line else { return };
+    let Line::Route { id, to, after, why, kind, on, in_dir, model, repo, agent, .. } = line else { return };
     // As the line names it: what was looked up before the store was taken goes by it.
     let said_id = id.clone();
     let id = match last_new.filter(|_| id == "new") {
@@ -33,7 +33,11 @@ pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (la
     // it. With on: a machine, in that repository's clone there (#1182).
     let on_machine = matches!(&set, Some(Some(o)) if !o.machine.is_empty());
     let set = if works_in.is_some() && fresh && !on_machine { Some(Some(OnMachine::default())) } else { set };
-    let model = match route_model(st, by, &canon, model.as_deref(), fresh, model_names) {
+    let agent = match route_agent(st, by, &canon, agent.as_deref(), fresh) {
+        Err(no) => return answers.push(no),
+        Ok(a) => a,
+    };
+    let model = match route_model(st, by, &canon, model.as_deref(), fresh, model_names, agent.as_deref()) {
         Err(no) => return answers.push(no),
         Ok(m) => m,
     };
@@ -45,6 +49,7 @@ pub(super) fn route_line(st: &mut Store, project: &str, by: &By, line: Line, (la
     if made && fresh {
         if let Some(it) = st.desk.item_mut(&canon).filter(|i| i.project == project) {
             it.model = model.unwrap_or_default();
+            it.agent = agent.unwrap_or_default();
             fx.items.push(canon.clone());
         }
     }
@@ -85,14 +90,35 @@ fn route_repo(st: &Store, canon: &str, said_id: &str, to: &str, repo: Option<&st
     Ok((Some(r), old))
 }
 
+/// The agent a new session is (#1683): only with -> new (`fresh`); "pi" or "claude", None when it's the lead's own
+/// (so a Pi lead's new sessions stay Pi). Err: the route refused.
+fn route_agent(st: &Store, by: &By, canon: &str, agent: Option<&str>, fresh: bool) -> Result<Option<String>, String> {
+    let Some(a) = agent else { return Ok(None) };
+    if !fresh {
+        return Err(format!("Refused: agent: picks what a new session is, so it goes with -> new. #{canon} wasn't routed."));
+    }
+    let a = match a {
+        "pi" => "pi",
+        "claude" | "claude code" | "claude-code" => "claude",
+        _ => return Err(format!("Refused: agent: is pi or claude, not {a}. #{canon} wasn't routed.")),
+    };
+    let lead = st.sessions.get(by.sid).map(|s| s.origin.harness.as_str()).unwrap_or("");
+    Ok((a != lead && !(a == "claude" && lead.is_empty())).then(|| a.to_string()))
+}
+
 /// The model a new session starts on (#620): only with -> new (`fresh`); named as Claude Code here names it, or for a
-/// Pi lead (whose new sessions are Pi) as Pi names it (#1680). Err: the route refused.
-fn route_model(st: &Store, by: &By, canon: &str, model: Option<&str>, fresh: bool, model_names: Option<&[(String, String)]>) -> Result<Option<String>, String> {
+/// Pi session (a Pi lead's, or `agent` pi) as Pi names it (#1680). `model_names` are the lead's agent's: a route to
+/// another agent's session takes the name as said. Err: the route refused.
+fn route_model(st: &Store, by: &By, canon: &str, model: Option<&str>, fresh: bool, model_names: Option<&[(String, String)]>, agent: Option<&str>) -> Result<Option<String>, String> {
     match model {
         None => Ok(None),
         Some(_) if !fresh => Err(format!("Refused: model: picks the model a new session starts on, so it goes with -> new. #{canon} wasn't routed.")),
         Some(m) => {
-            let harness = st.sessions.get(by.sid).map(|s| s.origin.harness.as_str()).unwrap_or("");
+            let lead = st.sessions.get(by.sid).map(|s| s.origin.harness.as_str()).unwrap_or("");
+            let (harness, model_names) = match agent {
+                Some(a) => (a, None),
+                None => (lead, model_names),
+            };
             let named = match harness {
                 "" | "claude" => crate::desk::model_pick::named(m, model_names),
                 "pi" => crate::desk::model_pick::named_pi(m, model_names),

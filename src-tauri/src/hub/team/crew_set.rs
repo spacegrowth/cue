@@ -182,7 +182,7 @@ mod tests {
             let o = crate::model::Origin { session_id: sid.into(), harness: "claude".into(), hosted: true, ..Default::default() };
             st.sessions.mark(&o, "stopped", None);
         }
-        st.desk.lead.insert("d".into(), crate::desk::model::Lead { sid: "L".into(), name: "lead".into() });
+        st.desk.lead.insert("d".into(), crate::desk::model::Lead { sid: "L".into(), name: "lead".into(), ..Default::default() });
         st.desk.join("d", "L");
         st.desk.join("e", "M");
         st.desk.join("d", "M");

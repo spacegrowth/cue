@@ -464,7 +464,7 @@ fn an_item_in_another_repo_on_a_machine_is_checked_by_its_desks_ask_me_before_no
     // The second repository has a Desk of its own that asks before deleting files; the item's Desk doesn't.
     let other = crate::model::project_at(&second.to_string_lossy(), "");
     assert_ne!(other, project);
-    w.hub().write(|st| st.desk.lead.insert(other.clone(), crate::desk::Lead { sid: "other-lead".into(), name: "other".into() }));
+    w.hub().write(|st| st.desk.lead.insert(other.clone(), crate::desk::Lead { sid: "other-lead".into(), name: "other".into(), ..Default::default() }));
     w.hub().ask_before_set(&project, Some(&["main".into(), "release".into()])).unwrap();
     w.hub().ask_before_set(&other, Some(&["main".into(), "release".into(), "data".into()])).unwrap();
     w.settle();

@@ -57,11 +57,15 @@ pub(crate) async fn desk_start(hub: State<'_, Arc<Hub>>, folder: String, trust: 
 /// Returns { id, project: id, sid }.
 #[tauri::command]
 pub(crate) async fn desk_reopen(hub: State<'_, Arc<Hub>>, id: String, trust: Option<bool>, agent: Option<String>, model: Option<String>) -> Result<serde_json::Value, String> {
+    // None (Reopen on its page): what its lead was (#1683).
     let agent = match agent.as_deref() {
-        None => crate::hosted::Agent::Claude,
-        Some(a) => crate::hosted::Agent::named(a).ok_or_else(|| format!("unknown agent: {a}"))?,
+        None => None,
+        Some(a) => Some(crate::hosted::Agent::named(a).ok_or_else(|| format!("unknown agent: {a}"))?),
     };
-    with_hub(&hub, move |h| crate::desk::hub::lead::desk_reopen_closed_model(h, &id, trust.unwrap_or(false), agent, model.as_deref())).await?
+    with_hub(&hub, move |h| {
+        let agent = agent.unwrap_or_else(|| crate::desk::hub::lead::last_lead_agent(h, &id));
+        crate::desk::hub::lead::desk_reopen_closed_model(h, &id, trust.unwrap_or(false), agent, model.as_deref())
+    }).await?
 }
 
 /// Your answer to Ask me before for `project` (a workspace project): `kinds` ticked, or None for "Not now".

@@ -96,6 +96,7 @@ pub(crate) use team::out as team_out;
 mod store_access;
 mod terminal_only;
 mod pi_commands;
+mod pi_allow;
 pub(crate) use terminal_only::{claude_screens, Own};
 pub(crate) use pi_commands::PI_RUNS;
 pub(crate) mod today;

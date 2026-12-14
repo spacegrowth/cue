@@ -240,7 +240,7 @@ impl Hub {
         for f in st.desk.feed.values_mut() {
             f.sent = f.heard.clone();
         }
-        st.desk.lead = leads.into_iter().map(|(p, sid, name)| (p, crate::desk::Lead { sid, name })).collect();
+        st.desk.lead = leads.into_iter().map(|(p, sid, name)| (p, crate::desk::Lead { harness: crate::db::session_harness(&sid), sid, name })).collect();
         // Calls from before #403 (once the leads are known): the lead's dispatch work sorted off the Decisions list, as new ones are.
         for id in st.desk.sort_calls() {
             if let Some(d) = st.desk.decisions.iter().find(|d| d.id == id) {
@@ -281,7 +281,7 @@ impl Hub {
 
     /// Session `sid` (going by `name`) leads `project`'s Desk from now: kept and saved.
     pub(crate) fn desk_put_lead(&self, project: &str, sid: &str, name: &str) {
-        self.desk_lead_to(project, Some(crate::desk::Lead { sid: sid.to_string(), name: name.to_string() }));
+        self.desk_lead_to(project, Some(crate::desk::Lead { sid: sid.to_string(), name: name.to_string(), harness: self.session_origin(sid).map(|o| o.harness).unwrap_or_else(|| crate::db::session_harness(sid)) }));
     }
 
     /// Session `sid` renamed to `name` (#1495): when it leads a Desk, the name the Desk keeps for it follows, so what
@@ -307,14 +307,14 @@ impl Hub {
 
     /// The lead `project`'s Desk had before session `sid` ran it (#792), for the lead chat's "Show earlier": { sid,
     /// name, at_ms (when it stopped), handoff (it handed off), count, first_ms, last_ms (its messages in Cue's log),
-    /// note (its hand-off note's path, "" for none), cwd }. Null when `sid` was its first.
+    /// note (its hand-off note's path, "" for none), cwd, harness (#1683) }. Null when `sid` was its first.
     pub(crate) fn desk_lead_before(&self, project: &str, sid: &str) -> serde_json::Value {
         let Some((old, name, at_ms, handoff)) = crate::db::desk_lead_before(project, sid) else { return serde_json::Value::Null };
         let (count, first_ms, last_ms) = crate::db::session_log_span(&old);
         let (known, cwd) = self.read(|st| st.sessions.all().into_iter().find(|s| s.origin.session_id == old).map(|s| (shown_name(&s), s.origin.cwd.clone())).unwrap_or_default());
         let name = if name.is_empty() { known } else { name };
         let note = if handoff { crate::db::handoff(&old).map(|k| k.note).unwrap_or_default() } else { String::new() };
-        serde_json::json!({ "sid": old, "name": name, "at_ms": at_ms, "handoff": handoff, "count": count, "first_ms": first_ms, "last_ms": last_ms, "note": note, "cwd": cwd })
+        serde_json::json!({ "sid": old, "name": name, "at_ms": at_ms, "handoff": handoff, "count": count, "first_ms": first_ms, "last_ms": last_ms, "note": note, "cwd": cwd, "harness": crate::db::session_harness(&old) })
     }
 
     /// `project`'s lead from now (`lead`, or none), kept and saved.

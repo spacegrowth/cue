@@ -163,10 +163,11 @@ impl Hub {
 
     /// Stuck: working, but nothing new in its transcript for 10 minutes while it runs a command (a long
     /// build is fine; one waiting for input in its terminal isn't), or 5 while it's only thinking. Not
-    /// while a helper agent works (that writes to its own log). Said once per quiet spell.
+    /// while a helper agent works (that writes to its own log). Said once per quiet spell. Pi too, now Cue knows its
+    /// conversation file (#1678, #1683): it writes each message and tool result as it ends, as Claude Code does.
     fn catch_stuck(&self, now: u64) {
         let working: Vec<Quiet> = self.read(|st| {
-            st.sessions.all().into_iter().filter(|s| s.state == "working" && s.origin.harness != "pi" && !s.origin.transcript_path.is_empty())
+            st.sessions.all().into_iter().filter(|s| s.state == "working" && !s.origin.transcript_path.is_empty())
                 .map(|s| Quiet { sid: s.origin.session_id, path: s.origin.transcript_path, since: s.since_ms, doing: s.doing, was: s.stuck_ms, name: if s.name.is_empty() { crate::model::folder_of(&s.origin.cwd) } else { s.name } })
                 .collect()
         });

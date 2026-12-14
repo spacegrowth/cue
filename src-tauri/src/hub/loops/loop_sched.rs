@@ -97,7 +97,7 @@ impl Hub {
     /// and from its team when it leads one (each teammate still open a step, owning its files). Each line says where
     /// it came from. Not saved: New loop opens with it, and nothing starts until you press Start.
     pub(crate) fn loop_draft(&self, sid: &str) -> Result<Loop, String> {
-        let o = self.hosted_origin(sid).filter(|o| o.harness == "claude").ok_or("Make this a loop works in a Claude session that runs in Cue")?;
+        let o = self.hosted_origin(sid).filter(|o| crate::ipc::LEADS.contains(&o.harness.as_str())).ok_or("Make this a loop works in a Claude Code or Pi session that runs in Cue")?;
         if !o.machine.is_empty() {
             return Err("loops run on this Mac for now: this session is on a machine".into());
         }
@@ -105,6 +105,10 @@ impl Hub {
         let seen = read_chat(&o.transcript_path, &o.cwd);
         let mut l = Loop { project, session_id: Some(sid.to_string()), max_rounds: db::DEFAULT_ROUNDS, on_green: "wait".into(), ..Default::default() };
         l.more.cwd = o.cwd.clone();
+        // A Pi chat's loop runs on Pi, its later runs' new sessions too (#1683).
+        if o.harness == "pi" {
+            l.more.agent = "pi".into();
+        }
         if let Some((goal, at)) = seen.goal {
             l.goal = goal;
             l.more.sources.insert("goal".into(), format!("your message at {}", hhmm(at)));

@@ -233,6 +233,10 @@ fn loop_of(draft: &Value, project: String, folder: &str) -> Loop {
     more.watch_rules = text(draft, "watch_rules");
     // Drafted by a Desk's lead (its LOOP line): what it finds goes back to that Desk (#994).
     more.desk = text(draft, "desk");
+    // `"agent": "pi"`: its new sessions are Pi (#1683).
+    if text(draft, "agent").eq_ignore_ascii_case("pi") {
+        more.agent = "pi".into();
+    }
     if let Some(t) = num("time_min") {
         more.time_min = t.round().max(0.0) as u32;
     }
@@ -423,7 +427,7 @@ impl Hub {
     /// leading a loop already (one running, or stopped on a question for you: its next round goes to this chat too). None: it can't, and the loop gets a new hosted session in its folder.
     pub(crate) fn lead_here(&self, sid: &str, folder: &str) -> Option<String> {
         // A session on a machine is never looked up on this Mac: its path is the machine's.
-        let o = self.hosted_origin(sid).filter(|o| o.harness == "claude" && o.machine.is_empty())?;
+        let o = self.hosted_origin(sid).filter(|o| crate::ipc::LEADS.contains(&o.harness.as_str()) && o.machine.is_empty())?;
         let same = matches!((std::fs::canonicalize(&o.cwd), std::fs::canonicalize(folder)), (Ok(a), Ok(b)) if a == b);
         // Its own: a question you let the next run go past still comes back to this chat.
         let leads = db::runs().iter().any(|r| r.session_id == sid && (r.live() || r.waits_on_you()));

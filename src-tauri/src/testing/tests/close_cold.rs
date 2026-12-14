@@ -80,7 +80,7 @@ fn starred_pinned_a_leads_asking_or_holding_an_item_never_closes() {
     w.hub().set_pinned(&pinned, true);
     let held = |id: &str, sid: &str, state: &str| DeskItem { id: id.into(), project: "trial".into(), kind: "task".into(), title: id.into(), state: state.into(), holder: Some(Holder { kind: "session".into(), sid: sid.into(), ..Default::default() }), ..Default::default() };
     w.hub().write(|st| {
-        st.desk.lead.insert("trial".into(), crate::desk::Lead { sid: lead.clone(), name: "lead".into() });
+        st.desk.lead.insert("trial".into(), crate::desk::Lead { sid: lead.clone(), name: "lead".into(), ..Default::default() });
         st.desk.items.push(held("1", &holder, "working"));
         st.desk.items.push(held("2", &checking, "to_check"));
         st.desk.items.push(held("3", &done, "done"));

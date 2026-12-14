@@ -42,7 +42,9 @@ impl Hub {
         };
         // Handing off (#841): from its old lead's note till the new lead's first turn ends; forgotten after 15 minutes.
         let handoff = st.desk.run.handing.get(project).filter(|h| now_ms().saturating_sub(h.2) < 15 * 60_000).map(|(from, to, since)| json!({ "from": from, "to": to, "since_ms": since }));
-        let mut v = json!({ "sid": l.sid, "name": if name.is_empty() { l.name.clone() } else { name }, "state": state });
+        // Its agent (#1683): a closed or ended lead's chat says Pi when it was one.
+        let harness = st.sessions.get(&l.sid).or(parked).map(|s| s.origin.harness.as_str()).unwrap_or(&l.harness);
+        let mut v = json!({ "sid": l.sid, "name": if name.is_empty() { l.name.clone() } else { name }, "state": state, "harness": harness });
         if let Some(h) = handoff {
             v["handoff"] = h;
         }
@@ -260,8 +262,10 @@ impl Hub {
         // as you trust it there.
         // Its model (#620): the lead's on the route, else the Desk's default, else (Default) the lead's own (#1226),
         // never the machine's. Kept on the item, so its card says what it started on.
-        let asked = self.read(|st| st.desk.item(&s.id).map(|i| i.model.clone()).unwrap_or_default());
-        let agent = self.session_origin(&s.by_sid).and_then(|o| crate::hosted::Agent::named(&o.harness)).unwrap_or(crate::hosted::Agent::Claude);
+        let (asked, routed_as) = self.read(|st| st.desk.item(&s.id).map(|i| (i.model.clone(), i.agent.clone())).unwrap_or_default());
+        // What it is (#1683): the route's `agent:`, else the lead's own.
+        let lead = || self.session_origin(&s.by_sid).and_then(|o| crate::hosted::Agent::named(&o.harness));
+        let agent = crate::hosted::Agent::named(&routed_as).or_else(lead).unwrap_or(crate::hosted::Agent::Claude);
         let model = if agent == crate::hosted::Agent::Claude { self.desk_start_model(&s.project, &asked) } else if asked.is_empty() || asked == crate::desk::model_pick::DEFAULT { crate::desk::model_pick::for_pi(&crate::desk::model_pick::default_of(&s.project)) } else { asked };
         let rules_from = if on.is_some() { self.item_rules_folder(s) } else { String::new() };
         let opts = crate::hub::StartOpts { trust: true, machine: on.as_ref().map(|o| o.machine.clone()).unwrap_or_default(), extra: crate::desk::model_pick::flag(&model), rules_from, ..Default::default() };

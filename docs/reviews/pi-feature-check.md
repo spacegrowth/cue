@@ -167,6 +167,15 @@ Files: `hub/cache_tick.rs`, `ui/insights.js`, `hub/hand_off_note.rs`, `config.rs
 (a ChatGPT usage meter).
 
 **F. The Desk works with Pi holders and a Pi lead** (after A; it would also use C's Pi model names, so C first if both are waiting)
+— done in #1683: a lead's `ROUTE: #id -> new | agent: pi` starts the item's session as Pi (`agent: claude` the other
+way; kept on the item); a hosted Pi starts with Cue's lines appended to its prompt (DECIDED, INBOX/ATTACH, Ask me before;
+`PI_SKILL`, `hub/team/out.rs`) and the project's `.claude/skills` (`--skill`); a hosted Pi's ask for a plain command
+your allowed commands name (yours and the project's `permissions.allow`, no deny rule) is answered at once, as Claude
+Code would run it (`hub/pi_allow.rs`); a Pi lead's view, earlier chats and a closed Desk's chat say Pi, and a new lead
+or Reopen with no agent picked keeps the Desk on Pi (`last_lead_agent`); stuck detection covers Pi; a loop can lead
+with a hosted Pi session, run a new Pi (New loop's "Runs on", a cue-loop `"agent": "pi"`, or Make this a loop on a Pi
+chat). Tested: `testing/tests/desk_pi.rs`, `testing/tests/loops/loop_pi.rs`, `hub/pi_allow.rs`.
+Left for E: cold and too-big checks for Pi (`hub/cache_tick.rs`).
 Files: `desk/hub/lead/run.rs`, `desk/hub/lead/mod.rs`, `hub/team/out.rs` (teach Pi the INBOX and Desk lines),
 `hub/turn_end.rs`, `hub/activity.rs`, `ui/desk/earlier.js`, `ui/desk/lead.js`, the skills Pi can read
 (`.agents/skills`), `ipc/loops.rs` and the loop UI.

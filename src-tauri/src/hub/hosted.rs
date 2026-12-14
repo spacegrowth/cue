@@ -104,6 +104,9 @@ impl Hub {
         // A project's Desk lead (desk/hub/lead/run.rs) gets the Desk's instructions instead: it only hands work out, so no crew.
         let kinds = crate::desk::one_way::kinds(&super::crew_log::project_shown_for(origin));
         let skill = match self.desk_skill(&origin.session_id) {
+            // A Pi lead's rules go with its messages (desk_summary); another Pi gets the lines Cue reads (#1683).
+            Some(_) if origin.harness == "pi" => return String::new(),
+            None if origin.harness == "pi" => [super::team::out::PI_SKILL.to_string(), crate::desk::one_way::ask_first(&kinds)].join("\n").trim_end().to_string(),
             Some(desk) => {
                 let rules = if with_plugin { desk.to_string() } else { crate::desk::lead_skills::whole() };
                 [rules, crate::desk::one_way::ask_first(&kinds)].join("\n").trim_end().to_string()
@@ -794,6 +797,14 @@ impl Hub {
                 return self.answer_hosted_when_given(sid, a.request_id, card, false, answer);
             }
         };
+        // A Pi's command your allowed commands run without asking (#1683, pi_allow.rs): answered, no card.
+        if kind == "permission" && self.pi_allowed(&origin, &tool_name, &tool_input) {
+            let allow = Given::Decision(Decision { behavior: "allow".into(), ..Default::default() });
+            if let Err(e) = self.ports.hosted.answer(&sid, &a.request_id, &allow) {
+                eprintln!("cue: couldn't answer hosted session {sid}: {e}");
+            }
+            return;
+        }
         let ask = NewAsk { kind: kind.into(), tool_name, tool_input, suggestions: a.suggestions, context: vec![], agent_id: a.agent_id };
         // Its card is already open: the one waiting answers it.
         let Some((card, answer)) = self.add_keyed_ask(origin, &a.request_id, ask) else { return };

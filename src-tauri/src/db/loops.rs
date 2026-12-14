@@ -180,6 +180,9 @@ pub struct More {
     /// and sits under Closed in the list until you open it again. 0: open. Nothing of it is deleted.
     #[serde(skip_serializing_if = "is_zero")]
     pub closed_ms: u64,
+    /// What a new session for it is (#1683): "pi", or "" Claude Code. A loop on a session already open runs on that.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub agent: String,
 }
 
 /// The limits every way of starting a loop begins with (New loop's form, "Make this a loop", a chat's loop card), in
@@ -191,7 +194,7 @@ pub const DEFAULT_SPEND_USD: f64 = 10.0;
 
 impl Default for More {
     fn default() -> Self {
-        More { name: String::new(), summary: String::new(), plan: vec![], done_when: String::new(), judge: false, time_min: DEFAULT_TIME_MIN, spend_usd: DEFAULT_SPEND_USD, scope: vec![], signoff: signoff_default(), schedule: None, mates: vec![], decide: "oneway".into(), cwd: String::new(), template: String::new(), sources: Default::default(), fired_ms: 0, seen_head: String::new(), alone: String::new(), asks: String::new(), report: false, checks: String::new(), watch_log: String::new(), watch_rules: String::new(), watch_at: 0, watch_ino: 0, desk: String::new(), closed_ms: 0 }
+        More { name: String::new(), summary: String::new(), plan: vec![], done_when: String::new(), judge: false, time_min: DEFAULT_TIME_MIN, spend_usd: DEFAULT_SPEND_USD, scope: vec![], signoff: signoff_default(), schedule: None, mates: vec![], decide: "oneway".into(), cwd: String::new(), template: String::new(), sources: Default::default(), fired_ms: 0, seen_head: String::new(), alone: String::new(), asks: String::new(), report: false, checks: String::new(), watch_log: String::new(), watch_rules: String::new(), watch_at: 0, watch_ino: 0, desk: String::new(), closed_ms: 0, agent: String::new() }
     }
 }
 

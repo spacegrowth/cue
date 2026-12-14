@@ -272,8 +272,8 @@ function deskLeadSession(d) {
   const s = sessionOf(l.sid);
   if (s) return s;
   const p = (state.parked || []).find((x) => x.session_id === l.sid);
-  if (p) return { session_id: l.sid, project: p.project, harness: p.harness || "claude", thread: p.thread || [] };
-  return d.closed ? { session_id: l.sid, project: deskWorkspace(d), harness: "claude", thread: deskClosedLog(l.sid) } : null;
+  if (p) return { session_id: l.sid, project: p.project, harness: p.harness || l.harness || "claude", thread: p.thread || [] };
+  return d.closed ? { session_id: l.sid, project: deskWorkspace(d), harness: l.harness || "claude", thread: deskClosedLog(l.sid) } : null;
 }
 
 // ---------- Close Desk (#1144) ----------

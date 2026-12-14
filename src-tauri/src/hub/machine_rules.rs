@@ -68,7 +68,7 @@ pub(crate) fn from_settings(files: &[Value]) -> Shared {
 
 /// The settings files on this Mac whose rules a session there runs with: yours, and the project's in `project` (its
 /// folder here) when there's one. Claude Code's own config folder (`CLAUDE_CONFIG_DIR`) when it's moved.
-fn files(project: Option<&Path>) -> Vec<PathBuf> {
+pub(super) fn files(project: Option<&Path>) -> Vec<PathBuf> {
     let home = std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".claude")));
     let mut out: Vec<PathBuf> = home.map(|h| h.join("settings.json")).into_iter().collect();
     if let Some(p) = project {

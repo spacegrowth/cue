@@ -65,10 +65,31 @@ pub(crate) fn skill_for(kinds: &[&str]) -> String {
     if ask.is_empty() { TEAM_SKILL.to_string() } else { format!("{TEAM_SKILL}\n{ask}") }
 }
 
-/// `args` (yours) with the team skill added (`skill`, skill_for's): Claude Code's only (Pi and Codex have no Agent
-/// tool).
+/// What a hosted Pi starts with appended to its prompt (#1683), in place of the team skill (Pi has no Agent tool): the
+/// lines Cue reads from any agent's reply, so a Pi holder or session sends them as a Claude one does.
+pub(crate) const PI_SKILL: &str = "# Working in Cue
+You run inside Cue, which shows the user your replies and asks.
+- When you make a judgment call the user didn't settle (one approach over another, skipping a should-fix, cutting scope, not testing something), write it in your reply on a line of its own: `DECIDED: what you chose — why`. Cue shows the user each one, and they can ask you to undo it. If your task asks you to write judgment calls another way (as `DECISION:` lines), write them only that way.
+- When the user asks you to send them a message (to tell them when something happens or is found), write a line of its own: `INBOX: a few words | the message`, and under it an `ATTACH: <path>` line for each file it should come with (a picture, a chart, any file). It lands in their Inbox in Cue. Never write one unasked.
+- The project's skills (its .claude/skills folder) are yours too: when a task fits one, read its SKILL.md and follow it.";
+
+/// Pi's skills from the project's `.claude/skills` (#1683): Pi reads `.pi/skills` and `.agents/skills` only. Relative,
+/// so it's the folder Pi starts in, on whichever machine; Pi only warns when it isn't there.
+const PI_SKILLS_DIR: &str = ".claude/skills";
+
+/// `args` (yours) with the team skill added (`skill`, skill_for's): Claude Code's (Codex has no Agent tool); a Pi's
+/// `skill` (PI_SKILL, "" for a Desk lead, whose rules come with its messages) as one more appended prompt, with the
+/// project's skills.
 pub(in crate::hub) fn with_skill(agent: crate::hosted::Agent, args: &[String], skill: &str) -> Vec<String> {
     let mut out = args.to_vec();
+    if agent == crate::hosted::Agent::Pi {
+        // Pi takes the option many times: yours stays as it is.
+        if !skill.is_empty() {
+            out.extend(["--append-system-prompt".to_string(), skill.to_string()]);
+        }
+        out.extend(["--skill".to_string(), PI_SKILLS_DIR.to_string()]);
+        return out;
+    }
     if agent != crate::hosted::Agent::Claude {
         return out;
     }
