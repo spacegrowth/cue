@@ -3,7 +3,8 @@
 // check… None of them shows in a chat: the chat is only the conversation, and every one of them is in the Desk's
 // Activity tab (desk/page.js deskActivity), and an item's on its own page. Lines meant for you stay (DK_FOR_YOU).
 
-/** The Desk's lines that stay in a chat: How to check, If you pick, For you to try, Not done;
+/** The Desk's lines that stay in a chat: How to check, For you to try, Not done (an IF PICKED line is md's one quiet
+ *  "N options to pick from" line in every chat, the lead's too, #1671);
  *  the band between Desks (TELL DESK, TELL DESKS, FINDING), your picks ("You picked B2 on #d5") and your words Cue passed on
  *  (chat/render.js) aren't the Desk's own either; nor a loop the lead drafted for you to start (its card's Start loop). */
 const DK_FOR_YOU = new Set(["check", "if-picked", "user-verify", "not-done", "tell-desk", "tell-desks", "finding", "picked", "yours", "loop"]);

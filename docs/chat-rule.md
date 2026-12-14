@@ -77,6 +77,8 @@ moved: its rounds come as nudges, and its answers are its work.
 
 Lines Cue shows in a place of its own are never drawn as text in any chat: PREVIEW (the item's preview), INBOX and
 ATTACH (the Inbox), and a loop's DECISION, FOUND and NOTE FOR NEXT TIME (its decisions, findings and notes).
+IF PICKED lines are one quiet "N options to pick from" line in every chat, the lead's too (#1671): the options and
+their Pick buttons are on the item's page, its Needs you card and the Inbox.
 
 ## What stays as it is
 

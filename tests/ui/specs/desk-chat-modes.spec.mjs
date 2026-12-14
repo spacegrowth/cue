@@ -1,6 +1,6 @@
 // A Desk chat has no switch (#685's Conversation only | Everything, taken out by #688 option D): the Desk's own lines
 // leave the chat, each run of them between your turns one count line opening Activity, where each is drawn with its
-// kind's sign. Lines meant for you (How to check, If you pick…) stay in the chat with their signs.
+// kind's sign. Lines meant for you (How to check…) stay in the chat with their signs; IF PICKED is one quiet line (#1671).
 import { test, expect, openDesk } from "./cue.mjs";
 
 const push = (page, sid, e) => page.evaluate(([sid, e]) => { sessionOf(sid).thread.push({ at_ms: Date.now(), ...e }); renderMain(); }, [sid, e]);

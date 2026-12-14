@@ -194,7 +194,7 @@ function md(text, { runIn = null, pathsOf = null, doc = false, lines = null, run
   const out = [];
   // Whose words these are and when (`at`: the message's time): what a Desk line's band reads its record by (#1172).
   const ctx = { sid: runIn, at };
-  const cueHook = cue && !doc && !lines ? cueLineHook(text, ctx) : null;
+  const cueHook = cue && !doc ? cueLineHook(text, ctx) : null;
   // Its folder for relative paths, its machine (another: no paths): the session it runs in, or (pathsOf) only
   // whose paths these are, with no Run on its commands (the mini window).
   const base = sessBase(runIn || pathsOf);
@@ -225,7 +225,9 @@ const MD_QUOTE = /^\s*>\s?/;
 function mdParaRuns(para, { lines, cueHook, inline, doc, ctx = null }) {
   const runs = [];
   for (const l of para.split("\n").filter((x) => x.trim())) {
-    const own = lines ? lines(l, inline, ctx) : cueHook ? cueHook(l) : "";
+    // A page's own lines take every line but IF PICKED: that one is the one quiet line in every chat (#833), the lead's
+    // too (#1671), never an option's words in a box.
+    const own = lines && !(cueHook && cueLineOf(l)?.word === "IF PICKED") ? lines(l, inline, ctx) : cueHook ? cueHook(l) : "";
     if (own === MD_DROP) continue;
     if (own) { if (runs.at(-1)?.kind === "own") runs.at(-1).lines.push(own); else runs.push({ kind: "own", lines: [own] }); continue; }
     // A joined line (mdJoinDeskLines) no hook took: its lines as they were written.
