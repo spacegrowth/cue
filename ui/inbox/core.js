@@ -2,17 +2,18 @@
 // question any session or the Desk lead waits on you for (#1561, inbox/questions.js), a permission from any session (a
 // Desk's too, #1523) or a loop step that can't be undone, and a message you asked a loop, a session or the Desk lead to
 // send you (the lead's ids start "desk:"). Summaries and messages are records Cue keeps (src-tauri: inbox_list,
-// inbox_mark, the "inbox" event); the asks are live: the same card the Board shows and the same decision a loop's page
+// inbox_mark, inbox_clear, inbox_restore, the "inbox" event), archived by you (Archive, Clear all) or by themselves
+// after three days, never a question still waiting on you, and brought back from the Archive with Restore (#1673); the asks are live: the same card the Board shows and the same decision a loop's page
 // shows, so answering in either place clears both. Drawn by inbox/view.js; clicks and the tab in inbox/clicks.js.
 
 /** The records, newest first (null until read): { id, kind: "loop" | "msg" | "ask", run_id, session_id, title, body,
- *  said, at_ms, read_ms, done_ms, attachments: [{ name, path, kind: "image" | "svg" | "html" | "file" | "missing",
+ *  said, at_ms, read_ms, done_ms (archived), auto_archived, restored_ms, attachments: [{ name, path, kind: "image" | "svg" | "html" | "file" | "missing",
  *  size }] }. Every change comes from Cue ("inbox"). */
 let inbList = null;
 /** The open row's key ("rec:<id>", "ask:<card id>", "dec:<run id>:<decision id>"), or null. */
 let inbSel = null;
-/** Earlier, unfolded or not; null until you fold it yourself: open while nothing is new. */
-let inbEarlier = null;
+/** The Archive open in the list (#1673): what you archived, or what archived itself after three days. */
+let inbArchiveOn = false;
 /** The row whose ⋯ menu is open (its key), or null. */
 let inbMore = null;
 /** The keys under New as last drawn: the one after a row that left is the one that opens. */
@@ -106,14 +107,16 @@ function inbAskRows() {
   }));
   return [...inbQRows(), ...perms, ...decs];
 }
-/** The Inbox's rows: New (the live asks and every record not done), and Earlier (the records done this week), each
- *  newest first. */
+/** The Inbox's rows: New (the live asks and every record not archived), and the Archive (the records archived, by you
+ *  or by themselves after three days; Cue hands over the newest few hundred), each newest first. */
 function inbRows() {
   inbSettleLeadAsks();
   const recs = (inbList || []).map(inbRecRow);
   const byAt = (a, b) => (b.at || 0) - (a.at || 0);
   return { fresh: [...inbAskRows(), ...recs.filter((x) => !x.rec.done_ms)].sort(byAt), earlier: recs.filter((x) => x.rec.done_ms).sort(byAt) };
 }
+/** The records Clear all archives: every one in the Inbox but a question still waiting on you (as Cue's inbox_clear). */
+const inbClearable = (fresh) => fresh.filter((x) => x.rec && x.kind !== "q");
 /** The number on the tab: the unread rows in the Inbox. Opening one takes it off the count at once; it stays in the
  *  list, plain, until it's done or answered. */
 const inbCount = () => inbRows().fresh.filter((x) => x.unread).length;
@@ -159,17 +162,35 @@ function inbSettle(fresh, earlier) {
   }
   inbOrder = keys;
 }
-/** Done on record `id`: it moves to Earlier, and the next row under New opens. */
+/** Archive on record `id`: it moves to the Archive, and the next row under New opens. */
 function inbDone(id) {
   const rec = (inbList || []).find((x) => x.id === id);
   if (!rec || rec.done_ms) return;
   const at = inbOrder.indexOf(`rec:${id}`);
   rec.done_ms = now();
   rec.read_ms ||= rec.done_ms;
-  invoke("inbox_mark", { id, read: true, done: true }).catch((e) => toast(`Couldn't mark it done: ${e}`));
+  invoke("inbox_mark", { id, read: true, done: true }).catch((e) => toast(`Couldn't archive it: ${e}`));
   const rest = inbOrder.filter((k) => k !== `rec:${id}`);
   inbOrder = rest;
-  // Done on the open one opens the next; from another row's menu, what's open stays.
+  // Archive on the open one opens the next; from another row's menu, what's open stays.
   if (inbSel === `rec:${id}`) inbPick(rest[Math.min(Math.max(at, 0), rest.length - 1)] || null);
+  renderMain();
+}
+/** Restore on archived record `id`: back in the Inbox (its three days start again), and still open where it was. */
+function inbRestore(id) {
+  const rec = (inbList || []).find((x) => x.id === id);
+  if (!rec || !rec.done_ms) return;
+  Object.assign(rec, { done_ms: null, auto_archived: false, restored_ms: now() });
+  invoke("inbox_restore", { id }).catch((e) => toast(`Couldn't restore it: ${e}`));
+  renderMain();
+}
+/** Clear all: every record in the Inbox archived at once, but a question still waiting on you; the asks stay too. */
+function inbClearAll() {
+  const recs = inbClearable(inbRows().fresh).map((x) => x.rec);
+  if (!recs.length) return;
+  const at = now();
+  for (const rec of recs) { rec.done_ms = at; rec.read_ms ||= at; }
+  if (recs.some((rec) => inbSel === `rec:${rec.id}`)) inbSel = null;
+  invoke("inbox_clear").catch((e) => toast(`Couldn't clear the Inbox: ${e}`));
   renderMain();
 }

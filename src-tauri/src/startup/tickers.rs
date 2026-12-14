@@ -125,6 +125,19 @@ pub(super) fn usage_file(hub: &Arc<Hub>) {
     });
 }
 
+/// The Inbox's messages left three days archive themselves (#1673): looked at every hour, so a quiet Inbox moves too.
+pub(super) fn inbox_sweep(hub: &Arc<Hub>) {
+    let h = hub.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut every = tokio::time::interval(std::time::Duration::from_secs(3600));
+        loop {
+            every.tick().await;
+            let h = h.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || h.inbox_sweep()).await;
+        }
+    });
+}
+
 /// A newer Cue: looked for a minute after launch, then every 6 hours; the window offers it.
 pub(super) fn updates(app: &tauri::AppHandle) {
     let handle = app.clone();

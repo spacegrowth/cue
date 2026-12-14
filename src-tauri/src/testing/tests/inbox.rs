@@ -38,7 +38,7 @@ fn a_run_that_ends_is_one_message_and_ending_again_brings_it_back_unread() {
     let m = &got[0];
     assert_eq!((m.id.as_str(), m.kind.as_str(), m.run_id.as_str(), m.session_id.as_str()), (id.as_str(), "loop", run.id.as_str(), run.session_id.as_str()));
     assert_eq!((m.title.as_str(), m.body.as_str(), m.read_ms, m.done_ms), ("Make the tests pass finished", "The check passes", None, None));
-    // Done: it stays, under Earlier.
+    // Archived: it stays, in the Archive.
     w.hub().inbox_mark(&id, false, true);
     let done = inbox(&w);
     assert!(done[0].read_ms.is_some() && done[0].done_ms.is_some(), "{done:?}");
@@ -285,7 +285,7 @@ fn a_finished_run_you_sent_fixes_to_and_then_stopped_leaves_its_message_done_not
     assert_eq!((r.status.as_str(), r.stop.as_str()), ("stopped", "you"));
     let got = inbox(&w);
     assert_eq!(got.len(), 1, "{got:?}");
-    assert!(got[0].id == id && got[0].read_ms.is_some() && got[0].done_ms.is_some(), "under Earlier now: {got:?}");
+    assert!(got[0].id == id && got[0].read_ms.is_some() && got[0].done_ms.is_some(), "archived now: {got:?}");
     // Set aside after that: still the one message, its Done time as it was.
     w.advance(60_000);
     w.hub().loop_act(&run.id, "aside", "").unwrap();

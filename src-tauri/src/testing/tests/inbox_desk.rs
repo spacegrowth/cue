@@ -96,7 +96,7 @@ fn a_desk_sessions_permission_waits_in_the_window_and_answering_it_answers_it_on
     let snap = w.snapshot();
     let card = snap.0["items"].as_array().unwrap().iter().find(|i| i["session_id"] == h.as_str() && i["kind"] == "permission").cloned().expect("its card");
     assert_eq!((card["status"].as_str(), card.get("desk").and_then(|d| d.as_bool()).unwrap_or(false)), (Some("pending"), false), "{card}");
-    // Answered with the same respond the Desk's Allow uses: gone from both, and kept under Earlier.
+    // Answered with the same respond the Desk's Allow uses: gone from both, and kept in the Archive.
     w.answer(card["id"].as_str().unwrap(), json!({"behavior": "allow"}));
     let snap = w.snapshot();
     assert!(!snap.0["items"].as_array().unwrap().iter().any(|i| i["id"] == card["id"] && i["status"] == "pending"));

@@ -14,12 +14,17 @@ addOn.clicks.push((t) => {
   if (unread) { inbUnread(unread.dataset.inbUnread); return true; }
   const read = on("[data-inb-read]");
   if (read) { inbRead(read.dataset.inbRead); return true; }
-  if (shut && !on("[data-inb-row], [data-inb-done], button, a, textarea")) { renderMain(); return true; }
+  if (shut && !on("[data-inb-row], [data-inb-done], [data-inb-restore], button, a, textarea")) { renderMain(); return true; }
   const row = on("[data-inb-row]");
   if (row) { inbPick(row.dataset.inbRow); renderMain(); return true; }
-  if (on("[data-inb-fold]")) { inbEarlier = !(inbEarlier ?? !inbOrder.length); renderMain(); return true; }
+  // The Archive opened from under the list, ‹ Inbox back (#1673); what's open in the reader stays.
+  const arch = on("[data-inb-archive]");
+  if (arch) { inbArchiveOn = arch.dataset.inbArchive === "1"; renderMain(); return true; }
+  if (on("[data-inb-clear]")) { inbClearAll(); return true; }
   const done = on("[data-inb-done]");
   if (done) { inbDone(done.dataset.inbDone); return true; }
+  const restore = on("[data-inb-restore]");
+  if (restore) { inbRestore(restore.dataset.inbRestore); return true; }
   const full = on("[data-inb-full]");
   if (full) { const [id, n] = full.dataset.inbFull.split(/:(?=\d+$)/); inbFull(id, +n); return true; }
   const file = on("[data-inb-file]");
@@ -40,7 +45,7 @@ addOn.clicks.push((t) => {
   const item = on("[data-inb-item]");
   if (item) { openInDesk(item.dataset.p, item.dataset.inbItem); return true; }
   // The reply box is the Loops view's (inbox/view.js inbBox): sent as it sends there. Your answer to the Desk lead's
-  // asking message puts it away under Earlier.
+  // asking message archives it.
   const send = on("[data-desk-send]");
   if (send) {
     const key = send.dataset.deskSend, rec = inbSel?.startsWith("rec:") && (inbList || []).find((x) => `rec:${x.id}` === inbSel);

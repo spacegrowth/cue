@@ -1,4 +1,5 @@
-// Cue UI inbox — the Inbox as drawn: its rows on the left (one list, unread in bold, and Earlier folded under it), the open one on the
+// Cue UI inbox — the Inbox as drawn: its rows on the left (one list, unread in bold, Clear all at its head and the Archive a
+// click away under it, #1673), the open one on the
 // right. A loop's summary with its run's facts, an ask with its buttons, a message with a box to reply. What it holds
 // and what you do to it: inbox/core.js.
 
@@ -9,14 +10,15 @@ const INB_MSG_IC = `${INB_SVG}<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2
 /** A row's icon: a lock for anything that asks, in the ask's colour while it still waits. */
 const inbIconHtml = (row) => `<span class="inb-ic${row.kind === "perm" || row.kind === "dec" || row.kind === "q" ? " ask" : ""}">${row.kind === "loop" ? INB_LOOP_IC : row.kind === "msg" ? INB_MSG_IC : row.kind === "q" ? INB_Q_IC : INB_ASK_IC}</span>`;
 
-/** Whether a row is still in the Inbox (not put away under Earlier): it can be marked unread or read there. */
+/** Whether a row is still in the Inbox (not archived): it can be marked unread or read there. */
 const inbInList = (row) => !row.rec?.done_ms;
 /** A row's ⋯ and its menu while open: Mark as unread or read, and Done for what Done puts away. */
 function inbMoreHtml(row) {
-  if (!inbInList(row)) return "";
   const open = inbMore === row.key;
   const markHtml = row.unread ? `<button role="menuitem" data-inb-read="${esc(row.key)}">Mark as read</button>` : `<button role="menuitem" data-inb-unread="${esc(row.key)}">Mark as unread</button>`;
-  const itemsHtml = `${markHtml}${row.rec ? `<button role="menuitem" data-inb-done="${esc(row.rec.id)}">Done</button>` : ""}`;
+  // An archived one: Restore brings it back into the Inbox.
+  const itemsHtml = !inbInList(row) ? `<button role="menuitem" data-inb-restore="${esc(row.rec.id)}">Restore</button>`
+    : `${markHtml}${row.rec ? `<button role="menuitem" data-inb-done="${esc(row.rec.id)}">Archive</button>` : ""}`;
   return `<span class="more-wrap inb-more"><button class="inb-mb" data-inb-more="${esc(row.key)}" aria-label="More" aria-haspopup="menu" aria-expanded="${open ? "true" : "false"}">⋯</button>${open ? `<div class="more-menu inb-menu" role="menu">${itemsHtml}</div>` : ""}</span>`;
 }
 /** A row of the list: bold with a dot while unread, plain once read. */
@@ -27,7 +29,7 @@ function inbRowHtml(row) {
     <span class="inb-t2">${esc(row.sub)}</span></span></button>${inbMoreHtml(row)}</div>`;
 }
 /** The reader's head: the row's icon and title, Mark as unread while it's in the Inbox, its buttons, and a line under it. */
-const inbHeadHtml = (row, btnsHtml, meta) => `<div class="inb-rh">${inbIconHtml(row)}<span class="inb-rt">${esc(row.title)}</span><span class="grow"></span>${inbInList(row) ? `<button class="btn" data-inb-unread="${esc(row.key)}">Mark as unread</button>` : ""}${btnsHtml}</div><div class="inb-meta inb-rm">${esc(meta.filter(Boolean).join(" · "))}</div>`;
+const inbHeadHtml = (row, btnsHtml, meta) => `<div class="inb-rh">${inbIconHtml(row)}<span class="inb-rt">${esc(row.title)}</span><span class="grow"></span>${inbInList(row) ? `<button class="btn" data-inb-unread="${esc(row.key)}">Mark as unread</button>` : ""}${btnsHtml}</div><div class="inb-meta inb-rm">${esc([...meta, inbArchivedWords(row.rec)].filter(Boolean).join(" · "))}</div>`;
 /** The reader's last line: what the button does, and the row that opens next. */
 function inbFootHtml(row, fresh, words) {
   const at = fresh.findIndex((x) => x.key === row.key), next = at < 0 ? null : fresh[at + 1] || (at > 0 ? fresh[at - 1] : null);
@@ -45,7 +47,10 @@ function inbBoxHtml(sid, placeholder) {
   if (s) return `<div class="foot inb-line">${chatBoxHtml}</div>`;
   return parkedOf(sid) || closedOf(sid) || lpvWaking.has(sid) ? lpvWakeBox(sid) : "";
 }
-const inbDoneHtml = (rec) => (rec.done_ms ? "" : `<button class="btn primary" data-inb-done="${esc(rec.id)}">Done</button>`);
+/** Archive on a record in the Inbox; Restore on one archived. */
+const inbDoneHtml = (rec) => (rec.done_ms ? `<button class="btn primary" data-inb-restore="${esc(rec.id)}">Restore</button>` : `<button class="btn primary" data-inb-done="${esc(rec.id)}">Archive</button>`);
+/** When a record was archived, for its reader's line: by you, or by itself after three days. */
+const inbArchivedWords = (rec) => (!rec?.done_ms ? "" : rec.auto_archived ? "archived by itself after 3 days" : `archived ${inbWhen(rec.done_ms)}`);
 /** Words as paragraphs, plain. */
 const inbTextHtml = (t) => String(t || "").split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p)}</p>`).join("");
 /** A round's last words as a list: one line each, its own bullets left off. */
@@ -73,7 +78,7 @@ function inbLoopHtml(row, fresh) {
       ${didHtml ? `<div class="inb-msg"><p class="inb-h">WHAT IT DID</p>${didHtml}</div>` : ""}
       ${own.length ? `<div><p class="inb-h">DECIDED ON ITS OWN · ${esc(String(own.length))}</p><div class="inb-decs">${own.map((d) => `<div class="inb-dec"><b>${esc(d.text)}</b>${d.why ? `<div class="inb-meta">${esc(d.why)}</div>` : ""}</div>`).join("")}</div></div>` : ""}`;
   }
-  return `${headHtml}<div class="inb-body">${bodyHtml}</div><div class="inb-rf">${inbBoxHtml(rec.session_id || r?.session_id, "Reply to this loop…")}${rec.done_ms ? "" : inbFootHtml(row, fresh, "Done moves it to Earlier and opens the next one")}</div>`;
+  return `${headHtml}<div class="inb-body">${bodyHtml}</div><div class="inb-rf">${inbBoxHtml(rec.session_id || r?.session_id, "Reply to this loop…")}${rec.done_ms ? "" : inbFootHtml(row, fresh, "Archive puts it away and opens the next one")}</div>`;
 }
 const INB_FILE_IC = `${INB_SVG}<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>`;
 /** The files a message came with: pictures and charts shown (click one for full size), the rest as a file to open
@@ -102,12 +107,12 @@ function inbMsgHtml(row, fresh) {
   const openHtml = lead && d ? `<button class="btn" data-inb-chat="${esc(rec.session_id)}">Open Desk chat</button>` : "";
   return `${inbHeadHtml(row, `${openHtml}${inbDoneHtml(rec)}`, [lead ? "Desk lead" : "Message", inbWhen(rec.at_ms), who])}
     <div class="inb-body"><div class="inb-meta inb-asked">${lead ? "From the Desk lead" : "You asked it to send this"}</div><div class="inb-msg">${inbTextHtml(rec.body)}</div>${inbFilesHtml(rec)}</div>
-    <div class="inb-rf">${lead ? "" : inbBoxHtml(rec.session_id, "Reply…")}${rec.done_ms ? "" : inbFootHtml(row, fresh, "Done moves it to Earlier and opens the next one")}</div>`;
+    <div class="inb-rf">${lead ? "" : inbBoxHtml(rec.session_id, "Reply…")}${rec.done_ms ? "" : inbFootHtml(row, fresh, "Archive puts it away and opens the next one")}</div>`;
 }
-/** An ask already answered, kept for the week: what it was and what you said. */
+/** An ask already answered, kept in the Archive: what it was and what you said. */
 function inbPastAskHtml(row) {
   const { rec } = row;
-  return `${inbHeadHtml(row, "", ["Permission", inbWhen(rec.at_ms), rec.said])}<div class="inb-body">${rec.said ? `<div class="inb-msg"><p class="inb-h">YOU SAID</p><p>${esc(rec.said)}</p></div>` : ""}${rec.body ? `<div class="inb-cmd lp-mono">${esc(rec.body)}</div>` : ""}</div><div class="inb-rf"></div>`;
+  return `${inbHeadHtml(row, inbDoneHtml(rec), ["Permission", inbWhen(rec.at_ms), rec.said])}<div class="inb-body">${rec.said ? `<div class="inb-msg"><p class="inb-h">YOU SAID</p><p>${esc(rec.said)}</p></div>` : ""}${rec.body ? `<div class="inb-cmd lp-mono">${esc(rec.body)}</div>` : ""}</div><div class="inb-rf"></div>`;
 }
 /** The ask's card: what it asks, the request itself, the buttons. */
 const inbAskCardHtml = (q, whatHtml, btnsHtml) => `<div class="inb-ask"><div class="inb-q">${esc(q)}</div>${whatHtml}<div class="inb-acts">${btnsHtml}</div></div>`;
@@ -137,25 +142,35 @@ function inbDecHtml(row, fresh) {
 /** Nothing new, and nothing open. */
 const inbEmptyHtml = () => `<div class="inb-empty"><div class="inb-e1">Nothing new</div><div class="inb-meta">Four things land here: a question a session or the Desk lead waits on you for, a permission a session waits on or a loop step that can't be undone, a summary when a loop ends, and a message you asked a loop, a session or the Desk lead to send you.</div><div class="inb-meta">Everything else stays where it is: the Board, the Desk, Loops.</div></div>`;
 
+/** The list's head: INBOX and its count with Clear all, or (the Archive open) ARCHIVE and its count with ‹ Inbox. */
+function inbListHeadHtml(fresh, earlier) {
+  if (inbArchiveOn) return `<div class="inb-sh"><div class="inb-sect">ARCHIVE · ${esc(String(earlier.length))}</div><button class="inb-sb" data-inb-archive="0">‹ Inbox</button></div>`;
+  const clearHtml = inbClearable(fresh).length ? `<button class="inb-sb" data-inb-clear="1">Clear all</button>` : "";
+  return `<div class="inb-sh"><div class="inb-sect">INBOX · ${esc(String(fresh.length))}</div>${clearHtml}</div>`;
+}
+
 /** The Inbox. */
 function inboxView() {
   const { fresh, earlier } = inbRows();
   inbSettle(fresh, earlier);
   const open = [...fresh, ...earlier].find((x) => x.key === inbSel) || null;
-  const unfolded = inbEarlier ?? !fresh.length;
   const unread = fresh.filter((x) => x.unread).length;
   // Nothing open with messages in the list: say so, and how many are unread; the four things that land here only when it's empty.
-  const pickHtml = `<div class="inb-empty"><div class="inb-e1">${unread ? `${esc(String(unread))} unread` : "Nothing unread"}</div><div class="inb-meta">Pick one on the left to read it. Done takes it out of the Inbox, to Earlier.</div></div>`;
-  const readerHtml = !open ? (fresh.length ? pickHtml : inbEmptyHtml())
+  const pickHtml = `<div class="inb-empty"><div class="inb-e1">${unread ? `${esc(String(unread))} unread` : "Nothing unread"}</div><div class="inb-meta">Pick one on the left to read it. Archive puts it away; one left three days archives itself, unless it's a question still waiting on you.</div></div>`;
+  const archHtml = `<div class="inb-empty"><div class="inb-e1">Archive</div><div class="inb-meta">What you archived, and what archived itself after three days. Pick one to read it; Restore brings it back into the Inbox.</div></div>`;
+  const readerHtml = !open ? (inbArchiveOn ? archHtml : fresh.length ? pickHtml : inbEmptyHtml())
     : open.kind === "q" ? inbQHtml(open, fresh)
     : open.kind === "perm" ? inbPermHtml(open, fresh)
     : open.kind === "dec" ? inbDecHtml(open, fresh)
     : open.kind === "loop" ? inbLoopHtml(open, fresh)
     : open.kind === "msg" ? inbMsgHtml(open, fresh)
     : inbPastAskHtml(open);
+  const rows = inbArchiveOn ? earlier : fresh;
+  const noneHtml = `<div class="inb-meta inb-none">${inbArchiveOn ? "Nothing archived." : "Nothing new."}</div>`;
+  const footHtml = !inbArchiveOn && earlier.length ? `<button class="inb-fold" data-inb-archive="1">Archive · ${esc(String(earlier.length))} ›</button>` : "";
   return `<div class="inb" data-inbox="1"><div class="inb-pane">
-    <div class="inb-list"><div class="inb-sect">INBOX · ${esc(String(fresh.length))}</div>${fresh.length ? fresh.map(inbRowHtml).join("") : `<div class="inb-meta inb-none">Nothing new.</div>`}
-      <span class="grow"></span>${earlier.length ? `<button class="inb-fold" data-inb-fold="1" aria-expanded="${unfolded ? "true" : "false"}">${unfolded ? "▾" : "▸"} EARLIER · ${esc(String(earlier.length))} this week</button>${unfolded ? `<div class="inb-earlier">${earlier.map(inbRowHtml).join("")}</div>` : ""}` : ""}</div>
+    <div class="inb-list" data-inb-list="${inbArchiveOn ? "archive" : "inbox"}">${inbListHeadHtml(fresh, earlier)}${rows.length ? rows.map(inbRowHtml).join("") : noneHtml}
+      <span class="grow"></span>${footHtml}</div>
     <div class="inb-rd" data-inb-open="${esc(open?.key || "")}">${readerHtml}</div>
   </div></div>`;
 }

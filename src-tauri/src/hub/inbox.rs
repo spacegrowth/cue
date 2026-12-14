@@ -18,12 +18,35 @@ pub(crate) const BODY_MAX: usize = 2000;
 const FILES_MAX: usize = 6;
 
 impl Hub {
-    /// The Inbox for the window, the newest first: what isn't Done, and what was marked Done within the last week.
+    /// The Inbox for the window, the newest first: what isn't archived, and the newest archived ones (db/inbox.rs).
+    /// Those left three days archive themselves first.
     pub(crate) fn inbox_list(&self) -> Vec<InboxMsg> {
         db::inbox_list(now_ms())
     }
 
-    /// Message `id` marked read (once), or Done (read too).
+    /// Those left three days in the Inbox archived by themselves (startup/tickers.rs, hourly), and the window told
+    /// when any moved.
+    pub(crate) fn inbox_sweep(&self) {
+        if !db::inbox_sweep(now_ms()).is_empty() {
+            self.inbox_changed();
+        }
+    }
+
+    /// Clear all: every message in the Inbox archived, but a question still waiting on you.
+    pub(crate) fn inbox_clear(&self) {
+        if db::inbox_clear(now_ms()) > 0 {
+            self.inbox_changed();
+        }
+    }
+
+    /// Message `id` brought back from the Archive into the Inbox.
+    pub(crate) fn inbox_restore(&self, id: &str) {
+        if db::inbox_restore(id, now_ms()) {
+            self.inbox_changed();
+        }
+    }
+
+    /// Message `id` marked read (once), or archived (read too).
     pub(crate) fn inbox_mark(&self, id: &str, read: bool, done: bool) {
         if db::inbox_mark(id, read, done, now_ms()) {
             self.inbox_changed();

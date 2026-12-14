@@ -1,6 +1,7 @@
 //! The Inbox's messages (the inbox table, hub/inbox.rs writes them): a loop's run that ended, a message a session
 //! was asked to send, a permission or one-way decision you answered. Each kept whole as JSON beside the columns a
-//! list needs; one you marked Done stays a week (under Earlier), then goes.
+//! list needs. One you archived (`done_ms`, the Inbox's Archive) is kept for good and can be restored; nothing is
+//! dropped. One left three days archives itself, unless it's a question still waiting on you (#1673).
 
 use super::with;
 use rusqlite::{params, OptionalExtension};
@@ -8,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 /// The Inbox's table, made with Cue's own when the database opens (schema.rs `set_up`).
 pub(super) const SCHEMA: &str = r#"
--- The Inbox's messages (see hub/inbox.rs): when each came, when you marked it Done (NULL: not yet), and the message
+-- The Inbox's messages (see hub/inbox.rs): when each came, when it was archived (NULL: not yet), and the message
 -- whole as JSON.
 CREATE TABLE IF NOT EXISTS inbox (
   id            TEXT PRIMARY KEY,
@@ -19,8 +20,10 @@ CREATE TABLE IF NOT EXISTS inbox (
 CREATE INDEX IF NOT EXISTS inbox_at ON inbox(at_ms);
 "#;
 
-/// How long a message you marked Done stays (under Earlier) before it's dropped.
-pub const INBOX_KEEP_MS: u64 = 7 * 24 * 3600 * 1000;
+/// How long a message stays in the Inbox before it archives itself (a question still waiting on you never does).
+pub const INBOX_ARCHIVE_MS: u64 = 3 * 24 * 3600 * 1000;
+/// The most archived messages the window is handed, the newest first: older ones stay kept, only not listed.
+pub const ARCHIVE_SHOWN: usize = 500;
 
 /// One message in the Inbox (the inbox table).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -38,9 +41,13 @@ pub struct InboxMsg {
     /// Your answer to an "ask" ("Allowed", "Denied", "Approved"…); "" otherwise.
     pub said: String,
     pub at_ms: u64,
-    /// When you read it, and when you marked it Done.
+    /// When you read it, and when it was archived (Archive, Clear all, or by itself after three days).
     pub read_ms: Option<u64>,
     pub done_ms: Option<u64>,
+    /// It archived itself after three days (not by your hand).
+    pub auto_archived: bool,
+    /// When you last brought it back from the Archive: its three days count from then.
+    pub restored_ms: Option<u64>,
     /// The files it came with (a message's `ATTACH:` lines), copied into Cue's own folder (`inbox_files_dir`) so they
     /// outlive the run. Empty for most.
     pub attachments: Vec<InboxFile>,
@@ -97,18 +104,17 @@ pub fn inbox_get(id: &str) -> Option<InboxMsg> {
     serde_json::from_str(&data).ok()
 }
 
-/// The Inbox at `now`, the newest first: every message not Done, and those marked Done within the last week. Older
-/// Done ones are dropped from the table here, and the files they came with from Cue's folder.
+/// The Inbox at `now`, the newest first: every message not archived, and the newest ARCHIVE_SHOWN archived ones.
+/// Nothing is dropped. Those left three days archive themselves first (`inbox_sweep`).
 pub fn inbox_list(now: u64) -> Vec<InboxMsg> {
-    let before = now.saturating_sub(INBOX_KEEP_MS) as i64;
+    inbox_sweep(now);
     with(|c| {
-        let mut old = c.prepare("SELECT id FROM inbox WHERE done_ms IS NOT NULL AND done_ms < ?1")?;
-        for id in old.query_map(params![before], |r| r.get::<_, String>(0))?.flatten() {
-            let _ = std::fs::remove_dir_all(inbox_files_dir(&id));
-        }
-        c.execute("DELETE FROM inbox WHERE done_ms IS NOT NULL AND done_ms < ?1", params![before])?;
-        let mut q = c.prepare("SELECT data FROM inbox ORDER BY at_ms DESC, id DESC")?;
-        let rows = q.query_map([], |r| r.get::<_, String>(0))?;
+        let mut q = c.prepare(
+            "SELECT data FROM (SELECT data, at_ms, id FROM inbox WHERE done_ms IS NULL
+               UNION ALL SELECT * FROM (SELECT data, at_ms, id FROM inbox WHERE done_ms IS NOT NULL ORDER BY at_ms DESC, id DESC LIMIT ?1))
+             ORDER BY at_ms DESC, id DESC",
+        )?;
+        let rows = q.query_map(params![ARCHIVE_SHOWN as i64], |r| r.get::<_, String>(0))?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
     })
     .unwrap_or_default()
@@ -117,9 +123,70 @@ pub fn inbox_list(now: u64) -> Vec<InboxMsg> {
     .collect()
 }
 
-/// Message `id` marked at `now`: `read` sets when you read it; `done` marks it Done, and read too. Each only once:
-/// one already read or Done keeps its time (its week under Earlier isn't started over). Neither: it's marked as
-/// unread again, while it isn't Done (Done is never cleared). Whether anything changed.
+/// A message that's a question still waiting on you: one from the Desk lead (`desk:` ids) that asks something (a line
+/// or sentence of it ends in "?"), not yet put away. The window puts it away once you answer the lead (inbox/questions.js
+/// `inbLeadAsks`, the same rule). It never archives itself, nor with Clear all.
+pub fn inbox_waits_on_you(m: &InboxMsg) -> bool {
+    let text = format!("{}\n{}", m.title, m.body);
+    let asks = text.match_indices('?').any(|(i, _)| text[i + 1..].chars().next().map_or(true, char::is_whitespace));
+    m.done_ms.is_none() && m.kind == "msg" && m.id.starts_with("desk:") && asks
+}
+
+/// Every message left in the Inbox three days (since it came, or since you restored it) archived by itself at `now`,
+/// but a question still waiting on you. The ids it moved.
+pub fn inbox_sweep(now: u64) -> Vec<String> {
+    let before = now.saturating_sub(INBOX_ARCHIVE_MS);
+    let old = with(|c| {
+        let mut q = c.prepare("SELECT data FROM inbox WHERE done_ms IS NULL AND at_ms < ?1")?;
+        let rows = q.query_map(params![before as i64], |r| r.get::<_, String>(0))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+    })
+    .unwrap_or_default();
+    let due = |m: &InboxMsg| m.done_ms.is_none() && m.restored_ms.unwrap_or(m.at_ms).max(m.at_ms) < before && !inbox_waits_on_you(m);
+    let ids: Vec<String> = old.iter().filter_map(|d| serde_json::from_str::<InboxMsg>(d).ok()).filter(|m| due(m)).map(|m| m.id).collect();
+    ids.into_iter()
+        .filter(|id| {
+            inbox_change(id, |was| {
+                let mut m = was.filter(|m| due(m))?;
+                (m.done_ms, m.auto_archived) = (Some(now), true);
+                Some(m)
+            })
+        })
+        .collect()
+}
+
+/// Every message in the Inbox archived at `now` (Clear all), but a question still waiting on you. How many moved.
+pub fn inbox_clear(now: u64) -> usize {
+    let ids = with(|c| {
+        let mut q = c.prepare("SELECT id FROM inbox WHERE done_ms IS NULL")?;
+        let rows = q.query_map([], |r| r.get::<_, String>(0))?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+    })
+    .unwrap_or_default();
+    let clear = |id: &String| {
+        inbox_change(id, |was| {
+            let mut m = was.filter(|m| m.done_ms.is_none() && !inbox_waits_on_you(m))?;
+            m.done_ms = Some(now);
+            m.read_ms.get_or_insert(now);
+            Some(m)
+        })
+    };
+    ids.iter().filter(|id| clear(id)).count()
+}
+
+/// Message `id` brought back from the Archive at `now`: in the Inbox again, read as it was, its three days counted
+/// from now. Whether it was archived.
+pub fn inbox_restore(id: &str, now: u64) -> bool {
+    inbox_change(id, |was| {
+        let mut m = was.filter(|m| m.done_ms.is_some())?;
+        (m.done_ms, m.auto_archived, m.restored_ms) = (None, false, Some(now));
+        Some(m)
+    })
+}
+
+/// Message `id` marked at `now`: `read` sets when you read it; `done` archives it, and reads it too. Each only once:
+/// one already read or archived keeps its time. Neither: it's marked as unread again, while it isn't archived (only
+/// `inbox_restore` brings one back). Whether anything changed.
 pub fn inbox_mark(id: &str, read: bool, done: bool, now: u64) -> bool {
     inbox_change(id, |was| {
         let mut m = was?;
@@ -127,7 +194,7 @@ pub fn inbox_mark(id: &str, read: bool, done: bool, now: u64) -> bool {
         if read || done {
             m.read_ms.get_or_insert(now);
         } else if m.done_ms.is_none() {
-            // Marked as unread: only while it's still in the Inbox (one put away stays read).
+            // Marked as unread: only while it's still in the Inbox (one archived stays read).
             m.read_ms = None;
         }
         if done {
@@ -164,42 +231,102 @@ mod tests {
     }
 
     #[test]
-    fn messages_list_newest_first_and_a_done_one_goes_after_a_week() {
+    fn messages_list_newest_first_and_an_archived_one_is_kept() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = home("list");
         let day = 24 * 3600 * 1000;
         let now = 100 * day;
-        assert!(inbox_put(&msg("a", now - 3 * day)) && inbox_put(&msg("b", now - 2 * day)) && inbox_put(&msg("c", now - 30 * day)));
-        assert_eq!(inbox_list(now).iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["b", "a", "c"], "an old one not done stays");
-        // Read once: a second read keeps the first time. Done marks it read too.
+        assert!(inbox_put(&msg("a", now - day)) && inbox_put(&msg("b", now - 2 * day + 1)) && inbox_put(&msg("c", now - 2 * day)));
+        assert_eq!(inbox_list(now).iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+        // Read once: a second read keeps the first time. Done (Archive) marks it read too.
         assert!(inbox_mark("a", true, false, now - day));
         assert!(!inbox_mark("a", true, false, now), "nothing changed");
         // Marked as unread, then read again: one still in the Inbox goes back and forth.
         assert!(inbox_mark("a", false, false, now) && inbox_get("a").unwrap().read_ms.is_none());
         assert!(!inbox_mark("a", false, false, now), "unread already");
         assert!(inbox_mark("a", true, false, now - day));
-        assert!(inbox_mark("b", false, true, now - 8 * day));
-        assert!(inbox_mark("c", false, true, now - 6 * day));
-        // Done again: its week isn't started over. And nothing is cleared by a false.
-        assert!(!inbox_mark("c", true, true, now) && !inbox_mark("c", false, false, now));
+        assert!(inbox_mark("b", false, true, now - day));
+        // Archived again: its time isn't started over. And nothing is cleared by a false.
+        assert!(!inbox_mark("b", true, true, now) && !inbox_mark("b", false, false, now));
         assert!(!inbox_mark("gone", true, true, now));
-        let kept = inbox_list(now);
-        assert_eq!(kept.iter().map(|m| (m.id.as_str(), m.read_ms, m.done_ms)).collect::<Vec<_>>(), [("a", Some(now - day), None), ("c", Some(now - 6 * day), Some(now - 6 * day))]);
-        assert_eq!(inbox_get("b"), None, "done over a week ago: dropped from the table");
+        // A year on, it's still kept (the rest archived themselves meanwhile).
+        let later = now + 365 * day;
+        let kept = inbox_list(later);
+        assert_eq!(kept.iter().map(|m| (m.id.as_str(), m.done_ms)).collect::<Vec<_>>(), [("a", Some(later)), ("b", Some(now - day)), ("c", Some(later))]);
+        assert!(!kept[1].auto_archived && kept[0].auto_archived);
         // The same id again takes its place.
-        assert!(inbox_put(&InboxMsg { title: "Build is red".into(), ..msg("a", now) }));
-        assert_eq!(inbox_list(now).iter().map(|m| (m.id.as_str(), m.title.as_str(), m.read_ms)).collect::<Vec<_>>()[0], ("a", "Build is red", None));
+        assert!(inbox_put(&InboxMsg { title: "Build is red".into(), ..msg("a", later) }));
+        assert_eq!(inbox_list(later).iter().map(|m| (m.id.as_str(), m.title.as_str(), m.read_ms)).collect::<Vec<_>>()[0], ("a", "Build is red", None));
         leave(&dir);
     }
 
     #[test]
-    fn a_message_kept_before_files_reads_with_none_and_a_dropped_ones_files_go_with_it() {
+    fn three_days_on_a_message_archives_itself_but_a_question_waiting_on_you_stays() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = home("sweep");
+        let day = 24 * 3600 * 1000;
+        let now = 100 * day;
+        let lead = |id: &str, title: &str, body: &str| InboxMsg { id: id.into(), kind: "msg".into(), title: title.into(), body: body.into(), at_ms: now - 4 * day, ..Default::default() };
+        assert!(inbox_put(&msg("fresh", now - 2 * day)) && inbox_put(&msg("old", now - 4 * day)));
+        assert!(inbox_put(&lead("desk:p:1:0", "Release 0.2?", "")) && inbox_put(&lead("desk:p:2:0", "Release ready", "Ship it now? Or wait for #12.")));
+        assert!(inbox_put(&lead("desk:p:3:0", "Release shipped", "What changed: see notes.md?x=1")));
+        assert!(inbox_put(&lead("msg:s1:4:0", "Can I go on?", "")), "a session's question is a message: it archives");
+        let moved = inbox_sweep(now);
+        assert_eq!(moved.iter().map(String::as_str).collect::<std::collections::BTreeSet<_>>(), ["desk:p:3:0", "msg:s1:4:0", "old"].into());
+        let open: Vec<_> = inbox_list(now).into_iter().filter(|m| m.done_ms.is_none()).map(|m| m.id).collect();
+        assert_eq!(open, ["fresh", "desk:p:2:0", "desk:p:1:0"]);
+        assert!(inbox_get("old").unwrap().auto_archived && inbox_get("old").unwrap().read_ms.is_none(), "archived, not read");
+        assert!(inbox_sweep(now).is_empty(), "once");
+        // Restored: in the Inbox again for three days from now, then it goes again.
+        assert!(inbox_restore("old", now) && !inbox_restore("old", now) && !inbox_restore("fresh", now));
+        let back = inbox_get("old").unwrap();
+        assert_eq!((back.done_ms, back.auto_archived, back.restored_ms), (None, false, Some(now)));
+        assert!(!inbox_sweep(now + 2 * day).contains(&"old".to_string()), "restored two days ago: stays");
+        assert!(inbox_sweep(now + 4 * day).contains(&"old".to_string()));
+        // The question answered (the window archives it): archived like any other, and restorable.
+        assert!(inbox_mark("desk:p:1:0", true, true, now) && inbox_restore("desk:p:1:0", now));
+        leave(&dir);
+    }
+
+    #[test]
+    fn clear_all_archives_the_inbox_but_a_question_waiting_on_you() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = home("clear");
+        assert!(inbox_put(&msg("a", 5)) && inbox_put(&msg("b", 6)));
+        assert!(inbox_put(&InboxMsg { id: "desk:p:1:0".into(), kind: "msg".into(), title: "Which one, B or C?".into(), at_ms: 7, ..Default::default() }));
+        assert!(inbox_mark("b", false, true, 6));
+        assert_eq!(inbox_clear(10), 1, "only a: b was archived already, the question stays");
+        let a = inbox_get("a").unwrap();
+        assert_eq!((a.done_ms, a.read_ms, a.auto_archived), (Some(10), Some(10), false));
+        assert_eq!(inbox_get("b").unwrap().done_ms, Some(6));
+        assert_eq!(inbox_get("desk:p:1:0").unwrap().done_ms, None);
+        assert_eq!(inbox_clear(11), 0);
+        leave(&dir);
+    }
+
+    #[test]
+    fn the_window_is_handed_the_newest_archived_ones_and_the_rest_stay_kept() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = home("shown");
+        for n in 0..ARCHIVE_SHOWN + 3 {
+            assert!(inbox_put(&InboxMsg { done_ms: Some(1), ..msg(&format!("d{n:04}"), 10 + n as u64) }));
+        }
+        assert!(inbox_put(&msg("new", 1)));
+        let got = inbox_list(100);
+        assert_eq!(got.len(), ARCHIVE_SHOWN + 1);
+        assert!(got.iter().any(|m| m.id == "new") && !got.iter().any(|m| m.id == "d0000"));
+        assert!(inbox_get("d0000").is_some(), "kept, only not listed");
+        leave(&dir);
+    }
+
+    #[test]
+    fn a_message_kept_before_files_reads_with_none_and_an_archived_ones_files_stay() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = home("files");
         let day = 24 * 3600 * 1000;
-        // As #1513 wrote it: no attachments field.
+        // As #1513 wrote it: no attachments field (nor #1673's archive fields).
         let old: InboxMsg = serde_json::from_str(r#"{"id":"o","kind":"msg","title":"Old","at_ms":1}"#).unwrap();
-        assert!(old.attachments.is_empty());
+        assert!(old.attachments.is_empty() && !old.auto_archived && old.restored_ms.is_none());
         let files = inbox_files_dir("msg:s1:5:0");
         assert!(files.starts_with(dir.join("inbox")) && !files.file_name().unwrap().to_string_lossy().contains(':'), "{files:?}");
         std::fs::create_dir_all(&files).unwrap();
@@ -208,10 +335,8 @@ mod tests {
         assert!(inbox_put(&InboxMsg { attachments: vec![file.clone()], ..msg("msg:s1:5:0", 10 * day) }));
         assert_eq!(inbox_get("msg:s1:5:0").unwrap().attachments, vec![file]);
         assert!(inbox_mark("msg:s1:5:0", false, true, 10 * day));
-        inbox_list(12 * day);
-        assert!(files.exists(), "Done two days ago: kept");
-        inbox_list(18 * day);
-        assert!(inbox_get("msg:s1:5:0").is_none() && !files.exists(), "dropped, and its files too");
+        inbox_list(400 * day);
+        assert!(inbox_get("msg:s1:5:0").is_some() && files.exists(), "archived long ago: kept, and its files too");
         leave(&dir);
     }
 

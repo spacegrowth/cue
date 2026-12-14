@@ -54,7 +54,7 @@ function inbLeadAnswered(rec) {
   const thread = sessionOf(rec.session_id)?.thread || [];
   return thread.some((e) => e.role === "you" && !e.decision && (e.at_ms || 0) > (rec.at_ms || 0) && !(typeof cueSaid === "function" && cueSaid(e.text)));
 }
-/** The lead's asking messages you've answered anywhere (here, its Desk chat, the phone): put away under Earlier. */
+/** The lead's asking messages you've answered anywhere (here, its Desk chat, the phone): archived. */
 function inbSettleLeadAsks() {
   for (const rec of inbList || []) {
     if (rec.done_ms || rec.kind !== "msg" || !inbLeadAsks(rec) || !inbLeadAnswered(rec)) continue;
@@ -107,7 +107,7 @@ function inbQSaidHtml(row, fresh) {
     <div class="inb-rf">${inbFootHtml(row, fresh, "Answering opens the next one")}</div>`;
 }
 /** A message from the Desk lead that asks you something: its words as a card's question, a box that answers the lead
- *  in its Desk chat. Done puts it away unanswered. */
+ *  in its Desk chat. Archive puts it away unanswered; it never archives itself while it waits. */
 function inbQLeadHtml(row, fresh) {
   const { rec } = row, d = deskForSession(rec.session_id);
   const openHtml = d ? `<button class="btn" data-inb-chat="${esc(rec.session_id)}">Open Desk chat</button>` : "";
@@ -115,7 +115,7 @@ function inbQLeadHtml(row, fresh) {
   const answerHtml = d ? inbQBoxHtml({ project: d.project }, "Your answer…") : "";
   return `${headHtml}<div class="inb-body"><div class="inb-meta inb-asked">The Desk lead asks you</div>
     <div class="inb-ask inb-qa" data-inb-q="rec:${esc(rec.id)}"><div class="qc"><div class="qc-sec" role="group"><div class="qtext">${inbTextHtml(rec.body || rec.title)}</div></div></div>${answerHtml}</div>${inbFilesHtml(rec)}</div>
-    <div class="inb-rf">${inbFootHtml(row, fresh, "Answering moves it to Earlier and opens the next one")}</div>`;
+    <div class="inb-rf">${inbFootHtml(row, fresh, "Answering archives it and opens the next one")}</div>`;
 }
 /** A question row, opened. */
 const inbQHtml = (row, fresh) => (row.it ? inbQCardHtml(row, fresh) : row.pick ? inbQPickHtml(row, fresh) : row.said ? inbQSaidHtml(row, fresh) : inbQLeadHtml(row, fresh));

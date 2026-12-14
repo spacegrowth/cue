@@ -1,6 +1,9 @@
 // Fakes for the Inbox's records (inbox_list, inbox_mark, the "inbox" event): kept in the page. ?inbox=1 starts with a
 // loop's summary (its run is "inb-run": a spec sends that run with "loop-runs"), a message asked for, and an ask
 // answered yesterday. ?inbox=files: one message a loop sent with files (two pictures, a page, a file, one missing).
+// ?inbox=old (#1673): a message from yesterday, one from four days ago, and a question from the Desk lead four days
+// old, still waiting on you. As the real one, inbox_list archives what was left three days (a question waiting on you
+// never), Clear all archives the rest but such a question, and Restore brings one back.
 CueBridge.area("inbox", (w) => {
   const rec = (r) => ({ run_id: "", session_id: "", title: "", body: "", said: "", read_ms: null, done_ms: null, ...r });
   const list = w.q.get("inbox") === "1" ? [
@@ -15,10 +18,34 @@ CueBridge.area("inbox", (w) => {
       { name: "raw.csv", path: "/cue/inbox/f1/3-raw.csv", kind: "file", size: 1830000 },
       { name: "trace.json", path: "", kind: "missing", size: 0 },
     ] }),
+  ] : w.q.get("inbox") === "old" ? [
+    rec({ id: "o1", kind: "msg", session_id: "s-charts", title: "Charts redone", body: "Both start at zero now.", at_ms: w.now() - 26 * 3600000 }),
+    rec({ id: "o2", kind: "msg", session_id: "s-sweep", title: "Sweep found nothing", body: "All 312 tests pass.", at_ms: w.now() - 4 * 86400000 }),
+    rec({ id: "desk:cue:9:0", kind: "msg", session_id: "s-lead", title: "Release 0.2 now?", body: "Everything on the list has landed.", at_ms: w.now() - 4 * 86400000 - 60000 }),
   ] : [];
   const sorted = () => [...list].sort((a, b) => b.at_ms - a.at_ms);
+  // A question from the Desk lead not yet answered (db/inbox.rs inbox_waits_on_you).
+  const waits = (r) => !r.done_ms && r.kind === "msg" && r.id.startsWith("desk:") && /\?(?=\s|$)/.test(`${r.title}\n${r.body}`);
+  const sweep = () => {
+    for (const r of list) {
+      if (!r.done_ms && Math.max(r.at_ms, r.restored_ms || 0) < w.now() - 3 * 86400000 && !waits(r)) Object.assign(r, { done_ms: w.now(), auto_archived: true });
+    }
+  };
   return {
-    inbox_list: () => sorted(),
+    inbox_list: () => { sweep(); return sorted(); },
+    inbox_clear: () => {
+      const at = w.now();
+      for (const r of list.filter((x) => !x.done_ms && !waits(x))) Object.assign(r, { done_ms: at, read_ms: r.read_ms || at });
+      w.emit("inbox", sorted());
+      return null;
+    },
+    inbox_restore: ({ id }) => {
+      const r = list.find((x) => x.id === id && x.done_ms);
+      if (!r) return null;
+      Object.assign(r, { done_ms: null, auto_archived: false, restored_ms: w.now() });
+      w.emit("inbox", sorted());
+      return null;
+    },
     inbox_mark: ({ id, read, done }) => {
       // As the real one: each set once (Done reads it too), neither marks it unread again while it isn't Done, one
       // that's gone changes nothing, and the list is sent only when something changed.

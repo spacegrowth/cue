@@ -78,7 +78,7 @@ impl Hub {
     }
 
     /// You wrote to Desk `desk`'s lead in its chat: its high-risk calls in your Inbox are read, and its messages that
-    /// asked you something are answered (read and put under Earlier), on every device.
+    /// asked you something are answered (read and archived), on every device.
     pub(crate) fn desk_inbox_replied(&self, desk: &str) {
         let from = format!("desk:{desk}:");
         for m in self.inbox_list().into_iter().filter(|m| m.kind == "msg" && m.id.starts_with(&from) && m.done_ms.is_none()) {

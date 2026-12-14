@@ -319,7 +319,7 @@ impl Hub {
                     st.sessions.note_decision(&sid, outcome, crate::config::context_keep());
                 }
             }
-            // A permission answered (a Desk session's too, #1523): the Inbox keeps it under Earlier (inbox.rs).
+            // A permission answered (a Desk session's too, #1523): the Inbox keeps it in its Archive (inbox.rs).
             inbox = (status == "answered").then(|| super::inbox::permission_answered(&it, outcome)).flatten();
             Some(filed(st, it, status, outcome))
         });

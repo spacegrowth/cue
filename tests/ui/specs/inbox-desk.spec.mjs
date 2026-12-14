@@ -53,7 +53,7 @@ test("a message from the Desk lead says so, and opens the Desk chat instead of a
   await row.click();
   await expect(reader(page).locator(".inb-asked")).toHaveText("From the Desk lead");
   await expect(reader(page).locator(".inb-rm")).toContainText("Desk lead");
-  await expect(reader(page).locator(".inb-rh .btn")).toHaveText(["Mark as unread", "Open Desk chat", "Done"]);
+  await expect(reader(page).locator(".inb-rh .btn")).toHaveText(["Mark as unread", "Open Desk chat", "Archive"]);
   await expect(reader(page).locator(".inb-rf textarea")).toHaveCount(0);
   await reader(page).locator("[data-inb-chat]").click();
   await expect.poll(() => page.evaluate(() => view)).toBe("desk");
