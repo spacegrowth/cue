@@ -165,9 +165,12 @@ pub(super) fn lead_of(w: &World, project: &str) -> String {
 
 /// A route back to its holder while it only waits for an install that hasn't started (#1420): back to work, off its
 /// install till its next DONE, never a note that leaves it waiting. With no why, it's refused (#338).
+/// On a clock that moves only when the test moves it: its holder's crew review, queued behind its DONE turn, goes 1.5s
+/// after it (turn_end.rs `drain_reviews`); on the wall's clock a slow run reached that between the route and its check,
+/// and the review, not the route, was the last thing its holder was sent (#1691).
 #[test]
 fn a_route_back_of_an_item_waiting_to_install_puts_it_to_work_and_one_with_no_why_is_refused() {
-    let w = World::new();
+    let w = World::at(crate::clock::now_ms());
     let (_fake, _dir, project, id) = done_in_cue(&w);
     let (h, d) = (holder(&w, &project), lead_of(&w, &project));
     ends(&w, &d, &format!("ROUTE: #{id} -> cue-teams"));
