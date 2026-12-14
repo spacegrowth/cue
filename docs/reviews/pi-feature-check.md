@@ -1,0 +1,166 @@
+# Pi feature check (#1677)
+
+Asked: "can we make sure all features on cue work on pi" and "if not file tickets to desk and fix comprehensively, can
+only use chatgpt as claude doesnt allow".
+
+How it was checked (2026-12-14, Pi 0.87.1):
+- The code: `pi/cue.ts`, the hosted Pi driver (`hosted/pi.rs`, `hosted/launch.rs`) and every place Cue branches on
+  `harness` (84 Rust files and the window).
+- Cue's own Pi tests: `cargo test --lib -- pi` ran 246 tests, all passing. They run on a private Cue that drives a
+  stand-in Pi.
+- A real Pi run with Cue's extension, pointed at a stand-in Cue socket (never the live Cue), once as a terminal Pi
+  and once with Cue's hosted flag set. **It couldn't use a ChatGPT model**: Pi on this Mac has no OpenAI or ChatGPT
+  sign-in (`pi auth check --provider openai-codex` says not ready). The run used DeepSeek. Nothing in Cue's Pi path
+  depends on which model Pi runs, so the results carry over. One exception: see "Default model" below.
+
+Two kinds of Pi session:
+- **Terminal Pi**: you start `pi` yourself, and Cue's extension (`~/.pi/agent/extensions/cue.ts`) talks to Cue.
+- **Hosted Pi**: Cue starts Pi in RPC mode (+ New → Pi), on this Mac or on a machine.
+
+## The cause behind most gaps
+
+**Cue never knows where a Pi session's conversation file is.** The session's `transcript_path` is always empty:
+- `pi/cue.ts` doesn't send it.
+- `hosted/pi.rs` doesn't implement `transcript()` (only Codex does, `codex.rs:391`).
+- `hub/starting.rs:122` fills it for Claude only.
+
+Only the chat pane finds Pi's file, through `hub/log_paths.rs:11` (`pi_log`). Everything else that reads a session's
+log gets nothing for Pi:
+- the Desk's "whose edits are these" (theirs)
+- committing only the holder's own lines
+- the Diff "edits" scope
+- Delete's file clean-up
+- stuck and "wrote just now" checks
+- the interrupted card
+- the context and cache warnings
+- the reply lines in earlier messages of a hosted Pi's turn
+
+Fixing this first (item A below) fixes or unblocks about a third of the list.
+
+## Feature by feature
+
+✅ works · ◐ half works · ✖ doesn't work · — doesn't apply to Pi
+
+### Chat and sending
+| Feature | Pi | What breaks |
+|---|---|---|
+| Chat: replies, tool steps, edit diffs | ✅ | Grep, find and other tool results show as plain text (`logs/steps/pi.rs:47`). |
+| Chat: images you sent | ◐ | Not shown when the chat is rebuilt from Pi's file (`logs/steps/pi.rs:16`, text blocks only). |
+| Load earlier from its transcript | ◐ | The button is Claude-only (`ui/chat/thread.js:114`). Older steps still load. |
+| Hosted Pi on another machine: chat history | ✖ | Its log isn't mirrored to this Mac (`hub/starting.rs:241`, Claude only), so there's no history or steps. |
+| Send a message | ✅ | Tested for real. Terminal Pi: through the extension. Hosted: RPC prompt. |
+| Send now (steer) | ✅ | Terminal: `deliverAs: "steer"`. Hosted: stop and send, like Claude. |
+| Queued messages | ◐ | Terminal Pi: a message sent while busy isn't kept in Cue (`hub/send.rs:470`), so it can't be edited or taken back, and Cue can't tell when it was taken (`logs/transcript/queue.rs:70`, Claude only). |
+| Stop | ✅ | |
+| Images / uploads | ◐ | Terminal: sent as images ✅. Hosted: sent as file paths in the text (`hosted/pi.rs:138`, text-only prompt), so the model sees them only if it opens the file. |
+| "/" menu | ◐ | Terminal ✅ (the extension lists its commands). Hosted: lists Pi built-ins like /model, /compact and /name that are refused when sent (`commands.rs:291` vs `hub/terminal_only.rs:52`). |
+| `/btw` side question | ✖ | Claude only (`btw.rs:38`, `ui/chat/compose.js:239`). |
+| Voice (talk, read aloud) | ✅ | The "answer briefly" line shows in Pi's message bubble. Claude gets it through a hook instead (`voice/talk.rs:95`). |
+| Inbox (`INBOX:` lines) | ◐ | Cue reads the lines from any agent, but only hosted Claude is taught the format (`hub/team/out.rs:70`). Hosted Pi: only the last message of a turn is read. |
+| Previews (`PREVIEW:`) | ✅ | Taught in the item brief, the same for every agent (not run). |
+| Notifications, notch, blink | ✅ | No Claude-only check (not run). |
+| Activity line ("Running: …") | ✅ | Tested for real. No stuck detection for Pi (`hub/activity.rs:169`). |
+
+### Permissions and asks
+| Feature | Pi | What breaks |
+|---|---|---|
+| Permission asks | ◐ | Tested for real. The default gate asks only for dangerous bash; edits never ask unless Settings → Pi gate is "all". There's no "Always allow" (`hosted/pi.rs:208`). |
+| Permission modes at + New | ◐ | Only Ask and Skip all. No Auto, Accept edits or Plan (`terminal/focus/lines.rs:27`). Skip is lost when the session wakes again (`hub/hosted.rs:410`). |
+| Questions (ask_user) | ◐ | Tested for real. Single choice only, and only the first answer is read (`pi/cue.ts:451`). |
+| Ask me before (push, release, delete) | ◐ | Tested for real. Only bash commands that match a word list reach Cue (`pi/cue.ts:203`). Pi's write and edit tools are never held. |
+| Hosted Pi on this Mac without "Connect" | ✖ | It runs with **no gate, no ask_user and no Ask me before**. Cue loads the extension with `-e` only on machines (`hosted/launch.rs:220` vs `:145`). |
+| Pi started from inside a Cue-run session | ✖ | Found in the live run. Every hosted session's shell has `CUE_HOSTED=1`, and a Pi started there inherits it. It then calls itself hosted, sends no start or finish events, and sends its asks to a dialog that doesn't exist, so they're denied. This hits any Pi started by a tool from inside a hosted Claude session. |
+| A one-shot Pi (`pi -p`) after a permission ask | ✖ | Found in the live run. The extension leaves a 10-minute timer running (`pi/cue.ts:417`), so Pi stays running up to 10 minutes after it said "ended". |
+
+### Session life
+| Feature | Pi | What breaks |
+|---|---|---|
+| + New → Pi | ◐ | No Model row (`ui/sessions.js:248`), so Pi uses its own default. **On this Mac that default is a Claude model** (`~/.pi/agent/settings.json`), which isn't allowed. The name typed at + New isn't passed to Pi (`hub/starting.rs:144`). |
+| Default model / ChatGPT | ✖ | Nothing in Cue picks a ChatGPT model for Pi, and there's no ChatGPT sign-in check. A Pi with no signed-in provider fails on its first message. |
+| Model switch mid-session | ✖ | Hosted: /model is refused. Pi's RPC has `set_model`, but Cue doesn't use it. Desk model pick is Claude only (`desk/model_pick.rs:149`). |
+| Rename from Cue | ◐ | Works on this Mac. Fails for a hosted Pi on a machine ("isn't connected": it can't reach Cue's socket). A /name typed in Pi isn't picked up (`sessions/names.rs:61`). |
+| Park, resume, restart | ✅ | |
+| Fork | ✖ | Claude only (`ipc/sessions.rs:273`). Pi's RPC has `fork`. |
+| Move to terminal | ✅ | |
+| Move into Cue (terminal → hosted) | ✖ | Claude only (`ipc/sessions.rs:404`). |
+| Search old sessions / Resume from search | ✖ | Only `~/.claude/projects` is searched (`logs/archive.rs:39`), and the resume is hard-coded to Claude (`ipc/sessions.rs:37`). |
+| Delete | ◐ | "Its conversation file stays" (`ipc/sessions.rs:209`). |
+| Compact (⋯ → Compact) | ✖ | Hosted: "/compact" goes to the model as a plain message (`hub/send.rs:722`), and the card shows Compacting for up to 15 minutes. Pi's RPC has `compact`, but Cue doesn't use it. Terminal: typing it works only in tmux. |
+| Hand off, cache and context warnings | ✖ | Claude and Codex only (`hub/cache_tick.rs:185`, `:297`, `:323`; `ui/insights.js:46`). No "Compact now", "Fresh session" or cache countdown. |
+| Hand off, by hand | ◐ | Works on this Mac. The model isn't carried over (`hub/hand_off_note.rs:169`). |
+| Context, model and cost in the chat header | ✅ | Read from Pi's file (`logs/steps/observe.rs:146`). |
+| Board usage and limits | ✖ | No Pi meter (`config.rs:121`). ChatGPT plan limits aren't read. |
+| Insights tab | ✅ | |
+| MCP servers | — | Pi has no MCP. The menu item is hidden. |
+| Crew (teammates) | — / ✖ | Pi has no Agent tool. Crew is for hosted Claude leads only (`hub/team/out.rs:68`). |
+
+### Desk and loops
+| Feature | Pi | What breaks |
+|---|---|---|
+| Brief reaches a Pi holder | ◐ | It arrives, but **Pi doesn't load `.claude/skills`**: it reads `.pi/skills` and `.agents/skills`. So cue-desk-item, cue-rust-tests and the other skills are unknown to it. It does read CLAUDE.md. |
+| Reply lines (DONE:, ITEM:, CHECK: …) | ◐ | Terminal Pi ✅. Hosted Pi: only the turn's last message is read (`hub/hosted.rs:574`), so a line in an earlier message is lost. |
+| Item steps and progress | ◐ | The step marks work. Stuck detection, "wrote just now" and "tests still running" never fire (`hub/turn_end.rs:100`, `core/view.rs:239`). |
+| Landing: committing only its own lines | ✖ | Cue can't tell which files a Pi holder changed (`logs/steps/edits.rs:107`, `:176`, `:319` read Claude logs only). Edits outside its copy go unseen. |
+| Theirs (other sessions' edits) | ✖ | Pi sessions' edits are invisible (`desk/hub/theirs/theirs.rs:116`). The Pi parser at `theirs_log.rs:118` is never reached. |
+| Copy guard and tests guard | ✖ | It matches "Bash/Edit/Write", and Pi's tools are "bash/edit/write" (`desk/hub/landing/copy_guard.rs:265`). Hosted Pi skips both guards (`hub/guard.rs:107`). pytest and `go test` never reach Cue (the `pi/cue.ts` word list). |
+| Held steps and deletes | ◐ | As "Ask me before" above. |
+| Pi as Desk lead | ◐ | It starts and routes. No compact or hand-off when it grows. Reopen and set-lead default back to Claude (`desk/hub/lead/mod.rs:146`). Earlier chats and a closed lead are drawn as "claude" (`ui/desk/earlier.js:80`, `ui/desk/lead.js:276`). |
+| A Claude lead routing an item to a new Pi | ✖ | A new holder always takes the lead's agent (`desk/hub/lead/run.rs:264`). There's no `agent:` on a route. |
+| Allowed-commands note to a Pi holder | ✖ | Claude only (`desk/hub/lead/run.rs:185`). |
+| Model pick for items | ◐ | A Pi model isn't checked and is lowercased (`desk/model_pick.rs:84`). |
+| Waking cold sessions, "too big" | ✖ | Pi is never seen as cold or too big (`hub/cache_tick.rs:185`). |
+| Idle holder with a hidden ask | ✅ | |
+| Loops | ✖ | Refused: "isn't a Claude session" (`ipc/loops.rs:496`). A new loop session is always Claude (`:525`), and "Make this a loop" is hidden for Pi. |
+
+### Machines
+| Feature | Pi | What breaks |
+|---|---|---|
+| Find Pi on a machine | ✅ | |
+| Install Pi on a machine | ◐ | Only a hint ("run there: npm install -g …", `machines/mod.rs:658`). |
+| Hosted Pi on a machine: gate | ✅ | Gets `cue.ts` through `-e`. |
+| Terminal Pi on a machine | ✖ | Hook setup covers Claude and Codex only (`machines/hooks/setup.rs:11`), so a Pi started by hand there is invisible to Cue. |
+| Hosted Pi on a machine: activity, rename, "/" refresh | ◐ | These go through Cue's socket, which it can't reach. |
+
+## Proposed items, in order
+
+Items that touch the same files are grouped. **A goes first**: it shares files with every other item. After A lands,
+B to G share no files and can run in any order, three at a time.
+
+**A. Cue knows each Pi session's conversation file** (first)
+Files: `pi/cue.ts` (send the session file in its origin), `hosted/pi.rs` (`transcript()`), `hub/starting.rs`,
+`hub/log_paths.rs`, `logs/steps/edits.rs`, `hook` (`read_tail` / `final_turn`), `desk/hub/theirs/theirs.rs`,
+`hub/hosted.rs` (`turn_parts`), `ipc/sessions.rs` (Delete), `ui/chat/thread.js` (Load earlier), plus mirroring a
+machine's Pi log.
+
+**B. Pi's gate and asks are always there and always right** (after A)
+Files: `pi/cue.ts`, `hosted/launch.rs`, `hub/guard.rs`, `desk/hub/landing/copy_guard.rs`.
+- Trust `CUE_HOSTED` only when Cue started this Pi.
+- Clear the 10-minute timer.
+- Load the extension with `-e` for a local hosted Pi.
+- Guard Pi's write and edit tools, and widen the tests word list.
+- Match Pi's lowercase tool names in the copy guard, and run the copy and tests guards for hosted Pi.
+- Multi-choice ask_user.
+
+**C. Pi runs on ChatGPT, and you pick its model in Cue** (after A)
+Files: `ui/sessions.js` (Model row for Pi, from `pi --list-models`), `hub/starting.rs` (`--model`, `--name`),
+`hosted/agent_check.rs` (a ChatGPT sign-in check), `desk/model_pick.rs` and `desk/hub/turn/said/routing.rs`
+(Pi model names).
+
+**D. Compact, model switch and "/" commands work in a hosted Pi** (after A)
+Files: `hub/send.rs` (`type_command`), `hosted/pi.rs` (RPC `compact`, `set_model`, image blocks), `commands.rs`,
+`hub/terminal_only.rs`, `hub/hosted.rs` (keep Skip all on wake).
+
+**E. Context, cache and hand-off warnings for Pi** (after A)
+Files: `hub/cache_tick.rs`, `ui/insights.js`, `hub/hand_off_note.rs`, `config.rs` / `ui/board/usage.js`
+(a ChatGPT usage meter).
+
+**F. The Desk works with Pi holders and a Pi lead** (after A; it would also use C's Pi model names, so C first if both are waiting)
+Files: `desk/hub/lead/run.rs`, `desk/hub/lead/mod.rs`, `hub/team/out.rs` (teach Pi the INBOX and Desk lines),
+`hub/turn_end.rs`, `hub/activity.rs`, `ui/desk/earlier.js`, `ui/desk/lead.js`, the skills Pi can read
+(`.agents/skills`), `ipc/loops.rs` and the loop UI.
+
+**G. Fork, btw, search and Move into Cue for Pi; Pi on machines** (any time after A)
+Files: `ipc/sessions.rs`, `btw.rs`, `ui/chat/compose.js`, `ui/chat/more_menu.js`, `logs/archive.rs`,
+`ipc/restore.rs`, `ui/sheets.js`, `machines/hooks/setup.rs`, `machines/mod.rs`.
+
+Left out: crew for a Pi lead (Pi has no teammates tool), and MCP (Pi has none).
