@@ -419,12 +419,15 @@ async function lpDraft(sid) {
 const lpDrafts = new Map(), lpDraftById = new Map();
 let lpDraftN = 0;
 
-/** Loops put away with Not now (#978), kept across launches: by chat and loop name ("sid\nname"), when. A draft of
- *  that loop in that chat written by then stays away: the one dismissed, the same one sent again, an older one; a
- *  draft written after it (the lead or session offering it anew) shows. */
-const LP_AWAY_KEY = "cue.loops.draftsAway";
+/** Drafts put away with Not now (#978), kept across launches: by chat and the draft itself ("sid\nhash of its block"),
+ *  when. That card stays away, and the same block in that chat written by then; another card of that chat, a loop of
+ *  the same name too, stays (#1686: keyed by the loop's name, Not now on one card hid every same-named card above the
+ *  press); the same block written after it (offered anew) shows. Kept under a new key: the old one held names only. */
+const LP_AWAY_KEY = "cue.loops.draftsAway.v2";
 const lpAway = (() => { try { const o = JSON.parse(localStorage.getItem(LP_AWAY_KEY)); return o && typeof o === "object" ? o : {}; } catch { return {}; } })();
-const lpAwayKey = (sid, draft) => `${sid}\n${draft.name || draft.goal || JSON.stringify(draft)}`;
+/** A short, stable hash of `s` (FNV-1a, 32 bits) with its length, so 300 kept entries stay small. */
+const lpHash = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return `${(h >>> 0).toString(36)}.${s.length}`; };
+const lpAwayKey = (sid, draft) => `${sid}\n${lpHash(JSON.stringify(draft))}`;
 /** Whether draft `d`, in a message written at `at` (ms; 0 when not known), was put away. */
 const lpDraftAway = (d, at) => { const t = lpAway[lpAwayKey(d.sid, d.draft)]; return !!t && t >= (at || 0); };
 /** Puts draft `d`'s loop away in its chat, and keeps that (the newest 300). */

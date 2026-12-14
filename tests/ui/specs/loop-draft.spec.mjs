@@ -329,6 +329,31 @@ test("Not now is kept through a redraw and a reload; a later draft of that loop 
   await expect(kv(card(page), "Gives up at")).toContainText("3 rounds");
 });
 
+// #1686: two cards of the same loop name in one chat (a later reply offering it again, changed): Not now on the first
+// puts away only that card, through a reload too; the second stays and can be started.
+test("Not now on one of two same-named loop cards puts away only that card, through a reload too (#1686)", async ({ cue, page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const later = { ...DRAFT, rounds: 3 };
+  const two = async () => {
+    await openWithReply(cue, page, block(DRAFT));
+    await cue.change((st, text) => {
+      const s = st.sessions.find((x) => x.session_id === "names");
+      s.thread.push({ role: "you", text: "Fewer rounds", at_ms: s.since_ms + 3000 }, { role: "agent", text, at_ms: s.since_ms + 4000 });
+    }, block(later));
+  };
+  await two();
+  await expect(card(page)).toHaveCount(2);
+  await expect(card(page).locator(".lp-rec-name")).toHaveText([DRAFT.name, DRAFT.name]);
+  await card(page).first().locator("[data-lp-dhide]").click();
+  await expect(card(page)).toHaveCount(1);
+  await expect(kv(card(page), "Gives up at")).toContainText("3 rounds");
+  // A restart: the window loaded afresh, the same chat drawn again.
+  await two();
+  await expect(card(page)).toHaveCount(1);
+  await expect(kv(card(page), "Gives up at")).toContainText("3 rounds");
+  await expect(card(page).locator("[data-lp-dstart]")).toBeEnabled();
+});
+
 // #977: Not now fades the card, then folds it shut before it's put away: its height shrinks over the fold and nothing
 // is left behind. Under reduced motion it goes at once.
 test("Not now fades the card and folds it shut before putting it away", async ({ cue, page }) => {
