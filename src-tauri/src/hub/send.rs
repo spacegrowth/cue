@@ -866,13 +866,13 @@ mod tests {
     fn a_message_waits_its_turn_but_not_for_good() {
         let gate = std::sync::Arc::new(Gate::default());
         assert!(wait_turn(&gate, true).is_ok(), "free: at once");
-        // Held a moment by the one before: it gets its turn.
-        let g2 = gate.clone();
-        let held = std::thread::spawn(move || { let _g = wait_turn(&g2, true).unwrap(); std::thread::sleep(std::time::Duration::from_millis(300)); });
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        let t = std::time::Instant::now();
+        // Held 300ms by the one before: it gets its turn, not before that one let go. It asks only once the one
+        // before has the turn (#1690: a 50ms head start lost the race under load, and it found the gate free).
+        let (g2, (has_it, took)) = (gate.clone(), std::sync::mpsc::channel());
+        let held = std::thread::spawn(move || { let _g = wait_turn(&g2, true).unwrap(); has_it.send(std::time::Instant::now()).unwrap(); std::thread::sleep(std::time::Duration::from_millis(300)); });
+        let held_since = took.recv().unwrap();
         assert!(wait_turn(&gate, true).is_ok());
-        assert!(t.elapsed() >= std::time::Duration::from_millis(200));
+        assert!(held_since.elapsed() >= std::time::Duration::from_millis(300), "it waited until the one before let go");
         held.join().unwrap();
     }
 
