@@ -403,12 +403,27 @@ awake_tick() {
 # When the step running now began: on the clock (SECONDS, and the epoch second), awake (AWAKE), and how much sleep
 # had been left out by then (SLEPT). Set by run_limited_rounds.
 STEP_AT=0 STEP_EPOCH=0 STEP_AWAKE=0 STEP_SLEPT=0
+# Awake seconds the step running now spent waiting for another copy's full test run to end (#1693): left out of
+# STEP_LIMIT as sleep is. A test step takes the turn one full run of this repository's copies holds at a time
+# (scripts/rust-tests.sh, scripts/test-runner.sh) and, while another copy's run has it, waits, saying so in its log;
+# counted, a rust step that waited 29 minutes behind another copy's run was stopped a minute into its own. Set by
+# run_limited_rounds, added to by run_round.
+STEP_WAITED=0
+# Whether the round's log (`$1`, its own part from byte `$2` on) says its step is waiting for that turn now: more
+# "waiting for its end" lines than "its turn is over" ones. Status 0 waiting, 1 not.
+turn_waiting() {
+  tail -c "+$(($2 + 1))" "$1" | LC_ALL=C awk '
+    /another full test run of this repository is going .*waiting for its end/ { w++ }
+    /its turn is over; running\./ { o++ }
+    END { exit !(w > o) }'
+}
 # A step stopped for running too long says how long it ran by each clock, so the log shows whether it was a hang or a
 # sleep (#1413): on the clock, awake (as libtest's clock counts, which is the test program's own time), and the
 # sleep left out. macOS's kern.sleeptime / kern.waketime say the Mac's last sleep: named when it woke during the step.
 timing_words() {
   local slept woke
   echo "full-run: the step ran $((SECONDS - STEP_AT)) seconds on the clock, $((AWAKE - STEP_AWAKE)) awake (the test program's own time), and $((SLEPT - STEP_SLEPT)) seconds asleep were left out"
+  [ "$STEP_WAITED" = 0 ] || echo "full-run: $STEP_WAITED seconds it waited for another copy's full test run to end were left out too"
   woke="$(sysctl -n kern.waketime 2>/dev/null | LC_ALL=C sed -n 's/^{ sec = \([0-9]*\),.*/\1/p')"
   slept="$(sysctl -n kern.sleeptime 2>/dev/null | LC_ALL=C sed -n 's/^{ sec = \([0-9]*\),.*/\1/p')"
   [ -n "$woke" ] || return 0
@@ -544,7 +559,7 @@ stop_tree() {
 # as its runner names a failure: cargo's "test <name> ... FAILED", step_node's "node test <file> ... FAILED"), or 125
 # when one test ran past TEST_LIMIT (named failed the same way, and added to `$2` with all that ran).
 run_round() {
-  local log="$1" skip="$2" t0="$3" pid from name seen="$1.seen"
+  local log="$1" skip="$2" t0="$3" pid from name seen="$1.seen" was size grown=-1 waiting=1
   shift 3
   from=$(wc -c <"$log" | tr -d ' ')
   : >"$seen"
@@ -553,13 +568,23 @@ run_round() {
   pid=$!
   set +m
   while kill -0 "$pid" 2>/dev/null; do
+    was=$AWAKE
     sleep 2
     awake_tick
     kill -0 "$pid" 2>/dev/null || break
     # Its Cue gone and a later commit waiting: stopped now, not once this step ends (a step that never ended kept
     # such a run, and every run waiting behind it, going for hours).
     if caller_gone && newer_waiting >/dev/null; then stop_tree "$pid"; stop_if_stale; fi
-    if [ $((AWAKE - t0)) -ge "$STEP_LIMIT" ]; then
+    # Waiting for another copy's full run to end (#1693): those seconds don't count toward its limit. The log is read
+    # again only once it has grown.
+    size=$(wc -c <"$log" | tr -d ' ')
+    if [ "$size" != "$grown" ]; then
+      grown=$size
+      turn_waiting "$log" "$from"
+      waiting=$?
+    fi
+    [ "$waiting" != 0 ] || STEP_WAITED=$((STEP_WAITED + AWAKE - was))
+    if [ $((AWAKE - t0 - STEP_WAITED)) -ge "$STEP_LIMIT" ]; then
       # What its tests are in, read before it's stopped: libtest may have said nothing of a test that never ended.
       local stuck="" ended=""
       [ "$1" != step_rust ] || stuck="$(still_running_rust "$pid")"
@@ -626,7 +651,7 @@ run_limited_rounds() {
   shift
   awake_tick
   t0=$AWAKE
-  STEP_AT=$SECONDS STEP_EPOCH="$(date +%s)" STEP_AWAKE=$AWAKE STEP_SLEPT=$SLEPT
+  STEP_AT=$SECONDS STEP_EPOCH="$(date +%s)" STEP_AWAKE=$AWAKE STEP_SLEPT=$SLEPT STEP_WAITED=0
   case "$1" in
     step_rust|step_node|step_window|step_desk_e2e) ;;
     *) (cd "$TREE" && "$@") >"$log" 2>&1 9>&- </dev/null; return ;;

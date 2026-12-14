@@ -51,6 +51,13 @@ still_running_rust() { [ ! -f "$TREE/stuck.sample" ] || tests_in_sample "$TREE/s
 hang() { perl -e 'setpgrp(0, 0); sleep 600' & echo "$!" >>"$CALLS.started"; sleep 600; }
 step_rust() {
   called rust "$*"
+  # waits-turn: seconds the step waits for another copy's full test run to end, saying so as scripts/rust-tests.sh
+  # does, before it runs.
+  if [ -f waits-turn ]; then
+    echo "rust-tests: another full test run of this repository is going (in another copy); waiting for its end…"
+    sleep "$(cat waits-turn)"
+    echo "rust-tests: its turn is over; running."
+  fi
   # slow-rust, slow-window: seconds the step takes, saying when it's done ("rust-ended", "window-ended").
   [ ! -f slow-rust ] || { sleep "$(cat slow-rust)"; called rust-ended; }
   [ ! -s "${CUE_FULL_RUN_SKIP:-}" ] || called rust-skipping "$(LC_ALL=C sort "$CUE_FULL_RUN_SKIP" | tr '\n' ' ')"
@@ -777,6 +784,29 @@ kill -CONT $ASLEEP
 wait "$RUNNER"; STATUS=$?; OUT="$(cat "$WORK/slept.out")"; RESULT="$WORK/slept.json"
 exits 0; is passed true
 grep -qxF "test testing::tests::desk_x::slow ... ok" "$RUN/logs/rust.log" || fail "the slow test was stopped: $(tail -5 "$RUN/logs/rust.log")"
+done_case
+
+start "time a step waits for another copy's full test run counts toward no limit: it runs its own after the wait"
+# #1693: the rust step waited 29 minutes behind another copy's run and was stopped at 30, a minute into its own.
+AT="$(commit "waits its turn" 'echo 8 >waits-turn; echo 1 >slow-rust')"
+CUE_FULL_RUN_STEP_LIMIT=5 full_run --at "$AT"
+exits 0; is passed true
+grep -qxF "test testing::tests::desk_x::slow ... ok" "$RUN/logs/rust.log" || fail "the step was stopped: $(tail -5 "$RUN/logs/rust.log")"
+# The stand-in's lines are rust-tests.sh's and test-runner.sh's own.
+for s in rust-tests test-runner; do
+  grep -qF "$s: another full test run of this repository is going (in another copy); waiting for its end…" "$ROOT/scripts/$s.sh" || fail "scripts/$s.sh no longer says it waits as full-run.sh reads it"
+  grep -qF "$s: its turn is over; running." "$ROOT/scripts/$s.sh" || fail "scripts/$s.sh no longer says its wait is over as full-run.sh reads it"
+done
+done_case
+
+start "a step that hangs after waiting for another copy's run is still stopped, its wait left out of the time it ran"
+AT="$(commit "waits then hangs" 'echo 3 >waits-turn; touch silent-hang')"
+T0=$SECONDS
+CUE_FULL_RUN_STEP_LIMIT=3 full_run --at "$AT"
+exits 1; is failed '["rust tests"]'
+[ $((SECONDS - T0)) -lt 60 ] || fail "the run took $((SECONDS - T0)) seconds"
+grep -qE "^full-run: [0-9]+ seconds it waited for another copy's full test run to end were left out too$" "$RUN/logs/rust.log" || fail "the log doesn't say the wait was left out: $(tail -5 "$RUN/logs/rust.log")"
+all_stopped
 done_case
 
 start "a run whose Cue quit stops mid-step, not once the step ends, when a later commit waits"
