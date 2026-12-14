@@ -10,14 +10,23 @@ use crate::testing::World;
 
 /// Box as a machine whose free space (KB) is what its home's `free` file says: its `df` reads it, first on the PATH
 /// its login shell sets (named in the environment file Cue keeps there too); everything else runs as before.
-const SET_DISK: &str = r#"mkdir -p "$FAKE_HOME/bin" "$FAKE_HOME/.cue"
-printf '#!/bin/sh\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/disk1 480000000 1 $(cat %s/free) 1%%%% /"\n' "$FAKE_HOME" > "$FAKE_HOME/bin/df"
-printf '#!/bin/sh\nPATH="%s/bin:$PATH"; export PATH\nshift\nexec /bin/sh -c "$1"\n' "$FAKE_HOME" > "$FAKE_HOME/login-shell"
-chmod +x "$FAKE_HOME/bin/df" "$FAKE_HOME/login-shell"
-grep -q login-shell "$FAKE_HOME/.cue/env.sh" 2>/dev/null || echo "SHELL=\"$FAKE_HOME/login-shell\"; export SHELL" >> "$FAKE_HOME/.cue/env.sh"
-HOME="$FAKE_HOME" SHELL="$FAKE_HOME/login-shell" exec /bin/sh -c "$1""#;
+/// Its `df` and login shell are links to the one program the stand-ins share (fake_claude::runner), each running the
+/// `steps` beside it: a new program in each test's home is one macOS checks first, one at a time, and with the tests'
+/// programs side by side that wait ran Cue's 20-second ask of box out (#1689: "it didn't answer (it took too long)").
+fn set_disk() -> String {
+    let runner = crate::machines::shq(&crate::testing::fake_claude::runner().to_string_lossy());
+    format!(
+        r#"mkdir -p "$FAKE_HOME/bin" "$FAKE_HOME/shell" "$FAKE_HOME/.cue"
+printf 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/disk1 480000000 1 $(cat %s/free) 1%%%% /"\n' "$FAKE_HOME" > "$FAKE_HOME/bin/steps"
+printf 'PATH="%s/bin:$PATH"; export PATH\nshift\nexec /bin/sh -c "$1"\n' "$FAKE_HOME" > "$FAKE_HOME/shell/steps"
+ln -sf {runner} "$FAKE_HOME/bin/df"
+ln -sf {runner} "$FAKE_HOME/shell/login-shell"
+grep -q login-shell "$FAKE_HOME/.cue/env.sh" 2>/dev/null || echo "SHELL=\"$FAKE_HOME/shell/login-shell\"; export SHELL" >> "$FAKE_HOME/.cue/env.sh"
+HOME="$FAKE_HOME" SHELL="$FAKE_HOME/shell/login-shell" exec /bin/sh -c "$1""#
+    )
+}
 
-/// Box's free space, as its `df` says it (SET_DISK).
+/// Box's free space, as its `df` says it (`set_disk`).
 fn free_on_box(ssh: &crate::testing::FakeSsh, kb: u64) {
     std::fs::create_dir_all(ssh.home("box")).unwrap();
     std::fs::write(ssh.home("box").join("free"), kb.to_string()).unwrap();
@@ -46,7 +55,7 @@ fn a_machine_with_a_nearly_full_disk_gets_no_new_session_says_why_once_and_comes
     let lead = w.hub().desk_lead_sid(&project).unwrap();
     // New items start on box only, and box's disk is nearly full.
     free_on_box(&ssh, 100 * 1024);
-    ssh.host("box", SET_DISK);
+    ssh.host("box", &set_disk());
     w.hub().desk_lands_set(&project, &serde_json::json!({ "machines": ["box"], "machine_folders": { "box": there.to_string_lossy() } })).unwrap();
     ends(&w, &lead, "ITEM: bug | Footer jumps | done when: it stays put\nROUTE: #new -> new | why: next");
     w.advance(1000);
