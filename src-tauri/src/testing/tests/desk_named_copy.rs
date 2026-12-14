@@ -37,6 +37,8 @@ enum Named {
     AddOn,
     AddOnFolder,
     Other,
+    /// The Desk's own repository (Cue's, as #1676's was): kept off its main line all the same.
+    Own,
     NoCopy,
 }
 
@@ -50,11 +52,15 @@ fn routed(w: &World, before: impl Fn(&Path)) -> (PathBuf, PathBuf, String, Strin
 fn routed_in(w: &World, named: Named, before: impl Fn(&Path)) -> (PathBuf, PathBuf, String, String, String, String) {
     let dir = main_repo(w);
     let addon = add_on(&dir);
-    let addon = if named == Named::Other { other_repo(&dir) } else { addon };
+    let addon = match named {
+        Named::Other => other_repo(&dir),
+        Named::Own => std::fs::canonicalize(&dir).unwrap(),
+        _ => addon,
+    };
     before(&addon);
     let copy = match named {
         Named::AddOn => "COPY: #new | in: add-on | branch: loops-d | why: it's add-on work\n".to_string(),
-        Named::AddOnFolder | Named::Other => format!("COPY: #new | in: {} | branch: loops-d | why: it's add-on work\n", addon.display()),
+        Named::AddOnFolder | Named::Other | Named::Own => format!("COPY: #new | in: {} | branch: loops-d | why: it's add-on work\n", addon.display()),
         Named::NoCopy => String::new(),
     };
     let h = lead(w, "hello");
@@ -143,6 +149,45 @@ fn done_in_a_repository_named_by_its_folder_commits_its_work_on_the_named_branch
     let diff = w.hub().desk_item_diff(&id).unwrap();
     let diff = diff["diff"].as_str().unwrap();
     assert!(diff.contains("mac/a.rs") && diff.contains("mac/b.rs"), "its Files changed show it: {diff}");
+}
+
+/// #1676/#1687: an item given a copy of the Desk's own repository on a named branch, sent back after its first DONE,
+/// got a plain copy on desk/<id> its second round (its first DONE had dropped what the lead asked), so that DONE
+/// landed on main and was pushed. Every round now works on the named branch, and main never gets it.
+#[test]
+fn an_item_kept_on_its_branch_stays_there_when_sent_back_and_done_again() {
+    let w = World::new();
+    let (dir, own, project, id, h, d) = routed_in(&w, Named::Own, |_| {});
+    let main = git(&dir, &["rev-parse", "HEAD"]);
+    // Files the World's repository doesn't ignore: a.txt the first round, b.txt the second.
+    let round = |n: &str| {
+        let it = item(&w, &project, "Loops band");
+        assert_eq!(it["tree"]["branch"], "loops-d", "round {n}: its copy is on the branch the lead named: {it}");
+        let copy = copy_of(&it);
+        std::fs::write(copy.join(format!("{n}.txt")), format!("{n}\n")).unwrap();
+        w.advance(1000);
+        ends(&w, &h, &format!("Round {n}.\nDONE: #{id}\nCHECK: #{id} | Nothing to try: a test shows it"));
+        let it = item(&w, &project, "Loops band");
+        assert_eq!(it["state"], "to_check", "round {n}: {it}");
+        assert_eq!(git(&dir, &["rev-parse", "HEAD"]), main, "round {n}: nothing on main");
+        assert_eq!(git(&own, &["rev-parse", "main"]), main, "round {n}: nor on the main line's branch");
+    };
+    round("a");
+    // The lead's Desk says it stays there.
+    crate::ipc::desk_send_with(w.hub(), &project, "how is it").unwrap();
+    w.settle();
+    let to_lead = sent_to(&w, &d);
+    assert!(to_lead.iter().any(|m| m.contains(&format!("- #{id} ")) && m.contains("stays on branch loops-d, never main")), "{to_lead:?}");
+    ends(&w, &d, "Noted.");
+    w.hub().desk_item_act(&id, "send_back", "It still flickers").unwrap();
+    w.settle();
+    let back = sent_to(&w, &h).into_iter().rev().find(|t| t.contains(&format!("Desk item #{id}"))).expect("sent back");
+    assert!(back.contains("branch loops-d") && back.contains("nothing goes to a main line"), "told it stays on its branch: {back}");
+    w.advance(1000);
+    w.hosted_says(&h, HostedEvent::Taken { text: back });
+    w.settle();
+    round("b");
+    assert_eq!(git(&own, &["diff", "--name-only", "main", "loops-d"]).trim(), "a.txt\nb.txt", "both rounds on its branch");
 }
 
 #[test]

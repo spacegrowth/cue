@@ -21,6 +21,13 @@
 //! commit stayed on desk/582: "1 change not landed yet". Now whose add-on a copy is is looked up again as it lands
 //! when it wasn't noted, and an item's work left on the add-on's branches (its own, or holding a commit of its) is
 //! merged into the add-on's main line at its DONE, wherever it works now (`land_addon_left`).
+//!
+//! How #1676 landed on Cue's main line (#1687): the lead gave it a copy of Cue's own repository on
+//! `chat-send-and-thinking`. Its first DONE committed there (f8861ec) as it should, but `land_on_branch` then cleared
+//! the item's `copy_on` with its copy. Sent back, its next round got a plain copy on `desk/1676`, cut from main, and
+//! that DONE went through the landing line onto main (153352d) and was pushed with it. Now `copy_on` stays for every
+//! round, so each copy is made on the named branch again; and the landing line refuses a plain copy of an item set to
+//! stay on a branch rather than land it.
 
 use crate::desk::hub::core::desk::{secs, Effects};
 use crate::desk::hub::landing::git::{git, git_said};
@@ -263,8 +270,9 @@ impl Hub {
         remove(t);
         self.write(|st| {
             if let Some(i) = st.desk.item_mut(id) {
+                // Its copy goes; what the lead asked (`copy_on`) stays (#1687): sent back, its next round gets a copy
+                // on the same branch again. Cleared here, #1676's second round got a plain copy and landed on main.
                 i.tree = None;
-                i.copy_on = None;
                 // Its page says where it went (#1190).
                 if t.addon_of.is_empty() && !made.is_empty() {
                     i.committed_on = t.branch.clone();

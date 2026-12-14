@@ -45,9 +45,7 @@ pub(super) fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec
     if it.holder.is_none() && st.desk.run.new_starts.contains(&it.id) {
         out.push_str(" | a new session is starting for it");
     }
-    if let Some(a) = &it.after {
-        out.push_str(&format!(" | after #{a}"));
-    }
+    out.push_str(&after_and_branch(it));
     out.push_str(&crate::desk::hub::turn::features::feature_words(st, it));
     if let Some((_, why)) = it.paused.as_ref().filter(|_| it.state == "paused") {
         out.push_str(&if why.is_empty() { " | RESUME it when it should go on".to_string() } else { format!(" | paused: {why}") });
@@ -62,6 +60,19 @@ pub(super) fn item_lines(st: &Store, it: &DeskItem, full: bool, failed: &mut Vec
         item_short(it, &mut out)
     }
     item_refused(it, failed, told);
+    out
+}
+
+/// What item `it` waits on (` | after #<id>`), and the branch COPY set it to stay on (#1687): every round of it works
+/// and commits there, never on main. An add-on copy lands on the add-on's main line, so it isn't one.
+fn after_and_branch(it: &DeskItem) -> String {
+    let mut out = String::new();
+    if let Some(a) = &it.after {
+        out.push_str(&format!(" | after #{a}"));
+    }
+    if let Some(c) = it.copy_on.as_ref().filter(|c| c.cue.is_empty()) {
+        out.push_str(&format!(" | stays on branch {}, never main", c.branch));
+    }
     out
 }
 

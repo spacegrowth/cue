@@ -493,6 +493,19 @@ impl Hub {
         }
     }
 
+    /// Item `id` (`it`, its copy `t`) set to stay on a branch the lead named: true when so, and dealt with. In its copy
+    /// on that branch (#557): committed there, never on a main line. In a plain copy (made before #1687, or by a path
+    /// that missed it): never onto the main line either; held, saying why, for the lead to settle.
+    fn land_named(&self, id: &str, it: &DeskItem, t: &ItemTree) -> bool {
+        if t.keep {
+            self.land_on_branch(id, t);
+            return true;
+        }
+        let Some(c) = it.copy_on.as_ref() else { return false };
+        self.finish_ask(id, "error", &format!("Not landed: #{id} is set to stay on branch {}, but its copy is on {}. Nothing went to the main line", c.branch, t.branch), "");
+        true
+    }
+
     /// Item `id`'s turn in the landing line.
     fn land(&self, id: &str) -> Landed {
         let Some(it) = self.read(|st| st.desk.item(id).cloned()) else { return Landed::Done };
@@ -501,9 +514,7 @@ impl Hub {
         if self.desk_copy_in_use(id) {
             return self.land_wait(id, AT_WORK);
         }
-        // On a branch the lead named (#557): committed there, never on a main line.
-        if t.keep {
-            self.land_on_branch(id, &t);
+        if self.land_named(id, &it, &t) {
             return Landed::Done;
         }
         // In place, landed already, its folder not back on the main line yet: only that is tried again.
