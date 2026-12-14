@@ -286,9 +286,10 @@ pub(super) fn install_goes(w: &World, fake: &Fake, id: &str, step: &str) {
     tick(w);
 }
 
+/// On a frozen clock: its holder's crew review, 1.5s after its DONE, could otherwise be the last thing it's sent (#1694).
 #[test]
 fn a_finishing_item_stopped_on_a_failed_install_goes_back_to_its_holder_with_a_why_and_needs_one() {
-    let w = World::new();
+    let w = World::at(crate::clock::now_ms());
     let (fake, _dir, project, id) = done_in_cue(&w);
     install_goes(&w, &fake, &id, "failed");
     let (h, d) = (holder(&w, &project), lead_of(&w, &project));
@@ -447,9 +448,11 @@ fn the_leads_done_on_a_failed_install_runs_it_again_and_closes_it_once_installed
 
 /// Skip install (#490): an item landed on main and waiting for its install is done at once, its holder told no
 /// install is needed, and no install starts for it; the Desk's after-landing setting stays as it was.
+/// On a clock that moves only when the test moves it: its holder's crew review goes 1.5s after its DONE; on the wall's
+/// clock a slow run reached that during the skip's settle, and the review came after "is done" (#1694, as #1691).
 #[test]
 fn an_item_waiting_to_install_closes_with_done_skip_install_and_no_install_runs() {
-    let w = World::new();
+    let w = World::at(crate::clock::now_ms());
     let (fake, dir, project, id) = done_in_cue(&w);
     assert_eq!(step(&w, &project), "queued");
     let lands = super::desk::desk(&w, &project)["lands"].clone();

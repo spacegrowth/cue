@@ -288,10 +288,11 @@ fn builds_saying(w: &World, build: Option<Result<(), String>>) -> std::sync::Arc
 }
 
 /// Its commit with b.txt left out doesn't build (#1254: #1251's first commit broke main): nothing is committed, and
-/// it goes back to its holder naming b.txt and the build's error.
+/// it goes back to its holder naming b.txt and the build's error. On a frozen clock: its holder's crew review, 1.5s
+/// after its DONE, could otherwise be the last thing it's sent (#1694).
 #[test]
 fn a_commit_with_a_file_left_out_that_doesnt_build_goes_back_uncommitted() {
-    let w = World::new();
+    let w = World::at(crate::clock::now_ms());
     let fake = builds_saying(&w, Some(Err("error[E0425]: cannot find function `pipe_cloexec` in module `child`".into())));
     let (dir, project, _) = done_while_tidier_edits(&w);
     let shown = item(&w, &project, "Header jumps");
