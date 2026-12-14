@@ -156,14 +156,17 @@ function cmoFromBox(list, row, from) {
     was?.cancel();
   };
   list._cmoAim = aim;
-  // There: your row shows under the copy, which fades away over it.
+  // There: your row shows under the copy, which fades away over it, and stays on it: a draw that moves the bubble
+  // while it fades (a reply landing under it) moves the copy too, or it would fade where the bubble had been.
   const land = () => {
-    if (list._cmoAim === aim) delete list._cmoAim;
+    const stay = () => { const r = target(); if (r?.width) Object.assign(ghost.style, edges(r)); };
+    if (list._cmoAim === aim) list._cmoAim = stay;
     hide.remove();
     ghost.classList.add("cmo-landed");
     const out = ghost.animate({ opacity: [1, 0] }, { duration: CMO_FADE_MS, easing: "linear" });
     out.id = "cmo-out";
-    out.finished.then(() => ghost.remove(), () => ghost.remove());
+    const done = () => { if (list._cmoAim === stay) delete list._cmoAim; ghost.remove(); };
+    out.finished.then(done, done);
   };
   // Arrived: it lands if the bubble is still there, else goes the last bit to where it is now.
   const settle = () => {

@@ -34,6 +34,26 @@ const watchGhosts = (page) => page.evaluate(() => {
     }
   }).observe(document.body, { childList: true });
 });
+/** Holds the copy where the test needs it, however slow the machine is: in the air (its flight paused) until a row
+ *  matching `sel` is added to the chat, so that row comes mid-flight; with `fade`, landed (its fade paused) until the
+ *  test lets it go (`window.__letGo()`). `window.__midflight` counts the rows that came while it flew. */
+const holdCopy = (page, sel, fade = false) => page.evaluate(([sel, fade]) => {
+  window.__midflight = 0;
+  window.__letGo = () => document.querySelector(".cmo-ghost")?.getAnimations().forEach((a) => a.play());
+  new MutationObserver((recs) => {
+    for (const rec of recs) {
+      const g = document.querySelector(".cmo-ghost");
+      if (rec.type === "attributes") { if (fade && rec.target === g && g.classList.contains("cmo-landed")) g.getAnimations().forEach((a) => a.pause()); continue; }
+      for (const n of rec.addedNodes) {
+        if (n.nodeType !== 1) continue;
+        if (n.classList.contains("cmo-ghost")) { if (!fade) n.getAnimations().forEach((a) => a.pause()); continue; }
+        if (fade || !g || !n.closest(".dk-chat") || !(n.matches(sel) || n.querySelector(sel))) continue;
+        if (!g.classList.contains("cmo-landed")) window.__midflight++;
+        g.getAnimations().forEach((a) => a.play());
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+}, [sel, fade]);
 const send = async (page, text) => {
   await page.locator(".dk-right .foot:not(.held) .composer textarea").fill(text);
   return page.locator(".dk-right .foot:not(.held) .composer .field").boundingBox();
@@ -63,9 +83,19 @@ test("Send: the box lifts off and shrinks into the new bubble, in 340 ms", async
 
 test("no flicker on Send: nothing of your row shows while the copy flies, though a draw swaps the row mid-flight; the copy is solid and fades out exactly over the bubble", async ({ page, cue }) => {
   const chat = await openItem(page, cue);
+  await holdCopy(page, '.cv-you[data-key^="y:"]');
   await page.evaluate(() => {
     Object.assign(window, { __both: 0, __flying: 0, __fading: 0, __off: 0, __clear: 0, __rows: new Set() });
     const clear = (c) => !c || c === "transparent" || /,\s*0\)$/.test(c);
+    const shows = (r) => [...r.children].some((c) => getComputedStyle(c).visibility !== "hidden");
+    // Each row of yours is counted, and looked at, as the chat adds it: two can come within one frame.
+    new MutationObserver((recs) => {
+      for (const rec of recs) for (const n of rec.addedNodes) {
+        if (n.nodeType !== 1 || !n.matches(".dk-chat .cv-you") || !n.textContent.includes("narrow window")) continue;
+        window.__rows.add(n.querySelector(".mg-text"));
+        if (document.querySelector(".cmo-ghost:not(.cmo-landed)") && shows(n)) window.__both++;
+      }
+    }).observe(document.querySelector(".dk-right"), { childList: true, subtree: true });
     const tick = () => {
       const rows = [...document.querySelectorAll(".dk-chat .cv-you")].filter((r) => r.textContent.includes("narrow window"));
       const mine = rows.map((r) => r.querySelector(".mg-text"));
@@ -74,7 +104,7 @@ test("no flicker on Send: nothing of your row shows while the copy flies, though
       if (g && !g.classList.contains("cmo-landed")) {
         window.__flying++;
         // Neither the bubble nor the line under it (Sending…, You · 0s ago).
-        if (rows.some((r) => [...r.children].some((c) => getComputedStyle(c).visibility !== "hidden"))) window.__both++;
+        if (rows.some(shows)) window.__both++;
         if (clear(getComputedStyle(g).backgroundColor)) window.__clear++;
       } else if (g) {
         window.__fading++;
@@ -89,9 +119,10 @@ test("no flicker on Send: nothing of your row shows while the copy flies, though
   await page.locator(".dk-right [data-desk-send]").click();
   await expect(chat.locator(".cv-you").filter({ hasText: "Check the narrow window too" }).locator(".mg-text")).toBeVisible();
   await expect(page.locator(".cmo-ghost")).toHaveCount(0);
-  const r = await page.evaluate(() => { cancelAnimationFrame(window.__raf); return { both: window.__both, flying: window.__flying, fading: window.__fading, off: window.__off, clear: window.__clear, rows: window.__rows.size }; });
+  const r = await page.evaluate(() => { cancelAnimationFrame(window.__raf); return { both: window.__both, flying: window.__flying, fading: window.__fading, off: window.__off, clear: window.__clear, rows: window.__rows.size, mid: window.__midflight }; });
   expect(r.flying).toBeGreaterThan(0);
-  expect(r.rows, "the row was swapped mid-flight (Sending, then delivered): what made it flicker").toBeGreaterThan(1);
+  expect(r.rows, "the row was swapped (Sending, then delivered): what made it flicker").toBeGreaterThan(1);
+  expect(r.mid, "rows of yours that came while the copy flew").toBeGreaterThan(0);
   expect(r.both, "frames with the copy flying and something of your row showing").toBe(0);
   expect(r.clear, "frames where the flying copy had no fill (the box and the chat showed through its words)").toBe(0);
   // Landed, it fades out over the bubble, at the bubble's own edges: no frame with neither, no second copy beside it.
@@ -101,6 +132,7 @@ test("no flicker on Send: nothing of your row shows while the copy flies, though
 
 test("a line lands under your bubble mid-flight and moves it: the copy follows and lands on the bubble, not where it was", async ({ page, cue }) => {
   const chat = await openItem(page, cue);
+  await holdCopy(page, ".cv-agent");
   await page.evaluate(() => {
     Object.assign(window, { __off: 0, __fading: 0, __tops: new Set() });
     const tick = () => {
@@ -111,6 +143,11 @@ test("a line lands under your bubble mid-flight and moves it: the copy follows a
       window.__raf = requestAnimationFrame(tick);
     };
     tick();
+    // Where the bubble is as the copy sets off is noted then, not at the next frame: the line can come within one.
+    new MutationObserver(() => {
+      const b = [...document.querySelectorAll(".dk-chat .cv-you")].filter((r) => r.textContent.includes("narrow window")).at(-1)?.querySelector(".mg-text");
+      if (b && document.querySelector(".cmo-ghost")) window.__tops.add(Math.round(b.getBoundingClientRect().top));
+    }).observe(document.body, { childList: true });
   });
   await send(page, "Check the narrow window too");
   await page.locator(".dk-right [data-desk-send]").click();
@@ -119,10 +156,32 @@ test("a line lands under your bubble mid-flight and moves it: the copy follows a
   await cue.change((st) => { st.sessions.find((x) => x.session_id === "host").thread.push({ role: "agent", text: `On it. ${"A line of words. ".repeat(30)}`, at_ms: Date.now() }); });
   await expect(chat.locator(".cv-agent").filter({ hasText: "On it." })).toHaveCount(1);
   await expect(page.locator(".cmo-ghost")).toHaveCount(0);
-  const r = await page.evaluate(() => { cancelAnimationFrame(window.__raf); return { off: window.__off, fading: window.__fading, tops: window.__tops.size }; });
+  const r = await page.evaluate(() => { cancelAnimationFrame(window.__raf); return { off: window.__off, fading: window.__fading, tops: window.__tops.size, mid: window.__midflight }; });
+  expect(r.mid, "the line came while the copy flew").toBeGreaterThan(0);
   expect(r.tops, "the bubble moved while the copy was out").toBeGreaterThan(1);
   expect(r.fading).toBeGreaterThan(0);
   expect(r.off, "px between the landed copy's edges and the bubble's").toBeLessThan(1.5);
+});
+
+test("a line lands under your bubble while the landed copy fades: the copy stays on the bubble as it moves", async ({ page, cue }) => {
+  const chat = await openItem(page, cue);
+  await holdCopy(page, "", true);
+  await send(page, "Check the narrow window too");
+  await page.locator(".dk-right [data-desk-send]").click();
+  await expect(page.locator(".cmo-ghost.cmo-landed")).toHaveCount(1);
+  const edges = () => page.evaluate(() => {
+    const at = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
+    const mine = [...document.querySelectorAll(".dk-chat .cv-you")].filter((r) => r.textContent.includes("narrow window")).at(-1);
+    return { copy: at(document.querySelector(".cmo-ghost")), bubble: at(mine.querySelector(".mg-text")) };
+  });
+  const was = await edges();
+  await cue.change((st) => { st.sessions.find((x) => x.session_id === "host").thread.push({ role: "agent", text: `On it. ${"A line of words. ".repeat(30)}`, at_ms: Date.now() }); });
+  await expect(chat.locator(".cv-agent").filter({ hasText: "On it." })).toHaveCount(1);
+  const now = await edges();
+  expect(Math.abs(now.bubble[1] - was.bubble[1]), "the bubble moved under the fading copy").toBeGreaterThan(20);
+  expect(now.copy.reduce((sum, v, i) => sum + Math.abs(v - now.bubble[i]), 0), "px between the fading copy's edges and the bubble's").toBeLessThan(1.5);
+  await page.evaluate(() => window.__letGo());
+  await expect(page.locator(".cmo-ghost")).toHaveCount(0);
 });
 
 test("the copy's words are laid out once, at the bubble's width: they don't wrap anew as it shrinks", async ({ page, cue }) => {
