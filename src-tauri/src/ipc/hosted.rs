@@ -19,7 +19,12 @@ pub(crate) fn move_into_hosted(h: &Arc<Hub>, origin: Origin, end: impl FnOnce() 
     let sid = origin.session_id.clone();
     let name = h.session_name(&sid);
     let star = h.session_star(&sid);
-    let path = if origin.transcript_path.is_empty() { crate::logs::archive::lookup(&sid).map(|(p, _, _)| p).unwrap_or_default() } else { origin.transcript_path.clone() };
+    let pi = origin.harness == "pi";
+    let path = match origin.transcript_path.as_str() {
+        "" if pi => crate::hub::pi_log(&sid).unwrap_or_default(),
+        "" => crate::logs::archive::lookup(&sid).map(|o| o.path).unwrap_or_default(),
+        p => p.to_string(),
+    };
     end()?;
     // Its SessionEnd drops Cue's record of it as it exits: that lands before the hosted one is made.
     for _ in 0..20 {
@@ -29,9 +34,10 @@ pub(crate) fn move_into_hosted(h: &Arc<Hub>, origin: Origin, end: impl FnOnce() 
         crate::clock::sleep_ms(100);
     }
     // On a machine it stays there, hosted by cue-host there (its conversation is there; `path` is Cue's copy of it).
-    let fresh = Origin { session_id: sid.clone(), harness: "claude".into(), cwd: origin.cwd.clone(), transcript_path: path.clone(), hosted: true, machine: origin.machine.clone(), ..Default::default() };
+    let fresh = Origin { session_id: sid.clone(), harness: origin.harness.clone(), cwd: origin.cwd.clone(), transcript_path: path.clone(), hosted: true, machine: origin.machine.clone(), ..Default::default() };
     let moved = h.resume_hosted_as(&fresh)?;
-    let recent = if path.is_empty() { Vec::new() } else { transcript::recent_context(&path, 6) };
+    // (A Pi's chat reads its conversation as it is.)
+    let recent = if path.is_empty() || pi { Vec::new() } else { transcript::recent_context(&path, 6) };
     let label = if name.is_empty() { model::folder_of(&origin.cwd) } else { name };
     h.resumed(moved, &label, &recent, false);
     if star > 0 {

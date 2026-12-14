@@ -4,6 +4,8 @@ CueBridge.area("machines", () => {
   const named = (name) => machines.find((m) => m.name === name);
   // Where Cue's hooks are set up already: setting them up again does nothing.
   const hooked = new Set(["build-box"]);
+  // Agents installed on build-box through its page (machine_install).
+  const installed = new Set();
 
   return {
     machines_list: () => structuredClone(machines),
@@ -28,8 +30,14 @@ CueBridge.area("machines", () => {
       return ["Set up Cue's hooks for Claude Code (~/.claude/settings.json, backed up first)"];
     },
     machine_check: ({ name }) => name === "build-box"
-      ? { ok: true, os: "Linux", tools: { claude: true, codex: false, pi: false, tmux: true, node: true, npm: true }, help: { codex: "npm install -g @openai/codex", pi: "npm install -g @earendil-works/pi-coding-agent" } }
+      ? { ok: true, os: "Linux", tools: { claude: true, codex: installed.has("codex"), pi: installed.has("pi"), tmux: true, node: true, npm: true }, help: Object.fromEntries(Object.entries({ codex: "npm install -g @openai/codex", pi: "npm install -g @earendil-works/pi-coding-agent" }).filter(([k]) => !installed.has(k))) }
       : { ok: false, needs_login: true, error: `${name}: Permission denied (publickey,password).` },
+    // The machine's page → Install Pi (or Codex), with npm there.
+    machine_install: ({ name, tool }) => {
+      if (!named(name)) throw "that machine isn't added";
+      installed.add(tool);
+      return `Installed ${tool === "pi" ? "Pi" : "Codex"} on ${name}`;
+    },
     machine_login: ({ name }) => `Opened a login to ${name} in your terminal`,
   };
 });

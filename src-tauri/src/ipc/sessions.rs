@@ -30,15 +30,17 @@ pub(crate) async fn resume_session(app: tauri::AppHandle, hub: State<'_, Arc<Hub
 
 /// The work behind Resume (the window's search). Blocking: it waits for its agent to start.
 pub(crate) fn resume_older(h: &Arc<Hub>, session_id: &str) -> Result<serde_json::Value, String> {
-    let (path, cwd, title) = archive::lookup(session_id).ok_or("can't tell which folder that session ran in")?;
+    let older = archive::lookup(session_id).ok_or("can't tell which folder that session ran in")?;
     if h.session_origin(session_id).is_some() || live::claude().iter().any(|q| q.session_id == session_id) {
         return Err("it's running already".into());
     }
-    let origin = model::Origin { session_id: session_id.to_string(), harness: "claude".into(), cwd, transcript_path: path.clone(), hosted: true, ..Default::default() };
+    let origin = model::Origin { session_id: session_id.to_string(), harness: older.harness.into(), cwd: older.cwd, transcript_path: older.path.clone(), hosted: true, ..Default::default() };
     // A closed Desk's lead brought back opens its Desk again (#1218).
     h.desk_reopen_led_by(session_id);
     let woken = h.resume_hosted_as(&origin)?;
-    h.resumed(woken, &title, &transcript::recent_context(&path, 6), false);
+    // (A Pi's chat reads its conversation as it is.)
+    let recent = if older.harness == "pi" { vec![] } else { transcript::recent_context(&older.path, 6) };
+    h.resumed(woken, &older.title, &recent, false);
     Ok(serde_json::json!({ "session_id": session_id, "detail": "Resumed, hosted in Cue" }))
 }
 
@@ -277,23 +279,30 @@ pub(crate) async fn fork_session(app: tauri::AppHandle, hub: State<'_, Arc<Hub>>
 
 pub(crate) fn fork(h: &Arc<Hub>, session_id: &str, message: &str) -> Result<serde_json::Value, String> {
     let from = h.session_origin(session_id).ok_or("that session is gone")?;
-    if from.harness != "claude" {
-        return Err("Fork works with Claude Code sessions".into());
-    }
+    let agent = match from.harness.as_str() {
+        "claude" => crate::hosted::Agent::Claude,
+        "pi" => crate::hosted::Agent::Pi,
+        _ => return Err("Fork works with Claude Code and Pi sessions".into()),
+    };
     let own = h.session_name(session_id);
     let base = if own.trim().is_empty() { model::folder_of(&from.cwd) } else { own };
     let name = fork_name(&base, &h.session_names());
     // Hosted, here or on its machine (cue-host there), on the model it runs on now (its transcript is read here
     // only on this Mac). Trusted: the session it forks from already works in that folder.
     // On a machine, as Cue's copy of its log here says (#1226), so not on that machine's own default.
-    let model = h.session_model(session_id);
+    // Pi writes its conversation with its first reply, and copies only a written one (`--fork`).
+    if agent == crate::hosted::Agent::Pi && !pi_log_of(&from).is_some_and(|p| std::path::Path::new(&p).is_file()) {
+        return Err("it has nothing to fork yet: fork it once it has replied".into());
+    }
+    // A Pi on the model its conversation says (Cue's copy of it, for one on a machine).
+    let model = if agent == crate::hosted::Agent::Pi { pi_log_of(&from).and_then(|p| crate::hosted::pi_models::from_log(&p)) } else { h.session_model(session_id) };
     let opts = StartOpts { extra: model.map(|m| format!("--model {m}")).unwrap_or_default(), machine: from.machine.clone(), trust: true, fork_of: session_id.to_string(), ..Default::default() };
-    let agent = crate::hosted::Agent::Claude;
     let started = crate::hub::start_hosted(h, agent, &from.cwd, "", &name, &opts, &[])?;
     let sid = started.get("session_id").and_then(|v| v.as_str()).ok_or("the fork started without a session id")?.to_string();
     let origin = h.session_origin(&sid).ok_or("the fork ended as it started")?;
     // Active shows where it forked from, then what you asked it (if anything).
-    let recent = if from.transcript_path.is_empty() || !from.machine.is_empty() { vec![] } else { transcript::recent_context(&from.transcript_path, 6) };
+    // (A Pi fork's chat reads its own copied conversation.)
+    let recent = if from.transcript_path.is_empty() || !from.machine.is_empty() || agent == crate::hosted::Agent::Pi { vec![] } else { transcript::recent_context(&from.transcript_path, 6) };
     h.resumed(origin, &name, &recent, false);
     if !message.trim().is_empty() {
         h.send_to_hosted(&sid, message, &[], false)?;
@@ -301,6 +310,14 @@ pub(crate) fn fork(h: &Arc<Hub>, session_id: &str, message: &str) -> Result<serd
     crate::config::carry_move(session_id, &sid);
     let what = if from.machine.is_empty() { "Cue".to_string() } else { crate::machines::display_name(&from.machine) };
     Ok(serde_json::json!({ "session_id": sid, "name": name, "detail": format!("Forked as {name}, runs in {what}") }))
+}
+
+/// A Pi session's conversation file as Cue reads it: the one it named, else found by its id (one from before #1678).
+fn pi_log_of(o: &model::Origin) -> Option<String> {
+    if !o.transcript_path.is_empty() {
+        return Some(o.transcript_path.clone());
+    }
+    o.machine.is_empty().then(|| crate::hub::pi_log(&o.session_id)).flatten()
 }
 
 /// A fork's name: "<name>-fork", then "-fork-2", "-fork-3"…, the first no session has. A fork of a fork
@@ -405,11 +422,12 @@ pub(crate) fn move_session_to_cue(h: &Arc<Hub>, session_id: &str) -> Result<Stri
     super::move_into_hosted(h, origin, || end_session(h, session_id).or_else(|e| ask_to_exit(h, &old, session_id, e).map(|_| "Ended it".into())))
 }
 
-/// The session, when it can be moved to Cue: a live Claude Code session not hosted already, in a folder Cue knows.
+/// The session, when it can be moved to Cue: a live Claude Code or Pi session not hosted already, in a folder Cue
+/// knows.
 fn movable_origin(h: &Arc<Hub>, session_id: &str) -> Result<model::Origin, String> {
     let origin = h.live_origin(session_id).ok_or("that session is gone")?;
-    if origin.harness != "claude" {
-        return Err("only a Claude Code session can be resumed in Cue".into());
+    if !matches!(origin.harness.as_str(), "claude" | "pi") {
+        return Err("only a Claude Code or Pi session can be resumed in Cue".into());
     }
     if origin.hosted {
         return Err("it already runs in Cue".into());
@@ -421,13 +439,13 @@ fn movable_origin(h: &Arc<Hub>, session_id: &str) -> Result<model::Origin, Strin
 }
 
 /// A session that didn't take the signal within 3 s (`ended`, why ending it failed) is asked to leave the way
-/// you would, with /exit typed into it, and given a few seconds more; then its tab is closed.
+/// you would, with /exit (Pi: /quit) typed into it, and given a few seconds more; then its tab is closed.
 fn ask_to_exit(h: &Arc<Hub>, origin: &model::Origin, session_id: &str, ended: String) -> Result<(), String> {
     if !ended.contains("didn't quit") {
         return Err(ended);
     }
     let pid = origin.agent_pid.or_else(|| live::claude().into_iter().find(|q| q.session_id == session_id).map(|q| q.pid)).unwrap_or(0);
-    h.type_command(origin, "/exit")?;
+    h.type_command(origin, if origin.harness == "pi" { "/quit" } else { "/exit" })?;
     let alive = || pid > 0 && unsafe { libc::kill(pid, 0) == 0 };
     for _ in 0..60 {
         if !alive() {
@@ -436,7 +454,7 @@ fn ask_to_exit(h: &Arc<Hub>, origin: &model::Origin, session_id: &str, ended: St
         crate::clock::sleep_ms(100);
     }
     if alive() {
-        return Err("it didn't quit, even to /exit: close it in its tab, then Resume it here".into());
+        return Err("it didn't quit, even when asked to: close it in its tab, then Resume it here".into());
     }
     let _ = focus::close_tab(origin);
     Ok(())

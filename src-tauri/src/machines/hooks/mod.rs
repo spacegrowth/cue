@@ -4,6 +4,8 @@
 //! Cue is watching. On the Mac, one SSH stream per machine picks the events up and hands each to Cue
 //! as a local hook would, so everything after that is the same as on this Mac. Nothing listens on the
 //! network. When Cue isn't watching, the script leaves at once and the agent asks in its terminal.
+//! Pi has no hooks of its own: Cue's Pi extension (pi/cue.ts, put in Pi's extensions folder there by `setup`) hands
+//! its events and checks to this same script (`cue-hook pi pi`, `cue-hook guard pi`) when it finds no Cue beside it.
 //! Ask me before works the same way: a tool call that may be a step it checks (a push, a release,
 //! deleting files) waits in ~/.cue/out/ for the answer the Mac's hook would give (hook::guard_answer).
 //!
@@ -16,6 +18,8 @@ mod setup;
 mod watch;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_pi;
 #[cfg(test)]
 mod tests_restart;
 

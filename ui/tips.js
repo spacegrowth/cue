@@ -22,7 +22,7 @@ const TIP_ICONS = {
  *  (`when`), and its words. Only ⌘ keys and buttons: a single key (N, H, A) works only outside a text box, and
  *  the reply box nearly always has the cursor. In order of use: the first that fits is the one shown. */
 const TIPS = [
-  { id: "btw", line: "working", icon: "chat", when: (it, s) => s.harness === "claude", text: "<b>btw</b> (top right) asks a side question without stopping it" },
+  { id: "btw", line: "working", icon: "chat", when: (it, s) => btwWorks(s.harness), text: "<b>btw</b> (top right) asks a side question without stopping it" },
   { id: "find", line: "waiting", icon: "search", text: "<kbd>⌘K</kbd> finds any session, or what was said in it" },
   { id: "shell", line: "waiting", icon: "terminal", text: "<kbd>⌘J</kbd> opens a terminal of your own" },
   { id: "new", line: "waiting", icon: "plus", text: "<kbd>⌘N</kbd> starts a new session" },

@@ -90,14 +90,14 @@ pub(crate) fn start_hosted(h: &Arc<Hub>, agent: Agent, dir: &str, message: &str,
     Ok(serde_json::json!({ "session_id": sid, "detail": format!("Started {}, {where_}", agent.name()) }))
 }
 
-/// A fork's checks before it starts: Claude Code only, and it keeps a copy of its MCP selection (unless one was
-/// picked for it), passed in `args`. Nothing for a new conversation.
+/// A fork's checks before it starts: Claude Code or Pi, and Claude Code keeps a copy of its MCP selection (unless one
+/// was picked for it), passed in `args`. Nothing for a new conversation.
 fn fork_selection(agent: Agent, opts: &StartOpts, sid: &str, args: &mut Vec<String>) -> Result<(), String> {
-    if opts.fork_of.is_empty() {
+    if opts.fork_of.is_empty() || agent == Agent::Pi {
         return Ok(());
     }
     if agent != Agent::Claude {
-        return Err("Fork works with Claude Code sessions".into());
+        return Err("Fork works with Claude Code and Pi sessions".into());
     }
     let (was, now) = (crate::logs::mcp::selection_path(&opts.fork_of), crate::logs::mcp::selection_path(sid));
     if opts.machine.is_empty() && opts.mcp.is_none() && was.exists() && std::fs::copy(&was, &now).is_ok() {
@@ -139,6 +139,15 @@ fn trusted_or_asked(agent: Agent, opts: &StartOpts, dir: &str, machine_trusts: b
 /// is followed back), and has its name for Claude Code's own list too (/resume), as a fork in a terminal had it.
 /// The conversation it forks from, if it's a fork.
 fn name_and_fork(agent: Agent, origin: &Origin, opts: &StartOpts, name: &str, args: &mut Vec<String>) -> Option<String> {
+    // Pi writes a fork's conversation as it starts (`--fork <id>`, under the new `--session-id`), so there's never an
+    // unwritten fork to follow back or note.
+    if agent == Agent::Pi && !opts.fork_of.is_empty() {
+        args.extend(["--fork".to_string(), opts.fork_of.clone()]);
+        if !name.trim().is_empty() {
+            args.extend(["--name".to_string(), name.trim().to_string()]);
+        }
+        return None;
+    }
     let fork_from = (!opts.fork_of.is_empty()).then(|| super::hosted::fork_source(origin, opts.fork_of.clone()));
     if let Some(from) = &fork_from {
         args.extend(["--resume".to_string(), from.clone(), "--fork-session".to_string(), "-n".to_string(), name.to_string()]);

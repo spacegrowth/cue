@@ -6,6 +6,7 @@
 //! there is its own: its hooks, and for a session it hosts there, cue-host in ~/.cue (hosted/machine_host.rs).
 
 pub(crate) mod hooks;
+pub(crate) mod install;
 pub(crate) mod listing;
 pub(crate) mod log_mirror;
 pub(crate) mod settings;
@@ -650,7 +651,8 @@ pub fn check(m: &Machine) -> Value {
     }
 }
 
-/// How to install a tool that isn't on a machine, for you to run there yourself.
+/// How to install a tool that isn't on a machine, for you to run there yourself (Pi and Codex Cue can also install for
+/// you: install.rs).
 pub fn how_to_install(tool: &str) -> &'static str {
     match tool {
         "claude" => "curl -fsSL https://claude.ai/install.sh | bash",

@@ -61,7 +61,7 @@ test("The machine dropdown: every machine and how it stands, Edit opens the wind
   const win = page.locator(".mw-d");
   await expect(win.locator(".mw-h")).toContainText("build-box");
   await expect(win).toContainText("Reachable · Linux");
-  await expect(win).toContainText("To add Codex, run there");
+  await expect(win.locator('[data-mw="install-codex"]')).toHaveText("Install Codex");
   await page.locator("#mw-folder").fill("~/srv");
   await page.locator("#mw-label").focus();
   await cue.called("machine_set", { name: "build-box", changes: { folder: "~/srv" } });

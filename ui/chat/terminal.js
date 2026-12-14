@@ -22,10 +22,10 @@ function placeTab(sid) {
   // A terminal app's: its tab, and for Claude Code, Move to Cue (resumed hosted).
   return `<span class="tplace">${moveBtn(sid, s.harness, s.state, "tplace-btn move")}<button class="tplace-btn" data-act="go-session" data-sid="${esc(sid)}">Open ${esc(termAppName(s))} <span aria-hidden="true">↗</span></button></span>`;
 }
-/** Move to Cue, for a Claude Code session in a terminal app's tab: ended there, resumed hosted.
+/** Move to Cue, for a Claude Code or Pi session in a terminal app's tab: ended there, resumed hosted.
  *  Shown even when it can't run yet, greyed, and a click says why, so it never just isn't there. */
 function moveBtn(sid, harness, st, cls) {
-  if (harness !== "claude") return "";
+  if (harness !== "claude" && harness !== "pi") return "";
   const why = st === "working" ? "Available once it finishes what it's doing (or Esc it in its tab)"
     : st === "deciding" ? "Answer what it's asking first"
     : "";

@@ -165,6 +165,7 @@ mod peer_messages;
 mod pi_commands;
 mod pi_conversation;
 mod pi_model;
+mod pi_session_actions;
 mod probe;
 mod redraw;
 mod relaunch;

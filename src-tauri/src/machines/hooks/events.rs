@@ -12,6 +12,7 @@ pub fn to_cue(machine: &str, ev: &Value) -> Option<Value> {
     let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let p = ev.get("input")?;
     let event = s(ev, "event");
+    if event == "pi" { return pi_event(machine, p); }
     // From its status line: only the session's context window (the plan's limits and cost are this
     // Mac's to show, and a machine's window is its own, not its model's everywhere).
     if event == "usage" {
@@ -68,6 +69,33 @@ pub fn to_cue(machine: &str, ev: &Value) -> Option<Value> {
     Some(Value::Object(msg))
 }
 
+/// Pi's extension (pi/cue.ts) on the machine: the event it sends Cue's socket on a Mac, handed over by the hook
+/// ("pi" pi). Only a plain event, with the same fields a Claude Code event from a machine carries (never the machine's
+/// process or terminal: Cue would look for them on this Mac).
+fn pi_event(machine: &str, p: &Value) -> Option<Value> {
+    let s = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    if s("type") != "event" || s("event").is_empty() {
+        return None;
+    }
+    let pane = s("tmux_pane");
+    let mut msg = Map::new();
+    for k in ["event", "message", "session_id", "cwd", "transcript_path"] {
+        msg.insert(k.into(), json!(s(k)));
+    }
+    if !s("driven_by").is_empty() {
+        msg.insert("driven_by".into(), json!(s("driven_by")));
+    }
+    if let Some(turn) = p.get("turn").filter(|t| t.is_array()) {
+        msg.insert("turn".into(), turn.clone());
+    }
+    msg.insert("type".into(), json!("event"));
+    msg.insert("harness".into(), json!("pi"));
+    msg.insert("term_program".into(), json!(if pane.is_empty() { "" } else { "tmux" }));
+    msg.insert("tmux_pane".into(), json!(pane));
+    msg.insert("machine".into(), json!(machine));
+    Some(Value::Object(msg))
+}
+
 /// One line per event from a machine, in machines.log in Cue's data folder (cut back past 256 KB): when
 /// the machine wrote it (from its id), when Cue got it, and for which session. What to look at when a
 /// machine's session seems slow to report.
@@ -105,7 +133,7 @@ fn local_transcript(m: &Machine, ev: &Value, msg: &mut Value, hosted: bool) {
     } else if let Some(remote) = msg["transcript_path"].as_str().filter(|p| !p.is_empty()).map(str::to_string) {
         // Never the machine's own path: Cue would read it on this Mac (a stat on /home can stall). No copy (it
         // couldn't start): no log for now, as for a session that has none.
-        let local = if ev["event"] == "end" {
+        let local = if ev["event"] == "end" || (ev["event"] == "pi" && msg["event"] == "ended") {
             crate::machines::log_mirror::stop(m, &remote);
             crate::machines::log_mirror::copy_of(m, &remote)
         } else {

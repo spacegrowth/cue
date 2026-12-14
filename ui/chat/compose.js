@@ -236,8 +236,12 @@ function cmdList(sid, fresh) {
   const list = cmdLists.get(sid) || [];
   // Cue's own: a side question, answered in a panel (Claude Code's /btw answers only in its terminal).
   // A hosted lead's /team (team_send.js).
-  return sessionOf(sid)?.harness === "claude" ? [BTW_CMD, ...teamCmds(sid, list), ...list.filter((c) => c.name !== "btw")] : list;
+  const harness = sessionOf(sid)?.harness;
+  if (harness === "claude") return [BTW_CMD, ...teamCmds(sid, list), ...list.filter((c) => c.name !== "btw")];
+  return btwWorks(harness) ? [BTW_CMD, ...list.filter((c) => c.name !== "btw")] : list;
 }
+/** Whether "By the way" (a side question, btw.rs) works for a session of this agent: Claude Code and Pi. */
+function btwWorks(harness) { return harness === "claude" || harness === "pi"; }
 /** The session box `key` writes to: a session's own box ("s:<sid>"), or a box of the window's own drawn as one (BOX_OWNERS
  *  sid: the Desk lead's, desk/view.js), so its "/" menu, Send at and suggestion are that session's. "" for none. */
 const sidOfKey = (key) => {

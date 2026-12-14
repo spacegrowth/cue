@@ -15,12 +15,12 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 224 (3 sync) |
+| `#[tauri::command]` | 225 (3 sync) |
 | Lock declarations (static or field) | 155 |
 | Lock acquisitions | 382 |
 | Lock-graph edges | 74 |
 | Spawn sites | 107 |
-| External calls: fs / db / process / notify / login / socket | 739 / 546 / 86 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 746 / 546 / 87 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -167,6 +167,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `machine_rename` | async | `ipc/machines.rs::machine_rename` | ipc::blocking |
 | `machine_remove` | async | `ipc/machines.rs::machine_remove` | ipc::blocking |
 | `machine_setup` | async | `ipc/machines.rs::machine_setup` | ipc::blocking |
+| `machine_install` | async | `ipc/machines.rs::machine_install` | ipc::blocking |
 | `machine_check` | async | `ipc/machines.rs::machine_check` | ipc::with_hub |
 | `machine_login` | async | `ipc/machines.rs::machine_login` | ipc::blocking |
 | `mcp_live` | async | `ipc/mcp_live.rs::mcp_live` | ipc::with_hub |
@@ -613,12 +614,17 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (739)
+### fs (746)
 
 | In | Call | Times |
 |---|---|---|
 | `approval_trace.rs::record` | metadata | 1 |
 | `approval_trace.rs::record` | rename | 1 |
+| `btw.rs::ask_pi` | Path::is_dir | 1 |
+| `btw.rs::ask_pi` | Path::is_file | 1 |
+| `btw.rs::ask_pi` | copy | 1 |
+| `btw.rs::ask_pi` | create_dir_all | 1 |
+| `btw.rs::ask_pi` | remove_dir_all | 1 |
 | `changes.rs::since` | read | 1 |
 | `changes_loops.rs::diff_hash` | read | 1 |
 | `changes_loops.rs::diff_text` | read_to_string | 1 |
@@ -1050,6 +1056,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `ipc/sessions.rs::delete_transcript` | read_dir | 1 |
 | `ipc/sessions.rs::delete_transcript` | remove_dir_all | 1 |
 | `ipc/sessions.rs::delete_transcript` | remove_file | 1 |
+| `ipc/sessions.rs::fork` | Path::is_file | 1 |
 | `ipc/settings.rs::how_to_open` | Path::is_dir | 1 |
 | `ipc/settings.rs::how_to_open` | canonicalize | 1 |
 | `ipc/settings.rs::image_data` | canonicalize | 1 |
@@ -1067,10 +1074,11 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `locking/sample.rs::trim` | remove_file | 1 |
 | `locking/stats.rs::resident_bytes` | read_to_string | 1 |
 | `logs/about.rs::read_one` | metadata | 1 |
-| `logs/archive.rs::read_entry` | File::open | 1 |
-| `logs/archive.rs::read_entry` | Path::metadata | 1 |
-| `logs/archive.rs::refresh` | Path::metadata | 1 |
-| `logs/archive.rs::refresh` | read_dir | 2 |
+| `logs/archive.rs::index_folder` | Path::metadata | 1 |
+| `logs/archive.rs::index_folder` | read_dir | 2 |
+| `logs/archive.rs::read_pi_entry` | File::open | 1 |
+| `logs/archive.rs::tail_of` | File::open | 1 |
+| `logs/archive.rs::tail_of` | Path::metadata | 1 |
 | `logs/codex_usage.rs::Reader::read` | File::open | 1 |
 | `logs/codex_usage.rs::Reader::read` | Path::metadata | 1 |
 | `logs/codex_usage.rs::candidates` | Path::is_dir | 3 |
@@ -1747,10 +1755,11 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `uploads.rs::save` | db::private_dir | 1 |
 | `uploads.rs::save_kept` | db::private_dir | 1 |
 
-### process (86)
+### process (87)
 
 | In | Call | Times |
 |---|---|---|
+| `btw.rs::ask_pi` | (program computed) | 1 |
 | `btw.rs::run_full` | (program computed) | 1 |
 | `btw_loops.rs::ask_reviewer` | (program computed) | 1 |
 | `chaos/ssh.rs::end_ssh_children` | /bin/ps | 1 |

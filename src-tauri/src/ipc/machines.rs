@@ -67,6 +67,14 @@ pub(crate) async fn machine_setup(name: String, tools: serde_json::Value) -> Res
     blocking(move || machines::hooks::setup(&m, &tools)).await?
 }
 
+/// The machine's page → Install Pi (or Codex): installed there with npm, never with sudo. What it did, or why not and
+/// what to run there instead. The page checks the machine again after.
+#[tauri::command]
+pub(crate) async fn machine_install(name: String, tool: String) -> Result<String, String> {
+    let m = machines::get(&name).ok_or("that machine isn't added")?;
+    blocking(move || machines::install::install(&m, &tool)).await?
+}
+
 /// Can Cue reach it, and what's installed there (it connects, so it takes a moment). Reached: each Desk that starts
 /// items there, or lands there, asks it again what it has for that Desk (#1021), and `desks` says what each lacks.
 #[tauri::command]

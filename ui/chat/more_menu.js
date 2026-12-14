@@ -67,9 +67,9 @@ function restartItem(sid, s) {
   const busy = s.state === "working";
   return `<button data-restart="${esc(sid)}" ${busy ? "disabled" : ""}>Restart session<span>${busy ? "When this turn ends" : "Same conversation, fresh start: picks up new skills, MCP servers and settings"}</span></button>`;
 }
-/** ⋯ → Fork, for a Claude Code session: its conversation goes on as a new session too (forkBtw). */
+/** ⋯ → Fork, for a Claude Code or Pi session: its conversation goes on as a new session too (forkBtw). */
 function forkItem(sid, s) {
-  if (s?.harness !== "claude") return "";
+  if (s?.harness !== "claude" && s?.harness !== "pi") return "";
   return `<button data-fork="${esc(sid)}" ${btwForking != null ? "disabled" : ""}>Fork<span>Its conversation goes on as a new session too, with -fork on its name; this one carries on as it is</span></button>`;
 }
 /** ⋯ → MCP servers…, for a Claude Code session on this Mac: how many it runs with. A hosted one's (here or on a

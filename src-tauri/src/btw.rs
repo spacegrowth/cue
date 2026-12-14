@@ -1,7 +1,9 @@
-//! "By the way": a side question about a Claude Code session, answered without touching it (as Claude
+//! "By the way": a side question about a Claude Code or Pi session, answered without touching it (as Claude
 //! Code's own /btw is, but shown in Cue). Cue asks a copy of the conversation: resumed and forked,
 //! never saved, with no tools and no hooks. The session keeps working, its transcript and chat never
 //! show the question, and no new session turns up anywhere. Costs about one turn.
+//! Pi can't fork without saving (`--fork` refuses `--no-session`), so its conversation file is copied into a
+//! folder of its own, asked there, and the folder removed: the session's own file is only ever read.
 
 use serde_json::Value;
 use std::process::Command;
@@ -27,16 +29,115 @@ pub struct Answer {
     pub spent: Spent,
 }
 
-/// Ask `question` about a session Cue knows (its origin): Claude Code only, with the model it last used.
+/// Ask `question` about a session Cue knows (its origin): Claude Code or Pi, with the model it last used.
 pub fn ask_about(origin: &crate::model::Origin, question: &str) -> Result<String, String> {
     ask_copy(origin, &side(question)).map(|a| a.text)
 }
 
-/// `prompt`, as it is, to a throwaway copy of a Claude Code session (its origin), with the model it last used:
-/// the answer and what it cost. The session never sees it and nothing is saved.
+/// `prompt` to a throwaway copy of a Pi session (its origin), with the model it last used: the answer and what
+/// it cost. Its conversation file is copied to a new folder, asked there with no tools, no extensions (so not
+/// Cue's: it never asks for permission or reaches Cue), no skills and no context files, and the folder removed.
+/// On a machine its conversation is there, so Pi runs there, over SSH.
+fn ask_pi(origin: &crate::model::Origin, prompt: &str) -> Result<Answer, String> {
+    let model = (!origin.transcript_path.is_empty()).then(|| crate::hosted::pi_models::from_log(&origin.transcript_path)).flatten();
+    if origin.machine.is_empty() {
+        let log = if origin.transcript_path.is_empty() { crate::hub::pi_log(&origin.session_id) } else { Some(origin.transcript_path.clone()) };
+        let log = log.filter(|l| !l.is_empty() && std::path::Path::new(l).is_file()).ok_or("Pi hasn't written this conversation yet: ask once it has replied")?;
+        // The copy is made and removed here, and Pi runs as the shell itself (exec): a side question that takes too
+        // long ends Pi with it, and its copy still goes.
+        let dir = std::env::temp_dir().join(format!("cue-btw.{}.{}", std::process::id(), crate::clock::now_ms()));
+        std::fs::create_dir_all(&dir).map_err(|e| format!("couldn't copy its conversation: {e}"))?;
+        let side = dir.join("side.jsonl");
+        let asked = std::fs::copy(&log, &side).map_err(|e| format!("couldn't copy its conversation: {e}")).and_then(|_| {
+            let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+            let cwd = Some(std::path::PathBuf::from(&origin.cwd)).filter(|d| !origin.cwd.is_empty() && d.is_dir()).unwrap_or_else(std::env::temp_dir);
+            let line = format!("exec {}", pi_line(&side.to_string_lossy(), &dir.to_string_lossy(), model.as_deref()));
+            let mut c = Command::new(shell);
+            c.args(["-lic", &line]).current_dir(cwd).env_remove(crate::hosted::HOSTED_ENV);
+            asked_for(&mut c, prompt, TIMEOUT_SECS).map_err(|e| format!("couldn't start Pi: {e}"))
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+        return pi_reply(&asked?);
+    }
+    let m = crate::machines::get(&origin.machine).ok_or(format!("{} isn't one of your machines any more (+ New → Machine)", origin.machine))?;
+    // Found there by its id: the path Cue holds for a machine's session may be Cue's own copy of it.
+    let cd = if origin.cwd.trim().is_empty() { String::new() } else { format!("cd {} 2>/dev/null\n", crate::machines::remote_dir(&origin.cwd)) };
+    let script = pi_script(&origin.session_id, None, model.as_deref(), &cd)?;
+    let out = asked_for(&mut crate::machines::ssh_command_err(&m.host, &script), prompt, TIMEOUT_SECS).map_err(|e| format!("couldn't start ssh: {e}"))?;
+    pi_reply(&out)
+}
+
+/// The /bin/sh script that asks a copy of Pi session `session_id`: its conversation `log` (else found by its id in
+/// Pi's sessions folder) copied into a new folder, Pi asked there (the prompt on its stdin), the folder removed
+/// whatever happens. `pre`: run first (going to the session's folder). Says NOLOG when there's no conversation.
+fn pi_script(session_id: &str, log: Option<&str>, model: Option<&str>, pre: &str) -> Result<String, String> {
+    if session_id.is_empty() || !session_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("not a Pi session".into());
+    }
+    let q = crate::safe_git::sh_quote;
+    let find = format!(r#"f=$(find "${{PI_CODING_AGENT_DIR:-$HOME/.pi/agent}}/sessions" -name '*_{session_id}.jsonl' 2>/dev/null | head -n 1)"#);
+    let file = log.map_or(find, |l| format!("f={}", q(l)));
+    let pi = pi_line("$d/side.jsonl", "$d", model).replace("'$d/side.jsonl'", r#""$d/side.jsonl""#).replace("'$d'", r#""$d""#);
+    // Removed when ssh drops too (Cue gave up waiting), not only at a normal end.
+    Ok(format!(
+        r#"[ -r "$HOME/.cue/env.sh" ] && . "$HOME/.cue/env.sh"
+unset CUE_HOSTED
+{pre}{file}
+[ -n "$f" ] && [ -r "$f" ] || {{ echo NOLOG; exit 0; }}
+d=$(mktemp -d "${{TMPDIR:-/tmp}}/cue-btw.XXXXXX") || exit 1
+trap 'rm -rf "$d"' EXIT
+trap 'rm -rf "$d"; exit 1' HUP INT TERM
+cp "$f" "$d/side.jsonl" || exit 1
+{pi}"#
+    ))
+}
+
+/// Pi asked about the conversation copy `side` (in the folder `dir`, where anything it writes stays), with no tools,
+/// no extensions, no skills and no context files: the answer as JSON lines.
+fn pi_line(side: &str, dir: &str, model: Option<&str>) -> String {
+    let q = crate::safe_git::sh_quote;
+    let safe = |m: &&str| !m.is_empty() && m.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:[]".contains(c));
+    let model = model.filter(safe).map(|m| format!(" --model {}", q(m))).unwrap_or_default();
+    format!("pi -p --mode json --session {} --session-dir {} --no-tools --no-extensions --no-skills --no-prompt-templates --no-context-files --no-approve --offline{model}", q(side), q(dir))
+}
+
+/// What Pi said: the answer and its cost, or why there isn't one.
+fn pi_reply(out: &std::process::Output) -> Result<Answer, String> {
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    if stdout.lines().any(|l| l.trim() == "NOLOG") {
+        return Err("Cue can't find this Pi session's conversation".into());
+    }
+    pi_answer(&stdout).ok_or_else(|| {
+        // Pi says why first ("No API key found for …"), then where its docs are.
+        let err = String::from_utf8_lossy(&out.stderr).lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
+        if err.is_empty() { "no answer (it took too long, or Pi stopped)".into() } else { err }
+    })?
+}
+
+/// The answer in Pi's `--mode json` output: its `agent_end` line's last assistant message, with what every
+/// assistant message in it cost (`usage.totalTokens`, `usage.cost.total`); one that ended in an error as Err.
+fn pi_answer(stdout: &str) -> Option<Result<Answer, String>> {
+    let end: Value = stdout.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).find(|v| v["type"] == "agent_end")?;
+    let said: Vec<&Value> = end["messages"].as_array()?.iter().filter(|m| m["role"] == "assistant").collect();
+    let last = said.last()?;
+    if matches!(last["stopReason"].as_str(), Some("error" | "aborted")) {
+        let why = last["errorMessage"].as_str().unwrap_or("").trim();
+        return Some(Err(if why.is_empty() { "Pi couldn't answer".into() } else { why.to_string() }));
+    }
+    let text = last["content"].as_array().map(|c| c.iter().filter(|p| p["type"] == "text").filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("")).unwrap_or_default();
+    let tokens = said.iter().map(|m| m.pointer("/usage/totalTokens").and_then(Value::as_u64).unwrap_or(0)).sum();
+    let usd = said.iter().map(|m| m.pointer("/usage/cost/total").and_then(Value::as_f64).unwrap_or(0.0)).sum();
+    Some(Ok(Answer { text: text.trim().to_string(), spent: Spent { tokens, usd } }))
+}
+
+/// `prompt`, as it is, to a throwaway copy of a Claude Code or Pi session (its origin), with the model it last
+/// used: the answer and what it cost. The session never sees it and nothing is saved.
 pub fn ask_copy(origin: &crate::model::Origin, prompt: &str) -> Result<Answer, String> {
+    if origin.harness == "pi" {
+        return ask_pi(origin, prompt);
+    }
     if origin.harness != "claude" {
-        return Err("By the way works with Claude Code sessions".into());
+        return Err("By the way works with Claude Code and Pi sessions".into());
     }
     let model = (!origin.transcript_path.is_empty()).then(|| crate::logs::steps::model_of(&origin.transcript_path)).flatten();
     if origin.machine.is_empty() {
@@ -184,5 +285,71 @@ mod tests {
     #[test]
     fn an_id_that_isnt_one_never_reaches_the_shell() {
         assert!(claude_line("x; rm -rf ~", None).is_err());
+        assert!(pi_script("x; rm -rf ~", None, None, "").is_err());
+        assert!(pi_script("", None, None, "").is_err());
+    }
+
+    /// Pi 0.87's `-p --mode json` output, trimmed (a real run's last lines).
+    const PI_OUT: &str = r#"{"type":"session","version":3,"id":"01a275e5-8d6f-7545-bca2-776449c1732a"}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"pineapple-42"}]}}
+{"type":"agent_end","messages":[{"role":"user","content":[{"type":"text","text":"What was the code word?"}]},{"role":"assistant","content":[{"type":"text","text":" pineapple-42 "}],"provider":"deepseek","model":"deepseek-flash","usage":{"input":247,"output":5,"cacheRead":256,"cacheWrite":0,"reasoning":0,"totalTokens":508,"cost":{"input":0.0000741,"output":0.000006,"cacheRead":0.000001536,"cacheWrite":0,"total":0.00008163599999999999}},"stopReason":"stop"}],"willRetry":false}
+{"type":"agent_settled"}"#;
+
+    #[test]
+    fn a_pi_answer_is_its_last_assistant_message_with_what_it_cost() {
+        let a = pi_answer(PI_OUT).unwrap().unwrap();
+        assert_eq!(a.text, "pineapple-42");
+        assert_eq!(a.spent.tokens, 508);
+        assert!((a.spent.usd - 0.0000816).abs() < 1e-7, "{}", a.spent.usd);
+        let failed = r#"{"type":"agent_end","messages":[{"role":"assistant","content":[],"stopReason":"error","errorMessage":"429 rate limited"}]}"#;
+        assert_eq!(pi_answer(failed), Some(Err("429 rate limited".into())));
+        assert_eq!(pi_answer("{\"type\":\"session\"}\n"), None, "no agent_end: Pi stopped before answering");
+    }
+
+    #[test]
+    fn a_pi_model_that_could_leave_its_quotes_is_left_off() {
+        let s = pi_script("abc-123", Some("/x"), Some("deepseek/deepseek-flash:high"), "").unwrap();
+        assert!(s.ends_with(" --model 'deepseek/deepseek-flash:high'"), "{s}");
+        for bad in ["x' ; rm -rf ~ '", "a b", "a$(b)"] {
+            assert!(!pi_script("abc-123", Some("/x"), Some(bad), "").unwrap().contains("--model"), "{bad}");
+        }
+    }
+
+    /// A stand-in `pi` that writes to the conversation it's given (as Pi does) and answers: the session's own
+    /// file stays byte for byte as it was, the copy's folder is gone afterwards, and nothing of Cue's reaches it.
+    #[test]
+    fn a_pi_side_question_asks_a_copy_and_leaves_the_session_s_file_as_it_was() {
+        let root = std::env::temp_dir().join(format!("cue-btw-pi-{}-{}", std::process::id(), crate::model::now_ms()));
+        let (bin, tmp, home) = (root.join("bin"), root.join("tmp"), root.join("home"));
+        for d in [&bin, &tmp, &home] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let log = root.join("2026-01-01T00-00-00-000Z_abc-123.jsonl");
+        let before = "{\"type\":\"session\",\"id\":\"abc-123\"}\n{\"type\":\"model_change\",\"provider\":\"p\",\"modelId\":\"m\"}\n";
+        std::fs::write(&log, before).unwrap();
+        let seen = root.join("seen");
+        let fake = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" \"hosted=${{CUE_HOSTED:-}}\" > '{}'\nwhile [ $# -gt 0 ]; do [ \"$1\" = --session ] && f=$2; shift; done\nq=$(cat)\nprintf 'asked\\n' >> \"$f\"\necho '{{\"type\":\"agent_end\",\"messages\":[{{\"role\":\"assistant\",\"content\":[{{\"type\":\"text\",\"text\":\"ok\"}}],\"stopReason\":\"stop\"}}]}}'\n",
+            seen.display()
+        );
+        std::fs::write(bin.join("pi"), fake).unwrap();
+        std::process::Command::new("chmod").args(["+x", &bin.join("pi").to_string_lossy()]).status().unwrap();
+        let script = pi_script("abc-123", Some(&log.to_string_lossy()), Some("p/m"), "").unwrap();
+        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
+        let mut c = Command::new("/bin/sh");
+        c.args(["-c", &script]).env("PATH", path).env("HOME", &home).env("TMPDIR", &tmp).env("CUE_HOSTED", "1");
+        let out = asked_for(&mut c, "a question", 30).unwrap();
+        assert_eq!(pi_reply(&out).map(|a| a.text), Ok("ok".to_string()), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), before, "the session's own file is untouched");
+        assert_eq!(std::fs::read_dir(&tmp).unwrap().count(), 0, "the copy's folder is removed");
+        let args = std::fs::read_to_string(&seen).unwrap();
+        for flag in ["-p --mode json", "--no-tools", "--no-extensions", "--no-context-files", "--model p/m", "hosted=\n"] {
+            assert!(args.contains(flag), "{flag}: {args}");
+        }
+        assert!(!args.contains(&log.to_string_lossy().into_owned()), "Pi is given the copy, never the session's file: {args}");
+        let gone = pi_script("abc-123", Some(&root.join("none.jsonl").to_string_lossy()), None, "").unwrap();
+        let out = asked_for(Command::new("/bin/sh").args(["-c", &gone]).env("HOME", &home), "q", 30).unwrap();
+        assert_eq!(pi_reply(&out), Err("Cue can't find this Pi session's conversation".into()));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

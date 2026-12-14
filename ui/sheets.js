@@ -131,7 +131,7 @@ function searchSections(q, sel, here = null) {
     searchVisible.push(i);
     const on = searchVisible.length - 1 === sel ? "sel" : "";
     const top = `${badge(r.harness)}<span class="proj">${mark(esc(r.name || r.project || "session"))}</span>${r.name && r.project && r.name !== r.project ? `<span class="dim">${esc(r.project)}</span>` : ""}
-      <span class="dim">${r.kind === "older" ? "" : r.kind === "session" ? sessionState(r) : r.role === "you" ? "you said" : "agent"}</span>${r.kind === "older" ? `<span class="sr-resume">Resume</span>` : r.kind === "session" && !r.live && r.harness === "claude" ? `<span class="sr-resume act" role="button" data-resume="${esc(r.session_id)}" data-name="${esc(r.name || r.project || "")}">Resume</span>` : ""}${r.ended && r.kind === "message" ? `<span class="sr-ended">ended</span>` : ""}<span class="grow"></span><span class="age">${ago(r.at_ms)}</span>`;
+      <span class="dim">${r.kind === "older" ? "" : r.kind === "session" ? sessionState(r) : r.role === "you" ? "you said" : "agent"}</span>${r.kind === "older" ? `<span class="sr-resume">Resume</span>` : r.kind === "session" && !r.live && resumable(r.harness) ? `<span class="sr-resume act" role="button" data-resume="${esc(r.session_id)}" data-name="${esc(r.name || r.project || "")}">Resume</span>` : ""}${r.ended && r.kind === "message" ? `<span class="sr-ended">ended</span>` : ""}<span class="grow"></span><span class="age">${ago(r.at_ms)}</span>`;
     const body = r.kind === "message" ? `<div class="sr-snip">${mark(esc(r.snippet))}</div>`
       : r.last ? `<div class="sr-snip sr-last">${r.last_role === "you" ? "<b>You:</b> " : ""}${mark(esc(r.last))}</div>` : "";
     // Under its session's name, one line is enough: who, what, when.
@@ -204,7 +204,9 @@ async function openFound(sid, act = "open") {
   const s = sessionOf(sid) || live || {};
   return openConvo({ session_id: sid, name: s.name, project: s.project, harness: s.harness || "claude" }, null);
 }
-/** An older Claude Code session: `claude --resume` in a terminal tab behind Cue, and the session
+/** Agents whose ended sessions search can resume, and whose conversation file it reads (#1684). */
+const resumable = (h) => h === "claude" || h === "pi";
+/** An older Claude Code or Pi session: resumed hosted in Cue, and the session
  *  opens here in Active (with its last few messages), ready to type into; searched from the Desk or Loops, there. */
 async function resumeOlder(r) {
   sheet = null;
@@ -222,7 +224,7 @@ async function openConvo(r, hitAt, from = "search") {
   let items = await invoke("session_log", { sessionId: r.session_id }).catch(() => []);
   // Nothing in Cue's log (a session from before Cue, or one it didn't hold): its Claude Code transcript,
   // the messages up to the one you found.
-  if (!items?.length && r.harness === "claude") items = await invoke("transcript_page", { sessionId: r.session_id, beforeMs: hitAt ? hitAt + 60_000 : now() + 86_400_000, limit: 200 }).catch(() => []);
+  if (!items?.length && resumable(r.harness)) items = await invoke("transcript_page", { sessionId: r.session_id, beforeMs: hitAt ? hitAt + 60_000 : now() + 86_400_000, limit: 200 }).catch(() => []);
   convo = { sid: r.session_id, hitAt, from, name: r.name || r.project, harness: r.harness, items: Array.isArray(items) ? items : [] };
   sheet = "convo";
   convoScrolled = false;
@@ -243,7 +245,7 @@ function convoSheet() {
   }).join("");
   return `<div class="sheet convo-sheet"><div class="sheet-head">${c.from === "search" ? `<button class="btn" data-act="convo-back">← Results</button>` : `<button class="btn" data-act="convo-close">← ${esc(c.from)}</button>`}${badge(c.harness)}<h3>${esc(c.name)}</h3>
       <span class="dim" style="font-size:var(--type-small)">${live ? (live.state === "working" ? "working" : "live") : "ended"} · ${c.items.length} messages</span><span class="grow"></span>
-      ${live ? `<button class="btn primary" data-act="convo-open" data-sid="${esc(c.sid)}">Open in Active</button>` : c.harness === "claude" ? `<button class="btn primary" data-act="convo-resume">Resume</button>` : ""}<kbd>Esc</kbd></div>
+      ${live ? `<button class="btn primary" data-act="convo-open" data-sid="${esc(c.sid)}">Open in Active</button>` : resumable(c.harness) ? `<button class="btn primary" data-act="convo-resume">Resume</button>` : ""}<kbd>Esc</kbd></div>
     <div class="sheet-body convo-body">${msgs || `<div class="dim">Nothing logged for this session.</div>`}</div></div>`;
 }
 /** "Send to another session": a small menu right above the button. Pick a session, add a note if you like. */
@@ -498,7 +500,7 @@ function checkMachine(name) {
     machineCheckedAt.set(name, now());
     const st = machineState.get(name);
     // Connected, with Claude Code or Codex there: Cue's hooks for them (only those; it installs nothing).
-    if (st?.ok && (st.tools?.claude || st.tools?.codex)) setupHooks(name, st.tools);
+    if (st?.ok && (st.tools?.claude || st.tools?.codex || st.tools?.pi)) setupHooks(name, st.tools);
     renderMain();
     return st;
   });

@@ -175,14 +175,39 @@ function machEditPaneHtml(name) {
   const connectHtml = st && st !== "checking" && !st.ok ? machConnectBoxHtml(name, m.host) : "";
   return `${headHtml}${stateHtml}${machFieldsHtml(f, m.name)}${connectHtml}${machAgentsHtml(name)}${machUsingHtml(name)}<div class="mw-hint mw-foot">Each field saves as you leave it. A new address runs the first connection again.</div>`;
 }
-/** The agents found there, with how to install a missing one, and what setting up Cue's hooks did. */
+/** The agents found there, with how to install a missing one (Pi and Codex, with npm there: a button that does it), and
+ *  what setting up Cue's hooks did. */
 function machAgentsHtml(name) {
   const st = machineState.get(name);
   if (!st?.ok) return "";
   const toolsHtml = Object.entries(TOOL_NAMES).map(([k, l]) => `<span class="mc-tool ${st.tools?.[k] ? "has" : ""}">${st.tools?.[k] ? "✓" : "–"} ${esc(l)}</span>`).join("");
   const missing = ["claude", "codex", "pi"].filter((k) => !st.tools?.[k] && st.help?.[k]);
-  const lines = [...(machineHooks.get(name) || []).map(esc), ...missing.map((k) => `To add ${esc(TOOL_NAMES[k])}, run there: <code>${esc(st.help[k])}</code>`)];
+  const did = machInstalls.get(name);
+  const missingHtml = (k) => {
+    const nameHtml = esc(TOOL_NAMES[k]), cmdHtml = `<code>${esc(st.help[k])}</code>`;
+    if (!MACH_NPM_TOOLS.includes(k) || !st.tools?.npm) return `To add ${nameHtml}, run there: ${cmdHtml}`;
+    if (did?.tool === k && did.state === "working") return `<button class="btn small" disabled>Installing ${nameHtml}…</button> Cue is running ${cmdHtml} there; it takes a minute or two`;
+    return `<button class="btn small" data-mw="install-${esc(k)}">Install ${nameHtml}</button> Cue runs ${cmdHtml} there for you`;
+  };
+  const resultHtml = did && did.state !== "working" ? [did.state === "done" ? esc(did.text) : `<span class="bad">Couldn't install ${esc(TOOL_NAMES[did.tool])}:</span> ${esc(did.text)}`] : [];
+  const lines = [...(machineHooks.get(name) || []).map(esc), ...resultHtml, ...missing.map(missingHtml)];
   return `<div class="mw-det"><span class="mw-k">Agents there</span><div class="mc-tools">${toolsHtml}</div>${lines.map((lineHtml) => `<span class="mw-k"></span><span class="mw-hint">${lineHtml}</span>`).join("")}</div>`;
+}
+/** Agents Cue installs for you on a machine with npm there (machines/install.rs). */
+const MACH_NPM_TOOLS = ["pi", "codex"];
+/** Install Pi or Codex on machine `name`: {tool, state: "working" | "done" | "failed", text} while it runs and after. */
+const machInstalls = new Map();
+async function machInstall(name, tool) {
+  if (machInstalls.get(name)?.state === "working") return;
+  machInstalls.set(name, { tool, state: "working" });
+  renderMain();
+  try {
+    const text = await invoke("machine_install", { name, tool });
+    machInstalls.set(name, { tool, state: "done", text });
+  } catch (e) { machInstalls.set(name, { tool, state: "failed", text: String(e) }); }
+  renderMain();
+  // Checked again: the agent shows as there, and Cue's hooks (Pi's extension) go on with it.
+  await checkMachine(name);
 }
 
 /** Check machine `name`; when it needs you once (not plainly out of reach), open Terminal there and watch. */
@@ -287,6 +312,7 @@ function machWinAct(act) {
   if (!name) return;
   if (act === "check") return checkMachine(name);
   if (act === "login") return machLogin(name);
+  if (act.startsWith("install-")) return machInstall(name, act.slice("install-".length));
   if (act === "remove") { w.removing = true; return renderMain(); }
   if (act === "remove-no") { w.removing = false; return renderMain(); }
   if (act === "remove-yes") { w.removing = false; w.pick = ""; return machRemove(name).then(renderMain); }

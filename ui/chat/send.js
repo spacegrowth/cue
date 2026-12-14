@@ -61,7 +61,7 @@ function deliver(sid, key, call, guard = false) {
       if (isParked(sid) && (text || d.images.length)) setParked(sid, false);   // you replied: decided
       // "/btw …": a side question, in its panel (the session never sees it).
       const bt = /^\/btw(?:\s+([\s\S]*))?$/.exec(text);
-      if (bt && sessionOf(sid)?.harness === "claude") { delete drafts[key]; openBtw(sid, bt[1] || ""); return false; }
+      if (bt && btwWorks(sessionOf(sid)?.harness)) { delete drafts[key]; openBtw(sid, bt[1] || ""); return false; }
       // "/mcp" in a hosted Claude Code session: Cue's MCP servers list (chat/mcp.js), which headless Claude Code doesn't have.
       if (/^\/mcp(\s|$)/.test(text) && isHostedClaude(sid)) { delete drafts[key]; openMcp(sid); return false; }
       // "! …": a shell line, run by Cue in the session's folder (the card offers to send it on).

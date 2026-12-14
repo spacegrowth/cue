@@ -171,7 +171,15 @@ Files: `desk/hub/lead/run.rs`, `desk/hub/lead/mod.rs`, `hub/team/out.rs` (teach 
 `hub/turn_end.rs`, `hub/activity.rs`, `ui/desk/earlier.js`, `ui/desk/lead.js`, the skills Pi can read
 (`.agents/skills`), `ipc/loops.rs` and the loop UI.
 
-**G. Fork, btw, search and Move into Cue for Pi; Pi on machines** (any time after A)
+**G. Fork, btw, search and Move into Cue for Pi; Pi on machines** (any time after A) — done in #1684: Fork is Pi's
+own (`--fork <id>` under the fork's id, on the model its conversation used); By the way asks a throwaway copy of the
+conversation file (`pi -p --mode json --session <copy>`, no tools, no extensions), here or on its machine; search
+indexes Pi's conversations (`~/.pi/agent/sessions`, its header, `/name` and last prompt) and Resume starts them hosted;
+Move to Cue takes a terminal Pi (`/quit` if it won't take the signal); a machine's page installs Pi with npm, and setup
+puts Cue's extension there, which reaches Cue through the machine's `cue-hook` (no Cue socket there). Not yet: replies,
+rename and stop for a terminal Pi on a machine (they go over the socket). Tested: `testing/tests/pi_session_actions.rs`,
+`btw.rs` tests, `machines/hooks/tests_pi.rs`, `machines/install.rs`, `tests/ui/specs/btw-pi.spec.mjs`,
+`tests/ui/specs/machine-install.spec.mjs`.
 Files: `ipc/sessions.rs`, `btw.rs`, `ui/chat/compose.js`, `ui/chat/more_menu.js`, `logs/archive.rs`,
 `ipc/restore.rs`, `ui/sheets.js`, `machines/hooks/setup.rs`, `machines/mod.rs`.
 

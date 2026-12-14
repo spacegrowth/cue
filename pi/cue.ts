@@ -18,7 +18,7 @@
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
@@ -28,6 +28,10 @@ import * as readline from "node:readline";
 const CUE_HOME = process.env.CUE_HOME || path.join(os.homedir(), "Library", "Application Support", "dev.spacegrowth.cue");
 const SOCK = path.join(CUE_HOME, "cue.sock");
 const HOSTED = process.env.CUE_HOSTED === "1";
+/** A Pi you started yourself on a machine Cue reaches over SSH: no Cue (nor its socket) there, but the hook Cue set up
+ * (~/.cue/cue-hook), which hands its events and Ask me before's checks to Cue as it does Claude Code's there. */
+const MACHINE_HOOK = path.join(os.homedir(), ".cue", "cue-hook");
+const ON_MACHINE = !HOSTED && !process.env.CUE_HOME && !fs.existsSync(SOCK) && fs.existsSync(MACHINE_HOOK);
 /** Turn events Cue reads from a hosted Pi's output itself. */
 const TURN_EVENTS = ["active", "stopped", "ended"];
 
@@ -126,13 +130,32 @@ function describeTool(name: string, input: any): string {
 function sendEvent(ctx: ExtensionContext, event: string, message = "", turn?: { text: string; hooked: boolean }[]) {
 	if (HOSTED && TURN_EVENTS.includes(event)) return;
 	try {
+		// CUE_DRIVEN_BY: set by a tool that runs this session for another agent (its finished turns are that agent's to handle).
+		const drivenBy = (process.env.CUE_DRIVEN_BY || "").trim();
+		const line = JSON.stringify({ type: "event", event, message, ...(turn?.length ? { turn } : {}), ...(drivenBy ? { driven_by: drivenBy } : {}), ...origin(ctx) });
+		if (ON_MACHINE) return viaHook(["pi", "pi"], line);
 		const s = net.createConnection(SOCK);
 		s.on("error", () => {});
 		s.setTimeout(500, () => s.destroy());
-		// CUE_DRIVEN_BY: set by a tool that runs this session for another agent (its finished turns are that agent's to handle).
-		const drivenBy = (process.env.CUE_DRIVEN_BY || "").trim();
-		s.end(JSON.stringify({ type: "event", event, message, ...(turn?.length ? { turn } : {}), ...(drivenBy ? { driven_by: drivenBy } : {}), ...origin(ctx) }) + "\n");
+		s.end(line + "\n");
 	} catch {}
+}
+
+/** On a machine: `line` to Cue's hook there (machines/hooks/scripts.rs), which hands it to Cue; what it printed back. */
+function viaHook(args: string[], line: string): Promise<string> {
+	return new Promise((resolve) => {
+		let out = "";
+		try {
+			const c = spawn(MACHINE_HOOK, args, { stdio: ["pipe", "pipe", "ignore"] });
+			c.on("error", () => resolve(""));
+			c.stdout?.on("data", (d) => (out += d));
+			c.on("close", () => resolve(out));
+			c.stdin?.on("error", () => {});
+			c.stdin?.end(line);
+		} catch {
+			resolve("");
+		}
+	});
 }
 
 type CueAnswer = { behavior: string; message?: string; answers?: Record<string, string> };
@@ -143,6 +166,8 @@ type CueAnswer = { behavior: string; message?: string; answers?: Record<string, 
  * terminal answered; `close()` drops it.
  */
 function askCue(ask: object) {
+	// On a machine there's no Cue socket to ask on: only the terminal can answer.
+	if (ON_MACHINE) return { answer: never as Promise<CueAnswer>, resolvedElsewhere(_b: string) {}, close() {} };
 	let sock: net.Socket | undefined;
 	let finished = false;
 	let tries = 0;
@@ -255,6 +280,16 @@ async function guarded(event: any, ctx: ExtensionContext): Promise<CueAnswer> {
 	if (event.toolName !== "bash" || !MAYBE_GUARDED.test(String(event.input?.command ?? ""))) return { behavior: "pass" };
 	const call = { tool_name: event.toolName, tool_input: event.input, branch: branchHere(ctx.cwd) };
 	if (HOSTED) return askHosted(ctx, { kind: "guard", ...call });
+	if (ON_MACHINE) {
+		// The hook reads the branch there itself, waits for Cue, and prints the answer as Claude Code's hook output.
+		const said = await viaHook(["guard", "pi"], JSON.stringify({ ...origin(ctx), tool_name: call.tool_name, tool_input: call.tool_input }));
+		try {
+			const h = JSON.parse(said)?.hookSpecificOutput;
+			if (h?.permissionDecision === "allow") return { behavior: "allow" };
+			if (h?.permissionDecision === "deny") return { behavior: "deny", message: h.permissionDecisionReason };
+		} catch {}
+		return { behavior: "pass" };
+	}
 	return guardCue({ ...call, ...origin(ctx) });
 }
 
@@ -308,7 +343,8 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_shutdown", async (_e, ctx) => {
 		shuttingDown = true;
 		replySock?.destroy();
-		sendEvent(ctx, "ended");
+		// On a machine, handed to the hook before Pi exits.
+		await sendEvent(ctx, "ended");
 	});
 
 	// Replies typed in Cue arrive here and go straight into the session — no terminal typing, so it
@@ -413,6 +449,9 @@ export default function (pi: ExtensionAPI) {
 			: never;
 		const fromCue = cue.answer.then((d) => ({ who: "cue", allow: d.behavior !== "deny", message: d.message }));
 
+		// A script's Pi on a machine (no terminal UI, no Cue to ask there): it runs, as it did before Cue's extension was
+		// put there.
+		if (!ctx.hasUI && ON_MACHINE) return undefined;
 		// No terminal UI and Cue is unreachable: nobody can approve, so block.
 		if (!ctx.hasUI) {
 			const timeout = new Promise<{ who: string; allow: boolean; message?: string }>((r) =>
@@ -457,6 +496,8 @@ export default function (pi: ExtensionAPI) {
 			});
 			// Hosted: Cue is the only one to ask.
 			if (HOSTED) return result(answered(await askHosted(ctx, question)), "cue");
+			// On a machine with no terminal UI nobody can answer.
+			if (ON_MACHINE && !ctx.hasUI) return result("(no one to ask: decide yourself)", "none");
 			const cue = askCue({ ...question, context: lastAssistant ? [{ role: "assistant", text: lastAssistant }] : [], ...origin(ctx) });
 			const ac = new AbortController();
 			const fromTerminal: Promise<{ who: string; answer: string }> = ctx.hasUI
