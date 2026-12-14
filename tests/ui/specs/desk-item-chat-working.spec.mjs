@@ -24,7 +24,7 @@ test("you send a note on an item's page: a Working line shows in its chat till t
   await openItem(page, "d5");
   const ichat = chatOf(page), where = ichat.locator('[data-key="where"]');
   await expect(ichat.locator(".cv-agent").filter({ hasText: first })).toHaveCount(1);
-  await expect(where).not.toContainText("Working");
+  await expect(where).not.toContainText("Thinking");
   // You send a note; it goes to its session, which starts on it.
   await page.locator(".dk-right .foot:not(.held) .composer textarea").fill("Check the narrow window too");
   await page.locator(".dk-right [data-desk-send]").click();
@@ -35,8 +35,8 @@ test("you send a note on an item's page: a Working line shows in its chat till t
   });
   // Before its new turn is read: at work, the last line of its chat, not the last reply again.
   await expect(where).toHaveCount(1);
-  await expect(where).toContainText("Working");
-  await expect(where.locator(".dot-live")).toHaveCount(1);
+  await expect(where).toContainText("Thinking");
+  await expect(where.locator(".cv-think")).toHaveCount(1);   // the shimmering word, in place of the dot (#1676)
   await expect(ichat.locator(".cv-agent").filter({ hasText: first })).toHaveCount(1);
   await expect(ichat.locator(":scope > [data-key]").last()).toHaveAttribute("data-key", "where");
   // Its new turn read, nothing written yet: still at work.
@@ -44,12 +44,12 @@ test("you send a note on an item's page: a Working line shows in its chat till t
   await turns(cue, [{ at_ms: t0, prompt: "About #d5 (x): go on", more: 0, items: [{ t: "say", text: first, at_ms: t0 + 5000 }] },
     { at_ms: t1, prompt: "About #d5 (x): Check the narrow window too", more: 0, items: [] }]);
   await cue.change(() => {});
-  await expect(where).toContainText("Working");
+  await expect(where).toContainText("Thinking");
   // Its words come: they show, and while it still works the Working line stays under them.
   await cue.change((st) => { st.sessions.find((x) => x.session_id === "host").thread.push({ role: "agent", text: "The narrow window is fine too.", at_ms: Date.now() }); });
   await expect(ichat.locator(".cv-agent").filter({ hasText: "The narrow window is fine too." })).toHaveCount(1);
   await expect(ichat.locator(":scope > [data-key]").last()).toHaveAttribute("data-key", "where");
   // The turn over: no Working line.
   await cue.change((st) => { st.sessions.find((x) => x.session_id === "host").state = "waiting"; });
-  await expect(where).not.toContainText("Working");
+  await expect(where).not.toContainText("Thinking");
 });

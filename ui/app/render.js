@@ -291,7 +291,8 @@ function replayMotion(was, kept) {
   // A Desk chat kept in place (chat/patch.js drawAround): a dot it had already is left as it runs; a new one is set once.
   const inPlace = (el) => el._phased && keptInPlace.some((c) => c.contains(el));
   // Each looping animation a redraw would restart, and its length (as its CSS has it).
-  for (const [sel, ms] of [[".dot-live, .lv-chip .hdot", PULSE_MS]]) {
+  // The "Thinking" sweep too (chat.css .cv-think, #1676): restarted by each redraw, the light jumped back to its start.
+  for (const [sel, ms] of [[".dot-live, .lv-chip .hdot", PULSE_MS], [".cv-think", THINK_SWEEP_MS]]) {
     const phase = `-${Date.now() % ms}ms`;
     document.querySelectorAll(sel).forEach((el) => { if (!liveChat?.contains(el) && !inPlace(el)) { el.style.animationDelay = phase; el._phased = true; } });
   }

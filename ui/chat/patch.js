@@ -44,7 +44,9 @@ function keptBoardChat(live, fresh) {
   const f = stepFeeds.get((live.dataset.chatFor || "").slice(2));
   const first = !!f?.fresh;
   if (f) f.fresh = false;
+  const glide = first ? null : cmoBefore(live);   // how it lands (chat/motion.js, #1676)
   const landed = patchKids(live, fresh, !first);
+  if (glide) queueMicrotask(() => cmoAfter(live, glide));
   if (landed) chatLanded = live.closest(".active-pane");
 }
 /** After the window was drawn: whether the open chat is the one from before (kept in place), and a step that landed
@@ -270,7 +272,12 @@ async function attach(key, files) {
 // The Desk's reader (desk/page.js deskReader) is kept as a chat is: drawn afresh, its bar and buttons went and came back
 // on every redraw while it was open. So is the lead's Decisions, Activity or Away tab (desk/view.js): drawn
 // afresh, a redraw for something elsewhere (its steps landing late) replaced the card's tab row too.
-const keptChat = (live, fresh) => patchKids(live, fresh, false);
+const keptChat = (live, fresh) => {
+  const glide = cmoBefore(live);   // how it lands (chat/motion.js, #1676)
+  const landed = patchKids(live, fresh, false);
+  if (glide) queueMicrotask(() => cmoAfter(live, glide));
+  return landed;
+};
 const keptList = (live, fresh) => deskListPatch(live, fresh);
 /** The Board's (and the mini window's) open chat, by its mark (chatBox), and the sweep along its top, by its session:
  *  kept as it runs, its class and speed as the draw has them (#1003). */

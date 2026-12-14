@@ -762,16 +762,16 @@ function whereNow(it, s, steps = true) {
   // It finished compacting (until the next turn starts).
   if (s?.compacted_ms && s.state !== "working") return `<div class="mg-status cv-status"><span class="ok-dot"></span>Compacted: the conversation was summarized and its context freed<span class="dim"> · <span data-ago="${s.compacted_ms}">${ago(s.compacted_ms)}</span> ago</span></div>`;
   // A terminal session on this Mac: the word Claude Code's own spinner shows ("Pondering…", or your spinnerVerbs) in
-  // place of its step, timed from the turn's start as its terminal times it.
-  if (s?.state === "working" && s.spinner) return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">${esc(s.spinner)}</span><span class="dim"> · <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span></span>${tipFor(it, s, "working")}</div>`;
+  // place of its step, timed from the turn's start as its terminal times it; the word shimmers (.cv-think, #1676).
+  if (s?.state === "working" && s.spinner) return `<div class="mg-status cv-status"><span class="cv-what cv-think">${esc(s.spinner)}</span><span class="dim"> · <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span></span>${tipFor(it, s, "working")}</div>`;
   // What it's doing right now (its latest step), else the prompt it's on.
   if (s?.state === "working" && s.doing) return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">${esc(doingWords(s))}</span><span class="dim"> · <span data-ago="${s.doing_ms}">${ago(s.doing_ms)}</span></span>${tipFor(it, s, "working")}</div>`;
   // Nothing in its transcript yet (it's thinking; Claude Code writes a message once it's whole): a live
   // count since the turn started, so a long think doesn't look stuck.
-  // Its prompt, unless the turn is on a message of Cue's (#1440, chat/who.js chatPromptOf): then only "Working".
+  // A short "Thinking" with a light sweeping across it (#1676), in place of the dot and "Working on: <your message>".
   const own = s ? chatPromptOf(s) : "";
   const prompt = own && ((typeof cueMsgPlain === "function" && cueMsgPlain(own, msgTo(s))) || deskSaid(own));
-  if (s?.state === "working") return `<div class="mg-status cv-status"><span class="dot-live"></span><span class="cv-what">Working${prompt ? ` on: ${esc(prompt.length > 120 ? prompt.slice(0, 120) + "…" : prompt)}` : ""}</span><span class="dim"> · <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span></span>${tipFor(it, s, "working")}</div>`;
+  if (s?.state === "working") return `<div class="mg-status cv-status"><span class="cv-what cv-think">Thinking</span><span class="dim"> · <span data-ago="${s.since_ms}">${ago(s.since_ms)}</span></span>${tipFor(it, s, "working")}</div>`;
   // Its turn over while its scripts (or, for a Desk lead, Cue's update) run on, or one failed since (#867).
   const bgWait = bgWaitLine(it, s);
   if (bgWait) return bgWait;
