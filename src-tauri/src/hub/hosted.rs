@@ -951,6 +951,8 @@ fn started_transcript(origin: &Origin, transcript: Option<String>) -> String {
         // On a machine, the agent's own file is there: Cue reads its copy here (machines/log_mirror.rs).
         Some(there) if !origin.machine.is_empty() => crate::machines::get(&origin.machine).map(|m| crate::machines::log_mirror::local_copy(&m, &there)).filter(|c| !c.is_empty()).unwrap_or_else(|| origin.transcript_path.clone()),
         Some(here) => here,
+        // A Pi started before Pi said where (its host's log read back without the answer): found by its id.
+        None if origin.transcript_path.is_empty() && origin.harness == "pi" && origin.machine.is_empty() => super::log_paths::find_pi_log(&origin.session_id).unwrap_or_default(),
         None => origin.transcript_path.clone(),
     }
 }

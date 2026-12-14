@@ -36,7 +36,7 @@ pub(crate) mod tests;
 pub use agent::{Agent, Ask};
 pub use docker_machine::{DockerMachine, HostsDir, OnMachines};
 pub use fake_claude::FakeClaude;
-pub use hosted::FakeHosted;
+pub use hosted::{pi_log, FakeHosted};
 pub use launcher::FakeLauncher;
 pub use later::Deferred;
 pub use notes::FakeNotes;

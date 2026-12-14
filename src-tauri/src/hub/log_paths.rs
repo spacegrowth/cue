@@ -8,8 +8,9 @@ use crate::logs::live;
 /// Claude Code's own list of running sessions), a Codex session's rollout log, or a Pi session's log.
 pub(crate) fn steps_path(h: &Hub, session_id: &str) -> Option<String> {
     let origin = h.session_origin(session_id);
-    if origin.as_ref().is_some_and(|o| o.harness == "pi") {
-        return pi_log(session_id);
+    // A Pi's file as it said (on a machine: Cue's copy of it), else found by its id here.
+    if let Some(o) = origin.as_ref().filter(|o| o.harness == "pi") {
+        return Some(o.transcript_path.clone()).filter(|p| !p.is_empty()).or_else(|| pi_log(session_id));
     }
     origin
         .filter(|o| (o.harness == "claude" || o.harness == "codex") && !o.transcript_path.is_empty())
@@ -73,11 +74,18 @@ pub(crate) fn pi_log(session_id: &str) -> Option<String> {
     if let Some(p) = crate::locking::lock(&FOUND, "FOUND").get_or_insert_with(Default::default).get(session_id).filter(|p| std::path::Path::new(p).is_file()) {
         return Some(p.clone());
     }
-    let root = pi_sessions_dir();
-    let tail = format!("_{session_id}.jsonl");
-    let found = std::fs::read_dir(root).ok()?.filter_map(Result::ok).filter_map(|d| std::fs::read_dir(d.path()).ok()).flatten().filter_map(Result::ok)
-        .map(|f| f.path()).find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(&tail)))?
-        .to_string_lossy().into_owned();
+    let found = find_pi_log(session_id)?;
     crate::locking::lock(&FOUND, "FOUND").get_or_insert_with(Default::default).insert(session_id.to_string(), found.clone());
     Some(found)
+}
+
+/// `pi_log` looked up afresh, taking no lock (a hosted start holds the typing gate, #1678).
+pub(crate) fn find_pi_log(session_id: &str) -> Option<String> {
+    if session_id.is_empty() {
+        return None;
+    }
+    let tail = format!("_{session_id}.jsonl");
+    std::fs::read_dir(pi_sessions_dir()).ok()?.filter_map(Result::ok).filter_map(|d| std::fs::read_dir(d.path()).ok()).flatten().filter_map(Result::ok)
+        .map(|f| f.path()).find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(&tail)))
+        .map(|p| p.to_string_lossy().into_owned())
 }

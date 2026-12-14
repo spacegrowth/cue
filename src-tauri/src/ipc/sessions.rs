@@ -206,6 +206,13 @@ pub(crate) fn delete(h: &Arc<Hub>, session_id: &str) -> Result<String, String> {
 fn delete_transcript(o: &crate::model::Origin) -> Result<(), String> {
     let sid = o.session_id.as_str();
     let mut path = o.transcript_path.clone();
+    // A Pi that never said where (one from before #1678): found by its id; none if it never wrote one.
+    if path.is_empty() && o.machine.is_empty() && o.harness == "pi" {
+        match crate::hub::pi_log(sid) {
+            Some(p) => path = p,
+            None => return Ok(()),
+        }
+    }
     if path.is_empty() && o.machine.is_empty() && o.harness == "claude" {
         let projects = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".claude/projects");
         path = std::fs::read_dir(&projects).ok().into_iter().flatten().flatten().map(|d| d.path().join(format!("{sid}.jsonl"))).find(|p| p.exists()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();

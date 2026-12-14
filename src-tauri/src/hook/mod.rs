@@ -411,7 +411,9 @@ pub(crate) fn read_tail(path: &str) -> Vec<Value> {
         return vec![];
     }
     let text = String::from_utf8_lossy(&buf);
-    text.lines().skip(1).filter_map(|l| serde_json::from_str::<Value>(l).ok()).collect()
+    // Its first line may be cut where the tail starts. A Pi log's entries come in Claude Code's shape (#1678).
+    let whole = text.split_once('\n').map(|(_, rest)| rest).unwrap_or("");
+    crate::logs::steps::shaped_lines(path, whole)
 }
 
 /// Cue's harness-neutral decision -> the PermissionRequest output (Claude and Codex share it).

@@ -110,8 +110,8 @@ function olderRow(sid, harness) {
   const row = `<div class="cv-older" data-older-for="${esc(sid)}">`;
   if (o?.busy) return `${row}Loading earlier messages…</div>`;
   if (o?.tdone) return `${row}Start of the conversation</div>`;
-  // Cue's log starts when Cue first saw the session; anything before is only in Claude Code's transcript.
-  if (o?.done) return `${row}Start of the conversation in Cue${harness === "claude" ? ` · <button data-act="load-transcript" data-sid="${esc(sid)}">Load earlier from its transcript</button>` : ""}</div>`;
+  // Cue's log starts when Cue first saw the session; anything before is only in Claude Code's transcript or Pi's log.
+  if (o?.done) return `${row}Start of the conversation in Cue${harness === "claude" || harness === "pi" ?` · <button data-act="load-transcript" data-sid="${esc(sid)}">Load earlier from its transcript</button>` : ""}</div>`;
   return `${row}<button data-act="load-older" data-sid="${esc(sid)}">Earlier messages</button></div>`;
 }
 

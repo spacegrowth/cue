@@ -20,7 +20,7 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock acquisitions | 376 |
 | Lock-graph edges | 73 |
 | Spawn sites | 106 |
-| External calls: fs / db / process / notify / login / socket | 739 / 546 / 85 / 4 / 1 / 5 |
+| External calls: fs / db / process / notify / login / socket | 737 / 546 / 85 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -608,7 +608,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (739)
+### fs (737)
 
 | In | Call | Times |
 |---|---|---|
@@ -925,8 +925,8 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/inbox_files.rs::copy_one` | metadata | 1 |
 | `hub/log_paths.rs::codex_log` | Path::is_file | 1 |
 | `hub/log_paths.rs::codex_log` | read_dir | 4 |
+| `hub/log_paths.rs::find_pi_log` | read_dir | 2 |
 | `hub/log_paths.rs::pi_log` | Path::is_file | 1 |
-| `hub/log_paths.rs::pi_log` | read_dir | 2 |
 | `hub/loops/loop_checks.rs::needing_a_session` | read_to_string | 1 |
 | `hub/loops/loop_checks.rs::read` | read_to_string | 1 |
 | `hub/loops/loop_free.rs::Hub::loop_lead_for` | metadata | 1 |
@@ -1105,14 +1105,12 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/steps/detail.rs::read_details` | File::open | 1 |
 | `logs/steps/edits.rs::agent_logs` | metadata | 1 |
 | `logs/steps/edits.rs::agent_logs` | read_dir | 1 |
-| `logs/steps/edits.rs::edited_between_how` | read_to_string | 1 |
 | `logs/steps/edits.rs::edited_files_by` | read_to_string | 2 |
-| `logs/steps/edits.rs::worked_between` | read_to_string | 1 |
-| `logs/steps/edits.rs::writes_between` | read_to_string | 1 |
 | `logs/steps/feed.rs::Head::read` | metadata | 1 |
 | `logs/steps/feed.rs::start_of` | File::open | 1 |
 | `logs/steps/helper.rs::helper_meta` | read | 1 |
 | `logs/steps/helper.rs::mtime_ms` | metadata | 1 |
+| `logs/steps/kind.rs::claude_shaped` | read_to_string | 1 |
 | `logs/steps/kind.rs::kind_of` | File::open | 1 |
 | `logs/steps/pi.rs::pi_window` | read_to_string | 1 |
 | `logs/steps/reading.rs::read_log` | File::open | 1 |
@@ -1125,7 +1123,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `logs/transcript/activity.rs::activity` | metadata | 1 |
 | `logs/transcript/activity.rs::codex_activity` | metadata | 1 |
 | `logs/transcript/activity.rs::gist_of` | metadata | 1 |
-| `logs/transcript/conversation.rs::conversation_before` | File::open | 1 |
+| `logs/transcript/conversation.rs::conversation_before` | read_to_string | 1 |
 | `logs/transcript/conversation.rs::status_asks` | metadata | 1 |
 | `logs/transcript/mod.rs::find_claude_in` | Path::is_file | 1 |
 | `logs/transcript/mod.rs::find_claude_in` | read_dir | 1 |

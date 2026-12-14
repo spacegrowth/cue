@@ -79,13 +79,27 @@ fn pi_tool(name: &str, args: &Value) -> (String, Value) {
     match name {
         "bash" => ("Bash".into(), json!({ "command": a("command") })),
         "read" => ("Read".into(), json!({ "file_path": a("path") })),
-        "edit" => ("Edit".into(), json!({ "file_path": a("path") })),
-        "write" => ("Write".into(), json!({ "file_path": a("path") })),
+        // Its replacements kept as MultiEdit's parts, so the Desk can tell which lines it wrote (edits.rs).
+        "edit" => ("Edit".into(), json!({ "file_path": a("path"), "edits": pi_edits(args) })),
+        "write" => ("Write".into(), json!({ "file_path": a("path"), "content": a("content") })),
         "grep" => ("Grep".into(), json!({ "pattern": a("pattern"), "path": a("path") })),
         "find" => ("Glob".into(), json!({ "pattern": a("pattern") })),
         "ask_user" => ("AskUserQuestion".into(), json!({ "questions": [{ "question": a("question") }] })),
         n => (n.to_string(), args.clone()),
     }
+}
+
+/// A Pi edit's replacements (`edits: [{oldText, newText}]`; some models send them as a JSON string, or one alone,
+/// or the old single `oldText`/`newText`) as `[{old_string, new_string}]`.
+fn pi_edits(args: &Value) -> Value {
+    let parts = match args.get("edits") {
+        Some(Value::String(s)) => serde_json::from_str(s).unwrap_or(Value::Null),
+        Some(v) => v.clone(),
+        None => args.clone(),
+    };
+    let parts = if parts.is_object() { vec![parts] } else { parts.as_array().cloned().unwrap_or_default() };
+    let s = |p: &Value, k: &str| p.get(k).and_then(Value::as_str).map(str::to_string);
+    Value::Array(parts.iter().filter_map(|p| Some(json!({ "old_string": s(p, "oldText")?, "new_string": s(p, "newText")? }))).collect())
 }
 
 /// Pi's edit diff ("-60  old", "+61  new", " 56  same", "    ..." between parts) as Claude Code's

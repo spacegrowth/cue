@@ -138,3 +138,28 @@ fn cues_own_gate_asks_through_a_dialog_and_gets_the_decision_back() {
     let a = ask(p.read(&json!({ "type": "extension_ui_request", "id": "x1", "method": "input", "title": "cue:ask", "placeholder": "not json" }).to_string()).0);
     assert_eq!(a.kind, AskKind::Input);
 }
+
+/// Pi's answer to Cue's opening `get_state`, as Pi 0.87 writes it (rpc-mode.js), less the fields Cue ignores.
+pub(super) const STATE_ANSWER: &str = r#"{"id":"cue-state","type":"response","command":"get_state","success":true,"data":{"thinkingLevel":"medium","isStreaming":false,"sessionFile":"/Users/x/.pi/agent/sessions/--work-app--/2026-12-14T10-00-00-000Z_p1.jsonl","sessionId":"p1","messageCount":0}}"#;
+
+#[test]
+fn it_opens_by_asking_where_the_conversation_is_and_is_ready_once_pi_says() {
+    let mut p = Pi::default();
+    let asked: Value = serde_json::from_str(&p.opening()[0]).unwrap();
+    assert_eq!((asked["type"].as_str(), asked["id"].as_str()), (Some("get_state"), Some("cue-state")));
+    assert!(!p.ready() && p.transcript().is_none(), "not open until Pi answers");
+    assert!(p.read(STATE_ANSWER).0.is_empty(), "nothing to show for it");
+    assert!(p.ready());
+    assert_eq!(p.transcript().as_deref(), Some("/Users/x/.pi/agent/sessions/--work-app--/2026-12-14T10-00-00-000Z_p1.jsonl"));
+    // A message sent after it is still Cue's own, numbered apart from the opening.
+    let m: Value = serde_json::from_str(&p.message("hi")[0]).unwrap();
+    assert_eq!(m["id"], "cue-1");
+}
+
+#[test]
+fn a_pi_that_cant_say_where_still_opens() {
+    let mut p = Pi::default();
+    p.opening();
+    p.read(r#"{"id":"cue-state","type":"response","command":"get_state","success":false,"error":"no"}"#);
+    assert!(p.ready() && p.transcript().is_none());
+}

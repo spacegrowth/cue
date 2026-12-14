@@ -502,10 +502,10 @@ pub(crate) async fn session_log(session_id: String) -> Result<Vec<serde_json::Va
 }
 
 /// Earlier than Cue's log goes (a session from before Cue, or resumed): the conversation from the
-/// session's Claude Code transcript, the `limit` messages before `before_ms`. Only when you ask for it.
+/// session's Claude Code transcript or Pi log, the `limit` messages before `before_ms`. Only when you ask for it.
 #[tauri::command]
 pub(crate) async fn transcript_page(session_id: String, before_ms: u64, limit: Option<usize>) -> Vec<serde_json::Value> {
-    blocking(move || transcript::find_claude(&session_id).map(|p| transcript::conversation_before(&p, before_ms, limit.unwrap_or(30).min(200))).unwrap_or_default())
+    blocking(move || transcript::find_claude(&session_id).or_else(|| crate::hub::pi_log(&session_id)).map(|p| transcript::conversation_before(&p, before_ms, limit.unwrap_or(30).min(200))).unwrap_or_default())
         .await
         .unwrap_or_default()
 }

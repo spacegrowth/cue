@@ -5,6 +5,7 @@ mod codex;
 mod concurrent;
 mod earlier;
 mod hooks;
+mod pi_edits;
 mod reading;
 mod scripts;
 mod turns;

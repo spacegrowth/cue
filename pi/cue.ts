@@ -87,6 +87,8 @@ function origin(ctx: ExtensionContext) {
 	return {
 		harness: "pi",
 		session_id: ctx.sessionManager.getSessionId(),
+		// Its conversation file (Pi writes it with the first reply): what Cue reads its edits and lines from.
+		transcript_path: ctx.sessionManager.getSessionFile() ?? "",
 		cwd: ctx.cwd,
 		tty,
 		agent_pid: process.pid,

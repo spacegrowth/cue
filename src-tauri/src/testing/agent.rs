@@ -33,10 +33,11 @@ impl<'w> Agent<'w> {
         self
     }
 
-    /// A Pi session: it takes messages directly once it subscribes, and has no transcript Cue reads.
+    /// A Pi session: it takes messages directly once it subscribes. Its extension names its conversation file
+    /// (Pi's own format: `transcript()` writes Pi's lines), in the World's folder.
     pub fn pi(mut self) -> Self {
         self.origin.harness = "pi".into();
-        self.origin.transcript_path = String::new();
+        self.origin.transcript_path = super::pi_log(&self.origin.session_id).to_string_lossy().into_owned();
         self
     }
 

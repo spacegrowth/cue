@@ -81,7 +81,8 @@ fn claude_replayed_is_claude_as_it_was_answered_or_still_asking() {
 
 #[test]
 fn pi_replayed_is_pi_as_it_was() {
-    let fixture = include_str!("fixtures/pi_rpc.jsonl");
+    // Pi's answer to the opening first: the conversation file is known again after a replay (#1678).
+    let fixture = &format!("{}\n{}", super::pi_tests::STATE_ANSWER, include_str!("fixtures/pi_rpc.jsonl"));
     same_after_replay(|| Box::<Pi>::default(), fixture, |_| true);
     let open = same_after_replay(|| Box::<Pi>::default(), fixture, |_| false);
     assert!(!open.is_empty() && open.iter().all(|w| *w), "{open:?}");

@@ -67,6 +67,11 @@ pub struct FakeHosted {
 /// The process ids the stand-in hands out: none a real process has (they're past the system's largest).
 const FIRST_PID: i32 = 9_000_000;
 
+/// Where a Pi session `sid` keeps its conversation in a World (its folder), named as Pi names it (`<time>_<id>`).
+pub fn pi_log(sid: &str) -> std::path::PathBuf {
+    crate::server::cue_dir().join("pi/sessions/--work--").join(format!("2026-12-14T10-00-00-000Z_{sid}.jsonl"))
+}
+
 impl FakeHosted {
     /// Sessions keep what's sent to them in an inbox until it's read, as under cue-host (#1345).
     pub fn keep_inbox(&self) {
@@ -238,6 +243,8 @@ impl Hosted for FakeHosted {
         };
         let (session_id, transcript) = match (&spec.agent, &spec.start) {
             (Agent::Codex, Start::New(_)) => (format!("codex-{n}"), Some(format!("/codex/rollout-codex-{n}.jsonl"))),
+            // Pi names its conversation file when asked at its start (hosted/pi.rs), before it writes it.
+            (Agent::Pi, s) => (s.session_id().to_string(), Some(pi_log(s.session_id()).to_string_lossy().into_owned())),
             _ => (spec.start.session_id().to_string(), None),
         };
         crate::locking::lock(&self.running, "fake hosted running").insert(session_id.clone());

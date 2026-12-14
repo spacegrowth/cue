@@ -1,7 +1,7 @@
 //! Every file a session (and its background agents) edited, read from its whole log.
 
 use super::helper::helper_name;
-use super::kind::{kind_of, translate, Kind};
+use super::kind::{claude_shaped, kind_of, translate, Kind};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -81,7 +81,7 @@ pub fn agent_logs(path: &str) -> Vec<std::path::PathBuf> {
 /// The files the session itself changed from `from` until `until` (ms, by each log line's time): what its Edit,
 /// MultiEdit, Write and NotebookEdit calls name, and what its shell commands write (logs/shell_writes.rs:
 /// relative to its folder, or absolute). Its background agents' logs aren't read: those are its crew's files,
-/// counted as theirs (desk/hub/core/desk.rs). A Claude Code log only (others: none).
+/// counted as theirs (desk/hub/core/desk.rs). A Claude Code or Pi log (Codex's: none).
 pub fn edited_between(path: &str, from: u64, until: u64) -> Vec<String> {
     edited_between_named(path, from, until).into_iter().map(|(f, _)| f).collect()
 }
@@ -104,13 +104,9 @@ pub enum How {
 
 /// `edited_between`, each file with how its strongest mention came (`How`).
 pub fn edited_between_how(path: &str, from: u64, until: u64) -> Vec<(String, How)> {
-    if kind_of(path) != Kind::Claude {
-        return vec![];
-    }
-    let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
+    let Some(entries) = claude_shaped(path) else { return vec![] };
     let mut out: Vec<(String, How)> = vec![];
-    for line in text.lines() {
-        let Ok(e) = serde_json::from_str::<Value>(line) else { continue };
+    for e in entries {
         let at = crate::logs::transcript::stamp(&e);
         if at < from || at >= until {
             continue;
@@ -171,13 +167,9 @@ impl Wrote {
 
 /// What the session's own Edit, MultiEdit and Write calls wrote from `from` until `until` (ms), in order (#770). Only
 /// calls the session itself made, not shell guesses, and none that failed or Cue stopped (its result an error): a file
-/// is credited to it only for what it surely wrote. A Claude Code log only (others: none).
+/// is credited to it only for what it surely wrote. A Claude Code or Pi log (Codex's: none).
 pub fn writes_between(path: &str, from: u64, until: u64) -> Vec<Wrote> {
-    if kind_of(path) != Kind::Claude {
-        return vec![];
-    }
-    let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
-    let entries: Vec<Value> = text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).collect();
+    let Some(entries) = claude_shaped(path) else { return vec![] };
     let blocks = |e: &Value| e.pointer("/message/content").and_then(Value::as_array).cloned().unwrap_or_default();
     let failed: std::collections::HashSet<String> = entries.iter().flat_map(blocks)
         .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_result") && b.get("is_error").and_then(Value::as_bool) == Some(true))
@@ -200,8 +192,9 @@ pub fn writes_between(path: &str, from: u64, until: u64) -> Vec<Wrote> {
                 continue;
             }
             match b.get("name").and_then(Value::as_str).unwrap_or("") {
-                "Edit" => out.push(Wrote { file, old: s(input, "old_string"), new: s(input, "new_string"), whole: false }),
-                "MultiEdit" => {
+                "Edit" if input.get("edits").is_none() => out.push(Wrote { file, old: s(input, "old_string"), new: s(input, "new_string"), whole: false }),
+                // A Pi edit (pi.rs) carries its replacements as MultiEdit's parts.
+                "Edit" | "MultiEdit" => {
                     for p in input.get("edits").and_then(Value::as_array).into_iter().flatten() {
                         out.push(Wrote { file: file.clone(), old: s(p, "old_string"), new: s(p, "new_string"), whole: false });
                     }
@@ -306,7 +299,7 @@ mod tests {
 /// Where a session worked from `from` until `until` (ms, by each log line's time), as its log says: each folder
 /// Claude Code noted it in (each line's `cwd`), and each commit its shell commands made, read from git's own line
 /// for it ("[fix-grip b4d4e28] The grip…": the branch, "detached HEAD" for none, and the short hash), with the
-/// folder it was made from. Not its background agents': their work is its crew's. A Claude Code log only.
+/// folder it was made from. Not its background agents': their work is its crew's. A Claude Code or Pi log.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Worked {
     pub folders: Vec<String>,
@@ -316,13 +309,9 @@ pub struct Worked {
 
 pub fn worked_between(path: &str, from: u64, until: u64) -> Worked {
     let mut out = Worked::default();
-    if kind_of(path) != Kind::Claude {
-        return out;
-    }
-    let Ok(text) = std::fs::read_to_string(path) else { return out };
+    let Some(entries) = claude_shaped(path) else { return out };
     let mut commits_by: Vec<String> = Vec::new();
-    for line in text.lines() {
-        let Ok(e) = serde_json::from_str::<Value>(line) else { continue };
+    for e in entries {
         let at = crate::logs::transcript::stamp(&e);
         if at < from || at >= until {
             continue;

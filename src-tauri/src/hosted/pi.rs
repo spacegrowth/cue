@@ -18,6 +18,8 @@ use std::collections::HashMap;
 const DIALOGS: [&str; 4] = ["select", "confirm", "input", "editor"];
 /// The title of the dialog Cue's extension asks with (its placeholder: the ask).
 const CUE_ASK: &str = "cue:ask";
+/// The id of Cue's opening `get_state`: its answer names the conversation file.
+const STATE: &str = "cue-state";
 
 #[derive(Default)]
 pub(super) struct Pi {
@@ -37,6 +39,10 @@ pub(super) struct Pi {
     /// Your messages Pi hasn't said it accepted yet, by request id.
     sent: HashMap<String, String>,
     next_request: u64,
+    /// Pi answered the opening `get_state` (#1678), and the conversation file it named (Pi writes it with its
+    /// first reply, so it may not be there yet).
+    stated: bool,
+    session_file: Option<String>,
 }
 
 impl Pi {
@@ -78,6 +84,11 @@ impl Pi {
 
     /// Pi's answer to a message of yours: accepted (it's read as Pi's events say), or turned down, with why.
     fn response(&mut self, v: &Value) -> Vec<HostedEvent> {
+        if str_of(v, "command").as_deref() == Some("get_state") {
+            self.stated = true;
+            self.session_file = v.pointer("/data/sessionFile").and_then(Value::as_str).filter(|f| !f.is_empty()).map(str::to_string).or(self.session_file.take());
+            return vec![];
+        }
         let Some(text) = str_of(v, "id").and_then(|id| self.sent.remove(&id)) else { return vec![] };
         if v.get("success").and_then(Value::as_bool) != Some(false) {
             return vec![];
@@ -109,8 +120,18 @@ impl Pi {
 }
 
 impl Protocol for Pi {
+    /// Where Pi keeps the conversation: asked first, so a start knows it (log_paths.rs, the Desk, Delete).
     fn opening(&mut self) -> Vec<String> {
-        vec![]
+        vec![json!({ "id": STATE, "type": "get_state" }).to_string()]
+    }
+
+    /// Open once Pi has answered the opening, so a start reports the conversation file with it.
+    fn ready(&self) -> bool {
+        self.stated
+    }
+
+    fn transcript(&self) -> Option<String> {
+        self.session_file.clone()
     }
 
     fn read(&mut self, line: &str) -> (Vec<HostedEvent>, Vec<String>) {

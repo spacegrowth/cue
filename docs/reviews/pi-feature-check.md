@@ -126,7 +126,10 @@ Fixing this first (item A below) fixes or unblocks about a third of the list.
 Items that touch the same files are grouped. **A goes first**: it shares files with every other item. After A lands,
 B to G share no files and can run in any order, three at a time.
 
-**A. Cue knows each Pi session's conversation file** (first)
+**A. Cue knows each Pi session's conversation file** (first) — done in #1678: the extension sends
+`transcript_path`; a hosted Pi is asked with `get_state` at its start (`hosted/pi.rs`), and on a machine its file is
+copied here like Claude's; the edit readers, the turn's reply lines, Delete and Load earlier read Pi's format.
+Tested: `testing/tests/pi_conversation.rs`, `logs/steps/tests/pi_edits.rs`.
 Files: `pi/cue.ts` (send the session file in its origin), `hosted/pi.rs` (`transcript()`), `hub/starting.rs`,
 `hub/log_paths.rs`, `logs/steps/edits.rs`, `hook` (`read_tail` / `final_turn`), `desk/hub/theirs/theirs.rs`,
 `hub/hosted.rs` (`turn_parts`), `ipc/sessions.rs` (Delete), `ui/chat/thread.js` (Load earlier), plus mirroring a

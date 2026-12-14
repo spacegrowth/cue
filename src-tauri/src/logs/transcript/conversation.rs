@@ -4,7 +4,6 @@
 use super::{content_blocks, cut, handed_over_peer, harness_text, lines, read_from, stamp, tail_offset, teammate_messages};
 use crate::model::Ctx;
 use serde_json::Value;
-use std::fs::File;
 
 const CTX_CHARS: usize = 1500;
 
@@ -71,11 +70,10 @@ pub fn status_asks(path: &str) -> Vec<(String, String)> {
 /// from before Cue, or one you resumed): read only when you ask for it, from the start of the file,
 /// stopping at `before_ms`.
 pub fn conversation_before(path: &str, before_ms: u64, limit: usize) -> Vec<Value> {
-    use std::io::BufRead;
-    let Ok(f) = File::open(path) else { return vec![] };
+    let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
     let mut chat = Chat::default();
-    for line in std::io::BufReader::new(f).lines().map_while(Result::ok) {
-        let Ok(e) = serde_json::from_str::<Value>(&line) else { continue };
+    // A Pi log's entries in Claude Code's shape (#1678).
+    for e in crate::logs::steps::shaped_lines(path, &text) {
         let at = stamp(&e);
         if at >= before_ms {
             break;
