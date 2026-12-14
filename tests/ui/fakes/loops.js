@@ -286,6 +286,8 @@ CueBridge.area("loops", (w) => {
       w.emit("loop-runs", runs);
       return r;
     },
+    // What Start or Check again is running now (#1685): nothing, unless a spec says (cue.override).
+    loop_draft_progress: ({ sessionId }) => (needSid(sessionId), null),
     // Check again: ready unless the draft's check names a folder the fake says isn't there.
     loop_ready_draft: ({ sessionId, draft }) => {
       needSid(sessionId);

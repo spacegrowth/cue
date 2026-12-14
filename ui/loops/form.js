@@ -480,7 +480,7 @@ function lpReply(sid, text, at = 0) {
   const key = `${sid}\n${JSON.stringify(draft)}`;
   let d = lpDrafts.get(key);
   if (!d) {
-    d = { id: `d${++lpDraftN}`, sid, draft, steps: null, starting: false, checking: false, error: "", ready: "", run: null, hidden: false, seen_ms: now(), at: 0 };
+    d = { id: `d${++lpDraftN}`, sid, draft, steps: null, starting: false, checking: false, error: "", ready: "", prog: null, run: null, hidden: false, seen_ms: now(), at: 0 };
     lpDrafts.set(key, d);
     lpDraftById.set(d.id, d);
   }
@@ -550,14 +550,16 @@ function lpDraftCard(d) {
   const why = d.error.replace(/^Not ready: /, "");
   const err = d.error ? `<div class="lp-derr"><span class="lp-err">Not ready.</span>${why.includes("\n") ? `<pre class="lp-out">${esc(why)}</pre>` : `<span class="lp-hint">${esc(why)}</span>`}</div>` : "";
   const ready = d.ready ? `<div class="lp-dready"><b>Ready:</b> <span class="lp-hint">${esc(d.ready)}</span></div>` : "";
-  const step = (s, i) => `<div class="lp-dstep"><div class="lp-dstep-why">${s.one_way?.length ? `<span class="lp-kind ow">one-way</span>` : ""}<span>${esc(s.why || "A setup step")}</span>${s.one_way?.length ? `<span class="lp-hint">${esc(s.one_way.join("; "))}</span>` : Array.isArray(s.one_way) ? `<span class="lp-hint">can be undone</span>` : ""}<span class="lp-hint">· ${lpShowLink(`${d.id}:step${i}`)}</span></div>${lpShowBody(`${d.id}:step${i}`, `<div class="lp-code">${esc(s.run)}</div>`)}</div>`;
+  // One line of text: the step's why, its one-way reasons when it has any, then show (its command). A step that can be
+  // undone isn't labelled: only one-way steps are, and a long why wraps with show at its end, never on a line alone.
+  const step = (s, i) => `<div class="lp-dstep"><div class="lp-dstep-why">${s.one_way?.length ? `<span class="lp-kind ow">one-way</span> ` : ""}${esc(s.why || "A setup step")}${s.one_way?.length ? ` <span class="lp-hint">${esc(s.one_way.join("; "))}</span>` : ""} <span class="lp-hint">· ${lpShowLink(`${d.id}:step${i}`)}</span></div>${lpShowBody(`${d.id}:step${i}`, `<div class="lp-code">${esc(s.run)}</div>`)}</div>`;
   const sch = lpDraftSchedule(x);
   const v = { goal: x.goal, check: x.check, done: x.done_when, scope: x.scope, rounds: lpNum(x.rounds, LP_ROUNDS), time: lpNum(x.time_min, LP_TIME), spend: lpNum(x.spend_usd, LP_SPEND),
     decide: lpDraftDecide(x.decisions), green: x.on_green, when: sch ? lpWhen({ schedule: sch }) : "", where: lpDraftWhere(x), first: steps.map(step).join("") };
   return `<div class="lp-rec draft" data-key="lp-rec-${d.id}" data-lp-draft-card="${d.id}">
     <div class="lp-rec-h"><span class="lp-rec-tag">draft</span><b class="lp-rec-name">${lpMarkIc()}${esc(lpName(x))}</b><span class="lp-hint">not started</span></div>
     <div class="lp-rec-b">${x.summary ? `<div class="lp-dsum">${esc(x.summary)}</div>` : ""}${lpRecGrid(v)}
-    <div class="lp-acts lp-dacts">${lpDraftGo(d, asking, oneWay)}<button class="btn small" data-lp-dedit="${d.id}">Edit</button><span class="grow"></span><button class="btn small lp-rec-quiet" data-lp-dhide="${d.id}">Not now</button></div>${err}${ready}</div>
+    <div class="lp-acts lp-dacts">${lpDraftGo(d, asking, oneWay)}<button class="btn small" data-lp-dedit="${d.id}">Edit</button><span class="grow"></span><button class="btn small lp-rec-quiet" data-lp-dhide="${d.id}">Not now</button></div>${lpDraftProgHtml(d)}${err}${ready}</div>
   </div>`;
 }
 
@@ -571,6 +573,32 @@ function lpDraftGo(d, asking, oneWay) {
   return `<button class="btn small primary ${d.checking ? "held" : ""}" data-lp-dcheck="${d.id}" ${d.checking ? 'aria-disabled="true"' : ""}>${d.checking ? "Checking…" : "Check again"}</button>${start}`;
 }
 
+/** "4m 12s": how long it has run, to the second. */
+const lpTicking = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), m = Math.floor(s / 60); return m ? `${m}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`; };
+
+/** While Start or Check again waits (#1685): what it's running (a setup step or its check), the command, how long so
+ *  far, and its output under show. "" when nothing is under way or the Mac hasn't said yet. */
+function lpDraftProgHtml(d) {
+  const p = (d.starting || d.checking) && d.prog;
+  if (!p?.cmd) return "";
+  const key = `${d.id}:prog`;
+  const showHtml = lpShowLink(key, "show output"), outHtml = lpShowBody(key, `<pre class="lp-out"><span>${esc(p.tail || "Nothing written yet.")}</span></pre>`);
+  return `<div class="lp-dprog"><div class="lp-dprog-h"><b>${esc(p.what || "Running")}</b>${p.why ? ` <span class="lp-hint">${esc(p.why)}</span>` : ""} <span class="lp-hint">· running ${esc(lpTicking(now() - (p.started_ms || now())))} · ${showHtml}</span></div><div class="lp-code">${esc(p.cmd)}</div>${outHtml}</div>`;
+}
+
+/** Asks the Mac what draft `d`'s Start or Check again is running, each second while it waits (the card redrawn each
+ *  time, so its time ticks); stops by itself once it's over. */
+function lpDraftWatch(d) {
+  const tick = async () => {
+    if (!(d.starting || d.checking)) { d.prog = null; return; }
+    try { d.prog = await invoke("loop_draft_progress", { sessionId: d.sid }); } catch { /* the next tick asks again */ }
+    if (!(d.starting || d.checking)) { d.prog = null; return; }
+    renderMain();
+    setTimeout(tick, 1000);
+  };
+  tick();
+}
+
 /** Check again: Cue runs the setup and the check once, starting nothing; ready, Start goes on (without running them
  *  again), else it says what's still wrong. */
 async function lpDraftCheck(d) {
@@ -578,11 +606,12 @@ async function lpDraftCheck(d) {
   const approve = lpDraftSteps(d).some((s) => s.one_way?.length);
   d.checking = true;
   renderMain();
+  lpDraftWatch(d);
   try {
     d.ready = String(await invoke("loop_ready_draft", { sessionId: d.sid, draft: d.draft, approve }));
     d.error = "";
   } catch (e) { d.error = String(e).trim() || "it didn't say why"; d.ready = ""; }
-  d.checking = false;
+  d.checking = false; d.prog = null;
   renderMain();
 }
 
@@ -593,6 +622,7 @@ async function lpDraftStart(d) {
   const approve = lpDraftSteps(d).some((s) => s.one_way?.length);
   d.starting = true; d.error = "";
   renderMain();
+  lpDraftWatch(d);
   try {
     // Tauri takes a command's arguments camelCased: Rust's session_id is sessionId here, as in Cue's own calls.
     const run = await invoke("loop_start_draft", { sessionId: d.sid, draft: d.draft, approve });
@@ -600,7 +630,7 @@ async function lpDraftStart(d) {
     if (run?.id) loopRuns = [run, ...(loopRuns || []).filter((r) => r.id !== run.id)];
     loopsRead();
   } catch (e) { d.error = String(e).trim() || "it didn't say why"; d.ready = ""; }
-  d.starting = false;
+  d.starting = false; d.prog = null;
   // Started (from a Draft row on Loops or a chat's card, the lead's too): the new loop's page opens, picked in the list.
   if (d.run?.id) return lpGoto(d.run.id);
   renderMain();

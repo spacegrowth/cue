@@ -37,7 +37,7 @@ impl Hub {
         }
         // No check command (you chose the reviewer): nothing runs in a shell; the reviewer is the gate.
         let judged = run.check_cmd.is_empty();
-        let checked = if judged { crate::loop_check::Checked { exit: Some(0), ..Default::default() } } else { crate::loop_check::run(&run.cwd, &run.check_cmd) };
+        let checked = if judged { crate::loop_check::Checked { exit: Some(0), ..Default::default() } } else { crate::loop_check::run_for_loop(&run.cwd, &run.check_cmd, run.time_min) };
         // Fail twice (#1406): a report run's failing check is run once more; passing then, it's told as flaky.
         let (checked, flaky) = if run.report && !judged { super::loop_twice::check_again(&run, checked) } else { (checked, None) };
         // Its teammates' own worktrees as git has them now: a shell command's file there left no edit call.

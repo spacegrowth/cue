@@ -9,7 +9,8 @@ use std::process::{Command, Stdio};
 const TAIL_LINES: usize = 40;
 /// ...and no more than this many bytes of them (a line can be a whole minified file).
 const TAIL_BYTES: usize = 6000;
-/// A check still running after this long is ended (a watch mode, a test waiting on input): it failed.
+/// A check still running after this long is ended (a watch mode, a test waiting on input): it failed. A loop's own
+/// check gets its time limit instead when that's longer (`loop_limit_ms`): a full test run can take longer than this.
 const CHECK_LIMIT_MS: u64 = 20 * 60_000;
 /// The most of a check's output kept (its end): a check can print for minutes.
 const KEEP_BYTES: usize = 64 * 1024;
@@ -27,6 +28,8 @@ pub struct Checked {
     pub failed: Option<u32>,
     /// The failing tests its output names (cargo, pytest, jest/vitest, go), sorted, at most 50.
     pub failing: Vec<String>,
+    /// Ended by Cue for running past its limit: that limit, in ms (0: it ended by itself, or couldn't start).
+    pub ended_at_limit_ms: u64,
 }
 
 impl Checked {
@@ -132,12 +135,31 @@ pub fn looks_like_words(text: &str) -> bool {
     t.chars().next().is_some_and(|c| c.is_uppercase()) && t.split_whitespace().count() >= 3 && !t.contains(['|', '&', ';', '<', '>', '$', '`', '\\', '=', '*'])
 }
 
-/// `cmd` run in `cwd` (this Mac) until it ends, or CHECK_LIMIT_MS.
+/// `cmd` run in `cwd` (this Mac) until it ends, or CHECK_LIMIT_MS (the tests' way in; a loop's go by its time limit).
+#[cfg(test)]
 pub fn run(cwd: &str, cmd: &str) -> Checked {
-    run_for(cwd, cmd, CHECK_LIMIT_MS)
+    run_for(cwd, cmd, CHECK_LIMIT_MS, &|_| {})
 }
 
-fn run_for(cwd: &str, cmd: &str, limit_ms: u64) -> Checked {
+/// The limit for a loop's check, given the loop's time limit in minutes: that time, or CHECK_LIMIT_MS when it's
+/// shorter. A check can't usefully run longer than the loop may work, and one that's slow but within it isn't ended
+/// (#1685: a 25-minute full test run was ended at 20 minutes before Start and every round).
+pub fn loop_limit_ms(time_min: u32) -> u64 {
+    (u64::from(time_min) * 60_000).max(CHECK_LIMIT_MS)
+}
+
+/// A loop's check: `cmd` run in `cwd` until it ends, or past its loop's time limit (`loop_limit_ms`).
+pub fn run_for_loop(cwd: &str, cmd: &str, time_min: u32) -> Checked {
+    run_for(cwd, cmd, loop_limit_ms(time_min), &|_| {})
+}
+
+/// `cmd` run within `limit_ms`, each piece of what it writes handed to `seen` as it comes (a draft's Start shows it
+/// live).
+pub fn run_watched(cwd: &str, cmd: &str, limit_ms: u64, seen: &dyn Fn(&[u8])) -> Checked {
+    run_for(cwd, cmd, limit_ms, seen)
+}
+
+fn run_for(cwd: &str, cmd: &str, limit_ms: u64, seen: &dyn Fn(&[u8])) -> Checked {
     let start = std::time::Instant::now();
     let shell = std::env::var("SHELL").ok().filter(|s| s.starts_with('/')).unwrap_or_else(|| "/bin/zsh".into());
     let mut c = Command::new(&shell);
@@ -174,6 +196,7 @@ fn run_for(cwd: &str, cmd: &str, limit_ms: u64) -> Checked {
             // The wait between looks is spent taking what it wrote.
             Ok(None) => {
                 if let Ok(bytes) = rx.recv_timeout(std::time::Duration::from_millis(100)) {
+                    seen(&bytes);
                     kept.push(&bytes);
                 }
             }
@@ -183,19 +206,28 @@ fn run_for(cwd: &str, cmd: &str, limit_ms: u64) -> Checked {
     // The check has ended: whatever it left running (a server, a watcher started with `&`) ends with it, or it would
     // hold the output open and the round would wait on it for ever. What's still on its way is read for a moment.
     end_group(&child);
-    let until = std::time::Instant::now() + std::time::Duration::from_millis(AFTER_EXIT_MS);
-    while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
-        match rx.recv_timeout(left) {
-            Ok(bytes) => kept.push(&bytes),
-            Err(_) => break,
-        }
-    }
+    take_last(&rx, &mut kept, seen);
     let (text, passed, failed) = kept.done();
     let mut tail = tail(&text);
     if ended_for_time {
         tail.push_str(&format!("\n[Cue ended it: still running after {} minutes]", limit_ms / 60_000));
     }
-    Checked { exit, tail, ms: start.elapsed().as_millis() as u64, passed, failed, failing: if exit == Some(0) { vec![] } else { failing(&text) } }
+    let ended_at_limit_ms = if ended_for_time { limit_ms } else { 0 };
+    Checked { exit, tail, ms: start.elapsed().as_millis() as u64, passed, failed, failing: if exit == Some(0) { vec![] } else { failing(&text) }, ended_at_limit_ms }
+}
+
+/// What the ended check wrote last, taken for up to AFTER_EXIT_MS as it arrives.
+fn take_last(rx: &std::sync::mpsc::Receiver<Vec<u8>>, kept: &mut Output, seen: &dyn Fn(&[u8])) {
+    let until = std::time::Instant::now() + std::time::Duration::from_millis(AFTER_EXIT_MS);
+    while let Some(left) = until.checked_duration_since(std::time::Instant::now()) {
+        match rx.recv_timeout(left) {
+            Ok(bytes) => {
+                seen(&bytes);
+                kept.push(&bytes);
+            }
+            Err(_) => break,
+        }
+    }
 }
 
 /// The failing tests named in a check's output: cargo's `test a::b ... FAILED`, pytest's `FAILED path::name`,
@@ -442,9 +474,13 @@ mod tests {
         let long = run(&d, "echo 'test result: ok. 3 passed; 0 failed'; yes padding-line | head -c 300000; echo; echo 'test result: FAILED. 1 passed; 2 failed'; echo last");
         assert_eq!((long.passed, long.failed), (Some(4), Some(2)));
         assert!(long.tail.ends_with("last"), "{:?}", &long.tail[long.tail.len().saturating_sub(80)..]);
-        let slow = run_for(&d, "sleep 30", 300);
+        let slow = run_for(&d, "sleep 30", 300, &|_| {});
         assert_eq!(slow.exit, None);
         assert!(slow.tail.contains("Cue ended it") && slow.ms < 5000, "{slow:?}");
+        assert_eq!(slow.ended_at_limit_ms, 300);
+        assert_eq!(run(&d, "exit 3").ended_at_limit_ms, 0);
+        // A loop's check gets its time limit, never less than Cue's own.
+        assert_eq!((loop_limit_ms(45), loop_limit_ms(5)), (45 * 60_000, CHECK_LIMIT_MS));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

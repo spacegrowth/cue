@@ -30,7 +30,7 @@ pub(super) fn flaky_words(found: &[String]) -> String {
 /// A report run's check command failed (`first`): Cue runs it once more in `run`'s folder. The result to go by, and
 /// `first` when that second run passed: the check is flaky.
 pub(super) fn check_again(run: &Run, first: Checked) -> (Checked, Option<Checked>) {
-    check_again_with(first, || crate::loop_check::run(&run.cwd, &run.check_cmd))
+    check_again_with(first, || crate::loop_check::run_for_loop(&run.cwd, &run.check_cmd, run.time_min))
 }
 
 fn check_again_with(first: Checked, again: impl FnOnce() -> Checked) -> (Checked, Option<Checked>) {

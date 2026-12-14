@@ -15,9 +15,9 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 
 | What | Count |
 |---|---|
-| `#[tauri::command]` | 223 (3 sync) |
-| Lock declarations (static or field) | 154 |
-| Lock acquisitions | 378 |
+| `#[tauri::command]` | 224 (3 sync) |
+| Lock declarations (static or field) | 155 |
+| Lock acquisitions | 382 |
 | Lock-graph edges | 74 |
 | Spawn sites | 107 |
 | External calls: fs / db / process / notify / login / socket | 739 / 546 / 86 / 4 / 1 / 5 |
@@ -151,6 +151,7 @@ Sync commands run on the main thread. "Hands work to": the threads or pools its 
 | `loop_draft_steps` | async | `ipc/loops.rs::loop_draft_steps` | ipc::with_hub |
 | `loop_start_draft` | async | `ipc/loops.rs::loop_start_draft` | ipc::with_hub |
 | `loop_ready_draft` | async | `ipc/loops.rs::loop_ready_draft` | ipc::with_hub |
+| `loop_draft_progress` | async | `ipc/loops.rs::loop_draft_progress` | ipc::blocking |
 | `loop_delete` | async | `ipc/loops.rs::loop_delete` | ipc::with_hub |
 | `loop_pin` | async | `ipc/loops.rs::loop_pin` | ipc::blocking |
 | `loop_close` | async | `ipc/loops.rs::loop_close` | ipc::with_hub |
@@ -332,6 +333,7 @@ Each declaration with the names `locking::lock`/`read`/`write` give it (matched 
 | `hub/loops/loop_jobs.rs::JOBS` | `Mutex<Option<HashMap<String,Vec<Job>>>>` | "loop leads' jobs" (3 sites) |
 | `hub/loops/loop_owner.rs::SENT` | `Mutex<Option<HashMap<String,Vec<String>>>>` | "loop messages sent" (2 sites) |
 | `hub/loops/loop_owner.rs::OUT` | `Mutex<Option<HashMap<String,bool>>>` | "loop turns out" (4 sites) |
+| `hub/loops/loop_progress.rs::NOW` | `Mutex<Option<HashMap<String,Pass>>>` | "draft progress" (4 sites) |
 | `hub/loops/loop_ready.rs::READIED` | `Mutex<Option<HashMap<String,(Instant,Ready)>>>` | "ready drafts" (2 sites) |
 | `hub/loops/loop_watch.rs::LIMIT` | `OnceLock<Regex>` | — |
 | `hub/loops/loop_watch.rs::NUM` | `OnceLock<Regex>` | — |

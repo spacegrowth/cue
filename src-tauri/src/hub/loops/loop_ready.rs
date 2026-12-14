@@ -44,7 +44,13 @@ pub(super) fn judge(c: &Checked, folder: &str) -> Result<String, String> {
     if c.pass() {
         return Ok("its check passes now.".into());
     }
-    let Some(code) = c.exit else { return Err("its check didn't finish (it ran past Cue's limit, or couldn't start)".into()) };
+    // Which of the two (#1685): ended at its limit (the loop's time, said with what to change), or never started.
+    let Some(code) = c.exit else {
+        return Err(match c.ended_at_limit_ms {
+            0 => format!("its check couldn't start: {}", c.tail.lines().last().unwrap_or("it didn't say why").trim()),
+            ms => format!("its check was still running after {} minutes, the limit Cue gives it (the loop's time limit). Give the loop more time under Edit → Gives up at, or a quicker check", ms / 60_000),
+        });
+    };
     // A shell's own "no such file" carried on from counts only when nothing came after it: a check that reads a file
     // its loop's rounds write (`wc -l < work/x.count`, #1524) said the file's missing, then went on and said its own.
     let lines: Vec<&str> = c.tail.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
@@ -115,6 +121,15 @@ mod tests {
     use super::{judge, missing};
     use crate::loop_check::Checked;
 
+    #[test]
+    fn a_check_that_never_finished_says_which_reason_and_the_limit() {
+        let ended = Checked { exit: None, tail: "Building 812/1630\n[Cue ended it: still running after 45 minutes]".into(), ended_at_limit_ms: 45 * 60_000, ..Default::default() };
+        let why = judge(&ended, "/w/proj").unwrap_err();
+        assert!(why.starts_with("its check was still running after 45 minutes") && why.contains("Gives up at"), "{why}");
+        let never = Checked { exit: None, tail: "couldn't run it in /w/proj: No such file or directory".into(), ..Default::default() };
+        assert_eq!(judge(&never, "/w/proj").unwrap_err(), "its check couldn't start: couldn't run it in /w/proj: No such file or directory");
+    }
+
     fn said(exit: Option<i32>, tail: &str) -> Result<String, String> {
         judge(&Checked { exit, tail: tail.into(), ..Default::default() }, "/w/proj")
     }
@@ -137,7 +152,7 @@ mod tests {
         assert_eq!(said(Some(0), "ok").unwrap(), "its check passes now.");
         assert!(said(Some(1), "1 failed, 3 passed").unwrap().starts_with("its check runs and fails now (exit 1"));
         assert_eq!(said(Some(1), "cd:cd:1: no such file or directory: scripts/uptrend-loop").unwrap_err(), "scripts/uptrend-loop not found");
-        assert!(said(None, "").unwrap_err().contains("didn't finish"));
+        assert_eq!(said(None, "").unwrap_err(), "its check couldn't start: it didn't say why");
         assert!(said(Some(127), "something odd").unwrap_err().contains("doesn't know"));
     }
 

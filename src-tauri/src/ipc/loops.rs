@@ -414,6 +414,13 @@ pub(crate) async fn loop_ready_draft(hub: State<'_, Arc<Hub>>, session_id: Strin
     with_hub(&hub, move |h| h.loop_ready_draft(&session_id, &draft, approve.unwrap_or(false))).await?
 }
 
+/// What a drafted loop's Start or Check again in chat `session_id` is running now (#1685): `{ what, why, cmd,
+/// started_ms, tail }`, or null when nothing is (hub/loops/loop_progress.rs). The card asks while its Start waits.
+#[tauri::command]
+pub(crate) async fn loop_draft_progress(session_id: String) -> Result<serde_json::Value, String> {
+    blocking(move || crate::hub::loops::loop_progress::of(&session_id)).await
+}
+
 /// A loop deleted.
 #[tauri::command]
 pub(crate) async fn loop_delete(hub: State<'_, Arc<Hub>>, id: String) -> Result<String, String> {

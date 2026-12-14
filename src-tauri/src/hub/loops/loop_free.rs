@@ -46,7 +46,7 @@ impl Hub {
         let (checked, flaky) = if judged {
             (Checked { exit: Some(0), ..Default::default() }, None)
         } else {
-            super::loop_twice::check_again(&run, crate::loop_check::run(&run.cwd, &run.check_cmd))
+            super::loop_twice::check_again(&run, crate::loop_check::run_for_loop(&run.cwd, &run.check_cmd, run.time_min))
         };
         // Read again: Stop may have come while it ran.
         let Some(mut run) = db::run(id).filter(|r| r.status == "checking") else { return self.loops_changed() };

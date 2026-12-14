@@ -6,6 +6,7 @@
 //! (loop_oneway.rs) runs only when Start carries your approval.
 
 use super::loop_oneway::one_way;
+use super::loop_progress;
 use super::loop_ready::{self, Ready};
 use crate::db::{self, Loop, More, Run, Schedule, SetupStep};
 use crate::hub::Hub;
@@ -278,7 +279,7 @@ impl Hub {
         let skipped_now = readied.is_none();
         let ready = match readied {
             Some(r) => r,
-            None => ready_pass(&d, draft, approve)?,
+            None => ready_pass(session_id, &d, draft, approve)?,
         };
         // Its lead: this chat when it can be, as Make this a loop's is; else None, a new hosted session in its folder.
         d.l.session_id = self.lead_here(session_id, &d.folder);
@@ -304,7 +305,7 @@ impl Hub {
     pub(crate) fn loop_ready_draft(&self, session_id: &str, draft: &Value, approve: bool) -> Result<String, String> {
         let _checking = super::loop_decisions::Claim::take(format!("draft:{session_id}")).ok_or("It's starting already.")?;
         let d = self.draft_of(session_id, draft)?;
-        let ready = ready_pass(&d, draft, approve)?;
+        let ready = ready_pass(session_id, &d, draft, approve)?;
         let said = ready.said.clone();
         loop_ready::remember(loop_ready::key(session_id, draft), ready);
         Ok(said)
@@ -359,8 +360,15 @@ struct Drafted {
 
 /// The draft made ready: its setup steps run in order (a one-way one only with `approve`; one whose worktree is there
 /// already skipped), its folder there, its check run once there and judged (loop_ready.rs `judge`). Err: what's wrong,
-/// and what setup did on the way.
-fn ready_pass(d: &Drafted, draft: &Value, approve: bool) -> Result<Ready, String> {
+/// and what setup did on the way. What it runs is shown on chat `sid`'s card as it runs (loop_progress.rs).
+fn ready_pass(sid: &str, d: &Drafted, draft: &Value, approve: bool) -> Result<Ready, String> {
+    let _ending = loop_progress::Ending(sid.to_string());
+    // Setup and the check get the loop's own time limit (as its rounds do), so a slow check isn't ended before Start.
+    let limit = crate::loop_check::loop_limit_ms(d.l.more.time_min);
+    let watched = |what: String, why: &str, dir: &str, cmd: &str| {
+        loop_progress::begin(sid, what, why.to_string(), cmd);
+        crate::loop_check::run_watched(dir, cmd, limit, &|b| loop_progress::seen(sid, b))
+    };
     let steps = steps(draft);
     if !approve {
         for (i, s) in steps.iter().enumerate() {
@@ -379,7 +387,7 @@ fn ready_pass(d: &Drafted, draft: &Value, approve: bool) -> Result<Ready, String
         if !Path::new(&s.dir).is_dir() {
             return Err(format!("Step {} ({}): there's no folder {}; {}.", i + 1, s.run, s.dir, done(&ran)));
         }
-        let out = crate::loop_check::run(&s.dir, &from_local_main(s));
+        let out = watched(format!("Setup step {} of {}", i + 1, steps.len()), &s.why, &s.dir, &from_local_main(s));
         if !out.pass() {
             let lines: Vec<&str> = out.tail.lines().filter(|l| !l.trim().is_empty()).collect();
             let last = lines[lines.len().saturating_sub(ERR_LINES)..].join("\n");
@@ -405,7 +413,7 @@ fn ready_pass(d: &Drafted, draft: &Value, approve: bool) -> Result<Ready, String
             return Err(format!("Setup ran: {}; then its check was refused: {why}", ran.join("; ")));
         }
     }
-    let said = loop_ready::judge(&crate::loop_check::run(folder, check), folder).map_err(|why| format!("Not ready: {why} (its check: {check}); {}.", done(&ran)))?;
+    let said = loop_ready::judge(&watched("Its check".into(), "", folder, check), folder).map_err(|why| format!("Not ready: {why} (its check: {check}); {}.", done(&ran)))?;
     Ok(Ready { steps: done_steps, said })
 }
 

@@ -54,7 +54,8 @@ test("a reply with a cue-loop block draws one record card: its name, the drafted
   await expect(kv(c, "Gives up at")).toHaveText("5 rounds · 90 min · $15 · asks before one-way steps");
   await expect(kv(c, "Once it passes")).toHaveText("waits for you");
   await expect(kv(c, "First")).toContainText("Makes that working copy");
-  await expect(kv(c, "First")).toContainText("can be undone");
+  // A step that can be undone isn't labelled (#1685): only one-way steps are.
+  await expect(kv(c, "First")).not.toContainText("can be undone");
   await expect(c.locator(".btn")).toHaveText(["Start loop", "Edit", "Not now"]);
   // The setup step's command only behind show.
   await expect(c).not.toContainText("git worktree");
@@ -161,6 +162,55 @@ test("Start says Checking… while its setup and check run, and a failed setup s
   await expect(page.locator(".lp-rec .lp-derr .lp-out")).toContainText("a branch named 'line-tune' already exists");
   await expect(page.locator(".lp-rec [data-lp-dstart]")).toHaveText("Start loop");
   await expect(page.locator(".lp-rec [data-lp-dstart]")).toBeDisabled();
+});
+
+test("a slow check: the card says what Start is running, for how long, and shows its output on demand (#1685)", async ({ cue, page }) => {
+  await openWithReply(cue, page, block(DRAFT));
+  const c = card(page);
+  await cue.override("loop_start_draft", () => new Promise(() => {}));
+  await cue.override("loop_draft_progress", () => ({ what: "Its check", why: "", cmd: "tests/run.sh unit; tests/run.sh ui", started_ms: now() - (16 * 60 + 5) * 1000, tail: "   Compiling cue v0.1.99\n    Building [=====>    ] 812/1630" }));
+  await c.locator("[data-lp-dstart]").click();
+  await expect(c.locator("[data-lp-dstart]")).toHaveText("Checking…");
+  const prog = c.locator(".lp-dprog");
+  await expect(prog.locator(".lp-dprog-h b")).toHaveText("Its check");
+  await expect(prog.locator(".lp-code")).toHaveText("tests/run.sh unit; tests/run.sh ui");
+  await expect(prog.locator(".lp-dprog-h")).toContainText(/running 16m 0[5-9]s/);
+  // Its output only on show output, its newest line there.
+  await expect(prog.locator(".lp-out")).toHaveCount(0);
+  await prog.getByRole("button", { name: "show output" }).click();
+  await expect(prog.locator(".lp-out")).toContainText("Building [=====>    ] 812/1630");
+  // A setup step before it says which, and why.
+  await cue.override("loop_draft_progress", () => ({ what: "Setup step 1 of 1", why: "Makes that working copy", cmd: "git worktree add ../order-engine-worktrees/line-tune -b line-tune", started_ms: now() - 3000, tail: "" }));
+  await expect(prog.locator(".lp-dprog-h b")).toHaveText("Setup step 1 of 1");
+  await expect(prog.locator(".lp-dprog-h")).toContainText("Makes that working copy");
+  await expect(prog.locator(".lp-out")).toHaveText("Nothing written yet.");
+});
+
+test("Start that fails stops asking what it runs: the progress line goes with it", async ({ cue, page }) => {
+  await openWithReply(cue, page, block(DRAFT));
+  const c = card(page);
+  await cue.override("loop_start_draft", () => new Promise((_, no) => { window.lpFail = () => no("Not ready: its check didn't finish; nothing was started."); }));
+  await cue.override("loop_draft_progress", () => ({ what: "Its check", why: "", cmd: "pytest -q", started_ms: now() - 2000, tail: "" }));
+  await c.locator("[data-lp-dstart]").click();
+  await expect(c.locator(".lp-dprog")).toHaveCount(1);
+  await page.evaluate(() => window.lpFail());
+  await expect(c.locator(".lp-derr")).toContainText("Not ready.");
+  await expect(c.locator(".lp-dprog")).toHaveCount(0);
+});
+
+test("a setup step with a long why: show sits at the end of its text, never on a line alone (#1685)", async ({ cue, page }) => {
+  const why = "its own copy of local main, so the sweep never reads half-done edits from other sessions working in the same checkout";
+  await openWithReply(cue, page, block({ ...DRAFT, setup: [{ ...DRAFT.setup[0], why }] }));
+  const row = card(page).locator(".lp-dstep-why");
+  await expect(row).toHaveText(`${why} · show`);
+  // The show link starts on the line its words end on (before, the hint and show wrapped to a line of their own).
+  const { wordsEnd, showTop } = await row.evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el.firstChild);
+    const rects = [...r.getClientRects()];
+    return { wordsEnd: Math.max(...rects.map((x) => x.bottom)), showTop: el.querySelector(".lp-show").getBoundingClientRect().top };
+  });
+  expect(showTop).toBeLessThan(wordsEnd);
 });
 
 test("a check that can't run stops Start with what's missing; Start stays off until Check again finds it ready", async ({ cue, page }) => {

@@ -13,6 +13,7 @@ mod loop_ready;
 pub(crate) mod loop_notes;
 pub(crate) mod loop_oneway;
 mod loop_outside;
+pub(crate) mod loop_progress;
 mod loop_owner;
 mod loop_quiet;
 mod loop_report;

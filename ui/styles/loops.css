@@ -196,7 +196,12 @@ textarea.lp-f.lp-grow { resize: none; line-height: var(--type-small-lh); overflo
 .lp-show { margin-left: 2px; }
 .lp-instr { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--type-small); background: var(--panel-2); border-radius: 8px; padding: 7px 10px; }
 .lp-dstep { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.lp-dstep-why { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+/* One flowing line: a long why wraps with its show at the end, never a hint on a line of its own (#1685). */
+.lp-dstep-why { min-width: 0; overflow-wrap: anywhere; }
+/* While Start or Check again waits: what it's running, how long, the command, its output under show output. */
+.lp-dprog { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: var(--type-small); min-width: 0; }
+/* Its newest lines in view: the box keeps to its bottom as the output grows and the card is drawn again. */
+.lp-dprog .lp-out { max-height: 200px; display: flex; flex-direction: column-reverse; }
 .lp-dacts { margin-top: 10px; align-items: center; }
 .lp-dacts .btn.on { background: var(--panel-2); }
 .lp-derr { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
