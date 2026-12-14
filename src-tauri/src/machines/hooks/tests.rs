@@ -471,18 +471,27 @@ fn a_hosted_agents_events_stay_on_the_machine() {
         (out, t.elapsed())
     };
     // A permission ask, a turn's end, a prompt: nothing for Cue and no wait, even while Cue watches (Cue hears them
-    // itself, over cue-host).
+    // itself, over cue-host). The hook waits only on a question it handed to Cue, and handing one writes in ~/.cue/in
+    // (and takes it back from there after the wait): ~/.cue/in left as it was is the proof. A wait is 20s of no answer
+    // with Cue watching (scripts.rs `quiet`), so it also shows in the time; the hook's own start, five small programs
+    // before it leaves, took over a second under a full run's load (#1692: once 1s was the limit).
+    let in_dir = home.join(".cue/in");
+    let at = |d: &std::path::Path| std::fs::metadata(d).and_then(|m| m.modified()).unwrap();
+    std::thread::sleep(Duration::from_millis(10));
+    let before = at(&in_dir);
     for (args, input) in [(&["permission", "claude"][..], r#"{"session_id":"s1","tool_name":"Bash"}"#), (&["stop", "claude"][..], r#"{"session_id":"s1"}"#), (&["prompt", "claude"][..], r#"{"session_id":"s1","prompt":"hi"}"#)] {
         let (out, took) = hosted(args, input);
         assert_eq!(out, "");
-        assert!(took < Duration::from_secs(1), "{args:?} never waits");
+        assert_eq!(at(&in_dir), before, "{args:?}: nothing handed to Cue, not even for a moment");
+        assert!(took < Duration::from_secs(10), "{args:?} never waits for an answer ({took:?})");
     }
-    let written = std::fs::read_dir(home.join(".cue/in")).unwrap().count();
+    let written = std::fs::read_dir(&in_dir).unwrap().count();
     assert_eq!(written, 0, "nothing handed to Cue");
-    // Ask me before's check is the hook's alone (#1195): handed to Cue, marked hosted, waiting for its answer.
+    // Ask me before's check is the hook's alone (#1195): handed to Cue, marked hosted, waiting for its answer. Looked
+    // for until the hook has handed it, however slow its start (#1692): not a 5s window that a loaded run can miss.
     let h2 = home.clone();
     let answerer = std::thread::spawn(move || {
-        for _ in 0..50 {
+        for _ in 0..300 {
             std::thread::sleep(Duration::from_millis(100));
             if let Some((f, id)) = question_in(&h2) {
                 let ev: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
