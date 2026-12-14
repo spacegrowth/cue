@@ -14,15 +14,13 @@ impl Hub {
     /// `checked`: its sender read the kinds itself, so none (`hits` empty) means none. Before that, an item's holder
     /// leaving the copy Cue gave it is stopped, saying why (desk/hub/landing/copy_guard.rs, #483).
     pub fn guard(&self, origin: Origin, tool_name: String, tool_input: Value, hits: &[String], branch: &str, agent_id: String, checked: bool) -> Option<(String, oneshot::Receiver<Reply>)> {
-        if let Some(why) = self.copy_guard(&origin, &tool_name, &tool_input) {
-            return Some((format!("copy-{}", now_ms()), crate::desk::hub::away::away_holds::given("deny", Some(&why))));
-        }
-        if let Some(why) = self.tests_guard(&origin, &tool_input) {
-            return Some((format!("tests-{}", now_ms()), crate::desk::hub::away::away_holds::given("deny", Some(&why))));
+        if let Some(stop) = self.stopped_call(&origin, &tool_name, &tool_input) {
+            return Some(stop);
         }
         if checked && hits.is_empty() {
             // A new folder or branch in an item's own copy runs without a prompt (#1224).
-            if self.own_copy_allows(&origin, &tool_name, &tool_input) {
+            let (tool, input) = claude_names(&tool_name, &tool_input);
+            if self.own_copy_allows(&origin, &tool, &input) {
                 return Some((format!("copy-{}", now_ms()), crate::desk::hub::away::away_holds::given("allow", None)));
             }
             return None;
@@ -33,6 +31,17 @@ impl Hub {
         }
         let ask = NewAsk { kind: "permission".into(), tool_name, tool_input, suggestions: json!([]), context: vec![], agent_id };
         self.add_guard_ask(origin, None, ask)
+    }
+
+    /// A tool call stopped at once, with why (said to the session): it leaves its item's copy, or runs tests its
+    /// Desk's Tests setting rules out. Claude's, Codex's and Pi's alike, terminal or hosted (#1679).
+    fn stopped_call(&self, origin: &Origin, tool_name: &str, tool_input: &Value) -> Option<(String, oneshot::Receiver<Reply>)> {
+        let (tool, input) = claude_names(tool_name, tool_input);
+        if let Some(why) = self.copy_guard(origin, &tool, &input) {
+            return Some((format!("copy-{}", now_ms()), crate::desk::hub::away::away_holds::given("deny", Some(&why))));
+        }
+        let why = self.tests_guard(origin, &input)?;
+        Some((format!("tests-{}", now_ms()), crate::desk::hub::away::away_holds::given("deny", Some(&why))))
     }
 
     /// Why session `origin`'s shell command is stopped for running tests its Desk's Tests setting rules out (#942,
@@ -105,6 +114,10 @@ impl Hub {
     /// The same for a hosted Pi's ask (its extension can't count on reaching Cue's socket), keyed by its request:
     /// None when it passes; Some(None) when its card is already open (the same lines read again).
     pub(super) fn hosted_guard(&self, origin: Origin, request_id: &str, tool_name: String, tool_input: Value, branch: &str) -> Option<Option<(String, oneshot::Receiver<Reply>)>> {
+        // Its copy and its tests, as for every other session (#1679).
+        if let Some(stop) = self.stopped_call(&origin, &tool_name, &tool_input) {
+            return Some(Some(stop));
+        }
         let (origin, kinds) = self.guarded(origin, &tool_input, &[], branch)?;
         if let Some(held) = self.held_guard(&origin, &tool_name, &tool_input, &kinds) {
             return Some(Some(held));
@@ -147,6 +160,17 @@ impl Hub {
         }
         self.changed();
         Ok(saved)
+    }
+}
+
+/// A tool call as Claude Code names it, for the checks written for Claude's (#1679): Pi's `bash`, `edit` and `write`,
+/// an edit's `path` (a whole path, pi/cue.ts) as Claude's `file_path`. Anything else as it is.
+fn claude_names(tool: &str, input: &Value) -> (String, Value) {
+    match tool {
+        "bash" => ("Bash".into(), input.clone()),
+        "edit" => ("Edit".into(), json!({ "file_path": input["path"] })),
+        "write" => ("Write".into(), json!({ "file_path": input["path"] })),
+        _ => (tool.to_string(), input.clone()),
     }
 }
 

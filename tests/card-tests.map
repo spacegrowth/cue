@@ -93,6 +93,10 @@ src-tauri/src/testing/tests/typing_support.rs   rust typing typing_edges typing_
 # the Desk's end-to-end cases need Docker and a Linux machine (scripts/test-desk-e2e.sh): a card only builds them
 src-tauri/src/testing/tests/desk_e2e/**  rust desk_e2e::
 src-tauri/src/hosted/**             rust hosted::
+src-tauri/src/hosted/launch.rs      rust pi_gate pi_commands pi_conversation pi_model
+# Cue's Pi extension: run by node against a stand-in Cue (tests/pi_extension.test.js), and Cue's side of its asks
+pi/cue.ts                            node
+pi/cue.ts                            rust pi_gate ask_before hosted::pi
 src-tauri/src/server/mod.rs          rust server::
 src-tauri/tests/hook_asks.rs         run cd src-tauri && cargo test -q --test hook_asks
 src-tauri/tests/hook_events.rs       run cd src-tauri && cargo test -q --test hook_events
@@ -259,7 +263,7 @@ src-tauri/src/desk/unpark_said/**              rust desk_unstick desk::unpark_sa
 src-tauri/src/desk/one_way.rs                  rust ask_before desk_yes_by_lead desk_held hook::
 src-tauri/src/desk/shell_words.rs              rust desk::one_way ask_before
 src-tauri/src/hub/said_yes.rs                  rust ask_before desk_yes_by_lead desk_held
-src-tauri/src/hub/guard.rs                     rust ask_before desk_yes_by_lead desk_held desk_other_repo desk_tests_guard
+src-tauri/src/hub/guard.rs                     rust ask_before desk_yes_by_lead desk_held desk_other_repo desk_tests_guard pi_gate @copies
 
 # ---- other Rust
 src-tauri/src/sessions/answers.rs              rust sessions desk_checking_reply desk_yours_asked

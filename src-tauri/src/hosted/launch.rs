@@ -140,6 +140,11 @@ const HEADLESS: [&str; 11] = [
 /// Claude Code renames it, hosted sessions are simply without artifacts again. Your own values win.
 const ARTIFACT_ENV: [(&str, &str); 2] = [("CLAUDE_CODE_ARTIFACT", "1"), ("CLAUDE_CODE_ARTIFACT_AUTO_OPEN", "0")];
 
+/// Before a Pi on this Mac starts: Cue's Pi extension (its gate, `ask_user`, Ask me before) loaded with `-e` when it
+/// isn't installed in Pi's own extensions (Settings → Connect), so a hosted Pi always has it (#1679); installed, Pi
+/// loads that one itself, not twice.
+const LOCAL_PI_GATE: &str = r#"if [ -n "${CUE_PI_EXTENSION:-}" ] && [ ! -e "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/cue.ts" ] && [ -r "$CUE_PI_EXTENSION" ]; then set -- -e "$CUE_PI_EXTENSION" "$@"; fi; "#;
+
 /// The command for `spec` (started with `cue_host::child::spawn_piped`, its input and output piped), in a process group of its own (so closing it reaches
 /// everything it started), with the environment a hosted session needs.
 pub(super) fn command(spec: &Spec) -> Result<Command, String> {
@@ -153,7 +158,8 @@ pub(super) fn command(spec: &Spec) -> Result<Command, String> {
             let mut c = Command::new(shell);
             // -l: your profile (PATH); -i: what your shell sets up for you. `$0` names it in `ps`.
             // Your PATH first, then where Cue also finds agents (Codex inside the ChatGPT app).
-            let script = format!("cd -- \"$CUE_CWD\" && PATH=\"$PATH:$CUE_AGENT_PATH\" exec {} \"$@\"", spec.agent.program());
+            let gate = if spec.agent == Agent::Pi { LOCAL_PI_GATE } else { "" };
+            let script = format!("cd -- \"$CUE_CWD\" && {gate}PATH=\"$PATH:$CUE_AGENT_PATH\" exec {} \"$@\"", spec.agent.program());
             c.args(["-lic", &script, "cue-hosted"]).args(&args);
             c
         }
@@ -241,6 +247,7 @@ pub(super) fn for_machine(spec: &Spec) -> Result<HostCommand, String> {
     let mut env = vec![(super::HOSTED_ENV.to_string(), "1".to_string()), ("CUE_CWD".into(), spec.cwd.to_string_lossy().into_owned()), ("CUE_AGENT".into(), program), ("SHELL_SESSIONS_DISABLE".into(), "1".into())];
     if spec.agent == Agent::Pi {
         env.push(("CUE_PI_EXTENSION".into(), super::machine_host::PI_EXTENSION.into()));
+        env.push((PI_SESSION_ENV.into(), spec.start.session_id().to_string()));
     }
     if let Ok((Some((k, v)), _)) = crate::focus::permission_flags(spec.agent.program(), spec.mode()) {
         env.push((k.to_string(), v.to_string()));
@@ -305,7 +312,14 @@ fn environment(c: &mut Command, spec: &Spec) {
             c.env(k, v);
         }
     }
+    if spec.agent == Agent::Pi {
+        c.env(PI_SESSION_ENV, spec.start.session_id()).env("CUE_PI_EXTENSION", super::pi_extension());
+    }
 }
+
+/// The session Cue started a Pi on: its extension takes itself as hosted only when this names its own `--session-id`
+/// (pi/cue.ts), never a Pi started inside the session, which inherits the variables.
+const PI_SESSION_ENV: &str = "CUE_PI_SESSION";
 
 #[cfg(test)]
 mod tests {
@@ -435,6 +449,40 @@ mod tests {
         assert!(run_on_machine(&home, &pi).contains("args=--mode rpc"));
         let gone = Spec { cwd: "~/nowhere".into(), ..s };
         assert!(run_on_machine(&home, &gone).contains("isn't a folder there"));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// #1679: a hosted Pi on this Mac without Cue's extension installed ran with no gate, no ask_user and no Ask me
+    /// before. Now its start loads Cue's own copy, and names the session so the extension knows it's the hosted one.
+    #[test]
+    fn a_pi_on_this_mac_loads_cues_extension_unless_pi_has_it_installed() {
+        let home = std::env::temp_dir().join(format!("cue-local-pi-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join("bin")).unwrap();
+        let fake = home.join("bin/pi");
+        std::fs::write(&fake, "#!/bin/sh\necho \"session=$CUE_PI_SESSION args=$*\"\n").unwrap();
+        std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let ext = home.join("cue.ts");
+        std::fs::write(&ext, "// gate").unwrap();
+        let s = Spec { agent: Agent::Pi, cwd: home.clone(), ..spec(Start::New("P1".into())) };
+        let c = command(&s).unwrap();
+        let var = |k: &str| c.get_envs().find(|(n, _)| *n == k).and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()));
+        assert_eq!(var(PI_SESSION_ENV).as_deref(), Some("P1"));
+        assert_eq!(var("CUE_PI_EXTENSION"), Some(crate::hosted::pi_extension().to_string_lossy().into_owned()));
+        // The script your shell runs (-lic), run here by sh with the stand-in Pi on PATH.
+        let args: Vec<String> = c.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        let run = || {
+            let out = Command::new("/bin/sh").arg("-c").args(&args[1..]).env_clear().env("HOME", &home).env("PATH", home.join("bin")).env("CUE_CWD", &home).env("CUE_AGENT_PATH", "/usr/bin:/bin").env(PI_SESSION_ENV, "P1").env("CUE_PI_EXTENSION", &ext).output().unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr)
+        };
+        assert_eq!(run().trim(), format!("session=P1 args=-e {} --mode rpc --session-id P1", ext.display()));
+        std::fs::create_dir_all(home.join(".pi/agent/extensions")).unwrap();
+        std::fs::write(home.join(".pi/agent/extensions/cue.ts"), "// gate").unwrap();
+        assert_eq!(run().trim(), "session=P1 args=--mode rpc --session-id P1", "installed: Pi loads it itself");
+        // A Claude gets neither.
+        let claude = command(&spec(Start::New("C1".into()))).unwrap();
+        assert!(!claude.get_envs().any(|(k, _)| k == PI_SESSION_ENV || k == "CUE_PI_EXTENSION"));
+        assert!(for_machine(&s).unwrap().env.contains(&(PI_SESSION_ENV.to_string(), "P1".to_string())), "on a machine too");
         let _ = std::fs::remove_dir_all(&home);
     }
 

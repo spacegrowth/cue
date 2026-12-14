@@ -135,7 +135,13 @@ Files: `pi/cue.ts` (send the session file in its origin), `hosted/pi.rs` (`trans
 `hub/hosted.rs` (`turn_parts`), `ipc/sessions.rs` (Delete), `ui/chat/thread.js` (Load earlier), plus mirroring a
 machine's Pi log.
 
-**B. Pi's gate and asks are always there and always right** (after A)
+**B. Pi's gate and asks are always there and always right** (after A) — done in #1679: Cue names the session it
+started (`CUE_PI_SESSION`) and the extension is hosted only on that `--session-id`, so a Pi started inside a hosted
+session reports its turns and asks over the socket; the 10-minute timer is cleared; a hosted Pi on this Mac loads
+the bundled extension with `-e` unless Pi has it installed; Pi's edits (only their path) and test runs go to Cue's
+guard; the copy and tests guards read Pi's lowercase tools and run for a hosted Pi too (`hub/guard.rs`
+`claude_names`, `stopped_call`); `ask_user` takes `multiSelect`. Tested: `testing/tests/pi_gate.rs`,
+`tests/pi_extension.test.js`, `hosted/launch.rs`.
 Files: `pi/cue.ts`, `hosted/launch.rs`, `hub/guard.rs`, `desk/hub/landing/copy_guard.rs`.
 - Trust `CUE_HOSTED` only when Cue started this Pi.
 - Clear the 10-minute timer.

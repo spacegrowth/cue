@@ -12,7 +12,7 @@
  *
  * If Cue isn't running, gated calls fall back to the terminal prompt alone.
  *
- * Hosted by Cue (CUE_HOSTED=1: Pi in RPC mode, no terminal), Cue reads the session's turns and dialogs from Pi's
+ * Hosted by Cue (CUE_HOSTED=1 and CUE_PI_SESSION naming this Pi's --session-id: Pi in RPC mode, no terminal), Cue reads the session's turns and dialogs from Pi's
  * own output, so this extension doesn't report them, and it asks Cue alone through a dialog of Pi's (askHosted),
  * not Cue's socket; there's no terminal to race.
  */
@@ -27,7 +27,15 @@ import * as readline from "node:readline";
 
 const CUE_HOME = process.env.CUE_HOME || path.join(os.homedir(), "Library", "Application Support", "dev.spacegrowth.cue");
 const SOCK = path.join(CUE_HOME, "cue.sock");
-const HOSTED = process.env.CUE_HOSTED === "1";
+/** The session Pi was started on (`--session-id <id>`), if it was named. */
+function startedOn(argv: string[]): string {
+	const i = argv.indexOf("--session-id");
+	return i >= 0 ? (argv[i + 1] ?? "") : "";
+}
+// Hosted only when Cue started this very Pi (#1679): CUE_HOSTED and CUE_PI_SESSION are passed on to everything run
+// inside a hosted session, a Pi a tool starts there too, which has no dialog for Cue to answer; Cue names the session
+// it started, so only the Pi on that session is it.
+const HOSTED = process.env.CUE_HOSTED === "1" && !!process.env.CUE_PI_SESSION && process.env.CUE_PI_SESSION === startedOn(process.argv);
 /** A Pi you started yourself on a machine Cue reaches over SSH: no Cue (nor its socket) there, but the hook Cue set up
  * (~/.cue/cue-hook), which hands its events and Ask me before's checks to Cue as it does Claude Code's there. */
 const MACHINE_HOOK = path.join(os.homedir(), ".cue", "cue-hook");
@@ -64,8 +72,9 @@ const DANGEROUS = [
 type Gate = "dangerous" | "all" | "off";
 
 function gateMode(): Gate {
-	// One session started with its permissions skipped (Cue's + New session → Skip all): off for it alone.
-	const own = process.env.CUE_PI_GATE;
+	// One session started with its permissions skipped (Cue's + New session → Skip all): off for it alone, not for a
+	// Pi started inside it.
+	const own = HOSTED ? process.env.CUE_PI_GATE : undefined;
 	if (own === "all" || own === "off" || own === "dangerous") return own;
 	try {
 		const g = JSON.parse(fs.readFileSync(path.join(CUE_HOME, "config.json"), "utf8"))?.pi?.gate;
@@ -276,9 +285,36 @@ function guardCue(guard: object): Promise<CueAnswer> {
 	});
 }
 
+/** A command that may run tests: Cue checks it against its Desk's Tests setting (desk/test_runs.rs). */
+const MAYBE_TESTS = /test|jest|mocha|\bava\b|karma|playwright|\b[nt]ox\b|rspec|phpunit|xcodebuild|\bmvnw?\b|\bgradlew?\b/i;
+
+/** Where an edit writes, as a whole path (Pi's may be relative to the session's folder). */
+function editedPath(p: unknown, cwd: string): string {
+	const s = String(p ?? "");
+	if (!s) return "";
+	return path.resolve(cwd, s === "~" || s.startsWith("~/") ? path.join(os.homedir(), s.slice(1)) : s);
+}
+
+/**
+ * What goes to Cue before it runs: a shell command that may be a step Ask me before asks about, a git command (an
+ * item's holder stays in its own copy) or a test run (its Desk's Tests setting), and every file edit (its copy
+ * again), with only where it writes. Everything else passes here.
+ */
+function guardCall(event: any, cwd: string): { tool_name: string; tool_input: object } | undefined {
+	if (event.toolName === "write" || event.toolName === "edit") {
+		const p = editedPath(event.input?.path, cwd);
+		return p ? { tool_name: event.toolName, tool_input: { path: p } } : undefined;
+	}
+	const command = String(event.input?.command ?? "");
+	if (event.toolName !== "bash" || !(MAYBE_GUARDED.test(command) || MAYBE_TESTS.test(command))) return undefined;
+	return { tool_name: event.toolName, tool_input: event.input };
+}
+
 async function guarded(event: any, ctx: ExtensionContext): Promise<CueAnswer> {
-	if (event.toolName !== "bash" || !MAYBE_GUARDED.test(String(event.input?.command ?? ""))) return { behavior: "pass" };
-	const call = { tool_name: event.toolName, tool_input: event.input, branch: branchHere(ctx.cwd) };
+	const what = guardCall(event, ctx.cwd);
+	if (!what) return { behavior: "pass" };
+	// The branch, for a plain `git push`: an edit needs none.
+	const call = { ...what, branch: what.tool_name === "bash" ? branchHere(ctx.cwd) : "" };
 	if (HOSTED) return askHosted(ctx, { kind: "guard", ...call });
 	if (ON_MACHINE) {
 		// The hook reads the branch there itself, waits for Cue, and prints the answer as Claude Code's hook output.
@@ -454,10 +490,13 @@ export default function (pi: ExtensionAPI) {
 		if (!ctx.hasUI && ON_MACHINE) return undefined;
 		// No terminal UI and Cue is unreachable: nobody can approve, so block.
 		if (!ctx.hasUI) {
-			const timeout = new Promise<{ who: string; allow: boolean; message?: string }>((r) =>
-				setTimeout(() => r({ who: "none", allow: false, message: "Blocked: no terminal UI and no answer from Cue." }), 10 * 60_000),
-			);
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const timeout = new Promise<{ who: string; allow: boolean; message?: string }>((r) => {
+				timer = setTimeout(() => r({ who: "none", allow: false, message: "Blocked: no terminal UI and no answer from Cue." }), 10 * 60_000);
+			});
 			const r = await Promise.race([fromCue, timeout]);
+			// Cleared, or a one-shot Pi (`pi -p`) stays running up to ten minutes after it's done (#1679).
+			clearTimeout(timer);
 			cue.close();
 			return r.allow ? undefined : { block: true, reason: r.message ?? "Blocked in Cue" };
 		}
@@ -473,7 +512,7 @@ export default function (pi: ExtensionAPI) {
 		name: "ask_user",
 		label: "Ask user",
 		description:
-			"Ask the user a multiple-choice question when you need their decision to proceed. They can also type a free-form answer.",
+			"Ask the user a multiple-choice question when you need their decision to proceed. Set multiSelect when they may pick more than one option. They can also type a free-form answer.",
 		parameters: Type.Object({
 			question: Type.String({ description: "The question to ask" }),
 			options: Type.Array(
@@ -483,13 +522,16 @@ export default function (pi: ExtensionAPI) {
 				}),
 				{ description: "2-5 options" },
 			),
+			multiSelect: Type.Optional(Type.Boolean({ description: "Let them pick any number of the options (default: one)" })),
 		}),
 		executionMode: "sequential",
 		async execute(_id, params, _signal, _onUpdate, ctx) {
 			const OTHER = "Type something…";
-			const question = { kind: "question", tool_name: "ask_user", tool_input: { questions: [{ question: params.question, header: "", options: params.options, multiSelect: false }] } };
+			const many = params.multiSelect === true;
+			const question = { kind: "question", tool_name: "ask_user", tool_input: { questions: [{ question: params.question, header: "", options: params.options, multiSelect: many }] } };
+			// Every answer Cue gave (a pick-any question's picks come as one, joined with ", ").
 			const answered = (d: CueAnswer) =>
-				d.behavior === "deny" ? `(declined${d.message ? `: ${d.message}` : ""})` : (Object.values(d.answers ?? {})[0] ?? "");
+				d.behavior === "deny" ? `(declined${d.message ? `: ${d.message}` : ""})` : Object.values(d.answers ?? {}).filter(Boolean).join("; ");
 			const result = (answer: string, via: string) => ({
 				content: [{ type: "text" as const, text: `User answered: ${answer}` }],
 				details: { question: params.question, answer, via },
@@ -500,16 +542,32 @@ export default function (pi: ExtensionAPI) {
 			if (ON_MACHINE && !ctx.hasUI) return result("(no one to ask: decide yourself)", "none");
 			const cue = askCue({ ...question, context: lastAssistant ? [{ role: "assistant", text: lastAssistant }] : [], ...origin(ctx) });
 			const ac = new AbortController();
-			const fromTerminal: Promise<{ who: string; answer: string }> = ctx.hasUI
-				? ctx.ui
-						.select(params.question, [...params.options.map((o) => o.label), OTHER], { signal: ac.signal })
-						.then(async (c) => {
-							if (c === undefined) return never;
-							if (c !== OTHER) return { who: "terminal", answer: c };
-							const typed = await ctx.ui.input(params.question, "Your answer", { signal: ac.signal });
-							return typed === undefined ? never : { who: "terminal", answer: typed };
-						})
-				: never;
+			const typedAnswer = async () => {
+				const typed = await ctx.ui.input(params.question, "Your answer", { signal: ac.signal });
+				return typed === undefined ? never : { who: "terminal", answer: typed };
+			};
+			// Pick any: one at a time, each pick taken off the list, until Done.
+			const DONE = "Done";
+			const pickMany = async (): Promise<{ who: string; answer: string }> => {
+				const picked: string[] = [];
+				for (;;) {
+					const left = params.options.map((o) => o.label).filter((l) => !picked.includes(l));
+					const title = picked.length ? `${params.question}\n\n  Picked: ${picked.join(", ")}` : params.question;
+					const c = await ctx.ui.select(title, [...(picked.length ? [DONE] : []), ...left, OTHER], { signal: ac.signal });
+					if (c === undefined) return never;
+					if (c === DONE) return { who: "terminal", answer: picked.join(", ") };
+					if (c === OTHER) return typedAnswer();
+					picked.push(c);
+					if (!left.some((l) => l !== c)) return { who: "terminal", answer: picked.join(", ") };
+				}
+			};
+			const pickOne = () =>
+				ctx.ui.select(params.question, [...params.options.map((o) => o.label), OTHER], { signal: ac.signal }).then(async (c) => {
+					if (c === undefined) return never;
+					if (c !== OTHER) return { who: "terminal", answer: c };
+					return typedAnswer();
+				});
+			const fromTerminal: Promise<{ who: string; answer: string }> = ctx.hasUI ? (many ? pickMany() : pickOne()) : never;
 			const fromCue = cue.answer.then((d) => ({ who: "cue", answer: answered(d) }));
 			const r = await Promise.race([fromCue, fromTerminal]);
 			ac.abort();

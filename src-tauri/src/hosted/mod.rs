@@ -84,6 +84,18 @@ use serde_json::Value;
 /// way: Cue already hears everything from the session itself.
 pub const HOSTED_ENV: &str = "CUE_HOSTED";
 
+/// Cue's Pi extension (pi/cue.ts) a hosted Pi on this Mac loads (launch.rs): the app bundle's copy, else, in a
+/// development build, this checkout's (as `cue connect pi` finds it, lib.rs).
+pub fn pi_extension() -> std::path::PathBuf {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let bundled = exe.parent().map(|d| d.join("../Resources/pi/cue.ts")).filter(|p| p.exists());
+    #[cfg(debug_assertions)]
+    let ext = bundled.unwrap_or_else(|| std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../pi/cue.ts")));
+    #[cfg(not(debug_assertions))]
+    let ext = bundled.unwrap_or_else(|| exe.with_file_name("pi/cue.ts"));
+    ext
+}
+
 /// What a hosted session tells Cue.
 #[derive(Clone, Debug, PartialEq)]
 pub enum HostedEvent {
