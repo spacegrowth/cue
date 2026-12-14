@@ -453,13 +453,11 @@ impl Hub {
         }
     }
 
-    /// Send now (⌘↵, a kept message's button) to session `sid` mid-turn while its agents work (named crew or not):
-    /// stopping its turn would stop them too, as Claude Code ends a session's background agents with the turn an
-    /// interrupt stops (#1675). Handed over into the turn instead, it reads this at its next step, its crew going on.
-    /// None when nothing of its works: its turn is stopped as ever.
-    pub(super) fn send_now_beside_crew(&self, sid: &str, typed: &str, saved: &[crate::uploads::Saved], held: Option<&crate::model::Exchange>) -> Option<Result<String, String>> {
-        let at_work = self.read(|st| st.hosted_agents.get(sid).is_some_and(|n| *n > 0) || st.sessions.team(sid).iter().any(|t| t.working()));
-        at_work.then(|| self.send_to_hosted_held(sid, typed, saved, true, held).map(|_| "sent: its crew is at work, so its turn isn't stopped; it reads this at its next step".to_string()))
+    /// Session `sid`'s background agents are at work (named crew or not). Send now (⌘↵, a kept message's button) to it
+    /// mid-turn then doesn't stop its turn: Claude Code ends a session's background agents with the turn an interrupt
+    /// stops (#1675). Handed over into the turn instead (send.rs), it reads it at its next step, its crew going on.
+    pub(super) fn crew_at_work(&self, sid: &str) -> bool {
+        self.read(|st| st.hosted_agents.get(sid).is_some_and(|n| *n > 0) || st.sessions.team(sid).iter().any(|t| t.working()))
     }
 
     /// One thing a hosted session said, handled. `o`: its origin as it was started (the store's is used once

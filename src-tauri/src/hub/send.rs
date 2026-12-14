@@ -529,10 +529,8 @@ impl Hub {
             return done;
         }
         let busy = busy && self.hosted_for(session_id).running(session_id);
-        if let Some(sent) = (busy && now).then(|| self.send_now_beside_crew(session_id, typed, saved, held)).flatten() {
-            return sent;
-        }
-        if busy {
+        // Send now beside its working crew goes into its turn, unstopped: a stop would end the crew too (#1675).
+        if busy && !(now && self.crew_at_work(session_id)) {
             if let Some(kept) = self.keep(session_id, typed, saved, held.is_some())? {
                 if !now {
                     return Ok(kept);
