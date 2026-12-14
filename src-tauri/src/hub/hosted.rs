@@ -439,6 +439,29 @@ impl Hub {
         })
     }
 
+    /// Its background agents at work (#1675): Claude's whole list each time it changes; none once it has exited.
+    fn note_agents_at_work(&self, sid: &str, e: &HostedEvent) {
+        match e {
+            HostedEvent::Task { what, detail } if what == "background_tasks_changed" => {
+                let n = agents_at_work(detail);
+                self.write(|st| st.hosted_agents.insert(sid.to_string(), n));
+            }
+            HostedEvent::Exited { .. } => {
+                self.write(|st| st.hosted_agents.remove(sid));
+            }
+            _ => {}
+        }
+    }
+
+    /// Send now (⌘↵, a kept message's button) to session `sid` mid-turn while its agents work (named crew or not):
+    /// stopping its turn would stop them too, as Claude Code ends a session's background agents with the turn an
+    /// interrupt stops (#1675). Handed over into the turn instead, it reads this at its next step, its crew going on.
+    /// None when nothing of its works: its turn is stopped as ever.
+    pub(super) fn send_now_beside_crew(&self, sid: &str, typed: &str, saved: &[crate::uploads::Saved], held: Option<&crate::model::Exchange>) -> Option<Result<String, String>> {
+        let at_work = self.read(|st| st.hosted_agents.get(sid).is_some_and(|n| *n > 0) || st.sessions.team(sid).iter().any(|t| t.working()));
+        at_work.then(|| self.send_to_hosted_held(sid, typed, saved, true, held).map(|_| "sent: its crew is at work, so its turn isn't stopped; it reads this at its next step".to_string()))
+    }
+
     /// One thing a hosted session said, handled. `o`: its origin as it was started (the store's is used once
     /// there is one: it has the process it runs as).
     pub(crate) fn on_hosted(&self, o: &Origin, base: f64, e: HostedEvent) {
@@ -457,6 +480,7 @@ impl Hub {
             HostedEvent::Exited { .. } => self.peer_sends_stopped(&origin.session_id),
             _ => {}
         }
+        self.note_agents_at_work(&origin.session_id, &e);
         match e {
             HostedEvent::TurnStarted => self.hosted_turn_started(origin),
             HostedEvent::Taken { text } => self.hosted_echoed(origin, text),
@@ -896,6 +920,11 @@ fn given(input: bool, reply: Result<Reply, oneshot::error::RecvError>) -> Given 
         (false, Ok(Reply::Cancel(why))) => Given::Decision(Decision { behavior: "deny".into(), message: Some(format!("Not answered in Cue: {why}")), ..Default::default() }),
         (false, Err(_)) => Given::Decision(Decision { behavior: "deny".into(), message: Some("Cue stopped waiting for an answer".into()), ..Default::default() }),
     }
+}
+
+/// How many agents a `background_tasks_changed` lists at work (its shell commands aside).
+fn agents_at_work(detail: &Value) -> usize {
+    detail.get("tasks").and_then(Value::as_array).map_or(0, |ts| ts.iter().filter(|t| t.get("task_type").and_then(Value::as_str) == Some("local_agent")).count())
 }
 
 /// Whether a session on a machine has a conversation there to resume. Its log here is a copy: anything in the copy

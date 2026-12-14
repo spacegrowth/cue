@@ -138,6 +138,9 @@ pub(crate) struct Store {
     /// Claude ends a stopped turn as an error, which is the stop, not something that went wrong. `true`: you
     /// stopped it (it's left stopped); `false`: Cue did, to send your queued message now.
     hosted_stopped: HashMap<String, bool>,
+    /// How many background agents a hosted session has at work (named crew or not), by Claude's latest list of its
+    /// background tasks: stopping its turn would stop them too, so Send now doesn't (#1675).
+    hosted_agents: HashMap<String, usize>,
     /// A hosted turn's reply that was an API error (its kind, its words), until that turn's end comes back: the
     /// end is then that error (a usage limit: stopped on the limit, with Cue's carry-on), not a reply.
     hosted_api_error: HashMap<String, (String, String)>,

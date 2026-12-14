@@ -143,6 +143,7 @@ mod db_open;
 mod handoffs;
 mod hosted;
 mod hosted_agents;
+mod hosted_crew_send;
 mod hosted_wake;
 mod cue_restarts;
 mod hosted_quiet;
