@@ -134,6 +134,9 @@ pub(super) fn wrap_status_line(cfg: &Value) -> Option<(Value, String)> {
 /// whose watcher died is put back. On a machine without /proc or pgrep the sweep does nothing.
 /// It also says which run of Cue it watches for (~/.cue/run-<this Mac>): a question the hook still waits on, taken
 /// by a run of Cue that has since restarted, is put back by the hook for this one to ask again (#1653).
+/// Its tenth-of-a-second round starts no program but `sleep`, and an event only `mv`, `tr` and `rm` (no `cat`, no
+/// `basename`), and the once-a-second chores come after the events: when the machine starts programs slowly (a
+/// busy one; a Mac running every test at once), an event still comes through in a few tenths of a second (#1688).
 pub(super) const WATCH: &str = r#"# cue-watch
 d="$HOME/.cue"; mkdir -p "$d/in" "$d/out"
 v2=cue-watch-v2; w="$d/watcher-@MAC@"
@@ -145,7 +148,13 @@ for g in "$d"/in/*.json.*; do
 done
 n=0; p=0
 while :; do
-  [ "$(cat "$w" 2>/dev/null)" = $$ ] || exit 0
+  o=; { read -r o <"$w"; } 2>/dev/null; [ "$o" = $$ ] || exit 0
+  for f in "$d"/in/*.json; do
+    [ -e "$f" ] || continue
+    g="$f.$$"; mv "$f" "$g" 2>/dev/null || continue
+    b=${f##*/}; printf '@@%s ' "${b%.json}"; tr -d '\n' <"$g"; echo; rm -f "$g"
+  done
+  # The beat comes after the events waiting there: the first one means all of them were handed over.
   if [ "$n" -eq 0 ]; then
     # Written whole (a rename), never truncated first: a hook reads it between writes.
     date +%s >"$d/watching.new" 2>/dev/null && mv -f "$d/watching.new" "$d/watching"
@@ -154,14 +163,6 @@ while :; do
       grep -q "$v2" "/proc/$x/cmdline" 2>/dev/null && continue
       grep -q 'n=0; p=0' "/proc/$x/cmdline" 2>/dev/null && kill "$x" 2>/dev/null
     done
-  fi
-  for f in "$d"/in/*.json; do
-    [ -e "$f" ] || continue
-    g="$f.$$"; mv "$f" "$g" 2>/dev/null || continue
-    printf '@@%s ' "$(basename "$f" .json)"; tr -d '\n' <"$g"; echo; rm -f "$g"
-  done
-  # The beat comes after the events waiting there: the first one means all of them were handed over.
-  if [ "$n" -eq 0 ]; then
     [ "$p" -eq 0 ] && find "$d/out" "$d/in" -name '*.json*' -mmin +1440 -delete 2>/dev/null
     p=$(( (p + 1) % 60 ))
     echo "@@hb" || exit 0

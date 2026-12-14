@@ -14,6 +14,45 @@ use std::time::Duration;
 /// the tests that run one take turns.
 static WATCHERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// A watcher a test started, ended with the test however it ends: one whose test failed before ending it ran on
+/// for good, holding its output open, and the test's reader thread with it (#1688: named as still running when a
+/// full run was stopped, long after that test had failed).
+struct Watcher(std::process::Child);
+
+impl Watcher {
+    fn start(script: &str, home: &std::path::Path, out: Stdio) -> Watcher {
+        Watcher(Command::new("/bin/sh").arg("-c").arg(script).env("HOME", home).stdout(out).spawn().unwrap())
+    }
+
+    /// Lines of its output, each with when it came.
+    fn lines(&mut self) -> std::sync::mpsc::Receiver<(String, std::time::Instant)> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let out = self.0.stdout.take().unwrap();
+        std::thread::spawn(move || {
+            for l in BufReader::new(out).lines().map_while(Result::ok) {
+                let _ = tx.send((l, std::time::Instant::now()));
+            }
+        });
+        rx
+    }
+
+    /// Whether it has registered itself as this Mac's watcher (~/.cue/watcher-<this Mac> names it): until then
+    /// another one started after it can register first and be the one that steps aside.
+    fn registered(&self, home: &std::path::Path) -> bool {
+        let me = self.0.id().to_string();
+        std::fs::read_dir(home.join(".cue")).into_iter().flatten().flatten().any(|e| {
+            e.file_name().to_string_lossy().starts_with("watcher-") && std::fs::read_to_string(e.path()).is_ok_and(|s| s.trim() == me)
+        })
+    }
+}
+
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 /// Never with the CUE_HOSTED of whatever runs the tests (a hosted session): the script then skips most events.
 fn run_sh(script: &str, home: &std::path::Path, args: &[&str], input: &str) -> String {
     let mut c = Command::new("/bin/sh").arg("-c").arg(script).arg("cue-hook").args(args).env("HOME", home).env_remove("CUE_HOSTED").env("TMUX", "/tmp/x,1,0").env("TMUX_PANE", "%7").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
@@ -110,14 +149,8 @@ fn the_watcher_hands_an_event_over_within_a_fraction_of_a_second() {
     let home = std::env::temp_dir().join(format!("cue-watch-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(home.join(".cue/in")).unwrap();
-    let mut c = Command::new("/bin/sh").arg("-c").arg(watch_script()).env("HOME", &home).stdout(Stdio::piped()).spawn().unwrap();
-    let (tx, rx) = std::sync::mpsc::channel();
-    let out = c.stdout.take().unwrap();
-    std::thread::spawn(move || {
-        for l in BufReader::new(out).lines().map_while(Result::ok) {
-            let _ = tx.send((l, std::time::Instant::now()));
-        }
-    });
+    let mut c = Watcher::start(&watch_script(), &home, Stdio::piped());
+    let rx = c.lines();
     assert_eq!(rx.recv_timeout(Duration::from_secs(3)).unwrap().0, "@@hb", "it says it's alive first");
     std::thread::sleep(Duration::from_millis(250));
     std::fs::write(home.join(".cue/in/123-4.json"), "{\"event\":\"stop\"}\n").unwrap();
@@ -128,8 +161,7 @@ fn the_watcher_hands_an_event_over_within_a_fraction_of_a_second() {
             break (l, at);
         }
     };
-    let _ = c.kill();
-    let _ = c.wait();
+    drop(c);
     let _ = std::fs::remove_dir_all(&home);
     assert_eq!(line, r#"@@123-4 {"event":"stop"}"#);
     assert!(at.duration_since(dropped) < Duration::from_millis(400), "within a few tenths of a second: {:?}", at.duration_since(dropped));
@@ -142,26 +174,26 @@ fn a_new_watcher_ends_the_one_before_and_gets_every_event() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(home.join(".cue/in")).unwrap();
     // A watcher left behind by an earlier Cue (its output going nowhere, as on a server that never ends it).
-    let mut old = Command::new("/bin/sh").arg("-c").arg(watch_script()).env("HOME", &home).stdout(Stdio::null()).spawn().unwrap();
-    std::thread::sleep(Duration::from_millis(400));
-    let mut c = Command::new("/bin/sh").arg("-c").arg(watch_script()).env("HOME", &home).stdout(Stdio::piped()).spawn().unwrap();
-    let (tx, rx) = std::sync::mpsc::channel();
-    let out = c.stdout.take().unwrap();
-    std::thread::spawn(move || {
-        for l in BufReader::new(out).lines().map_while(Result::ok) {
-            let _ = tx.send(l);
-        }
-    });
-    assert_eq!(rx.recv_timeout(Duration::from_secs(3)).unwrap(), "@@hb");
+    let mut old = Watcher::start(&watch_script(), &home, Stdio::null());
+    // Registered before the new one starts (#1688): a pause of 400 ms was taken to be enough, and on a Mac busy
+    // with a full run the old one could register after the new one, which then left instead of it.
+    let since = std::time::Instant::now();
+    while !old.registered(&home) {
+        assert!(since.elapsed() < Duration::from_secs(10), "the earlier watcher registers itself");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let mut c = Watcher::start(&watch_script(), &home, Stdio::piped());
+    let rx = c.lines();
+    assert_eq!(rx.recv_timeout(Duration::from_secs(3)).unwrap().0, "@@hb");
     let gone = (0..30).any(|_| {
         std::thread::sleep(Duration::from_millis(100));
-        matches!(old.try_wait(), Ok(Some(_)))
+        matches!(old.0.try_wait(), Ok(Some(_)))
     });
     for i in 0..10 {
         std::fs::write(home.join(format!(".cue/in/9-{i}.json")), format!("{{\"n\":{i}}}\n")).unwrap();
     }
     let mut got = vec![];
-    while let Ok(l) = rx.recv_timeout(Duration::from_secs(2)) {
+    while let Ok((l, _)) = rx.recv_timeout(Duration::from_secs(2)) {
         if l != "@@hb" {
             got.push(l);
         }
@@ -169,10 +201,7 @@ fn a_new_watcher_ends_the_one_before_and_gets_every_event() {
             break;
         }
     }
-    let _ = old.kill();
-    let _ = old.wait();
-    let _ = c.kill();
-    let _ = c.wait();
+    drop((old, c));
     let _ = std::fs::remove_dir_all(&home);
     assert!(gone, "the earlier watcher left");
     got.sort();
@@ -185,23 +214,17 @@ fn another_macs_watcher_is_left_alone_and_an_event_a_dead_watcher_claimed_is_del
     let home = std::env::temp_dir().join(format!("cue-watch3-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(home.join(".cue/in")).unwrap();
-    let mut other = Command::new("/bin/sh").arg("-c").arg(WATCH.replace("@MAC@", "another-mac")).env("HOME", &home).stdout(Stdio::null()).spawn().unwrap();
+    let mut other = Watcher::start(&WATCH.replace("@MAC@", "another-mac"), &home, Stdio::null());
     std::thread::sleep(Duration::from_millis(400));
     // Claimed by a watcher that died before handing it over (no process has that pid).
     std::fs::write(home.join(".cue/in/7-1.json.999999"), "{\"n\":7}\n").unwrap();
-    let mut c = Command::new("/bin/sh").arg("-c").arg(watch_script()).env("HOME", &home).stdout(Stdio::piped()).spawn().unwrap();
-    let out = c.stdout.take().unwrap();
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        for l in BufReader::new(out).lines().map_while(Result::ok) {
-            let _ = tx.send(l);
-        }
-    });
+    let mut c = Watcher::start(&watch_script(), &home, Stdio::piped());
+    let rx = c.lines();
     // The other Mac's watcher may take it first: then it's handed over there, which is fine too.
     let mut got = None;
     let end = std::time::Instant::now() + Duration::from_secs(3);
     while std::time::Instant::now() < end {
-        if let Ok(l) = rx.recv_timeout(Duration::from_millis(200)) {
+        if let Ok((l, _)) = rx.recv_timeout(Duration::from_millis(200)) {
             if l != "@@hb" {
                 got = Some(l);
                 break;
@@ -211,11 +234,8 @@ fn another_macs_watcher_is_left_alone_and_an_event_a_dead_watcher_claimed_is_del
     // Its file goes right after its line is printed.
     let count = || std::fs::read_dir(home.join(".cue/in")).unwrap().count();
     let left = (0..20).map(|_| { std::thread::sleep(Duration::from_millis(50)); count() }).find(|n| *n == 0).unwrap_or_else(count);
-    let other_alive = matches!(other.try_wait(), Ok(None));
-    for p in [&mut other, &mut c] {
-        let _ = p.kill();
-        let _ = p.wait();
-    }
+    let other_alive = matches!(other.0.try_wait(), Ok(None));
+    drop((other, c));
     let _ = std::fs::remove_dir_all(&home);
     assert!(other_alive, "another Mac's watcher keeps running");
     assert_eq!(left, 0, "the claimed event was put back and handed over");
@@ -249,13 +269,11 @@ fn the_watcher_drops_answers_nobody_collected_after_a_day() {
     std::fs::write(&fresh, "{}").unwrap();
     let two_days_ago = std::time::SystemTime::now() - Duration::from_secs(2 * 86400);
     std::fs::File::options().write(true).open(&old).unwrap().set_modified(two_days_ago).unwrap();
-    let mut c = Command::new("/bin/sh").arg("-c").arg(watch_script()).env("HOME", &home).stdout(Stdio::piped()).spawn().unwrap();
-    let out = c.stdout.take().unwrap();
-    let mut r = BufReader::new(out);
+    let mut c = Watcher::start(&watch_script(), &home, Stdio::piped());
+    let mut r = BufReader::new(c.0.stdout.take().unwrap());
     let _ = capped_line(&mut r, 1024); // the first heartbeat: the sweep ran just before it
     std::thread::sleep(Duration::from_millis(300));
-    let _ = c.kill();
-    let _ = c.wait();
+    drop(c);
     let (old_there, fresh_there) = (old.exists(), fresh.exists());
     let _ = std::fs::remove_dir_all(&home);
     assert!(!old_there, "a day-old answer is gone");
@@ -271,12 +289,11 @@ fn events_waiting_on_the_machine_come_before_its_first_beat() {
     let _ = std::fs::remove_dir_all(&home);
     std::fs::create_dir_all(home.join(".cue/in")).unwrap();
     std::fs::write(home.join(".cue/in/100-1.json"), "{\"event\":\"end\"}\n").unwrap();
-    let mut c = Command::new("/bin/sh").arg("-c").arg(watch_script()).env("HOME", &home).stdout(Stdio::piped()).spawn().unwrap();
-    let mut lines = BufReader::new(c.stdout.take().unwrap()).lines();
+    let mut c = Watcher::start(&watch_script(), &home, Stdio::piped());
+    let mut lines = BufReader::new(c.0.stdout.take().unwrap()).lines();
     let first = lines.next().unwrap().unwrap();
     let second = lines.next().unwrap().unwrap();
-    let _ = c.kill();
-    let _ = c.wait();
+    drop(c);
     let _ = std::fs::remove_dir_all(&home);
     assert_eq!((first.as_str(), second.as_str()), (r#"@@100-1 {"event":"end"}"#, "@@hb"));
 }
