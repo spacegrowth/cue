@@ -420,13 +420,21 @@ button.bg-pill:hover { background: color-mix(in srgb, currentColor 24%, transpar
 /* While it thinks (#1676, chat/render.js whereNow): the word in muted ink with a soft light sweeping across it; still
    and plain muted with reduced motion. */
 .cv-think { font-weight: 600; color: transparent;
-  background: linear-gradient(100deg, var(--muted) 0 38%, var(--accent) 46%, var(--sel) 50%, var(--accent) 54%, var(--muted) 62% 100%) 0 0 / 260% 100%;
+  /* A wide, soft band (wider than the word) from quiet ink up to full ink and back: the word never thins out. It was a
+     sliver one letter wide in the pale highlight colour, so on a light panel each letter blinked out as it passed.
+     The picture is 2.5 words wide and moves by exactly its width each turn, so the loop has no seam. */
+  background: linear-gradient(100deg, var(--think-lo) 0 25%, var(--ink) 50%, var(--think-lo) 75% 100%) 0 0 / 250% 100%;
+  --think-lo: color-mix(in srgb, var(--muted) 62%, var(--panel));
   -webkit-background-clip: text; background-clip: text; animation: cv-sweep 1.6s linear infinite; }
-@keyframes cv-sweep { from { background-position: 100% 0; } to { background-position: -60% 0; } }
+@keyframes cv-sweep { from { background-position: 100% 0; } to { background-position: -66.667% 0; } }
 @media (prefers-reduced-motion: reduce) { .cv-think { animation: none; background: none; color: var(--muted); } }
-/* Your bubble on its way from the box (chat/motion.js cmoFromBox): a copy above the page, its bubble stretched to it. */
-.cmo-ghost { position: fixed; z-index: 50; margin: 0; max-width: none; pointer-events: none; display: flex; }
-.cmo-ghost > .mg-text { flex: 1; align-self: stretch; overflow: hidden; }
+/* Your bubble on its way from the box (chat/motion.js cmoFromBox): a solid copy above the page that shrinks from the
+   box's edges to the bubble's, its words laid out once at the bubble's width (they don't wrap anew as it shrinks);
+   its fill and outline are the copy's own (set there), not the words'. */
+.cmo-ghost { position: fixed; z-index: 50; margin: 0; pointer-events: none; overflow: hidden; }
+.cmo-ghost > .mg-you { display: block; max-width: none; margin: 0; }
+.cmo-ghost > .mg-you > .mg-text { max-width: none; background: none !important; box-shadow: none !important; }
+.cmo-ghost > .mg-you > .mg-text::after { display: none !important; }
 /* Settings → General → Color: the ten swatches (core/colors.js swatchPicker). */
 .pc-row { display: grid; grid-template-columns: repeat(5, 20px); gap: 8px 9px; }   /* the ten, two rows of five, around the color wheel */
 .pc-sw { width: 20px; height: 20px; border-radius: 50%; background: var(--c); }

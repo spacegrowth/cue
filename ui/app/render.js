@@ -288,13 +288,21 @@ function replayMotion(was, kept) {
   // land (several a second just after a Send). Not the kept chat's dots: those elements live on, and
   // their pulse with them.
   const liveChat = kept ? document.querySelector("[data-chat]") : null;
-  // A Desk chat kept in place (chat/patch.js drawAround): a dot it had already is left as it runs; a new one is set once.
-  const inPlace = (el) => el._phased && keptInPlace.some((c) => c.contains(el));
   // Each looping animation a redraw would restart, and its length (as its CSS has it).
   // The "Thinking" sweep too (chat.css .cv-think, #1676): restarted by each redraw, the light jumped back to its start.
+  // An element that lives on (a Desk chat kept in place, chat/patch.js drawAround) keeps the phase it was given, and is
+  // given it again when a draw took it off: the draw sets the element's attributes to the new HTML's, which has no
+  // style, so its delay went at the first redraw and the light (or the pulse) jumped to another place, once per
+  // Thinking line. One that turned into the other kind in place (a dot into Thinking) starts that animation now, so
+  // it's phased anew.
   for (const [sel, ms] of [[".dot-live, .lv-chip .hdot", PULSE_MS], [".cv-think", THINK_SWEEP_MS]]) {
     const phase = `-${Date.now() % ms}ms`;
-    document.querySelectorAll(sel).forEach((el) => { if (!liveChat?.contains(el) && !inPlace(el)) { el.style.animationDelay = phase; el._phased = true; } });
+    document.querySelectorAll(sel).forEach((el) => {
+      if (liveChat?.contains(el)) return;
+      if (el._phaseOf !== ms) { el._phaseOf = ms; el._phase = phase; }
+      if (el.style.animationDelay !== el._phase) el.style.animationDelay = el._phase;
+      el._phased = true;
+    });
   }
   if (typeof deskB2Drift === "function") deskB2Drift();   // the Desk's moving steps keep time the same way (#729)
   markMore();   // lists end on whole cards before anything measures where cards landed

@@ -61,14 +61,26 @@ test("Send: the box lifts off and shrinks into the new bubble, in 340 ms", async
   await expect(mine.locator(".mg-text")).toBeVisible();
 });
 
-test("no flicker on Send: in no frame do the flying copy and your bubble both show, though a draw swaps the row mid-flight", async ({ page, cue }) => {
+test("no flicker on Send: nothing of your row shows while the copy flies, though a draw swaps the row mid-flight; the copy is solid and fades out exactly over the bubble", async ({ page, cue }) => {
   const chat = await openItem(page, cue);
   await page.evaluate(() => {
-    Object.assign(window, { __both: 0, __flying: 0, __rows: new Set() });
+    Object.assign(window, { __both: 0, __flying: 0, __fading: 0, __off: 0, __clear: 0, __rows: new Set() });
+    const clear = (c) => !c || c === "transparent" || /,\s*0\)$/.test(c);
     const tick = () => {
-      const mine = [...document.querySelectorAll(".dk-chat .cv-you .mg-text")].filter((b) => b.textContent.includes("narrow window"));
+      const rows = [...document.querySelectorAll(".dk-chat .cv-you")].filter((r) => r.textContent.includes("narrow window"));
+      const mine = rows.map((r) => r.querySelector(".mg-text"));
       for (const b of mine) window.__rows.add(b);
-      if (document.querySelector(".cmo-ghost")) { window.__flying++; if (mine.some((b) => getComputedStyle(b).visibility !== "hidden")) window.__both++; }
+      const g = document.querySelector(".cmo-ghost");
+      if (g && !g.classList.contains("cmo-landed")) {
+        window.__flying++;
+        // Neither the bubble nor the line under it (Sending…, You · 0s ago).
+        if (rows.some((r) => [...r.children].some((c) => getComputedStyle(c).visibility !== "hidden"))) window.__both++;
+        if (clear(getComputedStyle(g).backgroundColor)) window.__clear++;
+      } else if (g) {
+        window.__fading++;
+        const a = g.getBoundingClientRect(), b = mine.at(-1)?.getBoundingClientRect();
+        window.__off = Math.max(window.__off, b ? Math.abs(a.left - b.left) + Math.abs(a.top - b.top) + Math.abs(a.width - b.width) + Math.abs(a.height - b.height) : 99);
+      }
       window.__raf = requestAnimationFrame(tick);
     };
     tick();
@@ -77,10 +89,75 @@ test("no flicker on Send: in no frame do the flying copy and your bubble both sh
   await page.locator(".dk-right [data-desk-send]").click();
   await expect(chat.locator(".cv-you").filter({ hasText: "Check the narrow window too" }).locator(".mg-text")).toBeVisible();
   await expect(page.locator(".cmo-ghost")).toHaveCount(0);
-  const r = await page.evaluate(() => { cancelAnimationFrame(window.__raf); return { both: window.__both, flying: window.__flying, rows: window.__rows.size }; });
+  const r = await page.evaluate(() => { cancelAnimationFrame(window.__raf); return { both: window.__both, flying: window.__flying, fading: window.__fading, off: window.__off, clear: window.__clear, rows: window.__rows.size }; });
   expect(r.flying).toBeGreaterThan(0);
   expect(r.rows, "the row was swapped mid-flight (Sending, then delivered): what made it flicker").toBeGreaterThan(1);
-  expect(r.both, "frames with the copy and a bubble showing").toBe(0);
+  expect(r.both, "frames with the copy flying and something of your row showing").toBe(0);
+  expect(r.clear, "frames where the flying copy had no fill (the box and the chat showed through its words)").toBe(0);
+  // Landed, it fades out over the bubble, at the bubble's own edges: no frame with neither, no second copy beside it.
+  expect(r.fading).toBeGreaterThan(0);
+  expect(r.off, "px between the fading copy's edges and the bubble's").toBeLessThan(1.5);
+});
+
+test("a line lands under your bubble mid-flight and moves it: the copy follows and lands on the bubble, not where it was", async ({ page, cue }) => {
+  const chat = await openItem(page, cue);
+  await page.evaluate(() => {
+    Object.assign(window, { __off: 0, __fading: 0, __tops: new Set() });
+    const tick = () => {
+      const b = [...document.querySelectorAll(".dk-chat .cv-you")].filter((r) => r.textContent.includes("narrow window")).at(-1)?.querySelector(".mg-text")?.getBoundingClientRect();
+      const g = document.querySelector(".cmo-ghost");
+      if (b && g) window.__tops.add(Math.round(b.top));
+      if (g?.classList.contains("cmo-landed")) { window.__fading++; const a = g.getBoundingClientRect(); window.__off = Math.max(window.__off, b ? Math.abs(a.left - b.left) + Math.abs(a.top - b.top) + Math.abs(a.width - b.width) + Math.abs(a.height - b.height) : 99); }
+      window.__raf = requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  await send(page, "Check the narrow window too");
+  await page.locator(".dk-right [data-desk-send]").click();
+  await expect(page.locator(".cmo-ghost")).toHaveCount(1);
+  // Its words come while the copy is still on its way: a row under your bubble, which the chat's end pushes up.
+  await cue.change((st) => { st.sessions.find((x) => x.session_id === "host").thread.push({ role: "agent", text: `On it. ${"A line of words. ".repeat(30)}`, at_ms: Date.now() }); });
+  await expect(chat.locator(".cv-agent").filter({ hasText: "On it." })).toHaveCount(1);
+  await expect(page.locator(".cmo-ghost")).toHaveCount(0);
+  const r = await page.evaluate(() => { cancelAnimationFrame(window.__raf); return { off: window.__off, fading: window.__fading, tops: window.__tops.size }; });
+  expect(r.tops, "the bubble moved while the copy was out").toBeGreaterThan(1);
+  expect(r.fading).toBeGreaterThan(0);
+  expect(r.off, "px between the landed copy's edges and the bubble's").toBeLessThan(1.5);
+});
+
+test("the copy's words are laid out once, at the bubble's width: they don't wrap anew as it shrinks", async ({ page, cue }) => {
+  const chat = await openItem(page, cue);
+  await page.evaluate(() => {
+    window.__w = new Set();
+    const tick = () => { const w = document.querySelector(".cmo-ghost:not(.cmo-landed) .mg-text"); if (w) window.__w.add(Math.round(w.getBoundingClientRect().width)); window.__raf = requestAnimationFrame(tick); };
+    tick();
+  });
+  const text = "Check the narrow window too, and the wide one, since both moved last time";
+  await send(page, text);
+  await page.locator(".dk-right [data-desk-send]").click();
+  const bubble = chat.locator(".cv-you").filter({ hasText: text }).locator(".mg-text");
+  await expect(bubble).toBeVisible();
+  await expect(page.locator(".cmo-ghost")).toHaveCount(0);
+  const widths = await page.evaluate(() => { cancelAnimationFrame(window.__raf); return [...window.__w]; });
+  expect(widths).toEqual([Math.round((await bubble.boundingBox()).width)]);
+});
+
+test("the light on Thinking keeps its place when a draw updates its line in a chat kept in place", async ({ page, cue }) => {
+  const chat = await openItem(page, cue);
+  await cue.change((st) => {
+    Object.assign(st.desk.projects.find((x) => x.project === "cue").items.find((i) => i.id === "d5"), { stopped: false, now_on: true });
+    Object.assign(st.sessions.find((x) => x.session_id === "host"), { state: "working", doing: "", since_ms: Date.now() - 4000 });
+  });
+  const think = chat.locator('[data-key="where"] .cv-think');
+  await expect(think).toHaveText("Thinking");
+  await think.evaluate((el) => { el.__same = true; });
+  const was = await think.evaluate((el) => el.style.animationDelay);
+  expect(was).toMatch(/^-\d+ms$/);
+  // Its line changes (the count beside the word), so the draw updates the row in place: the word lives on.
+  await page.waitForTimeout(30);
+  await cue.change((st) => { st.sessions.find((x) => x.session_id === "host").since_ms -= 60000; });
+  await expect(chat.locator('[data-key="where"]')).toContainText("1m");
+  expect(await think.evaluate((el) => [!!el.__same, el.style.animationDelay])).toEqual([true, was]);
 });
 
 test("no flicker on reply: words already showing in the live turn don't blank out and fade in again as the reply", async ({ page, cue }) => {
@@ -128,6 +205,10 @@ test("while it works: a shimmering Thinking, then the reply fades in in its plac
   expect(look.image).toMatch(/^linear-gradient/);
   expect(look.clip).toBe("text");
   expect(look.color).toBe("rgba(0, 0, 0, 0)");
+  // A soft band up to full ink, not the pale highlight colour: a letter under it never thins out against the panel.
+  const tones = await page.evaluate(() => { const c = getComputedStyle(document.documentElement); const rgb = (v) => { const p = document.body.appendChild(document.createElement("i")); p.style.color = v; const out = getComputedStyle(p).color; p.remove(); return out; }; return { ink: rgb(c.getPropertyValue("--ink")), sel: rgb(c.getPropertyValue("--sel")) }; });
+  expect(look.image).toContain(tones.ink);
+  expect(look.image).not.toContain(tones.sel);
   const rule = await page.evaluate(() => [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules]; } catch { return []; } })
     .find((r) => r.selectorText === ".cv-think")?.style.animationName);
   expect(rule).toBe("cv-sweep");
