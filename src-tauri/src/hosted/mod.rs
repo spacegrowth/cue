@@ -141,6 +141,25 @@ pub enum HostedEvent {
     Exited { code: Option<i32>, during_turn: bool, last_words: String },
 }
 
+/// A picture sent with a message, for an agent that takes pictures in its messages (Pi): its type and its bytes in
+/// base64. Read on this Mac from the upload, so it goes the same way to a session on a machine.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Image {
+    pub mime: String,
+    pub data: String,
+}
+
+impl Image {
+    /// The uploads that are pictures, read: one that can't be read is left out (its path is still in the message).
+    pub fn of(saved: &[crate::uploads::Saved]) -> Vec<Image> {
+        use base64::Engine;
+        saved.iter().filter(|s| s.mime.starts_with("image/")).filter_map(|s| {
+            let bytes = std::fs::read(&s.path).ok()?;
+            Some(Image { mime: s.mime.clone(), data: base64::engine::general_purpose::STANDARD.encode(bytes) })
+        }).collect()
+    }
+}
+
 /// One request waiting for your answer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ask {

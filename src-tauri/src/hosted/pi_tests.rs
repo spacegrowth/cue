@@ -163,3 +163,42 @@ fn a_pi_that_cant_say_where_still_opens() {
     p.read(r#"{"id":"cue-state","type":"response","command":"get_state","success":false,"error":"no"}"#);
     assert!(p.ready() && p.transcript().is_none());
 }
+
+#[test]
+fn pictures_go_in_the_prompt_as_pis_image_blocks() {
+    let mut p = Pi::default();
+    let images = [super::Image { mime: "image/png".into(), data: "iVBORw==".into() }];
+    let m: Value = serde_json::from_str(&p.message_with_images("what is this? /tmp/a.png", &images)[0]).unwrap();
+    assert_eq!(m["message"], "what is this? /tmp/a.png");
+    assert_eq!(m["images"], json!([{ "type": "image", "data": "iVBORw==", "mimeType": "image/png" }]));
+    let plain: Value = serde_json::from_str(&p.message("hi")[0]).unwrap();
+    assert!(plain.get("images").is_none());
+}
+
+#[test]
+fn its_compactions_start_and_end_and_one_without_a_summary_failed() {
+    let es = events(concat!(
+        r#"{"type":"compaction_start","reason":"manual"}"#, "\n",
+        r#"{"type":"compaction_end","reason":"manual","result":{"summary":"s","tokensBefore":9},"aborted":false,"willRetry":false}"#, "\n",
+        r#"{"type":"compaction_end","reason":"manual","aborted":true,"willRetry":false}"#, "\n",
+        r#"{"type":"compaction_end","reason":"threshold","aborted":false,"willRetry":false,"errorMessage":"no key"}"#,
+    ));
+    assert_eq!(es, vec![HostedEvent::Compacting { done: false }, HostedEvent::Compacting { done: true }, HostedEvent::Compacting { done: true }, HostedEvent::CompactFailed]);
+}
+
+/// Pi's own requests (compact, set_model) go with an id of Cue's, and Pi's `response` to it is their answer: its data,
+/// or why it refused.
+#[test]
+fn its_own_requests_are_answered_by_its_response_with_that_id() {
+    use super::{Agent, Program, Spec, Start};
+    let spec = Spec { agent: Agent::Pi, cwd: "/tmp".into(), start: Start::fresh(), permissions: String::new(), model: None, args: vec![], program: Program::Agent, machine: String::new() };
+    let d = super::driver::Driver::new(&spec, std::sync::Arc::new(|_: &str, _| {}));
+    let asked = d.control(json!({ "type": "compact" })).unwrap();
+    let line: Value = serde_json::from_str(&asked.lines[0]).unwrap();
+    assert_eq!((line["type"].as_str(), line["id"].as_str()), (Some("compact"), Some("cue-1")));
+    d.read(r#"{"id":"cue-1","type":"response","command":"compact","success":true,"data":{"summary":"s"}}"#);
+    assert_eq!(asked.answer(std::time::Duration::from_secs(1)).unwrap()["summary"], "s");
+    let refused = d.control(json!({ "type": "compact" })).unwrap();
+    d.read(r#"{"id":"cue-2","type":"response","command":"compact","success":false,"error":"Nothing to compact"}"#);
+    assert_eq!(refused.answer(std::time::Duration::from_secs(1)), Err("Nothing to compact".to_string()));
+}

@@ -58,6 +58,15 @@ pub(crate) fn commands_of(hub: &Hub, session_id: &str, fresh: bool) -> serde_jso
                 }
                 continue;
             }
+            if o.harness == "pi" && crate::hub::PI_RUNS.contains(&name.as_str()) {
+                // Pi's own requests, which Cue makes for it (hub/pi_commands.rs): its models listed while it runs.
+                c["kind"] = "cue".into();
+                if name == "model" {
+                    c["desc"] = "Switch Pi's model for what follows".into();
+                    c["args"] = serde_json::json!(hub.pi_models_running(session_id).unwrap_or_default());
+                }
+                continue;
+            }
             if name == "mcp" && claude {
                 // Cue's own MCP servers list (ui/chat/mcp_live.js), which headless Claude Code doesn't have.
                 c["kind"] = "cue".into();
@@ -68,6 +77,12 @@ pub(crate) fn commands_of(hub: &Hub, session_id: &str, fresh: bool) -> serde_jso
                 Some(crate::hub::Own::Terminal { .. }) => c["kind"] = "terminal".into(),
                 Some(crate::hub::Own::NotHosted) => c["kind"] = "unavailable".into(),
                 None => {}
+            }
+        }
+        // A hosted Pi's menu offers only what works: Pi's own commands it refuses are left out (#1681).
+        if o.harness == "pi" {
+            if let Some(list) = v["list"].as_array_mut() {
+                list.retain(|c| c["kind"] != "unavailable");
             }
         }
     }

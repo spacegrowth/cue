@@ -17,6 +17,11 @@ pub(super) trait Protocol: Send {
     fn message_with_model(&mut self, text: &str, _model: &str) -> Vec<String> {
         self.message(text)
     }
+    /// A message with pictures, for an agent that takes them in its messages; the rest get the text alone (its paths
+    /// in it).
+    fn message_with_images(&mut self, text: &str, _images: &[super::Image]) -> Vec<String> {
+        self.message(text)
+    }
     /// Your answer to its request `request_id` (an `Ask`'s). Err when nothing waits for one under that id.
     fn answer(&mut self, request_id: &str, a: &Answer) -> Result<Vec<String>, String>;
     /// Stop what it's doing.

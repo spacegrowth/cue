@@ -148,6 +148,10 @@ impl Remote {
         self.put(&self.driver.message(text), Some(text))
     }
 
+    pub(super) fn send_with_images(&self, text: &str, images: &[super::Image]) -> Result<(), String> {
+        self.put(&self.driver.message_with_images(text, images), Some(text))
+    }
+
     pub(super) fn send_with_model(&self, text: &str, model: &str) -> Result<(), String> {
         self.put(&self.driver.message_with_model(text, model), Some(text))
     }

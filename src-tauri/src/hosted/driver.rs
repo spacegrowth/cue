@@ -101,6 +101,12 @@ impl Driver {
         let rpc = || {
             let v: Value = serde_json::from_str(line).ok()?;
             if v.get("method").is_some() { return None; }
+            // Pi's answer to one of its own requests: `response`, by Cue's id, with its data or why it refused.
+            if v["type"] == "response" {
+                let id = v.get("id")?.as_str()?.to_string();
+                let said = if v["success"] == false { Err(v["error"].as_str().unwrap_or("Pi refused the request").to_string()) } else { Ok(v.get("data").cloned().unwrap_or(Value::Null)) };
+                return Some((id, said));
+            }
             let id = v.get("id")?.as_u64()?.to_string();
             let said = match v.get("error") {
                 Some(error) => Err(error["message"].as_str().unwrap_or("Codex refused the request").to_string()),
@@ -194,6 +200,10 @@ impl Driver {
 
     pub fn message(&self, text: &str) -> Vec<String> {
         self.speak(|p| p.message(text))
+    }
+
+    pub fn message_with_images(&self, text: &str, images: &[super::Image]) -> Vec<String> {
+        self.speak(|p| p.message_with_images(text, images))
     }
 
     pub fn message_with_model(&self, text: &str, model: &str) -> Vec<String> {

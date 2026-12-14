@@ -743,6 +743,8 @@ impl Hub {
         if state == "working" {
             return Err("It's working: do this when its turn ends".into());
         }
+        // A hosted Pi compacts by its own request, and says itself when it's compacting (pi_commands.rs).
+        if let Some(done) = self.pi_session_command(session_id, line) { return done; }
         self.type_command(&origin, line)?;
         // Still in its box after a moment (it was busy drawing, or held the text): one more Enter, and if
         // it's still there, say so rather than show "Compacting" for the 15 minutes until Cue gives up,
@@ -828,7 +830,7 @@ pub(super) fn queue_typed(st: &mut Store, session_id: &str, text: &str, paths: V
 }
 
 /// Is `text` the command `/name` (with or without arguments)?
-fn is_command(text: &str, name: &str) -> bool {
+pub(crate) fn is_command(text: &str, name: &str) -> bool {
     text.strip_prefix('/').and_then(|t| t.split_whitespace().next()) == Some(name)
 }
 

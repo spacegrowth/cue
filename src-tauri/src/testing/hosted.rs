@@ -26,6 +26,8 @@ pub struct FakeHosted {
     running: Mutex<HashSet<String>>,
     sent: Mutex<Vec<(String, String)>>,
     models: Mutex<Vec<(String, String)>>,
+    /// Pictures sent with a message: (session, their types).
+    images: Mutex<Vec<(String, Vec<String>)>>,
     answers: Mutex<Vec<(String, String, Answer)>>,
     interrupted: Mutex<Vec<String>>,
     closed: Mutex<Vec<String>>,
@@ -123,6 +125,11 @@ impl FakeHosted {
 
     pub fn models(&self) -> Vec<(String, String)> {
         crate::locking::lock(&self.models, "fake hosted models").clone()
+    }
+
+    /// Pictures sent with messages: (session, their types).
+    pub fn images(&self) -> Vec<(String, Vec<String>)> {
+        crate::locking::lock(&self.images, "fake hosted images").clone()
     }
     /// Picking up a session cue-host kept takes `ms` from now on.
     pub fn slow_reattach(&self, ms: u64) {
@@ -288,6 +295,12 @@ impl Hosted for FakeHosted {
         Ok(())
     }
 
+    fn send_with_images(&self, session_id: &str, text: &str, images: &[crate::hosted::Image]) -> Result<(), String> {
+        self.send(session_id, text)?;
+        crate::locking::lock(&self.images, "fake hosted images").push((session_id.into(), images.iter().map(|i| i.mime.clone()).collect()));
+        Ok(())
+    }
+
     fn answer(&self, session_id: &str, request_id: &str, answer: &Answer) -> Result<(), String> {
         self.live(session_id)?;
         crate::locking::lock(&self.answers, "fake hosted answers").push((session_id.into(), request_id.into(), answer.clone()));
@@ -302,7 +315,8 @@ impl Hosted for FakeHosted {
 
     fn control(&self, session_id: &str, body: serde_json::Value) -> Result<serde_json::Value, String> {
         self.live(session_id)?;
-        let subtype = body["subtype"].as_str().or_else(|| body["method"].as_str()).unwrap_or_default().to_string();
+        // Claude Code's subtype, Codex's method, Pi's command type.
+        let subtype = body["subtype"].as_str().or_else(|| body["method"].as_str()).or_else(|| body["type"].as_str()).unwrap_or_default().to_string();
         crate::locking::lock(&self.controls, "fake hosted controls").push((session_id.into(), body));
         crate::locking::lock(&self.control_answers, "fake hosted control answers").get(&subtype).cloned().unwrap_or_else(|| Ok(serde_json::json!({})))
     }

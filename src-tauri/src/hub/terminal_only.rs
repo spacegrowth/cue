@@ -8,6 +8,7 @@
 //!   starts goes to the model, even in its terminal).
 //! - Codex signs in with `codex login` / `codex logout`, run in a terminal.
 //! - Codex's `/model` is handled by Cue's picker and saved for subsequent turn/start requests.
+//! - Pi's `/compact` and `/model` are Pi's own requests, which Cue makes for it (pi_commands.rs).
 //! - Pi's and Codex's remaining own commands act on the session itself, which a hosted one can't do from here: refused,
 //!   saying so, never sent to the model.
 //! `/mcp` isn't one of these: Cue shows its own MCP servers list for it (ui/chat/mcp.js).
@@ -49,6 +50,7 @@ pub(crate) fn own(harness: &str, name: &str, text: &str, terminal_only: &[String
     match harness {
         "claude" if CLAUDE_ALWAYS.contains(&name) || terminal_only.iter().any(|n| n == name) => Some(Own::Terminal { line: format!("claude {}", arg(text.trim())), then: String::new() }),
         "pi" if PI_SCREENS.contains(&name) => Some(Own::Terminal { line: "pi --no-session".into(), then: format!("then type {} there", text.trim()) }),
+        "pi" if super::pi_commands::PI_RUNS.contains(&name) => None,
         "pi" if crate::commands::pi_builtin(name) => Some(Own::NotHosted),
         "codex" if name == "login" || name == "logout" => Some(Own::Terminal { line: format!("codex {name}"), then: String::new() }),
         "codex" if name == "model" => None,
@@ -91,6 +93,11 @@ impl Hub {
         let agent = crate::hosted::Agent::named(&o.harness).map_or("the agent", |a| a.name());
         if o.harness == "codex" && name == "model" {
             return Some(self.codex_model(session_id, text));
+        }
+        if o.harness == "pi" {
+            if let Some(done) = self.pi_own(session_id, &name, text) {
+                return Some(done);
+            }
         }
         Some(match self.own_command(session_id, &name, text)? {
             Own::NotHosted => Err(format!("/{name} is one of {agent}'s own commands, which a session in Cue doesn't have: Move to terminal to use it")),
@@ -190,7 +197,9 @@ mod tests {
     fn pis_sign_in_and_settings_open_pi_in_a_terminal_its_session_commands_are_refused_and_extensions_go_through() {
         assert_eq!(own("pi", "login", "/login anthropic", &[]), terminal("pi --no-session", "then type /login anthropic there"));
         assert_eq!(own("pi", "settings", "/settings", &[]), terminal("pi --no-session", "then type /settings there"));
-        assert_eq!(own("pi", "compact", "/compact", &[]), Some(Own::NotHosted), "never sent to the model as a message");
+        assert_eq!(own("pi", "compact", "/compact", &[]), None, "Cue makes Pi's own request (pi_commands.rs)");
+        assert_eq!(own("pi", "model", "/model openai/gpt-5", &[]), None);
+        assert_eq!(own("pi", "tree", "/tree", &[]), Some(Own::NotHosted), "never sent to the model as a message");
         assert_eq!(own("pi", "plan:mode", "/plan:mode", &[]), None, "an extension's command runs in the session");
     }
 

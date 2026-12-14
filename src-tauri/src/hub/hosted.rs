@@ -76,7 +76,8 @@ impl Hub {
             Start::Resume(id) => self.hosted_for(id),
             _ => self.hosted(),
         };
-        let spec = Spec { agent, cwd: origin.cwd.clone().into(), start, permissions: with.permissions.clone(), model, args, program: Program::Agent, machine: origin.machine.clone() };
+        let permissions = super::pi_commands::pi_permissions(agent, &origin.session_id, &with.permissions);
+        let spec = Spec { agent, cwd: origin.cwd.clone().into(), start, permissions, model, args, program: Program::Agent, machine: origin.machine.clone() };
         let base = self.session_cost(&origin.session_id).unwrap_or(0.0);
         let started: crate::hosted::Started = port.start(&spec, self.hosted_report(origin.clone(), base))?;
         crate::desk::lead_skills::mark(&origin.session_id, desk_skills.is_some());
@@ -262,12 +263,7 @@ impl Hub {
             mid_turn = woke.is_none() && self.hosted_for(sid).in_turn(sid);
             // On a machine, its images copied there first, so the paths in the message open there.
             let there = crate::uploads::on_machine(&o.machine, saved, &|_, _| {})?;
-            let message = crate::uploads::with_paths(typed, &there);
-            let config = crate::config::load();
-            match config["codex_models"][sid].as_str().filter(|_| o.harness == "codex") {
-                Some(model) => self.hosted_for(sid).send_with_model(sid, &message, model),
-                None => self.hosted_for(sid).send(sid, &message),
-            }
+            self.hand_hosted(&o, &crate::uploads::with_paths(typed, &there), saved)
         });
         if handed.is_ok() {
             crate::send_timing::step(sid, "handed");

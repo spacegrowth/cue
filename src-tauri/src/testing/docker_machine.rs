@@ -374,6 +374,9 @@ impl Hosted for OnMachines {
     fn send_with_model(&self, session_id: &str, text: &str, model: &str) -> Result<(), String> {
         self.port(session_id).send_with_model(session_id, text, model)
     }
+    fn send_with_images(&self, session_id: &str, text: &str, images: &[crate::hosted::Image]) -> Result<(), String> {
+        self.port(session_id).send_with_images(session_id, text, images)
+    }
     fn answer(&self, session_id: &str, request_id: &str, answer: &Answer) -> Result<(), String> {
         self.port(session_id).answer(session_id, request_id, answer)
     }

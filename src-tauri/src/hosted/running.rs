@@ -53,6 +53,10 @@ pub trait Hosted: Send + Sync {
     fn send_with_model(&self, session_id: &str, text: &str, _model: &str) -> Result<(), String> {
         self.send(session_id, text)
     }
+    /// Your message with its pictures, for an agent that takes them (Pi); the rest get the text (its paths in it).
+    fn send_with_images(&self, session_id: &str, text: &str, _images: &[super::Image]) -> Result<(), String> {
+        self.send(session_id, text)
+    }
     fn answer(&self, session_id: &str, request_id: &str, answer: &Answer) -> Result<(), String>;
     fn interrupt(&self, session_id: &str) -> Result<(), String>;
     /// A request of Cue's to its agent itself (Claude Code's control request: `{"subtype": "mcp_status"}`), and the
@@ -170,6 +174,10 @@ impl Hosted for Running {
 
     fn send_with_model(&self, session_id: &str, text: &str, model: &str) -> Result<(), String> {
         self.get(session_id)?.session.send_with_model(text, model)
+    }
+
+    fn send_with_images(&self, session_id: &str, text: &str, images: &[super::Image]) -> Result<(), String> {
+        self.get(session_id)?.session.send_with_images(text, images)
     }
 
     fn answer(&self, session_id: &str, request_id: &str, answer: &Answer) -> Result<(), String> {

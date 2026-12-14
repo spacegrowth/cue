@@ -90,6 +90,12 @@ impl Session {
         Ok(())
     }
 
+    pub fn send_with_images(&self, text: &str, images: &[super::Image]) -> Result<(), String> {
+        self.shared.write_lines(&self.shared.driver.message_with_images(text, images))?;
+        self.shared.driver.delivered(text);
+        Ok(())
+    }
+
     pub fn send_with_model(&self, text: &str, model: &str) -> Result<(), String> {
         self.shared.write_lines(&self.shared.driver.message_with_model(text, model))?;
         self.shared.driver.delivered(text);

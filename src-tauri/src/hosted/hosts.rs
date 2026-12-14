@@ -489,6 +489,13 @@ impl Hosted for Hosts {
         }
     }
 
+    fn send_with_images(&self, session_id: &str, text: &str, images: &[super::Image]) -> Result<(), String> {
+        match self.remote(session_id) {
+            Some(r) => r.send_with_images(text, images),
+            None => self.direct.send_with_images(session_id, text, images),
+        }
+    }
+
     fn interrupt(&self, session_id: &str) -> Result<(), String> {
         match self.remote(session_id) {
             Some(r) => r.write_lines(&r.driver.interrupt()),

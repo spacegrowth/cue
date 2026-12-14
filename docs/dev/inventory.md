@@ -19,8 +19,8 @@ How many calls the analysis followed, and how many it couldn't that may be crate
 | Lock declarations (static or field) | 154 |
 | Lock acquisitions | 378 |
 | Lock-graph edges | 74 |
-| Spawn sites | 106 |
-| External calls: fs / db / process / notify / login / socket | 738 / 546 / 86 / 4 / 1 / 5 |
+| Spawn sites | 107 |
+| External calls: fs / db / process / notify / login / socket | 739 / 546 / 86 / 4 / 1 / 5 |
 | External calls reachable under the hub's store | 0 |
 
 Modules declared but not in this checkout (not analysed): lib.rs: mod ext.
@@ -542,6 +542,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hub/hosted.rs::Hub::answer_hosted_when_given` | thread::spawn | 1 |
 | `hub/live_writes.rs::spawn_writer` | Builder::spawn | 1 |
 | `hub/mod.rs::Hub::later` | thread::spawn | 1 |
+| `hub/pi_commands.rs::Hub::pi_compact` | thread::spawn | 1 |
 | `hub/picking_up.rs::Hub::reattach_hosted_then` | thread::spawn | 1 |
 | `hub/redraw.rs::Hub::draw_on_worker` | Builder::spawn | 1 |
 | `hub/shown.rs::Shown::rebuild_at` | Builder::spawn | 1 |
@@ -610,7 +611,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 
 ## External calls
 
-### fs (738)
+### fs (739)
 
 | In | Call | Times |
 |---|---|---|
@@ -896,6 +897,7 @@ What the store's holders reach while they hold it (0 allowed for now in `lint-al
 | `hosted/machine_host.rs::carried` | Path::is_dir | 1 |
 | `hosted/machine_host.rs::expected_sum` | read_to_string | 2 |
 | `hosted/machine_host.rs::put` | read | 1 |
+| `hosted/mod.rs::Image::of` | read | 1 |
 | `hosted/older_builds.rs::clear` | remove_dir_all | 2 |
 | `hosted/older_builds.rs::clear` | remove_file | 1 |
 | `hosted/older_builds.rs::find` | Path::exists | 1 |

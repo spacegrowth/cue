@@ -149,6 +149,11 @@ impl Protocol for Pi {
                 agent: None,
             }],
             "agent_settled" if self.in_turn => vec![self.turn_ended()],
+            // Summarizing the conversation (Compact, or its context filled up): done with a summary, or stopped, or
+            // failed (no summary: the Desk hands it off).
+            "compaction_start" => vec![HostedEvent::Compacting { done: false }],
+            "compaction_end" if v.get("result").is_some_and(|r| !r.is_null()) || v.get("aborted").and_then(Value::as_bool) == Some(true) => vec![HostedEvent::Compacting { done: true }],
+            "compaction_end" => vec![HostedEvent::CompactFailed],
             "extension_ui_request" => self.dialog(&v),
             "response" => self.response(&v),
             _ => vec![],
@@ -157,9 +162,26 @@ impl Protocol for Pi {
     }
 
     fn message(&mut self, text: &str) -> Vec<String> {
+        self.message_with_images(text, &[])
+    }
+
+    /// Pictures go in the prompt as Pi's image blocks, so its model sees them.
+    fn message_with_images(&mut self, text: &str, images: &[super::Image]) -> Vec<String> {
         let id = self.request_id();
         self.sent.insert(id.clone(), text.to_string());
-        vec![json!({ "id": id, "type": "prompt", "message": text, "streamingBehavior": "steer" }).to_string()]
+        let mut line = json!({ "id": id, "type": "prompt", "message": text, "streamingBehavior": "steer" });
+        if !images.is_empty() {
+            line["images"] = images.iter().map(|i| json!({ "type": "image", "data": i.data, "mimeType": i.mime })).collect();
+        }
+        vec![line.to_string()]
+    }
+
+    /// One of Pi's own requests (`{"type": "compact"}`, `set_model`, `get_available_models`): its answer is the
+    /// `response` with this id (driver.rs).
+    fn control(&mut self, mut body: Value) -> Option<(String, Vec<String>)> {
+        let id = self.request_id();
+        body["id"] = json!(id);
+        Some((id, vec![body.to_string()]))
     }
 
     fn answer(&mut self, request_id: &str, a: &Answer) -> Result<Vec<String>, String> {

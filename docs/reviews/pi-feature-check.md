@@ -154,7 +154,11 @@ Files: `ui/sessions.js` (Model row for Pi, from `pi --list-models`), `hub/starti
 `hosted/agent_check.rs` (a ChatGPT sign-in check), `desk/model_pick.rs` and `desk/hub/turn/said/routing.rs`
 (Pi model names).
 
-**D. Compact, model switch and "/" commands work in a hosted Pi** (after A)
+**D. Compact, model switch and "/" commands work in a hosted Pi** (after A) — done in #1681: Compact (⋯, the box,
+the Desk's) and `/model` are Pi's own requests (`compact`, `set_model`, `get_available_models`, `hub/pi_commands.rs`),
+and the Compacting line follows Pi's `compaction_start` / `compaction_end`; the "/" menu leaves out the commands a
+hosted Pi refuses and lists Pi's models for /model; pictures go in the prompt as image blocks; Skip all is kept for a
+wake. Tested: `testing/tests/pi_commands.rs`, `hosted/pi_tests.rs`.
 Files: `hub/send.rs` (`type_command`), `hosted/pi.rs` (RPC `compact`, `set_model`, image blocks), `commands.rs`,
 `hub/terminal_only.rs`, `hub/hosted.rs` (keep Skip all on wake).
 
