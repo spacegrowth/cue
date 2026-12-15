@@ -59,6 +59,11 @@ pub fn apply(hub: &Hub, msg: ClientMsg, peer: Option<i32>) -> Outcome {
                 hub.failed(origin, &error_type, &message);
                 return Outcome::Quiet;
             }
+            // Pi named its session (/name typed in it): no sign of a turn, so nothing else to tell.
+            if event == "named" {
+                hub.named_in_agent(&origin.session_id, &message);
+                return Outcome::Quiet;
+            }
             event_arm(hub, origin, &event, message, turn, &driven_by, prompt_id, voice)
         }
         ClientMsg::Usage { rate_limits, session_id, cost, window, machine } => {

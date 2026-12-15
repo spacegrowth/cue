@@ -64,7 +64,8 @@ fn model_switches_by_pis_own_request_and_the_menu_offers_only_what_works() {
     assert_eq!(model["args"].as_array().unwrap().iter().map(|a| a["value"].as_str().unwrap()).collect::<Vec<_>>(), ["openai-codex/gpt-5.5", "openrouter/deepseek/deepseek-flash"]);
     assert_eq!(named("compact").unwrap()["kind"], "cue");
     assert_eq!(named("login").unwrap()["kind"], "terminal", "its sign-in still says where to do it");
-    for gone in ["tree", "fork", "name", "session", "quit"] {
+    assert_eq!(named("name").unwrap()["kind"], "cue", "Cue's rename (#1702)");
+    for gone in ["tree", "fork", "session", "quit"] {
         assert!(named(gone).is_none(), "/{gone} is refused in a hosted Pi, so it isn't offered");
     }
 

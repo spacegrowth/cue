@@ -15,7 +15,7 @@ impl Hub {
     /// it (Pi isn't connected, typing into Claude Code failed, or Claude Code's list never shows it), Cue
     /// keeps your name and the chat says so (`rename_error`), with Try again. Codex has no names: Cue's only.
     pub fn rename(&self, session_id: &str, name: &str) -> Result<String, String> {
-        let name: String = name.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(60).collect();
+        let name = clean_name(name);
         let (harness, state, origin) = self.write(|st| st.sessions.set_name(session_id, &name)).ok_or("that session is gone")?;
         self.desk_lead_renamed(session_id, &name);
         self.changed();
@@ -81,6 +81,16 @@ impl Hub {
                 self.write(|st| st.hosted_renaming.remove(session_id));
                 Err(self.rename_failed(session_id, &format!("Couldn't give Claude Code the new name: {e}")))
             }
+        }
+    }
+
+    /// Pi named session `session_id` itself (/name typed in it, or Cue's own rename heard back): Cue shows the name, as
+    /// it follows a /rename typed into Claude Code. Cleaned as a name given in Cue is.
+    pub fn named_in_agent(&self, session_id: &str, name: &str) {
+        let name = clean_name(name);
+        if self.write(|st| st.sessions.named_by_agent(session_id, &name)) {
+            self.desk_lead_renamed(session_id, &name);
+            self.changed();
         }
     }
 
@@ -156,6 +166,11 @@ impl Hub {
             }
         });
     }
+}
+
+/// A name as Cue keeps it: one line, single spaces, at most 60 characters.
+fn clean_name(name: &str) -> String {
+    name.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).take(60).collect()
 }
 
 /// Claude Code's list as names Cue follows (session id → name): a hosted session's made-up ones left out.

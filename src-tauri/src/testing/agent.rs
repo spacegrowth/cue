@@ -158,6 +158,11 @@ impl<'w> Agent<'w> {
         self.event("doing", json!({"message": what}))
     }
 
+    /// Pi's extension: the session was named `name` (/name typed in Pi, or Cue's rename heard back).
+    pub fn named(&self, name: &str) -> &Self {
+        self.event("named", json!({"message": name}))
+    }
+
     /// Its SessionEnd hook.
     pub fn ended(&self) -> &Self {
         self.event("ended", json!({}))

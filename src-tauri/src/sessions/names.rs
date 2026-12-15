@@ -79,6 +79,18 @@ impl Sessions {
         }
     }
 
+    /// The agent named the session itself (Pi's /name): Cue shows `name`, nothing to tell the agent. Any notice of a
+    /// rename it didn't get goes: it has a name now. True when anything changed.
+    pub fn named_by_agent(&mut self, session_id: &str, name: &str) -> bool {
+        let Some(s) = self.0.get_mut(session_id) else { return false };
+        if name.is_empty() || (s.name == name && s.rename_error.is_empty()) {
+            return false;
+        }
+        s.name = name.to_string();
+        s.rename_error.clear();
+        true
+    }
+
     /// The deferred rename, if any (taken: it's delivered once).
     pub fn take_rename(&mut self, session_id: &str) -> Option<(String, Origin)> {
         let s = self.0.get_mut(session_id)?;

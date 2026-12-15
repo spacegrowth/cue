@@ -2,12 +2,13 @@
 //! its model, so Cue never sends them: Compact (⋯ menu, the box, the Desk's "/compact Keep: …") and `/model` go to
 //! Pi as its own requests (`compact`, `set_model`, `get_available_models`: hosted/pi.rs `control`). Pi says itself
 //! when a compaction starts and ends (`compaction_start` / `compaction_end`), so the chat's "Compacting" line follows
-//! Pi, not a guess.
+//! Pi, not a guess. `/name` is Cue's own rename (#1702), which reaches Pi through its add-on; a /name typed in Pi
+//! itself comes back to Cue from the add-on as a `named` event (server/inbound.rs).
 
 use super::*;
 
 /// Pi's own commands Cue runs for a hosted Pi; Pi's others are refused (terminal_only.rs) and left out of its "/" menu.
-pub(crate) const PI_RUNS: [&str; 2] = ["compact", "model"];
+pub(crate) const PI_RUNS: [&str; 3] = ["compact", "model", "name"];
 
 /// How long Compact waits for Pi to turn it down (nothing to compact, no model) before it counts as under way.
 const REFUSAL_WAIT_MS: u64 = 3000;
@@ -53,8 +54,24 @@ impl Hub {
         match name {
             "compact" => Some(self.pi_compact(sid, text).map(|said| format!("not sent: {said}"))),
             "model" => Some(self.pi_model(sid, text)),
+            "name" => Some(self.pi_name(sid, text)),
             _ => None,
         }
+    }
+
+    /// `/name <name>`: Cue's own rename, which reaches Pi through its add-on, as Rename in Cue does (renames.rs). Done
+    /// once the send's typing gate is let go (a rename saves the Desk when the session is its lead); Pi not getting it
+    /// shows as the chat's rename notice, as for a rename in Cue.
+    fn pi_name(&self, sid: &str, text: &str) -> Result<String, String> {
+        let name = text.trim().strip_prefix("/name").unwrap_or_default().trim().to_string();
+        if name.is_empty() {
+            return Err("Name it with /name <name>".into());
+        }
+        let id = sid.to_string();
+        self.later(0, move |me| {
+            let _ = me.rename(&id, &name);
+        });
+        Ok("not sent: Renamed".into())
     }
 
     /// session_command_line's `line` ("/compact", "/compact Keep: …") for a hosted Pi: None for any other session.

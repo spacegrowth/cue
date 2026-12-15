@@ -65,6 +65,10 @@ pub(crate) fn commands_of(hub: &Hub, session_id: &str, fresh: bool) -> serde_jso
                     c["desc"] = "Switch Pi's model for what follows".into();
                     c["args"] = serde_json::json!(hub.pi_models_running(session_id).unwrap_or_default());
                 }
+                if name == "name" {
+                    c["desc"] = "Rename this session, in Cue and in Pi".into();
+                    c["hint"] = "<name>".into();
+                }
                 continue;
             }
             if name == "mcp" && claude {

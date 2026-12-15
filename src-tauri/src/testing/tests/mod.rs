@@ -164,6 +164,7 @@ mod notifications;
 mod parking;
 mod peer_messages;
 mod pi_commands;
+mod pi_names;
 mod pi_gate;
 mod pi_conversation;
 mod pi_model;

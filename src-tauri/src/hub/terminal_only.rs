@@ -8,7 +8,8 @@
 //!   starts goes to the model, even in its terminal).
 //! - Codex signs in with `codex login` / `codex logout`, run in a terminal.
 //! - Codex's `/model` is handled by Cue's picker and saved for subsequent turn/start requests.
-//! - Pi's `/compact` and `/model` are Pi's own requests, which Cue makes for it (pi_commands.rs).
+//! - Pi's `/compact` and `/model` are Pi's own requests, which Cue makes for it, and `/name` is Cue's rename
+//!   (pi_commands.rs).
 //! - Pi's and Codex's remaining own commands act on the session itself, which a hosted one can't do from here: refused,
 //!   saying so, never sent to the model.
 //! `/mcp` isn't one of these: Cue shows its own MCP servers list for it (ui/chat/mcp.js).

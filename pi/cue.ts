@@ -505,6 +505,12 @@ export default function (pi: ExtensionAPI) {
 		listenForReplies(ctx);
 		return undefined;
 	});
+	// Named with /name in Pi (or by Cue, which then hears its own name back and keeps it): Cue's card and header show it.
+	pi.on("session_info_changed", async (e: any, ctx) => {
+		const name = typeof e?.name === "string" ? e.name.trim() : "";
+		if (name) sendEvent(ctx, "named", name);
+		return undefined;
+	});
 
 	// The ChatGPT plan's limits for the Board's usage meter: in the response's headers (over HTTP), or as a stream
 	// event (over a websocket, which has no headers to read).
