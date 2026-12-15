@@ -1,15 +1,13 @@
 //! Pi's models (#1680): what `pi --list-models` lists on the machine a Pi starts on (only the providers Pi is signed in
 //! to there), for + New's Model row and for the model a Pi starts on. Pi's own default can be a Claude model (its
-//! settings say so on a Mac that once used one), so a Pi Cue starts without a model you picked runs on ChatGPT: Pi's
-//! own ChatGPT pick, or the first ChatGPT model it lists. With no ChatGPT sign-in there, the start is refused, saying
+//! settings say so on a Mac that once used one), so a Pi Cue starts without a model you picked runs on ChatGPT: the
+//! newest ChatGPT model Pi lists there (#1701). With no ChatGPT sign-in there, the start is refused, saying
 //! how to sign in, rather than left to Pi's default.
 
 use serde::Serialize;
 
 /// Pi's provider for a ChatGPT plan's models.
 pub const CHATGPT: &str = "openai-codex";
-/// The model Pi picks itself for ChatGPT (its `defaultModelPerProvider`), taken when it's listed.
-const CHATGPT_PICK: &str = "gpt-5.5";
 
 /// One of Pi's models: `provider/id` as `--model` takes it, the id to show, and what it is.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -53,10 +51,19 @@ pub fn picked(args: &[String]) -> bool {
     args.iter().any(|a| matches!(a.as_str(), "--model" | "-m" | "--provider" | "--models") || a.starts_with("--model=") || a.starts_with("--provider="))
 }
 
-/// The ChatGPT model a Pi starts on when you picked none: Pi's own pick when it's listed, else the first it lists.
+/// The ChatGPT model a Pi starts on when you picked none: the newest Pi lists (#1701), by the version in its id
+/// (`gpt-6.3-astra` over `gpt-6.2-sol` over `gpt-5.6-luna`), a mini or nano one only when nothing larger shares its
+/// version, and the later one in Pi's list on a tie. Pi's list isn't in age order, and no fixed name lasts: Pi 1.10.0
+/// dropped the one Cue looked for.
 pub fn chatgpt_pick(list: &[PiModel]) -> Option<String> {
-    let chatgpt = || list.iter().filter(|m| m.value.starts_with(&format!("{CHATGPT}/")));
-    chatgpt().find(|m| m.label == CHATGPT_PICK).or_else(|| chatgpt().next()).map(|m| m.value.clone())
+    list.iter().filter(|m| m.value.starts_with(&format!("{CHATGPT}/"))).max_by_key(|m| newness(&m.label)).map(|m| m.value.clone())
+}
+
+/// How new a ChatGPT model is from its id: its version (`gpt-6.3-astra` → [6, 3]; none → []), then whether it's full size.
+fn newness(id: &str) -> (Vec<u32>, bool) {
+    let id = id.to_ascii_lowercase();
+    let version = id.strip_prefix("gpt-").and_then(|r| r.split('-').next()).map(|v| v.split('.').map_while(|n| n.parse().ok()).collect()).unwrap_or_default();
+    (version, !["mini", "nano"].iter().any(|s| id.contains(s)))
 }
 
 /// Where a Pi runs, as a person says it: "this Mac", or the machine's name.
@@ -178,10 +185,25 @@ mod tests {
     fn with_no_model_picked_pi_runs_on_chatgpt_its_own_pick_first() {
         let l = parse(STAND_IN).unwrap();
         assert_eq!(chatgpt_pick(&l).as_deref(), Some("openai-codex/gpt-5.5"));
-        assert_eq!(chatgpt_pick(&l[..1]).as_deref(), Some("openai-codex/gpt-5.4"), "its pick not listed: the first ChatGPT one");
+        assert_eq!(chatgpt_pick(&l[..1]).as_deref(), Some("openai-codex/gpt-5.4"), "the only ChatGPT one");
         assert_eq!(chatgpt_pick(&l[2..]), None, "no ChatGPT sign-in");
         let why = not_signed_in("");
         assert!(why.starts_with("Pi isn't signed in to ChatGPT on this Mac") && why.contains("type /login and pick ChatGPT"), "{why}");
+    }
+
+    #[test]
+    fn with_no_model_picked_pi_runs_on_the_newest_chatgpt_model_it_lists_in_any_order() {
+        // Pi 1.10.0's list (#1701): no gpt-5.5 any more, oldest first; shuffled, with a mini and a model of no version.
+        let rows = ["gpt-5.6-luna", "gpt-6.3-astra", "gpt-5.6-sol", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.3-mini", "codex-auto", "gpt-6.2-sol", "gpt-6-luna", "gpt-10-preview"];
+        let table = |ids: &[&str]| {
+            let body: String = ids.iter().map(|r| format!("openai-codex  {r}  272K  128K  yes  yes\n")).collect();
+            parse(&format!("provider  model  context  max-out  thinking  images\ndeepseek  deepseek-v4-pro  1M  384K  yes  no\n{body}")).unwrap()
+        };
+        assert_eq!(chatgpt_pick(&table(&rows)).as_deref(), Some("openai-codex/gpt-10-preview"), "6 < 10 as numbers, not as text");
+        assert_eq!(chatgpt_pick(&table(&rows[..9])).as_deref(), Some("openai-codex/gpt-6.3-astra"), "the newest version, full size over mini");
+        assert_eq!(chatgpt_pick(&table(&["gpt-6.3-mini", "gpt-6.2-sol"])).as_deref(), Some("openai-codex/gpt-6.3-mini"), "a newer mini over an older full one");
+        assert_eq!(chatgpt_pick(&table(&["gpt-6.2-astra", "gpt-6.2-sol"])).as_deref(), Some("openai-codex/gpt-6.2-sol"), "a tie: the later listed");
+        assert_eq!(chatgpt_pick(&table(&["codex-auto"])).as_deref(), Some("openai-codex/codex-auto"), "no version anywhere: still ChatGPT");
     }
 
     #[test]

@@ -25,7 +25,7 @@ fn a_pi_with_no_model_picked_starts_on_chatgpt_under_the_name_you_gave() {
     let l = w.hosted.launched().pop().unwrap();
     assert_eq!(l.agent, Agent::Pi);
     let args = l.args.join(" ");
-    assert!(args.contains("--model openai-codex/gpt-5.5"), "Pi's own ChatGPT pick: {args}");
+    assert!(args.contains("--model openai-codex/gpt-5.5"), "the newest ChatGPT model Pi lists: {args}");
     assert!(args.contains("--name fix-login"), "{args}");
 }
 

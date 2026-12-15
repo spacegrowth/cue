@@ -152,7 +152,7 @@ Files: `pi/cue.ts`, `hosted/launch.rs`, `hub/guard.rs`, `desk/hub/landing/copy_g
 
 **C. Pi runs on ChatGPT, and you pick its model in Cue** (after A) — done in #1680: + New has a Model row for Pi
 (Pi's own list, `pi --list-models`, read on the machine it starts on); a Pi with no model picked starts on ChatGPT
-(Pi's ChatGPT pick, `gpt-5.5`, else the first ChatGPT model it lists), and is refused with how to sign in when Pi has
+(the newest ChatGPT model Pi lists, by the version in its id, #1701), and is refused with how to sign in when Pi has
 no ChatGPT sign-in there; the name typed at + New goes as `--name`; a Pi woken again keeps the model its
 conversation used; a Pi Desk's `model:` takes Pi's names and skips a Claude default. Code: `hosted/pi_models.rs`.
 Tested: `testing/tests/pi_model.rs`, `tests/ui/specs/new-session.spec.mjs`.
