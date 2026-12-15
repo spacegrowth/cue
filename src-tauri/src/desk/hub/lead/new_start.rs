@@ -4,7 +4,7 @@
 use crate::desk::hub::prelude::*;
 
 /// Whether new start `s` still goes: its item is on its Desk, not done, and waits on nothing.
-pub(super) fn start_ready(st: &Store, s: &crate::desk::hub::core::desk::NewStart) -> bool {
+pub(crate) fn start_ready(st: &Store, s: &crate::desk::hub::core::desk::NewStart) -> bool {
     st.desk.item(&s.id).is_some_and(|i| i.project == s.project && i.state != "done" && i.after.is_none())
 }
 
@@ -61,6 +61,15 @@ pub(super) fn new_start_given(st: &mut Store, s: &crate::desk::hub::core::desk::
     // reads as neither (#656).
     st.desk.run.new_starts.remove(&s.id);
     let machine = st.desk.run.start_machine.remove(&s.id).unwrap_or_default();
+    // A Pi item on a machine without Pi (#1700): only Pi items skip it, and this one starts elsewhere or waits.
+    if let Err(e) = &sid {
+        if crate::desk::hub::landing::no_pi::failed_start(st, s, &machine, e, now, &mut fx) {
+            return fx;
+        }
+    }
+    if sid.is_ok() && st.desk.item(&s.id).is_some_and(|i| crate::desk::hub::landing::no_pi::is_pi(st, i)) {
+        st.desk.run.no_pi.remove(&machine);
+    }
     // Whether the machine took it (#1398): a failed start takes it off new work till it answers again. Its rows go
     // out with the feed's tick, as a failed start's own does.
     crate::desk::hub::landing::health::started(st, &machine, sid.as_ref().err().map(String::as_str), now);
@@ -85,7 +94,7 @@ pub(super) fn new_start_given(st: &mut Store, s: &crate::desk::hub::core::desk::
 /// New start `s` can't go anywhere now: each place it may start has its number of the Desk's items at work (#711).
 /// The item waits queued with no holder and no machine, with the why it was started with, and starts by itself on
 /// whichever place has room first (desk/hub/turn/queue.rs `machine_sweep`, #776).
-pub(super) fn room_wait(st: &mut Store, s: &crate::desk::hub::core::desk::NewStart, now: u64, fx: &mut crate::desk::hub::core::desk::Effects) {
+pub(crate) fn room_wait(st: &mut Store, s: &crate::desk::hub::core::desk::NewStart, now: u64, fx: &mut crate::desk::hub::core::desk::Effects) {
     let Some(it) = st.desk.item_mut(&s.id) else { return };
     if it.holder.is_some() {
         return;

@@ -138,6 +138,9 @@ pub struct DeskRun {
     /// Machines taking no new session now, and why (#1398, desk/hub/landing/health.rs): machine → why ("" for this
     /// Mac). Not saved: asked again as Cue starts.
     pub machine_off: HashMap<String, crate::desk::hub::landing::health::Off>,
+    /// Machines a Pi item couldn't start on for want of Pi, and when (#1700, desk/hub/landing/no_pi.rs): only Pi items
+    /// skip them. Not saved.
+    pub no_pi: HashMap<String, u64>,
     /// Each machine's disk as Cue last looked, and its build files' trim (#1426, desk/hub/landing/disk.rs): machine →
     /// what was seen ("" for this Mac). Not saved.
     pub disk: HashMap<String, crate::desk::hub::landing::disk::Seen>,

@@ -37,6 +37,8 @@ pub struct FakeHosted {
     refusal: Mutex<Option<String>>,
     /// The next start (only that one) fails with this.
     refusal_once: Mutex<Option<String>>,
+    /// Agents not installed on a machine (`not_on`): (agent, machine, what its shell says), each start of it there fails.
+    not_on: Mutex<Vec<(Agent, String, String)>>,
     /// Sessions run by cue-host (they go on when Cue quits); the rest are Cue's own children.
     in_host: Mutex<HashSet<String>>,
     /// Requests of Cue's to an agent itself: (session, request), in order.
@@ -198,6 +200,11 @@ impl FakeHosted {
         *crate::locking::lock(&self.refusal_once, "fake hosted refusal once") = Some(why.to_string());
     }
 
+    /// `agent` isn't installed on `machine`: each start of it there fails with `why` ("zsh: command not found: pi").
+    pub fn not_on(&self, agent: Agent, machine: &str, why: &str) {
+        crate::locking::lock(&self.not_on, "fake hosted not on").push((agent, machine.into(), why.into()));
+    }
+
     /// Starts go through again.
     pub fn accept(&self) {
         *crate::locking::lock(&self.refusal, "fake hosted refusal") = None;
@@ -242,6 +249,10 @@ impl Hosted for FakeHosted {
         }
         let once = crate::locking::lock(&self.refusal_once, "fake hosted refusal once").take();
         if let Some(why) = once {
+            return Err(why);
+        }
+        let missing = crate::locking::lock(&self.not_on, "fake hosted not on").iter().find(|(a, m, _)| *a == spec.agent && *m == spec.machine).map(|(_, _, w)| w.clone());
+        if let Some(why) = missing {
             return Err(why);
         }
         let launch = HostedLaunch { agent: spec.agent, start: spec.start.clone(), cwd: spec.cwd.to_string_lossy().into_owned(), permissions: spec.permissions.clone(), args: spec.args.clone(), machine: spec.machine.clone(), model: spec.model.clone() };

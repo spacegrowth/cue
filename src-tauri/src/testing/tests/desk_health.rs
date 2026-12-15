@@ -135,3 +135,46 @@ fn a_failed_start_takes_a_machine_off_until_a_start_there_works_each_said_once()
     let ask = crate::desk::hub::landing::fit::ask_script(Some("~/code/app"), &["cargo".into()]);
     assert!(!ask.contains("rm ") && !ask.contains("clean"), "{ask}");
 }
+
+#[test]
+fn a_machine_without_pi_is_skipped_only_for_pi_items_and_still_takes_claude_ones() {
+    use crate::hosted::Agent;
+    let w = World::new();
+    let ((_, _, there, project, _, _), _ssh) = routed_there(&w);
+    let lead = w.hub().desk_lead_sid(&project).unwrap();
+    // New items start on box; Pi isn't installed there.
+    let on = |machines: serde_json::Value| w.hub().desk_lands_set(&project, &serde_json::json!({ "machines": machines, "machine_folders": { "box": there.to_string_lossy() } })).unwrap();
+    on(serde_json::json!(["box"]));
+    w.hosted.not_on(Agent::Pi, "box", "zsh: command not found: pi");
+    ends(&w, &lead, "ITEM: bug | Footer jumps | done when: it stays put\nROUTE: #new -> new | agent: pi | why: next");
+    w.advance(1000);
+    // The Pi item didn't start there and waits, its row saying why; box itself still takes work.
+    let it = item(&w, &project, "Footer jumps");
+    assert!(it["holder"].is_null(), "no Pi session on box: {it}");
+    assert!(it["machine_off"].as_str().unwrap_or("").starts_with("Pi isn't installed on box"), "{it}");
+    assert!(w.hub().read(|st| health::off(st, "box").is_none()), "a missing Pi doesn't take box off");
+    assert!(health_rows(&w, &project, &lead).is_empty(), "{:?}", health_rows(&w, &project, &lead));
+    // The lead hears why, and how to put Pi there.
+    let told: Vec<String> = w.hosted.sent().into_iter().filter(|(s, _)| *s == lead).map(|(_, t)| t).collect();
+    let feed: Vec<String> = w.hub().read(|st| st.desk.feed.get(&project).map(|f| f.rows.iter().map(|r| r.words.clone()).collect()).unwrap_or_default());
+    let said = told.iter().chain(feed.iter()).find(|t| t.contains("Pi isn't installed on box")).cloned().unwrap_or_default();
+    assert!(said.contains("Machines window") && said.contains("Install Pi"), "says how to install it: told {told:?}, feed {feed:?}");
+    // A Claude item still starts on box.
+    ends(&w, &lead, "ITEM: bug | Menu jumps | done when: it stays put\nROUTE: #new -> new | why: next");
+    w.advance(1000);
+    let it = item(&w, &project, "Menu jumps");
+    assert!(it["holder"]["sid"].as_str().is_some(), "the Claude item started: {it}");
+    assert_eq!(it["machine"].as_str(), Some("box"), "{it}");
+    // This Mac allowed too: the waiting Pi item starts here by itself, not on box.
+    on(serde_json::json!(["box", ""]));
+    w.hub().desk_finish_tick();
+    w.advance(1000);
+    let it = item(&w, &project, "Footer jumps");
+    assert!(it["holder"]["sid"].as_str().is_some(), "the Pi item started: {it}");
+    assert_eq!(it["machine"].as_str(), Some("This Mac"), "{it}");
+    let pi = w.hosted.launched().into_iter().rfind(|l| l.agent == Agent::Pi).unwrap();
+    assert_eq!(pi.machine, "");
+    // Machines finds Pi on box: Pi items go there again.
+    w.hub().write(|st| crate::desk::hub::landing::no_pi::seen(st, "box", true, 0));
+    assert!(w.hub().read(|st| !crate::desk::hub::landing::no_pi::lacks_pi(st, "box", 0)));
+}

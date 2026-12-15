@@ -5,7 +5,7 @@
 mod send;
 pub(crate) mod feed;
 pub(crate) mod run;
-mod new_start;
+pub(crate) mod new_start;
 mod item_lines;
 pub(crate) mod block;
 pub(crate) mod handoff;

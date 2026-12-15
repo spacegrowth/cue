@@ -116,13 +116,13 @@ pub(crate) fn takes_none(st: &Store, project: &str, machine: &str) -> bool {
 }
 
 /// Why `machine` takes no new item of Desk `project`, in words for an item's row: its health (#1398), or its items at
-/// once at 0 (#1667). None when it may take one.
-fn off_why(st: &Store, project: &str, machine: &str) -> Option<String> {
-    if let Some(o) = crate::desk::hub::landing::health::off(st, machine) {
-        return Some(crate::desk::hub::landing::health::words(machine, o));
+/// once at 0 (#1667), or, for a Pi item, Pi not there (#1700). None when it may take one.
+fn off_why(st: &Store, it: &DeskItem, machine: &str) -> Option<String> {
+    if let Some(w) = crate::desk::hub::landing::no_pi::off_for(st, it, machine) {
+        return Some(w);
     }
     let on = if machine.is_empty() { THIS_MAC.to_string() } else { crate::machines::display_name(machine) };
-    takes_none(st, project, machine).then(|| format!("{on} takes no new items (its items at once is 0 in Desk settings)"))
+    takes_none(st, &it.project, machine).then(|| format!("{on} takes no new items (its items at once is 0 in Desk settings)"))
 }
 
 /// This Mac, as a place an item waits for room on is named.
@@ -173,7 +173,7 @@ pub(crate) fn has_room(st: &Store, project: &str, machine: &str) -> bool {
 pub(crate) fn off_words(st: &Store, it: &DeskItem) -> String {
     let places = start_places(st, it);
     // Taking no work, or none of this Desk's new items (#1667: items at once 0).
-    let offs: Vec<String> = places.iter().filter_map(|m| off_why(st, &it.project, m)).collect();
+    let offs: Vec<String> = places.iter().filter_map(|m| off_why(st, it, m)).collect();
     if places.is_empty() || offs.len() < places.len() { String::new() } else { offs.join("; ") }
 }
 

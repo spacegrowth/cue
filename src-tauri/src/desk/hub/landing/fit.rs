@@ -11,7 +11,7 @@
 //! Your own choice of a machine for an item, and the lead's `on:`, stay as they are; a place Cue hasn't asked yet, or
 //! couldn't reach, is taken as able, as before.
 
-use crate::desk::hub::landing::health;
+use crate::desk::hub::landing::{health, no_pi};
 use crate::desk::hub::landing::lands_on::{folder_on, lands_on, run_at};
 use crate::desk::hub::prelude::*;
 use crate::desk::DeskItem;
@@ -147,9 +147,9 @@ fn clone_lacks(f: &Fit) -> Option<String> {
 
 /// Of `list` (where item `it` may start), the places that can do it; with none that can, its Desk's landing machine.
 /// A place taking no work now (#1398, health.rs) is left out; with every one of them off, they're kept and the item
-/// waits for one to take work again (`remote_place::has_room`).
+/// waits for one to take work again (`remote_place::has_room`). A Pi item leaves out places without Pi too (#1700).
 pub(crate) fn able(st: &Store, it: &DeskItem, list: Vec<String>) -> Vec<String> {
-    let on: Vec<String> = list.iter().filter(|m| health::off(st, m).is_none()).cloned().collect();
+    let on: Vec<String> = list.iter().filter(|m| no_pi::off_for(st, it, m).is_none()).cloned().collect();
     if on.is_empty() {
         return list;
     }
@@ -161,7 +161,7 @@ pub(crate) fn able(st: &Store, it: &DeskItem, list: Vec<String>) -> Vec<String> 
         return ok;
     }
     let landing = lands_on(st, &it.project);
-    if health::off(st, &landing).is_some() { on } else { vec![landing] }
+    if no_pi::off_for(st, it, &landing).is_some() { on } else { vec![landing] }
 }
 
 /// The name a place goes by in what the lead is told.
@@ -177,11 +177,11 @@ fn skipped(st: &Store, it: &DeskItem) -> Option<(String, String)> {
     }
     let list = spread(&it.project);
     // Taking no work now (#1398): said as that, not as something it lacks.
-    let off: Vec<(String, String)> = list.iter().filter_map(|m| match health::off(st, m) {
-        Some(o) => Some((m.clone(), health::words(m, o))),
+    let off: Vec<(String, String)> = list.iter().filter_map(|m| match no_pi::off_for(st, it, m) {
+        Some(w) => Some((m.clone(), w)),
         None => lacks(st, it, m).map(|w| (m.clone(), format!("{} lacks {w}", shown(m)))),
     }).collect();
-    if off.is_empty() || off.len() == list.len() && list.iter().all(|m| health::off(st, m).is_some()) {
+    if off.is_empty() || off.len() == list.len() && list.iter().all(|m| no_pi::off_for(st, it, m).is_some()) {
         // All of them off: the item waits, and its row says why (`room_words`).
         return None;
     }
