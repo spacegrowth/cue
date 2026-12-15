@@ -407,9 +407,15 @@ async function openLeading(cue, page, thread = []) {
 
 test("Edit on a running loop's card: the popup says when it applies; Save changes calls loop_save_live and toasts what it said", async ({ cue, page }) => {
   await openLeading(cue, page);
-  const c = page.locator(".active-pane .lp-rec.lp-rec-top");
-  await expect(c).toHaveCount(1);
-  await expect(c.locator(".lp-rec-name")).toHaveText("Parser green");
+  const card = page.locator(".active-pane .lp-rec.lp-rec-top");
+  await expect(card).toHaveCount(1);
+  await expect(card.locator(".lp-rec-name")).toHaveText("Parser green");
+  // The card stops at its live line (#1698): what it runs with, and Edit, are its chat's Setup tab, after Files.
+  await expect(card.locator(".lp-kv, [data-lp-pop]")).toHaveCount(0);
+  await expect(page.locator(".active-pane .stabs .stab")).toHaveText(["Chat", "Activity", "Decisions", /^Agents/, "Scripts", "Files", "Setup"]);
+  await page.locator('.active-pane [data-bg-tab="setup"]').click();
+  const c = page.locator(".active-pane .lp-setup");
+  await expect(c.locator(".lp-kv-k")).toHaveText(["Instructions", "Done when", "Where", "May touch", "Gives up at", "Once it passes"]);
   await expect(kv(c, "Where")).toHaveText("this chat · /Users/me/web");
   await expect(kv(c, "May touch")).toHaveText("src/parser/");
   await c.locator("[data-lp-pop]").click();
@@ -475,6 +481,7 @@ test("Edit never picks a check itself: a draft with none keeps none, though its 
 test("Edit's popup keeps a New loop form open on Loops; Cancel brings it back and the cursor to Edit", async ({ cue, page }) => {
   await openLeading(cue, page);
   await page.evaluate(() => { lp = lpFields({}, "web"); lp.goal = "half typed"; });
+  await page.locator('.active-pane [data-bg-tab="setup"]').click();
   await page.locator(".active-pane .lp-rec-edit [data-lp-pop]").click();
   await expect(page.locator(".lp-pop #lp-goal")).toHaveValue("Make the parser suite pass");
   await page.locator(".lp-pop .lp-foot [data-lp-close]").click();
@@ -594,6 +601,7 @@ test("screen: loop-chat-lines", async ({ cue, page }) => {
 
 test("screen: loop-edit-popup", async ({ cue, page }) => {
   await openLeading(cue, page);
+  await page.locator('.active-pane [data-bg-tab="setup"]').click();
   await page.locator(".active-pane .lp-rec-edit [data-lp-pop]").click();
   await page.locator(".lp-pop #lp-goal").waitFor();
   // The board's right column, under the dim, ends at one of two scrolls once the popup opens (Cue's redraw keeps

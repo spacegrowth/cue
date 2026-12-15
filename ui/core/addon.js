@@ -21,6 +21,8 @@ const addOn = {
   openNotice: (id, sid) => false,
   /** A card at the top of a session's chat. */
   chatTop: (sid) => "",
+  /** The page of a Setup tab on a session's tab row, after Files (what its top card's loop runs with), or "" for none. */
+  chatSetup: (sid) => "",
   /** A reply of session `sid` as drawn: its text (the add-on may take a block of its own out of it) and anything it
    *  draws after it (a card for that block); `at`: when the reply was written (ms, 0 when not known). */
   reply: (sid, text, at = 0) => ({ text, after: "" }),

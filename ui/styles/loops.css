@@ -369,6 +369,10 @@ textarea.lp-f.lp-grow { resize: none; line-height: var(--type-small-lh); overflo
 .lp-kv-v { min-width: 0; overflow-wrap: anywhere; }
 .lp-rec-goal { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
 .lp-rec-edit { display: flex; align-items: center; gap: 10px; }
+/* A chat's Setup tab (#1698): the top card's run's grid and Edit, the instructions whole. */
+.lp-setup { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; font-size: var(--type-body); }
+.lp-setup .lp-kv { grid-template-columns: 130px 1fr; gap: 8px 16px; }
+.lp-setup .lp-rec-goal { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .lp-rec .lp-dacts { margin-top: 2px; }
 .lp-rec .lp-rec-quiet { color: var(--muted); background: none; border-color: transparent; }
 

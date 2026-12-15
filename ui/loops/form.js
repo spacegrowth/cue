@@ -281,14 +281,26 @@ function lpOpenLine(key) {
  *  you, drawn at the top of its chat. A run started from a draft in this chat stays in that draft's card instead (one
  *  card, never two). */
 function lpChatCard(sid) {
+  const r = lpChatRun(sid);
+  return r ? lpRecRun(r, sid, "", { top: true }).replace('class="lp-rec run"', 'class="lp-rec run lp-rec-top"') : "";
+}
+/** The run whose card sits at the top of chat `sid` (lpChatCard), or null. */
+function lpChatRun(sid) {
   const r = (loopRuns || []).find((x) => x.session_id === sid && (lpLive(x) || lpNeeds(x)));
-  if (!r) return "";
+  if (!r) return null;
   if (loopsList === null) loopsRead();
   // A draft adopts its run as its card is drawn, after this one: adopt here too, or the run shows twice until a redraw.
   const ownsRun = (d) => { if (!d.run && !d.starting) d.run = lpDraftAdopt(d); return d.run?.id === r.id; };
-  if ([...lpDraftById.values()].some((d) => d.sid === sid && !d.hidden && ownsRun(d))) return "";
-  return lpRecRun(r, sid).replace('class="lp-rec run"', 'class="lp-rec run lp-rec-top"');
+  return [...lpDraftById.values()].some((d) => d.sid === sid && !d.hidden && ownsRun(d)) ? null : r;
 }
+/** The Setup tab of chat `sid` (#1698, the canvas's option C): what its top card's run runs with (Instructions to
+ *  Once it passes, the instructions whole) and Edit, the page the card no longer holds; "" when it has no top card. */
+function lpChatSetup(sid) {
+  const r = lpChatRun(sid);
+  return r ? `<div class="lp-setup">${lpRecGrid(lpRunVals(r, sid))}${lpRecEditHtml(r, sid)}</div>` : "";
+}
+/** Edit, while run `r` is live and its loop is known: its changes apply from the next round. */
+const lpRecEditHtml = (r, sid) => (lpLive(r) && lpLoopOf(r) ? `<div class="lp-rec-edit"><button class="btn small" data-lp-pop="run|${esc(r.id)}|${esc(sid)}">Edit</button><span class="lp-hint">changes apply from the next round</span></div>` : "");
 /** The Edit popup (lp.pop set) after every draw. It lives in its own host at the page's end, not in the chat: the
  *  chat pane isolates its layers (chat.css), so anything drawn in it stays under the board beside it. It covers the
  *  window, so nothing else opens under it; Escape, × or Cancel close it. */
@@ -354,8 +366,9 @@ function lpRecLive(r) {
   return `<div class="lp-rec-live">${parts.map((x) => `<span>${x}</span>`).join('<span class="lp-rec-dot">·</span>')}</div>`;
 }
 /** The record card of run `r` in chat `sid` (a draft's card once started: `draftId`): its state, name, when it started,
- *  Open the run ›, Pause / Resume and Stop; the live line; then what it runs with, and Edit (from the next round). */
-function lpRecRun(r, sid, draftId = "") {
+ *  Open the run ›, Pause / Resume and Stop; the live line; then what it runs with, and Edit (from the next round).
+ *  `top`: the card at the top of its chat, which stops at the live line: the rest is its Setup tab (lpChatSetup). */
+function lpRecRun(r, sid, draftId = "", { top = false } = {}) {
   const took = r.status === "paused" && /took over/.test(r.why || "");
   const needs = lpNeeds(r), live = lpLive(r);
   // Named for the loop: the chat's own Stop (its turn) sits beside this card and does something else.
@@ -368,10 +381,11 @@ function lpRecRun(r, sid, draftId = "") {
     : r.status === "stopped" || r.status === "reported" ? r.why || "Stopped." : r.status === "green" ? "All checks pass: ready to review." : r.status === "paused" ? r.why || "Paused." : r.step || "";
   const pill = took ? lpStatePill(r, "paused · you're driving") : lpStatePill(r);
   const quiet = needs ? "" : `<button class="lp-link lp-rec-open" data-lp-goto="${esc(r.id)}">Open the run ›</button>`;
-  const edit = live && lpLoopOf(r) ? `<div class="lp-rec-edit"><button class="btn small" data-lp-pop="run|${esc(r.id)}|${esc(sid)}">Edit</button><span class="lp-hint">changes apply from the next round</span></div>` : "";
+  const gridHtml = top ? "" : lpRecGrid(lpRunVals(r, sid));
+  const restHtml = top ? "" : `<hr class="lp-rec-rule">${gridHtml}${lpRecEditHtml(r, sid)}`;
   return `<div class="lp-rec run" data-key="lp-rec-${esc(r.id)}" data-lp-rec="${esc(r.id)}"${draftId ? ` data-lp-draft-card="${draftId}"` : ""}>
     <div class="lp-rec-h">${pill}<b class="lp-rec-name">${lpMarkIc(LP_ACTIVE.includes(r.status))}${esc(lpRunName(r))}</b><span class="lp-hint">started ${lpClock(r.created_ms)}</span><span class="grow"></span>${quiet}${acts}</div>
-    <div class="lp-rec-b">${lpRecLive(r)}${why ? `<div class="lp-rec-why">${esc(why)}</div>` : ""}<hr class="lp-rec-rule">${lpRecGrid(lpRunVals(r, sid))}${edit}</div></div>`;
+    <div class="lp-rec-b">${lpRecLive(r)}${why ? `<div class="lp-rec-why">${esc(why)}</div>` : ""}${restHtml}</div></div>`;
 }
 
 /** Where: what a new session for the loop is (#1683), Claude Code or Pi. */

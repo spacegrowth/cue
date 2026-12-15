@@ -60,8 +60,11 @@ function sessTabsOf(sid) {
     id: `ext:${e.name}`, label: () => e.tab, attr: `data-stab="${esc(e.name)}"`, page: () => extSlot(sid),
     badge: () => { const b = extBadges.get(`${e.name}|${sid}`); return b ? `<span class="stab-n">${esc(b)}</span>` : ""; },
   }));
+  // Setup, while a loop's card is at the top of its chat: what that loop runs with, and Edit (loops/form.js lpChatSetup).
+  const setupHtml = addOn.chatSetup(sid);
+  const setup = setupHtml ? [{ id: "setup", label: () => "Setup", attr: `data-bg-tab="setup"`, page: () => bgSlot(sid, "setup", setupHtml) }] : [];
   const on = extOn(sid), ran = on && extRan.get(on);
-  return chatTabs(chatTabBoardKey(sid), [{ id: "chat", attr: `data-stab=""`, page: () => "" }, bg("activity"), bg("decisions"), bg("agents"), bg("scripts"), files, ...exts],
+  return chatTabs(chatTabBoardKey(sid), [{ id: "chat", attr: `data-stab=""`, page: () => "" }, bg("activity"), bg("decisions"), bg("agents"), bg("scripts"), files, ...setup, ...exts],
     ctx, { look: "board", after: ran ? `<span class="stab-ran">ran <code>${esc(ran)}</code></span>` : "" });
 }
 /** Where the tab's page goes, in place of the chat (the chat's element stays, hidden: see placeExt). */

@@ -257,6 +257,7 @@ addOn.openNotice = (id, sid) => {
   return true;
 };
 addOn.chatTop = lpChatCard;
+addOn.chatSetup = lpChatSetup;
 addOn.chatMenu = lpMenuItem;
 // A rule as app/delegate.js walks them (that file, with its `rule`, loads after this one).
 addOn.clicks.push((t) => { const g = t.closest("[data-lp-goto]"); if (!g) return false; lpGoto(g.dataset.lpGoto); return true; });

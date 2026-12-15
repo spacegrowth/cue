@@ -1767,7 +1767,6 @@
  "ui/loops/form.js d.id": 8,
  "ui/loops/form.js draftId": 1,
  "ui/loops/form.js drawerMore(es.length - shown.length, \"loops\", \"in Loops\")": 1,
- "ui/loops/form.js edit": 1,
  "ui/loops/form.js err": 1,
  "ui/loops/form.js f.id || f.template || Object.keys(f.sources || {}).length ? \"\" : lpTplLine()": 1,
  "ui/loops/form.js f.pop ? esc(lpPopWhat(f)) : what": 1,
