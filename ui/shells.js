@@ -353,8 +353,10 @@ function syncShellView() {
   if (on === shellViewOn) return;
   shellViewOn = on;
   peek = null;
-  if (on) {
-    if (!shells.length) return openShell("");
+  // The button marked here on every path, a first shell's too: the header was drawn before this ran, still
+  // unpressed, and waiting for the next redraw left it so until one came (#1703).
+  if (on && !shells.length) openShell("");
+  else if (on) {
     pipEl.hidden = false;
     pipDone = false;
     showShell(shellCur || shells[0].id);
